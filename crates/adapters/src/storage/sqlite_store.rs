@@ -45,6 +45,9 @@ fn deferred_removal_is_not_completed_history() {
 }
 impl Drop for SqliteStore {
     fn drop(&mut self) {
+        if let Err(error) = self.connection.checkpoint() {
+            eprintln!("DevDesk pending owner checkpoint: {}", error.code);
+        }
         // Explicit release also fences transient descriptors inherited by a concurrently
         // spawned child before exec closes them; reopening must not wait on that child.
         let _ = fs2::FileExt::unlock(&self._lock);

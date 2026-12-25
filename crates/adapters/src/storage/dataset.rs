@@ -117,13 +117,38 @@ pub(super) fn lock_dataset(path: &Path) -> Result<(PathBuf, File)> {
 pub(super) fn open_engineering_connection(
     path: &Path,
 ) -> Result<connection_pool::ManagedConnection> {
+    open_engineering_layout(
+        path,
+        std::env::var_os("DEVDESK_SQLITE_OWNER_WAL").as_deref() == Some(std::ffi::OsStr::new("1")),
+    )
+}
+pub(super) fn open_engineering_layout(
+    path: &Path,
+    isolated: bool,
+) -> Result<connection_pool::ManagedConnection> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| err("storage", "项目目录缺失"))?;
+    let owners = parent.join("owners-v1");
+    reject_symlink(&owners)?;
+    require(
+        !owners.try_exists().map_err(storage)? || path.is_file(),
+        "写入库存在但项目检查点缺失",
+    )?;
     let connection = connection_pool::ManagedConnection::open(path)?;
     let version: u32 = connection
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .map_err(storage)?;
     require(
-        matches!(version, 0 | PROJECT_SCHEMA_VERSION),
+        matches!(
+            version,
+            0 | PROJECT_SCHEMA_VERSION | resource_commits::owners::VERSION
+        ),
         "数据集协议不兼容（当前需要 v66 项目库。v64 请停机运行 storage migrate，v65 及更早版本请只读导出）",
+    )?;
+    require(
+        !owners.exists() || version == resource_commits::owners::VERSION,
+        "写入库布局不匹配",
     )?;
     if version != 0 {
         check_dataset_layout(&connection)?;
@@ -140,6 +165,20 @@ pub(super) fn open_engineering_connection(
         connection
             .execute_batch(include_str!("../../../../sql/project/schema.sql"))
             .map_err(storage)?;
+        if isolated
+            && let Some(project) = parent.file_name().and_then(|s| s.to_str())
+            && uuid::Uuid::parse_str(project).is_ok()
+        {
+            fs::create_dir(&owners).map_err(storage)?;
+            File::open(parent)
+                .and_then(|dir| dir.sync_all())
+                .map_err(storage)?;
+            connection.execute_batch("BEGIN IMMEDIATE; CREATE TABLE owner_layout(project TEXT NOT NULL,generation INTEGER PRIMARY KEY CHECK(generation=1));PRAGMA user_version=67;").map_err(storage)?;
+            connection
+                .execute("INSERT INTO owner_layout VALUES(?,1)", [project])
+                .map_err(storage)?;
+            connection.execute_batch("COMMIT").map_err(storage)?;
+        }
     }
     connection
         .execute_batch(

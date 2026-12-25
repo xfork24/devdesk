@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import statistics
 import subprocess
 import sys
@@ -114,11 +115,14 @@ def monitor(stop, path):
         stop.wait(1)
 
 
-def w1(inputs, root, output, rev, case, seconds, cycles):
+def w1(inputs, root, output, rev, case, seconds, cycles, owner_wal=False):
     hot = case.startswith("hot") or case == "burst"
     steps = 20 if case.endswith("-20") else 256
     scale = 10 if "10x" in case else 1
     spec = f"{'hot' if hot else 'ten'}-{steps}-{scale}"
+    if owner_wal and rev == "after":
+        # Different physical formats require independently created, stopped fixtures.
+        spec += "-owner-v1"
     command = [
         sys.executable,
         "-B",
@@ -145,6 +149,8 @@ def w1(inputs, root, output, rev, case, seconds, cycles):
     if case == "burst":
         command.extend(["--burst-cycles", str(cycles)])
     env = {k: v for k, v in os.environ.items() if not k.startswith("DEVDESK_")}
+    if owner_wal and rev == "after":
+        env["DEVDESK_SQLITE_OWNER_WAL"] = "1"
     env["DEVDESK_W1_TUNING"] = json.dumps(TUNING.get(case, {}))
     with output.with_suffix(".log").open("w") as log:
         subprocess.run(
@@ -153,6 +159,23 @@ def w1(inputs, root, output, rev, case, seconds, cycles):
     summary = json.loads((output / "summary.json").read_text())
     if summary["failure_count"] or summary["cleanup_failure_count"]:
         raise RuntimeError(f"failed W1: {output}")
+    if owner_wal and rev == "after":
+        totals = {"workflow": 0, "context": 0}
+        files = list((output / "dataset").rglob("owners-v1/*.sqlite3"))
+        for path in files:
+            with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as db:
+                if db.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+                    raise RuntimeError("Owner database integrity check failed")
+                totals[path.name.split("-")[0]] += db.execute(
+                    "SELECT count(*) FROM outbox"
+                ).fetchone()[0]
+            db.close()
+        save(output / "owner-wal.json", {
+            "files": len(files), "operations": totals,
+            "bytes": sum(p.stat().st_size for p in files),
+        })
+        if not totals["context"] or (case != "burst" and not totals["workflow"]):
+            raise RuntimeError(f"Missing owner coverage: {totals}")
     if rev == "after":
         actual = json.loads((output / "effective-tuning.json").read_text())
         expected = {
@@ -271,6 +294,8 @@ def main():
         default=PAIRED + list(TUNING),
     )
     parser.add_argument("--rounds", type=int, default=3, choices=range(1, 11))
+    parser.add_argument("--owner-wal", action="store_true",
+                        help="Use separate, fresh v67 fixtures for the candidate and verify routing")
     args = parser.parse_args()
     inputs, root = args.inputs.resolve(), args.output.resolve()
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -298,6 +323,8 @@ def main():
         "cycles": args.cycles,
         "hashes": {f.name: sha256(f) for f in files},
     }
+    if args.owner_wal:
+        identity["owner_wal"] = True
     manifest = root / "manifest.json"
     if manifest.exists() and json.loads(manifest.read_text()) != identity:
         raise SystemExit("Artifact or workload changed. Use a fresh output directory.")
@@ -339,7 +366,7 @@ def main():
                         )
                     else:
                         result = w1(
-                            inputs, root, output, rev, case, args.seconds, args.cycles
+                            inputs, root, output, rev, case, args.seconds, args.cycles, args.owner_wal
                         )
                     save(
                         output / "ok.json",

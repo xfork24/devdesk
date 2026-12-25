@@ -151,7 +151,8 @@ pub struct ResourceChange {
     pub value: Value,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PreparedChangeSet {
     pub command_id: String,
     pub fingerprint: String,

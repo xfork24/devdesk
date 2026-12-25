@@ -438,7 +438,7 @@ pub(super) fn prepare_writes(
     let external;
     let indexed;
     {
-        let conn = pool.read()?;
+        let conn = pool.raw_read()?;
         root = project_storage::connection_root(&conn);
         external = payload_store::enabled(&conn)?;
         indexed = source_dependencies::enabled(&conn)?;

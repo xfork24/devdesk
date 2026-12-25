@@ -615,7 +615,10 @@ pub(super) fn check_engineering_baseline(path: &Path) -> Result<()> {
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .map_err(storage)?;
     require(
-        version == PROJECT_SCHEMA_VERSION,
+        matches!(
+            version,
+            PROJECT_SCHEMA_VERSION | resource_commits::owners::VERSION
+        ),
         "数据集协议不兼容（当前需要 v66 项目库。v64 请停机运行 storage migrate，v65 及更早版本请只读导出）",
     )?;
     check_dataset_layout(&connection)

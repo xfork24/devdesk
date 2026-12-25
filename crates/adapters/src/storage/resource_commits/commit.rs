@@ -1,5 +1,6 @@
 use super::*;
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn commit_once(
     conn: &mut Connection,
     prepared: &PreparedChangeSet,
@@ -8,6 +9,7 @@ pub(super) fn commit_once(
     compact_versions: bool,
     dependencies: &[(usize, Option<std::collections::BTreeSet<String>>)],
     mut timing: Option<&mut performance::TransactionTiming>,
+    position: Option<u64>,
 ) -> Result<(CommitReceipt, bool)> {
     if let Some(receipt) = replay_on(conn, &prepared.command_id, &prepared.fingerprint)? {
         return Ok((receipt, false));
@@ -220,15 +222,16 @@ pub(super) fn commit_once(
         }
         transaction
             .prepare_cached(
-                "INSERT INTO events(target,kind,detail,time) VALUES(?1,'resource.changed',?2,?3)",
+                "INSERT INTO events(id,target,kind,detail,time) VALUES(?4,?1,'resource.changed',?2,?3)",
             )
             .map_err(sqlite_error)?
             .execute(rusqlite::params![
                 prepared.changes[0].resource.id,
                 encoded_versions,
-                prepared.time
+                prepared.time,position
             ])
             .map_err(sqlite_error)?;
+        let cursor = transaction.last_insert_rowid() as u64;
         for (index, references) in dependencies {
             let change = &prepared.changes[*index];
             let digest = change.value["content_hash"]
@@ -241,7 +244,6 @@ pub(super) fn commit_once(
                 references.as_ref(),
             )?;
         }
-        let cursor = transaction.last_insert_rowid() as u64;
         transaction
             .prepare_cached(
                 "INSERT INTO operations(id,fingerprint,result,versions,cursor) VALUES(?1,?2,?3,?4,?5)",
@@ -336,17 +338,12 @@ pub(crate) fn commit(
     }
     let prepared = reset.as_ref().unwrap_or(prepared);
     let (writes, stored_result, compact_versions, indexed) = prepare_writes(pool, prepared)?;
-    let dependencies: Vec<_> = if indexed {
-        prepared
-            .changes
-            .iter()
-            .enumerate()
-            .filter(|(_, change)| change.resource.kind == "governance")
-            .map(|(index, change)| (index, source_dependencies::classify(&change.value["data"])))
-            .collect()
-    } else {
-        Vec::new()
-    };
+    if let Some(owners) = pool.owners()
+        && let Some(outcome) = owners.submit(pool, prepared, &writes)?
+    {
+        return Ok(outcome);
+    }
+    let dependencies = dependencies(prepared, indexed);
     let checkout_deadline = Instant::now() + Duration::from_secs(2);
     let mut technical_spent = Duration::ZERO;
     for attempt in 0..16 {
@@ -377,6 +374,7 @@ pub(crate) fn commit(
                 compact_versions,
                 &dependencies,
                 timing.as_mut(),
+                None,
             );
             if let Some(timing) = timing.as_mut() {
                 timing.finished(&result);
@@ -406,4 +404,20 @@ pub(crate) fn commit(
         }
     }
     unreachable!("bounded transaction retry")
+}
+pub(super) fn dependencies(
+    prepared: &PreparedChangeSet,
+    indexed: bool,
+) -> Vec<(usize, Option<std::collections::BTreeSet<String>>)> {
+    if indexed {
+        prepared
+            .changes
+            .iter()
+            .enumerate()
+            .filter(|(_, change)| change.resource.kind == "governance")
+            .map(|(index, change)| (index, source_dependencies::classify(&change.value["data"])))
+            .collect()
+    } else {
+        Vec::new()
+    }
 }

@@ -37,7 +37,25 @@ pub(super) fn read_uncached(
     keys: &[ResourceKey],
 ) -> Result<Vec<ResourceSnapshot>> {
     let _span = performance::Span::new("resource.read");
-    let conn = pool.read()?;
+    if let Some(owners) = pool.owners()
+        && let Some(rows) = owners.workflow(pool, keys)?
+    {
+        return Ok(rows);
+    }
+    if let [key] = keys
+        && let Some(owners) = pool.owners()
+        && let Some(r) = owners.direct(key)?
+    {
+        return Ok(vec![r]);
+    }
+    let conn = if matches!(keys,[key] if matches!(key.kind.as_str(),"workflow_step"|"context"|"project_live"))
+        || keys.iter().all(|k| {
+            k.kind == "project" || k.kind == "governance" && k.id.starts_with("domain-entity:")
+        }) {
+        pool.raw_read()?
+    } else {
+        pool.read()?
+    };
     conn.execute_batch("BEGIN;").map_err(storage)?;
     let values = read_on(&conn, keys)?;
     conn.execute_batch("COMMIT;").map_err(storage)?;
@@ -183,6 +201,11 @@ pub(crate) fn replay(
     command_id: &str,
     fingerprint: &str,
 ) -> Result<Option<CommitReceipt>> {
-    let conn = pool.read()?;
+    if let Some(owners) = pool.owners()
+        && let Some(r) = owners.replay(command_id, fingerprint)?
+    {
+        return Ok(Some(r));
+    }
+    let conn = pool.raw_read()?;
     replay_on(&conn, command_id, fingerprint)
 }

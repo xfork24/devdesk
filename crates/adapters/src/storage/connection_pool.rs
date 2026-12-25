@@ -1,4 +1,5 @@
 //! Bounded connection ownership. Pool mutexes never cover SQL or application work.
+use crate::resource_commits::owners::Owners;
 use crate::{feature_cache::ReaderIdentity, host_tuning::active, performance, storage};
 use devdesk_domain::{Result, err};
 use rusqlite::{Connection, OpenFlags};
@@ -92,6 +93,9 @@ impl ManagedConnection {
         )
     }
 
+    pub fn existing(path: &Path) -> Result<Self> {
+        Self::open_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)
+    }
     pub fn read_only(path: &Path) -> Result<Self> {
         Self::open_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
     }
@@ -212,6 +216,7 @@ impl Lane {
     }
 }
 struct PoolInner {
+    owners: Option<Owners>,
     path: PathBuf,
     observation_id: String,
     project_reads: bool,
@@ -266,6 +271,11 @@ impl ConnectionPool {
         // Schema initialization may use a longer busy timeout; runtime leases do not.
         initial.busy_handler(Some(bounded_busy)).map_err(storage)?;
         let inner = Arc::new(PoolInner {
+            owners: if project_reads {
+                Owners::open(path, &initial)?
+            } else {
+                None
+            },
             path: path.to_owned(),
             observation_id: {
                 use sha2::{Digest, Sha256};
@@ -347,19 +357,45 @@ impl ConnectionPool {
             .map_err(storage)?;
         pools.retain(|pool| pool.strong_count() > 0);
         pools.push(Arc::downgrade(&inner));
-        Ok(Self(inner))
+        drop(pools);
+        let pool = Self(inner);
+        if let Some(owners) = pool.owners() {
+            owners.recover(&pool)?;
+        }
+        Ok(pool)
     }
 
     // Existing callers borrow a private submit connection while their use cases
     // migrate to explicit resource commits. This does not lock other connections.
-    pub fn lock(&self) -> Result<PooledConnection<'_>> {
+    pub fn owners(&self) -> Option<&Owners> {
+        self.0.owners.as_ref()
+    }
+    pub fn checkpoint(&self) -> Result<()> {
+        if let Some(owners) = self.owners() {
+            owners.flush(self)?
+        }
+        Ok(())
+    }
+    pub fn raw_writer(&self) -> Result<PooledConnection<'_>> {
         self.checkout(false)
     }
-    pub fn lock_until(&self, deadline: Instant) -> Result<PooledConnection<'_>> {
-        self.checkout_until(false, deadline)
+    pub fn lock(&self) -> Result<PooledConnection<'_>> {
+        self.lock_until(Instant::now() + Duration::from_secs(2))
     }
-
+    pub fn lock_until(&self, deadline: Instant) -> Result<PooledConnection<'_>> {
+        let guard = self
+            .owners()
+            .map(|o| o.exclusive(self, deadline))
+            .transpose()?;
+        let mut lease = self.checkout_until(false, deadline)?;
+        lease.owner_guard = guard;
+        Ok(lease)
+    }
     pub fn read(&self) -> Result<PooledConnection<'_>> {
+        self.checkpoint()?;
+        self.raw_read()
+    }
+    pub fn raw_read(&self) -> Result<PooledConnection<'_>> {
         let mut conn = self.checkout(true)?;
         if self.0.project_reads {
             let publication = self.0.archive_publication.read().map_err(storage)?;
@@ -380,6 +416,7 @@ impl ConnectionPool {
                             pool: self.0.clone(),
                             read_only: true,
                             connection: Some(connection),
+                            owner_guard: None,
                             archive_snapshot: Some(publication),
                             feature_reader: Some(key),
                         });
@@ -424,6 +461,7 @@ impl ConnectionPool {
             return Ok(devdesk_core::ports::ArchivedWorkCache::NotRequired);
         };
         let state = {
+            self.checkpoint()?;
             let source = self.checkout(true)?;
             let _publication = self.0.archive_publication.read().map_err(storage)?;
             crate::feature_cache::archived_work_cache(
@@ -475,6 +513,7 @@ impl ConnectionPool {
     // Reset preparation can hold a read snapshot while archiving payloads.
     // Keep that lease outside the short-lived foreground reader lane.
     pub fn maintenance_read(&self) -> Result<ManagedConnection> {
+        self.checkpoint()?;
         let conn = ManagedConnection::read_only(&self.0.path)?;
         if self.0.project_reads {
             crate::feature_projection::mount(&conn)?;
@@ -516,6 +555,7 @@ impl ConnectionPool {
             pool: self.0.clone(),
             read_only,
             connection: Some(connection),
+            owner_guard: None,
             archive_snapshot: None,
             feature_reader: None,
         })
@@ -568,7 +608,11 @@ pub(crate) fn apply_startup_limits() {
 }
 
 fn evict_idle() {
-    for pool in open_pools() {
+    let mut pools = open_pools();
+    // Owner journals are numerous. Reclaim their idle handles before
+    // evicting the shared reader and submission lanes on every cold open.
+    pools.sort_by_key(|p| !p.path.parent().is_some_and(|d| d.ends_with("owners-v1")));
+    for pool in pools {
         if let Ok(mut readers) = pool.feature_readers.try_lock()
             && readers.pop().is_some()
         {
@@ -598,6 +642,7 @@ pub(crate) struct PooledConnection<'a> {
     pool: Arc<PoolInner>,
     read_only: bool,
     connection: Option<ManagedConnection>,
+    owner_guard: Option<RwLockWriteGuard<'a, ()>>,
     archive_snapshot: Option<RwLockReadGuard<'a, ()>>,
     feature_reader: Option<ReaderIdentity>,
 }
