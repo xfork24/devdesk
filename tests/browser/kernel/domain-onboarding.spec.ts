@@ -1948,4 +1948,16 @@ test("确认定义后卡片留在待办里，并由页面自己发出研发授�
   ).toBeVisible();
   await expect(settled.locator("pre")).toHaveCount(0);
   await captureWorkbench(page, "onboarding-timeline");
+  for (const [link, tab] of [
+    ["查看工作流程", "工作流程"],
+    ["查看全部材料", "材料"],
+  ]) {
+    await phases.getByRole("button", { name: link, exact: true }).click();
+    await expect(
+      frame.getByRole("tab", { name: tab, exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
+    await frame.getByRole("tab", { name: "团队主管", exact: true }).click();
+  }
+  await phases.getByRole("button", { name: "刷新管理状态" }).click();
+  await expect(phases.getByRole("heading")).toHaveText("接入已完成");
 });

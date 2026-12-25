@@ -1,3 +1,4 @@
+import { captureWorkbench } from "../support/execution-pages";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   mkdtempSync,
@@ -217,6 +218,7 @@ test("分包列出全部服务，规范来自契约，内部服务只读，刷�
     page.getByRole("heading", { name: "踏勘报告", level: 2 }),
   ).toBeVisible();
 
+  await captureWorkbench(page, "domain-services");
   await list.getByText(/^内部服务/).click();
   await list.getByRole("button", { name: /business-clarification@/ }).click();
   await expect(detail).toContainText("内部服务，只供其他服务调用");

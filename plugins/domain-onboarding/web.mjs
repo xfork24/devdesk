@@ -6,6 +6,7 @@ import {
   sections,
 } from "./team-definition.mjs";
 import {
+  Fragment,
   createElement as h,
   localDateInputValue,
   useDomain,
@@ -2982,6 +2983,39 @@ function Case({ request, scope, matter, refreshWork }) {
         ...progressState(progress),
         note: !progress && "主管提交计划后，这里显示实际的阶段。",
         stages: phaseStages(progress),
+        actions: h(
+          Fragment,
+          null,
+          // While the manager is still planning there are no such pages.
+          ...(progress
+            ? [
+                ["overview", "查看工作流程"],
+                ["documents", "查看全部材料"],
+              ]
+            : []
+          ).map(([detail, label]) =>
+            h(
+              "button",
+              {
+                key: detail,
+                type: "button",
+                onClick: () => route.push({ detail }),
+              },
+              label,
+            ),
+          ),
+          h(
+            "button",
+            {
+              type: "button",
+              onClick: () => {
+                void poll();
+                void refreshWork?.();
+              },
+            },
+            "刷新管理状态",
+          ),
+        ),
       }),
     error && tab !== 0 && h("p", { role: "alert" }, error),
     tab === 0 &&

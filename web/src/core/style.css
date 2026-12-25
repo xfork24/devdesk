@@ -3186,11 +3186,15 @@ pre {
   padding: var(--devdesk-space-7) 0;
 }
 
+/* As close together as the parts of the manager page. */
 .wf-original-group {
   padding: 14px;
-  margin: 0 0 20px;
+  margin: 0 0 8px;
   border: 1px solid var(--devdesk-border);
   border-radius: var(--devdesk-radius-l);
+}
+.wf-original-group + :not(.wf-original-group) {
+  margin-top: 20px;
 }
 .wf-original-group summary {
   cursor: pointer;
@@ -3358,9 +3362,15 @@ pre {
   overflow: auto;
   gap: var(--devdesk-space-9);
 }
+/* The package heads its services, so it reads larger than they do. */
 .services-list h2 {
   margin: 0;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.services-list h2 small {
   font-size: var(--devdesk-font-m);
+  font-weight: 400;
 }
 .services-list p {
   margin: 0;
