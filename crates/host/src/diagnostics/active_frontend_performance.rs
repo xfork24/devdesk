@@ -155,6 +155,24 @@ fn active_frontend_server() {
     } else {
         Workspace::open_with_adapters(&root, test_runtime::adapters()).unwrap()
     };
+    // This test entry point bypasses startup_workspace. Apply the same validated
+    // limits before opening projects, scoped to the disposable W1 process only.
+    if !real_runtime {
+        let mut profile =
+            serde_json::to_value(devdesk_core::settings::HostTuning::default()).unwrap();
+        if let Ok(overrides) = std::env::var("DEVDESK_W1_TUNING") {
+            let values: serde_json::Map<String, serde_json::Value> =
+                serde_json::from_str(&overrides).unwrap();
+            profile.as_object_mut().unwrap().extend(values);
+        }
+        devdesk_adapters::host_tuning::activate(Some(serde_json::from_value(profile).unwrap()))
+            .unwrap();
+        std::fs::write(
+            root.parent().unwrap().join("effective-tuning.json"),
+            serde_json::to_vec(devdesk_adapters::host_tuning::active()).unwrap(),
+        )
+        .unwrap();
+    }
     let mut projects = vec![];
     let mut roots = vec![];
     // Started but not driven: the load driver selects one when a root drains.

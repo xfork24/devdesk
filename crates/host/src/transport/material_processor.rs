@@ -705,23 +705,53 @@ fn process_from(
         "校准须指定 OCR 方案",
     )?;
     require(params.get("_evidence").is_none(), "不可直接传入识别回执")?;
-    let refs = raw.map(|item| {
-        // For inspection a model can use the exact immutable identity without
-        // transcribing media types, purposes and sizes from an earlier turn.
-        // Never silently repair conflicting fields in a supplied full pin.
-        if operation!="render" && item.as_object().is_some_and(|o|o.len()<8)
-            && let (Some(id),Some(sha))=(item["material_id"].as_str(),item["sha256"].as_str()) {
-            require(uuid::Uuid::parse_str(id).is_ok() && devdesk_adapters::domain_packages::is_digest(sha),"需要材料编号和完整 SHA-256")?;
-            let reference=engine.describe_material(project,id)?;
-            require(reference.sha256==sha,"材料摘要与封存原件不符")?;
-            let canonical=json!(reference);
-            require(item.as_object().is_some_and(|o|o.iter().all(|(key,value)|canonical.get(key)==Some(value))),
-                "材料元数据与封存原件不符，请原样复制引用或仅传材料编号和摘要")?;
-            return Ok(reference);
-        }
-        serde_json::from_value::<MaterialRef>(item.clone())
-            .map_err(|_|err("invalid_params","材料引用无效，请按原件复制完整引用，或仅在检查和试算中传 material_id 与 sha256"))
-    }).collect::<Result<Vec<_>>>()?;
+    let refs = raw
+        .enumerate()
+        .map(|(index, item)| {
+            if operation == "render" {
+                return serde_json::from_value::<MaterialRef>(item.clone()).map_err(|_| {
+                    err(
+                        "invalid_params",
+                        format!("materials[{index}] 渲染要求完整的封存材料引用"),
+                    )
+                });
+            }
+            let fields = item.as_object().ok_or_else(|| {
+                err(
+                    "invalid_params",
+                    format!("materials[{index}] 应为材料引用对象"),
+                )
+            })?;
+            let id = item["material_id"].as_str().ok_or_else(|| {
+                err(
+                    "invalid_params",
+                    format!("缺少 materials[{index}].material_id"),
+                )
+            })?;
+            let sha = item["sha256"]
+                .as_str()
+                .ok_or_else(|| err("invalid_params", format!("缺少 materials[{index}].sha256")))?;
+            require(
+                uuid::Uuid::parse_str(id).is_ok()
+                    && devdesk_adapters::domain_packages::is_digest(sha),
+                "需要材料编号和完整 SHA-256",
+            )?;
+            let reference = engine.describe_material(project, id)?;
+            require(
+                !reference.purpose.starts_with("holdout:"),
+                "该材料不可用于当前操作",
+            )?;
+            require(reference.sha256 == sha, "材料摘要与封存原件不符")?;
+            let canonical = json!(reference);
+            require(
+                fields
+                    .iter()
+                    .all(|(key, value)| canonical.get(key) == Some(value)),
+                "材料元数据与封存原件不符，请原样复制引用或仅传材料编号和摘要",
+            )?;
+            Ok(reference)
+        })
+        .collect::<Result<Vec<_>>>()?;
     for item in &refs {
         require(item.project_id == project, "请使用当前项目的材料引用")?;
         require(

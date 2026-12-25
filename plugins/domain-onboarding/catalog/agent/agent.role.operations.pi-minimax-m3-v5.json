@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.operations.pi-minimax-m3",
+  "revision": 5,
+  "scope": "global",
+  "name": "Deployment & Operations Engineer · Pi · MiniMax M3",
+  "role_ref": "domain-onboarding.role.operations:1",
+  "capability_ref": "domain-onboarding.cap.role.operations.pi-minimax-m3:5",
+  "data": {}
+}

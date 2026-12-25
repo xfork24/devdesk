@@ -65,7 +65,7 @@ try:
  consume=next(step for step in view['runtime']['steps'] if step['step']=='consume')
  output=view['outputs'][investigate['outputs']['result']]['value'];assert output=={'ordered':[3,3,2,1],'sum':9},output
  assert consume['inputs']['analysis']==output
- task=c.rpc('query.execution_task',{'turn_id':investigate['turn_id']});(OUT/'free-task.json').write_text(json.dumps(task,ensure_ascii=False,indent=2));assert task['configured'] and task['task']['renderer_version']=='agent-task/v9' and task['turn_id']==investigate['turn_id']
+ task=c.rpc('query.execution_task',{'turn_id':investigate['turn_id']});(OUT/'free-task.json').write_text(json.dumps(task,ensure_ascii=False,indent=2));assert task['configured'] and task['task']['renderer_version']=='agent-task/v10' and task['turn_id']==investigate['turn_id']
  calls=c.rpc('query.tool_calls',{'turn_id':investigate['turn_id']})['records'];actual=next(call for call in calls if call['type']=='platform_call' and call['data']['status']=='succeeded');assert actual['data']['platform_receipt']['inputs']==output
  (OUT/'native-platform-call.json').write_text(json.dumps(actual,ensure_ascii=False,indent=2))
  # Workflow completion can precede the manager receiving its last native reply.

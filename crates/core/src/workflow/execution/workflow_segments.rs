@@ -23,6 +23,29 @@ pub(crate) fn segment_driver_matches(driver: Option<&Value>, grant: &Value) -> b
     }
 }
 impl Engine {
+    /// The same predicate is used when offering, granting and committing work.
+    pub(crate) fn segment_coverage(
+        &self,
+        member: &WorkflowHeaderFacts,
+        driver: &Value,
+        controller: &str,
+        epoch: u64,
+    ) -> Result<ResourceSnapshot> {
+        one(
+            self.store.as_ref(),
+            "workflow_delegated_nodes",
+            &json!([
+                member.record.id,
+                driver["id"],
+                member.instance.active_plan_revision_id,
+                controller,
+                epoch,
+                driver["data"]["epoch"]
+            ])
+            .to_string(),
+        )
+    }
+
     /// Advisory work list for the current manager, across the whole live workflow tree.
     /// Every dispatch still goes through the original authority and readiness checks.
     pub(crate) fn manager_pending_dispatch(
@@ -69,25 +92,8 @@ impl Engine {
                 {
                     continue;
                 }
-                let covered = one(
-                    self.store.as_ref(),
-                    "workflow_delegated_nodes",
-                    &json!([
-                        id,
-                        driver["id"],
-                        workflow.active_plan_revision_id,
-                        controller_id,
-                        controller.epoch,
-                        driver["data"]["epoch"]
-                    ])
-                    .to_string(),
-                )?;
-                let covered: std::collections::BTreeSet<Id> = serde_json::from_value(
-                    covered
-                        .value
-                        .ok_or_else(|| err("storage", "流程委托范围缺失"))?,
-                )
-                .map_err(|error| err("storage", error.to_string()))?;
+                let covered =
+                    self.member_segment_nodes(&member, Some(&driver), controller_id, controller)?;
                 let mut steps = vec![];
                 for step in workflow
                     .steps
@@ -551,6 +557,30 @@ impl Engine {
             "当前经理不持有根 Agent 驱动",
         )?;
         commit.witness([version(&driver)])?;
+        if let Some(d) = actual.filter(|d| agent_driver(&d["data"]["mode"]))
+            && let Some(id) = d["data"]["controller_id"].as_str()
+        {
+            let manager = one(self.store.as_ref(), "governance", id)?;
+            let controller: WorkflowController = restored(self, &manager)?.decode()?;
+            let coverage = self.segment_coverage(&root, d, id, controller.epoch)?;
+            commit.witness([version(&manager), version(&coverage)])?;
+            if coverage
+                .value
+                .as_ref()
+                .and_then(Value::as_array)
+                .is_some_and(|ids| {
+                    ids.iter()
+                        .filter_map(Value::as_str)
+                        .any(|node| nodes.contains(node))
+                })
+                && c.payload.get("scope").is_none()
+            {
+                return Err(err(
+                    "already_delegated",
+                    "该范围已有执行方，请读取最新动作清单",
+                ));
+            }
+        }
         let mut data = json!({"status":"active","plan_revision_id":root.instance.active_plan_revision_id,"node_ids":nodes,"include_human":c.payload["include_human"]==true,"prepare_human_requests":prepare_human,"complete_instance":complete_instance,"actor":context.actor(),"driver_id":actual.map(|d|&d["id"]),"driver_epoch":actual.map(|d|&d["data"]["epoch"]),"driver_mode":actual.map(|d|&d["data"]["mode"]),"max_operations":64,"operations":0});
         if !prior.is_empty() {
             data["prior_executions"] = json!(prior);

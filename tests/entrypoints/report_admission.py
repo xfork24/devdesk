@@ -24,7 +24,7 @@ WORK = Path.cwd()
 PREFIX = "construction-daily"
 WORKFLOW = PREFIX + ".generate:1"
 BATCH = PREFIX + ".batch:1"
-TOOL = "builtin-tool-material-process:4"
+TOOL = "builtin-tool-material-process:5"
 
 
 def digest(data):
@@ -142,8 +142,9 @@ def profile(case):
         refs[executor["tool_ref"]] = refs.pop(TOOL)
     elif case == "missing_handler":
         manifest["requires"]["handlers"].remove("material.process")
-    elif case == "bad_host":
-        manifest["requires"]["host"] = "999.0.0"
+    elif case == "bad_protocol":
+        # requires.host is legacy metadata. The Host checks domain_protocol.
+        manifest["domain_protocol"] = 999
     elif case == "bad_extension":
         manifest["requires"]["extensions"] = ["core.workspace/999"]
     elif case == "external":
@@ -237,6 +238,7 @@ def check_dependencies(cli, snapshot, payload):
     # Re-pin each altered target catalog. A stale hash alone would exercise
     # digest checking without verifying tool availability or API versions.
     for case in [
+        "previous_definition",
         "missing_definition",
         "disabled_extension",
         "changed_extension",
@@ -245,8 +247,12 @@ def check_dependencies(cli, snapshot, payload):
     ]:
         target = deepcopy(snapshot)
         del target["capabilities_sha256"]
-        if case == "missing_definition":
+        if case == "previous_definition":
             del target["tools"][TOOL]
+        elif case == "missing_definition":
+            for reference in list(target["tools"]):
+                if reference.startswith("builtin-tool-material-process:"):
+                    del target["tools"][reference]
         elif case == "disabled_extension":
             target["extensions"][0]["enabled"] = False
         elif case == "changed_extension":
@@ -281,6 +287,12 @@ def check_dependencies(cli, snapshot, payload):
             text=True,
             check=False,
         )
+        if case == "previous_definition":
+            assert run.returncode == 0, run.stderr
+            with ZipFile(candidate) as package:
+                flow = json.loads(package.read("configurations/workflow/construction-daily.generate-v1.json"))
+                assert flow["data"]["steps"][0]["executor"]["tool_ref"] == "builtin-tool-material-process:4"
+            continue
         assert run.returncode and not candidate.exists(), case
         reason = (run.stderr or run.stdout).strip()
         print(case, reason, flush=True)
@@ -441,7 +453,7 @@ def execute():
         "missing_tool",
         "bad_tool_revision",
         "missing_handler",
-        "bad_host",
+        "bad_protocol",
         "bad_extension",
     ]:
         path = profile(case)

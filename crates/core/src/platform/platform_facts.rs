@@ -64,6 +64,8 @@ const KERNEL_PLANNERS: &[(&str, KernelPlanner)] = &[
     ("materials.capture", plan_capture),
     ("entities.create", plan_entities_create),
     ("entities.patch", plan_entities_patch),
+    ("configuration.catalog", plan_configuration_read),
+    ("configuration.read", plan_configuration_read),
     ("spec.lint", plan_lint),
     ("workflow.outputs.read", plan_outputs),
 ];
@@ -78,12 +80,75 @@ fn kernel_planner(handler: &str) -> Option<KernelPlanner> {
 fn plan_project_service(
     _: &Engine,
     request: &PlatformToolRequest,
-    _: &WorkflowResources,
+    resources: &WorkflowResources,
     _: &mut PlatformPlan,
 ) -> Result<PlatformAction> {
+    let mut selected = request.clone();
+    if request.definition.handler_id() == "material.process"
+        && let Some(items) = selected.arguments["materials"].as_array_mut()
+        && items.iter().any(|v| v.get("ref").is_some())
+    {
+        require(
+            request.definition.input_schema["properties"]["materials"]["items"]["properties"]["ref"]
+                .is_object()
+                && request
+                    .caller
+                    .as_ref()
+                    .is_some_and(|c| c.execution_id == resources.execution.id)
+                && request.project_id == resources.instance.project_id
+                && request.arguments["operation"] != "render",
+            "本次调用不支持材料短引用",
+        )?;
+        let step = resources
+            .instance
+            .plan
+            .document
+            .steps
+            .iter()
+            .find(|s| s.node_id == resources.execution.node_id)
+            .ok_or_else(|| err("storage", "缺少材料作用域"))?;
+        let choices = crate::configured_runtime::material_choices(
+            &resources.instance,
+            step,
+            &resources.execution,
+        );
+        expand_materials(items, &choices)?;
+    }
     Ok(PlatformAction::ProjectService {
-        request: Box::new(request.clone()),
+        request: Box::new(selected),
     })
+}
+
+fn expand_materials(
+    items: &mut [Value],
+    choices: &std::collections::BTreeMap<String, Value>,
+) -> Result<()> {
+    let expanded=items.iter().enumerate().map(|(index,item)|{
+        item.as_object().filter(|obj|obj.len()==1).and_then(|obj|obj.get("ref")).and_then(Value::as_str)
+            .and_then(|key|choices.get(key)).cloned()
+            .ok_or_else(||err("invalid_params",format!("materials[{index}].ref 无效，请只使用本步骤 available_materials 提供的 ref，不混用其他字段")))
+    }).collect::<Result<Vec<_>>>()?;
+    items.clone_from_slice(&expanded);
+    Ok(())
+}
+
+#[test]
+fn material_selection_is_ordered_scoped_and_atomic() {
+    let choices =
+        std::collections::BTreeMap::from([("a".into(), json!(1)), ("b".into(), json!(2))]);
+    let mut ok = [json!({"ref":"b"}), json!({"ref":"a"})];
+    expand_materials(&mut ok, &choices).unwrap();
+    assert_eq!(ok, [json!(2), json!(1)]);
+    for invalid in [
+        json!({"ref":"foreign"}),
+        json!({"ref":"a","regions":[]}),
+        json!({"material_id":"id"}),
+    ] {
+        let mut bad = [json!({"ref":"a"}), invalid];
+        let original = bad.clone();
+        assert!(expand_materials(&mut bad, &choices).is_err());
+        assert_eq!(bad, original);
+    }
 }
 
 fn plan_capture(
@@ -119,6 +184,42 @@ fn plan_entities_patch(
     plan.basis = plan.basis.merge(reads.versions().iter().cloned())?;
     plan.changes = changes;
     Ok(PlatformAction::Value(value))
+}
+
+/// Use the executing project's definition snapshot, never the general record store.
+/// A tool argument cannot select a project or read a finding/session by guessing its ID.
+fn plan_configuration_read(
+    engine: &Engine,
+    request: &PlatformToolRequest,
+    resources: &WorkflowResources,
+    _: &mut PlatformPlan,
+) -> Result<PlatformAction> {
+    require(
+        request.project_id == resources.instance.project_id
+            && request.arguments.get("project_id").is_none(),
+        "配置查询只能读取当前工作流项目",
+    )?;
+    let catalog = engine.store.configuration_snapshot()?;
+    let method = request.definition.handler_id();
+    if method == "configuration.read" {
+        let id = text(&request.arguments, "id")?;
+        require(
+            catalog
+                .state
+                .governance
+                .iter()
+                .any(|r| r.id == id && r.is_definition()),
+            "只能读取当前项目的配置定义",
+        )?;
+    }
+    Ok(PlatformAction::Value(read_project_knowledge(
+        &catalog.state,
+        engine.artifacts.as_ref(),
+        Value::Null,
+        method,
+        &request.project_id,
+        &request.arguments,
+    )?))
 }
 
 fn plan_lint(

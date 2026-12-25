@@ -254,6 +254,14 @@ impl PlatformExtension for EngineeringPlatformExtension {
     fn verify_baseline(&self, receipt: &Value, revision: &str) -> Result<()> {
         handoff::validate_regression(receipt, revision)
     }
+    fn candidate_files(
+        &self,
+        root: &Path,
+        project: &str,
+        revision: &str,
+    ) -> Result<std::collections::BTreeSet<String>> {
+        CliGit::new(root)?.candidate_files(project, revision)
+    }
     fn export_candidate(
         &self,
         root: &Path,

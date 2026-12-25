@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "builtin-devdesk-agent-finding-diagnosis-opencode-glm-5-3",
+  "revision": 1,
+  "name": "Finding Diagnosis · OpenCode · GLM 5.3",
+  "scope": "global",
+  "role_ref": "builtin-devdesk-role-administrator:2",
+  "capability_ref": "builtin-devdesk-capability-finding-diagnosis-opencode-glm-5-3:1",
+  "data": {}
+}

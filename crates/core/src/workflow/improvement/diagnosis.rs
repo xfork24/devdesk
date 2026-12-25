@@ -299,6 +299,26 @@ impl Iteration<'_> {
         if Some(&current.id) != self.policy.selection_ref.as_ref() {
             return self.finish_blocked(Reason::SelectionChanged, "诊断已离开原项目配置", reads);
         }
+        if self.request.data["origin"]["kind"] == "finding"
+            && self.request.data["proposal_execution_id"].is_null()
+        {
+            let prefs = self.engine.rsi_preferences(self.project()?)?;
+            if !prefs.observe
+                || !prefs.diagnose
+                || self
+                    .engine
+                    .diagnosis_agent(&state.state, current, &prefs)
+                    .as_ref()
+                    .ok()
+                    != Some(&self.policy.proposer_ref)
+            {
+                return self.finish_blocked(
+                    Reason::SelectionChanged,
+                    "诊断配置已变更，请重新解析",
+                    reads,
+                );
+            }
+        }
         let mut next = self.request.data.clone();
         let origin = &next["origin"];
         let evidence = configuration_hash(&(origin, &next["source_id"], &next["rounds"]));
@@ -437,6 +457,26 @@ impl Iteration<'_> {
             .run(Run::Proposal)?
             .ok_or_else(|| err("storage", "诊断缺少实际执行"))?;
         if run.instance.status != StepExecutionStatus::Completed {
+            if run.instance.status == StepExecutionStatus::Failed
+                && let Some((step, failure)) = run
+                    .instance
+                    .steps
+                    .iter()
+                    .find_map(|s| s.failure.as_ref().map(|f| (s, f)))
+            {
+                let mut data = self.request.data.clone();
+                data["execution_error"] = json!({"code":failure.code,"step":step.step,"execution_id":step.id,
+                    "workflow_id":run.record.id,"agent_ref":actor,"effect":failure.effect});
+                data["reason"] = json!(format!(
+                    "诊断步骤 {} 失败（{}），请核对运行条件和执行回执",
+                    step.step, failure.code
+                ));
+                return self.save(
+                    Event::Stop(Reason::ExecutionFailed),
+                    data,
+                    ReadSet::new(run_guards(&run).to_vec())?,
+                );
+            }
             return self.await_run(&run, "诊断中止");
         }
         let (value, proof, receipt) = self.source_output(&run, "diagnose", "report", "")?;

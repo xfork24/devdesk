@@ -38,6 +38,10 @@ export const findingSignals: Record<string, string> = {
 };
 export const findingStatuses: Record<string, string> = {
   observing: "观察中",
+  waiting_configuration: "等待项目配置",
+  waiting_credentials: "等待登录凭据",
+  waiting_runtime: "等待运行环境",
+  waiting_quota: "等待额度恢复",
   diagnosing: "诊断中",
   classified: "已归类",
   undiagnosed: "诊断未完成",
@@ -68,7 +72,7 @@ export function findingPlace(place: string): string {
 }
 export const findingJudges: Record<string, string> = {
   rule: "按规则归类",
-  diagnosis: "GPT 只读诊断",
+  diagnosis: "只读诊断",
   operator: "操作员判断",
 };
 

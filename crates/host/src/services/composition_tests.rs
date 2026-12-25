@@ -574,11 +574,15 @@ fn a_busy_package_cannot_hide_a_later_package_and_spare_slots_are_used() -> Resu
         ] {
             let mut row = request(id);
             row["digest"] = json!(digest);
+            if id == "a1" {
+                row["status"] = json!("cancelling");
+            }
             tx.save(&mut row, "request.started", json!({}))?;
         }
         tx.defer("c1", now() + 60_000)
     })?;
     let tx = db.read();
+    assert_eq!(tx.cancelling()?, ["a1"]);
     let next = |slots, last: &str, active: &str| -> Result<Vec<String>> {
         Ok(tx
             .runnable(slots, last, |id| id == active)?

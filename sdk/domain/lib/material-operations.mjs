@@ -20,6 +20,15 @@ export function callProblems(effect) {
   const files = Array.isArray(materials) ? materials.length : 0;
   if (files < min || (max !== null && files > max))
     problems.push(`${operation} 单次接受 ${max === null ? `不少于 ${min}` : min === max ? min : `${min} 到 ${max}`} 个文件，收到 ${files} 个`);
+  if (operation !== "recognize" && effect.regions != null) problems.push(operation + " 不接受 regions，识别区域只放在 recognize 顶层");
+  if (Array.isArray(materials)) materials.forEach((item, index) => {
+    if (!item || typeof item !== "object") return;
+    const path = "materials[" + index + "]";
+    if ("regions" in item) problems.push(path + ".regions 层级错误，识别区域只放在 recognize 顶层");
+    if ("ref" in item) problems.push(path + ".ref 仅用于授权的工作流步骤");
+    if ("material_id" in item && !item.sha256) problems.push("缺少 " + path + ".sha256");
+    if ("sha256" in item && !item.material_id) problems.push("缺少 " + path + ".material_id");
+  });
   const missing = row.requires.filter((item) => !item.any.some((name) => given(effect, name)));
   if (missing.length)
     problems.push(`${operation} 缺少参数 ${missing.map((item) => `${item.any.join(" 或 ")}（${item.is}）`).join("、")}`);

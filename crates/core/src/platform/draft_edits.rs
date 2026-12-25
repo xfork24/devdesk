@@ -135,7 +135,7 @@ pub(crate) fn syntax_error(text: &str, error: &serde_json::Error) -> String {
     let read = error.column().saturating_sub(usize::from(!error.is_eof()));
     let place = reached(text, line_start + read);
     if error.is_eof() {
-        format!("JSON 无效: {error}。草稿在结束前被截断，{place} 处的对象、数组或引号没有闭合")
+        format!("JSON 无效: {error}。草稿语法不完整，{place} 处的对象、数组或引号没有闭合")
     } else {
         format!("JSON 无效: {error}。出错处在 {place}")
     }

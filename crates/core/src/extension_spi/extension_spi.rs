@@ -260,6 +260,18 @@ pub trait PlatformExtension: Send + Sync {
             "未配置开发起点核验",
         ))
     }
+    /// Exact regular files at a frozen candidate, without materializing a workspace.
+    fn candidate_files(
+        &self,
+        _root: &Path,
+        _project: &str,
+        _revision: &str,
+    ) -> Result<std::collections::BTreeSet<String>> {
+        Err(err_code(
+            ErrorCode::ExtensionUnavailable,
+            "未配置候选文件清单",
+        ))
+    }
     fn export_candidate(
         &self,
         _root: &Path,
@@ -1020,6 +1032,12 @@ pub trait EngineExtension: Send + Sync {
         _action_plan: &Value,
         _error: &devdesk_domain::Error,
     ) -> bool {
+        false
+    }
+
+    /// Only for a cancelled operation whose non-dispatch was independently
+    /// verified against the immutable intent, without current project settings.
+    fn non_dispatch_independent_of_configuration(&self, _error: &devdesk_domain::Error) -> bool {
         false
     }
 

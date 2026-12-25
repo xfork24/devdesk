@@ -578,6 +578,22 @@ mod tests {
     use std::time::Duration;
 
     #[test]
+    fn normal_stop_is_independent_of_json_and_of_budget_or_transport_failures() {
+        let cases: Value = serde_json::from_str(include_str!(
+            "../../../../tests/fixtures/replay/silent-approval.json"
+        ))
+        .unwrap();
+        for frame in cases["protocol"].as_array().unwrap() {
+            let (outcome, reason) = terminal_of(frame);
+            assert_eq!(reason, frame["events"][1]);
+            assert_eq!(
+                matches!(outcome, ProviderTerminal::Completed),
+                frame["stopReason"] == "stop"
+            );
+        }
+    }
+
+    #[test]
     fn policy_notification_before_state_is_required_and_preserved() {
         for (notice, allowed) in [(POLICY_NOTIFICATION, true), ("unrelated", false)] {
             let file = tempfile::NamedTempFile::new().unwrap();

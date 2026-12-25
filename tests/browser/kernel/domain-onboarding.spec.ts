@@ -32,26 +32,38 @@ async function openWork(page: Page, root: string) {
 }
 
 /** The entry a project may have kept when the package moved on to the current one. */
-const before = (ref: string) => {
+const before = (ref: string, kind: "standard" | "workflow") => {
   const [identity, revision] = ref.split(":");
-  return `${identity}:${Number(revision) - 1}`;
+  const used = catalog("manifest").types[kind].map((file: string) =>
+    catalog(file.replace(/\.json$/, "")),
+  );
+  let n = Number(revision) - 1;
+  while (
+    used.some(
+      (row: { identity: string; revision: number }) =>
+        row.identity === identity && row.revision === n,
+    )
+  )
+    n--;
+  if (n < 1) throw new Error("No free historical revision");
+  return `${identity}:${n}`;
 };
 const previousEntry = {
-  standard_ref: before(defaults.standard_ref),
-  workflow_ref: before(defaults.workflow_ref),
+  standard_ref: before(defaults.standard_ref, "standard"),
+  workflow_ref: before(defaults.workflow_ref, "workflow"),
   role_agent_bindings: bindings,
 };
-/** The repository keeps only the newest revision of each definition, so the test
- * package gets its earlier entry here: the current one under the number before. */
+/** Give the synthetic entry its own revision alongside retained real history. */
 const addPreviousEntry = `
 import hashlib, json, sys, zipfile
-path, *current = sys.argv[1:]
+path, standard, workflow, old_standard, old_workflow = sys.argv[1:]
+current = [standard, workflow]
+previous = dict(zip(current, [old_standard, old_workflow]))
 with zipfile.ZipFile(path) as source:
     files = {name: source.read(name) for name in source.namelist()}
 manifest = json.loads(files["manifest.json"])
 def before(ref):
-    identity, revision = ref.split(":")
-    return f"{identity}:{int(revision) - 1}"
+    return previous[ref]
 def write(name, value):
     files[name] = json.dumps(value, ensure_ascii=False).encode()
     manifest["files"][name] = hashlib.sha256(files[name]).hexdigest()
@@ -60,9 +72,11 @@ index = json.loads(files["configurations/manifest.json"])
 for kind, ref in zip(("standard", "workflow"), current):
     identity, revision = ref.split(":")
     name = f"configurations/{kind}/{identity}-v{{}}.json".format
-    earlier = name(int(revision) - 1)
+    old_revision = int(before(ref).split(":")[1])
+    earlier = name(old_revision)
+    assert earlier not in files
     record = json.loads(files[name(revision)])
-    record["revision"] -= 1
+    record["revision"] = old_revision
     if kind == "standard":
         record["root_workflow_refs"] = [before(workflow)]
         record["default_workflow_ref"] = before(workflow)
@@ -105,6 +119,8 @@ test.use({
           archive,
           defaults.standard_ref,
           defaults.workflow_ref,
+          previousEntry.standard_ref,
+          previousEntry.workflow_ref,
         ]);
       execFileSync(python, [
         resolve(repo, "scripts/dev/report_samples.py"),
@@ -533,7 +549,7 @@ test.describe("接入工作台", () => {
       })
       .click();
     for (const [label, name] of [
-      ["Tool 精确版本", "Process Project Materials · v4"],
+      ["Tool 精确版本", "Process Project Materials · v5"],
       ["Skill 精确版本", "Business Interview & Requirements Clarification"],
       ["Spec 精确版本", "Business Analysis Evidence & Confirmation Boundaries"],
     ])

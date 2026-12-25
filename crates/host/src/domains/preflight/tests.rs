@@ -100,8 +100,7 @@ fn source(files: &Files, folder: &str, reference: &str) -> Value {
         .unwrap_or_else(|| panic!("the package ships no {reference}"))
 }
 
-/// A shipped package keeps one revision of everything. This is the same package with
-/// an earlier revision of one source beside it, and the reference to that revision.
+/// Add a distinct earlier revision without colliding with retained release history.
 fn with_earlier(
     package: &[u8],
     folder: &str,
@@ -110,7 +109,18 @@ fn with_earlier(
 ) -> (Vec<u8>, String) {
     let mut files = unpack(package);
     let mut earlier = source(&files, folder, reference);
-    let revision = earlier["revision"].as_u64().unwrap() - 1;
+    let prefix = format!("configurations/{folder}/");
+    let used = files
+        .iter()
+        .filter(|(name, _)| name.starts_with(&prefix))
+        .map(|(_, body)| read(body))
+        .filter(|row| row["identity"] == earlier["identity"])
+        .filter_map(|row| row["revision"].as_u64())
+        .collect::<std::collections::BTreeSet<_>>();
+    let revision = (1..earlier["revision"].as_u64().unwrap())
+        .rev()
+        .find(|candidate| !used.contains(candidate))
+        .expect("the fixture needs an unused earlier revision");
     earlier["revision"] = json!(revision);
     change(&mut earlier);
     let older = format!("{}:{revision}", earlier["identity"].as_str().unwrap());

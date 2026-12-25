@@ -1,4 +1,5 @@
 - 最终答复只有一个完整的 JSON 封套，顶层同级写 `status`、`summary`（非空，写实际做了什么）和 `outputs`。封套前后不附加说明、示例或代码围栏。交付对象自己也有 `summary` 时，两处都写。
+- 声明 text_submissions 的长文本用 spec.lint 保存一次，最终端口直接提交校验成功返回的 output_reference，不重复正文。无引用能力时按原合同提交。
 - 条目写短句，引用编号和字段路径，不整段复制蓝图、契约、日志或用例，避免答复过长被截断。
 - `completed`：交齐全部输出端口。提交前用 `spec.lint` 校验，传 `delivery_ref`（本步骤的完整交付引用）和 `value`（交付对象本身，不是字符串或封套）。已经检查过一次后，改正只传 `edits`（`[{"path":"/字段/序号","value":…}]`，删除写 `"remove":true`），平台在上次的草稿上改，不要整份重传。
 - `needs_input`：只用于缺业务事实或业务决定，填写 `input_kind`。

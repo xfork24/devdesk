@@ -97,7 +97,12 @@ impl Ledger {
             db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
                 .map_err(db_error)
         };
-        if schema_version()? == 0 {
+        // Avoid repeated PRAGMAs on every status poll after migration.
+        let version = schema_version()?;
+        if version >= 4 {
+            return Ok(Self(db));
+        }
+        if version == 0 {
             // The first workbench visit may open several request lists at
             // once. Changing journal mode requires an exclusive lock.
             static INITIALIZE: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -343,6 +348,18 @@ impl Tx<'_> {
             }
         }
         Ok(result)
+    }
+
+    // The queue index starts with status. Look up cancellation signals in one
+    // read even when hundreds of unrelated requests are active.
+    pub(super) fn cancelling(&self) -> Result<Vec<String>> {
+        self.0
+            .prepare_cached("SELECT id FROM requests WHERE status='cancelling'")
+            .map_err(db_error)?
+            .query_map([], |row| row.get(0))
+            .map_err(db_error)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(db_error)
     }
 
     pub(super) fn status(&self, id: &str) -> Result<String> {

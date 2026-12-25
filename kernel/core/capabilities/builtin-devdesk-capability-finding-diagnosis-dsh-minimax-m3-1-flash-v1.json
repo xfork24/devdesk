@@ -1,0 +1,29 @@
+{
+  "type": "capability",
+  "identity": "builtin-devdesk-capability-finding-diagnosis-dsh-minimax-m3-1-flash",
+  "revision": 1,
+  "name": "Finding Diagnosis · DSH · MiniMax M3.1 Flash",
+  "scope": "global",
+  "harness_ref": "builtin-harness-dsh-multi-provider:3",
+  "model_ref": "builtin-model-minimax-m3-1-flash:1",
+  "skills": [
+    "builtin-skill-agent-improvement:1",
+    "builtin-skill-finding-diagnosis:1"
+  ],
+  "tools": [
+    "builtin-tool-dsh-native:2",
+    "builtin-tool-configuration-catalog:2",
+    "builtin-tool-configuration-read:2"
+  ],
+  "data": {
+    "improvement": {
+      "schema_version": 1,
+      "targets": [
+        "workflow"
+      ]
+    }
+  },
+  "role_refs": [
+    "builtin-devdesk-role-administrator:2"
+  ]
+}

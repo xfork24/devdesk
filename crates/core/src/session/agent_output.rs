@@ -275,6 +275,10 @@ pub(crate) const LINTED_VALUES: &str = "devdesk.spec_lint";
 pub(crate) const LINT_REFERENCE: &str = "spec_lint_digest";
 const LINT_REFERENCE_HINT: &str = "结果很长时可改用引用提交：先用 spec.lint（带 delivery_ref）校验完整值，structure_valid 为 true 后，在 outputs.<端口> 只写 {\"spec_lint_digest\":\"<返回的 value_digest>\"}，平台取回本步骤校验过的值，不必在最终回复里重写全文。";
 
+pub(crate) fn port_key(execution: &str, port: &str, delivery: &str) -> String {
+    format!("port:{}", configuration_hash(&(execution, port, delivery)))
+}
+
 fn linted_key(execution: &str, digest: &str) -> String {
     format!("{execution}:{digest}")
 }
@@ -436,6 +440,31 @@ pub fn remember_linted(
 /// step's execution linted. The resolved value then passes the step's normal
 /// output validation like any other.
 pub fn resolve_linted_outputs(engine: &Engine, execution: &str, output: &mut Value) -> Result<()> {
+    resolve_references(engine, execution, output, None)
+}
+
+pub(crate) fn resolve_step_outputs(
+    engine: &Engine,
+    execution: &StepExecution,
+    instance: &ConfiguredWorkflowInstance,
+    output: &mut Value,
+) -> Result<()> {
+    let step = instance
+        .plan
+        .document
+        .steps
+        .iter()
+        .find(|s| s.node_id == execution.node_id)
+        .ok_or_else(|| invalid("引用没有对应的冻结步骤"))?;
+    resolve_references(engine, &execution.id, output, Some((step, instance)))
+}
+
+fn resolve_references(
+    engine: &Engine,
+    execution: &str,
+    output: &mut Value,
+    step: Option<(&StepDefinition, &ConfiguredWorkflowInstance)>,
+) -> Result<()> {
     let Some(outputs) = output["outputs"].as_object_mut() else {
         return Ok(());
     };
@@ -456,11 +485,56 @@ pub fn resolve_linted_outputs(engine: &Engine, execution: &str, output: &mut Val
         else {
             continue;
         };
-        let record = engine
-            .store
-            .extension_state_get(LINTED_VALUES, &linted_key(execution, digest))?
+        let mut bound = None;
+        let mut delivery = None;
+        let mut scoped = false;
+        if let Some((step, instance)) = step {
+            let declared = step
+                .outputs
+                .get(port)
+                .filter(|p| !p.content_checks)
+                .ok_or_else(|| invalid(format!("outputs.{port} 不接受引用")))?;
+            delivery = Some(&declared.delivery_ref);
+            let definitions = &instance.plan.definitions;
+            if definitions.get(&declared.delivery_ref).is_some_and(|d| {
+                matches!(
+                    d.data["format"].as_str(),
+                    Some("markdown" | "text" | "diff")
+                )
+            }) {
+                let lint = step
+                    .access
+                    .tool_refs
+                    .iter()
+                    .filter_map(|id| definitions.get(id))
+                    .find(|t| t.data["qualified_name"] == "spec.lint")
+                    .ok_or_else(|| invalid("本步骤没有 spec.lint 权限"))?;
+                scoped = lint.data["input_schema"]["properties"]["text_edit"].is_object();
+                if !scoped
+                    && step
+                        .outputs
+                        .values()
+                        .filter(|p| p.delivery_ref == declared.delivery_ref)
+                        .count()
+                        > 1
+                {
+                    return Err(invalid("旧版同类型多端口文本需要内联提交"));
+                }
+            }
+            bound = engine.store.extension_state_get(
+                LINTED_VALUES,
+                &port_key(execution, port, &declared.delivery_ref),
+            )?;
+        }
+        let record = match bound {
+            Some(row) if row.value["validated"]==true && row.value["port"]==*port=>Some(row),
+            Some(_)=>None,
+            None if scoped => None,
+            None=>engine.store.extension_state_get(LINTED_VALUES, &linted_key(execution, digest))?,
+        }
             .filter(|r| {
                 r.value["execution_id"] == execution
+                    && delivery.is_none_or(|d| r.value["delivery_ref"]==*d)
                     && configuration_hash(&r.value["value"]) == digest
             })
             .ok_or_else(|| {
@@ -488,6 +562,7 @@ pub(crate) fn failure_diagnostic(raw: &str, error: &Error) -> Value {
         .collect();
     json!({
         "message": error.message,
+        "reply_digest": configuration_hash(&raw),
         "reply_chars": chars,
         "reply_bytes": raw.len(),
         "tail_chars": tail.chars().count(),
@@ -815,11 +890,9 @@ fn decode_candidate(
     if error.is_eof() {
         let written = candidate.chars().count();
         if error.to_string().starts_with("EOF while parsing a string") {
-            // The reply stopped inside a string value: the tail is lost, so no
-            // delimiter can be added without inventing text. The earlier turn
-            // is still in the session; resume from where it stopped.
+            let bytes = candidate.len();
             return Err(invalid(format!(
-                "{error}。上一次输出在第 {written} 个字符处于字符串中间被截断，其后的内容已丢失。不要从头重写长文：沿用会话中已完成的工作，重新提交一个完整的 JSON 封套，把已写完的长文本（正文、依据、逐项说明）压缩为要点，使整个封套明显短于 {written} 个字符，且所有字符串、括号逐层闭合。"
+                "{error}。JSON 结束时字符串未闭合（{written} 个字符，{bytes} 字节）。请核对末尾多余的逗号、引号及闭合符号。保留原工作，仅补正封套，不重做操作。{LINT_REFERENCE_HINT}"
             )));
         }
         // A reply that ends right after a complete value but leaves objects or
@@ -1615,12 +1688,27 @@ fn output_format_repairs_reject_duplicate_keys_multiple_results_and_missing_valu
 }
 
 #[test]
+fn normal_stop_with_a_dangling_field_is_not_evidence_of_truncation() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../../tests/fixtures/replay/silent-approval.json"
+    ))
+    .unwrap();
+    let raw = fixture["protocol"][0]["text"].as_str().unwrap();
+    assert!(agent_output_envelope(fixture["protocol"][1]["text"].as_str().unwrap()).is_ok());
+    let e = agent_output_envelope(raw).unwrap_err();
+    assert!(e.message.contains("字符串未闭合"));
+    assert!(!e.message.contains("已丢失"));
+    assert!(e.message.contains(&raw.len().to_string()));
+}
+
+#[test]
 fn a_reply_cut_inside_a_string_asks_to_resume_without_inventing_text() {
     let raw =
         r#"{"status":"completed","summary":"done","outputs":{"result":{"text":"第一段，第二段"#;
     let error = agent_output_envelope(raw).unwrap_err();
     assert_eq!(error.code, "output_invalid");
-    assert!(error.message.contains("处于字符串中间被截断"));
+    assert!(error.message.contains("字符串未闭合"));
+    assert!(!error.message.contains("被截断"));
     assert!(error.message.contains(&raw.chars().count().to_string()));
     // Never echo what the Agent wrote.
     assert!(!error.message.contains("第一段"));

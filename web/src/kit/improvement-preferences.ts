@@ -6,6 +6,7 @@ import { useReading } from "./reading-state";
 export interface ImprovementPreferences {
   /** What is in force, also when the project never saved anything. */
   data?: Row;
+  diagnosis?: Row;
   error: string;
   busy: boolean;
   allowed: boolean;
@@ -43,6 +44,7 @@ export function useImprovementPreferences(
     setBusy(true);
     setError("");
     const preferences: Row = { ...current.data, ...change };
+    if (!preferences.diagnosis_runtime) delete preferences.diagnosis_runtime;
     if (!preferences.repair_project) delete preferences.repair_project;
     try {
       await request("workflow.improvement.experience", {
@@ -63,6 +65,7 @@ export function useImprovementPreferences(
   }
   return {
     data: current?.data,
+    diagnosis: current?.diagnosis,
     error: error || read.error || "",
     busy,
     allowed,

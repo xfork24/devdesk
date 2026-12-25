@@ -247,7 +247,10 @@ impl WorkflowCommit<'_> {
         fn visit<'a>(value: &'a Value, refs: &mut Vec<&'a Value>) -> Result<()> {
             match value {
                 Value::Object(object)
-                    if object.contains_key("material_id")
+                    // JSON Schema properties in frozen tool definitions describe pins.
+                    // Only scalar identities can link a file. Still validate malformed
+                    // metadata on anything claiming an actual identity.
+                    if object.get("material_id").is_some_and(|v| !v.is_object())
                         && object.contains_key("project_id")
                         && object.contains_key("sha256")
                         && object.contains_key("revision") =>

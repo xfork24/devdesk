@@ -733,3 +733,60 @@ fn the_step_that_went_wrong_can_be_run_again_on_its_own() {
     assert_eq!(view["replayable"], false);
     assert!(view["reason"].is_string());
 }
+
+#[test]
+fn diagnosis_follows_saved_runtime_and_waits_before_creating_any_work() {
+    struct Missing(&'static str);
+    impl ports::DomainReader for Missing {
+        fn read(&self, _: &str, _: &str, _: Value) -> Result<Value> {
+            unreachable!()
+        }
+        fn check_background_session(
+            &self,
+            _: &ProjectState,
+            agent: &AgentComposition,
+            _: &VersionedPermissionLock,
+        ) -> Result<()> {
+            assert_eq!(agent.harness_ref, "builtin-harness-pi-managed:2");
+            assert_eq!(agent.model_ref, "builtin-model-glm-5-3-flash:1");
+            Err(devdesk_domain::err(self.0, "test supply missing"))
+        }
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let mut e = setup(temp.path());
+    let view = load(&e, json!({"view":"experience"}));
+    let diagnosis = &view["diagnosis"];
+    assert_eq!(diagnosis["read_only"], true);
+    let prefs = |e: &Engine, model: &str| {
+        e.execute("workflow.improvement.experience",Command{
+        command_id:id(),target:e.store.project_id(),expected_revision:Some(1),
+        payload:json!({"preferences":{"provide":true,"receive":true,"observe":true,"diagnose":true,
+            "diagnosis_runtime":{"harness_ref":diagnosis["harness_ref"],"model_ref":model}}}),
+    })
+    };
+    assert!(prefs(&e, "unauthorized:1").is_err());
+    prefs(&e, "builtin-model-glm-5-3-flash:1").unwrap();
+    assert!(prefs(&e, "builtin-model-glm-5-3-flash:1").is_err());
+    refused(&e, "invalid_params", "缺少材料编号");
+    for (code, state) in [
+        ("authentication_required", "waiting_credentials"),
+        ("runtime_image_unavailable", "waiting_runtime"),
+        ("rate_limited", "waiting_quota"),
+        ("configuration_required", "waiting_configuration"),
+    ] {
+        e.domain_reader = Some(Arc::new(Missing(code)));
+        for _ in 0..4 {
+            drive_manager(&e);
+        }
+        assert!(requests(&e).is_empty());
+        let page = load(&e, json!({"view":"findings","status":"observing"}));
+        assert_eq!(page["items"][0]["data"]["blocked"]["state"], state);
+    }
+    e.domain_reader = None;
+    let result = settled(&e, "invalid_params");
+    assert_eq!(
+        result["data"]["judged"]["agent_ref"],
+        diagnosis["agent_ref"]
+    );
+    assert_eq!(requests(&e).len(), 1);
+}

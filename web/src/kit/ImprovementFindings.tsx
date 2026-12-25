@@ -57,7 +57,9 @@ function Finding({
       </p>
       {failed && (
         <p className="muted">
-          诊断没有完成：{data.blocked.reason || "未说明原因"}
+          {findingStatuses[data.blocked.state] || "诊断没有完成"} ·{" "}
+          {data.blocked.reason || "未说明原因"}
+          {data.blocked.resume && <> · {data.blocked.resume}</>}
         </p>
       )}
       <div className="actions">

@@ -707,7 +707,10 @@ fn a_project_that_delivers_source_can_receive_findings_without_a_hand_written_po
     assert_eq!(policy["platform"]["entity_type_ref"], FEATURE);
     assert_eq!(policy["proposal_workflow_ref"], proposal_workflow());
     let proposer = policy["proposer_ref"].as_str().unwrap();
-    assert!(proposer.contains("-codex-gpt-6-3-astra:"), "{proposer}");
+    assert_eq!(
+        proposer,
+        runtime::software_package_sources().1["role_agent_bindings"]["builtin-devdesk-role-administrator:2"]
+    );
 
     let operator = InvocationContext::project_principal(
         "operator".into(),

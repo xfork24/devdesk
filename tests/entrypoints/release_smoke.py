@@ -417,6 +417,7 @@ def holdout_gate(
             client.call(method, **params)
         except Invalid as error:
             assert message in str(error), error
+            return error.details
         else:
             raise AssertionError(method + " should be rejected by " + " / " + message)
 
@@ -448,14 +449,19 @@ def holdout_gate(
         answer,
         {"material_id": answer["material_id"], "sha256": answer["sha256"]},
     ]:
-        denied(
+        # Full and minimal references must be denied before testing the digest.
+        # Never reveal which kind of holdout was reached, its name, or its answer.
+        refusal = denied(
             "material.process",
-            "留验",
+            "该材料不可用于当前操作",
             **scope,
             command_id=uuid4().hex,
             operation="inspect",
             materials=[ref],
         )
+        detail = json.dumps(refusal, ensure_ascii=False)
+        for secret in (answer["material_id"], answer["sha256"], "预期日报.xlsx", "holdout:", "8765432"):
+            assert secret not in detail
     request = {
         **scope,
         "root": root,

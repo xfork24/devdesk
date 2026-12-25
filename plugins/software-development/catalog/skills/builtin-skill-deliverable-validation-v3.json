@@ -1,0 +1,11 @@
+{
+  "type": "skill",
+  "identity": "software-development.skill-deliverable-validation",
+  "revision": 3,
+  "name": "Deliverable Validation",
+  "scope": "global",
+  "data": {
+    "rules": [],
+    "body_file": "deliverable-validation-v3.md"
+  }
+}

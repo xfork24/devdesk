@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.tester.dsh-minimax-m3",
+  "revision": 7,
+  "scope": "global",
+  "name": "Independent Acceptance Engineer · DSH · MiniMax M3",
+  "role_ref": "domain-onboarding.role.tester:1",
+  "capability_ref": "domain-onboarding.cap.role.tester.dsh-minimax-m3:7",
+  "data": {}
+}

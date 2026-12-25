@@ -27,7 +27,26 @@ export function ProjectImprovement({ request, projectId }: PageProps) {
   );
 }
 
-function Switches({ data, busy, allowed, save }: ImprovementPreferences) {
+function Switches({
+  data,
+  diagnosis,
+  busy,
+  allowed,
+  save,
+}: ImprovementPreferences) {
+  const [draft, setDraft] = useState<string>();
+  const pair = (item: Row) =>
+    JSON.stringify({
+      harness_ref: item.harness_ref,
+      model_ref: item.model_ref,
+    });
+  const label = (item: Row) =>
+    [item.harness_ref, item.model_ref]
+      .map((id: string) =>
+        id?.replace(/^builtin-(model|harness)-/, "").replace(/:\d+$/, ""),
+      )
+      .join(" / ");
+
   if (!data) return null;
   return (
     <div className="improvement-switches">
@@ -47,8 +66,58 @@ function Switches({ data, busy, allowed, save }: ImprovementPreferences) {
           disabled={busy || !allowed || !data.observe}
           onChange={(event) => void save({ diagnose: event.target.checked })}
         />
-        用 GPT 诊断
+        自动诊断问题
       </label>
+      {diagnosis && data.observe && data.diagnose && (
+        <div>
+          <label>
+            只读诊断的运行环境
+            <select
+              disabled={busy || !allowed}
+              value={
+                draft ??
+                (data.diagnosis_runtime ? pair(data.diagnosis_runtime) : "")
+              }
+              onChange={(event) => setDraft(event.target.value)}
+            >
+              <option value="">跟随项目主管</option>
+              {(diagnosis.options ?? []).map((item: Row) => (
+                <option key={pair(item)} value={pair(item)}>
+                  {label(item)}
+                </option>
+              ))}
+              {data.diagnosis_runtime &&
+                !(diagnosis.options ?? []).some(
+                  (item: Row) => pair(item) === pair(data.diagnosis_runtime),
+                ) && (
+                  <option disabled value={pair(data.diagnosis_runtime)}>
+                    原组合不可用
+                  </option>
+                )}
+            </select>
+          </label>
+          {draft !== undefined && (
+            <button
+              type="button"
+              disabled={busy || !allowed}
+              onClick={async () => {
+                if (
+                  await save({
+                    diagnosis_runtime: draft ? JSON.parse(draft) : undefined,
+                  })
+                )
+                  setDraft(undefined);
+              }}
+            >
+              保存诊断设置
+            </button>
+          )}
+          <p>
+            {diagnosis.blocked ||
+              "当前使用 " + label(diagnosis) + "，仅允许只读诊断。"}
+          </p>
+        </div>
+      )}
     </div>
   );
 }

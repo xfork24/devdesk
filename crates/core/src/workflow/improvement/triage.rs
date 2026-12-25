@@ -9,7 +9,7 @@ use super::{
 };
 
 pub(super) const DIAGNOSIS: &str = "finding-diagnosis";
-const DIAGNOSER: &str = "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra:1";
+const DIAGNOSTIC_ROLE: &str = "builtin-devdesk-role-administrator:2";
 const DIAGNOSIS_WORKFLOW: &str = "builtin-devdesk-workflow-finding-diagnosis:1";
 const DIAGNOSIS_SKILLS: [&str; 2] = [
     "builtin-skill-agent-improvement:1",
@@ -116,10 +116,90 @@ pub(super) fn settled(signal: &str, form: &str) -> Option<(Category, &'static st
 
 /// Whether the project holds the built-in configuration the diagnosis runs on.
 fn supplied(state: &ProjectState) -> bool {
-    [DIAGNOSER, DIAGNOSIS_WORKFLOW]
+    [DIAGNOSTIC_ROLE, DIAGNOSIS_WORKFLOW]
         .iter()
         .chain(&DIAGNOSIS_SKILLS)
         .all(|reference| state.configuration(reference).is_ok())
+}
+
+fn waiting_for(code: &str) -> &'static str {
+    match code {
+        "authentication_required"
+        | "credential_required"
+        | "credential_store_unavailable"
+        | "credentials_required" => "waiting_credentials",
+        "rate_limited" | "provider_balance" => "waiting_quota",
+        "runtime_image_unavailable"
+        | "runtime_unavailable"
+        | "runtime_verification_required"
+        | "permission_unsupported"
+        | "installation_required" => "waiting_runtime",
+        _ => "waiting_configuration",
+    }
+}
+
+/// Only a pair actually selected for this project is eligible. Re-resolve role
+/// overrides before comparing. An old explicit choice must not silently follow a
+/// different role after the operator changes the project's allowed combinations.
+fn runtime_options(
+    state: &ProjectState,
+    selected: &ConfigurationRecord,
+) -> Result<Vec<AgentRuntimeBinding>> {
+    let overrides =
+        crate::standards::role_runtime_bindings(&selected.data["role_runtime_bindings"])?;
+    let mut options = Vec::new();
+    for (role, id) in selected.data["role_agent_bindings"]
+        .as_object()
+        .into_iter()
+        .flatten()
+    {
+        let Some(id) = id.as_str() else {
+            continue;
+        };
+        let resolved = state.resolve_agent_with_runtime(id, overrides.get(role))?;
+        let binding = AgentRuntimeBinding {
+            harness_ref: Some(resolved.harness_ref),
+            model_ref: Some(resolved.model_ref),
+        };
+        if !options.contains(&binding) {
+            options.push(binding);
+        }
+    }
+    Ok(options)
+}
+
+fn dedicated_agent(state: &ProjectState, pair: &AgentRuntimeBinding) -> Result<String> {
+    let mut candidates = state
+        .governance
+        .iter()
+        .filter(|r| {
+            r.r#type == "agent"
+                && r.scope == Scope::global()
+                && r.refs["role_ref"] == DIAGNOSTIC_ROLE
+                && r.definition_id
+                    .starts_with("builtin-devdesk-agent-finding-diagnosis-")
+        })
+        .filter_map(|r| Some((r, state.resolve_agent(&r.id).ok()?)))
+        .filter(|(_, a)| {
+            pair.harness_ref.as_ref() == Some(&a.harness_ref)
+                && pair.model_ref.as_ref() == Some(&a.model_ref)
+                && a.skills == DIAGNOSIS_SKILLS
+                && a.tools.len() == 3
+                && a.tools.iter().all(|id| {
+                    state.configuration(id).is_ok_and(|t| {
+                        matches!(
+                            t.data["qualified_name"].as_str(),
+                            Some("configuration.catalog" | "configuration.read")
+                        ) || t.data["implementation"] == "harness.native"
+                    })
+                })
+        })
+        .collect::<Vec<_>>();
+    candidates.sort_by_key(|(row, _)| std::cmp::Reverse(row.version));
+    candidates
+        .first()
+        .map(|(r, _)| r.id.clone())
+        .ok_or_else(|| err("configuration_required", "所选组合缺少等价只读诊断能力"))
 }
 
 struct Found {
@@ -128,6 +208,57 @@ struct Found {
 }
 
 impl Engine {
+    pub(super) fn diagnosis_agent(
+        &self,
+        state: &ProjectState,
+        selected: &ConfigurationRecord,
+        preference: &RsiPreferences,
+    ) -> Result<String> {
+        let pair = if let Some(pair) = &preference.diagnosis_runtime {
+            require(
+                runtime_options(state, selected)?.contains(pair),
+                "诊断组合不在当前项目已授权范围内",
+            )?;
+            pair.clone()
+        } else {
+            let workflow = state.configuration(&text(&selected.data, "workflow_ref")?)?;
+            let package = self.project_orchestrator_role(&selected.definition_id)?;
+            let role = workflow.data["orchestrator_role_ref"]
+                .as_str()
+                .or(selected.data["orchestrator_role_ref"].as_str())
+                .or(package.as_deref())
+                .ok_or_else(|| err("configuration_required", "项目尚未配置主管岗位"))?;
+            let id = selected.data["role_agent_bindings"][role]
+                .as_str()
+                .ok_or_else(|| err("configuration_required", "项目尚未保存主管绑定"))?;
+            let overrides =
+                crate::standards::role_runtime_bindings(&selected.data["role_runtime_bindings"])?;
+            let manager = state.resolve_agent_with_runtime(id, overrides.get(role))?;
+            AgentRuntimeBinding {
+                harness_ref: Some(manager.harness_ref),
+                model_ref: Some(manager.model_ref),
+            }
+        };
+        dedicated_agent(state, &pair)
+    }
+
+    pub(super) fn diagnosis_view(&self, project: &str, prefs: &RsiPreferences) -> Result<Value> {
+        let snapshot = self.store.configuration_snapshot()?;
+        let state = &snapshot.state;
+        let selected = adoption::current(state, project)?;
+        let mut view = json!({"options":runtime_options(state,selected)?,"selection_ref":selected.id,"read_only":true});
+        match self.diagnosis_agent(state, selected, prefs) {
+            Ok(id) => {
+                let agent = state.resolve_agent(&id)?;
+                view["agent_ref"] = json!(id);
+                view["harness_ref"] = json!(agent.harness_ref);
+                view["model_ref"] = json!(agent.model_ref);
+            }
+            Err(e) => view["blocked"] = json!(e.message),
+        }
+        Ok(view)
+    }
+
     /// One bounded step. It reports its own trouble and never the caller's.
     pub(crate) fn drive_finding_triage(&self) {
         if let Err(error) = self.triage()
@@ -178,12 +309,27 @@ impl Engine {
             return Ok(());
         };
         // Waiting for a person or for another project leaves the project idle.
-        if !self.rsi_preferences(&project)?.diagnose || self.store.active_conversation_count()? > 0
+        let preferences = self.rsi_preferences(&project)?;
+        if !preferences.observe
+            || !preferences.diagnose
+            || self.store.active_conversation_count()? > 0
         {
             return Ok(());
         }
-        let Some(policy) = self.diagnosis_policy(&project)? else {
-            return Ok(());
+        let policy = match self.diagnosis_policy(&project, &preferences) {
+            Ok(Some(policy)) => policy,
+            Ok(None) => return Ok(()),
+            Err(e) if e.retryable_conflict() => return Err(e),
+            Err(e) => {
+                let mut data = found.data.clone();
+                let wait = json!({"state":waiting_for(&e.code),"code":e.code,"reason":e.message,
+                    "resume":"项目空闲时自动复核配置、凭据与运行环境，不切换模型"});
+                if data["blocked"] == wait {
+                    return Ok(());
+                }
+                data["blocked"] = wait;
+                return self.save_finding(&project, &found.row, data, vec![], vec![]);
+            }
         };
         let started = self.start_judgement(&project, &policy, &found);
         self.or_undiagnosed(&project, &found, started)
@@ -257,23 +403,33 @@ impl Engine {
 
     /// The standing, read-only grant of the diagnosis, following the project's selection.
     /// `None` while the project has no workflow selected: there is nothing to run in yet.
-    fn diagnosis_policy(&self, project: &str) -> Result<Option<matching::Policy>> {
+    fn diagnosis_policy(
+        &self,
+        project: &str,
+        preferences: &RsiPreferences,
+    ) -> Result<Option<matching::Policy>> {
         let snapshot = self.store.configuration_snapshot()?;
         // A project that is older than the diagnosis receives it from the Host in the
         // background after a start. Until then its findings wait.
-        if !supplied(&snapshot.state) {
-            return Ok(None);
+        require(supplied(&snapshot.state), "项目尚未安装诊断流程或技能")?;
+        let selected = adoption::current(&snapshot.state, project)?;
+        let diagnoser = self.diagnosis_agent(&snapshot.state, selected, preferences)?;
+        let state = &snapshot.state;
+        let agent = state.resolve_agent(&diagnoser)?;
+        let workflow: WorkflowDefinition = state.configuration(DIAGNOSIS_WORKFLOW)?.decode()?;
+        let profiles = step_permission_selection(state, &workflow.steps[0])?;
+        let lock = resolve_scoped_permission_lock(state, &agent.harness_ref, &profiles)?;
+        require_read_only_review(&lock)?;
+        if let Some(reader) = &self.domain_reader {
+            reader.check_background_session(state, &agent, &lock)?;
         }
-        let Ok(selected) = adoption::current(&snapshot.state, project) else {
-            return Ok(None);
-        };
         let key = policy_key(project, DIAGNOSIS);
         let stored = one(self.store.as_ref(), "governance", &key)?;
         let policy: ImprovementPolicy = serde_json::from_value(json!({
             "enabled":true, "policy_id":DIAGNOSIS,
             "matching":{"sources":["finding"]},
             "baseline_ref":text(&selected.data,"workflow_ref")?, "selection_ref":selected.id,
-            "proposer_ref":DIAGNOSER, "proposal_workflow_ref":DIAGNOSIS_WORKFLOW,
+            "proposer_ref":diagnoser, "proposal_workflow_ref":DIAGNOSIS_WORKFLOW,
             "required_skill_refs":DIAGNOSIS_SKILLS, "max_attempts":1,
             "diagnosis":{"delegates":{}},
             "delegation":{"project_id":project,"delegator":{"kind":"project_preference","name":"diagnose"}},
@@ -297,7 +453,8 @@ impl Engine {
         );
         row.id = key.clone();
         row.revision = stored.revision + 1;
-        let fingerprint = configuration_hash(&(&key, row.revision, &selected.id));
+        let fingerprint =
+            configuration_hash(&(&key, row.revision, &selected.id, &policy.proposer_ref));
         self.store.commit_changes(&PreparedChangeSet {
             command_id: format!("improvement-diagnosis-policy:{fingerprint}"),
             fingerprint,
@@ -352,7 +509,10 @@ impl Engine {
         let identity = configuration_hash(&(id, found.row.revision));
         let (change, guards) = self.improvement_request(policy, &identity, &origin, id, id)?;
         let mut data = found.data.clone();
+        data.as_object_mut().unwrap().remove("blocked");
         data["status"] = json!("diagnosing");
+        data["diagnosis_agent_ref"] = json!(policy.1.proposer_ref);
+        data["selection_ref"] = json!(policy.1.selection_ref);
         data["request_id"] = json!(change.resource.id);
         data["attempts"] = json!(data["attempts"].as_u64().unwrap_or(0) + 1);
         self.save_finding(project, &found.row, data, guards.to_vec(), vec![change])
@@ -388,8 +548,8 @@ impl Engine {
                 );
                 let again = facts["reason_code"] == "invalid_evidence"
                     && data["attempts"].as_u64().unwrap_or(ATTEMPTS) < ATTEMPTS;
-                data["blocked"] =
-                    json!({"code":facts["reason_code"],"reason":facts["reason"],"at":now()});
+                data["blocked"] = json!({"code":facts.get("execution_error").map_or(&facts["reason_code"],|error|&error["code"]),
+                        "reason":facts["reason"],"execution":facts["execution_error"],"at":now()});
                 data["status"] = json!(if changed || again {
                     "observing"
                 } else {
@@ -513,7 +673,7 @@ mod tests {
     #[test]
     fn a_project_without_the_built_in_diagnosis_waits_for_it() {
         let mut complete = ProjectState::default();
-        for reference in [DIAGNOSER, DIAGNOSIS_WORKFLOW]
+        for reference in [DIAGNOSTIC_ROLE, DIAGNOSIS_WORKFLOW]
             .into_iter()
             .chain(DIAGNOSIS_SKILLS)
         {
@@ -531,7 +691,7 @@ mod tests {
             complete.governance.push(row);
         }
         assert!(supplied(&complete));
-        for missing in [DIAGNOSER, DIAGNOSIS_WORKFLOW, DIAGNOSIS_SKILLS[0]] {
+        for missing in [DIAGNOSTIC_ROLE, DIAGNOSIS_WORKFLOW, DIAGNOSIS_SKILLS[0]] {
             let mut older = complete.clone();
             older.governance.retain(|row| row.id != missing);
             assert!(!supplied(&older), "{missing}");

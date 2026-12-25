@@ -171,6 +171,30 @@ impl WorkflowCommit<'_> {
                             == Some(root.instance.root_instance_id.as_str()),
                     "控制器不拥有原流程、会话或代次",
                 )?;
+                if matches!(method, "workflow.step.dispatch" | "workflow.step.accept")
+                    && let Some(d) = selected
+                {
+                    let covered = self
+                        .engine
+                        .segment_coverage(root, d, controller_id, *epoch)?;
+                    self.witness([version(&covered)])?;
+                    let p = &self.command.payload;
+                    if let Some(step) = root.instance.steps.iter().find(|s| {
+                        p["execution_id"]
+                            .as_str()
+                            .map_or_else(|| p["step"] == s.step, |id| id == s.id)
+                    }) && covered
+                        .value
+                        .as_ref()
+                        .and_then(Value::as_array)
+                        .is_some_and(|nodes| nodes.contains(&json!(step.node_id)))
+                    {
+                        return Err(err(
+                            "already_delegated",
+                            "该操作由有效片段执行，读取最新动作清单或等待事件",
+                        ));
+                    }
+                }
                 let operation = match method {
                     "workflow.decision.request" => "request_decision",
                     "workflow.segment.dispatch" => "segment",

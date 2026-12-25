@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.operations.codex-gpt-6-3-astra-high",
+  "revision": 2,
+  "scope": "global",
+  "name": "Deployment & Operations Engineer · Codex · GPT-6.3 Astra High",
+  "role_ref": "domain-onboarding.role.operations:1",
+  "capability_ref": "domain-onboarding.cap.role.operations.codex-gpt-6-3-astra-high:2",
+  "data": {}
+}

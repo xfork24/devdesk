@@ -282,7 +282,16 @@ impl Engine {
         } else {
             json!({"classification":"project","observations":[]})
         };
-        Ok(json!({"revision":selected.revision,"data":data}))
+        let mut result = json!({"revision":selected.revision,"data":data});
+        if kind == PREFERENCES {
+            result["diagnosis"] = self
+                .diagnosis_view(
+                    project,
+                    &serde_json::from_value(data).map_err(|e| err("storage", e.to_string()))?,
+                )
+                .unwrap_or_else(|e| json!({"blocked":e.message}));
+        }
+        Ok(result)
     }
 
     pub(crate) fn configure_rsi_experience(
@@ -351,6 +360,16 @@ impl Engine {
                         .is_none_or(|id| !id.trim().is_empty() && id.len() <= 128),
                     "接收问题的项目无效",
                 )?;
+                if preferences.diagnosis_runtime.is_some()
+                    && preferences.diagnosis_runtime
+                        != self.rsi_preferences(&project)?.diagnosis_runtime
+                {
+                    let view = self.diagnosis_view(&project, &preferences)?;
+                    require(
+                        view["agent_ref"].is_string(),
+                        "请选择项目当前允许且具有只读诊断能力的组合",
+                    )?;
+                }
                 if preferences.observe && !self.rsi_preferences(&project)?.observe {
                     let (reads, changes) = self.resume_observing(&project)?;
                     versions.extend(reads);
