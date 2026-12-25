@@ -44,7 +44,7 @@ const BUSY_LIMIT: Duration = Duration::from_secs(5);
 
 /// SQLite's default backoff grows to 100 ms per sleep, while a write holds the ledger for
 /// well under 1 ms: waiters slept past one free gap after another. Ask again after 0.1 ms,
-/// doubling to at most 2 ms.
+/// doubling to the configured per-sleep limit (default 2 ms).
 fn ledger_busy(attempt: i32) -> bool {
     thread_local! {
         static SINCE: Cell<Option<Instant>> = const { Cell::new(None) };
@@ -60,7 +60,8 @@ fn ledger_busy(attempt: i32) -> bool {
             return false;
         }
         std::thread::sleep(Duration::from_micros(
-            (100 << attempt.clamp(0, 5)).min(2_000),
+            (100 << attempt.clamp(0, 10))
+                .min(devdesk_adapters::host_tuning::active().ledger_backoff_us as u64),
         ));
         true
     })
@@ -140,6 +141,19 @@ impl Ledger {
                 )
                 .map_err(db_error)?;
             }
+        }
+        if schema_version()? < 4 {
+            // The frozen package digest is a scheduling key only. Keep it off the
+            // historical rows. Older ledgers need no request or receipt rewrite.
+            db.execute_batch(
+                "BEGIN IMMEDIATE;
+                CREATE INDEX IF NOT EXISTS ready_package ON requests(
+                    coalesce(json_extract(body,'$.digest'),''),updated)
+                    WHERE status IN ('queued','running','cancelling','waiting_interaction');
+                PRAGMA user_version=4;
+                COMMIT;",
+            )
+            .map_err(db_error)?;
         }
         Ok(Self(db))
     }
@@ -253,11 +267,89 @@ impl Tx<'_> {
             .map_err(db_error)?;
         Ok(())
     }
-    pub(super) fn runnable(&self, limit: usize) -> Result<Vec<String>> {
-        let mut q=self.0.prepare("SELECT id FROM requests WHERE (status IN ('queued','running','cancelling') OR status='waiting_interaction') AND updated<=? ORDER BY updated,rowid LIMIT ?").map_err(db_error)?;
-        q.query_map(params![now(), limit as i64], |r| r.get(0))
+    /// Take turns between package revisions, then use the spare capacity for
+    /// other work. A large backlog cannot hide a later package behind a LIMIT.
+    /// The caller owns the only active set and advances the cursor on admission.
+    pub(super) fn runnable(
+        &self,
+        slots: usize,
+        last: &str,
+        occupied: impl Fn(&str) -> bool,
+    ) -> Result<Vec<(String, String)>> {
+        use std::collections::VecDeque;
+        let at = now();
+        // Seek past each package's backlog. The index stores the digest, so a tick
+        // need not parse every queued request body, including a single hot package.
+        let mut next = self.0.prepare(
+            "SELECT coalesce(json_extract(body,'$.digest'),'') FROM requests INDEXED BY ready_package
+             WHERE status IN ('queued','running','cancelling','waiting_interaction')
+             AND coalesce(json_extract(body,'$.digest'),'') > ?1 AND updated<=?2
+             ORDER BY 1 LIMIT 1"
+        ).map_err(db_error)?;
+        let mut packages: Vec<String> = Vec::new();
+        // SQLite sorts numeric values before all text, including the empty legacy key.
+        let first = -1_i64;
+        loop {
+            let after: &dyn rusqlite::ToSql = match packages.last() {
+                Some(digest) => digest,
+                None => &first,
+            };
+            let Some(digest) = next
+                .query_row(params![after, at], |r| r.get(0))
+                .optional()
+                .map_err(db_error)?
+            else {
+                break;
+            };
+            packages.push(digest);
+        }
+        let start = packages.partition_point(|digest| digest.as_str() <= last);
+        packages.rotate_left(start);
+        let mut select = self
+            .0
+            .prepare(
+                "SELECT id FROM requests INDEXED BY ready_package
+             WHERE status IN ('queued','running','cancelling','waiting_interaction')
+             AND coalesce(json_extract(body,'$.digest'),'')=?1 AND updated<=?2
+             ORDER BY updated,rowid LIMIT ?3",
+            )
+            .map_err(db_error)?;
+        let mut result = Vec::new();
+        let mut queues = VecDeque::new();
+        for digest in packages {
+            let mut ids = select
+                .query_map(params![digest, at, slots], |r| r.get::<_, String>(0))
+                .map_err(db_error)?
+                .filter(|id| !id.as_ref().is_ok_and(|v| occupied(v)))
+                .collect::<rusqlite::Result<VecDeque<_>>>()
+                .map_err(db_error)?;
+            if let Some(id) = ids.pop_front() {
+                result.push((digest.clone(), id));
+                if result.len() == slots {
+                    return Ok(result);
+                }
+                if !ids.is_empty() {
+                    queues.push_back((digest, ids));
+                }
+            }
+        }
+        while let Some((digest, mut ids)) = queues.pop_front() {
+            if let Some(id) = ids.pop_front() {
+                result.push((digest.clone(), id));
+                if result.len() == slots {
+                    break;
+                }
+                queues.push_back((digest, ids));
+            }
+        }
+        Ok(result)
+    }
+
+    pub(super) fn status(&self, id: &str) -> Result<String> {
+        self.0
+            .prepare_cached("SELECT status FROM requests WHERE id=?1")
             .map_err(db_error)?
-            .collect::<rusqlite::Result<_>>()
+            .query_row([id], |r| r.get(0))
             .map_err(db_error)
     }
     /// Live (unexpired, unrevoked) grants that admit one scope, without secrets: the key is
@@ -511,7 +603,7 @@ mod tests {
         let (_dir, w) = workspace();
         let mut db = Ledger::open(&w).unwrap();
         add(&mut db, "a", "x");
-        db.0.execute_batch("DROP INDEX IF EXISTS visibility_scope; PRAGMA user_version=2;")
+        db.0.execute_batch("DROP INDEX IF EXISTS visibility_scope; DROP INDEX IF EXISTS ready_package; PRAGMA user_version=2;")
             .unwrap();
         drop(db);
         let db = Ledger::open(&w).unwrap();
@@ -523,6 +615,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(indexes, 1);
+        assert!(db.read().runnable(2, "", |_| false).unwrap().is_empty());
         assert_eq!(
             ids(&db.read().list("svc", None, i64::MAX, 10).unwrap()),
             ["a"]

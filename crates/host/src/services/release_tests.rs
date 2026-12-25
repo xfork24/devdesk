@@ -127,9 +127,23 @@ fn a_local_pilot_counts_like_an_external_one_and_is_never_hurried() -> Result<()
         bind_request(tx, &pilot, &mut placed)?;
         assert_eq!(placed["pilot_release"], "release");
         tx.save(&mut placed, "request.completed", json!({}))?;
-        readback(tx, &pilot, &placed)?;
+        assert!(needs_readback(tx, &pilot, &placed)?);
         let other = who(tx, "visitor")?;
         download(tx, &other, &placed, &file)
+    })?;
+    let mut params = spec.clone();
+    params["request_id"] = json!("first");
+    let pilot_auth = Credential::Local("keeper".into(), true);
+    request_operation(&mut db, &w, &pilot_auth, "service.get", &params)?;
+    assert!(!needs_readback(
+        &db.read(),
+        &pilot,
+        &db.read().load("first")?
+    )?);
+    let mut writer = Ledger::open(&w)?;
+    writer.write(|_| {
+        request_operation(&mut db, &w, &pilot_auth, "service.get", &params)?;
+        Ok(())
     })?;
     assert!(
         first(&w, &job)?.is_none(),

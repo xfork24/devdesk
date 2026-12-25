@@ -4,11 +4,118 @@ use crate::{concurrency::*, *};
 pub const DEFAULT_GLOBAL_CONCURRENCY: usize = 32;
 pub(crate) const DEFAULT_PROJECT_CONCURRENCY: u32 = 8;
 
+/// One atomic preference. A Host freezes it once when the dataset opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HostTuning {
+    pub project_readers: usize,
+    pub project_submitters: usize,
+    pub host_connections: usize,
+    pub statement_cache: usize,
+    pub busy_ms: usize,
+    pub background_jobs: usize,
+    pub service_slots: usize,
+    pub service_tick_ms: usize,
+    pub ledger_backoff_us: usize,
+    pub worker_total: usize,
+    pub worker_per_entry: usize,
+    pub worker_idle_seconds: usize,
+    pub worker_calls: usize,
+}
+
+impl Default for HostTuning {
+    fn default() -> Self {
+        Self {
+            project_readers: 6,
+            project_submitters: 2,
+            host_connections: 96,
+            statement_cache: 64,
+            busy_ms: 25,
+            background_jobs: 8,
+            service_slots: 8,
+            service_tick_ms: 100,
+            ledger_backoff_us: 2000,
+            worker_total: 24,
+            worker_per_entry: 8,
+            worker_idle_seconds: 120,
+            worker_calls: 500,
+        }
+    }
+}
+
+impl HostTuning {
+    pub const MAX_SERVICE_SLOTS: usize = 1000;
+
+    pub fn validate(&self) -> Result<()> {
+        require(
+            (1..=128).contains(&self.project_readers),
+            "项目读连接需为 1–128",
+        )?;
+        require(
+            (1..=32).contains(&self.project_submitters),
+            "项目提交连接需为 1–32",
+        )?;
+        require(
+            (16..=4096).contains(&self.host_connections),
+            "Host 托管连接预算需为 16–4096",
+        )?;
+        require(
+            (0..=2048).contains(&self.statement_cache),
+            "每连接缓存语句数需为 0–2048",
+        )?;
+        require(
+            (1..=500).contains(&self.busy_ms),
+            "项目单次等锁（毫秒）需为 1–500",
+        )?;
+        require(
+            (1..=256).contains(&self.background_jobs),
+            "后台阶段任务数需为 1–256",
+        )?;
+        require(
+            (1..=Self::MAX_SERVICE_SLOTS).contains(&self.service_slots),
+            "领域服务总并发需为 1–1000",
+        )?;
+        require(
+            (10..=2000).contains(&self.service_tick_ms),
+            "服务兜底轮询（毫秒）需为 10–2000",
+        )?;
+        require(
+            (100..=100000).contains(&self.ledger_backoff_us),
+            "账本单次退避上限（微秒）需为 100–100000",
+        )?;
+        require(
+            (1..=1000).contains(&self.worker_total),
+            "Worker 总保留数需为 1–1000",
+        )?;
+        require(
+            (1..=1000).contains(&self.worker_per_entry),
+            "每包每入口保留数需为 1–1000",
+        )?;
+        require(
+            (1..=86400).contains(&self.worker_idle_seconds),
+            "空闲回收（秒）需为 1–86400",
+        )?;
+        require(
+            (1..=100000).contains(&self.worker_calls),
+            "每个 Worker 最多调用次数需为 1–100000",
+        )?;
+        require(
+            self.worker_per_entry <= self.worker_total,
+            "每入口保留数不能超过总保留数",
+        )?;
+        require(
+            self.project_readers + self.project_submitters + 8 <= self.host_connections,
+            "连接预算须覆盖一个项目的读写连接，另留至少 8 个全局与维护连接",
+        )
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct SettingsView {
     pub global_concurrency: usize,
     pub default_project_concurrency: u32,
     pub default_harness: HarnessProvider,
+    pub host_tuning: Option<HostTuning>,
     pub versions: Vec<ResourceVersion>,
 }
 
@@ -21,6 +128,8 @@ struct SettingsPatch {
     default_project_concurrency: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     default_harness: Option<HarnessProvider>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    host_tuning: Option<HostTuning>,
 }
 
 fn configuration_only(store: &dyn ProjectStore) -> Result<()> {
@@ -36,6 +145,7 @@ pub fn read(store: &dyn ProjectStore) -> Result<SettingsView> {
         ResourceKey::new("setting", "global_concurrency"),
         ResourceKey::new("setting", "default_harness"),
         ResourceKey::new("setting", "default_project_concurrency"),
+        ResourceKey::new("setting", "host_tuning"),
     ];
     let rows = store.read_resources(&keys)?;
     require(
@@ -68,7 +178,17 @@ pub fn read(store: &dyn ProjectStore) -> Result<SettingsView> {
             .ok_or_else(|| err("storage", "已保存的单项目默认并发设置无效"))?
             as u32,
     };
+    let host_tuning = rows[3]
+        .value
+        .clone()
+        .map(serde_json::from_value::<HostTuning>)
+        .transpose()
+        .map_err(|e| err("storage", e.to_string()))?;
+    if let Some(tuning) = host_tuning {
+        tuning.validate()?;
+    }
     Ok(SettingsView {
+        host_tuning,
         global_concurrency: concurrency,
         default_project_concurrency,
         default_harness: provider,
@@ -110,6 +230,9 @@ pub fn save(
     }
     if let Some(limit) = patch.default_project_concurrency {
         require((1..=32).contains(&limit), "单项目默认并发额度需为 1—32")?;
+    }
+    if let Some(tuning) = patch.host_tuning {
+        tuning.validate()?;
     }
     let result = serde_json::to_value(&patch).map_err(|e| err("invalid_params", e.to_string()))?;
     let changes: Vec<_> = result

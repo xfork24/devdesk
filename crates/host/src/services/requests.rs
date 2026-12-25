@@ -225,6 +225,33 @@ pub(super) fn link_path(
     ))
 }
 
+fn visible_request(tx: &Tx<'_>, a: &Access, id: &str, method: &str) -> Result<Value> {
+    let r = tx.load(id)?;
+    a.check(&r)?;
+    // Local audit access is intentionally separate from the operator's
+    // authority to answer, cancel or adopt through the workflow outbox.
+    if r["controller_ticket"].is_string()
+        || (r["parent_request_id"].is_string()
+            && tx
+                .get("controller", text(&r, "root_request_id")?)?
+                .is_some()
+            && !matches!(method, "service.get" | "service.files"))
+    {
+        return Err(denied());
+    }
+    Ok(r)
+}
+
+/// Polling normally needs just a snapshot. Only a missing pilot receipt
+/// requires a new writer transaction, which repeats every authorization check.
+pub(super) fn poll(tx: &Tx<'_>, a: &Access, p: &Value) -> Result<Option<Value>> {
+    let r = visible_request(tx, a, text(p, "request_id")?, "service.get")?;
+    if release::needs_readback(tx, a, &r)? {
+        return Ok(None);
+    }
+    Ok(Some(snapshot(&r, a)))
+}
+
 pub(super) fn dispatch(
     tx: &Tx<'_>,
     w: &Workspace,
@@ -254,19 +281,7 @@ pub(super) fn dispatch(
         }
     }
     let id = text(p, "request_id")?;
-    let mut r = tx.load(id)?;
-    a.check(&r)?;
-    // Local audit access is intentionally separate from the operator's
-    // authority to answer, cancel or adopt through the workflow outbox.
-    if r["controller_ticket"].is_string()
-        || (r["parent_request_id"].is_string()
-            && tx
-                .get("controller", text(&r, "root_request_id")?)?
-                .is_some()
-            && !matches!(method, "service.get" | "service.files"))
-    {
-        return Err(denied());
-    }
+    let mut r = visible_request(tx, a, id, method)?;
     match method {
         "service.get" => {
             release::readback(tx, a, &r)?;

@@ -12,7 +12,7 @@ use std::{
     thread::JoinHandle,
     time::Instant,
 };
-const WORKERS: usize = 8;
+
 struct StageRetry {
     signature: String,
     attempts: u32,
@@ -363,7 +363,7 @@ impl Background {
             }
             return Ok(false);
         }
-        if jobs.len() >= WORKERS {
+        if jobs.len() >= devdesk_adapters::host_tuning::active().background_jobs {
             return Ok(false);
         }
         let state = Arc::new(AtomicU8::new(0));

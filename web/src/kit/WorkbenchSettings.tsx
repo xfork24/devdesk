@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { ActionButton, ActionForm } from "../sdk/ActionFeedback";
 import type { Request, ResourceVersion, Row } from "../sdk/rpc-types";
+import { HostTuningSettings } from "./HostTuningSettings";
 import { KernelConnection } from "./KernelConnection";
 import { RuntimeSettings } from "./RuntimeSettings";
 import { TemplateSettings } from "./TemplateSettings";
@@ -18,6 +19,10 @@ export function WorkbenchSettings({
   onShutdown?: () => Promise<void>;
   storageSection?: ReactNode;
 }) {
+  const guard = data.settings_versions.find(
+    (v: ResourceVersion) =>
+      v.resource.kind === "setting" && v.resource.id === "host_tuning",
+  );
   return (
     <>
       <header className="page-heading">
@@ -47,6 +52,14 @@ export function WorkbenchSettings({
         <TemplateSettings request={request} refresh={refresh} />
         <ConcurrencySettings data={data} request={request} refresh={refresh} />
       </section>
+      {guard && data.host_tuning && (
+        <HostTuningSettings
+          profile={data.host_tuning}
+          guard={guard}
+          request={request}
+          refresh={refresh}
+        />
+      )}
       {onShutdown && <ShutdownSection onShutdown={onShutdown} />}
     </>
   );
@@ -128,9 +141,11 @@ function ConcurrencySettings({
     <ActionForm
       className="setting-row"
       key={String(
-        data.settings_versions.map(
-          (version: ResourceVersion) => version.revision,
-        ),
+        data.settings_versions
+          .filter((v: ResourceVersion) =>
+            limits.some(([id]) => id === v.resource.id),
+          )
+          .map((version: ResourceVersion) => version.revision),
       )}
       onSubmit={async (event) => {
         event.preventDefault();
@@ -160,6 +175,9 @@ function ConcurrencySettings({
     >
       <div className="concurrency-settings">
         <h3>并发额度设置</h3>
+        <p className="muted">
+          这里控制 Agent 会话。全局额度保存后生效，单项目默认额度用于新建项目。
+        </p>
         <div className="concurrency-fields">
           {limits.map(([id, label]) => (
             <label key={id}>

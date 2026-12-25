@@ -490,8 +490,11 @@ impl Workspace {
             });
         }
         if method == "query.settings" {
+            let settings = devdesk_core::settings::read(self.global.as_ref())?;
+            let mut value = json!(settings);
+            value["host_tuning"] = devdesk_adapters::host_tuning::view(settings.host_tuning);
             return Ok(RpcOutcome {
-                value: json!(devdesk_core::settings::read(self.global.as_ref())?),
+                value,
                 commit: None,
             });
         }

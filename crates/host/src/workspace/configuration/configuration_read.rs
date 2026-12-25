@@ -332,6 +332,7 @@ impl Workspace {
         result["total_features"] = json!(0);
         result["runtime_installations"] = json!(self.global.runtime_installations()?);
         let settings = devdesk_core::settings::read(self.global.as_ref())?;
+        result["host_tuning"] = devdesk_adapters::host_tuning::view(settings.host_tuning);
         result["global_concurrency"] = json!(settings.global_concurrency);
         result["default_project_concurrency"] = json!(settings.default_project_concurrency);
         result["default_harness"] = json!(settings.default_harness);

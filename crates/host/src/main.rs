@@ -793,6 +793,8 @@ fn startup_workspace(
     if require_credentials || !cfg!(debug_assertions) {
         workspace.prepare_saved_credentials(require_credentials)?;
     }
+    let saved = devdesk_core::settings::read(workspace.global.as_ref())?.host_tuning;
+    devdesk_adapters::host_tuning::activate(saved)?;
     Ok(workspace)
 }
 async fn integration_oauth_callback(
@@ -1367,7 +1369,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         url::Url::parse(&origin)?,
     )?;
     let router = router(app.clone());
-    let service_task = tokio::spawn(services::schedule(app.clone()));
+    let service_task = services::start_scheduler(app.clone())?;
     let task = tokio::spawn(scheduler_loop(app.clone()));
     let signal = termination_signal()?;
     drain::watch_signal(app.clone())?;
@@ -1400,7 +1402,13 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
     app.stopping.store(true, Ordering::Relaxed);
     let _ = task.await;
-    let _ = service_task.await;
+    app.service_wake.notify_one();
+    if tokio::task::spawn_blocking(move || service_task.join())
+        .await?
+        .is_err()
+    {
+        eprintln!("service scheduler stopped unexpectedly");
+    }
     if let Ok(workspace) = app.workspace() {
         tokio::task::spawn_blocking(move || {
             let stopped = workspace.stop_owned_runtime();

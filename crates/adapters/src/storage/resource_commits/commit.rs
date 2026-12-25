@@ -21,7 +21,7 @@ pub(super) fn commit_once(
     if let Some(timing) = timing.as_mut() {
         timing.began();
     }
-    let _span = performance::Span::new("resource.sql_transaction");
+    let transaction_span = performance::Span::new("resource.sql_transaction");
     let result = (|| -> Result<(CommitReceipt, bool)> {
         if let Some(receipt) = replay_on(&transaction, &prepared.command_id, &prepared.fingerprint)?
         {
@@ -121,10 +121,10 @@ pub(super) fn commit_once(
                 ) {
                     // Mixed-writer metadata is aligned only after the authoritative
                     // native epoch has been verified in this same SQL transaction.
-                    transaction.execute("INSERT INTO resource_versions(kind,resource_id,revision) VALUES(?1,?2,?3) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=excluded.revision",rusqlite::params![change.resource.kind,change.resource.id,expected]).map_err(sqlite_error)?;
+                    transaction.prepare_cached("INSERT INTO resource_versions(kind,resource_id,revision) VALUES(?1,?2,?3) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=excluded.revision").map_err(sqlite_error)?.execute(rusqlite::params![change.resource.kind,change.resource.id,expected]).map_err(sqlite_error)?;
                 }
-                transaction.execute("INSERT OR IGNORE INTO resource_versions(kind,resource_id,revision) VALUES(?1,?2,?3)",rusqlite::params![change.resource.kind,change.resource.id,expected]).map_err(sqlite_error)?;
-                let updated = transaction.execute("UPDATE resource_versions SET revision=revision+1 WHERE kind=?1 AND resource_id=?2 AND revision=?3",rusqlite::params![change.resource.kind,change.resource.id,expected]).map_err(sqlite_error)?;
+                transaction.prepare_cached("INSERT OR IGNORE INTO resource_versions(kind,resource_id,revision) VALUES(?1,?2,?3)").map_err(sqlite_error)?.execute(rusqlite::params![change.resource.kind,change.resource.id,expected]).map_err(sqlite_error)?;
+                let updated = transaction.prepare_cached("UPDATE resource_versions SET revision=revision+1 WHERE kind=?1 AND resource_id=?2 AND revision=?3").map_err(sqlite_error)?.execute(rusqlite::params![change.resource.kind,change.resource.id,expected]).map_err(sqlite_error)?;
                 if updated != 1 {
                     return Err(err("revision_conflict", "提交时资源版本已变化"));
                 }
@@ -207,14 +207,15 @@ pub(super) fn commit_once(
             }
         }
         transaction
-            .execute(
+            .prepare_cached(
                 "INSERT INTO events(target,kind,detail,time) VALUES(?1,'resource.changed',?2,?3)",
-                rusqlite::params![
-                    prepared.changes[0].resource.id,
-                    encoded_versions,
-                    prepared.time
-                ],
             )
+            .map_err(sqlite_error)?
+            .execute(rusqlite::params![
+                prepared.changes[0].resource.id,
+                encoded_versions,
+                prepared.time
+            ])
             .map_err(sqlite_error)?;
         for (index, references) in dependencies {
             let change = &prepared.changes[*index];
@@ -230,20 +231,21 @@ pub(super) fn commit_once(
         }
         let cursor = transaction.last_insert_rowid() as u64;
         transaction
-        .execute(
-            "INSERT INTO operations(id,fingerprint,result,versions,cursor) VALUES(?1,?2,?3,?4,?5)",
-            rusqlite::params![
+            .prepare_cached(
+                "INSERT INTO operations(id,fingerprint,result,versions,cursor) VALUES(?1,?2,?3,?4,?5)",
+            )
+            .map_err(sqlite_error)?
+            .execute(rusqlite::params![
                 prepared.command_id,
                 project_storage::stored_fingerprint(&prepared.fingerprint),
                 stored_result,
                 project_storage::EVENT_VERSIONS,
                 cursor
-            ],
-        )
-        .map_err(sqlite_error)?;
+            ])
+            .map_err(sqlite_error)?;
         Ok((
             CommitReceipt {
-                result: prepared.result.clone(),
+                result: Value::Null,
                 versions,
                 cursor,
             },
@@ -251,7 +253,7 @@ pub(super) fn commit_once(
         ))
     })();
     match result {
-        Ok((receipt, true)) => {
+        Ok((mut receipt, true)) => {
             if let Some(timing) = timing.as_mut() {
                 timing.committing();
             }
@@ -259,7 +261,12 @@ pub(super) fn commit_once(
             if let Some(timing) = timing.as_mut() {
                 timing.commit_returned(committed.is_ok());
             }
-            committed.map(|()| (receipt, true))
+            drop(transaction_span);
+            committed.map(|()| {
+                // Copy the potentially large response only after releasing the WAL writer.
+                receipt.result = prepared.result.clone();
+                (receipt, true)
+            })
         }
         result => {
             // Observe the explicit rollback result without replacing the original

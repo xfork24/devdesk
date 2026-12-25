@@ -53,7 +53,7 @@ use devdesk_adapters::domain_packages::DomainPackages;
 use devdesk_core::extension_runtime::now;
 use devdesk_domain::{MaterialRef, Result, configuration_hash as hash, require};
 pub(crate) use http::{chunk, credential, events, external_rpc, feed, file};
-pub(crate) use runner::schedule;
+pub(crate) use runner::start_scheduler;
 use store::{Ledger, Tx};
 use uuid::Uuid;
 pub(crate) use workflow::delegated_service;
@@ -91,11 +91,11 @@ fn text<'a>(p: &'a Value, k: &str) -> Result<&'a str> {
         .filter(|v| !v.trim().is_empty() && v.len() <= 256)
         .ok_or_else(invalid)
 }
+fn terminal_status(status: &str) -> bool {
+    matches!(status, "completed" | "failed" | "cancelled")
+}
 fn terminal(r: &Value) -> bool {
-    matches!(
-        r["status"].as_str(),
-        Some("completed" | "failed" | "cancelled")
-    )
+    r["status"].as_str().is_some_and(terminal_status)
 }
 fn scope(p: &Value) -> Result<String> {
     Ok(hash(&(
@@ -531,7 +531,14 @@ fn perform(
             if method == "service.query" && p["operation"] == "targets" && def["catalog"] == true {
                 return registry::targets(&db.read(), &w, &a, p);
             }
-            if matches!(method, "service.query" | "service.command") {
+            if method == "service.query" {
+                return db.snapshot(|tx| {
+                    let a = Access::authorize(tx, auth, p)?;
+                    a.requester()?;
+                    requests::resource(tx, &a, method, p, &def)
+                });
+            }
+            if method == "service.command" {
                 return db.write(|tx| requests::resource(tx, &a, method, p, &def));
             }
             if method == "service.submit" {
@@ -589,8 +596,15 @@ fn request_operation(
 ) -> Result<Value> {
     let run = |tx: &Tx<'_>| requests::dispatch(tx, w, &Access::authorize(tx, auth, p)?, method, p);
     match method {
-        // Keep the grant and list on one WAL snapshot. service.get also
-        // records first-use readback, so it must still commit as a writer.
+        "service.get" => {
+            let result =
+                db.snapshot(|tx| requests::poll(tx, &Access::authorize(tx, auth, p)?, p))?;
+            match result {
+                Some(view) => Ok(view),
+                None => db.write(run),
+            }
+        }
+        // Keep the grant and list on one WAL snapshot.
         "service.list_requests" | "service.files" | "service.interaction_link" => db.snapshot(run),
         "service.feedback" => {
             db.write(|tx| feedback::submit(tx, &Access::authorize(tx, auth, p)?, p))

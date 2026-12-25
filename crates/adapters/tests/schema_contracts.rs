@@ -443,6 +443,12 @@ fn settings_request_requires_an_explicit_resource_version_envelope() {
         "resource":{"kind":"setting","id":"default_project_concurrency"},"revision":0
     }], "payload":{"global_concurrency":7,"default_project_concurrency":8}});
     assert!(validator.is_valid(&valid));
+    let mut profile = json!({"command_id":"tuning","preconditions":[{
+        "resource":{"kind":"setting","id":"host_tuning"},"revision":0
+    }],"payload":{"host_tuning":devdesk_core::settings::HostTuning::default()}});
+    assert!(validator.is_valid(&profile));
+    profile["payload"]["host_tuning"]["service_slots"] = json!(1001);
+    assert!(!validator.is_valid(&profile));
     for invalid in [
         json!({"global_concurrency":7}),
         json!({"command_id":"settings-1","payload":{"global_concurrency":7}}),
