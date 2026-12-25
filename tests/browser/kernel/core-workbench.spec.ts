@@ -196,14 +196,20 @@ test("空领域提供共享页面，基础测试配置只供历史追溯", async
     improvement.getByRole("checkbox", { name: "Skill" }),
   ).toBeChecked();
   await page
+    .getByRole("button", { name: "编辑 Capability", exact: true })
+    .click();
+  await page
     .getByLabel("适用 Role", { exact: true })
     .selectOption("builtin-devdesk-role-administrator:2");
   await improvement.getByRole("checkbox", { name: "Workflow" }).uncheck();
   await page.getByRole("button", { name: "保存 Capability 新版本" }).click();
   await expect(page.getByText(/新修订已保存/)).toBeVisible();
   await expect(
+    improvement.getByRole("checkbox", { name: "Skill" }),
+  ).toBeDisabled();
+  await expect(
     improvement.getByRole("checkbox", { name: "Workflow" }),
-  ).not.toBeChecked();
+  ).toHaveCount(0);
   await page.getByRole("tab", { name: "Agent", exact: true }).click();
   await expect(
     page.getByRole("button", { name: /^DevDesk Manager\b/ }).first(),

@@ -322,6 +322,7 @@ test("模型目录慢或失败时仍能编辑；切回复用，换账号隔离",
     "GPT-6.2 Sol High",
   );
   const select = page.getByLabel("模型标识", { exact: true });
+  await page.getByRole("button", { name: "编辑 Model", exact: true }).click();
   await expect(select).toBeEnabled();
   await expect(select).not.toHaveValue("");
   await page.getByLabel("名称", { exact: true }).fill("目录未完成仍可编辑");

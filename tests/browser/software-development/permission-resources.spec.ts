@@ -443,6 +443,9 @@ test("Sandbox 版本独立绑定权限，范围预览固定当前目标并可查
   ).toBeLessThanOrEqual(600);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await editor
+    .getByRole("button", { name: "编辑 Sandbox", exact: true })
+    .click();
+  await editor
     .getByLabel("名称", { exact: true })
     .fill("浏览器 Sandbox 后继版本");
   await editor

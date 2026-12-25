@@ -39,6 +39,7 @@ test.describe("包内旧链接打开的角色目录", () => {
     await page.getByRole("button", { name: /^Requirements Analyst\b/ }).click();
     const name = page.getByLabel("Role 名称", { exact: true });
     await expect(name).toHaveValue("Requirements Analyst");
+    await page.getByRole("button", { name: "编辑 Role", exact: true }).click();
     await name.fill("Requirements Analyst browser revision");
     const response = page.waitForResponse(
       (reply) =>
@@ -165,6 +166,9 @@ test("旧 Sandbox 详情先于最新目录恢复时保留编辑器和未保存�
   });
   const selected = editor.getByLabel("Sandbox", { exact: true });
   await expect(selected).toHaveValue(original);
+  await editor
+    .getByRole("button", { name: "编辑 Sandbox", exact: true })
+    .click();
   await editor.getByLabel("名称", { exact: true }).fill("未保存的旧版本草稿");
   const record = await page.request.post("/rpc", {
     data: await workbenchCall(
@@ -315,10 +319,10 @@ test("Role、Capability 与 Agent 的内容区块和段落间距统一为 10px",
         ).toHaveText(/^DeepSeek Harness · v\d+$/);
         await expect(
           form
-            .getByLabel("Tool 精确版本", { exact: true })
-            .locator("option:checked")
+            .getByRole("list", { name: "Tool 精确版本", exact: true })
+            .getByRole("listitem")
             .first(),
-        ).toHaveText(/^DSH Native Tools · v\d+$/);
+        ).toHaveText(/^DSH Native Tools · v\d+/);
       }
       if (kind !== "capability")
         await expect(

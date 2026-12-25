@@ -135,6 +135,7 @@ test("修订一个包的 Role 只改变该包", async ({ page, kernel }) => {
   const list = page.locator(".configuration-list");
   await list.getByRole("button", { name: /^Domain Architect\b/ }).click();
   const form = page.locator("form.actor-configuration-form");
+  await form.getByRole("button", { name: "编辑 Role", exact: true }).click();
   await form.getByLabel("Role 名称").fill("Domain Architect 修订");
   await form.getByRole("button", { name: /保存/ }).click();
   await expect(

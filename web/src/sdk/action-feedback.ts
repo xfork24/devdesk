@@ -5,6 +5,9 @@ export type ActionTarget = {
   active: boolean;
   value: Feedback | null;
   listeners: Set<() => void>;
+  /** Takes over what the control still shows when the control itself goes away, as a save
+   * button does once the record is no longer being edited. */
+  handOver?: (value: Feedback) => void;
 };
 const targets = new Map<string, ActionTarget>();
 let dispatchTarget: ActionTarget | null = null;
@@ -46,6 +49,8 @@ export function useActionTarget() {
     targets.set(id, target);
     return () => {
       target.active = false;
+      if (target.value) target.handOver?.(target.value);
+      target.value = null;
       targets.delete(id);
       target.listeners.clear();
     };
@@ -97,6 +102,10 @@ export function useActionFeedback() {
       const target = dispatchTarget || anchor.current;
       if (publishActionFeedback(target, text, failure)) {
         published.current.add(target!);
+        target!.handOver = (value) => {
+          published.current.delete(target!);
+          (value.kind === "alert" ? localError : localMessage)(value.text);
+        };
         localMessage("");
         localError("");
       } else if (failure) localError(text);

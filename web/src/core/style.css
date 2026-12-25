@@ -1332,6 +1332,91 @@ pre {
   gap: var(--devdesk-space-1);
   font-weight: normal;
 }
+.team-settings {
+  padding: 21px;
+  overflow-wrap: anywhere;
+}
+.team-settings-fields > h3:first-child {
+  margin-top: 0;
+}
+.team-settings-fields {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.team-settings-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  align-items: start;
+  gap: var(--devdesk-space-7) 20px;
+  margin: var(--devdesk-space-7) 0;
+}
+.team-settings-row label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--devdesk-space-4);
+  margin: 0;
+  min-width: 0;
+}
+.team-settings-row select {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+.team-settings-row p {
+  margin: var(--devdesk-space-3) 0 0;
+}
+.team-settings-overrides {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.team-settings-overrides li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--devdesk-space-4);
+}
+.configuration-layout fieldset.configuration-fields {
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+/* What is chosen sits in the same box, in the same place, as the list it is chosen from. */
+:root :is(.form-grid, .integration-fields) > .configuration-chosen {
+  flex: 0 1 auto;
+}
+.configuration-chosen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--devdesk-space-4);
+  max-width: 100%;
+  min-width: 0;
+  font-weight: 500;
+  font-size: var(--devdesk-font-l);
+  color: var(--devdesk-text-muted);
+}
+.configuration-chosen > :is(ul, p) {
+  box-sizing: border-box;
+  min-width: min(100%, 16rem);
+  max-height: 14rem;
+  margin: 0;
+  border: 1px solid #d9dfeb;
+  border-radius: var(--devdesk-radius-m);
+  padding: 9px 11px;
+  overflow: auto;
+  background: var(--devdesk-surface);
+  list-style: none;
+}
+.configuration-chosen > ul {
+  color: var(--devdesk-text);
+}
+.configuration-chosen li {
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
 .configuration-field-title,
 .configuration-summary-title {
   display: flex;
@@ -3238,6 +3323,12 @@ pre {
 }
 .service-examples {
   margin-top: 24px;
+}
+.service-examples > summary {
+  cursor: pointer;
+}
+.service-examples > .actions {
+  margin-top: var(--devdesk-space-5);
 }
 .service-examples [aria-selected="true"] {
   background: #edf3ff;

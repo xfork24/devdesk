@@ -116,6 +116,7 @@ test("MiniMax 默认选择、行左侧反馈、自动模型目录与原生工具
   await expect(
     page.locator('.configuration-list button[aria-pressed="true"] strong'),
   ).toHaveText("DeepSeek Flash");
+  await page.getByRole("button", { name: "编辑 Model", exact: true }).click();
   await backend.selectOption("openai");
   await expect(model.locator('option[value="gpt-6.2-sol"]')).toHaveCount(1);
   await expect(
@@ -159,6 +160,7 @@ test("MiniMax 默认选择、行左侧反馈、自动模型目录与原生工具
     .toBe(2);
 
   await page.getByRole("tab", { name: "Harness", exact: true }).click();
+  await page.getByRole("button", { name: "编辑 Harness", exact: true }).click();
   await page.getByLabel("运行时后端", { exact: true }).selectOption("dsh");
   const providerRows = page
     .getByRole("group", { name: "支持的模型服务商", exact: true })
@@ -591,6 +593,9 @@ test("MCP 和 Tools 在同一列表内新建与编辑，Skills 导入位于编�
       .getByLabel("接入名称", { exact: true })
       .boundingBox())!;
     expect(itemBox.x + itemBox.width).toBeLessThan(formBox.x);
+    await manager
+      .getByRole("button", { name: "编辑接入源", exact: true })
+      .click();
     await manager
       .getByLabel("接入名称", { exact: true })
       .fill(`${name} revised`);

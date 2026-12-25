@@ -16,7 +16,12 @@ import {
   mergeConfigurationRecords,
   useDraft,
 } from "./configuration-state";
-import { MarkdownField, RevisionSelect } from "./configuration-ui";
+import {
+  ChosenList,
+  ConfigurationFields,
+  MarkdownField,
+  RevisionSelect,
+} from "./configuration-ui";
 import { type Request, type Row } from "../sdk/rpc-types";
 import {
   JsonField,
@@ -1029,7 +1034,7 @@ export function WorkflowManager({
               ) : null}
             </aside>
             <div className="workflow-step-form">
-              <fieldset className="form-grid" disabled={!draft.editing || busy}>
+              <ConfigurationFields viewing={!draft.editing} disabled={busy}>
                 {draft.node === "workflow" ? (
                   <>
                     <legend>流程配置</legend>
@@ -1435,7 +1440,11 @@ export function WorkflowManager({
                                 : type === "tool"
                                   ? { type, tool_ref: "", arguments: {} }
                                   : type === "workflow"
-                                    ? { type, workflow_ref: "", foreach: null }
+                                    ? {
+                                        type,
+                                        workflow_ref: "",
+                                        foreach: null,
+                                      }
                                     : { type },
                             task_instructions:
                               type === "agent"
@@ -1746,29 +1755,42 @@ export function WorkflowManager({
                       value={step.spec_refs || []}
                       onChange={(spec_refs) => updateStep({ spec_refs })}
                     />
-                    <label>
-                      前置步骤
-                      <ActionSelect
-                        multiple
-                        value={step.dependencies || []}
-                        onChange={(event) =>
-                          updateStep({
-                            dependencies: Array.from(
-                              event.target.selectedOptions,
-                              (option) => option.value,
-                            ),
-                          })
-                        }
-                      >
-                        {document.steps
-                          .filter((item: Row) => item.key !== step.key)
-                          .map((item: Row) => (
-                            <option key={item.key} value={item.key}>
-                              {displayText(item.name)}
-                            </option>
-                          ))}
-                      </ActionSelect>
-                    </label>
+                    {draft.editing ? (
+                      <label>
+                        前置步骤
+                        <ActionSelect
+                          multiple
+                          value={step.dependencies || []}
+                          onChange={(event) =>
+                            updateStep({
+                              dependencies: Array.from(
+                                event.target.selectedOptions,
+                                (option) => option.value,
+                              ),
+                            })
+                          }
+                        >
+                          {document.steps
+                            .filter((item: Row) => item.key !== step.key)
+                            .map((item: Row) => (
+                              <option key={item.key} value={item.key}>
+                                {displayText(item.name)}
+                              </option>
+                            ))}
+                        </ActionSelect>
+                      </label>
+                    ) : (
+                      <ChosenList
+                        label="前置步骤"
+                        items={(step.dependencies || []).map((key: string) => ({
+                          key,
+                          name: displayText(
+                            document.steps.find((item: Row) => item.key === key)
+                              ?.name ?? key,
+                          ),
+                        }))}
+                      />
+                    )}
                     <WorkflowDeliveries
                       key={`${draft.selected}:${step.key}`}
                       document={document}
@@ -1821,7 +1843,9 @@ export function WorkflowManager({
                         <input
                           value={(step.tags || []).join(", ")}
                           onChange={(event) =>
-                            updateStep({ tags: splitPaths(event.target.value) })
+                            updateStep({
+                              tags: splitPaths(event.target.value),
+                            })
                           }
                         />
                       </label>
@@ -1869,7 +1893,9 @@ export function WorkflowManager({
                         )}
                         value={step.harness_permission_ref || ""}
                         onChange={(value) =>
-                          updateStep({ harness_permission_ref: value || null })
+                          updateStep({
+                            harness_permission_ref: value || null,
+                          })
                         }
                       />
                       <RevisionSelect
@@ -1881,7 +1907,9 @@ export function WorkflowManager({
                         )}
                         value={step.sandbox_permission_ref || ""}
                         onChange={(value) =>
-                          updateStep({ sandbox_permission_ref: value || null })
+                          updateStep({
+                            sandbox_permission_ref: value || null,
+                          })
                         }
                       />
                       <JsonField
@@ -1927,7 +1955,7 @@ export function WorkflowManager({
                     </ActionButton>
                   </>
                 ) : null}
-              </fieldset>
+              </ConfigurationFields>
               {step?.executor.type === "agent" ? (
                 <WorkflowTaskPreview
                   request={request}

@@ -34,6 +34,19 @@ export function compareConfigurationRecords(
 export function isPristineConfigurationDraft(draft: Row, empty: Row) {
   return JSON.stringify(draft) === JSON.stringify(empty);
 }
+/** Whether a draft is open for editing. A new record always is. A draft stored before there
+ * was a view mode does not say, and counts as an edit when it differs from its record. */
+export function isEditingDraft(draft: Row, record?: Row) {
+  if (!draft.selected) return true;
+  if (typeof draft.editing === "boolean") return draft.editing;
+  return (
+    !!record &&
+    !isPristineConfigurationDraft(
+      { ...draft, editing: undefined },
+      { ...record, editing: undefined },
+    )
+  );
+}
 export function latest(records: Row[]) {
   const map = new Map<string, Row>();
   for (const r of records) {

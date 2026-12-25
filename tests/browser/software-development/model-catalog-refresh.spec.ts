@@ -85,6 +85,7 @@ test("DeepSeek 官方目录认证失败后可用同一模型配置重试", async
   await expect(panel.getByLabel("模型标识", { exact: true })).toHaveValue(
     "deepseek-flash",
   );
+  await panel.getByRole("button", { name: "编辑 Model", exact: true }).click();
   await panel
     .getByRole("button", { name: "刷新模型目录", exact: true })
     .click();
@@ -148,6 +149,9 @@ test("模型目录刷新在配置版本更新后仍发出真实重试并保留�
         .getByRole("alert")
         .filter({ hasText: "controlled catalog failure" }),
     ).toBeVisible();
+    await panel
+      .getByRole("button", { name: "编辑 Model", exact: true })
+      .click();
     await name.fill("刷新期间保留草稿");
     await expect(name).toHaveValue("刷新期间保留草稿");
     const identitiesBeforeRefresh = identities;

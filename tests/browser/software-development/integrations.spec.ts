@@ -198,6 +198,7 @@ test("HTTP 接入发布动作、绑定确切授权与历史修订，原入口只
     .getByRole("button", { name: "创建接入绑定", exact: true })
     .click();
   await expect(binding.getByRole("status")).toContainText("绑定已保存");
+  await source.getByRole("button", { name: "编辑接入源", exact: true }).click();
   await source.getByLabel("接入名称", { exact: true }).fill(name + " v2");
   await source.getByRole("button", { name: "保存接入新修订" }).click();
   await expect(source.getByRole("status")).toContainText("接入定义已保存");
@@ -389,6 +390,9 @@ test("接入源加载完成前不能把已有草稿作为新建提交", async ({
   } finally {
     release();
   }
+  await manager
+    .getByRole("button", { name: "编辑接入源", exact: true })
+    .click();
   await expect(manager.getByLabel("接入名称", { exact: true })).toBeEnabled();
   await expect(
     manager.getByRole("button", { name: "保存接入新修订", exact: true }),
@@ -550,6 +554,9 @@ test("MCP 页面实际发现 stdio 服务、只授权选中工具并查看 Docke
   ).filter((r: any) => r.data.integration_ref === src.id);
   expect(tools).toHaveLength(1);
   const tool = tools[0];
+  await account
+    .getByRole("button", { name: "编辑接入绑定", exact: true })
+    .click();
   await account
     .getByLabel("绑定允许的确切工具修订", { exact: true })
     .selectOption(tool.id);

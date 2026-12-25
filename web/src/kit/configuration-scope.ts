@@ -9,3 +9,6 @@ export const ConfigurationScope = createContext<
     }
   | undefined
 >(undefined);
+
+/** Whether a record is only looked at. Lists of choices then name what is chosen and no more. */
+export const ConfigurationViewing = createContext(false);

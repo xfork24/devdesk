@@ -1,6 +1,9 @@
 import { displayText } from "../sdk/display-text";
 import type { Row } from "../sdk/rpc-types";
-import { ConfigurationScope } from "./configuration-scope";
+import {
+  ConfigurationScope,
+  ConfigurationViewing,
+} from "./configuration-scope";
 import { configurationHref } from "./configuration-links";
 import { ConfigurationLink } from "./ConfigurationLink";
 import { CatalogSource } from "./catalog-source-context";
@@ -66,6 +69,60 @@ export function ConfigurationDisclosure({
   );
 }
 
+/** The fields of one record. They answer only while it is being edited. */
+export function ConfigurationFields({
+  viewing,
+  disabled = false,
+  className = "form-grid",
+  children,
+}: {
+  viewing: boolean;
+  disabled?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <ConfigurationViewing.Provider value={viewing}>
+      <fieldset
+        className={`${className} configuration-fields`}
+        disabled={viewing || disabled}
+      >
+        {children}
+      </fieldset>
+    </ConfigurationViewing.Provider>
+  );
+}
+
+/** What was chosen, without what could have been: a field shown while nothing is being edited. */
+export function ChosenList({
+  label,
+  items,
+}: {
+  label: string;
+  items: { key: string; name: string; href?: string }[];
+}) {
+  const id = useId();
+  return (
+    <div className="configuration-chosen">
+      <span className="configuration-field-title" id={id}>
+        {displayText(label)}
+      </span>
+      {items.length > 0 ? (
+        <ul aria-labelledby={id}>
+          {items.map(({ key, name, href }) => (
+            <li key={key}>
+              {name}
+              <ConfigurationLink href={href} label={`查看 ${name}`} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>未选择</p>
+      )}
+    </div>
+  );
+}
+
 type RevisionSelectProps = {
   label: string;
   records: Row[];
@@ -91,6 +148,7 @@ export function RevisionSelect(props: RevisionSelectProps) {
     showReferenceLinks = true,
     tagged = false,
   } = props;
+  const viewing = useContext(ConfigurationViewing) && multiple;
   const scope = useContext(ConfigurationScope);
   const source = useContext(CatalogSource);
   const family = historyKind ?? records[0]?.type;
@@ -174,6 +232,22 @@ export function RevisionSelect(props: RevisionSelectProps) {
     : options.some((row) => row.id === value)
       ? value
       : "";
+  if (viewing)
+    return (
+      <ChosenList
+        label={label}
+        items={ids.filter(Boolean).map((id) => {
+          const row = options.find((row) => row.id === id);
+          return row
+            ? {
+                key: id,
+                name: `${displayText(row.name)} · v${displayText(row.version)}`,
+                href: configurationHref(row, scope?.projectId),
+              }
+            : { key: id, name: displayText(id) };
+        })}
+      />
+    );
   return (
     <label>
       <span className="configuration-field-title">

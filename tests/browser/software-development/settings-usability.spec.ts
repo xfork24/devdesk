@@ -488,6 +488,7 @@ test("配置路由和浏览器前进后退保留未保存的 Role 草稿", async
   expect(selected).toBeTruthy();
   const name = page.getByLabel("Role 名称", { exact: true });
   const draft = `尚未保存 ${crypto.randomUUID()}`;
+  await page.getByRole("button", { name: "编辑 Role", exact: true }).click();
   await name.fill(draft);
   await page.getByRole("tab", { name: "Capability", exact: true }).click();
   await expect(

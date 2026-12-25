@@ -76,6 +76,7 @@ test("Standard 选项标明来源，角色可指定包内项目", async ({ page,
     .getByRole("button", { name: /^Software Developer\b/ })
     .click();
   const form = page.locator("form.actor-configuration-form");
+  await form.getByRole("button", { name: "编辑 Role", exact: true }).click();
   await form.getByLabel("Role Scope").selectOption("projects");
   await expect(form.locator("option", { hasText: "研发甲" })).toHaveCount(1);
 });

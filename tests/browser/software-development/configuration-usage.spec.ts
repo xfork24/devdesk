@@ -130,10 +130,11 @@ test("Spec 正文之后展示确切 Delivery 与 Capability，Delivery 展示生
   });
   await expect(specLink).toHaveText("↗");
   await expect(
-    specLink.locator(
-      "xpath=ancestor::span[contains(@class, 'configuration-field-title')]",
-    ),
-  ).toContainText("Spec 精确版本");
+    page
+      .getByRole("list", { name: "Spec 精确版本", exact: true })
+      .getByRole("listitem")
+      .filter({ has: specLink }),
+  ).toHaveCount(1);
   for (const header of await page
     .locator(".configuration-field-title:has(a)")
     .all()) {
@@ -286,10 +287,32 @@ test("Spec 引用可定位到默认评审步骤和 GPT 需求分析能力", asyn
     await expect(page.getByLabel("步骤名称", { exact: true })).toHaveValue(
       step,
     );
-    await expect(page.getByLabel("验收 Spec", { exact: true })).toHaveValues([
-      spec,
-    ]);
+    // Outside an edit only what the step uses is listed, not every Spec there is.
+    const chosen = page.getByRole("list", { name: "验收 Spec", exact: true });
+    await expect(chosen.getByRole("listitem")).toHaveCount(1);
+    await expect(chosen.getByRole("link")).toHaveAttribute(
+      "href",
+      new RegExp(encodeURIComponent(spec)),
+    );
   }
+  const before = page.getByRole("list", { name: "前置步骤", exact: true });
+  const names = await before.getByRole("listitem").allTextContents();
+  expect(names.length).toBeGreaterThan(0);
+  await expect(page.getByLabel("前置步骤").locator("option")).toHaveCount(0);
+
+  // Editing offers every option, with the same ones chosen.
+  await page.getByRole("button", { name: "编辑流程", exact: true }).click();
+  await expect(page.getByRole("button", { name: "保存草稿" })).toBeEnabled();
+  await page
+    .getByRole("button", { name: "展开阶段：测试驱动开发", exact: true })
+    .click();
+  await page.getByRole("button", { name: /独立评审 Task 改动/ }).click();
+  const specs = page.getByRole("listbox", { name: "验收 Spec", exact: true });
+  await expect(specs).toHaveValues([scenarios.at(-1)![0]]);
+  expect(await specs.locator("option").count()).toBeGreaterThan(1);
+  const steps = page.getByRole("listbox", { name: "前置步骤" });
+  await expect(steps.locator("option:checked")).toHaveText(names);
+  expect(await steps.locator("option").count()).toBeGreaterThan(names.length);
 
   await page.goto(
     "/?tab=workflows&config_tab=spec&config_object=software-development.spec-stage-prd%3A6",
@@ -338,6 +361,7 @@ test("Spec 检查项默认折叠，编辑与删除保持对应行", async ({ pag
     page.getByLabel("检查标识", { exact: true }).first(),
   ).toBeHidden();
   await scope.locator("summary").press("Space");
+  await page.getByRole("button", { name: "编辑 Spec", exact: true }).click();
   await scope
     .getByLabel("检查标识", { exact: true })
     .fill("check-scope-and-version");

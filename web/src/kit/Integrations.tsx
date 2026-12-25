@@ -23,6 +23,7 @@ import { ConfigurationUsage } from "./ConfigurationUsage";
 import { configurationHref } from "./configuration-links";
 import {
   latest,
+  isEditingDraft,
   isPristineConfigurationDraft,
   loadCatalog,
   loadConfigurationRecord,
@@ -33,6 +34,7 @@ import {
 import {
   MarkdownField,
   MarkdownPreview,
+  ConfigurationFields,
   RevisionSelect,
 } from "./configuration-ui";
 import { RpcError, type Request, type Row } from "../sdk/rpc-types";
@@ -40,6 +42,77 @@ function isNotFoundError(error: unknown) {
   return error instanceof RpcError
     ? error.code === "not_found"
     : String(error).includes("not_found");
+}
+function sourceDraft(r: Row) {
+  const s = r.data.source;
+  return {
+    selected: r.id,
+    name: r.name,
+    scope: r.scope === "global" ? "global" : "project",
+    description: r.data.description || "",
+    base_url: s.base_url || "",
+    transport: s.transport || "streamable_http",
+    url: s.url || "",
+    protocol_version: s.protocol_version || "2026-07-28",
+    command: JSON.stringify(s.command || [], null, 2),
+    oauth_enabled: !!r.data.oauth,
+    client_id: r.data.oauth?.client_id || "",
+    authorization_url: r.data.oauth?.authorization_url || "",
+    token_url: r.data.oauth?.token_url || "",
+    revocation_url: r.data.oauth?.revocation_url || "",
+    oauth_scopes: (r.data.oauth?.scopes || []).join("\n"),
+    editing: false,
+  };
+}
+function bindingDraft(r: Row) {
+  const b = r.data;
+  return {
+    selected: r.id,
+    name: r.name,
+    scope: r.scope === "global" ? "global" : "project",
+    harness_ref: b.harness_ref,
+    sandbox_ref: b.sandbox_ref,
+    auth_kind:
+      b.auth?.kind === "oauth_pending" || b.auth?.kind === "oauth"
+        ? "oauth"
+        : b.auth?.kind || "none",
+    credential_ref: b.auth?.credential_ref || "",
+    header: b.auth?.header || "X-API-Key",
+    account: b.auth?.account || "",
+    scopes: (b.auth?.scopes || []).join("\n"),
+    origins: (b.allowed_origins || []).join("\n"),
+    private_network: b.allow_private_network,
+    allowed_tools: b.allowed_tools,
+    timeout: b.timeout_ms,
+    limit: b.max_result_bytes,
+    editing: false,
+  };
+}
+function httpToolDraft(r: Row) {
+  const t = r.data;
+  const h = t.implementation;
+  return {
+    selected: r.id,
+    name: t.qualified_name,
+    description: t.description,
+    method: h.method,
+    path: h.path,
+    parameters: h.parameters || [],
+    body_pointer: h.body_pointer || "",
+    input: JSON.stringify(t.input_schema, null, 2),
+    output:
+      t.output_schema === undefined || t.output_schema === null
+        ? ""
+        : JSON.stringify(t.output_schema, null, 2),
+    effect: t.effect,
+    idempotency_header: h.idempotency_header || "",
+    constraints: JSON.stringify(t.constraints || {}, null, 2),
+    sensitive: (t.sensitive_parameters || []).join("\n"),
+    required_auth: t.required_auth
+      ? JSON.stringify(t.required_auth, null, 2)
+      : "",
+    editing: false,
+  };
 }
 const tabs = ["http", "mcp", "skills", "native", "internal", "calls"];
 const names: Record<string, string> = {
@@ -567,6 +640,7 @@ function SourceManager({
   } = useActionFeedback();
 
   const fresh = () => ({
+    editing: undefined as boolean | undefined,
     selected: "",
     name: "",
     scope: "global",
@@ -614,6 +688,7 @@ function SourceManager({
         r.type === "integration" &&
         r.data.source.kind === sourceKind,
     ) || deletedSource;
+  const viewing = !!selected && !isEditingDraft(draft, sourceDraft(selected));
   const missingSource = !loading && !!draft.selected && !selected;
   const choose = useCallback(
     (r: Row) => {
@@ -621,24 +696,7 @@ function SourceManager({
       const params = new URLSearchParams(location.search);
       params.set("config_object", r.id);
       history.replaceState(null, "", `?${params}`);
-      const s = r.data.source;
-      setDraft({
-        selected: r.id,
-        name: r.name,
-        scope: r.scope === "global" ? "global" : "project",
-        description: r.data.description || "",
-        base_url: s.base_url || "",
-        transport: s.transport || "streamable_http",
-        url: s.url || "",
-        protocol_version: s.protocol_version || "2026-07-28",
-        command: JSON.stringify(s.command || [], null, 2),
-        oauth_enabled: !!r.data.oauth,
-        client_id: r.data.oauth?.client_id || "",
-        authorization_url: r.data.oauth?.authorization_url || "",
-        token_url: r.data.oauth?.token_url || "",
-        revocation_url: r.data.oauth?.revocation_url || "",
-        oauth_scopes: (r.data.oauth?.scopes || []).join("\n"),
-      });
+      setDraft(sourceDraft(r));
     },
     [setDraft],
   );
@@ -662,7 +720,14 @@ function SourceManager({
     routeConsumed.current = true;
     setDeletedSource(undefined);
     setDraft(
-      copy ? { ...draft, selected: "", name: `${draft.name} · 副本` } : fresh(),
+      copy
+        ? {
+            ...draft,
+            selected: "",
+            name: `${draft.name} · 副本`,
+            editing: undefined,
+          }
+        : fresh(),
     );
     setError("");
     setMessage("");
@@ -834,7 +899,8 @@ function SourceManager({
               });
             }}
           >
-            <fieldset
+            <ConfigurationFields
+              viewing={viewing}
               disabled={loading || busy || !!deletedSource || missingSource}
               className="integration-fields"
             >
@@ -1039,10 +1105,44 @@ function SourceManager({
                   return setDraft({ ...draft, description });
                 }}
               />
+            </ConfigurationFields>
+            <fieldset
+              disabled={loading || busy || !!deletedSource || missingSource}
+              className="integration-fields"
+            >
               <div className="actions">
-                <ActionButton className="primary" disabled={busy}>
-                  {displayText(selected ? "保存接入新修订" : "创建接入源")}
-                </ActionButton>
+                {viewing ? (
+                  <ActionButton
+                    key="edit"
+                    type="button"
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => {
+                      captureFeedback();
+                      setDraft({ ...draft, editing: true });
+                    }}
+                  >
+                    编辑接入源
+                  </ActionButton>
+                ) : (
+                  <>
+                    <ActionButton className="primary" disabled={busy}>
+                      {displayText(selected ? "保存接入新修订" : "创建接入源")}
+                    </ActionButton>
+                    {selected && (
+                      <ActionButton
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          captureFeedback();
+                          void choose(selected);
+                        }}
+                      >
+                        取消编辑
+                      </ActionButton>
+                    )}
+                  </>
+                )}
                 {selected && (
                   <>
                     <ActionButton
@@ -1312,6 +1412,7 @@ function BindingManager({
   const allowInitialSelection = useRef(true);
   const [bindingReady, setBindingReady] = useState(false);
   const fresh = () => ({
+    editing: undefined as boolean | undefined,
     selected: "",
     name: "",
     scope: project ? "project" : "global",
@@ -1386,6 +1487,7 @@ function BindingManager({
   const [deletedBinding, setDeletedBinding] = useState<Row>();
   const selected =
     sources.find((r) => r.id === draft.selected) || deletedBinding;
+  const viewing = !!selected && !isEditingDraft(draft, bindingDraft(selected));
   const tools = latest(
     catalog.filter(
       (r) => r.type === "tool" && r.data.integration_ref === source.id,
@@ -1394,27 +1496,7 @@ function BindingManager({
   const choose = useCallback(
     (r: Row) => {
       setDeletedBinding(undefined);
-      const b = r.data;
-      setDraft({
-        selected: r.id,
-        name: r.name,
-        scope: r.scope === "global" ? "global" : "project",
-        harness_ref: b.harness_ref,
-        sandbox_ref: b.sandbox_ref,
-        auth_kind:
-          b.auth?.kind === "oauth_pending" || b.auth?.kind === "oauth"
-            ? "oauth"
-            : b.auth?.kind || "none",
-        credential_ref: b.auth?.credential_ref || "",
-        header: b.auth?.header || "X-API-Key",
-        account: b.auth?.account || "",
-        scopes: (b.auth?.scopes || []).join("\n"),
-        origins: (b.allowed_origins || []).join("\n"),
-        private_network: b.allow_private_network,
-        allowed_tools: b.allowed_tools,
-        timeout: b.timeout_ms,
-        limit: b.max_result_bytes,
-      });
+      setDraft(bindingDraft(r));
       setDiscovery(undefined);
       setSelectedNames([]);
     },
@@ -1528,7 +1610,8 @@ function BindingManager({
             });
           }}
         >
-          <fieldset
+          <ConfigurationFields
+            viewing={viewing}
             disabled={!!deletedBinding || !bindingReady}
             className="integration-fields"
           >
@@ -1896,6 +1979,11 @@ function BindingManager({
                 }}
               />
             </label>
+          </ConfigurationFields>
+          <fieldset
+            disabled={!!deletedBinding || !bindingReady}
+            className="integration-fields"
+          >
             {selected && (
               <label>
                 绑定历史修订
@@ -1923,9 +2011,38 @@ function BindingManager({
               </label>
             )}
             <div className="actions">
-              <ActionButton className="primary" disabled={busy}>
-                {displayText(selected ? "保存绑定新修订" : "创建接入绑定")}
-              </ActionButton>
+              {viewing ? (
+                <ActionButton
+                  key="edit"
+                  type="button"
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => {
+                    captureFeedback();
+                    setDraft({ ...draft, editing: true });
+                  }}
+                >
+                  编辑接入绑定
+                </ActionButton>
+              ) : (
+                <>
+                  <ActionButton className="primary" disabled={busy}>
+                    {displayText(selected ? "保存绑定新修订" : "创建接入绑定")}
+                  </ActionButton>
+                  {selected && (
+                    <ActionButton
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        captureFeedback();
+                        void choose(selected);
+                      }}
+                    >
+                      取消编辑
+                    </ActionButton>
+                  )}
+                </>
+              )}
               {selected && (
                 <>
                   <ActionButton
@@ -1935,6 +2052,7 @@ function BindingManager({
                       return setDraft({
                         ...draft,
                         selected: "",
+                        editing: undefined,
                         name: `${draft.name} · 副本`,
                       });
                     }}
@@ -2215,6 +2333,7 @@ function HttpToolEditor({
   } = useActionFeedback();
 
   const initial = () => ({
+    editing: undefined as boolean | undefined,
     selected: "",
     name: "",
     description: "",
@@ -2247,6 +2366,12 @@ function HttpToolEditor({
     ),
   );
   const selected = catalog.find((r) => r.id === draft.selected);
+  const viewing =
+    !!selected &&
+    !isEditingDraft(
+      draft,
+      selected._index ? undefined : httpToolDraft(selected),
+    );
   const choice = useRef<AbortController | null>(null);
   useEffect(() => () => choice.current?.abort(), []);
   const choose = useCallback(
@@ -2262,29 +2387,7 @@ function HttpToolEditor({
           controller.signal,
         );
         if (controller.signal.aborted) return;
-        const t = r.data;
-        const h = t.implementation;
-        setDraft({
-          selected: r.id,
-          name: t.qualified_name,
-          description: t.description,
-          method: h.method,
-          path: h.path,
-          parameters: h.parameters || [],
-          body_pointer: h.body_pointer || "",
-          input: JSON.stringify(t.input_schema, null, 2),
-          output:
-            t.output_schema === undefined || t.output_schema === null
-              ? ""
-              : JSON.stringify(t.output_schema, null, 2),
-          effect: t.effect,
-          idempotency_header: h.idempotency_header || "",
-          constraints: JSON.stringify(t.constraints || {}, null, 2),
-          sensitive: (t.sensitive_parameters || []).join("\n"),
-          required_auth: t.required_auth
-            ? JSON.stringify(t.required_auth, null, 2)
-            : "",
-        });
+        setDraft(httpToolDraft(r));
       } catch (error) {
         if (!controller.signal.aborted) setError(String(error));
       }
@@ -2387,256 +2490,260 @@ function HttpToolEditor({
             });
           }}
         >
-          <label>
-            工具调用名称
-            <input
+          <ConfigurationFields viewing={viewing} className="integration-fields">
+            <label>
+              工具调用名称
+              <input
+                required
+                maxLength={64}
+                value={draft.name}
+                onChange={(e) => {
+                  captureFeedback();
+                  return setDraft({ ...draft, name: e.target.value });
+                }}
+              />
+            </label>
+            <MarkdownField
+              key={draft.selected || "new"}
+              label="工具说明"
+              value={draft.description}
               required
-              maxLength={64}
-              value={draft.name}
-              onChange={(e) => {
+              onChange={(description) => {
                 captureFeedback();
-                return setDraft({ ...draft, name: e.target.value });
+                return setDraft({ ...draft, description });
               }}
             />
-          </label>
-          <MarkdownField
-            key={draft.selected || "new"}
-            label="工具说明"
-            value={draft.description}
-            required
-            onChange={(description) => {
-              captureFeedback();
-              return setDraft({ ...draft, description });
-            }}
-          />
-          <label>
-            HTTP method
-            <ActionSelect
-              value={draft.method}
-              onChange={(e) => {
+            <label>
+              HTTP method
+              <ActionSelect
+                value={draft.method}
+                onChange={(e) => {
+                  captureFeedback();
+                  return setDraft({
+                    ...draft,
+                    method: e.target.value,
+                    effect: ["GET", "HEAD"].includes(e.target.value)
+                      ? "read_only"
+                      : "unknown",
+                  });
+                }}
+              >
+                {["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"].map((m) => (
+                  <option key={m} value={m}>
+                    {displayText(m)}
+                  </option>
+                ))}
+              </ActionSelect>
+            </label>
+            <label>
+              相对 path
+              <input
+                required
+                value={draft.path}
+                onChange={(e) => {
+                  captureFeedback();
+                  return setDraft({ ...draft, path: e.target.value });
+                }}
+              />
+            </label>
+            <label>
+              动作影响
+              <ActionSelect
+                value={draft.effect}
+                onChange={(e) => {
+                  captureFeedback();
+                  return setDraft({ ...draft, effect: e.target.value });
+                }}
+              >
+                {["read_only", "unknown", "write", "destructive"].map((s) => (
+                  <option key={s} value={s}>
+                    {displayText(s)}
+                  </option>
+                ))}
+              </ActionSelect>
+            </label>
+            <JsonField
+              label="调用参数 JSON Schema"
+              value={draft.input}
+              onChange={(input) => {
                 captureFeedback();
-                return setDraft({
-                  ...draft,
-                  method: e.target.value,
-                  effect: ["GET", "HEAD"].includes(e.target.value)
-                    ? "read_only"
-                    : "unknown",
-                });
-              }}
-            >
-              {["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"].map((m) => (
-                <option key={m} value={m}>
-                  {displayText(m)}
-                </option>
-              ))}
-            </ActionSelect>
-          </label>
-          <label>
-            相对 path
-            <input
-              required
-              value={draft.path}
-              onChange={(e) => {
-                captureFeedback();
-                return setDraft({ ...draft, path: e.target.value });
+                return setDraft({ ...draft, input });
               }}
             />
-          </label>
-          <label>
-            动作影响
-            <ActionSelect
-              value={draft.effect}
-              onChange={(e) => {
+            <JsonField
+              label="结构化结果 JSON Schema（可选）"
+              value={draft.output}
+              optional
+              onChange={(output) => {
                 captureFeedback();
-                return setDraft({ ...draft, effect: e.target.value });
+                return setDraft({ ...draft, output });
               }}
-            >
-              {["read_only", "unknown", "write", "destructive"].map((s) => (
-                <option key={s} value={s}>
-                  {displayText(s)}
-                </option>
-              ))}
-            </ActionSelect>
-          </label>
-          <JsonField
-            label="调用参数 JSON Schema"
-            value={draft.input}
-            onChange={(input) => {
-              captureFeedback();
-              return setDraft({ ...draft, input });
-            }}
-          />
-          <JsonField
-            label="结构化结果 JSON Schema（可选）"
-            value={draft.output}
-            optional
-            onChange={(output) => {
-              captureFeedback();
-              return setDraft({ ...draft, output });
-            }}
-          />
-          <fieldset>
-            <legend>参数映射</legend>
-            {draft.parameters.map((p, index) => (
-              <div key={index} className="integration-parameter">
-                <label>
-                  参数名 {index + 1}
-                  <input
-                    required
-                    value={p.name}
-                    onChange={(e) => {
+            />
+            <fieldset>
+              <legend>参数映射</legend>
+              {draft.parameters.map((p, index) => (
+                <div key={index} className="integration-parameter">
+                  <label>
+                    参数名 {index + 1}
+                    <input
+                      required
+                      value={p.name}
+                      onChange={(e) => {
+                        captureFeedback();
+                        return setDraft({
+                          ...draft,
+                          parameters: draft.parameters.map((v, i) =>
+                            i === index ? { ...v, name: e.target.value } : v,
+                          ),
+                        });
+                      }}
+                    />
+                  </label>
+                  <label>
+                    输入 JSON Pointer {index + 1}
+                    <input
+                      required
+                      value={p.pointer}
+                      onChange={(e) => {
+                        captureFeedback();
+                        return setDraft({
+                          ...draft,
+                          parameters: draft.parameters.map((v, i) =>
+                            i === index ? { ...v, pointer: e.target.value } : v,
+                          ),
+                        });
+                      }}
+                    />
+                  </label>
+                  <label>
+                    参数位置 {index + 1}
+                    <ActionSelect
+                      value={p.location}
+                      onChange={(e) => {
+                        captureFeedback();
+                        return setDraft({
+                          ...draft,
+                          parameters: draft.parameters.map((v, i) =>
+                            i === index
+                              ? { ...v, location: e.target.value }
+                              : v,
+                          ),
+                        });
+                      }}
+                    >
+                      {["path", "query", "header"].map((l) => (
+                        <option key={l} value={l}>
+                          {displayText(l)}
+                        </option>
+                      ))}
+                    </ActionSelect>
+                  </label>
+                  <label className="inline-control">
+                    <input
+                      type="checkbox"
+                      checked={!!p.required}
+                      onChange={(e) => {
+                        captureFeedback();
+                        return setDraft({
+                          ...draft,
+                          parameters: draft.parameters.map((v, i) =>
+                            i === index
+                              ? { ...v, required: e.target.checked }
+                              : v,
+                          ),
+                        });
+                      }}
+                    />
+                    必需
+                  </label>
+                  <ActionButton
+                    type="button"
+                    onClick={() => {
                       captureFeedback();
                       return setDraft({
                         ...draft,
-                        parameters: draft.parameters.map((v, i) =>
-                          i === index ? { ...v, name: e.target.value } : v,
-                        ),
-                      });
-                    }}
-                  />
-                </label>
-                <label>
-                  输入 JSON Pointer {index + 1}
-                  <input
-                    required
-                    value={p.pointer}
-                    onChange={(e) => {
-                      captureFeedback();
-                      return setDraft({
-                        ...draft,
-                        parameters: draft.parameters.map((v, i) =>
-                          i === index ? { ...v, pointer: e.target.value } : v,
-                        ),
-                      });
-                    }}
-                  />
-                </label>
-                <label>
-                  参数位置 {index + 1}
-                  <ActionSelect
-                    value={p.location}
-                    onChange={(e) => {
-                      captureFeedback();
-                      return setDraft({
-                        ...draft,
-                        parameters: draft.parameters.map((v, i) =>
-                          i === index ? { ...v, location: e.target.value } : v,
+                        parameters: draft.parameters.filter(
+                          (_, i) => i !== index,
                         ),
                       });
                     }}
                   >
-                    {["path", "query", "header"].map((l) => (
-                      <option key={l} value={l}>
-                        {displayText(l)}
-                      </option>
-                    ))}
-                  </ActionSelect>
-                </label>
-                <label className="inline-control">
-                  <input
-                    type="checkbox"
-                    checked={!!p.required}
-                    onChange={(e) => {
-                      captureFeedback();
-                      return setDraft({
-                        ...draft,
-                        parameters: draft.parameters.map((v, i) =>
-                          i === index
-                            ? { ...v, required: e.target.checked }
-                            : v,
-                        ),
-                      });
-                    }}
-                  />
-                  必需
-                </label>
-                <ActionButton
-                  type="button"
-                  onClick={() => {
-                    captureFeedback();
-                    return setDraft({
-                      ...draft,
-                      parameters: draft.parameters.filter(
-                        (_, i) => i !== index,
-                      ),
-                    });
-                  }}
-                >
-                  删除参数 {index + 1}
-                </ActionButton>
-              </div>
-            ))}
-            <ActionButton
-              type="button"
-              onClick={() => {
+                    删除参数 {index + 1}
+                  </ActionButton>
+                </div>
+              ))}
+              <ActionButton
+                type="button"
+                onClick={() => {
+                  captureFeedback();
+                  return setDraft({
+                    ...draft,
+                    parameters: [
+                      ...draft.parameters,
+                      {
+                        name: "",
+                        pointer: "/",
+                        location: "query",
+                        required: false,
+                      },
+                    ],
+                  });
+                }}
+              >
+                添加参数映射
+              </ActionButton>
+            </fieldset>
+            <label>
+              JSON body 来源 Pointer（可选）
+              <input
+                value={draft.body_pointer}
+                onChange={(e) => {
+                  captureFeedback();
+                  return setDraft({ ...draft, body_pointer: e.target.value });
+                }}
+              />
+            </label>
+            <label>
+              幂等键 Header（服务明确支持时）
+              <input
+                value={draft.idempotency_header}
+                onChange={(e) => {
+                  captureFeedback();
+                  return setDraft({
+                    ...draft,
+                    idempotency_header: e.target.value,
+                  });
+                }}
+              />
+            </label>
+            <JsonField
+              label="固定参数约束（Pointer 到值）"
+              value={draft.constraints}
+              onChange={(constraints) => {
                 captureFeedback();
-                return setDraft({
-                  ...draft,
-                  parameters: [
-                    ...draft.parameters,
-                    {
-                      name: "",
-                      pointer: "/",
-                      location: "query",
-                      required: false,
-                    },
-                  ],
-                });
-              }}
-            >
-              添加参数映射
-            </ActionButton>
-          </fieldset>
-          <label>
-            JSON body 来源 Pointer（可选）
-            <input
-              value={draft.body_pointer}
-              onChange={(e) => {
-                captureFeedback();
-                return setDraft({ ...draft, body_pointer: e.target.value });
+                return setDraft({ ...draft, constraints });
               }}
             />
-          </label>
-          <label>
-            幂等键 Header（服务明确支持时）
-            <input
-              value={draft.idempotency_header}
-              onChange={(e) => {
+            <label>
+              敏感参数 Pointer（每行一个）
+              <textarea
+                value={draft.sensitive || ""}
+                onChange={(e) => {
+                  captureFeedback();
+                  return setDraft({ ...draft, sensitive: e.target.value });
+                }}
+              />
+            </label>
+            <JsonField
+              label="认证要求（可选 JSON）"
+              value={draft.required_auth || ""}
+              optional
+              onChange={(required_auth) => {
                 captureFeedback();
-                return setDraft({
-                  ...draft,
-                  idempotency_header: e.target.value,
-                });
+                return setDraft({ ...draft, required_auth });
               }}
             />
-          </label>
-          <JsonField
-            label="固定参数约束（Pointer 到值）"
-            value={draft.constraints}
-            onChange={(constraints) => {
-              captureFeedback();
-              return setDraft({ ...draft, constraints });
-            }}
-          />
-          <label>
-            敏感参数 Pointer（每行一个）
-            <textarea
-              value={draft.sensitive || ""}
-              onChange={(e) => {
-                captureFeedback();
-                return setDraft({ ...draft, sensitive: e.target.value });
-              }}
-            />
-          </label>
-          <JsonField
-            label="认证要求（可选 JSON）"
-            value={draft.required_auth || ""}
-            optional
-            onChange={(required_auth) => {
-              captureFeedback();
-              return setDraft({ ...draft, required_auth });
-            }}
-          />
+          </ConfigurationFields>
           {selected && (
             <label>
               工具历史修订
@@ -2663,12 +2770,43 @@ function HttpToolEditor({
               </ActionSelect>
             </label>
           )}
-          <ActionButton
-            className="primary"
-            disabled={busy || !draft.description.trim()}
-          >
-            {displayText(selected ? "发布 HTTP 动作新修订" : "发布 HTTP 动作")}
-          </ActionButton>
+          {viewing ? (
+            <ActionButton
+              key="edit"
+              type="button"
+              className="primary"
+              disabled={busy}
+              onClick={() => {
+                captureFeedback();
+                setDraft({ ...draft, editing: true });
+              }}
+            >
+              编辑 HTTP 动作
+            </ActionButton>
+          ) : (
+            <>
+              <ActionButton
+                className="primary"
+                disabled={busy || !draft.description.trim()}
+              >
+                {displayText(
+                  selected ? "发布 HTTP 动作新修订" : "发布 HTTP 动作",
+                )}
+              </ActionButton>
+              {selected && (
+                <ActionButton
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    captureFeedback();
+                    void choose(selected);
+                  }}
+                >
+                  取消编辑
+                </ActionButton>
+              )}
+            </>
+          )}
           {selected && (
             <div className="actions">
               <ActionButton
@@ -2678,6 +2816,7 @@ function HttpToolEditor({
                   return setDraft({
                     ...draft,
                     selected: "",
+                    editing: undefined,
                     name: `${draft.name}_copy`,
                   });
                 }}

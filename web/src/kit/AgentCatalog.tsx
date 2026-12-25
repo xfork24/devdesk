@@ -37,6 +37,7 @@ import {
   sourceContent,
   sourcePayload,
   latest,
+  isEditingDraft,
   isPristineConfigurationDraft,
   loadCatalog,
   loadConfigurationRecord,
@@ -49,6 +50,7 @@ import {
 import {
   MarkdownField,
   MarkdownPreview,
+  ConfigurationFields,
   RevisionSelect,
 } from "./configuration-ui";
 import { RpcError, type Row, type Request } from "../sdk/rpc-types";
@@ -277,6 +279,7 @@ function draftForRecord(kind: string, row: Row) {
     name: row.name,
     scope: row.scope === "global" ? "global" : "project",
     data: value,
+    editing: false,
   };
 }
 
@@ -314,7 +317,13 @@ export function ResourceEditor({
   const [records, setRecords] = useState<Row[]>([]),
     [busy, setBusy] = useState(false),
     [integrations, setIntegrations] = useState<Row[]>([]);
-  const [draft, setDraft] = useDraft(
+  const [draft, setDraft] = useDraft<{
+    selected: string;
+    name: string;
+    scope: string;
+    data: Row;
+    editing?: boolean;
+  }>(
     `devdesk:source-flat-v1:resource:${project?.id || "global"}:${kind}`,
     () => ({ selected: "", name: "", scope: "global", data: initial(kind) }),
   );
@@ -619,7 +628,13 @@ export function ResourceEditor({
     if (!old || old._index) return;
     if (new URLSearchParams(location.search).get("config_object") === old.id)
       return;
-    if (!isPristineConfigurationDraft(draft, draftForRecord(kind, old))) return;
+    if (
+      !isPristineConfigurationDraft(
+        { ...draft, editing: draft.editing ?? false },
+        draftForRecord(kind, old),
+      )
+    )
+      return;
     const head = latest(records.filter((row) => row.type === kind)).find(
       (row) => row.definition_id === old.definition_id,
     );
@@ -691,7 +706,11 @@ export function ResourceEditor({
           data: initial(kind),
         });
       else {
-        setDraft((current) => ({ ...current, selected: row.id }));
+        setDraft((current) => ({
+          ...current,
+          selected: row.id,
+          editing: false,
+        }));
         const params = new URLSearchParams(location.search);
         params.set("config_object", row.id);
         history.replaceState(null, "", `?${params}`);
@@ -707,6 +726,12 @@ export function ResourceEditor({
       setBusy(false);
     }
   }
+  const viewing =
+    !!isolated ||
+    !isEditingDraft(
+      draft,
+      old && !old._index ? draftForRecord(kind, old) : undefined,
+    );
   const role = records.find((r) => r.id === data.role_ref),
     capability = records.find((r) => r.id === data.capability_ref);
   const acceptsCapability =
@@ -727,6 +752,102 @@ export function ResourceEditor({
         modelFamilies.set(provider.id, provider);
     }
   }
+  const actions = !isolated && (
+    <div className="actions">
+      {viewing ? (
+        <ActionButton
+          key="edit"
+          type="button"
+          className="primary"
+          disabled={busy || !old}
+          onClick={() => {
+            captureFeedback();
+            setDraft((current) => ({ ...current, editing: true }));
+          }}
+        >
+          {displayText(`编辑 ${labels[kind]}`)}
+        </ActionButton>
+      ) : (
+        <>
+          <ActionButton
+            className="primary"
+            disabled={
+              busy ||
+              !draft.name.trim() ||
+              (["skill", "spec"].includes(kind) && !data.body?.trim()) ||
+              (kind === "delivery_type" && !data.spec_refs?.length)
+            }
+          >
+            {displayText(
+              old ? `保存 ${labels[kind]} 新版本` : `创建 ${labels[kind]}`,
+            )}
+          </ActionButton>
+          {old && (
+            <ActionButton
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                captureFeedback();
+                void choose(old);
+              }}
+            >
+              取消编辑
+            </ActionButton>
+          )}
+        </>
+      )}
+      <>
+        <ActionButton
+          type="button"
+          disabled={busy || !old}
+          onClick={() => {
+            captureFeedback();
+            return void save(true);
+          }}
+        >
+          删除 {displayText(labels[kind])}
+        </ActionButton>
+        {kind === "skill" && old && (
+          <ActionButton
+            type="button"
+            disabled={busy}
+            onClick={async () => {
+              captureFeedback();
+
+              beginFeedback();
+              setBusy(true);
+              setError("");
+              try {
+                const pkg = await request("skill.export", {
+                  id: old.id,
+                  project_id: project?.id,
+                });
+                const row = await request("skill.import", {
+                  project_id: project?.id,
+                  command_id: crypto.randomUUID(),
+                  payload: {
+                    name: `${old.name} · 副本`,
+                    scope: old.scope,
+                    package: pkg,
+                  },
+                });
+                await load().catch(ignoreCancelledRefresh);
+                choose(row);
+                setMessage("Skill 已复制，材料和工具依赖保留。");
+              } catch (e) {
+                setError(String(e));
+              } finally {
+                endFeedback();
+                setBusy(false);
+              }
+            }}
+          >
+            复制 Skill
+          </ActionButton>
+        )}
+      </>
+    </div>
+  );
   return (
     <section className="panel" aria-label={displayText(`${labels[kind]} 管理`)}>
       <div className="panel-heading">
@@ -830,8 +951,8 @@ export function ResourceEditor({
             if (!isolated) void save();
           }}
         >
-          <div className="form-grid">
-            {old && ["harness", "sandbox"].includes(kind) && (
+          {old && ["harness", "sandbox"].includes(kind) && (
+            <div className="form-grid">
               <RevisionSelect
                 label={labels[kind]}
                 showReferenceLinks={false}
@@ -845,7 +966,10 @@ export function ResourceEditor({
                   void choose(record || { id, type: kind, _index: true });
                 }}
               />
-            )}
+            </div>
+          )}
+          {viewing && actions}
+          <ConfigurationFields viewing={viewing}>
             <label>
               名称
               <input
@@ -1050,8 +1174,12 @@ export function ResourceEditor({
                 {select("Spec 精确版本", "spec", "spec_refs", true)}
                 <fieldset className="full-width">
                   <legend>自我改进</legend>
+                  {viewing && !data.improvement?.targets?.length && (
+                    <p className="muted">未选择</p>
+                  )}
                   {improvementTargets.map(({ value, label }) => {
                     const targets: string[] = data.improvement?.targets ?? [];
+                    if (viewing && !targets.includes(value)) return null;
                     return (
                       <label key={value}>
                         <input
@@ -1313,7 +1441,12 @@ export function ResourceEditor({
                 <fieldset className="model-provider-options">
                   <legend>支持的模型服务商</legend>
                   {providers
-                    .filter((p) => p.harness === data.provider)
+                    .filter(
+                      (p) =>
+                        p.harness === data.provider &&
+                        (!viewing ||
+                          data.model_providers?.includes(p.reference)),
+                    )
                     .map((p) => (
                       <label key={p.id} className="model-provider-choice">
                         <input
@@ -1336,131 +1469,8 @@ export function ResourceEditor({
                       </label>
                     ))}
                 </fieldset>
-                <div className="full-width">
-                  <h3>已登记安装</h3>
-                  {projectInstallations.length === 0 && (
-                    <p className="muted">尚未准备项目执行运行时</p>
-                  )}
-                  {projectInstallations.map((r) => (
-                    <p key={r.id}>
-                      {displayText(r.key.version)} · {displayText(r.key.os)}/
-                      {displayText(r.key.arch)}
-                    </p>
-                  ))}
-                  {!isolated && old && (
-                    <ActionButton
-                      type="button"
-                      disabled={busy}
-                      onClick={async () => {
-                        captureFeedback();
-
-                        beginFeedback();
-                        setBusy(true);
-                        try {
-                          await request("runtime.prepare_harness", {
-                            id: old.id,
-                            project_id: project?.id,
-                          });
-                          setMessage("所选 Harness 已核验并准备。");
-                        } catch (e) {
-                          setError(String(e));
-                        } finally {
-                          endFeedback();
-                          setBusy(false);
-                        }
-                      }}
-                    >
-                      准备所选 Harness
-                    </ActionButton>
-                  )}
-                </div>
               </>
             )}
-            {kind === "skill" &&
-              old &&
-              (() => {
-                const pkg = integrations.find(
-                  (r) =>
-                    r.type === "skill_package" && r.definition_id === old.id,
-                );
-                return pkg ? (
-                  <div className="notice">
-                    <p>来源：{displayText(pkg.data.source)}</p>
-                    <p>
-                      静态材料：{displayText(pkg.data.files.length)} 个 ·{" "}
-                      {displayText(
-                        pkg.data.scripts_disabled ? "脚本执行未启用" : "无脚本",
-                      )}
-                    </p>
-                    <p>
-                      必需工具：
-                      {pkg.data.requires_tools?.length
-                        ? pkg.data.requires_tools.map(
-                            (id: string, index: number) => {
-                              const tool =
-                                records.find((r) => r.id === id) ||
-                                records.find(
-                                  (r) =>
-                                    r.type === "tool" && r.definition_id === id,
-                                );
-                              const label = tool?.name || id;
-                              return (
-                                <span key={id}>
-                                  {index > 0 ? "、" : ""}
-                                  {displayText(label)}{" "}
-                                  <ConfigurationLink
-                                    href={configurationHref(
-                                      tool || { id, type: "tool" },
-                                      project?.id,
-                                    )}
-                                    label={`查看 ${label}`}
-                                  />
-                                </span>
-                              );
-                            },
-                          )
-                        : "无"}
-                    </p>
-                    {pkg.data.files.map((file: Row) => (
-                      <details key={file.path}>
-                        <summary>{displayText(file.path)}</summary>
-                        {file.path.endsWith(".md") ? (
-                          <MarkdownPreview text={file.content} />
-                        ) : (
-                          <pre>{displayText(file.content)}</pre>
-                        )}
-                      </details>
-                    ))}
-                    <ActionButton
-                      type="button"
-                      onClick={async () => {
-                        captureFeedback();
-
-                        try {
-                          const value = await request("skill.export", {
-                            id: old.id,
-                            project_id: project?.id,
-                          });
-                          const url = URL.createObjectURL(
-                            new Blob([JSON.stringify(value, null, 2)], {
-                              type: "application/json",
-                            }),
-                          );
-                          const link = document.createElement("a");
-                          link.href = url;
-                          link.download = `${old.name}.skill.json`;
-                          link.click();
-                          setTimeout(() => URL.revokeObjectURL(url), 1000);
-                        } catch (e) {
-                          setError(String(e));
-                        }
-                      }}
-                    >
-                      导出 Skill 包
-                    </ActionButton>
-                  </div>
-                ) : null;
-              })()}
             {kind === "tool" && (
               <>
                 {field("工具标识", "qualified_name", true)}
@@ -1627,83 +1637,151 @@ export function ResourceEditor({
                 onChange={patch}
               />
             ) : null}
-            {["spec", "delivery_type"].includes(kind) && (
-              <SpecLint
-                request={request}
-                project={project}
-                kind={kind}
-                data={data}
-                record={old}
-              />
-            )}
-          </div>
-          {!isolated && (
-            <div className="actions">
-              <ActionButton
-                className="primary"
-                disabled={
-                  busy ||
-                  !draft.name.trim() ||
-                  (["skill", "spec"].includes(kind) && !data.body?.trim()) ||
-                  (kind === "delivery_type" && !data.spec_refs?.length)
-                }
-              >
-                {displayText(
-                  old ? `保存 ${labels[kind]} 新版本` : `创建 ${labels[kind]}`,
-                )}
-              </ActionButton>
-              <>
-                <ActionButton
-                  type="button"
-                  disabled={busy || !old}
-                  onClick={() => {
-                    captureFeedback();
-                    return void save(true);
-                  }}
-                >
-                  删除 {displayText(labels[kind])}
-                </ActionButton>
-                {kind === "skill" && old && (
-                  <ActionButton
-                    type="button"
-                    disabled={busy}
-                    onClick={async () => {
-                      captureFeedback();
+          </ConfigurationFields>
+          {(kind === "harness" ||
+            (kind === "skill" && old) ||
+            ["spec", "delivery_type"].includes(kind)) && (
+            <div className="form-grid">
+              {kind === "harness" && (
+                <div className="full-width">
+                  <h3>已登记安装</h3>
+                  {projectInstallations.length === 0 && (
+                    <p className="muted">尚未准备项目执行运行时</p>
+                  )}
+                  {projectInstallations.map((r) => (
+                    <p key={r.id}>
+                      {displayText(r.key.version)} · {displayText(r.key.os)}/
+                      {displayText(r.key.arch)}
+                    </p>
+                  ))}
+                  {!isolated && old && (
+                    <ActionButton
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        captureFeedback();
 
-                      beginFeedback();
-                      setBusy(true);
-                      setError("");
-                      try {
-                        const pkg = await request("skill.export", {
-                          id: old.id,
-                          project_id: project?.id,
-                        });
-                        const row = await request("skill.import", {
-                          project_id: project?.id,
-                          command_id: crypto.randomUUID(),
-                          payload: {
-                            name: `${old.name} · 副本`,
-                            scope: old.scope,
-                            package: pkg,
-                          },
-                        });
-                        await load().catch(ignoreCancelledRefresh);
-                        choose(row);
-                        setMessage("Skill 已复制，材料和工具依赖保留。");
-                      } catch (e) {
-                        setError(String(e));
-                      } finally {
-                        endFeedback();
-                        setBusy(false);
-                      }
-                    }}
-                  >
-                    复制 Skill
-                  </ActionButton>
-                )}
-              </>
+                        beginFeedback();
+                        setBusy(true);
+                        try {
+                          await request("runtime.prepare_harness", {
+                            id: old.id,
+                            project_id: project?.id,
+                          });
+                          setMessage("所选 Harness 已核验并准备。");
+                        } catch (e) {
+                          setError(String(e));
+                        } finally {
+                          endFeedback();
+                          setBusy(false);
+                        }
+                      }}
+                    >
+                      准备所选 Harness
+                    </ActionButton>
+                  )}
+                </div>
+              )}
+              {kind === "skill" &&
+                old &&
+                (() => {
+                  const pkg = integrations.find(
+                    (r) =>
+                      r.type === "skill_package" && r.definition_id === old.id,
+                  );
+                  return pkg ? (
+                    <div className="notice">
+                      <p>来源：{displayText(pkg.data.source)}</p>
+                      <p>
+                        静态材料：{displayText(pkg.data.files.length)} 个 ·{" "}
+                        {displayText(
+                          pkg.data.scripts_disabled
+                            ? "脚本执行未启用"
+                            : "无脚本",
+                        )}
+                      </p>
+                      <p>
+                        必需工具：
+                        {pkg.data.requires_tools?.length
+                          ? pkg.data.requires_tools.map(
+                              (id: string, index: number) => {
+                                const tool =
+                                  records.find((r) => r.id === id) ||
+                                  records.find(
+                                    (r) =>
+                                      r.type === "tool" &&
+                                      r.definition_id === id,
+                                  );
+                                const label = tool?.name || id;
+                                return (
+                                  <span key={id}>
+                                    {index > 0 ? "、" : ""}
+                                    {displayText(label)}{" "}
+                                    <ConfigurationLink
+                                      href={configurationHref(
+                                        tool || { id, type: "tool" },
+                                        project?.id,
+                                      )}
+                                      label={`查看 ${label}`}
+                                    />
+                                  </span>
+                                );
+                              },
+                            )
+                          : "无"}
+                      </p>
+                      {pkg.data.files.map((file: Row) => (
+                        <details key={file.path}>
+                          <summary>{displayText(file.path)}</summary>
+                          {file.path.endsWith(".md") ? (
+                            <MarkdownPreview text={file.content} />
+                          ) : (
+                            <pre>{displayText(file.content)}</pre>
+                          )}
+                        </details>
+                      ))}
+                      <ActionButton
+                        type="button"
+                        onClick={async () => {
+                          captureFeedback();
+
+                          try {
+                            const value = await request("skill.export", {
+                              id: old.id,
+                              project_id: project?.id,
+                            });
+                            const url = URL.createObjectURL(
+                              new Blob([JSON.stringify(value, null, 2)], {
+                                type: "application/json",
+                              }),
+                            );
+                            const link = document.createElement("a");
+                            link.href = url;
+                            link.download = `${old.name}.skill.json`;
+                            link.click();
+                            setTimeout(() => URL.revokeObjectURL(url), 1000);
+                          } catch (e) {
+                            setError(String(e));
+                          }
+                        }}
+                      >
+                        导出 Skill 包
+                      </ActionButton>
+                    </div>
+                  ) : null;
+                })()}
+              {["spec", "delivery_type"].includes(kind) && (
+                <SpecLint
+                  request={request}
+                  project={project}
+                  kind={kind}
+                  data={data}
+                  record={old}
+                />
+              )}
             </div>
           )}
+          {!viewing && actions}
           {[
             "agent",
             "capability",

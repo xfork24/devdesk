@@ -9,13 +9,18 @@ import { useActionFeedback } from "../sdk/action-feedback";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
   latest,
+  isEditingDraft,
   isPristineConfigurationDraft,
   loadCatalog,
   loadConfigurationRecord,
   mergeConfigurationRecords,
   useDraft,
 } from "./configuration-state";
-import { MarkdownField } from "./configuration-ui";
+import {
+  ChosenList,
+  ConfigurationFields,
+  MarkdownField,
+} from "./configuration-ui";
 import { ConfigurationList } from "./ConfigurationList";
 import { ConfigurationUsage } from "./ConfigurationUsage";
 import { RpcError, type Row, type Request } from "../sdk/rpc-types";
@@ -30,6 +35,29 @@ function clearRouteObject(id: string) {
   params.delete("config_object");
   const query = params.toString();
   history.replaceState(null, "", query ? `?${query}` : location.pathname);
+}
+interface RoleDraft {
+  selected: string;
+  name: string;
+  instructions: string;
+  visibility: { kind: string; project_ids: string[] };
+  editing?: boolean;
+}
+function draftForRole(row: Row): RoleDraft {
+  return {
+    selected: row.id,
+    name: row.name,
+    instructions: row.data.instructions,
+    visibility: {
+      kind:
+        row.data.visibility?.kind ||
+        (row.scope === "global" ? "global" : "projects"),
+      project_ids:
+        row.data.visibility?.project_ids ||
+        [row.scope.split(":")[1]].filter(Boolean),
+    },
+    editing: false,
+  };
 }
 export function RoleManager({
   request: parentRequest,
@@ -111,19 +139,7 @@ export function RoleManager({
         );
         if (controller.signal.aborted || row.type !== "role") return;
         setRows((rows) => mergeConfigurationRecords(rows, [row]));
-        setDraft({
-          selected: row.id,
-          name: row.name,
-          instructions: row.data.instructions,
-          visibility: {
-            kind:
-              row.data.visibility?.kind ||
-              (row.scope === "global" ? "global" : "projects"),
-            project_ids:
-              row.data.visibility?.project_ids ||
-              [row.scope.split(":")[1]].filter(Boolean),
-          },
-        });
+        setDraft(draftForRole(row));
         setError("");
         const params = new URLSearchParams(location.search);
         params.set("config_object", row.id);
@@ -173,6 +189,9 @@ export function RoleManager({
     !isolated ||
     (domain.canRequest?.("role.revise") &&
       old?.definition_id?.startsWith(`${domain.contribution.split(".")[0]}.`));
+  const viewing =
+    !canSave ||
+    !isEditingDraft(draft, old && !old._index ? draftForRole(old) : undefined);
   async function save(remove = false) {
     captureFeedback();
 
@@ -208,7 +227,11 @@ export function RoleManager({
       );
       if (remove) setDraft(empty());
       else {
-        setDraft((current) => ({ ...current, selected: role.id }));
+        setDraft((current) => ({
+          ...current,
+          selected: role.id,
+          editing: false,
+        }));
         const params = new URLSearchParams(location.search);
         params.set("config_object", role.id);
         history.replaceState(null, "", `?${params}`);
@@ -227,6 +250,59 @@ export function RoleManager({
       setBusy(false);
     }
   }
+  const actions = (
+    <div className="actions">
+      {viewing ? (
+        canSave && (
+          <ActionButton
+            key="edit"
+            type="button"
+            className="primary"
+            disabled={busy || detailLoading || !old}
+            onClick={() => {
+              captureFeedback();
+              setDraft((current) => ({ ...current, editing: true }));
+            }}
+          >
+            编辑 Role
+          </ActionButton>
+        )
+      ) : (
+        <>
+          <ActionButton
+            className="primary"
+            disabled={busy || !draft.name.trim() || !draft.instructions.trim()}
+          >
+            {displayText(old ? "保存 Role 新版本" : "创建 Role")}
+          </ActionButton>
+          {old && (
+            <ActionButton
+              type="button"
+              disabled={busy || detailLoading}
+              onClick={() => {
+                captureFeedback();
+                void choose(old);
+              }}
+            >
+              取消编辑
+            </ActionButton>
+          )}
+        </>
+      )}
+      {!isolated && (
+        <ActionButton
+          type="button"
+          disabled={busy || detailLoading || !old}
+          onClick={() => {
+            captureFeedback();
+            return void save(true);
+          }}
+        >
+          删除 Role
+        </ActionButton>
+      )}
+    </div>
+  );
   return (
     <section className="panel role-manager" aria-label="角色管理">
       <div className="panel-heading">
@@ -279,99 +355,89 @@ export function RoleManager({
             if (canSave) void save();
           }}
         >
-          <label>
-            Role 名称
-            <input
-              required
-              disabled={detailLoading}
-              value={draft.name}
-              onChange={(e) => {
-                captureFeedback();
-                return setDraft({ ...draft, name: e.target.value });
-              }}
-            />
-          </label>
-          <label>
-            Role Scope
-            <ActionSelect
-              value={draft.visibility.kind}
-              onChange={(e) => {
-                captureFeedback();
-                return setDraft({
-                  ...draft,
-                  visibility: { kind: e.target.value, project_ids: [] },
-                });
-              }}
-            >
-              <option value="global">Global · 所有项目</option>
-              <option value="projects">指定项目</option>
-            </ActionSelect>
-          </label>
-          {draft.visibility.kind === "projects" && (
+          {viewing && actions}
+          <ConfigurationFields viewing={viewing}>
             <label>
-              可见项目
-              <ActionSelect
-                multiple
+              Role 名称
+              <input
                 required
-                value={draft.visibility.project_ids}
+                disabled={detailLoading}
+                value={draft.name}
+                onChange={(e) => {
+                  captureFeedback();
+                  return setDraft({ ...draft, name: e.target.value });
+                }}
+              />
+            </label>
+            <label>
+              Role Scope
+              <ActionSelect
+                value={draft.visibility.kind}
                 onChange={(e) => {
                   captureFeedback();
                   return setDraft({
                     ...draft,
-                    visibility: {
-                      kind: "projects",
-                      project_ids: Array.from(
-                        e.target.selectedOptions,
-                        (o) => o.value,
-                      ),
-                    },
+                    visibility: { kind: e.target.value, project_ids: [] },
                   });
                 }}
               >
-                {projects.map((row) => (
-                  <option value={row.id} key={row.id}>
-                    {displayText(row.title)}
-                  </option>
-                ))}
+                <option value="global">Global · 所有项目</option>
+                <option value="projects">指定项目</option>
               </ActionSelect>
             </label>
-          )}
-          <MarkdownField
-            key={draft.selected || "new"}
-            disabled={detailLoading}
-            label="职责说明"
-            value={draft.instructions}
-            required
-            onChange={(instructions) => {
-              captureFeedback();
-              return setDraft({ ...draft, instructions });
-            }}
-          />
-          <div className="actions">
-            <ActionButton
-              className="primary"
-              disabled={
-                busy ||
-                !canSave ||
-                !draft.name.trim() ||
-                !draft.instructions.trim()
-              }
-            >
-              {displayText(old ? "保存 Role 新版本" : "创建 Role")}
-            </ActionButton>
-            {!isolated && (
-              <ActionButton
-                type="button"
-                disabled={busy || detailLoading || !old}
-                onClick={() => {
-                  captureFeedback();
-                  return void save(true);
-                }}
-              >
-                删除 Role
-              </ActionButton>
+            {draft.visibility.kind === "projects" && viewing && (
+              <ChosenList
+                label="可见项目"
+                items={draft.visibility.project_ids.map((id) => ({
+                  key: id,
+                  name: displayText(
+                    projects.find((row) => row.id === id)?.title ?? id,
+                  ),
+                }))}
+              />
             )}
-          </div>
+            {draft.visibility.kind === "projects" && !viewing && (
+              <label>
+                可见项目
+                <ActionSelect
+                  multiple
+                  required
+                  value={draft.visibility.project_ids}
+                  onChange={(e) => {
+                    captureFeedback();
+                    return setDraft({
+                      ...draft,
+                      visibility: {
+                        kind: "projects",
+                        project_ids: Array.from(
+                          e.target.selectedOptions,
+                          (o) => o.value,
+                        ),
+                      },
+                    });
+                  }}
+                >
+                  {projects.map((row) => (
+                    <option value={row.id} key={row.id}>
+                      {displayText(row.title)}
+                    </option>
+                  ))}
+                </ActionSelect>
+              </label>
+            )}
+            <MarkdownField
+              key={draft.selected || "new"}
+              disabled={detailLoading}
+              label="职责说明"
+              value={draft.instructions}
+              required
+              onChange={(instructions) => {
+                captureFeedback();
+                return setDraft({ ...draft, instructions });
+              }}
+            />
+          </ConfigurationFields>
+          {!viewing && actions}
           <ConfigurationUsage
             request={request}
             projectId={project?.id}

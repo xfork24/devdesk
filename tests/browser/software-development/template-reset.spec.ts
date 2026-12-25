@@ -63,6 +63,7 @@ test("UI 编辑保存数据库副本，确认重置恢复默认并隔离旧草�
     .getByRole("button", { name: /Requirements Analyst/ })
     .first()
     .click();
+  await page.getByRole("button", { name: "编辑 Role", exact: true }).click();
   await page.getByLabel("Role 名称", { exact: true }).fill("自定义需求角色");
   await page
     .getByRole("button", { name: "保存 Role 新版本", exact: true })
