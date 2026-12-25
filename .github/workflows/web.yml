@@ -40,11 +40,11 @@ jobs:
       - run: npm --prefix web run format:check
       - run: npm --prefix web run build
       - run: node --test tests/entrypoints/ci_workflow_gate.mjs tests/entrypoints/intake_handlers.mjs tests/entrypoints/web_boundaries.mjs
-      # Some SDK cases run the material tools; without these packages they are skipped.
+      # Some SDK cases run the material tools, and one reads a picture with a recognition engine.
       - name: Install the material tools
         run: |
           python3 -m pip install -r scripts/check/requirements.txt -r sdk/domain/lib/materials/requirements.txt
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends poppler-utils
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng poppler-utils
       - name: Unit tests of the domain packages and the SDK
         run: node --test plugins/*/tests/*.test.mjs plugins/*/services/*/tests/*.test.mjs plugins/*/shared/*/tests/*.test.mjs sdk/domain/tests/*.test.mjs
