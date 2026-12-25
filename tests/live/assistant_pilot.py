@@ -464,13 +464,13 @@ with dataset() as tmp:
             if recipe == "inventory":
                 sys.exit(0)
             chat(
-                "请用刚登记的工具把 4.25 海里的航行距离折算成米，然后把换算的米数作为标题，通过港口收文项目的来件登记服务登记，选择 interactive 模式，由内部复核服务完成复核。需要批准时把操作号给我。",
+                "请用刚登记的工具把 4.25 海里的航行距离折算成米，然后把换算结果的纯数字字符串作为标题，不附加单位、空格或其他文字，通过港口收文项目的来件登记服务登记，选择 interactive 模式，由内部复核服务完成复核。需要批准时把操作号给我。",
                 sid,
             )
             op = review("submit")
             assert (
                 op["args"]["project_id"] == project
-                and "7871" in op["args"]["input"]["title"]
+                and op["args"]["input"]["title"] == "7871"
             )
             assert any(
                 i["route"] == "extension"
