@@ -243,6 +243,31 @@ fn nobody_can_put_another_grant_under_the_name_of_the_diagnosis() {
     );
 }
 
+/// The Host drives a project only while its schedule names work. A finding is judged when
+/// everything else has ended, so the idle pass has to carry it on.
+#[test]
+fn a_finding_is_judged_in_a_project_that_has_nothing_else_to_do() {
+    let temp = tempfile::tempdir().unwrap();
+    let e = setup(temp.path());
+    refused(&e, "invalid_params", "缺少必填项");
+    refused(&e, "storage_busy", "database is locked");
+    let classified = || {
+        let page = load(&e, json!({"view":"findings","status":"classified"}));
+        page["items"].as_array().unwrap().len()
+    };
+    for _ in 0..96 {
+        if e.scheduling_hints().unwrap().pending {
+            drive_manager(&e);
+        } else {
+            e.improve_while_idle();
+        }
+        if classified() == 2 {
+            return;
+        }
+    }
+    panic!("only {} of 2 findings were judged", classified());
+}
+
 #[test]
 fn a_harmless_slip_is_put_aside_with_its_reason() {
     let temp = tempfile::tempdir().unwrap();

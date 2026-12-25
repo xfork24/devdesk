@@ -16,6 +16,9 @@ const PAGE: usize = 100;
 const CHECKPOINT: u64 = 500;
 const CURSOR: &str = "improvement-watch";
 const FAILED: &str = "improvement-watch-failed";
+const IDLE: &str = "improvement-idle";
+/// How long an idle project waits before it looks at its open findings once more.
+const IDLE_MS: u64 = 30_000;
 /// How often a page of events is tried before it is named as missed and passed over.
 const PAGE_TRIES: u64 = 5;
 /// Pages read before one archive pass. A long backlog is read over several passes, and
@@ -145,6 +148,36 @@ impl Engine {
             }
         }
         false
+    }
+
+    /// What improvement does in a project that has nothing else to do. The schedule names no
+    /// work there, and that is just when a finding may be diagnosed. Returns whether finished
+    /// work may be archived.
+    pub fn improve_while_idle(&self) -> bool {
+        let caught_up = self.observe_before_archive();
+        if caught_up && self.triage_due() {
+            self.drive_finding_triage();
+        }
+        caught_up
+    }
+
+    /// After every change, and now and then without one: a finding has to settle first.
+    fn triage_due(&self) -> bool {
+        let Ok(events) = self.store.event_cursor() else {
+            return false;
+        };
+        let mut cursors = self.runtime_callback_cursors.lock();
+        let looked = cursors
+            .get(IDLE)
+            .and_then(|kept| kept.split_once(':'))
+            .and_then(|(at, time)| Some((at.parse().ok()?, time.parse().ok()?)));
+        let due = looked.is_none_or(|(at, time): (u64, u64)| {
+            at != events || now().saturating_sub(time) >= IDLE_MS
+        });
+        if due {
+            cursors.insert(IDLE.into(), format!("{events}:{}", now()));
+        }
+        due
     }
 
     /// Reads one page. One that fails again and again is recorded as missed and passed over,

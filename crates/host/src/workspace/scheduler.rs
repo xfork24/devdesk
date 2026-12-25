@@ -243,7 +243,7 @@ impl Workspace {
                         let history = engine.scheduling_hints().and_then(|hints| {
                             if hints.pending {
                                 Ok(())
-                            } else if engine.observe_before_archive() {
+                            } else if engine.improve_while_idle() {
                                 engine.store.maintain_terminal_history()
                             } else {
                                 Ok(())
