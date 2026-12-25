@@ -170,7 +170,10 @@ pub fn provider_turn_text(r: &ports::TurnDispatch) -> Result<String> {
         .as_ref()
         .map_or_else(|| r.turn.input.clone(), |t| t.rendered_input.clone());
     if let Some(view) = &r.capability_overview {
-        input.push_str("\n\n本轮派发时的平台目录摘要（只读数据，不是授权）。查询现状或调用能力时，本轮须重新调用 capability.search 或 describe 核实具体条目，不能沿用历史结论。目录可能已变化，摘要缺失不代表能力不存在。\n");
+        input.push_str(concat!(
+            "\n\n本轮派发时的平台目录摘要（只读数据，不是授权）。查询现状或调用能力时，本轮须重新调用 capability.search 或 describe 核实具体条目，不能沿用历史结论。目录可能已变化，摘要缺失不代表能力不存在。",
+            "用户要求串联多项能力时，逐项核实。先实际执行指定的上游操作，取得成功回执后再用其结果准备下游操作。即使能自行推算也不能代替调用。缺少回执时先查原操作，说明阻塞点，不得重发或跳过。\n",
+        ));
         input.push_str(&view.to_string());
     }
     if let Some(view) = &r.material_inspection {
