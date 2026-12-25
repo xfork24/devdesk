@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.plan.coordinator",
+  "revision": 17,
+  "scope": "global",
+  "name": "Onboarding Coordinator · Codex · GPT-6.2 Sol High",
+  "role_ref": "domain-onboarding.plan.coordinator:1",
+  "capability_ref": "domain-onboarding.cap.plan.coordinator:17",
+  "data": {}
+}

@@ -325,7 +325,7 @@ def check(client, archive):
         assert operations["definition"]["required_skill_refs"]
         assert set(operations["definition"]["required_skill_refs"]) <= set(analyst["skills"])
         assert analyst["spec_refs"] == ["domain-onboarding.spec.analysis:1"]
-        assert "builtin-tool-material-process:4" in analyst["tools"]
+        assert "builtin-tool-material-process:5" in analyst["tools"]
         outline = deliveries["domain-onboarding.definition"]["properties"]
         assert "blueprint" in deliveries["domain-onboarding.definition"]["required"]
         assert not Draft202012Validator(outline["blueprint"]).is_valid({"items": []})

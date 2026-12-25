@@ -35,10 +35,10 @@ def verify_capabilities_and_budget(archive, defaults):
             if tool.startswith("builtin-tool-material-")
         ]
         if role.startswith("software-development.role-developer:"):
-            assert tools == ["builtin-tool-material-process:4"], (role, tools)
+            assert tools == ["builtin-tool-material-process:5"], (role, tools)
             developer_verified = True
             continue
-        assert tools == ["builtin-tool-material-inspect:1"], (role, tools)
+        assert tools == ["builtin-tool-material-inspect:2"], (role, tools)
         verified.append(role)
     assert developer_verified and len(verified) >= 5
     plan = records[defaults["workflow_ref"]]["data"]

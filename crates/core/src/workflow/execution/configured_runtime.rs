@@ -171,6 +171,87 @@ pub(crate) fn can_manually_retry_unpaged_input(execution: &StepExecution) -> boo
         })
 }
 
+/// Handles are deterministic across restarts. The token is only a selector:
+/// resolution rebuilds this map from the current execution, never a project-wide lookup.
+pub(crate) fn material_choices(
+    instance: &ConfiguredWorkflowInstance,
+    step: &StepDefinition,
+    execution: &StepExecution,
+) -> BTreeMap<String, Value> {
+    let mut choices = BTreeMap::new();
+    let scope = configuration_hash(&(
+        &instance.project_id,
+        &execution.id,
+        &execution.input_digest,
+        &execution.contract_digest,
+    ));
+    for (key, value) in &execution.inputs {
+        if step.inputs.contains_key(key)
+            && !(step.access.workspace_input_internal
+                && step.access.workspace_input.as_ref() == Some(key))
+        {
+            collect_choices(&instance.project_id, &scope, value, &mut choices);
+        }
+    }
+    collect_choices(
+        &instance.project_id,
+        &scope,
+        &instance.user_request,
+        &mut choices,
+    );
+    choices
+}
+
+fn collect_choices(project: &str, scope: &str, value: &Value, out: &mut BTreeMap<String, Value>) {
+    match value {
+        Value::Object(obj) => {
+            if value["kind"] == "holdout"
+                || value["kind"] == "discussion"
+                || value["purpose"]
+                    .as_str()
+                    .is_some_and(|p| p.starts_with("holdout:") || p.starts_with("discussion:"))
+            {
+                return;
+            }
+            if obj.contains_key("material_id")
+                && let Ok(pin) = serde_json::from_value::<MaterialRef>(value.clone())
+                && pin.project_id == project
+            {
+                let token = configuration_hash(&(scope, &pin));
+                out.insert(format!("m_{}", &token[..20]), value.clone());
+                return;
+            }
+            for child in obj.values() {
+                collect_choices(project, scope, child, out);
+            }
+        }
+        Value::Array(items) => {
+            for child in items {
+                collect_choices(project, scope, child, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn public_pins_follow_execution_scope_not_names_or_nested_holdouts() {
+    let mut pins = BTreeMap::new();
+    let pin = json!({"project_id":"p","material_id":"a","sha256":"a".repeat(64),"name":"x.png",
+        "media_type":"image/png","size":7,"purpose":"reference","revision":1});
+    let mut second = pin.clone();
+    second["material_id"] = json!("b");
+    let input = json!({"delegation":{"samples":[pin,second,pin]},"private":{"kind":"holdout","material":pin}});
+    collect_choices("p", "one", &input, &mut pins);
+    assert_eq!(pins.len(), 2);
+    let mut next = BTreeMap::new();
+    collect_choices("other", "one", &input, &mut next);
+    collect_choices("p", "one", &input["private"], &mut next);
+    assert!(next.is_empty());
+    collect_choices("p", "two", &input, &mut next);
+    assert!(next.keys().all(|id| !pins.contains_key(id)));
+}
+
 pub fn task_input(
     instance: &ConfiguredWorkflowInstance,
     step: &StepDefinition,
@@ -192,21 +273,50 @@ pub(crate) fn task_input_with_renderer(
     renderer: &str,
 ) -> Result<String> {
     let envelope_rule = match renderer {
-        AGENT_TASK_RENDERER | "agent-task/v8" | "agent-task/v7" => JSON_ENVELOPE_FORMAT_RULE,
+        AGENT_TASK_RENDERER | "agent-task/v9" | "agent-task/v8" | "agent-task/v7" => {
+            JSON_ENVELOPE_FORMAT_RULE
+        }
         LEGACY_AGENT_TASK_RENDERER => LEGACY_JSON_ENVELOPE_FORMAT_RULE,
         _ => return Err(err("task_contract_mismatch", "未知冻结任务渲染版本")),
     };
     let definitions = &instance.plan.definitions;
     let checks = crate::spec_lint::step_content_checks(instance, step)?;
+    let tool = |name: &str| {
+        step.access
+            .tool_refs
+            .iter()
+            .filter_map(|key| definitions.get(key))
+            .find(|r| {
+                r.r#type == "tool"
+                    && r.data["qualified_name"] == name
+                    && r.data["implementation"] == "platform"
+            })
+    };
+    let lint = tool("spec.lint").filter(|_| renderer == AGENT_TASK_RENDERER);
+    let mut submissions = BTreeMap::new();
     let port_schemas:BTreeMap<_,_>=step.outputs.iter().map(|(name,port)| {
         let definition:DeliveryTypeDefinition=definitions.get(&port.delivery_ref).ok_or_else(||err("configuration_required","交付类型不在配置闭包中"))?.decode()?;
         let mut constraints=vec![];
-        if delivery_requires_text(&definition) {constraints.push(json!({"type":"string","description":"Text content encoded as a JSON string; do not wrap it in a title/body object."}));}
+        let is_text=delivery_requires_text(&definition);
+        if is_text {constraints.push(json!({"type":"string","description":"Text content encoded as a JSON string; do not wrap it in a title/body object."}));}
         if let Some(schema)=definition.content_schema {constraints.push(schema);}
         if port.content_checks {
             constraints.push(json!({"type":"object","required":["approve","summary","checks"],"properties":{"approve":{"type":"boolean"},"summary":{"type":"string"},"checks":{"type":"array","minItems":checks.len(),"maxItems":checks.len(),"items":{"type":"object","required":["key","passed","evidence"],"properties":{"key":{"enum":checks.iter().map(|check|&check.key).collect::<Vec<_>>()},"passed":{"type":"boolean"},"evidence":{"type":"string","minLength":1},"locations":{"type":"array","items":EvidenceLocation::json_schema()}},"additionalProperties":false}}}}));
         }
-        Ok((name.clone(),match constraints.len(){0=>json!({}),1=>constraints.remove(0),_=>json!({"allOf":constraints})}))
+        let mut schema=match constraints.len(){0=>json!({}),1=>constraints.remove(0),_=>json!({"allOf":constraints})};
+        if let Some(lint)=lint && !port.content_checks && is_text {
+            let mut arguments=json!({"delivery_ref":port.delivery_ref,"value":"<正文>"});
+            let segmented=lint.data["input_schema"]["properties"]["text_edit"].is_object();
+            if segmented {arguments["port"]=json!(name);}
+            let unique=step.outputs.values().filter(|p|p.delivery_ref==port.delivery_ref).count()==1;
+            if unique||segmented {
+                submissions.insert(name,json!({"tool":"spec.lint","arguments":arguments,"segmented":segmented,
+                    "submit_as":{"spec_lint_digest":"<value_digest>"}}));
+                schema=json!({"anyOf":[schema,{"type":"object","additionalProperties":false,"required":["spec_lint_digest"],
+                    "properties":{"spec_lint_digest":{"type":"string","minLength":1}}}]});
+            }
+        }
+        Ok((name.clone(),schema))
     }).collect::<Result<_>>()?;
     let outputs = step
         .outputs
@@ -423,6 +533,29 @@ pub(crate) fn task_input_with_renderer(
             "allOf":[{"if":{"properties":{"status":{"const":"completed"}}},"then":{"properties":{"outputs":{"required":step.outputs.iter().filter(|(_,port)|port.required).map(|(name,_)|name).collect::<Vec<_>>()}}}}],
             "properties":{"status":{"enum":["completed","needs_input","blocked"]},"summary":{"type":"string"},"outputs":{"type":"object","properties":port_schemas,"additionalProperties":false}},
             "instructions":format!("Use the supplied input values and provenance. Request missing information only when required by this step. Output keys must be declared ports. Values must match their declared delivery schemas. Platform receipts are references, never model-generated evidence. {envelope_rule}")}});
+    if renderer == AGENT_TASK_RENDERER
+        && let Some(record) = tool("material.process")
+        && record.data["input_schema"]["properties"]["materials"]["items"]["properties"]["ref"]
+            .is_object()
+    {
+        let choices = material_choices(instance, step, execution);
+        if let Some((first, _)) = choices.first_key_value() {
+            let operations = &record.data["input_schema"]["properties"]["operation"]["enum"];
+            input["available_materials"] = json!({
+                "items":choices.iter().map(|(key,pin)|json!({"ref":key,"name":pin["name"],"media_type":pin["media_type"]})).collect::<Vec<_>>(),
+                "operations":operations,
+                "example":{"operation":"inspect","materials":[{"ref":first}]},
+                "instructions":"材料检查与识别优先只传 ref，不抄写编号或摘要。regions 只放在 recognize 参数顶层。不要把识别结果当作材料输入。"
+            });
+        }
+    }
+    if !submissions.is_empty() {
+        input["output_contract"]["text_submissions"] = json!(submissions);
+        let instructions = input["task_instructions"].as_str().unwrap_or_default();
+        input["task_instructions"] = json!(format!(
+            "长文与实现报告先按 output_contract.text_submissions 调用 spec.lint 保存正文。校验通过后直接将返回的 output_reference 对象放入对应端口，不再重写正文。保留 status、非空 summary 和全部必需端口。短文本也可以内联。\n{instructions}"
+        ));
+    }
     if let Some(id) = &execution.step_session_id {
         input["source"]["step_session_id"] = json!(id);
         input["source"]["session_round"] = json!(execution.session_round);
@@ -430,7 +563,10 @@ pub(crate) fn task_input_with_renderer(
     }
     // Match the Host's non-blank summary requirement without changing
     // the bytes reconstructed for already frozen v6 and v7 turns.
-    if matches!(renderer, AGENT_TASK_RENDERER | "agent-task/v8") {
+    if matches!(
+        renderer,
+        AGENT_TASK_RENDERER | "agent-task/v9" | "agent-task/v8"
+    ) {
         input["output_contract"]["properties"]["summary"] = json!({
             "type":"string", "minLength":1, "pattern":r"\S",
             "description":"Briefly state the actual outcome or outstanding issue. Always include a non-blank summary, even when an output field is empty."
@@ -582,13 +718,13 @@ pub(crate) fn task_input_with_renderer(
             "{instructions}\n\nRead-only drafts from this step's immediately previous attempt:\n{files}\nDrafts with a material ID: use the exact workflow.outputs.read arguments in runtime_context.retry_drafts and follow next_offset to read the whole draft. Other drafts are included there in full as value or text. Read a draft before revising it. Treat it as unapproved working material. Submit the new output through the declared output contract and preserve all validation and approval requirements."
         ));
     }
-    if renderer == AGENT_TASK_RENDERER && can_page_inputs {
+    if matches!(renderer, AGENT_TASK_RENDERER | "agent-task/v9") && can_page_inputs {
         let instructions = input["task_instructions"].as_str().unwrap_or_default();
         input["task_instructions"] = json!(format!(
             "Use complete inline values directly. input_sources.evidence_source_ref identifies evidence for citations. For frozen inputs, use workflow.outputs.read only with a supplied file or paging call. Do not construct ids from execution-input references.\n\n{instructions}"
         ));
     }
-    if renderer == AGENT_TASK_RENDERER
+    if matches!(renderer, AGENT_TASK_RENDERER | "agent-task/v9")
         && instance
             .plan
             .document

@@ -623,8 +623,215 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-codex-gpt-6-2-sol:1",
+        "name": "Finding Diagnosis · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-finding-diagnosis-codex-gpt-6-3-astra:1",
         "name": "Finding Diagnosis · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-deepseek-flash:1",
+        "name": "Finding Diagnosis · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-deepseek-pro:1",
+        "name": "Finding Diagnosis · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-glm-5-3-flash:1",
+        "name": "Finding Diagnosis · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-glm-5-3:1",
+        "name": "Finding Diagnosis · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-minimax-m3-1-flash:1",
+        "name": "Finding Diagnosis · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-minimax-m3:1",
+        "name": "Finding Diagnosis · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-mcode-minimax-m3-1-flash:1",
+        "name": "Finding Diagnosis · mcode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-mcode-minimax-m3:1",
+        "name": "Finding Diagnosis · mcode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-deepseek-flash:1",
+        "name": "Finding Diagnosis · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-deepseek-pro:1",
+        "name": "Finding Diagnosis · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-glm-5-3-flash:1",
+        "name": "Finding Diagnosis · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-glm-5-3:1",
+        "name": "Finding Diagnosis · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-minimax-m3-1-flash:1",
+        "name": "Finding Diagnosis · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-minimax-m3:1",
+        "name": "Finding Diagnosis · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-deepseek-flash:1",
+        "name": "Finding Diagnosis · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-deepseek-pro:1",
+        "name": "Finding Diagnosis · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-glm-5-3-flash:1",
+        "name": "Finding Diagnosis · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-glm-5-3:1",
+        "name": "Finding Diagnosis · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-minimax-m3-1-flash:1",
+        "name": "Finding Diagnosis · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-minimax-m3:1",
+        "name": "Finding Diagnosis · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-zcode-glm-5-3-flash:1",
+        "name": "Finding Diagnosis · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-zcode-glm-5-3:1",
+        "name": "Finding Diagnosis · ZCode · GLM 5.3",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -634,8 +841,215 @@
     ],
     "builtin-skill-finding-diagnosis:1": [
       {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-codex-gpt-6-2-sol:1",
+        "name": "Finding Diagnosis · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-finding-diagnosis-codex-gpt-6-3-astra:1",
         "name": "Finding Diagnosis · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-deepseek-flash:1",
+        "name": "Finding Diagnosis · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-deepseek-pro:1",
+        "name": "Finding Diagnosis · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-glm-5-3-flash:1",
+        "name": "Finding Diagnosis · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-glm-5-3:1",
+        "name": "Finding Diagnosis · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-minimax-m3-1-flash:1",
+        "name": "Finding Diagnosis · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-minimax-m3:1",
+        "name": "Finding Diagnosis · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-mcode-minimax-m3-1-flash:1",
+        "name": "Finding Diagnosis · mcode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-mcode-minimax-m3:1",
+        "name": "Finding Diagnosis · mcode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-deepseek-flash:1",
+        "name": "Finding Diagnosis · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-deepseek-pro:1",
+        "name": "Finding Diagnosis · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-glm-5-3-flash:1",
+        "name": "Finding Diagnosis · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-glm-5-3:1",
+        "name": "Finding Diagnosis · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-minimax-m3-1-flash:1",
+        "name": "Finding Diagnosis · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-minimax-m3:1",
+        "name": "Finding Diagnosis · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-deepseek-flash:1",
+        "name": "Finding Diagnosis · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-deepseek-pro:1",
+        "name": "Finding Diagnosis · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-glm-5-3-flash:1",
+        "name": "Finding Diagnosis · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-glm-5-3:1",
+        "name": "Finding Diagnosis · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-minimax-m3-1-flash:1",
+        "name": "Finding Diagnosis · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-minimax-m3:1",
+        "name": "Finding Diagnosis · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-zcode-glm-5-3-flash:1",
+        "name": "Finding Diagnosis · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-zcode-glm-5-3:1",
+        "name": "Finding Diagnosis · ZCode · GLM 5.3",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -670,6 +1084,15 @@
         "name": "DevDesk Manager · Platform Improvement",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-codex-gpt-6-2-sol:1",
+        "name": "Finding Diagnosis · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -902,8 +1325,215 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-codex-gpt-6-2-sol:1",
+        "name": "Finding Diagnosis · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-finding-diagnosis-codex-gpt-6-3-astra:1",
         "name": "Finding Diagnosis · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-deepseek-flash:1",
+        "name": "Finding Diagnosis · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-deepseek-pro:1",
+        "name": "Finding Diagnosis · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-glm-5-3-flash:1",
+        "name": "Finding Diagnosis · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-glm-5-3:1",
+        "name": "Finding Diagnosis · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-minimax-m3-1-flash:1",
+        "name": "Finding Diagnosis · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-minimax-m3:1",
+        "name": "Finding Diagnosis · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-mcode-minimax-m3-1-flash:1",
+        "name": "Finding Diagnosis · mcode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-mcode-minimax-m3:1",
+        "name": "Finding Diagnosis · mcode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-deepseek-flash:1",
+        "name": "Finding Diagnosis · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-deepseek-pro:1",
+        "name": "Finding Diagnosis · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-glm-5-3-flash:1",
+        "name": "Finding Diagnosis · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-glm-5-3:1",
+        "name": "Finding Diagnosis · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-minimax-m3-1-flash:1",
+        "name": "Finding Diagnosis · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-minimax-m3:1",
+        "name": "Finding Diagnosis · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-deepseek-flash:1",
+        "name": "Finding Diagnosis · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-deepseek-pro:1",
+        "name": "Finding Diagnosis · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-glm-5-3-flash:1",
+        "name": "Finding Diagnosis · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-glm-5-3:1",
+        "name": "Finding Diagnosis · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-minimax-m3-1-flash:1",
+        "name": "Finding Diagnosis · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-minimax-m3:1",
+        "name": "Finding Diagnosis · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-zcode-glm-5-3-flash:1",
+        "name": "Finding Diagnosis · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-zcode-glm-5-3:1",
+        "name": "Finding Diagnosis · ZCode · GLM 5.3",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -1140,8 +1770,215 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-codex-gpt-6-2-sol:1",
+        "name": "Finding Diagnosis · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-finding-diagnosis-codex-gpt-6-3-astra:1",
         "name": "Finding Diagnosis · Codex · GPT-6.3 Astra High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-deepseek-flash:1",
+        "name": "Finding Diagnosis · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-deepseek-pro:1",
+        "name": "Finding Diagnosis · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-glm-5-3-flash:1",
+        "name": "Finding Diagnosis · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-glm-5-3:1",
+        "name": "Finding Diagnosis · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-minimax-m3-1-flash:1",
+        "name": "Finding Diagnosis · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-minimax-m3:1",
+        "name": "Finding Diagnosis · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-mcode-minimax-m3-1-flash:1",
+        "name": "Finding Diagnosis · mcode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-mcode-minimax-m3:1",
+        "name": "Finding Diagnosis · mcode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-deepseek-flash:1",
+        "name": "Finding Diagnosis · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-deepseek-pro:1",
+        "name": "Finding Diagnosis · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-glm-5-3-flash:1",
+        "name": "Finding Diagnosis · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-glm-5-3:1",
+        "name": "Finding Diagnosis · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-minimax-m3-1-flash:1",
+        "name": "Finding Diagnosis · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-minimax-m3:1",
+        "name": "Finding Diagnosis · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-deepseek-flash:1",
+        "name": "Finding Diagnosis · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-deepseek-pro:1",
+        "name": "Finding Diagnosis · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-glm-5-3-flash:1",
+        "name": "Finding Diagnosis · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-glm-5-3:1",
+        "name": "Finding Diagnosis · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-minimax-m3-1-flash:1",
+        "name": "Finding Diagnosis · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-minimax-m3:1",
+        "name": "Finding Diagnosis · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-zcode-glm-5-3-flash:1",
+        "name": "Finding Diagnosis · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-zcode-glm-5-3:1",
+        "name": "Finding Diagnosis · ZCode · GLM 5.3",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -1208,12 +2045,68 @@
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-deepseek-flash:1",
+        "name": "Finding Diagnosis · DSH · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-deepseek-pro:1",
+        "name": "Finding Diagnosis · DSH · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-glm-5-3-flash:1",
+        "name": "Finding Diagnosis · DSH · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-glm-5-3:1",
+        "name": "Finding Diagnosis · DSH · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-minimax-m3-1-flash:1",
+        "name": "Finding Diagnosis · DSH · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-dsh-minimax-m3:1",
+        "name": "Finding Diagnosis · DSH · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
       }
     ],
     "builtin-tool-entities-create:1": [],
     "builtin-tool-entities-patch:1": [],
     "builtin-tool-material-inspect:1": [],
+    "builtin-tool-material-inspect:2": [],
     "builtin-tool-material-process:4": [],
+    "builtin-tool-material-process:5": [],
     "builtin-tool-materials-capture:2": [
       {
         "reference": "builtin-devdesk-workflow-smoke:1",
@@ -1246,6 +2139,24 @@
       {
         "reference": "builtin-devdesk-capability-administrator-mcode-minimax-m3:1",
         "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-mcode-minimax-m3-1-flash:1",
+        "name": "Finding Diagnosis · mcode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-mcode-minimax-m3:1",
+        "name": "Finding Diagnosis · mcode · MiniMax M3",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -1307,6 +2218,60 @@
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-deepseek-flash:1",
+        "name": "Finding Diagnosis · OpenCode · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-deepseek-pro:1",
+        "name": "Finding Diagnosis · OpenCode · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-glm-5-3-flash:1",
+        "name": "Finding Diagnosis · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-glm-5-3:1",
+        "name": "Finding Diagnosis · OpenCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-minimax-m3-1-flash:1",
+        "name": "Finding Diagnosis · OpenCode · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-minimax-m3:1",
+        "name": "Finding Diagnosis · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
       }
     ],
     "builtin-tool-package-prepare:2": [],
@@ -1360,6 +2325,60 @@
       {
         "reference": "builtin-devdesk-capability-administrator-pi-minimax-m3:1",
         "name": "DevDesk Manager · Platform Improvement · Pi · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-deepseek-flash:1",
+        "name": "Finding Diagnosis · Pi · DeepSeek Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-deepseek-pro:1",
+        "name": "Finding Diagnosis · Pi · DeepSeek Pro",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-glm-5-3-flash:1",
+        "name": "Finding Diagnosis · Pi · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-glm-5-3:1",
+        "name": "Finding Diagnosis · Pi · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-minimax-m3-1-flash:1",
+        "name": "Finding Diagnosis · Pi · MiniMax M3.1 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-pi-minimax-m3:1",
+        "name": "Finding Diagnosis · Pi · MiniMax M3",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -1817,6 +2836,7 @@
         "kind": "reference"
       }
     ],
+    "builtin-tool-spec-lint:3": [],
     "builtin-tool-workflow-cancel:3": [],
     "builtin-tool-workflow-change-apply:5": [],
     "builtin-tool-workflow-change-preview:4": [],
@@ -2304,6 +3324,24 @@
       {
         "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-3:1",
         "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-zcode-glm-5-3-flash:1",
+        "name": "Finding Diagnosis · ZCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-zcode-glm-5-3:1",
+        "name": "Finding Diagnosis · ZCode · GLM 5.3",
         "type": "capability",
         "version": 1,
         "scope": "global",

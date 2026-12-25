@@ -87,6 +87,12 @@ test("Spec 正文之后展示确切 Delivery 与 Capability，Delivery 展示生
     }),
     expect.objectContaining({
       reference: expect.stringMatching(
+        /^builtin-devdesk-capability-finding-diagnosis-codex-gpt-6-2-sol:\d+$/,
+      ),
+      path: "/tools/0",
+    }),
+    expect.objectContaining({
+      reference: expect.stringMatching(
         /^builtin-devdesk-capability-finding-diagnosis-codex-gpt-6-3-astra:\d+$/,
       ),
       path: "/tools/0",
@@ -567,8 +573,9 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
     usage.getByRole("link", { name: payload.name, exact: true }),
   ).toHaveCount(0);
   await expect(usage).toContainText("当前没有配置引用此修订。");
+  const lintId = "builtin-tool-spec-lint:3";
   await page.goto(
-    "/?tab=components&config_tab=internal&config_object=builtin-tool-spec-lint%3A2",
+    `/?tab=components&config_tab=internal&config_object=${encodeURIComponent(lintId)}`,
   );
   const internal = page.getByRole("region", {
     name: "Internal Tools",
@@ -603,7 +610,7 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
   // Every combination validates its deliveries with this tool, so its users
   // fill more than one page; the rest stay one click away.
   const more = detail.getByRole("button", { name: "加载更多引用" });
-  const users = await allUsers(page, { id: "builtin-tool-spec-lint:2" });
+  const users = await allUsers(page, { id: lintId });
   const listed = detail.getByLabel("被引用情况").locator(":scope > ul > li");
   await expect(more).toBeVisible();
   expect(await listed.count()).toBeLessThan(

@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-developer-codex-gpt-6-3-astra-high",
+  "revision": 2,
+  "name": "Software Developer · Codex · GPT-6.3 Astra High",
+  "scope": "global",
+  "role_ref": "software-development.role-developer:2",
+  "capability_ref": "software-development.capability-developer-codex-gpt-6-3-astra-high:2",
+  "data": {}
+}

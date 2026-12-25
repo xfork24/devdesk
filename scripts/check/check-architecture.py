@@ -519,6 +519,113 @@ def lock_unpack_errors(root, production):
     return errors
 
 
+# Exact authorities for new work. Historical tool revisions remain readable.
+def agent_contract_errors(tools):
+    errors = []
+    for name, tool in tools.items():
+        fields = tool.get("input_schema", {}).get("properties", {})
+        if name == "spec.lint":
+            if not {"delivery_ref", "value", "port", "text_edit"} <= fields.keys():
+                errors.append("A1 spec.lint: missing scoped output or draft contract")
+            continue
+        item = fields.get("materials", {}).get("items", {})
+        required = {tuple(sorted(option.get("required", []))) for option in item.get("oneOf", [])}
+        if (item.get("additionalProperties") is not False
+                or not {"ref", "material_id", "sha256"} <= item.get("properties", {}).keys()
+                or required != {("ref",), ("material_id", "sha256")}
+                or "regions" in item["properties"]):
+            errors.append(f"A1 {name}: material identity must be a scoped handle or an exact pin")
+    return errors
+
+
+def agent_source_errors(location, source):
+    """Production tokens only. Adapters and catalog initialization declare providers,
+    but no scheduler may route work by naming one. Check calls, not prose in strings."""
+    errors = []
+    parts = list(tokens(source))
+    compact = ''.join(word for word, _, _ in parts)
+    if '/workflow/' in location or '/background/' in location:
+        fixed = re.compile(r'builtin-(?:model-(?!catalog|provider)|harness-|(?:devdesk-)?(?:agent|capability)-[\w.-]+-(?:codex|pi|dsh|mcode|opencode|zcode)-)[\w.-]+')
+        for word, pos, _ in parts:
+            if word.startswith(('"', 'r"','r#')) and fixed.search(word):
+                errors.append(f"A3 {location}:{source.count(chr(10), 0, pos)+1}: concrete runtime ID in scheduling code")
+        if re.search(r'HarnessProvider::(?:Pi|Codex|Dsh|Mcode|Opencode|Zcode)\b', compact):
+            errors.append(f"A3 {location}: scheduler chooses a concrete provider")
+    if location not in {'crates/core/src/application/ports.rs',
+                        'crates/core/src/session/conversation/conversation_start.rs',
+                        'crates/adapters/src/harness/routing.rs'}:
+        for operation in ("open_session", "begin_session", "dispatch_turn"):
+            if f".{operation}(" in compact:
+                errors.append(f"A3 {location}: unregistered direct harness entry {operation}")
+    # The guards have different responsibilities. Never infer a write guarantee from an offer.
+    checks = {
+        "execution/configured_runtime.rs": ("A1", ['"spec_lint_digest"', '"available_materials"', '"text_submissions"']),
+        "execution/workflow_evaluation.rs": ("A1", ["resolve_step_outputs("]),
+        "recovery/reconciliation/admission.rs": ("A1", ["resolve_step_outputs("]),
+        "controller/possible_action_steps.rs": ("A2", ["self.covered.contains(&execution.node_id)"]),
+        "workflow_authorization.rs": ("A2", ["segment_coverage(", '"workflow.step.accept"', '"already_delegated"']),
+        "execution/platform_acceptance.rs": ("A2", ["segment_coverage(", "version(&coverage)"]),
+        "approval/decision.rs": ("A2", ['"acceptance_owner"', 'segment_coverage(', 'version(&coverage)']),
+        "improvement/triage.rs": ("A3", ["resolve_agent_with_runtime(", "check_background_session(", "require_read_only_review("]),
+    }
+    for suffix, (rule, required) in checks.items():
+        if location != 'crates/core/src/workflow/' + suffix:
+            continue
+        if suffix.endswith("possible_action_steps.rs"):
+            compact = compact.partition("fnaccepting(")[2].partition("fn")[0]
+        for token in required:
+            if token not in compact:
+                errors.append(f"{rule} {location}: missing {token}")
+    return errors
+
+
+def diagnosis_supply_errors(records):
+    """Compare supported pairs by their declared bindings, never by provider name."""
+    admin, dedicated, errors = set(), set(), []
+    for record in records:
+        identity = record["identity"]
+        pair = (record.get("harness_ref"), record.get("model_ref"))
+        if identity == "builtin-devdesk-capability-administrator" or identity.startswith("builtin-devdesk-capability-administrator-"):
+            admin.add(pair)
+        if not identity.startswith("builtin-devdesk-capability-finding-diagnosis-"):
+            continue
+        dedicated.add(pair)
+        tools = record.get("tools", [])
+        readers = {"builtin-tool-configuration-catalog:2", "builtin-tool-configuration-read:2"}
+        if (not readers.issubset(tools) or len(tools) != 3 or
+                not any(re.fullmatch(r"builtin-tool-[a-z0-9-]+-native:\d+", t) for t in tools) or
+                record.get("skills") != ["builtin-skill-agent-improvement:1", "builtin-skill-finding-diagnosis:1"]):
+            errors.append(f"A3 {identity}: diagnosis must have only the dedicated skills and read-only tools")
+    if not admin or admin != dedicated:
+        errors.append(f"A3 kernel/core/capabilities: diagnosis pairs differ from administrator {admin ^ dedicated}")
+    return errors
+
+
+def agent_architecture_errors(root, sources, production):
+    errors = []
+    for path in sources:
+        location = path.relative_to(root).as_posix()
+        if path.suffix == ".rs" and '/src/' in location:
+            errors.extend(agent_source_errors(location, production.text(path)))
+    catalog = root / "kernel/core"
+    manifest = json.loads((catalog / "manifest.json").read_text())
+    errors.extend(diagnosis_supply_errors(json.loads((catalog / path).read_text())
+                                          for path in manifest["types"]["capability"]))
+    manager = (root / "scripts/release/skill-text/manager-loop.md").read_text()
+    if not all(term in manager for term in ("acceptance_owner", "segment", "controller", "possible_actions")):
+        errors.append("A2 scripts/release/skill-text/manager-loop.md: missing acceptance owner or fresh offer rule")
+    records = [json.loads((catalog / path).read_text()) for path in manifest["types"]["tool"]]
+    for identity in ("material-process", "material-inspect", "spec-lint"):
+        choices = [r for r in records if r["identity"] == "builtin-tool-" + identity]
+        if not choices:
+            errors.append(f"A1 kernel/core/manifest.json: missing {identity}")
+            continue
+        record = max(choices, key=lambda item:item["revision"])
+        errors.extend(f'{record["identity"]}:{record["revision"]} {e}'
+                      for e in agent_contract_errors({record["data"]["qualified_name"]:record["data"]}))
+    return errors
+
+
 def main() -> None:
     import sys
     sources = kernel_sources(ROOT / 'crates')
@@ -562,6 +669,7 @@ def main() -> None:
         + wide_benign_errors(ROOT, production)
         + extension_storage_errors(ROOT, production)
         + lock_unpack_errors(ROOT, production)
+        + agent_architecture_errors(ROOT, sources, production)
         + ratchet_errs
         + wide_errs
     )

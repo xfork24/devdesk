@@ -1,0 +1,31 @@
+{
+  "type": "capability",
+  "identity": "domain-onboarding.cap.role.reviewer.pi-minimax-m3-1-flash",
+  "revision": 11,
+  "scope": "global",
+  "name": "Independent Requirements Review Capability · Pi · MiniMax M3.1 Flash",
+  "role_refs": [
+    "domain-onboarding.role.reviewer:1"
+  ],
+  "model_ref": "builtin-model-minimax-m3-1-flash:1",
+  "harness_ref": "builtin-harness-pi-managed:2",
+  "skills": [
+    "domain-onboarding.skill.reviewer:11",
+    "domain-onboarding.skill.delegation-acceptance:1"
+  ],
+  "tools": [
+    "builtin-tool-material-process:5",
+    "builtin-tool-workflow-outputs-read:3",
+    "builtin-tool-spec-lint:3",
+    "builtin-tool-workflow-delegation-inspect:1"
+  ],
+  "data": {
+    "improvement": {
+      "schema_version": 1,
+      "targets": [
+        "workflow",
+        "skill"
+      ]
+    }
+  }
+}

@@ -6,7 +6,7 @@ use crate::domains::release::case_files;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use devdesk_domain::MaterialRef;
 
-pub(super) const USE: &str = "materials 是公开验收用例和首单的原件，已放入本项目，把引用原样传给 material.process 即可读取。区域位置、版式、格式等要对着原件才能确定的值，写进代码前先实测：inspect 返回识别到的文字和像素位置，image_info 返回图片宽高，recognize 按候选区域试读，结果应与用例的预期一致。不要凭文字描述估计。留验材料不在其中，也不能索取。";
+pub(super) const USE: &str = "materials 是公开验收用例和首单的原件，已放入本项目，优先用当前步骤 available_materials 提供的 ref 调用 material.process，没有短引用时使用原件的确切引用。区域位置、版式、格式等要对着原件才能确定的值，写进代码前先实测：inspect 返回识别到的文字和像素位置，image_info 返回图片宽高，recognize 按候选区域试读，结果应与用例的预期一致。不要凭文字描述估计。留验材料不在其中，也不能索取。";
 
 /// The files of the public cases and of the first order, sealed once per project and content. Sealing
 /// the same file again returns the same reference. A hold-out never gets here.

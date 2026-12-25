@@ -1,0 +1,89 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-material-inspect",
+  "revision": 2,
+  "name": "Inspect Authorized Materials",
+  "scope": "global",
+  "data": {
+    "qualified_name": "material.process",
+    "description": "只读地检查已授权材料的类型与内容概要，不产生新文件；写入或转换请使用“处理项目材料”。 工作流优先使用 available_materials 短引用，例如 {\"materials\":[{\"ref\":\"<ref>\"}],\"operation\":\"inspect\"}。",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "enum": [
+            "inspect"
+          ]
+        },
+        "materials": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "description": "工作流优先只传当前步骤的 ref，不能与其他字段混用。无短引用时传 material_id 和 sha256。render 要求完整引用。regions 仅放在 recognize 顶层。",
+            "properties": {
+              "ref": {
+                "type": "string"
+              },
+              "material_id": {
+                "type": "string"
+              },
+              "sha256": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "media_type": {
+                "type": "string"
+              },
+              "purpose": {
+                "type": "string"
+              },
+              "project_id": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "size": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "required": [
+                  "ref"
+                ],
+                "maxProperties": 1
+              },
+              {
+                "required": [
+                  "material_id",
+                  "sha256"
+                ],
+                "not": {
+                  "required": [
+                    "ref"
+                  ]
+                }
+              }
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 8
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "operation",
+        "materials"
+      ]
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

@@ -1,0 +1,145 @@
+{
+  "protocol": [
+    {
+      "stopReason": "stop",
+      "text": "{\"status\":\"completed\",\"summary\":\"ok\",\"outputs\":{\"result\":\"验收 test\",\"}}",
+      "events": [
+        "message_end",
+        "completed"
+      ],
+      "accepted": false,
+      "effects": []
+    },
+    {
+      "stopReason": "stop",
+      "text": "{\"status\":\"completed\",\"summary\":\"ok\",\"outputs\":{\"result\":\"验收 test\"}}",
+      "events": [
+        "message_end",
+        "completed"
+      ],
+      "accepted": true,
+      "effects": []
+    },
+    {
+      "stopReason": "length",
+      "text": "{\"status\":\"completed\",\"summary\":\"ok\",\"outputs\":{\"result\":\"",
+      "events": [
+        "message_end",
+        "max_tokens"
+      ],
+      "accepted": false,
+      "effects": []
+    },
+    {
+      "stopReason": "aborted",
+      "text": "{\"status\":\"completed\",\"summary\":\"ok\",\"outputs\":{\"result\":\"验",
+      "events": [
+        "message_end",
+        "aborted"
+      ],
+      "accepted": false,
+      "effects": []
+    }
+  ],
+  "materials": [
+    {
+      "operation": "inspect",
+      "materials": [
+        {
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ],
+      "error": "material_id",
+      "effects": []
+    },
+    {
+      "operation": "inspect",
+      "materials": [
+        {
+          "material_id": "sample",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "regions": []
+        }
+      ],
+      "error": "regions",
+      "effects": []
+    },
+    {
+      "operation": "inspect",
+      "materials": [
+        {
+          "material_id": "sample"
+        }
+      ],
+      "error": "sha256",
+      "effects": []
+    },
+    {
+      "operation": "inspect",
+      "materials": [
+        {
+          "material_id": "sample",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ],
+      "error": null,
+      "effects": []
+    },
+    {
+      "operation": "inspect",
+      "materials": [
+        {
+          "ref": "m_test"
+        }
+      ],
+      "error": null,
+      "effects": []
+    }
+  ],
+  "approval": [
+    {
+      "segment": true,
+      "events": [
+        "decision",
+        "segment",
+        "after"
+      ],
+      "acceptances": 1
+    },
+    {
+      "segment": false,
+      "events": [
+        "decision",
+        "manager",
+        "after"
+      ],
+      "acceptances": 1
+    }
+  ],
+  "diagnosis": [
+    {
+      "id": "a",
+      "code": "invalid_params",
+      "form": "material_id",
+      "new": true
+    },
+    {
+      "id": "b",
+      "code": "invalid_params",
+      "form": "sha256",
+      "new": true
+    },
+    {
+      "id": "c",
+      "code": "revision_conflict",
+      "form": "step",
+      "new": true
+    },
+    {
+      "id": "a",
+      "code": "invalid_params",
+      "form": "material_id",
+      "new": false
+    }
+  ]
+}

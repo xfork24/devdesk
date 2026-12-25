@@ -8,7 +8,7 @@ use super::*;
 
 /// One such policy per project. An operator may write others under other names.
 const RECEIVER: &str = "finding-repairs";
-const REPAIRER: &str = "builtin-devdesk-agent-administrator-codex-gpt-6-3-astra";
+const REPAIR_ROLE: &str = "builtin-devdesk-role-administrator:2";
 
 /// The one candidate there is. Choosing between several is not for the platform to guess.
 fn only<T>(mut found: Vec<T>, none: &str, many: &str) -> Result<T> {
@@ -141,10 +141,24 @@ impl Engine {
                     && configuration_visible(state, row, Some(project))
             })
         };
+        let assigned = current.data["role_agent_bindings"][REPAIR_ROLE]
+            .as_str()
+            .ok_or_else(|| err("configuration_required", "请先在项目中绑定平台改进岗位"))?;
+        let overrides =
+            crate::standards::role_runtime_bindings(&current.data["role_runtime_bindings"])?;
+        let composition = state.resolve_agent_with_runtime(assigned, overrides.get(REPAIR_ROLE))?;
         let repairer = usable("agent")
-            .find(|row| row.definition_id == REPAIRER)
-            .ok_or_else(|| err("configuration_required", "平台的改进 Agent 不可用"))?;
-        let composition = state.resolve_agent(&repairer.id)?;
+            .find(|row| {
+                row.refs["role_ref"] == REPAIR_ROLE
+                    && state.resolve_agent(&row.id).is_ok_and(|a| {
+                        a.harness_ref == composition.harness_ref
+                            && a.model_ref == composition.model_ref
+                            && a.skills == composition.skills
+                            && a.spec_refs == composition.spec_refs
+                            && a.tools == composition.tools
+                    })
+            })
+            .ok_or_else(|| err("configuration_required", "项目平台改进岗位没有等价可用组合"))?;
         let role = composition
             .role_ref
             .as_deref()

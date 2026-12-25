@@ -28,11 +28,11 @@
 | `web/src/core/` | Web Core 入口、登录/初始化、`/domain-events` 与代次同步、空领域工作台、领域管理及动态领域模块装载 |
 | `web/src/sdk/` | 浏览器运行时 `@devdesk/web-sdk`（编译至 `/assets/devdesk-ui.mjs`，`sdk: 1`）：React 共享实例、`DomainContext`、布局槽位、统一请求与 `QueryCache`；禁止依赖 `kit/` 和 `core/` |
 | `web/src/kit/` | 可复用工作台组件库 `@devdesk/web-kit`（编译至 `/assets/devdesk-kit.mjs`，`kit: "0.6"`）：配置、工作流、角色讨论、运行设置、权限、集成与阅读器；禁止依赖 `core/` |
-| `kernel/core` | 随 Host 编译内嵌的核心目录（`core-v22`，15 类共 172 条源定义，包含默认配置、空领域管理员、Agent 自我改进、问题诊断、8 模型、6 Harness、1 Sandbox、15 Provider、5 Catalog、4 权限预设、62 工具） |
+| `kernel/core` | 随 Host 编译内嵌的核心目录（`core-v23`，15 类共 221 条源定义，包含默认配置、空领域管理员、Agent 自我改进、问题诊断、8 模型、6 Harness、1 Sandbox、15 Provider、5 Catalog、4 权限预设、65 工具） |
 | `kernel/engineering` | 随 Host 编译内嵌、按需门控的工程扩展工具目录（`engineering-v3`，13 条平台工具），仅向声明对应扩展组的领域包开放 |
 | `permissions/` | 8 个固定执行后端清单与 12 个不可变 SHA-256 资产（Docker seccomp/AppArmor、各 Harness 策略脚本），编译嵌入 Host |
-| `plugins/software-development` | 软件开发领域包（默认 Standard 与 Feature v28，Task v23，14 个处理器，7 项内部研发服务，3 个 Web 贡献；版本以 `domain.json` 为准），声明 `engineering.git/1`、`engineering.tests/1` 与 `domain.entity.purge` |
-| `plugins/domain-onboarding` | 领域接入包（默认 Standard v24，流程 v18；版本以 `domain.json` 为准），接入主管和六个专业岗位共用四阶段主流程。新建和扩展复用同一入口，旧修订保持可查。H1、研发授权、H2、H3 和首单交接凭证须分别核实 |
+| `plugins/software-development` | 软件开发领域包（默认 Standard 与 Feature v29，Task v23，14 个处理器，7 项内部研发服务，3 个 Web 贡献；版本以 `domain.json` 为准），声明 `engineering.git/1`、`engineering.tests/1` 与 `domain.entity.purge` |
+| `plugins/domain-onboarding` | 领域接入包（默认 Standard v27，流程 v21；版本以 `domain.json` 为准），接入主管和六个专业岗位共用四阶段主流程。新建和扩展复用同一入口，旧修订保持可查。H1、研发授权、H2、H3 和首单交接凭证须分别核实 |
 | `scripts/release/domains.json` | 领域发行清单，默认构建本仓两包。显式构建独立日报时，其仓库根目录配置在 `path` 字段（可用 `DEVDESK_REPORT_SOURCE` 覆盖），构建时从仓库 HEAD 读取版本与提交并记录内容摘要 |
 | `sdk/domain` | 领域开发 SDK（`@devdesk/domain-sdk` `0.6.0`）：`devdesk-domain` CLI、`usage-index`、Worker 引导模块、材料解析与报表生成、隔离试装、Vite/ESLint/TS 配置；发版时汇入 Host `capabilities --describe` 快照、SDK 契约 Schema、`kernel/` 与 Web `.d.ts` |
 | `sdk/service-client` | 领域服务接口的 JavaScript 客户端及类型声明，供外部前端在 Node 24 或浏览器使用 |
@@ -45,6 +45,7 @@
 
 ## 领域接入与架构演进
 
+- 涉及 Agent、工作流或后台任务的变更，按[Agent 与工作流架构检查](docs/design/layers.md#agent-与工作流架构检查)逐项核对 A1 平台传递确定性事实、A2 每项操作的唯一执行方、A3 所有 Agent 的统一运行配置规则。把适用范围、证据与未通过项写入该变更的评审或验收记录。
 - 先和业务人员核对对象与关系、职责、正常与异常流程、交付标准和人工决定，用实际场景确定验收。软件开发包是主要集成参考，通用内核回归使用 `tests/fixtures/intake/` 生成的中立来件登记测试包。逐个用真实业务检验公共抽象，记录每项需求可复用的能力及尚待讨论的缺口。
 - L0 持有通用机制、权威状态及共享 Web 基础设施。L1 通过公开 SPI 提供可复用宿主原语。L2 是领域服务层，定义业务对象、规则、流程、处理器、交互和交付条件。L3 是领域前端层，包含自带工作台、内部验证页和外部前端。领域 ZIP 可同时承载 L2 和可选的自带 L3。内外前端共用 L2 业务契约，业务执行不依赖前端在线。新增或受托开发领域包必须遵循[领域包复用 L0/L1 平台能力开发标准](docs/onboard/l0-l1-reuse-standard.md)（岗位方法沉淀到 Skill 并显式绑定 `required_skill_refs`/`spec_refs`，输出走 Delivery+Spec，推理用 Agent、确定性操作复用 L0/L1 工具与扩展组，不重复造轮子）。参见[统一服务接口](docs/design/reference/domain-service-api.md)和[实施与验证范围](docs/plans/domain-services/EXECUTION.md)。Host 负责装配，各层按版本契约独立演进，冻结历史沿用原依据。
 - [领域服务嵌套调用与外部接入全流程](docs/plans/domain-onboarding-service/PLAN.md)使用 `domain-onboarding.lifecycle` v1，原 `domain-onboarding.intake` v1 在 H1 交付定义。领域接入、软件开发两个核心包遵守通用 L2 契约。内部与外部按逻辑服务和版本解析，各自授权。建模可反复调用获准的技术探索，正式研发仍需已签定义与独立授权。保留参与者的[个人经验与三类改进](docs/design/agent-runtime.md#个人经验与递归自我改进)。本轮执行限同一 Host，业务契约不绑定本机执行位置。

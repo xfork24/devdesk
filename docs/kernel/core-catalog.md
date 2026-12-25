@@ -1,6 +1,6 @@
 # 通用内核目录清单（`kernel/core/`）
 
-`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v22"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、167 条源定义**，包含 4 条兼容归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。
+`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v23"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、221 条源定义**，包含 4 条兼容归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。
 
 ## 1. 出厂默认选择（`defaults.json`）
 
@@ -16,7 +16,7 @@
 | `sandbox_permission_ref` | `builtin-permission-sandbox-full-access:2` | 默认 Sandbox 权限预设 |
 | `authoring.execution_budget` | `{ "max_turns": 8, "timeout_seconds": 300, "retry_limit": 5 }` | 默认执行轮次、单次超时（秒）与重试上限 |
 
-## 2. 分类总览（15 类 / 172 条）
+## 2. 分类总览（15 类 / 221 条）
 
 | 源分类（`type`） | 数量 | 用途概述 |
 |---|---:|---|
@@ -26,20 +26,20 @@
 | `standard` | 1 | 旧基础维护标准归档 |
 | `workflow` | 2 | 问题诊断流程，旧基础测试流程归档 |
 | `delivery_type` | 7 | 问题证据与诊断结论、基础测试回执、目标交付文档、文件、归档及源码 |
-| `capability` | 26 | 管理员、Agent 自我改进和问题诊断的能力装配 |
-| `agent` | 25 | 管理员的 24 种 Harness 和模型组合，另有一个问题诊断专用组合 |
+| `capability` | 49 | 管理员、Agent 自我改进和问题诊断的能力装配 |
+| `agent` | 48 | 管理员和只读问题诊断各 24 种 Harness 和模型组合 |
 | `model` | 8 | 内置预置模型定义 |
 | `harness` | 6 | 六种受管 Harness（最新修订） |
 | `sandbox` | 1 | 受管 Docker 沙箱镜像配方（最新修订） |
 | `model_provider` | 15 | 按 Harness 归属的模型服务路由 |
 | `model_catalog` | 5 | 非 Codex Harness 的固定模型目录 |
 | `permission_profile` | 4 | v2 不可变权限预设（Harness 2 条 + Sandbox 2 条，Full Access / Read-Only） |
-| `tool` | 62 | 6 条 `harness.native` 原生工具 + 56 条通用 `platform` 平台工具 |
-| **合计** | **172** | |
+| `tool` | 65 | 6 条 `harness.native` 原生工具 + 59 条通用 `platform` 平台工具 |
+| **合计** | **221** | |
 
 `builtin-capability-agent-improvement:2` 预置 Codex Harness、GPT‑6.3 Astra High、通用改进 Skill 及证据读取工具，声明支持 Workflow 和 Skill 改进。项目可给指定 Agent 绑定此定义或派生配置，再显式启用改进策略。 [自我改进 Capability 配置](../design/configuration.md#agent-自我改进-capability)
 
-`builtin-devdesk-workflow-finding-diagnosis:1` 是[问题诊断](../crates/devdesk-core/improvement-findings.md)使用的单步只读流程，由 `builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra:1` 执行。该组合只有配置读取工具，不能读取业务交付和会话。
+`builtin-devdesk-workflow-finding-diagnosis:1` 是[问题诊断](../crates/devdesk-core/improvement-findings.md)使用的单步只读流程，按项目显式选择或主管的有效组合匹配独立诊断 Agent。该组合只有配置读取工具，不能读取业务交付和会话。
 
 ## 3. 空领域管理员与交付配置（5 类）
 
@@ -148,9 +148,9 @@ DSH v3 配方引用受版本控制的资产，执行用只读挂载中的规范�
 | `builtin-permission-sandbox-full-access:2` | Sandbox Full Access | `sandbox` | `filesystem: full_access`、`network: enabled` |
 | `builtin-permission-sandbox-read-only:1` | Sandbox Read-Only | `sandbox` | `filesystem: read_only`、`network: enabled` |
 
-## 9. 工具定义（`tool`，62 条）
+## 9. 工具定义（`tool`，65 条）
 
-`kernel/core/tools/` 发布 6 条 `harness.native` 占位工具和 56 条通用 `platform` 平台工具。各平台工具的输入参数与详细语义请参见[工具与原语参考](../design/reference/tools-and-primitives.md)。
+`kernel/core/tools/` 发布 6 条 `harness.native` 占位工具和 59 条通用 `platform` 平台工具。各平台工具的输入参数与详细语义请参见[工具与原语参考](../design/reference/tools-and-primitives.md)。
 
 ### 9.1 Harness 原生工具（`implementation: "harness.native"`，6 条）
 
@@ -163,7 +163,7 @@ DSH v3 配方引用受版本控制的资产，执行用只读挂载中的规范�
 | `builtin-tool-pi-native:2` | `pi.native` | `pi` |
 | `builtin-tool-zcode-native:2` | `zcode.native` | `zcode` |
 
-### 9.2 通用平台工具（`implementation: "platform"`，56 条）
+### 9.2 通用平台工具（`implementation: "platform"`，59 条）
 
 #### Agent 讨论与经验（3 条）
 
@@ -187,7 +187,7 @@ DSH v3 配方引用受版本控制的资产，执行用只读挂载中的规范�
 | `configuration.transfer.cancel` | `builtin-tool-configuration-transfer-cancel:3` | Cancel Configuration Transfer |
 | `configuration.transfer.status` | `builtin-tool-configuration-transfer-status:2` | Check Configuration Transfer Status |
 
-#### 项目、领域对象、输入材料与规范（10 条）
+#### 项目、领域对象、输入材料与规范（11 条）
 
 | `qualified_name` | 源标识与修订 | 名称 |
 |---|---|---|
@@ -199,15 +199,15 @@ DSH v3 配方引用受版本控制的资产，执行用只读挂载中的规范�
 | `entities.create` | `builtin-tool-entities-create:1` | Create Entities |
 | `entities.patch` | `builtin-tool-entities-patch:1` | Patch Entities |
 | `materials.capture` | `builtin-tool-materials-capture:2` | Capture Input Artifacts |
-| `spec.lint` | `builtin-tool-spec-lint:2` | Validate Specification |
+| `spec.lint` | `builtin-tool-spec-lint:2、builtin-tool-spec-lint:3` | Validate Specification |
 | `spec.lint` | `builtin-tool-workflow-spec-lint:1` | Validate Step Delivery |
 
-#### 材料处理、工作流委托与领域发布（9 条）
+#### 材料处理、工作流委托与领域发布（11 条）
 
 | `qualified_name` | 源标识与修订 | 能力边界 |
 |---|---|---|
-| `material.process` | `builtin-tool-material-inspect:1` | 只允许分析，最多 8 项已授权材料 |
-| `material.process` | `builtin-tool-material-process:4` | 分析、试算和生成制品，项目 OCR 方案、PDF、DOCX、XLSX 和场景图片处理（见[材料接口](../sdk/office-materials.md)），固定表单定位、回执关联、分数校准、结构化提取与[命名多表报表](../sdk/material-v4.md) |
+| `material.process` | `builtin-tool-material-inspect:1、builtin-tool-material-inspect:2` | 只允许分析，最多 8 项已授权材料 |
+| `material.process` | `builtin-tool-material-process:4、builtin-tool-material-process:5` | 分析、试算和生成制品，项目 OCR 方案、PDF、DOCX、XLSX 和场景图片处理（见[材料接口](../sdk/office-materials.md)），固定表单定位、回执关联、分数校准、结构化提取与[命名多表报表](../sdk/material-v4.md) |
 | `workflow.service` | `builtin-tool-workflow-service:1` | 主管在获准工作范围内发现、调用、答复或取消服务 |
 | `workflow.delegation.offer` | `builtin-tool-workflow-delegation-offer:1` | 从正在运行的步骤向同一 Host 的另一项目发起委托 |
 | `query.workflow_delegation` | `builtin-tool-workflow-delegation-inspect:1` | 读取本次根工作所属的委托、追问和结果摘要 |
@@ -216,7 +216,7 @@ DSH v3 配方引用受版本控制的资产，执行用只读挂载中的规范�
 | `package.prepare` | `builtin-tool-package-prepare:2` | 在同一接入事项中核实签署、候选来源和实际隔离试装结果，支持记录及文件交付，兼容旧双表制表输入 |
 | `package.release` | `builtin-tool-package-release:1` | 核对三份人工签署、可信签名和候选身份，提交发布意图 |
 
-各材料工具修订共享处理器，授权取决于冻结的 Tool 引用及其输入契约。仅授权分析时使用 `builtin-tool-material-inspect:1`。发布工具只接受具名工作流操作。详细约束见[OCR 与 Excel](../sdk/office-materials.md)及[双表日报接入指南](../sdk/grouped-reports.md)。
+各材料工具修订共享处理器，授权取决于冻结的 Tool 引用及其输入契约。仅授权分析时使用 `builtin-tool-material-inspect:1、builtin-tool-material-inspect:2`。发布工具只接受具名工作流操作。详细约束见[OCR 与 Excel](../sdk/office-materials.md)及[双表日报接入指南](../sdk/grouped-reports.md)。
 
 #### 工作流执行与编排控制（25 条）
 

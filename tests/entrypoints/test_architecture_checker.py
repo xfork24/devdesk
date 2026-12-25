@@ -25,6 +25,17 @@ SHIM = 'crates/kernel/src/shim.rs'
 
 
 class KernelDomainBoundary(unittest.TestCase):
+    def test_diagnosis_supply_is_equivalent_without_manager_write_access(self):
+        pair = dict(harness_ref="pi:1", model_ref="model:1")
+        admin = dict(identity="builtin-devdesk-capability-administrator", **pair)
+        reader = dict(identity="builtin-devdesk-capability-finding-diagnosis-pi", **pair,
+                      skills=["builtin-skill-agent-improvement:1", "builtin-skill-finding-diagnosis:1"],
+                      tools=["builtin-tool-pi-native:2", "builtin-tool-configuration-catalog:2",
+                             "builtin-tool-configuration-read:2"])
+        self.assertFalse(architecture.diagnosis_supply_errors([admin, reader]))
+        for changed in [dict(reader, model_ref="other:1"), dict(reader, tools=reader["tools"] + ["write:1"])]:
+            self.assertIn("A3", architecture.diagnosis_supply_errors([admin, changed])[0])
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
@@ -46,6 +57,26 @@ class KernelDomainBoundary(unittest.TestCase):
     def boundary_errors(self):
         sources = architecture.kernel_sources(self.root / 'crates')
         return architecture.kernel_domain_errors(self.root, sources, ProductionSources(sources))
+
+    def test_agent_fact_contracts_are_not_free_form(self):
+        bad = {"material.process": {"input_schema": {"properties": {"materials": {"items": {"type": "object"}}}}}}
+        self.assertIn("A1", architecture.agent_contract_errors(bad)[0])
+        self.assertIn("A1", architecture.agent_contract_errors({"spec.lint": {}})[0])
+        self.assertEqual([], architecture.agent_source_errors("crates/core/src/workflow/execution/workflow_evaluation.rs", "resolve_step_outputs(x)"))
+
+    def test_manager_must_check_coverage_when_accepting_not_only_dispatching(self):
+        path = "crates/core/src/workflow/controller/possible_action_steps.rs"
+        bad = "fn queued(){ self.covered.contains(&execution.node_id) } fn accepting(){}"
+        self.assertIn("A2", architecture.agent_source_errors(path, bad)[0])
+        self.assertEqual([], architecture.agent_source_errors(path, "fn accepting(){ self.covered.contains(&execution.node_id) }"))
+
+    def test_scheduler_cannot_pin_a_runtime_or_bypass_session_assembly(self):
+        path = "crates/core/src/workflow/improvement/example.rs"
+        for body in ['const PICK: &str = "builtin-devdesk-agent-diagnosis-pi-example:1";',
+                     'choose("builtin-model-example:1")', 'let provider=HarnessProvider::Codex;',
+                     'self.harness.dispatch_turn(x)']:
+            self.assertIn("A3", architecture.agent_source_errors(path, body)[0])
+        self.assertEqual([], architecture.agent_source_errors(path, '// pick("builtin-model-example:1")\nresolve_agent_with_runtime(role,pair)'))
 
     def test_middle_test_items_do_not_hide_later_production(self):
         self.write(SHIM, f'''const COMMENT: &str = r#"#[cfg(test)] {{ mod apparent; }}"#;

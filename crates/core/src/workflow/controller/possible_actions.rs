@@ -454,7 +454,7 @@ impl Engine {
         Ok(true)
     }
 
-    fn member_segment_nodes(
+    pub(crate) fn member_segment_nodes(
         &self,
         member: &WorkflowHeaderFacts,
         driver: Option<&Value>,
@@ -464,19 +464,7 @@ impl Engine {
         let Some(driver) = driver else {
             return Ok(BTreeSet::new());
         };
-        let covered = one(
-            self.store.as_ref(),
-            "workflow_delegated_nodes",
-            &json!([
-                member.record.id,
-                driver["id"],
-                member.instance.active_plan_revision_id,
-                controller_id,
-                controller.epoch,
-                driver["data"]["epoch"]
-            ])
-            .to_string(),
-        )?;
+        let covered = self.segment_coverage(member, driver, controller_id, controller.epoch)?;
         serde_json::from_value(
             covered
                 .value

@@ -72,6 +72,14 @@ def build_upgrade_source(directory):
             name, source = sources[cutoff]
             source['revision'] = previous_revision
             (catalog / name).write_text(json.dumps(source, ensure_ascii=False, indent=2) + '\n')
+            # A retained Feature may require a Task or Skill revision that was
+            # not retained. Do not let it become the newest entry of this
+            # synthetic baseline, whose Agent bindings come from today's package.
+            for other, (path, _) in sources.items():
+                if other != cutoff:
+                    replaced[f'{identity}:{other}'] = previous
+                    index['types'][kind].remove(path)
+                    (catalog / path).unlink()
         else:
             for revision, (name, _) in sources.items():
                 if revision > previous_revision:

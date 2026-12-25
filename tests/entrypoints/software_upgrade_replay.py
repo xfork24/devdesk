@@ -1,4 +1,4 @@
-"""Compare frozen Feature v19 against a fresh v20 on an upgraded isolated Host."""
+"""Compare frozen and new Feature revisions on an upgraded isolated Host."""
 
 import argparse
 import json
@@ -93,55 +93,65 @@ def verify_reviewer(runtime, revision):
     return {"agent": ident, "access": checked}
 
 
-def exercise(host, previous, current, output, *, reviewer_upgrade=False):
+def exercise(host, previous, current, output, *, reviewer_upgrade=False, silent_upgrade=False):
     root = output / "data"
     child, url = start(host, root, None, output)
     try:
         c = Client(url, timeout=90)
         first = activate(c, install(c, previous))
         old = c.call("query.domain.active")["defaults"]
-        expected = ":20" if reviewer_upgrade else ":19"
+        expected = ":28" if silent_upgrade else ":20" if reviewer_upgrade else ":19"
         assert old["workflow_ref"].endswith(expected)
         assert old["standard_ref"].endswith(expected)
         project, execution, initial = launch(
             c, first, old, "Frozen previous software package"
         )
         installed = install(c, current)
-        try:
-            activate(c, installed)
-        except RuntimeError as failure:
-            assert failure.args[0]["data"]["code"] == "domain_busy", failure
+        if silent_upgrade:
+            # A compatible contract may activate in flight. It must never replace
+            # the old project's frozen execution or its unstarted step contracts.
+            epoch = activate(c, installed)
+            assert epoch > first
+            historical = c.call("query.workflow_instance", project_id=project,
+                                domain_epoch=epoch, id=execution)["runtime"]
+            for field in ("status", "active_plan_revision_id", "plan", "workflow_ref", "steps"):
+                assert historical[field] == initial[field], field
         else:
-            raise AssertionError("Package upgrade displaced an active workflow")
-        scope = {"project_id": project, "domain_epoch": first}
-        frozen = c.call("query.workflow_instance", **scope, id=execution)
-        c.call(
-            "workflow.cancel",
-            **scope,
-            command_id=uuid4().hex,
-            target=execution,
-            expected_revision=frozen["record"]["revision"],
-            payload={
-                "plan_revision_id": initial["active_plan_revision_id"],
-                "control_version": initial["control_version"],
-                "reason": "End isolated historical run before upgrading",
-            },
-        )
-        deadline = time.monotonic() + 30
-        while True:
-            historical = c.call("query.workflow_instance", **scope, id=execution)[
-                "runtime"
-            ]
-            if historical["status"] == "cancelled":
-                break
-            if time.monotonic() >= deadline:
-                raise AssertionError("Cancel did not settle: " + historical["status"])
-            time.sleep(0.4)
-        epoch = activate(c, installed)
+            try:
+                activate(c, installed)
+            except RuntimeError as failure:
+                assert failure.args[0]["data"]["code"] == "domain_busy", failure
+            else:
+                raise AssertionError("Package upgrade displaced an active workflow")
+            scope = {"project_id": project, "domain_epoch": first}
+            frozen = c.call("query.workflow_instance", **scope, id=execution)
+            c.call(
+                "workflow.cancel",
+                **scope,
+                command_id=uuid4().hex,
+                target=execution,
+                expected_revision=frozen["record"]["revision"],
+                payload={
+                    "plan_revision_id": initial["active_plan_revision_id"],
+                    "control_version": initial["control_version"],
+                    "reason": "End isolated historical run before upgrading",
+                },
+            )
+            deadline = time.monotonic() + 30
+            while True:
+                historical = c.call("query.workflow_instance", **scope, id=execution)[
+                    "runtime"
+                ]
+                if historical["status"] == "cancelled":
+                    break
+                if time.monotonic() >= deadline:
+                    raise AssertionError("Cancel did not settle: " + historical["status"])
+                time.sleep(0.4)
+            epoch = activate(c, installed)
         new = c.call("query.domain.active")["defaults"]
-        assert new["workflow_ref"].endswith(":20") and new["standard_ref"].endswith(
-            ":20"
-        )
+        current_revision = ":29" if silent_upgrade else ":20"
+        assert new["workflow_ref"].endswith(current_revision)
+        assert new["standard_ref"].endswith(current_revision)
         _, _, latest = launch(c, epoch, new, "New software package")
     finally:
         stop(child)
@@ -163,11 +173,21 @@ def exercise(host, previous, current, output, *, reviewer_upgrade=False):
         ):
             assert replayed[key] == initial[key], key
         assert (
-            replayed["status"] == "cancelled"
+            replayed["status"] == (initial["status"] if silent_upgrade else "cancelled")
             and replayed["steps"] == historical["steps"]
         )
         assert latest["active_plan_revision_id"] != replayed["active_plan_revision_id"]
         proof = {}
+        if silent_upgrade:
+            for runtime, lint, reviewer in [(replayed, 2, 8), (latest, 3, 9)]:
+                role = "software-development.role-reviewer:2"
+                agent = runtime["role_agent_bindings"][role]
+                assert agent == f"software-development.agent-reviewer-opencode-glm-5-3-flash:{reviewer}"
+                tools = {t for s in runtime["plan"]["document"]["steps"]
+                         if s["executor"].get("role_ref") == role
+                         for t in s["access"]["tool_refs"] if t.startswith("builtin-tool-spec-lint:")}
+                assert tools == {f"builtin-tool-spec-lint:{lint}"}, tools
+                proof[agent] = sorted(tools)
         if reviewer_upgrade:
             proof["previous_reviewer"] = verify_reviewer(replayed, 5)
             proof["latest_reviewer"] = verify_reviewer(latest, 6)
@@ -201,7 +221,9 @@ if __name__ == "__main__":
         / "tests/fixtures/domain-packages/software-development-current.zip",
     )
     parser.add_argument("--output", type=Path)
-    parser.add_argument("--reviewer-upgrade", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--reviewer-upgrade", action="store_true")
+    mode.add_argument("--silent-upgrade", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(dir=args.output, prefix="replay-") as directory:
         result = exercise(
@@ -210,10 +232,12 @@ if __name__ == "__main__":
             args.current,
             Path(directory),
             reviewer_upgrade=args.reviewer_upgrade,
+            silent_upgrade=args.silent_upgrade,
         )
     print(json.dumps(result))
     if args.output:
         report = (
+            "silent-replay.json" if args.silent_upgrade else
             "reviewer-replay.json" if args.reviewer_upgrade else "legacy-replay.json"
         )
         (args.output / report).write_text(json.dumps(result, indent=2))

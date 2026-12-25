@@ -1,0 +1,28 @@
+{
+  "type": "capability",
+  "identity": "domain-onboarding.cap.role.operations.codex-gpt-6-2-sol-high",
+  "revision": 5,
+  "scope": "global",
+  "name": "Deployment & Operations Capability · Codex · GPT-6.2 Sol High",
+  "role_refs": [
+    "domain-onboarding.role.operations:1"
+  ],
+  "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+  "harness_ref": "builtin-harness-codex-managed:2",
+  "skills": [
+    "domain-onboarding.skill.operations:6"
+  ],
+  "tools": [
+    "builtin-tool-workflow-outputs-read:3",
+    "builtin-tool-spec-lint:3"
+  ],
+  "data": {
+    "improvement": {
+      "schema_version": 1,
+      "targets": [
+        "workflow",
+        "skill"
+      ]
+    }
+  }
+}

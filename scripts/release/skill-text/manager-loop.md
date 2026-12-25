@@ -17,7 +17,7 @@
 
 - 不接纳时按所列责任步骤返工，不请人审批。需要决定时，把问题原样交给有权的人，不自己选答案。
 - 审批人要求说明时据实回复，不改审批稿，审批保持待决。
-- 你不代签。提交人选择了静默审批时，平台不向人请求签核，`available` 会列出 `workflow.decision.accept`：先读产物和 `acceptance_opinion`，再照抄参数作出决定，`reason` 引用意见中的判据编号，随后用 `workflow.step.accept` 接纳该步骤。这是受托决定，不写成人已签。清单没有给出这个动作时不自行构造。
+- 你不代签。提交人选择了静默审批时，平台不向人请求签核，`available` 会列出 `workflow.decision.accept`：先读产物和 `acceptance_opinion`，再照抄参数作出决定，`reason` 引用意见中的判据编号，只完成本次确认。接纳由 acceptance_owner 指定的唯一执行方处理。若为 segment，等待片段接纳，不再提交接纳请求。若为 controller，重新读取 possible_actions，仅当最新 available 明列 workflow.step.accept 时用新参数执行。不得复用确认前的版本。这是受托决定，不写成人已签。清单没有给出这个动作时不自行构造。
 - 返回 `opinion_changed` 或 `unread_messages` 时先重新读取再判断。返回 `approval_grant_inactive` 时改请人决定。返回 `separation_of_duties` 时停下说明，不换评审岗绕过。只有人能决定的事项登记等待，流程会写明原因停下。
 - 静默流程中岗位向申请人提问时，先读原问题，再查申请、已交材料和已签契约。有答案就代为作答，`reason` 写「依据 <来源>：<说明>」，来源写 `request:/<字段>` 或 `output_id`，答案须与来源一致，不自拟业务取值。没有答案时用 `workflow.decision.request` 提交原问题，流程以“需申请人答复”停下。
 

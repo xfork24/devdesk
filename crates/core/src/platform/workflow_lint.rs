@@ -28,6 +28,18 @@ pub fn workflow_lint_schema(definition: &ToolDefinition, work: WorkType) -> Resu
         return Ok(None);
     }
     let variant = workflow_variant()?;
+    if definition.handler_id() == variant.handler_id()
+        && definition.input_schema["properties"]["text_edit"].is_object()
+    {
+        let mut schema = variant.input_schema;
+        for key in ["port", "text_edit"] {
+            schema["properties"][key] = definition.input_schema["properties"][key].clone();
+        }
+        schema["description"] = json!(
+            "传 delivery_ref，另选 value、edits、text_edit 之一。文本优先传 port 和 value，校验通过后只交 output_reference。分段请用 text_edit。"
+        );
+        return Ok(Some(schema));
+    }
     Ok((definition.handler_id() == variant.handler_id()).then(|| variant.input_schema.clone()))
 }
 
@@ -77,6 +89,9 @@ pub(crate) fn invalid_call(
         .outputs;
     let args = &request.arguments;
     let reference = args["delivery_ref"].as_str().unwrap_or_default();
+    if args.get("text_edit").is_some() {
+        return None;
+    }
     let mismatch = shape_error(args, outputs, || {
         instance
             .plan
@@ -113,7 +128,7 @@ fn shape_error(
     if reference.trim().is_empty() {
         return Some("缺少有效的 delivery_ref");
     }
-    if args.as_object()?.len() != 2 {
+    if args.as_object()?.len() != 2 + usize::from(args["port"].is_string()) {
         return Some("工作流不接受额外参数");
     }
     if edits.is_some() {
@@ -133,6 +148,207 @@ fn shape_error(
         return Some("value 要求 JSON 对象，保留 delivery_ref 并直接传入草稿对象");
     }
     None
+}
+
+/// A text edit targets one frozen output, never a same-named input or another port.
+/// The extension store compares the version again inside its write transaction.
+pub(super) struct TextDraft {
+    pub value: Value,
+    pub read: Option<Value>,
+    port: String,
+    key: String,
+    version: u64,
+    command: String,
+    replay: bool,
+}
+
+fn edit_text(old: &str, edit: &Value) -> Result<String> {
+    let chunk = edit["text"]
+        .as_str()
+        .ok_or_else(|| err("invalid_params", "text_edit.text 须为文本"))?;
+    match edit["action"].as_str() {
+        Some("append") => Ok(format!("{old}{chunk}")),
+        Some("replace") => {
+            let start = edit["start"].as_u64().unwrap_or(u64::MAX);
+            let end = edit["end"].as_u64().unwrap_or(u64::MAX);
+            require(
+                start <= end && end <= old.chars().count() as u64,
+                "替换范围须为原正文的字符区间 [start,end)",
+            )?;
+            Ok(old
+                .chars()
+                .take(start as usize)
+                .chain(chunk.chars())
+                .chain(old.chars().skip(end as usize))
+                .collect())
+        }
+        _ => Err(err(
+            "invalid_params",
+            "text_edit.action 须为 read、append 或 replace",
+        )),
+    }
+}
+
+pub(super) fn text_draft(
+    engine: &Engine,
+    request: &PlatformToolRequest,
+    execution: &StepExecution,
+    step: &StepDefinition,
+    delivery: &ConfigurationRecord,
+) -> Result<Option<TextDraft>> {
+    let args = &request.arguments;
+    let edit = args.get("text_edit");
+    let port = args.get("port");
+    let capable = request.definition.input_schema["properties"]["text_edit"].is_object();
+    let text = matches!(
+        delivery.data["format"].as_str(),
+        Some("markdown" | "text" | "diff")
+    );
+    if !capable || !text {
+        require(
+            edit.is_none()
+                && port.is_none_or(|v| {
+                    capable
+                        && v.as_str().is_some_and(|key| {
+                            step.outputs
+                                .get(key)
+                                .is_some_and(|p| p.delivery_ref == delivery.id)
+                        })
+                }),
+            "仅文本支持 text_edit，port 必须对应当前交付类型",
+        )?;
+        return Ok(None);
+    }
+    let mut ports = step
+        .outputs
+        .iter()
+        .filter(|(_, p)| p.delivery_ref == delivery.id && !p.content_checks);
+    let Some((first, _)) = ports.next() else {
+        require(
+            edit.is_none() && port.is_none(),
+            "只能分段校验本步骤声明的文本输出",
+        )?;
+        return Ok(None);
+    };
+    let name = port.and_then(Value::as_str).unwrap_or(first);
+    require(
+        (port.is_some() || ports.next().is_none())
+            && step
+                .outputs
+                .get(name)
+                .is_some_and(|p| p.delivery_ref == delivery.id && !p.content_checks),
+        "请用 port 指明与 delivery_ref 对应的输出端口",
+    )?;
+    let key = crate::agent_output::port_key(&execution.id, name, &delivery.id);
+    let last = engine
+        .store
+        .extension_state_get(crate::agent_output::LINTED_VALUES, &key)?;
+    let version = last.as_ref().map_or(0, |v| v.revision);
+    // A retry may read its own port's previous draft. A returned output
+    // is also a possible starting point, never an already validated result.
+    let inherited = if last.is_none() && edit.is_some() {
+        if let Some(id) = execution.rework.iter().find_map(|r| r.outputs.get(name)) {
+            let row = crate::platform_facts::one(engine.store.as_ref(), "governance", id)?;
+            let record = crate::platform_facts::restored(engine, &row)?;
+            require(record.r#type == "workflow_output", "返工底稿不是正式交付")?;
+            Some(record.data["value"].clone())
+        } else if let Some(prev) = execution.previous_execution_id.as_deref() {
+            engine
+                .store
+                .extension_state_get(
+                    crate::agent_output::LINTED_VALUES,
+                    &crate::agent_output::port_key(prev, name, &delivery.id),
+                )?
+                .map(|r| r.value["value"].clone())
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    let old = last
+        .as_ref()
+        .map(|v| &v.value["value"])
+        .or(inherited.as_ref())
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let command = configuration_hash(&(&request.caller, &request.execution_id, args));
+    let replay = last.as_ref().is_some_and(|v| v.value["command"] == command);
+    let mut draft = TextDraft {
+        key,
+        port: name.into(),
+        version,
+        command,
+        replay,
+        read: None,
+        value: json!(old),
+    };
+    if let Some(edit) = edit {
+        require(
+            args.get("value").is_none() && args.get("edits").is_none(),
+            "分段操作与完整值不能同时提交",
+        )?;
+        if edit["action"] == "read" {
+            draft.read = Some(json!({"port":name,"draft_revision":version,"text":old}));
+        } else if !replay {
+            if edit["revision"] != version {
+                return Err(err(
+                    "draft_edit_refused",
+                    format!("草稿版本已变化，当前为 {version}，请先 read"),
+                ));
+            }
+            draft.value = json!(edit_text(old, edit)?);
+        }
+    } else {
+        require(
+            args["value"].is_string() && args.get("edits").is_none(),
+            "文本端口用 value 提交完整字符串",
+        )?;
+        draft.value = args["value"].clone();
+    }
+    Ok(Some(draft))
+}
+impl TextDraft {
+    pub fn save(
+        &self,
+        engine: &Engine,
+        execution: &StepExecution,
+        delivery: &ConfigurationRecord,
+        value: &Value,
+        report: &mut Value,
+    ) -> Result<()> {
+        let revision = if self.replay {
+            self.version
+        } else {
+            engine.store.extension_state_put(crate::agent_output::LINTED_VALUES,&self.key,Some(self.version),
+                &json!({"command":self.command,"execution_id":execution.id,"delivery_ref":delivery.id,"port":self.port,
+                    "value":value,"validated":report["structure_valid"]==true}))?.revision
+        };
+        report["draft_revision"] = json!(revision);
+        report["port"] = json!(self.port);
+        Ok(())
+    }
+}
+
+#[test]
+fn text_ranges_preserve_unicode_newlines_and_code() {
+    let old = "中文🌿\n";
+    let a = edit_text(old, &json!({"action":"append","text":"\"code\""})).unwrap();
+    assert_eq!(
+        edit_text(
+            &a,
+            &json!({"action":"replace","start":1,"end":2,"text":"A"})
+        )
+        .unwrap(),
+        "中A🌿\n\"code\""
+    );
+    assert!(
+        edit_text(
+            old,
+            &json!({"action":"replace","start":0,"end":6,"text":""})
+        )
+        .is_err()
+    );
 }
 
 #[cfg(test)]

@@ -160,8 +160,8 @@ fn context_case(detached: bool) {
             tool_ids,
             std::collections::BTreeSet::from([
                 "builtin-tool-workflow-outputs-read:3",
-                "builtin-tool-spec-lint:2",
-                "builtin-tool-material-inspect:1",
+                "builtin-tool-spec-lint:3",
+                "builtin-tool-material-inspect:2",
             ])
         );
         let permissions =

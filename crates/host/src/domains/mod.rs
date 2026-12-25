@@ -22,6 +22,52 @@ pub(super) struct ProjectReader {
 }
 
 impl DomainReader for ProjectReader {
+    fn check_background_session(
+        &self,
+        state: &devdesk_domain::ProjectState,
+        agent: &devdesk_domain::AgentComposition,
+        lock: &devdesk_domain::VersionedPermissionLock,
+    ) -> devdesk_domain::Result<()> {
+        use devdesk_core::ports::SessionResources;
+        use devdesk_domain::{HarnessDefinition, HarnessProvider, ModelDefinition};
+        let workspace = self
+            .workspace
+            .upgrade()
+            .ok_or_else(|| err("runtime_unavailable", "项目已关闭"))?;
+        let resources = workspace.session_resources();
+        let h = state.configuration(&agent.harness_ref)?;
+        let harness: HarnessDefinition = h.decode()?;
+        let provider: HarnessProvider = serde_json::from_value(json!(harness.provider))
+            .map_err(|_| err("configuration_required", "未知的执行环境"))?;
+        let model: ModelDefinition = state.configuration(&agent.model_ref)?.decode()?;
+        let connection = if provider.traits().host_model_route {
+            state.resolve_model_connection(&model, h)?
+        } else {
+            None
+        };
+        resources.credential_reference(provider, connection.as_ref(), state)?;
+        let installed = resources
+            .installations()?
+            .into_iter()
+            .find(|i| {
+                i.key.provider == provider
+                    && i.key.os == "linux"
+                    && harness
+                        .recipe_digest
+                        .as_ref()
+                        .is_none_or(|r| *r == resources.installation_recipe(i))
+            })
+            .ok_or_else(|| {
+                err(
+                    "runtime_image_unavailable",
+                    "请先准备项目所选运行环境的镜像",
+                )
+            })?;
+        let installation = resources.ensure_runtime(provider, Some(&installed.id))?;
+        resources.validate_installation(&installation)?;
+        resources.verify_permissions(state, lock, &installation)
+    }
+
     fn check_delivery_candidate(
         &self,
         engine: &devdesk_core::Engine,

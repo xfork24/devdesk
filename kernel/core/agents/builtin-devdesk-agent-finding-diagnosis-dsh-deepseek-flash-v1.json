@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "builtin-devdesk-agent-finding-diagnosis-dsh-deepseek-flash",
+  "revision": 1,
+  "name": "Finding Diagnosis · DSH · DeepSeek Flash",
+  "scope": "global",
+  "role_ref": "builtin-devdesk-role-administrator:2",
+  "capability_ref": "builtin-devdesk-capability-finding-diagnosis-dsh-deepseek-flash:1",
+  "data": {}
+}

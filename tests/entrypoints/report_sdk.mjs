@@ -23,7 +23,7 @@ const sdk = loadSdk();
 const plan = JSON.parse(
   readFileSync(resolve(root, "tests/fixtures/domain-models/report-plan.json")),
 );
-const capability = "builtin-tool-material-process:4";
+const capability = "builtin-tool-material-process:5";
 const compile = (model, system = sdk) => compileDomainModel(model, system);
 
 test("A settlement package requires both domain implementations and binds the whole signed plan", async () => {

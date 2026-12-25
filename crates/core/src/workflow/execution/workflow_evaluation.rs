@@ -589,9 +589,10 @@ impl Engine {
                                                     // A long result may be submitted
                                                     // by reference to what this step
                                                     // validated with spec.lint.
-                                                    crate::agent_output::resolve_linted_outputs(
+                                                    crate::agent_output::resolve_step_outputs(
                                                         self,
-                                                        &execution.id,
+                                                        execution,
+                                                        &resources.instance,
                                                         &mut parsed.value,
                                                     )?;
                                                     parsed
