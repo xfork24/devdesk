@@ -1351,6 +1351,15 @@ pub trait ExtensionStateStore: Send + Sync {
     ) -> Result<bool> {
         Err(err("unsupported", "存储未实现扩展状态删除"))
     }
+    /// Most recently updated records in a namespace. The limit applies after ordering.
+    fn extension_state_recent(
+        &self,
+        _extension_id: &str,
+        _prefix: Option<&str>,
+        _limit: usize,
+    ) -> Result<Vec<ExtensionRecord>> {
+        Err(err("unsupported", "存储未实现近期扩展状态查询"))
+    }
     fn extension_state_list(
         &self,
         _extension_id: &str,

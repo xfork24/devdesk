@@ -193,6 +193,16 @@ pub(crate) fn list(
     prefix: Option<&str>,
     limit: usize,
 ) -> Result<Vec<ExtensionRecord>> {
+    list_ordered(conn, extension_id, prefix, limit, false)
+}
+
+pub(crate) fn list_ordered(
+    conn: &Connection,
+    extension_id: &str,
+    prefix: Option<&str>,
+    limit: usize,
+    recent: bool,
+) -> Result<Vec<ExtensionRecord>> {
     require(
         !extension_id.trim().is_empty() && extension_id.len() <= 128,
         "扩展状态标识无效",
@@ -200,14 +210,19 @@ pub(crate) fn list(
     let limit = limit.clamp(1, 500) as i64;
     let mut rows = Vec::new();
     let prefix = prefix.unwrap_or("");
+    let order = if recent {
+        "updated_at DESC, key ASC"
+    } else {
+        "key ASC"
+    };
     let mut stmt = conn
-        .prepare(
+        .prepare(&format!(
             "SELECT key, value, revision, updated_at
              FROM extension_state
              WHERE extension_id=?1 AND (?2='' OR substr(key, 1, length(?2))=?2)
-             ORDER BY key ASC
-             LIMIT ?3",
-        )
+             ORDER BY {order}
+             LIMIT ?3"
+        ))
         .map_err(storage)?;
     let mapped = stmt
         .query_map(params![extension_id, prefix, limit], |r| {
@@ -236,6 +251,22 @@ pub(crate) fn list(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn recent_state_orders_before_limiting_and_respects_prefix() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch(include_str!("../../../../sql/project/schema.sql"))
+            .unwrap();
+        for k in ["a:old", "a:recent", "b:new"] {
+            put(&mut db, "example", k, Some(0), &json!({"v":k})).unwrap();
+        }
+        db.execute("UPDATE extension_state SET updated_at=CASE key WHEN 'a:old' THEN 10 WHEN 'a:recent' THEN 20 ELSE 30 END",[]).unwrap();
+        assert_eq!(
+            list_ordered(&db, "example", Some("a:"), 1, true).unwrap()[0].key,
+            "a:recent"
+        );
+        assert_eq!(list(&db, "example", Some("a:"), 1).unwrap()[0].key, "a:old");
+    }
 
     #[test]
     fn extension_state_competing_writers_only_retry_admission() {

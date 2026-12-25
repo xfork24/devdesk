@@ -103,7 +103,7 @@ class Request:
         if marker.exists():
             # The exclusive claim survived but the status write did not. Never
             # make a second checkout or overwrite another supervisor's status.
-            return dict(id=self.id, status="needs_reconciliation", phase="claim")
+            return {"id": self.id, "status": "needs_reconciliation", "phase": "claim"}
         body = self.request.read_bytes()
         require(
             sha(body) == approved_digest,
@@ -178,7 +178,7 @@ class Request:
             return current
         marker = self.queue / (self.id + ".handoff")
         if marker.exists():
-            return dict(id=self.id, status="needs_reconciliation", phase="handoff")
+            return {"id": self.id, "status": "needs_reconciliation", "phase": "handoff"}
         raw = self.request.read_bytes()
         request = json.loads(raw)
         require(

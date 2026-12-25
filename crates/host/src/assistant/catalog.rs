@@ -121,6 +121,10 @@ pub(super) fn search(rows: &[Value], c: &CapabilityCall<'_>) -> Result<Value> {
         })
         .collect();
     let total = matched.len();
+    let mut counts = std::collections::BTreeMap::new();
+    for r in &matched {
+        *counts.entry(string(r, "layer")?).or_insert(0usize) += 1;
+    }
     let internal = matched
         .iter()
         .filter(|r| r["route"] == "delegation_only")
@@ -133,7 +137,7 @@ pub(super) fn search(rows: &[Value], c: &CapabilityCall<'_>) -> Result<Value> {
         .collect();
     let next = start.saturating_add(page.len());
     Ok(
-        json!({"snapshot":snapshot,"total":total,"internal":internal,"items":page,"next_cursor":(next<total).then_some(next),"attachments":c.materials}),
+        json!({"snapshot":snapshot,"total":total,"by_layer":counts,"filter_hint":"按具体层级查询请传 layer。领域服务用 L2，宿主工具和材料用 L1，无需遍历其他层。","internal":internal,"items":page,"next_cursor":(next<total).then_some(next),"attachments":c.materials}),
     )
 }
 

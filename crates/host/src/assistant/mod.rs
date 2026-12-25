@@ -103,7 +103,7 @@ pub(crate) fn review_cards(
     let scope = namespace(session, subject, instance, revision);
     let list = engine
         .store
-        .extension_state_list(JOURNAL, Some(&scope), 100)?;
+        .extension_state_recent(JOURNAL, Some(&scope), 100)?;
     Ok(list
         .iter()
         .filter(|r| {
@@ -149,7 +149,7 @@ pub(crate) fn invoke(app: &App, c: CapabilityCall<'_>) -> Result<Value> {
             Ok(receipt(&v))
         }
         "capability.result" if a.get("operation_id").is_none() => {
-            let entries = store.extension_state_list(JOURNAL, Some(&scope), 100)?;
+            let entries = store.extension_state_recent(JOURNAL, Some(&scope), 100)?;
             Ok(json!({"items":entries.iter().map(|e|receipt(&e.value)).collect::<Vec<_>>()}))
         }
         "capability.execute" | "capability.result" => {

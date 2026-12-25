@@ -901,6 +901,14 @@ impl ExtensionStateStore for GlobalStore {
         let mut conn = self.connection.lock().map_err(storage)?;
         extension_state::delete(&mut conn, extension_id, key, expected_revision)
     }
+    fn extension_state_recent(
+        &self,
+        extension_id: &str,
+        prefix: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<devdesk_core::ExtensionRecord>> {
+        extension_state::list_ordered(&*self.connection.read()?, extension_id, prefix, limit, true)
+    }
     fn extension_state_list(
         &self,
         extension_id: &str,
