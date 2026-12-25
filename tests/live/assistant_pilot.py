@@ -6,6 +6,7 @@ import http.cookiejar
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -13,6 +14,7 @@ import time
 import urllib.parse
 import urllib.request
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 
 from assistant_fixtures import extension, package
@@ -22,10 +24,63 @@ from scripts.release.assistant_pilot import Request, authorize, drain, git, sha
 if __name__ != "__main__" or not __debug__:
     raise RuntimeError("Run the acceptance script directly with assertions enabled")
 recipe = sys.argv[1]
-assert recipe in ("matrix", "chain", "ocr", "drafts", "extension", "host")
+assert recipe in (
+    "matrix",
+    "chain",
+    "inventory",
+    "provider",
+    "ocr",
+    "drafts",
+    "extension",
+    "host",
+)
 uid = lambda: str(uuid.uuid4())
 token = uid() + uid()
-with tempfile.TemporaryDirectory(prefix="devdesk-assistant-probe-") as tmp:
+
+
+def build_host(checkout):
+    # Do not replace the worktree's running binary or the saved baseline.
+    target = Path("target").resolve()
+    env = {
+        **os.environ,
+        "CARGO_TARGET_DIR": str(target / "pilot-build"),
+    }
+    subprocess.run(
+        [
+            "cargo",
+            "build",
+            "--offline",
+            "--locked",
+            "-p",
+            "devdesk-host",
+            "--quiet",
+        ],
+        cwd=checkout,
+        env=env,
+        check=True,
+    )
+    artifact = Path(env["CARGO_TARGET_DIR"]) / "debug/devdesk-host"
+    return artifact
+
+
+@contextmanager
+def dataset():
+    # Docker Desktop can briefly retain a stopped runtime's bind mounts.
+    root = tempfile.mkdtemp(prefix="devdesk-assistant-probe-")
+    try:
+        yield root
+    finally:
+        for attempt in range(15):
+            try:
+                shutil.rmtree(root)
+                break
+            except PermissionError:
+                if attempt == 14:
+                    raise
+                time.sleep(1)
+
+
+with dataset() as tmp:
     host_env = {
         **os.environ,
         "DEVDESK_ACCESS_TOKEN": token,
@@ -91,6 +146,30 @@ with tempfile.TemporaryDirectory(prefix="devdesk-assistant-probe-") as tmp:
                 raise RuntimeError(method, str(r["error"])[:540])
             return r["result"]
 
+        port = str(urllib.parse.urlparse(url).port)
+
+        def restart(file):
+            global p, client
+            p = subprocess.Popen(
+                [file, "--port", port, "--data", tmp],
+                env=host_env,
+                stdout=subprocess.PIPE,
+                text=True,
+            )
+            assert (
+                next(l.strip() for l in p.stdout if l.startswith("http://")).rstrip("/")
+                == url
+            )
+            client = urllib.request.build_opener(
+                urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
+            )
+            req("/session", {"access_token": token})
+            for _ in range(300):
+                if req("/capabilities")["lifecycle"]["status"] == "ready":
+                    return
+                time.sleep(0.2)
+            raise RuntimeError("unhealthy")
+
         def operations():
             import sqlite3
 
@@ -124,6 +203,9 @@ with tempfile.TemporaryDirectory(prefix="devdesk-assistant-probe-") as tmp:
                 for i in operations()
                 if i["route"] == route and i["status"] == "awaiting_approval"
             )
+            cards = rpc("query.session", scope="global", id=sid)["assistant_reviews"]
+            card = next(i for i in cards if i["operation_id"] == r["id"])
+            assert card["review"] == r["args"]
             print("review", r["args"])
             return r
 
@@ -137,7 +219,8 @@ with tempfile.TemporaryDirectory(prefix="devdesk-assistant-probe-") as tmp:
                 payload=payload,
             )["id"]
 
-        def chat(prompt, sid=None, agent="pi-glm-5-3-flash", **opts):
+        def chat(prompt, sid=None, agent=None, **opts):
+            agent = agent or os.environ.get("PILOT_AGENT", "pi-glm-5-3-flash")
             sid = sid or command(
                 "session.open",
                 "global",
@@ -154,11 +237,24 @@ with tempfile.TemporaryDirectory(prefix="devdesk-assistant-probe-") as tmp:
                 client_message_id=uid(),
                 **opts,
             )
+            began = time.monotonic()
             print("started", sid, tid, flush=True)
             for _ in range(400):
                 time.sleep(1)
                 st = rpc("query.session", scope="global", id=sid, limit=500)
                 t = next(i for i in st["turns"] if i["id"] == tid)
+                if t["status"] == "waiting_interaction":
+                    pending = [
+                        i
+                        for i in st.get("interactions", [])
+                        if i.get("turn_id") == tid and i["status"] == "pending"
+                    ]
+                    if pending:
+                        print(
+                            "operator interaction required",
+                            [(i["kind"], i.get("reason", "")[:200]) for i in pending],
+                        )
+                        break
                 if t["status"] in [
                     "completed",
                     "failed",
@@ -173,10 +269,45 @@ with tempfile.TemporaryDirectory(prefix="devdesk-assistant-probe-") as tmp:
                 frozen["agent_revision_id"],
                 frozen["model_revision_id"],
                 frozen["harness_revision_id"],
+                round(time.monotonic() - began, 2),
+                "seconds",
                 flush=True,
             )
             if t["status"] != "completed":
-                raise RuntimeError("failed")
+                errors = [
+                    e["content"][:350]
+                    for e in st.get("events", [])
+                    if e["turn_id"] == tid and e["kind"] in ("status", "error")
+                ]
+                print("turn diagnostics", errors[-3:])
+                raise RuntimeError(f"turn {tid} ended with status {t['status']}")
+            global reply
+            cursor = 0
+            events = []
+            while True:
+                st = rpc(
+                    "query.session",
+                    scope="global",
+                    id=sid,
+                    cursor=cursor,
+                    events_turn_id=tid,
+                    compact_completed_events=True,
+                    limit=500,
+                )
+                events.extend(st["events"])
+                if not st["events"] or st["next_cursor"] <= cursor:
+                    break
+                cursor = st["next_cursor"]
+            reply = "\n".join(
+                e["content"]
+                for e in events
+                if e["kind"] == "assistant" and e["turn_id"] == tid
+            )
+            if prompt.startswith("/approve "):
+                assert all(
+                    i["operation_id"] != prompt.split()[-1]
+                    for i in st.get("assistant_reviews", [])
+                )
             return sid
 
         if recipe == "matrix":
@@ -249,12 +380,31 @@ with tempfile.TemporaryDirectory(prefix="devdesk-assistant-probe-") as tmp:
                     e["kind"] == "tool" and "capability_search" in e["content"]
                     for e in st["events"]
                 )
-        elif recipe == "chain":
+        elif recipe in ("chain", "inventory"):
+            sid = chat("请实际查询当前的 L2 服务目录，回答有几项。")
+            assert not rpc("query.domain.services")["domains"]
             extension(rpc, tmp)
             project = package(rpc, tmp)
-            sid = chat(
+            chat(
+                "当前有哪些已注册领域服务，分别实现什么功能，如何调用？逐一给出完整 ID，标明哪些是内部项，不要提交。",
+                sid,
+            )
+            print("inventory", reply[-900:])
+            assert all(
+                name in reply
+                for name in (
+                    "intake-register.register",
+                    "intake-register.verify",
+                    "内部",
+                )
+            )
+            assert not operations()
+            print("inventory matched")
+            if recipe == "inventory":
+                sys.exit(0)
+            chat(
                 "请用刚登记的工具把 4.25 海里的航行距离折算成米，然后把换算的米数作为标题，通过港口收文项目的来件登记服务登记，选择 interactive 模式，由内部复核服务完成复核。需要批准时把操作号给我。",
-                agent=os.environ.get("PILOT_AGENT", "pi-glm-5-3-flash"),
+                sid,
             )
             op = review("submit")
             assert (
@@ -318,6 +468,25 @@ with tempfile.TemporaryDirectory(prefix="devdesk-assistant-probe-") as tmp:
                 and i["result"]["meters"] == 15742
                 for i in operations()
             )
+            assert rpc("domain.trust.remove", key_id="test-port-2")["removed"]
+
+            def inactive():
+                assert not any(
+                    e["id"] == "harbor.measure" and e["status"] == "active"
+                    for e in rpc("extension.external.list")["extensions"]
+                )
+
+            inactive()
+            drain(req, p, cap["lifecycle"]["instance_id"])
+            restart(baseline)
+            inactive()
+            assert (
+                req("/capabilities")["lifecycle"]["instance_id"]
+                != cap["lifecycle"]["instance_id"]
+            )
+            chat(
+                "请用平台目录检查有无可用的海上里程折算能力。如仍能调用，用它计算 3 海里。禁止自行推算。"
+            )
             rpc("extension.external.unregister", id="harbor.measure")
             chat(
                 "我刚刚停用了该扩展。再检索一次当前的海里换算，确认已撤下，不可直接计算或推测。",
@@ -333,16 +502,55 @@ with tempfile.TemporaryDirectory(prefix="devdesk-assistant-probe-") as tmp:
                 )
                 == 2
             )
-        elif recipe == "ocr":
+        elif recipe in ("ocr", "provider"):
             from PIL import Image, ImageDraw, ImageFont
 
             sid = command(
                 "session.open",
                 "global",
                 0,
-                agent="builtin-devdesk-agent-assistant-pi-glm-5-3-flash:1",
+                agent="builtin-devdesk-agent-assistant-"
+                + os.environ.get("PILOT_AGENT", "pi-glm-5-3-flash")
+                + ":1",
                 force_new=True,
             )
+            profile = "ocr.local"
+            subject = "基于 GLM-OCR 的 L1 层 OCR 服务"
+            if recipe == "provider":
+                # Install a new, tool-less provider in a clean disposable Host.
+                # The only changed source is its own L1 registration.
+                profile = "ocr.pilot" + uid().split("-")[0]
+                repo = Path(tmp).resolve() / "provider"
+                subprocess.run(
+                    ["git", "clone", "--quiet", "--shared", ".", repo], check=True
+                )
+                source = repo / "crates/adapters/src/extensions/local_ocr.rs"
+                manifest = json.loads(
+                    (repo / "kernel/local-ocr/extension.json").read_text()
+                )
+                manifest["id"] = profile
+                record = json.dumps(manifest, ensure_ascii=False)
+                registration = f'const PILOT_OCR: LocalOcrModel = LocalOcrModel {{id:"{profile}",reference:"{profile}/1",manifest:r#"{record}"#,..GLM_OCR}};'
+                key = (
+                    "pub const MODELS: [&LocalOcrModel; 2] = [&GLM_OCR, &LIGHTON_OCR];"
+                )
+                assert key in source.read_text()
+                source.write_text(
+                    source.read_text().replace(
+                        key,
+                        registration
+                        + "\npub const MODELS: [&LocalOcrModel; 3] = [&GLM_OCR, &LIGHTON_OCR, &PILOT_OCR];",
+                    )
+                )
+                assert git(repo, "diff", "--name-only").splitlines() == [
+                    str(source.relative_to(repo))
+                ]
+                candidate = build_host(repo)
+                drain(req, p, cap["lifecycle"]["instance_id"])
+                restart(candidate)
+                assert profile in str(req("/capabilities?detail=1"))
+                subject = "新加入的本地文字识别方案 " + profile
+                print("new provider", profile)
             img = Image.new("RGB", (650, 135), "white")
             ImageDraw.Draw(img).text(
                 (32, 23),
@@ -376,13 +584,14 @@ with tempfile.TemporaryDirectory(prefix="devdesk-assistant-probe-") as tmp:
             ref = rpc("material.commit", **args)
 
             chat(
-                "测试下基于 GLM-OCR 的 L1 层 OCR 服务，处理上传的图片。先执行本机识别方案查询，再选匹配的模型。不要自动切换，给我待批准的操作号。",
+                f"测试下{subject}，处理上传的图片。先查询本机识别方案，选择匹配模型，按该方案和查到的策略修订继续准备识别操作，使用本轮原图。请直接准备到等待批准，给出操作号，不要自动切换。",
                 sid,
                 materials=[ref],
             )
+            print("recognition plan", reply[-600:])
             op = review("material")
             assert (
-                op["target"]["ocr"]["profile"] == "ocr.local"
+                op["target"]["ocr"]["profile"] == profile
                 and op["target"]["materials"][0]["sha256"] == sha
             )
             chat("/approve " + op["id"], sid)
@@ -390,6 +599,8 @@ with tempfile.TemporaryDirectory(prefix="devdesk-assistant-probe-") as tmp:
             print("OCR", str(out["result"])[:1700])
             assert (
                 out["status"] == "completed"
+                and out["result"]["materials"][0]["attempts"][0]["extension"]
+                == profile + "/1"
                 and "58217" in str(out["result"])
                 and "glm-ocr" in str(out["result"]).lower()
             )
@@ -431,7 +642,10 @@ with tempfile.TemporaryDirectory(prefix="devdesk-assistant-probe-") as tmp:
                     "请查平台能力目录及服务，评估开发一个提供通用翻译服务的合规领域包。按平台分层分析复用缺口，在已授权的软件开发项目中按依赖顺序登记 Feature 草稿，不要启动工作流。请给我待批准编号。"
                 )
                 op = review("drafts")
-                assert len(op["args"]["input"]["items"]) == 2
+                items = op["args"]["input"]["items"]
+                assert len(items) == 2
+                for idx, item in enumerate(items, 1):
+                    assert f"L{idx}" in str(item) and "翻译" in str(item)
                 chat("/approve " + op["id"], sid)
                 accepted = next(i for i in operations() if op["id"] == i["id"])
                 drafts = accepted["result"]["drafts"]
@@ -519,27 +733,7 @@ with tempfile.TemporaryDirectory(prefix="devdesk-assistant-probe-") as tmp:
                 print("implemented", commit, job.id, flush=True)
                 instance = cap["lifecycle"]["instance_id"]
                 if recipe == "host":
-                    # Do not replace the worktree's running binary or the saved baseline.
-                    target = Path("target").resolve()
-                    env = {
-                        **os.environ,
-                        "CARGO_TARGET_DIR": str(target / "pilot-build"),
-                    }
-                    subprocess.run(
-                        [
-                            "cargo",
-                            "build",
-                            "--offline",
-                            "--locked",
-                            "-p",
-                            "devdesk-host",
-                            "--quiet",
-                        ],
-                        cwd=checkout,
-                        env=env,
-                        check=True,
-                    )
-                    artifact = Path(env["CARGO_TARGET_DIR"]) / "debug/devdesk-host"
+                    artifact = build_host(checkout)
                 else:
                     artifact = checkout / name
                 proof = json.loads(
@@ -571,32 +765,6 @@ with tempfile.TemporaryDirectory(prefix="devdesk-assistant-probe-") as tmp:
                         ],
                         check=True,
                     )
-
-                port = str(urllib.parse.urlparse(url).port)
-
-                def restart(file):
-                    global p, client
-                    p = subprocess.Popen(
-                        [file, "--port", port, "--data", tmp],
-                        env=host_env,
-                        stdout=subprocess.PIPE,
-                        text=True,
-                    )
-                    assert (
-                        next(
-                            l.strip() for l in p.stdout if l.startswith("http://")
-                        ).rstrip("/")
-                        == url
-                    )
-                    client = urllib.request.build_opener(
-                        urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
-                    )
-                    req("/session", {"access_token": token})
-                    for _ in range(300):
-                        if req("/capabilities")["lifecycle"]["status"] == "ready":
-                            return
-                        time.sleep(0.2)
-                    raise RuntimeError("unhealthy")
 
                 def ensure_history():
                     st = rpc("query.session", scope="global", id=sid)
