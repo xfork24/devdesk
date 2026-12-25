@@ -91,9 +91,9 @@ fn every_harness_shows_what_the_frozen_permission_allows() {
         let p = plain(HarnessProvider::Pi, mode);
         let view = derive(HarnessProvider::Pi, &p);
         let expected = match mode {
-            "read_only" => "read,devdesk_spec_lint",
-            "scoped_write" => "read,edit,write,devdesk_spec_lint",
-            _ => "read,bash,edit,write,devdesk_spec_lint",
+            "read_only" => "read,ls,grep,devdesk_spec_lint",
+            "scoped_write" => "read,ls,grep,edit,write,devdesk_spec_lint",
+            _ => "read,ls,grep,bash,edit,write,devdesk_spec_lint",
         };
         assert_eq!(view.pi_arguments(&bridged), ["--tools", expected], "{mode}");
         assert!(unavailable(&view, &p).is_empty());
@@ -298,6 +298,98 @@ fn every_guard_lets_the_announced_sdk_be_read_and_never_written() {
             );
         }
     }
+}
+
+/// Pi's own policy script answers for its two directory tools as it does for `read`: a
+/// path outside the granted roots is refused, however it is spelled or linked.
+#[test]
+fn the_pi_policy_lists_and_searches_only_what_may_be_read() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().canonicalize().unwrap();
+    let backend = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../permissions/backends/pi");
+    // The container paths, moved into this directory.
+    let script = fs::read_to_string(backend.join("tool-policy.js"))
+        .unwrap()
+        .replace(
+            "/usr/local/lib/node_modules/@earendil-works/pi-coding-agent/dist/core/tools/path-utils.js",
+            "./path-utils.mjs",
+        )
+        .replace("'/run/devdesk", &format!("'{}/run", root.display()))
+        .replace("'/work'", &format!("'{}/work'", root.display()))
+        .replace("'/skills'", &format!("'{}/skills'", root.display()));
+    fs::write(root.join("policy.mjs"), script).unwrap();
+    fs::write(
+        root.join("path-utils.mjs"),
+        "import {resolve} from 'node:path';\nexport const resolveToCwd=(path,cwd)=>resolve(cwd,path);\nexport const resolveReadPath=resolveToCwd;\n",
+    )
+    .unwrap();
+    for folder in ["run", "work/src", "skills", "secret"] {
+        fs::create_dir_all(root.join(folder)).unwrap();
+    }
+    std::os::unix::fs::symlink(root.join("secret"), root.join("work/linked")).unwrap();
+    fs::write(root.join("run/dynamic-tools.json"), "[]").unwrap();
+    let decide = |p: &ExecutionPermissions, calls: Value| -> Value {
+        fs::write(
+            root.join("run/permission"),
+            serde_json::to_string(p).unwrap(),
+        )
+        .unwrap();
+        let output = std::process::Command::new("node")
+            .args([
+                "--input-type=module",
+                "-e",
+                "const {default:load}=await import(process.argv[1]);let hook;load({on:(name,call)=>{if(name==='tool_call')hook=call},registerTool(){}});const said=[];for(const [toolName,input] of JSON.parse(process.argv[3]))said.push(!(await hook({toolName,input},{cwd:process.argv[2],ui:{select:async()=>'Reject'}}))?.block);process.stdout.write(JSON.stringify(said))",
+            ])
+            .arg(format!("file://{}/policy.mjs", root.display()))
+            .arg(root.join("work"))
+            .arg(calls.to_string())
+            .output()
+            .unwrap();
+        serde_json::from_slice(&output.stdout)
+            .unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&output.stderr)))
+    };
+    let outside = root.join("secret");
+    for mode in ["read_only", "full"] {
+        let p = plain(HarnessProvider::Pi, mode);
+        for tool in ["ls", "grep"] {
+            let granted = json!([
+                [tool, {}], [tool, {"path":""}], [tool, {"path":"src"}], [tool, {"path":root.join("skills")}]
+            ]);
+            assert_eq!(
+                decide(&p, granted),
+                json!([true, true, true, true]),
+                "{mode} {tool}"
+            );
+            let refused = json!([
+                [tool, {"path":outside}], [tool, {"path":"../secret"}], [tool, {"path":"linked"}],
+                [tool, {"path":["src"]}], [tool, {"path":"/"}]
+            ]);
+            assert_eq!(
+                decide(&p, refused),
+                json!([false, false, false, false, false]),
+                "{mode} {tool}"
+            );
+        }
+        // `find` would fetch its program from the network, and `read` still needs a path.
+        assert_eq!(
+            decide(&p, json!([["find", {"path":"src"}], ["read", {}]])),
+            json!([false, false])
+        );
+    }
+    let named = permissions(
+        HarnessProvider::Pi,
+        ReadOnly,
+        &[],
+        ToolPermission::Restricted {
+            allow: vec!["read".into(), "ls".into()],
+            deny: vec![],
+        },
+        NetworkPermission::Enabled,
+    );
+    assert_eq!(
+        decide(&named, json!([["ls", {}], ["grep", {"pattern":"x"}]])),
+        json!([true, false])
+    );
 }
 
 /// The bridge hands the refused names to the app-server when a session starts

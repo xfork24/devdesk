@@ -27,6 +27,10 @@ function within(path, parent) {
 // The domain SDK is mounted read-only and every role is told where it is.
 const READABLE = ['/work', '/skills', '/tmp/devdesk-runtime', '/opt/devdesk/toolchain'];
 
+// Tools that only read. `ls` and `grep` take a directory and default to the working one.
+// `find` is left out: without `fd` in the image it would download that program.
+const READERS = ['read', 'ls', 'grep'];
+
 const denied = { block: true, reason: 'The frozen DevDesk Permission denies this tool or path.' };
 
 export default function devdesk(pi) {
@@ -52,8 +56,9 @@ export default function devdesk(pi) {
 
     if (name === 'bash') {
       if (!bothFullAccess || permission.isolation.credential_boundary !== 'container-trust') return denied;
-    } else if (['read', 'edit', 'write'].includes(name)) {
-      const rawPath = event.input?.path;
+    } else if ([...READERS, 'edit', 'write'].includes(name)) {
+      const given = event.input?.path;
+      const rawPath = ['ls', 'grep'].includes(name) ? (given ?? '') || '.' : given;
       if (typeof rawPath !== 'string') return denied;
       let path;
       try {
@@ -64,7 +69,7 @@ export default function devdesk(pi) {
         return denied;
       }
       if (!READABLE.some((root) => within(path, root))) return denied;
-      if (name !== 'read') {
+      if (!READERS.includes(name)) {
         if ([policy, permission.sandbox.policy].some((layer) => layer.filesystem.mode === 'read_only')) return denied;
         if (!within(path, '/work') || readOnly.some((root) => within(path, root))) return denied;
         if (!writable.some((root) => within(path, root))) return denied;
@@ -73,7 +78,7 @@ export default function devdesk(pi) {
       return denied;
     }
 
-    if (name !== 'read' && permission.approval === 'on_request') {
+    if (!READERS.includes(name) && permission.approval === 'on_request') {
       const result = await ctx.ui.select(`devdesk.approval.v1 ${name}`, ['Allow once', 'Reject']);
       if (result !== 'Allow once') return denied;
     }

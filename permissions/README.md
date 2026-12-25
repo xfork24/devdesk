@@ -32,7 +32,7 @@ DSH 原生 `workspace-write` 始终允许会话 cwd 写入；`scoped` 中比 Exe
 
 ## 后端与平台
 
-Codex 0.167.0 全权限使用 App Server externalSandbox；受限配置使用原生命名权限 profile。DSH 0.2.2-rc.1 使用原生 permission preset、sandbox-policy 和 approval；额外的工具过滤器读取同一份只读冻结策略。Pi 1.6.0 用受管扩展执行冻结文件范围、工具名单与人工审批。Pi Shell 只在两层均为 Full Access 且允许容器信任时执行。受限执行使用文件工具及 Docker 冻结挂载，Pi 工具级禁网当前不可用。
+Codex 0.167.0 全权限使用 App Server externalSandbox；受限配置使用原生命名权限 profile。DSH 0.2.2-rc.1 使用原生 permission preset、sandbox-policy 和 approval；额外的工具过滤器读取同一份只读冻结策略。Pi 1.6.0 用受管扩展执行冻结文件范围、工具名单与人工审批。Pi Shell 只在两层均为 Full Access 且允许容器信任时执行。受限执行使用文件工具及 Docker 冻结挂载，Pi 工具级禁网当前不可用。只读工具是 `read`、`ls` 和 `grep`，三者的路径范围相同；不提供 `find`，它依赖的 `fd` 不在镜像里，会联网下载。
 
 OpenCode 2.4.1 使用私有 v2 插件，mcode 0.7.9 使用冻结的 `PreToolUse` Hook，ZCode 3.18.2 使用桥接与策略模块。三者在只读挂载下执行冻结工具和文件规则。宿主 MCP 工具使用 core 对会话和轮次生效的授权。工具级禁网配置不适用于这三个驱动。
 

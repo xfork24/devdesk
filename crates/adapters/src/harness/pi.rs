@@ -104,7 +104,7 @@ pub(super) fn tool_definitions(binding: &RuntimeBinding) -> Result<Vec<Value>> {
         };
         if unbound.contains(name)
             || discussion_platform.contains(name)
-            || ["read", "bash", "edit", "write"].contains(&name)
+            || tool_visibility::is_native(HarnessProvider::Pi, name)
         {
             continue;
         }

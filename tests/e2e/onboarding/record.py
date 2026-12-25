@@ -61,8 +61,10 @@ class Store:
                 yield {"kind": "refusal", "execution": owner[0].rsplit(":", 1)[0] if owner else "", "at": at, **reason(text)}
 
 
-# What a reply repeats about something else: the call's own arguments, and the record of an earlier failure.
-QUOTED = ("args", "input", "arguments", "execution", "rework", "failure", "diagnostic")
+# What a reply repeats about something else: the call's own arguments, the record of an earlier failure,
+# and what a check that ran found in a draft.
+QUOTED = ("args", "input", "arguments", "execution", "rework", "failure", "diagnostic",
+          "checks", "format_schema_error", "content_report_error", "domain_lint_errors")
 
 
 def refused(text):

@@ -588,7 +588,8 @@ pub(crate) fn workflow_process(
         require(
             devdesk_core::tool_selected("material.process.plan_render", reference)?,
             "此材料能力需要支持渲染计划的工具修订",
-        )?;
+        )
+        .map_err(Error::technical_not_applied)?;
     }
     input["command_id"] = json!(command_of(request));
     let issuer = (input["operation"] == "render").then(|| configuration_hash(request));

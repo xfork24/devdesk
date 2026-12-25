@@ -230,6 +230,16 @@ fn only_a_call_without_receipt_or_announced_charge_left_nothing() {
     assert!(!left_nothing(&engine, &served).unwrap());
     // An operation that makes a file is not judged here.
     assert!(!left_nothing(&engine, &ask(json!({"operation":"render"}))).unwrap());
+    // One the tool revision cannot do says so itself, before anything is read.
+    let mut unsupported = ask(json!({"operation":"render","plan":{"version":2}}));
+    unsupported.definition_ref = Some("builtin-tool-material-process:1".into());
+    assert_eq!(
+        workflow_process(&engine, &unsupported)
+            .unwrap_err()
+            .execution_failure
+            .map(|f| f.effect),
+        Some(ExecutionFailureEffect::NotApplied)
+    );
 }
 
 #[test]

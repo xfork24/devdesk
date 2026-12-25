@@ -9,6 +9,27 @@
         "dsh/bwrap-runner.sh": "35eecd8907df486108828462f85484ceb9e9024113feebc7f94ef6c99e5e87ce",
         "dsh/tool-policy.mjs": "d0edca1a35b52ed7c7a6b7f46039e61984b9a6b0bd8e2f2d0cea9e2bf7a60526",
         "opencode/plugin.mjs": "9c37c879d92a3d148256afbaf4f16a1a06e08739ee21fdb21eeb652ff8484fc4",
+        "pi/tool-policy.js": "9f27309d14ec2d29dcca35ee7ea768d867525b66df87acfac525fde173f319cc",
+        "zcode/bridge.mjs": "f24a5511b19b67ca3628c51b93c225425f52485df499c62c7dfc54765b5ded4e",
+        "zcode/tool-policy.mjs": "173331237da1e409ac8fe44121dd8e8a16dfcd5eb67dc0ab3b3c417b4594e3b0"
+      },
+      "semantics": {
+        "codex": "fc6674f2363f47694f1c7cdf91af58c977b373a05effd1c2f9983f4b5c16f168",
+        "dsh": "b8ace542ef370c1ba2e3aac6ef2ce2e9c4de901f97f739199693f31a37dc83d0",
+        "mcode": "d4b195e102010da73de563e71d67ad9f371d9b4ad8376c647afe1df509951227",
+        "opencode": "45f056c6b83663ed8261c38854fcac71edf369c63ff3feb223c9e184871fd05a",
+        "pi": "5947cb763c550365b7e28f63c7b19c759c8a98a73a252e164b5010209eb210ae",
+        "zcode": "b6f1a71d535c371a8678923a36f863931941c44db5bf2033ff586876930ff6a6"
+      }
+    },
+    {
+      "assets": {
+        "acp/tool-policy.mjs": "eac474f967f5029fad1c4b0df48bacd95e7cfa5886ce102cbcb0a12bc0e3949d",
+        "docker/apparmor/devdesk-harness-v1.apparmor": "3af35216df62da5ff6bfbe54b47506b219f26ccc99c944d84b826d66870cdb2c",
+        "docker/seccomp/nested-v1.json": "59f1355dfae05a77e70c47612c5ff348e73eace00985ade538d87969290f3120",
+        "dsh/bwrap-runner.sh": "35eecd8907df486108828462f85484ceb9e9024113feebc7f94ef6c99e5e87ce",
+        "dsh/tool-policy.mjs": "d0edca1a35b52ed7c7a6b7f46039e61984b9a6b0bd8e2f2d0cea9e2bf7a60526",
+        "opencode/plugin.mjs": "9c37c879d92a3d148256afbaf4f16a1a06e08739ee21fdb21eeb652ff8484fc4",
         "pi/tool-policy.js": "ed92d35819bd046d9b8be0ca114ea55edc8cc059dc3619b9a3a54a5f79a8394f",
         "zcode/bridge.mjs": "f24a5511b19b67ca3628c51b93c225425f52485df499c62c7dfc54765b5ded4e",
         "zcode/tool-policy.mjs": "173331237da1e409ac8fe44121dd8e8a16dfcd5eb67dc0ab3b3c417b4594e3b0"

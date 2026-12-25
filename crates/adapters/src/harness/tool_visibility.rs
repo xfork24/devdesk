@@ -59,8 +59,11 @@ fn native(provider: HarnessProvider) -> &'static [(&'static str, Need)] {
             ("plugin_manager", Extra),
             ("exit_plan_mode", Extra),
         ],
+        // Its `find` downloads a program the image does not carry, so it is not offered.
         HarnessProvider::Pi => &[
             ("read", Read),
+            ("ls", Read),
+            ("grep", Read),
             ("bash", Shell),
             ("edit", Write),
             ("write", Write),
@@ -115,6 +118,11 @@ fn native(provider: HarnessProvider) -> &'static [(&'static str, Need)] {
             ("AskUserQuestion", Extra),
         ],
     }
+}
+
+/// Whether the Harness itself has a tool of this name.
+pub(super) fn is_native(provider: HarnessProvider, name: &str) -> bool {
+    native(provider).iter().any(|(tool, _)| *tool == name)
 }
 
 /// The DSH profile rows that register each tool. `tool-fs` is absent: it has a
@@ -254,7 +262,7 @@ impl ToolView {
         }
     }
 
-    /// Pi: an explicit allow list replaces the default of all four built-ins.
+    /// Pi: an explicit allow list replaces its default, which has no `ls` and `grep`.
     pub(super) fn pi_arguments(&self, bridged: &[Value]) -> Vec<String> {
         let names: Vec<&str> = self
             .allowed

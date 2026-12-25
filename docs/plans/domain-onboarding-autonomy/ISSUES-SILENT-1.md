@@ -170,8 +170,10 @@
 | N46 | 服务推进前在记录库的写锁里读取委托方项目库的票据，对方繁忙时锁被占用，最长 13 秒 | 一次 `storage_busy`，平台自己重试成功。已修 `9be3915b`：在锁外读取，写入前重新核对申请。`others_write_the_ledger_while_the_ticket_of_a_delegation_is_read`。真实流程尚未验证 |
 | N47 | 修复判据（留验脱敏场景）要由构建重新留验，交付复核只能写“未复核”。验收门只看交付复核的结论，把已达标的交付退回实施 | 实施、复核、构建、验收各多跑一次，已修 `42648aeb`：本候选的留验回执达标，这类判据就算通过；澄清类判据和反例不受影响。`a_repaired_scenario_is_settled_by_the_hold_out_run_of_this_candidate` |
 | N48 | 流程办结后，对话记录移入归档，行号从头开始。验收记录器仍从旧行号往后读 | 漏记至少 28 次请求，已修：`test_refusals_are_read_again_after_finished_work_left_the_store` |
-| N49 | 使用 Pi 的只读岗位只拿到 `read`，不能列目录，只能猜文件名。前两轮的“读不存在的文件”也是这个原因 | 本轮 25 次读取失败，不影响结果。**未修**：要改固定的权限策略资产，需单独做并复核安全 |
+| N49 | 使用 Pi 的只读岗位只拿到 `read`，不能列目录，只能猜文件名。前两轮的“读不存在的文件”也是这个原因 | 本轮 25 次读取失败，不影响结果。已修：平台给出 Pi 自带的 `ls` 和 `grep`，路径范围与 `read` 相同，权限配置没有放宽。不给 `find`，镜像里没有它依赖的 `fd`，它会联网下载。`the_pi_policy_lists_and_searches_only_what_may_be_read`，并在 Pi 1.6.0 镜像里断网实测。真实流程尚未验证 |
 | N50 | 契约写引擎编号 `ocr.local/1`，材料工具要的是配置名 `ocr.local`。写错时只报“OCR 配置不可用” | 一次拒绝，已修：报错写明要填配置名并列出可用的 |
+| N51 | 验收记录器把检查报告里的错误码当成平台拒绝。草稿缺字段时，平台返回的是检查结果，并不是拒绝 | 只影响统计：第三轮多算 9 次，第二轮多算 4 次。已修：`test_a_check_that_names_what_a_draft_still_lacks_is_no_refusal` |
+| N52 | 复核 N41 时发现：工具修订不支持渲染计划而拒绝时，没有说明什么都没做，发出调用的步骤会像 N41 一样卡住 | 没有发生过，已修：`only_a_call_without_receipt_or_announced_charge_left_nothing` |
 
 ## 证据还缺什么
 

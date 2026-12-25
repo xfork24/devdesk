@@ -257,6 +257,15 @@ class Recording(unittest.TestCase):
         accepted = {"accepted": True, "execution": {"failure": {"code": "blocked", "message": "上一轮的失败"}}}
         self.assertFalse(record.refused(json.dumps({"toolName": "t", "result": {"content": [{"text": json.dumps(accepted)}]}})))
 
+    def test_a_check_that_names_what_a_draft_still_lacks_is_no_refusal(self):
+        found = {"code": "schema_validation", "message": "缺少必填字段 contract"}
+        unfinished = {"structure_valid": False, "checks": [{"key": "domain_preflight_1", "status": "failed"}],
+                      "format_schema_error": found}
+        for body, refused in ((unfinished, False), (found, True)):
+            text = json.dumps({"toolName": "devdesk_spec_lint", "isError": False,
+                               "result": {"content": [{"text": json.dumps(body)}], "details": {"success": not refused}}})
+            self.assertEqual(record.refused(text), refused)
+
     def test_operator_commands_are_read_from_the_project_and_the_managers_are_not(self):
         with tempfile.TemporaryDirectory() as home:
             place = Path(home, "d/projects/p")
