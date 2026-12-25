@@ -895,6 +895,8 @@ try {
     .getByRole("button", { name: /Requirements Analysis/ })
     .first()
     .click();
+  // An entry opens for reading; its fields unlock with the edit button.
+  await page.getByRole("button", { name: "编辑 Skill", exact: true }).click();
   await page.getByLabel("名称", { exact: true }).fill("Software skill draft");
   await page.getByRole("button", { name: "领域管理", exact: true }).click();
   await sharedEntry(page, "基础组件").click();
