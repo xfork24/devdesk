@@ -80,7 +80,7 @@ fn row(app: &App, subject: &str) -> Result<Option<Value>> {
         meta.execution_mode == "live"
             && meta.workspace_definition.is_some()
             && json!(meta.workspace_definition) == g["destination"],
-        "项目运行方式或仓库目标已变化",
+        "项目运行方式或交付目标已变化",
     )?;
     require(
         actual["id"] == string(&g, "configuration")?

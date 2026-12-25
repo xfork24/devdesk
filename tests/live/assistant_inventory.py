@@ -1,4 +1,4 @@
-"""Reconcile a Pi assistant's actual search pages against independent live sources."""
+"""Reconcile actual Pi or DSH search pages against independent live sources."""
 
 import argparse
 import json
@@ -51,7 +51,47 @@ def expected(client, delivery, bundles):
     )
     if delivery:
         routes["work:delivery"] = "delivery"
-    return routes
+    layers = {
+        f"{kind}:{name}": info.get("layer", "L0")
+        for kind in ("rpc", "handlers")
+        for name, info in discovery[kind].items()
+    }
+    for ref in routes:
+        prefix = ref.split(":", 1)[0]
+        if prefix in ("domain", "workbench"):
+            layers[ref] = "L3"
+        elif prefix == "service":
+            layers[ref] = "L2"
+        else:
+            layers.setdefault(ref, "L1")
+    return {ref: (layers[ref], route) for ref, route in routes.items()}
+
+
+def collect(item, calls, results):
+    # Pi attaches the tool name to both events. DSH links its reply by call ID.
+    name = item.get("toolName", item.get("name"))
+    key = item.get("toolCallId", item.get("callId"))
+    if name in ("devdesk_capability_prepare", "devdesk_capability_execute"):
+        raise ValueError("Unexpected side effect in read-only inventory")
+    reply = item.get("message")
+    if reply:
+        key = reply["toolCallId"]
+        if key not in calls:
+            return
+    elif name != "devdesk_capability_search":
+        return
+    elif "args" in item or "arguments" in item:
+        if not key or key in calls:
+            raise ValueError("Missing or repeated search call ID")
+        calls[key] = item["args"] if "args" in item else json.loads(item["arguments"])
+        return
+    else:
+        reply = item.get("result")
+        if not reply:
+            return
+    if key in results or key not in calls or reply.get("isError", item.get("isError")):
+        raise ValueError("Unmatched, duplicate or failed search")
+    results[key] = json.loads(reply["content"][0]["text"])
 
 
 def verify(client, sid, tid, routes):
@@ -75,19 +115,7 @@ def verify(client, sid, tid, routes):
                 messages.append(event["content"])
             if event["turn_id"] != tid or event["kind"] != "tool":
                 continue
-            item = json.loads(event["content"])
-            if item.get("toolName") in (
-                "devdesk_capability_prepare",
-                "devdesk_capability_execute",
-            ):
-                raise ValueError("Unexpected side effect in read-only inventory")
-            if item.get("toolName") != "devdesk_capability_search":
-                continue
-            key = item["toolCallId"]
-            if item.get("args") is not None:
-                calls[key] = item["args"]
-            elif "result" in item and not item["isError"]:
-                results[key] = json.loads(item["result"]["content"][0]["text"])
+            collect(json.loads(event["content"]), calls, results)
         if page["next_cursor"] <= cursor or not page["events"]:
             break
         cursor = page["next_cursor"]
@@ -102,6 +130,12 @@ def verify(client, sid, tid, routes):
                 raise ValueError("Missing service in answer: " + service["id"])
     snapshot = None
     next_cursor = 0
+    if not calls or calls.keys() != results.keys():
+        raise ValueError("No complete search trace")
+    expected_counts = Counter(layer for layer, _ in routes.values())
+    groups = {layer: Counter() for layer in expected_counts}
+    for layer, route in routes.values():
+        groups[layer][route] += 1
     for call, arguments in calls.items():
         val = results[call]
         if arguments.get("layer") or arguments.get("query"):
@@ -112,26 +146,44 @@ def verify(client, sid, tid, routes):
             val["snapshot"] != snapshot or arguments.get("snapshot") != snapshot
         ):
             raise ValueError("Changed or unpinned snapshot")
+        if (
+            not val["snapshot"]
+            or val["by_layer"] != expected_counts
+            or val.get("routes_by_layer", groups) != groups
+            or val["internal"] != sum(g["delegation_only"] for g in groups.values())
+            or val["total"] != len(routes)
+            or len(rows) != next_cursor
+        ):
+            raise ValueError("Inconsistent page metadata")
         snapshot = val["snapshot"]
         rows.extend(val["items"])
         next_cursor = val["next_cursor"]
-    found = {i["reference"]: i["route"] for i in rows}
+    found = {i["reference"]: (i["layer"], i["route"]) for i in rows}
     mismatch = [k for k, v in routes.items() if found.get(k) != v]
     if (
         next_cursor is not None
         or len(found) != len(rows)
         or found.keys() != routes.keys()
         or mismatch
-        or len(rows) != val["total"]
+        or not snapshot
     ):
         raise ValueError(
             f"Incomplete inventory {len(rows)} rows, differences {mismatch}, unexpected {found.keys() - routes.keys()}"
         )
+    binding = page["session"]["runtime_binding"]["agent_configuration"]
+    if (
+        binding != page["current_runtime_binding"]["agent_configuration"]
+        or binding["agent_revision_id"] != page["session"]["agent"]
+    ):
+        raise ValueError("Session agent configuration changed")
     return {
         "snapshot": snapshot,
         "count": len(rows),
         "by_layer": Counter(i["layer"] for i in rows),
-        "by_route": Counter(found.values()),
+        "by_route": Counter(route for _, route in found.values()),
+        "agent": page["session"]["agent"],
+        "harness": binding["harness_revision_id"],
+        "model": binding["model_revision_id"],
         "elapsed_ms": turn["finished"] - turn["started"],
     }
 

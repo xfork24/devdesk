@@ -59,6 +59,82 @@ class Handoff(unittest.TestCase):
         with self.assertRaises(ValueError):
             ops.binding_epoch(api, "a")
 
+    def test_inspection_requires_original_bound_plan_and_live_identity(self):
+        with tempfile.TemporaryDirectory() as temp:
+            s = object.__new__(ops.Supervisor)
+            s.root = Path(temp)
+            folder = s.root / "bootstrap"
+            folder.mkdir()
+            plan = {"id": "bootstrap"}
+            ops.exclusive(folder / "plan.json", plan)
+            state = {
+                "status": "verified",
+                "successor": "new",
+                "pid": 2,
+                "web_digest": "w",
+                "binary": "b",
+            }
+            ops.exclusive(folder / "state.json", state)
+            s.probe = Mock(return_value=dict(state))
+            ops.exclusive(folder / "intent", {"approval": "other"})
+            with self.assertRaisesRegex(ValueError, "Unbound"):
+                s.inspect("bootstrap")
+            s.probe.assert_not_called()
+            ops.atomic(folder / "intent", {"approval": ops.fingerprint(plan)})
+            self.assertEqual(s.inspect("bootstrap"), state)
+            s.probe.assert_called_once_with(plan, False, historical=True)
+            s.probe.return_value["pid"] = 3
+            with self.assertRaisesRegex(ValueError, "Instance changed"):
+                s.inspect("bootstrap")
+
+    def test_degraded_successor_can_be_restored_but_never_another_instance(self):
+        with tempfile.TemporaryDirectory() as temp:
+            s = object.__new__(ops.Supervisor)
+            s.root = s.runtime = s.data = Path(temp)
+            s.port, s.r = 1, {}
+            folder = s.root / "bootstrap"
+            prev = folder / "previous"
+            (prev / "web").mkdir(parents=True)
+            (prev / "web/index.html").write_text("old")
+            (prev / "devdesk-host").write_text("old")
+            plan = {
+                "id": "bootstrap",
+                "recipe": ops.fingerprint(s.r),
+                "binary": {"sha256": "new"},
+                "previous": ops.digest(prev / "devdesk-host"),
+                "previous_web": ops.tree(prev / "web"),
+            }
+            approval = ops.fingerprint(plan)
+            ops.exclusive(folder / "plan.json", plan)
+            ops.exclusive(folder / "intent", {"approval": approval})
+            ops.exclusive(
+                folder / "state.json",
+                {
+                    "status": "verified",
+                    "successor": "second",
+                    "pid": 2,
+                    "binary": "new",
+                },
+            )
+            s.record, s.start, s.stop = Mock(), Mock(), Mock()
+            s.probe = Mock(return_value={"successor": "third"})
+            with (
+                patch.object(ops, "Api") as api,
+                patch.object(ops, "process", return_value=2),
+                patch.object(ops, "serving", return_value=2),
+            ):
+                caps = api.return_value.capabilities
+                caps.return_value = {"lifecycle": {"instance_id": "other"}}
+                with self.assertRaisesRegex(ValueError, "different instance"):
+                    s.restore("bootstrap", approval)
+                s.stop.assert_not_called()
+                s.record.assert_not_called()
+                caps.return_value = {"lifecycle": {"instance_id": "second"}}
+                s.restore("bootstrap", approval)
+            s.stop.assert_called_once_with(api.return_value, "second", 2)
+            s.start.assert_called_once_with(prev)
+            s.probe.assert_called_once_with(plan, True)
+
     def test_original_case_preserves_json_types(self):
         case = {"path": ["version"], "expected": 1}
         ops.check_case({"version": 1}, case)

@@ -100,7 +100,12 @@ pub(super) fn rows(app: &App, operator: &str) -> Result<Vec<Value>> {
 }
 
 pub(super) fn search(rows: &[Value], c: &CapabilityCall<'_>) -> Result<Value> {
-    let a = c.arguments;
+    let mut response = search_page(rows, c.arguments)?;
+    response["attachments"] = json!(c.materials);
+    Ok(response)
+}
+
+fn search_page(rows: &[Value], a: &Value) -> Result<Value> {
     let snapshot = hash(&rows);
     require(
         a.get("snapshot").is_none_or(|s| s == &snapshot),
@@ -123,13 +128,19 @@ pub(super) fn search(rows: &[Value], c: &CapabilityCall<'_>) -> Result<Value> {
         .collect();
     let total = matched.len();
     let mut counts = std::collections::BTreeMap::new();
+    let mut routes = std::collections::BTreeMap::new();
     for r in &matched {
-        *counts.entry(string(r, "layer")?).or_insert(0usize) += 1;
+        let layer = string(r, "layer")?;
+        *counts.entry(layer).or_insert(0usize) += 1;
+        let group = routes
+            .entry(layer)
+            .or_insert_with(std::collections::BTreeMap::new);
+        *group.entry(string(r, "route")?).or_insert(0usize) += 1;
     }
-    let internal = matched
-        .iter()
-        .filter(|r| r["route"] == "delegation_only")
-        .count();
+    let internal: usize = routes
+        .values()
+        .filter_map(|group| group.get("delegation_only"))
+        .sum();
     let page: Vec<_> = matched
         .into_iter()
         .skip(start)
@@ -137,9 +148,12 @@ pub(super) fn search(rows: &[Value], c: &CapabilityCall<'_>) -> Result<Value> {
         .map(summary)
         .collect();
     let next = start.saturating_add(page.len());
-    Ok(
-        json!({"snapshot":snapshot,"total":total,"by_layer":counts,"filter_hint":"按具体层级查询请传 layer。领域服务用 L2，宿主工具和材料用 L1，无需遍历其他层。","internal":internal,"items":page,"next_cursor":(next<total).then_some(next),"attachments":c.materials}),
-    )
+    Ok(json!({
+        "snapshot":snapshot,"total":total,"by_layer":counts,"routes_by_layer":routes,
+        "filter_hint":"按层查询请传 layer。领域服务看 L2，宿主工具和材料看 L1。",
+        "evidence_hint":"引用原始 reference、layer 和 route。仅 delegation_only 计入内部委托。名称相近的查询不代表同一操作。可受理、已执行和已部署分别核对；就绪诊断须有当前 describe 或执行回执依据。",
+        "internal":internal,"items":page,"next_cursor":(next<total).then_some(next)
+    }))
 }
 
 fn summary(r: &Value) -> Value {
@@ -155,4 +169,42 @@ fn summary(r: &Value) -> Value {
         row["published"] = r["service"]["published"].clone();
     }
     row
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn route_totals_are_scoped_to_the_filter_and_span_pages() {
+        let mut rows: Vec<_> = (0..24)
+            .map(|i| {
+                json!({
+                    "reference":format!("rpc:query.record{i}"),"layer":"L0","route":"inspect_only"
+                })
+            })
+            .collect();
+        rows.push(json!({"reference":"service:record@2","layer":"L2","route":"delegation_only"}));
+        rows.push(json!({"reference":"tool:record:3","layer":"L1","route":"extension"}));
+        let page = search_page(&rows, &json!({})).unwrap();
+        assert_eq!(page["next_cursor"], 24);
+        assert_eq!(page["internal"], 1);
+        assert_eq!(
+            page["routes_by_layer"],
+            json!({
+                "L0":{"inspect_only":24}, "L1":{"extension":1},"L2":{"delegation_only":1}
+            })
+        );
+        let args = json!({"cursor":24,"snapshot":page["snapshot"]});
+        let last = search_page(&rows, &args).unwrap();
+        assert_eq!(last["routes_by_layer"], page["routes_by_layer"]);
+        let filtered = search_page(&rows, &json!({"layer":"L0"})).unwrap();
+        assert_eq!(filtered["internal"], 0);
+        assert_eq!(
+            filtered["routes_by_layer"],
+            json!({"L0":{"inspect_only":24}})
+        );
+        rows[25]["route"] = json!("workflow_only");
+        assert!(search_page(&rows, &args).is_err());
+    }
 }

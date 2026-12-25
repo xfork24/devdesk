@@ -776,7 +776,7 @@ class Supervisor:
             child.wait(timeout=30)
         raise RuntimeError("Health check timeout")
 
-    def probe(self, plan, restore=False):
+    def probe(self, plan, restore=False, *, historical=False):
         path = self.root / plan["id"] / ("previous" if restore else "candidate")
         binary = plan["previous"] if restore else plan["binary"]["sha256"]
         pid = serving(self.runtime, self.port, self.data, binary)
@@ -801,11 +801,16 @@ class Supervisor:
                 "Missing assistant",
             )
             if plan["id"] != "bootstrap":
-                require(self.pin(plan["id"], api) == plan["source"], "Delivery changed")
-                require(
-                    read(self.queue / (plan["id"] + ".request")) == plan["request"],
-                    "Wrong request",
-                )
+                # Re-reading a completed receipt is not new release authority.
+                # Verify it against local ledgers even when GitHub is offline.
+                if historical:
+                    req, summary = self.check_request(api, plan["id"])
+                    revision = verify_delivery(self.g, req, summary)
+                else:
+                    revision = self.pin(plan["id"], api)
+                    req = read(self.queue / (plan["id"] + ".request"))
+                require(revision == plan["source"], "Delivery changed")
+                require(req == plan["request"], "Wrong request")
                 # The independent, operator-selected original case must still pass.
                 check_case(caps, self.r["acceptance"])
         return {
@@ -942,9 +947,19 @@ class Supervisor:
             }
         )
         if state["status"] in ("verified", "rolled_back"):
-            observed = self.probe(plan, state["status"] == "rolled_back")
             require(
-                state["successor"] == observed["successor"],
+                plan["id"] == operation
+                and read(folder / "intent")["approval"] == fingerprint(plan),
+                "Unbound handoff receipt",
+            )
+            observed = self.probe(
+                plan, state["status"] == "rolled_back", historical=True
+            )
+            require(
+                all(
+                    state[k] == observed[k]
+                    for k in ("successor", "binary", "web_digest", "pid")
+                ),
                 "Instance changed after handoff",
             )
         return state
@@ -983,9 +998,21 @@ class Supervisor:
         )
         if recorded.get("status") == "rolled_back":
             return self.inspect(operation)
+        require(
+            plan["id"] == operation and plan["recipe"] == fingerprint(self.r),
+            "Recipe mismatch",
+        )
         if recorded.get("status") == "verified":
-            self.inspect(operation)
-        require(plan["recipe"] == fingerprint(self.r), "Recipe mismatch")
+            # Restoring a degraded release must not require the failing business
+            # probe (or the remote forge) to be healthy. Bind the exact successor.
+            require(
+                recorded["binary"] == plan["binary"]["sha256"]
+                and recorded["pid"]
+                == serving(self.runtime, self.port, self.data, recorded["binary"])
+                and recorded["successor"]
+                == Api(self.port).capabilities()["lifecycle"]["instance_id"],
+                "Refuse to roll back a different instance",
+            )
         previous = folder / "previous"
         require(
             digest(previous / "devdesk-host") == plan["previous"]
@@ -999,7 +1026,13 @@ class Supervisor:
                     self.runtime, self.port, self.data, plan["binary"]["sha256"]
                 )
                 api = Api(self.port)
-                self.stop(api, api.capabilities()["lifecycle"]["instance_id"], pid)
+                instance = api.capabilities()["lifecycle"]["instance_id"]
+                if recorded.get("status") == "verified":
+                    require(
+                        instance == recorded["successor"] and pid == recorded["pid"],
+                        "Successor changed",
+                    )
+                self.stop(api, instance, pid)
             self.start(previous)
             result = self.probe(plan, True)
         except Exception as error:
