@@ -1648,6 +1648,49 @@ export function RoleConversation({
             lastCompleted &&
             !detail.active_turn &&
             renderReview?.(sessionId, lastCompleted, detail.session.agent)}
+          {global &&
+            !active &&
+            detail?.assistant_reviews?.map((item: Row) => (
+              <section
+                className="panel"
+                aria-label="Host 操作预览"
+                key={item.operation_id}
+              >
+                <h3>等待批准 · {item.reference}</h3>
+                <p>
+                  由 Host 保存，批准后将按以下参数执行。有效期至{" "}
+                  {new Date(item.expires).toLocaleTimeString()}。
+                </p>
+                <details open>
+                  <summary>目标、材料与参数</summary>
+                  <pre
+                    style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
+                  >
+                    {JSON.stringify(
+                      {
+                        operation_id: item.operation_id,
+                        revision: item.revision,
+                        request: item.review,
+                        materials: item.materials ?? undefined,
+                        dependencies: item.dependencies ?? undefined,
+                        drafts: item.drafts,
+                        release: item.release,
+                      },
+                      null,
+                      2,
+                    )}
+                  </pre>
+                </details>
+                <button
+                  type="button"
+                  disabled={!!input || busy || Date.now() >= item.expires}
+                  onClick={() => changeInput("/approve " + item.operation_id)}
+                >
+                  填入批准指令
+                </button>
+                <small> 发送后生效</small>
+              </section>
+            ))}
           <RoleExperience
             revision={lastCompleted?.id}
             key={`${global ? "global" : project.id}:${roleId}`}

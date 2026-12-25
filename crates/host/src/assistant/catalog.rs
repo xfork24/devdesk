@@ -125,14 +125,29 @@ pub(super) fn search(rows: &[Value], c: &CapabilityCall<'_>) -> Result<Value> {
         .iter()
         .filter(|r| r["route"] == "delegation_only")
         .count();
-    let page:Vec<_>=matched.into_iter().skip(start).take(24).map(|r|{
- let mut row=json!({"reference":r["reference"],"title":r["title"],"route":r["route"],"layer":r["layer"]});
- if let Some(desc)=r["description"].as_str(){row["description"]=json!(desc.chars().take(160).collect::<String>());}
- if r["layer"]=="L2"{row["modes"]=r["service"]["contract"]["modes"].clone();row["published"]=r["service"]["published"].clone();}
- row
- }).collect();
+    let page: Vec<_> = matched
+        .into_iter()
+        .skip(start)
+        .take(24)
+        .map(summary)
+        .collect();
     let next = start.saturating_add(page.len());
     Ok(
         json!({"snapshot":snapshot,"total":total,"internal":internal,"items":page,"next_cursor":(next<total).then_some(next),"attachments":c.materials}),
     )
+}
+
+fn summary(r: &Value) -> Value {
+    let mut row = json!({
+        "reference":r["reference"], "title":r["title"],
+        "route":r["route"], "layer":r["layer"]
+    });
+    if let Some(desc) = r["description"].as_str() {
+        row["description"] = json!(desc.chars().take(160).collect::<String>());
+    }
+    if r["layer"] == "L2" {
+        row["modes"] = r["service"]["contract"]["modes"].clone();
+        row["published"] = r["service"]["published"].clone();
+    }
+    row
 }

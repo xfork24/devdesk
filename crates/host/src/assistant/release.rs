@@ -37,12 +37,12 @@ pub(super) fn register(app: &App, rows: &mut Vec<Value>, operator: &str) -> Resu
         for (name, title, input) in [
             (
                 "source",
-                "读取授权 DevDesk 仓库源码",
+                "读取授权 DevDesk 源码快照",
                 "传空对象 {}，返回可修改文件。",
             ),
             (
                 "release",
-                "修改 DevDesk 仓库并申请试点部署",
+                "修改 DevDesk 源码并申请试点部署",
                 "input 传 path、before、after 三个字符串。将 path 中唯一出现的 before 替换为 after。只提交最小差异，提交之后须由外部评审并部署。",
             ),
         ] {
@@ -86,6 +86,7 @@ pub(super) fn prepare(app: &App, operator: &str, r: &Value, v: &mut Value) -> Re
     let g = checked(operator, r)?;
     if r["route"] == "release" {
         review(&g, &v["args"]["input"])?;
+        v["release"] = json!({"base":g["base"],"project":g["project"],"recipe":g["recipe"]});
         if g.get("drafts").is_some() {
             let target =
                 drafts::describe(app, &g)?.ok_or_else(|| err("stale", "受托研发项目已换版"))?;

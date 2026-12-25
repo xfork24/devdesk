@@ -17,5 +17,6 @@ test("工作与待办可在空领域打开全局助手并切换配置", async ({
   await expect(page.getByLabel("Agent能力")).toBeVisible();
   await open.click();
   await expect(select).toHaveCount(0);
-  expect(kernel).toBeTruthy();
+  const catalog = await kernel.rpc("query.domain.services");
+  expect(catalog.result?.domains).toEqual([]);
 });

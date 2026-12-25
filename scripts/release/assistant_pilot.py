@@ -99,6 +99,11 @@ class Request:
     def claim(self, repo, checkout, approved_digest):
         if self.status.exists():
             return json.loads(self.status.read_text())
+        marker = self.queue / (self.id + ".claim")
+        if marker.exists():
+            # The exclusive claim survived but the status write did not. Never
+            # make a second checkout or overwrite another supervisor's status.
+            return dict(id=self.id, status="needs_reconciliation", phase="claim")
         body = self.request.read_bytes()
         require(
             sha(body) == approved_digest,
@@ -133,7 +138,7 @@ class Request:
         original = git(repo, "show", base + ":" + name)
         require(original.count(before) == 1, "Ambiguous edit")
         # A disconnected caller can only inspect the existing claim.
-        with (self.queue / (self.id + ".claim")).open("x") as f:
+        with marker.open("x") as f:
             f.write(approved_digest)
             f.flush()
             os.fsync(f.fileno())
@@ -171,10 +176,13 @@ class Request:
         current = json.loads(self.status.read_text())
         if current["status"] != "implemented":
             return current
-        request = json.loads(self.request.read_text())
+        marker = self.queue / (self.id + ".handoff")
+        if marker.exists():
+            return dict(id=self.id, status="needs_reconciliation", phase="handoff")
+        raw = self.request.read_bytes()
+        request = json.loads(raw)
         require(
-            sha(self.request.read_bytes()) == current["digest"]
-            and commit == current["commit"],
+            sha(raw) == current["digest"] and commit == current["commit"],
             "Candidate drift",
         )
         grant = (self.queue / "grant.json").read_bytes()
@@ -183,13 +191,20 @@ class Request:
             and json.loads(grant)["expires"] > time.time() * 1000,
             "Expired authority",
         )
+        digest = sha(artifact.read_bytes())
         verify(artifact, commit)
+        require(sha(artifact.read_bytes()) == digest, "Artifact changed")
+        require(
+            (self.queue / "grant.json").read_bytes() == grant
+            and json.loads(grant)["expires"] > time.time() * 1000,
+            "Revoked authority",
+        )
         handoff = {
             "commit": commit,
-            "artifact": sha(artifact.read_bytes()),
+            "artifact": digest,
             "instance": instance,
         }
-        with (self.queue / (self.id + ".handoff")).open("x") as f:
+        with marker.open("x") as f:
             json.dump(handoff, f)
             f.flush()
             os.fsync(f.fileno())

@@ -296,6 +296,17 @@ impl Workspace {
                 && let Some(id) = params["id"].as_str()
             {
                 result["permission_status"] = self.permission_session_status(&e, id)?;
+                if let RequestOrigin::Operator(operator) = origin
+                    && operator.operator
+                    && operator.grant.is_none()
+                    && result["active_turn"].is_null()
+                {
+                    let reviews =
+                        crate::assistant::review_cards(&e, &operator.subject, id, &result)?;
+                    if !reviews.is_empty() {
+                        result["assistant_reviews"] = json!(reviews);
+                    }
+                }
             }
             return Ok(result);
         }

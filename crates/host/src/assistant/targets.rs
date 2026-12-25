@@ -71,9 +71,16 @@ pub(super) fn prepare(app: &App, c: &CapabilityCall<'_>, r: &Value, v: &mut Valu
     let a = c.arguments;
     let input = &a["input"];
     validate_materials(input, &c.materials)?;
+    if r["route"] == "delegation_only" {
+        return Err(err(
+            "permission_denied",
+            "内部服务只能由已绑定的上游流程发起，请查询上游操作进度",
+        ));
+    }
     if r["route"] != "submit" {
         require(
-            a.get("project_id").is_none_or(|id| id == GLOBAL)
+            a.get("project_id")
+                .is_none_or(|id| id == r.get("project").unwrap_or(&json!(GLOBAL)))
                 && a.get("mode").is_none_or(|mode| mode == "none"),
             "非领域服务请省略 project_id 和 mode，只传 reference 与 input",
         )?;
