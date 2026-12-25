@@ -78,6 +78,17 @@ impl peer_transport::PeerTransport for InProcess {
 
 impl Workspace {
     pub(crate) fn bind_peer_assignments(&self, app: &Arc<crate::App>) {
+        let weak = Arc::downgrade(app);
+        let directory = self
+            .adapters
+            .service::<ports::CapabilityDirectory>()
+            .expect("capability directory");
+        let _ = directory.0.set(Box::new(move |call| {
+            let app = weak
+                .upgrade()
+                .ok_or_else(|| err("blocked", "Host 已关闭"))?;
+            crate::assistant::invoke(&app, call)
+        }));
         let host = Arc::downgrade(app);
         let assignments = self
             .adapters
@@ -205,6 +216,7 @@ impl Workspace {
             adapters.with_service(Arc::new(routes))
         };
         let local = Arc::new(std::sync::OnceLock::new());
+        let adapters = adapters.with_service(Arc::new(ports::CapabilityDirectory::default()));
         let adapters = adapters.with_service(Arc::new(ports::MaterialDirectory::new(
             MaterialProjects(local.clone()),
         )));

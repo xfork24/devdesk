@@ -210,7 +210,7 @@ mod standards;
 mod workflow_driving;
 #[path = "workflow/execution/workflow_segments.rs"]
 mod workflow_segments;
-pub use agent_context::agent_context_tools;
+pub use agent_context::{agent_context_tools, discussion_handler};
 pub use agent_messages::is_agent_message_tool;
 pub use controllers::{control_tools, is_control_tool};
 pub use standards::{compare_work_standards, work_standard_choices, work_standard_selection};

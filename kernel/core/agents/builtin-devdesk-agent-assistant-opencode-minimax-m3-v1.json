@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "builtin-devdesk-agent-assistant-opencode-minimax-m3",
+  "revision": 1,
+  "name": "DevDesk Assistant · OpenCode · MiniMax M3",
+  "scope": "global",
+  "role_ref": "builtin-devdesk-role-assistant:1",
+  "capability_ref": "builtin-devdesk-capability-assistant-opencode-minimax-m3:1",
+  "data": {}
+}

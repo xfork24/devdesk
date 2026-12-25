@@ -98,6 +98,7 @@ pub(super) fn dynamic_tools(binding: &RuntimeBinding) -> Result<Vec<Value>> {
             let description = scoped
                 .as_ref()
                 .and_then(|s| s["description"].as_str())
+                .or(definition.description.as_deref())
                 .unwrap_or(&tool.name);
             dynamic.push(json!({"type":"function","name":definition.call_name(),"description":description,"inputSchema":schema}));
         }

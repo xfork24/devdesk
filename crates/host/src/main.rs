@@ -1,5 +1,6 @@
 //! HTTP assembly root: routing, auth and port wiring. No unsafe.
 #![forbid(unsafe_code)]
+mod assistant;
 mod composition;
 #[cfg(test)]
 #[path = "../../../tests/support/defaults.rs"]

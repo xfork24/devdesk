@@ -1,0 +1,30 @@
+{
+  "type": "tool",
+  "identity": "builtin-devdesk-tool-assistant-execute",
+  "revision": 1,
+  "name": "DevDesk · execute",
+  "scope": "global",
+  "data": {
+    "qualified_name": "capability.execute",
+    "description": "执行本轮已准备的获准操作。只传原 operation_id，不得另附参数。",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "operation_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "operation_id"
+      ],
+      "additionalProperties": false
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

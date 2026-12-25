@@ -1,0 +1,30 @@
+{
+  "type": "tool",
+  "identity": "builtin-devdesk-tool-assistant-describe",
+  "revision": 1,
+  "name": "DevDesk · describe",
+  "scope": "global",
+  "data": {
+    "qualified_name": "capability.describe",
+    "description": "读取指定能力的用途、契约、版本、调用条件和真实目标。",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "reference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "reference"
+      ],
+      "additionalProperties": false
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

@@ -45,7 +45,7 @@ impl Workspace {
         let mut running = vec![];
         for engine in engines {
             let project = engine.store.project_id();
-            if project.is_none() || engine.conversation_running()? == 0 {
+            if engine.conversation_running()? == 0 {
                 continue;
             }
             let mut after = None;
@@ -58,7 +58,7 @@ impl Workspace {
                     if !facts.worker_active {
                         continue;
                     }
-                    running.push(json!({"project_id":project,"session_id":facts.session.id,
+                    running.push(json!({"project_id":project.as_deref().unwrap_or(devdesk_domain::GLOBAL_DISCUSSION_NAMESPACE),"session_id":facts.session.id,
                         "turn_id":turn,
                         "waiting_for_person":facts.turn.status == TurnStatus::WaitingInteraction}));
                 }

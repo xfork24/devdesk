@@ -9,6 +9,21 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::Arc;
 
+/// The Host resolves live capabilities after the frozen context tool was authorized.
+pub struct CapabilityCall<'a> {
+    pub engine: &'a crate::Engine,
+    pub session: &'a Session,
+    pub operator: &'a str,
+    pub approval: Option<&'a str>,
+    pub turn: &'a str,
+    pub materials: Vec<devdesk_domain::MaterialRef>,
+    pub method: &'a str,
+    pub arguments: &'a Value,
+}
+pub type CapabilityHandler = dyn Fn(CapabilityCall<'_>) -> Result<Value> + Send + Sync;
+#[derive(Default)]
+pub struct CapabilityDirectory(pub std::sync::OnceLock<Box<CapabilityHandler>>);
+
 #[derive(Debug)]
 pub struct CredentialCandidate {
     pub reference: String,

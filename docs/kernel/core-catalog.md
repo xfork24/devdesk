@@ -1,6 +1,6 @@
 # 通用内核目录清单（`kernel/core/`）
 
-`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v22"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、167 条源定义**，包含 4 条兼容归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。
+`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v23"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、229 条源定义**，包含 4 条兼容归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。
 
 ## 1. 出厂默认选择（`defaults.json`）
 
@@ -16,26 +16,26 @@
 | `sandbox_permission_ref` | `builtin-permission-sandbox-full-access:2` | 默认 Sandbox 权限预设 |
 | `authoring.execution_budget` | `{ "max_turns": 8, "timeout_seconds": 300, "retry_limit": 5 }` | 默认执行轮次、单次超时（秒）与重试上限 |
 
-## 2. 分类总览（15 类 / 172 条）
+## 2. 分类总览（15 类 / 229 条）
 
 | 源分类（`type`） | 数量 | 用途概述 |
 |---|---:|---|
-| `role` | 1 | 管理员（当前修订） |
-| `skill` | 3 | Agent 自我改进、平台改进与问题诊断 Skill |
-| `spec` | 6 | 基础测试回执、问题诊断、目标交付文档、文件、归档及源码规范 |
+| `role` | 2 | 管理员与平台助手 |
+| `skill` | 5 | 平台发现、执行与恢复、 Agent 自我改进、平台改进与问题诊断 Skill |
+| `spec` | 7 | 平台操作、 基础测试回执、问题诊断、目标交付文档、文件、归档及源码规范 |
 | `standard` | 1 | 旧基础维护标准归档 |
 | `workflow` | 2 | 问题诊断流程，旧基础测试流程归档 |
 | `delivery_type` | 7 | 问题证据与诊断结论、基础测试回执、目标交付文档、文件、归档及源码 |
-| `capability` | 26 | 管理员、Agent 自我改进和问题诊断的能力装配 |
-| `agent` | 25 | 管理员的 24 种 Harness 和模型组合，另有一个问题诊断专用组合 |
+| `capability` | 50 | 平台助手、 管理员、Agent 自我改进和问题诊断的能力装配 |
+| `agent` | 49 | 平台助手与管理员各有 24 种 Harness 和模型组合，另有一个问题诊断专用组合 |
 | `model` | 8 | 内置预置模型定义 |
 | `harness` | 6 | 六种受管 Harness（最新修订） |
 | `sandbox` | 1 | 受管 Docker 沙箱镜像配方（最新修订） |
 | `model_provider` | 15 | 按 Harness 归属的模型服务路由 |
 | `model_catalog` | 5 | 非 Codex Harness 的固定模型目录 |
 | `permission_profile` | 4 | v2 不可变权限预设（Harness 2 条 + Sandbox 2 条，Full Access / Read-Only） |
-| `tool` | 62 | 6 条 `harness.native` 原生工具 + 56 条通用 `platform` 平台工具 |
-| **合计** | **172** | |
+| `tool` | 67 | 6 条 `harness.native` 原生工具 + 61 条通用 `platform` 平台工具 |
+| **合计** | **229** | |
 
 `builtin-capability-agent-improvement:2` 预置 Codex Harness、GPT‑6.3 Astra High、通用改进 Skill 及证据读取工具，声明支持 Workflow 和 Skill 改进。项目可给指定 Agent 绑定此定义或派生配置，再显式启用改进策略。 [自我改进 Capability 配置](../design/configuration.md#agent-自我改进-capability)
 
@@ -148,9 +148,9 @@ DSH v3 配方引用受版本控制的资产，执行用只读挂载中的规范�
 | `builtin-permission-sandbox-full-access:2` | Sandbox Full Access | `sandbox` | `filesystem: full_access`、`network: enabled` |
 | `builtin-permission-sandbox-read-only:1` | Sandbox Read-Only | `sandbox` | `filesystem: read_only`、`network: enabled` |
 
-## 9. 工具定义（`tool`，62 条）
+## 9. 工具定义（`tool`，67 条）
 
-`kernel/core/tools/` 发布 6 条 `harness.native` 占位工具和 56 条通用 `platform` 平台工具。各平台工具的输入参数与详细语义请参见[工具与原语参考](../design/reference/tools-and-primitives.md)。
+`kernel/core/tools/` 发布 6 条 `harness.native` 占位工具和 61 条通用 `platform` 平台工具。各平台工具的输入参数与详细语义请参见[工具与原语参考](../design/reference/tools-and-primitives.md)。
 
 ### 9.1 Harness 原生工具（`implementation: "harness.native"`，6 条）
 
@@ -163,7 +163,7 @@ DSH v3 配方引用受版本控制的资产，执行用只读挂载中的规范�
 | `builtin-tool-pi-native:2` | `pi.native` | `pi` |
 | `builtin-tool-zcode-native:2` | `zcode.native` | `zcode` |
 
-### 9.2 通用平台工具（`implementation: "platform"`，56 条）
+### 9.2 通用平台工具（`implementation: "platform"`，61 条）
 
 #### Agent 讨论与经验（3 条）
 

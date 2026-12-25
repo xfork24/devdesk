@@ -1,0 +1,118 @@
+//! A projection of current Host registrations. No persistent second registry.
+use super::*;
+use crate::material_processor::material_operations;
+use devdesk_core::domain_protocol::Capabilities;
+
+pub(super) fn items(v: &Value) -> impl Iterator<Item = &Value> {
+    v.as_array().into_iter().flatten()
+}
+
+pub(super) fn rows(app: &App, operator: &str) -> Result<Vec<Value>> {
+    let w = app.workspace()?;
+    let packages = w.domain_packages()?;
+    let overview = crate::domains::services_overview(&w, packages)?;
+    let mut rows = vec![];
+    for domain in items(&overview["domains"]) {
+        for service in items(&domain["services"]) {
+            let id = string(service, "id")?;
+            let internal = service["internal"] == true;
+            rows.push(json!({"reference":format!("service:{id}@{}",service["version"]),"layer":"L2","title":service["title"],"description":service["contract"]["description"],"domain":domain["domain"],"package":domain["package"]["digest"],"projects":domain["projects"],"service":service,"route":if internal {"delegation_only"} else {"submit"}}));
+        }
+        rows.push(json!({"reference":format!("domain:{}",domain["domain"].as_str().unwrap_or_default()),"layer":"L3","title":domain["domain"],"route":"workbench","projects":domain["projects"],"package":domain["package"]}));
+    }
+    let (_, discovery) = Capabilities::current_with_discovery();
+    let discovery = json!(discovery);
+    for kind in ["handlers", "rpc"] {
+        for (name, info) in discovery[kind].as_object().into_iter().flatten() {
+            rows.push(json!({"reference":format!("{kind}:{name}"),"layer":info["layer"].as_str().unwrap_or("L0"),"title":name,"route":"inspect_only","contract":info}));
+        }
+    }
+    let installed = packages.external_extensions()?;
+    for ext in devdesk_core::registered_platform_extensions() {
+        let Some(bundle) = ext.configuration_bundle() else {
+            continue;
+        };
+        let active = items(&installed["extensions"]).any(|e| {
+            e["id"] == ext.id()
+                && e["status"] == "active"
+                && e["review"]["signature"]["status"] == "trusted"
+        });
+        for record in bundle.entries.into_iter().filter(|r| r.r#type == "tool") {
+            let def: devdesk_domain::ToolDefinition =
+                serde_json::from_value(record.data.clone())
+                    .map_err(|e| err("invalid_contract", e.to_string()))?;
+            let handler = def.handler_id();
+            let semantics = &discovery["handlers"][handler];
+            let safe = active
+                && ext.execution_revision().is_some()
+                && def.implementation == "platform"
+                && def.runtime.is_none()
+                && def.capabilities.is_empty()
+                && semantics["read_only_agent_call"] == true
+                && semantics["requires_network"] == false
+                && semantics["requires_runtime_lease"] == false
+                && ext
+                    .descriptors()
+                    .iter()
+                    .any(|d| !d.privileged && d.handlers.iter().any(|h| h.name == handler));
+            rows.push(json!({"reference":format!("tool:{}",record.id),"layer":"L1","title":record.name,"description":def.description.as_deref().or_else(||def.input_schema["description"].as_str()),"route":if safe {"extension"}else{"workflow_only"},"handler":handler,"source":ext.id(),"revision":ext.execution_revision(),"tool":record.id,"contract":record.data,"semantics":semantics}));
+        }
+    }
+    let l1 = crate::domains::l1::catalog(false);
+    for group in items(&l1["extensions"]) {
+        rows.push(json!({"reference":format!("extension:{}",group["reference"].as_str().unwrap_or_default()),"layer":"L1","title":group["id"],"route":"inspect_only","contract":group}));
+    }
+    for service in items(&l1["materials"]["services"]) {
+        for op in items(&service["operations"]).filter_map(Value::as_str) {
+            let contract = material_operations::operation(op);
+            rows.push(json!({"reference":format!("material:{op}"),"layer":"L1","title":service["name"],"description":service["description"],"operation":op,"route":if contract["produces"].is_null() {"material"} else {"workflow_only"},"contract":contract,"tool":"builtin-tool-material-process:4","input":"参数对象。自动绑定本轮附件，不传 operation 或 command_id。识别前执行 material:ocr_options 查询可用方案，显式选择时传 ocr.profile 和 ocr.policy_revision。"}));
+        }
+    }
+    release::register(&mut rows, operator)?;
+    rows.sort_by_key(|r| {
+        (
+            matches!(r["route"].as_str(), Some("inspect_only" | "workflow_only")),
+            r["reference"].as_str().unwrap_or_default().to_owned(),
+        )
+    });
+    Ok(rows)
+}
+
+pub(super) fn search(rows: &[Value], c: &CapabilityCall<'_>) -> Result<Value> {
+    let a = c.arguments;
+    let snapshot = hash(&rows);
+    require(
+        a.get("snapshot").is_none_or(|s| s == &snapshot),
+        "目录已变化，请重新查询",
+    )?;
+    let query = a["query"].as_str().unwrap_or_default().to_lowercase();
+    let start = a["cursor"].as_u64().unwrap_or(0) as usize;
+    let matched: Vec<_> = rows
+        .iter()
+        .filter(|r| {
+            if a.get("layer").is_some_and(|l| l != &r["layer"]) {
+                return false;
+            }
+            if query.is_empty() {
+                return true;
+            }
+            let data = r.to_string().to_lowercase();
+            query.split_whitespace().any(|term| data.contains(term))
+        })
+        .collect();
+    let total = matched.len();
+    let internal = matched
+        .iter()
+        .filter(|r| r["route"] == "delegation_only")
+        .count();
+    let page:Vec<_>=matched.into_iter().skip(start).take(24).map(|r|{
+ let mut row=json!({"reference":r["reference"],"title":r["title"],"route":r["route"],"layer":r["layer"]});
+ if let Some(desc)=r["description"].as_str(){row["description"]=json!(desc.chars().take(160).collect::<String>());}
+ if r["layer"]=="L2"{row["modes"]=r["service"]["contract"]["modes"].clone();row["published"]=r["service"]["published"].clone();}
+ row
+ }).collect();
+    let next = start.saturating_add(page.len());
+    Ok(
+        json!({"snapshot":snapshot,"total":total,"internal":internal,"items":page,"next_cursor":(next<total).then_some(next),"attachments":c.materials}),
+    )
+}

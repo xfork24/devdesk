@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "builtin-devdesk-agent-assistant-dsh-deepseek-pro",
+  "revision": 1,
+  "name": "DevDesk Assistant · DSH · DeepSeek Pro",
+  "scope": "global",
+  "role_ref": "builtin-devdesk-role-assistant:1",
+  "capability_ref": "builtin-devdesk-capability-assistant-dsh-deepseek-pro:1",
+  "data": {}
+}

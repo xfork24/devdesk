@@ -1,15 +1,18 @@
 {
   "schema_version": 1,
-  "bundle_version": "core-v22",
+  "bundle_version": "core-v23",
   "usage_index": "reference-usage.json",
   "types": {
     "role": [
-      "roles/builtin-devdesk-role-administrator-v2.json"
+      "roles/builtin-devdesk-role-administrator-v2.json",
+      "roles/builtin-devdesk-role-assistant-v1.json"
     ],
     "skill": [
       "skills/builtin-skill-agent-improvement-v1.json",
       "skills/builtin-devdesk-skill-platform-improvement-v1.json",
-      "skills/builtin-skill-finding-diagnosis-v1.json"
+      "skills/builtin-skill-finding-diagnosis-v1.json",
+      "skills/builtin-devdesk-skill-assistant-v1.json",
+      "skills/builtin-devdesk-skill-assistant-execution-v1.json"
     ],
     "spec": [
       "specs/builtin-devdesk-spec-text-v1.json",
@@ -17,7 +20,8 @@
       "specs/builtin-devdesk-spec-archive-v1.json",
       "specs/builtin-devdesk-spec-source-v1.json",
       "archived/builtin-devdesk-spec-workflow-smoke-v1.json",
-      "specs/builtin-devdesk-spec-finding-diagnosis-v1.json"
+      "specs/builtin-devdesk-spec-finding-diagnosis-v1.json",
+      "specs/builtin-devdesk-spec-assistant-v1.json"
     ],
     "standard": [
       "archived/builtin-devdesk-standard-maintenance-v1.json"
@@ -61,7 +65,31 @@
       "capabilities/builtin-devdesk-capability-administrator-pi-minimax-m3-v1.json",
       "capabilities/builtin-devdesk-capability-administrator-pi-deepseek-pro-v1.json",
       "capabilities/builtin-devdesk-capability-administrator-pi-deepseek-flash-v1.json",
-      "capabilities/builtin-devdesk-capability-finding-diagnosis-codex-gpt-6-3-astra-v1.json"
+      "capabilities/builtin-devdesk-capability-finding-diagnosis-codex-gpt-6-3-astra-v1.json",
+      "capabilities/builtin-devdesk-capability-assistant-codex-gpt-6-3-astra-v1.json",
+      "capabilities/builtin-devdesk-capability-assistant-dsh-deepseek-flash-v1.json",
+      "capabilities/builtin-devdesk-capability-assistant-dsh-deepseek-pro-v1.json",
+      "capabilities/builtin-devdesk-capability-assistant-dsh-glm-5-3-flash-v1.json",
+      "capabilities/builtin-devdesk-capability-assistant-dsh-glm-5-3-v1.json",
+      "capabilities/builtin-devdesk-capability-assistant-dsh-minimax-m3-1-flash-v1.json",
+      "capabilities/builtin-devdesk-capability-assistant-dsh-minimax-m3-v1.json",
+      "capabilities/builtin-devdesk-capability-assistant-mcode-minimax-m3-1-flash-v1.json",
+      "capabilities/builtin-devdesk-capability-assistant-mcode-minimax-m3-v1.json",
+      "capabilities/builtin-devdesk-capability-assistant-opencode-deepseek-flash-v1.json",
+      "capabilities/builtin-devdesk-capability-assistant-opencode-deepseek-pro-v1.json",
+      "capabilities/builtin-devdesk-capability-assistant-opencode-glm-5-3-flash-v1.json",
+      "capabilities/builtin-devdesk-capability-assistant-opencode-glm-5-3-v1.json",
+      "capabilities/builtin-devdesk-capability-assistant-opencode-minimax-m3-1-flash-v1.json",
+      "capabilities/builtin-devdesk-capability-assistant-opencode-minimax-m3-v1.json",
+      "capabilities/builtin-devdesk-capability-assistant-pi-deepseek-flash-v1.json",
+      "capabilities/builtin-devdesk-capability-assistant-pi-deepseek-pro-v1.json",
+      "capabilities/builtin-devdesk-capability-assistant-pi-glm-5-3-flash-v1.json",
+      "capabilities/builtin-devdesk-capability-assistant-pi-glm-5-3-v1.json",
+      "capabilities/builtin-devdesk-capability-assistant-pi-minimax-m3-1-flash-v1.json",
+      "capabilities/builtin-devdesk-capability-assistant-pi-minimax-m3-v1.json",
+      "capabilities/builtin-devdesk-capability-assistant-zcode-glm-5-3-flash-v1.json",
+      "capabilities/builtin-devdesk-capability-assistant-zcode-glm-5-3-v1.json",
+      "capabilities/builtin-devdesk-capability-assistant-codex-gpt-6-2-sol-v1.json"
     ],
     "agent": [
       "agents/builtin-devdesk-agent-administrator-v3.json",
@@ -88,7 +116,31 @@
       "agents/builtin-devdesk-agent-administrator-pi-minimax-m3-v1.json",
       "agents/builtin-devdesk-agent-administrator-pi-deepseek-pro-v1.json",
       "agents/builtin-devdesk-agent-administrator-pi-deepseek-flash-v1.json",
-      "agents/builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra-v1.json"
+      "agents/builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra-v1.json",
+      "agents/builtin-devdesk-agent-assistant-codex-gpt-6-3-astra-v1.json",
+      "agents/builtin-devdesk-agent-assistant-dsh-deepseek-flash-v1.json",
+      "agents/builtin-devdesk-agent-assistant-dsh-deepseek-pro-v1.json",
+      "agents/builtin-devdesk-agent-assistant-dsh-glm-5-3-flash-v1.json",
+      "agents/builtin-devdesk-agent-assistant-dsh-glm-5-3-v1.json",
+      "agents/builtin-devdesk-agent-assistant-dsh-minimax-m3-1-flash-v1.json",
+      "agents/builtin-devdesk-agent-assistant-dsh-minimax-m3-v1.json",
+      "agents/builtin-devdesk-agent-assistant-mcode-minimax-m3-1-flash-v1.json",
+      "agents/builtin-devdesk-agent-assistant-mcode-minimax-m3-v1.json",
+      "agents/builtin-devdesk-agent-assistant-opencode-deepseek-flash-v1.json",
+      "agents/builtin-devdesk-agent-assistant-opencode-deepseek-pro-v1.json",
+      "agents/builtin-devdesk-agent-assistant-opencode-glm-5-3-flash-v1.json",
+      "agents/builtin-devdesk-agent-assistant-opencode-glm-5-3-v1.json",
+      "agents/builtin-devdesk-agent-assistant-opencode-minimax-m3-1-flash-v1.json",
+      "agents/builtin-devdesk-agent-assistant-opencode-minimax-m3-v1.json",
+      "agents/builtin-devdesk-agent-assistant-pi-deepseek-flash-v1.json",
+      "agents/builtin-devdesk-agent-assistant-pi-deepseek-pro-v1.json",
+      "agents/builtin-devdesk-agent-assistant-pi-glm-5-3-flash-v1.json",
+      "agents/builtin-devdesk-agent-assistant-pi-glm-5-3-v1.json",
+      "agents/builtin-devdesk-agent-assistant-pi-minimax-m3-1-flash-v1.json",
+      "agents/builtin-devdesk-agent-assistant-pi-minimax-m3-v1.json",
+      "agents/builtin-devdesk-agent-assistant-zcode-glm-5-3-flash-v1.json",
+      "agents/builtin-devdesk-agent-assistant-zcode-glm-5-3-v1.json",
+      "agents/builtin-devdesk-agent-assistant-codex-gpt-6-2-sol-v1.json"
     ],
     "model": [
       "models/builtin-model-gpt-6-3-astra-high-v1.json",
@@ -173,7 +225,12 @@
       "tools/builtin-tool-material-process-v4.json",
       "tools/builtin-tool-agent-experience-list-v1.json",
       "tools/builtin-tool-agent-experience-read-v1.json",
-      "tools/builtin-tool-workflow-spec-lint-v1.json"
+      "tools/builtin-tool-workflow-spec-lint-v1.json",
+      "tools/builtin-devdesk-tool-assistant-search-v1.json",
+      "tools/builtin-devdesk-tool-assistant-describe-v1.json",
+      "tools/builtin-devdesk-tool-assistant-prepare-v1.json",
+      "tools/builtin-devdesk-tool-assistant-execute-v1.json",
+      "tools/builtin-devdesk-tool-assistant-result-v1.json"
     ],
     "permission_profile": [
       "permissions/profiles/builtin-permission-harness-full-access-v2.json",

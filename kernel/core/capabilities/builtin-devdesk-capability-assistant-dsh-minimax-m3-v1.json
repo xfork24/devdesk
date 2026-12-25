@@ -1,0 +1,30 @@
+{
+  "type": "capability",
+  "identity": "builtin-devdesk-capability-assistant-dsh-minimax-m3",
+  "revision": 1,
+  "name": "DevDesk Assistant · DSH · MiniMax M3",
+  "scope": "global",
+  "harness_ref": "builtin-harness-dsh-multi-provider:3",
+  "model_ref": "builtin-model-minimax-m3:1",
+  "skills": [
+    "builtin-devdesk-skill-assistant:1",
+    "builtin-devdesk-skill-assistant-execution:1"
+  ],
+  "spec_refs": [
+    "builtin-devdesk-spec-assistant:1"
+  ],
+  "tools": [
+    "builtin-devdesk-tool-assistant-search:1",
+    "builtin-devdesk-tool-assistant-describe:1",
+    "builtin-devdesk-tool-assistant-prepare:1",
+    "builtin-devdesk-tool-assistant-execute:1",
+    "builtin-devdesk-tool-assistant-result:1",
+    "builtin-tool-configuration-catalog:2",
+    "builtin-tool-configuration-read:2",
+    "builtin-tool-spec-lint:2"
+  ],
+  "role_refs": [
+    "builtin-devdesk-role-assistant:1"
+  ],
+  "data": {}
+}

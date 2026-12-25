@@ -312,7 +312,19 @@ impl Engine {
                 value: self.store.encode_runtime_record(&workspace)?,
             });
         }
-        if c.payload.get("experience_refs").is_some() || c.payload.get("materials").is_some() {
+        let operator = (!formal
+            && session.scope == Some(SessionScope::Global)
+            && prepared.provenance.value["data"]["domain_frame"].is_null()
+            && prepared.provenance.value["data"]["operator"]["grant"].is_null()
+            && !prepared
+                .client
+                .starts_with(crate::agent_messages::CLIENT_PREFIX))
+        .then(|| prepared.provenance.value["data"]["operator"]["subject_id"].as_str())
+        .flatten();
+        if operator.is_some()
+            || c.payload.get("experience_refs").is_some()
+            || c.payload.get("materials").is_some()
+        {
             let (files, guards) = self.input_files(&c.payload, Some(&captured_session.id))?;
             require(
                 files.is_empty() || (!formal && c.payload["workflow_improvement"] != true),
@@ -326,7 +338,7 @@ impl Engine {
                 "讨论引用的经验与材料".into(),
                 1,
                 None,
-                json!({"session_id":sid,"experience_refs":prepared.references,"materials":files,"material_source":captured_session.id}),
+                json!({"session_id":sid,"experience_refs":prepared.references,"materials":files,"material_source":captured_session.id,"operator":operator,"approval":c.payload["input"].as_str().and_then(|s|s.trim().strip_prefix("/approve "))}),
                 true,
             );
             context.id = format!("conversation-context:{tid}");

@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "builtin-devdesk-agent-assistant-codex-gpt-6-3-astra",
+  "revision": 1,
+  "name": "DevDesk Assistant · Codex · GPT-6.3 Astra High",
+  "scope": "global",
+  "role_ref": "builtin-devdesk-role-assistant:1",
+  "capability_ref": "builtin-devdesk-capability-assistant-codex-gpt-6-3-astra:1",
+  "data": {}
+}

@@ -1,0 +1,45 @@
+{
+  "type": "tool",
+  "identity": "builtin-devdesk-tool-assistant-prepare",
+  "revision": 1,
+  "name": "DevDesk · prepare",
+  "scope": "global",
+  "data": {
+    "qualified_name": "capability.prepare",
+    "description": "预检准备一项操作。按 describe 的契约填写 input 对象；project_id 为已登记项目，mode 为服务交互模式。返回 operation_id。",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "reference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "input": {
+          "type": "object"
+        },
+        "mode": {
+          "enum": [
+            "none",
+            "interactive"
+          ]
+        }
+      },
+      "required": [
+        "reference",
+        "input"
+      ],
+      "additionalProperties": false
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

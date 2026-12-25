@@ -1,6 +1,10 @@
 {
   "about": "What every Harness/Model combination of a role must carry, at least at this revision. check-defaults.py enforces it on the newest revision of each combination and `catalog-cascade.py --cover` fills the gaps. It lives here because no Host reads it. Specialists share a role with the regular agents and carry a narrower set, so they are matched by identity and checked on their own. A platform tool named in a carried skill or in a workflow step's instructions must be held too; `not_its_call` lists tools a skill only describes another role using.",
   "roles": {
+    "builtin-devdesk-role-assistant": {
+      "skills": ["builtin-devdesk-skill-assistant:1", "builtin-devdesk-skill-assistant-execution:1"],
+      "tools": ["builtin-devdesk-tool-assistant-search:1", "builtin-devdesk-tool-assistant-describe:1", "builtin-devdesk-tool-assistant-prepare:1", "builtin-devdesk-tool-assistant-execute:1", "builtin-devdesk-tool-assistant-result:1"]
+    },
     "software-development.role-analyst": {
       "skills": ["software-development.skill-engineering-context:4", "software-development.skill-requirements-analysis:1", "software-development.skill-deliverable-validation:2"],
       "tools": ["builtin-tool-workflow-outputs-read:3", "builtin-tool-spec-lint:2", "builtin-tool-material-inspect:1"]

@@ -1,0 +1,10 @@
+{
+  "type": "skill",
+  "identity": "builtin-devdesk-skill-assistant-execution",
+  "revision": 1,
+  "name": "受理、核对与恢复",
+  "scope": "global",
+  "data": {
+    "body": "# 操作\n只问原理或是否可行时不执行变更。用户要求操作时，查找和阅读契约后，用 capability.prepare 传入准确的引用、目标和 JSON 对象 input，按返回的 operation_id 调用 capability.execute。缺少必要参数才询问。不要止步于给用户写操作步骤。材料仅以本轮不可变引用传递。涉及多个动作时明确上游输出和依赖，使用真实结果继续下游。内部依赖经上游服务或原主管执行。需审核的操作给出操作号和影响，等待用户单独发送 /approve 操作号。收到该指令就调用 capability.execute 传入指令中的原编号，核对服务时使用 capability.result。严禁自批。\n# 结果\n用 capability.result 按操作号核对结果。状态在途或待人决定时告知用户办理入口并结束本轮，不循环轮询。断线、超时先核对原操作。执行结果未知不重发。区分计划、已受理、已完成、已部署和已实测，给出实际产物、版本、请求号和未完成事项。"
+  }
+}

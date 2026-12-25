@@ -88,6 +88,12 @@ pub(super) fn tool_definitions(binding: &RuntimeBinding) -> Result<Vec<Value>> {
         integration
             .into_iter()
             .flat_map(|lock| lock.platform_tools.iter().chain(&lock.domain_tools))
+            .filter(|tool| {
+                !tool.decode::<ToolDefinition>().is_ok_and(|d| {
+                    d.implementation == "platform"
+                        && devdesk_core::discussion_handler(d.handler_id())
+                })
+            })
             .map(|tool| {
                 tool.decode::<ToolDefinition>()
                     .map(|definition| definition.call_name())

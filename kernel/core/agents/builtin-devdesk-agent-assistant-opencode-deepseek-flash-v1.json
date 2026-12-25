@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "builtin-devdesk-agent-assistant-opencode-deepseek-flash",
+  "revision": 1,
+  "name": "DevDesk Assistant · OpenCode · DeepSeek Flash",
+  "scope": "global",
+  "role_ref": "builtin-devdesk-role-assistant:1",
+  "capability_ref": "builtin-devdesk-capability-assistant-opencode-deepseek-flash:1",
+  "data": {}
+}

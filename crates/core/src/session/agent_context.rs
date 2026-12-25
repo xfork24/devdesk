@@ -14,6 +14,11 @@ pub fn agent_context_tools() -> Result<Vec<ToolDefinition>> {
 crate::handler_registrations! {
     /// The context protocol's reads; dispatched by [`Engine`]'s Agent context calls below.
     pub(crate) const HANDLERS = [
+        "capability.search" => HandlerContract::pure(&[ToolCategory::Agent]),
+        "capability.describe" => HandlerContract::pure(&[ToolCategory::Agent]),
+        "capability.prepare" => HandlerContract::project_write(&[ToolCategory::Agent]),
+        "capability.execute" => HandlerContract::project_write(&[ToolCategory::Agent]),
+        "capability.result" => HandlerContract::pure(&[ToolCategory::Agent]),
         "agent.experience.list" => HandlerContract::pure(&[ToolCategory::Agent]),
         "agent.experience.read" => HandlerContract::pure(&[ToolCategory::Agent]),
     ];
@@ -327,6 +332,11 @@ type ContextHandler = fn(&Engine, &ContextCall<'_>) -> Result<Value>;
 
 /// The handlers an Agent may call outside a workflow step, by handler id.
 const CONTEXT_HANDLERS: &[(&str, ContextHandler)] = &[
+    ("capability.search", capability),
+    ("capability.describe", capability),
+    ("capability.prepare", capability),
+    ("capability.execute", capability),
+    ("capability.result", capability),
     ("agent.message", context_agent_message),
     ("agent.experience.list", context_experience),
     ("agent.experience.read", context_experience),
@@ -342,11 +352,52 @@ const CONTEXT_HANDLERS: &[(&str, ContextHandler)] = &[
     ("configuration.usage", context_project_knowledge),
 ];
 
+pub fn discussion_handler(handler: &str) -> bool {
+    context_handler(handler).is_some()
+}
+
 fn context_handler(handler: &str) -> Option<ContextHandler> {
     CONTEXT_HANDLERS
         .iter()
         .find(|(id, _)| *id == handler)
         .map(|(_, run)| *run)
+}
+
+fn capability(engine: &Engine, c: &ContextCall<'_>) -> Result<Value> {
+    require(
+        c.session.scope == Some(SessionScope::Global) && engine.store.project_id().is_none(),
+        "仅限操作员的全局讨论",
+    )?;
+    let turn = text(c.invocation, "turn_id")?;
+    let row = crate::platform_facts::one(
+        engine.store.as_ref(),
+        "governance",
+        &format!("conversation-context:{turn}"),
+    )?;
+    let record = crate::platform_facts::restored(engine, &row)?;
+    require(
+        record.immutable && record.data["session_id"] == c.session.id,
+        "缺少原操作员输入",
+    )?;
+    let operator = text(&record.data, "operator")?;
+    let (materials, _) = engine.discussion_files(&turn, &c.session.id)?;
+    let directory = engine
+        .extension_service::<ports::CapabilityDirectory>()
+        .ok_or_else(|| err("unsupported", "未装配能力目录"))?;
+    let handler = directory
+        .0
+        .get()
+        .ok_or_else(|| err("unsupported", "能力目录尚未就绪"))?;
+    handler(ports::CapabilityCall {
+        engine,
+        session: c.session,
+        operator: &operator,
+        approval: record.data["approval"].as_str(),
+        turn: &turn,
+        materials,
+        method: c.handler,
+        arguments: c.arguments,
+    })
 }
 
 fn context_agent_message(engine: &Engine, c: &ContextCall<'_>) -> Result<Value> {

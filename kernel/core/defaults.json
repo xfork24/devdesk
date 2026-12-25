@@ -34,6 +34,7 @@
     ]
   },
   "role_agent_bindings": {
-    "builtin-devdesk-role-administrator:2": "builtin-devdesk-agent-administrator-pi-glm-5-3-flash:1"
+    "builtin-devdesk-role-administrator:2": "builtin-devdesk-agent-administrator-pi-glm-5-3-flash:1",
+    "builtin-devdesk-role-assistant:1": "builtin-devdesk-agent-assistant-pi-glm-5-3-flash:1"
   }
 }

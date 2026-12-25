@@ -3,7 +3,7 @@ use super::*;
 pub(crate) mod delegation;
 mod handoff;
 pub(crate) use handoff::acceptance::normalize as schema_shape;
-mod l1;
+pub(crate) mod l1;
 pub(crate) mod preflight;
 mod protocol;
 pub(crate) mod release;
@@ -1825,7 +1825,7 @@ mod package_modes_tests;
 /// Every enabled domain's services with their bound projects, named by the
 /// project's title where the Host still lists it. Operator-only (frames are
 /// refused in the sandbox); `scripts/domain/list-services.py` prints it.
-fn services_overview(
+pub(crate) fn services_overview(
     workspace: &Workspace,
     packages: &DomainPackages,
 ) -> devdesk_domain::Result<Value> {

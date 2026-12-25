@@ -1,0 +1,19 @@
+{
+  "type": "spec",
+  "identity": "builtin-devdesk-spec-assistant",
+  "revision": 1,
+  "name": "平台操作凭证",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "操作须与目标、契约版本及原用户意图一致。区分受理和完成，部署后核对实际运行版本。",
+    "checks": [
+      {
+        "key": "receipt",
+        "name": "核对操作",
+        "instructions": "给出可追踪的操作或请求号、结果证据、未决影响和下一步。",
+        "evidence_required": true
+      }
+    ]
+  }
+}

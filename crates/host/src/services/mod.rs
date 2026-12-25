@@ -331,6 +331,24 @@ pub(super) const BEARER_FORBIDDEN: &[&str] = &[
     "call_id",
     "method",
 ];
+/// Only the original operator may delegate a reviewed submission. Decisions remain on the service page.
+pub(crate) fn assistant(app: &App, subject: &str, method: &str, p: &Value) -> Result<Value> {
+    require(
+        matches!(
+            method,
+            "service.submit" | "service.get" | "service.describe"
+        ),
+        "未授权此服务操作",
+    )?;
+    dispatch(
+        app,
+        &Credential::Local(subject.to_owned(), false),
+        method,
+        p,
+        None,
+    )
+}
+
 fn dispatch(
     app: &App,
     auth: &Credential,
