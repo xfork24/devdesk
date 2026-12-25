@@ -109,7 +109,10 @@ pub(super) fn commit_once(
                     | "workflow_step_create"
                     | "workflow_header"
             ) {
-                if matches!(
+                // The read set was checked under this same IMMEDIATE transaction.
+                // Mixed writers advance native epochs, so their mirror can be stale.
+                // Other mirrors must still match, including changes by earlier triggers.
+                let native = matches!(
                     change.resource.kind.as_str(),
                     "session"
                         | "turn"
@@ -118,13 +121,22 @@ pub(super) fn commit_once(
                         | "project"
                         | "context"
                         | "proposal"
-                ) {
-                    // Mixed-writer metadata is aligned only after the authoritative
-                    // native epoch has been verified in this same SQL transaction.
-                    transaction.prepare_cached("INSERT INTO resource_versions(kind,resource_id,revision) VALUES(?1,?2,?3) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=excluded.revision").map_err(sqlite_error)?.execute(rusqlite::params![change.resource.kind,change.resource.id,expected]).map_err(sqlite_error)?;
-                }
-                transaction.prepare_cached("INSERT OR IGNORE INTO resource_versions(kind,resource_id,revision) VALUES(?1,?2,?3)").map_err(sqlite_error)?.execute(rusqlite::params![change.resource.kind,change.resource.id,expected]).map_err(sqlite_error)?;
-                let updated = transaction.prepare_cached("UPDATE resource_versions SET revision=revision+1 WHERE kind=?1 AND resource_id=?2 AND revision=?3").map_err(sqlite_error)?.execute(rusqlite::params![change.resource.kind,change.resource.id,expected]).map_err(sqlite_error)?;
+                );
+                let updated = transaction
+                    .prepare_cached(
+                        "INSERT INTO resource_versions(kind,resource_id,revision) VALUES(?1,?2,?3)
+                         ON CONFLICT(kind,resource_id) DO UPDATE SET revision=excluded.revision
+                         WHERE ?4 OR resource_versions.revision=?5",
+                    )
+                    .map_err(sqlite_error)?
+                    .execute(rusqlite::params![
+                        change.resource.kind,
+                        change.resource.id,
+                        expected + 1,
+                        native,
+                        expected
+                    ])
+                    .map_err(sqlite_error)?;
                 if updated != 1 {
                     return Err(err("revision_conflict", "提交时资源版本已变化"));
                 }

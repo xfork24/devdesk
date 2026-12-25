@@ -309,7 +309,35 @@ def run(args):
     stop = threading.Event()
     renew_stop = threading.Event()
     log = (output / 'server.log').open('w')
-    if args.scale or args.real_runtime:
+    if args.seed_cache:
+        if args.real_runtime or args.browser:
+            raise ValueError("Seed reuse only supports private W1 protocol runs")
+        seed = args.seed_cache.resolve()
+        spec = {"scale": args.scale, "projects": args.projects, "hot": args.hot_project, "steps": args.steps}
+        if seed.exists():
+            if not (seed/'.active-frontends-fixture').is_file() or seed.stat().st_mode & 0o077:
+                raise ValueError('Expected a private W1 fixture')
+            if json.loads((seed/'spec.json').read_text()) != spec:
+                raise ValueError('Mismatched W1 seed')
+        else:
+            cache = seed
+            seed = cache.with_name(cache.name + '.building-' + uuid.uuid4().hex)
+            seed.mkdir(parents=True, mode=0o700)
+            (seed/'.active-frontends-fixture').touch()
+            (seed/'dataset').mkdir()
+            with (seed/'seed.log').open('w') as log_file:
+                subprocess.run([str(binary), 'active_frontend_performance::active_frontend_server',
+                                '--exact', '--ignored', '--nocapture'], check=True, timeout=900,
+                               stdout=log_file, stderr=log_file, env={**environment,
+                               'DEVDESK_PERFORMANCE_PREPARE_ONLY':'1',
+                               'DEVDESK_ACTIVE_FRONTEND_DATASET':str(seed/'dataset')})
+            (seed/'spec.json').write_text(json.dumps(spec))
+            seed.rename(cache)
+            seed = cache
+        shutil.copytree(seed/'dataset', dataset, dirs_exist_ok=True)
+        shutil.copy2(seed/'performance-seed.json', output/'performance-seed.json')
+        environment['DEVDESK_PERFORMANCE_OPEN_SEED']='1'
+    elif args.scale or args.real_runtime:
         with (output / 'seed.log').open('w') as seed_log:
             seed_result = subprocess.run([str(binary), 'active_frontend_performance::active_frontend_server', '--exact', '--ignored', '--nocapture'], env={**environment, 'DEVDESK_PERFORMANCE_PREPARE_ONLY':'1'}, stdout=seed_log, stderr=seed_log, timeout=900)
         if seed_result.returncode: raise RuntimeError('Dataset factory failed; retained seed.log')
@@ -855,6 +883,7 @@ def run(args):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--seed-cache', type=Path, help='Dedicated private W1 seed shared by paired runs')
     parser.add_argument('--test-binary',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--clients',type=int,default=100,choices=[0,1,2,4,10,16,25,50,100])

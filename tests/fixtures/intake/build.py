@@ -22,9 +22,9 @@ def sdk(*args):
     subprocess.run(['node', SDK / 'cli/devdesk-domain.mjs', *args], check=True)
 
 
-def build(out, ui=False):
+def build(out, ui=False, *, domain=DOMAIN, customize=None):
     model = json.loads((HERE.parent / 'domain-models/intake-register.json').read_text())
-    model['domain'].update(id=DOMAIN, version='1.1.0' if ui else '1.0.0')
+    model['domain'].update(id=domain, version='1.1.0' if ui else '1.0.0')
     model['roles']['registrar'] = '接收来件，复核标题及分类，记录核实依据。'
     model['entities']['letter']['submissions']['register']['owner_relation'] = 'original'
     model['entities']['receipt']['relations'] = {'original': {'target': 'letter', 'min': 1, 'max': 1}}
@@ -41,12 +41,12 @@ def build(out, ui=False):
         sdk('compile-model', source, '--out', package)
         manifest = json.loads((package / 'domain.json').read_text())
         handlers = manifest['runtime']['handlers']
-        service = DOMAIN + '.register'
+        service = domain + '.register'
         handlers[service] = {}
-        handlers[DOMAIN + '.save'].update(core='domain.entities',
-                                         entities={'types': [DOMAIN + '.letter:1'], 'max_items': 200})
+        handlers[domain + '.save'].update(core='domain.entities',
+                                         entities={'types': [domain + '.letter:1'], 'max_items': 200})
         with (package / 'runtime/worker.mjs').open('a') as worker:
-            worker.write('\n' + (HERE / 'service.mjs').read_text())
+            worker.write('\n' + (HERE / 'service.mjs').read_text().replace(DOMAIN, domain))
         manifest['services'] = [{
             'id': service, 'title': '来件登记', 'version': 1, 'modes': ['none', 'interactive'],
             'input_schema': {'type': 'object', 'required': ['title'], 'additionalProperties': False,
@@ -55,6 +55,8 @@ def build(out, ui=False):
             'resources': {'draft': {'type': 'object', 'required': ['title'], 'additionalProperties': False,
                                     'properties': {'title': {'type': 'string', 'minLength': 1}}}},
         }]
+        if customize:
+            customize(package, manifest)
         if ui:
             add_ui(package, manifest)
         write(package / 'domain.json', manifest)
