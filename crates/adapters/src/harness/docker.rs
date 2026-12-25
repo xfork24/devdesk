@@ -688,7 +688,7 @@ impl DockerSandbox {
                     parent.display()
                 ),
                 "--entrypoint=/bin/sh".into(),
-                crate::domain_packages::worker::IMAGE.into(),
+                crate::domain_packages::worker::IMAGE_REFERENCE.into(),
                 "-c".into(),
                 "test -d \"$1\"".into(),
                 "devdesk-bind-refresh".into(),

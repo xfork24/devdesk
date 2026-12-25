@@ -2,8 +2,9 @@
 //!
 //! A person hands a finding over to the project that holds the source. There an enabled
 //! platform policy of that project turns it into one improvement request, whose delivery ends
-//! before anything is published. Merging, releasing and restarting stay with people. Once a person says the
-//! repair is in use, the observer watches the same place and closes or reopens the finding.
+//! before anything is published. Merging, releasing and restarting stay with people. Once a
+//! person says the repair is in use, the observer watches the same place and closes or reopens
+//! the finding.
 use super::{triage::Category, *};
 use std::collections::BTreeSet;
 
@@ -51,7 +52,7 @@ fn requirements(category: Category) -> Vec<&'static str> {
         "复现使用合成数据，不引用客户原件",
         "先写出在当前源码上失败的测试或检查，再修改",
         "不得修改问题观察、诊断、题库、权限和审批规则来消除信号",
-        "交付到分支为止，不合并、不发布、不重启",
+        "交付源码改动为止，不合并、不发布、不重启",
     ];
     if category == Category::Process {
         all.extend([

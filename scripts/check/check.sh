@@ -13,6 +13,7 @@ python3 tests/entrypoints/test_architecture_checker.py
 node scripts/check/check-web-boundaries.mjs
 python3 scripts/check/check-docs.py
 python3 tests/entrypoints/test_docs_checker.py
+node --test plugins/*/tests/*.test.mjs plugins/*/services/*/tests/*.test.mjs plugins/*/shared/*/tests/*.test.mjs sdk/domain/tests/*.test.mjs
 python3 tests/entrypoints/rpc_contract_inventory.py
 python3 tests/entrypoints/host_launcher.py
 python3 tests/entrypoints/test_trial_delivery.py

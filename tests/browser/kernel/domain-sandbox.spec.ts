@@ -722,7 +722,6 @@ test.describe("隔离讨论", () => {
       });
       await page.goto(`/?domain=${domain}&project_id=${created.result!.id}`);
       const frame = page.frameLocator("iframe.domain-sandbox-frame");
-      const sessions = replyFor("query.sessions");
       await page
         .locator("aside.sidebar")
         .getByRole("button", { name: "角色讨论", exact: true })
@@ -730,6 +729,14 @@ test.describe("隔离讨论", () => {
       await page
         .getByLabel("讨论范围")
         .selectOption(String(created.result!.id));
+      // The list of the scope left behind is cancelled, so its reply has no body.
+      const sessions = page.waitForResponse((response) => {
+        const call = operationCall(response.request());
+        return (
+          call?.method === "query.sessions" &&
+          call.params?.project_id === created.result!.id
+        );
+      });
       await frame.getByLabel("讨论角色", { exact: true }).selectOption(role);
       const list = await (await sessions).json();
       expect(list.error).toBeUndefined();

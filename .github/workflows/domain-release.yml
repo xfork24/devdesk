@@ -1,4 +1,4 @@
-name: domain release
+name: domain-release
 
 on:
   pull_request:

@@ -21,6 +21,10 @@ use std::{
 
 /// The image every handler runs in, pinned by digest.
 pub const IMAGE: &str = "sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f";
+/// The same image as Docker is asked for it. The classic image store resolves a
+/// registry digest only through its repository name, never by the bare digest.
+pub const IMAGE_REFERENCE: &str =
+    "node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f";
 /// The Node major of that image.
 pub const RUNTIME: &str = "node-24";
 /// The Host-side bound of one invocation after the worker is ready.
@@ -190,8 +194,7 @@ impl PooledWorker {
                     ),
                     "--entrypoint".into(),
                     "node".into(),
-                    // Docker's classic store resolves a registry digest through its repository name.
-                    format!("node@{IMAGE}"),
+                    IMAGE_REFERENCE.into(),
                     "/bootstrap.mjs".into(),
                     "/entry.mjs".into(),
                     "--serve".into(),
@@ -862,6 +865,11 @@ pub(super) fn invoke(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn docker_is_asked_for_the_pinned_image_by_its_repository() {
+        assert_eq!(IMAGE_REFERENCE, format!("node@{IMAGE}"));
+    }
 
     #[test]
     fn the_pool_keeps_one_idle_worker_per_execution_slot() {

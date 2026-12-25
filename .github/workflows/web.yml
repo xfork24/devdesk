@@ -19,7 +19,7 @@ permissions:
 jobs:
   check:
     name: Required Web
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -30,6 +30,9 @@ jobs:
           node-version: 24.22.0
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13.11"
       - run: npm --prefix web ci
       - run: npm --prefix web run lint
       - run: node scripts/check/check-web-boundaries.mjs
@@ -37,3 +40,11 @@ jobs:
       - run: npm --prefix web run format:check
       - run: npm --prefix web run build
       - run: node --test tests/entrypoints/ci_workflow_gate.mjs tests/entrypoints/intake_handlers.mjs tests/entrypoints/web_boundaries.mjs
+      # Some SDK cases run the material tools, and one reads a picture with a recognition engine.
+      - name: Install the material tools
+        run: |
+          python3 -m pip install -r scripts/check/requirements.txt -r sdk/domain/lib/materials/requirements.txt
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng poppler-utils
+      - name: Unit tests of the domain packages and the SDK
+        run: node --test plugins/*/tests/*.test.mjs plugins/*/services/*/tests/*.test.mjs plugins/*/shared/*/tests/*.test.mjs sdk/domain/tests/*.test.mjs

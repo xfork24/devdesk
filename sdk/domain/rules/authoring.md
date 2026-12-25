@@ -48,6 +48,8 @@ runtime/worker.mjs              可选：没有服务契约的扩展钩子；所
 - 开发提交前运行 `devdesk-domain ci .`。需要自行处理并重试 CAS 冲突时，写操作显式附带 `on_conflict: "receipt"`。recognize 一次可以传入本请求的全部图片和全部区域，数量不限，由平台分批调用识别引擎。所有图片共用同一份区域列表，不要按图片重复区域。结果 `materials` 按传入图片的顺序返回，每张图的 `regions` 按传入区域的顺序返回。识别引擎由 `service.json` 的 `ocr` 按先后顺序选择（`ocr.local/1` 即 GLM-OCR、`ocr.lighton/1`、`apple_vision`、`tesseract`），不写时为 GLM-OCR；处理器不能另选，平台也不会换用清单外的引擎。所选引擎都没有返回时由平台以技术失败结束本步骤，处理器不会收到空结果。
 - 使用 `state_get` 或 `state_put` 时，Host 在顶层提供服务范围内稳定的 `requester_id` 与受理时间 `created_at`（Unix 毫秒值）。校验跨请求操作人时比较原记录和当前请求的 `requester_id`。业务输入不能证明身份。测试夹具也可在顶层指定这两个字段。
 - `complete.files` 接收本请求已生成的文件 id 数组。用 `material` 效果生成的文件取 `receipt.output.file_id`。例如 `sheet_write` 传 `filename` 和 `document.sheets`，已有回执即可交付。处理器自产的文件先返回 `file` 效果，再取 `receipt.file_id`。
+- 识别区域按版面上的整个单元格或填写框划定，四边留出余量，不按样例文字的长短和位置划定。同一格的内容在别的材料上可能更长、更短或偏到一侧，按样例文字裁紧的区域会切掉字符。字段的校验（如枚举、数字格式、范围）不通过时按契约转人工或标记，不当作已确认的值。
+- `result` 里代表文件的字段（已签用例的预期写成 `$workbook` 或 `$sha256` 的字段）填该文件的 file_id，与 `complete.files` 中的相同，不填文件名。字段说明里写的文件名格式约束的是文件本身的名称。
 - `receipt` 是上一步 effect 的结果，按下面的字段读取，不要猜字段名。生成文件的操作另有 `output.file_id`：
   - `image_info`、`image_transform`：图片像素尺寸在 `size`，是 `[宽, 高]` 数组，已按方向校正。没有 `width`、`height`。
   - `recognize`：`materials[i].regions[j]` 含 `key`、`text`、`confidence`（可为 null）、`candidates`。图片尺寸在 `materials[i].image.size`。
