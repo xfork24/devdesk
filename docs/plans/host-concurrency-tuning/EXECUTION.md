@@ -46,4 +46,5 @@ python3 -B tests/performance/host_tuning_compare.py target/tuning-inputs target/
 - 私有进程启动验证通过。分别用 --data 和 --setup 重开后，项目池和 Worker 策略与保存的参数一致。W1 仅运行 PREPARE_ONLY，创建小型种子后复制另开，实际参数分别为托管预算 64、提交 1，以及预算 96、提交 4。未启动 W1 HTTP 负载。
 - 以新分支 Debug Host 逐个执行真实 Docker 包调用。三份测试包各提交一单并重放，长请求成功调用和采纳另一包的内部服务。账本有三条外部请求、一条内部请求，全部完成，结果标题、请求 ID 重放、数据库完整性与外键核验通过。串行功能数据不计为压力样本。
 - 12 月 25 日 23:22 本机 1 分钟平均负载达到 72.13，CPU 空闲为 0%。已终止本轮 Release 对照构建，没有终止其他会话的进程。23:25:53 到 23:27:58 六次采样的平均负载为 27.76–42.36，CPU 空闲为 0%–28%。此次未进入压测，配对样本数为零。没有用历史报告或功能用例时延补齐对照。
-- 本机工作树内留存 `target/compare/evidence/load.jsonl`、`target/compare/functional-final.log`、`target/compare/evidence/python.log`、`target/compare/seed-check/`、`target/compare/candidate/summary.json` 和 `target/compare/evidence/sha256.txt`。第二阶段未合入 main。
+- 本机工作树内留存 `target/compare/evidence/load.jsonl`、`target/compare/functional-final.log`、`target/compare/evidence/python.log`、`target/compare/seed-check/`、`target/compare/candidate/summary.json` 和 `target/compare/evidence/sha256.txt`。
+- 23:33 在同一测试制品上补全 Host 服务回归。154 项串行通过，另两项首次并发打开账本和写锁释放后接手测试单独串行通过，共 156 项，零失败。日志为 `target/compare/evidence/services-full.log` 和 `target/compare/evidence/services-locks.log`。
