@@ -24,7 +24,7 @@ pub(super) fn describe(app: &App, grant: &Value) -> Result<Option<Value>> {
       "reference":"work:drafts","route":"drafts","layer":"L1","domain":domain,
       "title":target["title"],"project":project,"type_ref":reference,
       "epoch":epoch,"package":def.package_digest,"revision":hash(grant),
-      "contract":"input.items 为按依赖顺序排列的 1 至 8 个对象，每项只有 title 和 initial_requirement。按顺序建立前置关联。只登记草稿，不启动工作或批准部署。",
+      "contract":"input.items 为按依赖顺序排列的 1 至 8 个对象，每项只有 title 和 initial_requirement。按顺序建立前置关联。针对单项服务需求，同一层的职责放在同一项中。L1 以前置的可复用操作为交付目标，不扩大为通用模型平台。L2 把领域包、服务、业务规则和验收写在同一项中。禁止增加未要求的功能或媒介。只登记草稿，不启动工作或批准部署。",
     })))
 }
 
