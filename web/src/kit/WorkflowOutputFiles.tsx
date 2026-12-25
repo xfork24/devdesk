@@ -1,19 +1,14 @@
 import { useDomain } from "../sdk/context";
 import type { MaterialRef } from "../sdk/materials";
 import type { Row } from "../sdk/rpc-types";
+import { ManagerFiles } from "./ManagerPage";
 import { MaterialDownload } from "./MaterialPicker";
 import { useReading } from "./reading-state";
 
 // Structured deliveries can embed result materials. Only offer a download for
 // a complete reference in this project. The transfer bridge rechecks the
 // authoritative metadata and hashes the received bytes before saving.
-export function OutputFiles({
-  projectId,
-  values,
-}: {
-  projectId: string;
-  values: unknown[];
-}) {
+function collectFiles(projectId: string, values: unknown[]): MaterialRef[] {
   const files = new Map<string, MaterialRef>();
   const pending = [...values];
   while (pending.length) {
@@ -40,17 +35,30 @@ export function OutputFiles({
       for (const item of Object.values(value)) pending.push(item);
     }
   }
-  if (!files.size) return null;
+  return [...files.values()];
+}
+
+/** The files one delivery carries, listed with its text. */
+export function OutputFiles({
+  projectId,
+  values,
+}: {
+  projectId: string;
+  values: unknown[];
+}) {
+  const files = collectFiles(projectId, values);
+  if (!files.length) return null;
   return (
     <section aria-label="输出产物" className="actions">
       <strong>输出产物</strong>
-      {Array.from(files.values(), (file) => (
+      {files.map((file) => (
         <MaterialDownload key={file.material_id} material={file} />
       ))}
     </section>
   );
 }
 
+/** The files a finished run delivered, as one part of the documents page. */
 export function WorkflowOutputFiles({ executionId }: { executionId: string }) {
   const { request, epoch, project, canRequest } = useDomain();
   const { value } = useReading(
@@ -76,5 +84,18 @@ export function WorkflowOutputFiles({ executionId }: { executionId: string }) {
         )
       : [],
   );
-  return <OutputFiles projectId={project.id} values={values} />;
+  const files = collectFiles(project.id, values);
+  if (!files.length) return null;
+  return (
+    <details className="wf-original-group">
+      <summary>输出产物</summary>
+      <ManagerFiles
+        files={files.map((file) => ({
+          id: file.material_id,
+          name: file.name,
+          actions: <MaterialDownload material={file} compact />,
+        }))}
+      />
+    </details>
+  );
 }

@@ -17,7 +17,10 @@ import { OrchestrationDiscussion } from "./OrchestrationDiscussion";
 import { WorkPager } from "./WorkPager";
 import { WorkflowInstanceView } from "./WorkflowInstanceView";
 import { WorkflowOutputFiles } from "./WorkflowOutputFiles";
-import { WorkflowSourceMaterials } from "./WorkflowSourceMaterials";
+import {
+  WorkflowServiceFiles,
+  WorkflowSourceMaterials,
+} from "./WorkflowSourceMaterials";
 import { workflowRecordStatus } from "./workflow-record-data";
 import { WorkflowReaderContent } from "./WorkflowReader";
 import {
@@ -488,6 +491,10 @@ export function WorkflowExecutionPages({
                   {current.data.status === "completed" && (
                     <WorkflowOutputFiles executionId={root} />
                   )}
+                  <WorkflowServiceFiles
+                    owner={owner}
+                    revision={current.revision}
+                  />
                   <WorkflowMaterials
                     key={reload}
                     projectId={project.id}

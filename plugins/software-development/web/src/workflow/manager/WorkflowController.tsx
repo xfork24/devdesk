@@ -24,7 +24,13 @@ import {
   navigateReading,
   ReadingLink,
 } from "@devdesk/web-kit";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { MarkdownPreview, RevisionSelect } from "@devdesk/web-kit";
 import { loadCatalog } from "@devdesk/web-kit";
@@ -39,6 +45,8 @@ type Props = {
   onRead?: (next: WorkflowCollaboration) => void;
   nested?: boolean;
   embedded?: boolean;
+  /** With `embedded`: what was settled before the decisions and replies, shown ahead of them. */
+  children?: ReactNode;
 };
 
 export type WorkflowCollaboration = {
@@ -64,6 +72,7 @@ export function WorkflowController({
   onRead,
   nested = false,
   embedded = false,
+  children,
 }: Props) {
   const [localData, setData] = useState<Row>();
   const candidate = shared?.data || localData;
@@ -786,7 +795,53 @@ export function WorkflowController({
       ))}
     </>
   );
-  return (
+  const hasHistory = !nested && !workspaceOnly && !!rootId && !!data;
+  const hasLog = !!data?.messages?.length;
+  const records = (
+    <>
+      {hasHistory && (
+        <ManagerDecisionHistory
+          key={JSON.stringify([projectId, rootId])}
+          request={request}
+          projectId={projectId}
+          rootId={rootId}
+          ownerId={instance.data.owner_id}
+          revision={data.cursor}
+        />
+      )}
+      {hasLog && (
+        <ManagerDisclosure className="sd-manager-disclosure sd-manager-log">
+          <summary>
+            <strong>团队主管日志</strong>
+            <span>{displayText(data.messages.length)} 条</span>
+          </summary>
+          <div className="sd-manager-disclosure-body">
+            {data.messages
+              .slice()
+              .reverse()
+              .map((m: ManagerMessage) => (
+                <div key={m.id} className="notice">
+                  <MarkdownPreview
+                    text={m.content_excerpt + (m.truncated ? "…" : "")}
+                  />
+                  {m.truncated && (
+                    <DiscussionLink
+                      projectId={projectId}
+                      ownerId={controller?.owner_id || instance.data.owner_id}
+                      sessionId={m.session_id}
+                      turnId={m.turn_id}
+                    >
+                      查看完整日志
+                    </DiscussionLink>
+                  )}
+                </div>
+              ))}
+          </div>
+        </ManagerDisclosure>
+      )}
+    </>
+  );
+  const panel = (
     <section
       aria-label={displayText(
         workspaceOnly ? "团队主管工作台" : "团队主管协作",
@@ -1327,46 +1382,19 @@ export function WorkflowController({
             </div>
           </form>
         )}
-      {!nested && !workspaceOnly && rootId && data && (
-        <ManagerDecisionHistory
-          key={JSON.stringify([projectId, rootId])}
-          request={request}
-          projectId={projectId}
-          rootId={rootId}
-          ownerId={instance.data.owner_id}
-          revision={data.cursor}
-        />
-      )}
-      {!!data?.messages?.length && (
-        <ManagerDisclosure className="sd-manager-disclosure sd-manager-log">
-          <summary>
-            <strong>团队主管日志</strong>
-            <span>{displayText(data.messages.length)} 条</span>
-          </summary>
-          <div className="sd-manager-disclosure-body">
-            {data.messages
-              .slice()
-              .reverse()
-              .map((m: ManagerMessage) => (
-                <div key={m.id} className="notice">
-                  <MarkdownPreview
-                    text={m.content_excerpt + (m.truncated ? "…" : "")}
-                  />
-                  {m.truncated && (
-                    <DiscussionLink
-                      projectId={projectId}
-                      ownerId={controller?.owner_id || instance.data.owner_id}
-                      sessionId={m.session_id}
-                      turnId={m.turn_id}
-                    >
-                      查看完整日志
-                    </DiscussionLink>
-                  )}
-                </div>
-              ))}
-          </div>
-        </ManagerDisclosure>
-      )}
+      {!embedded && records}
     </section>
+  );
+  if (!embedded) return panel;
+  return (
+    <>
+      {panel}
+      {(children || hasHistory || hasLog) && (
+        <section className="sd-manager-more-records" aria-label="过程记录">
+          {children}
+          {records}
+        </section>
+      )}
+    </>
   );
 }

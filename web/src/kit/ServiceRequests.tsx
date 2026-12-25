@@ -1,6 +1,8 @@
 import { ServiceDecision, ServiceProgress } from "./ServiceDecision";
 import { RecordsReview, ResultView } from "./ServiceViews";
+import { ServiceFiles } from "./ServiceFiles";
 import {
+  deliveredFiles,
   recordsReview,
   resultLayout,
   serviceFileLabel,
@@ -8,7 +10,6 @@ import {
 } from "./service-view-data";
 import { useEffect, useState, type ReactNode } from "react";
 import {
-  ManagerFiles,
   ManagerSection,
   ManagerSummary,
   ManagerTodo,
@@ -42,10 +43,13 @@ type Props = {
   service: string;
   version: number;
   title?: string;
-  /** Show this one request as a page of its own: its to-do, its deliveries, the rest folded. */
+  /** Show this one request as a page of its own: its to-do first, then the folded rest. */
   selectedRequest?: string;
-  /** With `selectedRequest`: nothing else on the page says what was submitted and where it stands. */
+  /** With `selectedRequest`: nothing else says what was submitted, where it stands and what
+   * came back. Without it the files are read on the documents page of the work. */
   showSubmission?: boolean;
+  /** With `selectedRequest`: the page's own entries, between the to-do and the request's record. */
+  children?: ReactNode;
   /** Start expanded, for a page whose purpose is these requests. */
   initiallyOpen?: boolean;
   onOpen?: (id: string) => void;
@@ -70,6 +74,7 @@ export function ServiceRequests({
   title = "服务请求与交付",
   selectedRequest,
   showSubmission,
+  children,
   initiallyOpen,
   contract,
   renderSlot,
@@ -339,35 +344,28 @@ export function ServiceRequests({
       acknowledge,
     };
   }
-  /** One request as a page: the to-do first, then the deliveries, then the folded rest. */
+  /** One request as a page: the to-do first, then what was done, then the request's record. */
   function focused(item?: Row) {
-    if (!item)
-      return offline ? (
-        <p role="alert">{offline}</p>
-      ) : (
-        <p role="status">正在读取办理进度…</p>
-      );
-    const { id, prompt, delivered, work, cancelling, fetchFile, acknowledge } =
-      parts(item);
-    const held = Boolean(item.progress?.held?.length);
-    const submitted: Row[] = (item.files ?? []).filter(
-      (file: Row) => file.kind !== "final",
-    );
-    const label = (file: Row) => serviceFileLabel(item.files, file);
-    const download = (file: Row) => (
-      <button
-        type="button"
-        disabled={busy}
-        aria-label={`下载 ${label(file)}`}
-        onClick={() => fetchFile(file)}
-      >
-        下载
-      </button>
-    );
     return (
       <div className="manager-request" role="group" aria-label={title}>
         {offline && <p role="alert">{offline}</p>}
         {failure && <p role="alert">{failure}</p>}
+        {item
+          ? requestHead(item)
+          : !offline && <p role="status">正在读取办理进度…</p>}
+        {children}
+        {item && requestRecord(item)}
+      </div>
+    );
+  }
+  function requestHead(item: Row) {
+    const { id, prompt, work } = parts(item);
+    const submitted: Row[] = (item.files ?? []).filter(
+      (file: Row) => file.kind !== "final",
+    );
+    const delivered = deliveredFiles(item);
+    return (
+      <>
         {showSubmission && (
           <ManagerSummary
             label="办理状态"
@@ -401,68 +399,63 @@ export function ServiceRequests({
           </p>
         )}
         {prompt ? <ManagerTodo>{work}</ManagerTodo> : work}
-        {delivered.length > 0 && (
-          <ManagerSection
-            title="交付文件"
-            note={`${delivered.length} 份`}
-            open={item.status === "completed"}
-          >
-            <ManagerFiles
-              files={delivered.map((file) => ({
-                id: file.file_id,
-                name: label(file),
-                actions: (
-                  <>
-                    {download(file)}
-                    {item.acknowledged?.[file.file_id] ? (
-                      <span className="muted">已签收</span>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        aria-label={`签收 ${label(file)}`}
-                        title="可选，仅记录已收到文件"
-                        onClick={() => acknowledge(file)}
-                      >
-                        签收
-                      </button>
-                    )}
-                  </>
-                ),
-              }))}
-            />
-            {delivered.length > 1 && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void downloadAll(id, delivered)}
+        {showSubmission && (
+          <>
+            {submitted.length > 0 && (
+              <ManagerSection
+                title="提交的材料"
+                note={`${submitted.length} 份`}
               >
-                下载全部（{delivered.length}）
-              </button>
+                <ServiceFiles
+                  item={item}
+                  files={submitted}
+                  busy={busy}
+                  act={(method, payload) => act(method, id, payload)}
+                />
+              </ManagerSection>
             )}
-          </ManagerSection>
+            {delivered.files.length > 0 && (
+              <ManagerSection
+                title={delivered.title}
+                note={`${delivered.files.length} 份`}
+                open={item.status === "completed"}
+              >
+                <ServiceFiles
+                  item={item}
+                  files={delivered.files}
+                  busy={busy}
+                  act={(method, payload) => act(method, id, payload)}
+                  signable
+                />
+                {delivered.files.length > 1 && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void downloadAll(id, delivered.files)}
+                  >
+                    下载全部（{delivered.files.length}）
+                  </button>
+                )}
+              </ManagerSection>
+            )}
+          </>
         )}
-        {showSubmission && submitted.length > 0 && (
-          <ManagerSection title="提交的材料" note={`${submitted.length} 份`}>
-            <ManagerFiles
-              files={submitted.map((file) => ({
-                id: file.file_id,
-                name: label(file),
-                actions: download(file),
-              }))}
-            />
-          </ManagerSection>
-        )}
-        <ManagerSection
-          title="办理记录"
-          note={held && "有条件未满足"}
-          open={held}
-        >
-          <p className="muted">请求编号 {id}</p>
-          <ServiceProgress item={item} />
-          <div className="actions">{cancelling}</div>
-        </ManagerSection>
-      </div>
+      </>
+    );
+  }
+  function requestRecord(item: Row) {
+    const { id, cancelling } = parts(item);
+    const held = Boolean(item.progress?.held?.length);
+    return (
+      <ManagerSection
+        title="办理记录"
+        note={held && "有条件未满足"}
+        open={held}
+      >
+        <p className="muted">请求编号 {id}</p>
+        <ServiceProgress item={item} />
+        <div className="actions">{cancelling}</div>
+      </ManagerSection>
     );
   }
   if (selectedRequest) return focused(items[0]);

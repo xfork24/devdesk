@@ -14,6 +14,7 @@ import type { MaterialRef } from "../sdk/materials";
 import { standaloneRequest } from "../sdk/workbench-request";
 import { WorkPager } from "./WorkPager";
 import { MaterialPicker } from "./MaterialPicker";
+import "./manager-page.css";
 
 const labels: Record<string, string> = {
   offered: "已提出",
@@ -526,11 +527,15 @@ export function WorkflowDelegations({
   if (questionsOnly) return root ? panel : null;
   return (
     <details
-      className="workflow-delegations"
+      // Within the page of one matter it is a part like the others around it.
+      className={`workflow-delegations${root ? " manager-section" : ""}`}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary>跨项目委托与待办</summary>
-      {open && panel}
+      <summary>
+        <strong>跨项目委托与待办</strong>
+      </summary>
+      {open &&
+        (root ? <div className="manager-section-body">{panel}</div> : panel)}
     </details>
   );
 }

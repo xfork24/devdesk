@@ -41,7 +41,7 @@
 | `DomainWorkspace.tsx`、`WorkflowExecutionPages.tsx` | 按页面声明与 RPC 权限装配工作台、当前工作选择、详情和跳转 |
 | `WorkflowNavigation.tsx` | 工作选择器和页签导航 |
 | `WorkflowReadingPane.tsx`、`useRetainedReading.ts` | 左侧目录、右侧正文及阅读状态 |
-| `WorkflowMaterials.tsx`、`WorkflowSourceMaterials.tsx` | 材料目录、来源与正文阅读 |
+| `WorkflowMaterials.tsx`、`WorkflowSourceMaterials.tsx` | 材料目录、来源与正文阅读，服务返回的文件或交接回执（`ServiceFiles.tsx`） |
 | `WorkflowExecutionDirectory.tsx`、`WorkflowControllerRecords.tsx`、`workflow-record-data.ts` | 按阶段和角色组织执行记录，定位主管轮次和执行回执 |
 | `WorkflowManager.tsx` | 声明式 Workflow 编辑、草稿保存/升级/删除、依赖图校验、发布与停用 |
 | `WorkflowInstanceView.tsx` | 工作流实例完整运行视图：阶段进度、步骤列表、执行回执、人工确认/拒绝、人工补充输入、异常核对与返工操作 |
@@ -55,7 +55,7 @@
 | `InteractionQuestions.tsx` | 渲染 Agent 发起的结构化交互提问列表并收集回答 |
 | `DecisionOpinion.tsx`、`decision-author.ts` | 展示验收意见与决定作者，收集批准、退回等决定 |
 | `ServiceWorkbench.tsx`、`ServiceRequests.tsx`、`ServiceViews.tsx` | 平台提供的领域服务页面、服务请求列表与结果展示 |
-| `ManagerPage.tsx` | 各领域包「团队主管」页共用的版式：`ManagerSummary`（一句话状态、阶段或进度）、`ManagerTodo`（只有人能办的事）、`ManagerSection`（收起的一节，标题旁写明内容）、`ManagerFiles`（一行一个文件）。每页先状态、再待办，其余默认收起。`ServiceRequests` 指定 `selectedRequest` 时使用同一版式 |
+| `ManagerPage.tsx` | 各领域包「团队主管」页共用的版式：`ManagerSummary`（一句话状态、阶段或进度）、`ManagerTodo`（只有人能办的事）、`ManagerSection`（收起的一节，标题旁写明内容）、`ManagerFiles`（一行一个文件）。每页先状态、再待办，其余按时间先后排列、默认收起，「材料」和「执行记录」页已有的内容只给链接。`ServiceRequests` 指定 `selectedRequest` 时使用同一版式，页面自己的条目作为子元素放在待办和「办理记录」之间 |
 | `service-call/` | 契约驱动的服务调用：Schema 解析（`schema-shape.ts`）、草稿与校验（`draft.ts`）、输入形态注册表（`input-kinds.tsx`）、文件（`files.ts`、`file-input.tsx`）、代码示例（`examples.ts`）与技术规范（`ServiceSpec.tsx`） |
 | `WorkflowDelegations.tsx` | 工作流委托的查看与处理 |
 | `ProjectOperations.tsx` | 「工作与待办」页面与项目工作列表 |

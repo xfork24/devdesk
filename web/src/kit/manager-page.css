@@ -182,7 +182,7 @@
 .manager-section > summary {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   padding: 13px 18px;
   cursor: pointer;
   list-style: none;
@@ -190,19 +190,15 @@
 .manager-section > summary::-webkit-details-marker {
   display: none;
 }
-.manager-section > summary::after {
+/* The triangle the browser draws on a plain summary, which a flex summary loses. */
+.manager-section > summary::before {
   content: "";
   flex: none;
-  width: 7px;
-  height: 7px;
-  margin-inline: 2px;
-  border: solid var(--devdesk-text-faint);
-  border-width: 0 2px 2px 0;
-  transform: rotate(45deg);
-  transition: transform 0.15s;
+  border-block: 5px solid transparent;
+  border-inline-start: 9px solid currentColor;
 }
-.manager-section[open] > summary::after {
-  transform: rotate(225deg);
+.manager-section[open] > summary::before {
+  transform: rotate(90deg);
 }
 .manager-section > summary > span {
   flex: 1;
@@ -281,10 +277,5 @@
   }
   .manager-section > summary {
     flex-wrap: wrap;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .manager-section > summary::after {
-    transition: none;
   }
 }

@@ -21,6 +21,22 @@ export function serviceFileLabel(files: Row[], file: Row): string {
   return `${stage}${number} · ${file.name}`;
 }
 
+/** What to call the files a service returned. Files its result lists only as evidence are a
+ * receipt for the requesting system, not something a person asked for. */
+export function deliveredFiles(item: Row): {
+  title: string;
+  receipt: boolean;
+  files: Row[];
+} {
+  const files: Row[] = (item.files ?? []).filter(
+    (file: Row) => file.kind === "final",
+  );
+  const evidence: unknown[] = item.result?.evidence_files ?? [];
+  const receipt =
+    files.length > 0 && files.every((file) => evidence.includes(file.file_id));
+  return { title: receipt ? "交接回执" : "交付文件", receipt, files };
+}
+
 /** Optional presentation hints a service may carry in its contract
  * (`services[].ui`). Data only: they choose among the platform's standard
  * views and never contain code. Every hint may be left out; the page then

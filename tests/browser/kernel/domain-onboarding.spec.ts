@@ -900,6 +900,7 @@ test.describe("平台已备齐", () => {
       await expect(
         frame.getByRole("region", { name: "全自动规划" }),
       ).toBeVisible();
+      // Still being planned, so there is no documents page to read what was submitted on.
       await frame.locator("summary", { hasText: "业务原文与材料" }).click();
       await expect(
         frame
@@ -1113,6 +1114,28 @@ for (const missing of [true, false])
             data: { request: "核对现场编号和补录日期", materials: [material] },
           });
         }
+        if (method === "query.domain.workflow")
+          return ok({
+            record: { id: root },
+            runtime: {
+              status: "completed",
+              steps: [
+                { status: "completed", outputs: { result: "package-output" } },
+              ],
+            },
+            outputs: {
+              "package-output": {
+                value: {
+                  archive: {
+                    ...material,
+                    purpose: "package",
+                    material_id: "package-file",
+                    name: "package.zip",
+                  },
+                },
+              },
+            },
+          });
         if (method === "service.files") {
           expect(p.service).toBe("domain-onboarding.lifecycle");
           expect(p.request_id).toBe(owner);
@@ -1244,6 +1267,7 @@ for (const missing of [true, false])
             status: "completed",
             input: { title: "归档访谈" },
             progress: { title: "归档访谈", stage: "首单已核验" },
+            result: { evidence_files: ["handover"] },
             files: [
               { ...extra, kind: "input" },
               {
@@ -1339,19 +1363,34 @@ for (const missing of [true, false])
           frame.getByRole("region", { name: "接入进度" }),
         ).toBeVisible();
         await shot("manager");
-        // Opened from its service request, the page leads with what was delivered.
+        // Opened from its service request, the page keeps to what happened. The receipt for
+        // the requesting system and what was submitted are with the other documents.
         const plain = page.url();
         const served = new URL(plain);
         served.searchParams.set("service_id", "domain-onboarding.lifecycle");
         served.searchParams.set("service_request", owner);
         await page.goto(served.href);
         await expect(
-          frame.getByRole("button", { name: /^下载 .*handover\.json/ }),
+          frame.locator("summary", { hasText: "办理记录" }),
         ).toBeVisible();
         await expect(frame.getByText("请求编号 " + owner)).toBeHidden();
-        await frame.locator("summary", { hasText: "业务原文与材料" }).click();
-        await expect(frame.getByText("核对现场编号和补录日期")).toBeVisible();
+        await expect(
+          frame.getByRole("button", { name: /handover\.json/ }),
+        ).toHaveCount(0);
         await shot("manager-delivered");
+        await tab("材料").click();
+        const products = frame.locator("details.wf-original-group", {
+          has: frame.locator("summary", { hasText: "输出产物" }),
+        });
+        await products.locator("summary").click();
+        await expect(
+          products.getByRole("button", { name: "下载 package.zip" }),
+        ).toHaveText("下载");
+        await frame.locator("summary", { hasText: "交接回执" }).click();
+        await expect(
+          frame.getByRole("button", { name: /^下载 .*handover\.json/ }),
+        ).toBeVisible();
+        await shot("documents-delivered");
         await page.goto(plain);
       }
       await tab("工作流程").click();
@@ -1707,6 +1746,16 @@ test("确认定义后卡片留在待办里，并由页面自己发出研发授�
       });
     if (method === "query.workflow_progress")
       return ok({ record, project_id: p.project_id, counts, stages: [] });
+    if (method === "query.orchestration" && p.root_instance_id === root)
+      return ok({
+        record: { id: "controller", revision: 1, data: { status: "active" } },
+        messages: ["已验收", "已委托研发"].map((content_excerpt, index) => ({
+          id: `message-${index}`,
+          session_id: "session",
+          turn_id: `turn-${index}`,
+          content_excerpt,
+        })),
+      });
     if (method === "workflow.step.confirm") {
       signed = true;
       return ok({ id: confirmation });
@@ -1785,7 +1834,48 @@ test("确认定义后卡片留在待办里，并由页面自己发出研发授�
               acceptance: list,
             },
           },
+          ...(finished
+            ? [
+                {
+                  name: "上线决定",
+                  kind: "release",
+                  output: "release-output",
+                  instance_id: root,
+                  execution_id: "release-execution",
+                  status: "completed",
+                  signed: true,
+                  confirmation_id: "release-confirmation",
+                  decided_by: { kind: "delegate", on_behalf_of: "local-owner" },
+                  at: 1_766_600_000_000,
+                  data: { summary: "可以上线" },
+                },
+              ]
+            : []),
         ],
+        items: finished
+          ? [
+              {
+                revision: 1,
+                value: {
+                  state: "handed_over",
+                  project: "target",
+                  first: { verified_at: 1_766_700_000_000 },
+                  candidate: {
+                    domain: "daily-report",
+                    title: "点检日报",
+                    plan: { kind: "service" },
+                    archive: { sha256: "a" },
+                  },
+                },
+              },
+            ]
+          : [],
+        approval_grant: finished
+          ? {
+              granted_by: { subject_id: "local-owner" },
+              granted_at: 1_766_500_000_000,
+            }
+          : null,
       });
     return route.fallback();
   });
@@ -1805,7 +1895,7 @@ test("确认定义后卡片留在待办里，并由页面自己发出研发授�
   });
   // Granted, nothing is left to do about it.
   await expect(
-    frame.locator("summary", { hasText: "已作的确认" }),
+    frame.locator("summary", { hasText: "确认领域包定义" }),
   ).toBeVisible();
   await expect(todo).toHaveCount(0);
   const phases = frame.getByRole("region", { name: "接入进度" });
@@ -1825,7 +1915,37 @@ test("确认定义后卡片留在待办里，并由页面自己发出研发授�
     Array.from({ length: 4 }, () => "已完成"),
   );
   await expect(phases).not.toContainText("目标交付");
+  // Finished work offers its product on the documents page, and tells here what was done.
   await expect(frame.locator("summary", { hasText: "试装成品" })).toHaveCount(
-    1,
+    0,
   );
+  await expect(frame.locator(".manager-section > summary > strong")).toHaveText(
+    [
+      "静默审批授权",
+      "确认领域包定义",
+      "跨项目委托与待办",
+      "批准上线",
+      "上线与首单",
+      "团队主管最近回复",
+    ],
+  );
+  const replies = frame.locator("details.manager-section", {
+    hasText: "团队主管最近回复",
+  });
+  await expect(replies.locator("summary")).toContainText("2 条");
+  await expect(replies).not.toHaveAttribute("open");
+  await replies.locator("summary").click();
+  await expect(replies.locator(".notice")).toHaveText(["已委托研发", "已验收"]);
+  await replies.locator("summary").click();
+  const settled = frame.locator(".manager-section", {
+    hasText: "确认领域包定义",
+  });
+  await settled.locator("summary").first().click();
+  await expect(settled).toContainText("一个服务，一张日报");
+  await expect(settled).toContainText("业务范围、规则和验收样例");
+  await expect(
+    settled.getByRole("link", { name: "在材料页查看全文与依据" }),
+  ).toBeVisible();
+  await expect(settled.locator("pre")).toHaveCount(0);
+  await captureWorkbench(page, "onboarding-timeline");
 });

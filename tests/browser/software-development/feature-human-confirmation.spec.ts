@@ -1,3 +1,4 @@
+import { captureWorkbench } from "../support/execution-pages";
 import { shipped } from "../support/shipped";
 import { operationCall } from "../support/service-operation";
 import { expect, type Page } from "@playwright/test";
@@ -128,7 +129,8 @@ test("待接单委托和本地 Feature 共用工作队列，接单后沿用来�
   ).toHaveCount(1);
   await expect(
     queue.getByRole("button", { name: "打开委托来源 生成日报" }),
-  ).toBeVisible();
+  ).toHaveClass(/sd-badge/);
+  await captureWorkbench(page, "engineering-delegated-label");
 });
 
 async function creationFixture(

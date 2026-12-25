@@ -98,6 +98,21 @@
   font-size: var(--devdesk-font-l);
   font-weight: 600;
 }
+/* It opens the source matter, but reads as a label like the state beside it. */
+button.sd-queue-delegated {
+  min-height: 0;
+  padding: 2px 7px;
+  border: 1px solid #ddd5f3;
+  border-radius: var(--devdesk-radius-s);
+  background: #f3f0fb;
+  color: #6250a7;
+  font-size: var(--devdesk-font-xs);
+  font-weight: 400;
+  line-height: 1.7;
+}
+button.sd-queue-delegated:hover {
+  text-decoration: underline;
+}
 .sd-queue-branch-ref {
   display: block;
   color: var(--devdesk-text-muted);
@@ -1539,6 +1554,66 @@
 }
 .sd-manager-collaboration > .sd-manager-disclosure {
   margin-top: 12px;
+}
+/* One record among others is a row of the card, not a card of its own. */
+.sd-manager-more-records > .sd-manager-disclosure {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+.sd-manager-more-records > * + .sd-manager-disclosure {
+  border-top: 1px solid var(--devdesk-border-soft);
+}
+.sd-manager-more-records > .sd-manager-disclosure > summary {
+  padding: 0;
+  border: 0;
+  font-weight: 600;
+}
+.sd-manager-more-records
+  > .sd-manager-disclosure
+  > .sd-manager-disclosure-body {
+  padding: 12px 0 0;
+}
+/* One decision per line, folding like the records around it. */
+.sd-manager-decisions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sd-manager-decisions > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 16px;
+  padding: 9px 0;
+}
+.sd-manager-decisions > li + li {
+  border-top: 1px solid var(--devdesk-border-soft);
+}
+.sd-manager-decisions > li > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 0;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font-weight: 600;
+}
+.sd-manager-decisions > li > button::before {
+  content: "";
+  border-block: 5px solid transparent;
+  border-inline-start: 9px solid currentColor;
+}
+.sd-manager-decisions > li > button[aria-expanded="true"]::before {
+  transform: rotate(90deg);
+}
+.sd-manager-decisions > li > span {
+  color: var(--devdesk-text-muted);
+}
+.sd-manager-decisions > li > article {
+  flex: 1 1 100%;
 }
 .sd-manager-feedback-text {
   white-space: pre-wrap;

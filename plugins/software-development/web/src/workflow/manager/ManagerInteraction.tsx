@@ -6,7 +6,11 @@ import { useState } from "react";
 
 import { githubRevisionLinks } from "./github-revision-links";
 import { ManagerDisclosure } from "./ManagerDisclosure";
-import { DecisionAuthor, MarkdownPreview } from "@devdesk/web-kit";
+import {
+  DecisionAuthor,
+  DecisionOpinion,
+  MarkdownPreview,
+} from "@devdesk/web-kit";
 import { ReadingLink, WorkflowMaterialLink } from "@devdesk/web-kit";
 
 type Props = {
@@ -25,7 +29,10 @@ type Props = {
   ) => Promise<void>;
   requireReason?: boolean;
   awaitingInput?: boolean;
+  /** Shown under the row that names it, so it needs no heading and no fold of its own. */
   expanded?: boolean;
+  /** The step a settled request decided. Its execution leads to the material that was judged. */
+  decided?: { instance_id: string; execution_id?: string };
   feedback?: { id: string; input: string }[];
   /** Who decided a settled request: the actor of its stored confirmation. */
   decidedBy?: Row;
@@ -50,6 +57,7 @@ export function ManagerInteraction({
   expanded = false,
   feedback = [],
   decidedBy,
+  decided,
 }: Props) {
   const delegated = decidedBy?.kind === "delegate";
   const [original, setOriginal] = useState<{
@@ -87,6 +95,274 @@ export function ManagerInteraction({
     Array.isArray(interaction.materials) &&
     Array.isArray(interaction.evidence),
   );
+  const materials: Row[] = interaction.materials || [];
+  const body = (
+    <div className="sd-manager-disclosure-body">
+      {interaction.source_label && (
+        <p className="muted">
+          所属流程与步骤：{displayText(interaction.source_label)}
+        </p>
+      )}
+      <ManagerMarkdown text={interaction.background || ""} />
+      {typeof interaction.supplemental_input === "string" && (
+        <details>
+          <summary>拟转交的补充输入（原文）</summary>
+          <p className="sd-manager-feedback-text">
+            {interaction.supplemental_input}
+          </p>
+        </details>
+      )}
+      {feedback.length > 0 && (
+        <section aria-label="用户反馈">
+          <h5>用户反馈</h5>
+          {feedback.map((reply) => (
+            <p key={reply.id} className="sd-manager-feedback-text">
+              {reply.input}
+            </p>
+          ))}
+        </section>
+      )}
+      {decidedBy && (
+        <p>
+          <DecisionAuthor by={decidedBy} />
+        </p>
+      )}
+      {settled && interaction.acceptance_opinion && (
+        <DecisionOpinion opinion={interaction.acceptance_opinion} />
+      )}
+      {interaction.signed_reason ? (
+        <>
+          <h5>{delegated ? "主管受托决定的理由" : "用户签署意见"}</h5>
+          <ManagerMarkdown text={interaction.signed_reason} />
+        </>
+      ) : null}
+      {(interaction.rework_budgets || []).map((budget: Row) => (
+        <p key={budget.id}>
+          业务返工：{budget.used} / {budget.limit}，剩余 {budget.remaining} 次
+          {budget.remaining === 0 ? " · 额度耗尽" : ""}
+        </p>
+      ))}
+      {(!settled || interaction.requested_action) && (
+        <>
+          <h5>{settled ? "当时请求的决定" : "需要你做什么"}</h5>
+          <ManagerMarkdown
+            text={
+              interaction.requested_action ||
+              "请等待团队主管补齐本次说明和材料。"
+            }
+          />
+        </>
+      )}
+      {settled && decided?.execution_id && !materials.length && (
+        <p>
+          <ReadingLink
+            detail="records"
+            projectId={projectId}
+            ownerId={ownerId}
+            target={{
+              instance_id: decided.instance_id,
+              execution_id: decided.execution_id,
+            }}
+          >
+            查看这一步的执行记录与材料
+          </ReadingLink>
+        </p>
+      )}
+      {(!settled || materials.length > 0) && <h5>相关材料</h5>}
+      {materials.length ? (
+        <ul>
+          {materials.map((reference, index) => (
+            <li key={reference.output_id || index}>
+              {reference.output_id ? (
+                <WorkflowMaterialLink
+                  direction={
+                    outputIds.includes(reference.output_id) ? "output" : "input"
+                  }
+                  name={materialTitle(reference.label, reference.step_name)}
+                  projectId={projectId}
+                  ownerId={reference.owner_id || ownerId}
+                  target={{
+                    instance_id: reference.instance_id,
+                    execution_id: reference.execution_id,
+                    output_id: reference.output_id,
+                  }}
+                />
+              ) : (
+                <strong>{displayText(reference.label)}</strong>
+              )}
+              <p>{displayText(reference.purpose)}</p>
+              <p>
+                {reference.session_id && (
+                  <>
+                    <ReadingLink
+                      detail="context"
+                      projectId={projectId}
+                      ownerId={reference.owner_id || ownerId}
+                      target={{
+                        instance_id: reference.instance_id,
+                        execution_id: reference.execution_id,
+                        session_id: reference.session_id,
+                        turn_id: reference.turn_id,
+                      }}
+                    >
+                      {displayText(
+                        materialTitle(reference.label, reference.step_name),
+                      )}{" "}
+                      · 上下文
+                    </ReadingLink>{" "}
+                  </>
+                )}
+                <ReadingLink
+                  detail="records"
+                  projectId={projectId}
+                  ownerId={reference.owner_id || ownerId}
+                  target={{
+                    instance_id: reference.instance_id,
+                    execution_id: reference.execution_id,
+                  }}
+                >
+                  {displayText(
+                    materialTitle(reference.label, reference.step_name),
+                  )}{" "}
+                  · 执行记录
+                </ReadingLink>
+              </p>
+            </li>
+          ))}
+        </ul>
+      ) : settled ? null : (
+        <p className="muted">本次事项暂无已封存材料，具体原因见经理说明。</p>
+      )}
+      {(!settled || interaction.review_summary) && (
+        <>
+          <h5>初审与验证结果</h5>
+          <ManagerMarkdown text={interaction.review_summary || "尚未记录"} />
+        </>
+      )}
+      {!!interaction.issues && (
+        <>
+          <h5>待解决问题</h5>
+          <ManagerMarkdown text={interaction.issues} />
+        </>
+      )}
+      {!!interaction.recommendation && (
+        <>
+          <h5>团队主管建议</h5>
+          <ManagerMarkdown text={interaction.recommendation} />
+        </>
+      )}
+      {onDecide && (
+        <DecisionForm
+          key={delivery?.outputId}
+          active={status === "pending"}
+          opinion={interaction.acceptance_opinion}
+          title={`确认：${displayText(interaction.title || "当前事项")}`}
+          disabled={busy || !ready}
+          canReject
+          {...{
+            projectId,
+            ownerId,
+            delivery,
+            capture,
+            requireReason,
+            onDecide,
+          }}
+        />
+      )}
+      {(interaction.completed_work || !!interaction.evidence?.length) && (
+        <details className="sd-manager-basis">
+          <summary>执行过程与依据</summary>
+          {interaction.completed_work && (
+            <>
+              <h5>团队主管已做的工作</h5>
+              <ManagerMarkdown text={interaction.completed_work} />
+            </>
+          )}
+          {!!interaction.evidence?.length && (
+            <>
+              <h5>上下文与执行依据</h5>
+              <ul>
+                {(interaction.evidence as Row[]).map((reference, index) => (
+                  <li key={reference.execution_id + ":" + index}>
+                    {!reference.output_id && (
+                      <strong>{displayText(reference.label)}</strong>
+                    )}
+                    <p>{displayText(reference.purpose)}</p>
+                    {reference.output_id && (
+                      <WorkflowMaterialLink
+                        direction={
+                          outputIds.includes(reference.output_id)
+                            ? "output"
+                            : "input"
+                        }
+                        name={materialTitle(
+                          reference.label,
+                          reference.step_name,
+                        )}
+                        projectId={projectId}
+                        ownerId={reference.owner_id || ownerId}
+                        target={{
+                          instance_id: reference.instance_id,
+                          execution_id: reference.execution_id,
+                          output_id: reference.output_id,
+                        }}
+                      />
+                    )}{" "}
+                    {reference.session_id && (
+                      <ReadingLink
+                        detail="context"
+                        projectId={projectId}
+                        ownerId={reference.owner_id || ownerId}
+                        target={{
+                          instance_id: reference.instance_id,
+                          execution_id: reference.execution_id,
+                          session_id: reference.session_id,
+                          turn_id: reference.turn_id,
+                        }}
+                      >
+                        查看上下文
+                      </ReadingLink>
+                    )}{" "}
+                    <ReadingLink
+                      detail="records"
+                      projectId={projectId}
+                      ownerId={reference.owner_id || ownerId}
+                      target={{
+                        instance_id: reference.instance_id,
+                        execution_id: reference.execution_id,
+                      }}
+                    >
+                      查看执行记录
+                    </ReadingLink>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </details>
+      )}
+      {status === "stale" && (
+        <p role="status">
+          本次材料或计划已变化，请等待团队主管准备新的确认事项。
+        </p>
+      )}
+      {status === "approved" && !delegated && (
+        <p role="status">你已确认本轮事项，团队主管将依据决定继续处理。</p>
+      )}
+      {status === "rejected" && (
+        <p role="status">你已退回本轮事项，团队主管将依据意见继续处理。</p>
+      )}
+    </div>
+  );
+  if (expanded)
+    return (
+      <article
+        className="sd-manager-interaction"
+        aria-label={displayText(interaction.title || "待决定的操作")}
+      >
+        {body}
+      </article>
+    );
   return (
     <article
       className="sd-manager-interaction"
@@ -102,7 +378,7 @@ export function ManagerInteraction({
       )}
       <ManagerDisclosure
         className="sd-manager-disclosure"
-        open={expanded || status === "pending" || awaitingInput}
+        open={status === "pending" || awaitingInput}
       >
         <summary>
           <strong>
@@ -128,244 +404,7 @@ export function ManagerInteraction({
             )}
           </span>
         </summary>
-        <div className="sd-manager-disclosure-body">
-          {interaction.source_label && (
-            <p className="muted">
-              所属流程与步骤：{displayText(interaction.source_label)}
-            </p>
-          )}
-          <ManagerMarkdown text={interaction.background || ""} />
-          {typeof interaction.supplemental_input === "string" && (
-            <details>
-              <summary>拟转交的补充输入（原文）</summary>
-              <p className="sd-manager-feedback-text">
-                {interaction.supplemental_input}
-              </p>
-            </details>
-          )}
-          {feedback.length > 0 && (
-            <section aria-label="用户反馈">
-              <h5>用户反馈</h5>
-              {feedback.map((reply) => (
-                <p key={reply.id} className="sd-manager-feedback-text">
-                  {reply.input}
-                </p>
-              ))}
-            </section>
-          )}
-          {decidedBy && (
-            <p>
-              <DecisionAuthor by={decidedBy} />
-            </p>
-          )}
-          {interaction.signed_reason ? (
-            <>
-              <h5>{delegated ? "主管受托决定的理由" : "用户签署意见"}</h5>
-              <ManagerMarkdown text={interaction.signed_reason} />
-            </>
-          ) : null}
-          {(interaction.rework_budgets || []).map((budget: Row) => (
-            <p key={budget.id}>
-              业务返工：{budget.used} / {budget.limit}，剩余 {budget.remaining}{" "}
-              次{budget.remaining === 0 ? " · 额度耗尽" : ""}
-            </p>
-          ))}
-          <h5>需要你做什么</h5>
-          <ManagerMarkdown
-            text={
-              interaction.requested_action ||
-              "请等待团队主管补齐本次说明和材料。"
-            }
-          />
-          <h5>相关材料</h5>
-          {(interaction.materials || []).length ? (
-            <ul>
-              {(interaction.materials as Row[]).map((reference, index) => (
-                <li key={reference.output_id || index}>
-                  {reference.output_id ? (
-                    <WorkflowMaterialLink
-                      direction={
-                        outputIds.includes(reference.output_id)
-                          ? "output"
-                          : "input"
-                      }
-                      name={materialTitle(reference.label, reference.step_name)}
-                      projectId={projectId}
-                      ownerId={reference.owner_id || ownerId}
-                      target={{
-                        instance_id: reference.instance_id,
-                        execution_id: reference.execution_id,
-                        output_id: reference.output_id,
-                      }}
-                    />
-                  ) : (
-                    <strong>{displayText(reference.label)}</strong>
-                  )}
-                  <p>{displayText(reference.purpose)}</p>
-                  <p>
-                    {reference.session_id && (
-                      <>
-                        <ReadingLink
-                          detail="context"
-                          projectId={projectId}
-                          ownerId={reference.owner_id || ownerId}
-                          target={{
-                            instance_id: reference.instance_id,
-                            execution_id: reference.execution_id,
-                            session_id: reference.session_id,
-                            turn_id: reference.turn_id,
-                          }}
-                        >
-                          {displayText(
-                            materialTitle(reference.label, reference.step_name),
-                          )}{" "}
-                          · 上下文
-                        </ReadingLink>{" "}
-                      </>
-                    )}
-                    <ReadingLink
-                      detail="records"
-                      projectId={projectId}
-                      ownerId={reference.owner_id || ownerId}
-                      target={{
-                        instance_id: reference.instance_id,
-                        execution_id: reference.execution_id,
-                      }}
-                    >
-                      {displayText(
-                        materialTitle(reference.label, reference.step_name),
-                      )}{" "}
-                      · 执行记录
-                    </ReadingLink>
-                  </p>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">
-              本次事项暂无已封存材料，具体原因见经理说明。
-            </p>
-          )}
-          <h5>初审与验证结果</h5>
-          <ManagerMarkdown text={interaction.review_summary || "尚未记录"} />
-          {!!interaction.issues && (
-            <>
-              <h5>待解决问题</h5>
-              <ManagerMarkdown text={interaction.issues} />
-            </>
-          )}
-          {!!interaction.recommendation && (
-            <>
-              <h5>团队主管建议</h5>
-              <ManagerMarkdown text={interaction.recommendation} />
-            </>
-          )}
-          {onDecide && (
-            <DecisionForm
-              key={delivery?.outputId}
-              active={status === "pending"}
-              opinion={interaction.acceptance_opinion}
-              title={`确认：${displayText(interaction.title || "当前事项")}`}
-              disabled={busy || !ready}
-              canReject
-              {...{
-                projectId,
-                ownerId,
-                delivery,
-                capture,
-                requireReason,
-                onDecide,
-              }}
-            />
-          )}
-          {(interaction.completed_work || !!interaction.evidence?.length) && (
-            <details className="sd-manager-basis">
-              <summary>执行过程与依据</summary>
-              {interaction.completed_work && (
-                <>
-                  <h5>团队主管已做的工作</h5>
-                  <ManagerMarkdown text={interaction.completed_work} />
-                </>
-              )}
-              {!!interaction.evidence?.length && (
-                <>
-                  <h5>上下文与执行依据</h5>
-                  <ul>
-                    {(interaction.evidence as Row[]).map((reference, index) => (
-                      <li key={reference.execution_id + ":" + index}>
-                        {!reference.output_id && (
-                          <strong>{displayText(reference.label)}</strong>
-                        )}
-                        <p>{displayText(reference.purpose)}</p>
-                        {reference.output_id && (
-                          <WorkflowMaterialLink
-                            direction={
-                              outputIds.includes(reference.output_id)
-                                ? "output"
-                                : "input"
-                            }
-                            name={materialTitle(
-                              reference.label,
-                              reference.step_name,
-                            )}
-                            projectId={projectId}
-                            ownerId={reference.owner_id || ownerId}
-                            target={{
-                              instance_id: reference.instance_id,
-                              execution_id: reference.execution_id,
-                              output_id: reference.output_id,
-                            }}
-                          />
-                        )}{" "}
-                        {reference.session_id && (
-                          <ReadingLink
-                            detail="context"
-                            projectId={projectId}
-                            ownerId={reference.owner_id || ownerId}
-                            target={{
-                              instance_id: reference.instance_id,
-                              execution_id: reference.execution_id,
-                              session_id: reference.session_id,
-                              turn_id: reference.turn_id,
-                            }}
-                          >
-                            查看上下文
-                          </ReadingLink>
-                        )}{" "}
-                        <ReadingLink
-                          detail="records"
-                          projectId={projectId}
-                          ownerId={reference.owner_id || ownerId}
-                          target={{
-                            instance_id: reference.instance_id,
-                            execution_id: reference.execution_id,
-                          }}
-                        >
-                          查看执行记录
-                        </ReadingLink>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-            </details>
-          )}
-          {status === "stale" && (
-            <p role="status">
-              本次材料或计划已变化，请等待团队主管准备新的确认事项。
-            </p>
-          )}
-          {status === "approved" && (
-            <p role="status">
-              {delegated
-                ? "团队主管已按验收意见受托决定本轮事项。"
-                : "你已确认本轮事项，团队主管将依据决定继续处理。"}
-            </p>
-          )}
-          {status === "rejected" && (
-            <p role="status">你已退回本轮事项，团队主管将依据意见继续处理。</p>
-          )}
-        </div>
+        {body}
       </ManagerDisclosure>
     </article>
   );

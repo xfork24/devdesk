@@ -312,7 +312,7 @@ Feature 和 Task 交付工作流均为每个评审门禁配置了受控返工策
 - **队列与范围**：`FeatureBranchQueue.tsx`（Feature 队列、前置依赖、永久删除）、`workflow/WorkflowScope.tsx`
 - **仓库与连接**：`GitHubConnection.tsx`、`RepositorySettings.tsx`、`ProjectSettings.tsx`、`ProjectIntegrationBindings.tsx`、`WorkStandard.tsx`
 - **执行监控与阅读**位于 `workflow/records/`，流程材料位于 `workflow/materials/`。与领域接入工作台共用 [Web Kit](../web/kit.md) 的 `WorkflowReadingPane`、`WorkflowMaterials`、`WorkflowExecutionDirectory` 和 `useRetainedReading`。
-- **团队主管与人工审批**位于 `workflow/manager/`，由 `WorkflowTeamManager.tsx` 和 `WorkflowController.tsx` 装配主管操作、审批与反馈。主管自行规划的流程没有 Standard，也不在配置目录里，所以不显示「采用的规范」和「执行者与授权」，步骤与执行者在「工作流程」页查看。`PlanHistory.tsx` 只列规划理由、每次计划调整的原因和受影响步骤，以及返工前被替换的结果，没有这些内容时整节不显示。「需求」一节（`FeatureRequest.tsx`）只列需求原文、期望结果、范围、验收条件、交付内容和材料，写给 Agent 的约束、模型引用和实施上下文留在编辑表单里。已记录的编排轮次由 Web Kit 的 `WorkflowControllerRecords` 展示。
+- **团队主管与人工审批**位于 `workflow/manager/`，由 `WorkflowTeamManager.tsx` 和 `WorkflowController.tsx` 装配主管操作、审批与反馈。主管自行规划的流程没有 Standard，也不在配置目录里，所以不显示「采用的规范」和「执行者与授权」，步骤与执行者在「工作流程」页查看。`PlanHistory.tsx` 只列规划理由、每次计划调整的原因和受影响步骤，以及返工前被替换的结果，没有这些内容时整节不显示。页面先是当前状态和要处理的事，再按时间先后列出采用的规范、计划说明与调整、审批历史和主管日志，各节内部也从早到晚排列。审批历史按审批的步骤命名，没有标题的受托决定取步骤名称（`decision-title.ts`），展开后显示当时的验收意见和理由。「需求」一节（`FeatureRequest.tsx`）在流程启动前显示在本页，启动后在「材料」页查看，只列需求原文、期望结果、范围、验收条件、交付内容和材料，写给 Agent 的约束、模型引用和实施上下文留在编辑表单里。已记录的编排轮次由 Web Kit 的 `WorkflowControllerRecords` 展示。
 
 ---
 

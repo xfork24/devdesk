@@ -5,6 +5,8 @@ import type { Row } from "../sdk/rpc-types";
 import { MaterialDownload } from "./MaterialPicker";
 import { ReadState } from "./reading";
 import { useReading } from "./reading-state";
+import { ServiceFiles } from "./ServiceFiles";
+import { deliveredFiles } from "./service-view-data";
 
 // Read only declared attachment lists, never arbitrary values in a delivery.
 // Index files pass through the same project and digest checks as downloads.
@@ -161,13 +163,8 @@ function Supplements({
   );
 }
 
-export function WorkflowSourceMaterials({
-  owner,
-  revision,
-}: {
-  owner: string;
-  revision: number;
-}) {
+/** The matter a run belongs to, and the service request it came in by, if any. */
+function useSource(owner: string, revision: number) {
   const { project, epoch, request, canRequest, intakeServices } = useDomain();
   const enabled = project.id !== owner && !!canRequest?.("query.domain.entity");
   const state = useReading(
@@ -181,7 +178,6 @@ export function WorkflowSourceMaterials({
     enabled,
     revision,
   );
-  if (!enabled) return null;
   const entity = state.value;
   const service = intakeServices?.find(
     // Source revisions describe a schema snapshot; the original service request
@@ -191,6 +187,99 @@ export function WorkflowSourceMaterials({
       entity?.type_ref &&
       service.type.split(":")[0] === entity.type_ref.split(":")[0],
   );
+  return { enabled, state, entity, service };
+}
+
+/** What the service handed back to the system that asked for the work. */
+export function WorkflowServiceFiles({
+  owner,
+  revision,
+}: {
+  owner: string;
+  revision: number;
+}) {
+  const { canRequest } = useDomain();
+  const { entity, service } = useSource(owner, revision);
+  if (!entity || !service || !canRequest?.("service.get")) return null;
+  return (
+    <ReturnedFiles
+      requestId={entity.id}
+      service={service.service}
+      version={service.version}
+      revision={revision}
+    />
+  );
+}
+
+function ReturnedFiles({
+  requestId,
+  service,
+  version,
+  revision,
+}: {
+  requestId: string;
+  service: string;
+  version: number;
+  revision: number;
+}) {
+  const { project, request } = useDomain();
+  const [signed, setSigned] = useState<Record<string, boolean>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, fail] = useState("");
+  const scope = {
+    project_id: project.id,
+    service,
+    version,
+    request_id: requestId,
+  };
+  // A matter submitted without the service has no such request, so a failed read is no news.
+  const { value } = useReading(request, "service.get", scope, true, revision);
+  if (!value) return null;
+  const { title, receipt, files } = deliveredFiles(value);
+  if (!files.length) return null;
+  async function act(method: string, payload: Row) {
+    setBusy(true);
+    fail("");
+    try {
+      await request(method, { ...scope, ...payload });
+      if (method === "service.acknowledge")
+        setSigned((known) => ({ ...known, [payload.file_id]: true }));
+    } catch (reason) {
+      fail(String(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <details className="wf-original-group">
+      <summary>{title}</summary>
+      {receipt && (
+        <p className="muted">
+          机器可读的交接凭证，供提交请求的系统归档和核对，无需人工处理。
+        </p>
+      )}
+      {error && <p role="alert">{error}</p>}
+      <ServiceFiles
+        item={{ ...value, acknowledged: { ...value.acknowledged, ...signed } }}
+        files={files}
+        busy={busy}
+        act={act}
+        signable
+      />
+    </details>
+  );
+}
+
+export function WorkflowSourceMaterials({
+  owner,
+  revision,
+}: {
+  owner: string;
+  revision: number;
+}) {
+  const { project, canRequest } = useDomain();
+  const { enabled, state, entity, service } = useSource(owner, revision);
+  if (!enabled) return null;
   return (
     <section className="execution-originals" aria-label="原始材料">
       <h3>原始材料</h3>

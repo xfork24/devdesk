@@ -65,7 +65,8 @@ export function PlanHistory({
     }
   };
   if (!reason && !changed) return null;
-  const entries = planEntries(rows || []);
+  // The records are read newest first, and told in the order things happened.
+  const entries = planEntries(rows || []).reverse();
   return (
     <ManagerDisclosure
       className="sd-manager-history"
@@ -84,6 +85,11 @@ export function PlanHistory({
         </p>
       )}
       {loading && !rows && <p role="status">正在读取调整与返工记录…</p>}
+      {before !== undefined && (
+        <ActionButton disabled={loading} onClick={() => void load(before)}>
+          更早的记录
+        </ActionButton>
+      )}
       {entries.length > 0 && (
         <ol aria-label="计划调整与返工">
           {entries.map((entry) => (
@@ -117,11 +123,6 @@ export function PlanHistory({
             </li>
           ))}
         </ol>
-      )}
-      {before !== undefined && (
-        <ActionButton disabled={loading} onClick={() => void load(before)}>
-          更早的记录
-        </ActionButton>
       )}
     </ManagerDisclosure>
   );

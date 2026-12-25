@@ -27,6 +27,7 @@ import {
   ManagerSummary,
   ManagerTodo,
   MarkdownPreview,
+  ReadingLink,
 } from "/assets/devdesk-kit.mjs";
 
 export { sealAttachments as sealMaterials } from "./attachments.mjs";
@@ -1057,6 +1058,107 @@ function PlatformDraft({ decision, intake }) {
       }),
   );
 }
+/** What each side has to build, limited to what this revision adds or changes. */
+function definitionTasks({ data }) {
+  const tasks = assignments(data.blueprint);
+  if (!data.extension) return tasks;
+  const revised = new Set([...data.extension.added, ...data.extension.changed]);
+  return Object.fromEntries(
+    Object.entries(tasks).map(([target, items]) => [
+      target,
+      items.filter((item) => revised.has(item.id)),
+    ]),
+  );
+}
+/** What a signed definition still allows: granting development and passing on platform gaps. */
+function DefinitionFollowUp({ decision, intake, handoff, busy }) {
+  const [destination, setDestination] = useState(
+    decision.data.extension?.engineering ?? "",
+  );
+  const [environment, setEnvironment] = useState("");
+  if (
+    !decision.data.blueprint ||
+    !decision.signed ||
+    decision.status !== "completed" ||
+    !decision.confirmation_id ||
+    decision.withdrawn ||
+    decision.invalidated
+  )
+    return null;
+  const tasks = definitionTasks(decision);
+  return h(
+    "section",
+    null,
+    tasks.platform.length > 0 &&
+      h(PlatformDraft, { decision, intake, key: decision.confirmation_id }),
+    decision.authorization &&
+      h(
+        "p",
+        { role: "status" },
+        "已授权研发项目 " +
+          decision.authorization.destination +
+          " · " +
+          decision.authorization.environment +
+          " · 仅公开说明和合成样例。若工程师正在等待补充，请到业务讨论答复原问题。",
+      ),
+    handoff &&
+      !decision.authorization &&
+      tasks.domain.length > 0 &&
+      h(
+        "details",
+        null,
+        h(
+          "summary",
+          null,
+          decision.unified
+            ? "研发授权 · 仅共享公开说明和合成样例"
+            : "交给领域包工程师",
+        ),
+        h(
+          "p",
+          null,
+          "核对接收项目与允许共享的内容。工程师将依据本次签署发起研发委托，平台缺口另行受理。",
+        ),
+        h(
+          "div",
+          { style: row },
+          ...[
+            [destination, setDestination, "软件开发项目编号"],
+            [environment, setEnvironment, "目标环境与共享范围"],
+          ].map(([value, set, label]) =>
+            h(
+              "label",
+              { key: label },
+              label,
+              h("input", {
+                value,
+                readOnly: Boolean(
+                  decision.data.extension && set === setDestination,
+                ),
+                style: control,
+                onChange: (e) => set(e.target.value),
+              }),
+            ),
+          ),
+          h(
+            "button",
+            {
+              type: "button",
+              disabled: busy || !destination.trim() || !environment.trim(),
+              onClick: () =>
+                handoff(decision, destination.trim(), environment.trim()),
+            },
+            decision.unified
+              ? "授权此项目在当前接入中研发"
+              : "启动或继续研发交接",
+          ),
+        ),
+      ),
+    !tasks.domain.length &&
+      !tasks.platform.length &&
+      h("p", null, "无工程缺口，可用 SDK 核对配置并构建。"),
+  );
+}
 function DefinitionPanel({
   intake,
   decision,
@@ -1065,10 +1167,6 @@ function DefinitionPanel({
   busy,
   baseline,
 }) {
-  const [destination, setDestination] = useState(
-    decision.data.extension?.engineering ?? "",
-  );
-  const [environment, setEnvironment] = useState("");
   const plan = decision.data.blueprint;
   if (issues.length)
     return h(
@@ -1077,19 +1175,7 @@ function DefinitionPanel({
       "请退回修订后重新复核",
       h("ul", null, ...issues.map((v, i) => h("li", { key: i }, v))),
     );
-  const tasks = assignments(plan);
-  if (decision.data.extension) {
-    const change = decision.data.extension;
-    const revised = new Set([...change.added, ...change.changed]);
-    for (const target of Object.keys(tasks))
-      tasks[target] = tasks[target].filter((item) => revised.has(item.id));
-  }
-  const signed =
-    decision.signed &&
-    decision.status === "completed" &&
-    decision.confirmation_id &&
-    !decision.withdrawn &&
-    !decision.invalidated;
+  const tasks = definitionTasks(decision);
   return h(
     "section",
     { style: panel },
@@ -1153,78 +1239,7 @@ function DefinitionPanel({
         ),
       ),
     show("查看结构化定义", plan),
-    signed &&
-      tasks.platform.length > 0 &&
-      h(PlatformDraft, { decision, intake, key: decision.confirmation_id }),
-    signed &&
-      decision.authorization &&
-      h(
-        "p",
-        { role: "status" },
-        "已授权研发项目 " +
-          decision.authorization.destination +
-          " · " +
-          decision.authorization.environment +
-          " · 仅公开说明和合成样例。若工程师正在等待补充，请到业务讨论答复原问题。",
-      ),
-    signed &&
-      handoff &&
-      !decision.authorization &&
-      tasks.domain.length > 0 &&
-      h(
-        "details",
-        null,
-        h(
-          "summary",
-          null,
-          decision.unified
-            ? "研发授权 · 仅共享公开说明和合成样例"
-            : "交给领域包工程师",
-        ),
-        h(
-          "p",
-          null,
-          "核对接收项目与允许共享的内容。工程师将依据本次签署发起研发委托，平台缺口另行受理。",
-        ),
-        h(
-          "div",
-          { style: row },
-          ...[
-            [destination, setDestination, "软件开发项目编号"],
-            [environment, setEnvironment, "目标环境与共享范围"],
-          ].map(([value, set, label]) =>
-            h(
-              "label",
-              { key: label },
-              label,
-              h("input", {
-                value,
-                readOnly: Boolean(
-                  decision.data.extension && set === setDestination,
-                ),
-                style: control,
-                onChange: (e) => set(e.target.value),
-              }),
-            ),
-          ),
-          h(
-            "button",
-            {
-              type: "button",
-              disabled: busy || !destination.trim() || !environment.trim(),
-              onClick: () =>
-                handoff(decision, destination.trim(), environment.trim()),
-            },
-            decision.unified
-              ? "授权此项目在当前接入中研发"
-              : "启动或继续研发交接",
-          ),
-        ),
-      ),
-    signed &&
-      !tasks.domain.length &&
-      !tasks.platform.length &&
-      h("p", null, "无工程缺口，可用 SDK 核对配置并构建。"),
+    h(DefinitionFollowUp, { decision, intake, handoff, busy }),
   );
 }
 // Who authorised the manager to decide, and the one way to take it back.
@@ -1274,6 +1289,172 @@ function SilentGrant({ grant, root, scope, request, refresh }) {
     failure && h("p", { role: "alert" }, failure),
   );
 }
+/** Taking a signature back, and what became of one that was. */
+function Withdrawal({ decision, request, scope, refresh }) {
+  const { kind } = decision;
+  const [withdrawId] = useState(() => crypto.randomUUID());
+  const [reason, setReason] = useState("");
+  const [failure, fail] = useState("");
+  const [busy, wait] = useState(false);
+  const withdrawn = decision.withdrawn || decision.invalidated;
+  async function withdraw() {
+    wait(true);
+    fail("");
+    try {
+      await request("workflow.release.withdraw", {
+        project_id: scope.project_id,
+        domain_epoch: scope.epoch,
+        root: decision.instance_id,
+        command_id: withdrawId,
+        confirmation_id: decision.confirmation_id,
+        output: decision.output,
+        reason: reason.trim(),
+      });
+      await refresh();
+    } catch (e) {
+      fail(e.message);
+    } finally {
+      wait(false);
+    }
+  }
+  return h(
+    "div",
+    null,
+    decision.withdrawn &&
+      h(
+        "p",
+        null,
+        "撤回原因 " +
+          decision.withdrawal.reason +
+          (kind === "definition"
+            ? "。定义已撤回，原版保留供追溯。"
+            : "。已签版本保留供追溯。请发起关联修订，已激活的试点请从上线记录核对后回退。"),
+      ),
+    decision.invalidated &&
+      h("p", null, "原签署仅供追溯，继续办理请发起关联修订。"),
+    decision.withdrawable &&
+      !withdrawn &&
+      h(
+        "details",
+        null,
+        h("summary", null, "撤回本次签署"),
+        h(
+          "p",
+          null,
+          kind === "definition"
+            ? "撤回后，此版定义仅供追溯。"
+            : "撤回后不能继续使用本次签署。试运行将停止接收新业务，已经生效的变更须单独回退。",
+        ),
+        h(
+          "label",
+          null,
+          "撤回原因",
+          h("textarea", {
+            value: reason,
+            maxLength: 2048,
+            disabled: busy,
+            onChange: (e) => setReason(e.target.value),
+          }),
+        ),
+        h(
+          "button",
+          {
+            type: "button",
+            disabled: busy || !reason.trim(),
+            onClick: withdraw,
+          },
+          "确认撤回本次签署",
+        ),
+      ),
+    failure && h("p", { role: "alert" }, failure),
+  );
+}
+function decisionState(decision) {
+  if (decision.withdrawn) return "已撤回";
+  if (decision.invalidated) return "上游签署已撤回";
+  if (decision.status === "completed") return "已确认";
+  return decision.signed ? "已签署，等待接纳" : "待确认";
+}
+const clock = (at) =>
+  Number.isFinite(at) && at > 0 ? new Date(at).toLocaleString() : undefined;
+const noted = (...parts) => parts.filter(Boolean).join(" · ");
+/** What each confirmation settles, in the words of the person who asked for the package. */
+const confirmations = {
+  definition: [
+    "确认领域包定义",
+    "确认要做什么：业务范围、规则和验收样例。之后按这一版研发。",
+  ],
+  requirements: [
+    "确认完整需求",
+    "确认要做什么：业务说明和样本试算结果。之后按这一版构建。",
+  ],
+  acceptance: [
+    "确认试装验收结果",
+    "确认做得对不对：隔离试装的实际结果符合已确认的定义。",
+  ],
+  release: [
+    "批准上线",
+    "确认可以用了：同意把这一版装到目标领域，并开始办理首单。",
+  ],
+};
+/** One confirmation on the record. Its full text and evidence are read on the documents page. */
+function Confirmation({
+  decision,
+  owner,
+  request,
+  scope,
+  refresh,
+  handoff,
+  launching,
+}) {
+  const [title, meaning] = confirmations[decision.kind] ?? [decision.name];
+  const delegated = decision.decided_by?.kind === "delegate";
+  const valid = !decision.withdrawn && !decision.invalidated;
+  return h(
+    ManagerSection,
+    {
+      title,
+      note: noted(
+        delegated && decision.signed && valid
+          ? "主管受托确认"
+          : decisionState(decision),
+        clock(decision.at),
+      ),
+    },
+    meaning && h("p", null, meaning),
+    decision.decided_by &&
+      valid &&
+      h("p", null, h(DecisionAuthor, { by: decision.decided_by })),
+    decision.data.summary &&
+      h("p", { style: { whiteSpace: "pre-wrap" } }, decision.data.summary),
+    h(
+      "p",
+      null,
+      h(
+        ReadingLink,
+        {
+          detail: "documents",
+          projectId: scope.project_id,
+          ownerId: owner,
+          target: {
+            output_id: decision.output,
+            instance_id: decision.instance_id,
+            execution_id: decision.execution_id,
+          },
+        },
+        "在材料页查看全文与依据",
+      ),
+    ),
+    decision.kind === "definition" &&
+      h(DefinitionFollowUp, {
+        decision,
+        intake: scope.project_id,
+        handoff,
+        busy: launching,
+      }),
+    h(Withdrawal, { decision, request, scope, refresh }),
+  );
+}
 function Decision({
   baseline,
   request,
@@ -1294,29 +1475,7 @@ function Decision({
   const [busy, wait] = useState(false);
   const { name, kind, data, status, output } = decision;
   const [approvalId] = useState(() => crypto.randomUUID());
-  const [withdrawId] = useState(() => crypto.randomUUID());
-  const [reason, setReason] = useState("");
   const withdrawn = decision.withdrawn || decision.invalidated;
-  async function withdraw() {
-    wait(true);
-    fail("");
-    try {
-      await request("workflow.release.withdraw", {
-        project_id: scope.project_id,
-        domain_epoch: scope.epoch,
-        root: decision.instance_id,
-        command_id: withdrawId,
-        confirmation_id: decision.confirmation_id,
-        output,
-        reason: reason.trim(),
-      });
-      await refresh();
-    } catch (e) {
-      fail(e.message);
-    } finally {
-      wait(false);
-    }
-  }
   const [sent, markSent] = useState(false);
   const candidate = builds?.find(
     ({ value }) =>
@@ -1478,15 +1637,7 @@ function Decision({
         !withdrawn &&
         h(DecisionAuthor, { by: decision.decided_by }),
       decision.decided_by?.kind === "delegate" && !withdrawn ? " · " : "",
-      decision.withdrawn
-        ? "已撤回"
-        : decision.invalidated
-          ? "上游签署已撤回"
-          : status === "completed"
-            ? "已确认"
-            : decision.signed
-              ? "已签署，等待接纳"
-              : "待确认",
+      decisionState(decision),
     ),
     h("p", { style: { whiteSpace: "pre-wrap" } }, data.summary),
     pending,
@@ -1625,52 +1776,7 @@ function Decision({
       ),
     decision.confirmation_id &&
       h("p", null, "签署凭证 " + decision.confirmation_id),
-    decision.withdrawn &&
-      h(
-        "p",
-        null,
-        "撤回原因 " +
-          decision.withdrawal.reason +
-          (kind === "definition"
-            ? "。定义已撤回，原版保留供追溯。"
-            : "。已签版本保留供追溯。请发起关联修订，已激活的试点请从上线记录核对后回退。"),
-      ),
-    decision.invalidated &&
-      h("p", null, "原签署仅供追溯，继续办理请发起关联修订。"),
-    decision.withdrawable &&
-      !withdrawn &&
-      h(
-        "details",
-        null,
-        h("summary", null, "撤回本次签署"),
-        h(
-          "p",
-          null,
-          kind === "definition"
-            ? "撤回后，此版定义仅供追溯。"
-            : "撤回后不能继续使用本次签署。试运行将停止接收新业务，已经生效的变更须单独回退。",
-        ),
-        h(
-          "label",
-          null,
-          "撤回原因",
-          h("textarea", {
-            value: reason,
-            maxLength: 2048,
-            disabled: busy,
-            onChange: (e) => setReason(e.target.value),
-          }),
-        ),
-        h(
-          "button",
-          {
-            type: "button",
-            disabled: busy || !reason.trim(),
-            onClick: withdraw,
-          },
-          "确认撤回本次签署",
-        ),
-      ),
+    h(Withdrawal, { decision, request, scope, refresh }),
     status === "waiting_confirmation" &&
       kind === "requirements" &&
       !decision.signed &&
@@ -2640,6 +2746,167 @@ function Case({ request, scope, matter, refreshWork }) {
       holdout: release.holdout,
       refresh: poll,
     });
+  const confirmed = (...kinds) =>
+    settled
+      .filter((decision) => kinds.includes(decision.kind))
+      .map((decision) =>
+        h(Confirmation, {
+          key: decision.output,
+          decision,
+          owner: active.id,
+          request,
+          scope,
+          refresh: poll,
+          handoff: serviceItem ? null : handoff,
+          launching: busy,
+        }),
+      );
+  /** What was done so far, first to last. Texts and files are on the documents page, and
+   * runs on the records page, so an entry says what happened and links to them. */
+  function timeline() {
+    const grant = !engineering && release.approval_grant;
+    const holdout = !engineering && release.holdout;
+    // Products are downloaded from the documents page once the work is complete.
+    const builds =
+      (general && !unified && !engineering) || progress?.status === "completed"
+        ? []
+        : distinctBuilds(release.builds);
+    return [
+      // Until there is a workflow there is no documents page to read them on.
+      !progress &&
+        !engineering &&
+        h(
+          ManagerSection,
+          {
+            key: "submission",
+            title: "业务原文与材料",
+            note: "提交时的说明和文件",
+          },
+          active.data.request &&
+            h(MarkdownPreview, { text: active.data.request }),
+          h(Attachments, { files: active.data.materials, project: projectId }),
+          !general &&
+            h(Attachments, {
+              files: active.data.references,
+              project: projectId,
+            }),
+        ),
+      active.data.previous &&
+        !engineering &&
+        h(
+          ManagerSection,
+          {
+            key: "previous",
+            title: "关联的原事项",
+            note: "本次在其基础上修订",
+          },
+          h(RevisionSource, { previous: active.data.previous }),
+        ),
+      grant &&
+        h(
+          ManagerSection,
+          {
+            key: "grant",
+            title: "静默审批授权",
+            note: grant.revoked_at
+              ? noted("已撤销", clock(grant.revoked_at))
+              : noted("已授权主管决定", clock(grant.granted_at)),
+          },
+          h(SilentGrant, {
+            grant,
+            root: active.execution,
+            scope,
+            request,
+            refresh: poll,
+          }),
+        ),
+      ...confirmed("definition", "requirements"),
+      (!general || unified || engineering) &&
+        h(WorkflowDelegations, {
+          key: "delegations",
+          request,
+          projectId,
+          root: active.execution,
+        }),
+      ...builds.map(({ value }) =>
+        h(
+          ManagerSection,
+          { key: value.build_id, title: "试装成品", note: value.domain },
+          download(value.sample),
+          download(value.archive),
+          h(BatchEvidence, { trial: value.trial }),
+        ),
+      ),
+      (holdout?.required || holdout?.can_opt_in) &&
+        h(
+          ManagerSection,
+          {
+            key: "holdout",
+            title: "独立留验",
+            note:
+              holdout.state === "passed"
+                ? "已通过"
+                : holdout.required
+                  ? "验收前需要通过"
+                  : "可选",
+            open: holdout.required && holdout.state !== "passed",
+          },
+          h(Holdout, {
+            projectId,
+            epoch: scope.epoch,
+            root: active.execution,
+            request,
+            release,
+            onChange: poll,
+          }),
+        ),
+      ...confirmed("acceptance"),
+      ...confirmed("release"),
+      job &&
+        !engineering &&
+        (!general || unified) &&
+        h(
+          ManagerSection,
+          {
+            key: "release",
+            title: "上线与首单",
+            note: noted(
+              unified && job.state === "awaiting_first"
+                ? "已上线，待首单核验"
+                : (status[job.state] ?? job.state),
+              clock(job.first?.verified_at ?? job.opened_at),
+            ),
+            open: ["blocked", "awaiting_first", "rolling_back"].includes(
+              job.state,
+            ),
+          },
+          h(
+            "p",
+            null,
+            "目标领域 " + job.candidate.domain + " · " + job.candidate.title,
+          ),
+          job.project &&
+            h(
+              "p",
+              null,
+              unified
+                ? job.first
+                  ? "首单已在目标项目核验"
+                  : "在目标项目 " + job.project + " 办理首单，核对业务结果。"
+                : "在目标领域选择项目 " +
+                    job.project +
+                    "，上传首单并下载成品。",
+            ),
+          h(FirstOrder, { job }),
+          h(Recovery, {
+            request,
+            projectId,
+            record: release.items[0],
+            refresh: poll,
+          }),
+        ),
+    ].filter(Boolean);
+  }
   async function adopt() {
     setBusy(true);
     setError("");
@@ -2886,17 +3153,6 @@ function Case({ request, scope, matter, refreshWork }) {
         ),
         ...waiting.map(decided),
       ),
-    serviceItem &&
-      tab !== 0 &&
-      h(ServiceRequests, {
-        key: active.id,
-        projectId,
-        request,
-        service: active.service || lifecycle,
-        version: 1,
-        selectedRequest: active.id,
-        title: "本次办理进度和待办",
-      }),
     ...(tab === 0 ? [] : (release.unavailable_outputs ?? [])).map(
       ({ name, output }) =>
         h(
@@ -2906,130 +3162,21 @@ function Case({ request, scope, matter, refreshWork }) {
         ),
     ),
     tab !== 0 &&
-      job &&
-      !engineering &&
-      (!general || unified) &&
-      h(
-        ManagerSection,
-        {
-          title: "上线",
-          note:
-            unified && job.state === "awaiting_first"
-              ? "已上线，待首单核验"
-              : (status[job.state] ?? job.state),
-          open: ["blocked", "awaiting_first", "rolling_back"].includes(
-            job.state,
-          ),
-        },
-        h(
-          "p",
-          null,
-          "目标领域 " + job.candidate.domain + " · " + job.candidate.title,
-        ),
-        job.project &&
-          h(
-            "p",
-            null,
-            unified
-              ? job.first
-                ? "首单已在目标项目核验"
-                : "在目标项目 " + job.project + " 办理首单，核对业务结果。"
-              : "在目标领域选择项目 " + job.project + "，上传首单并下载成品。",
-          ),
-        h(FirstOrder, { job }),
-        show("签署和执行记录", job),
-        h(Recovery, {
-          request,
-          projectId,
-          record: release.items[0],
-          refresh: poll,
-        }),
-      ),
-    tab !== 0 &&
-      !engineering &&
-      (release.holdout?.required || release.holdout?.can_opt_in) &&
-      h(
-        ManagerSection,
-        {
-          title: "独立留验",
-          note:
-            release.holdout.state === "passed"
-              ? "已通过"
-              : release.holdout.required
-                ? "验收前需要通过"
-                : "可选",
-          open: release.holdout.required && release.holdout.state !== "passed",
-        },
-        h(Holdout, {
-          projectId,
-          epoch: scope.epoch,
-          root: active.execution,
-          request,
-          release,
-          onChange: poll,
-        }),
-      ),
-    tab !== 0 &&
-      settled.length > 0 &&
-      h(
-        ManagerSection,
-        { title: "已作的确认", note: settled.length + " 项" },
-        ...settled.map(decided),
-      ),
-    tab !== 0 &&
-      !engineering &&
-      h(
-        ManagerSection,
-        {
-          title: general ? "业务原文与材料" : "原始材料 · " + active.data.day,
-          note: "提交时的说明和文件",
-        },
-        h(RevisionSource, { previous: active.data.previous }),
-        active.data.request &&
-          h(MarkdownPreview, { text: active.data.request }),
-        h(Attachments, {
-          key: active.id,
-          files: active.data.materials,
-          project: projectId,
-        }),
-        !general &&
-          h(Attachments, { files: active.data.references, project: projectId }),
-      ),
-    ...(tab === 0 || (general && !unified && !engineering)
-      ? []
-      : distinctBuilds(release.builds)
-    ).map(({ value: v }) =>
-      h(
-        ManagerSection,
-        { key: v.build_id, title: "试装成品", note: v.domain },
-        download(v.sample),
-        h(BatchEvidence, { trial: v.trial }),
-        show("试算与核验依据", v.trial),
-        show("本次上线影响", v.baseline),
-        h("p", null, "签名状态 " + v.signature),
-        download(v.archive),
-      ),
-    ),
-    tab !== 0 &&
-      (!general || unified || engineering) &&
-      h(WorkflowDelegations, { request, projectId, root: active.execution }),
-    tab !== 0 &&
-      !engineering &&
-      release.approval_grant &&
-      h(
-        ManagerSection,
-        {
-          title: "静默审批",
-          note: release.approval_grant.revoked_at ? "已撤销" : "已授权主管决定",
-        },
-        h(SilentGrant, {
-          grant: release.approval_grant,
-          root: active.execution,
-          scope,
-          request,
-          refresh: poll,
-        }),
-      ),
+      (serviceItem
+        ? h(
+            ServiceRequests,
+            {
+              key: active.id,
+              projectId,
+              request,
+              service: active.service || lifecycle,
+              version: 1,
+              selectedRequest: active.id,
+              title: "本次办理进度和待办",
+            },
+            ...timeline(),
+          )
+        : timeline()),
   );
 }
 

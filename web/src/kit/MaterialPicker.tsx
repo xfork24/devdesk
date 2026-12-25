@@ -87,10 +87,13 @@ function OriginDetail({ material }: { material: MaterialRef }) {
 export function MaterialDownload({
   material,
   children,
+  compact = false,
   disabled,
   onReceived,
 }: {
   material: MaterialRef;
+  /** The file is already named beside the button. */
+  compact?: boolean;
   children?: ReactNode;
   disabled?: boolean;
   onReceived?: (material: MaterialRef) => void;
@@ -102,6 +105,7 @@ export function MaterialDownload({
       <button
         type="button"
         disabled={busy || disabled}
+        aria-label={compact ? "下载 " + material.name : undefined}
         onClick={() => {
           setError("");
           setBusy(true);
@@ -111,7 +115,9 @@ export function MaterialDownload({
             .finally(() => setBusy(false));
         }}
       >
-        {busy ? "正在接收并核验…" : (children ?? "下载 " + material.name)}
+        {busy
+          ? "正在接收并核验…"
+          : (children ?? (compact ? "下载" : "下载 " + material.name))}
       </button>
       {error && <span role="alert">{error}</span>}
       {!children && <FileOrigin material={material} />}

@@ -288,7 +288,10 @@ export function WorkflowTeamManager({
         tone={tone}
         note={
           `已完成 ${counts.completed ?? 0} / ${counts.total ?? 0} 个步骤` +
-          (counts.skipped ? ` · 跳过 ${counts.skipped}` : "")
+          (counts.skipped ? ` · 跳过 ${counts.skipped}` : "") +
+          (nested && record.dependency_wait_count
+            ? ` · 等待 ${record.dependency_wait_count} 项依赖`
+            : "")
         }
         progress={{
           label: "步骤完成进度",
@@ -348,39 +351,6 @@ export function WorkflowTeamManager({
             Task 并发：{slots.active} / {slots.limit}，可用 {slots.available}
           </p>
         ))}
-        {(data?.children || []).length ? (
-          <ul aria-label="Task 依赖与交付进展">
-            {data.children.map((child: Row) => (
-              <li key={child.id}>
-                {displayText(child.name)} ·{" "}
-                {child.dependency_wait_count
-                  ? `等待 ${child.dependency_wait_count} 项依赖`
-                  : child.status === "queued"
-                    ? "依赖已满足"
-                    : displayText(stateLabels[child.status] || child.status)}
-                {child.delivery?.pull_request_url ? (
-                  <>
-                    {" "}
-                    ·{" "}
-                    <a
-                      href={child.delivery.pull_request_url}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      PR #{child.delivery.pull_request_number}
-                    </a>{" "}
-                    ·{" "}
-                    {child.delivery.synchronized
-                      ? "已合入并同步"
-                      : child.delivery.merged
-                        ? "已合入，等待本地同步"
-                        : "等待合入"}
-                  </>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        ) : null}
         {activeSteps.length > 0 && (
           <ul className="sd-manager-active-steps">
             {activeSteps.map((step: Row) => (
@@ -420,87 +390,89 @@ export function WorkflowTeamManager({
         instance={current}
         projectId={projectId}
         refresh={refreshManagement}
-      />
-      {(configurable || showsTasks || reason || data.has_history) && (
-        <div className="sd-manager-more-records">
-          {configurable && (
-            <section className="sd-manager-standard" aria-label="流程规范">
-              {runtime.configuration_truncated && !fullConfiguration ? (
-                <ActionButton
-                  disabled={configurationLoading}
-                  onClick={() => {
-                    const ticket = lifetime.current;
-                    setConfigurationLoading(true);
-                    void request("query.workflow_instance", {
-                      project_id: projectId,
-                      id: current.id,
-                      view: "detail",
-                    })
-                      .then((value) => {
-                        if (ticket === lifetime.current)
-                          setFullConfiguration(value.record);
+      >
+        {(configurable || showsTasks || reason || data.has_history) && (
+          <>
+            {configurable && (
+              <section className="sd-manager-standard" aria-label="流程规范">
+                {runtime.configuration_truncated && !fullConfiguration ? (
+                  <ActionButton
+                    disabled={configurationLoading}
+                    onClick={() => {
+                      const ticket = lifetime.current;
+                      setConfigurationLoading(true);
+                      void request("query.workflow_instance", {
+                        project_id: projectId,
+                        id: current.id,
+                        view: "detail",
                       })
-                      .catch((error) => {
-                        if (ticket === lifetime.current)
-                          setError(String(error));
-                      })
-                      .finally(() => {
-                        if (ticket === lifetime.current)
-                          setConfigurationLoading(false);
-                      });
-                  }}
-                >
-                  {configurationLoading
-                    ? "正在读取完整执行配置…"
-                    : "读取完整执行配置"}
-                </ActionButton>
-              ) : (
-                <WorkStandard
-                  request={request}
-                  projectId={projectId}
-                  owner={{ id: runtime.owner_id }}
-                  instance={fullConfiguration || current}
-                  refresh={refreshManagement}
-                />
-              )}
-            </section>
-          )}
-          {showsTasks && (
-            <details
-              className="sd-manager-task-settings"
-              onToggle={(event) => {
-                if (event.currentTarget.open) setTaskConfigurationOpened(true);
-              }}
-            >
-              <summary>待启动任务的规范配置</summary>
-              {taskConfigurationOpened && (
-                <div className="sd-task-grid">
-                  {unstartedTasks.map((task) => (
-                    <article key={task.id}>
-                      <strong>{displayText(task.title)}</strong>
-                      <WorkStandard
-                        request={request}
-                        projectId={projectId}
-                        owner={task}
-                        refresh={refreshManagement}
-                      />
-                    </article>
-                  ))}
-                </div>
-              )}
-            </details>
-          )}
-          <PlanHistory
-            key={`${projectId}:${current.id}`}
-            request={request}
-            projectId={projectId}
-            instanceId={current.id}
-            ownerId={runtime.owner_id}
-            reason={reason}
-            changed={!!data.has_history}
-          />
-        </div>
-      )}
+                        .then((value) => {
+                          if (ticket === lifetime.current)
+                            setFullConfiguration(value.record);
+                        })
+                        .catch((error) => {
+                          if (ticket === lifetime.current)
+                            setError(String(error));
+                        })
+                        .finally(() => {
+                          if (ticket === lifetime.current)
+                            setConfigurationLoading(false);
+                        });
+                    }}
+                  >
+                    {configurationLoading
+                      ? "正在读取完整执行配置…"
+                      : "读取完整执行配置"}
+                  </ActionButton>
+                ) : (
+                  <WorkStandard
+                    request={request}
+                    projectId={projectId}
+                    owner={{ id: runtime.owner_id }}
+                    instance={fullConfiguration || current}
+                    refresh={refreshManagement}
+                  />
+                )}
+              </section>
+            )}
+            {showsTasks && (
+              <details
+                className="sd-manager-task-settings"
+                onToggle={(event) => {
+                  if (event.currentTarget.open)
+                    setTaskConfigurationOpened(true);
+                }}
+              >
+                <summary>待启动任务的规范配置</summary>
+                {taskConfigurationOpened && (
+                  <div className="sd-task-grid">
+                    {unstartedTasks.map((task) => (
+                      <article key={task.id}>
+                        <strong>{displayText(task.title)}</strong>
+                        <WorkStandard
+                          request={request}
+                          projectId={projectId}
+                          owner={task}
+                          refresh={refreshManagement}
+                        />
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </details>
+            )}
+            <PlanHistory
+              key={`${projectId}:${current.id}`}
+              request={request}
+              projectId={projectId}
+              instanceId={current.id}
+              ownerId={runtime.owner_id}
+              reason={reason}
+              changed={!!data.has_history}
+            />
+          </>
+        )}
+      </WorkflowController>
     </>
   );
   return (

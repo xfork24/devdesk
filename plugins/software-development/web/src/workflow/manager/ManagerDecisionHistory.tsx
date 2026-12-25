@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { type Request, Row, displayText } from "@devdesk/web-sdk";
 
 import { ManagerDisclosure } from "./ManagerDisclosure";
+import { decisionTitle } from "./decision-title";
 import { ManagerInteraction } from "./ManagerInteraction";
 
 type Scope = {
@@ -14,8 +15,9 @@ type Scope = {
 
 type HistoryItem = {
   id: string;
-  title: string;
+  title?: string | null;
   step: string;
+  step_name?: string;
   status: string;
   created_at: number;
   signed_decision_id?: string;
@@ -40,7 +42,8 @@ function DecisionDetail({
   rootId,
   ownerId,
   id,
-}: Scope & { id: string }) {
+  title,
+}: Scope & { id: string; title: string }) {
   const [decision, setDecision] = useState<Row>();
   const [error, setError] = useState("");
   useEffect(() => {
@@ -67,6 +70,7 @@ function DecisionDetail({
       stepOutputs={decision.data.request.arguments.outputs}
       interaction={{
         ...(decision.data.request.interaction || {}),
+        title,
         signed_reason: decision.signed_reason,
         rework_budgets: decision.rework_budgets,
         supplemental_input:
@@ -76,6 +80,10 @@ function DecisionDetail({
         exception: decision.data.request.operation === "workflow.step.approve",
       }}
       decidedBy={decision.decided_by}
+      decided={{
+        instance_id: decision.definition_id,
+        execution_id: decision.data.request.arguments.execution_id,
+      }}
       projectId={projectId}
       ownerId={decision.scope?.task_id || decision.scope?.feature_id || ownerId}
       status={decision.data.status}
@@ -126,59 +134,63 @@ function History({ request, projectId, rootId, ownerId, revision }: Scope) {
   return (
     <div className="sd-manager-disclosure-body">
       {page.records.length === 0 && <p>暂无已处理的决定。</p>}
-      <ul aria-label="已处理的决定">
-        {page.records.map((item) => (
-          <li key={item.id}>
-            <button
-              type="button"
-              aria-expanded={item.id === selected}
-              onClick={() =>
-                setSelected((previous) =>
-                  previous === item.id ? undefined : item.id,
-                )
-              }
-            >
-              {displayText(item.title || item.step || "历史决定")}
-            </button>{" "}
-            <span>
-              {displayText(statuses[item.status] || item.status)} ·{" "}
-              {new Date(item.created_at).toLocaleString()}
-              {item.decided_by?.kind === "delegate"
-                ? " · 主管受托决定"
-                : item.signed_decision_id
-                  ? " · 已签署"
-                  : ""}
-              {item.material_count != null
-                ? ` · ${item.material_count} 项材料`
-                : ""}
-            </span>
-            {item.id === selected && (
-              <DecisionDetail
-                id={item.id}
-                request={request}
-                projectId={projectId}
-                rootId={rootId}
-                ownerId={ownerId}
-              />
-            )}
-          </li>
-        ))}
-      </ul>
-      {(pages.length > 0 || page.next_decision_before != null) && (
+      {page.next_decision_before != null && (
         <div className="actions">
           <button
             type="button"
-            disabled={pages.length === 0}
-            onClick={() => go(pages.slice(0, -1))}
-          >
-            上一页历史
-          </button>
-          <button
-            type="button"
-            disabled={page.next_decision_before == null}
             onClick={() => go([...pages, page.next_decision_before!])}
           >
-            下一页历史
+            更早的审批
+          </button>
+        </div>
+      )}
+      <ul className="sd-manager-decisions" aria-label="已处理的决定">
+        {/* A page is read newest first, and told in the order things happened. */}
+        {page.records
+          .slice()
+          .reverse()
+          .map((item) => (
+            <li key={item.id}>
+              <button
+                type="button"
+                aria-expanded={item.id === selected}
+                onClick={() =>
+                  setSelected((previous) =>
+                    previous === item.id ? undefined : item.id,
+                  )
+                }
+              >
+                {displayText(decisionTitle(item))}
+              </button>{" "}
+              <span>
+                {displayText(statuses[item.status] || item.status)} ·{" "}
+                {new Date(item.created_at).toLocaleString()}
+                {item.decided_by?.kind === "delegate"
+                  ? " · 主管受托决定"
+                  : item.signed_decision_id
+                    ? " · 已签署"
+                    : ""}
+                {item.material_count != null
+                  ? ` · ${item.material_count} 项材料`
+                  : ""}
+              </span>
+              {item.id === selected && (
+                <DecisionDetail
+                  id={item.id}
+                  title={decisionTitle(item)}
+                  request={request}
+                  projectId={projectId}
+                  rootId={rootId}
+                  ownerId={ownerId}
+                />
+              )}
+            </li>
+          ))}
+      </ul>
+      {pages.length > 0 && (
+        <div className="actions">
+          <button type="button" onClick={() => go(pages.slice(0, -1))}>
+            更晚的审批
           </button>
         </div>
       )}

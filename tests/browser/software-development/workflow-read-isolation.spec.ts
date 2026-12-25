@@ -261,7 +261,61 @@ test("a self-planned run shows only what a person can use, and no raw record", a
     const call = operationCall(route.request());
     asked.push(call.method);
     let result: any;
-    if (call.method === "query.workflow_management_summary")
+    const decided = {
+      status: "approved",
+      instance_id: "read-instance",
+      decided_by: { kind: "delegate", on_behalf_of: "local-owner" },
+    };
+    if (call.method === "query.orchestration" && call.params.view === "history")
+      // Newest first, and without titles: nobody wrote one for a delegated decision.
+      result = {
+        records: [
+          ["merge-decision", "approval", 1798141856748],
+          ["design-decision", "design_review", 1798137998756],
+        ].map(([id, step, created_at]) => ({
+          ...decided,
+          id,
+          step,
+          step_name: step,
+          title: null,
+          created_at,
+        })),
+        next_decision_before: null,
+      };
+    else if (
+      call.method === "query.orchestration" &&
+      call.params.view === "decision"
+    )
+      result = {
+        id: call.params.id,
+        definition_id: "read-instance",
+        signed_reason: "评审无阻断缺陷，同意合入。",
+        decided_by: decided.decided_by,
+        data: {
+          status: "approved",
+          request: {
+            operation: "workflow.step.confirm",
+            arguments: { step: "approval", execution_id: "execution-9" },
+            interaction: {
+              acceptance_opinion: {
+                conclusion: "accept",
+                reasons: ["代码评审和两份回归均通过"],
+                criteria: [
+                  {
+                    id: "review",
+                    title: "独立代码评审",
+                    verdict: "passed",
+                    evidence: ["逐文件核对"],
+                  },
+                ],
+                blocking: [],
+                deferred: [],
+              },
+            },
+          },
+        },
+      };
+    else if (call.method === "query.workflow_management_summary")
       result = {
         record: {
           id: "read-instance",
@@ -381,16 +435,30 @@ test("a self-planned run shows only what a person can use, and no raw record", a
   await expect(told).toContainText("实现领域包 · 第 1 次执行 · 已完成");
   await expect(told.getByRole("link", { name: "查看这次执行" })).toHaveCount(1);
 
+  // The oldest record comes first.
+  await expect(told.getByRole("listitem").first()).toContainText("实现领域包");
+  // Each decision is named by what it settled, and shows only what was recorded.
+  await manager.getByText("审批历史", { exact: true }).click();
+  const decisions = manager.getByRole("list", { name: "已处理的决定" });
+  await expect(decisions.getByRole("button")).toHaveText([
+    "评审设计",
+    "批准合入主干",
+  ]);
+  await decisions.getByRole("button", { name: "批准合入主干" }).click();
+  const decision = decisions.getByRole("article", { name: "批准合入主干" });
+  await expect(decision).toContainText("判据 1/1 通过");
+  await expect(decision).toContainText("评审无阻断缺陷，同意合入。");
+  await expect(
+    decision.getByRole("link", { name: "查看这一步的执行记录与材料" }),
+  ).toBeVisible();
+  for (const empty of ["需要你做什么", "尚未记录", "暂无已封存材料"])
+    await expect(decision).not.toContainText(empty);
+
   const need = page
     .locator("details")
     .filter({ has: page.locator("summary", { hasText: /^需求/ }) });
-  await expect(need.locator("summary")).toContainText(
-    "由其他项目委托 · 1 份材料",
-  );
-  await need.locator("summary").click();
-  await expect(need.locator("strong", { hasText: "点检日报" })).toBeVisible();
-  await expect(need.locator("ol").last().locator("li")).toHaveCount(3);
-  await expect(need).toContainText("inspection-sheet-A.png");
+  // Once the work runs, its request is on the documents page alone.
+  await expect(need).toHaveCount(0);
   const shown = await page.locator("main").innerText();
   for (const raw of [
     "原始目标 JSON",
@@ -408,6 +476,14 @@ test("a self-planned run shows only what a person can use, and no raw record", a
     expect(shown).not.toContain(raw);
   expect(asked).not.toContain("query.workflow_requirements");
   await captureWorkbench(page, "engineering-self-planned");
+  await page.getByRole("tab", { name: "材料", exact: true }).click();
+  await expect(need.locator("summary")).toContainText(
+    "由其他项目委托 · 1 份材料",
+  );
+  await need.locator("summary").click();
+  await expect(need.locator("strong", { hasText: "点检日报" })).toBeVisible();
+  await expect(need.locator("ol").last().locator("li")).toHaveCount(3);
+  await expect(need).toContainText("inspection-sheet-A.png");
 });
 
 test("a project data error keeps the Host connected and clears after the read recovers", async ({
@@ -1425,14 +1501,14 @@ test("manager scopes child confirmations and tool approvals, with errors beside 
     exact: true,
   });
   await expect(continueDiscussion).toBeEnabled();
+  await expect(childPanel.locator(".sd-manager-log")).not.toHaveAttribute(
+    "open",
+  );
+  await childPanel.locator(".sd-manager-log > summary").click();
   await expect(
-    childCollaboration.locator(".sd-manager-log"),
-  ).not.toHaveAttribute("open");
-  await childCollaboration.locator(".sd-manager-log > summary").click();
-  await expect(
-    childCollaboration.getByText("已同步当前流程进度", { exact: true }),
+    childPanel.getByText("已同步当前流程进度", { exact: true }),
   ).toBeVisible();
-  const log = childCollaboration.locator(".sd-manager-log");
+  const log = childPanel.locator(".sd-manager-log");
   await expect(log.locator(".notice")).toHaveCount(2);
   await expect(log.getByText("正在核对任务交付与后续执行计划…")).toBeVisible();
   const fullLog = log.getByRole("link", { name: "查看完整日志", exact: true });

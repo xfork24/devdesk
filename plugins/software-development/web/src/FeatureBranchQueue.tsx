@@ -282,6 +282,8 @@ function FeatureNode({
         </button>
         {delegation && (
           <ActionButton
+            className="sd-badge sd-queue-delegated"
+            title="打开来源事项"
             aria-label={`打开委托来源 ${feature.title}`}
             onClick={() => onOpenSource(delegation.source, delegation.root)}
           >

@@ -2442,9 +2442,10 @@ function App({
                   {featureId ? "正在读取 Feature…" : "请选择 Feature"}
                 </p>
               )}
+              {/* Once the work runs, its request is read with the other documents. */}
               {f &&
                 (executionTab === "documents" ||
-                  executionTab === "manager") && (
+                  (executionTab === "manager" && featureMayStart)) && (
                   <FeatureRequest data={f.data} />
                 )}
               {featureMayStart && executionTab === "manager" && (
