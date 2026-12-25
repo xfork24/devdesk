@@ -297,15 +297,29 @@ test(legacyWorkbook, historical, async ({ page, kernel }) => {
   await expect(frame.getByRole("heading", { name: "角色讨论" })).toBeVisible();
   await expect(frame.getByLabel("讨论角色")).toBeEnabled();
   await expect(frame.getByLabel("Agent", { exact: true })).toBeEnabled();
+  await expect(frame.getByLabel("讨论角色")).toHaveValue(
+    "domain-onboarding.role.analyst",
+  );
+  await expect(frame.getByLabel("Agent", { exact: true })).toHaveValue(
+    /^domain-onboarding\.agent\.role\.analyst:\d+$/,
+  );
   await expect(
-    frame.getByRole("region", { name: "团队改进队列" }),
-  ).toBeVisible();
+    frame.getByRole("button", { name: "开始 / 续用讨论" }),
+  ).toBeEnabled();
+  // Every package shows its project's improvement in the project settings.
   const improvement = frame.getByRole("region", { name: "项目改进" });
+  await expect(improvement).toHaveCount(0);
+  await domainEntry.click();
+  await nav.getByRole("button", { name: "项目设置" }).click();
+  await expect(
+    improvement.getByRole("region", { name: "团队改进队列" }),
+  ).toBeVisible();
   const left = async (locator: typeof improvement) =>
     (await locator.boundingBox())!.x;
-  const edge = await left(frame.getByText("角色经验", { exact: true }));
+  const edge = await left(
+    improvement.getByRole("heading", { name: "项目改进" }),
+  );
   for (const label of [
-    "项目改进",
     "跨项目经验与新策略默认值",
     "团队改进队列",
     "当前没有改进请求",
@@ -326,15 +340,6 @@ test(legacyWorkbook, historical, async ({ page, kernel }) => {
   await expect(paired).toBeDisabled();
   await expect(improvement.getByLabel("提案流程修订")).toHaveCount(0);
   await expect(improvement.getByLabel("只读评审流程修订")).toHaveCount(0);
-  await expect(frame.getByLabel("讨论角色")).toHaveValue(
-    "domain-onboarding.role.analyst",
-  );
-  await expect(frame.getByLabel("Agent", { exact: true })).toHaveValue(
-    /^domain-onboarding\.agent\.role\.analyst:\d+$/,
-  );
-  await expect(
-    frame.getByRole("button", { name: "开始 / 续用讨论" }),
-  ).toBeEnabled();
   expect(advertised).toEqual(
     expect.arrayContaining([
       "session.open",
@@ -348,10 +353,9 @@ test(legacyWorkbook, historical, async ({ page, kernel }) => {
     ]),
   );
   await expect(frame.getByRole("alert")).toHaveCount(0);
-  await domainEntry.click();
-  await expect(
-    nav.getByRole("button", { name: "领域接入", exact: true }),
-  ).toHaveAttribute("aria-current", "page");
+  const overview = nav.getByRole("button", { name: "领域接入", exact: true });
+  await overview.click();
+  await expect(overview).toHaveAttribute("aria-current", "page");
   await expect(
     frame.getByRole("button", { name: "业务说明与样例" }),
   ).toHaveCount(0);
@@ -643,9 +647,9 @@ test.describe("接入工作台", () => {
     await frame
       .getByRole("button", { name: "保存项目配置", exact: true })
       .click();
-    await expect(frame.getByRole("status")).toHaveText(
-      "项目配置已保存，后续工作将使用此版本。",
-    );
+    await expect(
+      frame.getByText("项目配置已保存，后续工作将使用此版本。"),
+    ).toBeVisible();
     await expect(frame.getByRole("alert")).toHaveCount(0);
     await expect(
       nav.getByRole("button", { name: /项目管理|需求与改进/ }),

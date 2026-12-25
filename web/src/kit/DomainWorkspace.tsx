@@ -108,9 +108,11 @@ function supportsWorkPages(
 
 // Project settings has a default page without a project: the package's
 // storage and kernel entry points stay reachable, and creation is offered.
+// Every package shows its project's improvement here, unless it lists that page.
 function SettingsPage({
   project,
   selection,
+  improvement,
   refresh,
   projectSettings: PackageSettings,
   onCreate,
@@ -118,12 +120,13 @@ function SettingsPage({
 }: {
   project?: Row;
   selection?: Row;
+  improvement: boolean;
   refresh: () => Promise<void>;
   projectSettings?: ComponentType;
   onCreate?: () => void;
   createLabel?: string;
 }) {
-  const { isolated, navigate, canRequest } = useDomain();
+  const { isolated, navigate, canRequest, request } = useDomain();
   const allowed = (method: string) => !canRequest || canRequest(method);
   return (
     <>
@@ -155,6 +158,9 @@ function SettingsPage({
           </header>
           <p className="notice">请先创建项目，或从左侧选择项目。</p>
         </section>
+      )}
+      {project && improvement && allowed("query.workflow_improvement") && (
+        <ProjectImprovement request={request} projectId={project.id} />
       )}
       <section className="panel" aria-label="领域设置">
         <div className="panel-heading">
@@ -447,12 +453,6 @@ function WorkspacePage({
             sealMaterials={options.sealMaterials}
           />
         </div>
-        {!focusedDiscussion &&
-          projectId &&
-          !options.items.some((item) => item.id === "improvement") &&
-          canRequest?.("query.workflow_improvement") && (
-            <ProjectImprovement request={request} projectId={projectId} />
-          )}
       </>
     );
   }
@@ -566,6 +566,9 @@ function WorkspacePage({
           <SettingsPage
             project={props.project}
             selection={data!.selection}
+            improvement={
+              !options.items.some((item) => item.id === "improvement")
+            }
             refresh={props.refresh}
             projectSettings={options.projectSettings}
             onCreate={onCreate}

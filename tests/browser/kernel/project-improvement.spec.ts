@@ -15,9 +15,12 @@ async function settings(page: Page, project: string) {
     .getByRole("navigation", { name: "工作台导航" })
     .getByRole("button", { name: "设置", exact: true })
     .click();
+  const hint = page.getByText("选择项目后，这里显示该项目的改进事项");
+  await expect(hint).toBeVisible();
   await page.getByLabel("项目范围", { exact: true }).selectOption(project);
   const panel = page.getByRole("region", { name: "项目改进" });
   await expect(panel).toBeVisible();
+  await expect(hint).toHaveCount(0);
   return panel;
 }
 

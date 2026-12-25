@@ -411,9 +411,16 @@ function CoreConfiguration({
       {scoped && projectId && !selected && !directory.loading && (
         <p role="alert">已选项目不可用，请重新选择项目。</p>
       )}
-      {page === "settings" && selected && (
-        <ProjectImprovement request={request} projectId={selected.id} />
-      )}
+      {page === "settings" &&
+        (selected ? (
+          <ProjectImprovement request={request} projectId={selected.id} />
+        ) : (
+          projects.length > 0 && (
+            <p className="muted">
+              在“项目范围”中选择项目后，这里显示该项目的改进事项。
+            </p>
+          )
+        ))}
       {page === "discussion" && (
         <CoreDiscussion
           key={page}
