@@ -251,12 +251,13 @@ pub(super) fn orchestration_history(
         SELECT p.id,p.definition_id,p.position,p.created_at,
           coalesce(json_extract(p.data,'$.status'),''),
           substr(coalesce(json_extract(p.data,'$.request.arguments.step'),''),1,128),
-          substr(coalesce(json_extract(p.data,'$.request.interaction.title'),p.name),1,160),
+          substr(json_extract(p.data,'$.request.interaction.title'),1,160),
           s.id,s.created_at,json_array_length(p.data,'$.request.interaction.materials'),
           (SELECT json_group_array(substr(json_extract(m.value,'$.label'),1,128)) FROM (
               SELECT value FROM json_each(p.data,'$.request.interaction.materials')
               WHERE type='object' LIMIT 4
-           ) m)
+           ) m),
+          json_extract(p.data,'$.decided_by')
         FROM page p LEFT JOIN governance_records s ON s.id=json_extract(p.data,'$.decision_ref')
           AND s.type='workflow_human_decision' AND s.immutable=1 AND s.owner_project=?1
         ORDER BY p.position DESC",
@@ -265,13 +266,15 @@ pub(super) fn orchestration_history(
     let mut rows = query.query_map(params![project, root, before], |r| {
         let position: u64 = r.get(2)?;
         let labels: String = r.get(10)?;
+        let decided_by: Option<String> = r.get(11)?;
         Ok((position, json!({
             "id": r.get::<_, String>(0)?, "instance_id": r.get::<_, String>(1)?,
             "created_at": r.get::<_, u64>(3)?, "status": r.get::<_, String>(4)?,
-            "step": r.get::<_, String>(5)?, "title": r.get::<_, String>(6)?,
+            "step": r.get::<_, String>(5)?, "title": r.get::<_, Option<String>>(6)?,
             "signed_decision_id": r.get::<_, Option<String>>(7)?, "signed_at": r.get::<_, Option<u64>>(8)?,
             "material_count": r.get::<_, Option<u64>>(9)?,
             "material_labels": serde_json::from_str::<Value>(&labels).unwrap_or_default(),
+            "decided_by": decided_by.and_then(|by| serde_json::from_str::<Value>(&by).ok()),
         })))
     }).map_err(storage)?.collect::<rusqlite::Result<Vec<_>>>().map_err(storage)?;
     let more = trim_page(&mut rows, 20);

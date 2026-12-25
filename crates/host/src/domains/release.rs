@@ -1922,7 +1922,7 @@ pub(crate) fn query(workspace: &Workspace, p: &Value) -> Result<Value> {
                     let withdrawable =
                         signed && !items.iter().any(|r| r.value["state"] == "handed_over");
                     decisions.push(json!({"signed":signed,"confirmation_id":id,"withdrawable":withdrawable,"withdrawn":withdrawal.is_some(),"withdrawal":withdrawal,"opinion":judged,"opinion_error":judge_error,
-                        "decided_by":proof.as_ref().map(delegate::shown),"audit":audit,"accept_result":accept_result,"kind":tag,"name":definition.name,"output":output,"status":step.status,"data":doc.data["value"],
+                        "decided_by":proof.as_ref().map(delegate::shown),"at":proof.as_ref().map(|row|row["created_at"].clone()),"audit":audit,"accept_result":accept_result,"kind":tag,"name":definition.name,"output":output,"status":step.status,"data":doc.data["value"],
                         "instance_id":root,"revision":h.record.revision,"execution_id":step.id,
                         "step":step.step,"input_digest":step.input_digest,"outputs":step.outputs}));
                 }

@@ -8,6 +8,15 @@ use crate::{
 };
 use std::collections::BTreeMap;
 
+/// The name a step has in the current plan. A step the plan no longer has keeps its key.
+fn step_name<'a>(header: &'a WorkflowHeaderFacts, key: &'a str) -> &'a str {
+    let steps = &header.instance.plan.document.steps;
+    steps
+        .iter()
+        .find(|step| step.key == key)
+        .map_or(key, |step| step.name.as_str())
+}
+
 impl Engine {
     /// Follow only committed changes of this admission, newest first. This
     /// read never asks the planner to reconstruct events or execute a tool.
@@ -140,6 +149,24 @@ impl Engine {
         )
     }
 
+    /// Adds the name each decided step has in its plan. A page tells decisions apart by it,
+    /// since a delegated one carries no title of its own.
+    fn named_history(&self, mut page: Value) -> Result<Value> {
+        let mut plans = BTreeMap::new();
+        for row in page["records"].as_array_mut().into_iter().flatten() {
+            let (Some(instance), Some(step)) = (row["instance_id"].as_str(), row["step"].as_str())
+            else {
+                continue;
+            };
+            if !plans.contains_key(instance) {
+                let header = WorkflowHeaderFacts::read(self, instance)?;
+                plans.insert(instance.to_owned(), header);
+            }
+            row["step_name"] = json!(step_name(&plans[instance], step));
+        }
+        Ok(page)
+    }
+
     pub(crate) fn controller_workspace_view(&self, p: &Value) -> Result<Value> {
         use crate::read_models::{ControllerQuery, fields, identifier};
         let current = match p.get("view").and_then(Value::as_str) {
@@ -163,7 +190,7 @@ impl Engine {
                             .ok_or_else(|| err("invalid_params", "无效的历史决定游标"))
                     })
                     .transpose()?;
-                return self.store.orchestration_history(&root, before);
+                return self.named_history(self.store.orchestration_history(&root, before)?);
             }
             Some("decision") => {
                 fields(p, &["project_id", "view", "root_instance_id", "id"])?;

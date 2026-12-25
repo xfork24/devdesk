@@ -286,7 +286,7 @@ impl Case {
 #[test]
 fn a_silent_run_finishes_without_a_person_and_says_who_decided() {
     let script = copying(|_| {});
-    let case = Case::new(&script, json!({})).silent();
+    let case = Case::new(&script, json!({"name":"核对成果"})).silent();
     for _ in 0..60 {
         drive(&case.e, 5);
         if runtime(&case.e, &case.root)["runtime"]["status"] == "completed" {
@@ -312,6 +312,19 @@ fn a_silent_run_finishes_without_a_person_and_says_who_decided() {
     let history = records(&case.e, "workflow_pending_decision");
     assert_eq!(history.len(), 1, "nobody was asked");
     assert_eq!(history[0].data["decided_by"]["kind"], "delegate");
+    // It has no title of its own, so a page names it by the step it settled.
+    let page = case
+        .e
+        .query(
+            "query.orchestration",
+            &json!({"root_instance_id":case.root,"view":"history"}),
+            1,
+        )
+        .unwrap();
+    let shown = &page["records"][0];
+    assert_eq!(shown["step_name"], "核对成果");
+    assert!(shown["title"].is_null());
+    assert_eq!(shown["decided_by"]["on_behalf_of"], "keeper");
     assert!(records(&case.e, "workflow_human_decision").is_empty());
     let step: StepExecution = serde_json::from_value(case.step("review")).unwrap();
     assert!(case.e.confirmation_stands(&case.root, data, &step).unwrap());
