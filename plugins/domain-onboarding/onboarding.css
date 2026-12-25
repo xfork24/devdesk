@@ -94,6 +94,39 @@
 .intake-shell .intake-actions {
   justify-content: space-between;
 }
+.intake-shell .intake-actions > .intake-nav {
+  padding: 0;
+  border: 0;
+}
+.intake-shell .intake-manager-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+.intake-shell .intake-manager-head h2 {
+  margin: 0;
+}
+/* The shared delegation panel folds like the sections around it. */
+.intake-shell .intake-manager .workflow-delegations {
+  margin: 0 0 8px;
+  padding: 0;
+  border: 1px solid var(--devdesk-border);
+  border-radius: var(--devdesk-radius-xl);
+  background: var(--devdesk-surface);
+}
+.intake-shell .intake-manager .workflow-delegations > summary {
+  padding: 13px 18px;
+  cursor: pointer;
+  font-weight: 700;
+}
+.intake-shell .intake-manager .workflow-delegations > :not(summary) {
+  margin: 0;
+  padding: 12px 18px 16px;
+  border-top: 1px solid var(--devdesk-border-soft);
+}
 .intake-shell .intake-files-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
@@ -195,26 +228,49 @@
 .intake-shell .intake-guide p {
   margin-top: 8px;
 }
-.intake-shell .intake-phases {
-  list-style: none;
-  display: grid;
+.intake-shell .intake-newer {
+  border-left: 3px solid var(--devdesk-accent);
+}
+.intake-shell .intake-newer p {
   margin: 0;
-  padding: 0;
-  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
-  gap: 10px;
+  color: var(--devdesk-text-muted);
 }
-.intake-shell .intake-phases li {
-  border-left: 3px solid var(--devdesk-border);
-  padding: 6px 12px;
+.intake-shell .intake-newer-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
 }
-.intake-shell .intake-phases [aria-current="step"] {
-  border-color: currentColor;
-  color: var(--devdesk-primary, #5240aa);
-  font-weight: 600;
+.intake-shell .intake-newer-head > div {
+  flex: 1 1 320px;
+  min-width: 0;
 }
-.intake-shell .intake-phases small {
-  display: block;
-  margin-top: 4px;
+.intake-shell .intake-newer details {
+  margin-top: 12px;
+}
+.intake-shell .intake-newer summary {
+  color: var(--devdesk-accent-strong);
+}
+.intake-shell .intake-changes {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+}
+.intake-shell .intake-changes :is(th, td) {
+  padding: 9px 12px 9px 0;
+  border-top: 1px solid var(--devdesk-border-soft);
+  text-align: left;
+  vertical-align: top;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.intake-shell .intake-changes thead th {
+  border-top: 0;
+  color: var(--devdesk-text-faint);
+}
+.intake-shell .intake-changes td:last-child {
+  color: var(--devdesk-accent-strong);
 }
 
 .intake-shell .intake-stats {

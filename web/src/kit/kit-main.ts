@@ -16,6 +16,7 @@ export * from "./DeliveryContent";
 export * from "./DshProviderSettings";
 export * from "./Integrations";
 export * from "./InteractionQuestions";
+export * from "./ManagerPage";
 export * from "./ManagerResume";
 export * from "./MarkdownPreview";
 export * from "./PermissionProfileHistory";

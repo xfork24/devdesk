@@ -429,11 +429,28 @@ test("移动端团队主管保留可展开的执行历史", async ({ page }, inf
   const history = manager.locator(".sd-manager-history");
   await expect(history).not.toHaveClass(/panel/);
   await history.locator("summary").click();
-  for (const entry of reloaded.history) {
+  // Only results that were replaced are told, by step name and never as records.
+  const replaced = reloaded.history.filter(
+    (entry: any) =>
+      entry.type === "workflow_execution_history" &&
+      entry.data.status !== "queued",
+  );
+  expect(replaced.length).toBeGreaterThan(0);
+  const told = history.getByRole("list", { name: "计划调整与返工" });
+  await expect(told.getByRole("listitem")).toHaveCount(replaced.length);
+  for (const entry of replaced)
     await expect(
-      history.getByText(entry.name, { exact: false }).first(),
-    ).toBeVisible();
-  }
+      told.getByText(
+        `${entry.data.step_name} · 第 ${entry.data.round} 次执行`,
+        {
+          exact: false,
+        },
+      ),
+    ).not.toHaveCount(0);
+  await expect(
+    told.getByRole("link", { name: "查看这次执行" }).first(),
+  ).toBeVisible();
+  await expect(history.getByText("initial", { exact: true })).toHaveCount(0);
   await page.screenshot({
     path: info.outputPath("harness-plan-mobile.png"),
     fullPage: true,

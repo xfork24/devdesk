@@ -403,6 +403,8 @@ pub struct WorkflowManagementSummary {
     pub observed_only: bool,
     pub delivery: Option<Value>,
     pub child_slots: Vec<WorkflowChildSlots>,
+    /// The plan was changed or a step was done again, so there is a history worth opening.
+    pub has_history: bool,
 }
 #[derive(Debug, Serialize)]
 pub struct WorkflowChildSlots {

@@ -13,6 +13,7 @@ async function fixture(
   failure?: "catalog" | "defaults",
   metadataOnly = false,
   contexts: any[] = [],
+  request?: any,
 ) {
   await page.goto("/?domain=software-development");
   if (
@@ -86,7 +87,7 @@ async function fixture(
               project_id: project.id,
               type_ref: "software-development.feature:1",
               revision: feature.revision,
-              data: { title: feature.title },
+              data: request ?? { title: feature.title },
               workflow: { active: { id: instance.id, status: "running" } },
             },
           ],
@@ -218,6 +219,196 @@ async function fixture(
   });
   return "/?tab=execution&detail=manager&project_id=read-project&feature_id=read-feature";
 }
+
+test("a self-planned run shows only what a person can use, and no raw record", async ({
+  page,
+}) => {
+  const url = await fixture(page, undefined, false, [], {
+    title: "点检日报领域包",
+    initial_requirement:
+      "新建**点检日报**领域包：读取点检照片，生成一份 Excel 日报。",
+    objectives:
+      "1) 逐格识别 8 个字段；2) 待核对的值标明出来；3) 日报可以下载。",
+    scope: "只做识别、汇总和日报，不新增识别引擎。",
+    acceptance:
+      "三个用例都通过：1) 正例，日报与样例逐格一致；2) 反例，日期无效时整批拒绝；3) 回归，静默模式结果相同。",
+    deliverables: "领域包源码与验收记录。",
+    constraints: "只给 Agent 看的运行约束",
+    model_ref: "sdk.domain-package.v2",
+    implementation_context: { environment: { secret_shape: "raw" } },
+    origin: {
+      kind: "delegated",
+      source_project: "aec89e8a-55f6-43ac",
+      delegation_id: "7ba70e79a80ffe52",
+    },
+    request_revision: 2,
+    materials: [
+      {
+        material_id: "material-1",
+        project_id: "read-project",
+        name: "inspection-sheet-A.png",
+        media_type: "image/png",
+        purpose: "reference",
+        revision: 1,
+        sha256:
+          "b17f00d02a55757510ebb9eb229a272a1f524884d2baec1d54a3192da206ecff",
+        size: 94534,
+      },
+    ],
+  });
+  const asked: string[] = [];
+  await page.route("**/rpc", async (route) => {
+    const call = operationCall(route.request());
+    asked.push(call.method);
+    let result: any;
+    if (call.method === "query.workflow_management_summary")
+      result = {
+        record: {
+          id: "read-instance",
+          name: "点检日报领域包研发",
+          revision: 1,
+          data: {
+            owner_id: "read-feature",
+            root_instance_id: "read-instance",
+            parent_execution_id: null,
+            workflow_ref: "runtime-plan-read-instance:2",
+            active_plan_revision_id: "plan-2",
+            status: "running",
+            paused: false,
+            plan: { standard_ref: null },
+            role_agent_bindings: {},
+            configuration_truncated: true,
+          },
+        },
+        children: [],
+        child_slots: [],
+        has_history: true,
+      };
+    else if (call.method === "query.orchestration")
+      result = {
+        record: {
+          id: "controller",
+          data: { status: "active", owner_id: "read-feature" },
+        },
+        decisions: [],
+        messages: [],
+        admission: {
+          id: "workflow-plan-admission:read-instance",
+          reason: "需求口径完整，按快照、设计、实现、独立评审和发布五段推进。",
+          goal: { acceptance: "原始目标 JSON" },
+          actor: { session_id: "planning-session" },
+          plan_revision_id: "plan-1",
+          proposal_digest: "digest-of-proposal",
+          materials_digest: "digest-of-materials",
+          revisions: [],
+        },
+      };
+    else if (
+      call.method === "query.workflow_instance" &&
+      call.params.view === "history"
+    )
+      result = {
+        history: [
+          {
+            id: "plan-2",
+            type: "workflow_plan_revision",
+            name: "revision",
+            data: {
+              parent_revision_id: "plan-1",
+              reason: "留验准确率 0.875，低于要求的 0.9，补一轮定点修复。",
+            },
+          },
+          {
+            id: "change-1",
+            type: "workflow_change",
+            name: "change",
+            data: {
+              status: "applied",
+              new_plan_revision_id: "plan-2",
+              affected: ["review", "publish"],
+              affected_names: ["独立代码评审", "发布"],
+            },
+          },
+          {
+            id: "old-1",
+            type: "workflow_execution_history",
+            name: "implement",
+            data: {
+              id: "execution-1",
+              step: "implement",
+              step_name: "实现领域包",
+              status: "completed",
+              round: 1,
+              finished: 1798135972143,
+              reason: "首版已交付，留验时有两个字段识别错误。",
+            },
+          },
+          {
+            id: "old-2",
+            type: "workflow_execution_history",
+            name: "publish",
+            data: { id: "execution-2", step: "publish", status: "queued" },
+          },
+          {
+            id: "plan-1",
+            type: "workflow_plan_revision",
+            name: "initial",
+            data: { parent_revision_id: null, reason: "initial" },
+          },
+        ],
+        next_history_before: null,
+      };
+    else return route.fallback();
+    await route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
+  });
+  await page.goto(url);
+  const manager = page.getByRole("region", { name: "团队主管", exact: true });
+  await expect(manager).toContainText("点检日报领域包研发");
+  // There is no Standard and no catalog entry behind this plan, so nothing to choose.
+  await expect(
+    page.getByRole("region", { name: "流程规范", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "读取完整执行配置" }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  await manager.getByText("计划调整与返工", { exact: true }).click();
+  await expect(manager).toContainText("按快照、设计、实现、独立评审和发布五段");
+  const told = manager.getByRole("list", { name: "计划调整与返工" });
+  await expect(told.getByRole("listitem")).toHaveCount(2);
+  await expect(told).toContainText("受影响的步骤：独立代码评审、发布");
+  await expect(told).toContainText("实现领域包 · 第 1 次执行 · 已完成");
+  await expect(told.getByRole("link", { name: "查看这次执行" })).toHaveCount(1);
+
+  const need = page
+    .locator("details")
+    .filter({ has: page.locator("summary", { hasText: /^需求/ }) });
+  await expect(need.locator("summary")).toContainText(
+    "由其他项目委托 · 1 份材料",
+  );
+  await need.locator("summary").click();
+  await expect(need.locator("strong", { hasText: "点检日报" })).toBeVisible();
+  await expect(need.locator("ol").last().locator("li")).toHaveCount(3);
+  await expect(need).toContainText("inspection-sheet-A.png");
+  const shown = await page.locator("main").innerText();
+  for (const raw of [
+    "原始目标 JSON",
+    "digest-of",
+    "planning-session",
+    "secret_shape",
+    "只给 Agent 看",
+    "sdk.domain-package",
+    "7ba70e79",
+    "b17f00d0",
+    "修订",
+    "initial",
+    "method_not_found",
+  ])
+    expect(shown).not.toContain(raw);
+  expect(asked).not.toContain("query.workflow_requirements");
+  await captureWorkbench(page, "engineering-self-planned");
+});
 
 test("a project data error keeps the Host connected and clears after the read recovers", async ({
   page,
@@ -699,6 +890,7 @@ test("manager prepares exact materials and review evidence for a human decision"
   await expect(
     card.getByRole("link", { name: "本轮 PRD · 执行记录", exact: true }),
   ).toHaveAttribute("href", /execution_id=prd-original/);
+  await card.getByText("执行过程与依据", { exact: true }).click();
   await expect(
     card.getByRole("link", { name: "查看上下文", exact: true }),
   ).toHaveAttribute("href", /session_id=review-session/);
@@ -1221,9 +1413,10 @@ test("manager scopes child confirmations and tool approvals, with errors beside 
       exact: true,
     }),
   ).toBeVisible();
+  // The card above already asks for this confirmation, so the child lists no blocker.
   await expect(
     childCollaboration.getByRole("region", { name: "当前阻塞点", exact: true }),
-  ).toContainText("子流程待确认点");
+  ).toHaveCount(0);
   await expect(
     mainCollaboration.getByRole("region", { name: "当前阻塞点", exact: true }),
   ).toContainText("子流程待确认点");
@@ -2296,7 +2489,6 @@ test("协作中的团队主管可回复、可接管，状态刷新恢复后清�
     exact: true,
   });
   await expect(manager).toContainText("协作中");
-  await expect(manager).toContainText("在此处理当前流程的待确认事项");
   failRead = true;
   await page.getByRole("button", { name: "刷新管理状态", exact: true }).click();
   await expect(manager).toContainText("暂时无法刷新经理状态");

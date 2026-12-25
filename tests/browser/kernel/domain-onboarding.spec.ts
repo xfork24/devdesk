@@ -311,21 +311,18 @@ test(legacyWorkbook, historical, async ({ page, kernel }) => {
   await expect(improvement).toHaveCount(0);
   await domainEntry.click();
   await nav.getByRole("button", { name: "项目设置" }).click();
-  await expect(
-    improvement.getByRole("region", { name: "团队改进队列" }),
-  ).toBeVisible();
+  await expect(improvement.getByLabel("自动发现问题")).toBeChecked();
   const left = async (locator: typeof improvement) =>
     (await locator.boundingBox())!.x;
   const edge = await left(
     improvement.getByRole("heading", { name: "项目改进" }),
   );
   for (const label of [
-    "跨项目经验与新策略默认值",
-    "团队改进队列",
-    "当前没有改进请求",
-    "项目策略 · default",
-    "选择或创建策略",
-    "配置改进策略",
+    "等您处理（0）",
+    "目前没有需要您处理的问题。",
+    "生效中的经验教训（0）",
+    "全部问题",
+    "高级",
   ]) {
     const control = improvement.getByText(label, { exact: true });
     await expect(control).toBeVisible();
@@ -333,13 +330,23 @@ test(legacyWorkbook, historical, async ({ page, kernel }) => {
       1,
     );
   }
+  // A package page acts on its own project, so it offers no other project to choose.
+  await expect(improvement.getByLabel("平台和流程问题交给")).toHaveCount(0);
+  await improvement.getByText("高级", { exact: true }).click();
+  for (const label of ["跨项目经验", "团队改进队列", "当前没有改进请求"])
+    await expect(
+      improvement.getByText(label, { exact: true }),
+      label,
+    ).toBeVisible();
   await improvement.getByText("配置改进策略", { exact: true }).click();
   await improvement.getByLabel(/使用内核的流程参数提案/).check();
   const paired = improvement.getByLabel("配对评价与独立评审");
   await expect(paired).toBeChecked();
   await expect(paired).toBeDisabled();
-  await expect(improvement.getByLabel("提案流程修订")).toHaveCount(0);
-  await expect(improvement.getByLabel("只读评审流程修订")).toHaveCount(0);
+  await expect(improvement.getByLabel("提案流程", { exact: true })).toHaveCount(
+    0,
+  );
+  await expect(improvement.getByLabel("只读评审流程")).toHaveCount(0);
   expect(advertised).toEqual(
     expect.arrayContaining([
       "session.open",
@@ -794,8 +801,10 @@ test.describe("平台已备齐", () => {
         private: true,
       });
       await expect(
-        frame.getByText("已提交 打桩报告 · " + request_id),
-      ).toBeVisible();
+        frame.getByRole("region", { name: "办理状态" }),
+      ).toContainText("已提交 打桩报告");
+      await frame.locator("summary", { hasText: "办理记录" }).click();
+      await expect(frame.getByText("请求编号 " + request_id)).toBeVisible();
       await expect
         .poll(async () => {
           const view = (
@@ -877,15 +886,14 @@ test.describe("平台已备齐", () => {
       await expect(
         frame.getByRole("region", { name: "接入进度" }),
       ).toContainText("实现与工程交付");
-      await expect(
-        frame.getByRole("heading", { name: "尚未提交上线" }),
-      ).toBeVisible();
+      // Nothing is released yet, so the page does not mention a release.
+      await expect(frame.locator("summary", { hasText: /^上线/ })).toHaveCount(
+        0,
+      );
       await expect(
         frame.getByRole("region", { name: "全自动规划" }),
       ).toBeVisible();
-      await expect(
-        frame.getByRole("heading", { name: "业务原文" }),
-      ).toBeVisible();
+      await frame.locator("summary", { hasText: "业务原文与材料" }).click();
       await expect(
         frame
           .getByRole("heading", { name: /^原始材料 · 36 份/ })
@@ -971,8 +979,16 @@ test.describe("平台已备齐", () => {
       await page.goto("/?domain=domain-onboarding&project_id=" + project_id);
       const frame = page.frameLocator("iframe.domain-sandbox-frame");
       await expect(
-        frame.getByText("当前项目沿用原规范 · 对比新版接入流程"),
+        frame.getByRole("button", { name: "新事项采用新版" }),
       ).toBeVisible();
+      const newer = frame.getByRole("region", { name: "新版接入流程" });
+      await newer.getByText(/^查看变化/).click();
+      await expect(newer.getByRole("row", { name: /^接入流程/ })).toContainText(
+        /第 \d+ 版/,
+      );
+      // The identifiers stay in the tooltips: the table is written for people.
+      await expect(newer).not.toContainText(payload.workflow_ref);
+      await captureWorkbench(page, "newer-flow");
       await frame.getByLabel("事项名称").fill("入口核对");
       await frame.getByLabel("仓库方式").selectOption("reuse");
       await frame
@@ -1219,7 +1235,17 @@ for (const missing of [true, false])
           return ok({
             request_id: owner,
             status: "completed",
+            input: { title: "归档访谈" },
             progress: { title: "归档访谈", stage: "首单已核验" },
+            files: [
+              { ...extra, kind: "input" },
+              {
+                ...extra,
+                kind: "final",
+                file_id: "handover",
+                name: "handover.json",
+              },
+            ],
           });
         if (method === "query.workflow_contexts") {
           expect(p.owner_id).toBe(owner);
@@ -1313,6 +1339,20 @@ for (const missing of [true, false])
           frame.getByRole("region", { name: "接入进度" }),
         ).toBeVisible();
         await shot("manager");
+        // Opened from its service request, the page leads with what was delivered.
+        const plain = page.url();
+        const served = new URL(plain);
+        served.searchParams.set("service_id", "domain-onboarding.lifecycle");
+        served.searchParams.set("service_request", owner);
+        await page.goto(served.href);
+        await expect(
+          frame.getByRole("button", { name: /^下载 .*handover\.json/ }),
+        ).toBeVisible();
+        await expect(frame.getByText("请求编号 " + owner)).toBeHidden();
+        await frame.locator("summary", { hasText: "业务原文与材料" }).click();
+        await expect(frame.getByText("核对现场编号和补录日期")).toBeVisible();
+        await shot("manager-delivered");
+        await page.goto(plain);
       }
       await tab("工作流程").click();
       await expect(tab("工作流程")).toHaveAttribute("aria-selected", "true");
@@ -1627,4 +1667,118 @@ test("接入首页合并服务与旧事项的核心结论，不逐项读详情�
   expect(hits).toContain(service);
   expect(hits.filter((h) => h === "summary")).toHaveLength(1);
   await captureWorkbench(page, "intake");
+});
+
+test("确认定义后卡片留在待办里，并由页面自己发出研发授权", async ({ page }) => {
+  await page.goto("/?domain=domain-onboarding");
+  const frame = page.frameLocator("iframe.domain-sandbox-frame");
+  await frame.getByLabel("项目名称").fill("定义签署");
+  await frame.getByRole("button", { name: "新建接入项目" }).click();
+  await expect(frame.getByLabel("事项名称")).toBeVisible();
+  const [root, owner, execution, confirmation] = Array.from({ length: 4 }, () =>
+    crypto.randomUUID(),
+  );
+  const team = crypto.randomUUID();
+  const record = {
+    id: root,
+    name: "点检日报接入",
+    revision: 3,
+    data: { owner_id: owner, status: "running" },
+  };
+  const counts = { total: 4, completed: 1, running: 0, waiting: 1, failed: 0 };
+  let signed = false;
+  const grants: any[] = [];
+  const list = ["一项"];
+  await page.context().route("**/rpc", (route) => {
+    const { id, method, params: p } = operationCall(route.request());
+    const ok = (result: unknown) =>
+      route.fulfill({ json: { jsonrpc: "2.0", id, result } });
+    if (method === "query.project_workflow_summary" && p.view === "execution")
+      return ok({ records: [record], total: 1 });
+    if (method === "query.domain.entity")
+      return ok({
+        id: owner,
+        project_id: p.project_id,
+        type_ref: "domain-onboarding.onboarding:11",
+        data: { title: "点检日报接入", request: "生成日报", materials: [] },
+      });
+    if (method === "query.workflow_progress")
+      return ok({ record, project_id: p.project_id, counts, stages: [] });
+    if (method === "workflow.step.confirm") {
+      signed = true;
+      return ok({ id: confirmation });
+    }
+    if (method === "domain.entity.put") {
+      grants.push(p);
+      return ok({ id: p.entity_id, revision: 1 });
+    }
+    if (method === "query.workflow_release")
+      return ok({
+        progress: {
+          status: "running",
+          mode: "按工作流调度",
+          coordinator: "团队主管",
+          stages: Array.from({ length: 4 }, (_, i) => ({ done: i === 0 })),
+        },
+        decisions: [
+          {
+            name: "领域包定义",
+            kind: "definition",
+            unified: true,
+            output: "definition-output",
+            outputs: { result: "definition-output" },
+            instance_id: root,
+            execution_id: execution,
+            step: "definition",
+            revision: 3,
+            input_digest: "digest",
+            accept_result: true,
+            status: signed ? "completed" : "waiting_confirmation",
+            signed,
+            confirmation_id: signed ? confirmation : null,
+            audit: { ready: true },
+            authorization: grants.length
+              ? { destination: team, environment: "managed" }
+              : null,
+            data: {
+              summary: "一个服务，一张日报",
+              delivery_route: "delegated",
+              objects: list,
+              roles: list,
+              workflows: list,
+              capabilities: list,
+              deliveries: list,
+              acceptance: list,
+            },
+          },
+        ],
+      });
+    return route.fallback();
+  });
+  await page
+    .getByRole("navigation", { name: "领域接入导航" })
+    .getByRole("button", { name: "执行与交付" })
+    .click();
+  await frame
+    .getByRole("region", { name: "项目工作" })
+    .getByRole("button", { name: "点检日报接入", exact: true })
+    .click();
+  const todo = frame.getByRole("region", { name: "需要您处理" });
+  await todo.getByLabel("研发项目编号").fill(team);
+  await todo.getByRole("button", { name: "接纳并授权研发" }).click();
+  await expect.poll(() => grants.length).toBe(1);
+  expect(grants[0]).toMatchObject({
+    entity_id: confirmation,
+    type_ref: "domain-onboarding.authorization:1",
+    data: {
+      destination: team,
+      environment: "managed",
+      scope: "synthetic_only",
+    },
+  });
+  // Granted, nothing is left to do about it.
+  await expect(
+    frame.locator("summary", { hasText: "已作的确认" }),
+  ).toBeVisible();
+  await expect(todo).toHaveCount(0);
 });

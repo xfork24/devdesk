@@ -55,6 +55,7 @@
 | `InteractionQuestions.tsx` | 渲染 Agent 发起的结构化交互提问列表并收集回答 |
 | `DecisionOpinion.tsx`、`decision-author.ts` | 展示验收意见与决定作者，收集批准、退回等决定 |
 | `ServiceWorkbench.tsx`、`ServiceRequests.tsx`、`ServiceViews.tsx` | 平台提供的领域服务页面、服务请求列表与结果展示 |
+| `ManagerPage.tsx` | 各领域包「团队主管」页共用的版式：`ManagerSummary`（一句话状态、阶段或进度）、`ManagerTodo`（只有人能办的事）、`ManagerSection`（收起的一节，标题旁写明内容）、`ManagerFiles`（一行一个文件）。每页先状态、再待办，其余默认收起。`ServiceRequests` 指定 `selectedRequest` 时使用同一版式 |
 | `service-call/` | 契约驱动的服务调用：Schema 解析（`schema-shape.ts`）、草稿与校验（`draft.ts`）、输入形态注册表（`input-kinds.tsx`）、文件（`files.ts`、`file-input.tsx`）、代码示例（`examples.ts`）与技术规范（`ServiceSpec.tsx`） |
 | `WorkflowDelegations.tsx` | 工作流委托的查看与处理 |
 | `ProjectOperations.tsx` | 「工作与待办」页面与项目工作列表 |

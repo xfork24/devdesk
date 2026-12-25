@@ -23,6 +23,10 @@ import {
   ServiceRequests,
   WorkflowStepInput,
   PlanningProgress,
+  ManagerSection,
+  ManagerSummary,
+  ManagerTodo,
+  MarkdownPreview,
 } from "/assets/devdesk-kit.mjs";
 
 export { sealAttachments as sealMaterials } from "./attachments.mjs";
@@ -1250,11 +1254,11 @@ function SilentGrant({ grant, root, scope, request, refresh }) {
   }
   return h(
     "section",
-    { style: panel },
+    null,
     h(
       "p",
       null,
-      "静默审批：由 " +
+      "由 " +
         grant.granted_by.subject_id +
         " 授权主管按验收意见决定，包括受托研发。",
     ),
@@ -1824,6 +1828,28 @@ function nextStep(progress) {
     .filter(Boolean)
     .join(" · ");
 }
+/** The state of the whole matter in one word, with the tone it is shown in. */
+function progressState(progress) {
+  if (!progress) return { status: "规划中", tone: "active" };
+  if (progress.status === "completed")
+    return { status: "已完成", tone: "done" };
+  const state = progress.paused
+    ? "paused"
+    : ["failed", "cancelled"].includes(progress.status)
+      ? progress.status
+      : progress.current?.status;
+  if (["waiting_input", "waiting_confirmation"].includes(state))
+    return { status: "等待处理", tone: "attention" };
+  const stopped = {
+    paused: "已暂停",
+    failed: "失败",
+    cancelled: "已取消",
+    needs_reconciliation: "执行中断",
+  }[state];
+  return stopped
+    ? { status: stopped, tone: "stopped" }
+    : { status: "进行中", tone: "active" };
+}
 const legacyIntake = "domain-onboarding.intake";
 const serviceStatuses = {
   queued: "已受理",
@@ -2006,6 +2032,124 @@ async function listRequests(request, projectId, service, live) {
     cursor = page.next_cursor ?? undefined;
   } while (cursor !== undefined);
   return items;
+}
+
+/** The revision a reference names, as a person reads it. */
+const revisionOf = (id) => "第 " + id.slice(id.lastIndexOf(":") + 1) + " 版";
+const familyOf = (id) => id.slice(0, id.lastIndexOf(":"));
+/** Offers the newer flow. What exactly changes is read only when it is asked for. */
+function NewerFlow({ current, request, projectId, busy, adopt }) {
+  const [open, setOpen] = useState(false);
+  const [names, setNames] = useState({});
+  const [error, fail] = useState("");
+  const changes = [
+    ["规范", current.standard_ref, selection.standard_ref],
+    ["接入流程", current.workflow_ref, selection.workflow_ref],
+    [
+      "主管角色",
+      current.orchestrator_role_ref,
+      selection.orchestrator_role_ref,
+    ],
+    ["调度方式", current.orchestration?.mode, selection.orchestration.mode],
+    ...Object.entries(selection.role_agent_bindings).map(([role, agent]) => [
+      role,
+      current.role_agent_bindings?.[role],
+      agent,
+    ]),
+  ].filter(([, before, after]) => before !== after);
+  const refs = [
+    ...new Set(changes.flat().filter((id) => /^[\w.-]+:\d+$/.test(id ?? ""))),
+  ];
+  const wanted = refs.join(" ");
+  useEffect(() => {
+    if (!open || !wanted) return;
+    let alive = true;
+    request("query.configuration_records", {
+      project_id: projectId,
+      refs: wanted.split(" "),
+    }).then(
+      ({ records }) =>
+        alive &&
+        setNames(Object.fromEntries(records.map((r) => [r.id, r.name]))),
+      (e) => alive && fail(e.message),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [open, wanted, projectId, request]);
+  const name = (id) => names[id] ?? id;
+  // "Domain Architect · Pi · GLM 5.3 Flash" under its role needs no role again.
+  const agent = (id) =>
+    names[id]?.split(" · ").slice(1).join(" · ") || (id && familyOf(id));
+  const value = (label, id, other) => {
+    if (!id) return "未设置";
+    if (!refs.includes(id)) return id;
+    if (other && familyOf(id) === familyOf(other)) return revisionOf(id);
+    return (
+      (refs.includes(label) ? agent(id) : name(id)) + " · " + revisionOf(id)
+    );
+  };
+  return h(
+    "section",
+    { className: "intake-card intake-newer", "aria-label": "新版接入流程" },
+    h(
+      "div",
+      { className: "intake-newer-head" },
+      h(
+        "div",
+        null,
+        h("h3", null, "有新版接入流程"),
+        h(
+          "p",
+          null,
+          "采用后只影响新建的接入，办理中的事项继续按原计划办完。现有权限和运行设置保留。",
+        ),
+      ),
+      h(
+        "button",
+        { type: "button", disabled: busy, onClick: adopt },
+        "新事项采用新版",
+      ),
+    ),
+    h(
+      "details",
+      { onToggle: (event) => setOpen(event.currentTarget.open) },
+      h("summary", null, "查看变化（" + changes.length + " 项）"),
+      error && h("p", { role: "alert" }, error),
+      h(
+        "table",
+        { className: "intake-changes" },
+        h(
+          "thead",
+          null,
+          h(
+            "tr",
+            null,
+            ...["项目", "现在", "新版"].map((text) =>
+              h("th", { key: text, scope: "col" }, text),
+            ),
+          ),
+        ),
+        h(
+          "tbody",
+          null,
+          ...changes.map(([label, before, after]) =>
+            h(
+              "tr",
+              { key: label },
+              h(
+                "th",
+                { scope: "row" },
+                refs.includes(label) ? name(label) : label,
+              ),
+              h("td", { title: before }, value(label, before, after)),
+              h("td", { title: after }, value(label, after, before)),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 function Case({ request, scope, matter, refreshWork }) {
@@ -2393,6 +2537,43 @@ function Case({ request, scope, matter, refreshWork }) {
   const currentChoice = choice?.data ?? selection;
   const newEntry = isServiceEntry(currentChoice.workflow_ref);
   const progress = release.progress;
+  const questions = serviceItem ? [] : (release.questions ?? []);
+  const decisions = engineering ? [] : (release.decisions ?? []);
+  // A service request is decided in its own to-do, so here it only keeps the record.
+  const undecided = (decision) =>
+    !serviceItem &&
+    decision.status === "waiting_confirmation" &&
+    !decision.signed &&
+    !decision.withdrawn &&
+    !decision.invalidated;
+  // Development starts only once it is granted. The card stays where it was signed, since it
+  // sends the grant itself after the signature has been accepted.
+  const ungranted = (decision) =>
+    !serviceItem &&
+    decision.kind === "definition" &&
+    decision.unified &&
+    decision.data.delivery_route === "delegated" &&
+    decision.signed &&
+    !decision.authorization &&
+    !decision.withdrawn &&
+    !decision.invalidated &&
+    !["completed", "cancelled", "failed"].includes(progress?.status);
+  const unsettled = (decision) => undecided(decision) || ungranted(decision);
+  const waiting = decisions.filter(unsettled);
+  const settled = decisions.filter((decision) => !unsettled(decision));
+  const decided = (decision) =>
+    h(Decision, {
+      key: decision.output,
+      baseline: active?.data?.baseline,
+      request,
+      scope,
+      decision,
+      handoff: serviceItem ? null : handoff,
+      launching: busy,
+      builds: release.builds,
+      holdout: release.holdout,
+      refresh: poll,
+    });
   async function adopt() {
     setBusy(true);
     setError("");
@@ -2462,39 +2643,18 @@ function Case({ request, scope, matter, refreshWork }) {
       h("div", { className: "intake-heading" }, h("h1", null, "领域接入")),
     unified &&
       tab !== 0 &&
-      h(
-        "section",
-        { className: "intake-card intake-stack", "aria-label": "接入进度" },
-        h("strong", null, nextStep(progress)),
-        !progress &&
-          h(
-            "p",
-            null,
-            "主管提交计划后才计入执行次数，实际阶段以获准的计划为准。",
-          ),
-        h(
-          "ol",
-          { className: "intake-phases" },
-          ...[
-            "理解业务与确认定义",
-            "实现与工程交付",
-            "隔离试装与业务验收",
-            "上线与首单核验",
-          ].map((label, i) => {
-            const phase = progress?.stages?.[i];
-            return h(
-              "li",
-              { key: i, "aria-current": phase?.current ? "step" : undefined },
-              i + 1 + " · " + (phase?.name ?? label),
-              h(
-                "small",
-                null,
-                phase?.done ? "已完成" : phase?.current ? "当前阶段" : "待处理",
-              ),
-            );
-          }),
-        ),
-      ),
+      h(ManagerSummary, {
+        label: "接入进度",
+        title: nextStep(progress),
+        ...progressState(progress),
+        note: !progress && "主管提交计划后，这里显示实际的阶段。",
+        stages: [
+          "理解业务与确认定义",
+          "实现与工程交付",
+          "隔离试装与业务验收",
+          "上线与首单核验",
+        ].map((name, i) => ({ name, ...progress?.stages?.[i] })),
+      }),
     error && tab !== 0 && h("p", { role: "alert" }, error),
     tab === 0 &&
       h(
@@ -2503,63 +2663,13 @@ function Case({ request, scope, matter, refreshWork }) {
         history.length > 0 && casesSummary(history),
         choice &&
           currentChoice.workflow_ref !== selection.workflow_ref &&
-          h(
-            "details",
-            { className: "intake-card" },
-            h("summary", null, "当前项目沿用原规范 · 对比新版接入流程"),
-            h(
-              "p",
-              null,
-              "原有事项继续按原计划办理。采用新版后，新事项由同一主管跟进至首单核验。",
-            ),
-            ...["standard_ref", "workflow_ref", "orchestrator_role_ref"].map(
-              (k, i) =>
-                h(
-                  "p",
-                  { key: k },
-                  ["规范", "入口", "主管"][i] +
-                    "　" +
-                    (currentChoice[k] ?? "未记录") +
-                    " → " +
-                    selection[k],
-                ),
-            ),
-            h(
-              "p",
-              null,
-              "调度　" +
-                (currentChoice.orchestration?.mode ?? "未记录") +
-                " → " +
-                selection.orchestration.mode,
-            ),
-            h("p", null, "现有权限和运行时覆盖保留。下列角色采用新版绑定。"),
-            ...Object.entries(selection.role_agent_bindings)
-              .filter(([k, v]) => currentChoice.role_agent_bindings?.[k] !== v)
-              .map(([k, v]) =>
-                h(
-                  "p",
-                  { key: k },
-                  (currentChoice.role_agent_bindings?.[k] ?? "未绑定") +
-                    " → " +
-                    v,
-                ),
-              ),
-            h(
-              "p",
-              null,
-              "执行权限　" +
-                (currentChoice.harness_permission_ref ?? "项目默认") +
-                " · 沙箱权限　" +
-                (currentChoice.sandbox_permission_ref ?? "项目默认"),
-            ),
-            currentChoice.role_runtime_bindings &&
-              show("核对自定义绑定", currentChoice.role_runtime_bindings),
-            h(
-              "button",
-              { disabled: busy, onClick: adopt },
-              "仅对新事项采用新版配置",
-            ),
-          ),
+          h(NewerFlow, {
+            current: currentChoice,
+            request,
+            projectId,
+            busy,
+            adopt,
+          }),
         h(
           "div",
           { className: "intake-actions" },
@@ -2673,36 +2783,31 @@ function Case({ request, scope, matter, refreshWork }) {
               }),
             ),
       ),
-    (serviceItem || active?.service) &&
-      tab !== 0 &&
-      h(ServiceRequests, {
-        key: active.id,
-        projectId,
-        request,
-        service: active.service || lifecycle,
-        version: 1,
-        selectedRequest: active.id,
-        title: "本次办理进度和待办",
-      }),
     tab !== 0 &&
+      active &&
+      h(PlanningProgress, {
+        key: active.execution,
+        request,
+        projectId,
+        ownerId: active.id,
+        onAdmitted: () => {
+          void poll();
+          void refreshWork?.();
+        },
+        waitForPlanningStatus: true,
+      }),
+    // A service request asks in its own to-do; any other matter is answered here.
+    tab !== 0 &&
+      (questions.length > 0 || waiting.length > 0) &&
       h(
-        "section",
+        ManagerTodo,
         null,
-        h(
-          "p",
-          null,
-          engineering
-            ? "查看研发委托、补问与试装回报。"
-            : general
-              ? "在这里跟进访谈、答复追问、补充材料、确认领域包定义以及跟进开发与上线。"
-              : "在等待补充的环节答复或补件。完整需求、业务验收结果和上线范围需要您分别确认。",
-        ),
-        ...(serviceItem ? [] : (release.questions ?? [])).map((item) =>
+        ...questions.map((item) =>
           h(
             "article",
-            { style: panel, key: item.turn_id || item.execution_id },
+            { key: item.turn_id || item.execution_id },
             h(
-              "h3",
+              "h4",
               null,
               ["interview", "requirements", "definition"].includes(item.step)
                 ? "业务分析师请您确认"
@@ -2718,15 +2823,109 @@ function Case({ request, scope, matter, refreshWork }) {
             }),
           ),
         ),
+        ...waiting.map(decided),
+      ),
+    serviceItem &&
+      tab !== 0 &&
+      h(ServiceRequests, {
+        key: active.id,
+        projectId,
+        request,
+        service: active.service || lifecycle,
+        version: 1,
+        selectedRequest: active.id,
+        title: "本次办理进度和待办",
+      }),
+    ...(tab === 0 ? [] : (release.unavailable_outputs ?? [])).map(
+      ({ name, output }) =>
+        h(
+          "p",
+          { key: output, role: "status" },
+          `「${name}」的历史交付正文缺失，无法复核。请从备份恢复交付 ${output}。`,
+        ),
+    ),
+    tab !== 0 &&
+      job &&
+      !engineering &&
+      (!general || unified) &&
+      h(
+        ManagerSection,
+        {
+          title: "上线",
+          note:
+            unified && job.state === "awaiting_first"
+              ? "已上线，待首单核验"
+              : (status[job.state] ?? job.state),
+          open: ["blocked", "awaiting_first", "rolling_back"].includes(
+            job.state,
+          ),
+        },
+        h(
+          "p",
+          null,
+          "目标领域 " + job.candidate.domain + " · " + job.candidate.title,
+        ),
+        job.project &&
+          h(
+            "p",
+            null,
+            unified
+              ? job.first
+                ? "首单已在目标项目核验"
+                : "在目标项目 " + job.project + " 办理首单，核对业务结果。"
+              : "在目标领域选择项目 " + job.project + "，上传首单并下载成品。",
+          ),
+        h(FirstOrder, { job }),
+        show("签署和执行记录", job),
+        h(Recovery, {
+          request,
+          projectId,
+          record: release.items[0],
+          refresh: poll,
+        }),
+      ),
+    tab !== 0 &&
+      !engineering &&
+      (release.holdout?.required || release.holdout?.can_opt_in) &&
+      h(
+        ManagerSection,
+        {
+          title: "独立留验",
+          note:
+            release.holdout.state === "passed"
+              ? "已通过"
+              : release.holdout.required
+                ? "验收前需要通过"
+                : "可选",
+          open: release.holdout.required && release.holdout.state !== "passed",
+        },
+        h(Holdout, {
+          projectId,
+          epoch: scope.epoch,
+          root: active.execution,
+          request,
+          release,
+          onChange: poll,
+        }),
+      ),
+    tab !== 0 &&
+      settled.length > 0 &&
+      h(
+        ManagerSection,
+        { title: "已作的确认", note: settled.length + " 项" },
+        ...settled.map(decided),
       ),
     tab !== 0 &&
       !engineering &&
       h(
-        "section",
-        { style: panel },
-        h("h3", null, general ? "业务原文" : active.data.day),
+        ManagerSection,
+        {
+          title: general ? "业务原文与材料" : "原始材料 · " + active.data.day,
+          note: "提交时的说明和文件",
+        },
         h(RevisionSource, { previous: active.data.previous }),
-        h("p", null, active.data.request),
+        active.data.request &&
+          h(MarkdownPreview, { text: active.data.request }),
         h(Attachments, {
           key: active.id,
           files: active.data.materials,
@@ -2734,15 +2933,34 @@ function Case({ request, scope, matter, refreshWork }) {
         }),
         !general &&
           h(Attachments, { files: active.data.references, project: projectId }),
-        (release.holdout?.required || release.holdout?.can_opt_in) &&
-          h(Holdout, {
-            projectId,
-            epoch: scope.epoch,
-            root: active.execution,
-            request,
-            release,
-            onChange: poll,
-          }),
+      ),
+    ...(tab === 0 || (general && !unified && !engineering)
+      ? []
+      : (release.builds ?? [])
+    ).map(({ value: v }) =>
+      h(
+        ManagerSection,
+        { key: v.build_id, title: "试装成品", note: v.domain },
+        download(v.sample),
+        h(BatchEvidence, { trial: v.trial }),
+        show("试算与核验依据", v.trial),
+        show("本次上线影响", v.baseline),
+        h("p", null, "签名状态 " + v.signature),
+        download(v.archive),
+      ),
+    ),
+    tab !== 0 &&
+      (!general || unified || engineering) &&
+      h(WorkflowDelegations, { request, projectId, root: active.execution }),
+    tab !== 0 &&
+      !engineering &&
+      release.approval_grant &&
+      h(
+        ManagerSection,
+        {
+          title: "静默审批",
+          note: release.approval_grant.revoked_at ? "已撤销" : "已授权主管决定",
+        },
         h(SilentGrant, {
           grant: release.approval_grant,
           root: active.execution,
@@ -2750,120 +2968,6 @@ function Case({ request, scope, matter, refreshWork }) {
           request,
           refresh: poll,
         }),
-        ...(release.decisions ?? []).map((decision) =>
-          h(Decision, {
-            key: decision.output,
-            baseline: active?.data?.baseline,
-            request,
-            scope,
-            decision,
-            handoff: serviceItem ? null : handoff,
-            launching: busy,
-            builds: release.builds,
-            holdout: release.holdout,
-            refresh: poll,
-          }),
-        ),
-        ...(release.unavailable_outputs ?? []).map(({ name, output }) =>
-          h(
-            "p",
-            { key: output, role: "status" },
-            `「${name}」的历史交付正文缺失，无法复核。请从备份恢复交付 ${output}。`,
-          ),
-        ),
-        !release.unavailable_outputs?.length &&
-          !(release.decisions ?? []).length &&
-          h(
-            "p",
-            null,
-            general
-              ? "待分析师与架构师完成梳理、评审人独立复核后，可在这里确认领域包定义。"
-              : "分析师提交业务说明后，可在此核对依据和试算。",
-          ),
-      ),
-    tab !== 0 &&
-      (!general || unified || engineering) &&
-      h(
-        "section",
-        null,
-        h(WorkflowDelegations, { request, projectId, root: active.execution }),
-        ...(release.builds ?? []).map(({ value: v }) =>
-          h(
-            "article",
-            { key: v.build_id, style: panel },
-            h("h3", null, "试装成品 · " + v.domain),
-            download(v.sample),
-            h(BatchEvidence, { trial: v.trial }),
-            show("试算与核验依据", v.trial),
-            show("本次上线影响", v.baseline),
-            h("p", null, "签名状态 " + v.signature),
-            download(v.archive),
-          ),
-        ),
-      ),
-    tab !== 0 &&
-      !engineering &&
-      (!general || unified) &&
-      h(
-        "article",
-        { style: panel },
-        h(
-          "h3",
-          null,
-          job
-            ? unified && job.state === "awaiting_first"
-              ? "已上线，待首单核验"
-              : (status[job.state] ?? job.state)
-            : "尚未提交上线",
-        ),
-        job &&
-          h(
-            "p",
-            null,
-            "目标领域 " + job.candidate.domain + " · " + job.candidate.title,
-          ),
-        job?.project &&
-          h(
-            "p",
-            null,
-            unified
-              ? job.first
-                ? "已核验首单 " +
-                  job.first.root +
-                  " · 结果摘要 " +
-                  job.first.sha256
-                : "在目标项目 " + job.project + " 办理首单，核对业务结果。"
-              : "在目标领域选择项目 " + job.project + "，上传首单并下载成品。",
-          ),
-        job && h(FirstOrder, { job }),
-        job && show("签署和执行记录", job),
-        job &&
-          h(Recovery, {
-            request,
-            projectId,
-            record: release.items[0],
-            refresh: poll,
-          }),
-      ),
-    active &&
-      h(
-        PlanningProgress,
-        {
-          key: active.execution,
-          request,
-          projectId,
-          ownerId: active.id,
-          onAdmitted: () => {
-            void poll();
-            void refreshWork?.();
-          },
-          waitForPlanningStatus: true,
-        },
-        h(
-          "button",
-          { type: "button", onClick: () => route.push({ detail: "overview" }) },
-          "查看工作流程",
-        ),
       ),
   );
 }
@@ -2941,9 +3045,13 @@ export function WorkflowManagerPage({ record, refresh }) {
   if (!root && id && [legacyIntake, lifecycle].includes(service))
     return h(
       "section",
-      { className: "panel intake-card" },
-      h("button", { onClick: home }, "返回接入列表"),
-      h("h2", null, "团队主管"),
+      { className: "intake-manager" },
+      h(
+        "div",
+        { className: "intake-manager-head" },
+        h("h2", null, "团队主管"),
+        h("button", { onClick: home }, "返回接入列表"),
+      ),
       error && h("p", { role: "alert" }, error),
       h(ServiceRequests, {
         request,

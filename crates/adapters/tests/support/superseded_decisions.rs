@@ -24,6 +24,12 @@ fn waiting_gate(directory: &std::path::Path) -> (Engine, String, Value) {
         json!({"step":"one"}),
     )
     .unwrap();
+    assert!(
+        !e.store
+            .workflow_management_summary(&root, 0)
+            .unwrap()
+            .has_history
+    );
     let request = pending_business_gate(&e, &root);
     assert_eq!(decision_status(&e, &request), "pending");
     (e, root, request)
@@ -42,6 +48,31 @@ fn rework_withdraws_the_unanswered_request_of_the_replaced_execution() {
     )
     .unwrap();
     assert_ne!(runtime(&e, &root)["runtime"]["steps"][0]["id"], original);
+    // The replaced result is worth a look, and it goes by the step's name.
+    assert!(
+        e.store
+            .workflow_management_summary(&root, 0)
+            .unwrap()
+            .has_history
+    );
+    let history = e
+        .query(
+            "query.workflow_instance",
+            &json!({"id":root,"view":"history"}),
+            100,
+        )
+        .unwrap()["history"]
+        .clone();
+    let replaced = history
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["data"]["id"] == original)
+        .unwrap();
+    assert_eq!(
+        replaced["data"]["step_name"],
+        document()["steps"][0]["name"]
+    );
     let state = e.store.snapshot().unwrap();
     let withdrawn = state
         .configuration(request["id"].as_str().unwrap())

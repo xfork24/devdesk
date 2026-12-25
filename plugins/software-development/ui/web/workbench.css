@@ -322,11 +322,11 @@
   margin: 0;
 }
 .sd-manager-blockers {
-  margin: var(--devdesk-space-8) 0;
-  padding: var(--devdesk-space-8);
-  border: 1px solid #e2d9bb;
+  margin: 16px 0;
+  padding: 14px 16px;
+  border: 1px solid #ecd9ab;
   border-radius: var(--devdesk-radius-xl);
-  background: #fffcf3;
+  background: #fffbf1;
 }
 .sd-manager-blockers h4 {
   margin: 0 0 8px;
@@ -1380,40 +1380,109 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.sd-manager-progress {
-  margin: var(--devdesk-space-8) 0;
+/* The manager page is a column of flat cards: where the flow stands, what waits for the
+   person, and one quiet card with the records behind it. */
+.sd-manager-workflow-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
-.sd-manager-progress progress {
-  width: min(100%, 32rem);
+.sd-manager-child-flow {
+  margin-top: 24px;
+  padding-inline-start: 16px;
+  border-inline-start: 2px solid var(--devdesk-border);
 }
 .sd-manager-workflow-card
-  > :is(
-    .sd-manager-standard,
-    .sd-manager-plan-changes,
-    .sd-manager-collaboration,
-    .sd-manager-task-settings
-  ) {
-  border-top: 1px solid var(--devdesk-surface-sunken);
-  padding-top: 14px;
-  margin-top: 14px;
+  > :is(.sd-manager-collaboration, .sd-manager-more-records) {
+  margin: 0 0 14px;
+  border: 1px solid var(--devdesk-border);
+  border-radius: var(--devdesk-radius-2xl);
+  background: var(--devdesk-surface);
 }
-.sd-manager-plan-changes > .sd-manager-history {
-  margin-top: 14px;
+.sd-manager-collaboration {
+  padding: 18px 22px;
 }
-.sd-manager-workflow-card > details > summary {
+.sd-manager-collaboration > p {
+  margin: 12px 0 0;
+}
+.sd-manager-more-records {
+  padding: 4px 22px;
+}
+.sd-manager-more-records > * {
+  margin: 0;
+  padding: 12px 0;
+}
+.sd-manager-more-records > * + * {
+  border-top: 1px solid var(--devdesk-border-soft);
+}
+.sd-manager-more-records .sd-work-standard {
+  margin: 0;
+}
+.sd-manager-workflow-card summary {
   cursor: pointer;
   overflow-wrap: anywhere;
 }
-.sd-manager-child-flow > .panel-heading .sd-manager-interaction-status {
-  margin-left: 10px;
-  color: #6c778b;
-  font-size: var(--devdesk-font-m);
+.sd-manager-active-steps {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
 }
-.sd-execution-page .sd-manager-workflow-card > .panel-heading {
-  min-height: 0;
-  padding-bottom: 0;
-  margin-bottom: 0;
-  border-bottom: 0;
+.sd-manager-active-steps li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 16px;
+  padding: 9px 0;
+  border-top: 1px solid var(--devdesk-border-soft);
+}
+.sd-manager-active-steps li > span {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.sd-manager-reply {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+.sd-manager-reply textarea {
+  min-height: 64px;
+}
+.sd-manager-reply .actions {
+  margin: 0;
+}
+.sd-request-field h4 {
+  margin: 14px 0 4px;
+}
+.sd-request-field :is(p, ol) {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.sd-request-field ol {
+  padding-inline-start: 22px;
+}
+.sd-request-field li + li {
+  margin-top: 4px;
+}
+.sd-manager-history ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sd-manager-history li {
+  padding: 10px 0;
+  border-top: 1px solid var(--devdesk-border-soft);
+  overflow-wrap: anywhere;
+}
+.sd-manager-history li > small {
+  margin-inline-start: 10px;
+  color: var(--devdesk-text-muted);
+}
+.sd-manager-history li > p {
+  margin: 4px 0;
+  white-space: pre-wrap;
+}
+.sd-manager-basis {
+  margin-top: 14px;
 }
 .sd-manager-interaction,
 .sd-manager-disclosure {
@@ -1451,6 +1520,25 @@
 }
 .sd-manager-disclosure-body > :last-child {
   margin-bottom: 0;
+}
+.sd-manager-disclosure-body h5 {
+  margin: 16px 0 4px;
+  font-size: var(--devdesk-font-l);
+}
+/* Text of a card is not a document of its own, so it needs no frame. */
+.sd-manager-disclosure-body .markdown-preview {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.sd-manager-disclosure-body .decision-card {
+  margin-top: 16px;
+}
+.sd-manager-disclosure-body .decision-card textarea {
+  min-height: 72px;
+}
+.sd-manager-collaboration > .sd-manager-disclosure {
+  margin-top: 12px;
 }
 .sd-manager-feedback-text {
   white-space: pre-wrap;

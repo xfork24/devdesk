@@ -1,51 +1,67 @@
-import type { MaterialRef, Row } from "@devdesk/web-sdk";
-import { MaterialDownload } from "@devdesk/web-kit";
+import { type MaterialRef, type Row, displayText } from "@devdesk/web-sdk";
+import {
+  ManagerSection,
+  MarkdownPreview,
+  MaterialDownload,
+} from "@devdesk/web-kit";
 
-import { requestFields } from "./featureRequestData";
+import { readableParts, readerFields } from "./featureRequestData";
 
-export function FeatureRequest({ data }: { data: Row }) {
+function RequestText({ label, value }: { label: string; value: unknown }) {
+  const { lead, items } = readableParts(value);
+  if (!lead && !items.length) return null;
+  return (
+    <section className="sd-request-field">
+      <h4>{label}</h4>
+      {lead && <p>{displayText(lead)}</p>}
+      {items.length > 0 && (
+        <ol>
+          {items.map((item, index) => (
+            <li key={index}>{displayText(item)}</li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+/** What was asked for, in the words a person needs to judge the result. */
+export function FeatureRequest({ data }: { data?: Row }) {
   if (!data) return null;
   const materials: MaterialRef[] = data.materials || [];
+  const texts = [
+    ...readerFields.map(([key, label]) => ({ label, value: data[key] })),
+    { label: "要修复的问题", value: data.repair_of?.defect },
+  ].filter(({ value }) => {
+    const { lead, items } = readableParts(value);
+    return !!lead || items.length > 0;
+  });
+  if (!data.initial_requirement && !texts.length && !materials.length)
+    return null;
+  const note = [
+    data.origin?.kind === "delegated" && "由其他项目委托",
+    materials.length > 0 && `${materials.length} 份材料`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
-    <details className="panel">
-      <summary>
-        原始需求
-        {data.request_revision ? " · 修订 " + data.request_revision : ""}
-        {materials.length ? " · " + materials.length + " 份材料" : ""}
-      </summary>
-      {data.origin?.kind === "delegated" && (
-        <p>
-          受托工作 · {data.origin.source_project} / {data.origin.delegation_id}
-        </p>
+    <ManagerSection title="需求" note={note}>
+      {data.initial_requirement && (
+        <MarkdownPreview text={data.initial_requirement} />
       )}
-      <p style={{ whiteSpace: "pre-wrap" }}>{data.initial_requirement}</p>
-      {requestFields.map(([key, label]) =>
-        data[key] ? (
-          <div key={key}>
-            <strong>{label}</strong>
-            <p style={{ whiteSpace: "pre-wrap" }}>
-              {typeof data[key] === "string"
-                ? data[key]
-                : JSON.stringify(data[key], null, 2)}
-            </p>
-          </div>
-        ) : null,
-      )}
-      {data.repair_of && (
-        <p>
-          修复委托 {data.repair_of.delegation_id} · {data.repair_of.defect}
-        </p>
-      )}
-      {materials.map((material) => (
-        <div key={material.material_id}>
-          <MaterialDownload material={material} />
-          <span className="muted">
-            {" "}
-            修订 {material.revision} · {material.purpose} ·{" "}
-            {material.sha256.slice(0, 12)}
-          </span>
-        </div>
+      {texts.map((field) => (
+        <RequestText key={field.label} {...field} />
       ))}
-    </details>
+      {materials.length > 0 && (
+        <section className="sd-request-field">
+          <h4>材料</h4>
+          {materials.map((material) => (
+            <div key={material.material_id}>
+              <MaterialDownload material={material} />
+            </div>
+          ))}
+        </section>
+      )}
+    </ManagerSection>
   );
 }

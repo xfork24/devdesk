@@ -531,6 +531,27 @@ export function WorkflowController({
   const approvals: Row[] = (data?.approvals || []).filter((approval: Row) =>
     inScope(approval.instance_id),
   );
+  // A step that waits for a confirmation is listed as a blocker only while no card below
+  // asks for that same confirmation.
+  const hasCard = (executionId: string) =>
+    decisions.some(
+      (decision) =>
+        decision.current !== false &&
+        decision.data.status === "pending" &&
+        decision.data.request.arguments.execution_id === executionId,
+    ) ||
+    approvals.some(
+      (approval) =>
+        approval.arguments.execution_id === executionId &&
+        (!["agent", "agent_auto"].includes(data?.driver?.data.mode) ||
+          approval.human_required),
+    );
+  const blockers = waiting.filter(
+    (item) =>
+      item.status !== "waiting_confirmation" ||
+      item.recovery ||
+      !hasCard(item.execution_id),
+  );
   const runtimeApprovals: Row[] = (data?.runtimeApprovals || []).filter(
     (item: Row) => inScope(item.instance_id),
   );
@@ -771,72 +792,81 @@ export function WorkflowController({
         workspaceOnly ? "团队主管工作台" : "团队主管协作",
       )}
       className={embedded ? "sd-manager-collaboration" : "panel"}
+      data-tone={
+        controller && !["active", "closed"].includes(controller.status)
+          ? "stopped"
+          : "active"
+      }
     >
-      <h3>{displayText(workspaceOnly ? "团队主管工作台" : "团队主管协作")}</h3>
+      <div className="manager-summary-head">
+        <h3>
+          {displayText(workspaceOnly ? "团队主管工作台" : "团队主管协作")}
+        </h3>
+        {(controller || data) && (
+          <span className="manager-badge">
+            {displayText(
+              controller
+                ? statuses[controller.status] || controller.status
+                : workspaceOnly
+                  ? "发送消息后开始讨论"
+                  : "会话尚未建立",
+            )}
+          </span>
+        )}
+        <div className="manager-links">
+          {controller?.session_id && (
+            <ActionButton
+              type="button"
+              onClick={() => {
+                const params = new URLSearchParams(
+                  executionUrl("context", projectId, controller.owner_id, {
+                    session_id: controller.session_id,
+                  }),
+                );
+                params.set("tab", "discussion");
+                params.delete("detail");
+                params.delete("task_id");
+                navigateReading(`?${params}`);
+              }}
+            >
+              与团队主管继续讨论
+            </ActionButton>
+          )}
+          {interactive && controller?.status === "active" && (
+            <ActionButton
+              type="button"
+              disabled={busy}
+              title="主工作流和子流程由同一位团队主管协调，接管会影响整个 Feature"
+              onClick={() => void act("orchestration.takeover")}
+            >
+              人工接管
+            </ActionButton>
+          )}
+        </div>
+      </div>
       {data?.history_warnings?.map((warning: Row, index: number) => (
         <p key={index} role="alert">
           历史记录 {warning.plan || warning.decision} 未能核实，已保留其余记录。
           {warning.reason}
         </p>
       ))}
-      {data?.admission && (
-        <details>
-          <summary>全自动规划依据</summary>
-          <p>{data.admission.reason}</p>
-          <p>目标</p>
-          <pre>
-            {typeof data.admission.goal === "string"
-              ? data.admission.goal
-              : JSON.stringify(data.admission.goal, null, 2)}
-          </pre>
-          <p>规划会话 {data.admission.actor.session_id}</p>
-          <p>首版计划 {data.admission.plan_revision_id}</p>
-          <p>资料摘要 {data.admission.materials_digest}</p>
-          <p>候选摘要 {data.admission.proposal_digest}</p>
-          {data.admission.revisions?.map((item: Row) => (
-            <details key={item.id}>
-              <summary>
-                {item.runtime_change
-                  ? "临时切换运行环境"
-                  : `第 ${item.iteration} 次调整`}{" "}
-                · {item.reason}
-              </summary>
-              <p>
-                原计划 {item.parent} → {item.plan_revision_id}
-              </p>
-              <p>
-                新增步骤 {item.added.join("、") || "无"} · 受影响步骤{" "}
-                {item.affected.join("、") || "无"}
-              </p>
-              <p>调整依据</p>
-              <ul>
-                {item.sources.map((s: Row) => (
-                  <li key={s.execution_id}>
-                    {s.step} · {s.execution_id} ·{" "}
-                    {s.failure_code || Object.values(s.outputs).join("、")}
-                  </li>
-                ))}
-              </ul>
-              <p>调整后的依赖</p>
-              <ul>
-                {item.graph.map((s: Row) => (
-                  <li key={s.key}>
-                    {s.key} ← {s.dependencies.join("、") || "起点"}
-                  </li>
-                ))}
-              </ul>
-              <p>执行者 {item.actor.session_id || item.actor.kind}</p>
-              {item.decision_ref && <p>批准记录 {item.decision_ref}</p>}
-              <p>预演摘要 {item.preview_hash}</p>
-            </details>
-          ))}
-        </details>
-      )}
-      {!workspaceOnly && (
-        <p className="muted">
-          在此处理当前流程的待确认事项。主工作流与子流程由同一位团队主管协调，接管或恢复团队主管会影响整个
-          Feature。
+      {readError && (
+        <p role="status" className="notice" title={displayText(readError)}>
+          暂时无法刷新经理状态，正在重试；当前显示为上次读取的状态。
         </p>
+      )}
+      {error && (
+        <p className="error" role="alert">
+          {displayText(error)}
+        </p>
+      )}
+      {catalogError && (
+        <p className="error" role="alert">
+          配置选项暂不可用：{displayText(catalogError)}
+        </p>
+      )}
+      {controller?.reason && (
+        <p role="status">{displayText(controller.reason)}</p>
       )}
       {!data && <p role="status">正在读取经理状态…</p>}
       {!workspaceOnly &&
@@ -856,7 +886,7 @@ export function WorkflowController({
             />
           </p>
         )}
-      {waiting.length > 0 && (
+      {blockers.length > 0 && (
         <section
           className="sd-manager-blockers"
           aria-label="当前阻塞点"
@@ -887,7 +917,7 @@ export function WorkflowController({
                 : "在此补充步骤信息、确认产物，或回复团队主管讨论处理方案。"}
           </p>
           <ul aria-label="调度等待条件">
-            {waiting.map((item) => {
+            {blockers.map((item) => {
               const recovery = item.source_publication_recovery;
               const platformMaterial =
                 item.status === "waiting_input" &&
@@ -1218,46 +1248,50 @@ export function WorkflowController({
           </p>
         </details>
       )}
-      <p>
-        {displayText(
-          controller
-            ? statuses[controller.status] || controller.status
-            : data
-              ? workspaceOnly
-                ? "发送消息后开始讨论"
-                : "团队主管会话尚未建立"
-              : "",
+      {interactionCards}
+      {interactive &&
+        controller &&
+        !["active", "closed"].includes(controller.status) && (
+          <>
+            {controller.status === "needs_reconciliation" && (
+              <>
+                <p role="status" className="notice">
+                  原团队主管轮次中断且结果未知，需先停止并核对原轮次；待原轮次与
+                  worker 完全结束后才可恢复团队主管。
+                </p>
+                <ActionButton
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void act("orchestration.takeover")}
+                >
+                  停止中断轮次并接管
+                </ActionButton>
+              </>
+            )}
+            {controller.status !== "needs_reconciliation" &&
+              (data?.managerHandoffBlocked ? (
+                <p role="status" className="notice">
+                  原团队主管轮次或 worker
+                  仍在停止核对中，请稍候刷新，完全结束后将显示“恢复团队主管”。
+                </p>
+              ) : (
+                <ManagerResume
+                  projectId={projectId}
+                  controllerId={data?.record?.id ?? ""}
+                  request={request}
+                  busy={busy}
+                  onResume={(runtime) => act("orchestration.resume", runtime)}
+                />
+              ))}
+          </>
         )}
-      </p>
-      {controller?.reason && (
-        <p role="status">{displayText(controller.reason)}</p>
-      )}
-      {controller?.session_id && (
-        <p>
-          <ActionButton
-            type="button"
-            onClick={() => {
-              const params = new URLSearchParams(
-                executionUrl("context", projectId, controller.owner_id, {
-                  session_id: controller.session_id,
-                }),
-              );
-              params.set("tab", "discussion");
-              params.delete("detail");
-              params.delete("task_id");
-              navigateReading(`?${params}`);
-            }}
-          >
-            与团队主管继续讨论
-          </ActionButton>
-        </p>
-      )}
       {(workspaceOnly ||
         waiting.length > 0 ||
         (controller &&
           ["active", "budget_exhausted"].includes(controller.status))) &&
         interactive && (
           <form
+            className="sd-manager-reply"
             onSubmit={(e) => {
               e.preventDefault();
               void act("orchestration.input");
@@ -1269,6 +1303,7 @@ export function WorkflowController({
                 aria-label={displayText(
                   workspaceOnly ? "给团队主管的指令" : "回复团队主管",
                 )}
+                rows={2}
                 value={input}
                 onChange={(e) => {
                   captureDraft("orchestration.input");
@@ -1292,65 +1327,6 @@ export function WorkflowController({
             </div>
           </form>
         )}
-      {interactive && controller && controller.status !== "closed" && (
-        <>
-          {controller.status === "active" && (
-            <ActionButton
-              type="button"
-              disabled={busy}
-              onClick={() => void act("orchestration.takeover")}
-            >
-              人工接管
-            </ActionButton>
-          )}
-          {controller.status === "needs_reconciliation" && (
-            <>
-              <p role="status" className="notice">
-                原团队主管轮次中断且结果未知，需先停止并核对原轮次；待原轮次与
-                worker 完全结束后才可恢复团队主管。
-              </p>
-              <ActionButton
-                type="button"
-                disabled={busy}
-                onClick={() => void act("orchestration.takeover")}
-              >
-                停止中断轮次并接管
-              </ActionButton>
-            </>
-          )}
-          {!["active", "needs_reconciliation"].includes(controller.status) &&
-            (data?.managerHandoffBlocked ? (
-              <p role="status" className="notice">
-                原团队主管轮次或 worker
-                仍在停止核对中，请稍候刷新，完全结束后将显示“恢复团队主管”。
-              </p>
-            ) : (
-              <ManagerResume
-                projectId={projectId}
-                controllerId={data?.record?.id ?? ""}
-                request={request}
-                busy={busy}
-                onResume={(runtime) => act("orchestration.resume", runtime)}
-              />
-            ))}
-        </>
-      )}
-      {readError && (
-        <p role="status" className="notice" title={displayText(readError)}>
-          暂时无法刷新经理状态，正在重试；当前显示为上次读取的状态。
-        </p>
-      )}
-      {error && (
-        <p className="error" role="alert">
-          {displayText(error)}
-        </p>
-      )}
-      {catalogError && (
-        <p className="error" role="alert">
-          配置选项暂不可用：{displayText(catalogError)}
-        </p>
-      )}
-      {interactionCards}
       {!nested && !workspaceOnly && rootId && data && (
         <ManagerDecisionHistory
           key={JSON.stringify([projectId, rootId])}

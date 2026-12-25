@@ -451,7 +451,7 @@ function Ticket({
 }
 
 function Panel(options: DelegationOptions) {
-  const { root, questionsOnly, managementOnly, projectId } = options;
+  const { root, questionsOnly, projectId } = options;
   const { rows, error, notice, busy, submit, original, reload } =
     useDelegationRecords(options);
   if (questionsOnly && !rows?.sent.length && !error && !notice) return null;
@@ -474,9 +474,7 @@ function Panel(options: DelegationOptions) {
                 {questionsOnly
                   ? "研发需要补充的资料"
                   : view === "received"
-                    ? managementOnly
-                      ? "其他委托与收件记录"
-                      : "收到的委托"
+                    ? "收到的委托"
                     : "发出的委托"}
                 （{rows[view].length}）
               </h3>
@@ -507,13 +505,11 @@ export function WorkflowDelegations({
   request,
   root,
   questionsOnly,
-  managementOnly,
 }: {
   projectId: string;
   request?: Request;
   root?: string;
   questionsOnly?: boolean;
-  managementOnly?: string;
 }) {
   const context = useContext(DomainProvider);
   const [open, setOpen] = useState(false);
@@ -525,7 +521,6 @@ export function WorkflowDelegations({
       request={request ?? context?.request ?? standaloneRequest}
       root={root}
       questionsOnly={questionsOnly}
-      managementOnly={managementOnly}
     />
   );
   if (questionsOnly) return root ? panel : null;
@@ -534,9 +529,7 @@ export function WorkflowDelegations({
       className="workflow-delegations"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary>
-        {managementOnly ? "委托入口与回报" : "跨项目委托与待办"}
-      </summary>
+      <summary>跨项目委托与待办</summary>
       {open && panel}
     </details>
   );

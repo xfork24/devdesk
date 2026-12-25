@@ -246,12 +246,6 @@ export function ManagerInteraction({
               本次事项暂无已封存材料，具体原因见经理说明。
             </p>
           )}
-          {interaction.completed_work && (
-            <>
-              <h5>团队主管已做的工作</h5>
-              <ManagerMarkdown text={interaction.completed_work} />
-            </>
-          )}
           <h5>初审与验证结果</h5>
           <ManagerMarkdown text={interaction.review_summary || "尚未记录"} />
           {!!interaction.issues && (
@@ -264,67 +258,6 @@ export function ManagerInteraction({
             <>
               <h5>团队主管建议</h5>
               <ManagerMarkdown text={interaction.recommendation} />
-            </>
-          )}
-          {!!interaction.evidence?.length && (
-            <>
-              <h5>上下文与执行依据</h5>
-              <ul>
-                {(interaction.evidence as Row[]).map((reference, index) => (
-                  <li key={reference.execution_id + ":" + index}>
-                    {!reference.output_id && (
-                      <strong>{displayText(reference.label)}</strong>
-                    )}
-                    <p>{displayText(reference.purpose)}</p>
-                    {reference.output_id && (
-                      <WorkflowMaterialLink
-                        direction={
-                          outputIds.includes(reference.output_id)
-                            ? "output"
-                            : "input"
-                        }
-                        name={materialTitle(
-                          reference.label,
-                          reference.step_name,
-                        )}
-                        projectId={projectId}
-                        ownerId={reference.owner_id || ownerId}
-                        target={{
-                          instance_id: reference.instance_id,
-                          execution_id: reference.execution_id,
-                          output_id: reference.output_id,
-                        }}
-                      />
-                    )}{" "}
-                    {reference.session_id && (
-                      <ReadingLink
-                        detail="context"
-                        projectId={projectId}
-                        ownerId={reference.owner_id || ownerId}
-                        target={{
-                          instance_id: reference.instance_id,
-                          execution_id: reference.execution_id,
-                          session_id: reference.session_id,
-                          turn_id: reference.turn_id,
-                        }}
-                      >
-                        查看上下文
-                      </ReadingLink>
-                    )}{" "}
-                    <ReadingLink
-                      detail="records"
-                      projectId={projectId}
-                      ownerId={reference.owner_id || ownerId}
-                      target={{
-                        instance_id: reference.instance_id,
-                        execution_id: reference.execution_id,
-                      }}
-                    >
-                      查看执行记录
-                    </ReadingLink>
-                  </li>
-                ))}
-              </ul>
             </>
           )}
           {onDecide && (
@@ -344,6 +277,78 @@ export function ManagerInteraction({
                 onDecide,
               }}
             />
+          )}
+          {(interaction.completed_work || !!interaction.evidence?.length) && (
+            <details className="sd-manager-basis">
+              <summary>执行过程与依据</summary>
+              {interaction.completed_work && (
+                <>
+                  <h5>团队主管已做的工作</h5>
+                  <ManagerMarkdown text={interaction.completed_work} />
+                </>
+              )}
+              {!!interaction.evidence?.length && (
+                <>
+                  <h5>上下文与执行依据</h5>
+                  <ul>
+                    {(interaction.evidence as Row[]).map((reference, index) => (
+                      <li key={reference.execution_id + ":" + index}>
+                        {!reference.output_id && (
+                          <strong>{displayText(reference.label)}</strong>
+                        )}
+                        <p>{displayText(reference.purpose)}</p>
+                        {reference.output_id && (
+                          <WorkflowMaterialLink
+                            direction={
+                              outputIds.includes(reference.output_id)
+                                ? "output"
+                                : "input"
+                            }
+                            name={materialTitle(
+                              reference.label,
+                              reference.step_name,
+                            )}
+                            projectId={projectId}
+                            ownerId={reference.owner_id || ownerId}
+                            target={{
+                              instance_id: reference.instance_id,
+                              execution_id: reference.execution_id,
+                              output_id: reference.output_id,
+                            }}
+                          />
+                        )}{" "}
+                        {reference.session_id && (
+                          <ReadingLink
+                            detail="context"
+                            projectId={projectId}
+                            ownerId={reference.owner_id || ownerId}
+                            target={{
+                              instance_id: reference.instance_id,
+                              execution_id: reference.execution_id,
+                              session_id: reference.session_id,
+                              turn_id: reference.turn_id,
+                            }}
+                          >
+                            查看上下文
+                          </ReadingLink>
+                        )}{" "}
+                        <ReadingLink
+                          detail="records"
+                          projectId={projectId}
+                          ownerId={reference.owner_id || ownerId}
+                          target={{
+                            instance_id: reference.instance_id,
+                            execution_id: reference.execution_id,
+                          }}
+                        >
+                          查看执行记录
+                        </ReadingLink>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </details>
           )}
           {status === "stale" && (
             <p role="status">

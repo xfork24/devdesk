@@ -6,7 +6,7 @@ import { expect, test } from "../support/kernel";
 
 test.use({ domainPackages: [softwarePackage], forceDomainIframe: true });
 
-test("隔离页面登记委托入口并分块上传、预览和签收下载", async ({
+test("接单设置登记委托入口，隔离页面分块上传、预览和签收下载", async ({
   page,
   kernel,
 }) => {
@@ -68,17 +68,28 @@ test("隔离页面登记委托入口并分块上传、预览和签收下载", as
       });
     await route.fulfill({ response, json });
   });
+  await page.goto("/?view=operations");
+  const work = page.getByRole("region", { name: "项目工作" }).filter({
+    has: page.getByRole("button", { name: "接单设置" }),
+  });
+  const board = page
+    .locator("section, details, article")
+    .filter({ has: page.getByText("材料收件", { exact: true }) })
+    .filter({ has: work })
+    .last();
+  await board.getByRole("button", { name: "接单设置" }).click();
+  await expect(board.getByText("接单入口（0）")).toBeVisible();
+  await board.getByLabel("入口名称").fill("engineering");
+  await board.getByLabel("工作类型引用").fill("software-development.feature:1");
+  await board.getByLabel("工作流引用").fill(workflow_ref);
+  await board.getByLabel("允许的来源项目 ID").fill(source);
+  await board.getByRole("button", { name: "保存入口" }).click();
+  await expect(board.getByText("接单入口（1）")).toBeVisible();
   await page.goto(`/?domain=${domain_id}&project_id=${project_id}`);
   const frame = page.frameLocator("iframe.domain-sandbox-frame");
   await page.getByRole("button", { name: "项目设置", exact: true }).click();
-  await frame.getByText("委托入口与回报").click();
-  await frame.getByText("接单入口（0）").click();
-  await frame.getByLabel("入口名称").fill("engineering");
-  await frame.getByLabel("工作类型引用").fill("software-development.feature:1");
-  await frame.getByLabel("工作流引用").fill(workflow_ref);
-  await frame.getByLabel("允许的来源项目 ID").fill(source);
-  await frame.getByRole("button", { name: "保存入口" }).click();
-  await expect(frame.getByText("接单入口（1）")).toBeVisible();
+  await expect(frame.getByText("项目改进").first()).toBeVisible();
+  await expect(frame.getByText("委托入口与回报")).toHaveCount(0);
   await page.getByRole("button", { name: "功能开发", exact: true }).click();
   await frame.getByRole("button", { name: "新 Feature", exact: true }).click();
   const bytes = Buffer.alloc(1024 * 1024 + 63, 97);

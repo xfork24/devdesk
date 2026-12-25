@@ -13,7 +13,6 @@ export type DelegationOptions = {
   request: Request;
   root?: string;
   questionsOnly?: boolean;
-  managementOnly?: string;
   enabled?: boolean;
   embedded?: boolean;
   entriesEnabled?: boolean;
@@ -24,7 +23,6 @@ export function useDelegationRecords({
   request,
   root,
   questionsOnly,
-  managementOnly,
   enabled = true,
   embedded = false,
   entriesEnabled = true,
@@ -64,19 +62,7 @@ export function useDelegationRecords({
           setReadError("");
           setRows({
             entries,
-            received: managementOnly
-              ? received.filter((row) => {
-                  const entry = entries.find(
-                    (item) => item.value.name === row.value.request?.entry,
-                  );
-                  return (
-                    entry?.value.type_ref !== managementOnly ||
-                    ["rejected", "cancelled", "expired"].includes(
-                      row.value.status,
-                    )
-                  );
-                })
-              : received,
+            received,
             sent: questionsOnly
               ? sent.filter((r) =>
                   ["waiting_input", "answer_pending"].includes(r.value.status),
@@ -101,7 +87,6 @@ export function useDelegationRecords({
     version,
     root,
     questionsOnly,
-    managementOnly,
     enabled,
     embedded,
     entriesEnabled,

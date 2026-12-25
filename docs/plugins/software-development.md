@@ -4,7 +4,7 @@
 
 查找从领域功能到平台接口及 Rust 实现的对应关系，见[分层能力与实现入口](../design/domain-platform.md#能力与实现入口)。
 
-「功能开发」页的 Feature 工作队列同时显示本地 Feature 和待接单的跨项目需求。接单后，同一条委托进入 Feature 的规划与执行，队列保留来源事项入口。项目设置中的「委托入口与回报」用于配置接单规则和查看跨项目回报。
+「功能开发」页的 Feature 工作队列同时显示本地 Feature 和待接单的跨项目需求。接单后，同一条委托进入 Feature 的规划与执行，队列保留来源事项入口。接单规则在全局「工作与待办」里该项目的「接单设置」中配置，跨项目回报也在那里查看。
 
 ---
 
@@ -312,7 +312,7 @@ Feature 和 Task 交付工作流均为每个评审门禁配置了受控返工策
 - **队列与范围**：`FeatureBranchQueue.tsx`（Feature 队列、前置依赖、永久删除）、`workflow/WorkflowScope.tsx`
 - **仓库与连接**：`GitHubConnection.tsx`、`RepositorySettings.tsx`、`ProjectSettings.tsx`、`ProjectIntegrationBindings.tsx`、`WorkStandard.tsx`
 - **执行监控与阅读**位于 `workflow/records/`，流程材料位于 `workflow/materials/`。与领域接入工作台共用 [Web Kit](../web/kit.md) 的 `WorkflowReadingPane`、`WorkflowMaterials`、`WorkflowExecutionDirectory` 和 `useRetainedReading`。
-- **团队主管与人工审批**位于 `workflow/manager/`，由 `WorkflowTeamManager.tsx` 和 `WorkflowController.tsx` 装配主管操作、审批与反馈。已记录的编排轮次由 Web Kit 的 `WorkflowControllerRecords` 展示。
+- **团队主管与人工审批**位于 `workflow/manager/`，由 `WorkflowTeamManager.tsx` 和 `WorkflowController.tsx` 装配主管操作、审批与反馈。主管自行规划的流程没有 Standard，也不在配置目录里，所以不显示「采用的规范」和「执行者与授权」，步骤与执行者在「工作流程」页查看。`PlanHistory.tsx` 只列规划理由、每次计划调整的原因和受影响步骤，以及返工前被替换的结果，没有这些内容时整节不显示。「需求」一节（`FeatureRequest.tsx`）只列需求原文、期望结果、范围、验收条件、交付内容和材料，写给 Agent 的约束、模型引用和实施上下文留在编辑表单里。已记录的编排轮次由 Web Kit 的 `WorkflowControllerRecords` 展示。
 
 ---
 

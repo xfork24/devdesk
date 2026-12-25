@@ -278,7 +278,7 @@ pub(super) fn detail(
     let mut history = Vec::new();
     let mut next_history_before = None;
     if query.view != WorkflowDetailView::Status {
-        let mut statement=conn.prepare_cached("SELECT rowid,id,type,name,CASE type WHEN 'workflow_plan_revision' THEN json_object('parent_revision_id',json_extract(data,'$.parent_revision_id'),'reason',json_extract(data,'$.reason')) WHEN 'workflow_change' THEN json_object('status',json_extract(data,'$.status'),'new_plan_revision_id',json_extract(data,'$.new_plan_revision_id'),'affected',json_extract(data,'$.preview.affected'),'bypassed',json_extract(data,'$.preview.bypassed')) ELSE json_object('id',json_extract(data,'$.id'),'node_id',json_extract(data,'$.node_id'),'plan_revision_id',json_extract(data,'$.plan_revision_id'),'status',json_extract(data,'$.status'),'step',json_extract(data,'$.step'),'round',json_extract(data,'$.round'),'reason',json_extract(data,'$.reason')) END FROM governance_records WHERE owner_project=?1 AND (?3 IS NULL OR rowid<?3) AND ((type='workflow_plan_revision' AND json_extract(data,'$.instance_id')=?2) OR (type='workflow_execution_history' AND json_extract(data,'$.workflow_instance_id')=?2) OR (type='workflow_change' AND definition_id=?2)) ORDER BY rowid DESC LIMIT 101").map_err(storage)?;
+        let mut statement=conn.prepare_cached("SELECT rowid,id,type,name,CASE type WHEN 'workflow_plan_revision' THEN json_object('parent_revision_id',json_extract(data,'$.parent_revision_id'),'reason',json_extract(data,'$.reason')) WHEN 'workflow_change' THEN json_object('status',json_extract(data,'$.status'),'reason',json_extract(data,'$.changeset.reason'),'new_plan_revision_id',json_extract(data,'$.new_plan_revision_id'),'affected',json_extract(data,'$.preview.affected'),'bypassed',json_extract(data,'$.preview.bypassed')) ELSE json_object('id',json_extract(data,'$.id'),'node_id',json_extract(data,'$.node_id'),'plan_revision_id',json_extract(data,'$.plan_revision_id'),'status',json_extract(data,'$.status'),'step',json_extract(data,'$.step'),'round',json_extract(data,'$.round'),'reason',json_extract(data,'$.reason'),'finished',json_extract(data,'$.finished')) END FROM governance_records WHERE owner_project=?1 AND (?3 IS NULL OR rowid<?3) AND ((type='workflow_plan_revision' AND json_extract(data,'$.instance_id')=?2) OR (type='workflow_execution_history' AND json_extract(data,'$.workflow_instance_id')=?2) OR (type='workflow_change' AND definition_id=?2)) ORDER BY rowid DESC LIMIT 101").map_err(storage)?;
         let mut rows=statement.query_map(params![project,id,query.history_before],|r|Ok((r.get::<_,u64>(0)?,json!({"id":r.get::<_,String>(1)?,"type":r.get::<_,String>(2)?,"name":r.get::<_,String>(3)?,"data":serde_json::from_str::<Value>(&r.get::<_,String>(4)?).map_err(|e|rusqlite::Error::FromSqlConversionFailure(4,rusqlite::types::Type::Text,Box::new(e)))?})))).map_err(storage)?.collect::<rusqlite::Result<Vec<_>>>().map_err(storage)?;
         let more = rows.len() > 100;
         rows.truncate(100);
@@ -355,9 +355,24 @@ pub(super) fn detail(
     let confirmations = restore(confirmations, &mut memo)?;
     let materials = restore(materials, &mut memo)?;
     let waivers = restore(waivers, &mut memo)?;
+    let names = if query.view == WorkflowDetailView::History && !history.is_empty() {
+        let document = if row.data["plan"]["document"].is_object() {
+            source_views::restore_with(&catalog.state, &row.data["plan"]["document"], &mut memo)?
+        } else {
+            row.data["plan"]["workflow_ref"]
+                .as_str()
+                .or_else(|| row.data["workflow_ref"].as_str())
+                .and_then(|reference| catalog.state.configuration(reference).ok())
+                .map_or(Value::Null, |source| source.data.clone())
+        };
+        step_names(&document)
+    } else {
+        step_names(&row.data["plan"]["document"])
+    };
     let history = history
         .into_iter()
         .map(|v| source_views::restore_with(&catalog.state, &v, &mut memo))
+        .map(|v| v.map(|v| with_step_names(v, &names)))
         .collect::<Result<Vec<_>>>()?;
     if query.view == WorkflowDetailView::History {
         compact_instance(&mut row);
@@ -385,6 +400,45 @@ pub(super) fn detail(
         history,
         next_history_before,
     }))
+}
+
+fn step_names(document: &Value) -> BTreeMap<String, String> {
+    document["steps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|step| {
+            Some((
+                step["key"].as_str()?.to_owned(),
+                step["name"].as_str()?.to_owned(),
+            ))
+        })
+        .collect()
+}
+
+/// A reader knows steps by name. A step the present plan no longer has keeps its key.
+fn with_step_names(mut entry: Value, names: &BTreeMap<String, String>) -> Value {
+    let name = |key: &Value| {
+        key.as_str()
+            .map(|key| names.get(key).map_or(key, String::as_str).to_owned())
+    };
+    let step = name(&entry["data"]["step"]);
+    let all = |keys: &Value| {
+        keys.as_array()
+            .map(|keys| keys.iter().filter_map(name).collect::<Vec<_>>())
+    };
+    let affected = all(&entry["data"]["affected"]);
+    let bypassed = all(&entry["data"]["bypassed"]);
+    if let Some(step) = step {
+        entry["data"]["step_name"] = json!(step);
+    }
+    if let Some(affected) = affected {
+        entry["data"]["affected_names"] = json!(affected);
+    }
+    if let Some(bypassed) = bypassed {
+        entry["data"]["bypassed_names"] = json!(bypassed);
+    }
+    entry
 }
 
 fn status(

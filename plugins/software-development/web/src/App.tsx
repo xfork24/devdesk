@@ -35,7 +35,6 @@ import {
   WorkflowTabs,
   RawJsonReader,
   MaterialPicker,
-  WorkflowDelegations,
   readingKeys,
   navigateReading,
   TemplateSettings,
@@ -2302,15 +2301,7 @@ function App({
                 setDetailPages({});
               }}
             >
-              {f && (
-                <>
-                  <Badge value={f.status} />
-                  <span className="muted">
-                    输入 v{displayText(f.input_version)} · revision{" "}
-                    {displayText(f.revision)}
-                  </span>
-                </>
-              )}
+              {f && <Badge value={f.status} />}
             </WorkflowPicker>
           )}
           {data && tab === "discussion" && (
@@ -2588,13 +2579,6 @@ function App({
                 setTab("settings");
                 openProject(id, "settings");
               }}
-            />
-          )}
-          {projectId && tab === "settings" && (
-            <WorkflowDelegations
-              key={projectId}
-              projectId={projectId}
-              managementOnly={FEATURE_ENTITY_TYPE}
             />
           )}
           {data && tab === "settings" && domain.isolated && (

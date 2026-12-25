@@ -1,0 +1,290 @@
+.manager-summary,
+.manager-todo,
+.manager-section {
+  min-width: 0;
+  margin: 0 0 14px;
+  border: 1px solid var(--devdesk-border);
+  border-radius: var(--devdesk-radius-2xl);
+  background: var(--devdesk-surface);
+  overflow-wrap: anywhere;
+}
+.manager-summary {
+  padding: 20px 22px;
+}
+.manager-summary-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.manager-summary-head h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.manager-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--devdesk-accent-soft);
+  color: var(--devdesk-accent-strong);
+  font-size: var(--devdesk-font-m);
+  font-weight: 600;
+}
+.manager-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+[data-tone="attention"] > .manager-summary-head .manager-badge {
+  background: #fdf3df;
+  color: #8a5a10;
+}
+[data-tone="done"] > .manager-summary-head .manager-badge {
+  background: #e7f4ee;
+  color: #226a4f;
+}
+[data-tone="stopped"] > .manager-summary-head .manager-badge {
+  background: #fbecea;
+  color: #9d4139;
+}
+.manager-note {
+  margin: 8px 0 0;
+  color: var(--devdesk-text-muted);
+}
+.manager-summary progress {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  margin-top: 14px;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--devdesk-surface-sunken);
+}
+.manager-summary progress::-webkit-progress-bar {
+  background: var(--devdesk-surface-sunken);
+}
+.manager-summary progress::-webkit-progress-value {
+  border-radius: 999px;
+  background: var(--devdesk-accent);
+}
+.manager-summary progress::-moz-progress-bar {
+  background: var(--devdesk-accent);
+}
+.manager-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+.manager-summary-head > .manager-links {
+  margin-inline-start: auto;
+}
+/* Quiet by design: the page has one prominent action at most, in the to-do. */
+.manager-links :is(button, a) {
+  min-height: 0;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--devdesk-accent-strong);
+  font-size: var(--devdesk-font-l);
+  font-weight: 500;
+  text-decoration: none;
+}
+.manager-links :is(button, a):hover:not(:disabled) {
+  background: none;
+  text-decoration: underline;
+}
+.manager-links button:disabled {
+  opacity: 0.5;
+}
+
+.manager-stages {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.manager-stages li {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-inline-end: 16px;
+  color: var(--devdesk-text-muted);
+}
+.manager-stages li::before {
+  content: "";
+  position: absolute;
+  top: 11px;
+  inset-inline: 32px 8px;
+  height: 2px;
+  background: var(--devdesk-border);
+}
+.manager-stages li:last-child::before {
+  display: none;
+}
+.manager-stages li > span {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--devdesk-surface-sunken);
+  font-size: var(--devdesk-font-m);
+  font-weight: 600;
+}
+.manager-stages small {
+  display: block;
+  margin-top: 2px;
+  color: var(--devdesk-text-faint);
+}
+.manager-stages [data-state="done"] {
+  color: var(--devdesk-text);
+}
+.manager-stages [data-state="done"]::before {
+  background: var(--devdesk-status-success);
+}
+.manager-stages [data-state="done"] > span {
+  background: var(--devdesk-status-success);
+  color: #fff;
+}
+.manager-stages [data-state="current"] {
+  color: var(--devdesk-accent-strong);
+  font-weight: 600;
+}
+.manager-stages [data-state="current"] > span {
+  background: var(--devdesk-accent);
+  color: #fff;
+}
+
+.manager-todo {
+  padding: 18px 22px;
+  border-color: #ecd9ab;
+  background: #fffbf1;
+}
+.manager-todo > h3 {
+  margin: 0 0 10px;
+  font-size: 15px;
+}
+
+.manager-section {
+  margin-bottom: 8px;
+  border-radius: var(--devdesk-radius-xl);
+}
+.manager-section > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 18px;
+  cursor: pointer;
+  list-style: none;
+}
+.manager-section > summary::-webkit-details-marker {
+  display: none;
+}
+.manager-section > summary::after {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-inline: 2px;
+  border: solid var(--devdesk-text-faint);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  transition: transform 0.15s;
+}
+.manager-section[open] > summary::after {
+  transform: rotate(225deg);
+}
+.manager-section > summary > span {
+  flex: 1;
+  min-width: 0;
+  color: var(--devdesk-text-muted);
+  text-align: end;
+}
+.manager-section > summary > strong:only-child {
+  flex: 1;
+}
+.manager-section-body {
+  min-width: 0;
+  padding: 4px 18px 16px;
+  border-top: 1px solid var(--devdesk-border-soft);
+}
+.manager-section-body > :is(p, h4, h5):first-child {
+  margin-top: 12px;
+}
+/* The section is the frame, so its text needs none. */
+.manager-section-body > .markdown-preview {
+  padding: 12px 0 4px;
+  border: 0;
+  background: none;
+}
+.manager-section-body .manager-section {
+  margin-top: 10px;
+}
+
+.manager-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.manager-files li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 16px;
+  margin: 0;
+  padding: 9px 0;
+}
+.manager-files li + li {
+  border-top: 1px solid var(--devdesk-border-soft);
+}
+.manager-files li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 680px) {
+  .manager-summary,
+  .manager-todo {
+    padding: 16px;
+  }
+  .manager-summary-head > .manager-links {
+    margin-inline-start: 0;
+    width: 100%;
+  }
+  .manager-stages {
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    gap: 12px;
+  }
+  .manager-stages li {
+    grid-template-columns: 24px 1fr;
+    align-items: center;
+    padding: 0;
+  }
+  .manager-stages li::before {
+    top: 26px;
+    bottom: -10px;
+    inset-inline: 11px auto;
+    width: 2px;
+    height: auto;
+  }
+  .manager-section > summary {
+    flex-wrap: wrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .manager-section > summary::after {
+    transition: none;
+  }
+}

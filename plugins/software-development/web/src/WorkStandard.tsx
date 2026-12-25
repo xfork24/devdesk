@@ -355,9 +355,6 @@ function WorkStandardEditor({
             ) : null}
           </p>
         ) : null}
-        <p className="muted">
-          快照标识所用规范；检查结果以本次执行和评审证据为准。
-        </p>
         {!ended ? (
           <fieldset
             className="sd-work-standard-fields"

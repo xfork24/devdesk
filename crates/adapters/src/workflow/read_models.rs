@@ -512,6 +512,13 @@ pub(super) fn management(
         }
     }
 
+    let has_history: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM governance_records WHERE type='workflow_plan_revision' AND owner_project=?1 AND json_extract(data,'$.instance_id')=?2 AND json_extract(data,'$.parent_revision_id') IS NOT NULL) OR EXISTS(SELECT 1 FROM governance_records WHERE type='workflow_execution_history' AND owner_project=?1 AND json_extract(data,'$.workflow_instance_id')=?2 AND json_extract(data,'$.status')<>'queued') OR EXISTS(SELECT 1 FROM governance_records WHERE type='workflow_change' AND definition_id=?2 AND owner_project=?1 AND json_extract(data,'$.status')<>'applied')",
+            params![project, id],
+            |row| row.get(0),
+        )
+        .map_err(storage)?;
     let cursor = cursor(&conn)?;
     conn.execute_batch("COMMIT;").map_err(storage)?;
     Ok(WorkflowManagementSummary {
@@ -524,6 +531,7 @@ pub(super) fn management(
         observed_only: true,
         delivery,
         child_slots,
+        has_history,
     })
 }
 
