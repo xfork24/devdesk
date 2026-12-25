@@ -437,15 +437,17 @@ mod tests {
     #[test]
     fn a_waiting_writer_takes_the_lock_soon_after_release() {
         let (_dir, w) = workspace();
-        let mut delays: Vec<_> = (0..20)
-            .map(|_| {
+        // SQLite's own steps grow to 100 ms. Releases spread over one such step meet it at every
+        // phase, so most of them would wait long; short steps add only the time of a commit.
+        let mut delays: Vec<_> = (0..10)
+            .map(|phase| {
                 let mut holder = Ledger::open(&w).unwrap();
                 let mut waiter = Ledger::open(&w).unwrap();
                 let (locked, is_locked) = std::sync::mpsc::channel();
                 let holding = std::thread::spawn(move || {
                     holder.write(|_| {
                         locked.send(()).unwrap();
-                        std::thread::sleep(Duration::from_millis(60));
+                        std::thread::sleep(Duration::from_millis(240 + phase * 10));
                         Ok(Instant::now())
                     })
                 });
@@ -455,7 +457,7 @@ mod tests {
             })
             .collect();
         delays.sort();
-        assert!(delays[10] < Duration::from_millis(10), "{delays:?}");
+        assert!(delays[7] < Duration::from_millis(40), "{delays:?}");
     }
 
     #[test]

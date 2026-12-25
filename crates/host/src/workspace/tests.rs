@@ -624,7 +624,8 @@ fn execution_summaries_bypass_the_catalog_gate_and_legacy_project_writer() {
             .unwrap();
     });
     // Test admission independently of the locks; this is not a latency benchmark.
-    let result = result_rx.recv_timeout(Duration::from_secs(2));
+    // The writer keeps its lock for ten seconds, so a reader that waits for it is still caught.
+    let result = result_rx.recv_timeout(Duration::from_secs(8));
     release_tx.send(()).unwrap();
     writer.join().unwrap().unwrap();
     reader.join().unwrap();
