@@ -90,3 +90,41 @@ fn turn_accounting_does_not_read_the_whole_archive() {
     let reads = full_reads(&conn, crate::conversation_queries::model_usage::TURNS);
     assert_eq!(reads, Vec::<String>::new());
 }
+
+#[test]
+fn history_pages_keep_integer_keys_across_the_archive_view() {
+    use crate::{ConfigurationCatalogSnapshot, connection_pool::ConnectionPool, operational_reads};
+    use serde_json::json;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("history.sqlite3");
+    let db = Connection::open(&path).unwrap();
+    // feature_projection builds the archive without declared column types.
+    db.execute_batch(
+        "CREATE TABLE live(id INTEGER PRIMARY KEY,target,kind,detail,time);
+         CREATE TABLE archived(id PRIMARY KEY,target,kind,detail,time);
+         INSERT INTO live VALUES(42,'work','changed','live',20);
+         INSERT INTO archived VALUES(41,'work','changed','cold',10);
+         CREATE VIEW events AS SELECT * FROM live UNION ALL SELECT * FROM archived;",
+    )
+    .unwrap();
+    let pool = ConnectionPool::read_only(&path).unwrap();
+    let catalog = ConfigurationCatalogSnapshot::new(Default::default(), 0, false).unwrap();
+    for params in [
+        json!({"view":"summary","limit":2}),
+        json!({"target":"work","event_id":41}),
+    ] {
+        let page =
+            operational_reads::read(&pool, &catalog, None, "query.history", &params).unwrap();
+        let events = page["events"].as_array().unwrap();
+        if params.get("limit").is_some() {
+            assert_eq!(events[0]["detail"], "live");
+            assert_eq!(events.len(), 2);
+        } else {
+            assert_eq!(events.len(), 1);
+        }
+        let event = events.last().unwrap();
+        assert_eq!(event["id"], 41);
+        assert_eq!(event["detail"], "cold");
+    }
+}

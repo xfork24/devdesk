@@ -284,7 +284,7 @@ pub(super) fn read(
         let mut pieces = vec![];
         if calls {
             pieces.push((
-                "'tool_call' AS kind,r.id AS identity,r.created_at AS time,1 AS rank,0 AS event_order,r.id AS call_order,r.rowid AS position",
+                "'tool_call' AS kind,r.created_at AS time,1 AS rank,0 AS event_order,r.id AS call_order,r.rowid AS position",
                 format!("FROM governance_records r WHERE {filter}"),
                 if events { "r.created_at DESC,r.id DESC" } else { "r.rowid DESC" },
             ));
@@ -311,7 +311,7 @@ pub(super) fn read(
                 predicate
             };
             pieces.push((
-                "'event' AS kind,CAST(id AS TEXT) AS identity,time,0 AS rank,id AS event_order,'' AS call_order,id AS position",
+                "'event' AS kind,time,0 AS rank,id AS event_order,'' AS call_order,id AS position",
                 format!("FROM events {predicate}"),
                 "time DESC,id DESC",
             ));
@@ -344,25 +344,28 @@ pub(super) fn read(
         } else {
             "position DESC"
         };
-        let mut q=tx.prepare_cached(&format!("SELECT kind,identity,time FROM ({selection}) ORDER BY {order} LIMIT ?{} OFFSET ?{}",values.len()-1,values.len())).map_err(storage)?;
+        // The archive side of the UNION view has no column affinity. Reuse
+        // the typed ordering keys so an integer event ID stays an integer.
+        let mut q=tx.prepare_cached(&format!("SELECT kind,event_order,call_order,time FROM ({selection}) ORDER BY {order} LIMIT ?{} OFFSET ?{}",values.len()-1,values.len())).map_err(storage)?;
         let selected = q
             .query_map(params_from_iter(values.iter()), |r| {
                 Ok((
                     r.get::<_, String>(0)?,
-                    r.get::<_, String>(1)?,
-                    r.get::<_, u64>(2)?,
+                    r.get::<_, u64>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, u64>(3)?,
                 ))
             })
             .map_err(storage)?
             .collect::<rusqlite::Result<Vec<_>>>()
             .map_err(storage)?;
         let mut rows = vec![];
-        for (kind, id, time) in selected {
+        for (kind, event_id, call_id, time) in selected {
             if kind == "event" {
                 let mut event = tx
                     .query_row(
                         if p["view"] == "summary" {"SELECT id,target,kind,CASE WHEN kind='resource.changed' THEN detail ELSE substr(detail,1,513) END,time FROM events WHERE id=?1"} else {"SELECT id,target,kind,detail,time FROM events WHERE id=?1"},
-                        [id],
+                        [event_id],
                         |r| {
                             Ok(Event {
                                 id: r.get(0)?,
@@ -391,7 +394,7 @@ pub(super) fn read(
                     event
                 });
             } else {
-                let value = call(&tx, catalog, &id, p["view"] == "summary", engineering)?;
+                let value = call(&tx, catalog, &call_id, p["view"] == "summary", engineering)?;
                 rows.push(if combined {
                     json!({"type":"tool_call","time":time,"call":value})
                 } else {
