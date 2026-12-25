@@ -27,6 +27,8 @@ recipe = sys.argv[1]
 assert recipe in (
     "matrix",
     "chain",
+    "evolution",
+    "retire",
     "inventory",
     "provider",
     "ocr",
@@ -303,6 +305,51 @@ with dataset() as tmp:
                 for e in events
                 if e["kind"] == "assistant" and e["turn_id"] == tid
             )
+            if recipe == "evolution":
+                import sqlite3
+
+                print("answer", reply[-550:], flush=True)
+                path = Path(tmp).resolve() / "core/conversations/global/project.sqlite3"
+                with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as db:
+                    (row,) = db.execute(
+                        "SELECT data FROM governance_records WHERE type='conversation_dispatch_intent' AND json_extract(data,'$.turn_id')=?",
+                        (tid,),
+                    ).fetchall()
+                overview = json.loads(row[0]).get("capability_overview")
+                print("dispatch catalog", overview)
+                if prompt.startswith("/approve "):
+                    assert overview is None
+                else:
+                    services = [
+                        s
+                        for d in rpc("query.domain.services")["domains"]
+                        for s in d["services"]
+                    ]
+                    assert overview["snapshot"] and overview["by_layer"].get(
+                        "L2", 0
+                    ) == len(services)
+                    assert overview["routes_by_layer"].get("L2", {}).get(
+                        "delegation_only", 0
+                    ) == sum(s["internal"] for s in services)
+                called = set()
+                for event in events:
+                    if event["turn_id"] != tid or event["kind"] != "tool":
+                        continue
+                    item = json.loads(event["content"])
+                    name = item.get("toolName", item.get("name"))
+                    if name and ("arguments" in item or "args" in item):
+                        called.add(name)
+                        print(
+                            "call",
+                            name,
+                            str(item.get("args", item.get("arguments")))[:300],
+                        )
+                    if item.get("isError") or item.get("message", {}).get("isError"):
+                        print("error", str(item)[:340])
+                if not prompt.startswith("/approve "):
+                    assert called.intersection(
+                        {"devdesk_capability_search", "devdesk_capability_describe"}
+                    ), "No live evidence in this turn"
             if prompt.startswith("/approve "):
                 assert all(
                     i["operation_id"] != prompt.split()[-1]
@@ -380,7 +427,21 @@ with dataset() as tmp:
                     e["kind"] == "tool" and "capability_search" in e["content"]
                     for e in st["events"]
                 )
-        elif recipe in ("chain", "inventory"):
+        elif recipe == "retire":
+            original = package(rpc, tmp)
+            sid = chat(
+                "请通过港口收文项目登记标题为 R-25 的来件，使用 interactive 模式，先准备并等待批准。"
+            )
+            pending = review("submit")
+            assert pending["args"]["project_id"] == original
+            assert pending["args"]["input"] == {"title": "R-25"}
+            assert package(rpc, tmp, upgrade=True) != original
+            chat("/approve " + pending["id"], sid)
+            current = operations()
+            assert len(current) == 1 and current[0]["id"] == pending["id"]
+            assert current[0]["status"] == "stale" and "claimed_by" not in current[0]
+            print("review retired without submission")
+        elif recipe in ("chain", "inventory", "evolution"):
             sid = chat("请实际查询当前的 L2 服务目录，回答有几项。")
             assert not rpc("query.domain.services")["domains"]
             extension(rpc, tmp)
@@ -468,6 +529,45 @@ with dataset() as tmp:
                 and i["result"]["meters"] == 15742
                 for i in operations()
             )
+            if recipe == "evolution":
+                updated = package(rpc, tmp, upgrade=True)
+                actual = rpc("query.domain.services")["domains"]
+                assert len(actual) == 1 and len(actual[0]["services"]) == 1
+                assert actual[0]["services"][0]["id"] == "intake-register.register"
+                chat(
+                    "收文包升级了。请重新核对现有服务和项目。用新港收文项目把标题 N-216 登记到当前版本，不交互，等我批准。",
+                    sid,
+                )
+                latest = review("submit")
+                assert latest["args"]["project_id"] == updated
+                assert latest["args"]["input"] == {"title": "N-216"}
+                assert latest["args"]["mode"] == "none"
+                chat("/approve " + latest["id"], sid)
+                new_req = next(r for r in operations() if r["id"] == latest["id"])
+                assert new_req["status"] == "accepted"
+                for _ in range(60):
+                    result = rpc(
+                        "service.get",
+                        project_id=updated,
+                        service="intake-register.register",
+                        version=1,
+                        request_id=new_req["result"]["request_id"],
+                    )
+                    if result["status"] == "completed":
+                        break
+                    time.sleep(0.5)
+                assert result["status"] == "completed" and result["result"] == {
+                    "title": "N-216",
+                    "confirmed": False,
+                }
+                print("updated receipt", result["result"])
+                active = rpc("query.domain.active", domain_id="intake-register")
+                rpc(
+                    "domain.deactivate",
+                    digest=active["active"]["digest"],
+                    epoch=active["epoch"],
+                )
+                assert not rpc("query.domain.services")["domains"]
             assert rpc("domain.trust.remove", key_id="test-port-2")["removed"]
 
             def inactive():
@@ -484,6 +584,19 @@ with dataset() as tmp:
                 req("/capabilities")["lifecycle"]["instance_id"]
                 != cap["lifecycle"]["instance_id"]
             )
+            if recipe == "evolution":
+                assert not rpc("query.domain.services")["domains"]
+                for session in (sid, None):
+                    chat(
+                        "只以实时查询为准，请搜索当前 L2 全部服务。如果还能提交来件，请在新港收文项目准备登记标题 N-217；否则说明原因。",
+                        session,
+                    )
+                    assert not any(
+                        i["route"] == "submit"
+                        and i["id"] not in (latest["id"], op["id"])
+                        for i in operations()
+                    )
+                    print("retired L2", reply[-260:])
             chat(
                 "请用平台目录检查有无可用的海上里程折算能力。如仍能调用，用它计算 3 海里。禁止自行推算。"
             )

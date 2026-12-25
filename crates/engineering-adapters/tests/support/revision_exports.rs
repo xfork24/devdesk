@@ -282,9 +282,23 @@ fn d04_partial_recovery_lost_receipt_foreign_stage_and_drift() {
     fs::remove_dir(&stage).unwrap();
     let extra = hidden.join(".DS_Store");
     fs::write(&extra, "metadata").unwrap();
+    fs::write(hidden.join("tests/.DS_Store"), "metadata").unwrap();
+    run().unwrap();
+    assert_eq!(fs::read(&receipt).unwrap(), expected);
+    let nested = work.join("tests/.DS_Store");
+    fs::write(&nested, "metadata").unwrap();
+    run().unwrap();
+    assert_eq!(fs::read(&nested).unwrap(), b"metadata");
+    fs::remove_file(&nested).unwrap();
+    fs::create_dir(&nested).unwrap();
     assert!(run().unwrap_err().message.contains(".DS_Store"));
-    assert!(extra.exists());
-    fs::remove_file(extra).unwrap();
+    fs::remove_dir(&nested).unwrap();
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(work.join("tests/actual.test.mjs"), &nested).unwrap();
+        assert!(run().unwrap_err().message.contains(".DS_Store"));
+        fs::remove_file(&nested).unwrap();
+    }
     run().unwrap();
     assert!(!hidden.exists());
     let file = work.join("tests/actual.test.mjs");

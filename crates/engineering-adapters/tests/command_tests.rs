@@ -133,6 +133,52 @@ fn finish_before(tests: &CommandTests, r: &TestRequest, deadline: Instant) -> Va
     }
 }
 #[test]
+#[ignore = "requires a prepared DEVDESK_TEST_CODEX_IMAGE and real Docker"]
+fn export_never_dispatched_requires_positive_identity_and_no_worker() {
+    let root = tempfile::tempdir().unwrap();
+    let tests = CommandTests::new(root.path()).unwrap();
+    let r = fixture(root.path(), "test", "green");
+    let project = &r.code.as_ref().unwrap().project;
+    let job = root
+        .path()
+        .join("projects")
+        .join(project)
+        .join("execution/tests")
+        .join(&r.operation_id);
+    fs::create_dir_all(&job).unwrap();
+    assert!(!tests.verify_unstarted_export(&r).unwrap());
+    let digest = configuration_digest(&serde_json::json!(r)).unwrap();
+    let metadata = |hash: &str, dispatched: bool| {
+        fs::write(
+            job.join("job.json"),
+            serde_json::json!({
+                "request_digest":hash,"started":1,"start_dispatched":dispatched
+            })
+            .to_string(),
+        )
+        .unwrap()
+    };
+    metadata(&digest, false);
+    assert!(!tests.verify_unstarted_export(&r).unwrap());
+    fs::write(
+        job.join("export-intent.json"),
+        serde_json::json!({
+            "project_id":project,"revision":r.candidate,"destination":"work"
+        })
+        .to_string(),
+    )
+    .unwrap();
+    assert!(tests.verify_unstarted_export(&r).unwrap());
+    metadata("wrong", false);
+    assert!(!tests.verify_unstarted_export(&r).unwrap());
+    metadata(&digest, true);
+    assert!(!tests.verify_unstarted_export(&r).unwrap());
+    metadata(&digest, false);
+    fs::write(job.join("result.json"), "{}").unwrap();
+    assert!(!tests.verify_unstarted_export(&r).unwrap());
+}
+
+#[test]
 fn export_rejects_content_drift_without_touching_host_files_outside_the_execution_root() {
     let root = tempfile::tempdir().unwrap();
     let (code, candidate) = git_fixture(root.path(), "export const x=1;");

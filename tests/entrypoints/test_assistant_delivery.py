@@ -197,6 +197,84 @@ class Handoff(unittest.TestCase):
                 db.close()
                 ops.no_active_work(root)
 
+    def test_corrective_handoff_requires_cancelled_job_and_exact_evidence(self):
+        with tempfile.TemporaryDirectory() as temp:
+            project = Path(temp).resolve() / "p"
+            op = str(ops.uuid.uuid4())
+            job = project / "execution/tests" / op
+            job.mkdir(parents=True)
+            recovery = {"project": "p", "execution": op, "request": "review"}
+            for name, body in [
+                ("job.json", {"start_dispatched": False}),
+                ("export-intent.json", {"project_id": "p"}),
+                ("export-manifest.json", []),
+            ]:
+                ops.exclusive(job / name, body)
+                recovery[name] = ops.digest(job / name)
+            db = ops.sqlite3.connect(":memory:")
+            self.addCleanup(db.close)
+            db.execute("CREATE TABLE governance_records(type TEXT,id TEXT,data TEXT)")
+            for kind, key, record in [
+                (
+                    "workflow_reconciliation",
+                    "review",
+                    {
+                        "actor": {"kind": "human"},
+                        "resolution": "not_applied",
+                        "status": "unresolved",
+                        "evidence": "export",
+                        "execution_id": op,
+                        "instance_id": "x",
+                    },
+                ),
+                (
+                    "workflow_instance",
+                    "x",
+                    {
+                        "cancel_requested": True,
+                        "project_id": "p",
+                        "status": "needs_reconciliation",
+                    },
+                ),
+                (
+                    "platform_call",
+                    op,
+                    {
+                        "cancel_requested": True,
+                        "status": "needs_reconciliation",
+                        "handler": "tests.project",
+                        "request": {"instance_id": "x", "execution_id": op},
+                    },
+                ),
+            ]:
+                db.execute(
+                    "INSERT INTO governance_records VALUES(?,?,?)",
+                    (kind, key, ops.json.dumps(record)),
+                )
+            with patch.object(
+                ops.subprocess, "check_output", return_value=b""
+            ) as docker:
+                self.assertEqual(ops.cancelled_export(db, project, recovery), op)
+                docker.return_value = b"exists"
+                with self.assertRaisesRegex(ValueError, "container"):
+                    ops.cancelled_export(db, project, recovery)
+                docker.return_value = b""
+                (job / "work").mkdir()
+                with self.assertRaisesRegex(ValueError, "started"):
+                    ops.cancelled_export(db, project, recovery)
+                (job / "work").rmdir()
+                ops.atomic(job / "job.json", {"start_dispatched": True})
+                with self.assertRaisesRegex(ValueError, "Changed incident"):
+                    ops.cancelled_export(db, project, recovery)
+                recovery["job.json"] = ops.digest(job / "job.json")
+                with self.assertRaisesRegex(ValueError, "started"):
+                    ops.cancelled_export(db, project, recovery)
+                db.execute(
+                    "UPDATE governance_records SET data=json_set(data,'$.cancel_requested',0) WHERE id='x'"
+                )
+                with self.assertRaisesRegex(ValueError, "cancelled"):
+                    ops.cancelled_export(db, project, recovery)
+
     def test_release_cannot_supply_its_own_binary(self):
         s = object.__new__(ops.Supervisor)
         with self.assertRaisesRegex(ValueError, "reviewed source"):

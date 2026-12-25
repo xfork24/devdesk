@@ -283,7 +283,70 @@ def no_active_services(data):
         )
 
 
-def no_active_work(data):
+def cancelled_export(db, project, recovery):
+    """Check an explicitly named pre-start incident during a corrective restart."""
+
+    def record(kind, key):
+        row = db.execute(
+            "SELECT data FROM governance_records WHERE type=? AND id=?", (kind, key)
+        ).fetchone()
+        require(row, "Missing incident evidence")
+        return json.loads(row[0])
+
+    op = str(uuid.UUID(recovery["execution"]))
+    decision = record("workflow_reconciliation", recovery["request"])
+    workflow = record("workflow_instance", decision["instance_id"])
+    call = record("platform_call", op)
+    require(
+        decision["actor"]["kind"] == "human"
+        and decision["resolution"] == "not_applied"
+        and decision["status"] == "unresolved"
+        and decision["evidence"]
+        and decision["execution_id"] == op
+        and workflow["cancel_requested"] is True
+        and workflow["project_id"] == project.name
+        and workflow["status"] == "needs_reconciliation"
+        and call["request"]["instance_id"] == decision["instance_id"]
+        and call["request"]["execution_id"] == op
+        and call["cancel_requested"] is True
+        and call["status"] == "needs_reconciliation"
+        and call["handler"] == "tests.project",
+        "Only a cancelled, reviewed export can be transferred",
+    )
+    job = project / "execution/tests" / op
+    require(job.resolve() == job, "Unexpected incident path")
+    for name in ("job.json", "export-intent.json", "export-manifest.json"):
+        source = job / name
+        require(
+            source.is_file()
+            and not source.is_symlink()
+            and digest(source) == recovery[name],
+            "Changed incident evidence",
+        )
+    require(
+        read(job / "job.json")["start_dispatched"] is False
+        and read(job / "export-intent.json")["project_id"] == project.name
+        and all(
+            not os.path.lexists(job / name)
+            for name in (
+                "result.json",
+                "work",
+                "state",
+                "reporter.mjs",
+                "cancelled.json",
+                "export-receipt.json",
+            )
+        ),
+        "Test may have started",
+    )
+    ids = subprocess.check_output(
+        ["docker", "ps", "-aq", "--filter", "name=" + op], timeout=15
+    )
+    require(not ids.strip(), "Test container exists")
+    return op
+
+
+def no_active_work(data, recovery=None):
     """Read only live ledgers. Cached feature replicas have no admission authority."""
     no_active_services(data)
     global_db = data / "core/conversations/global/project.sqlite3"
@@ -308,6 +371,24 @@ def no_active_work(data):
                     "json_extract(data,'$.status') IN ('running','needs_reconciliation')",
                 ),
             ):
+                if (
+                    table == "workflow_display_steps"
+                    and recovery
+                    and path.parent.name == recovery["project"]
+                ):
+                    pending = db.execute(
+                        f"SELECT data FROM {table} WHERE {where}"
+                    ).fetchall()
+                    if pending:
+                        require(len(pending) == 1, "Other steps are still active")
+                        row = json.loads(pending[0][0])
+                        require(
+                            row["status"] == "needs_reconciliation"
+                            and row["id"]
+                            == cancelled_export(db, path.parent, recovery),
+                            "Unexpected pending operation",
+                        )
+                        continue
                 require(
                     not db.execute(
                         f"SELECT 1 FROM {table} WHERE {where} LIMIT 1"
@@ -679,7 +760,7 @@ class Supervisor:
             and process(self.port) == pid,
             "Host changed before drain",
         )
-        no_active_work(self.data)
+        no_active_work(self.data, self.r.get("recovery"))
         require(
             not api.request("/drain")["running"],
             "In-flight turns; wait before switching",
@@ -901,7 +982,7 @@ class Supervisor:
                 read(self.queue / (operation + ".request")) == plan["request"],
                 "Request drift",
             )
-        no_active_work(self.data)
+        no_active_work(self.data, self.r.get("recovery"))
         drain = api.request("/drain")
         require(
             not drain["running"]
@@ -914,7 +995,7 @@ class Supervisor:
         try:
             self.stop(api, plan["instance"], plan["pid"])
             self.record(plan, "stopped")
-            no_active_work(self.data)
+            no_active_work(self.data, self.r.get("recovery"))
             # Preserve the data directory. Never overwrite post-cutover writes.
             subprocess.run(["/bin/cp", "-cR", self.data, folder / "backup"], check=True)
             require(
@@ -1147,6 +1228,7 @@ console.log(c.createPublicKey(p).export({type:'spki',format:'der'}).subarray(-32
         "previous": previous,
         "acceptance": spec["acceptance"],
         "credential_checks": spec.get("credential_checks", ["github"]),
+        "recovery": spec.get("recovery"),
     }
     exclusive(root / "recipe.json", recipe)
     exclusive(root / "queue/authority.json", g)

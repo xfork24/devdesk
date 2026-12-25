@@ -25,6 +25,19 @@ fn resolve(app: &App, operator: &str, reference: &str) -> Result<Value> {
     require(rows.next().is_none(), "能力引用冲突")?;
     Ok(row)
 }
+// A changed or removed target permanently invalidates this particular review.
+// Temporary catalog errors are not proof of revocation and remain retryable.
+fn revalidate(v: &mut Value, resolved: Result<Value>) -> Result<Option<Value>> {
+    match resolved {
+        Ok(row) if v["pin"] == hash(&row) => return Ok(Some(row)),
+        Err(e) if e.code != "stale" => return Err(e),
+        _ => (),
+    }
+    v["status"] = json!("stale");
+    v["result"] = json!({"code":"stale","message":"原目标或授权已变化，未执行。请重新检索、准备并按需审批。"});
+    Ok(None)
+}
+
 fn receipt(v: &Value) -> Value {
     let mut out = json!({"operation_id":v["id"],"reference":v["args"]["reference"],"project_id":v["args"]["project_id"],"status":v["status"],"revision":v["pin"],"result":v["result"]});
     if v["route"] == "drafts" || v["route"] == "delivery" {
@@ -138,8 +151,14 @@ pub(crate) fn invoke(app: &App, c: CapabilityCall<'_>) -> Result<Value> {
     );
     match c.method {
         "capability.search" => catalog::search(&catalog::rows(app, c.operator)?, &c),
-        "capability.describe" => resolve(app, c.operator, string(a, "reference")?),
+        "capability.describe" => {
+            resolve(app, c.operator, string(a, "reference")?).map(catalog::describe)
+        }
         "capability.prepare" => {
+            require(
+                c.approval.is_none(),
+                "批准轮次只能核对和执行原操作，不能准备替代请求",
+            )?;
             let row = resolve(app, c.operator, string(a, "reference")?)?;
             let pin = hash(&row);
             let id = hash(&(&scope, c.turn, a, &pin, &c.materials));
@@ -179,8 +198,11 @@ pub(crate) fn invoke(app: &App, c: CapabilityCall<'_>) -> Result<Value> {
             } else {
                 require(v["turn"] == c.turn, "请在当前轮次重新准备")?;
             }
-            let row = resolve(app, c.operator, string(&v["args"], "reference")?)?;
-            require(v["pin"] == hash(&row), "目标或授权已变化，请重新准备")?;
+            let resolved = resolve(app, c.operator, string(&v["args"], "reference")?);
+            let Some(row) = revalidate(&mut v, resolved)? else {
+                store.extension_state_put(JOURNAL, &key, Some(saved.revision), &v)?;
+                return Ok(receipt(&v));
+            };
             targets::authorize(&c, &row)?;
             v["status"] = json!("claimed");
             v["claimed_by"] = json!(c.turn);
@@ -206,5 +228,33 @@ pub(crate) fn invoke(app: &App, c: CapabilityCall<'_>) -> Result<Value> {
             Ok(receipt(&v))
         }
         _ => Err(err("unsupported", "未登记的目录操作")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn changed_or_missing_target_retires_review_without_claiming_work() {
+        let before = json!({"reference":"service:example@1","package":"v1"});
+        let mut entry = json!({"args":before,"pin":hash(&before),"status":"awaiting_approval"});
+        assert!(revalidate(&mut entry, Err(err("storage", "offline"))).is_err());
+        assert_eq!(
+            revalidate(&mut entry, Ok(before.clone())).unwrap(),
+            Some(before)
+        );
+        assert!(receipt(&entry).get("review").is_some());
+        for resolved in [
+            Ok(json!({"reference":"service:example@1","package":"v2"})),
+            Err(err("stale", "gone")),
+        ] {
+            let mut saved = entry.clone();
+            assert_eq!(revalidate(&mut saved, resolved).unwrap(), None);
+            let result = receipt(&saved);
+            assert_eq!(result["status"], "stale");
+            assert!(result.get("review").is_none());
+            assert!(saved.get("claimed_by").is_none());
+        }
     }
 }

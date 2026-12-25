@@ -1081,6 +1081,17 @@ impl Eng<'_> {
                     Ok(RegressionBinding::bind(binding.as_ref(), Some(result)))
                 }
                 ports::TestExecutionObservation::Running { .. } => Ok(None),
+                ports::TestExecutionObservation::NotStarted
+                    if effect.definition_id == request.operation_id
+                        && self.sealed_test_observation(effect, request)?.is_none()
+                        && self.tests().verify_unstarted_export(request)? =>
+                {
+                    Err(err(
+                        "test_export_not_dispatched",
+                        "原测试在源码导出阶段终止，未派发",
+                    )
+                    .technical_not_applied())
+                }
                 _ => self
                     .sealed_test_observation(effect, request)?
                     .map(Some)
@@ -1269,7 +1280,9 @@ impl Eng<'_> {
                 error.code.as_str(),
                 "repository_creation_rejected" | "repository_prepare_not_applied"
             );
-        (delivery || undecided || checkpoint || repository)
+        let export = matches!(&action, EngineeringPlatformAction::Test { .. })
+            && error.code == "test_export_not_dispatched";
+        (delivery || undecided || checkpoint || repository || export)
             && error.execution_failure.as_ref().is_some_and(|failure| {
                 failure.kind == ExecutionFailureKind::Technical
                     && failure.effect == ExecutionFailureEffect::NotApplied
@@ -1284,6 +1297,17 @@ impl Eng<'_> {
     ) -> Result<ReadSet> {
         let action = EngineeringPlatformAction::from_value(action_plan)?;
         let mut proof = ReadSet::default();
+        if error.code == "test_export_not_dispatched" {
+            let EngineeringPlatformAction::Test { request, .. } = &action else {
+                return Err(err("needs_reconciliation", "非测试执行"));
+            };
+            require(
+                effect.definition_id == request.operation_id
+                    && self.sealed_test_observation(effect, request)?.is_none()
+                    && self.tests().verify_unstarted_export(request)?,
+                "测试未派发证据已变化，请重新核对",
+            )?;
+        }
         if matches!(
             error.code.as_str(),
             "repository_creation_rejected" | "repository_prepare_not_applied"

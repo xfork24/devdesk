@@ -156,6 +156,24 @@ fn search_page(rows: &[Value], a: &Value) -> Result<Value> {
     }))
 }
 
+/// Document the wrapper separately from the target's own input schema.
+pub(super) fn describe(mut row: Value) -> Value {
+    row["prepare"] = match row["route"].as_str() {
+        Some("submit") => json!({
+            "required":["reference","project_id","input"],
+            "optional":["mode"],
+            "project_id":"选择当前绑定的项目",
+            "modes":row["service"]["contract"]["modes"]
+        }),
+        Some("extension" | "material" | "source" | "release" | "delivery" | "drafts") => json!({
+            "required":["reference","input"],
+            "omit":["project_id","mode"]
+        }),
+        _ => Value::Null,
+    };
+    row
+}
+
 fn summary(r: &Value) -> Value {
     let mut row = json!({
         "reference":r["reference"], "title":r["title"],
@@ -174,6 +192,29 @@ fn summary(r: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prepare_parameters_belong_to_the_route_not_the_previous_project() {
+        let tool = describe(json!({"route":"extension"}));
+        assert_eq!(tool["prepare"]["omit"], json!(["project_id", "mode"]));
+        let service =
+            describe(json!({"route":"submit","service":{"contract":{"modes":["interactive"]}}}));
+        assert_eq!(service["prepare"]["modes"], json!(["interactive"]));
+        assert!(
+            service["prepare"]["required"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("project_id"))
+        );
+        for route in [
+            "workflow_only",
+            "inspect_only",
+            "delegation_only",
+            "workbench",
+        ] {
+            assert!(describe(json!({"route":route}))["prepare"].is_null());
+        }
+    }
 
     #[test]
     fn route_totals_are_scoped_to_the_filter_and_span_pages() {

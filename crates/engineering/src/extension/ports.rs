@@ -289,6 +289,10 @@ pub trait Tests: Send + Sync {
     fn inspect_test(&self, _request: &TestRequest) -> Result<TestExecutionObservation> {
         Err(err("unsupported", "测试适配器未实现只读执行核对"))
     }
+    /// Negative evidence must include a durable original job, not just a missing container.
+    fn verify_unstarted_export(&self, _request: &TestRequest) -> Result<bool> {
+        Ok(false)
+    }
     fn inspect_test_cleanup(&self, _request: &TestRequest) -> Result<bool> {
         Err(err("unsupported", "测试适配器未实现只读清理核对"))
     }

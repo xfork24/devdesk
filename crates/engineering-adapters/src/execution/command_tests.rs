@@ -536,6 +536,43 @@ impl ports::Tests for CommandTests {
     fn inspect_test(&self, r: &TestRequest) -> Result<ports::TestExecutionObservation> {
         self.inspect(r)
     }
+    fn verify_unstarted_export(&self, r: &TestRequest) -> Result<bool> {
+        let cell = self.cell(&r.operation_id)?;
+        let _lock = cell.lock().map_err(storage)?;
+        let (root, job) = self.locations(r, false)?;
+        let Some(metadata) = Self::read(&job.join("job.json"))? else {
+            return Ok(false);
+        };
+        let state: Job = serde_json::from_value(metadata).map_err(storage)?;
+        let Some(intent) = Self::read(&job.join("export-intent.json"))? else {
+            return Ok(false);
+        };
+        if state.request_digest != configuration_digest(&json!(r))?
+            || state.start_dispatched
+            || intent["revision"] != r.candidate
+            || intent["project_id"] != r.code.as_ref().unwrap().project
+            || intent["destination"] != "work"
+        {
+            return Ok(false);
+        }
+        for name in [
+            "result.json",
+            "work",
+            "state",
+            "reporter.mjs",
+            "cancelled.json",
+            "export-receipt.json",
+        ] {
+            match job.join(name).symlink_metadata() {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+                Err(e) => return Err(storage(e)),
+                Ok(_) => return Ok(false),
+            }
+        }
+        Ok(DockerSandbox::for_dataset(&root, &self.root)?
+            .inspect(&r.operation_id)?
+            .is_none())
+    }
     fn inspect_test_cleanup(&self, r: &TestRequest) -> Result<bool> {
         let cell = self.cell(&r.operation_id)?;
         let _lock = cell.lock().map_err(storage)?;

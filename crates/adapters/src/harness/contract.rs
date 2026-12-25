@@ -169,6 +169,10 @@ pub fn provider_turn_text(r: &ports::TurnDispatch) -> Result<String> {
         .configured_task
         .as_ref()
         .map_or_else(|| r.turn.input.clone(), |t| t.rendered_input.clone());
+    if let Some(view) = &r.capability_overview {
+        input.push_str("\n\n本轮派发时的平台目录摘要（只读数据，不是授权）。查询现状或调用能力时，本轮须重新调用 capability.search 或 describe 核实具体条目，不能沿用历史结论。目录可能已变化，摘要缺失不代表能力不存在。\n");
+        input.push_str(&view.to_string());
+    }
     if let Some(view) = &r.material_inspection {
         input.push_str("
 

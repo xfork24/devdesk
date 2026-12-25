@@ -108,14 +108,14 @@ for line in sys.stdin:
     return d
 
 
-def package(rpc, root):
+def package(rpc, root, *, upgrade=False):
     import sys
 
     sys.path.insert(0, "tests/fixtures/intake")
     from build import build
 
-    path = Path(root) / "service.zip"
-    build(path, delegated_review=True)
+    path = Path(root) / ("updated.zip" if upgrade else "service.zip")
+    build(path, ui=upgrade, delegated_review=not upgrade)
     archive = base64.b64encode(path.read_bytes()).decode()
     review = rpc("domain.review", archive=archive)
     digest = rpc(
@@ -130,9 +130,12 @@ def package(rpc, root):
         "domain.project.create",
         domain_id=domain,
         epoch=epoch,
-        title="港口收文",
+        title="新港收文" if upgrade else "港口收文",
         command_id=uid(),
     )["id"]
+    if upgrade:
+        print("updated L2", pid, digest)
+        return pid
     peer = rpc(
         "domain.project.create",
         domain_id=domain,

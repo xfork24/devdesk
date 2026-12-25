@@ -73,7 +73,13 @@ impl Plan {
             for file in fs::read_dir(parent).map_err(storage)? {
                 let file = file.map_err(storage)?;
                 let kind = file.file_type().map_err(storage)?;
-                if !expected.remove(&file.path()) || !(kind.is_file() || kind.is_dir()) {
+                let listed = expected.remove(&file.path());
+                // Finder writes metadata even inside existing staged directories.
+                // Never exempt a tracked entry, link, directory or any other name.
+                if !listed && kind.is_file() && file.file_name() == ".DS_Store" {
+                    continue;
+                }
+                if !listed || !(kind.is_file() || kind.is_dir()) {
                     let path = file.path();
                     let relative = path.strip_prefix(dir).unwrap_or(&path);
                     return Err(err(

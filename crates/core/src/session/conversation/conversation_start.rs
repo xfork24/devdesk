@@ -322,6 +322,7 @@ impl Engine {
         let mut input = ConversationInput {
             allow_experience,
             request: TurnDispatch {
+                capability_overview: None,
                 material_inspection: None,
                 session: native,
                 turn: turn.clone(),
@@ -1012,6 +1013,7 @@ impl Engine {
             .and_then(|v| v.get("specifications").cloned())
             .unwrap_or(json!([]));
         let dispatch = TurnDispatch {
+            capability_overview: None,
             material_inspection: None,
             session: start.request.session.clone(),
             turn: start.turn.clone(),
@@ -1117,6 +1119,56 @@ impl Engine {
             && observed["data"]["value"]["result"].get("Ok").is_some())
     }
 
+    fn discussion_overview(&self, dispatch: &TurnDispatch) -> Result<Option<Value>> {
+        if self.store.project_id().is_some()
+            || dispatch.session.scope != Some(SessionScope::Global)
+            || dispatch.configured_task.is_some()
+        {
+            return Ok(None);
+        }
+        let row = crate::platform_facts::one(
+            self.store.as_ref(),
+            "governance",
+            &format!("conversation-context:{}", dispatch.turn.id),
+        )?;
+        if row.value.is_none() {
+            return Ok(None);
+        }
+        let record = crate::platform_facts::restored(self, &row)?;
+        let Some(operator) = record.data["operator"].as_str() else {
+            return Ok(None);
+        };
+        require(
+            record.immutable && record.data["session_id"] == dispatch.session.id,
+            "讨论上下文归属不符",
+        )?;
+        if record.data["approval"].is_string() {
+            return Ok(None);
+        }
+        let Some(directory) = self.extension_service::<ports::CapabilityDirectory>() else {
+            return Ok(None);
+        };
+        let Some(search) = directory.0.get() else {
+            return Ok(None);
+        };
+        let response = search(ports::CapabilityCall {
+            engine: self,
+            session: &dispatch.session,
+            operator,
+            turn: &dispatch.turn.id,
+            approval: None,
+            materials: vec![],
+            method: "capability.search",
+            arguments: &json!({}),
+        });
+        // A directory outage must not prevent users from diagnosing it.
+        Ok(Some(match response {
+            Ok(view) => json!({"snapshot":view["snapshot"], "by_layer":view["by_layer"],
+                "routes_by_layer":view["routes_by_layer"]}),
+            Err(_) => json!({"unavailable":true}),
+        }))
+    }
+
     fn dispatch_native_input(
         &self,
         input: &mut ConversationInput,
@@ -1149,6 +1201,7 @@ impl Engine {
                 input.request.material_inspection = Some(self.inspect_input_files(&files)?);
             }
         }
+        input.request.capability_overview = self.discussion_overview(&input.request)?;
         let dispatch = &input.request;
         let key = ResourceKey::new(
             "governance",
@@ -1165,6 +1218,9 @@ impl Engine {
             false,
         );
         intent.id = key.id.clone();
+        if let Some(overview) = &dispatch.capability_overview {
+            intent.data["capability_overview"] = overview.clone();
+        }
         intent.data["general_experience"] = json!(references);
         intent.data["lessons"] = json!(offered.context);
         let mut guards = authority;
@@ -1288,6 +1344,7 @@ impl Engine {
             // A resumed observation must prove the exact original payload without
             // redistributing any historical suggestions to the provider.
             let mut original_dispatch = dispatch.clone();
+            original_dispatch.capability_overview = intent.data.get("capability_overview").cloned();
             if !input.allow_experience {
                 for field in ["general_experience", "lessons"] {
                     if let Some(frozen) = intent.data[field].as_array() {

@@ -320,6 +320,9 @@ impl MaterialDirectory {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TurnDispatch {
+    /// Only the snapshot and aggregate counts, never package text or authority.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capability_overview: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub material_inspection: Option<Value>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
