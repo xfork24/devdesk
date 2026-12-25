@@ -73,10 +73,14 @@ impl Plan {
             for file in fs::read_dir(parent).map_err(storage)? {
                 let file = file.map_err(storage)?;
                 let kind = file.file_type().map_err(storage)?;
-                require(
-                    expected.remove(&file.path()) && (kind.is_file() || kind.is_dir()),
-                    "导出发生路径或类型漂移",
-                )?;
+                if !expected.remove(&file.path()) || !(kind.is_file() || kind.is_dir()) {
+                    let path = file.path();
+                    let relative = path.strip_prefix(dir).unwrap_or(&path);
+                    return Err(err(
+                        "blocked",
+                        format!("导出发生路径或类型漂移 {:?}", relative),
+                    ));
+                }
                 if kind.is_dir() {
                     pending.push(file.path());
                 }
@@ -457,7 +461,20 @@ impl CliGit {
         let identity = configuration_hash(&request);
         let request = serde_json::to_vec(&request).map_err(storage)?;
         let intent = parent.join("export-intent.json");
-        let stage = parent.join("export-staging");
+        // Keep partially written trees out of Finder's directory view. Never
+        // ignore extra files, including metadata, when verifying a Git export.
+        let stage = parent.join(".export-staging");
+        let legacy = parent.join("export-staging");
+        reject_symlink(&legacy)?;
+        let stage = if legacy.try_exists().map_err(storage)? {
+            require(
+                !stage.try_exists().map_err(storage)?,
+                "导出包含多份临时现场",
+            )?;
+            legacy
+        } else {
+            stage
+        };
         let manifest = parent.join("export-manifest.json");
         let receipt = parent.join("export-receipt.json");
         for path in [&intent, &stage, &manifest, &receipt, destination] {

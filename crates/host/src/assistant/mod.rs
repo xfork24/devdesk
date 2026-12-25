@@ -27,6 +27,9 @@ fn resolve(app: &App, operator: &str, reference: &str) -> Result<Value> {
 }
 fn receipt(v: &Value) -> Value {
     let mut out = json!({"operation_id":v["id"],"reference":v["args"]["reference"],"project_id":v["args"]["project_id"],"status":v["status"],"revision":v["pin"],"result":v["result"]});
+    if v["route"] == "drafts" || v["route"] == "delivery" {
+        out["project_id"] = v["drafts"][0]["project_id"].clone();
+    }
     if v["status"] == "awaiting_approval" {
         out["review"] = v["args"].clone();
         if v["drafts"].is_array() {
@@ -34,9 +37,6 @@ fn receipt(v: &Value) -> Value {
         }
         if v["route"] == "release" || v["route"] == "delivery" {
             out["release"] = v["release"].clone();
-        }
-        if v["route"] == "drafts" {
-            out["project_id"] = v["drafts"][0]["project_id"].clone();
         }
         out["dependencies"] = v["target"]["assistant_pin"]["bindings"].clone();
         out["materials"] = v["target"]["materials"].clone();
@@ -75,7 +75,7 @@ fn view(app: &App, c: &CapabilityCall<'_>, v: &Value) -> Result<Value> {
         out["deployment"] = release::status(v)?;
     }
     if v["route"] == "delivery" {
-        delivery::observe(app, v, &mut out)?;
+        delivery::observe(app, c, v, &mut out)?;
     }
     Ok(out)
 }

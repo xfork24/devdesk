@@ -6,7 +6,7 @@
 
 | 计划 | 报告与证据 | 状态与范围 |
 |---|---|---|
-| [DevDesk 内置助手](host-assistant/PLAN.md) | §7 通用验收，[试点记录](host-assistant/EXECUTION.md) | 2026-12-25 P1–P5 分项实施和隔离试点，正式验收待补。复用 Agent 配置与执行机制，自动发现和调用 L1/L2，支持自选 Harness 与 Model、DevDesk 仓库研发、热部署和受控重启 |
+| [DevDesk 内置助手](host-assistant/PLAN.md) | §7 通用验收，[试点记录](host-assistant/EXECUTION.md)和[正式交付记录](host-assistant/DELIVERY.md) | 2026-12-25 已在主数据集启动正式研发，逐项跟踪发布门禁。复用 Agent 配置与执行机制，自动发现和调用 L1/L2，支持自选 Harness 与 Model、DevDesk 仓库研发、热部署和受控重启 |
 | [RSI 闭环改进](rsi-closed-loop/PLAN.md) | [R0、R1](rsi-closed-loop/R0-R1.md) · [R2](rsi-closed-loop/R2.md) · [R3–R6](rsi-closed-loop/R3-R6.md) | 2026-12-25 R0–R6 已实施，关闭条件没有全部达到，R7 未做。默认观察真实运行，按平台、流程、智能体归类，分三条通道修复并写回源头 |
 | [领域服务页与已加载领域包导航](domain-service-console/PLAN.md) | 计划正文 §3 列出了现状与缺口 | 2026-12-24 已实施，按要求只做了相关检查，未跑全量，见[实施记录](domain-service-console/PLAN.md#八实施记录2026-12-24)。左侧新增「领域服务」和「已加载领域包」；服务规范与调用界面由契约驱动，按输入输出形态组合，新服务不需要改页面；契约增加简介、SLO 与示例 |
 | [领域包公共页面集中到外层](shared-catalog-navigation/PLAN.md) | 计划正文 §2 列出了现状与约束 F1–F10 | 已实施，未做统一验收（旧浏览器用例待改）。五个公共页面在外层各保留一份，合并展示所有包的内容并标来源（DO、SD、Core、Custom），Agent 按 Role 两级折叠，讨论和历史先选项目 |

@@ -11,6 +11,11 @@ fn queue() -> Option<PathBuf> {
     std::env::var_os("DEVDESK_ASSISTANT_DELIVERY").map(PathBuf::from)
 }
 fn read(path: &Path) -> Result<Value> {
+    require(
+        path.symlink_metadata()
+            .is_ok_and(|m| m.is_file() && m.len() <= 1_048_576),
+        "交付记录必须是限长普通文件",
+    )?;
     let bytes = fs::read(path).map_err(|_| err("storage", "无法读取交付记录"))?;
     serde_json::from_slice(&bytes).map_err(|_| err("storage", "交付记录损坏"))
 }
@@ -20,8 +25,9 @@ fn publish(dir: &Path, name: &str, body: &Value) -> Result<()> {
         let mut f = fs::File::create_new(&temp)?;
         f.write_all(body.to_string().as_bytes())?;
         f.sync_all()?;
-        fs::hard_link(&temp, dir.join(name))?;
+        let claim = fs::hard_link(&temp, dir.join(name));
         fs::remove_file(temp)?;
+        claim?;
         fs::File::open(dir)?.sync_all()
     };
     write().map_err(|_| err("storage", "交付记录写入未确认，请先核对原操作"))
@@ -53,6 +59,10 @@ fn row(app: &App, subject: &str) -> Result<Option<Value>> {
     let Some(mut row) = drafts::describe(app, &g)? else {
         return Ok(None);
     };
+    require(
+        row["epoch"] == g["epoch"],
+        "领域包代次已变化，请核对项目绑定的包版本",
+    )?;
     let w = app.workspace()?;
     let project = string(&g, "project")?;
     let engine = w.project_engine(Some(project))?;
@@ -69,13 +79,15 @@ fn row(app: &App, subject: &str) -> Result<Option<Value>> {
     require(
         meta.execution_mode == "live"
             && meta.workspace_definition.is_some()
-            && json!(meta.workspace_definition) == g["destination"]
-            && row["epoch"] == g["epoch"]
-            && actual["id"] == string(&g, "configuration")?
+            && json!(meta.workspace_definition) == g["destination"],
+        "项目运行方式或仓库目标已变化",
+    )?;
+    require(
+        actual["id"] == string(&g, "configuration")?
             && actual["data"]["standard_ref"] == string(&g, "standard")?
             && actual["data"]["workflow_ref"] == string(&g, "workflow")?
             && hash(&actual["data"]) == string(&g, "settings_digest")?,
-        "项目、执行配置、测试或交付目标已变化",
+        "项目执行配置或测试已变化，请重新登记授权",
     )?;
     row["reference"] = json!("work:delivery");
     row["route"] = json!("delivery");
@@ -135,7 +147,7 @@ pub(super) fn execute(app: &App, c: &CapabilityCall<'_>, r: &Value, v: &Value) -
     publish(&dir, &format!("{id}.request"), &req)?;
     Ok(req)
 }
-pub(super) fn observe(app: &App, v: &Value, out: &mut Value) -> Result<()> {
+pub(super) fn observe(app: &App, c: &CapabilityCall<'_>, v: &Value, out: &mut Value) -> Result<()> {
     let id = string(v, "id")?;
     let Some(dir) = queue() else { return Ok(()) };
     let file = dir.join(format!("{id}.request"));
@@ -151,9 +163,21 @@ pub(super) fn observe(app: &App, v: &Value, out: &mut Value) -> Result<()> {
     require(
         request["id"] == id
             && request["entity"] == v["drafts"][0]["entity_id"]
-            && request["project"] == v["release"]["project"],
+            && request["project"] == v["release"]["project"]
+            && request["configuration"] == v["release"]["configuration"]
+            && request["session"] == c.session.id
+            && request["operator"] == c.operator
+            && request["turn"] == v["claimed_by"]
+            && request["target"] == v["release"]["target"]
+            && request["requirement_digest"] == hash(&v["drafts"][0]["data"])
+            && (v["result"].is_null() || v["result"] == request),
         "交付与原操作不符",
     )?;
+    if file.exists() {
+        let mut intent = read(&dir.join(format!("{id}.intent")))?;
+        intent["execution"] = request["execution"].clone();
+        require(intent == request, "交付记录与原始受理意图不符")?;
+    }
     let engine = app
         .workspace()?
         .project_engine(Some(string(&request, "project")?))?;
@@ -165,6 +189,12 @@ pub(super) fn observe(app: &App, v: &Value, out: &mut Value) -> Result<()> {
         "工作归属变化",
     )?;
     out["workflow"] = json!({"id":summary.record.id,"status":summary.record.data.status,"paused":summary.record.data.paused,"children":summary.children,"delivery":summary.delivery});
+    let driver = engine.store.workflow_driver_summary(&summary.record.id)?;
+    out["workflow"]["waiting"] = json!(driver.waiting);
+    out["workflow"]["waiting_more"] = json!(driver.waiting_more);
+    out["workflow"]["approval_pending"] =
+        json!(driver.workflow_approval_pending || driver.runtime_approval_pending);
+    out["workflow"]["question_pending"] = json!(driver.runtime_question_pending);
     let status = dir.join(format!("{id}.status"));
     if status.exists() {
         let record = read(&status)?;
@@ -175,4 +205,39 @@ pub(super) fn observe(app: &App, v: &Value, out: &mut Value) -> Result<()> {
         out["deployment"] = record;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn competing_delivery_claims_preserve_the_original_intent() {
+        let dir = tempfile::tempdir().unwrap();
+        let original = json!({"operation": "a", "target": 42});
+        publish(dir.path(), "claim.intent", &original).unwrap();
+        assert!(publish(dir.path(), "claim.intent", &json!({"operation": "b"})).is_err());
+        let file = dir.path().join("claim.intent");
+        assert_eq!(read(&file).unwrap(), original);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+        #[cfg(unix)]
+        {
+            let alias = dir.path().join("alias");
+            std::os::unix::fs::symlink(file, &alias).unwrap();
+            assert!(read(&alias).is_err());
+        }
+    }
+
+    #[test]
+    fn delivery_preview_and_receipt_share_the_frozen_project() {
+        let mut entry = json!({"id":"op","route":"delivery","args":{"reference":"work:delivery"},
+            "drafts":[{"project_id":"p"}],"status":"awaiting_approval","release":{"project":"p"}});
+        let review = receipt(&entry);
+        assert_eq!(review["project_id"], "p");
+        assert_eq!(review["release"], entry["release"]);
+        entry["status"] = json!("accepted");
+        let saved = receipt(&entry);
+        assert_eq!(saved["project_id"], "p");
+        assert!(saved.get("instructions").is_none());
+    }
 }
