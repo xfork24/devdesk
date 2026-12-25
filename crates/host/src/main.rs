@@ -1546,7 +1546,8 @@ mod connection_tests {
 
     #[tokio::test]
     async fn capabilities_detail_1_exposes_integer_assistant_protocol() {
-        let body = capabilities_body(HashMap::from([("detail".to_string(), "1".to_string())])).await;
+        let body =
+            capabilities_body(HashMap::from([("detail".to_string(), "1".to_string())])).await;
         let protocol = body.get("assistant_protocol").expect("顶层键必须存在");
         assert!(protocol.is_i64());
         assert_eq!(protocol, &json!(1));
@@ -1561,7 +1562,8 @@ mod connection_tests {
 
     #[tokio::test]
     async fn capabilities_detail_0_omits_assistant_protocol() {
-        let body = capabilities_body(HashMap::from([("detail".to_string(), "0".to_string())])).await;
+        let body =
+            capabilities_body(HashMap::from([("detail".to_string(), "0".to_string())])).await;
         assert!(body.get("assistant_protocol").is_none());
     }
 
@@ -1571,10 +1573,7 @@ mod connection_tests {
         let detailed =
             capabilities_body(HashMap::from([("detail".to_string(), "1".to_string())])).await;
         for key in plain.as_object().unwrap().keys() {
-            assert!(
-                detailed.get(key).is_some(),
-                "既有顶层键 {key} 不得缺失"
-            );
+            assert!(detailed.get(key).is_some(), "既有顶层键 {key} 不得缺失");
             assert_eq!(plain[key].is_string(), detailed[key].is_string());
         }
         assert!(plain.get("assistant_protocol").is_none());
