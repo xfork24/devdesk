@@ -1,0 +1,28 @@
+{
+  "type": "capability",
+  "identity": "domain-onboarding.cap.role.operations.opencode-glm-5-3-flash",
+  "revision": 5,
+  "scope": "global",
+  "name": "Deployment & Operations Capability · OpenCode · GLM 5.3 Flash",
+  "role_refs": [
+    "domain-onboarding.role.operations:1"
+  ],
+  "model_ref": "builtin-model-glm-5-3-flash:1",
+  "harness_ref": "builtin-harness-opencode-managed:2",
+  "skills": [
+    "domain-onboarding.skill.operations:6"
+  ],
+  "tools": [
+    "builtin-tool-workflow-outputs-read:3",
+    "builtin-tool-spec-lint:3"
+  ],
+  "data": {
+    "improvement": {
+      "schema_version": 1,
+      "targets": [
+        "workflow",
+        "skill"
+      ]
+    }
+  }
+}

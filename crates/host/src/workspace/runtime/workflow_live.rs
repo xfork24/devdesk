@@ -318,3 +318,98 @@ fn actual_git_docker_workflow_handoffs() {
         output.display()
     );
 }
+
+/// Local-only setup for two synthetic decision points. The production scheduler
+/// and real manager take over when the private Host is restarted.
+#[test]
+#[ignore = "requires an offline isolated PLAN-3 project prepared by the live probe"]
+fn prepare_silent_approval_probe() {
+    use devdesk_core::{Command, InvocationContext, extension_runtime::WorkflowHeaderFacts};
+    let path = PathBuf::from(std::env::var_os("DEVDESK_APPROVAL_PROBE").unwrap());
+    let w = Workspace::open(&path.join("data")).unwrap();
+    let name = std::env::var("DEVDESK_APPROVAL_CASE").unwrap();
+    assert!(matches!(name.as_str(), "direct" | "delegated"));
+    let load = |suffix: &str| -> Value {
+        serde_json::from_slice(&std::fs::read(path.join(format!("{name}-{suffix}.json"))).unwrap())
+            .unwrap()
+    };
+    let project = load("project")["id"].as_str().unwrap().to_owned();
+    let root = load("run")["id"].as_str().unwrap().to_owned();
+    let e = w.project_engine(Some(&project)).unwrap();
+    let state = e.store.snapshot().unwrap();
+    assert!(
+        state
+            .projects
+            .iter()
+            .any(|p| p.id == project && p.title == format!("隔离专项 {name}"))
+    );
+    let facts = WorkflowHeaderFacts::read(&e, &root).unwrap();
+    assert_eq!(facts.instance.project_id, project);
+    assert_eq!(
+        facts
+            .instance
+            .plan
+            .document
+            .steps
+            .iter()
+            .map(|s| s.key.as_str())
+            .collect::<Vec<_>>(),
+        ["design", "design_review", "merge_approval", "after"]
+    );
+    let config = &load("saved")["data"];
+    let role = config["orchestrator_role_ref"].as_str().unwrap();
+    let agent = &config["role_agent_bindings"][role];
+    assert!(agent.as_str().unwrap().contains("pi-glm-5-3-flash"));
+    let person = InvocationContext::operator(Some(project), "probe".into(), "host");
+    let grant = serde_json::from_value(json!({"mode":"silent","granted_by":{"subject_id":"probe","source":"host"},
+        "granted_at":1,"request_id":format!("probe-{root}"),"covers_delegations":true,"revoked_at":null})).unwrap();
+    e.grant_approval(&root, grant, &format!("probe-grant-{root}"), &person)
+        .unwrap();
+    let apply = |method: &str, mut payload: Value| {
+        let facts = WorkflowHeaderFacts::read(&e, &root).unwrap();
+        payload["plan_revision_id"] = json!(facts.instance.active_plan_revision_id);
+        let result = e
+            .execute_in_context(
+                method,
+                Command {
+                    command_id: format!("probe-{method}-{root}"),
+                    target: Some(root.clone()),
+                    expected_revision: Some(facts.record.revision),
+                    payload,
+                },
+                &person,
+            )
+            .unwrap();
+        println!("{method} {}", result["id"]);
+    };
+    if !state
+        .governance
+        .iter()
+        .any(|r| r.r#type == "workflow_controller" && r.data["root_instance_id"] == root)
+    {
+        apply(
+            "orchestration.open",
+            json!({"role_ref":role,"agent_ref":agent}),
+        );
+    }
+    let driver = e
+        .store
+        .snapshot()
+        .unwrap()
+        .governance
+        .into_iter()
+        .find(|r| r.r#type == "workflow_driver" && r.definition_id == root)
+        .unwrap();
+    if driver.data["mode"] != "agent" {
+        apply(
+            "workflow.driver.select",
+            json!({"mode":"agent","expected_driver_epoch":driver.data["epoch"]}),
+        );
+    }
+    if name == "delegated" {
+        apply(
+            "workflow.segment.dispatch",
+            json!({"steps":["design_review","merge_approval","after"],"include_human":true,"prepare_human_requests":true,"complete_instance":true,"reason":"专用测试项目静默接纳"}),
+        );
+    }
+}

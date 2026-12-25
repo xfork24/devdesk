@@ -375,6 +375,21 @@ fn a_silent_run_driven_by_the_platform_wakes_its_manager_for_the_decision() {
     let decided = records(&case.e, "workflow_confirmation");
     assert_eq!(decided.len(), 1);
     assert_eq!(decided[0].data["actor"]["kind"], "delegate");
+    let calls = records(&case.e, "controller_tool_call");
+    assert!(
+        !calls
+            .iter()
+            .any(|r| r.data["method"] == "workflow.step.accept"),
+        "{}",
+        case.trace()
+    );
+    assert_eq!(
+        calls
+            .iter()
+            .filter(|r| r.data["method"] == "workflow.decision.accept")
+            .count(),
+        1
+    );
 }
 
 fn now_ms() -> u64 {

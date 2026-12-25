@@ -2262,7 +2262,9 @@ fn an_unparseable_agent_reply_leaves_a_bounded_diagnostic_and_a_resume_hint() {
     let step = instance(&engine, &run["id"])["steps"][0].clone();
     assert_eq!(step["failure"]["code"], "output_invalid");
     let message = step["failure"]["message"].as_str().unwrap();
-    assert!(message.contains("处于字符串中间被截断"), "{message}");
+    assert!(message.contains("字符串未闭合"), "{message}");
+    assert!(!message.contains("被截断"), "{message}");
+    assert!(message.contains(&format!("{} 字节", truncated.len())));
     assert!(
         !message.contains(&"字".repeat(20)),
         "the failure never echoes the reply"
@@ -9706,6 +9708,136 @@ fn a_step_corrects_its_checked_draft_field_by_field_and_submits_the_result() {
     assert_eq!(body(2)["structure_valid"], true);
     assert_eq!(body(3)["value_digest"], json!(configuration_hash(&whole)));
     assert_eq!(instance(&e, &run["id"])["status"], "completed");
+}
+
+#[test]
+fn diagnostic_configuration_queries_are_read_only_and_project_bound() {
+    for (name, arguments, allowed) in [
+        (
+            "catalog",
+            json!({"type":"tool","search":"material.process"}),
+            true,
+        ),
+        (
+            "read",
+            json!({"id":"builtin-tool-material-process:5"}),
+            true,
+        ),
+        ("read", json!({"id":"unrelated-session"}), false),
+        ("catalog", json!({"project_id":"foreign"}), false),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut e = engine(dir.path());
+        let tool = format!("builtin-tool-configuration-{name}:2");
+        let harness = Arc::new(PlatformCallingAgent {
+            call_tool: Some(format!("devdesk_configuration_{name}")),
+            call_arguments: Some(arguments),
+            final_outputs: Some(json!({"draft":{"body":"done"}})),
+            ..Default::default()
+        });
+        e.harness = harness.clone();
+        let (role, agent) = research_agent_with_tools(&e, &[&tool]);
+        let run = launch(
+            &e,
+            &role,
+            &agent,
+            json!({
+                "access":{"tool_refs":[tool]},
+                "outputs":{"draft":{"delivery_ref":"fixture-delivery-object:1"}}
+            }),
+        );
+        drive_platform_fixture(&e, 30);
+        let receipts = harness.replies.lock().unwrap();
+        assert_eq!(receipts.len(), 1);
+        let reply = &receipts[0];
+        assert_eq!(reply.success, allowed, "{name} {:?}", reply.error);
+        if allowed {
+            let body = reply.structured_content.as_ref().unwrap();
+            if name == "catalog" {
+                assert!(body["total"].as_u64().unwrap() > 0);
+            } else {
+                assert_eq!(body["record_ref"]["id"], "builtin-tool-material-process:5");
+            }
+        }
+        assert_eq!(instance(&e, &run["id"])["status"], "completed");
+    }
+}
+
+#[test]
+fn text_drafts_are_exact_versioned_and_scoped_to_the_checked_port_after_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let delivery = "builtin-devdesk-delivery-text:1";
+    let lint = "builtin-tool-spec-lint:3";
+    let first = "多字节 \"quoted\"\n".repeat(500);
+    let second = "\n~~~js\nconsole.log('ok')\n~~~";
+    let whole = json!(format!("{first}{second}"));
+    let edit = |revision: u64, text: &str| {
+        json!({"delivery_ref":delivery,"port":"draft",
+        "text_edit":{"action":"append","revision":revision,"text":text}})
+    };
+    let harness = Arc::new(PlatformCallingAgent {
+        call_tool: Some("devdesk_spec_lint".into()),
+        call_arguments: Some(edit(0, &first)),
+        next_lint_calls: vec![
+            edit(0, "must not overwrite"),
+            json!({"delivery_ref":delivery,"port":"draft","text_edit":{"action":"read"}}),
+            edit(1, second),
+        ],
+        final_outputs: Some(json!({"draft":{"spec_lint_digest":configuration_hash(&whole)}})),
+        ..Default::default()
+    });
+    e.harness = harness.clone();
+    let (role, agent) = research_agent_with_tools(&e, &[lint]);
+    let run = launch(
+        &e,
+        &role,
+        &agent,
+        json!({"access":{"tool_refs":[lint]},"outputs":{"draft":{"delivery_ref":delivery}}}),
+    );
+    drive_platform_fixture(&e, 40);
+    let replies = harness.replies.lock().unwrap();
+    assert_eq!(
+        replies.len(),
+        4,
+        "{:?}",
+        replies.first().and_then(|r| r.error.as_ref())
+    );
+    let result = |i: usize| replies[i].structured_content.as_ref().unwrap();
+    assert_eq!(result(0)["draft_revision"], 1);
+    assert!(!replies[1].success);
+    assert_eq!(
+        replies[1].error.as_ref().unwrap()["error"]["code"],
+        "draft_edit_refused"
+    );
+    assert_eq!(result(2)["text"], first);
+    assert_eq!(result(3)["draft_revision"], 2);
+    assert_eq!(
+        result(3)["output_reference"]["spec_lint_digest"],
+        configuration_hash(&whole)
+    );
+    let finished = instance(&e, &run["id"]);
+    assert_eq!(finished["status"], "completed");
+    let id = finished["steps"][0]["id"].as_str().unwrap();
+    let key = format!("port:{}", configuration_hash(&(id, "draft", delivery)));
+    drop(e);
+    let reopened = engine(dir.path());
+    let row = reopened
+        .store
+        .extension_state_get("devdesk.spec_lint", &key)
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.revision, 2);
+    assert_eq!(row.value["value"], whole);
+    assert_eq!(row.value["validated"], true);
+    let other = format!("port:{}", configuration_hash(&(id, "other", delivery)));
+    assert!(
+        reopened
+            .store
+            .extension_state_get("devdesk.spec_lint", &other)
+            .unwrap()
+            .is_none()
+    );
 }
 
 /// The turn delivered by reference and ended, but one of its other calls never

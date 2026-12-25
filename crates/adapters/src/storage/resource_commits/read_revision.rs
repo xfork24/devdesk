@@ -128,13 +128,18 @@ pub(super) fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u
             | "controller_interaction_page"
             | "controller_rejected_reviews"
             | "stuck_managers"
-            | "workflow_delegated_nodes"
             | "workflow_inspection_observations"
             | "workflow_tree_status"
     ) {
         return Ok(0);
     }
 
+    // Segment records are append-only with monotone per-record revisions. Witness
+    // creation, suspension and consumption even when the step itself hasn't changed.
+    if key.kind == "workflow_delegated_nodes" {
+        let parts: Value = serde_json::from_str(&key.id).map_err(storage)?;
+        return conn.cached_row("SELECT coalesce(sum(revision),0) FROM governance_records WHERE type='workflow_segment' AND definition_id=?1", [&parts[0].as_str().unwrap_or_default()], |r|r.get(0)).map_err(storage);
+    }
     if key.kind == "controller_material_sources" {
         let (controller, epoch, session): (String, u64, String) =
             serde_json::from_str(&key.id).map_err(storage)?;

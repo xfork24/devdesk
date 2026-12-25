@@ -88,6 +88,32 @@ pub(crate) fn admit(name: &str, params: &Value) -> Result<()> {
             "materials 须为材料引用数组，不需要文件的操作传空数组",
         )
     })?;
+    let mut invalid = Vec::new();
+    if params.get("regions").is_some() && name != "recognize" {
+        invalid.push(format!(
+            "{name} 不接受 regions，识别区域只放在 recognize 顶层"
+        ));
+    }
+    for (i, file) in files.iter().enumerate() {
+        for field in ["material_id", "sha256"] {
+            if file.get(field).is_none()
+                && (file.get("material_id").is_some() || file.get("sha256").is_some())
+            {
+                invalid.push(format!("缺少 materials[{i}].{field}"));
+            }
+        }
+        if file.get("regions").is_some() {
+            invalid.push(format!(
+                "materials[{i}].regions 层级错误，识别区域只放在 recognize 顶层"
+            ));
+        }
+        if file.get("ref").is_some() {
+            invalid.push(format!("materials[{i}].ref 仅用于授权的工作流步骤"));
+        }
+    }
+    if !invalid.is_empty() {
+        return Err(err("invalid_params", invalid.join("。")));
+    }
     if let Some(accepted) = unaccepted_files(name, files.len() as u64) {
         return Err(err(
             "invalid_params",
@@ -124,6 +150,24 @@ pub(crate) fn admit(name: &str, params: &Value) -> Result<()> {
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
+
+    #[test]
+    fn replay_missing_identity_and_nested_regions_before_any_processor() {
+        let replay: Value = serde_json::from_str(include_str!(
+            "../../../../tests/fixtures/replay/silent-approval.json"
+        ))
+        .unwrap();
+        for case in &replay["materials"].as_array().unwrap()[..4] {
+            let result = admit("inspect", case);
+            if let Some(field) = case["error"].as_str() {
+                let error = result.unwrap_err();
+                assert_eq!(error.code, "invalid_params");
+                assert!(error.message.contains(&format!("materials[0].{field}")));
+            } else {
+                result.unwrap();
+            }
+        }
+    }
 
     /// The tool an Agent reads says in words which operation needs a parameter.
     #[test]

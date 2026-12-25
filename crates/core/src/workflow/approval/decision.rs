@@ -63,16 +63,40 @@ impl Engine {
                 && c.payload["outputs"] == json!(execution.outputs),
             "决定必须绑定原执行、原输入和原产物",
         )?;
+        let root = &member.instance.root_instance_id;
         let reason = text(&c.payload, "reason")?;
+        let controller = one(self.store.as_ref(), "governance", controller_id)?;
+        let controller: WorkflowController =
+            crate::platform_facts::restored(self, &controller)?.decode()?;
+        let driver = one(self.store.as_ref(), "workflow_driver_root", root)?;
+        commit.witness([version(&driver)])?;
+        let delegated = if let Some(owner) = driver.value.as_ref() {
+            let coverage =
+                self.segment_coverage(&member, owner, controller_id, controller.epoch)?;
+            commit.witness([version(&coverage)])?;
+            coverage
+                .value
+                .as_ref()
+                .and_then(Value::as_array)
+                .is_some_and(|nodes| nodes.iter().any(|node| node == &execution.node_id))
+        } else {
+            false
+        };
+        let receipt = |id: &Value| {
+            json!({"id":member.record.id,"accepted":true,"confirmation_id":id,
+                "decision_status":"confirmed","execution_id":execution.id,
+                "acceptance_owner":if delegated {"segment"} else {"controller"},
+                "next_action":if delegated {"wait_for_segment"} else {"refresh_possible_actions"}})
+        };
         if let Some(existing) = self.existing_confirmation(&mut commit, &resources)? {
             require(
                 existing["data"]["actor"]["controller_id"] == json!(controller_id),
                 "该确切执行与产物已有确认",
             )?;
-            return Ok(json!({"id":member.record.id,"accepted":true,
-                "already_decided":true,"confirmation_id":existing["id"]}));
+            let mut replay = receipt(&existing["id"]);
+            replay["already_decided"] = json!(true);
+            return Ok(replay);
         }
-        let root = &member.instance.root_instance_id;
         // Taken before the grant is read: a revocation seen later is later.
         let at = now();
         let grant = self.live_grant(&mut commit, &member)?;
@@ -98,9 +122,6 @@ impl Engine {
                 "验收意见在你读取之后已变化，本次未决定。重新读取 workflow.inspect，按新意见处理",
             ));
         }
-        let controller = one(self.store.as_ref(), "governance", controller_id)?;
-        let controller: WorkflowController =
-            crate::platform_facts::restored(self, &controller)?.decode()?;
         self.require_rules(&mut commit, &resources, &opinion, &grant)?;
         let actor = delegate(context.actor(), &controller, &grant);
         let id = self.record_decision(&mut commit, &member, &resources, &opinion, &actor, at)?;
@@ -113,10 +134,7 @@ impl Engine {
         if grant.inherited_from.is_some() && !self.silent_run(root)? {
             return Err(inactive());
         }
-        commit.finish(
-            fingerprint,
-            json!({"id":member.record.id,"accepted":true,"confirmation_id":id}),
-        )
+        commit.finish(fingerprint, receipt(&json!(id)))
     }
 
     /// The grant this decision rests on, pinned to the commit.

@@ -1,0 +1,29 @@
+{
+  "type": "capability",
+  "identity": "builtin-devdesk-capability-finding-diagnosis-opencode-glm-5-3",
+  "revision": 1,
+  "name": "Finding Diagnosis · OpenCode · GLM 5.3",
+  "scope": "global",
+  "harness_ref": "builtin-harness-opencode-managed:2",
+  "model_ref": "builtin-model-glm-5-3:1",
+  "skills": [
+    "builtin-skill-agent-improvement:1",
+    "builtin-skill-finding-diagnosis:1"
+  ],
+  "tools": [
+    "builtin-tool-opencode-native:2",
+    "builtin-tool-configuration-catalog:2",
+    "builtin-tool-configuration-read:2"
+  ],
+  "data": {
+    "improvement": {
+      "schema_version": 1,
+      "targets": [
+        "workflow"
+      ]
+    }
+  },
+  "role_refs": [
+    "builtin-devdesk-role-administrator:2"
+  ]
+}

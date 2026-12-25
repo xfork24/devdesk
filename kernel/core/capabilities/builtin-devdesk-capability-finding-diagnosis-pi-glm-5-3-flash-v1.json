@@ -1,0 +1,29 @@
+{
+  "type": "capability",
+  "identity": "builtin-devdesk-capability-finding-diagnosis-pi-glm-5-3-flash",
+  "revision": 1,
+  "name": "Finding Diagnosis · Pi · GLM 5.3 Flash",
+  "scope": "global",
+  "harness_ref": "builtin-harness-pi-managed:2",
+  "model_ref": "builtin-model-glm-5-3-flash:1",
+  "skills": [
+    "builtin-skill-agent-improvement:1",
+    "builtin-skill-finding-diagnosis:1"
+  ],
+  "tools": [
+    "builtin-tool-pi-native:2",
+    "builtin-tool-configuration-catalog:2",
+    "builtin-tool-configuration-read:2"
+  ],
+  "data": {
+    "improvement": {
+      "schema_version": 1,
+      "targets": [
+        "workflow"
+      ]
+    }
+  },
+  "role_refs": [
+    "builtin-devdesk-role-administrator:2"
+  ]
+}

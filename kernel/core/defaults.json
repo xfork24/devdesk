@@ -16,7 +16,8 @@
       "builtin-tool-material-process:1"
     ],
     "material.process.plan_render": [
-      "builtin-tool-material-process:4"
+      "builtin-tool-material-process:4",
+      "builtin-tool-material-process:5"
     ],
     "package.prepare.managed": [
       "builtin-tool-package-prepare:2"

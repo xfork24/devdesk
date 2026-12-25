@@ -74,7 +74,8 @@ impl Engine {
         else {
             return Ok(());
         };
-        let manager = one(self.store.as_ref(), "governance", manager)?;
+        let manager_id = manager;
+        let manager = one(self.store.as_ref(), "governance", manager_id)?;
         let controller: WorkflowController = restored(self, &manager)?.decode()?;
         if controller.policy.permits("accept").is_err()
             || controller.policy.human_operations.contains("accept")
@@ -82,18 +83,36 @@ impl Engine {
             return Ok(());
         }
         let resources = root.step(self, execution)?;
+        let coverage = self.segment_coverage(
+            &root,
+            driver.value.as_ref().unwrap(),
+            manager_id,
+            controller.epoch,
+        )?;
+        if coverage
+            .value
+            .as_ref()
+            .and_then(Value::as_array)
+            .is_some_and(|nodes| nodes.contains(&json!(resources.execution.node_id)))
+        {
+            return Ok(());
+        }
         let ready = self.native_step_readiness(&root, &resources)?;
         if ready["actions"]["accept"]["allowed"] != true || ready["completion_satisfied"] != true {
             return Ok(());
         }
-        self.commit_platform_acceptance(&root, &resources, [version(&driver), version(&manager)])
+        self.commit_platform_acceptance(
+            &root,
+            &resources,
+            [version(&driver), version(&manager), version(&coverage)],
+        )
     }
 
     fn commit_platform_acceptance(
         &self,
         root: &WorkflowHeaderFacts,
         resources: &WorkflowResources,
-        authority: [concurrency::ResourceVersion; 2],
+        authority: [concurrency::ResourceVersion; 3],
     ) -> Result<()> {
         let execution = &resources.execution;
         let command = Command {

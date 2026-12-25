@@ -92,9 +92,13 @@ pub struct RsiPreferences {
     /// On for a project that never chose, also one saved before the setting existed.
     #[serde(default = "on")]
     pub observe: bool,
-    /// Let a read-only diagnosis judge what the rules cannot. It uses the improvement model.
+    /// Let a read-only diagnosis judge what the rules cannot. It follows the saved runtime choice.
     #[serde(default = "on")]
     pub diagnose: bool,
+    /// An explicit runtime pair already authorized in the saved project selection.
+    /// None follows the manager. Never copy that role's tools or permissions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diagnosis_runtime: Option<crate::AgentRuntimeBinding>,
     /// Where a person hands platform and process findings over: the project that holds the
     /// source. It only fills in the choice; each hand-over is still confirmed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -117,6 +121,7 @@ impl Default for RsiPreferences {
             auto_adopt: false,
             observe: on(),
             diagnose: on(),
+            diagnosis_runtime: None,
             repair_project: None,
             blocked: Default::default(),
         }

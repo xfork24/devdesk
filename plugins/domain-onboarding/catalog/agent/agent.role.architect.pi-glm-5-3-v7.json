@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.architect.pi-glm-5-3",
+  "revision": 7,
+  "scope": "global",
+  "name": "Domain Architect · Pi · GLM 5.3",
+  "role_ref": "domain-onboarding.role.architect:1",
+  "capability_ref": "domain-onboarding.cap.role.architect.pi-glm-5-3:7",
+  "data": {}
+}

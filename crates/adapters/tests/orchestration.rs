@@ -7121,7 +7121,7 @@ fn child_agent_retry_preserves_document_inputs_and_delivers_the_exact_repair_act
     let (first_intent, first) = prepare_send();
     assert_eq!(first["inputs"], paired_documents);
     let output_contract = &first["output_contract"];
-    assert_eq!(first["renderer_version"], "agent-task/v9");
+    assert_eq!(first["renderer_version"], "agent-task/v10");
     let summary = &output_contract["properties"]["summary"];
     assert_eq!(summary["minLength"], 1);
     assert_eq!(summary["pattern"], r"\S");

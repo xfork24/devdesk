@@ -104,8 +104,9 @@ impl Engine {
             .ok_or_else(|| err("storage", "检查步骤合同缺失"))?;
         require(
             request.arguments.as_object().is_some_and(|p| {
-                p.keys()
-                    .all(|k| ["delivery_ref", "value", "edits"].contains(&k.as_str()))
+                p.keys().all(|k| {
+                    ["delivery_ref", "value", "edits", "port", "text_edit"].contains(&k.as_str())
+                })
             }),
             crate::workflow_lint::guidance(&step.outputs)?,
         )?;
@@ -167,6 +168,10 @@ impl Engine {
             .definitions
             .get(&reference)
             .ok_or_else(|| err("tool_not_authorized", "交付类型不在原冻结闭包"))?;
+        let draft = crate::workflow_lint::text_draft(self, request, execution, step, delivery)?;
+        if let Some(read) = draft.as_ref().and_then(|d| d.read.clone()) {
+            return Ok((read, reads));
+        }
         let edited = request.arguments["edits"]
             .as_array()
             .map(|edits| {
@@ -177,6 +182,7 @@ impl Engine {
             .transpose()?;
         let value = edited
             .as_ref()
+            .or_else(|| draft.as_ref().map(|d| &d.value))
             .or_else(|| request.arguments.get("value"))
             .ok_or_else(|| err("invalid_params", "缺少待检查内容"))?;
         let content_report = step
@@ -219,7 +225,9 @@ impl Engine {
         let catalog = self.store.configuration_snapshot()?;
         let string_object_transport = !content_report && transported_report.is_some();
         let value = transported_report.as_ref().unwrap_or(value);
-        crate::agent_output::remember_draft(self, execution, &reference, value)?;
+        if draft.is_none() {
+            crate::agent_output::remember_draft(self, execution, &reference, value)?;
+        }
         let (expanded, advice) = match self.domain_reader.as_ref() {
             Some(reader) if !content_report => {
                 reader.prepare_delivery_lint(resources, &reference, value)?
@@ -299,7 +307,17 @@ impl Engine {
         // A structurally valid value can be submitted by reference from this
         // step's final reply (outputs.<port> = {"spec_lint_digest": ...}).
         if !content_report {
-            crate::agent_output::remember_linted(self, &execution.id, &reference, value, &report)?;
+            if let Some(draft) = &draft {
+                draft.save(self, execution, delivery, value, &mut report)?;
+            } else {
+                crate::agent_output::remember_linted(
+                    self,
+                    &execution.id,
+                    &reference,
+                    value,
+                    &report,
+                )?;
+            }
             if report["structure_valid"] == true
                 && step.outputs.values().any(|p| p.delivery_ref == reference)
                 && let Some(digest) = report["value_digest"].as_str()

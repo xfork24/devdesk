@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.tester.codex-gpt-6-3-astra-high",
+  "revision": 2,
+  "scope": "global",
+  "name": "Independent Acceptance Engineer · Codex · GPT-6.3 Astra High",
+  "role_ref": "domain-onboarding.role.tester:1",
+  "capability_ref": "domain-onboarding.cap.role.tester.codex-gpt-6-3-astra-high:2",
+  "data": {}
+}

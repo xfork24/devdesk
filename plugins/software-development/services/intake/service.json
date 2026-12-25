@@ -19,6 +19,7 @@
       "version": 1,
       "workflows": [
         "software-development.workflow-feature-development:28",
+        "software-development.workflow-feature-development:29",
         "software-development.workflow-task-development:23"
       ]
     },
@@ -27,6 +28,7 @@
       "version": 1,
       "workflows": [
         "software-development.workflow-feature-development:28",
+        "software-development.workflow-feature-development:29",
         "software-development.workflow-task-development:23"
       ]
     }

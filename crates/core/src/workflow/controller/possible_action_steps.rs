@@ -279,6 +279,14 @@ impl StepScene<'_> {
     fn accepting(&self, resources: &WorkflowResources, ready: &Value) -> Result<StepOutlook> {
         let execution = &resources.execution;
         let state = &ready["actions"]["accept"];
+        if state["allowed"] == true && self.covered.contains(&execution.node_id) {
+            return Ok(StepOutlook::Held(self.held(
+                execution,
+                "已由片段负责接纳",
+                "平台",
+                "片段接纳或委托状态变化",
+            )));
+        }
         if state["allowed"] == true {
             let mut entry = self.call(
                 "accept",

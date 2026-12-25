@@ -1,0 +1,33 @@
+{
+  "type": "capability",
+  "identity": "domain-onboarding.cap.role.analyst.zcode-glm-5-3-flash",
+  "revision": 5,
+  "scope": "global",
+  "name": "Domain Business Analysis Capability · ZCode · GLM 5.3 Flash",
+  "role_refs": [
+    "domain-onboarding.role.analyst:1"
+  ],
+  "model_ref": "builtin-model-glm-5-3-flash:1",
+  "harness_ref": "builtin-harness-zcode-managed:3",
+  "skills": [
+    "domain-onboarding.skill.analyst:10"
+  ],
+  "tools": [
+    "builtin-tool-material-process:5",
+    "builtin-tool-workflow-delegation-inspect:1",
+    "builtin-tool-workflow-outputs-read:3",
+    "builtin-tool-spec-lint:3"
+  ],
+  "data": {
+    "improvement": {
+      "schema_version": 1,
+      "targets": [
+        "workflow",
+        "skill"
+      ]
+    }
+  },
+  "spec_refs": [
+    "domain-onboarding.spec.analysis:1"
+  ]
+}

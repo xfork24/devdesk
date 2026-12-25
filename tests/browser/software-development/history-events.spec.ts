@@ -21,6 +21,18 @@ test("真实历史短事件不提供展开，长事件可展开收起且隔离�
   await page.goto("/?domain=software-development");
   const project = await rpc(page, "project.create", {
     command_id: crypto.randomUUID(),
+    payload: { title: "事件展开测试准备" },
+  });
+  // Installation can consist entirely of large source batches. Produce an
+  // actual small project event independently of the number of bundled tools.
+  const workspace = await rpc(page, "query.workspace", {
+    project_id: project.id,
+  });
+  await rpc(page, "project.update", {
+    project_id: project.id,
+    target: project.id,
+    expected_revision: workspace.active_project.revision,
+    command_id: crypto.randomUUID(),
     payload: { title: "事件展开测试项目" },
   });
   await page.goto(`/?tab=history&project_id=${project.id}`);

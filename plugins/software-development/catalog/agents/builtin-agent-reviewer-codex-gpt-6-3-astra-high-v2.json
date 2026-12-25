@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-reviewer-codex-gpt-6-3-astra-high",
+  "revision": 2,
+  "name": "Independent Reviewer · Codex · GPT-6.3 Astra High",
+  "scope": "global",
+  "role_ref": "software-development.role-reviewer:2",
+  "capability_ref": "software-development.capability-reviewer-codex-gpt-6-3-astra-high:2",
+  "data": {}
+}

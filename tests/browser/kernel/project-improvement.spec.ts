@@ -435,11 +435,17 @@ test("新项目默认跨项目参考，自动反思与采用分别授权且项�
   expect(await read(a)).toMatchObject({ revision: 1, data: defaults });
   const panel = await settings(page, a);
   const observe = panel.getByLabel("自动发现问题");
-  const diagnose = panel.getByLabel("用 GPT 诊断");
+  const diagnose = panel.getByLabel("自动诊断问题");
   await expect(observe).toBeChecked();
   await expect(diagnose).toBeChecked();
+  const diagnosticRuntime = panel.getByLabel("只读诊断的运行环境");
+  await expect(diagnosticRuntime).toHaveValue("");
+  await expect(diagnosticRuntime.locator('option[value=""]')).toHaveText(
+    "跟随项目主管",
+  );
   await diagnose.click();
   await expect(diagnose).not.toBeChecked();
+  await expect(diagnosticRuntime).toHaveCount(0);
   await expect
     .poll(() => read(a))
     .toMatchObject({
@@ -633,7 +639,8 @@ test("等您处理：一句话说明问题，证据按需展开，改判按读�
   await expect(list).not.toContainText("平台拒绝调用");
   await list.getByRole("button", { name: "查看证据" }).click();
   await expect(list).toContainText("平台拒绝调用：缺少输入 <n> 的说明");
-  await expect(list).toContainText("平台 · 需要修复 · GPT 只读诊断");
+  await expect(list).toContainText("平台 · 需要修复 · 只读诊断");
+  await expect(list).not.toContainText("GPT 只读诊断");
   await expect(list).toContainText("在拒绝信息里写出字段名");
   await expect(list).toContainText("记录 event:41");
   expect(await fits(panel)).toBe(true);

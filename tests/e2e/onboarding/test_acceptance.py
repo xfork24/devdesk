@@ -248,6 +248,48 @@ class Verdict(unittest.TestCase):
 
 
 class Recording(unittest.TestCase):
+    def test_sidecar_matches_finished_calls_once_per_session_and_turn(self):
+        start = dict(project="p", session="s", turn="t", call="1", state="started")
+        refused = dict(start, state="refused")
+        rows = [refused, start, refused, dict(start, session="different"), dict(start, turn="other"),
+                dict(start, background=True), dict(start, background=True, state="finished")]
+        counts = record.receipt_counts(rows * 2)
+        self.assertEqual(counts["business"], dict(completed=0, refused=1, unmatched=2))
+        self.assertEqual(counts["diagnosis"], dict(completed=1, refused=0, unmatched=0))
+
+    def test_sidecar_restores_the_decision_owner_without_copying_arguments(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            project = root / "domain/projects/p"
+            project.mkdir(parents=True)
+            db = sqlite3.connect(project / "project.sqlite3")
+            db.executescript("""
+                create table governance_records(id,type,data);
+                create table turns(id,started,client_message_id);
+                create table conversation_events(id,turn_id,session_id,kind,content,time);
+                create table events(id,target,kind,detail,time);
+                insert into turns values ('turn',21,null);
+            """)
+            raw = json.dumps(dict(execution_id="step", expected_revision=7, reason="never copy this"))
+            digest = record.hashlib.sha256(raw.encode()).hexdigest()
+            path = project / "payloads/objects" / digest[:2] / digest[2:4] / digest
+            path.parent.mkdir(parents=True)
+            path.write_text(raw)
+            call = dict(method="workflow.decision.accept", session_id="s", call_id="c", turn_id="turn",
+                        status="succeeded", arguments={"$devdesk_project_payload_v1": dict(sha256=digest)},
+                        receipt=dict(acceptance_owner="segment", next_action="wait_for_segment"))
+            db.execute("insert into governance_records values ('event','controller_tool_call',?)", (json.dumps(call),))
+            db.commit()
+            db.close()
+            store = record.Store(root, "domain", "p")
+            self.addCleanup(store.db.close)
+            self.assertEqual(list(store.receipts(22)), [])
+            row, = store.receipts(21)
+            self.assertEqual((row["owner"], row["expected_revision"], row["execution"]), ("segment", 7, "step"))
+            self.assertNotIn("never copy", json.dumps(row))
+            path.write_text("{}")
+            self.assertEqual(next(store.receipts(21))["state"], "evidence_incomplete")
+
     def test_a_refusal_keeps_its_code_and_never_the_arguments(self):
         text = json.dumps({"toolName": "t", "isError": False, "args": {"code": "secret", "message": "secret"},
                            "result": {"content": [{"text": json.dumps({"code": "invalid_params", "message": "缺少 plan"})}]}})

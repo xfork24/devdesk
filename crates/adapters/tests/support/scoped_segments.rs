@@ -311,8 +311,8 @@ fn t17_two_planners_order_and_deliver_independent_original_steps() {
             "{}",
             after["data"]["reason"]
         );
-        // The planner dispatches its two steps; the platform accepts what its own tools made.
-        assert_eq!(after["data"]["operations"], 2);
+        // A live scoped segment owns dispatch and acceptance, including tool steps.
+        assert_eq!(after["data"]["operations"], 4);
         let scope = &after["data"]["scope"];
         for name in names {
             let step = instance.data["steps"]
@@ -331,16 +331,14 @@ fn t17_two_planners_order_and_deliver_independent_original_steps() {
                 })
                 .unwrap();
             assert_eq!(decision.data["actor"]["authorization_id"], g["id"]);
-            let accepted = state
-                .governance
-                .iter()
-                .find(|r| {
-                    r.r#type == "workflow_decision"
-                        && r.data["execution_id"] == step["id"]
-                        && r.data["operation"] == "accept"
-                })
-                .unwrap();
-            assert_eq!(accepted.data["actor"]["kind"], "coordinator");
+            let mut acceptances = state.governance.iter().filter(|r| {
+                r.r#type == "workflow_decision"
+                    && r.data["execution_id"] == step["id"]
+                    && r.data["operation"] == "accept"
+            });
+            let accepted = acceptances.next().unwrap();
+            assert_eq!(accepted.data["actor"]["authorization_id"], g["id"]);
+            assert!(acceptances.next().is_none());
             // Composed tool nodes publish their value on the `result` port.
             assert!(step["outputs"]["result"].is_string());
             output.push(json!({"step":name,"agent":scope["recipient"]["agent_instance_id"],"segment":g["id"],"execution":step["id"],"decision":decision.id,"output":step["outputs"]["result"]}));

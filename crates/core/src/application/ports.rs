@@ -406,6 +406,16 @@ pub struct DomainEntityTypeSpec {
 /// names no capability of its own: a package binds handlers to the hooks of an extension
 /// group, and publishes files in the collections that group declares.
 pub trait DomainReader: Send + Sync {
+    /// Check the exact project session prerequisites without sending a model request.
+    fn check_background_session(
+        &self,
+        _state: &ProjectState,
+        _agent: &devdesk_domain::AgentComposition,
+        _lock: &devdesk_domain::VersionedPermissionLock,
+    ) -> Result<()> {
+        Ok(())
+    }
+
     /// A delegated checkpoint may carry a Host-authored acceptance report.
     /// A failed check leaves the sealed checkpoint available for repair.
     fn delivery_checkpoint_report(
