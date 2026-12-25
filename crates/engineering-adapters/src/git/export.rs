@@ -118,35 +118,35 @@ impl CliGit {
         )?;
         let deadline = started
             + Duration::from_millis(budget.timeout_ms.min(ExportBudget::default().timeout_ms));
-        let commit = self.git_with_credential(
-            repo,
-            &[
-                "--no-replace-objects",
-                "rev-parse",
-                "--verify",
-                &format!("{revision}^{{commit}}"),
-            ],
-            None,
-            deadline.saturating_duration_since(Instant::now()),
-            None,
-        )?;
+        // These two local reads precede the export intent. A deadline here
+        // cannot leave an ambiguous publication or a partially staged tree.
+        let read_tree = |args: &[&str]| {
+            let exhausted = || err("export_budget_exceeded", "读取提交清单超过代码导出时间预算");
+            let remaining = deadline
+                .checked_duration_since(Instant::now())
+                .filter(|time| !time.is_zero())
+                .ok_or_else(exhausted)?;
+            match self.git_with_credential(repo, args, None, remaining, None) {
+                Err(e) if e.code == "needs_reconciliation" && Instant::now() >= deadline => {
+                    Err(exhausted())
+                }
+                Ok(_) if Instant::now() >= deadline => Err(exhausted()),
+                result => result,
+            }
+        };
+        let object = format!("{revision}^{{commit}}");
+        let commit = read_tree(&["--no-replace-objects", "rev-parse", "--verify", &object])?;
         require(
             commit.code == 0 && commit.stdout.strip_suffix(b"\n") == Some(revision.as_bytes()),
             "导出必须指定确切完整的 Git 提交",
         )?;
-        let listing = self.git_with_credential(
-            repo,
-            &[
-                "--no-replace-objects",
-                "ls-tree",
-                "-rlz",
-                "--full-tree",
-                &format!("{revision}^{{commit}}"),
-            ],
-            None,
-            deadline.saturating_duration_since(Instant::now()),
-            None,
-        )?;
+        let listing = read_tree(&[
+            "--no-replace-objects",
+            "ls-tree",
+            "-rlz",
+            "--full-tree",
+            &object,
+        ])?;
         require(
             listing.code == 0 && (listing.stdout.is_empty() || listing.stdout.last() == Some(&0)),
             "冻结提交不存在或 Git 清单读取不完整",

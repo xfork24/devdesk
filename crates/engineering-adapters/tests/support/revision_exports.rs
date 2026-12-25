@@ -221,6 +221,14 @@ fn d03_explicit_scope_limits_and_preflight_match_dispatch() {
             ..budget
         },
         ExportBudget {
+            timeout_ms: 0,
+            ..budget
+        },
+        ExportBudget {
+            timeout_ms: 1,
+            ..budget
+        },
+        ExportBudget {
             timeout_ms: 100,
             ..budget
         },
@@ -231,7 +239,9 @@ fn d03_explicit_scope_limits_and_preflight_match_dispatch() {
                 .code,
             "export_budget_exceeded"
         );
-        assert!(!path.parent().unwrap().join("export-staging").exists());
+        for name in ["export-staging", ".export-staging", "export-intent.json"] {
+            assert!(!path.parent().unwrap().join(name).exists(), "{name}");
+        }
     }
     let result = cli
         .export_scoped(&c, &revision, &path, &[], budget)
