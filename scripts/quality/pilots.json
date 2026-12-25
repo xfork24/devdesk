@@ -160,7 +160,8 @@
   "modules": {
     "L0-HOST": {
       "paths": [
-        "crates/host/src"
+        "crates/host/src",
+        "crates/adapters/src/host_tuning.rs"
       ],
       "entry": [
         "HTTP",
