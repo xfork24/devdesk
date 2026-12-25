@@ -260,7 +260,12 @@ impl Engine {
                 row.r#type == kind && row.scope == Scope::project(project),
                 "经验范围不符",
             )?;
-            row.data
+            if kind == PREFERENCES {
+                // Settings saved by an older version show what is in force now.
+                json!(row.decode::<RsiPreferences>()?)
+            } else {
+                row.data
+            }
         } else if kind == sharing::PUBLICATION {
             let request = one(self.store.as_ref(), "governance", id)?;
             let row = restored(self, &request)?;

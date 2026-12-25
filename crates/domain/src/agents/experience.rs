@@ -79,7 +79,7 @@ impl Observation {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RsiPreferences {
     pub provide: bool,
@@ -89,13 +89,33 @@ pub struct RsiPreferences {
     #[serde(default)]
     pub auto_adopt: bool,
     /// Read the committed records of this project for troubles. It changes nothing else.
-    #[serde(default)]
+    /// On for a project that never chose, also one saved before the setting existed.
+    #[serde(default = "on")]
     pub observe: bool,
     /// Let a read-only diagnosis judge what the rules cannot. It uses the improvement model.
-    #[serde(default)]
+    #[serde(default = "on")]
     pub diagnose: bool,
     #[serde(default)]
     pub blocked: std::collections::BTreeSet<Observation>,
+}
+
+fn on() -> bool {
+    true
+}
+
+/// What holds for a project without saved settings: nothing is shared with others.
+impl Default for RsiPreferences {
+    fn default() -> Self {
+        Self {
+            provide: false,
+            receive: false,
+            auto_reflect: false,
+            auto_adopt: false,
+            observe: on(),
+            diagnose: on(),
+            blocked: Default::default(),
+        }
+    }
 }
 
 impl RsiPreferences {
@@ -103,8 +123,6 @@ impl RsiPreferences {
         Self {
             provide: true,
             receive: true,
-            observe: true,
-            diagnose: true,
             ..Self::default()
         }
     }
@@ -142,6 +160,22 @@ mod tests {
             serde_json::to_value(Observation::parse("retry_effects").unwrap()).unwrap(),
             "retry_effects"
         );
+    }
+
+    #[test]
+    fn observation_and_diagnosis_are_on_until_the_operator_turns_them_off() {
+        // Saved before the two settings existed, and never saved at all.
+        let legacy = serde_json::json!({"provide":true,"receive":false});
+        let legacy: RsiPreferences = serde_json::from_value(legacy).unwrap();
+        for preferences in [&legacy, &RsiPreferences::default()] {
+            assert!(preferences.observe && preferences.diagnose);
+            assert!(!preferences.auto_reflect && !preferences.auto_adopt);
+        }
+        assert!(legacy.provide && !legacy.receive);
+        let off =
+            serde_json::json!({"provide":true,"receive":true,"observe":false,"diagnose":false});
+        let off: RsiPreferences = serde_json::from_value(off).unwrap();
+        assert!(!off.observe && !off.diagnose);
     }
 
     #[test]

@@ -110,17 +110,20 @@ struct Pass {
 }
 
 impl Engine {
-    pub(super) fn rsi_preference(&self, project: &str, name: &str) -> Result<bool> {
-        let prefs = one(
+    pub(super) fn rsi_preferences(&self, project: &str) -> Result<RsiPreferences> {
+        let saved = one(
             self.store.as_ref(),
             "governance",
             &format!("rsi_preferences:{project}"),
         )?;
-        Ok(prefs.value.is_some() && restored(self, &prefs)?.data[name] == true)
+        if saved.value.is_none() {
+            return Ok(RsiPreferences::default());
+        }
+        restored(self, &saved)?.decode()
     }
 
     fn observes(&self, project: &str) -> Result<bool> {
-        self.rsi_preference(project, "observe")
+        Ok(self.rsi_preferences(project)?.observe)
     }
 
     /// One bounded step of the observer. It reports its own trouble and never the caller's.

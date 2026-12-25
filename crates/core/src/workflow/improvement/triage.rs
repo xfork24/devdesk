@@ -170,8 +170,7 @@ impl Engine {
             return Ok(());
         };
         // Waiting for a person or for another project leaves the project idle.
-        if !self.rsi_preference(&project, "diagnose")?
-            || self.store.active_conversation_count()? > 0
+        if !self.rsi_preferences(&project)?.diagnose || self.store.active_conversation_count()? > 0
         {
             return Ok(());
         }
@@ -323,7 +322,7 @@ impl Engine {
                 && active.scope == request.scope
                 && active.data == request.data["policy"]
                 && active.data["diagnosis"].is_object()
-                && self.rsi_preference(project, "diagnose")?,
+                && self.rsi_preferences(project)?.diagnose,
             "本项目没有开启问题诊断",
         )
     }

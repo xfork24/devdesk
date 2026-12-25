@@ -154,6 +154,24 @@ fn reading_the_same_events_again_changes_nothing_and_the_observer_does_not_wake_
 }
 
 #[test]
+fn a_project_whose_settings_are_older_than_the_observer_is_observed() {
+    let root = tempfile::tempdir().unwrap();
+    let engine = project(root.path());
+    saved_preferences(&engine, PROJECT, |data| {
+        let data = data.as_object_mut().unwrap();
+        data.remove("observe").unwrap();
+        data.remove("diagnose").unwrap();
+    });
+    refused(&engine, "a", "OCR 配置不可用");
+    engine.observe_before_archive();
+    assert_eq!(findings(&engine).len(), 1);
+    // The settings page shows what is in force.
+    let shown = query(&engine, json!({"view":"experience","id":PROJECT}));
+    assert_eq!(shown["data"]["observe"], true, "{shown}");
+    assert_eq!(shown["data"]["diagnose"], true, "{shown}");
+}
+
+#[test]
 fn a_project_that_is_not_observed_gets_no_record_at_all() {
     let root = tempfile::tempdir().unwrap();
     let engine = project(root.path());
@@ -352,8 +370,13 @@ fn every_reconstructed_question_raises_its_signal_and_nothing_else() {
     }
 }
 
-/// A data set from before the observer existed has it switched off.
+/// A copied data set may have the observer switched off.
 fn observe(engine: &Engine, project: &str) {
+    saved_preferences(engine, project, |data| data["observe"] = json!(true));
+}
+
+/// Writes the project's settings the way an older version or another start left them.
+fn saved_preferences(engine: &Engine, project: &str, edit: impl FnOnce(&mut Value)) {
     let key = ResourceKey::new("governance", format!("rsi_preferences:{project}"));
     let stored = engine
         .store
@@ -362,7 +385,7 @@ fn observe(engine: &Engine, project: &str) {
         .remove(0);
     let mut row = ConfigurationRecord::from_storage(stored.value.unwrap()).unwrap();
     let mut data = row.data.clone();
-    data["observe"] = json!(true);
+    edit(&mut data);
     update_record(&mut row, data);
     engine
         .store
