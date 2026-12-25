@@ -284,6 +284,10 @@ impl EngineExtension for EngineeringEngineExtension {
         Eng::is_unapplied_engineering_error(action_plan, error)
     }
 
+    fn non_dispatch_independent_of_configuration(&self, error: &Error) -> bool {
+        error.code == "test_export_not_dispatched"
+    }
+
     fn verify_unapplied_platform_action(
         &self,
         engine: &Engine,

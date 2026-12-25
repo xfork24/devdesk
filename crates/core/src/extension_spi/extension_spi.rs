@@ -1023,6 +1023,12 @@ pub trait EngineExtension: Send + Sync {
         false
     }
 
+    /// Only for a cancelled operation whose non-dispatch was independently
+    /// verified against the immutable intent, without current project settings.
+    fn non_dispatch_independent_of_configuration(&self, _error: &devdesk_domain::Error) -> bool {
+        false
+    }
+
     fn verify_unapplied_platform_action(
         &self,
         _engine: &crate::Engine,

@@ -1,5 +1,46 @@
 use super::*;
 
+// A cancelled, proven non-dispatch closes only the call and step. A saved
+// configuration can advance the project revision while the old job is frozen.
+// Keep the original project_live and all workspace, writer and business guards.
+fn unapplied_basis(
+    plan: &PlatformPlan,
+    call: &ResourceKey,
+    cancelled: bool,
+    project_id: &str,
+    current: impl FnOnce() -> Result<ResourceVersion>,
+) -> Result<ReadSet> {
+    let basis = crate::platform_reconciliation::reconciliation_business_basis(plan, call)?;
+    let project = ResourceKey::new("project", project_id);
+    let live = ResourceKey::new("project_live", project_id);
+    if !cancelled
+        || !plan.changes.is_empty()
+        || plan.head.is_some()
+        || plan.fence.is_some()
+        || plan.permit.is_some()
+        || !plan.domain_checks.is_empty()
+        || !basis
+            .versions()
+            .iter()
+            .any(|v| v.resource == live && v.revision > 0)
+    {
+        return Ok(basis);
+    }
+    let mut versions = basis.versions().to_vec();
+    if let Some(old) = versions
+        .iter_mut()
+        .find(|v| v.resource == project && v.revision > 0)
+    {
+        let new = current()?;
+        require(
+            new.resource == project && new.revision >= old.revision,
+            "原项目已不可用",
+        )?;
+        *old = new;
+    }
+    ReadSet::new(versions)
+}
+
 impl Engine {
     pub(super) fn admit_workflow_reconciliation(
         &self,
@@ -136,6 +177,7 @@ impl Engine {
                         "未应用观察不属于原平台操作",
                     )?;
                 }
+                let mut verified_extension = false;
                 if let PlatformAction::EngineExtension {
                     extension_id,
                     handler,
@@ -152,12 +194,22 @@ impl Engine {
                         &error,
                     )?;
                     commit.witness(proof.versions().iter().cloned())?;
+                    verified_extension = ext.non_dispatch_independent_of_configuration(&error);
                 }
                 commit.witness([version(&original)])?;
                 commit.witness(
-                    crate::platform_reconciliation::reconciliation_business_basis(
+                    unapplied_basis(
                         &plan,
                         &selected.resource,
+                        cancelled && verified_extension && root.instance.cancel_requested,
+                        &root.instance.project_id,
+                        || {
+                            Ok(version(&one(
+                                self.store.as_ref(),
+                                "project",
+                                &root.instance.project_id,
+                            )?))
+                        },
                     )?
                     .versions()
                     .iter()
@@ -884,5 +936,63 @@ impl Engine {
             time: now() as i64,
         })?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cancelled_non_dispatch_only_renews_the_same_live_project() {
+        let v = |kind, id, revision| ResourceVersion {
+            resource: ResourceKey::new(kind, id),
+            revision,
+        };
+        let call = ResourceKey::new("governance", "original");
+        let mut plan = PlatformPlan {
+            domain_checks: vec![],
+            action: PlatformAction::Value(Value::Null),
+            basis: ReadSet::new(vec![
+                v("project", "a", 3),
+                v("project", "b", 2),
+                v("project_live", "a", 1),
+                v("head", "work", 4),
+            ])
+            .unwrap(),
+            changes: vec![],
+            head: None,
+            fence: None,
+            permit: None,
+        };
+        let strict = |plan: &PlatformPlan, cancelled| {
+            assert_eq!(
+                unapplied_basis(plan, &call, cancelled, "a", || panic!()).unwrap(),
+                plan.basis
+            );
+        };
+        strict(&plan, false);
+        let read = |id, rev| unapplied_basis(&plan, &call, true, "a", || Ok(v("project", id, rev)));
+        assert!(read("b", 4).is_err());
+        assert!(read("a", 0).is_err());
+        let basis = read("a", 4).unwrap();
+        assert!(basis.merge([v("project", "a", 4)]).is_ok());
+        for changed in [
+            v("project", "a", 5),
+            v("project", "b", 3),
+            v("project_live", "a", 2),
+            v("head", "work", 5),
+        ] {
+            assert!(basis.merge([changed]).is_err());
+        }
+        plan.head = Some(ResourceSnapshot {
+            resource: call.clone(),
+            revision: 1,
+            value: None,
+        });
+        strict(&plan, true);
+        plan.head = None;
+        plan.basis = ReadSet::new(vec![v("project", "a", 3)]).unwrap();
+        strict(&plan, true);
     }
 }
