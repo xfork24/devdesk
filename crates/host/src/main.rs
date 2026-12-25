@@ -861,7 +861,8 @@ async fn capabilities(
     };
     let providers: Vec<&str> = HARNESS_PROVIDERS.iter().map(|p| p.as_str()).collect();
     use devdesk_core::domain_protocol::Capabilities;
-    let (domain, discovery) = if query.get("detail").is_some_and(|detail| detail == "1") {
+    let detailed = query.get("detail").is_some_and(|detail| detail == "1");
+    let (domain, discovery) = if detailed {
         let (catalog, discovery) = Capabilities::current_with_discovery();
         (catalog, Some(discovery))
     } else {
@@ -870,6 +871,9 @@ async fn capabilities(
     let mut body = json!({"version":env!("CARGO_PKG_VERSION"),"protocol_version":1,"setup_required":workspace.is_none(),"lifecycle":lifecycle,"domain_protocol":domain.domain_protocol,"package_format":domain.package_format,"platform_handlers":domain.platform_handlers,"core_inputs":domain.core_inputs,"extensions":domain.extensions,"rpc":domain.rpc,"worker":devdesk_adapters::domain_packages::worker_limits(),"project_selection":"frontend","storage_layout":"global-and-project-databases","execution_mode":"live","live":"requires_registered_runtime_and_credentials","conversations":{"providers":providers,"managed_linux_workers":true,"engineering_run_contract":true},"platform":{"linux":"runtime_verified_by_reports","macos":"runtime_verified_by_reports"},"runtime":{"os":std::env::consts::OS,"arch":std::env::consts::ARCH},"harness":{"providers":providers,"capabilities":["structured-output","cancel","poll"]},"sandbox":{"provider":"docker","capabilities":["managed-container","resource-cleanup"]}});
     if let Some(discovery) = discovery {
         body["discovery"] = json!(discovery);
+    }
+    if detailed {
+        body["assistant_protocol"] = json!(1);
     }
     Json(body).into_response()
 }
@@ -1502,6 +1506,80 @@ mod connection_tests {
                 .status(),
             StatusCode::SERVICE_UNAVAILABLE
         );
+    }
+
+    fn capabilities_test_app() -> Arc<App> {
+        Arc::new(App {
+            lifecycle: lifecycle::Lifecycle::new(false),
+            workspace: RwLock::new(None),
+            sessions: sessions::Sessions::new(
+                4321,
+                false,
+                "fixture-token".repeat(3),
+                "fixture".into(),
+                "test",
+                None,
+            )
+            .unwrap(),
+            authority: "127.0.0.1:4321".into(),
+            origin: "http://127.0.0.1:4321".into(),
+            web_root: None,
+            require_startup_credentials: false,
+            domain_epoch: tokio::sync::watch::channel(0).0,
+            event_admission: Default::default(),
+            sandboxes: Default::default(),
+            service_wake: Default::default(),
+            stopping: AtomicBool::new(false),
+            shutdown: tokio::sync::Notify::new(),
+        })
+    }
+
+    async fn capabilities_body(query: HashMap<String, String>) -> Value {
+        let app = capabilities_test_app();
+        let response = capabilities(State(app), Query(query)).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        serde_json::from_slice(&bytes).unwrap()
+    }
+
+    #[tokio::test]
+    async fn capabilities_detail_1_exposes_integer_assistant_protocol() {
+        let body = capabilities_body(HashMap::from([("detail".to_string(), "1".to_string())])).await;
+        let protocol = body.get("assistant_protocol").expect("顶层键必须存在");
+        assert!(protocol.is_i64());
+        assert_eq!(protocol, &json!(1));
+    }
+
+    #[tokio::test]
+    async fn capabilities_without_detail_omits_assistant_protocol() {
+        let body = capabilities_body(HashMap::new()).await;
+        assert!(body.get("assistant_protocol").is_none());
+        assert!(body.get("version").is_some());
+    }
+
+    #[tokio::test]
+    async fn capabilities_detail_0_omits_assistant_protocol() {
+        let body = capabilities_body(HashMap::from([("detail".to_string(), "0".to_string())])).await;
+        assert!(body.get("assistant_protocol").is_none());
+    }
+
+    #[tokio::test]
+    async fn capabilities_detail_1_keeps_all_existing_top_level_keys() {
+        let plain = capabilities_body(HashMap::new()).await;
+        let detailed =
+            capabilities_body(HashMap::from([("detail".to_string(), "1".to_string())])).await;
+        for key in plain.as_object().unwrap().keys() {
+            assert!(
+                detailed.get(key).is_some(),
+                "既有顶层键 {key} 不得缺失"
+            );
+            assert_eq!(plain[key].is_string(), detailed[key].is_string());
+        }
+        assert!(plain.get("assistant_protocol").is_none());
+        assert!(detailed.get("assistant_protocol").is_some());
+        assert!(detailed.get("discovery").is_some());
     }
 
     #[test]
