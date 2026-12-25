@@ -78,9 +78,9 @@ impl ImprovementPolicy {
         require(
             plan.reviewer_ref != self.proposer_ref
                 && role(&reviewer)? != role(&proposer)?
-                && independent(&proposal_model, &review_model)
+                && (self.requires_human_decision() || independent(&proposal_model, &review_model))
                 && review_workflow_contract(&document, reviewer.role_ref.as_deref()),
-            "评审必须使用不同角色和模型族的独立只读 Agent；流程要有 feedback 输入，1 至 4 个只读 Agent 步骤，最后一步是 review 并输出 receipt",
+            "评审必须使用不同角色的独立只读 Agent，模型族也要不同，除非策略规定由人确认采用；流程要有 feedback 输入，1 至 4 个只读 Agent 步骤，最后一步是 review 并输出 receipt",
         )?;
         // Every step must be read only, not just the last: an earlier step could otherwise
         // write what the reviewing step then trusts.

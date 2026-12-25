@@ -3,7 +3,7 @@
 use devdesk_adapters::{GlobalStore, SqliteStore, experience::Reader};
 use devdesk_core::{
     Command, InvocationContext,
-    concurrency::{PreparedChangeSet, ReadSet, ResourceChange, ResourceVersion},
+    concurrency::{PreparedChangeSet, ReadSet, ResourceChange, ResourceKey, ResourceVersion},
     lesson_records::{new_lesson_change, outcome_change, use_change},
     ports::{AgentContextReader, ResourceCommitStore},
 };
@@ -266,7 +266,7 @@ mod engine_flow {
     fn extraction_adds_updates_merges_and_retires_under_the_host_gate() {
         let root = tempfile::tempdir().unwrap();
         let (engine, pid) = engine(root.path());
-        // A weak single-evidence lesson starts as a candidate; a strong one is active at once.
+        // Whatever confidence a lesson claims, it starts as a candidate until a person approves.
         let first = engine
             .apply_lesson_proposal(
                 &context(&pid, "r1"),
@@ -286,7 +286,7 @@ mod engine_flow {
         assert_eq!(added.len(), 2);
         let status = |id: &str| engine.read_lesson(&pid, id).unwrap().unwrap().0.status;
         assert_eq!(status(&added[0]), LessonStatus::Candidate);
-        assert_eq!(status(&added[1]), LessonStatus::Active);
+        assert_eq!(status(&added[1]), LessonStatus::Candidate);
         // Replaying the same run is idempotent.
         let again = engine
             .apply_lesson_proposal(
@@ -323,7 +323,7 @@ mod engine_flow {
             replacement_lesson.supersedes.as_deref(),
             Some(added[1].as_str())
         );
-        assert_eq!(replacement_lesson.status, LessonStatus::Active);
+        assert_eq!(replacement_lesson.status, LessonStatus::Candidate);
         let third = engine
             .apply_lesson_proposal(
                 &context(&pid, "r3"),
@@ -410,7 +410,10 @@ mod engine_flow {
         let (engine, pid) = engine(root.path());
         let created = engine
             .apply_lesson_proposal(
-                &context(&pid, "r1"),
+                &LessonContext {
+                    human_approved: true,
+                    ..context(&pid, "r1")
+                },
                 &LessonProposal {
                     operations: vec![LessonOperation::Add {
                         lesson: proposed("check totals before sending", 0.9, 1),
@@ -485,5 +488,97 @@ mod engine_flow {
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn the_reader_finds_whose_work_it_was_and_which_uses_are_still_open() {
+        let root = tempfile::tempdir().unwrap();
+        let (engine, pid) = engine(root.path());
+        let reader = Reader::new(root.path().into());
+        let created = engine
+            .apply_lesson_proposal(
+                &context(&pid, "r1"),
+                &LessonProposal {
+                    operations: vec![LessonOperation::Add {
+                        lesson: proposed("check totals", 0.9, 1),
+                    }],
+                },
+            )
+            .unwrap();
+        let id = ids(&created, "added").remove(0);
+        let write = |changes: Vec<ResourceChange>| {
+            let name = changes[0].resource.id.clone();
+            let versions = changes
+                .iter()
+                .map(|change| ResourceVersion {
+                    resource: change.resource.clone(),
+                    revision: 0,
+                })
+                .collect();
+            engine
+                .store
+                .commit_changes(&PreparedChangeSet {
+                    command_id: name.clone(),
+                    fingerprint: name,
+                    read_set: ReadSet::new(versions).unwrap(),
+                    changes,
+                    result: json!({}),
+                    time: 1,
+                })
+                .unwrap();
+        };
+        let used = |name: &str, step: Option<&str>| LessonUse {
+            use_id: name.into(),
+            lesson_id: id.clone(),
+            session_id: "s".into(),
+            turn_id: "t".into(),
+            step_execution_id: step.map(str::to_owned),
+        };
+        for fact in [used("a", Some("x")), used("b", Some("y")), used("c", None)] {
+            write(vec![use_change(&pid, &fact)]);
+        }
+        let open = || -> Vec<_> {
+            let rows = reader.open_lesson_uses(&pid).unwrap();
+            rows.into_iter().map(|used| used.use_id).collect()
+        };
+        assert_eq!(open(), ["a", "b"]);
+        engine
+            .judge_lesson_outcome(
+                &pid,
+                &LessonOutcome {
+                    use_id: "a".into(),
+                    lesson_id: id.clone(),
+                    verdict: LessonVerdict::Helpful,
+                    source: OutcomeSource::StepResult,
+                },
+            )
+            .unwrap();
+        assert_eq!(open(), ["b"]);
+        let listed = reader.lesson_list(&pid).unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!((listed[0].1.used, listed[0].1.helpful), (3, 1));
+
+        let mut row = devdesk_core::extension_runtime::record(
+            "experience",
+            "e1".into(),
+            devdesk_domain::Scope::project(&pid),
+            "experience".into(),
+            1,
+            None,
+            json!({"agent_revision_id":"agent:1","agent_instance_id":"i","snapshot_id":"snap",
+                "session_id":"s","step_execution_id":"x"}),
+            false,
+        );
+        row.id = "e1".into();
+        write(vec![ResourceChange {
+            resource: ResourceKey::new("governance", "e1"),
+            value: row.to_storage(),
+        }]);
+        for work in ["x", "s"] {
+            let found = reader.experience_sources(&pid, work).unwrap();
+            assert_eq!(found[0].agent_revision_id, "agent:1");
+            assert_eq!(found[0].evidence.snapshot_id, "snap");
+        }
+        assert!(reader.experience_sources(&pid, "other").unwrap().is_empty());
     }
 }

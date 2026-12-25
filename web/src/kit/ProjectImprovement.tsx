@@ -5,6 +5,7 @@ import type { Request, Row } from "../sdk/rpc-types";
 import { useReading, useImprovementPolicies } from "./reading-state";
 import { ImprovementReceipt } from "./ImprovementReceipt";
 import { progress, reason } from "./improvement-labels";
+import { AgentLessons } from "./AgentLessons";
 import { ImprovementFindings } from "./ImprovementFindings";
 import { RsiExperience } from "./RsiExperience";
 import { rememberedRequest } from "./experience-reference";
@@ -46,6 +47,10 @@ function PolicyEditor({
   const [target, setTarget] = useState(
     saved?.platform ? "platform" : saved?.skill ? "skill" : "workflow",
   );
+  const [fromFindings, setFromFindings] = useState(
+    Boolean(saved?.matching?.sources?.includes("finding")),
+  );
+  const byFindings = target === "platform" && fromFindings;
   const requiresPairs =
     (personal && target === "skill") ||
     (target === "workflow" && kernelWorkflow);
@@ -122,7 +127,10 @@ function PolicyEditor({
         <>
           <p>
             目标为{saved.platform ? "平台能力" : saved.skill ? "Skill" : "流程"}{" "}
-            · {saved.baseline_ref} · {saved.failure_step} / {saved.failure_code}
+            · {saved.baseline_ref} ·{" "}
+            {saved.failure_step
+              ? `${saved.failure_step} / ${saved.failure_code}`
+              : "由人转交的问题触发"}
           </p>
           <p>
             提案由 {saved.proposer_ref} 负责，最多 {saved.max_attempts} 次。
@@ -187,7 +195,8 @@ function PolicyEditor({
                 if (!Array.isArray(payload.verification_cases))
                   throw new Error();
                 for (const key of Object.keys(fields))
-                  payload[key] = source(key);
+                  if (source(key)) payload[key] = source(key);
+                  else delete payload[key];
                 if (target === "workflow" && kernelWorkflow) {
                   payload.proposal_workflow_ref = "@kernel";
                   payload.feedback_workflow_ref = "@kernel";
@@ -253,6 +262,13 @@ function PolicyEditor({
                   if (source(name)) payload[name] = JSON.parse(source(name));
                   else delete payload[name];
                 }
+                if (byFindings)
+                  payload.matching = {
+                    ...payload.matching,
+                    sources: ["finding"],
+                  };
+                else if (payload.matching?.sources?.includes("finding"))
+                  delete payload.matching.sources;
                 if (target !== "skill" && form.has("acceptHandoff"))
                   payload.matching = {
                     ...payload.matching,
@@ -278,6 +294,19 @@ function PolicyEditor({
                 <option value="platform">平台能力</option>
               </ActionSelect>
             </label>
+            {target === "platform" && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={fromFindings}
+                  onChange={(e) => setFromFindings(e.target.checked)}
+                />
+                只处理由人转交的问题
+                <small>
+                  其他项目发现的平台和流程问题，经人确认后转交到这里修复。不等待本项目的流程失败。
+                </small>
+              </label>
+            )}
             {target === "workflow" && (
               <label>
                 <input
@@ -486,6 +515,7 @@ function PolicyEditor({
             {Object.entries(fields)
               .filter(
                 ([name]) =>
+                  !(byFindings && name.startsWith("failure_")) &&
                   !(
                     requiresPairs &&
                     ["feedback_workflow_ref", "proposal_workflow_ref"].includes(
@@ -1003,6 +1033,11 @@ function ProjectView({
         onChange={reload}
       />
       <ImprovementFindings
+        request={request}
+        projectId={projectId}
+        revision={revision}
+      />
+      <AgentLessons
         request={request}
         projectId={projectId}
         revision={revision}

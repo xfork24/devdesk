@@ -171,11 +171,14 @@
 | [src/workflow/improvement/evidence.rs](../../../crates/core/src/workflow/improvement/evidence.rs) | What a read-only diagnosis is given about one finding, and whether what it cites is there. |
 | [src/workflow/improvement/experience.rs](../../../crates/core/src/workflow/improvement/experience.rs) | Local classification and revocation. Only an observation code has a portable rendering. |
 | [src/workflow/improvement/intake.rs](../../../crates/core/src/workflow/improvement/intake.rs) | Admission of project-scoped workflow improvement requests from committed evidence. |
+| [src/workflow/improvement/learn.rs](../../../crates/core/src/workflow/improvement/learn.rs) | Personal lessons from findings, and what became of the lessons that were offered. |
 | [src/workflow/improvement/matching.rs](../../../crates/core/src/workflow/improvement/matching.rs) | Project-local policy membership and deterministic, read-only trigger matching. |
 | [src/workflow/improvement/observer.rs](../../../crates/core/src/workflow/improvement/observer.rs) | Reads the committed event log and keeps one finding per cause. |
 | [src/workflow/improvement/personal.rs](../../../crates/core/src/workflow/improvement/personal.rs) | Personal methods use the existing improvement scheduler, grants and verification receipts. |
 | [src/workflow/improvement/platform.rs](../../../crates/core/src/workflow/improvement/platform.rs) | Platform changes enter a pre-authorized delivery workflow and retain its sealed receipt. |
 | [src/workflow/improvement/release.rs](../../../crates/core/src/workflow/improvement/release.rs) | A project-authorized executor observes a precommitted action. No process runs inside the Host. |
+| [src/workflow/improvement/repair.rs](../../../crates/core/src/workflow/improvement/repair.rs) | From a judged finding to a repair, and from the repair back to the runs. |
+| [src/workflow/improvement/replay.rs](../../../crates/core/src/workflow/improvement/replay.rs) | One step, taken out of its run, as a workflow of its own and a first case for it. |
 | [src/workflow/improvement/sharing.rs](../../../crates/core/src/workflow/improvement/sharing.rs) | An operator publishes one independently reviewed version. Receiving projects run their own paired tests and decisions. No source snapshot is transferred. |
 | [src/workflow/improvement/signals.rs](../../../crates/core/src/workflow/improvement/signals.rs) | What one committed fact says went wrong. |
 | [src/workflow/improvement/skill.rs](../../../crates/core/src/workflow/improvement/skill.rs) | A method candidate can replace one Skill body while preserving the Agent's execution authority. |

@@ -17,6 +17,8 @@ const DIAGNOSIS_SKILLS: [&str; 2] = [
 ];
 /// A reply that cites what is not there is asked for once more, then left to a person.
 const ATTEMPTS: u64 = 2;
+/// Where the next look at the open findings begins, so that none is left out for good.
+const LOOK: &str = "improvement-triage";
 /// A run that is still producing troubles is not idle: let it settle before a model is asked.
 const QUIET_MS: u64 = 10 * 60 * 1000;
 
@@ -67,6 +69,27 @@ pub(super) enum FindingDecision {
     },
     /// Ask the diagnosis again, for example after signing in to the provider.
     Diagnose,
+    /// A step of its repair (see [`repair`]).
+    #[serde(untagged)]
+    Repair(RepairStep),
+    /// Keep a personal lesson for the agent it belongs to (see [`learn`]).
+    #[serde(untagged)]
+    Learn(learn::LessonStep),
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+pub(super) enum RepairStep {
+    /// The project that holds the source has accepted it as this request.
+    HandOver {
+        project_id: Id,
+        request_id: Id,
+        digest: String,
+    },
+    /// The repair is in use from now on: watch whether the trouble returns.
+    Deployed { version: String },
+    /// End it by hand, where the place gives no evidence of clean uses.
+    Close { reason: String },
 }
 
 /// What the facts settle without a model: trouble of an outside service, and trouble the
@@ -111,7 +134,7 @@ impl Engine {
             return Ok(());
         };
         let mut waiting = vec![];
-        for found in self.findings_in("observing")? {
+        for found in self.open_findings()? {
             let text = |key: &str| found.data[key].as_str().unwrap_or_default();
             match settled(text("signal"), text("form")) {
                 Some((category, reason)) => {
@@ -128,8 +151,16 @@ impl Engine {
                 None => waiting.push(found),
             }
         }
-        if let Some(found) = self.findings_in("diagnosing")?.into_iter().next() {
-            return self.receive_judgement(&project, found);
+        if let Some(found) = self
+            .store
+            .runtime_record_page(FINDING, "diagnosing", None)?
+            .ids
+            .first()
+            .map(|id| self.found(id))
+            .transpose()?
+        {
+            let received = self.receive_judgement(&project, &found);
+            return self.or_undiagnosed(&project, &found, received);
         }
         // The one seen most often first: it costs the most.
         let Some(found) = waiting
@@ -144,18 +175,43 @@ impl Engine {
         {
             return Ok(());
         }
-        self.start_judgement(&project, found)
+        let Some(policy) = self.diagnosis_policy(&project)? else {
+            return Ok(());
+        };
+        let started = self.start_judgement(&project, &policy, &found);
+        self.or_undiagnosed(&project, &found, started)
     }
 
-    fn findings_in(&self, status: &str) -> Result<Vec<Found>> {
-        let page = self.store.runtime_record_page(FINDING, status, None)?;
-        let mut found = vec![];
-        for id in page.ids {
-            let row = one(self.store.as_ref(), "governance", &id)?;
-            let data = restored(self, &row)?.data;
-            found.push(Found { row, data });
+    /// A finding that cannot be diagnosed waits for a person instead of holding up the others.
+    fn or_undiagnosed(&self, project: &str, found: &Found, result: Result<()>) -> Result<()> {
+        let error = match result {
+            Err(error) if !error.retryable_conflict() => error,
+            result => return result,
+        };
+        let mut data = found.data.clone();
+        data["blocked"] = json!({"code":error.code,"reason":error.message,"at":now()});
+        data["status"] = json!("undiagnosed");
+        self.save_finding(project, &found.row, data, vec![], vec![])
+    }
+
+    fn found(&self, id: &str) -> Result<Found> {
+        let row = one(self.store.as_ref(), "governance", id)?;
+        let data = restored(self, &row)?.data;
+        Ok(Found { row, data })
+    }
+
+    /// One page of the open findings. The next look goes on where this one ended.
+    fn open_findings(&self) -> Result<Vec<Found>> {
+        let after = self.runtime_callback_cursors.lock().remove(LOOK);
+        let page = self
+            .store
+            .runtime_record_page(FINDING, "observing", after.as_deref())?;
+        if let Some(next) = page.next_after {
+            self.runtime_callback_cursors
+                .lock()
+                .insert(LOOK.into(), next);
         }
-        Ok(found)
+        page.ids.iter().map(|id| self.found(id)).collect()
     }
 
     fn save_finding(
@@ -272,30 +328,32 @@ impl Engine {
         )
     }
 
-    fn start_judgement(&self, project: &str, found: Found) -> Result<()> {
-        let Some(policy) = self.diagnosis_policy(project)? else {
-            return Ok(());
-        };
+    fn start_judgement(
+        &self,
+        project: &str,
+        policy: &matching::Policy,
+        found: &Found,
+    ) -> Result<()> {
         let id = &found.row.resource.id;
         let origin = json!({"kind":"finding","finding_id":id,
             "bundle":self.finding_evidence(project, &found.data)?});
         let identity = configuration_hash(&(id, found.row.revision));
-        let (change, guards) = self.improvement_request(&policy, &identity, &origin, id, id)?;
-        let mut data = found.data;
+        let (change, guards) = self.improvement_request(policy, &identity, &origin, id, id)?;
+        let mut data = found.data.clone();
         data["status"] = json!("diagnosing");
         data["request_id"] = json!(change.resource.id);
         data["attempts"] = json!(data["attempts"].as_u64().unwrap_or(0) + 1);
         self.save_finding(project, &found.row, data, guards.to_vec(), vec![change])
     }
 
-    fn receive_judgement(&self, project: &str, found: Found) -> Result<()> {
+    fn receive_judgement(&self, project: &str, found: &Found) -> Result<()> {
         let request = one(
             self.store.as_ref(),
             "governance",
             &text(&found.data, "request_id")?,
         )?;
         let facts = restored(self, &request)?.data;
-        let mut data = found.data;
+        let mut data = found.data.clone();
         match facts["status"].as_str() {
             Some("finished") => {
                 let judged = &facts["diagnosis"];
@@ -347,6 +405,11 @@ impl Engine {
         let mut data = stored.data;
         require(data["status"] != "diagnosing", "诊断正在进行，请等它结束")?;
         match decision {
+            FindingDecision::Learn(_) => unreachable!("kept with its lesson"),
+            FindingDecision::Repair(step) => repair::decided(&mut data, step, operator)?,
+            _ if matches!(data["status"].as_str(), Some("repairing" | "watching")) => {
+                return Err(err("conflict", "修复正在进行，先结束观察再改判断"));
+            }
             FindingDecision::Judge {
                 category,
                 disposition,
@@ -356,6 +419,7 @@ impl Engine {
                     !reason.trim().is_empty() && reason.len() <= 2048,
                     "请写明判断理由",
                 )?;
+                repair::set_aside(&mut data);
                 data["category"] = json!(category);
                 data["disposition"] = json!(disposition);
                 data["cause"] = json!(reason);
@@ -367,6 +431,7 @@ impl Engine {
                 });
             }
             FindingDecision::Diagnose => {
+                repair::set_aside(&mut data);
                 let object = data.as_object_mut().expect("finding");
                 for key in ["judged", "blocked", "attempts"] {
                     object.remove(key);

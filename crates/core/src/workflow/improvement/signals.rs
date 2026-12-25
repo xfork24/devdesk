@@ -12,6 +12,13 @@ const FILE_FAILURES: u64 = 3;
 /// Longest error form kept, in characters. It names a finding; the evidence holds the rest.
 const FORM_CHARS: usize = 160;
 
+/// A place that worked. It says whether a repair holds.
+pub(super) struct Use {
+    pub place: String,
+    pub at: u64,
+    pub instance_id: Option<Id>,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum SignalKind {
@@ -91,6 +98,8 @@ pub(super) fn shape(message: &str) -> String {
         let word = std::mem::take(token);
         if word.len() > 1 && word.contains('/') {
             out.push_str("<path>");
+        } else if word.contains('@') {
+            out.push('…');
         } else if word.bytes().any(|b| b.is_ascii_digit()) {
             out.push('#');
         } else {
@@ -114,7 +123,10 @@ pub(super) fn shape(message: &str) -> String {
             '\'' => Some('\''),
             '`' => Some('`'),
             '“' => Some('”'),
+            '‘' => Some('’'),
             '「' => Some('」'),
+            '『' => Some('』'),
+            '《' => Some('》'),
             _ => None,
         };
         if closing.is_some() {
@@ -191,6 +203,35 @@ pub(super) fn step(value: &Value) -> Option<Signal> {
             .unwrap_or(0),
         instance_id: owned(&value["workflow_instance_id"]),
         source: None,
+    })
+}
+
+/// A place that did its work: a completed step, or a call the platform answered.
+pub(super) fn step_done(value: &Value) -> Option<Use> {
+    (value["status"] == "completed").then_some(())?;
+    Some(Use {
+        place: format!("step:{}", value["step"].as_str()?),
+        at: value["finished"].as_u64()?,
+        instance_id: owned(&value["workflow_instance_id"]),
+    })
+}
+
+pub(super) fn call_answered(row: &ConfigurationRecord) -> Option<Use> {
+    let d = &row.data;
+    let (name, at, instance) = match row.r#type.as_str() {
+        "platform_call" if d["preflight"]["binding"]["session_id"].is_string() => (
+            &d["handler"],
+            d["finished"].as_u64()?,
+            &d["preflight"]["binding"]["instance_id"],
+        ),
+        "controller_tool_call" => (&d["method"], row.created_at, &d["instance_id"]),
+        _ => return None,
+    };
+    d["error"].is_null().then_some(())?;
+    Some(Use {
+        place: format!("tool:{}", name.as_str()?),
+        at,
+        instance_id: owned(instance),
     })
 }
 
@@ -398,6 +439,10 @@ mod tests {
             "留验未达到上线条件（核对 # 条、# 个字段，准确率 #）"
         );
         assert_eq!(shape("OCR 配置不可用"), "OCR 配置不可用");
+        assert_eq!(
+            shape("不认识 li@example.com 与《甲方合同》‘乙方’『丙方』"),
+            "不认识 … 与………"
+        );
     }
 
     #[test]

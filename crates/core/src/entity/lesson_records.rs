@@ -371,8 +371,8 @@ impl Engine {
     /// Record the outcome of a use, then suspend the lesson when its record says it hurts.
     /// Returns whether the lesson was suspended by this call.
     pub fn judge_lesson_outcome(&self, project: &str, outcome: &LessonOutcome) -> Result<bool> {
-        let recorded = self.record_lesson_outcome(project, outcome)?;
-        if !recorded || outcome.verdict != LessonVerdict::Harmful {
+        self.record_lesson_outcome(project, outcome)?;
+        if outcome.verdict != LessonVerdict::Harmful {
             return Ok(false);
         }
         let Some(reader) = &self.context_reader else {
@@ -384,20 +384,23 @@ impl Engine {
         {
             return Ok(false);
         }
-        let Some((mut lesson, _)) = self.read_lesson(project, &outcome.lesson_id)? else {
-            return Ok(false);
-        };
-        if lesson.status != LessonStatus::Active {
-            return Ok(false);
+        // The outcome is kept already, so this use is not judged again. A person may change the
+        // lesson at the same moment: read it again rather than lose the suspension.
+        loop {
+            let Some((mut lesson, _)) = self.read_lesson(project, &outcome.lesson_id)? else {
+                return Ok(false);
+            };
+            if lesson.status != LessonStatus::Active {
+                return Ok(false);
+            }
+            lesson.status = LessonStatus::Suspended;
+            lesson.updated_at = now();
+            let command = format!("lesson-suspend:{}:{}", lesson.lesson_id, outcome.use_id);
+            match self.write_lesson(project, &command, &lesson) {
+                Err(error) if error.retryable_conflict() => continue,
+                result => return result.map(|_| true),
+            }
         }
-        lesson.status = LessonStatus::Suspended;
-        lesson.updated_at = now();
-        self.write_lesson(
-            project,
-            &format!("lesson-suspend:{}:{}", lesson.lesson_id, outcome.use_id),
-            &lesson,
-        )?;
-        Ok(true)
     }
 }
 

@@ -203,6 +203,47 @@ fn a_fault_inside_the_host_leaves_a_record_and_becomes_a_finding() {
 }
 
 #[test]
+fn a_record_that_cannot_be_read_is_named_and_costs_only_itself() {
+    let root = tempfile::tempdir().unwrap();
+    let engine = project(root.path());
+    refused(&engine, "a", "OCR 配置不可用");
+    fact(
+        &engine,
+        "platform_call",
+        "platform-call-broken",
+        json!({"handler":"spec.lint","request":{"$source":"gone"}}),
+    );
+    refused(&engine, "b", "OCR 配置不可用");
+    assert!(engine.observe_before_archive());
+    let found = findings(&engine);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0]["data"]["count"], 2);
+    let watch = ResourceKey::new("governance", format!("improvement_watch:{PROJECT}"));
+    let watch = engine.store.read_resources(&[watch]).unwrap().remove(0);
+    let missed = watch.value.unwrap()["data"]["missed"].clone();
+    assert_eq!(missed.as_array().unwrap().len(), 1);
+    assert_eq!(missed[0]["record"], "platform-call-broken");
+}
+
+#[test]
+fn a_manager_stalled_when_its_record_changed_not_when_it_was_created() {
+    let root = tempfile::tempdir().unwrap();
+    let engine = project(root.path());
+    fact(
+        &engine,
+        "workflow_controller",
+        "0d5bb8c7-93a5-4a0e-8a56-0c1f5b1f3333",
+        json!({"run_state":"needs_attention","status":"failed","epoch":1,"wakeup_turns":4,
+            "reason":"流程状态没有变化"}),
+    );
+    assert!(engine.observe_before_archive());
+    let found = findings(&engine);
+    assert_eq!(found[0]["data"]["signal"], "stalled");
+    // `fact` commits at time 1, while the record itself was created just now.
+    assert_eq!(found[0]["data"]["last"], 1);
+}
+
+#[test]
 fn a_run_the_improvement_started_itself_raises_nothing() {
     let root = tempfile::tempdir().unwrap();
     let engine = project(root.path());
@@ -358,7 +399,7 @@ fn replay_finished_runs() {
         let engine = Engine::new(store, artifacts, runtime::adapters());
         observe(&engine, project);
         let started = std::time::Instant::now();
-        engine.observe_before_archive();
+        while !engine.observe_before_archive() {}
         for status in ["observing", "counting", "ignored"] {
             let mut after = Value::Null;
             loop {

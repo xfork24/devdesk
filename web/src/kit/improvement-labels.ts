@@ -42,6 +42,9 @@ export const findingStatuses: Record<string, string> = {
   classified: "已归类",
   undiagnosed: "诊断未完成",
   counting: "只计数",
+  repairing: "修复中",
+  watching: "已上线，待观察",
+  closed: "已解决",
   ignored: "不处理",
 };
 export const findingCategories: Record<string, string> = {

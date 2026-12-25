@@ -522,3 +522,127 @@ fn previous_request_and_edited_files_dispatch_on_the_current_feature() {
         runs[0], runs[1]
     );
 }
+
+/// A finding of another project, accepted by an operator, starts one request of the chosen
+/// policy. The proposer reads the redacted issue and what every repair has to respect.
+#[test]
+fn an_accepted_finding_starts_one_repair_under_the_chosen_policy() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    e.domain_reader = Some(Arc::new(Catalog));
+    e.harness = Arc::new(Intake::default());
+    let project = cmd(&e, "project.create", None, json!({"title":"平台改进"})).unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let baseline = "builtin-devdesk-workflow-smoke:1";
+    let defaults = runtime::software_package_sources().1.clone();
+    cmd(&e,"project.configuration.update",Some(&project),json!({"workflow_ref":baseline,
+        "role_agent_bindings":defaults["role_agent_bindings"],"harness_permission_ref":defaults["harness_permission_ref"],
+        "sandbox_permission_ref":defaults["sandbox_permission_ref"],"orchestration":{"mode":"rust"},
+        "test_configuration":runtime::fixture_test_configuration()})).unwrap();
+    let operator = InvocationContext::project_principal(
+        "operator".into(),
+        ProjectGrant {
+            project_id: project.clone(),
+            role: ProjectRole::Operator,
+            version: 2,
+        },
+    )
+    .unwrap();
+    let send = |method: &str, target: &str, revision: u64, payload: Value| {
+        e.execute_in_context(
+            method,
+            Command {
+                command_id: id(),
+                target: Some(target.into()),
+                expected_revision: Some(revision),
+                payload,
+            },
+            &operator,
+        )
+    };
+    const ACCEPT: &str = "workflow.improvement.experience";
+    let policy = |id: &str, sources: Value| {
+        json!({"policy_id":id,"enabled":true,"baseline_ref":baseline,"proposer_ref":ADMIN,
+        "proposal_workflow_ref":proposal_workflow(),
+        "feedback_workflow_ref":crate::runtime::shipped("software-development.workflow-platform-improvement-feedback"),
+        "required_skill_refs":["builtin-devdesk-skill-platform-improvement:1"],"max_attempts":1,
+        "matching":{"sources":sources},
+        "platform":{"delivery_workflow_ref":default_delivery(),"entity_type_ref":FEATURE},"verification_cases":[]})
+    };
+    let configure = "workflow.improvement.configure";
+    send(
+        configure,
+        &project,
+        0,
+        policy("repairs", json!(["finding"])),
+    )
+    .unwrap();
+    // Without the finding source a policy still has to name the failure it waits for.
+    assert!(
+        send(
+            configure,
+            &project,
+            0,
+            policy("other", json!(["discussion"]))
+        )
+        .is_err()
+    );
+    let mut other = policy("other", json!(["discussion"]));
+    other["failure_step"] = json!("capture");
+    other["failure_code"] = json!("invalid_output");
+    send(configure, &project, 0, other).unwrap();
+
+    let issue = json!({"schema_version":1,
+        "source":{"project_id":"elsewhere","finding_id":"improvement_finding:f","round":1},
+        "category":"process","signal":"rework","place":"step:implement","form":"rework · E3",
+        "count":3,"cause":"字段填写规则没有写明","proposal":"写明来源并在提交前自检",
+        "judged_by":"diagnosis","evidence":{"evidence":[]}});
+    let digest = |issue: &Value| devdesk_domain::configuration_hash(issue);
+    let accept = |issue: &Value| json!({"repair":{"issue":issue,"digest":digest(issue)}});
+    let refused = |target: &str, revision: u64, payload: Value| {
+        send(ACCEPT, target, revision, payload).unwrap_err().code
+    };
+    let mut changed = accept(&issue);
+    changed["repair"]["issue"]["cause"] = json!("别的内容");
+    assert_eq!(refused("repairs", 1, changed), "blocked");
+    assert_eq!(refused("repairs", 7, accept(&issue)), "revision_conflict");
+    assert_eq!(refused("missing", 1, accept(&issue)), "revision_conflict");
+    assert_eq!(refused("other", 1, accept(&issue)), "blocked");
+    let mut outside = issue.clone();
+    outside["category"] = json!("external");
+    assert_eq!(refused("repairs", 1, accept(&outside)), "blocked");
+
+    let first = send(ACCEPT, "repairs", 1, accept(&issue)).unwrap();
+    assert_eq!(first["created"], true);
+    let again = send(ACCEPT, "repairs", 1, accept(&issue)).unwrap();
+    assert_eq!(again["created"], false);
+    assert_eq!(again["request_id"], first["request_id"]);
+    let read = || {
+        let args = json!({"project_id":project,"id":first["request_id"]});
+        e.query("query.workflow_improvement", &args, 0).unwrap()["data"].clone()
+    };
+    for _ in 0..20 {
+        drive_manager(&e);
+        if read()["proposal_execution_id"].is_string() {
+            break;
+        }
+    }
+    let row = read();
+    let run = row["proposal_execution_id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{} {}", row["status"], row["reason"]));
+    assert_eq!(
+        runtime(&e, run)["runtime"]["workflow_ref"],
+        proposal_workflow()
+    );
+    let origin = &row["origin"];
+    assert_eq!(origin["issue"], issue);
+    assert!(
+        origin["requirements"]
+            .to_string()
+            .contains("生产方和检查方")
+    );
+    assert!(origin["requirements"].to_string().contains("不合并"));
+}

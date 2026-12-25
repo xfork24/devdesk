@@ -75,6 +75,14 @@ impl Default for Rule {
     }
 }
 impl Rule {
+    /// Whether a person may hand findings of the observer to this policy.
+    pub(super) fn accepts_findings(&self) -> bool {
+        self.sources.contains(&Source::Finding)
+    }
+    /// Such a policy waits for no failure of a run, so it names none.
+    pub(super) fn only_findings(&self) -> bool {
+        self.sources == [Source::Finding]
+    }
     pub(super) fn implicit(&self) -> bool {
         self == &Self::default()
     }

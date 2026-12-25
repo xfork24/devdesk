@@ -3,14 +3,13 @@
 //! Everything leaves through [`plain`]: quoted text, long numbers and addresses may be
 //! customer content or credentials, so only names a program would use are kept.
 use super::{
-    observer::FINDING,
     signals::{Signal, SignalKind},
     *,
 };
 
 /// Occurrences shown to the diagnosis, newest first. They share one cause already.
 const OCCURRENCES: usize = 5;
-const PRIVATE_KEYS: [&str; 9] = [
+const PRIVATE_KEYS: [&str; 17] = [
     "account",
     "user",
     "login",
@@ -19,13 +18,44 @@ const PRIVATE_KEYS: [&str; 9] = [
     "password",
     "token",
     "credential",
-    "authorization",
+    "auth",
+    "cookie",
+    "apikey",
+    "api_key",
+    "api-key",
+    "access_key",
+    "private_key",
+    "phone",
+    "mobile",
 ];
+
+/// A run of letters and digits this long is a key or a digest, never a name to be read.
+const OPAQUE: usize = 20;
+
+fn opaque(text: &str) -> bool {
+    text.split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|part| {
+            part.len() >= OPAQUE
+                && part.bytes().any(|b| b.is_ascii_digit())
+                && part.bytes().any(|b| b.is_ascii_alphabetic())
+        })
+}
+
+/// Five digits or more may be a phone number, an account or a document number.
+fn shown_number(value: &Value) -> Value {
+    let digits = value.to_string().bytes().filter(u8::is_ascii_digit).count();
+    if value.is_number() && digits >= 5 {
+        json!("…")
+    } else {
+        value.clone()
+    }
+}
 
 /// A name a program would use: ASCII, no spaces. Anything else in quotes may be content.
 fn identifier(text: &str) -> bool {
     (1..=96).contains(&text.len())
         && !text.contains('@')
+        && !opaque(text)
         && text
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"_-.:/[]*$#".contains(&b))
@@ -68,7 +98,8 @@ pub(super) fn plain(text: &str) -> String {
                 .unwrap_or(rest.len());
             let word = &rest[..size];
             let digits = word.bytes().filter(u8::is_ascii_digit).count();
-            let hidden = word.contains('@') || (digits >= 5 && digits * 2 >= word.len());
+            let hidden =
+                word.contains('@') || opaque(word) || (digits >= 5 && digits * 2 >= word.len());
             out.push_str(if hidden { "…" } else { word });
             rest = &rest[size..];
             continue;
@@ -100,7 +131,7 @@ fn outline(value: &Value) -> Value {
         }
         Value::String(text) if identifier(text) => json!(text),
         Value::String(text) => json!(format!("文本（{} 字）", text.chars().count())),
-        other => other.clone(),
+        other => shown_number(other),
     }
 }
 
@@ -114,7 +145,7 @@ fn plain_value(value: &Value) -> Value {
                 .map(|(key, value)| (key.clone(), plain_value(value)))
                 .collect(),
         ),
-        other => other.clone(),
+        other => shown_number(other),
     }
 }
 
@@ -266,7 +297,7 @@ impl Engine {
         let kind: SignalKind = serde_json::from_value(finding["signal"].clone())
             .map_err(|e| err("storage", e.to_string()))?;
         let mut bundle = json!({"finding":{"signal":kind,"meaning":kind.meaning(),"place":place,
-            "form":form,"count":finding["count"]},"evidence":evidence});
+            "form":plain(form),"count":finding["count"]},"evidence":evidence});
         if !session.is_null() {
             bundle["session"] = session;
         }
@@ -311,11 +342,20 @@ impl Engine {
     /// shows only when its refusals stand side by side.
     fn related_findings(&self, place: &str, finding: &Value) -> Result<Value> {
         let mut related = vec![];
-        for status in ["observing", "diagnosing", "classified", "ignored"] {
-            for id in self.store.runtime_record_page(FINDING, status, None)?.ids {
+        for status in [
+            "observing",
+            "diagnosing",
+            "classified",
+            "ignored",
+            "repairing",
+            "watching",
+            "closed",
+        ] {
+            for id in self.finding_ids(status)? {
                 let data = restored(self, &one(self.store.as_ref(), "governance", &id)?)?.data;
                 if data["place"] == place && data["latest"] != finding["latest"] {
-                    related.push(json!({"signal":data["signal"],"form":data["form"],
+                    let form = plain(data["form"].as_str().unwrap_or_default());
+                    related.push(json!({"signal":data["signal"],"form":form,
                         "count":data["count"],"first":data["first"],"last":data["last"]}));
                 }
             }
@@ -417,6 +457,10 @@ mod tests {
             "[R9] 需要 3 项，ocr.local/1"
         );
         assert_eq!(plain("缺少引号 ' 的一半"), "缺少引号 ' 的一半");
+        assert_eq!(
+            plain("密钥 sk-proj-a1B2c3D4e5F6g7H8i9J0k 与 \"a1B2c3D4e5F6g7H8i9J0k\" 无效"),
+            "密钥 … 与 \"…\" 无效"
+        );
     }
 
     #[test]
@@ -429,6 +473,14 @@ mod tests {
             shown,
             json!({"engine":"ocr.local/1","password":"…","note":"文本（7 字）",
                 "files":{"items":2,"first":{"id":"m1"}}})
+        );
+        assert_eq!(
+            outline(
+                &json!({"api_key":"abc","Cookie":"s","tel":13800001234_u64,"rows":12,
+                "ref":"a1B2c3D4e5F6g7H8i9J0k","tool":"builtin-tool-material-process:3"})
+            ),
+            json!({"api_key":"…","Cookie":"…","tel":"…","rows":12,
+                "ref":"文本（21 字）","tool":"builtin-tool-material-process:3"})
         );
     }
 

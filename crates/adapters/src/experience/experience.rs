@@ -725,6 +725,22 @@ impl devdesk_core::ports::AgentContextReader for Reader {
     fn lesson_stats(&self, project: &str, lesson_id: &str) -> Result<devdesk_domain::LessonStats> {
         lessons::stats_for(self, project, lesson_id)
     }
+    fn lesson_list(
+        &self,
+        project: &str,
+    ) -> Result<Vec<(devdesk_domain::AgentLesson, devdesk_domain::LessonStats)>> {
+        lessons::list(self, project)
+    }
+    fn open_lesson_uses(&self, project: &str) -> Result<Vec<devdesk_domain::LessonUse>> {
+        lessons::open_uses(self, project)
+    }
+    fn experience_sources(
+        &self,
+        project: &str,
+        work: &str,
+    ) -> Result<Vec<devdesk_core::ports::ExperienceSource>> {
+        lessons::sources(self, project, work)
+    }
     fn lesson_is_active(&self, project: &str, lesson_id: &str) -> Result<bool> {
         lessons::is_active(self, project, lesson_id)
     }

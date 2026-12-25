@@ -148,6 +148,13 @@ pub trait Harness: Send + Sync {
     }
 }
 
+/// Whose experience a snapshot is, and the reference a lesson keeps of it.
+pub struct ExperienceSource {
+    pub agent_revision_id: Id,
+    pub agent_instance_id: Id,
+    pub evidence: devdesk_domain::LessonEvidence,
+}
+
 /// Read historical sources without activating their project or execution.
 pub trait AgentContextReader: Send + Sync {
     /// Only an explicitly published version may be proposed for local trials.
@@ -185,6 +192,21 @@ pub trait AgentContextReader: Send + Sync {
         _lesson_id: &str,
     ) -> Result<devdesk_domain::LessonStats> {
         Ok(devdesk_domain::LessonStats::default())
+    }
+    /// Every lesson of the project with its uses, newest first.
+    fn lesson_list(
+        &self,
+        _project: &str,
+    ) -> Result<Vec<(devdesk_domain::AgentLesson, devdesk_domain::LessonStats)>> {
+        Ok(vec![])
+    }
+    /// Uses in a workflow step that nobody has judged yet.
+    fn open_lesson_uses(&self, _project: &str) -> Result<Vec<devdesk_domain::LessonUse>> {
+        Ok(vec![])
+    }
+    /// Experience snapshots of one step execution or session of the project, newest first.
+    fn experience_sources(&self, _project: &str, _work: &str) -> Result<Vec<ExperienceSource>> {
+        Ok(vec![])
     }
     /// Whether the lesson exists in this project and is still `active`.
     fn lesson_is_active(&self, _project: &str, _lesson_id: &str) -> Result<bool> {

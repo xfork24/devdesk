@@ -1,0 +1,361 @@
+//! From a judged finding to a repair, and from the repair back to the runs.
+//!
+//! A person hands a finding over to the project that holds the source. There an enabled
+//! platform policy of that project turns it into one improvement request, whose delivery ends
+//! before anything is published. Merging, releasing and restarting stay with people. Once a person says the
+//! repair is in use, the observer watches the same place and closes or reopens the finding.
+use super::{triage::Category, *};
+use std::collections::BTreeSet;
+
+/// How often the same place has to work without the trouble before a repair counts as good.
+pub(super) const CLEAN_USES: u64 = 3;
+const SCHEMA: u64 = 1;
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Source {
+    project_id: Id,
+    finding_id: Id,
+    /// 1 for the first repair, one more each time the trouble came back.
+    round: u64,
+}
+
+/// What leaves the project: the redacted evidence of a finding and its judgement.
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Issue {
+    schema_version: u64,
+    source: Source,
+    category: Category,
+    signal: String,
+    place: String,
+    form: String,
+    count: u64,
+    cause: String,
+    proposal: String,
+    judged_by: String,
+    evidence: Value,
+}
+
+/// An operator accepts one issue under one exact policy of the project that holds the source.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Acceptance {
+    issue: Value,
+    digest: String,
+}
+
+/// What every repair of this kind has to respect. The platform says it, not the issue.
+fn requirements(category: Category) -> Vec<&'static str> {
+    let mut all = vec![
+        "复现使用合成数据，不引用客户原件",
+        "先写出在当前源码上失败的测试或检查，再修改",
+        "不得修改问题观察、诊断、题库、权限和审批规则来消除信号",
+        "交付到分支为止，不合并、不发布、不重启",
+    ];
+    if category == Category::Process {
+        all.extend([
+            "只改源文件。生成文件由构建重新产生，提交前核对没有差异",
+            "规则要同时覆盖生产方和检查方：写进岗位的技能与自检，也写进检查和报错，缺一边不算完成",
+            "改动形成新修订，旧修订保持可读",
+            "业务验收规则只写在需求和验收标准里，不写进技能或流程控制",
+        ]);
+    }
+    all
+}
+
+pub(super) fn repairable(data: &Value) -> bool {
+    data["status"] == "classified"
+        && data["disposition"] == "repair"
+        && matches!(data["category"].as_str(), Some("platform" | "process"))
+}
+
+pub(super) fn round(data: &Value) -> u64 {
+    data["repairs"].as_array().map_or(0, Vec::len) as u64 + 1
+}
+
+/// A signal of a finding whose repair is in use: the repair did not hold.
+pub(super) fn recurred(data: &mut Value, at: u64) {
+    let repair = &data["repair"];
+    if !matches!(data["status"].as_str(), Some("watching" | "closed"))
+        || repair["deployed_at"]
+            .as_u64()
+            .is_none_or(|since| at < since)
+    {
+        return;
+    }
+    data["repair"]["recurred_at"] = json!(at);
+    set_aside(data);
+    data["status"] = json!("classified");
+}
+
+/// The repair of this round is over. What follows, if anything, is a round of its own.
+pub(super) fn set_aside(data: &mut Value) {
+    let ended = data.as_object_mut().expect("finding").remove("repair");
+    let Some(ended) = ended.filter(Value::is_object) else {
+        return;
+    };
+    if !data["repairs"].is_array() {
+        data["repairs"] = json!([]);
+    }
+    data["repairs"].as_array_mut().expect("repairs").push(ended);
+}
+
+/// The place worked again without the trouble. Returns whether this changed the finding. A
+/// record may be read more than once, so only uses later than the last counted one are new.
+pub(super) fn worked(data: &mut Value, uses: &[u64]) -> bool {
+    let repair = &data["repair"];
+    let Some(since) = repair["deployed_at"].as_u64() else {
+        return false;
+    };
+    let since = repair["last_use"].as_u64().unwrap_or(since);
+    let new: BTreeSet<_> = uses.iter().filter(|at| **at > since).collect();
+    let Some(last) = new.last().filter(|_| data["status"] == "watching") else {
+        return false;
+    };
+    let clean = data["repair"]["clean"].as_u64().unwrap_or(0) + new.len() as u64;
+    data["repair"]["last_use"] = json!(last);
+    data["repair"]["clean"] = json!(clean);
+    if clean >= CLEAN_USES {
+        data["status"] = json!("closed");
+    }
+    true
+}
+
+/// The steps of a repair a person takes on the finding itself.
+pub(super) fn decided(data: &mut Value, step: triage::RepairStep, operator: &Value) -> Result<()> {
+    use triage::RepairStep::*;
+    match step {
+        HandOver {
+            project_id,
+            request_id,
+            digest,
+        } => {
+            require(
+                repairable(data),
+                "只有已归类为平台或流程、且需要修复的问题可以转交",
+            )?;
+            require(
+                !project_id.is_empty()
+                    && request_id.starts_with(&format!("{REQUEST}:"))
+                    && digest.len() == 64,
+                "请填写接收项目返回的改进请求",
+            )?;
+            data["repair"] = json!({"round":round(data),"project_id":project_id,
+                "request_id":request_id,"digest":digest,"at":now(),"by":operator});
+            data["status"] = json!("repairing");
+        }
+        Deployed { version } => {
+            require(data["status"] == "repairing", "问题没有正在进行的修复")?;
+            require(
+                !version.trim().is_empty() && version.len() <= 256,
+                "请写明修复所在的版本或提交",
+            )?;
+            data["repair"]["version"] = json!(version.trim());
+            data["repair"]["deployed_at"] = json!(now());
+            data["repair"]["clean"] = json!(0);
+            data["status"] = json!("watching");
+        }
+        Close { reason } => {
+            require(
+                matches!(data["status"].as_str(), Some("repairing" | "watching")),
+                "问题没有正在进行的修复",
+            )?;
+            require(
+                !reason.trim().is_empty() && reason.len() <= 2048,
+                "请写明结束观察的理由",
+            )?;
+            if data["repair"]["deployed_at"].is_null() {
+                data["repair"]["deployed_at"] = json!(now());
+            }
+            data["repair"]["closed"] = json!({"at":now(),"by":operator,"reason":reason.trim()});
+            data["status"] = json!("closed");
+        }
+    }
+    Ok(())
+}
+
+impl Engine {
+    /// The issue a person hands over, with its digest. `None` while nothing is to repair.
+    pub(super) fn finding_issue(
+        &self,
+        project: &str,
+        id: &str,
+        data: &Value,
+        bundle: &Value,
+    ) -> Result<Option<Value>> {
+        if !repairable(data) {
+            return Ok(None);
+        }
+        let words = |key: &str| evidence::plain(data[key].as_str().unwrap_or_default());
+        let issue = json!({"schema_version":SCHEMA,
+            "source":{"project_id":project,"finding_id":id,"round":round(data)},
+            "category":data["category"],"signal":data["signal"],"place":data["place"],
+            "form":words("form"),"count":data["count"],"cause":words("cause"),
+            "proposal":words("proposal"),"judged_by":data["judged"]["by"],"evidence":bundle});
+        let digest = configuration_hash(&issue);
+        Ok(Some(json!({"issue":issue,"digest":digest})))
+    }
+
+    /// Turns an accepted issue into one request of the chosen policy. The same round of the
+    /// same finding gives the same request, so a repeated command starts nothing twice.
+    pub(super) fn accept_issue(
+        &self,
+        project: &str,
+        target: &str,
+        acceptance: Acceptance,
+        command: &Command,
+        fingerprint: &str,
+        context: &InvocationContext,
+    ) -> Result<Value> {
+        let digest = configuration_hash(&acceptance.issue);
+        require(digest == acceptance.digest, "转交内容与确认的摘要不符")?;
+        let issue: Issue = serde_json::from_value(acceptance.issue.clone())
+            .map_err(|e| err("invalid_params", e.to_string()))?;
+        require(
+            issue.schema_version == SCHEMA
+                && issue.source.round > 0
+                && issue
+                    .source
+                    .finding_id
+                    .starts_with(&format!("{}:", observer::FINDING))
+                && !issue.cause.trim().is_empty()
+                && matches!(issue.category, Category::Platform | Category::Process),
+            "只有平台类和流程类问题可以转交修复",
+        )?;
+        let stored = one(
+            self.store.as_ref(),
+            "governance",
+            &policy_key(project, target),
+        )?;
+        if stored.value.is_none() || command.expected_revision != Some(stored.revision) {
+            return Err(err("revision_conflict", "接收策略不存在或已更新，请刷新"));
+        }
+        let policy: ImprovementPolicy = restored(self, &stored)?.decode()?;
+        require(
+            policy.enabled
+                && policy.matching.accepts_findings()
+                && policy.platform.is_some()
+                && !policy.matching.expired(now()),
+            "所选策略没有启用，或没有授权接收问题",
+        )?;
+        let source = &issue.source;
+        let identity = configuration_hash(&(
+            "finding-repair/v1",
+            &source.project_id,
+            &source.finding_id,
+            source.round,
+        ));
+        let id = format!("{REQUEST}:{identity}");
+        let existing = one(self.store.as_ref(), "governance", &id)?;
+        let provenance = context.prepare_record("workflow.improvement.experience", command);
+        let mut reads = vec![ResourceVersion {
+            resource: provenance.resource.clone(),
+            revision: 0,
+        }];
+        let mut changes = vec![];
+        if existing.value.is_some() {
+            reads.push(version(&existing));
+        } else {
+            let origin = json!({"kind":"finding_repair","issue":acceptance.issue,"digest":digest,
+                "requirements":requirements(issue.category),
+                "accepted_by":context.operator_identity(),
+                "command_context":provenance.resource.id});
+            let finding = &source.finding_id;
+            let (change, guards) =
+                self.improvement_request(&(stored, policy), &identity, &origin, finding, finding)?;
+            reads.extend(guards);
+            changes.push(change);
+        }
+        let result = json!({"request_id":id,"digest":digest,
+            "created":existing.value.is_none(),"command_context":provenance.resource.id});
+        changes.push(provenance);
+        Ok(self
+            .store
+            .commit_changes(&PreparedChangeSet {
+                command_id: command.command_id.clone(),
+                fingerprint: fingerprint.to_owned(),
+                read_set: ReadSet::new(reads)?,
+                changes,
+                result,
+                time: now() as i64,
+            })?
+            .result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use triage::RepairStep;
+
+    fn classified() -> Value {
+        json!({"status":"classified","disposition":"repair","category":"platform",
+            "signal":"call_refused","place":"tool:spec.lint","count":4})
+    }
+    fn hand_over() -> RepairStep {
+        RepairStep::HandOver {
+            project_id: "p2".into(),
+            request_id: format!("{REQUEST}:1"),
+            digest: "a".repeat(64),
+        }
+    }
+
+    #[test]
+    fn only_platform_and_process_troubles_that_need_a_repair_are_handed_over() {
+        for (key, value) in [
+            ("category", "agent"),
+            ("category", "external"),
+            ("category", "unknown"),
+            ("disposition", "none"),
+            ("status", "observing"),
+        ] {
+            let mut data = classified();
+            data[key] = json!(value);
+            assert!(
+                decided(&mut data, hand_over(), &Value::Null).is_err(),
+                "{value}"
+            );
+        }
+        let mut data = classified();
+        decided(&mut data, hand_over(), &Value::Null).unwrap();
+        assert_eq!(data["status"], "repairing");
+        assert!(decided(&mut data, hand_over(), &Value::Null).is_err());
+    }
+
+    #[test]
+    fn a_repair_closes_after_clean_uses_and_reopens_when_the_trouble_returns() {
+        let mut data = classified();
+        decided(&mut data, hand_over(), &Value::Null).unwrap();
+        // Still the old version: neither a use nor a trouble says anything about the repair.
+        assert!(!worked(&mut data, &[u64::MAX]));
+        recurred(&mut data, u64::MAX);
+        assert_eq!(data["status"], "repairing");
+        let version = "abc123".to_owned();
+        decided(&mut data, RepairStep::Deployed { version }, &Value::Null).unwrap();
+        let since = data["repair"]["deployed_at"].as_u64().unwrap();
+        assert!(!worked(&mut data, &[since - 1]));
+        recurred(&mut data, since - 1);
+        assert!(worked(&mut data, &[since + 1, since + 2]));
+        assert!(!worked(&mut data, &[since + 1, since + 2]), "read twice");
+        assert_eq!(data["status"], "watching");
+        assert!(worked(&mut data, &[since + 3]));
+        assert_eq!(data["status"], "closed");
+        recurred(&mut data, since + 4);
+        assert_eq!(data["status"], "classified");
+        assert!(data["repair"].is_null());
+        assert_eq!(data["repairs"][0]["version"], "abc123");
+        assert_eq!(round(&data), 2);
+    }
+
+    #[test]
+    fn a_process_repair_has_to_cover_who_writes_and_who_checks() {
+        let both = |category| {
+            requirements(category)
+                .iter()
+                .any(|line| line.contains("生产方和检查方"))
+        };
+        assert!(both(Category::Process));
+        assert!(!both(Category::Platform));
+    }
+}

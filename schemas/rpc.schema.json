@@ -34,7 +34,7 @@
       "properties":{
         "scope":{"enum":["team","role","asset"]},
         "role_ref":{"type":"string","minLength":1},
-        "sources":{"type":"array","minItems":1,"maxItems":2,"uniqueItems":true,"items":{"enum":["workflow_failure","discussion"]}},
+        "sources":{"type":"array","minItems":1,"maxItems":2,"uniqueItems":true,"items":{"enum":["workflow_failure","discussion","finding"]}},
         "failure_kind":{"$ref":"#/$defs/ImprovementFailureKind"},
         "priority":{"type":"integer","minimum":0,"maximum":65535},
         "threshold":{"type":"integer","minimum":1,"maximum":1000},
@@ -73,8 +73,12 @@
         "properties":{"editable_fields":{"maxProperties":0},"verification_cases":{"maxItems":0}}
       },
       "else":{
-        "required":["failure_step","failure_code","verification_cases"],
+        "required":["verification_cases"],
         "allOf": [
+          {"if":{"required":["matching"],"properties":{"matching":{"required":["sources"],"properties":{"sources":{"contains":{"const":"finding"}}}}}},
+            "then":{"required":["platform"]}},
+          {"if":{"required":["matching"],"properties":{"matching":{"required":["sources"],"properties":{"sources":{"const":["finding"]}}}}},
+            "else":{"required":["failure_step","failure_code"]}},
           {"if":{"required":["structure"]},"then":{
             "required":["evaluation"],"not":{"anyOf":[{"required":["skill"]},{"required":["platform"]}]},
             "properties":{"editable_fields":{"maxProperties":0}}}},
@@ -8570,8 +8574,21 @@
             {"required":["action"],"additionalProperties":false,"properties":{"action":{"const":"diagnose"}}},
             {"required":["action","category","disposition","reason"],"additionalProperties":false,"properties":{"action":{"const":"judge"},
               "category":{"enum":["external","platform","process","agent","unknown"]},"disposition":{"enum":["repair","none"]},
+              "reason":{"type":"string","minLength":1,"maxLength":2048}}},
+            {"required":["action","project_id","request_id","digest"],"additionalProperties":false,"properties":{"action":{"const":"hand_over"},
+              "project_id":{"type":"string","minLength":1},"request_id":{"type":"string","minLength":1},"digest":{"type":"string","pattern":"^[a-f0-9]{64}$"}}},
+            {"required":["action","title","lesson"],"additionalProperties":false,"properties":{"action":{"const":"learn"},
+              "title":{"type":"string","minLength":1},"lesson":{"type":"string","minLength":1}}},
+            {"required":["action","version"],"additionalProperties":false,"properties":{"action":{"const":"deployed"},
+              "version":{"type":"string","minLength":1,"maxLength":256,"description":"The version or commit that carries the repair"}}},
+            {"required":["action","reason"],"additionalProperties":false,"properties":{"action":{"const":"close"},
               "reason":{"type":"string","minLength":1,"maxLength":2048}}}
-          ]}}}
+          ]}}},
+          {"required":["lesson"],"additionalProperties":false,"properties":{"lesson":{"enum":["activate","suspend","retire"],
+            "description":"Changes the stored lesson named by target."}}},
+          {"required":["repair"],"additionalProperties":false,"properties":{"repair":{"type":"object","additionalProperties":false,"required":["issue","digest"],
+            "description":"Accepts a finding of another project under the policy named by target. The issue is the one query view finding returns there.",
+            "properties":{"issue":{"type":"object"},"digest":{"type":"string","pattern":"^[a-f0-9]{64}$"}}}}}
         ]}}}}}
     },
     {
@@ -8614,13 +8631,13 @@
           "type":"object","required":["project_id"],
           "properties":{
             "project_id":{"type":"string"},"id":{"type":"string","minLength":1},"policy_id":{"$ref":"#/$defs/ImprovementPolicyId"},
-            "view":{"enum":["team","policies","match","experience","methods","coverage","source","sources","decisions","adoption_preview","rollback_preview","findings","finding"]},
+            "view":{"enum":["team","policies","match","experience","lessons","replay","methods","coverage","source","sources","decisions","adoption_preview","rollback_preview","findings","finding"]},
             "trigger":{"$ref":"#/$defs/ImprovementTrigger"},"status":{"type":"string","minLength":1},"after":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":100}
           },
           "allOf":[
             {"not":{"required":["policy_id","id"]}},
             {"if":{"required":["view"],"properties":{"view":{"const":"match"}}},"then":{"required":["trigger"]}},
-            {"if":{"required":["view"],"properties":{"view":{"enum":["source","sources","adoption_preview","rollback_preview","finding"]}}},"then":{"required":["id"]}},
+            {"if":{"required":["view"],"properties":{"view":{"enum":["source","sources","adoption_preview","rollback_preview","finding","replay"]}}},"then":{"required":["id"]}},
             {"if":{"required":["view"],"properties":{"view":{"const":"sources"}}},"then":{"properties":{"limit":{"maximum":16}}}}
           ]
         }}

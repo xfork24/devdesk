@@ -3,7 +3,8 @@
 use super::*;
 use devdesk_core::lesson_records::{LESSON, LESSON_OUTCOME, LESSON_USE, decode_lesson};
 use devdesk_domain::{
-    AgentLesson, LessonQuery, LessonRef, LessonStats, LessonStatus, rank_lessons,
+    AgentLesson, LessonEvidence, LessonQuery, LessonRef, LessonStats, LessonStatus, LessonUse,
+    rank_lessons,
 };
 
 fn open(reader: &Reader, project: &str) -> Result<connection_pool::ManagedConnection> {
@@ -103,4 +104,76 @@ pub(super) fn is_active(reader: &Reader, project: &str, lesson_id: &str) -> Resu
         decode_lesson(project, &ConfigurationRecord::from_storage(row)?)?.status
             == LessonStatus::Active,
     )
+}
+
+pub(super) fn list(reader: &Reader, project: &str) -> Result<Vec<(AgentLesson, LessonStats)>> {
+    let conn = open(reader, project)?;
+    load_table_filtered_params::<Value>(
+        &conn,
+        "governance_records",
+        "id IN (SELECT id FROM governance_records WHERE type=?1 ORDER BY created_at DESC,id)",
+        &[&LESSON],
+    )?
+    .into_iter()
+    .map(|row| {
+        let lesson = decode_lesson(project, &ConfigurationRecord::from_storage(row)?)?;
+        let counted = stats(&conn, &lesson.lesson_id)?;
+        Ok((lesson, counted))
+    })
+    .collect()
+}
+
+/// Oldest first: judging a use takes it off this list.
+pub(super) fn open_uses(reader: &Reader, project: &str) -> Result<Vec<LessonUse>> {
+    let conn = open(reader, project)?;
+    let mut query = conn
+        .prepare_cached(
+            "SELECT u.data FROM governance_records u WHERE u.type=?1
+             AND json_extract(u.data,'$.step_execution_id') IS NOT NULL
+             AND NOT EXISTS (SELECT 1 FROM governance_records o WHERE o.type=?2
+               AND o.definition_id=u.definition_id)
+             ORDER BY u.created_at,u.id",
+        )
+        .map_err(storage)?;
+    query
+        .query_map(rusqlite::params![LESSON_USE, LESSON_OUTCOME], |r| {
+            r.get::<_, String>(0)
+        })
+        .map_err(storage)?
+        .map(|row| serde_json::from_str(&row.map_err(storage)?).map_err(storage))
+        .collect()
+}
+
+pub(super) fn sources(
+    reader: &Reader,
+    project: &str,
+    work: &str,
+) -> Result<Vec<devdesk_core::ports::ExperienceSource>> {
+    let conn = open(reader, project)?;
+    let mut query = conn
+        .prepare_cached(
+            "SELECT json_extract(data,'$.agent_revision_id'),json_extract(data,'$.agent_instance_id'),
+              json_extract(data,'$.snapshot_id'),json_extract(data,'$.session_id'),
+              json_extract(data,'$.step_execution_id')
+             FROM governance_records WHERE type='experience'
+             AND (json_extract(data,'$.step_execution_id')=?1 OR json_extract(data,'$.session_id')=?1)
+             ORDER BY rowid DESC",
+        )
+        .map_err(storage)?;
+    query
+        .query_map([work], |r| {
+            Ok(devdesk_core::ports::ExperienceSource {
+                agent_revision_id: r.get(0)?,
+                agent_instance_id: r.get(1)?,
+                evidence: LessonEvidence {
+                    snapshot_id: r.get(2)?,
+                    session_id: r.get(3)?,
+                    turn_id: None,
+                    step_execution_id: r.get(4)?,
+                },
+            })
+        })
+        .map_err(storage)?
+        .map(|row| row.map_err(storage))
+        .collect()
 }

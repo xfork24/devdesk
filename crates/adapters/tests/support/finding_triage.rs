@@ -3,7 +3,11 @@
 use super::*;
 
 #[derive(Default)]
-struct Judge(std::sync::Mutex<Vec<ports::ConversationObservation>>);
+struct Judge {
+    said: std::sync::Mutex<Vec<ports::ConversationObservation>>,
+    /// Every turn first reads a file that is not there.
+    misses: bool,
+}
 impl ports::Harness for Judge {
     fn open_session(&self, r: &ports::SessionStart) -> Result<ports::SessionReceipt> {
         runtime::IdleHarness.open_session(r)
@@ -25,7 +29,34 @@ impl ports::Harness for Judge {
     }
     fn dispatch_turn(&self, r: &ports::TurnDispatch) -> Result<()> {
         use ports::ConversationObservation as O;
+        let turn = r.turn.id.clone();
+        if self.misses {
+            let missed = json!({"toolName":"read","isError":true,
+                "result":{"content":[{"type":"text","text":"ENOENT: no such file"}]}});
+            self.said.lock().unwrap().extend([
+                O::Admitted {
+                    turn: turn.clone(),
+                    message: None,
+                    external_turn: Some(id()),
+                },
+                O::Consumed {
+                    turn: turn.clone(),
+                    message: None,
+                },
+                O::Message {
+                    turn: turn.clone(),
+                    key: id(),
+                    item: id(),
+                    kind: ConversationEventKind::Tool,
+                    mode: MessageMode::Full,
+                    content: missed.to_string(),
+                },
+            ]);
+        }
         let request = &r.configured_task.as_ref().unwrap().task["inputs"]["request"];
+        if request["evidence"].is_null() {
+            return Ok(());
+        }
         let shown = request.to_string();
         assert!(!shown.contains("甲方"), "customer words reached the model");
         let fact = &request["evidence"][0]["facts"];
@@ -33,22 +64,25 @@ impl ports::Harness for Judge {
         let invented = message.contains("编造");
         let quote = if invented { "没有这句话" } else { message };
         let report = json!({"evidence_digest":request["evidence_digest"],
-            "category":"platform","cause":"报错没有说清缺哪一项",
+            "category":if message.contains("没照做") {"agent"} else {"platform"},"cause":"报错没有说清缺哪一项",
             "citations":[{"source":request["evidence"][0]["source"],"quote":quote}],
             "disposition":if message.contains("零星") {"none"} else {"repair"},
             "proposal":"一次报全所有缺项"});
         let body = json!({"status":"completed","summary":"判断完成","outputs":{"report":report}});
-        let turn = r.turn.id.clone();
-        self.0.lock().unwrap().extend([
-            O::Admitted {
-                turn: turn.clone(),
-                message: None,
-                external_turn: Some(id()),
-            },
-            O::Consumed {
-                turn: turn.clone(),
-                message: None,
-            },
+        if !self.misses {
+            self.said.lock().unwrap().extend([
+                O::Admitted {
+                    turn: turn.clone(),
+                    message: None,
+                    external_turn: Some(id()),
+                },
+                O::Consumed {
+                    turn: turn.clone(),
+                    message: None,
+                },
+            ]);
+        }
+        self.said.lock().unwrap().extend([
             O::Message {
                 turn: turn.clone(),
                 key: id(),
@@ -67,7 +101,7 @@ impl ports::Harness for Judge {
         Ok(())
     }
     fn poll_session(&self, _: &Session) -> Result<Vec<ports::ConversationObservation>> {
-        Ok(std::mem::take(&mut *self.0.lock().unwrap()))
+        Ok(std::mem::take(&mut *self.said.lock().unwrap()))
     }
 }
 
@@ -80,6 +114,10 @@ fn setup(path: &std::path::Path) -> Engine {
 
 /// A call an agent made and the platform refused, long enough ago to be settled.
 fn refused(e: &Engine, code: &str, message: &str) {
+    refused_at(e, code, message, 1000);
+}
+
+fn refused_at(e: &Engine, code: &str, message: &str, at: u64) {
     let name = format!("platform-call-{}", id());
     let project = e.store.project_id().unwrap();
     let mut row = devdesk_core::extension_runtime::record(
@@ -89,12 +127,16 @@ fn refused(e: &Engine, code: &str, message: &str) {
         "call".into(),
         1,
         None,
-        json!({"handler":"material.process","status":"failed","finished":1000,
+        json!({"handler":"material.process","status":"failed","finished":at,
             "error":{"code":code,"message":message},"request":{"arguments":{"title":"甲方 合同"}},
             "preflight":{"binding":{"session_id":"s"}}}),
         true,
     );
     row.id = name.clone();
+    store_row(e, name, row);
+}
+
+fn store_row(e: &Engine, name: String, row: ConfigurationRecord) {
     let resource = concurrency::ResourceKey::new("governance", &name);
     e.store
         .commit_changes(&concurrency::PreparedChangeSet {
@@ -268,4 +310,388 @@ fn a_project_that_turned_the_diagnosis_off_only_observes() {
     assert!(requests(&e).is_empty());
     let open = load(&e, json!({"view":"findings","status":"observing"}));
     assert_eq!(open["items"].as_array().unwrap().len(), 1);
+}
+
+/// A later call of the same tool that the platform answered.
+fn answered(e: &Engine, at: u64) {
+    let name = format!("platform-call-{}", id());
+    let project = e.store.project_id().unwrap();
+    let mut row = devdesk_core::extension_runtime::record(
+        "platform_call",
+        name.clone(),
+        Scope::project(&project),
+        "call".into(),
+        1,
+        None,
+        json!({"handler":"material.process","status":"completed","finished":at,"error":null,
+            "preflight":{"binding":{"session_id":"s"}}}),
+        true,
+    );
+    row.id = name.clone();
+    store_row(e, name, row);
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64
+}
+
+#[test]
+fn a_handed_over_finding_is_watched_until_its_place_works_and_reopens_when_it_does_not() {
+    let temp = tempfile::tempdir().unwrap();
+    let e = setup(temp.path());
+    refused(&e, "invalid_params", "缺少必填项，见「甲方 合同」");
+    let found = settled(&e, "invalid_params");
+    let read = || load(&e, json!({"view":"finding","id":found["id"]}));
+    let view = read();
+    let issue = &view["repair"]["issue"];
+    assert_eq!(issue["category"], "platform");
+    assert_eq!(issue["source"]["round"], 1);
+    assert!(!issue.to_string().contains("甲方"), "{issue}");
+    let step = |decision: Value| decide(&e, &read(), decision);
+    let over = json!({"action":"hand_over","project_id":"platform-project",
+        "request_id":"workflow_improvement_request:1","digest":view["repair"]["digest"]});
+    step(over.clone()).unwrap();
+    assert_eq!(read()["data"]["status"], "repairing");
+    assert!(step(over.clone()).is_err(), "one repair at a time");
+    assert!(step(json!({"action":"diagnose"})).is_err());
+    step(json!({"action":"deployed","version":"abc123"})).unwrap();
+    // Calls after the repair is in use say whether it holds.
+    let later = now_ms() + 10;
+    for at in [later, later + 1] {
+        answered(&e, at);
+    }
+    for _ in 0..4 {
+        drive_manager(&e);
+    }
+    assert_eq!(read()["data"]["status"], "watching");
+    assert_eq!(read()["data"]["repair"]["clean"], 2);
+    answered(&e, later + 2);
+    for _ in 0..4 {
+        drive_manager(&e);
+    }
+    assert_eq!(read()["data"]["status"], "closed");
+    // An old trouble that is only read now does not reopen it. A new one does.
+    refused(&e, "invalid_params", "缺少必填项，见「甲方 合同」");
+    for _ in 0..4 {
+        drive_manager(&e);
+    }
+    assert_eq!(read()["data"]["status"], "closed");
+    refused_at(
+        &e,
+        "invalid_params",
+        "缺少必填项，见「甲方 合同」",
+        later + 3,
+    );
+    for _ in 0..4 {
+        drive_manager(&e);
+    }
+    let again = read();
+    assert_eq!(again["data"]["status"], "classified");
+    assert_eq!(again["data"]["repairs"][0]["version"], "abc123");
+    assert_eq!(again["repair"]["issue"]["source"]["round"], 2);
+    // Ended by a person and judged again: the next repair is a round of its own as well.
+    step(over).unwrap();
+    step(json!({"action":"close","reason":"改由配置解决"})).unwrap();
+    step(json!({"action":"judge","category":"platform","disposition":"repair","reason":"仍要修"}))
+        .unwrap();
+    let judged = read();
+    assert_eq!(judged["data"]["repairs"].as_array().unwrap().len(), 2);
+    assert!(judged["data"]["repair"].is_null());
+    assert_eq!(judged["repair"]["issue"]["source"]["round"], 3);
+}
+
+#[test]
+fn a_long_list_of_open_findings_hides_none_of_them() {
+    let temp = tempfile::tempdir().unwrap();
+    let e = setup(temp.path());
+    e.execute(
+        "workflow.improvement.experience",
+        Command {
+            command_id: id(),
+            target: e.store.project_id(),
+            expected_revision: Some(1),
+            payload: json!({"preferences":{"provide":true,"receive":true,"observe":true}}),
+        },
+    )
+    .unwrap();
+    for letter in 'a'..='z' {
+        refused(&e, "invalid_params", &format!("缺少 {letter}"));
+        refused(&e, &format!("rate_limited · {letter}"), "额度已用完");
+    }
+    let classified = || {
+        let mut found = 0;
+        let mut after = Value::Null;
+        loop {
+            let mut params = json!({"view":"findings","status":"classified"});
+            if after.is_string() {
+                params["after"] = after;
+            }
+            let page = load(&e, params);
+            found += page["items"].as_array().unwrap().len();
+            after = page["next_after"].clone();
+            if after.is_null() {
+                return found;
+            }
+        }
+    };
+    for _ in 0..24 {
+        drive_manager(&e);
+    }
+    assert_eq!(classified(), 26);
+}
+
+/// The improvement must not start another one because its own agent could not find a file.
+#[test]
+fn a_failed_read_counts_in_business_work_and_not_in_a_run_of_the_improvement() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut e = engine(temp.path());
+    e.harness = Arc::new(Judge {
+        misses: true,
+        ..Judge::default()
+    });
+    let open = policies(&e).remove(0)["proposal_workflow_ref"].clone();
+    refused(&e, "invalid_params", "缺少必填项");
+    settled(&e, "invalid_params");
+    let counting = || {
+        for _ in 0..8 {
+            drive_manager(&e);
+        }
+        let page = load(&e, json!({"view":"findings","status":"counting"}));
+        page["items"].as_array().unwrap().clone()
+    };
+    assert_eq!(counting(), Vec::<Value>::new());
+    let mut document = source(&e, open.as_str().unwrap());
+    document["steps"][0]["harness_permission_ref"] =
+        json!("builtin-permission-harness-read-only:2");
+    document["steps"][0]["sandbox_permission_ref"] =
+        json!("builtin-permission-sandbox-read-only:1");
+    let run = cmd(
+        &e,
+        "workflow.start",
+        e.store.project_id().as_deref(),
+        json!({"workflow_ref":publish(&e, &document),"orchestration":{"mode":"rust"},
+            "inputs":{"request":{"title":"日报"}}}),
+    )
+    .unwrap();
+    let found = counting();
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0]["data"]["place"], "tool:read");
+    // What the tool answered is not frozen, so the step cannot be tried again on its own.
+    let step = runtime(&e, run["id"].as_str().unwrap())["runtime"]["steps"][0].clone();
+    let view = load(&e, json!({"view":"replay","id":step["id"]}));
+    assert_eq!(view["replayable"], false);
+    assert!(view["reason"].as_str().unwrap().contains("read"), "{view}");
+}
+
+/// The agent's experience and the offered lessons. Their SQL is tested in `lessons.rs`.
+#[derive(Default)]
+struct Offered(std::sync::Mutex<Vec<devdesk_domain::LessonUse>>);
+impl ports::AgentContextReader for Offered {
+    fn experience(&self, _: &str, _: Option<&str>, _: &Value) -> Result<Value> {
+        unreachable!()
+    }
+    fn workflow_outputs(&self, _: &str, _: Option<&str>, _: &Value) -> Result<Value> {
+        unreachable!()
+    }
+    fn experience_sources(&self, _: &str, work: &str) -> Result<Vec<ports::ExperienceSource>> {
+        let known = work == "s";
+        Ok(known
+            .then(|| ports::ExperienceSource {
+                agent_revision_id: AGENT.into(),
+                agent_instance_id: "i".into(),
+                evidence: devdesk_domain::LessonEvidence {
+                    snapshot_id: "snap".into(),
+                    session_id: Some("s".into()),
+                    turn_id: None,
+                    step_execution_id: None,
+                },
+            })
+            .into_iter()
+            .collect())
+    }
+    fn open_lesson_uses(&self, _: &str) -> Result<Vec<devdesk_domain::LessonUse>> {
+        Ok(self.0.lock().unwrap().clone())
+    }
+}
+const AGENT: &str = "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra:1";
+
+#[test]
+fn a_lesson_is_kept_only_when_a_person_words_it_and_is_judged_by_its_uses() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut e = setup(temp.path());
+    let offered = Arc::new(Offered::default());
+    e.context_reader = Some(offered.clone());
+    let project = e.store.project_id().unwrap();
+    refused(&e, "invalid_params", "没照做");
+    let found = settled(&e, "invalid_params");
+    let read = || load(&e, json!({"view":"finding","id":found["id"]}));
+    let draft = read()["lesson"].clone();
+    assert_eq!(draft["agent_ref"], AGENT, "{draft}");
+    assert_eq!(draft["lesson"], "一次报全所有缺项");
+    let learn = json!({"action":"learn","title":"先自检","lesson":"提交前逐项核对必填字段"});
+    let saved = decide(&e, &read(), learn.clone()).unwrap();
+    assert_eq!(read()["data"]["status"], "watching");
+    assert!(decide(&e, &read(), learn).is_err(), "kept once");
+    let id_of = saved["data"]["repair"]["lesson_id"].as_str().unwrap();
+    let (kept, stored) = e.read_lesson(&project, id_of).unwrap().unwrap();
+    assert_eq!(kept.status, devdesk_domain::LessonStatus::Active);
+    assert_eq!(kept.lesson, "提交前逐项核对必填字段");
+    assert_eq!(kept.evidence[0].snapshot_id, "snap");
+    let set = |revision: u64, action: &str| {
+        e.execute(
+            "workflow.improvement.experience",
+            Command {
+                command_id: id(),
+                target: Some(id_of.into()),
+                expected_revision: Some(revision),
+                payload: json!({"lesson":action}),
+            },
+        )
+    };
+    assert_eq!(set(9, "suspend").unwrap_err().code, "revision_conflict");
+    assert_eq!(
+        set(stored.revision, "suspend").unwrap()["status"],
+        "suspended"
+    );
+
+    let used = |execution: &str| {
+        let fact = devdesk_domain::LessonUse {
+            use_id: id(),
+            lesson_id: id_of.into(),
+            session_id: "s".into(),
+            turn_id: id(),
+            step_execution_id: Some(execution.into()),
+        };
+        let change = devdesk_core::lesson_records::use_change(&project, &fact);
+        store_row(
+            &e,
+            change.resource.id.clone(),
+            ConfigurationRecord::from_storage(change.value).unwrap(),
+        );
+        offered.0.lock().unwrap().push(fact.clone());
+        fact.use_id
+    };
+    let verdict = |use_id: &str| {
+        let key = devdesk_core::lesson_records::outcome_key(use_id);
+        let row = e
+            .store
+            .read_resources(&[concurrency::ResourceKey::new("governance", key)])
+            .unwrap()
+            .remove(0);
+        row.value.map(|value| value["data"]["verdict"].clone())
+    };
+    // A step that was sent back speaks against the lesson it was offered.
+    let hurt = used("sent-back");
+    let mut decision = devdesk_core::extension_runtime::record(
+        "workflow_decision",
+        id(),
+        Scope::project(&project),
+        "decision".into(),
+        1,
+        None,
+        json!({"operation":"rework","reason":"R1 不达标","execution_id":"sent-back","actor":{"kind":"agent"}}),
+        true,
+    );
+    decision.id = id();
+    store_row(&e, decision.id.clone(), decision);
+    // One in a run that completed speaks for it, once the whole run has.
+    let mut document = source(&e, FLOW);
+    document["steps"][0]["confirmation"] = json!("automatic");
+    let run = cmd(
+        &e,
+        "workflow.start",
+        Some(&project),
+        json!({"workflow_ref":publish(&e, &document),"orchestration":{"mode":"rust"}}),
+    )
+    .unwrap();
+    let run = run["id"].as_str().unwrap().to_owned();
+    let step = runtime(&e, &run)["runtime"]["steps"][0]["id"].clone();
+    let good = used(step.as_str().unwrap());
+    let gone = used("removed-since");
+    for _ in 0..200 {
+        drive_manager(&e);
+        if verdict(&good).is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(verdict(&hurt), Some(json!("harmful")));
+    let status = runtime(&e, &run)["runtime"]["steps"].clone();
+    assert_eq!(verdict(&good), Some(json!("helpful")), "{status}");
+    assert_eq!(verdict(&gone), Some(json!("neutral")));
+}
+
+fn publish(e: &Engine, document: &Value) -> Value {
+    let draft = json!({"name":"Step","document":document});
+    let draft = cmd(e, "workflow.create", None, draft).unwrap();
+    cmd(e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap()["id"].clone()
+}
+
+/// The data of a stored configuration, to publish a variant of it.
+fn source(e: &Engine, id: &str) -> Value {
+    let state = e.store.snapshot().unwrap();
+    state.configuration(id).unwrap().data.clone()
+}
+
+/// A step taken out of its run keeps its task and its frozen inputs, and is a workflow the
+/// platform publishes and starts like any other.
+#[test]
+fn the_step_that_went_wrong_can_be_run_again_on_its_own() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut e = engine(temp.path());
+    e.harness = Arc::new(Judge::default());
+    let open = policies(&e).remove(0)["proposal_workflow_ref"].clone();
+    let mut document = source(&e, open.as_str().unwrap());
+    document["steps"][0]["harness_permission_ref"] =
+        json!("builtin-permission-harness-read-only:2");
+    document["steps"][0]["sandbox_permission_ref"] =
+        json!("builtin-permission-sandbox-read-only:1");
+    let review = publish(&e, &document);
+    let project = e.store.project_id().unwrap();
+    let running = std::cell::RefCell::new(None::<String>);
+    let start = |workflow: &Value, inputs: &Value| {
+        // One project works on one root run at a time.
+        if let Some(run) = running.take() {
+            cmd(&e, "workflow.cancel", Some(&run), json!({})).unwrap();
+            for _ in 0..4 {
+                drive_manager(&e);
+            }
+        }
+        let run = cmd(
+            &e,
+            "workflow.start",
+            Some(&project),
+            json!({"workflow_ref":workflow,"inputs":inputs,"orchestration":{"mode":"rust"}}),
+        )
+        .unwrap();
+        for _ in 0..4 {
+            drive_manager(&e);
+        }
+        let run = run["id"].as_str().unwrap().to_owned();
+        let step = runtime(&e, &run)["runtime"]["steps"][0].clone();
+        running.replace(Some(run));
+        step
+    };
+    let given = json!({"request":{"title":"日报","rows":[1,2]}});
+    let step = start(&review, &given);
+    let view = load(&e, json!({"view":"replay","id":step["id"]}));
+    assert_eq!(view["replayable"], true, "{view}");
+    assert_eq!(view["case"]["inputs"], given);
+    assert_eq!(view["still_needed"].as_array().unwrap().len(), 2);
+    let single = publish(&e, &view["document"]);
+    let again = start(&single, &view["case"]["inputs"]);
+    assert_eq!(again["inputs"], step["inputs"]);
+    assert_eq!(again["step"], step["step"]);
+    // A step that could write may have depended on files nobody kept.
+    let wrote = start(&open, &given);
+    let view = load(&e, json!({"view":"replay","id":wrote["id"]}));
+    assert!(view["reason"].as_str().unwrap().contains("工作区"));
+    // A tool step has nothing to try again with a model.
+    let tool = start(&json!(FLOW), &json!({}));
+    let view = load(&e, json!({"view":"replay","id":tool["id"]}));
+    assert_eq!(view["replayable"], false);
+    assert!(view["reason"].is_string());
 }

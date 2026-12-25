@@ -6,9 +6,6 @@
 use crate::*;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// A lesson with this many evidence snapshots (or this confidence) starts `active`.
-pub const ACTIVATE_EVIDENCE: usize = 2;
-pub const ACTIVATE_CONFIDENCE: f64 = 0.7;
 /// Harmful outcomes suspend a lesson once it has been used enough to judge.
 pub const SUSPEND_MIN_USES: u64 = 5;
 pub const SUSPEND_HARMFUL_RATE: f64 = 0.4;
@@ -126,13 +123,10 @@ impl AgentLesson {
         )
     }
 
-    /// New lessons start as candidates and become active with enough evidence, enough
-    /// confidence, or a person's approval.
+    /// New lessons start as candidates. Only a person's approval makes one active: a model's
+    /// own confidence, or how much it cites, says nothing about whether the lesson is right.
     pub fn initial_status(&self, human_approved: bool) -> LessonStatus {
-        if human_approved
-            || self.evidence.len() >= ACTIVATE_EVIDENCE
-            || self.confidence >= ACTIVATE_CONFIDENCE
-        {
+        if human_approved {
             LessonStatus::Active
         } else {
             LessonStatus::Candidate
@@ -500,15 +494,12 @@ mod tests {
     }
 
     #[test]
-    fn activation_needs_evidence_confidence_or_a_person() {
+    fn only_a_person_makes_a_lesson_active() {
         let mut l = lesson("a", "ok", &[]);
+        l.confidence = 1.0;
+        l.evidence.push(l.evidence[0].clone());
         assert_eq!(l.initial_status(false), LessonStatus::Candidate);
         assert_eq!(l.initial_status(true), LessonStatus::Active);
-        l.confidence = 0.8;
-        assert_eq!(l.initial_status(false), LessonStatus::Active);
-        l.confidence = 0.1;
-        l.evidence.push(l.evidence[0].clone());
-        assert_eq!(l.initial_status(false), LessonStatus::Active);
     }
 
     #[test]

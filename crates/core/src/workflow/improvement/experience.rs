@@ -109,6 +109,12 @@ enum Operation {
     Finding {
         finding: triage::FindingDecision,
     },
+    Repair {
+        repair: repair::Acceptance,
+    },
+    Lesson {
+        lesson: learn::LessonAction,
+    },
 }
 
 impl Engine {
@@ -301,6 +307,12 @@ impl Engine {
         if let Operation::Finding { finding } = op {
             return self.decide_finding(&project, target, finding, command, fingerprint, context);
         }
+        if let Operation::Repair { repair } = op {
+            return self.accept_issue(&project, target, repair, command, fingerprint, context);
+        }
+        if let Operation::Lesson { lesson } = op {
+            return self.set_lesson(&project, command, target, lesson);
+        }
         let kind = if matches!(op, Operation::Method { .. }) {
             sharing::PUBLICATION
         } else if matches!(op, Operation::Preferences { .. }) {
@@ -336,7 +348,9 @@ impl Engine {
                 &selected,
                 &mut versions,
             )?,
-            Operation::Finding { .. } => unreachable!("decided above"),
+            Operation::Finding { .. } | Operation::Repair { .. } | Operation::Lesson { .. } => {
+                unreachable!("decided above")
+            }
             Operation::Withdraw { withdraw } => {
                 require(withdraw && selected.value.is_some(), "无可撤回的摘要")?;
                 let mut data = restored(self, &selected)?.data;
@@ -406,31 +420,43 @@ impl Engine {
         }
         let operator = json!(context.operator_identity());
         let mut row = restored(self, &stored)?;
-        let data = self.decided_finding(project, &stored, decision, &operator)?;
+        let mut reads = vec![version(&stored)];
+        let mut changes = vec![];
+        let data = match decision {
+            triage::FindingDecision::Learn(step) => {
+                require(
+                    row.r#type == observer::FINDING && row.scope == Scope::project(project),
+                    "发现的问题不属于当前项目",
+                )?;
+                let learned = self.learned(project, target, &row.data, step, &operator)?;
+                reads.push(learned.read);
+                changes.push(learned.change);
+                learned.data
+            }
+            decision => self.decided_finding(project, &stored, decision, &operator)?,
+        };
         update_record(&mut row, data);
         row.revision = stored.revision + 1;
         let provenance = context.prepare_record("workflow.improvement.experience", command);
-        let reads = vec![
-            version(&stored),
-            ResourceVersion {
-                resource: provenance.resource.clone(),
-                revision: 0,
-            },
-        ];
+        reads.push(ResourceVersion {
+            resource: provenance.resource.clone(),
+            revision: 0,
+        });
         let result = json!({"revision":row.revision,"data":row.data,"operator":operator,
             "command_context":provenance.resource.id});
         let value = self.store.encode_runtime_record(&row)?;
-        let decided = ResourceChange {
+        changes.push(ResourceChange {
             resource: stored.resource,
             value,
-        };
+        });
+        changes.push(provenance);
         Ok(self
             .store
             .commit_changes(&PreparedChangeSet {
                 command_id: command.command_id.clone(),
                 fingerprint: fingerprint.to_owned(),
                 read_set: ReadSet::new(reads)?,
-                changes: vec![decided, provenance],
+                changes,
                 result,
                 time: now() as i64,
             })?

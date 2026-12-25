@@ -15,6 +15,12 @@ const PAGE: usize = 100;
 /// passed, so an idle project is not woken by the observer's own commits.
 const CHECKPOINT: u64 = 500;
 const CURSOR: &str = "improvement-watch";
+const FAILED: &str = "improvement-watch-failed";
+/// How often a page of events is tried before it is named as missed and passed over.
+const PAGE_TRIES: u64 = 5;
+/// Pages read before one archive pass. A long backlog is read over several passes, and
+/// nothing is archived before the observer has caught up.
+const ARCHIVE_PAGES: usize = 50;
 /// Records a signal can come from. Everything else an event names is not even decoded.
 const FACTS: [&str; 8] = [
     "workflow_controller",
@@ -55,7 +61,7 @@ type Fact = ConfigurationRecord;
 /// Provider polls and captured conversations are most of the log and never a signal.
 fn relevant(key: &ResourceKey) -> bool {
     match key.kind.as_str() {
-        "workflow_step" | "conversation_event" => true,
+        "workflow_step" | "workflow_header" | "conversation_event" => true,
         "governance" => {
             [
                 "platform-call-",
@@ -68,6 +74,30 @@ fn relevant(key: &ResourceKey) -> bool {
                 || (key.id.len() == 36 && !key.id.contains(':'))
         }
         _ => false,
+    }
+}
+
+/// What one page of the event log told.
+struct Seen {
+    signals: Vec<Signal>,
+    uses: Vec<Use>,
+    /// Step executions that speak against the lessons they were offered.
+    hurt: BTreeSet<Id>,
+    /// Whether a run came to its end, which is when the others can be judged.
+    ended: bool,
+    /// Records that could not be read. The rest of the page still counts.
+    missed: Vec<Value>,
+}
+
+/// Keeps what can be read. A conflict passes, so the whole page is read again instead.
+fn readable<T>(result: Result<T>, record: &str, missed: &mut Vec<Value>) -> Result<Option<T>> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(error) if error.retryable_conflict() => Err(error),
+        Err(error) => {
+            missed.push(json!({"record":record,"code":error.code}));
+            Ok(None)
+        }
     }
 }
 
@@ -92,44 +122,69 @@ impl Engine {
 
     /// One bounded step of the observer. It reports its own trouble and never the caller's.
     pub(crate) fn drive_improvement_observer(&self) {
-        if let Err(error) = self.observe_page()
+        if let Err(error) = self.observe_or_pass()
             && !error.retryable_conflict()
         {
             eprintln!("improvement observer: {} {}", error.code, error.message);
         }
     }
 
-    /// Finished work is about to leave the store. Read it first; if that is not possible, say
-    /// which events were missed and let the archive go on.
-    pub fn observe_before_archive(&self) {
-        loop {
-            match self.observe_page() {
+    /// Finished work is about to leave the store, so it is read first. Returns whether the
+    /// observer has caught up: until then the archive has to wait for the next pass.
+    pub fn observe_before_archive(&self) -> bool {
+        for _ in 0..ARCHIVE_PAGES {
+            match self.observe_or_pass() {
                 Ok(true) => continue,
-                Ok(false) => return,
-                Err(error) if error.retryable_conflict() => return,
+                Ok(false) => return true,
                 Err(error) => {
-                    eprintln!("improvement observer: {} {}", error.code, error.message);
-                    if let Err(error) = self.skip_unreadable(&error.code) {
+                    if !error.retryable_conflict() {
                         eprintln!("improvement observer: {} {}", error.code, error.message);
                     }
-                    return;
+                    return false;
                 }
             }
         }
+        false
     }
 
-    fn skip_unreadable(&self, code: &str) -> Result<()> {
+    /// Reads one page. One that fails again and again is recorded as missed and passed over,
+    /// so a broken record costs that page and never everything after it.
+    fn observe_or_pass(&self) -> Result<bool> {
+        let error = match self.observe_page() {
+            Err(error) if !error.retryable_conflict() => error,
+            result => return result,
+        };
         let Some(project) = self.store.project_id() else {
-            return Ok(());
+            return Err(error);
         };
         let (watch, from) = self.observer_cursor(&project)?;
-        let to = self.store.event_cursor()?;
+        let tries = {
+            let mut cursors = self.runtime_callback_cursors.lock();
+            let before = cursors
+                .get(FAILED)
+                .and_then(|kept| kept.split_once(':'))
+                .filter(|(at, _)| *at == from.to_string())
+                .and_then(|(_, count)| count.parse::<u64>().ok())
+                .unwrap_or(0);
+            cursors.insert(FAILED.into(), format!("{from}:{}", before + 1));
+            before + 1
+        };
+        if tries < PAGE_TRIES {
+            return Err(error);
+        }
+        eprintln!("improvement observer: {} {}", error.code, error.message);
+        let to = match self.store.events_after(from, PAGE) {
+            Ok(events) => events.last().map_or(from, |event| event.id),
+            Err(_) => self.store.event_cursor()?,
+        };
         let mut pass = Pass {
             reads: vec![],
             changes: vec![],
         };
-        self.move_cursor(&project, &watch, to, Some((from, code)), &mut pass)?;
-        self.commit_pass(&project, from, to, pass)
+        let missed = vec![json!({"after":from,"to":to,"code":error.code})];
+        self.move_cursor(&project, &watch, to, missed, &mut pass)?;
+        self.commit_pass(&project, from, to, pass)?;
+        Ok(true)
     }
 
     fn observer_cursor(&self, project: &str) -> Result<(ResourceSnapshot, u64)> {
@@ -156,7 +211,7 @@ impl Engine {
         project: &str,
         watch: &ResourceSnapshot,
         to: u64,
-        missed: Option<(u64, &str)>,
+        missed: Vec<Value>,
         pass: &mut Pass,
     ) -> Result<()> {
         let mut data = match &watch.value {
@@ -164,8 +219,13 @@ impl Engine {
             None => json!({"cursor":0,"missed":[]}),
         };
         data["cursor"] = json!(to);
-        if let (Some((from, code)), Some(list)) = (missed, data["missed"].as_array_mut()) {
-            list.push(json!({"after":from,"to":to,"code":code}));
+        if let Some(list) = data["missed"].as_array_mut() {
+            // A broken record is named again by every event that touches it.
+            for entry in missed {
+                if !list.contains(&entry) {
+                    list.push(entry);
+                }
+            }
         }
         let mut row = local(
             WATCH,
@@ -214,8 +274,17 @@ impl Engine {
             reads: vec![],
             changes: vec![],
         };
-        let signals = self.page_signals(&events)?;
-        self.admit_signals(&project, signals, &mut pass)?;
+        let Seen {
+            signals,
+            uses,
+            hurt,
+            ended,
+            missed,
+        } = self.page_signals(&events)?;
+        if ended || !hurt.is_empty() {
+            self.judge_lesson_uses(&project, &hurt)?;
+        }
+        self.admit_signals(&project, signals, uses, &mut pass)?;
         let saved = watch
             .value
             .as_ref()
@@ -223,8 +292,9 @@ impl Engine {
             .transpose()?
             .and_then(|row| row.data["cursor"].as_u64())
             .unwrap_or(0);
-        if !pass.changes.is_empty() || to.saturating_sub(saved) >= CHECKPOINT {
-            self.move_cursor(&project, &watch, to, None, &mut pass)?;
+        if !pass.changes.is_empty() || !missed.is_empty() || to.saturating_sub(saved) >= CHECKPOINT
+        {
+            self.move_cursor(&project, &watch, to, missed, &mut pass)?;
             self.commit_pass(&project, from, to, pass)?;
         }
         self.runtime_callback_cursors
@@ -233,15 +303,17 @@ impl Engine {
         Ok(true)
     }
 
-    fn page_signals(&self, events: &[Event]) -> Result<Vec<Signal>> {
+    fn page_signals(&self, events: &[Event]) -> Result<Seen> {
         let mut seen = HashSet::new();
         let mut keys = vec![];
+        let mut changed = BTreeMap::new();
         for event in events.iter().filter(|e| e.kind == "resource.changed") {
             let Ok(versions) = serde_json::from_str::<Vec<ResourceVersion>>(&event.detail) else {
                 continue;
             };
             for version in versions {
                 let key = version.resource;
+                changed.insert(key.id.clone(), event.time);
                 if relevant(&key) && seen.insert((key.kind.clone(), key.id.clone())) {
                     keys.push(key);
                 }
@@ -251,6 +323,10 @@ impl Engine {
         let mut facts = vec![];
         let mut found = vec![];
         let mut steps = vec![];
+        let mut uses = vec![];
+        let mut hurt = BTreeSet::new();
+        let mut ended = false;
+        let mut missed = vec![];
         let from = |signal: Signal, source: &ResourceKey| Signal {
             source: Some(source.clone()),
             ..signal
@@ -259,14 +335,27 @@ impl Engine {
             let Some(value) = &row.value else { continue };
             match row.resource.kind.as_str() {
                 "workflow_step" => steps.push((row.resource.clone(), value.clone())),
+                "workflow_header" => {
+                    ended |= matches!(value["status"].as_str(), Some("completed" | "cancelled"));
+                }
                 "conversation_event" => {
-                    found.extend(tool_result(value).map(|signal| from(signal, &row.resource)));
+                    if let Some(signal) = tool_result(value) {
+                        let turn = value["turn_id"].as_str().unwrap_or_default();
+                        let run = readable(self.turn_run(turn), &row.resource.id, &mut missed)?;
+                        found.push(Signal {
+                            instance_id: run.flatten(),
+                            ..from(signal, &row.resource)
+                        });
+                    }
                 }
                 _ if value["type"]
                     .as_str()
                     .is_some_and(|kind| FACTS.contains(&kind)) =>
                 {
-                    let fact = restored(self, &row)?;
+                    let Some(fact) = readable(restored(self, &row), &row.resource.id, &mut missed)?
+                    else {
+                        continue;
+                    };
                     if fact.r#type == "workflow_execution_history" {
                         steps.push((row.resource.clone(), fact.data.clone()));
                     }
@@ -279,15 +368,79 @@ impl Engine {
             if let (Some(id), Some(key)) = (value["id"].as_str(), value["step"].as_str()) {
                 page.steps.insert(id.into(), key.into());
             }
-            found.extend(step(value).map(|signal| from(signal, source)));
-            let again = redone(value, |output| self.sealed_digest(output))?;
+            let failed = step(value);
+            hurt.extend(
+                failed
+                    .as_ref()
+                    .and_then(|signal| learn::hurt(signal, value)),
+            );
+            found.extend(failed.map(|signal| from(signal, source)));
+            uses.extend(step_done(value));
+            let again = redone(value, |output| self.sealed_digest(output));
+            let again = readable(again, &source.id, &mut missed)?.flatten();
             found.extend(again.map(|signal| from(signal, source)));
         }
         for (source, fact) in &facts {
-            let signals = record_signals(fact, &page);
+            let mut signals = record_signals(fact, &page);
+            // A manager's record keeps the time it was created. It stalled when it changed.
+            for signal in &mut signals {
+                if let (SignalKind::Stalled, Some(at)) = (signal.kind, changed.get(&source.id)) {
+                    signal.at = *at;
+                }
+            }
+            uses.extend(call_answered(fact));
+            hurt.extend(
+                signals
+                    .iter()
+                    .filter_map(|signal| learn::hurt(signal, &fact.data)),
+            );
             found.extend(signals.into_iter().map(|signal| from(signal, source)));
         }
-        Ok(found)
+        Ok(Seen {
+            signals: found,
+            uses,
+            hurt,
+            ended,
+            missed,
+        })
+    }
+
+    /// The step execution a turn worked on. `None` for a manager's or a person's turn.
+    pub(super) fn turn_execution(&self, turn: &str) -> Result<Option<Id>> {
+        let row = one(self.store.as_ref(), "turn", turn)?;
+        Ok(row
+            .value
+            .as_ref()
+            .and_then(|value| value["client_message_id"].as_str())
+            .filter(|client| !client.starts_with("controller:"))
+            .and_then(|client| client.rsplit_once(':'))
+            .map(|(execution, _)| execution.to_owned()))
+    }
+
+    /// The run a turn belongs to, whether a step or the manager took it.
+    fn turn_run(&self, turn: &str) -> Result<Option<Id>> {
+        if let Some(execution) = self.turn_execution(turn)? {
+            let step = self.executed_step(&execution)?;
+            return Ok(
+                step.and_then(|step| step["workflow_instance_id"].as_str().map(str::to_owned))
+            );
+        }
+        let row = one(self.store.as_ref(), "turn", turn)?;
+        let controller = row
+            .value
+            .as_ref()
+            .and_then(|value| value["client_message_id"].as_str())
+            .and_then(|client| client.strip_prefix("controller:"))
+            .and_then(|rest| rest.split(':').next());
+        let Some(controller) = controller else {
+            return Ok(None);
+        };
+        let row = one(self.store.as_ref(), "governance", controller)?;
+        if row.value.is_none() {
+            return Ok(None);
+        }
+        let data = restored(self, &row)?.data;
+        Ok(data["root_instance_id"].as_str().map(str::to_owned))
     }
 
     fn sealed_digest(&self, output: &str) -> Result<Option<String>> {
@@ -302,7 +455,15 @@ impl Engine {
     /// Whether a signal belongs to business work. A run RSI started itself must not start
     /// another one, and only a silent run counts an operator's command as a trouble.
     fn is_business(&self, signal: &Signal) -> Result<bool> {
-        let mut next = signal.instance_id.clone();
+        Ok(match self.business_run(&signal.instance_id)? {
+            Some(silent) => silent || signal.kind != SignalKind::OperatorSteppedIn,
+            None => false,
+        })
+    }
+
+    /// `None` for a run RSI started itself, otherwise whether the run is silent.
+    fn business_run(&self, instance: &Option<Id>) -> Result<Option<bool>> {
+        let mut next = instance.clone();
         let mut silent = false;
         let mut seen = BTreeSet::new();
         while let Some(id) = next.take().filter(|id| seen.insert(id.clone())) {
@@ -315,15 +476,21 @@ impl Engine {
                 .iter()
                 .any(|key| run.refs.contains_key(*key))
             {
-                return Ok(false);
+                return Ok(None);
             }
             silent |= run.data["approval_grant"]["mode"] == "silent";
             next = run.data["root_instance_id"].as_str().map(str::to_owned);
         }
-        Ok(silent || signal.kind != SignalKind::OperatorSteppedIn)
+        Ok(Some(silent))
     }
 
-    fn admit_signals(&self, project: &str, signals: Vec<Signal>, pass: &mut Pass) -> Result<()> {
+    fn admit_signals(
+        &self,
+        project: &str,
+        signals: Vec<Signal>,
+        uses: Vec<Use>,
+        pass: &mut Pass,
+    ) -> Result<()> {
         let mut findings: BTreeMap<Id, (ResourceSnapshot, Value)> = BTreeMap::new();
         let mut taken = BTreeSet::new();
         for signal in signals {
@@ -355,6 +522,7 @@ impl Engine {
             data["latest"] = json!(id);
             data["first"] = json!(data["first"].as_u64().unwrap_or(signal.at).min(signal.at));
             data["last"] = json!(data["last"].as_u64().unwrap_or(signal.at).max(signal.at));
+            repair::recurred(data, signal.at);
             if data["judged"].is_null()
                 && data["status"]
                     .as_str()
@@ -365,6 +533,7 @@ impl Engine {
             let row = local(SIGNAL, project, id, "问题信号", value, true);
             self.insert_fact(&row, pass)?;
         }
+        self.count_uses(&uses, &mut findings)?;
         for (key, (stored, data)) in findings {
             let mut row = local(FINDING, project, key, "发现的问题", data, false);
             row.revision = stored.revision + 1;
@@ -375,6 +544,50 @@ impl Engine {
             });
         }
         Ok(())
+    }
+
+    /// A finding whose repair is in use counts how often its place works without the trouble.
+    fn count_uses(
+        &self,
+        uses: &[Use],
+        findings: &mut BTreeMap<Id, (ResourceSnapshot, Value)>,
+    ) -> Result<()> {
+        if uses.is_empty() {
+            return Ok(());
+        }
+        for id in self.finding_ids("watching")? {
+            if findings.contains_key(&id) {
+                continue;
+            }
+            let row = one(self.store.as_ref(), "governance", &id)?;
+            let mut data = restored(self, &row)?.data;
+            let mut at = vec![];
+            for used in uses.iter().filter(|used| data["place"] == used.place) {
+                if self.business_run(&used.instance_id)?.is_some() {
+                    at.push(used.at);
+                }
+            }
+            if repair::worked(&mut data, &at) {
+                findings.insert(id, (row, data));
+            }
+        }
+        Ok(())
+    }
+
+    /// Every finding of one status. There is one per cause, so they stay few.
+    pub(super) fn finding_ids(&self, status: &str) -> Result<Vec<Id>> {
+        let mut all = vec![];
+        let mut after: Option<Id> = None;
+        loop {
+            let page = self
+                .store
+                .runtime_record_page(FINDING, status, after.as_deref())?;
+            all.extend(page.ids);
+            after = page.next_after;
+            if after.is_none() {
+                return Ok(all);
+            }
+        }
     }
 
     fn insert_fact(&self, row: &Fact, pass: &mut Pass) -> Result<()> {
@@ -475,7 +688,14 @@ impl Engine {
             json!({"id":id,"revision":revision,"data":data,"evidence":evidence,"next_after":more});
         if after.is_none() {
             // Exactly what a diagnosis is given, so a person can judge from the same facts.
-            view["bundle"] = self.finding_evidence(project, &view["data"])?;
+            let bundle = self.finding_evidence(project, &view["data"])?;
+            if let Some(issue) = self.finding_issue(project, &id, &view["data"], &bundle)? {
+                view["repair"] = issue;
+            }
+            if let Some(draft) = self.lesson_draft(project, &view["data"])? {
+                view["lesson"] = draft;
+            }
+            view["bundle"] = bundle;
         }
         Ok(view)
     }

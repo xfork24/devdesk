@@ -626,3 +626,240 @@ test("发现的问题：新项目已在观察，列表给出归类和证据，�
     },
   });
 });
+
+test("转交修复：人核对脱敏内容并选定接收策略，上线后观察，再次出现时说明没有根治", async ({
+  page,
+  kernel,
+}) => {
+  const project = await create(kernel, "发现方");
+  const owner = await create(kernel, "源码方");
+  const id = "improvement_finding:" + "c".repeat(64);
+  const digest = "d".repeat(64);
+  const issue = { schema_version: 1, place: "tool:spec.lint", cause: "缺说明" };
+  const data: Record<string, unknown> = {
+    signal: "call_refused",
+    place: "tool:spec.lint",
+    form: "缺少底稿",
+    count: 4,
+    first: 1764547200000,
+    last: 1764550800000,
+    status: "classified",
+    category: "platform",
+    disposition: "repair",
+    cause: "拒绝时没有说明如何获得底稿",
+    judged: { by: "diagnosis" },
+  };
+  const sent: Record<string, unknown>[] = [];
+  await page.route("**/rpc", async (route) => {
+    const call = route.request().postDataJSON();
+    const params = call.params || {};
+    if (![project, owner].includes(params.project_id)) return route.fallback();
+    const reply = (result: object) =>
+      route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
+    if (call.method === "workflow.improvement.experience") {
+      sent.push(params);
+      if (params.payload.repair)
+        return reply({ request_id: "workflow_improvement_request:9" });
+      const step = params.payload.finding;
+      if (step.action === "hand_over") {
+        data.status = "repairing";
+        data.repair = { round: 1, ...step };
+      } else {
+        data.status = "watching";
+        data.repair = {
+          ...(data.repair as object),
+          version: step.version,
+          deployed_at: 1764560000000,
+          clean: 2,
+        };
+      }
+      return reply({ id, revision: 2 });
+    }
+    if (call.method !== "query.workflow_improvement") return route.fallback();
+    if (params.view === "policies")
+      return reply({
+        items:
+          params.project_id === owner
+            ? [
+                {
+                  policy_id: "repairs",
+                  revision: 3,
+                  enabled: true,
+                  matching: { sources: ["finding"] },
+                },
+                {
+                  policy_id: "failures",
+                  revision: 1,
+                  enabled: true,
+                  matching: { sources: ["workflow_failure"] },
+                },
+              ]
+            : [],
+      });
+    if (params.view === "finding")
+      return reply({
+        id,
+        revision: 1,
+        evidence: [],
+        repair: { issue, digest },
+      });
+    if (params.view !== "findings") return route.fallback();
+    const items =
+      params.status === data.status ? [{ id, revision: 1, data }] : [];
+    return reply({ observing: true, items });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const panel = await settings(page, project);
+  const list = panel.getByRole("region", { name: "发现的问题" });
+  const status = list.getByLabel("状态");
+  await status.selectOption("classified");
+  await list.getByText("转交修复", { exact: true }).click();
+  await expect(list).toContainText("该项目没有启用接收问题的源码交付策略");
+  const confirm = list.getByRole("button", { name: "确认转交" });
+  await expect(confirm).toBeDisabled();
+  await list.getByLabel("持有源码的项目").fill(owner);
+  await list.getByLabel("持有源码的项目").blur();
+  const policy = list.getByLabel("接收策略");
+  await expect(policy.locator("option")).toHaveText(["repairs · 版本 3"]);
+  await list.getByText("核对转交内容").click();
+  await expect(list).toContainText('"cause": "缺说明"');
+  expect(
+    await panel.evaluate(
+      (element) => element.scrollWidth <= element.clientWidth + 1,
+    ),
+  ).toBe(true);
+  expect(sent).toEqual([]);
+  await confirm.click();
+  await expect(list).toContainText("没有这类问题");
+  expect(sent[0]).toMatchObject({
+    project_id: owner,
+    target: "repairs",
+    expected_revision: 3,
+    payload: { repair: { issue, digest } },
+  });
+  expect(sent[1]).toMatchObject({
+    project_id: project,
+    target: id,
+    payload: {
+      finding: {
+        action: "hand_over",
+        project_id: owner,
+        request_id: "workflow_improvement_request:9",
+        digest,
+      },
+    },
+  });
+  await status.selectOption("repairing");
+  await list.getByLabel("修复所在的版本或提交").fill("abc123");
+  await list.getByRole("button", { name: "已上线，开始观察" }).click();
+  await expect(list).toContainText("没有这类问题");
+  await status.selectOption("watching");
+  await expect(list).toContainText("之后正常 2 次");
+  data.repairs = [{ round: 1, version: "abc123", recurred_at: 1764570000000 }];
+  data.status = "classified";
+  delete data.repair;
+  await status.selectOption("classified");
+  await expect(list).toContainText("第 1 次修复（abc123）没有根治");
+});
+
+test("经验教训：草稿由人改写后才启用，列表显示用后的好坏并可停用", async ({
+  page,
+  kernel,
+}) => {
+  const project = await create(kernel, "经验教训");
+  const id = "improvement_finding:" + "e".repeat(64);
+  const sent: Record<string, unknown>[] = [];
+  const lessons: Record<string, unknown>[] = [];
+  let status = "classified";
+  await page.route("**/rpc", async (route) => {
+    const call = route.request().postDataJSON();
+    const params = call.params || {};
+    if (params.project_id !== project) return route.fallback();
+    const reply = (result: object) =>
+      route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
+    if (call.method === "workflow.improvement.experience") {
+      sent.push(params);
+      if (params.payload.finding) {
+        status = "watching";
+        lessons.push({
+          id: "lesson-1",
+          revision: 1,
+          data: { ...params.payload.finding, status: "active" },
+          stats: { used: 5, helpful: 2, harmful: 3 },
+        });
+      } else
+        lessons[0].data = {
+          ...(lessons[0].data as object),
+          status: "suspended",
+        };
+      return reply({ revision: 2 });
+    }
+    if (call.method !== "query.workflow_improvement") return route.fallback();
+    if (params.view === "lessons") return reply({ items: lessons });
+    if (params.view === "replay")
+      return reply({
+        replayable: false,
+        reason: "这一步要读写工作区，冻结输入不足以还原当时的环境",
+      });
+    if (params.view === "finding")
+      return reply({
+        id,
+        revision: 1,
+        evidence: [],
+        lesson: { agent_ref: "engineer:3", title: "漏填", lesson: "补齐字段" },
+      });
+    if (params.view !== "findings") return route.fallback();
+    const data = {
+      signal: "rework",
+      place: "step:implement",
+      form: "rework · E3",
+      count: 2,
+      status,
+      category: "agent",
+      disposition: "repair",
+      cause: "漏填字段",
+      judged: { by: "operator" },
+    };
+    const items = params.status === status ? [{ id, revision: 1, data }] : [];
+    return reply({ observing: true, items });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const panel = await settings(page, project);
+  const list = panel.getByRole("region", { name: "发现的问题" });
+  const kept = panel.getByRole("region", { name: "经验教训" });
+  await expect(kept).toContainText("还没有经人确认的经验教训");
+  await list.getByLabel("状态").selectOption("classified");
+  await expect(list.getByText("转交修复", { exact: true })).toHaveCount(0);
+  await list.getByText("只重放这一步", { exact: true }).click();
+  await expect(list).toContainText("不能重放：这一步要读写工作区");
+  await list.getByText("形成经验教训", { exact: true }).click();
+  await list.locator("textarea[name=lesson]").fill("提交前逐项核对必填字段");
+  expect(sent).toEqual([]);
+  await list.getByRole("button", { name: "确认启用" }).click();
+  await expect(list).toContainText("没有这类问题");
+  expect(sent[0]).toMatchObject({
+    target: id,
+    payload: {
+      finding: {
+        action: "learn",
+        title: "漏填",
+        lesson: "提交前逐项核对必填字段",
+      },
+    },
+  });
+  await page.reload();
+  await page.getByLabel("项目范围", { exact: true }).selectOption(project);
+  await expect(kept).toContainText("用过 5 次，有用 2，有害 3");
+  expect(
+    await panel.evaluate(
+      (element) => element.scrollWidth <= element.clientWidth + 1,
+    ),
+  ).toBe(true);
+  await kept.getByRole("button", { name: "停用" }).click();
+  await expect(kept).toContainText("已停用");
+  expect(sent[1]).toMatchObject({
+    target: "lesson-1",
+    expected_revision: 1,
+    payload: { lesson: "suspend" },
+  });
+});

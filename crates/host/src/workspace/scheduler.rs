@@ -243,9 +243,10 @@ impl Workspace {
                         let history = engine.scheduling_hints().and_then(|hints| {
                             if hints.pending {
                                 Ok(())
-                            } else {
-                                engine.observe_before_archive();
+                            } else if engine.observe_before_archive() {
                                 engine.store.maintain_terminal_history()
+                            } else {
+                                Ok(())
                             }
                         });
                         catalog.and(history)?;

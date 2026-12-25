@@ -19,6 +19,7 @@ mod driving;
 pub(crate) use driving::diagnosis::receive_answer;
 mod evidence;
 pub(crate) mod experience;
+mod learn;
 #[path = "matching.rs"]
 mod matching;
 mod observer;
@@ -27,6 +28,8 @@ mod personal;
 mod platform;
 #[path = "release.rs"]
 mod release;
+mod repair;
+mod replay;
 mod sharing;
 mod signals;
 #[path = "skill.rs"]
@@ -225,10 +228,15 @@ impl ImprovementPolicy {
             return grant.validate(self, catalog, scope);
         }
         require(
-            !self.failure_code.is_empty()
-                && base.data["steps"]
-                    .as_array()
-                    .is_some_and(|steps| steps.iter().any(|step| step["key"] == self.failure_step)),
+            !self.matching.accepts_findings() || self.platform.is_some(),
+            "只有源码交付策略可以接收转交的问题",
+        )?;
+        require(
+            self.matching.only_findings()
+                || !self.failure_code.is_empty()
+                    && base.data["steps"].as_array().is_some_and(|steps| {
+                        steps.iter().any(|step| step["key"] == self.failure_step)
+                    }),
             "改进策略必须绑定确切的基线步骤和失败代码",
         )?;
         require(
@@ -764,6 +772,12 @@ impl Engine {
         }
         if params["view"] == "methods" {
             return self.method_directory(&project, &text(params, "id")?);
+        }
+        if params["view"] == "replay" {
+            return self.replay_view(&project, &text(params, "id")?);
+        }
+        if params["view"] == "lessons" {
+            return self.lesson_view(&project);
         }
         if params["view"] == "experience" {
             return self.rsi_experience_view(&project, params);
