@@ -801,10 +801,25 @@ fn snapshots_keep_source_and_evidence_ignore_runtime_dependencies_and_bound_larg
     assert!(git(path, &["ls-tree", "-r", "--name-only", &large]).contains("intentional-asset.bin"));
     assert_eq!(git(path, &["rev-parse", "HEAD"]), large);
     assert!(git(path, &["diff", "--cached", "--name-only"]).is_empty());
+    fs::write(path.join("selected[1].txt"), "submitted").unwrap();
+    fs::write(path.join("other.txt"), "local").unwrap();
+    let selected = adapter
+        .snapshot_worktree_scoped(&context, &large, &id(), &["selected[1].txt".into()], &[])
+        .unwrap();
+    assert_eq!(
+        git(path, &["diff", "--name-only", &large, &selected]),
+        "selected[1].txt"
+    );
+    assert_eq!(fs::read_to_string(path.join("other.txt")).unwrap(), "local");
+    assert_eq!(
+        git(path, &["ls-files", "--others", "--exclude-standard"]),
+        "other.txt"
+    );
+    fs::remove_file(path.join("other.txt")).unwrap();
     let declared = adapter
         .snapshot_worktree_scoped(
             &context,
-            &large,
+            &selected,
             &id(),
             &[".".into(), "intentional-asset.bin".into()],
             &[],

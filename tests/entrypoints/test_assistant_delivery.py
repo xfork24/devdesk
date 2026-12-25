@@ -255,6 +255,22 @@ class Handoff(unittest.TestCase):
                 ops.subprocess, "check_output", return_value=b""
             ) as docker:
                 self.assertEqual(ops.cancelled_export(db, project, recovery), op)
+                stop = job / "cancelled.json"
+                ops.exclusive(
+                    stop,
+                    {
+                        "operation_id": "other",
+                        "phase": "proved",
+                        "writer_revoked": True,
+                    },
+                )
+                with self.assertRaisesRegex(ValueError, "Unverified stop"):
+                    ops.cancelled_export(db, project, recovery)
+                ops.atomic(
+                    stop,
+                    {"operation_id": op, "phase": "proved", "writer_revoked": True},
+                )
+                self.assertEqual(ops.cancelled_export(db, project, recovery), op)
                 docker.return_value = b"exists"
                 with self.assertRaisesRegex(ValueError, "container"):
                     ops.cancelled_export(db, project, recovery)

@@ -323,6 +323,16 @@ def cancelled_export(db, project, recovery):
             and digest(source) == recovery[name],
             "Changed incident evidence",
         )
+    stop = job / "cancelled.json"
+    if os.path.lexists(stop):
+        require(stop.is_file() and not stop.is_symlink(), "Invalid stop evidence")
+        proof = read(stop)
+        require(
+            proof.get("operation_id") == op
+            and proof.get("phase") == "proved"
+            and proof.get("writer_revoked") is True,
+            "Unverified stop",
+        )
     require(
         read(job / "job.json")["start_dispatched"] is False
         and read(job / "export-intent.json")["project_id"] == project.name
@@ -333,7 +343,6 @@ def cancelled_export(db, project, recovery):
                 "work",
                 "state",
                 "reporter.mjs",
-                "cancelled.json",
                 "export-receipt.json",
             )
         ),

@@ -57,43 +57,6 @@ pub(super) struct Plan {
     deadline: Instant,
 }
 impl Plan {
-    fn check_paths(&self, dir: &Path, partial: bool) -> Result<()> {
-        let mut expected = BTreeSet::new();
-        for entry in &self.entries {
-            let file = dir.join(&entry.path);
-            for path in file.ancestors().take_while(|p| *p != dir) {
-                if !expected.insert(path.to_owned()) {
-                    break;
-                }
-            }
-        }
-        let mut pending = vec![dir.to_owned()];
-        while let Some(parent) = pending.pop() {
-            self.remaining()?;
-            for file in fs::read_dir(parent).map_err(storage)? {
-                let file = file.map_err(storage)?;
-                let kind = file.file_type().map_err(storage)?;
-                let listed = expected.remove(&file.path());
-                // Finder writes metadata even inside existing staged directories.
-                // Never exempt a tracked entry, link, directory or any other name.
-                if !listed && kind.is_file() && file.file_name() == ".DS_Store" {
-                    continue;
-                }
-                if !listed || !(kind.is_file() || kind.is_dir()) {
-                    let path = file.path();
-                    let relative = path.strip_prefix(dir).unwrap_or(&path);
-                    return Err(err(
-                        "blocked",
-                        format!("导出发生路径或类型漂移 {:?}", relative),
-                    ));
-                }
-                if kind.is_dir() {
-                    pending.push(file.path());
-                }
-            }
-        }
-        require(partial || expected.is_empty(), "导出存在缺失文件")
-    }
     fn remaining(&self) -> Result<Duration> {
         self.deadline
             .checked_duration_since(Instant::now())
@@ -338,7 +301,21 @@ impl CliGit {
     }
 
     fn verify_export(&self, repo: &Path, plan: &Plan, dir: &Path) -> Result<()> {
-        plan.check_paths(dir, false)?;
+        // Walk only ancestors of manifest entries. An unrelated directory, even
+        // one that is unreadable, cannot change a Git member's identity.
+        let mut checked = BTreeSet::new();
+        for entry in &plan.entries {
+            let mut parent = dir.to_owned();
+            for part in Path::new(&entry.path).parent().unwrap().components() {
+                parent.push(part);
+                if checked.insert(parent.clone()) {
+                    require(
+                        fs::symlink_metadata(&parent).map_err(storage)?.is_dir(),
+                        "导出文件的父目录类型发生变化",
+                    )?;
+                }
+            }
+        }
         let mut input = Vec::new();
         for entry in &plan.entries {
             let file = dir.join(&entry.path);
@@ -467,8 +444,7 @@ impl CliGit {
         let identity = configuration_hash(&request);
         let request = serde_json::to_vec(&request).map_err(storage)?;
         let intent = parent.join("export-intent.json");
-        // Keep partially written trees out of Finder's directory view. Never
-        // ignore extra files, including metadata, when verifying a Git export.
+        // A recovered stage never becomes the published tree.
         let stage = parent.join(".export-staging");
         let legacy = parent.join("export-staging");
         reject_symlink(&legacy)?;
@@ -514,8 +490,11 @@ impl CliGit {
             )?;
             if stage.exists() {
                 require(stage.is_dir(), "临时导出不是目录")?;
-                plan.check_paths(&stage, true)?;
-                fs::remove_dir_all(&stage).map_err(storage)?;
+                // Preserve an interrupted export as a whole. Do not inspect,
+                // delete or copy any incidental files into the new work tree.
+                let previous = parent.join(format!(".interrupted-export-{}", uuid::Uuid::new_v4()));
+                fs::rename(&stage, previous).map_err(storage)?;
+                sync_directory(parent)?;
             }
             fs::create_dir(&stage).map_err(storage)?;
             let batches = self.write_blobs(&repo, &plan, &stage)?;

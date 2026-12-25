@@ -555,12 +555,19 @@ impl ports::Tests for CommandTests {
         {
             return Ok(false);
         }
+        // Draining a Host may seal the cancellation even before first dispatch.
+        if let Some(stop) = Self::read(&job.join("cancelled.json"))?
+            && (stop["operation_id"] != r.operation_id
+                || stop["phase"] != "proved"
+                || stop["writer_revoked"] != true)
+        {
+            return Ok(false);
+        }
         for name in [
             "result.json",
             "work",
             "state",
             "reporter.mjs",
-            "cancelled.json",
             "export-receipt.json",
         ] {
             match job.join(name).symlink_metadata() {

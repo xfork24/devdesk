@@ -93,7 +93,7 @@ fn row(app: &App, subject: &str) -> Result<Option<Value>> {
     row["route"] = json!("delivery");
     row["title"] = json!("DevDesk 正式研发与受控部署");
     row["contract"] = json!(
-        "input 仅含 title 和 initial_requirement 两个非空字符串。按项目已保存的配置创建一项正式工作并立即启动。写明验收条件、原需求及适用的修改建议。不代为批准、合入或发布。按原操作号跟进。"
+        "input 仅含 title 和 initial_requirement 两个非空字符串。按项目已保存的配置创建一项正式工作并立即启动。写明验收条件、原需求及适用的修改建议。遵守本次授权的测试范围。不代为批准、合入或发布。按原操作号跟进。交付时据实列出改动原因、设计和实现、提交文件、针对性验收与结果、未完成的检查（包括全量测试）及待人工处理事项。"
     );
     row["authority"] = json!({"project":project,"configuration":g["configuration"],"standard":g["standard"],"workflow":g["workflow"],"destination":g["destination"],"mode":actual["data"]["orchestration"]["mode"],"target":g["target"],"expires":g["expires"]});
     Ok(Some(row))

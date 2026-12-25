@@ -1358,7 +1358,37 @@ impl CliGit {
             return Ok(commit);
         }
         require(self.oid(&path, "HEAD")? == expected, "源分支已改变")?;
-        self.output(&path, &["add", "--all", "--", "."])?;
+        // Stage only changed members of the frozen selection, including new
+        // files and deletions. Keep pre-staged paths subject to the checks below.
+        require(!allowed_paths.is_empty(), "提交范围不能为空")?;
+        let mut args = vec![
+            "--literal-pathspecs",
+            "ls-files",
+            "--modified",
+            "--deleted",
+            "--others",
+            "--exclude-standard",
+            "--deduplicate",
+            "-z",
+            "--",
+        ];
+        args.extend(allowed_paths.iter().map(String::as_str));
+        let files = self.git(&path, &args, None)?;
+        require(files.code == 0, "无法读取提交候选清单")?;
+        if !files.stdout.is_empty() {
+            let add = self.git(
+                &path,
+                &[
+                    "--literal-pathspecs",
+                    "add",
+                    "--all",
+                    "--pathspec-from-file=-",
+                    "--pathspec-file-nul",
+                ],
+                Some(files.stdout),
+            )?;
+            require(add.code == 0, "无法暂存选定的变更")?;
+        }
         let changed = self.git(
             &path,
             &[

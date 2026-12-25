@@ -169,6 +169,16 @@ fn export_never_dispatched_requires_positive_identity_and_no_worker() {
     )
     .unwrap();
     assert!(tests.verify_unstarted_export(&r).unwrap());
+    let stop = job.join("cancelled.json");
+    fs::write(&stop, "{}").unwrap();
+    assert!(!tests.verify_unstarted_export(&r).unwrap());
+    fs::write(
+        &stop,
+        serde_json::json!({"operation_id":r.operation_id,"phase":"proved","writer_revoked":true})
+            .to_string(),
+    )
+    .unwrap();
+    assert!(tests.verify_unstarted_export(&r).unwrap());
     metadata("wrong", false);
     assert!(!tests.verify_unstarted_export(&r).unwrap());
     metadata(&digest, true);

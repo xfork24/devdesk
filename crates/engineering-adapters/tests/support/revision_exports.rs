@@ -269,10 +269,14 @@ fn d04_partial_recovery_lost_receipt_foreign_stage_and_drift() {
     fs::remove_file(&receipt).unwrap();
     fs::remove_file(stage.join("tests/actual.test.mjs")).unwrap();
     fs::write(stage.join("foreign"), "unrelated").unwrap();
-    assert!(run().is_err());
-    assert!(stage.join("foreign").exists());
-    fs::remove_file(stage.join("foreign")).unwrap();
     run().unwrap();
+    assert!(!work.join("foreign").exists());
+    assert!(fs::read_dir(parent).unwrap().flatten().any(|p| {
+        p.file_name()
+            .to_string_lossy()
+            .starts_with(".interrupted-export-")
+            && p.path().join("foreign").is_file()
+    }));
     assert!(!stage.exists());
     let hidden = parent.join(".export-staging");
     fs::rename(&work, &hidden).unwrap();
@@ -291,16 +295,25 @@ fn d04_partial_recovery_lost_receipt_foreign_stage_and_drift() {
     assert_eq!(fs::read(&nested).unwrap(), b"metadata");
     fs::remove_file(&nested).unwrap();
     fs::create_dir(&nested).unwrap();
-    assert!(run().unwrap_err().message.contains(".DS_Store"));
+    run().unwrap();
     fs::remove_dir(&nested).unwrap();
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink(work.join("tests/actual.test.mjs"), &nested).unwrap();
-        assert!(run().unwrap_err().message.contains(".DS_Store"));
+        run().unwrap();
         fs::remove_file(&nested).unwrap();
     }
     run().unwrap();
     assert!(!hidden.exists());
+    #[cfg(unix)]
+    {
+        let contents = parent.join("saved-tests");
+        fs::rename(work.join("tests"), &contents).unwrap();
+        std::os::unix::fs::symlink(&contents, work.join("tests")).unwrap();
+        assert!(run().is_err());
+        fs::remove_file(work.join("tests")).unwrap();
+        fs::rename(contents, work.join("tests")).unwrap();
+    }
     let file = work.join("tests/actual.test.mjs");
     assert_eq!(fs::read(&file).unwrap(), b"alpha");
     fs::write(&file, "other").unwrap();
