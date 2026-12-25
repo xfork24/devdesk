@@ -2,11 +2,19 @@
 //! Queued turns, prepared intents, event cursors and waits for people are stored already,
 //! so they need no time here and simply go on after the restart.
 use super::*;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicUsize};
+
+pub(crate) struct ActiveWriter(Arc<AtomicUsize>);
+impl Drop for ActiveWriter {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
 
 #[derive(Default)]
 pub(super) struct Drain {
     requested: AtomicBool,
+    writers: Arc<AtomicUsize>,
 }
 
 /// An Agent issued this call from its turn and gets no further without the answer. Left for
@@ -29,9 +37,16 @@ fn a_drain_answers_the_calls_of_a_running_turn_and_starts_nothing_else() {
 }
 
 impl Workspace {
+    /// Reserve before checking admission. A concurrent drain either observes
+    /// this writer or prevents its work from starting.
+    pub(crate) fn enter_writer(&self) -> Option<ActiveWriter> {
+        let w = ActiveWriter(self.drain.writers.clone());
+        w.0.fetch_add(1, Ordering::SeqCst);
+        (!self.drain.requested.load(Ordering::SeqCst)).then_some(w)
+    }
     /// Starts or ends the drain. Returns whether that changed anything.
     pub(crate) fn set_draining(&self, draining: bool) -> bool {
-        let changed = self.drain.requested.swap(draining, Ordering::AcqRel) != draining;
+        let changed = self.drain.requested.swap(draining, Ordering::SeqCst) != draining;
         self.background.wake.notify.notify_one();
         changed
     }
@@ -69,7 +84,9 @@ impl Workspace {
             }
         }
         let draining = self.draining();
-        let idle = draining && running.is_empty() && !self.background.admitting()?;
-        Ok(json!({"draining":draining,"idle":idle,"running":running}))
+        let writers = self.drain.writers.load(Ordering::SeqCst);
+        let idle =
+            draining && writers == 0 && running.is_empty() && !self.background.admitting()?;
+        Ok(json!({"draining":draining,"idle":idle,"running":running,"active_writers":writers}))
     }
 }

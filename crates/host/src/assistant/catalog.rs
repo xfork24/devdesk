@@ -88,6 +88,7 @@ pub(super) fn rows(app: &App, operator: &str) -> Result<Vec<Value>> {
         );
         row["provider_revision"] = json!(hash(&models));
     }
+    delivery::register(app, operator, &mut rows);
     release::register(app, &mut rows, operator)?;
     rows.sort_by_key(|r| {
         (

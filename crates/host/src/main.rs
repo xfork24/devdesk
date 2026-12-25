@@ -155,6 +155,17 @@ async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) ->
         || path == "/capabilities"
         || path.starts_with("/materials/")
         || path.starts_with("/artifacts/");
+    let _writer = if request.method() != axum::http::Method::GET
+        && !matches!(path, "/drain" | "/session")
+        && let Ok(w) = app.workspace()
+    {
+        let Some(permit) = w.enter_writer() else {
+            return (StatusCode::SERVICE_UNAVAILABLE, "Host is draining").into_response();
+        };
+        Some(permit)
+    } else {
+        None
+    };
     let is_page = !protected
         && !rest
         && !sandbox_asset

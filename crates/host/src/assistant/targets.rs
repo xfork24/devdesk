@@ -168,6 +168,7 @@ pub(super) fn prepare(app: &App, c: &CapabilityCall<'_>, r: &Value, v: &mut Valu
             v["status"] = json!("awaiting_approval");
         }
         "release" | "source" => release::prepare(app, c.operator, r, v)?,
+        "delivery" => delivery::prepare(app, r, v)?,
         "drafts" => drafts::plan(app, r, v, &input["items"])?,
         _ => {
             return Err(err(
@@ -193,6 +194,7 @@ pub(super) fn execute(app: &App, c: &CapabilityCall<'_>, r: &Value, v: &Value) -
             Ok(output)
         }
         "source" | "release" => release::execute(app, c, r, v),
+        "delivery" => delivery::execute(app, c, r, v),
         "drafts" => drafts::create(app, c.operator, v),
         _ => Err(err("unsupported", "未授权执行")),
     }

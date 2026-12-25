@@ -971,7 +971,11 @@ fn a_drained_host_lets_running_turns_finish_and_leaves_the_queue_to_its_successo
     for _ in 0..4 {
         w.tick_fixture(|| false).unwrap();
     }
+    let writer = w.enter_writer().unwrap();
     assert!(w.set_draining(true));
+    assert!(w.enter_writer().is_none());
+    assert_eq!(w.drain_status().unwrap()["active_writers"], 1);
+    drop(writer);
     assert!(!w.set_draining(true), "a repeated request changes nothing");
     crate::test_runtime::queue_conversation(&engine, &project);
     for _ in 0..4 {

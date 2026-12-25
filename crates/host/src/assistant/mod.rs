@@ -1,5 +1,6 @@
 //! Operator-scoped discovery and durable invocations from a frozen discussion tool.
 mod catalog;
+mod delivery;
 mod drafts;
 mod release;
 mod targets;
@@ -31,7 +32,7 @@ fn receipt(v: &Value) -> Value {
         if v["drafts"].is_array() {
             out["drafts"] = v["drafts"].clone();
         }
-        if v["route"] == "release" {
+        if v["route"] == "release" || v["route"] == "delivery" {
             out["release"] = v["release"].clone();
         }
         if v["route"] == "drafts" {
@@ -72,6 +73,9 @@ fn view(app: &App, c: &CapabilityCall<'_>, v: &Value) -> Result<Value> {
     }
     if v["route"] == "release" {
         out["deployment"] = release::status(v)?;
+    }
+    if v["route"] == "delivery" {
+        delivery::observe(app, v, &mut out)?;
     }
     Ok(out)
 }
@@ -184,7 +188,10 @@ pub(crate) fn invoke(app: &App, c: CapabilityCall<'_>) -> Result<Value> {
             match targets::execute(app, &c, &row, &v) {
                 Ok(result) => {
                     v["result"] = result;
-                    v["status"] = json!(if row["route"] == "submit" || row["route"] == "release" {
+                    v["status"] = json!(if matches!(
+                        row["route"].as_str(),
+                        Some("submit" | "release" | "delivery")
+                    ) {
                         "accepted"
                     } else {
                         "completed"

@@ -81,21 +81,28 @@ async fn schedule(app: Arc<App>) {
             Duration::from_millis(devdesk_adapters::host_tuning::active().service_tick_ms as u64),
         )
         .await;
+        let Ok(w) = app.workspace() else { continue };
+        if w.draining() {
+            continue;
+        }
         let slots = service_concurrency();
         active.retain(|_, running| running.occupied());
         // Webhook deliveries run once a second, one pass at a time, apart from requests.
         if hooks.as_ref().is_none_or(|h| h.is_finished())
             && hooks_at.elapsed() >= Duration::from_secs(1)
         {
+            let Some(permit) = w.enter_writer() else {
+                continue;
+            };
             hooks_at = std::time::Instant::now();
             let a = app.clone();
             hooks = Some(tokio::task::spawn_blocking(move || {
+                let _permit = permit;
                 if let Err(e) = webhooks::run(&a) {
                     eprintln!("webhook delivery: {} {}", e.code, e.message);
                 }
             }));
         }
-        let Ok(w) = app.workspace() else { continue };
         if !std::path::Path::new(&w.global.root())
             .join("domain-services.sqlite3")
             .exists()
@@ -120,11 +127,15 @@ async fn schedule(app: Arc<App>) {
             }
         };
         for (digest, id) in ready.into_iter().take(slots - active.len()) {
+            let Some(permit) = w.enter_writer() else {
+                break;
+            };
             last_package = digest;
             let stop = Arc::new(AtomicBool::new(false));
             let freed = Arc::new(AtomicBool::new(false));
             let (a, s, f, key) = (app.clone(), stop.clone(), freed.clone(), id.clone());
             let task = tokio::task::spawn_blocking(move || {
+                let _permit = permit;
                 if let Err(e) = run(&a, &key, s) {
                     eprintln!("service scheduler: {} {key}: {}", e.code, e.message);
                     note_fault(&a, &key, &e);
