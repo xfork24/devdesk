@@ -722,6 +722,12 @@ impl Workspace {
         }
         self.configuration.recover_configuration_transfers(&e)?;
         self.sync_configuration(&e)?;
+        if mode != ProjectOpen::Create {
+            // The observer reports its own trouble and never keeps a project closed.
+            if let Err(error) = e.begin_observing() {
+                eprintln!("improvement observer: {} {}", error.code, error.message);
+            }
+        }
         e.bootstrap()?;
         e.initialize_permission_bindings(|state| {
             permission_profiles::refresh_active_bindings(state, &Scope::project(id))

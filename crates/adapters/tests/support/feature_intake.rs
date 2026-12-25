@@ -53,7 +53,9 @@ impl ports::DomainReader for Catalog {
         workflow: &str,
     ) -> Result<Option<DomainWorkflowBinding>> {
         assert_eq!(kind, FEATURE);
-        assert_eq!(workflow, default_delivery());
+        if workflow != default_delivery() {
+            return Ok(None);
+        }
         Ok(Some(DomainWorkflowBinding {
             digest: "fixture-digest".into(),
             owner_type: FEATURE.into(),
@@ -645,4 +647,125 @@ fn an_accepted_finding_starts_one_repair_under_the_chosen_policy() {
             .contains("生产方和检查方")
     );
     assert!(origin["requirements"].to_string().contains("不合并"));
+}
+
+/// Nobody names a revision: the policy comes from what the project already uses, and it is
+/// offered again when the project changes what it uses.
+#[test]
+fn a_project_that_delivers_source_can_receive_findings_without_a_hand_written_policy() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    e.domain_reader = Some(Arc::new(Catalog));
+    let project = cmd(&e, "project.create", None, json!({"title":"平台源码"})).unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let read = || {
+        let args = json!({"project_id":project,"view":"receiver"});
+        e.query("query.workflow_improvement", &args, 0).unwrap()
+    };
+    let before = read();
+    assert_eq!(before["ready"], false);
+    assert_eq!(before["reason"], "请先保存项目的工作流选择");
+    assert!(before["policy"].is_null());
+
+    let select = |workflow: &str| {
+        let defaults = runtime::software_package_sources().1.clone();
+        cmd(
+            &e,
+            "project.configuration.update",
+            Some(&project),
+            json!({"workflow_ref":workflow,
+                "role_agent_bindings":defaults["role_agent_bindings"],
+                "harness_permission_ref":defaults["harness_permission_ref"],
+                "sandbox_permission_ref":defaults["sandbox_permission_ref"],
+                "orchestration":{"mode":"rust"},
+                "test_configuration":runtime::fixture_test_configuration()}),
+        )
+        .unwrap();
+    };
+    select("builtin-devdesk-workflow-smoke:1");
+    let other = read();
+    assert_eq!(other["ready"], false);
+    assert!(
+        other["reason"]
+            .as_str()
+            .unwrap()
+            .contains("不能承接平台改进")
+    );
+
+    select(default_delivery());
+    let offered = read();
+    assert_eq!(offered["ready"], false, "{offered}");
+    assert_eq!(offered["revision"], 0);
+    let policy = &offered["policy"];
+    assert_eq!(policy["baseline_ref"], default_delivery());
+    assert_eq!(
+        policy["platform"]["delivery_workflow_ref"],
+        default_delivery()
+    );
+    assert_eq!(policy["platform"]["entity_type_ref"], FEATURE);
+    assert_eq!(policy["proposal_workflow_ref"], proposal_workflow());
+    let proposer = policy["proposer_ref"].as_str().unwrap();
+    assert!(proposer.contains("-codex-gpt-6-3-astra:"), "{proposer}");
+
+    let operator = InvocationContext::project_principal(
+        "operator".into(),
+        ProjectGrant {
+            project_id: project.clone(),
+            role: ProjectRole::Operator,
+            version: 2,
+        },
+    )
+    .unwrap();
+    let configured = e
+        .execute_in_context(
+            "workflow.improvement.configure",
+            Command {
+                command_id: id(),
+                target: Some(project.clone()),
+                expected_revision: Some(0),
+                payload: policy.clone(),
+            },
+            &operator,
+        )
+        .unwrap();
+    assert_eq!(configured["policy_id"], offered["policy_id"]);
+    let saved = read();
+    assert_eq!(saved["ready"], true, "{saved}");
+    assert_eq!(saved["revision"], 1);
+
+    // What the operator set stays; the sources follow a new selection of the project.
+    let save = |revision: u64, edit: &dyn Fn(&mut Value)| {
+        let mut payload = policy.clone();
+        edit(&mut payload);
+        e.execute_in_context(
+            "workflow.improvement.configure",
+            Command {
+                command_id: id(),
+                target: Some(project.clone()),
+                expected_revision: Some(revision),
+                payload,
+            },
+            &operator,
+        )
+        .unwrap();
+    };
+    let budget = json!({"kind":"non_billable_trial","max_runs":5,"max_turns":40});
+    save(1, &|policy| policy["budget"] = budget.clone());
+    assert_eq!(read()["ready"], true);
+    select(default_delivery());
+    let changed = read();
+    assert_eq!(changed["ready"], false, "{changed}");
+    assert_eq!(changed["title"], "平台源码");
+    let mut kept = policy.clone();
+    kept["budget"] = budget.clone();
+    assert_eq!(changed["policy"], kept);
+
+    // Switched off by the operator, it is not offered again behind their back.
+    save(2, &|policy| policy["enabled"] = json!(false));
+    let off = read();
+    assert_eq!(off["ready"], false);
+    assert!(off["reason"].as_str().unwrap().contains("已停用"), "{off}");
+    assert!(off["policy"].is_null());
 }

@@ -176,6 +176,7 @@
 | [src/workflow/improvement/observer.rs](../../../crates/core/src/workflow/improvement/observer.rs) | Reads the committed event log and keeps one finding per cause. |
 | [src/workflow/improvement/personal.rs](../../../crates/core/src/workflow/improvement/personal.rs) | Personal methods use the existing improvement scheduler, grants and verification receipts. |
 | [src/workflow/improvement/platform.rs](../../../crates/core/src/workflow/improvement/platform.rs) | Platform changes enter a pre-authorized delivery workflow and retain its sealed receipt. |
+| [src/workflow/improvement/receiver.rs](../../../crates/core/src/workflow/improvement/receiver.rs) | Lets a project receive findings of other projects without anybody naming revisions. |
 | [src/workflow/improvement/release.rs](../../../crates/core/src/workflow/improvement/release.rs) | A project-authorized executor observes a precommitted action. No process runs inside the Host. |
 | [src/workflow/improvement/repair.rs](../../../crates/core/src/workflow/improvement/repair.rs) | From a judged finding to a repair, and from the repair back to the runs. |
 | [src/workflow/improvement/replay.rs](../../../crates/core/src/workflow/improvement/replay.rs) | One step, taken out of its run, as a workflow of its own and a first case for it. |

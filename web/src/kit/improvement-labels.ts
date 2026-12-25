@@ -50,10 +50,22 @@ export const findingStatuses: Record<string, string> = {
 export const findingCategories: Record<string, string> = {
   platform: "平台",
   process: "流程",
-  agent: "智能体",
+  agent: "Agent",
   external: "外部",
-  unknown: "未定，待人判断",
+  unknown: "待判断",
 };
+const places: Record<string, string> = {
+  step: "步骤",
+  tool: "工具",
+  host: "平台内部",
+};
+/** Where a finding happened, as a person reads it. */
+export function findingPlace(place: string): string {
+  const [kind, ...rest] = place.split(":");
+  return rest.length && places[kind]
+    ? `${places[kind]} ${rest.join(":")}`
+    : place;
+}
 export const findingJudges: Record<string, string> = {
   rule: "按规则归类",
   diagnosis: "GPT 只读诊断",
@@ -70,3 +82,12 @@ export function adoptionMode(policy?: {
     return "人工确认";
   return "自动采用";
 }
+
+/** The observation vocabulary, as a person reads it. */
+export const observations = {
+  data_compatibility: "数据迁移时核对旧数据读写",
+  exceptional_cases: "澄清需求时列出待确认的例外",
+  stale_inputs: "交接时核对输入版本",
+  independent_checks: "验收时独立检查实际产物",
+  retry_effects: "重试前核对原操作回执",
+};

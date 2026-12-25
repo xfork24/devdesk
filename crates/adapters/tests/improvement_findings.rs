@@ -172,6 +172,76 @@ fn a_project_whose_settings_are_older_than_the_observer_is_observed() {
 }
 
 #[test]
+fn a_project_with_a_past_is_observed_from_the_present() {
+    let root = tempfile::tempdir().unwrap();
+    let engine = project(root.path());
+    refused(&engine, "old", "OCR 配置不可用");
+    drop(engine);
+    // A project from before the observer has no record of it.
+    let database = root
+        .path()
+        .join("projects")
+        .join(PROJECT)
+        .join("project.sqlite3");
+    let watch = format!("improvement_watch:{PROJECT}");
+    let db = rusqlite::Connection::open(database).unwrap();
+    db.execute_batch("DROP TRIGGER governance_no_delete;")
+        .unwrap();
+    db.execute("DELETE FROM governance_records WHERE id=?1", [&watch])
+        .unwrap();
+    db.execute(
+        "DELETE FROM resource_versions WHERE resource_id=?1",
+        [&watch],
+    )
+    .unwrap();
+    drop(db);
+    let engine = self::engine(root.path());
+    engine.begin_observing().unwrap();
+    engine.observe_before_archive();
+    assert!(findings(&engine).is_empty());
+    refused(&engine, "new", "OCR 配置不可用");
+    // Opened again, it goes on where it was and skips nothing.
+    drop(engine);
+    let engine = self::engine(root.path());
+    engine.begin_observing().unwrap();
+    engine.observe_before_archive();
+    let found = findings(&engine);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0]["data"]["count"], 1);
+}
+
+#[test]
+fn what_happened_while_the_observer_was_off_is_not_read_afterwards() {
+    let root = tempfile::tempdir().unwrap();
+    let engine = project(root.path());
+    let context = InvocationContext::operator(Some(PROJECT.into()), "owner".into(), "test");
+    let switch = |on: bool, revision| {
+        let command = Command {
+            command_id: format!("observe-{on}"),
+            target: Some(PROJECT.into()),
+            expected_revision: Some(revision),
+            payload: json!({"preferences":{"provide":true,"receive":true,"observe":on}}),
+        };
+        engine
+            .execute_in_context("workflow.improvement.experience", command, &context)
+            .unwrap();
+    };
+    switch(false, 1);
+    refused(&engine, "off", "OCR 配置不可用");
+    switch(true, 2);
+    refused(&engine, "on", "材料数量超出范围");
+    engine.observe_before_archive();
+    let found = findings(&engine);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0]["data"]["form"]
+            .as_str()
+            .unwrap()
+            .contains("材料数量")
+    );
+}
+
+#[test]
 fn a_project_that_is_not_observed_gets_no_record_at_all() {
     let root = tempfile::tempdir().unwrap();
     let engine = project(root.path());
@@ -386,6 +456,9 @@ fn saved_preferences(engine: &Engine, project: &str, edit: impl FnOnce(&mut Valu
     let mut row = ConfigurationRecord::from_storage(stored.value.unwrap()).unwrap();
     let mut data = row.data.clone();
     edit(&mut data);
+    if data == row.data {
+        return;
+    }
     update_record(&mut row, data);
     engine
         .store

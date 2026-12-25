@@ -11,6 +11,7 @@
 | [`evidence.rs`](../../../crates/core/src/workflow/improvement/evidence.rs) | 整理诊断能看到的事实，核对诊断引用的原文 |
 | [`triage.rs`](../../../crates/core/src/workflow/improvement/triage.rs) | 规则归类、发起诊断、接收结论、执行操作员的判断 |
 | [`repair.rs`](../../../crates/core/src/workflow/improvement/repair.rs) | 把平台类和流程类问题转交给持有源码的项目，修复上线后观察 |
+| [`receiver.rs`](../../../crates/core/src/workflow/improvement/receiver.rs) | 从源码项目采用的流程推出它接收问题的策略，供操作员确认后保存 |
 | [`learn.rs`](../../../crates/core/src/workflow/improvement/learn.rs) | 把智能体类问题变成经人确认的经验教训，并按用后的结果评判 |
 | [`replay.rs`](../../../crates/core/src/workflow/improvement/replay.rs) | 把出问题的那一步还原成单步流程和一个用例 |
 
@@ -39,6 +40,8 @@
 ## 游标与归档
 
 `improvement_watch:<项目>` 记录读到的事件编号。有新信号，或积累了 500 个事件才写入，所以空闲项目不会被观察器自己的提交唤醒。归档会移走会话记录，因此先读完再归档。积压较多时分几轮读，读完之前不归档。
+
+已有运行历史的项目第一次由带观察的 Host 打开时，`begin_observing` 把游标放在当前事件，只看以后发生的事。旧问题多半已经处理过，逐条诊断只会消耗模型额度。新建项目没有历史，从第一个事件读起。观察关闭后再打开，也从打开的时刻开始，关闭期间的记录不补读。
 
 读不出的记录只跳过它自己。整页连续五次失败才跳过这一页。跳过的内容都写在 `missed` 里。
 
@@ -80,7 +83,7 @@
 
 **平台类和流程类**交给持有源码的项目。
 
-1. 该项目先由操作员启用一条源码交付策略：`matching.sources` 只含 `finding`，`platform` 写明立项对象和交付流程。这样的策略不需要 `failure_step` 和 `failure_code`。
+1. 操作员在「项目改进」选定该项目，保存在偏好 `repair_project`。`view=receiver` 按该项目采用的流程给出一条现成策略，或说明还缺什么。首次转交时，页面用操作员的确认保存并启用它。也可以手工写一条源码交付策略：`matching.sources` 只含 `finding`，`platform` 写明立项对象和交付流程。这样的策略不需要 `failure_step` 和 `failure_code`。
 2. 操作员在事项上核对 `repair.issue`，即脱敏后的问题说明和证据，然后用 `workflow.improvement.experience` 把它交给那条策略。接收方核对摘要、策略版本和类别，产生一条改进请求。同一问题的同一次修复只会产生一条。
 3. 平台在请求里附上必须遵守的要求，例如修改内置配置要形成新修订。流程类多几条：只改源文件，规则同时写进岗位技能和检查，业务验收规则不写进技能。
 4. 交付到分支为止。合并、发布和重启由人决定。

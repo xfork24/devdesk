@@ -22,10 +22,11 @@ pub(crate) mod experience;
 mod learn;
 #[path = "matching.rs"]
 mod matching;
-mod observer;
+pub(crate) mod observer;
 mod personal;
 #[path = "platform.rs"]
 mod platform;
+mod receiver;
 #[path = "release.rs"]
 mod release;
 mod repair;
@@ -778,6 +779,9 @@ impl Engine {
         }
         if params["view"] == "lessons" {
             return self.lesson_view(&project);
+        }
+        if params["view"] == "receiver" {
+            return self.receiver_view(&project);
         }
         if params["view"] == "experience" {
             return self.rsi_experience_view(&project, params);

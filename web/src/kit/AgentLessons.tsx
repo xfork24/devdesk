@@ -23,6 +23,41 @@ const open: Record<string, string[]> = {
   suspended: ["activate", "retire"],
 };
 
+function Lesson({
+  row,
+  allowed,
+  change,
+}: {
+  row: Row;
+  allowed: boolean;
+  change: (row: Row, action: string) => Promise<void>;
+}) {
+  const { title, lesson, status } = row.data;
+  return (
+    <li className="finding">
+      <p className="finding-title">{title}</p>
+      <p>{lesson}</p>
+      <p className="muted">
+        {statuses[status] || status} · 用过 {row.stats.used} 次，有用{" "}
+        {row.stats.helpful}，有害 {row.stats.harmful}
+      </p>
+      {allowed && open[status] && (
+        <div className="actions">
+          {open[status].map((action) => (
+            <ActionButton
+              key={action}
+              type="button"
+              onClick={() => change(row, action)}
+            >
+              {actions[action]}
+            </ActionButton>
+          ))}
+        </div>
+      )}
+    </li>
+  );
+}
+
 /** The personal lessons of this project's agents, with how their uses turned out. */
 export function AgentLessons({
   request,
@@ -62,38 +97,32 @@ export function AgentLessons({
     }
   }
   const items: Row[] = page.value?.items || [];
+  const active = items.filter((row) => row.data.status === "active");
+  const others = items.filter((row) => row.data.status !== "active");
+  const list = (rows: Row[]) => (
+    <ul className="finding-list">
+      {rows.map((row) => (
+        <Lesson key={row.id} row={row} allowed={allowed} change={change} />
+      ))}
+    </ul>
+  );
   return (
     <section aria-label="经验教训">
-      <h3>经验教训</h3>
+      <h3>生效中的经验教训（{active.length}）</h3>
       {page.error && <p role="alert">{page.error}</p>}
       {error && <p role="alert">{error}</p>}
       {page.value && !items.length && (
-        <p role="status">还没有经人确认的经验教训</p>
+        <p role="status" className="muted">
+          还没有经您确认的经验教训。
+        </p>
       )}
-      {items.map((row) => (
-        <article key={row.id} className="panel">
-          <strong>{row.data.title}</strong>
-          <p>{row.data.lesson}</p>
-          <p>
-            {statuses[row.data.status] || row.data.status} · 用过{" "}
-            {row.stats.used} 次，有用 {row.stats.helpful}，有害{" "}
-            {row.stats.harmful}
-          </p>
-          {allowed && open[row.data.status] && (
-            <div className="actions">
-              {open[row.data.status].map((action) => (
-                <ActionButton
-                  key={action}
-                  type="button"
-                  onClick={() => change(row, action)}
-                >
-                  {actions[action]}
-                </ActionButton>
-              ))}
-            </div>
-          )}
-        </article>
-      ))}
+      {active.length > 0 && list(active)}
+      {others.length > 0 && (
+        <details>
+          <summary>未生效（{others.length}）</summary>
+          {list(others)}
+        </details>
+      )}
     </section>
   );
 }

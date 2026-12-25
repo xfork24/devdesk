@@ -324,7 +324,7 @@ fn a_project_that_turned_the_diagnosis_off_only_observes() {
             command_id: id(),
             target: e.store.project_id(),
             expected_revision: Some(1),
-            payload: json!({"preferences":{"provide":true,"receive":true,"observe":true}}),
+            payload: json!({"preferences":{"provide":true,"receive":true,"observe":true,"diagnose":false}}),
         },
     )
     .unwrap();
@@ -380,9 +380,15 @@ fn a_handed_over_finding_is_watched_until_its_place_works_and_reopens_when_it_do
         "request_id":"workflow_improvement_request:1","digest":view["repair"]["digest"]});
     step(over.clone()).unwrap();
     assert_eq!(read()["data"]["status"], "repairing");
+    let waiting = || {
+        let page = load(&e, json!({"view":"findings","status":"waiting"}));
+        page["items"].as_array().unwrap().len()
+    };
+    assert_eq!(waiting(), 1, "a person says when the repair is in use");
     assert!(step(over.clone()).is_err(), "one repair at a time");
     assert!(step(json!({"action":"diagnose"})).is_err());
     step(json!({"action":"deployed","version":"abc123"})).unwrap();
+    assert_eq!(waiting(), 0);
     // Calls after the repair is in use say whether it holds.
     let later = now_ms() + 10;
     for at in [later, later + 1] {
@@ -438,7 +444,7 @@ fn a_long_list_of_open_findings_hides_none_of_them() {
             command_id: id(),
             target: e.store.project_id(),
             expected_revision: Some(1),
-            payload: json!({"preferences":{"provide":true,"receive":true,"observe":true}}),
+            payload: json!({"preferences":{"provide":true,"receive":true,"observe":true,"diagnose":false}}),
         },
     )
     .unwrap();
@@ -466,6 +472,13 @@ fn a_long_list_of_open_findings_hides_none_of_them() {
         drive_manager(&e);
     }
     assert_eq!(classified(), 26);
+    // What waits for a person comes as one list, the most frequent first.
+    let waiting = load(&e, json!({"view":"findings","status":"waiting"}));
+    let items = waiting["items"].as_array().unwrap();
+    assert_eq!(items.len(), 26);
+    assert!(waiting["next_after"].is_null());
+    let counts: Vec<_> = items.iter().map(|i| i["data"]["count"].as_u64()).collect();
+    assert!(counts.is_sorted_by(|a, b| a >= b), "{counts:?}");
 }
 
 /// The improvement must not start another one because its own agent could not find a file.

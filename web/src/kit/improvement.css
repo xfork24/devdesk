@@ -1,0 +1,95 @@
+.improvement-panel > :is(section, .improvement-receiver, details) {
+  margin: 0;
+  padding: 18px 0;
+}
+.improvement-panel
+  > :is(section, .improvement-receiver, details)
+  + :is(section, .improvement-receiver, details) {
+  border-top: 1px solid var(--devdesk-border-soft);
+}
+.improvement-panel > section > h3 {
+  margin: 0 0 6px;
+  padding: 0;
+  border: 0;
+  font-size: 15px;
+}
+.improvement-panel > details {
+  padding: 12px 0;
+}
+.improvement-receiver p {
+  margin: 6px 0 0;
+}
+.improvement-switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+.improvement-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-block: 6px;
+}
+.improvement-check input {
+  flex: none;
+  width: auto;
+  margin: 0;
+}
+.finding-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.improvement-panel .finding {
+  margin: 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--devdesk-border);
+}
+.improvement-panel .finding:first-child {
+  border-top: 0;
+}
+.improvement-panel .finding p {
+  margin: 0 0 8px;
+}
+.finding-title {
+  font-weight: 600;
+}
+.finding-tag {
+  display: inline-block;
+  margin-inline-end: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #eef0f4;
+  color: #4b5563;
+  font-size: var(--devdesk-font-s);
+  font-weight: 500;
+}
+.finding-tag-platform {
+  background: #e8f0fe;
+  color: #1d4ed8;
+}
+.finding-tag-process {
+  background: #f1ebfe;
+  color: #6d28d9;
+}
+.finding-tag-agent {
+  background: #e7f6ec;
+  color: #15803d;
+}
+.finding-details dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 14px;
+  margin: 12px 0;
+}
+.finding-details dt {
+  color: #6b7280;
+}
+.finding-details dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.improvement-panel select {
+  max-width: 100%;
+}

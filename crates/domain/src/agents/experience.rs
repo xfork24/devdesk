@@ -95,6 +95,10 @@ pub struct RsiPreferences {
     /// Let a read-only diagnosis judge what the rules cannot. It uses the improvement model.
     #[serde(default = "on")]
     pub diagnose: bool,
+    /// Where a person hands platform and process findings over: the project that holds the
+    /// source. It only fills in the choice; each hand-over is still confirmed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repair_project: Option<String>,
     #[serde(default)]
     pub blocked: std::collections::BTreeSet<Observation>,
 }
@@ -113,6 +117,7 @@ impl Default for RsiPreferences {
             auto_adopt: false,
             observe: on(),
             diagnose: on(),
+            repair_project: None,
             blocked: Default::default(),
         }
     }

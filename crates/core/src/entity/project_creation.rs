@@ -121,6 +121,7 @@ pub fn create_with_concurrency(
             &project,
             input.rsi.unwrap_or_else(RsiPreferences::new_project),
         ),
+        crate::workflow_improvement::observer::first_watch(&project),
         context.prepare_record("project.create", command),
     ];
     store.commit_changes(&PreparedChangeSet {

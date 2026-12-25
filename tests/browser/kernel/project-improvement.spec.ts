@@ -1,4 +1,5 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import { captureWorkbench } from "../support/execution-pages";
 import { test, expect, type Kernel } from "../support/kernel";
 
 async function create(kernel: Kernel, title: string) {
@@ -23,6 +24,14 @@ async function settings(page: Page, project: string) {
   await expect(hint).toHaveCount(0);
   return panel;
 }
+async function advanced(panel: Locator) {
+  await panel.getByText("高级", { exact: true }).click();
+  const strategies = panel.getByRole("region", { name: "对比试验策略" });
+  await expect(strategies).toBeVisible();
+  return strategies;
+}
+const fits = (panel: Locator) =>
+  panel.evaluate((element) => element.scrollWidth <= element.clientWidth + 1);
 
 test("真实 Host 保存项目改进策略，拒绝越权目标、过期修订和无效启用", async ({
   page,
@@ -30,25 +39,30 @@ test("真实 Host 保存项目改进策略，拒绝越权目标、过期修订�
 }) => {
   const project = await create(kernel, "版本控制");
   const other = await create(kernel, "另一项目");
-  const panel = await settings(page, project);
+  const whole = await settings(page, project);
+  await expect(whole.getByText("配置改进策略")).toHaveCount(0);
+  const panel = await advanced(whole);
   await expect(panel).toContainText("未配置");
   await panel.getByText("配置改进策略").click();
-  for (const label of [
-    "基线流程修订",
-    "触发步骤",
-    "失败代码",
-    "提案 Agent 修订",
-    "提案流程修订",
-    "反馈流程修订",
-    "必需 Skill 修订",
-  ]) {
-    await panel.getByLabel(label).fill("disabled-fixture:1");
-  }
+  // Every revision is chosen from the catalog; none is typed.
+  const choose = async (label: string) => {
+    const select = panel.getByLabel(label, { exact: true });
+    const first = select.locator("option:not([value=''])").first();
+    await expect(first).toBeAttached();
+    await select.selectOption((await first.getAttribute("value"))!);
+  };
+  for (const label of ["基线流程", "提案流程", "反馈流程", "提案 Agent"])
+    await choose(label);
+  await panel
+    .getByLabel("必需 Skill（可多选）")
+    .selectOption("builtin-devdesk-skill-platform-improvement:1");
+  await panel.getByLabel("触发步骤").fill("disabled-fixture");
+  await panel.getByLabel("失败代码").fill("disabled-fixture");
   const paired = panel.getByLabel("配对评价与独立评审");
   await expect(panel).toContainText("仅试跑");
   await paired.check();
-  await panel.getByLabel("独立评审 Agent 修订").fill("reviewer:1");
-  await panel.getByLabel("只读评审流程修订").fill("review:1");
+  await choose("独立评审 Agent");
+  await choose("只读评审流程");
   await panel.getByLabel("总耗时上限").fill("60000");
   await panel.getByLabel("总 Token 上限").fill("0");
   const cases = panel.getByLabel("验收用例（JSON）");
@@ -112,6 +126,8 @@ test("真实 Host 保存项目改进策略，拒绝越权目标、过期修订�
   await expect(panel.getByRole("alert")).toContainText("核对");
   expect((await inspect()).result).toEqual(saved);
   await page.getByLabel("项目范围", { exact: true }).selectOption(other);
+  await expect(panel).toHaveCount(0);
+  await advanced(whole);
   await expect(panel).toContainText("未配置 · 策略版本 0");
   await expect(panel).not.toContainText("disabled-fixture");
 });
@@ -232,12 +248,13 @@ test("窄屏固定合同保留改进来源与失败证据，回退核对确切�
     return reply(receipt);
   });
   const panel = await settings(page, project);
+  await advanced(panel);
   await panel.getByLabel("改进请求 ID").fill(id);
   await panel.getByRole("button", { name: "打开请求" }).click();
   await expect(panel).toContainText("架构师");
   await page.setViewportSize({ width: 390, height: 844 });
+  // The address keeps the chosen project.
   await page.reload();
-  await page.getByLabel("项目范围", { exact: true }).selectOption(project);
   await expect(panel).toContainText("agent:4");
   await expect(panel).toContainText("frozen-snapshot");
   await expect(panel).toContainText("holdout · 未通过");
@@ -260,11 +277,7 @@ test("窄屏固定合同保留改进来源与失败证据，回退核对确切�
   await confirm.click();
   await expect(panel).toContainText("已回退 · 查看回执");
   await expect(confirm).toHaveCount(0);
-  expect(
-    await panel.evaluate(
-      (element) => element.scrollWidth <= element.clientWidth + 1,
-    ),
-  ).toBe(true);
+  expect(await fits(panel)).toBe(true);
 });
 
 test("真实 Host 核验改进授权和选择版本，项目操作员可启停策略", async ({
@@ -369,7 +382,7 @@ test("真实 Host 核验改进授权和选择版本，项目操作员可启停�
     expected_revision: 0,
   });
   await page.setViewportSize({ width: 390, height: 844 });
-  const panel = await settings(page, project);
+  const panel = await advanced(await settings(page, project));
   await expect(panel).toContainText("已停用 · 策略版本 1");
   for (const [enabled, revision] of [
     [true, 2],
@@ -382,11 +395,7 @@ test("真实 Host 核验改进授权和选择版本，项目操作员可启停�
     await expect(panel).toContainText(
       (enabled ? "已启用" : "已停用") + " · 策略版本 " + revision,
     );
-    expect(
-      await panel.evaluate(
-        (element) => element.scrollWidth <= element.clientWidth + 1,
-      ),
-    ).toBe(true);
+    expect(await fits(panel)).toBe(true);
     const readback = await call("query.workflow_improvement", {});
     expect(readback).toMatchObject({
       revision,
@@ -425,20 +434,36 @@ test("新项目默认跨项目参考，自动反思与采用分别授权且项�
   };
   expect(await read(a)).toMatchObject({ revision: 1, data: defaults });
   const panel = await settings(page, a);
-  await panel.getByText("跨项目经验与新策略默认值").click();
-  await panel.getByLabel("参考同一 Agent 在其他项目的通用观察").uncheck();
-  await panel.getByLabel("新个人策略默认在匹配失败时反思").check();
+  const observe = panel.getByLabel("自动发现问题");
+  const diagnose = panel.getByLabel("用 GPT 诊断");
+  await expect(observe).toBeChecked();
+  await expect(diagnose).toBeChecked();
+  await diagnose.click();
+  await expect(diagnose).not.toBeChecked();
+  await expect
+    .poll(() => read(a))
+    .toMatchObject({
+      revision: 2,
+      data: { ...defaults, observe: true, diagnose: false },
+    });
+  await advanced(panel);
+  await panel.getByLabel("参考同一 Agent 在其他项目的通用经验").uncheck();
+  await panel.getByLabel("新建个人工作方法时，默认在失败后自动反思").check();
+  await panel.getByText("不接收的经验").click();
   await panel.getByLabel("重试前核对原操作回执").check();
   await panel.getByRole("button", { name: "保存经验设置" }).click();
   await expect
     .poll(() => read(a))
     .toMatchObject({
-      revision: 2,
+      revision: 3,
       data: {
         ...defaults,
         receive: false,
         auto_reflect: true,
         blocked: ["retry_effects"],
+        // A form keeps the settings it does not show.
+        observe: true,
+        diagnose: false,
       },
     });
   expect(await read(b)).toMatchObject({ revision: 1, data: defaults });
@@ -506,17 +531,19 @@ test("个人方法从项目覆盖选择岗位，预填步骤和输出，不会�
       reviewers: [{ id: "independent:1", name: "评审" }],
     });
   });
-  const panel = await settings(page, project);
+  const panel = await advanced(await settings(page, project));
   await panel.getByText("配置改进策略").click();
   await panel.getByLabel("改进目标").selectOption("skill");
   await panel.getByLabel("个人工作方法（使用内核提案与反馈流程）").check();
   const picker = panel.getByLabel("从项目岗位填入目标与评测步骤");
   await expect(picker.locator('option[value="1"]')).toBeDisabled();
   await picker.selectOption("0");
-  await expect(panel.getByLabel("目标业务 Agent 修订")).toHaveValue(
+  await expect(panel.getByLabel("目标业务 Agent", { exact: true })).toHaveValue(
     "analyst:4",
   );
-  await expect(panel.getByLabel("基线流程修订")).toHaveValue("flow:3");
+  await expect(panel.getByLabel("基线流程", { exact: true })).toHaveValue(
+    "flow:3",
+  );
   await expect(panel.getByLabel("触发步骤")).toHaveValue("assess");
   await expect(panel).toContainText("项目覆盖 · model:2 · dsh:3");
   expect(
@@ -527,7 +554,7 @@ test("个人方法从项目覆盖选择岗位，预填步骤和输出，不会�
   ).not.toBeChecked();
 });
 
-test("发现的问题：新项目已在观察，列表给出归类和证据，人工判断按读到的修订提交", async ({
+test("等您处理：一句话说明问题，证据按需展开，改判按读到的修订提交", async ({
   page,
   kernel,
 }) => {
@@ -570,7 +597,7 @@ test("发现的问题：新项目已在观察，列表给出归类和证据，�
         evidence: [{ id: "e1", at: seen.last, evidence: "event:41" }],
       });
     if (params.view !== "findings") return route.fallback();
-    if (params.status !== "classified")
+    if (!["waiting", "classified"].includes(params.status))
       return reply({ observing: true, items: [] });
     return reply({
       observing: true,
@@ -594,27 +621,30 @@ test("发现的问题：新项目已在观察，列表给出归类和证据，�
 
   await page.setViewportSize({ width: 390, height: 844 });
   const panel = await settings(page, project);
-  const list = panel.getByRole("region", { name: "发现的问题" });
-  await expect(list).toContainText("没有这类问题");
-  await list.getByLabel("状态").selectOption("classified");
-  await expect(list).toContainText("平台拒绝调用 · domain.install");
-  await expect(list).toContainText("出现 6 次");
-  await expect(list).toContainText("平台 · 需要修复 · GPT 只读诊断");
-  await expect(list).toContainText("建议：在拒绝信息里写出字段名");
+  const list = panel.getByRole("region", { name: "等您处理" });
+  await expect(list).toContainText("等您处理（1）");
+  await expect(list).toContainText("平台 拒绝信息没有说明缺哪一项");
+  await expect(list).toContainText("出现 6 次 · domain.install");
+  await expect(
+    list.getByRole("button", { name: "交给源码项目修复" }),
+  ).toBeVisible();
+  await captureWorkbench(page, "improvement");
+  // The rest is read when it is asked for.
+  await expect(list).not.toContainText("平台拒绝调用");
   await list.getByRole("button", { name: "查看证据" }).click();
+  await expect(list).toContainText("平台拒绝调用：缺少输入 <n> 的说明");
+  await expect(list).toContainText("平台 · 需要修复 · GPT 只读诊断");
+  await expect(list).toContainText("在拒绝信息里写出字段名");
   await expect(list).toContainText("记录 event:41");
-  expect(
-    await panel.evaluate(
-      (element) => element.scrollWidth <= element.clientWidth + 1,
-    ),
-  ).toBe(true);
+  expect(await fits(panel)).toBe(true);
 
-  await list.getByText("人工判断", { exact: true }).click();
+  await list.getByText("改判或重新诊断", { exact: true }).click();
   await list.getByLabel("类别").selectOption("process");
   await list.getByLabel("理由").fill("流程没有要求先填说明");
   expect(sent).toEqual([]);
   await list.getByRole("button", { name: "保存判断" }).click();
   await expect(list).toContainText("流程 · 需要修复 · 操作员判断");
+  await expect(list).toContainText("流程 流程没有要求先填说明");
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({
     target: id,
@@ -630,7 +660,7 @@ test("发现的问题：新项目已在观察，列表给出归类和证据，�
   });
 });
 
-test("转交修复：人核对脱敏内容并选定接收策略，上线后观察，再次出现时说明没有根治", async ({
+test("转交修复：选定源码项目后，接收设置由平台填写并随确认保存，上线后观察复发", async ({
   page,
   kernel,
 }) => {
@@ -653,13 +683,29 @@ test("转交修复：人核对脱敏内容并选定接收策略，上线后观�
     judged: { by: "diagnosis" },
   };
   const sent: Record<string, unknown>[] = [];
+  const preferences: Record<string, unknown> = {
+    provide: true,
+    receive: false,
+    observe: true,
+    diagnose: true,
+  };
+  let configured = 0;
   await page.route("**/rpc", async (route) => {
     const call = route.request().postDataJSON();
     const params = call.params || {};
     if (![project, owner].includes(params.project_id)) return route.fallback();
     const reply = (result: object) =>
       route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
+    if (call.method === "workflow.improvement.configure") {
+      sent.push(params);
+      configured = 1;
+      return reply({ revision: 1 });
+    }
     if (call.method === "workflow.improvement.experience") {
+      if (params.payload.preferences) {
+        Object.assign(preferences, params.payload.preferences);
+        return reply({ revision: 2, data: preferences });
+      }
       sent.push(params);
       if (params.payload.repair)
         return reply({ request_id: "workflow_improvement_request:9" });
@@ -679,25 +725,17 @@ test("转交修复：人核对脱敏内容并选定接收策略，上线后观�
       return reply({ id, revision: 2 });
     }
     if (call.method !== "query.workflow_improvement") return route.fallback();
-    if (params.view === "policies")
+    if (params.view === "experience")
+      return reply({ revision: 1, data: preferences });
+    if (params.view === "receiver")
       return reply({
-        items:
-          params.project_id === owner
-            ? [
-                {
-                  policy_id: "repairs",
-                  revision: 3,
-                  enabled: true,
-                  matching: { sources: ["finding"] },
-                },
-                {
-                  policy_id: "failures",
-                  revision: 1,
-                  enabled: true,
-                  matching: { sources: ["workflow_failure"] },
-                },
-              ]
-            : [],
+        policy_id: "finding-repairs",
+        revision: configured,
+        ready: configured === 1,
+        title: params.project_id === owner ? "平台源码" : "业务项目",
+        ...(params.project_id === owner
+          ? { policy: { policy_id: "finding-repairs", enabled: true } }
+          : { reason: "本项目当前的流程不能承接平台改进" }),
       });
     if (params.view === "finding")
       return reply({
@@ -707,40 +745,52 @@ test("转交修复：人核对脱敏内容并选定接收策略，上线后观�
         repair: { issue, digest },
       });
     if (params.view !== "findings") return route.fallback();
-    const items =
-      params.status === data.status ? [{ id, revision: 1, data }] : [];
+    const shown =
+      params.status === "waiting"
+        ? ["classified", "repairing"].includes(String(data.status))
+        : params.status === data.status;
+    const items = shown ? [{ id, revision: 1, data }] : [];
     return reply({ observing: true, items });
   });
   await page.setViewportSize({ width: 390, height: 844 });
   const panel = await settings(page, project);
-  const list = panel.getByRole("region", { name: "发现的问题" });
-  const status = list.getByLabel("状态");
-  await status.selectOption("classified");
-  await list.getByText("转交修复", { exact: true }).click();
-  await expect(list).toContainText("该项目没有启用接收问题的源码交付策略");
+  const list = panel.getByRole("region", { name: "等您处理" });
+  const next = list.getByRole("button", { name: "交给源码项目修复" });
+  await next.click();
+  await expect(list).toContainText("里选择存放平台源码的项目");
   const confirm = list.getByRole("button", { name: "确认转交" });
   await expect(confirm).toBeDisabled();
-  await list.getByLabel("持有源码的项目").fill(owner);
-  await list.getByLabel("持有源码的项目").blur();
-  const policy = list.getByLabel("接收策略");
-  await expect(policy.locator("option")).toHaveText(["repairs · 版本 3"]);
+  const receiver = panel.getByLabel("平台和流程问题交给");
+  await expect(receiver).toHaveValue("");
+  await receiver.selectOption(project);
+  await expect(panel).toContainText(
+    "该项目还不能接收：本项目当前的流程不能承接平台改进",
+  );
+  await expect(confirm).toBeDisabled();
+  await receiver.selectOption(owner);
+  expect(preferences).toMatchObject({ receive: false, diagnose: true });
+  await expect(list).toContainText("接收项目：平台源码");
   await list.getByText("核对转交内容").click();
   await expect(list).toContainText('"cause": "缺说明"');
-  expect(
-    await panel.evaluate(
-      (element) => element.scrollWidth <= element.clientWidth + 1,
-    ),
-  ).toBe(true);
+  await expect(confirm).toBeEnabled();
+  expect(await fits(panel)).toBe(true);
   expect(sent).toEqual([]);
   await confirm.click();
-  await expect(list).toContainText("没有这类问题");
+  // The person confirmed once: the grant and the hand-over follow from it.
+  await expect(list).toContainText("修复中");
   expect(sent[0]).toMatchObject({
     project_id: owner,
-    target: "repairs",
-    expected_revision: 3,
-    payload: { repair: { issue, digest } },
+    target: owner,
+    expected_revision: 0,
+    payload: { policy_id: "finding-repairs", enabled: true },
   });
   expect(sent[1]).toMatchObject({
+    project_id: owner,
+    target: "finding-repairs",
+    expected_revision: 1,
+    payload: { repair: { issue, digest } },
+  });
+  expect(sent[2]).toMatchObject({
     project_id: project,
     target: id,
     payload: {
@@ -752,16 +802,22 @@ test("转交修复：人核对脱敏内容并选定接收策略，上线后观�
       },
     },
   });
-  await status.selectOption("repairing");
+  await list.getByRole("button", { name: "修复已上线" }).click();
   await list.getByLabel("修复所在的版本或提交").fill("abc123");
-  await list.getByRole("button", { name: "已上线，开始观察" }).click();
-  await expect(list).toContainText("没有这类问题");
-  await status.selectOption("watching");
-  await expect(list).toContainText("之后正常 2 次");
+  await list.getByRole("button", { name: "开始观察是否复发" }).click();
+  await expect(list).toContainText("目前没有需要您处理的问题");
+  await panel.getByText("全部问题", { exact: true }).click();
+  const all = panel.getByRole("region", { name: "全部问题" });
+  await expect(all).toContainText("没有这类问题");
+  await all.getByLabel("状态").selectOption("watching");
+  await all.getByRole("button", { name: "查看证据" }).click();
+  await expect(all).toContainText("之后正常 2 次");
   data.repairs = [{ round: 1, version: "abc123", recurred_at: 1764570000000 }];
   data.status = "classified";
   delete data.repair;
-  await status.selectOption("classified");
+  await page.reload();
+  await expect(list).toContainText("修过但又出现");
+  await list.getByRole("button", { name: "查看证据" }).click();
   await expect(list).toContainText("第 1 次修复（abc123）没有根治");
 });
 
@@ -823,23 +879,27 @@ test("经验教训：草稿由人改写后才启用，列表显示用后的好�
       cause: "漏填字段",
       judged: { by: "operator" },
     };
-    const items = params.status === status ? [{ id, revision: 1, data }] : [];
+    const shown = params.status === "waiting" && status === "classified";
+    const items = shown ? [{ id, revision: 1, data }] : [];
     return reply({ observing: true, items });
   });
   await page.setViewportSize({ width: 390, height: 844 });
   const panel = await settings(page, project);
-  const list = panel.getByRole("region", { name: "发现的问题" });
+  const list = panel.getByRole("region", { name: "等您处理" });
   const kept = panel.getByRole("region", { name: "经验教训" });
-  await expect(kept).toContainText("还没有经人确认的经验教训");
-  await list.getByLabel("状态").selectOption("classified");
-  await expect(list.getByText("转交修复", { exact: true })).toHaveCount(0);
+  await expect(kept).toContainText("还没有经您确认的经验教训");
+  await expect(list).toContainText("步骤 implement");
+  await expect(
+    list.getByRole("button", { name: "交给源码项目修复" }),
+  ).toHaveCount(0);
+  await list.getByRole("button", { name: "查看证据" }).click();
   await list.getByText("只重放这一步", { exact: true }).click();
   await expect(list).toContainText("不能重放：这一步要读写工作区");
-  await list.getByText("形成经验教训", { exact: true }).click();
+  await list.getByRole("button", { name: "写成经验教训" }).click();
   await list.locator("textarea[name=lesson]").fill("提交前逐项核对必填字段");
   expect(sent).toEqual([]);
   await list.getByRole("button", { name: "确认启用" }).click();
-  await expect(list).toContainText("没有这类问题");
+  await expect(list).toContainText("目前没有需要您处理的问题");
   expect(sent[0]).toMatchObject({
     target: id,
     payload: {
@@ -850,15 +910,12 @@ test("经验教训：草稿由人改写后才启用，列表显示用后的好�
       },
     },
   });
-  await page.reload();
-  await page.getByLabel("项目范围", { exact: true }).selectOption(project);
+  await expect(kept).toContainText("生效中的经验教训（1）");
   await expect(kept).toContainText("用过 5 次，有用 2，有害 3");
-  expect(
-    await panel.evaluate(
-      (element) => element.scrollWidth <= element.clientWidth + 1,
-    ),
-  ).toBe(true);
+  expect(await fits(panel)).toBe(true);
   await kept.getByRole("button", { name: "停用" }).click();
+  await expect(kept).toContainText("生效中的经验教训（0）");
+  await kept.getByText("未生效（1）").click();
   await expect(kept).toContainText("已停用");
   expect(sent[1]).toMatchObject({
     target: "lesson-1",

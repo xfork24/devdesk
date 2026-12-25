@@ -1,0 +1,223 @@
+import { useContext, useState } from "react";
+import { ActionButton, ActionForm } from "../sdk/ActionFeedback";
+import { DomainProvider } from "../sdk/context";
+import {
+  SETTINGS_PROJECT,
+  acceptingPolicy,
+  nextLabels,
+  useFinding,
+  type FindingProps,
+  type NextStep,
+  type SendDecision,
+} from "./finding-state";
+import { Judge } from "./FindingDetails";
+import { useReading } from "./reading-state";
+
+type ActionProps = FindingProps & { send: SendDecision };
+
+/** Hands one finding over to the project that holds the source. That project accepts the
+ * issue and names its request, then this finding remembers the request. */
+function HandOver({
+  request,
+  projectId,
+  finding,
+  send,
+  target,
+}: ActionProps & { target: string }) {
+  const [error, setError] = useState("");
+  const detail = useFinding({ request, projectId, finding });
+  const receiver = useReading(
+    request,
+    "query.workflow_improvement",
+    { project_id: target, view: "receiver" },
+    Boolean(target),
+  );
+  const issue = detail.value?.repair;
+  async function confirm() {
+    setError("");
+    try {
+      const policy = await acceptingPolicy(request, target);
+      const receipt = await request("workflow.improvement.experience", {
+        project_id: target,
+        command_id: crypto.randomUUID(),
+        target: policy.policy_id,
+        expected_revision: policy.revision,
+        payload: { repair: issue },
+      });
+      await send(finding, {
+        action: "hand_over",
+        project_id: target,
+        request_id: receipt.request_id,
+        digest: issue.digest,
+      });
+    } catch (failure) {
+      setError(String(failure));
+    }
+  }
+  const problem =
+    error || detail.error || receiver.error || receiver.value?.reason;
+  return (
+    <>
+      {!target && (
+        <p role="status">
+          先在下方“平台和流程问题交给”里选择存放平台源码的项目。
+        </p>
+      )}
+      {receiver.value?.title && (
+        <p>
+          接收项目：<strong>{receiver.value.title}</strong>
+        </p>
+      )}
+      <p>
+        对方项目只收到脱敏后的问题说明和证据，改好源码后交付到分支为止。合并、发布和重启仍由您决定。
+      </p>
+      {issue && (
+        <details>
+          <summary>核对转交内容</summary>
+          <pre>{JSON.stringify(issue.issue, null, 2)}</pre>
+        </details>
+      )}
+      {problem && <p role="alert">{problem}</p>}
+      <ActionButton
+        type="button"
+        className="primary"
+        disabled={!issue || !receiver.value || Boolean(receiver.value.reason)}
+        onClick={confirm}
+      >
+        确认转交
+      </ActionButton>
+    </>
+  );
+}
+
+/** A draft worded by the diagnosis. It is kept, and offered to the agent, only as a person words it. */
+function Learn({ request, projectId, finding, send }: ActionProps) {
+  const detail = useFinding({ request, projectId, finding });
+  const draft = detail.value?.lesson;
+  if (detail.error) return <p role="alert">{detail.error}</p>;
+  if (!draft) return <p role="status">正在读取草稿…</p>;
+  if (draft.reason) return <p role="status">{draft.reason}</p>;
+  return (
+    <ActionForm
+      className="form-grid"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        void send(finding, {
+          action: "learn",
+          title: String(form.get("title")).trim(),
+          lesson: String(form.get("lesson")).trim(),
+        });
+      }}
+    >
+      <p>
+        确认后，{draft.agent_ref}{" "}
+        在本项目的同类任务里会读到它。这里只写做法，业务验收规则请写进需求。
+      </p>
+      <label>
+        标题
+        <input required name="title" defaultValue={draft.title} />
+      </label>
+      <label>
+        教训
+        <textarea required name="lesson" defaultValue={draft.lesson} />
+      </label>
+      <ActionButton type="submit" className="primary">
+        确认启用
+      </ActionButton>
+    </ActionForm>
+  );
+}
+
+/** The repair is in use from now on: the observer watches whether the trouble returns. */
+function Deployed({ finding, send }: Pick<ActionProps, "finding" | "send">) {
+  return (
+    <ActionForm
+      className="actions"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        void send(finding, {
+          action: "deployed",
+          version: String(form.get("version")).trim(),
+        });
+      }}
+    >
+      <label>
+        修复所在的版本或提交
+        <input required name="version" maxLength={256} />
+      </label>
+      <ActionButton type="submit" className="primary">
+        开始观察是否复发
+      </ActionButton>
+    </ActionForm>
+  );
+}
+
+/** The button for the next step. A package page may act on its own project only, so handing
+ * over to another project happens in the settings of the workbench. */
+export function NextStepButton({
+  step,
+  open,
+  projectId,
+  finding,
+  send,
+  onToggle,
+}: Pick<ActionProps, "projectId" | "finding" | "send"> & {
+  step: NextStep;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const domain = useContext(DomainProvider);
+  if (step === "hand_over" && domain?.isolated)
+    return (
+      <ActionButton
+        type="button"
+        onClick={() =>
+          domain.navigate({
+            view: "settings",
+            params: { [SETTINGS_PROJECT]: projectId },
+          })
+        }
+      >
+        到“设置”里转交修复
+      </ActionButton>
+    );
+  if (step === "dismiss")
+    return (
+      <ActionButton
+        type="button"
+        onClick={() =>
+          void send(finding, {
+            action: "judge",
+            category: "external",
+            disposition: "none",
+            reason: "外部原因，已由人处理",
+          })
+        }
+      >
+        {nextLabels.dismiss}
+      </ActionButton>
+    );
+  return (
+    <ActionButton
+      type="button"
+      className="primary"
+      aria-expanded={open}
+      onClick={onToggle}
+    >
+      {nextLabels[step]}
+    </ActionButton>
+  );
+}
+
+export function NextStepForm({
+  step,
+  target,
+  ...props
+}: ActionProps & { step: NextStep; target: string }) {
+  if (step === "hand_over") return <HandOver {...props} target={target} />;
+  if (step === "learn") return <Learn {...props} />;
+  if (step === "deployed") return <Deployed {...props} />;
+  return <Judge {...props} />;
+}

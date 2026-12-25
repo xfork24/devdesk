@@ -1,0 +1,74 @@
+import type { Request, Row } from "../sdk/rpc-types";
+import { useReading } from "./reading-state";
+
+/** Sends one decision about a finding. Resolves to whether it was accepted. */
+export type SendDecision = (finding: Row, decision: Row) => Promise<boolean>;
+
+export interface FindingProps {
+  request: Request;
+  projectId: string;
+  finding: Row;
+}
+
+export const findingTime = (at?: number): string =>
+  at ? new Date(at).toLocaleString("zh-CN", { hour12: false }) : "未知";
+
+/** One finding with its evidence, as a diagnosis reads it. */
+export function useFinding({ request, projectId, finding }: FindingProps) {
+  return useReading(
+    request,
+    "query.workflow_improvement",
+    { project_id: projectId, view: "finding", id: finding.id },
+    true,
+    finding.revision,
+  );
+}
+
+/** The parameter of the shared settings page that names the project to show. */
+export const SETTINGS_PROJECT = "settings_project";
+
+/** The policy under which the source project accepts findings, saved on the way when it does
+ * not exist yet or no longer fits. The person has just confirmed the hand-over. */
+export async function acceptingPolicy(
+  request: Request,
+  target: string,
+): Promise<Row> {
+  const offered = await request(
+    "query.workflow_improvement",
+    { project_id: target, view: "receiver" },
+    { fresh: true },
+  );
+  if (offered.reason) throw new Error(offered.reason);
+  if (offered.ready) return offered;
+  const saved = await request("workflow.improvement.configure", {
+    project_id: target,
+    command_id: crypto.randomUUID(),
+    target,
+    expected_revision: offered.revision,
+    payload: offered.policy,
+  });
+  return { ...offered, revision: saved.revision };
+}
+
+/** The one thing to do next with a finding. */
+export type NextStep = "hand_over" | "learn" | "deployed" | "judge" | "dismiss";
+export const nextLabels: Record<NextStep, string> = {
+  hand_over: "交给源码项目修复",
+  learn: "写成经验教训",
+  deployed: "修复已上线",
+  judge: "人工判断",
+  dismiss: "已处理，不再提示",
+};
+
+export function nextStep({
+  status,
+  category,
+  disposition,
+}: Row): NextStep | "" {
+  if (status === "repairing") return "deployed";
+  if (status === "undiagnosed") return "judge";
+  if (status !== "classified" || disposition !== "repair") return "";
+  if (category === "platform" || category === "process") return "hand_over";
+  if (category === "agent") return "learn";
+  return category === "external" ? "dismiss" : "judge";
+}

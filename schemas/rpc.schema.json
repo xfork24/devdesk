@@ -8566,7 +8566,7 @@
         "required":["project_id","target","expected_revision","payload"],
         "properties":{"expected_revision":{"type":"integer","minimum":0},"payload":{"type":"object","oneOf":[
           {"required":["preferences"],"additionalProperties":false,"properties":{"preferences":{"type":"object","required":["provide","receive"],"additionalProperties":false,
-            "properties":{"provide":{"type":"boolean"},"receive":{"type":"boolean"},"auto_reflect":{"type":"boolean"},"auto_adopt":{"type":"boolean"},"observe":{"type":"boolean"},"diagnose":{"type":"boolean"},"blocked":{"type":"array","items":{"type":"string"}}}}}},
+            "properties":{"provide":{"type":"boolean"},"receive":{"type":"boolean"},"auto_reflect":{"type":"boolean"},"auto_adopt":{"type":"boolean"},"observe":{"type":"boolean"},"diagnose":{"type":"boolean"},"repair_project":{"type":"string","minLength":1,"maxLength":128,"description":"The project that holds the source, where platform and process findings are handed over"},"blocked":{"type":"array","items":{"type":"string"}}}}}},
           {"required":["agent_ref","observations","reason"],"additionalProperties":false,"properties":{"agent_ref":{"type":"string"},"observations":{"type":"array","maxItems":5,"uniqueItems":true,"items":{"type":"string","pattern":"^[a-z][a-z0-9_]{1,47}$","description":"A key of the observation vocabulary (crates/domain/src/agents/observations.json); unknown keys are rejected by the Host."}},"reason":{"type":"string","minLength":1,"maxLength":512}}},
           {"required":["publication","candidate_digest"],"additionalProperties":false,"properties":{"publication":{"enum":["publish","withdraw","revoke"]},"candidate_digest":{"type":"string","pattern":"^[a-f0-9]{64}$"}}},
           {"required":["withdraw"],"additionalProperties":false,"properties":{"withdraw":{"const":true}}},
@@ -8631,7 +8631,7 @@
           "type":"object","required":["project_id"],
           "properties":{
             "project_id":{"type":"string"},"id":{"type":"string","minLength":1},"policy_id":{"$ref":"#/$defs/ImprovementPolicyId"},
-            "view":{"enum":["team","policies","match","experience","lessons","replay","methods","coverage","source","sources","decisions","adoption_preview","rollback_preview","findings","finding"]},
+            "view":{"enum":["team","policies","match","experience","lessons","replay","methods","coverage","receiver","source","sources","decisions","adoption_preview","rollback_preview","findings","finding"]},
             "trigger":{"$ref":"#/$defs/ImprovementTrigger"},"status":{"type":"string","minLength":1},"after":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":100}
           },
           "allOf":[

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { directoryEvents, sharedEvents } from "./shared-events";
 import { AgentCatalog } from "../kit/AgentCatalog";
 import { ConfigurationPage } from "../kit/ConfigurationPages";
+import { SETTINGS_PROJECT } from "../kit/finding-state";
 import { ProjectImprovement } from "../kit/ProjectImprovement";
 import { RawJsonReader } from "../kit/reading";
 import { useReading } from "../kit/reading-state";
@@ -274,7 +275,9 @@ function CoreConfiguration({
 }) {
   const { route, streamGeneration } = shared;
   const [data, setData] = useState<Row>();
-  const [projectId, selectProject] = useState("");
+  const projectId = route.params[SETTINGS_PROJECT] || "";
+  const selectProject = (id: string) =>
+    route.push({ [SETTINGS_PROJECT]: id || null });
   const [offset, setOffset] = useState(0);
   const scoped = page === "settings";
   const directory = useReading(
@@ -286,6 +289,15 @@ function CoreConfiguration({
   );
   const projects: Row[] = directory.value?.projects || [];
   const selected = projects.find((row) => row.id === projectId);
+  // A link may name a project of a later page. Turning a page by hand clears the choice.
+  if (
+    projectId &&
+    directory.value &&
+    !directory.loading &&
+    !selected &&
+    offset + projects.length < directory.value.total_projects
+  )
+    setOffset(offset + 100);
   const [error, setError] = useState("");
   const refresh = useCallback(async () => {
     setData(await request("query.ui_bootstrap", {}, { fresh: true }));

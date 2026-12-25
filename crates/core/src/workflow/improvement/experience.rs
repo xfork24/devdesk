@@ -341,8 +341,23 @@ impl Engine {
                 revision: 0,
             },
         ];
+        let mut resumed = vec![];
         let data = match op {
-            Operation::Preferences { preferences } => json!(preferences),
+            Operation::Preferences { preferences } => {
+                require(
+                    preferences
+                        .repair_project
+                        .as_ref()
+                        .is_none_or(|id| !id.trim().is_empty() && id.len() <= 128),
+                    "接收问题的项目无效",
+                )?;
+                if preferences.observe && !self.rsi_preferences(&project)?.observe {
+                    let (reads, changes) = self.resume_observing(&project)?;
+                    versions.extend(reads);
+                    resumed = changes;
+                }
+                json!(preferences)
+            }
             Operation::Method {
                 publication,
                 candidate_digest,
@@ -403,7 +418,7 @@ impl Engine {
                 command_id: command.command_id.clone(),
                 fingerprint: fingerprint.to_owned(),
                 read_set: ReadSet::new(versions)?,
-                changes: vec![change(row), provenance],
+                changes: [vec![change(row), provenance], resumed].concat(),
                 result,
                 time: now() as i64,
             })?

@@ -38,6 +38,23 @@ const FACTS: [&str; 8] = [
 /// Statuses an automatic count may still change. Any other was decided and stays.
 const UNDECIDED: [&str; 3] = ["counting", "observing", "ignored"];
 
+/// A new project is read from its first event, also when nothing was read before a restart.
+/// A project without this record is older than the observer.
+pub(crate) fn first_watch(project: &str) -> ResourceChange {
+    let row = local(
+        WATCH,
+        project,
+        format!("{WATCH}:{project}"),
+        "问题观察",
+        json!({"cursor":0,"missed":[]}),
+        false,
+    );
+    ResourceChange {
+        resource: ResourceKey::new("governance", &row.id),
+        value: row.to_storage(),
+    }
+}
+
 pub(super) fn local(
     kind: &str,
     project: &str,
@@ -240,6 +257,50 @@ impl Engine {
             .and_then(|at| at.parse().ok())
             .unwrap_or(0);
         Ok((watch, saved.max(ahead)))
+    }
+
+    /// A project the observer has never seen begins at the present: what went wrong before
+    /// has been dealt with, and judging it would only cost model calls. A new project has
+    /// nothing behind it and is read from its first event.
+    pub fn begin_observing(&self) -> Result<()> {
+        let Some(project) = self.store.project_id() else {
+            return Ok(());
+        };
+        let (watch, from) = self.observer_cursor(&project)?;
+        if watch.value.is_some() || !self.observes(&project)? {
+            return Ok(());
+        }
+        let mut pass = Pass {
+            reads: vec![],
+            changes: vec![],
+        };
+        let to = self.skip_to_present(&project, &watch, &mut pass)?;
+        self.commit_pass(&project, from, to, pass)
+    }
+
+    /// Also when it is switched on again: the time it was off is not read afterwards.
+    pub(super) fn resume_observing(
+        &self,
+        project: &str,
+    ) -> Result<(Vec<ResourceVersion>, Vec<ResourceChange>)> {
+        let (watch, _) = self.observer_cursor(project)?;
+        let mut pass = Pass {
+            reads: vec![],
+            changes: vec![],
+        };
+        self.skip_to_present(project, &watch, &mut pass)?;
+        Ok((pass.reads, pass.changes))
+    }
+
+    fn skip_to_present(
+        &self,
+        project: &str,
+        watch: &ResourceSnapshot,
+        pass: &mut Pass,
+    ) -> Result<u64> {
+        let to = self.store.event_cursor()?;
+        self.move_cursor(project, watch, to, vec![], pass)?;
+        Ok(to)
     }
 
     fn move_cursor(
@@ -674,6 +735,23 @@ impl Engine {
         Ok(())
     }
 
+    /// What only a person can take further, the most frequent trouble first.
+    fn waiting_findings(&self, project: &str) -> Result<Value> {
+        let mut items = vec![];
+        for status in ["classified", "undiagnosed", "repairing"] {
+            for id in self.finding_ids(status)? {
+                let snapshot = one(self.store.as_ref(), "governance", &id)?;
+                let row = restored(self, &snapshot)?;
+                // It may have moved on since its status was listed.
+                if row.scope == Scope::project(project) && row.data["status"] == status {
+                    items.push(json!({"id":id,"revision":snapshot.revision,"data":row.data}));
+                }
+            }
+        }
+        items.sort_by_key(|item| std::cmp::Reverse(item["data"]["count"].as_u64()));
+        Ok(json!({"items":items,"next_after":null,"observing":self.observes(project)?}))
+    }
+
     /// `findings` lists one status page by page; `finding` gives one with its evidence.
     pub(super) fn finding_view(&self, project: &str, params: &Value) -> Result<Value> {
         let get = |id: &str, kind: &str| -> Result<(u64, Value)> {
@@ -688,6 +766,9 @@ impl Engine {
         let after = params["after"].as_str();
         if params["view"] == "findings" {
             let status = params["status"].as_str().unwrap_or("observing");
+            if status == "waiting" {
+                return self.waiting_findings(project);
+            }
             let page = self.store.runtime_record_page(FINDING, status, after)?;
             let mut items = vec![];
             for id in page.ids {
