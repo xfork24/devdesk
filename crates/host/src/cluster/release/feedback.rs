@@ -55,6 +55,20 @@ pub(in crate::cluster) fn observe(s: &mut Value, request_id: &str, event: &Value
     }
     let release = text(&s["pins"][request_id], "release_id")?.to_owned();
     let mut entry = json!({"id":id,"kind":kind,"place":place,"at":at,"release":release});
+    // Independent chains keep the global cursor and omitted role activity
+    // private. A service event with no role requires an explicit null grant.
+    let position = hash(&("runtime-position/v1", source, &event["role"]));
+    let mut item = entry.clone();
+    let stream = &mut s["positions"][&position];
+    if stream.is_null() {
+        *stream = json!({"source":position,"evidence":[]});
+    }
+    let stream = stream["evidence"]
+        .as_array_mut()
+        .ok_or("invalid_position_feed")?;
+    let prior = stream.last().map(|item| &item["chain"]);
+    item["chain"] = json!(hash(&(prior, &item)));
+    stream.push(item);
     let list = s
         .as_object_mut()
         .ok_or("missing_release_registry")?
@@ -69,6 +83,34 @@ pub(in crate::cluster) fn observe(s: &mut Value, request_id: &str, event: &Value
     s["evidence_ids"][&id] = json!(pos);
     improvement::watch(s, &release, &id, &place, kind);
     Ok(())
+}
+
+pub(in crate::cluster) fn position_page(
+    s: &Value,
+    c: &Value,
+    actor: &Value,
+    cfg: &Value,
+) -> Result<Value> {
+    let role = actor.get("position").ok_or("denied")?;
+    if actor["role"] != "evidence_reader"
+        || c["op"] != "evidence"
+        || !role.is_null() && role.as_str().is_none_or(|r| r.trim().is_empty())
+        || ["tenant", "namespace", "project_id", "service"]
+            .iter()
+            .any(|key| !actor[*key].is_string() || actor[*key] != cfg[*key])
+        || c.as_object().is_none_or(|obj| {
+            obj.keys()
+                .any(|key| !matches!(key.as_str(), "op" | "source" | "previous" | "after"))
+        })
+    {
+        return Err("denied".into());
+    }
+    let source = hash(&("runtime-position/v1", text(s, "source")?, role));
+    if let Some(feed) = s["positions"].get(&source) {
+        page(feed, c)
+    } else {
+        page(&json!({"source":source,"evidence":[]}), c)
+    }
 }
 
 pub(super) fn page(s: &Value, c: &Value) -> Result<Value> {

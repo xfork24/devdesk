@@ -88,7 +88,11 @@ async fn handle(State(c): State<Arc<Cluster>>, h: HeaderMap, Json(req): Json<Val
 async fn manage(State(c): State<Arc<Cluster>>, h: HeaderMap, Json(cmd): Json<Value>) -> Response {
     respond(tokio::task::spawn_blocking(move||{
         let a=auth(&c,&h)?;
-        checked(c.cfg["managed_release"]==true && a["role"]=="admin","denied")?;
+        checked(c.cfg["managed_release"]==true,"denied")?;
+        if a["role"]=="evidence_reader" {
+            return c.authorized(a,|t|release::position_page(&t.get("meta","release")?, &cmd, a, &c.cfg));
+        }
+        checked(a["role"]=="admin","denied")?;
         c.authorized(a,|_|Ok(()))?;
         if cmd["op"]=="distribute"{return release::distribution::publish(&c,a,&cmd)}
         if cmd["op"]=="stage"{
@@ -200,6 +204,7 @@ impl Cluster {
     fn rpc(&self, a: &Value, method: &str, p: &Value) -> Outcome<Value> {
         let owner = text(a, "principal")?;
         let role = text(a, "role")?;
+        checked(role != "evidence_reader", "denied")?;
         checked(
             ["project_id", "service", "version"]
                 .iter()

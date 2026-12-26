@@ -280,3 +280,41 @@ fn improvement_requires_real_failure_and_a_distinct_binding_without_self_approva
         assert_eq!(s["improvements"][&id]["recurrences"], 1);
     }
 }
+
+#[test]
+fn role_feed_does_not_expose_other_positions_or_accept_their_cursors() {
+    let mut s = json!({});
+    let id = candidate(&mut s, 1, 1);
+    report(&mut s, "worker", 1, std::slice::from_ref(&id), 1).unwrap();
+    manage(&mut s, &decision_command("promote", &id, 0), 1).unwrap();
+    for (name, position) in [("a", "reviewer"), ("b", "operator"), ("c", "reviewer")] {
+        freeze(&mut s, name, name).unwrap();
+        observe(
+            &mut s,
+            name,
+            &json!({"request_id":name,"time_ms":10,"seq":1,
+            "status":"failed","role":position,"code":"invalid_delivery"}),
+        )
+        .unwrap();
+        finish(&mut s, name).unwrap();
+    }
+    let cfg = json!({"tenant":"t","namespace":"n","project_id":"p","service":"s"});
+    let mut actor = cfg.clone();
+    actor["role"] = json!("evidence_reader");
+    actor["position"] = json!("reviewer");
+    let read = json!({"op":"evidence"});
+    let a = position_page(&s, &read, &actor, &cfg).unwrap();
+    assert_eq!(a["next_cursor"], 2);
+    assert_eq!(a["items"][1]["id"], s["evidence"][2]["id"]);
+    assert_ne!(a["items"][1]["chain"], s["evidence"][2]["chain"]);
+    assert!(!a.to_string().contains("reviewer"));
+    actor["position"] = json!("operator");
+    let b = position_page(&s, &read, &actor, &cfg).unwrap();
+    assert_eq!(b["next_cursor"], 1);
+    assert_ne!(b["source"], a["source"]);
+    let next =
+        json!({"op":"evidence","after":1,"source":a["source"],"previous":a["items"][0]["chain"]});
+    assert!(position_page(&s, &next, &actor, &cfg).is_err());
+    actor.as_object_mut().unwrap().remove("position");
+    assert!(position_page(&s, &read, &actor, &cfg).is_err());
+}

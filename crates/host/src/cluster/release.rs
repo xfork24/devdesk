@@ -9,7 +9,7 @@ pub(super) mod distribution;
 mod feedback;
 mod improvement;
 pub(crate) use feedback::import;
-pub(super) use feedback::observe;
+pub(super) use feedback::{observe, position_page};
 mod rollout;
 use rollout::{decision, drain, ready_node, retire};
 

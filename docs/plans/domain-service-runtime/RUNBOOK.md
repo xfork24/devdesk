@@ -65,6 +65,8 @@ python3 -B tests/entrypoints/domain_runtime.py --topology machines --suite E,R,F
 5. 生产试点采用 managed_release=true、protocol 和 trusted_keys。每个公钥配置 key_id、publisher、public_key 和 added_at。以管理员身份访问 `POST /release`。按 [示例](../../../tests/entrypoints/runtime_release.py) 顺序 distribute、stage、查询 status、promote、drain。回退也需要版本比较和批准。每次启动仍须能读取受信任的基准包，增量包由 S3 预热。新部署在首次 promote 前不接单。
 6. RSI 仅导出经过授权的脱敏页。核对开发项目、来源与页面摘要后，停止对应开发 Host，运行 `devdesk-host --role import-rsi --data <root> --project-id <id> --source <source> --evidence <file> --page-digest <digest>`。导入不会发布候选或重启实例。
 
+按岗位回流时使用单独的 `evidence_reader` 令牌，配置必须绑定 namespace、tenant、project_id、service 和 position。position 取确切岗位，显式 null 只接收未绑定岗位的处理器事件。只能向 `/release` 请求 evidence。不同岗位有独立游标、前序链和来源摘要。该角色不能从请求参数指定岗位、提交服务或获取部署状态。开发工程按生产事件 ID 合并交叠的岗位及管理员证据。试点升级前的旧格式证据不会自动补建岗位链，应在隔离环境重新初始化验收数据。
+
 ## Agent 工具及撤销
 
 业务包在 workflow 操作上声明 workflow.step.dispatch 及固定 role 和 spec。部署通过 agents 配置把角色映射到受控 principal、model 和命名工具。当前支持读取单轮输入及批准后按固定模板做同库原子调整。工具和审批不能传入任意地址、SQL 或文件路径。敏感的模型连接和密钥留在独立执行端，禁止把密钥写入会被归档的角色绑定。

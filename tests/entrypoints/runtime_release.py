@@ -63,7 +63,7 @@ def _create_project(pool, root, env):
             stop(process)
 
 
-def _import(pool, page, project=None):
+def _import(pool, page, project=None, overlap=False):
     # No development Host or scheduler ran while production was handling requests.
     root = pool.root / "development"
     root.mkdir(exist_ok=project is not None)
@@ -75,7 +75,7 @@ def _import(pool, page, project=None):
         DEVDESK_ACCESS_TOKEN=secrets.token_hex(32),
         DEVDESK_SDK=str(ROOT / "sdk/domain"),
     )
-    suffix = "-followup" if project else ""
+    suffix = "-overlap" if overlap else ("-followup" if project else "")
     project = project or _create_project(pool, root, env)
     evidence = pool.out / f"release-evidence{suffix}.json"
     evidence.write_text(json.dumps(page, indent=2))
@@ -113,7 +113,7 @@ def _import(pool, page, project=None):
     assert json.loads(again.stdout) == receipt
     assert receipt["cursor"] == page["after"] + len(page["items"])
     assert receipt["chain"] == page["items"][-1]["chain"]
-    assert receipt["signals"] + receipt["uses"] == len(page["items"])
+    assert receipt["signals"] + receipt["uses"] == (0 if overlap else len(page["items"]))
     (pool.out / f"release-import{suffix}.json").write_text(
         json.dumps(receipt, indent=2)
     )
@@ -224,6 +224,19 @@ def _replay_fixture(pool, incident, digest, frozen):
 
 def rollout(pool, feedback=True):
     pool.cfg.update(managed_release=True, protocol=1)
+    # No role on handler events. The explicitly authorized service feed
+    # must share neither its cursor nor its grant with a named role.
+    readers = {}
+    for principal, position in [("service-reader", None), ("other", "reviewer"),
+                                ("foreign", None)]:
+        token = secrets.token_hex(32)
+        readers[principal] = token
+        pool.cfg["tokens"][token] = dict(
+            principal=principal, role="evidence_reader", position=position,
+            namespace=pool.cfg["namespace"], tenant=pool.cfg["tenant"],
+            project_id="foreign" if principal == "foreign" else pool.cfg["project_id"],
+            service=pool.cfg["service"],
+        )
     other_key, repaired = _sign(pool)
     pool.start("control")
     trusted_key = pool.cfg["trusted_keys"][0]
@@ -381,6 +394,24 @@ def rollout(pool, feedback=True):
     assert len(page["items"]) == len({row["id"] for row in page["items"]}) == i + 5
     project, imported = _import(pool, page)
     assert imported["signals"] == 1
+    def export(principal, op="evidence", **params):
+        return post(pool.url, readers[principal], "/release", dict(op=op, **params))
+
+    refuse("denied", lambda: export("service-reader", "status"))
+    refuse("denied", lambda: export("foreign"))
+    refuse("denied", lambda: export("other", position=None))
+    hidden = export("other")
+    assert hidden["items"] == [] and hidden["next_cursor"] == 0
+    scoped = export("service-reader")
+    assert len({page["source"], hidden["source"], scoped["source"]}) == 3
+    assert scoped["items"] and scoped["items"] == page["items"]
+    _import(pool, scoped, project, overlap=True)
+    post(pool.url, pool.tokens["admin"], "/rpc", dict(
+        method="service.access.revoke", params=dict(
+            pool.scope, principal="service-reader", role="evidence_reader",
+            expected_epoch=1, command_id=uuid.uuid4().hex)))
+
+    refuse("denied", lambda: export("service-reader"))
     failure = page["items"][-1]
     assert failure["kind"] != "completed"
     replay = _replay_fixture(pool, failure, repaired, incident["input"])

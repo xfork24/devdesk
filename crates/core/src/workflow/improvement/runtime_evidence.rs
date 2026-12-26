@@ -118,17 +118,18 @@ impl Engine {
             )?;
             previous = item["chain"].clone();
             let event = item["id"].as_str().expect("checked event");
-            let key = format!("{EVIDENCE}:{}", configuration_hash(&(source, event)));
+            // The event ID already includes the originating deployment.
+            // One fact can arrive through overlapping admin and role feeds.
+            let key = format!("{EVIDENCE}:{event}");
             require(seen.insert(key.clone()), "重复的运行事件")?;
             let place = format!("runtime:{}", item["place"].as_str().expect("checked place"));
             let at = item["at"].as_u64().expect("checked time");
             data["scope"] = json!(source);
             let stored = one(self.store.as_ref(), "governance", &key)?;
             if stored.value.is_some() {
-                require(
-                    restored(self, &stored)?.data == data,
-                    "同一运行事件携带冲突证据",
-                )?;
+                let mut prior = restored(self, &stored)?.data;
+                prior["scope"] = json!(source);
+                require(prior == data, "同一运行事件携带冲突证据")?;
                 continue;
             }
             self.insert_fact(
