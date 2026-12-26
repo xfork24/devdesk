@@ -559,7 +559,12 @@ fn verified_charges(
     Some((usage, proofs))
 }
 
-fn verify_receipt(proof: &Value, public_key: &[u8; 32], engine: &Value, id: &str) -> Option<u64> {
+pub(crate) fn verify_receipt(
+    proof: &Value,
+    public_key: &[u8; 32],
+    engine: &Value,
+    id: &str,
+) -> Option<u64> {
     let payload = proof["payload"].as_str()?;
     let signature = STANDARD
         .decode(proof["signature"].as_str()?)

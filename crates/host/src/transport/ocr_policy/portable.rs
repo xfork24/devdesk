@@ -60,7 +60,7 @@ fn recognize(
         require(engines["id"] == "runtime", "OCR 服务授权无效")?;
         engines.clone()
     };
-    let context = json!({"selected":profile["id"],"profiles":[profile],"local_models":models});
+    let context = json!({"batch_id":profile["batch_id"],"selected":profile["id"],"profiles":[profile],"local_models":models});
     let mut request = json!({"operation":"recognize","materials":inputs});
     for key in ["regions", "document"] {
         if let Some(value) = args.get(key) {

@@ -37,6 +37,13 @@ pub(super) fn grant(cfg: &Value, r: &Value, row: &Value) -> Outcome<String> {
                 .is_some_and(|v| v.iter().any(|k| k == "structured-output")),
         "ocr_capabilities",
     )?;
+    checked(
+        conn["receipt_public_key"]
+            .as_str()
+            .and_then(|v| STANDARD.decode(v).ok())
+            .is_some_and(|v| v.len() == 32),
+        "missing_receipt_key",
+    )?;
     Ok(hash(conn))
 }
 
@@ -97,6 +104,6 @@ pub(super) fn profile(
     };
     let item = json!({"kind":conn["kind"],"model":conn["model"],"provider":provider,"revision":conn["revision"],"deployment":conn["deployment"],"cost_micros":conn["cost_micros"],"capabilities":conn["capabilities"],"endpoint":conn["endpoint"],"token":token});
     Ok(
-        json!({"id":"runtime","label":"OCR","engines":[item],"min_confidence":0.0,"budget_micros":decision["estimated_micros"],"max_attempts":1}),
+        json!({"batch_id":decision["batch_id"],"id":"runtime","label":"OCR","engines":[item],"min_confidence":0.0,"budget_micros":decision["estimated_micros"],"max_attempts":1}),
     )
 }

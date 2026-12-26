@@ -288,10 +288,10 @@ fn drive(c: &Cluster, mut r: Value) -> Outcome<()> {
                     if matches!(code.as_str(), "runtime_storage" | "stale") {
                         return Err(code);
                     }
-                    if code=="ocr_needs_reconciliation" {
-                        active["status"]=json!("blocked");
-                        active["error"]=json!({"code":code});
-                        c.save(t,&mut active,"request.blocked",None)?;
+                    if code == "ocr_needs_reconciliation" {
+                        active["status"] = json!("blocked");
+                        active["error"] = json!({"code":code});
+                        c.save(t, &mut active, "request.blocked", None)?;
                         return Ok(active);
                     }
                     if matches!(code.as_str(), "ocr_busy" | "object_unavailable") {

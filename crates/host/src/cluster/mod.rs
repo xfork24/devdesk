@@ -244,7 +244,9 @@ impl Cluster {
             let mut registry = t.get("meta", "release")?;
             let ids = release::staged(&registry)
                 .iter()
-                .filter(|m| self.matches_manifest(m) && release::improvement::supported(&self.cfg,m,build))
+                .filter(|m| {
+                    self.matches_manifest(m) && release::improvement::supported(&self.cfg, m, build)
+                })
                 .filter_map(|m| m["release_id"].as_str().map(str::to_owned))
                 .collect::<Vec<_>>();
             release::report(
@@ -275,7 +277,7 @@ impl Cluster {
             if self.cfg["managed_release"] == true {
                 let mut registry = t.get("meta", "release")?;
                 if registry["pins"][key].is_object() {
-                    release::improvement::usage(&mut registry,r)?;
+                    release::improvement::usage(&mut registry, r)?;
                     release::observe(&mut registry, key, &event)?;
                 }
                 release::finish(&mut registry, key)?;

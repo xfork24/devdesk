@@ -432,7 +432,7 @@ fn run_with_context(input: &Value, context: Option<&Value>) -> Result<Value> {
         // supplies it independently of the package, request, and policy API.
         if let Some(path) = std::env::var_os("DEVDESK_OCR_CA_FILE").map(PathBuf::from) {
             require(path.is_absolute() && path.is_file(), "OCR 信任根配置无效")?;
-            cmd.env("SSL_CERT_FILE",path);
+            cmd.env("SSL_CERT_FILE", path);
         }
     }
     let recognizing = input["operation"] == "recognize";

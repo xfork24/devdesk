@@ -288,6 +288,9 @@ impl Cluster {
             checked(role == "admin", "denied")?;
             return self.authorized(a, |t| material::admin(t, method, p));
         }
+        if method == "service.providers.reconcile" {
+            return material::reconcile(self, a, p);
+        }
         if method == "service.health" {
             checked(role == "admin", "denied")?;
             return self.authorized(a, |t| scheduling::health(t, &self.node));
@@ -365,6 +368,7 @@ impl Cluster {
             if !old.is_null(){checked(old["signature"]==sig,"idempotency_conflict")?;return Ok(old["result"].clone())}
             if method=="service.cancel" {
                 checked(owned,"denied")?;
+                checked(!material::uncertain(t,&r)?,"ocr_needs_reconciliation")?;
                 if !terminal(&r) && (self.cfg["transaction_only"]==true || r["has_transactions"]==true){
                     let mut shared=t.get("meta","transactions")?;
                     transactions::cancel(&mut shared,&mut r)?;

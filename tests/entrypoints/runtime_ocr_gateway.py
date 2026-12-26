@@ -136,7 +136,22 @@ def gateway(pool):
         "selection": req,
         "candidates": [{**row, "revision": "v1"}, row],
     }
+    signer = pool.root / "receipt.pem"
+    public = subprocess.check_output(
+        [
+            "node",
+            "-e",
+            """
+        const {privateKey,publicKey}=require('node:crypto').generateKeyPairSync('ed25519');
+        require('node:fs').writeFileSync(process.argv[1],privateKey.export({format:'pem',type:'pkcs8'}),{mode:0o600});
+        process.stdout.write(publicKey.export({format:'der',type:'spki'}).subarray(-32).toString('base64'));
+    """,
+            signer,
+        ],
+        text=True,
+    )
     grant = {
+        "receipt_public_key": public,
         **row,
         "package_digest": digest,
         "endpoint": f"https://localhost:{service.server_port}/recognize",
@@ -194,7 +209,74 @@ def gateway(pool):
         after["reserved_micros"] == 32
         and after["binding"]["state"] == "awaiting_receipt"
     )
+    from runtime_upgrade import _refused
+
+    _refused(
+        "ocr_needs_reconciliation",
+        lambda: pool.rpc("cancel", request_id=other, command_id=uid()),
+    )
+
+    def proofs(info):
+        batch = info["binding"]["batch_id"]
+        rows = []
+        for region in range(8):
+            key = hashlib.sha256(f"{batch}/0/0/{region}".encode()).hexdigest()
+            assert service.calls.count(key) == 1, service.calls
+            rows.append(
+                {
+                    "request_id": key,
+                    "model": "fixture",
+                    "provider": "synthetic",
+                    "revision": "v2",
+                    "charged_micros": 1,
+                    "status": "charged",
+                }
+            )
+        return json.loads(
+            subprocess.check_output(
+                [
+                    "node",
+                    "-e",
+                    r"""
+            const fs=require("node:fs"),crypto=require("node:crypto");
+            const key=fs.readFileSync(process.argv[1]);
+            const receipts=JSON.parse(fs.readFileSync(0)).map(row=>{
+                const payload=JSON.stringify(row);
+                const signature=crypto.sign(null,Buffer.from("devdesk-ocr-receipt-v1\n"+payload),key).toString("base64");
+                return {payload,signature};
+            });
+            console.log(JSON.stringify(receipts))
+        """,
+                    signer,
+                ],
+                input=json.dumps(rows),
+                text=True,
+            )
+        )
+
+    first = proofs(info)
+    missing = proofs(after)
+
+    def reconcile(rid, proof):
+        return pool.rpc(
+            "providers.reconcile", "admin", request_id=rid, step=0, proofs=proof
+        )
+
+    _refused("incomplete_proof", lambda: reconcile(other, missing[:-1]))
+    _refused("invalid_proof", lambda: reconcile(other, first))
+    paid = reconcile(rid, first)
+    assert paid == reconcile(rid, first) and paid["body_available"]
+    lost = reconcile(other, missing)
+    assert (
+        lost["charged_micros"] == 8
+        and lost["released_micros"] == 8
+        and not lost["body_available"]
+    )
+    assert pool.rpc("get", request_id=other)["error"]["code"] == "ocr_body_unavailable"
+    assert pool.rpc("providers", "admin")["reserved_micros"] == 16
     report = {
+        "reconciled": 16,
+        "missing_body": lost,
         "success": rid,
         "uncertain": other,
         "reserved": 32,

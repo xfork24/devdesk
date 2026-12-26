@@ -249,7 +249,7 @@ fn delete_tree(tx: &Tx<'_>, project: &str, id: &str) -> Result<(Value, Value)> {
         if !terminal(&r) {
             return Err(err("domain_entity_busy", "还有未停止的子请求，请稍后重试"));
         }
-        operations::check_terminal(tx,&r)?;
+        operations::check_terminal(tx, &r)?;
         ids.insert(text(&r, "id")?.to_string());
         for decision in r["decisions"].as_array().into_iter().flatten() {
             answers.insert(hash(&(&decision["interaction_id"], &decision["subject"])));

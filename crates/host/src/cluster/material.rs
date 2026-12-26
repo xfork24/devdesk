@@ -1,10 +1,12 @@
 //! OCR and spreadsheet effects for an isolated deployment. A project shares
 //! one reservation ledger across workers. Remote sends are journalled before I/O.
 mod gateway;
+mod reconcile;
 use super::*;
 use crate::material_processor::ocr_policy::{BUSY, portable, select_provider};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use devdesk_adapters::local_ocr;
+pub(super) use reconcile::{reconcile, uncertain};
 
 const AUTH: &str = "ocr.policy";
 const QUOTA: &str = "ocr.quota";
@@ -198,6 +200,7 @@ fn reserve(
     units: u64,
 ) -> Outcome<Value> {
     live(t, r)?;
+    checked(!uncertain(t, r)?, "ocr_needs_reconciliation")?;
     let auth = t.get("meta", AUTH)?;
     let policy = &auth["policy"];
     checked(policy["enabled"] == true, "ocr_revoked")?;
@@ -215,6 +218,20 @@ fn reserve(
             units,
             max.checked_sub(used).ok_or("budget_exceeded")?,
         )?;
+        if decision["connection_digest"].is_string() {
+            let provider = text(&decision, "provider")?;
+            let connection = &cfg["ocr_connections"][provider];
+            let pages = r["intent"]["effect"]["materials"]
+                .as_array()
+                .ok_or("invalid_files")?
+                .len() as u64;
+            checked((1..=4096).contains(&units) && pages > 0, "invalid_batch")?;
+            decision["batch_id"] = json!(key);
+            decision["pages"] = json!(pages);
+            decision["regions"] = json!(units / pages);
+            decision["cost_micros"] = connection["cost_micros"].clone();
+            decision["receipt_public_key"] = connection["receipt_public_key"].clone();
+        }
         decision["params_digest"] = json!(params);
         decision["revision_id"] = auth["revision"].clone();
         let price = decision["estimated_micros"]
@@ -438,6 +455,7 @@ pub(super) fn perform(
                     return Ok(Err(code));
                 }
                 if binding["connection_digest"].is_string() {
+                    binding["sent"] = json!(true);
                     binding["state"] = json!("acknowledged");
                 }
                 receipt["binding"] = binding.clone();
