@@ -35,7 +35,8 @@
       ],
       "entity type domain-onboarding.onboarding:11": [
         "domain-onboarding.onboarding:20",
-        "domain-onboarding.onboarding:21"
+        "domain-onboarding.onboarding:21",
+        "domain-onboarding.onboarding:22"
       ]
     }
   }
