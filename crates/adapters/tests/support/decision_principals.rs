@@ -214,6 +214,7 @@ fn d13_improvement_delegation_can_only_be_issued_by_the_authenticated_project_op
 struct ReplyState {
     pending: std::sync::Mutex<Option<(Id, Value)>>,
     malformed_first_receipts: bool,
+    ask_during_trial: bool,
 }
 
 struct Acknowledgement(String, ReplyState);
@@ -383,6 +384,8 @@ impl ports::Harness for Acknowledgement {
                 content: if outputs.is_null() {
                     r#"{"status":"completed","summary":"first","outputs":{},"summary":"second"}}"#
                         .into()
+                } else if self.1.ask_during_trial && outputs["receipt"]["valid"].is_boolean() {
+                    json!({"status":"needs_input","input_kind":"human_fact","summary":"Please supply a date","outputs":{}}).to_string()
                 } else {
                     json!({"status":"completed","summary":"Received","outputs":outputs}).to_string()
                 },
@@ -1799,15 +1802,20 @@ fn seed_skill_discussion(e: &Engine, project: &str, key: &str, grant: &Value) {
 
 #[test]
 fn v06_separate_proposer_and_daily_role_keep_runtime_and_wait_for_real_use() {
-    method_cycle(false);
+    method_cycle(false, false);
 }
 
 #[test]
 fn rsi_personal_first_method_requires_exact_operator_decision_and_rolls_back() {
-    method_cycle(true);
+    method_cycle(true, false);
 }
 
-fn method_cycle(personal: bool) {
+#[test]
+fn rsi_measured_case_cannot_wait_for_additional_human_input() {
+    method_cycle(true, true);
+}
+
+fn method_cycle(personal: bool, ask_during_trial: bool) {
     let dir = tempfile::tempdir().unwrap();
     let global = Arc::new(devdesk_adapters::GlobalStore::open(dir.path()).unwrap());
     let role = "software-development.role-analyst:2";
@@ -1840,6 +1848,7 @@ fn method_cycle(personal: bool) {
         dir.path(),
         &global,
         personal,
+        ask_during_trial,
         analyst,
         None,
         &|_| unreachable!(),
@@ -1850,6 +1859,7 @@ fn run_method_cycle(
     dir: &std::path::Path,
     global: &devdesk_adapters::GlobalStore,
     personal: bool,
+    ask_during_trial: bool,
     analyst: &Value,
     import: Option<&Value>,
     change_source: &dyn Fn(&str),
@@ -1890,6 +1900,7 @@ fn run_method_cycle(
     e.harness = Arc::new(Acknowledgement(
         key.clone(),
         ReplyState {
+            ask_during_trial,
             malformed_first_receipts: personal && import.is_none(),
             ..ReplyState::default()
         },
@@ -2037,6 +2048,32 @@ fn run_method_cycle(
         ) {
             break;
         }
+    }
+    if ask_during_trial {
+        let facts = read();
+        assert_eq!(facts["status"], "blocked", "{}", facts["reason"]);
+        assert_eq!(facts["reason_code"], "execution_failed");
+        assert!(facts["adoption"].is_null());
+        assert!(
+            facts["baseline_verification"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
+        let trial = e
+            .query(
+                "query.workflow_instance",
+                &json!({"id":facts["baseline_execution_id"]}),
+                0,
+            )
+            .unwrap();
+        let step = &trial["record"]["data"]["steps"][0];
+        assert_eq!(
+            step["failure"]["code"], "improvement_input_requested",
+            "{}",
+            step["reason"]
+        );
+        return;
     }
     if personal {
         let pending = query(json!({"project_id":project,"id":key}));
@@ -2220,6 +2257,7 @@ fn run_method_cycle(
             dir,
             global,
             true,
+            false,
             analyst,
             Some(&issued["data"]["digest"]),
             &|action| {

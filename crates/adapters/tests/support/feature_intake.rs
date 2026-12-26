@@ -661,6 +661,12 @@ fn an_accepted_finding_starts_one_repair_under_the_chosen_policy() {
     let again = send(ACCEPT, "repairs", 1, accept(&issue)).unwrap();
     assert_eq!(again["created"], false);
     assert_eq!(again["request_id"], first["request_id"]);
+    assert_eq!(again["digest"], first["digest"]);
+    let mut amended = issue.clone();
+    amended["cause"] = json!("相同轮次但诊断依据已经改变");
+    assert_eq!(refused("repairs", 1, accept(&amended)), "revision_conflict");
+    send(configure, &project, 0, policy("second", json!(["finding"]))).unwrap();
+    assert_eq!(refused("second", 1, accept(&issue)), "revision_conflict");
     let read = || {
         let args = json!({"project_id":project,"id":first["request_id"]});
         e.query("query.workflow_improvement", &args, 0).unwrap()["data"].clone()

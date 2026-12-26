@@ -42,11 +42,15 @@ pub(crate) fn require_planner(
     Ok(())
 }
 
+#[path = "delivery_plan.rs"]
+mod delivery_plan;
+use delivery_plan::SubmittedPlan;
+
 pub(crate) struct Proposal {
     pub command: Command,
     pub domain: Option<DomainWorkflowBinding>,
     pub instance: Id,
-    pub plan: AgentPlanProposal,
+    pub plan: SubmittedPlan,
     pub request: Value,
     pub controller: ResourceSnapshot,
     pub improvement_request: Option<Id>,
@@ -605,6 +609,17 @@ fn build_compose_contract(
         "obligations": devdesk_domain::obligations(&contract),
     });
     if delivery && let Some(base) = &base_doc {
+        // A package operation need not have a result port. The delivery-key
+        // inventory must also cover those steps and intermediate outputs.
+        catalog["delivery_operations"] = json!(
+            base.steps
+                .iter()
+                .map(|s| {
+                    json!({"key":s.key,"executor":executor_identity(&s.executor),
+                "dependencies":s.dependencies,"ports":s.outputs.keys().collect::<Vec<_>>()})
+                })
+                .collect::<Vec<_>>()
+        );
         catalog["required_delivery_steps"] = json!(delivery_guards(base).map(|s| {
             json!({"key":s.key, "confirmation":s.confirmation, "dependencies":s.dependencies,
                 "delivery":s.outputs.get("result"), "executor":executor_identity(&s.executor)})
@@ -711,15 +726,28 @@ impl Proposal {
         }
         let has_explicit_permissions = !contract.allowed_harness_permissions.is_empty()
             || contract.default_harness_permission.is_some();
-        let mut document = self.plan.compose_with_contract(
-            &text(&self.request, "planner_role")?,
-            &bindings,
-            "builtin-devdesk-delivery-text:1",
-            &contract,
-        )?;
-        if let Some(reference) = &self.delivery_baseline {
-            let original = catalog.configuration(reference)?;
-            validate_delivery_plan(&catalog.resolve_workflow_source(original)?, &document)?;
+        let baseline = self
+            .delivery_baseline
+            .as_ref()
+            .map(|reference| catalog.resolve_workflow_source(catalog.configuration(reference)?))
+            .transpose()?;
+        let mut document = match &self.plan {
+            SubmittedPlan::Free(plan) => plan.compose_with_contract(
+                &text(&self.request, "planner_role")?,
+                &bindings,
+                "builtin-devdesk-delivery-text:1",
+                &contract,
+            )?,
+            SubmittedPlan::Delivery(plan) => plan.compose(
+                baseline
+                    .as_ref()
+                    .ok_or_else(|| err("permission_denied", "本次规划没有交付授权"))?,
+                &contract,
+                &bindings,
+            )?,
+        };
+        if let Some(base) = baseline {
+            validate_delivery_plan(&base, &document)?;
         }
         let uses_tool_fallback = document.steps.iter().any(|step| {
             step.outputs
@@ -930,7 +958,7 @@ impl Engine {
             "候选只能提交原请求版本、角色和 inputs.plan，或对上一次被拒计划的 inputs.plan_edits",
         )?;
         let plan = self.submitted_plan(controller_id, &c.payload["inputs"])?;
-        let plan = AgentPlanProposal::parse(&plan)?;
+        let plan = SubmittedPlan::parse(&plan)?;
         let domain = serde_json::from_value(stored.data["binding"].clone())
             .map_err(|e| err("storage", e.to_string()))?;
         let mut command = c.clone();

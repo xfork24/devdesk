@@ -30,6 +30,19 @@ fn independent(a: &Value, b: &Value) -> bool {
         && first != second
 }
 
+// Use the same rule at admission, on actual outputs and when resuming a preview.
+// A human decision can substitute only for model diversity, never for evidence.
+fn review_models_allowed(proposal: &Value, review: &Value, human: bool) -> bool {
+    let identified = |identity: &Value| {
+        ["family", "model"].iter().all(|key| {
+            identity[*key]
+                .as_str()
+                .is_some_and(|name| !name.trim().is_empty())
+        })
+    };
+    independent(proposal, review) || (human && identified(proposal) && identified(review))
+}
+
 /// The reviewer workflow contract: a `feedback` input, one or more steps, all run by the
 /// reviewing agent and read only, the last being `review` with a `receipt` output (the one
 /// the driver reads). A single `review` step is the simplest case.
@@ -78,7 +91,11 @@ impl ImprovementPolicy {
         require(
             plan.reviewer_ref != self.proposer_ref
                 && role(&reviewer)? != role(&proposer)?
-                && (self.requires_human_decision() || independent(&proposal_model, &review_model))
+                && review_models_allowed(
+                    &proposal_model,
+                    &review_model,
+                    self.requires_human_decision(),
+                )
                 && review_workflow_contract(&document, reviewer.role_ref.as_deref()),
             "评审必须使用不同角色的独立只读 Agent，模型族也要不同，除非策略规定由人确认采用；流程要有 feedback 输入，1 至 4 个只读 Agent 步骤，最后一步是 review 并输出 receipt",
         )?;
@@ -395,11 +412,14 @@ impl Iteration<'_> {
             )?;
             require(output["read_only"] == true, "评审会话存在写权限")?;
             require(
-                independent(&proposal["model_identity"], &output["model_identity"])
-                    && ["session_id", "turn_id"].iter().all(|k| {
-                        proposal[k].is_string() && output[k].is_string() && proposal[k] != output[k]
-                    }),
-                "评审须使用独立模型族、会话和运行轮次",
+                review_models_allowed(
+                    &proposal["model_identity"],
+                    &output["model_identity"],
+                    self.policy.requires_human_decision(),
+                ) && ["session_id", "turn_id"].iter().all(|k| {
+                    proposal[k].is_string() && output[k].is_string() && proposal[k] != output[k]
+                }),
+                "评审须使用独立会话和运行轮次，未要求人工确认采用时还须使用不同模型族",
             )?;
             require(
                 output["digest"] == configuration_hash(receipt)
@@ -510,6 +530,16 @@ impl Iteration<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn same_family_review_needs_an_explicit_human_gate_and_known_models() {
+        let first = json!({"family":"a","model":"X"});
+        let second = json!({"family":"a","model":"Y"});
+        assert!(!review_models_allowed(&first, &second, false));
+        assert!(review_models_allowed(&first, &second, true));
+        assert!(!review_models_allowed(&first, &json!({}), true));
+        assert!(!review_models_allowed(&Value::Null, &second, true));
+    }
+
     #[test]
     fn aliases_and_other_harnesses_do_not_create_an_independent_reviewer() {
         let first = json!({"family":"a","model":"X"});

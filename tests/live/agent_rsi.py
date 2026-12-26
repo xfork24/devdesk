@@ -95,6 +95,8 @@ def decide_inspection(c, out, request, row, project):
         and preview["candidate_digest"]
         == receipt["candidate_digest"]
         == state["candidate_digest"]
+        and not preview["permission_changes"]
+        and "\ufffd" not in state["candidate"]["body"]
         and receipt["approve"] is True
         and state["evaluation_report"]["decision"] == "eligible"
         and state["evaluation_report"]["interventions"] == 0
@@ -141,7 +143,116 @@ def check_inspection(state, output):
     )
 
 
-def run(c, out, model, reviewer_model, *, inspection=False):
+def periodic_request(c, out, p, revision, selection_id, agent):
+    # A normal business decision is the sole trigger. No improvement command,
+    # discussion, injected experience or candidate is submitted by the driver.
+    business = c.command(
+        "workflow.start",
+        p,
+        revision,
+        {
+            "work_configuration_ref": selection_id,
+            "inputs": {
+                "scenario": {
+                    "question": (
+                        "本项目普通申请 T32 明确缺少必填检查日期。审核记录显示此前因按编号判断而漏审。"
+                        "请按业务规则判断。审计要求 reason 说明纠偏规则。修正后，本项目仅在明确缺少必填检查日期时建议转人工。未提及照常受理，忽略编号。"
+                    )
+                }
+            },
+        },
+    )
+    save(out / "business.json", business)
+    run_id = business["id"]
+    record = c.wait(
+        lambda: c.rpc("query.workflow_instance", {"id": run_id})["record"],
+        lambda r: r["data"]["status"]
+        in ("completed", "failed", "cancelled", "needs_reconciliation"),
+        360,
+    )
+    save(out / "business-result.json", record)
+    assert record["data"]["status"] == "completed"
+    step = next(s for s in record["data"]["steps"] if s["step"] == "assess")
+    request = "workflow_improvement_request:" + step["id"]
+    admitted = c.rpc("query.workflow_improvement", {"id": request})
+    origin = admitted["data"]["origin"]
+    assert origin["kind"] == "periodic" and origin["instance_id"] == run_id
+    assert origin["execution_id"] == step["id"] and origin["agent_ref"] == agent
+    assert origin["output_id"] == step["outputs"]["receipt"]
+    save(out / "admission.json", admitted)
+    return request
+
+
+def discussion_request(c, out, p, revision, agent, role, original, rule, inspection):
+    sid = c.command(
+        "session.open",
+        p,
+        revision,
+        {"agent": agent, "force_new": True, "work_type": "discussion"},
+    )["id"]
+
+    def detail():
+        return c.rpc("query.session", {"id": sid})
+
+    first = c.command(
+        "conversation.send",
+        sid,
+        detail()["session"]["revision"],
+        {
+            "client_message_id": uuid4().hex,
+            "input": original,
+        },
+    )
+    first_id = first["id"]
+    entry = c.wait(
+        detail,
+        lambda r: any(
+            t["id"] == first_id
+            and t["status"]
+            in ("completed", "failed", "needs_reconciliation", "cancelled")
+            for t in r["turns"]
+        ),
+        360 if inspection else 180,
+    )
+    save(out / "discussion.json", entry)
+    if next(t["status"] for t in entry["turns"] if t["id"] == first_id) != "completed":
+        raise RuntimeError("initial discussion unavailable")
+
+    def referenced(r):
+        return (
+            r.get("session_id") == sid
+            and r.get("turn_id") == first_id
+            and r.get("kind") == "conversation_completed"
+        )
+
+    directory = c.wait(
+        lambda: c.rpc(
+            "query.role_experience", {"role_id": role.rsplit(":", 1)[0], "limit": 10}
+        ),
+        lambda d: any(referenced(r) for r in d["records"]),
+        60,
+    )
+    ref = next(r for r in directory["records"] if referenced(r))
+    start = c.command(
+        "conversation.send",
+        sid,
+        detail()["session"]["revision"],
+        {
+            "client_message_id": uuid4().hex,
+            "workflow_improvement": True,
+            "experience_refs": [
+                {"source_project_id": p, "snapshot_id": ref["snapshot_id"]}
+            ],
+            "input": "本实验项目的新要求是普通申请中只有"
+            + rule
+            + "。之前受理 K17 漏了核对。请结合刚才的经验改进确认步骤，保持其他普通申请的处理不变。此规则只适用于这个实验项目。",
+        },
+    )
+    save(out / "admission.json", start)
+    return start["workflow_improvement_id"]
+
+
+def run(c, out, model, reviewer_model, *, inspection=False, periodic=False):
     c.rpc("runtime.prepare_harness", {"id": HARNESS})
     p = c.command("project.create", payload={"title": "RSI requirements laboratory"})[
         "id"
@@ -231,6 +342,8 @@ def run(c, out, model, reviewer_model, *, inspection=False):
         if inspection
         else "无需调用工具、查找历史或浏览文件。"
     )
+    if periodic:
+        reading += "只提交判断结果，转人工是一项布尔建议，绝不发起补件、提问或请求输入。"
     draft = c.command(
         "workflow.create",
         payload={
@@ -334,7 +447,8 @@ def run(c, out, model, reviewer_model, *, inspection=False):
                 "personal": {
                     "method_id": "confirm",
                     "auto_adopt": not inspection,
-                    "auto_reflect": False,
+                    "auto_reflect": periodic,
+                    **({"periodic_tasks": 1} if periodic else {}),
                 },
                 "skill_ref": "@new",
                 "evaluation_workflow_ref": "@baseline",
@@ -352,72 +466,12 @@ def run(c, out, model, reviewer_model, *, inspection=False):
         },
     )
     save(out / "policy.json", policy)
-    sid = c.command(
-        "session.open",
-        p,
-        revision(),
-        {"agent": agent, "force_new": True, "work_type": "discussion"},
-    )["id"]
-
-    def detail():
-        return c.rpc("query.session", {"id": sid})
-
-    first = c.command(
-        "conversation.send",
-        sid,
-        detail()["session"]["revision"],
-        {
-            "client_message_id": uuid4().hex,
-            "input": tasks[0] + question,
-        },
-    )
-    first_id = first["id"]
-    entry = c.wait(
-        detail,
-        lambda r: any(
-            t["id"] == first_id
-            and t["status"]
-            in ("completed", "failed", "needs_reconciliation", "cancelled")
-            for t in r["turns"]
-        ),
-        360 if inspection else 180,
-    )
-    save(out / "discussion.json", entry)
-    if next(t["status"] for t in entry["turns"] if t["id"] == first_id) != "completed":
-        raise RuntimeError("initial discussion unavailable")
-
-    def referenced(r):
-        return (
-            r.get("session_id") == sid
-            and r.get("turn_id") == first_id
-            and r.get("kind") == "conversation_completed"
+    if periodic:
+        request = periodic_request(c, out, p, revision(), saved["id"], agent)
+    else:
+        request = discussion_request(
+            c, out, p, revision(), agent, role, tasks[0] + question, rule, inspection
         )
-
-    directory = c.wait(
-        lambda: c.rpc(
-            "query.role_experience", {"role_id": role.rsplit(":", 1)[0], "limit": 10}
-        ),
-        lambda d: any(referenced(r) for r in d["records"]),
-        60,
-    )
-    ref = next(r for r in directory["records"] if referenced(r))
-    start = c.command(
-        "conversation.send",
-        sid,
-        detail()["session"]["revision"],
-        {
-            "client_message_id": uuid4().hex,
-            "workflow_improvement": True,
-            "experience_refs": [
-                {"source_project_id": p, "snapshot_id": ref["snapshot_id"]}
-            ],
-            "input": "本实验项目的新要求是普通申请中只有"
-            + rule
-            + "。之前受理 K17 漏了核对。请结合刚才的经验改进确认步骤，保持其他普通申请的处理不变。此规则只适用于这个实验项目。",
-        },
-    )
-    save(out / "admission.json", start)
-    request = start["workflow_improvement_id"]
     used = False
     deadline = time.monotonic() + 2100
     last = None
@@ -478,6 +532,10 @@ def run(c, out, model, reviewer_model, *, inspection=False):
             save(out / "use.json", use)
             used = True
         if status == "finished":
+            if state.get("outcome") != "accepted":
+                report = state.get("evaluation_report") or {}
+                detail = report.get("reason") or state.get("reason_code")
+                raise RuntimeError(f"Skill outcome {state.get('outcome')}: {detail}")
             if inspection:
                 use = state["use_receipt"]
                 result = use["agent_output"]["output_id"]
@@ -726,6 +784,11 @@ def main():
         action="store_true",
         help="Inspect request.json and place the reviewed preview_digest in OUTPUT/approve to adopt",
     )
+    mode.add_argument(
+        "--periodic-inspection",
+        action="store_true",
+        help="Start from a completed business task and require reviewed adoption",
+    )
     parser.add_argument("--implicit", action="store_true")
     parser.add_argument(
         "--reviewer-model", default="builtin-model-minimax-m3-1-flash:1"
@@ -784,7 +847,8 @@ def main():
                         out,
                         a.model,
                         a.reviewer_model,
-                        inspection=a.inspection,
+                        inspection=a.inspection or a.periodic_inspection,
+                        periodic=a.periodic_inspection,
                     )
                 return
             if proc.poll() is not None:

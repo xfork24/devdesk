@@ -181,6 +181,15 @@ impl Engine {
         caught_up
     }
 
+    /// A driver can remain pending after the last workflow evaluation. Keep
+    /// observation bounded to one page while other stages still have work.
+    pub fn improve_between_workflow_evaluations(&self) {
+        self.drive_improvement_observer();
+        if self.triage_due() {
+            self.drive_finding_triage();
+        }
+    }
+
     /// After every change, and now and then without one: a finding has to settle first.
     fn triage_due(&self) -> bool {
         let Ok(events) = self.store.event_cursor() else {

@@ -1,5 +1,21 @@
 use super::*;
 
+pub(super) fn maintain_history(
+    engine: &Engine,
+    hints: &devdesk_core::read_models::SchedulingHints,
+) -> Result<()> {
+    if hints.pending {
+        // Workflow evaluation already runs the observer. Other stages, including
+        // a driver waiting after failure, do not. Never archive pending work.
+        if !hints.stages.contains(&SchedulingStage::Workflows) {
+            engine.improve_between_workflow_evaluations();
+        }
+    } else if engine.improve_while_idle() {
+        engine.store.maintain_terminal_history()?;
+    }
+    Ok(())
+}
+
 impl Workspace {
     pub(crate) fn invalidate_project_display_reads(&self, project: &str) -> Result<()> {
         self.runtime_reads.invalidate(Some(project))
@@ -259,15 +275,9 @@ impl Workspace {
                         // The terminal scan takes an immediate write transaction.
                         // Let runnable work drain before doing background archival.
                         // Keep catalog sync and extension progress independent.
-                        let history = engine.scheduling_hints().and_then(|hints| {
-                            if hints.pending {
-                                Ok(())
-                            } else if engine.improve_while_idle() {
-                                engine.store.maintain_terminal_history()
-                            } else {
-                                Ok(())
-                            }
-                        });
+                        let history = engine
+                            .scheduling_hints()
+                            .and_then(|hints| maintain_history(&engine, &hints));
                         catalog.and(history)?;
                         engine
                             .tick_extensions_with_host_root(Path::new(&workspace.global.root()))?;

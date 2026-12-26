@@ -106,6 +106,39 @@ fn check_linked_review(result: &Value, key: &str, expected: &Value) -> Result<()
 }
 
 impl Engine {
+    /// Asking a person for more facts would invalidate a paired measurement.
+    /// Diagnosis, delivery and real use retain their normal human decisions.
+    pub(crate) fn check_improvement_input(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        root: &WorkflowHeaderFacts,
+        result: &Value,
+    ) -> Result<()> {
+        let Some(key) = root
+            .record
+            .refs
+            .get("improvement_evaluation")
+            .and_then(Value::as_str)
+            .filter(|_| result["status"] == "needs_input")
+        else {
+            return Ok(());
+        };
+        let row = one(self.store.as_ref(), "governance", key)?;
+        let request = restored(self, &row)?;
+        commit.witness([version(&row)])?;
+        if request.data["policy"]["evaluation"].is_object()
+            && [ImprovementRun::Baseline, ImprovementRun::Verification]
+                .iter()
+                .any(|phase| request.data[phase.field()] == root.record.id)
+        {
+            return Err(err(
+                "improvement_input_requested",
+                "配对评价仅允许冻结输入，Agent 要求补充信息，本次测量中止",
+            ));
+        }
+        Ok(())
+    }
+
     /// Only the original read-only one-step author or reviewer may resubmit.
     /// Never repeat a measured case or request another independent judgment.
     pub(crate) fn can_resubmit_improvement(

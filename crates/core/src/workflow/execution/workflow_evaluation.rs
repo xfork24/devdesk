@@ -629,6 +629,11 @@ impl Engine {
                                             assistant,
                                             &mut result,
                                         )?;
+                                        self.check_improvement_input(
+                                            &mut commit,
+                                            root,
+                                            &result.value,
+                                        )?;
                                         if self.repair_unlinked_review(
                                             &mut commit,
                                             root,

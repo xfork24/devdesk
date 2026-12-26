@@ -31,6 +31,20 @@ pub(crate) struct StepScene<'a> {
     pub agent_driven: bool,
 }
 
+// The offer describes the entire phase, including later review operations.
+// This permits dispatch only. Acceptance still requires the exact human signature.
+fn phase_arguments(document: &WorkflowDefinition, phase: &str, mut arguments: Value) -> Value {
+    arguments["steps"] = json!([phase]);
+    if document
+        .steps
+        .iter()
+        .any(|step| step.stage == phase && step.confirmation == ConfirmationPolicy::Human)
+    {
+        arguments["include_human"] = json!(true);
+    }
+    arguments
+}
+
 impl StepScene<'_> {
     fn document(&self) -> &WorkflowDefinition {
         &self.member.instance.plan.document
@@ -264,10 +278,16 @@ impl StepScene<'_> {
             let instance = &self.member.instance;
             entry["operation"] = json!("workflow.segment.dispatch");
             entry["phase"] = json!(stage);
-            entry["arguments"] = json!({"instance_id":self.member.record.id,
-                "plan_revision_id":instance.active_plan_revision_id,
-                "expected_revision":self.member.record.revision,
-                "control_version":instance.control_version,"steps":[stage]});
+            entry["arguments"] = phase_arguments(
+                document,
+                &stage,
+                json!({
+                    "instance_id":self.member.record.id,
+                    "plan_revision_id":instance.active_plan_revision_id,
+                    "expected_revision":self.member.record.revision,
+                    "control_version":instance.control_version
+                }),
+            );
             entry["fill"] = json!({"reason":"委托本阶段的依据"});
         }
         if entry["fill"].is_null() {
@@ -849,5 +869,34 @@ mod tests {
         );
         assert_eq!(arguments["arguments"]["plan_revision_id"], "plan");
         assert_eq!(arguments["expected_revision"], 9);
+    }
+}
+
+#[cfg(test)]
+mod phase_tests {
+    use super::*;
+
+    #[test]
+    fn phase_offer_includes_later_human_review_without_signing_or_completing() {
+        let document: WorkflowDefinition = serde_json::from_value(json!({
+            "schema_version":6, "stages":[
+                {"key":"work","name":"Work","dispatch":{"primary":"draft","reviews":["review"]}},
+                {"key":"deliver","name":"Delivery","dispatch":{"primary":"send","reviews":[]}}
+            ],
+            "steps":[
+                {"key":"draft","stage":"work","name":"Draft","executor":{"type":"agent","role_ref":"author:1"}},
+                {"key":"review","stage":"work","name":"Review","dependencies":["draft"],
+                 "executor":{"type":"agent","role_ref":"reviewer:1"},"confirmation":"human"},
+                {"key":"send","stage":"deliver","name":"Send","executor":{"type":"tool","tool_ref":"send:1"}}
+            ]
+        })).unwrap();
+        assert_eq!(
+            phase_arguments(&document, "work", json!({"control_version":7})),
+            json!({"control_version":7,"steps":["work"],"include_human":true})
+        );
+        assert_eq!(
+            phase_arguments(&document, "deliver", json!({})),
+            json!({"steps":["deliver"]})
+        );
     }
 }

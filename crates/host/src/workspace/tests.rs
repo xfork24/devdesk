@@ -274,6 +274,33 @@ fn experience_can_be_deleted_from_global_discussion_before_opening_a_session() {
 }
 
 #[test]
+fn a_pending_driver_does_not_starve_the_improvement_observer() {
+    let root = tempfile::tempdir().unwrap();
+    let workspace =
+        Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
+    let project = create(&workspace, "Driver waiting after failure");
+    let engine = workspace.project_engine(Some(&project)).unwrap();
+    engine.begin_observing().unwrap();
+    engine
+        .note_platform_fault("scheduler", &err("storage_busy", "database is locked"))
+        .unwrap();
+    let mut hints = engine.scheduling_hints().unwrap();
+    hints.pending = true;
+    hints.stages = vec![SchedulingStage::Drivers];
+    for _ in 0..2 {
+        scheduler::maintain_history(&engine, &hints).unwrap();
+    }
+    let query = json!({"project_id":project,"view":"findings","status":"classified"});
+    let result = engine
+        .query("query.workflow_improvement", &query, 0)
+        .unwrap();
+    let items = result["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["data"]["signal"], "platform_fault");
+    assert_eq!(items[0]["data"]["count"], 1);
+}
+
+#[test]
 fn idle_rounds_publish_experience_metadata_without_restoring_project_history() {
     let root = tempfile::tempdir().unwrap();
     let workspace =

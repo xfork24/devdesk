@@ -75,12 +75,13 @@ pub(super) fn round(data: &Value) -> u64 {
     data["repairs"].as_array().map_or(0, Vec::len) as u64 + 1
 }
 
-/// A signal of a finding whose repair is in use: the repair did not hold.
+/// A new failure reopens a deployed repair or a manually closed round.
 pub(super) fn recurred(data: &mut Value, at: u64) {
     let repair = &data["repair"];
     if !matches!(data["status"].as_str(), Some("watching" | "closed"))
         || repair["deployed_at"]
             .as_u64()
+            .or_else(|| repair["closed"]["at"].as_u64())
             .is_none_or(|since| at < since)
     {
         return;
@@ -166,9 +167,6 @@ pub(super) fn decided(data: &mut Value, step: triage::RepairStep, operator: &Val
                 !reason.trim().is_empty() && reason.len() <= 2048,
                 "请写明结束观察的理由",
             )?;
-            if data["repair"]["deployed_at"].is_null() {
-                data["repair"]["deployed_at"] = json!(now());
-            }
             data["repair"]["closed"] = json!({"at":now(),"by":operator,"reason":reason.trim()});
             data["status"] = json!("closed");
         }
@@ -256,6 +254,18 @@ impl Engine {
         }];
         let mut changes = vec![];
         if existing.value.is_some() {
+            let accepted = restored(self, &existing)?.data;
+            if accepted["origin"]["kind"] != "finding_repair"
+                || accepted["origin"]["digest"] != digest
+                || accepted["origin"]["issue"] != acceptance.issue
+                || accepted["policy_ref"] != stored.resource.id
+                || accepted["granted_policy_revision"] != stored.revision
+            {
+                return Err(err(
+                    "revision_conflict",
+                    "本轮问题已按不同材料或策略接收，请核对原改进请求",
+                ));
+            }
             reads.push(version(&existing));
         } else {
             let catalog = self.store.configuration_snapshot()?;
@@ -332,6 +342,23 @@ mod tests {
         decided(&mut data, hand_over(), &Value::Null).unwrap();
         assert_eq!(data["status"], "repairing");
         assert!(decided(&mut data, hand_over(), &Value::Null).is_err());
+    }
+
+    #[test]
+    fn closing_without_deployment_does_not_claim_a_release_or_hide_new_failures() {
+        let mut data = classified();
+        decided(&mut data, hand_over(), &Value::Null).unwrap();
+        let close = RepairStep::Close {
+            reason: "停止本轮修复".into(),
+        };
+        decided(&mut data, close, &Value::Null).unwrap();
+        assert!(data["repair"].get("deployed_at").is_none());
+        let at = data["repair"]["closed"]["at"].as_u64().unwrap();
+        recurred(&mut data, at - 1);
+        assert_eq!(data["status"], "closed");
+        recurred(&mut data, at + 1);
+        assert_eq!(data["status"], "classified");
+        assert_eq!(round(&data), 2);
     }
 
     #[test]
