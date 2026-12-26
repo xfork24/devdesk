@@ -22,11 +22,16 @@ pub(super) fn prepare(
         if value.get(REUSE).is_some() {
             require(
                 value[REUSE] == true,
-                format!("{REUSE} 只接受布尔 true，\"true\"、false、数字等取值会被拒绝。{HINT} 若要提交完整全文，请去掉 {REUSE} 键，不带标记按完整全文照常校验。"),
+                format!(
+                    "{REUSE} 只接受布尔 true，\"true\"、false、数字等取值会被拒绝。{HINT} 若要提交完整全文，请去掉 {REUSE} 键，不带标记按完整全文照常校验。"
+                ),
             )?;
             require(
                 output,
-                format!("{REUSE} 简写引用只适用于本步骤签署稿输出端口，本步骤签署稿输出的 delivery_ref 列表：{}。{HINT}", ports.join("、")),
+                format!(
+                    "{REUSE} 简写引用只适用于本步骤签署稿输出端口，本步骤签署稿输出的 delivery_ref 列表：{}。{HINT}",
+                    ports.join("、")
+                ),
             )?;
             let mut full = draft.clone();
             for (k, v) in value.as_object().unwrap() {
@@ -35,11 +40,15 @@ pub(super) fn prepare(
                 }
                 require(
                     matches!(k.as_str(), "coverage" | "resolutions" | "complete" | "open"),
-                    format!("value 不能同时传 {REUSE} 与原稿字段或未知字段 {k}。两种可行修正：一是去掉 {REUSE} 键，按完整全文（不带标记）照常校验；二是改用只含布尔 {REUSE} 与准许追加字段的简写。{HINT}"),
+                    format!(
+                        "value 不能同时传 {REUSE} 与原稿字段或未知字段 {k}。两种可行修正：一是去掉 {REUSE} 键，按完整全文（不带标记）照常校验；二是改用只含布尔 {REUSE} 与准许追加字段的简写。{HINT}"
+                    ),
                 )?;
                 require(
                     draft.get(k).is_none(),
-                    format!("字段 {k} 属于已复核 draft，不允许覆盖：已复核字段逐字保留，只允许追加 draft 尚不存在的准许追加字段（coverage、resolutions、complete、open）。{HINT}"),
+                    format!(
+                        "字段 {k} 属于已复核 draft，不允许覆盖：已复核字段逐字保留，只允许追加 draft 尚不存在的准许追加字段（coverage、resolutions、complete、open）。{HINT}"
+                    ),
                 )?;
                 full[k] = v.clone();
             }
@@ -50,7 +59,9 @@ pub(super) fn prepare(
     } else if value.get(REUSE).is_some() {
         return Err(err(
             "invalid_params",
-            format!("本步骤没有可引用的已复核服务设计 draft，无法使用 {REUSE} 简写引用（如 {{\"$reviewed_draft\":true}}）。请先以完整全文（不带标记）建立草稿并正常校验，检查成功后用 output_reference 提交。"),
+            format!(
+                "本步骤没有可引用的已复核服务设计 draft，无法使用 {REUSE} 简写引用（如 {{\"$reviewed_draft\":true}}）。请先以完整全文（不带标记）建立草稿并正常校验，检查成功后用 output_reference 提交。"
+            ),
         ));
     }
     Ok((expanded, notes))
@@ -255,11 +266,19 @@ mod tests {
         let e = prepare(Some(&draft), false, &p, &json!({"$reviewed_draft":true}))
             .unwrap_err()
             .to_string();
-        assert!(e.contains("$reviewed_draft") && e.contains("d.signed:1"), "{e}");
+        assert!(
+            e.contains("$reviewed_draft") && e.contains("d.signed:1"),
+            "{e}"
+        );
         // 标记与原稿字段同传/未知字段：报错给出两种可行修正。
-        let e = prepare(Some(&draft), true, &p, &json!({"$reviewed_draft":true,"verification":{}}))
-            .unwrap_err()
-            .to_string();
+        let e = prepare(
+            Some(&draft),
+            true,
+            &p,
+            &json!({"$reviewed_draft":true,"verification":{}}),
+        )
+        .unwrap_err()
+        .to_string();
         assert!(
             e.contains("去掉")
                 && e.contains("完整全文")
@@ -270,9 +289,14 @@ mod tests {
         // 覆盖已复核字段：报错写明保护规则与准许追加字段清单。
         let mut reviewed = design();
         reviewed["open"] = json!([]);
-        let e = prepare(Some(&reviewed), true, &p, &json!({"$reviewed_draft":true,"open":{}}))
-            .unwrap_err()
-            .to_string();
+        let e = prepare(
+            Some(&reviewed),
+            true,
+            &p,
+            &json!({"$reviewed_draft":true,"open":{}}),
+        )
+        .unwrap_err()
+        .to_string();
         assert!(
             e.contains("不允许覆盖")
                 && e.contains("逐字保留")
