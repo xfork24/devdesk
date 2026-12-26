@@ -43,12 +43,15 @@ pub(super) fn queued(
 ) -> Result<Vec<devdesk_core::ports::QueuedConversation>> {
     let conn = pool.read()?;
     let mut stmt=conn.prepare_cached("SELECT t.id,coalesce(json_extract(a.refs,'$.role_ref'),s.agent),
-         json_extract(root.refs,'$.improvement_request') IS NOT NULL
+         coalesce(json_extract(root.refs,'$.improvement_request'),json_extract(plan.data,'$.improvement_request')) IS NOT NULL
         FROM turns t JOIN sessions s ON s.id=t.session_id
         LEFT JOIN source_definitions a ON a.reference=s.agent
         LEFT JOIN governance_records src ON src.id='formal-session-source:'||s.id AND src.immutable=1
         LEFT JOIN governance_records w ON w.id=coalesce(json_extract(src.data,'$.instance_id'),json_extract(src.data,'$.controller_id'))
         LEFT JOIN governance_records root ON root.id=coalesce(json_extract(w.data,'$.root_instance_id'),w.id)
+        LEFT JOIN governance_records plan ON w.type='workflow_controller' AND json_extract(w.data,'$.root_instance_id') IS NULL
+          AND plan.id=json_extract(w.data,'$.planning.request_id') AND plan.type='workflow_plan_request'
+          AND plan.immutable=1 AND plan.content_hash=json_extract(w.data,'$.planning.request_digest')
         WHERE t.id IN (SELECT value FROM json_each(?1)) AND t.status='queued' ORDER BY t.rowid").map_err(storage)?;
     stmt.query_map([json!(ids).to_string()], |r| {
         Ok(devdesk_core::ports::QueuedConversation {

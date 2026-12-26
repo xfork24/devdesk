@@ -278,7 +278,8 @@ pub(super) fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u
     }
     if matches!(
         key.kind.as_str(),
-        "workflow_repair_history"
+        "work_archive"
+            | "workflow_repair_history"
             | "workflow_session_rounds"
             | "workflow_round_messages"
             | "workflow_operation_attempts"

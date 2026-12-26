@@ -44,6 +44,8 @@ pub(super) struct Issue {
 pub(super) struct Acceptance {
     issue: Value,
     digest: String,
+    #[serde(default)]
+    reconcile_feedback_revision: Option<u64>,
 }
 
 /// What every repair of this kind has to respect. The platform says it, not the issue.
@@ -253,8 +255,10 @@ impl Engine {
             revision: 0,
         }];
         let mut changes = vec![];
+        let mut feedback_request_id = None;
         if existing.value.is_some() {
-            let accepted = restored(self, &existing)?.data;
+            let original = restored(self, &existing)?;
+            let accepted = &original.data;
             if accepted["origin"]["kind"] != "finding_repair"
                 || accepted["origin"]["digest"] != digest
                 || accepted["origin"]["issue"] != acceptance.issue
@@ -266,8 +270,38 @@ impl Engine {
                     "本轮问题已按不同材料或策略接收，请核对原改进请求",
                 ));
             }
-            reads.push(version(&existing));
+            // Once an immutable pack has replaced the hot rows, witness the
+            // pack itself. This also protects an ordinary duplicate receipt.
+            let archive = if let (Some(work), Some(root)) = (
+                accepted["delivery_work"]["id"].as_str(),
+                accepted["delivery_execution_id"].as_str(),
+            ) {
+                let pack = one(
+                    self.store.as_ref(),
+                    "work_archive",
+                    &json!([project, work, root]).to_string(),
+                )?;
+                pack.value.is_some().then_some(pack)
+            } else {
+                None
+            };
+            reads.push(version(archive.as_ref().unwrap_or(&existing)));
+            if let Some(revision) = acceptance.reconcile_feedback_revision {
+                require(archive.is_some(), "请等待原交付归档后再核对反馈")?;
+                feedback_request_id = Some(self.reconcile_feedback(
+                    &original,
+                    revision,
+                    &stored,
+                    &provenance.resource.id,
+                    &mut reads,
+                    &mut changes,
+                )?);
+            }
         } else {
+            require(
+                acceptance.reconcile_feedback_revision.is_none(),
+                "原转交不存在，不能补发反馈",
+            )?;
             let catalog = self.store.configuration_snapshot()?;
             require(
                 policy.selection_ref.as_deref()
@@ -288,8 +322,11 @@ impl Engine {
             reads.extend(guards);
             changes.push(change);
         }
-        let result = json!({"request_id":id,"digest":digest,
+        let mut result = json!({"request_id":id,"digest":digest,
             "created":existing.value.is_none(),"command_context":provenance.resource.id});
+        if let Some(feedback) = feedback_request_id {
+            result["feedback_request_id"] = json!(feedback);
+        }
         changes.push(provenance);
         Ok(self
             .store

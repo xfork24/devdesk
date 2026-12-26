@@ -531,7 +531,7 @@ impl ImprovementLaunch {
         }
         // Observing an already completed owner is not a new delegated run.
         if self.run != ImprovementRun::Use || !data["use_decision_id"].is_string() {
-            allocation::reserve(&mut data, root, self.run)?;
+            allocation::admit(&mut data, root, self.run)?;
         }
         data[self.run.field()] = json!(root);
         if self.run == ImprovementRun::Delivery {

@@ -715,6 +715,24 @@ impl Iteration<'_> {
                 "动态交付缺少原始规划接纳凭据",
             )?;
             guards.push(version(&proof));
+            // The merge can finish while the manager is still using its last
+            // turn. Freeze usage only after the original controller closes.
+            let controller = one(
+                self.engine.store.as_ref(),
+                "governance",
+                &text(planning, "controller_id")?,
+            )?;
+            let manager = restored(self.engine, &controller)?;
+            require(
+                manager.r#type == "workflow_controller"
+                    && manager.scope == self.request.scope
+                    && manager.data["root_instance_id"] == run.record.id,
+                "交付主管与原规划不符",
+            )?;
+            if manager.data["status"] != "closed" {
+                return Ok(());
+            }
+            guards.push(version(&controller));
         }
         require(
             (planning.is_object() || run.instance.workflow_ref == target.delivery_workflow_ref)

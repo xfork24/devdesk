@@ -256,7 +256,13 @@ pub(super) fn source(
     let improvement = root.map(|source|conn.query_row(
         "SELECT root.id,json_extract(root.refs,'$.improvement_request') FROM governance_records src
          JOIN governance_records root ON root.id=coalesce(json_extract(src.data,'$.root_instance_id'),src.id)
-         WHERE src.id=?1 AND root.type='workflow_instance' AND json_type(root.refs,'$.improvement_request')='text'",
+         WHERE src.id=?1 AND root.type='workflow_instance' AND json_type(root.refs,'$.improvement_request')='text'
+         UNION ALL
+         SELECT json_extract(src.data,'$.planning.instance_id'),json_extract(plan.data,'$.improvement_request')
+         FROM governance_records src JOIN governance_records plan ON plan.id=json_extract(src.data,'$.planning.request_id')
+         WHERE src.id=?1 AND src.type='workflow_controller' AND json_extract(src.data,'$.root_instance_id') IS NULL
+           AND plan.type='workflow_plan_request' AND plan.immutable=1 AND plan.content_hash=json_extract(src.data,'$.planning.request_digest')
+           AND json_type(plan.data,'$.improvement_request')='text'",
         [source],|r|Ok((r.get(0)?,r.get(1)?))).optional().map_err(storage)).transpose()?.flatten();
     let scope: SessionScope =
         serde_json::from_value(raw_session["scope"].clone()).map_err(storage)?;

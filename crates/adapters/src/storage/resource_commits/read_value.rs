@@ -14,6 +14,18 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
             | "extension_op_by_dedup" | "extension_project_summary" | "extension_resource_by_owner"
             | "extension_project_status" | "extension_operation_identity" | "extension_operation_page"
             | "extension_resource_page" | "extension_unprovisioned_owner_page" => extension_ledger::read(conn, key),
+        // Exact immutable pack covering this work and workflow. An archived
+        // governance row has no corresponding row on the writer connection.
+        "work_archive" => {
+            let (project,work,root):(String,String,String)=serde_json::from_str(&key.id).map_err(storage)?;
+            conn.cached_row(
+                "SELECT a.digest FROM main.feature_archives a JOIN main.feature_cuts c
+                 ON a.feature_id=c.feature_id AND a.digest=c.digest
+                 WHERE a.project_id=?1 AND a.feature_id=?2 AND EXISTS
+                 (SELECT 1 FROM json_each(a.roots) WHERE value=?3)",
+                rusqlite::params![project,work,root], |r| r.get::<_,String>(0)
+            ).optional().map_err(storage).map(|d|d.map(Value::String))
+        }
         "selected_record"=>{
             let (kind,id,selected):(String,String,String)=serde_json::from_str(&key.id).map_err(storage)?;
             require(kind!="selected_record","选择见证不能递归")?;

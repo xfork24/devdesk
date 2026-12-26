@@ -67,6 +67,7 @@ impl ports::DomainReader for Catalog {
 
 #[derive(Default)]
 struct Intake {
+    planner: Mutex<Option<Id>>,
     pending: Mutex<BTreeMap<Id, (Id, Value)>>,
     dispatches: Mutex<Vec<Value>>,
 }
@@ -90,7 +91,12 @@ impl ports::Harness for Intake {
         self.stop_session(s, e).map(Some)
     }
     fn dispatch_turn(&self, r: &ports::TurnDispatch) -> Result<()> {
-        let task = &r.configured_task.as_ref().unwrap().task;
+        let Some(work) = &r.configured_task else {
+            assert!(r.turn.client_message_id.starts_with("controller:"));
+            *self.planner.lock().unwrap() = Some(r.turn.id.clone());
+            return Ok(());
+        };
+        let task = &work.task;
         self.dispatches.lock().unwrap().push(task.clone());
         let output = match task["source"]["step"].as_str().unwrap() {
             "propose" if task["supplemental_input"].is_null() => {
@@ -391,6 +397,18 @@ fn check_feature_delivery(mode: &str) {
             row["last_feedback"]
         );
         assert!(row["delivery_execution_id"].is_null());
+        let charge = row["allocations"].as_array().unwrap().last().unwrap();
+        assert_eq!(charge["phase"], "delivery_execution_id");
+        assert_eq!(charge["state"], "reserved");
+        assert_eq!(charge["root_instance_id"], reservation["instance_id"]);
+        for _ in 0..8 {
+            drive_manager(&e);
+            if intake.planner.lock().unwrap().is_some() {
+                break;
+            }
+        }
+        let turn = intake.planner.lock().unwrap().clone().unwrap();
+        assert_eq!(read()["allocations"][1]["turns"], json!([turn]));
         let state = e.store.snapshot().unwrap();
         let planner = state
             .configuration(reservation["controller_id"].as_str().unwrap())

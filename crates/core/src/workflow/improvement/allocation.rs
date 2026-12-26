@@ -71,6 +71,31 @@ pub(super) fn reserve(data: &mut Value, root: &str, slot: ImprovementRun) -> Res
     Ok(())
 }
 
+fn planning(data: &Value, root: &str) -> bool {
+    data["status"] == "delivering"
+        && data["delivery_execution_id"].is_null()
+        && data["delivery_planning"]["instance_id"] == root
+}
+
+pub(super) fn admit(data: &mut Value, root: &str, slot: ImprovementRun) -> Result<()> {
+    if slot == ImprovementRun::Delivery && planning(data, root) {
+        let entry = data["allocations"]
+            .as_array()
+            .and_then(|v| v.last())
+            .ok_or_else(|| err("storage", "缺少交付规划预留"))?;
+        if entry["phase"] == slot.field() {
+            return require(
+                entry["state"] == "reserved"
+                    && entry["root_instance_id"] == root
+                    && entry["attempt"] == data["attempt"],
+                "交付规划与预留不符",
+            );
+        }
+        // An older Host might have written the plan before reserving the root.
+    }
+    reserve(data, root, slot)
+}
+
 /// Only the missing request link is repairable. Freeze the complete submitted
 /// decision, including a rejection, without inserting an ID on the Agent's behalf.
 fn unlinked_review(result: &Value, feedback: &Value) -> Option<String> {
@@ -280,7 +305,7 @@ impl Engine {
         let used = data["reserved_turns"].as_u64().unwrap_or(0);
         if record.scope != Scope::project(&turn.project_id)
             || record.r#type != REQUEST
-            || data["lifecycle"]["observed_execution_id"] != root
+            || (data["lifecycle"]["observed_execution_id"] != root && !planning(&data, root))
             || data["policy_revision"] != effective_policy_revision(&data, &policy)
             || data["policy"]["matching"]["expires_at"]
                 .as_u64()
@@ -290,6 +315,9 @@ impl Engine {
                 .is_some_and(|limit| used >= limit)
         {
             return Err(exhausted("改进委托失效或模型轮次已用尽"));
+        }
+        if planning(&data, root) {
+            admit(&mut data, root, ImprovementRun::Delivery)?;
         }
         let last = data["allocations"]
             .as_array_mut()
@@ -314,6 +342,10 @@ impl Engine {
         data: &mut Value,
         observed: Option<&str>,
     ) -> Result<()> {
+        let unadmitted = data["delivery_planning"]["instance_id"]
+            .as_str()
+            .filter(|root| planning(data, root))
+            .map(str::to_owned);
         let Some(entry) = data["allocations"]
             .as_array_mut()
             .and_then(|r| r.last_mut())
@@ -324,6 +356,11 @@ impl Engine {
             return Ok(());
         }
         let root = text(entry, "root_instance_id")?;
+        if observed.is_none() && unadmitted.as_deref() == Some(&root) {
+            // Stopped before admission. There is no workflow header to settle.
+            entry["state"] = json!("needs_reconciliation");
+            return Ok(());
+        }
         require(observed == Some(root.as_str()), "结算对象与预留根流程不符")?;
         let run = WorkflowHeaderFacts::read(self, &root)?;
         if !matches!(
@@ -474,4 +511,25 @@ fn unlinked_review_resubmission_accepts_only_the_missing_identity() {
             assert!(unlinked_review(&malformed, &source).is_none());
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn dynamic_delivery_reuses_only_the_exact_planning_reservation() {
+    let mut d = json!({"attempt":1,"status":"delivering","policy":{"budget":{
+        "kind":"non_billable_trial","max_runs":1,"max_turns":2}},
+        "delivery_planning":{"instance_id":"planned"}});
+    reserve(&mut d, "planned", ImprovementRun::Delivery).unwrap();
+    d["allocations"][0]["turns"] = json!(["planner"]);
+    d["reserved_turns"] = json!(1);
+    let mut after: Value = serde_json::from_str(&d.to_string()).unwrap();
+    admit(&mut after, "planned", ImprovementRun::Delivery).unwrap();
+    assert_eq!(after, d);
+    assert!(admit(&mut after, "other", ImprovementRun::Delivery).is_err());
+    assert!(admit(&mut after, "planned", ImprovementRun::Feedback).is_err());
+    after["allocations"][0]["state"] = json!("needs_reconciliation");
+    assert!(admit(&mut after, "planned", ImprovementRun::Delivery).is_err());
+    after["allocations"][0]["state"] = json!("reserved");
+    after["attempt"] = json!(2);
+    assert!(admit(&mut after, "planned", ImprovementRun::Delivery).is_err());
 }
