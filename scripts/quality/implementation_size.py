@@ -25,12 +25,13 @@ def git(*args):
 
 
 def product(path):
+    crate_source = path.parts[0] == 'crates' and path.parts[2:3] == ('src',)
     if path.suffix == '.rs':
-        return (path == Path('scripts/rust/catalog_build.rs')
+        return (crate_source or path == Path('scripts/rust/catalog_build.rs')
                 or (path.parts[0] == 'crates' and len(path.parts) >= 3
-                    and (path.parts[2] == 'src' or path.name == 'build.rs')))
+                    and path.name == 'build.rs'))
     if path.suffix == '.sql':
-        return path.parts[0] == 'sql'
+        return path.parts[0] == 'sql' or crate_source
     if path in {
         Path('scripts/release/assistant_delivery.py'),
         Path('scripts/release/platform-release.mjs'), Path('scripts/release/domains.py'),

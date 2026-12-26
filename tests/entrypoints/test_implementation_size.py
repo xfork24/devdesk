@@ -25,6 +25,7 @@ class SizeContract(unittest.TestCase):
 
     def test_new_roots_tests_and_excluded_package(self):
         for path in ('crates/a/src/main.rs', 'crates/a/build.rs', 'scripts/rust/catalog_build.rs',
+                     'crates/a/src/storage/projection.sql',
                      'scripts/release/assistant_delivery.py',
                      'scripts/release/platform-release.mjs', 'scripts/release/domains.py',
                      'plugins/sample/runtime/task.py', 'plugins/sample/web/entry.tsx',
@@ -33,10 +34,12 @@ class SizeContract(unittest.TestCase):
                      'extensions/material-document/extension/main.sh', 'sql/init.sql'):
             self.assertTrue(product(Path(path)), path)
         for path in ('tests/entrypoints/check.py', 'crates/a/tests/workflow.rs',
+                     'crates/a/tests/fixture.sql',
                      'plugins/sample/services/echo/tests/handler.test.mjs'):
             self.assertFalse(product(Path(path)), path)
         source = Path('web/src/a.ts')
-        for name in ('app/a.ts', 'scripts/moved.ts', 'scripts/release/unknown.mjs', 'backend/new.mts', 'web/src/new.unknown'):
+        for name in ('app/a.ts', 'app/unknown.sql', 'scripts/moved.ts', 'scripts/release/unknown.mjs',
+                     'backend/new.mts', 'web/src/new.unknown'):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'outside'):
                 check_scope({source}, {Path(name)})
         target = Path('tests/a.ts')

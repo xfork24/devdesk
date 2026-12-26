@@ -4287,20 +4287,25 @@ fn cancelling_a_child_under_a_paused_ancestor_still_releases_the_invocation() {
 
 #[test]
 fn declared_delivery_inputs_carry_persisted_raw_evidence_without_other_outputs() {
-    persisted_evidence_case(false, false);
+    persisted_evidence_case(false, false, false);
 }
 
 #[test]
 fn large_delivery_inputs_are_read_in_full_from_their_authorized_output_reference() {
-    persisted_evidence_case(true, true);
+    persisted_evidence_case(true, true, false);
 }
 
 #[test]
 fn large_bound_delivery_inputs_stay_inline_without_a_paging_tool() {
-    persisted_evidence_case(true, false);
+    persisted_evidence_case(true, false, false);
 }
 
-fn persisted_evidence_case(large: bool, paging_tool: bool) {
+#[test]
+fn task_rebuild_preserves_material_choices_inside_paged_delivery_inputs() {
+    persisted_evidence_case(true, true, true);
+}
+
+fn persisted_evidence_case(large: bool, paging_tool: bool, paged_material: bool) {
     let dir = tempfile::tempdir().unwrap();
     let mut workbench = engine(dir.path());
     let recorder = Arc::new(RecordingAgent::default());
@@ -4311,20 +4316,16 @@ fn persisted_evidence_case(large: bool, paging_tool: bool) {
     }
     let (role, mut agent) = research_agent(&workbench);
     if paging_tool {
-        let capability = command(&workbench,"capability.create",None,json!({"name":"Evidence reader","model_ref":DEFAULT_MODEL_ID,"harness_ref":DEFAULT_HARNESS_ID,"skills":[],"tools":[DEFAULT_NATIVE_TOOL_ID,"builtin-tool-workflow-outputs-read:3"],"data":{}})).unwrap();
+        let mut tools = vec![
+            DEFAULT_NATIVE_TOOL_ID,
+            "builtin-tool-workflow-outputs-read:3",
+        ];
+        if paged_material {
+            tools.push("builtin-tool-material-process:5");
+        }
+        let capability = command(&workbench,"capability.create",None,json!({"name":"Evidence reader","model_ref":DEFAULT_MODEL_ID,"harness_ref":DEFAULT_HARNESS_ID,"skills":[],"tools":tools,"data":{}})).unwrap();
         agent = command(&workbench,"agent.revise",agent["id"].as_str(),json!({"name":"Evidence reader","role_ref":role["id"],"capability_ref":capability["id"],"data":{}})).unwrap();
     }
-    recorder.responses.lock().unwrap().extend([
-        json!({"status":"completed","summary":"实际记录已交付","outputs":{"evidence":evidence,"unrelated":{"private_note":"unbound output must not reach reviewer"}}}),
-        json!({"status":"completed","summary":"已核对完整历史记录","outputs":{"result":{"checked":true}}})
-    ]);
-    let workflow = publish(
-        &workbench,
-        json!({"schema_version":6,"stages":[{"key":"work","name":"证据交付","default_role_ref":role["id"]}],"steps":[
-            {"key":"produce","name":"记录执行","stage":"work","executor":{"type":"agent"},"task_instructions":"将真实记录作为 evidence 输出交付。","outputs":{"evidence":{"delivery_ref":"builtin-delivery-execution-evidence:2"},"unrelated":{"delivery_ref":"fixture-delivery-object:1"}}},
-            {"key":"inspect","name":"检查证据","stage":"work","dependencies":["produce"],"executor":{"type":"agent"},"task_instructions":"只检查声明的 evidence 输入。","access":{"tool_refs":if paging_tool {json!(["builtin-tool-workflow-outputs-read:3"])} else {json!([])}},"inputs":{"evidence":{"type":"source","source":{"step":"produce","port":"evidence"}}},"outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}}
-        ]}),
-    );
     let project = command(
         &workbench,
         "project.create",
@@ -4332,11 +4333,58 @@ fn persisted_evidence_case(large: bool, paging_tool: bool) {
         json!({"title":"证据范围"}),
     )
     .unwrap();
+    let mut outputs = json!({"evidence":evidence,"unrelated":{"private_note":"unbound output must not reach reviewer"}});
+    let mut producer = json!({"key":"produce","name":"记录执行","stage":"work","executor":{"type":"agent"},"task_instructions":"将真实记录作为 evidence 输出交付。","outputs":{"evidence":{"delivery_ref":"builtin-delivery-execution-evidence:2"},"unrelated":{"delivery_ref":"fixture-delivery-object:1"}}});
+    let mut consumer = json!({"key":"inspect","name":"检查证据","stage":"work","dependencies":["produce"],"executor":{"type":"agent"},"task_instructions":"只检查声明的 evidence 输入。","access":{"tool_refs":if paging_tool {json!(["builtin-tool-workflow-outputs-read:3"])} else {json!([])}},"inputs":{"evidence":{"type":"source","source":{"step":"produce","port":"evidence"}}},"outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}});
+    if paged_material {
+        let bytes = b"Frozen receipt for the reviewer";
+        let pending = MaterialRef {
+            material_id: id(),
+            project_id: project["id"].as_str().unwrap().into(),
+            revision: 1,
+            sha256: MaterialRef::digest(bytes),
+            name: "receipt.txt".into(),
+            media_type: "text/plain".into(),
+            purpose: "reference".into(),
+            size: bytes.len() as u64,
+        };
+        let material = workbench
+            .upload_material(&id(), "fixture-operator", &pending, None, bytes)
+            .unwrap();
+        outputs["report"] = json!({
+            "body":"large production receipt ".repeat(2000),
+            "attachment":material
+        });
+        producer["outputs"]["report"] = json!({"delivery_ref":"fixture-delivery-object:1"});
+        consumer["inputs"]["report"] =
+            json!({"type":"source","source":{"step":"produce","port":"report"}});
+        consumer["access"]["tool_refs"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!("builtin-tool-material-process:5"));
+    }
+    recorder.responses.lock().unwrap().extend([
+        json!({"status":"completed","summary":"实际记录已交付","outputs":outputs}),
+        json!({"status":"completed","summary":"已核对完整历史记录","outputs":{"result":{"checked":true}}})
+    ]);
+    let workflow = publish(
+        &workbench,
+        json!({"schema_version":6,"stages":[{"key":"work","name":"证据交付","default_role_ref":role["id"]}],"steps":[producer,consumer]}),
+    );
     let run = command(&workbench, "workflow.start", project["id"].as_str(), json!({"workflow_ref":workflow["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}})).unwrap();
     drive(&workbench, 24);
     let state = workbench.store.snapshot().unwrap();
     let runtime = instance(&workbench, &run["id"]);
-    assert_eq!(runtime["status"], "completed");
+    let steps = runtime["steps"].as_array().unwrap();
+    assert_eq!(
+        runtime["status"],
+        "completed",
+        "step failures: {:?}",
+        steps
+            .iter()
+            .map(|step| (&step["step"], &step["status"], &step["failure"]))
+            .collect::<Vec<_>>()
+    );
     let output_id = runtime["steps"][0]["outputs"]["evidence"].as_str().unwrap();
     let output = state.configuration(output_id).unwrap();
     let artifact_id = output.data["artifact_id"].as_str().unwrap();
@@ -4352,6 +4400,20 @@ fn persisted_evidence_case(large: bool, paging_tool: bool) {
     let calls = recorder.calls.lock().unwrap();
     let inspect: Value = serde_json::from_str(&calls[1].turn.input).unwrap();
     let producer: Value = serde_json::from_str(&calls[0].turn.input).unwrap();
+    if paged_material {
+        assert_eq!(inspect["inputs"]["report"]["complete"], false);
+        assert_eq!(
+            inspect["available_materials"]["items"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            inspect["available_materials"]["items"][0]["name"],
+            "receipt.txt"
+        );
+    }
     let expected_image = fixture_binding().installation.artifact;
     assert_eq!(
         producer["runtime_context"]["binding"]["artifact"],

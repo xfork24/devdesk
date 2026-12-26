@@ -193,7 +193,26 @@ pub fn restore_task_source(
         .find(|s| s.key == source["step"])
         .ok_or_else(|| err("storage", "任务源步骤缺失"))?;
     if !step.access.delivery_input_references {
-        execution.inputs = serde_json::from_value(value["inputs"].clone()).map_err(storage)?;
+        let mut inputs: BTreeMap<String, Value> =
+            serde_json::from_value(value["inputs"].clone()).map_err(storage)?;
+        for (name, rendered) in &mut inputs {
+            let origin = &value["input_sources"][name];
+            if rendered["complete"] == false
+                && rendered["read_tool"].is_string()
+                && rendered["source_output_id"].is_string()
+                && rendered["source_output_id"] == origin["source_output_id"]
+                && rendered["value_digest"] == origin["value_digest"]
+                && let Some(full) = execution.inputs.get(name)
+                && origin["value_digest"]
+                    .as_str()
+                    .is_some_and(|digest| full != rendered && configuration_hash(full) == digest)
+            {
+                // Paging affects display only. Material choices and evidence
+                // must still be rendered from the original frozen value.
+                *rendered = full.clone();
+            }
+        }
+        execution.inputs = inputs;
     }
     let renderer = value["renderer_version"]
         .as_str()
@@ -208,9 +227,7 @@ pub fn restore_task_source(
     let mut input: Value = serde_json::from_str(&input).map_err(storage)?;
     input["source"] = source.clone();
     input["input_sources"] = value["input_sources"].clone();
-    if step.access.delivery_input_references {
-        input["inputs"] = value["inputs"].clone();
-    }
+    input["inputs"] = value["inputs"].clone();
     Ok(input)
 }
 pub fn restore_plan(
