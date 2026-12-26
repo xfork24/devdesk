@@ -26,30 +26,35 @@ const handlers = Object.assign(
 );
 const intake = read(dev, "services/intake/service.json");
 const defaults = read(dev, "catalog/defaults.json");
+const consultation = pkg.services.find(
+  (s) => s.id === "domain-onboarding.business-clarification",
+).operations.launch.fixed;
 // The one source the package ships of an identity; its revision is never named here.
 const reference = (source) => `${source.identity}:${source.revision}`;
-const shipped = (base, kind, identity) => {
+// Old revisions stay registered next to the adopted ones, so resolve the exact ref.
+const shipped = (base, kind, ref) => {
   const files = read(base, "catalog/manifest.json").types[kind];
   const found = files
     .map((file) => read(base, "catalog/" + file))
-    .filter((source) => source.identity === identity);
-  assert.equal(found.length, 1, identity);
+    .filter((source) => reference(source) === ref);
+  assert.equal(found.length, 1, ref);
   return found[0];
 };
 
 test("internal services start their own workflows and the new manager can inspect, call and adopt", () => {
-  const standard = shipped(dir, "standard", "domain-onboarding.standard");
-  const service = shipped(dir, "standard", "domain-onboarding.consultation");
+  const adopted = read(dir, "catalog/defaults.json").standard_ref;
+  const standard = shipped(dir, "standard", adopted);
+  const service = shipped(dir, "standard", consultation.standard_ref);
   assert.equal(service.root_workflow_refs.length, 2);
   for (const ref of service.root_workflow_refs)
     assert.ok(!standard.root_workflow_refs.includes(ref));
-  for (const id of [
-    "domain-onboarding.intake",
-    "domain-onboarding.lifecycle",
+  for (const [id, version] of [
+    ["domain-onboarding.intake", 1],
+    ["domain-onboarding.lifecycle", 2],
   ]) {
     const s = pkg.services.find((s) => s.id === id);
     assert.equal(typeof handlers[s.handler], "function");
-    assert.equal(s.version, 1);
+    assert.equal(s.version, version);
   }
   const manifest = read(dev, "catalog/manifest.json");
   const sources = (kind) => manifest.types[kind].map((file) => read(dev, "catalog/" + file));
@@ -99,14 +104,14 @@ for (const [name, key, role] of [
         "snapshot",
       ]);
       const type = "domain-onboarding." + key + ":1";
-      const workflow = shipped(dir, "workflow", "domain-onboarding." + key);
+      const workflow = shipped(dir, "workflow", s.operations.launch.fixed.workflow_ref);
       assert.equal(
         s.operations.launch.fixed.workflow_ref,
         reference(workflow),
       );
       assert.equal(
         s.operations.launch.fixed.standard_ref,
-        reference(shipped(dir, "standard", "domain-onboarding.consultation")),
+        consultation.standard_ref,
       );
       assert.equal(s.operations.receive.fixed.type_ref, type);
       const { steps } = workflow.data;

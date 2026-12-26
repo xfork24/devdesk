@@ -145,7 +145,8 @@ def submit(run):
     case, inputs = scenario.settings(run.case), run.home / "inputs"
     client = Client(run)
     files = [client.upload("onboarding", name, (inputs / name).read_bytes(), digest) for name in case["files"]]
-    got = client.call("service.submit", "onboarding", service=SERVICE, version=1, request_key=f"{run.name}-{uuid.uuid4().hex[:8]}",
+    contract = package("domain-onboarding", "services/lifecycle/service.json")
+    got = client.call("service.submit", "onboarding", service=SERVICE, version=contract["version"], request_key=f"{run.name}-{uuid.uuid4().hex[:8]}",
                       interaction_mode="interactive", files=files, input={
                           **case["input"], "request": (inputs / "request.md").read_text(), "approval_mode": run.approval_mode,
                           "repository_request": {"mode": "create", "repository": run.repository, "private": True}})
