@@ -95,6 +95,7 @@ WHERE finished IS NULL OR finished>=?3 ORDER BY started,id";
 /// Only the actual execution's child tree contributes to its waiting budget.
 /// Values are timing facts, never expanded configuration or dialogue bodies.
 pub(super) fn waits(conn: &Connection, root: &str, execution: &str, since: u64) -> Result<Value> {
+    let _span = crate::performance::Span::new("workflow.budget.tree_waits");
     let mut q = conn.prepare_cached(TREE_WAITS).map_err(storage)?;
     let rows = q
         .query_map(rusqlite::params![root, execution, since], |r| {
@@ -302,7 +303,18 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["one", "two", "three", "four"]
         );
-        let mut first = None;
+        let legacy = TREE_WAITS
+            .replace("children(id)", "children(id,depth)")
+            .replace(
+                "SELECT id FROM governance_records WHERE type='workflow_instance'",
+                "SELECT id,1 FROM governance_records WHERE type='workflow_instance'",
+            )
+            .replace(
+                "SELECT c.id FROM children p",
+                "SELECT c.id,p.depth+1 FROM children p",
+            )
+            .replace("CROSS JOIN", "JOIN");
+        let mut first = std::collections::BTreeMap::new();
         for (lo, hi) in [(1, 20_000), (20_001, 230_000)] {
             db.execute(
                 "WITH RECURSIVE nums(x) AS (SELECT ?1 UNION ALL SELECT x+1 FROM nums WHERE x<?2)
@@ -310,18 +322,41 @@ mod tests {
                 [lo, hi],
             )
             .unwrap();
-            let mut stmt = db.prepare(TREE_WAITS).unwrap();
-            let rows = stmt
-                .query_map(("r", "parent", 5), |row| row.get::<_, String>(0))
-                .unwrap()
-                .map(|s| serde_json::from_str::<Value>(&s.unwrap()).unwrap())
-                .collect::<Vec<_>>();
-            assert_eq!(json!(rows), expected);
-            let steps = stmt.get_status(StatementStatus::VmStep);
-            let scans = stmt.get_status(StatementStatus::FullscanStep);
-            eprintln!("unrelated={hi} scans={scans} vm={steps}");
-            assert!(scans < 1_000);
-            assert!(steps * 5 <= *first.get_or_insert(steps) * 6);
+            for count in [21, 46] {
+                db.execute("DELETE FROM governance_records WHERE id LIKE 'extra-%'", [])
+                    .unwrap();
+                db.execute("WITH RECURSIVE nums(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM nums WHERE x<?1)
+                    INSERT INTO governance_records SELECT 'extra-'||x,'workflow_wait_interval','leaf',json_object('started',x) FROM nums",
+                    [count-4]).unwrap();
+                let read = |stmt: &mut rusqlite::Statement<'_>| {
+                    stmt.query_map(("r", "parent", 5), |row| row.get::<_, String>(0))
+                        .unwrap()
+                        .collect::<rusqlite::Result<Vec<_>>>()
+                        .unwrap()
+                };
+                let mut old = db.prepare(&legacy).unwrap();
+                let mut stmt = db.prepare(TREE_WAITS).unwrap();
+                let rows = read(&mut stmt);
+                assert_eq!(rows, read(&mut old));
+                assert_eq!(rows.len(), count);
+                let steps = stmt.get_status(StatementStatus::VmStep);
+                let scans = stmt.get_status(StatementStatus::FullscanStep);
+                let mut timings = Vec::new();
+                for _ in 0..30 {
+                    let start = std::time::Instant::now();
+                    let sample = waits(&db, "r", "parent", 5).unwrap();
+                    timings.push(start.elapsed().as_micros());
+                    assert_eq!(sample.as_array().unwrap().len(), count);
+                }
+                timings.sort_unstable();
+                eprintln!(
+                    "unrelated={hi} intervals={count} legacy_scans={} scans={scans} vm={steps} p95_us={} samples={timings:?}",
+                    old.get_status(StatementStatus::FullscanStep),
+                    timings[28]
+                );
+                assert!(scans < 1_000);
+                assert!(steps * 5 <= *first.entry(count).or_insert(steps) * 6);
+            }
         }
     }
 

@@ -425,6 +425,7 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
             let rows=load_table_filtered_params::<Value>(conn,"turns","id IN (SELECT id FROM turns WHERE session_id=?1 AND status NOT IN ('completed','failed','cancelled') ORDER BY id LIMIT 65)",&[&key.id])?;require(rows.len()<=64,"原会话活动轮次超过预算")?;Ok(Some(json!(rows)))
         }
         "workflow_capacity"=>{
+            let _span = crate::performance::Span::new("workflow.budget.capacity");
             let (instance,root):(String,String)=serde_json::from_str(&key.id).map_err(storage)?;
             let default_limit=WorkflowScheduling::default().max_concurrency as u64;
             conn.cached_row(

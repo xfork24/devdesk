@@ -993,6 +993,12 @@ impl Engine {
             &self.runtime_callback_cursors,
             || began.elapsed(),
             |status, after| {
+                let _page = self.store.observe_query(match status {
+                    "queued" => "runtime.observation.page.queued",
+                    "running" => "runtime.observation.page.running",
+                    "failed" => "runtime.observation.page.failed",
+                    _ => "runtime.observation.page.reconciliation",
+                });
                 Ok(self
                     .store
                     .runtime_record_page_at(
@@ -1004,9 +1010,11 @@ impl Engine {
                     .ids)
             },
             |status, id| {
+                let _visit = self.store.observe_query("runtime.observation.visit");
                 let result = (|| -> Result<()> {
                     let root = WorkflowHeaderFacts::read(self, id)?;
                     if root.record.data["status"] != status {
+                        let _filtered = self.store.observe_query("runtime.observation.filtered");
                         return Ok(());
                     }
                     let key = format!("workflow-step-observe:{}", root.record.id);

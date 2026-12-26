@@ -128,6 +128,7 @@ impl Engine {
         if let Some(wait) = recovery_wait {
             intervals.push((wait.max(started), clock, true));
         }
+        let ancestors = self.store.observe_query("workflow.budget.ancestors");
         let mut current = root.record.id.clone();
         let mut seen = std::collections::BTreeSet::new();
         loop {
@@ -173,6 +174,7 @@ impl Engine {
                 "instance_id",
             )?;
         }
+        drop(ancestors);
         let keys = [
             ResourceKey::new(
                 "workflow_tree_waits",
@@ -183,7 +185,10 @@ impl Engine {
                 json!([root.record.id, root.instance.root_instance_id]).to_string(),
             ),
         ];
-        let rows = self.store.read_resources(&keys)?;
+        let rows = {
+            let _read = self.store.observe_query("workflow.budget.resources");
+            self.store.read_resources(&keys)?
+        };
         require(
             rows.len() == 2 && rows.iter().zip(&keys).all(|(r, k)| &r.resource == k),
             "实际等待预算事实不完整",

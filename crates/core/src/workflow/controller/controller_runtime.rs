@@ -564,15 +564,20 @@ impl Engine {
         commit.witness([version(selected)])?;
         let (current, instance, session) = self.controller_instance_session(&controller)?;
         commit.witness(instance.versions().iter().cloned())?;
+        let mut workflow_paused = false;
         let cancelled = if let Some(root) = &controller.root_instance_id {
             let run = one(self.store.as_ref(), "workflow_run_authority", root)?;
             commit.witness([version(&run)])?;
+            workflow_paused = run.value.as_ref().is_some_and(|v| v["paused"] == true);
             run.value
                 .as_ref()
                 .is_some_and(|v| v["status"] == "cancelled" || (held && v["status"] == "completed"))
         } else {
             false
         };
+        if held && workflow_paused && !cancelled && current {
+            return Ok(());
+        }
         if held && !cancelled && current {
             // Nothing to observe: its last turn was refused and no other one runs.
             return self.restart_or_fail_controller(selected);
@@ -619,7 +624,7 @@ impl Engine {
                     let failure = turn_failure(Some(&raw["data"]["error"].to_string()));
                     stop_for_failure(self, &mut controller, &row.id, failure, None);
                 }
-            } else {
+            } else if !workflow_paused {
                 let owner = WorkOwnerFacts::read(self.store.as_ref(), &controller.owner_id)?;
                 commit.witness(owner.read_set.versions().iter().cloned())?;
                 self.prepare_controller_runtime_intent(&mut commit,&row,&controller,"session.open",(&controller.owner_id,owner.owner.revision),json!({"agent":controller.agent_revision_id,"work_type":"orchestration","controller_id":row.id,"controller_epoch":controller.epoch,"force_new":true,"snapshot_id":controller.snapshot_id,"predecessor":controller.predecessor_session_id}))?;
@@ -723,7 +728,9 @@ impl Engine {
                     }
                     let failure = turn_failure(Some(&raw["data"]["error"].to_string()));
                     stop_for_failure(self, &mut controller, &row.id, failure, None);
-                } else {
+                } else if !workflow_paused {
+                    // Leave inputs and wakeups unconsumed until resume. Existing
+                    // turn receipts and cancellations are handled above.
                     if latest
                         .value
                         .as_ref()
