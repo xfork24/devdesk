@@ -1,5 +1,14 @@
 //! Explicit background publication; ordinary reads only compose disposable catalogs.
+use crate::configuration_publication::same_immutable_content;
 use crate::{concurrency::*, *};
+
+/// Same id and identical immutable content is the same record: keep the stored
+/// row (with its own meta columns) instead of republishing an identical copy,
+/// which would trip the immutability trigger and abort the whole writeback.
+/// Any content difference (or a mutable side) keeps the current behavior.
+fn same_immutable_record(stored: &ConfigurationRecord, incoming: &ConfigurationRecord) -> bool {
+    stored.immutable && same_immutable_content(stored, incoming)
+}
 
 fn publish(
     store: &dyn ProjectStore,
@@ -97,7 +106,11 @@ impl Engine {
                     || known.record(&r.id).is_some())
         }) {
             if let Some(existing) = directory.governance.iter_mut().find(|r| r.id == role.id) {
-                *existing = role.clone();
+                // Same immutable content is identity: keep the stored row (with
+                // its own meta columns) instead of republishing the copy.
+                if !same_immutable_record(existing, role) {
+                    *existing = role.clone();
+                }
             } else {
                 directory.governance.push(role.clone());
             }
@@ -159,7 +172,13 @@ impl Engine {
         }) {
             if ids.contains_key(&record.id) {
                 if let Some(existing) = next.governance.iter_mut().find(|r| r.id == record.id) {
-                    *existing = record.clone();
+                    // Same immutable content is identity: keep the stored row so
+                    // the candidate converges with the store and the fingerprint
+                    // / empty-changes short-circuits stay effective. Identical
+                    // content implies an identical content_hash.
+                    if !same_immutable_record(existing, record) {
+                        *existing = record.clone();
+                    }
                 }
                 ids.insert(record.id.clone(), record.content_hash.clone());
             } else {
@@ -268,5 +287,78 @@ impl Engine {
             time: now() as i64,
         })?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 冻结样例（AC-1 实例）：harness_materialization 同 ID 对，内容+摘要完全相同，
+    /// 仅 per-store 元列不同（global created_at=1798262504512，
+    /// project created_at=1798248040111）。
+    fn harness_record(created_at: u64, revision: u64) -> ConfigurationRecord {
+        ConfigurationRecord {
+            id: "harness_materialization:shared".to_string(),
+            r#type: "harness_materialization".to_string(),
+            definition_id: "harness.core.default".to_string(),
+            scope: Scope::global(),
+            name: "默认 Harness 物化".to_string(),
+            version: 1,
+            supersedes: None,
+            content_hash: format!("sha256:{}", "a".repeat(64)),
+            refs: References::new(),
+            data: json!({"provider":"builtin","materialization":"default"}),
+            immutable: true,
+            revision,
+            created_at,
+        }
+    }
+
+    #[test]
+    fn identical_immutable_copies_keep_the_stored_row() {
+        // AC-1：同 ID 双不可变、仅 revision/created_at 不同 → 两处合并点保留本库
+        // 既有行（含 created_at），候选与库态收敛，指纹短路生效，不再报 SQLite 1811。
+        let stored = harness_record(1798248040111, 3);
+        let incoming = harness_record(1798262504512, 3);
+        assert!(same_immutable_record(&stored, &incoming));
+        assert!(same_immutable_record(&incoming, &stored));
+    }
+
+    #[test]
+    fn immutable_content_differences_still_replace() {
+        // AC-2：任一非元列字段（data/content_hash/refs）不同 → 不保留既有行，照旧
+        // 走替换路径（随后由既有拒绝路径处理，不忽略真实冲突）。
+        let stored = harness_record(1798248040111, 3);
+        let mut incoming = stored.clone();
+        incoming.data = json!({"provider":"other","materialization":"default"});
+        assert!(!same_immutable_record(&stored, &incoming));
+
+        let mut incoming = stored.clone();
+        incoming.content_hash = format!("sha256:{}", "f".repeat(64));
+        assert!(!same_immutable_record(&stored, &incoming));
+
+        let mut incoming = stored.clone();
+        incoming
+            .refs
+            .insert("harness_ref".to_string(), json!("harness.core.other"));
+        assert!(!same_immutable_record(&stored, &incoming));
+    }
+
+    #[test]
+    fn mutable_rows_keep_current_replace_rule() {
+        // AC-3：任一侧可变（含双方可变仅元列差异）→ 照旧替换/追加，不保留既有行
+        // （现行逻辑不变，不进入不可变归一化）。
+        let immutable_stored = harness_record(1798248040111, 3);
+        let mut mutable_incoming = harness_record(1798262504512, 3);
+        mutable_incoming.immutable = false;
+        assert!(!same_immutable_record(&immutable_stored, &mutable_incoming));
+
+        let mut mutable_stored = harness_record(1798248040111, 3);
+        mutable_stored.immutable = false;
+        let mut mutable_incoming = harness_record(1798262504512, 3);
+        mutable_incoming.immutable = false;
+        mutable_incoming.created_at += 5;
+        assert!(!same_immutable_record(&mutable_stored, &mutable_incoming));
     }
 }

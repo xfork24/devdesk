@@ -50,12 +50,31 @@ pub(crate) struct ConfigurationWorkFact {
     pub read_set: ReadSet,
 }
 
+/// Two catalog copies of the same immutable record carry the same content and
+/// content hash: only the per-store meta columns (`revision`, `created_at`) can
+/// differ between stores. Normalizing those meta columns turns the whole-row
+/// comparison into an exact content identity check (record id included), so an
+/// identical copy never republishes over the stored row.
+pub(crate) fn same_immutable_content(a: &ConfigurationRecord, b: &ConfigurationRecord) -> bool {
+    ConfigurationRecord {
+        revision: b.revision,
+        created_at: b.created_at,
+        ..a.clone()
+    } == *b
+}
+
 /// A row revision counts one store's writes, so a copy taken from another store
-/// can differ in it alone; publishing that would never settle.
+/// can differ in it alone; publishing that would never settle. Two catalog
+/// copies of the same immutable record can likewise only differ in the
+/// per-store meta columns (`revision`/`created_at`), and rewriting either row
+/// would trip the immutability trigger without changing any content, so such
+/// pairs count as unchanged.
 fn content_changed(old: &ConfigurationRecord, new: &ConfigurationRecord) -> bool {
     if new.is_source_definition() {
         // Derived fields (history link, row revision) are not source content.
         old.source() != new.source()
+    } else if old.immutable && new.immutable {
+        !same_immutable_content(old, new)
     } else {
         old != new
             && *old
@@ -955,4 +974,161 @@ pub fn validate_domain_configuration(
         agent_workflows,
         agent_auto_workflows,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 冻结样例（AC-1 实例）：harness_materialization 同 ID 对，内容+摘要完全相同，
+    /// 仅 per-store 元列不同（global created_at=1798262504512，
+    /// project created_at=1798248040111）。
+    fn harness_record(created_at: u64, revision: u64) -> ConfigurationRecord {
+        ConfigurationRecord {
+            id: "harness_materialization:shared".to_string(),
+            r#type: "harness_materialization".to_string(),
+            definition_id: "harness.core.default".to_string(),
+            scope: Scope::global(),
+            name: "默认 Harness 物化".to_string(),
+            version: 1,
+            supersedes: None,
+            content_hash: format!("sha256:{}", "a".repeat(64)),
+            refs: References::new(),
+            data: json!({"provider":"builtin","materialization":"default"}),
+            immutable: true,
+            revision,
+            created_at,
+        }
+    }
+
+    #[test]
+    fn identical_immutable_pair_is_unchanged() {
+        // AC-1：同 ID 双不可变、仅 revision/created_at 不同 → 判未变更（保留既有行，
+        // 同步完成，不再报 SQLite 1811）。
+        let global = harness_record(1798262504512, 3);
+        let project = harness_record(1798248040111, 3);
+        assert!(same_immutable_content(&global, &project));
+        assert!(same_immutable_content(&project, &global));
+        assert!(!content_changed(&project, &global));
+        assert!(!content_changed(&global, &project));
+        // 仅 revision / 仅 created_at / 双元列差异同样判未变更。
+        let mut only_revision = project.clone();
+        only_revision.revision += 1;
+        assert!(!content_changed(&project, &only_revision));
+        let mut only_created_at = project.clone();
+        only_created_at.created_at += 1;
+        assert!(!content_changed(&project, &only_created_at));
+        let mut both = project.clone();
+        both.revision += 1;
+        both.created_at += 7;
+        assert!(!content_changed(&project, &both));
+    }
+
+    #[test]
+    fn immutable_content_differences_still_change() {
+        // AC-2：任一非元列字段（type/definition_id/scope/name/version/supersedes/
+        // content_hash/refs/data）不同 → 照旧判变更（拒绝路径不放宽、真实冲突不忽略）。
+        let stored = harness_record(1798248040111, 3);
+        let mut incoming = stored.clone();
+        incoming.r#type = "harness_materialization_retirement".to_string();
+        assert!(content_changed(&stored, &incoming));
+
+        let mut incoming = stored.clone();
+        incoming.definition_id = "harness.core.other".to_string();
+        assert!(content_changed(&stored, &incoming));
+
+        let mut incoming = stored.clone();
+        incoming.scope = Scope::project("other");
+        assert!(content_changed(&stored, &incoming));
+
+        let mut incoming = stored.clone();
+        incoming.name = "其他名称".to_string();
+        assert!(content_changed(&stored, &incoming));
+
+        let mut incoming = stored.clone();
+        incoming.version += 1;
+        assert!(content_changed(&stored, &incoming));
+
+        let mut incoming = stored.clone();
+        incoming.supersedes = Some("harness.core.default:0".to_string());
+        assert!(content_changed(&stored, &incoming));
+
+        let mut incoming = stored.clone();
+        incoming.content_hash = format!("sha256:{}", "f".repeat(64));
+        assert!(content_changed(&stored, &incoming));
+
+        let mut incoming = stored.clone();
+        incoming
+            .refs
+            .insert("harness_ref".to_string(), json!("harness.core.other"));
+        assert!(content_changed(&stored, &incoming));
+
+        let mut incoming = stored.clone();
+        incoming.data = json!({"provider":"other","materialization":"default"});
+        assert!(content_changed(&stored, &incoming));
+    }
+
+    #[test]
+    fn mutable_pairs_keep_current_rule() {
+        // AC-3：双方可变仅 created_at 不同 → 照旧判变更（revision+1 推进）；双方可变
+        // 仅 revision 不同 → 照旧不判变更（现行规则不回归）；任一侧可变时元时间
+        // 差异仍判变更，不进入不可变归一化分支。
+        let mut stored = harness_record(1798248040111, 3);
+        stored.immutable = false;
+        let mut incoming = stored.clone();
+        incoming.created_at += 5;
+        assert!(content_changed(&stored, &incoming));
+
+        let mut only_revision = stored.clone();
+        only_revision.revision += 1;
+        assert!(!content_changed(&stored, &only_revision));
+
+        let identical = stored.clone();
+        assert!(!content_changed(&stored, &identical));
+
+        let immutable_stored = harness_record(1798248040111, 3);
+        let mut mutable_incoming = harness_record(1798262504512, 3);
+        mutable_incoming.immutable = false;
+        assert!(content_changed(&immutable_stored, &mutable_incoming));
+    }
+
+    #[test]
+    fn source_definitions_keep_source_comparison() {
+        // AC-3：源定义分支保持在不可变归一化之前——workflow / project_configuration
+        // 记录对的元时间差异照旧不判变更；source() 不含 supersedes/content_hash，
+        // 仅这两项（或元列）不同的源定义对照旧判未变更，data/version 差异判变更。
+        let mut stored = harness_record(1000, 1);
+        stored.r#type = "workflow".to_string();
+        stored.definition_id = "wf.demo".to_string();
+        stored.content_hash = format!("sha256:{}", "1".repeat(64));
+        stored.data = json!({"steps":[]});
+        let incoming = ConfigurationRecord {
+            revision: 2,
+            created_at: 2000,
+            ..stored.clone()
+        };
+        assert!(!content_changed(&stored, &incoming));
+
+        let mut supersedes_changed = incoming.clone();
+        supersedes_changed.supersedes = Some("wf.demo:0".to_string());
+        assert!(!content_changed(&stored, &supersedes_changed));
+
+        let mut data_changed = incoming.clone();
+        data_changed.data = json!({"steps":[{"changed":true}]});
+        assert!(content_changed(&stored, &data_changed));
+
+        let mut version_changed = incoming.clone();
+        version_changed.version += 1;
+        assert!(content_changed(&stored, &version_changed));
+
+        let mut pc = harness_record(1000, 1);
+        pc.r#type = "project_configuration".to_string();
+        pc.definition_id = "pc.demo".to_string();
+        pc.content_hash = format!("sha256:{}", "2".repeat(64));
+        let pc_incoming = ConfigurationRecord {
+            created_at: 2000,
+            ..pc.clone()
+        };
+        assert!(!content_changed(&pc, &pc_incoming));
+    }
 }
