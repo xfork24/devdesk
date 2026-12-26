@@ -24,11 +24,11 @@ impl CachedRow for Connection {
 pub(super) fn columns(conn: &Connection, table: &str) -> Result<Vec<(String, String)>> {
     let mut q = conn
         .prepare_cached(&format!("PRAGMA main.table_info({table})"))
-        .map_err(storage)?;
+        .map_err(crate::sqlite_storage)?;
     q.query_map([], |r| Ok((r.get(1)?, r.get(2)?)))
-        .map_err(storage)?
+        .map_err(crate::sqlite_storage)?
         .collect::<std::result::Result<Vec<_>, _>>()
-        .map_err(storage)
+        .map_err(crate::sqlite_storage)
 }
 pub(super) fn load_table<T: DeserializeOwned>(conn: &Connection, table: &str) -> Result<Vec<T>> {
     load_table_filtered(conn, table, "1")
@@ -70,7 +70,7 @@ pub(super) fn load_rows<T: DeserializeOwned>(
         .prepare_cached(&format!(
             "SELECT {selection} FROM {table} WHERE {predicate} ORDER BY rowid"
         ))
-        .map_err(storage)?;
+        .map_err(crate::sqlite_storage)?;
     let rows = q
         .query_map(parameters, |r| {
             let mut map = serde_json::Map::new();
@@ -112,9 +112,9 @@ pub(super) fn load_rows<T: DeserializeOwned>(
             }
             Ok(Value::Object(map))
         })
-        .map_err(storage)?;
+        .map_err(crate::sqlite_storage)?;
     rows.map(|row| {
-        let mut value = row.map_err(storage)?;
+        let mut value = row.map_err(crate::sqlite_storage)?;
         if table == "snapshots" && hydrate {
             project_storage::restore_snapshot(conn, &mut value)?;
         }

@@ -907,6 +907,10 @@ pub trait ResourceCommitStore: Send + Sync {
     }
     /// Process-local invalidation for a scheduler cache, separate from SSE
     /// and durable commit cursors. None requires a fresh scan.
+    /// Covers idle hints even on stores without a paged driver index.
+    fn hint_generation(&self) -> Option<u64> {
+        self.scheduling_generation()
+    }
     fn scheduling_generation(&self) -> Option<u64> {
         None
     }
@@ -1029,6 +1033,10 @@ pub trait CatalogStore: ResourceCommitStore {
         Err(err("unsupported", "存储未实现工作流输入意图源编码"))
     }
     /// Scalar invalidation clock; concrete stores must not restore catalog bodies here.
+    /// Process-local token for detecting a change while assembling a page.
+    fn catalog_generation(&self) -> Option<u64> {
+        None
+    }
     fn catalog_revision(&self) -> Result<u64> {
         Ok(self.configuration_snapshot()?.revision)
     }
@@ -1186,7 +1194,10 @@ pub struct QueuedConversation {
 
 /// Bounded runtime scheduling hints, conversation/tool/intent queue pages, and runtime facts.
 pub trait RuntimeQueueStore: ResourceCommitStore {
-    /// Conservative scheduling hint; providers without an indexed query remain always eligible.
+    /// None is unknown, never an admission grant.
+    fn confirmed_writers(&self) -> Option<usize> {
+        None
+    }
     fn active_conversation_count(&self) -> Result<usize> {
         let state = self.snapshot()?;
         Ok(state

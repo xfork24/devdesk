@@ -249,8 +249,11 @@ impl RuntimeQueueStore for SqliteStore {
     fn has_pending_work(&self) -> Result<bool> {
         scheduling_read::pending(&*self.connection.read()?)
     }
+    fn confirmed_writers(&self) -> Option<usize> {
+        self.connection.confirmed_writers()
+    }
     fn active_conversation_count(&self) -> Result<usize> {
-        scheduling_read::running(&*self.connection.raw_read()?)
+        self.connection.writer_fact()
     }
     fn scheduling_hints(&self) -> Result<devdesk_core::read_models::SchedulingHints> {
         self.scheduling_hints_at(&runtime_queries::utc_clock())

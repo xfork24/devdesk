@@ -9,7 +9,7 @@ mod configuration_reset;
 #[path = "storage/connection_pool.rs"]
 mod connection_pool;
 pub mod host_tuning;
-pub use connection_pool::with_busy_limit;
+pub use connection_pool::{with_busy_limit, with_workspace_read_budget};
 #[path = "workflow/domain_entity_page.rs"]
 mod domain_entity_page;
 #[path = "lifecycle/domain_work_purge.rs"]
@@ -181,9 +181,26 @@ use std::{
     path::{Path, PathBuf},
     sync::Mutex,
 };
+fn retryable_read_busy(e: &Error) -> bool {
+    e.context.iter().any(|c| {
+        c.operation == "sqlite"
+            && matches!(c.details["extended"].as_i64(), Some(5 | 261 | 517 | 773))
+    })
+}
 #[track_caller]
 fn storage(e: impl std::fmt::Display + std::fmt::Debug) -> Error {
     err("storage", e.to_string()).with_context("adapter storage", json!({"cause":format!("{e:?}")}))
+}
+fn sqlite_storage(e: rusqlite::Error) -> Error {
+    let error = storage(&e);
+    if let rusqlite::Error::SqliteFailure(code, _) = e {
+        performance::connections::failure(code.extended_code);
+        return error.with_context(
+            "sqlite",
+            json!({"primary":code.extended_code&255,"extended":code.extended_code}),
+        );
+    }
+    error
 }
 #[path = "storage/dataset.rs"]
 mod dataset;

@@ -176,6 +176,9 @@ pub(crate) fn sqlite_error(error: rusqlite::Error) -> Error {
         error.sqlite_error_code(),
         Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
     ) {
+        if let rusqlite::Error::SqliteFailure(code, _) = &error {
+            crate::performance::connections::failure(code.extended_code);
+        }
         err("storage_busy", "数据库短事务正在竞争")
             .technical_not_applied()
             .with_context("sqlite_error", json!({"cause":format!("{error:?}")}))

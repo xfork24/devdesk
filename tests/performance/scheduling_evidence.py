@@ -8,8 +8,10 @@ SHAPES = [(1, 1, 1), (1, 1, 4), (2, 2, 2), (10, 2, 2),
           (50, 2, 2), (10, 10, 1), (10, 10, 4), (100, 10, 4)]
 
 
-def scenarios():
-    for total, active, roots in SHAPES:
+def scenarios(connections=False):
+    shapes = ([(p, a, r) for a, r in ((2, 2), (10, 4)) for p in (10, 50, 100)]
+              if connections else SHAPES)
+    for total, active, roots in shapes:
         for clients in (0, 100):
             yield {"projects": total, "active-projects": active,
                    "roots-per-project": roots, "clients": clients}
@@ -83,5 +85,8 @@ def scheduler_trace(lines, start, end):
 
 
 if __name__ == "__main__":
-    for case in scenarios():
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--connections", action="store_true", help="Print the fixed-active comparison matrix")
+    for case in scenarios(parser.parse_args().connections):
         print(" ".join(f"--{k} {v}" for k, v in case.items()))

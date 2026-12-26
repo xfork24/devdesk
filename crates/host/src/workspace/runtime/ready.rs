@@ -21,24 +21,28 @@ struct Entry {
     observed: Instant,
     observed_wall: u64,
     deferred: bool,
+    reconcile: bool,
 }
 impl Entry {
     fn due(&self, generation: u64, now: u64) -> bool {
-        self.generation != generation
+        self.reconcile
+            || self.generation != generation
             || self
                 .result
                 .hints
                 .next_wake_ms
                 .is_some_and(|at| self.observed_wall < at && at <= now)
             || now < self.observed_wall
-            || self.observed.elapsed()
-                >= Duration::from_millis(if self.result.hints.pending { 75 } else { 1000 })
+            || (self.result.hints.pending && self.observed.elapsed() >= Duration::from_millis(75))
     }
 }
 #[derive(Default)]
 pub(super) struct Ready {
     entries: Mutex<BTreeMap<String, Entry>>,
     pub deadline: AtomicU64,
+    sweep: AtomicU64,
+    // Ids only. The current engine set and generation always win over queued work.
+    pending: Mutex<std::collections::VecDeque<String>>,
 }
 
 pub(super) fn revision(e: &Engine) -> Result<u64> {
@@ -70,20 +74,40 @@ fn query(project: &str, engine: &Arc<Engine>, tracked: bool) -> Result<Candidate
 
 impl Ready {
     pub fn prune(&self) -> Result<()> {
-        self.entries
+        let mut entries = self
+            .entries
             .lock()
-            .map_err(|e| err("scheduler", e.to_string()))?
-            .retain(|_, entry| entry.engine.strong_count() > 0);
+            .map_err(|e| err("scheduler", e.to_string()))?;
+        entries.retain(|_, entry| entry.engine.strong_count() > 0);
+        // Events and deadlines drive the fast path. Reconcile missed signals
+        // in small rotating slices, never expire all idle projects together.
+        let len = entries.len();
+        let count = len.min(4);
+        let offset = self.sweep.fetch_add(count as u64, Ordering::Relaxed) as usize;
+        for (idx, entry) in entries.values_mut().enumerate() {
+            if (idx + len - offset % len) % len < count
+                && entry.observed.elapsed() >= Duration::from_secs(10)
+            {
+                entry.reconcile = true;
+            }
+        }
         Ok(())
     }
 
     fn refresh(&self, project: &str, engine: &Arc<Engine>, deferred: bool) -> Result<Candidates> {
-        let Some(generation) = engine.store.scheduling_generation() else {
+        let Some(generation) = engine.store.hint_generation() else {
             return query(project, engine, false);
         };
         // Observe BEFORE the query: a racing commit must leave this entry dirty.
         let observed_wall = crate::wall_time_ms() as u64;
-        let result = query(project, engine, true)?;
+        let result = query(
+            project,
+            engine,
+            engine.store.scheduling_generation().is_some(),
+        )?;
+        if engine.store.confirmed_writers() != Some(result.hints.running_conversations) {
+            engine.store.active_conversation_count()?;
+        }
         let entry = Entry {
             engine: Arc::downgrade(engine),
             generation,
@@ -91,6 +115,7 @@ impl Ready {
             observed: Instant::now(),
             observed_wall,
             deferred,
+            reconcile: false,
         };
         self.entries
             .lock()
@@ -107,7 +132,7 @@ impl Ready {
         engine: &Arc<Engine>,
         defer: bool,
     ) -> Result<Option<Candidates>> {
-        let Some(generation) = engine.store.scheduling_generation() else {
+        let Some(generation) = engine.store.hint_generation() else {
             return query(project, engine, false).map(Some);
         };
         let previous = {
@@ -119,7 +144,9 @@ impl Ready {
                 .get_mut(project)
                 .filter(|e| e.engine.ptr_eq(&Arc::downgrade(engine)))
                 .map(|e| {
-                    let dirty = e.due(generation, crate::wall_time_ms() as u64);
+                    let dirty = e.due(generation, crate::wall_time_ms() as u64)
+                        || engine.store.confirmed_writers()
+                            != Some(e.result.hints.running_conversations);
                     if !dirty {
                         e.deferred = false;
                     }
@@ -158,13 +185,31 @@ impl Workspace {
         if queued.is_empty() {
             return Ok(());
         }
-        let first = self.background.refresh_next.fetch_add(1, Ordering::Relaxed);
+        let targets = queued
+            .iter()
+            .map(|(id, e)| (id.clone(), e))
+            .collect::<BTreeMap<_, _>>();
+        let order = {
+            let mut queue = self
+                .background
+                .ready
+                .pending
+                .lock()
+                .map_err(|e| err("scheduler", e.to_string()))?;
+            queue.retain(|id| targets.contains_key(id));
+            let seen = queue
+                .iter()
+                .cloned()
+                .collect::<std::collections::BTreeSet<_>>();
+            queue.extend(targets.keys().filter(|id| !seen.contains(*id)).cloned());
+            queue.clone()
+        };
         let mut available = host_tuning::active().background_jobs.div_ceil(2);
-        for offset in 0..queued.len() {
+        for project in &order {
             if should_stop() || available == 0 {
                 break;
             }
-            let (project, engine) = &queued[first.wrapping_add(offset) % queued.len()];
+            let engine = targets[project];
             let e = engine.clone();
             let id = project.clone();
             let workspace = self.clone();
@@ -183,6 +228,13 @@ impl Workspace {
                         .map(|_| ())
                 },
             )? {
+                let mut queue = self
+                    .background
+                    .ready
+                    .pending
+                    .lock()
+                    .map_err(|e| err("scheduler", e.to_string()))?;
+                queue.retain(|id| id != project);
                 available -= 1;
             }
         }
@@ -246,7 +298,7 @@ mod tests {
         }
         let (a, ea) = &projects[0];
         let (b, eb) = &projects[1];
-        if ea.store.scheduling_generation().is_none() {
+        if ea.store.hint_generation().is_none() {
             assert!(ready.entries.lock().unwrap().is_empty());
             return;
         }
@@ -272,8 +324,9 @@ mod tests {
         {
             let mut entries = ready.entries.lock().unwrap();
             let entry = entries.get_mut(b).unwrap();
-            entry.observed -= Duration::from_secs(2);
+            entry.observed -= Duration::from_secs(12);
         }
+        ready.prune().unwrap();
         assert!(ready.candidates(b, eb, true).unwrap().is_none());
         assert!(ready.candidates(b, eb, false).unwrap().is_some());
         w.stop_owned_runtime().unwrap();

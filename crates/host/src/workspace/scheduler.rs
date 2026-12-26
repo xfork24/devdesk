@@ -136,7 +136,19 @@ impl Workspace {
         // A delivered delegation can start a workflow, so it waits for the restart.
         if maintain && !draining && !should_stop() && !opened.is_empty() {
             let workspace = self.clone();
-            let engines = opened.clone();
+            let count = opened.len().min(4);
+            let first = self
+                .background
+                .maintenance_next
+                .fetch_add(count, Ordering::Relaxed)
+                % opened.len();
+            let engines = opened
+                .iter()
+                .cycle()
+                .skip(first)
+                .take(count)
+                .cloned()
+                .collect::<Vec<_>>();
             self.background.spawn(
                 "global:stage:workflow_delegation".into(),
                 "global".into(),
@@ -309,29 +321,26 @@ impl Workspace {
                 Ok(None) => {
                     // Admission cannot assume a dirty project's zero writer
                     // count survived a concurrent change.
-                    match engine.store.active_conversation_count() {
-                        Ok(n) => {
-                            total = total.saturating_add(n);
-                            running.insert(project.clone(), n);
-                        }
-                        Err(e) => {
-                            report(Some(&project), "read_project_writers", e);
-                            total = usize::MAX;
-                        }
+                    if let Some(n) = engine.store.confirmed_writers() {
+                        total = total.saturating_add(n);
+                        running.insert(project.clone(), n);
+                    } else {
+                        total = usize::MAX;
+                        performance::counter("scheduler.writer_unknown", 1);
                     }
                     refresh.push((project, engine));
                     continue;
                 }
                 Err(error) => {
                     report(Some(&project), "read_scheduling_hints", error);
-                    // Unknown writer counts must not create extra global
-                    // capacity. Reserve this project's maximum until it can
-                    // be read again, while other stages keep making progress.
+                    // Account for all possible writers even if a previous
+                    // zero was cached before the read failed.
                     let uncertain = engine
                         .store
                         .project_metadata()
                         .map(|p| p.concurrency as usize)
-                        .unwrap_or_else(|_| self.global.concurrency().unwrap_or(usize::MAX));
+                        .unwrap_or(usize::MAX)
+                        .max(engine.store.confirmed_writers().unwrap_or_default());
                     total = total.saturating_add(uncertain);
                     running.insert(project, uncertain);
                     continue;
@@ -520,11 +529,17 @@ impl Workspace {
                 let mut allowance = 0;
                 if conversations {
                     let actual = *running.get(project).unwrap_or(&0);
-                    let project_limit = engine
-                        .store
-                        .project_metadata()
-                        .map(|p| p.concurrency as usize)
-                        .unwrap_or(global_limit);
+                    // The global discussion has no project row. A failed
+                    // project lookup, in contrast, grants no extra capacity.
+                    let project_limit = if engine.store.project_id().is_none() {
+                        global_limit
+                    } else {
+                        engine
+                            .store
+                            .project_metadata()
+                            .map(|p| p.concurrency as usize)
+                            .unwrap_or(actual)
+                    };
                     let free = global_limit.saturating_sub(total.saturating_add(reserved));
                     let new = share.min(free).min(project_limit.saturating_sub(actual));
                     // A poll can free an occupied slot. Do not immediately refill

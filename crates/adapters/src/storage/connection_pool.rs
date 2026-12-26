@@ -16,13 +16,21 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
+#[path = "connection_pool/facts.rs"]
+mod facts;
+#[path = "connection_pool/retry.rs"]
+mod retry;
+pub(crate) use retry::snapshot;
+pub use retry::with_workspace_read_budget;
 const DEFAULT_READERS: usize = 4;
 const FEATURE_READERS: usize = 4;
 const FEATURE_CACHE_SWEEP_INTERVAL: Duration = Duration::from_secs(60 * 60);
 fn busy_limit() -> Duration {
     Duration::from_millis(active().busy_ms as u64)
 }
-static OPEN: AtomicUsize = AtomicUsize::new(0);
+#[path = "connection_pool/budget.rs"]
+mod budget;
+use budget::{Kind, OPEN, Permit};
 static POOLS: OnceLock<Mutex<Vec<Weak<PoolInner>>>> = OnceLock::new();
 thread_local! {
     static BUSY_UNTIL: Cell<Option<Instant>> = const { Cell::new(None) };
@@ -52,7 +60,7 @@ fn bounded_busy(attempt: i32) -> bool {
             let limit = BUSY_LIMIT_OVERRIDE
                 .with(Cell::get)
                 .unwrap_or_else(busy_limit);
-            deadline.set(Some(Instant::now() + limit));
+            deadline.set(Some(retry::limit(Instant::now() + limit)));
         }
         let Some(until) = deadline.get() else {
             return false;
@@ -65,25 +73,12 @@ fn bounded_busy(attempt: i32) -> bool {
     })
 }
 
-struct Permit;
-impl Permit {
-    fn acquire() -> Option<Self> {
-        OPEN.try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
-            (n < active().host_connections).then_some(n + 1)
-        })
-        .ok()
-        .map(|_| Self)
-    }
-}
-impl Drop for Permit {
-    fn drop(&mut self) {
-        OPEN.fetch_sub(1, Ordering::AcqRel);
-    }
-}
-
 pub(crate) struct ManagedConnection {
     connection: Connection,
+    idle: budget::Idle,
+    life: performance::connections::Lifetime,
     _permit: Permit,
+    changes: Option<Arc<facts::Changes>>,
 }
 impl ManagedConnection {
     pub fn open(path: &Path) -> Result<Self> {
@@ -106,50 +101,60 @@ impl ManagedConnection {
 
     fn open_until(path: &Path, flags: OpenFlags, deadline: Instant) -> Result<Self> {
         let _span = performance::Span::new("sqlite.connection_budget_wait");
-        let waiting = performance::Span::new("sqlite.permit");
-        let permit = loop {
-            if Instant::now() >= deadline {
-                return Err(err("storage_busy", "数据库连接预算已用尽"));
-            }
-            if let Some(permit) = Permit::acquire() {
-                break permit;
-            }
-            {
-                let _span = performance::Span::new("sqlite.evict_idle");
-                evict_idle();
-            }
-            std::thread::sleep(Duration::from_millis(1));
-        };
-        // Reserve before opening: initialization and standalone readers also count.
-        drop(waiting);
+        let permit = Permit::acquire(
+            retry::limit(deadline),
+            !flags.contains(OpenFlags::SQLITE_OPEN_READ_ONLY),
+        )?;
+        Self::open_reserved(path, flags, permit)
+    }
+    fn open_reserved(path: &Path, flags: OpenFlags, permit: Permit) -> Result<Self> {
+        let read_only = flags.contains(OpenFlags::SQLITE_OPEN_READ_ONLY);
+        let identity = performance::connections::Identity::opening(path, read_only);
         let opening = performance::Span::new("sqlite.open");
-        let connection = Connection::open_with_flags(path, flags).map_err(storage)?;
+        let connection = Connection::open_with_flags(path, flags).map_err(crate::sqlite_storage)?;
         drop(opening);
+        let life = performance::connections::Lifetime::opened(identity);
+        performance::counter("sqlite.opened", 1);
         let _configure = performance::Span::new("sqlite.configure");
         connection.set_prepared_statement_cache_capacity(active().statement_cache);
+        {
+            let _first = performance::Span::new("sqlite.first_sql");
+            connection
+                .execute_batch("PRAGMA foreign_keys=ON;")
+                .map_err(crate::sqlite_storage)?;
+        }
         connection
-            .execute_batch("PRAGMA foreign_keys=ON;")
-            .map_err(storage)?;
-        connection.busy_timeout(busy_limit()).map_err(storage)?;
+            .busy_timeout(busy_limit())
+            .map_err(crate::sqlite_storage)?;
         if flags.contains(OpenFlags::SQLITE_OPEN_READ_ONLY) {
             connection
                 .execute_batch("PRAGMA query_only=ON;")
-                .map_err(storage)?;
+                .map_err(crate::sqlite_storage)?;
         }
         Ok(Self {
             connection,
+            idle: budget::Idle::new(life.recent_reopen, read_only),
+            life,
             _permit: permit,
+            changes: None,
         })
+    }
+}
+impl Drop for ManagedConnection {
+    fn drop(&mut self) {
+        self.life.closing();
     }
 }
 impl Deref for ManagedConnection {
     type Target = Connection;
     fn deref(&self) -> &Connection {
+        self.life.selected(&self.connection);
         &self.connection
     }
 }
 impl DerefMut for ManagedConnection {
     fn deref_mut(&mut self) -> &mut Connection {
+        self.life.selected(&self.connection);
         &mut self.connection
     }
 }
@@ -193,6 +198,7 @@ impl Lane {
         if !a.waiters.is_empty() || !self.ready(&a) {
             let waiter = Arc::new(Condvar::new());
             a.waiters.push_back(waiter.clone());
+            performance::peak("sqlite.lane_depth", a.waiters.len());
             loop {
                 let now = Instant::now();
                 if now >= deadline {
@@ -207,23 +213,32 @@ impl Lane {
                 a = waiter.wait_timeout(a, deadline - now).map_err(storage)?.0;
             }
         }
-        let existing = a.idle.pop();
+        let mut existing = a.idle.pop();
+        if let Some(c) = &mut existing {
+            c.idle.checkout();
+        }
         a.created += usize::from(existing.is_none());
         self.notify(&a);
         Ok(existing)
     }
 
-    fn release(&self, connection: Option<ManagedConnection>) {
-        let mut a = self.available.lock().unwrap();
-        if let Some(conn) = connection {
-            a.idle.push(conn);
-        } else {
-            a.created -= 1;
+    fn reclaim_slot(&self) -> bool {
+        let mut a = self.available.lock().unwrap_or_else(|e| e.into_inner());
+        if !a.idle.is_empty() || !self.ready(&a) {
+            return false;
         }
+        a.created += 1;
+        true
+    }
+
+    fn release_slot(&self) {
+        let mut a = self.available.lock().unwrap();
+        a.created -= 1;
         self.notify(&a);
     }
 }
 struct PoolInner {
+    facts: Arc<facts::Facts>,
     owners: Option<Owners>,
     path: PathBuf,
     observation_id: String,
@@ -241,6 +256,9 @@ struct PoolInner {
 #[derive(Clone)]
 pub(crate) struct ConnectionPool(Arc<PoolInner>);
 impl ConnectionPool {
+    pub(crate) fn unshared(&self) -> bool {
+        Arc::strong_count(&self.0) == 1
+    }
     pub fn identity(&self) -> usize {
         Arc::as_ptr(&self.0) as usize
     }
@@ -279,6 +297,7 @@ impl ConnectionPool {
         // Schema initialization may use a longer busy timeout; runtime leases do not.
         initial.busy_handler(Some(bounded_busy)).map_err(storage)?;
         let inner = Arc::new(PoolInner {
+            facts: Default::default(),
             owners: if project_reads {
                 Owners::open(path, &initial)?
             } else {
@@ -305,6 +324,9 @@ impl ConnectionPool {
                 2
             }),
         });
+        if project_reads {
+            facts::Changes::install(&mut initial, &inner.facts)?;
+        }
         if performance::trace_active() {
             let settings = [
                 "user_version",
@@ -357,13 +379,20 @@ impl ConnectionPool {
             };
             let mut available = lane.available.lock().map_err(storage)?;
             available.created = 1;
+            initial
+                .idle
+                .park(&inner, if read_only { Kind::Read } else { Kind::Submit });
             available.idle.push(initial);
         }
         let mut pools = POOLS
             .get_or_init(Default::default)
             .lock()
             .map_err(storage)?;
-        pools.retain(|pool| pool.strong_count() > 0);
+        // This registry is used only to apply startup tuning. Idle reclamation
+        // uses the generation index, never this list.
+        if pools.len().is_multiple_of(256) {
+            pools.retain(|pool| pool.strong_count() > 0);
+        }
         pools.push(Arc::downgrade(&inner));
         drop(pools);
         let pool = Self(inner);
@@ -430,13 +459,24 @@ impl ConnectionPool {
             {
                 match crate::feature_cache::read(&conn, root, &self.0.archive_cache_build, |key| {
                     let mut readers = self.0.feature_readers.lock().map_err(storage)?;
-                    readers.retain(|(existing, _)| existing.file != key.file || existing == key);
-                    Ok(readers
+                    let mut stale = Vec::new();
+                    let mut index = readers.len();
+                    while index > 0 {
+                        index -= 1;
+                        if readers[index].0.file == key.file && &readers[index].0 != key {
+                            stale.push(readers.swap_remove(index));
+                        }
+                    }
+                    let found = readers
                         .iter()
                         .position(|(existing, _)| existing == key)
-                        .map(|i| readers.swap_remove(i).1))
+                        .map(|i| readers.swap_remove(i).1);
+                    drop(readers);
+                    drop(stale);
+                    Ok(found)
                 }) {
-                    Ok(Some((connection, key))) => {
+                    Ok(Some((mut connection, key))) => {
+                        connection.idle.checkout();
                         drop(conn);
                         return Ok(PooledConnection {
                             pool: self.0.clone(),
@@ -452,6 +492,7 @@ impl ConnectionPool {
                 }
             }
             conn.archive_snapshot = Some(publication);
+            let _mount = performance::Span::new("sqlite.mount");
             crate::feature_projection::mount(&conn)?;
         }
         Ok(conn)
@@ -469,11 +510,23 @@ impl ConnectionPool {
             return Ok(());
         };
         crate::feature_cache::prune(root, SystemTime::now())?;
-        self.0
+        let keys = self
+            .0
             .feature_readers
             .lock()
             .map_err(storage)?
-            .retain(|(cached, _)| cached.still_exists());
+            .iter()
+            .map(|(k, _)| k.clone())
+            .collect::<Vec<_>>();
+        for key in keys.into_iter().filter(|key| !key.still_exists()) {
+            let mut readers = self.0.feature_readers.lock().map_err(storage)?;
+            let retired = readers
+                .iter()
+                .position(|(k, _)| k == &key)
+                .map(|i| readers.swap_remove(i));
+            drop(readers);
+            drop(retired);
+        }
         *last = Some(Instant::now());
         Ok(())
     }
@@ -542,6 +595,7 @@ impl ConnectionPool {
         self.checkpoint()?;
         let conn = ManagedConnection::read_only(&self.0.path)?;
         if self.0.project_reads {
+            let _mount = performance::Span::new("sqlite.mount");
             crate::feature_projection::mount(&conn)?;
         }
         Ok(conn)
@@ -551,6 +605,7 @@ impl ConnectionPool {
         self.checkout_until(read_only, Instant::now() + Duration::from_secs(2))
     }
     fn checkout_until(&self, read_only: bool, deadline: Instant) -> Result<PooledConnection<'_>> {
+        let deadline = retry::limit(deadline);
         let _span = performance::Span::new("sqlite.pool_wait");
         let _lane_wait = performance::Span::new(if read_only {
             "sqlite.read_pool_wait"
@@ -562,24 +617,47 @@ impl ConnectionPool {
         } else {
             &self.0.submitters
         };
-        let reserved = {
-            let _span = performance::Span::new("sqlite.queue");
-            lane.reserve(deadline)?
-        };
-        let connection = if let Some(conn) = reserved {
-            conn
-        } else {
+        let connection = loop {
+            let reserved = {
+                let _span = performance::Span::new("sqlite.queue");
+                lane.reserve(deadline)?
+            };
+            if let Some(conn) = reserved {
+                performance::counter("sqlite.reused", 1);
+                conn.life.event("reuse", None, None);
+                break conn;
+            }
+            // A cold opener must not hold local capacity while it sleeps on
+            // the Host budget. Recheck after receiving the physical permit.
+            let permit = if let Some(permit) = Permit::immediate() {
+                permit
+            } else {
+                lane.release_slot();
+                let _budget = performance::Span::new("sqlite.connection_budget_wait");
+                let permit = Permit::acquire(
+                    deadline,
+                    !read_only || self.0.path.ends_with("global.sqlite3"),
+                )?;
+                if !lane.reclaim_slot() {
+                    drop(permit);
+                    continue;
+                }
+                permit
+            };
             let flags = if read_only {
                 OpenFlags::SQLITE_OPEN_READ_ONLY
             } else {
                 OpenFlags::SQLITE_OPEN_READ_WRITE
             };
-            ManagedConnection::open_until(&self.0.path, flags, deadline)
+            break ManagedConnection::open_reserved(&self.0.path, flags, permit)
                 .and_then(|mut conn| {
+                    if self.0.project_reads && !read_only {
+                        facts::Changes::install(&mut conn, &self.0.facts)?;
+                    }
                     conn.busy_handler(Some(bounded_busy)).map_err(storage)?;
                     Ok(conn)
                 })
-                .inspect_err(|_| lane.release(None))?
+                .inspect_err(|_| lane.release_slot())?;
         };
         Ok(PooledConnection {
             pool: self.0.clone(),
@@ -637,37 +715,6 @@ pub(crate) fn apply_startup_limits() {
     }
 }
 
-fn evict_idle() {
-    let mut pools = open_pools();
-    // Owner journals are numerous. Reclaim their idle handles before
-    // evicting the shared reader and submission lanes on every cold open.
-    pools.sort_by_key(|p| !p.path.parent().is_some_and(|d| d.ends_with("owners-v1")));
-    for pool in pools {
-        if let Ok(mut readers) = pool.feature_readers.try_lock()
-            && readers.pop().is_some()
-        {
-            return;
-        }
-        for lane in [&pool.readers, &pool.submitters] {
-            let evicted = if let Ok(mut available) = lane.available.try_lock()
-                && available.waiters.is_empty()
-            {
-                let item = available.idle.pop();
-                if item.is_some() {
-                    available.created -= 1;
-                }
-                item
-            } else {
-                None
-            };
-            if evicted.is_some() {
-                drop(evicted);
-                return;
-            }
-        }
-    }
-}
-
 pub(crate) struct PooledConnection<'a> {
     pool: Arc<PoolInner>,
     read_only: bool,
@@ -679,47 +726,58 @@ pub(crate) struct PooledConnection<'a> {
 impl Deref for PooledConnection<'_> {
     type Target = Connection;
     fn deref(&self) -> &Connection {
-        &self
-            .connection
-            .as_ref()
-            .expect("checked out connection")
-            .connection
+        self.connection.as_ref().expect("checked out connection")
     }
 }
 impl DerefMut for PooledConnection<'_> {
     fn deref_mut(&mut self) -> &mut Connection {
-        &mut self
-            .connection
-            .as_mut()
-            .expect("checked out connection")
-            .connection
+        self.connection.as_mut().expect("checked out connection")
     }
 }
 impl Drop for PooledConnection<'_> {
     fn drop(&mut self) {
-        let Some(connection) = self.connection.take() else {
+        let Some(mut connection) = self.connection.take() else {
             return;
         };
         let reusable = connection.connection.is_autocommit()
             || connection.connection.execute_batch("ROLLBACK;").is_ok();
+        if let Some(mark) = &connection.changes {
+            mark.finish(reusable.then_some(&connection.connection));
+        }
         if let Some(key) = self.feature_reader.take() {
             if reusable
                 && key.still_exists()
                 && let Ok(mut available) = self.pool.feature_readers.lock()
             {
-                if available.len() == FEATURE_READERS {
-                    available.remove(0);
-                }
+                let spare = (available.len() == FEATURE_READERS).then(|| available.remove(0));
+                connection.idle.park(&self.pool, Kind::Archive);
                 available.push((key, connection));
+                drop(available);
+                drop(spare);
             }
             return;
         }
+        connection.life.event("return", None, None);
         let lane = if self.read_only {
             &self.pool.readers
         } else {
             &self.pool.submitters
         };
-        lane.release(reusable.then_some(connection));
+        if reusable {
+            let mut a = lane.available.lock().unwrap_or_else(|e| e.into_inner());
+            connection.idle.park(
+                &self.pool,
+                if self.read_only {
+                    Kind::Read
+                } else {
+                    Kind::Submit
+                },
+            );
+            a.idle.push(connection);
+            lane.notify(&a);
+        } else {
+            lane.release_slot()
+        }
     }
 }
 
@@ -793,7 +851,7 @@ mod tests {
                 scope.spawn(move || {
                     assert!(lane.reserve(deadline).unwrap().is_none());
                     order.lock().unwrap().push(i);
-                    lane.release(None);
+                    lane.release_slot();
                 });
                 // Establish order without relying on scheduler timing.
                 while lane.available.lock().unwrap().waiters.len() != i + 1 {
@@ -806,11 +864,11 @@ mod tests {
                 Err(e) if e.code == "storage_busy"
             ));
             assert_eq!(lane.available.lock().unwrap().waiters.len(), 8);
-            lane.release(None);
+            lane.release_slot();
             // The releasing thread must also wait its turn on immediate re-entry.
             assert!(lane.reserve(deadline).unwrap().is_none());
             assert_eq!(*order.lock().unwrap(), (0..8).collect::<Vec<_>>());
-            lane.release(None);
+            lane.release_slot();
         });
         let state = lane.available.lock().unwrap();
         assert!(state.waiters.is_empty());

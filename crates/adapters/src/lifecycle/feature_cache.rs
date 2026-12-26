@@ -239,7 +239,7 @@ fn cache_directory(root: &Path, feature: &str) -> Result<PathBuf> {
     Ok(dir)
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(super) struct ReaderIdentity {
     pub(super) file: PathBuf,
     signature: String,
@@ -375,7 +375,7 @@ pub(super) fn read(
         return Ok(None);
     };
     match read_selected(source, root, build_guard, &selection, build, reuse)? {
-        CacheRead::Ready(reader) => Ok(Some(reader)),
+        CacheRead::Ready(reader) => Ok(Some(*reader)),
         CacheRead::NotRequired | CacheRead::Missing => Ok(None),
     }
 }
@@ -383,7 +383,7 @@ pub(super) fn read(
 enum CacheRead {
     NotRequired,
     Missing,
-    Ready((ManagedConnection, ReaderIdentity)),
+    Ready(Box<(ManagedConnection, ReaderIdentity)>),
 }
 
 pub(super) fn archived_work_cache(
@@ -432,7 +432,7 @@ fn read_selected(
         let dir = cache_directory(root, &feature)?;
         let file = dir.join("feature.sqlite3");
         if let Some(conn) = cached(&file, &signature, &reuse)? {
-            return Ok(CacheRead::Ready(conn));
+            return Ok(CacheRead::Ready(Box::new(conn)));
         }
         if !build {
             return Ok(CacheRead::Missing);
@@ -440,7 +440,7 @@ fn read_selected(
 
         let _guard = build_guard.lock().map_err(storage)?;
         if let Some(conn) = cached(&file, &signature, &reuse)? {
-            return Ok(CacheRead::Ready(conn));
+            return Ok(CacheRead::Ready(Box::new(conn)));
         }
         let _span = performance::Span::new("feature_cache.build");
         fs::create_dir_all(&dir).map_err(storage)?;
@@ -476,6 +476,7 @@ fn read_selected(
         pending.as_file().sync_all().map_err(storage)?;
         pending.persist(&file).map_err(storage)?;
         cached(&file, &signature, &reuse)?
+            .map(Box::new)
             .map(CacheRead::Ready)
             .ok_or_else(|| err("storage", "无法打开已发布的工作项缓存"))
     })();

@@ -98,6 +98,7 @@ struct ClockState {
     primary_domain: Option<String>,
 }
 
+#[derive(PartialEq, Eq)]
 pub struct ProjectVisibility {
     pub active_digest: Option<Id>,
     pub(super) projects: BTreeSet<Id>,

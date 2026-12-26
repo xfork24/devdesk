@@ -281,6 +281,23 @@ impl Workspace {
         domain_epoch: Option<u64>,
         origin: RequestOrigin<'_>,
     ) -> Result<RpcOutcome> {
+        let dispatch = || self.dispatch_scoped_rpc(method, params, domain_epoch, origin);
+        if matches!(
+            method,
+            "query.workspace" | "query.execution_workspace" | "query.projects"
+        ) {
+            devdesk_adapters::with_workspace_read_budget(dispatch)
+        } else {
+            dispatch()
+        }
+    }
+    fn dispatch_scoped_rpc(
+        &self,
+        method: &str,
+        params: Value,
+        domain_epoch: Option<u64>,
+        origin: RequestOrigin<'_>,
+    ) -> Result<RpcOutcome> {
         if let Some(value) = self.configuration.dispatch_extension_rpc_with_host_root(
             Path::new(&self.global.root()),
             method,

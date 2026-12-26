@@ -47,8 +47,11 @@ impl CatalogStore for SqliteStore {
     // The isolated routes cannot mutate configuration, project metadata,
     // source definitions or the catalog clock. Do not drain runtime events
     // just to resolve a command's frozen configuration.
+    fn catalog_generation(&self) -> Option<u64> {
+        self.connection.catalog_generation()
+    }
     fn catalog_revision(&self) -> Result<u64> {
-        configuration_cache::revision(&*self.connection.raw_read()?)
+        self.connection.clock_fact()
     }
     fn prepare_configuration_reset(
         &self,

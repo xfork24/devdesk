@@ -37,7 +37,7 @@ pub(super) fn activity_counts(
     conn.cached_row(OWNER_ACTIVITY, params![project, facts], |row| {
         Ok((row.get(0)?, row.get(1)?, row.get(2)?))
     })
-    .map_err(storage)
+    .map_err(crate::sqlite_storage)
 }
 
 pub(super) fn workspace(
@@ -46,11 +46,13 @@ pub(super) fn workspace(
     query: &ExecutionWorkspaceQuery,
 ) -> Result<ExecutionWorkspace> {
     let _span = performance::Span::new("read_model.execution_workspace");
-    let conn = pool.scoped_read(crate::resource_commits::owners::ReadScope::Directory)?;
-    let tx = crate::connection_pool::read_transaction(&conn).map_err(storage)?;
-    let result = workspace_on(&tx, id, query)?;
-    tx.commit().map_err(storage)?;
-    Ok(result)
+    crate::connection_pool::snapshot(|| {
+        let conn = pool.scoped_read(crate::resource_commits::owners::ReadScope::Directory)?;
+        let tx = crate::connection_pool::read_transaction(&conn).map_err(crate::sqlite_storage)?;
+        let result = workspace_on(&tx, id, query)?;
+        tx.commit().map_err(crate::sqlite_storage)?;
+        Ok(result)
+    })
 }
 pub(super) fn workspace_on(
     tx: &Connection,
@@ -71,7 +73,7 @@ pub(super) fn workspace_on(
     let owners =
         std::iter::once(id).chain(query.feature_id.as_deref().filter(|owner| *owner != id));
     let mut workflow_roots = Vec::new();
-    let mut statement = tx.prepare_cached("SELECT i.id,substr(i.name,1,128),i.revision,json_extract(i.data,'$.owner_id'),coalesce(json_extract(i.data,'$.root_instance_id'),i.id),json_extract(i.data,'$.parent_execution_id'),json_extract(i.data,'$.active_plan_revision_id'),json_extract(i.data,'$.workflow_ref'),json_extract(i.data,'$.status'),json_extract(i.data,'$.plan.standard_ref'),json_extract(i.data,'$.plan.harness_permission_ref') FROM governance_records i WHERE i.type='workflow_instance' AND i.definition_id=?1 AND i.owner_project=?2 AND json_extract(i.data,'$.owner_id')=?1 AND coalesce(json_extract(i.data,'$.project_id'),?2)=?2 AND (json_extract(i.data,'$.parent_execution_id') IS NULL OR EXISTS(SELECT 1 FROM governance_records v WHERE v.type='workflow_invocation' AND v.owner_project=?2 AND json_extract(v.data,'$.child_instance_id')=i.id AND json_extract(v.data,'$.member_identity')=?1)) ORDER BY i.rowid DESC LIMIT 1").map_err(storage)?;
+    let mut statement = tx.prepare_cached("SELECT i.id,substr(i.name,1,128),i.revision,json_extract(i.data,'$.owner_id'),coalesce(json_extract(i.data,'$.root_instance_id'),i.id),json_extract(i.data,'$.parent_execution_id'),json_extract(i.data,'$.active_plan_revision_id'),json_extract(i.data,'$.workflow_ref'),json_extract(i.data,'$.status'),json_extract(i.data,'$.plan.standard_ref'),json_extract(i.data,'$.plan.harness_permission_ref') FROM governance_records i WHERE i.type='workflow_instance' AND i.definition_id=?1 AND i.owner_project=?2 AND json_extract(i.data,'$.owner_id')=?1 AND coalesce(json_extract(i.data,'$.project_id'),?2)=?2 AND (json_extract(i.data,'$.parent_execution_id') IS NULL OR EXISTS(SELECT 1 FROM governance_records v WHERE v.type='workflow_invocation' AND v.owner_project=?2 AND json_extract(v.data,'$.child_instance_id')=i.id AND json_extract(v.data,'$.member_identity')=?1)) ORDER BY i.rowid DESC LIMIT 1").map_err(crate::sqlite_storage)?;
     for owner in owners {
         if let Some(root) = statement
             .query_row(params![owner, id], |row| {
@@ -97,7 +99,7 @@ pub(super) fn workspace_on(
                 })
             })
             .optional()
-            .map_err(storage)?
+            .map_err(crate::sqlite_storage)?
         {
             workflow_roots.push(root);
         }
@@ -112,7 +114,7 @@ pub(super) fn workspace_on(
                     |r| r.get::<_, u64>(0),
                 )
                 .optional()
-                .map_err(storage)?
+                .map_err(crate::sqlite_storage)?
             {
                 root.revision = rev;
             }
@@ -122,14 +124,14 @@ pub(super) fn workspace_on(
         .query_row("SELECT coalesce(max(id),0) FROM events", [], |row| {
             row.get(0)
         })
-        .map_err(storage)?;
+        .map_err(crate::sqlite_storage)?;
     let repository_ready = tx
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM extension_resources WHERE affects_catalog=1)",
             [],
             |row| row.get(0),
         )
-        .map_err(storage)?;
+        .map_err(crate::sqlite_storage)?;
     Ok(ExecutionWorkspace {
         kind: "execution_workspace",
         project_id: id.into(),

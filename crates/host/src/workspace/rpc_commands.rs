@@ -554,22 +554,24 @@ impl Workspace {
             }
             if method == "query.workspace" {
                 result["event_cursor"] = json!(cursor);
-                let mut directory = self.project_directory(&params, domain_epoch)?;
+                let active = result
+                    .get("active_project")
+                    .filter(|p| !p.is_null())
+                    .map(|v| serde_json::from_value::<Project>(v.clone()))
+                    .transpose()
+                    .map_err(|e| err("storage", e.to_string()))?;
+                let mut directory =
+                    self.directory_with_current(&params, domain_epoch, active.as_ref())?;
                 result["projects"] = directory["projects"].take();
                 result["total_projects"] = directory["total_projects"].take();
-                let current = e
-                    .store
-                    .project_id()
-                    .map(|_| e.store.project_metadata())
-                    .transpose()?;
                 result["active_project_id"] = json!(e.store.project_id());
-                result["execution_mode"] = json!(
-                    current
-                        .as_ref()
-                        .map(|p| p.execution_mode.as_str())
-                        .unwrap_or("live")
-                );
-                result["active_project"] = json!(current);
+                result["execution_mode"] = result["active_project"]["execution_mode"]
+                    .as_str()
+                    .unwrap_or("live")
+                    .into();
+                if e.store.project_id().is_none() {
+                    result["active_project"] = Value::Null;
+                }
                 result["project_data_root"] = if e.store.project_id().is_some() {
                     json!(e.store.root())
                 } else {

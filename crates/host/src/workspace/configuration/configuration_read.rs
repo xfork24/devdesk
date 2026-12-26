@@ -169,6 +169,19 @@ impl Workspace {
         engine: &Engine,
         domain_epoch: Option<u64>,
     ) -> Result<Value> {
+        for _ in 0..2 {
+            if let Some(version) = self.try_configuration_version(engine, domain_epoch)? {
+                return Ok(version);
+            }
+        }
+        Err(err("storage_busy", "项目配置或可见范围已变化，请重读"))
+    }
+    fn try_configuration_version(
+        &self,
+        engine: &Engine,
+        domain_epoch: Option<u64>,
+    ) -> Result<Option<Value>> {
+        let _version = performance::Span::new("workspace.configuration_version");
         let global = self.global.catalog_revision()?;
         let visibility = self.project_visibility(domain_epoch)?;
         let engines: Vec<_> = self
@@ -181,8 +194,17 @@ impl Workspace {
             .map(|(id, engine)| (id.clone(), engine.clone()))
             .collect();
         let mut clocks = Vec::with_capacity(engines.len());
-        for (id, engine) in engines {
-            clocks.push((id, engine.store.catalog_revision()?));
+        let mut selected = None;
+        let tokens = engines
+            .iter()
+            .map(|(_, source)| source.store.catalog_generation())
+            .collect::<Vec<_>>();
+        for (id, source) in &engines {
+            let revision = source.store.catalog_revision()?;
+            if std::ptr::eq(source.as_ref(), engine) {
+                selected = Some(revision);
+            }
+            clocks.push((id.clone(), revision));
         }
         let active_digest = visibility
             .as_ref()
@@ -193,14 +215,41 @@ impl Workspace {
                 .into_iter()
                 .collect::<std::collections::BTreeMap<_, _>>()
         );
-        let project = if engine.store.project_id().is_some() {
+        let project = if let Some(revision) = selected {
+            revision
+        } else if engine.store.project_id().is_some() {
             engine.store.catalog_revision()?
         } else {
             0
         };
-        Ok(
+        if self.project_visibility(domain_epoch)? != visibility {
+            return Ok(None);
+        }
+        let opened = self
+            .opened
+            .lock()
+            .map_err(|e| err("storage", e.to_string()))?;
+        let current = opened.iter().filter(|(id, _)| {
+            id.as_str() != GLOBAL_DISCUSSION_NAMESPACE
+                && visibility.as_ref().is_none_or(|scope| scope.includes(id))
+        });
+        if !current
+            .map(|(id, e)| (id, Arc::as_ptr(e)))
+            .eq(engines.iter().map(|(id, e)| (id, Arc::as_ptr(e))))
+        {
+            return Ok(None);
+        }
+        drop(opened);
+        if engines
+            .iter()
+            .zip(tokens)
+            .any(|((_, e), token)| token != e.store.catalog_generation())
+        {
+            return Ok(None);
+        }
+        Ok(Some(
             json!({"host":self.catalog_instance,"global":global,"project":project,"project_sources":clock,"source_epochs":source_epochs}),
-        )
+        ))
     }
     pub(crate) fn event_configuration_version(&self, domain_epoch: Option<u64>) -> Result<Value> {
         self.configuration_version(&self.configuration, domain_epoch)
@@ -210,6 +259,27 @@ impl Workspace {
         params: &Value,
         domain_epoch: Option<u64>,
     ) -> Result<Value> {
+        self.directory_with_current(params, domain_epoch, None)
+    }
+    pub(super) fn directory_with_current(
+        &self,
+        params: &Value,
+        domain_epoch: Option<u64>,
+        current: Option<&Project>,
+    ) -> Result<Value> {
+        for _ in 0..2 {
+            if let Some(page) = self.try_directory_page(params, domain_epoch, current)? {
+                return Ok(page);
+            }
+        }
+        Err(err("storage_busy", "项目目录或可见范围已变化，请重读"))
+    }
+    fn try_directory_page(
+        &self,
+        params: &Value,
+        domain_epoch: Option<u64>,
+        current: Option<&Project>,
+    ) -> Result<Option<Value>> {
         let offset = params["project_offset"].as_u64().unwrap_or(0) as usize;
         let limit = params["limit"].as_u64().unwrap_or(50).clamp(1, 100) as usize;
         let visibility = self.project_visibility(domain_epoch)?;
@@ -219,19 +289,52 @@ impl Workspace {
             params["connected_only"] == true,
             visibility.as_ref(),
         )?;
-        let mut projects = projects;
-        for summary in &mut projects {
-            let engine = self
+        // Filter and page on the global directory first. Overlay committed
+        // facts from this engine incarnation, including unpublished revisions.
+        let _stage = performance::Span::new("workspace.directory_overlay");
+        let engines: Vec<_> = {
+            let opened = self
                 .opened
                 .lock()
-                .map_err(|e| err("storage", e.to_string()))?
-                .get(&summary.id)
-                .cloned();
+                .map_err(|e| err("storage", e.to_string()))?;
+            projects
+                .iter()
+                .map(|p| opened.get(&p.id).cloned())
+                .collect()
+        };
+        let mut projects = projects;
+        let tokens = engines
+            .iter()
+            .map(|e| e.as_ref().and_then(|e| e.store.catalog_generation()))
+            .collect::<Vec<_>>();
+        for (summary, engine) in projects.iter_mut().zip(&engines) {
+            if let Some(selected) = current.filter(|p| p.id == summary.id) {
+                *summary = selected.clone();
+                continue;
+            }
             if let Some(engine) = engine {
-                *summary = engine.store.project_metadata()?;
+                let fresh = engine.store.project_metadata()?;
+                if fresh.revision >= summary.revision {
+                    *summary = fresh;
+                }
             }
         }
-        Ok(json!({"projects":projects,"total_projects":total}))
+        if self.project_visibility(domain_epoch)? != visibility {
+            return Ok(None);
+        }
+        let opened = self
+            .opened
+            .lock()
+            .map_err(|e| err("storage", e.to_string()))?;
+        for ((p, engine), token) in projects.iter().zip(&engines).zip(tokens) {
+            if opened.get(&p.id).map(Arc::as_ptr) != engine.as_ref().map(Arc::as_ptr)
+                || engine.as_ref().and_then(|e| e.store.catalog_generation()) != token
+            {
+                return Ok(None);
+            }
+        }
+        drop(opened);
+        Ok(Some(json!({"projects":projects,"total_projects":total})))
     }
     pub(super) fn execution_workspace(
         &self,
@@ -255,7 +358,8 @@ impl Workspace {
         result["event_cursor"] = json!(cursor);
         // Older installed Web packages still read this display-only field.
         result["configurations"] = result["workflow_roots"].clone();
-        let directory = self.project_directory(params, domain_epoch)?;
+        let directory =
+            self.directory_with_current(params, domain_epoch, Some(&view.active_project))?;
         result["projects"] = directory["projects"].clone();
         result["total_projects"] = directory["total_projects"].clone();
         result["active_project_id"] = json!(project);

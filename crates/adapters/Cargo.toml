@@ -13,7 +13,7 @@ devdesk-domain = { path = "../domain" }
 devdesk-core = { path = "../core" }
 serde_json = { workspace = true, features = ["raw_value"] }
 serde.workspace = true
-rusqlite = { version = "0.42", features = ["backup", "bundled", "fallible_uint"] }
+rusqlite = { version = "0.42", features = ["backup", "bundled", "fallible_uint", "hooks"] }
 sha2 = "0.10"
 ed25519-dalek = { version = "3.0.0", default-features = false }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }

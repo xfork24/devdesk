@@ -885,3 +885,70 @@ fn invalid_project_reads_preserve_other_projects_and_creation_resumes_reserved_i
     assert!(!missing.exists());
     assert!(projects.join(&a).join("project.sqlite3").is_file());
 }
+
+#[cfg(feature = "builtin-engineering")]
+#[test]
+fn workspace_pages_and_clocks_share_committed_facts_without_foreign_checkouts() {
+    let root = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
+    let a = create(&w, "Directory reader");
+    let b = create(&w, "Directory peer");
+    let first = w.project_engine(Some(&a)).unwrap();
+    let other = w.project_engine(Some(&b)).unwrap();
+    let version = || w.configuration_version(&first, None).unwrap();
+    let before = version();
+    let previous = other.store.project_metadata().unwrap();
+    other
+        .execute(
+            "project.update",
+            Command {
+                command_id: "rename-peer".into(),
+                target: Some(b.clone()),
+                expected_revision: Some(previous.revision),
+                payload: json!({"title":"Committed peer"}),
+            },
+        )
+        .unwrap();
+    let trace = performance::Trace::start();
+    let after = version();
+    let directory = w.project_directory(&json!({}), None).unwrap();
+    let report = trace.finish();
+    assert_eq!(before["source_epochs"][&a], after["source_epochs"][&a]);
+    assert_ne!(before["source_epochs"][&b], after["source_epochs"][&b]);
+    assert!(report["counters"]["facts.miss"].is_null(), "{report}");
+    assert!(
+        directory["projects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["id"] == b && p["title"] == "Committed peer")
+    );
+    for method in ["query.workspace", "query.execution_workspace"] {
+        let trace = performance::Trace::start();
+        let page = w
+            .dispatch(method, json!({"project_id":a,"limit":1}))
+            .unwrap();
+        let report = trace.finish();
+        assert!(
+            report["counters"]["facts.miss"].is_null(),
+            "{method} {report}"
+        );
+        assert_eq!(page["active_project"]["id"], a);
+        assert_eq!(page["projects"].as_array().unwrap().len(), 1);
+        assert_eq!(page["total_projects"], 2);
+    }
+    drop(other);
+    drop(first);
+    drop(w);
+    let reopened =
+        Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
+    let fresh = reopened.project_engine(Some(&b)).unwrap();
+    assert_eq!(
+        fresh.store.project_metadata().unwrap().title,
+        "Committed peer"
+    );
+    assert_eq!(
+        fresh.store.catalog_revision().unwrap(),
+        after["source_epochs"][&b]
+    );
+}

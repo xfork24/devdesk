@@ -74,7 +74,7 @@ fn cancelled_workflow_has_pending_work(conn: &Connection, project: &str) -> Resu
 const RUNNING: &str = "SELECT count(*) FROM turns t WHERE t.status NOT IN ('queued','completed','failed','cancelled') AND EXISTS(SELECT 1 FROM executions e WHERE e.session_id=t.session_id AND e.writer_revoked=0)";
 pub(super) fn running(conn: &Connection) -> Result<usize> {
     conn.cached_row(RUNNING, [], |row| row.get(0))
-        .map_err(storage)
+        .map_err(crate::sqlite_storage)
 }
 pub(super) fn pending(conn: &Connection) -> Result<bool> {
     stages(
@@ -239,6 +239,13 @@ fn hints(
         .map_err(storage)?;
     let running_conversations = running(&tx)?;
     let stages = stages(&tx, clock, memo, facts)?;
+    // The full-snapshot path has no rollup. An idle cache still needs the
+    // next timer even when no new durable event will wake this project.
+    let next_wake_ms = if facts.is_none() && stages.is_empty() {
+        full_snapshot_deadline(&tx, clock.wall_ms)?
+    } else {
+        next_wake_ms
+    };
     tx.commit().map_err(storage)?;
     let pending = !stages.is_empty();
     Ok(SchedulingHints {
@@ -322,4 +329,31 @@ fn compact(c: &Connection, now: u64) -> Result<Option<(String, Option<u64>)>> {
         UNION ALL SELECT min(json_extract(data,'$.wait_deadline')) FROM main.governance_records WHERE type='workflow_controller' AND json_extract(data,'$.wait_deadline') > ?1
       )",[i64::try_from(now).unwrap_or(i64::MAX)],|r|r.get(0))?;
     Ok(Some((rows, next.map(|n| n.max(0) as u64))))
+}
+
+fn full_snapshot_deadline(db: &Connection, now: u64) -> Result<Option<u64>> {
+    let _due = performance::Span::new("scheduler.next_due");
+    db.cached_row("SELECT min(CASE WHEN due>?1 AND wake>?1 THEN min(due,wake) WHEN due>?1 THEN due WHEN wake>?1 THEN wake END) FROM (
+        SELECT json_extract(data,'$.time_budget.next_deadline_at') due,
+               json_extract(data,'$.provider_wait.wake_at') wake
+        FROM workflow_display_steps
+        UNION ALL
+        SELECT json_extract(data,'$.resume_at'),json_extract(data,'$.wait_deadline')
+        FROM governance_records WHERE type='workflow_controller'
+    ) AS clocks",[i64::try_from(now).unwrap_or(i64::MAX)],|r|r.get(0)).map_err(crate::sqlite_storage)
+}
+
+#[test]
+fn fallback_clock_includes_provider_and_controller_deadlines() {
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch(r#"CREATE TABLE workflow_display_steps(data TEXT);
+        CREATE TABLE governance_records(type TEXT,data TEXT);
+        INSERT INTO workflow_display_steps VALUES('{"provider_wait":{"wake_at":200},"time_budget":{"next_deadline_at":500}}');
+        INSERT INTO governance_records VALUES('workflow_controller','{"resume_at":300,"wait_deadline":400}');"#).unwrap();
+    for now in [100, 200, 300, 400, 500] {
+        assert_eq!(
+            full_snapshot_deadline(&db, now).unwrap(),
+            (now < 500).then_some(now + 100)
+        );
+    }
 }

@@ -34,6 +34,14 @@ from joint_exchange import publish, start_remote
 from scheduling_evidence import scheduler_trace
 
 
+def frontend_methods(mix):
+    methods=['query.execution_workspace','query.workflow_progress','query.workflow_instance','query.history','query.tool_calls','query.workspace','query.workflow_management_summary','query.orchestration','query.workflow_driver']
+    workspace = {"query.workspace", "query.execution_workspace"}
+    if mix == "mixed":
+        return methods
+    return [m for m in methods if (m in workspace) == (mix == "workspace")]
+
+
 def stats(values):
     values = sorted(values)
     def p(f):
@@ -119,7 +127,7 @@ def storage_trace(output, rpc_rows, browser):
             rpc_rows = [row for line in stream if (row := json.loads(line))["phase"] == "load"]
     else:
         rpc_rows = [row for row in rpc_rows if row["label"] in {"read", "write"}]
-    requests = {row.get("host_request_id"): row for row in rpc_rows
+    requests = {str(row.get("host_request_id")): row for row in rpc_rows
                 if row.get("host_request_id") is not None}
     crates = Path(__file__).resolve().parents[2] / "crates"
     inventories = [crates / name / "src/rpc_contracts.json" for name in ("spi", "engineering")]
@@ -130,10 +138,21 @@ def storage_trace(output, rpc_rows, browser):
         if entry["access"] == "read"
     }
     spans = ["sqlite.pool_wait", "sqlite.read_pool_wait", "sqlite.submit_pool_wait",
-             "sqlite.connection_budget_wait", "sqlite.busy_wait",
+             "sqlite.connection_budget_wait", "sqlite.busy_wait", "sqlite.budget_sleep",
+             "sqlite.queue", "sqlite.evict_idle", "sqlite.open", "sqlite.first_sql",
+             "sqlite.configure", "sqlite.mount", "sqlite.statement", "sqlite.read_retry",
+             "facts.clock", "facts.project", "facts.writers", "workspace.directory_overlay",
+             "workspace.configuration_version",
              "resource.sql_transaction", "sqlite.table_read_decode"]
     times = defaultdict(list)
     busy_reasons = defaultdict(int)
+    locks = defaultdict(int)
+    codes = defaultdict(int)
+    lifecycle = defaultdict(int)
+    peaks = defaultdict(int)
+    first_codes = defaultdict(int)
+    failed_methods = defaultdict(int)
+    seen = set()
     matched = 0
     checkout_calls = 0
     checkout_bounds = None
@@ -146,9 +165,11 @@ def storage_trace(output, rpc_rows, browser):
                 trace = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            row = requests.get(str(trace.get("request_id")))
-            if row is None:
+            request_id = str(trace.get("request_id"))
+            row = requests.get(request_id)
+            if row is None or request_id in seen or not trace.get("method"):
                 continue
+            seen.add(request_id)
             matched += 1
             if trace.get("error_code") == "storage_busy":
                 error = row.get("error")
@@ -156,6 +177,32 @@ def storage_trace(output, rpc_rows, browser):
                 busy_reasons[reason or "unavailable"] += 1
             kind = "read" if trace["method"] in read_methods else "write"
             observed = trace.get("measurement", {})
+            counters = observed.get("counters", {})
+            for key in ("reused", "opened", "closed", "evicted", "last_close", "budget_queued", "candidates", "stale_candidate", "owner_pool_hit"):
+                lifecycle[key] += counters.get("sqlite." + key, 0)
+            for key in ("lane_depth", "budget_depth", "permits"):
+                if "sqlite." + key in counters:
+                    peaks[key] = max(peaks[key], counters["sqlite." + key])
+            error = row.get("error") or {}
+            message = str(error.get("message", "") if isinstance(error, dict) else error).lower()
+            native = [e for e in observed.get("sqlite_errors", []) if e.get("primary") in (5, 6)]
+            retried = counters.get("sqlite.read_retry", 0)
+            final = counters.get("sqlite.read_lock_final", 0)
+            # A budget timeout or a recovered busy callback alone is not a lock failure.
+            text_lock = any(m in message for m in ("database is locked", "database table is locked",
+                                                    "database schema is locked", "database is busy"))
+            if retried:
+                locks["retried_requests"] += 1
+                if not error and not trace.get("error_code"):
+                    locks["retry_success"] += 1
+            if native or text_lock or final:
+                locks["affected_requests"] += 1
+                first_codes[str(native[0].get("extended", "unknown")) if native else "unknown"] += 1
+            if text_lock or (final and (error or trace.get("error_code"))):
+                locks["failed_requests"] += 1
+                failed_methods[trace["method"]] += 1
+                locks[kind + "_failures"] += 1
+                codes[str(native[-1].get("extended", "unknown")) if native else "unknown"] += 1
             histogram = observed.get("read_pool_checkout_histogram")
             if histogram:
                 if checkout_bounds is None:
@@ -178,7 +225,12 @@ def storage_trace(output, rpc_rows, browser):
             if cumulative >= math.ceil(checkout_count * 0.95):
                 upper_p95 = bound
                 break
+    counts = lifecycle["opened"] + lifecycle["reused"]
     return {
+        "trace_coverage": matched / len(requests) if requests else None,
+        "opens_per_10000_matched": lifecycle["opened"] * 10000 / matched if counts and matched else None,
+        "closes_per_10000_matched": lifecycle["closed"] * 10000 / matched if counts and matched else None,
+        "reuse_share": lifecycle["reused"] / counts if counts else None,
         "matched_offered_requests": matched, "offered_request_ids_with_responses": len(requests),
         "read_pool_checkouts": {
             "count": checkout_count, "p95_upper_bound_ms": upper_p95,
@@ -186,6 +238,11 @@ def storage_trace(output, rpc_rows, browser):
         },
         "observed_checkouts": checkout_calls, "storage_busy": sum(busy_reasons.values()),
         "storage_busy_reasons": dict(busy_reasons),
+        "sqlite_locks": {**locks, "final_extended": dict(codes)},
+        "first_lock_extended": dict(first_codes),
+        "lock_failures_by_method": dict(failed_methods),
+        "connection_counts": dict(lifecycle),
+        "observed_connection_peaks": dict(peaks),
         "per_request_stage_totals": {
             kind: {stage: stats(times[kind, stage]) for stage in spans}
             for kind in ["read", "write"]
@@ -657,7 +714,7 @@ def run(args):
                         # Closing an idle owner can remove its WAL during a sample.
                         pass
                 sample={'time':time.monotonic(),'host_ps':fields,'generator_ps':generator,'max_wal_bytes':max(wal,default=0),'total_wal_bytes':sum(wal)}
-                if len(samples)%5==0:
+                if not args.boundary_observation and len(samples)%5==0:
                     try: sample['committed_work']=committed_work()
                     except Exception as error: sample['work_observation_error']=repr(error)
                 samples.append(sample)
@@ -784,7 +841,7 @@ def run(args):
             write_count=int(args.seconds*args.write_rps) if args.clients else 0
             tasks=sorted([(n/args.read_rps,'read',n) for n in range(read_count)]+[(n/args.write_rps,'write',n) for n in range(write_count)])
             scheduled_count=len(tasks)
-            methods=['query.execution_workspace','query.workflow_progress','query.workflow_instance','query.history','query.tool_calls','query.workspace','query.workflow_management_summary','query.orchestration','query.workflow_driver']
+            methods = frontend_methods(args.read_mix)
             (output/'offered.json').write_text(json.dumps({'started':start,'seconds':args.seconds,'read_requests':read_count,'write_requests':write_count,'clients':args.clients,'drain_deadline_seconds':45,'all_scheduled_count':scheduled_count},indent=2))
             def execute(kind, n, scheduled):
                 client=n%args.clients
@@ -860,6 +917,8 @@ def run(args):
             selected=[r for r in rows if r['label']==label]
             attempted=[r for r in selected if not r.get('not_sent')]
             summary[label]=stats([r['ms'] for r in attempted]);summary[label]['scheduled_latency']=stats([r['scheduled_ms'] for r in attempted]);summary[label]['generator_queue']=stats([r['generator_queue_ms'] for r in attempted]);summary[label]['bytes_max']=max((r.get('bytes',0) for r in attempted),default=0);summary[label]['not_sent']=sum(bool(r.get('not_sent')) for r in selected);summary[label]['failed_attempts']=sum(bool(r.get('error') or r.get('exception')) for r in attempted)
+        summary['read_mix'] = args.read_mix
+        summary['boundary_observation']=args.boundary_observation
         summary['committed_work_before']=work_before
         summary['committed_work_after']=work_after
         if work_offer_end:
@@ -949,6 +1008,7 @@ if __name__=='__main__':
     parser.add_argument('--seconds',type=int,default=30)
     parser.add_argument('--startup-ready-seconds', type=int, default=0,
                         help='Wait for every root to complete its first step (first Docker test in W2) before measuring')
+    parser.add_argument('--read-mix', choices=['mixed', 'workspace', 'exclude-workspace'], default='mixed')
     parser.add_argument('--read-rps',type=float,default=100)
     parser.add_argument('--write-rps',type=float,default=10)
     parser.add_argument('--scale',type=int,choices=[0,1,10],default=0)
@@ -962,6 +1022,7 @@ if __name__=='__main__':
     parser.add_argument('--package',type=Path,default=Path('target/web/software-development.zip'))
     parser.add_argument('--web-dir',type=Path,default=Path('web/dist/core'))
     parser.add_argument('--trace',action='store_true')
+    parser.add_argument('--boundary-observation',action='store_true', help='Read committed work only at window boundaries')
     parser.add_argument('--sse-reconnect',action='store_true',help='Ten disconnect/resume/state-read cycles per selected subscriber; use a 120s or longer load')
     parser.add_argument('--sse-configuration',action='store_true',help='Subscribe to the catalog clock as the Web application does')
     parser.add_argument('--reconnecting-clients',type=int,help='Number of subscribers to reconnect; defaults to all')
@@ -980,6 +1041,8 @@ if __name__=='__main__':
             args.projects, args.active_projects, args.roots_per_project, args.hot_project)
     except ValueError as error:
         parser.error(str(error))
+    if args.browser and args.read_mix != 'mixed':
+        parser.error('--read-mix is only for the local RPC driver')
     if bool(args.exchange) != bool(args.load_origin) or (args.exchange and not args.browser):
         parser.error('Use --browser, --exchange and --load-origin together for remote load')
     if args.sse_reconnect and args.seconds<120: parser.error('Reconnect scene needs at least 120 seconds')

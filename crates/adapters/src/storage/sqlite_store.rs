@@ -134,6 +134,11 @@ impl SqliteStore {
             projects.len() <= 1 && projects.iter().all(|p| p.id == project_id),
             "项目数据库身份不匹配",
         )?;
+        if !projects.is_empty() {
+            store.connection.project_fact(project_id)?;
+            store.connection.clock_fact()?;
+            store.connection.writer_fact()?;
+        }
         Ok(store)
     }
     pub fn read_project_snapshot(data_root: &Path, project_id: &str) -> Result<ProjectState> {

@@ -59,9 +59,9 @@ pub(super) fn initialize(conn: &Connection) -> Result<()> {
 pub(super) fn cuts(conn: &Connection) -> Result<Cuts> {
     if !conn
         .prepare_cached("SELECT 1 FROM main.sqlite_schema WHERE name='feature_cuts'")
-        .map_err(storage)?
+        .map_err(crate::sqlite_storage)?
         .exists([])
-        .map_err(storage)?
+        .map_err(crate::sqlite_storage)?
     {
         return Ok(Vec::new());
     }
@@ -70,12 +70,12 @@ pub(super) fn cuts(conn: &Connection) -> Result<Cuts> {
             "SELECT c.feature_id,a.digest FROM main.feature_cuts c
                          JOIN main.feature_archives a USING(feature_id) ORDER BY c.feature_id",
         )
-        .map_err(storage)?;
+        .map_err(crate::sqlite_storage)?;
     query
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
-        .map_err(storage)?
+        .map_err(crate::sqlite_storage)?
         .collect::<rusqlite::Result<_>>()
-        .map_err(storage)
+        .map_err(crate::sqlite_storage)
 }
 
 pub(super) fn columns(conn: &Connection, table: &str) -> Result<Vec<String>> {
@@ -213,7 +213,7 @@ pub(super) fn mount(conn: &Connection) -> Result<()> {
             |r| r.get(0),
         )
         .optional()
-        .map_err(storage)?;
+        .map_err(crate::sqlite_storage)?;
     if cuts.is_empty() && current.is_none() {
         return Ok(());
     }
@@ -228,7 +228,7 @@ pub(super) fn mount(conn: &Connection) -> Result<()> {
         return Ok(());
     }
     conn.execute_batch("PRAGMA query_only=OFF")
-        .map_err(storage)?;
+        .map_err(crate::sqlite_storage)?;
     let result = (|| {
         if current.is_some() {
             for (table, _) in TABLES {

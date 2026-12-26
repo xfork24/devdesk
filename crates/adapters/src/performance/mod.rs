@@ -16,6 +16,11 @@ const READ_POOL_BOUNDS_MS: [f64; 15] = [
 
 #[derive(Default)]
 struct Measurements {
+    connection: Option<connections::Identity>,
+    in_transaction: Option<bool>,
+    lifecycle: Vec<Value>,
+    lifecycle_omitted: u64,
+    sqlite_errors: Vec<Value>,
     counters: BTreeMap<&'static str, u64>,
     spans: BTreeMap<&'static str, Measurement>,
     paths: BTreeMap<Vec<&'static str>, Measurement>,
@@ -56,10 +61,13 @@ impl Measurements {
 thread_local! {
     static CURRENT: RefCell<Option<Measurements>> = const { RefCell::new(None) };
 }
+pub(crate) mod connections;
 mod transactions;
 pub(crate) use transactions::TransactionTiming;
 
+static TRACE_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 pub struct Trace {
+    id: u64,
     started: Instant,
 }
 impl Trace {
@@ -67,6 +75,7 @@ impl Trace {
         transactions::reset();
         CURRENT.with(|current| *current.borrow_mut() = Some(Measurements::default()));
         Self {
+            id: TRACE_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             started: Instant::now(),
         }
     }
@@ -81,7 +90,7 @@ impl Trace {
             json!({"database_path_sha256":database,"stage":stage,"calls":span.calls,"total_ms":span.total_ms})
         }).collect::<Vec<_>>();
         let (transactions, omitted) = transactions::take();
-        json!({"total_ms":self.started.elapsed().as_secs_f64()*1000.0,"counters":measurements.counters,"spans":measurements.spans,"paths":paths,"paths_omitted":measurements.paths_omitted,"databases":databases,"transactions":transactions,"transactions_omitted":omitted,"read_pool_checkout_histogram":{"bounds_ms":READ_POOL_BOUNDS_MS,"counts":measurements.read_checkout_histogram}})
+        json!({"trace_id":self.id,"sqlite_errors":measurements.sqlite_errors,"connections":measurements.lifecycle,"connections_omitted":measurements.lifecycle_omitted,"total_ms":self.started.elapsed().as_secs_f64()*1000.0,"counters":measurements.counters,"spans":measurements.spans,"paths":paths,"paths_omitted":measurements.paths_omitted,"databases":databases,"transactions":transactions,"transactions_omitted":omitted,"read_pool_checkout_histogram":{"bounds_ms":READ_POOL_BOUNDS_MS,"counts":measurements.read_checkout_histogram}})
     }
 }
 impl Drop for Trace {
@@ -189,6 +198,15 @@ impl Drop for Span {
         }
     }
 }
+pub(crate) fn peak(name: &'static str, value: usize) {
+    CURRENT.with_borrow_mut(|m| {
+        if let Some(m) = m {
+            let highest = m.counters.entry(name).or_default();
+            *highest = (*highest).max(value as u64)
+        }
+    });
+}
+
 pub fn counter(name: &'static str, value: u64) {
     CURRENT.with(|current| {
         if let Some(m) = current.borrow_mut().as_mut() {

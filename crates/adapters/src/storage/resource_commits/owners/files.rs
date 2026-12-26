@@ -47,7 +47,9 @@ impl Owners {
         let registered = self.root.join(format!("{key}.registered"));
         if registered.try_exists().map_err(storage)? {
             require(file.is_file(), "已登记的写入库缺失")?;
-            if let Some(pool) = self.cache.lock().map_err(storage)?.get(owner) {
+            if let Some((used, pool)) = self.cache.lock().map_err(storage)?.get_mut(owner) {
+                *used = std::time::Instant::now();
+                crate::performance::counter("sqlite.owner_pool_hit", 1);
                 return Ok(pool.clone());
             }
         } else {
@@ -97,10 +99,29 @@ impl Owners {
         validate(&db, &key, &self.project)?;
         let pool = ConnectionPool::new(&file, db)?;
         let mut cache = self.cache.lock().map_err(storage)?;
-        if cache.len() >= crate::host_tuning::active().host_connections {
-            cache.pop_first();
+        // Descriptors and physical connections have independent lifetimes.
+        // Only evict descriptors with no leases or callers. A saturated cache
+        // can temporarily overflow by the number of concurrent active owners.
+        const DESCRIPTORS: usize = 64;
+        if let Some((used, existing)) = cache.get_mut(owner) {
+            *used = std::time::Instant::now();
+            return Ok(existing.clone());
         }
-        cache.insert(owner.clone(), pool.clone());
+        let mut retired = Vec::new();
+        while cache.len() >= DESCRIPTORS {
+            let Some(key) = cache
+                .iter()
+                .filter(|(_, (_, pool))| pool.unshared())
+                .min_by_key(|(_, (at, _))| *at)
+                .map(|(k, _)| k.clone())
+            else {
+                break;
+            };
+            retired.push(cache.remove(&key));
+        }
+        cache.insert(owner.clone(), (std::time::Instant::now(), pool.clone()));
+        drop(cache);
+        drop(retired);
         Ok(pool)
     }
 
@@ -204,7 +225,8 @@ impl Owners {
                 "context" => Owner::Material(id),
                 _ => return Err(err("storage", "未知的对象清理类型")),
             };
-            self.cache.lock().map_err(storage)?.remove(&owner);
+            let retired = self.cache.lock().map_err(storage)?.remove(&owner);
+            drop(retired);
             let key = owner.file();
             paths(&self.root, &key)?;
             for suffix in [

@@ -70,7 +70,7 @@ pub(crate) struct Owners {
     state: Mutex<State>,
     released_suffix: std::sync::atomic::AtomicBool,
     memo: Mutex<projection::Memo>,
-    cache: Mutex<BTreeMap<Owner, ConnectionPool>>,
+    cache: Mutex<BTreeMap<Owner, (std::time::Instant, ConnectionPool)>>,
     wake: Condvar,
     native: RwLock<()>,
     publication: Mutex<()>,

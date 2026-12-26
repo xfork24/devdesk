@@ -121,6 +121,7 @@
 | [src/lifecycle/project_storage.rs](../../../crates/adapters/src/lifecycle/project_storage.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（不可变快照正文与开库载荷裁剪） |
 | [src/lifecycle/session_cache.rs](../../../crates/adapters/src/lifecycle/session_cache.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（闲置索引/运行私有副本的会话缓存去重） |
 | [src/lifecycle/storage_maintenance.rs](../../../crates/adapters/src/lifecycle/storage_maintenance.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（WAL checkpoint 与共享缓存维护） |
+| [src/performance/connections.rs](../../../crates/adapters/src/performance/connections.rs) | Never capture SQL, bindings or pathnames. Keep errors separate from bounded lifecycle samples so a cold-open burst cannot hide a failure. |
 | [src/performance/mod.rs](../../../crates/adapters/src/performance/mod.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（opt-in 有界请求与读池直方图） |
 | [src/performance/store_changes.rs](../../../crates/adapters/src/performance/store_changes.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
 | [src/performance/transactions.rs](../../../crates/adapters/src/performance/transactions.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（opt-in 单事务边界统计） |
@@ -137,6 +138,9 @@
 | [src/security/credentials_macos.rs](../../../crates/adapters/src/security/credentials_macos.rs) | [凭据与权限后端](credentials-and-permissions.md)、[macOS Host 签名与钥匙串](signing-and-keychain.md) |
 | [src/security/permission_profiles.rs](../../../crates/adapters/src/security/permission_profiles.rs) | [凭据与权限后端](credentials-and-permissions.md) |
 | [src/security/permissions.rs](../../../crates/adapters/src/security/permissions.rs) | [凭据与权限后端](credentials-and-permissions.md) |
+| [src/storage/connection_pool/budget.rs](../../../crates/adapters/src/storage/connection_pool/budget.rs) | Only the head waiter can reclaim. Pop under the index lock, revalidate the exact idle generation under its lane lock and close outside both. A weak pool reference never keeps a dataset or its handles alive. |
+| [src/storage/connection_pool/facts.rs](../../../crates/adapters/src/storage/connection_pool/facts.rs) | Pool-local committed facts. The dataset lock excludes other writers. Do not share entries across replacement pools, even at the same pathname. |
+| [src/storage/connection_pool/retry.rs](../../../crates/adapters/src/storage/connection_pool/retry.rs) | Bound all checkouts in one synchronous workspace read. Only the named, side-effect-free snapshot readers below may replay, once per request. |
 | [src/storage/connection_pool.rs](../../../crates/adapters/src/storage/connection_pool.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
 | [src/storage/dataset.rs](../../../crates/adapters/src/storage/dataset.rs) | `core_data_root`、`data_parent`、`lock_dataset` |
 | [src/storage/file_artifacts.rs](../../../crates/adapters/src/storage/file_artifacts.rs) | `project_storage_idle`、`artifact_directory`、`FileArtifacts` |

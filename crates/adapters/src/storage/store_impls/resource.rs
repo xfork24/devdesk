@@ -97,6 +97,9 @@ impl ResourceCommitStore for SqliteStore {
     ) -> Box<dyn ports::QueryObservation> {
         performance::observe_native(call_id, stage)
     }
+    fn hint_generation(&self) -> Option<u64> {
+        Some(self.changes.generation())
+    }
     fn scheduling_generation(&self) -> Option<u64> {
         self.connection.owners().map(|_| self.changes.generation())
     }

@@ -10,7 +10,7 @@ pub(super) fn revision(conn: &Connection) -> Result<u64> {
     conn.query_row("SELECT revision FROM catalog_clock WHERE id=1", [], |row| {
         row.get(0)
     })
-    .map_err(storage)
+    .map_err(crate::sqlite_storage)
 }
 const ENTRY_BYTES: usize = 32 * 1024 * 1024;
 static RETAINED_BYTES: AtomicUsize = AtomicUsize::new(0);
