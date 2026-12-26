@@ -98,7 +98,7 @@ Worker 以 `request_id/mode/input/files/state/receipt` 为输入，每次返回�
 当 `pending=receipt_unknown` 时不得重发计费操作。受管 OCR 配置可指定私有 `receipt_directory` 和各引擎的 Ed25519 公钥 `receipt_public_key`。经可信通道导入原幂等键对应的签名凭证，核对来源、模型、版本、额度与全部可能计费的尝试。凭证缺失或不匹配则继续待核对。格式及反例见[提供方模拟](../../../tests/entrypoints/service_ocr.py)。
 ## 领域接入与交接
 
-旧 `domain-onboarding.intake` v1 在 H1 返回定义。以下流程使用 `domain-onboarding.lifecycle` v1，在接入项目单独发布和授权。接入本身需要交互。交付的新业务可以支持静默模式。
+旧 `domain-onboarding.intake` v1 在 H1 返回定义。以下流程使用 `domain-onboarding.lifecycle` v2，在接入项目单独发布和授权。接入本身需要交互。交付的新业务可以支持静默模式。
 
 H1 确认业务定义。Host 在送审和签署时核对独立复核过的蓝图、契约、修订、变更、验收约定和交付路线。委托研发需要在本次新增或变更范围内明确待开发的领域项。直接装配只适用于无待开发项的新包。存在未解决的平台依赖、证据不符或尚未处理的技术问题时，网站只能按待办提供的退回操作处理。接纳 H1 时一并授权内部研发团队在默认范围内开发，范围写在审批稿里。研发项目不是内部团队，或目标与已签内容不同时，另发授权待办。撤回 H1 并重新设计后，原授权失效，由新签署重新授权。网站始终沿用原接入编号。
 
@@ -108,7 +108,7 @@ H1 确认业务定义。Host 在送审和签署时核对独立复核过的蓝图
 {
   "project_id": "<接入项目>",
   "service": "domain-onboarding.lifecycle",
-  "version": 1,
+  "version": 2,
   "request_key": "<由网站为本次事项生成并保存>",
   "interaction_mode": "interactive",
   "files": [],
@@ -150,7 +150,7 @@ H2 和 H3 的新审批稿通过制品摘要绑定实际候选。Host 按构建�
 {
   "project_id": "<接入项目>",
   "service": "domain-onboarding.lifecycle",
-  "version": 1,
+  "version": 2,
   "target_project_id": "<软件开发项目>",
   "target_service": "software-development.feasibility",
   "target_version": 1,

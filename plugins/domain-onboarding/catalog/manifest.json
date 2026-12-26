@@ -403,6 +403,7 @@
       "spec/spec.interview_notes-v2.json",
       "spec/spec.onboarding_input-v2.json",
       "spec/spec.onboarding_definition-v3.json",
+      "spec/spec.onboarding_definition-v4.json",
       "spec/spec.onboarding_implementation-v3.json",
       "spec/spec.repository_receipt-v1.json",
       "spec/spec.onboarding_outline-v6.json"
@@ -445,13 +446,15 @@
       "workflow/clarification-v10.json",
       "workflow/model_review-v11.json",
       "workflow/onboarding-v21.json",
+      "workflow/onboarding-v22.json",
       "workflow/clarification-v9.json",
       "workflow/model_review-v10.json",
       "workflow/onboarding-v20.json"
     ],
     "standard": [
       "standard/consultation-v12.json",
-      "standard/standard-v27.json"
+      "standard/standard-v27.json",
+      "standard/standard-v28.json"
     ]
   },
   "defaults": "defaults.json",

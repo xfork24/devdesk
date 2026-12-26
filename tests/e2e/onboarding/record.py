@@ -13,8 +13,15 @@ import sqlite3
 import time
 
 from host import DOMAINS, Client, listener
+from scenario import ROOT
 
 SERVICE = "domain-onboarding.lifecycle"
+
+
+@lru_cache(maxsize=1)
+def declared_version():
+    """The version the shipped package declares; the Host scopes service calls by it."""
+    return json.loads((ROOT / "plugins/domain-onboarding/services/lifecycle/service.json").read_text())["version"]
 PACKED = "\x1ddevdesk-payload/v1:"
 FINISHED = {"completed", "failed", "cancelled", "rejected"}
 FAILURE = re.compile(r'"(?:isError|is_error)"\s*:\s*true|"status"\s*:\s*"(?:error|failed)"|"success"\s*:\s*false|"exit_?[cC]ode"\s*:\s*[1-9]')
@@ -310,7 +317,7 @@ class Recorder:
     def poll(self, client):
         pid = listener(self.run.port)
         self.write({"kind": "host", "id": "host", "pid": pid})
-        got = client.call("service.get", "onboarding", service=SERVICE, version=1, request_id=self.run.request_id)
+        got = client.call("service.get", "onboarding", service=SERVICE, version=declared_version(), request_id=self.run.request_id)
         waiting = bool(got.get("interaction"))
         self.write({"kind": "request", "id": self.run.request_id, "status": got["status"], "needs_person": waiting})
         root = self.manager(client, "onboarding", self.run.request_id)

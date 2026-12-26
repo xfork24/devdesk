@@ -176,7 +176,7 @@ test.describe("平台已备齐", () => {
     const target = await kernel.rpc("service.target", {
       project_id: reply.result.id,
       service: "domain-onboarding.lifecycle",
-      version: 1,
+      version: 2,
       source: "host",
       target_domain: "production",
       enabled: true,

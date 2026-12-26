@@ -65,6 +65,20 @@ def check_package_contracts() -> None:
         if properties.get(key) != lifecycle["input_schema"]["properties"][key]:
             raise SystemExit(f"{target}: {key} must match the lifecycle intake schema")
 
+    # The page addresses each intake service at the exact (service, version) pair
+    # the installed package declares; a version bump must update web.mjs too.
+    web = (ROOT / "web.mjs").read_text()
+    for constant, path in (
+        ("lifecycleVersion", "services/lifecycle/service.json"),
+        ("legacyIntakeVersion", "services/intake/service.json"),
+    ):
+        declared = json.loads((ROOT / path).read_text())["version"]
+        match = re.search(rf"^const {constant} = (\d+);", web, re.M)
+        if not match or int(match.group(1)) != declared:
+            raise SystemExit(
+                f"web.mjs: {constant} does not match the declared {path} version {declared}"
+            )
+
 
 def check_page_entry(web_source: str, defaults: dict) -> None:
     """The page lists and creates matters by entity type and starts them by workflow.

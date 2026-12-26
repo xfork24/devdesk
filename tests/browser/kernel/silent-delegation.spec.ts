@@ -52,7 +52,7 @@ async function openApplication(kernel: Kernel, page: Page, title: string) {
       entity_id: "delegation-check",
       command_id: crypto.randomUUID(),
       service: "domain-onboarding.lifecycle",
-      version: 1,
+      version: 2,
       input: {
         title: "进场汇总",
         request: "按进场时间汇总每日车辆。",
