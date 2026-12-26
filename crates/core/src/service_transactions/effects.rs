@@ -2,6 +2,13 @@
 //! a fresh permit can yield an external command. Every consumed permit with
 //! no conclusive evidence is treated as possibly applied.
 use super::*;
+mod reconciliation;
+pub(super) use reconciliation::Envelope;
+use reconciliation::Review;
+
+fn disabled(v: &bool) -> bool {
+    !v
+}
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -22,6 +29,13 @@ pub(super) struct Specification {
     irreversible: bool,
     #[serde(default = "attempt_limit")]
     max_attempts: u64,
+    // Omit defaults to preserve the v1 business digest on replay.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    depends_on: Vec<String>,
+    #[serde(default, skip_serializing_if = "disabled")]
+    result_required: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    idempotency_until: Option<u64>,
 }
 
 fn attempt_limit() -> u64 {
@@ -52,7 +66,7 @@ enum Verdict {
 
 /// Trusted target evidence, bound to one outbound key and attempt. NotApplied
 /// additionally requires proof that a late first arrival can no longer apply.
-#[derive(Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, PartialEq, Eq, Clone)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Evidence {
     digest: String,
@@ -63,6 +77,8 @@ pub(super) struct Evidence {
     units: u64,
     #[serde(default)]
     closed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    result_digest: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -100,6 +116,8 @@ pub(super) struct Operation {
     evidence: Vec<Evidence>,
     applied: u64,
     receipt: Option<String>,
+    #[serde(default)]
+    review: Review,
 }
 
 impl Operation {
@@ -115,7 +133,9 @@ impl Operation {
                 Stage::Pending | Stage::Permitted | Stage::Retryable
             )
         {
+            self.review.close(self.attempt, "cancelled");
             self.stage = Stage::Closed;
+            self.approval = None;
             self.permit = None;
         }
     }
@@ -195,6 +215,7 @@ impl Ledger {
             return op.stage == Stage::Applied
                 && op.applied == op.spec.units
                 && op.spec.reverse.is_none()
+                && op.result_ready()
                 && op.spec.hold.as_ref().is_none_or(|key| self.confirmed(key));
         }
         match op.stage {
@@ -217,7 +238,7 @@ impl Ledger {
             .filter(|op| op.spec.hold.as_deref() == Some(key))
             .all(|op| {
                 if confirm {
-                    op.stage == Stage::Applied && op.applied == op.spec.units
+                    op.stage == Stage::Applied && op.applied == op.spec.units && op.result_ready()
                 } else {
                     self.settled(op, false)
                 }
@@ -225,7 +246,21 @@ impl Ledger {
     }
 
     fn eligible(&self, a: &Authority<'_>, spec: &Specification) -> Result<()> {
-        ensure(a.now_ms < spec.expires_at, "expired")?;
+        ensure(
+            a.now_ms < spec.expires_at
+                && spec.idempotency_until.is_none_or(|until| a.now_ms < until),
+            "expired",
+        )?;
+        for key in &spec.depends_on {
+            let op = self.operation(a, key)?;
+            ensure(
+                op.spec.reverse.is_none()
+                    && op.stage == Stage::Applied
+                    && op.applied == op.spec.units
+                    && op.result_ready(),
+                "dependency_unresolved",
+            )?;
+        }
         ensure(
             self.stopped(a.request_id) == spec.reverse.is_some(),
             "blocked",
@@ -244,7 +279,17 @@ impl Ledger {
                     && original.spec.currency == spec.currency,
                 "blocked",
             )?;
+            if spec.consumes.is_some() {
+                ensure(original.result_ready(), "dependency_unresolved")?;
+            }
             if spec.reverse.is_some() {
+                ensure(
+                    self.operations
+                        .values()
+                        .filter(|x| x.owner == a.request_id && x.spec.depends_on.contains(key))
+                        .all(|x| self.settled(x, false)),
+                    "dependency_unresolved",
+                )?;
                 ensure(
                     !self.operations.values().any(|other| {
                         other.owner == a.request_id
@@ -282,9 +327,17 @@ impl Ledger {
             !self.aliases.contains_key(&spec.key),
             "idempotency_conflict",
         )?;
+        ensure(
+            spec.depends_on.len() <= 64
+                && spec.depends_on.iter().collect::<BTreeSet<_>>().len() == spec.depends_on.len(),
+            "invalid_params",
+        )?;
         if spec.reverse.is_some() {
             ensure(
-                spec.hold.is_none() && spec.consumes.is_none() && !spec.irreversible,
+                spec.depends_on.is_empty()
+                    && spec.hold.is_none()
+                    && spec.consumes.is_none()
+                    && !spec.irreversible,
                 "invalid_params",
             )?;
         }
@@ -311,6 +364,7 @@ impl Ledger {
             evidence: Vec::new(),
             applied: 0,
             receipt: None,
+            review: Review::new(a),
         };
         let result = op.summary();
         self.operations.insert(op.spec.key.clone(), op);
@@ -345,7 +399,7 @@ impl Ledger {
             reason: reason.into(),
             at: a.now_ms,
         });
-        self.stop(a.request_id);
+        self.stop_for(a, reason);
         Ok(json!({"stopped":true}))
     }
 
@@ -400,6 +454,7 @@ impl Ledger {
             op.approval.as_ref().is_none_or(|p| p.until <= a.now_ms),
             "revision_conflict",
         )?;
+        op.review.note(a, "approved", json!({"until":until}))?;
         op.approval = Some(Approval {
             principal: a.principal.into(),
             until,
@@ -426,7 +481,9 @@ impl Ledger {
         )?;
         let op = self.change(key)?;
         op.approval = None;
+        op.review.note(a, "revoked", json!({"until":until}))?;
         if op.stage == Stage::Permitted {
+            op.review.close(op.attempt, "revoked");
             op.permit = None;
             op.stage = Stage::Retryable;
         }
@@ -466,6 +523,7 @@ impl Ledger {
         let op = self.change(key)?;
         op.attempt += 1;
         op.stage = Stage::Permitted;
+        op.review.grant(a, op.attempt)?;
         op.permit = Some(Permit {
             lease: hash(&a.lease),
             principal: a.principal.into(),
@@ -487,6 +545,7 @@ impl Ledger {
         )?;
         let op = self.change(key)?;
         op.stage = Stage::Sent;
+        op.review.send(a, op.attempt)?;
         op.permit = None;
         // Do not include an attempt number in the external idempotency key.
         Ok(
@@ -511,6 +570,9 @@ impl Ledger {
         )?;
         let op = self.change(key)?;
         op.permit = None;
+        op.review
+            .note(a, "closed_unused", json!({"attempt":attempt}))?;
+        op.review.close(attempt, "closed_unused");
         op.stage = if op.attempt >= op.spec.max_attempts {
             Stage::Closed
         } else {
@@ -526,7 +588,12 @@ impl Ledger {
         evidence: Evidence,
     ) -> Result<Value> {
         a.allow(Permission::Observer)?;
+        self.adjudicate(a, key, evidence)
+    }
+
+    fn adjudicate(&mut self, a: &Authority<'_>, key: &str, evidence: Evidence) -> Result<Value> {
         let op = self.operation(a, key)?;
+        op.validate_evidence(&evidence)?;
         identifier(&evidence.receipt)?;
         ensure(evidence.digest == op.digest, "proof_mismatch")?;
         ensure(
@@ -555,12 +622,19 @@ impl Ledger {
                 conflict = evidence.units > op.spec.units
                     || !same_attempt
                     || inconsistent
+                    || op
+                        .review
+                        .result_digest
+                        .as_ref()
+                        .zip(evidence.result_digest.as_ref())
+                        .is_some_and(|(old, new)| old != new)
                     || (!was_sent && op.stage != Stage::Applied)
                     || prior.as_ref().is_some_and(|owner| owner != key);
                 if prior.is_none() {
                     self.postings.insert(posting, key.into());
                 } else if let Some(other) = prior.filter(|other| other != key) {
-                    self.change(&other)?.stage = Stage::Conflict;
+                    self.change(&other)?
+                        .dispute(a, "shared_posting", hash(&evidence))?;
                 }
             }
             Verdict::NotApplied | Verdict::Rejected => {
@@ -581,9 +655,13 @@ impl Ledger {
             }
         }
         let op = self.change(key)?;
+        op.review.note(
+            a,
+            "evidence",
+            json!({"attempt":evidence.attempt,"verdict":evidence.verdict,"proof":hash(&evidence)}),
+        )?;
         if conflict {
-            op.stage = Stage::Conflict;
-            op.permit = None;
+            op.dispute(a, "conflicting_evidence", hash(&evidence))?;
         } else if was_sent && same_attempt {
             match evidence.verdict {
                 Verdict::Unknown | Verdict::Processing => (),
@@ -604,6 +682,24 @@ impl Ledger {
                     }
                 }
             }
+        }
+        if same_attempt
+            && op.stage == Stage::Applied
+            && evidence.verdict == Verdict::Applied
+            && evidence.result_digest.is_some()
+        {
+            op.review.result_digest = evidence.result_digest.clone();
+        }
+        if same_attempt && op.stage != Stage::Sent {
+            op.review.close(
+                op.attempt,
+                match op.stage {
+                    Stage::Applied => "applied",
+                    Stage::Conflict => "conflict",
+                    Stage::Retryable => "not_applied",
+                    _ => "closed",
+                },
+            );
         }
         op.evidence.push(evidence);
         Ok(op.summary())

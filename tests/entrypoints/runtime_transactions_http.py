@@ -127,6 +127,90 @@ class Scene:
             assert result["stage"] == "applied"
 
 
+def recoveries(scene):
+    """Resume a persisted, synthetic provider callback on the other control."""
+    scene.new()
+    scene.claim()
+    key = uid()
+    scene.approve("worker", scene.specification(key, "charge", result_required=True))
+    scene.send("worker", key)
+    evidence = {
+        "digest": scene.approved[key],
+        "attempt": 1,
+        "verdict": "applied",
+        "receipt": uid(),
+        "units": 10000,
+        "closed": True,
+    }
+    args = {"key": key, "target": "local", "message_id": uid(), "evidence": evidence}
+    entry = scene.command("observer", "receive", **args)
+    assert entry["pending"]
+    scene.post("worker", {"op": "yield"})
+    if scene.peer:
+        scene.url, scene.peer = scene.peer, scene.url
+    scene.claim()
+    assert entry == scene.command("observer", "receive", **args)
+    finish = {"op": "finish", "status": "completed"}
+    scene.post("worker", finish, "needs_reconciliation")
+    consume = {"key": key, "envelope": entry["envelope"]}
+    scene.command(
+        "worker", "consume", **consume, revision=0, expected_error="revision_conflict"
+    )
+    scene.command("worker", "consume", **consume, revision=entry["revision"])
+    scene.post("worker", finish, "needs_reconciliation")
+
+    def audit():
+        return scene.command("observer", "audit", key=key)["audit"]
+
+    state = audit()
+    assert not state["result_ready"] and state["confirmed"] == 10000
+    probe = {"key": key, "revision": state["revision"], "cmd_id": uid()}
+    assert scene.command("observer", "probe", **probe)["probe"]["attempt"] == 1
+    assert "probe" not in scene.command("observer", "probe", **probe)
+    scene.command(
+        "observer",
+        "reconcile",
+        key=key,
+        revision=audit()["revision"],
+        ticket=uid(),
+        evidence=dict(evidence, result_digest="ab" * 32),
+    )
+    scene.post("worker", finish)
+    assert audit()["result_ready"]
+    scene.command(
+        "observer",
+        "receive",
+        **dict(args, message_id=uid(), evidence=dict(evidence, units=1)),
+    )
+    discrepancy = audit()
+    assert discrepancy["stage"] == "conflict"
+    ticket = uid()
+    scene.command(
+        "admin",
+        "correction",
+        key=key,
+        revision=discrepancy["revision"],
+        ticket=ticket,
+        assignee="ops",
+    )
+    assert audit()["correction"]["ticket"] == ticket
+    scene.command("worker", "permit", key=key, expected_error="stale_lease")
+    original = scene.id
+    scene.new()
+    scene.claim()
+    scene.command("worker", "abort", reason="invalid_output")
+    scene.claim("compensator")
+    scene.post("compensator", {"op": "finish", "status": "cancelled"}, "denied")
+    scene.post("compensator", {"op": "finish", "status": "failed"})
+    return {
+        "request_id": original,
+        "consumed_across_controls": bool(scene.peer),
+        "result_recovered": True,
+        "late_conflict": ticket,
+        "failed_after_abort": True,
+    }
+
+
 def exercise(scene, db):
     scene.new()
     scene.claim()
@@ -430,8 +514,10 @@ def main():
         if args.peer
         else None
     )
+    recovered = recoveries(scene)
     with tempfile.TemporaryDirectory(prefix="transaction-http-") as work:
         result = exercise(scene, Path(work) / "target.db")
+    result["recovery"] = recovered
     result["races"] = race_result
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)

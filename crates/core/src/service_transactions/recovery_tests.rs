@@ -1,0 +1,223 @@
+use super::*;
+
+fn view(f: &mut Fixture, key: &str) -> Value {
+    f.ok(Observer, json!({"kind":"audit","key":key}))["audit"].clone()
+}
+
+fn delivery(f: &mut Fixture, key: &str, id: &str, units: u64) -> Value {
+    let mut evidence = proof(key, units)["evidence"].clone();
+    evidence["digest"] = view(f, key)["digest"].clone();
+    json!({"kind":"receive","key":key,"target":"external.v1","message_id":id,"evidence":evidence})
+}
+
+#[test]
+fn inbox_recovery_blocks_dispatch_and_late_corruption_survives_cancel() {
+    let mut f = Fixture::new();
+    f.approved(Worker, spec("one", 100));
+    f.approved(Worker, spec("two", 100));
+    f.send(Worker, "one");
+    f.ok(Worker, json!({"kind":"permit","key":"two"}));
+    let notice = delivery(&mut f, "one", "notice", 100);
+    let rejected = json!({"kind":"dispatch","key":"two","attempt":1});
+    let entry = f.ok(Observer, notice.clone());
+    assert_eq!(entry, f.ok(Observer, notice.clone()));
+    f.denied(Worker, rejected.clone(), "needs_reconciliation");
+    let consume = json!({"kind":"consume","key":"one","envelope":entry["envelope"],"revision":entry["revision"]});
+    let mut stale = consume.clone();
+    stale["revision"] = json!(0);
+    f.denied(Worker, stale, "revision_conflict");
+    f.lease = "new-node";
+    assert_eq!(f.ok(Worker, consume)["applied"], 100);
+    assert_eq!(f.ok(Observer, notice)["pending"], false);
+    f.denied(Worker, rejected, "stale_lease");
+    f.ok(
+        Worker,
+        json!({"kind":"close_permit","key":"two","attempt":1}),
+    );
+    f.ok(Requester, json!({"kind":"cancel"}));
+    let changed = delivery(&mut f, "one", "notice", 90);
+    assert_eq!(f.ok(Observer, changed)["stage"], "conflict");
+    f.denied(
+        Compensator,
+        json!({"kind":"plan","spec":reverse("r",100)}),
+        "needs_reconciliation",
+    );
+    assert!(!f.settle("cancelled"));
+}
+
+#[test]
+fn applied_without_required_body_can_only_be_recovered_by_receipt() {
+    let mut f = Fixture::new();
+    let mut spec = spec("task", 100);
+    spec["result_required"] = json!(true);
+    f.approved(Worker, spec.clone());
+    f.send(Worker, "task");
+    f.record("task", 100);
+    assert!(!f.settle("completed"));
+    let snapshot = planned(&f.value, f.owner, "task").unwrap();
+    assert_eq!(snapshot["planner"], "Worker");
+    assert_eq!(snapshot["result_ready"], false);
+    assert!(planned(&f.value, "other", "task").is_err());
+    f.denied(
+        Worker,
+        json!({"kind":"permit","key":"task"}),
+        "needs_reconciliation",
+    );
+    let mut correct = proof("task", 100)["evidence"].clone();
+    correct["digest"] = snapshot["digest"].clone();
+    correct["result_digest"] = json!("ab".repeat(32));
+    let record = json!({"kind":"reconcile","key":"task","revision":snapshot["revision"],"ticket":"T17","evidence":correct});
+    f.ok(Observer, record.clone());
+    assert!(f.settle("completed"));
+    f.denied(Observer, record, "revision_conflict");
+    assert_eq!(
+        view(&mut f, "task")["attempts"].as_array().unwrap().len(),
+        1
+    );
+}
+
+#[test]
+fn reconciliation_has_separate_deadline_budget_and_authorization() {
+    let mut f = Fixture::new();
+    f.approved(Worker, spec("one", 10));
+    f.send(Worker, "one");
+    let probe =
+        |f: &mut Fixture| json!({"kind":"probe","key":"one","revision":view(f,"one")["revision"]});
+    for i in 1..=3 {
+        let q = probe(&mut f);
+        let id = format!("q{i}");
+        let first = f.submit(Observer, &id, q.clone()).unwrap();
+        assert_eq!(first["probe"]["attempt"], 1);
+        assert!(f.submit(Observer, &id, q).unwrap().get("probe").is_none());
+        let early = probe(&mut f);
+        f.denied(Observer, early, "retry_limit");
+        f.now = first["next_probe"].as_u64().unwrap();
+    }
+    assert_eq!(view(&mut f, "one")["manual"], true);
+    f.lease = "new";
+    let q = probe(&mut f);
+    f.denied(Observer, q.clone(), "retry_limit");
+    let grant = json!({"kind":"extend_probes","key":"one","limit":4,"until":50000,"reason":"case-T17","revision":q["revision"]});
+    f.denied(Observer, grant.clone(), "denied");
+    f.ok(Admin, grant);
+    let q = probe(&mut f);
+    assert_eq!(f.ok(Observer, q)["query_number"], 4);
+    assert!(!f.settle("failed"));
+}
+
+#[test]
+fn declared_dependencies_unwind_in_reverse_and_expired_unsent_undo_can_be_replaced() {
+    let mut f = Fixture::new();
+    f.approved(Worker, spec("original", 100));
+    f.send(Worker, "original");
+    let mut later = spec("next", 50);
+    later["depends_on"] = json!(["original"]);
+    f.denied(
+        Worker,
+        json!({"kind":"plan","spec":later}),
+        "dependency_unresolved",
+    );
+    f.record("original", 100);
+    f.approved(Worker, later);
+    f.send(Worker, "next");
+    f.record("next", 50);
+    f.ok(Worker, json!({"kind":"abort","reason":"invalid_output"}));
+    f.denied(
+        Compensator,
+        json!({"kind":"plan","spec":reverse("a",100)}),
+        "dependency_unresolved",
+    );
+    let mut undo = reverse("old", 50);
+    undo["reverse"] = json!("next");
+    undo["expires_at"] = json!(1200);
+    f.ok(Compensator, json!({"kind":"plan","spec":undo}));
+    let close = json!({"kind":"close_unsent","key":"old","revision":1,"reason":"expired"});
+    f.denied(Compensator, close.clone(), "blocked");
+    f.now = 1250;
+    f.ok(Compensator, close);
+    undo["expires_at"] = json!(90000);
+    undo["key"] = json!("new");
+    f.approved(Compensator, undo);
+    f.send(Compensator, "new");
+    f.record("new", 50);
+    f.approved(Compensator, reverse("a", 100));
+    f.send(Compensator, "a");
+    f.record("a", 100);
+    assert!(f.settle("failed"));
+}
+
+#[test]
+fn child_signoff_and_remote_stop_proofs_are_distinct() {
+    let mut f = Fixture::new();
+    link_child(&mut f.value, f.owner, "local").unwrap();
+    link_remote(&mut f.value, f.owner, "other", "destination").unwrap();
+    seal_child(&mut f.value, "local", "completed").unwrap();
+    assert!(!f.settle("completed"));
+    let report = |f: &mut Fixture, stopped, clear, proof: &str| {
+        let a = Authority {
+            permission: Observer,
+            principal: "inbox",
+            now_ms: f.now,
+            request_id: f.owner,
+            lease: "",
+        };
+        remote_proof(
+            &mut f.value,
+            &a,
+            "other",
+            "destination",
+            proof,
+            stopped,
+            clear,
+        )
+        .unwrap()
+    };
+    let ack = |f: &mut Fixture, role, key: &str| {
+        let list = f.ok(role, json!({"kind":"delegations"}));
+        let entry = list["delegations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["key"] == key)
+            .unwrap();
+        f.ok(
+            role,
+            json!({"kind":"acknowledge","key":key,"digest":entry["receipt"]["digest"]}),
+        );
+    };
+    ack(&mut f, Worker, "local");
+    report(&mut f, false, false, "received");
+    assert!(!f.settle("completed"));
+    ack(&mut f, Worker, "other");
+    assert!(f.settle("completed"));
+    f.ok(Requester, json!({"kind":"cancel"}));
+    assert!(!f.settle("cancelled"));
+    report(&mut f, true, false, "stop-pending");
+    ack(&mut f, Compensator, "other");
+    assert!(!f.settle("cancelled"));
+    report(&mut f, true, true, "stop-confirmed");
+    assert!(!f.settle("cancelled"));
+    ack(&mut f, Compensator, "other");
+    assert!(f.settle("cancelled"));
+    let mut remote = Value::Null;
+    cancel(&mut remote, "other").unwrap();
+    assert!(link_child(&mut remote, "parent", "other").is_err());
+}
+
+#[test]
+fn expired_target_grant_and_residual_assignment_never_reauthorize_egress() {
+    let mut f = Fixture::new();
+    let mut data = spec("one", 10);
+    data["idempotency_until"] = json!(1100);
+    f.approved(Worker, data);
+    f.send(Worker, "one");
+    f.now = 2000;
+    f.ok(Requester, json!({"kind":"cancel"}));
+    let report = view(&mut f, "one");
+    let cmd = json!({"kind":"correction","key":"one","revision":report["revision"],"ticket":"C17","assignee":"audit-team"});
+    f.denied(Compensator, cmd.clone(), "denied");
+    f.ok(Admin, cmd);
+    assert_eq!(view(&mut f, "one")["correction"]["ticket"], "C17");
+    assert!(!f.settle("cancelled"));
+    f.denied(Worker, json!({"kind":"permit","key":"one"}), "expired");
+}

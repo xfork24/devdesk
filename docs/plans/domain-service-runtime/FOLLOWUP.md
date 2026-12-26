@@ -17,3 +17,9 @@
 | 未知副作用 | needs_reconciliation → unknown → 拒绝人工重发 |
 
 使用冻结的原 Host 跑 `domain_runtime.py --topology processes --suite P` 和 `delegation_restart.py --sdk sdk/domain`，每个委托边界杀进程再启动，共 5 次，最终只有同一条委托。委托首次缺 defusedxml，切换至点检依赖环境成功。人工重试使用基线归档执行 `cargo test --locked -p devdesk-adapters --features test-fixtures --test orchestration child_agent_retry_preserves_document_inputs`，首次缺 test-fixtures，补上后 1/1。另跑原 core 用例 requested_retry 1/1。见 base/parity.json、delegate.log、manual2.log、retry.log。各序列来自相应的实测事件或已断言状态，互相独立。原副作用测试及复用的 OCR、并发路径见首轮 R0 和 P/D/L，施工日报专用脚本的业务断言不套用到点检包。
+
+## R3 业务事务
+
+- L2 从 `transactions` 声明操作。使用 `@devdesk/domain-sdk/transaction` 的 `transaction(name, facts)` 生成一步，单项传 key、payload、units、expires_at，独立批次传数组。原子批次用一个业务键、一个目标命令和一个原子回执。平台在执行前验证 target、currency、key_namespace、结果可补取、补偿及目标原子能力。跨库操作不可用同库原子声明伪装。独立批次每项有自己的事实与回执，全部满足后唤醒一次。原请求对已生效项负责补偿。
+- `transaction_targets` 由部署配置，每项上限在冻结计划时按整批累加。业务键由稳定命名空间和外部键派生，改变载荷、发布版本或请求号不会绕过。对重复命令、修订冲突、历史别名、防重窗口、预留、累计释放、终态差异、撤销、补偿和父子证明的验证见[事务验收](EFFECTS.md)。
+- T 使用打包服务、两个 Control、两个 Runtime、PG 与独立 SQLite 目标。先验证无权自拟计划、无审批不得许可，再用 RPC 审批、REST 派发。丢失扣款回执后换实例，直接重发遭拒，观察者核对后按原步骤交付。重复受理回原请求，另一个请求抢相同业务键失败，实际扣款一次。见 `t/binding.json`。首次构建误用主仓旧 SDK，后续显式设置 `DEVDESK_SDK=$PWD/sdk/domain`。另有 2 个声明准入与业务键测试通过，见 contract.log。实际目标必须兑现防重、查询、封口和原子性，配置本身不替代目标履约验证。

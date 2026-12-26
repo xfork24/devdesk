@@ -123,6 +123,12 @@ pub(super) fn execute(
 ) -> Result<Value, String> {
     let principal = field(actor, "principal")?;
     let role = field(actor, "role")?;
+    let inherited_stop = !terminal(r)
+        && r["status"] != "cancelling"
+        && tx::is_stopped(shared, field(r, "id")?).map_err(|e| e.code)?;
+    if inherited_stop {
+        cancel(shared, r)?;
+    }
     let permission = match role {
         "admin" => Permission::Admin,
         "approver" => Permission::Approver,
@@ -184,16 +190,22 @@ pub(super) fn execute(
         }
         "finish" => {
             let status = field(body, "status")?;
-            if !matches!(
+            let undo_terminal = if r["tx_abort"] == true {
+                "failed"
+            } else {
+                "cancelled"
+            };
+            if !(matches!(
                 (permission, status),
                 (Permission::Worker, "completed" | "failed")
-                    | (Permission::Compensator, "cancelled")
-            ) {
+            ) || (permission == Permission::Compensator && status == undo_terminal))
+            {
                 return Err("denied".into());
             }
             if !tx::can_finish(shared, id, status).map_err(|e| e.code)? {
                 return Err("needs_reconciliation".into());
             }
+            tx::seal_child(shared, id, status).map_err(|e| e.code)?;
             revoke(r);
             r["status"] = json!(status);
             Ok(json!({"status":status}))
@@ -201,7 +213,22 @@ pub(super) fn execute(
         "command" => {
             let command = &body["command"];
             let kind = field(command, "kind")?;
-            if terminal(r) && !matches!(kind, "inspect" | "hold" | "observe" | "assessment") {
+            if terminal(r)
+                && !matches!(
+                    kind,
+                    "inspect"
+                        | "hold"
+                        | "observe"
+                        | "assessment"
+                        | "audit"
+                        | "correction"
+                        | "receive"
+                        | "probe"
+                        | "extend_probes"
+                        | "reconcile"
+                        | "delegations"
+                )
+            {
                 return Err("terminal".into());
             }
             let authority = Authority {
@@ -213,10 +240,33 @@ pub(super) fn execute(
             };
             let answer = tx::apply(shared, &authority, field(body, "command_id")?, command)
                 .map_err(|e| e.code)?;
-            if matches!(kind, "cancel" | "reject") {
+            if terminal(r)
+                && kind == "receive"
+                && answer["pending"] == true
+                && answer["replay"] != true
+            {
+                let proof = tx::late_receipt(
+                    shared,
+                    &authority,
+                    field(command, "key")?,
+                    field(&answer, "envelope")?,
+                    answer["revision"].as_u64().ok_or("invalid_revision")?,
+                )
+                .map_err(|e| e.code)?;
+                if proof["stage"] == "conflict" {
+                    r["tx_discrepancy"] = json!(true);
+                }
+            }
+            if matches!(kind, "cancel" | "reject" | "abort") {
+                if kind == "abort" {
+                    r["tx_abort"] = json!(true);
+                }
                 cancel(shared, r)?;
             }
-            if terminal(r) && kind == "observe" && answer["stage"] == "conflict" {
+            if terminal(r)
+                && matches!(kind, "observe" | "receive" | "reconcile")
+                && answer["stage"] == "conflict"
+            {
                 r["tx_discrepancy"] = json!(true);
             }
             Ok(answer)

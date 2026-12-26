@@ -20,6 +20,9 @@ export interface TransactionSpec {
   reverse?: TxIdentifier;
   consumes?: TxIdentifier;
   irreversible?: boolean;
+  idempotency_until?: TxPositive;
+  depends_on?: Array<TxIdentifier>;
+  result_required?: boolean;
   max_attempts?: number;
 }
 
@@ -31,6 +34,7 @@ export type TransactionEvidence = {
   verdict: "unknown" | "processing" | "applied" | "not_applied" | "rejected";
   units?: TxUnsigned;
   closed?: boolean;
+  result_digest?: TxDigest;
 };
 
 export interface TransactionChange {
@@ -39,8 +43,97 @@ export interface TransactionChange {
   delta: number;
 }
 
+export type TransactionAudit = {
+  key: TxIdentifier;
+  owner: TxIdentifier;
+  planner: string;
+  revision: TxUnsigned;
+  stage: "pending" | "permitted" | "sent" | "retryable" | "closed" | "applied" | "conflict";
+  attempts: Array<Record<string, unknown>>;
+  attempt: TxUnsigned;
+  history: Array<Record<string, unknown>>;
+  evidence: Array<TransactionEvidence>;
+  pending: Array<TxDigest>;
+  result_digest: string | null;
+  result_ready: boolean;
+  requires_reconciliation: boolean;
+  probes: TxUnsigned;
+  limit: TxUnsigned;
+  next_probe: TxUnsigned;
+  deadline: TxUnsigned;
+  manual: boolean;
+  correction: Record<string, unknown> | null;
+  approval: Record<string, unknown> | null;
+  rejection: Record<string, unknown> | null;
+  digest: TxDigest;
+  target: TxIdentifier;
+  units: TxPositive;
+  currency: TxIdentifier;
+  reverse: string | null;
+  consumes: string | null;
+  depends_on: Array<TxIdentifier>;
+  confirmed: TxUnsigned;
+  remaining: number | null;
+  decision: Record<string, unknown> | null;
+  payload?: Record<string, unknown>;
+};
+
+export type TransactionProbe = {
+  key: TxIdentifier;
+  target: TxIdentifier;
+  attempt: TxPositive;
+  digest: TxDigest;
+  receipt: string | null;
+};
+
 export type TransactionCommand = {
-  kind: "assessment";
+  kind: "abort";
+  reason: TxIdentifier;
+} | {
+  kind: "acknowledge";
+  key: TxIdentifier;
+  digest: TxDigest;
+} | {
+  kind: "receive";
+  key: TxIdentifier;
+  target: TxIdentifier;
+  message_id: TxIdentifier;
+  evidence: TransactionEvidence;
+} | {
+  kind: "consume";
+  key: TxIdentifier;
+  envelope: TxDigest;
+  revision: TxUnsigned;
+} | {
+  kind: "reconcile";
+  key: TxIdentifier;
+  revision: TxUnsigned;
+  ticket: TxIdentifier;
+  evidence: TransactionEvidence;
+} | {
+  kind: "probe";
+  key: TxIdentifier;
+  revision: TxUnsigned;
+} | {
+  kind: "extend_probes";
+  key: TxIdentifier;
+  revision: TxUnsigned;
+  limit: TxPositive;
+  until: TxPositive;
+  reason: TxIdentifier;
+} | {
+  kind: "correction";
+  key: TxIdentifier;
+  revision: TxUnsigned;
+  ticket: TxIdentifier;
+  assignee: TxIdentifier;
+} | {
+  kind: "close_unsent";
+  key: TxIdentifier;
+  revision: TxUnsigned;
+  reason: TxIdentifier;
+} | {
+  kind: "assessment" | "delegations";
 } | {
   kind: "reject";
   key: TxIdentifier;
@@ -56,7 +149,7 @@ export type TransactionCommand = {
   digest: TxDigest;
   until: TxPositive;
 } | {
-  kind: "permit" | "inspect" | "release" | "expire" | "hold";
+  kind: "permit" | "inspect" | "release" | "expire" | "hold" | "audit";
   key: TxIdentifier;
 } | {
   kind: "dispatch" | "close_permit";
@@ -119,6 +212,29 @@ export type TransactionDispatch = {
 
 /** Only a fresh dispatch response contains an external command. A replay is never permission to send. */
 export type TransactionResponse = {
+  audit: TransactionAudit;
+} | {
+  delegations: Array<Record<string, unknown>>;
+} | {
+  acknowledged: true;
+  replay?: true;
+} | {
+  envelope: TxDigest;
+  revision: TxUnsigned;
+  stage: "pending" | "permitted" | "sent" | "retryable" | "closed" | "applied" | "conflict";
+  pending: boolean;
+  replay?: true;
+} | {
+  query_number: TxPositive;
+  next_probe: TxUnsigned;
+  revision: TxUnsigned;
+  probe: TransactionProbe;
+} | {
+  query_number: TxPositive;
+  next_probe: TxUnsigned;
+  revision: TxUnsigned;
+  replay: true;
+} | {
   stopped: boolean;
   holds_clear: boolean;
   actions: Array<{

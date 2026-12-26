@@ -537,3 +537,6 @@ fn conflicting_posting_freezes_both_owners_even_after_initial_success() {
         assert!(!f.settle("completed"));
     }
 }
+
+#[path = "recovery_tests.rs"]
+mod recovery;

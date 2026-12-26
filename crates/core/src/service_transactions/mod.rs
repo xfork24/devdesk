@@ -9,12 +9,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod children;
+pub use children::{link_remote, remote_proof, seal_child};
 mod effects;
 mod resources;
 #[cfg(test)]
 mod tests;
 
-use effects::{Evidence, Operation, Specification};
+use effects::{Envelope, Evidence, Operation, Specification};
 use resources::{Hold, Inventory, Revision};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -49,6 +51,14 @@ struct Ledger {
     postings: BTreeMap<String, String>,
     aliases: BTreeMap<String, String>,
     parents: BTreeMap<String, String>,
+    #[serde(default)]
+    inbox: BTreeMap<String, Envelope>,
+    #[serde(default)]
+    stops: BTreeMap<String, Value>,
+    #[serde(default)]
+    child_receipts: BTreeMap<String, Value>,
+    #[serde(default)]
+    remote: BTreeMap<String, Value>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -69,6 +79,14 @@ enum Command {
         until: u64,
     },
     Assessment,
+    Delegations,
+    Acknowledge {
+        key: String,
+        digest: String,
+    },
+    Abort {
+        reason: String,
+    },
     Reject {
         key: String,
         digest: String,
@@ -94,6 +112,48 @@ enum Command {
     Observe {
         key: String,
         evidence: Evidence,
+    },
+    Audit {
+        key: String,
+    },
+    Receive {
+        key: String,
+        target: String,
+        message_id: String,
+        evidence: Evidence,
+    },
+    Consume {
+        key: String,
+        envelope: String,
+        revision: u64,
+    },
+    Reconcile {
+        key: String,
+        revision: u64,
+        ticket: String,
+        evidence: Evidence,
+    },
+    Probe {
+        key: String,
+        revision: u64,
+    },
+    ExtendProbes {
+        key: String,
+        revision: u64,
+        limit: u64,
+        until: u64,
+        reason: String,
+    },
+    Correction {
+        key: String,
+        revision: u64,
+        ticket: String,
+        assignee: String,
+    },
+    CloseUnsent {
+        key: String,
+        revision: u64,
+        reason: String,
     },
     Inspect {
         key: String,
@@ -185,6 +245,16 @@ impl Ledger {
         true
     }
 
+    fn stop_for(&mut self, a: &Authority<'_>, reason: &str) {
+        self.stops
+            .entry(a.request_id.to_owned())
+            .or_insert_with(|| {
+                json!({"revision":1,"reason":reason,
+            "actor":a.principal,"at":a.now_ms,"role":a.permission})
+            });
+        self.stop(a.request_id);
+    }
+
     fn stop(&mut self, request: &str) {
         self.stopped.insert(request.to_owned());
         let closing: Vec<_> = self
@@ -201,10 +271,40 @@ impl Ledger {
     }
 
     fn execute(&mut self, a: &Authority<'_>, cmd: Command) -> Result<Value> {
+        if matches!(
+            &cmd,
+            Command::Reserve { .. }
+                | Command::Renew { .. }
+                | Command::Confirm { .. }
+                | Command::Release { .. }
+                | Command::ReverseHold { .. }
+                | Command::Plan { .. }
+                | Command::Approve { .. }
+                | Command::Permit { .. }
+                | Command::Dispatch { .. }
+                | Command::ClosePermit { .. }
+        ) {
+            self.clear_to_act(a.request_id)?;
+            if self.child_receipts.contains_key(a.request_id) && !self.stopped(a.request_id) {
+                return Err(err("terminal", "子调用已结束"));
+            }
+            if self.stopped(a.request_id)
+                && matches!(
+                    &cmd,
+                    Command::Release { .. }
+                        | Command::ReverseHold { .. }
+                        | Command::Plan { .. }
+                        | Command::Permit { .. }
+                        | Command::Dispatch { .. }
+                )
+            {
+                ensure(self.can_unwind(a.request_id), "needs_reconciliation")?;
+            }
+        }
         match cmd {
             Command::Cancel => {
                 a.allow(Permission::Requester)?;
-                self.stop(a.request_id);
+                self.stop_for(a, "cancelled");
                 Ok(json!({"stopped":true}))
             }
             Command::Alias { key, alias } => {
@@ -221,6 +321,14 @@ impl Ledger {
             }
             Command::Plan { spec } => self.plan(a, spec),
             Command::Assessment => Ok(self.assess(a)),
+            Command::Delegations => self.delegations(a),
+            Command::Acknowledge { key, digest } => self.acknowledge(a, &key, &digest),
+            Command::Abort { reason } => {
+                a.allow(Permission::Worker)?;
+                identifier(&reason)?;
+                self.stop_for(a, &reason);
+                Ok(json!({"stopped":true}))
+            }
             Command::Reject {
                 key,
                 digest,
@@ -233,6 +341,43 @@ impl Ledger {
             Command::Dispatch { key, attempt } => self.dispatch(a, &key, attempt),
             Command::ClosePermit { key, attempt } => self.close_permit(a, &key, attempt),
             Command::Observe { key, evidence } => self.observe(a, &key, evidence),
+            Command::Audit { key } => self.audit(a, &key),
+            Command::Receive {
+                key,
+                target,
+                message_id,
+                evidence,
+            } => self.receive(a, &key, &target, &message_id, evidence),
+            Command::Consume {
+                key,
+                envelope,
+                revision,
+            } => self.consume(a, &key, &envelope, revision),
+            Command::Reconcile {
+                key,
+                revision,
+                ticket,
+                evidence,
+            } => self.reconcile(a, &key, revision, &ticket, evidence),
+            Command::Probe { key, revision } => self.probe(a, &key, revision),
+            Command::ExtendProbes {
+                key,
+                revision,
+                limit,
+                until,
+                reason,
+            } => self.extend_probes(a, &key, revision, limit, until, &reason),
+            Command::Correction {
+                key,
+                revision,
+                ticket,
+                assignee,
+            } => self.correction(a, &key, revision, &ticket, &assignee),
+            Command::CloseUnsent {
+                key,
+                revision,
+                reason,
+            } => self.close_unsent(a, &key, revision, &reason),
             Command::Inspect { key } => Ok(self.operation(a, &key)?.summary()),
             Command::Define { resource, capacity } => self.define(a, resource, capacity),
             Command::Reserve {
@@ -275,7 +420,11 @@ pub fn apply(
         .map_err(|_| err("invalid_params", "无法解析事务命令"))?;
     if matches!(
         &cmd,
-        Command::Inspect { .. } | Command::Hold { .. } | Command::Assessment
+        Command::Inspect { .. }
+            | Command::Hold { .. }
+            | Command::Assessment
+            | Command::Delegations
+            | Command::Audit { .. }
     ) {
         return ledger.execute(a, cmd);
     }
@@ -291,6 +440,7 @@ pub fn apply(
     let mut saved = result.clone();
     if let Some(object) = saved.as_object_mut() {
         object.remove("dispatch");
+        object.remove("probe");
     }
     ledger.commands.insert(
         key,
@@ -303,13 +453,49 @@ pub fn apply(
     Ok(result)
 }
 
+/// Read the original intent only after authenticating access to this exact
+/// request. This internal view can contain business payloads. Do not send it
+/// to API callers in lieu of the redacted assessment.
+pub fn planned(state: &Value, request_id: &str, key: &str) -> Result<Value> {
+    identifier(request_id)?;
+    identifier(key)?;
+    let ledger = Ledger::read(state)?;
+    ledger.planned(request_id, key)
+}
+
+pub fn is_stopped(state: &Value, request_id: &str) -> Result<bool> {
+    identifier(request_id)?;
+    Ok(Ledger::read(state)?.stopped(request_id))
+}
+
+/// A trusted adapter receiving a callback after the request has already
+/// reached a terminal state must adjudicate it without issuing another
+/// execution lease. This touches evidence only. The original result is final.
+pub fn late_receipt(
+    state: &mut Value,
+    a: &Authority<'_>,
+    key: &str,
+    envelope: &str,
+    revision: u64,
+) -> Result<Value> {
+    a.allow(Permission::Observer)?;
+    let mut ledger = Ledger::read(state)?;
+    let proof = ledger.consume_checked(a, key, envelope, revision)?;
+    ledger.write(state)?;
+    Ok(proof)
+}
+
 /// Called inside admission of a new child, before admitting any child action.
 pub fn link_child(state: &mut Value, parent: &str, child: &str) -> Result<()> {
     identifier(parent)?;
     identifier(child)?;
     let mut ledger = Ledger::read(state)?;
     ensure(
-        parent != child && !ledger.stopped(parent) && !ledger.stopped(child),
+        parent != child
+            && !ledger.stopped(parent)
+            && !ledger.stopped(child)
+            && !ledger.child_receipts.contains_key(parent)
+            && !ledger.remote.contains_key(child),
         "blocked",
     )?;
     if let Some(owner) = ledger.parents.get(child) {
@@ -321,6 +507,15 @@ pub fn link_child(state: &mut Value, parent: &str, child: &str) -> Result<()> {
             && !ledger.holds.values().any(|hold| hold.owner == child),
         "blocked",
     )?;
+    ledger.clear_to_act(parent)?;
+    let mut ancestor = parent;
+    for depth in 0..64 {
+        let Some(next) = ledger.parents.get(ancestor) else {
+            break;
+        };
+        ensure(depth < 63 && next != child, "blocked")?;
+        ancestor = next;
+    }
     ledger.parents.insert(child.into(), parent.into());
     ledger.write(state)
 }
@@ -343,7 +538,7 @@ pub fn can_finish(state: &Value, request_id: &str, status: &str) -> Result<bool>
     )?;
     let ledger = Ledger::read(state)?;
     let success = status == "completed";
-    if success && ledger.stopped(request_id) {
+    if ledger.clear_to_act(request_id).is_err() || (success && ledger.stopped(request_id)) {
         return Ok(false);
     }
     let mut ids = BTreeSet::from([request_id]);
@@ -359,7 +554,10 @@ pub fn can_finish(state: &Value, request_id: &str, status: &str) -> Result<bool>
         }
     }
     for id in ids {
-        if !ledger.operations_settled(id, success) || !ledger.holds_settled(id, success) {
+        if !ledger.acknowledged(id, success)
+            || !ledger.operations_settled(id, success)
+            || !ledger.holds_settled(id, success)
+        {
             return Ok(false);
         }
     }
