@@ -38,7 +38,8 @@ use axum::{
     },
     routing::{get, post},
 };
-use devdesk_domain::{Error, HARNESS_PROVIDERS, err};
+use devdesk_core::domain_protocol::{Capabilities, CapabilityDiscovery};
+use devdesk_domain::{Error, HARNESS_PROVIDERS, ImprovementAsset, ImprovementCapability, err};
 use futures_util::{StreamExt, stream};
 use serde_json::{Value, json};
 use std::{
@@ -845,6 +846,14 @@ async fn integration_oauth_callback(
             .into_response(),
     }
 }
+fn add_capability_details(catalog: &mut Value, discovery: CapabilityDiscovery) {
+    catalog["discovery"] = json!(discovery);
+    catalog["agent_improvement"] = json!(ImprovementCapability {
+        schema_version: ImprovementCapability::SCHEMA_VERSION,
+        targets: ImprovementAsset::SUPPORTED.to_vec(),
+    });
+}
+
 async fn capabilities(
     State(app): State<Arc<App>>,
     Query(query): Query<HashMap<String, String>>,
@@ -860,7 +869,6 @@ async fn capabilities(
         (current.clone(), app.lifecycle.snapshot())
     };
     let providers: Vec<&str> = HARNESS_PROVIDERS.iter().map(|p| p.as_str()).collect();
-    use devdesk_core::domain_protocol::Capabilities;
     let (domain, discovery) = if query.get("detail").is_some_and(|detail| detail == "1") {
         let (catalog, discovery) = Capabilities::current_with_discovery();
         (catalog, Some(discovery))
@@ -869,7 +877,7 @@ async fn capabilities(
     };
     let mut body = json!({"version":env!("CARGO_PKG_VERSION"),"protocol_version":1,"setup_required":workspace.is_none(),"lifecycle":lifecycle,"domain_protocol":domain.domain_protocol,"package_format":domain.package_format,"platform_handlers":domain.platform_handlers,"core_inputs":domain.core_inputs,"extensions":domain.extensions,"rpc":domain.rpc,"worker":devdesk_adapters::domain_packages::worker_limits(),"project_selection":"frontend","storage_layout":"global-and-project-databases","execution_mode":"live","live":"requires_registered_runtime_and_credentials","conversations":{"providers":providers,"managed_linux_workers":true,"engineering_run_contract":true},"platform":{"linux":"runtime_verified_by_reports","macos":"runtime_verified_by_reports"},"runtime":{"os":std::env::consts::OS,"arch":std::env::consts::ARCH},"harness":{"providers":providers,"capabilities":["structured-output","cancel","poll"]},"sandbox":{"provider":"docker","capabilities":["managed-container","resource-cleanup"]}});
     if let Some(discovery) = discovery {
-        body["discovery"] = json!(discovery);
+        add_capability_details(&mut body, discovery);
     }
     Json(body).into_response()
 }
@@ -1145,17 +1153,15 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         match options {
             [action] if action == "--print" => {
                 devdesk_adapters::register_core_extensions();
-                let mut catalog =
-                    serde_json::to_value(devdesk_core::domain_protocol::Capabilities::current())?;
+                let mut catalog = serde_json::to_value(Capabilities::current())?;
                 catalog["host_version"] = json!(env!("CARGO_PKG_VERSION"));
                 println!("{}", serde_json::to_string_pretty(&catalog)?);
             }
             [action] if action == "--describe" => {
                 devdesk_adapters::register_core_extensions();
-                let (capabilities, discovery) =
-                    devdesk_core::domain_protocol::Capabilities::current_with_discovery();
+                let (capabilities, discovery) = Capabilities::current_with_discovery();
                 let mut catalog = serde_json::to_value(capabilities)?;
-                catalog["discovery"] = serde_json::to_value(discovery)?;
+                add_capability_details(&mut catalog, discovery);
                 println!("{}", serde_json::to_string_pretty(&catalog)?);
             }
             _ => return Err("Usage: devdesk-host capabilities --print|--describe".into()),
