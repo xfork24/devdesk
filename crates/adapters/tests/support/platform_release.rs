@@ -346,8 +346,12 @@ fn probe(original: bool) -> Value {
 }
 
 fn evaluated(over_budget: bool) -> Trial {
-    let mut t = Trial::new();
+    let t = Trial::new();
     t.assess("platform");
+    evaluate_delivery(t, over_budget)
+}
+
+fn evaluate_delivery(mut t: Trial, over_budget: bool) -> Trial {
     let delivery = t.advance("awaiting_release");
     let data = &delivery["data"];
     assert_eq!(data["proposal_output"]["agent_revision_id"], MANAGER);
@@ -409,7 +413,36 @@ fn v09_budget_stop_and_foreign_ack_leave_authority_unspent() {
 
 #[test]
 fn v08_v16_one_request_to_review_adoption_rerun_acknowledgement_and_restore() {
-    let mut t = evaluated(false);
+    verify_release_cycle(evaluated(false));
+}
+
+#[test]
+fn rsi_auto_plan_settles_planner_and_reaches_feedback_in_the_original_request() {
+    let t = automatic_delivery();
+    let delivered = t.advance("awaiting_release");
+    let d = &delivered["data"];
+    let entry = &d["allocations"][1];
+    assert_eq!(
+        entry["root_instance_id"],
+        d["delivery_planning"]["instance_id"]
+    );
+    assert_eq!(entry["state"], "settled");
+    assert!(!entry["turns"].as_array().unwrap().is_empty());
+    assert_eq!(
+        entry["turns"].as_array().unwrap().len(),
+        entry["observations"].as_array().unwrap().len()
+    );
+    assert!(
+        entry["observations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|o| o["finished_at"].is_u64())
+    );
+    verify_release_cycle(evaluate_delivery(t.restart(), false));
+}
+
+fn verify_release_cycle(mut t: Trial) {
     let approved = t.advance("awaiting_release");
     let data = &approved["data"];
     assert_eq!(data["evaluation_report"]["decision"], "eligible");
@@ -485,8 +518,7 @@ fn v08_v16_one_request_to_review_adoption_rerun_acknowledgement_and_restore() {
     assert!(t.send("claim", Value::Null).is_err());
 }
 
-#[test]
-fn rsi_auto_plan_survives_restart_and_uses_the_registered_delivery_once() {
+fn automatic_delivery() -> Trial {
     let mut t = Trial::with_mode("agent_auto");
     t.assess("platform");
     t.advance("delivering");
@@ -554,6 +586,18 @@ fn rsi_auto_plan_survives_restart_and_uses_the_registered_delivery_once() {
         1
     );
 
+    t
+}
+
+#[test]
+fn rsi_auto_plan_survives_restart_and_uses_the_registered_delivery_once() {
+    let t = automatic_delivery();
+    let original = t.read();
+    let data = &original["data"];
+    let state = t.engine.store.snapshot().unwrap();
+    let instance = state
+        .configuration(data["delivery_execution_id"].as_str().unwrap())
+        .unwrap();
     // A change of project defaults after admission must not replace
     // the active driver, its grant or the registered work.
     let mut policy = data["policy"].clone();
