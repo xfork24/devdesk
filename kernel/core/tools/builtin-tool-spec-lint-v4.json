@@ -1,0 +1,131 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-spec-lint",
+  "revision": 4,
+  "name": "Validate Specification",
+  "scope": "global",
+  "data": {
+    "qualified_name": "spec.lint",
+    "description": "按规格检查一份交付物或规格本身是否满足格式与完整性要求，返回逐条诊断，不修改内容。签署稿交付的 value 可用可选简写：仅布尔 true 的 \"$reviewed_draft\":true 与准许追加的 coverage/resolutions/complete/open（不与原文同传，平台展开后按原规则检查）；完整全文（不带标记）照常校验，拒绝形态（同传、取值错误、无稿、端口不符）返回含键名与调用示例的可行动报错。delivery_ref 只选择交付类型，不指向特定 draft 修订。",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "description": "当前端口的完整草稿。对象直接传对象，文本直接传字符串，不包装为 outputs 或 delivery。完整全文（不含任何标记）照常按原规则校验。签署稿交付也可用可选简写：value 仅含布尔 true 的 \"$reviewed_draft\":true（引用本步骤已复核 draft），或在该键之外仅追加准许追加字段 coverage/resolutions/complete/open；简写不与原文同传，平台从已复核 draft 逐字复制原字段、展开后按原规则检查展开稿。拒绝形态（标记与原文同传、取值错误、无稿可引、端口不符、覆盖已复核字段）会被拒绝并返回含确切键名与调用示例的可行动报错。delivery_ref 只选择交付类型，不指向特定 draft 修订。"
+        },
+        "delivery_ref": {
+          "type": "string",
+          "description": "完整的冻结 Delivery 类型修订（含冒号与版本号）；只选择交付类型，不指向特定 draft 修订。"
+        },
+        "delivery": {
+          "type": "object"
+        },
+        "specification": {
+          "type": "object"
+        },
+        "edits": {
+          "type": "array",
+          "minItems": 1,
+          "description": "对已保存草稿的局部修改，按顺序执行，有一条不成立则全部不保存。还没有草稿时从空对象开始。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "pattern": "^/",
+                "description": "JSON 指针，例如 /contract/facts/0。键名里的 / 写成 ~1。数组写现有长度为在末尾追加。"
+              },
+              "value": {
+                "description": "写入该处的完整值，直接传对象、数组或文本。与 remove 二选一。"
+              },
+              "remove": {
+                "const": true,
+                "description": "删除该处。与 value 二选一。"
+              }
+            }
+          }
+        },
+        "port": {
+          "type": "string",
+          "minLength": 1,
+          "description": "本步骤文本输出端口，多端口共用交付类型时必填"
+        },
+        "text_edit": {
+          "type": "object",
+          "required": [
+            "action"
+          ],
+          "additionalProperties": false,
+          "description": "分段写文本。read 查询正文及 draft_revision。append 追加 text，replace 替换字符区间 [start,end)。写操作传 revision，空稿为 0。最终只提交完整校验通过的最后一版引用。",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "read",
+                "append",
+                "replace"
+              ]
+            },
+            "text": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "start": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "end": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "value",
+            "delivery_ref"
+          ]
+        },
+        {
+          "required": [
+            "value",
+            "delivery"
+          ]
+        },
+        {
+          "required": [
+            "value",
+            "specification"
+          ]
+        },
+        {
+          "required": [
+            "edits",
+            "delivery_ref"
+          ]
+        },
+        {
+          "required": [
+            "text_edit",
+            "delivery_ref"
+          ]
+        }
+      ],
+      "additionalProperties": false
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

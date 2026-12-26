@@ -5229,6 +5229,7 @@
       }
     ],
     "builtin-tool-spec-lint:3": [],
+    "builtin-tool-spec-lint:4": [],
     "builtin-tool-workflow-cancel:3": [],
     "builtin-tool-workflow-change-apply:5": [],
     "builtin-tool-workflow-change-preview:4": [],
@@ -5697,6 +5698,7 @@
     "builtin-tool-workflow-segment-dispatch:5": [],
     "builtin-tool-workflow-service:1": [],
     "builtin-tool-workflow-spec-lint:1": [],
+    "builtin-tool-workflow-spec-lint:2": [],
     "builtin-tool-workflow-start:4": [],
     "builtin-tool-workflow-step-accept:3": [],
     "builtin-tool-workflow-step-dispatch:3": [],

@@ -31,7 +31,7 @@
       "builtin-tool-agent-experience-read:1"
     ],
     "spec.lint.workflow_step": [
-      "builtin-tool-workflow-spec-lint:1"
+      "builtin-tool-workflow-spec-lint:2"
     ]
   },
   "role_agent_bindings": {
