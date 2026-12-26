@@ -25,3 +25,12 @@ CREATE TABLE IF NOT EXISTS runtime_events (
  PRIMARY KEY(scope,cursor),
  UNIQUE(scope,request_id,revision)
 );
+-- The checkpoint carries the authoritative wake time. The nullable due column
+-- is an index projection. A missed projection must be repairable in batches.
+CREATE INDEX IF NOT EXISTS runtime_missing_wake ON runtime_record(scope,key)
+ WHERE kind='request' AND due IS NULL AND body->>'scheduled_for' IS NOT NULL
+ AND body->>'status' IN ('running','queued');
+CREATE INDEX IF NOT EXISTS runtime_running ON runtime_record(scope,due)
+ WHERE kind='request' AND body->>'status'='running';
+CREATE INDEX IF NOT EXISTS runtime_active ON runtime_record(scope)
+ WHERE kind='request' AND body->>'status' NOT IN ('cancelled','completed','failed');

@@ -105,13 +105,65 @@ impl Tx<'_> {
     pub fn count(&mut self, kind: &str) -> Outcome<i64> {
         Ok(self.db.query_one("SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind=$2 AND due IS NOT NULL",&[&self.scope,&kind]).map_err(error)?.get(0))
     }
+    pub fn health(&mut self) -> Outcome<Value> {
+        self.db.query_one(
+            "SELECT jsonb_build_object(
+             'queued',count(*) FILTER (WHERE kind='request' AND body->>'status'='queued'),
+             'running',count(*) FILTER (WHERE kind='request' AND body->>'status'='running'),
+             'expired',count(*) FILTER (WHERE kind='request' AND body->>'status'='running' AND (body->>'until')::bigint <= $2),
+             'blocked',count(*) FILTER (WHERE kind='request' AND body->>'status'='blocked'),
+             'pending_archive',count(*) FILTER (WHERE kind='archive' AND due IS NOT NULL),
+             'oldest_archive_ms',COALESCE($2-min(due) FILTER (WHERE kind='archive' AND due <= $2),0),
+             'gc',count(*) FILTER (WHERE kind='object.gc' AND due IS NOT NULL))
+             FROM runtime_record WHERE scope=$1 AND (due IS NOT NULL OR (kind='request' AND body->>'status'='blocked'))",
+            &[&self.scope, &(self.now as i64)]
+        ).map_err(error).map(|r| r.get(0))
+    }
+    pub fn active_requests(&mut self) -> Outcome<i64> {
+        self.db
+            .query_one(
+                "SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind='request'
+          AND body->>'status' NOT IN ('cancelled','completed','failed')",
+                &[&self.scope],
+            )
+            .map_err(error)
+            .map(|r| r.get(0))
+    }
+    /// Repair the index only; never synthesize a wake for a suspended request.
+    /// Only a trusted runtime checkpoint contains scheduled_for.
+    pub fn repair_ready(&mut self) -> Outcome<()> {
+        self.db
+            .execute(
+                "WITH missing AS (
+          SELECT key, (body->>'scheduled_for')::bigint expected FROM runtime_record
+          WHERE scope=$1 AND kind='request' AND due IS NULL AND body->>'scheduled_for' IS NOT NULL
+          AND body->>'status' IN ('running','queued') ORDER BY key LIMIT 32)
+          UPDATE runtime_record r SET due=m.expected FROM missing m
+          WHERE r.scope=$1 AND r.kind='request' AND r.key=m.key AND r.due IS NULL",
+                &[&self.scope],
+            )
+            .map_err(error)?;
+        Ok(())
+    }
+    pub fn has_slot(&mut self, maximum: i64) -> Outcome<bool> {
+        self.db
+            .query_one(
+                "SELECT count(*) < $3 FROM runtime_record WHERE scope=$1 AND kind='request'
+            AND body->>'status'='running' AND (body->>'until')::bigint>$2",
+                &[&self.scope, &(self.now as i64), &maximum],
+            )
+            .map_err(error)
+            .map(|r| r.get(0))
+    }
     // Filter before LIMIT so incompatible pools cannot starve each other.
     pub fn claimable(&mut self, releases: Option<&[String]>) -> Outcome<Option<Value>> {
         Ok(self
             .db
             .query_opt(
                 "SELECT body FROM runtime_record WHERE scope=$1 AND kind='request'
-             AND due <= $2 AND ($3::text[] IS NULL OR body->>'release_id' = ANY($3))
+             AND due <= $2 AND (body->>'status'='queued'
+                   OR (body->>'status'='running' AND (body->>'until')::bigint<=$2))
+             AND ($3::text[] IS NULL OR body->>'release_id' = ANY($3))
              ORDER BY due,key LIMIT 1",
                 &[&self.scope, &(self.now as i64), &releases],
             )
@@ -150,6 +202,23 @@ impl Tx<'_> {
     /// watermark. Return one visible event per SDK page, since the published
     /// iterator exposes the page cursor with each individual delivery.
     pub fn feed(&mut self, after: i64, owner: Option<&str>) -> Outcome<(i64, Option<Value>)> {
+        // Keep the public cursor JS-safe. A verified offline rotation always
+        // appends one retained generation. Never accept an old numeric offset
+        // as the same location in a newly activated database.
+        const STRIDE: i64 = 1 << 36;
+        let row = self.db.query_one(
+            "SELECT cursor, (SELECT count(*) FROM runtime_record WHERE kind='retired_generation' AND scope=$1)
+             FROM runtime_authority WHERE scope=$1", &[&self.scope]).map_err(error)?;
+        let last: i64 = row.get(0);
+        let generation: i64 = row.get(1);
+        if generation >= (1 << 17) || last >= STRIDE {
+            return Err("cursor_capacity".into());
+        }
+        if after < 0 || (after != 0 && after / STRIDE != generation) || after % STRIDE > last {
+            return Err("resync_required".into());
+        }
+        let offset = generation * STRIDE;
+        let after = after % STRIDE;
         let mut next = after;
         for row in self
             .db
@@ -163,10 +232,10 @@ impl Tx<'_> {
         {
             next = row.get(0);
             if let Some(item) = row.get(1) {
-                return Ok((next, Some(item)));
+                return Ok((offset + next, Some(item)));
             }
         }
-        Ok((next, None))
+        Ok((offset + next, None))
     }
 }
 
@@ -199,7 +268,7 @@ impl Objects {
             credentials,
         })
     }
-    fn call(&self, key: &str, put: Option<&[u8]>) -> Outcome<Vec<u8>> {
+    fn call(&self, key: &str, put: Option<&[u8]>, delete: bool) -> Outcome<Vec<u8>> {
         use std::io::Write;
         if key.len() != 64 || !key.bytes().all(|x| x.is_ascii_hexdigit()) {
             return Err("invalid_digest".into());
@@ -223,7 +292,9 @@ impl Objects {
         std::io::Seek::rewind(&mut config).map_err(|_| "object_io")?;
         cmd.stdin(config).arg("--globoff");
         let mut file = tempfile::NamedTempFile::new().map_err(|_| "object_io")?;
-        if let Some(data) = put {
+        if delete {
+            cmd.args(["--request", "DELETE"]);
+        } else if let Some(data) = put {
             file.write_all(data).map_err(|_| "object_io")?;
             cmd.args(["--header", "If-None-Match: *", "--upload-file"])
                 .arg(file.path());
@@ -238,21 +309,25 @@ impl Objects {
             Err("object_unavailable".into())
         }
     }
-    pub fn put(&self, data: &[u8]) -> Outcome<String> {
+    /// The address identifies the exact generation; the digest verifies its contents.
+    pub fn seal(&self, address: &str, data: &[u8]) -> Outcome<()> {
         let digest = devdesk_domain::MaterialRef::digest(data);
         if data.len() > 67108864 {
             return Err("object_limit".into());
         }
         // Conditional PUT may fail on replay or the acknowledgement can be
         // lost. Only a verified read of the exact object proves success.
-        let attempt = self.call(&digest, Some(data));
-        if let Err(read) = self.get(&digest) {
+        let attempt = self.call(address, Some(data), false);
+        if let Err(read) = self.read(address, &digest) {
             return Err(attempt.err().unwrap_or(read));
         }
-        Ok(digest)
+        Ok(())
     }
-    pub fn get(&self, key: &str) -> Outcome<Vec<u8>> {
-        let data = self.call(key, None)?;
+    pub fn delete_generation(&self, address: &str) -> Outcome<()> {
+        self.call(address, None, true).map(|_| ())
+    }
+    pub fn read(&self, address: &str, key: &str) -> Outcome<Vec<u8>> {
+        let data = self.call(address, None, false)?;
         if devdesk_domain::MaterialRef::digest(&data) != key {
             return Err("object_corrupt".into());
         }

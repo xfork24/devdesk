@@ -1,0 +1,166 @@
+//! A PUT is provisional until its exact generation is pinned by the caller's
+//! reference commit. Pinned content may still back a checkpoint, backup or
+//! compensator, so this collector only reclaims never-published generations.
+use super::*;
+
+const RESERVATION_MS: u64 = 300_000;
+const RETRY_MS: u64 = 90_000;
+
+pub(super) struct Stage {
+    pub(super) digest: String,
+    physical: String,
+}
+
+impl Stage {
+    fn reserve(t: &mut Tx, digest: String) -> Outcome<Self> {
+        let current = t.get("object", &digest)?;
+        let physical = match current["state"].as_str() {
+            Some("reserved" | "pinned") => text(&current, "physical")?.to_owned(),
+            Some("retired") | None if current["state"] == "retired" || current.is_null() => {
+                hash(&("generation/v1", &digest, id()))
+            }
+            _ => return Err("invalid_object_generation".into()),
+        };
+        if current["state"] != "pinned" {
+            let until = t.now + RESERVATION_MS;
+            t.put(
+                "object",
+                &digest,
+                &json!({"digest":digest, "physical":physical,
+                    "state":"reserved", "until":until}),
+                Some(until),
+            )?;
+        }
+        Ok(Self { digest, physical })
+    }
+
+    pub(super) fn pin(&self, t: &mut Tx) -> Outcome<()> {
+        let mut o = t.get("object", &self.digest)?;
+        checked(o["physical"] == self.physical, "stale_object_generation")?;
+        if o["state"] == "pinned" {
+            return Ok(());
+        }
+        checked(
+            o["state"] == "reserved" && o["until"].as_u64().is_some_and(|u| u > t.now),
+            "stale_object_generation",
+        )?;
+        o["state"] = json!("pinned");
+        o["pinned_at"] = json!(t.now);
+        t.put("object", &self.digest, &o, None)
+    }
+}
+
+impl Cluster {
+    pub(super) fn stage(&self, bytes: &[u8]) -> Outcome<Stage> {
+        let digest = devdesk_domain::MaterialRef::digest(bytes);
+        let stage = self.db.write(|t| Stage::reserve(t, digest))?;
+        self.objects.seal(&stage.physical, bytes)?;
+        if let Some(mirror) = &self.mirror {
+            mirror.seal(&stage.physical, bytes)?;
+        }
+        Ok(stage)
+    }
+
+    pub(super) fn read_object(&self, digest: &str) -> Outcome<Vec<u8>> {
+        let v = self.db.write(|t| t.get("object", digest))?;
+        // Legacy archives live under the digest itself and are never swept.
+        let address = if v["state"] == "pinned" {
+            text(&v, "physical")?
+        } else {
+            digest
+        };
+        self.objects
+            .read(address, digest)
+            .or_else(|err| self.mirror.as_ref().ok_or(err)?.read(address, digest))
+    }
+
+    fn retire(t: &mut Tx) -> Outcome<()> {
+        for mut obj in t.ready("object")? {
+            checked(
+                obj["state"] == "reserved" && obj["until"].as_u64().is_some_and(|u| u <= t.now),
+                "bad_reservation",
+            )?;
+            obj["state"] = json!("retired");
+            obj["retired_at"] = json!(t.now);
+            t.put("object", text(&obj, "digest")?, &obj, None)?;
+            t.put("object.gc", text(&obj, "physical")?, &obj, Some(t.now))?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn collect(&self) -> Outcome<()> {
+        let batch = self.db.write(|t| {
+            Self::retire(t)?;
+            let mut jobs = t.ready("object.gc")?;
+            jobs.truncate(4);
+            for job in &mut jobs {
+                job["attempt"] = json!(id());
+                t.put(
+                    "object.gc",
+                    text(job, "physical")?,
+                    job,
+                    Some(t.now + RETRY_MS),
+                )?;
+            }
+            Ok(jobs)
+        })?;
+        for mut job in batch {
+            let physical = text(&job, "physical")?.to_owned();
+            checked(
+                job["state"] == "retired" && job["digest"] != physical,
+                "invalid_gc_job",
+            )?;
+            self.objects.delete_generation(&physical)?;
+            if let Some(mirror) = &self.mirror {
+                mirror.delete_generation(&physical)?;
+            }
+            self.db.write(|t| {
+                let current = t.get("object.gc", &physical)?;
+                if job["attempt"] == current["attempt"] {
+                    job["state"] = json!("deleted");
+                    job["deleted_at"] = json!(t.now);
+                    t.put("object.gc", &physical, &job, None)?;
+                }
+                Ok(())
+            })?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+pub(super) fn exercise_gc(c: &Cluster) {
+    let raw = b"provisional";
+    let old = c.stage(raw).unwrap();
+    // A valid reservation and a committed reference both block reclamation.
+    let live = c.stage(b"committed").unwrap();
+    c.db.write(|t| {
+        live.pin(t)?;
+        Cluster::retire(t)?;
+        assert_eq!(t.get("object", &live.digest)?["state"], "pinned");
+        assert_eq!(t.get("object", &old.digest)?["state"], "reserved");
+        let mut row = t.get("object", &old.digest)?;
+        row["until"] = json!(t.now);
+        t.put("object", &old.digest, &row, Some(t.now))?;
+        Cluster::retire(t)
+    })
+    .unwrap();
+    assert_eq!(
+        c.db.write(|t| old.pin(t)).unwrap_err(),
+        "stale_object_generation"
+    );
+    // Upload the same bytes before the physical DELETE. It must address
+    // a different object, even if a delayed old deletion is delivered twice.
+    let new = c.stage(raw).unwrap();
+    assert_ne!(old.physical, new.physical);
+    c.db.write(|t| new.pin(t)).unwrap();
+    c.collect().unwrap();
+    assert!(c.objects.read(&old.physical, &old.digest).is_err());
+    assert_eq!(
+        c.db.write(|t| old.pin(t)).unwrap_err(),
+        "stale_object_generation"
+    );
+    c.objects.delete_generation(&old.physical).unwrap();
+    assert_eq!(c.read_object(&new.digest).unwrap(), raw);
+    assert_eq!(c.read_object(&live.digest).unwrap(), b"committed");
+}

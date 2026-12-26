@@ -7,6 +7,9 @@ import tempfile
 import time
 import uuid
 from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 from domain_runtime import ROOT, infrastructure
 from runtime_pool import Pool, post
@@ -36,10 +39,17 @@ def db(name, *options, data=b""):
     )
 
 
-def copy_archive(src, dst, scope, digest):
+def copy_archive(src, dst, scope, digest, authority):
+    physical = db(
+        authority,
+        "-c",
+        f"SELECT body->>'physical' FROM runtime_record WHERE scope='{scope}' AND kind='object' AND key='{digest}' AND body->>'state'='pinned'",
+    )
+    assert len(physical) == 64
+
     def transfer(settings, put=None):
         config = f'user = "{settings["access"]}:{settings["secret"]}"'
-        url = f"{settings['bucket']}/{scope}/{digest}"
+        url = f"{settings['bucket']}/{scope}/{physical}"
         command = [
             "curl",
             "-q",
@@ -63,6 +73,43 @@ def copy_archive(src, dst, scope, digest):
         path.write_bytes(body)
         transfer(dst, path)
     assert body == transfer(dst)
+
+
+def feed(pool, cursor):
+    url = pool.url + "/service/feed?" + urlencode(dict(pool.scope, cursor=cursor))
+    req = Request(url, headers={"Authorization": "Bearer " + pool.tokens["requester"]})
+    with urlopen(req, timeout=5) as response:
+        return json.load(response)
+
+
+def reject_cursor(pool, previous):
+    try:
+        feed(pool, previous)
+    except HTTPError as exc:
+        assert b"resync_required" in exc.read()
+    else:
+        raise AssertionError("stale feed cursor accepted")
+    current = feed(pool, 0)
+    assert current["next_cursor"] > previous
+    assert feed(pool, current["next_cursor"])["items"]
+    return current["next_cursor"]
+
+
+def dump(name):
+    return subprocess.check_output(
+        [
+            "docker",
+            "exec",
+            name,
+            "pg_dump",
+            "-U",
+            "postgres",
+            "--clean",
+            "--if-exists",
+            "--no-owner",
+            "postgres",
+        ]
+    )
 
 
 def switch_writer(authority, scope, current, target, watermark, witness):
@@ -114,6 +161,7 @@ def cold_copy(args):
             rid = receipt["request_id"]
             pool.wait(rid, "completed")
             archive = pool.archive(rid)
+            initial_cursor = feed(pool, 0)["next_cursor"]
             before = time.monotonic()
             db(old, "-c", "UPDATE runtime_authority SET enabled=false")
             scope, marker = db(
@@ -127,21 +175,8 @@ def cold_copy(args):
                 "SELECT body->>'sha256' FROM runtime_record WHERE kind='archive'",
             )
             assert len(digest) == 64
-            copy_archive(source, replica, scope, digest)
-            snapshot = subprocess.check_output(
-                [
-                    "docker",
-                    "exec",
-                    old,
-                    "pg_dump",
-                    "-U",
-                    "postgres",
-                    "--clean",
-                    "--if-exists",
-                    "--no-owner",
-                    "postgres",
-                ]
-            )
+            copy_archive(source, replica, scope, digest, old)
+            snapshot = dump(old)
             generation = uuid.uuid4().hex
             previous = pool.cfg["generation"]
 
@@ -171,6 +206,7 @@ def cold_copy(args):
             pool.start("runtime")
             assert pool.rpc("submit", **params) == receipt
             assert pool.archive(rid) == archive
+            recovered_cursor = reject_cursor(pool, initial_cursor)
             next_id = pool.rpc(
                 "submit", input={"title": "after"}, request_key=uuid.uuid4().hex
             )["request_id"]
@@ -187,27 +223,15 @@ def cold_copy(args):
                 "-c",
                 f"SELECT body->>'sha256' FROM runtime_record WHERE kind='archive' AND key='{next_id}'",
             )
-            copy_archive(replica, source, scope, second_digest)
-            newer = subprocess.check_output(
-                [
-                    "docker",
-                    "exec",
-                    new,
-                    "pg_dump",
-                    "-U",
-                    "postgres",
-                    "--clean",
-                    "--if-exists",
-                    "--no-owner",
-                    "postgres",
-                ]
-            )
+            copy_archive(replica, source, scope, second_digest, new)
+            newer = dump(new)
             db(old, "-1", "-f", "-", data=newer)
             final = uuid.uuid4().hex
             assert switch_writer(old, scope, generation, final, after, second) == final
             pool.cfg.update(source, generation=final)
             pool.start("control")
             pool.start("runtime")
+            reject_cursor(pool, recovered_cursor)
             assert pool.archive(next_id) == next_archive
             assert pool.archive(rid) == archive
             assert pool.rpc("submit", **params) == receipt
@@ -219,6 +243,7 @@ def cold_copy(args):
                 "request_id": rid,
                 "next_request": next_id,
                 "old_fenced": True,
+                "stale_feed_resynced": True,
                 "failback": True,
                 "reused_generation_rejected": True,
                 "missing_submission_blocked": True,
@@ -251,6 +276,16 @@ def transaction_copy(args):
                 )
             pool.cfg["transaction_only"] = True
             pool.start("control")
+            old_url = pool.url
+            base = dump(old)
+            queued = Scene(pool.url, pool.cfg)
+            queued.new()
+            withdrawn = Scene(pool.url, pool.cfg)
+            withdrawn.new()
+            withdrawn.claim()
+            revoked = uid()
+            withdrawn.approve("worker", withdrawn.specification(revoked, "charge"))
+            unused = withdrawn.command("worker", "permit", key=revoked)["attempt"]
             scene = Scene(pool.url, pool.cfg)
             scene.new()
             scene.claim()
@@ -274,6 +309,21 @@ def transaction_copy(args):
                 scene.command("observer", "assessment")["actions"][0]["state"]
                 == "reconcile"
             )
+            pool.rpc(
+                "access.revoke",
+                "admin",
+                principal="approver",
+                role="approver",
+                expected_epoch=1,
+                command_id=uid(),
+            )
+            withdrawn.command(
+                "worker",
+                "dispatch",
+                key=revoked,
+                attempt=unused,
+                expected_error="approval_revoked",
+            )
             # Stop all old writers. The independent target knows more than the local log.
             db(old, "-c", "UPDATE runtime_authority SET enabled=false")
             scope, marker = db(
@@ -283,19 +333,17 @@ def transaction_copy(args):
             assert len(proof) == 64 and target(ledger, debit)["status"] == "applied"
             old_generation = pool.cfg["generation"]
             generation = uid()
-            snapshot = subprocess.check_output(
-                [
-                    "docker",
-                    "exec",
-                    old,
-                    "pg_dump",
-                    "-U",
-                    "postgres",
-                    "--clean",
-                    "--if-exists",
-                    "--no-owner",
-                    "postgres",
-                ]
+            snapshot = dump(old)
+            # A backup made before the additional facts cannot be activated.
+            db(new, data=base)
+            db(new, "-c", "UPDATE runtime_authority SET enabled=false")
+            assert not switch_writer(
+                new, scope, old_generation, generation, marker, proof
+            )
+            db(new, data=snapshot)
+            db(new, "-c", "DELETE FROM runtime_record WHERE kind='access'")
+            assert not switch_writer(
+                new, scope, old_generation, generation, marker, proof
             )
             db(new, data=snapshot)
             db(
@@ -313,6 +361,22 @@ def transaction_copy(args):
             )
             pool.cfg.update(replica, generation=generation)
             pool.start("control")
+            withdrawn.command(
+                "worker",
+                "dispatch",
+                key=revoked,
+                attempt=unused,
+                expected_error="authority_closed",
+            )
+            withdrawn.url = pool.url
+            withdrawn.claim()
+            withdrawn.command(
+                "worker", "permit", key=revoked, expected_error="approval_revoked"
+            )
+            # The unrelated accepted request was never sent, and may still complete.
+            queued.url = pool.url
+            queued.claim()
+            queued.post("worker", {"op": "finish", "status": "completed"})
             scene.url = pool.url
             scene.command("worker", "permit", key=debit, expected_error="stale_lease")
             scene.claim()
@@ -322,11 +386,37 @@ def transaction_copy(args):
             scene.command("requester", "cancel")
             scene.claim("compensator")
             scene.observe(ledger, debit)
+            # The replacement principal has a new token and epoch, old tokens stay denied.
+            new_token = uid()
+            pool.cfg["tokens"][new_token] = {
+                "principal": "approver",
+                "role": "approver",
+                "auth_epoch": 2,
+            }
+            pool.start("control")
+            scene.url = pool.url
+            scene.tokens["approver"] = new_token
             scene.approve(
                 "compensator", scene.specification(refund, "refund", reverse=debit)
             )
             command = scene.send("compensator", refund)
             target(ledger, refund, command["payload"], "committed")
+            # The refund is in flight during switchback. No observation can
+            # enter through a retired authority, even if the target is reachable.
+            scene.url = old_url
+            scene.command("observer", "assessment", expected_error="authority_closed")
+            db(new, "-c", "UPDATE runtime_authority SET enabled=false")
+            after = db(new, "-c", "SELECT cursor FROM runtime_authority")
+            second = db(new, "-v", f"scope={scope}", "-f", "/tmp/runtime/witness.sql")
+            final = uid()
+            assert not switch_writer(old, scope, old_generation, final, after, second)
+            db(old, "-1", "-f", "-", data=dump(new))
+            assert switch_writer(old, scope, generation, final, after, second) == final
+            scene.command("observer", "assessment", expected_error="authority_closed")
+            pool.cfg.update(source, generation=final)
+            pool.start("control")
+            scene.url = pool.url
+            scene.claim("compensator")
             scene.observe(ledger, refund)
             assert (
                 target(ledger, uid(), dict(order, action="release"))["status"]
@@ -347,6 +437,9 @@ def transaction_copy(args):
                 "target": net,
                 "missing_ledger_blocked": True,
                 "stale_lease_fenced": True,
+                "missing_revocation_blocked": True,
+                "queued_recovered": True,
+                "refund_after_failback": True,
                 "duplicate_debit_rejected": True,
             }
             print(result)

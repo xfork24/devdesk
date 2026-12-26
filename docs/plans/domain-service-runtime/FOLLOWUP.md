@@ -23,3 +23,7 @@
 - L2 从 `transactions` 声明操作。使用 `@devdesk/domain-sdk/transaction` 的 `transaction(name, facts)` 生成一步，单项传 key、payload、units、expires_at，独立批次传数组。原子批次用一个业务键、一个目标命令和一个原子回执。平台在执行前验证 target、currency、key_namespace、结果可补取、补偿及目标原子能力。跨库操作不可用同库原子声明伪装。独立批次每项有自己的事实与回执，全部满足后唤醒一次。原请求对已生效项负责补偿。
 - `transaction_targets` 由部署配置，每项上限在冻结计划时按整批累加。业务键由稳定命名空间和外部键派生，改变载荷、发布版本或请求号不会绕过。对重复命令、修订冲突、历史别名、防重窗口、预留、累计释放、终态差异、撤销、补偿和父子证明的验证见[事务验收](EFFECTS.md)。
 - T 使用打包服务、两个 Control、两个 Runtime、PG 与独立 SQLite 目标。先验证无权自拟计划、无审批不得许可，再用 RPC 审批、REST 派发。丢失扣款回执后换实例，直接重发遭拒，观察者核对后按原步骤交付。重复受理回原请求，另一个请求抢相同业务键失败，实际扣款一次。见 `t/binding.json`。首次构建误用主仓旧 SDK，后续显式设置 `DEVDESK_SDK=$PWD/sdk/domain`。另有 2 个声明准入与业务键测试通过，见 contract.log。实际目标必须兑现防重、查询、封口和原子性，配置本身不替代目标履约验证。
+
+## R2.2 调度与对象代次
+
+[调度记录](SCHEDULING.md)与 `../verification/sched/scheduler.json` 记录三项目共十二次领取、到达先后顺序、多源唤醒、补扫、租约过期、配额和对象删除竞争。已通过 S。
