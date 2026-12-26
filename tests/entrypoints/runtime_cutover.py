@@ -275,18 +275,25 @@ def transaction_copy(args):
                     check=True,
                 )
             pool.cfg["transaction_only"] = True
+            isolated_token = uid()
+            pool.cfg["tokens"][isolated_token] = {
+                "principal": "withdrawn_reviewer",
+                "role": "approver",
+            }
             pool.start("control")
             old_url = pool.url
             base = dump(old)
             queued = Scene(pool.url, pool.cfg)
             queued.new()
             withdrawn = Scene(pool.url, pool.cfg)
+            withdrawn.tokens["approver"] = isolated_token
             withdrawn.new()
             withdrawn.claim()
             revoked = uid()
             withdrawn.approve("worker", withdrawn.specification(revoked, "charge"))
             unused = withdrawn.command("worker", "permit", key=revoked)["attempt"]
             scene = Scene(pool.url, pool.cfg)
+            scene.tokens["approver"] = pool.tokens["approver"]
             scene.new()
             scene.claim()
             order = {"order": scene.prefix}
@@ -309,13 +316,19 @@ def transaction_copy(args):
                 scene.command("observer", "assessment")["actions"][0]["state"]
                 == "reconcile"
             )
-            pool.rpc(
-                "access.revoke",
+            scene.post(
                 "admin",
-                principal="approver",
-                role="approver",
-                expected_epoch=1,
-                command_id=uid(),
+                {
+                    "method": "service.access.revoke",
+                    "params": dict(
+                        pool.scope,
+                        principal="withdrawn_reviewer",
+                        role="approver",
+                        expected_epoch=1,
+                        command_id=uid(),
+                    ),
+                },
+                rpc=True,
             )
             withdrawn.command(
                 "worker",
@@ -389,7 +402,7 @@ def transaction_copy(args):
             # The replacement principal has a new token and epoch, old tokens stay denied.
             new_token = uid()
             pool.cfg["tokens"][new_token] = {
-                "principal": "approver",
+                "principal": "withdrawn_reviewer",
                 "role": "approver",
                 "auth_epoch": 2,
             }
@@ -403,8 +416,30 @@ def transaction_copy(args):
             target(ledger, refund, command["payload"], "committed")
             # The refund is in flight during switchback. No observation can
             # enter through a retired authority, even if the target is reachable.
+            # A different request key cannot acquire the same business key
+            # while the original refund obligation remains outstanding.
+            rival = Scene(pool.url, pool.cfg)
+            rival.new()
+            rival.claim()
+            rival.command(
+                "worker", "plan", spec=spec, expected_error="idempotency_conflict"
+            )
             scene.url = old_url
-            scene.command("observer", "assessment", expected_error="authority_closed")
+            delayed = {
+                "digest": scene.approved[refund],
+                "receipt": target(ledger, refund)["key"],
+                "units": 10000,
+                "attempt": 1,
+                "verdict": "applied",
+                "closed": True,
+            }
+            scene.command(
+                "observer",
+                "observe",
+                key=refund,
+                evidence=delayed,
+                expected_error="authority_closed",
+            )
             db(new, "-c", "UPDATE runtime_authority SET enabled=false")
             after = db(new, "-c", "SELECT cursor FROM runtime_authority")
             second = db(new, "-v", f"scope={scope}", "-f", "/tmp/runtime/witness.sql")

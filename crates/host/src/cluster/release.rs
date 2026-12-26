@@ -7,9 +7,10 @@ use std::collections::BTreeSet;
 
 pub(super) mod distribution;
 mod feedback;
-mod improvement;
+pub(super) mod improvement;
 pub(crate) use feedback::import;
 pub(super) use feedback::{observe, position_page};
+pub(super) mod migration;
 mod rollout;
 use rollout::{decision, drain, ready_node, retire};
 
@@ -93,6 +94,7 @@ fn stage(s: &mut Value, c: &Value) -> Result<Value> {
                 | "version"
                 | "protocol"
                 | "bindings"
+                | "verified"
                 | "improvement"
                 | "package_digest"
         )
@@ -166,7 +168,19 @@ pub(super) fn report(
                     .is_some_and(|target| target == protocol || target == protocol - 1)
         })
         .collect::<BTreeSet<_>>();
-    s["nodes"][node] = json!({"protocol":protocol,"prepared":prepared,"at_ms":now_ms});
+    let packages = prepared
+        .iter()
+        .map(|id| {
+            (
+                (*id).to_owned(),
+                s["manifests"][*id]["package_digest"].clone(),
+            )
+        })
+        .collect::<serde_json::Map<_, _>>();
+    s["nodes"][node] = json!({"protocol":protocol,"supports":[protocol.saturating_sub(1).max(1),protocol],"prepared":prepared,"packages":packages,"at_ms":now_ms});
+    if s["storage_protocol"] == 2 {
+        s["nodes"][node].as_object_mut().unwrap().remove("prepared");
+    }
     Ok(())
 }
 
@@ -177,6 +191,7 @@ pub(super) fn manage(s: &mut Value, c: &Value, now_ms: u64) -> Result<Value> {
         "promote" | "rollback" | "reject" => decision(s, c, now_ms),
         "drain" | "resume" => drain(s, c, now_ms),
         "retire" => retire(s, c),
+        "contract_storage" => rollout::contract_storage(s, c, now_ms),
         "raise_minimum" => rollout::raise_minimum(s, c, now_ms),
         "status" => Ok(rollout::status(s, now_ms)),
         _ => Err("unknown_release_operation".into()),

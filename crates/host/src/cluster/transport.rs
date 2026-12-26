@@ -122,19 +122,21 @@ pub(super) fn upload(c: &Cluster, a: &Value, method: &str, p: &Value) -> Outcome
     checked(snapshot["offset"] == snapshot["size"], "upload_incomplete")?;
     let mut data = Vec::new();
     for part in snapshot["parts"].as_array().ok_or("invalid_parts")? {
-        data.extend(c.objects.get(text(part, "sha256")?)?);
+        data.extend(c.read_object(text(part, "sha256")?)?);
     }
     checked(
         snapshot["size"] == data.len() && snapshot["sha256"] == MaterialRef::digest(&data),
         "digest_mismatch",
     )?;
-    let digest = c.objects.put(&data)?;
+    let stage = c.stage(&data)?;
+    let digest = &stage.digest;
     let file = hash(&(owner, &snapshot["name"], &digest, &snapshot["media_type"]));
     let reference = json!({"name":snapshot["name"],"filename":snapshot["name"],"media_type":snapshot["media_type"],"sha256":digest,"size":data.len(),"revision":1});
     c.authorized(a, |t| {
         let mut s = session(t, key, owner)?;
         if s["file_id"] != file {
             checked(s == snapshot, "stale")?;
+            stage.pin(t)?;
             t.put(
                 "upload",
                 &hash(&(owner, &file)),
@@ -189,10 +191,11 @@ async fn chunk(
             !data.is_empty() && data.len() as u64 == remaining.min(CHUNK as u64),
             "invalid_chunk_size",
         )?;
-        c.objects.put(&data)?;
+        let stage = c.stage(&data)?;
         c.authorized(actor, |t| {
             let mut s = session(t, key, owner)?;
             if !replay(&s, &part)? {
+                stage.pin(t)?;
                 s["parts"].as_array_mut().ok_or("invalid_parts")?.push(part);
                 s["offset"] = json!(offset + data.len() as u64);
                 t.put(SESSION, key, &s, None)?;
@@ -213,7 +216,7 @@ async fn file(State(c): State<Arc<Cluster>>, h: HeaderMap, Query(q): Query<Args>
             q.revision.is_some() && q.revision == meta["revision"].as_u64(),
             "stale",
         )?;
-        c.objects.get(text(&meta, "sha256")?)
+        c.read_object(text(&meta, "sha256")?)
     })
     .await
     .unwrap_or_else(|_| Err("request_failed".into()));

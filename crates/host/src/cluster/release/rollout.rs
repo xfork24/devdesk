@@ -4,15 +4,27 @@ use super::*;
 
 pub(super) fn ready_node(s: &Value, node: &str, id: &str, now: u64) -> bool {
     let n = &s["nodes"][node];
+    let package = &s["manifests"][id]["package_digest"];
     s["manifests"].get(id).is_some()
+        && s["manifests"][id]["bindings"]
+            .get("build")
+            .is_none_or(|b| *b == n["build_digest"])
+        && n["protocol"]
+            .as_u64()
+            .is_some_and(|p| p >= s["minimum_protocol"].as_u64().unwrap_or(1))
         && s["draining"][node] != true
         && n["at_ms"]
             .as_u64()
             .and_then(|at| now.checked_sub(at))
             .is_some_and(|age| age < HEARTBEAT_TTL_MS)
-        && n["prepared"]
-            .as_array()
-            .is_some_and(|items| items.iter().any(|i| i == id))
+        && if n["packages"].is_object() {
+            n["packages"][id] == *package
+        } else {
+            s["storage_protocol"] != 2
+                && n["prepared"]
+                    .as_array()
+                    .is_some_and(|items| items.iter().any(|i| i == id))
+        }
 }
 
 fn pinned(s: &Value) -> BTreeSet<&str> {
@@ -40,7 +52,7 @@ fn nodes<'a>(s: &'a Value, id: &str, now: u64) -> Vec<&'a str> {
         .collect()
 }
 
-fn coverage<'a>(
+pub(super) fn coverage<'a>(
     s: &Value,
     required: impl IntoIterator<Item = &'a str>,
     omit: Option<&str>,
@@ -64,6 +76,7 @@ pub(super) fn status(s: &Value, now: u64) -> Value {
     json!({"revision":revision(s),"source":s["source"], "active":s["active"],"canary":s["canary"],
         "available":coverage(s,needed(s),None,now).is_ok() && s["active"].is_string(),
         "minimum_protocol":s["minimum_protocol"].as_u64().unwrap_or(1),
+        "storage_protocol":s["storage_protocol"].as_u64().unwrap_or(1),
         "nodes":s["nodes"],"draining":s["draining"],"ready":ready,"needed":needed(s),
         "decisions":s["decisions"],"manifests":s["manifests"],"improvements":s["improvements"],
         "evidence_cursor":s["evidence"].as_array().map_or(0,Vec::len)})
@@ -92,7 +105,7 @@ pub(super) fn decision(s: &mut Value, c: &Value, now: u64) -> Result<Value> {
             .ok_or("invalid_percent")?,
     };
     let receipt = json!({"op":op,"revision":next,"release_id":id,"previous":s["active"],
-        "percent":percent,"at_ms":now,"approval":approval,"fingerprint":fingerprint});
+        "percent":percent,"at_ms":now,"approval":approval,"approved_by":c["approved_by"],"scope":c["scope"],"fingerprint":fingerprint});
     if op == "reject" {
         if needed(s).contains(id) || s["published"][id] == true {
             return Err("release_in_use".into());
@@ -111,6 +124,14 @@ pub(super) fn decision(s: &mut Value, c: &Value, now: u64) -> Result<Value> {
         }
         if let Some(active) = s["active"].as_str() {
             let baseline = &s["manifests"][active];
+            let bindings = |key: &str| {
+                s["manifests"][key]
+                    .get("verified")
+                    .or_else(|| s["legacy_bindings"].get(key))
+            };
+            if bindings(active) != bindings(id) {
+                return Err("incompatible_verified_contract".into());
+            }
             if baseline["protocol"]
                 .as_u64()
                 .ok_or("missing_protocol")?
@@ -170,6 +191,12 @@ pub(super) fn drain(s: &mut Value, c: &Value, now: u64) -> Result<Value> {
     let stopping = c["op"] == "drain";
     if stopping {
         coverage(s, needed(s), Some(node), now)?
+    } else if let Some(active) = s["active"].as_str() {
+        let mut resumed = s.clone();
+        resumed["draining"][node] = json!(false);
+        if !ready_node(&resumed, node, active, now) {
+            return Err("node_not_upgraded".into());
+        }
     }
     // Heartbeat can never clear this administrative marker.
     s["draining"][node] = json!(stopping);
@@ -194,6 +221,9 @@ fn remove_manifest(s: &mut Value, id: &str) -> Result<()> {
         .ok_or("unknown_release")?;
     if let Some(nodes) = s["nodes"].as_object_mut() {
         for node in nodes.values_mut() {
+            if let Some(packages) = node["packages"].as_object_mut() {
+                packages.remove(id);
+            }
             if let Some(prepared) = node["prepared"].as_array_mut() {
                 prepared.retain(|r| r != id);
             }
@@ -229,16 +259,68 @@ pub(super) fn raise_minimum(s: &mut Value, c: &Value, now: u64) -> Result<Value>
     for (node, record) in s["nodes"].as_object().ok_or("missing_nodes")? {
         if s["draining"][node] != true
             && (record["protocol"].as_u64().is_none_or(|p| p < target)
-                || !ready_node(s, node, active, now))
+                || !ready_node(s, node, active, now)
+                || (s["manifests"][active]["verified"].is_object()
+                    && (!digest(&record["build_digest"]) || !record["packages"].is_object()))
+                || c["allowed_builds"]
+                    .as_array()
+                    .is_some_and(|builds| !builds.contains(&record["build_digest"])))
         {
             return Err("node_not_upgraded".into());
         }
     }
     let next = revision(s).checked_add(1).ok_or("revision_exhausted")?;
     let receipt = json!({"op":"raise_minimum","revision":next,"release_id":active,
-        "minimum_protocol":target,"at_ms":now,"approval":approval,"fingerprint":fingerprint});
+        "minimum_protocol":target,"at_ms":now,"approval":approval,"approved_by":c["approved_by"],"scope":c["scope"],"fingerprint":fingerprint});
     s["revision"] = json!(next);
     s["minimum_protocol"] = json!(target);
+    s["decisions"][key] = receipt.clone();
+    Ok(receipt)
+}
+
+/// Drop the redundant v1 node-ready projection only after every surviving
+/// worker has actually dual-written its verified package inventory.
+pub(super) fn contract_storage(s: &mut Value, c: &Value, now: u64) -> Result<Value> {
+    let approval = text(c, "approval")?;
+    let key = hash(&(approval, &s["source"]));
+    let fingerprint = hash(c);
+    if let Some(saved) = s["decisions"].get(&key) {
+        return if saved["fingerprint"] == fingerprint {
+            Ok(saved.clone())
+        } else {
+            Err("approval_already_used".into())
+        };
+    }
+    check_revision(s, c)?;
+    if s["minimum_protocol"] != 2 || s["storage_protocol"] == 2 || !s["canary"].is_null() {
+        return Err("storage_not_ready".into());
+    }
+    let active = text(s, "active")?;
+    coverage(s, needed(s), None, now)?;
+    for (node, record) in s["nodes"].as_object().ok_or("missing_nodes")? {
+        if s["draining"][node] != true
+            && (!ready_node(s, node, active, now)
+                || !digest(&record["build_digest"])
+                || !record["packages"].is_object())
+        {
+            return Err("node_not_upgraded".into());
+        }
+    }
+    let next = revision(s).checked_add(1).ok_or("revision_exhausted")?;
+    for record in s["nodes"]
+        .as_object_mut()
+        .ok_or("missing_nodes")?
+        .values_mut()
+    {
+        record
+            .as_object_mut()
+            .ok_or("invalid_node")?
+            .remove("prepared");
+    }
+    let receipt = json!({"op":"contract_storage","revision":next,"storage_protocol":2,"at_ms":now,
+        "approval":approval,"fingerprint":fingerprint,"approved_by":c["approved_by"],"scope":c["scope"]});
+    s["revision"] = json!(next);
+    s["storage_protocol"] = json!(2);
     s["decisions"][key] = receipt.clone();
     Ok(receipt)
 }

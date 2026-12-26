@@ -318,3 +318,43 @@ fn role_feed_does_not_expose_other_positions_or_accept_their_cursors() {
     actor.as_object_mut().unwrap().remove("position");
     assert!(position_page(&s, &read, &actor, &cfg).is_err());
 }
+
+#[test]
+fn verified_contract_and_package_inventory_are_not_just_display_fields() {
+    let mut s = Value::Null;
+    let old = candidate(&mut s, 1, 1);
+    let new = candidate(&mut s, 1, 2);
+    s["manifests"][&old]["verified"] = json!({"contract":hash(&"base")});
+    s["manifests"][&new]["verified"] = json!({"contract":hash(&"changed")});
+    report(&mut s, "upgrade", 2, &[old.clone(), new.clone()], 10).unwrap();
+    manage(&mut s, &decision_command("promote", &old, 0), 11).unwrap();
+    assert_eq!(
+        manage(&mut s, &decision_command("promote", &new, 1), 11).unwrap_err(),
+        "incompatible_verified_contract"
+    );
+    s["nodes"]["upgrade"]["packages"][&old] = json!(hash(&"foreign"));
+    assert!(!ready_node(&s, "upgrade", &old, 11));
+}
+
+#[test]
+fn shrink_requires_live_dual_writer_and_blocks_legacy_report_afterwards() {
+    let mut s = Value::Null;
+    let id = candidate(&mut s, 1, 2);
+    report(&mut s, "v2", 2, std::slice::from_ref(&id), 10).unwrap();
+    manage(&mut s, &decision_command("promote", &id, 0), 11).unwrap();
+    let cmd = json!({"op":"contract_storage","approval":"shrink","expected_revision":2});
+    manage(
+        &mut s,
+        &json!({"op":"raise_minimum","approval":"upgrade","protocol":2,"expected_revision":1}),
+        11,
+    )
+    .unwrap();
+    assert_eq!(manage(&mut s, &cmd, 11).unwrap_err(), "node_not_upgraded");
+    s["nodes"]["v2"]["build_digest"] = json!(hash(&"v2"));
+    let receipt = manage(&mut s, &cmd, 11).unwrap();
+    assert_eq!(receipt, manage(&mut s, &cmd, 12).unwrap());
+    assert!(s["nodes"]["v2"].get("prepared").is_none());
+    assert!(ready_node(&s, "v2", &id, 12));
+    s["nodes"]["legacy"] = json!({"protocol":2,"prepared":[id],"at_ms":12});
+    assert!(!ready_node(&s, "legacy", &id, 12));
+}
