@@ -78,6 +78,8 @@
 
 ## 数据、分层存储与并发
 
+- [领域服务运行时计划](docs/plans/domain-service-runtime/PLAN.md)是后续部署设计，尚未实施。开发态与生产态共享执行内核，生产按调用分配和恢复，版本化发布。涉及业务写入时核对[检查点、幂等与补偿契约](docs/plans/domain-service-runtime/TRANSACTIONS.md)。当前单 Host 的数据集独占规则保持有效。
+
 - 一个数据集由一个 Host 独占锁定，全局库、领域包登记库、项目工程库与全局讨论库严格分库。生产全局布局为 `single-host-domain-packages-v1`，数据标记为 `devdesk-profile-runtime-v2`，SQLite 基线为 **global 25 / project 66**。`devdesk-host storage migrate --data PATH` 离线迁移 v64 项目与讨论及 v24 全局库。更早项目库使用只读导出。见 [数据、并发与恢复](docs/design/data-and-recovery.md) · [数据与退出](docs/design/run-binary.md#数据与退出)。
 - 项目库支持四种布局合同（`single-host-resource-v2`、`-cold-history`、`-feature-packs`、`-feature-projection`）与完整分层存储链路：`payloads/` 内容寻址外置正文、冷历史块归档（`history_archive`）、终态工作包（`feature_pack`）、7 天只读缓存（`feature_cache`）、一次性投影（`feature_projection`）以及永久清除（`domain.entity.purge`）。
 - 同一 Host 可同时启用多个领域。每个标签页独立选择领域与项目，也可打开空领域工作台。客户端按目标领域的 `epoch` / `domain_epoch` 访问，过期代次由 Host 拒绝。项目按领域 ID 归属并支持外部领域数据目录。

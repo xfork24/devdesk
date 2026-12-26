@@ -6,6 +6,7 @@
 
 | 计划 | 报告与证据 | 状态与范围 |
 |---|---|---|
+| [DevDesk 领域服务运行时](domain-service-runtime/PLAN.md) | [检查点与业务事务契约](domain-service-runtime/TRANSACTIONS.md) · [故障验收与上线](domain-service-runtime/ACCEPTANCE.md) | 2026-12-26 方向已确认，方案待评审，未实施。开发和生产共享内核，生产按领域调用分配，支持跨机恢复、业务补偿、能力绑定、滚动发布和 RSI 回流 |
 | [RSI 项目调度与工作流长等待](workflow-scheduling-wait/PLAN.md) | [现场调查与同快照对照](workflow-scheduling-wait/INVESTIGATION.md) | 2026-12-26 [隔离实施中](workflow-scheduling-wait/EXECUTION.md)。修复观察器反复跳过和等待查询全表扫描，让 RSI 研发遵循项目设置，默认 Agent 全自动调度 |
 | [DevDesk 自主改进 · 两个内置包](project-improvement-follow-up/PLAN.md) | [静默第五轮](domain-onboarding-autonomy/REPORT-SILENT-5.md) · [三条验收主线](project-improvement-follow-up/PLAN.md#五验收只抓三条主线) | 2026-12-26 [隔离 Feature 研发已暂停](project-improvement-follow-up/EXECUTION.md)。由 RSI 处理五条发现和途中阻塞，覆盖归档经验、内部源码修复、受控上线、复验与复发观察 |
 | [DevDesk 内置助手](host-assistant/PLAN.md) | §7 通用验收，[试点记录](host-assistant/EXECUTION.md)和[正式交付记录](host-assistant/DELIVERY.md) | 2026-12-25 已在主数据集启动正式研发，逐项跟踪发布门禁。复用 Agent 配置与执行机制，自动发现和调用 L1/L2，支持自选 Harness 与 Model、DevDesk 仓库研发、热部署和受控重启 |
