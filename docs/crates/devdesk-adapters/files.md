@@ -147,6 +147,8 @@
 | [src/storage/resource_commits/mod.rs](../../../crates/adapters/src/storage/resource_commits/mod.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
 | [src/storage/resource_commits/owners/files.rs](../../../crates/adapters/src/storage/resource_commits/owners/files.rs) | `sync_dir`、`paths`、`validate` |
 | [src/storage/resource_commits/owners/mod.rs](../../../crates/adapters/src/storage/resource_commits/owners/mod.rs) | Project-scoped redo journals for independently writable resources. The durable order is a project checkpoint followed by unapplied owner commands in cursor order. Never advance a checkpoint past a reservation. |
+| [src/storage/resource_commits/owners/projection.rs](../../../crates/adapters/src/storage/resource_commits/owners/projection.rs) | `install`、`apply` |
+| [src/storage/resource_commits/owners/projection.sql](../../../crates/adapters/src/storage/resource_commits/owners/projection.sql) | src/storage/resource_commits/owners/projection.sql |
 | [src/storage/resource_commits/owners/route.rs](../../../crates/adapters/src/storage/resource_commits/owners/route.rs) | `Owner`、`file`、`route` |
 | [src/storage/resource_commits/owners/rows.rs](../../../crates/adapters/src/storage/resource_commits/owners/rows.rs) | Owner-local rows. Structural commands use the project checkpoint and invalidate a local generation by advancing the native record revision. |
 | [src/storage/resource_commits/owners/schema.sql](../../../crates/adapters/src/storage/resource_commits/owners/schema.sql) | src/storage/resource_commits/owners/schema.sql |

@@ -1,6 +1,6 @@
 # 项目写事务、连接池与十项目尾延迟优化计划
 
-2026-12-26 · 已在 main 实施新建项目试点，详见[实施与验收](EXECUTION.md)。基于 [12 月 26 日逐请求复盘](ANALYSIS.md)，接续[单 Host 并发调优](../host-concurrency-tuning/PLAN.md)。以下保留原计划。以下目标为下一轮建议的工程门槛，正式验收仍按[单 Host 合同](../single-host-concurrency/ACCEPTANCE.md)。
+2026-12-26 · 已在 main 实施新建项目试点，详见[实施与验收](EXECUTION.md)与[压测复盘](PERFORMANCE.md)。基于 [12 月 26 日逐请求复盘](ANALYSIS.md)，接续[单 Host 并发调优](../host-concurrency-tuning/PLAN.md)。以下保留原计划。以下目标为下一轮建议的工程门槛，正式验收仍按[单 Host 合同](../single-host-concurrency/ACCEPTANCE.md)。
 
 **首要目标是让不同项目、同项目独立工作流拥有独立写事务。** 首选 SQLite，每个工作流实例独立文件，内部按执行分行。实施顺序、归属规则、跨库一致性、迁移与故障验收以[SQLite 写隔离设计](SQLITE-ISOLATION.md)为准。先做 S0 归属清点与 P0 跟踪，再做 S1 行模型和 S2 独立提交验证。禁止用缩短等待代替持锁隔离验收。
 
