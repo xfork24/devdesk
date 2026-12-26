@@ -23,6 +23,8 @@ export * from "./PermissionProfileHistory";
 export * from "./PermissionResources";
 export * from "./PermissionTargetBinding";
 export * from "./ProjectImprovement";
+export * from "./ImprovementWorkspace";
+export * from "./improvement-counts";
 export * from "./ProjectOperations";
 export * from "./OrchestrationDiscussion";
 export * from "./PlanningProgress";

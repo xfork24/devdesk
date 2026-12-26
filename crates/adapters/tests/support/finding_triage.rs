@@ -790,3 +790,61 @@ fn diagnosis_follows_saved_runtime_and_waits_before_creating_any_work() {
     );
     assert_eq!(requests(&e).len(), 1);
 }
+
+#[test]
+fn independent_diagnosis_agent_is_frozen_and_can_return_to_following() {
+    let temp = tempfile::tempdir().unwrap();
+    let e = setup(temp.path());
+    let read = || load(&e, json!({"view":"experience"}));
+    let change = |revision: u64, preferences: Value| {
+        e.execute(
+            "workflow.improvement.experience",
+            Command {
+                command_id: id(),
+                target: e.store.project_id(),
+                expected_revision: Some(revision),
+                payload: json!({"preferences":preferences}),
+            },
+        )
+    };
+    let before = read();
+    let agent = "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra:1";
+    assert!(
+        before["diagnosis"]["agents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["id"] == agent)
+    );
+    let mut prefs = before["data"].clone();
+    let revision = before["revision"].as_u64().unwrap();
+    prefs["diagnosis_agent_ref"] = json!("builtin-devdesk-agent-assistant-codex-gpt-6-3-astra:1");
+    assert!(change(revision, prefs.clone()).is_err());
+    prefs["diagnosis_agent_ref"] = json!(agent);
+    prefs["diagnosis_runtime"] = json!({"model_ref":"unknown:1"});
+    assert!(change(revision, prefs.clone()).is_err());
+    prefs.as_object_mut().unwrap().remove("diagnosis_runtime");
+    change(revision, prefs.clone()).unwrap();
+    assert_eq!(read()["diagnosis"]["agent_ref"], agent);
+    let mut old = before["data"].clone();
+    old["receive"] = json!(!old["receive"].as_bool().unwrap());
+    assert!(change(revision, old.clone()).is_err());
+    change(revision + 1, old).unwrap();
+    assert_eq!(read()["diagnosis"]["agent_ref"], agent);
+    refused(&e, "invalid_params", "缺少必填项");
+    let found = settled(&e, "invalid_params");
+    assert_eq!(found["data"]["judged"]["agent_ref"], agent);
+    let list = load(&e, json!({"view":"executions","finding_id":found["id"]}));
+    assert_eq!(list["items"][0]["result_status"], "finished", "{list}");
+    prefs["diagnosis_agent_ref"] = Value::Null;
+    change(revision + 2, prefs).unwrap();
+    assert_eq!(
+        read()["diagnosis"]["agent_ref"],
+        before["diagnosis"]["agent_ref"]
+    );
+    let detail = load(
+        &e,
+        json!({"view":"execution","root_instance_id":list["items"][0]["root_instance_id"]}),
+    );
+    assert_eq!(detail["steps"][0]["agent"], agent);
+}

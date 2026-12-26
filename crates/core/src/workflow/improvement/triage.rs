@@ -168,37 +168,76 @@ fn runtime_options(
     Ok(options)
 }
 
+// Same allow-list for explicit selection and resolving the manager's runtime.
+// An operator may authorize a different model, never the assistant's tools.
+fn eligible(state: &ProjectState, row: &ConfigurationRecord) -> Option<AgentComposition> {
+    if row.r#type != "agent"
+        || !row.scope.is_global()
+        || row.refs["role_ref"] != DIAGNOSTIC_ROLE
+        || !row
+            .definition_id
+            .starts_with("builtin-devdesk-agent-finding-diagnosis-")
+        || configuration_retired(state, row)
+    {
+        return None;
+    }
+    let agent = state.resolve_agent(&row.id).ok()?;
+    let capability = state.configuration(agent.capability_ref.as_deref()?).ok()?;
+    if !improvement_capability(&capability.data)
+        .ok()??
+        .targets
+        .contains(&ImprovementAsset::Workflow)
+        || agent.skills != DIAGNOSIS_SKILLS
+        || agent.tools.len() != 3
+        || !agent.tools.iter().all(|id| {
+            state.configuration(id).is_ok_and(|t| {
+                matches!(
+                    t.data["qualified_name"].as_str(),
+                    Some("configuration.catalog" | "configuration.read")
+                ) || t.data["implementation"] == "harness.native"
+            })
+        })
+        || [&agent.harness_ref, &agent.model_ref]
+            .into_iter()
+            .chain(agent.capability_ref.iter())
+            .any(|id| {
+                !state
+                    .configuration(id)
+                    .is_ok_and(|r| !configuration_retired(state, r))
+            })
+    {
+        return None;
+    }
+    Some(agent)
+}
+
+fn check_diagnosis_lock(state: &ProjectState, agent: &AgentComposition) -> Result<()> {
+    crate::governance::validate_composition(state, agent, &Scope::global())?;
+    let workflow: WorkflowDefinition = state.configuration(DIAGNOSIS_WORKFLOW)?.decode()?;
+    let step = workflow
+        .steps
+        .first()
+        .ok_or_else(|| err("configuration_required", "缺少诊断步骤"))?;
+    let profiles = step_permission_selection(state, step)?;
+    require_read_only_review(&resolve_scoped_permission_lock(
+        state,
+        &agent.harness_ref,
+        &profiles,
+    )?)
+}
+
 fn dedicated_agent(state: &ProjectState, pair: &AgentRuntimeBinding) -> Result<String> {
-    let mut candidates = state
+    state
         .governance
         .iter()
         .filter(|r| {
-            r.r#type == "agent"
-                && r.scope == Scope::global()
-                && r.refs["role_ref"] == DIAGNOSTIC_ROLE
-                && r.definition_id
-                    .starts_with("builtin-devdesk-agent-finding-diagnosis-")
+            eligible(state, r).is_some_and(|a| {
+                pair.harness_ref.as_ref() == Some(&a.harness_ref)
+                    && pair.model_ref.as_ref() == Some(&a.model_ref)
+            })
         })
-        .filter_map(|r| Some((r, state.resolve_agent(&r.id).ok()?)))
-        .filter(|(_, a)| {
-            pair.harness_ref.as_ref() == Some(&a.harness_ref)
-                && pair.model_ref.as_ref() == Some(&a.model_ref)
-                && a.skills == DIAGNOSIS_SKILLS
-                && a.tools.len() == 3
-                && a.tools.iter().all(|id| {
-                    state.configuration(id).is_ok_and(|t| {
-                        matches!(
-                            t.data["qualified_name"].as_str(),
-                            Some("configuration.catalog" | "configuration.read")
-                        ) || t.data["implementation"] == "harness.native"
-                    })
-                })
-        })
-        .collect::<Vec<_>>();
-    candidates.sort_by_key(|(row, _)| std::cmp::Reverse(row.version));
-    candidates
-        .first()
-        .map(|(r, _)| r.id.clone())
+        .max_by_key(|r| r.version)
+        .map(|r| r.id.clone())
         .ok_or_else(|| err("configuration_required", "所选组合缺少等价只读诊断能力"))
 }
 
@@ -214,6 +253,24 @@ impl Engine {
         selected: &ConfigurationRecord,
         preference: &RsiPreferences,
     ) -> Result<String> {
+        if let Some(id) = &preference.diagnosis_agent_ref {
+            require(
+                preference.diagnosis_runtime.is_none(),
+                "诊断 Agent 与旧运行组合不能同时指定",
+            )?;
+            let agent = state
+                .configuration(id)
+                .ok()
+                .and_then(|r| eligible(state, r))
+                .ok_or_else(|| {
+                    err(
+                        "configuration_required",
+                        "所选只读诊断 Agent 不可用，请重新选择",
+                    )
+                })?;
+            check_diagnosis_lock(state, &agent)?;
+            return Ok(id.clone());
+        }
         let pair = if let Some(pair) = &preference.diagnosis_runtime {
             require(
                 runtime_options(state, selected)?.contains(pair),
@@ -247,6 +304,13 @@ impl Engine {
         let state = &snapshot.state;
         let selected = adoption::current(state, project)?;
         let mut view = json!({"options":runtime_options(state,selected)?,"selection_ref":selected.id,"read_only":true});
+        let candidates = state.governance.iter().filter_map(|row|{
+            let agent=eligible(state,row)?;
+            check_diagnosis_lock(state,&agent).ok()?;
+            Some(json!({"id":row.id,"type":"agent","name":row.name,"version":row.version,"scope":row.scope,
+               "definition_id":row.definition_id,"harness_ref":agent.harness_ref,"model_ref":agent.model_ref}))
+        }).collect();
+        view["agents"] = Value::Array(candidates);
         match self.diagnosis_agent(state, selected, prefs) {
             Ok(id) => {
                 let agent = state.resolve_agent(&id)?;

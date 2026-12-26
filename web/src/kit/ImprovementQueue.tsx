@@ -11,7 +11,9 @@ export function ImprovementQueue({
   projectId,
   open,
   revision,
+  includeDiagnoses,
 }: {
+  includeDiagnoses?: boolean;
   request: Request;
   projectId: string;
   open: (id: string) => void;
@@ -23,18 +25,23 @@ export function ImprovementQueue({
   const page = useReading(
     request,
     "query.workflow_improvement",
-    { project_id: projectId, view, after: pages.at(-1) },
+    {
+      project_id: projectId,
+      view,
+      ...(view === "team" && !includeDiagnoses && { exclude_diagnoses: true }),
+      after: pages.at(-1),
+    },
     true,
     revision,
   );
   const rows: Row[] = page.value?.items || [];
   return (
-    <section className="improvement-queue" aria-label="团队改进队列">
+    <section className="improvement-queue" aria-label="改进请求与策略冲突">
       <div className="panel-heading">
-        <h3>团队改进队列</h3>
+        <h3>改进请求与策略冲突</h3>
         <div className="actions">
           <ActionSelect
-            aria-label="队列内容"
+            aria-label="改进内容"
             value={view}
             onChange={(e) => {
               setPages([]);
@@ -45,12 +52,12 @@ export function ImprovementQueue({
             <option value="decisions">待裁决的策略冲突</option>
           </ActionSelect>
           <ActionButton type="button" onClick={page.retry}>
-            刷新队列
+            刷新进度
           </ActionButton>
         </div>
       </div>
       {page.error && <p role="alert">{page.error}</p>}
-      {page.loading && <p role="status">正在读取团队进度…</p>}
+      {page.loading && <p role="status">正在读取改进进度…</p>}
       {page.value && !rows.length && (
         <p>{view === "team" ? "当前没有改进请求" : "当前没有待裁决的冲突"}</p>
       )}
@@ -65,15 +72,21 @@ export function ImprovementQueue({
           <article key={r.id}>
             <p>
               <ActionButton type="button" onClick={() => open(r.id)}>
-                查看 {r.policy_id} 的请求
+                查看改进回执
               </ActionButton>{" "}
               {r.reverted ? "已回退" : progress[r.status] || r.status} ·{" "}
-              {r.role_ref || r.agent_ref || r.proposer_ref} · {r.asset_key}
+              {r.policy_id}
             </p>
-            <p>
-              第 {r.attempt} 次提案 · {r.runs} 次执行 · {r.turns ?? 0} 轮 ·{" "}
-              {r.tokens ?? "未知"} tokens
-            </p>
+            <details>
+              <summary>请求与用量</summary>
+              <p>
+                {r.role_ref || r.agent_ref || r.proposer_ref} · {r.asset_key}
+              </p>
+              <p>
+                第 {r.attempt} 次提案 · {r.runs} 次执行 · {r.turns ?? 0} 轮 ·{" "}
+                {r.tokens ?? "未知"} tokens
+              </p>
+            </details>
             <p>
               {[
                 r.generated && "已生成",

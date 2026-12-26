@@ -2,6 +2,7 @@ import { useContext, useState } from "react";
 import { ActionButton, ActionForm } from "../sdk/ActionFeedback";
 import { DomainProvider } from "../sdk/context";
 import type { Request, Row } from "../sdk/rpc-types";
+import { DiagnosisSettings } from "./DiagnosisSettings";
 import { AgentLessons } from "./AgentLessons";
 import { rememberedRequest } from "./experience-reference";
 import { AllFindings, WaitingFindings } from "./ImprovementFindings";
@@ -17,112 +18,26 @@ import { useImprovementPolicies, useReading } from "./reading-state";
 import "./improvement.css";
 
 interface PageProps {
+  settingsOnly?: boolean;
   request: Request;
   projectId: string;
 }
 
-export function ProjectImprovement({ request, projectId }: PageProps) {
+export function ProjectImprovement({
+  request,
+  projectId,
+  settingsOnly,
+}: PageProps) {
   return (
-    <ProjectView key={projectId} request={request} projectId={projectId} />
+    <ProjectView
+      settingsOnly={settingsOnly}
+      key={projectId}
+      request={request}
+      projectId={projectId}
+    />
   );
 }
 
-function Switches({
-  data,
-  diagnosis,
-  busy,
-  allowed,
-  save,
-}: ImprovementPreferences) {
-  const [draft, setDraft] = useState<string>();
-  const pair = (item: Row) =>
-    JSON.stringify({
-      harness_ref: item.harness_ref,
-      model_ref: item.model_ref,
-    });
-  const label = (item: Row) =>
-    [item.harness_ref, item.model_ref]
-      .map((id: string) =>
-        id?.replace(/^builtin-(model|harness)-/, "").replace(/:\d+$/, ""),
-      )
-      .join(" / ");
-
-  if (!data) return null;
-  return (
-    <div className="improvement-switches">
-      <label className="improvement-check">
-        <input
-          type="checkbox"
-          checked={Boolean(data.observe)}
-          disabled={busy || !allowed}
-          onChange={(event) => void save({ observe: event.target.checked })}
-        />
-        自动发现问题
-      </label>
-      <label className="improvement-check">
-        <input
-          type="checkbox"
-          checked={Boolean(data.observe && data.diagnose)}
-          disabled={busy || !allowed || !data.observe}
-          onChange={(event) => void save({ diagnose: event.target.checked })}
-        />
-        自动诊断问题
-      </label>
-      {diagnosis && data.observe && data.diagnose && (
-        <div>
-          <label>
-            只读诊断的运行环境
-            <select
-              disabled={busy || !allowed}
-              value={
-                draft ??
-                (data.diagnosis_runtime ? pair(data.diagnosis_runtime) : "")
-              }
-              onChange={(event) => setDraft(event.target.value)}
-            >
-              <option value="">跟随项目主管</option>
-              {(diagnosis.options ?? []).map((item: Row) => (
-                <option key={pair(item)} value={pair(item)}>
-                  {label(item)}
-                </option>
-              ))}
-              {data.diagnosis_runtime &&
-                !(diagnosis.options ?? []).some(
-                  (item: Row) => pair(item) === pair(data.diagnosis_runtime),
-                ) && (
-                  <option disabled value={pair(data.diagnosis_runtime)}>
-                    原组合不可用
-                  </option>
-                )}
-            </select>
-          </label>
-          {draft !== undefined && (
-            <button
-              type="button"
-              disabled={busy || !allowed}
-              onClick={async () => {
-                if (
-                  await save({
-                    diagnosis_runtime: draft ? JSON.parse(draft) : undefined,
-                  })
-                )
-                  setDraft(undefined);
-              }}
-            >
-              保存诊断设置
-            </button>
-          )}
-          <p>
-            {diagnosis.blocked ||
-              "当前使用 " + label(diagnosis) + "，仅允许只读诊断。"}
-          </p>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Chooses the project that repairs platform and process findings, in the workbench only. */
 function RepairProject({
   request,
   projectId,
@@ -273,7 +188,7 @@ function Strategies({
   );
 }
 
-function ProjectView({ request, projectId }: PageProps) {
+function ProjectView({ request, projectId, settingsOnly }: PageProps) {
   const [revision, refresh] = useState(0);
   const reload = () => refresh((n) => n + 1);
   const [advanced, setAdvanced] = useState(false);
@@ -285,19 +200,10 @@ function ProjectView({ request, projectId }: PageProps) {
     revision,
     reload,
   );
-  const team = useReading(
-    request,
-    "query.workflow_improvement",
-    { project_id: projectId, view: "team" },
-    true,
-    revision,
-  );
-  // Work under way, or a decision that waits, belongs in sight. History does not.
-  const underWay = ((team.value?.items || []) as Row[]).some(
-    (row) => row.status !== "finished",
-  );
+  const domain = useContext(DomainProvider);
   const queue = (
     <ImprovementQueue
+      includeDiagnoses
       request={request}
       projectId={projectId}
       open={setId}
@@ -322,19 +228,34 @@ function ProjectView({ request, projectId }: PageProps) {
   return (
     <section className="panel improvement-panel" aria-label="项目改进">
       <div className="panel-heading">
-        <h2>项目改进</h2>
-        <Switches {...preferences} />
+        <h2>{settingsOnly ? "系统改进配置" : "项目改进"}</h2>
+        {!domain && (
+          <a
+            href={`/?${new URLSearchParams({ view: "operations", project_id: projectId, work_kind: "improvement" })}`}
+          >
+            查看系统改进
+          </a>
+        )}
+        {settingsOnly && (
+          <ActionButton
+            onClick={() => domain?.route.push({ tab: "improvement" })}
+          >
+            查看系统改进
+          </ActionButton>
+        )}
+        <DiagnosisSettings {...preferences} />
       </div>
       {preferences.error && <p role="alert">{preferences.error}</p>}
-      <WaitingFindings {...findings} />
+      {!settingsOnly && <WaitingFindings {...findings} />}
       {chooser}
-      <AgentLessons
-        request={request}
-        projectId={projectId}
-        revision={revision}
-      />
-      {underWay && queue}
-      {id && (
+      {!settingsOnly && (
+        <AgentLessons
+          request={request}
+          projectId={projectId}
+          revision={revision}
+        />
+      )}
+      {!settingsOnly && id && (
         <section aria-label="改进回执">
           <ImprovementReceipt
             key={id}
@@ -347,13 +268,13 @@ function ProjectView({ request, projectId }: PageProps) {
           </ActionButton>
         </section>
       )}
-      <AllFindings {...findings} />
+      {!settingsOnly && <AllFindings {...findings} />}
       <details onToggle={(event) => setAdvanced(event.currentTarget.open)}>
         <summary>高级</summary>
         {advanced && (
           <div className="improvement-advanced">
             <ImprovementSharing preferences={preferences} />
-            {!underWay && queue}
+            {!settingsOnly && queue}
             <Strategies
               request={request}
               projectId={projectId}
@@ -365,7 +286,16 @@ function ProjectView({ request, projectId }: PageProps) {
               onSubmit={(event) => {
                 event.preventDefault();
                 const form = new FormData(event.currentTarget);
-                setId(String(form.get("request")).trim());
+                const requestId = String(form.get("request")).trim();
+                if (settingsOnly)
+                  domain?.route.push({
+                    tab: "improvement",
+                    rsi_page: "requests",
+                    rsi_request: requestId,
+                    rsi_run: null,
+                    rsi_finding: null,
+                  });
+                else setId(requestId);
               }}
             >
               <label>

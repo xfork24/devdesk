@@ -4,6 +4,17 @@ use super::*;
 use rusqlite::params;
 use std::collections::BTreeSet;
 
+// Use observes ordinary business work and carries only improvement_request.
+// The evaluation marker is frozen by ImprovementLaunch::seal_evaluation.
+macro_rules! evaluation {
+    () => {
+        "(i.refs->>'$.improvement_evaluation' IS NOT NULL)"
+    };
+}
+
+#[path = "improvement_executions.rs"]
+pub(crate) mod improvement;
+
 const MAX_ROWS: usize = 256;
 const STALLED_MS: u64 = 600_000;
 
@@ -34,7 +45,8 @@ fn duration(intervals: &[Value], now: u64) -> u64 {
 
 // Finished work comes from `UNION ALL` views without an indexed rowid, so every
 // joined record names its type and is matched by id.
-pub(crate) const ROOTS: &str = r#"
+pub(crate) const ROOTS: &str = concat!(
+    r#"
  SELECT json_object('root_instance_id',i.id,'owner_id',i.definition_id,'title',substr(i.name,1,180),
     'revision',i.revision,'created_at',i.created_at,'plan_revision_id',i.data->>'$.active_plan_revision_id',
     'control_version',i.data->>'$.control_version','workflow_ref',i.data->>'$.workflow_ref',
@@ -51,6 +63,9 @@ pub(crate) const ROOTS: &str = r#"
        'message_id',a.data->>'$.request.rules.peer.message_id',
        'digest',a.data->>'$.request.rules.peer.digest',
        'kind',a.data->>'$.request.rules.peer.kind') END,
+    'work_kind',CASE WHEN "#,
+    evaluation!(),
+    r#" THEN 'improvement' ELSE 'business' END,
     'improvement_request_id',i.refs->>'$.improvement_request')
  FROM governance_records i
  LEFT JOIN governance_records d ON d.type='workflow_driver' AND d.id=(
@@ -64,7 +79,11 @@ pub(crate) const ROOTS: &str = r#"
     AND a.type='workflow_plan_admission' AND a.definition_id=i.id AND a.immutable=1
  WHERE i.type='workflow_instance' AND i.owner_project=?1 AND i.data->>'$.root_instance_id'=i.id
    AND i.data->>'$.parent_execution_id' IS NULL AND (?2 IS NULL OR i.id=?2)
- ORDER BY i.rowid DESC LIMIT ?3 OFFSET ?4"#;
+ AND (?5 IS NULL OR "#,
+    evaluation!(),
+    r#"=?5)
+ ORDER BY i.rowid DESC LIMIT ?3 OFFSET ?4"#
+);
 
 // Contributions can display the same delivery and scheduling facts as the
 // worklist without receiving operator decisions, leases or delegation grants.
@@ -308,6 +327,17 @@ fn task_state(row: &mut Value, now: u64) {
     );
 }
 
+pub(super) const EVALUATION: &str = evaluation!();
+
+pub(super) fn work_filter(p: &Value) -> Result<Option<bool>> {
+    Ok(match &p["work_kind"] {
+        Value::Null => None,
+        v if v == "business" => Some(false),
+        v if v == "improvement" => Some(true),
+        _ => return Err(err("invalid_params", "未知工作类别")),
+    })
+}
+
 pub(super) fn page(
     conn: &Connection,
     catalog: &ConfigurationCatalogSnapshot,
@@ -322,6 +352,7 @@ pub(super) fn page(
         p["root_instance_id"].is_null() || precise.is_some_and(|id| !id.is_empty()),
         "无效的根工作",
     )?;
+    let filter = work_filter(p)?.filter(|_| precise.is_none());
     let (offset, limit) = page_size(p)?;
     let cursor: u64 = conn
         .query_row("SELECT coalesce(max(id),0) FROM events", [], |r| r.get(0))
@@ -333,7 +364,7 @@ pub(super) fn page(
     let mut tasks = conn
         .prepare_cached(ROOTS)
         .map_err(storage)?
-        .query_map(params![project, precise, limit + 1, offset], |r| {
+        .query_map(params![project, precise, limit + 1, offset, filter], |r| {
             r.get::<_, String>(0)
         })
         .map_err(storage)?

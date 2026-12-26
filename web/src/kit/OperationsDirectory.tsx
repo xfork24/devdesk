@@ -1,3 +1,4 @@
+import { useImprovementCounts } from "./improvement-counts";
 import {
   useCallback,
   useEffect,
@@ -11,11 +12,13 @@ import type { Request, Row } from "../sdk/rpc-types";
 import { bindMaterialScope } from "../sdk/materials";
 import { ReadState } from "./reading";
 import { useReading } from "./reading-state";
+import { ImprovementWorkspace } from "./ImprovementWorkspace";
 import { WorkPager } from "./WorkPager";
 
 type Domain = {
   id: string;
   epoch?: number;
+  entry?: string;
   goal?: { id: string; title: string };
 };
 type Board = {
@@ -88,6 +91,26 @@ export function OperationsDirectory({
     <div className="work-tree">
       <header className="page-heading">
         <h1>工作与待办</h1>
+        <div className="actions improvement-pages">
+          <ActionButton
+            aria-pressed={route.params.work_kind !== "improvement"}
+            onClick={() =>
+              route.push({
+                work_kind: "business",
+                rsi_run: null,
+                rsi_finding: null,
+              })
+            }
+          >
+            业务工作
+          </ActionButton>
+          <ActionButton
+            aria-pressed={route.params.work_kind === "improvement"}
+            onClick={() => route.push({ work_kind: "improvement" })}
+          >
+            系统改进
+          </ActionButton>
+        </div>
         <ActionButton onClick={() => refresh((r) => r + 1)}>
           刷新全部
         </ActionButton>
@@ -186,6 +209,9 @@ function DomainSection({
         <ProjectSection
           key={project.id}
           {...{ project, domain, request: scoped, names, renderBoard }}
+          revision={revision}
+          improvement={route.params.work_kind === "improvement"}
+          showImprovements={() => route.push({ work_kind: "improvement" })}
           initial={project.id === projectId ? route.params : {}}
           openRoot={(params) =>
             open(project.id, id, {
@@ -212,6 +238,9 @@ function ProjectSection({
   domain,
   request,
   initial,
+  improvement,
+  showImprovements,
+  revision,
   names,
   openRoot,
   renderBoard,
@@ -219,6 +248,9 @@ function ProjectSection({
   project: Row;
   domain: Domain;
   request: Request;
+  improvement: boolean;
+  showImprovements: () => void;
+  revision: number;
   initial: DomainRoute["params"];
   names: ReadonlyMap<string, string>;
   openRoot: (params: Record<string, string>) => void;
@@ -227,6 +259,7 @@ function ProjectSection({
   const [expanded, setExpanded] = useState(true);
   const [params, setParams] = useState(initial);
   const id = project.id;
+  const counts = useImprovementCounts(request, id, !improvement, revision);
   const epoch = domain.epoch;
   useEffect(() => {
     if (epoch == null) return;
@@ -240,7 +273,12 @@ function ProjectSection({
       if (value == null) delete next[key];
       else next[key] = value;
     }
-    if (next.root) openRoot(next);
+    next.work_kind = improvement ? "improvement" : "business";
+    if (
+      next.root ||
+      (improvement && (next.rsi_run || next.rsi_finding || next.rsi_request))
+    )
+      openRoot(next);
     else setParams(next);
   };
   return (
@@ -252,7 +290,21 @@ function ProjectSection({
       <summary>
         <strong>{project.title || id}</strong>
       </summary>
-      {domain.goal && (
+      {!improvement && !!counts.value?.waiting && (
+        <ActionButton onClick={showImprovements}>
+          系统改进 · 待您处理 {counts.value.waiting} 项 · 执行{" "}
+          {counts.value.executions} 次
+        </ActionButton>
+      )}
+      {improvement && domain.entry && (
+        <a
+          className="work-goal"
+          href={`/?${new URLSearchParams({ domain: domain.id, view: domain.entry, project_id: id, tab: "improvement" })}`}
+        >
+          进入项目
+        </a>
+      )}
+      {!improvement && domain.goal && (
         <a
           className="work-goal"
           href={`/?${new URLSearchParams({ domain: domain.id, view: domain.goal.id, tab: "overview", project_id: id })}`}
@@ -260,12 +312,22 @@ function ProjectSection({
           按目标开始 · {domain.goal.title}
         </a>
       )}
-      {renderBoard({
-        projectId: id,
-        request,
-        names,
-        route: { params, push: write, replace: write },
-      })}
+      {improvement ? (
+        <ImprovementWorkspace
+          directory
+          revision={revision}
+          projectId={id}
+          request={request}
+          route={{ params, push: write, replace: write }}
+        />
+      ) : (
+        renderBoard({
+          projectId: id,
+          request,
+          names,
+          route: { params, push: write, replace: write },
+        })
+      )}
     </details>
   );
 }

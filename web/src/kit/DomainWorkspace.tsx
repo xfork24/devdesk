@@ -1,3 +1,4 @@
+import { useImprovementCounts } from "./improvement-counts";
 // Common package pages have one project scope and use the existing RPC bridge.
 // A package can supply its own navigation while sharing the catalog renderer.
 import {
@@ -25,6 +26,10 @@ import { DomainTeamSettings } from "./DomainTeamSettings";
 import { AgentCatalog } from "./AgentCatalog";
 import { ConfigurationScope } from "./configuration-scope";
 import { RoleConversation } from "./RoleConversation";
+import {
+  RelatedImprovements,
+  ImprovementWorkspace,
+} from "./ImprovementWorkspace";
 import { ProjectImprovement } from "./ProjectImprovement";
 import { SHARED_TABS, sharedDestination } from "../sdk/shared-pages";
 import { WorkflowDelegations } from "./WorkflowDelegations";
@@ -161,8 +166,12 @@ function SettingsPage({
           <p className="notice">请先创建项目，或从左侧选择项目。</p>
         </section>
       )}
-      {project && improvement && allowed("query.workflow_improvement") && (
-        <ProjectImprovement request={request} projectId={project.id} />
+      {project && allowed("query.workflow_improvement") && (
+        <ProjectImprovement
+          settingsOnly={!improvement}
+          request={request}
+          projectId={project.id}
+        />
       )}
       <section className="panel" aria-label="领域设置">
         <div className="panel-heading">
@@ -205,6 +214,9 @@ function WorkspacePage({
     canRequest,
   } = useDomain();
   const projectId = project.id || undefined;
+  const separateImprovements =
+    options.items.some((item) => item.id === "improvement") &&
+    !!canRequest?.("query.workflow_improvement");
   const focusedDiscussion =
     item.id === "discussion" &&
     !!projectId &&
@@ -306,6 +318,7 @@ function WorkspacePage({
                 {
                   project_id: projectId,
                   view: "execution",
+                  ...(separateImprovements ? { work_kind: "business" } : {}),
                   limit: 10,
                   offset,
                   include_history: true,
@@ -326,7 +339,7 @@ function WorkspacePage({
           setError(e instanceof Error ? e.message : String(e));
       }
     },
-    [request, projectId, tab, offset],
+    [request, projectId, tab, offset, separateImprovements],
   );
   useEffect(() => {
     if (!ready) return;
@@ -463,7 +476,14 @@ function WorkspacePage({
       case "discussion":
         return discussion();
       case "improvement":
-        return <ProjectImprovement request={request} projectId={project.id} />;
+        return (
+          <ImprovementWorkspace
+            key={project.id}
+            route={route}
+            request={request}
+            projectId={project.id}
+          />
+        );
       case "requests":
         return <WorkflowDelegations request={request} projectId={project.id} />;
       case "execution": {
@@ -480,13 +500,18 @@ function WorkspacePage({
           );
         if (route.params.root && supportsWorkPages(options, canRequest))
           return (
-            <WorkflowExecutionPages
-              key={route.params.root}
-              records={records}
-              refresh={refresh}
-              Manager={Manager}
-              discussion={focusedDiscussion ? discussion() : undefined}
-            />
+            <>
+              {separateImprovements && (
+                <RelatedImprovements route={route} root={route.params.root} />
+              )}
+              <WorkflowExecutionPages
+                key={route.params.root}
+                records={records}
+                refresh={refresh}
+                Manager={Manager}
+                discussion={focusedDiscussion ? discussion() : undefined}
+              />
+            </>
           );
         return (
           <section className="panel" aria-label="项目工作">
@@ -629,6 +654,12 @@ export function DomainWorkspace({
 }: Options & { children: ReactNode }) {
   const { route, project, navigate, contribution, epoch, request, canRequest } =
     useDomain();
+  const pending = useImprovementCounts(
+    request,
+    project.id,
+    options.items.some((item) => item.id === "improvement") &&
+      !!canRequest?.("query.workflow_improvement"),
+  ).value?.waiting;
   // A link to a tab that moved outside the package opens the shared page. The tab is
   // dropped from this entry first, so going back lands on the package, not the link.
   const moved = options.items.some((item) => item.id === route.params.tab)
@@ -718,7 +749,7 @@ export function DomainWorkspace({
     .filter(({ id, detail }) => !detail && !SHARED_TABS.includes(id))
     .map(({ id, label, icon }) => ({
       id,
-      label,
+      label: id === "improvement" && pending ? `系统改进（${pending}）` : label,
       icon,
       // A step's conversation is read within the execution it belongs to.
       current:

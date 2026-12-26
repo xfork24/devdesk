@@ -352,7 +352,7 @@ impl Engine {
         ];
         let mut resumed = vec![];
         let data = match op {
-            Operation::Preferences { preferences } => {
+            Operation::Preferences { mut preferences } => {
                 require(
                     preferences
                         .repair_project
@@ -360,17 +360,32 @@ impl Engine {
                         .is_none_or(|id| !id.trim().is_empty() && id.len() <= 128),
                     "接收问题的项目无效",
                 )?;
-                if preferences.diagnosis_runtime.is_some()
-                    && preferences.diagnosis_runtime
-                        != self.rsi_preferences(&project)?.diagnosis_runtime
+                // Older clients replace preferences without knowing the new field.
+                // Explicit null selects "follow manager"; omission preserves the grant.
+                let previous = self.rsi_preferences(&project)?;
+                if command.payload["preferences"]
+                    .get("diagnosis_agent_ref")
+                    .is_none()
                 {
-                    let view = self.diagnosis_view(&project, &preferences)?;
-                    require(
-                        view["agent_ref"].is_string(),
-                        "请选择项目当前允许且具有只读诊断能力的组合",
-                    )?;
+                    preferences.diagnosis_agent_ref = previous.diagnosis_agent_ref.clone();
                 }
-                if preferences.observe && !self.rsi_preferences(&project)?.observe {
+                require(
+                    preferences.diagnosis_agent_ref.is_none()
+                        || preferences.diagnosis_runtime.is_none(),
+                    "诊断 Agent 与旧运行组合不能同时指定",
+                )?;
+                if preferences.diagnosis_agent_ref != previous.diagnosis_agent_ref
+                    || preferences.diagnosis_runtime != previous.diagnosis_runtime
+                {
+                    let snapshot = self.store.configuration_snapshot()?;
+                    let selected = adoption::current(&snapshot.state, &project)?;
+                    self.diagnosis_agent(&snapshot.state, selected, &preferences)?;
+                    versions.push(ResourceVersion {
+                        resource: ResourceKey::new("catalog_clock", "configuration"),
+                        revision: snapshot.revision,
+                    });
+                }
+                if preferences.observe && !previous.observe {
                     let (reads, changes) = self.resume_observing(&project)?;
                     versions.extend(reads);
                     resumed = changes;

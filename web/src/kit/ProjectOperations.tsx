@@ -1,6 +1,11 @@
 import { conversationTime } from "../sdk/conversation-time";
 import { displayText } from "../sdk/display-text";
 import { group, date } from "./work-status";
+import {
+  ImprovementExecutionView,
+  ImprovementExecutionList,
+} from "./ImprovementExecutions";
+import { ImprovementWorkspace } from "./ImprovementWorkspace";
 import { WorkSummary } from "./WorkSummary";
 import {
   useCallback,
@@ -73,6 +78,7 @@ export function ProjectOperations({
   const attempts = useRef(new Map<string, string>());
   const category = groups.find((x) => x === route.params.group) || groups[0];
   const root = route.params.root;
+  const [related, setRelated] = useState(false);
   const offset = root ? 0 : Math.max(0, Number(route.params.offset) || 0);
   const operator = !!identity.operator && !identity.grant;
   const [registration, setRegistration] = useState(false);
@@ -97,6 +103,9 @@ export function ProjectOperations({
     {
       project_id: projectId,
       view: "operations",
+      ...(!root && permitted(identity, "query.workflow_improvement")
+        ? { work_kind: "business" }
+        : {}),
       limit: Math.max(1, remaining),
       ...(start && !root
         ? { offset: start, snapshot: Number(route.params.snapshot) }
@@ -246,23 +255,63 @@ export function ProjectOperations({
           className={root ? "work-row work-detail" : "work-row"}
           key={task.root_instance_id}
         >
-          <WorkSummary
-            task={task}
-            request={request}
-            projectId={projectId}
-            canDelete={operator}
-            open={root ? undefined : () => open(task.root_instance_id)}
-            onDeleted={() => {
-              reset();
-              tickets.reload();
-              refreshWork((n) => n + 1);
-            }}
-          >
-            {task.peer?.delegation_id && !byRoot.has(task.root_instance_id) && (
-              <span className="work-tag">委托</span>
-            )}
-            {proxy(task) && <span className="work-tag">代理</span>}
-          </WorkSummary>
+          {operator && root && task.work_kind === "improvement" ? (
+            <ImprovementExecutionView
+              route={{
+                ...route,
+                push: (changes) =>
+                  route.push({
+                    root: null,
+                    work_kind: "improvement",
+                    ...changes,
+                  }),
+              }}
+              request={request}
+              projectId={projectId}
+              root={root}
+            />
+          ) : (
+            <WorkSummary
+              task={task}
+              request={request}
+              projectId={projectId}
+              canDelete={operator}
+              open={root ? undefined : () => open(task.root_instance_id)}
+              onDeleted={() => {
+                reset();
+                tickets.reload();
+                refreshWork((n) => n + 1);
+              }}
+            >
+              {task.peer?.delegation_id &&
+                !byRoot.has(task.root_instance_id) && (
+                  <span className="work-tag">委托</span>
+                )}
+              {proxy(task) && <span className="work-tag">代理</span>}
+            </WorkSummary>
+          )}
+          {operator && root && task.work_kind === "business" && (
+            <details onToggle={(e) => setRelated(e.currentTarget.open)}>
+              <summary>关联的系统改进</summary>
+              {related && (
+                <ImprovementExecutionList
+                  origin={root}
+                  request={request}
+                  projectId={projectId}
+                  route={{
+                    ...route,
+                    push: (changes) =>
+                      route.push({
+                        ...changes,
+                        ...(changes.rsi_run || changes.rsi_finding
+                          ? { root: null, work_kind: "improvement" }
+                          : {}),
+                      }),
+                  }}
+                />
+              )}
+            </details>
+          )}
           {byRoot.has(task.root_instance_id) && (
             <WorkTickets
               tickets={byRoot.get(task.root_instance_id)!}
@@ -879,6 +928,7 @@ export function OperationsPage({
   domains: {
     id: string;
     epoch: number;
+    entry?: string;
     goal?: { id: string; title: string };
   }[];
 }) {
@@ -952,6 +1002,35 @@ export function OperationsPage({
         params={route.params}
       />
     );
+  if (
+    identity.operator &&
+    !identity.grant &&
+    project &&
+    route.params.work_kind === "improvement" &&
+    !route.params.root &&
+    (route.params.rsi_run ||
+      route.params.rsi_finding ||
+      route.params.rsi_request)
+  ) {
+    return (
+      <div className="work-tree">
+        <ActionButton
+          onClick={() =>
+            route.push({ rsi_run: null, rsi_finding: null, rsi_request: null })
+          }
+        >
+          返回工作与待办
+        </ActionButton>
+        <ImprovementWorkspace
+          directory
+          key={project}
+          projectId={project}
+          request={scoped}
+          route={route}
+        />
+      </div>
+    );
+  }
   if (identity.operator && !identity.grant && !(project && route.params.root)) {
     return (
       <OperationsDirectory
@@ -970,6 +1049,31 @@ export function OperationsPage({
     <div className="work-tree">
       <header className="page-heading">
         <h1>工作与待办</h1>
+        {permitted(identity, "query.workflow_improvement") && (
+          <div className="actions improvement-pages">
+            <ActionButton
+              aria-pressed={route.params.work_kind !== "improvement"}
+              onClick={() =>
+                route.push({
+                  work_kind: "business",
+                  root: null,
+                  rsi_run: null,
+                  rsi_finding: null,
+                })
+              }
+            >
+              业务工作
+            </ActionButton>
+            <ActionButton
+              aria-pressed={route.params.work_kind === "improvement"}
+              onClick={() =>
+                route.push({ work_kind: "improvement", root: null })
+              }
+            >
+              系统改进
+            </ActionButton>
+          </div>
+        )}
       </header>
       {!identity.operator && (
         <p>
@@ -978,20 +1082,39 @@ export function OperationsPage({
           {project}
         </p>
       )}
-      {project && (
-        <ProjectOperations
+      {project &&
+      !route.params.root &&
+      route.params.work_kind === "improvement" &&
+      permitted(identity, "query.workflow_improvement") ? (
+        <ImprovementWorkspace
+          directory
           key={JSON.stringify([
             project,
             identity.subject_id,
             identity.grant,
-            identity.membership,
-            selected,
             epoch,
           ])}
-          {...{ route, identity }}
-          request={scoped}
           projectId={project}
+          request={scoped}
+          route={route}
+          readOnly={!permitted(identity, "workflow.improvement.experience")}
         />
+      ) : (
+        project && (
+          <ProjectOperations
+            key={JSON.stringify([
+              project,
+              identity.subject_id,
+              identity.grant,
+              identity.membership,
+              selected,
+              epoch,
+            ])}
+            {...{ route, identity }}
+            request={scoped}
+            projectId={project}
+          />
+        )
       )}
     </div>
   );

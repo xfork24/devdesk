@@ -1,0 +1,128 @@
+import { useState } from "react";
+import { ActionButton } from "../sdk/ActionFeedback";
+import type { Row } from "../sdk/rpc-types";
+import { RevisionSelect } from "./configuration-ui";
+import type { ImprovementPreferences } from "./improvement-preferences";
+
+export function DiagnosisSettings({
+  data,
+  diagnosis,
+  busy,
+  allowed,
+  save,
+}: ImprovementPreferences) {
+  const [draft, setDraft] = useState<string>();
+  const [filter, setFilter] = useState("");
+  const agents: Row[] = diagnosis?.agents ?? [];
+  const legacy = !!data?.diagnosis_runtime;
+  const current =
+    data?.diagnosis_agent_ref ?? (legacy ? diagnosis?.agent_ref : "");
+  const chosen = draft ?? current ?? "";
+  const choices = agents.filter(
+    (row) =>
+      row.id === chosen ||
+      [row.name, row.model_ref, row.harness_ref]
+        .join(" ")
+        .toLowerCase()
+        .includes(filter.trim().toLowerCase()),
+  );
+  const effective = agents.find((row) => row.id === diagnosis?.agent_ref);
+  if (!data) return null;
+  return (
+    <div className="improvement-switches">
+      <label className="improvement-check">
+        <input
+          type="checkbox"
+          checked={Boolean(data.observe)}
+          disabled={busy || !allowed}
+          onChange={(event) => void save({ observe: event.target.checked })}
+        />
+        自动发现问题
+      </label>
+      <label className="improvement-check">
+        <input
+          type="checkbox"
+          checked={Boolean(data.observe && data.diagnose)}
+          disabled={busy || !allowed || !data.observe}
+          onChange={(event) => void save({ diagnose: event.target.checked })}
+        />
+        自动诊断问题
+      </label>
+      {diagnosis && data.observe && data.diagnose && (
+        <fieldset className="diagnosis-agent" disabled={busy || !allowed}>
+          <legend>只读诊断</legend>
+          {agents.length > 5 && (
+            <input
+              type="search"
+              aria-label="搜索诊断 Agent"
+              placeholder="按名称、模型或 Harness 搜索"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+          )}
+          <RevisionSelect
+            label="问题诊断 Agent"
+            records={
+              chosen && !agents.some((r) => r.id === chosen)
+                ? [
+                    ...choices,
+                    {
+                      id: chosen,
+                      name: "原绑定不可用",
+                      version: chosen.split(":").pop(),
+                    },
+                  ]
+                : choices
+            }
+            catalogHistory={false}
+            emptyLabel="跟随项目主管"
+            value={chosen}
+            onChange={setDraft}
+          />
+          <p className="muted">
+            {diagnosis.blocked ||
+              (effective
+                ? "当前生效 · " + effective.name + " · v" + effective.version
+                : "尚无可用的诊断 Agent")}
+            {effective && (
+              <>
+                {" "}
+                · Harness {effective.harness_ref} · 模型 {effective.model_ref}
+              </>
+            )}
+            {legacy && " · 沿用旧运行组合"}
+          </p>
+          <p className="muted">
+            仅用于后续只读诊断，使用所选模型的额度。跟随主管只沿用运行环境。
+          </p>
+          {(chosen || legacy) && (
+            <ActionButton type="button" onClick={() => setDraft("")}>
+              恢复跟随主管
+            </ActionButton>
+          )}
+          {draft !== undefined && (
+            <ActionButton
+              type="button"
+              disabled={draft === current && !legacy}
+              onClick={async () => {
+                if (
+                  await save({
+                    diagnosis_agent_ref: draft || null,
+                    diagnosis_runtime: undefined,
+                  })
+                ) {
+                  setDraft(undefined);
+                  setFilter("");
+                }
+              }}
+            >
+              保存诊断设置
+            </ActionButton>
+          )}
+        </fieldset>
+      )}
+    </div>
+  );
+}
+
+/** Chooses the project that repairs platform and process findings, in the workbench only. */

@@ -55,7 +55,7 @@ export function navigateReading(url: string) {
   history.pushState(null, "", url);
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
-const materialRetryDelays = [250, 750, 2000];
+const readRetryDelays = [250, 750, 2000];
 
 export function useReading(
   request: Request,
@@ -91,12 +91,21 @@ export function useReading(
         if (active) setState({ key, value, loading: false });
       } catch (error) {
         if (!active) return;
-        const delay = materialRetryDelays[failures];
+        const delay = readRetryDelays[failures];
         const transient =
           error instanceof RpcResponseTimeout ||
           error instanceof TypeError ||
           (error instanceof RpcError && error.code === "session_expired");
-        if (material && transient && delay !== undefined) {
+        // A concurrent archive read can briefly occupy the project reader pool.
+        // Only retry the read, never a decision or diagnostic command.
+        const busyImprovement =
+          method === "query.workflow_improvement" &&
+          error instanceof RpcError &&
+          error.code === "storage_busy";
+        if (
+          ((material && transient) || busyImprovement) &&
+          delay !== undefined
+        ) {
           failures += 1;
           timer = setTimeout(() => void load(), delay);
         } else {

@@ -55,6 +55,8 @@ node sdk/domain/cli/devdesk-domain.mjs compile-rules "$SESSION" --global --diges
 
 ## 无页面服务和受管变更
 
+在已有 `workbench.pages` 中声明 `"improvement"` 并授权 `query.workflow_improvement`，即可启用「系统改进」。例如 `"pages": ["execution", "improvement", "settings"]`。使用自定义工作台时从 `@devdesk/web-kit` 引入 `ImprovementWorkspace`，传入当前项目的 `request`、`projectId` 和 `route`，切换项目时按项目 ID 重建组件。设置页用 `ProjectImprovement` 的 `settingsOnly` 模式。写入权限单独声明，详见[改进查询合同](../../docs/design/reference/rpc.md)。
+
 L2 业务身份由 `domain.json` 顶层 `businesses` 定义。每个业务有唯一的 `id`、`title` 和 `services`，后者逐项引用同包服务的 `id` 和整数 `version`。同一服务版本只能属于一项业务。服务契约、处理器和权限仍写入顶层 `services`。需要内置 L3 时，业务 `entry` 必须指向已绑定的页面文件。外部网站只使用服务协议。旧工作流、双表报表及由工作台生成的旧业务目录继续走原路径。
 
 以下声明可保存为 `receipt.json`。它将输入的 `name` 映射为 `label`，拒绝空白名称，返回结构化结果和可下载的 JSON 回执。

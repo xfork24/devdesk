@@ -167,38 +167,42 @@ fn project_workflow_summary(
     let project_scope = p["project_id"].as_str().map(Scope::project).map(|s| s.0);
     let offset = p["offset"].as_u64().unwrap_or(0).min(i64::MAX as u64);
     let limit = p["limit"].as_u64().unwrap_or(50).clamp(1, 100);
-    let predicate = "
-        r.type='workflow_instance' AND json_extract(r.data,'$.parent_execution_id') IS NULL
-        AND (?1 IS NULL OR json_extract(r.scope,'$') IN ('global',?1))
-        AND (?2 IS NULL OR json_extract(r.scope,'$')=?2)
+    let predicate = format!(
+        "
+        i.type='workflow_instance' AND json_extract(i.data,'$.parent_execution_id') IS NULL
+        AND (?1 IS NULL OR json_extract(i.scope,'$') IN ('global',?1))
+        AND (?2 IS NULL OR json_extract(i.scope,'$')=?2)
         AND (?3 OR NOT EXISTS(SELECT 1 FROM governance_records n
-            WHERE n.type=r.type AND n.definition_id=r.definition_id AND n.version>r.version))
+            WHERE n.type=i.type AND n.definition_id=i.definition_id AND n.version>i.version))
         AND (?4 OR NOT EXISTS(SELECT 1 FROM governance_records t
             WHERE t.type IN ('agent_instance_retirement','role_retirement')
-            AND t.definition_id=r.definition_id))";
-    let filters: [&dyn rusqlite::ToSql; 4] = [
+            AND t.definition_id=i.definition_id)) AND (?5 IS NULL OR {}=?5)",
+        operations::EVALUATION
+    );
+    let filters: [&dyn rusqlite::ToSql; 5] = [
         &project_scope,
         &scope,
         &(p["include_history"] == true),
         &(p["include_deleted"] == true),
+        &operations::work_filter(p)?,
     ];
     let total = conn
         .query_row(
-            &format!("SELECT count(*) FROM governance_records r WHERE {predicate}"),
+            &format!("SELECT count(*) FROM governance_records i WHERE {predicate}"),
             filters,
             |row| row.get::<_, u64>(0),
         )
         .map_err(storage)?;
     let selected = format!(
-        "id IN (SELECT r.id FROM governance_records r WHERE {predicate}
-         ORDER BY r.rowid DESC LIMIT ?5 OFFSET ?6)"
+        "id IN (SELECT i.id FROM governance_records i WHERE {predicate}
+         ORDER BY i.rowid DESC LIMIT ?6 OFFSET ?7)"
     );
     let mut records = load_table_filtered_params::<Value>(
         conn,
         "governance_records",
         &selected,
         &[
-            filters[0], filters[1], filters[2], filters[3], &limit, &offset,
+            filters[0], filters[1], filters[2], filters[3], filters[4], &limit, &offset,
         ],
     )?
     .into_iter()
@@ -239,6 +243,16 @@ pub(super) fn read(
         return Ok(
             json!({"harnesses":catalog.state.harnesses,"sandboxes":catalog.state.sandboxes}),
         );
+    }
+    if method == "query.workflow_improvement" {
+        let project = project
+            .filter(|id| p["project_id"] == *id)
+            .ok_or_else(|| err("project_required", "改进执行需要当前项目"))?;
+        let conn = pool.read()?;
+        let tx = crate::connection_pool::read_transaction(&conn).map_err(storage)?;
+        let result = operations::improvement::read(&tx, project, p)?;
+        tx.commit().map_err(storage)?;
+        return Ok(result);
     }
     if method == "query.project_workflow_summary" {
         let conn = pool.read()?;

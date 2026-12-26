@@ -95,8 +95,11 @@ pub struct RsiPreferences {
     /// Let a read-only diagnosis judge what the rules cannot. It follows the saved runtime choice.
     #[serde(default = "on")]
     pub diagnose: bool,
-    /// An explicit runtime pair already authorized in the saved project selection.
-    /// None follows the manager. Never copy that role's tools or permissions.
+    /// Project operator's explicit grant for this dedicated, read-only revision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diagnosis_agent_ref: Option<Id>,
+    /// Legacy explicit runtime pair already authorized in the saved project selection.
+    /// When both choices are absent follow the manager. Never copy that role's tools or permissions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diagnosis_runtime: Option<crate::AgentRuntimeBinding>,
     /// Where a person hands platform and process findings over: the project that holds the
@@ -121,6 +124,7 @@ impl Default for RsiPreferences {
             auto_adopt: false,
             observe: on(),
             diagnose: on(),
+            diagnosis_agent_ref: None,
             diagnosis_runtime: None,
             repair_project: None,
             blocked: Default::default(),

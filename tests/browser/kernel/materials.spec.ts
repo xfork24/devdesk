@@ -88,7 +88,17 @@ test("接单设置登记委托入口，隔离页面分块上传、预览和签�
   await page.goto(`/?domain=${domain_id}&project_id=${project_id}`);
   const frame = page.frameLocator("iframe.domain-sandbox-frame");
   await page.getByRole("button", { name: "项目设置", exact: true }).click();
-  await expect(frame.getByText("项目改进").first()).toBeVisible();
+  await expect(frame.getByText("系统改进配置").first()).toBeVisible();
+  await page.getByRole("button", { name: "系统改进", exact: true }).click();
+  const improvements = frame.getByRole("region", {
+    name: "系统改进",
+    exact: true,
+  });
+  await expect(improvements.getByText("待 Agent 处理（0）")).toBeVisible();
+  await improvements
+    .getByRole("button", { name: "执行记录", exact: true })
+    .click();
+  await expect(improvements.getByText("当前没有匹配的改进执行")).toBeVisible();
   await expect(frame.getByText("委托入口与回报")).toHaveCount(0);
   await page.getByRole("button", { name: "功能开发", exact: true }).click();
   await frame.getByRole("button", { name: "新 Feature", exact: true }).click();
@@ -161,4 +171,107 @@ test("接单设置登记委托入口，隔离页面分块上传、预览和签�
   expect(revision.material_id).not.toBe(ref.material_id);
   await frame.getByText("对比上一版").click();
   await expect(frame.getByText("文件内容已变化")).toBeVisible();
+});
+
+test("真实项目选择独立诊断 Agent，刷新后恢复跟随，保留业务配置", async ({
+  page,
+  kernel,
+}) => {
+  const domain_id = "software-development";
+  const domain_epoch = (await kernel.rpc("query.domain.active", { domain_id }))
+    .result!.epoch;
+  const create = async (title: string) =>
+    String(
+      (
+        await kernel.rpc("domain.project.create", {
+          domain_id,
+          epoch: domain_epoch,
+          command_id: crypto.randomUUID(),
+          title,
+        })
+      ).result!.id,
+    );
+  const project_id = await create("诊断测试");
+  const source = await create("另一个项目");
+  const scope = { domain_id, domain_epoch, project_id };
+  const project = (await kernel.rpc("query.ui_bootstrap", scope)).result!
+    .active_project as { revision: number };
+  const defaults = (await kernel.rpc("query.configuration_defaults", scope))
+    .result!;
+  const saved = await kernel.rpc("project.configuration.update", {
+    ...scope,
+    target: project_id,
+    expected_revision: project.revision,
+    command_id: crypto.randomUUID(),
+    payload: {
+      standard_ref: defaults.standard_ref,
+      role_agent_bindings: defaults.role_agent_bindings,
+      harness_permission_ref: defaults.harness_permission_ref,
+      sandbox_permission_ref: defaults.sandbox_permission_ref,
+      orchestration: { mode: "agent" },
+    },
+  });
+  expect(saved.error).toBeUndefined();
+  const selection = async () =>
+    (
+      await kernel.rpc("query.project_configuration", {
+        ...scope,
+        view: "selection",
+      })
+    ).result?.configuration;
+  const before = await selection();
+  expect(before).toBeTruthy();
+  await page.goto(`/?domain=${domain_id}&project_id=${project_id}`);
+  const frame = page.frameLocator("iframe.domain-sandbox-frame");
+  await page.getByRole("button", { name: "项目设置", exact: true }).click();
+  const selector = frame.getByLabel("问题诊断 Agent", { exact: true });
+  const independent =
+    "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra:1";
+  const read = async (id: string) =>
+    (
+      await kernel.rpc("query.workflow_improvement", {
+        project_id: id,
+        domain_id,
+        domain_epoch,
+        view: "experience",
+      })
+    ).result;
+  const original = await read(project_id);
+  const confirmations: string[] = [];
+  page.on("dialog", async (dialog) => {
+    const prompt = dialog.message();
+    if (
+      !prompt.includes("workflow.improvement.experience") ||
+      !prompt.includes(project_id)
+    ) {
+      await dialog.dismiss();
+      return;
+    }
+    confirmations.push(prompt);
+    await dialog.accept();
+  });
+  await expect(selector).toHaveValue("");
+  await selector.selectOption(independent);
+  await frame.getByRole("button", { name: "保存诊断设置" }).click();
+  await expect
+    .poll(() => read(project_id))
+    .toMatchObject({
+      data: { diagnosis_agent_ref: independent },
+      diagnosis: { agent_ref: independent, read_only: true },
+    });
+  await expect
+    .poll(() => read(source))
+    .not.toMatchObject({ data: { diagnosis_agent_ref: independent } });
+  await page.reload();
+  await expect(selector).toHaveValue(independent);
+  await frame.getByRole("button", { name: "恢复跟随主管" }).click();
+  await frame.getByRole("button", { name: "保存诊断设置" }).click();
+  await expect
+    .poll(() => read(project_id))
+    .toMatchObject({ data: original!.data, diagnosis: original!.diagnosis });
+  await expect(selector).toHaveValue("");
+  expect(confirmations).toHaveLength(2);
+  expect(confirmations[0]).toContain(independent);
+  expect(confirmations[1]).toMatch(/"diagnosis_agent_ref":\s*null/);
+  expect(await selection()).toEqual(before);
 });

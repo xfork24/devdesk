@@ -134,6 +134,9 @@
 **个人工作方法**。业务 Agent 的源定义省略 `data.rsi` 或设为 `{"mode":"inherit"}` 即可继承内核协议。`disabled` 关闭。`custom` 必须在信封根引用同岗、具备 Skill 改进声明的 `rsi_agent_ref`，`data.rsi.runtime` 默认为 `self`，显式 `delegate` 才使用受托人的运行组合。项目授权和独立评审另行配置。
 
 - `query.workflow_improvement` 的 `view=findings` 分页列出[观察到的问题](../../crates/devdesk-core/improvement-findings.md)，用 `status` 选择 `observing`（默认）、`diagnosing`、`classified`、`undiagnosed`、`repairing`、`watching`、`closed`、`counting` 或 `ignored`，返回 `items`、`next_after` 和 `observing`（本项目是否开启观察）。`view=finding` 加 `id` 返回一个问题、它的证据编号，以及诊断会收到的 `bundle`。需要修复的平台类和流程类问题另有 `repair`（`issue` 与 `digest`），智能体类另有 `lesson` 草稿。`view=replay` 加问题编号或步骤执行编号，返回只含这一步的流程和冻结输入，不能重放时给 `reason`。`view=lessons` 列出本项目的经验教训和用后结果。
+- `query.workflow_improvement` 的 `view=work_counts` 返回当前项目的执行次数 `executions`、待人工事项 `waiting`、修复中 `repairing` 和已关闭 `closed`。在 `view=findings` 使用 `status=human`、`agent`、`in_progress` 可查看人工、自动诊断、修复与观察事项。旧 `waiting` 仍包含修复中事项。用 `view=team` 加 `exclude_diagnoses=true` 隐藏已有执行记录的内置诊断。
+- `view=executions` 按根实例列出系统改进，按 `finding_id`、`origin_root_id`、`improvement_kind`、`result_status` 筛选。每页最多 25 项，续页传回 `next_offset` 作为 `offset` 及同页 `snapshot`。快照失效后回首页。用 `view=execution` 和 `root_instance_id` 读取步骤。分别查看工作流 `status`、当次结果 `result_status`、当前问题 `finding_status`，用返回的 `improvement_request_id` 作为 `id` 单独读取当次回执。
+- `view=experience` 的 `diagnosis.agents` 给出可用的只读诊断修订，`agent_ref` 是生效值。保存 `preferences.diagnosis_agent_ref` 时移除旧 `diagnosis_runtime`。显式传 `null` 且省略旧组合恢复跟随主管。省略新字段保留原有绑定，其他偏好按读取值一并提交并提供原修订。
 - `query.workflow_improvement` 的 `view=coverage` 读取项目已保存的入口、岗位、有效 Model 与 Harness、覆盖状态、方法、可选的步骤产物和评审人目录。视图用于配置前选取修订，保存及采用时仍会校验真实权限、评价条件和版本。
 - `query.session` 在已经确认派发的轮次上返回 `turns[].general_experience`。每条只含 `read_only`、内核生成的 `summary` 和 `rsi_reference`（`observation`、`revision`、`digest`）。无参考时省略该字段。撤回不改历史回执。会话使用过通用参考后，新轮次以新的供应商线程开始，原始 Session 身份保持不变。核对用量和工具调用时使用本轮打开回执中的实际线程。
 - 操作员用 `workflow.improvement.configure` 配置 `proposer_ref` 为目标业务 Agent，`skill.personal.method_id` 指定一条方法，首次 `skill.skill_ref="@new"`。个人提案、签收和 `evaluation.review_workflow_ref="@kernel"` 的评审由内核生成。`skill.evaluation_workflow_ref="@baseline"` 可沿用满足只读岗位试跑要求的业务流程。`evaluation_step` 和 `evaluation_port` 必须对应目标岗位。独立评审人和配对用例在提案前指定。评审及试验禁用历史上下文协议。
@@ -196,7 +199,7 @@ Workflow 和 Skill 策略的 `evaluation` 固定独立评审 Agent 修订 `revie
 
 ### 项目运行与待办
 
-L0 的 `query.project_workflow_summary` 在 `view=operations` 时只读请求的 `project_id`。按根工作降序返回 `tasks`、`observed_at`、项目事件 `snapshot` 与 `next_offset`，每页最多 25 项。续页同时送回 `offset` 和原 `snapshot`，版本冲突请重读首屏。单个工作按 `root_instance_id` 取详情。列表每类最多显示 12 行，详情每类最多 256 行，`truncated` 明示未完整读取的集合。调用方不得把受限结果作完整覆盖证明。审批人员只读其可处理的待办，最终决定仍需提交时复核资格和版本。
+L0 的 `query.project_workflow_summary` 在 `view=operations` 时只读请求的 `project_id`。`view=operations` 与 `view=execution` 均支持传 `work_kind=business` 或 `improvement` 在分页前过滤，省略则保留全部类别。精确根查询忽略分类筛选。按根工作降序返回 `tasks`、`observed_at`、项目事件 `snapshot` 与 `next_offset`，每页最多 25 项。续页同时送回 `offset` 和原 `snapshot`，版本冲突请重读首屏。单个工作按 `root_instance_id` 取详情。列表每类最多显示 12 行，详情每类最多 256 行，`truncated` 明示未完整读取的集合。调用方不得把受限结果作完整覆盖证明。审批人员只读其可处理的待办，最终决定仍需提交时复核资格和版本。
 
 - 每根返回实际驱动、活动计划、调度者、当前执行及其版本、决定与告警。详情增加计划差异、历史操作、按区间并集计算的等待毫秒和按原轮次归集的 `usage`。费用分页通过 `usage.next_cursor` 传入 `cursor`。只有完成且存在同版完成回执的工作才有 `delivery_ms`，代表工作流验收耗时。外部生效和业务可用时间须从实际业务方另行核验。
 - `queue_stalled` 表示队列在无已知进行中步骤、未决人工或核对的条件下，至少 10 分钟没有进展。另有 `deadline_elapsed`、`lease_expired`、`effect_unknown` 和 `cost_incomplete`。提示本身不授权任何变更。预算约束仍由调度准入与改进委托执行。

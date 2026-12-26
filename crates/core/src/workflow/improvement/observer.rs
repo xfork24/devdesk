@@ -736,9 +736,9 @@ impl Engine {
     }
 
     /// What only a person can take further, the most frequent trouble first.
-    fn waiting_findings(&self, project: &str) -> Result<Value> {
+    fn waiting_findings(&self, project: &str, statuses: &[&str]) -> Result<Value> {
         let mut items = vec![];
-        for status in ["classified", "undiagnosed", "repairing"] {
+        for &status in statuses {
             for id in self.finding_ids(status)? {
                 let snapshot = one(self.store.as_ref(), "governance", &id)?;
                 let row = restored(self, &snapshot)?;
@@ -767,7 +767,26 @@ impl Engine {
         if params["view"] == "findings" {
             let status = params["status"].as_str().unwrap_or("observing");
             if status == "waiting" {
-                return self.waiting_findings(project);
+                return self.waiting_findings(project, &["classified", "undiagnosed", "repairing"]);
+            }
+            if status == "human" {
+                return self.waiting_findings(project, &["classified", "undiagnosed"]);
+            }
+            if status == "agent" {
+                return self.waiting_findings(
+                    project,
+                    &[
+                        "observing",
+                        "diagnosing",
+                        "waiting_configuration",
+                        "waiting_credentials",
+                        "waiting_runtime",
+                        "waiting_quota",
+                    ],
+                );
+            }
+            if status == "in_progress" {
+                return self.waiting_findings(project, &["repairing", "watching"]);
             }
             let page = self.store.runtime_record_page(FINDING, status, after)?;
             let mut items = vec![];

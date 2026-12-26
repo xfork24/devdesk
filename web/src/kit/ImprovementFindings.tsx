@@ -13,6 +13,7 @@ import {
 import { useReading } from "./reading-state";
 
 interface ListProps {
+  onHistory?: (id: string) => void;
   request: Request;
   projectId: string;
   revision: number;
@@ -30,6 +31,7 @@ function Finding({
   send,
   allowed,
   target,
+  onHistory,
 }: Omit<ListProps, "revision" | "onChange"> & {
   finding: Row;
   send: SendDecision;
@@ -52,7 +54,9 @@ function Finding({
       </p>
       <p className="muted">
         出现 {data.count} 次 · {findingPlace(data.place)} ·{" "}
-        {findingStatuses[data.status] || data.status}
+        {data.status === "classified" && known === "unknown"
+          ? "诊断完成 · 归因待确认"
+          : findingStatuses[data.status] || data.status}
         {data.repairs?.length > 0 && " · 修过但又出现"}
       </p>
       {failed && (
@@ -63,6 +67,11 @@ function Finding({
         </p>
       )}
       <div className="actions">
+        {onHistory && (
+          <ActionButton onClick={() => onHistory(finding.id)}>
+            诊断历史
+          </ActionButton>
+        )}
         {step && (
           <NextStepButton
             step={step}
@@ -104,7 +113,7 @@ function Finding({
   );
 }
 
-function Findings({
+export function Findings({
   items,
   onChange,
   ...shared
@@ -151,11 +160,16 @@ function Findings({
 }
 
 /** The findings that only a person can take further. */
-export function WaitingFindings({ revision, ...props }: ListProps) {
+export function WaitingFindings({
+  revision,
+  status = "waiting",
+  title = "等您处理",
+  ...props
+}: ListProps & { status?: string; title?: string }) {
   const page = useReading(
     props.request,
     "query.workflow_improvement",
-    { project_id: props.projectId, view: "findings", status: "waiting" },
+    { project_id: props.projectId, view: "findings", status },
     true,
     revision,
   );
@@ -164,14 +178,18 @@ export function WaitingFindings({ revision, ...props }: ListProps) {
   if (page.value && page.value !== held) setHeld(page.value);
   const items: Row[] = (page.value ?? held)?.items || [];
   return (
-    <section aria-label="等您处理">
-      <h3>等您处理（{items.length}）</h3>
+    <section aria-label={title}>
+      <h3>
+        {title}（{items.length}）
+      </h3>
       {page.error && <p role="alert">{page.error}</p>}
       {page.value && !items.length && (
         <p role="status" className="muted">
-          {page.value.observing
-            ? "目前没有需要您处理的问题。"
-            : "自动发现问题已关闭，不会有新的问题出现在这里。"}
+          {status !== "waiting"
+            ? "暂无此类问题"
+            : page.value.observing
+              ? "目前没有需要您处理的问题。"
+              : "自动发现问题已关闭，不会有新的问题出现在这里。"}
         </p>
       )}
       <Findings {...props} items={items} />

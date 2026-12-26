@@ -78,6 +78,8 @@ fn the_worklist_does_not_read_the_whole_archive() {
     let conn = archived_views();
     for sql in [
         crate::operational_reads::operations::ROOTS,
+        crate::operational_reads::operations::improvement::COUNTS,
+        crate::operational_reads::operations::improvement::EXECUTIONS,
         crate::operational_reads::operations::LAST_EVENT,
     ] {
         assert_eq!(full_reads(&conn, sql), Vec::<String>::new(), "{sql}");

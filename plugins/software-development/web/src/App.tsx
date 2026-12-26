@@ -31,6 +31,10 @@ import {
   observeRuntimeEvent,
 } from "@devdesk/web-sdk";
 import {
+  RelatedImprovements,
+  ImprovementWorkspace,
+  ProjectImprovement,
+  useImprovementCounts,
   WorkflowPicker,
   WorkflowTabs,
   RawJsonReader,
@@ -397,6 +401,7 @@ function routeTabValue(
     "actors",
     "discussion",
     "components",
+    "improvement",
     "settings",
     "execution",
     "history",
@@ -916,6 +921,7 @@ function App({
       const { signal } = controller;
       try {
         const configurationPage =
+          tab === "improvement" ||
           tab === "settings" ||
           (tab === "discussion" && !workspaceFeatureId && !taskFilter);
         const needsEntities =
@@ -1841,8 +1847,21 @@ function App({
       publishActionFeedback(target, String(e), true);
     }
   };
+  const pending = useImprovementCounts(rpc, projectId).value?.waiting;
+  const sourceWorkflow = workflowRoots.find(
+    (row: Row) =>
+      featureId &&
+      (row.data?.owner_id || row.definition_id || row.owner_id) === featureId &&
+      (!row.data?.root_instance_id || row.data.root_instance_id === row.id),
+  );
   const nav = [
     ["overview", "功能开发", LayoutDashboard, "overview"],
+    [
+      "improvement",
+      pending ? `系统改进（${pending}）` : "系统改进",
+      Layers3,
+      "actors",
+    ],
     ["settings", "项目设置", Layers3, "settings"],
   ] as const;
   function selectTab(id: (typeof nav)[number][0]) {
@@ -2090,20 +2109,24 @@ function App({
               </ActionButton>
             </div>
           )}
-          {project && !repositoryReady && tab !== "settings" && (
-            <RepositorySettings
-              key={`repository-status:${project.id}`}
-              project={project}
-              ready={repositoryReady}
-              request={rpc}
-              refresh={load}
-              onOpenConnection={() => setTab("settings")}
-            />
-          )}
+          {project &&
+            !repositoryReady &&
+            tab !== "settings" &&
+            tab !== "improvement" && (
+              <RepositorySettings
+                key={`repository-status:${project.id}`}
+                project={project}
+                ready={repositoryReady}
+                request={rpc}
+                refresh={load}
+                onOpenConnection={() => setTab("settings")}
+              />
+            )}
           {project &&
             repositoryReady &&
             data?.configuration_ready === false &&
-            tab !== "settings" && (
+            tab !== "settings" &&
+            tab !== "improvement" && (
               <div className="notice">
                 项目待配置：已提供默认 Workflow、Role Agent
                 和规范，可在项目设置中采用或调整。
@@ -2428,6 +2451,12 @@ function App({
               }
             >
               {f && <h2>{displayText(f.title)}</h2>}
+              {f && sourceWorkflow?.id && (
+                <RelatedImprovements
+                  route={domain.route}
+                  root={sourceWorkflow.id}
+                />
+              )}
               <WorkflowTabs
                 tabs={executionTabs}
                 value={executionTab}
@@ -2575,6 +2604,14 @@ function App({
                 }}
               />
             )}
+          {tab === "improvement" && projectId && (
+            <ImprovementWorkspace
+              key={projectId}
+              request={rpc}
+              projectId={projectId}
+              route={domain.route}
+            />
+          )}
           {tab === "settings" && (data?.total_projects || 0) > 50 && (
             <Pagination
               page={projectPage}
@@ -2598,6 +2635,14 @@ function App({
                 setTab("settings");
                 openProject(id, "settings");
               }}
+            />
+          )}
+          {/* Diagnosis belongs to the selected project, even before Git is connected. */}
+          {tab === "settings" && projectId && selectedProjectMatches && (
+            <ProjectImprovement
+              settingsOnly
+              request={rpc}
+              projectId={projectId}
             />
           )}
           {data && tab === "settings" && domain.isolated && (

@@ -438,7 +438,7 @@ test("新项目默认跨项目参考，自动反思与采用分别授权且项�
   const diagnose = panel.getByLabel("自动诊断问题");
   await expect(observe).toBeChecked();
   await expect(diagnose).toBeChecked();
-  const diagnosticRuntime = panel.getByLabel("只读诊断的运行环境");
+  const diagnosticRuntime = panel.getByLabel("问题诊断 Agent");
   await expect(diagnosticRuntime).toHaveValue("");
   await expect(diagnosticRuntime.locator('option[value=""]')).toHaveText(
     "跟随项目主管",

@@ -124,6 +124,8 @@ export function ChosenList({
 }
 
 type RevisionSelectProps = {
+  emptyLabel?: string;
+  catalogHistory?: boolean;
   label: string;
   records: Row[];
   accepts?: (row: Row) => boolean;
@@ -151,7 +153,10 @@ export function RevisionSelect(props: RevisionSelectProps) {
   const viewing = useContext(ConfigurationViewing) && multiple;
   const scope = useContext(ConfigurationScope);
   const source = useContext(CatalogSource);
-  const family = historyKind ?? records[0]?.type;
+  const family =
+    props.catalogHistory === false
+      ? undefined
+      : (historyKind ?? records[0]?.type);
   const [focused, setFocused] = useState(false);
   const [history, setHistory] = useState<Row[]>([]);
   const [historyError, setHistoryError] = useState("");
@@ -285,7 +290,7 @@ export function RevisionSelect(props: RevisionSelectProps) {
           }
         }}
       >
-        {!multiple && <option value="">请选择</option>}
+        {!multiple && <option value="">{props.emptyLabel ?? "请选择"}</option>}
         {options.map((r) => (
           <option key={r.id} value={r.id}>
             {displayText(r.name)} · v{displayText(r.version)}

@@ -825,6 +825,7 @@ export function AppRoot() {
       domains={enabledDomains.map((domain) => ({
         id: domain.id,
         epoch: domain.epoch,
+        entry: workbenchEntry(asDirectory(directory, domain)),
         goal: domain.contributions?.find((c) => c.id === domain.id + ".goal"),
       }))}
       projectId={project}

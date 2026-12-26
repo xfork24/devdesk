@@ -768,6 +768,14 @@ impl Engine {
             params.get("project_id").is_none_or(|p| p == &project),
             "改进查询不能跨项目",
         )?;
+        if matches!(
+            params["view"].as_str(),
+            Some("executions" | "execution" | "work_counts")
+        ) {
+            return self
+                .store
+                .operational_read("query.workflow_improvement", params);
+        }
         if params["view"] == "coverage" {
             return self.personal_coverage(&project);
         }

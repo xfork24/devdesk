@@ -1858,3 +1858,109 @@ fn execution_list_omits_the_plan_and_step_bodies() {
     assert!(root["data"].get("plan").is_none(), "{root}");
     assert!(root["data"].get("steps").is_none(), "{root}");
 }
+
+#[test]
+fn improvement_pages_keep_failed_attempts_and_exclude_observed_business() {
+    let temp = tempfile::tempdir().unwrap();
+    let (store, conn, _) = fixture(temp.path(), PROJECT, "ok");
+    record(
+        &conn,
+        PROJECT,
+        "finding",
+        "improvement_finding",
+        PROJECT,
+        json!({"status":"classified","place":"tool:x","request_id":"req-4"}),
+    );
+    record(
+        &conn,
+        PROJECT,
+        "sample-controller",
+        "workflow_controller",
+        PROJECT,
+        json!({"root_instance_id":"root"}),
+    );
+    record(
+        &conn,
+        PROJECT,
+        "sample-call",
+        "controller_tool_call",
+        "sample-controller",
+        json!({}),
+    );
+    for n in 0..5 {
+        let root = format!("run-{n}");
+        let req = format!("req-{n}");
+        record(
+            &conn,
+            PROJECT,
+            &req,
+            "workflow_improvement_request",
+            PROJECT,
+            json!({
+                "origin":{"bundle":{"evidence":[{"record":"sample-call"}]}},"policy_id":"finding-diagnosis","cause_id":"finding",
+                "status":if n==4{"finished"}else{"blocked"},
+                "allocations":[{"root_instance_id":root,"phase":"proposal_execution_id"}]
+            }),
+        );
+        record(
+            &conn,
+            PROJECT,
+            &root,
+            "workflow_instance",
+            PROJECT,
+            json!({"root_instance_id":root,"status":"completed"}),
+        );
+        conn.execute("UPDATE governance_records SET refs=json_object('improvement_request',?1,'improvement_evaluation',?1) WHERE id=?2",params![req,root]).unwrap();
+    }
+    conn.execute("UPDATE governance_records SET refs=json_object('improvement_request','req-4') WHERE id='root'",[]).unwrap();
+    for (kind, total, first) in [("business", 1, "root"), ("improvement", 5, "run-4")] {
+        let page = store
+            .operational_read(
+                "query.project_workflow_summary",
+                &json!({"project_id":PROJECT,"view":"execution","work_kind":kind,
+                    "include_history":true,"limit":1}),
+            )
+            .unwrap();
+        assert_eq!(page["total"], total);
+        assert_eq!(page["records"][0]["id"], first);
+    }
+    let operations = |kind: &str| {
+        store
+            .operational_read(
+                "query.project_workflow_summary",
+                &json!({"project_id":PROJECT,"view":"operations","work_kind":kind,"limit":1}),
+            )
+            .unwrap()
+    };
+    assert_eq!(
+        operations("business")["tasks"][0]["root_instance_id"],
+        "root"
+    );
+    assert_eq!(
+        operations("improvement")["tasks"][0]["root_instance_id"],
+        "run-4"
+    );
+    let query = |p: Value| store.operational_read("query.workflow_improvement", &p);
+    let mut p = json!({"project_id":PROJECT,"view":"executions","limit":2,"finding_id":"finding"});
+    let page = query(p.clone()).unwrap();
+    assert_eq!(page["counts"]["executions"], 5);
+    assert_eq!(page["counts"]["waiting"], 1);
+    assert_eq!(page["items"][0]["attempt"], 5);
+    p["offset"] = page["next_offset"].clone();
+    p["snapshot"] = page["snapshot"].clone();
+    let page = query(p.clone()).unwrap();
+    assert_eq!(page["items"][0]["root_instance_id"], "run-2");
+    p["offset"] = page["next_offset"].clone();
+    let page = query(p.clone()).unwrap();
+    assert_eq!(page["items"].as_array().unwrap().len(), 1);
+    assert_eq!(page["items"][0]["successor"], "run-1");
+    assert_eq!(page["items"][0]["origin_root_id"], "root");
+    p["snapshot"] = json!(99999999);
+    assert!(query(p).is_err());
+    assert!(
+        query(json!({"project_id":OTHER,"view":"execution","root_instance_id":"run-4"})).is_err()
+    );
+    assert!(
+        query(json!({"project_id":PROJECT,"view":"execution","root_instance_id":"root"})).is_err()
+    );
+}

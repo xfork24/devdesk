@@ -350,7 +350,7 @@ test(legacyWorkbook, historical, async ({ page, kernel }) => {
   // A package page acts on its own project, so it offers no other project to choose.
   await expect(improvement.getByLabel("平台和流程问题交给")).toHaveCount(0);
   await improvement.getByText("高级", { exact: true }).click();
-  for (const label of ["跨项目经验", "团队改进队列", "当前没有改进请求"])
+  for (const label of ["跨项目经验", "改进请求与策略冲突", "当前没有改进请求"])
     await expect(
       improvement.getByText(label, { exact: true }),
       label,
@@ -460,10 +460,31 @@ test.describe("接入工作台", () => {
   }) => {
     page.on("dialog", (dialog) => void dialog.accept());
     const errors: string[] = [];
+    // Global usage is a union. The platform can own a built-in revision that
+    // the package does not ship. Require a successful platform read of that
+    // same revision for every such probe (catalog-request.ts, usage).
+    const absentInPackage = new Set<string>();
+    const platformReads = new Set<string>();
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("response", async (res) => {
       if (new URL(res.url()).pathname !== "/rpc") return;
       const json = await res.json().catch(() => null);
+      const call = res.request().postDataJSON();
+      if (
+        call?.method === "query.configuration_usage" &&
+        !call.params.project_id &&
+        /^builtin-devdesk-(spec|skill)-assistant:\d+$/.test(call.params.id)
+      ) {
+        if (!call.params.domain_id && Array.isArray(json?.result?.users))
+          platformReads.add(call.params.id);
+        if (
+          call.params.domain_id === "domain-onboarding" &&
+          json?.error?.data?.code === "not_found"
+        ) {
+          absentInPackage.add(call.params.id);
+          return;
+        }
+      }
       if (
         json?.error &&
         json.error.data?.code !== "operator_confirmation_required"
@@ -623,6 +644,23 @@ test.describe("接入工作台", () => {
     await expect(
       frame.getByRole("heading", { name: "项目设置" }),
     ).toBeVisible();
+    const improvement = frame.getByRole("region", { name: "项目改进" });
+    await expect(
+      improvement.getByRole("heading", { name: "系统改进配置" }),
+    ).toBeVisible();
+    await expect(improvement.getByLabel("问题诊断 Agent")).toBeVisible();
+    await expect(improvement.getByLabel("平台和流程问题交给")).toHaveCount(0);
+    await nav.getByRole("button", { name: "系统改进" }).click();
+    const daily = frame.getByRole("region", { name: "系统改进", exact: true });
+    await expect(daily.getByText("等您处理（0）")).toBeVisible();
+    await expect(daily.getByText("待 Agent 处理（0）")).toBeVisible();
+    await daily.getByRole("button", { name: "执行记录", exact: true }).click();
+    await expect(daily.getByText("当前没有匹配的改进执行")).toBeVisible();
+    await daily.getByRole("button", { name: "改进与验证" }).click();
+    await expect(daily.getByText("当前没有改进请求")).toBeVisible();
+    await expect(daily.getByText("生效中的经验教训（0）")).toBeVisible();
+    await expect(daily.getByText("团队改进队列")).toHaveCount(0);
+    await nav.getByRole("button", { name: "项目设置" }).click();
     const standard = frame.getByLabel("基础 Standard");
     const workflow = frame.getByLabel("入口 Workflow");
     await expect(standard).toHaveValue(defaults.standard_ref);
@@ -725,6 +763,9 @@ test.describe("接入工作台", () => {
         })
         .first(),
     ).toBeVisible();
+    expect([...absentInPackage].filter((id) => !platformReads.has(id))).toEqual(
+      [],
+    );
     expect(errors).toEqual([]);
   });
 });

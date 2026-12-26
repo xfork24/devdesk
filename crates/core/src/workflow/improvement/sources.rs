@@ -391,6 +391,12 @@ impl Engine {
                     break;
                 }
                 let detail = self.query_workflow_improvement(&json!({"id":id}))?;
+                if params["exclude_diagnoses"] == true
+                    && detail["data"]["policy_id"] == triage::DIAGNOSIS
+                    && detail["data"]["proposal_execution_id"].is_string()
+                {
+                    continue;
+                }
                 if detail["data"]["status"] == status {
                     items.push(team_row(&detail));
                 }

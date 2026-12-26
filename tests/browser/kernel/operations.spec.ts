@@ -573,3 +573,210 @@ test("接单设置说明用途，没有入口时写明不接收委托", async ({
     page.getByText("本项目不接收其他项目的委托").first(),
   ).toBeVisible();
 });
+
+test("业务和诊断分开，首轮失败可追到后续结果、同一问题和来源", async ({
+  page,
+}) => {
+  const project = "project-1";
+  const counts = { executions: 2, waiting: 1 };
+  const rows = ["second", "first"].map((id, i) => ({
+    root_instance_id: id,
+    improvement_kind: "diagnosis",
+    improvement_request_id: "request-" + id,
+    finding_id: "issue",
+    finding_status: "classified",
+    place: "tool:workflow.start",
+    signal: "call_refused",
+    form: "修订缺少原请求",
+    occurrences: 4,
+    attempt: 2 - i,
+    status: "completed",
+    created_at: 1798250180153 - i,
+    origin_root_id: "work",
+    origin_title: "功能开发",
+    tokens: i ? 108208 : 45878,
+    ...(i
+      ? { result_status: "invalid_evidence", successor: "second" }
+      : { result_status: "finished", category: "platform" }),
+  }));
+  let receipts = 0;
+  let secondReads = 0;
+  await page.route("**/session/audit?self=1**", (route) =>
+    route.fulfill({ json: { operator: true, subject_id: "operator" } }),
+  );
+  await page.route("**/rpc", (route) => {
+    const { params: p, method, id } = route.request().postDataJSON();
+    const reply = (result: unknown) =>
+      route.fulfill({ json: { jsonrpc: "2.0", id, result } });
+    if (method === "query.project_directory")
+      return reply({
+        projects: [{ id: project, title: "诊断示例" }],
+        total_projects: 1,
+      });
+    if (method === "query.workflow_delegation") return reply({ items: [] });
+    if (method === "query.project_workflow_summary") {
+      expect(p.work_kind).toBe("business");
+      return reply({ tasks: [], snapshot: 1 });
+    }
+    if (method !== "query.workflow_improvement") return route.fallback();
+    expect(p.project_id).toBe(project);
+    switch (p.view) {
+      case "work_counts":
+        return reply(counts);
+      case "executions":
+        return reply({
+          items: rows.filter(
+            (r) => !p.result_status || p.result_status === r.result_status,
+          ),
+          counts,
+        });
+      case "execution":
+        if (p.root_instance_id === "second" && ++secondReads === 1)
+          return route.fulfill({
+            json: {
+              jsonrpc: "2.0",
+              id,
+              error: {
+                code: -32000,
+                message: "等待数据库连接超时",
+                data: { code: "storage_busy" },
+              },
+            },
+          });
+        return reply({
+          ...rows.find((r) => r.root_instance_id === p.root_instance_id),
+          steps: [],
+        });
+      case "finding":
+        return reply({
+          id: p.id,
+          revision: 1,
+          data: {
+            status: "classified",
+            category: "platform",
+            place: "tool:workflow.start",
+            cause: "修订校验",
+            count: 4,
+          },
+        });
+      case "experience":
+        return reply({ data: { observe: true, diagnose: true } });
+      default:
+        receipts++;
+        return reply({
+          id: p.id,
+          data:
+            p.id === "request-first"
+              ? { reason: "原文不在证据 1" }
+              : {
+                  diagnosis: {
+                    judgement: { cause: "缺少修改示例", proposal: "补充示例" },
+                  },
+                },
+        });
+    }
+  });
+  await page.goto("/?view=operations");
+  await expect(
+    page.getByText("系统改进 · 待您处理 1 项 · 执行 2 次"),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "系统改进", exact: true }).click();
+  await expect(page.locator(".improvement-run")).toHaveCount(2);
+  expect(receipts).toBe(0);
+  await page.getByLabel("执行结果").selectOption("invalid_evidence");
+  await page.getByRole("button", { name: "执行记录与诊断结果" }).click();
+  await expect(page.getByText("原文不在证据 1")).toBeVisible();
+  await page.getByText("执行身份与用量").click();
+  await expect(page.getByText(/108,208/)).toBeVisible();
+  await page.getByRole("button", { name: "查看后续诊断" }).click();
+  await expect(page.getByText(/Agent 判断 · 缺少修改示例/)).toBeVisible();
+  expect(secondReads).toBe(2);
+  if ("category" in rows[0]) rows[0].category = "unknown";
+  await page.reload();
+  await expect(page.getByText("诊断完成 · 归因待确认")).toBeVisible();
+  await expect(page.getByText("建议 · 补充示例")).toBeVisible();
+  await page.getByRole("button", { name: "关联问题" }).click();
+  await expect(page.getByText("历次诊断")).toBeVisible();
+  await expect(page.locator(".improvement-run")).toHaveCount(2);
+  await expect(
+    page.getByRole("link", { name: "来源工作" }).first(),
+  ).toHaveAttribute("href", /root=work/);
+  await page.getByRole("button", { name: "执行记录", exact: true }).click();
+  await expect(page.getByLabel("执行结果")).toHaveValue("invalid_evidence");
+});
+
+test("审计员只读改进，审批身份无改进读取，伪造链接不能切换项目", async ({
+  page,
+}) => {
+  const project = "granted";
+  let auditor = true;
+  const queries: string[] = [];
+  await page.route("**/capabilities", (route) =>
+    route.fulfill({ status: 403 }),
+  );
+  await page.route("**/session/audit?self=1**", (route) =>
+    route.fulfill({
+      json: {
+        subject_id: "reader",
+        grant: {
+          project_id: project,
+          role: auditor ? "auditor" : "approver",
+          version: 1,
+        },
+        actions: [
+          "query.project_workflow_summary",
+          ...(auditor ? ["query.workflow_improvement"] : []),
+        ],
+      },
+    }),
+  );
+  await page.route("**/rpc", (route) => {
+    const { params, method, id } = route.request().postDataJSON();
+    const reply = (result: unknown) =>
+      route.fulfill({ json: { jsonrpc: "2.0", id, result } });
+    if (method === "query.project_workflow_summary")
+      return reply({ tasks: [] });
+    if (method !== "query.workflow_improvement") return route.fallback();
+    queries.push(params.project_id);
+    if (params.view === "experience")
+      return reply({ data: { observe: true, diagnose: true } });
+    if (params.view === "work_counts")
+      return reply({ waiting: 1, executions: 0 });
+    return reply({
+      items:
+        params.status === "human"
+          ? [
+              {
+                id: "issue",
+                revision: 1,
+                data: {
+                  cause: "审计示例",
+                  status: "classified",
+                  category: "agent",
+                  disposition: "repair",
+                  place: "step:review",
+                  count: 2,
+                },
+              },
+            ]
+          : [],
+    });
+  });
+  await page.goto(
+    "/?view=operations&project_id=foreign&work_kind=improvement&rsi_page=findings",
+  );
+  await expect(page.getByText(/审计示例/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "写成经验教训" })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole("button", { name: "诊断历史" })).toBeVisible();
+  expect([...new Set(queries)]).toEqual([project]);
+  const before = queries.length;
+  auditor = false;
+  await page.reload();
+  await expect(page.getByRole("region", { name: "项目工作" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "系统改进", exact: true }),
+  ).toHaveCount(0);
+  expect(queries).toHaveLength(before);
+});

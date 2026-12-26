@@ -24,7 +24,7 @@ const pages = {
     ["query.project_workflow_summary", "query.workflow_instance"],
   ],
   projects: ["项目管理", "projects", []],
-  improvement: ["团队改进", "actors", ["query.workflow_improvement"]],
+  improvement: ["系统改进", "actors", ["query.workflow_improvement"]],
   requests: ["需求与改进", "fulfillment", ["query.workflow_delegation"]],
   history: ["历史记录", "history", ["query.history"]],
   settings: ["项目设置", "settings", ["query.project_configuration"]],

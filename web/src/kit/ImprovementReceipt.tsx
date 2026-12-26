@@ -12,6 +12,7 @@ type Props = {
   request: Request;
   projectId: string;
   id: string;
+  readOnly?: boolean;
   streamGeneration?: number;
   onLocateExperience?: (entry: Row) => void;
 };
@@ -404,6 +405,7 @@ export function ImprovementReceipt({
   projectId,
   id,
   streamGeneration,
+  readOnly,
   onLocateExperience,
 }: Props) {
   const { value, error, loading, retry } = useReading(
@@ -577,23 +579,25 @@ export function ImprovementReceipt({
                 value={data.candidate}
               />
               <Evidence label="项目采用决定" value={data.adoption_decision} />
-              {((data.policy.skill.personal.import_digest &&
-                data.candidate_ref) ||
-                (data.status === "finished" &&
-                  adopted &&
-                  data.independent_review?.receipt?.portable === true &&
-                  data.candidate?.classification === "general")) && (
-                <Publication
-                  request={request}
-                  projectId={projectId}
-                  id={id}
-                  data={data}
-                  rolledBack={!!rollback}
-                />
-              )}
+              {!readOnly &&
+                ((data.policy.skill.personal.import_digest &&
+                  data.candidate_ref) ||
+                  (data.status === "finished" &&
+                    adopted &&
+                    data.independent_review?.receipt?.portable === true &&
+                    data.candidate?.classification === "general")) && (
+                  <Publication
+                    request={request}
+                    projectId={projectId}
+                    id={id}
+                    data={data}
+                    rolledBack={!!rollback}
+                  />
+                )}
             </>
           )}
-          {!rollback &&
+          {!readOnly &&
+            !rollback &&
             data.asset !== "platform" &&
             (adopted || data.candidate_ref) && (
               <Decision

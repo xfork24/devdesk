@@ -63,7 +63,9 @@ export function AgentLessons({
   request,
   projectId,
   revision,
+  readOnly,
 }: {
+  readOnly?: boolean;
   request: Request;
   projectId: string;
   revision: number;
@@ -102,7 +104,12 @@ export function AgentLessons({
   const list = (rows: Row[]) => (
     <ul className="finding-list">
       {rows.map((row) => (
-        <Lesson key={row.id} row={row} allowed={allowed} change={change} />
+        <Lesson
+          key={row.id}
+          row={row}
+          allowed={allowed && !readOnly}
+          change={change}
+        />
       ))}
     </ul>
   );

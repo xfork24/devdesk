@@ -176,6 +176,7 @@
 | [src/storage/store_impls/workflow.rs](../../../crates/adapters/src/storage/store_impls/workflow.rs) | `orchestration_summary`、`orchestration_history`、`orchestration_history_member` |
 | [src/workflow/domain_entity_page.rs](../../../crates/adapters/src/workflow/domain_entity_page.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（SQL 层领域实体筛选排序分页与工作流状态） |
 | [src/workflow/execution_read.rs](../../../crates/adapters/src/workflow/execution_read.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（单快照有界执行页读取） |
+| [src/workflow/improvement_executions.rs](../../../crates/adapters/src/workflow/improvement_executions.rs) | Project-scoped, read-only RSI projection. Page by root, never by finding.request_id: re-diagnosis replaces that pointer, but not the earlier request or its receipt. |
 | [src/workflow/operational_reads.rs](../../../crates/adapters/src/workflow/operational_reads.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
 | [src/workflow/operations.rs](../../../crates/adapters/src/workflow/operations.rs) | Read-only project operations, keyed by accepted root rather than execution attempts. All local facts (including the usage page) share one read snapshot. |
 | [src/workflow/read_models.rs](../../../crates/adapters/src/workflow/read_models.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（索引化展示读模型） |

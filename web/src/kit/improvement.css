@@ -93,3 +93,79 @@
 .improvement-panel select {
   max-width: 100%;
 }
+
+.improvement-pages,
+.improvement-runs .actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.improvement-pages [aria-pressed="true"] {
+  background: #eaf1ff;
+  color: #234988;
+  border-color: #86a5dc;
+}
+.improvement-runs,
+.improvement-run {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.improvement-run {
+  margin: 10px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line, #dce2ed);
+  border-radius: 8px;
+}
+.improvement-run .work-row-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.improvement-run [data-status] {
+  color: #365480;
+  font-weight: 600;
+}
+.improvement-run [data-status="finished"] {
+  color: #14644e;
+}
+.improvement-run [data-status="invalid_evidence"],
+.improvement-run [data-status="failed"] {
+  color: #a44416;
+}
+.improvement-run pre {
+  max-height: 26rem;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.improvement-run blockquote {
+  margin: 8px 0;
+  padding-left: 12px;
+  border-left: 3px solid #bccce3;
+}
+
+.improvement-panel .diagnosis-agent {
+  display: grid;
+  flex: 1 1 100%;
+  gap: 8px;
+  min-width: 0;
+  border: 1px solid var(--devdesk-border);
+  border-radius: 8px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.diagnosis-agent :is(input, select, label) {
+  min-width: 0;
+  max-width: 100%;
+}
+.diagnosis-agent p {
+  margin: 0;
+}
+.diagnosis-agent button {
+  justify-self: start;
+}
+.improvement-runs .work-row-heading strong {
+  flex: 1 1 18rem;
+}
