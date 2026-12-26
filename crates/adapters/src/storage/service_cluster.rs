@@ -120,7 +120,7 @@ impl Tx<'_> {
             )
             .map_err(error)?
             .get(0);
-        let event = json!({"request_id":id,"cursor":cursor,"revision":revision,"seq":revision,"time_ms":self.now,"type":kind,"status":r["status"],"step":r["step"],"node":r["node"],"epoch":r["epoch"],"code":r["error"]["code"]});
+        let event = json!({"request_id":id,"cursor":cursor,"revision":revision,"seq":revision,"time_ms":self.now,"type":kind,"status":r["status"],"release_id":r["release_id"],"step":r["step"],"node":r["node"],"epoch":r["epoch"],"code":r["error"]["code"]});
         self.db
             .execute(
                 "INSERT INTO runtime_events VALUES ($1,$2,$3,$4,$5,$6)",

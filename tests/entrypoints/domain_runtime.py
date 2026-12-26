@@ -261,13 +261,21 @@ def main():
                     check=True,
                 )
         return
-    if args.suite in ("G", "N", "L", "E"):
+    if args.suite in ("G", "N", "L", "E", "F", "R", "W"):
         from runtime_pool import Pool
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             with infrastructure(root) as (name, cfg), Pool(root, cfg, args) as pool:
-                if args.suite == "G":
+                if args.suite == "W":
+                    from runtime_web import inspect
+
+                    inspect(pool)
+                elif args.suite in ("R", "F"):
+                    from runtime_release import rollout
+
+                    rollout(pool, feedback=args.suite == "F")
+                elif args.suite == "G":
                     from runtime_agent import exercise
 
                     exercise(pool)

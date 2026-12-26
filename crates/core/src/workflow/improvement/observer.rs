@@ -6,6 +6,9 @@
 use super::{signals::*, *};
 use std::collections::{BTreeSet, HashSet};
 
+#[path = "runtime_evidence.rs"]
+mod runtime_evidence;
+
 const WATCH: &str = "improvement_watch";
 pub(super) const SIGNAL: &str = "improvement_signal";
 pub(super) const FINDING: &str = "improvement_finding";

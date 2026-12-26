@@ -4,6 +4,7 @@ mod agent;
 mod api;
 mod material;
 mod nested;
+mod release;
 mod transactions;
 mod web;
 mod worker;
@@ -61,11 +62,18 @@ impl Cluster {
         let service = text(&cfg, "service")?;
         let transaction_only = cfg["transaction_only"] == true;
         checked(!transaction_only || control, "transaction_control_only")?;
+        let managed = cfg["managed_release"] == true;
+        checked(
+            !managed || (!transaction_only && matches!(cfg["protocol"].as_u64(), Some(1 | 2))),
+            "unsupported_protocol",
+        )?;
         let identity = json!([
             text(&cfg, "project_id")?,
             service,
             version,
-            transaction_only
+            transaction_only,
+            managed,
+            hash(&cfg["trusted_keys"])
         ]);
         let initialize = control && cfg["bootstrap"] == true;
         if control {
@@ -102,13 +110,20 @@ impl Cluster {
             text(&cfg, "secret")?,
             &scope,
         )?;
-        let mut bundles = BTreeMap::new();
+        let mut bundles: BTreeMap<String, ServiceBundle> = BTreeMap::new();
         if !transaction_only {
             for (digest, file) in cfg["packages"].as_object().ok_or("missing_packages")? {
                 let data = std::fs::read(file.as_str().ok_or("invalid_path")?)
                     .map_err(|_| "package_io")?;
                 let bundle = ServiceBundle::open(&data, digest, service, version)
                     .map_err(|e| format!("{} {}", e.code, e.message))?;
+                if managed {
+                    release::verify(&cfg, &bundle)?;
+                    checked(
+                        bundles.values().all(|b| b.contract() == bundle.contract()),
+                        "incompatible_contract",
+                    )?;
+                }
                 bundles.insert(digest.clone(), bundle);
             }
             checked(
@@ -130,11 +145,45 @@ impl Cluster {
             ttl,
         })
     }
+    fn matches_manifest(&self, m: &Value) -> bool {
+        ["project_id", "service", "version"]
+            .iter()
+            .all(|k| m[*k] == self.cfg[*k])
+            && m["environment"] == self.cfg["namespace"]
+            && m["organization"] == self.cfg["tenant"]
+            && m["package_digest"]
+                .as_str()
+                .is_some_and(|k| self.bundles.contains_key(k))
+    }
+    fn report(&self) -> Outcome<()> {
+        self.db.write(|t| {
+            let mut registry = t.get("meta", "release")?;
+            let ids = release::staged(&registry)
+                .iter()
+                .filter(|m| self.matches_manifest(m))
+                .filter_map(|m| m["release_id"].as_str().map(str::to_owned))
+                .collect::<Vec<_>>();
+            release::report(
+                &mut registry,
+                &self.node,
+                self.cfg["protocol"].as_u64().ok_or("missing_protocol")?,
+                &ids,
+                t.now,
+            )?;
+            t.put("meta", "release", &registry, None)
+        })
+    }
     fn save(&self, t: &mut Tx, r: &mut Value, kind: &str, due: Option<u64>) -> Outcome<()> {
-        t.event(r, kind)?;
+        let event = t.event(r, kind)?;
         let key = text(r, "id")?;
         t.put("request", key, r, due)?;
         if terminal(r) {
+            if self.cfg["managed_release"] == true {
+                let mut registry = t.get("meta", "release")?;
+                release::observe(&mut registry, key, &event)?;
+                release::finish(&mut registry, key)?;
+                t.put("meta", "release", &registry, None)?;
+            }
             t.put("archive", key, &json!({"id":key}), Some(t.now))?;
         }
         Ok(())
@@ -178,6 +227,12 @@ impl Cluster {
 
 pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
     devdesk_adapters::register_core_extensions();
+    if role == "import-rsi" {
+        let params = args.to_owned();
+        return tokio::task::spawn_blocking(move || release::import(&params))
+            .await
+            .map_err(|_| "import_error")?;
+    }
     checked(matches!(role, "control" | "runtime"), "invalid_role")?;
     let control = role == "control";
     let c = tokio::task::spawn_blocking(move || Cluster::open(control))
@@ -201,6 +256,17 @@ pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
         });
         api::serve(c, port).await
     } else {
+        if c.cfg["managed_release"] == true {
+            let a = c.clone();
+            std::thread::spawn(move || {
+                loop {
+                    if let Err(e) = a.report() {
+                        eprintln!("release report: {e}")
+                    }
+                    std::thread::sleep(Duration::from_secs(3))
+                }
+            });
+        }
         std::thread::spawn(move || worker::run(c))
             .join()
             .map_err(|_| "worker_exit".to_string())

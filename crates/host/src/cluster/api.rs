@@ -16,6 +16,7 @@ pub(super) async fn serve(c: Arc<Cluster>, port: u16) -> Outcome<()> {
         .route("/cluster.html", get(web::index))
         .route("/assets/{file}", get(web::asset))
         .route("/rpc", post(handle))
+        .route("/release", post(manage))
         .route("/transactions/openapi.json", get(transaction_schema))
         .route("/transactions/{request}", post(transaction))
         .layer(DefaultBodyLimit::max(24 * 1024 * 1024))
@@ -71,6 +72,22 @@ async fn handle(State(c): State<Arc<Cluster>>, h: HeaderMap, Json(req): Json<Val
         .unwrap_or_else(|_| Err("request_failed".into())),
     )
 }
+async fn manage(State(c): State<Arc<Cluster>>, h: HeaderMap, Json(cmd): Json<Value>) -> Response {
+    respond(tokio::task::spawn_blocking(move||{
+        let a=auth(&c,&h)?;
+        checked(c.cfg["managed_release"]==true && a["role"]=="admin","denied")?;
+        if cmd["op"]=="stage"{checked(c.matches_manifest(&cmd["manifest"]),"release_scope_mismatch")?}
+        c.db.write(|t|{
+            let mut state=t.get("meta","release")?;
+            let result=release::manage(&mut state,&cmd,t.now)?;
+            if cmd["op"]!="status" && cmd["op"]!="evidence"{
+                t.put("meta","release",&state,None)?;
+                t.put("release_audit",&id(),&json!({"at":t.now,"principal":a["principal"],"command":cmd,"receipt":result}),None)?;
+            }
+            Ok(result)
+        })
+    }).await.unwrap_or_else(|_|Err("release_error".into())))
+}
 async fn transaction_schema(State(c): State<Arc<Cluster>>, h: HeaderMap) -> Response {
     respond(auth(&c, &h).and_then(|_| {
         checked(c.cfg["transaction_only"] == true, "denied")?;
@@ -125,6 +142,8 @@ fn view(r: &Value) -> Value {
         "digest",
         "progress",
         "tx_discrepancy",
+        "release_id",
+        "release_revision",
         "created_at",
     ] {
         result[k] = r[k].clone()
@@ -259,8 +278,19 @@ impl Cluster {
             "queue_full",
         )?;
         let request = id();
+        let manifest = if self.cfg["managed_release"] == true {
+            let mut state = t.get("meta", "release")?;
+            let manifest = release::freeze(&mut state, &request, &key)?;
+            checked(self.matches_manifest(&manifest), "missing_package")?;
+            t.put("meta", "release", &state, None)?;
+            manifest
+        } else {
+            Value::Null
+        };
         let transactional = self.cfg["transaction_only"] == true;
-        let digest = if transactional {
+        let digest = if manifest.is_object() {
+            text(&manifest, "package_digest")?
+        } else if transactional {
             "transaction/v1"
         } else {
             text(&self.cfg, "digest")?
@@ -296,14 +326,14 @@ impl Cluster {
             checked(!f.is_null(), "denied")?;
             files.push(f)
         }
-        let mut r = json!({"id":request,"owner":owner,"status":"queued","service":p["service"],"version":p["version"],"project_id":p["project_id"],"digest":digest,"contract":contract,"input":p["input"],"files":files,"created_at":t.now,"interaction_mode":mode,"step":0,"epoch":0});
+        let mut r = json!({"manifest":manifest,"release_id":manifest["release_id"],"release_revision":manifest["release_revision"],"id":request,"owner":owner,"status":"queued","service":p["service"],"version":p["version"],"project_id":p["project_id"],"digest":digest,"contract":contract,"input":p["input"],"files":files,"created_at":t.now,"interaction_mode":mode,"step":0,"epoch":0});
         self.save(
             t,
             &mut r,
             "request.accepted",
             (!transactional).then_some(t.now),
         )?;
-        let receipt = json!({"request_id":request,"status":"queued","interaction_mode":mode,"digest":digest,"version":p["version"],"revision":1,"cursor":1});
+        let receipt = json!({"release_id":manifest["release_id"],"request_id":request,"status":"queued","interaction_mode":mode,"digest":digest,"version":p["version"],"revision":1,"cursor":1});
         t.put(
             "submission",
             &key,

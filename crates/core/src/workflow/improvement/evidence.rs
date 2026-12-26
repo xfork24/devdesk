@@ -191,6 +191,8 @@ fn excerpt(kind: &str, data: &Value) -> Value {
             "step":data["command"]["payload"]["step"],"error":error(&data["error"])}),
         "workflow_controller" => json!({"run_state":data["run_state"],"status":data["status"],
             "turns_without_change":data["wakeup_turns"],"reason":words(&data["reason"])}),
+        "runtime_evidence" => json!({"event":data["id"],"kind":data["kind"],
+            "scope":data["scope"],"place":data["place"],"release":data["release"]}),
         FAULT => json!({"place":data["place"],"error":error(&data["error"])}),
         "conversation_event" => {
             let result: Value = serde_json::from_str(data["content"].as_str().unwrap_or_default())

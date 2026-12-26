@@ -12,6 +12,11 @@ fn claim(c: &Cluster) -> Outcome<Option<Value>> {
             {
                 continue;
             }
+            if c.cfg["managed_release"] == true
+                && !release::eligible(&t.get("meta", "release")?, &c.node, text(&r, "id")?, t.now)
+            {
+                continue;
+            }
             r["node"] = json!(c.node);
             r["epoch"] = json!(r["epoch"].as_u64().unwrap_or(0) + 1);
             r["until"] = json!(t.now + c.ttl);
