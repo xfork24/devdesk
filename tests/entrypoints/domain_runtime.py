@@ -99,6 +99,17 @@ def main():
     args = p.parse_args()
     args.out=args.out.resolve()
     args.out.mkdir(parents=True, exist_ok=True)
+    if args.suite=="C":
+        from runtime_pool import Pool
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with infrastructure(root) as (_,cfg), Pool(root,cfg,args) as pool:
+                pool.cfg["transaction_only"]=True
+                pool.path.write_text(json.dumps(pool.cfg))
+                pool.start("control")
+                subprocess.run([sys.executable, "-B", Path(__file__).with_name("runtime_transactions_http.py"),
+                                "--url",pool.url,"--config",pool.path,"--out",args.out],check=True)
+        return
     if args.suite=="B":
         from runtime_pool import Pool, handoff
         with tempfile.TemporaryDirectory() as tmp:

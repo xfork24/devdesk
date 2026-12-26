@@ -1,6 +1,7 @@
 //! Opt-in isolated service deployments. One environment / project / service per
 //! endpoint. No development workspace, ambient user session or startup recovery.
 mod api;
+mod transactions;
 mod worker;
 use devdesk_adapters::{
     domain_packages::{DomainPackages, ServiceBundle},
@@ -54,7 +55,14 @@ impl Cluster {
         let scope = hash(&(text(&cfg, "namespace")?, text(&cfg, "tenant")?));
         let version = cfg["version"].as_u64().ok_or("missing_version")?;
         let service = text(&cfg, "service")?;
-        let identity = json!([text(&cfg, "project_id")?, service, version]);
+        let transaction_only = cfg["transaction_only"] == true;
+        checked(!transaction_only || control, "transaction_control_only")?;
+        let identity = json!([
+            text(&cfg, "project_id")?,
+            service,
+            version,
+            transaction_only
+        ]);
         let db = Store::open(
             text(&cfg, "database")?.into(),
             scope.clone(),
@@ -76,17 +84,19 @@ impl Cluster {
             &scope,
         )?;
         let mut bundles = BTreeMap::new();
-        for (digest, file) in cfg["packages"].as_object().ok_or("missing_packages")? {
-            let data =
-                std::fs::read(file.as_str().ok_or("invalid_path")?).map_err(|_| "package_io")?;
-            let bundle = ServiceBundle::open(&data, digest, service, version)
-                .map_err(|e| format!("{} {}", e.code, e.message))?;
-            bundles.insert(digest.clone(), bundle);
+        if !transaction_only {
+            for (digest, file) in cfg["packages"].as_object().ok_or("missing_packages")? {
+                let data = std::fs::read(file.as_str().ok_or("invalid_path")?)
+                    .map_err(|_| "package_io")?;
+                let bundle = ServiceBundle::open(&data, digest, service, version)
+                    .map_err(|e| format!("{} {}", e.code, e.message))?;
+                bundles.insert(digest.clone(), bundle);
+            }
+            checked(
+                bundles.contains_key(text(&cfg, "digest")?),
+                "unknown_package",
+            )?;
         }
-        checked(
-            bundles.contains_key(text(&cfg, "digest")?),
-            "unknown_package",
-        )?;
         let ttl = cfg["lease_ms"]
             .as_u64()
             .unwrap_or(30000)

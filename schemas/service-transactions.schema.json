@@ -1,0 +1,228 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://devdesk.local/schemas/service-transactions.schema.json",
+  "title": "DevDesk service transaction command v1",
+  "$ref": "#/$defs/TransactionRequest",
+  "$defs": {
+    "TxIdentifier": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "TxDigest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "TxUnsigned": { "type": "integer", "minimum": 0, "maximum": 18446744073709551615 },
+    "TxPositive": { "type": "integer", "minimum": 1, "maximum": 18446744073709551615 },
+    "TransactionSpec": {
+      "description": "The operation key is stable across calls, attempts and releases. Units are integral, and deadlines are absolute database time in Unix milliseconds.",
+      "type": "object",
+      "required": ["key", "target", "units", "currency", "payload", "expires_at"],
+      "properties": {
+        "key": { "$ref": "#/$defs/TxIdentifier" },
+        "target": { "$ref": "#/$defs/TxIdentifier" },
+        "units": { "$ref": "#/$defs/TxPositive" },
+        "currency": { "$ref": "#/$defs/TxIdentifier" },
+        "payload": { "type": "object" },
+        "expires_at": { "$ref": "#/$defs/TxPositive" },
+        "hold": { "$ref": "#/$defs/TxIdentifier" },
+        "reverse": { "$ref": "#/$defs/TxIdentifier" },
+        "consumes": { "$ref": "#/$defs/TxIdentifier" },
+        "irreversible": { "type": "boolean" },
+        "max_attempts": { "type": "integer", "minimum": 1, "maximum": 32 }
+      },
+      "additionalProperties": false
+    },
+    "TransactionEvidence": {
+      "description": "Observer only. Bind evidence to the original dispatch digest, attempt and target receipt. A negative conclusion needs proof of closure.",
+      "type": "object",
+      "required": ["digest", "attempt", "verdict", "receipt"],
+      "properties": {
+        "digest": { "$ref": "#/$defs/TxDigest" },
+        "attempt": { "$ref": "#/$defs/TxPositive" },
+        "receipt": { "$ref": "#/$defs/TxIdentifier" },
+        "verdict": { "enum": ["unknown", "processing", "applied", "not_applied", "rejected"] },
+        "units": { "$ref": "#/$defs/TxUnsigned" },
+        "closed": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "TransactionChange": {
+      "type": "object",
+      "required": ["resource", "expected", "delta"],
+      "properties": {
+        "resource": { "$ref": "#/$defs/TxIdentifier" },
+        "expected": { "$ref": "#/$defs/TxPositive" },
+        "delta": { "type": "integer", "minimum": -9223372036854775808, "maximum": 9223372036854775807 }
+      },
+      "additionalProperties": false
+    },
+    "TransactionCommand": {
+      "oneOf": [
+        {
+          "type": "object", "required": ["kind", "spec"], "additionalProperties": false,
+          "properties": { "kind": { "const": "plan" }, "spec": { "$ref": "#/$defs/TransactionSpec" } }
+        },
+        {
+          "type": "object", "required": ["kind", "key", "digest", "until"], "additionalProperties": false,
+          "properties": {
+            "kind": { "enum": ["approve", "revoke"] }, "key": { "$ref": "#/$defs/TxIdentifier" },
+            "digest": { "$ref": "#/$defs/TxDigest" }, "until": { "$ref": "#/$defs/TxPositive" }
+          }
+        },
+        {
+          "type": "object", "required": ["kind", "key"], "additionalProperties": false,
+          "properties": { "kind": { "enum": ["permit", "inspect", "release", "expire", "hold"] }, "key": { "$ref": "#/$defs/TxIdentifier" } }
+        },
+        {
+          "type": "object", "required": ["kind", "key", "attempt"], "additionalProperties": false,
+          "properties": {
+            "kind": { "enum": ["dispatch", "close_permit"] }, "key": { "$ref": "#/$defs/TxIdentifier" },
+            "attempt": { "$ref": "#/$defs/TxPositive" }
+          }
+        },
+        {
+          "type": "object", "required": ["kind", "key", "evidence"], "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "observe" }, "key": { "$ref": "#/$defs/TxIdentifier" },
+            "evidence": { "$ref": "#/$defs/TransactionEvidence" }
+          }
+        },
+        {
+          "type": "object", "required": ["kind"], "additionalProperties": false,
+          "properties": { "kind": { "const": "cancel" } }
+        },
+        {
+          "type": "object", "required": ["kind", "key", "alias"], "additionalProperties": false,
+          "properties": { "kind": { "const": "alias" }, "key": { "$ref": "#/$defs/TxIdentifier" }, "alias": { "$ref": "#/$defs/TxIdentifier" } }
+        },
+        {
+          "type": "object", "required": ["kind", "resource", "capacity"], "additionalProperties": false,
+          "properties": { "kind": { "const": "define" }, "resource": { "$ref": "#/$defs/TxIdentifier" }, "capacity": { "$ref": "#/$defs/TxUnsigned" } }
+        },
+        {
+          "type": "object", "required": ["kind", "key", "resource", "units", "until"], "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "reserve" }, "key": { "$ref": "#/$defs/TxIdentifier" },
+            "resource": { "$ref": "#/$defs/TxIdentifier" }, "units": { "$ref": "#/$defs/TxPositive" },
+            "until": { "$ref": "#/$defs/TxPositive" }
+          }
+        },
+        {
+          "type": "object", "required": ["kind", "key", "revision", "until"], "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "renew" }, "key": { "$ref": "#/$defs/TxIdentifier" },
+            "revision": { "$ref": "#/$defs/TxPositive" }, "until": { "$ref": "#/$defs/TxPositive" }
+          }
+        },
+        {
+          "type": "object", "required": ["kind", "key", "revision"], "additionalProperties": false,
+          "properties": {
+            "kind": { "enum": ["confirm", "reverse_hold"] }, "key": { "$ref": "#/$defs/TxIdentifier" },
+            "revision": { "$ref": "#/$defs/TxPositive" }
+          }
+        },
+        {
+          "type": "object", "required": ["kind", "changes"], "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "atomic" },
+            "changes": { "type": "array", "minItems": 1, "maxItems": 256, "items": { "$ref": "#/$defs/TransactionChange" } }
+          }
+        }
+      ]
+    },
+    "TransactionRequest": {
+      "oneOf": [
+        {
+          "type": "object", "required": ["op"], "additionalProperties": false,
+          "properties": { "op": { "enum": ["claim", "renew", "yield"] } }
+        },
+        {
+          "type": "object", "required": ["op", "status"], "additionalProperties": false,
+          "properties": { "op": { "const": "finish" }, "status": { "enum": ["completed", "failed", "cancelled"] } }
+        },
+        {
+          "type": "object", "required": ["command_id", "command"], "additionalProperties": false,
+          "properties": {
+            "op": { "const": "command" },
+            "command_id": { "$ref": "#/$defs/TxIdentifier" },
+            "command": { "$ref": "#/$defs/TransactionCommand" }
+          }
+        }
+      ]
+    },
+    "TransactionDispatch": {
+      "type": "object",
+      "required": ["key", "target", "payload", "currency", "units", "digest", "reverse"],
+      "properties": {
+        "key": { "$ref": "#/$defs/TxIdentifier" },
+        "target": { "$ref": "#/$defs/TxIdentifier" },
+        "payload": { "type": "object" },
+        "currency": { "$ref": "#/$defs/TxIdentifier" },
+        "units": { "$ref": "#/$defs/TxPositive" },
+        "digest": { "$ref": "#/$defs/TxDigest" },
+        "reverse": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false
+    },
+    "TransactionResponse": {
+      "description": "Only a fresh dispatch response contains an external command. A replay is never permission to send.",
+      "oneOf": [
+        {
+          "type": "object", "required": ["lease", "epoch", "until"], "additionalProperties": false,
+          "properties": { "lease": { "$ref": "#/$defs/TxIdentifier" }, "epoch": { "$ref": "#/$defs/TxPositive" }, "until": { "$ref": "#/$defs/TxPositive" } }
+        },
+        {
+          "type": "object", "required": ["until"], "additionalProperties": false,
+          "properties": { "until": { "$ref": "#/$defs/TxPositive" } }
+        },
+        {
+          "type": "object", "required": ["released"], "additionalProperties": false,
+          "properties": { "released": { "const": true } }
+        },
+        {
+          "type": "object", "required": ["status"], "additionalProperties": false,
+          "properties": { "status": { "enum": ["completed", "failed", "cancelled"] } }
+        },
+        {
+          "type": "object", "required": ["attempt", "dispatch"], "additionalProperties": false,
+          "properties": { "attempt": { "$ref": "#/$defs/TxPositive" }, "dispatch": { "$ref": "#/$defs/TransactionDispatch" } }
+        },
+        {
+          "type": "object", "required": ["attempt", "replay"], "additionalProperties": false,
+          "properties": { "attempt": { "$ref": "#/$defs/TxPositive" }, "replay": { "const": true } }
+        },
+        {
+          "type": "object", "required": ["digest", "stage", "attempt", "applied", "receipt", "approved", "retry_after"], "additionalProperties": false,
+          "properties": {
+            "digest": { "$ref": "#/$defs/TxDigest" }, "stage": { "enum": ["pending", "permitted", "sent", "retryable", "closed", "applied", "conflict"] },
+            "attempt": { "$ref": "#/$defs/TxUnsigned" }, "applied": { "$ref": "#/$defs/TxUnsigned" },
+            "receipt": { "type": ["string", "null"] }, "approved": { "type": "boolean" },
+            "retry_after": { "$ref": "#/$defs/TxUnsigned" }, "replay": { "const": true }
+          }
+        },
+        {
+          "type": "object", "required": ["state", "revision", "until", "units"], "additionalProperties": false,
+          "properties": {
+            "state": { "enum": ["held", "released", "confirmed", "reversed"] }, "revision": { "$ref": "#/$defs/TxPositive" },
+            "until": { "$ref": "#/$defs/TxUnsigned" }, "units": { "$ref": "#/$defs/TxUnsigned" }, "replay": { "const": true }
+          }
+        },
+        {
+          "type": "object", "required": ["stopped"], "additionalProperties": false,
+          "properties": { "stopped": { "const": true }, "replay": { "const": true } }
+        },
+        {
+          "type": "object", "required": ["registered"], "additionalProperties": false,
+          "properties": { "registered": { "const": true }, "replay": { "const": true } }
+        },
+        {
+          "type": "object", "required": ["revision", "available"], "additionalProperties": false,
+          "properties": { "revision": { "$ref": "#/$defs/TxPositive" }, "available": { "$ref": "#/$defs/TxUnsigned" }, "replay": { "const": true } }
+        },
+        {
+          "type": "object", "required": ["changes"], "additionalProperties": false,
+          "properties": { "changes": { "type": "object", "additionalProperties": { "type": "object", "required": ["revision", "available"], "additionalProperties": false, "properties": { "revision": { "$ref": "#/$defs/TxPositive" }, "available": { "$ref": "#/$defs/TxUnsigned" } } } }, "replay": { "const": true } }
+        }
+      ]
+    },
+    "TransactionError": {
+      "type": "object", "required": ["error"],
+      "properties": { "error": { "type": "object", "required": ["data"], "properties": { "data": { "type": "object", "required": ["code"], "properties": { "code": { "type": "string" } } } } } }
+    }
+  }
+}

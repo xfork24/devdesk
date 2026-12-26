@@ -1,0 +1,528 @@
+//! A logical operation survives retries and request migrations. Only consuming
+//! a fresh permit can yield an external command. Every consumed permit with
+//! no conclusive evidence is treated as possibly applied.
+use super::*;
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Specification {
+    key: String,
+    target: String,
+    units: u64,
+    currency: String,
+    payload: Value,
+    expires_at: u64,
+    #[serde(default)]
+    hold: Option<String>,
+    #[serde(default)]
+    reverse: Option<String>,
+    #[serde(default)]
+    consumes: Option<String>,
+    #[serde(default)]
+    irreversible: bool,
+    #[serde(default = "attempt_limit")]
+    max_attempts: u64,
+}
+
+fn attempt_limit() -> u64 {
+    3
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum Stage {
+    Pending,
+    Permitted,
+    Sent,
+    Retryable,
+    Closed,
+    Applied,
+    Conflict,
+}
+
+#[derive(Serialize, Deserialize, PartialEq, Eq, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+enum Verdict {
+    Unknown,
+    Processing,
+    Applied,
+    NotApplied,
+    Rejected,
+}
+
+/// Trusted target evidence, bound to one outbound key and attempt. NotApplied
+/// additionally requires proof that a late first arrival can no longer apply.
+#[derive(Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Evidence {
+    digest: String,
+    attempt: u64,
+    verdict: Verdict,
+    receipt: String,
+    #[serde(default)]
+    units: u64,
+    #[serde(default)]
+    closed: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Permit {
+    lease: String,
+    principal: String,
+    until: u64,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Approval {
+    principal: String,
+    until: u64,
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct Operation {
+    pub(super) owner: String,
+    spec: Specification,
+    digest: String,
+    stage: Stage,
+    approval: Option<Approval>,
+    attempt: u64,
+    permit: Option<Permit>,
+    retry_after: u64,
+    evidence: Vec<Evidence>,
+    applied: u64,
+    receipt: Option<String>,
+}
+
+impl Operation {
+    pub(super) fn summary(&self) -> Value {
+        json!({"digest":self.digest,"stage":self.stage,"attempt":self.attempt,"applied":self.applied,
+            "receipt":self.receipt,"approved":self.approval.is_some(),"retry_after":self.retry_after})
+    }
+
+    pub(super) fn cancel(&mut self) {
+        if self.spec.reverse.is_none()
+            && matches!(
+                self.stage,
+                Stage::Pending | Stage::Permitted | Stage::Retryable
+            )
+        {
+            self.stage = Stage::Closed;
+            self.permit = None;
+        }
+    }
+
+    fn pending_units(&self) -> u64 {
+        match self.stage {
+            Stage::Closed => 0,
+            Stage::Applied => self.applied,
+            _ => self.spec.units,
+        }
+    }
+
+    fn authorize(&self, a: &Authority<'_>) -> Result<()> {
+        a.allow(if self.spec.reverse.is_some() {
+            Permission::Compensator
+        } else {
+            Permission::Worker
+        })
+    }
+}
+
+impl Ledger {
+    pub(super) fn operation(&self, a: &Authority<'_>, key: &str) -> Result<&Operation> {
+        self.operations
+            .get(key)
+            .filter(|op| op.owner == a.request_id)
+            .ok_or_else(|| err("not_found", "操作不存在"))
+    }
+
+    fn change(&mut self, key: &str) -> Result<&mut Operation> {
+        self.operations
+            .get_mut(key)
+            .ok_or_else(|| err("not_found", "操作不存在"))
+    }
+
+    // Includes pending and unknown postings. The authority serializes this
+    // decision and insertion under the same resource lock across all requests.
+    fn unallocated(&self, original: &Operation) -> Result<u64> {
+        self.operations
+            .values()
+            .filter(|op| {
+                op.spec.reverse.as_ref() == Some(&original.spec.key)
+                    || op.spec.consumes.as_ref() == Some(&original.spec.key)
+            })
+            .try_fold(original.applied, |available, op| {
+                // A consumed share becomes available for a reversal only after
+                // the actual consumption has itself been fully reversed.
+                let debit = if op.spec.consumes.is_some()
+                    && op.stage == Stage::Applied
+                    && self.reversed(op)
+                {
+                    0
+                } else {
+                    op.pending_units()
+                };
+                available
+                    .checked_sub(debit)
+                    .ok_or_else(|| err("insufficient_capacity", "额度已用尽"))
+            })
+    }
+
+    fn reversed(&self, original: &Operation) -> bool {
+        let sum = self
+            .operations
+            .values()
+            .filter(|op| op.spec.reverse.as_ref() == Some(&original.spec.key))
+            .try_fold(0u64, |sum, op| match op.stage {
+                Stage::Applied => sum.checked_add(op.applied),
+                Stage::Closed => Some(sum),
+                _ => None,
+            });
+        sum == Some(original.applied)
+    }
+
+    fn settled(&self, op: &Operation, success: bool) -> bool {
+        if success {
+            return op.stage == Stage::Applied
+                && op.applied == op.spec.units
+                && op.spec.reverse.is_none()
+                && op.spec.hold.as_ref().is_none_or(|key| self.confirmed(key));
+        }
+        match op.stage {
+            Stage::Closed => true,
+            Stage::Applied => op.spec.reverse.is_some() || self.reversed(op),
+            _ => false,
+        }
+    }
+
+    pub(super) fn operations_settled(&self, owner: &str, success: bool) -> bool {
+        self.operations
+            .values()
+            .filter(|op| op.owner == owner)
+            .all(|op| self.settled(op, success))
+    }
+
+    pub(super) fn hold_ready(&self, key: &str, confirm: bool) -> bool {
+        self.operations
+            .values()
+            .filter(|op| op.spec.hold.as_deref() == Some(key))
+            .all(|op| {
+                if confirm {
+                    op.stage == Stage::Applied && op.applied == op.spec.units
+                } else {
+                    self.settled(op, false)
+                }
+            })
+    }
+
+    fn eligible(&self, a: &Authority<'_>, spec: &Specification) -> Result<()> {
+        ensure(a.now_ms < spec.expires_at, "expired")?;
+        ensure(
+            self.stopped(a.request_id) == spec.reverse.is_some(),
+            "blocked",
+        )?;
+        if let Some(key) = spec.hold.as_ref() {
+            ensure(
+                self.holds.get(key).is_some_and(|hold| hold.valid(a)),
+                "hold_unavailable",
+            )?;
+        }
+        if let Some(key) = spec.reverse.as_ref().or(spec.consumes.as_ref()) {
+            let original = self.operation(a, key)?;
+            ensure(
+                original.stage == Stage::Applied
+                    && original.spec.reverse.is_none()
+                    && original.spec.currency == spec.currency,
+                "blocked",
+            )?;
+            if spec.reverse.is_some() {
+                ensure(
+                    !original.spec.irreversible && original.spec.target == spec.target,
+                    "unsupported",
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn plan(&mut self, a: &Authority<'_>, spec: Specification) -> Result<Value> {
+        a.allow(if spec.reverse.is_some() {
+            Permission::Compensator
+        } else {
+            Permission::Worker
+        })?;
+        identifier(&spec.key)?;
+        identifier(&spec.currency)?;
+        identifier(&spec.target)?;
+        ensure(
+            spec.units > 0
+                && (1..=32).contains(&spec.max_attempts)
+                && spec.payload.is_object()
+                && spec.payload.to_string().len() <= 65_536,
+            "invalid_params",
+        )?;
+        ensure(
+            !self.aliases.contains_key(&spec.key),
+            "idempotency_conflict",
+        )?;
+        if spec.reverse.is_some() {
+            ensure(
+                spec.hold.is_none() && spec.consumes.is_none() && !spec.irreversible,
+                "invalid_params",
+            )?;
+        }
+        let digest = hash(&(a.request_id, &spec));
+        if let Some(existing) = self.operations.get(&spec.key) {
+            ensure(existing.digest == digest, "idempotency_conflict")?;
+            return Ok(existing.summary());
+        }
+        self.eligible(a, &spec)?;
+        if let Some(key) = spec.reverse.as_ref().or(spec.consumes.as_ref()) {
+            let op = self.operation(a, key)?;
+            ensure(self.unallocated(op)? >= spec.units, "insufficient_capacity")?;
+        }
+        let op = Operation {
+            owner: a.request_id.into(),
+            spec,
+            digest,
+            stage: Stage::Pending,
+            approval: None,
+            attempt: 0,
+            permit: None,
+            retry_after: 0,
+            evidence: Vec::new(),
+            applied: 0,
+            receipt: None,
+        };
+        let result = op.summary();
+        self.operations.insert(op.spec.key.clone(), op);
+        Ok(result)
+    }
+
+    pub(super) fn approve(
+        &mut self,
+        a: &Authority<'_>,
+        key: &str,
+        digest: &str,
+        until: u64,
+    ) -> Result<Value> {
+        a.allow(Permission::Approver)?;
+        let op = self.operation(a, key)?;
+        self.eligible(a, &op.spec)?;
+        ensure(
+            matches!(op.stage, Stage::Pending | Stage::Retryable)
+                && op.digest == digest
+                && a.now_ms < until
+                && until <= op.spec.expires_at,
+            "revision_conflict",
+        )?;
+        let op = self.change(key)?;
+        ensure(
+            op.approval.as_ref().is_none_or(|p| p.until <= a.now_ms),
+            "revision_conflict",
+        )?;
+        op.approval = Some(Approval {
+            principal: a.principal.into(),
+            until,
+        });
+        Ok(op.summary())
+    }
+
+    pub(super) fn revoke(
+        &mut self,
+        a: &Authority<'_>,
+        key: &str,
+        digest: &str,
+        until: u64,
+    ) -> Result<Value> {
+        a.allow(Permission::Approver)?;
+        let op = self.operation(a, key)?;
+        ensure(
+            op.digest == digest
+                && op
+                    .approval
+                    .as_ref()
+                    .is_some_and(|p| p.until == until && p.principal == a.principal),
+            "revision_conflict",
+        )?;
+        let op = self.change(key)?;
+        op.approval = None;
+        if op.stage == Stage::Permitted {
+            op.permit = None;
+            op.stage = Stage::Retryable;
+        }
+        // A consumed permit is never reopened by a revocation.
+        Ok(op.summary())
+    }
+
+    fn validate_sender(&self, a: &Authority<'_>, op: &Operation) -> Result<()> {
+        op.authorize(a)?;
+        self.eligible(a, &op.spec)?;
+        ensure(
+            op.approval.as_ref().is_some_and(|approval| {
+                a.now_ms < approval.until && approval.principal != a.principal
+            }),
+            "approval_required",
+        )?;
+        ensure(
+            !self
+                .operations
+                .values()
+                .any(|other| other.owner == op.owner && other.stage == Stage::Conflict),
+            "needs_reconciliation",
+        )
+    }
+
+    pub(super) fn permit(&mut self, a: &Authority<'_>, key: &str) -> Result<Value> {
+        let op = self.operation(a, key)?;
+        self.validate_sender(a, op)?;
+        ensure(
+            matches!(op.stage, Stage::Pending | Stage::Retryable),
+            "needs_reconciliation",
+        )?;
+        ensure(
+            a.now_ms >= op.retry_after && op.attempt < op.spec.max_attempts,
+            "retry_limit",
+        )?;
+        let op = self.change(key)?;
+        op.attempt += 1;
+        op.stage = Stage::Permitted;
+        op.permit = Some(Permit {
+            lease: hash(&a.lease),
+            principal: a.principal.into(),
+            until: a.now_ms.saturating_add(10_000),
+        });
+        Ok(op.summary())
+    }
+
+    pub(super) fn dispatch(&mut self, a: &Authority<'_>, key: &str, attempt: u64) -> Result<Value> {
+        let op = self.operation(a, key)?;
+        self.validate_sender(a, op)?;
+        ensure(
+            op.attempt == attempt
+                && op.stage == Stage::Permitted
+                && op.permit.as_ref().is_some_and(|p| {
+                    p.lease == hash(&a.lease) && p.principal == a.principal && a.now_ms < p.until
+                }),
+            "stale_lease",
+        )?;
+        let op = self.change(key)?;
+        op.stage = Stage::Sent;
+        op.permit = None;
+        // Do not include an attempt number in the external idempotency key.
+        Ok(
+            json!({"attempt":attempt,"dispatch":{"key":key,"target":op.spec.target,"payload":op.spec.payload,
+            "currency":op.spec.currency,"units":op.spec.units,"digest":op.digest,"reverse":op.spec.reverse}}),
+        )
+    }
+
+    pub(super) fn close_permit(
+        &mut self,
+        a: &Authority<'_>,
+        key: &str,
+        attempt: u64,
+    ) -> Result<Value> {
+        let op = self.operation(a, key)?;
+        op.authorize(a)?;
+        // The egress adapter may only send after committing consumption.
+        // Here the old token demonstrably hasn't been consumed.
+        ensure(
+            op.attempt == attempt && op.stage == Stage::Permitted,
+            "needs_reconciliation",
+        )?;
+        let op = self.change(key)?;
+        op.permit = None;
+        op.stage = if op.attempt >= op.spec.max_attempts {
+            Stage::Closed
+        } else {
+            Stage::Retryable
+        };
+        Ok(op.summary())
+    }
+
+    pub(super) fn observe(
+        &mut self,
+        a: &Authority<'_>,
+        key: &str,
+        evidence: Evidence,
+    ) -> Result<Value> {
+        a.allow(Permission::Observer)?;
+        let op = self.operation(a, key)?;
+        identifier(&evidence.receipt)?;
+        ensure(evidence.digest == op.digest, "proof_mismatch")?;
+        ensure(
+            evidence.attempt > 0 && evidence.attempt <= op.attempt,
+            "revision_conflict",
+        )?;
+        if op.evidence.contains(&evidence) {
+            return Ok(op.summary());
+        }
+        let same_attempt = evidence.attempt == op.attempt;
+        let was_sent = op.stage == Stage::Sent;
+        let cancelled = self.stopped(a.request_id) && op.spec.reverse.is_none();
+        let mut conflict = false;
+        match evidence.verdict {
+            Verdict::Unknown | Verdict::Processing => {
+                ensure(evidence.units == 0, "invalid_params")?;
+            }
+            Verdict::Applied => {
+                ensure(evidence.units > 0, "invalid_params")?;
+                let posting = hash(&(&op.spec.target, &evidence.receipt));
+                let prior = self.postings.get(&posting).cloned();
+                let observed = op.evidence.iter().find(|e| e.verdict == Verdict::Applied);
+                let inconsistent = observed.is_some_and(|earlier| {
+                    earlier.receipt != evidence.receipt || earlier.units != evidence.units
+                });
+                conflict = evidence.units > op.spec.units
+                    || !same_attempt
+                    || inconsistent
+                    || (!was_sent && op.stage != Stage::Applied)
+                    || prior.as_ref().is_some_and(|owner| owner != key);
+                if prior.is_none() {
+                    self.postings.insert(posting, key.into());
+                } else if let Some(other) = prior.filter(|other| other != key) {
+                    self.change(&other)?.stage = Stage::Conflict;
+                }
+            }
+            Verdict::NotApplied | Verdict::Rejected => {
+                ensure(
+                    evidence.units == 0 && evidence.closed,
+                    "needs_reconciliation",
+                )?;
+                if !same_attempt {
+                    return Err(err("revision_conflict", "旧回执不能核销新尝试"));
+                }
+                // A partially applied result can never be downgraded to
+                // not-applied, even if a subsequent query says "not found".
+                conflict = !was_sent || op.evidence.iter().any(|e| e.verdict == Verdict::Applied);
+            }
+        }
+        let op = self.change(key)?;
+        if conflict {
+            op.stage = Stage::Conflict;
+            op.permit = None;
+        } else if was_sent && same_attempt {
+            match evidence.verdict {
+                Verdict::Unknown | Verdict::Processing => (),
+                Verdict::Applied => {
+                    if evidence.units == op.spec.units || evidence.closed {
+                        op.stage = Stage::Applied;
+                        op.applied = evidence.units;
+                        op.receipt = Some(evidence.receipt.clone());
+                    }
+                }
+                Verdict::Rejected => op.stage = Stage::Closed,
+                Verdict::NotApplied => {
+                    if cancelled || op.attempt >= op.spec.max_attempts {
+                        op.stage = Stage::Closed
+                    } else {
+                        op.stage = Stage::Retryable;
+                        op.retry_after = a.now_ms.saturating_add(100u64 << op.attempt.min(10));
+                    }
+                }
+            }
+        }
+        op.evidence.push(evidence);
+        Ok(op.summary())
+    }
+}

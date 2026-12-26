@@ -14,6 +14,8 @@ pub(super) async fn serve(c: Arc<Cluster>, port: u16) -> Outcome<()> {
     let app = Router::new()
         .route("/health", get(health))
         .route("/rpc", post(handle))
+        .route("/transactions/openapi.json", get(transaction_schema))
+        .route("/transactions/{request}", post(transaction))
         .layer(DefaultBodyLimit::max(24 * 1024 * 1024))
         .with_state(c);
     axum::serve(listener, app)
@@ -67,6 +69,39 @@ async fn handle(State(c): State<Arc<Cluster>>, h: HeaderMap, Json(req): Json<Val
         .unwrap_or_else(|_| Err("request_failed".into())),
     )
 }
+async fn transaction_schema(State(c): State<Arc<Cluster>>, h: HeaderMap) -> Response {
+    respond(auth(&c, &h).and_then(|_| {
+        checked(c.cfg["transaction_only"] == true, "denied")?;
+        transactions::openapi()
+    }))
+}
+async fn transaction(
+    State(c): State<Arc<Cluster>>,
+    axum::extract::Path(key): axum::extract::Path<String>,
+    h: HeaderMap,
+    Json(body): Json<Value>,
+) -> Response {
+    respond(tokio::task::spawn_blocking(move||{
+        let a=auth(&c,&h)?;
+        checked(c.cfg["transaction_only"]==true,"denied")?;
+        let lease=h.get("x-lease").and_then(|h|h.to_str().ok()).unwrap_or("");
+        c.db.write(|t|{
+            let mut r=t.get("request",&key)?;
+            checked(!r.is_null(),"denied")?;
+            let mut shared=t.get("meta","transactions")?;
+            let before=hash(&(&shared,&r));
+            let result=transactions::execute(&mut shared,&mut r,a,&body,lease,t.now,text(&c.cfg,"generation")?)?;
+            if hash(&(&shared,&r))!=before {
+                t.put("meta","transactions",&shared,None)?;
+                r["transaction"]=json!({"actor":a["principal"],"role":a["role"],"command_id":body["command_id"],
+                    "operation":body.get("op").unwrap_or(&body["command"]["kind"]),"stage":result["stage"],
+                    "digest":hash(&body),"target_key":body["command"]["key"]});
+                c.save(t,&mut r,"transaction.changed",None)?;
+            }
+            Ok(result)
+        })
+    }).await.unwrap_or_else(|_|Err("request_failed".into())))
+}
 fn metadata(f: &Value) -> Value {
     let mut result = kernel::exposed(f);
     result["kind"] = f["kind"].clone();
@@ -87,6 +122,7 @@ fn view(r: &Value) -> Value {
         "error",
         "digest",
         "progress",
+        "tx_discrepancy",
         "created_at",
     ] {
         result[k] = r[k].clone()
@@ -156,7 +192,12 @@ impl Cluster {
             if !old.is_null(){checked(old["signature"]==sig,"idempotency_conflict")?;return Ok(old["result"].clone())}
             if method=="service.cancel" {
                 checked(owned,"denied")?;
-                if !terminal(&r){
+                if !terminal(&r) && self.cfg["transaction_only"]==true{
+                    let mut shared=t.get("meta","transactions")?;
+                    transactions::cancel(&mut shared,&mut r)?;
+                    t.put("meta","transactions",&shared,None)?;
+                    self.save(t,&mut r,"request.cancelling",None)?;
+                } else if !terminal(&r){
                     r["status"]=json!("cancelled");
                     r["interaction"]=Value::Null;
                     self.save(t,&mut r,"request.cancelled",None)?;
@@ -196,12 +237,20 @@ impl Cluster {
             "queue_full",
         )?;
         let request = id();
-        let digest = text(&self.cfg, "digest")?;
-        let contract = self
-            .bundles
-            .get(digest)
-            .ok_or("missing_package")?
-            .contract();
+        let transactional = self.cfg["transaction_only"] == true;
+        let digest = if transactional {
+            "transaction/v1"
+        } else {
+            text(&self.cfg, "digest")?
+        };
+        let contract = if transactional {
+            &json!({"modes":["none"],"input_schema":{"type":"object"}})
+        } else {
+            self.bundles
+                .get(digest)
+                .ok_or("missing_package")?
+                .contract()
+        };
         DomainPackages::validate_service(&contract["input_schema"], &p["input"])
             .map_err(|e| e.code)?;
         checked(
@@ -226,7 +275,12 @@ impl Cluster {
             files.push(f)
         }
         let mut r = json!({"id":request,"owner":owner,"status":"queued","service":p["service"],"version":p["version"],"project_id":p["project_id"],"digest":digest,"contract":contract,"input":p["input"],"files":files,"created_at":t.now,"interaction_mode":mode,"step":0,"epoch":0});
-        self.save(t, &mut r, "request.accepted", Some(t.now))?;
+        self.save(
+            t,
+            &mut r,
+            "request.accepted",
+            (!transactional).then_some(t.now),
+        )?;
         let receipt = json!({"request_id":request,"status":"queued","interaction_mode":mode,"digest":digest,"version":p["version"],"revision":1,"cursor":1});
         t.put(
             "submission",
