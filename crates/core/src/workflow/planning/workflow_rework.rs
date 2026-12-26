@@ -246,7 +246,12 @@ impl Engine {
         for (member, affected) in self.rework_budget_scopes(root, impacted)? {
             commit.witness([version(&member.header)])?;
             for (key, policy) in &member.instance.plan.document.rework_policies {
-                if Self::policy_repair_steps(&member, key).is_disjoint(&affected)
+                let supplement = member.record.id == root.record.id
+                    && commit
+                        .review_supplement
+                        .as_ref()
+                        .is_some_and(|(policy, _)| policy == key);
+                if (!supplement && Self::policy_repair_steps(&member, key).is_disjoint(&affected))
                     || !member.instance.steps.iter().any(|e| {
                         e.step == policy.entry_step
                             && (e.started.is_some() || e.status != StepExecutionStatus::Queued)
@@ -575,10 +580,19 @@ impl Engine {
                     .collect()
             }
         };
-        require(
-            !Self::policy_repair_steps(root, &selection.policy).is_disjoint(&affected),
-            "所选范围未覆盖责任入口，不能仅重复评审",
-        )?;
+        if selection.target == ReworkTarget::ProducerStep
+            && selection.producer_output_id.as_ref() == Some(&selection.report_output_id)
+            && root.record.id == review.record.id
+            && human_rejection.is_none()
+        {
+            let words = self.review_supplement(commit, root, e, &report, &affected)?;
+            commit.review_supplement = Some((selection.policy.clone(), words));
+        } else {
+            require(
+                !Self::policy_repair_steps(root, &selection.policy).is_disjoint(&affected),
+                "所选范围未覆盖责任入口，不能仅重复评审",
+            )?;
+        }
         if root.record.id == review.record.id {
             require(affected.contains(&e.step), "返工范围未覆盖拒绝评审")?;
         }
@@ -638,7 +652,11 @@ impl Engine {
                 }
             }
             for key in member.instance.plan.document.rework_policies.keys() {
-                if !Self::policy_repair_steps(&member, key).is_disjoint(&scope) {
+                if !Self::policy_repair_steps(&member, key).is_disjoint(&scope)
+                    || (member.record.id == root.record.id
+                        && key == &selection.policy
+                        && commit.review_supplement.is_some())
+                {
                     let (row, budget) = self.rework_budget_view(&member, key)?;
                     commit.witness([version(&row)])?;
                     budgets.push(budget);
@@ -648,6 +666,9 @@ impl Engine {
         let mut value = json!({"instance_id":root.record.id,"plan_revision_id":root.instance.active_plan_revision_id,"control_version":root.instance.control_version,
             "rework":selection,"review_input_digest":e.input_digest,"report_output_id":selection.report_output_id,"report_digest":configuration_hash(&report.data),
             "invalidated":steps,"retained":retained,"budgets":budgets,"withdrawn_parent_results":withdrawn_calls,"instances":instances,"parent_execution_id":root.instance.parent_execution_id,"header_revision":root.header.revision});
+        if let Some((_, words)) = &commit.review_supplement {
+            value["supplement_digest"] = json!(configuration_hash(words));
+        }
         if let Some(signed) = human_rejection {
             value["human_decision_ref"] = json!(signed.id);
         }

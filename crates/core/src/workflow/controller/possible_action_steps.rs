@@ -530,7 +530,31 @@ impl StepScene<'_> {
             });
         }
         match recovery["kind"].as_str().unwrap_or_default() {
-            "review_rework" => entries.extend(self.review_rework(resources, recovery)),
+            "review_rework" => {
+                if let Some(entry) = self.review_rework(resources, recovery) {
+                    if resources.execution.round == 1
+                        && self.member.instance.parent_execution_id.is_none()
+                        && recovery["human_decision_ref"].is_null()
+                        && recovery["status"] == "needs_manager"
+                        && let Some(supplement) = supplement_offer(&entry)
+                    {
+                        // A prior refusal of the producer must not hide a different,
+                        // evidence-backed action. Never offer a blind second review.
+                        let mut args = supplement["arguments"].clone();
+                        args["rework"]["assessment"] = json!("核对报告后的操作员补件");
+                        args["rework"]["acceptance_requirements"] = json!("仅复核原报告与补件");
+                        match self.engine.preview_native_rework(&args) {
+                            Ok(preview) if preview["supplement_digest"].is_string() => {
+                                entries.push(supplement);
+                            }
+                            Ok(_) => (),
+                            Err(error) if error.code == "storage" => return Err(error),
+                            Err(_) => (),
+                        }
+                    }
+                    entries.push(entry);
+                }
+            }
             "confirmation_blocked" | "upstream_defect" => {
                 entries.extend(self.producer_rework(resources, recovery, guidance)?);
             }
@@ -786,6 +810,22 @@ impl StepScene<'_> {
     }
 }
 
+/// Change only the challenged output. The preview still checks policy and evidence.
+fn supplement_offer(original: &Value) -> Option<Value> {
+    let selection = &original["arguments"]["rework"];
+    if selection["target"] != "producer_step" || !selection["report_output_id"].is_string() {
+        return None;
+    }
+    let mut entry = original.clone();
+    entry["arguments"]["rework"]["producer_output_id"] = selection["report_output_id"].clone();
+    entry["kind"] = json!("review_supplement");
+    entry["why"] = json!(
+        "操作员已向此报告提交新证据。争议仅涉及遗漏证据时可预演一次独立复审，核对 supplement_digest、返工额度及上游保留范围后按 next 提交。不能指定结论。"
+    );
+    entry.as_object_mut()?.remove("choices");
+    Some(entry)
+}
+
 /// The platform's own approval card as a call the manager can copy: only the fields the
 /// tool declares, with the interaction complete.
 fn decision_request(gate: &Value, mut entry: Value) -> Value {
@@ -840,6 +880,18 @@ fn decision_request(gate: &Value, mut entry: Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn review_supplement_is_distinct_from_an_upstream_rework() {
+        let mut upstream = json!({"arguments":{"rework":{"target":"producer_step",
+            "producer_output_id":"author","report_output_id":"report"}},"choices":{}});
+        let offer = supplement_offer(&upstream).unwrap();
+        assert_eq!(offer["arguments"]["rework"]["producer_output_id"], "report");
+        assert_ne!(offer["arguments"], upstream["arguments"]);
+        assert!(offer.get("choices").is_none());
+        upstream["arguments"]["rework"]["target"] = json!("child_workflow");
+        assert!(supplement_offer(&upstream).is_none());
+    }
 
     #[test]
     fn a_decision_request_carries_a_complete_interaction_and_only_declared_fields() {

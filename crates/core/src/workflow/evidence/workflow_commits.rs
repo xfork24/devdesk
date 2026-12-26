@@ -113,6 +113,8 @@ impl WorkflowHeaderFacts {
 pub struct WorkflowCommit<'a> {
     pub material_input: Option<crate::workflow_material_inputs::MaterialInput>,
     pub review_repair_history: Option<Value>,
+    /// Policy and operator evidence bound by a review-only preview.
+    pub review_supplement: Option<(String, Vec<Value>)>,
     pub engine: &'a Engine,
     pub command: &'a Command,
     pub method: &'a str,
@@ -137,6 +139,7 @@ impl<'a> WorkflowCommit<'a> {
         Ok(Self {
             material_input: None,
             review_repair_history: None,
+            review_supplement: None,
             engine,
             command: c,
             method,
