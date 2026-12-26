@@ -15,6 +15,9 @@ ROOT = Path(__file__).resolve().parents[2]
 # Every Host offers the kernel's own extensions. The engineering ones need their crates.
 KERNEL_EXTENSIONS = {'core.workspace/1', 'ocr.local/1', 'ocr.lighton/1'}
 ENGINEERING_EXTENSIONS = {'engineering.git/1', 'engineering.tests/1'}
+DETAIL_FIELDS = {'discovery', 'agent_improvement'}
+IMPROVEMENT_RPC = {'query.workflow_improvement', 'workflow.improvement.configure'}
+IMPROVEMENT_TARGETS = {'workflow', 'skill', 'platform'}
 sys.path.insert(0, str(ROOT / 'tests/performance'))
 from workbench_release import Client, sha256, start, stop
 
@@ -30,21 +33,42 @@ def check_catalog(host, client, basic, sdk, fixture):
             env={**os.environ, 'DEVDESK_PYTHON': sys.executable, 'DEVDESK_SDK': str(sdk)},
             timeout=60))
 
-    full = json.loads(subprocess.check_output([host, 'capabilities', '--describe']))
-    lite = json.loads(subprocess.check_output([host, 'capabilities', '--print']))
-    assert full.keys() == lite.keys() | {'discovery'}
-    compare('--describe', full, lite)
-    catalog = json.loads((sdk / 'catalog.json').read_text())
-    compare('catalog.json', catalog, full)
-    assert catalog.keys() == full.keys()
-    assert 'discovery' not in basic
     with client.request('/capabilities?detail=1') as response:
+        assert response.status == 200, response.status
         detail = json.load(response)
+    assert IMPROVEMENT_RPC <= set(detail['rpc'])
+    assert IMPROVEMENT_RPC <= detail['discovery']['rpc'].keys()
+    assert 'agent_improvement' in detail, 'HTTP detail is missing agent_improvement'
+    improvement = detail['agent_improvement']
+    assert isinstance(improvement, dict), improvement
+    assert type(improvement['schema_version']) is int and improvement['schema_version'] == 1, improvement
+    targets = improvement['targets']
+    assert isinstance(targets, list) and all(isinstance(target, str) for target in targets), targets
+    assert len(targets) == len(IMPROVEMENT_TARGETS) and set(targets) == IMPROVEMENT_TARGETS, targets
+
+    full = json.loads(subprocess.check_output([host, 'capabilities', '--describe'], timeout=15))
+    lite = json.loads(subprocess.check_output([host, 'capabilities', '--print'], timeout=15))
+    assert DETAIL_FIELDS.isdisjoint(lite), 'CLI --print includes detailed fields'
+    assert full.keys() == lite.keys() | DETAIL_FIELDS
+    compare('--describe', full, lite)
+    with client.request('/capabilities?detail=0') as response:
+        assert response.status == 200, response.status
+        explicit_lite = json.load(response)
+    for snapshot in (basic, explicit_lite):
+        assert DETAIL_FIELDS.isdisjoint(snapshot), 'HTTP lightweight response includes detailed fields'
+    assert explicit_lite == basic
     for snapshot, cli in ((basic, lite), (detail, full)):
         compare('HTTP', {**snapshot, 'host_version': snapshot['version']}, cli)
         assert snapshot['execution_mode'] == 'live'
-    compare('SDK offline', discover(), full)
-    compare('SDK online', discover('--url', client.origin), full)
+    if sdk is None:
+        return
+    catalog = json.loads((sdk / 'catalog.json').read_text())
+    assert catalog == full, 'catalog.json differs from CLI --describe'
+    # SDK discover exposes its existing whitelist of catalog fields.
+    projected = {field: value for field, value in full.items() if field != 'agent_improvement'}
+    for source, snapshot in (('SDK offline', discover()), ('SDK online', discover('--url', client.origin))):
+        assert 'agent_improvement' not in snapshot, source
+        compare(source, snapshot, projected)
     path = fixture / 'lite.json'
     path.write_text(json.dumps(lite))
     compare('SDK lite', discover('--catalog', path), {**lite, 'discovery': None})
@@ -58,12 +82,12 @@ def check(host, report, *, sdk=None, software=None, engineering=False):
         try:
             client = Client(address)
             with client.request('/capabilities') as response:
+                assert response.status == 200, response.status
                 capabilities = json.load(response)
             extensions = [f'{item["id"]}/{item["version"]}' for item in capabilities['extensions']]
             expected = KERNEL_EXTENSIONS | (ENGINEERING_EXTENSIONS if engineering else set())
             assert sorted(extensions) == sorted(expected), extensions
-            if sdk:
-                check_catalog(host, client, capabilities, sdk, fixture)
+            check_catalog(host, client, capabilities, sdk, fixture)
             project = client.call('project.create', command_id=str(uuid4()), payload={'title': 'Pure L0 check'})
             started = client.call('workflow.start', command_id=str(uuid4()), project_id=project['id'],
                                   target=project['id'], expected_revision=1, payload={
