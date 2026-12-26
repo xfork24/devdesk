@@ -67,16 +67,30 @@ impl Cluster {
             version,
             transaction_only
         ]);
+        let initialize = control && cfg["bootstrap"] == true;
+        if control {
+            checked(
+                cfg["tokens"].as_object().is_some_and(|m| {
+                    !m.is_empty()
+                        && m.iter().all(|(token, a)| {
+                            token.len() >= 32
+                                && text(a, "role").is_ok()
+                                && text(a, "principal").is_ok()
+                        })
+                }),
+                "missing_credentials",
+            )?;
+        }
         let db = Store::open(
             text(&cfg, "database")?.into(),
             scope.clone(),
             text(&cfg, "generation")?.into(),
-            control,
+            initialize,
         )?;
         db.write(|t| {
             material::initialize(t, &cfg, control)?;
             let v = t.get("meta", "deployment")?;
-            if v.is_null() && control {
+            if v.is_null() && initialize {
                 t.put("meta", "deployment", &identity, None)
             } else {
                 checked(v == identity, "scope_mismatch")

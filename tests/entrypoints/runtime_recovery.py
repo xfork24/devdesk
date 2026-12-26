@@ -1,0 +1,124 @@
+"""Suspend the current host, fence an obsolete generation, and rehearse gaps."""
+
+import json
+import os
+import signal
+import subprocess
+import time
+import uuid
+from runtime_pool import post
+
+
+def recover(pool, name):
+    def sql(statement):
+        cmd = [
+            "docker",
+            "exec",
+            "-i",
+            name,
+            "psql",
+            "-U",
+            "postgres",
+            "-Atq",
+            "-v",
+            "ON_ERROR_STOP=1",
+        ]
+        return subprocess.check_output(cmd, input=statement, text=True).strip()
+
+    def submit():
+        return pool.rpc(
+            "submit", input=dict(title="recover"), request_key=uuid.uuid4().hex
+        )["request_id"]
+
+    def denied(url):
+        try:
+            post(
+                url,
+                pool.tokens["requester"],
+                "/rpc",
+                dict(
+                    method="service.submit",
+                    params=dict(
+                        pool.scope,
+                        request_key=uuid.uuid4().hex,
+                        input=dict(title="blocked"),
+                    ),
+                ),
+            )
+        except AssertionError as exc:
+            assert "authority_closed" in str(exc), exc
+        else:
+            raise AssertionError("unfenced writer")
+
+    pool.start("control")
+    old_url = pool.url
+    a = pool.start("runtime")
+    for _ in range(6):
+        rid = submit()
+        while True:
+            state = pool.rpc("get", request_id=rid)["status"]
+            if state != "queued":
+                break
+        if state == "running":
+            os.kill(a.pid, signal.SIGSTOP)
+            if pool.rpc("get", request_id=rid)["status"] == "running":
+                break
+            os.kill(a.pid, signal.SIGCONT)
+    else:
+        raise AssertionError("could not isolate running worker")
+    start = time.monotonic()
+    try:
+        pool.start("control")
+        pool.start("runtime")
+        pool.wait(rid, "completed")
+    finally:
+        os.kill(a.pid, signal.SIGCONT)
+    elapsed = time.monotonic() - start
+    time.sleep(0.4)
+    history = pool.archive(rid)["events"]
+    assert [e["epoch"] for e in history if e["type"] == "request.started"] == [1, 2]
+    assert len([e for e in history if e["type"] == "request.completed"]) == 1
+    sql("UPDATE runtime_authority SET enabled=false")
+    denied(old_url)
+    denied(pool.url)
+    marker = sql("SELECT cursor FROM runtime_authority")
+    generation = uuid.uuid4().hex
+    script = (
+        __import__("pathlib").Path(__file__).resolve().parents[2]
+        / "sql/runtime/rotate.sql"
+    ).read_text()
+
+    def rotate(watermark):
+        return sql(
+            script.replace(":'new_generation'", "'" + generation + "'")
+            .replace(":'old_generation'", "'" + pool.cfg["generation"] + "'")
+            .replace(":'watermark'", str(watermark))
+        )
+
+    assert rotate(int(marker) + 1) == "", "accepted discontinuous history"
+    denied(pool.url)
+    assert rotate(marker) == generation
+    denied(old_url)
+    pool.cfg["generation"] = generation
+    pool.start("control")
+    pool.start("runtime")
+    assert pool.archive(rid)["events"] == history
+    pool.wait(submit(), "completed")
+    marker = sql("SELECT cursor FROM runtime_authority")
+    # Deliberately remove an entire request from a throw-away copy's authority.
+    sql(
+        f"UPDATE runtime_authority SET enabled=false; DELETE FROM runtime_record WHERE kind='request' AND key='{rid}'"
+    )
+    generation = uuid.uuid4().hex
+    assert rotate(marker) == ""
+    denied(pool.url)
+    report = dict(
+        request_id=rid,
+        elapsed_seconds=elapsed,
+        events=[e["type"] for e in history],
+        fenced=True,
+        missing_request_blocked=True,
+        history_gap_blocked=True,
+    )
+    print(report)
+    (pool.out / "recovery.json").write_text(json.dumps(report, indent=2))

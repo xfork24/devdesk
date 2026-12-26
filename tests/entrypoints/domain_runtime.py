@@ -190,6 +190,25 @@ def main():
     args = p.parse_args()
     args.out = args.out.resolve()
     args.out.mkdir(parents=True, exist_ok=True)
+    if "," in args.suite:
+        for suite in args.suite.split(","):
+            cmd = [
+                sys.executable,
+                "-B",
+                __file__,
+                "--suite",
+                suite,
+                "--topology",
+                args.topology,
+                "--out",
+                args.out / suite,
+                "--host",
+                args.host,
+            ]
+            if args.report:
+                cmd.extend(["--report", args.report])
+            subprocess.run(cmd, check=True)
+        return
     if args.suite in ("D", "Q"):
         from runtime_inspection_cluster import begin, resume, SERVICE
         from runtime_pool import Pool, stop
@@ -242,7 +261,7 @@ def main():
                     check=True,
                 )
         return
-    if args.suite in ("G", "N", "L"):
+    if args.suite in ("G", "N", "L", "E"):
         from runtime_pool import Pool
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -260,6 +279,10 @@ def main():
                     from runtime_capacity import capacity
 
                     capacity(pool)
+                elif args.suite == "E":
+                    from runtime_recovery import recover
+
+                    recover(pool, name)
         return
     if args.suite == "B":
         from runtime_pool import Pool, handoff
@@ -269,7 +292,7 @@ def main():
             with infrastructure(root) as (_, cfg), Pool(root, cfg, args) as pool:
                 handoff(pool)
         return
-    if args.suite != "A" or args.topology != "local":
+    if args.suite != "A":
         p.error("requested topology not implemented")
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)

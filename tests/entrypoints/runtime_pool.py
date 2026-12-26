@@ -42,6 +42,8 @@ class Pool(ExitStack):
         super().__init__()
         self.root = root
         self.out = args.out.resolve()
+        self.isolated = getattr(args, "topology", "processes") == "machines"
+        self.fresh = True
         self.host = args.host.resolve()
         self.tokens = {
             role: secrets.token_hex(24)
@@ -86,7 +88,19 @@ class Pool(ExitStack):
         home.mkdir()
         conf = home / "cluster.json"
         conf.touch(mode=0o600)
-        conf.write_text(json.dumps(dict(self.cfg, node=label)))
+        settings = dict(
+            self.cfg, node=label, bootstrap=role == "control" and self.fresh
+        )
+        if self.isolated:
+            import shutil
+
+            settings["packages"] = {
+                d: str(shutil.copyfile(path, home / (d + ".zip")))
+                for d, path in self.cfg["packages"].items()
+            }
+        if role != "control":
+            settings.pop("tokens", None)
+        conf.write_text(json.dumps(settings))
         with (self.out / f"{label}.log").open("wb") as log:
             proc = subprocess.Popen(
                 [self.host, "--role", role, "--port", str(number)],
@@ -111,6 +125,7 @@ class Pool(ExitStack):
                 )
 
             until(ready)
+            self.fresh = False
         return proc
 
     def rpc(self, method, role="requester", **params):
