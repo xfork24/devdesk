@@ -6,7 +6,7 @@ pub(crate) const PI_TOOL_POLICY: &[u8] =
     include_bytes!("../../../../permissions/backends/pi/tool-policy.js");
 
 pub const LINUX_APPARMOR_POLICY: &str =
-    include_str!("../../../../permissions/backends/docker/apparmor/devdesk-harness-v1.apparmor");
+    include_str!("../../../../permissions/backends/docker/apparmor/devdesk-harness-v2.apparmor");
 
 pub const ACP_TOOL_POLICY: &[u8] =
     include_bytes!("../../../../permissions/backends/acp/tool-policy.mjs");
@@ -82,7 +82,7 @@ fn embedded_asset_digests() -> BTreeMap<String, String> {
                 .as_slice(),
         ),
         (
-            "docker/apparmor/devdesk-harness-v1.apparmor",
+            "docker/apparmor/devdesk-harness-v2.apparmor",
             LINUX_APPARMOR_POLICY.as_bytes(),
         ),
         ("dsh/bwrap-runner.sh", DSH_RUNNER),
@@ -144,7 +144,7 @@ pub fn compile_resolved_permissions(
             executable_tmp: true,
             nested_sandbox: nested,
             backend: if nested {
-                "docker-nested-v1"
+                "docker-nested-v2"
             } else {
                 "docker-default-v1"
             }
@@ -193,7 +193,7 @@ pub fn compile_resolved_permissions(
             compiler_version: "permission-compiler/v2".into(),
             harness_backend: harness_backend(provider).into(),
             sandbox_backend: if nested {
-                "docker-nested-v1"
+                "docker-nested-v2"
             } else {
                 "docker-default-v1"
             }

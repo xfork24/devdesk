@@ -502,7 +502,7 @@ impl DockerSandbox {
         }
         // Only the coordinator's fixed, administrator-installed policy is accepted.
         // A missing/drifted policy fails closed; never use an unconfined fallback.
-        let path = Path::new("/etc/apparmor.d/devdesk-harness-v1");
+        let path = Path::new("/etc/apparmor.d/devdesk-harness-v2");
         let expected = crate::permissions::LINUX_APPARMOR_POLICY.as_bytes();
         let message = "Ubuntu 嵌套沙箱需要已审阅的专用 AppArmor 策略，请在 Docker 宿主运行 sudo /path/to/devdesk-host sandbox-policy --install";
         let metadata =
@@ -1017,7 +1017,7 @@ impl DockerSandbox {
             ));
         }
         if let Some(digest) = &apparmor {
-            identity["apparmor_policy"] = json!({"name":"devdesk-harness-v1","sha256":digest});
+            identity["apparmor_policy"] = json!({"name":"devdesk-harness-v2","sha256":digest});
         }
         let environment = runtime_environment();
         identity["runtime_environment"] = json!(environment);
@@ -1226,7 +1226,7 @@ impl DockerSandbox {
             if apparmor.is_some() {
                 args.extend([
                     "--security-opt".into(),
-                    "apparmor=devdesk-harness-v1".into(),
+                    "apparmor=devdesk-harness-v2".into(),
                 ]);
             }
         }

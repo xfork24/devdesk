@@ -2,7 +2,7 @@
 # Install only DevDesk's named worker profile; never change docker-default,
 # daemon settings, sysctls, capabilities or AppArmor's enforcement mode.
 set -euo pipefail
-destination=/etc/apparmor.d/devdesk-harness-v1
+destination=/etc/apparmor.d/devdesk-harness-v2
 if [[ "$(uname -s)" != Linux ]]; then
   echo "This profile is for an AppArmor-enabled Linux Docker host." >&2
   exit 1
@@ -14,7 +14,7 @@ if [[ "$0" == "devdesk-host sandbox-policy" ]]; then
   set -- "$1"
 else
   cd "$(dirname "$0")/../../.."
-  policy=permissions/backends/docker/apparmor/devdesk-harness-v1.apparmor
+  policy=permissions/backends/docker/apparmor/devdesk-harness-v2.apparmor
 fi
 action="${1:---check}"
 if [[ $# -gt 1 || "$action" != --check && "$action" != --install ]]; then
@@ -41,4 +41,4 @@ fi
 install -m 0644 -o root -g root "$policy" "$destination"
 apparmor_parser --replace --skip-cache "$destination"
 sha256sum "$destination"
-echo "Loaded devdesk-harness-v1. docker-default and existing containers are unchanged."
+echo "Loaded devdesk-harness-v2. docker-default and existing containers are unchanged."

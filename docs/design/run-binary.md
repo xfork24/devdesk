@@ -152,13 +152,15 @@ JavaScript 领域 Worker 按包摘要和入口复用，每个进程一次处理�
 
 ## Linux 权限策略
 
-Host 内置权限运行资产。在启用 AppArmor 的 Linux 宿主机上使用受限嵌套权限（`docker-nested-v1`）前，请先审阅、检查并安装专用策略：
+Host 内置权限运行资产。在启用 AppArmor 的 Linux 宿主机上使用受限嵌套权限（`docker-nested-v2`）前，请先审阅、检查并安装专用策略：
 
 ```bash
 ./devdesk-host sandbox-policy --print
 ./devdesk-host sandbox-policy --check
 sudo ./devdesk-host sandbox-policy --install
 ```
+
+从 v1 升级时也需安装 `devdesk-harness-v2`，安装器保留原有的 v1 文件。历史会话仍保留原权限记录。若继续执行时出现 `permission_asset_mismatch`，请创建带上下文的后继会话。
 
 安装器仅加载 DevDesk 专用策略并校验资产权限。默认全权限配置（`docker-default-v1`）不要求安装该策略；缺少必需权限后端时须修复环境或显式调整权限配置，系统不会降级放行。
 

@@ -36,17 +36,19 @@ Codex 0.167.0 全权限使用 App Server externalSandbox；受限配置使用原
 
 OpenCode 2.4.1 使用私有 v2 插件，mcode 0.7.9 使用冻结的 `PreToolUse` Hook，ZCode 3.18.2 使用桥接与策略模块。三者在只读挂载下执行冻结工具和文件规则。宿主 MCP 工具使用 core 对会话和轮次生效的授权。工具级禁网配置不适用于这三个驱动。
 
-`docker-default-v1` 使用 Docker 默认 seccomp/AppArmor，无需安装专用嵌套策略。`docker-nested-v1` 使用 `docker/seccomp/nested-v1.json`；启用 AppArmor 的 Linux 宿主还需安装命名 profile：
+`docker-default-v1` 使用 Docker 默认 seccomp/AppArmor，无需安装专用嵌套策略。`docker-nested-v2` 使用 `docker/seccomp/nested-v1.json`；启用 AppArmor 的 Linux 宿主还需安装命名 profile：
 
 ```bash
 ./scripts/platform/linux/install-linux-sandbox-policy.sh --check
 sudo ./scripts/platform/linux/install-linux-sandbox-policy.sh --install
-./scripts/check/doctor.sh --permission-backend docker-nested-v1
+./scripts/check/doctor.sh --permission-backend docker-nested-v2
 ```
 
 发布版 Host 内置运行资产。安装发布版时使用 [Host 的策略命令](../docs/design/run-binary.md#linux-权限策略)。
 
-安装器核对并加载 `devdesk-harness-v1`，保留 Docker 默认策略。Moby 基线和许可证位于 `docker/upstream/`。修改内核策略内容必须发布新后端版本，不能覆盖旧运行引用的资产。
+v2 只在 Bubblewrap 切换根目录的两步之间允许将容器原有的 `/oldroot/proc/` 递归绑定到临时根的 `/proc/`，供文件描述符寻址。工具仍使用独立的空 `/proc`。旧版 v1 的文件和历史授权继续保留。
+
+安装器核对并加载 `devdesk-harness-v2`，保留 Docker 默认策略。Moby 基线和许可证位于 `docker/upstream/`。修改内核策略内容必须发布新后端版本，不能覆盖旧运行引用的资产。
 
 ## 构建与校验
 

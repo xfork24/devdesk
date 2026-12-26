@@ -12,7 +12,7 @@
       "assets": []
     },
     {
-      "id": "docker-nested-v1",
+      "id": "docker-nested-v2",
       "provider": "docker",
       "platforms": [
         "linux/aarch64",
@@ -21,9 +21,9 @@
       "nested_sandbox": true,
       "assets": [
         "docker/seccomp/nested-v1.json",
-        "docker/apparmor/devdesk-harness-v1.apparmor"
+        "docker/apparmor/devdesk-harness-v2.apparmor"
       ],
-      "apparmor_profile": "devdesk-harness-v1"
+      "apparmor_profile": "devdesk-harness-v2"
     },
     {
       "id": "dsh-native-v1",
@@ -81,8 +81,8 @@
     "apparmor_source": "Moby profiles/apparmor v0.3.0"
   },
   "assets": {
-    "docker/apparmor/devdesk-harness-v1.apparmor": {
-      "sha256": "3af35216df62da5ff6bfbe54b47506b219f26ccc99c944d84b826d66870cdb2c"
+    "docker/apparmor/devdesk-harness-v2.apparmor": {
+      "sha256": "22fb68684a15b9c1e612698b0479a8a2ae5047483dfda46084021505e692b60c"
     },
     "docker/seccomp/nested-v1.json": {
       "sha256": "59f1355dfae05a77e70c47612c5ff348e73eace00985ade538d87969290f3120"

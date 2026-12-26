@@ -25,7 +25,7 @@ DevDesk 的运行时权限由“便携声明层”和“底层执行后端层”
 | 后端 ID | `provider` | 固定版本 / 平台 | 关联资产（`permissions/backends/`） | 执行落点与约束机制 |
 |---|---|---|---|---|
 | `docker-default-v1` | `docker` | `linux/aarch64`, `linux/x86_64` | （无额外文件） | Docker 默认 seccomp/AppArmor（`nested_sandbox: false`），提供非特权普通用户、独立命名空间与冻结挂载；不挂载宿主 HOME 或 Docker socket |
-| `docker-nested-v1` | `docker` | `linux/aarch64`, `linux/x86_64` | `docker/seccomp/nested-v1.json`<br>`docker/apparmor/devdesk-harness-v1.apparmor` | 启用嵌套沙箱（`nested_sandbox: true`），加载专用 seccomp 策略；启用 AppArmor 的 Linux 宿主需安装命名策略 `devdesk-harness-v1` |
+| `docker-nested-v2` | `docker` | `linux/aarch64`, `linux/x86_64` | `docker/seccomp/nested-v1.json`<br>`docker/apparmor/devdesk-harness-v2.apparmor` | 启用嵌套沙箱（`nested_sandbox: true`），加载专用 seccomp 策略；启用 AppArmor 的 Linux 宿主需安装命名策略 `devdesk-harness-v2` |
 | `dsh-native-v1` | `dsh` | `0.2.2-rc.1` | `dsh/tool-policy.mjs`<br>`dsh/bwrap-runner.sh`<br>`dsh/package.json` | 结合 DSH 原生 permission preset、sandbox-policy、approval 与只读冻结策略扩展（`tool-policy.mjs`）；受限工具禁网经 `bwrap-runner.sh` 在 `bwrap --unshare-net` 下运行，且要求非 `full_access` 文件模式并限定 `bash`/`ask_user_question` |
 | `codex-native-v1` | `codex` | `0.167.0` | （无额外文件） | 全权限走 App Server `externalSandbox`；受限文件或禁网配置走原生命名权限 profile（`namedProfile`）；固定版本无通用工具白名单接口 |
 | `pi-extension-v1` | `pi` | `1.6.0` | `pi/tool-policy.js` | 由受管扩展读取冻结策略强制执行文件范围、工具名单与人工审批；Shell 仅在两层均为 Full Access 时允许；当前不支持工具级禁网 |
@@ -39,20 +39,20 @@ DevDesk 的运行时权限由“便携声明层”和“底层执行后端层”
 
 `crates/adapters/src/security/permissions.rs` 在编译阶段使用 `include_str!` / `include_bytes!` 将 `permissions/backends/manifest.json` 与全部运行资产直接编入 `devdesk-host` 二进制，无需在运行环境中携带源码目录：
 
-- 参与摘要核对的嵌入资产：`docker/seccomp/nested-v1.json`、`docker/apparmor/devdesk-harness-v1.apparmor`（导出为 `LINUX_APPARMOR_POLICY`）、`dsh/bwrap-runner.sh`、`dsh/tool-policy.mjs`、`pi/tool-policy.js`、`acp/tool-policy.mjs`、`opencode/plugin.mjs`、`zcode/bridge.mjs`、`zcode/tool-policy.mjs`。`dsh/package.json` 随 DSH 镜像配方嵌入，不在此核对列表。
+- 参与摘要核对的嵌入资产：`docker/seccomp/nested-v1.json`、`docker/apparmor/devdesk-harness-v2.apparmor`（导出为 `LINUX_APPARMOR_POLICY`）、`dsh/bwrap-runner.sh`、`dsh/tool-policy.mjs`、`pi/tool-policy.js`、`acp/tool-policy.mjs`、`opencode/plugin.mjs`、`zcode/bridge.mjs`、`zcode/tool-policy.mjs`。`dsh/package.json` 随 DSH 镜像配方嵌入，不在此核对列表。
 - 每次调用 `compile_resolved_permissions()` 生成 `ExecutionPermissions`（`compiler_version: "permission-compiler/v2"`）时，Host 会核对上述资产的 SHA-256 与内嵌 `manifest.json` 是否一致；若出现漂移立即返回 `permission_asset_mismatch` 并拒绝执行。
-- 当非 ACP 且非 Pi 的 Harness（即 Codex 或 DSH）处于受限文件模式或工具禁网模式时，编译器自动将沙箱后端由 `docker-default-v1` 切换为 `docker-nested-v1` 并开启 `nested_sandbox: true`。
+- 当非 ACP 且非 Pi 的 Harness（即 Codex 或 DSH）处于受限文件模式或工具禁网模式时，编译器自动将沙箱后端由 `docker-default-v1` 切换为 `docker-nested-v2` 并开启 `nested_sandbox: true`。
 
 ## 4. Linux AppArmor 策略安装
 
-启用 AppArmor 的 Linux Docker 宿主在运行 `docker-nested-v1` 前，需安装命名策略 `devdesk-harness-v1`（写入 `/etc/apparmor.d/devdesk-harness-v1`，不修改 Docker 默认策略 `docker-default`、daemon 配置或现有容器）。
+启用 AppArmor 的 Linux Docker 宿主在运行 `docker-nested-v2` 前，需安装命名策略 `devdesk-harness-v2`（写入 `/etc/apparmor.d/devdesk-harness-v2`，不修改 Docker 默认策略 `docker-default`、daemon 配置或现有容器）。
 
 ### 源码仓库方式
 
 ```bash
 ./scripts/platform/linux/install-linux-sandbox-policy.sh --check
 sudo ./scripts/platform/linux/install-linux-sandbox-policy.sh --install
-./scripts/check/doctor.sh --permission-backend docker-nested-v1
+./scripts/check/doctor.sh --permission-backend docker-nested-v2
 ```
 
 ### 发布版二进制方式
@@ -65,7 +65,7 @@ devdesk-host sandbox-policy --check
 sudo devdesk-host sandbox-policy --install
 ```
 
-安装器会拒绝 `/etc/apparmor.d/devdesk-harness-v1` 为符号链接，并在已有策略内容与当前版本不一致时中止覆盖，要求显式审查或升级后端版本。
+安装器会拒绝 `/etc/apparmor.d/devdesk-harness-v2` 为符号链接，并在已有策略内容与当前版本不一致时中止覆盖，要求显式审查或升级后端版本。
 
 ## 5. 离线校验
 

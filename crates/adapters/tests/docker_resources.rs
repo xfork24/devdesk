@@ -291,7 +291,15 @@ fn nested_sandbox_cannot_broaden_the_outer_test_directory_write_grant() {
     let sandbox = DockerSandbox::new(root.path())
         .unwrap()
         .with_runtime_cache(root.path().canonicalize().unwrap().join("runtime-cache"));
-    let script = "set -eu; printf scope-ok > /work/tests/allowed/proof; cp /bin/true \"$DEVDESK_RUNTIME_CACHE/native-tool\"; \"$DEVDESK_RUNTIME_CACHE/native-tool\"; printf runtime-ok > \"$DEVDESK_RUNTIME_DIR/native-proof\"; (! touch /work/src/forbidden 2>/dev/null); (! touch /work/forbidden 2>/dev/null)";
+    let script = r#"set -eu
+test ! -e /proc/1/environ
+test ! -e /proc/self/fd
+printf scope-ok > /work/tests/allowed/proof
+cp /bin/true "$DEVDESK_RUNTIME_CACHE/native-tool"
+"$DEVDESK_RUNTIME_CACHE/native-tool"
+printf runtime-ok > "$DEVDESK_RUNTIME_DIR/native-proof"
+(! touch /work/src/forbidden 2>/dev/null)
+(! touch /work/forbidden 2>/dev/null)"#;
     let spec = ContainerSpec {
         domain_sdk: None,
         host_gateway: false,

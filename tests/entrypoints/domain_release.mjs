@@ -85,7 +85,7 @@ async function extract(artifacts, cwd, verify) {
     const assets = path.join(root, "permissions/backends");
     const policy = JSON.parse(await readFile(path.join(assets, "manifest.json"), "utf8"));
     const { stdout } = await execFile(host, ["sandbox-policy", "--print"], { cwd });
-    assert.equal(digest(stdout), policy.assets["docker/apparmor/devdesk-harness-v1.apparmor"].sha256);
+    assert.equal(digest(stdout), policy.assets["docker/apparmor/devdesk-harness-v2.apparmor"].sha256);
     assert.equal(digest(await readFile(path.join(hostDir, "LICENSE.moby"))),
       policy.assets["docker/upstream/LICENSE.moby"].sha256);
   }

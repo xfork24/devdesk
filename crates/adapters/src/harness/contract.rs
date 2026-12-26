@@ -77,7 +77,7 @@ pub fn managed_adapter_identity(provider: HarnessProvider) -> String {
         "../../../../permissions/backends/docker/seccomp/nested-v1.json"
     ));
     hash.update(include_bytes!(
-        "../../../../permissions/backends/docker/apparmor/devdesk-harness-v1.apparmor"
+        "../../../../permissions/backends/docker/apparmor/devdesk-harness-v2.apparmor"
     ));
     hash.update(include_bytes!(
         "../../../../permissions/backends/dsh/tool-policy.mjs"

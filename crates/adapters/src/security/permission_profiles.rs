@@ -280,6 +280,14 @@ fn restore_permission_profiles_from(
 ) -> Result<ExecutionPermissions> {
     let (release, assets) = frozen_release(assets, releases)?;
     let mut compiled = compile_permission_profiles_at(s, lock, Some(scope), &release)?;
+    // Preserve both backend identifiers when reading an old nested run.
+    // The adapter still checks the frozen digests before any new execution.
+    if compiled.isolation.nested_sandbox
+        && assets.contains_key("docker/apparmor/devdesk-harness-v1.apparmor")
+    {
+        compiled.isolation.backend = "docker-nested-v1".into();
+        compiled.enforcement.sandbox_backend = "docker-nested-v1".into();
+    }
     compiled.enforcement.asset_digests = assets;
     Ok(compiled)
 }
@@ -1189,6 +1197,51 @@ mod contract_tests {
         assert_eq!(current.sandbox.profile, lock.sandbox.profile);
         assert!(compile_permission_profiles(&state, &current, None).is_ok());
         assert!(compile_permission_profiles(&state, &lock, None).is_err());
+    }
+
+    #[test]
+    fn a_frozen_nested_plan_keeps_its_apparmor_backend_on_restore() {
+        factory_bundle::initialize().unwrap();
+        let mut state = ProjectState::default();
+        devdesk_core::seed_configuration(&mut state);
+        let mut lock = resolve_permission_lock(
+            &state,
+            "builtin-harness-codex-managed:2",
+            &ExecutionPermissionSelection {
+                sandbox_ref: "builtin-sandbox-docker:4".into(),
+                harness: PermissionSelection::Profile {
+                    permission_revision_id: "builtin-permission-harness-read-only:2".into(),
+                },
+                sandbox: PermissionSelection::Profile {
+                    permission_revision_id: "builtin-permission-sandbox-full-access:2".into(),
+                },
+            },
+        )
+        .unwrap();
+        let now = compile_permission_profiles(&state, &lock, Some(discussion())).unwrap();
+        assert_eq!(now.isolation.backend, "docker-nested-v2");
+        assert_eq!(now.enforcement.sandbox_backend, now.isolation.backend);
+        let previous = earlier_releases()
+            .iter()
+            .find(|r| {
+                r.assets
+                    .contains_key("docker/apparmor/devdesk-harness-v1.apparmor")
+            })
+            .unwrap();
+        for bound in [&mut lock.harness, &mut lock.sandbox] {
+            let current = permission_contract(&state, &bound.binding.target).unwrap();
+            bound.binding_revision_id = format!("before-v2:{}", bound.profile.id);
+            bound.binding.enforcement_contract =
+                shipped_permission_contract(&current, HarnessProvider::Codex, previous).unwrap();
+            bound.binding_hash = content_digest(&References::new(), &json!(bound.binding));
+        }
+        let old =
+            restore_permission_profiles(&state, &lock, discussion(), Some(&json!(previous.assets)))
+                .unwrap();
+        assert_eq!(old.isolation.backend, "docker-nested-v1");
+        assert_eq!(old.enforcement.sandbox_backend, old.isolation.backend);
+        assert_eq!(old.enforcement.asset_digests, previous.assets);
+        assert!(compile_permission_profiles(&state, &lock, Some(discussion())).is_err());
     }
 
     #[test]

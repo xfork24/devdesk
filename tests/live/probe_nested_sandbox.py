@@ -3,7 +3,7 @@
 import argparse,hashlib,json,os,subprocess,tempfile,uuid
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
-p=argparse.ArgumentParser();p.add_argument('--output',type=Path,required=True);p.add_argument('--apparmor-profile',choices=['devdesk-harness-v1']);args=p.parse_args()
+p=argparse.ArgumentParser();p.add_argument('--output',type=Path,required=True);p.add_argument('--apparmor-profile',choices=['devdesk-harness-v1','devdesk-harness-v2']);args=p.parse_args()
 report={'passed':False,'inference_tested':False,'credential_canary_only':True,'seccomp':'moby-default + nested namespace/mount syscalls'}
 reference=os.environ.get('DEVDESK_TEST_CODEX_IMAGE')
 args.output.parent.mkdir(parents=True,exist_ok=True)
@@ -41,8 +41,8 @@ enabled=false
  try:
   if args.apparmor_profile:
    report['stage']='apparmor_policy'
-   expected=(ROOT/'permissions/backends/docker/apparmor/devdesk-harness-v1.apparmor').read_bytes()
-   installed=Path('/etc/apparmor.d/devdesk-harness-v1')
+   expected=(ROOT/'permissions/backends/docker/apparmor'/(args.apparmor_profile+'.apparmor')).read_bytes()
+   installed=Path('/etc/apparmor.d')/args.apparmor_profile
    assert installed.read_bytes()==expected,'installed AppArmor policy differs from reviewed source'
    report['apparmor_policy_sha256']=hashlib.sha256(expected).hexdigest()
    command[2:2]=['--security-opt','apparmor='+args.apparmor_profile]

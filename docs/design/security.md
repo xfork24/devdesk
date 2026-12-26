@@ -40,7 +40,7 @@ DevDesk 的安全模型围绕两个核心问题构建：**谁有权请求某项�
 
 | 层级 | 后端标识 | 目标运行时 |
 |---|---|---|
-| **Sandbox 层（2 个）** | `docker-default-v1`、`docker-nested-v1` | 标准 Docker 容器隔离与受限嵌套权限（Linux 下配合内置 AppArmor 策略） |
+| **Sandbox 层（2 个）** | `docker-default-v1`、`docker-nested-v2` | 标准 Docker 容器隔离与受限嵌套权限（Linux 下配合内置 AppArmor 策略） |
 | **Harness 层（6 个）** | `codex-native-v1`、`dsh-native-v1`、`pi-extension-v1`、`opencode-plugin-v1`、`mcode-hooks-v1`、`zcode-hooks-v1` | 对应 6 种受管 Harness 的原生权限机制、私有扩展或钩子拦截 |
 
 ### 受保护路径与全权限容器信任范围

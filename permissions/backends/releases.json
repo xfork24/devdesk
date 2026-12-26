@@ -4,6 +4,27 @@
     {
       "assets": {
         "acp/tool-policy.mjs": "eac474f967f5029fad1c4b0df48bacd95e7cfa5886ce102cbcb0a12bc0e3949d",
+        "docker/apparmor/devdesk-harness-v2.apparmor": "22fb68684a15b9c1e612698b0479a8a2ae5047483dfda46084021505e692b60c",
+        "docker/seccomp/nested-v1.json": "59f1355dfae05a77e70c47612c5ff348e73eace00985ade538d87969290f3120",
+        "dsh/bwrap-runner.sh": "35eecd8907df486108828462f85484ceb9e9024113feebc7f94ef6c99e5e87ce",
+        "dsh/tool-policy.mjs": "d0edca1a35b52ed7c7a6b7f46039e61984b9a6b0bd8e2f2d0cea9e2bf7a60526",
+        "opencode/plugin.mjs": "9c37c879d92a3d148256afbaf4f16a1a06e08739ee21fdb21eeb652ff8484fc4",
+        "pi/tool-policy.js": "9f27309d14ec2d29dcca35ee7ea768d867525b66df87acfac525fde173f319cc",
+        "zcode/bridge.mjs": "f24a5511b19b67ca3628c51b93c225425f52485df499c62c7dfc54765b5ded4e",
+        "zcode/tool-policy.mjs": "173331237da1e409ac8fe44121dd8e8a16dfcd5eb67dc0ab3b3c417b4594e3b0"
+      },
+      "semantics": {
+        "codex": "50009a5af0d5a3ab4440d7f43459df02a2f8c16a9d0522c5e96b78037f74ce6e",
+        "dsh": "78dfd0758ca5a041e88234c51583787f2b733df2edd53251e6551d8388f29f4b",
+        "mcode": "cd67ee8feb1972d1d82249ebac4ae2c79043a54076cf0e1cbb13966ee4287f9a",
+        "opencode": "e1bdbd53e78a7b61c1ad5dd935be5e6def6dbce3cd67e078e0397314331c00df",
+        "pi": "b8961b02179260e266116e34a74f39a43ffb833bfc78c575a9c3b771cef86db3",
+        "zcode": "29700be61907d6b8648360509d2b2b391b7154f8b92605b2558ec3eabe2d1394"
+      }
+    },
+    {
+      "assets": {
+        "acp/tool-policy.mjs": "eac474f967f5029fad1c4b0df48bacd95e7cfa5886ce102cbcb0a12bc0e3949d",
         "docker/apparmor/devdesk-harness-v1.apparmor": "3af35216df62da5ff6bfbe54b47506b219f26ccc99c944d84b826d66870cdb2c",
         "docker/seccomp/nested-v1.json": "59f1355dfae05a77e70c47612c5ff348e73eace00985ade538d87969290f3120",
         "dsh/bwrap-runner.sh": "35eecd8907df486108828462f85484ceb9e9024113feebc7f94ef6c99e5e87ce",
