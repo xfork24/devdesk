@@ -1,0 +1,110 @@
+"""Opt-in invocation tests. Start only isolated local resources, never a user dataset."""
+import argparse
+import contextlib
+import hashlib
+import json
+import os
+from pathlib import Path
+import secrets
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+import uuid
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def until(fn, seconds=30):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        try:
+            result = fn()
+            if result:
+                return result
+        except OSError:
+            pass
+        time.sleep(0.1)
+    raise AssertionError(f"timeout waiting for {fn}")
+
+
+@contextlib.contextmanager
+def infrastructure(root):
+    name = "devdesk-" + uuid.uuid4().hex
+    secret = secrets.token_hex(24)
+    run = subprocess.run
+    run(["docker", "run", "-d", "--rm", "--name", name, "-e", "POSTGRES_PASSWORD",
+         "-p", "127.0.0.1::5432", "postgres:17-alpine"],
+        env={**os.environ, "POSTGRES_PASSWORD": secret}, check=True, capture_output=True)
+    try:
+        pg = run(["docker", "port", name, "5432/tcp"], text=True,
+                 check=True, capture_output=True).stdout.strip().split(":")[-1]
+        until(lambda: run(["docker", "exec", name, "pg_isready", "-h", "127.0.0.1",
+                          "-U", "postgres"], capture_output=True).returncode == 0)
+        ep = f"127.0.0.1:{port()}"
+        bucket = root / "minio" / "runtime"
+        bucket.mkdir(parents=True)
+        with (root / "storage.log").open("w") as log:
+            server = subprocess.Popen(
+                ["minio", "server", str(bucket.parent), "--address", ep,
+                 "--console-address", f"127.0.0.1:{port()}"], stdout=log, stderr=log,
+                env={**os.environ, "MINIO_ROOT_USER": name, "MINIO_ROOT_PASSWORD": secret,
+                     "MINIO_BROWSER": "off"})
+            try:
+                until(lambda: urllib.request.urlopen(f"http://{ep}/minio/health/live", timeout=1).status == 200)
+                yield name, dict(database=f"postgresql://postgres:{secret}@127.0.0.1:{pg}/postgres",
+                                 bucket=f"http://{ep}/runtime", access=name, secret=secret)
+            finally:
+                server.terminate()
+                server.wait(timeout=10)
+    finally:
+        run(["docker", "rm", "-f", name], capture_output=True)
+
+
+def baseline(root, name, cfg):
+    cmd = ["docker", "exec", "-i", name, "psql", "-U", "postgres", "-Atq", "-v", "ON_ERROR_STOP=1"]
+    sql = """CREATE TABLE probe(id int primary key, epoch int, qty int check(qty>=0));
+    INSERT INTO probe VALUES(1,1,1);
+    BEGIN; UPDATE probe SET qty=0; ROLLBACK;
+    UPDATE probe SET epoch=2 WHERE epoch=1;
+    UPDATE probe SET qty=0 WHERE epoch=1;
+    SELECT epoch,qty FROM probe;"""
+    assert subprocess.check_output(cmd, input=sql, text=True).strip() == "2|1"
+    raw = os.urandom(1024)
+    path = cfg["bucket"] + "/" + hashlib.sha256(raw).hexdigest()
+    config = root / "probe.curl"
+    config.touch(mode=0o600)
+    config.write_text(f'user = "{cfg["access"]}:{cfg["secret"]}"')
+    curl = ["curl", "-q", "-fsS", "--config", str(config), "--aws-sigv4", "aws:amz:us-east-1:s3"]
+    subprocess.run([*curl, "-X", "PUT", "--data-binary", "@-", path], input=raw, check=True)
+    assert subprocess.check_output([*curl, path]) == raw
+    print("R0 PostgreSQL rollback, stale epoch rejection and S3 digest roundtrip OK")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--topology", choices=["local", "processes", "machines"], required=True)
+    p.add_argument("--suite", required=True)
+    p.add_argument("--out", type=Path, required=True)
+    args = p.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    if args.suite != "A" or args.topology != "local":
+        p.error("requested topology not implemented")
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        with infrastructure(root) as (name, cfg):
+            baseline(root, name, cfg)
+    subprocess.run([sys.executable, str(Path(__file__).with_name("runtime_transactions.py")),
+                    "--out", str(args.out / "transactions")], check=True)
+
+
+if __name__ == "__main__":
+    main()
