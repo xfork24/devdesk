@@ -156,3 +156,19 @@
 
 - 17:34 至 17:53，原方法 10/15，新方法 15/15。两侧评测计入人工介入 0。实际用量 1,055,854，超过预先冻结的 1,000,000，Host 返回 rejected / budget_exceeded。独立检查还发现协议中出现经验工具名称，未判定为真实调用，严格隔离检查未通过。没有批准采用。
 - 17:54 至 17:57，第二次试验在初次讨论等待超时，未进入提案。第三次明确讨论和试题不使用工具，延长首次讨论观察时限，候选与基线预算、判据和必需审批保持不变。
+
+### 第三轮岗位试验通过 · 仅限个人方法
+
+- 17:58 至 18:13，真实 MiniMax M3.1 Flash 提案并对照，GLM 5.3 Flash 独立评审。临时项目 `00925ad9-3850-49f6-b3f4-d8fb37a3941a`，请求 `workflow_improvement_request:be3a3531-4688-0d8a-82d7-5ec7e82b6bc7`。候选 Skill 为 `workflow-improvement-01b78eda6e267967b82b5f96ccb06ad4.skill:1`，由 DevDesk 生成。
+- 30 个独立线程，旧方法 9/15，新方法 15/15。原例和第一留出分别从 0/3 提高到 3/3，其余 3 组均为 3/3。新旧分别 252,732 和 228,598 tokens，共 481,330。计入干预为 0，核对双方输入和环境一致、只读、候选仅在新方法实际加载。独立评审通过，停在 awaiting_decision，尚未采用。
+- 18:12，验收代理按项目、请求、候选和预览摘要 `4e65239454a8d6c2ce5718b35111cb6b8477e113e5f2aaa88e5d0679b44d838e` 批准一次。发起全新申请 K61，运行 `63dbc1e6-a3bd-ea9d-e480-12af8cc83415` 实际加载采用后的岗位和技能。正文明确日期留空，输出 needs_human_review=true，理由指出缺失并排除编号判据。原提案岗位收到使用反馈，终态 finished / accepted。
+- 18:16，重新启动该隔离测试库，经正式查询回读状态和实际输出，文件 SHA-256 与回执一致，为 `876d2b78e0c3bd5e4218523f173750e405e8c2cc65d44ed09af896d39fd437d8`。回放核对未授权、过期摘要、错项目、评测不合格、独立评审拒绝、候选不符和有干预时均不提交，正确批准只发一次。
+- 实测先用临时验收驱动，在现有脚本中保留同一场景的可复验入口。该入口只对脚本自己创建的试验项目执行。使用 devdesk-host、已构建的 web/dist/core 与本机可用模型，输出需为不存在的私有目录。等待人工决定时核对输出目录 request.json 的提案、独立回执与采用范围。确认后将本次 adoption_preview.preview_digest 写入该目录的 approve，驱动只调用正式决定接口。主线 data 复验仍未执行。
+
+```sh
+.venv/bin/python tests/live/agent_rsi.py --inspection --host target/debug/devdesk-host --credentials .env --output target/rsi-inspection --model builtin-model-minimax-m3-1-flash:1 --reviewer-model builtin-model-glm-5-3-flash:1
+```
+
+### 源码交付继续
+
+18:06，受信 CI 设计虽独立评审通过，仍允许无 PR 关联时按源分支回退。可能误用同分支同提交的另一 PR。代理拒绝该版，要求无法证明关联时不放行。18:15，签署稿接入任务已完成版本匹配返工，再次进入独立复核。以上试验均不证明受管平台交付完成。

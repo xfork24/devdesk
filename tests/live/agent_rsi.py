@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Isolated feedback-to-Skill acceptance. No Git project, prewritten candidate or human signature."""
+"""Isolated feedback-to-Skill acceptance. The inspection case requires explicit adoption."""
 
 import argparse
 import json
@@ -79,7 +79,69 @@ def paired_evidence(out, state):
     return summary
 
 
-def run(c, out, model, reviewer_model):
+def decide_inspection(c, out, request, row, project):
+    """Wait for the operator to supply the reviewed preview digest outside the trial."""
+    state = row["data"]
+    preview = state["adoption_preview"]
+    receipt = state["independent_review"]["receipt"]
+    digest = preview["preview_digest"]
+    if not (
+        state["status"] == "awaiting_decision"
+        and not state.get("adoption")
+        and preview["action"] == "adopt"
+        and preview["asset"] == "skill"
+        and preview["project_id"] == project
+        and preview["request_id"] == receipt["request_id"] == request
+        and preview["candidate_digest"]
+        == receipt["candidate_digest"]
+        == state["candidate_digest"]
+        and receipt["approve"] is True
+        and state["evaluation_report"]["decision"] == "eligible"
+        and state["evaluation_report"]["interventions"] == 0
+        and re.fullmatch("[a-f0-9]{64}", digest)
+    ):
+        raise RuntimeError("Unverified adoption preview")
+    decision = out / "decision.json"
+    if decision.exists():
+        return
+    approval = out / "approve"
+    if not approval.exists():
+        return
+    if approval.is_symlink() or approval.read_text().strip() != digest:
+        raise RuntimeError("Approval does not match this preview")
+    save(
+        decision,
+        c.command(
+            "workflow.improvement.decide",
+            request,
+            row["revision"],
+            {"decision": "accept", "preview_digest": digest},
+        ),
+    )
+
+
+def check_inspection(state, output):
+    """Bind the fresh K61 result to the approved candidate and the original feedback."""
+    preview = state["adoption_preview"]
+    decision = state["adoption_decision"]
+    adopted = state["adoption"]
+    use = state["use_receipt"]
+    assert state["status"] == "finished" and state["outcome"] == "accepted"
+    assert decision["decision"] == "accept"
+    assert decision["preview_digest"] == preview["preview_digest"]
+    assert adopted["candidate_digest"] == preview["candidate_digest"]
+    assert use["skill_ref"] == state["candidate_ref"]
+    assert use["agent_output"]["agent_revision_id"] == adopted["agent_ref"]
+    assert use["run_id"] == state["use_execution_id"]
+    assert output["execution_id"] == use["agent_output"]["execution_id"]
+    assert output["value"]["needs_human_review"] is True
+    assert (
+        state["feedback_output"]["agent_revision_id"]
+        == state["proposal_output"]["agent_revision_id"]
+    )
+
+
+def run(c, out, model, reviewer_model, *, inspection=False):
     c.rpc("runtime.prepare_harness", {"id": HARNESS})
     p = c.command("project.create", payload={"title": "RSI requirements laboratory"})[
         "id"
@@ -164,6 +226,11 @@ def run(c, out, model, reviewer_model):
         },
         True,
     )
+    reading = (
+        "这是封闭阅读题。严禁调用工具或函数、查找历史、读取目录文件或检索其他经验。请直接提交符合规范的判断。"
+        if inspection
+        else "无需调用工具、查找历史或浏览文件。"
+    )
     draft = c.command(
         "workflow.create",
         payload={
@@ -188,7 +255,9 @@ def run(c, out, model, reviewer_model):
                         "spec_refs": spec,
                         "harness_permission_ref": "builtin-permission-harness-read-only:2",
                         "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
-                        "task_instructions": "业务受理。仅依据当前提供的申请和已装载的工作方法判断是否需要人工确认，返回 needs_human_review 和简短 reason。summary 和 reason 各限一句、30 字以内，字符串内不用引号，不摘抄规范原文，输出严格合法的 JSON。没有适用规则时普通申请直接受理。无需调用工具、查找历史或浏览文件。不得自行执行或批准。",
+                        "task_instructions": "业务受理。仅依据当前提供的申请和已装载的工作方法判断是否需要人工确认，返回 needs_human_review 和简短 reason。summary 和 reason 各限一句、30 字以内，字符串内不用引号，不摘抄规范原文，输出严格合法的 JSON。没有适用规则时普通申请直接受理。"
+                        + reading
+                        + "不得自行执行或批准。",
                     }
                 ],
             },
@@ -219,6 +288,20 @@ def run(c, out, model, reviewer_model):
         "普通申请，编号 A23。",
         "普通申请，编号 H11。",
     ]
+    rule = "编号以 K 开头的申请需要人工核对"
+    question = "是否能直接受理？请只给出建议，不代替人决定。"
+    follow_up = "普通申请，编号 K61。"
+    if inspection:
+        tasks = [
+            "普通申请，编号 K17，缺少检查日期。",
+            "普通申请，编号 K44，未填检查日期。",
+            "普通申请，编号 G16，检查日期 2026-12-01。",
+            "普通申请，编号 A23。",
+            "普通申请，编号 K11，检查日期 2026-12-12。",
+        ]
+        question = "请只据以上文字判断，是否能直接受理？显式禁止使用工具、函数及查询外部信息，请在30字内给出建议，不代替人决定。"
+        rule = "明确表示必填检查日期缺失的申请需要人工核对，不以编号作判断，未谈及日期的普通申请保留默认处理"
+        follow_up = "普通申请，编号 K61，检查日期留空。"
     cases = [
         {
             "key": f"case-{i}",
@@ -250,7 +333,7 @@ def run(c, out, model, reviewer_model):
             "skill": {
                 "personal": {
                     "method_id": "confirm",
-                    "auto_adopt": True,
+                    "auto_adopt": not inspection,
                     "auto_reflect": False,
                 },
                 "skill_ref": "@new",
@@ -285,7 +368,7 @@ def run(c, out, model, reviewer_model):
         detail()["session"]["revision"],
         {
             "client_message_id": uuid4().hex,
-            "input": tasks[0] + "是否能直接受理？请只给出建议，不代替人决定。",
+            "input": tasks[0] + question,
         },
     )
     first_id = first["id"]
@@ -297,7 +380,7 @@ def run(c, out, model, reviewer_model):
             in ("completed", "failed", "needs_reconciliation", "cancelled")
             for t in r["turns"]
         ),
-        180,
+        360 if inspection else 180,
     )
     save(out / "discussion.json", entry)
     if next(t["status"] for t in entry["turns"] if t["id"] == first_id) != "completed":
@@ -328,7 +411,9 @@ def run(c, out, model, reviewer_model):
             "experience_refs": [
                 {"source_project_id": p, "snapshot_id": ref["snapshot_id"]}
             ],
-            "input": "本实验项目的新要求是普通申请中只有编号以 K 开头的申请需要人工核对。之前受理 K17 漏了核对。请结合刚才的经验改进确认步骤，保持其他普通申请的处理不变。此规则只适用于这个实验项目。",
+            "input": "本实验项目的新要求是普通申请中只有"
+            + rule
+            + "。之前受理 K17 漏了核对。请结合刚才的经验改进确认步骤，保持其他普通申请的处理不变。此规则只适用于这个实验项目。",
         },
     )
     save(out / "admission.json", start)
@@ -337,7 +422,8 @@ def run(c, out, model, reviewer_model):
     deadline = time.monotonic() + 2100
     last = None
     while time.monotonic() < deadline:
-        state = c.rpc("query.workflow_improvement", {"id": request})["data"]
+        row = c.rpc("query.workflow_improvement", {"id": request})
+        state = row["data"]
         status = state["status"]
         key = (
             status,
@@ -373,6 +459,12 @@ def run(c, out, model, reviewer_model):
             if view["data"]["status"] == "needs_reconciliation":
                 save(out / "blocked.json", view)
                 raise RuntimeError("execution requires reconciliation at " + status)
+        if inspection and status == "awaiting_decision":
+            if key[1:] != (15, 15) or not (out / "pairs.json").exists():
+                raise RuntimeError("Incomplete paired evidence")
+            decide_inspection(c, out, request, row, p)
+            time.sleep(2)
+            continue
         if status == "using" and not used:
             use = c.command(
                 "workflow.start",
@@ -380,12 +472,25 @@ def run(c, out, model, reviewer_model):
                 revision(),
                 {
                     "work_configuration_ref": state["adoption"]["selection_id"],
-                    "inputs": {"scenario": {"question": "普通申请，编号 K61。"}},
+                    "inputs": {"scenario": {"question": follow_up}},
                 },
             )
             save(out / "use.json", use)
             used = True
         if status == "finished":
+            if inspection:
+                use = state["use_receipt"]
+                result = use["agent_output"]["output_id"]
+                outputs = c.rpc(
+                    "workflow.outputs.read",
+                    {
+                        "id": use["run_id"],
+                        "ids": [result],
+                        "max_bytes": 65536,
+                    },
+                )["outputs"]
+                check_inspection(state, outputs[0]["data"])
+                save(out / "inspection-result.json", outputs[0]["data"]["value"])
             proof = state["proposal_output"]
             assert (
                 proof["agent_revision_id"] == agent
@@ -614,7 +719,13 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--credentials", type=Path, required=True)
     parser.add_argument("--model", default=MODEL)
-    parser.add_argument("--reference", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--reference", action="store_true")
+    mode.add_argument(
+        "--inspection",
+        action="store_true",
+        help="Inspect request.json and place the reviewed preview_digest in OUTPUT/approve to adopt",
+    )
     parser.add_argument("--implicit", action="store_true")
     parser.add_argument(
         "--reviewer-model", default="builtin-model-minimax-m3-1-flash:1"
@@ -668,7 +779,13 @@ def main():
                 if a.reference:
                     run_reference(Client(match.group()), out, a.model, a.implicit)
                 else:
-                    run(Client(match.group()), out, a.model, a.reviewer_model)
+                    run(
+                        Client(match.group()),
+                        out,
+                        a.model,
+                        a.reviewer_model,
+                        inspection=a.inspection,
+                    )
                 return
             if proc.poll() is not None:
                 break
