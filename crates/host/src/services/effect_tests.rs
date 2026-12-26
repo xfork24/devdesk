@@ -63,14 +63,8 @@ impl Scene {
     }
     fn advance(&self, r: &Value) -> Result<Value> {
         let mut db = Ledger::open(&self.w)?;
-        advance(
-            &self.app,
-            &self.w,
-            &mut db,
-            r,
-            &self.project,
-            Arc::default(),
-        )?;
+        let port = Local::bind(&self.app, &self.w, r, Arc::default())?;
+        advance(&port, &mut db, r)?;
         self.load()
     }
 }
@@ -180,5 +174,140 @@ fn a_step_refused_for_the_last_time_ends_the_request_with_its_reason() -> Result
         };
         assert_eq!(told["message"], "日期无效", "{after}");
     }
+    Ok(())
+}
+
+fn transaction(scene: &Scene, mode: &str, changes: Value) -> Result<Value> {
+    let mut r=scene.request(json!({"kind":"transaction","key":"order-1","operation":"sell","units":1,"expires_at":now()+120_000,"payload":{"changes":changes}}))?;
+    r["contract"]["transactions"]["sell"] = json!({"target":"local.inventory","currency":"piece","mode":mode,"max_attempts":3,"key_namespace":"warehouse","payload_schema":{"type":"object"}});
+    r["version"] = json!(1);
+    r["scope"] = json!(scope(&r)?);
+    scene.save(&mut r)?;
+    scene.advance(&r)
+}
+
+#[test]
+fn local_unbound_operation_stays_blocked_and_cancellation_closes_it() -> Result<()> {
+    let scene = scene()?;
+    let mut r = transaction(&scene, "compensatable", json!([]))?;
+    assert_eq!(r["pending"], "transaction_authorization_required");
+    let mut db = Ledger::open(&scene.w)?;
+    r["status"] = json!("completed");
+    assert!(
+        db.write(|tx| tx.save(&mut r, "request.completed", json!({})))
+            .is_err()
+    );
+    db.write(|tx| {
+        let mut r = tx.load("r")?;
+        calls::cancel(tx, &mut r, "user", &json!("stop"))?;
+        r["status"] = json!("cancelled");
+        tx.save(&mut r, "request.cancelled", json!({}))
+    })?;
+    Ok(())
+}
+
+#[test]
+fn local_atomic_same_project_receipt_retry_rollback_and_second_write_failure() -> Result<()> {
+    for expected in [99, 1] {
+        let scene = scene()?;
+        let r = transaction(
+            &scene,
+            "atomic",
+            json!([{"resource":"a","expected":1,"delta":-1},{"resource":"b","expected":expected,"delta":1}]),
+        )?;
+        let op = |action: &str, resource: &str, actor: bool| {
+            super::super::perform(
+                &scene.app,
+                &Credential::Local("admin".into(), actor),
+                "service.transaction.local",
+                &json!({"request_id":"r","version":1,"service":r["service"],"project_id":r["project_id"],"digest":r["local_group"]["digest"],"action":action,"resource":resource,"capacity":1}),
+                None,
+            )
+        };
+        assert!(op("review", "", false).is_err());
+        op("define", "a", true)?;
+        op("define", "b", true)?;
+        if expected == 1 {
+            // Abort the service transaction after committing the project group.
+            let params = json!({"project_id":r["project_id"],"service":r["service"],"version":1,
+                "request_id":"r","action":"approve","digest":r["local_group"]["digest"]});
+            let failed = Ledger::open(&scene.w)?.write(|tx| {
+                let actor =
+                    Access::authorize(tx, &Credential::Local("admin".into(), true), &params)?;
+                operations::atomic::dispatch(&scene.w, tx, &actor, &params)?;
+                Err::<(), _>(err("simulated_fault", "service commit aborted"))
+            });
+            assert_eq!(failed.unwrap_err().code, "simulated_fault");
+            assert_eq!(scene.load()?["status"], "blocked");
+            assert_eq!(
+                op("review", "", true)?["receipt"]["changes"]["a"]["revision"],
+                2
+            );
+        }
+        let result = op("approve", "", true);
+        if expected == 99 {
+            assert_eq!(result.unwrap_err().code, "revision_conflict");
+            assert!(op("review", "", true)?["receipt"].is_null());
+            assert!(operations::atomic::cancellable(&scene.w, &r)?);
+            continue;
+        }
+        let receipt = result?;
+        assert_eq!(receipt["changes"]["a"]["available"], 0);
+        assert_eq!(receipt, op("approve", "", true)?);
+        assert!(!operations::atomic::cancellable(&scene.w, &r)?);
+        Ledger::open(&scene.w)?
+            .write(|tx| calls::cancel(tx, &mut tx.load("r")?, "user", &json!("stop")))?;
+        let undo = op("rollback", "", true)?;
+        assert_eq!(undo["changes"]["a"]["available"], 1);
+        assert_eq!(undo, op("rollback", "", true)?);
+        assert!(operations::atomic::cancellable(&scene.w, &r)?);
+    }
+    Ok(())
+}
+#[test]
+fn one_driver_per_request_releases_only_its_own_scope() -> Result<()> {
+    let scene = scene()?;
+    let first = local::Claim::acquire(&scene.w, "r").unwrap();
+    assert!(local::Claim::acquire(&scene.w, "r").is_none());
+    let _other = local::Claim::acquire(&scene.w, "other").unwrap();
+    drop(first);
+    assert!(local::Claim::acquire(&scene.w, "r").is_some());
+    assert!(local::Claim::acquire(&scene.w, "other").is_none());
+    Ok(())
+}
+
+#[test]
+fn cold_request_restores_only_persisted_wait_in_another_directory() -> Result<()> {
+    let original = scene()?;
+    let snapshot =
+        serde_json::to_vec(&original.request(json!({"kind":"wait","seconds":3}))?).unwrap();
+    let previous = original.w.global.root().to_string();
+    drop(original);
+    let fresh = scene()?;
+    assert_ne!(fresh.w.global.root().to_string(), previous);
+    let mut restored: Value = serde_json::from_slice(&snapshot).unwrap();
+    fresh.save(&mut restored)?;
+    let after = fresh.advance(&restored)?;
+    assert_eq!(after["step"], 4);
+    assert!(after["wake_at"].as_u64().is_some_and(|at| at > now()));
+    assert!(after["intent"].is_null());
+    Ok(())
+}
+
+#[test]
+fn expired_approval_only_schedules_cancellation() -> Result<()> {
+    let scene = scene()?;
+    let mut r = transaction(
+        &scene,
+        "atomic",
+        json!([{"resource":"a","expected":1,"delta":-1}]),
+    )?;
+    r["transaction_expires"] = json!(now() - 1);
+    scene.save(&mut r)?;
+    let db = Ledger::open(&scene.w)?;
+    let ready = db.read().runnable(1, "", |_| false)?;
+    assert_eq!(ready[0].1, "r");
+    run(&scene.app, "r", Arc::default())?;
+    assert_eq!(scene.load()?["status"], "cancelling");
     Ok(())
 }

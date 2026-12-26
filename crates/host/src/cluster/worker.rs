@@ -2,20 +2,29 @@
 use super::*;
 use std::{sync::mpsc, thread};
 
-fn claim(c: &Cluster) -> Outcome<Option<Value>> {
+pub(super) fn claim(c: &Cluster) -> Outcome<Option<Value>> {
     c.db.write(|t| {
+        let limits = scheduling::policy(t)?;
+        t.repair_ready()?;
+        if !t.has_slot(limits.concurrency)? {
+            return Ok(None);
+        }
         let registry = if c.cfg["managed_release"] == true {
             t.get("meta", "release")?
         } else {
             Value::Null
         };
-        let prepared = registry["nodes"][&c.node]["prepared"]
-            .as_array()
-            .map(|items| {
-                items
-                    .iter()
-                    .filter_map(|i| i.as_str().map(str::to_owned))
-                    .collect::<Vec<_>>()
+        let node = &registry["nodes"][&c.node];
+        let prepared = node["packages"]
+            .as_object()
+            .map(|items| items.keys().cloned().collect::<Vec<_>>())
+            .or_else(|| {
+                node["prepared"].as_array().map(|items| {
+                    items
+                        .iter()
+                        .filter_map(|i| i.as_str().map(str::to_owned))
+                        .collect::<Vec<_>>()
+                })
             });
         let Some(mut r) = t.claimable(prepared.as_deref())? else {
             return Ok(None);
@@ -29,8 +38,24 @@ fn claim(c: &Cluster) -> Outcome<Option<Value>> {
         {
             return Ok(None);
         }
+        if r["status"] == "running" {
+            let attempts = r["lease_losses"].as_u64().unwrap_or(0).saturating_add(1);
+            r["lease_losses"] = json!(attempts);
+            if attempts > limits.retry_limit {
+                r["status"] = json!("blocked");
+                r["error"] = json!({"code":"lease_losses_exhausted"});
+                c.save(t, &mut r, "request.blocked", None)?;
+                return Ok(None);
+            }
+        }
         r["node"] = json!(c.node);
-        r["epoch"] = json!(r["epoch"].as_u64().unwrap_or(0) + 1);
+        r["epoch"] = json!(
+            r["epoch"]
+                .as_u64()
+                .unwrap_or(0)
+                .checked_add(1)
+                .ok_or("epoch_exhausted")?
+        );
         r["until"] = json!(t.now + c.ttl);
         r["status"] = json!("running");
         c.save(t, &mut r, "request.started", Some(t.now + c.ttl))?;
@@ -84,89 +109,90 @@ fn advance(
     next: &Value,
     receipt: &Value,
 ) -> Outcome<(&'static str, Option<u64>)> {
+    use devdesk_domain::ServiceOperation as Op;
+    use kernel::{ExecutionScope, Facts, Next};
     if nested::active(r) {
         return nested::settle(c, t, r, next);
     }
-    let effect = &next["effect"];
-    let plan = kernel::prepare(r, effect).map_err(|e| e.code)?;
-    let step = plan.identity.ordinal;
-    kernel::settle(r, next);
-    let wake = if matches!(plan.wait, Some(devdesk_domain::ServiceWait::Timer { .. })) {
-        Some(kernel::schedule(r, &plan, t.now).map_err(|e| e.code)?)
-    } else {
-        None
+    let scope = ExecutionScope::bind(r).map_err(|e| e.code)?;
+    let file = receipt.get("output").map(
+        |output| json!({"file_id":output["file_id"],"kind":"intermediate","reference":output}),
+    );
+    let facts = Facts {
+        receipt: receipt.clone(),
+        file,
     };
-    if matches!(
-        plan.operation,
-        devdesk_domain::ServiceOperation::Material | devdesk_domain::ServiceOperation::File
-    ) {
-        checked(receipt.is_object(), "missing_receipt")?;
-        if let Some(output) = receipt.get("output") {
-            let file =
-                json!({"file_id":text(output,"file_id")?,"kind":"intermediate","reference":output});
-            kernel::attach(
-                r,
-                devdesk_domain::ServiceFileReceipt {
-                    identity: plan.identity.clone(),
-                    reference: file,
-                },
-            )
-            .map_err(|e| e.code)?;
-        }
-    }
-    r["step"] = json!(step + 1);
-    r["progress"] = next["progress"].clone();
-    let kind = text(effect, "kind")?;
-    match kind {
-        "call" | "observe" | "forward" | "adopt" => return nested::apply(c, t, r, effect),
-        "workflow" => {
-            agent::prepare(c, r, effect)?;
-            return Ok(("agent.required", None));
-        }
-        "business" => r["receipt"] = entity(t, r, effect)?,
-        "material" | "file" => r["receipt"] = receipt.clone(),
-        "continue" => {
-            r["receipt"] = Value::Null;
-        }
-        "wait" => {
-            r["status"] = json!("queued");
-            return Ok(("request.progress", wake));
-        }
-        "interaction" => {
-            let mut prompt = kernel::question(&r["contract"], &r["interaction_mode"], effect)
-                .map_err(|e| e.code)?;
-            checked(
-                matches!(prompt["role"].as_str(), Some("requester" | "reviewer"))
-                    && prompt.get("publish_key").is_none()
-                    && prompt.get("quorum").is_none(),
-                "unsupported_gate",
-            )?;
-            prompt["interaction_id"] = json!(id());
-            prompt["revision"] = json!(r["revision"].as_u64().unwrap_or(0) + 1);
-            r["status"] = json!("waiting_interaction");
-            r["interaction"] = prompt;
-            return Ok(("interaction.required", None));
-        }
-        "complete" => {
-            nested::finish(r)?;
-            checked(effect.get("publish_key").is_none(), "unsupported_gate")?;
-            if let Some(schema) = r["contract"].get("output_schema") {
-                DomainPackages::validate_service(schema, &effect["result"]).map_err(|e| e.code)?;
+    let decision = kernel::reduce(&scope, r, next, facts, t.now, |row, op, effect| {
+        let mut apply = || -> Outcome<Next> {
+            let suspended = |(event, due)| Next::Suspended(event, due);
+            match op {
+                Op::Call | Op::Observe | Op::Forward | Op::Adopt => {
+                    nested::apply(c, t, row, effect).map(suspended)
+                }
+                Op::Workflow => {
+                    agent::prepare(c, row, effect)?;
+                    Ok(Next::Suspended("agent.required", None))
+                }
+                Op::Business => {
+                    row["receipt"] = entity(t, row, effect)?;
+                    Ok(Next::Progress)
+                }
+                Op::Transaction => super::transaction_effect(c, t, row, effect).map(suspended),
+                Op::Interaction => {
+                    checked(
+                        matches!(effect["role"].as_str(), Some("requester" | "reviewer"))
+                            && effect.get("publish_key").is_none()
+                            && effect.get("quorum").is_none(),
+                        "unsupported_gate",
+                    )?;
+                    let mut prompt = effect.clone();
+                    prompt["interaction_id"] = json!(id());
+                    prompt["revision"] = json!(row["revision"].as_u64().unwrap_or(0) + 1);
+                    row["status"] = json!("waiting_interaction");
+                    row["interaction"] = prompt;
+                    Ok(Next::Suspended("interaction.required", None))
+                }
+                Op::Complete => {
+                    nested::finish(row)?;
+                    checked(effect.get("publish_key").is_none(), "unsupported_gate")?;
+                    if let Some(schema) = row["contract"].get("output_schema") {
+                        DomainPackages::validate_service(schema, &effect["result"])
+                            .map_err(|e| e.code)?;
+                    }
+                    kernel::complete(row, effect).map_err(|e| e.code)?;
+                    Ok(Next::Suspended("request.completed", None))
+                }
+                _ => Err("unsupported_effect".into()),
             }
-            kernel::complete(r, effect).map_err(|e| e.code)?;
-            return Ok(("request.completed", None));
+        };
+        apply().map_err(|code| devdesk_domain::err(&code, "集群执行端拒绝服务步骤"))
+    })
+    .map_err(|e| e.code)?;
+    match decision {
+        Next::Suspended(event, due) => Ok((event, due)),
+        Next::Wake(wake) => {
+            r["status"] = json!("queued");
+            Ok(("request.progress", Some(wake)))
         }
-        _ => return Err("unsupported_effect".into()),
+        Next::Progress | Next::File => {
+            r["until"] = json!(t.now + c.ttl);
+            Ok((
+                if decision == Next::File {
+                    "file.available"
+                } else {
+                    "request.progress"
+                },
+                Some(t.now + c.ttl),
+            ))
+        }
     }
-    r["until"] = json!(t.now + c.ttl);
-    let event = if receipt["output"].is_object() && matches!(kind, "file" | "material") {
-        "file.available"
-    } else {
-        "request.progress"
-    };
-    Ok((event, Some(t.now + c.ttl)))
 }
-fn file(c: &Cluster, r: &Value, e: &Value) -> Outcome<Value> {
+fn file(
+    c: &Cluster,
+    r: &Value,
+    e: &Value,
+    pending: &mut Option<object_generation::Stage>,
+) -> Outcome<Value> {
     use base64::{Engine, engine::general_purpose::STANDARD};
     let name = text(e, "name")?;
     checked(
@@ -181,7 +207,8 @@ fn file(c: &Cluster, r: &Value, e: &Value) -> Outcome<Value> {
             .map_err(|_| "invalid_file")?
     };
     checked(bytes.len() <= 16 * 1024 * 1024, "file_limit")?;
-    let digest = c.objects.put(&bytes)?;
+    *pending = Some(c.stage(&bytes)?);
+    let digest = &pending.as_ref().ok_or("missing_stage")?.digest;
     let id = hash(&(&r["id"], &r["step"], &digest));
     Ok(
         json!({"file_id":id,"output":{"name":name,"filename":name,"file_id":id,"size":bytes.len(),"sha256":digest,"media_type":e["media_type"],"revision":1}}),
@@ -200,12 +227,18 @@ fn drive(c: &Cluster, mut r: Value) -> Outcome<()> {
         if !nested::active(&r) {
             next = next.and_then(|v| {
                 kernel::prepare(&r, &v["effect"]).map_err(|e| e.code)?;
+                if v["effect"]["kind"] == "wait"
+                    && let Some(sources) = v["effect"].get("sources")
+                {
+                    scheduling::validate_sources(sources)?;
+                }
                 Ok(v)
             });
         }
         // Freeze the exact intent before external work. Only the authenticated
         // material adapter can issue a receipt. Never trust a handler field.
         let mut receipt = Value::Null;
+        let mut pending = None;
         if let Ok(v) = &next {
             let e = &v["effect"];
             if !nested::active(&r) && matches!(e["kind"].as_str(), Some("material" | "file")) {
@@ -219,9 +252,9 @@ fn drive(c: &Cluster, mut r: Value) -> Outcome<()> {
                     })?;
                 }
                 let result = if e["kind"] == "material" {
-                    material::perform(c, &r, e)
+                    material::perform(c, &r, e, &mut pending)
                 } else {
-                    file(c, &r, e)
+                    file(c, &r, e, &mut pending)
                 };
                 match result {
                     Ok(value) => receipt = value,
@@ -236,14 +269,43 @@ fn drive(c: &Cluster, mut r: Value) -> Outcome<()> {
                 .map_err(Clone::clone)
                 .and_then(|v| advance(c, t, &mut active, v, &receipt));
             let (event, due) = match outcome {
-                Ok(x) => x,
+                Ok(x) => {
+                    if let Some(stage) = &pending {
+                        stage.pin(t)?
+                    }
+                    active["lease_losses"] = json!(0);
+                    if !nested::active(&r)
+                        && let Ok(ref v) = next
+                        && v["effect"]["kind"] == "wait"
+                        && let Some(sources) = v["effect"].get("sources")
+                    {
+                        scheduling::barrier(t, &mut active, sources)?
+                    } else {
+                        x
+                    }
+                }
                 Err(code) => {
                     if matches!(code.as_str(), "runtime_storage" | "stale") {
                         return Err(code);
                     }
+                    if code=="ocr_needs_reconciliation" {
+                        active["status"]=json!("blocked");
+                        active["error"]=json!({"code":code});
+                        c.save(t,&mut active,"request.blocked",None)?;
+                        return Ok(active);
+                    }
                     if matches!(code.as_str(), "ocr_busy" | "object_unavailable") {
-                        active["status"] = json!("queued");
-                        c.save(t, &mut active, "effect.deferred", Some(t.now + 1500))?;
+                        let retries = active["deferrals"].as_u64().unwrap_or(0).saturating_add(1);
+                        active["deferrals"] = json!(retries);
+                        if retries > scheduling::policy(t)?.retry_limit {
+                            active["status"] = json!("blocked");
+                            active["error"] = json!({"code":"deferrals_exhausted","reason":code});
+                            c.save(t, &mut active, "request.blocked", None)?;
+                        } else {
+                            active["status"] = json!("queued");
+                            let delay = (750_u64 << retries.min(5)).min(15000);
+                            c.save(t, &mut active, "effect.deferred", Some(t.now + delay))?;
+                        }
                         return Ok(active);
                     }
                     active = r.clone();
@@ -261,7 +323,20 @@ fn drive(c: &Cluster, mut r: Value) -> Outcome<()> {
         }
     }
 }
-fn execute(c: Arc<Cluster>, r: Value) -> Outcome<()> {
+fn renew(t: &mut Tx, heartbeat: &Cluster, key: &str, epoch: &Value) -> Outcome<()> {
+    let mut latest = t.get("request", key)?;
+    checked(
+        latest["node"] == heartbeat.node
+            && latest["epoch"] == *epoch
+            && latest["status"] == "running"
+            && latest["until"].as_u64().is_some_and(|v| v > t.now),
+        "stale",
+    )?;
+    latest["until"] = json!(t.now + heartbeat.ttl);
+    latest["scheduled_for"] = latest["until"].clone();
+    t.put("request", key, &latest, Some(t.now + heartbeat.ttl))
+}
+pub(super) fn execute(c: Arc<Cluster>, r: Value) -> Outcome<()> {
     let (end, rx) = mpsc::channel::<()>();
     let key = text(&r, "id")?.to_owned();
     let epoch = r["epoch"].clone();
@@ -272,18 +347,7 @@ fn execute(c: Arc<Cluster>, r: Value) -> Outcome<()> {
         {
             if heartbeat
                 .db
-                .write(|t| {
-                    let mut latest = t.get("request", &key)?;
-                    checked(
-                        latest["node"] == heartbeat.node
-                            && latest["epoch"] == epoch
-                            && latest["status"] == "running"
-                            && latest["until"].as_u64().is_some_and(|v| v > t.now),
-                        "stale",
-                    )?;
-                    latest["until"] = json!(t.now + heartbeat.ttl);
-                    t.put("request", &key, &latest, Some(t.now + heartbeat.ttl))
-                })
+                .write(|t| renew(t, &heartbeat, &key, &epoch))
                 .is_err()
             {
                 break;
@@ -295,19 +359,78 @@ fn execute(c: Arc<Cluster>, r: Value) -> Outcome<()> {
     let _ = handle.join();
     result
 }
-pub(super) fn run(c: Arc<Cluster>) {
-    loop {
-        match claim(&c) {
-            Ok(Some(r)) => {
-                if let Err(e) = execute(c.clone(), r) {
-                    eprintln!("request interrupted: {e}")
-                }
-            }
-            Ok(None) => thread::sleep(Duration::from_millis(150)),
-            Err(e) => {
-                eprintln!("claim: {e}");
-                thread::sleep(Duration::from_secs(1))
-            }
-        }
-    }
+
+#[test]
+#[ignore = "uses the isolated database and object store of runtime_scheduler.py"]
+fn local_scheduler_locks_and_gc() {
+    let c = Cluster::open(true).unwrap();
+    assert_eq!(c.cfg["scheduler_fixture"], true);
+    let same_name = Cluster::open(true).unwrap();
+    assert_ne!(c.node, same_name.node);
+    let first = claim(&c).unwrap().unwrap();
+    let key = text(&first, "id").unwrap();
+    let epoch = &first["epoch"];
+    assert!(
+        claim(&same_name).unwrap().is_none(),
+        "concurrency limit failed"
+    );
+    // Acquire the authoritative row before the heartbeat starts. The old
+    // heartbeat must re-check the DB clock after its lock wait completes.
+    let (tx, rx) = mpsc::channel();
+    thread::scope(|threads| {
+        threads.spawn(|| {
+            same_name
+                .db
+                .write(|t| {
+                    let mut r = t.get("request", key)?;
+                    assert!(r["until"].as_u64().unwrap() > t.now);
+                    r["until"] = json!(t.now + 350);
+                    r["scheduled_for"] = r["until"].clone();
+                    t.put("request", key, &r, Some(t.now + 350))?;
+                    tx.send(()).unwrap();
+                    thread::sleep(Duration::from_millis(600));
+                    Ok(())
+                })
+                .unwrap()
+        });
+        rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(
+            c.db.write(|t| renew(t, &c, key, epoch)).unwrap_err(),
+            "stale"
+        );
+    });
+    let takeover = claim(&same_name).unwrap().unwrap();
+    assert_ne!(takeover["epoch"], first["epoch"]);
+    assert!(c.db.write(|t| current(t, &first)).is_err());
+    assert!(c.db.write(|t| renew(t, &c, key, epoch)).is_err());
+    // A lock holder that exceeds lock_timeout cannot grant expired authority.
+    let (tx, rx) = mpsc::channel();
+    thread::scope(|threads| {
+        threads.spawn(|| {
+            same_name
+                .db
+                .write(|_| {
+                    tx.send(()).unwrap();
+                    thread::sleep(Duration::from_millis(2450));
+                    Ok(())
+                })
+                .unwrap()
+        });
+        rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(c.db.write(|_| Ok(())).unwrap_err(), "runtime_storage");
+    });
+    c.db.write(|t| {
+        let mut row = t.get("request", key)?;
+        row["until"] = json!(t.now);
+        row["scheduled_for"] = json!(t.now);
+        t.put("request", key, &row, None)
+    })
+    .unwrap();
+    // Missing due repaired, second consecutive loss exceeds the configured cap.
+    assert!(claim(&c).unwrap().is_none());
+    assert_eq!(
+        c.db.write(|t| t.get("request", key)).unwrap()["status"],
+        "blocked"
+    );
+    object_generation::exercise_gc(&c);
 }

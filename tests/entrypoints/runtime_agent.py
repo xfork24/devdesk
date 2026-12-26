@@ -2,10 +2,8 @@
 
 import hashlib
 import json
-import os
 import runpy
 import subprocess
-import tempfile
 import time
 import uuid
 
@@ -35,48 +33,34 @@ def package(pool):
         }
         with (package / "runtime/worker.mjs").open("a") as f:
             f.write("""
-handlers["intake-register.register"] = ({input,state,receipt}) => state
-  ? {state:null,effect:{kind:"complete",files:[],result:receipt.delivery}}
-  : {state:{phase:"review"},effect:{kind:"workflow",operation:"review",input}};
+const privateReview = handlers["intake-register.register"];
+handlers["intake-register.register"] = ({input,state,receipt}) => {
+  if (!state)
+    return {state:{phase:"model"},effect:{kind:"workflow",operation:"review",input}};
+  const decision = state.phase === "model" ? receipt.delivery : state.decision;
+  const next = privateReview({input,state:state.review,receipt});
+  if (next.effect.kind === "complete") {
+    if (!next.effect.result.confirmed) throw Error("Private review required");
+    next.effect.result = decision;
+  }
+  return {state:{phase:"review",decision,review:next.state},effect:next.effect};
+};
 """)
 
     path = pool.root / "agent.zip"
     runpy.run_path(str(ROOT / "tests/fixtures/intake/build.py"))["build"](
-        path, customize=configure
+        path, customize=configure, delegated_review=True
     )
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     pool.cfg.update(digest=digest, packages={digest: str(path)})
 
 
-def classify(claim, frozen, sandbox):
+Turn = runpy.run_path(str(ROOT / "scripts/domain/agent_bridge.py"))["Turn"]
+
+
+def classify(turn, data):
     prompt = 'Classify request as register or reject. If title contains registration (case insensitive), choose register. Otherwise choose reject. Respond with JSON only, {"decision":"register"} or {"decision":"reject"}.'
-    response = subprocess.run(
-        [
-            "pi",
-            "--print",
-            "--no-session",
-            "--no-tools",
-            "--no-mcp",
-            "--no-extensions",
-            "--no-skills",
-            "--no-prompt-templates",
-            "--no-context-files",
-            "--model",
-            claim["model"],
-            "--system-prompt",
-            prompt,
-            json.dumps(frozen),
-        ],
-        cwd=sandbox,
-        env={k: v for k, v in os.environ.items() if not k.startswith("DEVDESK_")},
-        capture_output=True,
-        text=True,
-        timeout=100,
-        check=True,
-    )
-    delivery = json.loads(
-        response.stdout.strip().removeprefix("```json").removesuffix("```")
-    )
+    delivery = turn.ask(prompt, data)
     assert delivery == {"decision": "register"}, str(delivery)[:250]
     return delivery
 
@@ -99,6 +83,9 @@ def exercise(pool, name):
     ]
     bad_changes = [changes[0], {**changes[1], "expected": 99}]
     pool.cfg.update(
+        internal_services={
+            "intake-register.verify": {"version": 1, "relay": ["reviewer"]}
+        },
         agents={
             "registrar": {
                 "principal": agent,
@@ -130,13 +117,14 @@ def exercise(pool, name):
 
     def submit(title):
         request = pool.rpc(
-            "submit", input={"title": title}, request_key=uuid.uuid4().hex
+            "submit",
+            input={"title": title},
+            request_key=uuid.uuid4().hex,
+            interaction_mode="interactive",
         )
         rid = request["request_id"]
         pool.wait(rid, "waiting_agent")
-        claim = pool.rpc(
-            "agent.claim", "worker", request_id=rid, command_id=uuid.uuid4().hex
-        )
+        claim = pool.rpc("agent.claim", "worker", request_id=rid, command_id="claim-1")
         assert claim["role"] == "registrar"
         assert claim["model"] == "zai-coding-cn/glm-5.3-flash"
         return rid, claim
@@ -179,8 +167,37 @@ def exercise(pool, name):
 
     # The live model receives the permitted input only. It has no tool or RPC
     # access. The adapter maps just this accepted classification to a named tool.
-    with tempfile.TemporaryDirectory() as sandbox:
-        delivery = classify(claim, access["result"], sandbox)
+    first = Turn(pool.rpc, rid, claim)
+    decision = classify(first, access["result"])
+    saved = first.save(json.dumps(decision), {"proposal": decision})
+    handoff = first.release(saved)
+    assert handoff["turn"] == 2 and handoff["revoked"]
+    denied(pool, "agent.tool", "worker", "stale", **read)
+    denied(
+        pool,
+        "agent.claim",
+        "worker",
+        "needs_reconciliation",
+        request_id=rid,
+        command_id="claim-1",
+    )
+    old_grant = claim["grant"]
+    # A different process and an empty Pi sandbox resume only a saved context.
+    pool.start("control")
+    claim = pool.rpc(
+        "agent.claim", "worker", request_id=rid, command_id=uuid.uuid4().hex
+    )
+    assert claim["turn"] == 2 and claim["grant"] != old_grant
+    assert claim["round_id"] == scope["round_id"]
+    assert claim["context"] == {"proposal": decision}
+    assert claim["tools"] == ["round.input"]
+    denied(pool, "agent.tool", "worker", "denied", **read)
+    second = Turn(pool.rpc, rid, claim)
+    resumed = second.call("tool", tool="round.input")
+    assert resumed == access
+    delivery = classify(second, {**resumed["result"], **claim["context"]})
+    second.save(json.dumps(delivery), {"verified": delivery})
+    assert delivery == decision
     write = request(rid, claim, delivery["decision"])
     denied(pool, "agent.provision", "worker", "denied", **scope)
     pool.rpc("agent.provision", "admin", **scope)
@@ -258,11 +275,31 @@ def exercise(pool, name):
     }
     ack = pool.rpc("agent.deliver", "worker", **args)
     assert ack == pool.rpc("agent.deliver", "worker", **args)
+    assert ack["turn"] == 2 and ack["reason"] == "spec_satisfied"
+    assert len(ack["delivery_ref"]) == 64
+    question = pool.wait(rid, "waiting_interaction")["interaction"]
+    assert question["role"] == "reviewer" and question["data"] == access["result"]
+    pool.rpc(
+        "respond",
+        "reviewer",
+        request_id=rid,
+        action="confirm",
+        answer={},
+        command_id=uuid.uuid4().hex,
+        interaction_id=question["interaction_id"],
+        revision=question["revision"],
+    )
     assert pool.wait(rid, "completed")["result"] == delivery
     denied(pool, "agent.tool", "worker", "stale", **read)
     events = pool.archive(rid)["events"]
-    assert claim["grant"] not in json.dumps(events)
+    assert claim["grant"] not in json.dumps(events) and old_grant not in json.dumps(
+        events
+    )
+    discussion = events[-1]["checkpoint"]["round"]["discussion"]
+    assert [d["turn"] for d in discussion] == [1, 2]
+    assert all(d["actor"] == agent for d in discussion)
     kinds = [e["type"] for e in events]
+    assert kinds.count("child.adopted") == kinds.count("child.completed") == 1
     assert kinds.count("delivery.accepted") == 1 and kinds.count("tool.committed") == 2
     committed = next(
         e["checkpoint"]["round"]
@@ -274,6 +311,17 @@ def exercise(pool, name):
         and committed["approvals"]["register"] == approval
     )
 
+    rejected, bad = submit("Reject malformed Delivery")
+    bad_ack = pool.rpc(
+        "agent.deliver",
+        "worker",
+        request_id=rejected,
+        grant=bad["grant"],
+        command_id=uuid.uuid4().hex,
+        delivery={},
+    )
+    assert not bad_ack["accepted"] and bad_ack["reason"] == "spec_mismatch"
+    assert pool.rpc("get", request_id=rejected)["status"] == "failed"
     other, new = submit("Cancel this request")
     attempt = request(other, new, "round.input")
     pool.rpc("agent.tool", "worker", **attempt)
@@ -308,8 +356,44 @@ def exercise(pool, name):
     pool.cfg["agents"]["registrar"]["grant_ms"] = 1000
     pool.start("control")
     pool.start("runtime")
+    suspended, resume = submit("Interrupted after a saved turn")
+    saved_turn = Turn(pool.rpc, suspended, resume).save("Saved", {"fact": "checked"})
     short, lease = submit("Expiry probe")
     time.sleep(1.2)
+    resumed_turn = pool.rpc(
+        "agent.reconcile",
+        "admin",
+        request_id=suspended,
+        round_id=resume["round_id"],
+        decision="resume_checkpoint",
+        evidence="No paid inference was sent after the last checkpoint.",
+        **saved_turn,
+    )
+    assert resumed_turn["revoked"] and resumed_turn["turn"] == 2
+    recovered = pool.rpc(
+        "agent.claim", "worker", request_id=suspended, command_id="claim-2"
+    )
+    assert recovered["context"] == {"fact": "checked"} and recovered["turn"] == 2
+    pool.rpc("cancel", request_id=suspended, command_id=uuid.uuid4().hex)
+    denied(
+        pool,
+        "agent.claim",
+        "worker",
+        "needs_reconciliation",
+        request_id=short,
+        command_id=uuid.uuid4().hex,
+    )
+    denied(
+        pool,
+        "agent.reconcile",
+        "admin",
+        "needs_reconciliation",
+        request_id=short,
+        round_id=lease["round_id"],
+        decision="resume_checkpoint",
+        turn=1,
+        evidence="No persisted context.",
+    )
     denied(
         pool, "agent.tool", "worker", "stale", **request(short, lease, "round.input")
     )
@@ -328,6 +412,11 @@ def exercise(pool, name):
         "model": claim["model"],
         "delivery": delivery,
         "events": kinds,
+        "turns": len(discussion),
+        "delivery_ref": ack["delivery_ref"],
+        "rejection": bad_ack["reason"],
+        "handoff": handoff,
+        "expired_checkpoint_recovered": resumed_turn["turn"],
         "inventory": final,
         "atomic_rollback": True,
         "expired": True,

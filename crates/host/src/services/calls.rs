@@ -388,14 +388,13 @@ pub(super) fn settled(tx: &Tx<'_>, r: &Value, complete: bool) -> Result<bool> {
     Ok(true)
 }
 pub(super) fn cancel(tx: &Tx<'_>, r: &mut Value, subject: &str, reason: &Value) -> Result<()> {
-    if terminal(r) || r["status"] == "cancelling" {
+    let Some(pending) = devdesk_core::service_runtime::begin_cancel(r, subject)? else {
         return Ok(());
+    };
+    operations::cancel(tx, r)?;
+    if r["local_group"].is_object() {
+        r["local_group"]["settled"] = json!(false);
     }
-    let pending = r["interaction"].take();
-    r["route"] = Value::Null;
-    r["status"] = json!("cancelling");
-    r["pending"] = json!("stopping");
-    r["cancelled_by"] = json!(subject);
     for edge in edges(r) {
         cancel(tx, &mut child(tx, r, edge)?, subject, reason)?;
     }

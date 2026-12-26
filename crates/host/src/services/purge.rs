@@ -249,6 +249,7 @@ fn delete_tree(tx: &Tx<'_>, project: &str, id: &str) -> Result<(Value, Value)> {
         if !terminal(&r) {
             return Err(err("domain_entity_busy", "还有未停止的子请求，请稍后重试"));
         }
+        operations::check_terminal(tx,&r)?;
         ids.insert(text(&r, "id")?.to_string());
         for decision in r["decisions"].as_array().into_iter().flatten() {
             answers.insert(hash(&(&decision["interaction_id"], &decision["subject"])));
@@ -265,6 +266,11 @@ fn delete_tree(tx: &Tx<'_>, project: &str, id: &str) -> Result<(Value, Value)> {
     for sql in [
         "DELETE FROM outbox WHERE body->>'$.request_id' IN (SELECT value FROM json_each(?1))",
         "DELETE FROM events WHERE request IN (SELECT value FROM json_each(?1))",
+        // An old business request key cannot become a fresh order just
+        // because the operator removed its visible history.
+        "INSERT OR IGNORE INTO entries(kind,k,v) SELECT 'retired_submission',k,'true' FROM entries WHERE kind='submission' AND v->>'$.receipt.request_id' IN (
+           SELECT id FROM requests WHERE id IN (SELECT value FROM json_each(?1)) AND
+               (json_type(body,'$.local_group')='object' OR json_type(body,'$.transaction_scope')='text' OR json_type(body,'$.state_writes')='object'))",
         "DELETE FROM entries WHERE kind IN ('command','submission') AND v->>'$.receipt.request_id' IN (SELECT value FROM json_each(?1))",
         "DELETE FROM entries WHERE kind IN ('feedback','pilot_received') AND v->>'$.request_id' IN (SELECT value FROM json_each(?1))",
         "DELETE FROM entries WHERE kind='ticket' AND v->>'$.child' IN (SELECT value FROM json_each(?1))",

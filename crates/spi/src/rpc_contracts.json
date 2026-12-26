@@ -2687,6 +2687,15 @@
       ]
     },
     {
+      "method": "service.transaction.local",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/services/mod.rs"
+      ]
+    },
+    {
       "method": "service.upload.begin",
       "access": "mutation",
       "scope": "explicit",

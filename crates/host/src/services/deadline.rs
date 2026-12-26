@@ -26,6 +26,13 @@ fn waits(tx: &Tx<'_>, r: &Value) -> Result<bool> {
 }
 
 pub(super) fn expired(tx: &Tx<'_>, r: &Value) -> Result<bool> {
+    if r["status"] == "blocked"
+        && r["transaction_expires"]
+            .as_u64()
+            .is_some_and(|at| at <= now())
+    {
+        return Ok(true);
+    }
     Ok(r["deadline"].as_u64().is_some_and(|at| at <= now()) && !waits(tx, r)?)
 }
 

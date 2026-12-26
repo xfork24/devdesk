@@ -19,6 +19,7 @@ mod idp;
 mod idp_tests;
 mod offers;
 mod openapi;
+mod operations;
 pub(crate) mod page_data;
 pub(crate) mod pilot_run;
 mod problem;
@@ -373,7 +374,7 @@ fn dispatch(
     // New or resumed work does not wait for the next scheduler tick.
     if matches!(
         method,
-        "service.submit" | "service.respond" | "service.cancel"
+        "service.submit" | "service.respond" | "service.cancel" | "service.transaction.local"
     ) {
         app.service_wake.notify_one();
     }
@@ -422,6 +423,12 @@ fn perform(
         credentials::touch(&mut db, secret)?;
     }
     match method {
+        "service.transaction.local" => {
+            if !matches!(auth, Credential::Local(_, true)) {
+                return Err(denied());
+            }
+            db.write(|tx| operations::atomic::dispatch(&w, tx, &a, p))
+        }
         "service.history.purge" => purge::service_history(&w, p, &a),
         "service.bind" | "service.target" | "service.trace" => {
             if !matches!(auth, Credential::Local(_, true)) {

@@ -1,6 +1,10 @@
 //! Durable one-effect-at-a-time scheduling. No client call drives a request.
 use super::*;
+use devdesk_core::service_runtime as kernel;
+use devdesk_domain::ServiceOperation as Op;
+mod local;
 use devdesk_adapters::domain_packages::worker::service_concurrency;
+use local::Local;
 use std::{
     collections::HashMap,
     sync::atomic::{AtomicBool, Ordering},
@@ -333,16 +337,20 @@ fn an_external_dependency_that_is_down_is_a_technical_failure_with_its_recovery(
 
 fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
     let w = app.workspace()?;
+    let Some(_claim) = local::Claim::acquire(&w, id) else {
+        return Ok(());
+    };
     let mut db = Ledger::open(&w)?;
     for _ in 0..16 {
         if app.stopping.load(Ordering::Relaxed) {
             break;
         }
         let mut r = db.read().load(id)?;
-        let project = text(&r, "project_id")?.to_owned();
+        let port = Local::bind(app, &w, &r, stop.clone())?;
         if !terminal(&r) && r["status"] != "cancelling" && deadline::expired(&db.read(), &r)? {
             return db.write(|tx| {
                 let mut r = tx.load(id)?;
+                port.scope.check(&r)?;
                 if terminal(&r) || r["status"] == "cancelling" || !deadline::expired(tx, &r)? {
                     return Ok(());
                 }
@@ -355,12 +363,13 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
             // only the interaction that was compared.
             let asked = &r["interaction"];
             let outdated = (r["route"].is_null() && asked["data"]["binding"].is_string())
-                .then(|| workflow::validate_response(&w, &r, asked).err())
+                .then(|| port.validate_response(&r, asked).err())
                 .flatten()
                 .is_some_and(|e| e.code == "interaction_closed")
                 .then(|| asked["interaction_id"].clone());
             return db.write(|tx|{
                 let mut r=tx.load(id)?;
+                port.scope.check(&r)?;
                 if r["status"]=="waiting_interaction" && r["route"].is_object(){return routing::refresh(tx,&mut r)}
                 if r["status"]=="waiting_interaction" && r["interaction"]["data"]["binding"].is_string() {
                     if outdated.as_ref()==Some(&r["interaction"]["interaction_id"]){
@@ -387,12 +396,9 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
         }
         if r["status"] == "cancelling" {
             let mut reconciled = None;
-            if !r["intent"].is_null() && uncertain(&w, &r)? {
+            if !r["intent"].is_null() && port.uncertain(&r)? {
                 let command = text(&r["intent"], "command_id")?;
-                let engine = w.project_engine(Some(&project))?;
-                let Some(usage) =
-                    material_processor::ocr_policy::reconcile(&engine, &project, command)?
-                else {
+                let Some(usage) = port.reconcile(command)? else {
                     return db.write(|tx| {
                         if r["pending"] != "receipt_unknown" {
                             r["pending"] = json!("receipt_unknown");
@@ -404,18 +410,19 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
                 reconciled =
                     Some(json!({"operation":"recognize","command_id":command,"usage":usage}));
             }
-            if !calls::settled(&db.read(), &r, false)?
-                || !calls::stop(&w, &r)?
-                || !workflow::stop(app, &r)?
-            {
+            if !port.cleanup(&db.read(), &r)? {
                 return db.write(|tx| tx.defer(id, now() + 300));
             }
             return db.write(|tx| {
                 let mut r = tx.load(id)?;
+                port.scope.check(&r)?;
                 if let Some(effect) = reconciled {
                     r["effects"].as_array_mut().unwrap().push(effect)
                 }
                 calls::project(tx, &mut r)?;
+                if r["local_group"].is_object() {
+                    r["local_group"]["settled"] = json!(true);
+                }
                 let failed = r["error"].is_object();
                 r["status"] = if failed {
                     json!("failed")
@@ -449,7 +456,7 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
             break;
         }
         if r["wake_at"].as_u64().is_some_and(|v| v > now()) {
-            if !watching::changed(&w, &r)? {
+            if !port.changed(&r)? {
                 if r["watch"].is_string() {
                     db.write(|tx| tx.defer(id, watching::next_look(&r)))?;
                 }
@@ -457,7 +464,7 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
             }
             r["wake_at"] = Value::Null;
         }
-        let attempt = advance(app, &w, &mut db, &r, &project, stop.clone());
+        let attempt = advance(&port, &mut db, &r);
         if attempt.is_ok() && (r["step_errors"].is_u64() || r["pending"] == "binding_stale") {
             // The step went through again: the earlier errors are resolved.
             db.write(|tx| {
@@ -478,7 +485,7 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
                 return db.write(|tx| tx.defer(id, now() + retry_delay_ms(&e.code)));
             }
             eprintln!("service {id} step {}: {} {}", r["step"], e.code, e.message);
-            calls::report_handover(&w, &r, &e);
+            port.report_handover(&r, &e)?;
             return db.write(|tx| {
                 let mut current = tx.load(id)?;
                 if current["status"] != "running" {
@@ -500,7 +507,7 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
                 if e.code == "service_revision_unavailable" {
                     current["status"] = json!("blocked");
                     current["pending"] = json!("service_revision_unavailable");
-                } else if uncertain(&w, &current)? {
+                } else if port.uncertain(&current)? {
                     current["status"] = json!("blocked");
                     current["pending"] = json!("receipt_unknown");
                 } else {
@@ -513,6 +520,10 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
                     detail["receipt_outline"] = receipt_outline(&r["receipt"], 6);
                 }
                 current["error"] = detail.clone();
+                if current["status"] == "failed" && current["local_group"].is_object() {
+                    current["status"] = json!("running");
+                    return calls::cancel(tx, &mut current, "host", &detail);
+                }
                 if current["status"] == "failed"
                     && (calls::edges(&current).next().is_some()
                         || current["ticket"].is_object()
@@ -756,14 +767,9 @@ fn trial_material_uses_selected_engine_and_header_digest_only() {
     assert!(!sheet.to_string().contains("private"));
 }
 
-fn advance(
-    app: &App,
-    w: &Workspace,
-    db: &mut Ledger,
-    r: &Value,
-    project: &str,
-    stop: Arc<AtomicBool>,
-) -> Result<()> {
+fn advance(port: &Local<'_>, db: &mut Ledger, r: &Value) -> Result<()> {
+    port.scope.check(r)?;
+    let project = &port.scope.project_id;
     let id = text(r, "id")?;
     let next = if let Some(saved) = r["intent"].get("step_result") {
         saved.clone()
@@ -775,21 +781,16 @@ fn advance(
             let current = tx.load(id)?;
             let running = current["status"] == "running" && current["step"] == r["step"];
             if running {
-                calls::active(&tx, w, r)?;
+                port.active(&tx, &current)?;
             }
             running
         };
-        let ticket = if waiting { calls::ticket(w, r)? } else { None };
+        let ticket = if waiting { port.ticket(r)? } else { None };
         let Some(ticket) = ticket else {
             return db.write(|tx| tx.defer(id, now() + 500));
         };
         let input = devdesk_core::service_runtime::input(r, &ticket)?;
-        let next = w.domain_packages()?.service_step(
-            project,
-            text(r, "digest")?,
-            text(&r["contract"], "handler")?,
-            input,
-        )?;
+        let next = port.handler(r, input)?;
         let mut next = next;
         if ticket["target_root"].is_string() {
             next["report_digest"] = ticket["report_digest"].clone();
@@ -807,7 +808,7 @@ fn advance(
         if current["status"] != "running" || current["step"] != step {
             return Ok(None);
         }
-        calls::active(tx, w, &current)?;
+        port.active(tx, &current)?;
         let mut intent = json!({"command_id":cmd,"digest":hash(effect),"kind":kind});
         if current["ticket"].is_object() {
             // New file intents keep only their digest. A retry recomputes
@@ -820,6 +821,9 @@ fn advance(
                 current["target_root"] = next["target_root"].clone();
                 current["report_digest"] = next["report_digest"].clone();
             }
+        }
+        if matches!(kind, "workflow" | "business" | "material" | "transaction") {
+            operations::intent(tx, &current, cmd, effect)?;
         }
         if !current["intent"].is_null() {
             require(current["intent"] == intent, "重放操作不一致")?;
@@ -862,11 +866,10 @@ fn advance(
         if op == "recognize" {
             choose_engines(&r["contract"], &mut args)?;
         }
-        let engine = w.project_engine(Some(project))?;
-        if stop.load(Ordering::Acquire) {
+        let Some(material) = port.material(&args)? else {
             return Ok(());
-        }
-        receipt = material_processor::interruptible(&engine, project, &args, id, stop)?;
+        };
+        receipt = material;
         receipt["command_id"] = json!(cmd);
         if receipt["output"].is_object() {
             let f = requests::file(receipt["output"].clone(), "intermediate")?;
@@ -892,94 +895,90 @@ fn advance(
         // and the receipt, outside the service ledger's write lock, which other
         // requests and webhook delivery share. Its command id makes a replay
         // after a crash return the same result.
-        business = Some(workbench::execute(app, project, r, effect)?);
+        business = Some(port.business(r, effect)?);
     } else if kind == "workflow" {
         // The same for the request's own workflow, which takes seconds to read.
         settle(&mut started, &next);
         let before = started.clone();
-        receipt = workflow::execute(app, &mut started, effect)?;
+        receipt = port.workflow(&mut started, effect)?;
         changed = differences(&before, started);
     } else if kind == "wait" && effect["until"] == "workflow" {
         // What changes after this look differs from it, so the next look sees it.
-        watch = Some(watching::state(w, &started)?);
+        watch = Some(port.watch(&started)?);
     } else if kind == "file" {
-        let bytes = file_bytes(effect)?;
-        let reference = w.project_engine(Some(project))?.seal_scoped_material(
-            project,
-            text(effect, "name")?,
-            "result",
-            id,
-            &bytes,
-        )?;
-        let f = requests::file(json!(reference), "intermediate")?;
+        let f = port.seal(effect)?;
         receipt = exposed(&f);
         output = Some(f)
     }
     let record = |tx: &Tx<'_>| {
         let mut current = tx.load(id)?;
+        port.scope.check(&current)?;
         if current["step"] != step {
             return Ok(());
         }
         if current["status"] != "running" {
+            if matches!(kind, "workflow" | "business" | "material") {
+                operations::receipt(tx, &current, cmd, business.as_ref().unwrap_or(&receipt))?;
+            }
             return keep_started(tx, &mut current, project, &changed, &receipt);
         }
         // The workflow has already changed under the authority checked before. A caller that
         // stopped since then ends the next step, not the record of this one.
         if kind != "workflow" {
-            calls::active(tx, w, &current)?;
+            port.active(tx, &current)?;
         }
         let r = &mut current;
         let mut receipt = receipt.clone();
         calls::project(tx, r)?;
-        settle(r, &next);
-        match kind {
-            "call" | "observe" | "adopt" | "cancel_call" | "answer" | "forward" => {
-                receipt = calls::execute(tx, w, r, effect)?
-            }
-            "workflow" => merge(r, &changed),
-            "business" => {
-                receipt = business.clone().ok_or_else(invalid)?;
-                // Persist only confirmed state writes, including keys the handler
-                // later drops from its continuation state.
-                if let (Some(name), Some(key)) =
-                    (effect["operation"].as_str(), receipt["key"].as_str())
-                    && receipt["revision"].is_u64()
-                    && r["contract"]["operations"][name]["effect"] == "state_put"
-                {
-                    r["state_writes"][name][key] = receipt["revision"].clone();
+        let facts = kernel::Facts {
+            receipt: receipt.clone(),
+            file: output.clone(),
+        };
+        kernel::reduce(&port.scope, r, &next, facts, now(), |r, op, effect| {
+            match op {
+                Op::Call | Op::Observe | Op::Adopt | Op::CancelCall | Op::Answer | Op::Forward => {
+                    receipt = port.call(tx, r, effect)?
                 }
-                if receipt["execution_id"].is_string()
-                    && !r["workflows"]
-                        .as_array()
-                        .unwrap()
-                        .contains(&receipt["execution_id"])
-                {
-                    r["workflows"]
-                        .as_array_mut()
-                        .unwrap()
-                        .push(receipt["execution_id"].clone());
+                Op::Workflow => merge(r, &changed),
+                Op::Business => {
+                    receipt = business.clone().ok_or_else(invalid)?;
+                    // Persist only confirmed state writes, including keys the handler
+                    // later drops from its continuation state.
+                    if let (Some(name), Some(key)) =
+                        (effect["operation"].as_str(), receipt["key"].as_str())
+                        && receipt["revision"].is_u64()
+                        && r["contract"]["operations"][name]["effect"] == "state_put"
+                    {
+                        r["state_writes"][name][key] = receipt["revision"].clone();
+                    }
+                    if receipt["execution_id"].is_string()
+                        && !r["workflows"]
+                            .as_array()
+                            .unwrap()
+                            .contains(&receipt["execution_id"])
+                    {
+                        r["workflows"]
+                            .as_array_mut()
+                            .unwrap()
+                            .push(receipt["execution_id"].clone());
+                    }
                 }
-            }
-            "material" | "file" | "continue" => (),
-            "wait" => {
-                devdesk_core::service_runtime::schedule(r, &plan, now())?;
-                if let Some(seen) = &watch {
-                    r["watch"] = json!(seen)
+                Op::Transaction => receipt = operations::stage(tx, r, effect, cmd)?,
+                Op::Interaction => interaction(tx, r, effect)?,
+                Op::Complete => {
+                    require(calls::settled(tx, r, true)?, "尚有未结束或未采纳的必要调用")?;
+                    finish(tx, r, effect)?
                 }
-                receipt = r["receipt"].clone();
+                _ => return Err(invalid()),
             }
-            "interaction" => interaction(tx, r, effect)?,
-            "complete" => {
-                require(calls::settled(tx, r, true)?, "尚有未结束或未采纳的必要调用")?;
-                finish(tx, r, effect)?
-            }
-            "fail" => {
-                return Err(err(
-                    "domain_service_rejected",
-                    effect["message"].as_str().unwrap_or("领域服务拒绝请求"),
-                ));
-            }
-            _ => return Err(invalid()),
+            r["receipt"] = receipt.clone();
+            Ok(kernel::Next::Progress)
+        })?;
+        if let Some(seen) = &watch {
+            r["watch"] = json!(seen);
+        }
+        if matches!(kind, "workflow" | "business" | "material" | "transaction") {
+            operations::receipt(tx, r, cmd, &receipt)?;
         }
         if matches!(kind, "business" | "workflow") {
             own(tx, r, project, &receipt)?;
@@ -993,17 +992,8 @@ fn advance(
             }
             r["trial_materials"].as_array_mut().unwrap().push(fact);
         }
-        r["receipt"] = receipt;
         let (event, detail) = if let Some(f) = output.clone() {
-            let meta = requests::metadata(&f);
-            devdesk_core::service_runtime::attach(
-                r,
-                devdesk_domain::ServiceFileReceipt {
-                    identity: plan.identity.clone(),
-                    reference: f,
-                },
-            )?;
-            ("file.available", meta)
+            ("file.available", requests::metadata(&f))
         } else if r["status"] == "waiting_interaction" {
             (
                 "interaction.required",
@@ -1014,7 +1004,6 @@ fn advance(
         } else {
             ("progress", r["progress"].clone())
         };
-        r["step"] = json!(step + 1);
         tx.save(r, event, detail)?;
         if let Some(until) = r["wake_at"].as_u64() {
             tx.defer(
@@ -1032,10 +1021,7 @@ fn advance(
         match db.write(record) {
             // Decided once, a workflow refuses the same decision again. Its receipt has to be
             // recorded, not the step repeated.
-            Err(e)
-                if kind == "workflow"
-                    && e.code == "storage_busy"
-                    && !app.stopping.load(Ordering::Relaxed) => {}
+            Err(e) if kind == "workflow" && e.code == "storage_busy" && !port.stopping() => {}
             recorded => return recorded,
         }
     }

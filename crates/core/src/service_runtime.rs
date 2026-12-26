@@ -1,4 +1,6 @@
 //! Portable service continuation. No workspace, credentials or process handles.
+mod continuation;
+pub use continuation::{ExecutionScope, Facts, Next, begin_cancel, reduce};
 use devdesk_domain::{
     InvocationStep, ServiceFileReceipt, ServiceOperation, ServiceStepPlan, ServiceWait, require,
 };

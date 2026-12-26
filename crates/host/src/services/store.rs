@@ -319,7 +319,28 @@ impl Tx<'_> {
              ORDER BY updated,rowid LIMIT ?3",
             )
             .map_err(db_error)?;
+        // A blocked transaction has no runnable handler. Wake it only to
+        // expire the business intent or the enclosing request, whichever is first.
         let mut result = Vec::new();
+        let mut expired=self.0.prepare_cached(
+            "SELECT coalesce(body->>'$.digest',''),id FROM requests
+             WHERE status='blocked' AND updated<=?1 AND json_type(body,'$.transaction_expires')='integer'
+             ORDER BY updated LIMIT ?2"
+        ).map_err(db_error)?;
+        for item in expired
+            .query_map(params![at, slots], |row| {
+                Ok((row.get(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(db_error)?
+        {
+            let item = item.map_err(db_error)?;
+            if !occupied(&item.1) {
+                result.push(item);
+                if result.len() == slots {
+                    return Ok(result);
+                }
+            }
+        }
         let mut queues = VecDeque::new();
         for digest in packages {
             let mut ids = select
@@ -485,12 +506,19 @@ impl Tx<'_> {
             EVENT_TYPES.contains(&kind),
             "unregistered service event type: {kind}"
         );
+        operations::check_terminal(self, r)?;
         deadline::track(self, r)?;
         let n = r["revision"].as_u64().unwrap_or_default() + 1;
         r["revision"] = json!(n);
         let id = text(r, "id")?;
         let ts = now();
-        let ready = if r["status"] == "waiting_interaction" {
+        let ready = if r["status"] == "blocked" && r["transaction_expires"].is_u64() {
+            r["transaction_expires"]
+                .as_u64()
+                .unwrap_or(ts)
+                .min(r["deadline"].as_u64().unwrap_or(i64::MAX as u64))
+                .min(i64::MAX as u64)
+        } else if r["status"] == "waiting_interaction" {
             r["interaction"]["expires_at"]
                 .as_u64()
                 .unwrap_or(i64::MAX as u64)

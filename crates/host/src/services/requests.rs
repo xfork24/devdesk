@@ -74,6 +74,9 @@ pub(super) fn submit(
         .unwrap_or_else(|| json!("none"));
     let ids = p.get("files").cloned().unwrap_or_else(|| json!([]));
     let signature = hash(&(&p["input"], &mode, &ids));
+    if tx.get("retired_submission", &key)?.is_some() {
+        return Err(err("idempotency_conflict", "已归档的业务请求键不可重复使用"));
+    }
     if let Some(saved) = tx.get("submission", &key)? {
         if saved["signature"] != signature {
             return Err(err("idempotency_conflict", "请求键已用于不同输入"));

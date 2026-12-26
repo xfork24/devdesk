@@ -1,0 +1,254 @@
+//! One invocation at the boundary between an untrusted handler and a host.
+//! The host owns durable storage and validates its lease while holding its
+//! commit lock. This reducer never receives either host's workspace or tokens.
+use super::*;
+
+#[derive(Debug)]
+pub struct ExecutionScope {
+    pub request_id: String,
+    pub project_id: String,
+    pin: String,
+}
+
+fn pinned(r: &Value) -> String {
+    hash(&(
+        &r["id"],
+        &r["project_id"],
+        &r["service"],
+        &r["version"],
+        &r["owner"],
+        &r["organization"],
+        &r["scope"],
+        &r["root_request_id"],
+        &r["parent_request_id"],
+        &r["digest"],
+        &r["release_id"],
+        &r["epoch"],
+        &r["contract"],
+    ))
+}
+
+impl ExecutionScope {
+    pub fn bind(r: &Value) -> Result<Self> {
+        let request_id = identity(r)?.request_id;
+        let project_id = r["project_id"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .ok_or_else(invalid)?
+            .to_owned();
+        Ok(Self {
+            request_id,
+            project_id,
+            pin: pinned(r),
+        })
+    }
+
+    /// Compare the immutable binding again after any out-of-lock work.
+    pub fn check(&self, r: &Value) -> Result<()> {
+        if self.request_id != r["id"] || self.project_id != r["project_id"] || self.pin != pinned(r)
+        {
+            return Err(err("stale_lease", "服务调用的执行范围已失效"));
+        }
+        Ok(())
+    }
+}
+
+/// Resources produced outside the ledger (or an empty set for an in-ledger
+/// action). No output reference from a handler is accepted as a receipt.
+#[derive(Default)]
+pub struct Facts {
+    pub receipt: Value,
+    pub file: Option<Value>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Next {
+    Progress,
+    File,
+    Wake(u64),
+    Suspended(&'static str, Option<u64>),
+}
+
+/// The port is called synchronously under the host's commit lock. Any writes it
+/// performs must join the same transaction. Slow external work precedes reduce.
+/// On error the caller must roll back the surrounding transaction as well.
+pub fn reduce(
+    scope: &ExecutionScope,
+    r: &mut Value,
+    next: &Value,
+    facts: Facts,
+    clock: u64,
+    mut port: impl FnMut(&mut Value, ServiceOperation, &Value) -> Result<Next>,
+) -> Result<Next> {
+    scope.check(r)?;
+    require(r["status"] == "running", "服务调用已停止")?;
+    let effect = &next["effect"];
+    let plan = prepare(r, effect)?;
+    let mut candidate = r.clone();
+    let row = &mut candidate;
+    settle(row, next);
+    if next["progress"].is_object() {
+        row["progress"] = next["progress"].clone();
+    }
+    use ServiceOperation as Op;
+    let result = match plan.operation {
+        Op::Material | Op::File => {
+            require(facts.receipt.is_object(), "缺少可信操作回执")?;
+            let delivered = if let Some(file) = facts.file {
+                attach(
+                    row,
+                    ServiceFileReceipt {
+                        identity: plan.identity.clone(),
+                        reference: file,
+                    },
+                )?;
+                Next::File
+            } else {
+                require(plan.operation != Op::File, "缺少封存文件引用")?;
+                Next::Progress
+            };
+            row["receipt"] = facts.receipt;
+            delivered
+        }
+        Op::Continue => {
+            row["receipt"] = Value::Null;
+            Next::Progress
+        }
+        Op::Wait => Next::Wake(schedule(row, &plan, clock)?),
+        Op::Fail => {
+            return Err(err(
+                "domain_service_rejected",
+                effect["message"].as_str().unwrap_or("领域服务拒绝请求"),
+            ));
+        }
+        Op::Interaction => {
+            let prompt = question(&row["contract"], &row["interaction_mode"], effect)?;
+            port(row, plan.operation, &prompt)?
+        }
+        op => port(row, op, effect)?,
+    };
+    scope.check(row)?;
+    require(identity(row)? == plan.identity, "服务步骤已变化")?;
+    row["step"] = json!(plan.identity.ordinal + 1);
+    *r = candidate;
+    Ok(result)
+}
+
+/// Cancel only the target tree. Old waiters lose their current question and
+/// timer immediately. Undecided writes and active rounds deliberately survive.
+pub fn begin_cancel(r: &mut Value, actor: &str) -> Result<Option<Value>> {
+    require(!actor.is_empty(), "缺少取消人")?;
+    if matches!(
+        r["status"].as_str(),
+        Some("completed" | "failed" | "cancelled" | "cancelling")
+    ) {
+        return Ok(None);
+    }
+    let pending = r["interaction"].take();
+    for key in ["route", "watch", "wake_at", "person_wait"] {
+        r[key] = Value::Null;
+    }
+    r["status"] = json!("cancelling");
+    r["pending"] = json!("stopping");
+    r["cancelled_by"] = json!(actor);
+    Ok(Some(pending))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn request(id: &str) -> Value {
+        json!({"id":id,"project_id":"alpha","service":"s","digest":"package","step":0,
+               "epoch":1,"status":"running","owner":"caller","files":[],"contract":{},"interaction_mode":"interactive"})
+    }
+    #[test]
+    fn stale_binding_and_failed_port_neither_advance_nor_clear_intent() {
+        let mut original = request("one");
+        original["intent"] = json!({"key":"tool"});
+        let scope = ExecutionScope::bind(&original).unwrap();
+        let effect = json!({"effect":{"kind":"workflow"},"state":{"next":true}});
+        for field in [
+            "id",
+            "digest",
+            "project_id",
+            "contract",
+            "owner",
+            "epoch",
+            "parent_request_id",
+        ] {
+            let mut row = original.clone();
+            row[field] = json!("another");
+            assert!(
+                reduce(
+                    &scope,
+                    &mut row,
+                    &effect,
+                    Facts::default(),
+                    1,
+                    |_, _, _| panic!()
+                )
+                .is_err()
+            );
+        }
+        let mut row = original.clone();
+        assert!(
+            reduce(&scope, &mut row, &effect, Facts::default(), 1, |r, _, _| {
+                r["round"] = json!("foreign");
+                Err(invalid())
+            })
+            .is_err()
+        );
+        assert_eq!(row, original);
+        assert!(
+            reduce(&scope, &mut row, &effect, Facts::default(), 1, |r, _, _| {
+                r["owner"] = json!("other");
+                Ok(Next::Progress)
+            })
+            .is_err()
+        );
+        assert_eq!(row, original);
+    }
+    #[test]
+    fn independent_timer_recovery_cancellation_and_session_scope() {
+        let mut a = request("a");
+        let scope = ExecutionScope::bind(&a).unwrap();
+        let work = json!({"effect":{"kind":"workflow"}});
+        reduce(&scope, &mut a, &work, Facts::default(), 1, |r, op, _| {
+            assert_eq!(op, ServiceOperation::Workflow);
+            r["round"] = json!({"session":"s","pending":["tool"]});
+            Ok(Next::Progress)
+        })
+        .unwrap();
+        let until = reduce(
+            &scope,
+            &mut a,
+            &json!({"effect":{"kind":"wait","seconds":2}}),
+            Facts::default(),
+            1,
+            |_, _, _| panic!(),
+        )
+        .unwrap();
+        assert_eq!(until, Next::Wake(2001));
+        let frozen = serde_json::to_vec(&a).unwrap();
+        let mut b = request("b");
+        begin_cancel(&mut b, "operator").unwrap();
+        assert_eq!(frozen, serde_json::to_vec(&a).unwrap());
+        let mut resumed: Value = serde_json::from_slice(&frozen).unwrap();
+        let fresh = ExecutionScope::bind(&resumed).unwrap();
+        assert_eq!(resumed["round"]["session"], "s");
+        begin_cancel(&mut resumed, "operator").unwrap();
+        assert!(resumed["wake_at"].is_null());
+        assert!(
+            reduce(
+                &fresh,
+                &mut resumed,
+                &work,
+                Facts::default(),
+                2,
+                |_, _, _| panic!()
+            )
+            .is_err()
+        );
+        assert_eq!(resumed["round"]["pending"], json!(["tool"]));
+    }
+}

@@ -58,57 +58,82 @@ pub(super) fn settle(c: &Cluster, t: &mut Tx, r: &mut Value, next: &Value) -> Tr
     let child = &mut r["child"];
     let step = child["step"].as_u64().ok_or("invalid_step")?;
     checked(step < 64, "nested_limit")?;
-    kernel::settle(child, next);
-    child["step"] = json!(step + 1);
-    child["receipt"] = Value::Null;
-    let e = &next["effect"];
-    let event = match text(e, "kind")? {
-        "continue" => "child.progress",
-        "wait" => {
-            r["status"] = json!("queued");
-            return Ok((
-                "child.waiting",
-                Some(t.now + 1000 * e["seconds"].as_u64().unwrap_or(1).clamp(1, 60)),
-            ));
-        }
-        "interaction" => {
-            let grant = &c.cfg["internal_services"][text(child, "service")?];
-            let mut prompt = kernel::question(&child["contract"], &child["interaction_mode"], e)
-                .map_err(|e| e.code)?;
-            let role = text(&prompt, "role")?;
-            checked(
-                prompt["relay"] == true
-                    && matches!(role, "reviewer" | "requester")
-                    && grant["relay"]
-                        .as_array()
-                        .is_some_and(|roles| roles.iter().any(|v| v == role))
-                    && ["quorum", "publish_key", "allow_supervisor"]
-                        .iter()
-                        .all(|k| prompt.get(*k).is_none()),
-                "relay_denied",
-            )?;
-            prompt["interaction_id"] = json!(id());
-            prompt["revision"] = json!(step + 1);
-            child["interaction"] = prompt;
-            child["status"] = json!("waiting_interaction");
-            r["receipt"] = observation(child);
-            "child.question"
-        }
-        "complete" => {
-            checked(
-                e.get("publish_key").is_none()
-                    && kernel::outputs(child, e).is_ok_and(|files| files.is_empty()),
-                "nested_output_denied",
-            )?;
-            if let Some(schema) = child["contract"].get("output_schema") {
-                DomainPackages::validate_service(schema, &e["result"]).map_err(|e| e.code)?;
+    use devdesk_domain::ServiceOperation as Op;
+    use kernel::Next;
+    let scope = kernel::ExecutionScope::bind(child).map_err(|e| e.code)?;
+    let grant = &c.cfg["internal_services"][text(child, "service")?];
+    let mut action = next.clone();
+    if action["effect"]["kind"] == "wait" {
+        action["effect"]["seconds"] = json!(
+            action["effect"]["seconds"]
+                .as_u64()
+                .unwrap_or(1)
+                .clamp(1, 60)
+        );
+    }
+    let result = kernel::reduce(
+        &scope,
+        child,
+        &action,
+        kernel::Facts::default(),
+        t.now,
+        |row, op, e| {
+            row["receipt"] = Value::Null;
+            match op {
+                Op::Interaction => {
+                    let mut prompt = e.clone();
+                    let role = prompt["role"].as_str().unwrap_or_default();
+                    if prompt["relay"] != true
+                        || !matches!(role, "reviewer" | "requester")
+                        || !grant["relay"]
+                            .as_array()
+                            .is_some_and(|items| items.iter().any(|v| v == role))
+                        || ["quorum", "publish_key", "allow_supervisor"]
+                            .iter()
+                            .any(|k| prompt.get(*k).is_some())
+                    {
+                        return Err(devdesk_domain::err("relay_denied", "未授权转交该交互"));
+                    }
+                    prompt["interaction_id"] = json!(id());
+                    prompt["revision"] = json!(step + 1);
+                    row["interaction"] = prompt;
+                    row["status"] = json!("waiting_interaction");
+                    Ok(Next::Suspended("child.question", None))
+                }
+                Op::Complete => {
+                    if e.get("publish_key").is_some()
+                        || !kernel::outputs(row, e).is_ok_and(|files| files.is_empty())
+                    {
+                        return Err(devdesk_domain::err(
+                            "nested_output_denied",
+                            "内部服务不能发布文件",
+                        ));
+                    }
+                    if let Some(schema) = row["contract"].get("output_schema") {
+                        DomainPackages::validate_service(schema, &e["result"])?;
+                    }
+                    kernel::complete(row, e)?;
+                    Ok(Next::Suspended("child.completed", None))
+                }
+                _ => Err(devdesk_domain::err(
+                    "nested_effect_denied",
+                    "内部服务操作未授权",
+                )),
             }
-            child["result"] = e["result"].clone();
-            child["status"] = json!("completed");
-            r["receipt"] = observation(child);
-            "child.completed"
+        },
+    )
+    .map_err(|e| e.code)?;
+    let event = match result {
+        Next::Progress => "child.progress",
+        Next::Wake(due) => {
+            r["status"] = json!("queued");
+            return Ok(("child.waiting", Some(due)));
         }
-        _ => return Err("nested_effect_denied".into()),
+        Next::Suspended(event, _) => {
+            r["receipt"] = observation(child);
+            event
+        }
+        Next::File => return Err("nested_effect_denied".into()),
     };
     running(c, t, r, event)
 }
