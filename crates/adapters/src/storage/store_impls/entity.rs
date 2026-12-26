@@ -35,7 +35,7 @@ impl EntityStore for SqliteStore {
     }
     fn project_metadata(&self) -> Result<Project> {
         execution_read::project(
-            &*self.connection.read()?,
+            &*self.connection.raw_read()?,
             self.project_id
                 .as_deref()
                 .ok_or_else(|| err("project_required", "项目元数据需要明确项目"))?,

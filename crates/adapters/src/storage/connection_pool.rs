@@ -395,6 +395,12 @@ impl ConnectionPool {
         self.checkpoint()?;
         self.raw_read()
     }
+    pub fn instance_read(&self, id: &str) -> Result<PooledConnection<'_>> {
+        if let Some(owners) = self.owners() {
+            owners.flush_instance(self, id)?
+        }
+        self.raw_read()
+    }
     pub fn raw_read(&self) -> Result<PooledConnection<'_>> {
         let mut conn = self.checkout(true)?;
         if self.0.project_reads {

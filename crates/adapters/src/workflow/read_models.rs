@@ -28,7 +28,7 @@ pub(super) fn workflow_reason(
     id: &str,
     execution: Option<&str>,
 ) -> Result<Value> {
-    let conn = pool.read()?;
+    let conn = pool.instance_read(id)?;
     let result = if let Some(execution) = execution {
         conn.query_row(
             "SELECT s.step_revision,json_extract(step.value,'$.reason'),
@@ -556,7 +556,7 @@ pub(super) fn progress(
     stage_offset: u64,
 ) -> Result<WorkflowProgress> {
     let _span = performance::Span::new("read_model.workflow_progress");
-    let conn = pool.read()?;
+    let conn = pool.instance_read(id)?;
     conn.execute_batch("BEGIN;").map_err(storage)?;
     let record=conn.query_row(
         "SELECT id,substr(name,1,128),revision,json_extract(data,'$.owner_id'),coalesce(json_extract(data,'$.root_instance_id'),id),json_extract(data,'$.status'),coalesce(json_extract(data,'$.paused'),0),coalesce(json_extract(data,'$.cancel_requested'),0) FROM governance_records WHERE id=?1 AND type='workflow_instance' AND owner_project=?2 AND coalesce(json_extract(data,'$.project_id'),?2)=?2",

@@ -14,4 +14,4 @@ CREATE TABLE material(singleton INTEGER PRIMARY KEY CHECK(singleton=1), revision
 CREATE TABLE operations(sequence INTEGER PRIMARY KEY, command TEXT NOT NULL UNIQUE, fingerprint TEXT NOT NULL, receipt TEXT NOT NULL, request TEXT NOT NULL, digest TEXT NOT NULL);
 CREATE TABLE outbox(cursor INTEGER PRIMARY KEY, sequence INTEGER NOT NULL UNIQUE REFERENCES operations(sequence));
 PRAGMA user_version=1;
-COMMIT;
+-- The creator inserts identity and commits in the same transaction.

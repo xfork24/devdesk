@@ -44,8 +44,11 @@ impl CatalogStore for SqliteStore {
     fn restore_runtime_record(&self, value: &Value) -> Result<Value> {
         tool_calls::restore(self.configuration_snapshot()?.as_ref(), value)
     }
+    // The isolated routes cannot mutate configuration, project metadata,
+    // source definitions or the catalog clock. Do not drain runtime events
+    // just to resolve a command's frozen configuration.
     fn catalog_revision(&self) -> Result<u64> {
-        configuration_cache::revision(&*self.connection.read()?)
+        configuration_cache::revision(&*self.connection.raw_read()?)
     }
     fn prepare_configuration_reset(
         &self,
@@ -55,6 +58,6 @@ impl CatalogStore for SqliteStore {
         configuration_reset::prepare(&self.connection, true, records, revision)
     }
     fn configuration_snapshot(&self) -> Result<std::sync::Arc<ConfigurationCatalogSnapshot>> {
-        self.catalog_cache.read(&*self.connection.read()?, true)
+        self.catalog_cache.read(&*self.connection.raw_read()?, true)
     }
 }

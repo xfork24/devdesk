@@ -476,6 +476,7 @@ fn owner_file_capacity() {
             .value
             .unwrap();
         let mut keys = vec![];
+        let setup_start = Instant::now();
         for n in 0..count {
             let mut record = ConfigurationRecord::from_storage(template.clone()).unwrap();
             record.id = format!("instance-{n}");
@@ -504,6 +505,7 @@ fn owner_file_capacity() {
                 json!([record.id, format!("a-{n}")]).to_string(),
             ));
         }
+        let setup_ms = setup_start.elapsed().as_secs_f64() * 1000.;
         let mut rounds = vec![];
         for round in 0..4 {
             let barrier = Arc::new(Barrier::new(count + 1));
@@ -582,7 +584,7 @@ fn owner_file_capacity() {
         );
         println!(
             "{}",
-            json!({"owners":count,"rounds":rounds,"reopen_ms":reopen_ms})
+            json!({"owners":count,"setup_ms":setup_ms,"rounds":rounds,"reopen_ms":reopen_ms})
         );
     }
 }

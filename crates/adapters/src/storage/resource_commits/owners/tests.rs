@@ -345,3 +345,114 @@ fn prior_guard_change_rejects_stale_commit_and_shared_changes_remain_atomic() {
         .unwrap();
     assert!(rows.iter().all(|r| r.revision == 2));
 }
+
+#[test]
+fn scoped_queries_do_not_drain_unrelated_commits_or_skip_membership() {
+    use devdesk_core::read_models::WorkflowReadingView;
+    let temp = tempfile::tempdir().unwrap();
+    let store = fixture(temp.path(), PROJECT);
+    let project = command(
+        "project",
+        ResourceKey::new("project", PROJECT),
+        0,
+        json!({"id":PROJECT,"title":"project","revision":1,"execution_mode":"local","workspace":"","concurrency":1}),
+    );
+    store.submit_changes(&project).unwrap();
+    let material = command(
+        "material",
+        ResourceKey::new("context", "c"),
+        0,
+        json!({"id":"c","revision":1,"content":"old","owner_id":PROJECT}),
+    );
+    store.submit_changes(&material).unwrap();
+    let frozen = store.catalog_revision().unwrap();
+    let block = Connection::open(store.root.join("project.sqlite3")).unwrap();
+    block.execute_batch("BEGIN IMMEDIATE").unwrap();
+    verify(&store, &step("advance", "a"));
+    let p = command(
+        "edit",
+        ResourceKey::new("context", "c"),
+        1,
+        json!({"id":"c","revision":2,"content":"edited","owner_id":PROJECT}),
+    );
+    verify(&store, &p);
+    assert_eq!(store.catalog_revision().unwrap(), frozen);
+    assert_eq!(store.project_metadata().unwrap().id, PROJECT);
+    assert_eq!(
+        store.workflow_reason("b", Some("b")).unwrap()["revision"],
+        1
+    );
+    let params = json!({"project_id":PROJECT,"owner_id":PROJECT,"context_id":"c"});
+    let read = store
+        .workflow_reading(WorkflowReadingView::Contexts, &params)
+        .unwrap();
+    assert_eq!(read["context"]["content"], "edited");
+    let wrong = json!({"owner_id":"absent","context_id":"c"});
+    assert!(
+        store
+            .workflow_reading(WorkflowReadingView::Contexts, &wrong)
+            .is_err()
+    );
+    block.execute_batch("ROLLBACK").unwrap();
+    store.event_cursor().unwrap();
+    assert_eq!(
+        store
+            .workflow_reading(WorkflowReadingView::Contexts, &params)
+            .unwrap(),
+        read
+    );
+}
+
+#[test]
+fn compatibility_patch_checks_every_sibling_and_advances_only_changed_epochs() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = fixture(temp.path(), PROJECT);
+    let mut cmd = step("reason", "a");
+    cmd.changes[0].value["status"] = json!("running");
+    cmd.changes[0].value["reason"] = json!("changed");
+    verify(&store, &cmd);
+    let snapshot = || {
+        let conn = store.connection.read().unwrap();
+        let version =
+            |kind: &str, id: &str| current_revision(&conn, &ResourceKey::new(kind, id)).unwrap();
+        let key = json!(["a", "a"]).to_string();
+        [
+            version("workflow_step", &key),
+            version("workflow_step_authority", &key),
+            version("collection", "workflow-capacity:a"),
+            version("workflow_header", "a"),
+        ]
+    };
+    assert_eq!(snapshot(), [2, 1, 1, 1]);
+    let mut next = step("finish", "a");
+    next.read_set = ReadSet::new(vec![ResourceVersion {
+        resource: next.changes[0].resource.clone(),
+        revision: 2,
+    }])
+    .unwrap();
+    store.submit_changes(&next).unwrap();
+    assert_eq!(snapshot(), [3, 2, 2, 1]);
+    let mut conn = store.connection.lock().unwrap();
+    let tx = conn.transaction().unwrap();
+    tx.execute(
+        "INSERT INTO owner_step_patch(instance,execution,ordinal) VALUES('a','a',0)",
+        [],
+    )
+    .unwrap();
+    for assignment in [
+        "json_set(data,'$.steps[0].status','running','$.steps[1].status','failed')",
+        "json_set(data,'$.steps[0].id','unexpected')",
+        "json_set(data,'$.steps[0].status','running','$.paused',1)",
+    ] {
+        let error = tx
+            .execute(
+                &format!("UPDATE governance_records SET data={assignment} WHERE id='a'"),
+                [],
+            )
+            .unwrap_err();
+        assert!(error.to_string().contains("unproved step patch"), "{error}");
+    }
+    tx.rollback().unwrap();
+    drop(conn);
+    assert_eq!(snapshot(), [3, 2, 2, 1]);
+}

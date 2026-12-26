@@ -8,6 +8,7 @@ use std::{
     sync::{Arc, Condvar, RwLock, RwLockWriteGuard},
 };
 mod files;
+pub(crate) mod projection;
 mod route;
 mod rows;
 use route::Owner;
@@ -224,6 +225,23 @@ impl Owners {
         Ok(None)
     }
 
+    // A reader for a single instance only needs publications through its
+    // last committed step. Other cursors may advance on a later event poll.
+    pub(crate) fn flush_instance(&self, pool: &ConnectionPool, id: &str) -> Result<()> {
+        let until = {
+            let s = self.state.lock().map_err(storage)?;
+            healthy(&s)?;
+            s.pending.iter().rev().find_map(|(&cursor, entry)| {
+                matches!(&entry.as_ref()?.owner,Owner::Workflow(instance) if instance==id)
+                    .then_some(cursor)
+            })
+        };
+        if let Some(until) = until {
+            self.flush_through(pool, until)?;
+        }
+        Ok(())
+    }
+
     // Called before legacy SQL snapshots, native writes and at recovery.
     // The projection uses exactly the native validators, events and triggers.
     pub(crate) fn flush(&self, pool: &ConnectionPool) -> Result<()> {
@@ -235,6 +253,9 @@ impl Owners {
             };
             last
         };
+        self.flush_through(pool, until)
+    }
+    fn flush_through(&self, pool: &ConnectionPool, until: u64) -> Result<()> {
         let _span = performance::Span::new("owner.checkpoint");
         let _publication = self.publication.lock().map_err(storage)?;
         loop {
@@ -283,6 +304,32 @@ impl Owners {
                 "写入回执与物化结果不符",
             )?;
             self.state.lock().map_err(storage)?.pending.remove(&cursor);
+        }
+    }
+
+    /// Provision empty journals at creation rather than on the first user
+    /// edit. The project transaction is already durable and its writer has
+    /// been released. A failure here must not convert a success into a retry.
+    pub(super) fn provision(&self, p: &PreparedChangeSet) {
+        for c in &p.changes {
+            let owner = match c.resource.kind.as_str() {
+                "context" => Owner::Material(c.resource.id.clone()),
+                "governance" if c.value["type"] == "workflow_instance" => {
+                    Owner::Workflow(c.resource.id.clone())
+                }
+                _ => continue,
+            };
+            if !matches!(p.read_set.require(&c.resource), Ok(0)) {
+                continue;
+            }
+            let _span = performance::Span::new("owner.provision");
+            if let Err(error) = self
+                .claim(&owner, p)
+                .and_then(|_claim| self.database(&owner))
+            {
+                performance::record("owner.provision_deferred", 0.);
+                eprintln!("DevDesk owner initialization deferred: {}", error.code);
+            }
         }
     }
 

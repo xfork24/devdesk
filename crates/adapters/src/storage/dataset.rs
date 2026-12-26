@@ -162,9 +162,6 @@ pub(super) fn open_engineering_layout(
         .execute_batch("PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;")
         .map_err(storage)?;
     if version == 0 {
-        connection
-            .execute_batch(include_str!("../../../../sql/project/schema.sql"))
-            .map_err(storage)?;
         if isolated
             && let Some(project) = parent.file_name().and_then(|s| s.to_str())
             && uuid::Uuid::parse_str(project).is_ok()
@@ -173,11 +170,16 @@ pub(super) fn open_engineering_layout(
             File::open(parent)
                 .and_then(|dir| dir.sync_all())
                 .map_err(storage)?;
-            connection.execute_batch("BEGIN IMMEDIATE; CREATE TABLE owner_layout(project TEXT NOT NULL,generation INTEGER PRIMARY KEY CHECK(generation=1));PRAGMA user_version=67;").map_err(storage)?;
+            resource_commits::owners::projection::install(&connection)?;
+            connection.execute_batch("CREATE TABLE owner_layout(project TEXT NOT NULL,generation INTEGER PRIMARY KEY CHECK(generation=1));PRAGMA user_version=67;").map_err(storage)?;
             connection
                 .execute("INSERT INTO owner_layout VALUES(?,1)", [project])
                 .map_err(storage)?;
             connection.execute_batch("COMMIT").map_err(storage)?;
+        } else {
+            connection
+                .execute_batch(include_str!("../../../../sql/project/schema.sql"))
+                .map_err(storage)?;
         }
     }
     connection

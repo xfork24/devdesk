@@ -162,7 +162,12 @@ pub(super) fn commit_once(
                         .map_err(sqlite_error)?;
                 }
                 if let Some(instance) = &write.instance {
-                    write_instance(&transaction, instance, write)?;
+                    if position.is_some() && change.resource.kind=="workflow_step"
+                        && transaction.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='owner_step_patch')",[],|r|r.get::<_,bool>(0)).map_err(storage)? {
+                        owners::projection::apply(&transaction,instance,write)?;
+                    }else{
+                        write_instance(&transaction, instance, write)?;
+                    }
                 } else {
                     transaction
                         .prepare_cached(&write.sql)
@@ -400,7 +405,14 @@ pub(crate) fn commit(
                 std::thread::sleep(backoff);
                 technical_spent += backoff;
             }
-            result => return result,
+            result => {
+                if matches!(result, Ok((_, true)))
+                    && let Some(owners) = pool.owners()
+                {
+                    owners.provision(prepared);
+                }
+                return result;
+            }
         }
     }
     unreachable!("bounded transaction retry")

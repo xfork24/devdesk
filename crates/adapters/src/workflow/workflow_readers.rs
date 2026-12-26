@@ -261,7 +261,21 @@ pub(super) fn read(
         return Err(err("scope_violation", "流程读取跨项目"));
     }
     let owner = identifier(p, "owner_id")?;
-    let conn = pool.read()?;
+    // This selector touches only immutable membership and the requested
+    // context. Capture the pending body before opening the SQL snapshot.
+    // A newer row already materialized by that snapshot takes precedence.
+    let single_context = matches!(view, WorkflowReadingView::Contexts)
+        .then(|| optional(p, "context_id"))
+        .flatten();
+    let pending = match (pool.owners(), single_context) {
+        (Some(owners), Some(id)) => owners.direct(&ResourceKey::new("context", id))?,
+        _ => None,
+    };
+    let conn = if single_context.is_some() {
+        pool.raw_read()?
+    } else {
+        pool.read()?
+    };
     conn.execute_batch("BEGIN;").map_err(storage)?;
     if configuration_cache::revision(&conn)? > catalog.revision {
         return Err(err("catalog_refresh_required", "流程读取需要更新源目录"));
@@ -280,13 +294,26 @@ pub(super) fn read(
         WorkflowReadingView::Record => "read_model.workflow_record",
         WorkflowReadingView::Contexts => "read_model.workflow_contexts",
     });
-    let value = match view {
+    let mut value = match view {
         WorkflowReadingView::Materials => materials(&conn, catalog, project, &owner, p)?,
         WorkflowReadingView::Executions => executions(&conn, catalog, project, &owner, p)?,
         WorkflowReadingView::Record => read_record(&conn, catalog, project, &owner, p)?,
         WorkflowReadingView::Contexts => contexts(&conn, catalog, project, &owner, p)?,
     };
     conn.execute_batch("COMMIT;").map_err(storage)?;
+    if let Some(snapshot) = pending
+        && let Some(next) = snapshot.value
+        && value["context"]["revision"]
+            .as_u64()
+            .is_some_and(|v| v < snapshot.revision)
+    {
+        let row: Context = serde_json::from_value(next).map_err(storage)?;
+        require(
+            value["context"]["id"] == row.id && value["context"]["owner_id"] == row.owner_id,
+            "背景归属已变化",
+        )?;
+        value["context"] = json!(row);
+    }
     Ok(value)
 }
 

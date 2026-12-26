@@ -70,25 +70,28 @@ impl Owners {
                     params![self.project, serde_json::to_string(owner).map_err(storage)?],
                 )
                 .map_err(storage)?;
-                db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
+                db.execute_batch("COMMIT; PRAGMA wal_checkpoint(TRUNCATE);")
                     .map_err(storage)?;
                 drop(db);
                 fs::rename(&tmp, &file).map_err(storage)?;
-                sync_dir(&self.root)?;
+            } else {
+                let db = ManagedConnection::read_only(&file)?;
+                validate(&db, &key, &self.project)?;
+                require(
+                    db.query_row("SELECT NOT EXISTS(SELECT 1 FROM operations)", [], |r| {
+                        r.get::<_, bool>(0)
+                    })
+                    .map_err(storage)?,
+                    "写入库登记缺失",
+                )?;
             }
-            let db = ManagedConnection::read_only(&file)?;
-            validate(&db, &key, &self.project)?;
-            require(
-                db.query_row("SELECT NOT EXISTS(SELECT 1 FROM operations)", [], |r| {
-                    r.get::<_, bool>(0)
-                })
-                .map_err(storage)?,
-                "写入库登记缺失",
-            )?;
-            File::create_new(registered)
-                .and_then(|f| f.sync_all())
-                .map_err(storage)?;
-            sync_dir(&self.root)?;
+            // This is an empty directory entry. Persist both names before
+            // handing out the connection. No command can run at this point.
+            File::create_new(&registered).map_err(storage)?;
+            if let Err(error) = sync_dir(&self.root) {
+                let _ = fs::remove_file(registered);
+                return Err(error);
+            }
         }
         let db = ManagedConnection::existing(&file)?;
         validate(&db, &key, &self.project)?;
