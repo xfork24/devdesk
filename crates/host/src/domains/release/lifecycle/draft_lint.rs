@@ -11,6 +11,7 @@ const HINT: &str = r#"签署时可用 spec.lint 检查本步骤输出，value �
 pub(super) fn prepare(
     draft: Option<&Value>,
     output: bool,
+    ports: &[&str],
     value: &Value,
 ) -> Result<(Option<Value>, Vec<String>)> {
     let draft = draft
@@ -20,8 +21,12 @@ pub(super) fn prepare(
     if let Some(draft) = draft {
         if value.get(REUSE).is_some() {
             require(
-                output && value[REUSE] == true,
-                "只能在本步骤签署稿输出中显式引用已复核的 draft",
+                value[REUSE] == true,
+                format!("{REUSE} 只接受布尔 true，\"true\"、false、数字等取值会被拒绝。{HINT} 若要提交完整全文，请去掉 {REUSE} 键，不带标记按完整全文照常校验。"),
+            )?;
+            require(
+                output,
+                format!("{REUSE} 简写引用只适用于本步骤签署稿输出端口，本步骤签署稿输出的 delivery_ref 列表：{}。{HINT}", ports.join("、")),
             )?;
             let mut full = draft.clone();
             for (k, v) in value.as_object().unwrap() {
@@ -29,9 +34,12 @@ pub(super) fn prepare(
                     continue;
                 }
                 require(
-                    matches!(k.as_str(), "coverage" | "resolutions" | "complete" | "open")
-                        && draft.get(k).is_none(),
-                    format!("不允许覆盖已复核设计或添加未知字段 {k}。{HINT}"),
+                    matches!(k.as_str(), "coverage" | "resolutions" | "complete" | "open"),
+                    format!("value 不能同时传 {REUSE} 与原稿字段或未知字段 {k}。两种可行修正：一是去掉 {REUSE} 键，按完整全文（不带标记）照常校验；二是改用只含布尔 {REUSE} 与准许追加字段的简写。{HINT}"),
+                )?;
+                require(
+                    draft.get(k).is_none(),
+                    format!("字段 {k} 属于已复核 draft，不允许覆盖：已复核字段逐字保留，只允许追加 draft 尚不存在的准许追加字段（coverage、resolutions、complete、open）。{HINT}"),
                 )?;
                 full[k] = v.clone();
             }
@@ -42,7 +50,7 @@ pub(super) fn prepare(
     } else if value.get(REUSE).is_some() {
         return Err(err(
             "invalid_params",
-            "本步骤没有可引用的已复核服务设计 draft",
+            format!("本步骤没有可引用的已复核服务设计 draft，无法使用 {REUSE} 简写引用（如 {{\"$reviewed_draft\":true}}）。请先以完整全文（不带标记）建立草稿并正常校验，检查成功后用 output_reference 提交。"),
         ));
     }
     Ok((expanded, notes))
@@ -225,12 +233,89 @@ mod tests {
             "contract":{"requires_rpc":["domain.entity.put"],"service_schema":{"materials":["recognize"]}}})
     }
 
+    /// The delivery refs of the signing step's own output ports (synthetic).
+    fn ports() -> Vec<&'static str> {
+        vec!["d.signed:1"]
+    }
+
+    #[test]
+    fn rejections_name_the_key_an_example_and_a_way_out() {
+        let draft = design();
+        let p = ports();
+        // 标记取值非布尔 true：报错含确切键名、简写调用示例与「去掉该键按完整全文校验」。
+        for bad in [json!("true"), json!(false), json!(1)] {
+            let e = prepare(Some(&draft), true, &p, &json!({"$reviewed_draft":bad}))
+                .unwrap_err()
+                .to_string();
+            assert!(e.contains("$reviewed_draft"), "{e}");
+            assert!(e.contains("\"$reviewed_draft\":true"), "{e}");
+            assert!(e.contains("去掉") && e.contains("完整全文"), "{e}");
+        }
+        // 端口不符：报错列出本步骤签署稿输出端口列表。
+        let e = prepare(Some(&draft), false, &p, &json!({"$reviewed_draft":true}))
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("$reviewed_draft") && e.contains("d.signed:1"), "{e}");
+        // 标记与原稿字段同传/未知字段：报错给出两种可行修正。
+        let e = prepare(Some(&draft), true, &p, &json!({"$reviewed_draft":true,"verification":{}}))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            e.contains("去掉")
+                && e.contains("完整全文")
+                && e.contains("简写")
+                && e.contains("coverage"),
+            "{e}"
+        );
+        // 覆盖已复核字段：报错写明保护规则与准许追加字段清单。
+        let mut reviewed = design();
+        reviewed["open"] = json!([]);
+        let e = prepare(Some(&reviewed), true, &p, &json!({"$reviewed_draft":true,"open":{}}))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            e.contains("不允许覆盖")
+                && e.contains("逐字保留")
+                && e.contains("coverage")
+                && e.contains("resolutions")
+                && e.contains("complete")
+                && e.contains("open"),
+            "{e}"
+        );
+        // 无稿可引：报错给出「先以完整全文（不带标记）建立草稿并正常校验」指引。
+        let e = prepare(None, true, &p, &json!({"$reviewed_draft":true}))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            e.contains("$reviewed_draft")
+                && e.contains("完整全文")
+                && e.contains("不带标记")
+                && e.contains("草稿")
+                && e.contains("校验"),
+            "{e}"
+        );
+    }
+
+    #[test]
+    fn full_text_without_marker_still_validates_normally() {
+        let draft = design();
+        // 完整全文（不带标记）：照常按原规则校验，签署稿步骤只附 notes 提示。
+        let (full, notes) = prepare(Some(&draft), true, &ports(), &draft).unwrap();
+        assert!(full.is_none());
+        assert_eq!(notes.len(), 1);
+        // 非签署稿步骤且非服务设计全文：无 notes、无展开。
+        let plain = json!({"verification":{"kind":"report"}});
+        let (full, notes) = prepare(Some(&draft), false, &ports(), &plain).unwrap();
+        assert!(full.is_none() && notes.is_empty());
+    }
+
     #[test]
     fn expansion_keeps_the_frozen_design_and_requires_normal_validation() {
         let draft = design();
         let (full, notes) = prepare(
             Some(&draft),
             true,
+            &ports(),
             &json!({"$reviewed_draft":true, "coverage":[]}),
         )
         .unwrap();
@@ -250,20 +335,21 @@ mod tests {
                 prepare(
                     Some(&draft),
                     true,
+                    &ports(),
                     &json!({"$reviewed_draft":true,(key):{}})
                 )
                 .is_err()
             );
         }
         let marker = json!({"$reviewed_draft":true});
-        assert!(prepare(None, true, &marker).is_err());
-        assert!(prepare(Some(&draft), false, &marker).is_err());
+        assert!(prepare(None, true, &ports(), &marker).is_err());
+        assert!(prepare(Some(&draft), false, &ports(), &marker).is_err());
     }
 
     #[test]
     fn review_uses_actual_operations_files_and_answers() {
         let mut draft = design();
-        let (full, notes) = prepare(None, false, &draft).unwrap();
+        let (full, notes) = prepare(None, false, &ports(), &draft).unwrap();
         assert!(full.is_none());
         assert!(notes.is_empty());
         assert_eq!(issues(&draft).len(), 3);

@@ -46,8 +46,16 @@ pub(in crate::domains) fn prepare_delivery_lint(
                 .values()
                 .any(|port| port.delivery_ref == delivery_ref)
     });
+    // The shorthand marker may only reference this step's own output ports;
+    // the wrong-port rejection lists them so the caller can pick one.
+    let ports: Vec<&str> = steps
+        .iter()
+        .filter(|s| s.node_id == resources.execution.node_id)
+        .flat_map(|s| s.outputs.values())
+        .map(|port| port.delivery_ref.as_str())
+        .collect();
     let draft = resources.execution.inputs.get("draft");
-    draft_lint::prepare(draft, output, value)
+    draft_lint::prepare(draft, output, &ports, value)
 }
 
 // Bind validation to the exact port consumed by the frozen decision, never
