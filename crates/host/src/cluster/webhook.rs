@@ -16,6 +16,9 @@ pub(super) fn enqueue(t: &mut Tx, r: &Value, event: &Value) -> Outcome<()> {
     }
     let body = api::transport::exposed(event);
     let key = hash(&(target, &body["request_id"], &body["seq"]));
+    if !t.get("webhook", &key)?.is_null() {
+        return Ok(());
+    }
     t.put(
         "webhook",
         &key,
@@ -36,8 +39,20 @@ fn advance(c: &Cluster, client: &outbound_http::Client) -> Outcome<bool> {
         let Some(mut job) = t.ready("webhook")?.into_iter().next() else {
             return Ok(None);
         };
-        checked(job["target"] == hash(&url), "webhook_target_changed")?;
-        let attempt = job["attempt"].as_u64().unwrap_or(0) + 1;
+        let previous = job["attempt"].as_u64().ok_or("invalid_attempt")?;
+        if previous >= 8 || job["target"] != hash(&url) {
+            // Never deliver an old event to a new target. Retain a dead
+            // letter for review without blocking the rest of the outbox.
+            job["state"] = json!("dead");
+            job["reason"] = if previous >= 8 {
+                json!("attempts_exhausted")
+            } else {
+                json!("target_changed")
+            };
+            t.put("webhook", text(&job, "id")?, &job, None)?;
+            return Ok(None);
+        }
+        let attempt = previous + 1;
         job["attempt"] = json!(attempt);
         job["lease"] = json!(id());
         job["sent_at"] = json!(t.now / 1000);
@@ -109,4 +124,48 @@ fn redaction_and_redelivery_have_stable_identity() {
     assert!(!first.to_string().contains("sensitive"));
     job["attempt"] = json!(2);
     assert_eq!(first, payload(&job))
+}
+
+/// Run by domain_runtime H in two separate test processes. The test client
+/// has no route to a non-loopback destination. Production stays HTTPS-only.
+#[test]
+#[ignore = "requires the local PostgreSQL and callback fixture"]
+fn local_delivery_replica() {
+    struct Local;
+    impl outbound_http::Resolver for Local {
+        fn resolve(&self, host: &str, _: u16) -> std::io::Result<Vec<std::net::IpAddr>> {
+            assert_eq!(host, "receiver.example.test");
+            Ok(vec![std::net::Ipv4Addr::LOCALHOST.into()])
+        }
+    }
+    let c = Cluster::open(true).unwrap();
+    let target = hash(&text(&c.cfg["webhook"], "url").unwrap());
+    let event = json!({"request_id":"callback","type":"request.completed","time_ms":1,
+        "seq":4,"status":"completed","node":"private","token":"private","input":"private"});
+    let r = json!({"webhook":target});
+    let key = hash(&(&target, &event["request_id"], &event["seq"]));
+    let client = outbound_http::Client::permissive_for_tests(Arc::new(Local));
+    let first = c.cfg["bootstrap"] == true;
+    c.db.write(|t| {
+        enqueue(t, &r, &event)?;
+        let job = t.get("webhook", &key)?;
+        if !first {
+            assert_eq!(job["state"], "retry");
+            assert!(t.ready("webhook")?.is_empty());
+            // Advance only this fixture's retry deadline.
+            t.put("webhook", &key, &job, Some(t.now))?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    assert!(advance(&c, &client).unwrap());
+    c.db.write(|t| {
+        enqueue(t, &r, &event)?;
+        let job = t.get("webhook", &key)?;
+        assert_eq!(job["attempt"], if first { 1 } else { 2 });
+        assert_eq!(job["state"], if first { "retry" } else { "delivered" });
+        Ok(())
+    })
+    .unwrap();
+    assert!(!advance(&c, &client).unwrap());
 }

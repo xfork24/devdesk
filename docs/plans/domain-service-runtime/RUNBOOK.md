@@ -20,6 +20,7 @@ python3 -B tests/entrypoints/domain_runtime.py --topology machines --suite E,R,F
 |---|---|---|
 | A | 事务回滚、租约反例、独立业务目标 | 无 |
 | B | 交互接管、归档、撤权、SDK 分块、SSE 和 Feed | 无 |
+| H | 跨 Control 重投、签名与接收端去重 | Cargo 构建测试进程，回环接收端固定先 503 后 204 |
 | C | 双 Control、预留、审批、派发、核对、补偿及撤权 | 独立本地账本 |
 | D、Q | 点检日报、并发与预算 | `--report` 指向点检日报 ZIP，用安装材料依赖和 Pillow、openpyxl 的 Python，设置绝对路径 DEVDESK_PYTHON，启动本地 GLM-OCR |
 | E | 租约超时、写权交接、对象服务中断、拒绝残缺副本 | 无 |

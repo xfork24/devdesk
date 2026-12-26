@@ -230,6 +230,11 @@ def main():
                 cmd.extend(["--report", args.report])
             subprocess.run(cmd, check=True)
         return
+    if args.suite == "H":
+        from runtime_webhook import exercise
+
+        exercise(args)
+        return
     if args.suite in ("D", "Q"):
         from runtime_inspection_cluster import begin, resume, SERVICE
         from runtime_pool import Pool, stop
