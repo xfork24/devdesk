@@ -696,3 +696,66 @@ fn two_roots_contribute_once_and_the_rollup_matches_display_rows() {
         json!(progress)
     );
 }
+
+#[test]
+fn pending_command_record_shadows_a_reused_reader_until_checkin() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = fixture(temp.path(), PROJECT);
+    let ready = store.connection.owners().unwrap();
+    let pause = ready.publication.lock().unwrap();
+    let mut p = step("with-audit", "a");
+    let data = json!({"context":{"actor":{"kind":"user"}}});
+    let record = ConfigurationRecord {
+        id: "audit".into(),
+        r#type: "command_context".into(),
+        definition_id: p.command_id.clone(),
+        scope: Scope::project(PROJECT),
+        name: "audit".into(),
+        version: 1,
+        revision: 1,
+        created_at: 1,
+        supersedes: None,
+        immutable: true,
+        refs: References::new(),
+        content_hash: content_digest(&References::new(), &data),
+        data,
+    };
+    let k = ResourceKey::new("governance", "audit");
+    p.read_set = p
+        .read_set
+        .merge([ResourceVersion {
+            resource: k.clone(),
+            revision: 0,
+        }])
+        .unwrap();
+    p.changes.push(ResourceChange {
+        resource: k.clone(),
+        value: record.to_storage(),
+    });
+    store.submit_changes(&p).unwrap();
+    for _ in 0..2 {
+        let c = store.connection.read().unwrap();
+        assert_eq!(
+            value(&c, &k).unwrap().unwrap()["definition_id"],
+            "with-audit"
+        );
+        assert_eq!(
+            current_revision(&c, &ResourceKey::new("governance", "a")).unwrap(),
+            2
+        );
+        drop(c);
+        assert!(
+            value(&store.connection.raw_read().unwrap(), &k)
+                .unwrap()
+                .is_none()
+        );
+    }
+    drop(pause);
+    store.connection.checkpoint().unwrap();
+    assert_eq!(
+        value(&store.connection.raw_read().unwrap(), &k)
+            .unwrap()
+            .unwrap()["definition_id"],
+        "with-audit"
+    );
+}

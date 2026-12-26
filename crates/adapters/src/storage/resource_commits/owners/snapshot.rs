@@ -184,8 +184,8 @@ impl Owners {
         result.and(restored)
     }
 }
-// Names and primary keys are constants below. The only prior TEMP view is
-// feature_projection::mount's trusted hot + archive union on this lease.
+// Names and primary keys are constants below. Prior TEMP views come from
+// install_views or the trusted hot + archive union on this lease.
 fn mount(
     c: &Connection,
     seen: &mut BTreeSet<&'static str>,
@@ -204,9 +204,12 @@ fn mount(
         .optional()
         .map_err(storage)?;
     let source = if let Some(view) = prior {
-        let (_, select) = view
-            .split_once(" AS ")
-            .ok_or_else(|| err("storage", "归档读取视图缺失"))?;
+        // Match the DDL header, not a column alias in the SELECT list.
+        let select = view
+            .strip_prefix(&format!("CREATE VIEW {table} AS"))
+            .map(str::trim_start)
+            .filter(|sql| sql.starts_with("SELECT "))
+            .ok_or_else(|| err("storage", "读取视图定义不符"))?;
         c.execute_batch(&format!("DROP VIEW temp.{table}"))
             .map_err(storage)?;
         select.into()
