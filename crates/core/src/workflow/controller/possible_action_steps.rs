@@ -530,6 +530,12 @@ impl StepScene<'_> {
             });
         }
         match recovery["kind"].as_str().unwrap_or_default() {
+            "completion_supplement" => {
+                let mut entry = self.call("completion_supplement","workflow.step.rework",resources,
+                    "操作员已提交本轮报告的补件。仅向原评估岗位申请复核，按原完成条件重新判断。原样使用 reason，无须预演或 decision_ref。", Value::Null);
+                entry["arguments"]["reason"] = json!(reason);
+                entries.push(entry);
+            }
             "review_rework" => {
                 if let Some(entry) = self.review_rework(resources, recovery) {
                     if resources.execution.round == 1

@@ -221,6 +221,7 @@
 | [src/workflow/recovery/retries.rs](../../../crates/core/src/workflow/recovery/retries.rs) | A retry/rework creates new execution identities and archives each original attempt. A human retry owns recovery and dispatch of its exact successor. |
 | [src/workflow/recovery/retry_drafts.rs](../../../crates/core/src/workflow/recovery/retry_drafts.rs) | A retry can read the exact draft left by its predecessor. Drafts carry neither workflow output provenance nor authority to satisfy a check. |
 | [src/workflow/recovery/same_cause.rs](../../../crates/core/src/workflow/recovery/same_cause.rs) | A step that reported a gap is not run again on the same basis. Words from the manager may explain once what the step already has; after that only something new counts: a material, a signature, an operator message, a changed delegation, service state or plan. A technical failure is not a report, and a person may always retry. |
+| [src/workflow/recovery/supplements.rs](../../../crates/core/src/workflow/recovery/supplements.rs) | Evidence addressed to a pending read-only report may cause a single re-evaluation. It never authorizes acceptance or invalidates a delivery. |
 | [src/workflow/workflow_authorization.rs](../../../crates/core/src/workflow/workflow_authorization.rs) | Invocation authority is checked from real driver/controller leases and exact human decisions, independently of the workflow's business rules. |
 
 <!-- crate-files:end -->

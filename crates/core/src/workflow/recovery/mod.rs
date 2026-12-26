@@ -9,6 +9,7 @@ mod repair_attempts;
 mod retries;
 mod retry_drafts;
 mod same_cause;
+mod supplements;
 
 pub(crate) use provider_waits::{
     CONTROLLER_RESTART, CONTROLLER_WAIT, hold_controller, release_controller,

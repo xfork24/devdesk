@@ -26,7 +26,7 @@ fn workspace_source_binding(step: &StepDefinition) -> Option<&PortSource> {
 
 /// A counterexample can trigger one independent re-examination, never a
 /// producer change. A prior review or a started successor closes this path.
-fn fresh_review_challenge(
+pub(super) fn fresh_review_challenge(
     execution: &StepExecution,
     steps: &[StepExecution],
     impacted: &BTreeSet<String>,
@@ -44,16 +44,6 @@ fn fresh_review_challenge(
             s.id == execution.id
                 || !impacted.contains(&s.step)
                 || !crate::workflow_rework::has_prior_attempt(s)
-        })
-}
-
-fn addressed_supplement(word: &Value, report: &str, since: u64) -> bool {
-    !report.is_empty()
-        && word["at"].as_u64().is_some_and(|time| time > since)
-        && word["input"].as_str().is_some_and(|text| {
-            text.split(|c: char| c != '-' && !c.is_ascii_alphanumeric())
-                .any(|id| id == report)
-                && !text.replace(report, "").trim().is_empty()
         })
 }
 
@@ -133,61 +123,8 @@ pub(crate) fn rework_corrections(commit: &WorkflowCommit<'_>) -> Option<ReworkCo
 const REWORK_PRECEDENCE: &str = "platform_refusals 与 operator_inputs 是原文；与经理的转述冲突时以原文为准，两者冲突时以较晚的 operator_inputs 为准。退回重做的是 reworked_step，其后的步骤按它的新产出重新判断。";
 
 impl Engine {
-    /// A rejected report may itself be the disputed output. Only the current
-    /// manager can resubmit it, with new evidence addressed to that exact report.
-    pub(crate) fn review_supplement(
-        &self,
-        commit: &mut WorkflowCommit<'_>,
-        root: &WorkflowHeaderFacts,
-        review: &StepExecution,
-        report: &ConfigurationRecord,
-        affected: &BTreeSet<String>,
-    ) -> Result<Vec<Value>> {
-        let node = root
-            .instance
-            .plan
-            .document
-            .steps
-            .iter()
-            .find(|s| s.key == review.step);
-        require(
-            root.instance.parent_execution_id.is_none()
-                && node.is_some_and(|s| {
-                    s.confirmation == ConfirmationPolicy::Automatic
-                        && matches!(s.executor, StepExecutor::Agent { .. })
-                        && s.access.writable_paths.is_empty()
-                }),
-            "仅允许根流程的自动确认只读评审补充证据",
-        )?;
-        let driver = one(self.store.as_ref(), "workflow_driver_root", &root.record.id)?;
-        commit.witness([version(&driver)])?;
-        let controller = driver
-            .value
-            .as_ref()
-            .and_then(|row| row["data"]["controller_id"].as_str())
-            .ok_or_else(|| err("blocked", "补件复审需要原流程主管"))?;
-        require(
-            commit.method == "workflow.rework.preview"
-                || matches!(commit.context.actor(), WorkflowActor::Controller { controller_id, .. }
-                    if controller_id == controller),
-            "补件复审需要原流程主管提交预演",
-        )?;
-        let mut words = self.operator_words(commit, controller, report.created_at)?;
-        words.retain(|word| {
-            addressed_supplement(word, &report.id, report.created_at)
-                && word["input"].as_str().is_some_and(|text| {
-                    fresh_review_challenge(review, &root.instance.steps, affected, text)
-                })
-        });
-        require(
-            !words.is_empty(),
-            "仅限首轮待接纳评审，需操作员在报告后引用完整报告 ID 补交证据，后续步骤不能已执行",
-        )?;
-        Ok(words)
-    }
-
     /// What the operator told this manager after `since`, word for word.
-    fn operator_words(
+    pub(super) fn operator_words(
         &self,
         commit: &mut WorkflowCommit<'_>,
         controller: &str,
@@ -616,9 +553,27 @@ impl Engine {
                 &execution.step,
                 crate::names_upstream_defect,
             );
+        let doc = &root.instance.plan.document;
+        let supplement = if rework
+            && scope.is_none()
+            && matches!(commit.context.actor(), WorkflowActor::Controller { .. })
+            && commit.command.payload["reason"]
+                .as_str()
+                .is_some_and(|s| s.starts_with(super::supplements::SUPPLEMENT_REASON))
+        {
+            let (reason, words) = self
+                .completion_supplement(commit, root, resources)?
+                .ok_or_else(|| err("blocked", "本轮没有可复核的补件"))?;
+            require(
+                commit.command.payload["reason"] == reason,
+                "补件已变化，请重新读取当前步骤",
+            )?;
+            Some(words)
+        } else {
+            None
+        };
         // Keep the workflow paused until the manager resumes it. The reviewer
         // sees the previous report and counterexample through normal rework.
-        let doc = &root.instance.plan.document;
         let review_challenge = if rework
             && scope.is_none()
             && root.instance.paused
@@ -704,6 +659,7 @@ impl Engine {
                 || confirmation_blocked_rework
                 || upstream_defect_rework
                 || review_challenge
+                || supplement.is_some()
                 || contradiction.is_some()
                 || delegation_stopped
                 || root.instance.plan.document.rework_policies.is_empty()
@@ -848,7 +804,9 @@ impl Engine {
         // The reason goes to every impacted step, so what corrects it goes along:
         // a reviewer who reads only the reason would still act on a refusal the
         // operator has since withdrawn.
-        let verbatim = if rework {
+        let verbatim = if let Some(words) = supplement {
+            json!({"operator_inputs":words,"reworked_step":execution.step,"precedence":REWORK_PRECEDENCE})
+        } else if rework {
             self.verbatim_rework_evidence(commit, root, &impacted, &execution.step)?
         } else {
             Value::Null
@@ -1640,17 +1598,6 @@ mod upstream_defect_tests {
             review.status = status;
             assert!(!check(&review, &later, example));
         }
-    }
-
-    #[test]
-    fn supplemental_evidence_must_postdate_and_address_the_exact_report() {
-        let cited =
-            |at, input| addressed_supplement(&json!({"at":at,"input":input}), "report-123", 9);
-        assert!(cited(10, "复核 report-123 的制品回执"));
-        assert!(!cited(9, "复核 report-123 的制品回执"));
-        assert!(!cited(11, "report-123"));
-        assert!(!cited(11, "复核 report-1234"));
-        assert!(!cited(11, "复核 other-report-123"));
     }
 
     #[test]

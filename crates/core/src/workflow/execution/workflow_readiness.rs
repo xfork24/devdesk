@@ -299,6 +299,13 @@ impl Engine {
         }
         if !completion && !overridden {
             result["recovery"] = self.check_recovery_view(&mut selected, root, resources)?;
+            if result["recovery"].is_null()
+                && let Some((reason, _)) =
+                    self.completion_supplement(&mut selected, root, resources)?
+            {
+                result["recovery"] = json!({"kind":"completion_supplement","status":"needs_manager",
+                    "operation":"workflow.step.rework","reason":reason});
+            }
         }
         if ((!completion && !overridden) || actions.accept.code == "review_rework_required")
             && result["recovery"].is_null()
