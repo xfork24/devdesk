@@ -7,12 +7,7 @@ use std::{
     time::Duration,
 };
 
-pub(super) fn command(r: &Value, kind: &str) -> Result<String> {
-    let h = hash(&(&r["id"], &r["step"], kind));
-    Uuid::parse_str(&h[..32])
-        .map(|x| x.to_string())
-        .map_err(|_| invalid())
-}
+pub(super) use devdesk_core::service_runtime::{command, exposed, question, settle};
 /// Waits for the next scheduler pass: the period, or a wake, including one sent while
 /// the previous pass was still running.
 async fn next_tick(wake: &tokio::sync::Notify, period: Duration) {
@@ -652,11 +647,6 @@ fn file_bytes(effect: &Value) -> Result<Vec<u8>> {
         .unwrap_or_else(|| content.to_string().into_bytes()))
 }
 
-pub(super) fn exposed(f: &Value) -> Value {
-    let mut reference = f["reference"].clone();
-    reference["file_id"] = f["file_id"].clone();
-    reference
-}
 /// The signed contract, not the handler, says which engines read: those it lists
 /// in `ocr`, or the Host's default. Only a contract that grants `ocr_options` and
 /// lists no engines leaves the choice of an authorized profile to the handler.
@@ -775,13 +765,6 @@ fn advance(
     stop: Arc<AtomicBool>,
 ) -> Result<()> {
     let id = text(r, "id")?;
-    let input_files = r["files"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|f| f["kind"] == "input")
-        .map(exposed)
-        .collect::<Vec<_>>();
     let next = if let Some(saved) = r["intent"].get("step_result") {
         saved.clone()
     } else {
@@ -800,11 +783,7 @@ fn advance(
         let Some(ticket) = ticket else {
             return db.write(|tx| tx.defer(id, now() + 500));
         };
-        let mut input = json!({"delegation":ticket,"request_id":id,"mode":r["interaction_mode"],"input":r["input"],"files":input_files,"state":r["state"],"receipt":r["receipt"]});
-        if let Some(context) = r.get("worker_context") {
-            input["requester_id"] = context["requester_id"].clone();
-            input["created_at"] = context["created_at"].clone();
-        }
+        let input = devdesk_core::service_runtime::input(r, &ticket)?;
         let next = w.domain_packages()?.service_step(
             project,
             text(r, "digest")?,
@@ -1066,13 +1045,6 @@ fn advance(
 }
 
 /// Takes the answer of the handler: its state, and no trace of the last wait.
-fn settle(r: &mut Value, next: &Value) {
-    r["state"] = next["state"].clone();
-    for key in ["intent", "wake_at", "person_wait", "watch"] {
-        r[key] = Value::Null;
-    }
-}
-
 /// The fields a workflow effect changed on its own copy of the request.
 fn differences(before: &Value, after: Value) -> serde_json::Map<String, Value> {
     let Value::Object(after) = after else {
@@ -1133,46 +1105,6 @@ fn publication(tx: &Tx<'_>, r: &Value, key: &str) -> Result<Value> {
 }
 /// The question of a handler, completed from the contract. A handler that leaves out the
 /// answer's schema means the one its service declared for that role.
-fn question(contract: &Value, mode: &Value, effect: &Value) -> Result<Value> {
-    const ROLES: [&str; 5] = [
-        "requester",
-        "reviewer",
-        "approver",
-        "developer_authorizer",
-        "release_approver",
-    ];
-    if mode != "interactive" {
-        return Err(protocol(
-            "本次请求的 mode 是 none，处理器不能返回 interaction 效果".into(),
-        ));
-    }
-    let Some(role) = effect["role"].as_str().filter(|role| ROLES.contains(role)) else {
-        return Err(protocol(format!(
-            "interaction 效果的 role 只能是 {}，收到 {}",
-            ROLES.join("、"),
-            effect["role"]
-        )));
-    };
-    if !effect["actions"].is_array() {
-        return Err(protocol("interaction 效果必须带 actions 数组".into()));
-    }
-    let mut effect = effect.clone();
-    if effect["schema"].is_null() {
-        let declared = contract["interactions"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|item| item["role"] == role && item["answer_schema"].is_object());
-        effect["schema"] = declared.map_or(Value::Null, |item| item["answer_schema"].clone());
-    }
-    if !effect["schema"].is_object() {
-        return Err(protocol(format!(
-            "interaction 效果必须带 schema（答复的 JSON Schema 对象）。契约的 interactions 没有为角色 {role} 声明 answer_schema，无法代为补上"
-        )));
-    }
-    Ok(effect)
-}
-
 pub(super) fn interaction(tx: &Tx<'_>, r: &mut Value, effect: &Value) -> Result<()> {
     let effect = &question(&r["contract"], &r["interaction_mode"], effect)?;
     if requests::signer(text(effect, "role")?) {
@@ -1208,24 +1140,7 @@ pub(super) fn interaction(tx: &Tx<'_>, r: &mut Value, effect: &Value) -> Result<
 }
 pub(super) fn finish(tx: &Tx<'_>, r: &mut Value, effect: &Value) -> Result<()> {
     page_data::check_result(&r["contract"], &effect["result"])?;
-    let ids = effect["files"]
-        .as_array()
-        .ok_or_else(|| protocol("complete 效果必须带 files 数组（没有交付文件时写 []）".into()))?;
-    for id in ids {
-        let produced = r["files"].as_array().is_some_and(|files| {
-            files
-                .iter()
-                .any(|f| f["file_id"] == *id && f["kind"] == "intermediate")
-        });
-        if !produced {
-            let got: String = id.to_string().chars().take(120).collect();
-            return Err(protocol(format!(
-                "complete.files 只能列本请求生成的 file_id。材料操作直接用 receipt.output.file_id。自产文件先返回 \
-                 {{kind:\"file\",name,content_base64}}（文本可用 content），\
-                 下一步从 receipt.file_id 取得 id 再 complete；收到 {got}"
-            )));
-        }
-    }
+    let ids = devdesk_core::service_runtime::outputs(r, effect)?;
     if let Some(key) = effect["publish_key"].as_str() {
         let decision = r["decisions"]
             .as_array()

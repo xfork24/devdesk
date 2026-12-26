@@ -508,3 +508,50 @@ impl DomainPackages {
         entry.package.files.get(path).cloned()
     }
 }
+
+/// A content-pinned service entry for an execution node without a project directory.
+/// Run through the same package validator and isolated worker as the local Host.
+pub struct ServiceBundle {
+    package: Package,
+    contract: Value,
+}
+
+impl ServiceBundle {
+    pub fn open(bytes: &[u8], expected: &str, service: &str, version: u64) -> Result<Self> {
+        if digest(bytes) != expected {
+            return Err(invalid("发布摘要不一致"));
+        }
+        let package = Package::read(bytes, None)?;
+        let contract = package
+            .manifest
+            .services
+            .iter()
+            .find(|s| s["id"] == service && s["version"] == version && s["internal"] != true)
+            .ok_or_else(|| invalid("未找到公开服务"))?
+            .clone();
+        if contract["handler"].as_str().is_none()
+            || !package.manifest.requires.extensions.is_empty()
+        {
+            return Err(invalid("当前运行池不提供请求的扩展"));
+        }
+        Ok(Self { package, contract })
+    }
+    pub fn contract(&self) -> &Value {
+        &self.contract
+    }
+    pub fn advance(&self, request: &Value) -> Result<Value> {
+        if request["digest"] != self.package.digest || request["contract"] != self.contract {
+            return Err(invalid("请求与冻结服务不符"));
+        }
+        let input = devdesk_core::service_runtime::input(request, &Value::Null)?;
+        DomainPackages::run_handler(
+            &self.package,
+            self.contract["handler"]
+                .as_str()
+                .ok_or_else(|| invalid("服务处理器缺失"))?,
+            input,
+            None,
+            0,
+        )
+    }
+}
