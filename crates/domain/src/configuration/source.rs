@@ -21,6 +21,11 @@ pub enum ImprovementAsset {
     Platform,
 }
 
+impl ImprovementAsset {
+    /// Targets supported by the improvement protocol across all roles.
+    pub const SUPPORTED: [Self; 3] = [Self::Workflow, Self::Skill, Self::Platform];
+}
+
 /// A Capability declares which improvement protocol and asset types it offers.
 /// Project policy still supplies the allowed target, evaluation and adoption authority.
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -28,6 +33,10 @@ pub enum ImprovementAsset {
 pub struct ImprovementCapability {
     pub schema_version: u64,
     pub targets: Vec<ImprovementAsset>,
+}
+
+impl ImprovementCapability {
+    pub const SCHEMA_VERSION: u64 = 1;
 }
 
 #[derive(Deserialize)]
@@ -45,7 +54,7 @@ pub fn improvement_capability(data: &Value) -> Result<Option<ImprovementCapabili
         .map_err(|error| err("invalid_source", error.to_string()))?;
     if let Some(improvement) = &body.improvement {
         require(
-            improvement.schema_version == 1
+            improvement.schema_version == ImprovementCapability::SCHEMA_VERSION
                 && !improvement.targets.is_empty()
                 && improvement
                     .targets
