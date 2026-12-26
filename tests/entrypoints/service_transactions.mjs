@@ -75,3 +75,49 @@ test("rejects mismatched or replayed dispatch and unsafe integer units", async (
   await assert.rejects(tx.execute("..", dispatch), TypeError);
   await assert.rejects(tx.execute("id", { units: 2 ** 53 }), RangeError);
 });
+
+import { transaction } from "../../sdk/domain/lib/transaction.mjs";
+
+test("signed L2 declarations separate target-owned atomic batches from independent keys", () => {
+  const first = {
+    key: "sale.001",
+    units: 2,
+    payload: { rows: [1, 2] },
+    expires_at: 100000,
+  };
+  const second = { ...first, key: "sale.002" };
+  assert.deepEqual(transaction("settle", first), {
+    kind: "transaction",
+    operation: "settle",
+    ...first,
+  });
+  assert.deepEqual(transaction("settle", [first, second]).items, [
+    first,
+    second,
+  ]);
+  for (const invalid of [
+    { ...first, target: "somewhere" },
+    { ...first, units: 1.2 },
+    [first, first],
+    [],
+  ])
+    assert.throws(() => transaction("settle", invalid));
+});
+test("transaction RPC binds the same command and lease to the request", async () => {
+  const tx = client(async (url, options) => {
+    assert.equal(new URL(url).pathname, "/rpc");
+    assert.equal(options.headers["x-lease"], "current");
+    const envelope = JSON.parse(options.body);
+    assert.equal(envelope.method, "service.transaction");
+    assert.deepEqual(envelope.params, { request_id: "r", action: dispatch });
+    return Response.json({
+      jsonrpc: "2.0",
+      id: envelope.id,
+      result: { attempt: 1, replay: true },
+    });
+  });
+  assert.deepEqual(
+    await tx.execute("r", dispatch, { rpc: true, lease: "current" }),
+    { attempt: 1, replay: true },
+  );
+});

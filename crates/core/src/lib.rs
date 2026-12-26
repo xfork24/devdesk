@@ -1,5 +1,6 @@
 //! Application use cases and ports. Adapters cannot advance domain state.
 #![forbid(unsafe_code)]
+pub mod service_binding;
 pub mod service_runtime;
 pub mod service_transactions;
 pub use agent_context::context_tool_definition;

@@ -26,6 +26,14 @@
     }
   },
   "$defs": {
+    "ServiceTransactionParams": {
+      "description":"Control only. Send one action without transport retries. X-Lease is required for worker or compensator operations after claim.",
+      "type":"object","required":["request_id","action"],"additionalProperties":false,
+      "properties":{
+        "request_id":{"type":"string","minLength":1,"maxLength":256},
+        "action":{"type":"object","description":"TransactionRequest in service-transactions.schema.json","properties":{"op":{"enum":["claim","renew","yield","command","finish"]},"command_id":{"type":"string"},"command":{"type":"object"},"status":{"enum":["completed","failed","cancelled"]}},"additionalProperties":false}
+      }
+    },
     "MaterialRef":{"type":"object","required":["project_id","material_id","revision","name","purpose","size","sha256","media_type"],"properties":{"project_id":{"type":"string","minLength":1,"maxLength":256},"material_id":{"type":"string","minLength":1,"maxLength":256},"revision":{"type":"integer","minimum":1},"name":{"type":"string","minLength":1,"maxLength":255},"purpose":{"type":"string","minLength":1,"maxLength":128},"size":{"type":"integer","minimum":0,"maximum":67108864},"sha256":{"type":"string","pattern":"^[a-f0-9]{64}$"},"media_type":{"type":"string","minLength":1,"maxLength":256}},"additionalProperties":false},
     "ImprovementPolicyId":{"type":"string","pattern":"^[A-Za-z0-9._-]{1,64}$"},
     "ImprovementFailureKind":{"enum":["technical","business","cancelled","unknown"]},
@@ -7946,6 +7954,20 @@
     }
   },
   "allOf": [
+    {
+      "if": {"properties":{"method":{"const":"service.transaction"}}},
+      "then":{"required":["params"],"properties":{"params":{"$ref":"#/$defs/ServiceTransactionParams"}}}
+    },
+    {
+      "if":{"properties":{"method":{"const":"service.transaction.local"}}},
+      "then":{"required":["params"],"properties":{"params":{
+        "type":"object","required":["project_id","service","version","request_id","action"],
+        "properties":{"action":{"enum":["review","define","approve","rollback"]},"capacity":{"type":"integer","minimum":0},
+          "digest":{"type":"string","minLength":1},"resource":{"type":"string","minLength":1}},
+        "if":{"properties":{"action":{"const":"define"}}},"then":{"required":["digest","resource","capacity"]},
+        "else":{"if":{"properties":{"action":{"enum":["approve","rollback"]}}},"then":{"required":["digest"]}}
+      }}}
+    },
     {"if":{"properties":{"method":{"const":"query.workflow_release"}}},"then":{"required":["params"],"properties":{"params":{"type":"object","required":["project_id"],"properties":{"project_id":{"type":"string","minLength":1,"maxLength":256},"root":{"type":"string","minLength":1,"maxLength":256}}}}}},
     {"if":{"properties":{"method":{"const":"workflow.release.feedback"}}},"then":{"required":["params"],"properties":{"params":{"type":"object","required":["project_id","domain_epoch","command_id","workbook_id","sha256","category","description"],"properties":{"project_id":{"type":"string","minLength":1,"maxLength":256},"domain_epoch":{"type":"integer","minimum":0},"command_id":{"type":"string","format":"uuid"},"workbook_id":{"type":"string","format":"uuid"},"sha256":{"type":"string","pattern":"^[a-f0-9]{64}$"},"category":{"enum":["rule","defect","method"]},"description":{"type":"string","minLength":1,"maxLength":2048}}}}}},
     {"if":{"properties":{"method":{"const":"workflow.release.holdout"}}},"then":{"required":["params"],"properties":{"params":{"type":"object","required":["project_id","root","command_id","requirements_output","day","materials","expected"],"properties":{"project_id":{"type":"string","minLength":1,"maxLength":256},"root":{"type":"string","format":"uuid"},"command_id":{"type":"string","minLength":1,"maxLength":256},"requirements_output":{"type":"string","minLength":1,"maxLength":256},"day":{"type":"string","format":"date"},"materials":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"object"}},"expected":{"type":"object"},"opt_in":{"type":"boolean"}}}}}},

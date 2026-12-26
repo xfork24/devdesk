@@ -27,3 +27,7 @@
 ## R2.2 调度与对象代次
 
 [调度记录](SCHEDULING.md)与 `../verification/sched/scheduler.json` 记录三项目共十二次领取、到达先后顺序、多源唤醒、补扫、租约过期、配额和对象删除竞争。已通过 S。
+
+### R3.4 协议与兼容性
+
+`service.transaction` 与 `POST /transactions/{request_id}` 共用同一个操作入口，执行者在领取后提供 X-Lease。OpenAPI 路径为 `GET /transactions/openapi.json`。SDK 的 `execute(requestId, action, {lease, rpc: true})` 可选 RPC。两种方式都不透明重试派发。既有客户端与事务客户端测试 15/15，OpenAPI 引用闭合测试 1/1。见 clients.log 与 openapi.log。用生成器核对客户端类型，同时实跑旧点检包及 T 新包。

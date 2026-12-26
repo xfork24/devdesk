@@ -9,7 +9,7 @@ export interface TransactionClient {
   execute(
     requestId: string,
     body: TransactionRequest,
-    options?: { lease?: string; signal?: AbortSignal },
+    options?: { rpc?: boolean; lease?: string; signal?: AbortSignal },
   ): Promise<TransactionResponse>;
   openapi(options?: { signal?: AbortSignal }): Promise<Record<string, unknown>>;
 }

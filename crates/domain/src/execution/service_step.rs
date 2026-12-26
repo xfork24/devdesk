@@ -14,6 +14,7 @@ pub enum ServiceOperation {
     File,
     Material,
     Business,
+    Transaction,
     Workflow,
     Interaction,
     Continue,

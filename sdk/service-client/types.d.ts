@@ -48,6 +48,12 @@ export type ServiceDecision = {
   assurance?: "host_session" | "bearer_grant" | "idp_assertion";
 };
 
+export interface ServiceTransactionRef {
+  key: Sha256;
+  operation: Identifier;
+  digest: Sha256;
+}
+
 /** Result of service.get and each element of service.list_requests items. Signer roles receive input = null and no input files. */
 export interface ServiceSnapshot {
   request_id: Identifier;
@@ -60,6 +66,7 @@ export interface ServiceSnapshot {
   status?: RequestStatus;
   interaction_mode?: InteractionMode;
   progress?: unknown;
+  pending_transactions?: Array<ServiceTransactionRef>;
   branches?: unknown;
   revision?: number;
   interaction?: unknown;

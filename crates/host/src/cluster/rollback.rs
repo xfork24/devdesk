@@ -63,7 +63,9 @@ pub(super) fn resolve(
         return Ok(prior["result"].clone());
     }
     checked(
-        r["status"] == "cancelling" && r["undo"].is_object(),
+        r["status"] == "cancelling"
+            && r["undo"].is_object()
+            && matches!(r["close_as"].as_str(), Some("failed" | "cancelled")),
         "stale",
     )?;
     let changes = r["undo"]

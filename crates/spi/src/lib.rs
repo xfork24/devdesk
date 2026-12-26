@@ -37,3 +37,6 @@ pub use handler_registry::{
     protected_workspace_paths, provide_core_input, register_core_input_provider,
     register_extension, validate_core_input_selection,
 };
+
+#[path = "protocol/service_binding.rs"]
+pub mod service_binding;

@@ -11,6 +11,7 @@
     "./vite": "./vite.mjs",
     "./eslint": "./eslint.mjs",
     "./tsconfig.web.json": "./tsconfig.web.json",
+    "./transaction": "./lib/transaction.mjs",
     "./worker": "./worker/bootstrap.mjs",
     "./wasm": "./lib/wasm.mjs",
     "./wasm-runner": "./worker/wasm-runner.mjs",

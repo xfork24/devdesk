@@ -70,6 +70,15 @@
         }
       }
     },
+    "ServiceTransactionRef": {
+      "type": "object",
+      "required": ["key", "operation", "digest"],
+      "properties": {
+        "key": { "$ref": "#/$defs/Sha256" },
+        "operation": { "$ref": "#/$defs/Identifier" },
+        "digest": { "$ref": "#/$defs/Sha256" }
+      }
+    },
     "ServiceSnapshot": {
       "description": "Result of service.get and each element of service.list_requests items. Signer roles receive input = null and no input files.",
       "type": "object",
@@ -85,6 +94,7 @@
         "status": { "$ref": "#/$defs/RequestStatus" },
         "interaction_mode": { "$ref": "#/$defs/InteractionMode" },
         "progress": {},
+        "pending_transactions": { "type": "array", "items": { "$ref": "#/$defs/ServiceTransactionRef" } },
         "branches": {},
         "revision": { "type": "integer", "minimum": 0 },
         "interaction": {},

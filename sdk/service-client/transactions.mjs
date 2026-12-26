@@ -71,7 +71,7 @@ export function createTransactionClient({
     openapi({ signal } = {}) {
       return invoke("/transactions/openapi.json", { signal });
     },
-    async execute(requestId, body, { lease, signal } = {}) {
+    async execute(requestId, body, { lease, signal, rpc = false } = {}) {
       if (
         !/^[a-zA-Z0-9_-]{1,256}$/.test(requestId) ||
         typeof requestId !== "string"
@@ -79,11 +79,34 @@ export function createTransactionClient({
         throw new TypeError("Invalid transaction request id");
       if (!body || typeof body !== "object" || Array.isArray(body))
         throw new TypeError("A transaction request is required");
-      const result = await invoke(`/transactions/${requestId}`, {
-        body,
-        lease,
-        signal,
-      });
+      const response = await invoke(
+        rpc ? "/rpc" : `/transactions/${requestId}`,
+        {
+          body: rpc
+            ? {
+                jsonrpc: "2.0",
+                id: requestId,
+                method: "service.transaction",
+                params: { request_id: requestId, action: body },
+              }
+            : body,
+          lease,
+          signal,
+        },
+      );
+      if (
+        rpc &&
+        (response.id !== requestId ||
+          response.jsonrpc !== "2.0" ||
+          !response.result ||
+          typeof response.result !== "object" ||
+          Array.isArray(response.result))
+      )
+        throw new ServiceError(
+          "invalid_response",
+          "Invalid transaction response",
+        );
+      const result = rpc ? response.result : response;
       if (
         "dispatch" in result &&
         (result.replay ||
