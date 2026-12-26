@@ -24,7 +24,7 @@ const STEP_FIELDS: &[&str] = &[
     "started",
     "finished",
 ];
-fn step_metadata(value: &Value) -> Value {
+pub(crate) fn step_metadata(value: &Value) -> Value {
     let mut out = serde_json::Map::new();
     for key in STEP_FIELDS {
         out.insert((*key).into(), value[*key].clone());

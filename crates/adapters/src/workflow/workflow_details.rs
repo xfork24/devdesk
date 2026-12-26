@@ -116,8 +116,13 @@ pub(super) fn detail(
     query: &WorkflowDetailQuery,
 ) -> Result<Option<WorkflowDetailFacts>> {
     let _span = performance::Span::new("read_model.workflow_detail");
-    let conn = pool.read()?;
-    conn.execute_batch("BEGIN;").map_err(storage)?;
+    let conn = if let Some(id) = query.id.as_deref() {
+        pool.scoped_read(crate::resource_commits::owners::ReadScope::Tree(id))?
+    } else {
+        pool.read()?
+    };
+    conn.execute_batch("SAVEPOINT read_snapshot;")
+        .map_err(storage)?;
     if configuration_cache::revision(&conn)? > catalog.revision {
         return Err(err("catalog_refresh_required", "流程读取需要更新源目录"));
     }
@@ -127,7 +132,8 @@ pub(super) fn detail(
         conn.query_row("SELECT i.id FROM governance_records i WHERE i.type='workflow_instance' AND i.owner_project=?1 AND json_extract(i.data,'$.owner_id')=?2 AND (json_extract(i.data,'$.parent_execution_id') IS NULL OR EXISTS(SELECT 1 FROM governance_records v WHERE v.type='workflow_invocation' AND v.owner_project=?1 AND json_extract(v.data,'$.child_instance_id')=i.id AND json_extract(v.data,'$.member_identity')=?2)) ORDER BY i.rowid DESC LIMIT 1",params![project,query.owner_id],|r|r.get::<_,String>(0)).optional().map_err(storage)?
     };
     let Some(id) = id else {
-        conn.execute_batch("COMMIT;").map_err(storage)?;
+        conn.execute_batch("RELEASE read_snapshot;")
+            .map_err(storage)?;
         return Ok(None);
     };
     if query.view == WorkflowDetailView::Status {
@@ -165,7 +171,8 @@ pub(super) fn detail(
         }
         let mut result = status(&conn, catalog, project, &id, &focused)?;
         result.focus = focus;
-        conn.execute_batch("COMMIT;").map_err(storage)?;
+        conn.execute_batch("RELEASE read_snapshot;")
+            .map_err(storage)?;
         return Ok(Some(result));
     }
     let mut row = records(
@@ -315,7 +322,8 @@ pub(super) fn detail(
             r.get::<_, u64>(0)
         })
         .map_err(storage)?;
-    conn.execute_batch("COMMIT;").map_err(storage)?;
+    conn.execute_batch("RELEASE read_snapshot;")
+        .map_err(storage)?;
     drop(conn);
     let mut memo = Default::default();
     let plan_document = if query.view == WorkflowDetailView::History {
@@ -685,13 +693,15 @@ pub(super) fn task(
 ) -> Result<Option<Value>> {
     let _span = performance::Span::new("read_model.execution_task");
     let conn = pool.read()?;
-    conn.execute_batch("BEGIN;").map_err(storage)?;
+    conn.execute_batch("SAVEPOINT read_snapshot;")
+        .map_err(storage)?;
     if configuration_cache::revision(&conn)? > catalog.revision {
         return Err(err("catalog_refresh_required", "原任务读取需要更新源目录"));
     }
     let record=records(&conn,"type IN ('configured_execution_task','archived_configured_execution_task') AND definition_id=?1 AND owner_project=?2",&[&turn,&project])?.into_iter().next();
     let Some(record) = record else {
-        conn.execute_batch("COMMIT;").map_err(storage)?;
+        conn.execute_batch("RELEASE read_snapshot;")
+            .map_err(storage)?;
         return Ok(None);
     };
     let current_feature: Option<Value> = None;
@@ -714,7 +724,8 @@ pub(super) fn task(
     } else {
         None
     };
-    conn.execute_batch("COMMIT;").map_err(storage)?;
+    conn.execute_batch("RELEASE read_snapshot;")
+        .map_err(storage)?;
     drop(conn);
     let mut data = record.data;
     if let Some(facts) = facts {

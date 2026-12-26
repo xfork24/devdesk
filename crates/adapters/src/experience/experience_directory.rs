@@ -70,7 +70,8 @@ pub(super) fn source(
 ) -> Result<Option<ExperienceDirectorySource>> {
     let _span = performance::Span::new("read_model.experience_directory_source");
     let conn = pool.read()?;
-    conn.execute_batch("BEGIN;").map_err(storage)?;
+    conn.execute_batch("SAVEPOINT read_snapshot;")
+        .map_err(storage)?;
     let sql = format!(
         "SELECT id,revision,scope,content_hash,substr(name,1,128),{},(SELECT json_group_array(json(item)) FROM (SELECT {} AS item FROM json_each(r.data,'$.history') h ORDER BY json_extract(h.value,'$.captured_at') DESC,CAST(h.key AS INTEGER) DESC LIMIT 20)),coalesce(json_array_length(data,'$.history'),0),coalesce(json_type(data,'$.history'),'null') NOT IN ('array','null') FROM governance_records r WHERE type='experience' AND {OWNER} AND id=?2",
         metadata("r.data"),
@@ -125,6 +126,7 @@ pub(super) fn source(
             },
         )
         .transpose()?;
-    conn.execute_batch("COMMIT;").map_err(storage)?;
+    conn.execute_batch("RELEASE read_snapshot;")
+        .map_err(storage)?;
     Ok(result)
 }

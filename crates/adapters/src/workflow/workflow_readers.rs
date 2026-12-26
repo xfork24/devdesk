@@ -276,7 +276,8 @@ pub(super) fn read(
     } else {
         pool.read()?
     };
-    conn.execute_batch("BEGIN;").map_err(storage)?;
+    conn.execute_batch("SAVEPOINT read_snapshot;")
+        .map_err(storage)?;
     if configuration_cache::revision(&conn)? > catalog.revision {
         return Err(err("catalog_refresh_required", "流程读取需要更新源目录"));
     }
@@ -300,7 +301,8 @@ pub(super) fn read(
         WorkflowReadingView::Record => read_record(&conn, catalog, project, &owner, p)?,
         WorkflowReadingView::Contexts => contexts(&conn, catalog, project, &owner, p)?,
     };
-    conn.execute_batch("COMMIT;").map_err(storage)?;
+    conn.execute_batch("RELEASE read_snapshot;")
+        .map_err(storage)?;
     if let Some(snapshot) = pending
         && let Some(next) = snapshot.value
         && value["context"]["revision"]

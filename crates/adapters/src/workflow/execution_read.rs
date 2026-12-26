@@ -46,6 +46,17 @@ pub(super) fn workspace(
     query: &ExecutionWorkspaceQuery,
 ) -> Result<ExecutionWorkspace> {
     let _span = performance::Span::new("read_model.execution_workspace");
+    let conn = pool.scoped_read(crate::resource_commits::owners::ReadScope::Directory)?;
+    let tx = crate::connection_pool::read_transaction(&conn).map_err(storage)?;
+    let result = workspace_on(&tx, id, query)?;
+    tx.commit().map_err(storage)?;
+    Ok(result)
+}
+pub(super) fn workspace_on(
+    tx: &Connection,
+    id: &str,
+    query: &ExecutionWorkspaceQuery,
+) -> Result<ExecutionWorkspace> {
     require(
         query.limit > 0
             && query.limit <= 100
@@ -53,9 +64,7 @@ pub(super) fn workspace(
             && query.task_offset <= 1_000_000,
         "无效的执行分页",
     )?;
-    let conn = pool.read()?;
-    let tx = conn.unchecked_transaction().map_err(storage)?;
-    let current = project(&tx, id)?;
+    let current = project(tx, id)?;
     let total_features = 0;
     let features = Vec::new();
     let detail = None;
@@ -94,6 +103,21 @@ pub(super) fn workspace(
         }
     }
     drop(statement);
+    if crate::step_facts::indexed(tx)? {
+        for root in &mut workflow_roots {
+            if let Some(rev) = tx
+                .cached_row(
+                    "SELECT revision FROM owner_rollup WHERE instance=?",
+                    [&root.id],
+                    |r| r.get::<_, u64>(0),
+                )
+                .optional()
+                .map_err(storage)?
+            {
+                root.revision = rev;
+            }
+        }
+    }
     let cursor = tx
         .query_row("SELECT coalesce(max(id),0) FROM events", [], |row| {
             row.get(0)
@@ -106,7 +130,6 @@ pub(super) fn workspace(
             |row| row.get(0),
         )
         .map_err(storage)?;
-    tx.commit().map_err(storage)?;
     Ok(ExecutionWorkspace {
         kind: "execution_workspace",
         project_id: id.into(),

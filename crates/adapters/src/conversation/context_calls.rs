@@ -25,7 +25,8 @@ pub(super) fn facts(
     id: &str,
 ) -> Result<ContextCallFacts> {
     let conn = pool.read()?;
-    conn.execute_batch("BEGIN;").map_err(storage)?;
+    conn.execute_batch("SAVEPOINT read_snapshot;")
+        .map_err(storage)?;
     if configuration_cache::revision(&conn)? > catalog.revision {
         return Err(err("catalog_refresh_required", "上下文调用需要新的源目录"));
     }
@@ -81,7 +82,8 @@ pub(super) fn facts(
         })
         .collect::<Vec<_>>();
     guards.extend(authority.versions);
-    conn.execute_batch("COMMIT;").map_err(storage)?;
+    conn.execute_batch("RELEASE read_snapshot;")
+        .map_err(storage)?;
     drop(conn);
     let session: Session =
         serde_json::from_value(source_views::restore(&catalog.state, &raw_session)?)

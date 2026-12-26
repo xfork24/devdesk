@@ -34,3 +34,18 @@ BEGIN
    AND json_array(json_extract(OLD.data,path||'.status')) IS NOT json_array(json_extract(NEW.data,path||'.status'))
  ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'workflow capacity epoch exhausted') END;
 END;
+
+-- A native transaction first folds the latest execution rows into its
+-- structural baseline. Readers need only the rows newer than that baseline.
+CREATE TABLE owner_step_index(instance TEXT NOT NULL,ordinal INTEGER NOT NULL,revision INTEGER NOT NULL,body JSON NOT NULL,PRIMARY KEY(instance,ordinal)) WITHOUT ROWID;
+CREATE TABLE owner_merge(instance TEXT PRIMARY KEY) WITHOUT ROWID;
+CREATE TABLE owner_rollup(instance TEXT PRIMARY KEY,revision INTEGER NOT NULL,counts JSON NOT NULL);
+CREATE TRIGGER invalidate_rollup AFTER UPDATE OF data ON governance_records WHEN NEW.type='workflow_instance' AND NOT EXISTS(SELECT 1 FROM owner_merge WHERE instance=NEW.id) BEGIN
+ DELETE FROM owner_rollup WHERE instance=NEW.id;
+END;
+-- Purge records the unlink set in the transaction that removes the
+-- authoritative identities. It remains retryable across power loss.
+CREATE TABLE owner_retired(kind TEXT NOT NULL,id TEXT NOT NULL,PRIMARY KEY(kind,id)) WITHOUT ROWID;
+CREATE TRIGGER retire_material AFTER DELETE ON contexts BEGIN
+ INSERT OR IGNORE INTO owner_retired VALUES('context',OLD.id);
+END;

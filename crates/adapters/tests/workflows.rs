@@ -289,7 +289,7 @@ fn current_databases_exclude_retired_permission_storage_and_conversion_indexes()
             if std::env::var_os("DEVDESK_SQLITE_OWNER_WAL").as_deref()
                 == Some(std::ffi::OsStr::new("1"))
             {
-                67
+                68
             } else {
                 66
             },

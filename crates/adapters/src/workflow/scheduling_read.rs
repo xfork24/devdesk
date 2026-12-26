@@ -175,7 +175,7 @@ pub(super) fn hints_at(
     memo: &StepFactsMemo,
 ) -> Result<SchedulingHints> {
     let _span = performance::Span::new("read_model.scheduling_hints");
-    let tx = conn.unchecked_transaction().map_err(storage)?;
+    let tx = crate::connection_pool::read_transaction(conn).map_err(storage)?;
     let live = tx
         .query_row(
             "SELECT NOT EXISTS(SELECT 1 FROM projects WHERE execution_mode!='live')",

@@ -1781,6 +1781,9 @@ impl SqliteStore {
         if let Some((previous, plan)) = old {
             require(previous == fingerprint, "永久删除请求与原确认不一致")?;
             tx.commit().map_err(storage)?;
+            if let Some(owners) = self.connection.owners() {
+                owners.retire(&conn)?;
+            }
             drop(conn);
             drop(publication);
             if plan != "true" {
@@ -1805,6 +1808,15 @@ impl SqliteStore {
         {
             plan["feature_pack"] = json!(owner);
         }
+        if self.connection.owners().is_some() {
+            let workflows = plan["workflows"].to_string();
+            tx.execute("INSERT OR IGNORE INTO owner_retired SELECT 'workflow',value FROM json_each(?) WHERE type='text'",[&workflows]).map_err(storage)?;
+            tx.execute(
+                "DELETE FROM owner_rollup WHERE instance IN (SELECT value FROM json_each(?))",
+                [&workflows],
+            )
+            .map_err(storage)?;
+        }
         for owner in strings(&plan["owners"]).filter(|owner| by_root || *owner != id) {
             tx.execute(
                 "INSERT OR IGNORE INTO operations(id,fingerprint,result) VALUES(?1,'','true')",
@@ -1825,6 +1837,9 @@ impl SqliteStore {
         tx.execute("INSERT INTO events(id,target,kind,detail,time) VALUES(?1,?2,'domain.work.purged','{}',?3)",
             params![cursor + 1, project, time]).map_err(storage)?;
         tx.commit().map_err(storage)?;
+        if let Some(owners) = self.connection.owners() {
+            owners.retire(&conn)?;
+        }
         drop(conn);
         drop(publication);
         self.changes.notify();

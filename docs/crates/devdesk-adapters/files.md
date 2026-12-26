@@ -149,9 +149,11 @@
 | [src/storage/resource_commits/owners/mod.rs](../../../crates/adapters/src/storage/resource_commits/owners/mod.rs) | Project-scoped redo journals for independently writable resources. The durable order is a project checkpoint followed by unapplied owner commands in cursor order. Never advance a checkpoint past a reservation. |
 | [src/storage/resource_commits/owners/projection.rs](../../../crates/adapters/src/storage/resource_commits/owners/projection.rs) | `install`、`apply` |
 | [src/storage/resource_commits/owners/projection.sql](../../../crates/adapters/src/storage/resource_commits/owners/projection.sql) | src/storage/resource_commits/owners/projection.sql |
+| [src/storage/resource_commits/owners/publisher.rs](../../../crates/adapters/src/storage/resource_commits/owners/publisher.rs) | At most one ready item per project. The worker owns no owner lease, waits for no missing reservation, and yields after each small prefix. |
 | [src/storage/resource_commits/owners/route.rs](../../../crates/adapters/src/storage/resource_commits/owners/route.rs) | `Owner`、`file`、`route` |
 | [src/storage/resource_commits/owners/rows.rs](../../../crates/adapters/src/storage/resource_commits/owners/rows.rs) | Owner-local rows. Structural commands use the project checkpoint and invalidate a local generation by advancing the native record revision. |
 | [src/storage/resource_commits/owners/schema.sql](../../../crates/adapters/src/storage/resource_commits/owners/schema.sql) | src/storage/resource_commits/owners/schema.sql |
+| [src/storage/resource_commits/owners/snapshot.rs](../../../crates/adapters/src/storage/resource_commits/owners/snapshot.rs) | An immutable prefix of the redo log over one pinned SQLite read snapshot. All shadow tables live in TEMP and are rolled back with the reader lease. No other connection sees them. The underlying database is opened read-only. |
 | [src/storage/resource_commits/owners/tests.rs](../../../crates/adapters/src/storage/resource_commits/owners/tests.rs) | `Pause`、`pause`、`fixture` |
 | [src/storage/resource_commits/read.rs](../../../crates/adapters/src/storage/resource_commits/read.rs) | `read`、`read_uncached`、`read_on` |
 | [src/storage/resource_commits/read_revision.rs](../../../crates/adapters/src/storage/resource_commits/read_revision.rs) | `revision_projection`、`snapshot`、`current_revision` |

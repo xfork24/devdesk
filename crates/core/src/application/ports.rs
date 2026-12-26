@@ -901,6 +901,10 @@ pub trait ResourceCommitStore: Send + Sync {
         self.observe_query(stage)
     }
     fn snapshot(&self) -> Result<ProjectState>;
+    /// A scheduling invalidation token. Never a client resume position.
+    fn scheduling_revision(&self) -> Result<u64> {
+        self.event_cursor()
+    }
     fn event_cursor(&self) -> Result<u64> {
         Ok(self.snapshot()?.events.last().map_or(0, |event| event.id))
     }

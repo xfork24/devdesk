@@ -109,7 +109,8 @@ pub(super) fn read(
     p: &Value,
 ) -> Result<Value> {
     let conn = pool.read()?;
-    conn.execute_batch("BEGIN;").map_err(storage)?;
+    conn.execute_batch("SAVEPOINT read_snapshot;")
+        .map_err(storage)?;
     if configuration_cache::revision(&conn)? > catalog.revision {
         return Err(err("catalog_refresh_required", "项目读取需要当前源目录"));
     }
@@ -212,7 +213,8 @@ pub(super) fn read(
                     r.get::<_, u64>(0)
                 })
                 .map_err(storage)?;
-            conn.execute_batch("COMMIT;").map_err(storage)?;
+            conn.execute_batch("RELEASE read_snapshot;")
+                .map_err(storage)?;
             drop(conn);
             let value = if let Some(turn) = task {
                 let mut row = raw;
@@ -359,7 +361,8 @@ pub(super) fn read(
             json!({"kind":kind,"records":rows,"total":total,"offset":offset,"next_offset":more.then_some(offset+limit),"snapshot_digest":digest,"complete":!more})
         }
     };
-    conn.execute_batch("COMMIT;").map_err(storage)?;
+    conn.execute_batch("RELEASE read_snapshot;")
+        .map_err(storage)?;
     Ok(result)
 }
 

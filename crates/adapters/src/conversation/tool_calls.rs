@@ -105,7 +105,7 @@ pub(super) fn facts(
 ) -> Result<ToolCallFacts> {
     let _span = performance::Span::new("tool_calls.facts");
     let conn = pool.read()?;
-    let tx = conn.unchecked_transaction().map_err(storage)?;
+    let tx = crate::connection_pool::read_transaction(&conn).map_err(storage)?;
     let mut rows = resource_commits::read_on(&tx, &[ResourceKey::new("governance", id)])?;
     let row = rows.remove(0);
     let raw = ConfigurationRecord::from_storage(
@@ -271,7 +271,7 @@ pub(super) fn workflow(
     project: &str,
 ) -> Result<WorkflowToolFacts> {
     let conn = pool.read()?;
-    let tx = conn.unchecked_transaction().map_err(storage)?;
+    let tx = crate::connection_pool::read_transaction(&conn).map_err(storage)?;
     let facts = workflow_on(&tx, authority, project)?;
     tx.commit().map_err(storage)?;
     Ok(facts)

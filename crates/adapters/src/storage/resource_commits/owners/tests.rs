@@ -19,7 +19,7 @@ fn fixture(dir: &Path, id: &str) -> Arc<SqliteStore> {
     drop(lock);
     let store = Arc::new(SqliteStore::open_project(dir, id).unwrap());
     for name in ["a", "b"] {
-        let data = json!({"project_id":id,"owner_id":"same","root_instance_id":name,"status":"running","paused":false,"cancel_requested":false,"workflow_ref":"flow:1","control_version":1,"active_plan_revision_id":"plan","plan":{"workflow_ref":"flow:1"},"steps":[{"id":name,"workflow_instance_id":name,"step":"first","node_id":"first","status":"running","outputs":{}},{"id":format!("next-{name}"),"workflow_instance_id":name,"step":"second","node_id":"second","status":"waiting","outputs":{}}]});
+        let data = json!({"project_id":id,"owner_id":"same","root_instance_id":name,"status":"running","paused":false,"cancel_requested":false,"workflow_ref":"flow:1","control_version":1,"active_plan_revision_id":"plan","plan":{"workflow_ref":"flow:1","document":{"steps":[{"key":"first","stage":"st"},{"key":"second","stage":"st"}],"stages":[{"key":"st","name":"stage"}]}},"steps":[{"id":name,"workflow_instance_id":name,"step":"first","node_id":"first","status":"running","outputs":{}},{"id":format!("next-{name}"),"workflow_instance_id":name,"step":"second","node_id":"second","status":"waiting","outputs":{}}]});
         let record = ConfigurationRecord {
             id: name.into(),
             r#type: "workflow_instance".into(),
@@ -175,6 +175,13 @@ fn crash_replays_only_the_committed_tail_and_missing_files_fail_closed() {
     const KEY: &str = "DEVDESK_TEST_OWNER_EXIT";
     if let Some(path) = std::env::var_os(KEY) {
         let store = fixture(Path::new(&path), PROJECT);
+        let _paused = store
+            .connection
+            .owners()
+            .unwrap()
+            .publication
+            .lock()
+            .unwrap();
         verify(&store, &edit("durable", "a"));
         verify(&store, &step("advance", "b"));
         std::process::exit(42);
@@ -375,7 +382,32 @@ fn scoped_queries_do_not_drain_unrelated_commits_or_skip_membership() {
         1,
         json!({"id":"c","revision":2,"content":"edited","owner_id":PROJECT}),
     );
-    verify(&store, &p);
+    let receipt = verify(&store, &p);
+    assert_eq!(
+        store
+            .operational_read("query.tool_calls", &json!({"project_id":PROJECT}))
+            .unwrap()["total"],
+        0
+    );
+    let page = store
+        .operational_read(
+            "query.history",
+            &json!({"event_id":receipt,"view":"summary"}),
+        )
+        .unwrap();
+    assert_eq!(page["total"], 1);
+    assert_eq!(page["events"][0]["id"], receipt);
+    let combined = store
+        .operational_read(
+            "query.history",
+            &json!({"target":"c","include_tool_calls":true,"limit":1}),
+        )
+        .unwrap();
+    assert_eq!(combined["records"][0]["event"]["id"], receipt);
+    let workspace = store
+        .workspace_reading(&json!({"project_id":PROJECT}))
+        .unwrap();
+    assert_eq!(workspace["summary"]["running"], 1);
     assert_eq!(store.catalog_revision().unwrap(), frozen);
     assert_eq!(store.project_metadata().unwrap().id, PROJECT);
     assert_eq!(
@@ -394,7 +426,25 @@ fn scoped_queries_do_not_drain_unrelated_commits_or_skip_membership() {
             .is_err()
     );
     block.execute_batch("ROLLBACK").unwrap();
-    store.event_cursor().unwrap();
+    store.connection.checkpoint().unwrap();
+    assert_eq!(
+        store
+            .operational_read(
+                "query.history",
+                &json!({"event_id":receipt,"view":"summary"})
+            )
+            .unwrap(),
+        page
+    );
+    assert_eq!(
+        store
+            .operational_read(
+                "query.history",
+                &json!({"target":"c","include_tool_calls":true,"limit":1})
+            )
+            .unwrap(),
+        combined
+    );
     assert_eq!(
         store
             .workflow_reading(WorkflowReadingView::Contexts, &params)
@@ -455,4 +505,194 @@ fn compatibility_patch_checks_every_sibling_and_advances_only_changed_epochs() {
     tx.rollback().unwrap();
     drop(conn);
     assert_eq!(snapshot(), [3, 2, 2, 1]);
+}
+
+#[test]
+fn ordered_tail_waits_for_the_hole_but_history_and_continuous_writes_do_not() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = fixture(temp.path(), PROJECT);
+    let before = store.event_cursor().unwrap();
+    let generation = store.scheduling_revision().unwrap();
+    let (started, ready) = mpsc::channel();
+    let (release, stopped) = mpsc::channel();
+    let owners = store.connection.owners().unwrap();
+    *owners.pause.lock().unwrap() = Some(Pause("reserved".into(), started, stopped));
+    let handle = std::thread::spawn({
+        let store = store.clone();
+        move || verify(&store, &step("reserved", "a"))
+    });
+    ready.recv_timeout(Duration::from_secs(5)).unwrap();
+    let first = step("first", "b");
+    let cursor = verify(&store, &first);
+    let second = command(
+        "second",
+        ResourceKey::new("workflow_step", json!(["b", "next-b"]).to_string()),
+        1,
+        json!({"id":"next-b","workflow_instance_id":"b","step":"second","node_id":"second","status":"running","outputs":{}}),
+    );
+    verify(&store, &second);
+    let first_edit = edit("e2", "a");
+    let original = verify(&store, &first_edit);
+    for rev in 3..=134 {
+        let p = command(
+            &format!("e{rev}"),
+            ResourceKey::new("context", "a"),
+            rev - 1,
+            json!({"id":"a","owner_id":"same","content":format!("rev{rev}"),"revision":rev}),
+        );
+        assert!(store.submit_changes(&p).unwrap().applied);
+    }
+    assert_eq!(
+        store.submit_changes(&first_edit).unwrap().receipt.cursor,
+        original
+    );
+    assert_eq!(
+        store.submit_changes(&edit("stale", "a")).unwrap_err().code,
+        "revision_conflict"
+    );
+    assert_eq!(store.event_cursor().unwrap(), before);
+    assert_ne!(store.scheduling_revision().unwrap(), generation);
+    assert!(store.events_after(before, 100).unwrap().is_empty());
+    assert!(store.event_hints_after(before, 100).unwrap().is_empty());
+    let read = store.connection.history_read().unwrap();
+    let history = store_changes::events_after(&read, before, 100).unwrap();
+    assert!(history.iter().any(|e| e.id == cursor));
+    let snapshot = store.connection.read().unwrap();
+    let key = ResourceKey::new("governance", "b");
+    let record = value(&snapshot, &key).unwrap().unwrap();
+    assert_eq!(record["revision"], 3);
+    assert_eq!(record["data"]["steps"][1]["status"], "running");
+    assert_eq!(
+        current_revision(&snapshot, &ResourceKey::new("context", "a")).unwrap(),
+        134
+    );
+    let local = owners.database(&Owner::Workflow("b".into())).unwrap();
+    assert_eq!(
+        local
+            .read()
+            .unwrap()
+            .query_row(
+                "SELECT sum(n) FROM step_counts WHERE status IN ('completed','running')",
+                [],
+                |r| r.get::<_, u64>(0)
+            )
+            .unwrap(),
+        2
+    );
+    release.send(()).unwrap();
+    assert!(handle.join().unwrap() < cursor);
+    owners.flush(&store.connection).unwrap();
+    assert_eq!(value(&snapshot, &key).unwrap().unwrap(), record);
+    assert_eq!(
+        store_changes::events_after(&read, before, 100)
+            .unwrap()
+            .len(),
+        history.len()
+    );
+    drop(snapshot);
+    drop(read);
+    let db = store.connection.raw_read().unwrap();
+    assert_eq!(
+        db.query_row(
+            "SELECT revision FROM governance_records WHERE id='b'",
+            [],
+            |r| r.get::<_, u64>(0)
+        )
+        .unwrap(),
+        1
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM owner_step_index WHERE instance='b'",
+            [],
+            |r| r.get::<_, u64>(0)
+        )
+        .unwrap(),
+        2
+    );
+    drop(db);
+    let events = store.events_after(before, 100).unwrap();
+    assert!(events.windows(2).all(|e| e[0].id < e[1].id));
+    assert_eq!(events.iter().filter(|e| e.id == cursor).count(), 1);
+    assert_eq!(
+        value(&store.connection.read().unwrap(), &key)
+            .unwrap()
+            .unwrap(),
+        record
+    );
+    store.connection.checkpoint().unwrap();
+    assert_eq!(
+        value(&store.connection.raw_read().unwrap(), &key)
+            .unwrap()
+            .unwrap(),
+        record
+    );
+}
+
+#[test]
+fn retired_owner_is_cleaned_before_recovery_without_touching_siblings() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = fixture(temp.path(), PROJECT);
+    verify(&store, &edit("old-a", "a"));
+    let last = verify(&store, &edit("kept-b", "b"));
+    let root = store.root.join("owners-v1");
+    let a = Owner::Material("a".into()).file();
+    let b = Owner::Material("b".into()).file();
+    {
+        let c = store.connection.lock().unwrap();
+        c.execute("DELETE FROM contexts WHERE id='a'", []).unwrap();
+    }
+    drop(store);
+    assert!(root.join(format!("{a}.registered")).exists());
+    for _ in 0..2 {
+        let reopened = SqliteStore::open_project(temp.path(), PROJECT).unwrap();
+        assert!(!root.join(format!("{a}.registered")).exists());
+        assert!(!root.join(format!("{a}.sqlite3")).exists());
+        assert!(root.join(format!("{b}.sqlite3")).exists());
+        assert_eq!(
+            reopened
+                .submit_changes(&edit("kept-b", "b"))
+                .unwrap()
+                .receipt
+                .cursor,
+            last
+        );
+        assert_eq!(reopened.event_cursor().unwrap(), last);
+    }
+}
+
+#[test]
+fn two_roots_contribute_once_and_the_rollup_matches_display_rows() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = fixture(temp.path(), PROJECT);
+    let owners = store.connection.owners().unwrap();
+    let _paused = owners.publication.lock().unwrap();
+    let counts = || {
+        let c = store.connection.scoped_read(ReadScope::Directory).unwrap();
+        execution_read::activity_counts(&c, PROJECT, store.connection.step_facts()).unwrap()
+    };
+    assert_eq!(counts(), (1, 0, 0));
+    verify(&store, &step("one", "a"));
+    assert_eq!(counts(), (1, 0, 0));
+    let mut next = step("two", "b");
+    next.changes[0].value["status"] = json!("waiting_confirmation");
+    verify(&store, &next);
+    assert_eq!(counts(), (0, 1, 0));
+    let progress = store.workflow_progress("a", 0).unwrap();
+    assert_eq!(progress.counts.completed, 1);
+    assert_eq!(progress.stages[0].counts.completed, 1);
+    drop(_paused);
+    store.connection.checkpoint().unwrap();
+    assert_eq!(counts(), (0, 1, 0));
+    store
+        .connection
+        .lock()
+        .unwrap()
+        .execute("DELETE FROM owner_rollup", [])
+        .unwrap();
+    assert_eq!(counts(), (0, 1, 0));
+    assert_eq!(
+        json!(store.workflow_progress("a", 0).unwrap()),
+        json!(progress)
+    );
 }

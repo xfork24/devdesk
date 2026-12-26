@@ -76,18 +76,31 @@ impl ResourceCommitStore for SqliteStore {
     ) -> Box<dyn ports::QueryObservation> {
         performance::observe_native(call_id, stage)
     }
+    fn scheduling_revision(&self) -> Result<u64> {
+        let Some(owners) = self.connection.owners() else {
+            return self.event_cursor();
+        };
+        let generation = owners.generation()?;
+        Ok(store_changes::cursor(&*self.connection.raw_read()?)?.wrapping_add(generation))
+    }
     fn event_cursor(&self) -> Result<u64> {
-        store_changes::cursor(&*self.connection.read()?)
+        let prefix = self
+            .connection
+            .owners()
+            .map(|o| o.prefix())
+            .transpose()?
+            .unwrap_or(0);
+        Ok(prefix.max(store_changes::cursor(&*self.connection.raw_read()?)?))
     }
     fn event_hints_after(
         &self,
         cursor: u64,
         limit: usize,
     ) -> Result<Vec<devdesk_core::read_models::TailEvent>> {
-        store_changes::tail(&*self.connection.read()?, cursor, limit)
+        store_changes::tail(&*self.connection.tail_read(cursor, limit)?, cursor, limit)
     }
     fn events_after(&self, cursor: u64, limit: usize) -> Result<Vec<Event>> {
-        store_changes::events_after(&*self.connection.read()?, cursor, limit)
+        store_changes::events_after(&*self.connection.tail_read(cursor, limit)?, cursor, limit)
     }
     fn subscribe_changes(&self, listener: std::sync::Weak<dyn Fn() + Send + Sync>) {
         self.changes.subscribe(listener);
@@ -102,9 +115,11 @@ impl ResourceCommitStore for SqliteStore {
         let waiting = performance::Span::new("project.connection_wait");
         let conn = self.connection.read()?;
         drop(waiting);
-        conn.execute_batch("BEGIN;").map_err(storage)?;
+        conn.execute_batch("SAVEPOINT read_snapshot;")
+            .map_err(storage)?;
         let state = self.load_cached(&conn)?;
-        conn.execute_batch("COMMIT;").map_err(storage)?;
+        conn.execute_batch("RELEASE read_snapshot;")
+            .map_err(storage)?;
         Ok(state)
     }
     #[cfg(feature = "test-fixtures")]

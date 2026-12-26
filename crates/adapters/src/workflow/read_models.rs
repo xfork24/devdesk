@@ -71,8 +71,11 @@ pub(super) fn orchestration(
     request: &ControllerQuery,
 ) -> Result<OrchestrationSummary> {
     let _span = performance::Span::new("read_model.orchestration");
-    let conn = pool.read()?;
-    conn.execute_batch("BEGIN;").map_err(storage)?;
+    // Controllers, messages, calls and pending approvals are native facts.
+    // Step decisions are distinct from workflow_pending_decision.
+    let conn = pool.raw_read()?;
+    conn.execute_batch("SAVEPOINT read_snapshot;")
+        .map_err(storage)?;
     let (selector, id) = match &request.selector {
         ControllerSelector::Id(id) => ("id", id),
         ControllerSelector::Root(id) => ("json_extract(data,'$.root_instance_id')", id),
@@ -212,7 +215,8 @@ pub(super) fn orchestration(
         }
         result.decisions = rows.into_iter().map(|row| row.1).collect();
     }
-    conn.execute_batch("COMMIT;").map_err(storage)?;
+    conn.execute_batch("RELEASE read_snapshot;")
+        .map_err(storage)?;
     Ok(result)
 }
 
@@ -224,7 +228,8 @@ pub(super) fn orchestration_history(
 ) -> Result<Value> {
     let _span = performance::Span::new("read_model.orchestration_history");
     let conn = pool.read()?;
-    conn.execute_batch("BEGIN;").map_err(storage)?;
+    conn.execute_batch("SAVEPOINT read_snapshot;")
+        .map_err(storage)?;
     let found: bool = conn
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM governance_records
@@ -281,7 +286,8 @@ pub(super) fn orchestration_history(
     let next = more.then(|| rows.last().map(|r| r.0)).flatten();
     let records: Vec<_> = rows.into_iter().map(|r| r.1).collect();
     drop(query);
-    conn.execute_batch("COMMIT;").map_err(storage)?;
+    conn.execute_batch("RELEASE read_snapshot;")
+        .map_err(storage)?;
     Ok(json!({"records":records, "next_decision_before":next}))
 }
 
@@ -310,8 +316,9 @@ pub(super) fn driver(
     id: &str,
 ) -> Result<WorkflowDriverSummary> {
     let _span = performance::Span::new("read_model.driver");
-    let conn = pool.read()?;
-    conn.execute_batch("BEGIN;").map_err(storage)?;
+    let conn = pool.scoped_read(crate::resource_commits::owners::ReadScope::Tree(id))?;
+    conn.execute_batch("SAVEPOINT read_snapshot;")
+        .map_err(storage)?;
     let (revision,root):(u64,String)=conn.query_row("SELECT revision,coalesce(json_extract(data,'$.root_instance_id'),id) FROM governance_records WHERE id=?1 AND type='workflow_instance' AND owner_project=?2",params![id,project],|row|Ok((row.get(0)?,row.get(1)?))).optional().map_err(storage)?.ok_or_else(||err("not_found","工作流不属于本次请求的项目"))?;
     let mut driver=conn.query_row("SELECT id,substr(name,1,128),revision,json_extract(data,'$.mode'),json_extract(data,'$.epoch'),substr(coalesce(json_extract(data,'$.reason.message'),json_extract(data,'$.reason'),''),1,256),length(coalesce(json_extract(data,'$.reason.message'),json_extract(data,'$.reason'),''))>256 FROM governance_records WHERE type='workflow_driver' AND definition_id=?1 AND owner_project=?2 ORDER BY rowid DESC LIMIT 1",params![root,project],|row|Ok(RuntimeSummary {id:row.get(0)?,name:row.get(1)?,revision:row.get(2)?,data:DriverState {mode:row.get(3)?,epoch:row.get(4)?,reason:row.get(5)?,reason_truncated:row.get(6)?}})).optional().map_err(storage)?;
     let mut waiting = {
@@ -361,7 +368,8 @@ pub(super) fn driver(
         .map_err(storage)?;
     let waiting_more = trim_page(&mut waiting, 20);
     let cursor = cursor(&conn)?;
-    conn.execute_batch("COMMIT;").map_err(storage)?;
+    conn.execute_batch("RELEASE read_snapshot;")
+        .map_err(storage)?;
     Ok(WorkflowDriverSummary {
         project_id: project.into(),
         cursor,
@@ -400,7 +408,8 @@ pub(super) fn decision_context(
 ) -> Result<DecisionContext> {
     let _span = performance::Span::new("read_model.decision_context");
     let conn = pool.read()?;
-    conn.execute_batch("BEGIN;").map_err(storage)?;
+    conn.execute_batch("SAVEPOINT read_snapshot;")
+        .map_err(storage)?;
     let header = |id: &str| -> Result<(String, Option<String>, String, u64)> {
         conn.query_row(
             "SELECT json_extract(data,'$.active_plan_revision_id'),json_extract(data,'$.parent_execution_id'),coalesce(json_extract(data,'$.root_instance_id'),id),coalesce(json_extract(data,'$.control_version'),0) FROM governance_records WHERE id=?1 AND type='workflow_instance' AND owner_project=?2 AND coalesce(json_extract(data,'$.project_id'),?2)=?2",
@@ -445,7 +454,8 @@ pub(super) fn decision_context(
         ancestor_instance_ids.push(id.clone());
         parent = next;
     }
-    conn.execute_batch("COMMIT;").map_err(storage)?;
+    conn.execute_batch("RELEASE read_snapshot;")
+        .map_err(storage)?;
     Ok(DecisionContext {
         active_plan_revision_id,
         control_version,
@@ -461,8 +471,9 @@ pub(super) fn management(
     child_offset: u64,
 ) -> Result<WorkflowManagementSummary> {
     let _span = performance::Span::new("read_model.workflow_management");
-    let conn = pool.read()?;
-    conn.execute_batch("BEGIN;").map_err(storage)?;
+    let conn = pool.scoped_read(crate::resource_commits::owners::ReadScope::Tree(id))?;
+    conn.execute_batch("SAVEPOINT read_snapshot;")
+        .map_err(storage)?;
     let record=conn.query_row(
         "SELECT id,substr(name,1,128),revision,json_extract(data,'$.owner_id'),coalesce(json_extract(data,'$.root_instance_id'),id),json_extract(data,'$.parent_execution_id'),json_extract(data,'$.workflow_ref'),json_extract(data,'$.active_plan_revision_id'),coalesce(json_extract(data,'$.control_version'),0),json_extract(data,'$.status'),coalesce(json_extract(data,'$.paused'),0),coalesce(json_extract(data,'$.cancel_requested'),0),json_extract(data,'$.plan.standard_ref'),json_extract(data,'$.plan.harness_permission_ref'),CASE WHEN length(coalesce(json_extract(data,'$.role_agent_bindings'),'{}'))<=8192 THEN coalesce(json_extract(data,'$.role_agent_bindings'),'{}') ELSE '{}' END,length(coalesce(json_extract(data,'$.role_agent_bindings'),'{}'))>8192 FROM governance_records WHERE id=?1 AND type='workflow_instance' AND owner_project=?2 AND coalesce(json_extract(data,'$.project_id'),?3)=?3",
         params![id,project,project],|row| {
@@ -523,7 +534,8 @@ pub(super) fn management(
         )
         .map_err(storage)?;
     let cursor = cursor(&conn)?;
-    conn.execute_batch("COMMIT;").map_err(storage)?;
+    conn.execute_batch("RELEASE read_snapshot;")
+        .map_err(storage)?;
     Ok(WorkflowManagementSummary {
         project_id: project.into(),
         cursor,
@@ -556,15 +568,35 @@ pub(super) fn progress(
     stage_offset: u64,
 ) -> Result<WorkflowProgress> {
     let _span = performance::Span::new("read_model.workflow_progress");
-    let conn = pool.instance_read(id)?;
-    conn.execute_batch("BEGIN;").map_err(storage)?;
-    let record=conn.query_row(
+    let conn = pool.scoped_read(crate::resource_commits::owners::ReadScope::Progress(id))?;
+    conn.execute_batch("SAVEPOINT read_snapshot;")
+        .map_err(storage)?;
+    let mut record=conn.query_row(
         "SELECT id,substr(name,1,128),revision,json_extract(data,'$.owner_id'),coalesce(json_extract(data,'$.root_instance_id'),id),json_extract(data,'$.status'),coalesce(json_extract(data,'$.paused'),0),coalesce(json_extract(data,'$.cancel_requested'),0) FROM governance_records WHERE id=?1 AND type='workflow_instance' AND owner_project=?2 AND coalesce(json_extract(data,'$.project_id'),?2)=?2",
         params![id,project],|row|Ok(RuntimeSummary {id:row.get(0)?,name:row.get(1)?,revision:row.get(2)?,data:WorkflowProgressState {owner_id:row.get(3)?,root_instance_id:row.get(4)?,status:row.get(5)?,paused:row.get(6)?,cancel_requested:row.get(7)?}})
     ).optional().map_err(storage)?.ok_or_else(||err("not_found","工作流不属于本次请求的项目"))?;
-    let counts=conn.query_row(
+    let rollup = if pool.owners().is_some() {
+        conn.cached_row("SELECT revision,counts FROM owner_rollup WHERE instance=?1 AND EXISTS(SELECT 1 FROM workflow_display_headers h WHERE h.instance_id=?1 AND h.record->>'$.data.project_id'=?2)",params![id,project],|r|Ok((r.get::<_,u64>(0)?,r.get::<_,String>(1)?))).optional().map_err(storage)?
+    } else {
+        None
+    };
+    let mut groups = None;
+    if let Some((revision, raw)) = rollup {
+        record.revision = revision;
+        let v: Value = serde_json::from_str(&raw).map_err(storage)?;
+        // Output records carry an independent skipped marker. In that case
+        // the original joins are required, even if the execution is unchanged.
+        if v["outputs"] == 0 {
+            groups = Some(v["groups"].to_string());
+        }
+    }
+    let counts = if let Some(groups) = &groups {
+        conn.cached_row("SELECT sum(n),sum(n*(s='completed'))+0,sum(n*(s='running'))+0,sum(n*(s IN ('waiting_input','waiting_confirmation','awaiting_acceptance')))+0,sum(n*(s IN ('failed','needs_reconciliation')))+0,sum(n*(s='skipped'))+0 FROM (SELECT value->>1 s,value->>3 n FROM json_each(?))",[groups],|r|step_counts(r,0)).map_err(storage)?
+    } else {
+        conn.query_row(
         "SELECT count(*),coalesce(sum(json_extract(s.data,'$.status')='completed' AND coalesce(json_extract(o.data,'$.value.skipped'),0)=0),0),coalesce(sum(json_extract(s.data,'$.status')='running'),0),coalesce(sum(json_extract(s.data,'$.status') IN ('waiting_input','waiting_confirmation','awaiting_acceptance')),0),coalesce(sum(json_extract(s.data,'$.status') IN ('failed','needs_reconciliation')),0),coalesce(sum(json_extract(s.data,'$.status')='skipped' OR (json_extract(s.data,'$.status')='completed' AND json_extract(o.data,'$.value.skipped')=1)),0) FROM workflow_display_steps s LEFT JOIN governance_records o ON o.id=json_extract(s.data,'$.outputs.result') AND o.owner_project=?2 AND o.type='workflow_output' AND json_extract(o.data,'$.execution_id')=s.execution_id WHERE s.instance_id=?1 AND EXISTS(SELECT 1 FROM workflow_display_headers h WHERE h.instance_id=s.instance_id AND json_extract(h.record,'$.data.project_id')=?2)",params![id,project],|row|step_counts(row,0)
-    ).map_err(storage)?;
+    ).map_err(storage)?
+    };
     // The packed plan names its exact immutable workflow source. Never compile
     // it, follow today's head/default, or reconstruct unrelated engineering rows.
     let source_exists:bool=conn.query_row(
@@ -574,7 +606,26 @@ pub(super) fn progress(
         source_exists,
         "冻结工作流源缺失，不能以当前默认替换阶段进度",
     )?;
-    let mut stages = {
+    let mut stages = if let Some(groups) = groups {
+        let mut q=conn.prepare_cached(
+        "WITH labels AS (SELECT s.key pos,s.value->>'$.key' stage,substr(s.value->>'$.name',1,128) name
+          FROM workflow_display_headers h LEFT JOIN source_definitions w ON w.type='workflow' AND w.reference=coalesce(h.record->>'$.data.plan.workflow_ref',h.record->>'$.data.workflow_ref'),
+          json_each(coalesce(h.record->'$.data.plan.document',w.data),'$.stages') s WHERE h.instance_id=?1),
+        totals AS (SELECT value->>0 stage,value->>1 s,value->>3 n FROM json_each(?2))
+        SELECT l.stage,l.name,coalesce(sum(n),0),coalesce(sum(n*(s='completed')),0),coalesce(sum(n*(s='running')),0),
+        coalesce(sum(n*(s IN ('waiting_input','waiting_confirmation','awaiting_acceptance'))),0),coalesce(sum(n*(s IN ('failed','needs_reconciliation'))),0),coalesce(sum(n*(s='skipped')),0)
+        FROM labels l LEFT JOIN totals t ON l.stage=t.stage GROUP BY l.pos ORDER BY l.pos LIMIT 21 OFFSET ?3").map_err(storage)?;
+        q.query_map(params![id, groups, stage_offset], |r| {
+            Ok(WorkflowStageProgress {
+                key: r.get(0)?,
+                name: r.get(1)?,
+                counts: step_counts(r, 2)?,
+            })
+        })
+        .map_err(storage)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(storage)?
+    } else {
         let mut statement=conn.prepare_cached(
             "WITH instance AS MATERIALIZED (SELECT h.instance_id,coalesce(json_extract(h.record,'$.data.plan.document'),w.data) AS document FROM workflow_display_headers h LEFT JOIN source_definitions w ON w.type='workflow' AND w.reference=coalesce(json_extract(h.record,'$.data.plan.workflow_ref'),json_extract(h.record,'$.data.workflow_ref')) WHERE h.instance_id=?1 AND json_extract(h.record,'$.data.project_id')=?2), definitions AS MATERIALIZED (SELECT json_extract(d.value,'$.key') AS step,json_extract(d.value,'$.stage') AS stage FROM instance,json_each(instance.document,'$.steps') d), labels AS MATERIALIZED (SELECT s.key AS position,json_extract(s.value,'$.key') AS stage,substr(json_extract(s.value,'$.name'),1,128) AS name FROM instance,json_each(instance.document,'$.stages') s), progress AS MATERIALIZED (SELECT d.stage,count(*) AS total,sum(json_extract(e.data,'$.status')='completed' AND coalesce(json_extract(o.data,'$.value.skipped'),0)=0) AS completed,sum(json_extract(e.data,'$.status')='running') AS running,sum(json_extract(e.data,'$.status') IN ('waiting_input','waiting_confirmation','awaiting_acceptance')) AS waiting,sum(json_extract(e.data,'$.status') IN ('failed','needs_reconciliation')) AS failed,sum(json_extract(e.data,'$.status')='skipped' OR (json_extract(e.data,'$.status')='completed' AND coalesce(json_extract(o.data,'$.value.skipped'),0)=1)) AS skipped FROM instance JOIN workflow_display_steps e ON e.instance_id=instance.instance_id LEFT JOIN governance_records o ON o.id=json_extract(e.data,'$.outputs.result') AND o.owner_project=?2 AND o.type='workflow_output' AND json_extract(o.data,'$.execution_id')=e.execution_id JOIN definitions d ON d.step=json_extract(e.data,'$.step') GROUP BY d.stage) SELECT l.stage,l.name,coalesce(p.total,0),coalesce(p.completed,0),coalesce(p.running,0),coalesce(p.waiting,0),coalesce(p.failed,0),coalesce(p.skipped,0) FROM labels l LEFT JOIN progress p ON p.stage=l.stage ORDER BY l.position LIMIT 21 OFFSET ?3"
         ).map_err(storage)?;
@@ -604,6 +655,7 @@ pub(super) fn progress(
         serde_json::to_vec(&result).map_err(storage)?.len() <= 64 * 1024,
         "阶段进度摘要超过 64 KiB",
     )?;
-    conn.execute_batch("COMMIT;").map_err(storage)?;
+    conn.execute_batch("RELEASE read_snapshot;")
+        .map_err(storage)?;
     Ok(result)
 }

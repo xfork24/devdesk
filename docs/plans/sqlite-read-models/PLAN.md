@@ -1,6 +1,6 @@
 # SQLite 并发改进计划 · 对象提交、查询与项目汇总
 
-2026-12-26 · 待评审，未实施。设计基线为 main 的 `6aede4cb`。承接[写隔离实施边界](../project-write-contention/EXECUTION.md)、[两轮压测复盘](../project-write-contention/PERFORMANCE.md)和[原隔离设计](../project-write-contention/SQLITE-ISOLATION.md)。此文统一安排下一轮工作，保留原计划与报告作为历史依据。
+2026-12-26 · 原始评审稿，执行状态见[实施边界](EXECUTION.md)。设计基线为 main 的 `6aede4cb`。承接[写隔离实施边界](../project-write-contention/EXECUTION.md)、[两轮压测复盘](../project-write-contention/PERFORMANCE.md)和[原隔离设计](../project-write-contention/SQLITE-ISOLATION.md)。此文统一安排下一轮工作，保留原计划与报告作为历史依据。
 
 ## 1. 要解决的问题与实施顺序
 

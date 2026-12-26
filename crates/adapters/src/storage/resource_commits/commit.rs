@@ -9,7 +9,7 @@ pub(super) fn commit_once(
     compact_versions: bool,
     dependencies: &[(usize, Option<std::collections::BTreeSet<String>>)],
     mut timing: Option<&mut performance::TransactionTiming>,
-    position: Option<u64>,
+    delivery: Option<&owners::Entry>,
 ) -> Result<(CommitReceipt, bool)> {
     if let Some(receipt) = replay_on(conn, &prepared.command_id, &prepared.fingerprint)? {
         return Ok((receipt, false));
@@ -29,8 +29,13 @@ pub(super) fn commit_once(
         {
             return Ok((receipt, false));
         }
-        verify_read_set(&transaction, &prepared.read_set)?;
-        let runtime_events = workflow_events::capture(&transaction, prepared)?;
+        let position = delivery.map(owners::Entry::cursor);
+        let runtime_events = if delivery.is_none() {
+            verify_read_set(&transaction, &prepared.read_set)?;
+            Some(workflow_events::capture(&transaction, prepared)?)
+        } else {
+            None
+        };
         let mut versions = Vec::with_capacity(prepared.changes.len());
         let apply = performance::Span::new("resource.apply_writes");
         for (change, write) in prepared.changes.iter().zip(writes) {
@@ -162,13 +167,12 @@ pub(super) fn commit_once(
                         .map_err(sqlite_error)?;
                 }
                 if let Some(instance) = &write.instance {
-                    if position.is_some() && change.resource.kind=="workflow_step"
-                        && transaction.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='owner_step_patch')",[],|r|r.get::<_,bool>(0)).map_err(storage)? {
-                        owners::projection::apply(&transaction,instance,write)?;
-                    }else{
+                    if let Some(e) = delivery {
+                        e.publish_step(&transaction, &change.resource, expected)?;
+                    } else {
                         write_instance(&transaction, instance, write)?;
                     }
-                } else {
+                } else if delivery.is_none() || change.resource.kind != "event_entry" {
                     transaction
                         .prepare_cached(&write.sql)
                         .map_err(sqlite_error)?
@@ -212,8 +216,14 @@ pub(super) fn commit_once(
         let span = performance::Span::new("resource.workflow_projection");
         workflow_projection::commit(&transaction, prepared)?;
         drop(span);
-        workflow_events::append(&transaction, prepared, runtime_events)?;
-        let encoded_versions = store_changes::encode_versions(&versions, compact_versions)?;
+        if let Some(events) = runtime_events {
+            workflow_events::append(&transaction, prepared, events)?;
+        }
+        if let Some(e) = delivery {
+            e.publish_events(&transaction)?;
+        }
+        let encoded_versions =
+            store_changes::encode_versions(&versions, compact_versions && delivery.is_none())?;
         for change in &prepared.changes {
             if change.resource.kind == "source_head" {
                 let actual = value(&transaction, &change.resource)?;
@@ -405,14 +415,7 @@ pub(crate) fn commit(
                 std::thread::sleep(backoff);
                 technical_spent += backoff;
             }
-            result => {
-                if matches!(result, Ok((_, true)))
-                    && let Some(owners) = pool.owners()
-                {
-                    owners.provision(prepared);
-                }
-                return result;
-            }
+            result => return result,
         }
     }
     unreachable!("bounded transaction retry")

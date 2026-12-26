@@ -605,7 +605,13 @@ def run(args):
                 process=subprocess.run(['ps','-p',str(server.pid),'-o','%cpu=,rss=,time='],capture_output=True,text=True)
                 fields=process.stdout.split()
                 generator=subprocess.run(['ps','-p',str(os.getpid()),'-o','%cpu=,rss=,time='],capture_output=True,text=True).stdout.split()
-                wal=[f.stat().st_size for f in dataset.rglob('*-wal') if f.exists()]
+                wal=[]
+                for f in dataset.rglob('*-wal'):
+                    try:
+                        wal.append(f.stat().st_size)
+                    except FileNotFoundError:
+                        # Closing an idle owner can remove its WAL during a sample.
+                        pass
                 sample={'time':time.monotonic(),'host_ps':fields,'generator_ps':generator,'max_wal_bytes':max(wal,default=0),'total_wal_bytes':sum(wal)}
                 if len(samples)%5==0:
                     try: sample['committed_work']=committed_work()
@@ -698,11 +704,14 @@ def run(args):
                     context=fixture['contexts'][n]
                     return 'context.update',{'project_id':context['project_id'],'command_id':command_id or str(uuid.uuid4()),'target':context['id'],'expected_revision':revision,'payload':{'content':f'Burst cycle {cycle}, client {n}'}}
                 for cycle in range(args.burst_cycles):
-                    requests=[('query.workflow_progress',fixture['roots'][n%len(fixture['roots'])]) for n in range(args.clients)]
-                    reads,read_ms=group(f'burst-read-{cycle}',requests)
-                    writes,write_ms=group(f'burst-write-{cycle}',[write_request(n,versions[n]) for n in range(args.clients)])
-                    for n,result in enumerate(writes):
-                        if result:versions[n]+=1
+                    reads,writes=[],[]
+                    read_ms=write_ms=None
+                    if not args.pure_competition:
+                        requests=[('query.workflow_progress',fixture['roots'][n%len(fixture['roots'])]) for n in range(args.clients)]
+                        reads,read_ms=group(f'burst-read-{cycle}',requests)
+                        writes,write_ms=group(f'burst-write-{cycle}',[write_request(n,versions[n]) for n in range(args.clients)])
+                        for n,result in enumerate(writes):
+                            if result:versions[n]+=1
                     # One original resource version, distinct commands: exactly
                     # one succeeds. Replay the winning command byte for byte.
                     competing=[write_request(0,versions[0]) for _ in range(args.clients)]
@@ -715,10 +724,11 @@ def run(args):
                         replay_ok=replay==outcomes[winner]
                     result={'cycle':cycle,'clients':args.clients,'reads_completed':sum(r is not None for r in reads),'writes_completed':sum(r is not None for r in writes),'compete_winners':len(winners),'replay_identical':replay_ok,'read_group_ms':read_ms,'write_group_ms':write_ms,'compete_group_ms':compete_ms}
                     burst_results.append(result)
-                    if result['reads_completed']!=args.clients or result['writes_completed']!=args.clients or len(winners)!=1 or not replay_ok:failures.append({'burst_correctness':result})
+                    offered=0 if args.pure_competition else args.clients
+                    if result['reads_completed']!=offered or result['writes_completed']!=offered or len(winners)!=1 or not replay_ok:failures.append({'burst_correctness':result})
                     # Read all independent revisions after each round: an HTTP
                     # success or replay cannot hide a lost/duplicate update.
-                    for n,context in enumerate(fixture['contexts'][:args.clients]):
+                    for n,context in enumerate(fixture['contexts'][:1 if args.pure_competition else args.clients]):
                         detail=rpc('query.workflow_contexts',{'project_id':context['project_id'],'owner_id':context.get('owner_id',context['project_id']),'context_id':context['id']},'burst-verify',n)
                         if not detail or detail.get('context',{}).get('revision')!=versions[n]:failures.append({'burst_read_back':cycle,'client':n,'expected_revision':versions[n]})
             if time.monotonic()-start<args.seconds:time.sleep(args.seconds-(time.monotonic()-start))
@@ -797,7 +807,7 @@ def run(args):
         summary={'local_only':True,'formal_p6':False,'workload':'W1 test ports, real HTTP/core/SQLite/scheduler','clients':args.clients,'seconds':args.seconds,'scale':args.scale,'projects':args.projects,'read_rps':args.read_rps,'write_rps':args.write_rps,'scheduled':scheduled_count,'workflow_advances':advances,'failure_count':len(failures),'failures':failures,'host_rss_peak_kib':max((int(s['host_ps'][1]) for s in samples if len(s['host_ps'])>1),default=0),'max_wal_bytes':max((s['max_wal_bytes'] for s in samples),default=0),'identity':{'binary_sha256':hashlib.sha256(binary.read_bytes()).hexdigest(),'dataset':str(dataset)}}
         summary['local_only'] = not bool(args.exchange)
         summary['load_origin'] = args.load_origin
-        summary['arrival_mode']='synchronized_burst' if args.burst_cycles else 'browser_actions' if args.browser else 'open_arrival'
+        summary['arrival_mode']='competition_only' if args.pure_competition else 'synchronized_burst' if args.burst_cycles else 'browser_actions' if args.browser else 'open_arrival'
         summary['write_targets_by_project']={project:sum(c['project_id']==project for c in fixture['contexts'][:args.clients])for project in fixture['projects']}
         summary['read_requests_by_project']={project:sum(r.get('project_id')==project for r in rows if r['label']=='read')for project in fixture['projects']}
         if args.burst_cycles:summary['read_rps']=summary['write_rps']=None
@@ -853,7 +863,7 @@ def run(args):
         if args.browser and (output/'browser-windows.json').exists():
             summary['browser_windows']=json.loads((output/'browser-windows.json').read_text())
         if args.burst_cycles and not args.browser:
-            summary['burst']={'cycles':args.burst_cycles,'rounds':burst_results,'read_group':stats([r['read_group_ms'] for r in burst_results]),'write_group':stats([r['write_group_ms'] for r in burst_results]),'compete_group':stats([r['compete_group_ms'] for r in burst_results]),'expected_revision_conflicts':sum(bool(r.get('expected_error')) for r in rows)}
+            summary['burst']={'cycles':args.burst_cycles,'rounds':burst_results,'read_group':None if args.pure_competition else stats([r['read_group_ms'] for r in burst_results]),'write_group':None if args.pure_competition else stats([r['write_group_ms'] for r in burst_results]),'compete_group':stats([r['compete_group_ms'] for r in burst_results]),'expected_revision_conflicts':sum(bool(r.get('expected_error')) for r in rows)}
         (output/'summary.json').write_text(json.dumps(summary,indent=2))
         print(json.dumps(summary,indent=2))
         if failures: raise RuntimeError('Joint load has failures; retained all samples')
@@ -904,6 +914,7 @@ if __name__=='__main__':
     parser.add_argument('--sse-reconnect',action='store_true',help='Ten disconnect/resume/state-read cycles per selected subscriber; use a 120s or longer load')
     parser.add_argument('--sse-configuration',action='store_true',help='Subscribe to the catalog clock as the Web application does')
     parser.add_argument('--reconnecting-clients',type=int,help='Number of subscribers to reconnect; defaults to all')
+    parser.add_argument('--pure-competition', action='store_true', help='Only race one revision, replay the winner and check the target. No preceding read or write group.')
     parser.add_argument('--burst-cycles',type=int,default=0,help='Separate synchronized read, independent write, same-version competition and exact replay rounds')
     parser.add_argument('--renew',action='store_true',help='Replenish only the deterministic Rust fixture before its finite control roots drain')
     parser.add_argument('--real-runtime',action='store_true',help='Actual Git/Docker with the production Host after private fixture preparation')
@@ -917,6 +928,8 @@ if __name__=='__main__':
     if args.reconnecting_clients is not None and (not args.sse_reconnect or not 1<=args.reconnecting_clients<=args.clients): parser.error('Select between 1 and the total client count when reconnecting')
     if args.steps < 2: parser.error('A fixture workflow has at least two steps')
     if args.real_runtime and args.renew: parser.error('Renewal is limited to the W1 deterministic fixture')
+    if args.pure_competition and (not args.burst_cycles or args.browser):
+        parser.error('Pure competition requires a protocol burst')
     if args.burst_cycles and (args.clients!=100 or not 1<=args.burst_cycles<=30 or (args.browser and args.seconds<args.burst_cycles*10)): parser.error('Burst scene requires 100 clients and 1..30 cycles with at least ten seconds per browser cycle')
     if not 0 <= args.startup_ready_seconds <= 900: parser.error('Readiness wait must be between 0 and 900 seconds')
     if not 10<=args.seconds<=3600 or args.read_rps<0 or args.write_rps<0 or (args.clients and (args.read_rps==0 or args.write_rps==0)): parser.error('Invalid duration/rate')

@@ -476,6 +476,15 @@ fn owner_file_capacity() {
             .value
             .unwrap();
         let mut keys = vec![];
+        let (send, recv) = std::sync::mpsc::sync_channel::<String>(16);
+        let warmer = std::env::var_os("DEVDESK_MATRIX_PREPARE").map(|_| {
+            let store = store.clone();
+            std::thread::spawn(move || {
+                for id in recv {
+                    store.warm_fixture_workflow(&id).unwrap();
+                }
+            })
+        });
         let setup_start = Instant::now();
         for n in 0..count {
             let mut record = ConfigurationRecord::from_storage(template.clone()).unwrap();
@@ -500,11 +509,15 @@ fn owner_file_capacity() {
                     }],
                 ))
                 .unwrap();
+            if warmer.is_some() {
+                let _ = send.try_send(record.id.clone());
+            }
             keys.push(ResourceKey::new(
                 "workflow_step",
                 json!([record.id, format!("a-{n}")]).to_string(),
             ));
         }
+        drop(send);
         let setup_ms = setup_start.elapsed().as_secs_f64() * 1000.;
         let mut rounds = vec![];
         for round in 0..4 {
@@ -542,6 +555,7 @@ fn owner_file_capacity() {
             let start = Instant::now();
             store.event_cursor().unwrap();
             let drain = start.elapsed().as_secs_f64() * 1000.;
+            let visible = Instant::now();
             assert!(
                 store
                     .read_resources(&keys)
@@ -549,6 +563,10 @@ fn owner_file_capacity() {
                     .iter()
                     .all(|s| s.revision == round + 2)
             );
+            let visible_ms = visible.elapsed().as_secs_f64() * 1000.;
+            let catchup = Instant::now();
+            store.publish_fixture_index().unwrap();
+            let catchup_ms = catchup.elapsed().as_secs_f64() * 1000.;
             let mut main = 0;
             let mut wal = 0;
             let mut files = 0;
@@ -569,7 +587,10 @@ fn owner_file_capacity() {
                     }
                 }
             }
-            rounds.push(json!({"cold":round==0,"group_ms":group,"checkpoint_ms":drain,"p95_ms":times[(count*95).div_ceil(100)-1],"p99_ms":times[(count*99).div_ceil(100)-1],"databases":files,"db_bytes":main,"wal_bytes":wal}));
+            rounds.push(json!({"cold":round==0,"group_ms":group,"checkpoint_ms":drain,"visible_ms":visible_ms,"catchup_ms":catchup_ms,"p95_ms":times[(count*95).div_ceil(100)-1],"p99_ms":times[(count*99).div_ceil(100)-1],"databases":files,"db_bytes":main,"wal_bytes":wal}));
+        }
+        if let Some(handle) = warmer {
+            handle.join().unwrap();
         }
         drop(store);
         let start = Instant::now();

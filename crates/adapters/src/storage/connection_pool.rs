@@ -1,5 +1,5 @@
 //! Bounded connection ownership. Pool mutexes never cover SQL or application work.
-use crate::resource_commits::owners::Owners;
+use crate::resource_commits::owners::{Owners, ReadScope};
 use crate::{feature_cache::ReaderIdentity, host_tuning::active, performance, storage};
 use devdesk_domain::{Result, err};
 use rusqlite::{Connection, OpenFlags};
@@ -106,6 +106,7 @@ impl ManagedConnection {
 
     fn open_until(path: &Path, flags: OpenFlags, deadline: Instant) -> Result<Self> {
         let _span = performance::Span::new("sqlite.connection_budget_wait");
+        let waiting = performance::Span::new("sqlite.permit");
         let permit = loop {
             if Instant::now() >= deadline {
                 return Err(err("storage_busy", "数据库连接预算已用尽"));
@@ -113,11 +114,18 @@ impl ManagedConnection {
             if let Some(permit) = Permit::acquire() {
                 break permit;
             }
-            evict_idle();
+            {
+                let _span = performance::Span::new("sqlite.evict_idle");
+                evict_idle();
+            }
             std::thread::sleep(Duration::from_millis(1));
         };
         // Reserve before opening: initialization and standalone readers also count.
+        drop(waiting);
+        let opening = performance::Span::new("sqlite.open");
         let connection = Connection::open_with_flags(path, flags).map_err(storage)?;
+        drop(opening);
+        let _configure = performance::Span::new("sqlite.configure");
         connection.set_prepared_statement_cache_capacity(active().statement_cache);
         connection
             .execute_batch("PRAGMA foreign_keys=ON;")
@@ -372,7 +380,8 @@ impl ConnectionPool {
     }
     pub fn checkpoint(&self) -> Result<()> {
         if let Some(owners) = self.owners() {
-            owners.flush(self)?
+            owners.flush(self)?;
+            crate::resource_commits::owners::projection::compact(self)?
         }
         Ok(())
     }
@@ -392,14 +401,25 @@ impl ConnectionPool {
         Ok(lease)
     }
     pub fn read(&self) -> Result<PooledConnection<'_>> {
-        self.checkpoint()?;
-        self.raw_read()
+        self.scoped_read(ReadScope::All)
     }
     pub fn instance_read(&self, id: &str) -> Result<PooledConnection<'_>> {
-        if let Some(owners) = self.owners() {
-            owners.flush_instance(self, id)?
+        self.scoped_read(ReadScope::Instance(id))
+    }
+    pub fn history_read(&self) -> Result<PooledConnection<'_>> {
+        self.scoped_read(ReadScope::History)
+    }
+    pub fn tail_read(&self, cursor: u64, limit: usize) -> Result<PooledConnection<'_>> {
+        self.scoped_read(ReadScope::Tail(cursor, limit.clamp(1, 100)))
+    }
+    pub fn scoped_read(&self, scope: ReadScope<'_>) -> Result<PooledConnection<'_>> {
+        let conn = self.raw_read()?;
+        if let Some(owners) = self.owners()
+            && conn.feature_reader.is_none()
+        {
+            owners.snapshot(&conn, scope)?;
         }
-        self.raw_read()
+        Ok(conn)
     }
     pub fn raw_read(&self) -> Result<PooledConnection<'_>> {
         let mut conn = self.checkout(true)?;
@@ -542,7 +562,11 @@ impl ConnectionPool {
         } else {
             &self.0.submitters
         };
-        let connection = if let Some(conn) = lane.reserve(deadline)? {
+        let reserved = {
+            let _span = performance::Span::new("sqlite.queue");
+            lane.reserve(deadline)?
+        };
+        let connection = if let Some(conn) = reserved {
             conn
         } else {
             let flags = if read_only {
@@ -862,4 +886,32 @@ mod tests {
             assert!(OPEN.load(Ordering::Acquire) <= active().host_connections);
         }
     }
+}
+
+// Some readers already pin a project snapshot while preparing their
+// transaction-local views. A nested reader must not commit that snapshot.
+pub(crate) struct ReadTransaction<'a>(&'a Connection, Option<rusqlite::Transaction<'a>>);
+impl Deref for ReadTransaction<'_> {
+    type Target = Connection;
+    fn deref(&self) -> &Connection {
+        self.0
+    }
+}
+impl ReadTransaction<'_> {
+    pub fn commit(self) -> rusqlite::Result<()> {
+        if let Some(transaction) = self.1 {
+            transaction.commit()?
+        }
+        Ok(())
+    }
+}
+pub(crate) fn read_transaction(c: &Connection) -> rusqlite::Result<ReadTransaction<'_>> {
+    Ok(ReadTransaction(
+        c,
+        if c.is_autocommit() {
+            Some(c.unchecked_transaction()?)
+        } else {
+            None
+        },
+    ))
 }
