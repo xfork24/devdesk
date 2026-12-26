@@ -1224,9 +1224,19 @@ fn managed_zip_is_pinned_not_copied_and_survives_archive_and_restart() {
             .install_material(&engine, &pin, "untrusted")
             .is_err()
     );
+    let untrusted_review = packages.review(&bytes).unwrap();
     packages.add_trusted_key("test", "sample", &public).unwrap();
     let review = packages.review(&bytes).unwrap();
-    // The approved review digest is no longer compared with the actual review.
+    let stale = untrusted_review["review_digest"].as_str().unwrap();
+    assert_ne!(stale, review["review_digest"]);
+    for error in [
+        packages.install_material(&engine, &pin, stale).unwrap_err(),
+        packages
+            .install_with_options(&bytes, Some(stale), false)
+            .unwrap_err(),
+    ] {
+        assert_eq!(error.code, "domain_review_mismatch");
+    }
     for _ in 0..2 {
         packages
             .install_material(&engine, &pin, review["review_digest"].as_str().unwrap())

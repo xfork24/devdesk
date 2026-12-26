@@ -568,7 +568,7 @@ impl DomainPackages {
     fn install_archive(
         &self,
         bytes: &[u8],
-        _approved_review_digest: Option<&str>,
+        approved_review_digest: Option<&str>,
         require_trusted_signature: bool,
         managed: Option<ArchiveLocation>,
     ) -> Result<Value> {
@@ -582,6 +582,14 @@ impl DomainPackages {
             release_trust::ReleaseTrust::require_trusted(
                 review["signature"]["status"].as_str().unwrap_or("unsigned"),
             )?;
+        }
+        if let Some(expected) = approved_review_digest
+            && review["review_digest"].as_str() != Some(expected)
+        {
+            return Err(err(
+                "domain_review_mismatch",
+                "领域包权限审阅摘要与已确认摘要不符，请重新审阅包内容和信任状态",
+            ));
         }
         let (location, inline) = if let Some(location) = managed {
             (location, &[][..])
