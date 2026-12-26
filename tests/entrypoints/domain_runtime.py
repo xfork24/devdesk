@@ -5,7 +5,6 @@ import contextlib
 import hashlib
 import json
 import os
-from pathlib import Path
 import secrets
 import socket
 import subprocess
@@ -14,6 +13,7 @@ import tempfile
 import time
 import urllib.request
 import uuid
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -144,12 +144,12 @@ def infrastructure(root, controls=None):
                 )
                 yield (
                     name,
-                    dict(
-                        database=f"postgresql://postgres:{secret}@127.0.0.1:{pg}/postgres",
-                        bucket=f"http://{ep}/runtime",
-                        access=name,
-                        secret=secret,
-                    ),
+                    {
+                        "database": f"postgresql://postgres:{secret}@127.0.0.1:{pg}/postgres",
+                        "bucket": f"http://{ep}/runtime",
+                        "access": name,
+                        "secret": secret,
+                    },
                 )
             finally:
                 server.terminate()
@@ -230,13 +230,18 @@ def main():
                 cmd.extend(["--report", args.report])
             subprocess.run(cmd, check=True)
         return
+    if args.suite == "K":
+        from runtime_cutover import exercise
+
+        exercise(args)
+        return
     if args.suite == "H":
         from runtime_webhook import exercise
 
         exercise(args)
         return
     if args.suite in ("D", "Q"):
-        from runtime_inspection_cluster import begin, resume, SERVICE
+        from runtime_inspection_cluster import SERVICE, begin, resume
         from runtime_pool import Pool, stop
 
         if not args.report:

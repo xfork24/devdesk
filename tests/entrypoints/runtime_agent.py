@@ -289,7 +289,11 @@ def exercise(pool, name):
         request_id=other,
         command_id=uuid.uuid4().hex,
     )
-    undo = dict(request_id=other, command_id=uuid.uuid4().hex, digest=plan["digest"])
+    undo = {
+        "request_id": other,
+        "command_id": uuid.uuid4().hex,
+        "digest": plan["digest"],
+    }
     denied(pool, "agent.rollback", "worker", "denied", **undo)
     inverse = pool.rpc("agent.rollback", "compensator", **undo)
     pool.start("control")

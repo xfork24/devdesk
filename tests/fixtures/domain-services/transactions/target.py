@@ -40,9 +40,13 @@ def apply(db, payload):
             # Deliberately no dedup by order: a newly minted operation key
             # really will cause a second charge and must fail the oracle.
         else:
-            if amount > db.execute(
-                "select coalesce(sum(delta),0) from payments where owner=?", (order,)
-            ).fetchone()[0]:
+            if (
+                amount
+                > db.execute(
+                    "select coalesce(sum(delta),0) from payments where owner=?",
+                    (order,),
+                ).fetchone()[0]
+            ):
                 raise ValueError("excess_refund")
             amount = -amount
         db.execute("insert into payments values (?, ?)", (order, amount))

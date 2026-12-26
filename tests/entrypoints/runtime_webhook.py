@@ -17,14 +17,27 @@ from runtime_pool import Pool
 
 def test_host():
     run = subprocess.run(
-        ["cargo", "test", "--locked", "-p", "devdesk-host", "--no-run",
-         "--message-format=json-render-diagnostics"],
-        cwd=ROOT, text=True, stdout=subprocess.PIPE, check=True,
+        [
+            "cargo",
+            "test",
+            "--locked",
+            "-p",
+            "devdesk-host",
+            "--no-run",
+            "--message-format=json-render-diagnostics",
+        ],
+        cwd=ROOT,
+        text=True,
+        stdout=subprocess.PIPE,
+        check=True,
     )
     for line in run.stdout.splitlines():
         item = json.loads(line)
-        if (item.get("executable") and item["profile"]["test"]
-                and item["target"]["name"] == "devdesk-host"):
+        if (
+            item.get("executable")
+            and item["profile"]["test"]
+            and item["target"]["name"] == "devdesk-host"
+        ):
             return item["executable"]
     raise AssertionError("missing host test executable")
 
@@ -47,26 +60,47 @@ def exercise(args):
             self.send_response(503 if len(received) == 1 else 204)
             self.end_headers()
 
-    with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Handler) as server:
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        HTTPServer(("127.0.0.1", 0), Handler) as server,
+    ):
         root = Path(tmp)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             with infrastructure(root) as (_, cfg), Pool(root, cfg, args) as pool:
                 target = f"http://receiver.example.test:{server.server_port}/outbox"
                 for first in (True, False):
-                    pool.path.write_text(json.dumps(dict(
-                        pool.cfg, bootstrap=first, transaction_only=True,
-                        webhook=dict(url=target, secret=secret),
-                    )))
+                    pool.path.write_text(
+                        json.dumps(
+                            dict(
+                                pool.cfg,
+                                bootstrap=first,
+                                transaction_only=True,
+                                webhook={"url": target, "secret": secret},
+                            )
+                        )
+                    )
                     subprocess.run(
-                        [exe, "--exact", "cluster::webhook::local_delivery_replica", "--ignored"],
-                        cwd=root, env={**os.environ, "DEVDESK_CLUSTER_CONFIG": str(pool.path)},
-                        check=True, timeout=30,
+                        [
+                            exe,
+                            "--exact",
+                            "cluster::webhook::local_delivery_replica",
+                            "--ignored",
+                        ],
+                        cwd=root,
+                        env={**os.environ, "DEVDESK_CLUSTER_CONFIG": str(pool.path)},
+                        check=True,
+                        timeout=30,
                     )
         finally:
             server.shutdown()
     assert len(received) == 2 and received[0] == received[1]
-    result = dict(posts=len(received), unique=len(set(received)), signed=True,
-                  delivery=json.loads(received[0])["id"], sha256=hashlib.sha256(received[0]).hexdigest())
+    result = {
+        "posts": len(received),
+        "unique": len(set(received)),
+        "signed": True,
+        "delivery": json.loads(received[0])["id"],
+        "sha256": hashlib.sha256(received[0]).hexdigest(),
+    }
     (args.out / "webhook.json").write_text(json.dumps(result))
     print(result)

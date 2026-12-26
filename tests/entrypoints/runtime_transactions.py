@@ -19,7 +19,9 @@ def target(db, key, payload=None, kill_at=""):
         command["payload"] = payload
     with subprocess.Popen(
         [sys.executable, FIXTURE / "target.py", db, kill_at],
-        text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        text=True,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
     ) as child:
         try:
             child.stdin.write(json.dumps(command) + "\n")
@@ -43,7 +45,9 @@ def target(db, key, payload=None, kill_at=""):
 def balances(path):
     with sqlite3.connect(path) as db:
         return {
-            "transfers": db.execute("select delta from payments order by rowid").fetchall(),
+            "transfers": db.execute(
+                "select delta from payments order by rowid"
+            ).fetchall(),
             "holds": db.execute("select owner from holds").fetchall(),
             "arrivals": db.execute("select count(*) from arrivals").fetchone()[0],
             "effects": db.execute("select count(*) from inbox").fetchone()[0],
@@ -70,7 +74,9 @@ def baseline(db, mutant=False):
     assert target(db, "P9")["status"] == "unknown"
     target(db, "P9", payment, "committed")
     assert target(db, "P9")["payload"] == payment
-    assert target(db, "P9", dict(payment, amount=999))["reason"] == "idempotency_conflict"
+    assert (
+        target(db, "P9", dict(payment, amount=999))["reason"] == "idempotency_conflict"
+    )
     with ThreadPoolExecutor(4) as pool:
         replies = list(pool.map(lambda _: target(db, "P9", payment), range(4)))
     assert replies == [target(db, "P9")] * 4

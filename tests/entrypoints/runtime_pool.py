@@ -1,6 +1,5 @@
 """Independent Control and Runtime processes and HTTP assertions, isolated credentials."""
 
-from contextlib import ExitStack
 import base64
 import hashlib
 import json
@@ -11,6 +10,7 @@ import sys
 import urllib.error
 import urllib.request
 import uuid
+from contextlib import ExitStack
 
 from domain_runtime import ROOT, port, until
 
@@ -57,7 +57,7 @@ class Pool(ExitStack):
                 "approver",
             )
         }
-        self.scope = dict(project_id="test", service=service, version=1)
+        self.scope = {"project_id": "test", "service": service, "version": 1}
         self.cfg = dict(
             cfg,
             **self.scope,
@@ -65,7 +65,7 @@ class Pool(ExitStack):
             tenant="demo",
             generation=uuid.uuid4().hex,
             lease_ms=3000,
-            tokens={t: dict(principal=r, role=r) for r, t in self.tokens.items()},
+            tokens={t: {"principal": r, "role": r} for r, t in self.tokens.items()},
         )
         if service == "intake-register.register":
             package = root / "intake.zip"
@@ -133,7 +133,7 @@ class Pool(ExitStack):
             self.url,
             self.tokens[role],
             "/rpc",
-            dict(method="service." + method, params=dict(self.scope, **params)),
+            {"method": "service." + method, "params": dict(self.scope, **params)},
         )["result"]
 
     def wait(self, rid, status):
@@ -157,11 +157,11 @@ class Pool(ExitStack):
 def handoff(pool):
     control = pool.start("control")
     a = pool.start("runtime")
-    args = dict(
-        input={"title": "handoff"},
-        request_key=uuid.uuid4().hex,
-        interaction_mode="interactive",
-    )
+    args = {
+        "input": {"title": "handoff"},
+        "request_key": uuid.uuid4().hex,
+        "interaction_mode": "interactive",
+    }
     receipt = pool.rpc("submit", **args)
     rid = receipt["request_id"]
     assert pool.rpc("submit", **args) == receipt
@@ -176,14 +176,14 @@ def handoff(pool):
     pool.start("control")
     stop(control)
     pool.start("runtime")
-    cmd = dict(
-        request_id=rid,
-        command_id=uuid.uuid4().hex,
-        interaction_id=q["interaction_id"],
-        revision=q["revision"],
-        answer={},
-        action="confirm",
-    )
+    cmd = {
+        "request_id": rid,
+        "command_id": uuid.uuid4().hex,
+        "interaction_id": q["interaction_id"],
+        "revision": q["revision"],
+        "answer": {},
+        "action": "confirm",
+    }
     ack = pool.rpc("respond", "reviewer", **cmd)
     assert pool.wait(rid, "completed")["result"] == {
         "confirmed": True,
@@ -196,24 +196,24 @@ def handoff(pool):
     assert len(pool.archive(rid)["events"]) == len(events)
     rid2 = pool.rpc("submit", **dict(args, request_key=uuid.uuid4().hex))["request_id"]
     pool.wait(rid2, "waiting_interaction")
-    req = dict(request_id=rid2, command_id=uuid.uuid4().hex)
+    req = {"request_id": rid2, "command_id": uuid.uuid4().hex}
     assert pool.rpc("cancel", **req) == pool.rpc("cancel", **req)
     assert pool.rpc("get", request_id=rid2)["status"] == "cancelled"
     original = pool.url
     pool.start("control")
-    revoke = dict(
-        principal="reviewer",
-        role="reviewer",
-        expected_epoch=1,
-        command_id=uuid.uuid4().hex,
-    )
+    revoke = {
+        "principal": "reviewer",
+        "role": "reviewer",
+        "expected_epoch": 1,
+        "command_id": uuid.uuid4().hex,
+    }
 
     def apply():
         return post(
             pool.url,
             pool.tokens["admin"],
             "/rpc",
-            dict(method="service.access.revoke", params=dict(pool.scope, **revoke)),
+            {"method": "service.access.revoke", "params": dict(pool.scope, **revoke)},
         )["result"]
 
     applied = apply()

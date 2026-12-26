@@ -105,7 +105,7 @@ class Scene:
 
     def send(self, role, key):
         attempt = self.command(role, "permit", key=key)["attempt"]
-        args = dict(key=key, attempt=attempt, cmd_id=uid())
+        args = {"key": key, "attempt": attempt, "cmd_id": uid()}
         dispatch = self.command(role, "dispatch", **args)["dispatch"]
         replay = self.command(role, "dispatch", **args)
         assert replay["replay"] and "dispatch" not in replay
@@ -114,14 +114,14 @@ class Scene:
     def observe(self, db, key, attempt=1):
         proof = target(db, key)
         assert proof["status"] == "applied"
-        evidence = dict(
-            digest=self.approved[key],
-            receipt=proof["key"],
-            units=proof["payload"]["amount"],
-            attempt=attempt,
-            verdict="applied",
-            closed=True,
-        )
+        evidence = {
+            "digest": self.approved[key],
+            "receipt": proof["key"],
+            "units": proof["payload"]["amount"],
+            "attempt": attempt,
+            "verdict": "applied",
+            "closed": True,
+        }
         for _ in range(2):
             result = self.command("observer", "observe", key=key, evidence=evidence)
             assert result["stage"] == "applied"
@@ -216,19 +216,37 @@ def exercise(scene, db):
     result = scene.command("requester", "assessment")
     assert result["holds_clear"] and result["stopped"]
     assert {i["key"]: i["state"] for i in result["actions"]} == {
-        debit: "reversed", refund: "compensated_amount"
+        debit: "reversed",
+        refund: "compensated_amount",
     }
     # A refusal must stop even a live worker. Replaying the refusal is safe.
     scene.new()
     scene.claim()
     hold, rejected = uid(), uid()
-    scene.command("worker", "reserve", key=hold, resource=resource, units=1,
-                  until=scene.now + 600000)
-    pending = scene.command("worker", "plan",
-                            spec=scene.specification(rejected, "charge", hold=hold))
-    refusal = dict(cmd_id=uid(), key=rejected, attempt=0, reason="limit_exceeded")
-    scene.command("approver", "reject", digest="0" * 64, **refusal,
-                  expected_error="revision_conflict")
+    scene.command(
+        "worker",
+        "reserve",
+        key=hold,
+        resource=resource,
+        units=1,
+        until=scene.now + 600000,
+    )
+    pending = scene.command(
+        "worker", "plan", spec=scene.specification(rejected, "charge", hold=hold)
+    )
+    refusal = {
+        "cmd_id": uid(),
+        "key": rejected,
+        "attempt": 0,
+        "reason": "limit_exceeded",
+    }
+    scene.command(
+        "approver",
+        "reject",
+        digest="0" * 64,
+        **refusal,
+        expected_error="revision_conflict",
+    )
     refusal["digest"] = pending["digest"]
     assert scene.command("approver", "reject", **refusal)["stopped"]
     assert scene.command("approver", "reject", **refusal)["replay"]
@@ -236,7 +254,9 @@ def exercise(scene, db):
     state = scene.command("requester", "assessment")
     assert state["actions"][0]["state"] == "rejected" and not state["holds_clear"]
     scene.claim("compensator")
-    scene.post("compensator", {"op": "finish", "status": "cancelled"}, "needs_reconciliation")
+    scene.post(
+        "compensator", {"op": "finish", "status": "cancelled"}, "needs_reconciliation"
+    )
     once = scene.command("compensator", "release", key=hold)
     assert once == scene.command("compensator", "release", key=hold)
     scene.post("compensator", {"op": "finish", "status": "cancelled"})
@@ -249,16 +269,16 @@ def exercise(scene, db):
     unused = scene.command("worker", "permit", key=probe)["attempt"]
     scene.post(
         "admin",
-        dict(
-            method="service.access.revoke",
-            params=dict(
+        {
+            "method": "service.access.revoke",
+            "params": dict(
                 scene.params,
                 principal="approver",
                 role="approver",
                 expected_epoch=1,
                 command_id=uid(),
             ),
-        ),
+        },
         rpc=True,
     )
     if scene.peer:
@@ -371,13 +391,13 @@ def races(scene, peer):
         "observer",
         "observe",
         key=key,
-        evidence=dict(
-            digest=owner.approved[key],
-            receipt=uid(),
-            attempt=attempt,
-            verdict="not_applied",
-            closed=True,
-        ),
+        evidence={
+            "digest": owner.approved[key],
+            "receipt": uid(),
+            "attempt": attempt,
+            "verdict": "not_applied",
+            "closed": True,
+        },
     )
     for i, c in enumerate(clients):
         c.command("requester", "cancel")
@@ -385,7 +405,13 @@ def races(scene, peer):
         if i == stock:
             c.command("compensator", "release", key=holds[i])
         c.post("compensator", {"op": "finish", "status": "cancelled"})
-    return dict(requests=2, admitted_holds=1, accepted_plans=1, dispatches=1, replays=1)
+    return {
+        "requests": 2,
+        "admitted_holds": 1,
+        "accepted_plans": 1,
+        "dispatches": 1,
+        "replays": 1,
+    }
 
 
 def main():

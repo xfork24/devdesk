@@ -3,6 +3,7 @@
 import json
 import subprocess
 import uuid
+
 from domain_runtime import ROOT
 
 
@@ -51,14 +52,14 @@ try {
         ["node", "--input-type=module", "-e", script],
         cwd=ROOT / "web",
         input=json.dumps(
-            dict(
-                scope=pool.scope,
-                rid=rid,
-                token=pool.tokens["admin"],
-                url=pool.url,
-                count=len(history),
-                node=history[-1]["node"],
-            )
+            {
+                "scope": pool.scope,
+                "rid": rid,
+                "token": pool.tokens["admin"],
+                "url": pool.url,
+                "count": len(history),
+                "node": history[-1]["node"],
+            }
         ),
         text=True,
         check=True,
@@ -67,6 +68,6 @@ try {
     policy = pool.rpc("providers", "admin")
     assert policy["revision"] == 2 and policy["policy"]["concurrency"] == 2, policy
     (pool.out / "browser.json").write_text(
-        json.dumps(dict(request_id=rid, events=len(history), revision=2))
+        json.dumps({"request_id": rid, "events": len(history), "revision": 2})
     )
     print("Control browser read, archive metadata, policy edit and logout OK")

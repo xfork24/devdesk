@@ -100,6 +100,7 @@ def _import(pool, page, project=None, overlap=False):
             cwd=root,
             env=env,
             capture_output=True,
+            check=False,
             timeout=30,
             text=True,
         )
@@ -113,7 +114,9 @@ def _import(pool, page, project=None, overlap=False):
     assert json.loads(again.stdout) == receipt
     assert receipt["cursor"] == page["after"] + len(page["items"])
     assert receipt["chain"] == page["items"][-1]["chain"]
-    assert receipt["signals"] + receipt["uses"] == (0 if overlap else len(page["items"]))
+    assert receipt["signals"] + receipt["uses"] == (
+        0 if overlap else len(page["items"])
+    )
     (pool.out / f"release-import{suffix}.json").write_text(
         json.dumps(receipt, indent=2)
     )
@@ -164,7 +167,12 @@ def _sign(pool):
         )
     )
     digest = hashlib.sha256(signed.read_bytes()).hexdigest()
-    trust = dict(key_id="fixture", publisher="isolated", public_key=key, added_at=1)
+    trust = {
+        "key_id": "fixture",
+        "publisher": "isolated",
+        "public_key": key,
+        "added_at": 1,
+    }
     pool.cfg.update(digest=digest, packages={digest: str(signed)}, trusted_keys=[trust])
     repaired = hashlib.sha256(corrected.read_bytes()).hexdigest()
     return other, repaired
@@ -200,6 +208,7 @@ def _replay_fixture(pool, incident, digest, frozen):
             ],
             cwd=ROOT,
             capture_output=True,
+            check=False,
             timeout=10,
             text=True,
         )
@@ -210,13 +219,13 @@ def _replay_fixture(pool, incident, digest, frozen):
     assert fixed.returncode == 0, fixed.stderr
     effect = json.loads(fixed.stdout)["effect"]
     assert effect["kind"] == "complete" and effect["result"]["title"] == frozen["title"]
-    replay = dict(
-        evidence_id=incident["id"],
-        source=incident["release"],
-        package_digest=digest,
-        result=effect["kind"],
-        external_writes=0,
-    )
+    replay = {
+        "evidence_id": incident["id"],
+        "source": incident["release"],
+        "package_digest": digest,
+        "result": effect["kind"],
+        "external_writes": 0,
+    }
     path = pool.out / "release-replay.json"
     path.write_text(json.dumps(replay, indent=2))
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -227,16 +236,24 @@ def rollout(pool, feedback=True):
     # No role on handler events. The explicitly authorized service feed
     # must share neither its cursor nor its grant with a named role.
     readers = {}
-    for principal, position in [("service-reader", None), ("other", "reviewer"),
-                                ("foreign", None)]:
+    for principal, position in [
+        ("service-reader", None),
+        ("other", "reviewer"),
+        ("foreign", None),
+    ]:
         token = secrets.token_hex(32)
         readers[principal] = token
-        pool.cfg["tokens"][token] = dict(
-            principal=principal, role="evidence_reader", position=position,
-            namespace=pool.cfg["namespace"], tenant=pool.cfg["tenant"],
-            project_id="foreign" if principal == "foreign" else pool.cfg["project_id"],
-            service=pool.cfg["service"],
-        )
+        pool.cfg["tokens"][token] = {
+            "principal": principal,
+            "role": "evidence_reader",
+            "position": position,
+            "namespace": pool.cfg["namespace"],
+            "tenant": pool.cfg["tenant"],
+            "project_id": "foreign"
+            if principal == "foreign"
+            else pool.cfg["project_id"],
+            "service": pool.cfg["service"],
+        }
     other_key, repaired = _sign(pool)
     pool.start("control")
     trusted_key = pool.cfg["trusted_keys"][0]
@@ -277,9 +294,11 @@ def rollout(pool, feedback=True):
         )
 
     def submit(title, mode="none"):
-        args = dict(
-            request_key=uuid.uuid4().hex, input={"title": title}, interaction_mode=mode
-        )
+        args = {
+            "request_key": uuid.uuid4().hex,
+            "input": {"title": title},
+            "interaction_mode": mode,
+        }
         return pool.rpc("submit", **args), args
 
     def complete(receipt, title):
@@ -291,7 +310,9 @@ def rollout(pool, feedback=True):
     for role in ("requester", "reviewer", "observer"):
         refuse(
             "denied",
-            lambda: post(pool.url, pool.tokens[role], "/release", {"op": "evidence"}),
+            lambda role=role: post(
+                pool.url, pool.tokens[role], "/release", {"op": "evidence"}
+            ),
         )
     old = stage("baseline", 1)
     new = stage("revision", 2)
@@ -394,6 +415,7 @@ def rollout(pool, feedback=True):
     assert len(page["items"]) == len({row["id"] for row in page["items"]}) == i + 5
     project, imported = _import(pool, page)
     assert imported["signals"] == 1
+
     def export(principal, op="evidence", **params):
         return post(pool.url, readers[principal], "/release", dict(op=op, **params))
 
@@ -406,30 +428,41 @@ def rollout(pool, feedback=True):
     assert len({page["source"], hidden["source"], scoped["source"]}) == 3
     assert scoped["items"] and scoped["items"] == page["items"]
     _import(pool, scoped, project, overlap=True)
-    post(pool.url, pool.tokens["admin"], "/rpc", dict(
-        method="service.access.revoke", params=dict(
-            pool.scope, principal="service-reader", role="evidence_reader",
-            expected_epoch=1, command_id=uuid.uuid4().hex)))
+    post(
+        pool.url,
+        pool.tokens["admin"],
+        "/rpc",
+        {
+            "method": "service.access.revoke",
+            "params": dict(
+                pool.scope,
+                principal="service-reader",
+                role="evidence_reader",
+                expected_epoch=1,
+                command_id=uuid.uuid4().hex,
+            ),
+        },
+    )
 
     refuse("denied", lambda: export("service-reader"))
     failure = page["items"][-1]
     assert failure["kind"] != "completed"
     replay = _replay_fixture(pool, failure, repaired, incident["input"])
-    approval = dict(
-        source=page["source"],
-        candidate=repaired,
-        replay=replay,
-        evidence=failure["id"],
-        action="approve_fixture_build",
-    )
+    approval = {
+        "source": page["source"],
+        "candidate": repaired,
+        "replay": replay,
+        "evidence": failure["id"],
+        "action": "approve_fixture_build",
+    }
     path = pool.out / "release-build.json"
     path.write_text(json.dumps(approval, indent=2))
-    proof = dict(
-        channel="workflow",
-        evidence_id=failure["id"],
-        replay_receipt=replay,
-        build_receipt=hashlib.sha256(path.read_bytes()).hexdigest(),
-    )
+    proof = {
+        "channel": "workflow",
+        "evidence_id": failure["id"],
+        "replay_receipt": replay,
+        "build_receipt": hashlib.sha256(path.read_bytes()).hexdigest(),
+    }
     # Every process started with only the baseline digest. Publish a new
     # signed ZIP to the already running cluster, then remove the local copy.
     assert repaired not in pool.cfg["packages"]
@@ -439,10 +472,10 @@ def rollout(pool, feedback=True):
 
     def upload(name):
         data = (pool.root / name).read_bytes()
-        return dict(
-            package_digest=hashlib.sha256(data).hexdigest(),
-            content_base64=base64.b64encode(data).decode(),
-        )
+        return {
+            "package_digest": hashlib.sha256(data).hexdigest(),
+            "content_base64": base64.b64encode(data).decode(),
+        }
 
     request = upload("corrected.zip")
     refuse(
@@ -490,7 +523,7 @@ def rollout(pool, feedback=True):
     assert watch["change"] == proof and watch["baseline"] == old
     assert watch["uses"] >= 2 and watch["recurrences"] == 0, watch
     assert status["ready"][fixed] == [new_node]
-    position = dict(after=imported["cursor"], source=imported["source"])
+    position = {"after": imported["cursor"], "source": imported["source"]}
     refuse("resync_required", lambda: manage("evidence", **position, previous="0" * 64))
     later = manage("evidence", **position, previous=imported["chain"])
     _, observed = _import(pool, later, project)

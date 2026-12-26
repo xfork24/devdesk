@@ -1,13 +1,20 @@
 -- Offline operator procedure. First fence the old writer and external egress,
 -- then independently verify the accepted cursor and reconcile external effects.
 -- A stale copy cannot prove its own completeness. No implicit unfencing.
-BEGIN;
+\set ON_ERROR_STOP on
+BEGIN ISOLATION LEVEL REPEATABLE READ;
+\set runtime_rotation 1
+\ir witness.sql
 WITH locked AS (
   SELECT scope, cursor FROM runtime_authority WHERE scope=:'scope' AND NOT enabled
     AND generation=:'old_generation' AND cursor=:'watermark'::bigint FOR UPDATE
 )
+, rotated AS (
 UPDATE runtime_authority a SET generation=:'new_generation', enabled=true
 FROM locked l WHERE a.scope=l.scope AND :'new_generation'<>:'old_generation'
+ AND EXISTS (SELECT 1 FROM recovery_proof WHERE runtime_witness=:'source_digest')
+ AND NOT EXISTS (SELECT 1 FROM runtime_record WHERE scope=l.scope AND kind='retired_generation'
+   AND key=:'new_generation')
  AND length(:'new_generation')>=16
  AND l.cursor=(SELECT count(*) FROM runtime_events e WHERE e.scope=l.scope)
  AND l.cursor=(SELECT coalesce(max(cursor),0) FROM runtime_events e WHERE e.scope=l.scope)
@@ -22,5 +29,11 @@ FROM locked l WHERE a.scope=l.scope AND :'new_generation'<>:'old_generation'
    AND NOT EXISTS (SELECT 1 FROM runtime_record q WHERE q.scope=l.scope AND q.kind='request'
      AND q.key=(r.body#>>'{receipt,request_id}'))
  )
-RETURNING generation;
+RETURNING a.scope,a.generation
+), retired AS (
+ INSERT INTO runtime_record(scope,kind,key,body)
+ SELECT scope,'retired_generation',:'old_generation',jsonb_build_object('cursor',:'watermark'::bigint)
+ FROM rotated RETURNING scope
+)
+SELECT generation FROM rotated JOIN retired USING(scope);
 COMMIT;

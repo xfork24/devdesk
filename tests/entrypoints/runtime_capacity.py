@@ -1,9 +1,10 @@
 """Two endpoints over one Postgres scope. Measure execution intervals in DB time."""
 
-from concurrent.futures import ThreadPoolExecutor
 import json
-from runtime_pool import stop, post
+from concurrent.futures import ThreadPoolExecutor
+
 from domain_runtime import until
+from runtime_pool import post, stop
 
 
 def capacity(pool):
@@ -13,7 +14,7 @@ def capacity(pool):
     urls.append(pool.url)
     for count in (1, 4):
 
-        def submit(i):
+        def submit(i, count=count):
             params = dict(
                 pool.scope, request_key=f"load-{count}-{i}", input={"title": str(i)}
             )
@@ -23,7 +24,7 @@ def capacity(pool):
                     url,
                     pool.tokens["requester"],
                     "/rpc",
-                    dict(method="service.submit", params=params),
+                    {"method": "service.submit", "params": params},
                 )["result"]
 
             receipt = call(urls[i % 2])
@@ -35,7 +36,7 @@ def capacity(pool):
         assert len(set(keys)) == 100
         workers = [pool.start("runtime") for _ in range(count)]
 
-        def wait(key):
+        def wait(key, keys=keys):
             def poll():
                 v = pool.rpc("get", request_id=key)
                 assert v["status"] != "failed", v
@@ -66,14 +67,14 @@ def capacity(pool):
             for r in runs
         )
         assert overlap == count, overlap
-        report = dict(
-            count=count,
-            overlap=overlap,
-            per_second=100000 / duration,
-            p50_queue_ms=waiting[49],
-            p95_queue_ms=waiting[94],
-            p99_queue_ms=waiting[98],
-        )
+        report = {
+            "count": count,
+            "overlap": overlap,
+            "per_second": 100000 / duration,
+            "p50_queue_ms": waiting[49],
+            "p95_queue_ms": waiting[94],
+            "p99_queue_ms": waiting[98],
+        }
         print(report, flush=True)
         (pool.out / f"capacity-{count}.json").write_text(
             json.dumps(dict(report, events=runs))

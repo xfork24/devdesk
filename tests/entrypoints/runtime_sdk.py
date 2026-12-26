@@ -126,7 +126,7 @@ def run(pool, action, label, **kwargs):
 def exercise(pool):
     original = pool.url
     other = secrets.token_hex(24)
-    pool.cfg["tokens"][other] = dict(principal="independent", role="requester")
+    pool.cfg["tokens"][other] = {"principal": "independent", "role": "requester"}
     try:
         pool.start("control")
         run(pool, UPLOAD, "transport", other=other, original=original)

@@ -6,6 +6,7 @@ import signal
 import subprocess
 import time
 import uuid
+
 from runtime_pool import post
 
 
@@ -27,7 +28,7 @@ def recover(pool, name, controls):
 
     def submit():
         return pool.rpc(
-            "submit", input=dict(title="recover"), request_key=uuid.uuid4().hex
+            "submit", input={"title": "recover"}, request_key=uuid.uuid4().hex
         )["request_id"]
 
     def denied(url):
@@ -36,14 +37,14 @@ def recover(pool, name, controls):
                 url,
                 pool.tokens["requester"],
                 "/rpc",
-                dict(
-                    method="service.submit",
-                    params=dict(
+                {
+                    "method": "service.submit",
+                    "params": dict(
                         pool.scope,
                         request_key=uuid.uuid4().hex,
-                        input=dict(title="blocked"),
+                        input={"title": "blocked"},
                     ),
-                ),
+                },
             )
         except AssertionError as exc:
             assert "authority_closed" in str(exc), exc
@@ -108,9 +109,18 @@ def recover(pool, name, controls):
 
     scope = sql("SELECT scope FROM runtime_authority")
 
+    witness = (
+        __import__("pathlib").Path(__file__).resolve().parents[2]
+        / "sql/runtime/witness.sql"
+    ).read_text()
+    proof = sql(witness.replace(":'scope'", "'" + scope + "'"))
+    assert len(proof) == 64
+
     def rotate(watermark):
         return sql(
-            script.replace(":'scope'", "'" + scope + "'")
+            script.replace("\\ir witness.sql", witness)
+            .replace(":'source_digest'", "'" + proof + "'")
+            .replace(":'scope'", "'" + scope + "'")
             .replace(":'new_generation'", "'" + generation + "'")
             .replace(":'old_generation'", "'" + pool.cfg["generation"] + "'")
             .replace(":'watermark'", str(watermark))
@@ -127,20 +137,20 @@ def recover(pool, name, controls):
     pool.wait(submit(), "completed")
     marker = sql("SELECT cursor FROM runtime_authority")
     # Deliberately remove an entire request from a throw-away copy's authority.
-    sql(
-        f"UPDATE runtime_authority SET enabled=false; DELETE FROM runtime_record WHERE kind='request' AND key='{rid}'"
-    )
+    sql("UPDATE runtime_authority SET enabled=false")
+    proof = sql(witness.replace(":'scope'", "'" + scope + "'"))
+    sql(f"DELETE FROM runtime_record WHERE kind='request' AND key='{rid}'")
     generation = uuid.uuid4().hex
     assert rotate(marker) == ""
     denied(pool.url)
-    report = dict(
-        request_id=rid,
-        elapsed_seconds=elapsed,
-        events=[e["type"] for e in history],
-        fenced=True,
-        object_recovery=True,
-        missing_request_blocked=True,
-        history_gap_blocked=True,
-    )
+    report = {
+        "request_id": rid,
+        "elapsed_seconds": elapsed,
+        "events": [e["type"] for e in history],
+        "fenced": True,
+        "object_recovery": True,
+        "missing_request_blocked": True,
+        "history_gap_blocked": True,
+    }
     print(report)
     (pool.out / "recovery.json").write_text(json.dumps(report, indent=2))

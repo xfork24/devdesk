@@ -2,10 +2,11 @@
 
 import json
 from pathlib import Path
+
 from domain_services import (
+    REGISTER,
     Client,
     External,
-    REGISTER,
     activate,
     grants,
     rejected,
@@ -19,17 +20,19 @@ from domain_services import (
 def trace(client, reviewer, other):
     result = []
     for mode in ["confirm", "cancel", "silent"]:
-        args = dict(
-            request_key=uid(),
-            input={"title": "handoff"},
-            interaction_mode="none" if mode == "silent" else "interactive",
-        )
+        args = {
+            "request_key": uid(),
+            "input": {"title": "handoff"},
+            "interaction_mode": "none" if mode == "silent" else "interactive",
+        }
         receipt = client.rpc("submit", **args)
         rid = receipt["request_id"]
         assert client.rpc("submit", **args)["request_id"] == rid
-        rejected(lambda: other.rpc("get", request_id=rid))
+        rejected(lambda rid=rid: other.rpc("get", request_id=rid))
         rejected(
-            lambda: client.rpc("submit", **{**args, "input": {"title": "changed"}})
+            lambda args=args: client.rpc(
+                "submit", **{**args, "input": {"title": "changed"}}
+            )
         )
         events = ["accepted"]
         if mode != "silent":
@@ -39,15 +42,15 @@ def trace(client, reviewer, other):
                 and interaction["data"]["title"] == "handoff"
             )
             events.append("reviewer.required")
-            reply = dict(
-                command_id=uid(),
-                request_id=rid,
-                interaction_id=interaction["interaction_id"],
-                revision=interaction["revision"],
-                action="confirm",
-                answer={},
-            )
-            rejected(lambda: client.rpc("respond", **reply))
+            reply = {
+                "command_id": uid(),
+                "request_id": rid,
+                "interaction_id": interaction["interaction_id"],
+                "revision": interaction["revision"],
+                "action": "confirm",
+                "answer": {},
+            }
+            rejected(lambda reply=reply: client.rpc("respond", **reply))
             if mode == "cancel":
                 client.rpc("cancel", request_id=rid, command_id=uid())
             else:
@@ -63,13 +66,13 @@ def trace(client, reviewer, other):
         assert history[-1]["type"] == "request." + terminal
         assert len([r for r in history if r["type"] == "request." + terminal]) == 1
         result.append(
-            dict(
-                mode=mode,
-                milestones=events,
-                terminal=snap["status"],
-                result=snap.get("result"),
-                events=[r["type"] for r in history],
-            )
+            {
+                "mode": mode,
+                "milestones": events,
+                "terminal": snap["status"],
+                "result": snap.get("result"),
+                "events": [r["type"] for r in history],
+            }
         )
     return result
 
@@ -89,7 +92,7 @@ def parity(pool):
     import secrets
 
     token = secrets.token_hex(24)
-    pool.cfg["tokens"][token] = dict(role="requester", principal="bob")
+    pool.cfg["tokens"][token] = {"role": "requester", "principal": "bob"}
     pool.start("control")
     pool.start("runtime")
     cluster = trace(
@@ -100,7 +103,7 @@ def parity(pool):
     )
     (pool.out / "parity.json").write_text(
         json.dumps(
-            dict(digest=pool.cfg["digest"], local=local, cluster=cluster), indent=2
+            {"digest": pool.cfg["digest"], "local": local, "cluster": cluster}, indent=2
         )
     )
     for a, b in zip(local, cluster, strict=True):

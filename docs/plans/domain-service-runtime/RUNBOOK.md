@@ -24,6 +24,7 @@ python3 -B tests/entrypoints/domain_runtime.py --topology machines --suite E,R,F
 | C | 双 Control、预留、审批、派发、核对、补偿及撤权 | 独立本地账本 |
 | D、Q | 点检日报、并发与预算 | `--report` 指向点检日报 ZIP，用安装材料依赖和 Pillow、openpyxl 的 Python，设置绝对路径 DEVDESK_PYTHON，启动本地 GLM-OCR |
 | E | 租约超时、写权交接、对象服务中断、拒绝残缺副本 | 无 |
+| K | 两套 PostgreSQL 与 MinIO 冷切换、切回、缺账及外部扣款未知 | 两个临时容器和两个临时桶 |
 | R、F | 签名、双协议、灰度、回退。F 还验证离线证据、隔离重放、热分发和复发跟踪 | 临时签名密钥由测试生成 |
 | P | 同一中立包的开发 Host 与集群对照，采集双方 SSE | 无 |
 | N | 私有依赖与问题转交 | 无 |
@@ -87,6 +88,16 @@ python3 -B tests/entrypoints/domain_runtime.py --topology machines --suite E,R,F
 | 取消中 | 关闭前向派发，核对所有已消费许可，按依赖与额度批准逆向动作。满足净结果和预留条件后由 compensator 结案 |
 | 实例退出 | 保留已提交的检查点，等旧租期过后由兼容实例接手，不能手改请求为就绪 |
 | 对象不可用 | 停止交付不可校验的文件。恢复原存储后读回摘要并检查归档积压 |
-| 数据库切换 | 先隔离旧主及出口并停止写入，独立取得确认水位与业务对账记录。仅在连续性可证时以 scope、old_generation、new_generation、watermark 为 psql 参数执行 [rotate.sql](../../../sql/runtime/rotate.sql)。必须返回唯一新世代，否则保持停写 |
+| 数据库切换 | 先隔离旧主及出口并停止写入，独立取得确认水位与业务对账记录。仅在连续性可证时以 scope、old_generation、new_generation、watermark、source_digest 为 psql 参数用 -f 执行 [rotate.sql](../../../sql/runtime/rotate.sql)。必须返回唯一新世代，否则保持停写 |
 
 当前实现按作用域锁定元数据，存储历史快照和聚合事务账本。没有启用物理清理、跨数据库两阶段提交、自动容灾提升或任意业务数据迁移。上线前须完成[验收矩阵](ACCEPTANCE.md)中相应的未验证项。
+
+### 生成切换凭据
+
+在授权的停写窗口隔离旧写入方和业务出口，确认旧库对应作用域的 enabled 已关闭。在仍可验证的源库上以 `psql -XAtq -v ON_ERROR_STOP=1 -v scope="$SCOPE" -f sql/runtime/witness.sql` 生成 [source_digest](../../../sql/runtime/witness.sql)。与对应的独立受理水位、原世代、作用域、对象清单及目标业务核对记录一起异地保管。不得让待提升副本自证完整。源端丢失且无可信凭据时保持停写。
+
+按对象清单复制并逐个核验摘要，恢复数据库后保持隔离。使用同目录内的 rotate.sql 和 witness.sql，以独立的新随机世代申请恢复。脚本会扫描、排序并汇总整个作用域，适用于小规模停写试点。空输出、SQL 错误、旧世代复用或摘要不符时禁止路由。成功后只允许目标侧持有新配置的实例启动。切回须反向复制新增事实与对象，再生成新的切换凭据。SQL 无法自行证明对象完整性、第三方状态或外部出口隔离。
+
+### 证据消费进度
+
+管理员可用发布 status 中的 evidence_cursor 与对应开发导入回执的 cursor 计算积压。岗位单独记录来源和 next_cursor，翻页直到空页。错误前序链返回 resync_required，审批来源或页摘要不匹配时客户端拒绝导入。保留上一次成功回执，按原链继续。不能用管理员的游标恢复某个岗位。
