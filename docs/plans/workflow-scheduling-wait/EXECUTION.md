@@ -2,12 +2,12 @@
 
 2026-12-26 · [计划](PLAN.md) · [原调查](INVESTIGATION.md)
 
-基线为开始时拉取并核对的 `origin/main` 提交 `7a1777bd7`。工作分支 `codex/rsi-scheduling`。本轮只使用临时项目、内存 SQLite 和隔离 Host，不接入主项目数据。此前 11 项按后续决定留待重新开发，不从旧库恢复。未启动真实研发、推送、合入或发布。
+开始时从 `origin/main` 的 `7a1777bd7` 建立 worktree。期间主线新增 SQLite 连接池与调度刷新优化，已重新拉取并将本地提交移到 `f06a2f36a` 上。工作分支 `codex/rsi-scheduling`。本轮只使用临时项目、内存 SQLite 和隔离 Host，不接入主项目数据。此前 11 项按后续决定留待重新开发，不从旧库恢复。未启动真实研发、推送、合入或发布。
 
 ## A · 观察器与等待查询
 
-- `61af32ce0` 让观察器的分页和外部通知相互独立。只在实际尝试后更新进度，读页不消耗进度。读写游标短暂持锁，处理期间释放。预算仍为 25 ms，起始状态依次轮换。暂停链上的业务发送和重试需要等到恢复。
-- `f1c74663` 补充主管暂停时的唤醒保护。已有轮次的回执、取消和错误仍可处理。诊断复用 `runtime.observation.page.*`、`runtime.observation.visit`、`runtime.observation.filtered`、`workflow.budget.ancestors`、`workflow.budget.resources`、`workflow.budget.tree_waits` 和 `workflow.budget.capacity` 计时。指标不含对话、项目名或凭据。
+- `ed3b4f245` 让观察器的分页和外部通知相互独立。只在实际尝试后更新进度，读页不消耗进度。读写游标短暂持锁，处理期间释放。预算仍为 25 ms，起始状态依次轮换。暂停链上的业务发送和重试需要等到恢复。
+- `b47d79506` 补充主管暂停时的唤醒保护。已有轮次的回执、取消和错误仍可处理。诊断复用 `runtime.observation.page.*`、`runtime.observation.visit`、`runtime.observation.filtered`、`workflow.budget.ancestors`、`workflow.budget.resources`、`workflow.budget.tree_waits` 和 `workflow.budget.capacity` 计时。指标不含对话、项目名或凭据。
 - 在提取的分页测试中保留旧的提前推进方式，8 条运行中、1 条待核对、起点 0、每次处理 25 ms 时，32 轮访问数为 `[0,4,4,0,0,4,4,0]`。修复后，1、8、16、17、18 条运行记录，4 种状态起点，各游标偏移及 24、25、26 ms 三种开销下均满足访问上界。另测读页中耗尽预算、失败与重扫。这里统计处理回调，不等同于现场业务消息的端到端延迟。
 - 等待树执行 ID 先按后代集合定位，再按主键回表。保留原事务、排序及版本见证，不改表、不增加缓存。比较多层子树、跨根同名、未结束暂停、归档交互与起始边界。每组对照原 SQL 的有序结果，后续 30 次测量包含取值和 JSON 解析。macOS arm64，Rust test profile，内存库。P95 取排序后第 29 个值。
 
@@ -29,15 +29,21 @@ unrelated=230000 intervals=46 legacy_scans=230055 scans=6 vm=2014 p95_us=1099 sa
 
 </details>
 
+同步主线后复测，全扫步数和虚拟机步数保持一致，四组暖读 P95 分别为 0.176、0.345、0.224、0.312 ms。新主线读预算入口匹配了没有注册的 `query.projects`，已改用实际项目目录接口 `query.project_directory`。调度与工作台计时标签归入 RPC 清单的非方法项，未增加接口或授权。
+
 ## B · 项目配置与授权
 
-- [项目设置](../../plugins/software-development.md) 提供新建 RSI 项目的预设和现有项目的草稿填充。通过目录核对主管 Astra High v2，需求、架构、开发、项目经理、独立评审、测试为 Sol High v11、13、13、3、12、10。按当前目录取可用修订，不以名称识别项目。保留管理员等其他绑定。
-- [转交与启动](../../crates/devdesk-core/improvement-findings.md) 核对项目版本、策略修订和启用状态。重复保存、过时预览、切换模式后已有交付的授权连续性及撤销后不可复活均有针对性测试。
+- `8e9ce1134` [项目设置](../../plugins/software-development.md) 提供新建 RSI 项目的预设和现有项目的草稿填充。通过目录核对主管 Astra High v2，需求、架构、开发、项目经理、独立评审、测试为 Sol High v11、13、13、3、12、10。按当前目录取可用修订，不以名称识别项目。保留管理员等其他绑定。
+- `8fb161df9` [转交与启动](../../crates/devdesk-core/improvement-findings.md) 核对项目版本、策略修订和启用状态。重复保存、过时预览、切换模式后已有交付的授权连续性及撤销后不可复活均有针对性测试。
 - 受管交付按已保存模式进入固定流程或登记规划。全自动规划从持久请求恢复来源，核验主管、原工作、配置、领域包、材料、授权及关键交付依赖。固定流程仍核对确切版本。模拟主管在进程重建后提交计划，原工作只登记一次，完成后保留授权基线和实际执行版本，停在发布审批。中途把项目模式改成人工控制并另行确认策略，原实例仍按原模式回写。固定模式另测 Rust 驱动、主管驱动、人工等待。
 - 软件开发包夹具另测真实 Feature 工作流的登记、附件和必需输出。模拟交付的结果来自本地工具，不涉及真实 PR。早期测试丢了模拟主管尚未消费的消息，已修正测试生命周期，未代替主管写入回执。
 
 ## 验证与边界
 
 使用 `cargo test --offline --locked`，适配器附加 `-p devdesk-adapters --features test-fixtures`。核心库 255 通过、1 忽略。等待修复首轮回归中 `improvement_findings`、`orchestration`、`workflow_progress`、`workflow_resource_concurrency`、`workflow_storage_scaling` 分别通过 11、278、3、5、3 项，共 300 通过、3 忽略。此轮早于后续 RSI 改动。后续单独复测接收、换版、重启、暂停、四种模式和包内规划。不同轮次有重复，不累加。查询对照可用 `--lib tree_waits_are_bounded -- --nocapture` 重跑。
+
+基于 `f06a2f36a` 复测的 Rust 结果单独统计，合计 288 通过、4 个按仓库标记忽略、0 失败。包括核心库 255、等待查询对照 1、改进发现与工作流进度、并发、存储共 22、调度与暂停专项 7、Host 项目目录 3。最后一组验证 `c3241e70` 的目录读取入口。同步后没有再跑完整 278 项编排套件。Rustfmt、Clippy、架构边界、RPC 清单、文档链接、Web 边界、TypeScript、改动文件 ESLint 和 Prettier 检查通过。
+
+浏览器通过签名 debug Host 和打包后的软件开发插件测试。每个用例单独创建临时目录。四种调度模式逐个保存并重载、已登记项目的预设草稿与七个岗位回读、新项目默认名称和主管及手动改选共 3 项通过。运行入口为 `tests/browser/software-development/project-standard-overrides.spec.ts`。页面测试只登记临时项目和配置，不启动开发。
 
 尚未完成的计划门槛包括旧库副本冷读与整轮延迟、带真实首发意图的完整 8+1 联合演练、逐实例的等待阶段展示、项目设置与策略授权的联合预览和保存，以及未接纳交付的原工作重绑与重新规划。当前版本不匹配时要求重新确认。旧授权不会自动迁移。两种入口和全部模式的真实模型、Task、发布回验尚未覆盖。保留主线复验和各项人工审批，未授权重新开发 11 个 Feature。
