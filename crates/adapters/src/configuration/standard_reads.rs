@@ -52,7 +52,7 @@ pub(super) fn work_configuration(
     let _span = performance::Span::new("standard.work_configuration");
     workflow_details::with_catalog(store, |catalog| {
         let conn = store.connection.read()?;
-        let transaction = conn.unchecked_transaction().map_err(storage)?;
+        let transaction = crate::connection_pool::read_transaction(&conn).map_err(storage)?;
         let owner_project = transaction
             .query_row(
                 "SELECT id FROM projects WHERE id=?1
@@ -91,7 +91,7 @@ pub(super) fn snapshot(store: &SqliteStore, usage_ref: Option<&str>) -> Result<P
     let _span = performance::Span::new("standard.work_projection");
     workflow_details::with_catalog(store, |catalog| {
         let conn = store.connection.read()?;
-        let transaction = conn.unchecked_transaction().map_err(storage)?;
+        let transaction = crate::connection_pool::read_transaction(&conn).map_err(storage)?;
         let mut state = catalog.state.as_ref().clone();
         let mut selected = if let Some(reference) = usage_ref {
             records(

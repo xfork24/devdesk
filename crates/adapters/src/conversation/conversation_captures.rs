@@ -50,7 +50,8 @@ pub(super) fn facts(
 ) -> Result<ConversationCaptureFacts> {
     let _span = performance::Span::new("conversation.capture_facts");
     let conn = pool.read()?;
-    conn.execute_batch("BEGIN;").map_err(storage)?;
+    conn.execute_batch("SAVEPOINT read_snapshot;")
+        .map_err(storage)?;
     let mut keys = vec![
         ResourceKey::new("session", &session.id),
         ResourceKey::new("turn", tid),
@@ -181,7 +182,8 @@ pub(super) fn facts(
             .as_u64()
             .or_else(|| turn["started"].as_u64()),
     };
-    conn.execute_batch("COMMIT;").map_err(storage)?;
+    conn.execute_batch("RELEASE read_snapshot;")
+        .map_err(storage)?;
     Ok(result)
 }
 fn text_value(value: &Value, field: &str) -> String {
@@ -196,7 +198,8 @@ pub(super) fn input(
     through_turn: Option<&str>,
 ) -> Result<ConversationCaptureFacts> {
     let conn = pool.read()?;
-    conn.execute_batch("BEGIN;").map_err(storage)?;
+    conn.execute_batch("SAVEPOINT read_snapshot;")
+        .map_err(storage)?;
     let mut keys = vec![ResourceKey::new("session", &session.id)];
     if session.scope != Some(SessionScope::Global) {
         keys.push(ResourceKey::new(
@@ -331,6 +334,7 @@ pub(super) fn input(
     if let Some(through) = through_turn {
         result.content["source_turn"] = json!(through);
     }
-    conn.execute_batch("COMMIT;").map_err(storage)?;
+    conn.execute_batch("RELEASE read_snapshot;")
+        .map_err(storage)?;
     Ok(result)
 }

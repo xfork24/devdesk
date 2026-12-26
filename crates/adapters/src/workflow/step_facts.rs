@@ -34,6 +34,18 @@ const FACTS: &str = "SELECT count(*),
        coalesce(json_extract(data,'$.provider_wait.state'),'')='waiting' AS waits
      FROM workflow_display_steps WHERE instance_id=?1 LIMIT -1)";
 
+pub(super) fn indexed(conn: &Connection) -> Result<bool> {
+    conn.cached_row("SELECT EXISTS(SELECT 1 FROM main.sqlite_master WHERE type='table' AND name='owner_rollup')",[],|r|r.get(0)).map_err(storage)
+}
+fn indexed_facts(conn: &Connection, instance: &str) -> Result<Option<StepFacts>> {
+    use rusqlite::OptionalExtension;
+    conn.cached_row("SELECT sum(n),total((s='running' AND w=0)*n)>0,total((s='running' AND w=1)*n)>0,
+        total((s='needs_reconciliation')*n)>0,total((s='failed')*n)>0,total((s='awaiting_acceptance')*n)>0,
+        total((s='waiting_input')*n)>0,total((s='waiting_confirmation')*n)>0,started,timed
+        FROM (SELECT g.value->>1 s,g.value->>2 w,g.value->>3 n,r.counts->>'$.started' started,r.counts->>'$.timed' timed
+          FROM owner_rollup r,json_each(r.counts,'$.groups') g WHERE r.instance=?)
+        HAVING count(*)>0",[instance],|r|Ok(StepFacts{total:r.get(0)?,running:r.get(1)?,provider_waiting:r.get(2)?,reconciling:r.get(3)?,failed:r.get(4)?,awaiting:r.get(5)?,waiting_input:r.get(6)?,waiting_confirmation:r.get(7)?,started:r.get(8)?,timed:r.get(9)?})).optional().map_err(storage)
+}
 fn read_one(conn: &Connection, instance: &str) -> Result<StepFacts> {
     conn.prepare_cached(FACTS)
         .map_err(storage)?
@@ -77,7 +89,12 @@ impl StepFactsMemo {
             .collect::<rusqlite::Result<Vec<(String, Option<String>)>>>()
             .map_err(storage)?;
         let mut facts = BTreeMap::new();
+        let indexed = indexed(conn)?;
         for (instance, digest) in &instances {
+            if indexed && let Some(read) = indexed_facts(conn, instance)? {
+                facts.insert(instance.as_str(), read);
+                continue;
+            }
             let known = digest.as_ref().and_then(|digest| {
                 self.entries()
                     .get(instance)

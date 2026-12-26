@@ -81,6 +81,7 @@ flowchart TD
 Host 运行在持有数据集与 Docker Engine 的宿主机上：
 
 - **数据与状态归属**：Host 管理 `./data` 下的 SQLite 数据库、内容寻址正文、归档包与产物文件；同一数据集同一时间只允许一个 Host 进程持有独占锁。
+- [SQLite 新项目试点](../plans/sqlite-read-models/EXECUTION.md)在 v68 按实例和材料分别提交，读者按已发布位置合并确认差量。跨对象原子命令由项目事务接手。默认建库仍为 v66。
 - **执行隔离**。受管 Harness 和测试 Worker 使用受控 Docker 容器。领域 ESM 处理器使用只读、禁网的 Docker Worker，WASM 处理器使用进程内受限解释器。浏览器领域页面默认通过隔离 iframe 接入。
 - **客户端解耦**。同一 Host 可同时启用多个领域。各标签页和 API 客户端各自选择领域与项目，并按目标领域的代次读写、订阅。关闭浏览器后，Host 仍继续执行后台任务。
 

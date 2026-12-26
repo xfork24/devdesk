@@ -1,5 +1,6 @@
 use super::*;
 
+#[derive(Clone)]
 pub(super) struct SqlWrite {
     pub(super) sql: String,
     pub(super) values: Vec<SqlValue>,
@@ -434,10 +435,23 @@ pub(super) fn prepare_writes(
         }
     }
     let mut specs = ColumnSpecs::new();
+    let columns_for_write;
     let root;
     let external;
     let indexed;
+    if let Some(o) = pool.owners()
+        && prepared.changes.iter().all(|c| {
+            matches!(
+                c.resource.kind.as_str(),
+                "context" | "workflow_step" | "event_entry" | "governance"
+            )
+        })
     {
+        root = pool.project_root().map(Path::to_owned);
+        external = o.external;
+        indexed = o.indexed;
+        columns_for_write = &o.columns;
+    } else {
         let conn = pool.raw_read()?;
         root = project_storage::connection_root(&conn);
         external = payload_store::enabled(&conn)?;
@@ -464,6 +478,7 @@ pub(super) fn prepare_writes(
                 }
             }
         }
+        columns_for_write = &specs;
     }
     let artifact_index = project_storage::prepared_snapshots(root.as_deref(), &prepared.changes)?;
     let output_artifacts = if external {
@@ -488,7 +503,7 @@ pub(super) fn prepare_writes(
             {
                 let mut stored = change.clone();
                 stored.value["content"] = json!(content);
-                return prepare_write(&stored, &specs);
+                return prepare_write(&stored, columns_for_write);
             }
             if let Some(root) = root.as_deref().filter(|_| external) {
                 let mut value = change.value.clone();
@@ -522,17 +537,17 @@ pub(super) fn prepare_writes(
                             value["content"] = json!(payload_store::pack_text(root, text)?);
                         }
                     }
-                    _ => return prepare_write(change, &specs),
+                    _ => return prepare_write(change, columns_for_write),
                 }
                 return prepare_write(
                     &ResourceChange {
                         resource: change.resource.clone(),
                         value,
                     },
-                    &specs,
+                    columns_for_write,
                 );
             }
-            prepare_write(change, &specs)
+            prepare_write(change, columns_for_write)
         })
         .collect::<Result<_>>()?;
     let mut result = prepared.result.clone();
@@ -543,9 +558,19 @@ pub(super) fn prepare_writes(
 }
 
 pub(crate) fn verify_read_set(conn: &Connection, read_set: &ReadSet) -> Result<()> {
+    verify_with(conn, read_set, |_| None)
+}
+pub(super) fn verify_with(
+    conn: &Connection,
+    read_set: &ReadSet,
+    override_revision: impl Fn(&ResourceKey) -> Option<u64>,
+) -> Result<()> {
     read_set.validate()?;
     for expected in read_set.versions() {
-        let actual = current_revision(conn, &expected.resource)?;
+        let actual = match override_revision(&expected.resource) {
+            Some(revision) => revision,
+            None => current_revision(conn, &expected.resource)?,
+        };
         if expected.revision != actual {
             return Err(err(
                 "revision_conflict",

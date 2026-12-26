@@ -106,7 +106,8 @@ pub(super) fn source(
 ) -> Result<ConversationStartSource> {
     let _span = performance::Span::new("conversation.start_source");
     let conn = pool.read()?;
-    conn.execute_batch("BEGIN;").map_err(storage)?;
+    conn.execute_batch("SAVEPOINT read_snapshot;")
+        .map_err(storage)?;
     if configuration_cache::revision(&conn)? > catalog.revision {
         return Err(err(
             "catalog_refresh_required",
@@ -291,7 +292,8 @@ pub(super) fn source(
         resource: ResourceKey::new("immutable_document", &d.id),
         revision: 1,
     }));
-    conn.execute_batch("COMMIT;").map_err(storage)?;
+    conn.execute_batch("RELEASE read_snapshot;")
+        .map_err(storage)?;
     drop(conn);
     let mut memo = Default::default();
     let session: Session = serde_json::from_value(source_views::restore_with(

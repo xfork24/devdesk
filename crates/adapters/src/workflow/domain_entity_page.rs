@@ -159,7 +159,7 @@ pub(super) fn page(
     let project = project.ok_or_else(|| err("invalid_scope", "领域对象分页需要项目库"))?;
     let _span = performance::Span::new("read_model.domain_entity_page");
     let conn = pool.read()?;
-    let tx = conn.unchecked_transaction().map_err(storage)?;
+    let tx = crate::connection_pool::read_transaction(&conn).map_err(storage)?;
     let cursor = crate::store_changes::cursor(&tx)?;
     let types = json!(query.types).to_string();
     let search = query.filter.search.as_ref();

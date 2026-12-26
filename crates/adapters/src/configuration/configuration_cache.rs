@@ -41,14 +41,14 @@ impl CatalogCache {
     ) -> Result<Arc<ConfigurationCatalogSnapshot>> {
         // Clock and rows must come from the same committed snapshot. PRAGMA
         // data_version is connection-local and cannot identify pooled snapshots.
-        let transaction = conn.unchecked_transaction().map_err(storage)?;
+        let transaction = crate::connection_pool::read_transaction(conn).map_err(storage)?;
         let snapshot = self.read_in_snapshot(&transaction, project)?;
         transaction.commit().map_err(storage)?;
         Ok(snapshot)
     }
     pub fn read_in_snapshot(
         &self,
-        transaction: &rusqlite::Transaction<'_>,
+        transaction: &Connection,
         project: bool,
     ) -> Result<Arc<ConfigurationCatalogSnapshot>> {
         let _span = performance::Span::new("catalog.read");

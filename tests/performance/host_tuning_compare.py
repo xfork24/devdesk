@@ -115,14 +115,14 @@ def monitor(stop, path):
         stop.wait(1)
 
 
-def w1(inputs, root, output, rev, case, seconds, cycles, owner_wal=False):
-    hot = case.startswith("hot") or case == "burst"
+def w1(inputs, root, output, rev, case, seconds, cycles, owner_wal=False, *, layout=68, trace=True):
+    hot = case.startswith("hot") or case in ("burst", "compete")
     steps = 20 if case.endswith("-20") else 256
     scale = 10 if "10x" in case else 1
     spec = f"{'hot' if hot else 'ten'}-{steps}-{scale}"
     if owner_wal and rev == "after":
         # Different physical formats require independently created, stopped fixtures.
-        spec += "-owner-v1"
+        spec += f"-owner-v{layout}"
     command = [
         sys.executable,
         "-B",
@@ -133,7 +133,7 @@ def w1(inputs, root, output, rev, case, seconds, cycles, owner_wal=False):
         str(output),
         "--clients",
         "100",
-        "--trace",
+        *(["--trace"] if trace else []),
         "--seconds",
         str(seconds),
         "--scale",
@@ -146,7 +146,9 @@ def w1(inputs, root, output, rev, case, seconds, cycles, owner_wal=False):
     command.extend(["--hot-project"] if hot else ["--projects", "10"])
     if steps == 20:
         command.append("--renew")
-    if case == "burst":
+    if case == "compete":
+        command.append("--pure-competition")
+    if case in ("burst", "compete"):
         command.extend(["--burst-cycles", str(cycles)])
     env = {k: v for k, v in os.environ.items() if not k.startswith("DEVDESK_")}
     if owner_wal and rev == "after":
@@ -174,7 +176,7 @@ def w1(inputs, root, output, rev, case, seconds, cycles, owner_wal=False):
             "files": len(files), "operations": totals,
             "bytes": sum(p.stat().st_size for p in files),
         })
-        if not totals["context"] or (case != "burst" and not totals["workflow"]):
+        if not totals["context"] or (case not in ("burst","compete") and not totals["workflow"]):
             raise RuntimeError(f"Missing owner coverage: {totals}")
     if rev == "after":
         actual = json.loads((output / "effective-tuning.json").read_text())
@@ -208,7 +210,11 @@ def metrics(case, result):
                     )
         yield "new_workers_mixed", result["new_workers_mixed"]
         return
-    if case != "burst":
+    if case == "compete":
+        for percentile in ("p95_ms", "p99_ms"):
+            yield "compete_group." + percentile, result["burst"]["compete_group"][percentile]
+        return
+    if case != "burst" and result.get("storage_trace"):
         for stage, sample in result["storage_trace"]["per_request_stage_totals"][
             "write"
         ].items():
@@ -295,7 +301,7 @@ def main():
     )
     parser.add_argument("--rounds", type=int, default=3, choices=range(1, 11))
     parser.add_argument("--owner-wal", action="store_true",
-                        help="Use separate, fresh v67 fixtures for the candidate and verify routing")
+                        help="Use separate, fresh owner WAL fixtures for the candidate and verify routing")
     args = parser.parse_args()
     inputs, root = args.inputs.resolve(), args.output.resolve()
     root.mkdir(mode=0o700, parents=True, exist_ok=True)

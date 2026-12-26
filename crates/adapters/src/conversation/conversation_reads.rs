@@ -97,7 +97,8 @@ pub(super) fn runtime(
 ) -> Result<Option<ConversationRuntimeFacts>> {
     let _span = performance::Span::new("conversation.runtime_facts");
     let conn = pool.read()?;
-    conn.execute_batch("BEGIN;").map_err(storage)?;
+    conn.execute_batch("SAVEPOINT read_snapshot;")
+        .map_err(storage)?;
     if configuration_cache::revision(&conn)? > catalog.revision {
         return Err(err(
             "catalog_refresh_required",
@@ -106,7 +107,8 @@ pub(super) fn runtime(
     }
     let turn = conn.query_row("SELECT json_object('id',id,'session_id',session_id,'project_id',project_id,'revision',revision,'status',status,'external_message',external_message,'external_turn',external_turn,'consumed',json(CASE WHEN consumed=1 THEN 'true' ELSE 'false' END),'cancel_requested',json(CASE WHEN cancel_requested=1 THEN 'true' ELSE 'false' END),'input_digest',input_digest,'client_message_id',client_message_id) FROM turns WHERE id=?1 AND status NOT IN ('queued','completed','failed','cancelled')",[tid],|r|r.get::<_,String>(0)).optional().map_err(storage)?;
     let Some(turn) = turn else {
-        conn.execute_batch("COMMIT;").map_err(storage)?;
+        conn.execute_batch("RELEASE read_snapshot;")
+            .map_err(storage)?;
         return Ok(None);
     };
     let turn: ProviderTurn = serde_json::from_str(&turn).map_err(storage)?;
@@ -134,7 +136,8 @@ pub(super) fn runtime(
     let worker_leases = resource_commits::read_on(&conn, &worker_keys)?;
     let binding_count: u64=conn.query_row("SELECT count(*) FROM governance_records WHERE type IN ('configured_session','controller_session') AND definition_id=?1",[&turn.session_id],|r|r.get(0)).map_err(storage)?;
     let seed = rows[1].value.clone();
-    conn.execute_batch("COMMIT;").map_err(storage)?;
+    conn.execute_batch("RELEASE read_snapshot;")
+        .map_err(storage)?;
     drop(conn);
     let session: Session =
         serde_json::from_value(source_views::restore(&catalog.state, &raw_session)?)

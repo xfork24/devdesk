@@ -144,7 +144,7 @@ pub(super) fn open_engineering_layout(
             version,
             0 | PROJECT_SCHEMA_VERSION | resource_commits::owners::VERSION
         ),
-        "数据集协议不兼容（当前需要 v66 项目库。v64 请停机运行 storage migrate，v65 及更早版本请只读导出）",
+        "数据集协议不兼容（当前支持 v66 或新建 v68 项目库。v64 请停机运行 storage migrate，v65 及更早版本请只读导出）",
     )?;
     require(
         !owners.exists() || version == resource_commits::owners::VERSION,
@@ -171,7 +171,7 @@ pub(super) fn open_engineering_layout(
                 .and_then(|dir| dir.sync_all())
                 .map_err(storage)?;
             resource_commits::owners::projection::install(&connection)?;
-            connection.execute_batch("CREATE TABLE owner_layout(project TEXT NOT NULL,generation INTEGER PRIMARY KEY CHECK(generation=1));PRAGMA user_version=67;").map_err(storage)?;
+            connection.execute_batch("CREATE TABLE owner_layout(project TEXT NOT NULL,generation INTEGER PRIMARY KEY CHECK(generation=1));PRAGMA user_version=68;").map_err(storage)?;
             connection
                 .execute("INSERT INTO owner_layout VALUES(?,1)", [project])
                 .map_err(storage)?;

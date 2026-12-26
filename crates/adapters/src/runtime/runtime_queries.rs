@@ -457,7 +457,7 @@ pub(super) fn ready_workflows(
     after: Option<&str>,
 ) -> Result<Vec<String>> {
     // The facts and the records they describe come from one snapshot.
-    let tx = conn.unchecked_transaction().map_err(storage)?;
+    let tx = crate::connection_pool::read_transaction(conn).map_err(storage)?;
     let facts = memo.unfinished_records(&tx)?;
     let ids = tx
         .prepare_cached(&format!("SELECT c.id FROM json_each(?4) f JOIN governance_records c ON c.id=f.key WHERE c.type='workflow_instance' AND json_extract(c.data,'$.status')=?5 AND c.id>?6 AND ({WORKFLOW_READY} OR {WORKFLOW_TIME_READY}) ORDER BY c.id LIMIT 17"))

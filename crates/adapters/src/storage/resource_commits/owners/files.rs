@@ -35,7 +35,7 @@ fn validate(db: &Connection, key: &str, project: &str) -> Result<Owner> {
             && db
                 .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
                 .map_err(storage)?
-                == 1,
+                == 2,
         "写入库身份或代次不匹配",
     )?;
     Ok(owner)
@@ -107,6 +107,7 @@ impl Owners {
     pub(crate) fn recover(&self, pool: &ConnectionPool) -> Result<()> {
         let _span = performance::Span::new("owner.recover");
         reject_symlink(&self.root)?;
+        self.retire(&*pool.raw_writer()?)?;
         let high = store_changes::cursor(&*pool.raw_read()?)?;
         let mut files = BTreeSet::new();
         for entry in fs::read_dir(&self.root).map_err(storage)? {
@@ -140,14 +141,18 @@ impl Owners {
                     "写入库缺少登记",
                 )?;
             }
-            let mut stmt=db.prepare("SELECT cursor,request,receipt,digest FROM outbox JOIN operations USING(sequence) WHERE cursor>? ORDER BY cursor").map_err(storage)?;
+            let mut stmt=db.prepare("SELECT cursor,request,receipt,digest,body FROM outbox JOIN operations USING(sequence) LEFT JOIN local_events USING(cursor) WHERE cursor>? ORDER BY cursor").map_err(storage)?;
             let mut rows = stmt.query([high]).map_err(storage)?;
             while let Some(row) = rows.next().map_err(storage)? {
                 let cursor: u64 = row.get(0).map_err(storage)?;
                 let request: String = row.get(1).map_err(storage)?;
                 let receipt: String = row.get(2).map_err(storage)?;
                 let digest: String = row.get(3).map_err(storage)?;
-                require(checksum(&request, &receipt) == digest, "未发布提交校验失败")?;
+                let body: String = row.get(4).map_err(storage)?;
+                require(
+                    checksum(&request, &receipt, &body) == digest,
+                    "未发布提交校验失败",
+                )?;
                 let p: PreparedChangeSet = serde_json::from_str(&request).map_err(storage)?;
                 let r: CommitReceipt = serde_json::from_str(&receipt).map_err(storage)?;
                 p.validate()?;
@@ -160,6 +165,9 @@ impl Owners {
                         .insert(
                             cursor,
                             Some(Arc::new(Entry {
+                                delta: serde_json::from_str(&body).map_err(storage)?,
+                                bytes: 0,
+                                queued: Instant::now(),
                                 request: p,
                                 receipt: r,
                                 owner: owner.clone(),
@@ -172,5 +180,72 @@ impl Owners {
         }
         self.state.lock().map_err(storage)?.pending = pending;
         self.flush(pool)
+    }
+}
+
+impl Owners {
+    /// Only at open or with the native writer fence. Never infer retirement
+    /// from an absent hot row: the record may still belong to a cold pack.
+    pub(crate) fn retire(&self, c: &Connection) -> Result<()> {
+        let retired = c
+            .prepare("SELECT kind,id FROM owner_retired")
+            .map_err(storage)?
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+            .map_err(storage)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(storage)?;
+        if retired.is_empty() {
+            return Ok(());
+        }
+        self.memo.lock().map_err(storage)?.clear();
+        for (kind, id) in retired {
+            let owner = match kind.as_str() {
+                "workflow" => Owner::Workflow(id),
+                "context" => Owner::Material(id),
+                _ => return Err(err("storage", "未知的对象清理类型")),
+            };
+            self.cache.lock().map_err(storage)?.remove(&owner);
+            let key = owner.file();
+            paths(&self.root, &key)?;
+            for suffix in [
+                ".sqlite3-wal",
+                ".sqlite3-shm",
+                ".sqlite3-journal",
+                ".sqlite3",
+                ".registered",
+            ] {
+                let path = self.root.join(format!("{key}{suffix}"));
+                if path.try_exists().map_err(storage)? {
+                    fs::remove_file(path).map_err(storage)?
+                }
+            }
+        }
+        sync_dir(&self.root)?;
+        c.execute("DELETE FROM owner_retired", [])
+            .map_err(storage)?;
+        Ok(())
+    }
+}
+
+#[cfg(feature = "test-fixtures")]
+impl SqliteStore {
+    /// The capacity matrix can overlap a bounded amount of preparation with
+    /// creation. Use the real owner lease so first use cannot race bootstrap.
+    pub fn warm_fixture_workflow(&self, id: &str) -> Result<()> {
+        let Some(o) = self.connection.owners() else {
+            return Ok(());
+        };
+        let owner = Owner::Workflow(id.into());
+        let key = ResourceKey::new("@owner", owner.file());
+        let mut state = o.state.lock().map_err(storage)?;
+        if !state.keys.insert(key.clone()) {
+            return Ok(());
+        }
+        drop(state);
+        let _guard = o.native.read().map_err(storage)?;
+        let result = o.database(&owner);
+        o.state.lock().map_err(storage)?.keys.remove(&key);
+        o.wake.notify_all();
+        result.map(drop)
     }
 }

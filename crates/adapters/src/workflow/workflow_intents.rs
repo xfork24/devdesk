@@ -80,7 +80,7 @@ pub(super) fn active(
 ) -> Result<bool> {
     let _span = performance::Span::new("workflow_intents.active");
     let conn = pool.read()?;
-    let tx = conn.unchecked_transaction().map_err(storage)?;
+    let tx = crate::connection_pool::read_transaction(&conn).map_err(storage)?;
     let (_, row) = read(&tx, id, project)?;
     let result = revision.is_none_or(|r| r == row.revision) && eligible(&tx, &row)?;
     tx.commit().map_err(storage)?;
@@ -232,7 +232,7 @@ pub(super) fn facts(
     let _span = performance::Span::new("workflow_intents.facts");
     let (row, mut record, active, task) = {
         let conn = pool.read()?;
-        let tx = conn.unchecked_transaction().map_err(storage)?;
+        let tx = crate::connection_pool::read_transaction(&conn).map_err(storage)?;
         let (row, record) = read(&tx, id, project)?;
         let active = eligible(&tx, &record)?;
         if runnable_only && !active {

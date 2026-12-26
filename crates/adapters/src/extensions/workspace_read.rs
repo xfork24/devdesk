@@ -18,14 +18,13 @@ pub(super) fn read(store: &SqliteStore, p: &Value) -> Result<Value> {
         selected["task_offset"] = json!(offset * 50);
     }
     let query = ExecutionWorkspaceQuery::parse(&selected)?;
-    let mut result = json!(execution_read::workspace(
-        &store.connection,
-        project,
-        &query
-    )?);
+    let conn = store
+        .connection
+        .scoped_read(crate::resource_commits::owners::ReadScope::Directory)?;
+    conn.execute_batch("SAVEPOINT read_snapshot;")
+        .map_err(storage)?;
+    let mut result = json!(execution_read::workspace_on(&conn, project, &query)?);
     result["kind"] = json!("workspace_metadata");
-    let conn = store.connection.read()?;
-    conn.execute_batch("BEGIN;").map_err(storage)?;
     // Headers only. Bodies are read on disclosure through query.workflow_contexts.
     if let Some(owner) = query.feature_id.as_deref() {
         let page = p["detail_pages"]["contexts"].as_u64().unwrap_or(0);
@@ -67,7 +66,8 @@ pub(super) fn read(store: &SqliteStore, p: &Value) -> Result<Value> {
     // current defaults without making ordinary workspace reads compile plans.
     result["configuration_ready"] = json!(saved.is_some());
     result["configuration_status"] = json!({"ready":saved.is_some(),"reference":saved,"validation":"saved_configuration","issues":if saved.is_some(){vec![]}else{vec!["请选择 Workflow 并配置角色 Agent"]}});
-    conn.execute_batch("COMMIT;").map_err(storage)?;
+    conn.execute_batch("RELEASE read_snapshot;")
+        .map_err(storage)?;
     drop(conn);
     result["projects"] = json!([result["active_project"]]);
     result["total_projects"] = json!(1);

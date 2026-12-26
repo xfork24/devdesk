@@ -595,3 +595,64 @@ pub(super) fn append(
     }
     Ok(())
 }
+
+/// A routed update has exactly one existing execution, no control changes
+/// and no native side effects. Freeze the same runtime fact as append().
+pub(crate) fn owner_event(
+    conn: &Connection,
+    id: &str,
+    p: &PreparedChangeSet,
+    before: &Value,
+    after: &Value,
+    version: u64,
+    revision: u64,
+) -> Result<Option<String>> {
+    if step(before) == step(after) {
+        return Ok(None);
+    }
+    let context = p
+        .changes
+        .iter()
+        .find(|c| c.value["type"] == "command_context");
+    let actor = context
+        .map(|c| &c.value["data"]["context"]["actor"])
+        .unwrap_or(&Value::Null);
+    let cause = context
+        .and_then(|c| c.value["definition_id"].as_str())
+        .and_then(|x| x.strip_suffix(":action"));
+    let mut fact = step(after);
+    fact["step_revision"] = json!(version);
+    let mut execution =
+        json!({"kind":"execution","execution":fact,"metadata_only":metadata_only(before,after)});
+    let (root,grants):(Option<String>,bool)=conn.cached_row("SELECT data->>'$.root_instance_id', EXISTS(SELECT 1 FROM governance_records WHERE type='workflow_segment' AND definition_id=?1 AND data->>'$.status'='active') FROM governance_records WHERE id=?1",[id],|r|Ok((r.get(0)?,r.get(1)?))).map_err(storage)?;
+    let mut change = json!({"kind":"workflow.changed"});
+    if grants || actor["kind"] == "segment" {
+        let mut current = row(conn, id)?.ok_or_else(|| err("storage", "委托实例缺失"))?;
+        let steps = current["data"]["steps"]
+            .as_array_mut()
+            .ok_or_else(|| err("storage", "步骤缺失"))?;
+        let item = steps
+            .iter_mut()
+            .find(|s| s["id"] == after["id"])
+            .ok_or_else(|| err("storage", "执行缺失"))?;
+        *item = after.clone();
+        if let Some(hint) =
+            delegated_progress(conn, &current)?.get(after["id"].as_str().unwrap_or(""))
+        {
+            execution["delegated_progress"] = hint.clone();
+        }
+        if actor["kind"] == "segment"
+            && current["data"]["status"] == "completed"
+            && current["id"] == current["data"]["root_instance_id"]
+            && let Some(g) = row(conn, actor["authorization_id"].as_str().unwrap_or(""))?
+            && g["type"] == "workflow_segment"
+            && g["definition_id"] == id
+            && g["data"]["complete_instance"] == true
+            && g["data"]["actor"]["kind"] == "controller"
+        {
+            change["delegated_completion"] = json!({"controller_id":g["data"]["actor"]["controller_id"],"epoch":g["data"]["actor"]["epoch"]});
+        }
+    }
+    change["changes"] = json!([execution]);
+    Ok(Some(json!({"root_instance_id":root,"instance_id":id,"source_revision":revision,"origin_turn_id":actor["turn_id"],"cause_call_id":cause,"change":change}).to_string()))
+}

@@ -418,7 +418,8 @@ fn read_snapshot(root: &Path, entry: &Value, snapshot_id: &str) -> Result<Value>
     let path = experience_index::source_path(root, &pid)?;
     let conn = connection_pool::ManagedConnection::read_only(&path.join("project.sqlite3"))?;
     feature_projection::mount(&conn)?;
-    conn.execute_batch("BEGIN;").map_err(storage)?;
+    conn.execute_batch("SAVEPOINT read_snapshot;")
+        .map_err(storage)?;
     let raw: Value = load_table_filtered_params(&conn, "snapshots", "id=?1", &[&snapshot_id])?
         .pop()
         .ok_or_else(|| err("not_found", "快照内容已不可用"))?;
@@ -954,7 +955,8 @@ impl devdesk_core::ports::AgentContextReader for Reader {
                 };
             let catalog = SqliteStore::read_project_catalog(&self.root, &project.id)?;
             let conn = pool.read()?;
-            conn.execute_batch("BEGIN;").map_err(storage)?;
+            conn.execute_batch("SAVEPOINT read_snapshot;")
+                .map_err(storage)?;
             let selected = resource_commits::read_on(
                 &conn,
                 &[devdesk_core::concurrency::ResourceKey::new(
@@ -1032,7 +1034,8 @@ impl devdesk_core::ports::AgentContextReader for Reader {
                     outputs.push(raw);
                 }
             }
-            conn.execute_batch("COMMIT;").map_err(storage)?;
+            conn.execute_batch("RELEASE read_snapshot;")
+                .map_err(storage)?;
             return Ok(
                 json!({"outputs":outputs,"source":{"project_id":project.id,"workflow_instance_id":workflow}}),
             );

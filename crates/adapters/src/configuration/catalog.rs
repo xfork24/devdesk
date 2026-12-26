@@ -682,9 +682,11 @@ impl ResourceCommitStore for GlobalStore {
         let waiting = performance::Span::new("global.connection_wait");
         let conn = self.connection.read()?;
         drop(waiting);
-        conn.execute_batch("BEGIN;").map_err(storage)?;
+        conn.execute_batch("SAVEPOINT read_snapshot;")
+            .map_err(storage)?;
         let state = Self::configuration(&conn)?;
-        conn.execute_batch("COMMIT;").map_err(storage)?;
+        conn.execute_batch("RELEASE read_snapshot;")
+            .map_err(storage)?;
         Ok(state)
     }
     #[cfg(feature = "test-fixtures")]

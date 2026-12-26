@@ -2,7 +2,7 @@ use super::*;
 
 impl RuntimeQueueStore for SqliteStore {
     fn has_pending_tool_calls(&self) -> Result<bool> {
-        store_changes::pending_tools(&*self.connection.read()?)
+        store_changes::pending_tools(&*self.connection.raw_read()?)
     }
     fn provider_tool_intent_page(
         &self,
@@ -236,13 +236,13 @@ impl RuntimeQueueStore for SqliteStore {
         tool_calls::workflow(&self.connection, authority, project)
     }
     fn native_platform_tool_prepared(&self, id: &str) -> Result<bool> {
-        runtime_queries::native_prepared(&*self.connection.read()?, id)
+        runtime_queries::native_prepared(&*self.connection.raw_read()?, id)
     }
     fn has_pending_work(&self) -> Result<bool> {
         scheduling_read::pending(&*self.connection.read()?)
     }
     fn active_conversation_count(&self) -> Result<usize> {
-        scheduling_read::running(&*self.connection.read()?)
+        scheduling_read::running(&*self.connection.raw_read()?)
     }
     fn scheduling_hints(&self) -> Result<devdesk_core::read_models::SchedulingHints> {
         self.scheduling_hints_at(&runtime_queries::utc_clock())
@@ -280,7 +280,7 @@ impl ExtensionStateStore for SqliteStore {
         extension_id: &str,
         key: &str,
     ) -> Result<Option<devdesk_core::ExtensionRecord>> {
-        extension_state::get(&*self.connection.read()?, extension_id, key)
+        extension_state::get(&*self.connection.raw_read()?, extension_id, key)
     }
     fn extension_state_put(
         &self,
@@ -313,7 +313,13 @@ impl ExtensionStateStore for SqliteStore {
         prefix: Option<&str>,
         limit: usize,
     ) -> Result<Vec<devdesk_core::ExtensionRecord>> {
-        extension_state::list_ordered(&*self.connection.read()?, extension_id, prefix, limit, true)
+        extension_state::list_ordered(
+            &*self.connection.raw_read()?,
+            extension_id,
+            prefix,
+            limit,
+            true,
+        )
     }
     fn extension_state_list(
         &self,
@@ -321,7 +327,7 @@ impl ExtensionStateStore for SqliteStore {
         prefix: Option<&str>,
         limit: usize,
     ) -> Result<Vec<devdesk_core::ExtensionRecord>> {
-        extension_state::list(&*self.connection.read()?, extension_id, prefix, limit)
+        extension_state::list(&*self.connection.raw_read()?, extension_id, prefix, limit)
     }
 }
 

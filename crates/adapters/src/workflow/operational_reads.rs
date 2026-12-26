@@ -242,7 +242,7 @@ pub(super) fn read(
     }
     if method == "query.project_workflow_summary" {
         let conn = pool.read()?;
-        let tx = conn.unchecked_transaction().map_err(storage)?;
+        let tx = crate::connection_pool::read_transaction(&conn).map_err(storage)?;
         if configuration_cache::revision(&tx)? != catalog.revision {
             return Err(err(
                 "catalog_refresh_required",
@@ -263,8 +263,13 @@ pub(super) fn read(
         return Ok(result);
     }
     let (offset, limit) = page(p)?;
-    let conn = pool.read()?;
-    let tx = conn.unchecked_transaction().map_err(storage)?;
+    // Owner commands never change tool/platform calls, their replies or sessions.
+    let conn = if method == "query.tool_calls" {
+        pool.raw_read()?
+    } else {
+        pool.history_read()?
+    };
+    let tx = crate::connection_pool::read_transaction(&conn).map_err(storage)?;
     let result = {
         let combined = method == "query.history" && p["include_tool_calls"] == true;
         let events = method == "query.history";

@@ -45,6 +45,9 @@ fn deferred_removal_is_not_completed_history() {
 }
 impl Drop for SqliteStore {
     fn drop(&mut self) {
+        if let Some(o) = self.connection.owners() {
+            o.stop()
+        }
         if let Err(error) = self.connection.checkpoint() {
             eprintln!("DevDesk pending owner checkpoint: {}", error.code);
         }
@@ -137,7 +140,8 @@ impl SqliteStore {
         let root = Self::project_path(data_root, project_id)?;
         let conn = connection_pool::ManagedConnection::read_only(&root.join("project.sqlite3"))?;
         feature_projection::mount(&conn)?;
-        conn.execute_batch("BEGIN;").map_err(storage)?;
+        conn.execute_batch("SAVEPOINT read_snapshot;")
+            .map_err(storage)?;
         let state = Self::load(&conn)?;
         require(
             state.projects.iter().all(|p| p.id == project_id),
@@ -178,7 +182,8 @@ impl SqliteStore {
             return Ok(ProjectState::default());
         }
         let conn = connection_pool::ManagedConnection::read_only(&path)?;
-        conn.execute_batch("BEGIN;").map_err(storage)?;
+        conn.execute_batch("SAVEPOINT read_snapshot;")
+            .map_err(storage)?;
         Self::load(&conn)
     }
     pub fn project_path(data_root: &Path, project_id: &str) -> Result<PathBuf> {
@@ -428,7 +433,8 @@ impl SqliteStore {
                 );
             }
         }
-        conn.execute_batch("BEGIN;").map_err(storage)?;
+        conn.execute_batch("SAVEPOINT read_snapshot;")
+            .map_err(storage)?;
         let mut state = self.load_cached(&conn)?;
         let execution_versions = {
             let mut query = conn
@@ -442,7 +448,8 @@ impl SqliteStore {
                 .collect::<rusqlite::Result<std::collections::HashMap<_, _>>>()
                 .map_err(storage)?
         };
-        conn.execute_batch("COMMIT;").map_err(storage)?;
+        conn.execute_batch("RELEASE read_snapshot;")
+            .map_err(storage)?;
         let before = state.clone();
         drop(conn);
         let result = action(&mut state)?;
@@ -523,5 +530,16 @@ impl SqliteStore {
             self.changes.notify();
         }
         Ok(result)
+    }
+}
+
+#[cfg(feature = "test-fixtures")]
+impl SqliteStore {
+    /// Measure consumer catch-up separately from the public cursor read.
+    pub fn publish_fixture_index(&self) -> Result<()> {
+        if let Some(owners) = self.connection.owners() {
+            owners.flush(&self.connection)?;
+        }
+        Ok(())
     }
 }

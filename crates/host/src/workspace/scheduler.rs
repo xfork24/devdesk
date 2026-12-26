@@ -305,7 +305,7 @@ impl Workspace {
                             | devdesk_core::SchedulingStage::Workflows
                     )
                 }) {
-                    match engine.store.event_cursor() {
+                    match engine.store.scheduling_revision() {
                         Ok(cursor) => {
                             resolved(Some(&project), "read_event_cursor")?;
                             Some(cursor)
@@ -489,7 +489,7 @@ impl Workspace {
                             // hint. External polling, stop and native replies
                             // remain runnable without a database event.
                             let before = if observed_idle {
-                                Some(engine.store.event_cursor()?)
+                                Some(engine.store.scheduling_revision()?)
                             } else {
                                 None
                             };
@@ -503,7 +503,7 @@ impl Workspace {
                             if result.is_ok()
                                 && let Some(before) = before
                             {
-                                let after = engine.store.event_cursor()?;
+                                let after = engine.store.scheduling_revision()?;
                                 workspace
                                     .background
                                     .stage_finished(stage_key, before, after)?;
