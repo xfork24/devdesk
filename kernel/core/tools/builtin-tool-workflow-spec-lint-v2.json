@@ -1,0 +1,66 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-workflow-spec-lint",
+  "revision": 2,
+  "name": "Validate Step Delivery",
+  "scope": "global",
+  "data": {
+    "qualified_name": "spec.lint",
+    "description": "spec.lint 只传 delivery_ref，加上 value 或 edits 之一。delivery_ref 用本步骤输入或输出的完整 Delivery 类型修订（输出见 definition.id），不能用端口名或执行编号。value 按交付 Schema 直接传完整草稿，JSON 对象不要转成字符串。平台保存最近一次检查的草稿：改正时用 edits 只写要改的字段，其余内容保持不变；内容较长时也可以从空草稿起，用 edits 按顶层字段分几次提交。签署稿交付的完整全文（不带任何标记）照常按原规则校验；也可用可选简写，value 仅含布尔 true 的 \"$reviewed_draft\":true 与准许追加的 coverage/resolutions/complete/open（不与原文同传，展开后按原规则检查）；拒绝形态的报错含确切键名与调用示例。delivery_ref 只选择交付类型，不指向特定 draft 修订。",
+    "implementation": "platform",
+    "handler": "spec.lint",
+    "categories": [
+      "data_plane"
+    ],
+    "semantics": {
+      "read_only": true
+    },
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "description": "当前端口的完整草稿。对象直接传对象，文本直接传字符串，不包装为 outputs 或 delivery。完整全文（不含任何标记）照常按原规则校验。签署稿交付也可用可选简写：value 仅含布尔 true 的 \"$reviewed_draft\":true（引用本步骤已复核 draft），或在该键之外仅追加准许追加字段 coverage/resolutions/complete/open；简写不与原文同传，平台从已复核 draft 逐字复制原字段、展开后按原规则检查展开稿。拒绝形态（标记与原文同传、取值错误、无稿可引、端口不符、覆盖已复核字段）会被拒绝并返回含确切键名与调用示例的可行动报错。delivery_ref 只选择交付类型，不指向特定 draft 修订。"
+        },
+        "delivery_ref": {
+          "type": "string",
+          "description": "完整的冻结 Delivery 类型修订，含冒号和版本号；只选择交付类型，不指向特定 draft 修订。"
+        },
+        "edits": {
+          "type": "array",
+          "minItems": 1,
+          "description": "对已保存草稿的局部修改，按顺序执行，有一条不成立则全部不保存。还没有草稿时从空对象开始。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "pattern": "^/",
+                "description": "JSON 指针，例如 /contract/facts/0。键名里的 / 写成 ~1。数组写现有长度为在末尾追加。"
+              },
+              "value": {
+                "description": "写入该处的完整值，直接传对象、数组或文本。与 remove 二选一。"
+              },
+              "remove": {
+                "const": true,
+                "description": "删除该处。与 value 二选一。"
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "delivery_ref"
+      ],
+      "additionalProperties": false,
+      "description": "spec.lint 只传 delivery_ref，加上 value 或 edits 之一。delivery_ref 用本步骤输入或输出的完整 Delivery 类型修订（输出见 definition.id），不能用端口名或执行编号。value 按交付 Schema 直接传完整草稿，JSON 对象不要转成字符串。平台保存最近一次检查的草稿：改正时用 edits 只写要改的字段，其余内容保持不变；内容较长时也可以从空草稿起，用 edits 按顶层字段分几次提交。签署稿交付的完整全文（不带任何标记）照常按原规则校验；也可用可选简写，value 仅含布尔 true 的 \"$reviewed_draft\":true 与准许追加的 coverage/resolutions/complete/open（不与原文同传，展开后按原规则检查）；拒绝形态的报错含确切键名与调用示例。delivery_ref 只选择交付类型，不指向特定 draft 修订。"
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}
