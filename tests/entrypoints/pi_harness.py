@@ -91,7 +91,11 @@ class Model(BaseHTTPRequestHandler):
             if scenario == "PI_CANCEL":
                 chunk({"content": "PI_CANCEL_IN_PROGRESS"})
                 self.server.cancel_started.set()
-                self.server.release_cancel.wait(timeout=min(self.server.fixture_wait, 120))
+                # Keep the stream active until cancellation. A single delta can
+                # stay buffered until the next frame in the Harness reader.
+                deadline = time.monotonic() + min(self.server.fixture_wait, 120)
+                while time.monotonic() < deadline and not self.server.release_cancel.wait(0.25):
+                    chunk({"content": "."})
             requested = {
                 "PI_CONTEXT": (EXPERIENCE, {}),
                 "PI_EXTERNAL": ("pi_fixture_external", {}),
@@ -278,9 +282,18 @@ def discussion(c, server, reports, restart, runtime):
     print(f"PASS {provider} discussion, response and context tool receipt", flush=True)
 
     blocked = finish(send("PI_READ_ONLY"))
-    results = [row["results"] for row in server.audit if row["scenario"] == "PI_READ_ONLY" and row["results"]]
-    denial = "Read-only file system" if provider == "dsh" else "frozen DevDesk Permission denies"
-    assert results and denial in json.dumps(results), results
+    attempts = [row for row in server.audit if row["scenario"] == "PI_READ_ONLY"]
+    results = [result for row in attempts for result in row["results"]]
+    if provider == "pi":
+        # Pi filters the native tool roster at launch. The fixture still requests
+        # write, so the CLI must reject it before dispatch to the policy hook.
+        for row in attempts:
+            native_tools = {name for name in row["tools"] if not name.startswith("devdesk_")}
+            assert native_tools == {"read", "ls", "grep"}, row["tools"]
+        assert results and all(result["content"] == "Tool write not found" for result in results), results
+    else:
+        denial = "Read-only file system" if provider == "dsh" else "frozen DevDesk Permission denies"
+        assert results and denial in json.dumps(results), results
     assert not list((reports / "data").rglob(WRITE))
     assert blocked["session"]["external_session"] == native
     print(f"PASS {provider} native write denied by frozen read-only policy", flush=True)
@@ -312,7 +325,8 @@ def discussion(c, server, reports, restart, runtime):
             # request signal plus the Host's consumption receipt proves a live turn.
             if not (server.cancel_started.is_set() and turn["consumed"]):
                 return None
-        elif not any(event["turn_id"] == cancelling and event["content"] == "PI_CANCEL_IN_PROGRESS"
+        elif not any(event["turn_id"] == cancelling and event["kind"] == "assistant"
+                     and event["content"].rstrip(".") == "PI_CANCEL_IN_PROGRESS"
                      for event in current["events"]):
             return None
         return turn
