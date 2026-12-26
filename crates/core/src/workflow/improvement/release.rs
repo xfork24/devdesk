@@ -415,8 +415,12 @@ impl Engine {
                 && authority.scope == current.scope
                 && authority.r#type == POLICY
                 && authority.data["delegation"]["project_id"] == project
-                && selected.revision == current.data["policy_revision"]
-                && (rollback || current.data["policy"] == authority.data),
+                && effective_policy_revision(&current.data, &selected)
+                    == current.data["policy_revision"]
+                && (rollback
+                    || current.data["policy"] == authority.data
+                    || (selected.revision != current.data["policy_revision"]
+                        && same_delivery_grant(&current.data["policy"], &authority.data))),
             "发布授权已变化",
         )?;
         self.artifacts.verify_signature(

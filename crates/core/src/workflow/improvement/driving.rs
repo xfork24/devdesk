@@ -198,7 +198,11 @@ pub(super) fn transition(
     {
         return Err(err("revision_conflict", "改进委托已到期"));
     }
-    let next = current.transition(event, policy.revision, limit)?;
+    let next = current.transition(
+        event,
+        effective_policy_revision(&request.data, policy),
+        limit,
+    )?;
     if matches!(event, Event::Rejected | Event::Transferred) {
         if next.status == ImprovementStatus::Pending {
             // A retry cannot consume a receipt belonging to the previous attempt.
@@ -291,7 +295,9 @@ impl Iteration<'_> {
 
     fn advance(&self, phase: ImprovementStatus) -> Result<()> {
         use ImprovementStatus::*;
-        if self.request.data["policy_revision"] != self.policy_row.revision {
+        if self.request.data["policy_revision"]
+            != effective_policy_revision(&self.request.data, &self.policy_row)
+        {
             return self.finish_blocked(
                 Reason::PolicyChanged,
                 "项目改进策略已经变化",
@@ -625,6 +631,28 @@ impl Iteration<'_> {
                 self.policy.selection_ref.as_deref() == Some(selected.id.as_str()),
                 "项目选择已改变，请重新授权平台交付",
             )?;
+            if let Some(link) = self.request.data.get("delivery_planning") {
+                let controller = one(
+                    self.engine.store.as_ref(),
+                    "governance",
+                    &text(link, "controller_id")?,
+                )?;
+                let row = restored(self.engine, &controller)?;
+                if link["expires_at"].as_u64().is_none_or(|t| now() >= t)
+                    || row.data["planning"]["request_id"] != link["request_id"]
+                    || matches!(
+                        row.data["status"].as_str(),
+                        Some("cancelled" | "stopped" | "completed" | "closed")
+                    )
+                {
+                    return self.finish_blocked(
+                        Reason::ExecutionFailed,
+                        "交付规划已停止或过期，请核对原工作项",
+                        ReadSet::new(vec![version(&controller)])?,
+                    );
+                }
+                return Ok(());
+            }
             let binding = target.binding(self.engine, project)?;
             let owner =
                 crate::work_owners::WorkOwnerFacts::read(self.engine.store.as_ref(), &work)?;
@@ -634,7 +662,8 @@ impl Iteration<'_> {
                 expected_revision: Some(owner.owner.revision),
                 payload: json!({
                     "workflow_ref":target.delivery_workflow_ref,
-                    "orchestration":{"mode":"rust"},
+                    "orchestration":selected.data["orchestration"],
+                    "role_runtime_bindings":selected.data["role_runtime_bindings"],
                     "role_agent_bindings":selected.data["role_agent_bindings"],
                 }),
             };
@@ -663,8 +692,32 @@ impl Iteration<'_> {
         if run.instance.status != StepExecutionStatus::Completed {
             return self.await_run(&run, "平台交付流程已取消");
         }
+        let planning = &self.request.data["delivery_planning"];
+        let mut guards = run_guards(&run).to_vec();
+        if planning.is_object() {
+            let proof = one(
+                self.engine.store.as_ref(),
+                "governance",
+                &format!("workflow-plan-admission:{}", run.record.id),
+            )?;
+            let admission = restored(self.engine, &proof)?;
+            require(
+                admission.immutable
+                    && admission.r#type == "workflow_plan_admission"
+                    && admission.definition_id == run.record.id
+                    && admission.scope == self.request.scope
+                    && admission.data["request"]["request_digest"] == planning["request_digest"]
+                    && admission.data["request"]["instance_id"] == run.record.id
+                    && admission.data["request"]["workflow_ref"] == run.instance.workflow_ref
+                    && planning["instance_id"] == run.record.id
+                    && planning["baseline_ref"] == target.delivery_workflow_ref
+                    && run.record.refs["improvement_request"] == self.request.id,
+                "动态交付缺少原始规划接纳凭据",
+            )?;
+            guards.push(version(&proof));
+        }
         require(
-            run.instance.workflow_ref == target.delivery_workflow_ref
+            (planning.is_object() || run.instance.workflow_ref == target.delivery_workflow_ref)
                 && run.instance.owner_id == work,
             "交付回执与冻结工作不一致",
         )?;
@@ -682,8 +735,14 @@ impl Iteration<'_> {
             "work":next["delivery_work"],"workflow_ref":target.delivery_workflow_ref,
             "registration":next["registration_receipt"],"delivery":output,"result":result,
         });
+        if planning.is_object() {
+            next["delivery_receipt"]["planning"] = planning.clone();
+            next["delivery_receipt"]["actual_workflow_ref"] = json!(run.instance.workflow_ref);
+            next["delivery_receipt"]["plan_revision_id"] =
+                json!(run.instance.active_plan_revision_id);
+        }
         next["outcome"] = json!("delivered");
-        let reads = reads.merge(run_guards(&run))?;
+        let reads = reads.merge(guards)?;
         if self.policy.release().is_some() {
             next["release"]["delivery_digest"] =
                 json!(configuration_hash(&next["delivery_receipt"]));

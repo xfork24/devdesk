@@ -59,6 +59,9 @@ struct Trial {
 
 impl Trial {
     fn new() -> Self {
+        Self::with_mode("rust")
+    }
+    fn with_mode(mode: &str) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let mut e = engine(dir.path());
         e.domain_reader = Some(Arc::new(Fixture));
@@ -105,10 +108,16 @@ impl Trial {
             "executor":{"type":"tool","tool_ref":"builtin-tool-materials-capture:2",
             "arguments":{"revision":{"type":"constant","value":"merged"}}}});
         doc["outputs"] = json!({"result":{"step":"deliver","port":"result"}});
+        let planner = "software-development.role-team-manager:2";
+        let planner_agent =
+            crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager");
+        if mode != "rust" {
+            doc["orchestrator_role_ref"] = json!(planner);
+        }
         let delivery = publish("Delivery", doc);
         cmd(&e,"project.configuration.update",Some(&project),json!({"workflow_ref":baseline,
-            "role_agent_bindings":{ROLE:MANAGER},"harness_permission_ref":"builtin-permission-harness-full-access:2",
-            "sandbox_permission_ref":"builtin-permission-sandbox-full-access:2","orchestration":{"mode":"rust"},
+            "role_agent_bindings":{ROLE:MANAGER,(planner):planner_agent},"orchestrator_role_ref":planner,"harness_permission_ref":"builtin-permission-harness-full-access:2",
+            "sandbox_permission_ref":"builtin-permission-sandbox-full-access:2","orchestration":{"mode":mode},
             "test_configuration":runtime::fixture_test_configuration()})).unwrap();
         let operator = InvocationContext::project_principal(
             "operator".into(),
@@ -474,4 +483,154 @@ fn v08_v16_one_request_to_review_adoption_rerun_acknowledgement_and_restore() {
         artifact("merged")["sha256"]
     );
     assert!(t.send("claim", Value::Null).is_err());
+}
+
+#[test]
+fn rsi_auto_plan_survives_restart_and_uses_the_registered_delivery_once() {
+    let mut t = Trial::with_mode("agent_auto");
+    t.assess("platform");
+    t.advance("delivering");
+    for _ in 0..5 {
+        drive_manager(&t.engine);
+        if t.read()["data"]["delivery_planning"].is_object() {
+            break;
+        }
+    }
+    let initial = t.read();
+    let data = &initial["data"];
+    let reserved = &data["delivery_planning"];
+    assert!(
+        reserved.is_object(),
+        "{} {} {}",
+        data["status"],
+        data["reason"],
+        data["last_feedback"]
+    );
+    assert!(data["delivery_execution_id"].is_null());
+    t = t.restart();
+    let proposal = json!({"reason":"交付已登记的任务","nodes":[{"key":"deliver","tool_ref":"builtin-tool-materials-capture:2",
+        "inputs":{"revision":{"type":"constant","value":"merged"}},"dependencies":[]}],"result":"deliver"});
+    let manager = Arc::new(NativeManager {
+        initial_plan: Some(proposal),
+        ..Default::default()
+    });
+    t.engine.harness = manager.clone();
+    for _ in 0..32 {
+        drive_manager(&t.engine);
+        if let Some(reply) = manager.replies.lock().unwrap().first() {
+            assert!(reply.success, "{reply:?}");
+            break;
+        }
+    }
+    let launched = t.read();
+    assert_eq!(
+        launched["data"]["delivery_execution_id"],
+        reserved["instance_id"]
+    );
+    assert_eq!(
+        launched["data"]["delivery_scheduling"]["mode"],
+        "agent_auto"
+    );
+    let root = reserved["instance_id"].as_str().unwrap();
+    let state = t.engine.store.snapshot().unwrap();
+    let instance = state.configuration(root).unwrap();
+    assert_eq!(instance.refs["improvement_request"], t.request);
+    assert_eq!(instance.data["owner_id"], data["delivery_work"]["id"]);
+    assert_ne!(instance.data["workflow_ref"], reserved["baseline_ref"]);
+    assert_eq!(
+        state
+            .configuration(&format!("workflow-driver:{root}"))
+            .unwrap()
+            .data["mode"],
+        "agent_auto"
+    );
+    assert_eq!(
+        state
+            .governance
+            .iter()
+            .filter(|r| r.r#type == "workflow_plan_request"
+                && r.definition_id == instance.definition_id)
+            .count(),
+        1
+    );
+
+    // A change of project defaults after admission must not replace
+    // the active driver, its grant or the registered work.
+    let mut policy = data["policy"].clone();
+    let planner = "software-development.role-team-manager:2";
+    let planner_agent =
+        crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager");
+    cmd(&t.engine,"project.configuration.update",Some(&t.project),json!({"workflow_ref":policy["baseline_ref"],
+        "role_agent_bindings":{ROLE:MANAGER,(planner):planner_agent},"orchestrator_role_ref":planner,"harness_permission_ref":"builtin-permission-harness-full-access:2",
+        "sandbox_permission_ref":"builtin-permission-sandbox-full-access:2","orchestration":{"mode":"manual"},
+        "test_configuration":runtime::fixture_test_configuration()})).unwrap();
+    policy.as_object_mut().unwrap().remove("delegation");
+    policy.as_object_mut().unwrap().remove("selection_ref");
+    policy["platform"]
+        .as_object_mut()
+        .unwrap()
+        .remove("package_digest");
+    t.engine
+        .execute_in_context(
+            "workflow.improvement.configure",
+            Command {
+                command_id: id(),
+                target: Some(t.project.clone()),
+                expected_revision: Some(1),
+                payload: policy,
+            },
+            &t.operator,
+        )
+        .unwrap();
+    let completed = t.advance("awaiting_release");
+    assert_eq!(completed["data"]["policy_revision"], 1);
+    assert_eq!(
+        completed["data"]["delivery_scheduling"]["mode"],
+        "agent_auto"
+    );
+    let receipt = &completed["data"]["delivery_receipt"];
+    assert_eq!(
+        receipt["actual_workflow_ref"],
+        instance.data["workflow_ref"]
+    );
+    assert_eq!(receipt["result"]["inputs"]["revision"], "merged");
+}
+
+#[test]
+fn rsi_fixed_modes_use_the_project_choice_without_creating_a_planner() {
+    for mode in ["manual", "agent", "rust"] {
+        let t = Trial::with_mode(mode);
+        t.assess("platform");
+        t.advance("delivering");
+        for _ in 0..5 {
+            drive_manager(&t.engine);
+            if t.read()["data"]["delivery_execution_id"].is_string() {
+                break;
+            }
+        }
+        let row = t.read();
+        let data = &row["data"];
+        let root = data["delivery_execution_id"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{mode}: {} {}", data["status"], data["reason"]));
+        assert!(data["delivery_planning"].is_null());
+        assert_eq!(data["delivery_scheduling"]["mode"], mode);
+        assert_eq!(
+            data["delivery_scheduling"]["selection_ref"],
+            data["policy"]["selection_ref"]
+        );
+        let state = t.engine.store.snapshot().unwrap();
+        let instance = state.configuration(root).unwrap();
+        assert_eq!(
+            instance.data["workflow_ref"],
+            data["policy"]["platform"]["delivery_workflow_ref"]
+        );
+        let driver = state.configuration(&format!("workflow-driver:{root}"));
+        if mode == "manual" {
+            assert!(driver.is_err());
+            assert_eq!(instance.data["steps"][0]["status"], "queued");
+        } else {
+            assert_eq!(driver.unwrap().data["mode"], mode);
+        }
+    }
 }

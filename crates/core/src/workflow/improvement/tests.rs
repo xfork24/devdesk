@@ -439,3 +439,39 @@ fn adoption_mode_gates_publication_and_keeps_old_policies_byte_stable() {
         .is_err()
     );
 }
+
+#[test]
+fn only_live_deliveries_follow_a_continuous_unchanged_grant() {
+    let original = json!({"enabled":true,"selection_ref":"p:1","platform":{"delivery_workflow_ref":"f:1","package_digest":"abc"},
+        "delegation":{"project_id":"p","delegator":"user","configured_revision":1},"budget":{"max_turns":5}});
+    let request = json!({"policy":original,"policy_ref":"p","policy_revision":1,"delivery_execution_id":"root"});
+    let mut current = original.clone();
+    current["selection_ref"] = json!("p:2");
+    current["delegation"]["configured_revision"] = json!(2);
+    current["delegation"]["delivery_grant_since"] = json!(1);
+    let check = |request: &Value, policy: &Value| {
+        effective_policy_revision(
+            request,
+            &ResourceSnapshot {
+                resource: ResourceKey::new("governance", "p"),
+                revision: 2,
+                value: Some(json!({"data":policy})),
+            },
+        )
+    };
+    assert_eq!(check(&request, &current), 1);
+    let mut unstarted = request.clone();
+    unstarted["delivery_execution_id"] = Value::Null;
+    assert_eq!(check(&unstarted, &current), 2);
+    for (ptr, changed) in [
+        ("/enabled", json!(false)),
+        ("/budget/max_turns", json!(3)),
+        ("/platform/package_digest", json!("other")),
+        ("/delegation/delivery_grant_since", json!(2)),
+        ("/delegation/delegator", json!("other")),
+    ] {
+        let mut revoked = current.clone();
+        *revoked.pointer_mut(ptr).unwrap() = changed;
+        assert_eq!(check(&request, &revoked), 2, "{ptr}");
+    }
+}

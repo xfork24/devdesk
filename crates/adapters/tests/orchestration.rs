@@ -1197,6 +1197,7 @@ struct NativeManager {
     stopped: std::sync::Mutex<Vec<ports::WorkerStop>>,
     automated_segment: bool,
     plan_change: Option<Value>,
+    initial_plan: Option<Value>,
     corrected_plan: Option<Value>,
     segment: bool,
     segment_wait: bool,
@@ -1466,7 +1467,11 @@ impl ports::Harness for NativeManager {
             .flatten()
             .find(|s| s["status"] != "completed");
         let (method, mut args) = if let Some(request) = input["planning"].as_object() {
-            let proposal = self.plan_change.as_ref().expect("fixture proposal");
+            let proposal = self
+                .initial_plan
+                .as_ref()
+                .or(self.plan_change.as_ref())
+                .expect("fixture proposal");
             (
                 "workflow_start",
                 json!({"expected_revision":request["expected_revision"],"workflow_ref":request["workflow_ref"],

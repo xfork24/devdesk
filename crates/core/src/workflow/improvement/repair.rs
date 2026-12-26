@@ -258,6 +258,16 @@ impl Engine {
         if existing.value.is_some() {
             reads.push(version(&existing));
         } else {
+            let catalog = self.store.configuration_snapshot()?;
+            require(
+                policy.selection_ref.as_deref()
+                    == Some(adoption::current(&catalog.state, project)?.id.as_str()),
+                "接收项目配置已变化，请确认当前设置并重新授权转交",
+            )?;
+            reads.push(ResourceVersion {
+                resource: ResourceKey::new("catalog_clock", "configuration"),
+                revision: catalog.revision,
+            });
             let origin = json!({"kind":"finding_repair","issue":acceptance.issue,"digest":digest,
                 "requirements":requirements(issue.category),
                 "accepted_by":context.operator_identity(),

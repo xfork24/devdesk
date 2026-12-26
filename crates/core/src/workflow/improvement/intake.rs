@@ -518,7 +518,12 @@ impl ImprovementLaunch {
         }
         Ok(())
     }
-    pub(crate) fn admitted(self, root: &str, command: &str) -> Result<ConfigurationRecord> {
+    pub(crate) fn admitted(
+        self,
+        root: &str,
+        command: &str,
+        configuration: Option<&ConfigurationRecord>,
+    ) -> Result<ConfigurationRecord> {
         let mut data = self.request.data.clone();
         if data["allocation_scope"].is_null() {
             data["allocation_scope"] = json!({"project_id":self.request.scope.project_id(),"request_id":self.request.id,
@@ -529,6 +534,31 @@ impl ImprovementLaunch {
             allocation::reserve(&mut data, root, self.run)?;
         }
         data[self.run.field()] = json!(root);
+        if self.run == ImprovementRun::Delivery {
+            let frozen = configuration.ok_or_else(|| err("storage", "交付缺少冻结配置"))?;
+            data["delivery_scheduling"] = json!({
+                "mode": frozen.data["orchestration"]["mode"],
+                "selection_ref": data["policy"]["selection_ref"],
+                "configuration_ref": frozen.id,
+                "workflow_ref": frozen.data["workflow_ref"],
+                "role_agent_bindings": frozen.data["role_agent_bindings"],
+                "instance_id": root
+            });
+        }
+        // A planning submission has its own controller command ID. The RSI
+        // transition belongs to the original, reserved coordinator command.
+        let original;
+        let command =
+            if self.run == ImprovementRun::Delivery && data["delivery_planning"].is_object() {
+                require(
+                    data["delivery_planning"]["instance_id"] == root,
+                    "规划实例已变化",
+                )?;
+                original = driving::command_id(&self.request, ImprovementEvent::Launch(self.run));
+                &original
+            } else {
+                command
+            };
         driving::transition(
             &self.request,
             &self.selected,
@@ -538,6 +568,75 @@ impl ImprovementLaunch {
             command,
         )
     }
+}
+
+// Only the project selection may roll forward. A different delegate, grant,
+// expiry, package, budget or release recipe always breaks this chain. Keeping
+// a floor also prevents a disable/enable cycle from resurrecting old grants.
+fn same_delivery_grant(old: &Value, new: &Value) -> bool {
+    if !old["platform"].is_object() || old["enabled"] != true || new["enabled"] != true {
+        return false;
+    }
+    let normalize = |raw: &Value| {
+        let mut p = raw.clone();
+        p["selection_ref"] = Value::Null;
+        if let Some(d) = p["delegation"].as_object_mut() {
+            for k in [
+                "configured_revision",
+                "command_context",
+                "request_digest",
+                "delivery_grant_since",
+            ] {
+                d.remove(k);
+            }
+        }
+        p
+    };
+    normalize(old) == normalize(new)
+}
+
+fn delivery_selection_compatible(catalog: &ProjectState, old: &Value, new: &Value) -> bool {
+    let selection = |policy: &Value| {
+        catalog
+            .configuration(policy["selection_ref"].as_str()?)
+            .ok()
+    };
+    let (Some(before), Some(after)) = (selection(old), selection(new)) else {
+        return false;
+    };
+    before.definition_id == after.definition_id
+        && before.scope == after.scope
+        && [
+            "harness_permission_ref",
+            "sandbox_permission_ref",
+            "sandbox_ref",
+            "standard_ref",
+            "standard_overrides",
+            "workflow_ref",
+        ]
+        .iter()
+        .all(|k| before.data[*k] == after.data[*k])
+}
+
+fn effective_policy_revision(data: &Value, policy: &ResourceSnapshot) -> u64 {
+    let Some(original) = data["policy_revision"].as_u64() else {
+        return policy.revision;
+    };
+    if original >= policy.revision
+        || !data["delivery_execution_id"].is_string()
+        || data["policy_ref"] != policy.resource.id
+    {
+        return policy.revision;
+    }
+    if let Some(stored) = &policy.value
+        && stored["data"]["delegation"]["delivery_grant_since"]
+            .as_u64()
+            .is_some_and(|floor| floor > 0 && original >= floor)
+        && same_delivery_grant(&data["policy"], &stored["data"])
+    {
+        return original;
+    }
+    policy.revision
 }
 
 fn policy_key(project: &str, policy: &str) -> String {
@@ -624,6 +723,17 @@ impl Engine {
         let mut publication = None;
         if policy.enabled {
             let current = adoption::current(&snapshot.state, &project)?;
+            if policy.platform.is_some()
+                && policy
+                    .selection_ref
+                    .as_ref()
+                    .is_some_and(|expected| expected != &current.id)
+            {
+                return Err(err(
+                    "revision_conflict",
+                    "接收项目配置已改变，请重新核对后授权",
+                ));
+            }
             policy.selection_ref = Some(current.id.clone());
             let mut effective =
                 adoption::effective(&snapshot.state, current, &policy.baseline_ref)?;
@@ -678,7 +788,20 @@ impl Engine {
                 row.r#type == POLICY && row.scope == scope && row.definition_id == policy.policy_id,
                 "策略不属于当前项目",
             )?;
-            update_record(&mut row, json!(policy));
+            let mut next = json!(policy);
+            if same_delivery_grant(&row.data, &next)
+                && delivery_selection_compatible(&snapshot.state, &row.data, &next)
+            {
+                if row.data["selection_ref"] == next["selection_ref"] {
+                    next = row.data.clone();
+                } else {
+                    let since = row.data["delegation"]["delivery_grant_since"]
+                        .as_u64()
+                        .unwrap_or(row.revision);
+                    next["delegation"]["delivery_grant_since"] = json!(since);
+                }
+            }
+            update_record(&mut row, next);
             row
         } else {
             record(
@@ -705,13 +828,13 @@ impl Engine {
                 revision: 0,
             },
         ];
-        let mut changes = vec![
-            ResourceChange {
+        let mut changes = vec![provenance];
+        if row.revision != selected.revision {
+            changes.push(ResourceChange {
                 resource: selected.resource.clone(),
                 value: row.to_storage(),
-            },
-            provenance,
-        ];
+            });
+        }
         if selected.revision == 0 && !matching::is_default(&row.definition_id) {
             let (index, mut ids) = self.policy_names(&project)?;
             require(
@@ -745,7 +868,8 @@ impl Engine {
             suggestion_reads.extend(contracts.read_set.versions().iter().cloned());
             changes.extend(contracts.changes);
         }
-        let result = json!({"policy_id":row.definition_id, "policy":row.data, "revision":selected.revision + 1});
+        let result =
+            json!({"policy_id":row.definition_id, "policy":row.data, "revision":row.revision});
         Ok(self
             .store
             .commit_changes(&PreparedChangeSet {
@@ -1046,6 +1170,17 @@ impl Engine {
         for group in applicable {
             let mut evidence = origin.clone();
             if let Some((_, policy)) = group.selected {
+                if policy.platform.is_some() {
+                    require(
+                        policy.selection_ref.as_deref()
+                            == Some(adoption::current(&catalog.state, project)?.id.as_str()),
+                        "接收项目配置已变化，请先核对并重新授权平台交付",
+                    )?;
+                    batch.reads = batch.reads.merge([ResourceVersion {
+                        resource: ResourceKey::new("catalog_clock", "configuration"),
+                        revision: catalog.revision,
+                    }])?;
+                }
                 evidence["manager"] = policy.manager().clone();
                 if handoff.is_some() {
                     evidence["handoff"]["policy_id"] = json!(policy.policy_id);

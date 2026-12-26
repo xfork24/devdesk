@@ -49,6 +49,8 @@ pub(crate) struct Proposal {
     pub plan: AgentPlanProposal,
     pub request: Value,
     pub controller: ResourceSnapshot,
+    pub improvement_request: Option<Id>,
+    delivery_baseline: Option<Id>,
 }
 
 // Opening a native session advances the catalog clock and can materialize
@@ -293,6 +295,7 @@ pub(crate) fn renewed_planning(state: &ProjectState, request: &Value) -> Result<
     Ok(renewed)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_compose_contract(
     state: &ProjectState,
     owner: &WorkOwnerFacts,
@@ -301,6 +304,7 @@ fn build_compose_contract(
     domain: Option<&DomainWorkflowBinding>,
     base_workflow: Option<&ConfigurationRecord>,
     rules: &Value,
+    delivery: bool,
 ) -> Result<(ComposeContract, Value)> {
     let mut contract = ComposeContract::default();
     let base_doc = base_workflow
@@ -331,7 +335,8 @@ fn build_compose_contract(
                 });
             // In agent_auto mode, do not inherit arbitrary static workflow/standard outputs;
             // only keep explicit domain entity output bindings or mandatory branch-merge delivery.
-            if binding.outputs.contains_key(port) || is_git_merge {
+            if binding.outputs.contains_key(port) || is_git_merge || (delivery && port == "result")
+            {
                 contract
                     .required_outputs
                     .insert(port.clone(), out_port.delivery_ref.clone());
@@ -592,13 +597,19 @@ fn build_compose_contract(
             })
         })
         .collect();
-    let catalog = json!({
+    let mut catalog = json!({
         "roles": roles_meta,
         "tools": tools_meta,
         "workflows": workflows_meta,
         "required_outputs": outputs_meta,
         "obligations": devdesk_domain::obligations(&contract),
     });
+    if delivery && let Some(base) = &base_doc {
+        catalog["required_delivery_steps"] = json!(delivery_guards(base).map(|s| {
+            json!({"key":s.key, "confirmation":s.confirmation, "dependencies":s.dependencies,
+                "delivery":s.outputs.get("result"), "executor":executor_identity(&s.executor)})
+        }).collect::<Vec<_>>());
+    }
     Ok((contract, catalog))
 }
 
@@ -612,6 +623,72 @@ fn planning_budget(base: Option<&WorkflowDefinition>, selection: &Value) -> Agen
         budget.timeout_seconds = minutes * 60;
     }
     budget
+}
+
+// The platform grant covers the approved producer and its gates, even
+// if another available role or tool can emit the same delivery type.
+fn executor_identity(executor: &StepExecutor) -> (&'static str, Option<&str>) {
+    match executor {
+        StepExecutor::Agent { role_ref } => ("agent", role_ref.as_deref()),
+        StepExecutor::Tool { tool_ref, .. } => ("tool", Some(tool_ref)),
+        StepExecutor::Workflow { workflow_ref, .. } => ("workflow", Some(workflow_ref)),
+        StepExecutor::Control => ("control", None),
+    }
+}
+
+fn delivery_guards(doc: &WorkflowDefinition) -> impl Iterator<Item = &StepDefinition> {
+    doc.steps.iter().filter(|s| {
+        doc.outputs.get("result").is_some_and(|o| o.step == s.key)
+            || s.confirmation == ConfirmationPolicy::Human
+            || doc.review_policies.values().any(|r| r.review_step == s.key)
+            || doc.rework_policies.values().any(|r| r.entry_step == s.key)
+    })
+}
+
+fn validate_delivery_plan(base: &WorkflowDefinition, plan: &WorkflowDefinition) -> Result<()> {
+    require(
+        base.outputs.contains_key("result")
+            && base.outputs.get("result") == plan.outputs.get("result"),
+        "交付计划必须保留原 result 的来源和路径",
+    )?;
+    for expected in delivery_guards(base) {
+        let key = &expected.key;
+        let actual = plan.steps.iter().find(|s| &s.key == key).ok_or_else(|| {
+            err(
+                "invalid_params",
+                format!("缺少交付必经节点 {key}，请保留原节点标识"),
+            )
+        })?;
+        require(
+            executor_identity(&expected.executor) == executor_identity(&actual.executor)
+                && (expected.confirmation != ConfirmationPolicy::Human
+                    || actual.confirmation == ConfirmationPolicy::Human)
+                && expected.outputs.iter().all(|(port, out)| {
+                    actual
+                        .outputs
+                        .get(port)
+                        .is_some_and(|a| a.delivery_ref == out.delivery_ref)
+                }),
+            format!("交付节点 {key} 的执行者、确认方式或产物已改变"),
+        )?;
+        let required = base.ancestors(expected);
+        let ancestors = plan.ancestors(actual);
+        for guard in delivery_guards(base).filter(|s| required.contains(s.key.as_str())) {
+            require(
+                ancestors.contains(guard.key.as_str()),
+                format!("交付节点 {key} 必须依赖 {}", guard.key),
+            )?;
+        }
+    }
+    for (id, review) in &base.review_policies {
+        require(
+            plan.review_policies.get(id) == Some(review)
+                && plan.rework_policies.get(&review.rework_policy)
+                    == base.rework_policies.get(&review.rework_policy),
+            format!("交付计划缺少原评审与返工规则 {id}"),
+        )?;
+    }
+    Ok(())
 }
 
 impl Proposal {
@@ -640,6 +717,10 @@ impl Proposal {
             "builtin-devdesk-delivery-text:1",
             &contract,
         )?;
+        if let Some(reference) = &self.delivery_baseline {
+            let original = catalog.configuration(reference)?;
+            validate_delivery_plan(&catalog.resolve_workflow_source(original)?, &document)?;
+        }
         let uses_tool_fallback = document.steps.iter().any(|step| {
             step.outputs
                 .values()
@@ -820,6 +901,7 @@ impl Engine {
         require(
             stored.r#type == "workflow_plan_request"
                 && stored.immutable
+                && stored.content_hash == request["request_digest"]
                 && stored.definition_id == current.owner_id
                 && current.root_instance_id.is_none()
                 && request["expires_at"].as_u64().is_some_and(|t| t > now()),
@@ -865,6 +947,13 @@ impl Engine {
             plan,
             request,
             controller,
+            delivery_baseline: stored.data["improvement_request"]
+                .as_str()
+                .map(|_| text(&stored.data["payload"], "workflow_ref"))
+                .transpose()?,
+            improvement_request: stored.data["improvement_request"]
+                .as_str()
+                .map(str::to_owned),
         }))
     }
 
@@ -897,6 +986,7 @@ impl Engine {
         Ok(source.value.is_some())
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn reserve_plan(
         &self,
         mut commit: WorkflowCommit<'_>,
@@ -909,9 +999,19 @@ impl Engine {
             &ConfigurationRecord,
             &BTreeMap<String, Value>,
         )>,
+        improvement: Option<&crate::workflow_improvement::ImprovementLaunch>,
     ) -> Result<Value> {
         require(
-            matches!(commit.context.actor(), WorkflowActor::Human),
+            match commit.context.actor() {
+                WorkflowActor::Human => improvement.is_none(),
+                WorkflowActor::Coordinator { source_id } => {
+                    domain.is_some()
+                        && improvement.is_some_and(|i| {
+                            i.run == ImprovementRun::Delivery && source_id == &i.request.id
+                        })
+                }
+                _ => false,
+            },
             "全自动规划需要工作所有者发起",
         )?;
         let c = commit.command;
@@ -1006,7 +1106,7 @@ impl Engine {
             "全自动规划请求".into(),
             1,
             None,
-            json!({"payload":c.payload,"binding":domain,"command_id":c.command_id,"goal":goal,"owner_revision":owner.owner.revision,"configuration":project.map(|r|&r.id)}),
+            json!({"payload":c.payload,"binding":domain,"improvement_request":improvement.map(|i|&i.request.id),"command_id":c.command_id,"goal":goal,"owner_revision":owner.owner.revision,"configuration":project.map(|r|&r.id)}),
             true,
         );
         stored.id = format!("workflow-plan-request:{instance}");
@@ -1030,15 +1130,17 @@ impl Engine {
             domain,
             selection.map(|(_, w, _)| w),
             &rules,
+            improvement.is_some(),
         )?;
         let workflow_ref = format!("{}:1", generated(&instance));
+        let expires_at = now() + controller.policy.timeout_seconds * 3000;
         controller.planning = Some(
             json!({"instance_id":instance,"request_id":stored.id,"request_digest":stored.content_hash,
             "expected_revision":owner.owner.revision,"goal":goal,"materials_digest":materials_digest,
             "rules":rules,"workflow_ref":workflow_ref,
             "compose_contract":compose_contract,"compose_catalog":compose_catalog,
             "source_digest":Value::Null,"catalog_revision":catalog.revision,"authority_digest":planning_digest(&catalog.state,owner),"package":self.planning_package(&owner.project)?,
-            "role_agent_bindings":bindings,"planner_role":controller.role_ref,"expires_at":now()+controller.policy.timeout_seconds*3000}),
+            "role_agent_bindings":bindings,"role_runtime_bindings":data["role_runtime_bindings"],"planner_role":controller.role_ref,"expires_at":expires_at}),
         );
         commit.witness([ResourceVersion {
             resource: ResourceKey::new("catalog_clock", "configuration"),
@@ -1046,6 +1148,9 @@ impl Engine {
         }])?;
         commit.insert_record(&stored)?;
         let controller_id = self.insert_root_controller(&mut commit, controller)?;
+        if let Some(launch) = improvement {
+            launch.reserve_delivery(&mut commit, &stored, &controller_id, &instance, expires_at)?;
+        }
         let mut receipt = record(
             "workflow_planning",
             owner.id.clone(),
@@ -1066,6 +1171,28 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn delivery_cannot_skip_a_gate_or_swap_the_result_producer() {
+        let base:WorkflowDefinition=serde_json::from_value(json!({"schema_version":6,"steps":[
+            {"stage":"s","key":"check","name":"Check","confirmation":"human","executor":{"type":"agent","role_ref":"review:1"}},
+            {"stage":"s","key":"deliver","name":"Deliver","dependencies":["check"],"executor":{"type":"tool","tool_ref":"merge:1"}}
+        ],"outputs":{"result":{"step":"deliver","port":"result"}}})).unwrap();
+        validate_delivery_plan(&base, &base).unwrap();
+        for edit in 0..5 {
+            let mut changed = base.clone();
+            match edit {
+                0 => {
+                    changed.steps.remove(0);
+                }
+                1 => changed.steps[0].confirmation = ConfirmationPolicy::Automatic,
+                2 => changed.steps[1].dependencies.clear(),
+                3 => changed.steps[1].executor = changed.steps[0].executor.clone(),
+                _ => changed.outputs.get_mut("result").unwrap().pointer = "/other".into(),
+            }
+            assert!(validate_delivery_plan(&base, &changed).is_err());
+        }
+    }
 
     #[test]
     fn a_renewed_planning_request_allows_what_its_workflows_grant_now() {

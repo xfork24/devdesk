@@ -574,7 +574,7 @@ impl Engine {
             };
             commit.witness([version(&launch.selected), version(&launch.policy)])?;
             let resource = launch.selected.resource.clone();
-            let admitted = launch.admitted(&root.record.id, &command)?;
+            let admitted = launch.admitted(&root.record.id, &command, None)?;
             commit.change(ResourceChange {
                 resource,
                 value: self.store.encode_runtime_record(&admitted)?,

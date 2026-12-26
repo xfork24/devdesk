@@ -288,6 +288,30 @@ impl Engine {
             improvement.as_ref(),
             proposal.as_ref(),
         )?;
+        // Controller authority (including its worker and lease) was checked
+        // above. Restore the coordinator's grant independently, never from
+        // fields supplied by the controller.
+        let improvement = match proposal.as_ref() {
+            Some(p) if p.improvement_request.is_some() => Some(ImprovementLaunch::resume_delivery(
+                self,
+                &mut commit,
+                p,
+                &owner.project,
+                &owner.id,
+                p.improvement_request.as_deref().expect("checked"),
+            )?),
+            _ => improvement,
+        };
+        if let Some(launch) = &improvement
+            && launch.run == ImprovementRun::Delivery
+        {
+            let selected =
+                crate::standards::current_work_configuration(&catalog, &owner.id, &owner.project);
+            require(
+                selected.is_some_and(|s| launch.request.data["policy"]["selection_ref"] == s.id),
+                "项目配置与交付授权不一致，请重新确认",
+            )?;
+        }
         let choice = c
             .payload
             .get("orchestration")
@@ -316,9 +340,12 @@ impl Engine {
             )?;
             submission.materialize(&mut catalog, &owner.scope)?;
         } else if automatic {
+            require(!existing, "请先结束现有主管会话再发起全自动规划")?;
             require(
-                !existing && improvement.is_none(),
-                "请先结束现有主管会话再发起全自动规划",
+                improvement
+                    .as_ref()
+                    .is_none_or(|i| domain.is_some() && i.run == ImprovementRun::Delivery),
+                "仅已授权的领域交付可用全自动规划",
             )?;
             if domain.is_none() {
                 require(
@@ -329,7 +356,7 @@ impl Engine {
                     "规划配置不属于当前项目",
                 )?;
                 crate::workflow_driving::validate_selection(&catalog, choice, &owner.scope)?;
-                return self.reserve_plan(commit, fingerprint, &owner, &before, None, None);
+                return self.reserve_plan(commit, fingerprint, &owner, &before, None, None, None);
             }
         }
         let (instance_id, configuration) = self.select_launch_configuration(
@@ -370,7 +397,16 @@ impl Engine {
         }
         if let Some(launch) = &improvement {
             require(
-                workflow.id == launch.workflow_ref,
+                proposal.as_ref().map_or_else(
+                    || workflow.id == launch.workflow_ref,
+                    |p| {
+                        launch.run == ImprovementRun::Delivery
+                            && p.improvement_request.as_ref() == Some(&launch.request.id)
+                            && p.request["workflow_ref"] == workflow.id
+                            && p.request["compose_contract"]["required_outputs"]["result"]
+                                .is_string()
+                    },
+                ),
                 "实际启动版本不符，需重新评价或采用",
             )?;
         }
@@ -430,6 +466,7 @@ impl Engine {
                 &before,
                 domain,
                 Some((&configuration, &workflow, &inputs)),
+                improvement.as_ref(),
             );
         }
         for (port, value) in &inputs {
@@ -530,7 +567,7 @@ impl Engine {
         if let Some(launch) = improvement {
             launch.seal_evaluation(self, &mut commit, &mut row, &instance.plan)?;
             let resource = launch.selected.resource.clone();
-            let admitted = launch.admitted(&row.id, &c.command_id)?;
+            let admitted = launch.admitted(&row.id, &c.command_id, Some(&configuration))?;
             commit.change(ResourceChange {
                 resource,
                 value: self.store.encode_runtime_record(&admitted)?,

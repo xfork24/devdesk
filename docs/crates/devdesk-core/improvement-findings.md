@@ -110,3 +110,11 @@
 ## 验证
 
 题库在 [`tests/rsi/bank.json`](../../../tests/rsi/bank.json)，评分用 [`scripts/check/rsi_score.py`](../../../scripts/check/rsi_score.py)。真实模型的诊断由 [`tests/live/rsi_diagnosis.py`](../../../tests/live/rsi_diagnosis.py) 运行，会消耗 GPT 额度，不在常规检查里。
+
+## 源码转交与交付调度
+
+接收方返回当前项目选择 `selection_ref` 和已授权选择 `authorized_selection_ref`。配置和授权不匹配时，转交页要求重新核对。保存启用中的平台策略时，调用方可提交预览的 `selection_ref` 和策略修订。配置已变化时返回 `revision_conflict`。已登记的同一转交沿用原记录。显式团队反馈和新转交校验当前项目选择，并在提交时复核目录时钟。
+
+平台策略只规定允许交付的工作流。新交付在该授权下使用项目调度和岗位。相同授权重复保存不改变策略修订。仅切换兼容项目选择后，已启动的交付可沿用原授权核算。授权连续性的下界由服务端记录，停用后重新启用不能恢复旧资格。已登记但未启动的任务和未接纳的规划不享有这个例外。
+
+全自动模式先把 `delivery_planning` 与不可变规划请求、主管和预留实例一起写入。在原主管的有效租约下，接纳时核对工作归属、授权、项目选择、领域包、材料及交付来源。保留基线的评审、返工和人工确认要求。接纳后 `delivery_scheduling` 记录实际配置和岗位，`delivery_receipt.workflow_ref` 指授权基线，动态版本另记在 `actual_workflow_ref`。发布及重启审批仍然独立。旧记录缺少这些字段时不得从当前设置反推。

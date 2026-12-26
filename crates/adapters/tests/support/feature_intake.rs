@@ -174,6 +174,15 @@ fn upload(
 
 #[test]
 fn platform_proposal_preserves_feature_attachments() {
+    check_feature_delivery("rust");
+}
+
+#[test]
+fn rsi_automatic_reservation_keeps_the_feature_from_the_package() {
+    check_feature_delivery("agent_auto");
+}
+
+fn check_feature_delivery(mode: &str) {
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());
     e.domain_reader = Some(Arc::new(Catalog));
@@ -200,7 +209,7 @@ fn platform_proposal_preserves_feature_attachments() {
     let defaults = runtime::software_package_sources().1.clone();
     cmd(&e,"project.configuration.update",Some(&project),json!({"workflow_ref":baseline,
         "role_agent_bindings":defaults["role_agent_bindings"],"harness_permission_ref":defaults["harness_permission_ref"],
-        "sandbox_permission_ref":defaults["sandbox_permission_ref"],"orchestration":{"mode":"rust"},
+        "sandbox_permission_ref":defaults["sandbox_permission_ref"],"orchestration":{"mode":mode},
         "test_configuration":runtime::fixture_test_configuration()})).unwrap();
     let operator = InvocationContext::project_principal(
         "operator".into(),
@@ -325,6 +334,9 @@ fn platform_proposal_preserves_feature_attachments() {
     answer(files.clone()).unwrap();
     for _ in 0..30 {
         drive_manager(&e);
+        if mode == "agent_auto" && read()["delivery_planning"].is_object() {
+            break;
+        }
         if intake
             .dispatches
             .lock()
@@ -368,6 +380,34 @@ fn platform_proposal_preserves_feature_attachments() {
         entity["origin"]["execution_id"],
         row["registration_receipt"]["execution_id"]
     );
+    if mode == "agent_auto" {
+        let reservation = &row["delivery_planning"];
+        assert_eq!(
+            reservation["baseline_ref"],
+            default_delivery(),
+            "{} {} {}",
+            row["status"],
+            row["reason"],
+            row["last_feedback"]
+        );
+        assert!(row["delivery_execution_id"].is_null());
+        let state = e.store.snapshot().unwrap();
+        let planner = state
+            .configuration(reservation["controller_id"].as_str().unwrap())
+            .unwrap();
+        assert_eq!(
+            planner.data["planning"]["request_id"],
+            reservation["request_id"]
+        );
+        assert!(
+            planner.data["planning"]["compose_contract"]["required_outputs"]["result"].is_string()
+        );
+        let request = state
+            .configuration(reservation["request_id"].as_str().unwrap())
+            .unwrap();
+        assert_eq!(request.definition_id, work);
+        return;
+    }
     let delivery = row["delivery_execution_id"].as_str().unwrap();
     let dest = runtime(&e, delivery);
     let shipment = &dest["runtime"];
@@ -754,6 +794,8 @@ fn a_project_that_delivers_source_can_receive_findings_without_a_hand_written_po
         )
         .unwrap();
     };
+    save(1, &|_| {});
+    assert_eq!(read()["revision"], 1);
     let budget = json!({"kind":"non_billable_trial","max_runs":5,"max_turns":40});
     save(1, &|policy| policy["budget"] = budget.clone());
     assert_eq!(read()["ready"], true);
@@ -764,6 +806,27 @@ fn a_project_that_delivers_source_can_receive_findings_without_a_hand_written_po
     let mut kept = policy.clone();
     kept["budget"] = budget.clone();
     assert_eq!(changed["policy"], kept);
+    assert_ne!(
+        changed["selection_ref"],
+        changed["authorized_selection_ref"]
+    );
+    kept["selection_ref"] = changed["authorized_selection_ref"].clone();
+    assert_eq!(
+        e.execute_in_context(
+            "workflow.improvement.configure",
+            Command {
+                command_id: id(),
+                target: Some(project.clone()),
+                expected_revision: Some(2),
+                payload: kept,
+            },
+            &operator
+        )
+        .unwrap_err()
+        .code,
+        "revision_conflict"
+    );
+    assert_eq!(read()["revision"], 2);
 
     // Switched off by the operator, it is not offered again behind their back.
     save(2, &|policy| policy["enabled"] = json!(false));

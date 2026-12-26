@@ -115,7 +115,7 @@
         "adoption_mode": {"enum": ["auto", "human", "canary"], "description": "auto publishes an eligible candidate; human waits for an accept decision (same as require_human_decision); canary publishes, then watches the adopted use and rolls back on regression."},
         "require_human_decision": {"type": "boolean", "description": "A person must accept the prepared adoption before any asset is published. Personal methods without auto_adopt always need one."},
         "baseline_ref": {"type": "string"},
-        "selection_ref": {"type": ["string", "null"], "description": "The Host records the project selection at policy admission."},
+        "selection_ref": {"type": ["string", "null"], "description": "For an enabled platform policy, a supplied selection must match the current project configuration. The Host records that configuration at policy admission. Refresh on revision_conflict."},
         "proposer_ref": {"type": "string"},
         "proposal_workflow_ref": {"type": "string"},
         "feedback_workflow_ref": {"type": "string"},

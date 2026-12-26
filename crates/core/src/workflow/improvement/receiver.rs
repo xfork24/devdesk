@@ -106,6 +106,9 @@ impl Engine {
                 return Ok(view);
             }
         };
+        view["selection_ref"] = json!(derived.selection_ref);
+        view["authorized_selection_ref"] =
+            json!(saved.as_ref().and_then(|p| p.selection_ref.as_ref()));
         let policy = match saved {
             Some(saved) => {
                 let current = saved.clone().brought_up_to_date(derived);

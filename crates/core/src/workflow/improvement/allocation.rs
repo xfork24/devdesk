@@ -248,7 +248,7 @@ impl Engine {
         if record.scope != Scope::project(&turn.project_id)
             || record.r#type != REQUEST
             || data["lifecycle"]["observed_execution_id"] != root
-            || data["policy_revision"] != policy.revision
+            || data["policy_revision"] != effective_policy_revision(&data, &policy)
             || data["policy"]["matching"]["expires_at"]
                 .as_u64()
                 .is_some_and(|v| now() >= v)
