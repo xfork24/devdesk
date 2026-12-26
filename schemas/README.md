@@ -21,6 +21,7 @@
 | `preflight-receipt.schema.json` | 受理前检查的回执：逐项状态、缺项的补法，以及受理时还无法知道的事项在哪一步检查。 |
 | `delegation-acceptance-receipt.schema.json` / `service-acceptance-rules.json` | Host 对受托交付签发的验收回执，以及各条验收规则的登记表。 |
 | `domain-service.schema.json` / `service-api.schema.json` | 单个领域服务的契约，以及 `service.*` 与 `/service/*` 的结果、事件和错误形状。 |
+| `service-transactions.schema.json` | 独立事务端点的请求、命令、结果及错误。仅用于开启 transaction_only 的 Control，发布的 OpenAPI 3.1 和 SDK 类型由此投影。 |
 | `domain-model-v1.schema.json` / `domain-capability-discovery.schema.json` | SDK 的领域模型与 Host 能力清单导出格式。 |
 | `domain-integration-templates.schema.json` | 领域包声明的 HTTP、OpenAPI 与 MCP 集成模板。 |
 | `permission*.schema.json` / `sandbox.schema.json` | 完整权限 profile、确切绑定、冻结权限闭包及执行后端。 |
