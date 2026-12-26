@@ -31,6 +31,7 @@ try {
     await page.goto(url+"/cluster.html");
     await page.getByLabel("项目").fill(scope.project_id);
     await page.getByLabel("服务",{exact:true}).fill(scope.service);
+    await page.getByLabel("服务版本").fill(String(scope.version));
     await page.getByLabel("访问令牌").fill(token);
     await page.getByLabel("视图").selectOption("admin");
     await page.getByText("进入工作台").click();
