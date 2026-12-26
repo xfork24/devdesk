@@ -213,6 +213,34 @@ def exercise(scene, db):
     verify_reversed(ledger)
     assert ledger["arrivals"] == ledger["effects"] == 5
     original = scene.id
+    result = scene.command("requester", "assessment")
+    assert result["holds_clear"] and result["stopped"]
+    assert {i["key"]: i["state"] for i in result["actions"]} == {
+        debit: "reversed", refund: "compensated_amount"
+    }
+    # A refusal must stop even a live worker. Replaying the refusal is safe.
+    scene.new()
+    scene.claim()
+    hold, rejected = uid(), uid()
+    scene.command("worker", "reserve", key=hold, resource=resource, units=1,
+                  until=scene.now + 600000)
+    pending = scene.command("worker", "plan",
+                            spec=scene.specification(rejected, "charge", hold=hold))
+    refusal = dict(cmd_id=uid(), key=rejected, attempt=0, reason="limit_exceeded")
+    scene.command("approver", "reject", digest="0" * 64, **refusal,
+                  expected_error="revision_conflict")
+    refusal["digest"] = pending["digest"]
+    assert scene.command("approver", "reject", **refusal)["stopped"]
+    assert scene.command("approver", "reject", **refusal)["replay"]
+    scene.command("worker", "permit", key=rejected, expected_error="denied")
+    state = scene.command("requester", "assessment")
+    assert state["actions"][0]["state"] == "rejected" and not state["holds_clear"]
+    scene.claim("compensator")
+    scene.post("compensator", {"op": "finish", "status": "cancelled"}, "needs_reconciliation")
+    once = scene.command("compensator", "release", key=hold)
+    assert once == scene.command("compensator", "release", key=hold)
+    scene.post("compensator", {"op": "finish", "status": "cancelled"})
+    assert scene.command("requester", "assessment")["holds_clear"]
     # An approval valid at permit creation is not enough to authorize sending.
     scene.new()
     scene.claim()
@@ -251,6 +279,7 @@ def exercise(scene, db):
         "terminal": final["status"],
         "target": ledger,
         "revoked_egress_blocked": True,
+        "refusal_fenced_and_released": True,
     }
 
 

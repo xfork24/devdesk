@@ -40,6 +40,14 @@ export interface TransactionChange {
 }
 
 export type TransactionCommand = {
+  kind: "assessment";
+} | {
+  kind: "reject";
+  key: TxIdentifier;
+  digest: TxDigest;
+  attempt: TxUnsigned;
+  reason: TxIdentifier;
+} | {
   kind: "plan";
   spec: TransactionSpec;
 } | {
@@ -111,6 +119,18 @@ export type TransactionDispatch = {
 
 /** Only a fresh dispatch response contains an external command. A replay is never permission to send. */
 export type TransactionResponse = {
+  stopped: boolean;
+  holds_clear: boolean;
+  actions: Array<{
+    key: TxIdentifier;
+    state: "discrepancy" | "reconcile" | "rejected" | "closed" | "compensated_amount" | "reversed" | "irreversible" | "applied" | "pending";
+    currency: TxIdentifier;
+    units: TxPositive;
+    confirmed: TxUnsigned;
+    reverse: string | null;
+    attempt: TxUnsigned;
+  }>;
+} | {
   lease: TxIdentifier;
   epoch: TxPositive;
   until: TxPositive;

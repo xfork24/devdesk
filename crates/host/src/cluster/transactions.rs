@@ -201,7 +201,7 @@ pub(super) fn execute(
         "command" => {
             let command = &body["command"];
             let kind = field(command, "kind")?;
-            if terminal(r) && !matches!(kind, "inspect" | "hold" | "observe") {
+            if terminal(r) && !matches!(kind, "inspect" | "hold" | "observe" | "assessment") {
                 return Err("terminal".into());
             }
             let authority = Authority {
@@ -213,7 +213,7 @@ pub(super) fn execute(
             };
             let answer = tx::apply(shared, &authority, field(body, "command_id")?, command)
                 .map_err(|e| e.code)?;
-            if kind == "cancel" {
+            if matches!(kind, "cancel" | "reject") {
                 cancel(shared, r)?;
             }
             if terminal(r) && kind == "observe" && answer["stage"] == "conflict" {

@@ -134,9 +134,9 @@ async fn transaction(
             let cmd = &body["command"];
             let subject = hash(&cmd["key"]);
             let kind = cmd["kind"].as_str();
-            if kind == Some("approve") {
+            if matches!(kind, Some("approve" | "reject")) {
                 checked(actor["principal"] != request["owner"],"denied")?;
-                if let Some(expiry) = actor["expires_at"].as_u64() {
+                if kind == Some("approve") && let Some(expiry) = actor["expires_at"].as_u64() {
                     checked(cmd["until"].as_u64().is_some_and(|v|v<=expiry),"approval_expires")?;
                 }
             }

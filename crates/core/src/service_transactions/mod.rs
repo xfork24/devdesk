@@ -68,6 +68,13 @@ enum Command {
         digest: String,
         until: u64,
     },
+    Assessment,
+    Reject {
+        key: String,
+        digest: String,
+        attempt: u64,
+        reason: String,
+    },
     Revoke {
         key: String,
         digest: String,
@@ -213,6 +220,13 @@ impl Ledger {
                 Ok(json!({"registered":true}))
             }
             Command::Plan { spec } => self.plan(a, spec),
+            Command::Assessment => Ok(self.assess(a)),
+            Command::Reject {
+                key,
+                digest,
+                attempt,
+                reason,
+            } => self.reject(a, &key, &digest, attempt, &reason),
             Command::Approve { key, digest, until } => self.approve(a, &key, &digest, until),
             Command::Revoke { key, digest, until } => self.revoke(a, &key, &digest, until),
             Command::Permit { key } => self.permit(a, &key),
@@ -259,7 +273,10 @@ pub fn apply(
     let mut ledger = Ledger::read(state)?;
     let cmd: Command = serde_json::from_value(command.clone())
         .map_err(|_| err("invalid_params", "无法解析事务命令"))?;
-    if matches!(&cmd, Command::Inspect { .. } | Command::Hold { .. }) {
+    if matches!(
+        &cmd,
+        Command::Inspect { .. } | Command::Hold { .. } | Command::Assessment
+    ) {
         return ledger.execute(a, cmd);
     }
     let key = hash(&(a.request_id, a.principal, a.permission, command_id));

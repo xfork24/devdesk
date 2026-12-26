@@ -79,12 +79,21 @@ struct Approval {
 }
 
 #[derive(Serialize, Deserialize)]
+struct Rejection {
+    principal: String,
+    reason: String,
+    at: u64,
+}
+
+#[derive(Serialize, Deserialize)]
 pub(super) struct Operation {
     pub(super) owner: String,
     spec: Specification,
     digest: String,
     stage: Stage,
     approval: Option<Approval>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    rejection: Option<Rejection>,
     attempt: u64,
     permit: Option<Permit>,
     retry_after: u64,
@@ -237,6 +246,14 @@ impl Ledger {
             )?;
             if spec.reverse.is_some() {
                 ensure(
+                    !self.operations.values().any(|other| {
+                        other.owner == a.request_id
+                            && other.spec.irreversible
+                            && matches!(other.stage, Stage::Sent | Stage::Conflict)
+                    }),
+                    "needs_reconciliation",
+                )?;
+                ensure(
                     !original.spec.irreversible && original.spec.target == spec.target,
                     "unsupported",
                 )?;
@@ -287,6 +304,7 @@ impl Ledger {
             digest,
             stage: Stage::Pending,
             approval: None,
+            rejection: None,
             attempt: 0,
             permit: None,
             retry_after: 0,
@@ -297,6 +315,67 @@ impl Ledger {
         let result = op.summary();
         self.operations.insert(op.spec.key.clone(), op);
         Ok(result)
+    }
+
+    // A refusal is a final decision on the pending forward operation.
+    // It cannot revoke a consumed permit or manufacture a negative receipt.
+    pub(super) fn reject(
+        &mut self,
+        a: &Authority<'_>,
+        key: &str,
+        digest: &str,
+        attempt: u64,
+        reason: &str,
+    ) -> Result<Value> {
+        a.allow(Permission::Approver)?;
+        identifier(reason)?;
+        let op = self.operation(a, key)?;
+        ensure(
+            op.spec.reverse.is_none()
+                && op.digest == digest
+                && op.attempt == attempt
+                && matches!(op.stage, Stage::Pending | Stage::Retryable)
+                && op.approval.as_ref().is_none_or(|p| p.until <= a.now_ms),
+            "revision_conflict",
+        )?;
+        let op = self.change(key)?;
+        op.approval = None;
+        op.rejection = Some(Rejection {
+            principal: a.principal.into(),
+            reason: reason.into(),
+            at: a.now_ms,
+        });
+        self.stop(a.request_id);
+        Ok(json!({"stopped":true}))
+    }
+
+    /// Derived at read time, including late discrepancies. Different currencies
+    /// and dependent operations must never be added into a single net balance.
+    pub(super) fn assess(&self, a: &Authority<'_>) -> Value {
+        let mut actions = vec![];
+        for (key, op) in &self.operations {
+            if op.owner != a.request_id {
+                continue;
+            }
+            let state = match op.stage {
+                Stage::Conflict => "discrepancy",
+                Stage::Sent => "reconcile",
+                Stage::Closed if op.rejection.is_some() => "rejected",
+                Stage::Closed => "closed",
+                Stage::Applied if op.spec.reverse.is_some() => "compensated_amount",
+                Stage::Applied if self.reversed(op) => "reversed",
+                Stage::Applied if op.spec.irreversible => "irreversible",
+                Stage::Applied => "applied",
+                _ => "pending",
+            };
+            actions.push(
+                json!({"key":key, "state":state, "currency":op.spec.currency,
+                "units":op.spec.units, "confirmed":op.applied, "reverse":op.spec.reverse,
+                "attempt":op.attempt}),
+            );
+        }
+        json!({"actions":actions,"stopped":self.stopped(a.request_id),
+            "holds_clear":self.holds_settled(a.request_id,false)})
     }
 
     pub(super) fn approve(
@@ -494,7 +573,11 @@ impl Ledger {
                 }
                 // A partially applied result can never be downgraded to
                 // not-applied, even if a subsequent query says "not found".
-                conflict = !was_sent || op.evidence.iter().any(|e| e.verdict == Verdict::Applied);
+                let corroborated = op.evidence.iter().any(|e| {
+                    e.attempt == evidence.attempt && e.verdict == evidence.verdict && e.closed
+                });
+                conflict = (!was_sent && !corroborated)
+                    || op.evidence.iter().any(|e| e.verdict == Verdict::Applied);
             }
         }
         let op = self.change(key)?;

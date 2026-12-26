@@ -54,6 +54,18 @@
     "TransactionCommand": {
       "oneOf": [
         {
+          "type": "object", "required": ["kind"], "additionalProperties": false,
+          "properties": { "kind": { "const": "assessment" } }
+        },
+        {
+          "type": "object", "required": ["kind", "key", "digest", "attempt", "reason"], "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "reject" }, "key": { "$ref": "#/$defs/TxIdentifier" },
+            "digest": { "$ref": "#/$defs/TxDigest" }, "attempt": { "$ref": "#/$defs/TxUnsigned" },
+            "reason": { "$ref": "#/$defs/TxIdentifier" }
+          }
+        },
+        {
           "type": "object", "required": ["kind", "spec"], "additionalProperties": false,
           "properties": { "kind": { "const": "plan" }, "spec": { "$ref": "#/$defs/TransactionSpec" } }
         },
@@ -162,6 +174,23 @@
     "TransactionResponse": {
       "description": "Only a fresh dispatch response contains an external command. A replay is never permission to send.",
       "oneOf": [
+        {
+          "type": "object", "required": ["actions", "stopped", "holds_clear"], "additionalProperties": false,
+          "properties": {
+            "stopped": { "type": "boolean" }, "holds_clear": { "type": "boolean" },
+            "actions": { "type": "array", "items": {
+              "type": "object", "required": ["key", "state", "currency", "units", "confirmed", "reverse", "attempt"],
+              "additionalProperties": false,
+              "properties": {
+                "key": { "$ref": "#/$defs/TxIdentifier" },
+                "state": { "enum": ["discrepancy", "reconcile", "rejected", "closed", "compensated_amount", "reversed", "irreversible", "applied", "pending"] },
+                "currency": { "$ref": "#/$defs/TxIdentifier" },
+                "units": { "$ref": "#/$defs/TxPositive" }, "confirmed": { "$ref": "#/$defs/TxUnsigned" },
+                "reverse": { "type": ["string", "null"] }, "attempt": { "$ref": "#/$defs/TxUnsigned" }
+              }
+            } }
+          }
+        },
         {
           "type": "object", "required": ["lease", "epoch", "until"], "additionalProperties": false,
           "properties": { "lease": { "$ref": "#/$defs/TxIdentifier" }, "epoch": { "$ref": "#/$defs/TxPositive" }, "until": { "$ref": "#/$defs/TxPositive" } }

@@ -444,3 +444,96 @@ fn once_consumed_the_share_must_be_undone_before_its_source() {
     f.record("undo", 100);
     assert!(f.settle("cancelled"));
 }
+
+#[test]
+fn irreversible_windows_do_not_certify_a_false_rollback() {
+    for sent in [false, true] {
+        let mut f = Fixture::new();
+        f.approved(Worker, spec("original", 100));
+        f.send(Worker, "original");
+        f.record("original", 100);
+        let mut ship = spec("ship", 100);
+        ship["consumes"] = json!("original");
+        ship["irreversible"] = json!(true);
+        f.approved(Worker, ship);
+        f.ok(Worker, json!({"kind":"permit","key":"ship"}));
+        let dispatch = json!({"kind":"dispatch","key":"ship","attempt":1});
+        if sent {
+            f.ok(Worker, dispatch.clone());
+        }
+        cancel(&mut f.value, f.owner).unwrap();
+        f.denied(Worker, dispatch, "blocked");
+        let refund = json!({"kind":"plan","spec":reverse("refund",100)});
+        if sent {
+            f.denied(Compensator, refund.clone(), "needs_reconciliation");
+            assert!(!f.settle("cancelled"));
+            f.record("ship", 100);
+            f.denied(Compensator, refund, "insufficient_capacity");
+            let report = f.ok(Requester, json!({"kind":"assessment"}));
+            assert_eq!(report["actions"][1]["state"], "irreversible");
+            assert!(!f.settle("cancelled"));
+        } else {
+            f.approved(Compensator, reverse("refund", 100));
+            f.send(Compensator, "refund");
+            f.record("refund", 100);
+            assert!(f.settle("cancelled"));
+        }
+    }
+}
+
+#[test]
+fn reordered_batch_retries_only_the_sealed_negative_item() {
+    let mut f = Fixture::new();
+    for key in ["a", "b", "c"] {
+        f.approved(Worker, spec(key, 10));
+        f.send(Worker, key);
+    }
+    f.record("a", 10);
+    for receipt in ["poll", "callback"] {
+        let result = f.ok(
+            Observer,
+            json!({"kind":"observe","key":"b","evidence":{
+                "attempt":1,"receipt":receipt,"verdict":"not_applied","closed":true
+            }}),
+        );
+        assert_eq!(result["stage"], "retryable");
+    }
+    f.ok(
+        Observer,
+        json!({"kind":"observe","key":"c","evidence":{
+            "attempt":1,"receipt":"timeout","verdict":"unknown"
+        }}),
+    );
+    f.lease = "another-node";
+    f.now += 2000;
+    for key in ["c", "b", "a"] {
+        let permit = json!({"kind":"permit","key":key});
+        if key == "b" {
+            assert_eq!(f.ok(Worker, permit)["attempt"], 2);
+        } else {
+            f.denied(Worker, permit, "needs_reconciliation");
+        }
+    }
+    assert!(!f.settle("completed"));
+}
+
+#[test]
+fn conflicting_posting_freezes_both_owners_even_after_initial_success() {
+    let mut f = Fixture::new();
+    for (owner, key) in [("a", "first"), ("b", "second")] {
+        f.owner = owner;
+        f.approved(Worker, spec(key, 100));
+        f.send(Worker, key);
+        let mut receipt = proof(key, 100);
+        receipt["evidence"]["receipt"] = json!("shared");
+        f.ok(Observer, receipt.clone());
+        f.ok(Observer, receipt);
+        assert_eq!(f.settle("completed"), owner == "a");
+    }
+    for owner in ["a", "b"] {
+        f.owner = owner;
+        let report = f.ok(Requester, json!({"kind":"assessment"}));
+        assert_eq!(report["actions"][0]["state"], "discrepancy");
+        assert!(!f.settle("completed"));
+    }
+}
