@@ -189,6 +189,30 @@ pub(crate) fn import(args: &[String]) -> Result<()> {
     let receipt = engine
         .import_runtime_evidence(source, expected, &page)
         .map_err(|e| e.message)?;
-    println!("{receipt}");
+    if args.iter().any(|v| v == "--proposal") {
+        let path = std::path::Path::new(arg("--proposal")?);
+        let meta = path.symlink_metadata().map_err(|e| e.to_string())?;
+        if !meta.is_file() || meta.len() > 16 * 1024 {
+            return Err("invalid_proposal".into());
+        }
+        let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+        let digest = arg("--proposal-sha256")?;
+        if devdesk_domain::MaterialRef::digest(&bytes) != digest {
+            return Err("proposal_digest_mismatch".into());
+        }
+        let proposal: Value = serde_json::from_slice(&bytes).map_err(|_| "invalid_proposal")?;
+        if !page["items"]
+            .as_array()
+            .is_some_and(|items| items.iter().any(|v| v["id"] == proposal["evidence_id"]))
+        {
+            return Err("proposal_evidence_mismatch".into());
+        }
+        let ticket = engine
+            .propose_runtime_change(source, &proposal, digest)
+            .map_err(|e| e.message)?;
+        println!("{ticket}");
+    } else {
+        println!("{receipt}");
+    }
     Ok(())
 }

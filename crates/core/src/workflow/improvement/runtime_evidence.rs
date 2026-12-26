@@ -182,3 +182,85 @@ impl Engine {
             .result)
     }
 }
+
+// Local, operator-approved handoff. It has no production store, deployment token
+// or scheduler access. The recipient reviews the proposed change independently.
+impl Engine {
+    pub fn propose_runtime_change(
+        &self,
+        source: &str,
+        proposal: &Value,
+        approved: &str,
+    ) -> Result<Value> {
+        let project = self
+            .store
+            .project_id()
+            .ok_or_else(|| err("project_required", "请选择接收项目"))?;
+        let channel = proposal["channel"].as_str().unwrap_or_default();
+        let (kind, title) = match channel {
+            "agent" => ("skill_revision", "岗位技能修订"),
+            "workflow" => ("package_revision", "流程包修订"),
+            "platform" => ("delegated_development", "平台受托研发"),
+            _ => return Err(err("invalid_params", "未知改进通道")),
+        };
+        require(
+            proposal["project_id"] == project
+                && proposal["source"] == source
+                && proposal.as_object().is_some_and(|m| m.len() == 8)
+                && ["source", "evidence_id", "candidate", "replay_receipt"]
+                    .iter()
+                    .all(|k| digest(&proposal[*k]))
+                && ["operator", "task"].iter().all(|k| {
+                    proposal[*k]
+                        .as_str()
+                        .is_some_and(|s| !s.trim().is_empty() && s.len() <= 1024)
+                })
+                && digest(&json!(approved)),
+            "改进候选缺少作用域、证据或授权",
+        )?;
+        let event = proposal["evidence_id"].as_str().expect("checked id");
+        let fact = one(
+            self.store.as_ref(),
+            "governance",
+            &format!("{EVIDENCE}:{event}"),
+        )?;
+        let data = restored(self, &fact)?.data;
+        require(
+            data["scope"] == source && data["kind"] != "completed" && data["id"] == event,
+            "改进依据不属于接收项目和部署",
+        )?;
+        let fp = configuration_hash(&("runtime-change/v1", &project, approved, proposal));
+        let command_id = format!("runtime-change:{fp}");
+        if let Some(saved) = self.store.replay_commit(&command_id, &fp)? {
+            return Ok(saved.result);
+        }
+        let result = json!({"kind":kind,"ticket":fp,"baseline":data["release"],"proposal":proposal,
+            "decision":"pending_review","authority":"development_only"});
+        let mut pass = Pass {
+            reads: vec![version(&fact)],
+            changes: vec![],
+        };
+        self.insert_fact(
+            &local(
+                "runtime_change",
+                &project,
+                command_id.clone(),
+                title,
+                result.clone(),
+                true,
+            ),
+            &mut pass,
+        )?;
+        Ok(self
+            .store
+            .commit_changes(&PreparedChangeSet {
+                command_id,
+                fingerprint: fp,
+                read_set: ReadSet::new(pass.reads)?,
+                changes: pass.changes,
+                result,
+                time: now() as i64,
+            })?
+            .result)
+    }
+}

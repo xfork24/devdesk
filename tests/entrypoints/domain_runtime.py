@@ -230,6 +230,21 @@ def main():
                 cmd.extend(["--report", args.report])
             subprocess.run(cmd, check=True)
         return
+    if args.suite == "WAL":
+        from runtime_standby import exercise
+
+        exercise(args)
+        return
+    if args.suite == "HA":
+        from runtime_ha import exercise
+
+        exercise(args)
+        return
+    if args.suite == "S":
+        from runtime_scheduler import exercise
+
+        exercise(args)
+        return
     if args.suite == "K":
         from runtime_cutover import exercise
 
@@ -240,7 +255,7 @@ def main():
 
         exercise(args)
         return
-    if args.suite in ("D", "Q"):
+    if args.suite in ("D", "Q", "V"):
         from runtime_inspection_cluster import SERVICE, begin, resume
         from runtime_pool import Pool, stop
 
@@ -252,6 +267,11 @@ def main():
                 infrastructure(root) as (_, cfg),
                 Pool(root, cfg, args, SERVICE) as pool,
             ):
+                if args.suite == "V":
+                    from runtime_ocr_gateway import gateway
+
+                    gateway(pool)
+                    return
                 if args.suite == "Q":
                     from runtime_inspection_cluster import quotas
 
@@ -299,7 +319,7 @@ def main():
                     check=True,
                 )
         return
-    if args.suite in ("G", "N", "L", "E", "F", "R", "W", "P"):
+    if args.suite in ("I", "U", "T", "G", "N", "L", "E", "F", "R", "W", "P"):
         from runtime_pool import Pool
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -309,7 +329,19 @@ def main():
                 infrastructure(root, controls) as (name, cfg),
                 Pool(root, cfg, args) as pool,
             ):
-                if args.suite == "P":
+                if args.suite == "I":
+                    from runtime_campaign import campaign
+
+                    campaign(pool)
+                elif args.suite == "U":
+                    from runtime_upgrade import upgrade
+
+                    upgrade(pool, name)
+                elif args.suite == "T":
+                    from runtime_binding import transfer
+
+                    transfer(pool)
+                elif args.suite == "P":
                     from runtime_parity import parity
 
                     parity(pool)

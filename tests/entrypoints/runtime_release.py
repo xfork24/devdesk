@@ -282,7 +282,19 @@ def rollout(pool, feedback=True):
             package_digest=pool.cfg["digest"],
             bindings={"workflow": hashlib.sha256(name.encode()).hexdigest()},
         )
-        return manage("stage", manifest={**manifest, **extra})["release_id"]
+        manifest.update(extra)
+        if "improvement" in manifest:
+            manifest["bindings"]["workflow"] = manifest["package_digest"]
+            refuse("missing_build_approval", lambda: manage("stage", manifest=manifest))
+            manage(
+                "authorize_improvement",
+                action="build",
+                approval="approve-workflow",
+                manifest=manifest,
+                source=page["source"],
+                baseline=old,
+            )
+        return manage("stage", manifest=manifest)["release_id"]
 
     def decide(op, target, rev, percent=100):
         return manage(
@@ -448,7 +460,18 @@ def rollout(pool, feedback=True):
     failure = page["items"][-1]
     assert failure["kind"] != "completed"
     replay = _replay_fixture(pool, failure, repaired, incident["input"])
+    ticket = propose(
+        pool,
+        project,
+        page,
+        failure,
+        repaired,
+        "workflow",
+        replay,
+        "Repair retry-incident completion",
+    )
     approval = {
+        "ticket": ticket["ticket"],
         "source": page["source"],
         "candidate": repaired,
         "replay": replay,
@@ -521,6 +544,7 @@ def rollout(pool, feedback=True):
     assert status["minimum_protocol"] == 2
     watch = status["improvements"][fixed]
     assert watch["change"] == proof and watch["baseline"] == old
+    assert watch["actual_uses"] >= 2 and watch["last_usage"]["digest"] == repaired
     assert watch["uses"] >= 2 and watch["recurrences"] == 0, watch
     assert status["ready"][fixed] == [new_node]
     position = {"after": imported["cursor"], "source": imported["source"]}
@@ -534,3 +558,67 @@ def rollout(pool, feedback=True):
         "F: offline evidence import, isolated replay and workflow re-release OK",
         flush=True,
     )
+
+
+def propose(pool, project, page, incident, candidate, channel, replay, task):
+    root = pool.root / "development"
+    proposal = {
+        "project_id": project,
+        "source": page["source"],
+        "evidence_id": incident["id"],
+        "candidate": candidate,
+        "channel": channel,
+        "replay_receipt": replay,
+        "operator": "test-approver",
+        "task": task,
+    }
+    file = pool.out / f"{channel}-proposal.json"
+    file.write_text(json.dumps(proposal, indent=2))
+    evidence = pool.out / f"{channel}-evidence.json"
+    evidence.write_text(json.dumps(page))
+    args = [
+        pool.host,
+        "--role",
+        "import-rsi",
+        "--data",
+        root / "data",
+        "--project-id",
+        project,
+        "--source",
+        page["source"],
+        "--evidence",
+        evidence,
+        "--page-digest",
+        page["page_digest"],
+        "--proposal",
+        file,
+        "--proposal-sha256",
+    ]
+    env = {
+        k: os.environ[k] for k in ("PATH", "TMPDIR", "LANG", "USER") if k in os.environ
+    }
+    env.update(HOME=str(root), DEVDESK_SDK=str(ROOT / "sdk/domain"))
+
+    def run(digest):
+        return subprocess.run(
+            [*args, digest],
+            check=False,
+            cwd=root,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+
+    assert run("f" * 64).returncode != 0
+    approved = hashlib.sha256(file.read_bytes()).hexdigest()
+    first = run(approved)
+    assert first.returncode == 0, first.stderr
+    result = json.loads(first.stdout)
+    assert result["authority"] == "development_only" and result["proposal"] == proposal
+    assert (
+        result["baseline"] == incident["release"]
+        and json.loads(run(approved).stdout) == result
+    )
+    (pool.out / f"{channel}-ticket.json").write_text(json.dumps(result, indent=2))
+    return result
