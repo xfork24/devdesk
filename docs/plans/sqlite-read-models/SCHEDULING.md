@@ -1,6 +1,6 @@
 # v68 工作流调度与提交路径改进
 
-2026-12-26 · main 基线 `955e93f5` · 承接 [P0–P5 的对象存储与查询拆分](EXECUTION.md)。本文记录 S0–S5 的实现和功能证据。**压测暂缓，等待明确通知。** 不调整容量配置，不迁移或扫描历史数据。
+2026-12-26 · main 基线 `955e93f5` · 承接 [P0–P5 的对象存储与查询拆分](EXECUTION.md)。本文记录 S0–S5 的实现和功能证据。[压测报告](../../benchmarks/scheduling-2026-12-26.md)记录十项目三轮对照和全矩阵，49 组中 46 组通过业务与数据检查，3 组未通过。 不调整容量配置，不迁移或扫描历史数据。
 
 ## 问题和判断边界
 
@@ -17,7 +17,7 @@
 | S2 增量事实 | 创建和原生结构变更时在同一事务生成实例计数。后续步骤按阶段和状态增减计数，借助局部索引查最近超时和供应商唤醒，区分普通等待接纳与带工具回执的接纳。控制器恢复和等待时间也进入下一次唤醒。应用时钟、进程代次和单调时间仍参与最终判断 | [归约](../../../crates/adapters/src/storage/resource_commits/owners/rollup.rs) · [对象索引](../../../crates/adapters/src/storage/resource_commits/owners/schema.sql) · [项目索引](../../../crates/adapters/src/storage/resource_commits/owners/projection.sql) |
 | S3 项目调度 | 项目级变化代次合并重复信号。普通材料编辑继续通知前端，混合、未知和执行写保守通知调度器。多项目的过期提示通过共享有界任务表轮转刷新，每个项目最多一个刷新，刷新占总名额至多向上取整的一半。轮换刷新与业务优先级，持续变更导致刷新未消费即过期时允许直接复核。批量读领域归属，释放登记库连接后检查启用状态 | [唤醒](../../../crates/adapters/src/performance/store_changes.rs) · [领域](../../../crates/adapters/src/domain_packages/project_scope.rs) · [调度](../../../crates/host/src/workspace/scheduler.rs) · [候选](../../../crates/host/src/workspace/runtime/ready.rs) |
 | S4 驱动 | 按项目及独占根的驱动 ID 去重，候选页按游标轮转。各项目先获得一次机会，再给同项目其他根机会。第一项动作复用已读根，候选步骤、变更、确认和重试在一次限定读取中准备。提示缓存只存在于单次决策，提交、交接前释放，实际命令仍复核权限、版本、计划、租约、暂停、取消和容量 | [Core 驱动](../../../crates/core/src/workflow/execution/workflow_driving.rs) · [资源读取](../../../crates/adapters/src/storage/resource_commits/read.rs) · [任务回收](../../../crates/host/src/workspace/runtime/background.rs) |
-| S5 验收 | 校验新建项目、未发布步骤、重放、超时、冲突、归档、重启、排空、独立根、领域启停、共享配额与离线矩阵。压测工具仅做离线单元测试 | [对象用例](../../../crates/adapters/src/storage/resource_commits/owners/tests.rs) · [Host 用例](../../../crates/host/src/diagnostics/active_frontend_performance.rs) · [离线工具](../../../tests/performance/test_scheduling_evidence.py) |
+| S5 验收 | 校验新建项目、未发布步骤、重放、超时、冲突、归档、重启、排空、独立根、领域启停、共享配额与离线矩阵。功能阶段仅做压测工具离线单元测试，性能结果单列 | [对象用例](../../../crates/adapters/src/storage/resource_commits/owners/tests.rs) · [Host 用例](../../../crates/host/src/diagnostics/active_frontend_performance.rs) · [离线工具](../../../tests/performance/test_scheduling_evidence.py) |
 
 ## 保留的安全路径
 
@@ -69,7 +69,7 @@ python3 -B -m unittest discover -s tests/performance -p 'test_*.py'
 
 [两包入口验收](../../../tests/entrypoints/package_driver_modes.py)单独选择离线的 `builtin_packages_run_in_every_driver_mode`。未运行其他显式忽略的用例，例如 Docker 真实环境、冻结外部负例、计时比例和资源开销实验。
 
-## 下一次获准后再测
+## 压测设计与判定条件
 
 [场景清单](../../../tests/performance/scheduling_evidence.py)仅输出参数。使用[联合前端入口](../../../tests/performance/joint_frontends.py)时区分打开项目数、实际驱动项目数和每项目独立根数，校验复用的种子身份。每组分别保留 0 和 100 个逻辑客户端。旧版默认两项目、热点及十项目入口继续可用。历史程序不识别自定义场景时需使用同一夹具补丁构建对照，保留二进制身份和配置，不跨布局复制数据根。
 
