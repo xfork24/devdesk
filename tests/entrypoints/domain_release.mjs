@@ -219,8 +219,16 @@ try {
     (await execFile(current.host, ["capabilities", flag], { cwd: temp })).stdout,
   );
   assert.deepEqual(catalog, await cliCatalog("--describe"));
-  const { discovery, ...basic } = catalog;
-  assert.deepEqual(basic, await cliCatalog("--print"));
+  assert.ok(Object.hasOwn(catalog, "agent_improvement"), "SDK catalog is missing agent_improvement");
+  const { discovery, agent_improvement: improvement, ...basic } = catalog;
+  assert.ok(improvement && typeof improvement === "object" && !Array.isArray(improvement));
+  assert.equal(improvement.schema_version, 1);
+  assert.ok(Array.isArray(improvement.targets));
+  assert.deepEqual([...improvement.targets].sort(), ["platform", "skill", "workflow"]);
+  const lightweight = await cliCatalog("--print");
+  assert.ok(!Object.hasOwn(lightweight, "discovery"), "CLI --print includes discovery");
+  assert.ok(!Object.hasOwn(lightweight, "agent_improvement"), "CLI --print includes agent_improvement");
+  assert.deepEqual(basic, lightweight);
   assert.equal(discovery.schema_version, 1);
   assert.deepEqual(Object.keys(discovery.handlers).sort(), [...basic.platform_handlers].sort());
   assert.deepEqual(Object.keys(discovery.rpc).sort(), [...basic.rpc].sort());
@@ -299,7 +307,8 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) a
     for (const detail of [false, true]) {
       const online = await client.capabilities(detail ? "?detail=1" : "");
       assert.equal(online.version, basic.host_version);
-      assert.equal(online.discovery !== undefined, detail);
+      assert.equal(Object.hasOwn(online, "discovery"), detail);
+      assert.equal(Object.hasOwn(online, "agent_improvement"), detail);
       assert.equal(online.execution_mode, "live");
       // HTTP adds runtime state, and names host_version "version".
       for (const [name, value] of Object.entries(detail ? catalog : basic)) {
