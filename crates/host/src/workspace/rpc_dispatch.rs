@@ -284,7 +284,7 @@ impl Workspace {
         let dispatch = || self.dispatch_scoped_rpc(method, params, domain_epoch, origin);
         if matches!(
             method,
-            "query.workspace" | "query.execution_workspace" | "query.projects"
+            "query.workspace" | "query.execution_workspace" | "query.project_directory"
         ) {
             devdesk_adapters::with_workspace_read_budget(dispatch)
         } else {

@@ -3794,6 +3794,7 @@
     "scheduler.stage_admission",
     "scheduler.stage_worker_delay",
     "scheduler.trigger_to_tick",
+    "scheduler.writer_unknown",
     "service.bindings",
     "service.call",
     "service.file",
@@ -3829,7 +3830,9 @@
     "workflow.driver.selected",
     "workflow.provider_wait.cancel",
     "workflow.runtime",
-    "workflow.updated"
+    "workflow.updated",
+    "workspace.configuration_version",
+    "workspace.directory_overlay"
   ],
   "http": [
     {
