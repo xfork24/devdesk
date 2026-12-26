@@ -1,0 +1,179 @@
+//! Opt-in isolated service deployments. One environment / project / service per
+//! endpoint. No development workspace, ambient user session or startup recovery.
+mod api;
+mod worker;
+use devdesk_adapters::{
+    domain_packages::{DomainPackages, ServiceBundle},
+    service_cluster::{Objects, Outcome, Store, Tx},
+};
+use devdesk_core::service_runtime as kernel;
+use devdesk_domain::configuration_hash as hash;
+use serde_json::{Value, json};
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
+use uuid::Uuid;
+
+fn id() -> String {
+    Uuid::new_v4().to_string()
+}
+fn text<'a>(v: &'a Value, k: &str) -> Outcome<&'a str> {
+    v[k].as_str()
+        .filter(|s| !s.trim().is_empty() && s.len() <= 512)
+        .ok_or_else(|| format!("invalid_{k}"))
+}
+fn terminal(r: &Value) -> bool {
+    matches!(
+        r["status"].as_str(),
+        Some("completed" | "cancelled" | "failed")
+    )
+}
+fn checked(ok: bool, code: &str) -> Outcome<()> {
+    if ok { Ok(()) } else { Err(code.into()) }
+}
+struct Cluster {
+    db: Store,
+    objects: Objects,
+    cfg: Value,
+    bundles: BTreeMap<String, ServiceBundle>,
+    node: String,
+    ttl: u64,
+}
+impl Cluster {
+    fn open(control: bool) -> Outcome<Self> {
+        let path = std::env::var("DEVDESK_CLUSTER_CONFIG").map_err(|_| "missing_config")?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let meta = std::fs::symlink_metadata(&path).map_err(|_| "config_io")?;
+            checked(
+                meta.is_file() && meta.permissions().mode() & 0o077 == 0,
+                "private_config_required",
+            )?;
+        }
+        let cfg: Value = serde_json::from_slice(&std::fs::read(path).map_err(|_| "config_io")?)
+            .map_err(|_| "invalid_config")?;
+        let scope = hash(&(text(&cfg, "namespace")?, text(&cfg, "tenant")?));
+        let version = cfg["version"].as_u64().ok_or("missing_version")?;
+        let service = text(&cfg, "service")?;
+        let identity = json!([text(&cfg, "project_id")?, service, version]);
+        let db = Store::open(
+            text(&cfg, "database")?.into(),
+            scope.clone(),
+            text(&cfg, "generation")?.into(),
+            control,
+        )?;
+        db.write(|t| {
+            let v = t.get("meta", "deployment")?;
+            if v.is_null() && control {
+                t.put("meta", "deployment", &identity, None)
+            } else {
+                checked(v == identity, "scope_mismatch")
+            }
+        })?;
+        let objects = Objects::new(
+            text(&cfg, "bucket")?,
+            text(&cfg, "access")?,
+            text(&cfg, "secret")?,
+            &scope,
+        )?;
+        let mut bundles = BTreeMap::new();
+        for (digest, file) in cfg["packages"].as_object().ok_or("missing_packages")? {
+            let data =
+                std::fs::read(file.as_str().ok_or("invalid_path")?).map_err(|_| "package_io")?;
+            let bundle = ServiceBundle::open(&data, digest, service, version)
+                .map_err(|e| format!("{} {}", e.code, e.message))?;
+            bundles.insert(digest.clone(), bundle);
+        }
+        checked(
+            bundles.contains_key(text(&cfg, "digest")?),
+            "unknown_package",
+        )?;
+        let ttl = cfg["lease_ms"]
+            .as_u64()
+            .unwrap_or(30000)
+            .clamp(1000, 120000);
+        let node = format!("{}-{}", cfg["node"].as_str().unwrap_or("runtime"), id());
+        Ok(Self {
+            db,
+            objects,
+            cfg,
+            bundles,
+            node,
+            ttl,
+        })
+    }
+    fn save(&self, t: &mut Tx, r: &mut Value, kind: &str, due: Option<u64>) -> Outcome<()> {
+        t.event(r, kind)?;
+        let key = text(r, "id")?;
+        t.put("request", key, r, due)?;
+        if terminal(r) {
+            t.put("archive", key, &json!({"id":key}), Some(t.now))?;
+        }
+        Ok(())
+    }
+    fn archive(&self) -> Outcome<()> {
+        let next = self
+            .db
+            .write(|t| Ok(t.ready("archive")?.into_iter().next()))?;
+        let Some(job) = next else { return Ok(()) };
+        let key = text(&job, "id")?;
+        let mut events = vec![];
+        loop {
+            let page = self
+                .db
+                .write(|t| t.history(key, events.len() as i64, true))?;
+            let n = page.len();
+            events.extend(page);
+            if n < 256 {
+                break;
+            }
+        }
+        let revision = events.len() as u64;
+        let bytes = serde_json::to_vec(&json!({"request_id":key,"events":events}))
+            .map_err(|_| "archive_error")?;
+        let digest = self.objects.put(&bytes)?;
+        self.db.write(|t| {
+            let current = t.get("request", key)?;
+            checked(
+                terminal(&current) && current["revision"] == revision,
+                "archive_changed",
+            )?;
+            t.put(
+                "archive",
+                key,
+                &json!({"id":key,"sha256":digest,"revision":revision}),
+                None,
+            )
+        })
+    }
+}
+
+pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
+    devdesk_adapters::register_core_extensions();
+    checked(matches!(role, "control" | "runtime"), "invalid_role")?;
+    let control = role == "control";
+    let c = tokio::task::spawn_blocking(move || Cluster::open(control))
+        .await
+        .map_err(|_| "init_error")??;
+    let c = Arc::new(c);
+    if control {
+        let port = args
+            .windows(2)
+            .find(|v| v[0] == "--port")
+            .and_then(|v| v[1].parse::<u16>().ok())
+            .ok_or("missing_port")?;
+        let a = c.clone();
+        std::thread::spawn(move || {
+            loop {
+                if let Err(e) = a.archive() {
+                    eprintln!("archive: {e}")
+                }
+                std::thread::sleep(Duration::from_millis(300));
+            }
+        });
+        api::serve(c, port).await
+    } else {
+        std::thread::spawn(move || worker::run(c))
+            .join()
+            .map_err(|_| "worker_exit".to_string())
+    }
+}

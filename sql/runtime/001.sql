@@ -1,0 +1,27 @@
+-- All writers for one resource scope lock the same authority row before touching keys.
+CREATE TABLE IF NOT EXISTS runtime_authority (
+ scope text PRIMARY KEY,
+ generation text NOT NULL,
+ enabled boolean NOT NULL DEFAULT true,
+ cursor bigint NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS runtime_record (
+ scope text NOT NULL REFERENCES runtime_authority,
+ kind text NOT NULL,
+ key text NOT NULL,
+ body jsonb NOT NULL,
+ due bigint,
+ PRIMARY KEY(scope,kind,key)
+);
+CREATE INDEX IF NOT EXISTS runtime_due ON runtime_record(scope,kind,due,key)
+ WHERE due IS NOT NULL;
+CREATE TABLE IF NOT EXISTS runtime_events (
+ scope text NOT NULL REFERENCES runtime_authority,
+ cursor bigint NOT NULL,
+ request_id text NOT NULL,
+ revision bigint NOT NULL,
+ event jsonb NOT NULL,
+ checkpoint jsonb NOT NULL,
+ PRIMARY KEY(scope,cursor),
+ UNIQUE(scope,request_id,revision)
+);

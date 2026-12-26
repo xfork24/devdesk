@@ -1,3 +1,5 @@
+#[path = "storage/service_cluster.rs"]
+pub mod service_cluster;
 #[path = "configuration/catalog.rs"]
 mod catalog;
 #[path = "configuration/configuration_backend.rs"]

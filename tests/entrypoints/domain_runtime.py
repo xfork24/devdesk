@@ -94,8 +94,18 @@ def main():
     p.add_argument("--topology", choices=["local", "processes", "machines"], required=True)
     p.add_argument("--suite", required=True)
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--host",type=Path,default=ROOT/"target/debug/devdesk-host")
+    p.add_argument("--report",type=Path)
     args = p.parse_args()
+    args.out=args.out.resolve()
     args.out.mkdir(parents=True, exist_ok=True)
+    if args.suite=="B":
+        from runtime_pool import Pool, handoff
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with infrastructure(root) as (_,cfg), Pool(root,cfg,args) as pool:
+                handoff(pool)
+        return
     if args.suite != "A" or args.topology != "local":
         p.error("requested topology not implemented")
     with tempfile.TemporaryDirectory() as tmp:

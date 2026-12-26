@@ -17,3 +17,11 @@
 - 共享 handler 输入、意图命令、状态交接、交互与输出归属验证。ServiceBundle 按受信摘要加载 ZIP，复用现有 Docker worker。独立入口不启动全项目恢复。
 - cargo test --locked -p devdesk-core service_runtime 1 项通过，cargo test -p devdesk-host --locked services::runner:: 22 项通过。点检日报 R0 真实 Host 补验通过，见 inspection/live/inspection.json。合成样本、真实 GLM-OCR，3 项低置信复核，8 项及 XLSX 一致，重启取号 2，首单可追溯。
 - 当前仅 reducer 已脱离 Workspace。完整 Workflow、四模式调度、工具会话树的迁移和跨端对照仍待验证。
+
+## R2
+
+**落地隔离 Control 与 Runtime 并通过换进程交付初验**
+
+- 独立角色读取私有配置，按环境与租户隔离单个项目、服务与版本。PostgreSQL 在授权行锁后取数据库时间，短事务写就绪索引、快照、请求与全局游标，外部执行不持有锁。对象按摘要写入 S3 后读回校验，终态后台生成包含逐步检查点的归档。
+- processes B 两轮通过（r2、r2b/handoff.json）。A 等待后退出，另一 Control 和冷启动 B 继续，确认结果与提交均可重放，异参被拒，取消重发无新执行。初测后修复审批人离开待办后不能重取本人回执。
+- 单部署内串行元数据写是当前容量边界，未证明跨租户公平、对象清理、SSE、Webhook 和浏览器兼容性。没有开启物理删除。

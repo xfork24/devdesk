@@ -1,0 +1,239 @@
+use super::*;
+use axum::{
+    Json, Router,
+    extract::{DefaultBodyLimit, State},
+    http::{HeaderMap, StatusCode},
+    routing::{get, post},
+};
+use base64::{Engine, engine::general_purpose::STANDARD};
+
+pub(super) async fn serve(c: Arc<Cluster>, port: u16) -> Outcome<()> {
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
+        .await
+        .map_err(|_| "bind_failed")?;
+    let app = Router::new()
+        .route("/health", get(health))
+        .route("/rpc", post(handle))
+        .layer(DefaultBodyLimit::max(24 * 1024 * 1024))
+        .with_state(c);
+    axum::serve(listener, app)
+        .await
+        .map_err(|_| "serve_failed".into())
+}
+async fn health(State(c): State<Arc<Cluster>>) -> StatusCode {
+    if matches!(
+        tokio::task::spawn_blocking(move || c.db.write(|_| Ok(()))).await,
+        Ok(Ok(()))
+    ) {
+        StatusCode::OK
+    } else {
+        StatusCode::SERVICE_UNAVAILABLE
+    }
+}
+type Response = (StatusCode, Json<Value>);
+fn respond(result: Outcome<Value>) -> Response {
+    match result {
+        Ok(x) => (StatusCode::OK, Json(x)),
+        Err(e) => {
+            let status = match e.as_str() {
+                "denied" => StatusCode::FORBIDDEN,
+                "idempotency_conflict" | "stale" => StatusCode::CONFLICT,
+                "runtime_storage" | "authority_closed" | "object_unavailable" => {
+                    StatusCode::SERVICE_UNAVAILABLE
+                }
+                _ => StatusCode::BAD_REQUEST,
+            };
+            (status, Json(json!({"error":{"data":{"code":e}}})))
+        }
+    }
+}
+fn auth<'a>(c: &'a Cluster, h: &HeaderMap) -> Outcome<&'a Value> {
+    let token = h
+        .get("authorization")
+        .and_then(|x| x.to_str().ok())
+        .and_then(|x| x.strip_prefix("Bearer "))
+        .filter(|t| t.len() >= 32)
+        .ok_or("denied")?;
+    c.cfg["tokens"].get(token).ok_or_else(|| "denied".into())
+}
+async fn handle(State(c): State<Arc<Cluster>>, h: HeaderMap, Json(req): Json<Value>) -> Response {
+    respond(
+        tokio::task::spawn_blocking(move || {
+            let a = auth(&c, &h)?;
+            let v = c.rpc(a, text(&req, "method")?, &req["params"])?;
+            Ok(json!({"jsonrpc":"2.0","id":req["id"],"result":v}))
+        })
+        .await
+        .unwrap_or_else(|_| Err("request_failed".into())),
+    )
+}
+fn metadata(f: &Value) -> Value {
+    let mut result = kernel::exposed(f);
+    result["kind"] = f["kind"].clone();
+    result
+}
+fn view(r: &Value) -> Value {
+    let mut result = json!({"request_id":r["id"],"cursor":r["revision"],"files":r["files"].as_array().into_iter().flatten().map(metadata).collect::<Vec<_>>()});
+    for k in [
+        "status",
+        "revision",
+        "project_id",
+        "input",
+        "interaction_mode",
+        "interaction",
+        "service",
+        "version",
+        "result",
+        "error",
+        "digest",
+        "progress",
+        "created_at",
+    ] {
+        result[k] = r[k].clone()
+    }
+    result
+}
+impl Cluster {
+    fn rpc(&self, a: &Value, method: &str, p: &Value) -> Outcome<Value> {
+        let owner = text(a, "principal")?;
+        let role = text(a, "role")?;
+        checked(
+            ["project_id", "service", "version"]
+                .iter()
+                .all(|k| p[*k] == self.cfg[*k]),
+            "denied",
+        )?;
+        if method == "service.upload" {
+            checked(role == "requester", "denied")?;
+            let name = text(p, "name")?;
+            checked(
+                !name.contains(['/', '\\']) && !name.chars().any(char::is_control),
+                "invalid_filename",
+            )?;
+            let data = STANDARD
+                .decode(p["content_base64"].as_str().ok_or("invalid_file")?)
+                .map_err(|_| "invalid_file")?;
+            let digest = self.objects.put(&data)?;
+            let file = hash(&(owner, name, &digest, &p["media_type"]));
+            let reference = json!({"name":name,"filename":name,"media_type":p["media_type"],"sha256":digest,"size":data.len(),"revision":1});
+            self.db.write(|t| {
+                t.put(
+                    "upload",
+                    &hash(&(owner, &file)),
+                    &json!({"file_id":file,"kind":"input","reference":reference}),
+                    None,
+                )
+            })?;
+            return Ok(json!({"file_id":file,"sha256":digest}));
+        }
+        let mut out=self.db.write(|t|{
+            if method=="service.submit"{
+                checked(role=="requester","denied")?;
+                return self.submit(t,owner,p)
+            }
+            let id=text(p,"request_id")?;
+            let mut r=t.get("request",id)?;
+            let owned=r["owner"]==owner && role=="requester";
+            let reviewer=role=="reviewer" && r["interaction"]["role"]==role;
+            checked(!r.is_null() && (owned || role=="admin" || reviewer || (role=="reviewer" && method=="service.respond")),"denied")?;
+            match method {
+                "service.get"=>return Ok(view(&r)),
+                "service.events"=>return Ok(json!(t.history(id,p["cursor"].as_i64().unwrap_or(0),false)?)),
+                "service.archive" if role=="admin"=>{
+                    let entry=t.get("archive",id)?;
+                    return Ok(if entry.is_null(){json!({"pending":true})}else{entry})
+                },
+                "service.download" if owned =>{
+                    let file=r["files"].as_array().into_iter().flatten().find(|f|f["kind"]=="final"&&f["file_id"]==p["file_id"]).ok_or("denied")?;
+                    return Ok(metadata(file))
+                }
+                "service.cancel"|"service.respond"=>(),
+                _=>return Err("denied".into()),
+            }
+            let key=hash(&(id,owner,role,text(p,"command_id")?));
+            let sig=hash(&(method,p));
+            let old=t.get("command",&key)?;
+            if !old.is_null(){checked(old["signature"]==sig,"idempotency_conflict")?;return Ok(old["result"].clone())}
+            if method=="service.cancel" {
+                checked(owned,"denied")?;
+                if !terminal(&r){
+                    r["status"]=json!("cancelled");
+                    r["interaction"]=Value::Null;
+                    self.save(t,&mut r,"request.cancelled",None)?;
+                }
+            } else {
+                let q=&r["interaction"];
+                checked(r["status"]=="waiting_interaction" && q["role"]==role && q["interaction_id"]==p["interaction_id"] && q["revision"]==p["revision"] &&
+                    q["actions"].as_array().is_some_and(|actions|actions.contains(&p["action"])),"stale")?;
+                DomainPackages::validate_service(&q["schema"],&p["answer"]).map_err(|e|e.code)?;
+                r["receipt"]=json!({"action":p["action"],"answer":p["answer"],"role":role,"interaction_id":p["interaction_id"]});
+                r["interaction"]=Value::Null;
+                r["status"]=json!("queued");
+                self.save(t,&mut r,"interaction.resolved",Some(t.now))?;
+            }
+            let result=view(&r);
+            t.put("command",&key,&json!({"signature":sig,"result":result}),None)?;
+            Ok(result)
+        })?;
+        if matches!(method, "service.download" | "service.archive") && out["sha256"].is_string() {
+            out["content_base64"] =
+                json!(STANDARD.encode(self.objects.get(text(&out, "sha256")?)?));
+        }
+        Ok(out)
+    }
+    fn submit(&self, t: &mut Tx, owner: &str, p: &Value) -> Outcome<Value> {
+        let key = hash(&(owner, text(p, "request_key")?));
+        let mode = p.get("interaction_mode").cloned().unwrap_or(json!("none"));
+        let ids = p.get("files").cloned().unwrap_or(json!([]));
+        let sig = hash(&(&p["input"], &mode, &ids));
+        let old = t.get("submission", &key)?;
+        if !old.is_null() {
+            checked(old["signature"] == sig, "idempotency_conflict")?;
+            return Ok(old["receipt"].clone());
+        }
+        checked(
+            t.count("request")? < self.cfg["queue_limit"].as_i64().unwrap_or(1000),
+            "queue_full",
+        )?;
+        let request = id();
+        let digest = text(&self.cfg, "digest")?;
+        let contract = self
+            .bundles
+            .get(digest)
+            .ok_or("missing_package")?
+            .contract();
+        DomainPackages::validate_service(&contract["input_schema"], &p["input"])
+            .map_err(|e| e.code)?;
+        checked(
+            contract["modes"]
+                .as_array()
+                .is_some_and(|m| m.contains(&mode)),
+            "invalid_mode",
+        )?;
+        let ids = ids.as_array().ok_or("invalid_files")?;
+        checked(
+            (ids.len() as u64) >= contract["min_files"].as_u64().unwrap_or(0)
+                && (ids.len() as u64) <= contract["max_files"].as_u64().unwrap_or(0),
+            "invalid_files",
+        )?;
+        let mut files = vec![];
+        for file in ids {
+            let f = t.get(
+                "upload",
+                &hash(&(owner, file.as_str().ok_or("invalid_file")?)),
+            )?;
+            checked(!f.is_null(), "denied")?;
+            files.push(f)
+        }
+        let mut r = json!({"id":request,"owner":owner,"status":"queued","service":p["service"],"version":p["version"],"project_id":p["project_id"],"digest":digest,"contract":contract,"input":p["input"],"files":files,"created_at":t.now,"interaction_mode":mode,"step":0,"epoch":0});
+        self.save(t, &mut r, "request.accepted", Some(t.now))?;
+        let receipt = json!({"request_id":request,"status":"queued","interaction_mode":mode,"digest":digest,"version":p["version"],"revision":1,"cursor":1});
+        t.put(
+            "submission",
+            &key,
+            &json!({"signature":sig,"receipt":receipt}),
+            None,
+        )?;
+        Ok(receipt)
+    }
+}
