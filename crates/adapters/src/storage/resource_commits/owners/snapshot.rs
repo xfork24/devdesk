@@ -10,6 +10,7 @@ pub(crate) enum Scope<'a> {
     Progress(&'a str),
     Instance(&'a str),
     History,
+    Decisions,
     Tail(u64, usize),
     Witness(&'a BTreeSet<ResourceKey>),
 }
@@ -38,10 +39,13 @@ impl Owners {
                 prefix,
             )
         };
-        let events_only = matches!(scope, Scope::History | Scope::Tail(..));
+        let events_only = matches!(scope, Scope::History | Scope::Tail(..) | Scope::Decisions);
         if pending.is_empty() && events_only {
             return Ok(());
         }
+        let fast = !events_only
+            && !matches!(scope, Scope::Directory | Scope::Progress(_))
+            && install_views(c)?;
         c.execute_batch("BEGIN").map_err(storage)?;
         let high = c
             .cached_row("SELECT coalesce(max(id),0) FROM main.events", [], |r| {
@@ -159,7 +163,15 @@ impl Owners {
                 merge(c, &mut mounted, &mut patches, e)?;
             }
             for (id, steps) in patches {
-                let (data, revision, digest) = projection::assemble(c, &id, steps)?;
+                let item = self.resolved(c, &id, steps)?;
+                let (data, revision, digest) = (&item.data, item.revision, &item.digest);
+                if fast && !mounted.contains("governance_records") {
+                    c.prepare_cached("INSERT INTO owner_current VALUES(?,?,?,?,?)")
+                        .map_err(storage)?
+                        .execute(params![id, data, revision, digest, item.base])
+                        .map_err(storage)?;
+                    continue;
+                }
                 mount(c, &mut mounted, "governance_records", "id")?;
                 let n=c.execute("INSERT OR REPLACE INTO delta_governance_records SELECT rowid,id,type,definition_id,scope,owner_project,name,version,supersedes,?2,refs,?3,immutable,?4,created_at FROM base_governance_records WHERE id=?1",params![id,digest,data,revision]).map_err(storage)?;
                 require(n == 1, "实例头缺失")?;
@@ -276,4 +288,32 @@ fn merge(
         }
     }
     Ok(())
+}
+
+// Keep the shape of the two hot queries stable on pooled readers. Only the
+// empty TEMP schema survives check-in. The inserted rows are rolled back,
+// even for early returns. Archive readers keep their own cold union.
+fn install_views(c: &Connection) -> Result<bool> {
+    let (active,archive):(bool,bool)=c.cached_row("SELECT EXISTS(SELECT 1 FROM sqlite_temp_master WHERE name='owner_current'),EXISTS(SELECT 1 FROM sqlite_temp_master WHERE name='governance_records')",[],|r|Ok((r.get(0)?,r.get(1)?))).map_err(storage)?;
+    if active || archive {
+        return Ok(active);
+    }
+    c.execute_batch("PRAGMA query_only=OFF").map_err(storage)?;
+    let status=c.execute_batch("
+        SAVEPOINT install_reader;
+        CREATE TEMP TABLE owner_current(instance TEXT PRIMARY KEY,data TEXT,revision INTEGER,digest TEXT,base TEXT) WITHOUT ROWID;
+        CREATE TEMP VIEW governance_records AS
+          SELECT m.rowid AS rowid,m.id,m.type,m.definition_id,m.scope,m.owner_project,m.name,m.version,m.supersedes,
+            coalesce(d.digest,m.content_hash) AS content_hash,m.refs,coalesce(d.data,m.data) AS data,m.immutable,
+            coalesce(d.revision,m.revision) AS revision,m.created_at
+          FROM main.governance_records m LEFT JOIN owner_current d ON d.instance=m.id;
+        CREATE TEMP VIEW workflow_display_headers AS
+          SELECT h.rowid AS rowid,h.instance_id,
+            CASE WHEN d.instance IS NULL THEN h.record
+                 ELSE json_set(h.record,'$.revision',d.revision,'$.content_hash',
+                      CASE WHEN h.record->>'$.content_hash'=d.base THEN d.digest ELSE '' END) END AS record
+          FROM main.workflow_display_headers h LEFT JOIN owner_current d ON d.instance=h.instance_id;
+        RELEASE install_reader;").map_err(storage);
+    c.execute_batch("PRAGMA query_only=ON").map_err(storage)?;
+    status.map(|_| true)
 }

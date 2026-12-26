@@ -197,6 +197,7 @@ impl Owners {
         if retired.is_empty() {
             return Ok(());
         }
+        self.memo.lock().map_err(storage)?.clear();
         for (kind, id) in retired {
             let owner = match kind.as_str() {
                 "workflow" => Owner::Workflow(id),

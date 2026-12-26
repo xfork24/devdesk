@@ -415,7 +415,14 @@ pub(crate) fn commit(
                 std::thread::sleep(backoff);
                 technical_spent += backoff;
             }
-            result => return result,
+            result => {
+                if matches!(result, Ok((_, true)))
+                    && let Some(o) = pool.owners()
+                {
+                    o.created(pool, prepared)
+                }
+                return result;
+            }
         }
     }
     unreachable!("bounded transaction retry")

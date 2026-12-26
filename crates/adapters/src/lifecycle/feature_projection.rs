@@ -239,6 +239,16 @@ pub(super) fn mount(conn: &Connection) -> Result<()> {
                 .map_err(storage)?;
         }
         if let Some(image) = &image {
+            if conn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM sqlite_temp_master WHERE name='owner_current')",
+                    [],
+                    |r| r.get::<_, bool>(0),
+                )
+                .map_err(storage)?
+            {
+                conn.execute_batch("DROP VIEW temp.governance_records; DROP VIEW temp.workflow_display_headers; DROP TABLE temp.owner_current").map_err(storage)?;
+            }
             conn.execute(
                 "ATTACH DATABASE ?1 AS feature_read",
                 [image.path.to_string_lossy().as_ref()],

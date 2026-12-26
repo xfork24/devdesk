@@ -48,10 +48,14 @@ pub(super) fn read_uncached(
     {
         return Ok(vec![r]);
     }
-    let conn = if matches!(keys,[key] if matches!(key.kind.as_str(),"context"|"project_live"))
+    let conn = if matches!(keys,[k] if matches!(k.kind.as_str(),"workflow_root_decisions"|"workflow_root_event"))
+    {
+        pool.scoped_read(owners::ReadScope::Decisions)?
+    } else if matches!(keys,[key] if matches!(key.kind.as_str(),"context"|"project_live"))
         || keys.iter().all(|k| {
             k.kind == "project" || k.kind == "governance" && k.id.starts_with("domain-entity:")
-        }) {
+        })
+    {
         pool.raw_read()?
     } else {
         pool.read()?

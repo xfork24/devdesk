@@ -73,9 +73,15 @@ impl Owners {
         self.schedule(pool);
     }
     pub(crate) fn stop(&self) {
-        if let Ok(mut s) = self.state.lock() {
+        if let Ok(s) = self.state.lock()
+            && let Ok((mut s, _)) = self
+                .wake
+                .wait_timeout_while(s, Duration::from_secs(2), |s| s.warming > 0)
+        {
             s.stopping = true;
         }
+        // Fence an admitted warmer before releasing the dataset lock.
+        drop(self.native.write());
     }
 }
 impl Entry {
@@ -118,5 +124,87 @@ impl Entry {
         .map_err(storage)?;
         db.execute("INSERT INTO owner_step_index VALUES(?,?,?,?) ON CONFLICT(instance,ordinal) DO UPDATE SET revision=excluded.revision,body=excluded.body",params![d.instance,d.ordinal,d.revision,d.body]).map_err(storage)?;
         Ok(())
+    }
+}
+
+// Batch creation can be followed immediately by edits to unrelated materials.
+// Only queue known new IDs. If saturated, first use initializes on demand.
+// Never hold a project connection during file creation.
+fn warmers() -> &'static mpsc::SyncSender<(ConnectionPool, String)> {
+    static READY: OnceLock<mpsc::SyncSender<(ConnectionPool, String)>> = OnceLock::new();
+    READY.get_or_init(|| {
+        let (send, recv) = mpsc::sync_channel::<(ConnectionPool, String)>(128);
+        let recv = Arc::new(Mutex::new(recv));
+        for n in 0..2 {
+            let inbox = recv.clone();
+            std::thread::Builder::new()
+                .name(format!("material-warm-{n}"))
+                .spawn(move || {
+                    loop {
+                        let next = inbox.lock().unwrap().recv();
+                        let Ok((pool, id)) = next else { break };
+                        let Some(o) = pool.owners() else { continue };
+                        if let Err(e) = o.warm(&pool, id) {
+                            eprintln!("DevDesk deferred material: {}", e.code)
+                        }
+                        if let Ok(mut s) = o.state.lock() {
+                            s.warming -= 1;
+                            o.wake.notify_all();
+                        }
+                    }
+                })
+                .expect("material warmer");
+        }
+        send
+    })
+}
+impl Owners {
+    pub(in crate::resource_commits) fn created(
+        &self,
+        pool: &ConnectionPool,
+        p: &PreparedChangeSet,
+    ) {
+        for c in &p.changes {
+            if c.resource.kind == "context"
+                && matches!(p.read_set.require(&c.resource), Ok(0))
+                && let Ok(mut s) = self.state.lock()
+                && !s.stopping
+                && !s.failed
+                && warmers()
+                    .try_send((pool.clone(), c.resource.id.clone()))
+                    .is_ok()
+            {
+                s.warming += 1;
+            }
+        }
+    }
+    fn warm(&self, pool: &ConnectionPool, id: String) -> Result<()> {
+        let _native = self.native.read().map_err(storage)?;
+        let owner = Owner::Material(id.clone());
+        let key = ResourceKey::new("@owner", owner.file());
+        {
+            let mut s = self.state.lock().map_err(storage)?;
+            if s.stopping || s.failed || !s.keys.insert(key.clone()) {
+                return Ok(());
+            }
+        }
+        let prepare = || -> Result<()> {
+            let exists = pool
+                .raw_writer()?
+                .cached_row(
+                    "SELECT EXISTS(SELECT 1 FROM contexts WHERE id=?)",
+                    [id],
+                    |r| r.get::<_, bool>(0),
+                )
+                .map_err(storage)?;
+            if exists {
+                self.database(&owner)?;
+            }
+            Ok(())
+        };
+        let outcome = prepare();
+        self.state.lock().map_err(storage)?.keys.remove(&key);
+        self.wake.notify_all();
+        outcome
     }
 }

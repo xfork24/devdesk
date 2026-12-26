@@ -56,7 +56,66 @@ pub(super) fn patches(db: &Connection, selected: Option<&str>) -> Result<Patches
     }
     Ok(out)
 }
-pub(super) fn assemble(
+// The structural digest fixes the plan, refs and original step order. Under
+// the owner lease a given instance revision identifies exactly one delta.
+pub(super) type Memo = BTreeMap<String, Arc<Assembled>>;
+pub(super) struct Assembled {
+    pub data: String,
+    pub digest: String,
+    pub revision: u64,
+    pub base: String,
+}
+impl Owners {
+    pub(super) fn resolved(
+        &self,
+        db: &Connection,
+        id: &str,
+        rows: BTreeMap<u64, (u64, String)>,
+    ) -> Result<Arc<Assembled>> {
+        let revision = rows
+            .values()
+            .map(|(rev, _)| *rev)
+            .max()
+            .ok_or_else(|| err("storage", "缺少步骤版本"))?;
+        let base: String = db
+            .cached_row(
+                "SELECT content_hash FROM main.governance_records WHERE id=?",
+                [id],
+                |r| r.get(0),
+            )
+            .map_err(storage)?;
+        if let Some(item) = self
+            .memo
+            .lock()
+            .map_err(storage)?
+            .get(id)
+            .filter(|v| v.revision == revision && v.base == base)
+            .cloned()
+        {
+            return Ok(item);
+        }
+        let (data, revision, digest) = assemble(db, id, rows)?;
+        let item = Arc::new(Assembled {
+            data,
+            revision,
+            digest,
+            base,
+        });
+        if item.data.len() <= 8 * 1024 * 1024 {
+            let mut memo = self.memo.lock().map_err(storage)?;
+            memo.remove(id);
+            let mut size = memo.values().map(|v| v.data.len()).sum::<usize>() + item.data.len();
+            while (memo.len() >= 64 || size > 16 * 1024 * 1024)
+                && let Some((_, old)) = memo.pop_first()
+            {
+                size -= old.data.len();
+            }
+            memo.insert(id.into(), item.clone());
+        }
+        Ok(item)
+    }
+}
+fn assemble(
     db: &Connection,
     id: &str,
     rows: BTreeMap<u64, (u64, String)>,
@@ -93,10 +152,14 @@ pub(crate) fn compact(pool: &ConnectionPool) -> Result<()> {
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(sqlite_error)?;
     for (id, rows) in patches(&tx, None)? {
-        let (data, rev, hash) = assemble(&tx, &id, rows)?;
+        let item = pool
+            .owners()
+            .ok_or_else(|| err("storage", "写入库已关闭"))?
+            .resolved(&tx, &id, rows)?;
+        let (data, rev, hash) = (&item.data, item.revision, item.digest.as_str());
         tx.execute("INSERT INTO owner_merge VALUES(?)", [&id])
             .map_err(storage)?;
-        workflow_projection::advance_header(&tx, &id, &hash)?;
+        workflow_projection::advance_header(&tx, &id, hash)?;
         tx.execute(
             "UPDATE governance_records SET data=?,revision=?,content_hash=? WHERE id=?",
             params![data, rev, hash, id],

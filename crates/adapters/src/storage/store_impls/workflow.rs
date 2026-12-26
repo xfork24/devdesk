@@ -196,7 +196,7 @@ impl WorkflowReadStore for SqliteStore {
         }
         self.connection.maintain_feature_cache()?;
         let mut last = self.history_cursor.lock().map_err(storage)?;
-        let cursor = store_changes::cursor(&*self.connection.read()?)?;
+        let cursor = self.event_cursor()?;
         if !last.due(cursor, std::time::Instant::now()) {
             return Ok(());
         }
