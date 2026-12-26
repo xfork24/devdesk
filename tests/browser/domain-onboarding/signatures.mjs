@@ -1,8 +1,9 @@
 // Only the synthetic package created by tests/entrypoints/onboarding_web.py.
 // Never grant a confirmation outside the fresh project and expected actions.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { operationCall } from "../support/service-operation.ts";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { sessionBody } from "../../support/host-session.mjs";
@@ -23,6 +24,7 @@ const page = await browser.newPage({
 page.setDefaultTimeout(45000);
 const frame = page.frameLocator("iframe.domain-sandbox-frame");
 const errors = [];
+const materialRequests = [];
 const confirmations = [];
 const receipts = [];
 let active;
@@ -72,6 +74,9 @@ page.on("response", async (response) => {
   if (!response.url().endsWith("/rpc")) return;
   const message = await response.json().catch(() => null);
   const request = operationCall(response.request());
+  if (request?.method?.startsWith("material.")) {
+    materialRequests.push([request.method, response.status()]);
+  }
   if (
     message?.error &&
     message?.error?.data?.code !== "operator_confirmation_required"
@@ -117,16 +122,32 @@ async function submit(label, method = "workflow.step.confirm") {
   active = null;
 }
 async function upload(label, group, name) {
+  // File selection does not wait for an enabled control. The legacy page
+  // disables its pickers while opening the project or processing a workbook.
+  const picker = frame
+    .getByLabel(label, { exact: true })
+    .and(frame.locator('input[type="file"]:enabled'));
+  await picker.waitFor({ state: "attached" });
+  const buffer = readFileSync(resolve(folder, group, name));
   const sealed = page.waitForResponse(
     (r) =>
       r.url().endsWith("/rpc") &&
       operationCall(r.request())?.method === "material.commit",
   );
-  await frame
-    .getByLabel(label, { exact: true })
-    .setInputFiles(resolve(folder, group, name));
+  await picker.setInputFiles({
+    name,
+    buffer,
+    mimeType:
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
   const response = await (await sealed).json();
   assert(!response.error, JSON.stringify(response.error));
+  assert.equal(response.result.project_id, project);
+  assert.equal(response.result.name, name);
+  const digest = createHash("sha256").update(buffer).digest("hex");
+  assert.equal(response.result.sha256, digest);
+  // The iframe applies the receipt after the parent gets the RPC response.
+  await frame.getByTitle(digest, { exact: true }).waitFor();
 }
 async function download(label, group) {
   const ready = page.waitForEvent("download");
@@ -349,6 +370,7 @@ try {
         .catch(() => "unavailable")
     ).slice(-950),
   );
+  console.error("Material RPCs:", materialRequests.slice(-8));
   console.error("Errors:", errors.slice(-6));
   await screenshot("failure");
   throw error;
