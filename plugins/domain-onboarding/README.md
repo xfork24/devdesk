@@ -1,6 +1,6 @@
 # 领域接入
 
-L2 领域服务负责业务定义、接入流程和交付条件，L3 接入工作台提供访谈、项目配置、审批和交付体验。服务 `domain-onboarding.lifecycle` v1 用同一编号跟踪从申请、设计、签署、研发往返、试装、发布到首单交接的全过程。`domain-onboarding.intake` v1 只交付 H1 已签定义。自带和外部 L3 都可以接续办理。详见[接入协议](../../docs/design/reference/domain-service-api.md#领域接入与交接)和[接入服务](../../docs/plugins/domain-onboarding.md#接入服务)。
+L2 领域服务负责业务定义、接入流程和交付条件，L3 接入工作台提供访谈、项目配置、审批和交付体验。服务 `domain-onboarding.lifecycle` v2 用同一编号跟踪从申请、设计、签署、研发往返、试装、发布到首单交接的全过程。`domain-onboarding.intake` v1 只交付 H1 已签定义。自带和外部 L3 都可以接续办理。详见[接入协议](../../docs/design/reference/domain-service-api.md#领域接入与交接)和[接入服务](../../docs/plugins/domain-onboarding.md#接入服务)。
 
 用 `python3 build.py /absolute/path/domain-onboarding.zip` 构建接入包。独立构建设置 `DEVDESK_SDK` 为解压后的 SDK 路径，安装其 requirements.txt，使用 Node 24 和对应 Python 环境。
 

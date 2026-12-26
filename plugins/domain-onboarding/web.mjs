@@ -225,6 +225,9 @@ function Inspection({ result }) {
 
 const serviceFlows = [];
 const lifecycle = "domain-onboarding.lifecycle";
+// Every call below addresses the exact (service, version) pair the installed
+// package declares; build.py checks this against services/lifecycle/service.json.
+const lifecycleVersion = 2;
 // A matter's entity type and the workflow it starts are versioned apart: the
 // onboarding:11 type (its schema) starts the onboarding:19 workflow.
 const unifiedType = "domain-onboarding.onboarding:11";
@@ -387,7 +390,7 @@ function NewMatter({
     if (!authorizeDelegation) return true;
     const readiness = await authorizeDelegation({
       service: lifecycle,
-      version: 1,
+      version: lifecycleVersion,
       input: serviceInput(repository()),
     });
     const { ready } = readiness;
@@ -488,7 +491,7 @@ function NewMatter({
         const { request_id } = await request("service.submit", {
           project_id: scope.project_id,
           service: lifecycle,
-          version: 1,
+          version: lifecycleVersion,
           request_key: id,
           interaction_mode: "interactive",
           files: await sealAttachments(scope.project_id, files, id),
@@ -2022,6 +2025,11 @@ function progressState(progress) {
     : { status: "进行中", tone: "active" };
 }
 const legacyIntake = "domain-onboarding.intake";
+// Each intake service is listed and addressed at the version its own package
+// declares; build.py checks the two constants against services/*/service.json.
+const legacyIntakeVersion = 1;
+const versionOf = (service) =>
+  service === lifecycle ? lifecycleVersion : legacyIntakeVersion;
 const serviceStatuses = {
   queued: "已受理",
   running: "办理中",
@@ -2167,12 +2175,13 @@ function casesSummary(rows) {
 }
 
 async function listRequests(request, projectId, service, live) {
+  const version = versionOf(service);
   const items = [];
   let cursor;
   do {
     const page = await request(
       "service.list_requests",
-      { project_id: projectId, service, version: 1, cursor, limit: 50 },
+      { project_id: projectId, service, version, cursor, limit: 50 },
       fresh,
     );
     if (!live()) return [];
@@ -2181,6 +2190,7 @@ async function listRequests(request, projectId, service, live) {
         id: entry.request_id,
         requestRevision: entry.revision,
         service,
+        requestVersion: version,
         created_at: entry.created_at,
         data: {
           title:
@@ -2381,7 +2391,9 @@ function Case({ request, scope, matter, refreshWork }) {
             if (
               !canRequest?.("service.list_requests") ||
               !intakeServices?.some(
-                (entry) => entry.service === service && entry.version === 1,
+                (entry) =>
+                  entry.service === service &&
+                  entry.version === versionOf(service),
               )
             )
               continue;
@@ -2463,7 +2475,10 @@ function Case({ request, scope, matter, refreshWork }) {
         request_id: item.id,
         request_title: item.data.title,
         ...(item.service
-          ? { request_service: item.service, request_version: 1 }
+          ? {
+              request_service: item.service,
+              request_version: item.requestVersion ?? versionOf(item.service),
+            }
           : { type_ref: item.type_ref }),
         expected_revision: item.service ? item.requestRevision : item.revision,
         command_id: crypto.randomUUID(),
@@ -3204,7 +3219,7 @@ function Case({ request, scope, matter, refreshWork }) {
               projectId,
               request,
               service: active.service || lifecycle,
-              version: 1,
+              version: versionOf(active.service || lifecycle),
               selectedRequest: active.id,
               title: "本次办理进度和待办",
             },
@@ -3299,7 +3314,7 @@ export function WorkflowManagerPage({ record, refresh }) {
         request,
         projectId: project.id,
         service,
-        version: 1,
+        version: versionOf(service),
         selectedRequest: id,
         title: "本次办理进度和待办",
         onOpen: locate,
