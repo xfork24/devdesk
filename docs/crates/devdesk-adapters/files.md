@@ -171,6 +171,7 @@
 | [src/storage/schema_migration/online.rs](../../../crates/adapters/src/storage/schema_migration/online.rs) | A short cross-database writer barrier pins a read transaction in each store. Copying and hashing happen after the barrier. Incomplete copies never admit a Host. |
 | [src/storage/schema_migration/schema.rs](../../../crates/adapters/src/storage/schema_migration/schema.rs) | Compare the actual SQLite schema to the pinned source before changing it. |
 | [src/storage/schema_migration/tests.rs](../../../crates/adapters/src/storage/schema_migration/tests.rs) | `GLOBAL`、`PROJECT`、`fixture` |
+| [src/storage/service_cluster.rs](../../../crates/adapters/src/storage/service_cluster.rs) | Short per-conflict-domain transactions. Handlers and object I/O run outside these locks. |
 | [src/storage/sql_rows.rs](../../../crates/adapters/src/storage/sql_rows.rs) | `columns`、`load_table`、`load_table_filtered` |
 | [src/storage/sqlite_store.rs](../../../crates/adapters/src/storage/sqlite_store.rs) | `SqliteStore`、`HistoryCursor`、`due` |
 | [src/storage/store_impls/catalog.rs](../../../crates/adapters/src/storage/store_impls/catalog.rs) | `work_configuration_view`、`standard_work_snapshot`、`encode_runtime_record` |

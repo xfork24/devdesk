@@ -104,7 +104,7 @@ fn claim(r: &mut Value, actor: &Value, now: u64, generation: &str) -> Result<Val
     let lease = Uuid::new_v4().to_string();
     let until = now.checked_add(TTL_MS).ok_or("invalid_time")?;
     r["tx_epoch"] = json!(counter);
-    r["tx_lease"] = json!({"generation":generation,"epoch":counter,"principal":actor["principal"],
+    r["tx_lease"] = json!({"generation":generation,"epoch":counter,"authority":super::credential(actor),"principal":actor["principal"],
         "role":actor["role"],"until":until,"digest":hash(&lease)});
     if r["status"] != "cancelling" {
         r["status"] = json!("running");
@@ -162,6 +162,7 @@ pub(super) fn execute(
         let current = &r["tx_lease"];
         if lease.is_empty()
             || !active(r, now, generation)
+            || current["authority"] != super::credential(actor)
             || current["principal"] != principal
             || current["role"] != role
             || current["epoch"] != r["tx_epoch"]

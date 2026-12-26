@@ -42,7 +42,7 @@ mod throttle;
 mod watching;
 #[cfg(test)]
 mod webhook_tests;
-mod webhooks;
+pub(crate) mod webhooks;
 pub(crate) mod workbench;
 mod workflow;
 use super::{

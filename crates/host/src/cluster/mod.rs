@@ -6,8 +6,10 @@ mod bridge;
 mod material;
 mod nested;
 mod release;
+mod rollback;
 mod transactions;
 mod web;
+mod webhook;
 mod worker;
 use devdesk_adapters::{
     domain_packages::{DomainPackages, ServiceBundle},
@@ -36,6 +38,20 @@ fn terminal(r: &Value) -> bool {
 fn checked(ok: bool, code: &str) -> Outcome<()> {
     if ok { Ok(()) } else { Err(code.into()) }
 }
+fn credential(actor: &Value) -> Value {
+    json!({"principal":actor["principal"],"role":actor["role"],"auth_epoch":actor["auth_epoch"].as_u64().unwrap_or(1),"expires_at":actor["expires_at"]})
+}
+fn authorize(t: &mut Tx, actor: &Value) -> Outcome<()> {
+    let principal = text(actor, "principal")?;
+    let role = text(actor, "role")?;
+    let auth = t.get("access", &hash(&(principal, role)))?;
+    checked(
+        actor["auth_epoch"].as_u64().unwrap_or(1) == auth["epoch"].as_u64().unwrap_or(1)
+            && (actor["expires_at"].is_null()
+                || actor["expires_at"].as_u64().is_some_and(|u| u > t.now)),
+        "denied",
+    )
+}
 struct Cluster {
     db: Store,
     objects: Objects,
@@ -46,6 +62,18 @@ struct Cluster {
     ttl: u64,
 }
 impl Cluster {
+    // Check the same authority as the command after the cross-replica lock.
+    // Tokens never enter the ledger. The next token must carry the new epoch.
+    fn authorized<T>(
+        &self,
+        actor: &Value,
+        action: impl FnOnce(&mut Tx) -> Outcome<T>,
+    ) -> Outcome<T> {
+        self.db.write(|t| {
+            authorize(t, actor)?;
+            action(t)
+        })
+    }
     fn open(control: bool) -> Outcome<Self> {
         let path = std::env::var("DEVDESK_CLUSTER_CONFIG").map_err(|_| "missing_config")?;
         #[cfg(unix)]
@@ -199,7 +227,13 @@ impl Cluster {
         })
     }
     fn save(&self, t: &mut Tx, r: &mut Value, kind: &str, due: Option<u64>) -> Outcome<()> {
+        let kind = if rollback::defer(r) {
+            "request.cancelling"
+        } else {
+            kind
+        };
         let event = t.event(r, kind)?;
+        webhook::enqueue(t, r, &event)?;
         let key = text(r, "id")?;
         t.put("request", key, r, due)?;
         if terminal(r) {
@@ -276,6 +310,7 @@ pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
         });
     }
     if control {
+        webhook::start(c.clone())?;
         let port = args
             .windows(2)
             .find(|v| v[0] == "--port")

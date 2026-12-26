@@ -1,6 +1,6 @@
 use super::*;
 #[path = "transport.rs"]
-mod transport;
+pub(super) mod transport;
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, State},
@@ -89,11 +89,12 @@ async fn manage(State(c): State<Arc<Cluster>>, h: HeaderMap, Json(cmd): Json<Val
     respond(tokio::task::spawn_blocking(move||{
         let a=auth(&c,&h)?;
         checked(c.cfg["managed_release"]==true && a["role"]=="admin","denied")?;
-        if cmd["op"]=="distribute"{return release::distribution::publish(&c,&cmd)}
+        c.authorized(a,|_|Ok(()))?;
+        if cmd["op"]=="distribute"{return release::distribution::publish(&c,a,&cmd)}
         if cmd["op"]=="stage"{
             release::distribution::ensure(&c,text(&cmd["manifest"],"package_digest")?)?;
             checked(c.matches_manifest(&cmd["manifest"]),"release_scope_mismatch")?}
-        c.db.write(|t|{
+        c.authorized(a,|t|{
             let mut state=t.get("meta","release")?;
             let result=release::manage(&mut state,&cmd,t.now)?;
             if cmd["op"]!="status" && cmd["op"]!="evidence"{
@@ -105,10 +106,15 @@ async fn manage(State(c): State<Arc<Cluster>>, h: HeaderMap, Json(cmd): Json<Val
     }).await.unwrap_or_else(|_|Err("release_error".into())))
 }
 async fn transaction_schema(State(c): State<Arc<Cluster>>, h: HeaderMap) -> Response {
-    respond(auth(&c, &h).and_then(|_| {
-        checked(c.cfg["transaction_only"] == true, "denied")?;
-        transactions::openapi()
-    }))
+    respond(
+        tokio::task::spawn_blocking(move || {
+            let actor = auth(&c, &h)?;
+            checked(c.cfg["transaction_only"] == true, "denied")?;
+            c.authorized(actor, |_| transactions::openapi())
+        })
+        .await
+        .unwrap_or_else(|_| Err("schema_error".into())),
+    )
 }
 async fn transaction(
     State(c): State<Arc<Cluster>>,
@@ -116,26 +122,50 @@ async fn transaction(
     h: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
-    respond(tokio::task::spawn_blocking(move||{
-        let a=auth(&c,&h)?;
-        checked(c.cfg["transaction_only"]==true,"denied")?;
-        let lease=h.get("x-lease").and_then(|h|h.to_str().ok()).unwrap_or("");
-        c.db.write(|t|{
-            let mut r=t.get("request",&key)?;
-            checked(!r.is_null(),"denied")?;
-            let mut shared=t.get("meta","transactions")?;
-            let before=hash(&(&shared,&r));
-            let result=transactions::execute(&mut shared,&mut r,a,&body,lease,t.now,text(&c.cfg,"generation")?)?;
-            if hash(&(&shared,&r))!=before {
+    let result = tokio::task::spawn_blocking(move || {
+        let actor = auth(&c, &h)?;
+        checked(c.cfg["transaction_only"] == true, "denied")?;
+        let lease = h.get("x-lease").and_then(|h|h.to_str().ok()).unwrap_or("");
+        c.authorized(actor, |t| {
+            let mut request = t.get("request", &key)?;
+            checked(!request.is_null(), "denied")?;
+            let mut shared = t.get("meta", "transactions")?;
+            let before = hash(&(&shared,&request));
+            let cmd = &body["command"];
+            let subject = hash(&cmd["key"]);
+            let kind = cmd["kind"].as_str();
+            if kind == Some("approve") {
+                checked(actor["principal"] != request["owner"],"denied")?;
+                if let Some(expiry) = actor["expires_at"].as_u64() {
+                    checked(cmd["until"].as_u64().is_some_and(|v|v<=expiry),"approval_expires")?;
+                }
+            }
+            // Recheck the approving identity under the same lock as egress.
+            // A replay must never renew that authority or authorize a new send.
+            if matches!(kind,Some("dispatch"|"permit")) {
+                let approval=&request["approvers"][&subject];
+                if !approval.is_null() {
+                    authorize(t,approval).map_err(|_|"approval_revoked")?;
+                }
+            }
+            let generation=text(&c.cfg,"generation")?;
+            let result=transactions::execute(&mut shared,&mut request,actor,&body,lease,t.now,generation)?;
+            if kind == Some("approve") && result["replay"]!=true {
+                request["approvers"][&subject]=credential(actor);
+            }
+            if hash(&(&shared,&request))!=before {
                 t.put("meta","transactions",&shared,None)?;
-                r["transaction"]=json!({"actor":a["principal"],"role":a["role"],"command_id":body["command_id"],
-                    "operation":body.get("op").unwrap_or(&body["command"]["kind"]),"stage":result["stage"],
-                    "digest":hash(&body),"target_key":body["command"]["key"]});
-                c.save(t,&mut r,"transaction.changed",None)?;
+                let operation=body.get("op").unwrap_or(&cmd["kind"]);
+                request["transaction"]=json!({
+                    "actor":actor["principal"],"role":actor["role"],"command_id":body["command_id"],
+                    "operation":operation,"stage":result["stage"],"digest":hash(&body),"target_key":cmd["key"]
+                });
+                c.save(t,&mut request,"transaction.changed",None)?;
             }
             Ok(result)
         })
-    }).await.unwrap_or_else(|_|Err("request_failed".into())))
+    }).await;
+    respond(result.unwrap_or_else(|_| Err("request_failed".into())))
 }
 fn metadata(f: &Value) -> Value {
     let mut result = kernel::exposed(f);
@@ -176,9 +206,30 @@ impl Cluster {
                 .all(|k| p[*k] == self.cfg[*k]),
             "denied",
         )?;
+        if method == "service.access.revoke" {
+            checked(role == "admin", "denied")?;
+            let principal = text(p, "principal")?;
+            let target = text(p, "role")?;
+            checked(principal != owner, "denied")?;
+            let key = hash(&(principal, target));
+            return self.authorized(a,|t|{
+                let old=t.get("access",&key)?;
+                let epoch=old["epoch"].as_u64().unwrap_or(1);
+                let command=hash(&(owner,text(p,"command_id")?));
+                if old["command"]==command{
+                    checked(old["signature"]==hash(p),"idempotency_conflict")?;
+                    return Ok(old)
+                }
+                checked(p["expected_epoch"]==epoch,"stale")?;
+                let next=epoch.checked_add(1).ok_or("epoch_limit")?;
+                let receipt=json!({"epoch":next,"at":t.now,"revoked_by":owner,"command":command,"signature":hash(p)});
+                t.put("access",&key,&receipt,None)?;
+                Ok(receipt)
+            });
+        }
         if matches!(method, "service.providers" | "service.providers.update") {
             checked(role == "admin", "denied")?;
-            return self.db.write(|t| material::admin(t, method, p));
+            return self.authorized(a, |t| material::admin(t, method, p));
         }
         if method.starts_with("service.agent.") {
             return agent::handle(self, a, method, p);
@@ -187,6 +238,7 @@ impl Cluster {
             return transport::upload(self, a, method, p);
         }
         if method == "service.upload" {
+            self.authorized(a, |_| Ok(()))?;
             checked(role == "requester", "denied")?;
             let name = text(p, "name")?;
             checked(
@@ -199,7 +251,7 @@ impl Cluster {
             let digest = self.objects.put(&data)?;
             let file = hash(&(owner, name, &digest, &p["media_type"]));
             let reference = json!({"name":name,"filename":name,"media_type":p["media_type"],"sha256":digest,"size":data.len(),"revision":1});
-            self.db.write(|t| {
+            self.authorized(a, |t| {
                 t.put(
                     "upload",
                     &hash(&(owner, &file)),
@@ -209,7 +261,7 @@ impl Cluster {
             })?;
             return Ok(json!({"file_id":file,"sha256":digest}));
         }
-        let mut out=self.db.write(|t|{
+        let mut out=self.authorized(a,|t|{
             if method=="service.submit"{
                 checked(role=="requester","denied")?;
                 return self.submit(t,owner,p)
@@ -252,7 +304,7 @@ impl Cluster {
                     transactions::cancel(&mut shared,&mut r)?;
                     t.put("meta","transactions",&shared,None)?;
                     self.save(t,&mut r,"request.cancelling",None)?;
-                } else if !terminal(&r){
+                } else if !terminal(&r) && r["status"]!="cancelling"{
                     r["status"]=json!("cancelled");
                     nested::cancel(&mut r);
                     r["interaction"]=Value::Null;
@@ -346,6 +398,9 @@ impl Cluster {
             files.push(f)
         }
         let mut r = json!({"manifest":manifest,"release_id":manifest["release_id"],"release_revision":manifest["release_revision"],"id":request,"owner":owner,"status":"queued","service":p["service"],"version":p["version"],"project_id":p["project_id"],"digest":digest,"contract":contract,"input":p["input"],"files":files,"created_at":t.now,"interaction_mode":mode,"step":0,"epoch":0});
+        if let Some(url) = self.cfg["webhook"]["url"].as_str() {
+            r["webhook"] = json!(hash(&url));
+        }
         self.save(
             t,
             &mut r,

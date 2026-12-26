@@ -77,14 +77,13 @@ fn approve(
     c: &Cluster,
     t: &mut Tx,
     r: &mut Value,
-    principal: &str,
+    actor: &Value,
     p: &Value,
     tool: &str,
     plan: &Value,
 ) -> Outcome<Value> {
     checked(p["digest"] == plan["digest"], "approval_mismatch")?;
-    let approval =
-        json!({"digest":plan["digest"],"principal":principal,"until":r["round"]["until"]});
+    let approval = json!({"actor":credential(actor),"digest":plan["digest"],"principal":actor["principal"],"until":r["round"]["until"]});
     let old = &r["round"]["approvals"][tool];
     if !old.is_null() {
         checked(*old == approval, "approval_conflict")?;
@@ -123,6 +122,7 @@ fn execute(
                         && approval["until"].as_u64().is_some_and(|u| u > t.now),
                     "approval_required",
                 )?;
+                authorize(t, &approval["actor"]).map_err(|_| "approval_revoked")?;
                 apply(
                     t,
                     r,
@@ -133,6 +133,9 @@ fn execute(
             }
             _ => return Err("denied".into()),
         };
+        if rule["kind"] == "atomic" {
+            rollback::record(r, rule, &value)?;
+        }
         let receipt = json!({"logical_id":logical,"tool":tool,"round_id":r["round"]["id"],"result":value,
             "result_digest":hash(&value),"principal":r["round"]["binding"]["principal"],"at":t.now});
         r["round"]["tool_receipts"][tool] = receipt.clone();
@@ -168,7 +171,9 @@ pub(super) fn handle(
     let agent = text(&r["round"]["binding"], "principal")?;
     if role == "agent" {
         checked(
-            principal == agent && r["round"]["grant"] == hash(&text(p, "grant")?),
+            principal == agent
+                && r["round"]["actor"] == credential(a)
+                && r["round"]["grant"] == hash(&text(p, "grant")?),
             "denied",
         )?;
     } else {
@@ -205,5 +210,5 @@ pub(super) fn handle(
     if method == "service.agent.review_tool" {
         return Ok(plan);
     }
-    approve(c, t, r, principal, p, tool, &plan)
+    approve(c, t, r, a, p, tool, &plan)
 }

@@ -170,18 +170,19 @@ impl Tx<'_> {
     }
 }
 
-/// Content-addressed S3 objects. Credentials travel through a private temporary
-/// curl config, never command arguments or logs. Loopback or HTTPS only.
+/// Content-addressed S3 objects. Credentials travel over stdin,
+/// never in arguments, named files or logs. Loopback or HTTPS only.
 pub struct Objects {
     prefix: String,
-    credentials: tempfile::NamedTempFile,
+    credentials: String,
 }
 impl Objects {
     pub fn new(bucket: &str, access: &str, secret: &str, scope: &str) -> Outcome<Self> {
-        use std::io::Write;
         let url = url::Url::parse(bucket).map_err(|_| "invalid_bucket")?;
         if !(url.scheme() == "https"
             || (url.scheme() == "http" && url.host_str() == Some("127.0.0.1")))
+            || !url.username().is_empty()
+            || url.password().is_some()
             || url.query().is_some()
             || url.fragment().is_some()
             || [access, secret].iter().any(|s| {
@@ -192,8 +193,7 @@ impl Objects {
         {
             return Err("invalid_object_config".into());
         }
-        let mut credentials = tempfile::NamedTempFile::new().map_err(|_| "config_io")?;
-        writeln!(credentials, "user = \"{access}:{secret}\"").map_err(|_| "config_io")?;
+        let credentials = format!("user = \"{access}:{secret}\"\n");
         Ok(Self {
             prefix: format!("{}/{}", bucket.trim_end_matches('/'), scope),
             credentials,
@@ -214,12 +214,19 @@ impl Objects {
             "67108864",
             "--config",
         ])
-        .arg(self.credentials.path())
+        .arg("-")
         .args(["--aws-sigv4", "aws:amz:us-east-1:s3"]);
+        let mut config = tempfile::tempfile().map_err(|_| "object_io")?;
+        config
+            .write_all(self.credentials.as_bytes())
+            .map_err(|_| "object_io")?;
+        std::io::Seek::rewind(&mut config).map_err(|_| "object_io")?;
+        cmd.stdin(config).arg("--globoff");
         let mut file = tempfile::NamedTempFile::new().map_err(|_| "object_io")?;
         if let Some(data) = put {
             file.write_all(data).map_err(|_| "object_io")?;
-            cmd.arg("--upload-file").arg(file.path());
+            cmd.args(["--header", "If-None-Match: *", "--upload-file"])
+                .arg(file.path());
         }
         let result = cmd
             .arg(format!("{}/{key}", self.prefix))
@@ -233,8 +240,15 @@ impl Objects {
     }
     pub fn put(&self, data: &[u8]) -> Outcome<String> {
         let digest = devdesk_domain::MaterialRef::digest(data);
-        self.call(&digest, Some(data))?;
-        self.get(&digest)?;
+        if data.len() > 67108864 {
+            return Err("object_limit".into());
+        }
+        // Conditional PUT may fail on replay or the acknowledgement can be
+        // lost. Only a verified read of the exact object proves success.
+        let attempt = self.call(&digest, Some(data));
+        if let Err(read) = self.get(&digest) {
+            return Err(attempt.err().unwrap_or(read));
+        }
         Ok(digest)
     }
     pub fn get(&self, key: &str) -> Outcome<Vec<u8>> {

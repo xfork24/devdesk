@@ -3,7 +3,7 @@
 -- A stale copy cannot prove its own completeness. No implicit unfencing.
 BEGIN;
 WITH locked AS (
-  SELECT scope, cursor FROM runtime_authority WHERE NOT enabled
+  SELECT scope, cursor FROM runtime_authority WHERE scope=:'scope' AND NOT enabled
     AND generation=:'old_generation' AND cursor=:'watermark'::bigint FOR UPDATE
 )
 UPDATE runtime_authority a SET generation=:'new_generation', enabled=true

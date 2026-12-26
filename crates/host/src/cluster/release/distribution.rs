@@ -46,7 +46,7 @@ fn cache(c: &Cluster, id: &str, bundle: Arc<ServiceBundle>) -> Outcome<()> {
 
 /// The caller authenticates the admin. Store only a digest and deployment
 /// receipt, never the submitted ZIP in the control-plane database or logs.
-pub(in crate::cluster) fn publish(c: &Cluster, cmd: &Value) -> Outcome<Value> {
+pub(in crate::cluster) fn publish(c: &Cluster, actor: &Value, cmd: &Value) -> Outcome<Value> {
     checked(digest(&cmd["package_digest"]), "invalid_digest")?;
     let id = text(cmd, "package_digest")?;
     let encoded = cmd["content_base64"].as_str().ok_or("missing_package")?;
@@ -56,12 +56,12 @@ pub(in crate::cluster) fn publish(c: &Cluster, cmd: &Value) -> Outcome<Value> {
     let bundle = validate(c, id, &bytes)?;
     // Objects::put reads back the exact digest before returning.
     checked(c.objects.put(&bytes)? == id, "package_digest_mismatch")?;
-    let receipt = c.db.write(|t| {
+    let receipt = c.authorized(actor,|t| {
         let saved = t.get("release_package", id)?;
         if !saved.is_null() {
             return Ok(saved);
         }
-        let receipt = json!({"package_digest":id,"bytes":bytes.len(),"at_ms":t.now,
+        let receipt = json!({"package_digest":id,"bytes":bytes.len(),"principal":actor["principal"],"at_ms":t.now,
             "project_id":c.cfg["project_id"],"service":c.cfg["service"],"version":c.cfg["version"]});
         t.put("release_package",id,&receipt,None)?;
         Ok(receipt)

@@ -1,6 +1,6 @@
 # 领域服务运行时验收与上线
 
-[实施计划](PLAN.md) · [事务契约](TRANSACTIONS.md) · 2026-12-26，以下均为待执行门槛。
+[实施计划](PLAN.md) · [事务契约](TRANSACTIONS.md) · 2026-12-26，以下为完整验收门槛。本轮按授权做初验，结果见[执行记录](EXECUTION.md)。
 
 验收围绕三条真实路径组织。第一条从提交材料到归档，覆盖 A、B、D。第二条从订单到审批、扣款和撤销，覆盖 C。第三条从发现问题到滚动发布和生产验证，覆盖 E、F。小规模确定性故障测试在前，多机与真实 Provider 复核在后。模拟流水、真实技术执行和业务方签收分开记录。
 
@@ -19,12 +19,12 @@ python3 tests/entrypoints/service_ocr.py --host "$HOST_BIN" --report "$REPORT_ZI
 
 检查测试实际命中数量，零匹配不算通过。扩展 [现有并发测试](../../../tests/entrypoints/service_races.py)、[外部接入](../../../tests/entrypoints/service_platform.py)和[原生会话恢复测试](../../../crates/adapters/tests/support/native_context_recovery.rs)。每批跑受影响的端口契约、服务和内核回归。合入前运行架构检查、文档检查及工作区测试。涉及 Web 或 SDK 时加正式制品的客户端和浏览器兼容测试。
 
-**拟新增入口**　R0 实现统一测试驱动，规划参数如下。故障屏障只编入测试构建。正式制品复验通过独立目标服务、网络代理、进程终止和节点断连重现，不给生产二进制增加绕过鉴权的注入接口。
+**统一入口**　参数如下。D 需另传点检包，详见[操作手册](RUNBOOK.md)。故障屏障只编入测试构建。正式制品复验通过独立目标服务、网络代理、进程终止和节点断连重现，不给生产二进制增加绕过鉴权的注入接口。
 
 ```bash
 python3 tests/entrypoints/domain_runtime.py --topology local --suite A --out "$OUT/local"
-python3 tests/entrypoints/domain_runtime.py --topology processes --suite A,B,C,D --out "$OUT/processes"
-python3 tests/entrypoints/domain_runtime.py --topology machines --suite B,C,D,E,F --out "$OUT/machines"
+python3 tests/entrypoints/domain_runtime.py --topology processes --suite A,B,C,D --report "$REPORT_ZIP" --out "$OUT/processes"
+python3 tests/entrypoints/domain_runtime.py --topology machines --suite B,C,D,E,F --report "$REPORT_ZIP" --out "$OUT/machines"
 ```
 
 每次记录构建与包摘要、配置修订、实际节点/版本、调用和操作 ID、事件游标、租约代次、故障时刻、目标独立读回、预期与实际、恢复耗时、未通过项和人工介入。证据保存在受控目录，计划目录只留脱敏 Markdown 报告。正常业务审批和为修复测试而手动改库、补写事实、重启推进须分开记录，后者不能算自主恢复。

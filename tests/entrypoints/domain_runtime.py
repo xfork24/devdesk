@@ -38,7 +38,7 @@ def until(fn, seconds=30):
 
 
 @contextlib.contextmanager
-def infrastructure(root):
+def infrastructure(root, controls=None):
     name = "devdesk-" + uuid.uuid4().hex
     secret = secrets.token_hex(24)
     run = subprocess.run
@@ -93,25 +93,46 @@ def infrastructure(root):
         bucket = root / "minio" / "runtime"
         bucket.mkdir(parents=True)
         with (root / "storage.log").open("w") as log:
-            server = subprocess.Popen(
-                [
-                    "minio",
-                    "server",
-                    str(bucket.parent),
-                    "--address",
-                    ep,
-                    "--console-address",
-                    f"127.0.0.1:{port()}",
-                ],
-                stdout=log,
-                stderr=log,
-                env={
-                    **os.environ,
-                    "MINIO_ROOT_USER": name,
-                    "MINIO_ROOT_PASSWORD": secret,
-                    "MINIO_BROWSER": "off",
-                },
-            )
+
+            def start_storage():
+                return subprocess.Popen(
+                    [
+                        "minio",
+                        "server",
+                        str(bucket.parent),
+                        "--address",
+                        ep,
+                        "--console-address",
+                        f"127.0.0.1:{port()}",
+                    ],
+                    stdout=log,
+                    stderr=log,
+                    env={
+                        **os.environ,
+                        "MINIO_ROOT_USER": name,
+                        "MINIO_ROOT_PASSWORD": secret,
+                        "MINIO_BROWSER": "off",
+                    },
+                )
+
+            server = start_storage()
+
+            def restart():
+                nonlocal server
+                server = start_storage()
+                until(
+                    lambda: (
+                        urllib.request.urlopen(
+                            f"http://{ep}/minio/health/live", timeout=1
+                        ).status
+                        == 200
+                    )
+                )
+
+            if controls is not None:
+                controls.update(
+                    stop=server.terminate, wait=server.wait, restart=restart
+                )
             try:
                 until(
                     lambda: (
@@ -249,6 +270,8 @@ def main():
                 pool.cfg["transaction_only"] = True
                 pool.path.write_text(json.dumps(pool.cfg))
                 pool.start("control")
+                peer = pool.url
+                pool.start("control")
                 subprocess.run(
                     [
                         sys.executable,
@@ -256,6 +279,8 @@ def main():
                         Path(__file__).with_name("runtime_transactions_http.py"),
                         "--url",
                         pool.url,
+                        "--peer",
+                        peer,
                         "--config",
                         pool.path,
                         "--out",
@@ -264,13 +289,21 @@ def main():
                     check=True,
                 )
         return
-    if args.suite in ("G", "N", "L", "E", "F", "R", "W"):
+    if args.suite in ("G", "N", "L", "E", "F", "R", "W", "P"):
         from runtime_pool import Pool
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            with infrastructure(root) as (name, cfg), Pool(root, cfg, args) as pool:
-                if args.suite == "W":
+            controls = {}
+            with (
+                infrastructure(root, controls) as (name, cfg),
+                Pool(root, cfg, args) as pool,
+            ):
+                if args.suite == "P":
+                    from runtime_parity import parity
+
+                    parity(pool)
+                elif args.suite == "W":
                     from runtime_web import inspect
 
                     inspect(pool)
@@ -293,7 +326,7 @@ def main():
                 elif args.suite == "E":
                     from runtime_recovery import recover
 
-                    recover(pool, name)
+                    recover(pool, name, controls)
         return
     if args.suite == "B":
         from runtime_pool import Pool, handoff

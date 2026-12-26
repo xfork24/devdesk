@@ -70,13 +70,13 @@ pub(super) fn hmac_sha256_hex(key: &[u8], message: &[u8]) -> String {
 /// `X-DevDesk-Signature: v1=<hex>` is HMAC-SHA256 of `"<timestamp>.<body>"` with the
 /// webhook secret; `X-DevDesk-Timestamp` is that timestamp (seconds). A receiver rejects a
 /// timestamp that is too old, which stops a captured delivery from being replayed.
-pub(super) fn signature(secret: &str, timestamp: u64, body: &[u8]) -> String {
+pub(crate) fn signature(secret: &str, timestamp: u64, body: &[u8]) -> String {
     let mut message = format!("{timestamp}.").into_bytes();
     message.extend_from_slice(body);
     format!("v1={}", hmac_sha256_hex(secret.as_bytes(), &message))
 }
 
-pub(super) fn backoff_ms(attempts: u32) -> u64 {
+pub(crate) fn backoff_ms(attempts: u32) -> u64 {
     30_000u64
         .saturating_mul(1u64 << attempts.saturating_sub(1).min(7))
         .min(3_600_000)

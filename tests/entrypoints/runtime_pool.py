@@ -199,6 +199,32 @@ def handoff(pool):
     req = dict(request_id=rid2, command_id=uuid.uuid4().hex)
     assert pool.rpc("cancel", **req) == pool.rpc("cancel", **req)
     assert pool.rpc("get", request_id=rid2)["status"] == "cancelled"
+    original = pool.url
+    pool.start("control")
+    revoke = dict(
+        principal="reviewer",
+        role="reviewer",
+        expected_epoch=1,
+        command_id=uuid.uuid4().hex,
+    )
+
+    def apply():
+        return post(
+            pool.url,
+            pool.tokens["admin"],
+            "/rpc",
+            dict(method="service.access.revoke", params=dict(pool.scope, **revoke)),
+        )["result"]
+
+    applied = apply()
+    pool.url = original
+    assert apply() == applied and applied["epoch"] == 2
+    try:
+        pool.rpc("respond", "reviewer", **cmd)
+    except AssertionError as exc:
+        assert "denied" in str(exc)
+    else:
+        raise AssertionError("revoked principal read replay at old control")
     (pool.out / "handoff.json").write_text(json.dumps(events, indent=2))
     print(
         "B: submit, replay, conflicting payload, handoff, archive, cancel OK",

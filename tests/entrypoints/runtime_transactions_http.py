@@ -28,7 +28,9 @@ class Scene:
         host = urlparse(url).hostname
         assert host == "localhost" or ipaddress.ip_address(host).is_loopback
         self.url = url.rstrip("/")
-        self.tokens = {actor["role"]: token for token, actor in config["tokens"].items()}
+        self.tokens = {
+            actor["role"]: token for token, actor in config["tokens"].items()
+        }
         self.params = {k: config[k] for k in ("project_id", "service", "version")}
         self.lease = ""
         self.id = ""
@@ -38,10 +40,15 @@ class Scene:
 
     def post(self, role, payload, expected_error=None, rpc=False):
         path = "/rpc" if rpc else "/transactions/" + self.id
-        headers = {"Content-Type": "application/json", "Authorization": "Bearer " + self.tokens[role]}
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + self.tokens[role],
+        }
         if role in ("worker", "compensator") and self.lease:
             headers["X-Lease"] = self.lease
-        req = Request(self.url + path, headers=headers, data=json.dumps(payload).encode())
+        req = Request(
+            self.url + path, headers=headers, data=json.dumps(payload).encode()
+        )
         try:
             with urlopen(req, timeout=20) as response:
                 reply = json.load(response)
@@ -56,7 +63,10 @@ class Scene:
         return reply.get("result", reply)
 
     def new(self):
-        payload = {"method": "service.submit", "params": dict(self.params, input={}, request_key=uid())}
+        payload = {
+            "method": "service.submit",
+            "params": dict(self.params, input={}, request_key=uid()),
+        }
         self.id = self.post("requester", payload, rpc=True)["request_id"]
         assert self.post("requester", payload, rpc=True)["request_id"] == self.id
 
@@ -64,17 +74,34 @@ class Scene:
         self.lease = self.post(role, {"op": "claim"})["lease"]
 
     def command(self, role, kind, *, cmd_id=None, expected_error=None, **kwargs):
-        return self.post(role, {"command_id": cmd_id or uid(), "command": dict(kind=kind, **kwargs)}, expected_error)
+        return self.post(
+            role,
+            {"command_id": cmd_id or uid(), "command": dict(kind=kind, **kwargs)},
+            expected_error,
+        )
 
     def specification(self, key, action, units=10000, **kwargs):
         payload = {"action": action, "order": self.prefix, "amount": units}
-        return dict(key=key, target="local", currency="CNY", units=units, payload=payload,
-                    expires_at=self.now + 600000, **kwargs)
+        return dict(
+            key=key,
+            target="local",
+            currency="CNY",
+            units=units,
+            payload=payload,
+            expires_at=self.now + 600000,
+            **kwargs,
+        )
 
     def approve(self, role, spec):
         digest = self.command(role, "plan", spec=spec)["digest"]
         self.approved[spec["key"]] = digest
-        self.command("approver", "approve", key=spec["key"], digest=digest, until=self.now + 600000)
+        self.command(
+            "approver",
+            "approve",
+            key=spec["key"],
+            digest=digest,
+            until=self.now + 600000,
+        )
 
     def send(self, role, key):
         attempt = self.command(role, "permit", key=key)["attempt"]
@@ -87,8 +114,14 @@ class Scene:
     def observe(self, db, key, attempt=1):
         proof = target(db, key)
         assert proof["status"] == "applied"
-        evidence = dict(digest=self.approved[key], receipt=proof["key"], units=proof["payload"]["amount"], attempt=attempt,
-                        verdict="applied", closed=True)
+        evidence = dict(
+            digest=self.approved[key],
+            receipt=proof["key"],
+            units=proof["payload"]["amount"],
+            attempt=attempt,
+            verdict="applied",
+            closed=True,
+        )
         for _ in range(2):
             result = self.command("observer", "observe", key=key, evidence=evidence)
             assert result["stage"] == "applied"
@@ -102,66 +135,254 @@ def exercise(scene, db):
     debit = scene.prefix + "-P"
     refund = scene.prefix + "-F"
     scene.command("admin", "define", resource=resource, capacity=1)
-    scene.command("worker", "reserve", key=reserve, resource=resource, units=1, until=scene.now+600000)
+    scene.command(
+        "worker",
+        "reserve",
+        key=reserve,
+        resource=resource,
+        units=1,
+        until=scene.now + 600000,
+    )
     order = {"order": scene.prefix}
     assert target(db, reserve, dict(order, action="reserve"))["status"] == "applied"
     spec = scene.specification(debit, "charge", hold=reserve)
     scene.command("worker", "plan", spec=spec)
     scene.command("worker", "permit", key=debit, expected_error="approval_required")
     scene.approve("worker", spec)
-    assert target(db, scene.prefix + "-A", dict(order, action="approve", amount=10000))["status"] == "applied"
+    assert (
+        target(db, scene.prefix + "-A", dict(order, action="approve", amount=10000))[
+            "status"
+        ]
+        == "applied"
+    )
 
     # Hand off an outstanding, unused permit and reject late use by its owner.
     stage = scene.command("worker", "permit", key=debit)
     old = scene.lease
     scene.post("worker", {"op": "yield"})
+    if scene.peer:
+        scene.url, scene.peer = scene.peer, scene.url
     scene.claim()
     assert old != scene.lease
-    scene.command("worker", "dispatch", key=debit, attempt=stage["attempt"], expected_error="stale_lease")
+    scene.command(
+        "worker",
+        "dispatch",
+        key=debit,
+        attempt=stage["attempt"],
+        expected_error="stale_lease",
+    )
     scene.command("worker", "close_permit", key=debit, attempt=stage["attempt"])
 
     # Lose the reply after durable target commit, then cancel before receiving it.
     command = scene.send("worker", debit)
     target(db, command["key"], command["payload"], "committed")
-    scene.post("worker", {"op": "finish", "status": "completed"}, "needs_reconciliation")
+    scene.post(
+        "worker", {"op": "finish", "status": "completed"}, "needs_reconciliation"
+    )
     scene.command("requester", "cancel")
     scene.claim("compensator")
-    scene.post("compensator", {"op": "finish", "status": "cancelled"}, "needs_reconciliation")
-    scene.command("compensator", "release", key=reserve, expected_error="needs_reconciliation")
-    scene.observe(db, debit, stage["attempt"]+1)
+    scene.post(
+        "compensator", {"op": "finish", "status": "cancelled"}, "needs_reconciliation"
+    )
+    scene.command(
+        "compensator", "release", key=reserve, expected_error="needs_reconciliation"
+    )
+    scene.observe(db, debit, stage["attempt"] + 1)
     scene.approve("compensator", scene.specification(refund, "refund", reverse=debit))
 
     # No excess refund is admitted, even while the first one lacks a receipt.
     command = scene.send("compensator", refund)
     target(db, command["key"], command["payload"], "committed")
-    scene.command("compensator", "plan",
-                  spec=scene.specification(refund + "2", "refund", units=1, reverse=debit),
-                  expected_error="insufficient_capacity")
+    scene.command(
+        "compensator",
+        "plan",
+        spec=scene.specification(refund + "2", "refund", units=1, reverse=debit),
+        expected_error="insufficient_capacity",
+    )
     scene.post("compensator", {"op": "yield"})
     scene.claim("compensator")
     scene.observe(db, refund)
     scene.command("compensator", "release", key=reserve)
-    assert target(db, scene.prefix + "-L", dict(order, action="release"))["status"] == "applied"
+    assert (
+        target(db, scene.prefix + "-L", dict(order, action="release"))["status"]
+        == "applied"
+    )
     final = scene.post("compensator", {"op": "finish", "status": "cancelled"})
     assert final["status"] == "cancelled"
     ledger = balances(db)
     verify_reversed(ledger)
     assert ledger["arrivals"] == ledger["effects"] == 5
-    return {"request_id": scene.id, "terminal": final["status"], "target": ledger}
+    original = scene.id
+    # An approval valid at permit creation is not enough to authorize sending.
+    scene.new()
+    scene.claim()
+    probe = uid()
+    scene.approve("worker", scene.specification(probe, "charge"))
+    unused = scene.command("worker", "permit", key=probe)["attempt"]
+    scene.post(
+        "admin",
+        dict(
+            method="service.access.revoke",
+            params=dict(
+                scene.params,
+                principal="approver",
+                role="approver",
+                expected_epoch=1,
+                command_id=uid(),
+            ),
+        ),
+        rpc=True,
+    )
+    if scene.peer:
+        scene.url = scene.peer
+    scene.command(
+        "worker",
+        "dispatch",
+        key=probe,
+        attempt=unused,
+        expected_error="approval_revoked",
+    )
+    scene.command("requester", "cancel")
+    scene.claim("compensator")
+    scene.post("compensator", {"op": "finish", "status": "cancelled"})
+    assert balances(db) == ledger
+    return {
+        "request_id": original,
+        "terminal": final["status"],
+        "target": ledger,
+        "revoked_egress_blocked": True,
+    }
+
+
+def races(scene, peer):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    clients = [scene, peer]
+
+    def pair(operation):
+        barrier = threading.Barrier(2)
+
+        def call(i):
+            barrier.wait(5)
+            return operation(clients[i], i)
+
+        with ThreadPoolExecutor(2) as workers:
+            return list(workers.map(call, [0, 1]))
+
+    def race(operation, code):
+        def attempt(item, i):
+            try:
+                operation(item, i)
+                return True
+            except AssertionError as e:
+                assert code in str(e), e
+                return False
+
+        result = pair(attempt)
+        assert result.count(True) == 1, result
+        return result.index(True)
+
+    payload = {
+        "method": "service.submit",
+        "params": dict(scene.params, input={}, request_key=uid()),
+    }
+    receipts = pair(lambda c, i: c.post("requester", payload, rpc=True))
+    assert receipts[0] == receipts[1]
+    scene.id = receipts[0]["request_id"]
+    peer.new()
+    for c in clients:
+        c.claim()
+    resource = uid()
+    scene.command("admin", "define", resource=resource, capacity=1)
+    holds = [uid(), uid()]
+    stock = race(
+        lambda c, i: c.command(
+            "worker",
+            "reserve",
+            key=holds[i],
+            resource=resource,
+            units=1,
+            until=c.now + 600000,
+        ),
+        "insufficient_capacity",
+    )
+    key = uid()
+    spec = scene.specification(key, "charge")
+    winner = race(
+        lambda c, i: c.command("worker", "plan", spec=spec), "idempotency_conflict"
+    )
+    owner = clients[winner]
+    owner.command(
+        "worker",
+        "plan",
+        spec={**spec, "units": 2},
+        expected_error="idempotency_conflict",
+    )
+    owner.approve("worker", spec)
+    attempt = owner.command("worker", "permit", key=key)["attempt"]
+    copies = []
+    import copy
+
+    for node in clients:
+        duplicate = copy.copy(owner)
+        duplicate.url = node.url
+        copies.append(duplicate)
+    command_id = uid()
+    sends = pair(
+        lambda c, i: copies[i].command(
+            "worker", "dispatch", key=key, attempt=attempt, cmd_id=command_id
+        )
+    )
+    assert sum(1 for s in sends if "dispatch" in s) == 1
+    assert sum(1 for s in sends if s.get("replay")) == 1
+    # The test egress has intentionally consumed the dispatch without sending.
+    # Register a sealed negative result before cancelling and releasing stock.
+    owner.command(
+        "observer",
+        "observe",
+        key=key,
+        evidence=dict(
+            digest=owner.approved[key],
+            receipt=uid(),
+            attempt=attempt,
+            verdict="not_applied",
+            closed=True,
+        ),
+    )
+    for i, c in enumerate(clients):
+        c.command("requester", "cancel")
+        c.claim("compensator")
+        if i == stock:
+            c.command("compensator", "release", key=holds[i])
+        c.post("compensator", {"op": "finish", "status": "cancelled"})
+    return dict(requests=2, admitted_holds=1, accepted_plans=1, dispatches=1, replays=1)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", required=True)
+    parser.add_argument("--peer")
     parser.add_argument("--config", required=True, type=Path)
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     scene = Scene(args.url, json.loads(args.config.read_text()))
+    scene.peer = (
+        Scene(args.peer, json.loads(args.config.read_text())).url if args.peer else None
+    )
+    race_result = (
+        races(scene, Scene(args.peer, json.loads(args.config.read_text())))
+        if args.peer
+        else None
+    )
     with tempfile.TemporaryDirectory(prefix="transaction-http-") as work:
         result = exercise(scene, Path(work) / "target.db")
+    result["races"] = race_result
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)
-        (args.out / "transactions-http.json").write_text(json.dumps(result, indent=2) + "\n")
+        (args.out / "transactions-http.json").write_text(
+            json.dumps(result, indent=2) + "\n"
+        )
     print(json.dumps(result))
 
 

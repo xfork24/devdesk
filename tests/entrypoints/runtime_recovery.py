@@ -9,7 +9,7 @@ import uuid
 from runtime_pool import post
 
 
-def recover(pool, name):
+def recover(pool, name, controls):
     def sql(statement):
         cmd = [
             "docker",
@@ -78,6 +78,24 @@ def recover(pool, name):
     history = pool.archive(rid)["events"]
     assert [e["epoch"] for e in history if e["type"] == "request.started"] == [1, 2]
     assert len([e for e in history if e["type"] == "request.completed"]) == 1
+    controls["stop"]()
+    controls["wait"](timeout=10)
+    try:
+        try:
+            pool.rpc("archive", "admin", request_id=rid)
+        except AssertionError as exc:
+            assert "object_unavailable" in str(exc)
+        else:
+            raise AssertionError("archive reported readable during object outage")
+        pending = submit()
+        pool.wait(pending, "completed")
+        assert "sha256" not in pool.rpc(
+            "archive", "admin", request_id=pending, metadata_only=True
+        )
+    finally:
+        controls["restart"]()
+    pool.archive(pending)
+    assert pool.archive(rid)["events"] == history
     sql("UPDATE runtime_authority SET enabled=false")
     denied(old_url)
     denied(pool.url)
@@ -88,9 +106,12 @@ def recover(pool, name):
         / "sql/runtime/rotate.sql"
     ).read_text()
 
+    scope = sql("SELECT scope FROM runtime_authority")
+
     def rotate(watermark):
         return sql(
-            script.replace(":'new_generation'", "'" + generation + "'")
+            script.replace(":'scope'", "'" + scope + "'")
+            .replace(":'new_generation'", "'" + generation + "'")
             .replace(":'old_generation'", "'" + pool.cfg["generation"] + "'")
             .replace(":'watermark'", str(watermark))
         )
@@ -117,6 +138,7 @@ def recover(pool, name):
         elapsed_seconds=elapsed,
         events=[e["type"] for e in history],
         fenced=True,
+        object_recovery=True,
         missing_request_blocked=True,
         history_gap_blocked=True,
     )

@@ -106,6 +106,10 @@ def exercise(pool, name):
                 "tools": {
                     "round.input": {"kind": "input"},
                     "register": {"kind": "atomic", "changes": changes},
+                    "subsequent": {
+                        "kind": "atomic",
+                        "changes": [{**v, "expected": 2} for v in changes],
+                    },
                     "stale-snapshot": {"kind": "atomic", "changes": bad_changes},
                 },
             }
@@ -273,7 +277,26 @@ def exercise(pool, name):
     other, new = submit("Cancel this request")
     attempt = request(other, new, "round.input")
     pool.rpc("agent.tool", "worker", **attempt)
+    scope = {"request_id": other, "round_id": new["round_id"]}
+    approve("subsequent", [{**v, "expected": 2} for v in changes])
+    pool.rpc("agent.tool", "worker", **request(other, new, "subsequent"))
+    assert inventory()["intake"]["available"] == 0
     pool.rpc("cancel", request_id=other, command_id=uuid.uuid4().hex)
+    assert pool.rpc("get", request_id=other)["status"] == "cancelling"
+    plan = pool.rpc(
+        "agent.review_rollback",
+        "compensator",
+        request_id=other,
+        command_id=uuid.uuid4().hex,
+    )
+    undo = dict(request_id=other, command_id=uuid.uuid4().hex, digest=plan["digest"])
+    denied(pool, "agent.rollback", "worker", "denied", **undo)
+    inverse = pool.rpc("agent.rollback", "compensator", **undo)
+    pool.start("control")
+    assert pool.rpc("agent.rollback", "compensator", **undo) == inverse
+    assert pool.rpc("get", request_id=other)["status"] == "cancelled"
+    assert inventory() == {k: {**v, "revision": 4} for k, v in final.items()}
+    final = inventory()
     denied(pool, "agent.tool", "worker", "stale", **attempt)
     denied(pool, "agent.tool", "worker", "stale", **request(other, new, "register"))
 

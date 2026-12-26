@@ -75,6 +75,11 @@
 | [src/runtime/in_flight.rs](../../../crates/core/src/runtime/in_flight.rs) | In-process technical attempt registry; persistent intents retain authority. |
 | [src/runtime/provider_gate.rs](../../../crates/core/src/runtime/provider_gate.rs) | Release order of the work that waits on one provider limit. The durable wait is on the step or manager itself; this only decides who goes first, so losing it in a restart costs at most one extra probe. |
 | [src/runtime/runtime_callbacks.rs](../../../crates/core/src/runtime/runtime_callbacks.rs) | Bounded recovery of already granted operations. A persisted observation can be admitted again; absence of an observation never grants external I/O. |
+| [src/service_runtime.rs](../../../crates/core/src/service_runtime.rs) | Portable service continuation. No workspace, credentials or process handles. |
+| [src/service_transactions/effects.rs](../../../crates/core/src/service_transactions/effects.rs) | A logical operation survives retries and request migrations. Only consuming a fresh permit can yield an external command. Every consumed permit with no conclusive evidence is treated as possibly applied. |
+| [src/service_transactions/mod.rs](../../../crates/core/src/service_transactions/mod.rs) | Pure transaction decisions over a single, serializable conflict domain. |
+| [src/service_transactions/resources.rs](../../../crates/core/src/service_transactions/resources.rs) | Conditional resource changes and expiring reservations. The reservation key includes its generation. It is never deleted (even an empty cancel closes it). |
+| [src/service_transactions/tests.rs](../../../crates/core/src/service_transactions/tests.rs) | `Fixture`、`new`、`run` |
 | [src/session/agent_context.rs](../../../crates/core/src/session/agent_context.rs) | Durable context calls share Agent identity without requiring a Workflow caller. |
 | [src/session/agent_messages.rs](../../../crates/core/src/session/agent_messages.rs) | Bilateral Agent mail on project discussion sessions. A frozen native worker writes its own messages. The operator only opens or revokes the channel. |
 | [src/session/agent_output.rs](../../../crates/core/src/session/agent_output.rs) | Decode one result from the completed Turn. Delivery admission is separate. |
@@ -180,6 +185,7 @@
 | [src/workflow/improvement/release.rs](../../../crates/core/src/workflow/improvement/release.rs) | A project-authorized executor observes a precommitted action. No process runs inside the Host. |
 | [src/workflow/improvement/repair.rs](../../../crates/core/src/workflow/improvement/repair.rs) | From a judged finding to a repair, and from the repair back to the runs. |
 | [src/workflow/improvement/replay.rs](../../../crates/core/src/workflow/improvement/replay.rs) | One step, taken out of its run, as a workflow of its own and a first case for it. |
+| [src/workflow/improvement/runtime_evidence.rs](../../../crates/core/src/workflow/improvement/runtime_evidence.rs) | Import an explicitly approved, redacted runtime event page. Runtime records, the source checkpoint, signals, findings and command receipt are one commit. Imported evidence cannot authorize diagnosis, adoption, or deployment. |
 | [src/workflow/improvement/sharing.rs](../../../crates/core/src/workflow/improvement/sharing.rs) | An operator publishes one independently reviewed version. Receiving projects run their own paired tests and decisions. No source snapshot is transferred. |
 | [src/workflow/improvement/signals.rs](../../../crates/core/src/workflow/improvement/signals.rs) | What one committed fact says went wrong. |
 | [src/workflow/improvement/skill.rs](../../../crates/core/src/workflow/improvement/skill.rs) | A method candidate can replace one Skill body while preserving the Agent's execution authority. |

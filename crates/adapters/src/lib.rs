@@ -1,5 +1,3 @@
-#[path = "storage/service_cluster.rs"]
-pub mod service_cluster;
 #[path = "configuration/catalog.rs"]
 mod catalog;
 #[path = "configuration/configuration_backend.rs"]
@@ -11,6 +9,8 @@ mod configuration_reset;
 #[path = "storage/connection_pool.rs"]
 mod connection_pool;
 pub mod host_tuning;
+#[path = "storage/service_cluster.rs"]
+pub mod service_cluster;
 pub use connection_pool::{with_busy_limit, with_workspace_read_budget};
 #[path = "workflow/domain_entity_page.rs"]
 mod domain_entity_page;
