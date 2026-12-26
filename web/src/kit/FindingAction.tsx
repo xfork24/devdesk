@@ -36,7 +36,7 @@ function HandOver({
   async function confirm() {
     setError("");
     try {
-      const policy = await acceptingPolicy(request, target);
+      const policy = await acceptingPolicy(request, target, receiver.value);
       const receipt = await request("workflow.improvement.experience", {
         project_id: target,
         command_id: crypto.randomUUID(),
@@ -71,6 +71,13 @@ function HandOver({
       <p>
         对方项目只收到脱敏后的问题说明和证据，改好源码后交付到分支为止。合并、发布和重启仍由您决定。
       </p>
+      {receiver.value?.selection_ref && !receiver.value.ready && (
+        <p>
+          确认后将按接收项目配置 v
+          {String(receiver.value.selection_ref).split(":").pop()}{" "}
+          授权处理后续转交。
+        </p>
+      )}
       {issue && (
         <details>
           <summary>核对转交内容</summary>

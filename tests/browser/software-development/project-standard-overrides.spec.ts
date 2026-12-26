@@ -410,3 +410,88 @@ test("Standard 决定入口，项目覆盖保存来源与差异并在重载后�
     fullPage: true,
   });
 });
+
+test("RSI 预设只填入草稿，保存后七个岗位和选定调度保持不变", async ({
+  page,
+}) => {
+  await page.goto("/?domain=software-development");
+  const project = await rpc(page, "project.create", {
+    command_id: crypto.randomUUID(),
+    payload: { title: "DevDesk RSI", repository: "fixture/rsi" },
+  });
+  await page.goto(
+    `/?tab=projects&project_id=${encodeURIComponent(project.id)}`,
+  );
+  const panel = page.getByRole("region", { name: "项目配置" });
+  const mode = panel.getByLabel("默认调度模式", { exact: true });
+  const manager = panel.getByLabel("编排 Agent", { exact: true });
+  const astra = shipped(
+    "software-development.agent-team-manager-codex-gpt-6-3-astra-high",
+  );
+  await expect(manager).not.toHaveValue(astra);
+  const query = () =>
+    rpc(page, "query.project_configuration", { project_id: project.id });
+  const before = await query();
+  await mode.selectOption("rust");
+  await panel.getByRole("button", { name: "填入 RSI 调度和岗位" }).click();
+  await expect(mode).toHaveValue("agent_auto");
+  await expect(manager).toHaveValue(astra);
+  expect((await query()).configuration?.id).toBe(before.configuration?.id);
+  const save = panel.getByRole("button", { name: "保存项目配置", exact: true });
+  await save.click();
+  await expect(save.locator("..").getByRole("status")).toHaveText(
+    "项目配置已保存。",
+  );
+  const data = (await query()).configuration.data;
+  expect(data.orchestration.mode).toBe("agent_auto");
+  expect(data.manager_turn_timeout_minutes).toBe(30);
+  const agents = Object.values(data.role_agent_bindings);
+  for (const identity of [
+    "gpt-6-2-sol-analyst",
+    "gpt-6-2-sol-architect",
+    "gpt-6-2-sol-developer",
+    "product-project-manager-codex-gpt-6-2-sol-high",
+    "gpt-6-2-sol-reviewer",
+    "gpt-6-2-sol-tester",
+  ])
+    expect(agents).toContain(shipped("software-development.agent-" + identity));
+  expect(agents).toContain(astra);
+  await page.reload();
+  await expect(manager).toHaveValue(astra);
+  await expect(mode).toHaveValue("agent_auto");
+});
+
+test("新登记的 RSI 项目预填项目名和全自动主管，允许主动改选", async ({
+  page,
+}) => {
+  await page.goto("/?domain=software-development");
+  const project = await rpc(page, "project.create", {
+    command_id: crypto.randomUUID(),
+    payload: { title: "普通项目", repository: "fixture/ordinary" },
+  });
+  await page.goto(
+    `/?tab=projects&project_id=${encodeURIComponent(project.id)}`,
+  );
+  await page.getByText("集成新项目", { exact: true }).click();
+  await page.getByLabel("GitHub 仓库", { exact: true }).fill("fixture/rsi-new");
+  await page.getByLabel("用于 DevDesk RSI 研发").check();
+  await page.getByRole("button", { name: "登记项目并配置" }).click();
+  const panel = page.getByRole("region", { name: "项目配置" });
+  await expect(
+    panel.getByRole("heading", { name: "DevDesk RSI · 配置" }),
+  ).toBeVisible();
+  const mode = panel.getByLabel("默认调度模式", { exact: true });
+  const manager = panel.getByLabel("编排 Agent", { exact: true });
+  await expect(manager).toHaveValue(
+    shipped("software-development.agent-team-manager-codex-gpt-6-3-astra-high"),
+  );
+  await expect(mode).toHaveValue("agent_auto");
+  await mode.selectOption("manual");
+  const save = panel.getByRole("button", { name: "保存项目配置", exact: true });
+  await save.click();
+  await expect(save.locator("..").getByRole("status")).toHaveText(
+    "项目配置已保存。",
+  );
+  await page.reload();
+  await expect(mode).toHaveValue("manual");
+});

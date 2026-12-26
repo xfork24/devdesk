@@ -514,6 +514,33 @@ export function ImprovementReceipt({
             {!data.rounds?.some((row: Row) => row.attempt === data.attempt) && (
               <Attempt row={data} />
             )}
+            {data.delivery_scheduling ? (
+              <li>
+                <strong>本次交付实际调度</strong>
+                <p>
+                  {(
+                    {
+                      agent_auto: "Agent 全自动调度",
+                      agent: "工作流式 Agent 调度",
+                      rust: "Rust 自动调度",
+                      manual: "人工控制（需手动派发）",
+                    } as Record<string, string>
+                  )[data.delivery_scheduling.mode] ||
+                    data.delivery_scheduling.mode}
+                  {" · 项目配置 "}
+                  {data.delivery_scheduling.selection_ref}
+                </p>
+                <Evidence
+                  label="查看冻结配置和岗位"
+                  value={data.delivery_scheduling}
+                />
+              </li>
+            ) : data.delivery_planning ? (
+              <li>
+                <strong>已登记全自动规划，尚未接纳交付计划</strong>
+                <Evidence label="查看规划登记" value={data.delivery_planning} />
+              </li>
+            ) : null}
             {data.delivery_receipt && (
               <li>
                 <Evidence

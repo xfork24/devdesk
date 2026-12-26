@@ -19,6 +19,7 @@ import {
   configurationHref,
 } from "@devdesk/web-kit";
 
+import { rsiPreset } from "./rsi-preset";
 import { SchedulingOptions } from "./FeatureStart";
 import { ProjectIntegrationBindings } from "./ProjectIntegrationBindings";
 import { ProjectTestPreflight } from "./ProjectTestPreflight";
@@ -91,6 +92,7 @@ export function ProjectSettings({
   const [overrideKind, setOverrideKind] = useState("");
   const [overrideSource, setOverrideSource] = useState("");
   const [overrideReplacement, setOverrideReplacement] = useState("");
+  const [createRsi, setCreateRsi] = useState(false);
   const [repository, setRepository] = useState(""),
     [mainline, setMainline] = useState("main"),
     [title, setTitle] = useState("");
@@ -118,7 +120,7 @@ export function ProjectSettings({
   const previewScope = useRef("");
   const load = useCallback(async () => {
     const ticket = ++loadGeneration.current;
-    const [workspace, records, configuration, preset, detectedTests] =
+    const [workspace, records, configuration, packageDefaults, detectedTests] =
       await Promise.all([
         request("query.project_directory", { limit: 100, project_offset: 0 }),
         loadCatalogWithStandardHistory(request, project?.id),
@@ -139,6 +141,14 @@ export function ProjectSettings({
           : Promise.resolve(undefined),
       ]);
     if (ticket !== loadGeneration.current) return;
+    const isRsiDraft =
+      project?.id &&
+      !configuration.configuration &&
+      sessionStorage.getItem(`devdesk:rsi-new:${project.id}`) === "1";
+    const preset =
+      isRsiDraft && packageDefaults
+        ? rsiPreset(packageDefaults, records)
+        : packageDefaults;
     const saved = configuration.standard;
     if (ticket !== loadGeneration.current) return;
     setProjects(workspace.projects || []);
@@ -374,6 +384,7 @@ export function ProjectSettings({
             draft.source_configuration_id || configuration?.id || null,
         },
       });
+      sessionStorage.removeItem(`devdesk:rsi-new:${project.id}`);
       setConfiguration(row);
       setDraft((current) => ({
         ...current,
@@ -524,7 +535,15 @@ export function ProjectSettings({
               setBusy(true);
               setError("");
               try {
-                const row = await register({ repository, mainline, title });
+                const row = await register({
+                  repository,
+                  mainline,
+                  title:
+                    title.trim() || (createRsi ? "DevDesk RSI" : undefined),
+                });
+                if (createRsi)
+                  sessionStorage.setItem(`devdesk:rsi-new:${row.id}`, "1");
+                setCreateRsi(false);
                 await onOpen(row.id);
                 setRepository("");
                 setTitle("");
@@ -564,6 +583,7 @@ export function ProjectSettings({
               <label>
                 项目名称
                 <input
+                  placeholder={createRsi ? "DevDesk RSI" : undefined}
                   value={title}
                   onChange={(e) => {
                     captureFeedback();
@@ -572,6 +592,20 @@ export function ProjectSettings({
                 />
               </label>
             </div>
+            <label>
+              <input
+                type="checkbox"
+                checked={createRsi}
+                onChange={(e) => setCreateRsi(e.target.checked)}
+              />
+              用于 DevDesk RSI 研发
+            </label>
+            {createRsi && (
+              <p className="muted">
+                新项目默认使用 Agent 全自动调度，Codex Astra 负责编排，Codex Sol
+                执行六个研发岗位。请在保存前核对权限。已有配置保持不变。
+              </p>
+            )}
             <ActionButton className="primary" disabled={busy}>
               登记项目并配置
             </ActionButton>
@@ -916,6 +950,39 @@ export function ProjectSettings({
                 新建或编辑 Agent
               </a>
             </p>
+            <p className="muted">
+              保存后用于新启动的 Feature 和 RSI
+              研发，已启动的流程沿用原配置。更改接收项目配置后，请核对改进策略授权。
+            </p>
+            <ActionButton
+              type="button"
+              disabled={busy || !defaults}
+              onClick={() => {
+                if (!defaults) return;
+                try {
+                  const selected = rsiPreset(
+                    defaults,
+                    records,
+                    draft.role_agent_bindings,
+                  );
+                  orchestrationEdited.current = true;
+                  setOrchestration(selected.orchestration);
+                  setDraft((current) => ({
+                    ...current,
+                    manager_turn_timeout_minutes: "30",
+                    role_agent_bindings: {
+                      ...current.role_agent_bindings,
+                      ...selected.role_agent_bindings,
+                    },
+                  }));
+                  setMessage("已填入 RSI 调度和岗位，请核对后保存。");
+                } catch (error) {
+                  setError(String(error));
+                }
+              }}
+            >
+              填入 RSI 调度和岗位
+            </ActionButton>
             <div className="sd-project-configuration-row project-orchestration-fields">
               <label>
                 默认调度模式

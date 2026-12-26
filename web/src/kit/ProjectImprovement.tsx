@@ -91,6 +91,17 @@ function RepairProject({
         )}
       </div>
       {directory.error && <p role="alert">{directory.error}</p>}
+      {receiver.value?.authorized_selection_ref &&
+        receiver.value.selection_ref !==
+          receiver.value.authorized_selection_ref &&
+        receiver.value.selection_ref && (
+          <p role="status">
+            接收项目已从配置{" "}
+            {String(receiver.value.authorized_selection_ref).split(":").pop()}{" "}
+            切换为 {String(receiver.value.selection_ref).split(":").pop()}
+            。下次确认转交时将按新配置授权。
+          </p>
+        )}
       {receiver.error && <p role="alert">{receiver.error}</p>}
       {receiver.value?.reason && (
         <p role="alert">该项目还不能接收：{receiver.value.reason}</p>

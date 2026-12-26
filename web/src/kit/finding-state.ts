@@ -32,12 +32,19 @@ export const SETTINGS_PROJECT = "settings_project";
 export async function acceptingPolicy(
   request: Request,
   target: string,
+  preview?: Row,
 ): Promise<Row> {
   const offered = await request(
     "query.workflow_improvement",
     { project_id: target, view: "receiver" },
     { fresh: true },
   );
+  if (
+    preview &&
+    (preview.selection_ref !== offered.selection_ref ||
+      preview.revision !== offered.revision)
+  )
+    throw new Error("接收项目或授权已变化，请刷新后重新确认。");
   if (offered.reason) throw new Error(offered.reason);
   if (offered.ready) return offered;
   const saved = await request("workflow.improvement.configure", {
@@ -45,7 +52,7 @@ export async function acceptingPolicy(
     command_id: crypto.randomUUID(),
     target,
     expected_revision: offered.revision,
-    payload: offered.policy,
+    payload: { ...offered.policy, selection_ref: offered.selection_ref },
   });
   return { ...offered, revision: saved.revision };
 }
