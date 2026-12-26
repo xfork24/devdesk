@@ -126,22 +126,36 @@ def project_compatibility(client, archive, policy, output):
     client.open(project["id"])
     owner = client.rpc("query.workspace")["active_project"]
     bindings = read(DOMAIN / "catalog/defaults.json")["role_agent_bindings"]
-    client.command("project.configuration.update", project["id"], owner["revision"], {
+    selection = client.command("project.configuration.update", project["id"], owner["revision"], {
         "workflow_ref": WORKFLOW, "role_agent_bindings": {**bindings, ROLE: PROPOSER}, "orchestration": {"mode": "rust"},
     })
     empty = client.rpc("query.workflow_improvement")
     assert empty == {"revision": 0}
-    configured = client.command("workflow.improvement.configure", project["id"], 0, policy)
+    command_id = str(uuid4())
+    configured = client.command("workflow.improvement.configure", project["id"], 0, policy, command_id)
     found = client.rpc("query.workflow_improvement")
     assert configured["revision"] == found["revision"] == 1 and configured["policy"] == found["data"]
-    assert found["data"]["enabled"] and found["data"]["selection_ref"]
+    assert found["data"]["enabled"] and found["data"]["selection_ref"] == selection["id"]
+    # The two isolated projects have distinct identifiers and command receipts.
+    # Verify each binding against its own input before comparing the shared policy.
+    delegation = dict(found["data"]["delegation"])
+    assert delegation.pop("project_id") == project["id"]
+    digest = hashlib.sha256(json.dumps(command_id).encode()).hexdigest()
+    assert delegation.pop("command_context") == f"command-context:{digest}"
+    assert json.loads(delegation.pop("request_digest")) == [
+        "workflow.improvement.configure", project["id"], 0, policy,
+    ]
+    assert delegation["configured_revision"] == configured["revision"]
     stale = rpc_rejection(lambda: client.command("workflow.improvement.configure", project["id"], 0, policy))
     assert stale["code"] == "revision_conflict" and client.rpc("query.workflow_improvement") == found
     missing = client.rpc("query.workflow_improvement", {"id": "workflow_improvement_request:unavailable"})
     assert missing == {"revision": 0}
     save(output, {"installed_package": installed["digest"], "project_id": project["id"], "empty": empty,
+                  "command_id": command_id, "selection_id": selection["id"],
                   "configured": configured, "readback": found, "stale_update": stale, "missing_request": missing})
-    return {"policy": {key: value for key, value in found["data"].items() if key != "selection_ref"},
+    comparable = {key: value for key, value in found["data"].items() if key != "selection_ref"}
+    comparable["delegation"] = delegation
+    return {"policy": comparable,
             "stale_update": stale, "missing_request": missing}
 
 
