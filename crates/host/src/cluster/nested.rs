@@ -127,7 +127,7 @@ fn start(c: &Cluster, r: &mut Value, e: &Value) -> Outcome<()> {
             && (mode == "none" || (mode == "interactive" && r["interaction_mode"] == mode)),
         "nested_denied",
     )?;
-    let bundle = c.bundles.get(text(r, "digest")?).ok_or("missing_package")?;
+    let bundle = c.bundle(text(r, "digest")?).ok_or("missing_package")?;
     let contract = bundle
         .internal_contract(service, version)
         .map_err(|e| e.code)?;

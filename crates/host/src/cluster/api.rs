@@ -1,4 +1,6 @@
 use super::*;
+#[path = "transport.rs"]
+mod transport;
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, State},
@@ -12,6 +14,7 @@ pub(super) async fn serve(c: Arc<Cluster>, port: u16) -> Outcome<()> {
         .await
         .map_err(|_| "bind_failed")?;
     let app = Router::new()
+        .merge(transport::routes())
         .route("/health", get(health))
         .route("/cluster.html", get(web::index))
         .route("/assets/{file}", get(web::asset))
@@ -65,7 +68,17 @@ async fn handle(State(c): State<Arc<Cluster>>, h: HeaderMap, Json(req): Json<Val
     respond(
         tokio::task::spawn_blocking(move || {
             let a = auth(&c, &h)?;
-            let v = c.rpc(a, text(&req, "method")?, &req["params"])?;
+            let method = text(&req, "method")?;
+            let first = c.rpc(a, method, &req["params"]);
+            let v = if method == "service.submit"
+                && first.as_ref().is_err_and(|e| e == "missing_package")
+                && c.cfg["managed_release"] == true
+            {
+                c.warm()?;
+                c.rpc(a, method, &req["params"])?
+            } else {
+                first?
+            };
             Ok(json!({"jsonrpc":"2.0","id":req["id"],"result":v}))
         })
         .await
@@ -76,7 +89,10 @@ async fn manage(State(c): State<Arc<Cluster>>, h: HeaderMap, Json(cmd): Json<Val
     respond(tokio::task::spawn_blocking(move||{
         let a=auth(&c,&h)?;
         checked(c.cfg["managed_release"]==true && a["role"]=="admin","denied")?;
-        if cmd["op"]=="stage"{checked(c.matches_manifest(&cmd["manifest"]),"release_scope_mismatch")?}
+        if cmd["op"]=="distribute"{return release::distribution::publish(&c,&cmd)}
+        if cmd["op"]=="stage"{
+            release::distribution::ensure(&c,text(&cmd["manifest"],"package_digest")?)?;
+            checked(c.matches_manifest(&cmd["manifest"]),"release_scope_mismatch")?}
         c.db.write(|t|{
             let mut state=t.get("meta","release")?;
             let result=release::manage(&mut state,&cmd,t.now)?;
@@ -166,6 +182,9 @@ impl Cluster {
         }
         if method.starts_with("service.agent.") {
             return agent::handle(self, a, method, p);
+        }
+        if matches!(method, "service.upload.begin" | "service.upload.commit") {
+            return transport::upload(self, a, method, p);
         }
         if method == "service.upload" {
             checked(role == "requester", "denied")?;
@@ -296,12 +315,12 @@ impl Cluster {
             text(&self.cfg, "digest")?
         };
         let contract = if transactional {
-            &json!({"modes":["none"],"input_schema":{"type":"object"}})
+            json!({"modes":["none"],"input_schema":{"type":"object"}})
         } else {
-            self.bundles
-                .get(digest)
+            self.bundle(digest)
                 .ok_or("missing_package")?
                 .contract()
+                .clone()
         };
         DomainPackages::validate_service(&contract["input_schema"], &p["input"])
             .map_err(|e| e.code)?;
@@ -333,7 +352,7 @@ impl Cluster {
             "request.accepted",
             (!transactional).then_some(t.now),
         )?;
-        let receipt = json!({"release_id":manifest["release_id"],"request_id":request,"status":"queued","interaction_mode":mode,"digest":digest,"version":p["version"],"revision":1,"cursor":1});
+        let receipt = json!({"events":transport::events_url(p,&request),"release_id":manifest["release_id"],"request_id":request,"status":"queued","interaction_mode":mode,"digest":digest,"version":p["version"],"revision":1,"cursor":1});
         t.put(
             "submission",
             &key,

@@ -4,27 +4,37 @@ use std::{sync::mpsc, thread};
 
 fn claim(c: &Cluster) -> Outcome<Option<Value>> {
     c.db.write(|t| {
-        for mut r in t.ready("request")? {
-            if terminal(&r)
-                || !r["digest"]
-                    .as_str()
-                    .is_some_and(|s| c.bundles.contains_key(s))
-            {
-                continue;
-            }
-            if c.cfg["managed_release"] == true
-                && !release::eligible(&t.get("meta", "release")?, &c.node, text(&r, "id")?, t.now)
-            {
-                continue;
-            }
-            r["node"] = json!(c.node);
-            r["epoch"] = json!(r["epoch"].as_u64().unwrap_or(0) + 1);
-            r["until"] = json!(t.now + c.ttl);
-            r["status"] = json!("running");
-            c.save(t, &mut r, "request.started", Some(t.now + c.ttl))?;
-            return Ok(Some(r));
+        let registry = if c.cfg["managed_release"] == true {
+            t.get("meta", "release")?
+        } else {
+            Value::Null
+        };
+        let prepared = registry["nodes"][&c.node]["prepared"]
+            .as_array()
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|i| i.as_str().map(str::to_owned))
+                    .collect::<Vec<_>>()
+            });
+        let Some(mut r) = t.claimable(prepared.as_deref())? else {
+            return Ok(None);
+        };
+        checked(
+            !terminal(&r) && c.bundle(text(&r, "digest")?).is_some(),
+            "missing_package",
+        )?;
+        if c.cfg["managed_release"] == true
+            && !release::eligible(&registry, &c.node, text(&r, "id")?, t.now)
+        {
+            return Ok(None);
         }
-        Ok(None)
+        r["node"] = json!(c.node);
+        r["epoch"] = json!(r["epoch"].as_u64().unwrap_or(0) + 1);
+        r["until"] = json!(t.now + c.ttl);
+        r["status"] = json!("running");
+        c.save(t, &mut r, "request.started", Some(t.now + c.ttl))?;
+        Ok(Some(r))
     })
 }
 fn current(t: &mut Tx, original: &Value) -> Outcome<Value> {
@@ -167,13 +177,10 @@ fn file(c: &Cluster, r: &Value, e: &Value) -> Outcome<Value> {
     )
 }
 fn drive(c: &Cluster, mut r: Value) -> Outcome<()> {
-    let bundle = c
-        .bundles
-        .get(text(&r, "digest")?)
-        .ok_or("missing_package")?;
+    let bundle = c.bundle(text(&r, "digest")?).ok_or("missing_package")?;
     loop {
         let mut next = if nested::active(&r) {
-            nested::dispatch(c, bundle, &r)
+            nested::dispatch(c, &bundle, &r)
         } else if r["intent"].is_object() {
             Ok(r["intent"].clone())
         } else {

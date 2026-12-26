@@ -5,6 +5,7 @@ use devdesk_domain::configuration_hash as hash;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
+pub(super) mod distribution;
 mod feedback;
 mod improvement;
 pub(crate) use feedback::import;

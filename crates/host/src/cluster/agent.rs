@@ -30,6 +30,9 @@ pub(super) fn handle(c: &Cluster, a: &Value, method: &str, p: &Value) -> Outcome
     let rid = text(p, "request_id")?;
     c.db.write(|t|{
         let mut r=t.get("request",rid)?;
+        if matches!(method,"service.agent.tool"|"service.agent.review_tool"|"service.agent.approve_tool"|"service.agent.provision"){
+            return bridge::handle(c,t,&mut r,a,method,p)
+        }
         if method=="service.agent.reconcile" {
             checked(a["role"]=="admin" && r["status"]=="waiting_agent" && r["round"]["id"]==p["round_id"],"denied")?;
             checked(r["round"]["until"].as_u64().is_some_and(|u|u<=t.now),"active_grant")?;
@@ -54,9 +57,10 @@ pub(super) fn handle(c: &Cluster, a: &Value, method: &str, p: &Value) -> Outcome
         if method=="service.agent.claim" {
             checked(round["grant"].is_null(),"needs_reconciliation")?;
             let grant=id();
+            let duration=round["binding"]["grant_ms"].as_u64().unwrap_or(120000).clamp(1000,120000);
             let response=json!({"grant":grant,"role":round["role"],"input":round["input"],"round_id":round["id"],"model":round["binding"]["model"]});
             r["round"]["grant"]=json!(hash(&grant));
-            r["round"]["until"]=json!(t.now+120000);
+            r["round"]["until"]=json!(t.now+duration);
             r["round"]["generation"]=c.cfg["generation"].clone();
             c.save(t,&mut r,"agent.claimed",None)?;
             return Ok(response)

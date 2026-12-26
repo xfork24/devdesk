@@ -105,6 +105,19 @@ impl Tx<'_> {
     pub fn count(&mut self, kind: &str) -> Outcome<i64> {
         Ok(self.db.query_one("SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind=$2 AND due IS NOT NULL",&[&self.scope,&kind]).map_err(error)?.get(0))
     }
+    // Filter before LIMIT so incompatible pools cannot starve each other.
+    pub fn claimable(&mut self, releases: Option<&[String]>) -> Outcome<Option<Value>> {
+        Ok(self
+            .db
+            .query_opt(
+                "SELECT body FROM runtime_record WHERE scope=$1 AND kind='request'
+             AND due <= $2 AND ($3::text[] IS NULL OR body->>'release_id' = ANY($3))
+             ORDER BY due,key LIMIT 1",
+                &[&self.scope, &(self.now as i64), &releases],
+            )
+            .map_err(error)?
+            .map(|row| row.get(0)))
+    }
     pub fn ready(&mut self, kind: &str) -> Outcome<Vec<Value>> {
         Ok(self.db.query("SELECT body FROM runtime_record WHERE scope=$1 AND kind=$2 AND due <= $3 ORDER BY due,key LIMIT 32",&[&self.scope,&kind,&(self.now as i64)]).map_err(error)?.into_iter().map(|r|r.get(0)).collect())
     }
@@ -120,7 +133,7 @@ impl Tx<'_> {
             )
             .map_err(error)?
             .get(0);
-        let event = json!({"request_id":id,"cursor":cursor,"revision":revision,"seq":revision,"time_ms":self.now,"type":kind,"status":r["status"],"release_id":r["release_id"],"step":r["step"],"node":r["node"],"epoch":r["epoch"],"code":r["error"]["code"]});
+        let event = json!({"request_id":id,"cursor":cursor,"revision":revision,"seq":revision,"time_ms":self.now,"type":kind,"status":r["status"],"role":r["round"]["role"],"release_id":r["release_id"],"step":r["step"],"node":r["node"],"epoch":r["epoch"],"code":r["error"]["code"]});
         self.db
             .execute(
                 "INSERT INTO runtime_events VALUES ($1,$2,$3,$4,$5,$6)",
@@ -132,6 +145,28 @@ impl Tx<'_> {
     pub fn history(&mut self, id: &str, after: i64, full: bool) -> Outcome<Vec<Value>> {
         self.db.query("SELECT event,CASE WHEN $4 THEN checkpoint ELSE NULL END FROM runtime_events WHERE scope=$1 AND request_id=$2 AND revision>$3 ORDER BY revision LIMIT 256",&[&self.scope,&id,&after,&full]).map_err(error)?
             .into_iter().map(|r| {let mut v:Value=r.get(0);if full{v["checkpoint"]=r.get(1)} Ok(v)}).collect()
+    }
+    /// Scan by committed scope cursor, including invisible entries in the
+    /// watermark. Return one visible event per SDK page, since the published
+    /// iterator exposes the page cursor with each individual delivery.
+    pub fn feed(&mut self, after: i64, owner: Option<&str>) -> Outcome<(i64, Option<Value>)> {
+        let mut next = after;
+        for row in self
+            .db
+            .query(
+                "SELECT cursor, CASE WHEN $3::text IS NULL OR checkpoint->>'owner'=$3
+                     THEN event ELSE NULL END
+                 FROM runtime_events WHERE scope=$1 AND cursor>$2 ORDER BY cursor LIMIT 256",
+                &[&self.scope, &after, &owner],
+            )
+            .map_err(error)?
+        {
+            next = row.get(0);
+            if let Some(item) = row.get(1) {
+                return Ok((next, Some(item)));
+            }
+        }
+        Ok((next, None))
     }
 }
 

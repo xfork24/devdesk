@@ -1,4 +1,6 @@
 """Managed release, worker handoff, rollback and offline observation import."""
+
+import base64
 import hashlib
 import http.cookiejar
 import json
@@ -21,7 +23,8 @@ def _create_project(pool, root, env):
 
     def rpc(route, **payload):
         req = urllib.request.Request(
-            url + route, data=json.dumps(payload).encode(),
+            url + route,
+            data=json.dumps(payload).encode(),
             headers={"Content-Type": "application/json"},
         )
         with client.open(req, timeout=10) as response:
@@ -32,17 +35,27 @@ def _create_project(pool, root, env):
     with (pool.out / "release-development.log").open("w") as log:
         process = subprocess.Popen(
             [pool.host, "--port", str(number), "--data", root / "data"],
-            cwd=root, env=env, stdout=log, stderr=log,
+            cwd=root,
+            env=env,
+            stdout=log,
+            stderr=log,
         )
         try:
+
             def login():
                 assert process.poll() is None, "Development host failed to start"
                 return rpc("/session", access_token=env["DEVDESK_ACCESS_TOKEN"])
 
             until(login)
             reply = rpc(
-                "/rpc", jsonrpc="2.0", id=1, method="project.create",
-                params={"command_id": uuid.uuid4().hex, "payload": {"title": "Offline RSI"}},
+                "/rpc",
+                jsonrpc="2.0",
+                id=1,
+                method="project.create",
+                params={
+                    "command_id": uuid.uuid4().hex,
+                    "payload": {"title": "Offline RSI"},
+                },
             )
             assert "result" in reply, reply
             return reply["result"]["id"]
@@ -54,9 +67,14 @@ def _import(pool, page, project=None):
     # No development Host or scheduler ran while production was handling requests.
     root = pool.root / "development"
     root.mkdir(exist_ok=project is not None)
-    env = {k: os.environ[k] for k in ("PATH", "TMPDIR", "LANG", "USER") if k in os.environ}
-    env.update(HOME=str(root), DEVDESK_ACCESS_TOKEN=secrets.token_hex(32),
-               DEVDESK_SDK=str(ROOT / "sdk/domain"))
+    env = {
+        k: os.environ[k] for k in ("PATH", "TMPDIR", "LANG", "USER") if k in os.environ
+    }
+    env.update(
+        HOME=str(root),
+        DEVDESK_ACCESS_TOKEN=secrets.token_hex(32),
+        DEVDESK_SDK=str(ROOT / "sdk/domain"),
+    )
     suffix = "-followup" if project else ""
     project = project or _create_project(pool, root, env)
     evidence = pool.out / f"release-evidence{suffix}.json"
@@ -64,10 +82,26 @@ def _import(pool, page, project=None):
 
     def run(source):
         return subprocess.run(
-            [pool.host, "--role", "import-rsi", "--data", root / "data",
-             "--project-id", project, "--source", source, "--evidence", evidence,
-             "--page-digest", page["page_digest"]],
-            cwd=root, env=env, capture_output=True, timeout=30, text=True,
+            [
+                pool.host,
+                "--role",
+                "import-rsi",
+                "--data",
+                root / "data",
+                "--project-id",
+                project,
+                "--source",
+                source,
+                "--evidence",
+                evidence,
+                "--page-digest",
+                page["page_digest"],
+            ],
+            cwd=root,
+            env=env,
+            capture_output=True,
+            timeout=30,
+            text=True,
         )
 
     assert run("0" * 64).returncode != 0, "wrong source accepted"
@@ -80,7 +114,9 @@ def _import(pool, page, project=None):
     assert receipt["cursor"] == page["after"] + len(page["items"])
     assert receipt["chain"] == page["items"][-1]["chain"]
     assert receipt["signals"] + receipt["uses"] == len(page["items"])
-    (pool.out / f"release-import{suffix}.json").write_text(json.dumps(receipt, indent=2))
+    (pool.out / f"release-import{suffix}.json").write_text(
+        json.dumps(receipt, indent=2)
+    )
     return project, receipt
 
 
@@ -104,19 +140,33 @@ def _sign(pool):
     entries["manifest.json"] = Buffer.from(JSON.stringify(manifest));
     fs.writeFileSync(process.argv[2], signZip(zip(entries), signer).archive);
     fs.writeFileSync(process.argv[3], signZip(original, signer).archive);
+    manifest.services[0].title = "incompatible contract";
+    entries["manifest.json"] = Buffer.from(JSON.stringify(manifest));
+    fs.writeFileSync(process.argv[4], signZip(zip(entries), signer).archive);
     console.log(JSON.stringify([keys.publicKeyBase64, generateKeyPair().publicKeyBase64]));
     """
     original = pool.cfg["packages"][pool.cfg["digest"]]
     signed = pool.root / "signed.zip"
     corrected = pool.root / "corrected.zip"
-    key, other = json.loads(subprocess.check_output(
-        ["node", "--input-type=module", "-e", script, original, signed, corrected], cwd=ROOT,
-    ))
+    key, other = json.loads(
+        subprocess.check_output(
+            [
+                "node",
+                "--input-type=module",
+                "-e",
+                script,
+                original,
+                signed,
+                corrected,
+                pool.root / "incompatible.zip",
+            ],
+            cwd=ROOT,
+        )
+    )
     digest = hashlib.sha256(signed.read_bytes()).hexdigest()
     trust = dict(key_id="fixture", publisher="isolated", public_key=key, added_at=1)
     pool.cfg.update(digest=digest, packages={digest: str(signed)}, trusted_keys=[trust])
     repaired = hashlib.sha256(corrected.read_bytes()).hexdigest()
-    pool.cfg["packages"][repaired] = str(corrected)
     return other, repaired
 
 
@@ -136,11 +186,22 @@ def _replay_fixture(pool, incident, digest, frozen):
     const step = fixture.namespace.handlers["intake-register.register"];
     console.log(JSON.stringify(step({mode:"none", input:JSON.parse(process.argv[2])})));
     """
+
     def run(package):
         return subprocess.run(
-            ["node", "--experimental-vm-modules", "--input-type=module", "-e", script,
-             pool.cfg["packages"][package], json.dumps(frozen)],
-            cwd=ROOT, capture_output=True, timeout=10, text=True,
+            [
+                "node",
+                "--experimental-vm-modules",
+                "--input-type=module",
+                "-e",
+                script,
+                pool.cfg["packages"].get(package, pool.root / "corrected.zip"),
+                json.dumps(frozen),
+            ],
+            cwd=ROOT,
+            capture_output=True,
+            timeout=10,
+            text=True,
         )
 
     old = run(pool.cfg["digest"])
@@ -149,8 +210,13 @@ def _replay_fixture(pool, incident, digest, frozen):
     assert fixed.returncode == 0, fixed.stderr
     effect = json.loads(fixed.stdout)["effect"]
     assert effect["kind"] == "complete" and effect["result"]["title"] == frozen["title"]
-    replay = dict(evidence_id=incident["id"], source=incident["release"],
-                  package_digest=digest, result=effect["kind"], external_writes=0)
+    replay = dict(
+        evidence_id=incident["id"],
+        source=incident["release"],
+        package_digest=digest,
+        result=effect["kind"],
+        external_writes=0,
+    )
     path = pool.out / "release-replay.json"
     path.write_text(json.dumps(replay, indent=2))
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -179,18 +245,28 @@ def rollout(pool, feedback=True):
 
     def stage(name, protocol, **extra):
         manifest = dict(
-            pool.scope, environment=pool.cfg["namespace"], organization=pool.cfg["tenant"],
-            protocol=protocol, package_digest=pool.cfg["digest"],
+            pool.scope,
+            environment=pool.cfg["namespace"],
+            organization=pool.cfg["tenant"],
+            protocol=protocol,
+            package_digest=pool.cfg["digest"],
             bindings={"workflow": hashlib.sha256(name.encode()).hexdigest()},
         )
         return manage("stage", manifest={**manifest, **extra})["release_id"]
 
     def decide(op, target, rev, percent=100):
-        return manage(op, release_id=target, approval=f"change-{rev}",
-                      expected_revision=rev, percent=percent)
+        return manage(
+            op,
+            release_id=target,
+            approval=f"change-{rev}",
+            expected_revision=rev,
+            percent=percent,
+        )
 
     def submit(title, mode="none"):
-        args = dict(request_key=uuid.uuid4().hex, input={"title": title}, interaction_mode=mode)
+        args = dict(
+            request_key=uuid.uuid4().hex, input={"title": title}, interaction_mode=mode
+        )
         return pool.rpc("submit", **args), args
 
     def complete(receipt, title):
@@ -200,7 +276,10 @@ def rollout(pool, feedback=True):
         assert snapshot["result"]["title"] == title
 
     for role in ("requester", "reviewer", "observer"):
-        refuse("denied", lambda: post(pool.url, pool.tokens[role], "/release", {"op": "evidence"}))
+        refuse(
+            "denied",
+            lambda: post(pool.url, pool.tokens[role], "/release", {"op": "evidence"}),
+        )
     old = stage("baseline", 1)
     new = stage("revision", 2)
     refuse("release_unavailable", lambda: decide("promote", old, 0))
@@ -235,17 +314,35 @@ def rollout(pool, feedback=True):
     changed, _ = submit("after-promotion")
     assert changed["release_id"] == new
     complete(changed, "after-promotion")
-    refuse("release_in_use", lambda: manage("retire", release_id=old, expected_revision=3))
-    refuse("node_not_upgraded", lambda: manage(
-        "raise_minimum", protocol=2, approval="upgrade", expected_revision=3,
-    ))
+    refuse(
+        "release_in_use", lambda: manage("retire", release_id=old, expected_revision=3)
+    )
+    refuse(
+        "node_not_upgraded",
+        lambda: manage(
+            "raise_minimum",
+            protocol=2,
+            approval="upgrade",
+            expected_revision=3,
+        ),
+    )
     # A draining worker cannot make itself eligible again just by reporting.
     manage("drain", node=old_node, expected_revision=3)
-    refuse("release_unavailable", lambda: manage("drain", node=new_node, expected_revision=3))
+    refuse(
+        "release_unavailable",
+        lambda: manage("drain", node=new_node, expected_revision=3),
+    )
     stop(original)
-    pool.rpc("respond", "reviewer", command_id=uuid.uuid4().hex, request_id=request,
-             interaction_id=interaction["interaction_id"], revision=interaction["revision"],
-             answer={}, action="confirm")
+    pool.rpc(
+        "respond",
+        "reviewer",
+        command_id=uuid.uuid4().hex,
+        request_id=request,
+        interaction_id=interaction["interaction_id"],
+        revision=interaction["revision"],
+        answer={},
+        action="confirm",
+    )
     complete(held, "held-before-rollout")
     archive = pool.archive(request)
     assert {e["release_id"] for e in archive["events"]} == {old}
@@ -263,7 +360,10 @@ def rollout(pool, feedback=True):
     assert status["draining"][old_node] and status["active"] == old
     assert status["ready"][old] == [new_node] and status["available"]
     (pool.out / "release-status.json").write_text(json.dumps(status, indent=2))
-    print("E2/E3: rolling protocol, pinned handoff, canary, rollback, rejection OK", flush=True)
+    print(
+        "E2/E3: rolling protocol, pinned handoff, canary, rollback, rejection OK",
+        flush=True,
+    )
     if not feedback:
         return
     failed, _ = submit("retry-incident")
@@ -284,12 +384,61 @@ def rollout(pool, feedback=True):
     failure = page["items"][-1]
     assert failure["kind"] != "completed"
     replay = _replay_fixture(pool, failure, repaired, incident["input"])
-    approval = dict(source=page["source"], candidate=repaired, replay=replay,
-                    evidence=failure["id"], action="approve_fixture_build")
+    approval = dict(
+        source=page["source"],
+        candidate=repaired,
+        replay=replay,
+        evidence=failure["id"],
+        action="approve_fixture_build",
+    )
     path = pool.out / "release-build.json"
     path.write_text(json.dumps(approval, indent=2))
-    proof = dict(channel="workflow", evidence_id=failure["id"], replay_receipt=replay,
-                 build_receipt=hashlib.sha256(path.read_bytes()).hexdigest())
+    proof = dict(
+        channel="workflow",
+        evidence_id=failure["id"],
+        replay_receipt=replay,
+        build_receipt=hashlib.sha256(path.read_bytes()).hexdigest(),
+    )
+    # Every process started with only the baseline digest. Publish a new
+    # signed ZIP to the already running cluster, then remove the local copy.
+    assert repaired not in pool.cfg["packages"]
+    refuse(
+        "package_not_distributed", lambda: stage("repaired", 2, package_digest=repaired)
+    )
+
+    def upload(name):
+        data = (pool.root / name).read_bytes()
+        return dict(
+            package_digest=hashlib.sha256(data).hexdigest(),
+            content_base64=base64.b64encode(data).decode(),
+        )
+
+    request = upload("corrected.zip")
+    refuse(
+        "denied",
+        lambda: post(
+            pool.url,
+            pool.tokens["requester"],
+            "/release",
+            {"op": "distribute", **request},
+        ),
+    )
+    refuse(
+        "package_digest_mismatch",
+        lambda: manage("distribute", **dict(request, package_digest="f" * 64)),
+    )
+    refuse("untrusted_release", lambda: manage("distribute", **upload("intake.zip")))
+    refuse(
+        "incompatible_contract",
+        lambda: manage("distribute", **upload("incompatible.zip")),
+    )
+    distributed = manage("distribute", **request)
+    assert distributed["package_digest"] == repaired
+    assert manage("distribute", **request) == distributed
+    (pool.out / "release-distributed.json").write_text(
+        json.dumps(distributed, indent=2)
+    )
+    (pool.root / "corrected.zip").unlink()
     fixed = stage("repaired", 2, package_digest=repaired, improvement=proof)
     until(lambda: manage("status")["ready"][fixed])
     decide("promote", fixed, 5, percent=50)
@@ -317,4 +466,7 @@ def rollout(pool, feedback=True):
     assert observed["signals"] == 0 and observed["cursor"] == status["evidence_cursor"]
     assert sum(item["release"] == fixed for item in later["items"]) == watch["uses"]
     (pool.out / "release-observation.json").write_text(json.dumps(status, indent=2))
-    print("F: offline evidence import, isolated replay and workflow re-release OK", flush=True)
+    print(
+        "F: offline evidence import, isolated replay and workflow re-release OK",
+        flush=True,
+    )

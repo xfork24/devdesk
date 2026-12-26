@@ -235,6 +235,9 @@ def main():
                 pool.start("control")
                 result = resume(pool.url, token, pool.scope, pool.out, state)
                 pool.archive(state["request_id"])
+                from runtime_sdk import download
+
+                download(pool, state["request_id"])
                 print("D: inspection handoff and archive OK", result)
         return
     if args.suite == "C":
@@ -278,7 +281,7 @@ def main():
                 elif args.suite == "G":
                     from runtime_agent import exercise
 
-                    exercise(pool)
+                    exercise(pool, name)
                 elif args.suite == "N":
                     from runtime_nested import nested
 
@@ -299,6 +302,9 @@ def main():
             root = Path(tmp)
             with infrastructure(root) as (_, cfg), Pool(root, cfg, args) as pool:
                 handoff(pool)
+                from runtime_sdk import exercise
+
+                exercise(pool)
         return
     if args.suite != "A":
         p.error("requested topology not implemented")

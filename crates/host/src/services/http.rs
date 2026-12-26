@@ -188,7 +188,7 @@ pub(super) fn download(app: &App, auth: &Credential, p: &Value) -> Result<Respon
         .into_response())
 }
 /// Subscriptions (per-request and per-scope streams) one Host serves at once.
-pub(super) static STREAMS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(64);
+pub(crate) static STREAMS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(64);
 fn page(app: &App, h: &HeaderMap, q: HashMap<String, String>, cursor: u64) -> Result<Vec<Value>> {
     if app.stopping.load(std::sync::atomic::Ordering::Acquire) {
         return Err(denied());
@@ -307,7 +307,7 @@ pub(crate) async fn events(
 }
 /// An SSE stream of one request's events from a first `batch`. It polls for more until a
 /// terminal event, an error (revoked token, Host stopping) or the client leaves.
-pub(super) fn request_stream<P, F>(
+pub(crate) fn request_stream<P, F>(
     batch: Vec<Value>,
     cursor: u64,
     permit: tokio::sync::SemaphorePermit<'static>,

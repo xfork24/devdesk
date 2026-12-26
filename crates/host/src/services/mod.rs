@@ -52,7 +52,9 @@ pub(crate) use calls::ticket_inputs;
 use devdesk_adapters::domain_packages::DomainPackages;
 use devdesk_core::extension_runtime::now;
 use devdesk_domain::{MaterialRef, Result, configuration_hash as hash, require};
-pub(crate) use http::{chunk, credential, events, external_rpc, feed, file};
+pub(crate) use http::{
+    STREAMS, chunk, credential, events, external_rpc, feed, file, request_stream,
+};
 pub(crate) use runner::start_scheduler;
 use store::{Ledger, Tx};
 use uuid::Uuid;

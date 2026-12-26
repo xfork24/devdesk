@@ -2,6 +2,7 @@
 //! endpoint. No development workspace, ambient user session or startup recovery.
 mod agent;
 mod api;
+mod bridge;
 mod material;
 mod nested;
 mod release;
@@ -39,7 +40,8 @@ struct Cluster {
     db: Store,
     objects: Objects,
     cfg: Value,
-    bundles: BTreeMap<String, ServiceBundle>,
+    bundles: BTreeMap<String, Arc<ServiceBundle>>,
+    dynamic: std::sync::RwLock<BTreeMap<String, Arc<ServiceBundle>>>,
     node: String,
     ttl: u64,
 }
@@ -72,6 +74,11 @@ impl Cluster {
             service,
             version,
             transaction_only,
+            if managed {
+                Value::Null
+            } else {
+                cfg["digest"].clone()
+            },
             managed,
             hash(&cfg["trusted_keys"])
         ]);
@@ -110,7 +117,7 @@ impl Cluster {
             text(&cfg, "secret")?,
             &scope,
         )?;
-        let mut bundles: BTreeMap<String, ServiceBundle> = BTreeMap::new();
+        let mut bundles: BTreeMap<String, Arc<ServiceBundle>> = BTreeMap::new();
         if !transaction_only {
             for (digest, file) in cfg["packages"].as_object().ok_or("missing_packages")? {
                 let data = std::fs::read(file.as_str().ok_or("invalid_path")?)
@@ -124,7 +131,7 @@ impl Cluster {
                         "incompatible_contract",
                     )?;
                 }
-                bundles.insert(digest.clone(), bundle);
+                bundles.insert(digest.clone(), Arc::new(bundle));
             }
             checked(
                 bundles.contains_key(text(&cfg, "digest")?),
@@ -141,9 +148,27 @@ impl Cluster {
             objects,
             cfg,
             bundles,
+            dynamic: Default::default(),
             node,
             ttl,
         })
+    }
+    fn bundle(&self, digest: &str) -> Option<Arc<ServiceBundle>> {
+        self.bundles
+            .get(digest)
+            .cloned()
+            .or_else(|| self.dynamic.read().ok()?.get(digest).cloned())
+    }
+    fn warm(&self) -> Outcome<()> {
+        let staged = self
+            .db
+            .write(|t| Ok(release::staged(&t.get("meta", "release")?)))?;
+        for m in staged {
+            if let Err(code) = release::distribution::ensure(self, text(&m, "package_digest")?) {
+                eprintln!("release not loaded: {code}");
+            }
+        }
+        Ok(())
     }
     fn matches_manifest(&self, m: &Value) -> bool {
         ["project_id", "service", "version"]
@@ -153,7 +178,7 @@ impl Cluster {
             && m["organization"] == self.cfg["tenant"]
             && m["package_digest"]
                 .as_str()
-                .is_some_and(|k| self.bundles.contains_key(k))
+                .is_some_and(|k| self.bundle(k).is_some())
     }
     fn report(&self) -> Outcome<()> {
         self.db.write(|t| {
@@ -239,6 +264,17 @@ pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
         .await
         .map_err(|_| "init_error")??;
     let c = Arc::new(c);
+    if c.cfg["managed_release"] == true {
+        let a = c.clone();
+        std::thread::spawn(move || {
+            loop {
+                if let Err(code) = a.warm() {
+                    eprintln!("control refresh: {code}")
+                }
+                std::thread::sleep(Duration::from_secs(3))
+            }
+        });
+    }
     if control {
         let port = args
             .windows(2)
