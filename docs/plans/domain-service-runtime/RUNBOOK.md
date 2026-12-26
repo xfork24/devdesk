@@ -1,12 +1,13 @@
 # 领域服务运行时试点操作手册
 
-[计划](PLAN.md) · [初验与限制](EXECUTION.md) · [事务规则](TRANSACTIONS.md)
+[计划](PLAN.md) · [初验与限制](FOLLOWUP.md) · [事务规则](TRANSACTIONS.md)
 
 ## 在隔离环境复跑
 
 从仓库根目录运行。使用独立端口、临时 PostgreSQL 17 容器和本机 MinIO。每组退出时删除临时基础设施，保留指定输出目录的证据。不得复用真实凭据、用户数据集或业务账套。
 
 ```sh
+export DEVDESK_SDK="$PWD/sdk/domain"
 cargo build --locked -p devdesk-host
 OUT="$(mktemp -d)"
 python3 -B tests/entrypoints/domain_runtime.py --topology local --suite A --out "$OUT/local"
@@ -21,6 +22,11 @@ python3 -B tests/entrypoints/domain_runtime.py --topology machines --suite E,R,F
 | A | 事务回滚、租约反例、独立业务目标 | 无 |
 | B | 交互接管、归档、撤权、SDK 分块、SSE 和 Feed | 无 |
 | H | 跨 Control 重投、签名与接收端去重 | Cargo 构建测试进程，回环接收端固定先 503 后 204 |
+| S | 项目轮转、等待与对象回收 | [调度与代次](SCHEDULING.md) |
+| T | 打包服务扣款、独立批次、丢失回执和部分冲正 | [目标与批次示例](../../../tests/entrypoints/runtime_binding_batch.py) |
+| V | 远端识别、签名核对和结果丢失 | 同 D 的 ZIP 和 Python，使用本地 HTTPS 测试服务，需 OpenSSL |
+| HA、WAL | 双入口、隔离主机、同步备机与恢复 | [HAProxy、容器与证书](HIGH_AVAILABILITY.md) |
+| U、I | 版本迁移、受托研发、构建和 Skill 再发布 | 指定 DEVDESK_BASE_HOST 为 36d4076b0 构建的旧 Host 绝对路径。I 需要 G 的模型与 Python jsonschema |
 | C | 双 Control、预留、审批、派发、核对、补偿及撤权 | 独立本地账本 |
 | D、Q | 点检日报、并发与预算 | `--report` 指向点检日报 ZIP，用安装材料依赖和 Pillow、openpyxl 的 Python，设置绝对路径 DEVDESK_PYTHON，启动本地 GLM-OCR |
 | E | 租约超时、写权交接、对象服务中断、拒绝残缺副本 | 无 |
@@ -90,7 +96,7 @@ python3 -B tests/entrypoints/domain_runtime.py --topology machines --suite E,R,F
 | 对象不可用 | 停止交付不可校验的文件。恢复原存储后读回摘要并检查归档积压 |
 | 数据库切换 | 先隔离旧主及出口并停止写入，独立取得确认水位与业务对账记录。仅在连续性可证时以 scope、old_generation、new_generation、watermark、source_digest 为 psql 参数用 -f 执行 [rotate.sql](../../../sql/runtime/rotate.sql)。必须返回唯一新世代，否则保持停写 |
 
-当前实现按作用域锁定元数据，存储历史快照和聚合事务账本。没有启用物理清理、跨数据库两阶段提交、自动容灾提升或任意业务数据迁移。上线前须完成[验收矩阵](ACCEPTANCE.md)中相应的未验证项。
+当前实现按作用域锁定元数据，存储历史快照和聚合事务账本。对象回收采用[引用代次](SCHEDULING.md)。没有启用跨数据库两阶段提交、自动容灾提升或任意业务数据迁移。上线前须完成[验收矩阵](ACCEPTANCE.md)中相应的未验证项。
 
 ### 生成切换凭据
 
@@ -101,3 +107,24 @@ python3 -B tests/entrypoints/domain_runtime.py --topology machines --suite E,R,F
 ### 证据消费进度
 
 管理员可用发布 status 中的 evidence_cursor 与对应开发导入回执的 cursor 计算积压。岗位单独记录来源和 next_cursor，翻页直到空页。错误前序链返回 resync_required，审批来源或页摘要不匹配时客户端拒绝导入。保留上一次成功回执，按原链继续。不能用管理员的游标恢复某个岗位。
+
+## 通过领域包发起有副作用的命令
+
+参考 [T 的声明和测试目标](../../../tests/entrypoints/runtime_binding.py) 及[业务效果核对](EFFECTS.md)。使用 `transactions` 声明 target、currency、key_namespace、payload_schema、mode、batch、max_attempts 与 result_required。处理器提供外部业务键、整数数量、业务载荷和绝对到期时间。Control 和 Runtime 的 `transaction_targets` 逐操作授权目标名称、币种、业务键空间、查单、封口、原子组、补偿、补取正文及额度。受管发布另需指定[业务分桶字段](UPGRADE.md)。只有受信任的业务适配器可以领取、送达和核对，领域包不能拿到出口凭据。
+
+开发 Host 上的同库库存组使用[本地审批接口](KERNEL.md)。集群端从 `service.get` 的 pending_transactions 取待核对操作摘要，向 `POST /transactions/{request_id}` 提交操作，也可在 `/rpc` 调用 `service.transaction` 并传 request_id 和 action。后者使用相同的事务动作契约。领取后的执行者和补偿者需用 X-Lease 传递租约。审批、观察和执行使用分离身份。未知结果不得重发。只有新提交的 dispatch 返回的正文可发送一次。核对和撤销顺序见上表。
+
+## OCR 绑定和签名核对
+
+[HTTPS 演练](../../../tests/entrypoints/runtime_ocr_gateway.py) 给出了完整配置。旧包继续按原 OCR 列表执行。新包显式声明 recognition，使用 ocr/1、能力列表、允许区域和锁定条件。只有签署允许外发的声明、项目策略和私有连接同时允许，才会发送到外部服务。
+
+1. 在 Control 的 ocr.candidates 登记公开模型和能力，使用 ocr.selection 限制候选。部署页可查看策略修订、锁定版本、候选排除原因和项目预留，人工更新使用 expected_revision。
+2. 在 Runtime 私有配置中按 provider 提供 ocr_connections。锁定包摘要、版本、区域、费用、能力、允许的裁剪矩形或明确的整图授权。使用专用 DEVDESK_OCR_KEY_ 前缀的凭据变量和 Base64 编码的 32 字节 receipt_public_key。私有 CA 文件可由 DEVDESK_OCR_CA_FILE 指定。实际 URL、密钥及本机路径不得写入领域包。
+3. 通过 service.providers 查询 request_id 和 step 的绑定与 batch_id。每个区域的 ID 是 UTF-8 字符串 `{batch_id}/{从零开始的图片号}/0/{从零开始的区域号}` 的 SHA-256。向目标按原 ID 核对，按图片、区域顺序取得完整签名证明。使用与开发态一致的 devdesk-ocr-receipt-v1 格式，单张签名覆盖请求号、Provider、模型、修订、charged 或 not_charged 及金额。
+4. 管理员以 service.providers.reconcile 提交部署三元组、request_id、step 和 proofs 数组。相同证明返回原结算，异单、缺项、超额和签名错误被拒。已发而丢失正文时一直阻止直接撤销或再次派发。费用核清后记录实际费用并释放差额。没有正文时以 ocr_body_unavailable 失败，不会以已收费代替交付。
+
+## 开发审批和发布
+
+在 import-rsi 上附加 `--proposal <file> --proposal-sha256 <digest>` 可按本地批准的文件摘要登记开发事项。proposal 的 project_id、source、evidence_id、candidate、channel、replay_receipt、operator、task 均需明确。只接受已导入当前项目、同源、同页的失败事实。受托事项不携带生产令牌，也不自动驱动暂停中的项目。运行 [F](../../../tests/entrypoints/runtime_release.py) 和 [I](../../../tests/entrypoints/runtime_campaign.py) 可核对请求结构。
+
+管理员对完全一致的 manifest、source、baseline 用 `POST /release` 执行 authorize_improvement，action 为 build，平台构建还需单独批准 restart。可用 release_approvers 分别限制 build、restart、promote、rollback 等主体。各动作使用不同审批号。工作流绑定实际包摘要，平台绑定可执行文件 SHA-256，角色技能以紧凑 JSON 数组 `[role,instructions]` 的 UTF-8 摘要索引部署私有 role_skills。先分发再 stage，再核对 status 内各节点的构建和可用范围。灰度后检查 improvements 中 actual_uses、last_usage 和 recurrences。回退只改变后续受理，旧请求继续按冻结候选执行。

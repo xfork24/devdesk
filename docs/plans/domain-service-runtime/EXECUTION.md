@@ -1,5 +1,7 @@
 # 领域服务运行时 · 分阶段执行记录
 
+> 本文件保留首轮结果。下方交接索引与缺项均为当时状态。第二轮实施、修复和最新验收请看[逐项复验](FOLLOWUP.md)与[进度总表](PLAN.md#实施进度)。
+
 2026-12-27，从 origin/main 的 5a2269966 建立 codex/domain-service-runtime。各阶段仅做定向初验。证据目录为 worktree 外的 ../verification/，未提交运行数据和凭据。
 
 ## R0
