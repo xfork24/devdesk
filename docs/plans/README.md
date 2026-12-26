@@ -6,6 +6,8 @@
 
 | 计划 | 报告与证据 | 状态与范围 |
 |---|---|---|
+| [RSI 项目调度与工作流长等待](workflow-scheduling-wait/PLAN.md) | [现场调查与同快照对照](workflow-scheduling-wait/INVESTIGATION.md) | 2026-12-26 待审查，未实施。修复观察器反复跳过和等待查询全表扫描，让 RSI 研发遵循项目设置，默认 Agent 全自动调度 |
+| [DevDesk 自主改进 · 两个内置包](project-improvement-follow-up/PLAN.md) | [静默第五轮](domain-onboarding-autonomy/REPORT-SILENT-5.md) · [三条验收主线](project-improvement-follow-up/PLAN.md#五验收只抓三条主线) | 2026-12-26 [隔离 Feature 研发已暂停](project-improvement-follow-up/EXECUTION.md)。由 RSI 处理五条发现和途中阻塞，覆盖归档经验、内部源码修复、受控上线、复验与复发观察 |
 | [DevDesk 内置助手](host-assistant/PLAN.md) | §7 通用验收，[试点记录](host-assistant/EXECUTION.md)和[正式交付记录](host-assistant/DELIVERY.md) | 2026-12-25 已在主数据集启动正式研发，逐项跟踪发布门禁。复用 Agent 配置与执行机制，自动发现和调用 L1/L2，支持自选 Harness 与 Model、DevDesk 仓库研发、热部署和受控重启 |
 | [RSI 闭环改进](rsi-closed-loop/PLAN.md) | [R0、R1](rsi-closed-loop/R0-R1.md) · [R2](rsi-closed-loop/R2.md) · [R3–R6](rsi-closed-loop/R3-R6.md) | 2026-12-25 R0–R6 已实施，关闭条件没有全部达到，R7 未做。默认观察真实运行，按平台、流程、智能体归类，分三条通道修复并写回源头 |
 | [工作与待办分类、领域包系统改进与诊断 Agent 配置](rsi-workbench/PLAN.md) | [实施步骤](rsi-workbench/PLAN.md#五实施步骤) · [验收标准](rsi-workbench/PLAN.md#六验收标准) | 2026-12-26 [4392 现场与真实诊断验收](rsi-workbench/EXECUTION.md)。分开业务工作与系统改进，两包共用问题、执行和验证页面，独立选择只读诊断 Agent。与自主改进专项分工见第一节 |
