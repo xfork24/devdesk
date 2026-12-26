@@ -16,6 +16,17 @@ impl Engine {
         root: &WorkflowHeaderFacts,
         _resources: &WorkflowResources,
     ) -> Result<bool> {
+        Ok(self.workflow_observation_control(commit, root)?.0)
+    }
+
+    /// Cancellation wins over a pause at any level. Already issued operations
+    /// still need their receipts observed while new sends must wait.
+    pub(crate) fn workflow_observation_control(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        root: &WorkflowHeaderFacts,
+    ) -> Result<(bool, bool)> {
+        let mut paused = false;
         let mut current = root.record.id.clone();
         let mut seen = BTreeSet::new();
         loop {
@@ -30,14 +41,15 @@ impl Engine {
                 value["project_id"] == root.instance.project_id,
                 "实际祖先流程跨项目",
             )?;
+            paused |= value["paused"] == true;
             if value["cancel_requested"] == true
                 || (current != root.record.id
                     && matches!(value["status"].as_str(), Some("completed" | "cancelled")))
             {
-                return Ok(true);
+                return Ok((true, paused));
             }
             let Some(parent) = value["parent_execution_id"].as_str() else {
-                return Ok(false);
+                return Ok((false, paused));
             };
             let owner = one(self.store.as_ref(), "workflow_execution_owner", parent)?;
             commit.witness([version(&owner)])?;
@@ -61,7 +73,7 @@ impl Engine {
                         Some("completed" | "skipped" | "cancelled")
                     )
             }) {
-                return Ok(true);
+                return Ok((true, paused));
             }
         }
     }

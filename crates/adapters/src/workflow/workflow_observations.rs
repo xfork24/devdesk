@@ -62,10 +62,40 @@ fn failure_words(conn: &Connection, id: &str) -> Result<Option<String>> {
     .map_err(storage)
 }
 
+// Keep the bounded child tree on the outer side of the primary-key
+// lookup. Reordering this join can scan every unrelated governance record
+// for each budget refresh, including for a leaf with no children.
+const TREE_WAITS: &str = "
+WITH RECURSIVE children(id) AS (
+    SELECT id FROM governance_records WHERE type='workflow_instance'
+        AND json_extract(data,'$.parent_execution_id')=?2 AND json_extract(data,'$.root_instance_id')=?1
+    UNION ALL
+    SELECT c.id FROM children p JOIN governance_records i ON i.id=p.id
+        JOIN json_each(i.data,'$.steps') e
+        JOIN governance_records c ON c.type='workflow_instance'
+            AND json_extract(c.data,'$.parent_execution_id')=json_extract(e.value,'$.id')
+            AND json_extract(c.data,'$.root_instance_id')=?1
+), executions(id) AS (
+    SELECT ?2 UNION SELECT json_extract(e.value,'$.id')
+    FROM children c CROSS JOIN governance_records i ON i.id=c.id JOIN json_each(i.data,'$.steps') e
+), intervals(id,started,finished,kind) AS (
+    SELECT w.id,CAST(json_extract(w.data,'$.started') AS INTEGER),CAST(json_extract(w.data,'$.finished') AS INTEGER),'workflow_wait'
+        FROM governance_records w WHERE w.type='workflow_wait_interval' AND w.definition_id IN (SELECT id FROM executions)
+    UNION ALL
+    SELECT w.id,CAST(json_extract(w.data,'$.started') AS INTEGER),CAST(json_extract(w.data,'$.finished') AS INTEGER),'child_pause'
+        FROM governance_records w WHERE w.type='workflow_pause_interval' AND w.definition_id IN (SELECT id FROM children)
+    UNION ALL
+    SELECT a.id,a.created_at,a.answered_at,'interaction' FROM interactions a
+        JOIN governance_records t ON t.type IN ('configured_execution_task','archived_configured_execution_task') AND t.definition_id=a.turn_id
+        WHERE json_extract(t.data,'$.source.execution_id') IN (SELECT id FROM executions) AND a.created_at IS NOT NULL
+)
+SELECT json_object('id',id,'started',started,'finished',finished,'kind',kind) FROM intervals
+WHERE finished IS NULL OR finished>=?3 ORDER BY started,id";
+
 /// Only the actual execution's child tree contributes to its waiting budget.
 /// Values are timing facts, never expanded configuration or dialogue bodies.
 pub(super) fn waits(conn: &Connection, root: &str, execution: &str, since: u64) -> Result<Value> {
-    let mut q=conn.prepare_cached("WITH RECURSIVE children(id,depth) AS (SELECT id,1 FROM governance_records WHERE type='workflow_instance' AND json_extract(data,'$.parent_execution_id')=?2 AND json_extract(data,'$.root_instance_id')=?1 UNION ALL SELECT c.id,p.depth+1 FROM children p JOIN governance_records i ON i.id=p.id JOIN json_each(i.data,'$.steps') e JOIN governance_records c ON c.type='workflow_instance' AND json_extract(c.data,'$.parent_execution_id')=json_extract(e.value,'$.id') AND json_extract(c.data,'$.root_instance_id')=?1), executions(id) AS (SELECT ?2 UNION SELECT json_extract(e.value,'$.id') FROM children c JOIN governance_records i ON i.id=c.id JOIN json_each(i.data,'$.steps') e), intervals(id,started,finished,kind) AS (SELECT w.id,CAST(json_extract(w.data,'$.started') AS INTEGER),CAST(json_extract(w.data,'$.finished') AS INTEGER),'workflow_wait' FROM governance_records w WHERE w.type='workflow_wait_interval' AND w.definition_id IN (SELECT id FROM executions) UNION ALL SELECT w.id,CAST(json_extract(w.data,'$.started') AS INTEGER),CAST(json_extract(w.data,'$.finished') AS INTEGER),'child_pause' FROM governance_records w WHERE w.type='workflow_pause_interval' AND w.definition_id IN (SELECT id FROM children) UNION ALL SELECT a.id,a.created_at,a.answered_at,'interaction' FROM interactions a JOIN governance_records t ON t.type IN ('configured_execution_task','archived_configured_execution_task') AND t.definition_id=a.turn_id WHERE json_extract(t.data,'$.source.execution_id') IN (SELECT id FROM executions) AND a.created_at IS NOT NULL) SELECT json_object('id',id,'started',started,'finished',finished,'kind',kind) FROM intervals WHERE finished IS NULL OR finished>=?3 ORDER BY started,id").map_err(storage)?;
+    let mut q = conn.prepare_cached(TREE_WAITS).map_err(storage)?;
     let rows = q
         .query_map(rusqlite::params![root, execution, since], |r| {
             r.get::<_, String>(0)
@@ -243,6 +273,57 @@ pub(super) fn operation_attempts(conn: &Connection, key: &str) -> Result<Value> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tree_waits_are_bounded_by_the_actual_execution_tree() {
+        use rusqlite::StatementStatus;
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(r#"CREATE TABLE governance_records(id TEXT PRIMARY KEY, type TEXT, definition_id TEXT, data TEXT);
+            CREATE INDEX idx_governance_type ON governance_records(type,definition_id);
+            CREATE TABLE interactions(id TEXT, turn_id TEXT,created_at INTEGER,answered_at INTEGER);
+            INSERT INTO governance_records VALUES
+              ('a','workflow_instance','','{"root_instance_id":"r","parent_execution_id":"parent","steps":[{"id":"child"}]}'),
+              ('b','workflow_instance','','{"root_instance_id":"r","parent_execution_id":"child","steps":[{"id":"leaf"}]}'),
+              ('c','workflow_instance','','{"root_instance_id":"other","parent_execution_id":"parent","steps":[{"id":"foreign"}]}'),
+              ('one','workflow_wait_interval','parent','{"started":1,"finished":5}'),
+              ('two','workflow_pause_interval','b','{"started":2}'),
+              ('three','workflow_wait_interval','child','{"started":3,"finished":6}'),
+              ('archived','archived_configured_execution_task','t','{"source":{"execution_id":"leaf"}}'),
+              ('excluded','workflow_wait_interval','foreign','{"started":1}'),
+              ('old','workflow_wait_interval','parent','{"started":1,"finished":4}');
+            INSERT INTO interactions VALUES('four','t',4,NULL);"#).unwrap();
+        let expected = waits(&db, "r", "parent", 5).unwrap();
+        assert_eq!(
+            expected
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v["id"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["one", "two", "three", "four"]
+        );
+        let mut first = None;
+        for (lo, hi) in [(1, 20_000), (20_001, 230_000)] {
+            db.execute(
+                "WITH RECURSIVE nums(x) AS (SELECT ?1 UNION ALL SELECT x+1 FROM nums WHERE x<?2)
+                INSERT INTO governance_records SELECT x,'poll','','{}' FROM nums",
+                [lo, hi],
+            )
+            .unwrap();
+            let mut stmt = db.prepare(TREE_WAITS).unwrap();
+            let rows = stmt
+                .query_map(("r", "parent", 5), |row| row.get::<_, String>(0))
+                .unwrap()
+                .map(|s| serde_json::from_str::<Value>(&s.unwrap()).unwrap())
+                .collect::<Vec<_>>();
+            assert_eq!(json!(rows), expected);
+            let steps = stmt.get_status(StatementStatus::VmStep);
+            let scans = stmt.get_status(StatementStatus::FullscanStep);
+            eprintln!("unrelated={hi} scans={scans} vm={steps}");
+            assert!(scans < 1_000);
+            assert!(steps * 5 <= *first.get_or_insert(steps) * 6);
+        }
+    }
 
     fn stopped_observation(revoked: bool, operation: &str, session: &str) -> Value {
         let conn = Connection::open_in_memory().unwrap();

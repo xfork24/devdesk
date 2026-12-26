@@ -217,7 +217,7 @@ impl Engine {
         let mut next = execution.clone();
         let mut files = vec![];
         let mut format_repair = None;
-        let cancelled = self.native_workflow_cancelled(&mut commit, root, resources)?;
+        let (cancelled, paused) = self.workflow_observation_control(&mut commit, root)?;
         let stop = one(self.store.as_ref(), "workflow_stop_source", &execution.id)?;
         commit.witness([version(&stop)])?;
         if !cancelled && !root.instance.paused && stop.value.is_some() {
@@ -371,6 +371,9 @@ impl Engine {
             return Ok(());
         }
         if crate::workflow_recovery::step_provider_wait(execution).is_some() {
+            if paused {
+                return Ok(());
+            }
             if let Some(mut next) = self.drive_step_provider_wait(&mut commit, root, resources)? {
                 commit.step(resources, &mut next)?;
                 let fingerprint = configuration_hash(&(
@@ -434,7 +437,7 @@ impl Engine {
                                         ExecutionFailureKind::Technical,
                                     );
                                 }
-                            } else if raw["data"]["status"] == "completed" {
+                            } else if raw["data"]["status"] == "completed" && !paused {
                                 let sid = text(&raw["data"]["result"], "id")?;
                                 let session = one(self.store.as_ref(), "session", &sid)?;
                                 let association =
@@ -986,32 +989,26 @@ impl Engine {
         self.drive_improvement_observer();
         self.drive_finding_triage();
         let began = std::time::Instant::now();
-        let mut visited = 0;
-        let status_key = "workflow-observation-status";
-        let start = {
-            let mut cursors = self.runtime_callback_cursors.lock();
-            let next = cursors
-                .get(status_key)
-                .and_then(|s| s.parse::<usize>().ok())
-                .unwrap_or(0)
-                % 4;
-            cursors.insert(status_key.into(), ((next + 1) % 4).to_string());
-            next
-        };
-        let statuses = ["queued", "running", "failed", "needs_reconciliation"];
-        for status in statuses
-            .into_iter()
-            .cycle()
-            .skip(start)
-            .take(statuses.len())
-        {
-            for selected in self.pending_runtime_records("workflow_instance", status)? {
-                if visited > 0 && began.elapsed() >= std::time::Duration::from_millis(25) {
-                    return Ok(());
-                }
-                visited += 1;
+        observe_pages(
+            &self.runtime_callback_cursors,
+            || began.elapsed(),
+            |status, after| {
+                Ok(self
+                    .store
+                    .runtime_record_page_at(
+                        "workflow_instance",
+                        status,
+                        after,
+                        &crate::environment::execution_clock(),
+                    )?
+                    .ids)
+            },
+            |status, id| {
                 let result = (|| -> Result<()> {
-                    let root = WorkflowHeaderFacts::read(self, &selected.resource.id)?;
+                    let root = WorkflowHeaderFacts::read(self, id)?;
+                    if root.record.data["status"] != status {
+                        return Ok(());
+                    }
                     let key = format!("workflow-step-observe:{}", root.record.id);
                     let after = self
                         .runtime_callback_cursors
@@ -1095,18 +1092,73 @@ impl Engine {
                 {
                     // Purging a work item can remove this root and its steps after
                     // the scheduler selects it. Keep failures for live roots.
-                    if one(self.store.as_ref(), "governance", &selected.resource.id)?
-                        .value
-                        .is_none()
-                    {
-                        continue;
+                    if one(self.store.as_ref(), "governance", id)?.value.is_none() {
+                        return Ok(());
                     }
                     return Err(error);
                 }
-            }
-        }
-        Ok(())
+                Ok(())
+            },
+        )
     }
+}
+
+type ObservationCursors =
+    crate::runtime_callbacks::RuntimeCursor<std::collections::BTreeMap<String, Id>>;
+
+fn observe_pages(
+    cursors: &ObservationCursors,
+    elapsed: impl Fn() -> std::time::Duration,
+    mut page: impl FnMut(&str, Option<&str>) -> Result<Vec<Id>>,
+    mut observe: impl FnMut(&str, &str) -> Result<()>,
+) -> Result<()> {
+    const STATUSES: [&str; 4] = ["queued", "running", "failed", "needs_reconciliation"];
+    let start = {
+        let mut positions = cursors.lock();
+        let cursor = positions
+            .entry("workflow-observation-status".into())
+            .or_default();
+        let next = cursor.parse().unwrap_or(0) % STATUSES.len();
+        *cursor = ((next + 1) % STATUSES.len()).to_string();
+        next
+    };
+    let mut visited = false;
+    let exhausted = || elapsed() >= std::time::Duration::from_millis(25);
+    for status in STATUSES
+        .into_iter()
+        .cycle()
+        .skip(start)
+        .take(STATUSES.len())
+    {
+        if visited && exhausted() {
+            break;
+        }
+        let key = format!("workflow-observe:{status}");
+        let mut after = cursors.lock().get(&key).cloned();
+        let mut ids = page(status, after.as_deref())?;
+        if ids.is_empty() && after.is_some() && (!visited || !exhausted()) {
+            ids = page(status, None)?;
+        }
+        for id in ids {
+            if visited && exhausted() {
+                return Ok(());
+            }
+            visited = true;
+            // A read, even a wrapped or slow one, never advances progress.
+            // Count failed attempts too, so a bad root cannot pin the queue.
+            let result = observe(status, &id);
+            {
+                let mut positions = cursors.lock();
+                if positions.get(&key) != after.as_ref() {
+                    return result;
+                }
+                positions.insert(key.clone(), id.clone());
+                after = Some(id);
+            }
+            result?;
+        }
+    }
+    Ok(())
 }
 
 // --- Merged from workflow_failure.rs ---
@@ -1117,4 +1169,96 @@ pub(crate) fn failure_message(value: &Value, fallback: &str) -> String {
         .or_else(|| value.as_str())
         .unwrap_or(fallback)
         .to_owned()
+}
+
+#[cfg(test)]
+mod observation_tests {
+    use super::*;
+    use std::{cell::Cell, time::Duration};
+
+    #[test]
+    fn a_slow_read_does_not_consume_the_next_entry() {
+        let cursors = ObservationCursors::default();
+        let ms = Cell::new(0);
+        observe_pages(
+            &cursors,
+            || Duration::from_millis(ms.get()),
+            |status, _| {
+                if status == "running" {
+                    ms.set(25);
+                }
+                Ok(vec![status.to_owned()])
+            },
+            |status, _| {
+                assert_eq!(status, "queued");
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert!(!cursors.lock().contains_key("workflow-observe:running"));
+        let result = observe_pages(
+            &cursors,
+            Duration::default,
+            |_, _| Ok(vec!["bad".into()]),
+            |_, _| Err(err("storage", "failure")),
+        );
+        assert!(result.is_err());
+        assert_eq!(cursors.lock()["workflow-observe:running"], "bad");
+    }
+
+    #[test]
+    fn slow_pages_cannot_starve_workflows_at_any_start_offset() {
+        for size in [1, 8, 16, 17, 18] {
+            for offset in 0..size {
+                for start in 0..4 {
+                    for cost in [24, 25, 26] {
+                        let cursors = ObservationCursors::default();
+                        cursors
+                            .lock()
+                            .insert("workflow-observation-status".into(), start.to_string());
+                        cursors
+                            .lock()
+                            .insert("workflow-observe:running".into(), format!("{offset:02}"));
+                        let mut counts = vec![0; size];
+                        let mut other = 0;
+                        for tick in 1..=64.max(4 * size) {
+                            let ms = Cell::new(0);
+                            observe_pages(
+                                &cursors,
+                                || Duration::from_millis(ms.get()),
+                                |status, after| {
+                                    let n = match status {
+                                        "running" => size,
+                                        "needs_reconciliation" => 1,
+                                        _ => 0,
+                                    };
+                                    Ok((0..n)
+                                        .map(|i| format!("{i:02}"))
+                                        .filter(|i| i.as_str() > after.unwrap_or(""))
+                                        .take(16)
+                                        .collect())
+                                },
+                                |status, id| {
+                                    if status == "running" {
+                                        counts[id.parse::<usize>().unwrap()] += 1;
+                                    } else {
+                                        other += 1;
+                                    }
+                                    ms.set(ms.get() + cost);
+                                    Ok(())
+                                },
+                            )
+                            .unwrap();
+                            if tick == 4 * size {
+                                assert!(
+                                    other > 0 && counts.iter().all(|n| *n > 0),
+                                    "{size} {offset} {start} {cost}: {counts:?}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
