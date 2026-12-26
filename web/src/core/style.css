@@ -357,6 +357,27 @@ main {
   justify-content: space-between;
   margin-bottom: 27px;
 }
+header.scope-heading,
+.scope-heading {
+  height: auto;
+  background: transparent;
+  border-bottom: 0;
+  padding: 0;
+  margin-bottom: var(--devdesk-space-8);
+  flex-wrap: wrap;
+  gap: var(--devdesk-space-6);
+}
+header.discussion-scope-bar {
+  max-width: 1580px;
+  margin: 0 auto;
+  padding: 28px 32px 0;
+}
+.scope-bar {
+  margin-bottom: var(--devdesk-space-8);
+}
+.scope-bar.actions:has(> label) {
+  align-items: center;
+}
 .page-heading p {
   font-size: var(--devdesk-font-m);
   color: #8791a3;
@@ -636,6 +657,9 @@ footer {
   main {
     padding: 35px 45px;
   }
+  header.discussion-scope-bar {
+    padding: 35px 45px 0;
+  }
 }
 @media (max-width: 1000px) {
   .sidebar {
@@ -643,6 +667,9 @@ footer {
   }
   main {
     padding: 22px;
+  }
+  header.discussion-scope-bar {
+    padding: 22px 22px 0;
   }
   .page-heading h1 {
     font-size: 24px;
@@ -680,6 +707,9 @@ footer {
   }
   main {
     padding: 18px 13px;
+  }
+  header.discussion-scope-bar {
+    padding: 18px 13px 0;
   }
   .page-heading {
     align-items: flex-start;
@@ -1866,6 +1896,25 @@ pre {
 :root input:is([type="checkbox"], [type="radio"]) {
   width: auto;
   flex: none;
+}
+:root :is(.scope-heading, .scope-bar) > label.project-picker:has(> select) {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--devdesk-space-6);
+  margin: 0;
+  white-space: nowrap;
+}
+:root
+  :is(.scope-heading, .scope-bar)
+  > label.project-picker
+  > select:not([multiple]) {
+  align-self: center;
+}
+@media (max-width: 650px) {
+  :root :is(.scope-heading, .scope-bar) > label.project-picker:has(> select) {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
 }
 
 .host-tuning fieldset {

@@ -68,7 +68,11 @@ pub(super) fn create(app: &App, operator: &str, v: &Value) -> Result<Value> {
     let origin = crate::workspace::RequestOrigin::Operator(principal);
     let mut receipts = vec![];
     for item in catalog::items(&v["drafts"]) {
-        crate::domains::dispatch(app, "domain.entity.put", item.clone(), origin)?;
+        let saved = crate::domains::dispatch(app, "domain.entity.put", item.clone(), origin)?;
+        require(
+            saved["id"] == item["entity_id"] && saved["revision"] == 1,
+            "创建草稿时发生冲突",
+        )?;
         receipts.push(json!({"entity_id":item["entity_id"],"project_id":item["project_id"],"title":item["data"]["title"],"relations":item["relations"]}));
     }
     Ok(json!({"drafts":receipts,"workflow_started":false}))

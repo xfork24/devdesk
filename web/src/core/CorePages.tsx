@@ -79,7 +79,7 @@ function HistoryPage({ route, domains, streamGeneration }: SharedProps) {
   const projectRequest = useProjectRequest(project, domains);
   return (
     <>
-      <header className="page-heading">
+      <header className="page-heading scope-heading">
         <h1>历史记录</h1>
         <ProjectPicker
           label="历史范围"
@@ -199,7 +199,7 @@ function CatalogPages({
   const labels = abbreviations(domains.map(({ id }) => id));
   return (
     <>
-      <header className="page-heading">
+      <header className="page-heading scope-heading">
         <ProjectPicker
           label="项目范围"
           emptyLabel="全部（不限项目）"
@@ -381,8 +381,8 @@ function CoreConfiguration({
         </p>
       )}
       {scoped && (projects.length > 0 || offset > 0) && (
-        <div className="actions">
-          <label>
+        <div className="actions scope-bar">
+          <label className="project-picker">
             项目范围
             <ActionSelect
               value={selected?.id || ""}

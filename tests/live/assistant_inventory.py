@@ -8,7 +8,7 @@ from pathlib import Path
 from client import Client
 
 
-def expected(client, delivery, bundles):
+def expected(client, delivery, bundles, *, drafts_only=False):
     with client.http.open(client.url + "/capabilities?detail=1") as response:
         discovery = json.load(response)["discovery"]
     routes = {
@@ -51,6 +51,8 @@ def expected(client, delivery, bundles):
     )
     if delivery:
         routes["work:delivery"] = "delivery"
+    if delivery or drafts_only:
+        routes["work:drafts"] = "drafts"
     layers = {
         f"{kind}:{name}": info.get("layer", "L0")
         for kind in ("rpc", "handlers")
@@ -193,11 +195,16 @@ if __name__ == "__main__":
     p.add_argument("origin")
     p.add_argument("session")
     p.add_argument("turn")
-    p.add_argument("--delivery", action="store_true")
+    scope = p.add_mutually_exclusive_group()
+    scope.add_argument("--delivery", action="store_true")
+    scope.add_argument("--drafts-only", action="store_true")
     args = p.parse_args()
     c = Client(args.origin)
     kernel = Path(__file__).resolve().parents[2] / "kernel"
     sources = expected(
-        c, args.delivery, [kernel / "core-workspace", kernel / "engineering"]
+        c,
+        args.delivery,
+        [kernel / "core-workspace", kernel / "engineering"],
+        drafts_only=args.drafts_only,
     )
     print(json.dumps(verify(c, args.session, args.turn, sources)))

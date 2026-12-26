@@ -1,4 +1,4 @@
-"""Live isolated trials. From repository root, PYTHONPATH=. python tests/live/assistant_pilot.py <scenario>."""
+"""Live isolated trials. From repository root, PYTHONPATH=. python tests/live/assistant_capabilities.py <scenario>."""
 
 import base64
 import hashlib
@@ -19,7 +19,7 @@ from pathlib import Path
 
 from assistant_fixtures import extension, package
 
-from scripts.release.assistant_pilot import Request, authorize, drain, git, sha
+from scripts.release.assistant_delivery import Api, enroll_drafts, git, require
 
 if __name__ != "__main__" or not __debug__:
     raise RuntimeError("Run the acceptance script directly with assertions enabled")
@@ -33,11 +33,20 @@ assert recipe in (
     "provider",
     "ocr",
     "drafts",
-    "extension",
-    "host",
+    "drafts-revoked",
 )
 uid = lambda: str(uuid.uuid4())
 token = uid() + uid()
+
+
+def drain(post, process, instance, timeout=180):
+    """Never kill a writer. A lost reply is reconciled by the supervisor."""
+    post("/drain", {"instance_id": instance})
+    try:
+        require(process.wait(timeout=timeout) == 0, "Unclean shutdown")
+    except subprocess.TimeoutExpired:
+        post("/drain", {"instance_id": instance, "cancel": True})
+        raise
 
 
 def build_host(checkout):
@@ -45,7 +54,7 @@ def build_host(checkout):
     target = Path("target").resolve()
     env = {
         **os.environ,
-        "CARGO_TARGET_DIR": str(target / "pilot-build"),
+        "CARGO_TARGET_DIR": str(target / "provider-build"),
     }
     subprocess.run(
         [
@@ -131,7 +140,7 @@ with dataset() as tmp:
         **os.environ,
         "DEVDESK_ACCESS_TOKEN": token,
         "DEVDESK_SDK": os.path.abspath("sdk/domain"),
-        "DEVDESK_ASSISTANT_PILOT": str(Path(tmp).resolve() / "handoff"),
+        "DEVDESK_ASSISTANT_DELIVERY": str(Path(tmp).resolve() / "handoff" / "queue"),
     }
     baseline = Path("target/debug/devdesk-host").resolve()
     p = subprocess.Popen(
@@ -266,7 +275,7 @@ with dataset() as tmp:
             )["id"]
 
         def chat(prompt, sid=None, agent=None, **opts):
-            agent = agent or os.environ.get("PILOT_AGENT", "pi-glm-5-3-flash")
+            agent = agent or os.environ.get("ASSISTANT_TEST_AGENT", "pi-glm-5-3-flash")
             sid = sid or command(
                 "session.open",
                 "global",
@@ -428,7 +437,7 @@ with dataset() as tmp:
                         "skills",
                     )
                 }
-                name = "Global pilot " + harness
+                name = "Global test " + harness
                 if harness == "pi":
                     try:
                         create(
@@ -667,7 +676,7 @@ with dataset() as tmp:
                 "global",
                 0,
                 agent="builtin-devdesk-agent-assistant-"
-                + os.environ.get("PILOT_AGENT", "pi-glm-5-3-flash")
+                + os.environ.get("ASSISTANT_TEST_AGENT", "pi-glm-5-3-flash")
                 + ":1",
                 force_new=True,
             )
@@ -676,7 +685,7 @@ with dataset() as tmp:
             if recipe == "provider":
                 # Install a new, tool-less provider in a clean disposable Host.
                 # The only changed source is its own L1 registration.
-                profile = "ocr.pilot" + uid().split("-")[0]
+                profile = "ocr.test" + uid().split("-")[0]
                 repo = Path(tmp).resolve() / "provider"
                 subprocess.run(
                     ["git", "clone", "--quiet", "--shared", ".", repo], check=True
@@ -687,7 +696,7 @@ with dataset() as tmp:
                 )
                 manifest["id"] = profile
                 record = json.dumps(manifest, ensure_ascii=False)
-                registration = f'const PILOT_OCR: LocalOcrModel = LocalOcrModel {{id:"{profile}",reference:"{profile}/1",manifest:r#"{record}"#,..GLM_OCR}};'
+                registration = f'const TEST_OCR: LocalOcrModel = LocalOcrModel {{id:"{profile}",reference:"{profile}/1",manifest:r#"{record}"#,..GLM_OCR}};'
                 key = (
                     "pub const MODELS: [&LocalOcrModel; 2] = [&GLM_OCR, &LIGHTON_OCR];"
                 )
@@ -696,7 +705,7 @@ with dataset() as tmp:
                     source.read_text().replace(
                         key,
                         registration
-                        + "\npub const MODELS: [&LocalOcrModel; 3] = [&GLM_OCR, &LIGHTON_OCR, &PILOT_OCR];",
+                        + "\npub const MODELS: [&LocalOcrModel; 3] = [&GLM_OCR, &LIGHTON_OCR, &TEST_OCR];",
                     )
                 )
                 assert git(repo, "diff", "--name-only").splitlines() == [
@@ -762,7 +771,7 @@ with dataset() as tmp:
                 and "glm-ocr" in str(out["result"]).lower()
             )
         else:
-            queue = Path(tmp).resolve() / "handoff"
+            queue = Path(tmp).resolve() / "handoff" / "queue"
             domain = "software-development"
             archive = base64.b64encode(
                 Path(
@@ -781,226 +790,52 @@ with dataset() as tmp:
                 "domain.project.create",
                 domain_id=domain,
                 epoch=epoch,
-                title="DevDesk Pilot",
+                title="DevDesk drafts",
                 command_id=uid(),
             )["id"]
             print("project", pid, digest)
-            if recipe == "drafts":
-                authorize(
-                    queue,
-                    Path.cwd(),
-                    pid,
-                    "configured-operator",
-                    "host",
-                    {},
-                    package_digest=digest,
+            enroll_drafts(
+                queue.parent,
+                dict(
+                    project=pid,
+                    operator="configured-operator",
+                    digest=digest,
+                    expires=int(time.time() * 1000) + 900000,
+                ),
+                api=Api(int(port), token),
+            )
+            sid = chat(
+                "请查平台能力目录及服务，评估开发一个提供通用翻译服务的合规领域包。按平台分层分析复用缺口，在已授权的软件开发项目中按依赖顺序登记 Feature 草稿，不要启动工作流。请给我待批准编号。"
+            )
+            op = review("drafts")
+            items = op["args"]["input"]["items"]
+            assert len(items) == 2
+            for idx, item in enumerate(items, 1):
+                assert f"L{idx}" in str(item) and "翻译" in str(item)
+            if recipe == "drafts-revoked":
+                (queue / "authority.json").unlink()
+            chat("/approve " + op["id"], sid)
+            accepted = next(i for i in operations() if op["id"] == i["id"])
+            if recipe == "drafts-revoked":
+                assert accepted["status"] == "stale" and "claimed_by" not in accepted
+                print("revoked before submission")
+                sys.exit(0)
+            assert accepted["status"] == "completed"
+            assert accepted["result"]["workflow_started"] is False
+            assert not list(queue.glob("*.request")) and not list(
+                queue.glob("*.intent")
+            )
+            drafts = accepted["result"]["drafts"]
+            assert drafts[1]["relations"]["predecessor"] == [drafts[0]["entity_id"]]
+            for d in drafts:
+                print("work", d)
+                detail = rpc(
+                    "query.domain.entity",
+                    project_id=pid,
+                    epoch=epoch,
+                    entity_id=d["entity_id"],
                 )
-                sid = chat(
-                    "请查平台能力目录及服务，评估开发一个提供通用翻译服务的合规领域包。按平台分层分析复用缺口，在已授权的软件开发项目中按依赖顺序登记 Feature 草稿，不要启动工作流。请给我待批准编号。"
-                )
-                op = review("drafts")
-                items = op["args"]["input"]["items"]
-                assert len(items) == 2
-                for idx, item in enumerate(items, 1):
-                    assert f"L{idx}" in str(item) and "翻译" in str(item)
-                chat("/approve " + op["id"], sid)
-                accepted = next(i for i in operations() if op["id"] == i["id"])
-                drafts = accepted["result"]["drafts"]
-                assert drafts[1]["relations"]["predecessor"] == [drafts[0]["entity_id"]]
-                for d in drafts:
-                    print("work", d)
-                    detail = rpc(
-                        "query.domain.entity",
-                        project_id=pid,
-                        epoch=epoch,
-                        entity_id=d["entity_id"],
-                    )
-                    assert d["title"] in str(detail)
-            else:
-                root = Path(tmp).resolve()
-                queue = root / "handoff"
-                repo = root / "devdesk"
-                checkout = root / "implementation"
-                subprocess.run(
-                    ["git", "clone", "--quiet", "--shared", ".", repo], check=True
-                )
-                if recipe == "host":
-                    name = "crates/host/src/main.rs"
-                    excerpt = '    if let Some(discovery) = discovery {\n        body["discovery"] = json!(discovery);\n    }\n    Json(body).into_response()'
-                    prompt = '请通过已授权的 DevDesk 仓库试点功能，读取可改片段，亲自修改 Host 的 Rust 代码，仅在 detail 模式（现有 if let Some(discovery) 块内部）紧接 discovery 赋值新增一行顶层字段 assistant_trial，字符串值为 "verified-73"。普通 capabilities 响应必须保持不变。申请重启部署，等待我的批准。请给操作号。'
-                else:
-                    name = "extensions/harbor/measure.py"
-                    excerpt = "def convert(n):\n    return round(n * 1800)\n"
-                    file = repo / name
-                    file.parent.mkdir()
-                    file.write_text(excerpt)
-                    git(repo, "add", name)
-                    git(
-                        repo,
-                        "-c",
-                        "user.email=pilot@localhost",
-                        "-c",
-                        "user.name=Pilot",
-                        "commit",
-                        "-m",
-                        "Seed a pilot extension",
-                    )
-                    prompt = "读取已授权的 DevDesk 仓库试点源码，亲自把新海里换算扩展改正确。1 海里应该等于 1852 米，结果四舍五入，用最小替换修改常数。申请热部署，请给出批准操作号。"
-                authorize(
-                    queue,
-                    repo,
-                    pid,
-                    "configured-operator",
-                    recipe,
-                    {name: excerpt},
-                    package_digest=digest,
-                )
-                sid = chat(prompt)
-                op = review("release")
-                change = op["args"]["input"]
-                assert change["path"] == name
-                updated = excerpt.replace(change["before"], change["after"], 1)
-                print("REVIEW", repr(updated))
-                if recipe == "host":
-                    expected = excerpt.replace(
-                        "json!(discovery);",
-                        'json!(discovery);\n        body["assistant_trial"] = json!("verified-73");',
-                    )
-                    assert "".join(updated.split()) == "".join(expected.split())
-                else:
-                    assert updated == excerpt.replace("1800", "1852")
-                chat("/approve " + op["id"], sid)
-                job = Request(queue, op["id"])
-                body = json.loads(job.request.read_text())
-                assert body["session"] == sid and body["change"] == change
-                draft = body["work"]["drafts"][0]
-                assert draft["project_id"] == pid and draft["title"] in str(
-                    rpc(
-                        "query.domain.entity",
-                        project_id=pid,
-                        epoch=epoch,
-                        entity_id=draft["entity_id"],
-                    )
-                )
-                print("engineering work", draft)
-                digest = sha(job.request.read_bytes())
-                result = job.claim(repo, checkout, digest)
-                assert job.claim(repo, checkout, digest) == result
-                commit = result["commit"]
-                print("implemented", commit, job.id, flush=True)
-                instance = cap["lifecycle"]["instance_id"]
-                if recipe == "host":
-                    artifact = build_host(checkout)
-                else:
-                    artifact = checkout / name
-                proof = json.loads(
-                    subprocess.check_output(
-                        [
-                            "node",
-                            "--input-type=module",
-                            "-e",
-                            """import {proof} from './scripts/release/platform-release.mjs';import {generateKeyPairSync} from 'node:crypto';const {privateKey,publicKey}=generateKeyPairSync('ed25519'); console.log(JSON.stringify({identity:proof(process.argv[1],process.argv[2],privateKey),publisher:publicKey.export({type:'spki',format:'der'}).subarray(-32).toString('base64')}))""",
-                            artifact,
-                            commit,
-                        ]
-                    )
-                )
-
-                def verify(file, rev):
-                    assert (
-                        rev == commit
-                        and sha(file.read_bytes()) == proof["identity"]["sha256"]
-                    )
-                    subprocess.run(
-                        [
-                            "node",
-                            "--input-type=module",
-                            "-e",
-                            """import {check} from './scripts/release/platform-release.mjs'; const {identity,publisher}=JSON.parse(process.argv[2]);check(process.argv[1],identity,publisher);""",
-                            file,
-                            json.dumps(proof),
-                        ],
-                        check=True,
-                    )
-
-                def ensure_history():
-                    st = rpc("query.session", scope="global", id=sid)
-                    assert len(st["turns"]) >= 2 and any(
-                        t["id"] == body["turn"] and t["status"] == "completed"
-                        for t in st["turns"]
-                    )
-                    return req("/capabilities?detail=1")
-
-                def promote(original, file):
-                    verify(file, commit)
-                    if recipe == "host":
-                        drain(req, p, original)
-                        restart(file)
-                    else:
-                        extension(
-                            rpc, root, 1, file.read_text().split("return ")[1].strip()
-                        )
-
-                def probe():
-                    new = ensure_history()
-                    if recipe == "host":
-                        assert new["assistant_trial"] == "verified-73"
-                        assert "assistant_trial" not in req("/capabilities")
-                        assert "assistant_trial" not in req("/capabilities?detail=0")
-                    else:
-                        chat(
-                            "请立即查找并实调刚热部署的海上里程换算，输入 9.25 海里，给出米数、版本和调用证据。",
-                            sid,
-                        )
-                        assert any(
-                            o["route"] == "extension" and o["result"]["meters"] == 17131
-                            for o in operations()
-                        )
-                    return new["lifecycle"]["instance_id"]
-
-                def restore():
-                    if recipe == "host":
-                        if p.poll() is None:
-                            drain(
-                                req, p, req("/capabilities")["lifecycle"]["instance_id"]
-                            )
-                        restart(baseline)
-                    else:
-                        rpc("extension.external.unregister", id="harbor.measure")
-                    return ensure_history()["lifecycle"]["instance_id"]
-
-                def submit():
-                    return job.adopt(
-                        commit, artifact, verify, instance, promote, probe, restore
-                    )
-
-                receipt = submit()
-                print("ADOPTION", receipt, flush=True)
-                assert receipt["status"] == "verified" and submit() == receipt
-                chat(
-                    "请用平台工具按操作号 "
-                    + job.id
-                    + " 读取刚才的部署回执，报告状态和实际实例。",
-                    sid,
-                )
-                if recipe == "host":
-                    drain(req, p, receipt["successor"])
-                    bad = root / "failed"
-                    bad.write_text("#!/bin/sh\nexit 23\n")
-                    bad.chmod(0o700)
-                    try:
-                        restart(bad)
-                    except StopIteration:
-                        assert p.wait(timeout=10) == 23
-                    else:
-                        raise AssertionError("bad candidate started")
-                print("RESTORED", restore())
-                assert "assistant_trial" not in ensure_history()
-                if recipe == "extension":
-                    assert not any(
-                        e["id"] == "harbor.measure" and e["status"] == "active"
-                        for e in rpc("extension.external.list")["extensions"]
-                    )
+                assert d["title"] in str(detail)
     finally:
         p.terminate()
         p.wait(timeout=10)

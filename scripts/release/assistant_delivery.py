@@ -18,7 +18,36 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-from assistant_pilot import atomic, git, require, sha
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def git(repo, *args):
+    return subprocess.check_output(["git", "-C", repo, *args], text=True)
+
+
+def atomic(path, value):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
+        f.write(
+            json.dumps(
+                value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+            ).encode()
+        )
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(f.name, path)
+    fd = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
 
 HERE = Path(__file__).resolve().parent
 ATTEST = HERE / "platform-release.mjs"
@@ -154,10 +183,15 @@ def work(api, g):
         and fingerprint(c["data"]) == g["settings_digest"],
         "Project revision changed",
     )
+    return bound_projects(api, g)
+
+
+def bound_projects(api, g):
     domains = api.rpc("query.domain.services")["domains"]
     require(
         any(
-            d["package"]["digest"] == g["drafts"]["digest"]
+            d["domain"] == "software-development"
+            and d["package"]["digest"] == g["drafts"]["digest"]
             and any(
                 p["project_id"] == g["project"] and p["current"] for p in d["projects"]
             )
@@ -1142,6 +1176,41 @@ def check_case(caps, case):
     )
 
 
+def grant(api, spec):
+    require(
+        isinstance(spec["operator"], str)
+        and spec["operator"].strip()
+        and isinstance(spec["expires"], int)
+        and spec["expires"] > time.time_ns() // 1_000_000
+        and spec.get("type_ref", "software-development.feature:1")
+        == "software-development.feature:1",
+        "Expected an operator, future expiry and software Feature type",
+    )
+    return {
+        "project": spec["project"],
+        "epoch": binding_epoch(api, spec["digest"]),
+        "operator": spec["operator"],
+        "expires": spec["expires"],
+        "drafts": {
+            "title": spec.get("title", "软件开发项目 Feature 草稿与前置依赖"),
+            "type_ref": "software-development.feature:1",
+            "digest": spec["digest"],
+        },
+    }
+
+
+def enroll_drafts(root, spec, api=None):
+    """Grant Feature registration only, without workflow or publisher access."""
+    private(root)
+    private(root / "queue")
+    require(not (root / "recipe.json").exists(), "Use a new authority directory")
+    api = api or Api(spec["port"])
+    g = {**grant(api, spec), "drafts_only": True}
+    bound_projects(api, g)
+    exclusive(root / "queue/authority.json", g)
+    return {"authority": fingerprint(g), "project": g["project"]}
+
+
 def enroll(root, spec, key):
     """Freeze local, already approved deployment inputs from the live project."""
     api = Api(spec["port"])
@@ -1149,11 +1218,13 @@ def enroll(root, spec, key):
     cwd = Path(spec["cwd"]).resolve(strict=True)
     require(
         not (root / "recipe.json").exists()
+        and not (root / "queue/authority.json").exists()
         and not key.resolve().is_relative_to(root)
         and not key.is_symlink(),
         "Use a new recipe and separate publisher",
     )
-    epoch = binding_epoch(api, spec["digest"])
+    base = grant(api, spec)
+    epoch = base["epoch"]
     scope = {"project_id": spec["project"], "domain_epoch": epoch}
     current = api.rpc("query.workspace", limit=1, **scope)["active_project"][
         "workspace_definition"
@@ -1169,21 +1240,13 @@ def enroll(root, spec, key):
         "Save the approved project configuration first",
     )
     g = {
-        "project": spec["project"],
-        "epoch": epoch,
-        "operator": spec["operator"],
-        "expires": spec["expires"],
+        **base,
         "configuration": cfg["id"],
         "standard": cfg["data"]["standard_ref"],
         "workflow": cfg["data"]["workflow_ref"],
         "settings_digest": fingerprint(cfg["data"]),
         "destination": current,
         "target": {"port": spec["port"], "dataset": dataset(data)},
-        "drafts": {
-            "title": spec["title"],
-            "type_ref": spec["type_ref"],
-            "digest": spec["digest"],
-        },
     }
     work(api, g)
     require(remote_head(g) == spec["bootstrap"], "Unexpected bootstrap commit")
@@ -1250,6 +1313,7 @@ def main():
         "action",
         choices=[
             "enroll",
+            "enroll-drafts",
             "build",
             "stage",
             "apply",
@@ -1276,6 +1340,9 @@ def main():
     private(args.root)
     with (args.root / "lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if args.action == "enroll-drafts":
+            print(json.dumps(enroll_drafts(args.root, read(args.spec))))
+            return
         if args.action == "enroll":
             print(json.dumps(enroll(args.root, read(args.spec), args.publisher)))
             return

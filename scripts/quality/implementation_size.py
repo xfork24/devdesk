@@ -32,7 +32,7 @@ def product(path):
     if path.suffix == '.sql':
         return path.parts[0] == 'sql'
     if path in {
-        Path('scripts/release/assistant_delivery.py'), Path('scripts/release/assistant_pilot.py'),
+        Path('scripts/release/assistant_delivery.py'),
         Path('scripts/release/platform-release.mjs'), Path('scripts/release/domains.py'),
         Path('scripts/release/catalog-cascade.py'), Path('scripts/release/skill-blocks.py'),
         Path('scripts/domain/list-services.py'),

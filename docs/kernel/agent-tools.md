@@ -107,13 +107,13 @@ Harness 自带的 `read`、`bash`、`edit`、`write` 不走这条链路。`built
 
 讨论中的 `agent.experience.list`、`agent.experience.read` 和 `capability.*` 等已注册的上下文操作记为 `agent_context_call`，由会话层的 `drive_agent_context_calls` 处理。可用处理器见 [上下文分派](../../crates/core/src/session/agent_context.rs)。
 
-在「工作与待办 → DevDesk 助手」选择全局 Agent。自定义组合时为 `builtin-devdesk-role-assistant` 创建 Capability，保留默认助手的工具、Skill 与 Spec 引用，选择兼容的 Harness 和 Model，再创建引用该 Capability 的 Agent。新组合用新会话。实际绑定看 `query.session` 的 `current_runtime_binding.agent_configuration`。
+在「角色讨论」选择 `DevDesk Assistant` 角色与全局 Agent。自定义组合时为 `builtin-devdesk-role-assistant` 创建 Capability，保留默认助手的工具、Skill 与 Spec 引用，选择兼容的 Harness 和 Model，再创建引用该 Capability 的 Agent。新组合用新会话。实际绑定看 `query.session` 的 `current_runtime_binding.agent_configuration`。
 
 对于已冻结目录工具、直接由操作员发起的全局助手讨论，普通轮次派发时带上目录快照摘要和各层调用方式计数。摘要只作发现提示，不能据此执行或推断未返回条目的状态。派发记录保留当时的摘要，接续核对沿用原值。原始用户输入、审批轮次和正式工作流输入保持不变。
 
 助手通过 `capability.search` 分页查询现场目录，`capability.describe` 读取当前契约，`capability.prepare` 校验操作并生成操作号，`capability.execute` 执行，`capability.result` 跟踪。需要批准时先核对 Host 从原记录生成的参数预览，点击「填入批准指令」后由操作员发送。操作号只对原操作员、会话及 Agent 实例有效。准备后 15 分钟过期，目标修订或绑定变更时须重新准备。执行前发现目录目标已消失或内容变化时，原操作以 `stale` 结束，不再显示待批准卡。目录临时读取故障不等于撤权。出现 `needs_reconciliation` 时先查原服务或发布日志，禁止以新操作号重放结果不明的写入。
 
-[动态目录](../../crates/host/src/assistant/catalog.rs) 使用当前注册表。签名可信、无特权、声明只读且无需网络、额外授权或运行租约的外部 L1 平台工具可以通过 SPI 调用。材料操作沿用 Host 入口。公开 L2 服务经原项目契约和服务账本受理，内部服务由绑定上游委托。需要上传项目文件的服务、人工裁决和正式工作流请在对应工作台办理。自部署功能只在单独授权的[试点](../plans/host-assistant/EXECUTION.md)启用。
+[动态目录](../../crates/host/src/assistant/catalog.rs) 使用当前注册表。签名可信、无特权、声明只读且无需网络、额外授权或运行租约的外部 L1 平台工具可以通过 SPI 调用。材料操作沿用 Host 入口。公开 L2 服务经原项目契约和服务账本受理，内部服务由绑定上游委托。需要上传项目文件的服务、人工裁决和正式工作流请在对应工作台办理。助手通过[软件开发项目授权](../plans/host-assistant/DELIVERY.md)登记有前置依赖的 Feature 草稿（`work:drafts`），或在取得正式研发授权后启动单项工作（`work:delivery`）。两者都要批准原操作。助手不能直接修改源码或切换 Host，发布由独立操作员核准。
 
 5. **回执和回复。** 回执按定义的 `output_schema` 和对应的 `ReceiptVerifier` 校验后入库，再通过 `answer_tool_call` 回到 Harness。MCP 桥把它作为 `tools/call` 的响应返回给 Agent。
 

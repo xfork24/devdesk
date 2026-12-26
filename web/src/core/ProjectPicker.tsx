@@ -24,7 +24,7 @@ export function DiscussionScopeBar({
     domains,
   );
   return (
-    <header className="page-heading">
+    <header className="page-heading scope-heading discussion-scope-bar">
       <ProjectPicker
         // The package's page has its own scope selector; this one picks the project.
         label="讨论项目"
@@ -74,7 +74,7 @@ export function ProjectPicker({
     projects.some((row) => row.id === value);
   return (
     <>
-      <label>
+      <label className="project-picker">
         {label}
         <ActionSelect
           value={value}

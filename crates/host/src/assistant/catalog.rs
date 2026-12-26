@@ -89,7 +89,6 @@ pub(super) fn rows(app: &App, operator: &str) -> Result<Vec<Value>> {
         row["provider_revision"] = json!(hash(&models));
     }
     delivery::register(app, operator, &mut rows);
-    release::register(app, &mut rows, operator)?;
     rows.sort_by_key(|r| {
         (
             matches!(r["route"].as_str(), Some("inspect_only" | "workflow_only")),
@@ -165,7 +164,7 @@ pub(super) fn describe(mut row: Value) -> Value {
             "project_id":"选择当前绑定的项目",
             "modes":row["service"]["contract"]["modes"]
         }),
-        Some("extension" | "material" | "source" | "release" | "delivery" | "drafts") => json!({
+        Some("extension" | "material" | "delivery" | "drafts") => json!({
             "required":["reference","input"],
             "omit":["project_id","mode"]
         }),

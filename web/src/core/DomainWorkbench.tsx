@@ -27,7 +27,6 @@ import { exchangeKernelSession } from "../kit/kernel-session";
 import type { DomainDestination, DomainRoute } from "../sdk/context";
 import { RpcError, type Row } from "../sdk/rpc-types";
 import { sharedDiscussionPage, sharedLink } from "../sdk/shared-pages";
-import { RoleConversation } from "../kit/RoleConversation";
 import { standaloneRequest } from "../sdk/workbench-request";
 import { DomainManagementPage } from "./DomainManagementPage";
 import { DomainPageHost } from "./DomainPageHost";
@@ -209,7 +208,6 @@ export function AppRoot() {
   const [directoryError, setDirectoryError] = useState("");
   const [connectionError, setConnectionError] = useState("");
   const [streamGeneration, setStreamGeneration] = useState(0);
-  const [assistantOpen, setAssistantOpen] = useState(false);
   const [restricted, setRestricted] = useState(false);
   const [auth, setAuth] = useState(false);
   const connectionKey = useRef<string>(undefined);
@@ -1112,51 +1110,7 @@ export function AppRoot() {
               <p role="status">正在连接工作台…</p>
             )
           ) : operations ? (
-            <>
-              <section className="panel">
-                <button
-                  type="button"
-                  aria-expanded={
-                    assistantOpen || !!route.params.assistant_session
-                  }
-                  onClick={() => {
-                    if (route.params.assistant_session)
-                      route.push({
-                        assistant_session: null,
-                        assistant_turn: null,
-                      });
-                    setAssistantOpen(
-                      !(assistantOpen || !!route.params.assistant_session),
-                    );
-                  }}
-                >
-                  DevDesk 助手
-                </button>
-                {(assistantOpen || route.params.assistant_session) && (
-                  <>
-                    <p>
-                      全局讨论 · 可查找服务、处理附件和跟进工作。在 Agent
-                      目录配置 Harness
-                      与模型，切换组合将新建会话。请核对操作目标、参数与版本后再发送批准指令。
-                    </p>
-                    <RoleConversation
-                      initialRole="builtin-devdesk-role-assistant"
-                      request={standaloneRequest}
-                      streamGeneration={streamGeneration}
-                      refresh={async () => {
-                        await refreshDomains();
-                      }}
-                      initialSession={route.params.assistant_session}
-                      initialTurn={route.params.assistant_turn}
-                      locateDiscussion={(assistant_session, assistant_turn) =>
-                        route.push({ assistant_session, assistant_turn })
-                      }
-                    />
-                  </>
-                )}
-              </section>
-              {worklist}
-            </>
+            worklist
           ) : corePage ? (
             <PageBoundary
               key={corePage}

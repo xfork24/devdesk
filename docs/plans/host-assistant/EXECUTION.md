@@ -11,8 +11,8 @@
 - [会话层](../../../crates/core/src/session/agent_context.rs)校验冻结集成与原始操作员来源。目录查询来自[当前 Host](../../../crates/host/src/assistant/catalog.rs)，返回快照、游标、层级、版本、契约和可用路径。目录按当前身份生成，不把所有 RPC 当成模型工具。对外服务的调用权限仍由原[服务入口](../../../crates/host/src/services/mod.rs)裁定。
 - [执行层](../../../crates/host/src/assistant/targets.rs)按接入类型分派。外部 L1 限可信签名、只读、无特权、无附加能力、无需联网与运行租约、具有执行修订和有效 Schema 的平台工具。间接提供者由材料处理入口使用。L2 对外服务须选当前绑定的项目，提交前复核包与依赖。内部操作只允许受托调用。项目文件上传、人工裁决和其他正式流程继续使用原入口。
 - [操作记录](../../../crates/host/src/assistant/mod.rs)放在全局讨论的扩展状态中。操作员、会话、Agent 实例与修订共同确定命名空间。待批准操作冻结参数、附件与目标修订。可在 Host 预览中核对，模型不能生成用户授权。同一操作按版本领取一次。原服务回执可以对账，其他未知影响须核对后再处理。跨轮次用新操作号重提相同业务内容不保证语义去重。
-- [受控修改](../../../crates/host/src/assistant/release.rs)默认关闭。操作员用[进程外执行器](../../../scripts/release/assistant_pilot.py)的 `authorize` 在私有队列中授权项目、基线、文件片段、配方与可选的项目包摘要。仅试点 Host 配置 `DEVDESK_ASSISTANT_PILOT` 指向该队列。只允许单次替换授权片段中唯一一处文本。授权期 30 分钟。软件研发目标可登记 Feature，并用 `predecessor` 建立依赖。领域包仍负责启动、签署与交付。
-- 外部审批方须核对整个请求和代码差异，向 `Request.claim` 传入获批摘要。执行器检出独立工作树、检查并提交。部署由外部 `adopt` 驱动，调用方提供受信的制品核验、切换、实测和恢复程序。试点脚本展示这些回调，使用临时签名和固定预期，不能直接用于生产审批。候选与基线不能并发写同一数据集。
+- 历史版本提供限时源码片段授权和外部试点执行器。两者现已移除，草稿登记和正式研发统一走[软件开发项目授权](DELIVERY.md)。
+- 下文中临时克隆、单文件替换和部署回退仅为当时的验证记录。当前版本不接受聊天提交代码补丁或指定部署脚本。
 
 ## 实测证据
 
@@ -40,7 +40,7 @@
 
 - Rust 格式检查、Host Clippy 和定向测试通过。测试包括 8 项 Host 全局讨论、排空、材料和变更检查，以及 1 项 SQLite 近期记录顺序与前缀隔离测试。完整工作区测试没有执行。
 - Web 类型检查、ESLint、生产构建及 [Playwright 空领域用例](../../../tests/browser/kernel/assistant.spec.ts)通过。真实模型试点由操作员 API 发起。批准预览与原请求逐项核对，浏览器测试覆盖入口和选择器。
-- 发布器的 [5 项 Python 测试](../../../tests/entrypoints/test_assistant_pilot.py)和 [3 项原发布协议测试](../../../tests/entrypoints/platform_release.test.mjs)通过。另核查架构、权限、Web 边界、默认资产、文档索引和本地链接。
+- 发布器的 原 5 项 Python 测试和 [3 项原发布协议测试](../../../tests/entrypoints/platform_release.test.mjs)通过。另核查架构、权限、Web 边界、默认资产、文档索引和本地链接。
 
 ## 复现
 
@@ -50,19 +50,18 @@
 export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0
 export PYTHONPATH=.
 cargo build --locked -p devdesk-host
-python3 -m unittest discover -s tests/entrypoints -p test_assistant_pilot.py
-python3 tests/live/assistant_pilot.py matrix
-PILOT_AGENT=pi-glm-5-3-flash python3 tests/live/assistant_pilot.py inventory
-PILOT_AGENT=pi-glm-5-3-flash python3 tests/live/assistant_pilot.py chain
-PILOT_AGENT=dsh-glm-5-3-flash python3 tests/live/assistant_pilot.py chain
-PILOT_AGENT=dsh-glm-5-3-flash python3 tests/live/assistant_pilot.py drafts
-PILOT_AGENT=dsh-glm-5-3-flash python3 tests/live/assistant_pilot.py ocr
-PILOT_AGENT=pi-glm-5-3-flash python3 tests/live/assistant_pilot.py provider
-python3 tests/live/assistant_pilot.py extension
-python3 tests/live/assistant_pilot.py host
+python3 -m unittest discover -s tests/entrypoints -p 'test_assistant*.py'
+python3 tests/live/assistant_capabilities.py matrix
+ASSISTANT_TEST_AGENT=pi-glm-5-3-flash python3 tests/live/assistant_capabilities.py inventory
+ASSISTANT_TEST_AGENT=pi-glm-5-3-flash python3 tests/live/assistant_capabilities.py chain
+ASSISTANT_TEST_AGENT=dsh-glm-5-3-flash python3 tests/live/assistant_capabilities.py chain
+ASSISTANT_TEST_AGENT=dsh-glm-5-3-flash python3 tests/live/assistant_capabilities.py drafts
+ASSISTANT_TEST_AGENT=dsh-glm-5-3-flash python3 tests/live/assistant_capabilities.py ocr
+ASSISTANT_TEST_AGENT=pi-glm-5-3-flash python3 tests/live/assistant_capabilities.py provider
+ASSISTANT_TEST_AGENT=dsh-glm-5-3-flash python3 tests/live/assistant_capabilities.py drafts-revoked
 ```
 
-[真实试点](../../../tests/live/assistant_pilot.py)每次创建临时数据目录，强制启用断言，测试结束关闭试点。Host 场景从当前 HEAD 克隆，候选在独立目录构建。终端的 `turn`、`review`、`receipt`、`ADOPTION` 和 `RESTORED` 分别对应派发身份、参数、交付、采用和恢复。批准动作由测试程序核对固定预期后发出。仅对测试资源有效。
+[助手能力验收](../../../tests/live/assistant_capabilities.py)使用临时数据目录并强制启用断言。`drafts` 检查草稿及前置关系，`drafts-revoked` 检查撤权后拒绝原操作。两者均不进入交付和发布。
 
 ## 按原计划尚未验收的范围
 

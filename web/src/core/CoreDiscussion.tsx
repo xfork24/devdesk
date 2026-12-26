@@ -40,7 +40,7 @@ export function CoreDiscussion({
   };
   return (
     <>
-      <header className="page-heading">
+      <header className="page-heading scope-heading">
         <ProjectPicker
           label="讨论范围"
           emptyLabel="全局 / 跨项目"
