@@ -26,7 +26,7 @@ python3 -B tests/entrypoints/domain_runtime.py --topology machines --suite E,R,F
 | E | 租约超时、写权交接、对象服务中断、拒绝残缺副本 | 无 |
 | K | 两套 PostgreSQL 与 MinIO 冷切换、切回、缺账及外部扣款未知 | 两个临时容器和两个临时桶 |
 | R、F | 签名、双协议、灰度、回退。F 还验证离线证据、隔离重放、热分发和复发跟踪 | 临时签名密钥由测试生成 |
-| P | 同一中立包的开发 Host 与集群对照，采集双方 SSE | 无 |
+| P | 同一中立包的开发 Host 与集群对照，采集双方 SSE，比较等待后的文件回执及下载内容 | 无 |
 | N | 私有依赖与问题转交 | 无 |
 | G | 真实 Agent，受控工具、独立批准、原子写入及重放 | 已登录 Pi 的 zai-coding-cn/glm-5.3-flash，涉及模型用量 |
 | W | Chromium 查阅归档及更新 OCR 策略 | 在 web 下运行 npm run build:core 并安装 Playwright Chromium |

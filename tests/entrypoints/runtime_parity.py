@@ -1,5 +1,6 @@
 """Compare public, causal milestones for the identical ZIP through both hosts."""
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -19,11 +20,11 @@ from domain_services import (
 
 def trace(client, reviewer, other):
     result = []
-    for mode in ["confirm", "cancel", "silent"]:
+    for mode in ["confirm", "cancel", "silent", "file"]:
         args = {
             "request_key": uid(),
-            "input": {"title": "handoff"},
-            "interaction_mode": "none" if mode == "silent" else "interactive",
+            "input": {"title": "file-parity" if mode == "file" else "handoff"},
+            "interaction_mode": "none" if mode in ("silent", "file") else "interactive",
         }
         receipt = client.rpc("submit", **args)
         rid = receipt["request_id"]
@@ -35,7 +36,7 @@ def trace(client, reviewer, other):
             )
         )
         events = ["accepted"]
-        if mode != "silent":
+        if mode in ("confirm", "cancel"):
             interaction = wait(client, rid, ["waiting_interaction"])["interaction"]
             assert (
                 interaction["role"] == "reviewer"
@@ -58,11 +59,31 @@ def trace(client, reviewer, other):
                 events.append("confirmed")
         terminal = "cancelled" if mode == "cancel" else "completed"
         snap = wait(client, rid, [terminal])
+        if mode == "file":
+            files = [file for file in snap["files"] if file["kind"] == "final"]
+            assert len(files) == 1
+            item = files[0]
+            with client.stream(
+                "file",
+                request_id=rid,
+                file_id=item["file_id"],
+                revision=item["revision"],
+            ) as response:
+                body = response.read()
+            assert body == "来件登记".encode()
+            assert hashlib.sha256(body).hexdigest() == item["sha256"]
+            events.append(item["sha256"])
         events.append(terminal)
         with client.stream("events", request_id=rid, cursor=0) as response:
             history = [
                 json.loads(line[5:]) for line in response if line.startswith(b"data:")
             ]
+        if mode == "file":
+            types = [r["type"] for r in history]
+            assert (
+                types.count("file.available") == 1
+                and types.index("file.available") < len(types) - 1
+            )
         assert history[-1]["type"] == "request." + terminal
         assert len([r for r in history if r["type"] == "request." + terminal]) == 1
         result.append(

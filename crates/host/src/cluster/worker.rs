@@ -88,9 +88,32 @@ fn advance(
         return nested::settle(c, t, r, next);
     }
     let effect = &next["effect"];
-    let step = r["step"].as_u64().ok_or("invalid_step")?;
-    checked(step < 20000, "step_limit")?;
+    let plan = kernel::prepare(r, effect).map_err(|e| e.code)?;
+    let step = plan.identity.ordinal;
     kernel::settle(r, next);
+    let wake = if matches!(plan.wait, Some(devdesk_domain::ServiceWait::Timer { .. })) {
+        Some(kernel::schedule(r, &plan, t.now).map_err(|e| e.code)?)
+    } else {
+        None
+    };
+    if matches!(
+        plan.operation,
+        devdesk_domain::ServiceOperation::Material | devdesk_domain::ServiceOperation::File
+    ) {
+        checked(receipt.is_object(), "missing_receipt")?;
+        if let Some(output) = receipt.get("output") {
+            let file =
+                json!({"file_id":text(output,"file_id")?,"kind":"intermediate","reference":output});
+            kernel::attach(
+                r,
+                devdesk_domain::ServiceFileReceipt {
+                    identity: plan.identity.clone(),
+                    reference: file,
+                },
+            )
+            .map_err(|e| e.code)?;
+        }
+    }
     r["step"] = json!(step + 1);
     r["progress"] = next["progress"].clone();
     let kind = text(effect, "kind")?;
@@ -101,23 +124,13 @@ fn advance(
             return Ok(("agent.required", None));
         }
         "business" => r["receipt"] = entity(t, r, effect)?,
-        "material" | "file" => {
-            checked(receipt.is_object(), "missing_receipt")?;
-            if let Some(output) = receipt.get("output") {
-                let file = json!({"file_id":text(output,"file_id")?,"kind":"intermediate","reference":output});
-                r["files"].as_array_mut().ok_or("invalid_files")?.push(file);
-            }
-            r["receipt"] = receipt.clone();
-        }
+        "material" | "file" => r["receipt"] = receipt.clone(),
         "continue" => {
             r["receipt"] = Value::Null;
         }
         "wait" => {
             r["status"] = json!("queued");
-            return Ok((
-                "request.progress",
-                Some(t.now + effect["seconds"].as_u64().unwrap_or(1).clamp(1, 600) * 1000),
-            ));
+            return Ok(("request.progress", wake));
         }
         "interaction" => {
             let mut prompt = kernel::question(&r["contract"], &r["interaction_mode"], effect)
@@ -140,20 +153,18 @@ fn advance(
             if let Some(schema) = r["contract"].get("output_schema") {
                 DomainPackages::validate_service(schema, &effect["result"]).map_err(|e| e.code)?;
             }
-            let ids = kernel::outputs(r, effect).map_err(|e| e.code)?;
-            for f in r["files"].as_array_mut().ok_or("invalid_files")? {
-                if ids.contains(&f["file_id"]) {
-                    f["kind"] = json!("final")
-                }
-            }
-            r["result"] = effect["result"].clone();
-            r["status"] = json!("completed");
+            kernel::complete(r, effect).map_err(|e| e.code)?;
             return Ok(("request.completed", None));
         }
         _ => return Err("unsupported_effect".into()),
     }
     r["until"] = json!(t.now + c.ttl);
-    Ok(("request.progress", Some(t.now + c.ttl)))
+    let event = if receipt["output"].is_object() && matches!(kind, "file" | "material") {
+        "file.available"
+    } else {
+        "request.progress"
+    };
+    Ok((event, Some(t.now + c.ttl)))
 }
 fn file(c: &Cluster, r: &Value, e: &Value) -> Outcome<Value> {
     use base64::{Engine, engine::general_purpose::STANDARD};
@@ -186,6 +197,12 @@ fn drive(c: &Cluster, mut r: Value) -> Outcome<()> {
         } else {
             bundle.advance(&r).map_err(|e| e.code)
         };
+        if !nested::active(&r) {
+            next = next.and_then(|v| {
+                kernel::prepare(&r, &v["effect"]).map_err(|e| e.code)?;
+                Ok(v)
+            });
+        }
         // Freeze the exact intent before external work. Only the authenticated
         // material adapter can issue a receipt. Never trust a handler field.
         let mut receipt = Value::Null;

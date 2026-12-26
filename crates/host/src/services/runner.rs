@@ -799,12 +799,9 @@ fn advance(
     };
     let effect = &next["effect"];
     let kind = text(effect, "kind")?;
-    let step = r["step"].as_u64().ok_or_else(invalid)?;
-    // Fuel against a handler that loops. Waiting is not looping: someone may
-    // take a month to answer.
-    let idle = r["idle_steps"].as_u64().unwrap_or(0);
-    require(step.saturating_sub(idle) < 20000, "服务步骤超出限额")?;
-    let cmd = command(r, kind)?;
+    let plan = devdesk_core::service_runtime::prepare(r, effect)?;
+    let step = plan.identity.ordinal;
+    let cmd = &plan.command_id;
     let ready = db.write(|tx| {
         let mut current = tx.load(id)?;
         if current["status"] != "running" || current["step"] != step {
@@ -965,14 +962,10 @@ fn advance(
             }
             "material" | "file" | "continue" => (),
             "wait" => {
-                r["person_wait"] = json!(effect["person"] == true);
-                // The wait and the look it ends with.
-                r["idle_steps"] = json!(r["idle_steps"].as_u64().unwrap_or(0) + 2);
+                devdesk_core::service_runtime::schedule(r, &plan, now())?;
                 if let Some(seen) = &watch {
                     r["watch"] = json!(seen)
                 }
-                r["wake_at"] =
-                    json!(now() + effect["seconds"].as_u64().unwrap_or(1).clamp(1, 600) * 1000);
                 receipt = r["receipt"].clone();
             }
             "interaction" => interaction(tx, r, effect)?,
@@ -1001,12 +994,15 @@ fn advance(
             r["trial_materials"].as_array_mut().unwrap().push(fact);
         }
         r["receipt"] = receipt;
-        r["step"] = json!(step + 1);
         let (event, detail) = if let Some(f) = output.clone() {
             let meta = requests::metadata(&f);
-            if requests::find(r, &f["file_id"]).is_err() {
-                r["files"].as_array_mut().unwrap().push(f)
-            }
+            devdesk_core::service_runtime::attach(
+                r,
+                devdesk_domain::ServiceFileReceipt {
+                    identity: plan.identity.clone(),
+                    reference: f,
+                },
+            )?;
             ("file.available", meta)
         } else if r["status"] == "waiting_interaction" {
             (
@@ -1018,6 +1014,7 @@ fn advance(
         } else {
             ("progress", r["progress"].clone())
         };
+        r["step"] = json!(step + 1);
         tx.save(r, event, detail)?;
         if let Some(until) = r["wake_at"].as_u64() {
             tx.defer(
@@ -1171,13 +1168,7 @@ pub(super) fn finish(tx: &Tx<'_>, r: &mut Value, effect: &Value) -> Result<()> {
         )?;
         r["publication_revision"] = json!(revision);
     }
-    for f in r["files"].as_array_mut().unwrap() {
-        if ids.contains(&f["file_id"]) {
-            f["kind"] = json!("final")
-        }
-    }
-    r["status"] = json!("completed");
-    r["result"] = effect["result"].clone();
+    devdesk_core::service_runtime::complete(r, effect)?;
     if r["publication_revision"].is_number() {
         r["result"]["publication_revision"] = r["publication_revision"].clone()
     }

@@ -34,6 +34,7 @@
 | [src/execution/integrations.rs](../../../crates/domain/src/execution/integrations.rs) | Versioned integration contracts. No network, filesystem or provider calls. |
 | [src/execution/provider_limit.rs](../../../crates/domain/src/execution/provider_limit.rs) | A model provider's refusal, as the Harness adapter observed it, and the wait the Host holds for it. Pure values and time arithmetic; the caller supplies the clock. |
 | [src/execution/runtime.rs](../../../crates/domain/src/execution/runtime.rs) | Shared runtime identities. Registering an artifact does not certify authentication or execution. |
+| [src/execution/service_step.rs](../../../crates/domain/src/execution/service_step.rs) | Portable domain-service decisions. No lease, workspace, storage or wall clock. |
 | [src/lib.rs](../../../crates/domain/src/lib.rs) | [工作归属、产物与工程契约](work-and-materials.md)（`MaterialOwner`、`ProjectState`、`Error`、`valid_dag`） |
 | [src/model_provider.rs](../../../crates/domain/src/model_provider.rs) | Model routing is independent of the Harness identity. No credentials or I/O live here. Provider rosters, endpoints and capacities are configuration instances resolved from state; this module only defines the concepts and the pure rules over supplied facts. |
 | [src/model_usage.rs](../../../crates/domain/src/model_usage.rs) | Provider counters. Cached reads/writes are subsets of input, reasoning is part of output. |

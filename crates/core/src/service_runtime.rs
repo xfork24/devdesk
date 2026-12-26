@@ -1,6 +1,95 @@
 //! Portable service continuation. No workspace, credentials or process handles.
+use devdesk_domain::{
+    InvocationStep, ServiceFileReceipt, ServiceOperation, ServiceStepPlan, ServiceWait, require,
+};
 use devdesk_domain::{Result, configuration_hash as hash, err};
 use serde_json::{Value, json};
+
+fn identity(r: &Value) -> Result<InvocationStep> {
+    Ok(InvocationStep {
+        request_id: r["id"]
+            .as_str()
+            .filter(|v| !v.is_empty())
+            .ok_or_else(invalid)?
+            .into(),
+        ordinal: r["step"].as_u64().ok_or_else(invalid)?,
+    })
+}
+
+/// Evaluate only the persisted view and the declared action. A wait and its
+/// subsequent check do not consume the handler's computation budget.
+pub fn prepare(r: &Value, effect: &Value) -> Result<ServiceStepPlan> {
+    let identity = identity(r)?;
+    let idle = r["idle_steps"].as_u64().unwrap_or(0);
+    require(
+        identity.ordinal < u64::MAX && identity.ordinal.saturating_sub(idle) < 20000,
+        "服务步骤超出限额",
+    )?;
+    let operation: ServiceOperation =
+        serde_json::from_value(effect["kind"].clone()).map_err(|_| invalid())?;
+    let wait = match operation {
+        ServiceOperation::Interaction => Some(ServiceWait::Interaction),
+        ServiceOperation::Wait => Some(ServiceWait::Timer {
+            delay_ms: effect["seconds"].as_u64().unwrap_or(1).clamp(1, 600) * 1000,
+            person: effect["person"] == true,
+        }),
+        _ => None,
+    };
+    Ok(ServiceStepPlan {
+        identity,
+        operation,
+        command_id: command(r, effect["kind"].as_str().ok_or_else(invalid)?)?,
+        wait,
+    })
+}
+
+/// Host supplies an authoritative timestamp after acquiring the write lock.
+pub fn schedule(r: &mut Value, plan: &ServiceStepPlan, now: u64) -> Result<u64> {
+    require(identity(r)? == plan.identity, "等待步骤已过期")?;
+    let Some(ServiceWait::Timer { delay_ms, person }) = plan.wait else {
+        return Err(invalid());
+    };
+    let wake = now.checked_add(delay_ms).ok_or_else(invalid)?;
+    r["person_wait"] = json!(person);
+    r["idle_steps"] = json!(r["idle_steps"].as_u64().unwrap_or(0).saturating_add(2));
+    r["wake_at"] = json!(wake);
+    Ok(wake)
+}
+
+/// Only the trusted storage adapter supplies a reference after sealing bytes.
+pub fn attach(r: &mut Value, receipt: ServiceFileReceipt) -> Result<()> {
+    require(identity(r)? == receipt.identity, "文件回执与当前步骤不符")?;
+    let file = receipt.reference;
+    let id = file["file_id"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(invalid)?;
+    require(
+        file["kind"] == "intermediate" && file["reference"].is_object(),
+        "文件回执无效",
+    )?;
+    let files = r["files"].as_array_mut().ok_or_else(invalid)?;
+    if let Some(existing) = files.iter().find(|f| f["file_id"] == id) {
+        require(*existing == file, "文件回执与原引用冲突")?;
+    } else {
+        files.push(file);
+    }
+    Ok(())
+}
+
+/// Run only after the host's schema, authorization and publication gates.
+pub fn complete(r: &mut Value, effect: &Value) -> Result<()> {
+    let ids = outputs(r, effect)?;
+    for f in r["files"].as_array_mut().ok_or_else(invalid)? {
+        if ids.contains(&f["file_id"]) {
+            f["kind"] = json!("final");
+        }
+    }
+    r["status"] = json!("completed");
+    r["result"] = effect["result"].clone();
+    Ok(())
+}
+
 use uuid::Uuid;
 fn protocol(message: String) -> devdesk_domain::Error {
     err("domain_service_protocol", message)
@@ -70,7 +159,7 @@ pub fn input(r: &Value, ticket: &Value) -> Result<Value> {
     let id = r["id"].as_str().ok_or_else(invalid)?;
     let input_files = r["files"]
         .as_array()
-        .unwrap()
+        .ok_or_else(invalid)?
         .iter()
         .filter(|f| f["kind"] == "input")
         .map(exposed)
@@ -124,5 +213,54 @@ mod tests {
         assert_ne!(command(&a, "file").unwrap(), command(&b, "file").unwrap());
         assert_eq!(before, input(&b, &Value::Null).unwrap());
         assert!(outputs(&a, &json!({"files":["foreign"]})).is_err());
+    }
+}
+
+#[cfg(test)]
+mod decisions {
+    use super::*;
+
+    #[test]
+    fn file_reference_cannot_move_to_another_call_or_step() {
+        let mut r = json!({"id":"a","step":0,"files":[]});
+        let p = prepare(&r, &json!({"kind":"file"})).unwrap();
+        let receipt = ServiceFileReceipt {
+            identity: p.identity.clone(),
+            reference: json!({"file_id":"f","kind":"intermediate","reference":{"sha256":"h"}}),
+        };
+        attach(&mut r, receipt.clone()).unwrap();
+        attach(&mut r, receipt.clone()).unwrap();
+        assert_eq!(r["files"].as_array().unwrap().len(), 1);
+        let mut other = receipt.clone();
+        other.reference["reference"]["sha256"] = json!("different");
+        assert!(attach(&mut r, other).is_err());
+        for mut stale in [
+            json!({"id":"b","step":0,"files":[]}),
+            json!({"id":"a","step":1,"files":[]}),
+        ] {
+            assert!(attach(&mut stale, receipt.clone()).is_err());
+            assert_eq!(stale["files"], json!([]));
+        }
+        r["step"] = json!(1);
+        let before = r.clone();
+        assert!(complete(&mut r, &json!({"files":["f","foreign"]})).is_err());
+        assert_eq!(r, before);
+        complete(&mut r, &json!({"files":["f"],"result":{"ok":true}})).unwrap();
+        assert_eq!(r["files"][0]["kind"], "final");
+        assert_eq!(r["status"], "completed");
+    }
+
+    #[test]
+    fn waiting_and_rechecking_have_the_same_fuel_on_both_hosts() {
+        let mut r = json!({"id":"a","step":19999,"idle_steps":0});
+        let p = prepare(&r, &json!({"kind":"wait","seconds":800,"person":true})).unwrap();
+        assert_eq!(schedule(&mut r, &p, 1000).unwrap(), 601000);
+        assert_eq!(r["person_wait"], true);
+        r["step"] = json!(20001);
+        assert!(schedule(&mut r, &p, 1).is_err());
+        assert!(prepare(&r, &json!({"kind":"continue"})).is_ok());
+        r["step"] = json!(20002);
+        assert!(prepare(&r, &json!({"kind":"continue"})).is_err());
+        assert!(input(&r, &Value::Null).is_err());
     }
 }

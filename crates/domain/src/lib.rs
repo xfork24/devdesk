@@ -1,5 +1,8 @@
 //! Pure domain rules, source contracts and validation. No I/O, no unsafe.
 #![forbid(unsafe_code)]
+#[path = "execution/service_step.rs"]
+mod service_step;
+pub use service_step::*;
 #[path = "configuration/standards.rs"]
 mod standards;
 pub use standards::*;
