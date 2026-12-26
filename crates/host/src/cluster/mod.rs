@@ -2,11 +2,15 @@
 //! endpoint. No development workspace, ambient user session or startup recovery.
 mod agent;
 mod api;
+mod binding;
+use binding::transaction_effect;
 mod bridge;
 mod material;
 mod nested;
+mod object_generation;
 mod release;
 mod rollback;
+mod scheduling;
 mod transactions;
 mod web;
 mod webhook;
@@ -55,6 +59,7 @@ fn authorize(t: &mut Tx, actor: &Value) -> Outcome<()> {
 struct Cluster {
     db: Store,
     objects: Objects,
+    mirror: Option<Objects>,
     cfg: Value,
     bundles: BTreeMap<String, Arc<ServiceBundle>>,
     dynamic: std::sync::RwLock<BTreeMap<String, Arc<ServiceBundle>>>,
@@ -76,10 +81,13 @@ impl Cluster {
     }
     fn open(control: bool) -> Outcome<Self> {
         let path = std::env::var("DEVDESK_CLUSTER_CONFIG").map_err(|_| "missing_config")?;
+        Self::open_path(control, &path)
+    }
+    fn open_path(control: bool, path: &str) -> Outcome<Self> {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let meta = std::fs::symlink_metadata(&path).map_err(|_| "config_io")?;
+            let meta = std::fs::symlink_metadata(path).map_err(|_| "config_io")?;
             checked(
                 meta.is_file() && meta.permissions().mode() & 0o077 == 0,
                 "private_config_required",
@@ -132,6 +140,10 @@ impl Cluster {
         )?;
         db.write(|t| {
             material::initialize(t, &cfg, control)?;
+            scheduling::initialize(t, &cfg, control)?;
+            if managed && control {
+                release::distribution::initialize(t, &cfg)?;
+            }
             let v = t.get("meta", "deployment")?;
             if v.is_null() && initialize {
                 t.put("meta", "deployment", &identity, None)
@@ -145,6 +157,21 @@ impl Cluster {
             text(&cfg, "secret")?,
             &scope,
         )?;
+        let mirror = if let Some(m) = cfg.get("mirror") {
+            checked(
+                text(m, "bucket")?.trim_end_matches('/')
+                    != text(&cfg, "bucket")?.trim_end_matches('/'),
+                "duplicate_mirror",
+            )?;
+            Some(Objects::new(
+                text(m, "bucket")?,
+                text(m, "access")?,
+                text(m, "secret")?,
+                &scope,
+            )?)
+        } else {
+            None
+        };
         let mut bundles: BTreeMap<String, Arc<ServiceBundle>> = BTreeMap::new();
         if !transaction_only {
             for (digest, file) in cfg["packages"].as_object().ok_or("missing_packages")? {
@@ -159,6 +186,7 @@ impl Cluster {
                         "incompatible_contract",
                     )?;
                 }
+                binding::preflight(bundle.contract(), &cfg)?;
                 bundles.insert(digest.clone(), Arc::new(bundle));
             }
             checked(
@@ -174,6 +202,7 @@ impl Cluster {
         Ok(Self {
             db,
             objects,
+            mirror,
             cfg,
             bundles,
             dynamic: Default::default(),
@@ -204,16 +233,18 @@ impl Cluster {
             .all(|k| m[*k] == self.cfg[*k])
             && m["environment"] == self.cfg["namespace"]
             && m["organization"] == self.cfg["tenant"]
+            && release::distribution::compatible(self, m)
             && m["package_digest"]
                 .as_str()
                 .is_some_and(|k| self.bundle(k).is_some())
     }
     fn report(&self) -> Outcome<()> {
+        let build = release::distribution::build()?;
         self.db.write(|t| {
             let mut registry = t.get("meta", "release")?;
             let ids = release::staged(&registry)
                 .iter()
-                .filter(|m| self.matches_manifest(m))
+                .filter(|m| self.matches_manifest(m) && release::improvement::supported(&self.cfg,m,build))
                 .filter_map(|m| m["release_id"].as_str().map(str::to_owned))
                 .collect::<Vec<_>>();
             release::report(
@@ -223,15 +254,19 @@ impl Cluster {
                 &ids,
                 t.now,
             )?;
+            registry["nodes"][&self.node]["build_digest"] = json!(build);
             t.put("meta", "release", &registry, None)
         })
     }
     fn save(&self, t: &mut Tx, r: &mut Value, kind: &str, due: Option<u64>) -> Outcome<()> {
-        let kind = if rollback::defer(r) {
+        let was_terminal = terminal(r);
+        binding::terminal_gate(t, r)?;
+        let kind = if rollback::defer(r) || (was_terminal && !terminal(r)) {
             "request.cancelling"
         } else {
             kind
         };
+        r["scheduled_for"] = json!(due);
         let event = t.event(r, kind)?;
         webhook::enqueue(t, r, &event)?;
         let key = text(r, "id")?;
@@ -239,7 +274,10 @@ impl Cluster {
         if terminal(r) {
             if self.cfg["managed_release"] == true {
                 let mut registry = t.get("meta", "release")?;
-                release::observe(&mut registry, key, &event)?;
+                if registry["pins"][key].is_object() {
+                    release::improvement::usage(&mut registry,r)?;
+                    release::observe(&mut registry, key, &event)?;
+                }
                 release::finish(&mut registry, key)?;
                 t.put("meta", "release", &registry, None)?;
             }
@@ -267,13 +305,15 @@ impl Cluster {
         let revision = events.len() as u64;
         let bytes = serde_json::to_vec(&json!({"request_id":key,"events":events}))
             .map_err(|_| "archive_error")?;
-        let digest = self.objects.put(&bytes)?;
+        let stage = self.stage(&bytes)?;
+        let digest = &stage.digest;
         self.db.write(|t| {
             let current = t.get("request", key)?;
             checked(
                 terminal(&current) && current["revision"] == revision,
                 "archive_changed",
             )?;
+            stage.pin(t)?;
             t.put(
                 "archive",
                 key,
@@ -311,6 +351,15 @@ pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
     }
     if control {
         webhook::start(c.clone())?;
+        let gc = c.clone();
+        std::thread::spawn(move || {
+            loop {
+                if let Err(e) = gc.collect() {
+                    eprintln!("object gc: {e}")
+                }
+                std::thread::sleep(Duration::from_secs(5));
+            }
+        });
         let port = args
             .windows(2)
             .find(|v| v[0] == "--port")
@@ -327,19 +376,8 @@ pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
         });
         api::serve(c, port).await
     } else {
-        if c.cfg["managed_release"] == true {
-            let a = c.clone();
-            std::thread::spawn(move || {
-                loop {
-                    if let Err(e) = a.report() {
-                        eprintln!("release report: {e}")
-                    }
-                    std::thread::sleep(Duration::from_secs(3))
-                }
-            });
-        }
-        std::thread::spawn(move || worker::run(c))
+        std::thread::spawn(move || scheduling::run(c))
             .join()
-            .map_err(|_| "worker_exit".to_string())
+            .map_err(|_| "worker_exit".to_string())?
     }
 }

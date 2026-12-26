@@ -157,3 +157,6 @@ def transfer(pool):
     }
     (pool.out / "binding.json").write_text(json.dumps(report, indent=2))
     print(report)
+    from runtime_binding_batch import independent
+
+    independent(pool)

@@ -79,6 +79,12 @@ pub(super) fn transaction_effect(
             json!({"key":key,"digest":receipt["digest"],"operation":name,"policy":hash(&cap)}),
         );
     }
+    // A later handler failure can require undoing a previously delivered
+    // batch. Retain the original target policy after its wake-up is consumed.
+    for entry in &pending {
+        let key = text(entry, "key")?;
+        r["transaction_bindings"][key] = entry.clone();
+    }
     r["pending_transactions"] = json!(pending);
     r["has_transactions"] = json!(true);
     r["status"] = json!("blocked");
@@ -90,6 +96,16 @@ pub(super) fn transaction_effect(
     } else {
         ("transaction.required", None)
     })
+}
+
+/// A duplicate observation with a fresh command ID needs an idempotency
+/// receipt, but must not revoke the continuation already running on a worker.
+pub(super) fn observation_revision(ledger: &Value, r: &Value, cmd: &Value) -> Option<u64> {
+    if r["has_transactions"] != true || !matches!(cmd["kind"].as_str(), Some("observe" | "receive"))
+    {
+        return None;
+    }
+    tx::planned(ledger, r["id"].as_str()?, cmd["key"].as_str()?).ok()?["revision"].as_u64()
 }
 
 pub(super) fn guard(
@@ -164,9 +180,46 @@ pub(super) fn guard(
         .map_err(|_| "target_revoked")?;
         checked(entry["policy"] == hash(&cap), "binding_changed")?;
     }
-    if closing && matches!(kind, "permit" | "dispatch" | "approve") {
-        let row = tx::planned(ledger, text(r, "id")?, text(cmd, "key")?).map_err(|e| e.code)?;
-        checked(row["spec"]["reverse"].is_string(), "denied")?;
+    if closing && matches!(kind, "plan" | "permit" | "dispatch" | "approve") {
+        // Both the original operation and its compensation must use the
+        // original approved provider. Check on every new authorization,
+        // including a permit consumed through a different Control.
+        let spec = if kind == "plan" {
+            cmd["spec"].clone()
+        } else {
+            tx::planned(ledger, text(r, "id")?, text(cmd, "key")?).map_err(|e| e.code)?["spec"]
+                .clone()
+        };
+        let original = spec["reverse"].as_str().ok_or("denied")?;
+        let entry = r["transaction_bindings"]
+            .get(original)
+            .or_else(|| {
+                // An in-flight pre-upgrade batch may only have the pending list.
+                r["pending_transactions"]
+                    .as_array()?
+                    .iter()
+                    .find(|i| i["key"] == original)
+            })
+            .ok_or("missing_transaction_binding")?;
+        let name = text(entry, "operation")?;
+        let cap = binding::authorize(&r["contract"], &c.cfg["transaction_targets"], name)
+            .map_err(|_| "target_revoked")?;
+        checked(
+            cap.compensate && entry["policy"] == hash(&cap),
+            "binding_changed",
+        )?;
+        let parent = tx::planned(ledger, text(r, "id")?, original).map_err(|e| e.code)?;
+        checked(
+            parent["digest"] == entry["digest"]
+                && spec["target"] == cap.target
+                && spec["currency"] == cap.currency,
+            "transaction_mismatch",
+        )?;
+        let rule = binding::declaration(&r["contract"], name).map_err(|e| e.code)?;
+        checked(
+            spec["max_attempts"].as_u64().unwrap_or(3) <= u64::from(rule.max_attempts),
+            "retry_limit",
+        )?;
     }
     Ok(())
 }

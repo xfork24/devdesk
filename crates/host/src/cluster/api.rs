@@ -69,6 +69,19 @@ async fn handle(State(c): State<Arc<Cluster>>, h: HeaderMap, Json(req): Json<Val
         tokio::task::spawn_blocking(move || {
             let a = auth(&c, &h)?;
             let method = text(&req, "method")?;
+            if method == "service.transaction" {
+                let params = &req["params"];
+                checked(
+                    req["jsonrpc"] == "2.0"
+                        && req.get("id").is_some()
+                        && params.as_object().is_some_and(|p| p.len() == 2)
+                        && params["action"].is_object(),
+                    "invalid_params",
+                )?;
+                let value =
+                    apply_transaction(&c, &h, text(params, "request_id")?, &params["action"])?;
+                return Ok(json!({"jsonrpc":"2.0","id":req["id"],"result":value}));
+            }
             let first = c.rpc(a, method, &req["params"]);
             let v = if method == "service.submit"
                 && first.as_ref().is_err_and(|e| e == "missing_package")
@@ -98,9 +111,18 @@ async fn manage(State(c): State<Arc<Cluster>>, h: HeaderMap, Json(cmd): Json<Val
         if cmd["op"]=="stage"{
             release::distribution::ensure(&c,text(&cmd["manifest"],"package_digest")?)?;
             checked(c.matches_manifest(&cmd["manifest"]),"release_scope_mismatch")?}
+        let cmd=release::distribution::prepare(&c,a,&cmd)?;
         c.authorized(a,|t|{
             let mut state=t.get("meta","release")?;
-            let result=release::manage(&mut state,&cmd,t.now)?;
+            release::distribution::legacy_bindings(&c,&mut state,&cmd)?;
+            let result=if cmd["op"]=="authorize_improvement" {
+                release::improvement::authorize(&c,a,&mut state,&cmd,t.now)?
+            }else if cmd["op"]=="migrate" {
+                release::migration::apply(&c,t,&mut state,&cmd)?
+            } else {
+                release::improvement::check(&c,&state,&cmd)?;
+                release::manage(&mut state,&cmd,t.now)?
+            };
             if cmd["op"]!="status" && cmd["op"]!="evidence"{
                 t.put("meta","release",&state,None)?;
                 t.put("release_audit",&id(),&json!({"at":t.now,"principal":a["principal"],"command":cmd,"receipt":result}),None)?;
@@ -113,7 +135,10 @@ async fn transaction_schema(State(c): State<Arc<Cluster>>, h: HeaderMap) -> Resp
     respond(
         tokio::task::spawn_blocking(move || {
             let actor = auth(&c, &h)?;
-            checked(c.cfg["transaction_only"] == true, "denied")?;
+            checked(
+                c.cfg["transaction_only"] == true || c.cfg["transaction_targets"].is_object(),
+                "denied",
+            )?;
             c.authorized(actor, |_| transactions::openapi())
         })
         .await
@@ -126,16 +151,25 @@ async fn transaction(
     h: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
-    let result = tokio::task::spawn_blocking(move || {
-        let actor = auth(&c, &h)?;
-        checked(c.cfg["transaction_only"] == true, "denied")?;
-        let lease = h.get("x-lease").and_then(|h|h.to_str().ok()).unwrap_or("");
-        c.authorized(actor, |t| {
-            let mut request = t.get("request", &key)?;
+    let result = tokio::task::spawn_blocking(move || apply_transaction(&c, &h, &key, &body)).await;
+    respond(result.unwrap_or_else(|_| Err("request_failed".into())))
+}
+
+fn apply_transaction(c: &Cluster, h: &HeaderMap, key: &str, body: &Value) -> Outcome<Value> {
+    let actor = auth(c, h)?;
+    checked(
+        c.cfg["transaction_only"] == true || c.cfg["transaction_targets"].is_object(),
+        "denied",
+    )?;
+    let lease = h.get("x-lease").and_then(|h| h.to_str().ok()).unwrap_or("");
+    c.authorized(actor, |t| {
+            let mut request = t.get("request", key)?;
             checked(!request.is_null(), "denied")?;
             let mut shared = t.get("meta", "transactions")?;
+            binding::guard(c,&request,body,&actor["role"],&shared)?;
             let before = hash(&(&shared,&request));
             let cmd = &body["command"];
+            let observation=binding::observation_revision(&shared,&request,cmd);
             let subject = hash(&cmd["key"]);
             let kind = cmd["kind"].as_str();
             if matches!(kind, Some("approve" | "reject")) {
@@ -153,23 +187,33 @@ async fn transaction(
                 }
             }
             let generation=text(&c.cfg,"generation")?;
-            let result=transactions::execute(&mut shared,&mut request,actor,&body,lease,t.now,generation)?;
+            let result=transactions::execute(&mut shared,&mut request,actor,body,lease,t.now,generation)?;
             if kind == Some("approve") && result["replay"]!=true {
                 request["approvers"][&subject]=credential(actor);
             }
             if hash(&(&shared,&request))!=before {
                 t.put("meta","transactions",&shared,None)?;
+                if observation.is_some() && observation==binding::observation_revision(&shared,&request,cmd) {
+                    return Ok(result);
+                }
                 let operation=body.get("op").unwrap_or(&cmd["kind"]);
                 request["transaction"]=json!({
                     "actor":actor["principal"],"role":actor["role"],"command_id":body["command_id"],
                     "operation":operation,"stage":result["stage"],"digest":hash(&body),"target_key":cmd["key"]
                 });
-                c.save(t,&mut request,"transaction.changed",None)?;
+                let mounted=request["has_transactions"]==true;
+                if mounted {
+                    if body["op"]=="claim" && request["status"]=="running" {
+                        request["status"]=json!("blocked");
+                    }
+                    binding::next(&mut request,&shared)?;
+                }
+                let due=if mounted && request["status"]=="queued" {Some(t.now)}
+                    else if mounted && request["status"]=="running" {request["until"].as_u64()} else {None};
+                c.save(t,&mut request,"transaction.changed",due)?;
             }
             Ok(result)
         })
-    }).await;
-    respond(result.unwrap_or_else(|_| Err("request_failed".into())))
 }
 fn metadata(f: &Value) -> Value {
     let mut result = kernel::exposed(f);
@@ -197,6 +241,14 @@ fn view(r: &Value) -> Value {
         "created_at",
     ] {
         result[k] = r[k].clone()
+    }
+    if let Some(items) = r["pending_transactions"].as_array() {
+        result["pending_transactions"] = Value::Array(
+            items
+                .iter()
+                .map(|v| json!({"key":v["key"],"operation":v["operation"],"digest":v["digest"]}))
+                .collect(),
+        );
     }
     result
 }
@@ -236,6 +288,13 @@ impl Cluster {
             checked(role == "admin", "denied")?;
             return self.authorized(a, |t| material::admin(t, method, p));
         }
+        if method == "service.health" {
+            checked(role == "admin", "denied")?;
+            return self.authorized(a, |t| scheduling::health(t, &self.node));
+        }
+        if method == "service.signal" {
+            return scheduling::signal(self, a, p);
+        }
         if method.starts_with("service.agent.") {
             return agent::handle(self, a, method, p);
         }
@@ -253,10 +312,12 @@ impl Cluster {
             let data = STANDARD
                 .decode(p["content_base64"].as_str().ok_or("invalid_file")?)
                 .map_err(|_| "invalid_file")?;
-            let digest = self.objects.put(&data)?;
+            let stage = self.stage(&data)?;
+            let digest = &stage.digest;
             let file = hash(&(owner, name, &digest, &p["media_type"]));
             let reference = json!({"name":name,"filename":name,"media_type":p["media_type"],"sha256":digest,"size":data.len(),"revision":1});
             self.authorized(a, |t| {
+                stage.pin(t)?;
                 t.put(
                     "upload",
                     &hash(&(owner, &file)),
@@ -304,12 +365,13 @@ impl Cluster {
             if !old.is_null(){checked(old["signature"]==sig,"idempotency_conflict")?;return Ok(old["result"].clone())}
             if method=="service.cancel" {
                 checked(owned,"denied")?;
-                if !terminal(&r) && self.cfg["transaction_only"]==true{
+                if !terminal(&r) && (self.cfg["transaction_only"]==true || r["has_transactions"]==true){
                     let mut shared=t.get("meta","transactions")?;
                     transactions::cancel(&mut shared,&mut r)?;
                     t.put("meta","transactions",&shared,None)?;
                     self.save(t,&mut r,"request.cancelling",None)?;
                 } else if !terminal(&r) && r["status"]!="cancelling"{
+                    kernel::begin_cancel(&mut r,owner).map_err(|e|e.code)?;
                     r["status"]=json!("cancelled");
                     nested::cancel(&mut r);
                     r["interaction"]=Value::Null;
@@ -335,7 +397,7 @@ impl Cluster {
             && p["metadata_only"] != true
         {
             out["content_base64"] =
-                json!(STANDARD.encode(self.objects.get(text(&out, "sha256")?)?));
+                json!(STANDARD.encode(self.read_object(text(&out, "sha256")?)?));
         }
         Ok(out)
     }
@@ -350,13 +412,14 @@ impl Cluster {
             return Ok(old["receipt"].clone());
         }
         checked(
-            t.count("request")? < self.cfg["queue_limit"].as_i64().unwrap_or(1000),
+            t.active_requests()? < scheduling::policy(t)?.queue_limit,
             "queue_full",
         )?;
         let request = id();
         let manifest = if self.cfg["managed_release"] == true {
             let mut state = t.get("meta", "release")?;
-            let manifest = release::freeze(&mut state, &request, &key)?;
+            let routing = release::distribution::routing(self, p, &key)?;
+            let manifest = release::freeze(&mut state, &request, &routing)?;
             checked(self.matches_manifest(&manifest), "missing_package")?;
             t.put("meta", "release", &state, None)?;
             manifest
@@ -379,6 +442,7 @@ impl Cluster {
                 .contract()
                 .clone()
         };
+        binding::preflight(&contract, &self.cfg)?;
         DomainPackages::validate_service(&contract["input_schema"], &p["input"])
             .map_err(|e| e.code)?;
         checked(
