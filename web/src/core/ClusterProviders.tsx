@@ -2,6 +2,19 @@ import type { FormEvent } from "react";
 import type { Row } from "../sdk/rpc-types";
 import { ManagerSection } from "../kit/ManagerPage";
 
+const reasons: Record<string, string> = {
+  selected: "已选用",
+  eligible: "满足要求",
+  lock: "不符合版本锁定",
+  grant: "未获授权",
+  busy: "不健康或容量不足",
+  boundary: "部署位置不符",
+  contract: "能力不符",
+  budget: "超出剩余预算",
+  transaction: "缺少防重或核对能力",
+  quality: "质量证据不足",
+};
+
 export function ClusterProviders({
   current,
   busy,
@@ -64,11 +77,16 @@ export function ClusterProviders({
             已锁定 {binding.provider} · {binding.model} · {binding.revision}
             （策略版本 {binding.revision_id}）
           </p>
+          {binding.state === "awaiting_receipt" && (
+            <p role="alert">已发出识别请求，回执待核对。请勿重新提交。</p>
+          )}
           <ul>
             {binding.candidates.map((c: Row) => (
               <li key={c.index}>
-                {c.provider} · {c.model} / {c.revision} · {c.reason} ·{" "}
-                {c.latency_ms} ms · {c.estimated_micros} 微单位
+                {c.provider} · {c.model} / {c.revision} ·{" "}
+                {c.deployment === "external" ? "外部服务" : "本地"}（{c.region}
+                ） · {reasons[c.reason] ?? c.reason} · {c.latency_ms} ms ·{" "}
+                {c.estimated_micros} 微单位
               </li>
             ))}
           </ul>

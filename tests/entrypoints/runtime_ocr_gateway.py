@@ -1,0 +1,206 @@
+"""Opt-in signed recognition with a synthetic TLS endpoint and frozen policy."""
+
+import base64
+import hashlib
+import json
+import os
+import ssl
+import subprocess
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from domain_runtime import ROOT, until
+from runtime_inspection import DATE, sample, uid
+from runtime_pool import stop
+
+
+class Gateway(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        obj = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        assert self.path == "/recognize"
+        assert self.headers["Authorization"] == "Bearer temporary-test-key"
+        assert set(obj) == {"mime_type", "image_base64", "model", "revision"}
+        assert base64.b64decode(obj["image_base64"]).startswith(b"\x89PNG")
+        self.server.calls.append(self.headers["Idempotency-Key"])
+        if self.server.drop:
+            self.close_connection = True
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(
+            json.dumps(
+                {
+                    "text": "15",
+                    "confidence": 0.4,
+                    "model": obj["model"],
+                    "revision": obj["revision"],
+                }
+            ).encode()
+        )
+
+
+def gateway(pool):
+    cert = pool.root / "ca.pem"
+    key = pool.root / "key.pem"
+    conf = pool.root / "ca.cnf"
+    conf.write_text(
+        "[req]\ndistinguished_name=dn\nx509_extensions=ext\nprompt=no\n[dn]\nCN=localhost\n[ext]\nsubjectAltName=DNS:localhost\nbasicConstraints=critical,CA:TRUE\n"
+    )
+    subprocess.run(
+        [
+            "openssl",
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-sha256",
+            "-nodes",
+            "-days",
+            "1",
+            "-keyout",
+            key,
+            "-out",
+            cert,
+            "-config",
+            conf,
+        ],
+        check=True,
+        stderr=subprocess.DEVNULL,
+    )
+    os.environ["DEVDESK_OCR_KEY_TEST"] = "temporary-test-key"
+    os.environ["DEVDESK_OCR_CA_FILE"] = str(cert)
+    service = ThreadingHTTPServer(("127.0.0.1", 0), Gateway)
+    service.calls = []
+    service.drop = False
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.load_cert_chain(cert, key)
+    service.socket = tls.wrap_socket(service.socket, server_side=True)
+    pool.callback(service.server_close)
+    pool.callback(service.shutdown)
+    threading.Thread(target=service.serve_forever, daemon=True).start()
+    req = {
+        "contract": "ocr/1",
+        "regions": ["approved"],
+        "allow_external": True,
+        "capabilities": ["image-input"],
+        "lock": {"revision": "v2"},
+    }
+    package = pool.root / "opt-in.zip"
+    script = """
+    import {zip,unzip} from './sdk/domain/lib/zip.mjs';
+    import {generateKeyPair,signZip} from './sdk/domain/lib/sign.mjs';
+    import fs from 'node:fs';
+    const entries=unzip(fs.readFileSync(process.argv[1]));
+    const m=JSON.parse(entries['manifest.json']);
+    m.services[0].recognition=JSON.parse(process.argv[3]);
+    entries['manifest.json']=Buffer.from(JSON.stringify(m));
+    const keys=generateKeyPair();
+    fs.writeFileSync(process.argv[2],signZip(zip(entries),{privateKeyPem:keys.privateKeyPem,keyId:'fixture',publisher:'isolated'}).archive);
+    """
+    subprocess.run(
+        [
+            "node",
+            "--input-type=module",
+            "-e",
+            script,
+            pool.cfg["packages"][pool.cfg["digest"]],
+            package,
+            json.dumps(req),
+        ],
+        cwd=ROOT,
+        check=True,
+    )
+    digest = hashlib.sha256(package.read_bytes()).hexdigest()
+    row = {
+        "contract": "ocr/1",
+        "region": "approved",
+        "capabilities": ["image-input"],
+        "provider": "synthetic",
+        "kind": "ocr_model",
+        "deployment": "external",
+        "model": "fixture",
+        "revision": "v2",
+        "cost_micros": 2,
+        "available": 1,
+        "healthy": True,
+        "latency_ms": 100,
+    }
+    policy = {
+        "enabled": True,
+        "concurrency": 1,
+        "budget_micros": 32,
+        "selection": req,
+        "candidates": [{**row, "revision": "v1"}, row],
+    }
+    grant = {
+        **row,
+        "package_digest": digest,
+        "endpoint": f"https://localhost:{service.server_port}/recognize",
+        "allow_full_image": True,
+        "allow_external": True,
+        "credential_env": "DEVDESK_OCR_KEY_TEST",
+    }
+    pool.cfg.update(digest=digest, packages={digest: str(package)}, ocr=policy)
+    pool.start("control")
+    pool.cfg["ocr_connections"] = {"synthetic": grant}
+    node = pool.start("runtime")
+    image, _, _ = sample(pool.out, seed=2604)
+    upload = pool.rpc(
+        "upload",
+        name=image.name,
+        media_type="image/png",
+        content_base64=base64.b64encode(image.read_bytes()).decode(),
+    )
+
+    def submit():
+        return pool.rpc(
+            "submit",
+            request_key=uid(),
+            input={"inspection_date": DATE},
+            files=[upload["file_id"]],
+            interaction_mode="interactive",
+        )["request_id"]
+
+    rid = submit()
+    pool.wait(rid, "waiting_interaction")
+    info = pool.rpc("providers", "admin", request_id=rid, step=0)
+    assert (
+        info["reserved_micros"] == 16 and len(service.calls) == 8 and all(service.calls)
+    ), (info, service.calls)
+    assert (
+        info["binding"]["state"] == "acknowledged"
+        and info["binding"]["candidates"][0]["reason"] == "lock"
+    )
+    assert "temporary-test-key" not in json.dumps(
+        info
+    ) and "localhost" not in json.dumps(info)
+    service.drop = True
+    other = submit()
+
+    def sent():
+        return len(service.calls) > 8
+
+    until(sent)
+    stop(node)
+    pool.start("runtime")
+    state = pool.wait(other, "blocked")
+    assert state["error"]["code"] == "ocr_needs_reconciliation", state
+    after = pool.rpc("providers", "admin", request_id=other, step=0)
+    assert (
+        after["reserved_micros"] == 32
+        and after["binding"]["state"] == "awaiting_receipt"
+    )
+    report = {
+        "success": rid,
+        "uncertain": other,
+        "reserved": 32,
+        "requests": len(service.calls),
+        "selected": info["binding"]["provider"],
+        "reason": state["error"]["code"],
+    }
+    (pool.out / "gateway.json").write_text(json.dumps(report, indent=2))
+    print(report)

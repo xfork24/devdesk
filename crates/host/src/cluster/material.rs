@@ -1,6 +1,6 @@
 //! OCR and spreadsheet effects for an isolated deployment. A project shares
-//! one reservation ledger across workers. Only local, non-billable engines
-//! can run here. Cost units in this pool are an internal compute allowance.
+//! one reservation ledger across workers. Remote sends are journalled before I/O.
+mod gateway;
 use super::*;
 use crate::material_processor::ocr_policy::{BUSY, portable, select_provider};
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -49,8 +49,9 @@ fn validate(policy: &Value) -> Outcome<()> {
             .ok_or("invalid_ocr_policy")?;
         for row in items {
             checked(
-                row["deployment"] == "local"
-                    && row["kind"] == "local_model"
+                ((row["deployment"] == "local" && row["kind"] == "local_model")
+                    || (matches!(row["deployment"].as_str(), Some("local" | "external"))
+                        && matches!(row["kind"].as_str(), Some("ocr_model" | "vision_llm"))))
                     && row.as_object().is_some_and(|fields| {
                         fields.keys().all(|k| {
                             matches!(
@@ -118,7 +119,8 @@ fn live(t: &mut Tx, r: &Value) -> Outcome<()> {
     )
 }
 
-fn decide(contract: &Value, policy: &Value, units: u64, budget: u64) -> Outcome<Value> {
+fn decide(cfg: &Value, r: &Value, policy: &Value, units: u64, budget: u64) -> Outcome<Value> {
+    let contract = &r["contract"];
     let named = local_ocr::chosen_engines(contract);
     let offered = devdesk_core::registered_text_recognition();
     let mut registered: Vec<Value> = Vec::new();
@@ -137,30 +139,64 @@ fn decide(contract: &Value, policy: &Value, units: u64, budget: u64) -> Outcome<
         .as_array()
         .cloned()
         .unwrap_or_else(|| registered.clone());
+    let default = json!({"contract":"ocr/1","capabilities":["image-input"],"regions":["local"]});
+    let signed = contract.get("recognition");
+    let requirements = policy.get("selection").or(signed).unwrap_or(&default);
     for c in &mut candidates {
-        c["authorized"] = json!(registered.iter().any(|m| {
-            ["provider", "model", "revision", "kind", "capabilities"]
+        let permitted = if matches!(c["kind"].as_str(), Some("ocr_model" | "vision_llm")) {
+            gateway::grant(cfg, r, c).is_ok()
+        } else {
+            registered.iter().any(|m| {
+                [
+                    "provider",
+                    "model",
+                    "revision",
+                    "kind",
+                    "capabilities",
+                    "deployment",
+                ]
                 .iter()
                 .all(|k| m[*k] == c[*k])
-        }));
+            })
+        };
+        c["authorized"] = json!(
+            permitted
+                && signed.is_none_or(|req| {
+                    match select_provider(req, std::slice::from_ref(c), budget, units) {
+                        Ok(_) => true,
+                        Err(e) => e.code == BUSY,
+                    }
+                })
+        );
     }
-    let default = json!({"contract":"ocr/1","capabilities":["image-input"],"regions":["local"]});
-    let requirements = policy.get("selection").unwrap_or(&default);
     let mut decision =
         select_provider(requirements, &candidates, budget, units).map_err(|e| e.code)?;
     // Preserve legacy order when no pool overrides are configured. A policy
     // only narrows the signed engine set; it cannot silently introduce one.
-    if policy.get("selection").is_none() && policy.get("candidates").is_none() {
+    if signed.is_none() && policy.get("selection").is_none() && policy.get("candidates").is_none() {
         decision["engines"] = json!(named);
     } else {
         decision["engines"] = json!([decision["provider"]]);
     }
     let i = decision["index"].as_u64().ok_or("invalid_provider")? as usize;
+    if matches!(
+        candidates[i]["kind"].as_str(),
+        Some("ocr_model" | "vision_llm")
+    ) {
+        decision["connection_digest"] = json!(gateway::grant(cfg, r, &candidates[i])?);
+    }
     decision["capacity"] = candidates[i]["available"].clone();
     Ok(decision)
 }
 
-fn reserve(t: &mut Tx, r: &Value, key: &str, params: &str, units: u64) -> Outcome<Value> {
+fn reserve(
+    cfg: &Value,
+    t: &mut Tx,
+    r: &Value,
+    key: &str,
+    params: &str,
+    units: u64,
+) -> Outcome<Value> {
     live(t, r)?;
     let auth = t.get("meta", AUTH)?;
     let policy = &auth["policy"];
@@ -173,7 +209,8 @@ fn reserve(t: &mut Tx, r: &Value, key: &str, params: &str, units: u64) -> Outcom
     let mut decision = t.get("ocr.binding", key)?;
     if decision.is_null() {
         decision = decide(
-            &r["contract"],
+            cfg,
+            r,
             policy,
             units,
             max.checked_sub(used).ok_or("budget_exceeded")?,
@@ -195,9 +232,11 @@ fn reserve(t: &mut Tx, r: &Value, key: &str, params: &str, units: u64) -> Outcom
         if decision.get("receipt").is_some() {
             return Ok(decision);
         }
+        checked(decision["sent"] != true, "ocr_needs_reconciliation")?;
         // A worker takeover can replay only the originally selected engine.
         let actual = decide(
-            &r["contract"],
+            cfg,
+            r,
             policy,
             units,
             decision["estimated_micros"]
@@ -205,9 +244,15 @@ fn reserve(t: &mut Tx, r: &Value, key: &str, params: &str, units: u64) -> Outcom
                 .ok_or("invalid_price")?,
         )?;
         checked(
-            ["provider", "model", "revision", "engines"]
-                .iter()
-                .all(|k| actual[*k] == decision[*k]),
+            [
+                "provider",
+                "model",
+                "revision",
+                "engines",
+                "connection_digest",
+            ]
+            .iter()
+            .all(|k| actual[*k] == decision[*k]),
             "provider_changed",
         )?;
     }
@@ -273,7 +318,7 @@ fn input_files(c: &Cluster, r: &Value, effect: &Value) -> Outcome<Vec<Value>> {
             .checked_add(expected)
             .filter(|v| *v <= 64 * 1024 * 1024)
             .ok_or("material_limit")?;
-        let bytes = c.objects.get(text(&file, "sha256")?)?;
+        let bytes = c.read_object(text(&file, "sha256")?)?;
         checked(bytes.len() as u64 == expected, "object_corrupt")?;
         file["content_base64"] = json!(STANDARD.encode(bytes));
         result.push(file);
@@ -281,7 +326,12 @@ fn input_files(c: &Cluster, r: &Value, effect: &Value) -> Outcome<Vec<Value>> {
     Ok(result)
 }
 
-fn output(c: &Cluster, r: &Value, effect: &Value) -> Outcome<Value> {
+fn output(
+    c: &Cluster,
+    r: &Value,
+    effect: &Value,
+    pending: &mut Option<object_generation::Stage>,
+) -> Outcome<Value> {
     let mut result = portable(effect, &Value::Null, &[], |_| {
         c.db.write(|t| live(t, r))
             .map_err(|code| devdesk_domain::err(&code, "任务租约失效"))
@@ -292,8 +342,9 @@ fn output(c: &Cluster, r: &Value, effect: &Value) -> Outcome<Value> {
     let bytes = STANDARD
         .decode(data.as_str().ok_or("invalid_output")?)
         .map_err(|_| "invalid_output")?;
-    let digest = c.objects.put(&bytes)?;
-    checked(output["sha256"] == digest, "object_corrupt")?;
+    let stage = c.stage(&bytes)?;
+    let digest = &stage.digest;
+    checked(output["sha256"] == *digest, "object_corrupt")?;
     let id = hash(&(&r["id"], &r["step"], &digest));
     output
         .as_object_mut()
@@ -303,10 +354,16 @@ fn output(c: &Cluster, r: &Value, effect: &Value) -> Outcome<Value> {
     output["file_id"] = json!(id);
     output["purpose"] = json!("result");
     output["project_id"] = r["project_id"].clone();
+    *pending = Some(stage);
     Ok(result)
 }
 
-pub(super) fn perform(c: &Cluster, r: &Value, effect: &Value) -> Outcome<Value> {
+pub(super) fn perform(
+    c: &Cluster,
+    r: &Value,
+    effect: &Value,
+    pending: &mut Option<object_generation::Stage>,
+) -> Outcome<Value> {
     let op = text(effect, "operation")?;
     checked(
         r["contract"]["materials"]
@@ -316,7 +373,7 @@ pub(super) fn perform(c: &Cluster, r: &Value, effect: &Value) -> Outcome<Value> 
         "denied",
     )?;
     if op == "sheet_write" {
-        return output(c, r, effect);
+        return output(c, r, effect, pending);
     }
     checked(op == "recognize", "unsupported_operation")?;
     let key = hash(&(&r["id"], &r["step"]));
@@ -325,12 +382,14 @@ pub(super) fn perform(c: &Cluster, r: &Value, effect: &Value) -> Outcome<Value> 
     let units = pages
         .checked_mul(effect["regions"].as_array().map_or(1, Vec::len) as u64)
         .ok_or("material_limit")?;
-    let mut binding = c.db.write(|t| reserve(t, r, &key, &params, units))?;
+    let mut binding =
+        c.db.write(|t| reserve(&c.cfg, t, r, &key, &params, units))?;
     if let Some(receipt) = binding.get("receipt") {
         return Ok(receipt.clone());
     }
     let run = input_files(c, r, effect).and_then(|files| {
-        portable(effect, &binding["engines"], &files, |timeout| {
+        let profile = gateway::profile(&c.cfg, r, &binding, effect, &files)?;
+        portable(effect, &profile, &files, |timeout| {
             c.db.write(|t| {
                 live(t, r)?;
                 let auth = t.get("meta", AUTH)?;
@@ -340,6 +399,12 @@ pub(super) fn perform(c: &Cluster, r: &Value, effect: &Value) -> Outcome<Value> 
                 )?;
                 let mut quota = t.get("meta", QUOTA)?;
                 checked(quota["slots"][&key]["epoch"] == r["epoch"], "stale")?;
+                if binding["connection_digest"].is_string() {
+                    let mut sent = t.get("ocr.binding", &key)?;
+                    sent["sent"] = json!(true);
+                    sent["state"] = json!("awaiting_receipt");
+                    t.put("ocr.binding", &key, &sent, None)?;
+                }
                 quota["slots"][&key]["in_flight_until"] =
                     json!(t.now + timeout.as_millis() as u64 + 5000);
                 t.put("meta", QUOTA, &quota, None)
@@ -360,10 +425,20 @@ pub(super) fn perform(c: &Cluster, r: &Value, effect: &Value) -> Outcome<Value> 
             .remove(&key);
         t.put("meta", QUOTA, &quota, None)?;
         match run {
-            Err(code) => Ok(Err(code)),
+            Err(code) => {
+                let sent = t.get("ocr.binding", &key)?;
+                Ok(Err(if sent["sent"] == true {
+                    "ocr_needs_reconciliation".into()
+                } else {
+                    code
+                }))
+            }
             Ok(mut receipt) => {
                 if let Err(code) = live(t, r) {
                     return Ok(Err(code));
+                }
+                if binding["connection_digest"].is_string() {
+                    binding["state"] = json!("acknowledged");
                 }
                 receipt["binding"] = binding.clone();
                 binding["receipt"] = receipt.clone();

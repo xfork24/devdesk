@@ -15,6 +15,8 @@ import { ClusterProviders } from "./ClusterProviders";
 type Snapshot = { item: Row; history: Row[]; archive?: Row };
 const states: Record<string, [string, string]> = {
   queued: ["等待调度", "等待执行实例领取"],
+  blocked: ["已暂停", "核对外部操作、事务审批或资源状态后继续"],
+  waiting_agent: ["等待 Agent", "等待业务岗位提交交付物"],
   running: ["执行中", "刷新查看最新进度"],
   waiting_interaction: ["等待答复", "根据待办要求答复后继续"],
   completed: ["已完成", "查看交付文件及结果"],
@@ -32,6 +34,13 @@ const descriptions: Record<string, string> = {
   "request.failed": "执行失败",
   "effect.prepared": "准备执行",
   "effect.deferred": "推迟执行",
+  "request.blocked": "暂停等待核对",
+  "transaction.required": "等待业务操作",
+  "transaction.resolved": "业务操作已核实",
+  "agent.checkpoint": "保存岗位上下文",
+  "agent.yielded": "移交岗位任务",
+  "delivery.accepted": "接纳交付物",
+  "delivery.rejected": "拒绝交付物",
   "transaction.changed": "业务事务变更",
 };
 const connectionErrors: Record<string, string> = {

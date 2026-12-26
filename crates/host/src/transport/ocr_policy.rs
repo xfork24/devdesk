@@ -112,7 +112,7 @@ fn field<'a>(item: &'a Value, key: &str) -> Result<&'a str> {
         .ok_or_else(|| err("invalid_params", format!("OCR 配置需要有效的 {key}")))
 }
 
-fn validate_endpoint(item: &Value) -> Result<bool> {
+pub(crate) fn validate_endpoint(item: &Value) -> Result<bool> {
     let endpoint = url::Url::parse(field(item, "endpoint")?)
         .map_err(|_| err("invalid_params", "OCR 服务地址无效"))?;
     require(

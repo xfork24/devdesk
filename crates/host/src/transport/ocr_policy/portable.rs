@@ -54,7 +54,12 @@ fn recognize(
         inputs.push(json!({"name":name,"content_base64":item["content_base64"],"sha256":digest}));
     }
     let models = on_device_models();
-    let profile = chosen(&json!({"engines":engines}), &models)?;
+    let profile = if engines.is_array() {
+        chosen(&json!({"engines":engines}), &models)?
+    } else {
+        require(engines["id"] == "runtime", "OCR 服务授权无效")?;
+        engines.clone()
+    };
     let context = json!({"selected":profile["id"],"profiles":[profile],"local_models":models});
     let mut request = json!({"operation":"recognize","materials":inputs});
     for key in ["regions", "document"] {
