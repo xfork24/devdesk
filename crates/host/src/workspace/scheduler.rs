@@ -62,10 +62,17 @@ impl Workspace {
         self.background.wake.observed_delay_ms()
     }
     pub fn scheduler_delay(&self) -> std::time::Duration {
-        std::time::Duration::from_millis(if self.background.runnable.load(Ordering::Acquire) {
+        let cap = if self.background.runnable.load(Ordering::Acquire) {
             75
         } else {
             1000
+        };
+        let due = self.background.ready.deadline.load(Ordering::Acquire);
+        std::time::Duration::from_millis(if due == 0 {
+            cap
+        } else {
+            due.saturating_sub(crate::wall_time_ms() as u64)
+                .clamp(1, cap)
         })
     }
     #[cfg(test)]
@@ -260,6 +267,23 @@ impl Workspace {
         drop(maintenance);
         let scan = performance::Span::new("scheduler.project_scan");
         let mut engines = vec![];
+        let mut refresh = Vec::new();
+        let mut drivers = BTreeMap::new();
+        let mut deadline = None::<u64>;
+        let now = crate::wall_time_ms() as u64;
+        let defer = opened.len() > 1;
+        if maintain {
+            self.background.ready.prune()?;
+        }
+        let blocked = if let Some(Ok(packages)) = self.domains.get() {
+            let projects = opened
+                .iter()
+                .filter_map(|e| e.store.project_id())
+                .collect::<Vec<_>>();
+            packages.blocked_scheduler_projects(&projects)?
+        } else {
+            Default::default()
+        };
         let mut running = BTreeMap::new();
         let mut total: usize = 0;
         for engine in opened {
@@ -268,15 +292,35 @@ impl Workspace {
                 break;
             }
             let project = engine.store.project_id().unwrap_or_else(|| "global".into());
-            if let Some(Ok(packages)) = self.domains.get()
-                && !packages.permits_project(&project)?
-            {
+            if blocked.contains(&project) {
                 continue;
             }
-            let hints = match engine.scheduling_hints() {
-                Ok(hints) => {
+            let hints = match self.background.ready.candidates(&project, &engine, defer) {
+                Ok(Some(batch)) => {
                     resolved(Some(&project), "read_scheduling_hints")?;
-                    hints
+                    if let Some(at) = batch.hints.next_wake_ms.filter(|at| *at > now) {
+                        deadline = Some(deadline.map_or(at, |old| old.min(at)));
+                    }
+                    if engine.store.scheduling_generation().is_some() {
+                        drivers.insert(project.clone(), batch.drivers);
+                    }
+                    batch.hints
+                }
+                Ok(None) => {
+                    // Admission cannot assume a dirty project's zero writer
+                    // count survived a concurrent change.
+                    match engine.store.active_conversation_count() {
+                        Ok(n) => {
+                            total = total.saturating_add(n);
+                            running.insert(project.clone(), n);
+                        }
+                        Err(e) => {
+                            report(Some(&project), "read_project_writers", e);
+                            total = usize::MAX;
+                        }
+                    }
+                    refresh.push((project, engine));
+                    continue;
                 }
                 Err(error) => {
                     report(Some(&project), "read_scheduling_hints", error);
@@ -305,7 +349,7 @@ impl Workspace {
                             | devdesk_core::SchedulingStage::Workflows
                     )
                 }) {
-                    match engine.store.scheduling_revision() {
+                    match ready::revision(&engine) {
                         Ok(cursor) => {
                             resolved(Some(&project), "read_event_cursor")?;
                             Some(cursor)
@@ -323,14 +367,16 @@ impl Workspace {
                         .iter()
                         .position(|item| *item == stage)
                         .unwrap();
-                    if !matches!(
-                        stage,
-                        devdesk_core::SchedulingStage::Drivers
-                            | devdesk_core::SchedulingStage::Segments
-                            | devdesk_core::SchedulingStage::Workflows
-                    ) || self
-                        .background
-                        .stage_due(&format!("{project}:stage:{phase}"), cursor.unwrap())?
+                    if (stage == SchedulingStage::Drivers && drivers.contains_key(&project))
+                        || !matches!(
+                            stage,
+                            devdesk_core::SchedulingStage::Drivers
+                                | devdesk_core::SchedulingStage::Segments
+                                | devdesk_core::SchedulingStage::Workflows
+                        )
+                        || self
+                            .background
+                            .stage_due(&format!("{project}:stage:{phase}"), cursor.unwrap())?
                     {
                         stages.push(stage);
                     }
@@ -353,10 +399,20 @@ impl Workspace {
             }
         };
         drop(scan);
-        let _admission = performance::Span::new("scheduler.stage_admission");
         self.background
-            .runnable
-            .store(!engines.is_empty() || global_tools, Ordering::Release);
+            .ready
+            .deadline
+            .store(deadline.unwrap_or_default(), Ordering::Release);
+        // A control worker may have finished while we were checking other
+        // projects. Reap it before admission, preserving writer reservations.
+        if let Err(e) = self.background.collect(true) {
+            report(None, "collect_controls", e);
+        }
+        let _admission = performance::Span::new("scheduler.stage_admission");
+        self.background.runnable.store(
+            !engines.is_empty() || !refresh.is_empty() || global_tools,
+            Ordering::Release,
+        );
         if !should_stop() && global_tools {
             let engine = self.configuration.clone();
             let stopping = self.background.stopped.clone();
@@ -369,6 +425,10 @@ impl Workspace {
                 })?;
         }
         let start = self.scheduler_next.fetch_add(1, Ordering::Relaxed);
+        // Alternate first admission under saturation, including a one-slot Host.
+        if start % 2 == 1 {
+            self.offer_refreshes(&refresh, &should_stop)?;
+        }
         let stages = devdesk_core::SchedulingStage::ALL;
         let stage_start =
             self.background.stage_next.fetch_add(1, Ordering::Relaxed) % (stages.len() + 2);
@@ -446,6 +506,12 @@ impl Workspace {
                 {
                     continue;
                 }
+                if stages.get(phase) == Some(&SchedulingStage::Drivers)
+                    && let Some(page) = drivers.get(project)
+                {
+                    self.offer_driver(project, engine, page, phase)?;
+                    continue;
+                }
                 let key = format!("{project}:stage:{phase}");
                 let engine = engine.clone();
                 let workspace = self.clone();
@@ -489,7 +555,7 @@ impl Workspace {
                             // hint. External polling, stop and native replies
                             // remain runnable without a database event.
                             let before = if observed_idle {
-                                Some(engine.store.scheduling_revision()?)
+                                Some(ready::revision(&engine)?)
                             } else {
                                 None
                             };
@@ -503,7 +569,7 @@ impl Workspace {
                             if result.is_ok()
                                 && let Some(before) = before
                             {
-                                let after = engine.store.scheduling_revision()?;
+                                let after = ready::revision(&engine)?;
                                 workspace
                                     .background
                                     .stage_finished(stage_key, before, after)?;
@@ -518,6 +584,29 @@ impl Workspace {
                             .store(at + 1, Ordering::Relaxed);
                     }
                     reserved += granted;
+                }
+            }
+        }
+        if start.is_multiple_of(2) {
+            self.offer_refreshes(&refresh, &should_stop)?;
+        }
+        // Spare capacity is offered to a second independent root only
+        // after every runnable project and stage has had an opportunity.
+        if !draining && !drivers.is_empty() {
+            for index in 0..engines.len() {
+                if should_stop() {
+                    break;
+                }
+                let (project, engine, ready) = &engines[start.wrapping_add(index) % engines.len()];
+                if ready.contains(&SchedulingStage::Drivers)
+                    && let Some(page) = drivers.get(project)
+                    && page.len() > 1
+                {
+                    let phase = stages
+                        .iter()
+                        .position(|s| *s == SchedulingStage::Drivers)
+                        .unwrap();
+                    self.offer_driver(project, engine, page, phase)?;
                 }
             }
         }

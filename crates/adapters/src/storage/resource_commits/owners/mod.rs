@@ -9,6 +9,7 @@ use std::{
 };
 mod files;
 pub(crate) mod projection;
+pub(crate) mod rollup;
 mod route;
 mod rows;
 use route::Owner;
@@ -67,6 +68,7 @@ pub(crate) struct Owners {
     pub(super) external: bool,
     pub(super) indexed: bool,
     state: Mutex<State>,
+    released_suffix: std::sync::atomic::AtomicBool,
     memo: Mutex<projection::Memo>,
     cache: Mutex<BTreeMap<Owner, ConnectionPool>>,
     wake: Condvar,
@@ -114,6 +116,9 @@ impl Drop for Claim<'_> {
             }
             if let Some(cursor) = self.cursor {
                 // COMMIT response uncertain. Only startup can prove its outcome.
+                if !self.committing {
+                    self.owners.note_suffix(&s, cursor);
+                }
                 s.pending.remove(&cursor);
                 s.bytes = s.bytes.saturating_sub(self.reserved);
                 s.failed |= self.committing;
@@ -172,6 +177,7 @@ impl Owners {
             external: payload_store::enabled(connection)?,
             indexed: source_dependencies::enabled(connection)?,
             state: Default::default(),
+            released_suffix: Default::default(),
             memo: Default::default(),
             cache: Default::default(),
             wake: Condvar::new(),
@@ -258,6 +264,25 @@ impl Owners {
         })
     }
 
+    // Completing or rolling back an earlier reservation can expose a
+    // previously committed workflow.runtime event to a controller, even
+    // when the reservation itself was for an ordinary material edit.
+    fn note_suffix(&self, state: &State, cursor: u64) {
+        use std::ops::Bound::{Excluded, Unbounded};
+        if state
+            .pending
+            .range((Excluded(cursor), Unbounded))
+            .next()
+            .is_some_and(|(_, entry)| entry.is_some())
+        {
+            self.released_suffix
+                .store(true, std::sync::atomic::Ordering::Release);
+        }
+    }
+    pub(crate) fn take_released_suffix(&self) -> bool {
+        self.released_suffix
+            .swap(false, std::sync::atomic::Ordering::AcqRel)
+    }
     pub(crate) fn prefix(&self) -> Result<u64> {
         let s = self.state.lock().map_err(storage)?;
         healthy(&s)?;
@@ -623,6 +648,7 @@ impl Owners {
                     json!({"type":"owner_pending","count":s.pending.len(),"bytes":s.bytes,"age_ms":s.pending.values().flatten().next().map(|e|e.queued.elapsed().as_millis()).unwrap_or(0)})
                 );
             }
+            self.note_suffix(&s, receipt.cursor);
             s.pending.insert(receipt.cursor, Some(entry));
             s.generation = s.generation.wrapping_add(1);
             claim.cursor = None;

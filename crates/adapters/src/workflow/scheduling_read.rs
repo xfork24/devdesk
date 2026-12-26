@@ -81,6 +81,7 @@ pub(super) fn pending(conn: &Connection) -> Result<bool> {
         conn,
         &runtime_queries::utc_clock(),
         &StepFactsMemo::default(),
+        None,
     )
     .map(|stages| !stages.is_empty())
 }
@@ -88,6 +89,7 @@ fn stages(
     conn: &Connection,
     clock: &ExecutionClockAnchor,
     memo: &StepFactsMemo,
+    facts: Option<&str>,
 ) -> Result<Vec<devdesk_core::SchedulingStage>> {
     use devdesk_core::SchedulingStage as S;
     let segments = runtime_queries::segments_pending_sql();
@@ -134,6 +136,13 @@ fn stages(
         (S::Segments, segments.as_str()),
         (S::Drivers, drivers.as_str()),
     ];
+    // Reuse one snapshot. Keep the small stage probes grouped; separately
+    // observe the two graph predicates on the indexed owner layout.
+    let (work, graphs) = work.split_at(if facts.is_some() {
+        work.len() - 2
+    } else {
+        work.len()
+    });
     let sql = format!(
         "SELECT {}",
         work.iter()
@@ -141,25 +150,51 @@ fn stages(
             .collect::<Vec<_>>()
             .join(",")
     );
-    let mut ready = conn
-        .cached_row(&sql, [], |row| {
-            work.iter()
-                .enumerate()
-                .filter_map(|(n, (stage, _))| match row.get::<_, bool>(n) {
-                    Ok(true) => Some(Ok(*stage)),
-                    Ok(false) => None,
-                    Err(e) => Some(Err(e)),
-                })
-                .collect::<rusqlite::Result<Vec<_>>>()
-        })
-        .map_err(storage)?;
-    if !ready.contains(&S::Workflows) && runtime_queries::workflow_observations(conn, clock, memo)?
+    let sql = source_sql(sql, facts.is_some());
+    let stage_scan = performance::Span::new("scheduler.stage_predicates");
+    let mut ready = observed_row(conn, &sql, [], |row| {
+        work.iter()
+            .enumerate()
+            .filter_map(|(n, (stage, _))| match row.get::<_, bool>(n) {
+                Ok(true) => Some(Ok(*stage)),
+                Ok(false) => None,
+                Err(e) => Some(Err(e)),
+            })
+            .collect::<rusqlite::Result<Vec<_>>>()
+    })?;
+    drop(stage_scan);
+    for (stage, predicate) in graphs {
+        let _probe = performance::Span::new(if *stage == S::Drivers {
+            "scheduler.driver_predicate"
+        } else {
+            "scheduler.segment_predicate"
+        });
+        let sql = source_sql(format!("SELECT ({predicate})"), true);
+        if observed_row(conn, &sql, [], |r| r.get::<_, bool>(0))? {
+            ready.push(*stage);
+        }
+    }
+    for stage in &ready {
+        match stage {
+            S::Drivers => performance::record("scheduler.driver_candidate", 0.),
+            S::Segments => performance::record("scheduler.segment_candidate", 0.),
+            _ => {}
+        }
+    }
+    let observations = performance::Span::new("scheduler.workflow_observations");
+    if !ready.contains(&S::Workflows)
+        && match facts {
+            Some(rows) => runtime_queries::observations_from(conn, clock, rows, true)?,
+            None => runtime_queries::workflow_observations(conn, clock, memo)?,
+        }
     {
         ready.push(S::Workflows);
     }
+    drop(observations);
+    let _controllers = performance::Span::new("scheduler.controller_checks");
     if !ready.contains(&S::Controllers)
-        && (runtime_queries::controllers(conn, clock)?
-            || runtime_queries::controller_calls_pending(conn)?)
+        && (runtime_queries::controllers_from(conn, clock, facts.is_some())?
+            || runtime_queries::controller_calls_from(conn, facts.is_some())?)
     {
         ready.push(S::Controllers);
     }
@@ -170,11 +205,30 @@ fn stages(
     Ok(ready)
 }
 pub(super) fn hints_at(
-    conn: &Connection,
+    pool: &connection_pool::ConnectionPool,
     clock: &ExecutionClockAnchor,
     memo: &StepFactsMemo,
 ) -> Result<SchedulingHints> {
     let _span = performance::Span::new("read_model.scheduling_hints");
+    if pool.owners().is_some() {
+        let conn = pool.scoped_read(resource_commits::owners::ReadScope::Scheduling)?;
+        let tx = connection_pool::read_transaction(&conn).map_err(storage)?;
+        if let Some((facts, next)) = compact(&tx, clock.wall_ms)? {
+            let result = hints(&tx, clock, memo, Some(&facts), next)?;
+            tx.commit().map_err(storage)?;
+            return Ok(result);
+        }
+        performance::record("scheduler.full_fallback", 0.);
+    }
+    hints(&*pool.read()?, clock, memo, None, None)
+}
+fn hints(
+    conn: &Connection,
+    clock: &ExecutionClockAnchor,
+    memo: &StepFactsMemo,
+    facts: Option<&str>,
+    next_wake_ms: Option<u64>,
+) -> Result<SchedulingHints> {
     let tx = crate::connection_pool::read_transaction(conn).map_err(storage)?;
     let live = tx
         .query_row(
@@ -184,13 +238,88 @@ pub(super) fn hints_at(
         )
         .map_err(storage)?;
     let running_conversations = running(&tx)?;
-    let stages = stages(&tx, clock, memo)?;
+    let stages = stages(&tx, clock, memo, facts)?;
     tx.commit().map_err(storage)?;
     let pending = !stages.is_empty();
     Ok(SchedulingHints {
+        next_wake_ms,
         stages,
         pending,
         live,
         running_conversations,
     })
+}
+
+// Only fixed internal SQL is qualified. The two structural tables can be
+// shadowed by TEMP views on a reused reader, even after rolling its rows back.
+// Owner step commits never change the control header. Keep steps, events and
+// counters unqualified so they still include the pinned unpublished suffix.
+pub(super) fn source_sql(sql: String, native: bool) -> String {
+    if native {
+        sql.replace("governance_records", "main.governance_records")
+            .replace("workflow_display_headers", "main.workflow_display_headers")
+    } else {
+        sql
+    }
+}
+
+pub(super) fn observed_row<T>(
+    c: &Connection,
+    sql: &str,
+    args: impl rusqlite::Params,
+    read: impl FnOnce(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
+) -> Result<T> {
+    use rusqlite::StatementStatus as S;
+    let mut q = c.prepare_cached(sql).map_err(storage)?;
+    if !performance::trace_active() {
+        return q.query_row(args, read).map_err(storage);
+    }
+    let metrics = [
+        (S::FullscanStep, "scheduler.sql_fullscan_step"),
+        (S::Sort, "scheduler.sql_sort"),
+        (S::AutoIndex, "scheduler.sql_autoindex"),
+        (S::VmStep, "scheduler.sql_vm_step"),
+    ];
+    // A cached statement can have accumulated steps outside this trace.
+    for (status, _) in metrics {
+        q.reset_status(status);
+    }
+    let result = q.query_row(args, read);
+    for (status, name) in metrics {
+        performance::counter(name, q.reset_status(status).max(0) as u64);
+    }
+    result.map_err(storage)
+}
+
+// WORKFLOW_READY reads the raw step array only for these exceptional states.
+// A stopped segment may also refer to a precise past execution. In those
+// cases retry the entire query on a full snapshot, never mix two revisions.
+fn compact(c: &Connection, now: u64) -> Result<Option<(String, Option<u64>)>> {
+    let _selection = performance::Span::new("scheduler.compact_facts");
+    let (rows,unsafe_rows,n):(String,bool,u64)=observed_row(c,"
+        SELECT json_group_object(c.id,json(r.counts->'$.facts')),
+          total(r.instance IS NULL OR r.counts->'$.facts' IS NULL
+             OR h.record->>'$.content_hash' IS NOT c.content_hash
+             OR coalesce(r.counts->>'$.facts.awaiting_call',r.counts->>'$.facts.awaiting') OR r.counts->>'$.facts.failed'
+             OR r.counts->>'$.facts.reconciling')>0,
+          count(*)
+        FROM main.governance_records c
+        LEFT JOIN owner_rollup r ON r.instance=c.id
+        LEFT JOIN main.workflow_display_headers h ON h.instance_id=c.id
+        WHERE c.type='workflow_instance'
+          AND json_extract(c.data,'$.status') IN ('queued','running','failed','needs_reconciliation')",
+        [],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
+    performance::counter("scheduler.active_instances", n);
+    if unsafe_rows || c.cached_row("SELECT EXISTS(SELECT 1 FROM main.governance_records WHERE type='workflow_segment' AND json_extract(data,'$.status')='stopped')",[],|r|r.get::<_,bool>(0)).map_err(storage)?{
+        return Ok(None)
+    }
+    let _due = performance::Span::new("scheduler.next_due");
+    let next:Option<i64>=observed_row(c,"
+      SELECT min(due) FROM (
+        SELECT min(json_extract(counts,'$.deadline')) due FROM owner_rollup WHERE json_extract(counts,'$.deadline') > ?1
+        UNION ALL SELECT min(json_extract(counts,'$.wake')) FROM owner_rollup WHERE json_extract(counts,'$.wake') > ?1
+        UNION ALL SELECT min(json_extract(data,'$.resume_at')) FROM main.governance_records WHERE type='workflow_controller' AND json_extract(data,'$.resume_at') > ?1
+        UNION ALL SELECT min(json_extract(data,'$.wait_deadline')) FROM main.governance_records WHERE type='workflow_controller' AND json_extract(data,'$.wait_deadline') > ?1
+      )",[i64::try_from(now).unwrap_or(i64::MAX)],|r|r.get(0))?;
+    Ok(Some((rows, next.map(|n| n.max(0) as u64))))
 }

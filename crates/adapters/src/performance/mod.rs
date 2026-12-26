@@ -16,6 +16,7 @@ const READ_POOL_BOUNDS_MS: [f64; 15] = [
 
 #[derive(Default)]
 struct Measurements {
+    counters: BTreeMap<&'static str, u64>,
     spans: BTreeMap<&'static str, Measurement>,
     paths: BTreeMap<Vec<&'static str>, Measurement>,
     databases: BTreeMap<(String, &'static str), Measurement>,
@@ -80,7 +81,7 @@ impl Trace {
             json!({"database_path_sha256":database,"stage":stage,"calls":span.calls,"total_ms":span.total_ms})
         }).collect::<Vec<_>>();
         let (transactions, omitted) = transactions::take();
-        json!({"total_ms":self.started.elapsed().as_secs_f64()*1000.0,"spans":measurements.spans,"paths":paths,"paths_omitted":measurements.paths_omitted,"databases":databases,"transactions":transactions,"transactions_omitted":omitted,"read_pool_checkout_histogram":{"bounds_ms":READ_POOL_BOUNDS_MS,"counts":measurements.read_checkout_histogram}})
+        json!({"total_ms":self.started.elapsed().as_secs_f64()*1000.0,"counters":measurements.counters,"spans":measurements.spans,"paths":paths,"paths_omitted":measurements.paths_omitted,"databases":databases,"transactions":transactions,"transactions_omitted":omitted,"read_pool_checkout_histogram":{"bounds_ms":READ_POOL_BOUNDS_MS,"counts":measurements.read_checkout_histogram}})
     }
 }
 impl Drop for Trace {
@@ -188,6 +189,14 @@ impl Drop for Span {
         }
     }
 }
+pub fn counter(name: &'static str, value: u64) {
+    CURRENT.with(|current| {
+        if let Some(m) = current.borrow_mut().as_mut() {
+            *m.counters.entry(name).or_default() += value;
+        }
+    })
+}
+
 pub fn record(name: &'static str, milliseconds: f64) {
     CURRENT.with_borrow_mut(|current| {
         if let Some(current) = current {

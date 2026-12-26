@@ -318,6 +318,7 @@ def main():
         Path(__file__).with_name(name)
         for name in (
             "joint_frontends.py",
+            "scheduling_evidence.py",
             "domain_service_calls.py",
             "workbench_release.py",
             "workflow_runtime.py",

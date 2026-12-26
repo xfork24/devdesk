@@ -31,6 +31,7 @@ import sys as _sys
 _sys.path.insert(0, str(_Path(__file__).resolve().parents[1] / "support"))
 from host_session import session_body
 from joint_exchange import publish, start_remote
+from scheduling_evidence import scheduler_trace
 
 
 def stats(values):
@@ -214,8 +215,45 @@ def checkpoint_after_load(dataset):
     return observations
 
 
+def scheduling_shape(projects, active=None, roots=None, hot=False):
+    if hot and (active is not None or roots is not None):
+        raise ValueError('Do not mix --hot-project with explicit root counts')
+    active = (1 if hot else min(2, projects)) if active is None else active
+    roots = (4 if hot else 2) if roots is None else roots
+    if projects not in (1, 2, 10, 50, 100) or not 1 <= active <= projects or roots not in (1, 2, 4):
+        raise ValueError('Invalid project / active project / root combination')
+    return active, roots
+
+
+def validate_shape(fixture, projects, active, roots):
+    opened = fixture['projects']
+    counts = defaultdict(int)
+    for item in fixture['roots']:
+        counts[item['project_id']] += 1
+    if (len(set(opened)) != projects or len(opened) != projects or
+            counts != {project: roots for project in opened[:active]} or
+            len({item['id'] for item in fixture['roots']}) != active * roots):
+        raise RuntimeError('Fixture does not match requested active projects and independent roots')
+
+
+def supply_gaps(intervals, slots, start_ms, end_ms):
+    # One extra replacement on a busy slot cannot cover a missing sibling.
+    missing = []
+    for slot in range(slots):
+        cursor = start_ms
+        rows = sorted((row for row in intervals if row['slot'] == slot), key=lambda r: r['start_ms'])
+        for row in rows:
+            if cursor < row['start_ms']:
+                missing.append({'slot': slot, 'start_ms': cursor, 'end_ms': row['start_ms']})
+            cursor = max(cursor, row['end_ms'])
+        if cursor < end_ms:
+            missing.append({'slot': slot, 'start_ms': cursor, 'end_ms': end_ms})
+    return missing
+
+
 def pending_root_supply(project_databases, slot_roots, start_ms, end_ms):
     intervals=[];missing=[]
+    slots={(root["project_id"], root["id"]): n for n, group in enumerate(slot_roots) for root in group}
     projects={root['project_id']for roots in slot_roots for root in roots}
     for project in projects:
         roots=[root for group in slot_roots for root in group if root['project_id']==project]
@@ -229,7 +267,7 @@ def pending_root_supply(project_databases, slot_roots, start_ms, end_ms):
                 steps=json.loads(saved[0])['steps']
                 last=connection.execute("SELECT created_at FROM governance_records WHERE type='workflow_decision' AND json_extract(data,'$.operation')='accept' AND json_extract(data,'$.execution_id')=? ORDER BY rowid LIMIT 1",(steps[-1]['id'],)).fetchone()
                 began=max(start_ms,selected[0]);ended=min(end_ms,last[0] if last else end_ms)
-                if began<ended:intervals.append({'project_id':project,'root_id':root['id'],'selected_field_ms':selected[0],'last_step_accept_field_ms':last[0]if last else None,'start_ms':began,'end_ms':ended})
+                if began<ended:intervals.append({'slot':slots[(project,root['id'])],'project_id':project,'root_id':root['id'],'selected_field_ms':selected[0],'last_step_accept_field_ms':last[0]if last else None,'start_ms':began,'end_ms':ended})
     points=defaultdict(int);points[start_ms]=0;points[end_ms]=0
     for row in intervals:points[row['start_ms']]+=1;points[row['end_ms']]-=1
     timeline=sorted(points);count=0;minimum=None;gaps=[]
@@ -238,14 +276,14 @@ def pending_root_supply(project_databases, slot_roots, start_ms, end_ms):
         if following<=at:continue
         minimum=count if minimum is None else min(minimum,count)
         if count<4:gaps.append({'start_ms':at,'end_ms':following,'pending_roots':count})
-    return {'minimum_pending_roots':minimum,'intervals':intervals,'below_four_intervals':gaps,'unobserved_roots':missing,'scope':'Fixed serial benchmark graphs only: driver-select Event.time through last-step accept.created_at, clipped to the offered window. Both are pre-COMMIT fields, not exact readiness timestamps. A pending root alone does not prove execution; completion counters and actual Docker receipts are checked separately.'}
+    return {'target_roots':len(slot_roots),'below_target_intervals':supply_gaps(intervals,len(slot_roots),start_ms,end_ms),'minimum_pending_roots':minimum,'intervals':intervals,'below_four_intervals':gaps,'unobserved_roots':missing,'scope':'Fixed serial benchmark graphs only: driver-select Event.time through last-step accept.created_at, clipped to the offered window. Both are pre-COMMIT fields, not exact readiness timestamps. A pending root alone does not prove execution; completion counters and actual Docker receipts are checked separately.'}
 
 
 def run(args):
     args.output.mkdir(parents=True, exist_ok=False)
     output = args.output.resolve()
     tooling = {}
-    for name in ['joint_frontends.py','joint_browser.mjs','joint_schedule.mjs']:
+    for name in ['joint_frontends.py','scheduling_evidence.py','joint_browser.mjs','joint_schedule.mjs']:
         source=Path(__file__).with_name(name)
         tooling[name]=hashlib.sha256(source.read_bytes()).hexdigest()
         shutil.copy2(source,output/name)
@@ -259,6 +297,9 @@ def run(args):
     environment = {**os.environ, 'DEVDESK_ACTIVE_FRONTEND_DATASET': str(dataset),
                    'DEVDESK_PERFORMANCE_HISTORY_SCALE': str(args.scale), 'DEVDESK_PERFORMANCE_PROJECTS': str(args.projects),
                    'DEVDESK_PERFORMANCE_STEPS': str(args.steps)}
+    environment.pop("DEVDESK_PERFORMANCE_HOT_PROJECT", None)
+    environment.update(DEVDESK_PERFORMANCE_ACTIVE_PROJECTS=str(args.active_projects),
+                       DEVDESK_PERFORMANCE_ROOTS_PER_PROJECT=str(args.roots_per_project))
     if args.exchange:
         args.exchange.mkdir(mode=0o700)
     if args.browser:
@@ -314,6 +355,8 @@ def run(args):
             raise ValueError("Seed reuse only supports private W1 protocol runs")
         seed = args.seed_cache.resolve()
         spec = {"scale": args.scale, "projects": args.projects, "hot": args.hot_project, "steps": args.steps}
+        if (args.active_projects, args.roots_per_project) != scheduling_shape(args.projects, hot=args.hot_project):
+            spec.update(active=args.active_projects, roots=args.roots_per_project)
         if seed.exists():
             if not (seed/'.active-frontends-fixture').is_file() or seed.stat().st_mode & 0o077:
                 raise ValueError('Expected a private W1 fixture')
@@ -364,6 +407,7 @@ def run(args):
                 break
         if not fixture:
             raise RuntimeError('Fixture did not initialize; retained server.log')
+        validate_shape(fixture, args.projects, args.active_projects, args.roots_per_project)
         database_candidates = defaultdict(list)
         for path in dataset.rglob("project.sqlite3"):
             if path.parent.parent.name == "projects":
@@ -447,7 +491,7 @@ def run(args):
             fixture['contexts']=independent
             fixture['frontend_roots']=frontend_roots
             (output/'fixture.json').write_text(json.dumps(fixture,indent=2))
-            (output/'frontend-scope-setup.json').write_text(json.dumps({'seconds':time.monotonic()-setup_started,'write_targets_prepared_offline':prepared_targets,'write_targets_by_project':{project:sum(c['project_id']==project for c in independent)for project in fixture['projects']},'read_targets':frontend_roots,'scope':'Prepared editable contexts before the offered window. Four continuing roots remain on two projects; dormant frozen workflows in other projects are observed without fabricating execution.'},indent=2))
+            (output/'frontend-scope-setup.json').write_text(json.dumps({'seconds':time.monotonic()-setup_started,'write_targets_prepared_offline':prepared_targets,'write_targets_by_project':{project:sum(c['project_id']==project for c in independent)for project in fixture['projects']},'read_targets':frontend_roots,'scope':'Prepared editable contexts before the offered window. Continuing roots follow the requested active subset; dormant frozen workflows in other projects are observed without fabricating execution.'},indent=2))
         completed_by_root = {}
         if args.exchange:
             publish(args.exchange, fixture, args.load_origin)
@@ -806,6 +850,7 @@ def run(args):
         if any(e['counts']['failed'] or e['record']['data']['status'] in ['failed','needs_reconciliation'] for e in after): failures.append({'workflow_failure':after})
         summary={'local_only':True,'formal_p6':False,'workload':'W1 test ports, real HTTP/core/SQLite/scheduler','clients':args.clients,'seconds':args.seconds,'scale':args.scale,'projects':args.projects,'read_rps':args.read_rps,'write_rps':args.write_rps,'scheduled':scheduled_count,'workflow_advances':advances,'failure_count':len(failures),'failures':failures,'host_rss_peak_kib':max((int(s['host_ps'][1]) for s in samples if len(s['host_ps'])>1),default=0),'max_wal_bytes':max((s['max_wal_bytes'] for s in samples),default=0),'identity':{'binary_sha256':hashlib.sha256(binary.read_bytes()).hexdigest(),'dataset':str(dataset)}}
         summary['local_only'] = not bool(args.exchange)
+        summary.update(active_projects=args.active_projects, roots_per_project=args.roots_per_project)
         summary['load_origin'] = args.load_origin
         summary['arrival_mode']='competition_only' if args.pure_competition else 'synchronized_burst' if args.burst_cycles else 'browser_actions' if args.browser else 'open_arrival'
         summary['write_targets_by_project']={project:sum(c['project_id']==project for c in fixture['contexts'][:args.clients])for project in fixture['projects']}
@@ -839,6 +884,10 @@ def run(args):
             (output/'checkpoint-after-load.json').write_text(json.dumps(checkpoints, indent=2))
         timing_start=start_wall_ms
         if args.browser and (output/'browser-window.json').exists():timing_start=json.loads((output/'browser-window.json').read_text())['began']
+        if args.trace:
+            with (output/'server.log').open() as stream:
+                summary['scheduler_trace'] = scheduler_trace(stream, timing_start, timing_start + args.seconds*1000)
+            (output/'scheduler-trace.json').write_text(json.dumps(summary['scheduler_trace'], indent=2))
         dispatches=dispatch_latency(project_databases,timing_start,timing_start+args.seconds*1000)
         (output/'dependency-dispatch.jsonl').write_text(''.join(json.dumps(row)+'\n' for row in dispatches))
         summary['dependency_accept_to_dispatch']=stats([row['ms'] for row in dispatches])
@@ -846,7 +895,7 @@ def run(args):
         supply=pending_root_supply(project_databases,slot_roots,timing_start,timing_start+args.seconds*1000)
         (output/'pending-root-supply.json').write_text(json.dumps(supply,indent=2))
         summary['pending_root_supply']=supply
-        if supply['below_four_intervals'] or supply['unobserved_roots']:
+        if supply['below_target_intervals'] or supply['unobserved_roots']:
             failures.append({'pending_work_supply_not_proven':supply})
             summary['failure_count']=len(failures)
         if args.real_runtime:
@@ -903,7 +952,9 @@ if __name__=='__main__':
     parser.add_argument('--read-rps',type=float,default=100)
     parser.add_argument('--write-rps',type=float,default=10)
     parser.add_argument('--scale',type=int,choices=[0,1,10],default=0)
-    parser.add_argument('--projects',type=int,choices=[2,10],default=2)
+    parser.add_argument('--projects',type=int,choices=[1,2,10,50,100],default=2)
+    parser.add_argument('--active-projects',type=int)
+    parser.add_argument('--roots-per-project',type=int,choices=[1,2,4])
     parser.add_argument('--steps',type=int,default=256,help='Steps of each fixture workflow')
     parser.add_argument('--exchange', type=Path, help='New private shared directory for the independent browser driver')
     parser.add_argument('--load-origin', help='Explicit public HTTPS origin of this isolated test Host')
@@ -922,6 +973,13 @@ if __name__=='__main__':
     parser.add_argument('--host-binary',type=Path)
     parser.add_argument('--test-image')
     args=parser.parse_args()
+    if (args.real_runtime or args.browser) and (args.projects not in (2,10) or args.active_projects is not None or args.roots_per_project is not None):
+        parser.error('Custom scheduler shapes require the W1 protocol fixture')
+    try:
+        args.active_projects, args.roots_per_project = scheduling_shape(
+            args.projects, args.active_projects, args.roots_per_project, args.hot_project)
+    except ValueError as error:
+        parser.error(str(error))
     if bool(args.exchange) != bool(args.load_origin) or (args.exchange and not args.browser):
         parser.error('Use --browser, --exchange and --load-origin together for remote load')
     if args.sse_reconnect and args.seconds<120: parser.error('Reconnect scene needs at least 120 seconds')

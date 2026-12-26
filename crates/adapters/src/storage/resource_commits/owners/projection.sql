@@ -49,3 +49,18 @@ CREATE TABLE owner_retired(kind TEXT NOT NULL,id TEXT NOT NULL,PRIMARY KEY(kind,
 CREATE TRIGGER retire_material AFTER DELETE ON contexts BEGIN
  INSERT OR IGNORE INTO owner_retired VALUES('context',OLD.id);
 END;
+
+-- Only the nearest due signal matters to admission. Absolute times are
+-- advisory; Core rechecks monotonic time and the provider's actual receipt.
+CREATE INDEX owner_next_deadline ON owner_rollup(json_extract(counts,'$.deadline'))
+ WHERE json_extract(counts,'$.deadline') IS NOT NULL;
+CREATE INDEX owner_next_wake ON owner_rollup(json_extract(counts,'$.wake'))
+ WHERE json_extract(counts,'$.wake') IS NOT NULL;
+CREATE TRIGGER remove_rollup AFTER DELETE ON governance_records WHEN OLD.type='workflow_instance' BEGIN
+ DELETE FROM owner_rollup WHERE instance=OLD.id;
+END;
+
+CREATE INDEX owner_controller_resume ON governance_records(json_extract(data,'$.resume_at'))
+ WHERE type='workflow_controller' AND json_extract(data,'$.resume_at') IS NOT NULL;
+CREATE INDEX owner_controller_deadline ON governance_records(json_extract(data,'$.wait_deadline'))
+ WHERE type='workflow_controller' AND json_extract(data,'$.wait_deadline') IS NOT NULL;

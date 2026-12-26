@@ -33,7 +33,9 @@ CREATE TRIGGER count_update AFTER UPDATE ON steps WHEN NOT EXISTS(SELECT 1 FROM 
  ON CONFLICT DO UPDATE SET n=n+1;
 END;
 CREATE INDEX started ON steps(id) WHERE body->>'$.started' IS NOT NULL;
-CREATE INDEX timed ON steps(id) WHERE status IN ('queued','waiting_input','waiting_confirmation','awaiting_acceptance') AND body->>'$.time_budget.next_deadline_at' IS NOT NULL;
+CREATE INDEX awaiting_call ON steps(id) WHERE status='awaiting_acceptance' AND body->>'$.tool_call_id' IS NOT NULL;
 CREATE INDEX output_reference ON steps(id) WHERE status='completed' AND body->>'$.outputs.result' IS NOT NULL;
+CREATE INDEX next_deadline ON steps(json_extract(body,'$.time_budget.next_deadline_at')) WHERE status IN ('queued','waiting_input','waiting_confirmation','awaiting_acceptance') AND json_extract(body,'$.time_budget.next_deadline_at') IS NOT NULL;
+CREATE INDEX next_provider ON steps(json_extract(body,'$.provider_wait.wake_at')) WHERE status='running' AND body->>'$.provider_wait.state'='waiting';
 PRAGMA user_version=2;
 -- The creator inserts identity and commits in the same transaction.

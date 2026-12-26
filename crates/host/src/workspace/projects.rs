@@ -722,7 +722,7 @@ impl Workspace {
             }));
         }
         let e = Arc::new(e);
-        e.store.subscribe_changes(self.background.wake.listener());
+        e.store.subscribe_scheduler(self.background.wake.listener());
         if mode != ProjectOpen::Create {
             require(
                 e.store.project_metadata()?.id == id,

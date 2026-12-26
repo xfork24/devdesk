@@ -195,6 +195,7 @@
 | [src/workspace/rpc_commands.rs](../../../crates/host/src/workspace/rpc_commands.rs) | `dispatch_method`、`dispatch_inner`、`dispatch_inner_as` |
 | [src/workspace/rpc_dispatch.rs](../../../crates/host/src/workspace/rpc_dispatch.rs) | `RequestOrigin`、`context`、`dispatch_http_rpc` |
 | [src/workspace/runtime/background.rs](../../../crates/host/src/workspace/runtime/background.rs) | Bounded scheduler workers. This registry deduplicates coordinator stages; requests and resource commits never acquire it to read or write business data. |
+| [src/workspace/runtime/ready.rs](../../../crates/host/src/workspace/runtime/ready.rs) | Disposable, project-local scheduling hints. Each project has at most one outstanding refresh. No SQL under the queue lock, and no cached admission grants. New engines and writer counts are reconciled directly. |
 | [src/workspace/runtime/runtime_reads.rs](../../../crates/host/src/workspace/runtime/runtime_reads.rs) | Bounded display cache. A cache miss always computes outside the structural mutex; simultaneous readers never queue behind another reader's SQL/decoding. |
 | [src/workspace/runtime/runtime_setup.rs](../../../crates/host/src/workspace/runtime/runtime_setup.rs) | Runtime ports are assembled here; policy and durable receipts are core use cases. |
 | [src/workspace/runtime/workflow_live.rs](../../../crates/host/src/workspace/runtime/workflow_live.rs) | Explicit local integration scene: real Host scheduler, Git, Docker, SQLite and artifacts. No model, credentials, network service or business Feature is used. |

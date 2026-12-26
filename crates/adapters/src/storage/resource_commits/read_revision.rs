@@ -5,6 +5,12 @@ use super::*;
 // the identical projection against a fresh authoritative read.
 pub(super) fn revision_projection(kind: &str) -> Option<fn(Option<&Value>) -> u64> {
     match kind {
+        "workflow_logical_retries" => Some(|value| {
+            value.map_or(0, |facts| {
+                facts["started"].as_u64().unwrap_or(0) * 2
+                    + u64::from(facts["current_started"] == true)
+            })
+        }),
         "extension_op_by_dedup"
         | "extension_resource_by_owner"
         | "extension_operation_identity"
@@ -63,7 +69,14 @@ pub(super) fn snapshot(conn: &Connection, key: &ResourceKey) -> Result<ResourceS
     }
     Ok(ResourceSnapshot {
         resource: key.clone(),
-        revision: if let Some(project) = revision_projection(&key.kind) {
+        revision: if key.kind == "workflow_confirmations" {
+            // value() refuses more than 64 rows rather than truncating.
+            // Commit-time verification can still use the direct count.
+            value
+                .as_ref()
+                .and_then(Value::as_array)
+                .map_or(0, |rows| rows.len() as u64)
+        } else if let Some(project) = revision_projection(&key.kind) {
             project(value.as_ref())
         } else {
             current_revision(conn, key)?
@@ -262,11 +275,6 @@ pub(super) fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u
         return Ok(value(conn, key)?
             .and_then(|v| v["count"].as_u64())
             .unwrap_or(0));
-    }
-    if key.kind == "workflow_logical_retries" {
-        let facts = value(conn, key)?.unwrap_or_default();
-        return Ok(facts["started"].as_u64().unwrap_or(0) * 2
-            + u64::from(facts["current_started"] == true));
     }
     if matches!(
         key.kind.as_str(),

@@ -3,14 +3,14 @@ use devdesk_core::concurrency::{ResourceKey, ResourceVersion};
 use std::sync::{Arc, Weak};
 
 #[derive(Default)]
-pub(super) struct StoreChanges(Mutex<Vec<Weak<dyn Fn() + Send + Sync>>>);
-impl StoreChanges {
+struct Listeners(Mutex<Vec<Weak<dyn Fn() + Send + Sync>>>);
+impl Listeners {
     pub fn subscribe(&self, listener: Weak<dyn Fn() + Send + Sync>) {
         let mut listeners = self.0.lock().unwrap();
         listeners.retain(|value| value.strong_count() > 0);
         listeners.push(listener);
     }
-    pub fn notify(&self) {
+    fn notify(&self) {
         let callbacks: Vec<Arc<dyn Fn() + Send + Sync>> = {
             let mut listeners = self.0.lock().unwrap();
             let callbacks = listeners.iter().filter_map(Weak::upgrade).collect();
@@ -20,6 +20,32 @@ impl StoreChanges {
         for callback in callbacks {
             callback();
         }
+    }
+}
+#[derive(Default)]
+pub(super) struct StoreChanges {
+    readers: Listeners,
+    scheduler: Listeners,
+    generation: std::sync::atomic::AtomicU64,
+}
+impl StoreChanges {
+    pub fn subscribe(&self, listener: Weak<dyn Fn() + Send + Sync>) {
+        self.readers.subscribe(listener);
+    }
+    pub fn subscribe_scheduler(&self, listener: Weak<dyn Fn() + Send + Sync>) {
+        self.scheduler.subscribe(listener);
+    }
+    pub fn generation(&self) -> u64 {
+        self.generation.load(std::sync::atomic::Ordering::Acquire)
+    }
+    pub fn notify(&self) {
+        self.generation
+            .fetch_add(1, std::sync::atomic::Ordering::Release);
+        self.scheduler.notify();
+        self.notify_readers();
+    }
+    pub fn notify_readers(&self) {
+        self.readers.notify();
     }
 }
 pub(super) fn events_after(conn: &Connection, cursor: u64, limit: usize) -> Result<Vec<Event>> {

@@ -577,8 +577,10 @@ pub struct ExecutionWorkspace {
     pub observed_only: bool,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct SchedulingHints {
+    /// Advisory UTC wake, never authorization to fire a deadline.
+    pub next_wake_ms: Option<u64>,
     pub stages: Vec<crate::SchedulingStage>,
     pub pending: bool,
     pub live: bool,

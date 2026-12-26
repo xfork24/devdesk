@@ -52,12 +52,33 @@ impl ResourceCommitStore for SqliteStore {
                 )?;
             }
         }
-        let (receipt, changed) = resource_commits::commit(&self.connection, changes)?;
-        if changed {
+        let outcome = resource_commits::commit(&self.connection, changes);
+        if self
+            .connection
+            .owners()
+            .is_some_and(|owners| owners.take_released_suffix())
+        {
+            self.changes.notify();
+        } else if matches!(outcome, Ok((_, true))) {
             // The persisted catalog clock already identifies invalidation.
             // Runtime/pref commits must keep the immutable source view alive.
-            self.changes.notify();
+            // Plain material edits cannot change any admission predicate.
+            // Controller events, mixed writes and unknown types stay conservative.
+            if self.connection.owners().is_some()
+                && changes.changes.iter().any(|c| c.resource.kind == "context")
+                && changes.changes.iter().all(|c| {
+                    c.resource.kind == "context"
+                        || (c.resource.kind == "event_entry"
+                            && c.value["kind"] == "context.revised")
+                        || (c.resource.kind == "governance" && c.value["type"] == "command_context")
+                })
+            {
+                self.changes.notify_readers();
+            } else {
+                self.changes.notify();
+            }
         }
+        let (receipt, changed) = outcome?;
         Ok(concurrency::CommitOutcome {
             receipt,
             applied: changed,
@@ -75,6 +96,9 @@ impl ResourceCommitStore for SqliteStore {
         stage: &'static str,
     ) -> Box<dyn ports::QueryObservation> {
         performance::observe_native(call_id, stage)
+    }
+    fn scheduling_generation(&self) -> Option<u64> {
+        self.connection.owners().map(|_| self.changes.generation())
     }
     fn scheduling_revision(&self) -> Result<u64> {
         let Some(owners) = self.connection.owners() else {
@@ -101,6 +125,13 @@ impl ResourceCommitStore for SqliteStore {
     }
     fn events_after(&self, cursor: u64, limit: usize) -> Result<Vec<Event>> {
         store_changes::events_after(&*self.connection.tail_read(cursor, limit)?, cursor, limit)
+    }
+    fn subscribe_scheduler(&self, listener: std::sync::Weak<dyn Fn() + Send + Sync>) {
+        if self.connection.owners().is_some() {
+            self.changes.subscribe_scheduler(listener);
+        } else {
+            self.subscribe_changes(listener);
+        }
     }
     fn subscribe_changes(&self, listener: std::sync::Weak<dyn Fn() + Send + Sync>) {
         self.changes.subscribe(listener);

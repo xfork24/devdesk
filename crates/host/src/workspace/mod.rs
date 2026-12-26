@@ -15,6 +15,8 @@ mod integrations;
 mod model_providers;
 #[path = "configuration/permission_resources.rs"]
 mod permission_resources;
+#[path = "runtime/ready.rs"]
+mod ready;
 #[path = "runtime/runtime_reads.rs"]
 mod runtime_reads;
 #[path = "runtime/runtime_setup.rs"]

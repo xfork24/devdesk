@@ -132,9 +132,16 @@ impl<T: Default> RuntimeCursor<T> {
 
 impl Engine {
     pub fn scheduling_hints(&self) -> Result<crate::read_models::SchedulingHints> {
-        let mut hints = self
+        let hints = self
             .store
             .scheduling_hints_at(&crate::environment::execution_clock())?;
+        self.buffered_hints(hints)
+    }
+    /// In-memory replies may wake an otherwise unchanged database.
+    pub fn buffered_hints(
+        &self,
+        mut hints: crate::read_models::SchedulingHints,
+    ) -> Result<crate::read_models::SchedulingHints> {
         if self.has_buffered_provider_polls()? {
             hints.pending = true;
             if !hints.stages.contains(&SchedulingStage::Conversations) {

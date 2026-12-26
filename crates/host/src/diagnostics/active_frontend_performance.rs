@@ -187,7 +187,24 @@ fn active_frontend_server() {
         .ok()
         .map(|v| v.parse().unwrap())
         .unwrap_or(2);
-    assert!([0, 1, 10].contains(&scale) && [2, 10].contains(&project_count));
+    assert!([0, 1, 10].contains(&scale) && [1, 2, 10, 50, 100].contains(&project_count));
+    let count = |key: &str, default: usize| {
+        std::env::var(key)
+            .map(|n| n.parse::<usize>().unwrap())
+            .unwrap_or(default)
+    };
+    let active_projects = count(
+        "DEVDESK_PERFORMANCE_ACTIVE_PROJECTS",
+        if hot_project { 1 } else { project_count.min(2) },
+    );
+    let roots_per_project = count(
+        "DEVDESK_PERFORMANCE_ROOTS_PER_PROJECT",
+        if hot_project { 4 } else { 2 },
+    );
+    assert!(
+        (1..=project_count).contains(&active_projects) && [1, 2, 4].contains(&roots_per_project)
+    );
+    let contexts_per_root = 100usize.div_ceil(active_projects * roots_per_project);
     let step_count: usize = std::env::var("DEVDESK_PERFORMANCE_STEPS")
         .ok()
         .map(|v| v.parse().unwrap())
@@ -254,22 +271,14 @@ fn active_frontend_server() {
             // Two 20-step chains and two spares can drain before the end
             // of a 30s run. Reserve more only in the driven W1 projects.
             let members = if scale == 0 {
-                if hot_project { 4 } else { 2 }
-            } else if !real_runtime && step_count == 20 && project_index < 2 {
-                match (hot_project, project_index) {
-                    (true, 0) => (4 * scale).max(40),
-                    (true, _) => 4 * scale,
-                    (false, _) => (4 * scale).max(20),
-                }
+                roots_per_project
+            } else if !real_runtime && step_count == 20 && project_index < active_projects {
+                (4 * scale).max(10 * roots_per_project)
             } else {
                 4 * scale
             };
             for member in 0..members {
-                let active = if hot_project {
-                    project_index == 0 && member < 4
-                } else {
-                    project_index < 2 && member < 2
-                };
+                let active = project_index < active_projects && member < roots_per_project;
                 let feature = seed_feature_entity(
                     &engine,
                     &project,
@@ -312,14 +321,19 @@ fn active_frontend_server() {
                     roots.push(
                         json!({"project_id":project,"id":run["id"],"feature_id":feature["id"],"write_owner_id":writer["id"]}),
                     );
-                    contexts.extend(seed_contexts(&engine, &project, &writer["id"], 25));
+                    contexts.extend(seed_contexts(
+                        &engine,
+                        &project,
+                        &writer["id"],
+                        contexts_per_root,
+                    ));
                 } else {
                     queued_roots.push(
                         json!({"project_id":project,"id":run["id"],"feature_id":feature["id"]}),
                     );
                 }
             }
-            if project_count == 10 {
+            if project_count > 2 {
                 let writer = seed_feature_entity(
                     &engine,
                     &project,
@@ -327,7 +341,12 @@ fn active_frontend_server() {
                     "Independent D2 load targets",
                     None,
                 );
-                d2_contexts.push(seed_contexts(&engine, &project, &writer["id"], 10));
+                d2_contexts.push(seed_contexts(
+                    &engine,
+                    &project,
+                    &writer["id"],
+                    100 / project_count,
+                ));
             }
             if scale > 0 {
                 history::seed(&engine, &project, scale);
@@ -335,7 +354,7 @@ fn active_frontend_server() {
             projects.push(project);
         }
     }
-    if project_count == 10 && scale > 0 {
+    if project_count > 2 && scale > 0 {
         let discussion = workspace.performance_discussion_fixture().unwrap();
         if !reopen {
             test_runtime::bind_default_permissions(&discussion);
@@ -405,4 +424,109 @@ fn active_frontend_server() {
         task.await.unwrap();
         app.workspace().unwrap().stop_owned_runtime().unwrap();
     });
+}
+
+#[test]
+fn scheduler_completes_two_independent_roots_once_and_drain_defers_both() {
+    let tmp = tempfile::tempdir().unwrap();
+    let workspace = Workspace::open_with_adapters(tmp.path(), test_runtime::adapters()).unwrap();
+    let project = workspace
+        .dispatch(
+            "project.create",
+            json!({"command_id":id(),"payload":{"title":"Control lifecycle"}}),
+        )
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let engine = workspace.project_engine(Some(&project)).unwrap();
+    test_runtime::bind_default_permissions(&engine);
+    let draft = command(
+        &engine,
+        "workflow.create",
+        None,
+        json!({"name":"Two controls","document":{
+        "schema_version":6,"inputs":{"feature":{"delivery_ref":"fixture-delivery-object:1","required":false}},
+        "stages":[{"key":"work","name":"Work"}],
+        "steps":[{"key":"first","name":"First","stage":"work","executor":{"type":"control"}},
+                 {"key":"last","name":"Last","stage":"work","dependencies":["first"],"executor":{"type":"control"}}]}}),
+    );
+    let workflow = command(&engine, "workflow.publish", draft["id"].as_str(), json!({}));
+    let defaults = engine.configuration_defaults(Some(&project)).unwrap();
+    command(
+        &engine,
+        "project.configuration.update",
+        Some(&project),
+        json!({"workflow_ref":workflow["id"],"role_agent_bindings":defaults["role_agent_bindings"],"orchestration":{"mode":"manual"}}),
+    );
+    let mut roots = vec![];
+    let header = |key: &str| {
+        engine
+            .store
+            .read_resources(&[ResourceKey::new("governance", key)])
+            .unwrap()
+            .remove(0)
+            .value
+            .unwrap()
+    };
+    for title in ["Alpha", "Beta"] {
+        let owner = seed_feature_entity(
+            &engine,
+            &project,
+            "performance-fixture",
+            title,
+            Some("Two ordinary control steps"),
+        );
+        let run = start_feature_workflow(
+            &engine,
+            owner["id"].as_str().unwrap(),
+            "performance-fixture",
+        );
+        let id = run["id"].as_str().unwrap();
+        let h = header(id);
+        command(
+            &engine,
+            "workflow.driver.select",
+            Some(id),
+            json!({"mode":"rust","expected_driver_epoch":0,"plan_revision_id":h["data"]["active_plan_revision_id"],"control_version":h["data"]["control_version"]}),
+        );
+        roots.push(id.to_owned());
+    }
+    let drivers = engine.rust_driver_page().unwrap();
+    assert_eq!(drivers.len(), 2);
+    workspace.set_draining(true);
+    workspace.tick_fixture(|| false).unwrap();
+    assert!(
+        roots
+            .iter()
+            .all(|k| header(k)["data"]["steps"][0]["status"] == "queued")
+    );
+    workspace.set_draining(false);
+    for _ in 0..32 {
+        workspace.tick_fixture(|| false).unwrap();
+        if roots
+            .iter()
+            .all(|k| header(k)["data"]["status"] == "completed")
+        {
+            break;
+        }
+    }
+    for k in &roots {
+        let h = header(k);
+        assert_eq!(h["data"]["status"], "completed");
+        assert!(
+            h["data"]["steps"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|step| step["status"] == "completed")
+        );
+    }
+    let cursor = engine.store.event_cursor().unwrap();
+    for id in drivers {
+        engine.drive_rust_candidate(&id).unwrap();
+    }
+    assert_eq!(engine.store.event_cursor().unwrap(), cursor);
+    assert!(engine.rust_driver_page().unwrap().is_empty());
+    workspace.stop_owned_runtime().unwrap();
 }

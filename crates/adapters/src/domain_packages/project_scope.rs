@@ -296,6 +296,51 @@ impl DomainPackages {
     }
 
     /// Returns `true` if `project` is unbound or its bound domain is currently enabled.
+    /// One registry snapshot per scheduling pass. Unbound projects are
+    /// allowed, orphan bindings are not. Never wait on a domain slot while
+    /// holding the registry connection (activation takes the reverse order).
+    pub fn blocked_scheduler_projects(&self, projects: &[String]) -> Result<BTreeSet<String>> {
+        if projects.is_empty() {
+            return Ok(BTreeSet::new());
+        }
+        let _span = crate::performance::Span::new("scheduler.domain_visibility");
+        let keys = serde_json::to_string(projects).map_err(storage)?;
+        let bindings = {
+            let db = self.registry_connection()?;
+            let mut query = db
+                .prepare_cached(
+                    "SELECT d.project,coalesce(p.id,'') FROM json_each(?1) requested
+                 JOIN domain_projects d ON d.project=requested.value
+                 LEFT JOIN domain_package_identities p ON p.digest=d.digest",
+                )
+                .map_err(storage)?;
+            query
+                .query_map([keys], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })
+                .map_err(storage)?
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(storage)?
+        };
+        let mut enabled = BTreeMap::new();
+        let mut blocked = BTreeSet::new();
+        for (project, domain) in bindings {
+            let permitted = match enabled.entry(domain) {
+                std::collections::btree_map::Entry::Occupied(entry) => *entry.get(),
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    let permitted = match self.slot_if_present(entry.key()) {
+                        Some(slot) if !entry.key().is_empty() => self.read_slot(&slot)?.is_some(),
+                        _ => false,
+                    };
+                    *entry.insert(permitted)
+                }
+            };
+            if !permitted {
+                blocked.insert(project);
+            }
+        }
+        Ok(blocked)
+    }
     pub fn permits_project(&self, project: &str) -> Result<bool> {
         let Some(domain) = self.project_domain(project)? else {
             return Ok(true);

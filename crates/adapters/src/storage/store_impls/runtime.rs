@@ -111,7 +111,14 @@ impl RuntimeQueueStore for SqliteStore {
         if matches!(kind, "workflow_instance" | "workflow_controller") {
             return self.runtime_record_page_at(kind, status, after, &runtime_queries::utc_clock());
         }
-        let conn = self.connection.read()?;
+        // Driver selection depends on native control fields only. A step
+        // delta cannot replace a driver or change the header's control state.
+        let native = kind == "workflow_driver" && self.connection.owners().is_some();
+        let conn = if native {
+            self.connection.raw_read()?
+        } else {
+            self.connection.read()?
+        };
         let sql = if kind == "workflow_segment" && status == "stopped" {
             format!(
                 "SELECT c.id FROM main.governance_records c INDEXED BY idx_runtime_work_seek WHERE c.type=?1 AND json_extract(c.data,'$.status')=?2 AND c.id>?3 AND {} ORDER BY c.id LIMIT 17",
@@ -125,6 +132,7 @@ impl RuntimeQueueStore for SqliteStore {
         } else {
             "SELECT id FROM main.governance_records INDEXED BY idx_runtime_work_seek WHERE type=?1 AND json_extract(data,'$.status')=?2 AND id>?3 ORDER BY id LIMIT 17".into()
         };
+        let sql = scheduling_read::source_sql(sql, native);
         let mut q = conn.prepare_cached(&sql).map_err(storage)?;
         let ids = q
             .query_map(rusqlite::params![kind, status, after.unwrap_or("")], |r| {
@@ -251,11 +259,7 @@ impl RuntimeQueueStore for SqliteStore {
         &self,
         clock: &ExecutionClockAnchor,
     ) -> Result<devdesk_core::read_models::SchedulingHints> {
-        scheduling_read::hints_at(
-            &*self.connection.read()?,
-            clock,
-            self.connection.step_facts(),
-        )
+        scheduling_read::hints_at(&self.connection, clock, self.connection.step_facts())
     }
 }
 

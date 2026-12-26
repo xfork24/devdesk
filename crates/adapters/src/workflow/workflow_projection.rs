@@ -141,7 +141,7 @@ pub(super) fn refresh_after_reset(conn: &Connection, id: &str) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn commit(conn: &Connection, prepared: &PreparedChangeSet) -> Result<()> {
+pub(super) fn commit(conn: &Connection, prepared: &PreparedChangeSet, native: bool) -> Result<()> {
     let mut roots = BTreeSet::new();
     for change in &prepared.changes {
         if change.resource.kind == "governance" && change.value["type"] == "workflow_instance" {
@@ -180,7 +180,21 @@ pub(super) fn commit(conn: &Connection, prepared: &PreparedChangeSet) -> Result<
             roots.insert(instance);
         }
     }
+    let indexed = native && !roots.is_empty() && step_facts::indexed(conn)?;
     for id in roots {
+        // A single published step already brought its exact local aggregate.
+        // Native edits invalidate it in the same transaction.
+        if indexed
+            && !conn
+                .cached_row(
+                    "SELECT EXISTS(SELECT 1 FROM main.owner_rollup WHERE instance=?)",
+                    [&id],
+                    |r| r.get::<_, bool>(0),
+                )
+                .map_err(storage)?
+        {
+            resource_commits::owners::rollup::seed(conn, &id)?;
+        }
         conn.execute("UPDATE workflow_display_headers SET record=json_set(record,'$.revision',(SELECT revision FROM governance_records WHERE id=?1)) WHERE instance_id=?1",[id]).map_err(storage)?;
     }
     Ok(())

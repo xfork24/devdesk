@@ -150,6 +150,7 @@
 | [src/storage/resource_commits/owners/projection.rs](../../../crates/adapters/src/storage/resource_commits/owners/projection.rs) | `install`、`apply` |
 | [src/storage/resource_commits/owners/projection.sql](../../../crates/adapters/src/storage/resource_commits/owners/projection.sql) | src/storage/resource_commits/owners/projection.sql |
 | [src/storage/resource_commits/owners/publisher.rs](../../../crates/adapters/src/storage/resource_commits/owners/publisher.rs) | At most one ready item per project. The worker owns no owner lease, waits for no missing reservation, and yields after each small prefix. |
+| [src/storage/resource_commits/owners/rollup.rs](../../../crates/adapters/src/storage/resource_commits/owners/rollup.rs) | One shared reduction for the creation transaction and owner-local changes. Only structural edits expand an instance. Subsequent edits use indexed minima and the stage/status counters maintained by the local transaction. |
 | [src/storage/resource_commits/owners/route.rs](../../../crates/adapters/src/storage/resource_commits/owners/route.rs) | `Owner`、`file`、`route` |
 | [src/storage/resource_commits/owners/rows.rs](../../../crates/adapters/src/storage/resource_commits/owners/rows.rs) | Owner-local rows. Structural commands use the project checkpoint and invalidate a local generation by advancing the native record revision. |
 | [src/storage/resource_commits/owners/schema.sql](../../../crates/adapters/src/storage/resource_commits/owners/schema.sql) | src/storage/resource_commits/owners/schema.sql |

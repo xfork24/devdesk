@@ -439,6 +439,18 @@ fn four_domains_run_concurrently_with_hot_lifecycle_and_zero_global_pollution() 
     assert!(packages.permits_project(&projects["beta"]).unwrap());
     assert!(packages.permits_project(&projects["gamma"]).unwrap());
     assert!(!packages.permits_project(&projects["delta"]).unwrap());
+    let mut requested = projects.values().cloned().collect::<Vec<_>>();
+    requested.push("unbound".into());
+    let hidden = packages.blocked_scheduler_projects(&requested).unwrap();
+    for id in &requested {
+        assert_eq!(hidden.contains(id), !packages.permits_project(id).unwrap());
+    }
+    assert!(
+        packages
+            .blocked_scheduler_projects(&[projects["alpha"].clone()])
+            .unwrap()
+            .is_empty()
+    );
     // alpha & gamma keep their original epochs completely valid!
     assert!(
         workspace

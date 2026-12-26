@@ -214,7 +214,7 @@ pub(super) fn commit_once(
         }
         drop(apply);
         let span = performance::Span::new("resource.workflow_projection");
-        workflow_projection::commit(&transaction, prepared)?;
+        workflow_projection::commit(&transaction, prepared, delivery.is_none())?;
         drop(span);
         if let Some(events) = runtime_events {
             workflow_events::append(&transaction, prepared, events)?;

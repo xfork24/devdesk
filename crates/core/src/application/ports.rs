@@ -905,6 +905,11 @@ pub trait ResourceCommitStore: Send + Sync {
     fn scheduling_revision(&self) -> Result<u64> {
         self.event_cursor()
     }
+    /// Process-local invalidation for a scheduler cache, separate from SSE
+    /// and durable commit cursors. None requires a fresh scan.
+    fn scheduling_generation(&self) -> Option<u64> {
+        None
+    }
     fn event_cursor(&self) -> Result<u64> {
         Ok(self.snapshot()?.events.last().map_or(0, |event| event.id))
     }
@@ -933,6 +938,9 @@ pub trait ResourceCommitStore: Send + Sync {
     }
     /// Weak listeners are invoked after commit and after releasing the store's locks.
     fn subscribe_changes(&self, _listener: std::sync::Weak<dyn Fn() + Send + Sync>) {}
+    fn subscribe_scheduler(&self, listener: std::sync::Weak<dyn Fn() + Send + Sync>) {
+        self.subscribe_changes(listener);
+    }
     /// Offline test fixtures only; production commands use prepared resources.
     #[cfg(feature = "test-fixtures")]
     fn seed_fixture_state(
@@ -1195,6 +1203,7 @@ pub trait RuntimeQueueStore: ResourceCommitStore {
     }
     fn scheduling_hints(&self) -> Result<crate::read_models::SchedulingHints> {
         Ok(crate::read_models::SchedulingHints {
+            next_wake_ms: None,
             stages: crate::SchedulingStage::ALL.to_vec(),
             pending: self.has_pending_work()?,
             live: self

@@ -107,9 +107,11 @@ pub(super) struct Background {
     jobs: Mutex<BTreeMap<String, Job>>,
     pub stopped: Arc<AtomicBool>,
     pub stage_next: AtomicUsize,
+    pub refresh_next: AtomicUsize,
     pub conversation_next: AtomicUsize,
     pub catalog_next: AtomicUsize,
     pub wake: Wake,
+    pub ready: super::ready::Ready,
     pub runnable: AtomicBool,
     maintenance: Mutex<Option<std::time::Instant>>,
     idle_stages: Mutex<BTreeMap<String, (u64, std::time::Instant)>>,
@@ -265,6 +267,11 @@ impl Background {
         Ok(true)
     }
     pub fn poll(&self) -> Result<()> {
+        self.collect(false)
+    }
+    // Conversation reservations must survive until their corresponding
+    // running counts are freshly observed by the next tick.
+    pub fn collect(&self, controls_only: bool) -> Result<()> {
         let finished = {
             let mut jobs = self
                 .jobs
@@ -273,8 +280,9 @@ impl Background {
             let keys = jobs
                 .iter()
                 .filter(|(_, job)| {
-                    job.state.load(Ordering::Acquire) & STAGE_FINISHED != 0
-                        || job.handle.is_finished()
+                    (!controls_only || job.reserved_conversations.is_none())
+                        && (job.state.load(Ordering::Acquire) & STAGE_FINISHED != 0
+                            || job.handle.is_finished())
                 })
                 .map(|(key, _)| key.clone())
                 .collect::<Vec<_>>();
@@ -363,10 +371,24 @@ impl Background {
             }
             return Ok(false);
         }
-        if jobs.len() >= devdesk_adapters::host_tuning::active().background_jobs {
+        let limit = devdesk_adapters::host_tuning::active().background_jobs;
+        if jobs.len() >= limit
+            || (key.ends_with(":refresh")
+                && jobs.keys().filter(|key| key.ends_with(":refresh")).count() >= limit.div_ceil(2))
+            || (key.contains(":driver:")
+                && jobs
+                    .iter()
+                    .filter(|(k, j)| j.project == project && k.contains(":driver:"))
+                    .count()
+                    >= limit.div_ceil(2))
+        {
             return Ok(false);
         }
-        let state = Arc::new(AtomicU8::new(0));
+        let state = Arc::new(AtomicU8::new(if key.ends_with(":refresh") {
+            STAGE_RECHECK
+        } else {
+            0
+        }));
         let completion = StageCompletion {
             state: state.clone(),
             notify: self.wake.listener.clone(),

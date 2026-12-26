@@ -2,6 +2,8 @@
 
 2026-12-26 · 原始评审稿，执行状态见[实施边界](EXECUTION.md)。设计基线为 main 的 `6aede4cb`。承接[写隔离实施边界](../project-write-contention/EXECUTION.md)、[两轮压测复盘](../project-write-contention/PERFORMANCE.md)和[原隔离设计](../project-write-contention/SQLITE-ISOLATION.md)。此文统一安排下一轮工作，保留原计划与报告作为历史依据。
 
+后续 [S0–S5 调度与提交路径](SCHEDULING.md) 记录 v68 工作流推进改动、功能验收和待测项目。
+
 ## 1. 要解决的问题与实施顺序
 
 **目标是让一次普通操作只为它依赖的事实等待。** 工作流 A 写入未完成时，同项目工作流 B、独立材料 C 和其他项目能提交、重放、读回。已确认的写立即可见。打开工作台、查历史、读进度或处理下一次编辑，都不用代替后台把项目库补写一遍。

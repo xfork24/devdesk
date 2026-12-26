@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::BTreeSet;
 
 pub(crate) fn read(pool: &ConnectionPool, keys: &[ResourceKey]) -> Result<Vec<ResourceSnapshot>> {
     require(keys.len() <= 4096, "一次读取的资源过多")?;
@@ -37,18 +38,52 @@ pub(super) fn read_uncached(
     keys: &[ResourceKey],
 ) -> Result<Vec<ResourceSnapshot>> {
     let _span = performance::Span::new("resource.read");
-    if let Some(owners) = pool.owners()
-        && let Some(rows) = owners.workflow(pool, keys)?
-    {
-        return Ok(rows);
-    }
     if let [key] = keys
         && let Some(owners) = pool.owners()
         && let Some(r) = owners.direct(key)?
     {
         return Ok(vec![r]);
     }
-    let conn = if matches!(keys,[k] if matches!(k.kind.as_str(),"workflow_root_decisions"|"workflow_root_event"))
+    // A bundle of exact rows needs only its instance patches, including
+    // preceding unpublished steps, and any matching pending command records.
+    // Confirmation, plan and child records only come from native writes.
+    // Retry accounting also needs the current execution of the named instance.
+    // Other predicates retain the general snapshot.
+    let ids;
+    let conn = if pool.owners().is_some()
+        && !keys.is_empty()
+        && keys.iter().all(|k| {
+            matches!(
+                k.kind.as_str(),
+                "governance"
+                    | "workflow_header"
+                    | "workflow_step"
+                    | "workflow_step_authority"
+                    | "workflow_change_pending"
+                    | "workflow_confirmations"
+                    | "workflow_logical_retries"
+                    | "workflow_driver_root"
+                    | "workflow_children_source"
+                    | "workflow_waiver"
+            )
+        }) {
+        ids = keys
+            .iter()
+            .map(|k| {
+                if k.kind == "workflow_logical_retries" {
+                    let (_, id, _, _): (String, String, String, String) =
+                        serde_json::from_str(&k.id).map_err(storage)?;
+                    Ok(id)
+                } else if matches!(k.kind.as_str(), "workflow_step" | "workflow_step_authority") {
+                    let (id, _): (String, String) = serde_json::from_str(&k.id).map_err(storage)?;
+                    Ok(id)
+                } else {
+                    Ok(k.id.clone())
+                }
+            })
+            .collect::<Result<BTreeSet<_>>>()?;
+        pool.scoped_read(owners::ReadScope::Rows(&ids))?
+    } else if matches!(keys,[k] if matches!(k.kind.as_str(),"workflow_root_decisions"|"workflow_root_event"))
     {
         pool.scoped_read(owners::ReadScope::Decisions)?
     } else if matches!(keys,[key] if matches!(key.kind.as_str(),"context"|"project_live"))

@@ -240,7 +240,7 @@ pub(super) const WORKFLOW_READY: &str = concat!(
    json_extract(f.value,'$.running') AS running,
    json_extract(f.value,'$.reconciling') AS reconciling,
    json_extract(f.value,'$.failed') AS failed,
-   json_extract(f.value,'$.awaiting') AS awaiting,
+   coalesce(json_extract(f.value,'$.awaiting_call'),json_extract(f.value,'$.awaiting')) AS awaiting,
    json_extract(f.value,'$.started') AS started),
  w AS MATERIALIZED (SELECT tally.*, header.data IS NULL AS lagging,
    json_extract(coalesce(header.data,c.data),'$.status') AS status,
@@ -330,8 +330,23 @@ pub(super) const WORKFLOW_READY: &str = concat!(
 ))"
 );
 
-pub(super) fn controllers(conn: &Connection, clock: &ExecutionClockAnchor) -> Result<bool> {
-    conn.cached_row(&format!("SELECT EXISTS(SELECT 1 FROM governance_records c WHERE c.type='workflow_controller' AND ((json_extract(c.data,'$.status')='active' AND {}) OR {CONTROLLER_RECOVERABLE_BUDGET} OR {CONTROLLER_TIMEOUT_RECOVERY_READY} OR {CONTROLLER_RATE_LIMIT_READY} OR {REPLACED_CONTROLLER_READY}))", controller_ready("?1")), [clock.wall_ms], |r|r.get(0)).map_err(storage)
+#[cfg(test)]
+fn controllers(conn: &Connection, clock: &ExecutionClockAnchor) -> Result<bool> {
+    controllers_from(conn, clock, false)
+}
+pub(super) fn controllers_from(
+    conn: &Connection,
+    clock: &ExecutionClockAnchor,
+    native: bool,
+) -> Result<bool> {
+    let sql = crate::scheduling_read::source_sql(
+        format!(
+            "SELECT EXISTS(SELECT 1 FROM governance_records c WHERE c.type='workflow_controller' AND ((json_extract(c.data,'$.status')='active' AND {}) OR {CONTROLLER_RECOVERABLE_BUDGET} OR {CONTROLLER_TIMEOUT_RECOVERY_READY} OR {CONTROLLER_RATE_LIMIT_READY} OR {REPLACED_CONTROLLER_READY}))",
+            controller_ready("?1")
+        ),
+        native,
+    );
+    crate::scheduling_read::observed_row(conn, &sql, [clock.wall_ms], |r| r.get(0))
 }
 
 /// `now` is the SQL parameter with the application clock. A manager held for its provider
@@ -431,7 +446,15 @@ pub(super) fn workflow_observations(
     memo: &StepFactsMemo,
 ) -> Result<bool> {
     let facts = memo.unfinished_records(conn)?;
-    conn.cached_row(&format!("SELECT EXISTS(SELECT 1 FROM json_each(?4) f JOIN governance_records c ON c.id=f.key WHERE c.type='workflow_instance' AND json_extract(c.data,'$.status') IN ('queued','running','failed','needs_reconciliation') AND ({WORKFLOW_READY} OR {WORKFLOW_TIME_READY}))
+    observations_from(conn, clock, &facts, false)
+}
+pub(super) fn observations_from(
+    conn: &Connection,
+    clock: &ExecutionClockAnchor,
+    facts: &str,
+    native: bool,
+) -> Result<bool> {
+    let sql=format!("SELECT EXISTS(SELECT 1 FROM json_each(?4) f JOIN governance_records c ON c.id=f.key WHERE c.type='workflow_instance' AND json_extract(c.data,'$.status') IN ('queued','running','failed','needs_reconciliation') AND ({WORKFLOW_READY} OR {WORKFLOW_TIME_READY}))
         OR EXISTS(SELECT 1 FROM governance_records r
            LEFT JOIN governance_records w ON w.type='workflow_instance'
                 AND w.id=json_extract(r.data,'$.lifecycle.observed_execution_id')
@@ -445,7 +468,19 @@ pub(super) fn workflow_observations(
                OR CASE json_extract(r.data,'$.lifecycle.can_advance')
                   WHEN 1 THEN json_extract(w.data,'$.status') IN ('completed','failed','cancelled')
                   WHEN 0 THEN json_extract(w.data,'$.status') <> 'failed'
-                  END))"), rusqlite::params![clock.wall_ms,clock.process_epoch,clock.monotonic_ms,facts], |r|r.get(0)).map_err(storage)
+                  END))");
+    let sql = crate::scheduling_read::source_sql(sql, native);
+    crate::scheduling_read::observed_row(
+        conn,
+        &sql,
+        rusqlite::params![
+            clock.wall_ms,
+            clock.process_epoch,
+            clock.monotonic_ms,
+            facts
+        ],
+        |r| r.get(0),
+    )
 }
 
 /// The next 17 workflows with `status` that have work, after the id `after`.
@@ -512,17 +547,18 @@ pub(super) fn native_prepared(conn: &Connection, id: &str) -> Result<bool> {
     conn.query_row("SELECT EXISTS(SELECT 1 FROM governance_records WHERE id=?1 AND type='platform_call' AND json_extract(data,'$.status')='prepared' AND json_type(data,'$.request.caller')='object')",[id],|row|row.get(0)).map_err(storage)
 }
 
-pub(super) fn controller_calls_pending(conn: &Connection) -> Result<bool> {
+#[cfg(test)]
+fn controller_calls_pending(conn: &Connection) -> Result<bool> {
+    controller_calls_from(conn, false)
+}
+pub(super) fn controller_calls_from(conn: &Connection, native: bool) -> Result<bool> {
     let _span = performance::Span::new("runtime.pending_read");
-    conn.cached_row(
+    let sql = crate::scheduling_read::source_sql(
         "SELECT EXISTS(SELECT 1 FROM governance_records c
             WHERE c.type='controller_tool_call' AND (json_extract(c.data,'$.status')='prepared'
               OR (json_extract(c.data,'$.status') IN ('succeeded','failed')
-                AND NOT EXISTS(SELECT 1 FROM governance_records r WHERE r.type='controller_tool_reply' AND r.definition_id=c.id))))",
-        [],
-        |row| row.get(0),
-    )
-    .map_err(storage)
+                AND NOT EXISTS(SELECT 1 FROM governance_records r WHERE r.type='controller_tool_reply' AND r.definition_id=c.id))))".into(),native);
+    crate::scheduling_read::observed_row(conn, &sql, [], |row| row.get(0))
 }
 
 #[cfg(test)]

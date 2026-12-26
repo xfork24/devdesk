@@ -5,8 +5,10 @@ use super::*;
 #[derive(Clone, Copy)]
 pub(crate) enum Scope<'a> {
     All,
+    Rows(&'a BTreeSet<String>),
     Tree(&'a str),
     Directory,
+    Scheduling,
     Progress(&'a str),
     Instance(&'a str),
     History,
@@ -43,9 +45,14 @@ impl Owners {
         if pending.is_empty() && events_only {
             return Ok(());
         }
+        let _view = performance::Span::new("owner.view_schema");
         let fast = !events_only
-            && !matches!(scope, Scope::Directory | Scope::Progress(_))
+            && !matches!(
+                scope,
+                Scope::Directory | Scope::Progress(_) | Scope::Scheduling
+            )
             && install_views(c)?;
+        drop(_view);
         c.execute_batch("BEGIN").map_err(storage)?;
         let high = c
             .cached_row("SELECT coalesce(max(id),0) FROM main.events", [], |r| {
@@ -58,7 +65,10 @@ impl Owners {
         } else {
             None
         };
-        let summary = matches!(scope, Scope::Directory | Scope::Progress(_));
+        let summary = matches!(
+            scope,
+            Scope::Directory | Scope::Progress(_) | Scope::Scheduling
+        );
         let tree = if let Scope::Tree(id) = scope {
             Some(c.prepare_cached("SELECT i.id FROM main.governance_records i JOIN main.governance_records r ON r.id=?1 AND r.type='workflow_instance' AND r.owner_project=i.owner_project WHERE i.type='workflow_instance' AND coalesce(i.data->>'$.root_instance_id',i.id)=coalesce(r.data->>'$.root_instance_id',r.id)").map_err(storage)?.query_map([id],|r|r.get::<_,String>(0)).map_err(storage)?.collect::<rusqlite::Result<BTreeSet<_>>>().map_err(storage)?)
         } else {
@@ -70,7 +80,10 @@ impl Owners {
         {
             projection::Patches::new()
         } else {
-            if let Some(tree) = &tree {
+            if let Some(tree) = match scope {
+                Scope::Rows(keys) => Some(keys),
+                _ => tree.as_ref(),
+            } {
                 let mut rows = projection::Patches::new();
                 for id in tree {
                     rows.extend(projection::patches(c, Some(id))?)
@@ -86,6 +99,7 @@ impl Owners {
         }
         c.execute_batch("PRAGMA query_only=OFF").map_err(storage)?;
         let result = (|| {
+            let _overlay = performance::Span::new("owner.view_rows");
             let mut mounted = BTreeSet::new();
             let mut remaining = if let Scope::Tail(_, limit) = scope {
                 limit
@@ -96,7 +110,17 @@ impl Owners {
                 if remaining == 0 {
                     break;
                 }
-                if !matches!(scope, Scope::Witness(_))
+                if let Scope::Rows(ids) = scope
+                    && !matches!(&e.owner,Owner::Workflow(id) if ids.contains(id))
+                    && !e
+                        .request
+                        .changes
+                        .iter()
+                        .any(|v| v.resource.kind == "governance" && ids.contains(&v.resource.id))
+                {
+                    continue;
+                }
+                if !matches!(scope, Scope::Witness(_) | Scope::Rows(_))
                     && (e.cursor() <= prefix || matches!(scope, Scope::History))
                 {
                     mount(c, &mut mounted, "events", "id")?;
@@ -138,7 +162,7 @@ impl Owners {
                     )
                     .map_err(storage)?;
                     if summary {
-                        if matches!(scope, Scope::Progress(_)) {
+                        if matches!(scope, Scope::Progress(_) | Scope::Scheduling) {
                             mount(
                                 c,
                                 &mut mounted,

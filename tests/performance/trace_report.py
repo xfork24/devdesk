@@ -76,7 +76,8 @@ def scheduling(stages: list[tuple[str, dict]]) -> list[str]:
     grouped = defaultdict(list)
     for name, record in stages:
         # "<project id>:stage:8" runs once per project; group it across projects.
-        grouped[PROJECT_ID.sub("project", name)].append(record)
+        group = re.sub(r":driver:.+:(\d+)$", r":driver:root:\1", name)
+        grouped[PROJECT_ID.sub("project", group)].append(record)
     lines = ["== scheduling stages, mean ms per run"]
     for name, records in sorted(grouped.items()):
         total = mean([record["measurement"]["total_ms"] for record in records])

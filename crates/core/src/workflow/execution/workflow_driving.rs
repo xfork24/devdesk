@@ -479,6 +479,50 @@ impl Engine {
         }
         Ok(item)
     }
+    /// Rotation is on the first candidate, not the last page entry. Workers
+    /// that did not obtain a slot get another turn before the page wraps.
+    pub fn rust_driver_page(&self) -> Result<Vec<String>> {
+        let key = "host-rust-drivers".to_owned();
+        let after = self.runtime_callback_cursors.lock().get(&key).cloned();
+        let mut page =
+            self.store
+                .runtime_record_page("workflow_driver", "rust", after.as_deref())?;
+        if page.ids.is_empty() && after.is_some() {
+            page = self
+                .store
+                .runtime_record_page("workflow_driver", "rust", None)?;
+        }
+        if let Some(id) = page.ids.first() {
+            self.runtime_callback_cursors.lock().insert(key, id.clone());
+        }
+        Ok(page.ids)
+    }
+
+    /// The page is a wake-up hint. Load the current driver again on the
+    /// worker, including its epoch, before any attempt to issue a command.
+    pub fn drive_rust_candidate(&self, id: &str) -> Result<()> {
+        let began = std::time::Instant::now();
+        let row = one(self.store.as_ref(), "governance", id)?;
+        if !row
+            .value
+            .as_ref()
+            .is_some_and(|v| v["type"] == "workflow_driver" && v["data"]["mode"] == "rust")
+        {
+            return Ok(());
+        }
+        match self.drive_native_rust_driver(&row, began, true) {
+            Err(e)
+                if matches!(
+                    e.code.as_str(),
+                    "revision_conflict" | "storage_busy" | "blocked" | "change_pending"
+                ) =>
+            {
+                Ok(())
+            }
+            result => result,
+        }
+    }
+
     pub fn drive_rust_workflows(&self) -> Result<()> {
         let began = std::time::Instant::now();
         for (visited, selected) in self
@@ -489,7 +533,7 @@ impl Engine {
             if visited > 0 && began.elapsed() >= std::time::Duration::from_millis(25) {
                 break;
             }
-            match self.drive_native_rust_driver(&selected, began) {
+            match self.drive_native_rust_driver(&selected, began, false) {
                 Err(error)
                     if matches!(
                         error.code.as_str(),
@@ -507,6 +551,7 @@ impl Engine {
         &self,
         selected: &ResourceSnapshot,
         began: std::time::Instant,
+        batch_advisory: bool,
     ) -> Result<()> {
         let mut selected = selected.clone();
         let mut row = restored(self, &selected)?;
@@ -612,7 +657,15 @@ impl Engine {
             self.runtime_callback_cursors
                 .lock()
                 .insert(key.clone(), id.clone());
-            let member = WorkflowHeaderFacts::read(self, &id)?;
+            // Reuse the validated root only before the first action. Later
+            // actions, including the command itself, must read current facts.
+            let loaded;
+            let member = if id == root.record.id && actions == 0 {
+                &root
+            } else {
+                loaded = WorkflowHeaderFacts::read(self, &id)?;
+                &loaded
+            };
             if member.instance.cancel_requested
                 || member.instance.paused
                 || matches!(
@@ -696,13 +749,30 @@ impl Engine {
                 .take(16)
                 .copied()
                 .collect::<Vec<_>>();
+            let advisory = self.store.advisory_read_scope();
             let mut chosen = None;
             for e in selected_steps {
                 self.runtime_callback_cursors
                     .lock()
                     .insert(step_key.clone(), e.id.clone());
+                // The actual step, change fence, approval and retry evidence
+                // are always consulted together by native_step_readiness.
+                // Warm only this decision's bounded advisory scope. If the
+                // cache refuses a row the normal read still runs.
+                if batch_advisory {
+                    let _probe = self.store.observe_query("driver.candidate_facts");
+                    self.store.read_resources(&[
+                        ResourceKey::new("workflow_step", json!([id, e.id]).to_string()),
+                        ResourceKey::new("workflow_change_pending", &id),
+                        ResourceKey::new("workflow_confirmations", &e.id),
+                        ResourceKey::new(
+                            "workflow_logical_retries",
+                            json!([member.instance.project_id, id, e.node_id, e.id]).to_string(),
+                        ),
+                    ])?;
+                }
                 let resources = member.step(self, &e.id)?;
-                let ready = self.native_step_readiness(&member, &resources)?;
+                let ready = self.native_step_readiness(member, &resources)?;
                 if recovery_handoff
                     && row.data["recovery_execution_id"] != e.id
                     && !root.instance.paused
@@ -715,6 +785,7 @@ impl Engine {
                         Some("needs_manager" | "in_flight" | "exhausted" | "external_blocked")
                     ) || ready["source_publication_recovery"]["retry_allowed"] == true)
                 {
+                    drop(advisory);
                     self.handoff_rust_recovery(&selected, &root, &resources, &catalog)?;
                     return Ok(());
                 }
@@ -736,9 +807,10 @@ impl Engine {
                     break;
                 }
             }
-            if chosen.is_none() && permits("complete") && self.native_completion_ready(&member)? {
+            if chosen.is_none() && permits("complete") && self.native_completion_ready(member)? {
                 chosen = Some(("workflow.complete", None));
             }
+            drop(advisory);
             let Some((method, execution)) = chosen else {
                 continue;
             };
