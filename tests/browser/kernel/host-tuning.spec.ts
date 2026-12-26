@@ -10,6 +10,19 @@ test("Host 启动参数独立保存，刷新保留待重启值，旧草稿不能
   const submit = panel.getByRole("button", { name: "保存启动参数" });
   const services = panel.getByLabel("领域服务总并发");
   await expect(panel.getByRole("spinbutton")).toHaveCount(13);
+  const [bounds, first, save] = await Promise.all([
+    panel.boundingBox(),
+    panel.getByLabel("项目读连接").boundingBox(),
+    submit.boundingBox(),
+  ]);
+  expect(first!.x - bounds!.x).toBeGreaterThanOrEqual(16);
+  expect(first!.width).toBeLessThanOrEqual(160);
+  expect(
+    bounds!.x + bounds!.width - save!.x - save!.width,
+  ).toBeGreaterThanOrEqual(16);
+  expect(
+    bounds!.y + bounds!.height - save!.y - save!.height,
+  ).toBeGreaterThanOrEqual(16);
   await expect(submit).toBeDisabled();
   const initial = (await kernel.rpc("query.settings")).result!;
   const original = (initial.host_tuning as { active: Record<string, number> })

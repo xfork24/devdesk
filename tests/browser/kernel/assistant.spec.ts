@@ -27,37 +27,71 @@ test("工作与待办不展示全局助手入口，可在角色讨论打开并�
   expect(catalog.result?.domains).toEqual([]);
 });
 
-test("各共享页面的范围选择框与标签同行并与下方卡片左对齐", async ({ page }) => {
-  for (const [url, label] of [
-    ["/?view=core&tab=actors", "项目范围"],
-    ["/?view=core&tab=workflows", "项目范围"],
-    ["/?view=core", "项目范围"],
-    ["/?view=core&tab=discussion", "讨论范围"],
+test("项目范围与页面标题同行靠右，长项目名在窄屏内收缩", async ({
+  page,
+  kernel,
+}) => {
+  const { result, error } = await kernel.rpc("project.create", {
+    command_id: crypto.randomUUID(),
+    payload: { title: "用于核对窄屏下范围选择框和页面标题对齐的长项目名称" },
+  });
+  expect(error).toBeUndefined();
+  for (const [url, title] of [
+    ["/?view=core&tab=actors", "角色与代理"],
+    ["/?view=core&tab=workflows", "流程与规范"],
+    ["/?view=core", "基础组件"],
+    ["/?view=settings", "设置"],
   ] as const) {
     await page.goto(url);
-    const select = page.getByLabel(label, { exact: true });
-    await expect(select).toBeVisible();
-    const field = select.locator("xpath=ancestor::label[1]");
-    const panel = page.locator("main .panel").first();
-    await expect(panel).toBeVisible();
-    const [fieldBox, selectBox, panelBox] = await Promise.all([
-      field.boundingBox(),
-      select.boundingBox(),
-      panel.boundingBox(),
-    ]);
-    expect(fieldBox && selectBox && panelBox).toBeTruthy();
-    // 标签文本与下拉框处于同一行，且下拉框位于标签右侧。
-    expect(selectBox!.x).toBeGreaterThan(fieldBox!.x + 20);
-    expect(
-      Math.abs(
-        fieldBox!.y +
-          fieldBox!.height / 2 -
-          (selectBox!.y + selectBox!.height / 2),
-      ),
-    ).toBeLessThanOrEqual(4);
-    // 范围选择行左边缘与下方主面板左边缘对齐。
-    expect(Math.abs(fieldBox!.x - panelBox!.x)).toBeLessThanOrEqual(2);
+    const heading = page.getByRole("heading", { name: title, exact: true });
+    const select = page.getByLabel("项目范围", { exact: true });
+    await select.selectOption(String(result!.id));
+    await expect(select).toHaveValue(String(result!.id));
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      const row = heading.locator("..");
+      await expect(row.getByLabel("项目范围", { exact: true })).toBeVisible();
+      const [titleBox, selectBox, fieldBox, right] = await Promise.all([
+        heading.boundingBox(),
+        select.boundingBox(),
+        select.locator("..").boundingBox(),
+        row.evaluate(
+          (el) =>
+            el.getBoundingClientRect().right -
+            parseFloat(getComputedStyle(el).paddingRight),
+        ),
+      ]);
+      expect(fieldBox!.x).toBeGreaterThan(titleBox!.x + titleBox!.width);
+      expect(selectBox!.x).toBeGreaterThan(fieldBox!.x + 20);
+      expect(selectBox!.width).toBeGreaterThan(90);
+      expect(
+        Math.abs(selectBox!.x + selectBox!.width - right),
+      ).toBeLessThanOrEqual(2);
+      for (const box of [titleBox!, fieldBox!])
+        expect(
+          Math.abs(
+            box.y + box.height / 2 - (selectBox!.y + selectBox!.height / 2),
+          ),
+        ).toBeLessThanOrEqual(4);
+    }
   }
+});
+
+test("讨论范围靠左，历史范围靠右，标签和选择框同行", async ({ page }) => {
+  await page.goto("/?view=core&tab=discussion");
+  const discussionSelect = page.getByLabel("讨论范围", { exact: true });
+  const discussionPanel = page.locator("main .panel").first();
+  await expect(discussionPanel).toBeVisible();
+  const [field, select, panel] = await Promise.all([
+    discussionSelect.locator("..").boundingBox(),
+    discussionSelect.boundingBox(),
+    discussionPanel.boundingBox(),
+  ]);
+  expect(select!.x).toBeGreaterThan(field!.x + 20);
+  expect(
+    Math.abs(field!.y + field!.height / 2 - (select!.y + select!.height / 2)),
+  ).toBeLessThanOrEqual(4);
+  expect(Math.abs(field!.x - panel!.x)).toBeLessThanOrEqual(2);
 
   await page.goto("/?view=history");
   const historySelect = page.getByLabel("历史范围", { exact: true });

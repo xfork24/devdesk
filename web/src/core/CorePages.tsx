@@ -197,28 +197,30 @@ function CatalogPages({
     ? { id: project.id, title: project.title }
     : undefined;
   const labels = abbreviations(domains.map(({ id }) => id));
+  const projectPicker = (
+    <div className="actions scope-bar">
+      <ProjectPicker
+        label="项目范围"
+        emptyLabel="全部（不限项目）"
+        value={chosen}
+        projects={projects}
+        domains={domains}
+        loading={loading}
+        error={error}
+        onRetry={retry}
+        onChoose={(next) =>
+          route.push({
+            catalog_project: next?.id ?? null,
+            config_object: null,
+            workflow_id: null,
+            standard_id: null,
+          })
+        }
+      />
+    </div>
+  );
   return (
     <>
-      <header className="page-heading scope-heading">
-        <ProjectPicker
-          label="项目范围"
-          emptyLabel="全部（不限项目）"
-          value={chosen}
-          projects={projects}
-          domains={domains}
-          loading={loading}
-          error={error}
-          onRetry={retry}
-          onChoose={(next) =>
-            route.push({
-              catalog_project: next?.id ?? null,
-              config_object: null,
-              workflow_id: null,
-              standard_id: null,
-            })
-          }
-        />
-      </header>
       {failed.length > 0 && (
         <p role="alert">
           未读取到 {failed.map((f) => labels[f.domain] ?? f.domain).join("、")}{" "}
@@ -235,15 +237,19 @@ function CatalogPages({
         </p>
       )}
       {chosen && !project ? (
-        <p role="status">
-          {loading ? "正在核对项目…" : "当前项目不可用，请重新选择。"}
-        </p>
+        <div className="page-heading scope-heading">
+          <p role="status">
+            {loading ? "正在核对项目…" : "当前项目不可用，请重新选择。"}
+          </p>
+          {projectPicker}
+        </div>
       ) : (
         <ConfigurationScope.Provider value={scope}>
           <CatalogSource.Provider value={source}>
             <div key={`${epochs}:${projectId ?? ""}:${attempt}:${linked}`}>
               {page === "actors" ? (
                 <AgentCatalog
+                  headingActions={projectPicker}
                   request={catalogRequest}
                   project={selected}
                   installations={data.runtime_installations}
@@ -251,6 +257,7 @@ function CatalogPages({
               ) : (
                 <ConfigurationPage
                   group={page === "workflows" ? "processes" : "foundations"}
+                  headingActions={projectPicker}
                   request={catalogRequest}
                   project={selected}
                   installations={data.runtime_installations}
@@ -360,6 +367,46 @@ function CoreConfiguration({
 
   if (error) return <p role="alert">{error}</p>;
   if (!data) return <p role="status">正在读取工作台…</p>;
+  const settingsPicker = scoped && (projects.length > 0 || offset > 0) && (
+    <div className="actions scope-bar">
+      <label className="project-picker">
+        项目范围
+        <ActionSelect
+          value={selected?.id || ""}
+          onChange={(event) => selectProject(event.target.value)}
+        >
+          <option value="">全局</option>
+          {projects.map((project) => (
+            <option key={project.id} value={project.id}>
+              {project.title || project.id}
+            </option>
+          ))}
+        </ActionSelect>
+      </label>
+      {offset > 0 && (
+        <ActionButton
+          type="button"
+          onClick={() => {
+            selectProject("");
+            setOffset(offset - 100);
+          }}
+        >
+          上一页项目
+        </ActionButton>
+      )}
+      {offset + projects.length < directory.value?.total_projects && (
+        <ActionButton
+          type="button"
+          onClick={() => {
+            selectProject("");
+            setOffset(offset + 100);
+          }}
+        >
+          下一页项目
+        </ActionButton>
+      )}
+    </div>
+  );
   return (
     <>
       <RuntimePreparationStatus request={request} />
@@ -372,67 +419,6 @@ function CoreConfiguration({
           {...shared}
         />
       )}
-      {scoped && directory.error && (
-        <p role="alert">
-          {directory.error}{" "}
-          <ActionButton type="button" onClick={directory.retry}>
-            刷新项目
-          </ActionButton>
-        </p>
-      )}
-      {scoped && (projects.length > 0 || offset > 0) && (
-        <div className="actions scope-bar">
-          <label className="project-picker">
-            项目范围
-            <ActionSelect
-              value={selected?.id || ""}
-              onChange={(event) => selectProject(event.target.value)}
-            >
-              <option value="">全局</option>
-              {projects.map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.title || project.id}
-                </option>
-              ))}
-            </ActionSelect>
-          </label>
-          {offset > 0 && (
-            <ActionButton
-              type="button"
-              onClick={() => {
-                selectProject("");
-                setOffset(offset - 100);
-              }}
-            >
-              上一页项目
-            </ActionButton>
-          )}
-          {offset + projects.length < directory.value?.total_projects && (
-            <ActionButton
-              type="button"
-              onClick={() => {
-                selectProject("");
-                setOffset(offset + 100);
-              }}
-            >
-              下一页项目
-            </ActionButton>
-          )}
-        </div>
-      )}
-      {scoped && projectId && !selected && !directory.loading && (
-        <p role="alert">已选项目不可用，请重新选择项目。</p>
-      )}
-      {page === "settings" &&
-        (selected ? (
-          <ProjectImprovement request={request} projectId={selected.id} />
-        ) : (
-          projects.length > 0 && (
-            <p className="muted">
-              在“项目范围”中选择项目后，这里显示该项目的改进事项。
-            </p>
-          )
-        ))}
       {page === "discussion" && (
         <CoreDiscussion
           key={page}
@@ -445,6 +431,31 @@ function CoreConfiguration({
       )}
       {page === "settings" && (
         <WorkbenchSettings
+          headingActions={settingsPicker}
+          projectSection={
+            <>
+              {directory.error && (
+                <p role="alert">
+                  {directory.error}{" "}
+                  <ActionButton type="button" onClick={directory.retry}>
+                    刷新项目
+                  </ActionButton>
+                </p>
+              )}
+              {projectId && !selected && !directory.loading && (
+                <p role="alert">已选项目不可用，请重新选择项目。</p>
+              )}
+              {selected ? (
+                <ProjectImprovement request={request} projectId={selected.id} />
+              ) : (
+                projects.length > 0 && (
+                  <p className="muted">
+                    在“项目范围”中选择项目后，这里显示该项目的改进事项。
+                  </p>
+                )
+              )}
+            </>
+          }
           data={data}
           request={request}
           refresh={refresh}

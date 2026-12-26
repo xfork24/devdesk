@@ -167,11 +167,13 @@ export function AgentCatalog({
   request,
   project,
   installations,
+  headingActions,
   group = "actors",
 }: {
   request: Request;
   project?: Row;
   installations: Row[];
+  headingActions?: ReactNode;
   group?: "actors" | "foundations" | "specifications";
 }) {
   const kinds =
@@ -196,6 +198,7 @@ export function AgentCatalog({
                   : "规范",
             )}
           </h2>
+          {headingActions}
           {domain?.isolated && (
             <ActionButton
               onClick={() =>

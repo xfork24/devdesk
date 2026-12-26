@@ -11,12 +11,16 @@ export function WorkbenchSettings({
   request,
   refresh,
   onShutdown,
+  headingActions,
+  projectSection,
   storageSection,
 }: {
   data: Row;
   request: Request;
   refresh: () => Promise<void>;
   onShutdown?: () => Promise<void>;
+  headingActions?: ReactNode;
+  projectSection?: ReactNode;
   storageSection?: ReactNode;
 }) {
   const guard = data.settings_versions.find(
@@ -25,9 +29,11 @@ export function WorkbenchSettings({
   );
   return (
     <>
-      <header className="page-heading">
+      <header className="page-heading scope-heading">
         <h1>设置</h1>
+        {headingActions}
       </header>
+      {projectSection}
       <section className="panel">
         <div className="panel-heading">
           <h2>数据与运行</h2>
