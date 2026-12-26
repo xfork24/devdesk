@@ -1,4 +1,5 @@
 """Opt-in invocation tests. Start only isolated local resources, never a user dataset."""
+
 import argparse
 import contextlib
 import hashlib
@@ -41,27 +42,94 @@ def infrastructure(root):
     name = "devdesk-" + uuid.uuid4().hex
     secret = secrets.token_hex(24)
     run = subprocess.run
-    run(["docker", "run", "-d", "--rm", "--name", name, "-e", "POSTGRES_PASSWORD",
-         "-p", "127.0.0.1::5432", "postgres:17-alpine"],
-        env={**os.environ, "POSTGRES_PASSWORD": secret}, check=True, capture_output=True)
+    run(
+        [
+            "docker",
+            "run",
+            "-d",
+            "--rm",
+            "--name",
+            name,
+            "-e",
+            "POSTGRES_PASSWORD",
+            "-p",
+            "127.0.0.1::5432",
+            "postgres:17-alpine",
+        ],
+        env={**os.environ, "POSTGRES_PASSWORD": secret},
+        check=True,
+        capture_output=True,
+    )
     try:
-        pg = run(["docker", "port", name, "5432/tcp"], text=True,
-                 check=True, capture_output=True).stdout.strip().split(":")[-1]
-        until(lambda: run(["docker", "exec", name, "pg_isready", "-h", "127.0.0.1",
-                          "-U", "postgres"], capture_output=True).returncode == 0)
+        pg = (
+            run(
+                ["docker", "port", name, "5432/tcp"],
+                text=True,
+                check=True,
+                capture_output=True,
+            )
+            .stdout.strip()
+            .split(":")[-1]
+        )
+        until(
+            lambda: (
+                run(
+                    [
+                        "docker",
+                        "exec",
+                        name,
+                        "pg_isready",
+                        "-h",
+                        "127.0.0.1",
+                        "-U",
+                        "postgres",
+                    ],
+                    capture_output=True,
+                ).returncode
+                == 0
+            )
+        )
         ep = f"127.0.0.1:{port()}"
         bucket = root / "minio" / "runtime"
         bucket.mkdir(parents=True)
         with (root / "storage.log").open("w") as log:
             server = subprocess.Popen(
-                ["minio", "server", str(bucket.parent), "--address", ep,
-                 "--console-address", f"127.0.0.1:{port()}"], stdout=log, stderr=log,
-                env={**os.environ, "MINIO_ROOT_USER": name, "MINIO_ROOT_PASSWORD": secret,
-                     "MINIO_BROWSER": "off"})
+                [
+                    "minio",
+                    "server",
+                    str(bucket.parent),
+                    "--address",
+                    ep,
+                    "--console-address",
+                    f"127.0.0.1:{port()}",
+                ],
+                stdout=log,
+                stderr=log,
+                env={
+                    **os.environ,
+                    "MINIO_ROOT_USER": name,
+                    "MINIO_ROOT_PASSWORD": secret,
+                    "MINIO_BROWSER": "off",
+                },
+            )
             try:
-                until(lambda: urllib.request.urlopen(f"http://{ep}/minio/health/live", timeout=1).status == 200)
-                yield name, dict(database=f"postgresql://postgres:{secret}@127.0.0.1:{pg}/postgres",
-                                 bucket=f"http://{ep}/runtime", access=name, secret=secret)
+                until(
+                    lambda: (
+                        urllib.request.urlopen(
+                            f"http://{ep}/minio/health/live", timeout=1
+                        ).status
+                        == 200
+                    )
+                )
+                yield (
+                    name,
+                    dict(
+                        database=f"postgresql://postgres:{secret}@127.0.0.1:{pg}/postgres",
+                        bucket=f"http://{ep}/runtime",
+                        access=name,
+                        secret=secret,
+                    ),
+                )
             finally:
                 server.terminate()
                 server.wait(timeout=10)
@@ -70,7 +138,18 @@ def infrastructure(root):
 
 
 def baseline(root, name, cfg):
-    cmd = ["docker", "exec", "-i", name, "psql", "-U", "postgres", "-Atq", "-v", "ON_ERROR_STOP=1"]
+    cmd = [
+        "docker",
+        "exec",
+        "-i",
+        name,
+        "psql",
+        "-U",
+        "postgres",
+        "-Atq",
+        "-v",
+        "ON_ERROR_STOP=1",
+    ]
     sql = """CREATE TABLE probe(id int primary key, epoch int, qty int check(qty>=0));
     INSERT INTO probe VALUES(1,1,1);
     BEGIN; UPDATE probe SET qty=0; ROLLBACK;
@@ -83,38 +162,111 @@ def baseline(root, name, cfg):
     config = root / "probe.curl"
     config.touch(mode=0o600)
     config.write_text(f'user = "{cfg["access"]}:{cfg["secret"]}"')
-    curl = ["curl", "-q", "-fsS", "--config", str(config), "--aws-sigv4", "aws:amz:us-east-1:s3"]
-    subprocess.run([*curl, "-X", "PUT", "--data-binary", "@-", path], input=raw, check=True)
+    curl = [
+        "curl",
+        "-q",
+        "-fsS",
+        "--config",
+        str(config),
+        "--aws-sigv4",
+        "aws:amz:us-east-1:s3",
+    ]
+    subprocess.run(
+        [*curl, "-X", "PUT", "--data-binary", "@-", path], input=raw, check=True
+    )
     assert subprocess.check_output([*curl, path]) == raw
     print("R0 PostgreSQL rollback, stale epoch rejection and S3 digest roundtrip OK")
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--topology", choices=["local", "processes", "machines"], required=True)
+    p.add_argument(
+        "--topology", choices=["local", "processes", "machines"], required=True
+    )
     p.add_argument("--suite", required=True)
     p.add_argument("--out", type=Path, required=True)
-    p.add_argument("--host",type=Path,default=ROOT/"target/debug/devdesk-host")
-    p.add_argument("--report",type=Path)
+    p.add_argument("--host", type=Path, default=ROOT / "target/debug/devdesk-host")
+    p.add_argument("--report", type=Path)
     args = p.parse_args()
-    args.out=args.out.resolve()
+    args.out = args.out.resolve()
     args.out.mkdir(parents=True, exist_ok=True)
-    if args.suite=="C":
-        from runtime_pool import Pool
+    if args.suite in ("D", "Q"):
+        from runtime_inspection_cluster import begin, resume, SERVICE
+        from runtime_pool import Pool, stop
+
+        if not args.report:
+            p.error("D requires --report ZIP")
         with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp)
-            with infrastructure(root) as (_,cfg), Pool(root,cfg,args) as pool:
-                pool.cfg["transaction_only"]=True
+            root = Path(tmp)
+            with (
+                infrastructure(root) as (_, cfg),
+                Pool(root, cfg, args, SERVICE) as pool,
+            ):
+                if args.suite == "Q":
+                    from runtime_inspection_cluster import quotas
+
+                    quotas(pool)
+                    return
+                pool.start("control")
+                a = pool.start("runtime")
+                token = pool.tokens["requester"]
+                state = begin(pool.url, token, pool.scope, pool.out)
+                stop(a)
+                pool.start("runtime")
+                pool.start("control")
+                result = resume(pool.url, token, pool.scope, pool.out, state)
+                pool.archive(state["request_id"])
+                print("D: inspection handoff and archive OK", result)
+        return
+    if args.suite == "C":
+        from runtime_pool import Pool
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with infrastructure(root) as (_, cfg), Pool(root, cfg, args) as pool:
+                pool.cfg["transaction_only"] = True
                 pool.path.write_text(json.dumps(pool.cfg))
                 pool.start("control")
-                subprocess.run([sys.executable, "-B", Path(__file__).with_name("runtime_transactions_http.py"),
-                                "--url",pool.url,"--config",pool.path,"--out",args.out],check=True)
+                subprocess.run(
+                    [
+                        sys.executable,
+                        "-B",
+                        Path(__file__).with_name("runtime_transactions_http.py"),
+                        "--url",
+                        pool.url,
+                        "--config",
+                        pool.path,
+                        "--out",
+                        args.out,
+                    ],
+                    check=True,
+                )
         return
-    if args.suite=="B":
-        from runtime_pool import Pool, handoff
+    if args.suite in ("G", "N", "L"):
+        from runtime_pool import Pool
+
         with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp)
-            with infrastructure(root) as (_,cfg), Pool(root,cfg,args) as pool:
+            root = Path(tmp)
+            with infrastructure(root) as (name, cfg), Pool(root, cfg, args) as pool:
+                if args.suite == "G":
+                    from runtime_agent import exercise
+
+                    exercise(pool)
+                elif args.suite == "N":
+                    from runtime_nested import nested
+
+                    nested(pool)
+                elif args.suite == "L":
+                    from runtime_capacity import capacity
+
+                    capacity(pool)
+        return
+    if args.suite == "B":
+        from runtime_pool import Pool, handoff
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with infrastructure(root) as (_, cfg), Pool(root, cfg, args) as pool:
                 handoff(pool)
         return
     if args.suite != "A" or args.topology != "local":
@@ -123,8 +275,15 @@ def main():
         root = Path(tmp)
         with infrastructure(root) as (name, cfg):
             baseline(root, name, cfg)
-    subprocess.run([sys.executable, str(Path(__file__).with_name("runtime_transactions.py")),
-                    "--out", str(args.out / "transactions")], check=True)
+    subprocess.run(
+        [
+            sys.executable,
+            str(Path(__file__).with_name("runtime_transactions.py")),
+            "--out",
+            str(args.out / "transactions"),
+        ],
+        check=True,
+    )
 
 
 if __name__ == "__main__":

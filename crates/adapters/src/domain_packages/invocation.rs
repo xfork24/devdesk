@@ -517,6 +517,9 @@ pub struct ServiceBundle {
 }
 
 impl ServiceBundle {
+    pub fn trusted(&self, keys: &[signature::TrustedKey]) -> bool {
+        self.package.signature_report(keys).status == "trusted"
+    }
     pub fn open(bytes: &[u8], expected: &str, service: &str, version: u64) -> Result<Self> {
         if digest(bytes) != expected {
             return Err(invalid("发布摘要不一致"));
@@ -547,6 +550,59 @@ impl ServiceBundle {
         DomainPackages::run_handler(
             &self.package,
             self.contract["handler"]
+                .as_str()
+                .ok_or_else(|| invalid("服务处理器缺失"))?,
+            input,
+            None,
+            0,
+        )
+    }
+
+    /// Resolve one private, direct dependency in this exact validated package.
+    /// The caller cannot name a handler or another public service.
+    pub fn internal_contract(&self, name: &str, version: u64) -> Result<&Value> {
+        let declared = self.contract["dependencies"]
+            .as_array()
+            .is_some_and(|deps| {
+                deps.iter()
+                    .any(|d| d["service"] == name && d["version"] == version)
+            });
+        if !declared || self.contract["id"] == name {
+            return Err(invalid("未声明的内部服务"));
+        }
+        self.package
+            .manifest
+            .services
+            .iter()
+            .find(|s| {
+                s["internal"] == true
+                    && s["id"] == name
+                    && s["version"] == version
+                    && s["handler"].is_string()
+            })
+            .ok_or_else(|| invalid("未找到已声明的内部处理器"))
+    }
+
+    pub fn advance_internal(&self, child: &Value) -> Result<Value> {
+        let contract = self.internal_contract(
+            child["service"]
+                .as_str()
+                .ok_or_else(|| invalid("缺少内部服务"))?,
+            child["version"]
+                .as_u64()
+                .ok_or_else(|| invalid("缺少内部服务版本"))?,
+        )?;
+        if child["digest"] != self.package.digest
+            || child["contract"] != *contract
+            || child["files"].as_array().is_none_or(|f| !f.is_empty())
+            || child.get("worker_context").is_some()
+        {
+            return Err(invalid("内部调用不属于当前部署"));
+        }
+        let input = devdesk_core::service_runtime::input(child, &Value::Null)?;
+        DomainPackages::run_handler(
+            &self.package,
+            contract["handler"]
                 .as_str()
                 .ok_or_else(|| invalid("服务处理器缺失"))?,
             input,

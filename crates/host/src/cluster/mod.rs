@@ -1,7 +1,11 @@
 //! Opt-in isolated service deployments. One environment / project / service per
 //! endpoint. No development workspace, ambient user session or startup recovery.
+mod agent;
 mod api;
+mod material;
+mod nested;
 mod transactions;
+mod web;
 mod worker;
 use devdesk_adapters::{
     domain_packages::{DomainPackages, ServiceBundle},
@@ -70,6 +74,7 @@ impl Cluster {
             control,
         )?;
         db.write(|t| {
+            material::initialize(t, &cfg, control)?;
             let v = t.get("meta", "deployment")?;
             if v.is_null() && control {
                 t.put("meta", "deployment", &identity, None)

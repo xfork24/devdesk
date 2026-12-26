@@ -34,12 +34,44 @@ fn current(t: &mut Tx, original: &Value) -> Outcome<Value> {
     )?;
     Ok(r)
 }
+// Entity revision, service continuation and receipt share a commit.
+fn entity(t: &mut Tx, r: &Value, e: &Value) -> Outcome<Value> {
+    let rule = &r["contract"]["operations"][text(e, "operation")?];
+    let key = text(e, "key")?;
+    let ty = text(&rule["fixed"], "type_ref")?;
+    let scope = hash(&(&r["service"], ty, key));
+    let old = t.get("entity", &scope)?;
+    let revision = old["revision"].as_u64().unwrap_or(0);
+    match text(rule, "effect")? {
+        "state_get" => Ok(json!({"key":key,"revision":revision,"data":old["data"]})),
+        "state_put" => {
+            if e["expected_revision"] != revision {
+                checked(e["on_conflict"] == "receipt", "revision_conflict")?;
+                return Ok(json!({"key":key,"conflict":true}));
+            }
+            checked(e["data"].is_object(), "invalid_data")?;
+            let revision = revision.checked_add(1).ok_or("revision_exhausted")?;
+            t.put(
+                "entity",
+                &scope,
+                &json!({"revision":revision,"data":e["data"]}),
+                None,
+            )?;
+            Ok(json!({"key":key,"revision":revision}))
+        }
+        _ => Err("unsupported_operation".into()),
+    }
+}
 fn advance(
     c: &Cluster,
     t: &mut Tx,
     r: &mut Value,
     next: &Value,
+    receipt: &Value,
 ) -> Outcome<(&'static str, Option<u64>)> {
+    if nested::active(r) {
+        return nested::settle(c, t, r, next);
+    }
     let effect = &next["effect"];
     let step = r["step"].as_u64().ok_or("invalid_step")?;
     checked(step < 20000, "step_limit")?;
@@ -48,6 +80,20 @@ fn advance(
     r["progress"] = next["progress"].clone();
     let kind = text(effect, "kind")?;
     match kind {
+        "call" | "observe" | "forward" | "adopt" => return nested::apply(c, t, r, effect),
+        "workflow" => {
+            agent::prepare(c, r, effect)?;
+            return Ok(("agent.required", None));
+        }
+        "business" => r["receipt"] = entity(t, r, effect)?,
+        "material" | "file" => {
+            checked(receipt.is_object(), "missing_receipt")?;
+            if let Some(output) = receipt.get("output") {
+                let file = json!({"file_id":text(output,"file_id")?,"kind":"intermediate","reference":output});
+                r["files"].as_array_mut().ok_or("invalid_files")?.push(file);
+            }
+            r["receipt"] = receipt.clone();
+        }
         "continue" => {
             r["receipt"] = Value::Null;
         }
@@ -74,6 +120,7 @@ fn advance(
             return Ok(("interaction.required", None));
         }
         "complete" => {
+            nested::finish(r)?;
             checked(effect.get("publish_key").is_none(), "unsupported_gate")?;
             if let Some(schema) = r["contract"].get("output_schema") {
                 DomainPackages::validate_service(schema, &effect["result"]).map_err(|e| e.code)?;
@@ -93,26 +140,85 @@ fn advance(
     r["until"] = json!(t.now + c.ttl);
     Ok(("request.progress", Some(t.now + c.ttl)))
 }
+fn file(c: &Cluster, r: &Value, e: &Value) -> Outcome<Value> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let name = text(e, "name")?;
+    checked(
+        !name.contains(['/', '\\']) && !name.chars().any(char::is_control),
+        "invalid_filename",
+    )?;
+    let bytes = if let Some(raw) = e["content"].as_str() {
+        raw.as_bytes().to_vec()
+    } else {
+        STANDARD
+            .decode(e["content_base64"].as_str().ok_or("invalid_file")?)
+            .map_err(|_| "invalid_file")?
+    };
+    checked(bytes.len() <= 16 * 1024 * 1024, "file_limit")?;
+    let digest = c.objects.put(&bytes)?;
+    let id = hash(&(&r["id"], &r["step"], &digest));
+    Ok(
+        json!({"file_id":id,"output":{"name":name,"filename":name,"file_id":id,"size":bytes.len(),"sha256":digest,"media_type":e["media_type"],"revision":1}}),
+    )
+}
 fn drive(c: &Cluster, mut r: Value) -> Outcome<()> {
     let bundle = c
         .bundles
         .get(text(&r, "digest")?)
         .ok_or("missing_package")?;
     loop {
-        let next = bundle.advance(&r).map_err(|e| e.code);
+        let mut next = if nested::active(&r) {
+            nested::dispatch(c, bundle, &r)
+        } else if r["intent"].is_object() {
+            Ok(r["intent"].clone())
+        } else {
+            bundle.advance(&r).map_err(|e| e.code)
+        };
+        // Freeze the exact intent before external work. Only the authenticated
+        // material adapter can issue a receipt. Never trust a handler field.
+        let mut receipt = Value::Null;
+        if let Ok(v) = &next {
+            let e = &v["effect"];
+            if !nested::active(&r) && matches!(e["kind"].as_str(), Some("material" | "file")) {
+                if r["intent"].is_null() {
+                    r = c.db.write(|t| {
+                        let mut active = current(t, &r)?;
+                        active["intent"] = v.clone();
+                        let due = active["until"].as_u64();
+                        c.save(t, &mut active, "effect.prepared", due)?;
+                        Ok(active)
+                    })?;
+                }
+                let result = if e["kind"] == "material" {
+                    material::perform(c, &r, e)
+                } else {
+                    file(c, &r, e)
+                };
+                match result {
+                    Ok(value) => receipt = value,
+                    Err(code) => next = Err(code),
+                }
+            }
+        }
         r = c.db.write(|t| {
             let mut active = current(t, &r)?;
             let outcome = next
                 .as_ref()
                 .map_err(Clone::clone)
-                .and_then(|v| advance(c, t, &mut active, v));
+                .and_then(|v| advance(c, t, &mut active, v, &receipt));
             let (event, due) = match outcome {
                 Ok(x) => x,
                 Err(code) => {
-                    if code == "runtime_storage" {
+                    if matches!(code.as_str(), "runtime_storage" | "stale") {
                         return Err(code);
                     }
+                    if matches!(code.as_str(), "ocr_busy" | "object_unavailable") {
+                        active["status"] = json!("queued");
+                        c.save(t, &mut active, "effect.deferred", Some(t.now + 1500))?;
+                        return Ok(active);
+                    }
                     active = r.clone();
+                    nested::cancel(&mut active);
                     active["status"] = json!("failed");
                     active["error"] = json!({"code":code});
                     ("request.failed", None)

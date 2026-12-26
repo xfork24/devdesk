@@ -1,0 +1,97 @@
+.cluster {
+  width: min(960px, 94vw);
+  margin: 4vh auto;
+  overflow-wrap: anywhere;
+}
+.cluster header,
+.cluster-query {
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 1.5rem;
+}
+.cluster header h1 {
+  font-size: 1.55rem;
+  margin: 0;
+}
+.cluster small,
+.cluster time {
+  color: var(--devdesk-text-muted);
+}
+.cluster-login,
+.cluster-query {
+  padding: 1.35rem;
+  background: white;
+  border: 1px solid var(--devdesk-border);
+  border-radius: 12px;
+}
+.cluster-login {
+  display: grid;
+  gap: 1rem;
+  max-width: 32rem;
+  margin: auto;
+}
+.cluster-query {
+  align-items: end;
+}
+.cluster-query label:first-child {
+  flex: 1;
+  min-width: 12rem;
+}
+.cluster-query input[type="number"] {
+  width: 6rem;
+}
+.cluster label {
+  display: block;
+}
+.cluster :is(input:not([type="checkbox"]), textarea, select) {
+  display: block;
+  width: 100%;
+  margin-top: 0.25rem;
+  min-height: 2.35rem;
+  border: 1px solid var(--devdesk-border);
+  border-radius: 6px;
+  padding: 0.4rem 0.6rem;
+  background: white;
+  color: inherit;
+}
+.cluster button {
+  min-height: 2.35rem;
+}
+.cluster pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.88rem;
+}
+.cluster fieldset {
+  border: 1px solid var(--devdesk-border);
+  border-radius: 8px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+  gap: 1rem;
+  padding: 1rem;
+  margin-top: 1rem;
+  min-width: 0;
+}
+.cluster [role="alert"] {
+  color: #ad2d20;
+}
+.cluster-events {
+  list-style: none;
+  padding: 0;
+}
+.cluster-events li {
+  display: flex;
+  gap: 0.5rem 1.5rem;
+  flex-wrap: wrap;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--devdesk-border-soft);
+}
+.cluster-events small {
+  margin-left: auto;
+}
+.cluster-events time {
+  font-variant-numeric: tabular-nums;
+}

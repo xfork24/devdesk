@@ -1,0 +1,375 @@
+//! OCR and spreadsheet effects for an isolated deployment. A project shares
+//! one reservation ledger across workers. Only local, non-billable engines
+//! can run here. Cost units in this pool are an internal compute allowance.
+use super::*;
+use crate::material_processor::ocr_policy::{BUSY, portable, select_provider};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use devdesk_adapters::local_ocr;
+
+const AUTH: &str = "ocr.policy";
+const QUOTA: &str = "ocr.quota";
+
+pub(super) fn initialize(t: &mut Tx, cfg: &Value, control: bool) -> Outcome<()> {
+    let current = t.get("meta", AUTH)?;
+    if current.is_null() && control {
+        let default = json!({"enabled":true,"concurrency":1,"budget_micros":0});
+        let policy = cfg.get("ocr").unwrap_or(&default);
+        validate(policy)?;
+        t.put("meta", AUTH, &json!({"revision":1,"policy":policy}), None)?;
+        t.put(
+            "meta",
+            QUOTA,
+            &json!({"reserved_micros":0,"slots":{}}),
+            None,
+        )?;
+    }
+    Ok(())
+}
+
+fn validate(policy: &Value) -> Outcome<()> {
+    checked(
+        policy.as_object().is_some_and(|o| {
+            o.keys().all(|k| {
+                matches!(
+                    k.as_str(),
+                    "enabled" | "concurrency" | "budget_micros" | "selection" | "candidates"
+                )
+            })
+        }) && policy["enabled"].is_boolean()
+            && policy["concurrency"]
+                .as_u64()
+                .is_some_and(|n| (1..=64).contains(&n))
+            && policy["budget_micros"].is_u64(),
+        "invalid_ocr_policy",
+    )?;
+    if let Some(candidates) = policy.get("candidates") {
+        let items = candidates
+            .as_array()
+            .filter(|items| (1..=4).contains(&items.len()))
+            .ok_or("invalid_ocr_policy")?;
+        for row in items {
+            checked(
+                row["deployment"] == "local"
+                    && row["kind"] == "local_model"
+                    && row.as_object().is_some_and(|fields| {
+                        fields.keys().all(|k| {
+                            matches!(
+                                k.as_str(),
+                                "contract"
+                                    | "capabilities"
+                                    | "deployment"
+                                    | "kind"
+                                    | "provider"
+                                    | "model"
+                                    | "revision"
+                                    | "region"
+                                    | "healthy"
+                                    | "available"
+                                    | "cost_micros"
+                                    | "latency_ms"
+                                    | "quality"
+                            )
+                        })
+                    }),
+                "unsupported_ocr_provider",
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// The control endpoint checks the admin role. Replacement is revision-checked
+/// and never clears existing reservations or lifetime project consumption.
+pub(super) fn admin(t: &mut Tx, method: &str, p: &Value) -> Outcome<Value> {
+    let mut current = t.get("meta", AUTH)?;
+    if method == "service.providers.update" {
+        checked(current["revision"] == p["expected_revision"], "stale")?;
+        validate(&p["policy"])?;
+        let rev = current["revision"]
+            .as_u64()
+            .ok_or("invalid_ocr_policy")?
+            .checked_add(1)
+            .ok_or("revision_limit")?;
+        current = json!({"revision":rev,"policy":p["policy"]});
+        t.put("meta", AUTH, &current, None)?;
+    }
+    let quota = t.get("meta", QUOTA)?;
+    current["reserved_micros"] = quota["reserved_micros"].clone();
+    current["running"] = json!(quota["slots"].as_object().map_or(0, |v| v.len()));
+    if let Some(id) = p.get("request_id") {
+        let mut binding = t.get("ocr.binding", &hash(&(id, &p["step"])))?;
+        if let Some(row) = binding.as_object_mut() {
+            row.remove("receipt");
+        }
+        current["binding"] = binding;
+    }
+    Ok(current)
+}
+
+fn live(t: &mut Tx, r: &Value) -> Outcome<()> {
+    let current = t.get("request", text(r, "id")?)?;
+    checked(
+        current["status"] == "running"
+            && ["epoch", "revision", "node", "step"]
+                .iter()
+                .all(|k| current[*k] == r[*k])
+            && current["until"].as_u64().is_some_and(|until| until > t.now),
+        "stale",
+    )
+}
+
+fn decide(contract: &Value, policy: &Value, units: u64, budget: u64) -> Outcome<Value> {
+    let named = local_ocr::chosen_engines(contract);
+    let offered = devdesk_core::registered_text_recognition();
+    let mut registered: Vec<Value> = Vec::new();
+    for name in &named {
+        if let Some(m) = offered.iter().find(|m| m["extension"] == *name) {
+            registered.push(json!({"kind":"local_model","provider":name,"model":m["model"],
+                "revision":name.rsplit_once('/').map(|v|v.1),"contract":"ocr/1","capabilities":m["capabilities"],
+                "deployment":"local","region":"local","healthy":true,"available":64,"cost_micros":0,"latency_ms":0}));
+        } else if matches!(*name, "tesseract" | "apple_vision") {
+            registered.push(json!({"kind":name,"provider":name,"model":name,"revision":"1",
+                "contract":"ocr/1","capabilities":["image-input"],"deployment":"local","region":"local",
+                "healthy":true,"available":64,"cost_micros":0,"latency_ms":0}));
+        }
+    }
+    let mut candidates = policy["candidates"]
+        .as_array()
+        .cloned()
+        .unwrap_or_else(|| registered.clone());
+    for c in &mut candidates {
+        c["authorized"] = json!(registered.iter().any(|m| {
+            ["provider", "model", "revision", "kind", "capabilities"]
+                .iter()
+                .all(|k| m[*k] == c[*k])
+        }));
+    }
+    let default = json!({"contract":"ocr/1","capabilities":["image-input"],"regions":["local"]});
+    let requirements = policy.get("selection").unwrap_or(&default);
+    let mut decision =
+        select_provider(requirements, &candidates, budget, units).map_err(|e| e.code)?;
+    // Preserve legacy order when no pool overrides are configured. A policy
+    // only narrows the signed engine set; it cannot silently introduce one.
+    if policy.get("selection").is_none() && policy.get("candidates").is_none() {
+        decision["engines"] = json!(named);
+    } else {
+        decision["engines"] = json!([decision["provider"]]);
+    }
+    let i = decision["index"].as_u64().ok_or("invalid_provider")? as usize;
+    decision["capacity"] = candidates[i]["available"].clone();
+    Ok(decision)
+}
+
+fn reserve(t: &mut Tx, r: &Value, key: &str, params: &str, units: u64) -> Outcome<Value> {
+    live(t, r)?;
+    let auth = t.get("meta", AUTH)?;
+    let policy = &auth["policy"];
+    checked(policy["enabled"] == true, "ocr_revoked")?;
+    let mut quota = t.get("meta", QUOTA)?;
+    let max = policy["budget_micros"]
+        .as_u64()
+        .ok_or("invalid_ocr_policy")?;
+    let used = quota["reserved_micros"].as_u64().ok_or("invalid_quota")?;
+    let mut decision = t.get("ocr.binding", key)?;
+    if decision.is_null() {
+        decision = decide(
+            &r["contract"],
+            policy,
+            units,
+            max.checked_sub(used).ok_or("budget_exceeded")?,
+        )?;
+        decision["params_digest"] = json!(params);
+        decision["revision_id"] = auth["revision"].clone();
+        let price = decision["estimated_micros"]
+            .as_u64()
+            .ok_or("invalid_price")?;
+        quota["reserved_micros"] = json!(
+            used.checked_add(price)
+                .filter(|v| *v <= max)
+                .ok_or("budget_exceeded")?
+        );
+        t.put("ocr.binding", key, &decision, None)?;
+    } else {
+        checked(decision["params_digest"] == params, "idempotency_conflict")?;
+        checked(decision["revision_id"] == auth["revision"], "ocr_revoked")?;
+        if decision.get("receipt").is_some() {
+            return Ok(decision);
+        }
+        // A worker takeover can replay only the originally selected engine.
+        let actual = decide(
+            &r["contract"],
+            policy,
+            units,
+            decision["estimated_micros"]
+                .as_u64()
+                .ok_or("invalid_price")?,
+        )?;
+        checked(
+            ["provider", "model", "revision", "engines"]
+                .iter()
+                .all(|k| actual[*k] == decision[*k]),
+            "provider_changed",
+        )?;
+    }
+    let slots = quota["slots"].as_object_mut().ok_or("invalid_quota")?;
+    let mut stale = Vec::new();
+    for (owner, slot) in slots.iter() {
+        // An expired lease cannot recall a running SDK subprocess. Reserve
+        // its capacity up to the bounded batch deadline unless the owner
+        // has explicitly reported completion.
+        if slot["in_flight_until"].as_u64().is_some_and(|v| v > t.now) {
+            continue;
+        }
+        let request = t.get("request", text(slot, "request_id")?)?;
+        if request["status"] != "running"
+            || request["epoch"] != slot["epoch"]
+            || request["until"].as_u64().is_none_or(|n| n <= t.now)
+        {
+            stale.push(owner.clone());
+        }
+    }
+    for owner in stale {
+        slots.remove(&owner);
+    }
+    let active = slots
+        .values()
+        .filter(|v| v["provider"] == decision["provider"])
+        .count() as u64;
+    checked(
+        !slots.contains_key(key)
+            && active < decision["capacity"].as_u64().ok_or("invalid_quota")?
+            && (slots.len() as u64) < policy["concurrency"].as_u64().ok_or("invalid_quota")?,
+        BUSY,
+    )?;
+    slots.insert(
+        key.into(),
+        json!({"request_id":r["id"],"epoch":r["epoch"],"provider":decision["provider"]}),
+    );
+    t.put("meta", QUOTA, &quota, None)?;
+    Ok(decision)
+}
+
+fn input_files(c: &Cluster, r: &Value, effect: &Value) -> Outcome<Vec<Value>> {
+    let files = r["files"].as_array().ok_or("invalid_files")?;
+    let ids = effect["materials"]
+        .as_array()
+        .filter(|ids| !ids.is_empty() && ids.len() <= files.len())
+        .ok_or("invalid_files")?;
+    let mut result = Vec::new();
+    let mut size = 0u64;
+    let mut unique = std::collections::BTreeSet::new();
+    for id in ids {
+        checked(
+            unique.insert(id.as_str().ok_or("invalid_file")?),
+            "invalid_file",
+        )?;
+        let f = files
+            .iter()
+            .find(|f| f["kind"] == "input" && f["file_id"] == *id)
+            .ok_or("denied")?;
+        let mut file = kernel::exposed(f);
+        let expected = file["size"].as_u64().ok_or("invalid_file")?;
+        size = size
+            .checked_add(expected)
+            .filter(|v| *v <= 64 * 1024 * 1024)
+            .ok_or("material_limit")?;
+        let bytes = c.objects.get(text(&file, "sha256")?)?;
+        checked(bytes.len() as u64 == expected, "object_corrupt")?;
+        file["content_base64"] = json!(STANDARD.encode(bytes));
+        result.push(file);
+    }
+    Ok(result)
+}
+
+fn output(c: &Cluster, r: &Value, effect: &Value) -> Outcome<Value> {
+    let mut result = portable(effect, &Value::Null, &[], |_| {
+        c.db.write(|t| live(t, r))
+            .map_err(|code| devdesk_domain::err(&code, "任务租约失效"))
+    })
+    .map_err(|e| e.code)?;
+    let output = &mut result["output"];
+    let data = output["content_base64"].take();
+    let bytes = STANDARD
+        .decode(data.as_str().ok_or("invalid_output")?)
+        .map_err(|_| "invalid_output")?;
+    let digest = c.objects.put(&bytes)?;
+    checked(output["sha256"] == digest, "object_corrupt")?;
+    let id = hash(&(&r["id"], &r["step"], &digest));
+    output
+        .as_object_mut()
+        .ok_or("invalid_output")?
+        .remove("content_base64");
+    output["material_id"] = json!(id);
+    output["file_id"] = json!(id);
+    output["purpose"] = json!("result");
+    output["project_id"] = r["project_id"].clone();
+    Ok(result)
+}
+
+pub(super) fn perform(c: &Cluster, r: &Value, effect: &Value) -> Outcome<Value> {
+    let op = text(effect, "operation")?;
+    checked(
+        r["contract"]["materials"]
+            .as_array()
+            .is_some_and(|ops| ops.iter().any(|k| k == op))
+            && effect.get("ocr").is_none(),
+        "denied",
+    )?;
+    if op == "sheet_write" {
+        return output(c, r, effect);
+    }
+    checked(op == "recognize", "unsupported_operation")?;
+    let key = hash(&(&r["id"], &r["step"]));
+    let params = hash(&(&r["digest"], &r["files"], effect));
+    let pages = effect["materials"].as_array().ok_or("invalid_files")?.len() as u64;
+    let units = pages
+        .checked_mul(effect["regions"].as_array().map_or(1, Vec::len) as u64)
+        .ok_or("material_limit")?;
+    let mut binding = c.db.write(|t| reserve(t, r, &key, &params, units))?;
+    if let Some(receipt) = binding.get("receipt") {
+        return Ok(receipt.clone());
+    }
+    let run = input_files(c, r, effect).and_then(|files| {
+        portable(effect, &binding["engines"], &files, |timeout| {
+            c.db.write(|t| {
+                live(t, r)?;
+                let auth = t.get("meta", AUTH)?;
+                checked(
+                    auth["revision"] == binding["revision_id"] && auth["policy"]["enabled"] == true,
+                    "ocr_revoked",
+                )?;
+                let mut quota = t.get("meta", QUOTA)?;
+                checked(quota["slots"][&key]["epoch"] == r["epoch"], "stale")?;
+                quota["slots"][&key]["in_flight_until"] =
+                    json!(t.now + timeout.as_millis() as u64 + 5000);
+                t.put("meta", QUOTA, &quota, None)
+            })
+            .map_err(|code| devdesk_domain::err(&code, "OCR 绑定或租约已失效"))
+        })
+        .map_err(|e| e.code)
+    });
+    // A stale worker may neither free its successor's slot nor save a result.
+    // Always release this attempt's slot on a known failure. The original
+    // debit remains bound to the logical effect, including on replay.
+    c.db.write(|t| {
+        let mut quota = t.get("meta", QUOTA)?;
+        checked(quota["slots"][&key]["epoch"] == r["epoch"], "stale")?;
+        quota["slots"]
+            .as_object_mut()
+            .ok_or("invalid_quota")?
+            .remove(&key);
+        t.put("meta", QUOTA, &quota, None)?;
+        match run {
+            Err(code) => Ok(Err(code)),
+            Ok(mut receipt) => {
+                if let Err(code) = live(t, r) {
+                    return Ok(Err(code));
+                }
+                receipt["binding"] = binding.clone();
+                binding["receipt"] = receipt.clone();
+                t.put("ocr.binding", &key, &binding, None)?;
+                Ok(Ok(receipt))
+            }
+        }
+    })?
+}

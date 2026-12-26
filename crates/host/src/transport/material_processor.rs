@@ -957,7 +957,7 @@ fn process_from(
                 ocr_policy::INTENTS,
                 &key,
                 Some(0),
-                &json!({"digest":digest,"ocr":params["ocr"],"project":project,"images":refs.len(),"regions":params["regions"].as_array().map_or(1,Vec::len)}),
+                &json!({"digest":digest,"ocr":params["ocr"],"project":project,"binding":context.as_ref().and_then(|ctx|ctx.get("binding")),"images":refs.len(),"regions":params["regions"].as_array().map_or(1,Vec::len)}),
             )
             .map_err(|e| {
                 if e.retryable_conflict() {
@@ -974,6 +974,14 @@ fn process_from(
     // input cannot have produced a project artifact. Do not extend this
     // classification past seal_material or to an unknown storage failure.
     let call = |input: Value| {
+        // Each SDK batch can disclose another set of crops. Recheck before
+        // dispatch. A later revocation cannot retract already-sent batches.
+        if metered {
+            ocr_policy::validate_revision(project, &params["ocr"]).map_err(|_| {
+                err(DEPENDENCY_UNAVAILABLE, "OCR 授权已变更，本批次未派发")
+                    .with_context("material.process", json!({"sent":false}))
+            })?;
+        }
         serve(
             engine,
             project,
@@ -1023,6 +1031,9 @@ fn process_from(
                 params["document"].get("rect").is_none()
                     && params["document"].get("quad").is_none()
             );
+        }
+        if let Some(binding) = context.as_ref().and_then(|ctx| ctx.get("binding")) {
+            record["binding"] = binding.clone();
         }
         if let Some(selector) = params.get("ocr") {
             record["ocr"] = selector.clone();

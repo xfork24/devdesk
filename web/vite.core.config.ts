@@ -77,6 +77,7 @@ export default defineConfig({
       preserveEntrySignatures: "exports-only",
       input: {
         app: resolve("src/core/index.html"),
+        cluster: resolve("src/core/cluster.html"),
         "domain-sandbox": resolve("src/core/sandbox-entry.tsx"),
         "devdesk-ui": resolve("src/sdk/domain-sdk.ts"),
         "devdesk-kit": resolve("src/kit/kit-main.ts"),

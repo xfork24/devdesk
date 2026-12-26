@@ -13,6 +13,8 @@ pub(super) async fn serve(c: Arc<Cluster>, port: u16) -> Outcome<()> {
         .map_err(|_| "bind_failed")?;
     let app = Router::new()
         .route("/health", get(health))
+        .route("/cluster.html", get(web::index))
+        .route("/assets/{file}", get(web::asset))
         .route("/rpc", post(handle))
         .route("/transactions/openapi.json", get(transaction_schema))
         .route("/transactions/{request}", post(transaction))
@@ -139,6 +141,13 @@ impl Cluster {
                 .all(|k| p[*k] == self.cfg[*k]),
             "denied",
         )?;
+        if matches!(method, "service.providers" | "service.providers.update") {
+            checked(role == "admin", "denied")?;
+            return self.db.write(|t| material::admin(t, method, p));
+        }
+        if method.starts_with("service.agent.") {
+            return agent::handle(self, a, method, p);
+        }
         if method == "service.upload" {
             checked(role == "requester", "denied")?;
             let name = text(p, "name")?;
@@ -174,7 +183,15 @@ impl Cluster {
             checked(!r.is_null() && (owned || role=="admin" || reviewer || (role=="reviewer" && method=="service.respond")),"denied")?;
             match method {
                 "service.get"=>return Ok(view(&r)),
-                "service.events"=>return Ok(json!(t.history(id,p["cursor"].as_i64().unwrap_or(0),false)?)),
+                "service.events"=>{
+                    let mut page=t.history(id,p["cursor"].as_i64().unwrap_or(0),false)?;
+                    if role!="admin"{
+                        for event in &mut page {
+                            if let Some(item)=event.as_object_mut(){for field in ["node","epoch","step"]{item.remove(field);}}
+                        }
+                    }
+                    return Ok(json!(page))
+                },
                 "service.archive" if role=="admin"=>{
                     let entry=t.get("archive",id)?;
                     return Ok(if entry.is_null(){json!({"pending":true})}else{entry})
@@ -199,6 +216,7 @@ impl Cluster {
                     self.save(t,&mut r,"request.cancelling",None)?;
                 } else if !terminal(&r){
                     r["status"]=json!("cancelled");
+                    nested::cancel(&mut r);
                     r["interaction"]=Value::Null;
                     self.save(t,&mut r,"request.cancelled",None)?;
                 }
@@ -208,6 +226,7 @@ impl Cluster {
                     q["actions"].as_array().is_some_and(|actions|actions.contains(&p["action"])),"stale")?;
                 DomainPackages::validate_service(&q["schema"],&p["answer"]).map_err(|e|e.code)?;
                 r["receipt"]=json!({"action":p["action"],"answer":p["answer"],"role":role,"interaction_id":p["interaction_id"]});
+                nested::respond(&mut r)?;
                 r["interaction"]=Value::Null;
                 r["status"]=json!("queued");
                 self.save(t,&mut r,"interaction.resolved",Some(t.now))?;
@@ -216,7 +235,10 @@ impl Cluster {
             t.put("command",&key,&json!({"signature":sig,"result":result}),None)?;
             Ok(result)
         })?;
-        if matches!(method, "service.download" | "service.archive") && out["sha256"].is_string() {
+        if matches!(method, "service.download" | "service.archive")
+            && out["sha256"].is_string()
+            && p["metadata_only"] != true
+        {
             out["content_base64"] =
                 json!(STANDARD.encode(self.objects.get(text(&out, "sha256")?)?));
         }

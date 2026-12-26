@@ -2,6 +2,12 @@
 //! is a profile id pinned to the current revision. Neither an endpoint nor an
 //! API key can be selected by a plugin, uploaded document or Agent.
 use super::*;
+#[path = "ocr_policy/portable.rs"]
+mod portable;
+pub(crate) use portable::portable;
+#[path = "ocr_policy/selection.rs"]
+mod selection;
+pub(crate) use selection::select_provider;
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Mutex,
@@ -219,8 +225,7 @@ fn prepare(
         .as_u64()
         .filter(|v| (1..=engines.len() as u64).contains(v))
         .ok_or_else(|| err("invalid_params", "需要指定 OCR 最大尝试次数"))?;
-    let threshold = profile["min_confidence"].as_f64().unwrap_or(0.);
-    require((0.0..=1.0).contains(&threshold), "OCR 置信度下限无效")?;
+    let mut config = profile_metadata(profile, budget)?;
     let mut safe = vec![];
     for item in engines.iter().take(max as usize) {
         let kind = field(item, "kind")?;
@@ -258,9 +263,16 @@ fn prepare(
         }
         safe.push(config);
     }
+    config["engines"] = json!(safe);
+    Ok(config)
+}
+
+fn profile_metadata(profile: &Value, budget: u64) -> Result<Value> {
+    let threshold = profile["min_confidence"].as_f64().unwrap_or(0.);
+    require((0.0..=1.0).contains(&threshold), "OCR 置信度下限无效")?;
     Ok(
         json!({"id":field(profile,"id")?,"label":field(profile,"label")?,
-        "engines":safe,"budget_micros":budget,"min_confidence":threshold,
+        "budget_micros":budget,"min_confidence":threshold,
         "review_missing_confidence":profile["review_missing_confidence"]==true}),
     )
 }
@@ -307,6 +319,17 @@ pub(super) fn validate_revision(project: &str, selector: &Value) -> Result<()> {
     )
 }
 
+fn on_device_models() -> Vec<Value> {
+    devdesk_core::registered_text_recognition()
+        .into_iter()
+        .filter(|model| {
+            model["endpoint"]
+                .as_str()
+                .is_some_and(|e| devdesk_adapters::local_ocr::loopback_endpoint(e).is_ok())
+        })
+        .collect::<Vec<_>>()
+}
+
 pub(super) fn resolve(
     engine: &Engine,
     project: &str,
@@ -339,14 +362,7 @@ pub(super) fn resolve(
     // `ocr.lighton/1`). A service names the ones it wants; the `local` chain tries
     // them first, and each also offers a profile of its own id. Loopback only, so
     // crops never leave the machine.
-    let local_models = devdesk_core::registered_text_recognition()
-        .into_iter()
-        .filter(|model| {
-            model["endpoint"]
-                .as_str()
-                .is_some_and(|e| devdesk_adapters::local_ocr::loopback_endpoint(e).is_ok())
-        })
-        .collect::<Vec<_>>();
+    let local_models = on_device_models();
     let mut profiles = vec![];
     let mut names = BTreeSet::from(["local", "apple_vision", "tesseract"]);
     for id in devdesk_adapters::local_ocr::profile_ids(&local_models) {
@@ -366,7 +382,7 @@ pub(super) fn resolve(
             {
                 continue;
             }
-            match prepare(engine,profile,refs,params,selected.is_some()){
+            match selection::resolve_profile(engine,profile,refs,params,selected.is_some(),&local_models){
                 Ok(value)=>{
                     metered=selected.is_some() && value["engines"].as_array().unwrap().iter().any(|v|v.get("endpoint").is_some());
                     profiles.push(value);
@@ -390,6 +406,11 @@ pub(super) fn resolve(
     require((1..=8).contains(&concurrency), "OCR 并发数须为 1 至 8")?;
     let mut context = json!({"profiles":profiles,"selected":selected.unwrap_or("local"),
         "metered":metered,"concurrency":concurrency,"policy_revision":revision,"batch_id":key});
+    if selected.is_some()
+        && let Some(binding) = context["profiles"][0].get("binding")
+    {
+        context["binding"] = binding.clone();
+    }
     if let Some(selector) = own {
         let profile = chosen(selector, &local_models)?;
         context["selected"] = profile["id"].clone();
@@ -481,7 +502,23 @@ fn verified_charges(
     let images = intent["images"].as_u64()?;
     let regions = intent["regions"].as_u64()?;
     let attempts = profile["max_attempts"].as_u64()?;
-    let engines = profile["engines"].as_array()?.get(..attempts as usize)?;
+    let candidates = profile["engines"].as_array()?;
+    let engines = if profile.get("selection").is_some() {
+        // Reconciliation uses the dispatched engine and its original SDK seq=0.
+        // Re-running selection here could change the payer after health/price changes.
+        let binding = &intent["binding"];
+        let chosen = candidates.get(binding["index"].as_u64()? as usize)?;
+        if attempts != 1
+            || ["provider", "model", "revision", "deployment", "region"]
+                .iter()
+                .any(|key| chosen[*key] != binding[*key])
+        {
+            return None;
+        }
+        std::slice::from_ref(chosen)
+    } else {
+        candidates.get(..attempts as usize)?
+    };
     if images == 0 || regions == 0 || !(1..=4).contains(&attempts) {
         return None;
     }

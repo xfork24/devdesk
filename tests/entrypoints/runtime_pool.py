@@ -1,10 +1,10 @@
 """Independent Control and Runtime processes and HTTP assertions, isolated credentials."""
+
 from contextlib import ExitStack
 import base64
 import hashlib
 import json
 import os
-from pathlib import Path
 import secrets
 import subprocess
 import sys
@@ -16,8 +16,14 @@ from domain_runtime import ROOT, port, until
 
 
 def post(url, token, path, payload):
-    req = urllib.request.Request(url+path, data=json.dumps(payload).encode(),
-                                 headers={"Content-Type":"application/json", "Authorization":"Bearer "+token})
+    req = urllib.request.Request(
+        url + path,
+        data=json.dumps(payload).encode(),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + token,
+        },
+    )
     try:
         with urllib.request.urlopen(req, timeout=60) as response:
             return json.load(response)
@@ -37,94 +43,149 @@ class Pool(ExitStack):
         self.root = root
         self.out = args.out.resolve()
         self.host = args.host.resolve()
-        self.tokens = {role: secrets.token_hex(24) for role in
-                       ("admin", "worker", "requester", "reviewer", "observer", "compensator", "approver")}
+        self.tokens = {
+            role: secrets.token_hex(24)
+            for role in (
+                "admin",
+                "worker",
+                "requester",
+                "reviewer",
+                "observer",
+                "compensator",
+                "approver",
+            )
+        }
         self.scope = dict(project_id="test", service=service, version=1)
-        self.cfg = dict(cfg, **self.scope, namespace=uuid.uuid4().hex, tenant="demo", generation=uuid.uuid4().hex,
-                        lease_ms=3000, tokens={t:dict(principal=r,role=r) for r,t in self.tokens.items()})
+        self.cfg = dict(
+            cfg,
+            **self.scope,
+            namespace=uuid.uuid4().hex,
+            tenant="demo",
+            generation=uuid.uuid4().hex,
+            lease_ms=3000,
+            tokens={t: dict(principal=r, role=r) for r, t in self.tokens.items()},
+        )
         if service == "intake-register.register":
             package = root / "intake.zip"
-            subprocess.run([sys.executable,ROOT/"tests/fixtures/intake/build.py",package],check=True)
+            subprocess.run(
+                [sys.executable, ROOT / "tests/fixtures/intake/build.py", package],
+                check=True,
+            )
         else:
             package = args.report.resolve()
-        digest=hashlib.sha256(package.read_bytes()).hexdigest()
-        self.cfg.update(digest=digest,packages={digest:str(package)})
-        self.path=root/"config.json"
+        digest = hashlib.sha256(package.read_bytes()).hexdigest()
+        self.cfg.update(digest=digest, packages={digest: str(package)})
+        self.path = root / "config.json"
         self.path.touch(mode=0o600)
         self.path.write_text(json.dumps(self.cfg))
 
     def start(self, role):
-        number=port()
-        label=f"{role}-{number}"
-        home=self.root/label
+        number = port()
+        label = f"{role}-{number}"
+        home = self.root / label
         home.mkdir()
-        conf=home/"cluster.json"
+        conf = home / "cluster.json"
         conf.touch(mode=0o600)
-        conf.write_text(json.dumps(dict(self.cfg,node=label)))
-        with (self.out/f"{label}.log").open("wb") as log:
-            proc=subprocess.Popen([self.host,"--role",role,"--port",str(number)],
-                cwd=home, env={**os.environ,"DEVDESK_CLUSTER_CONFIG":str(conf),
-                              "DEVDESK_SDK":str(ROOT/"sdk/domain")},
-                stderr=subprocess.STDOUT,stdout=log)
-        self.callback(stop,proc)
-        if role=="control":
+        conf.write_text(json.dumps(dict(self.cfg, node=label)))
+        with (self.out / f"{label}.log").open("wb") as log:
+            proc = subprocess.Popen(
+                [self.host, "--role", role, "--port", str(number)],
+                cwd=home,
+                env={
+                    **os.environ,
+                    "DEVDESK_CLUSTER_CONFIG": str(conf),
+                    "DEVDESK_SDK": str(ROOT / "sdk/domain"),
+                },
+                stderr=subprocess.STDOUT,
+                stdout=log,
+            )
+        self.callback(stop, proc)
+        if role == "control":
             self.url = f"http://127.0.0.1:{number}"
+
             def ready():
                 assert proc.poll() is None, f"startup failed: {label}"
-                return urllib.request.urlopen(self.url+"/health",timeout=2).status==200
+                return (
+                    urllib.request.urlopen(self.url + "/health", timeout=2).status
+                    == 200
+                )
+
             until(ready)
         return proc
 
     def rpc(self, method, role="requester", **params):
-        return post(self.url,self.tokens[role],"/rpc",
-                    dict(method="service."+method,params=dict(self.scope,**params)))["result"]
+        return post(
+            self.url,
+            self.tokens[role],
+            "/rpc",
+            dict(method="service." + method, params=dict(self.scope, **params)),
+        )["result"]
 
-    def wait(self,rid,status):
+    def wait(self, rid, status):
         def poll():
-            r=self.rpc("get",request_id=rid)
-            assert r["status"]!="failed", r
-            return r if r["status"]==status else None
-        return until(poll,60)
+            r = self.rpc("get", request_id=rid)
+            assert r["status"] != "failed", r
+            return r if r["status"] == status else None
 
-    def archive(self,rid):
-        obj=until(lambda:self.rpc("archive","admin",request_id=rid).get("content_base64"))
-        data=json.loads(base64.b64decode(obj))
-        assert data["request_id"]==rid
-        assert data["events"][-1]["status"]=="completed"
+        return until(poll, 60)
+
+    def archive(self, rid):
+        obj = until(
+            lambda: self.rpc("archive", "admin", request_id=rid).get("content_base64")
+        )
+        data = json.loads(base64.b64decode(obj))
+        assert data["request_id"] == rid
+        assert data["events"][-1]["status"] == "completed"
         return data
 
 
 def handoff(pool):
-    control=pool.start("control")
-    a=pool.start("runtime")
-    args=dict(input={"title":"handoff"},request_key=uuid.uuid4().hex,interaction_mode="interactive")
-    receipt=pool.rpc("submit",**args)
-    rid=receipt["request_id"]
-    assert pool.rpc("submit",**args)==receipt
+    control = pool.start("control")
+    a = pool.start("runtime")
+    args = dict(
+        input={"title": "handoff"},
+        request_key=uuid.uuid4().hex,
+        interaction_mode="interactive",
+    )
+    receipt = pool.rpc("submit", **args)
+    rid = receipt["request_id"]
+    assert pool.rpc("submit", **args) == receipt
     try:
-        pool.rpc("submit",**dict(args,input={"title":"different"}))
+        pool.rpc("submit", **dict(args, input={"title": "different"}))
     except AssertionError as exc:
         assert "idempotency_conflict" in str(exc)
     else:
         raise AssertionError("conflicting payload accepted")
-    q=pool.wait(rid,"waiting_interaction")["interaction"]
+    q = pool.wait(rid, "waiting_interaction")["interaction"]
     stop(a)
     pool.start("control")
     stop(control)
     pool.start("runtime")
-    cmd=dict(request_id=rid,command_id=uuid.uuid4().hex,
-             interaction_id=q["interaction_id"],revision=q["revision"],answer={},action="confirm")
-    ack=pool.rpc("respond","reviewer",**cmd)
-    assert pool.wait(rid,"completed")["result"]=={"confirmed":True,"title":"handoff"}
-    assert pool.rpc("respond","reviewer",**cmd)==ack
-    events=pool.rpc("events",request_id=rid)
-    nodes={e["node"] for e in events if e["type"]=="request.started"}
-    assert len(nodes)==2
-    assert len(pool.archive(rid)["events"])==len(events)
-    rid2=pool.rpc("submit",**dict(args,request_key=uuid.uuid4().hex))["request_id"]
-    pool.wait(rid2,"waiting_interaction")
-    req=dict(request_id=rid2, command_id=uuid.uuid4().hex)
-    assert pool.rpc("cancel",**req)==pool.rpc("cancel",**req)
-    assert pool.rpc("get",request_id=rid2)["status"]=="cancelled"
-    (pool.out/"handoff.json").write_text(json.dumps(events,indent=2))
-    print("B: submit, replay, conflicting payload, handoff, archive, cancel OK",flush=True)
+    cmd = dict(
+        request_id=rid,
+        command_id=uuid.uuid4().hex,
+        interaction_id=q["interaction_id"],
+        revision=q["revision"],
+        answer={},
+        action="confirm",
+    )
+    ack = pool.rpc("respond", "reviewer", **cmd)
+    assert pool.wait(rid, "completed")["result"] == {
+        "confirmed": True,
+        "title": "handoff",
+    }
+    assert pool.rpc("respond", "reviewer", **cmd) == ack
+    events = pool.rpc("events", "admin", request_id=rid)
+    nodes = {e["node"] for e in events if e["type"] == "request.started"}
+    assert len(nodes) == 2
+    assert len(pool.archive(rid)["events"]) == len(events)
+    rid2 = pool.rpc("submit", **dict(args, request_key=uuid.uuid4().hex))["request_id"]
+    pool.wait(rid2, "waiting_interaction")
+    req = dict(request_id=rid2, command_id=uuid.uuid4().hex)
+    assert pool.rpc("cancel", **req) == pool.rpc("cancel", **req)
+    assert pool.rpc("get", request_id=rid2)["status"] == "cancelled"
+    (pool.out / "handoff.json").write_text(json.dumps(events, indent=2))
+    print(
+        "B: submit, replay, conflicting payload, handoff, archive, cancel OK",
+        flush=True,
+    )
