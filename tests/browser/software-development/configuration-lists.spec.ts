@@ -3,7 +3,7 @@ import { operationCall } from "../support/service-operation";
 import { expect, type Locator } from "@playwright/test";
 import { test } from "./fixtures";
 import { rpc, workbenchCall } from "../support/domain";
-import { currentRevision, revisionOf } from "./catalog";
+import { currentRevision, revisionOf, sharedCatalog } from "./catalog";
 import { useMockCodexCatalog } from "../support/model-catalog";
 import { openAgentRoles } from "../support/workbench-nav";
 
@@ -698,25 +698,9 @@ test("Agent 与 Capability 列表展示岗位、改进职责和模型，未修�
 }) => {
   await page.goto("/?tab=actors&config_tab=agent");
   const list = page.locator(".configuration-list button:has(strong)");
-  // The shared page lists the platform's entries and the package's, which the
-  // kernel returns in separate reads.
-  const catalogCount = async (kind: string) => {
-    const ids = new Set<string>();
-    for (const scope of [{}, { domain_epoch: undefined }]) {
-      const { records, total } = await rpc(page, "query.configuration_index", {
-        kind,
-        limit: 1000,
-        ...scope,
-      });
-      expect(total).toBeGreaterThan(0);
-      expect(records).toHaveLength(total);
-      records.forEach((row: { id: string }) => ids.add(row.id));
-    }
-    return ids.size;
-  };
   const tree = page.locator(".configuration-list");
   const agents = await openAgentRoles(tree);
-  await expect(agents).toHaveCount(await catalogCount("agent"));
+  await expect(agents).toHaveCount((await sharedCatalog(page, "agent")).length);
   // An agent reads as its role, then its harness and model; its own name is the hint.
   const platform = "DevDesk Manager · Platform Improvement";
   const agentNames: string[] = [];
@@ -833,7 +817,9 @@ test("Agent 与 Capability 列表展示岗位、改进职责和模型，未修�
   );
 
   await page.getByRole("tab", { name: "Capability", exact: true }).click();
-  await expect(list).toHaveCount(await catalogCount("capability"));
+  await expect(list).toHaveCount(
+    (await sharedCatalog(page, "capability")).length,
+  );
   const capabilityNames = await list.locator("strong").allTextContents();
   expect(capabilityNames.some((name) => name.startsWith(platform))).toBe(true);
   expect(

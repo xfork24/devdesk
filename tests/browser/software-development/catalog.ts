@@ -53,3 +53,36 @@ export async function allUsers(page: Page, params: object): Promise<Row[]> {
     if (!next.users.length || users.length >= next.total) return users;
   }
 }
+
+/** The shared page combines platform and package revisions. This fixture
+ * installs just software-development. Count a shared revision only once. */
+export async function sharedCatalog(page: Page, kind: string): Promise<Row[]> {
+  const rows = new Map<string, Row>();
+  for (const scope of [{ domain_epoch: undefined }, {}]) {
+    let offset = 0;
+    let index_version: string | undefined;
+    for (;;) {
+      const result = await rpc(page, "query.configuration_index", {
+        kind,
+        limit: 1000,
+        offset,
+        index_version,
+        ...scope,
+      });
+      expect(result.total).toBeGreaterThan(0);
+      expect(result.records.length).toBeGreaterThan(0);
+      for (const row of result.records) {
+        const previous = rows.get(row.id);
+        if (previous) expect(row.hash).toBe(previous.hash);
+        else rows.set(row.id, row);
+      }
+      offset += result.records.length;
+      if (offset >= result.total) {
+        expect(offset).toBe(result.total);
+        break;
+      }
+      index_version = result.index_version;
+    }
+  }
+  return [...rows.values()];
+}

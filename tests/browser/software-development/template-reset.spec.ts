@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
 import { test as software } from "./fixtures";
+import { sharedCatalog } from "./catalog";
 import { workbenchCall, domainDefaults } from "../support/domain";
 import { openPackageEntry, sharedEntry } from "../support/workbench-nav";
 
@@ -157,21 +158,23 @@ test("UI 编辑保存数据库副本，确认重置恢复默认并隔离旧草�
   expect(standards.records.some((r: any) => r.id === customStandard.id)).toBe(
     false,
   );
+  const roles = await sharedCatalog(page, "role");
+  expect(roles.some((role) => role.id === edited.id)).toBe(false);
   await sharedEntry(page, "角色与代理").click();
   await expect
     .poll(() =>
-      current.records.some(
+      roles.some(
         (role: any) =>
           role.id === new URL(page.url()).searchParams.get("config_object"),
       ),
     )
     .toBe(true);
-  const selected = current.records.find(
+  const selected = roles.find(
     (role: any) =>
       role.id === new URL(page.url()).searchParams.get("config_object"),
   );
   await expect(page.getByLabel("Role 名称", { exact: true })).toHaveValue(
-    selected.name,
+    selected!.name,
   );
   await expect(
     page.getByRole("button", { name: /Requirements Analyst/ }).first(),
