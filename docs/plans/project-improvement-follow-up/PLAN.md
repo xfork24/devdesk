@@ -1,6 +1,6 @@
 # DevDesk 自主改进计划 · 两个内置包的第五轮验收发现
 
-**已批准，正在隔离环境实施。** 2026-12-26，审查基线 `955e93f5`。关联[静默第五轮报告](../domain-onboarding-autonomy/REPORT-SILENT-5.md)、[RSI 闭环计划](../rsi-closed-loop/PLAN.md)及[R3–R6 实施记录](../rsi-closed-loop/R3-R6.md)。
+**已批准，正在隔离环境实施。** 实施顺序和新增风险以[第二轮流程复核](REVIEW.md)为准。 2026-12-26，审查基线 `955e93f5`。关联[静默第五轮报告](../domain-onboarding-autonomy/REPORT-SILENT-5.md)、[RSI 闭环计划](../rsi-closed-loop/PLAN.md)及[R3–R6 实施记录](../rsi-closed-loop/R3-R6.md)。
 
 **通过标准是 DevDesk 自己解决问题。** 操作员在 DevDesk 内核对事实、选择目标并作必要批准。RSI 负责发起请求、委派研发、跟踪验证和收回结果。修复平台、内置包和 RSI 自身所需的代码均由受托的软件开发项目完成。个人经验由对应岗位使用，后续运行证明是否有效。五条事项及途中出现的阻塞都要能从原页面追踪到结果。
 
