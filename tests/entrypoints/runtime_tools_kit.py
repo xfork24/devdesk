@@ -74,11 +74,11 @@ def customize(package, manifest):
         worker.write(HANDLER)
 
 
-def deployment(args, tools=TOOLS, **settings):
+def deployment(args, tools=TOOLS, change=customize, **settings):
     agents = {"clerk": {"principal": "agent-7", "model": "none", "tools": tools}}
     return scene(
         args,
-        change=customize,
+        change=change,
         agents=agents,
         **({"agent_inventory": STOCK} if tools is TOOLS else {}),
         **settings,

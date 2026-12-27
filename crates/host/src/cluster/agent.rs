@@ -2,6 +2,7 @@
 //! its frozen input. A lost grant never automatically restarts a paid turn.
 use super::*;
 mod calls;
+pub(super) mod desk;
 
 pub(super) fn prepare(c: &Cluster, r: &mut Value, e: &Value) -> Outcome<()> {
     let op = &r["contract"]["operations"][text(e, "operation")?];
@@ -70,6 +71,9 @@ fn handoff(round: &mut Value, p: &Value, now: u64) -> Outcome<Value> {
     Ok(json!({"turn":turn+1,"round_id":round["id"],"revoked":true}))
 }
 pub(super) fn handle(c: &Cluster, a: &Value, method: &str, p: &Value) -> Outcome<Value> {
+    if matches!(method, "service.agent.waiting" | "service.agent.status") {
+        return desk::handle(c, a, method, p);
+    }
     let principal = text(a, "principal")?;
     let rid = text(p, "request_id")?;
     // The request is the first record a transaction locks, so two instances of a round and the

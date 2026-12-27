@@ -3734,12 +3734,30 @@
       ]
     },
     {
+      "method": "service.agent.status",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/cluster/agent.rs"
+      ]
+    },
+    {
       "method": "service.agent.tool",
       "access": "mutation",
       "scope": "explicit",
       "precondition": "round_grant",
       "sites": [
         "crates/host/src/cluster/bridge.rs"
+      ]
+    },
+    {
+      "method": "service.agent.waiting",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/cluster/agent.rs"
       ]
     },
     {

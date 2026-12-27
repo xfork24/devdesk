@@ -92,6 +92,8 @@ jobs:
             suites: saga-targets saga-isolation saga-orders saga-kit
           - group: boundaries
             suites: J N R desk tools
+          - group: agents
+            suites: turns
           - group: recovery
             suites: failures continuity backlog semantics migration parallel idle
     steps: &steps

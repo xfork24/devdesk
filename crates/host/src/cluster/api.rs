@@ -536,6 +536,7 @@ impl Cluster {
                 let mut health = coordination::progress(self, t)?;
                 // The deployment file stops new requests as well, and only a restart changes it.
                 health["paused_by_deployment"] = json!(self.cfg["paused"] == true);
+                agent::desk::health(t, &mut health)?;
                 Ok(health)
             });
         }
