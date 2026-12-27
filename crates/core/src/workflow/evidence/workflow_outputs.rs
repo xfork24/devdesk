@@ -741,6 +741,9 @@ impl Engine {
                 out["kind"] = json!("agent");
                 out["turn_id"] = json!(execution.turn_id);
                 out["runtime_executions"] = json!(runtime);
+                if let Some(reference) = execution.runtime_context["approved_input_ref"].as_str() {
+                    out["approved_input_ref"] = json!(reference);
+                }
             }
             WorkflowOutputProof::HumanReview { decision_id } => {
                 require(
