@@ -21,6 +21,7 @@ DevDesk 以领域包为业务单元，以 Agent 和 Workflow 为执行机制。L
 | [组织归属、客户数据与调用成本](organization-boundaries.md) | 运营方与客户的责任、存储和访问边界、个人经验、改进与成本归属 |
 | [发布与合入门禁](release-integrity.md) | 分支必过检查、可复建归档、官方签名和工程 PR 身份 |
 | [L0–L3 能力全景图](capability-map.md) | 领域功能、宿主操作、通用运行机制和跨层依赖 |
+| [领域服务架构与使用说明书](domain-service-runtime.md) | 开发与生产的共享内核、部署、ZIP 分发、模型选择、持久化、节点接管、事务与故障处置 |
 | [Domain Service 领域服务与外部请求](domain-services.md) | 统一注册与发现、内部嵌套调用、静默与交互交付、请求事件、文件和取消 |
 | [分层与依赖](layers.md) | 7 个 Rust Workspace Crate 的依赖图、SPI、端口装配与 Web 隔离 |
 | [领域中立数据模型](domain-model.md) | Project、领域对象与关系、Workflow/Step、Agent/Session/Turn、Delivery/Artifact/Material 及版本轴 |

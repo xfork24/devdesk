@@ -2,6 +2,8 @@
 
 **架构设计与同 Host 服务组合 · 2026-12-16**
 
+本文聚焦同一开发 Host 内的服务。集群角色、包分发、可执行操作范围和业务事务见[领域服务架构与使用说明书](domain-service-runtime.md)。
+
 Host 提供 `service.*`、请求事件及文件传输，支持服务注册和同一 Host 内的嵌套调用。具体权限、可调用字段与恢复限制见[接入参考](reference/domain-service-api.md)。分项验证见[执行记录](../plans/domain-services/EXECUTION.md)。
 
 领域包可以提供服务，也可以作为调用方。外部 L3、内置 L3 和内部 L2 共享服务定义及请求语义，各自使用独立身份与授权。[统一注册与嵌套调用](../../crates/host/src/services/registry.rs)采用项目间显式绑定。实际范围和验收证据见[本轮记录](../plans/domain-onboarding-service/EXECUTION.md)。
