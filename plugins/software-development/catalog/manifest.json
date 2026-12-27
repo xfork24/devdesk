@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "software-development-30",
+  "bundle_version": "software-development-31",
   "types": {
     "role": [
       "roles/builtin-role-analyst-v2.json",
@@ -59,6 +59,7 @@
       "standards/builtin-standard-engineering-delivery-v30.json"
     ],
     "workflow": [
+      "workflows/builtin-workflow-test-method-evaluation-v1.json",
       "workflows/builtin-workflow-test-method-feedback-v3.json",
       "workflows/builtin-workflow-test-method-proposal-v2.json",
       "workflows/builtin-workflow-improvement-proposal-v2.json",

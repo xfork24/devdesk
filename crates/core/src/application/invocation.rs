@@ -9,6 +9,7 @@ pub enum ProjectRole {
     Approver,
     Auditor,
     Service,
+    ReleaseExecutor,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -19,6 +20,12 @@ pub struct ProjectGrant {
 }
 impl ProjectGrant {
     pub fn permits(&self, method: &str) -> bool {
+        if self.role == ProjectRole::ReleaseExecutor {
+            return matches!(
+                method,
+                "query.workflow_improvement" | "workflow.improvement.release"
+            );
+        }
         match method {
             "query.workflow_instance" | "query.workflow_record" | "query.workflow_executions" => {
                 true

@@ -385,6 +385,9 @@ impl Engine {
                 )?,
             "测试结果已满足冻结完成条件",
         )?;
+        if recovery.kind == "red_coverage" {
+            self.observe_method_sample(root, Some(&failed.execution.id), commit)?;
+        }
         let impacted = recovery.impacted(document, &failed.execution);
         let downstream = document.impacted_nodes(&BTreeSet::from([failed.execution.step.clone()]));
         for current in root

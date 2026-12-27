@@ -83,10 +83,15 @@ impl Policy {
         }
         for credential in &policy.subjects {
             let key = &credential.key_sha256;
-            let identity = credential
-                .membership
-                .as_ref()
-                .map(|m| (&m.source, credential.grant.role == ProjectRole::Service));
+            let identity = credential.membership.as_ref().map(|m| {
+                (
+                    &m.source,
+                    matches!(
+                        credential.grant.role,
+                        ProjectRole::Service | ProjectRole::ReleaseExecutor
+                    ),
+                )
+            });
             if !valid_subject(&credential.subject_id)
                 || reserved.contains(&credential.subject_id.as_str())
                 || subjects
@@ -319,6 +324,12 @@ impl Sessions {
         }
         if let Some(grant) = &lease.principal.grant {
             if bridge
+                || (grant.role == ProjectRole::ReleaseExecutor
+                    && method == "query.workflow_improvement"
+                    && !matches!(
+                        params["view"].as_str(),
+                        Some("release_queue" | "release_work")
+                    ))
                 || (method == "query.project_workflow_summary" && params["view"] != "operations")
                 || !grant.effective(lease.principal.membership.as_ref(), method, now())
                 || params["project_id"] != grant.project_id

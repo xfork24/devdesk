@@ -39,6 +39,7 @@
         "priority":{"type":"integer","minimum":0,"maximum":65535},
         "threshold":{"type":"integer","minimum":1,"maximum":1000},
         "accept_handoff":{"type":"boolean"},
+        "auto_route":{"type":"boolean","description":"Explicit grant for newly classified local source repairs on the finding-repairs receiver."},
         "cooldown_ms":{"type":"integer","minimum":0,"maximum":31536000000},
         "expires_at":{"type":"integer","minimum":1,"description":"Absolute UNIX milliseconds"}
       },
@@ -129,7 +130,7 @@
             {"required": ["failure_evidence_step", "failure_evidence_port"]},
             {"required": ["evaluation_workflow_ref"], "not": {"anyOf": [{"required": ["failure_evidence_step"]}, {"required": ["failure_evidence_port"]}]}}
           ],
-          "properties": {"agent_ref": {"type": "string", "minLength": 1}, "evaluation_workflow_ref": {"type": "string", "minLength": 1},
+          "properties": {"agent_ref": {"type": "string", "minLength": 1}, "evaluation_workflow_ref": {"type": "string", "minLength": 1, "description":"Pinned workflow or admission-time selector @baseline, @step (read-only personal trial), @package (unique isolated role and verifier contract)."},
             "personal": {"type":"object","additionalProperties":false,"required":["method_id"],"properties":{
               "periodic_tasks":{"type":"integer","minimum":1,"maximum":1000},"import_digest":{"type":"string","pattern":"^[a-f0-9]{64}$"},"method_id":{"type":"string","pattern":"^[a-zA-Z0-9._-]{1,64}$"},"auto_reflect":{"type":"boolean"},"auto_adopt":{"type":"boolean"}}},
             "skill_ref": {"type": "string"}, "evaluation_step": {"type": "string"}, "evaluation_port": {"type": "string"},
@@ -8723,7 +8724,7 @@
             "root_instance_id":{"type":"string","minLength":1},"origin_root_id":{"type":"string","minLength":1},"finding_id":{"type":"string","minLength":1},
             "improvement_kind":{"type":"string","minLength":1},"result_status":{"type":"string","minLength":1},"exclude_diagnoses":{"type":"boolean"},
             "offset":{"type":"integer","minimum":0,"maximum":1000000},"snapshot":{"type":"integer","minimum":0},
-            "view":{"enum":["executions","execution","work_counts","team","policies","match","experience","lessons","replay","methods","coverage","receiver","source","sources","decisions","adoption_preview","rollback_preview","findings","finding"]},
+            "view":{"enum":["executions","execution","work_counts","release_queue","release_work","team","policies","match","experience","lessons","replay","methods","coverage","receiver","source","sources","decisions","adoption_preview","rollback_preview","findings","finding"]},
             "trigger":{"$ref":"#/$defs/ImprovementTrigger"},"status":{"type":"string","minLength":1},"after":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":100}
           },
           "allOf":[

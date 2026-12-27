@@ -178,8 +178,23 @@ async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) ->
         let Some(lease) = app.sessions.lease(request.headers()) else {
             return (StatusCode::UNAUTHORIZED, "Host session required").into_response();
         };
+        let release_catalog = path == "/capabilities"
+            && lease.principal.grant.as_ref().is_some_and(|grant| {
+                grant.role == devdesk_core::ProjectRole::ReleaseExecutor
+                    && app
+                        .sessions
+                        .admit(
+                            &lease,
+                            "query.workflow_improvement",
+                            &json!({"project_id":grant.project_id,"view":"release_queue"}),
+                            false,
+                        )
+                        .is_ok()
+            });
         if (matches!(path, "/setup" | "/shutdown" | "/drain") && !lease.principal.operator)
-            || (lease.principal.grant.is_some() && !matches!(path, "/rpc" | "/session/audit"))
+            || (lease.principal.grant.is_some()
+                && !release_catalog
+                && !matches!(path, "/rpc" | "/session/audit"))
         {
             return (StatusCode::FORBIDDEN, "Operator required").into_response();
         }

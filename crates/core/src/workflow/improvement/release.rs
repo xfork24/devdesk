@@ -15,6 +15,8 @@ pub(super) struct ReleaseGrant {
     dataset_digest: String,
     port: u16,
     source_pointer: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source_profile: Option<Value>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -33,6 +35,97 @@ fn digest(value: &str) -> bool {
 }
 
 impl ReleaseGrant {
+    pub(super) fn require_source_profile(&self, engine: &Engine, project: &str) -> Result<()> {
+        let scope = self.source_profile.as_ref().ok_or_else(|| {
+            err(
+                "configuration_required",
+                "请从本机源码服务取得绑定当前项目和目标的授权",
+            )
+        })?;
+        let actual = engine.store.project_metadata()?;
+        require(
+            actual.id == project && scope["project_id"] == project,
+            "源码授权项目不符",
+        )?;
+        let bindings: Vec<_> = crate::registered_engine_extensions()
+            .into_iter()
+            .filter_map(|ext| ext.source_release_binding(&actual, scope).transpose())
+            .collect::<Result<_>>()?;
+        let [[origin, target]] = bindings.as_slice() else {
+            return Err(err(
+                "configuration_required",
+                "当前连接没有唯一的源码发布目标",
+            ));
+        };
+        require(
+            [project, origin.as_str(), target.as_str()]
+                .iter()
+                .all(|s| !s.is_empty() && !s.contains(['\r', '\n'])),
+            "源码授权标识无效",
+        )?;
+        let message = format!(
+            "devdesk-source-profile-v1\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+            self.recipe_digest,
+            self.dataset_digest,
+            self.baseline.sha256,
+            self.port,
+            project,
+            origin,
+            target
+        );
+        engine.artifacts.verify_signature(
+            &self.executor_key,
+            message.as_bytes(),
+            &text(scope, "signature")?,
+        )
+    }
+
+    /// All evidence here belongs to the same, already verified request.
+    pub(super) fn preview(&self, request: &ConfigurationRecord) -> Result<Value> {
+        let facts = &request.data;
+        let project = request
+            .scope
+            .project_id()
+            .ok_or_else(|| err("storage", "发布请求缺少项目"))?;
+        let mut preview = json!({
+            "action":"adopt","asset":"platform","project_id":project,"request_id":request.id,
+            "selection_id":facts["policy"]["selection_ref"],"policy_id":facts["policy_id"],
+            "policy_revision":facts["policy_revision"],"candidate_digest":facts["candidate_digest"],
+            "from_ref":self.baseline.sha256,"to_ref":facts["release"]["candidate"]["sha256"],
+            "source": facts["release"]["candidate"]["source"],"previous_source":self.baseline.source,
+            "port":self.port,"dataset_digest":self.dataset_digest,"recipe_digest":self.recipe_digest,
+            "delivery_digest":facts["release"]["delivery_digest"],
+            "verification_digest":facts["release"]["verification_digest"],
+            "review_digest":configuration_hash(&facts["independent_review"]),
+            "evidence_digest":facts["independent_review"]["receipt"]["evidence_digest"]
+        });
+        require(
+            preview["candidate_digest"] == preview["to_ref"]
+                && preview["to_ref"].is_string()
+                && facts["independent_review"]["receipt"]["approve"] == true
+                && facts["evaluation_report"]["decision"] == "eligible",
+            "切换 Host 前必须独立核验正式候选",
+        )?;
+        preview["preview_digest"] = json!(configuration_hash(&preview));
+        Ok(preview)
+    }
+
+    pub(super) fn approved(&self, request: &ConfigurationRecord) -> Result<()> {
+        let preview = self.preview(request)?;
+        let decision = &request.data["adoption_decision"];
+        require(
+            request.data["adoption_preview"] == preview
+                && decision["decision"] == "accept"
+                && decision["request_id"] == request.id
+                && decision["actor"].is_object()
+                && decision["command_context"].is_string()
+                && ["preview_digest", "candidate_digest", "policy_revision"]
+                    .iter()
+                    .all(|field| decision[*field] == preview[*field]),
+            "未取得当前制品、项目和环境的切换批准",
+        )
+    }
+
     pub(super) fn validate(&self, engine: &Engine) -> Result<()> {
         require(
             self.executor_key.len() == 44
@@ -228,6 +321,10 @@ impl Statement {
                 release["assessment"] = fact.clone();
                 match fact["route"].as_str() {
                     Some("platform") => Ok(Event::GapConfirmed),
+                    Some("not_reproduced") => {
+                        data["reason"] = fact["reason"].clone();
+                        Ok(Event::Stop(ImprovementReason::NotReproduced))
+                    }
                     Some("configuration" | "permission" | "composition") => {
                         data["reason"] = fact["reason"].clone();
                         Ok(Event::Stop(ImprovementReason::ExistingCapability))
@@ -334,6 +431,89 @@ pub(super) fn restore_record(request: &ConfigurationRecord) -> Result<Configurat
 }
 
 impl Engine {
+    /// Project-local discovery. A queue item is never authority for a side effect.
+    pub(super) fn release_queue(&self, project: &str, after: Option<&str>) -> Result<Value> {
+        let page = self
+            .store
+            .runtime_record_page(REQUEST, "awaiting_release", after)?;
+        let mut items = vec![];
+        for id in page.ids {
+            let row = one(self.store.as_ref(), "governance", &id)?;
+            let request = restored(self, &row)?;
+            let data = &request.data;
+            let intent = &data["release"]["intent"];
+            if request.scope == Scope::project(project)
+                && request.r#type == REQUEST
+                && data["status"] == "awaiting_release"
+                && data["policy"]["require_human_decision"] == true
+                && intent.is_object()
+            {
+                items.push(
+                    json!({"id":id,"revision":row.revision,"operation_id":intent["operation_id"],
+                    "recipe_digest":data["policy"]["platform"]["release"]["recipe_digest"],
+                    "state":intent["state"],"action":intent["action"]}),
+                );
+            }
+        }
+        Ok(json!({"items":items,"next_after":page.next_after}))
+    }
+
+    // An unattended executor sees only the current operation. Assertions,
+    // reviewer records, unrelated requests and rollback history stay in Host.
+    pub(super) fn release_work(&self, project: &str, id: &str) -> Result<Value> {
+        let row = one(self.store.as_ref(), "governance", id)?;
+        let request = restored(self, &row)?;
+        let data = &request.data;
+        let policy = &data["policy"];
+        let release = &data["release"];
+        let intent = &release["intent"];
+        require(
+            request.scope == Scope::project(project)
+                && request.r#type == REQUEST
+                && data["status"] == "awaiting_release"
+                && policy["require_human_decision"] == true
+                && policy["platform"]["release"].is_object()
+                && intent.is_object(),
+            "没有已授权的待执行发布操作",
+        )?;
+        let mut work = json!({"status":"awaiting_release","policy":{"require_human_decision":true,
+            "delegation":{"project_id":project},"platform":{"release":policy["platform"]["release"]}},
+            "release":{"intent":intent,"origin_digest":release["origin_digest"],"candidate":release["candidate"]}});
+        match text(intent, "action")?.as_str() {
+            "assess" => work["origin"] = data["origin"].clone(),
+            "build" => {
+                work["release"]["delivery_digest"] = release["delivery_digest"].clone();
+                // Only the delegated executor knows the domain's result contract.
+                work["delivery_receipt"] = json!({"result":data["delivery_receipt"]["result"]});
+            }
+            "verify" => {
+                work["policy"]["evaluation"] =
+                    json!({"repetitions":policy["evaluation"]["repetitions"]});
+                work["policy"]["verification_cases"] = json!(
+                    policy["verification_cases"]
+                        .as_array()
+                        .ok_or_else(|| err("storage", "发布委托缺少用例"))?
+                        .iter()
+                        .map(|case| json!({"key":case["key"],"inputs":case["inputs"]}))
+                        .collect::<Vec<_>>()
+                );
+            }
+            "adopt" | "rerun" => {
+                work["origin"] = data["origin"].clone();
+                work["policy"]["verification_cases"] =
+                    json!([{"inputs":policy["verification_cases"][0]["inputs"]}]);
+                let a = &data["adoption_decision"];
+                let p = &data["adoption_preview"];
+                work["adoption_decision"] = json!({"decision":a["decision"],"request_id":a["request_id"],
+                    "candidate_digest":a["candidate_digest"],"preview_digest":a["preview_digest"]});
+                work["adoption_preview"] = json!({"recipe_digest":p["recipe_digest"],"dataset_digest":p["dataset_digest"],
+                    "port":p["port"],"preview_digest":p["preview_digest"],"to_ref":p["to_ref"]});
+            }
+            _ => return Err(err("permission_denied", "操作不在发布服务授权范围内")),
+        }
+        Ok(json!({"id":id,"revision":row.revision,"data":work}))
+    }
+
     pub(crate) fn observe_platform_release(
         &self,
         c: &Command,
@@ -364,6 +544,11 @@ impl Engine {
         )?;
         let request = one(self.store.as_ref(), "governance", &proof.request_id)?;
         let rollback = proof.action == "rollback";
+        let unattended = context
+            .operator_identity()
+            .and_then(|actor| actor.grant.as_ref())
+            .is_some_and(|grant| grant.role == crate::ProjectRole::ReleaseExecutor);
+        require(!unattended || !rollback, "常驻发布服务没有恢复授权")?;
         let row = if rollback {
             let record = one(
                 self.store.as_ref(),
@@ -388,6 +573,10 @@ impl Engine {
             request
         };
         let current = restored(self, &row)?;
+        require(
+            !unattended || current.data["policy"]["require_human_decision"] == true,
+            "常驻服务只能执行绑定人工批准的委托",
+        )?;
         if c.expected_revision != Some(row.revision) || proof.revision != row.revision {
             return Err(err("revision_conflict", "发布委托已变化，请核对原操作"));
         }
@@ -406,7 +595,18 @@ impl Engine {
             &text(&current.data, "policy_ref")?,
         )?;
         let authority = restored(self, &selected)?;
-        let policy: ImprovementPolicy = authority.decode()?;
+        let active: ImprovementPolicy = authority.decode()?;
+        let policy = if !rollback && active.source_scope() {
+            let bound = ImprovementPolicy::deserialize(&current.data["policy"])
+                .map_err(|e| err("storage", e.to_string()))?;
+            require(
+                bound.matches_authorization(&authority.data, &current.data),
+                "源码任务的独立样本或授权已变化",
+            )?;
+            bound
+        } else {
+            active
+        };
         let grant = policy
             .release()
             .ok_or_else(|| err("permission_denied", "没有发布委托"))?;
@@ -418,7 +618,7 @@ impl Engine {
                 && effective_policy_revision(&current.data, &selected)
                     == current.data["policy_revision"]
                 && (rollback
-                    || current.data["policy"] == authority.data
+                    || policy.matches_authorization(&authority.data, &current.data)
                     || (selected.revision != current.data["policy_revision"]
                         && same_delivery_grant(&current.data["policy"], &authority.data))),
             "发布授权已变化",
@@ -430,6 +630,14 @@ impl Engine {
         )?;
         let catalog = self.store.configuration_snapshot()?;
         if proof.status == "claim" {
+            if proof.action == "adopt" && policy.requires_human_decision() {
+                grant.approved(&current)?;
+                require(
+                    current.data["adoption_preview"]["selection_id"]
+                        == authority.data["selection_ref"],
+                    "批准后项目选择已变化，不能沿用原切换决定",
+                )?;
+            }
             require(
                 policy.selection_ref.as_deref()
                     == Some(adoption::current(&catalog.state, &project)?.id.as_str()),

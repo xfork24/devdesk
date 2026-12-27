@@ -142,6 +142,11 @@ fn a_start_enables_newer_packages_and_lists_what_needs_a_new_authorization() {
 
     let report = apply(&workspace, supplied.path(), true).unwrap();
     assert_eq!(report["packages"][0]["state"], "enabled", "{report}");
+    let activated = &report["packages"][0];
+    assert_eq!(activated["previous_version"], "1.0.0");
+    assert_eq!(activated["enabled_version"], "1.1.0");
+    assert_ne!(activated["previous_digest"], activated["enabled_digest"]);
+    assert_eq!(activated["enabled_digest"], activated["supplied_digest"]);
     assert_eq!(enabled(&workspace), json!([["orders", "1.1.0"]]));
     assert_eq!(report["renewals"], json!([]));
 

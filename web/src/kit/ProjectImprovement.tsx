@@ -15,6 +15,8 @@ import {
   type ImprovementPreferences,
 } from "./improvement-preferences";
 import { useImprovementPolicies, useReading } from "./reading-state";
+import { ImprovementCoverage } from "./ImprovementCoverage";
+import { SourceRepairGrant } from "./SourceRepairGrant";
 import "./improvement.css";
 
 interface PageProps {
@@ -107,7 +109,7 @@ function RepairProject({
         <p role="alert">该项目还不能接收：{receiver.value.reason}</p>
       )}
       <p className="muted">
-        选择存放平台源码的项目。接收所需的设置由平台自动填写，每次转交仍由您确认。
+        选择存放平台源码的项目。接收所需的设置由平台自动填写，跨项目转交仍由您确认。
       </p>
     </div>
   );
@@ -142,7 +144,7 @@ function Strategies({
       <h3>对比试验策略与个人工作方法</h3>
       <p className="muted">
         用固定用例比较新旧流程、Skill 或某个 Agent
-        的工作方法，验收通过才采用。日常使用不需要配置。
+        的工作方法。已启用策略按其授权决定是否需要人工批准。
       </p>
       {directory.error && <p role="alert">{directory.error}</p>}
       <div className="actions">
@@ -259,6 +261,22 @@ function ProjectView({ request, projectId, settingsOnly }: PageProps) {
       {preferences.error && <p role="alert">{preferences.error}</p>}
       {!settingsOnly && <WaitingFindings {...findings} />}
       {chooser}
+      <ImprovementCoverage
+        key={projectId}
+        allowed={Boolean(preferences.allowed)}
+        reload={reload}
+        request={request}
+        projectId={projectId}
+        revision={revision}
+      />
+      <SourceRepairGrant
+        key={projectId}
+        request={request}
+        projectId={projectId}
+        preferences={preferences}
+        revision={revision}
+        reload={reload}
+      />
       {!settingsOnly && (
         <AgentLessons
           request={request}

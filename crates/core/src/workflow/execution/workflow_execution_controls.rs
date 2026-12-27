@@ -742,6 +742,16 @@ impl Engine {
                 }
                 let mut next = resources.execution.clone();
                 crate::workflow_improvement::receive_answer(&mut commit, root, &mut next, &input)?;
+                // Only a formal approval of this exact controller proposal is
+                // evidence for the review. Private replies and repairs stay local.
+                if !technical
+                    && commit.material_input.is_none()
+                    && matches!(context.actor(), WorkflowActor::Controller { .. })
+                    && let Some(reference) = c.payload["decision_ref"].as_str()
+                {
+                    commit.require_signed_request(root)?;
+                    next.runtime_context["approved_input_ref"] = json!(reference);
+                }
                 next.sequence += 1;
                 next.turn_id = None;
                 next.status = StepExecutionStatus::Running;

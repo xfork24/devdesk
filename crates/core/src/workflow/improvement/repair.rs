@@ -1,10 +1,7 @@
 //! From a judged finding to a repair, and from the repair back to the runs.
 //!
-//! A person hands a finding over to the project that holds the source. There an enabled
-//! platform policy of that project turns it into one improvement request, whose delivery ends
-//! before anything is published. Merging, releasing and restarting stay with people. Once a
-//! person says the repair is in use, the observer watches the same place and closes or reopens
-//! the finding.
+//! Manual handoff is available only for an unclaimed finding. Automatic routing and
+//! verified deployment are handled in routing.rs, with no manual deployment override.
 use super::{triage::Category, *};
 use std::collections::BTreeSet;
 
@@ -49,13 +46,17 @@ pub(super) struct Acceptance {
 }
 
 /// What every repair of this kind has to respect. The platform says it, not the issue.
-fn requirements(category: Category) -> Vec<&'static str> {
+pub(super) fn requirements(category: Category, release: bool) -> Vec<&'static str> {
     let mut all = vec![
         "复现使用合成数据，不引用客户原件",
         "先写出在当前源码上失败的测试或检查，再修改",
         "不得修改问题观察、诊断、题库、权限和审批规则来消除信号",
         "修改内置配置要形成新修订，旧修订保持可读",
-        "交付源码改动为止，不合并、不发布、不重启",
+        if release {
+            "按正式研发流程提交评审。仅由工程服务在明确批准后合入并同步，制品由受托发布服务独立核验。Agent 不得自行合并、签名、发布或重启"
+        } else {
+            "交付源码改动为止，不合并、不发布、不重启"
+        },
     ];
     if category == Category::Process {
         all.extend([
@@ -69,8 +70,13 @@ fn requirements(category: Category) -> Vec<&'static str> {
 
 pub(super) fn repairable(data: &Value) -> bool {
     data["status"] == "classified"
+        && !data["failure_claim"].is_object()
         && data["disposition"] == "repair"
         && matches!(data["category"].as_str(), Some("platform" | "process"))
+}
+
+pub(super) fn identity(project: &str, finding: &str, round: u64) -> String {
+    configuration_hash(&("finding-repair/v1", project, finding, round))
 }
 
 pub(super) fn round(data: &Value) -> u64 {
@@ -87,6 +93,9 @@ pub(super) fn recurred(data: &mut Value, at: u64) {
             .is_none_or(|since| at < since)
     {
         return;
+    }
+    if let Some(claim) = data.as_object_mut().and_then(|v| v.remove("failure_claim")) {
+        data["repair"]["failure_claim"] = claim;
     }
     data["repair"]["recurred_at"] = json!(at);
     set_aside(data);
@@ -121,6 +130,82 @@ pub(super) fn worked(data: &mut Value, uses: &[u64]) -> bool {
     data["repair"]["last_use"] = json!(last);
     data["repair"]["clean"] = json!(clean);
     if clean >= CLEAN_USES {
+        data["status"] = json!("closed");
+    }
+    true
+}
+
+/// Count distinct subsequent business work, never another execution of the
+/// same task. Keep the evidence bounded by the observation threshold.
+pub(super) fn confirmed_work(
+    data: &mut Value,
+    run: &ConfigurationRecord,
+    at: u64,
+    image: Option<(&str, u64)>,
+) -> bool {
+    let repair = &data["repair"];
+    let proof = &repair["proof"];
+    let subject = &proof["subject"];
+    let Some(owner) = run.data["owner_id"].as_str().filter(|s| !s.is_empty()) else {
+        return false;
+    };
+    if data["status"] != "watching"
+        || proof["first_use"] == run.id
+        || run.created_at <= repair["deployed_at"].as_u64().unwrap_or(u64::MAX)
+        || at < run.created_at
+        || run.refs.contains_key("improvement_request")
+        || run.refs.contains_key("improvement_evaluation")
+    {
+        return false;
+    }
+    if let Some(host) = subject["host"].as_str() {
+        if !image.is_some_and(|(digest, since)| digest == host && run.created_at > since) {
+            return false;
+        }
+    } else {
+        // Only the admission of a complete, package-bound delivery can
+        // establish this link. Replanning invalidates it, even for the same owner.
+        let frozen = run.refs.get("sampled_delivery").is_some_and(|proof| {
+            proof["revision"].is_string()
+                && proof["revision"] == run.data["active_plan_revision_id"]
+                && proof["workflow"] == subject["workflow"]
+        });
+        if !subject["workflow"].is_string()
+            || (run.data["workflow_ref"] != subject["workflow"] && !frozen)
+        {
+            return false;
+        }
+        if subject["skill"].is_string() {
+            let Some(agent) = subject["agent"].as_str() else {
+                return false;
+            };
+            if !run.data["steps"].as_array().is_some_and(|steps| {
+                steps.iter().any(|step| {
+                    step["agent_revision_id"] == agent
+                        && step["step"] == subject["step"]
+                        && step["status"] == "completed"
+                })
+            }) {
+                return false;
+            }
+        }
+    }
+    let mut evidence = repair["confirmed_runs"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    if evidence
+        .iter()
+        .any(|r| r["owner_id"] == owner || r["instance_id"] == run.id)
+    {
+        return false;
+    }
+    evidence.push(json!({"owner_id":owner,"instance_id":run.id,"at":at,"workflow_ref":run.data["workflow_ref"]}));
+    let n = evidence.len() as u64;
+    data["repair"]["confirmed_runs"] = json!(evidence);
+    data["repair"]["last_use"] = json!(at);
+    data["repair"]["clean"] = json!(n);
+    if n >= CLEAN_USES {
         data["status"] = json!("closed");
     }
     true
@@ -162,7 +247,10 @@ pub(super) fn decided(data: &mut Value, step: triage::RepairStep, operator: &Val
         }
         Close { reason } => {
             require(
-                matches!(data["status"].as_str(), Some("repairing" | "watching")),
+                matches!(
+                    data["status"].as_str(),
+                    Some("repairing" | "repair_blocked" | "watching")
+                ),
                 "问题没有正在进行的修复",
             )?;
             require(
@@ -241,12 +329,7 @@ impl Engine {
             "所选策略没有启用，或没有授权接收问题",
         )?;
         let source = &issue.source;
-        let identity = configuration_hash(&(
-            "finding-repair/v1",
-            &source.project_id,
-            &source.finding_id,
-            source.round,
-        ));
+        let identity = identity(&source.project_id, &source.finding_id, source.round);
         let id = format!("{REQUEST}:{identity}");
         let existing = one(self.store.as_ref(), "governance", &id)?;
         let provenance = context.prepare_record("workflow.improvement.experience", command);
@@ -313,7 +396,7 @@ impl Engine {
                 revision: catalog.revision,
             });
             let origin = json!({"kind":"finding_repair","issue":acceptance.issue,"digest":digest,
-                "requirements":requirements(issue.category),
+                "requirements":requirements(issue.category,policy.release().is_some()),
                 "accepted_by":context.operator_identity(),
                 "command_context":provenance.resource.id});
             let finding = &source.finding_id;
@@ -346,6 +429,102 @@ impl Engine {
 mod tests {
     use super::*;
     use triage::RepairStep;
+
+    #[test]
+    fn verified_observation_requires_the_new_image_and_three_distinct_owners() {
+        let mut finding = json!({"status":"watching","repair":{"deployed_at":11,"proof":{"subject":{"host":"image"}}}});
+        let mut run = record(
+            "workflow_instance",
+            "run".into(),
+            Scope::project("p"),
+            "business".into(),
+            1,
+            None,
+            json!({"owner_id":"a","workflow_ref":"w:1"}),
+            false,
+        );
+        run.created_at = 12;
+        assert!(!confirmed_work(&mut finding, &run, 14, None));
+        assert!(!confirmed_work(&mut finding, &run, 14, Some(("wrong", 10))));
+        assert!(!confirmed_work(&mut finding, &run, 14, Some(("image", 13))));
+        let image = Some(("image", 10));
+        assert!(confirmed_work(&mut finding, &run, 14, image));
+        run.id = "retry".into();
+        assert!(!confirmed_work(&mut finding, &run, 15, image));
+        for owner in ["b", "c"] {
+            assert_eq!(finding["status"], "watching");
+            run.id = owner.into();
+            run.data["owner_id"] = json!(owner);
+            assert!(confirmed_work(&mut finding, &run, 16, image));
+        }
+        assert_eq!(finding["status"], "closed");
+        assert_eq!(finding["repair"]["clean"], 3);
+    }
+
+    #[test]
+    fn planned_delivery_has_to_retain_the_admitted_revision_for_each_observation() {
+        let mut finding = json!({"status":"watching","repair":{"deployed_at":10,"proof":{"subject":{"workflow":"workflow:2"}}}});
+        let mut run = record(
+            "workflow_instance",
+            "work".into(),
+            Scope::project("p"),
+            "business".into(),
+            1,
+            None,
+            json!({"owner_id":"a","workflow_ref":"runtime-plan-a:1","active_plan_revision_id":"plan-2"}),
+            false,
+        );
+        run.created_at = 12;
+        assert!(!confirmed_work(&mut finding, &run, 14, None));
+        run.refs.insert(
+            "sampled_delivery".into(),
+            json!({"workflow":"workflow:2","revision":"plan-1"}),
+        );
+        assert!(!confirmed_work(&mut finding, &run, 14, None));
+        run.refs.insert(
+            "sampled_delivery".into(),
+            json!({"workflow":"workflow:1","revision":"plan-2"}),
+        );
+        assert!(!confirmed_work(&mut finding, &run, 14, None));
+        run.refs.insert(
+            "sampled_delivery".into(),
+            json!({"workflow":"workflow:2","revision":"plan-2"}),
+        );
+        // Emulate the column store. A wire field outside refs is lost on
+        // INSERT even though direct in-memory serialization still sees it.
+        let stored = run.to_storage();
+        assert_eq!(
+            stored["refs"]["sampled_delivery"],
+            run.refs["sampled_delivery"]
+        );
+        assert!(stored.get("sampled_delivery").is_none());
+        let run = ConfigurationRecord::from_storage(stored).unwrap();
+        assert!(confirmed_work(&mut finding, &run, 14, None));
+        assert!(!confirmed_work(&mut finding, &run, 15, None));
+    }
+
+    #[test]
+    fn skill_observations_require_the_exact_step_and_agent_on_the_new_root() {
+        let mut finding = json!({"status":"watching","repair":{"deployed_at":10,"proof":{
+            "subject":{"skill":"method:2","agent":"role:2","step":"check","workflow":"work:2"}}}});
+        let mut run = record(
+            "workflow_instance",
+            "run".into(),
+            Scope::project("p"),
+            "business".into(),
+            1,
+            None,
+            json!({
+            "owner_id":"a","workflow_ref":"work:1","steps":[{"step":"check","agent_revision_id":"role:1","status":"completed"}]}),
+            false,
+        );
+        run.created_at = 12;
+        assert!(!confirmed_work(&mut finding, &run, 14, None));
+        run.data["workflow_ref"] = json!("work:2");
+        assert!(!confirmed_work(&mut finding, &run, 14, None));
+        run.data["steps"][0]["agent_revision_id"] = json!("role:2");
+        assert!(confirmed_work(&mut finding, &run, 14, None));
+    }
 
     fn classified() -> Value {
         json!({"status":"classified","disposition":"repair","category":"platform",
@@ -426,11 +605,21 @@ mod tests {
     #[test]
     fn a_process_repair_has_to_cover_who_writes_and_who_checks() {
         let both = |category| {
-            requirements(category)
+            requirements(category, false)
                 .iter()
                 .any(|line| line.contains("生产方和检查方"))
         };
         assert!(both(Category::Process));
         assert!(!both(Category::Platform));
+        assert!(
+            requirements(Category::Platform, true)
+                .iter()
+                .any(|line| line.contains("明确批准后合入并同步"))
+        );
+        assert!(
+            requirements(Category::Platform, false)
+                .iter()
+                .any(|line| line.contains("不合并、不发布、不重启"))
+        );
     }
 }

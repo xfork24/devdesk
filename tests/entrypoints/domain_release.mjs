@@ -81,7 +81,12 @@ async function extract(artifacts, cwd, verify) {
   const hostDir = path.join(cwd, hosts[0].replace(/\.tar\.gz$/, ""));
   const host = path.join(hostDir, "devdesk-host");
   if (verify) {
-    assert.deepEqual((await readdir(hostDir)).sort(), ["LICENSE.moby", "devdesk-host"]);
+    const release = ["platform-release.mjs", "source-client.mjs", "source-host.mjs", "source-inspect.mjs"];
+    assert.deepEqual((await readdir(hostDir)).sort(), ["LICENSE.moby", "devdesk-host", ...release]);
+    for (const file of release) {
+      assert.equal(digest(await readFile(path.join(hostDir, file))),
+        digest(await readFile(path.join(root, "scripts/release", file))), file);
+    }
     const assets = path.join(root, "permissions/backends");
     const policy = JSON.parse(await readFile(path.join(assets, "manifest.json"), "utf8"));
     const { stdout } = await execFile(host, ["sandbox-policy", "--print"], { cwd });

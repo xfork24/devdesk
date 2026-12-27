@@ -171,6 +171,10 @@ fn error(value: &Value) -> Value {
 fn excerpt(kind: &str, data: &Value) -> Value {
     let words = |value: &Value| json!(plain(value.as_str().unwrap_or_default()));
     match kind {
+        routing::CLAIM => {
+            let check = &data["independent_check"];
+            json!({"step":check["step"],"agent_ref":check["agent_ref"],"failure":error(&check["failure"])})
+        }
         "platform_call" => {
             json!({"tool":data["handler"],"tool_ref":data["request"]["definition_ref"],"status":data["status"],
             "error":error(&data["error"]),"arguments":outline(&data["request"]["arguments"])})
@@ -348,6 +352,7 @@ impl Engine {
             "classified",
             "ignored",
             "repairing",
+            "repair_blocked",
             "watching",
             "closed",
         ] {

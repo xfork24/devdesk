@@ -51,6 +51,19 @@ export function DiagnosisSettings({
       {diagnosis && data.observe && data.diagnose && (
         <fieldset className="diagnosis-agent" disabled={busy || !allowed}>
           <legend>只读诊断</legend>
+          <label className="improvement-check">
+            <input
+              type="checkbox"
+              checked={Boolean(data.background_diagnosis)}
+              onChange={(event) =>
+                void save({ background_diagnosis: event.target.checked })
+              }
+            />
+            允许业务运行期间进行只读诊断
+          </label>
+          <p className="muted">
+            每个项目同时只诊断一个问题。通常等待十分钟无新增记录。开启后，同一问题持续出现满二十分钟也可排队诊断。关闭后只在项目空闲时诊断。
+          </p>
           {agents.length > 5 && (
             <input
               type="search"

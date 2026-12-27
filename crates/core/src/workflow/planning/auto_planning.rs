@@ -54,7 +54,7 @@ pub(crate) struct Proposal {
     pub request: Value,
     pub controller: ResourceSnapshot,
     pub improvement_request: Option<Id>,
-    delivery_baseline: Option<Id>,
+    pub(crate) delivery_baseline: Option<Id>,
 }
 
 // Opening a native session advances the catalog clock and can materialize
@@ -707,6 +707,23 @@ fn validate_delivery_plan(base: &WorkflowDefinition, plan: &WorkflowDefinition) 
 }
 
 impl Proposal {
+    pub(crate) fn delivery_catalog(
+        &self,
+        catalog: &ProjectState,
+        scope: &Scope,
+    ) -> Result<ProjectState> {
+        if self.delivery_baseline.is_some()
+            && let Some(id) = self.command.payload["work_configuration_ref"].as_str()
+        {
+            let data = &catalog.configuration(id)?.data;
+            require(
+                data["workflow_ref"].as_str() == self.delivery_baseline.as_deref(),
+                "冻结交付入口与配置不符",
+            )?;
+            return crate::standards::work_selection_state(catalog, data, scope);
+        }
+        Ok(catalog.clone())
+    }
     pub fn materialize(&self, catalog: &mut ProjectState, scope: &Scope) -> Result<()> {
         let bindings = serde_json::from_value(self.request["role_agent_bindings"].clone())
             .map_err(|e| err("storage", e.to_string()))?;
@@ -729,7 +746,10 @@ impl Proposal {
         let baseline = self
             .delivery_baseline
             .as_ref()
-            .map(|reference| catalog.resolve_workflow_source(catalog.configuration(reference)?))
+            .map(|reference| {
+                let effective = self.delivery_catalog(catalog, scope)?;
+                effective.resolve_workflow_source(effective.configuration(reference)?)
+            })
             .transpose()?;
         let mut document = match &self.plan {
             SubmittedPlan::Free(plan) => plan.compose_with_contract(
@@ -959,6 +979,11 @@ impl Engine {
         )?;
         let plan = self.submitted_plan(controller_id, &c.payload["inputs"])?;
         let plan = SubmittedPlan::parse(&plan)?;
+        let sampled = stored.data["sampled_delivery"].as_str();
+        require(
+            sampled.is_none() || matches!(plan, SubmittedPlan::Delivery(_)),
+            "当前项目已授权按交付契约取样，请通过 from_delivery 保留全部交付操作",
+        )?;
         let domain = serde_json::from_value(stored.data["binding"].clone())
             .map_err(|e| err("storage", e.to_string()))?;
         let mut command = c.clone();
@@ -978,7 +1003,8 @@ impl Engine {
             delivery_baseline: stored.data["improvement_request"]
                 .as_str()
                 .map(|_| text(&stored.data["payload"], "workflow_ref"))
-                .transpose()?,
+                .transpose()?
+                .or_else(|| sampled.map(str::to_owned)),
             improvement_request: stored.data["improvement_request"]
                 .as_str()
                 .map(str::to_owned),
@@ -1127,6 +1153,16 @@ impl Engine {
             "规划角色与实际项目授权不一致",
         )?;
         crate::discussion_rules::validate_bindings(&rules, &bindings)?;
+        // Only grants covering this saved selection constrain the normal
+        // planner. An unbound request keeps its free-form compose contract.
+        let sampled = if let (Some((_, workflow, _)), Some(selected)) = (selection, project)
+            && improvement.is_none()
+            && self.collects_delivery(&owner.project, &selected.id, &mut commit)?
+        {
+            Some(&workflow.id)
+        } else {
+            None
+        };
         let mut stored = record(
             "workflow_plan_request",
             owner.id.clone(),
@@ -1134,7 +1170,7 @@ impl Engine {
             "全自动规划请求".into(),
             1,
             None,
-            json!({"payload":c.payload,"binding":domain,"improvement_request":improvement.map(|i|&i.request.id),"command_id":c.command_id,"goal":goal,"owner_revision":owner.owner.revision,"configuration":project.map(|r|&r.id)}),
+            json!({"payload":c.payload,"binding":domain,"sampled_delivery":sampled,"improvement_request":improvement.map(|i|&i.request.id),"command_id":c.command_id,"goal":goal,"owner_revision":owner.owner.revision,"configuration":project.map(|r|&r.id)}),
             true,
         );
         stored.id = format!("workflow-plan-request:{instance}");
@@ -1150,15 +1186,19 @@ impl Engine {
                 configuration_hash(&json!({}))
             }
         };
+        let delivery = improvement.is_some() || sampled.is_some();
+        let effective = delivery
+            .then(|| crate::standards::work_selection_state(&catalog.state, data, &owner.scope))
+            .transpose()?;
         let (compose_contract, compose_catalog) = build_compose_contract(
-            &catalog.state,
+            effective.as_ref().unwrap_or(&catalog.state),
             owner,
             data,
             &bindings,
             domain,
             selection.map(|(_, w, _)| w),
             &rules,
-            improvement.is_some(),
+            delivery,
         )?;
         let workflow_ref = format!("{}:1", generated(&instance));
         let expires_at = now() + controller.policy.timeout_seconds * 3000;

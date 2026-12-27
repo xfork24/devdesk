@@ -25,7 +25,8 @@ const PAGE_TRIES: u64 = 5;
 /// nothing is archived before the observer has caught up.
 const ARCHIVE_PAGES: usize = 50;
 /// Records a signal can come from. Everything else an event names is not even decoded.
-const FACTS: [&str; 8] = [
+const FACTS: [&str; 9] = [
+    routing::CLAIM,
     "workflow_controller",
     "workflow_execution_history",
     "workflow_decision",
@@ -87,6 +88,7 @@ fn relevant(key: &ResourceKey) -> bool {
                 "platform-call-",
                 "controller-call-",
                 "workflow-repair:",
+                routing::CLAIM,
                 FAULT,
             ]
             .iter()
@@ -608,7 +610,7 @@ impl Engine {
             {
                 continue;
             }
-            let cause = configuration_hash(&(project, signal.kind, &signal.place, &signal.form));
+            let cause = signal.finding_digest(project);
             let key = format!("{FINDING}:{cause}");
             if !findings.contains_key(&key) {
                 let row = one(self.store.as_ref(), "governance", &key)?;
@@ -629,6 +631,29 @@ impl Engine {
             data["first"] = json!(data["first"].as_u64().unwrap_or(signal.at).min(signal.at));
             data["last"] = json!(data["last"].as_u64().unwrap_or(signal.at).max(signal.at));
             repair::recurred(data, signal.at);
+            if matches!(
+                signal.kind,
+                SignalKind::StepFailed
+                    | SignalKind::DeliveryRejected
+                    | SignalKind::IndependentCheckFailed
+            ) && let Some(execution) = signal.evidence.strip_suffix(":failed")
+            {
+                let claim = one(
+                    self.store.as_ref(),
+                    "governance",
+                    &routing::failure_key(execution),
+                )?;
+                if claim.value.is_some() {
+                    let record = restored(self, &claim)?;
+                    require(
+                        record.r#type == routing::CLAIM
+                            && record.scope == Scope::project(project)
+                            && record.data["execution_id"] == execution,
+                        "失败策略与执行记录不符",
+                    )?;
+                    data["failure_claim"] = record.data;
+                }
+            }
             if data["judged"].is_null()
                 && data["status"]
                     .as_str()
@@ -667,6 +692,40 @@ impl Engine {
             }
             let row = one(self.store.as_ref(), "governance", &id)?;
             let mut data = restored(self, &row)?.data;
+            if data["repair"]["proof"]["kind"] == "verified_use" {
+                let mut changed = false;
+                for used in uses
+                    .iter()
+                    .filter(|u| data["place"] == u.place)
+                    .collect::<Vec<_>>()
+                {
+                    let Some(instance) = used.instance_id.as_deref() else {
+                        continue;
+                    };
+                    if self.business_run(&used.instance_id)?.is_none() {
+                        continue;
+                    }
+                    let row = one(self.store.as_ref(), "governance", instance)?;
+                    if row.value.is_none() {
+                        continue;
+                    }
+                    let run = restored(self, &row)?;
+                    if run.r#type != "workflow_instance"
+                        || run.scope.project_id() != self.store.project_id().as_deref()
+                    {
+                        continue;
+                    }
+                    let image = data["repair"]["proof"]["subject"]["host"]
+                        .is_string()
+                        .then(|| self.artifacts.host_image())
+                        .flatten();
+                    changed |= repair::confirmed_work(&mut data, &run, used.at, image);
+                }
+                if changed {
+                    findings.insert(id, (row, data));
+                }
+                continue;
+            }
             let mut at = vec![];
             for used in uses.iter().filter(|used| data["place"] == used.place) {
                 if self.business_run(&used.instance_id)?.is_some() {
@@ -757,6 +816,8 @@ impl Engine {
                 }
             }
         }
+        self.describe_diagnosis_wait(project, &mut items)?;
+        self.describe_source_blocks(project, &mut items)?;
         items.sort_by_key(|item| std::cmp::Reverse(item["data"]["count"].as_u64()));
         Ok(json!({"items":items,"next_after":null,"observing":self.observes(project)?}))
     }
@@ -776,10 +837,22 @@ impl Engine {
         if params["view"] == "findings" {
             let status = params["status"].as_str().unwrap_or("observing");
             if status == "waiting" {
-                return self.waiting_findings(project, &["classified", "undiagnosed", "repairing"]);
+                let mut page = self.waiting_findings(
+                    project,
+                    &["classified", "undiagnosed", "repairing", "repair_blocked"],
+                )?;
+                page["items"]
+                    .as_array_mut()
+                    .expect("waiting list")
+                    .retain(|r| {
+                        r["data"]["status"] != "repairing"
+                            || r["data"]["repair"]["by"]["kind"] != "project_policy"
+                    });
+                return Ok(page);
             }
             if status == "human" {
-                return self.waiting_findings(project, &["classified", "undiagnosed"]);
+                return self
+                    .waiting_findings(project, &["classified", "undiagnosed", "repair_blocked"]);
             }
             if status == "agent" {
                 return self.waiting_findings(
@@ -803,6 +876,8 @@ impl Engine {
                 let (revision, data) = get(&id, FINDING)?;
                 items.push(json!({"id":id,"revision":revision,"data":data}));
             }
+            self.describe_diagnosis_wait(project, &mut items)?;
+            self.describe_source_blocks(project, &mut items)?;
             return Ok(json!({"items":items,"next_after":page.next_after,
                 "observing":self.observes(project)?}));
         }
@@ -831,6 +906,8 @@ impl Engine {
             .flatten();
         let mut view =
             json!({"id":id,"revision":revision,"data":data,"evidence":evidence,"next_after":more});
+        self.describe_diagnosis_wait(project, std::slice::from_mut(&mut view))?;
+        self.describe_source_blocks(project, std::slice::from_mut(&mut view))?;
         if after.is_none() {
             // Exactly what a diagnosis is given, so a person can judge from the same facts.
             let bundle = self.finding_evidence(project, &view["data"])?;

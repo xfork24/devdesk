@@ -1974,6 +1974,12 @@ fn run_method_cycle(
     assert_eq!(actual["harness_ref"], runtime[role]["harness_ref"]);
     assert_eq!(actual["rsi"]["mode"], "inherit");
     assert_eq!(actual["steps"][0]["port"], "receipt");
+    assert_eq!(coverage["root_workflow_refs"], json!([baseline]));
+    assert_eq!(actual["steps"][0]["workflow_ref"], baseline);
+    assert_eq!(
+        actual["steps"][0]["delivery_ref"],
+        "fixture-delivery-object:1"
+    );
     let mut cases = approval_cases();
     for c in &mut cases {
         c["checks"] = json!([{"step":"assess","port":"receipt","pointer":"/valid","equals":true}]);
@@ -2022,7 +2028,11 @@ fn run_method_cycle(
             assert!(configure(wrong).is_err());
         }
         settings["evaluation"]["review_workflow_ref"] = json!("@kernel");
-        settings["skill"]["evaluation_workflow_ref"] = json!("@baseline");
+        settings["skill"]["evaluation_workflow_ref"] = if import.is_none() {
+            json!("@step")
+        } else {
+            json!("@baseline")
+        };
         settings["skill"]["skill_ref"] = json!("@new");
         settings["proposer_ref"] = analyst.clone();
     }
@@ -2134,6 +2144,43 @@ fn run_method_cycle(
             proposer["id"].clone()
         }
     );
+    if personal && import.is_none() {
+        assert_eq!(row["adoption_preview"]["recheck_original"], true);
+        assert!(row["use_execution_id"].is_null());
+        for _ in 0..20 {
+            drive_manager(&e);
+            let data = read();
+            if data["status"] != "using" || data["recheck_receipt"].is_object() {
+                break;
+            }
+        }
+        let data = read();
+        assert_eq!(
+            data["recheck_receipt"]["passed"],
+            true,
+            "{} {} {} {}",
+            data["status"],
+            data["reason"],
+            data["recheck_receipt"]["measurement"],
+            data["verification"][0]["measurement"]
+        );
+        assert_eq!(
+            data["recheck_execution_id"],
+            data["recheck_receipt"]["run_id"]
+        );
+        assert_ne!(
+            data["recheck_execution_id"],
+            data["verification"][0]["run_id"]
+        );
+        assert_eq!(
+            data["recheck_receipt"]["selection_id"],
+            row["adoption"]["selection_id"]
+        );
+        assert_eq!(
+            data["recheck_receipt"]["agent_output"]["agent_revision_id"],
+            row["candidate_agent_ref"]
+        );
+    }
     assert_eq!(row["adoption"]["previous_selection_id"], selected["id"]);
     assert_eq!(row["evaluation_report"]["decision"], "eligible");
     for side in ["baseline_verification", "verification"] {
@@ -2144,7 +2191,11 @@ fn run_method_cycle(
             assert_eq!(sample["usage"]["unknown_usage_turns"], 0);
             assert_eq!(
                 &sample["workflow_ref"],
-                if personal { &baseline } else { &probe }
+                if personal {
+                    &grant["policy"]["skill"]["evaluation_workflow_ref"]
+                } else {
+                    &probe
+                }
             );
             assert_eq!(
                 sample["agent_output"]["agent_revision_id"],
@@ -2637,6 +2688,114 @@ fn handoff_review(unrelated: bool) {
 // V06. Separate from actual role sampling above, exercise real default Task
 // publication and adoption using V02's fixed paired observations. No delivery.
 #[test]
+fn standing_handoff_uses_bound_manager_and_tool_contract_in_auto_mode() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let project = cmd(
+        &e,
+        "project.create",
+        None,
+        json!({"title":"Default package"}),
+    )
+    .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let defaults = e.configuration_defaults(Some(&project)).unwrap();
+    let base = &defaults["task_workflow_ref"];
+    let agents = json!({"builtin-devdesk-role-administrator:2":"builtin-devdesk-agent-administrator-codex-gpt-6-3-astra:1","software-development.role-analyst:2":"software-development.agent-gpt-6-2-sol-analyst:11","software-development.role-architect:2":"software-development.agent-gpt-6-2-sol-architect:13","software-development.role-developer:2":"software-development.agent-gpt-6-2-sol-developer:13","software-development.role-product-project-manager:1":"software-development.agent-product-project-manager-codex-gpt-6-2-sol-high:3","software-development.role-reviewer:2":"software-development.agent-gpt-6-2-sol-reviewer:12","software-development.role-team-manager:2":"software-development.agent-team-manager-codex-gpt-6-3-astra-high:2","software-development.role-tester:2":"software-development.agent-gpt-6-2-sol-tester:10"});
+    let _selected=cmd(&e,"project.configuration.update",Some(&project),json!({"standard_ref":defaults["standard_ref"],
+        "role_agent_bindings":agents,"orchestration":{"mode":"agent_auto"},
+        "harness_permission_ref":defaults["harness_permission_ref"],"sandbox_permission_ref":defaults["sandbox_permission_ref"],
+        "test_configuration":runtime::fixture_test_configuration()})).unwrap();
+    let coverage = e
+        .query(
+            "query.workflow_improvement",
+            &json!({"project_id":project,"view":"coverage"}),
+            0,
+        )
+        .unwrap();
+    let roots = coverage["root_workflow_refs"].as_array().unwrap();
+    assert!(roots.contains(base) && roots.contains(&coverage["workflow_ref"]) && roots.len() == 2);
+    let principal = InvocationContext::project_principal(
+        "operator".into(),
+        ProjectGrant {
+            project_id: project.clone(),
+            role: ProjectRole::Operator,
+            version: 1,
+        },
+    )
+    .unwrap();
+    let configure = |payload| {
+        e.execute_in_context(
+            "workflow.improvement.configure",
+            Command {
+                command_id: id(),
+                target: Some(project.clone()),
+                expected_revision: Some(0),
+                payload,
+            },
+            &principal,
+        )
+    };
+    let handoffs = coverage["handoffs"].as_array().unwrap();
+    for root in coverage["root_workflow_refs"].as_array().unwrap() {
+        let h = handoffs
+            .iter()
+            .find(|h| h["workflow_ref"] == *root && h["contract_trial"] == true)
+            .unwrap_or_else(|| panic!("missing {root} in {handoffs:?}"));
+        let saved=configure(json!({"preset":"handoff","workflow_ref":root,"step":h["step"],
+            "reviewer_ref":agents["software-development.role-reviewer:2"],"selection_ref":coverage["selection_ref"],
+            "max_tokens":1500000,"max_elapsed_ms":14400000})).unwrap();
+        assert_eq!(saved["policy"]["delegation"]["handoff_sampling"], true);
+        assert_eq!(saved["policy"]["require_human_decision"], true);
+        assert_eq!(saved["policy"]["verification_cases"], json!([]));
+        assert_eq!(
+            saved["policy"]["delegation"]["manager"]["agent_ref"],
+            agents["software-development.role-team-manager:2"]
+        );
+    }
+    // A normal owner in agent_auto must preserve the operations the grants
+    // describe, including the bound Task collection. No repair was launched.
+    let binding = DomainWorkflowBinding {
+        digest: "fixture-digest".into(),
+        owner_type: "software-development.feature:1".into(),
+        input: "feature".into(),
+        outputs: Default::default(),
+    };
+    let work = id();
+    e.write_domain_entity(&binding.digest,&Default::default(),&Command{
+        command_id:id(),target:Some(work.clone()),expected_revision:Some(0),
+        payload:json!({"type_ref":binding.owner_type,"data":{"title":"Discovery","initial_requirement":"适配 Node 测试入口"},"relations":{}})
+    },&InvocationContext::human(Some(project.clone()))).unwrap();
+    e.start_domain_workflow(&Command{command_id:id(),target:Some(work.clone()),expected_revision:Some(1),
+        payload:json!({"work_configuration_ref":coverage["selection_ref"],"workflow_ref":coverage["workflow_ref"],
+            "orchestration":{"mode":"agent_auto"},"inputs":{}})},&binding).unwrap();
+    let state = e.store.snapshot().unwrap();
+    let pending = state
+        .governance
+        .iter()
+        .find(|r| r.r#type == "workflow_plan_request" && r.definition_id == work)
+        .unwrap();
+    assert_eq!(pending.data["sampled_delivery"], coverage["workflow_ref"]);
+    assert!(pending.data["improvement_request"].is_null());
+    let plan = state
+        .governance
+        .iter()
+        .find_map(|r| {
+            let plan = &r.data["planning"];
+            (plan["request_id"] == pending.id).then_some(plan)
+        })
+        .expect("planning controller");
+    let ops = plan["compose_catalog"]["delivery_operations"]
+        .as_array()
+        .unwrap();
+    for key in ["tasks", "implementation", "merge"] {
+        assert!(ops.iter().any(|node| node["key"] == key), "{key}");
+    }
+}
+
+#[test]
 fn v06_default_standard_keeps_agent_scheduling_and_updates_task_skill_in_both_roots() {
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());
@@ -2656,56 +2815,47 @@ fn v06_default_standard_keeps_agent_scheduling_and_updates_task_skill_in_both_ro
     let base = &defaults["task_workflow_ref"];
     let role = "software-development.role-tester:2";
     let tester = &defaults["role_agent_bindings"][role];
-    let original = e
-        .store
-        .snapshot()
-        .unwrap()
-        .configuration(base.as_str().unwrap())
-        .unwrap()
-        .data
-        .clone();
-    // The catalog expands phases into stages and evidence-bearing operations.
-    // Isolate the test probe; shipping all phase members would publish code.
-    let steps = original["steps"].as_array().unwrap();
-    assert!(
-        original["stages"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|stage| stage["key"] == "phase_tdd" && stage["dispatch"].is_object())
-    );
-    let selected_ops: Vec<_> = ["workspace", "tests", "tests_snapshot", "green"]
-        .into_iter()
-        .map(|key| {
-            let mut step = steps.iter().find(|s| s["key"] == key).unwrap().clone();
-            step["stage"] = json!("tests");
-            step
-        })
-        .collect();
-    let mut doc = json!({"schema_version":6,"stages":[{"key":"tests","name":"独立测试","description":"验证测试设计"}],"inputs":original["inputs"],"steps":selected_ops});
-    let workspace = &mut doc["steps"][0]["executor"];
-    workspace["tool_ref"] = json!("engineering-tool-trial-snapshot:1");
-    workspace["arguments"] = json!({"trial_owner_id":workspace["arguments"]["owner_id"]});
-    doc["steps"][1]["required_skill_refs"] = json!([]);
-    let verifier = &mut doc["steps"][3];
-    assert_eq!(verifier["key"], "green");
-    verifier["stage"] = json!("tests");
-    verifier["dependencies"] = json!(["tests_snapshot"]);
-    verifier["executor"]["arguments"]["workspace"]["source"]["step"] = json!("tests_snapshot");
-    verifier.as_object_mut().unwrap().remove("completion");
-    let draft = cmd(
-        &e,
-        "workflow.create",
-        None,
-        json!({"name":"Isolated test design","document":doc}),
-    )
-    .unwrap();
-    let evaluation = cmd(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
+    let evaluation =
+        crate::runtime::shipped("software-development.workflow-test-method-evaluation");
     let (_, _, rule) = approval_flows(&e, role);
     let selected=cmd(&e,"project.configuration.update",Some(&project),json!({"standard_ref":defaults["standard_ref"],
         "role_agent_bindings":defaults["role_agent_bindings"],"orchestration":{"mode":"agent"},
         "harness_permission_ref":defaults["harness_permission_ref"],"sandbox_permission_ref":defaults["sandbox_permission_ref"],
         "test_configuration":runtime::fixture_test_configuration()})).unwrap();
+    let coverage = e
+        .query(
+            "query.workflow_improvement",
+            &json!({"project_id":project,"view":"coverage"}),
+            0,
+        )
+        .unwrap();
+    let roots = coverage["root_workflow_refs"].as_array().unwrap();
+    assert!(roots.contains(base) && roots.contains(&coverage["workflow_ref"]) && roots.len() == 2);
+    let handoffs = coverage["handoffs"]
+        .as_array()
+        .expect("published consumers");
+    for root in roots {
+        assert!(
+            handoffs.iter().any(|h| h["workflow_ref"] == *root
+                && h["dependencies"]
+                    .as_array()
+                    .is_some_and(|steps| !steps.is_empty())),
+            "missing eligible handoffs for {root}"
+        );
+    }
+    let tester_steps = coverage["roles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["agent_ref"] == *tester)
+        .unwrap()["steps"]
+        .as_array()
+        .unwrap();
+    assert!(tester_steps.iter().any(|s| s["workflow_ref"] == *base
+        && s["step"] == "tests"
+        && s["port"] == "result"
+        && s["package_trial"]["workflow_ref"] == evaluation
+        && s["package_trial"]["step"] == "red"));
     let principal = InvocationContext::project_principal(
         "operator".into(),
         ProjectGrant {
@@ -2732,22 +2882,78 @@ fn v06_default_standard_keeps_agent_scheduling_and_updates_task_skill_in_both_ro
         case["inputs"] = json!({"feature":{"title":case["key"],"initial_requirement":"核对测试输出。"},"requirements":"# 问题与目标\n核对任务。\n# 范围与非目标\n独立用例。\n# 验收条目\n核对测试输出。", "design":"# 架构边界\n任务。\n# 接口与数据\n测试结果。\n# 验证与演进\n核对断言。",
             "item":{"id":id(), "type_ref":"software-development.task:1", "revision":1,"data":{"title":case["key"]},"work_ref":{}}});
         case["checks"] =
-            json!([{"step":"green","port":"result","pointer":"/status","equals":"succeeded"}])
+            json!([{"step":"red","port":"result","pointer":"/expected_failure","equals":true}])
     }
     let mut settings = json!({"enabled":true,"baseline_ref":base,"proposer_ref":crate::runtime::shipped("software-development.agent-test-method-improvement-gpt-6-3-astra-codex"),
         "required_skill_refs":["builtin-skill-agent-improvement:1",crate::runtime::shipped("software-development.skill-test-method-improvement")],
         "proposal_workflow_ref":crate::runtime::shipped("software-development.workflow-test-method-proposal"),
         "feedback_workflow_ref":crate::runtime::shipped("software-development.workflow-test-method-feedback"),
-        "failure_code":"invalid_output","failure_step":"green","max_attempts":1,"verification_cases":cases,"evaluation":rule,
+        "failure_code":"invalid_output","failure_step":"red","max_attempts":1,"verification_cases":cases,"evaluation":rule,
         "skill":{"agent_ref":tester,"skill_ref":crate::runtime::shipped("software-development.skill-test-design"),"evaluation_step":"tests","evaluation_port":"result",
-        "failure_evidence_step":"green","failure_evidence_port":"result"}});
+        "failure_evidence_step":"red","failure_evidence_port":"result"}});
     assert!(
         configure(settings.clone())
             .unwrap_err()
             .message
             .contains("外部交付")
     );
-    settings["skill"]["evaluation_workflow_ref"] = evaluation["id"].clone();
+    settings["skill"]["evaluation_workflow_ref"] = json!("@package");
+    let preset = json!({"preset":"business","selection_ref":selected["id"],"agent_ref":tester,
+        "reviewer_ref":defaults["role_agent_bindings"]["software-development.role-reviewer:2"],
+        "max_tokens":1500000,"max_elapsed_ms":14400000});
+    for field in [
+        "selection_ref",
+        "reviewer_ref",
+        "agent_ref",
+        "verification_cases",
+    ] {
+        let mut changed = preset.clone();
+        changed[field] = json!("invalid");
+        assert!(configure(changed).is_err());
+    }
+    let automatic = configure(preset).unwrap();
+    assert_eq!(automatic["policy"]["failure_step"], "red");
+    assert_eq!(
+        automatic["policy"]["skill"]["personal"]["auto_adopt"],
+        false
+    );
+    assert_eq!(automatic["policy"]["delegation"]["recheck_original"], true);
+    let mut sampled = settings.clone();
+    sampled["policy_id"] = json!("business-sampling");
+    sampled["verification_cases"] = json!("@business");
+    sampled.as_object_mut().unwrap().remove("failure_code");
+    sampled.as_object_mut().unwrap().remove("failure_step");
+    let automatic = configure(sampled).unwrap();
+    assert_eq!(automatic["policy"]["failure_step"], "red");
+    assert_eq!(automatic["policy"]["require_human_decision"], true);
+    assert_eq!(automatic["policy"]["verification_cases"], json!([]));
+    assert_eq!(automatic["policy"]["delegation"]["business_sampling"], true);
+    let mut personal = settings.clone();
+    personal["policy_id"] = json!("test-method-personal");
+    personal["proposer_ref"] = tester.clone();
+    personal["skill"]["skill_ref"] = json!("@new");
+    personal["skill"]["personal"] =
+        json!({"method_id":"test-review","auto_reflect":true,"auto_adopt":false});
+    personal["evaluation"]["review_workflow_ref"] = json!("@kernel");
+    for key in [
+        "proposal_workflow_ref",
+        "feedback_workflow_ref",
+        "required_skill_refs",
+    ] {
+        personal.as_object_mut().unwrap().remove(key);
+    }
+    let reply = configure(personal).unwrap();
+    let isolated = reply["policy"]["skill"]["evaluation_workflow_ref"]
+        .as_str()
+        .unwrap();
+    assert_ne!(isolated, evaluation);
+    let catalog = e.store.snapshot().unwrap();
+    let trial = &catalog.configuration(isolated).unwrap().data;
+    assert_eq!(
+        trial["steps"][1]["required_skill_refs"],
+        json!([settings["skill"]["skill_ref"]])
+    );
+    assert_eq!(trial["steps"].as_array().unwrap().len(), 4);
     let grant = configure(settings).unwrap();
     seed_skill_discussion(&e, &project, &key, &grant);
     let read = || {
@@ -2777,7 +2983,7 @@ fn v06_default_standard_keeps_agent_scheduling_and_updates_task_skill_in_both_ro
         .as_str()
         .expect("actual probe started");
     let probe = runtime(&e, run)["runtime"].clone();
-    assert_eq!(probe["workflow_ref"], evaluation["id"]);
+    assert_eq!(probe["workflow_ref"], evaluation);
     assert_eq!(probe["role_agent_bindings"][role], *tester);
     assert_eq!(
         probe["plan"]["document"]["steps"].as_array().unwrap().len(),
@@ -2837,6 +3043,24 @@ fn v06_default_standard_keeps_agent_scheduling_and_updates_task_skill_in_both_ro
         })
         .unwrap();
     e.evaluate_workflows().unwrap();
+    e.evaluate_workflows().unwrap();
+    let pending = e
+        .query(
+            "query.workflow_improvement",
+            &json!({"project_id":project,"id":fixture}),
+            0,
+        )
+        .unwrap();
+    assert_eq!(
+        pending["data"]["status"], "awaiting_decision",
+        "{}",
+        pending["data"]["reason"]
+    );
+    assert_eq!(
+        pending["data"]["adoption_preview"]["recheck_original"],
+        true
+    );
+    e.execute_in_context("workflow.improvement.decide", Command{command_id:id(),target:Some(fixture.clone()),expected_revision:pending["revision"].as_u64(),payload:json!({"decision":"accept","preview_digest":pending["data"]["adoption_preview"]["preview_digest"]})},&principal).unwrap();
     e.evaluate_workflows().unwrap();
     let data = e
         .query(

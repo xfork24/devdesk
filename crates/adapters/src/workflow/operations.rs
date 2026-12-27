@@ -162,6 +162,8 @@ const DECISIONS: &str = r#"
      AND d.type='workflow_pending_decision' AND d.owner_project=?1)
  ORDER BY state='pending' DESC,position DESC LIMIT ?3"#;
 
+// task_state checks the bounded workbench page. A later queued step must
+// never displace the active step and turn a normal wait into a stall alert.
 const STEPS: &str = r#"
  SELECT json_object('instance_id',s.instance_id,'id',s.execution_id,'revision',s.step_revision,
     'plan_revision_id',s.data->>'$.plan_revision_id','step',s.data->>'$.step','round',s.data->>'$.round',
@@ -171,7 +173,11 @@ const STEPS: &str = r#"
     'reason',substr(s.data->>'$.reason',1,256),'input_digest',s.data->>'$.input_digest','outputs',s.data->'$.outputs')
  FROM governance_records i JOIN workflow_display_steps s ON s.instance_id=i.id
  WHERE i.type='workflow_instance' AND i.owner_project=?1 AND i.data->>'$.root_instance_id'=?2
- ORDER BY s.data->>'$.status' IN ('completed','skipped','cancelled'),s.rowid DESC LIMIT ?3"#;
+ ORDER BY CASE
+   WHEN s.data->>'$.status'='needs_reconciliation' THEN 0
+   WHEN s.data->>'$.status' IN ('running','waiting_confirmation','waiting_input','awaiting_acceptance') THEN 1
+   WHEN s.data->>'$.status' IN ('completed','skipped','cancelled') THEN 3
+   ELSE 2 END, s.rowid DESC LIMIT ?3"#;
 
 const CONTROLLERS: &str = r#"
  SELECT json_object('id',id,'epoch',data->>'$.epoch','role',data->>'$.role_ref',
@@ -433,6 +439,46 @@ fn page_size(p: &Value) -> Result<(u64, u64)> {
         "计量续页需要根工作",
     )?;
     Ok((offset, limit.min(25)))
+}
+
+#[test]
+fn compact_workbench_keeps_live_steps_ahead_of_queued_descendants() {
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch(r#"
+        CREATE TABLE governance_records(id TEXT, type TEXT, owner_project TEXT, data TEXT);
+        CREATE TABLE workflow_display_steps(instance_id TEXT, execution_id TEXT, step_revision INTEGER, data TEXT);
+        INSERT INTO governance_records VALUES ('i','workflow_instance','p','{"root_instance_id":"i"}');
+        INSERT INTO workflow_display_steps VALUES ('i','active',1,'{"step":"design","status":"waiting_input"}');
+        WITH RECURSIVE seq(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM seq WHERE x<300)
+        INSERT INTO workflow_display_steps SELECT 'i',x,1,'{"status":"queued"}' FROM seq;
+    "#).unwrap();
+    for state in [
+        "running",
+        "waiting_input",
+        "waiting_confirmation",
+        "awaiting_acceptance",
+        "needs_reconciliation",
+        "queued",
+    ] {
+        db.execute("UPDATE workflow_display_steps SET data=json_set(data,'$.status',?1) WHERE execution_id='active'",[state]).unwrap();
+        let mut steps = rows(&db, STEPS, "p", "i").unwrap();
+        steps.truncate(12);
+        let mut row = json!({"steps":steps,"lease_until":1,"status":"running","created_at":1});
+        task_state(&mut row, STALLED_MS + 2);
+        if state == "queued" {
+            assert_eq!(row["alerts"], json!(["lease_expired", "queue_stalled"]));
+        } else {
+            assert_eq!(row["steps"][0]["id"], "active");
+            assert_eq!(
+                row["alerts"],
+                if state == "needs_reconciliation" {
+                    json!(["effect_unknown"])
+                } else {
+                    json!([])
+                }
+            );
+        }
+    }
 }
 
 #[test]

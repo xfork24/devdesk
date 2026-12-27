@@ -152,11 +152,31 @@ impl WorkflowCommit<'_> {
                         .as_deref()
                         .and_then(|id| catalog.configuration(id).ok())
                         .cloned();
+                    // A bound plan has a generated entry; resolve the child
+                    // against the project Standard frozen at its admission.
+                    let parent_selection = if resources
+                        .record
+                        .refs
+                        .get("sampled_delivery")
+                        .is_some_and(|proof| proof["revision"] == instance.active_plan_revision_id)
+                    {
+                        let id = parent_selection
+                            .as_ref()
+                            .and_then(|s| s.data["source_configuration_ref"].as_str())
+                            .ok_or_else(|| err("invalid_configuration", "交付计划缺少来源配置"))?;
+                        Some(catalog.configuration(id)?.clone())
+                    } else {
+                        parent_selection
+                    };
+                    let standard = parent_selection
+                        .as_ref()
+                        .and_then(|r| r.data["standard_ref"].as_str())
+                        .or(instance.plan.standard_ref.as_deref());
                     crate::standards::select_work_configuration_for(
                         &mut catalog,
                         &work,
                         &scope,
-                        &json!({"standard_ref":instance.plan.standard_ref,"workflow_ref":child.id,"role_agent_bindings":instance.role_agent_bindings,"harness_permission_ref":instance.plan.harness_permission_ref}),
+                        &json!({"standard_ref":standard,"workflow_ref":child.id,"role_agent_bindings":instance.role_agent_bindings,"harness_permission_ref":instance.plan.harness_permission_ref}),
                         parent_selection.as_ref(),
                     )?
                 };

@@ -75,6 +75,64 @@ impl ImprovementPolicy {
 }
 
 impl SkillTarget {
+    /// Resolve only an unambiguous immutable verifier in the selected root's
+    /// namespace. A name is never sufficient: check the complete role, task,
+    /// tool effects, source and verifier contract before pinning the revision.
+    pub(super) fn package_trial(
+        &self,
+        snapshot: &ConfigurationCatalogSnapshot,
+        state: &ProjectState,
+        scope: &Scope,
+        base: &ConfigurationRecord,
+        subject: &AgentComposition,
+    ) -> Result<Id> {
+        let namespace = receiver::package(base)
+            .ok_or_else(|| err("configuration_required", "改进基线缺少包来源"))?;
+        require(
+            base.scope.is_global() && base.immutable && !self.failure_evidence_step.is_empty(),
+            "包内验证需要正式入口和独立校验器",
+        )?;
+        let mut found = None;
+        let mut template = self.clone();
+        // A packaged role trial omits the skill being replaced. Personal
+        // learning keeps that role's required skill and adds a separate method.
+        // Find the same template and restore the pin before validating it.
+        if self.personal.is_some() {
+            let doc = state.resolve_workflow_source(base)?;
+            let step = doc
+                .steps
+                .iter()
+                .find(|s| s.key == self.evaluation_step)
+                .ok_or_else(|| err("invalid_params", "缺少岗位步骤"))?;
+            if let [skill] = step.required_skill_refs.as_slice() {
+                template.skill_ref = skill.clone();
+                template.personal = None;
+            }
+        }
+        for source in snapshot.records("workflow").filter(|s| {
+            s.immutable
+                && s.scope.is_global()
+                && s.id != base.id
+                && receiver::package(s) == Some(namespace)
+                && snapshot.is_head(s)
+                && !configuration_retired(state, s)
+                && configuration_visible(state, s, scope.project_id())
+        }) {
+            let mut trial = template.clone();
+            trial.evaluation_workflow_ref = Some(source.id.clone());
+            if trial.validate(state, scope, base, subject).is_ok() {
+                require(found.is_none(), "多个包内流程满足验证合同，不能自动选择")?;
+                found = Some(source.id.clone());
+            }
+        }
+        found.ok_or_else(|| {
+            err(
+                "configuration_required",
+                "包内没有匹配岗位、任务和独立校验器的隔离验证流程",
+            )
+        })
+    }
+
     pub(super) fn validate(
         &self,
         state: &ProjectState,
@@ -163,6 +221,21 @@ impl SkillTarget {
             .iter()
             .find(|s| s.key == step.key)
             .ok_or_else(|| err("invalid_params", "验收流程缺少原岗位步骤"))?;
+        // A derived single-step trial can remap upstream deliveries to typed
+        // ports. Reconstruct the entire contract instead of trusting its ID.
+        if outputs_only
+            && self.personal.is_some()
+            && let Some(mut isolated) = replay::isolated(&document, step)
+        {
+            // Compare resolved permissions. They are not authored in the workflow source.
+            isolated.steps[0].access.clone_from(&step.access);
+            isolated.assign_node_ids(id);
+            let mut resolved = probe.clone();
+            resolved.assign_node_ids(id);
+            if isolated == resolved {
+                return Ok(());
+            }
+        }
         // The evaluator may change workflow topology, never the job itself.
         let mut expected = step.clone();
         expected.node_id.clone_from(&trial.node_id);
@@ -225,9 +298,23 @@ impl SkillTarget {
         engine: &Engine,
         root: &WorkflowHeaderFacts,
     ) -> Result<Option<(Value, ReadSet, ReceiptAssessment)>> {
+        self.observed_call(engine, root, None)
+    }
+
+    pub(super) fn observed_call(
+        &self,
+        engine: &Engine,
+        root: &WorkflowHeaderFacts,
+        recovering: Option<&str>,
+    ) -> Result<Option<(Value, ReadSet, ReceiptAssessment)>> {
         let Some(step) = root.instance.steps.iter().find(|step| {
             step.step == self.failure_evidence_step
-                && step.status == StepExecutionStatus::Completed
+                && match recovering {
+                    Some(id) => {
+                        step.id == id && step.status == StepExecutionStatus::AwaitingAcceptance
+                    }
+                    None => step.status == StepExecutionStatus::Completed,
+                }
                 && step.outputs.contains_key(&self.failure_evidence_port)
         }) else {
             return Ok(None);
@@ -279,7 +366,8 @@ impl SkillTarget {
                 && call.data["receipt"] == value,
             "评价证据与冻结的实际调用不一致",
         )?;
-        let (decision, reads) = if root.record.refs.contains_key("improvement_evaluation") {
+        let trial = root.record.refs.contains_key("improvement_evaluation");
+        let (decision, reads) = if trial || call.data["effect_id"].is_string() {
             let row = one(
                 engine.store.as_ref(),
                 "governance",
@@ -310,7 +398,11 @@ impl SkillTarget {
                     ..
                 } => {
                     require(actual == handler, "独立评价工具与原操作不符")?;
-                    verifier.assess_planned(&frozen.arguments, &value, &plan)?
+                    if trial {
+                        verifier.assess_planned(&frozen.arguments, &value, &plan)?
+                    } else {
+                        verifier.assess_business(&frozen.arguments, &value, &plan)?
+                    }
                 }
                 _ => verifier.assess(&frozen.arguments, &value)?,
             };
@@ -491,9 +583,13 @@ impl Engine {
         require(
             request.r#type == REQUEST
                 && request.scope == resources.record.scope
-                && [ImprovementRun::Baseline, ImprovementRun::Verification]
-                    .iter()
-                    .any(|run| request.data[run.field()] == resources.record.id),
+                && [
+                    ImprovementRun::Baseline,
+                    ImprovementRun::Verification,
+                    ImprovementRun::Recheck,
+                ]
+                .iter()
+                .any(|run| request.data[run.field()] == resources.record.id),
             "岗位核验不属于当前授权的对照执行",
         )?;
         Ok(Some(version(&row)))
@@ -507,7 +603,7 @@ impl Engine {
         decision: &str,
         commit: &mut WorkflowCommit<'_>,
     ) -> Result<()> {
-        if root.record.refs.contains_key("improvement_evaluation") {
+        if !self.business_owner(root)? {
             return Ok(());
         }
         let instance = &root.instance;
@@ -517,11 +613,13 @@ impl Engine {
             let skill = &data["policy"]["skill"];
             let adopted = &data["adoption"];
             if (!skill["evaluation_workflow_ref"].is_string() && adopted["observe_work"] != true)
+                || (adopted["recheck_original"] == true
+                    && data["recheck_receipt"]["passed"] != true)
                 || data["use_execution_id"].is_string()
                 || data["policy"]["matching"]["expires_at"]
                     .as_u64()
                     .is_some_and(|until| now() >= until)
-                || adopted["workflow_ref"] != instance.workflow_ref
+                || adopted["workflow_ref"] != sampling::sampled_workflow(root)
                 || request.scope != root.record.scope
                 || (skill.is_object()
                     && !instance.steps.iter().any(|s| {
@@ -543,7 +641,11 @@ impl Engine {
                 let selected = &catalog.state.configuration(id)?.data;
                 // The owner’s own dynamic launch freezes an execution-only
                 // selection. It may inherit an adoption, but not another trial.
-                if depth > 0 && selected["execution_only"] == true {
+                if depth > 1
+                    || (depth > 0
+                        && selected["execution_only"] == true
+                        && instance.parent_execution_id.is_none())
+                {
                     break;
                 }
                 let Some(parent) = selected["source_configuration_ref"].as_str() else {

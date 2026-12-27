@@ -235,14 +235,29 @@ function Decision({
           <p>
             生效修订 {preview.from_ref} → {preview.to_ref}
           </p>
-          <p>
-            入口 {preview.entry_before || "未指定"} →{" "}
-            {preview.entry_after || "未指定"}
-          </p>
-          <p>
-            流程根 {(preview.roots_before || []).join("、") || "无"} →{" "}
-            {(preview.roots_after || []).join("、") || "无"}
-          </p>
+          {preview.recheck_original && (
+            <p>
+              批准后先用新岗位在隔离流程中复验原例，仍计入本次预算。通过后等待后继业务实际使用。
+            </p>
+          )}
+          {preview.asset === "platform" ? (
+            <p role="status">
+              批准后将重启 Host 并复跑原问题。端口 {preview.port}，数据集{" "}
+              {preview.dataset_digest}，目标提交 {preview.source}，回退提交{" "}
+              {preview.previous_source}。
+            </p>
+          ) : (
+            <>
+              <p>
+                入口 {preview.entry_before || "未指定"} →{" "}
+                {preview.entry_after || "未指定"}
+              </p>
+              <p>
+                流程根 {(preview.roots_before || []).join("、") || "无"} →{" "}
+                {(preview.roots_after || []).join("、") || "无"}
+              </p>
+            </>
+          )}
           <Evidence label="权限变动与完整预演" value={preview} />
           {waitingRevision && canDecide && (
             <>
@@ -251,7 +266,9 @@ function Decision({
                 disabled={busy}
                 onClick={() => decide("accept")}
               >
-                采用此版本
+                {preview.asset === "platform"
+                  ? "批准切换并重启 Host"
+                  : "采用此版本"}
               </ActionButton>
               <ActionButton
                 type="button"
@@ -429,6 +446,10 @@ export function ImprovementReceipt({
   const adopted = data?.adoption;
   const dailyAgent =
     origin?.manager?.agent_ref || data?.policy?.skill?.agent_ref;
+  const rechecking =
+    data?.status === "using" &&
+    adopted?.recheck_original &&
+    data?.recheck_receipt?.passed !== true;
   const awaitingWork =
     data?.status === "using" &&
     (data.policy?.skill?.evaluation_workflow_ref ||
@@ -455,11 +476,13 @@ export function ImprovementReceipt({
           <p role="status">
             {rollback
               ? "已回退"
-              : awaitingWork
-                ? data.policy?.skill
-                  ? "等待下一项工作使用新 Skill"
-                  : "等待下一项工作使用已采用的流程"
-                : progress[data.status] || data.status}{" "}
+              : rechecking
+                ? "正在用已采用的岗位复验原例"
+                : awaitingWork
+                  ? data.policy?.skill
+                    ? "等待下一项工作使用新 Skill"
+                    : "等待下一项工作使用已采用的流程"
+                  : progress[data.status] || data.status}{" "}
             · 策略版本 {data.granted_policy_revision} · 提案人{" "}
             {data.policy?.proposer_ref} · 采用方式 {adoptionMode(data.policy)}
           </p>
@@ -567,6 +590,18 @@ export function ImprovementReceipt({
                 <Evidence label="采用、签署与委托依据" value={adopted} />
               </li>
             )}
+            {data.recheck_receipt && (
+              <li>
+                <Evidence
+                  label={
+                    data.recheck_receipt.passed
+                      ? "采用后原例复验通过"
+                      : "采用后原例复验未通过"
+                  }
+                  value={data.recheck_receipt}
+                />
+              </li>
+            )}
             {data.use_receipt && (
               <li>
                 <Evidence
@@ -625,7 +660,8 @@ export function ImprovementReceipt({
           )}
           {!readOnly &&
             !rollback &&
-            data.asset !== "platform" &&
+            (data.asset !== "platform" ||
+              data.status === "awaiting_decision") &&
             (adopted || data.candidate_ref) && (
               <Decision
                 key={value?.revision}

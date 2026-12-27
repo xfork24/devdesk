@@ -1372,6 +1372,16 @@ pub trait EngineExtension: Send + Sync {
         Ok(ReadSet::default())
     }
 
+    /// Validate the signed source destination against the live project.
+    /// Return the canonical origin and target in the signature's field order.
+    fn source_release_binding(
+        &self,
+        _project: &devdesk_domain::Project,
+        _profile: &Value,
+    ) -> Result<Option<[String; 2]>> {
+        Ok(None)
+    }
+
     fn on_project_connected(
         &self,
         _engine: &crate::Engine,

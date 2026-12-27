@@ -51,6 +51,9 @@ pub(super) struct Rule {
     sources: Vec<Source>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(super) accept_handoff: bool,
+    /// Explicit permission to open development work from this project's own judgements.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(super) auto_route: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     failure_kind: Option<ExecutionFailureKind>,
     priority: u16,
@@ -66,6 +69,7 @@ impl Default for Rule {
             role_ref: None,
             sources: vec![Source::WorkflowFailure, Source::Discussion],
             accept_handoff: false,
+            auto_route: false,
             failure_kind: None,
             priority: 0,
             threshold: 1,
@@ -90,6 +94,16 @@ impl Rule {
         self.expires_at.is_some_and(|deadline| at >= deadline)
     }
     pub(super) fn validate(&self, role: Option<&str>) -> Result<()> {
+        require(
+            !self.auto_route
+                || (self.only_findings()
+                    && self.scope == Specificity::Team
+                    && self.failure_kind.is_none()
+                    && self.threshold == 1
+                    && self.cooldown_ms == 0
+                    && !self.accept_handoff),
+            "自动转交只允许按本项目已归类事项逐项立项",
+        )?;
         require(
             !self.sources.is_empty()
                 && self.sources.len() <= 2
@@ -156,6 +170,11 @@ impl ImprovementPolicy {
     }
     fn applies(&self, trigger: &Trigger, at: u64) -> bool {
         let rule = &self.matching;
+        if self.collecting()
+            && !matches!(trigger, Trigger::WorkflowFailure {code,..} if code==sampling::FAILURE)
+        {
+            return false;
+        }
         if !self.enabled || rule.expired(at) {
             return false;
         }
@@ -279,7 +298,44 @@ pub(super) fn groups<'a>(policies: &'a [Policy], trigger: &Trigger) -> Vec<Group
             diagnostic: rows[0].1.diagnosis.is_some(),
         });
     }
+    // Existing installations explicitly allow parallel, separately delegated
+    // assets. Only an active opt-in to automatic routing changes that contract.
+    if matches!(trigger, Trigger::WorkflowFailure { .. })
+        && policies
+            .iter()
+            .any(|(_, p)| p.enabled && p.matching.auto_route && !p.matching.expired(at))
+    {
+        guard_failure_ownership(&mut out);
+    }
     out
+}
+
+// Ranking is local to an asset. A high priority in one scope gives no
+// permission to choose that asset over another one for the same execution.
+fn guard_failure_ownership(groups: &mut [Group<'_>]) {
+    if groups.iter().filter(|g| !g.diagnostic).count() <= 1 {
+        return;
+    }
+    let candidates = groups
+        .iter()
+        .filter(|g| !g.diagnostic)
+        .flat_map(|g| {
+            g.detail["selected"].as_str().into_iter().chain(
+                g.detail["decision_required"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str),
+            )
+        })
+        .map(str::to_owned)
+        .collect::<BTreeSet<_>>();
+    for group in groups.iter_mut().filter(|g| !g.diagnostic) {
+        group.selected = None;
+        group.detail["selected"] = Value::Null;
+        group.detail["decision_required"] = json!(candidates);
+        group.detail["conflict"] = json!("multiple_repair_assets");
+    }
 }
 
 impl Engine {
@@ -367,5 +423,32 @@ impl Engine {
         let next = (items.len() > limit).then(|| items[limit - 1]["policy_id"].clone());
         items.truncate(limit);
         Ok(json!({"items":items,"next_after":next}))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn diagnostics_may_coexist_but_competing_repair_assets_defer() {
+        let group = |name: &str, diagnostic: bool| Group {
+            selected: None,
+            detail: json!({"selected":name,"decision_required":[]}),
+            diagnostic,
+        };
+        let mut groups = vec![group("diagnose", true), group("method", false)];
+        guard_failure_ownership(&mut groups);
+        assert_eq!(groups[1].detail["selected"], "method");
+        groups.push(group("workflow", false));
+        guard_failure_ownership(&mut groups);
+        assert_eq!(groups[0].detail["selected"], "diagnose");
+        for group in &groups[1..] {
+            assert!(group.detail["selected"].is_null());
+            assert_eq!(
+                group.detail["decision_required"],
+                json!(["method", "workflow"])
+            );
+        }
     }
 }

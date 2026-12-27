@@ -23,6 +23,7 @@ pub(super) struct Use {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum SignalKind {
     StepFailed,
+    IndependentCheckFailed,
     DeliveryRejected,
     ResultUnknown,
     Rework,
@@ -39,6 +40,7 @@ impl SignalKind {
     /// What the platform established, in words. The diagnosis reads it as a fact.
     pub(super) fn meaning(self) -> &'static str {
         match self {
+            Self::IndependentCheckFailed => "独立校验在返工前记录了未满足的验收条件",
             Self::StepFailed => "流程步骤以失败告终",
             Self::DeliveryRejected => "平台按已签标准核验上游交付，判为不达标",
             Self::ResultUnknown => "平台无法确定一次执行的结果，步骤停在待核对，不能验收也不能重试",
@@ -78,6 +80,21 @@ pub(crate) struct Signal {
     /// The stored row the evidence was read from, so a diagnosis can read it again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<ResourceKey>,
+}
+
+impl Signal {
+    pub(super) fn finding_digest(&self, project: &str) -> Id {
+        let common = (project, self.kind, &self.place, &self.form);
+        if self.kind == SignalKind::Rework && self.form == "rework" {
+            // A shared stage name is not a cause. Keep unrelated reviews out
+            // of each other's diagnosis without retaining free-form comments.
+            return configuration_hash(&(
+                common,
+                self.instance_id.as_ref().unwrap_or(&self.evidence),
+            ));
+        }
+        configuration_hash(&common)
+    }
 }
 
 /// Facts of the same page a single record does not carry itself.
@@ -261,8 +278,7 @@ pub(super) fn record_signals(row: &ConfigurationRecord, page: &Page) -> Vec<Sign
                 out.push(signal(
                     SignalKind::Rework,
                     format!("step:{key}"),
-                    // The manager's own words differ every time. Without a cited rule, one
-                    // finding per step says enough: it is reworked again and again.
+                    // Without a stable rule, finding_digest keeps the work instance boundary.
                     form(["rework", &rules(reason), ""]),
                     None,
                     &d["instance_id"],
@@ -329,6 +345,29 @@ pub(super) fn record_signals(row: &ConfigurationRecord, page: &Page) -> Vec<Sign
             None,
             &Value::Null,
         )],
+        routing::CLAIM if d["independent_check"].is_object() => {
+            let check = &d["independent_check"];
+            let (Some(step), Some(execution), Some(instance)) = (
+                check["step"].as_str(),
+                d["execution_id"].as_str(),
+                check["instance_id"].as_str(),
+            ) else {
+                return vec![];
+            };
+            let mut proof = signal(
+                SignalKind::IndependentCheckFailed,
+                format!("step:{step}"),
+                format!(
+                    "{}:{}",
+                    sampling::FAILURE,
+                    configuration_hash(&(&check["workflow_ref"], &check["agent_ref"]))
+                ),
+                check["at"].as_u64(),
+                &json!(instance),
+            );
+            proof.evidence = format!("{execution}:failed");
+            vec![proof]
+        }
         FAULT => vec![signal(
             SignalKind::PlatformFault,
             format!("host:{}", d["place"].as_str().unwrap_or("?")),
@@ -430,6 +469,20 @@ mod tests {
     }
 
     #[test]
+    fn delayed_sample_claim_keeps_original_business_identity_and_time() {
+        let mut value =
+            json!({"execution_id":"first", "requests":["repair"],"sources":["observed"]});
+        assert!(record_signals(&row(routing::CLAIM, value.clone()), &Page::default()).is_empty());
+        value["independent_check"] = json!({"step":"gate","instance_id":"first-owner","at":3,"workflow_ref":"w:1","agent_ref":"agent:1"});
+        let observed = only(routing::CLAIM, value, &Page::default());
+        assert_eq!(observed.evidence, "first:failed");
+        assert_eq!(observed.instance_id.as_deref(), Some("first-owner"));
+        assert_eq!(observed.place, "step:gate");
+        assert_eq!(observed.at, 3);
+        assert_eq!(observed.kind, SignalKind::IndependentCheckFailed);
+    }
+
+    #[test]
     fn the_form_keeps_the_cause_and_drops_what_differs_between_two_occurrences() {
         let first = shape("ENOENT: no such file, open '/work/a-1/区域 3.json'");
         assert_eq!(first, shape("ENOENT: no such file, open '/other/b.json'"));
@@ -490,6 +543,22 @@ mod tests {
         };
         let found = only("workflow_decision", decision("rework", "controller"), &page);
         assert_eq!(found.kind, SignalKind::Rework);
+        let mut other = found.clone();
+        other.instance_id = Some("other".into());
+        assert_eq!(found.finding_digest("p"), other.finding_digest("p"));
+        assert_eq!(
+            found.finding_digest("p"),
+            configuration_hash(&("p", found.kind, &found.place, &found.form))
+        );
+        let mut first = found.clone();
+        first.form = "rework".into();
+        other.form = first.form.clone();
+        assert_ne!(first.finding_digest("p"), other.finding_digest("p"));
+        other.instance_id = first.instance_id.clone();
+        other.evidence = "different-decision".into();
+        assert_eq!(first.finding_digest("p"), other.finding_digest("p"));
+        other.instance_id = None;
+        assert_ne!(first.finding_digest("p"), other.finding_digest("p"));
         assert_eq!(
             (found.place.as_str(), found.form.as_str()),
             ("step:implementation", "rework · C1,R9")

@@ -371,8 +371,16 @@ impl Engine {
             automatic == (configuration.data["orchestration"]["mode"] == "agent_auto"),
             "调度模式与启动选择不符",
         )?;
-        let selected =
-            crate::standards::work_selection_state(&catalog, &configuration.data, &owner.scope)?;
+        let sources = proposal
+            .as_ref()
+            .filter(|p| p.delivery_baseline.is_some())
+            .map(|p| p.delivery_catalog(&catalog, &owner.scope))
+            .transpose()?;
+        let selected = crate::standards::work_selection_state(
+            sources.as_ref().unwrap_or(&catalog),
+            &configuration.data,
+            &owner.scope,
+        )?;
         let mut workflow = crate::governance::reference(
             &selected,
             &text(&configuration.data, "workflow_ref")?,
@@ -564,6 +572,15 @@ impl Engine {
             false,
         );
         row.id = instance_id;
+        if let Some(submission) = &proposal
+            && let Some(base) = &submission.delivery_baseline
+            && improvement.is_none()
+        {
+            row.refs.insert(
+                "sampled_delivery".into(),
+                json!({"workflow":base,"revision":instance.active_plan_revision_id}),
+            );
+        }
         if let Some(launch) = improvement {
             launch.seal_evaluation(self, &mut commit, &mut row, &instance.plan)?;
             let resource = launch.selected.resource.clone();

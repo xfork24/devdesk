@@ -191,6 +191,21 @@ impl DomainPackages {
             })();
             match outcome {
                 Ok(epoch) => {
+                    row["previous_version"] = row["enabled_version"].clone();
+                    row["previous_digest"] = row["enabled_digest"].clone();
+                    // An activation receipt must identify what can actually be
+                    // used, including after carry-over of project bindings.
+                    let current = self
+                        .builtin_status()?
+                        .into_iter()
+                        .find(|entry| entry["id"] == id)
+                        .ok_or_else(|| err("storage", "启用后找不到内置领域包"))?;
+                    require(
+                        current["enabled_digest"] == row["supplied_digest"],
+                        "内置领域包启用后读回摘要不匹配",
+                    )?;
+                    row["enabled_version"] = current["enabled_version"].clone();
+                    row["enabled_digest"] = current["enabled_digest"].clone();
                     row["state"] = json!("enabled");
                     row["epoch"] = json!(epoch);
                 }
@@ -386,7 +401,10 @@ mod tests {
             states(&found),
             [("notes", "enabled"), ("orders", "unloaded")]
         );
-        assert_eq!(found[0]["enabled_version"], "1.0.0", "{found:?}");
+        assert_eq!(found[0]["previous_version"], "1.0.0", "{found:?}");
+        assert_eq!(found[0]["previous_digest"], digest(0));
+        assert_eq!(found[0]["enabled_version"], "1.1.0");
+        assert_eq!(found[0]["enabled_digest"], found[0]["supplied_digest"]);
     }
 
     #[test]

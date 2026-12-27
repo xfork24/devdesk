@@ -438,6 +438,15 @@ test("新项目默认跨项目参考，自动反思与采用分别授权且项�
   const diagnose = panel.getByLabel("自动诊断问题");
   await expect(observe).toBeChecked();
   await expect(diagnose).toBeChecked();
+  const background = panel.getByLabel("允许业务运行期间进行只读诊断");
+  await expect(background).toBeChecked();
+  await background.click();
+  await expect.poll(() => read(a)).toMatchObject({ revision: 2 });
+  await expect(background).not.toBeChecked();
+  expect(await read(a)).not.toMatchObject({
+    data: { background_diagnosis: true },
+  });
+  expect(await read(b)).toMatchObject({ data: { background_diagnosis: true } });
   const diagnosticRuntime = panel.getByLabel("问题诊断 Agent");
   await expect(diagnosticRuntime).toHaveValue("");
   await expect(diagnosticRuntime.locator('option[value=""]')).toHaveText(
@@ -449,7 +458,7 @@ test("新项目默认跨项目参考，自动反思与采用分别授权且项�
   await expect
     .poll(() => read(a))
     .toMatchObject({
-      revision: 2,
+      revision: 3,
       data: { ...defaults, observe: true, diagnose: false },
     });
   await advanced(panel);
@@ -461,7 +470,7 @@ test("新项目默认跨项目参考，自动反思与采用分别授权且项�
   await expect
     .poll(() => read(a))
     .toMatchObject({
-      revision: 3,
+      revision: 4,
       data: {
         ...defaults,
         receive: false,

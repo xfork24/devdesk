@@ -487,7 +487,11 @@ impl Engine {
                                 let resent = next.provider_wait.clone();
                                 let supplemental = match resent.filter(|w| w.turn_id.is_some()) {
                                     Some(wait) => {
-                                        for key in ["repair_history", "retry_instruction"] {
+                                        for key in [
+                                            "repair_history",
+                                            "retry_instruction",
+                                            "approved_input_ref",
+                                        ] {
                                             if !earlier[key].is_null() {
                                                 next.runtime_context[key] = earlier[key].clone();
                                             }

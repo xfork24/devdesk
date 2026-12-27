@@ -1074,6 +1074,34 @@ impl EngineExtension for EngineeringEngineExtension {
         ReadSet::new(vec![version(&binding)])
     }
 
+    fn source_release_binding(
+        &self,
+        project: &devdesk_domain::Project,
+        profile: &Value,
+    ) -> Result<Option<[String; 2]>> {
+        let Some(connection) = project.connection.as_ref() else {
+            return Ok(None);
+        };
+        let Ok((repository, branch)) = git_connection(connection) else {
+            return Ok(None);
+        };
+        require(
+            profile.as_object().is_some_and(|fields| fields.len() == 4)
+                && profile["project_id"] == project.id
+                && profile["repository"] == repository
+                && profile["branch"] == branch
+                && !matches!(branch.as_str(), "main" | "master")
+                && project
+                    .workspace_definition
+                    .as_ref()
+                    .is_none_or(|workspace| {
+                        workspace.repository == repository && workspace.mainline == branch
+                    }),
+            "源码发布授权必须与当前项目、仓库和独立目标分支一致",
+        )?;
+        Ok(Some([repository, branch]))
+    }
+
     fn on_project_connected(
         &self,
         engine: &Engine,
@@ -1265,6 +1293,51 @@ pub fn git_connection(connection: &Value) -> Result<(String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_release_checks_the_live_connection_and_workspace() {
+        let mut project = devdesk_domain::Project {
+            id: "p".into(),
+            title: "Delivery".into(),
+            workspace: "repo".into(),
+            workspace_definition: None,
+            execution_mode: "local".into(),
+            concurrency: 1,
+            revision: 1,
+            connection: Some(json!({"repository":"owner/repo","mainline":"staging/a"})),
+        };
+        let grant = json!({"repository":"owner/repo","branch":"staging/a","project_id":"p","signature":"proof"});
+        let binding = |p: &devdesk_domain::Project, g: &Value| {
+            EngineeringEngineExtension.source_release_binding(p, g)
+        };
+        assert_eq!(
+            binding(&project, &grant).unwrap().unwrap(),
+            ["owner/repo", "staging/a"]
+        );
+        for (key, value) in [
+            ("project_id", "other"),
+            ("repository", "other/repo"),
+            ("branch", "staging/b"),
+            ("alias", "staging/a"),
+        ] {
+            let mut changed = grant.clone();
+            changed[key] = json!(value);
+            assert!(binding(&project, &changed).is_err());
+        }
+        project.workspace_definition = Some(devdesk_domain::Workspace {
+            repository: "owner/repo".into(),
+            path: "repo".into(),
+            mainline: "staging/b".into(),
+        });
+        assert!(binding(&project, &grant).is_err());
+        project.workspace_definition = None;
+        for denied in ["main", "master"] {
+            let mut changed = grant.clone();
+            changed["branch"] = json!(denied);
+            project.connection.as_mut().unwrap()["mainline"] = json!(denied);
+            assert!(binding(&project, &changed).is_err());
+        }
+    }
 
     #[test]
     fn the_declared_evidence_roles_resolve_in_the_shipped_delivery_workflow() {

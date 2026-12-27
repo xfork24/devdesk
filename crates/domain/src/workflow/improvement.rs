@@ -118,6 +118,7 @@ pub enum ImprovementStatus {
 pub enum ImprovementReason {
     DeliveryInterrupted,
     ExistingCapability,
+    NotReproduced,
     PolicyChanged,
     PolicyExpired,
     SelectionChanged,
@@ -137,6 +138,7 @@ pub enum ImprovementRun {
     Baseline,
     Verification,
     Review,
+    Recheck,
     Use,
     Feedback,
 }
@@ -149,6 +151,7 @@ impl ImprovementRun {
             Self::Baseline => "baseline_execution_id",
             Self::Review => "review_execution_id",
             Self::Verification => "verification_execution_id",
+            Self::Recheck => "recheck_execution_id",
             Self::Use => "use_execution_id",
             Self::Feedback => "feedback_execution_id",
         }
@@ -182,6 +185,7 @@ pub enum ImprovementEvent {
     DecisionAccepted,
     DecisionRejected,
     Adopted,
+    Rechecked,
     Used,
     /// The use failed and the same commit returned the policy to its previous selection.
     UseRolledBack,
@@ -246,6 +250,12 @@ impl ImprovementStatus {
                     Run::Verification
                 }),
             ),
+            Self::Using
+                if facts["adoption"]["recheck_original"] == true
+                    && facts["recheck_receipt"]["passed"] != true =>
+            {
+                (Handler::Evaluator, Some(Run::Recheck))
+            }
             Self::Using => (Handler::Coordinator, Some(Run::Use)),
             Self::Notifying => (Handler::Proposer, Some(Run::Feedback)),
             Self::Finished | Self::Blocked => (Handler::None, None),
@@ -334,8 +344,11 @@ impl ImprovementRequest {
             }
             (Delivering, Delivered) if platform => Notifying,
             (Delivering, ReleaseRequired) if platform => AwaitingRelease,
-            (AwaitingRelease, Stop(Reason::ExistingCapability)) if platform => {
-                self.reason_code = Some(Reason::ExistingCapability);
+            (
+                AwaitingRelease,
+                Stop(reason @ (Reason::ExistingCapability | Reason::NotReproduced)),
+            ) if platform => {
+                self.reason_code = Some(reason);
                 Blocked
             }
             (AwaitingRelease, GapConfirmed) if platform => Pending,
@@ -351,9 +364,9 @@ impl ImprovementRequest {
                 | CaseChecked
                 | AdoptionPrepared,
             ) if !platform => Verifying,
-            (Verifying, DecisionRequested) if !platform => AwaitingDecision,
-            (AwaitingDecision, DecisionAccepted) if !platform => Verifying,
-            (AwaitingDecision, DecisionRejected) if !platform => Notifying,
+            (Verifying, DecisionRequested) => AwaitingDecision,
+            (AwaitingDecision, DecisionAccepted) => Verifying,
+            (AwaitingDecision, DecisionRejected) => Notifying,
             (Verifying, EvaluationClosed) => {
                 self.reason_code = Some(Reason::EvaluationStopped);
                 Notifying
@@ -375,6 +388,9 @@ impl ImprovementRequest {
                 self.policy_revision = revision
                     .checked_add(1)
                     .ok_or_else(|| err("revision_conflict", "策略版本超限"))?;
+                Using
+            }
+            (Using, Launch(Run::Recheck) | Rechecked) if self.asset == ImprovementAsset::Skill => {
                 Using
             }
             (Using, Launch(Run::Use)) if !platform => Using,
@@ -424,12 +440,14 @@ mod tests {
             Run::Delivery,
             Run::Baseline,
             Run::Verification,
+            Run::Recheck,
             Run::Use,
             Run::Feedback,
         ];
         let reasons = [
             Reason::DeliveryInterrupted,
             Reason::ExistingCapability,
+            Reason::NotReproduced,
             Reason::PolicyChanged,
             Reason::PolicyExpired,
             Reason::SelectionChanged,
@@ -466,6 +484,7 @@ mod tests {
             DecisionAccepted,
             DecisionRejected,
             Adopted,
+            Rechecked,
             Used,
             UseRolledBack,
             Acknowledged,

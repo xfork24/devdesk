@@ -17,8 +17,11 @@ mod allocation;
 #[path = "driving.rs"]
 mod driving;
 pub(crate) use driving::diagnosis::receive_answer;
+mod coverage;
+mod discovery;
 mod evidence;
 pub(crate) mod experience;
+mod handoff;
 mod learn;
 #[path = "matching.rs"]
 mod matching;
@@ -31,6 +34,8 @@ mod receiver;
 mod release;
 mod repair;
 mod replay;
+mod routing;
+mod sampling;
 mod sharing;
 mod signals;
 #[path = "skill.rs"]
@@ -162,10 +167,10 @@ impl ImprovementPolicy {
     }
 
     /// Whether adoption waits for an explicit decision instead of publishing as soon as
-    /// the evaluation is eligible. A platform release has its own signed executor and no
-    /// operator decision state, so the flag never applies to it.
+    /// the evaluation is eligible. New release grants always require a separate
+    /// operator decision; older frozen requests keep their original contract.
     fn requires_human_decision(&self) -> bool {
-        self.platform.is_none()
+        (self.platform.is_none() || self.release().is_some())
             && (self.require_human_decision
                 || self.adoption_mode == AdoptionMode::Human
                 || self.personal().is_some_and(|v| !v.auto_adopt))
@@ -297,10 +302,12 @@ impl ImprovementPolicy {
                 )?;
             }
             require(
-                self.verification_cases
-                    .first()
-                    .and_then(|case| case.baseline_passes)
-                    == Some(false)
+                (self.collecting()
+                    || self
+                        .verification_cases
+                        .first()
+                        .and_then(|case| case.baseline_passes)
+                        == Some(false))
                     && self
                         .verification_cases
                         .iter()
@@ -345,7 +352,15 @@ impl ImprovementPolicy {
             }
         }
         if let Some(rule) = &self.evaluation {
-            rule.validate(&self.verification_cases)?;
+            if self.source_scope() && self.verification_cases.is_empty() {
+                self.check_source_scope(engine)?;
+                rule.validate_limits()?;
+            } else if self.collecting() {
+                rule.validate_limits()?;
+                self.validate_sampling(catalog)?;
+            } else {
+                rule.validate(&self.verification_cases)?;
+            }
             self.validate_reviewer(catalog, scope, rule)?;
             let hidden: Vec<_> = self
                 .verification_cases
@@ -392,6 +407,14 @@ impl ImprovementPolicy {
 }
 
 fn exposure_key(scope: &Scope, case: &ImprovementVerificationCase) -> Id {
+    if case.inputs.contains_key("snapshot")
+        && let Some(digest) = case.inputs.get("arguments_digest").and_then(Value::as_str)
+    {
+        return format!(
+            "improvement_exposed:{}",
+            configuration_hash(&(scope, "handoff", digest))
+        );
+    }
     format!(
         "improvement_exposed:{}",
         configuration_hash(&(scope, &case.inputs))
@@ -453,7 +476,10 @@ impl ImprovementLaunch {
         }
         if !matches!(
             self.run,
-            ImprovementRun::Baseline | ImprovementRun::Verification | ImprovementRun::Review
+            ImprovementRun::Baseline
+                | ImprovementRun::Verification
+                | ImprovementRun::Recheck
+                | ImprovementRun::Review
         ) {
             return Ok(());
         }
@@ -586,6 +612,7 @@ fn same_delivery_grant(old: &Value, new: &Value) -> bool {
                 "command_context",
                 "request_digest",
                 "delivery_grant_since",
+                "route_since",
             ] {
                 d.remove(k);
             }
@@ -666,7 +693,21 @@ impl Engine {
         if let Some(receipt) = self.store.replay_commit(&command.command_id, fingerprint)? {
             return Ok(receipt.result);
         }
-        let mut payload = command.payload.clone();
+        let mut payload = if command.payload.get("preset").is_some() {
+            require(
+                command.expected_revision == Some(0) || command.payload["preset"] == "source",
+                "首次业务改进授权不能覆盖现有策略",
+            )?;
+            if command.payload["preset"] == "handoff" {
+                self.handoff_approval(&project, &command.payload)?
+            } else if command.payload["preset"] == "source" {
+                self.source_approval(&project, &command.payload)?
+            } else {
+                self.business_approval(&project, &command.payload)?
+            }
+        } else {
+            command.payload.clone()
+        };
         let suggestion = payload
             .as_object_mut()
             .and_then(|v| v.remove("peer_suggestion"));
@@ -687,6 +728,29 @@ impl Engine {
                     .or_insert_with(|| prefs["data"][flag].clone());
             }
         }
+        let handoff = payload["structure"] == "@handoff";
+        if handoff {
+            require(
+                command.payload["preset"] == "handoff"
+                    && payload["enabled"] == true
+                    && payload["proposal_workflow_ref"] == "@kernel"
+                    && payload["skill"].is_null()
+                    && payload["platform"].is_null()
+                    && payload["selection_ref"].is_string(),
+                "交接授权须确认当前项目入口及内核独立评审",
+            )?;
+            payload["structure"] = Value::Null;
+        }
+        let sample = payload["verification_cases"] == "@business";
+        if sample {
+            require(
+                payload["skill"]["evaluation_workflow_ref"] == "@package"
+                    && payload["enabled"] == true
+                    && suggestion.is_none(),
+                "业务取样须明确授权包内独立验证流程",
+            )?;
+            payload["verification_cases"] = json!([]);
+        }
         let mut policy: ImprovementPolicy = serde_json::from_value(payload)
             .map_err(|error| err("invalid_params", error.to_string()))?;
         matching::valid_id(&policy.policy_id)?;
@@ -699,12 +763,39 @@ impl Engine {
         if command.expected_revision != Some(selected.revision) {
             return Err(err("revision_conflict", "项目改进策略已变化"));
         }
+        if command.payload["preset"] == "source" && selected.value.is_some() {
+            let previous: ImprovementPolicy = restored(self, &selected)?.decode()?;
+            require(
+                !previous.enabled && previous.platform.is_some(),
+                "请先核对在途请求并撤销旧源码授权",
+            )?;
+        }
         policy.delegation = Some(json!({
             "project_id":project, "delegator":context.operator_identity(),
             "configured_revision":selected.revision+1,
             "command_context": format!("command-context:{}",configuration_hash(&command.command_id)),
             "request_digest":command_fingerprint("workflow.improvement.configure",command),
         }));
+        if sample {
+            let target = policy.skill.as_ref().expect("package target");
+            policy.failure_step = target.failure_evidence_step.clone();
+            policy.failure_code = sampling::FAILURE.into();
+            policy.delegation.as_mut().expect("local delegation")["business_sampling"] =
+                json!(true);
+        }
+        if command.payload["preset"] == "source" {
+            policy.delegation.as_mut().expect("operator grant")["source_scope"] =
+                if command.payload["include_rpc"] == true {
+                    json!("handler_rpc_discovery")
+                } else {
+                    json!("handler_discovery")
+                };
+        }
+        if command.payload["preset"] == "handoff" {
+            let d = policy.delegation.as_mut().expect("operator grant");
+            d["handoff_sampling"] = json!(true);
+            d["business_sampling"] = json!(true);
+        }
         let mut suggestion_reads = preference_reads;
         if let Some(link) = suggestion {
             require(
@@ -723,6 +814,34 @@ impl Engine {
         let mut publication = None;
         if policy.enabled {
             let current = adoption::current(&snapshot.state, &project)?;
+            if sample && policy.selection_ref.is_some() {
+                require(
+                    policy.selection_ref.as_ref() == Some(&current.id),
+                    "当前项目岗位选择已改变，请重新核对",
+                )?;
+            }
+            if policy.release().is_some() || handoff {
+                policy.require_human_decision = true;
+            }
+            if handoff {
+                require(
+                    policy.selection_ref.as_deref() == Some(&current.id),
+                    "交接授权的项目选择已改变",
+                )?;
+                policy.delegation.as_mut().expect("operator grant")["recheck_original"] =
+                    json!(true);
+            }
+            if policy.matching.auto_route {
+                require(
+                    policy.policy_id == receiver::RECEIVER
+                        && policy.platform.is_some()
+                        && policy.diagnosis.is_none()
+                        && policy.selection_ref.as_deref() == Some(&current.id)
+                        && current.data["orchestration"]["mode"] == "agent_auto",
+                    "自动转交须确认当前全自动调度项目的源码接收策略",
+                )?;
+                policy.delegation.as_mut().expect("operator grant")["route_since"] = json!(now());
+            }
             if policy.platform.is_some()
                 && policy
                     .selection_ref
@@ -734,9 +853,41 @@ impl Engine {
                     "接收项目配置已改变，请重新核对后授权",
                 ));
             }
+            if policy.skill.as_ref().is_some_and(|s| {
+                matches!(
+                    s.evaluation_workflow_ref.as_deref(),
+                    Some("@package" | "@step")
+                )
+            }) {
+                policy.require_human_decision = true;
+                policy.delegation.as_mut().expect("operator grant")["recheck_original"] =
+                    json!(true);
+            }
             policy.selection_ref = Some(current.id.clone());
             let mut effective =
                 adoption::effective(&snapshot.state, current, &policy.baseline_ref)?;
+            if handoff {
+                let base = effective.configuration(&policy.baseline_ref)?;
+                let doc: WorkflowDefinition = base.decode()?;
+                policy.structure = Some(StructuralGrant::handoff(&doc, &policy.failure_step)?);
+            }
+            if let Some(target) = &policy.skill
+                && target.personal.is_none()
+                && target.evaluation_workflow_ref.as_deref() == Some("@package")
+            {
+                let id = target.package_trial(
+                    &snapshot,
+                    &effective,
+                    &scope,
+                    effective.configuration(&policy.baseline_ref)?,
+                    &effective.resolve_agent(policy.skill_agent())?,
+                )?;
+                policy
+                    .skill
+                    .as_mut()
+                    .expect("skill target")
+                    .evaluation_workflow_ref = Some(id);
+            }
             publication = self.prepare_improvement_contracts(
                 &mut policy,
                 &project,
@@ -936,6 +1087,12 @@ impl Engine {
         ) {
             return self.source_view(&project, params);
         }
+        if params["view"] == "release_work" {
+            return self.release_work(&project, &text(params, "id")?);
+        }
+        if params["view"] == "release_queue" {
+            return self.release_queue(&project, params["after"].as_str());
+        }
         if params["view"] == "team" {
             return self.team_page(params);
         }
@@ -1024,6 +1181,11 @@ impl Engine {
             .store
             .project_id()
             .ok_or_else(|| err("project_required", "需要项目"))?;
+        require(
+            !policy.1.source_scope() || !policy.1.verification_cases.is_empty(),
+            "源码立项缺少匹配的真实失败调用",
+        )?;
+        require(!policy.1.collecting(), "业务取样尚未达到配对评价门槛")?;
         let id = format!("{REQUEST}:{identity}");
         let mut data = json!({"rounds":[], "policy":policy.1, "origin":origin,
             "source_id":source_id,"cause_id":cause_id,"asset_key":policy.1.asset_key(),
@@ -1210,10 +1372,11 @@ impl Engine {
         }
         let project = &root.instance.project_id;
         let (reads, policies) = self.policies(project)?;
-        if !policies
-            .iter()
-            .any(|(_, p)| p.enabled && p.baseline_ref == root.instance.workflow_ref)
-        {
+        if !policies.iter().any(|(_, p)| {
+            p.enabled
+                && (p.baseline_ref == root.instance.workflow_ref
+                    || (p.handoff_sampling() && p.baseline_ref == sampling::sampled_workflow(root)))
+        }) {
             return commit.witness(reads.versions().iter().cloned());
         }
         let mut batch = Admission::new(reads);
@@ -1230,6 +1393,18 @@ impl Engine {
             let Some(failure) = &step.failure else {
                 continue;
             };
+            if !reconciling
+                && failure.code == "schema_validation"
+                && failure.effect == ExecutionFailureEffect::NotApplied
+                && policies.iter().any(|(_, p)| {
+                    p.enabled
+                        && p.handoff_sampling()
+                        && p.failure_step == step.step
+                        && p.baseline_ref == sampling::sampled_workflow(root)
+                })
+            {
+                self.observe_business(root, None, Some(&step), commit)?;
+            }
             let doc = &root.instance.plan.document;
             let role_ref = doc
                 .steps
@@ -1244,6 +1419,7 @@ impl Engine {
                 code: failure.code.clone(),
                 role_ref,
             };
+            let mut repair = sources::Feedback::default();
             for group in groups(&policies, &trigger) {
                 let diagnostic = group.diagnostic;
                 if !diagnostic
@@ -1296,8 +1472,21 @@ impl Engine {
                     origin["test_evidence"] = evidence;
                     commit.witness(reads.versions().iter().cloned())?;
                 }
+                let source_start = batch.response.sources.len();
+                let request_start = batch.response.requests.len();
                 batch.observe(self, project, group, origin)?;
+                // Diagnosis produces a report only. It neither reserves a repair nor
+                // makes one unambiguous, already-authorized repair ambiguous.
+                if !diagnostic {
+                    repair
+                        .sources
+                        .extend_from_slice(&batch.response.sources[source_start..]);
+                    repair
+                        .requests
+                        .extend_from_slice(&batch.response.requests[request_start..]);
+                }
             }
+            batch.index_failure(self, project, &step.id, &repair)?;
         }
         commit.witness(batch.reads.versions().iter().cloned())?;
         for change in batch.changes {

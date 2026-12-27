@@ -166,11 +166,14 @@
 | [src/workflow/execution/workflow_start.rs](../../../crates/core/src/workflow/execution/workflow_start.rs) | Work start compiles only the complete configuration catalog. Native owner and active-root predicates protect creation, plan publication and source heads. |
 | [src/workflow/improvement/adoption.rs](../../../crates/core/src/workflow/improvement/adoption.rs) | Derive a single reversible change against the current saved selection. Project Standard overrides remain expressed against the original graph. |
 | [src/workflow/improvement/allocation.rs](../../../crates/core/src/workflow/improvement/allocation.rs) | One request owns every reservation. The request revision arbitrates simultaneous admissions. Recovery reuses the original root and Turn, never a fresh allowance. |
+| [src/workflow/improvement/coverage.rs](../../../crates/core/src/workflow/improvement/coverage.rs) | Project-local preflight. Do not expose holdout inputs, operator identities or service credentials in the coverage view. No probe or command is run here. |
 | [src/workflow/improvement/diagnosis.rs](../../../crates/core/src/workflow/improvement/diagnosis.rs) | A diagnosis can route evidence. It cannot grant a retry, publish a fix or answer a business decision. |
+| [src/workflow/improvement/discovery.rs](../../../crates/core/src/workflow/improvement/discovery.rs) | Bind a source installation to actual, registered platform calls. The caller authorizes the service and cost limits, never a particular defect or oracle. |
 | [src/workflow/improvement/driving.rs](../../../crates/core/src/workflow/improvement/driving.rs) | Execute proposal, verification, adoption, use and feedback from a sealed request. |
 | [src/workflow/improvement/evaluation.rs](../../../crates/core/src/workflow/improvement/evaluation.rs) | Only completed, sealed workflow outputs and Host session bindings can authorize adoption. |
 | [src/workflow/improvement/evidence.rs](../../../crates/core/src/workflow/improvement/evidence.rs) | What a read-only diagnosis is given about one finding, and whether what it cites is there. |
 | [src/workflow/improvement/experience.rs](../../../crates/core/src/workflow/improvement/experience.rs) | Local classification and revocation. Only an observation code has a portable rendering. |
+| [src/workflow/improvement/handoff.rs](../../../crates/core/src/workflow/improvement/handoff.rs) | Replay only argument construction and validation. A trial cannot invoke the consumer, start a project workflow, or repeat an external effect. |
 | [src/workflow/improvement/intake.rs](../../../crates/core/src/workflow/improvement/intake.rs) | Admission of project-scoped workflow improvement requests from committed evidence. |
 | [src/workflow/improvement/learn.rs](../../../crates/core/src/workflow/improvement/learn.rs) | Personal lessons from findings, and what became of the lessons that were offered. |
 | [src/workflow/improvement/matching.rs](../../../crates/core/src/workflow/improvement/matching.rs) | Project-local policy membership and deterministic, read-only trigger matching. |
@@ -181,6 +184,8 @@
 | [src/workflow/improvement/release.rs](../../../crates/core/src/workflow/improvement/release.rs) | A project-authorized executor observes a precommitted action. No process runs inside the Host. |
 | [src/workflow/improvement/repair.rs](../../../crates/core/src/workflow/improvement/repair.rs) | From a judged finding to a repair, and from the repair back to the runs. |
 | [src/workflow/improvement/replay.rs](../../../crates/core/src/workflow/improvement/replay.rs) | One step, taken out of its run, as a workflow of its own and a first case for it. |
+| [src/workflow/improvement/routing.rs](../../../crates/core/src/workflow/improvement/routing.rs) | A standing local grant is independent of the diagnosis. The source finding and the receiver share one project transaction. No background operator is impersonated. |
+| [src/workflow/improvement/sampling.rs](../../../crates/core/src/workflow/improvement/sampling.rs) | Project-local sampling. A standing grant is not a suite. Only the Host binds independently observed tasks to a particular request. |
 | [src/workflow/improvement/sharing.rs](../../../crates/core/src/workflow/improvement/sharing.rs) | An operator publishes one independently reviewed version. Receiving projects run their own paired tests and decisions. No source snapshot is transferred. |
 | [src/workflow/improvement/signals.rs](../../../crates/core/src/workflow/improvement/signals.rs) | What one committed fact says went wrong. |
 | [src/workflow/improvement/skill.rs](../../../crates/core/src/workflow/improvement/skill.rs) | A method candidate can replace one Skill body while preserving the Agent's execution authority. |

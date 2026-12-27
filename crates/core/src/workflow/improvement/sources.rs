@@ -2,7 +2,7 @@
 use super::*;
 use matching::Group;
 
-const SOURCE: &str = "workflow_improvement_source";
+pub(super) const SOURCE: &str = "workflow_improvement_source";
 const CAUSE: &str = "workflow_improvement_cause";
 const DISCUSSION: &str = "workflow_improvement_feedback";
 
@@ -10,8 +10,8 @@ const DISCUSSION: &str = "workflow_improvement_feedback";
 pub(crate) struct Feedback {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) handoff: Option<ImprovementAsset>,
-    requests: Vec<Id>,
-    sources: Vec<Id>,
+    pub(super) requests: Vec<Id>,
+    pub(super) sources: Vec<Id>,
 }
 impl Feedback {
     pub(crate) fn add_to(&self, response: &mut Value) {
@@ -70,6 +70,57 @@ impl Admission {
         });
         Ok(())
     }
+    // The observer sees this claim in the very same commit as the failed execution.
+    // Even a tie or cooldown is a policy decision, never authority for a second repair.
+    pub(super) fn index_failure(
+        &mut self,
+        engine: &Engine,
+        project: &str,
+        execution: &str,
+        repair: &Feedback,
+    ) -> Result<()> {
+        self.index_origin(engine, project, execution, repair, None)
+    }
+
+    pub(super) fn index_origin(
+        &mut self,
+        engine: &Engine,
+        project: &str,
+        execution: &str,
+        repair: &Feedback,
+        sample: Option<&Value>,
+    ) -> Result<()> {
+        let sources = &repair.sources;
+        if sources.is_empty() {
+            return Ok(());
+        }
+        let id = routing::failure_key(execution);
+        if one(engine.store.as_ref(), "governance", &id)?
+            .value
+            .is_some()
+        {
+            return Ok(());
+        }
+        let mut data = json!({"execution_id":execution,"sources":sources,
+            "requests":repair.requests});
+        if let Some(origin) = sample {
+            require(
+                origin["execution_id"] == execution
+                    && ((origin["failure"]["code"] == sampling::FAILURE
+                        && origin["test_evidence"]["call_id"] == origin["failure"]["source_ref"]
+                        && origin["failure"]["source_ref"].is_string())
+                        || (origin["failure"]["code"] == "schema_validation"
+                            && origin["failure"]["effect"] == "not_applied"
+                            && origin["contract"]["tool_ref"].is_string()
+                            && origin["arguments_digest"].is_string())),
+                "独立校验与原始调用不匹配",
+            )?;
+            data["independent_check"] = json!({"instance_id":origin["instance_id"],"step":origin["step"],
+                "at":origin["observed_at"],"agent_ref":origin["agent_ref"],"workflow_ref":origin["workflow_ref"],
+                "failure":origin["failure"]});
+        }
+        self.insert(engine, project, routing::CLAIM, id, data)
+    }
     pub(super) fn feedback(&mut self, engine: &Engine, project: &str, turn: &str) -> Result<()> {
         self.insert(
             engine,
@@ -113,15 +164,20 @@ impl Admission {
             )
         } else {
             let step = text(&origin, "execution_id")?;
+            // A generated delivery plan has a fresh workflow ID for every
+            // owner. Keep it in the evidence, but group the same contracted
+            // handoff under the exact authorized baseline and grant revision.
+            let workflow = group
+                .selected
+                .filter(|(_, p)| p.handoff_sampling())
+                .map_or_else(
+                    || origin["workflow_ref"].clone(),
+                    |(_, p)| json!(p.baseline_ref),
+                );
             (
                 step.clone(),
                 json!([step, failure["source_ref"]]),
-                json!([
-                    origin["workflow_ref"],
-                    origin["step"],
-                    failure["kind"],
-                    failure["code"]
-                ]),
+                json!([workflow, origin["step"], failure["kind"], failure["code"]]),
             )
         };
         // A policy update cannot turn a previously consumed event into fresh authority.
