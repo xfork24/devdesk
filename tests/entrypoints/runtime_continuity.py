@@ -170,6 +170,65 @@ def controls(pool):
     assert not failures, failures
 
 
+def answers(args):
+    """A caller whose submission got no answer asks again with the same key."""
+    with scene(args, queue_limit=1) as pool:
+        proxy = Proxy(pool)
+        direct, pool.cfg["database"] = pool.cfg["database"], proxy.dsn
+        pool.start("control")
+        pool.cfg["database"] = direct
+
+        def submit(key, title="plain", attempts=1):
+            """The published client, in its own process as a business system runs it."""
+            settings = dict(
+                baseUrl=pool.url,
+                token=pool.tokens["requester"],
+                scope=pool.scope,
+                retry={"attempts": attempts},
+            )
+            params = {"input": {"title": title}, "request_key": key}
+            answer = subprocess.run(
+                ["node", str(ROOT / "tests/entrypoints/runtime_answers.mjs")],
+                input=json.dumps({"settings": settings, "params": params}),
+                text=True,
+                capture_output=True,
+                check=True,
+            )
+            return json.loads(answer.stdout)
+
+        count = "SELECT count(*) FROM runtime_record WHERE kind='request'"
+        # The commit landed and its acknowledgement did not.
+        proxy.arm("submission")
+        lost = submit("acknowledgement")
+        proxy.landed()
+        assert (lost["code"], lost["status"]) == ("commit_unknown", 503), lost
+        assert lost["data"]["outcome"] == "unknown", lost
+        assert "request_key" in lost["message"], lost
+        found = submit("acknowledgement")
+        assert found["result"]["request_id"] == pool.sql(
+            "SELECT key FROM runtime_record WHERE kind='request'"
+        )
+        full = submit("next")
+        assert (full["code"], full["status"]) == ("queue_full", 429), full
+        assert full["data"]["outcome"] == "not_applied", full
+        # Room comes back while the client waits.
+        asked = []
+        caller = threading.Thread(
+            target=lambda: asked.append(submit("next", attempts=12))
+        )
+        caller.start()
+        pool.start("runtime")
+        caller.join(60)
+        assert pool.settled(asked[0]["result"]["request_id"])["status"] == "completed"
+        # The write was cut off before its commit; one call of the client gets through.
+        proxy.arm("submission", before=True)
+        again = submit("interrupted", attempts=4)
+        proxy.landed()
+        assert pool.settled(again["result"]["request_id"])["status"] == "completed"
+        assert submit("interrupted") == again
+        assert pool.sql(count) == "3"
+
+
 CASES = {
     "heartbeat": heartbeat,
     "takeover": takeover,

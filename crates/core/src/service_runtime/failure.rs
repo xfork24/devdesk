@@ -54,6 +54,59 @@ pub fn class(error: &Error) -> Class {
     registered(&error.code).unwrap_or(Class::Fault)
 }
 
+/// A call from outside that may be repeated with the same key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Repeat {
+    /// Nothing changed; there is no room now.
+    Full,
+    /// Nothing changed.
+    Undone,
+    /// The change may have been stored.
+    Unknown,
+}
+
+impl Repeat {
+    pub fn outcome(self) -> &'static str {
+        if self == Self::Unknown {
+            "unknown"
+        } else {
+            "not_applied"
+        }
+    }
+    pub fn advice(self) -> &'static str {
+        match self {
+            Self::Full => {
+                "当前请求已满，本次没有受理。请稍后用原来的 request_key 或 command_id 重试"
+            }
+            Self::Undone => {
+                "平台暂时不可用，本次没有生效。请稍后用原来的 request_key 或 command_id 重试"
+            }
+            Self::Unknown => {
+                "本次结果未知。请用原来的 request_key 或 command_id 重新调用，已经生效时会返回原结果"
+            }
+        }
+    }
+}
+
+/// What a caller may do after this code, or `None` when a repeat would get the same answer.
+pub fn repeat(code: &str) -> Option<Repeat> {
+    match code {
+        "stale" | "stale_lease" => None,
+        // The commit, or the check of the standby after it, gave no answer.
+        "commit_unknown"
+        | "durability_unavailable"
+        | "durability_unconfirmed"
+        | "runtime_storage"
+        | "storage" => Some(Repeat::Unknown),
+        "object_io" | "object_unavailable" => Some(Repeat::Undone),
+        _ => match registered(code)? {
+            Class::Store => Some(Repeat::Undone),
+            Class::Busy => Some(Repeat::Full),
+            _ => None,
+        },
+    }
+}
+
 const HANDLER: &str = "domain_handler_rejected";
 
 /// The code a handler refused with. An exception nobody caught is not a refusal.
@@ -178,6 +231,23 @@ mod tests {
         assert!(twice.is_empty(), "{twice:?}");
         assert_eq!(registered("a_code_nobody_listed"), None);
         assert_eq!(class(&err("a_code_nobody_listed", "")), Class::Fault);
+    }
+
+    #[test]
+    fn a_caller_learns_whether_a_repeat_is_safe_and_whether_the_call_may_have_worked() {
+        for (code, expected) in [
+            ("queue_full", Some(Repeat::Full)),
+            ("group_limit", Some(Repeat::Full)),
+            ("writer_unavailable", Some(Repeat::Undone)),
+            ("transaction_rolled_back", Some(Repeat::Undone)),
+            ("commit_unknown", Some(Repeat::Unknown)),
+            ("durability_unconfirmed", Some(Repeat::Unknown)),
+            ("stale", None),
+            ("invalid_mode", None),
+            ("a_code_nobody_listed", None),
+        ] {
+            assert_eq!(repeat(code), expected, "{code}");
+        }
     }
 
     fn handler(code: &str) -> Error {

@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
-    Event, HeaderMap, IntoResponse, Json, KeepAlive, Query, Response, Sse, State, StatusCode,
-    domain_sandbox, header, stream,
+    Event, HeaderMap, HeaderValue, IntoResponse, Json, KeepAlive, Query, Response, Sse, State,
+    StatusCode, domain_sandbox, header, stream,
 };
 use std::{collections::HashMap, convert::Infallible, time::Duration};
 
@@ -26,9 +26,7 @@ pub(crate) async fn external_rpc(
     .await;
     match out {
         Ok(Ok(v)) => Json(json!({"jsonrpc":"2.0","id":id,"result":v})).into_response(),
-        Ok(Err(e)) => {
-            Json(json!({"jsonrpc":"2.0","id":id,"error":crate::failure(e)})).into_response()
-        }
+        Ok(Err(e)) => Json(json!({"jsonrpc":"2.0","id":id,"error":failure(e)})).into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }
@@ -78,27 +76,41 @@ pub(super) fn error_status(code: &str) -> StatusCode {
         "not_found" => StatusCode::NOT_FOUND,
         "idempotency_conflict" | "revision_conflict" | "interaction_closed" => StatusCode::CONFLICT,
         "interaction_expired" => StatusCode::GONE,
-        "storage_busy" => StatusCode::SERVICE_UNAVAILABLE,
-        "rate_limited" => StatusCode::TOO_MANY_REQUESTS,
-        _ => StatusCode::FORBIDDEN,
+        _ => repeat_status(code).unwrap_or(StatusCode::FORBIDDEN),
     }
 }
+/// The status of an error that a caller may answer with the same call. Both hosts use it.
+pub(crate) fn repeat_status(code: &str) -> Option<StatusCode> {
+    use devdesk_core::service_runtime::failure::{Repeat, repeat};
+    Some(match repeat(code)? {
+        Repeat::Full => StatusCode::TOO_MANY_REQUESTS,
+        Repeat::Undone | Repeat::Unknown => StatusCode::SERVICE_UNAVAILABLE,
+    })
+}
+/// The window of the ingress limit is a minute; other resources free themselves sooner.
+pub(super) fn repeat_after(code: &str) -> HeaderValue {
+    HeaderValue::from_static(if code == "rate_limited" { "60" } else { "1" })
+}
+/// The error body, with what a caller may do about it.
+fn failure(e: Error) -> Value {
+    let repeat = devdesk_core::service_runtime::failure::repeat(&e.code);
+    let mut body = crate::failure(e);
+    if let Some(repeat) = repeat {
+        body["data"]["retryable"] = json!(true);
+        body["data"]["outcome"] = json!(repeat.outcome());
+    }
+    body
+}
 fn failure_response(e: Error, v2: bool) -> Response {
+    let pause = repeat_after(&e.code);
     let status = if v2 {
         error_status(&e.code)
     } else {
         StatusCode::FORBIDDEN
     };
-    let mut response = (status, Json(crate::failure(e))).into_response();
-    if v2 && status == StatusCode::SERVICE_UNAVAILABLE {
-        response
-            .headers_mut()
-            .insert(header::RETRY_AFTER, "1".parse().expect("static header"));
-    }
-    if v2 && status == StatusCode::TOO_MANY_REQUESTS {
-        response
-            .headers_mut()
-            .insert(header::RETRY_AFTER, "60".parse().expect("static header"));
+    let mut response = (status, Json(failure(e))).into_response();
+    if status == StatusCode::SERVICE_UNAVAILABLE || status == StatusCode::TOO_MANY_REQUESTS {
+        response.headers_mut().insert(header::RETRY_AFTER, pause);
     }
     response
 }
@@ -366,6 +378,10 @@ mod tests {
             ("interaction_expired", StatusCode::GONE),
             ("storage_busy", StatusCode::SERVICE_UNAVAILABLE),
             ("rate_limited", StatusCode::TOO_MANY_REQUESTS),
+            ("queue_full", StatusCode::TOO_MANY_REQUESTS),
+            ("commit_unknown", StatusCode::SERVICE_UNAVAILABLE),
+            ("writer_unavailable", StatusCode::SERVICE_UNAVAILABLE),
+            ("transaction_rolled_back", StatusCode::SERVICE_UNAVAILABLE),
             ("permission_denied", StatusCode::FORBIDDEN),
             ("anything_else", StatusCode::FORBIDDEN),
         ] {

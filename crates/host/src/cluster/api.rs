@@ -4,7 +4,8 @@ pub(super) mod transport;
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, State},
-    http::{HeaderMap, StatusCode},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
     routing::{get, post},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -145,24 +146,34 @@ async fn health(State(c): State<Arc<Cluster>>) -> StatusCode {
         StatusCode::SERVICE_UNAVAILABLE
     }
 }
-type Response = (StatusCode, Json<Value>);
+/// Every answer that did not succeed. A caller has to know whether the same call may be repeated
+/// and whether it may already have worked.
 fn respond(result: Outcome<Value>) -> Response {
-    match result {
-        Ok(x) => (StatusCode::OK, Json(x)),
-        Err(e) => {
-            let status = match e.as_str() {
-                "denied" => StatusCode::FORBIDDEN,
-                "idempotency_conflict" | "stale" => StatusCode::CONFLICT,
-                "durability_unconfirmed"
-                | "durability_unavailable"
-                | "runtime_storage"
-                | "authority_closed"
-                | "object_unavailable" => StatusCode::SERVICE_UNAVAILABLE,
-                _ => StatusCode::BAD_REQUEST,
-            };
-            (status, Json(json!({"error":{"data":{"code":e}}})))
-        }
+    let code = match result {
+        Ok(value) => return (StatusCode::OK, Json(value)).into_response(),
+        Err(code) => code,
+    };
+    let status = match code.as_str() {
+        "denied" => StatusCode::FORBIDDEN,
+        "idempotency_conflict" | "stale" => StatusCode::CONFLICT,
+        "request_failed" | "release_error" | "schema_error" => StatusCode::INTERNAL_SERVER_ERROR,
+        code => crate::services::repeat_status(code).unwrap_or(StatusCode::BAD_REQUEST),
+    };
+    let mut data = json!({"code":code});
+    let mut error = json!({});
+    if let Some(repeat) = kernel::failure::repeat(&code) {
+        data["retryable"] = json!(true);
+        data["outcome"] = json!(repeat.outcome());
+        error["message"] = json!(repeat.advice());
     }
+    error["data"] = data;
+    let mut response = (status, Json(json!({"error":error}))).into_response();
+    if kernel::failure::repeat(&code).is_some() {
+        response
+            .headers_mut()
+            .insert(header::RETRY_AFTER, HeaderValue::from_static("1"));
+    }
+    response
 }
 fn auth<'a>(c: &'a Cluster, h: &HeaderMap) -> Outcome<&'a Value> {
     let token = h

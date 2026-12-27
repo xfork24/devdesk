@@ -61,15 +61,13 @@ pub(super) fn body(e: Error, instance: &str) -> Value {
 
 pub(super) fn response(e: Error, instance: &str) -> Response {
     let status = status(&e.code);
+    let pause = http::repeat_after(&e.code);
     let mut response = (status, body(e, instance).to_string()).into_response();
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(MEDIA_TYPE));
     match status {
-        StatusCode::SERVICE_UNAVAILABLE => {
-            headers.insert(header::RETRY_AFTER, HeaderValue::from_static("1"));
-        }
-        StatusCode::TOO_MANY_REQUESTS => {
-            headers.insert(header::RETRY_AFTER, HeaderValue::from_static("60"));
+        StatusCode::SERVICE_UNAVAILABLE | StatusCode::TOO_MANY_REQUESTS => {
+            headers.insert(header::RETRY_AFTER, pause);
         }
         StatusCode::UNAUTHORIZED => {
             headers.insert(

@@ -239,6 +239,11 @@
         "interaction_expired",
         "storage_busy",
         "rate_limited",
+        "queue_full",
+        "group_limit",
+        "writer_unavailable",
+        "transaction_rolled_back",
+        "commit_unknown",
         "method_not_found",
         "domain_service_rejected",
         "storage"
@@ -254,7 +259,17 @@
         "data": {
           "type": "object",
           "required": ["code"],
-          "properties": { "code": { "$ref": "#/$defs/ServiceErrorCode" } }
+          "properties": {
+            "code": { "$ref": "#/$defs/ServiceErrorCode" },
+            "retryable": {
+              "const": true,
+              "description": "Present when the same call with the same request_key or command_id may be repeated."
+            },
+            "outcome": {
+              "enum": ["not_applied", "unknown"],
+              "description": "With retryable: whether the call changed nothing or may have been applied. A repeat of an applied call returns its original result."
+            }
+          }
         }
       }
     },
@@ -272,7 +287,13 @@
         "interaction_closed": { "const": 409 },
         "interaction_expired": { "const": 410 },
         "storage_busy": { "const": 503 },
-        "rate_limited": { "const": 429 }
+        "rate_limited": { "const": 429 },
+        "queue_full": { "const": 429 },
+        "group_limit": { "const": 429 },
+        "writer_unavailable": { "const": 503 },
+        "transaction_rolled_back": { "const": 503 },
+        "commit_unknown": { "const": 503 },
+        "storage": { "const": 503 }
       }
     },
     "ServiceProblem": {

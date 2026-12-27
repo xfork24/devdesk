@@ -122,16 +122,20 @@ export interface ServiceFeedPage {
   next_cursor: number;
 }
 
-export type ServiceErrorCode = "unauthenticated" | "grant_expired" | "permission_denied" | "not_found" | "invalid_params" | "idempotency_conflict" | "revision_conflict" | "interaction_closed" | "interaction_expired" | "storage_busy" | "rate_limited" | "method_not_found" | "domain_service_rejected" | "storage";
+export type ServiceErrorCode = "unauthenticated" | "grant_expired" | "permission_denied" | "not_found" | "invalid_params" | "idempotency_conflict" | "revision_conflict" | "interaction_closed" | "interaction_expired" | "storage_busy" | "rate_limited" | "queue_full" | "group_limit" | "writer_unavailable" | "transaction_rolled_back" | "commit_unknown" | "method_not_found" | "domain_service_rejected" | "storage";
 
 /** JSON-RPC error object. data.code carries the stable code. /service/* HTTP routes return it as the body; with X-DevDesk-Error-Version: 2 the status follows ServiceHttpErrorStatus, otherwise every failure is 403. The /v1 REST routes answer with ServiceProblem instead. */
-export interface ServiceError {
+export type ServiceError = {
   code: number;
   message: string;
   data?: {
     code: ServiceErrorCode;
+    /** Present when the same call with the same request_key or command_id may be repeated. */
+    retryable?: true;
+    /** With retryable: whether the call changed nothing or may have been applied. A repeat of an applied call returns its original result. */
+    outcome?: "not_applied" | "unknown";
   };
-}
+};
 
 /** HTTP status per error code: always on the /v1 REST routes, and on /service/* when X-DevDesk-Error-Version: 2 is sent. Codes not listed are 403. */
 export interface ServiceHttpErrorStatus {
@@ -146,6 +150,12 @@ export interface ServiceHttpErrorStatus {
   interaction_expired?: 410;
   storage_busy?: 503;
   rate_limited?: 429;
+  queue_full?: 429;
+  group_limit?: 429;
+  writer_unavailable?: 503;
+  transaction_rolled_back?: 503;
+  commit_unknown?: 503;
+  storage?: 503;
 }
 
 /** RFC 9457 problem details (application/problem+json), the body of every failed /v1 REST call. status follows ServiceHttpErrorStatus; code is the same stable code as data.code on /rpc. Error data of a domain handler appears as extra members; callers must ignore unknown members. */
