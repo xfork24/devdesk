@@ -370,7 +370,8 @@ pub(in crate::cluster) fn run(c: Arc<Cluster>) -> Outcome<()> {
             && c.cfg.get("tokens").is_none(),
         "invalid_adapter_role",
     )?;
-    loop {
+    // A dispatch and its receipt finish before the process ends.
+    while !lease::leaving() {
         let drive = || -> Outcome<()> {
             let Some(ticket) = c.authorized(actor, |t| take(&c, t))? else {
                 return Ok(());
@@ -401,6 +402,7 @@ pub(in crate::cluster) fn run(c: Arc<Cluster>) -> Outcome<()> {
         }
         std::thread::sleep(Duration::from_millis(100));
     }
+    Ok(())
 }
 
 fn barrier(c: &Cluster, phase: &str) {

@@ -13,12 +13,28 @@ pub(super) async fn serve(c: Arc<Cluster>, port: u16) -> Outcome<()> {
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
         .await
         .map_err(|_| "bind_failed")?;
+    let cfg = c.cfg.clone();
     let app = tokio::task::spawn_blocking(move || catalog(c))
         .await
         .map_err(|_| "catalog_init")??;
-    axum::serve(listener, app)
-        .await
-        .map_err(|_| "serve_failed".into())
+    // The process ends with this function. Database clients cannot be closed on an async thread.
+    std::mem::forget(app.clone());
+    // Load balancers first see that this Control is no longer ready, then it takes no more
+    // connections and finishes the requests it has.
+    let limit = |key: &str, default| Duration::from_millis(cfg[key].as_u64().unwrap_or(default));
+    let (drain, grace) = (
+        limit("stop_drain_ms", 5_000),
+        limit("stop_grace_ms", 30_000),
+    );
+    let drained = async move {
+        lease::left().await;
+        tokio::time::sleep(drain).await;
+    };
+    let served = axum::serve(listener, app).with_graceful_shutdown(drained);
+    tokio::select! {
+        ended = served => ended.map_err(|_| "serve_failed".into()),
+        () = async { lease::left().await; tokio::time::sleep(drain + grace).await } => Ok(()),
+    }
 }
 fn cluster_routes(c: Arc<Cluster>) -> Router {
     Router::new()
@@ -109,6 +125,9 @@ async fn discover(State(members): State<Directory>, h: HeaderMap) -> Response {
     }).await.unwrap_or_else(|_|Err("directory_failed".into())))
 }
 async fn health(State(c): State<Arc<Cluster>>) -> StatusCode {
+    if lease::leaving() {
+        return StatusCode::SERVICE_UNAVAILABLE;
+    }
     static PROBES: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(16);
     let Ok(permit) = PROBES.try_acquire() else {
         return StatusCode::SERVICE_UNAVAILABLE;

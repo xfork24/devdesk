@@ -17,6 +17,8 @@ ExecStart=/opt/devdesk/devdesk-host --role %i --port 9071
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=45
+# Only the Host receives SIGTERM. It ends or finishes its own handler processes.
+KillMode=mixed
 NoNewPrivileges=yes
 PrivateDevices=yes
 PrivateTmp=yes

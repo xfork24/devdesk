@@ -255,8 +255,12 @@ fn step(c: &Cluster, lease: &Lease, bundle: &ServiceBundle, r: &mut Value) -> Ou
     if lease.stopped() {
         return Err("stale".into());
     }
+    // The signal that ends this process may also have ended the handler.
+    let interrupted = |error| {
+        lease::leaving() && kernel::failure::class(error) == kernel::failure::Class::Interrupted
+    };
     if let Err(error) = &made
-        && unanswered(&error.code)
+        && (unanswered(&error.code) || interrupted(error))
     {
         return Err(error.code.clone());
     }
@@ -288,6 +292,9 @@ fn drive(c: &Cluster, lease: &Lease, mut r: Value) -> Outcome<()> {
     let mut pause = Duration::from_millis(100);
     loop {
         let result = step(c, lease, &bundle, &mut r);
+        if lease::leaving() && (result.is_err() || r["status"] == "running") {
+            return lease.release(c);
+        }
         match result {
             Ok(()) => pause = Duration::from_millis(100),
             Err(code) if lease.held() && !lease.stopped() && code != "authority_closed" => {

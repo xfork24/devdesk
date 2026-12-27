@@ -138,7 +138,7 @@ pub(super) fn run(first: Service) -> Outcome<()> {
         .into_values()
         .map(|g| g.into_values().collect())
         .collect();
-    loop {
+    while !lease::leaving() {
         if let Some((c, r, asked)) = take(&mut pool) {
             if let Err(e) = worker::execute(&c, r, asked) {
                 eprintln!("request interrupted: {e}")
@@ -147,6 +147,7 @@ pub(super) fn run(first: Service) -> Outcome<()> {
             thread::sleep(Duration::from_millis(150))
         }
     }
+    Ok(())
 }
 
 fn signal_key(request: &str, step: u64, source: &str) -> String {

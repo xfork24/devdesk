@@ -203,7 +203,7 @@ pub(super) fn start(c: Arc<Cluster>) {
         return;
     }
     std::thread::spawn(move || {
-        loop {
+        while !lease::leaving() {
             match poll(&c) {
                 Ok(true) => continue,
                 Err(e) => eprintln!("delegation: {e}"),

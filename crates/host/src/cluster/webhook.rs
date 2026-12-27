@@ -104,7 +104,7 @@ pub(super) fn start(c: Arc<Cluster>) -> Outcome<()> {
     checked(text(target, "secret")?.len() >= 32, "invalid_webhook")?;
     let client = outbound_http::Client::strict().map_err(|e| e.code)?;
     std::thread::spawn(move || {
-        loop {
+        while !lease::leaving() {
             match advance(&c, &client) {
                 Ok(true) => continue,
                 Ok(false) => (),

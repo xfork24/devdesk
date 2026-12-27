@@ -1,9 +1,9 @@
 //! What this worker knows about its right to one request, and what it does when the store does
-//! not answer. A lost right ends the running handler.
+//! not answer. A right that is lost, or that a leaving host gives back, ends the running handler.
 use super::*;
 use std::{
     sync::{
-        Mutex,
+        Mutex, OnceLock,
         atomic::{AtomicBool, Ordering},
         mpsc,
     },
@@ -12,6 +12,22 @@ use std::{
 };
 
 const TICK: Duration = Duration::from_millis(100);
+
+/// The host was asked to stop: it claims nothing more and gives back what it holds.
+static LEAVING: OnceLock<Instant> = OnceLock::new();
+
+pub(super) fn leave() {
+    let _ = LEAVING.set(Instant::now());
+}
+pub(super) fn leaving() -> bool {
+    LEAVING.get().is_some()
+}
+
+pub(super) async fn left() {
+    while !leaving() {
+        tokio::time::sleep(TICK).await;
+    }
+}
 
 /// The store gave no answer about a write, so it may or may not have happened. A fenced writer
 /// got its answer.
@@ -92,8 +108,12 @@ impl Lease {
     /// Renews until the step loop ends. An error is asked again until the lease itself is over:
     /// one slow lock must not cost the right to the request.
     pub(super) fn keep(&self, c: &Cluster, end: &mpsc::Receiver<()>) {
+        let grace = Duration::from_millis(c.cfg["stop_grace_ms"].as_u64().unwrap_or(30_000));
         let mut next = Instant::now() + self.ttl / 3;
         while let Err(mpsc::RecvTimeoutError::Timeout) = end.recv_timeout(TICK) {
+            if LEAVING.get().is_some_and(|since| since.elapsed() >= grace) {
+                self.end();
+            }
             if self.lost.load(Ordering::Acquire) || Instant::now() < next {
                 continue;
             }
@@ -144,6 +164,19 @@ impl Lease {
                 "stale",
             )?;
             Ok(live)
+        })
+    }
+
+    /// Gives the request back at once instead of letting the next worker wait for the lease.
+    pub(super) fn release(&self, c: &Cluster) -> Outcome<()> {
+        self.insist(c, |t| {
+            let mut live = t.get("request", &self.id)?;
+            if !self.owns(&live) || live["status"] != "running" {
+                return Ok(());
+            }
+            live["status"] = json!("queued");
+            let now = t.now;
+            c.save(t, &mut live, "request.released", Some(now))
         })
     }
 }

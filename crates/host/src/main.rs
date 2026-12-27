@@ -1126,7 +1126,8 @@ async fn main() {
             eprintln!("DevDesk: {code}");
             std::process::exit(1);
         }
-        return;
+        // A call that never returns must not hold up a host that was asked to stop.
+        std::process::exit(0);
     }
     composition::register_builtin_extensions();
     if let Err(e) = run().await {

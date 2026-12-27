@@ -5,6 +5,8 @@ import signal
 import subprocess
 import threading
 import time
+import urllib.error
+import urllib.request
 
 from domain_runtime import ROOT, until
 from runtime_pool import stop
@@ -99,11 +101,81 @@ def receipts(args):
             assert pool.calls() == count, "the processor ran twice"
 
 
+def restart(args):
+    """AH-02: SIGTERM gives back what a Runtime holds; a Control leaves without a failed call."""
+    with scene(args, lease_ms=60000, stop_drain_ms=2000) as pool:
+        pool.start("control")
+        worker = pool.start("runtime")
+        rid = pool.submit("slow 4000")
+        until(lambda: pool.row(rid)["status"] == "running")
+        time.sleep(1)
+        began = time.monotonic()
+        worker.send_signal(signal.SIGTERM)
+        assert worker.wait(45) == 0
+        assert 1 < time.monotonic() - began < 20, "the running step was not finished"
+        undisturbed(pool, rid)
+        # Between two steps the request changes hands at once, without waiting a minute.
+        worker = pool.start("runtime")
+        rid = pool.submit("steps 400")
+        until(lambda: pool.row(rid).get("step", 0) > 3)
+        stop(worker)
+        held = pool.row(rid)
+        assert held["status"] == "queued" and held["step"] < 400, held
+        assert "request.released" in [e["type"] for e in pool.timeline(rid)]
+        pool.start("runtime")
+        assert pool.settled(rid)["status"] == "completed"
+        assert not pool.row(rid).get("lease_losses_total")
+        controls(pool)
+
+
+def controls(pool):
+    """A caller that moves on when a Control stops being ready sees no failed call."""
+    old = pool.url
+    process = next(p for p in pool.processes if p.role == "control")
+    pool.start("control")
+    urls, failures, done = [old, pool.url], [], threading.Event()
+
+    def ready(url):
+        try:
+            return urllib.request.urlopen(url + "/health", timeout=2).status == 200
+        except (urllib.error.URLError, OSError):
+            return False
+
+    def probe():
+        while not done.is_set():
+            chosen = next((u for u in urls if ready(u)), None)
+            try:
+                body = {"method": "service.health", "params": pool.scope}
+                request = urllib.request.Request(
+                    chosen + "/rpc",
+                    data=json.dumps(body).encode(),
+                    headers={
+                        "Authorization": "Bearer " + pool.tokens["admin"],
+                        "Content-Type": "application/json",
+                    },
+                )
+                urllib.request.urlopen(request, timeout=10).read()
+            except (OSError, TypeError) as error:
+                failures.append(repr(error))
+            time.sleep(0.02)
+
+    caller = threading.Thread(target=probe, daemon=True)
+    caller.start()
+    time.sleep(1)
+    process.terminate()
+    assert process.wait(45) == 0
+    time.sleep(1)
+    done.set()
+    caller.join(30)
+    assert not failures, failures
+
+
 CASES = {
     "heartbeat": heartbeat,
     "takeover": takeover,
     "disconnected": disconnected,
     "receipts": receipts,
+    "restart": restart,
     "answers": answers,
 }
 

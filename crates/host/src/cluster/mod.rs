@@ -454,6 +454,11 @@ pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
         matches!(role, "control" | "runtime" | "adapter"),
         "invalid_role",
     )?;
+    let asked = crate::termination_signal().map_err(|_| "signal_handler")?;
+    tokio::spawn(async move {
+        eprintln!("stopping after {}", asked.await);
+        lease::leave();
+    });
     let control = role == "control";
     let c = tokio::task::spawn_blocking(move || Cluster::open(control))
         .await
@@ -474,12 +479,11 @@ pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
             }
         });
     }
-    if role == "adapter" {
-        return tokio::task::spawn_blocking(move || saga::run(c))
+    let result = if role == "adapter" {
+        tokio::task::spawn_blocking(move || saga::run(c))
             .await
-            .map_err(|_| "adapter_failed")?;
-    }
-    if control {
+            .map_err(|_| "adapter_failed")?
+    } else if control {
         let port = args
             .windows(2)
             .find(|v| v[0] == "--port")
@@ -487,10 +491,12 @@ pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
             .ok_or("missing_port")?;
         api::serve(c, port).await
     } else {
-        std::thread::spawn(move || scheduling::run(c))
-            .join()
+        tokio::task::spawn_blocking(move || scheduling::run(c))
+            .await
             .map_err(|_| "worker_exit".to_string())?
-    }
+    };
+    devdesk_adapters::domain_packages::worker::shutdown_pool();
+    result
 }
 
 fn start_background(c: Arc<Cluster>) -> Outcome<()> {
@@ -501,7 +507,7 @@ fn start_background(c: Arc<Cluster>) -> Outcome<()> {
     delegation::start(c.clone());
     let gc = c.clone();
     std::thread::spawn(move || {
-        loop {
+        while !lease::leaving() {
             if let Err(e) = gc.collect() {
                 eprintln!("object gc: {e}")
             }
@@ -510,7 +516,7 @@ fn start_background(c: Arc<Cluster>) -> Outcome<()> {
     });
     let a = c.clone();
     std::thread::spawn(move || {
-        loop {
+        while !lease::leaving() {
             if let Err(e) = a.archive() {
                 eprintln!("archive: {e}")
             }
