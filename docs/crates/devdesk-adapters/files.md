@@ -171,6 +171,9 @@
 | [src/storage/schema_migration/online.rs](../../../crates/adapters/src/storage/schema_migration/online.rs) | A short cross-database writer barrier pins a read transaction in each store. Copying and hashing happen after the barrier. Incomplete copies never admit a Host. |
 | [src/storage/schema_migration/schema.rs](../../../crates/adapters/src/storage/schema_migration/schema.rs) | Compare the actual SQLite schema to the pinned source before changing it. |
 | [src/storage/schema_migration/tests.rs](../../../crates/adapters/src/storage/schema_migration/tests.rs) | `GLOBAL`、`PROJECT`、`fixture` |
+| [src/storage/service_cluster/coordination.rs](../../../crates/adapters/src/storage/service_cluster/coordination.rs) | Arbitration happens in the same transaction as the domain transition. Cross-scope readers see aggregate consumption and opaque owner keys only. |
+| [src/storage/service_cluster/durability.rs](../../../crates/adapters/src/storage/service_cluster/durability.rs) | Optional strict primary + designated synchronous standby. The deployment manager fences the old writer AND its egress before changing this pin. |
+| [src/storage/service_cluster/ledger.rs](../../../crates/adapters/src/storage/service_cluster/ledger.rs) | Conversion between the core's logical ledger and the selected logical rows. Unmodelled commands always retain the aggregate conflict boundary. |
 | [src/storage/service_cluster.rs](../../../crates/adapters/src/storage/service_cluster.rs) | Short per-conflict-domain transactions. Handlers and object I/O run outside these locks. |
 | [src/storage/sql_rows.rs](../../../crates/adapters/src/storage/sql_rows.rs) | `columns`、`load_table`、`load_table_filtered` |
 | [src/storage/sqlite_store.rs](../../../crates/adapters/src/storage/sqlite_store.rs) | `SqliteStore`、`HistoryCursor`、`due` |

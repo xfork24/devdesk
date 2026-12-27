@@ -1,8 +1,10 @@
 # DevDesk 领域服务架构与使用说明书
 
-**适用版本**　`codex/domain-service-runtime` 分支，代码基线 `92b3ada2c`，2026-12-27。本文描述当前实现。后续设计见[运行时增强计划](../plans/domain-service-runtime-enhancement/PLAN.md)。
+**适用版本**　`codex/domain-service-runtime` 分支，2026-12-27。基线 `92b3ada2c` 和[增强计划](../plans/domain-service-runtime-enhancement/PLAN.md)的分支初验范围。单库、单服务与旧交易协议仍可使用。启用增强配置前请按对应指南核验依赖。
 
 **本地继续做研发，集群运行通过能力检查的领域服务。** 领域接入和软件开发仍由本地 Host 承担。可以将同一个业务 ZIP 交给不同环境执行，前提是部署提供了包需要的操作、授权、数据和外部能力。开发数据不会随包自动迁移。
+
+**增强功能入口**　[双态执行与签名包预检](../plans/domain-service-runtime-enhancement/KERNEL.md) · [事务适配器与 Saga](../plans/domain-service-runtime-enhancement/TRANSACTIONS.md) · [多服务部署](../plans/domain-service-runtime-enhancement/DIRECTORY.md) · [账本迁移](../plans/domain-service-runtime-enhancement/STORAGE.md) · [运行监控、交接与恢复](../plans/domain-service-runtime-enhancement/OPERATIONS.md)
 
 | 我想做什么 | 从哪里开始 |
 |---|---|
@@ -16,13 +18,15 @@
 
 ## 一、运行形态与支持范围
 
-当前只有一个 `devdesk-host` 二进制。默认启动开发 Host，带 `--role` 才进入集群或导入入口。把开发 Host 监听地址改成远程地址，只会改变访问方式。它仍独占原数据集。
+当前只有一个 `devdesk-host` 二进制。默认启动开发 Host，带 `--role` 选择集群、预检或证据导入入口。把开发 Host 监听地址改成远程地址，只会改变访问方式。它仍独占原数据集。
 
 | 入口 | 谁使用 | 权限与职责 |
 |---|---|---|
 | 默认启动 | 领域分析师、研发、验收人 | 领域接入、软件开发、试装、工作流、讨论及项目数据管理 |
 | `--role control` | 业务应用、审核人、运维、受信适配器 | 鉴权、受理、交互、事务命令、发布、事件、Webhook 和归档 |
 | `--role runtime` | 部署方启动的执行进程 | 领取符合条件的调用，运行包处理器，提交步骤，等待时让出资源 |
+| `--role adapter` | 独立受信事务执行者 | 领取到期的 Saga 操作，依照已批准的意图派发、查单、收取签名回执和补偿 |
+| `--role preflight` | 开发与部署方 | 运行共享能力预检，或对已记录的检查点离线回放 |
 | `--role import-rsi` | 获准导入证据的研发方 | 一次性离线导入，完成后退出 |
 
 `devdesk-core` 是两端链接的 Rust 库。当前没有单独的 `devdesk-daemon` 命令。[启动分支](../../crates/host/src/main.rs)和[角色装配](../../crates/host/src/cluster/mod.rs)定义了实际入口。
@@ -39,8 +43,8 @@
 |---|---|---|
 | 公开 Handler、文件、普通等待、结果 Schema | 在冻结的包上运行并验证交付 | 使用相同 ZIP 比较确认、取消、拒绝和文件内容 |
 | 输入材料、OCR | 可按部署登记的候选及授权选择 | 核对区域、能力、版本、预算、凭据和核销证据 |
-| 人工交互 | 支持 `requester`、`reviewer`。普通交互不接受 `quorum` 或 `publish_key` | 区分交互和独立的事务审批。不能把会签降为单人确认 |
-| 嵌套服务 | 同包声明的直接私有依赖，子处理器只允许交互、结束、继续、等待 | 核对依赖、转交角色和采纳。跨包调用、子服务任意工具写入不在该路径内 |
+| 人工交互 | 支持 requester、reviewer 和契约授权的会签 | 按不同审批人计票，不能降低已声明的门槛。事务审批另行授权 |
+| 嵌套服务 | 同包多层私有依赖和单层受权跨包计算 | 逐级校验角色转交和采纳。跨包子单不能独立出站或承担业务写入 |
 | 工作流与 Agent | `workflow.step.dispatch` 走受控岗位、工具及交付桥 | 校验岗位、模型、工具、上下文和 Spec，不能依赖任意项目 RPC |
 | 业务实体 | `state_get`、`state_put` 在集群自己的实体记录上做版本检查 | 明确生产数据来源和初始化，开发库中的实体不会随 ZIP 出现 |
 | 业务事务 | 声明经验证后登记，外部执行依赖受信适配器、审批和观察者 | 验证业务键、目标防重时限、结果查询、补偿与最小权限 |
@@ -83,7 +87,7 @@ flowchart TB
 
 **无状态约束执行实例。** 调用内状态放入检查点，库存、订单等跨调用状态归属业务库或外部系统。处理器不能依赖上一次请求留在内存中的变量、某台机器的目录或尚未登记的临时文件。共享内核保证两端采用共同的步骤规则，访问具体资源的适配器各自负责持久化、授权和恢复。
 
-**共享范围。** [共享内核](../../crates/core/src/service_runtime/continuation.rs)校验步骤绑定，按已准备的事实和宿主端口的返回值生成候选状态。宿主负责在事务内复核执行权和提交修订。开发端对有子任务的处理器拒绝可安排稍后再试，未知回执可阻塞。集群端对 OCR 忙和对象不可用有单独退避，其他失败可能触发结案或撤销。当前双态对照只覆盖已验收的路径。新增操作还要核对失败、重试、取消和恢复行为，见[共享内核增强要求](../plans/domain-service-runtime-enhancement/PLAN.md#共享内核的职责和验收)。
+**共享范围。** [共享内核](../../crates/core/src/service_runtime/decision.rs)按冻结输入、已核对事实与操作类别区分技术退避、查证、停止、补偿与结案。宿主负责取得事实、验证执行权和原子提交。旧包保留兼容路径。新增服务应显式声明 `resources.execution_v1`，在签名后对每个公开入口用目标能力快照运行[同一校验器](../plans/domain-service-runtime-enhancement/KERNEL.md)。
 
 ## 三、部署与使用
 
@@ -146,7 +150,7 @@ DEVDESK_CLUSTER_CONFIG="$RUNTIME_CONFIG" ./target/debug/devdesk-host --role runt
 
 | 方式 | 如何取得 ZIP | 适用范围 |
 |---|---|---|
-| 固定包 | 部署工具把 ZIP 放到各节点本机，配置 `digest` 与 `packages`，进程启动时校验 | 首次启动、隔离验证和固定部署 |
+| 固定包 | 部署工具分发 ZIP，登记 `digest` 与 `packages`。严格部署使用受信签名或 `strict_trust=true` 配合 `authorized_digests`，支持实时撤销 | 首次启动、隔离验证和固定部署 |
 | 受管发布 | 管理员通过 `POST /release` 的 `distribute` 提交摘要与 Base64 编码的签名 ZIP。Control 校验后把 ZIP 放入对象存储，PostgreSQL 登记 `release_package` 回执 | 已准备基础包、信任策略和 `managed_release=true` 的部署 |
 
 固定包路径用[包加载器](../../crates/adapters/src/domain_packages/invocation.rs)检查字节摘要及服务契约。[启动逻辑](../../crates/host/src/cluster/mod.rs)在受管模式下另做发布信任验证。固定部署必须通过受信渠道取得授权摘要并保护配置文件，单独比较 ZIP 摘要不能证明发布人身份。
@@ -194,7 +198,7 @@ rpc "$QUERY" | jq '.result | {status,revision,interaction,files,result,error}'
 | 谁做选择 | **当前代码在 Host 材料处理模块**。[`select_provider`](../../crates/host/src/transport/ocr_policy/selection.rs) 按授权、契约、能力、区域、模型修订、健康、容量、质量、费用等筛选排序。[集群 `decide`](../../crates/host/src/cluster/material.rs) 组装候选，部署策略不能放宽签名包约束 |
 | 谁保存决定、谁负责付费核对 | 集群按请求与步骤保存 `ocr.binding`，预留项目用量和并发，出站前记录派发事实。需要按图及区域核对时查 `service.providers` 和签名回执 |
 
-这是一套已落地的 OCR 选择逻辑。目前没有一个由所有 L1 能力共同使用、可自动发现任意模型的 L0 选择器。
+OCR 与声明 `agent/1` 的岗位共用[候选选择规则](../../crates/core/src/service_runtime/provider.rs)。部署环境提供受信候选和凭据，模型的实际执行及费用核对由各自端口负责。
 
 - **OCR** 可使用已登记的本地模型（点检日报用过 GLM-OCR）、Tesseract、Apple Vision，以及受权的 `ocr_model` 或 `vision_llm` 远端连接。各依赖、系统支持与网关契约必须单独满足。详见[OCR 配置与核对](../plans/domain-service-runtime/RUNBOOK.md#ocr-绑定和签名核对)。
 - **Agent** 开发侧已有 [六种 Harness](agent-runtime.md#6-种受管-harness-与-docker-sandbox)，包括 Codex、Pi 等。Harness 是模型执行工具，模型由对应配置提供。生产侧 `agents` 将岗位绑定到主体、模型和许可工具。本轮已有真实验证的是 macOS 沙箱中的 [Pi 桥](../../scripts/domain/agent_bridge.py)与 `zai-coding-cn/glm-5.3-flash`。开发侧支持某个 Harness 并不保证它已有生产桥。
@@ -269,9 +273,9 @@ rpc "$QUERY" | jq '.result | {status,revision,interaction,files,result,error}'
 
 可以按一主多备部署。PostgreSQL 17 支持[物理流复制与同步备库](https://www.postgresql.org/docs/17/warm-standby.html)，主库失效时可以[提升备库并隔离原主](https://www.postgresql.org/docs/17/warm-standby-failover.html)。异步复制存在已提交数据尚未传到备库的窗口。同步复制的保护范围取决于配置、实际同步状态和故障域。
 
-DevDesk 当前采用**每个仲裁域一个有效写入权威**。可以横向增加 Control 和 Runtime，同时执行多个调用。同域提交通过权威行串行协调，业务账本当前按整体记录读写。增加只读备库不能提高这条写路径的并行度。没有自动多主写入、自动分片或自带的数据库选主服务。
+每个仲裁范围只有一个有效写入权威。旧布局按域串行处理整份交易账本。可选 [v2 存储](../plans/domain-service-runtime-enhancement/STORAGE.md)将账本拆分并对符合条件的操作缩小锁范围。仍需共同仲裁的路径保留同域锁。只读副本不参与执行权裁定。
 
-**接入高可用数据库前。** 当前连接配置指向写端点，应用不会自行创建主备，也没有验证全套同步复制策略。`generation` 与 `enabled` 随数据库复制。若代理透明切换到保留相同值的候选库，应用仅凭这两项无法识别换主。部署方必须在应用重连前确保候选库不能提前接流，并隔离旧主及旧业务出口。见[多活控制面和数据库切换计划](../plans/domain-service-runtime-enhancement/PLAN.md#多活控制面和数据库切换)。
+**接入高可用数据库前。** 普通单库配置仅校验应用世代和开闸状态，无法自行识别透明换主。严格部署还需设置 `durability`，约束数据库系统标识、写入时间线、同步接收者、时钟和 WAL 持久化进度。按[交接指南](../plans/domain-service-runtime-enhancement/OPERATIONS.md)隔离旧主、核验末尾记录并完成五步交接。数据库选主和物理隔离由外部管理器承担。以下原有离线工具仅用于已隔离的兼容部署。
 
 **数据库主备切换与 Runtime 接管是两件事。** 同库内接管一单只增加执行代次。数据库换主涉及整个写入世代，单纯修改连接地址不能证明旧库已经停写。当前受控演练按以下顺序操作。
 
@@ -303,10 +307,10 @@ DevDesk 当前采用**每个仲裁域一个有效写入权威**。可以横向�
 | 入口 | 现有含义 |
 |---|---|
 | 开发 Host 的 `service.transaction.local` | 操作员执行前述本地库存原子组，按项目库的修订和回执核对 |
-| 集群普通领域服务 | L2 通过签名契约和 `transaction` 提出计划。受信角色通过受限入口审批、发送、核对和补偿。[绑定检查](../../crates/host/src/cluster/binding.rs)会拒绝直接下发 `reserve`、`confirm`、`release` 或任意 `atomic` 等底层命令 |
+| 集群原版事务契约 | L2 通过签名契约和 `transaction` 提出计划。受信角色通过受限入口审批、发送、核对和补偿。[绑定检查](../../crates/host/src/cluster/binding.rs)会拒绝直接下发 `reserve`、`confirm`、`release` 或任意 `atomic` 等底层命令 |
 | 独立的 `transaction_only` 配置 | 用于独立账本和事务协议验证。该模式不提供正常领域包的调用链，不能据此推断普通包已支持任意库存预留或跨服务事务编排 |
 
-当前 `binding::next` 会核对已登记的整批操作并检查 `can_finish`。订单示例中的跨步骤预留和履约是业务处理原则，完整的领域包路径仍在[增强计划](../plans/domain-service-runtime-enhancement/PLAN.md#领域包到业务账本的完整路径)中。普通包已有的外部批次和退款路径可参照[测试适配器](../../tests/entrypoints/runtime_binding_batch.py)。
+签名服务可以通过 `transactions.<操作名>.saga` 使用 v2。新链路分别裁定步骤唤醒、操作许可和整单结清，支持跨步骤预留、支付、履约、释放和部分退款。配置与实测见[普通领域服务事务](../plans/domain-service-runtime-enhancement/TRANSACTIONS.md)。未使用 Saga 的批次仍可参照[原测试适配器](../../tests/entrypoints/runtime_binding_batch.py)。
 
 ### 业务键和重试身份
 
@@ -337,7 +341,7 @@ DevDesk 当前采用**每个仲裁域一个有效写入权威**。可以横向�
 
 ### Saga 控制器在哪里
 
-现有实现把**规则裁定、调用推进、外部执行**分开。没有名为 Saga 的独立进程，也没有通用后台任务能替任意 ERP 自动生成逆向业务指令。
+[Saga 内核](../../crates/core/src/service_transactions/saga.rs)根据账本选择下一动作，[宿主驱动](../../crates/host/src/cluster/saga/driver.rs)由 `--role adapter` 运行。每个业务目标都要明确授权、幂等期限、查单依据、补偿能力和审批责任。以下为原版事务契约的处理分工。
 
 | 职责 | 实现 |
 |---|---|
@@ -385,7 +389,7 @@ DevDesk 当前采用**每个仲裁域一个有效写入权威**。可以横向�
 ```
 
 3. 研发侧可另附已批准的 `--proposal` 和 `--proposal-sha256` 登记改进事项。例如同一岗位多次交付不符合 Spec，可分别评估岗位 Skill、流程包或平台实现。使用冻结事实隔离重放，候选经独立批准才可构建、应用、必要时重启或回退。
-4. 发布后核对实际使用与复发情况。当前证据交换包含显式导出和离线导入，持续在线同步属于[后续计划](../plans/domain-service-runtime-enhancement/PLAN.md)。
+4. 发布后核对实际使用与复发情况。可离线导入，或通过[增量进程](../../scripts/domain/sync_evidence.py)按来源及游标同步，支持暂停与撤权。
 
 ## 九、验收证据
 
@@ -398,7 +402,7 @@ python3 -B tests/entrypoints/domain_runtime.py --topology machines \
   --suite P,J,T,E --out "$OUT"
 ```
 
-下表前四项是编写说明书时在 `92b3ada2c` 上的定向复跑结果。其余项目来自链接中的历史报告。后续增强任务须在实现后重新验收。
+下表前四项是编写说明书时在 `92b3ada2c` 上的定向复跑结果。其余项目来自链接中的历史报告。本次 E0–E5 的实测另见[增强验收记录](../plans/domain-service-runtime-enhancement/PLAN.md#实施进度)。
 
 | 证据 | 实际验证过的行为 |
 |---|---|

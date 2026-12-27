@@ -6,7 +6,7 @@
 
 | 计划 | 报告与证据 | 状态与范围 |
 |---|---|---|
-| [领域服务运行时增强](domain-service-runtime-enhancement/PLAN.md) | [当前架构与用法](../design/domain-service-runtime.md) · [分支复审](domain-service-runtime/REVIEW.md) | 2026-12-27 已完成设计复审，未实施。三个产品单元保持单一二进制，增强共享执行、业务适配与 Saga、多领域部署、账本容量和生产运维 |
+| [领域服务运行时增强](domain-service-runtime-enhancement/PLAN.md) | [当前架构与用法](../design/domain-service-runtime.md) · [分支复审](domain-service-runtime/REVIEW.md) | 2026-12-27 E0–E5 共 57 项已完成分支开发与定向初验。三个产品单元保持单一二进制，增强共享执行、业务适配与 Saga、多领域部署、账本容量和生产运维 |
 | [DevDesk 领域服务运行时](domain-service-runtime/PLAN.md) | [检查点与业务事务契约](domain-service-runtime/TRANSACTIONS.md) · [运行手册](domain-service-runtime/RUNBOOK.md) · [故障验收与上线](domain-service-runtime/ACCEPTANCE.md) | 2026-12-27 分支 R0–R7 已完成开发与定向初验。[复审记录](domain-service-runtime/REVIEW.md)列出已验证路径与上线限制 |
 | [RSI 项目调度与工作流长等待](workflow-scheduling-wait/PLAN.md) | [现场调查与同快照对照](workflow-scheduling-wait/INVESTIGATION.md) | 2026-12-26 [隔离实施中](workflow-scheduling-wait/EXECUTION.md)。修复观察器反复跳过和等待查询全表扫描，让 RSI 研发遵循项目设置，默认 Agent 全自动调度 |
 | [DevDesk 自主改进 · 两个内置包](project-improvement-follow-up/PLAN.md) | [静默第五轮](domain-onboarding-autonomy/REPORT-SILENT-5.md) · [三条验收主线](project-improvement-follow-up/PLAN.md#五验收只抓三条主线) | 2026-12-26 [隔离 Feature 研发已暂停](project-improvement-follow-up/EXECUTION.md)。由 RSI 处理五条发现和途中阻塞，覆盖归档经验、内部源码修复、受控上线、复验与复发观察 |
