@@ -170,7 +170,9 @@ M0 至 M2 是正式验收的前置条件。每项先写能复现问题的测试�
 
 ### M3　扩容与数据保留
 
-- [ ] M3.1　**单进程并发执行。** [scheduling.rs:140](../../../crates/host/src/cluster/scheduling.rs) 一次只跑一单，每个存储只有一个通用连接。引入连接池和可配置的执行并发。
+- [x] M3.1　**单进程并发执行。** [scheduling.rs:140](../../../crates/host/src/cluster/scheduling.rs) 一次只跑一单，每个存储只有一个通用连接。引入连接池和可配置的执行并发。
+
+  已完成 `57c67f197`，由 [runtime_parallel.py](../../../tests/entrypoints/runtime_parallel.py) 的 `together`、`declared`、`isolated`、`ended`、`broken` 验证。修改前 8 个请求逐个执行。连续性与故障场景另以 `parallel_requests: 4` 各跑一遍通过。缺省仍为 1。包的 `limits.concurrency` 按进程计数，而 SDK 构建时会从清单中去掉 `limits`，目前只有直接写入清单的包受此约束。
 - [ ] M3.2　**按请求加锁。** 领取、步骤提交和查询都锁作用域行，v2 也是如此，见 [service_cluster.rs:210](../../../crates/adapters/src/storage/service_cluster.rs)。步骤提交只锁请求与受影响的业务键，查询不加锁。同时验证独占写者不会被共享锁长期挤占。*M3.1 与 M3.2 共同验收：独占机器上，独立键的完成率随 Runtime 数增长，曲线与瓶颈写入报告。*
 - [ ] M3.3　**降低空闲轮询。** 归档 300 毫秒、Webhook 500 毫秒、委托 150 毫秒、每个订阅 250 毫秒，都是加锁事务。改为只读检查配合 `LISTEN/NOTIFY`，保留低频兜底扫描。*验收：空闲时写事务接近零，丢通知后仍能推进。*
 - [ ] M3.4　**配额与健康查询不扫历史。** 用计数行和部分索引。`bytes` 配额随对象释放而减少。*验收：历史增长 100 倍后，领取与健康查询延迟不变。*
