@@ -236,6 +236,8 @@ def down(args):
         runtime = where.start("runtime")
         print(f"started in {time.monotonic() - begun:.1f}s", flush=True)
         near, away = where.others["near"], where.others["away"]
+        # The first request after a start waits for the handlers to come up, whoever is away.
+        work(near)
         slowest = max(work(pool) for pool in (where.main, near) for _ in range(5))
         missing(where, "away", "runtime_storage")
         print(f"slowest request beside a missing database {slowest:.1f}s", flush=True)

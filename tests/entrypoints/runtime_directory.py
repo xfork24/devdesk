@@ -12,6 +12,7 @@ import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
+from itertools import pairwise
 from pathlib import Path
 from unittest.mock import patch
 from urllib.request import Request, urlopen
@@ -449,8 +450,16 @@ def progress(stack, home, cfg, args, source):
     p.cfg.update(host_id="elsewhere")
     p.start("runtime")
     p.wait(travel, "completed")
-    cold = row(travel)
+    # Later steps go on where the request has moved to, so every start is looked at.
+    starts = [
+        e["checkpoint"]
+        for e in p.archive(travel)["events"]
+        if e["type"] == "request.started"
+    ]
+    moves = [(a, b) for a, b in pairwise(starts) if a["node"] != b["node"]]
+    [(_, cold)] = moves
     assert cold["resumed_local"] is False
+    assert all(b["resumed_local"] for a, b in pairwise(starts) if a["node"] == b["node"])
     return {
         "alerts": result["alerts"],
         "lease_losses": moved["epoch"] - record["epoch"],
