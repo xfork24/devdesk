@@ -62,6 +62,7 @@ MANUAL = {
     'I': 'the same, and an older Host in DEVDESK_BASE_HOST',
     'U': 'an older Host in DEVDESK_BASE_HOST',
     'W': 'Chromium and a built Web Core',
+    'runtime_deployment.py': 'root on a Linux that may be thrown away; the deployment job of runtime.yml runs it',
     'runtime_inspection.py': 'inspection package and a local GLM-OCR model',
     'runtime_inspection_providers.py': 'a local GLM-OCR model',
     'runtime_package.py': 'release archives from scripts/release/package.sh host sdk',
