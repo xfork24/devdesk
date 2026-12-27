@@ -35,6 +35,7 @@
     "requirements.txt",
     "testing.mjs",
     "templates",
+    "target",
     "rules"
   ]
 }

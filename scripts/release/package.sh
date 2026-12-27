@@ -177,6 +177,10 @@ package_target() {
       if [[ "$target" == sdk ]]; then
         prepare_web_dependencies
         web/node_modules/.bin/tsc -p web/tsconfig.sdk.json --outDir "$stage/$name/web"
+        # The kit for target systems. A domain repository never needs it, so the SDK pinned in
+        # the package template goes without.
+        cp -R sdk/domain/target "$stage/$name/"
+        cp schemas/target-protocol.schema.json "$stage/$name/schemas/"
       fi
       # @devdesk/service-client: the bearer client for external platforms.
       mkdir -p "$stage/$name/service-client"

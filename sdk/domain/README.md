@@ -11,6 +11,7 @@
 | `lib/service-digests.mjs` | 每个服务的契约摘要和代码摘要（与 Host 同一算法）及 R10 对比 |
 | `lib/transaction.mjs` | `@devdesk/domain-sdk/transaction`：生成并检查外部业务事务的 effect。v3 服务不能导入 npm 包，用法见[处理器指南](../../docs/onboard/runtime-handlers.md#外部业务事务) |
 | `templates/package-v3/` | 基础模板；`lib/template.mjs` 负责 init、add-service、add-shared 和 template upgrade |
+| `target/` | 目标系统的适配器模板与一致性测试（`devdesk-domain target`），见[接入目标系统](../../docs/sdk/target-adapter.md)。只进入 SDK 发行包，不进入领域仓库自带的构建 SDK |
 | `rules/authoring.md` | 领域包编写规则的唯一来源（`devdesk-domain rules`） |
 | `testing.mjs` | `@devdesk/domain-sdk/testing`：按 Host 的 service_step 协议运行服务并校验 effect |
 | `tests/` | SDK 自身的单元测试（`node --test sdk/domain/tests/*.test.mjs`） |
