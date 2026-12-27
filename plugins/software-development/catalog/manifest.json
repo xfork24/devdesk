@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "software-development-29",
+  "bundle_version": "software-development-30",
   "types": {
     "role": [
       "roles/builtin-role-analyst-v2.json",
@@ -56,7 +56,7 @@
       "specs/builtin-spec-platform-improvement-v1.json"
     ],
     "standard": [
-      "standards/builtin-standard-engineering-delivery-v29.json"
+      "standards/builtin-standard-engineering-delivery-v30.json"
     ],
     "workflow": [
       "workflows/builtin-workflow-test-method-feedback-v3.json",
@@ -69,7 +69,9 @@
       "workflows/builtin-workflow-feature-development-v29.json",
       "workflows/builtin-workflow-task-development-v23.json",
       "workflows/software-development.project-test-preflight-v3.json",
-      "workflows/builtin-workflow-feature-development-v28.json"
+      "workflows/builtin-workflow-feature-development-v28.json",
+      "workflows/builtin-workflow-task-development-v24.json",
+      "workflows/builtin-workflow-feature-development-v30.json"
     ],
     "delivery_type": [
       "deliveries/builtin-delivery-test-method-candidate-v1.json",
@@ -103,7 +105,9 @@
       "deliveries/builtin-delivery-product-acceptance-opinion-v1.json",
       "deliveries/builtin-delivery-platform-improvement-proposal-v3.json",
       "deliveries/builtin-delivery-platform-improvement-feedback-v1.json",
-      "deliveries/builtin-delivery-project-test-configuration-v4.json"
+      "deliveries/builtin-delivery-project-test-configuration-v4.json",
+      "deliveries/builtin-delivery-task-test-receipts-v1.json",
+      "deliveries/builtin-delivery-task-review-receipts-v1.json"
     ],
     "capability": [
       "capabilities/builtin-capability-test-method-improvement-gpt-6-3-astra-codex-v2.json",

@@ -248,6 +248,10 @@ test("repairs after a real Task merge are added to the plan and never replace th
     assert.equal(replacements.find(s=>s.key===prefix+"plan_review").confirmation,"human");
     assert.equal(replacements.find(s=>s.key===prefix+"planning").inputs.repair_scope.value,scope);
     assert.equal(replacements.find(s=>s.key===prefix+"implementation").executor.workflow_ref,implementation.executor.workflow_ref);
+    const review = replacements.find(s => s.key === "review");
+    for (const port of Object.keys(implementation.outputs).filter(p => p !== "result")) {
+      assert.deepEqual(review.inputs[prefix + port].source, {step:prefix+"implementation", port, pointer:""});
+    }
     const predecessor = runtime.steps.at(-1).step;
     assert.deepEqual(replacements[0].dependencies,[round === 1 ? "implementation" : predecessor]);
     document.steps = [...document.steps.filter(s=>!replacements.some(n=>n.key===s.key)),...replacements];
@@ -391,4 +395,28 @@ test("project preflight accepts only the current saved configuration, commit, in
   view.record.data.status = "blocked";
   view.record.data.steps[0].failure = {message:"缺少 Python"};
   assert.match(check(), /缺少 Python.*离线依赖/);
+});
+
+test("Feature review receives each Task's original tests, regressions and reviews in merge order", () => {
+  const catalog = new URL("../../plugins/software-development/catalog/", import.meta.url);
+  const read = path => JSON.parse(readFileSync(new URL(path, catalog)));
+  const defaults = read("defaults.json");
+  const workflow = (family, ref) => lowerPhases(read(
+    `workflows/builtin-workflow-${family}-development-v${ref.split(":").at(-1)}.json`
+  )).data;
+  const task = workflow("task", defaults.task_workflow_ref);
+  const feature = workflow("feature", defaults.workflow_ref);
+  const implementation = feature.steps.find(s => s.key === "implementation");
+  const review = feature.steps.find(s => s.key === "review");
+  assert.equal(implementation.executor.workflow_ref, defaults.task_workflow_ref);
+  assert.ok(implementation.executor.foreach);
+  const types = read("manifest.json").types.delivery_type.map(read);
+  for (const step of ["red", "green", "review", "regression", "merge_regression", "delivery_review"]) {
+    const port = "task_" + step;
+    assert.deepEqual(task.outputs[port], {step, port:"result", pointer:""});
+    const delivery = types.find(t => t.identity + ":" + t.revision === implementation.outputs[port].delivery_ref);
+    assert.equal(delivery.data.producer.kind, "workflow");
+    assert.equal(delivery.data.content_schema.type, "array");
+    assert.deepEqual(review.inputs[port], {type:"source",source:{step:"implementation",port,pointer:""}});
+  }
 });

@@ -1,0 +1,41 @@
+{
+  "type": "delivery_type",
+  "identity": "software-development.delivery-task-test-receipts",
+  "revision": 1,
+  "name": "Task Test Receipts",
+  "scope": "global",
+  "spec_refs": [
+    "software-development.spec-platform-evidence:2"
+  ],
+  "data": {
+    "body": "按 Task 合入回执相同顺序汇总的独立测试或项目回归原件。每个端口仅收集同一步骤的正式输出。",
+    "format": "json",
+    "producer": {
+      "kind": "workflow"
+    },
+    "content_schema": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "operation_id",
+          "candidate",
+          "status"
+        ],
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "candidate": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": true
+      }
+    }
+  }
+}

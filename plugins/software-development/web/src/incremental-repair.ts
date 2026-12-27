@@ -90,6 +90,14 @@ export function incrementalRepair(runtime: Row | undefined, reason: string) {
       type: "source",
       source: { step: prefix + key, port: "result", pointer: "" },
     };
+  // Carry the new child receipts alongside this round's merge results.
+  for (const port of Object.keys(node("implementation")!.outputs)) {
+    if (port === "result") continue;
+    review.inputs[prefix + port] = {
+      type: "source",
+      source: { step: prefix + "implementation", port, pointer: "" },
+    };
+  }
   operations.push(
     propose({ ...current, dependencies: [prefix + "implementation"] }),
     propose(review),

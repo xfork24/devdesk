@@ -1,0 +1,37 @@
+{
+  "type": "delivery_type",
+  "identity": "software-development.delivery-task-review-receipts",
+  "revision": 1,
+  "name": "Task Review Receipts",
+  "scope": "global",
+  "spec_refs": [
+    "software-development.spec-platform-evidence:2"
+  ],
+  "data": {
+    "body": "按 Task 合入回执相同顺序汇总的独立代码评审或交付评审原件。",
+    "format": "json",
+    "producer": {
+      "kind": "workflow"
+    },
+    "content_schema": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "approve",
+          "summary"
+        ],
+        "properties": {
+          "approve": {
+            "type": "boolean"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": true
+      }
+    }
+  }
+}
