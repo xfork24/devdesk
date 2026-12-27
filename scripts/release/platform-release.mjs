@@ -39,8 +39,11 @@ export function check(file, identity, publisher) {
 
 function dataIdentity(path) {
   need(isAbsolute(path) && realpathSync(path)===path,'Use an exact dataset path');
+  // --data is the parent passed to the Host. Its global dataset lives under core/.
+  const marker=join(path,'core','.devdesk-dataset');
+  need(realpathSync(marker)===marker,'Use the Host core dataset marker');
   const info=statSync(path,{bigint:true});
-  return hash(info.dev+'-'+info.ino+'\n'+path+'\n'+digest(join(path,'.devdesk-dataset')));
+  return hash(info.dev+'-'+info.ino+'\n'+path+'\n'+digest(marker));
 }
 
 export function grant(raw,key) {

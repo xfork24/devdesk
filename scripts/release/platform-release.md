@@ -16,7 +16,7 @@ node scripts/release/platform-release.mjs step "$RECIPE" "$EXECUTOR_PEM" "$REQUE
 
 | 配方字段 | 来源 |
 |---|---|
-| `project_id`、`domain_epoch`、`port`、`data` | 当前试验项目、激活代次、Host 端口和数据目录。目录设备号、inode、路径和标记文件参与身份摘要 |
+| `project_id`、`domain_epoch`、`port`、`data` | 当前试验项目、激活代次、Host 端口和传给 `--data` 的父目录。父目录设备号、inode、路径和 `core/.devdesk-dataset` 标记文件参与身份摘要 |
 | `repository`、`branch` | 允许合入的确切仓库与目标分支 |
 | `publisher_key`、`baseline`、`previous`、`candidate` | 第一条命令的 `publisher_key` 与基线 `identity`、基线制品路径和独立的候选输出路径 |
 | `modules`、`modules_digest`、`capabilities` | 相关模块地图文件、文件摘要与能力目录顶层字段名数组。缺失字段记为 null。各摘录限 8192 字符 |

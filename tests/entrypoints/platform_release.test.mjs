@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, verify } from 'node:crypto';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { grant,proof,step } from '../../scripts/release/platform-release.mjs';
@@ -38,7 +38,8 @@ function fixture(t,action){
     }
   `);
   const inspector=executable('inspect.cjs','console.log(fs.readFileSync("observation","utf8"));');
-  file('.devdesk-dataset','dataset');
+  mkdirSync(join(root,'core'));
+  file('core/.devdesk-dataset','dataset');
   const recipe={previous,candidate,baseline,project_id:'project',repository:'r',branch:'target',port:8787,data:root,
     publisher_key:publicPart.export({type:'spki',format:'der'}).subarray(-32).toString('base64'),
     capabilities:['available'],modules:file('modules','map'),modules_digest:digest('map'),limits:{http_ms:20,cli_ms:30},driver,inspector};
@@ -70,6 +71,14 @@ function fixture(t,action){
     }};
   return {root,data,api,events,recipe,run:()=>step(raw,key,request,root,api),calls:()=>readFileSync(join(root,'calls'),'utf8').trim().split('\n')};
 }
+
+test('release binds the core dataset below the Host --data parent before claiming',async t=>{
+  const a=fixture(t,'assess');
+  writeFileSync(join(a.root,'.devdesk-dataset'),'dataset');
+  writeFileSync(join(a.root,'core','.devdesk-dataset'),'replacement');
+  await assert.rejects(a.run(),/Release grant changed/);
+  assert.deepEqual(a.events,[]);
+});
 
 test('V08 authenticates publisher, recipe and merged source before accepting a build',async t=>{
   const a=fixture(t,'assess');
