@@ -9,6 +9,9 @@ pub(super) fn preflight(contract: &Value, cfg: &Value) -> Outcome<Value> {
 
 pub(super) fn policies(contract: &Value, cfg: &Value, admitting: bool) -> Outcome<Value> {
     binding::saga::validate(contract).map_err(|e| e.code)?;
+    // A node also starts while the certificate of a target has run out: open orders still have
+    // to be settled. New business and every permit need a valid one.
+    let at = if admitting { admission::clock() } else { 0 };
     let mut policies = json!({});
     if let Some(declared) = contract.get("transactions") {
         let rules = declared
@@ -37,7 +40,7 @@ pub(super) fn policies(contract: &Value, cfg: &Value, admitting: bool) -> Outcom
                     "signed_saga_required",
                 )?;
             }
-            policies[name] = json!(saga::policy(cfg, &declaration, &cap, admission::clock())?);
+            policies[name] = json!(saga::policy(cfg, &declaration, &cap, at)?);
         }
     }
     Ok(policies)
@@ -178,12 +181,7 @@ pub(super) fn guard(
         return checked(
             closing
                 && role == "compensator"
-                && body["status"]
-                    == if r["tx_abort"] == true {
-                        "failed"
-                    } else {
-                        "cancelled"
-                    },
+                && body["status"] == transactions::undone_as(ledger, r)?,
             "denied",
         );
     }

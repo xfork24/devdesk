@@ -3,13 +3,15 @@
 //! accept human authorizations and signed evidence, never arbitrary egress.
 use super::*;
 use devdesk_core::{service_binding as binding, service_transactions as tx};
+mod approval;
 mod driver;
 mod inbox;
 mod refund;
 mod settle;
 mod wire;
+pub(super) use approval::lost;
 pub(super) use driver::run;
-pub(super) use inbox::ingest;
+pub(super) use inbox::{dispute, ingest};
 pub(super) use settle::{accept_residual, replace_undo};
 pub(super) use wire::identity;
 
@@ -244,28 +246,35 @@ pub(super) fn schedule(t: &mut Tx, r: &mut Value) -> Outcome<()> {
         if r["saga_blocker"].is_string() {
             next["op"] = json!("review");
             next["reason"] = r["saga_blocker"].clone();
-            next["due"] = Value::Null;
+            next["due"] = r["saga_recheck"]["at"].clone();
+            next["escalated"] = json!(false);
         }
     }
-    // A live reservation is also a timer while the handler is queued,
-    // processing a local step, or waiting for an interaction. No worker
-    // has to keep a lease or an open transaction during that wait.
-    if !terminal(r)
-        && next.is_null()
-        && let Some((key, until)) = r["saga_holds"]
+    let mut timer = next.clone();
+    if next.is_null() {
+        next = tx::outlook::outlook(r).unwrap_or_default();
+        // A live reservation is also a timer while the handler is queued, processing a local
+        // step, or waiting for an interaction. No worker keeps a lease during that wait.
+        if let Some((key, until)) = r["saga_holds"]
             .as_object()
+            .filter(|_| !terminal(r))
             .into_iter()
             .flat_map(|holds| holds.iter())
             .filter(|(_, v)| v["state"] == "held")
             .filter_map(|(key, v)| Some((key, v["until"].as_u64()?)))
             .min_by_key(|(_, n)| *n)
-    {
-        next = json!({"op":"abort","reason":"reservation_expired","due":until,
-            "owner":r["saga_ops"][key]["owner"],"key":key,"expires_at":until});
+        {
+            timer = json!({"op":"abort","reason":"reservation_expired","due":until,
+                "owner":r["saga_ops"][key]["owner"],"key":key,"expires_at":until});
+            // Who has to act now comes before what happens if nobody does.
+            if next["op"] == "continue" {
+                next = timer.clone();
+            }
+        }
     }
-    r["saga_next"] = next.clone();
-    let due = next["due"].as_u64();
+    r["saga_next"] = next;
+    let due = timer["due"].as_u64();
     // No signed dispatch, raw provider payload or credential in this queue.
-    let task = json!({"id":id,"key":next["key"],"revision":next["revision"],"action":next["op"],"due":due});
+    let task = json!({"id":id,"key":timer["key"],"revision":timer["revision"],"action":timer["op"],"due":due});
     t.put("saga_outbox", &id, &task, due)
 }

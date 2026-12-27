@@ -84,15 +84,20 @@ DEVDESK_CLUSTER_CONFIG=/etc/devdesk/adapter.json ./devdesk-host --role adapter
 
 使用 `POST /transactions/{request_id}`，或在 `/rpc` 上调用 `service.transaction`。请求格式见[事务 Schema](../../schemas/service-transactions.schema.json) 和 `GET /transactions/openapi.json`，JavaScript 客户端见 [`transactions.mjs`](../../sdk/service-client/transactions.mjs)。
 
-- **审批**：`approver` 先用 `audit` 查看冻结的载荷，再按摘要批准。审批人不能是请求的所有者或适配器主体。每一笔正向和逆向操作都要单独批准。
+- **审批**：`approver` 先用 `audit` 查看冻结的载荷，再按摘要批准。审批人不能是请求的所有者或适配器主体。每一笔正向和逆向操作都要单独批准。审批人失去权限或凭据过期后，尚未发出的批准自动失效，请求重新等待审批，由其他审批人批准同一笔操作。
 - **提交证据**：`observer` 用 `submit_evidence` 补交目标签名的凭证。
 - **取消**：停止正向派发，未决操作先查单，已生效的部分按原流水补偿。结清前请求保持 `cancelling`。
 - **退款被拒或过期**：该笔逆向以「未生效」结束，请求停在 `undo_refused`，由 `admin` 决定。`service.resolve` 的 `replace_undo` 为同一原流水登记一笔新的逆向，可指定金额，仍需单独批准。此后平台不再自动登记这笔原流水的逆向，每一笔都由人决定。
 - **残留结案**：`accept_residual` 逐项写明操作键与金额，并注明责任人和原因。金额必须等于账本中尚未收回的数量，结果未知的操作不能这样处理。请求以 `failed` 和 `closed_with_residual` 结束，明细在 `settlement`，队列名额随之释放。
 
-以上两种决定都通过 `/rpc` 的 `service.resolve` 提交，需要当前修订和 `command_id`，决定人不能是请求的所有者。`service.get` 的 `handling` 列出当前原因、责任人和可执行动作。
+- **暂时的阻碍**：证书过期、目标授权撤回、包被撤销等原因写在 `saga_next.reason`，平台按 1 秒到 1 分钟的间隔自动复查，原因消除后继续，也可以用 `resume` 立即复查。请求超过自身期限时停止并进入补偿。
+- **结束后的争议**：请求结束后目标给出矛盾回执时，结果和归档不变，`handling` 给出 `entry_disputed`，由 `admin` 用 `correction` 指定责任人。
 
-没有使用 Saga 的操作由自建的执行程序处理：以 `worker` 或 `compensator` 领取租约，后续请求带 `X-Lease`，依次执行 `permit`、`dispatch` 和核对。示例见 [`runtime_binding.py`](../../tests/entrypoints/runtime_binding.py)。
+任何时刻，未结束的 Saga 请求都有 `saga_next`，写明下一动作 `op`、原因 `reason` 和负责方 `owner`。`owner` 是契约中的团队、`platform`（平台自行推进）、`reviewer`、`operator` 或 `developer`。处理器停住、节点反复失联时也是如此。
+
+重新登记、残留结案和恢复都通过 `/rpc` 的 `service.resolve` 提交，需要当前修订和 `command_id`，决定人不能是请求的所有者。`service.get` 的 `handling` 列出当前原因、责任人和可执行动作。
+
+没有使用 Saga 的操作由自建的执行程序处理，同样可以用 `accept_residual` 处理有争议的金额：以 `worker` 或 `compensator` 领取租约，后续请求带 `X-Lease`，依次执行 `permit`、`dispatch` 和核对。示例见 [`runtime_binding.py`](../../tests/entrypoints/runtime_binding.py)。
 
 ## 失败时如何判断
 

@@ -468,6 +468,27 @@ impl Ledger {
         Ok(op.summary())
     }
 
+    /// The approver lost the right to approve. What has not been sent waits for a new approval.
+    pub(super) fn void_approval(
+        &mut self,
+        a: &Authority<'_>,
+        key: &str,
+        reason: &str,
+    ) -> Result<bool> {
+        let op = self.operation(a, key)?;
+        if op.approval.is_none() || !matches!(op.stage, Stage::Pending | Stage::Retryable) {
+            return Ok(false);
+        }
+        let op = self.change(key)?;
+        let principal = op.approval.take().map(|approval| approval.principal);
+        op.review.note(
+            a,
+            "approval_void",
+            json!({"approver":principal,"reason":reason}),
+        )?;
+        Ok(true)
+    }
+
     pub(super) fn egress_deadline(
         &self,
         a: &Authority<'_>,

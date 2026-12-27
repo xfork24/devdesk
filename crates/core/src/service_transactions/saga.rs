@@ -1,6 +1,6 @@
 //! Pure next-action selection for delegated, signed business operations.
 //! No actor may choose a different retry or bypass an outstanding observation.
-use super::*;
+use super::{outlook::PLATFORM, *};
 
 pub fn resumable(state: &Value, id: &str, now: u64) -> Result<bool> {
     let ledger = Ledger::read(state)?;
@@ -215,13 +215,13 @@ pub fn decision(state: &Value, r: &Value, now: u64) -> Result<Value> {
         }
     }
     if !closing {
-        return Ok(json!({"op":"resume","due":now}));
+        return Ok(json!({"op":"resume","owner":PLATFORM,"due":now}));
     }
     Ok(rows
         .iter()
         .rev()
         .find_map(|e| unwind(e, now))
-        .unwrap_or_else(|| json!({"op":"settle","due":now})))
+        .unwrap_or_else(|| json!({"op":"settle","owner":PLATFORM,"due":now})))
 }
 
 /// The schedule of questions the target declared for the attempt that is leaving now.
@@ -270,6 +270,20 @@ pub fn follow_target(
 /// Finds the entry a later refund names by the target's own number.
 pub fn refund_origin(state: &Value, target: &str, receipt: &str) -> Result<Value> {
     Ledger::read(state)?.refund_origin(target, receipt)
+}
+
+/// Takes back an approval whose approver may no longer give one, so that another person can.
+/// Whether there was one that had not been used yet.
+pub fn void_approval(
+    state: &mut Value,
+    auth: &Authority<'_>,
+    key: &str,
+    reason: &str,
+) -> Result<bool> {
+    let mut ledger = Ledger::read(state)?;
+    let open = ledger.void_approval(auth, key, reason)?;
+    ledger.write(state)?;
+    Ok(open)
 }
 
 /// The trusted store, under the same transaction as receive, detected a

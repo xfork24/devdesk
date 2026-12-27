@@ -315,7 +315,8 @@ fn apply_transaction(c: &Cluster, h: &HeaderMap, key: &str, body: &Value) -> Out
                 checked(actor["role"]=="observer","denied")?;
                 return saga::ingest(c,t,key,&body["envelope"],Some(text(actor,"principal")?));
             }
-            checked(request["posting_conflict"].is_null(),"posting_disputed")?;
+            // Once it is being undone, its ledger says what the dispute still allows.
+            checked(request["posting_conflict"].is_null()||request["status"]=="cancelling","posting_disputed")?;
             let mut shared = t.get("meta", "transactions")?;
             if actor["role"]=="approver" && (body.get("op").is_none() || body["op"]=="command")
                 && body.as_object().is_some_and(|o|o.keys().all(|k|matches!(k.as_str(),"op"|"command"|"command_id")))
@@ -337,6 +338,7 @@ fn apply_transaction(c: &Cluster, h: &HeaderMap, key: &str, body: &Value) -> Out
                 if kind == Some("approve") && let Some(expiry) = actor["expires_at"].as_u64() {
                     checked(cmd["until"].as_u64().is_some_and(|v|v<=expiry),"approval_expires")?;
                 }
+                saga::lost(t,&mut shared,&request,text(cmd,"key")?)?;
             }
             // Recheck the approving identity under the same lock as egress.
             // A replay must never renew that authority or authorize a new send.
@@ -359,6 +361,10 @@ fn apply_transaction(c: &Cluster, h: &HeaderMap, key: &str, body: &Value) -> Out
                     checked(error=="business_key_reserved",&error)?;
                     let mut frozen=previous;
                     frozen["posting_conflict"]=json!(entry);
+                    // The amounts of the disputed receipt are not taken over.
+                    let mut ledger=t.get("meta","transactions")?;
+                    saga::dispute(&mut ledger,key,t.now,op,&hash(body))?;
+                    t.put("meta","transactions",&ledger,None)?;
                     t.put("posting_dispute",&hash(&(key,op)),&json!({"at":t.now,
                        "actor":actor["principal"],"command":body,"subject":entry}),None)?;
                     if !terminal(&frozen){frozen["status"]=json!("blocked");}
@@ -368,9 +374,6 @@ fn apply_transaction(c: &Cluster, h: &HeaderMap, key: &str, body: &Value) -> Out
             }
             if kind == Some("approve") && result["replay"]!=true {
                 request["approvers"][&subject]=credential(actor);
-                if saga::active(&request)&&request["saga_blocker"]=="approval_revoked" {
-                    request["saga_blocker"]=Value::Null;
-                }
             }
             if hash(&(&shared,&request))!=before {
                 t.put("meta","transactions",&shared,None)?;

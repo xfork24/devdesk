@@ -132,6 +132,11 @@ pub(super) fn inverse(
     Ok(planned)
 }
 
+/// A second, then twice as long each time, up to a minute.
+fn recheck_after(tries: u64) -> u64 {
+    (1_000 << tries.min(6)).min(60_000)
+}
+
 fn take(c: &Cluster, t: &mut Tx) -> Outcome<Option<Ticket>> {
     let Some(job) = t.ready("saga_outbox")?.into_iter().next() else {
         return Ok(None);
@@ -143,12 +148,15 @@ fn take(c: &Cluster, t: &mut Tx) -> Outcome<Option<Ticket>> {
         t.put("saga_outbox", request_id, &job, None)?;
         return Ok(None);
     }
+    // An obstacle is tried again on every turn. Most of them go away elsewhere.
+    let obstacle = r["saga_blocker"].take();
     let decision = tx::saga::decision(&state, &r, t.now).map_err(|e| e.code)?;
     let key = decision["key"].as_str().unwrap_or("");
     let op = text(&decision, "op")?;
     let lease = id();
     let mut ticket = None;
     let prior = (r.clone(), state.clone());
+    let mut quiet = decision["escalated"] == true && r["saga_next"]["escalated"] == true;
     let mut act = || -> Outcome<()> {
         match op {
             "abort" => stop(&mut r, &mut state, text(&decision, "reason")?),
@@ -208,27 +216,46 @@ fn take(c: &Cluster, t: &mut Tx) -> Outcome<Option<Ticket>> {
             }
         }
     };
+    let mut event = format!("saga.{op}");
     if let Err(code) = act() {
         (r, state) = prior;
         ticket = None;
         if matches!(code.as_str(), "runtime_storage" | "authority_closed") {
             return Err(code);
         }
-        if matches!(code.as_str(), "expired" | "hold_unavailable") && r["status"] != "cancelling" {
+        let gone = matches!(
+            code.as_str(),
+            "expired" | "hold_unavailable" | "deadline_exceeded"
+        );
+        if gone && r["status"] != "cancelling" {
             stop(&mut r, &mut state, &code)?;
+        } else if matches!(code.as_str(), "approval_revoked" | "approval_required")
+            && approval::void(&mut state, request_id, t.now, key, &code)?
+        {
+            event = "saga.approval_void".into();
         } else {
+            quiet = obstacle == code.as_str();
+            let tries = if quiet {
+                r["saga_recheck"]["tries"].as_u64().unwrap_or(0)
+            } else {
+                0
+            };
+            r["saga_recheck"] = json!({"tries":tries + 1,"at":t.now + recheck_after(tries)});
             r["saga_blocker"] = json!(code);
         }
     }
+    if r["saga_blocker"].is_null() {
+        r["saga_recheck"] = Value::Null;
+    }
     r["saga_actor"] = json!({"node":c.node,"principal":c.cfg["adapter_identity"]["principal"],"op":op,"key":key,"at":t.now});
-    if decision["escalated"] == true && r["saga_next"]["escalated"] == true {
-        // The timeline says once that the outcome stays open, not at every question.
+    if quiet {
+        // The timeline says once that nothing goes on, not at every new attempt.
         t.put("meta", "transactions", &state, None)?;
         schedule(t, &mut r)?;
         t.put("request", request_id, &r, None)?;
         return Ok(ticket);
     }
-    commit(c, t, &mut r, &state, &format!("saga.{op}"))?;
+    commit(c, t, &mut r, &state, &event)?;
     if let Some(Ticket::Permit { .. }) = ticket {
         let until = t.now + 2500;
         let permit = json!({"id":request_id,"key":key,"lease":hash(&lease),"node":c.node,"generation":c.cfg["generation"],

@@ -5,11 +5,12 @@ generation of a business. The target's own ledger judges every case.
 """
 
 import subprocess
+import time
 
-from domain_runtime import ROOT
-from runtime_pool import stop
+from domain_runtime import ROOT, until
+from runtime_pool import crash, stop
 from runtime_saga import Order, adapter, declarations, fault, pool_sql
-from runtime_saga_scenes import entry, main, refunds
+from runtime_saga_scenes import entry, main, owned, refunds, resolve
 from runtime_transactions_http import uid
 
 HANDLER = """
@@ -18,7 +19,8 @@ handlers["intake-register.register"] = ({ input, state, receipt }) => {
   if (n > 0 && !receipt.items.every((i) => i.refused || i.result_digest)) throw Error("missing body");
   if (n === input.plan.length)
     return { state: { done: true }, effect: { kind: "complete", files: [], result: { order: input.order } } };
-  const { operation, action, items, ...one } = input.plan[n];
+  const { operation, action, items, until, ...one } = input.plan[n];
+  while (Date.now() < (until ?? 0));
   const item = ({ key = input.order, units, ...payload }) => ({ key, units, expires_at: input.deadline,
     payload: { action: action ?? operation, order: input.order, amount: units, ...payload } });
   return { state: { step: n + 1 }, effect: { kind: "transaction", operation,
@@ -30,6 +32,8 @@ handlers["intake-register.register"] = ({ input, state, receipt }) => {
 def contract():
     """The sale of runtime_saga.py and, as an operation of its own, a refund of an ended sale."""
     declared = declarations()
+    # How long the stock is held is not the subject here.
+    declared["reserve"]["saga"]["reservation_ms"] = 120000
     declared["refund"] = {
         "target": "bank",
         "currency": "CNY",
@@ -211,7 +215,47 @@ def refused_later_refund(pool):
     return {"refunds": refunds(sale)}
 
 
+def working(order, since):
+    status, epoch = pool_sql(
+        order.pool,
+        "SELECT body->>'status', body->>'epoch' FROM runtime_record "
+        f"WHERE kind='request' AND key='{order.actor.id}'",
+    ).split("|")
+    return status == "running" and int(epoch) > since and int(epoch)
+
+
+def lost_nodes(pool):
+    """AT-22: nodes keep dying in the step after the charge until the platform gives up. The
+    order then names the operator, who has it undone."""
+    pool.cfg["retry_limit"] = 1
+    pool.reset()
+    busy = int(time.time() * 1000) + 3600_000
+    plan = [step("reserve"), step("charge", 10000), step("record", until=busy)]
+    order = Order(pool, plan=plan)
+    order.approve("reserve")
+    order.approve("charge")
+    epoch = 0
+    for _ in range(2):
+        # The next node has to have taken the step over before it dies as well.
+        epoch = until(lambda since=epoch: working(order, since))
+        crash(pool.peers[1])
+        pool.peers[1] = pool.start("runtime")
+    handling = owned(order, "resume", "cancel")
+    assert handling["code"] == "lease_losses_exhausted", handling
+    step_next = order.snapshot()["saga_next"]
+    assert (step_next["op"], step_next["owner"]) == ("review", "operator"), step_next
+    assert "transaction_blocked" in pool.rpc("health", "admin")["alerts"]
+    resolve(order, "cancel")
+    for action in ("refund", "refund", "release"):
+        order.approve(action)
+    assert ended(order)[0] == "cancelled"
+    assert refunds(order) == [(4000, entry(order)), (6000, entry(order))]
+    del pool.cfg["retry_limit"]
+    return {"handling": handling}
+
+
 CASES = {
+    "lost_nodes": lost_nodes,
     "later_refunds": later_refunds,
     "refused_later_refund": refused_later_refund,
 }

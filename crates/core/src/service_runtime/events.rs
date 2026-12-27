@@ -75,6 +75,7 @@ pub const TIMELINE: &[&str] = &[
     "delegation.accepted",
     "delegation.withdrawn",
     "saga.approve",
+    "saga.approval_void",
     "saga.permit",
     "saga.dispatched",
     "saga.probe",

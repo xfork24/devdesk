@@ -292,3 +292,33 @@ fn later_refunds_share_what_is_left_of_the_original_entry() {
     f.denied(Worker, plan(foreign), "original_not_refundable");
     f.denied(Worker, plan(later("c", "a", 10)), "original_not_refundable");
 }
+
+#[test]
+fn another_person_approves_when_the_first_one_lost_the_right() {
+    let mut f = Fixture::new();
+    f.approved(Worker, spec("one", 10));
+    let digest = planned(&f.value, f.owner, "one").unwrap()["digest"].clone();
+    let again = json!({"kind":"approve","key":"one","digest":digest,"until":90000});
+    f.denied(Approver, again.clone(), "revision_conflict");
+    let auth = Authority {
+        permission: Worker,
+        now_ms: f.now,
+        principal: "saga.worker",
+        request_id: f.owner,
+        lease: f.lease,
+    };
+    let void = |f: &mut Fixture| {
+        saga::void_approval(&mut f.value, &auth, "one", "approval_revoked").unwrap()
+    };
+    assert!(void(&mut f));
+    f.denied(
+        Worker,
+        json!({"kind":"permit","key":"one"}),
+        "approval_required",
+    );
+    f.ok(Approver, again);
+    f.send(Worker, "one");
+    // What has left cannot lose its approval any more. Only the target's answer ends it.
+    assert!(!void(&mut f));
+    f.record("one", 10);
+}

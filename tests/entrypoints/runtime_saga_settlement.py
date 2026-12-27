@@ -4,8 +4,14 @@ A refund that is refused or expires is replaced by a new one with its own approv
 that stays with the target needs a named person. The target's own ledger judges every case.
 """
 
-from runtime_saga import db, fault
-from runtime_saga_scenes import entry, main, owned, paid, refunds, resolve
+import json
+import secrets
+
+from domain_runtime import until
+from runtime_pool import stop
+from runtime_saga import Order, adapter, db, fault
+from runtime_saga_scenes import cancel, entry, main, owned, paid, refunds, resolve
+from runtime_transactions_http import uid
 
 
 def refused_refund(pool):
@@ -98,10 +104,95 @@ def residual(pool):
     return {"settlement": view["settlement"], "refunds": refunds(order)}
 
 
+def second_approver(pool):
+    """AT-03: the approver loses the permission before the charge has left. Another person
+    approves the same operation, and it is charged once."""
+    token = secrets.token_hex(24)
+    pool.cfg["tokens"][token] = {"principal": "deputy", "role": "approver"}
+    pool.reset()
+    order = Order(pool)
+    order.actor.tokens["approver"] = pool.tokens["approver"]
+    order.approve("reserve")
+    order.wait()
+    for process in pool.adapters:
+        stop(process)
+    key = order.approve("charge")
+    revoke = {
+        "principal": "approver",
+        "role": "approver",
+        "expected_epoch": 1,
+        "command_id": uid(),
+    }
+    order.actor.post(
+        "admin",
+        {"method": "service.access.revoke", "params": dict(pool.scope, **revoke)},
+        rpc=True,
+    )
+    pool.adapters = [adapter(pool), adapter(pool)]
+    until(lambda: (order.snapshot()["saga_next"] or {}).get("op") == "approve")
+    assert charged(order) == []
+    order.actor.tokens["approver"] = token
+    assert order.approve("charge") == key
+    order.approve("record")
+    order.approve("confirm")
+    order.result("completed")
+    history = order.actor.command("observer", "audit", key=key)["audit"]["history"]
+    voided = [note["detail"] for note in history if note["kind"] == "approval_void"]
+    assert [note["approver"] for note in voided] == ["approver"], history
+    assert charged(order) == [(10000,)]
+    del pool.cfg["tokens"][token]
+    return {"voided": voided}
+
+
+def charged(order):
+    return db(
+        order.pool,
+        "bank",
+        "select units from postings where subject=? and action='charge'",
+        order.order,
+    )
+
+
+def revoked_package(pool):
+    """AT-22: the package is withdrawn after the charge. The order says why it stands still and
+    an administrator ends it, although no node may run its handler any more."""
+    withdrawn = pool.root / "withdrawals.json"
+    withdrawn.touch(mode=0o600)
+    withdrawn.write_text(json.dumps({"version": 1}))
+    pool.cfg["withdrawals_file"] = str(withdrawn)
+    pool.reset()
+    order = Order(pool)
+    for action in ("reserve", "charge"):
+        order.approve(action)
+    order.wait()
+    withdrawn.write_text(json.dumps({"version": 1, "digests": [pool.cfg["digest"]]}))
+    step = order.wait()
+    if step["op"] == "approve" and step["direction"] == "forward":
+        order.actor.command(
+            "approver",
+            "approve",
+            key=step["key"],
+            digest=step["digest"],
+            until=order.data["deadline"],
+            expected_error="recovery_only",
+        )
+        owned(order, "cancel")
+        cancel(order)
+    for action in ("refund", "refund", "release"):
+        order.approve(action)
+    end = order.wait()
+    assert end["op"] in ("cancelled", "failed"), end
+    assert refunds(order) == [(4000, entry(order)), (6000, entry(order))]
+    del pool.cfg["withdrawals_file"]
+    return {"ended": end["op"], "refunds": refunds(order)}
+
+
 CASES = {
     "refused_refund": refused_refund,
     "late_approval": late_approval,
     "residual": residual,
+    "second_approver": second_approver,
+    "revoked_package": revoked_package,
 }
 
 

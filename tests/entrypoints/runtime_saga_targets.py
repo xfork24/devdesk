@@ -133,6 +133,30 @@ def unreadable(pool):
     return {"kept": kept}
 
 
+def expired_certificate(pool):
+    """The certificate runs out while an approved step waits. Nothing is sent under it, the order
+    names the operator, and it goes on by itself once the certificate is renewed."""
+    adopt(pool, "stock", reissue(pool, "stock", valid_ms=6000))
+    order = Order(pool, atomic=True)
+    key = order.approve("adjust")
+    pool.adapters = []
+    time.sleep(6.5)
+    pool.adapters = [adapter(pool)]
+    step = order.wait()
+    assert (step["op"], step["reason"]) == ("review", "unproven_target"), step
+    handling = owned(order, "resume", "cancel")
+    assert (handling["responsible"], handling["retrying"]) == ("operator", True), (
+        handling
+    )
+    assert db(pool, "stock", "select op from arrival where key=?", key) == []
+    adopt(pool, "stock", reissue(pool, "stock"))
+    order.actor.url = pool.url
+    pool.adapters = [adapter(pool)]
+    until(lambda: db(pool, "stock", "select op from arrival where key=?", key))
+    order.result("failed")
+    return {"handling": handling}
+
+
 def outage(pool, seconds=10):
     """AT-19: the bank charges, the answer is lost and the bank stays away longer than the
     quick questions last. Somebody is told, nobody has to act, and nothing is charged twice."""
@@ -233,6 +257,7 @@ def finish(order):
 
 
 CASES = {
+    "expired_certificate": expired_certificate,
     "outage": outage,
     "late_confirmation": late_confirmation,
     "confirmation_without_body": confirmation_without_body,

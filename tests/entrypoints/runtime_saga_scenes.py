@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import threading
 import time
 from pathlib import Path
 
@@ -91,6 +92,37 @@ def slots(pool):
     )
 
 
+class Watch:
+    """I11: at any moment every open order names its next action and who takes it."""
+
+    QUERY = """
+      SELECT coalesce(jsonb_agg(jsonb_build_object('request',key,'status',body->'status',
+        'error',body->'error','next',body->'saga_next')),'[]') FROM runtime_record
+      WHERE kind='request' AND body ? 'saga_order'
+        AND body->>'status' NOT IN ('completed','failed','cancelled')
+        AND (body#>>'{saga_next,op}' IS NULL OR body#>>'{saga_next,owner}' IS NULL
+          OR body#>>'{saga_next,reason}' IS NULL)"""
+
+    def __init__(self, pool):
+        self.pool, self.silent, self.scans = pool, [], 0
+        self.over = threading.Event()
+        self.thread = threading.Thread(target=self.run, daemon=True)
+        self.thread.start()
+
+    def scan(self):
+        self.silent += json.loads(pool_sql(self.pool, self.QUERY))
+        self.scans += 1
+
+    def run(self):
+        while not self.over.wait(0.3):
+            self.scan()
+
+    def close(self):
+        self.over.set()
+        self.thread.join()
+        assert self.scans and not self.silent, self.silent
+
+
 def main(description, name, cases, **settings):
     """`script [case...] --host H --out D`; without names every case runs."""
     parser = argparse.ArgumentParser(description=description)
@@ -103,7 +135,12 @@ def main(description, name, cases, **settings):
         for case in args.cases or cases:
             pool.reset()
             started = time.monotonic()
-            report[case] = cases[case](pool)
+            watch = Watch(pool)
+            try:
+                report[case] = cases[case](pool)
+            finally:
+                watch.over.set()
+            watch.close()
             assert slots(pool) == 0, f"{case}: an ended order keeps its place"
             print(f"{case}: OK {time.monotonic() - started:.0f}s", flush=True)
     (args.out / f"{name}.json").write_text(json.dumps(report, indent=2))

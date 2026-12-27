@@ -16,7 +16,7 @@ pub enum Party {
 }
 
 impl Party {
-    fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::Operator => "operator",
             Self::Developer => "developer",
@@ -45,6 +45,8 @@ pub enum Move {
     SubmitEvidence,
     /// Ask quickly again for a while.
     ExtendProbes,
+    /// Name who clears a discrepancy outside the platform.
+    Correction,
 }
 
 const MOVES: &[(Move, &str, &str, &str)] = &[
@@ -85,6 +87,12 @@ const MOVES: &[(Move, &str, &str, &str)] = &[
     (
         Move::ExtendProbes,
         "extend_probes",
+        "service.transaction",
+        "admin",
+    ),
+    (
+        Move::Correction,
+        "correction",
         "service.transaction",
         "admin",
     ),
@@ -173,9 +181,12 @@ fn blocked(r: &Value) -> Handling {
 }
 
 /// `None` while a request works, waits for an answer it asked for, or has ended.
-pub fn handling(r: &Value) -> Option<Handling> {
+pub fn open(r: &Value) -> Option<Handling> {
     if let Some(open) = business::open(r) {
         return open;
+    }
+    if let Some(open) = business::outside(r) {
+        return Some(open);
     }
     if r["status"] == "blocked" {
         return Some(blocked(r));
@@ -202,7 +213,7 @@ pub fn handling(r: &Value) -> Option<Handling> {
 
 /// What `handling` found, as every reader of the request sees it. `local`: a development Host.
 pub fn shown(r: &Value, local: bool) -> Value {
-    let Some(open) = handling(r) else {
+    let Some(open) = self::open(r) else {
         return Value::Null;
     };
     let told = ["error", "last_step_error"]
@@ -253,7 +264,7 @@ pub fn note(
     if reason.is_empty() {
         return Err(err("invalid_params", "处置需要说明原因"));
     }
-    let open = handling(r);
+    let open = self::open(r);
     let mut entry = json!({"action":step.row().0,"by":actor,"reason":reason,"at":now,
         "code":open.map(|o| o.code),"revision":r["revision"],"step":r["step"]});
     if !detail.is_null() {
@@ -268,7 +279,7 @@ pub fn note(
 
 /// Lets the same step run again at once. What it already did outside is found by its identity.
 pub fn resume(r: &mut Value, actor: &str, reason: &str, now: u64) -> Result<()> {
-    if !handling(r).is_some_and(|open| open.moves.contains(&Move::Resume)) {
+    if !open(r).is_some_and(|open| open.moves.contains(&Move::Resume)) {
         return Err(err("not_resumable", "这个请求当前不能恢复执行"));
     }
     note(r, Move::Resume, actor, reason, Value::Null, now)?;
@@ -314,7 +325,7 @@ mod tests {
             for (key, value) in extra.as_object().unwrap() {
                 r[key] = value.clone();
             }
-            let open = handling(&r).unwrap();
+            let open = open(&r).unwrap();
             assert_eq!(open.party, Party::Counterparty, "{r}");
             assert!(resume(&mut r, "admin", "再试", 1).is_err(), "{r}");
         }
@@ -334,13 +345,13 @@ mod tests {
         let note = &r["resolutions"][0];
         assert_eq!(note["code"], "execution_denied");
         assert_eq!((&note["by"], &note["at"]), (&json!("ops"), &json!(7)));
-        assert!(handling(&r).is_none());
+        assert!(open(&r).is_none());
     }
 
     #[test]
     fn a_charge_nobody_proved_is_not_sent_again() {
         let mut r = blocked("ocr_needs_reconciliation");
-        assert_eq!(handling(&r).unwrap().moves, [Move::ReconcileCharge]);
+        assert_eq!(open(&r).unwrap().moves, [Move::ReconcileCharge]);
         assert_eq!(
             resume(&mut r, "ops", "再试", 1).unwrap_err().code,
             "not_resumable"
@@ -351,11 +362,11 @@ mod tests {
     fn a_step_that_keeps_waiting_can_be_ended_or_tried_at_once() {
         let mut r = json!({"status":"queued","revision":4,"step":2,"deferrals":40,
             "last_step_error":{"code":"docker_daemon_unavailable","message":"检查 Docker"}});
-        let open = handling(&r).unwrap();
+        let open = open(&r).unwrap();
         assert!(open.retrying && open.moves == [Move::Resume, Move::Cancel]);
         resume(&mut r, "ops", "Docker 已启动", 9).unwrap();
         assert!(r.get("deferrals").is_none() && r["wake_at"] == 9);
-        assert!(handling(&json!({"status":"queued"})).is_none());
-        assert!(handling(&json!({"status":"completed"})).is_none());
+        assert!(super::open(&json!({"status":"queued"})).is_none());
+        assert!(super::open(&json!({"status":"completed"})).is_none());
     }
 }

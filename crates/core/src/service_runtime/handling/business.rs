@@ -71,7 +71,8 @@ fn found(next: &Value, closing: bool) -> Option<Found> {
                 } else {
                     &[Move::Resume, Move::Cancel]
                 },
-                retrying: false,
+                // Most of these causes go away without anybody touching the request.
+                retrying: next["due"].is_u64(),
                 message: None,
             },
         }),
@@ -92,6 +93,41 @@ fn found(next: &Value, closing: bool) -> Option<Found> {
         }),
         _ => None,
     }
+}
+
+/// Operations no driver takes care of: those the operator's own program carries out, and an
+/// entry disputed after its request had ended.
+pub(super) fn outside(r: &Value) -> Option<Handling> {
+    let ended = matches!(
+        r["status"].as_str(),
+        Some("completed" | "failed" | "cancelled")
+    );
+    let (code, moves, message): (_, &'static [Move], _) = if ended && r["tx_discrepancy"] == true {
+        (
+            "entry_disputed",
+            &[Move::Correction],
+            "请求结束后目标给出了矛盾的回执，结果不变，需要指定责任人与目标核对",
+        )
+    } else if r["status"] == "cancelling"
+        && r["has_transactions"] == true
+        && !r["saga_order"].is_array()
+    {
+        (
+            "undo_pending",
+            &[Move::Transaction, Move::AcceptResidual],
+            "已停止正向操作，等待执行方逐项核清或撤回已生效的部分",
+        )
+    } else {
+        return None;
+    };
+    Some(Handling {
+        code: code.into(),
+        party: Party::Counterparty,
+        moves,
+        retrying: false,
+        message: Some(message),
+        operation: Value::Null,
+    })
 }
 
 /// `None` where the request holds no signed operation. The inner `None`: the platform goes on.
@@ -136,15 +172,19 @@ mod tests {
             let seen = shown(&request(status, "review", "binding_changed"), false);
             assert_eq!(seen["responsible"], "operator");
             assert_eq!(seen["actions"][0]["action"], "resume");
-            assert!(handling(&request(status, "permit", "authorized")).is_none());
+            assert!(super::super::open(&request(status, "permit", "authorized")).is_none());
         }
         let mut open = request("blocked", "probe", "outcome_unconfirmed");
-        assert!(handling(&open).is_none());
+        assert!(super::super::open(&open).is_none());
         open["saga_next"]["escalated"] = json!(true);
         let seen = shown(&open, false);
         assert_eq!(seen["responsible"], "counterparty");
         assert_eq!(seen["retrying"], true);
         assert_eq!(seen["actions"][0]["action"], "submit_evidence");
+        let ended = json!({"status":"completed","tx_discrepancy":true});
+        assert_eq!(shown(&ended, false)["actions"][0]["action"], "correction");
+        let manual = json!({"status":"cancelling","has_transactions":true});
+        assert_eq!(shown(&manual, false)["code"], "undo_pending");
         let seen = shown(&request("cancelling", "review", "undo_refused"), false);
         let names: Vec<_> = seen["actions"].as_array().unwrap().iter().collect();
         assert_eq!(names[0]["action"], "replace_undo");

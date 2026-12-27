@@ -95,7 +95,7 @@
         "interaction_mode": { "$ref": "#/$defs/InteractionMode" },
         "progress": {},
         "saga_next": {"oneOf":[{"type":"null"},{"type":"object","required":["op"],"properties":{
-          "op":{"enum":["approve","abort","close_permit","close_unsent","permit","probe","resume","review","inverse","settle"]},
+          "op":{"enum":["continue","respond","approve","abort","close_permit","close_unsent","permit","probe","resume","review","inverse","settle"]},
           "key":{"type":"string"},"digest":{"type":"string"},"revision":{"type":"integer"},"reason":{"type":"string"},
           "last_evidence":{"oneOf":[{"type":"string"},{"type":"null"}]},"resource":{"oneOf":[{"type":"object"},{"type":"null"}]},
           "owner":{"type":"string"},"direction":{"enum":["forward","reverse"]},"active_units":{"type":"integer"},
@@ -199,6 +199,7 @@
         "delegation.accepted",
         "delegation.withdrawn",
         "saga.approve",
+        "saga.approval_void",
         "saga.permit",
         "saga.dispatched",
         "saga.probe",

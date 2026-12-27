@@ -70,7 +70,7 @@ jobs:
           - group: transactions
             suites: C T saga
           - group: saga
-            suites: saga-settlement saga-targets saga-contract
+            suites: saga-settlement saga-manual saga-targets saga-contract
           - group: boundaries
             suites: J N R
           - group: recovery

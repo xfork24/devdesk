@@ -109,7 +109,8 @@ impl Tx<'_> {
             .query(
                 "SELECT body FROM runtime_record WHERE scope=$1 AND kind='request'
                  AND (body->>'status'='blocked' OR (body->>'status'='cancelling'
-                  AND (body#>>'{saga_next,op}' IN ('review','approve') OR body#>>'{saga_next,escalated}'='true')))
+                  AND (body#>>'{saga_next,op}' IN ('review','approve') OR body#>>'{saga_next,escalated}'='true'
+                   OR (body->>'has_transactions'='true' AND NOT body?'saga_order'))))
                  ORDER BY (body->>'progress_at')::bigint,key LIMIT 32",
                 &[&self.scope],
             )

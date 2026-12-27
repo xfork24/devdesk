@@ -97,6 +97,19 @@ fn claimed(c: &Cluster, t: &mut Tx, id: &str, receipt: &Receipt) -> Outcome<bool
     }
 }
 
+/// The target's entry already belongs to another operation. The ledger holds the operation until
+/// somebody answers for it.
+pub(in crate::cluster) fn dispute(
+    ledger: &mut Value,
+    id: &str,
+    now: u64,
+    key: &str,
+    proof: &str,
+) -> Outcome<()> {
+    let auth = authority(id, now, tx::Permission::Observer, "");
+    tx::saga::shared_dispute(ledger, &auth, key, proof.to_owned()).map_err(|e| e.code)
+}
+
 fn judge(c: &Cluster, t: &mut Tx, mut r: Value, receipt: &Receipt) -> Outcome<Value> {
     let id = text(&r, "id")?.to_owned();
     let (key, envelope) = (receipt.key.as_str(), &receipt.envelope);
@@ -118,7 +131,7 @@ fn judge(c: &Cluster, t: &mut Tx, mut r: Value, receipt: &Receipt) -> Outcome<Va
     if !claimed(c, t, &id, receipt)? {
         // Never carry over the amounts calculated from the disputed proof.
         ledger = t.get("meta", "transactions")?;
-        tx::saga::shared_dispute(&mut ledger, &auth, key, envelope.clone()).map_err(|e| e.code)?;
+        dispute(&mut ledger, &id, t.now, key, envelope)?;
         result = json!({"stage":"conflict","proof":envelope});
     }
     let updated = tx::planned(&ledger, &id, key).map_err(|e| e.code)?;

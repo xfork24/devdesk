@@ -3,7 +3,10 @@
 use super::*;
 
 fn stopped(r: &Value) -> Outcome<()> {
-    checked(active(r) && r["status"] == "cancelling", "not_blocked")
+    checked(
+        r["has_transactions"] == true && r["status"] == "cancelling",
+        "not_blocked",
+    )
 }
 
 /// Plans another inverse of the same original entry. It waits for its own approval.
@@ -89,11 +92,7 @@ pub(super) fn settle(t: &mut Tx, r: &mut Value, state: &mut Value) -> Outcome<()
         r["saga_holds"][&key] = receipt;
     }
     let left = tx::residuals(state, &request).map_err(|e| e.code)?;
-    let status = if r["tx_abort"] == true || !left.is_empty() {
-        "failed"
-    } else {
-        "cancelled"
-    };
+    let status = transactions::undone_as(state, r)?;
     checked(
         tx::can_finish(state, &request, status).map_err(|e| e.code)?,
         "unsettled_children",

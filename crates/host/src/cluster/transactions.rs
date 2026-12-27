@@ -85,6 +85,16 @@ pub(super) fn cancel(shared: &mut Value, r: &mut Value) -> Result<(), String> {
     Ok(())
 }
 
+/// How a stopped request ends. Only one that left nothing behind counts as cancelled.
+pub(super) fn undone_as(ledger: &Value, r: &Value) -> Result<&'static str, String> {
+    let left = tx::residuals(ledger, field(r, "id")?).map_err(|e| e.code)?;
+    Ok(if r["tx_abort"] == true || !left.is_empty() {
+        "failed"
+    } else {
+        "cancelled"
+    })
+}
+
 /// The end of a request names every amount that a person decided to leave with its target.
 pub(super) fn close_with_residual(r: &mut Value, left: Vec<Value>) {
     if left.is_empty() {
@@ -203,11 +213,7 @@ pub(super) fn execute(
         "finish" => {
             let status = field(body, "status")?;
             let left = tx::residuals(shared, id).map_err(|e| e.code)?;
-            let undo_terminal = if r["tx_abort"] == true || !left.is_empty() {
-                "failed"
-            } else {
-                "cancelled"
-            };
+            let undo_terminal = undone_as(shared, r)?;
             if !(matches!(
                 (permission, status),
                 (Permission::Worker, "completed" | "failed")
