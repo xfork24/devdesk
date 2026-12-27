@@ -17,13 +17,13 @@ impl Engine {
     pub(super) fn source_approval(&self, project: &str, payload: &Value) -> Result<Value> {
         let approval = SourceApproval::deserialize(payload)
             .map_err(|e| err("invalid_params", e.to_string()))?;
-        let view = self.receiver_view(project)?;
+        approval.release.require_source_profile(self, project)?;
+        let (receiver, mode) = self.receiving_policy(project)?;
         require(
             approval.preset == "source"
-                && view["selection_ref"] == approval.selection_ref
-                && view["orchestration"] == "agent_auto"
-                && view["revision"] == 0
-                && view["policy"]["proposer_ref"] != approval.reviewer_ref
+                && receiver.selection_ref.as_ref() == Some(&approval.selection_ref)
+                && mode == "agent_auto"
+                && receiver.proposer_ref != approval.reviewer_ref
                 && approval.max_tokens > 0
                 && approval.max_elapsed_ms > 0,
             "请核对新的源码接收项目、调度、独立评审与预算",
@@ -37,7 +37,7 @@ impl Engine {
             }),
             "源码独立评审人须是当前项目的已绑定岗位",
         )?;
-        let mut policy = view["policy"].clone();
+        let mut policy = json!(receiver);
         policy["selection_ref"] = json!(approval.selection_ref);
         policy["matching"]["auto_route"] = json!(true);
         policy["platform"]["release"] = json!(approval.release);

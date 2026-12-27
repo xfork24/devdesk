@@ -15,6 +15,17 @@ pub(super) struct ReleaseGrant {
     dataset_digest: String,
     port: u16,
     source_pointer: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source_profile: Option<SourceProfile>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct SourceProfile {
+    project_id: Id,
+    repository: String,
+    branch: String,
+    signature: String,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -33,6 +44,36 @@ fn digest(value: &str) -> bool {
 }
 
 impl ReleaseGrant {
+    pub(super) fn require_source_profile(&self, engine: &Engine, project: &str) -> Result<()> {
+        let scope = self.source_profile.as_ref().ok_or_else(|| {
+            err(
+                "configuration_required",
+                "请从本机源码服务取得绑定项目和分支的授权",
+            )
+        })?;
+        require(
+            scope.project_id == project
+                && !matches!(scope.branch.as_str(), "main" | "master")
+                && [&scope.project_id, &scope.repository, &scope.branch]
+                    .iter()
+                    .all(|s| !s.is_empty() && !s.contains(['\r', '\n'])),
+            "发布授权必须属于当前项目和独立分支",
+        )?;
+        let message = format!(
+            "devdesk-source-profile-v1\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+            self.recipe_digest,
+            self.dataset_digest,
+            self.baseline.sha256,
+            self.port,
+            scope.project_id,
+            scope.repository,
+            scope.branch
+        );
+        engine
+            .artifacts
+            .verify_signature(&self.executor_key, message.as_bytes(), &scope.signature)
+    }
+
     /// All evidence here belongs to the same, already verified request.
     pub(super) fn preview(&self, request: &ConfigurationRecord) -> Result<Value> {
         let facts = &request.data;

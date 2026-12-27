@@ -695,7 +695,7 @@ impl Engine {
         }
         let mut payload = if command.payload.get("preset").is_some() {
             require(
-                command.expected_revision == Some(0),
+                command.expected_revision == Some(0) || command.payload["preset"] == "source",
                 "首次业务改进授权不能覆盖现有策略",
             )?;
             if command.payload["preset"] == "handoff" {
@@ -762,6 +762,13 @@ impl Engine {
         let selected = one(self.store.as_ref(), "governance", &key)?;
         if command.expected_revision != Some(selected.revision) {
             return Err(err("revision_conflict", "项目改进策略已变化"));
+        }
+        if command.payload["preset"] == "source" && selected.value.is_some() {
+            let previous: ImprovementPolicy = restored(self, &selected)?.decode()?;
+            require(
+                !previous.enabled && previous.platform.is_some(),
+                "请先核对在途请求并撤销旧源码授权",
+            )?;
         }
         policy.delegation = Some(json!({
             "project_id":project, "delegator":context.operator_identity(),

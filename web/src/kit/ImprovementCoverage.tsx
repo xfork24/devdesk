@@ -53,7 +53,9 @@ export function ImprovementCoverage({
                     <h4>{name}</h4>
                     {key === "platform" &&
                       canConfigure &&
-                      !rows.some((r) => r.policy_id === "finding-repairs") && (
+                      !rows.some(
+                        (r) => r.policy_id === "finding-repairs" && r.enabled,
+                      ) && (
                         <SourceApproval
                           key={value.selection_ref}
                           project={projectId}
@@ -231,6 +233,8 @@ function SourceApproval(props: GrantProps) {
               if (input.files?.[0] !== file) return;
               if (
                 !data?.baseline?.sha256 ||
+                !data.source_profile?.signature ||
+                data.source_profile.project_id !== props.project ||
                 !data.dataset_digest ||
                 !data.recipe_digest ||
                 !data.port ||
@@ -249,6 +253,7 @@ function SourceApproval(props: GrantProps) {
       {grant && (
         <>
           <p>
+            {grant.source_profile.repository} · {grant.source_profile.branch} ·
             端口 {grant.port} · 源码 {grant.baseline.source} · Host{" "}
             {grant.baseline.sha256}
           </p>
@@ -294,11 +299,15 @@ function GrantForm({
             project_id: project,
             target: project,
             command_id: crypto.randomUUID(),
-            expected_revision: 0,
+            expected_revision:
+              grant.preset === "source"
+                ? (coverage.grants?.find(
+                    (r: Row) => r.policy_id === "finding-repairs",
+                  )?.revision ?? 0)
+                : 0,
             payload: {
               ...grant,
               selection_ref: coverage.selection_ref,
-
               reviewer_ref: fields.get("reviewer"),
               max_tokens: Number(fields.get("tokens")),
               max_elapsed_ms: Number(fields.get("minutes")) * 60000,

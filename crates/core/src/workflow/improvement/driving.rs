@@ -497,6 +497,9 @@ impl Iteration<'_> {
             &proposal,
         )?;
         if self.policy.handoff_sampling() {
+            // The domain preview canonicalizes stage and step identities on
+            // import. Compare both sides in that same representation.
+            before.assign_node_ids(&base.id);
             let (old, _, _) = self.policy.consumer(&before)?;
             let (new, _, _) = self.policy.consumer(&after)?;
             let allowed = &self.request.data["origin"]["contract"]["schema"]["properties"];

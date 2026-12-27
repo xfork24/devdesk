@@ -519,6 +519,15 @@ fn recheck_requires_an_independent_execution_of_the_same_case_within_the_remaini
     }
     assert!(recheck_pending(&facts));
     assert!(recheck_matches(&facts, &receipt, &plan));
+    let mut workflow = facts.clone();
+    workflow["adoption"] = json!({"workflow_ref":"flow:2","recheck_original":true});
+    assert!(!recheck_matches(&workflow, &receipt, &plan));
+    workflow["verification"][0]["measurement"]["subject"] = json!("flow:2");
+    let mut replay = receipt.clone();
+    replay["measurement"]["subject"] = json!("flow:2");
+    assert!(recheck_matches(&workflow, &replay, &plan));
+    replay["measurement"]["run_id"] = json!("before");
+    assert!(!recheck_matches(&workflow, &replay, &plan));
     for (field, value) in [
         ("run_id", json!("before")),
         ("inputs_digest", json!("different")),

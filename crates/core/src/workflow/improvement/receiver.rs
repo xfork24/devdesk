@@ -144,7 +144,7 @@ impl Engine {
         Ok(view)
     }
 
-    fn receiving_policy(&self, project: &str) -> Result<(ImprovementPolicy, Value)> {
+    pub(super) fn receiving_policy(&self, project: &str) -> Result<(ImprovementPolicy, Value)> {
         let snapshot = self.store.configuration_snapshot()?;
         let state = &snapshot.state;
         let current = adoption::current(state, project)?;

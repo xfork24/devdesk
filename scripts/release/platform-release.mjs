@@ -62,9 +62,18 @@ export function grant(raw,key) {
     need(r.source_host.controller===digest(fileURLToPath(new URL('source-host.mjs',import.meta.url))),'Changed Host supervisor');
   }
   for(const tool of [r.driver,r.inspector]) need(isAbsolute(tool.file) && digest(tool.file)===tool.sha256,'Changed release adapter');
-  return {executor_key:publicKey(key),publisher_key:r.publisher_key,baseline:r.baseline,
+  const receipt={executor_key:publicKey(key),publisher_key:r.publisher_key,baseline:r.baseline,
     executor_signature:stamp(key,'devdesk-recipe-v1\n'+hash(raw)),limits:r.limits,
     port:r.port,recipe_digest:hash(raw),dataset_digest:dataIdentity(r.data),source_pointer:'/revision'};
+  if(r.source_host){
+    const {project_id,repository,branch}=r;
+    need([project_id,repository,branch].every(v=>typeof v==='string'&&v&&!/[\r\n]/.test(v)) &&
+      !['main','master'].includes(branch),'Missing dedicated source branch');
+    const signature=stamp(key,['devdesk-source-profile-v1',receipt.recipe_digest,receipt.dataset_digest,
+      receipt.baseline.sha256,r.port,project_id,repository,branch].join('\n'));
+    receipt.source_profile={project_id,repository,branch,signature};
+  }
+  return receipt;
 }
 
 function invoke(tool,action,input,cwd) {
