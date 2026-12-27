@@ -22,7 +22,7 @@ python3 scripts/domain/ops.py /etc/devdesk/ops.json --change pause --revision 0 
 python3 scripts/domain/ops.py /etc/devdesk/ops.json --change resume --revision 1 --command maintenance-2
 ```
 
-`service.diagnostics` 只返回授权范围内的单号、步骤、修订、版本、阻断、最近 32 个事件摘要、最多 128 条费用摘要和归档摘要。需要原始证据时另按权限调用 service.get、service.providers、audit 或归档下载。按 [E2](TRANSACTIONS.md) 的 submit_evidence、saga_review、审批及补偿动作处理未决。记录值班人、原始指令、修订、核对证据和结论。处理过程中保持原调用键和原目标流水，未确认的交易不释放占用。
+`service.diagnostics` 只返回授权范围内的单号、步骤、修订、版本、阻断、最近 32 个事件摘要、最多 128 条费用摘要和归档摘要。需要原始证据时另按权限调用 service.get、service.providers、audit 或归档下载。按 [E2](TRANSACTIONS.md) 的 submit_evidence、service.resolve、审批及补偿动作处理未决。记录值班人、原始指令、修订、核对证据和结论。处理过程中保持原调用键和原目标流水，未确认的交易不释放占用。
 
 [增量导入](../../../scripts/domain/sync_evidence.py)从凭据文件读取 endpoint、token、source、policy、state、host、data 和 project。state 为私有游标目录，data 是隔离的开发数据集。按源、策略、项目与数据路径锁定游标，校验上页摘要、连续位置和导入回执后原子更新。`paused=true` 暂停，撤销 evidence_reader 的代次后不能继续取页。保持 `--role import-rsi` 离线入口。平台、流程和 Agent 分渠道复用已有候选、验证、审批、灰度、复发观察和回退路径。证据读取者不能发布。工作流链路本轮重跑 F，平台和 Agent 链路重跑 I。首次 I 缺少 jsonschema，改用已安装该依赖的测试环境复跑通过。
 

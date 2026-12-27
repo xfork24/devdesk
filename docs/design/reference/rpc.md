@@ -358,7 +358,7 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 | `service.get`、`service.events` | requester（自己的）、admin、当前交互指派的 reviewer 或 approver | 快照与事件。只有 admin 能看到事件中的节点、代次和步骤 |
 | `service.respond` | 当前交互指派的角色 | `interaction_id`、`revision`、`action`、`answer`、`command_id`。会签时 approver 不能是请求所有者 |
 | `service.cancel` | requester（自己的） | 有未结清的外部操作时停在 `cancelling` |
-| `service.resolve` | admin | 恢复或取消停住、持续重试的请求：`action`（`resume` 或 `cancel`）、`reason`、`revision`、`command_id`。允许的动作见快照的 `handling`，处置记录保留在 `resolutions`。开发 Host 只接受本机会话 |
+| `service.resolve` | admin | 处置停住、持续重试的请求：`action`、`reason`、`revision`、`command_id`。`resume` 与 `cancel` 恢复或取消，`replace_undo`（`key`、可选 `units`）重新登记被拒的逆向，`accept_residual`（`items`、`responsible`）按残留金额结案。允许的动作见快照的 `handling`，处置记录保留在 `resolutions`。开发 Host 只接受本机会话 |
 | `service.download` | requester（自己的） | 取一个 `final` 文件，`metadata_only: true` 时只返回元数据 |
 | `service.archive` | admin | 读取终态归档，尚未写成时返回 `pending: true`。超过 8 MiB 的归档返回 `segments`，用 `segment` 参数从 0 起逐段读取，按序拼接后核对 `sha256` |
 | `service.diagnostics`、`service.health` | admin | 单个请求的诊断，部署的计数和告警 |
@@ -395,20 +395,20 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 
 ### 事务命令
 
-请求与响应格式见 [service-transactions.schema.json](../../../schemas/service-transactions.schema.json)。请求体用 `op` 区分：租约操作 `claim`、`renew`、`yield`，收尾 `finish`，普通命令 `command`（可省略 `op`），`submit_evidence` 和 `saga_review`。`worker` 与 `compensator` 领取租约后，后续请求须带 `X-Lease`。租约 30 秒，用 `renew` 续期。
+请求与响应格式见 [service-transactions.schema.json](../../../schemas/service-transactions.schema.json)。请求体用 `op` 区分：租约操作 `claim`、`renew`、`yield`，收尾 `finish`，普通命令 `command`（可省略 `op`）和 `submit_evidence`。`worker` 与 `compensator` 领取租约后，后续请求须带 `X-Lease`。租约 30 秒，用 `renew` 续期。
 
 | 角色 | 命令 |
 |---|---|
 | requester | `cancel` |
 | approver | `approve`、`reject`、`revoke`、`audit`。审批人不能是请求所有者，有效期不能超过令牌的有效期 |
-| admin | `define`、`atomic`、`alias`、`expire`、`extend_probes`、`correction`，以及 `saga_review` |
+| admin | `define`、`atomic`、`alias`、`expire`、`extend_probes`、`correction`、`waive` |
 | worker | 请求未取消时可用。租约操作 `claim`、`renew`、`yield`、`finish`。命令 `plan`、`permit`、`dispatch`、`close_permit`、`consume`、`acknowledge`、`abort`，以及预留的 `reserve`、`renew`、`confirm`、`release` |
 | compensator | 请求为 `cancelling` 时可用。租约操作同上。命令为逆向操作的 `plan`、`permit`、`dispatch`、`close_permit`、`close_unsent`，以及 `consume`、`acknowledge`、`release`、`reverse_hold` |
 | observer | `observe`、`receive`、`probe`、`reconcile`，以及 `submit_evidence` |
 
 `inspect`、`assessment`、`hold` 对能访问该请求的角色开放，`audit` 与 `delegations` 不对 requester 开放。
 
-非 `transaction_only` 的部署由领域包登记事务，拒绝 `define`、`atomic`、`alias` 和直接操作预留的命令。使用 Saga 的请求由适配器推进，只接受 `approve`、`reject`、`revoke`、`audit`、`assessment`、`inspect`、`cancel`、`correction` 和 `extend_probes`，其他命令返回 `adapter_managed`。`submit_evidence` 与 `saga_review` 不受此限。
+非 `transaction_only` 的部署由领域包登记事务，拒绝 `define`、`atomic`、`alias` 和直接操作预留的命令。使用 Saga 的请求由适配器推进，只接受 `approve`、`reject`、`revoke`、`audit`、`assessment`、`inspect`、`cancel`、`correction` 和 `extend_probes`，其他命令返回 `adapter_managed`。`submit_evidence` 不受此限。`waive` 在这类请求上通过 `service.resolve` 的 `accept_residual` 执行。
 
 服务端不自动重试。客户端遇到超时或断线时，用原 `command_id` 重发或先查询。
 

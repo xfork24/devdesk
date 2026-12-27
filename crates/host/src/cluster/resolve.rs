@@ -29,11 +29,24 @@ pub(super) fn apply(c: &Cluster, t: &mut Tx, r: &mut Value, actor: &str, p: &Val
     match p["action"].as_str().and_then(Move::parse) {
         Some(Move::Resume) => {
             handling::resume(r, actor, reason, t.now).map_err(|e| e.code)?;
-            c.save(t, r, "request.resumed", Some(t.now))
+            let due = (r["status"] == "queued").then_some(t.now);
+            c.save(t, r, "request.resumed", due)
         }
         Some(Move::Cancel) => {
-            handling::note(r, Move::Cancel, actor, reason, t.now).map_err(|e| e.code)?;
+            handling::note(r, Move::Cancel, actor, reason, Value::Null, t.now)
+                .map_err(|e| e.code)?;
             cancel(c, t, r, actor)
+        }
+        Some(step @ (Move::ReplaceUndo | Move::AcceptResidual)) => {
+            // Whoever asked for the business does not decide what becomes of its money.
+            checked(r["owner"] != actor, "denied")?;
+            let detail = if step == Move::ReplaceUndo {
+                saga::replace_undo(c, t, r, p)?
+            } else {
+                saga::accept_residual(t, r, actor, reason, p)?
+            };
+            handling::note(r, step, actor, reason, detail, t.now).map_err(|e| e.code)?;
+            c.save(t, r, "saga.reviewed", None)
         }
         _ => Err("invalid_action".into()),
     }

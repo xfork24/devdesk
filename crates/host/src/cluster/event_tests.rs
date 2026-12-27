@@ -85,10 +85,10 @@ fn every_saga_step_has_a_registered_event() {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/src/service_transactions/saga.rs"),
     )
     .unwrap();
-    // `decision` answers either `action(key, meta, row, OP, ..)` or `{"op":OP, ..}`, and the
-    // driver records `saga.OP`.
+    // `decision` answers either `entry.step(OP, ..)` or `{"op":OP, ..}`, and the driver
+    // records `saga.OP`.
     let mut steps: BTreeSet<&str> = source
-        .split("action(")
+        .split(".step(")
         .skip(1)
         .filter_map(|call| quoted(call).next())
         .collect();

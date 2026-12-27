@@ -294,7 +294,7 @@ pub(super) fn run_external(
 pub(super) fn recovery_command(r: &Value, actor: &Value, body: &Value) -> Outcome<()> {
     let cancelling = r["status"] == "cancelling";
     let allowed = match body["op"].as_str() {
-        Some("saga_review" | "submit_evidence") => true,
+        Some("submit_evidence") => true,
         Some("claim") => cancelling && actor["role"] == "compensator" && !saga::active(r),
         Some("finish") => {
             cancelling

@@ -1,0 +1,230 @@
+//! How a request with money outside comes to an end: a refused refund, its replacement, and the
+//! decision to leave a named amount where it is.
+use super::*;
+
+/// A request whose signed operations the saga driver would hold.
+pub(super) fn call(ops: &[(&str, Value)]) -> Value {
+    let order: Vec<_> = ops.iter().map(|(key, _)| *key).collect();
+    let metas: serde_json::Map<_, _> = ops
+        .iter()
+        .map(|(key, meta)| ((*key).to_owned(), meta.clone()))
+        .collect();
+    json!({"id":"request-a","saga_order":order,"saga_ops":metas,"saga_holds":{}})
+}
+
+pub(super) fn undoable() -> Value {
+    json!({"owner":"order-team","failure":"reverse","reversible_until":90000})
+}
+
+pub(super) fn next(f: &Fixture, r: &Value) -> Value {
+    saga::decision(&f.value, r, f.now).unwrap()
+}
+
+fn charged(units: u64) -> Fixture {
+    let mut f = Fixture::new();
+    f.approved(Worker, spec("original", units));
+    f.send(Worker, "original");
+    f.record("original", units);
+    cancel(&mut f.value, f.owner).unwrap();
+    f
+}
+
+fn refused(f: &mut Fixture, key: &str, units: u64) {
+    f.approved(Compensator, reverse(key, units));
+    f.send(Compensator, key);
+    f.ok(
+        Observer,
+        json!({"kind":"observe","key":key,"evidence":{"attempt":1,"receipt":format!("no-{key}"),
+            "verdict":"rejected","closed":true}}),
+    );
+}
+
+fn revision(f: &Fixture, key: &str) -> u64 {
+    planned(&f.value, f.owner, key).unwrap()["revision"]
+        .as_u64()
+        .unwrap()
+}
+
+fn waive(f: &Fixture, key: &str, units: u64) -> Value {
+    json!({"kind":"waive","key":key,"revision":revision(f,key),"units":units,
+        "responsible":"treasury","reason":"渠道手续费不退"})
+}
+
+#[test]
+fn a_refused_refund_can_be_replaced_and_the_entry_is_refunded_once() {
+    let mut f = charged(100);
+    refused(&mut f, "first", 100);
+    let r = call(&[("original", undoable()), ("first", undoable())]);
+    let open = next(&f, &r);
+    assert_eq!(
+        (&open["op"], &open["reason"]),
+        (&json!("review"), &json!("undo_refused"))
+    );
+    assert_eq!(
+        (&open["key"], &open["remaining"]),
+        (&json!("original"), &json!(100))
+    );
+    // The refusal freed the units, and only a new operation with its own approval uses them.
+    f.ok(
+        Compensator,
+        json!({"kind":"plan","spec":reverse("second",100)}),
+    );
+    let r = call(&[
+        ("original", undoable()),
+        ("first", undoable()),
+        ("second", undoable()),
+    ]);
+    assert_eq!(next(&f, &r)["op"], "approve");
+    f.denied(
+        Compensator,
+        json!({"kind":"permit","key":"second"}),
+        "approval_required",
+    );
+    f.denied(
+        Compensator,
+        json!({"kind":"plan","spec":reverse("third",1)}),
+        "insufficient_capacity",
+    );
+    let digest = f.ok(
+        Compensator,
+        json!({"kind":"plan","spec":reverse("second",100)}),
+    )["digest"]
+        .clone();
+    f.ok(
+        Approver,
+        json!({"kind":"approve","key":"second","digest":digest,"until":90000}),
+    );
+    f.send(Compensator, "second");
+    f.record("second", 100);
+    assert_eq!(next(&f, &r)["op"], "settle");
+    assert!(f.settle("cancelled"));
+}
+
+#[test]
+fn an_approver_who_refuses_a_refund_closes_only_that_refund() {
+    let mut f = charged(100);
+    let plan = f.ok(
+        Compensator,
+        json!({"kind":"plan","spec":reverse("first",100)}),
+    );
+    let refusal = json!({"kind":"reject","key":"first","digest":plan["digest"],"attempt":0,"reason":"金额不符"});
+    assert_eq!(f.ok(Approver, refusal)["stage"], "closed");
+    let r = call(&[("original", undoable()), ("first", undoable())]);
+    assert_eq!(next(&f, &r)["reason"], "undo_refused");
+    assert!(!f.settle("cancelled") && !f.settle("failed"));
+}
+
+#[test]
+fn an_unsent_refund_that_expired_is_closed_before_it_is_replaced() {
+    let mut f = charged(100);
+    let mut late = reverse("late", 100);
+    late["expires_at"] = json!(2000);
+    f.ok(Compensator, json!({"kind":"plan","spec":late}));
+    f.now = 2000;
+    let r = call(&[("original", undoable()), ("late", undoable())]);
+    let step = next(&f, &r);
+    assert_eq!(
+        (&step["op"], &step["key"]),
+        (&json!("close_unsent"), &json!("late"))
+    );
+    f.ok(
+        Compensator,
+        json!({"kind":"close_unsent","key":"late","revision":step["revision"],"reason":"expired"}),
+    );
+    assert_eq!(next(&f, &r)["reason"], "undo_refused");
+}
+
+#[test]
+fn a_residual_names_the_exact_amount_and_who_answers_for_it() {
+    let mut f = charged(100);
+    f.approved(Compensator, reverse("part", 40));
+    f.send(Compensator, "part");
+    let open = waive(&f, "original", 100);
+    // What the target did with the refund is unknown, so nobody can name an amount.
+    f.denied(Admin, open, "needs_reconciliation");
+    f.record("part", 40);
+    refused(&mut f, "rest", 60);
+    for (role, units, code) in [
+        (Approver, 60, "denied"),
+        (Compensator, 60, "denied"),
+        (Admin, 100, "residual_mismatch"),
+        (Admin, 0, "residual_mismatch"),
+    ] {
+        let command = waive(&f, "original", units);
+        f.denied(role, command, code);
+    }
+    let mut nameless = waive(&f, "original", 60);
+    nameless["responsible"] = json!("");
+    f.denied(Admin, nameless, "invalid_params");
+    assert!(!f.settle("failed"));
+    let command = waive(&f, "original", 60);
+    f.ok(Admin, command);
+    let r = call(&[
+        ("original", undoable()),
+        ("part", undoable()),
+        ("rest", undoable()),
+    ]);
+    assert_eq!(next(&f, &r)["op"], "settle");
+    assert!(f.settle("failed"));
+    // Money stayed outside, so nothing may call this a completed cancellation.
+    assert!(!f.settle("cancelled") && !f.settle("completed"));
+    let left = residuals(&f.value, f.owner).unwrap();
+    assert_eq!(left.len(), 1);
+    assert_eq!(
+        (&left[0]["units"], &left[0]["returned"]),
+        (&json!(60), &json!(40))
+    );
+    assert_eq!(
+        (&left[0]["responsible"], &left[0]["by"]),
+        (&json!("treasury"), &json!("Admin"))
+    );
+    f.denied(
+        Compensator,
+        json!({"kind":"plan","spec":reverse("again",60)}),
+        "blocked",
+    );
+}
+
+#[test]
+fn a_running_request_or_an_unknown_outcome_has_no_residual() {
+    let mut f = Fixture::new();
+    f.approved(Worker, spec("original", 100));
+    f.send(Worker, "original");
+    f.record("original", 100);
+    let command = waive(&f, "original", 100);
+    f.denied(Admin, command, "blocked");
+    f.approved(Worker, spec("two", 10));
+    f.send(Worker, "two");
+    cancel(&mut f.value, f.owner).unwrap();
+    let command = waive(&f, "two", 10);
+    f.denied(Admin, command, "needs_reconciliation");
+}
+
+#[test]
+fn a_waived_dispute_lets_the_rest_of_the_order_unwind() {
+    let mut f = Fixture::new();
+    for key in ["original", "goods"] {
+        f.approved(Worker, spec(key, 10));
+        f.send(Worker, key);
+        f.record(key, 10);
+    }
+    let mut other = proof("goods", 10);
+    other["evidence"]["receipt"] = json!("another entry");
+    f.ok(Observer, other);
+    cancel(&mut f.value, f.owner).unwrap();
+    let r = call(&[("original", undoable()), ("goods", undoable())]);
+    assert_eq!(next(&f, &r)["reason"], "disputed_evidence");
+    f.denied(
+        Compensator,
+        json!({"kind":"plan","spec":reverse("undo",10)}),
+        "needs_reconciliation",
+    );
+    let command = waive(&f, "goods", 10);
+    f.ok(Admin, command);
+    assert_eq!(next(&f, &r)["op"], "inverse");
+    f.approved(Compensator, reverse("undo", 10));
+    f.send(Compensator, "undo");
+    f.record("undo", 10);
+    assert!(f.settle("failed"));
+    assert!(disputed(&f.value, f.owner).unwrap());
+}

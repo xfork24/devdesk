@@ -64,14 +64,15 @@ fn request(r: &Value, key: &str, row: &Value, args: Value) -> Value {
         "subject":m["subject"],"original":m["original"],"resource":m["resource"],"expires_at":row["spec"]["expires_at"]})
 }
 
-fn inverse(
+pub(super) fn inverse(
     c: &Cluster,
     t: &mut Tx,
     r: &mut Value,
     state: &mut Value,
     key: &str,
     row: &Value,
-) -> Outcome<()> {
+    asked: Option<u64>,
+) -> Outcome<Value> {
     let rule = check(c, t, r, key, false)?;
     let mut m = r["saga_ops"][key].clone();
     let count = r["saga_ops"]
@@ -96,6 +97,7 @@ fn inverse(
         &rule,
         count,
         row["remaining"].as_u64().ok_or("unknown_balance")?,
+        asked,
         deadline,
     )
     .map_err(|e| e.code)?;
@@ -111,6 +113,7 @@ fn inverse(
     DomainPackages::validate_service(&undo.payload_schema, &cmd["spec"]["payload"])
         .map_err(|_| "invalid_compensation")?;
     let new_key = text(&cmd["spec"], "key")?.to_owned();
+    let planned = json!({"key":new_key,"original":key,"units":cmd["spec"]["units"]});
     apply(
         state,
         text(r, "id")?,
@@ -120,42 +123,8 @@ fn inverse(
         &hash(&("inverse", &new_key)),
         cmd,
     )?;
-    remember(r, &new_key, m)
-}
-
-fn settle(t: &mut Tx, r: &mut Value, state: &mut Value) -> Outcome<()> {
-    let request = text(r, "id")?.to_owned();
-    for (key, hold) in r["saga_holds"].as_object().cloned().unwrap_or_default() {
-        let cmd = if hold["state"] == "confirmed" {
-            json!({"kind":"reverse_hold","key":key,"revision":hold["revision"]})
-        } else {
-            json!({"kind":"release","key":key})
-        };
-        let receipt = apply(
-            state,
-            &request,
-            t.now,
-            tx::Permission::Compensator,
-            "settle",
-            &hash(&("undo-hold", &key)),
-            cmd,
-        )?;
-        r["saga_holds"][&key] = receipt;
-    }
-    let status = if r["tx_abort"] == true {
-        "failed"
-    } else {
-        "cancelled"
-    };
-    checked(
-        tx::can_finish(state, &request, status).map_err(|e| e.code)?,
-        "unsettled_children",
-    )?;
-    tx::seal_child(state, &request, status).map_err(|e| e.code)?;
-    r["status"] = json!(status);
-    r["pending_transactions"] = Value::Null;
-    r["result"] = Value::Null;
-    Ok(())
+    remember(r, &new_key, m)?;
+    Ok(planned)
 }
 
 fn take(c: &Cluster, t: &mut Tx) -> Outcome<Option<Ticket>> {
@@ -178,7 +147,7 @@ fn take(c: &Cluster, t: &mut Tx) -> Outcome<Option<Ticket>> {
     let mut act = || -> Outcome<()> {
         match op {
             "abort" => stop(&mut r, &mut state, text(&decision, "reason")?),
-            "settle" => settle(t, &mut r, &mut state),
+            "settle" => settle::settle(t, &mut r, &mut state),
             "resume" => {
                 super::super::binding::next(&mut r, &state, t.now)?;
                 if r["status"] == "blocked" {
@@ -190,7 +159,7 @@ fn take(c: &Cluster, t: &mut Tx) -> Outcome<Option<Ticket>> {
             _ => {
                 let row = tx::planned(&state, request_id, key).map_err(|e| e.code)?;
                 if op == "inverse" {
-                    return inverse(c, t, &mut r, &mut state, key, &row);
+                    return inverse(c, t, &mut r, &mut state, key, &row, None).map(drop);
                 }
                 let role = permission(&row);
                 let cmd = match op {
@@ -200,6 +169,9 @@ fn take(c: &Cluster, t: &mut Tx) -> Outcome<Option<Ticket>> {
                     }
                     "close_permit" => {
                         json!({"kind":"close_permit","key":key,"attempt":row["attempt"]})
+                    }
+                    "close_unsent" => {
+                        json!({"kind":"close_unsent","key":key,"revision":row["revision"],"reason":"expired"})
                     }
                     "probe" => {
                         check(c, t, &r, key, false)?;

@@ -69,6 +69,8 @@ jobs:
             suites: A B E P S execution
           - group: transactions
             suites: C T saga
+          - group: saga
+            suites: saga-settlement
           - group: boundaries
             suites: J N R
           - group: recovery

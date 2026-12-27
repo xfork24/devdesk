@@ -554,3 +554,5 @@ fn conflicting_posting_freezes_both_owners_even_after_initial_success() {
 
 #[path = "recovery_tests.rs"]
 mod recovery;
+#[path = "settlement_tests.rs"]
+mod settlement;

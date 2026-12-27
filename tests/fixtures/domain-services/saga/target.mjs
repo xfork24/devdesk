@@ -1,5 +1,8 @@
 // An isolated target with no access to DevDesk, PostgreSQL or the other targets.
 // Test faults are controlled via a private file, never through the public wire.
+// options.json, when there is one: `capabilities` to certify, `skew_ms` of this machine's
+// clock, `tls` with the paths of a key and a certificate, `rotate` to sign with the next key
+// and `account` to become another merchant. SIGHUP issues a new certificate from it.
 import { DatabaseSync } from "node:sqlite";
 import {
   generateKeyPairSync,
@@ -10,7 +13,14 @@ import {
   createHash,
 } from "node:crypto";
 import { createServer } from "node:http";
-import { readFileSync, writeFileSync, existsSync, unlinkSync } from "node:fs";
+import { createServer as createSecureServer } from "node:https";
+import {
+  readFileSync,
+  writeFileSync,
+  existsSync,
+  renameSync,
+  unlinkSync,
+} from "node:fs";
 import { join } from "node:path";
 const [dir, target, port, endpoint] = process.argv.slice(2);
 const file = (name) => join(dir, name);
@@ -18,33 +28,37 @@ const read = (name) => JSON.parse(readFileSync(file(name)));
 const save = (name, data) =>
   writeFileSync(file(name), JSON.stringify(data), { mode: 0o600 });
 const secret = read("secret.json");
-const pem = file("key.pem");
-if (!existsSync(pem))
-  writeFileSync(
-    pem,
-    generateKeyPairSync("ed25519").privateKey.export({
-      format: "pem",
-      type: "pkcs8",
-    }),
-    { mode: 0o600 },
-  );
-const pk = createPrivateKey(readFileSync(pem));
-const public_key = createPublicKey(pk)
-  .export({ format: "der", type: "spki" })
-  .subarray(-32)
-  .toString("base64");
-function signed(v) {
+const options = () =>
+  existsSync(file("options.json")) ? read("options.json") : {};
+const clock = () => Date.now() + (options().skew_ms || 0);
+function keyAt(n) {
+  const pem = file(n ? `key${n}.pem` : "key.pem");
+  if (!existsSync(pem))
+    writeFileSync(
+      pem,
+      generateKeyPairSync("ed25519").privateKey.export({
+        format: "pem",
+        type: "pkcs8",
+      }),
+      { mode: 0o600 },
+    );
+  const secret = createPrivateKey(readFileSync(pem));
+  const shown = createPublicKey(secret).export({ format: "der", type: "spki" });
+  return { secret, public_key: shown.subarray(-32).toString("base64") };
+}
+let signer = keyAt(0);
+function signed(v, key = signer) {
   const bytes = Buffer.from(JSON.stringify(v));
   return {
     proof: bytes.toString("base64"),
-    signature: sign(null, bytes, pk).toString("base64"),
+    signature: sign(null, bytes, key.secret).toString("base64"),
   };
 }
 const db = new DatabaseSync(file("target.db"));
 db.exec(`
 pragma journal_mode=WAL;
 pragma synchronous=FULL;
-create table if not exists arrival(key text, attempt integer, action text, op text);
+create table if not exists arrival(key text, attempt integer, action text, op text, at integer);
 create table if not exists sealed(key text, attempt integer, digest text, evidence text, primary key(key,attempt));
 create table if not exists fingerprints(key text primary key, fingerprint text);
 create table if not exists account(key text primary key, currency text not null, fee integer check(fee>=0), manual_refunds integer check(manual_refunds>=0));
@@ -56,10 +70,8 @@ insert or ignore into slots values('A',10),('B',10);
 `);
 const get = (sql, ...args) => db.prepare(sql).get(...args);
 const run = (sql, ...args) => db.prepare(sql).run(...args);
-function apply(q, units) {
+function apply(q, units, now) {
   const { action, subject, key, args, resource, original } = q;
-  const now = Date.now();
-  if (now >= q.expires_at) throw Error("expired");
   if (action === "reserve") {
     run(
       "update holds set state='expired',revision=revision+1 where state='held' and until_ms<=?",
@@ -153,7 +165,14 @@ function apply(q, units) {
 }
 function execute(q, fault) {
   const { key, attempt, digest, action, subject, original } = q;
-  run("insert into arrival values(?,?,?,?)", key, attempt, action, q.op);
+  run(
+    "insert into arrival values(?,?,?,?,?)",
+    key,
+    attempt,
+    action,
+    q.op,
+    Date.now(),
+  );
   db.exec("begin immediate");
   try {
     if (q.op === "execute") {
@@ -205,6 +224,11 @@ function execute(q, fault) {
       receipt: randomUUID(),
       units: 0,
     };
+    // A lagging replica: it knows nothing of the entry and does not seal the attempt here.
+    if (fault?.stale) {
+      db.exec("commit");
+      return v;
+    }
     if (posted) throw Error("already settled");
     if (q.op === "query" && !fault?.no_close) {
       // Sealing a negative and checking truth share one write lock: a delayed
@@ -216,6 +240,8 @@ function execute(q, fault) {
         closed: false,
         verdict: fault.processing ? "processing" : "unknown",
       };
+    } else if (clock() >= q.expires_at) {
+      // Too late to act. That says nothing about the business, so it is not a refusal.
     } else if (q.op === "execute" && !fault?.negative) {
       db.exec("savepoint business");
       try {
@@ -227,7 +253,7 @@ function execute(q, fault) {
           q.args.target !== target
         )
           throw Error("misbound");
-        apply(q, units);
+        apply(q, units, clock());
         const result = JSON.stringify({
           action,
           subject,
@@ -271,7 +297,7 @@ function execute(q, fault) {
     throw error;
   }
 }
-const server = createServer(async (req, res) => {
+async function answer(req, res) {
   if (
     req.headers.authorization !== "Bearer " + secret ||
     req.method !== "POST" ||
@@ -315,24 +341,32 @@ const server = createServer(async (req, res) => {
   } catch {
     res.writeHead(409).end();
   }
-});
-server.listen(+port, "127.0.0.1", () => {
-  const scope = "orders",
-    merchant = "acme",
-    account = "main",
-    recipient = "settlement",
-    binding = "device." + target;
-  const cert = {
+}
+function issue() {
+  const { capabilities, rotate = 0, account = "main", tls } = options();
+  const lineage = [];
+  for (let n = 0; n < rotate; n++) {
+    const [old, next] = [keyAt(n), keyAt(n + 1).public_key];
+    lineage.push({
+      public_key: old.public_key,
+      ...signed({ version: 2, target, next }, old),
+    });
+  }
+  signer = keyAt(rotate);
+  const route = {
     target,
-    scope,
-    merchant,
+    scope: "orders",
+    merchant: "acme",
     account,
-    recipient,
-    binding,
-    url: endpoint,
-    version: 2,
+    recipient: "settlement",
+    binding: "device." + target,
+    url: tls ? endpoint.replace("http:", "https:") : endpoint,
     generation: 1,
-    valid_until: Date.now() + 86400000,
+  };
+  const cert = {
+    ...route,
+    version: 2,
+    valid_until: Date.now() + (options().valid_ms || 86400000),
     capabilities: {
       close_attempt: true,
       strong_lookup: true,
@@ -345,20 +379,12 @@ server.listen(+port, "127.0.0.1", () => {
       conflict: "reject",
       retention_ms: 7200000,
       reversible_ms: 3600000,
+      ...capabilities,
     },
   };
-  const route = {
-    target,
-    scope,
-    merchant,
-    account,
-    recipient,
-    binding,
-    url: endpoint,
-    generation: 1,
-    public_key,
-  };
-  for (const cap of ["strong_lookup", "idempotent", "compensate"]) {
+  route.public_key = signer.public_key;
+  if (lineage.length) route.lineage = lineage;
+  for (const cap of ["strong_lookup", "idempotent", "compensate"])
     save(cap + ".json", {
       ...route,
       ...signed({
@@ -366,6 +392,18 @@ server.listen(+port, "127.0.0.1", () => {
         capabilities: { ...cert.capabilities, [cap]: false },
       }),
     });
-  }
-  save("binding.json", { ...route, ...signed(cert) });
-});
+  const temporary = file("binding.new");
+  writeFileSync(temporary, JSON.stringify({ ...route, ...signed(cert) }), {
+    mode: 0o600,
+  });
+  renameSync(temporary, file("binding.json"));
+}
+const tls = options().tls;
+const server = tls
+  ? createSecureServer(
+      { key: readFileSync(tls.key), cert: readFileSync(tls.cert) },
+      answer,
+    )
+  : createServer(answer);
+server.listen(+port, "127.0.0.1", issue);
+process.on("SIGHUP", issue);

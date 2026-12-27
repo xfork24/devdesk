@@ -56,7 +56,7 @@
       "additionalProperties": false
     },
     "TransactionAudit": {
-      "type": "object", "required": ["key", "owner", "planner", "revision", "stage", "attempts", "attempt", "history", "evidence", "pending", "result_digest", "result_ready", "requires_reconciliation", "probes", "limit", "next_probe", "deadline", "manual", "correction", "approval", "rejection", "digest", "target", "units", "currency", "reverse", "consumes", "depends_on", "confirmed", "remaining", "decision"], "additionalProperties": false,
+      "type": "object", "required": ["key", "owner", "planner", "revision", "stage", "attempts", "attempt", "history", "evidence", "pending", "result_digest", "result_ready", "requires_reconciliation", "probes", "limit", "next_probe", "deadline", "manual", "correction", "approval", "rejection", "waiver", "digest", "target", "units", "currency", "reverse", "consumes", "depends_on", "confirmed", "remaining", "decision"], "additionalProperties": false,
       "properties": {
         "key": {"$ref": "#/$defs/TxIdentifier"},
         "owner": {"$ref": "#/$defs/TxIdentifier"},
@@ -79,6 +79,7 @@
         "correction": {"type": ["object", "null"]},
         "approval": {"type": ["object", "null"]},
         "rejection": {"type": ["object", "null"]},
+        "waiver": {"type": ["object", "null"], "description": "The amount a named person left with the target."},
         "digest": {"$ref": "#/$defs/TxDigest"},
         "target": {"$ref": "#/$defs/TxIdentifier"},
         "units": {"$ref": "#/$defs/TxPositive"},
@@ -187,6 +188,18 @@
           }
         },
         {
+          "description": "Administrator only. Leaves `units` of a stopped request's operation with its target, under a named person. `units` must equal what the ledger holds.",
+          "type": "object", "required": ["kind", "key", "revision", "units", "responsible", "reason"], "additionalProperties": false,
+          "properties": {
+            "kind": {"const": "waive"},
+            "key": {"$ref": "#/$defs/TxIdentifier"},
+            "revision": {"$ref": "#/$defs/TxUnsigned"},
+            "units": {"$ref": "#/$defs/TxPositive"},
+            "responsible": {"$ref": "#/$defs/TxIdentifier"},
+            "reason": {"$ref": "#/$defs/TxIdentifier"}
+          }
+        },
+        {
           "type": "object", "required": ["kind"], "additionalProperties": false,
           "properties": { "kind": { "enum": ["assessment", "delegations"] } }
         },
@@ -278,11 +291,6 @@
             "required":["proof","signature"],"properties":{"proof":{"type":"string","maxLength":180000},"signature":{"type":"string","maxLength":128}}}}
         },
         {
-          "type":"object","additionalProperties":false,"required":["op","decision","ticket","revision"],
-          "properties":{"op":{"const":"saga_review"},"decision":{"enum":["resume","accept_residual","new_business"]},
-            "ticket":{"$ref":"#/$defs/TxIdentifier"},"revision":{"$ref":"#/$defs/TxUnsigned"},"reference":{"$ref":"#/$defs/TxIdentifier"}}
-        },
-        {
           "type": "object", "required": ["op"], "additionalProperties": false,
           "properties": { "op": { "enum": ["claim", "renew", "yield"] } }
         },
@@ -320,11 +328,6 @@
         {
           "type":"object","required":["stage","proof"],"additionalProperties":false,
           "properties":{"stage":{"const":"conflict"},"proof":{"$ref":"#/$defs/TxDigest"}}
-        },
-        {
-          "type":"object","required":["decision","ticket","fingerprint","request","principal","at"],
-          "properties":{"decision":{"enum":["resume","accept_residual","new_business"]},"ticket":{"$ref":"#/$defs/TxIdentifier"},
-            "fingerprint":{"$ref":"#/$defs/TxDigest"},"request":{"$ref":"#/$defs/TxIdentifier"},"principal":{"$ref":"#/$defs/TxIdentifier"},"at":{"$ref":"#/$defs/TxUnsigned"}}
         },
         {
           "type": "object", "required": ["audit"], "additionalProperties": false,
@@ -382,7 +385,7 @@
               "additionalProperties": false,
               "properties": {
                 "key": { "$ref": "#/$defs/TxIdentifier" },
-                "state": { "enum": ["discrepancy", "reconcile", "rejected", "closed", "compensated_amount", "reversed", "irreversible", "applied", "pending"] },
+                "state": { "enum": ["discrepancy", "reconcile", "rejected", "closed", "compensated_amount", "reversed", "residual", "irreversible", "applied", "pending"] },
                 "currency": { "$ref": "#/$defs/TxIdentifier" },
                 "units": { "$ref": "#/$defs/TxPositive" }, "confirmed": { "$ref": "#/$defs/TxUnsigned" },
                 "reverse": { "type": ["string", "null"] }, "attempt": { "$ref": "#/$defs/TxUnsigned" }

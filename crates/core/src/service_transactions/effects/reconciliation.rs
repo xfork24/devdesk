@@ -18,7 +18,7 @@ pub(super) struct Review {
     revision: u64,
     history: Vec<Value>,
     attempts: BTreeMap<u64, Value>,
-    pending: BTreeSet<String>,
+    pub(super) pending: BTreeSet<String>,
     pub(super) result_digest: Option<String>,
     probes: u64,
     limit: u64,
@@ -86,7 +86,7 @@ impl Operation {
             || matches!(self.stage, Stage::Conflict | Stage::Sent)
             || (self.stage == Stage::Applied && !self.result_ready())
     }
-    fn at(&self, revision: u64) -> Result<()> {
+    pub(super) fn at(&self, revision: u64) -> Result<()> {
         ensure(self.review.revision == revision, "revision_conflict")
     }
     pub(super) fn validate_evidence(&self, proof: &Evidence) -> Result<()> {
@@ -141,7 +141,7 @@ impl Ledger {
         let root = self.root(id);
         ensure(
             !self.operations.values().any(|op| {
-                (op.stage == Stage::Conflict || !op.review.pending.is_empty())
+                ((op.stage == Stage::Conflict && !self.waived(op)) || !op.review.pending.is_empty())
                     && self.root(&op.owner) == root
             }),
             "needs_reconciliation",
@@ -158,6 +158,9 @@ impl Ledger {
         out["approval_until"] = json!(op.approval.as_ref().map(|v| v.until));
         out["remaining"] = json!(self.unallocated(op).ok());
         out["settled_reverse"] = json!(self.reversed(op));
+        out["residual"] = json!(self.residual(op));
+        out["undo_refused"] = json!(self.undo_refused(op));
+        out["waived"] = json!(self.waived(op));
         out["next_probe"] = json!(op.review.next_probe);
         out["probe_deadline"] = json!(op.review.deadline);
         out["probe_exhausted"] = json!(op.review.probes >= op.review.limit);
@@ -183,7 +186,7 @@ impl Ledger {
             "result_ready":op.result_ready(),"requires_reconciliation":op.unresolved() || self.clear_to_act(&op.owner).is_err(),
             "probes":r.probes,"limit":r.limit,"next_probe":r.next_probe,"deadline":r.deadline,
             "manual":op.unresolved() && (r.probes>=r.limit || a.now_ms>=r.deadline || op.stage==Stage::Conflict),
-            "correction":r.correction,"approval":op.approval,"rejection":op.rejection,
+            "correction":r.correction,"approval":op.approval,"rejection":op.rejection,"waiver":op.waiver,
             "digest":op.digest,"target":op.spec.target,"units":op.spec.units,"currency":op.spec.currency,
             "reverse":op.spec.reverse,"consumes":op.spec.consumes,"depends_on":op.spec.depends_on,"confirmed":op.applied,
             "remaining":self.unallocated(op).ok(),"decision":self.stops.get(self.root(a.request_id))});
@@ -405,31 +408,6 @@ impl Ledger {
             "correction",
             json!({"ticket":ticket,"assignee":assignee}),
         )?;
-        Ok(op.summary())
-    }
-    pub(in crate::service_transactions) fn close_unsent(
-        &mut self,
-        a: &Authority<'_>,
-        key: &str,
-        revision: u64,
-        reason: &str,
-    ) -> Result<Value> {
-        identifier(reason)?;
-        let op = self.operation(a, key)?;
-        op.authorize(a)?;
-        op.at(revision)?;
-        self.clear_to_act(a.request_id)?;
-        ensure(
-            op.spec.reverse.is_some()
-                && matches!(op.stage, Stage::Pending | Stage::Retryable)
-                && a.now_ms >= op.spec.expires_at,
-            "blocked",
-        )?;
-        let op = self.change(key)?;
-        op.review
-            .note(a, "abandoned_unsent", json!({"reason":reason}))?;
-        op.stage = Stage::Closed;
-        op.approval = None;
         Ok(op.summary())
     }
 }

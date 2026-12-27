@@ -2,7 +2,10 @@
 //! a fresh permit can yield an external command. Every consumed permit with
 //! no conclusive evidence is treated as possibly applied.
 use super::*;
+mod balance;
+mod closing;
 mod reconciliation;
+use closing::Waiver;
 pub(super) use reconciliation::Envelope;
 use reconciliation::Review;
 
@@ -112,6 +115,8 @@ pub(super) struct Operation {
     approval: Option<Approval>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     rejection: Option<Rejection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    waiver: Option<Waiver>,
     attempt: u64,
     permit: Option<Permit>,
     retry_after: u64,
@@ -184,80 +189,6 @@ impl Ledger {
             .ok_or_else(|| err("not_found", "操作不存在"))
     }
 
-    // Includes pending and unknown postings. The authority serializes this
-    // decision and insertion under the same resource lock across all requests.
-    fn unallocated(&self, original: &Operation) -> Result<u64> {
-        self.operations
-            .values()
-            .filter(|op| {
-                op.spec.reverse.as_ref() == Some(&original.spec.key)
-                    || op.spec.consumes.as_ref() == Some(&original.spec.key)
-            })
-            .try_fold(original.applied, |available, op| {
-                // A consumed share becomes available for a reversal only after
-                // the actual consumption has itself been fully reversed.
-                let debit = if op.spec.consumes.is_some()
-                    && op.stage == Stage::Applied
-                    && self.reversed(op)
-                {
-                    0
-                } else {
-                    op.pending_units()
-                };
-                available
-                    .checked_sub(debit)
-                    .ok_or_else(|| err("insufficient_capacity", "额度已用尽"))
-            })
-    }
-
-    fn reversed(&self, original: &Operation) -> bool {
-        let sum = self
-            .operations
-            .values()
-            .filter(|op| op.spec.reverse.as_ref() == Some(&original.spec.key))
-            .try_fold(0u64, |sum, op| match op.stage {
-                Stage::Applied => sum.checked_add(op.applied),
-                Stage::Closed => Some(sum),
-                _ => None,
-            });
-        sum == Some(original.applied)
-    }
-
-    fn settled(&self, op: &Operation, success: bool) -> bool {
-        if success {
-            return op.stage == Stage::Applied
-                && op.applied == op.spec.units
-                && op.spec.reverse.is_none()
-                && op.result_ready()
-                && op.spec.hold.as_ref().is_none_or(|key| self.confirmed(key));
-        }
-        match op.stage {
-            Stage::Closed => true,
-            Stage::Applied => op.spec.reverse.is_some() || self.reversed(op),
-            _ => false,
-        }
-    }
-
-    pub(super) fn operations_settled(&self, owner: &str, success: bool) -> bool {
-        self.operations
-            .values()
-            .filter(|op| op.owner == owner)
-            .all(|op| self.settled(op, success))
-    }
-
-    pub(super) fn hold_ready(&self, key: &str, confirm: bool) -> bool {
-        self.operations
-            .values()
-            .filter(|op| op.spec.hold.as_deref() == Some(key))
-            .all(|op| {
-                if confirm {
-                    op.stage == Stage::Applied && op.applied == op.spec.units && op.result_ready()
-                } else {
-                    self.settled(op, false)
-                }
-            })
-    }
-
     fn eligible(&self, a: &Authority<'_>, spec: &Specification) -> Result<()> {
         ensure(
             a.now_ms < spec.expires_at
@@ -288,6 +219,7 @@ impl Ledger {
             let original = self.operation(a, key)?;
             ensure(
                 original.stage == Stage::Applied
+                    && original.waiver.is_none()
                     && original.spec.reverse.is_none()
                     && original.spec.currency == spec.currency,
                 "blocked",
@@ -308,6 +240,7 @@ impl Ledger {
                         other.owner == a.request_id
                             && other.spec.irreversible
                             && matches!(other.stage, Stage::Sent | Stage::Conflict)
+                            && !self.waived(other)
                     }),
                     "needs_reconciliation",
                 )?;
@@ -371,6 +304,7 @@ impl Ledger {
             stage: Stage::Pending,
             approval: None,
             rejection: None,
+            waiver: None,
             attempt: 0,
             permit: None,
             retry_after: 0,
@@ -384,7 +318,8 @@ impl Ledger {
         Ok(result)
     }
 
-    // A refusal is a final decision on the pending forward operation.
+    // A refusal is a final decision on the pending operation. Refusing an inverse closes only
+    // that inverse, since its request has stopped already.
     // It cannot revoke a consumed permit or manufacture a negative receipt.
     pub(super) fn reject(
         &mut self,
@@ -398,8 +333,7 @@ impl Ledger {
         identifier(reason)?;
         let op = self.operation(a, key)?;
         ensure(
-            op.spec.reverse.is_none()
-                && op.digest == digest
+            op.digest == digest
                 && op.attempt == attempt
                 && matches!(op.stage, Stage::Pending | Stage::Retryable)
                 && op.approval.as_ref().is_none_or(|p| p.until <= a.now_ms),
@@ -412,6 +346,11 @@ impl Ledger {
             reason: reason.into(),
             at: a.now_ms,
         });
+        if op.spec.reverse.is_some() {
+            op.review.note(a, "refused", json!({"reason":reason}))?;
+            op.stage = Stage::Closed;
+            return Ok(op.summary());
+        }
         self.stop_for(a, reason);
         Ok(json!({"stopped":true}))
     }
@@ -431,6 +370,7 @@ impl Ledger {
                 Stage::Closed => "closed",
                 Stage::Applied if op.spec.reverse.is_some() => "compensated_amount",
                 Stage::Applied if self.reversed(op) => "reversed",
+                Stage::Applied if op.waiver.is_some() => "residual",
                 Stage::Applied if op.spec.irreversible => "irreversible",
                 Stage::Applied => "applied",
                 _ => "pending",
@@ -547,10 +487,9 @@ impl Ledger {
             "approval_required",
         )?;
         ensure(
-            !self
-                .operations
-                .values()
-                .any(|other| other.owner == op.owner && other.stage == Stage::Conflict),
+            !self.operations.values().any(|other| {
+                other.owner == op.owner && other.stage == Stage::Conflict && !self.waived(other)
+            }),
             "needs_reconciliation",
         )
     }

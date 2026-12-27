@@ -258,9 +258,12 @@ pub(super) fn progress(c: &Cluster, t: &mut Tx) -> Outcome<Value> {
     let blocked: Vec<_> = t
         .blocked()?
         .iter()
-        .map(|r| {
-            json!({"request_id":r["id"],"revision":r["revision"],"since":r["progress_at"],
-                "handling":kernel::handling::shown(r, false)})
+        .filter_map(|r| {
+            let handling = kernel::handling::shown(r, false);
+            handling.is_object().then(|| {
+                json!({"request_id":r["id"],"revision":r["revision"],"since":r["progress_at"],
+                    "handling":handling})
+            })
         })
         .collect();
     health["blocked_requests"] = json!(blocked);
@@ -281,6 +284,7 @@ pub(super) fn progress(c: &Cluster, t: &mut Tx) -> Outcome<Value> {
         ("archive_errors", "archive_failing", 1),
         ("missing_replicas", "object_degraded", 1),
         ("compensation_failed", "compensation_failed", 1),
+        ("transaction_blocked", "transaction_blocked", 1),
     ] {
         if health["progress"][counter].as_i64().unwrap_or(0) >= min {
             health["alerts"]

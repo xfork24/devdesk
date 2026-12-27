@@ -85,6 +85,17 @@ pub(super) fn cancel(shared: &mut Value, r: &mut Value) -> Result<(), String> {
     Ok(())
 }
 
+/// The end of a request names every amount that a person decided to leave with its target.
+pub(super) fn close_with_residual(r: &mut Value, left: Vec<Value>) {
+    if left.is_empty() {
+        return;
+    }
+    let cause = r["error"]["code"].take();
+    r["error"] = json!({"code":"closed_with_residual","cause":cause,
+        "message":"请求已结案，部分数量留在目标方，责任人与数量见 settlement"});
+    r["settlement"] = json!({"outcome":"residual","items":left});
+}
+
 fn active(r: &Value, now: u64, generation: &str) -> bool {
     let current = &r["tx_lease"];
     current["generation"] == generation
@@ -191,7 +202,8 @@ pub(super) fn execute(
         }
         "finish" => {
             let status = field(body, "status")?;
-            let undo_terminal = if r["tx_abort"] == true {
+            let left = tx::residuals(shared, id).map_err(|e| e.code)?;
+            let undo_terminal = if r["tx_abort"] == true || !left.is_empty() {
                 "failed"
             } else {
                 "cancelled"
@@ -207,6 +219,7 @@ pub(super) fn execute(
                 return Err("needs_reconciliation".into());
             }
             tx::seal_child(shared, id, status).map_err(|e| e.code)?;
+            close_with_residual(r, left);
             revoke(r);
             r["status"] = json!(status);
             Ok(json!({"status":status}))

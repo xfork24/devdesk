@@ -157,6 +157,13 @@ enum Command {
         revision: u64,
         reason: String,
     },
+    Waive {
+        key: String,
+        revision: u64,
+        units: u64,
+        responsible: String,
+        reason: String,
+    },
     Inspect {
         key: String,
     },
@@ -380,6 +387,13 @@ impl Ledger {
                 revision,
                 reason,
             } => self.close_unsent(a, &key, revision, &reason),
+            Command::Waive {
+                key,
+                revision,
+                units,
+                responsible,
+                reason,
+            } => self.waive(a, &key, revision, units, &responsible, &reason),
             Command::Inspect { key } => Ok(self.operation(a, &key)?.summary()),
             Command::Define { resource, capacity } => self.define(a, resource, capacity),
             Command::Reserve {
@@ -541,6 +555,12 @@ pub fn planned(state: &Value, request_id: &str, key: &str) -> Result<Value> {
     ledger.planned(request_id, key)
 }
 
+/// What the request left outside, and who answers for it.
+pub fn residuals(state: &Value, request_id: &str) -> Result<Vec<Value>> {
+    identifier(request_id)?;
+    Ok(Ledger::read(state)?.residuals(request_id))
+}
+
 pub fn is_stopped(state: &Value, request_id: &str) -> Result<bool> {
     identifier(request_id)?;
     Ok(Ledger::read(state)?.stopped(request_id))
@@ -613,6 +633,10 @@ pub fn can_finish(state: &Value, request_id: &str, status: &str) -> Result<bool>
         if ids.len() == n {
             break;
         }
+    }
+    // Money that stayed outside is never reported as a completed cancellation.
+    if status == "cancelled" && ids.iter().any(|id| !ledger.residuals(id).is_empty()) {
+        return Ok(false);
     }
     for id in ids {
         if !ledger.acknowledged(id, success)

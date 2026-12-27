@@ -2,6 +2,7 @@
 //! has to act, and the actions the platform accepts. Both hosts show this and check against it.
 use super::*;
 use failure::{Class, registered};
+mod business;
 
 /// Who has to act.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,26 +34,56 @@ pub enum Move {
     ReconcileCharge,
     /// Approve, settle or compensate through the transaction interface.
     Transaction,
+    Approve,
+    /// Refuse the operation that waits for approval.
+    Reject,
+    /// Authorise another inverse in place of a refused or expired one. It needs its own approval.
+    ReplaceUndo,
+    /// End the request although a named amount stays with the target.
+    AcceptResidual,
 }
 
+const MOVES: &[(Move, &str, &str, &str)] = &[
+    (Move::Resume, "resume", "service.resolve", "admin"),
+    (Move::Cancel, "cancel", "service.resolve", "admin"),
+    (
+        Move::ReconcileCharge,
+        "reconcile_charge",
+        "service.providers.reconcile",
+        "admin",
+    ),
+    (
+        Move::Transaction,
+        "transaction",
+        "service.transaction",
+        "approver",
+    ),
+    (Move::Approve, "approve", "service.transaction", "approver"),
+    (Move::Reject, "reject", "service.transaction", "approver"),
+    (
+        Move::ReplaceUndo,
+        "replace_undo",
+        "service.resolve",
+        "admin",
+    ),
+    (
+        Move::AcceptResidual,
+        "accept_residual",
+        "service.resolve",
+        "admin",
+    ),
+];
+
 impl Move {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Resume => "resume",
-            Self::Cancel => "cancel",
-            Self::ReconcileCharge => "reconcile_charge",
-            Self::Transaction => "transaction",
-        }
+    fn row(self) -> (&'static str, &'static str, &'static str) {
+        let found = MOVES.iter().find(|(step, ..)| *step == self);
+        found.map_or(("", "", ""), |(_, name, method, role)| {
+            (*name, *method, *role)
+        })
     }
     pub fn parse(name: &str) -> Option<Self> {
-        [
-            Self::Resume,
-            Self::Cancel,
-            Self::ReconcileCharge,
-            Self::Transaction,
-        ]
-        .into_iter()
-        .find(|m| m.name() == name)
+        let found = MOVES.iter().find(|(_, known, ..)| *known == name);
+        found.map(|(step, ..)| *step)
     }
 }
 
@@ -64,6 +95,9 @@ pub struct Handling {
     pub moves: &'static [Move],
     /// The platform keeps trying meanwhile.
     pub retrying: bool,
+    message: Option<&'static str>,
+    /// The business operation in question, with the team its contract names.
+    operation: Value,
 }
 
 fn code(detail: &Value) -> Option<&str> {
@@ -93,6 +127,8 @@ fn transaction(r: &Value) -> Option<Handling> {
         party: Party::Counterparty,
         moves: &[Move::Transaction, Move::Cancel],
         retrying: false,
+        message: None,
+        operation: Value::Null,
     })
 }
 
@@ -115,11 +151,16 @@ fn blocked(r: &Value) -> Handling {
         party,
         moves,
         retrying: false,
+        message: None,
+        operation: Value::Null,
     }
 }
 
 /// `None` while a request works, waits for an answer it asked for, or has ended.
 pub fn handling(r: &Value) -> Option<Handling> {
+    if let Some(open) = business::open(r) {
+        return open;
+    }
     if r["status"] == "blocked" {
         return Some(blocked(r));
     }
@@ -138,17 +179,9 @@ pub fn handling(r: &Value) -> Option<Handling> {
         party,
         moves,
         retrying: true,
+        message: None,
+        operation: Value::Null,
     })
-}
-
-/// The method that carries out a move. The transaction interface differs between the hosts.
-fn method(step: Move, local: bool) -> &'static str {
-    match step {
-        Move::Resume | Move::Cancel => "service.resolve",
-        Move::ReconcileCharge => "service.providers.reconcile",
-        Move::Transaction if local => "service.transaction.local",
-        Move::Transaction => "service.transaction",
-    }
 }
 
 /// What `handling` found, as every reader of the request sees it. `local`: a development Host.
@@ -163,6 +196,7 @@ pub fn shown(r: &Value, local: bool) -> Value {
         ("transaction_pending", _) => "业务操作等待批准、派发或回执",
         ("posting_disputed", _) => "同一笔入账回执对应了两项业务操作，等待核对",
         ("lease_losses_exhausted", _) => "执行节点多次在执行中失联，已停止自动接管",
+        _ if open.message.is_some() => open.message.unwrap_or_default(),
         (_, Some(message)) => message,
         (code, None) => failure::statement(registered(code).unwrap_or(Class::Fault)),
     };
@@ -170,28 +204,45 @@ pub fn shown(r: &Value, local: bool) -> Value {
         .moves
         .iter()
         .map(|step| {
-            let role = if *step == Move::Transaction {
-                "approver"
+            let (action, method, role) = step.row();
+            // The transaction interface differs between the hosts.
+            let method = if *step == Move::Transaction && local {
+                "service.transaction.local"
             } else {
-                "admin"
+                method
             };
-            json!({"action":step.name(),"method":method(*step, local),"role":role})
+            json!({"action":action,"method":method,"role":role})
         })
         .collect();
-    json!({"code":open.code,"message":message,"responsible":open.party.name(),
-        "retrying":open.retrying,"actions":actions})
+    let mut seen = json!({"code":open.code,"message":message,"responsible":open.party.name(),
+        "retrying":open.retrying,"actions":actions});
+    if open.operation.is_object() {
+        seen["operation"] = open.operation;
+    }
+    seen
 }
 
 /// Notes who decided what and why. The note stays with the request and its archive.
-pub fn note(r: &mut Value, step: Move, actor: &str, reason: &str, now: u64) -> Result<()> {
+/// `detail`: what a decision about money names, otherwise null.
+pub fn note(
+    r: &mut Value,
+    step: Move,
+    actor: &str,
+    reason: &str,
+    detail: Value,
+    now: u64,
+) -> Result<()> {
     require(!actor.trim().is_empty(), "处置需要操作人")?;
     let reason = reason.trim();
     if reason.is_empty() {
         return Err(err("invalid_params", "处置需要说明原因"));
     }
     let open = handling(r);
-    let entry = json!({"action":step.name(),"by":actor,"reason":reason,"at":now,
+    let mut entry = json!({"action":step.row().0,"by":actor,"reason":reason,"at":now,
         "code":open.map(|o| o.code),"revision":r["revision"],"step":r["step"]});
+    if !detail.is_null() {
+        entry["detail"] = detail;
+    }
     match r["resolutions"].as_array_mut() {
         Some(notes) => notes.push(entry),
         None => r["resolutions"] = json!([entry]),
@@ -204,7 +255,12 @@ pub fn resume(r: &mut Value, actor: &str, reason: &str, now: u64) -> Result<()> 
     if !handling(r).is_some_and(|open| open.moves.contains(&Move::Resume)) {
         return Err(err("not_resumable", "这个请求当前不能恢复执行"));
     }
-    note(r, Move::Resume, actor, reason, now)?;
+    note(r, Move::Resume, actor, reason, Value::Null, now)?;
+    if business::open(r).is_some() {
+        // Its step already waits outside. Only the reason not to go on is taken away.
+        r["saga_blocker"] = Value::Null;
+        return Ok(());
+    }
     failure::resolved(r);
     r["error"] = Value::Null;
     r["pending"] = Value::Null;

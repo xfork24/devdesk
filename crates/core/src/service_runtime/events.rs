@@ -83,6 +83,7 @@ pub const TIMELINE: &[&str] = &[
     "saga.resume",
     "saga.settle",
     "saga.close_permit",
+    "saga.close_unsent",
     "saga.review",
     "saga.reviewed",
     "saga.abort",

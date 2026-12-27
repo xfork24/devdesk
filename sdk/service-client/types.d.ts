@@ -67,7 +67,7 @@ export type ServiceSnapshot = {
   interaction_mode?: InteractionMode;
   progress?: unknown;
   saga_next?: null | {
-    op: "approve" | "abort" | "close_permit" | "permit" | "probe" | "resume" | "review" | "inverse" | "settle";
+    op: "approve" | "abort" | "close_permit" | "close_unsent" | "permit" | "probe" | "resume" | "review" | "inverse" | "settle";
     key?: string;
     digest?: string;
     revision?: number;
@@ -77,7 +77,8 @@ export type ServiceSnapshot = {
     owner?: string;
     direction?: "forward" | "reverse";
     active_units?: number;
-    remaining?: number;
+    remaining?: number | null;
+    residual?: number;
     pending_units?: number;
     attempt?: number;
     expires_at?: number;
@@ -93,6 +94,11 @@ export type ServiceSnapshot = {
   last_step_error?: unknown;
   /** Why the request does not go on by itself, who has to act and which actions the platform accepts. Null while it works, waits for an answer it asked for, or has ended. */
   handling?: ServiceHandling | null;
+  /** How a request ended that left something with a target. Each item names operation key, target, currency, units left, units returned, the responsible person, the reason and who decided. */
+  settlement?: null | {
+    outcome: "residual";
+    items: Array<Record<string, unknown>>;
+  };
   acknowledged?: unknown;
   digest?: string;
   created_at?: number;
@@ -104,7 +110,7 @@ export type ServiceSnapshot = {
 export type ServiceEventType = "request.accepted" | "request.started" | "request.progress" | "request.completed" | "request.failed" | "request.cancelling" | "request.cancelled" | "request.feedback" | "progress" | "message" | "file.available" | "interaction.required" | "interaction.closed" | "interaction.resolved" | "delivery.acknowledged" | "call.accepted" | "call.progress" | "controller.accepted" | "controller.answered" | "controller.delivered" | "controller.failed" | "controller.cancelled";
 
 /** Event types a cluster Control records for a request. Only the service.events RPC returns them; /service/events, the feed and webhooks report the types missing from ServiceEventType as request.progress. */
-export type ServiceTimelineEventType = "request.accepted" | "request.started" | "request.progress" | "request.completed" | "request.failed" | "request.cancelling" | "request.cancelled" | "request.blocked" | "request.migrated" | "request.released" | "request.resumed" | "file.available" | "interaction.required" | "interaction.resolved" | "interaction.vote" | "effect.prepared" | "effect.deferred" | "signals.required" | "signals.resolved" | "transaction.required" | "transaction.changed" | "transaction.disputed" | "transaction.resolved" | "agent.required" | "agent.claimed" | "agent.checkpoint" | "agent.yielded" | "agent.reconciled" | "agent.closed" | "tool.approved" | "tool.committed" | "delivery.accepted" | "delivery.rejected" | "child.accepted" | "child.waiting" | "child.progress" | "child.question" | "child.observed" | "child.completed" | "child.adopted" | "delegation.required" | "delegation.accepted" | "delegation.withdrawn" | "saga.approve" | "saga.permit" | "saga.dispatched" | "saga.probe" | "saga.observed" | "saga.inverse" | "saga.resume" | "saga.settle" | "saga.close_permit" | "saga.review" | "saga.reviewed" | "saga.abort";
+export type ServiceTimelineEventType = "request.accepted" | "request.started" | "request.progress" | "request.completed" | "request.failed" | "request.cancelling" | "request.cancelled" | "request.blocked" | "request.migrated" | "request.released" | "request.resumed" | "file.available" | "interaction.required" | "interaction.resolved" | "interaction.vote" | "effect.prepared" | "effect.deferred" | "signals.required" | "signals.resolved" | "transaction.required" | "transaction.changed" | "transaction.disputed" | "transaction.resolved" | "agent.required" | "agent.claimed" | "agent.checkpoint" | "agent.yielded" | "agent.reconciled" | "agent.closed" | "tool.approved" | "tool.committed" | "delivery.accepted" | "delivery.rejected" | "child.accepted" | "child.waiting" | "child.progress" | "child.question" | "child.observed" | "child.completed" | "child.adopted" | "delegation.required" | "delegation.accepted" | "delegation.withdrawn" | "saga.approve" | "saga.permit" | "saga.dispatched" | "saga.probe" | "saga.observed" | "saga.inverse" | "saga.resume" | "saga.settle" | "saga.close_permit" | "saga.close_unsent" | "saga.review" | "saga.reviewed" | "saga.abort";
 
 /** One element of GET /service/events. seq is the per-request cursor; the SSE id is the same number. */
 export interface ServiceEvent {
@@ -131,8 +137,10 @@ export type ServiceHandling = {
   responsible: "operator" | "developer" | "counterparty";
   /** The platform keeps trying meanwhile. */
   retrying: boolean;
+  /** The business operation in question: its key, the team its contract names, the time the platform goes on by itself and the units still with the target. */
+  operation?: Record<string, unknown>;
   actions: Array<{
-    /** resume, cancel, reconcile_charge or transaction. Ignore unknown actions. */
+    /** resume, cancel, reconcile_charge, transaction, approve, reject, replace_undo or accept_residual. Ignore unknown actions. */
     action: string;
     method: string;
     role: string;

@@ -311,9 +311,6 @@ fn apply_transaction(c: &Cluster, h: &HeaderMap, key: &str, body: &Value) -> Out
                 (c.cfg["transaction_only"]!=true && admission::recheck(c,&request,t.now).is_err()) {
                 admission::recovery_command(&request,actor,body)?;
             }
-            if body["op"]=="saga_review"{
-                return saga::review(c,t,&mut request,actor,body);
-            }
             if body["op"]=="submit_evidence"{
                 checked(actor["role"]=="observer","denied")?;
                 return saga::ingest(c,t,key,&body["envelope"],Some(text(actor,"principal")?));
@@ -426,6 +423,7 @@ fn view(r: &Value) -> Value {
         "progress",
         "tx_discrepancy",
         "saga_next",
+        "settlement",
         "release_id",
         "release_revision",
         "created_at",

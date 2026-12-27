@@ -374,7 +374,7 @@ fn resolve(tx: &Tx<'_>, a: &Access, r: &mut Value, p: &Value) -> Result<()> {
             tx.defer(&id, now())
         }
         Some(Move::Cancel) => {
-            handling::note(r, Move::Cancel, &a.subject, reason, now())?;
+            handling::note(r, Move::Cancel, &a.subject, reason, Value::Null, now())?;
             calls::cancel(tx, r, &a.subject, &json!(reason))
         }
         _ => Err(invalid()),

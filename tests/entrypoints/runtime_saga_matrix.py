@@ -5,6 +5,7 @@ import time
 
 from domain_runtime import until
 from runtime_pool import stop
+from runtime_saga_scenes import refunds, resolve
 from runtime_transactions_http import uid
 
 
@@ -204,8 +205,8 @@ def matrix(pool, gate, order, adapter, db, fault, recovery_only=False):
         three.approve("release")
         out["unused_permit"] = three.result("cancelled")
 
-        # Unclosable absence never becomes proof of failure. Operator accepts a
-        # residual, then extends only the query budget. No new charge is allowed.
+        # Unclosable absence never becomes proof of failure. The operator's
+        # longer query budget changes nothing else. No new charge is allowed.
         pool.reset()
         pending = order(pool)
         pending.approve("reserve")
@@ -213,26 +214,15 @@ def matrix(pool, gate, order, adapter, db, fault, recovery_only=False):
         bank = pending.approve("charge")
         blocked = pending.wait()
         assert blocked["reason"] == "probe_limit", blocked
-        decision = {
-            "op": "saga_review",
-            "decision": "accept_residual",
-            "ticket": uid(),
-            "revision": pending.snapshot()["revision"],
-        }
-        pending.actor.post("requester", decision, "denied")
-
-        # The last probe may still be saved after the blocker is visible. A client reads again.
-        def decide():
-            decision["revision"] = pending.snapshot()["revision"]
-            try:
-                return pending.actor.post("admin", decision)
-            except AssertionError as error:
-                if error.args[0][3]["error"]["data"]["code"] != "revision_conflict":
-                    raise
-
-        receipt = until(decide)
-        assert pending.actor.post("admin", decision) == receipt
+        # Nobody can write off an outcome the target has not proven.
         assert pending.snapshot()["status"] == "blocked"
+        resolve(
+            pending,
+            "accept_residual",
+            expected="not_blocked",
+            items=[{"key": bank, "units": 10000}],
+            responsible="lin",
+        )
         cancel(pending)
         f.unlink()
         pending.actor.command(
@@ -440,7 +430,7 @@ def matrix(pool, gate, order, adapter, db, fault, recovery_only=False):
     adjustment.approve("refund")
     second = adjustment.approve("refund")
     blocked = adjustment.wait()
-    assert blocked["reason"] == "undo_expired_or_rejected", blocked
+    assert blocked["reason"] == "undo_refused", blocked
     assert audit(adjustment, second)["stage"] == "closed"
     assert db(
         pool,
@@ -449,13 +439,26 @@ def matrix(pool, gate, order, adapter, db, fault, recovery_only=False):
         adjustment.order,
     ) == [(4000,)]
     assert adjustment.snapshot()["status"] == "cancelling"
+    resolve(adjustment, "replace_undo", key=payment, units=5400)
+    adjustment.approve("refund")
+    adjustment.wait()
+    resolve(
+        adjustment,
+        "accept_residual",
+        items=[{"key": payment, "units": 600}],
+        responsible="lin",
+    )
+    adjustment.approve("release")
+    end = adjustment.wait()
+    assert end["error"]["code"] == "closed_with_residual", end
     out["external_balance"] = {
         "fee": 100,
         "manual": 500,
-        "applied": 4000,
-        "blocked": blocked,
+        "refunds": refunds(adjustment),
+        "settlement": adjustment.snapshot()["settlement"],
         "wire": hits(second),
         "request": adjustment.actor.id,
     }
-    print("manual channel, fee and rejected refund verified", flush=True)
+    assert [units for units, _ in refunds(adjustment)] == [4000, 5400]
+    print("manual channel, fee and residual verified", flush=True)
     return out

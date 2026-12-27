@@ -65,6 +65,8 @@ export type TransactionAudit = {
   correction: Record<string, unknown> | null;
   approval: Record<string, unknown> | null;
   rejection: Record<string, unknown> | null;
+  /** The amount a named person left with the target. */
+  waiver: Record<string, unknown> | null;
   digest: TxDigest;
   target: TxIdentifier;
   units: TxPositive;
@@ -133,6 +135,13 @@ export type TransactionCommand = {
   revision: TxUnsigned;
   reason: TxIdentifier;
 } | {
+  kind: "waive";
+  key: TxIdentifier;
+  revision: TxUnsigned;
+  units: TxPositive;
+  responsible: TxIdentifier;
+  reason: TxIdentifier;
+} | {
   kind: "assessment" | "delegations";
 } | {
   kind: "reject";
@@ -196,12 +205,6 @@ export type TransactionRequest = {
     signature: string;
   };
 } | {
-  op: "saga_review";
-  decision: "resume" | "accept_residual" | "new_business";
-  ticket: TxIdentifier;
-  revision: TxUnsigned;
-  reference?: TxIdentifier;
-} | {
   op: "claim" | "renew" | "yield";
 } | {
   op: "finish";
@@ -226,13 +229,6 @@ export type TransactionDispatch = {
 export type TransactionResponse = {
   stage: "conflict";
   proof: TxDigest;
-} | {
-  decision: "resume" | "accept_residual" | "new_business";
-  ticket: TxIdentifier;
-  fingerprint: TxDigest;
-  request: TxIdentifier;
-  principal: TxIdentifier;
-  at: TxUnsigned;
 } | {
   audit: TransactionAudit;
 } | {
@@ -261,7 +257,7 @@ export type TransactionResponse = {
   holds_clear: boolean;
   actions: Array<{
     key: TxIdentifier;
-    state: "discrepancy" | "reconcile" | "rejected" | "closed" | "compensated_amount" | "reversed" | "irreversible" | "applied" | "pending";
+    state: "discrepancy" | "reconcile" | "rejected" | "closed" | "compensated_amount" | "reversed" | "residual" | "irreversible" | "applied" | "pending";
     currency: TxIdentifier;
     units: TxPositive;
     confirmed: TxUnsigned;

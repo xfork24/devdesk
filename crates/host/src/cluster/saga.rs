@@ -4,8 +4,10 @@
 use super::*;
 use devdesk_core::{service_binding as binding, service_transactions as tx};
 mod driver;
+mod settle;
 mod wire;
 pub(super) use driver::{ingest, run};
+pub(super) use settle::{accept_residual, replace_undo};
 
 pub(super) fn policy(
     cfg: &Value,
@@ -224,62 +226,4 @@ pub(super) fn schedule(t: &mut Tx, r: &mut Value) -> Outcome<()> {
     // No signed dispatch, raw provider payload or credential in this queue.
     let task = json!({"id":id,"key":next["key"],"revision":next["revision"],"action":next["op"],"due":due});
     t.put("saga_outbox", &id, &task, due)
-}
-
-/// An adjudication links a case and accountable actor. It cannot invent an
-/// external result, release a balance or authorize another delivery.
-pub(super) fn review(
-    c: &Cluster,
-    t: &mut Tx,
-    r: &mut Value,
-    a: &Value,
-    body: &Value,
-) -> Outcome<Value> {
-    checked(
-        active(r) && a["role"] == "admin" && a["principal"] != r["owner"],
-        "denied",
-    )?;
-    let request = text(r, "id")?.to_owned();
-    let actor = text(a, "principal")?;
-    let ticket = text(body, "ticket")?;
-    let action = text(body, "decision")?;
-    let key = hash(&(&request, actor, ticket));
-    let fingerprint = hash(body);
-    let old = t.get("saga_review", &key)?;
-    if !old.is_null() {
-        checked(old["fingerprint"] == fingerprint, "idempotency_conflict")?;
-        return Ok(old);
-    }
-    checked(
-        body["revision"] == r["revision"] && r["revision"].is_u64(),
-        "revision_conflict",
-    )?;
-    let observation = &r["saga_next"];
-    match action {
-        "resume" => checked(
-            !terminal(r) && observation["op"] == "review" && r["saga_blocker"].is_string(),
-            "not_resumable",
-        )?,
-        "accept_residual" => checked(
-            observation["op"] == "review" || r["tx_discrepancy"] == true,
-            "no_residual",
-        )?,
-        "new_business" => checked(
-            text(body, "reference")? != request && (terminal(r) || observation["op"] == "review"),
-            "new_identity_required",
-        )?,
-        _ => return Err("invalid_review".into()),
-    }
-    let receipt = json!({"fingerprint":fingerprint,"ticket":ticket,"principal":actor,"decision":action,
-        "reference":body["reference"],"request":request,"before":observation,"at":t.now});
-    t.put("saga_review", &key, &receipt, None)?;
-    if !terminal(r) {
-        r["saga_disposition"] = receipt.clone();
-        if action == "resume" {
-            r["saga_blocker"] = Value::Null
-        }
-        let due = r["scheduled_for"].as_u64();
-        c.save(t, r, "saga.reviewed", due)?;
-    }
-    Ok(receipt)
 }

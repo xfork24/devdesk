@@ -76,7 +76,10 @@ DEVDESK_CLUSTER_CONFIG=/etc/devdesk/adapter.json ./devdesk-host --role adapter
 - **审批**：`approver` 先用 `audit` 查看冻结的载荷，再按摘要批准。审批人不能是请求的所有者或适配器主体。每一笔正向和逆向操作都要单独批准。
 - **提交证据**：`observer` 用 `submit_evidence` 补交目标签名的凭证。
 - **取消**：停止正向派发，未决操作先查单，已生效的部分按原流水补偿。结清前请求保持 `cancelling`。
-- **人工处置**：`admin` 用 `saga_review` 记录 `resume`、`accept_residual` 或 `new_business`，需要工单号和当前修订。处置记录不会把未知结果改成成功，也不会释放占用。
+- **退款被拒或过期**：该笔逆向以「未生效」结束，请求停在 `undo_refused`，由 `admin` 决定。`service.resolve` 的 `replace_undo` 为同一原流水登记一笔新的逆向，可指定金额，仍需单独批准。此后平台不再自动登记这笔原流水的逆向，每一笔都由人决定。
+- **残留结案**：`accept_residual` 逐项写明操作键与金额，并注明责任人和原因。金额必须等于账本中尚未收回的数量，结果未知的操作不能这样处理。请求以 `failed` 和 `closed_with_residual` 结束，明细在 `settlement`，队列名额随之释放。
+
+以上两种决定都通过 `/rpc` 的 `service.resolve` 提交，需要当前修订和 `command_id`，决定人不能是请求的所有者。`service.get` 的 `handling` 列出当前原因、责任人和可执行动作。
 
 没有使用 Saga 的操作由自建的执行程序处理：以 `worker` 或 `compensator` 领取租约，后续请求带 `X-Lease`，依次执行 `permit`、`dispatch` 和核对。示例见 [`runtime_binding.py`](../../tests/entrypoints/runtime_binding.py)。
 
@@ -90,7 +93,8 @@ DEVDESK_CLUSTER_CONFIG=/etc/devdesk/adapter.json ./devdesk-host --role adapter
 | 已证明未生效，且尝试已封闭 | 在审批、期限和重试次数允许时重新尝试 |
 | 已生效，回执没有入账 | 补回原回执后继续，不再执行一次 |
 | 已生效，后续步骤失败 | 按依赖倒序补偿，退款不超过原流水的剩余金额 |
-| 证据冲突或补偿失败 | 停止推进，保留占用和余额，由人工核对 |
+| 补偿被拒绝或过期 | 没有退出任何金额。由管理员重新登记逆向，或注明残留金额后结案 |
+| 证据冲突 | 停止推进，保留占用和余额，由人工核对 |
 | 请求已经完成后出现争议 | 原结果和归档不变，查询结果带 `tx_discrepancy`，另行处置 |
 
 处理超时或断线时，始终沿用原来的 `request_key`、`command_id` 或业务键查询。同一商户或库存被多个部署使用时，必须配置共同的 `arbitration`，见[多服务部署](deployment.md#多服务部署)。

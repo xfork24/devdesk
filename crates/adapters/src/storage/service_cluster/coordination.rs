@@ -101,13 +101,16 @@ impl Tx<'_> {
             AND ($3::text[] IS NULL OR r.body->>'release_id'=ANY($3))
             ORDER BY r.due,r.key LIMIT 1",&[&self.scope,&(self.now as i64),&releases,&node,&host,&window]).map_err(error)?.map(|row|row.get(0)))
     }
-    /// Requests that stopped until somebody decides, oldest first.
+    /// Requests that stopped until somebody decides, oldest first. One that is being undone waits
+    /// only at some of its steps.
     pub fn blocked(&mut self) -> Outcome<Vec<Value>> {
         Ok(self
             .db
             .query(
                 "SELECT body FROM runtime_record WHERE scope=$1 AND kind='request'
-                 AND body->>'status'='blocked' ORDER BY (body->>'progress_at')::bigint,key LIMIT 32",
+                 AND (body->>'status'='blocked' OR (body->>'status'='cancelling'
+                  AND body#>>'{saga_next,op}' IN ('review','approve')))
+                 ORDER BY (body->>'progress_at')::bigint,key LIMIT 32",
                 &[&self.scope],
             )
             .map_err(error)?
@@ -139,7 +142,8 @@ impl Tx<'_> {
            'disputed',count(*) FILTER (WHERE body?'posting_conflict' OR body->>'tx_discrepancy'='true'),
            'retrying',count(*) FILTER (WHERE body->>'status'='queued' AND
              greatest((body->>'deferrals')::bigint,(body->>'step_errors')::bigint)>2),
-           'compensation_failed',count(*) FILTER (WHERE body->>'status'='cancelling' AND body->>'saga_blocker' IS NOT NULL),
+           'compensation_failed',count(*) FILTER (WHERE body->>'status'='cancelling' AND body#>>'{saga_next,op}'='review'),
+           'transaction_blocked',count(*) FILTER (WHERE body->>'status'='blocked' AND body#>>'{saga_next,op}'='review'),
            'delegation_errors',(SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind='delegation' AND (body->>'errors')::int>2 AND due IS NOT NULL),
            'archive_errors',(SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind='archive' AND (body->>'errors')::int>2 AND due IS NOT NULL),
            'missing_replicas',(SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind='object_degraded' AND body->>'missing'='true'),

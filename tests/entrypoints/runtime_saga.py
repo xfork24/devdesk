@@ -1,6 +1,7 @@
 """Signed service -> private adapter role -> three independent SQLite targets."""
 
 import argparse
+import contextlib
 import copy
 import hashlib
 import json
@@ -107,10 +108,10 @@ handlers["intake-register.register"] = ({input,state,receipt}) => {
 """)
 
 
-def fixture(pool):
+def fixture(pool, change=package):
     path = pool.root / "saga.zip"
     runpy.run_path(str(ROOT / "tests/fixtures/intake/build.py"))["build"](
-        path, customize=package
+        path, customize=change
     )
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     pool.cfg.update(digest=digest, packages={digest: str(path)})
@@ -385,50 +386,35 @@ def cases(pool):
     return result
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--host", type=Path, default=ROOT / "target/debug/devdesk-host")
-    parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--quick", action="store_true")
-    parser.add_argument(
-        "--recovery",
-        action="store_true",
-        help="only run the recovery and dispute section",
-    )
-    args = parser.parse_args()
+@contextlib.contextmanager
+def deployment(args, change=package):
+    """The signed service, its private adapters and three targets on disposable storage.
+
+    `pool.reset()` starts Control, Runtime and two adapters on an empty namespace.
+    """
+    from runtime_saga_faults import Proxy
+
     args.topology = "machines"
     args.out.mkdir(parents=True, exist_ok=True)
     os.environ["DEVDESK_SDK"] = str(ROOT / "sdk/domain")
     with tempfile.TemporaryDirectory() as work:
         root = Path(work)
-        with infrastructure(root) as (_name, cfg), Pool(root, cfg, args) as pool:
-            fixture(pool)
-            preflight(pool)
-            control = subprocess.check_output(
-                [
-                    "docker",
-                    "exec",
-                    _name,
-                    "psql",
-                    "-U",
-                    "postgres",
-                    "-Atq",
-                    "-c",
-                    "select system_identifier::text,current_database() from pg_control_system()",
-                ],
-                text=True,
+        with infrastructure(root) as (name, cfg), Pool(root, cfg, args) as pool:
+            pool.database = name
+            fixture(pool, change)
+            control = pool_sql(
+                pool,
+                "select system_identifier::text,current_database() from pg_control_system()",
             )
-            system, database = control.strip().split("|")
+            system, database = control.split("|")
             pool.cfg["arbitration"] = {
                 "space": "orders",
                 "system_id": system,
                 "database": database,
                 "targets": ["bank", "stock", "sales"],
             }
-            from runtime_saga_faults import Proxy
-
-            gate = Proxy(pool)
-            pool.cfg["database"] = gate.dsn
+            pool.gate = Proxy(pool)
+            pool.cfg["database"] = pool.gate.dsn
             pool.peers = []
             pool.adapters = []
 
@@ -441,23 +427,50 @@ def main():
                 pool.adapters = [adapter(pool), adapter(pool)]
 
             pool.reset = reset
-            result = {}
-            if not args.recovery:
-                reset()
-                result = cases(pool)
-            if not args.quick:
-                from runtime_saga_matrix import matrix
+            yield pool
 
-                result.update(
-                    matrix(pool, gate, Order, adapter, db, fault, args.recovery)
-                )
-            report = {
-                "package": pool.cfg["digest"],
-                "generation": pool.cfg["generation"],
-                "cases": result,
-            }
-            (pool.out / "saga.json").write_text(json.dumps(report, indent=2))
-            print("Saga scenarios passed", list(result))
+
+def pool_sql(pool, text):
+    return subprocess.run(
+        ["docker", "exec", "-i", pool.database]
+        + "psql -X -U postgres -Atq -v ON_ERROR_STOP=1".split(),
+        input=text,
+        text=True,
+        check=True,
+        capture_output=True,
+    ).stdout.strip()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--host", type=Path, default=ROOT / "target/debug/devdesk-host")
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--quick", action="store_true")
+    parser.add_argument(
+        "--recovery",
+        action="store_true",
+        help="only run the recovery and dispute section",
+    )
+    args = parser.parse_args()
+    with deployment(args) as pool:
+        preflight(pool)
+        result = {}
+        if not args.recovery:
+            pool.reset()
+            result = cases(pool)
+        if not args.quick:
+            from runtime_saga_matrix import matrix
+
+            result.update(
+                matrix(pool, pool.gate, Order, adapter, db, fault, args.recovery)
+            )
+        report = {
+            "package": pool.cfg["digest"],
+            "generation": pool.cfg["generation"],
+            "cases": result,
+        }
+        (pool.out / "saga.json").write_text(json.dumps(report, indent=2))
+        print("Saga scenarios passed", list(result))
 
 
 if __name__ == "__main__":

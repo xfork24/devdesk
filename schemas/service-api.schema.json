@@ -95,11 +95,11 @@
         "interaction_mode": { "$ref": "#/$defs/InteractionMode" },
         "progress": {},
         "saga_next": {"oneOf":[{"type":"null"},{"type":"object","required":["op"],"properties":{
-          "op":{"enum":["approve","abort","close_permit","permit","probe","resume","review","inverse","settle"]},
+          "op":{"enum":["approve","abort","close_permit","close_unsent","permit","probe","resume","review","inverse","settle"]},
           "key":{"type":"string"},"digest":{"type":"string"},"revision":{"type":"integer"},"reason":{"type":"string"},
           "last_evidence":{"oneOf":[{"type":"string"},{"type":"null"}]},"resource":{"oneOf":[{"type":"object"},{"type":"null"}]},
           "owner":{"type":"string"},"direction":{"enum":["forward","reverse"]},"active_units":{"type":"integer"},
-          "remaining":{"type":"integer"},"pending_units":{"type":"integer"},"attempt":{"type":"integer"},
+          "remaining":{"oneOf":[{"type":"integer"},{"type":"null"}]},"residual":{"type":"integer"},"pending_units":{"type":"integer"},"attempt":{"type":"integer"},
           "expires_at":{"type":"integer"},"due":{"oneOf":[{"type":"integer"},{"type":"null"}]}}}]},
         "pending_transactions": { "type": "array", "items": { "$ref": "#/$defs/ServiceTransactionRef" } },
         "branches": {},
@@ -111,6 +111,11 @@
         "handling": {
           "description": "Why the request does not go on by itself, who has to act and which actions the platform accepts. Null while it works, waits for an answer it asked for, or has ended.",
           "oneOf": [{ "$ref": "#/$defs/ServiceHandling" }, { "type": "null" }]
+        },
+        "settlement": {
+          "description": "How a request ended that left something with a target. Each item names operation key, target, currency, units left, units returned, the responsible person, the reason and who decided.",
+          "oneOf": [{ "type": "null" }, { "type": "object", "required": ["outcome", "items"], "properties": {
+            "outcome": { "const": "residual" }, "items": { "type": "array", "items": { "type": "object" } } } }]
         },
         "acknowledged": {},
         "digest": { "type": "string" },
@@ -201,6 +206,7 @@
         "saga.resume",
         "saga.settle",
         "saga.close_permit",
+        "saga.close_unsent",
         "saga.review",
         "saga.reviewed",
         "saga.abort"
@@ -240,13 +246,17 @@
         "message": { "type": "string" },
         "responsible": { "enum": ["operator", "developer", "counterparty"] },
         "retrying": { "type": "boolean", "description": "The platform keeps trying meanwhile." },
+        "operation": {
+          "description": "The business operation in question: its key, the team its contract names, the time the platform goes on by itself and the units still with the target.",
+          "type": "object"
+        },
         "actions": {
           "type": "array",
           "items": {
             "type": "object",
             "required": ["action", "method", "role"],
             "properties": {
-              "action": { "type": "string", "description": "resume, cancel, reconcile_charge or transaction. Ignore unknown actions." },
+              "action": { "type": "string", "description": "resume, cancel, reconcile_charge, transaction, approve, reject, replace_undo or accept_residual. Ignore unknown actions." },
               "method": { "type": "string" },
               "role": { "type": "string" }
             }

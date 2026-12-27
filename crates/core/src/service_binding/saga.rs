@@ -146,23 +146,29 @@ pub fn identity(binding: &Value, rule: &TransactionDeclaration, subject: &str) -
 
 /// Reversals are new operations, not retries of the original. The provider
 /// must verify the original receipt again under its own balance lock.
+/// `asked`: the amount a person chose in place of the declared parts.
 pub fn inverse(
     original: &Value,
     rule: &TransactionDeclaration,
     index: usize,
     remaining: u64,
+    asked: Option<u64>,
     deadline: u64,
 ) -> Result<Value> {
     let saga = rule.saga.as_ref().ok_or_else(invalid)?;
     let inverse = saga.undo.as_deref().ok_or_else(invalid)?;
     let compensation = rule.compensation.as_ref().ok_or_else(invalid)?;
-    let amount = saga
-        .undo_parts
-        .get(index)
-        .copied()
-        .unwrap_or(remaining)
-        .min(remaining);
-    if amount == 0 || index >= 64 {
+    let amount = match asked {
+        Some(units) if units > remaining => {
+            return Err(err("insufficient_capacity", "逆向数量超过剩余可退余额"));
+        }
+        Some(units) => units,
+        None => {
+            let part = saga.undo_parts.get(index).copied();
+            part.unwrap_or(remaining).min(remaining)
+        }
+    };
+    if amount == 0 {
         return Err(invalid());
     }
     let spec = &original["spec"];
