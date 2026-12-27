@@ -261,12 +261,13 @@ function SourceApproval(props: GrantProps) {
             数据集 {grant.dataset_digest} · 配方 {grant.recipe_digest}
           </p>
           <p>
-            仅处理已注册工具被拒且归因到平台的调用。旧版未重现目录缺口时终止。候选须通过五项配对验证和独立评审，切换前仍须审批。
+            仅核对已归因到平台的工具与主管 RPC
+            拒绝记录。读取目录和访问契约，不重放写操作。旧版未重现目录缺口时终止。候选须通过五项配对验证和独立评审，切换前仍须审批。
           </p>
           <GrantForm
             {...props}
             key={grant.recipe_digest}
-            grant={{ preset: "source", release: grant }}
+            grant={{ preset: "source", release: grant, include_rpc: true }}
           />
         </>
       )}

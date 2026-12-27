@@ -107,7 +107,10 @@ export function SourceRepairGrant({
           </p>
           {value?.source_scope && (
             <p>
-              本授权仅用于已注册工具的目录验证。撤销后停止源码接收与自动立项。
+              {value.rpc_discovery
+                ? "本授权核对已注册工具和主管 RPC 的目录契约。"
+                : "本授权仅用于已注册工具的目录验证。"}
+              撤销后停止源码接收与自动立项。
             </p>
           )}
           {reason && <p role="status">{reason}</p>}

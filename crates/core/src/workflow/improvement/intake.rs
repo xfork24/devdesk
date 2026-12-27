@@ -785,7 +785,11 @@ impl Engine {
         }
         if command.payload["preset"] == "source" {
             policy.delegation.as_mut().expect("operator grant")["source_scope"] =
-                json!("handler_discovery");
+                if command.payload["include_rpc"] == true {
+                    json!("handler_rpc_discovery")
+                } else {
+                    json!("handler_discovery")
+                };
         }
         if command.payload["preset"] == "handoff" {
             let d = policy.delegation.as_mut().expect("operator grant");

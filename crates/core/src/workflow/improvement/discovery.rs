@@ -6,6 +6,8 @@ use super::*;
 #[serde(deny_unknown_fields)]
 struct SourceApproval {
     preset: String,
+    #[serde(default)]
+    include_rpc: bool,
     selection_ref: Id,
     release: release::ReleaseGrant,
     reviewer_ref: Id,
@@ -37,6 +39,12 @@ impl Engine {
             }),
             "源码独立评审人须是当前项目的已绑定岗位",
         )?;
+        if approval.include_rpc {
+            require(
+                !crate::rpc_contracts::inventory().is_empty(),
+                "当前 Host 没有已注册的 RPC 目录",
+            )?;
+        }
         let mut policy = json!(receiver);
         policy["selection_ref"] = json!(approval.selection_ref);
         policy["matching"]["auto_route"] = json!(true);
@@ -47,11 +55,16 @@ impl Engine {
     }
 }
 
+pub(super) fn discovery_grant(data: &Value) -> bool {
+    matches!(
+        data["source_scope"].as_str(),
+        Some("handler_discovery" | "handler_rpc_discovery")
+    )
+}
+
 impl ImprovementPolicy {
     pub(super) fn source_scope(&self) -> bool {
-        self.delegation
-            .as_ref()
-            .is_some_and(|d| d["source_scope"] == "handler_discovery")
+        self.delegation.as_ref().is_some_and(discovery_grant)
     }
 
     pub(super) fn check_source_scope(&self, engine: &Engine) -> Result<()> {
@@ -70,7 +83,12 @@ impl ImprovementPolicy {
     }
 }
 
-fn cases(finding: &Value, mut names: Vec<String>, seed: &str) -> Vec<ImprovementVerificationCase> {
+fn cases(
+    finding: &Value,
+    mut names: Vec<String>,
+    seed: &str,
+    rpc: bool,
+) -> Vec<ImprovementVerificationCase> {
     let Some(name) = finding["place"]
         .as_str()
         .and_then(|v| v.strip_prefix("tool:"))
@@ -90,26 +108,43 @@ fn cases(finding: &Value, mut names: Vec<String>, seed: &str) -> Vec<Improvement
     names.insert(0, name.to_owned());
     names
         .into_iter()
-        .map(|handler| {
+        .filter_map(|handler| {
             let inputs = BTreeMap::from([
-                ("group".into(), json!("handlers")),
+                ("group".into(), json!(if rpc { "rpc" } else { "handlers" })),
                 ("name".into(), json!(handler)),
             ]);
-            ImprovementVerificationCase {
-                key: configuration_hash(&inputs),
-                inputs,
-                class: None,
-                baseline_passes: Some(true),
-                checks: ["available", "described", "protected"]
-                    .map(|field| ImprovementOutputCheck {
+            let mut checks = ["available", "described", "protected"]
+                .map(|field| ImprovementOutputCheck {
+                    step: "discovery".into(),
+                    port: "result".into(),
+                    pointer: format!("/{field}"),
+                    op: CheckOp::Equals,
+                    equals: json!(true),
+                })
+                .to_vec();
+            if rpc {
+                let contract = crate::rpc_contracts::contract(&handler)?;
+                for (field, value) in [
+                    ("access", json!(contract.access)),
+                    ("scope", json!(contract.scope)),
+                    ("precondition", json!(contract.precondition)),
+                ] {
+                    checks.push(ImprovementOutputCheck {
                         step: "discovery".into(),
                         port: "result".into(),
                         pointer: format!("/{field}"),
                         op: CheckOp::Equals,
-                        equals: json!(true),
-                    })
-                    .to_vec(),
+                        equals: value,
+                    });
+                }
             }
+            Some(ImprovementVerificationCase {
+                key: configuration_hash(&inputs),
+                inputs,
+                class: None,
+                baseline_passes: Some(true),
+                checks,
+            })
         })
         .collect()
 }
@@ -151,7 +186,61 @@ impl Engine {
             .ok_or_else(|| err("configuration_required", "缺少源码发布授权"))?
             .require_source_profile(self, project)?;
         let scope = Scope::project(project);
-        let pool = cases(finding, crate::platform_handlers(), seed);
+        // An RPC and a tool may share a spelling. The origin, never the
+        // model's explanation, determines which directory can be checked.
+        let Some(name) = finding["place"]
+            .as_str()
+            .and_then(|s| s.strip_prefix("tool:"))
+        else {
+            return Ok(None);
+        };
+        let Some(latest) = finding["latest"].as_str() else {
+            return Ok(None);
+        };
+        let signal = restored(self, &one(self.store.as_ref(), "governance", latest)?)?;
+        let source = &signal.data["source"];
+        if signal.r#type != observer::SIGNAL
+            || !signal.immutable
+            || signal.scope != scope
+            || signal.data["finding_id"] != seed
+            || signal.data["place"] != finding["place"]
+            || signal.data["kind"] != "call_refused"
+            || source["kind"] != "governance"
+        {
+            return Ok(None);
+        }
+        let call = one(self.store.as_ref(), "governance", &text(source, "id")?)?;
+        if call.value.is_none() {
+            return Ok(None);
+        }
+        let call = restored(self, &call)?;
+        if call.scope != scope || !call.data["error"].is_object() {
+            return Ok(None);
+        }
+        let rpc = match call.r#type.as_str() {
+            "controller_tool_call"
+                if call.data["method"] == name
+                    && policy
+                        .delegation
+                        .as_ref()
+                        .is_some_and(|d| d["source_scope"] == "handler_rpc_discovery") =>
+            {
+                true
+            }
+            "platform_call"
+                if call.data["handler"] == name
+                    && call.data["preflight"]["binding"]["session_id"].is_string() =>
+            {
+                false
+            }
+            _ => return Ok(None),
+        };
+        let names = if rpc {
+            crate::rpc_contracts::inventory().into_keys().collect()
+        } else {
+            crate::platform_handlers()
+        };
+        let pool = cases(finding, names, seed, rpc);
         if pool.len() < 5 {
             return Ok(None);
         }
@@ -182,7 +271,7 @@ impl Engine {
 fn only_registered_platform_calls_can_originate_source_measurements() {
     let names: Vec<_> = (0..7).map(|i| format!("a.b{i}")).collect();
     let mut finding = json!({"category":"platform","signal":"call_refused","place":"tool:a.b0"});
-    let pool = cases(&finding, names.clone(), "seed");
+    let pool = cases(&finding, names.clone(), "seed", false);
     assert_eq!(pool.len(), 7);
     let markers: Vec<_> = pool
         .iter()
@@ -200,8 +289,35 @@ fn only_registered_platform_calls_can_originate_source_measurements() {
     assert_eq!(suite[0].baseline_passes, Some(false));
     assert!(suite.iter().all(|c| c.key != seen));
     finding["category"] = json!("process");
-    assert!(cases(&finding, names.clone(), "seed").is_empty());
+    assert!(cases(&finding, names.clone(), "seed", false).is_empty());
     finding["category"] = json!("platform");
     finding["place"] = json!("tool:not.registered");
-    assert!(cases(&finding, names, "seed").is_empty());
+    assert!(cases(&finding, names, "seed", false).is_empty());
+}
+
+#[test]
+fn rpc_cases_use_registered_contracts_without_replaying_mutations() {
+    let finding =
+        json!({"category":"platform","signal":"call_refused","place":"tool:workflow.start"});
+    let names = crate::rpc_contracts::inventory().into_keys().collect();
+    let pool = cases(&finding, names, "seed", true);
+    assert!(pool.len() >= 5);
+    let first = &pool[0];
+    assert_eq!(first.inputs["name"], "workflow.start");
+    assert_eq!(first.inputs["group"], "rpc");
+    assert_eq!(first.inputs.len(), 2);
+    assert_eq!(first.checks.len(), 6);
+    assert!(
+        first
+            .checks
+            .iter()
+            .any(|c| c.pointer == "/access" && c.equals == "mutation")
+    );
+    assert!(!discovery_grant(&json!({})));
+    assert!(discovery_grant(
+        &json!({"source_scope":"handler_rpc_discovery"})
+    ));
+    assert!(discovery_grant(
+        &json!({"source_scope":"handler_discovery"})
+    ));
 }

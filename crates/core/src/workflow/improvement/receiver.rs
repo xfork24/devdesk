@@ -90,6 +90,12 @@ impl Engine {
                 view["auto_route"] = json!(saved.enabled && saved.matching.auto_route);
                 view["release_configured"] = json!(saved.release().is_some());
                 view["source_scope"] = json!(saved.source_scope());
+                view["rpc_discovery"] = json!(
+                    saved
+                        .delegation
+                        .as_ref()
+                        .is_some_and(|d| d["source_scope"] == "handler_rpc_discovery")
+                );
                 saved.delegation = None;
                 if saved.enabled && saved.matching.auto_route {
                     let mut stop = json!(saved);

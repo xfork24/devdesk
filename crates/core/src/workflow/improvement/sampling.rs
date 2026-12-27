@@ -87,7 +87,7 @@ impl ImprovementPolicy {
     }
     pub(super) fn matches_authorization(&self, active: &Value, request: &Value) -> bool {
         if active["delegation"]["business_sampling"] != true
-            && active["delegation"]["source_scope"] != "handler_discovery"
+            && !discovery::discovery_grant(&active["delegation"])
         {
             return *active == request["policy"];
         }
