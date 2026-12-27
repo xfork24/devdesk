@@ -25,7 +25,7 @@
 | `crates/engineering` | 工程扩展组（`engineering.git/1`、`engineering.tests/1`）的描述符、平台处理器语义与 `.git` 保护路径声明，以及仓库、交付和测试的编排与恢复；外部能力经端口访问；`build.rs` 编译嵌入 `kernel/engineering` |
 | `crates/adapters` | SQLite 存储与分层归档、产物封存、Docker、六种 Harness 协议、凭据、权限后端、外部集成、经验投影及领域包运行端；`build.rs` 编译嵌入 `kernel/core` 与 `kernel/core-workspace` |
 | `crates/engineering-adapters` | 工程扩展实现：`CliGit`、`CommandTests`（生产执行器位于 `src/execution/command_tests.rs`）、`GitHubPullRequests`、`CoreInputProvider`/`WorkspaceViewProvider` 及 `execution_adapters(root)` 装配入口 |
-| `crates/host` | 唯一二进制 `devdesk-host`（`#![forbid(unsafe_code)]`）：44 条 HTTP/SSE 路由（40 个路径，含领域服务事件、领域服务 REST 绑定 `/v1/...`、材料分块上传与取回）、认证、项目作用域、领域代次、后台 9 阶段调度、CLI 子命令与端口装配。`src/cluster/` 是生产集群，由 `--role control`、`runtime`、`adapter`、`preflight`、`import-rsi` 进入 |
+| `crates/host` | 唯一二进制 `devdesk-host`（`#![forbid(unsafe_code)]`）：44 条 HTTP/SSE 路由（40 个路径，含领域服务事件、领域服务 REST 绑定 `/v1/...`、材料分块上传与取回）、认证、项目作用域、领域代次、后台 9 阶段调度、CLI 子命令与端口装配。`src/cluster/` 是生产集群，由 `--role control`、`runtime`、`adapter`、`preflight`、`migrate`、`import-rsi` 进入 |
 | `web/src/core/` | Web Core 入口、登录/初始化、`/domain-events` 与代次同步、空领域工作台、领域管理及动态领域模块装载 |
 | `web/src/sdk/` | 浏览器运行时 `@devdesk/web-sdk`（编译至 `/assets/devdesk-ui.mjs`，`sdk: 1`）：React 共享实例、`DomainContext`、布局槽位、统一请求与 `QueryCache`；禁止依赖 `kit/` 和 `core/` |
 | `web/src/kit/` | 可复用工作台组件库 `@devdesk/web-kit`（编译至 `/assets/devdesk-kit.mjs`，`kit: "0.6"`）：配置、工作流、角色讨论、运行设置、权限、集成与阅读器；禁止依赖 `core/` |

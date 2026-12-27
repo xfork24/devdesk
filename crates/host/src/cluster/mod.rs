@@ -26,6 +26,7 @@ mod resolve;
 mod rollback;
 mod saga;
 mod scheduling;
+mod schema;
 mod transactions;
 mod web;
 mod webhook;
@@ -75,6 +76,20 @@ fn authorize(t: &mut Tx, actor: &Value) -> Outcome<()> {
         "denied",
     )
 }
+/// A deployment file holds credentials, so nobody else may read it.
+fn private_config(path: &str) -> Outcome<Value> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let meta = std::fs::symlink_metadata(path).map_err(|_| "config_io")?;
+        checked(
+            meta.is_file() && meta.permissions().mode() & 0o077 == 0,
+            "private_config_required",
+        )?;
+    }
+    serde_json::from_slice(&std::fs::read(path).map_err(|_| "config_io")?)
+        .map_err(|_| "invalid_config".into())
+}
 struct Cluster {
     db: Store,
     peers: delegation::Peers,
@@ -112,17 +127,7 @@ impl Cluster {
         Self::read_deployment(control, path, false)
     }
     fn read_deployment(control: bool, path: &str, leaf: bool) -> Outcome<Self> {
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let meta = std::fs::symlink_metadata(path).map_err(|_| "config_io")?;
-            checked(
-                meta.is_file() && meta.permissions().mode() & 0o077 == 0,
-                "private_config_required",
-            )?;
-        }
-        let cfg: Value = serde_json::from_slice(&std::fs::read(path).map_err(|_| "config_io")?)
-            .map_err(|_| "invalid_config")?;
+        let cfg = private_config(path)?;
         let scope = hash(&(text(&cfg, "namespace")?, text(&cfg, "tenant")?));
         if leaf {
             checked(cfg.get("dependencies").is_none(), "delegation_depth")?;
@@ -406,9 +411,14 @@ pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
     if role == "preflight" {
         return admission::preflight(args);
     }
-    if role == "import-rsi" {
+    if matches!(role, "import-rsi" | "migrate") {
         let params = args.to_owned();
-        return tokio::task::spawn_blocking(move || release::import(&params))
+        let offline = if role == "migrate" {
+            schema::migrate
+        } else {
+            release::import
+        };
+        return tokio::task::spawn_blocking(move || offline(&params))
             .await
             .map_err(|_| "import_error")?;
     }

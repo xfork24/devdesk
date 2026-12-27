@@ -8,6 +8,7 @@
 | `runtime` | [scheduling.rs](../../../crates/host/src/cluster/scheduling.rs) `run` | 领取调用、运行包内处理器、提交步骤 |
 | `adapter` | [saga/driver.rs](../../../crates/host/src/cluster/saga/driver.rs) `run` | 派发 Saga 操作、查单、收取签名回执、推进补偿 |
 | `preflight` | [admission.rs](../../../crates/host/src/cluster/admission.rs) `preflight` | 离线核对包与目标的能力，或回放检查点 |
+| `migrate` | [schema.rs](../../../crates/host/src/cluster/schema.rs) `migrate` | 数据库所有者离线升级运行时表结构后退出 |
 | `import-rsi` | [release/feedback.rs](../../../crates/host/src/cluster/release/feedback.rs) `import` | 把生产证据页导入开发数据集后退出 |
 
 配置里 `recovery_only` 为真时只有 `control` 和 `adapter` 能启动，且不运行后台任务。

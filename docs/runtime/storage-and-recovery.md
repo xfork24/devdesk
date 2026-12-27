@@ -12,7 +12,7 @@ Control、Runtime 和 Adapter 都不在内存或本机磁盘上保存业务状�
 | `runtime_fact` | v2 布局下的事务账本，按类型分区 |
 | 对象存储 | 输入、中间文件、交付文件、分发的 ZIP 和归档 |
 
-表结构见 [`001.sql`](../../sql/runtime/001.sql) 与 [`002.sql`](../../sql/runtime/002.sql)，读写实现见 [`service_cluster.rs`](../../crates/adapters/src/storage/service_cluster.rs)。
+表结构由 [`sql/runtime/`](../../sql/README.md#postgresql-运行时) 下带版本号的脚本定义，见[升级表结构](#升级表结构)。读写实现见 [`service_cluster.rs`](../../crates/adapters/src/storage/service_cluster.rs)。
 
 对象先登记预留再上传，提交引用时才固定。预留 5 分钟内没有被引用的对象会被回收，已固定的对象不会自动删除。`runtime_events` 和 `runtime_record` 也没有清理机制，数据库容量随请求量持续增长，需要按业务量预留空间。
 
@@ -81,13 +81,35 @@ python3 scripts/domain/handover.py step1.json --trust /etc/devdesk/recovery-trus
 
 原包已撤销或丢失时，配置 `recovery_only: true` 启动 Control 和 Adapter。它们不加载 ZIP，不受理新请求，只允许查询、取消、撤权、核对和逆向操作。Runtime 不支持该模式。
 
+## 升级表结构
+
+数据库的 `runtime_schema` 记录已执行的版本，每个版本对应一个 `sql/runtime/NNN.sql`。每个进程启动时核对版本，与自己支持的版本不同就拒绝启动：
+
+| 原因 | 含义与处理 |
+|---|---|
+| `schema_outdated` | 库比程序旧。用数据库所有者执行下面的迁移命令 |
+| `schema_newer` | 库已被更新的发布升级。改用对应发布的程序，不能退回 |
+| `schema_missing` | 空库。用 `bootstrap: true` 启动首个 Control，由它建表 |
+
+迁移由数据库所有者离线执行，应用账户没有建表权限。配置文件只需要 `database` 一个字段，权限同样是 `0600`：
+
+```sh
+DEVDESK_CLUSTER_CONFIG=/etc/devdesk/owner.json devdesk-host --role migrate --status
+DEVDESK_CLUSTER_CONFIG=/etc/devdesk/owner.json devdesk-host --role migrate --application runtime_application
+```
+
+- 命令先取得迁移锁，同时只有一个在执行。每个版本一个事务，中断后重跑会从缺少的版本继续。
+- 没有版本表的旧库也用同一条命令接管，版本 1 和 2 的语句都可以重复执行。
+- 某张表被长事务占用超过 10 秒时，以 `schema_in_use` 结束，稍后重跑即可。
+- 已有写入权的账户在每次迁移后自动补齐新表的权限。`--application` 用来加入新账户，可以重复。
+
 ## v2 账本布局
 
 默认布局把一个作用域的事务账本存为单条记录，账本变大后每次命令都要读写全部历史。v2 把账本拆到 `runtime_fact`，能确定影响范围的命令只锁相关的请求、业务键和资源。
 
 迁移按作用域单独进行，由数据库所有者执行：
 
-1. 执行 [`002.sql`](../../sql/runtime/002.sql) 扩表，再用 [`application.sql`](../../sql/runtime/application.sql) 与 [`application_v2.sql`](../../sql/runtime/application_v2.sql) 给应用账户授权。
+1. 确认表结构是当前版本，v2 所需的表已包含在内。
 2. 执行 [`backfill.sql`](../../sql/runtime/backfill.sql) 回填。此时仍以旧格式为准，可以重跑。
 3. 停止流量，退出所有旧进程，执行 [`activate.sql`](../../sql/runtime/activate.sql) 核对并切换。
 4. 需要退回时同样停流，执行 [`rollback.sql`](../../sql/runtime/rollback.sql)。存在差异时脚本保留 v2。

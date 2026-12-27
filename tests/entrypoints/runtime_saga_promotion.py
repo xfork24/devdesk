@@ -69,7 +69,7 @@ def exercise(args):
             source, "-c", "SELECT scope,cursor FROM runtime_authority"
         ).split("|")
         if args.layout == 2:
-            for script in ("002", "backfill", "activate"):
+            for script in ("backfill", "activate"):
                 sql(source, "-v", f"scope={scope}", "-f", f"/tmp/runtime/{script}.sql")
             assert (
                 sql(source, "-c", "SELECT ledger_format FROM runtime_authority") == "2"

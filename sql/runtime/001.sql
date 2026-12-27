@@ -1,3 +1,5 @@
+-- Version 1: writer, records and events. Versions 1 and 2 may run again on a database that was
+-- made before versions were recorded, so every statement in them accepts what is already there.
 -- All writers for one resource scope lock the same authority row before touching keys.
 CREATE TABLE IF NOT EXISTS runtime_authority (
  scope text PRIMARY KEY,

@@ -50,7 +50,7 @@
 
 - 每个写事务先锁定作用域的 `runtime_authority` 行并核对世代，再取数据库时钟。世代变化后，旧进程的提交会失败。v2 布局中可拆分的命令只取共享锁，另锁涉及的键。
 - 基线有三张表：`runtime_authority` 存世代与事件游标，`runtime_record` 存请求、账本和队列，`runtime_events` 存事件。
-- 基线 [sql/runtime/001.sql](../../../sql/runtime/001.sql) 内嵌在二进制中，只在 Control 配置 `bootstrap` 时执行。其余脚本由运维执行。
+- 带版本号的脚本内嵌在二进制中，由 [versions.rs](../../../crates/adapters/src/storage/service_cluster/versions.rs) 逐个执行：`--role migrate` 升级，Control 的 `bootstrap` 只为空库建表。打开存储时核对版本，不同就拒绝启动。其余脚本由运维执行。
 
 检查点、租约、备份和换主见[存储与恢复](../../runtime/storage-and-recovery.md)，调用方见[集群角色](../devdesk-host/cluster-roles.md)。验证入口是 `tests/entrypoints/runtime_storage.py`、`tests/entrypoints/runtime_storage_checks.py` 和 `tests/entrypoints/runtime_standby.py`。
 

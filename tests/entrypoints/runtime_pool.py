@@ -140,6 +140,15 @@ class Pool(ExitStack):
             self.fresh = False
         return proc
 
+    def migrate(self, *options, database=None, host=None):
+        """What the schema owner runs before processes of a new release start."""
+        conf = self.root / f"owner-{uuid.uuid4().hex}.json"
+        conf.touch(mode=0o600)
+        conf.write_text(json.dumps({"database": database or self.cfg["database"]}))
+        env = {**os.environ, "DEVDESK_CLUSTER_CONFIG": str(conf)}
+        command = [host or self.host, "--role", "migrate", *options]
+        return json.loads(subprocess.check_output(command, env=env))
+
     def rpc(self, method, role="requester", **params):
         return post(
             self.url,

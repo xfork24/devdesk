@@ -1,21 +1,10 @@
 -- Run via scripts/domain/handover.py as the isolated recovery operator.
--- No application grants on either table. One transaction per resumable step.
+-- One transaction per resumable step. Its tables come with version 3 of the schema: a database
+-- without them needs `devdesk-host --role migrate` first.
 \set ON_ERROR_STOP on
 BEGIN;
 SET LOCAL lock_timeout='4s';
 SET LOCAL devdesk.format_change='v2';
-CREATE TABLE IF NOT EXISTS runtime_handover (
- scope text NOT NULL, ticket text NOT NULL, prior text NOT NULL, successor text NOT NULL,
- step int NOT NULL, identity jsonb NOT NULL,
- PRIMARY KEY(scope,ticket), UNIQUE(scope,prior), UNIQUE(scope,successor));
-ALTER TABLE runtime_handover ADD COLUMN IF NOT EXISTS rotated_digest text;
-CREATE TABLE IF NOT EXISTS runtime_handover_renewal (
- scope text NOT NULL, ticket text NOT NULL, step int NOT NULL, evidence jsonb NOT NULL,
- recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
- PRIMARY KEY(scope,ticket,step,recorded_at));
-CREATE TABLE IF NOT EXISTS runtime_handover_audit (
- scope text NOT NULL,ticket text NOT NULL,step int NOT NULL, evidence jsonb NOT NULL,
- recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(), PRIMARY KEY(scope,ticket,step));
 SELECT set_config('devdesk.proof', :'receipt', true) AS proof \gset
 -- A locked snapshot of the disabled records is compared below.
 SELECT scope FROM runtime_authority WHERE scope=:'scope' FOR UPDATE \gset

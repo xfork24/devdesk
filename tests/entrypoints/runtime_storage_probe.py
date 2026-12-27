@@ -29,8 +29,6 @@ def measure(args, root, split):
         secret = uid()
         conn.execute(f"CREATE ROLE runtime_app LOGIN PASSWORD '{secret}'")
         sql(name, scope, "application", "-v", "application=runtime_app")
-        if split:
-            sql(name, scope, "application_v2", "-v", "application=runtime_app")
         pool.cfg["database"] = (
             f"postgresql://runtime_app:{secret}@" + cfg["database"].split("@")[1]
         )

@@ -5,6 +5,9 @@ mod coordination;
 mod durability;
 #[path = "service_cluster/ledger.rs"]
 mod ledger;
+#[path = "service_cluster/versions.rs"]
+mod versions;
+pub use versions::migrate;
 type Slot = Mutex<Option<Client>>;
 use postgres::{Client, NoTls, Transaction};
 use serde_json::{Value, json};
@@ -62,14 +65,10 @@ impl Store {
             strict.check(&mut c)?;
         }
         if initialize {
-            let mut t = c.transaction().map_err(error)?;
-            t.batch_execute("SELECT pg_advisory_xact_lock(46475228)")
-                .map_err(error)?;
-            t.batch_execute(include_str!("../../../../sql/runtime/001.sql"))
-                .map_err(error)?;
-            t.execute("INSERT INTO runtime_authority(scope,generation) VALUES ($1,$2) ON CONFLICT DO NOTHING",&[&scope,&generation]).map_err(error)?;
-            t.commit().map_err(error)?;
+            versions::upgrade(&mut c, &[], true)?;
+            c.execute("INSERT INTO runtime_authority(scope,generation) VALUES ($1,$2) ON CONFLICT DO NOTHING",&[&scope,&generation]).map_err(error)?;
         }
+        versions::check(&mut c)?;
         let store = Self {
             database,
             scope,

@@ -62,7 +62,7 @@
 | 字段 | 说明 |
 |---|---|
 | `tokens` | 令牌到主体与角色的映射。可加 `expires_at`（毫秒时间戳） |
-| `bootstrap` | 设为 `true` 时建立[运行时表](../../sql/runtime/001.sql)并登记作用域。只在空库的首个 Control 上使用一次 |
+| `bootstrap` | 设为 `true` 时建立运行时表并登记作用域，需要数据库所有者的连接。只在空库的首个 Control 上使用一次。已有的库要先[升级表结构](storage-and-recovery.md#升级表结构) |
 | `queue_limit`、`concurrency`、`retry_limit` | 调度策略，默认 1000、64、8。[首次启动后固定](#首次启动后固定的配置) |
 | `web_root` | Web Core 构建目录的绝对路径。设置后可打开管理页 `/cluster.html` |
 | `webhook` | 整个部署的单一回调目标，字段为 `url` 和 `secret` |

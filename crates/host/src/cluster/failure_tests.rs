@@ -53,6 +53,7 @@ const NOT_A_STEP: &[&str] = &[
     "webhook.rs",
     "release.rs",
     "release",
+    "schema.rs",
     "driver.rs",
     "inbox.rs",
     "wire.rs",

@@ -45,13 +45,16 @@ Session、Turn、RuntimeExecution、仓库操作及 Artifact 保存不可由配�
 
 | 文件 | 用途 | 执行者 |
 |---|---|---|
-| `runtime/001.sql` | 基础表：写入权威、当前记录、事件。升级时可重复执行以补齐索引 | 数据库所有者。首个 Control 初始化空库时也会执行 |
-| `runtime/002.sql` | v2 账本布局的扩表，不切换写入方 | 数据库所有者 |
-| `runtime/application.sql`、`application_v2.sql` | 给应用账户授予最小权限 | 数据库所有者 |
+| `runtime/001.sql` | 版本 1，基础表：写入权威、当前记录、事件 | `devdesk-host --role migrate`，首个 Control 初始化空库时也会执行 |
+| `runtime/002.sql` | 版本 2，v2 账本布局的表，不切换写入方 | 同上 |
+| `runtime/003.sql` | 版本 3，换代交接的记录表 | 同上 |
+| `runtime/application.sql` | 应用账户的最小权限 | 同上，每次迁移后重复执行 |
 | `runtime/backfill.sql`、`activate.sql`、`rollback.sql` | v2 布局的回填、切换和退回 | 数据库所有者 |
 | `runtime/import_occupations.sql` | 补录历史业务键与目标流水 | 数据库所有者 |
 | `runtime/continuity.sql`、`witness.sql` 及 `_v2` 版本 | 在线或停写后计算状态摘要，保存到库外 | 恢复操作员 |
 | `runtime/handover.sql` | 由 `scripts/domain/handover.py` 调用，执行一个交接阶段 | 恢复操作员 |
 | `runtime/rotate.sql`、`rotate_v2.sql` | 停写并核对后切换写入世代 | 恢复操作员 |
+
+带版本号的脚本由 `devdesk-host --role migrate` 按顺序执行，每个版本一个事务，并登记到 `runtime_schema`。已发布的版本不再修改，新的变更写成下一个编号，登记到 [`versions.rs`](../crates/adapters/src/storage/service_cluster/versions.rs)。
 
 执行顺序和前提见[存储与恢复](../docs/runtime/storage-and-recovery.md)。

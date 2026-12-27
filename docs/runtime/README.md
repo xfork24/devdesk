@@ -13,6 +13,7 @@ DevDesk 只有一个可执行文件 `devdesk-host`。不带 `--role` 时启动�
 | `--role runtime` | 生产执行：领取调用，运行包内处理器，提交步骤。可多实例 | 同上，进程不保留业务状态 |
 | `--role adapter` | 受信出站：按账本派发 Saga 操作，查单，收取签名回执，执行补偿 | 同上，另持有目标凭据 |
 | `--role preflight` | 离线预检签名包能否部署到目标，或回放一个检查点 | 不写状态 |
+| `--role migrate` | 由数据库所有者离线升级运行时表结构，见[升级表结构](storage-and-recovery.md#升级表结构) | PostgreSQL |
 | `--role import-rsi` | 把生产侧授权证据导入开发数据集，完成后退出 | 开发数据集 |
 
 把开发 Host 的监听地址改成远程地址，得到的仍是单数据集的开发 Host。生产部署使用 Control、Runtime 和按需启动的 Adapter。
@@ -43,7 +44,7 @@ DevDesk 只有一个可执行文件 `devdesk-host`。不带 `--role` 时启动�
 | 预检、签名、分发、灰度、回退和协议升级 | [发布与升级](releases.md) |
 | 绑定 OCR、模型、Agent 岗位和工具，设置配额 | [能力绑定](capabilities.md) |
 | 接入扣款、库存等外部操作，审批、核对和补偿 | [业务事务](transactions.md) |
-| 理解检查点、租约和节点接管，做备份、存储升级和数据库换主 | [存储与恢复](storage-and-recovery.md) |
+| 理解检查点、租约和节点接管，做备份、表结构升级和数据库换主 | [存储与恢复](storage-and-recovery.md) |
 | 健康检查、告警、诊断、停止受理、证据回流 | [日常运维](operations.md) |
 | 安装、启动和维护开发 Host | [开发 Host 运行指南](../design/run-binary.md) |
 

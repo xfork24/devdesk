@@ -130,7 +130,7 @@ def exercise(args, path, split):
         query(f"""UPDATE runtime_record SET body=jsonb_set(body,'{{aliases,{alias}}}',to_jsonb('{key}'::text))
            WHERE kind='meta' AND key='transactions'""")
         if split:
-            for script in ("002", "backfill", "activate"):
+            for script in ("backfill", "activate"):
                 sql(script)
         suffix = "_v2" if split else ""
         # A new signed package uses another key namespace and targets. The
