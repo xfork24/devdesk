@@ -377,18 +377,22 @@ def progress(stack, home, cfg, args, source):
     p.start("control")
     tools = home / "delay"
     tools.mkdir()
-    mark = tools / "started"
+    mark, armed = tools / "started", tools / "armed"
     wrapper = tools / "curl"
     wrapper.write_text(
-        "#!/bin/sh\ntouch "
+        f"#!/bin/sh\nif [ -e {shlex.quote(str(armed))} ]; then\n  touch "
         + shlex.quote(str(mark))
-        + "\nsleep 7\nexec "
+        + "\n  sleep 7\nfi\nexec "
         + shlex.quote(shutil.which("curl"))
         + ' "$@"\n'
     )
     wrapper.chmod(0o700)
     with patch.dict(os.environ, PATH=str(tools) + ":" + os.environ["PATH"]):
         old = p.start("runtime")
+    # The handlers take longer to come up than a step may stand still here.
+    first = p.rpc("submit", input={"title": "file-parity"}, request_key="first")
+    p.wait(first["request_id"], "completed")
+    armed.touch()
     rid = p.rpc("submit", input={"title": "file-parity"}, request_key="stall")[
         "request_id"
     ]
