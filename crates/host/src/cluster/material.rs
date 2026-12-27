@@ -453,7 +453,7 @@ pub(super) fn perform(
 }
 
 /// Each batch discloses another set of crops and may take minutes: check the authority again,
-/// and journal the paid request.
+/// journal the paid request, and count the finished batches as progress of the step.
 fn before_batch(
     c: &Cluster,
     t: &mut Tx,
@@ -465,6 +465,7 @@ fn before_batch(
     live(t, r)?;
     admission::recheck(c, r, t.now)?;
     let limit = timeout.as_millis() as u64 + 5000;
+    coordination::advanced(c, t, r, limit)?;
     let auth = t.get("meta", AUTH)?;
     checked(
         auth["revision"] == binding["revision_id"] && auth["policy"]["enabled"] == true,

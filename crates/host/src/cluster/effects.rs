@@ -2,9 +2,12 @@
 //! the commit of the worker that holds the request.
 use super::*;
 
-fn entity(t: &mut Tx, r: &Value, e: &Value) -> Outcome<Value> {
+fn entity(c: &Cluster, t: &mut Tx, r: &Value, e: &Value) -> Outcome<Value> {
     let rule = &r["contract"]["operations"][text(e, "operation")?];
-    let key = text(e, "key")?;
+    let key = e["key"]
+        .as_str()
+        .filter(|k| !k.trim().is_empty() && k.chars().count() <= 128)
+        .ok_or("invalid_params")?;
     let ty = text(&rule["fixed"], "type_ref")?;
     let scope = hash(&(&r["service"], ty, key));
     let old = t.get("entity", &scope)?;
@@ -12,11 +15,16 @@ fn entity(t: &mut Tx, r: &Value, e: &Value) -> Outcome<Value> {
     match text(rule, "effect")? {
         "state_get" => Ok(json!({"key":key,"revision":revision,"data":old["data"]})),
         "state_put" => {
-            if e["expected_revision"] != revision {
+            let expected = e["expected_revision"].as_u64().ok_or("invalid_params")?;
+            checked(e["data"].is_object(), "invalid_data")?;
+            c.bundle(text(r, "digest")?)
+                .ok_or("missing_package")?
+                .validate_state(ty, &e["data"])
+                .map_err(|error| error.code)?;
+            if expected != revision {
                 checked(e["on_conflict"] == "receipt", "revision_conflict")?;
                 return Ok(json!({"key":key,"conflict":true}));
             }
-            checked(e["data"].is_object(), "invalid_data")?;
             let revision = revision.checked_add(1).ok_or("revision_exhausted")?;
             t.put(
                 "entity",
@@ -63,7 +71,7 @@ pub(super) fn advance(
                     Ok(Next::Suspended("agent.required", None))
                 }
                 Op::Business => {
-                    row["receipt"] = entity(t, row, effect).map_err(coded)?;
+                    row["receipt"] = entity(c, t, row, effect).map_err(coded)?;
                     Ok(Next::Progress)
                 }
                 Op::Transaction => transaction_effect(c, t, row, effect)

@@ -559,6 +559,20 @@ impl ServiceBundle {
             .as_ref()
             .is_some_and(|r| !r.entry.ends_with(".wasm"))
     }
+    /// Checks data a service wants to keep under one of the package's entity types.
+    pub fn validate_state(&self, type_ref: &str, data: &Value) -> Result<()> {
+        let entity = self
+            .package
+            .entity_types
+            .get(type_ref)
+            .ok_or_else(|| err("not_found", "活动包未声明此领域对象类型"))?;
+        validate_exchange(Some(&entity.schema), data)?;
+        devdesk_core::index_entries(&entity.indexes, data)?;
+        if entity.relations.values().any(|link| link.min_items > 0) {
+            return Err(err("domain_contract", "服务状态不能满足对象声明的必需关系"));
+        }
+        Ok(())
+    }
     pub fn advance(&self, request: &Value) -> Result<Value> {
         if request["digest"] != self.package.digest || request["contract"] != self.contract {
             return Err(invalid("请求与冻结服务不符"));

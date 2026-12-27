@@ -12,7 +12,7 @@ fn asks(r: &Value) -> bool {
 }
 
 /// Whether anyone is being waited for in this request or below it.
-fn waits(tx: &Tx<'_>, r: &Value) -> Result<bool> {
+pub(super) fn waits(tx: &Tx<'_>, r: &Value) -> Result<bool> {
     if asks(r) {
         return Ok(true);
     }

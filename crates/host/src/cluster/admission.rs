@@ -233,7 +233,7 @@ pub(super) fn run_external(
     let key = &plan.command_id;
     let current = |t: &mut Tx| -> Outcome<Value> {
         let live = t.get("request", text(r, "id")?)?;
-        kernel::decision::revalidate(r, &live, &plan, effect, t.now).map_err(|_| "stale")?;
+        kernel::decision::revalidate(r, &live, &plan, effect, t.now, false).map_err(|_| "stale")?;
         Ok(live)
     };
     let previous = c.db.write(|t| {

@@ -675,7 +675,8 @@ fn advance(port: &Local<'_>, db: &mut Ledger, r: &Value) -> Result<()> {
     if external && known.is_none() {
         db.write(|tx|{
             let live=tx.load(id)?;
-            let stale=kernel::decision::revalidate(&bound,&live,&plan,effect,now()).is_err() || port.active(tx,&live).is_err();
+            let waiting=deadline::waits(tx,&live)?;
+            let stale=kernel::decision::revalidate(&bound,&live,&plan,effect,now(),waiting).is_err() || port.active(tx,&live).is_err();
             let fact=json!({"request":id,"effect":hash(effect),"receipt":receipt,"business":business,"output":output,
                 "changed":changed,"stale":stale,"basis":kernel::decision::basis(&bound,&plan,effect),
                 "revision":bound["revision"],"at":now()});
@@ -695,7 +696,8 @@ fn advance(port: &Local<'_>, db: &mut Ledger, r: &Value) -> Result<()> {
             return keep_started(tx, &mut current, project, &changed, &receipt);
         }
         if external {
-            kernel::decision::revalidate(&bound, &current, &plan, effect, now())?;
+            let waiting = deadline::waits(tx, &current)?;
+            kernel::decision::revalidate(&bound, &current, &plan, effect, now(), waiting)?;
         }
         port.active(tx, &current)?;
         if kind == "material" && effect["operation"] == "recognize" && receipt["usage"].is_object()

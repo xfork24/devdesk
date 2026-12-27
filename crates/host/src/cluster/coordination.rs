@@ -237,6 +237,16 @@ pub(super) fn stall(cfg: &Value, r: &Value) -> u64 {
         .unwrap_or(if key == "stall_ms" { 300000 } else { 1800000 })
         .clamp(100, 86400000)
 }
+/// A running step got further. What comes next may take `limit`, its own time limit, even where
+/// that is longer than a silent step may take.
+pub(super) fn advanced(c: &Cluster, t: &mut Tx, r: &Value, limit: u64) -> Outcome<()> {
+    let id = text(r, "id")?;
+    let mut live = t.get("request", id)?;
+    live["progress_at"] = json!(t.now);
+    live["progress_deadline"] = json!(t.now + stall(&c.cfg, &live).max(limit));
+    let due = live["until"].as_u64();
+    t.put("request", id, &live, due)
+}
 pub(super) fn progress(c: &Cluster, t: &mut Tx) -> Outcome<Value> {
     let threshold = c.cfg["stall_ms"]
         .as_i64()

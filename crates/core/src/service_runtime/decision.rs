@@ -183,12 +183,14 @@ pub fn reverify(fact: &Value, r: &Value, plan: &ServiceStepPlan, e: &Value) -> R
     Ok(())
 }
 /// Whether the owner that started the external work may still commit with its result.
+/// `waiting`: this request, or work it called, waits for a person, whose time never counts.
 pub fn revalidate(
     original: &Value,
     live: &Value,
     plan: &ServiceStepPlan,
     e: &Value,
     at: u64,
+    waiting: bool,
 ) -> Result<()> {
     let before = stamp(original, plan, e, at);
     let after = stamp(live, plan, e, at);
@@ -200,7 +202,7 @@ pub fn revalidate(
         || live["step"] != plan.identity.ordinal
         || live["progress_deadline"].as_u64().is_some_and(|t| t <= at)
         || (live.get("until").is_some() && live["until"].as_u64().is_none_or(|t| t <= at))
-        || live["deadline"].as_u64().is_some_and(|t| t <= at)
+        || (!waiting && live["deadline"].as_u64().is_some_and(|t| t <= at))
     {
         return Err(err("stale", "返还事实已不属于当前执行权"));
     }
@@ -400,8 +402,8 @@ mod checks {
         let r = row();
         let e = json!({"kind":"material"});
         let plan = prepare(&r, &e).unwrap();
-        revalidate(&r, &r, &plan, &e, 9).unwrap();
-        assert!(revalidate(&r, &r, &plan, &e, 10).is_err());
+        revalidate(&r, &r, &plan, &e, 9, false).unwrap();
+        assert!(revalidate(&r, &r, &plan, &e, 10, false).is_err());
         for key in [
             "node",
             "epoch",
@@ -428,7 +430,7 @@ mod checks {
             let mut live = r.clone();
             live[key] = json!("changed");
             assert_eq!(
-                revalidate(&r, &live, &plan, &e, 9).unwrap_err().code,
+                revalidate(&r, &live, &plan, &e, 9, false).unwrap_err().code,
                 "stale",
                 "{key}"
             );

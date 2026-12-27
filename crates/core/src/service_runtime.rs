@@ -198,6 +198,22 @@ pub fn question(contract: &Value, mode: &Value, effect: &Value) -> Result<Value>
     Ok(effect)
 }
 
+/// Who asked and when, for a service that keeps state across requests. Frozen on admission from
+/// the authenticated owner, never taken from the input: a replay or an upgrade must not change
+/// what the handler reads. The raw identity stays with the host.
+pub fn requester_context(r: &Value, scope: &str) -> Option<Value> {
+    let operations = r["contract"]["operations"].as_object()?;
+    operations
+        .values()
+        .any(|op| matches!(op["effect"].as_str(), Some("state_get" | "state_put")))
+        .then(|| {
+            json!({
+                "requester_id": hash(&("service-requester", scope, &r["owner"])),
+                "created_at": r["created_at"]
+            })
+        })
+}
+
 pub fn input(r: &Value, ticket: &Value) -> Result<Value> {
     let id = r["id"].as_str().ok_or_else(invalid)?;
     let input_files = r["files"]

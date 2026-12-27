@@ -33,6 +33,7 @@ SCRIPTS = {
     'failures': ('commit', ['runtime_failures.py'], False),
     'continuity': ('commit', ['runtime_continuity.py'], False),
     'backlog': ('commit', ['runtime_backlog.py'], False),
+    'semantics': ('commit', ['runtime_semantics.py'], False),
     'saga-full': ('nightly', ['runtime_saga.py'], False),
     'saga-promotion-v1': ('nightly', ['runtime_saga_promotion.py', '--layout', '1'], False),
     'saga-promotion-v2': ('nightly', ['runtime_saga_promotion.py', '--layout', '2'], False),

@@ -1,4 +1,5 @@
 use super::*;
+use devdesk_core::service_runtime as kernel;
 
 pub(super) fn file(reference: Value, kind: &str) -> Result<Value> {
     Ok(json!({"file_id":text(&reference,"material_id")?,"kind":kind,"reference":reference}))
@@ -126,7 +127,7 @@ pub(super) fn submit(
         "deadline":now()+7*86400*1000,"revision":0,"step":0,"interaction_mode":mode,"input":p["input"],"files":files,"decisions":[],"effects":[],"jobs":[],"workflows":[]});
     // Freeze the context on admission. Replaying an older request must not
     // change its worker input (including a pending effect's digest).
-    if let Some(context) = stateful_context(&r) {
+    if let Some(context) = kernel::requester_context(&r, text(&r, "scope")?) {
         r["worker_context"] = context;
     }
     if !devdesk_core::service_runtime::capability::declaration(def).is_null() {
@@ -146,36 +147,22 @@ pub(super) fn submit(
     Ok(receipt)
 }
 
-fn stateful_context(r: &Value) -> Option<Value> {
-    let operations = r["contract"]["operations"].as_object()?;
-    operations
-        .values()
-        .any(|op| matches!(op["effect"].as_str(), Some("state_get" | "state_put")))
-        .then(|| {
-            // The authenticated owner already includes the service scope,
-            // source, subject and organization. Never forward its raw identity.
-            json!({
-                "requester_id": hash(&("service-requester", &r["scope"], &r["owner"])),
-                "created_at": r["created_at"]
-            })
-        })
-}
-
 #[test]
-fn stateful_context_binds_owner_and_submission_time_only() {
+fn a_requester_context_binds_owner_and_submission_time_only() {
+    let context = |r: &Value| kernel::requester_context(r, r["scope"].as_str().unwrap());
     let mut request = json!({
         "scope":"a", "owner":"user1", "created_at":42,
         "input":{"requester_id":"forged", "created_at":99}
     });
-    assert_eq!(stateful_context(&request), None);
+    assert_eq!(context(&request), None);
     request["contract"] = json!({"operations":{"read":{"effect":"state_get"}}});
-    let original = stateful_context(&request).unwrap();
+    let original = context(&request).unwrap();
     assert_eq!(original["created_at"], 42);
     assert_eq!(original.as_object().unwrap().len(), 2);
     assert_eq!(original["requester_id"].as_str().unwrap().len(), 64);
     request["created_at"] = json!(43);
     request["input"] = Value::Null;
-    let identity = |r: &Value| stateful_context(r).unwrap()["requester_id"].clone();
+    let identity = |r: &Value| context(r).unwrap()["requester_id"].clone();
     assert_eq!(identity(&request), original["requester_id"]);
     request["scope"] = json!("b");
     assert_ne!(identity(&request), original["requester_id"]);

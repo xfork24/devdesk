@@ -82,6 +82,10 @@ impl Cluster {
             files.push(f)
         }
         let mut r = json!({"manifest":manifest,"release_id":manifest["release_id"],"release_revision":manifest["release_revision"],"id":request,"owner":owner,"status":"queued","service":p["service"],"version":p["version"],"project_id":p["project_id"],"digest":digest,"contract":contract,"input":p["input"],"files":files,"created_at":t.now,"interaction_mode":mode,"step":0,"epoch":0});
+        let scope = hash(&(text(&self.cfg, "namespace")?, text(&self.cfg, "tenant")?));
+        if let Some(context) = kernel::requester_context(&r, &scope) {
+            r["worker_context"] = context;
+        }
         if !transactional {
             let bundle = self.bundle(digest).ok_or("missing_package")?;
             let inventory = admission::validate(&self.cfg, &bundle, t.now)?;
