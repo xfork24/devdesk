@@ -1,6 +1,6 @@
 # 领域服务运行时执行评估与加固计划
 
-**2026-12-27 · 待实施，本文未改动任何代码。** 评估对象为 `codex/domain-service-runtime@1dba530fe`，范围是[原计划](PLAN.md) R0–R7 与[增强计划](../domain-service-runtime-enhancement/PLAN.md) E0–E5。加固后的正式验收见[端到端验收方案](E2E-ACCEPTANCE.md)。
+**2026-12-27 · 实施中，已勾选的任务附提交与适用条件。** 第一、二节是实施前的评估，对象为 `codex/domain-service-runtime@1dba530fe`，范围是[原计划](PLAN.md) R0–R7 与[增强计划](../domain-service-runtime-enhancement/PLAN.md) E0–E5。加固后的正式验收见[端到端验收方案](E2E-ACCEPTANCE.md)。
 
 | 阅读目的 | 入口 |
 |---|---|
@@ -71,11 +71,19 @@
 
 ### M0　恢复合入门禁
 
-- [ ] M0.1　**统一公开事件枚举。** [service-api.schema.json](../../../schemas/service-api.schema.json) 已有 12 个 `saga.*`，开发账本的 [`EVENT_TYPES`](../../../crates/host/src/services/store.rs) 没有。集群另有约 30 种事件未进入 schema，如 `request.blocked`、`request.migrated`、`effect.deferred`。把枚举收到 core 一处，两端引用，每种事件明确标为公开或内部，Feed 与 Webhook 只发公开事件。*验收：失败的现有测试通过。新增集群侧同款测试，记录未登记事件时失败。*
-- [ ] M0.2　**修复 clippy** 并跑完整个工作区，确认没有被首个错误遮住的问题。*验收：`rust.yml` 列出的命令全部通过。*
+- [x] M0.1　**统一公开事件枚举。** [service-api.schema.json](../../../schemas/service-api.schema.json) 已有 12 个 `saga.*`，开发账本的 [`EVENT_TYPES`](../../../crates/host/src/services/store.rs) 没有。集群另有约 30 种事件未进入 schema，如 `request.blocked`、`request.migrated`、`effect.deferred`。把枚举收到 core 一处，两端引用，每种事件明确标为公开或内部，Feed 与 Webhook 只发公开事件。*验收：失败的现有测试通过。新增集群侧同款测试，记录未登记事件时失败。*
+
+  已完成 `cedce3db2`。对外事件与账本内部事件分成两份枚举，SSE、Feed 与 Webhook 把内部事件折叠为 `request.progress`，修订号保持连续。`service.events` 返回原始类型。
+- [x] M0.2　**修复 clippy** 并跑完整个工作区，确认没有被首个错误遮住的问题。*验收：`rust.yml` 列出的命令全部通过。*
+
+  已完成 `cedce3db2`、`0925145e4`。除评估列出的两处，还有第二处 clippy、24 个集群 RPC 未登记、模板固定 SDK 归档过期。全部命令在 macOS 本地通过，GitHub Actions 未实跑。
 - [ ] M0.3　**合并 `main`（按维护者决定暂缓，不阻塞后续批次）。** 对上文双方都改过的文件逐个复核语义。*验收：合并后重跑两侧相关测试，记录复核结论。*
-- [ ] M0.4　**运行时套件进 CI。** 每次提交运行单机能完成的 A、B、E、J、N、P、R、S、T 和 Saga 核心场景，夜间运行 HA、WAL、K、L、目录和存储。存储层补真实 PostgreSQL 集成测试。依赖付费模型、点检包或旧二进制的套件单独列为手工项。*验收：故意破坏一条围栏规则，CI 变红。*
-- [ ] M0.5　**补齐发布制品。** [package.sh:176](../../../scripts/release/package.sh) 漏拷 `transactions.mjs` 与两个类型文件，SDK 的 `./transactions` 入口不可用。Host 包没有 `sql/runtime`、`scripts/domain` 和部署单元。*验收：从发布包安装 SDK 能导入 `./transactions`，只用发布包能建库并启动三个角色。*
+- [x] M0.4　**运行时套件进 CI。** 每次提交运行单机能完成的 A、B、E、J、N、P、R、S、T 和 Saga 核心场景，夜间运行 HA、WAL、K、L、目录和存储。存储层补真实 PostgreSQL 集成测试。依赖付费模型、点检包或旧二进制的套件单独列为手工项。*验收：故意破坏一条围栏规则，CI 变红。*
+
+  已完成 `3ec2d7e09`，入口为 [runtime-suites.py](../../../scripts/check/runtime-suites.py) 与 [runtime.yml](../../../.github/workflows/runtime.yml)。每次提交组与夜间组各 13 套在本机通过，`runtime.yml` 尚未在 GitHub 上运行。机器过载时夜间套件会因 M1.7、M2.3 所列的短时限失败，空闲时通过。去掉写事务的代次条件后，`store` 套件失败。
+- [x] M0.5　**补齐发布制品。** [package.sh:176](../../../scripts/release/package.sh) 漏拷 `transactions.mjs` 与两个类型文件，SDK 的 `./transactions` 入口不可用。Host 包没有 `sql/runtime`、`scripts/domain` 和部署单元。*验收：从发布包安装 SDK 能导入 `./transactions`，只用发布包能建库并启动三个角色。*
+
+  已完成 `0925145e4`，由 [runtime_package.py](../../../tests/entrypoints/runtime_package.py) 在 macOS arm64 发布包上验证，含一单 Saga。部署单元引用的文件齐全，单元能否在 Linux 运行归 M4.2。
 
 ### M1　失败处理与请求连续性
 
