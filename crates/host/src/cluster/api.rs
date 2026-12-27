@@ -590,7 +590,7 @@ impl Cluster {
                 },
                 "service.archive" if role=="admin"=>{
                     let entry=t.get("archive",id)?;
-                    return Ok(if !entry["sha256"].is_string(){json!({"pending":true})}else{entry})
+                    return Ok(if !entry["sha256"].is_string(){json!({"pending":true,"errors":entry["errors"],"code":entry["last_error"]})}else{entry})
                 },
                 "service.download" if owned =>{
                     let file=r["files"].as_array().into_iter().flatten().find(|f|f["kind"]=="final"&&f["file_id"]==p["file_id"]).ok_or("denied")?;
@@ -653,10 +653,10 @@ impl Cluster {
             t.put("command",&key,&json!({"signature":sig,"result":result}),None)?;
             Ok(result)
         })?;
-        if matches!(method, "service.download" | "service.archive")
-            && out["sha256"].is_string()
-            && p["metadata_only"] != true
-        {
+        if method == "service.archive" {
+            return archive::read(self, out, p);
+        }
+        if method == "service.download" && p["metadata_only"] != true {
             out["content_base64"] =
                 json!(STANDARD.encode(self.read_object(text(&out, "sha256")?)?));
         }

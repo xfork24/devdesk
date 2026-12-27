@@ -157,10 +157,19 @@ class Pool(ExitStack):
         return until(poll, 60)
 
     def archive(self, rid):
-        obj = until(
-            lambda: self.rpc("archive", "admin", request_id=rid).get("content_base64")
+        entry = until(
+            lambda: (e := self.rpc("archive", "admin", request_id=rid)).get("sha256")
+            and e
         )
-        data = json.loads(base64.b64decode(obj))
+        parts = [entry]
+        if "segments" in entry:
+            parts = [
+                self.rpc("archive", "admin", request_id=rid, segment=n)
+                for n in range(len(entry["segments"]))
+            ]
+        raw = b"".join(base64.b64decode(part["content_base64"]) for part in parts)
+        assert hashlib.sha256(raw).hexdigest() == entry["sha256"], entry
+        data = json.loads(raw)
         assert data["request_id"] == rid
         assert data["events"][-1]["status"] == "completed"
         return data

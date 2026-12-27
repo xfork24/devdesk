@@ -121,7 +121,10 @@ fn deliver(peer: &Cluster, t: &mut Tx, job: &Value) -> Outcome<Value> {
         r["status"] = json!("cancelled");
         peer.save(t, &mut r, "request.cancelled", None)?;
     }
-    Ok(json!({"request_id":rid,"status":r["status"],"result":r["result"],"revision":r["revision"]}))
+    Ok(
+        json!({"request_id":rid,"status":r["status"],"result":r["result"],
+        "error":r["error"],"revision":r["revision"]}),
+    )
 }
 pub(super) fn stopping(t: &mut Tx, r: &mut Value) -> Outcome<()> {
     if let Some(k) = r["delegating"].as_str() {
@@ -133,28 +136,63 @@ pub(super) fn stopping(t: &mut Tx, r: &mut Value) -> Outcome<()> {
     }
     Ok(())
 }
-fn poll(c: &Cluster) -> Outcome<bool> {
-    let Some(job) = c.db.write(|t| {
-        let Some(mut job) = t.ready("delegation")?.into_iter().next() else {
-            return Ok(None);
-        };
-        let mut parent = t.get("request", text(&job, "parent")?)?;
-        checked(
-            parent["delegating"] == job["key"] && job["settled"].is_null(),
-            "stale_parent",
-        )?;
-        if job["stop"] != true
-            && let Err(reason) = admission::recheck(c, &parent, t.now)
-        {
-            parent["status"] = json!("cancelling");
-            parent["error"] = json!({"code":reason});
-            c.save(t, &mut parent, "delegation.withdrawn", None)?;
-            job = t.get("delegation", text(&job, "key")?)?;
-            checked(job["stop"] == true, "missing_stop")?;
-        }
-        Ok(Some(job))
-    })?
-    else {
+/// The job as it may be sent now, or `None` when it changed meanwhile. A parent that lost its
+/// permission asks its child to stop.
+fn sendable(c: &Cluster, t: &mut Tx, job: &Value) -> Outcome<Option<Value>> {
+    let key = text(job, "key")?;
+    if t.get("delegation", key)? != *job {
+        return Ok(None);
+    }
+    let mut parent = t.get("request", text(job, "parent")?)?;
+    checked(
+        parent["delegating"] == job["key"] && job["settled"].is_null(),
+        "stale_parent",
+    )?;
+    if job["stop"] != true
+        && let Err(reason) = admission::recheck(c, &parent, t.now)
+    {
+        parent["status"] = json!("cancelling");
+        parent["error"] = json!({"code":reason});
+        c.save(t, &mut parent, "delegation.withdrawn", None)?;
+        let stopped = t.get("delegation", key)?;
+        checked(stopped["stop"] == true, "missing_stop")?;
+        return Ok(Some(stopped));
+    }
+    Ok(Some(job.clone()))
+}
+
+/// Hands the end of the child to its parent.
+fn settle(c: &Cluster, t: &mut Tx, job: &Value, done: &Value) -> Outcome<()> {
+    let k = text(job, "key")?;
+    let mut parent = t.get("request", text(job, "parent")?)?;
+    checked(parent["delegating"] == k, "stale_parent")?;
+    let mut ack = job.clone();
+    ack["settled"] = done.clone();
+    ack["responsibility"] = parent["id"].clone();
+    t.put("delegation", k, &ack, None)?;
+    kernel::failure::resolved(&mut parent);
+    parent["delegating"] = Value::Null;
+    parent["delegations"][k] = json!({"child":done["request_id"],"revision":done["revision"],
+        "effects":[],"owner":parent["id"],"receipt":hash(done)});
+    if job["stop"] == true {
+        parent["status"] = json!("cancelled");
+        return c.save(t, &mut parent, "request.cancelled", None);
+    }
+    if done["status"] != "completed" {
+        parent["status"] = json!("failed");
+        parent["error"] = json!({"code":"delegate_not_completed","service":job["service"],
+            "status":done["status"],"cause":done["error"],"message":"委托的服务没有完成本请求"});
+        return c.save(t, &mut parent, "request.failed", None);
+    }
+    parent["receipt"] = json!({"status":"completed","call_key":job["call_key"],"call_revision":1,
+        "result":done["result"]});
+    parent["status"] = json!("queued");
+    c.save(t, &mut parent, "delegation.accepted", Some(t.now))
+}
+
+/// Returns whether the parent may go on.
+fn advance(c: &Cluster, job: &Value) -> Outcome<bool> {
+    let Some(job) = c.db.write(|t| sendable(c, t, job))? else {
         return Ok(false);
     };
     let k = text(&job, "key")?;
@@ -164,39 +202,55 @@ fn poll(c: &Cluster) -> Outcome<bool> {
         hash(&c.cfg["dependencies"][name]) == job["grant"],
         "delegation_changed",
     )?;
-    let result = peer.db.write(|t| deliver(peer, t, &job));
-    c.db.write(|t|{
-        if t.get("delegation",k)?!=job {return Ok(true)}
-        let mut parent=t.get("request",text(&job,"parent")?)?;
-        checked(parent["delegating"]==k,"stale_parent")?;
-        let done=match result{
-            Ok(ref result) if terminal(result)=>result,
-            ref attempt=>{
-                let mut retry=job.clone();
-                let errors=if attempt.is_err(){job["errors"].as_u64().unwrap_or(0).saturating_add(1)}else{0};
-                retry["errors"]=json!(errors);
-                t.put("delegation",k,&retry,Some(t.now+350*(1<<errors.min(6))))?;
-                return Ok(false)
-            }
-        };
-        let mut ack=job.clone();
-        ack["settled"]=done.clone();
-        ack["responsibility"]=parent["id"].clone();
-        t.put("delegation",k,&ack,None)?;
-        parent["delegating"]=Value::Null;
-        parent["delegations"][k]=json!({"child":done["request_id"],"revision":done["revision"],
-            "effects":[],"owner":parent["id"],"receipt":hash(done)});
-        if job["stop"]==true || done["status"]!="completed" {
-            let (status,event)=if job["stop"]==true {("cancelled","request.cancelled")}else{("failed","request.failed")};
-            parent["status"]=json!(status);
-            c.save(t,&mut parent,event,None)?;
-        }else{
-            parent["receipt"]=json!({"status":"completed","call_key":job["call_key"],"call_revision":1,"result":done["result"]});
-            parent["status"]=json!("queued");
-            c.save(t,&mut parent,"delegation.accepted",Some(t.now))?;
+    let answer = peer.db.write(|t| deliver(peer, t, &job))?;
+    c.db.write(|t| {
+        if t.get("delegation", k)? != job {
+            return Ok(true);
         }
-        Ok(true)
+        if terminal(&answer) {
+            settle(c, t, &job, &answer)?;
+            return Ok(true);
+        }
+        let mut waiting = job.clone();
+        if let Some(row) = waiting.as_object_mut()
+            && row.remove("errors").is_some()
+        {
+            row.remove("last_error");
+            let mut parent = t.get("request", text(&job, "parent")?)?;
+            kernel::failure::resolved(&mut parent);
+            c.save(t, &mut parent, "child.progress", None)?;
+        }
+        t.put("delegation", k, &waiting, Some(t.now + 350))?;
+        Ok(false)
     })
+}
+
+/// The job keeps its reason and its parent shows it. Nothing else waits for it.
+fn postpone(c: &Cluster, t: &mut Tx, job: &Value, code: &str) -> Outcome<()> {
+    if !coordination::postpone(t, "delegation", text(job, "key")?, code, 350, 22_400)? {
+        return Ok(());
+    }
+    let mut parent = t.get("request", text(job, "parent")?)?;
+    if parent["delegating"] != job["key"] {
+        return Ok(());
+    }
+    parent["last_step_error"] = json!({"code":code,"step":parent["step"],"retryable":true,
+        "service":job["service"],"message":"委托给其他服务的工作暂时没有送达，稍后自动重试"});
+    c.save(t, &mut parent, "effect.deferred", None)
+}
+
+fn poll(c: &Cluster) -> Outcome<bool> {
+    let mut moved = false;
+    for job in c.db.write(|t| t.ready("delegation"))? {
+        match advance(c, &job) {
+            Ok(done) => moved |= done,
+            Err(code) => {
+                eprintln!("delegation {}: {code}", job["key"]);
+                c.db.write(|t| postpone(c, t, &job, &code))?;
+            }
+        }
+    }
+    Ok(moved)
 }
 pub(super) fn start(c: Arc<Cluster>) {
     if c.peers.is_empty() {

@@ -417,8 +417,9 @@ impl<'a> Tx<'a> {
             .map_err(error)?;
         Ok(event)
     }
+    /// With their checkpoints events are large, so a full page holds few.
     pub fn history(&mut self, id: &str, after: i64, full: bool) -> Outcome<Vec<Value>> {
-        self.db.query("SELECT event,CASE WHEN $4 THEN checkpoint ELSE NULL END FROM runtime_events WHERE scope=$1 AND request_id=$2 AND revision>$3 ORDER BY revision LIMIT 256",&[&self.scope,&id,&after,&full]).map_err(error)?
+        self.db.query("SELECT event,CASE WHEN $4 THEN checkpoint ELSE NULL END FROM runtime_events WHERE scope=$1 AND request_id=$2 AND revision>$3 ORDER BY revision LIMIT CASE WHEN $4 THEN 16 ELSE 256 END",&[&self.scope,&id,&after,&full]).map_err(error)?
             .into_iter().map(|r| {let mut v:Value=r.get(0);if full{v["checkpoint"]=r.get(1)} Ok(v)}).collect()
     }
     /// Scan by committed scope cursor, including invisible entries in the

@@ -101,6 +101,21 @@ impl Tx<'_> {
             AND ($3::text[] IS NULL OR r.body->>'release_id'=ANY($3))
             ORDER BY r.due,r.key LIMIT 1",&[&self.scope,&(self.now as i64),&releases,&node,&host,&window]).map_err(error)?.map(|row|row.get(0)))
     }
+    /// Background work that keeps failing, worst first.
+    pub fn failing_jobs(&mut self) -> Outcome<Value> {
+        self.db
+            .query_one(
+                "SELECT coalesce(jsonb_agg(job),'[]') FROM (SELECT jsonb_build_object(
+                 'kind',kind,'key',key,'request_id',coalesce(body->'parent',body->'id'),
+                 'errors',body->'errors','code',body->'last_error','retry_at',due) job
+                 FROM runtime_record WHERE scope=$1 AND kind IN ('archive','delegation')
+                 AND due IS NOT NULL AND (body->>'errors')::int>0
+                 ORDER BY (body->>'errors')::int DESC,key LIMIT 32) jobs",
+                &[&self.scope],
+            )
+            .map_err(error)
+            .map(|r| r.get(0))
+    }
     pub fn stale_progress(&mut self, threshold: i64) -> Outcome<Value> {
         self.db.query_one("SELECT jsonb_build_object('stalled',count(*) FILTER (WHERE body->>'status'='running'
            AND (body->>'until')::bigint>$2 AND coalesce((body->>'progress_deadline')::bigint,(body->>'progress_at')::bigint+$3::bigint)<=$2),
@@ -112,6 +127,7 @@ impl Tx<'_> {
              greatest((body->>'deferrals')::bigint,(body->>'step_errors')::bigint)>2),
            'compensation_failed',count(*) FILTER (WHERE body->>'status'='cancelling' AND body->>'saga_blocker' IS NOT NULL),
            'delegation_errors',(SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind='delegation' AND (body->>'errors')::int>2 AND due IS NOT NULL),
+           'archive_errors',(SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind='archive' AND (body->>'errors')::int>2 AND due IS NOT NULL),
            'missing_replicas',(SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind='object_degraded' AND body->>'missing'='true'),
            'oldest_transaction_ms',coalesce(max($2-(body->>'progress_at')::bigint)
              FILTER (WHERE body->>'status' IN ('cancelling','blocked') AND body->>'has_transactions'='true'),0),

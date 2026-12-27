@@ -23,7 +23,10 @@ def inventory(scope, psql):
                    WHERE scope=a.scope AND kind='object' AND body->>'state'='pinned'),
         'required',(SELECT coalesce(jsonb_agg(DISTINCT digest ORDER BY digest),'[]') FROM (
              SELECT body->>'sha256' digest FROM runtime_record
-               WHERE scope=a.scope AND kind='archive' AND body?'sha256'
+               WHERE scope=a.scope AND kind='archive' AND body?'sha256' AND NOT body?'segments'
+             UNION ALL SELECT part->>'sha256' FROM runtime_record r,
+               LATERAL jsonb_array_elements(r.body->'segments') part
+               WHERE r.scope=a.scope AND r.kind='archive'
              UNION ALL SELECT body#>>'{{reference,sha256}}' FROM runtime_record
                WHERE scope=a.scope AND kind='upload'
              UNION ALL SELECT f#>>'{{reference,sha256}}' FROM runtime_record r,

@@ -134,7 +134,8 @@ handlers["intake-register.register"]=({input,state,receipt})=>{
 """)
 
 
-def delegate(stack, root, cfg, args, mode, secondary):
+def peers(stack, root, cfg, args, mode, secondary):
+    """A deployment that calls another one. Only the control of the child runs yet."""
     parent = create(stack, root, cfg, args, mode + "parent")
     child = create(stack, root, secondary, args, mode + "child")
     child.scope["service"] = child.cfg["service"] = "peer-register.register"
@@ -183,6 +184,11 @@ def delegate(stack, root, cfg, args, mode, secondary):
         },
         delegate_files={child.cfg["service"]: peer_path},
     )
+    return parent, child
+
+
+def delegate(stack, root, cfg, args, mode, secondary):
+    parent, child = peers(stack, root, cfg, args, mode, secondary)
     withdrawals = root / (mode + "-withdraw.json")
     private(withdrawals, {"version": 1})
     parent.cfg["withdrawals_file"] = str(withdrawals)

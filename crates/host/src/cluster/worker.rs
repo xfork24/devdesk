@@ -42,10 +42,10 @@ pub(super) fn claim(c: &Cluster) -> Outcome<Option<Value>> {
         let Some(mut r) = coordination::take(c, t, prepared.as_deref())? else {
             return Ok(None);
         };
-        checked(
-            !terminal(&r) && c.bundle(text(&r, "digest")?).is_some(),
-            "missing_package",
-        )?;
+        if c.bundle(text(&r, "digest")?).is_none() {
+            without_package(c, t, &mut r)?;
+            return Ok(None);
+        }
         if c.cfg["managed_release"] == true
             && !release::eligible(&registry, &c.node, text(&r, "id")?, t.now)
         {
@@ -93,6 +93,18 @@ pub(super) fn claim(c: &Cluster) -> Outcome<Option<Value>> {
     let lost = claimed.as_ref().is_err_and(|code| unanswered(code));
     c.unsure.store(lost, Ordering::Relaxed);
     claimed
+}
+/// Another Runtime may hold the package. The request steps back with its reason, so that the
+/// requests behind it go on.
+fn without_package(c: &Cluster, t: &mut Tx, r: &mut Value) -> Outcome<()> {
+    let prior = r["deferrals"].as_u64().unwrap_or(0);
+    let mut reason = kernel::failure::describe(&coded("missing_package"), &r["step"], false);
+    reason["retryable"] = json!(true);
+    r["last_step_error"] = reason;
+    r["deferrals"] = json!(prior.saturating_add(1));
+    r["status"] = json!("queued");
+    let due = t.now + (1_000 << prior.min(6)).min(60_000);
+    c.save(t, r, "effect.deferred", Some(due))
 }
 fn park_disputed(c: &Cluster, t: &mut Tx, r: &mut Value) -> Outcome<bool> {
     match binding::forward(t, r) {

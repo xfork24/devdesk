@@ -5,6 +5,7 @@ mod admission;
 mod agent;
 mod agent_provider;
 mod api;
+mod archive;
 mod binding;
 mod coordination;
 mod delegation;
@@ -397,57 +398,6 @@ impl Cluster {
         }
         Ok(())
     }
-    fn archive(&self) -> Outcome<()> {
-        let next = self
-            .db
-            .write(|t| Ok(t.ready("archive")?.into_iter().next()))?;
-        let Some(job) = next else { return Ok(()) };
-        let key = text(&job, "id")?;
-        let mut events = vec![];
-        // Legacy queued jobs have no explicit upper bound. Their first
-        // terminal event is still authoritative.
-        let through = job["through"].as_u64();
-        loop {
-            let page = self
-                .db
-                .write(|t| t.history(key, events.len() as i64, true))?;
-            let n = page.len();
-            for event in page {
-                let done =
-                    through.map_or_else(|| terminal(&event), |limit| event["revision"] == limit);
-                events.push(event);
-                if done {
-                    break;
-                }
-            }
-            if events.last().is_some_and(terminal) || n < 256 {
-                break;
-            }
-        }
-        let revision = events.len() as u64;
-        let bytes = serde_json::to_vec(&json!({"request_id":key,"events":events}))
-            .map_err(|_| "archive_error")?;
-        let stage = self.stage(&bytes)?;
-        let digest = &stage.digest;
-        self.db.write(|t| {
-            let current = t.get("request", key)?;
-            checked(
-                terminal(&current)
-                    && current["revision"].as_u64().is_some_and(|v| v >= revision)
-                    && events.last().is_some_and(terminal)
-                    && through.is_none_or(|limit| revision == limit)
-                    && t.get("archive", key)? == job,
-                "archive_changed",
-            )?;
-            stage.pin(t)?;
-            t.put(
-                "archive",
-                key,
-                &json!({"id":key,"sha256":digest,"revision":revision}),
-                None,
-            )
-        })
-    }
 }
 
 pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
@@ -528,7 +478,7 @@ fn start_background(c: Arc<Cluster>) -> Outcome<()> {
     let a = c.clone();
     std::thread::spawn(move || {
         while !lease::leaving() {
-            if let Err(e) = a.archive() {
+            if let Err(e) = archive::poll(&a) {
                 eprintln!("archive: {e}")
             }
             std::thread::sleep(Duration::from_millis(300));

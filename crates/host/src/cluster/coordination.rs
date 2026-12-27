@@ -204,6 +204,28 @@ pub(super) fn take(c: &Cluster, t: &mut Tx, prepared: Option<&[String]>) -> Outc
     t.put("idle", &c.node, &json!({"host":host,"until":until}), None)?;
     Ok(r)
 }
+/// A background job that failed keeps its reason and waits longer each time, so that the jobs
+/// behind it go on. Returns whether the reason is new.
+pub(super) fn postpone(
+    t: &mut Tx,
+    kind: &str,
+    key: &str,
+    code: &str,
+    first: u64,
+    cap: u64,
+) -> Outcome<bool> {
+    let mut job = t.get(kind, key)?;
+    if job["settled"].is_object() || job["sha256"].is_string() {
+        return Ok(false);
+    }
+    let errors = job["errors"].as_u64().unwrap_or(0);
+    let known = job["last_error"] == code;
+    job["errors"] = json!(errors.saturating_add(1));
+    job["last_error"] = json!(code);
+    let pause = (first << errors.min(20)).min(cap);
+    t.put(kind, key, &job, Some(t.now + pause))?;
+    Ok(!known)
+}
 pub(super) fn stall(cfg: &Value, r: &Value) -> u64 {
     let key = if r["round"].is_object() {
         "agent_stall_ms"
@@ -222,6 +244,7 @@ pub(super) fn progress(c: &Cluster, t: &mut Tx) -> Outcome<Value> {
         .clamp(100, 86400000);
     let mut health = scheduling::health(t, &c.node)?;
     health["progress"] = t.stale_progress(threshold)?;
+    health["failing_jobs"] = t.failing_jobs()?;
     if health["progress"]["stalled"] != 0 {
         health["alerts"]
             .as_array_mut()
@@ -236,6 +259,7 @@ pub(super) fn progress(c: &Cluster, t: &mut Tx) -> Outcome<Value> {
         // A step that keeps meeting the same obstacle never ends by itself, so somebody is told.
         ("retrying", "step_retrying", 1),
         ("delegation_errors", "peer_unreachable", 1),
+        ("archive_errors", "archive_failing", 1),
         ("missing_replicas", "object_degraded", 1),
         ("compensation_failed", "compensation_failed", 1),
     ] {
