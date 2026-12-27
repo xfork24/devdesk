@@ -72,7 +72,7 @@ jobs:
           - group: saga
             suites: saga-settlement saga-manual saga-contract saga-payment
           - group: saga-targets
-            suites: saga-targets saga-isolation saga-orders
+            suites: saga-targets saga-isolation saga-orders saga-kit
           - group: boundaries
             suites: J N R
           - group: recovery
