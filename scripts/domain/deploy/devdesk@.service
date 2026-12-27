@@ -1,4 +1,4 @@
-# One role of the production cluster: control, runtime or adapter. The drop-ins in
+# One role of the production cluster: control, runtime, adapter or agent. The drop-ins in
 # devdesk@ROLE.service.d hold what only that role needs. See docs/runtime/deployment.md.
 [Unit]
 Description=DevDesk service role %i

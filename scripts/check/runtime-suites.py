@@ -74,6 +74,7 @@ MANUAL = {
     'W': 'Chromium and a built Web Core',
     'runtime_desk.py': 'Chromium and a built Web Core, for the cases approver, operator, decisions and dropped',
     'runtime_tools.py': 'Chromium and a built Web Core, for the case card',
+    'runtime_executor_nodes.py': 'cgroup v2 in Docker, and in DEVDESK_NODE_HOST the Host built for its Linux',
     'runtime_deployment.py': 'root on a Linux that may be thrown away; the deployment job of runtime.yml runs it',
     'runtime_inspection.py': 'inspection package and a local GLM-OCR model',
     'runtime_inspection_providers.py': 'a local GLM-OCR model',
