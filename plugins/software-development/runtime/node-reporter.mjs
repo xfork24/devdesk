@@ -1,8 +1,19 @@
 // Trusted reporter: isolated test diagnostics are data, never classification records.
+import { types } from 'node:util';
+
+const { isDate } = types;
+const { getTime, toISOString } = Date.prototype;
+const functionToString = Function.prototype.toString;
+
 // Error.message/stack/cause are non-enumerable; retain them without invoking getters.
 function diagnostic(value, seen = new WeakSet()) {
   if (value === null || ['string', 'number', 'boolean'].includes(typeof value)) return value;
+  if (typeof value === 'function') return Reflect.apply(functionToString, value, []);
   if (typeof value !== 'object') return String(value);
+  if (isDate(value)) {
+    const time = Reflect.apply(getTime, value, []);
+    return Number.isNaN(time) ? 'Invalid Date' : Reflect.apply(toISOString, value, []);
+  }
   if (seen.has(value)) return '[Circular]';
   seen.add(value);
   const result = Array.isArray(value) ? [] : Object.create(null);
