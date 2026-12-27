@@ -130,6 +130,7 @@ impl Plan {
         }
         text(cfg, "database")?;
         text(cfg, "generation")?;
+        retention::Policy::of(cfg)?;
         stores(cfg, &scope)?;
         let idle = transaction_only || recovery;
         Ok(Self {
@@ -178,6 +179,9 @@ impl Plan {
             material::initialize(t, cfg, control)?;
             scheduling::initialize(t, cfg, control)?;
             coordination::initialize(t, cfg, control)?;
+            if control {
+                retention::initialize(t, cfg)?;
+            }
             if control && cfg["managed_release"] == true {
                 release::distribution::initialize(t, cfg)?;
             }

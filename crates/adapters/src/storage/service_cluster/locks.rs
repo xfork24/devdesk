@@ -15,10 +15,10 @@
 //! | Rank | Record | Held by |
 //! |---|---|---|
 //! | 0 | the gate, then the row of the authority | everybody |
-//! | 10 | `delegate_in`, `upload_session`, `submission`, the turn of a background job | acceptance, uploads, collector, webhooks |
+//! | 10 | `delegate_in`, `upload_session`, `submission`, the turn of a background job | acceptance, uploads, collector, webhooks, retention |
 //! | 20 | a place among the claims, or among the acceptances | claim, acceptance |
-//! | 30 | `request` | claim (skips what is held), step, renewal, answer, adapter, archive, delegation |
-//! | 40 | the ledger. Layout 1: all of it. Layout 2: shared, then the family and the keys that the command names | steps, answers, commands with transactions, and the adapter: permit, answer, and an attempt that never left |
+//! | 30 | `request` | claim (skips what is held), step, renewal, answer, adapter, archive, delegation, retention |
+//! | 40 | the ledger. Layout 1: all of it. Layout 2: shared, then the family and the keys that the command names | steps, answers, commands with transactions, and the adapter: permit, answer, and an attempt that never left. Retention, for a request with a ledger |
 //! | 50 | business identities (`occupy`, `business_attempt`) | the same |
 //! | 60 | `entity`, `saga_lane`, `agent_budget`, OCR quota, `node` | steps, adapter, node report |
 //! | 70 | `object` | reservation and publication of a file |
@@ -32,6 +32,10 @@
 //! the second one with `peek`. A child in another scope of the same database is locked after its
 //! parent, and a child has no children there. Of one rank a transaction takes one record. Only the
 //! collector takes several objects, and there is one collector at a time.
+//!
+//! Retention removes one request in one transaction: its turn, the request, and the ledger if the
+//! request has one. The end of the chain of statements is a row of its own, which only the holder
+//! of the turn and a policy that is declared for the first time lock, both after the turn.
 use super::{Outcome, Tx, Value, error};
 
 pub(super) const PLACES: i32 = 16;

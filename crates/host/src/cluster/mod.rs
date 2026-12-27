@@ -29,6 +29,7 @@ mod node;
 mod object_generation;
 mod release;
 mod resolve;
+mod retention;
 mod rollback;
 mod saga;
 mod scheduling;

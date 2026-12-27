@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import secrets
 import signal
 import subprocess
@@ -9,17 +10,60 @@ import time
 import uuid
 from pathlib import Path
 
+import runtime_retention as retention
 from domain_runtime import ROOT, until
+from runtime_idle import question
 from runtime_pool import stop
 from runtime_registry import OPEN, managed
 from runtime_scenes import main, scene
 from runtime_semantics import stateful
 
-ALL = [1, 2, 3, 4, 5, 6]
+ALL = [1, 2, 3, 4, 5, 6, 7]
 CURRENT = ALL[-1]
 LISTED = ",".join(map(str, ALL))
 VERSIONS = "SELECT string_agg(version::text,',' ORDER BY version) FROM runtime_schema"
 TABLES = "SELECT count(*) FROM pg_class WHERE relname IN ('runtime_layout','runtime_handover')"
+SCRIPTS = ROOT / "sql/runtime"
+
+
+def former(version, name):
+    """A function or a view as an earlier version defined it."""
+    text = (SCRIPTS / f"00{version}.sql").read_text()
+    found = re.search(
+        rf"^CREATE (?:OR REPLACE )?(FUNCTION {name}\b.*?\$\$.*?\$\$;|VIEW {name}\b.*?;)$",
+        text,
+        re.M | re.S,
+    )
+    return "CREATE OR REPLACE " + found[1] + "\n"
+
+
+# Version 7 taken back: every event has its whole checkpoint, as versions 1 to 6 kept it.
+BEFORE_7 = (
+    """
+CREATE TABLE whole AS SELECT scope,cursor,checkpoint FROM runtime_history;
+DROP VIEW runtime_history;
+UPDATE runtime_events e SET checkpoint=w.checkpoint FROM whole w
+ WHERE w.scope=e.scope AND w.cursor=e.cursor AND e.base IS NOT NULL;
+DROP TABLE whole, runtime_retention, runtime_retention_policy;
+DROP INDEX runtime_dependent, runtime_accepted, runtime_inbound, runtime_whole, runtime_unproven,
+ runtime_held_back;
+DROP TRIGGER runtime_count_compacted ON runtime_record;
+DROP FUNCTION runtime_diff, runtime_apply, runtime_link, runtime_declare, runtime_settled,
+ runtime_entries, runtime_held, runtime_stays, runtime_going, runtime_records, runtime_statement,
+ runtime_compact, runtime_continuous, runtime_unreferenced, runtime_retire, runtime_sweep;
+ALTER TABLE runtime_events DROP COLUMN base, DROP COLUMN owner;
+ALTER TABLE runtime_record DROP COLUMN request;
+UPDATE runtime_record SET body=body-'ended_at' WHERE kind='archive';
+DELETE FROM runtime_schema WHERE version=7;
+"""
+    + former(2, "runtime_log_change")
+    + former(4, "runtime_publish")
+    + former(5, "runtime_losses")
+    + former(5, "runtime_recount")
+    + """CREATE TRIGGER runtime_change_event AFTER INSERT OR UPDATE OR DELETE ON runtime_events
+ FOR EACH ROW EXECUTE FUNCTION runtime_log_change('event');
+"""
+)
 # Version 6 taken back: the registry is one record again, as version 5 kept it.
 BEFORE_6 = """
 UPDATE runtime_record m SET body=m.body||(SELECT jsonb_object_agg(key,value)
@@ -53,7 +97,9 @@ DROP FUNCTION runtime_remove_node, runtime_forget_nodes;
 DELETE FROM runtime_schema WHERE version=6;
 """
 # What the releases before the version table left behind: their tables without the later ones.
-OLDER = """
+OLDER = (
+    BEFORE_7
+    + """
 DROP INDEX runtime_bound, runtime_evidence, runtime_evidence_position;
 DROP FUNCTION runtime_remove_node, runtime_forget_nodes;
 DROP VIEW runtime_drift, runtime_recount;
@@ -66,6 +112,7 @@ ALTER INDEX runtime_writer_fence RENAME TO runtime_writer_key;
 DROP FUNCTION runtime_gate, runtime_close, runtime_clock, runtime_enter, runtime_key, runtime_take,
  runtime_claimable, runtime_job, runtime_place, runtime_places, runtime_busy, runtime_publish;
 """
+)
 OLDEST = (
     OLDER
     + """
@@ -256,10 +303,10 @@ def registry(args):
         before = releases.manage("status")
         halted(pool)
         if not old_host:
-            pool.sql(BEFORE_6)
+            pool.sql(BEFORE_7 + BEFORE_6)
         assert "pins" in pool.sql("SELECT body FROM runtime_record WHERE key='release'")
         report = pool.migrate(host=host)
-        assert (report["from"], report["steps"]) == (5, [6]), report
+        assert (report["from"], report["steps"]) == (5, [6, 7]), report
         pool.host = host
         pool.start("control")
         pool.start("runtime")
@@ -290,6 +337,50 @@ def registry(args):
         assert len({i["id"] for i in first["items"] + rest["items"]}) == 72
 
 
+def bounded(args):
+    """Version 7 takes over events with whole checkpoints and records without their request. All of
+    them can be reduced afterwards. `DEVDESK_SCHEMA6_HOST`: a Host that still writes version 6."""
+    old_host = os.environ.get("DEVDESK_SCHEMA6_HOST")
+    for layout in (1, 2):
+        with scene(args, change=stateful) as pool:
+            host = pool.host
+            pool.host = Path(old_host) if old_host else host
+            control = pool.start("control")
+            if layout == 2:
+                stop(control)
+                retention.script(pool, "backfill")
+                retention.script(pool, "activate")
+                pool.start("control")
+            pool.start("runtime")
+            done = [pool.submit(title) for title in ("steps 20", "keep kept", "steps 3")]
+            answered = question(pool)
+            waiting = pool.submit("ask later", interaction_mode="interactive")
+            pool.wait(waiting, "waiting_interaction")
+            retention.confirm(pool, answered)
+            done.append(answered)
+            for rid in done:
+                ended = pool.settled(rid)
+                assert ended["status"] == "completed", ended
+            documents = {rid: pool.archive(rid) for rid in done}
+            halted(pool)
+            if not old_host:
+                pool.sql(BEFORE_7)
+            report = pool.migrate(host=host)
+            assert (report["from"], report["steps"]) == (6, [7]), report
+            pool.host = host
+            pool.cfg["retention"] = retention.policy()
+            pool.start("control")
+            pool.start("runtime")
+            # An open request goes on with whole and changed checkpoints in one history.
+            retention.confirm(pool, waiting)
+            assert pool.settled(waiting)["status"] == "completed"
+            documents[waiting] = pool.archive(waiting)
+            retention.gone(pool, *documents)
+            for rid, document in documents.items():
+                assert pool.archive(rid) == document
+            assert retention.audited(pool)["requests"] == len(documents)
+
+
 def newer(args):
     """A program does not touch the tables of a later release, and says which one it needs."""
     with scene(args) as pool:
@@ -316,5 +407,6 @@ if __name__ == "__main__":
             "accounts": accounts,
             "newer": newer,
             "registry": registry,
+            "bounded": bounded,
         },
     )

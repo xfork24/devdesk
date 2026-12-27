@@ -141,6 +141,10 @@ fn deliver(peer: &Cluster, t: &mut Tx, job: &Value) -> Outcome<Value> {
         let accepted = peer.admit(t, &format!("delegate-{key}"), &p, Some(job))?;
         inbox["request_id"] = accepted["request_id"].clone();
     }
+    if inbox["answer"].is_object() {
+        // The child was reduced to its archive.
+        return Ok(inbox["answer"].clone());
+    }
     t.put("delegate_in", key, &inbox, None)?;
     let Some(rid) = inbox["request_id"].as_str() else {
         return Ok(json!({"status":"cancelled"}));

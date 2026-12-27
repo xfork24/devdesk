@@ -23,6 +23,7 @@
 | [accept.rs](../../../crates/host/src/cluster/accept.rs) | 受理新请求，冻结契约、文件与提交人信息 |
 | [resolve.rs](../../../crates/host/src/cluster/resolve.rs) | 管理员恢复或取消停住的请求 |
 | [archive.rs](../../../crates/host/src/cluster/archive.rs) | 终态历史按 8 MiB 分段归档与读取。一个 Control 先取得任务再写，失败的任务推迟重试 |
+| [retention.rs](../../../crates/host/src/cluster/retention.rs) | 按部署声明的策略把结束的请求压缩为归档，回收无人引用的文件。没有策略时不运行 |
 | [transport.rs](../../../crates/host/src/cluster/transport.rs) | 分块上传、下载、单请求事件和作用域变更流 |
 | [transactions.rs](../../../crates/host/src/cluster/transactions.rs) | `/transactions/{request}` 命令：核对角色与租约后在账本上执行，并生成 OpenAPI 描述 |
 | [admission.rs](../../../crates/host/src/cluster/admission.rs) | 核对包的授权摘要或签名、撤回清单与能力快照。`run_external` 记录外部事实 |

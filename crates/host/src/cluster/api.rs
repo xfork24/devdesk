@@ -198,6 +198,7 @@ fn respond(result: Outcome<Value>) -> Response {
     };
     let status = match code.as_str() {
         "denied" => StatusCode::FORBIDDEN,
+        "request_archived" => StatusCode::GONE,
         "idempotency_conflict" | "stale" => StatusCode::CONFLICT,
         "request_failed" | "release_error" | "schema_error" => StatusCode::INTERNAL_SERVER_ERROR,
         "service_misconfigured" => StatusCode::SERVICE_UNAVAILABLE,
@@ -209,6 +210,11 @@ fn respond(result: Outcome<Value>) -> Response {
         data["retryable"] = json!(true);
         data["outcome"] = json!(repeat.outcome());
         error["message"] = json!(repeat.advice());
+    }
+    if code == "resync_required" {
+        // What lies between the position and now is not complete any more.
+        error["message"] =
+            json!("该位置之后的部分事件已经清理。请重新列出请求，再从列表给出的 feed_cursor 继续");
     }
     error["data"] = data;
     let mut response = (status, Json(json!({"error":error}))).into_response();
@@ -587,6 +593,9 @@ impl Cluster {
             }
             let id = text(p, "request_id")?;
             let mut r = t.get("request", id)?;
+            if let Some(entry) = archive::instead(t, &r, id, a, method, p)? {
+                return Ok(entry);
+            }
             let owned = r["owner"] == owner && role == "requester";
             let reviewer =
                 matches!(role, "reviewer" | "approver") && r["interaction"]["role"] == role;

@@ -331,7 +331,7 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 | `POST /service/chunk` | `requester` | 续传一块，查询参数为 `project_id`、`service`、`version`、`upload_id`、`offset`、`sha256`。除最后一块外必须是 1 MiB |
 | `GET /service/file` | `requester` | 下载自己请求的 `final` 文件，须带 `request_id`、`file_id`、`revision` |
 | `GET /service/events` | 能读该请求的角色 | 单个请求的 SSE，用 `Last-Event-ID` 或 `cursor` 续接。每个进程最多 64 条，超出返回 429 |
-| `GET /service/feed` | `requester`、`admin`、`approver`、`reviewer` | 长轮询。`requester` 只见自己的请求，`admin` 见全部。`approver` 与 `reviewer` 只得到前进的游标，没有事件内容，用来得知该重新读取待办。每次最多返回一条，`wait` 大于 30 会被拒绝，最多 64 个并发 |
+| `GET /service/feed` | `requester`、`admin`、`approver`、`reviewer` | 长轮询。`requester` 只见自己的请求，`admin` 见全部。`approver` 与 `reviewer` 只得到前进的游标，没有事件内容，用来得知该重新读取待办。每次最多返回一条，`wait` 大于 30 会被拒绝，最多 64 个并发。清理过历史时，游标为 0 的响应带 `compacted_through`，更早的游标返回 `resync_required`，此时重新列出请求再从 `feed_cursor` 继续 |
 | `GET /catalog` | `admin`、`requester` | 列出该令牌能发现的服务：`tenant`、`project_id`、`service`、`version`、`base`、`digest`、`release_id`、`paused`。暂时不可用的服务仍列出，用 `unavailable` 给出原因，此时没有 `digest`、`release_id` 和 `paused` |
 
 `GET /catalog` 和 `GET /ready` 只在根路径。主配置的 `catalog` 登记了其他服务时，其余 12 条路由在 `/services/<别名>` 下各有一份，令牌按各成员自己的配置核对。请求体上限 24 MiB。
@@ -343,6 +343,7 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 - 不支持 `service.describe`、`service.list`、`service.list_requests`、`service.files`、`service.query`、`service.command`、`service.upload.cancel`、`service.interaction_link`、`service.acknowledge`、`service.feedback`，也没有 `/v1` REST 路由。发布、授权、绑定和 Webhook 由部署配置决定，没有对应方法。不接受身份提供方断言。
 - `/rpc` 的失败返回非 200 状态，响应体是 `{"error":{"data":{"code":"…"}}}`，没有 `jsonrpc` 和 `id`。
 - `service.submit` 的回执多出 `release_id`。通过 `/services/<别名>/rpc` 提交时，`events` 路径带同样的前缀。
+- 已按[保留策略](../../runtime/storage-and-recovery.md#保留与清理)清理的请求不再列出，对它的查询返回 HTTP 410 与 `request_archived`。
 - 用 `service.requests` 检索请求，`service.list_requests` 只在开发 Host 上可用。
 - `service.cancel` 只接受请求的所有者。交互过期后，下一次 `service.get` 生成新的 `interaction_id` 和修订。
 - 上传有 64 MiB 上限，会话一小时后过期。`service.upload.begin` 要求 `purpose: "input"` 和小写十六进制 `sha256`。
@@ -365,7 +366,7 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 | `service.cancel` | requester（自己的） | 有未结清的外部操作时停在 `cancelling` |
 | `service.resolve` | admin | 处置停住、持续重试的请求：`action`、`reason`、`revision`、`command_id`。`resume` 与 `cancel` 恢复或取消，`replace_undo`（`key`、可选 `units`）重新登记被拒的逆向，`accept_residual`（`items`、`responsible`）按残留金额结案。允许的动作见快照的 `handling`，处置记录保留在 `resolutions`。开发 Host 只接受本机会话 |
 | `service.download` | requester（自己的） | 取一个 `final` 文件，`metadata_only: true` 时只返回元数据 |
-| `service.archive` | admin | 读取终态归档，尚未写成时返回 `pending: true`。超过 8 MiB 的归档返回 `segments`，用 `segment` 参数从 0 起逐段读取，按序拼接后核对 `sha256` |
+| `service.archive` | admin | 读取终态归档，尚未写成时返回 `pending: true`。超过 8 MiB 的归档返回 `segments`，用 `segment` 参数从 0 起逐段读取，按序拼接后核对 `sha256`。请求已被清理时，`document: "records"` 读取一起归档的记录，未清理时返回 `not_archived` |
 | `service.diagnostics`、`service.health` | admin | 单个请求的诊断，部署的计数和告警 |
 | `service.admission` | admin | 暂停或恢复受理：`paused`、`expected_revision`、`command_id`，可选 `reason`，随受理状态保存 |
 | `service.access.revoke` | admin | 把某主体与角色的授权代次加一：`principal`、`role`、`expected_epoch`、`command_id`。不能撤销自己 |

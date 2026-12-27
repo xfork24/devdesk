@@ -197,6 +197,16 @@ pub(super) fn jobs(c: &Arc<Cluster>, role: Role) -> Outcome<Vec<Job>> {
     jobs.push(Job::when(c, "archive", &["archive"], pause, |c| {
         archive::poll(c)
     }));
+    if let Some(policy) = retention::Policy::of(&c.cfg)? {
+        let pause = Duration::from_secs(1);
+        jobs.push(Job::when(
+            c,
+            "retention",
+            &[retention::KIND],
+            pause,
+            move |c| retention::poll(c, &policy),
+        ));
+    }
     if managed {
         let kinds = &["release_evidence", "release_use"];
         jobs.push(Job::when(c, "evidence", kinds, pause, |c| {

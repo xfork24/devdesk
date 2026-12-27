@@ -51,6 +51,7 @@
 | [ledger.rs](../../../crates/adapters/src/storage/service_cluster/ledger.rs) | v2 账本布局：把事务账本拆成行，按命令只锁相关行 |
 | [link.rs](../../../crates/adapters/src/storage/service_cluster/link.rs) | 一个连接与它已准备的语句 |
 | [locks.rs](../../../crates/adapters/src/storage/service_cluster/locks.rs) | 三类事务各锁哪些记录，以及全局唯一的加锁顺序 |
+| [retention.rs](../../../crates/adapters/src/storage/service_cluster/retention.rs) | 保留策略、清理声明的签名，以及删除历史与文件的数据库函数的调用 |
 
 - 写事务先通过作用域的闸门（咨询锁），再核对 `runtime_authority` 的世代并取数据库时钟。世代变化后，旧进程的提交会失败。
 - `Store::shared` 与其他事务同时通过闸门，读到哪条记录就锁哪条，顺序见 [locks.rs](../../../crates/adapters/src/storage/service_cluster/locks.rs) 的表格，违反顺序的代码在调试构建中直接报错。`Store::write` 独占闸门，用于撤权、发布、换代、启动和 Agent 轮次。闸门按先后排队，持续的共享负载不会挤占独占者。`Store::read` 读一个快照，不加锁。
@@ -58,6 +59,7 @@
 - 通知在业务事务提交之后，由单独的连接合并发送，因为 PostgreSQL 会让带通知的事务逐个提交。丢失通知或监听断开只增加最多 3 秒延迟，监听恢复后所有等待方重新查询。
 - 名额有限的检查用 `Store::limited`：离上限较远时并行，接近上限时逐个进行，结果始终精确。
 - 领取、配额和健康报告只读未结记录、部分索引和 `runtime_tally` 的计数，耗时不随历史增长。计数由约束触发器在提交时更新，因此计数行总是最后一把锁。视图 `runtime_drift` 用全部记录重算并列出差异，为空才正确。
+- 事件的检查点存为差异，由 `runtime_publish` 写入，`runtime_history` 还原。删除只能经过数据库函数 `runtime_compact`、`runtime_retire` 和 `runtime_sweep`，它们在事务内重新核对条件，应用账户自己没有删除权限。
 - 基线有三张表：`runtime_authority` 存世代与事件游标，`runtime_record` 存请求、账本和队列，`runtime_events` 存事件。
 - 带版本号的脚本内嵌在二进制中，由 [versions.rs](../../../crates/adapters/src/storage/service_cluster/versions.rs) 逐个执行：`--role migrate` 升级，Control 的 `bootstrap` 只为空库建表。打开存储时核对版本，不同就拒绝启动。其余脚本由运维执行。
 

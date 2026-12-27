@@ -18,6 +18,8 @@ mod link;
 mod locks;
 #[path = "service_cluster/registry.rs"]
 mod registry;
+#[path = "service_cluster/retention.rs"]
+mod retention;
 #[path = "service_cluster/versions.rs"]
 mod versions;
 pub use bells::{Rest, SCAN, Watch, stir};
@@ -25,6 +27,7 @@ use connections::{Connections, Shared};
 pub use desk::{Asked, Position, Search};
 use link::Link;
 use locks::{Held, Mode, TOO_NARROW};
+pub use retention::Seal;
 use serde_json::{Value, json};
 use std::{
     collections::BTreeSet,
@@ -78,6 +81,8 @@ pub struct Tx<'a> {
     mode: Mode,
     ledger: Option<ledger::Window>,
     held: Held,
+    /// The request this transaction decides about. Records that belong to it name it.
+    about: Option<String>,
     /// Written and numbered by the last statement before the commit.
     events: Vec<Value>,
     /// Who has to learn about this transaction once it is committed.
@@ -345,6 +350,7 @@ impl Store {
             mode,
             ledger: (format == 2).then(ledger::Window::default),
             held: Held::default(),
+            about: None,
             events: vec![],
             told: BTreeSet::new(),
         })
@@ -414,6 +420,9 @@ impl<'a> Tx<'a> {
     /// Reads a record. A shared transaction locks it first, unless it holds it already or the
     /// record needs no lock of its own.
     pub fn get(&mut self, kind: &str, key: &str) -> Outcome<Value> {
+        if kind == "request" {
+            self.about.get_or_insert_with(|| key.to_owned());
+        }
         let open = self.open(kind, key);
         if kind == "meta" && key == "transactions" && self.ledger.is_some() {
             if open {
@@ -457,6 +466,10 @@ impl<'a> Tx<'a> {
             // Whoever lost a right stops reading events.
             self.tell("event");
         }
+        let request = retention::LINKED
+            .contains(&kind)
+            .then_some(self.about.as_ref())
+            .flatten();
         let new = self.open(kind, key);
         let conflict = if new {
             // Nobody read it, so it has to be a new one.
@@ -468,10 +481,10 @@ impl<'a> Tx<'a> {
             .db
             .execute(
                 &format!(
-                    "INSERT INTO runtime_record(scope,kind,key,body,due) VALUES ($1,$2,$3,$4,$5)
+                    "INSERT INTO runtime_record(scope,kind,key,body,due,request) VALUES ($1,$2,$3,$4,$5,$6)
                      ON CONFLICT(scope,kind,key) DO {conflict}"
                 ),
-                &[&self.scope, &kind, &key, &value, &due.map(|n| n as i64)],
+                &[&self.scope, &kind, &key, &value, &due.map(|n| n as i64), &request],
             )
             .map_err(error)?;
         if new {
@@ -603,7 +616,12 @@ impl<'a> Tx<'a> {
     }
     /// With their checkpoints events are large, so a full page holds few.
     pub fn history(&mut self, id: &str, after: i64, full: bool) -> Outcome<Vec<Value>> {
-        self.db.query("SELECT event,CASE WHEN $4 THEN checkpoint ELSE NULL END FROM runtime_events WHERE scope=$1 AND request_id=$2 AND revision>$3 ORDER BY revision LIMIT CASE WHEN $4 THEN 16 ELSE 256 END",&[&self.scope,&id,&after,&full]).map_err(error)?
+        let (columns, page) = if full {
+            ("event,checkpoint FROM runtime_history", 16)
+        } else {
+            ("event,NULL::jsonb FROM runtime_events", 256)
+        };
+        self.db.query(&format!("SELECT {columns} WHERE scope=$1 AND request_id=$2 AND revision>$3 ORDER BY revision LIMIT {page}"),&[&self.scope,&id,&after]).map_err(error)?
             .into_iter().map(|r| {let mut v:Value=r.get(0);if full{v["checkpoint"]=r.get(1)} Ok(v)}).collect()
     }
     /// Scan by committed scope cursor, including invisible entries in the
@@ -622,16 +640,22 @@ impl<'a> Tx<'a> {
         if generation >= (1 << 17) || last >= STRIDE {
             return Err("cursor_capacity".into());
         }
-        if after < 0 || (after != 0 && after / STRIDE != generation) || after % STRIDE > last {
+        let through = self.compacted_through()?;
+        if after < 0
+            || (after != 0 && after / STRIDE != generation)
+            || after % STRIDE > last
+            || (after != 0 && after % STRIDE < through)
+        {
             return Err("resync_required".into());
         }
         let offset = generation * STRIDE;
-        let after = after % STRIDE;
+        // Whoever begins, begins where nothing is missing.
+        let after = (after % STRIDE).max(through);
         let mut next = after;
         for row in self
             .db
             .query(
-                "SELECT cursor, CASE WHEN $3::text IS NULL OR checkpoint->>'owner'=$3
+                "SELECT cursor, CASE WHEN $3::text IS NULL OR coalesce(owner,checkpoint->>'owner')=$3
                      THEN event ELSE NULL END
                  FROM runtime_events WHERE scope=$1 AND cursor>$2 ORDER BY cursor LIMIT 256",
                 &[&self.scope, &after, &owner],

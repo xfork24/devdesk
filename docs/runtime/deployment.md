@@ -80,6 +80,7 @@ Runtime 主配置的 `parallel_requests` 是一个进程同时执行的请求数
 | `web_root` | Web Core 构建目录的绝对路径。设置后可打开管理页 `/cluster.html` |
 | `node_expiry_ms` | 受管发布中，Runtime 失联多久后视为已移除。缺省不自动移除，见[失联节点](releases.md#失联节点) |
 | `webhook` | 整个部署的单一回调目标，字段为 `url` 和 `secret` |
+| `retention` | 历史保留多久。缺省不删除任何内容，见[保留与清理](storage-and-recovery.md#保留与清理) |
 | `control_policy` | 首次启动时登记敏感配置的摘要，此后配置不一致的 Control 拒绝启动。目标路由只计入身份，续发证书不算变化。更换摘要要走换代交接 |
 | `paused` | 部署时就停止受理，之后不能改。日常暂停和恢复用[运维工具](operations.md#运维工具) |
 

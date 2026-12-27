@@ -330,16 +330,29 @@ async fn feed(Open(c): Open, h: HeaderMap, Query(q): Query<Args>) -> Response {
                 "approver" | "reviewer" => Some(""),
                 _ => return Err("denied".into()),
             };
-            shared.viewed(a, |t| t.feed(args.cursor, owner))
+            shared.viewed(a, |t| {
+                // Whoever begins learns that something from before is no longer listed.
+                let through = if args.cursor == 0 {
+                    t.compacted_through()?
+                } else {
+                    0
+                };
+                Ok((t.feed(args.cursor, owner)?, through))
+            })
         })
         .await
         .unwrap_or_else(|_| Err("request_failed".into()));
-        match result{
-            Err(e)=>return respond(Err(e)).into_response(),
-            Ok((next,item)) if next!=q.cursor || last=>{
-                return ([(header::CACHE_CONTROL,"private, no-store")],Json(json!({"items":item.as_ref().map(exposed).into_iter().collect::<Vec<_>>(),"next_cursor":next}))).into_response()
+        match result {
+            Err(e) => return respond(Err(e)).into_response(),
+            Ok(((next, item), through)) if next != q.cursor || last => {
+                let mut page = json!({"items":item.as_ref().map(exposed).into_iter().collect::<Vec<_>>(),"next_cursor":next});
+                if through > 0 {
+                    page["compacted_through"] = json!(through)
+                }
+                return ([(header::CACHE_CONTROL, "private, no-store")], Json(page))
+                    .into_response();
             }
-            _=>(),
+            _ => (),
         }
     }
 }
