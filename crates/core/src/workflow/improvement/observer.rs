@@ -837,8 +837,10 @@ impl Engine {
         if params["view"] == "findings" {
             let status = params["status"].as_str().unwrap_or("observing");
             if status == "waiting" {
-                let mut page =
-                    self.waiting_findings(project, &["classified", "undiagnosed", "repairing"])?;
+                let mut page = self.waiting_findings(
+                    project,
+                    &["classified", "undiagnosed", "repairing", "repair_blocked"],
+                )?;
                 page["items"]
                     .as_array_mut()
                     .expect("waiting list")
@@ -849,7 +851,8 @@ impl Engine {
                 return Ok(page);
             }
             if status == "human" {
-                return self.waiting_findings(project, &["classified", "undiagnosed"]);
+                return self
+                    .waiting_findings(project, &["classified", "undiagnosed", "repair_blocked"]);
             }
             if status == "agent" {
                 return self.waiting_findings(

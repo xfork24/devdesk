@@ -251,6 +251,18 @@ impl Trial {
 }
 
 #[test]
+fn v08_missing_reproduction_neither_confirms_a_gap_nor_claims_a_configuration_fix() {
+    let t = Trial::new();
+    t.assess("not_reproduced");
+    drive_manager(&t.engine);
+    let row = t.read();
+    assert_eq!(row["data"]["reason_code"], "not_reproduced");
+    assert_eq!(row["data"]["status"], "blocked");
+    assert!(row["data"]["proposal_execution_id"].is_null());
+    assert!(row["data"]["release"]["intent"].is_null());
+}
+
+#[test]
 fn v08_existing_capability_prevents_registration() {
     let t = Trial::new();
     t.assess("configuration");

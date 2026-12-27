@@ -118,6 +118,7 @@ pub enum ImprovementStatus {
 pub enum ImprovementReason {
     DeliveryInterrupted,
     ExistingCapability,
+    NotReproduced,
     PolicyChanged,
     PolicyExpired,
     SelectionChanged,
@@ -343,8 +344,11 @@ impl ImprovementRequest {
             }
             (Delivering, Delivered) if platform => Notifying,
             (Delivering, ReleaseRequired) if platform => AwaitingRelease,
-            (AwaitingRelease, Stop(Reason::ExistingCapability)) if platform => {
-                self.reason_code = Some(Reason::ExistingCapability);
+            (
+                AwaitingRelease,
+                Stop(reason @ (Reason::ExistingCapability | Reason::NotReproduced)),
+            ) if platform => {
+                self.reason_code = Some(reason);
                 Blocked
             }
             (AwaitingRelease, GapConfirmed) if platform => Pending,
@@ -443,6 +447,7 @@ mod tests {
         let reasons = [
             Reason::DeliveryInterrupted,
             Reason::ExistingCapability,
+            Reason::NotReproduced,
             Reason::PolicyChanged,
             Reason::PolicyExpired,
             Reason::SelectionChanged,

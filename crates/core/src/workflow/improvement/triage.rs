@@ -725,8 +725,12 @@ impl Engine {
                 ));
             }
             FindingDecision::Repair(step) => repair::decided(&mut data, step, operator)?,
-            _ if matches!(data["status"].as_str(), Some("repairing" | "watching")) => {
-                return Err(err("conflict", "修复正在进行，先结束观察再改判断"));
+            _ if matches!(
+                data["status"].as_str(),
+                Some("repairing" | "repair_blocked" | "watching")
+            ) =>
+            {
+                return Err(err("conflict", "问题已关联修复请求，先结束观察再改判断"));
             }
             FindingDecision::Judge {
                 category,

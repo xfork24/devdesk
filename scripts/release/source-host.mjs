@@ -51,6 +51,32 @@ const stable = (file) => {
   need(realpathSync(file) === file, "Canonical path required");
   return file;
 };
+// Directory agreement does not prove that configuration can fix a failed call.
+export function assessDiscovery(checks, result) {
+  need(
+    checks.length > 0 &&
+      checks.every(
+        (c) =>
+          c.step === "discovery" &&
+          c.port === "result" &&
+          (c.op === undefined || c.op === "equals") &&
+          ["string", "boolean", "number"].includes(typeof c.equals) &&
+          /^\/[a-z_]+$/.test(c.pointer) &&
+          Object.hasOwn(result, c.pointer.slice(1)),
+      ),
+    "Unknown discovery predicate",
+  );
+  return checks.some((c) => result[c.pointer.slice(1)] !== c.equals)
+    ? {
+        route: "platform",
+        reason: "独立进程重现已授权的 Host 能力目录与接口契约不一致。",
+      }
+    : {
+        route: "not_reproduced",
+        reason:
+          "能力目录符合已授权的检查条件。未验证调用参数和实际行为，无法判定原问题可通过配置解决。",
+      };
+}
 const env = () => ({
   HOME: homedir(),
   PATH: process.env.PATH,
@@ -566,29 +592,7 @@ async function supervise(root) {
           r.port,
           original.inputs,
         );
-        need(
-          original.checks.length > 0 &&
-            original.checks.every(
-              (c) =>
-                c.step === "discovery" &&
-                c.port === "result" &&
-                /^\/[a-z_]+$/.test(c.pointer) &&
-                Object.hasOwn(outputs.discovery.result, c.pointer.slice(1)),
-            ),
-          "Unknown discovery predicate",
-        );
-        const gap = original.checks.some(
-          (c) => outputs.discovery.result[c.pointer.slice(1)] !== c.equals,
-        );
-        value = gap
-          ? {
-              route: "platform",
-              reason: "独立进程重现已授权的 Host 能力目录与接口契约不一致。",
-            }
-          : {
-              route: "configuration",
-              reason: "运行中的 Host 已满足此目录契约。",
-            };
+        value = assessDiscovery(original.checks, outputs.discovery.result);
       } else if (action === "build") {
         value = build(r, input.revision, publisher);
       } else {

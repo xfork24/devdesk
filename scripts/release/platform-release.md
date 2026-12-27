@@ -47,7 +47,7 @@ node platform-release.mjs install "$RECIPE" "$EXECUTOR_PEM" "$JOURNAL" "$RELEASE
 
 | 动作 | 输入和结果 |
 |---|---|
-| `assess` | 从 `origin`、`capabilities`、`modules` 实测归因并返回 `route`、`reason`。配置、授权、组合可解决时分别用 `configuration`、`permission`、`composition` 终止。仅 `platform` 继续交给原 Manager 检查和登记 |
+| `assess` | 从 `origin`、`capabilities`、`modules` 实测归因并返回 `route`、`reason`。目录检查通过但无法复现实际调用异常时返回 `not_reproduced`，保留未解决的原问题并停止派发。证据表明配置、授权、组合可解决时分别用 `configuration`、`permission`、`composition` 终止。仅 `platform` 继续交给原 Manager 检查和登记 |
 | `build` | 核实正式交付的已合入、已同步提交后传入 `revision`、`repository`、`binary`。受信构建系统按该提交构建，安装到候选路径并返回发布者签发的 `identity` 对象。执行器复核本地字节和签名 |
 | `measure` | 每项独立收到 `operation_id`、`run_id`、`ordinal`、`binary`、`sandbox`、`inputs`。在该私有目录内用同一冻结基准的独立副本启动确切二进制，按输入测量并清退进程。结果须含相同 `run_id`、实测 `subject` 文件摘要、`environment_digest`、`outputs`、`metrics`、`elapsed_ms`、`interventions` 和用量 `tokens`、`cost_micros`。未知用量为 null，无模型请求时才可记零。输出按步骤和端口分组，Host 根据预登记断言计算成败 |
 | `adopt`、`rerun`、`rollback` | 传入 `binary`、`data`、`port`、`origin`、`inputs`。服务管理器只切换受委托的试验服务，等待原项目可读并给出 `pid`。复跑和切回还须给出原例的 `outputs`。执行器通过 ps、lsof、制品字节、同端口 API 和原请求复核身份。切回还要核对封存历史和基线症状 |

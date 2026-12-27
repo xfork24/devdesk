@@ -352,6 +352,7 @@ impl Engine {
             "classified",
             "ignored",
             "repairing",
+            "repair_blocked",
             "watching",
             "closed",
         ] {

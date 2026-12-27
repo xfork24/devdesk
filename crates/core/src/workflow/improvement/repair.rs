@@ -247,7 +247,10 @@ pub(super) fn decided(data: &mut Value, step: triage::RepairStep, operator: &Val
         }
         Close { reason } => {
             require(
-                matches!(data["status"].as_str(), Some("repairing" | "watching")),
+                matches!(
+                    data["status"].as_str(),
+                    Some("repairing" | "repair_blocked" | "watching")
+                ),
                 "问题没有正在进行的修复",
             )?;
             require(

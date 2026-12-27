@@ -16,6 +16,24 @@ fn attaches(source: &Value, claim: &Value, request: &Value, id: &str) -> bool {
         && source["cause_id"] == request["cause_id"]
 }
 
+// A stopped local request cannot acquire a deployment receipt later. Keep
+// its identity on the finding, without re-routing the same observation.
+fn record_stop(data: &mut Value, request: &ConfigurationRecord) -> bool {
+    if data["status"] != "repairing"
+        || data["repair"]["by"]["kind"] != "project_policy"
+        || data["repair"]["request_id"] != request.id
+        || request.data["status"] != "blocked"
+    {
+        return false;
+    }
+    data["status"] = json!("repair_blocked");
+    data["repair"]["stop"] = json!({
+        "request_revision":request.revision,
+        "reason_code":request.data["reason_code"],
+    });
+    true
+}
+
 fn applied(data: &Value) -> Option<&str> {
     if data["status"] != "finished"
         || !data["feedback_output"]["output_id"].is_string()
@@ -365,6 +383,9 @@ impl Engine {
         if request.scope != Scope::project(project) || request.r#type != REQUEST {
             return Ok(());
         }
+        if record_stop(&mut data, &request) {
+            return self.save_finding(project, row, data, vec![version(&stored)], vec![]);
+        }
         let Some(revision) = applied(&request.data) else {
             return Ok(());
         };
@@ -396,6 +417,35 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_blocked_request_stops_its_own_finding_without_claiming_deployment() {
+        let mut finding = json!({"status":"repairing","repair":{"by":{"kind":"project_policy"},
+            "request_id":"local","round":1}});
+        let mut request = record(
+            REQUEST,
+            "project".into(),
+            Scope::project("project"),
+            "request".into(),
+            1,
+            None,
+            json!({"status":"awaiting_release"}),
+            false,
+        );
+        request.id = "local".into();
+        assert!(!record_stop(&mut finding, &request));
+        request.data = json!({"status":"blocked","reason_code":"not_reproduced"});
+        request.id = "other".into();
+        assert!(!record_stop(&mut finding, &request));
+        request.id = "local".into();
+        assert!(record_stop(&mut finding, &request));
+        assert_eq!(finding["status"], "repair_blocked");
+        assert_eq!(finding["repair"]["stop"]["reason_code"], "not_reproduced");
+        assert_eq!(finding["repair"]["request_id"], "local");
+        assert!(finding["repair"]["deployed_at"].is_null());
+        assert!(!repair::repairable(&finding));
+        assert!(!record_stop(&mut finding, &request));
+    }
+
     #[test]
     fn classified_repairs_report_the_exact_source_scope_without_widening_it() {
         let mut finding = json!({"category":"process","signal":"rework","place":"step:review",

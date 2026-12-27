@@ -304,3 +304,12 @@ test('source installation separates the project approver from the release execut
   assert.throws(()=>provisionPrincipals(dir,'other'));
   assert.equal(readFileSync(join(dir,'principals.json'),'utf8'),raw);
 });
+
+test('matching discovery alone cannot attribute a refusal to configuration',async()=>{
+  const {assessDiscovery}=await import('../../scripts/release/source-host.mjs');
+  const check={step:'discovery',port:'result',pointer:'/available',equals:true};
+  assert.equal(assessDiscovery([check],{available:true}).route,'not_reproduced');
+  assert.equal(assessDiscovery([check],{available:false}).route,'platform');
+  for (const checks of [[],[{...check,op:'schema_valid'}],[{...check,pointer:'/missing'}],[{...check,equals:{}}]])
+    assert.throws(()=>assessDiscovery(checks,{available:true}),/Unknown discovery predicate/);
+});

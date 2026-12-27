@@ -321,6 +321,10 @@ impl Statement {
                 release["assessment"] = fact.clone();
                 match fact["route"].as_str() {
                     Some("platform") => Ok(Event::GapConfirmed),
+                    Some("not_reproduced") => {
+                        data["reason"] = fact["reason"].clone();
+                        Ok(Event::Stop(ImprovementReason::NotReproduced))
+                    }
                     Some("configuration" | "permission" | "composition") => {
                         data["reason"] = fact["reason"].clone();
                         Ok(Event::Stop(ImprovementReason::ExistingCapability))

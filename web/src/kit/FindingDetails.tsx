@@ -133,7 +133,9 @@ export function FindingDetails({
   const { data } = finding;
   const read = useFinding({ request, projectId, finding });
   const evidence: Row[] = read.value?.evidence || [];
-  const running = ["repairing", "watching"].includes(data.status);
+  const running = ["repairing", "repair_blocked", "watching"].includes(
+    data.status,
+  );
   return (
     <div className="finding-details">
       <dl>
