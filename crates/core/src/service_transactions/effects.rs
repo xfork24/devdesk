@@ -42,6 +42,9 @@ pub(super) struct Specification {
     idempotency_until: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     binding_digest: Option<String>,
+    /// The entry of another, ended request. This refund shares its balance.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    refunds: Option<String>,
 }
 
 fn attempt_limit() -> u64 {
@@ -216,6 +219,9 @@ impl Ledger {
                 "hold_unavailable",
             )?;
         }
+        if let Some(key) = spec.refunds.as_ref() {
+            self.refund_source(a.request_id, key, spec)?;
+        }
         if let Some(key) = spec.reverse.as_ref().or(spec.consumes.as_ref()) {
             let original = self.operation(a, key)?;
             ensure(
@@ -288,6 +294,15 @@ impl Ledger {
                 "invalid_params",
             )?;
         }
+        if spec.refunds.is_some() {
+            ensure(
+                spec.irreversible
+                    && spec.reverse.is_none()
+                    && spec.consumes.is_none()
+                    && spec.hold.is_none(),
+                "invalid_params",
+            )?;
+        }
         let digest = hash(&(a.request_id, &spec));
         if let Some(existing) = self.operations.get(&spec.key) {
             ensure(existing.digest == digest, "idempotency_conflict")?;
@@ -297,6 +312,10 @@ impl Ledger {
         if let Some(key) = spec.reverse.as_ref().or(spec.consumes.as_ref()) {
             let op = self.operation(a, key)?;
             ensure(self.unallocated(op)? >= spec.units, "insufficient_capacity")?;
+        }
+        if let Some(key) = spec.refunds.as_ref() {
+            let left = self.refundable(self.refund_source(a.request_id, key, &spec)?);
+            ensure(left >= spec.units, "insufficient_capacity")?;
         }
         let op = Operation {
             owner: a.request_id.into(),

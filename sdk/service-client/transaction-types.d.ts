@@ -18,6 +18,8 @@ export interface TransactionSpec {
   expires_at: TxPositive;
   hold?: TxIdentifier;
   reverse?: TxIdentifier;
+  /** The operation of an ended request whose balance this refund shares. Requires `irreversible`. */
+  refunds?: TxIdentifier;
   consumes?: TxIdentifier;
   irreversible?: boolean;
   idempotency_until?: TxPositive;
@@ -65,6 +67,8 @@ export type TransactionAudit = {
   correction: Record<string, unknown> | null;
   approval: Record<string, unknown> | null;
   rejection: Record<string, unknown> | null;
+  /** For a later refund: the entry it pays back, what the entry took and what can still go back. */
+  original?: Record<string, unknown>;
   /** The amount a named person left with the target. */
   waiver: Record<string, unknown> | null;
   digest: TxDigest;

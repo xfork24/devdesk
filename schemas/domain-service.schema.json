@@ -540,7 +540,8 @@
                   "charge",
                   "record",
                   "adjust",
-                  "ship"
+                  "ship",
+                  "refund"
                 ]
               },
               "owner": {
@@ -603,6 +604,12 @@
               },
               "accepts_residual": {
                 "type": "boolean"
+              },
+              "original_pointer": {
+                "description": "Only for a later refund: where the input names the target's number of the entry it pays back.",
+                "type": "string",
+                "pattern": "^/",
+                "maxLength": 512
               }
             }
           },

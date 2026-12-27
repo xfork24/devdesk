@@ -131,6 +131,8 @@ function sagaProblems({ items, units }, contract, input, operation) {
   const total = (items ?? [{ units }]).reduce((sum, item) => sum + item.units, 0);
   if (saga.total_pointer && at(input, saga.total_pointer) !== total)
     problems.push(`units 合计 ${total}，与输入的 ${saga.total_pointer} 不一致`);
+  if (saga.original_pointer && typeof at(input, saga.original_pointer) !== "string")
+    problems.push(`退款须在输入的 ${saga.original_pointer} 注明目标的原流水号`);
   return problems;
 }
 

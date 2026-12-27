@@ -25,7 +25,7 @@ pub fn validate(contract: &Value) -> Result<()> {
             "confirm" => "return",
             "adjust" => "restore",
             "renew" => "release",
-            "ship" => "",
+            "ship" | "refund" => "",
             _ => return Err(invalid()),
         };
         let deps = rule.depends_on.iter().collect::<BTreeSet<_>>();
@@ -56,6 +56,11 @@ pub fn validate(contract: &Value) -> Result<()> {
                 .consumes
                 .as_ref()
                 .is_some_and(|h| !deps.contains(h) || entries[h]["saga"]["action"] != "charge")
+            // A refund stands alone: another request has already ended with what it pays back.
+            || (rule.action == "refund")
+                != rule.original_pointer.as_ref().is_some_and(|at| at.starts_with('/'))
+            || (rule.action == "refund"
+                && (reversible || rule.hold.is_some() || rule.consumes.is_some()))
             || (matches!(rule.action.as_str(), "confirm" | "renew") && rule.hold.is_none())
             || (matches!(rule.action.as_str(), "reserve" | "renew")
                 && !rule

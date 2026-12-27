@@ -184,6 +184,7 @@ pub(super) fn validate(
             && (rule.batch != binding::Batch::Atomic || caps["atomic"] == true)
             && (!rule.result_required || caps["result_lookup"] == true)
             && (saga.undo_parts.is_empty() || caps["partial"] == true)
+            && (saga.action != "refund" || (caps["compensate"] == true && caps["partial"] == true))
             && (saga.hold.is_none() && saga.action != "reserve" || caps["reservation"] == true)
             && caps["retention_ms"].as_u64().unwrap_or(0) > 0,
         "uncertified_capability",

@@ -62,9 +62,11 @@ fn check(
 }
 fn request(r: &Value, key: &str, row: &Value, args: Value) -> Value {
     let m = &r["saga_ops"][key];
+    // A later refund has its own number, but the target knows the sale by the original one.
+    let subject = m.get("original_subject").unwrap_or(&m["subject"]);
     json!({"version":2,"op":if args.is_null(){"query"}else{"execute"},"target":m["target"],"action":m["action"],
         "request":r["id"],"attempt":row["attempt"],"key":key,"digest":row["digest"],"args":args,
-        "subject":m["subject"],"original":m["original"],"resource":m["resource"],"expires_at":row["spec"]["expires_at"]})
+        "subject":subject,"original":m["original"],"resource":m["resource"],"expires_at":row["spec"]["expires_at"]})
 }
 
 pub(super) fn inverse(

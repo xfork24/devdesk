@@ -195,6 +195,16 @@ impl Ledger {
             "reverse":op.spec.reverse,"consumes":op.spec.consumes,"depends_on":op.spec.depends_on,"confirmed":op.applied,
             "remaining":self.unallocated(op).ok(),"decision":self.stops.get(self.root(a.request_id))});
         r.probing.describe(&mut audit);
+        if let Some(original) = op
+            .spec
+            .refunds
+            .as_ref()
+            .and_then(|key| self.operations.get(key))
+        {
+            audit["original"] = json!({"key":original.spec.key,"request":original.owner,
+                "receipt":original.receipt,"applied":original.applied,
+                "refundable":self.refundable(original)});
+        }
         if a.permission == Permission::Approver {
             audit["payload"] = op.spec.payload.clone();
         }

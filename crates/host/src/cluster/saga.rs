@@ -5,6 +5,7 @@ use super::*;
 use devdesk_core::{service_binding as binding, service_transactions as tx};
 mod driver;
 mod inbox;
+mod refund;
 mod settle;
 mod wire;
 pub(super) use driver::run;
@@ -98,12 +99,13 @@ fn remember(r: &mut Value, key: &str, meta: Value) -> Outcome<()> {
 /// the intent. The handler can provide only the original facts.
 pub(super) fn bind(
     c: &Cluster,
-    now: u64,
+    t: &mut Tx,
     r: &mut Value,
     ledger: &mut Value,
     name: &str,
     command: &mut Value,
 ) -> Outcome<()> {
+    let now = t.now;
     let rule = binding::declaration(&r["contract"], name).map_err(|e| e.code)?;
     let Some(saga) = rule.saga.as_ref() else {
         return Ok(());
@@ -163,6 +165,17 @@ pub(super) fn bind(
         }
     }
     spec["depends_on"] = json!(dependencies);
+    let mut origin = Value::Null;
+    if let Some(pointer) = &saga.original_pointer {
+        origin = refund::origin(t, r, ledger, &rule, route, pointer)?;
+        spec["refunds"] = origin["key"].clone();
+        spec["expires_at"] = json!(
+            spec["expires_at"]
+                .as_u64()
+                .ok_or("invalid_expiry")?
+                .min(origin["until"].as_u64().ok_or("invalid_deadline")?)
+        );
+    }
     if saga.action == "reserve" {
         let until = now
             .saturating_add(saga.reservation_ms.ok_or("invalid_saga")?)
@@ -203,12 +216,13 @@ pub(super) fn bind(
     )));
     let wait = hash(&(&id, &r["step"], &r["epoch"], name));
     r["saga_wait"] = json!(wait);
-    remember(
-        r,
-        &key,
-        json!({"name":name,"action":saga.action,"owner":saga.owner,"subject":subject,"target":rule.target,
-        "policy":policy,"identity":hash(&identity(route)?),"failure":saga.failure,"resource":resource,"wait":wait,"reversible_until":reversible_until}),
-    )
+    let mut meta = json!({"name":name,"action":saga.action,"owner":saga.owner,"subject":subject,"target":rule.target,
+        "policy":policy,"identity":hash(&identity(route)?),"failure":saga.failure,"resource":resource,"wait":wait,"reversible_until":reversible_until});
+    if !origin.is_null() {
+        meta["original"] = origin["receipt"].clone();
+        meta["original_subject"] = origin["subject"].clone();
+    }
+    remember(r, &key, meta)
 }
 
 pub(super) fn active(r: &Value) -> bool {

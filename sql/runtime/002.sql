@@ -51,6 +51,10 @@ CREATE INDEX IF NOT EXISTS runtime_op_owner ON runtime_f_operations(scope,(body-
 CREATE INDEX IF NOT EXISTS runtime_hold_owner ON runtime_f_holds(scope,(body->>'owner'),key);
 CREATE INDEX IF NOT EXISTS runtime_pending ON runtime_f_operations(scope,(body->>'stage'),key)
  WHERE body->>'stage' IN ('conflict','sent','permitted');
+CREATE INDEX IF NOT EXISTS runtime_op_refund ON runtime_f_operations(scope,(body#>>'{spec,refunds}'))
+ WHERE body#>>'{spec,refunds}' IS NOT NULL;
+CREATE INDEX IF NOT EXISTS runtime_op_reverse ON runtime_f_operations(scope,(body#>>'{spec,reverse}'))
+ WHERE body#>>'{spec,reverse}' IS NOT NULL;
 CREATE INDEX IF NOT EXISTS runtime_relation ON runtime_f_parents(scope,(body#>>'{}'));
 CREATE TABLE IF NOT EXISTS runtime_change (
  seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -196,9 +200,22 @@ RETURNS jsonb LANGUAGE sql STABLE AS $$
  WITH RECURSIVE family(id) AS (
    SELECT root_id UNION SELECT p.key FROM runtime_f_parents p JOIN family f
      ON p.scope=s AND p.body#>>'{}'=f.id
+ -- A later refund belongs to another request but shares the balance of the entry it names. Both
+ -- sides see the entry and everything already taken from it.
+ ), entries(key) AS (
+   SELECT coalesce(body#>>'{spec,refunds}',key) FROM runtime_f_operations
+     WHERE scope=s AND body->>'owner' IN (SELECT id FROM family)
+ ), shared(key) AS (
+   SELECT key FROM entries
+   UNION SELECT o.key FROM entries e JOIN runtime_f_operations o ON o.scope=s
+     AND o.body#>>'{spec,refunds}' IS NOT NULL AND o.body#>>'{spec,refunds}'=e.key
+   UNION SELECT o.key FROM entries e JOIN runtime_f_operations o ON o.scope=s
+     AND o.body#>>'{spec,reverse}' IS NOT NULL AND o.body#>>'{spec,reverse}'=e.key
  ), rows AS (
    SELECT bucket,key,body FROM runtime_logical
      WHERE scope=s AND bucket IN ('operations','holds') AND (body->>'owner' IN (SELECT id FROM family) OR key=stake)
+   UNION SELECT 'operations',key,body FROM runtime_logical
+     WHERE scope=s AND bucket='operations' AND key IN (SELECT key FROM shared)
    UNION ALL SELECT bucket,key,body FROM runtime_fact
      WHERE scope=s AND bucket IN ('stopped','stops','parents','child_receipts') AND key IN (SELECT id FROM family)
    UNION ALL SELECT bucket,key,body FROM runtime_f_remote WHERE scope=s AND body->>'parent' IN (SELECT id FROM family)

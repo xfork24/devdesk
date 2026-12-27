@@ -104,4 +104,7 @@ pub struct SagaRule {
     pub total_pointer: Option<String>,
     #[serde(default)]
     pub accepts_residual: bool,
+    /// Where the input of a later `refund` names the entry it pays back: the target's number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_pointer: Option<String>,
 }

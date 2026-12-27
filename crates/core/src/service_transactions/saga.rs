@@ -267,6 +267,11 @@ pub fn follow_target(
     Ok(hold)
 }
 
+/// Finds the entry a later refund names by the target's own number.
+pub fn refund_origin(state: &Value, target: &str, receipt: &str) -> Result<Value> {
+    Ledger::read(state)?.refund_origin(target, receipt)
+}
+
 /// The trusted store, under the same transaction as receive, detected a
 /// posting previously attributed to a different deployment or request.
 pub fn shared_dispute(

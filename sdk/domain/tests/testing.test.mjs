@@ -144,6 +144,11 @@ test("Saga 操作的动作、总量和批次范围须与声明和输入一致", 
   assert.match(check([line("a"), line("b")], { ...input, total: 9 }), /\/total/);
   assert.match(check([line("a"), line("b", { action: "ship" })]), /action/);
   assert.match(check([line("a"), line("b", { amount: 6 })]), /amount/);
+  const refund = pays({ business_key: { input_pointer: "/id", payload_pointer: "/refund" },
+    saga: { version: 2, action: "refund", original_pointer: "/receipt" } });
+  const back = fact("r-1", { payload: { action: "refund", refund: "r-1", amount: 5 } });
+  assert.equal(problemsOf(transaction("pay", back), refund, { id: "r-1", receipt: "bank-7" }), "");
+  assert.match(problemsOf(transaction("pay", back), refund, { id: "r-1" }), /原流水号/);
   const unkeyed = pays(rule({ business_key: undefined }));
   assert.match(problemsOf(transaction("pay", [line("a")]), unkeyed, input), /business_key/);
 });

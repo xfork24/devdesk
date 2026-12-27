@@ -42,6 +42,8 @@ impl Selection {
         let id = body["command_id"].as_str()?;
         selected.command = configuration_hash(&(request, principal, role, id));
         match kind {
+            // A refund takes from the balance of another request, so it needs the whole ledger.
+            "plan" if cmd["spec"]["refunds"].is_string() => return None,
             "plan" => selected.stake = cmd["spec"]["key"].as_str()?.to_string(),
             "permit" | "dispatch" | "approve" | "inspect" | "hold" | "audit" | "close_permit" => {
                 selected.stake = cmd["key"].as_str()?.to_string();

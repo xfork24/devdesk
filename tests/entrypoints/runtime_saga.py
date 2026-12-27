@@ -79,9 +79,13 @@ def declaration(action):
     }
 
 
+def declarations():
+    return {k: declaration(k) for k in OPS}
+
+
 def package(directory, manifest):
     service = manifest["services"][0]
-    service["transactions"] = {k: declaration(k) for k in OPS}
+    service["transactions"] = declarations()
     service["input_schema"] = {
         "type": "object",
         "required": ["order", "deadline", "amount", "atomic"],
@@ -125,7 +129,8 @@ class Target:
         self.process.wait(timeout=10)
 
 
-def fixture(pool, change=package):
+def fixture(pool, change=package, declared=None):
+    declared = declared or declarations()
     path = pool.root / "saga.zip"
     runpy.run_path(str(ROOT / "tests/fixtures/intake/build.py"))["build"](
         path, customize=change
@@ -152,8 +157,8 @@ def fixture(pool, change=package):
         saga_targets=routes,
         transaction_targets={
             k: {
-                "target": declaration(k)["target"],
-                "key_namespace": declaration(k)["key_namespace"],
+                "target": rule["target"],
+                "key_namespace": rule["key_namespace"],
                 "currency": "CNY",
                 "idempotent": True,
                 "lookup": True,
@@ -164,7 +169,7 @@ def fixture(pool, change=package):
                 "max_units": 10000,
                 "idempotency_window_ms": 7200000,
             }
-            for k in OPS
+            for k, rule in declared.items()
         },
     )
     pool.secrets = tokens
@@ -204,17 +209,19 @@ def db(pool, name, sql, *args):
 
 
 class Order:
-    def __init__(self, pool, atomic=False):
+    def __init__(self, pool, atomic=False, order=None, **extra):
         self.pool = pool
         self.actor = Scene(pool.url, pool.cfg)
-        self.order = uid()
+        self.order = order or uid()
         self.data = {
             "order": self.order,
             "deadline": int(time.time() * 1000) + 240000,
             "amount": 10000,
             "atomic": atomic,
+            **extra,
         }
-        self.receipt = pool.rpc("submit", input=self.data, request_key=self.order)
+        self.request_key = self.order if order is None else uid()
+        self.receipt = pool.rpc("submit", input=self.data, request_key=self.request_key)
         self.actor.id = self.receipt["request_id"]
         self.approvals = {}
         self.events = []
@@ -263,7 +270,7 @@ class Order:
     def result(self, status):
         end = self.wait()
         assert end["op"] == status, (end, self.events)
-        params = dict(self.pool.scope, input=self.data, request_key=self.order)
+        params = dict(self.pool.scope, input=self.data, request_key=self.request_key)
         if self.pool.cfg.get("recovery_only"):
             self.actor.post(
                 "requester",
@@ -406,7 +413,7 @@ def cases(pool):
 
 
 @contextlib.contextmanager
-def deployment(args, change=package):
+def deployment(args, change=package, declared=None):
     """The signed service, its private adapters and three targets on disposable storage.
 
     `pool.reset()` starts Control, Runtime and two adapters on an empty namespace.
@@ -420,7 +427,7 @@ def deployment(args, change=package):
         root = Path(work)
         with infrastructure(root) as (name, cfg), Pool(root, cfg, args) as pool:
             pool.database = name
-            fixture(pool, change)
+            fixture(pool, change, declared)
             control = pool_sql(
                 pool,
                 "select system_identifier::text,current_database() from pg_control_system()",

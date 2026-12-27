@@ -18,8 +18,9 @@ impl Ledger {
         self.operations
             .values()
             .filter(|op| {
-                op.spec.reverse.as_ref() == Some(&original.spec.key)
-                    || op.spec.consumes.as_ref() == Some(&original.spec.key)
+                [&op.spec.reverse, &op.spec.refunds, &op.spec.consumes]
+                    .iter()
+                    .any(|key| key.as_ref() == Some(&original.spec.key))
             })
             .try_fold(original.applied, |available, op| {
                 // A consumed share becomes available for a reversal only after
@@ -36,6 +37,61 @@ impl Ledger {
                     .checked_sub(debit)
                     .ok_or_else(|| err("insufficient_capacity", "额度已用尽"))
             })
+    }
+
+    /// Units of an ended entry that a later refund may still take. Every refund counts from the
+    /// moment it is planned, so requests that ask at the same time cannot take the same units.
+    pub(super) fn refundable(&self, original: &Operation) -> u64 {
+        let taken: u64 = self
+            .operations
+            .values()
+            .filter(|op| {
+                op.spec.reverse.as_ref() == Some(&original.spec.key)
+                    || op.spec.refunds.as_ref() == Some(&original.spec.key)
+            })
+            .map(Operation::pending_units)
+            .sum();
+        original.applied.saturating_sub(taken)
+    }
+
+    /// The entry `spec` pays back, if a later request may do that.
+    pub(super) fn refund_source(
+        &self,
+        id: &str,
+        key: &str,
+        spec: &Specification,
+    ) -> Result<&Operation> {
+        let original = self
+            .operations
+            .get(key)
+            .ok_or_else(|| err("original_not_found", "没有这笔原流水"))?;
+        ensure(
+            original.owner != id
+                && original.stage == Stage::Applied
+                && !original.spec.irreversible
+                && original.spec.reverse.is_none()
+                && original.spec.currency == spec.currency
+                && original.spec.target == spec.target,
+            "original_not_refundable",
+        )?;
+        Ok(original)
+    }
+
+    /// What the target's entry number stands for, and how much of it can still go back.
+    pub(in crate::service_transactions) fn refund_origin(
+        &self,
+        target: &str,
+        receipt: &str,
+    ) -> Result<Value> {
+        let (key, op) = self
+            .postings
+            .get(&hash(&(target, receipt)))
+            .and_then(|key| self.operations.get_key_value(key))
+            .ok_or_else(|| err("original_not_found", "没有这笔原流水"))?;
+        Ok(
+            json!({"key":key,"request":op.owner,"receipt":op.receipt,"currency":op.spec.currency,
+            "applied":op.applied,"refundable":self.refundable(op)}),
+        )
     }
 
     /// Units proven to be back.

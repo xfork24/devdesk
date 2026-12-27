@@ -84,7 +84,7 @@ pub(super) fn transaction_effect(
             );
         }
         let legacy = text(&command["spec"], "key")?.to_owned();
-        saga::bind(c, t.now, r, &mut ledger, name, &mut command)?;
+        saga::bind(c, t, r, &mut ledger, name, &mut command)?;
         let spec = &command["spec"];
         total = total
             .checked_add(spec["units"].as_u64().ok_or("invalid_units")?)

@@ -228,3 +228,67 @@ fn a_waived_dispute_lets_the_rest_of_the_order_unwind() {
     assert!(f.settle("failed"));
     assert!(disputed(&f.value, f.owner).unwrap());
 }
+
+fn later(key: &str, original: &str, units: u64) -> Value {
+    let mut refund = spec(key, units);
+    refund["refunds"] = json!(original);
+    refund["irreversible"] = json!(true);
+    refund
+}
+
+#[test]
+fn later_refunds_share_what_is_left_of_the_original_entry() {
+    let mut f = Fixture::new();
+    f.approved(Worker, spec("original", 100));
+    f.send(Worker, "original");
+    f.record("original", 100);
+    let number = proof("original", 100)["evidence"]["receipt"].clone();
+    let left = |f: &Fixture| {
+        saga::refund_origin(&f.value, "external.v1", number.as_str().unwrap()).unwrap()["refundable"]
+            .as_u64()
+            .unwrap()
+    };
+    assert_eq!(left(&f), 100);
+    let plan = |spec| json!({"kind":"plan","spec":spec});
+    // A request does not refund its own entry this way: it is undone instead.
+    f.denied(
+        Worker,
+        plan(later("own", "original", 10)),
+        "original_not_refundable",
+    );
+    f.owner = "refund-a";
+    f.approved(Worker, later("a", "original", 70));
+    // Nothing has been paid back yet, but the share is taken.
+    f.owner = "refund-b";
+    f.denied(
+        Worker,
+        plan(later("b", "original", 70)),
+        "insufficient_capacity",
+    );
+    f.approved(Worker, later("b", "original", 30));
+    assert_eq!(left(&f), 0);
+    // A refund that never took effect gives its share back.
+    f.send(Worker, "b");
+    f.ok(
+        Observer,
+        json!({"kind":"observe","key":"b","evidence":{"attempt":1,"receipt":"no-b",
+            "verdict":"rejected","closed":true}}),
+    );
+    assert_eq!(left(&f), 30);
+    f.owner = "refund-a";
+    f.send(Worker, "a");
+    assert_eq!(left(&f), 30, "an unknown refund keeps its share");
+    f.record("a", 70);
+    assert!(f.settle("completed"));
+    let seen = f.ok(Approver, json!({"kind":"audit","key":"a"}))["audit"]["original"].clone();
+    assert_eq!(
+        (&seen["receipt"], &seen["applied"], &seen["refundable"]),
+        (&number, &json!(100), &json!(30))
+    );
+    // Neither another currency nor a refund of a refund.
+    f.owner = "refund-c";
+    let mut foreign = later("c", "original", 10);
+    foreign["currency"] = json!("USD");
+    f.denied(Worker, plan(foreign), "original_not_refundable");
+    f.denied(Worker, plan(later("c", "a", 10)), "original_not_refundable");
+}
