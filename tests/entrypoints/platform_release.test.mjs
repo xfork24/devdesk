@@ -233,3 +233,51 @@ test('service definitions pin the dataset and arguments, without shell interpola
   assert.throws(()=>serviceUnit('darwin','../foreign',args),/Invalid/);
   assert.throws(()=>serviceUnit('unknown',identity,args),/Unsupported/);
 });
+
+test('a restarted Host reauthenticates read-only work once without retrying a command',async()=>{
+  let sessions=0,queries=0;
+  const r={project_id:'local',domain_epoch:3,port:8123};
+  const api=releaseClient(r,'private',true,async(url,options)=>{
+    const path=new URL(url).pathname;
+    if(path==='/session')return new Response(null,{headers:{'set-cookie':'session='+(++sessions)}});
+    if(path==='/session/audit')return Response.json({operator:false,grant:{role:'release_executor',project_id:'local'},domain_epoch:3,
+      actions:['query.workflow_improvement','workflow.improvement.release']});
+    const {id,method}=JSON.parse(options.body);
+    assert.equal(method,'query.workflow_improvement');
+    queries++;
+    if(queries===2 || queries>3)return new Response(null,{status:401});
+    return Response.json({id,result:queries});
+  })(r,'work');
+  assert.equal(await api.query(),1);
+  assert.equal(await api.query(),3);
+  assert.equal(sessions,2);
+  await assert.rejects(api.query(),/refused/);
+  assert.equal(queries,5);
+});
+
+test('source supervisor checks the current claim, exact approved process and sample side',async()=>{
+  const {authorized}=await import('../../scripts/release/source-host.mjs');
+  const r={port:8000,project_id:'one',previous:'a',candidate:'b'};
+  const raw=JSON.stringify(r),operation_id=digest('operation'),recipe_digest=digest(raw);
+  const request_id='workflow_improvement_request:test',candidate_digest=digest('candidate'),preview_digest=digest('preview');
+  const intent={operation_id,state:'claimed',action:'adopt'};
+  const inputs={group:'rpc',name:'query.history'};
+  const data={policy:{delegation:{project_id:'one'},require_human_decision:true,
+    verification_cases:[{inputs}],evaluation:{repetitions:3},platform:{release:{recipe_digest,dataset_digest:'data'}}},
+    release:{intent,candidate:{sha256:candidate_digest}},
+    adoption_decision:{decision:'accept',request_id,candidate_digest,preview_digest},
+    adoption_preview:{recipe_digest,dataset_digest:'data',port:8000,to_ref:candidate_digest,preview_digest}};
+  const row={id:request_id,data},input={operation_id,request_id};
+  authorized(r,raw,row,'adopt',input);
+  for(const [key,wrong] of Object.entries({port:8001,dataset_digest:'other',preview_digest:'other',to_ref:'other'})){
+    const changed=structuredClone(row);changed.data.adoption_preview[key]=wrong;
+    assert.throws(()=>authorized(r,raw,changed,'adopt',input));
+  }
+  intent.state='ready';
+  assert.throws(()=>authorized(r,raw,row,'adopt',input));
+  intent.state='claimed';intent.action='verify';
+  Object.assign(input,{run_id:digest(JSON.stringify([operation_id,0])),ordinal:0,binary:'a',inputs});
+  authorized(r,raw,row,'measure',input);
+  assert.throws(()=>authorized(r,raw,row,'measure',{...input,binary:'b'}));
+  assert.throws(()=>authorized(r,raw,row,'measure',{...input,inputs:{group:'rpc',name:'other'}}));
+});

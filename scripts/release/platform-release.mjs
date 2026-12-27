@@ -55,6 +55,12 @@ export function grant(raw,key) {
   need(['http_ms','cli_ms'].every(k=>Number.isSafeInteger(r.limits[k]) && r.limits[k]>0),'Missing HTTP or CLI budget');
   need(Array.isArray(r.capabilities) && r.capabilities.length>0 && r.capabilities.every(name=>typeof name==="string" && name.length),"Missing capability selectors");
   need(r.inspector.sha256!==r.driver.sha256 && digest(r.modules)===r.modules_digest,'Missing independent inspector or module map');
+  if(r.source_host) {
+    for(const [tool,name] of [[r.driver,'source-client.mjs'],[r.inspector,'source-inspect.mjs']]){
+      need(tool.file===fileURLToPath(new URL(name,import.meta.url)) && tool.directory===r.source_host.directory && tool.publisher_key===r.publisher_key,'Wrong bundled adapter');
+    }
+    need(r.source_host.controller===digest(fileURLToPath(new URL('source-host.mjs',import.meta.url))),'Changed Host supervisor');
+  }
   for(const tool of [r.driver,r.inspector]) need(isAbsolute(tool.file) && digest(tool.file)===tool.sha256,'Changed release adapter');
   return {executor_key:publicKey(key),publisher_key:r.publisher_key,baseline:r.baseline,
     executor_signature:stamp(key,'devdesk-recipe-v1\n'+hash(raw)),limits:r.limits,
@@ -65,7 +71,11 @@ function invoke(tool,action,input,cwd) {
   need(digest(tool.file)===tool.sha256,'Changed release adapter');
   // No shell, login environment, operator key, access token or arbitrary command from project data.
   try {
-    return JSON.parse(execFileSync(tool.file,[action],{cwd,input:JSON.stringify(input),
+    const builtin=tool.directory && ['source-client.mjs','source-inspect.mjs'].some(name=>tool.file===fileURLToPath(new URL(name,import.meta.url)));
+    const command=builtin?process.execPath:tool.file;
+    const argv=builtin?[tool.file,action]:[action];
+    const body=builtin?{config:{directory:tool.directory,publisher_key:tool.publisher_key},input}:input;
+    return JSON.parse(execFileSync(command,argv,{cwd,input:JSON.stringify(body),
       env:{PATH:'/usr/bin:/bin:/usr/sbin:/sbin'},timeout:900000,stdio:['pipe','pipe','ignore']}));
   } catch { throw new Error('Release adapter did not provide a usable '+action+' receipt'); }
 }
@@ -107,10 +117,14 @@ export function releaseClient(r, token, scoped=true, transport=fetch) {
         permitted.every(a=>info.actions.includes(a)), 'A dedicated release executor for this project and domain epoch is required');
     }catch(error){cookie='';throw error;}
   }
-  async function rpc(method,args) {
+  async function rpc(method,args,reconnect=true) {
     await connect();
     const id=randomUUID();
     const reply=await send('/rpc',{jsonrpc:'2.0',method,id,params:{...args,project_id:r.project_id,domain_epoch:r.domain_epoch}});
+    if(reconnect && reply.status===401 && method==='query.workflow_improvement'){
+      await reply.body?.cancel();
+      return rpc(method,args,false);
+    }
     need(reply.ok,'Host refused '+method);
     const body=await reply.json();
     need(body.id===id && !body.error,'Host refused '+method);
@@ -149,7 +163,7 @@ function once(key,dir,name,execute,inspect){
   return value;
 }
 
-export function measure(r,data,dir,operation_id,signer) {
+export function measure(r,data,dir,operation_id,signer,request) {
   const {evaluation,verification_cases}=data.policy;
   const samples=[];
   for(let ordinal=0;ordinal<verification_cases.length*evaluation.repetitions*2;ordinal++){
@@ -162,6 +176,7 @@ export function measure(r,data,dir,operation_id,signer) {
     const run_id=hash(JSON.stringify([operation_id,ordinal]));
     const sandbox=join(dir,run_id);
     const input={operation_id,run_id,ordinal,inputs,binary,sandbox};
+    if(r.source_host)input.request_id=request;
     const result=once(signer,dir,run_id,()=>{
       mkdirSync(sandbox,{mode:0o700});
       return invoke(r.driver,'measure',input,sandbox);
@@ -200,7 +215,7 @@ async function observe(r,api,row,dir,intent,reconcile,key) {
     const modules=readFileSync(r.modules,'utf8');
     need(hash(modules)===r.modules_digest,'Module map changed');
     const capabilities=await api.capabilities();
-    const {route,reason}=driver('assess',{origin:data.origin,capabilities,modules});
+    const {route,reason}=driver('assess',r.source_host?{}:{origin:data.origin,capabilities,modules});
     const selected=Object.fromEntries(r.capabilities.map(k=>[k,Object.hasOwn(capabilities,k)?capabilities[k]:null]));
     need(modules.length<=8192 && JSON.stringify(selected).length<=8192,"Limit context to the relevant module and capabilities");
     return {origin_digest,route,reason,capabilities:selected,modules,capabilities_digest:hash(JSON.stringify(capabilities)),modules_digest:hash(modules)};
@@ -215,7 +230,7 @@ async function observe(r,api,row,dir,intent,reconcile,key) {
     check(r.candidate,candidate,r.publisher_key);
     return {candidate,delivery_digest:data.release.delivery_digest};
   }
-  if(action==='verify') return measure(r,data,dir,operation_id,key);
+  if(action==='verify') return measure(r,data,dir,operation_id,key,row.id);
   need(['adopt','rerun','rollback'].includes(action),'Invalid release operation');
   const restore=action==='rollback';
   const binary=restore?r.previous:r.candidate;
