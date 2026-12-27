@@ -11,6 +11,31 @@ use std::{
 /// A database that cannot be reached is not asked again before this time is over.
 const REFUSED: Duration = Duration::from_millis(500);
 
+/// What the last attempts to reach a database said, for every purpose it is used for. Whoever
+/// reaches it again opens it for all, so that nobody is refused once the probe reports success.
+#[derive(Default)]
+pub(super) struct Reach {
+    refused: Option<(Instant, String)>,
+    reached: Option<Instant>,
+}
+impl Reach {
+    fn refusal(&self) -> Option<String> {
+        let (at, code) = self.refused.as_ref()?;
+        (at.elapsed() < REFUSED).then(|| code.clone())
+    }
+    /// `begun`: when the attempt began. One that is older than the last success says nothing.
+    fn note(&mut self, begun: Instant, failure: Option<&String>) {
+        match failure {
+            None => {
+                self.refused = None;
+                self.reached = Some(Instant::now());
+            }
+            Some(_) if self.reached.is_some_and(|at| at > begun) => (),
+            Some(code) => self.refused = Some((Instant::now(), code.clone())),
+        }
+    }
+}
+
 /// Everything one process needs of one database, however many of its services live there.
 pub(super) struct Shared {
     pub work: Connections,
@@ -25,10 +50,11 @@ pub(super) fn shared(database: &str) -> Arc<Shared> {
     if let Some(one) = known.get(database).and_then(Weak::upgrade) {
         return one;
     }
+    let reach = Arc::new(Mutex::new(Reach::default()));
     let new = Arc::new(Shared {
-        work: Connections::new(1, WRITING),
-        renewals: Connections::new(1, WRITING),
-        probes: Connections::new(2, PROBING),
+        work: Connections::new(1, WRITING, reach.clone()),
+        renewals: Connections::new(1, WRITING, reach.clone()),
+        probes: Connections::new(2, PROBING, reach),
     });
     known.insert(database.to_owned(), Arc::downgrade(&new));
     new
@@ -38,6 +64,7 @@ pub(super) struct Connections {
     settings: &'static str,
     state: Mutex<State>,
     returned: Condvar,
+    reach: Arc<Mutex<Reach>>,
 }
 #[derive(Default)]
 struct State {
@@ -46,8 +73,6 @@ struct State {
     services: usize,
     idle: Vec<Session>,
     lent: BTreeMap<String, usize>,
-    /// When the database could not be reached, and why.
-    refused: Option<(Instant, String)>,
 }
 impl State {
     /// Where several services share the connections, whoever has some leaves as many free as it
@@ -64,12 +89,15 @@ pub(super) struct Lent<'a> {
     from: &'a Connections,
     borrower: String,
     session: Option<Session>,
+    /// It was at rest before, so it may have broken without anybody noticing.
+    rested: bool,
 }
 
 impl Connections {
-    pub fn new(limit: usize, settings: &'static str) -> Self {
+    pub fn new(limit: usize, settings: &'static str, reach: Arc<Mutex<Reach>>) -> Self {
         Self {
             settings,
+            reach,
             state: Mutex::new(State {
                 limit,
                 ..State::default()
@@ -93,6 +121,10 @@ impl Connections {
     }
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn reach(&self) -> MutexGuard<'_, Reach> {
+        self.reach.lock().unwrap_or_else(|p| p.into_inner())
     }
 
     /// `most`: how many this borrower may have at once. `patience`: how long to wait for one.
@@ -123,24 +155,22 @@ impl Connections {
         state.idle.retain(|session| !session.is_closed());
         let open = state.idle.pop();
         if open.is_none()
-            && let Some((at, code)) = &state.refused
-            && at.elapsed() < REFUSED
+            && let Some(code) = self.reach().refusal()
         {
-            return Err(code.clone());
+            return Err(code);
         }
         *state.lent.entry(borrower.to_owned()).or_default() += 1;
         drop(state);
         let mut lent = Lent {
             from: self,
             borrower: borrower.to_owned(),
+            rested: open.is_some(),
             session: open,
         };
         if lent.session.is_none() {
+            let begun = Instant::now();
             let answer = connect(database, self.settings);
-            self.state().refused = answer
-                .as_ref()
-                .err()
-                .map(|code| (Instant::now(), code.clone()));
+            self.reach().note(begun, answer.as_ref().err());
             lent.session = Some(answer?);
         }
         Ok(lent)
@@ -167,6 +197,10 @@ fn connect(database: &str, settings: &str) -> Outcome<Session> {
 }
 
 impl Lent<'_> {
+    /// Whether it broke while it was at rest. Nothing it was asked for has happened then.
+    pub fn stale(&self) -> bool {
+        self.rested && self.session.as_ref().is_none_or(Session::is_closed)
+    }
     pub fn session(&mut self) -> Outcome<&mut Session> {
         self.session.as_mut().ok_or_else(|| "no_connection".into())
     }
@@ -234,19 +268,34 @@ mod tests {
             .unwrap()
             .port();
         let database = format!("postgresql://nobody@127.0.0.1:{port}/none");
-        let pool = Connections::new(1, WRITING);
+        let pool = Connections::new(1, WRITING, Arc::default());
         let ask = || pool.lend(&database, "a", 1, None).err();
         assert_eq!(ask().as_deref(), Some("runtime_storage"));
-        let first = pool.state().refused.as_ref().unwrap().0;
+        let first = pool.reach().refused.as_ref().unwrap().0;
         assert_eq!(ask().as_deref(), Some("runtime_storage"));
-        assert_eq!(pool.state().refused.as_ref().unwrap().0, first);
+        assert_eq!(pool.reach().refused.as_ref().unwrap().0, first);
         std::thread::sleep(REFUSED);
         ask();
-        assert_ne!(pool.state().refused.as_ref().unwrap().0, first);
-        let wrong = Connections::new(1, WRITING);
+        assert_ne!(pool.reach().refused.as_ref().unwrap().0, first);
+        let wrong = Connections::new(1, WRITING, Arc::default());
         assert_eq!(
             wrong.lend("no address", "a", 1, None).err().as_deref(),
             Some("invalid_database")
         );
+    }
+    #[test]
+    fn whoever_reaches_the_database_opens_it_for_all() {
+        let mut reach = Reach::default();
+        let (early, away) = (Instant::now(), String::from("runtime_storage"));
+        reach.note(early, Some(&away));
+        assert_eq!(reach.refusal().as_deref(), Some("runtime_storage"));
+        reach.note(Instant::now(), None);
+        assert_eq!(reach.refusal(), None);
+        // An attempt from before the return ends late.
+        reach.note(early, Some(&away));
+        assert_eq!(reach.refusal(), None);
+        std::thread::sleep(Duration::from_millis(1));
+        reach.note(Instant::now(), Some(&away));
+        assert_eq!(reach.refusal().as_deref(), Some("runtime_storage"));
     }
 }

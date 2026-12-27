@@ -259,6 +259,32 @@ def down(args):
         assert get(where.main.url + "/ready")[2]["available"] == 3
 
 
+def back(args):
+    """Once a service says that its database is there again, the next call succeeds."""
+    with directory(args, ("away",)) as (where, door):
+        control = where.start("control")
+        runtime = where.start("runtime")
+        away = where.others["away"]
+        work(away)
+        refused = {}
+        for turn in range(12):
+            # Some connections are at rest when they break, others are asked for in vain.
+            door.close()
+            if turn % 2:
+                until(lambda: get(away.url + "/health")[0] == 503, 10)
+                call(away)
+            door.open()
+            while get(away.url + "/health")[0] != 200:
+                time.sleep(0.005)
+            for _ in range(4):
+                status, _, body = call(away)
+                if status == 503:
+                    refused[turn] = body["error"]["data"]["code"]
+        assert not refused, refused
+        work(away)
+        assert control.poll() is None and runtime.poll() is None
+
+
 def main_down(args):
     """The deployment of the process itself is no exception."""
     with directory(args, ("near", "away")) as (where, door):
@@ -391,9 +417,13 @@ def threads(process):
 
 def many(args):
     """What a process needs for many services in one database, and no fixed number of them."""
+    parallel = 2
+    # Work, renewals, probes and notices, as `connections` is documented. How many of them are open
+    # depends on what happens at the same time, never on the number of services.
+    limit = 8 + parallel + 2 + 2
     for count in (3, 24, 72):
         names = [f"s{n}" for n in range(count - 1)]
-        with directory(args, names, parallel_requests=2) as (where, _):
+        with directory(args, names, parallel_requests=parallel) as (where, _):
             begun = time.monotonic()
             control = where.start("control")
             before = int(where.main.sql(APPLICATIONS))
@@ -410,8 +440,7 @@ def many(args):
                 f"ready after {took:.1f}s",
                 flush=True,
             )
-            args.seen = {**getattr(args, "seen", {}), count: total}
-    assert args.seen[72] - args.seen[3] <= 4, args.seen
+            assert before <= limit and total - before <= limit, (count, before, total)
 
 
 def adapter(args):
@@ -443,6 +472,7 @@ def adapter(args):
 
 CASES = {
     "down": down,
+    "back": back,
     "main_down": main_down,
     "wrong": wrong,
     "slow": slow,

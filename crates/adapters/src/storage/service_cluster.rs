@@ -25,7 +25,7 @@ mod versions;
 pub use bells::{Rest, SCAN, Watch, stir};
 use connections::{Connections, Shared};
 pub use desk::{Asked, Position, Search};
-use link::Link;
+use link::{Link, Session};
 use locks::{Held, Mode, TOO_NARROW};
 pub use retention::Seal;
 use serde_json::{Value, json};
@@ -275,6 +275,8 @@ impl Store {
         };
         connections.lend(&self.database, borrower, most, patience)
     }
+    /// A connection that broke while it was at rest is replaced by another one. That is safe for
+    /// as long as the transaction has only passed the gate, which writes nothing.
     fn transact<T>(
         &self,
         connections: &Connections,
@@ -282,15 +284,33 @@ impl Store {
         named: Option<ledger::Selection>,
         action: impl FnOnce(&mut Tx<'_>) -> Outcome<T>,
     ) -> Outcome<T> {
-        let mut lent = if mode == Mode::Alone {
-            self.lend(connections, &self.alone, 1)?
-        } else {
-            self.lend(connections, &self.scope, usize::MAX)?
-        };
-        let session = lent.session()?;
+        let mut work = Some((named, action));
+        loop {
+            let mut lent = if mode == Mode::Alone {
+                self.lend(connections, &self.alone, 1)?
+            } else {
+                self.lend(connections, &self.scope, usize::MAX)?
+            };
+            let done = self.run(lent.session()?, mode, &mut work);
+            if done.is_ok() || work.is_none() || !lent.stale() {
+                return done;
+            }
+        }
+    }
+    /// Takes `work` once the transaction is open and past the gate.
+    fn run<T>(
+        &self,
+        session: &mut Session,
+        mode: Mode,
+        work: &mut Option<(
+            Option<ledger::Selection>,
+            impl FnOnce(&mut Tx<'_>) -> Outcome<T>,
+        )>,
+    ) -> Outcome<T> {
         let out = {
             let db = session.begin(mode == Mode::Look).map_err(error)?;
             let mut tx = self.enter(db, mode)?;
+            let (named, action) = work.take().ok_or("no_connection")?;
             if let Some(named) = named {
                 tx.narrow(named)?;
             }

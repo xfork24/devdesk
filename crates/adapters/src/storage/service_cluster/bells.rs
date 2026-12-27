@@ -209,7 +209,7 @@ fn wire(database: &str) -> Arc<Wire> {
         return known.clone();
     }
     let new = Arc::new(Wire {
-        looks: Connections::new(1, NAMED),
+        looks: Connections::new(1, NAMED, Arc::default()),
         listening: AtomicBool::default(),
         waiting: Mutex::default(),
         more: Condvar::new(),
