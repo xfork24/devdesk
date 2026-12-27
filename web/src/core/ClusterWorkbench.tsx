@@ -206,6 +206,7 @@ function Connected({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [providers, setProviders] = useState<Row>();
   const [id, setId] = useState("");
@@ -213,6 +214,7 @@ function Connected({
   async function run(action: () => Promise<void>) {
     setBusy(true);
     setError("");
+    setNotice("");
     try {
       await action();
     } catch (e) {
@@ -240,16 +242,17 @@ function Connected({
     if (!snapshot) return;
     const task = snapshot.item.interaction;
     void run(async () => {
-      await client.call("respond", {
+      const item = (await client.call("respond", {
         request_id: id,
         interaction_id: task.interaction_id,
         revision: task.revision,
         action,
         answer: JSON.parse(answer),
         command_id: crypto.randomUUID(),
-      });
-      setSnapshot(undefined);
-      setSnapshot(await inspect(client, id, admin));
+      })) as Row;
+      // The receipt is the outcome. Whoever was only asked may not read the request any more.
+      setSnapshot({ ...snapshot, item });
+      setNotice("答复已生效");
     });
   }
   function policy(changes?: Row) {
@@ -324,6 +327,7 @@ function Connected({
         )}
       </form>
       {error && <p role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
       {busy && <p role="status">正在请求…</p>}
       {providers && (
         <ClusterProviders

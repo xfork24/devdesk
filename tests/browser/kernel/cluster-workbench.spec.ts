@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 const scope = { project_id: "demo", service: "reports", version: 2 };
 const base = "https://control.test";
-async function connect(page: Page, admin: boolean) {
+async function connect(page: Page, admin: boolean, reviewer = false) {
   const token = randomUUID();
   const commands: string[] = [];
   let revision = 2;
@@ -17,7 +17,7 @@ async function connect(page: Page, admin: boolean) {
     interaction: answered
       ? null
       : {
-          role: "requester",
+          role: reviewer ? "reviewer" : "requester",
           actions: ["确认"],
           revision: 2,
           interaction_id: "question-1",
@@ -48,6 +48,12 @@ async function connect(page: Page, admin: boolean) {
     commands.push(method);
     expect(params).toMatchObject(scope);
     let result: unknown;
+    // A reviewer sees a request only while it asks them something.
+    if (reviewer && answered && method !== "service.respond")
+      return route.fulfill({
+        status: 403,
+        json: { error: { data: { code: "denied" } } },
+      });
     switch (method) {
       case "service.get":
         result = item();
@@ -143,6 +149,15 @@ test("owner answers a pinned interaction without reading deployment metadata", a
   expect(commands).not.toContain("service.archive");
   await page.getByText("断开连接").click();
   await expect(page.getByLabel("访问令牌")).toHaveValue("");
+});
+test("an answer that was accepted is not followed by an error", async ({
+  page,
+}) => {
+  await connect(page, false, true);
+  await page.getByLabel("答复内容", { exact: false }).fill('{"approved":true}');
+  await page.getByRole("button", { name: "确认" }).click();
+  await expect(page.getByRole("status")).toContainText("答复已生效");
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });
 test("admin inspects attempts, archive, binding and handles a stale update", async ({
   page,
