@@ -82,6 +82,21 @@ pub(crate) struct Signal {
     pub source: Option<ResourceKey>,
 }
 
+impl Signal {
+    pub(super) fn finding_digest(&self, project: &str) -> Id {
+        let common = (project, self.kind, &self.place, &self.form);
+        if self.kind == SignalKind::Rework && self.form == "rework" {
+            // A shared stage name is not a cause. Keep unrelated reviews out
+            // of each other's diagnosis without retaining free-form comments.
+            return configuration_hash(&(
+                common,
+                self.instance_id.as_ref().unwrap_or(&self.evidence),
+            ));
+        }
+        configuration_hash(&common)
+    }
+}
+
 /// Facts of the same page a single record does not carry itself.
 #[derive(Default)]
 pub(super) struct Page {
@@ -263,8 +278,7 @@ pub(super) fn record_signals(row: &ConfigurationRecord, page: &Page) -> Vec<Sign
                 out.push(signal(
                     SignalKind::Rework,
                     format!("step:{key}"),
-                    // The manager's own words differ every time. Without a cited rule, one
-                    // finding per step says enough: it is reworked again and again.
+                    // Without a stable rule, finding_digest keeps the work instance boundary.
                     form(["rework", &rules(reason), ""]),
                     None,
                     &d["instance_id"],
@@ -529,6 +543,22 @@ mod tests {
         };
         let found = only("workflow_decision", decision("rework", "controller"), &page);
         assert_eq!(found.kind, SignalKind::Rework);
+        let mut other = found.clone();
+        other.instance_id = Some("other".into());
+        assert_eq!(found.finding_digest("p"), other.finding_digest("p"));
+        assert_eq!(
+            found.finding_digest("p"),
+            configuration_hash(&("p", found.kind, &found.place, &found.form))
+        );
+        let mut first = found.clone();
+        first.form = "rework".into();
+        other.form = first.form.clone();
+        assert_ne!(first.finding_digest("p"), other.finding_digest("p"));
+        other.instance_id = first.instance_id.clone();
+        other.evidence = "different-decision".into();
+        assert_eq!(first.finding_digest("p"), other.finding_digest("p"));
+        other.instance_id = None;
+        assert_ne!(first.finding_digest("p"), other.finding_digest("p"));
         assert_eq!(
             (found.place.as_str(), found.form.as_str()),
             ("step:implementation", "rework · C1,R9")

@@ -610,7 +610,7 @@ impl Engine {
             {
                 continue;
             }
-            let cause = configuration_hash(&(project, signal.kind, &signal.place, &signal.form));
+            let cause = signal.finding_digest(project);
             let key = format!("{FINDING}:{cause}");
             if !findings.contains_key(&key) {
                 let row = one(self.store.as_ref(), "governance", &key)?;
@@ -816,6 +816,7 @@ impl Engine {
                 }
             }
         }
+        self.describe_diagnosis_wait(project, &mut items)?;
         items.sort_by_key(|item| std::cmp::Reverse(item["data"]["count"].as_u64()));
         Ok(json!({"items":items,"next_after":null,"observing":self.observes(project)?}))
     }
@@ -871,6 +872,7 @@ impl Engine {
                 let (revision, data) = get(&id, FINDING)?;
                 items.push(json!({"id":id,"revision":revision,"data":data}));
             }
+            self.describe_diagnosis_wait(project, &mut items)?;
             return Ok(json!({"items":items,"next_after":page.next_after,
                 "observing":self.observes(project)?}));
         }
@@ -899,6 +901,7 @@ impl Engine {
             .flatten();
         let mut view =
             json!({"id":id,"revision":revision,"data":data,"evidence":evidence,"next_after":more});
+        self.describe_diagnosis_wait(project, std::slice::from_mut(&mut view))?;
         if after.is_none() {
             // Exactly what a diagnosis is given, so a person can judge from the same facts.
             let bundle = self.finding_evidence(project, &view["data"])?;

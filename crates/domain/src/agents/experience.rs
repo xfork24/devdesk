@@ -95,6 +95,9 @@ pub struct RsiPreferences {
     /// Let a read-only diagnosis judge what the rules cannot. It follows the saved runtime choice.
     #[serde(default = "on")]
     pub diagnose: bool,
+    /// After the observation window, allow one read-only diagnosis alongside business work.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub background_diagnosis: bool,
     /// Project operator's explicit grant for this dedicated, read-only revision.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diagnosis_agent_ref: Option<Id>,
@@ -124,6 +127,7 @@ impl Default for RsiPreferences {
             auto_adopt: false,
             observe: on(),
             diagnose: on(),
+            background_diagnosis: false,
             diagnosis_agent_ref: None,
             diagnosis_runtime: None,
             repair_project: None,
@@ -137,6 +141,7 @@ impl RsiPreferences {
         Self {
             provide: true,
             receive: true,
+            background_diagnosis: true,
             ..Self::default()
         }
     }

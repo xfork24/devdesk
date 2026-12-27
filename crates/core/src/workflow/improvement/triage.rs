@@ -1,7 +1,7 @@
 //! Decides where a finding has to be fixed.
 //!
-//! The facts settle some findings by rule. The others go, one at a time and only while no
-//! business work is running, to a read-only diagnosis. A judgement grants nothing: it names a
+//! The facts settle some findings by rule. The others go, one at a time, to a read-only
+//! diagnosis under the project's scheduling preference. A judgement grants nothing: it names a
 //! category, cites its evidence and proposes; repairing needs a person's decision.
 use super::{
     observer::{FINDING, local},
@@ -21,6 +21,21 @@ const ATTEMPTS: u64 = 2;
 const LOOK: &str = "improvement-triage";
 /// A run that is still producing troubles is not idle: let it settle before a model is asked.
 const QUIET_MS: u64 = 10 * 60 * 1000;
+
+/// Allow the usual quiet interval, but a repeated symptom cannot postpone
+/// its own diagnosis indefinitely. Existing projects keep idle-only scheduling.
+fn diagnosis_after(data: &Value, background: bool) -> Option<u64> {
+    let last = data["last"].as_u64()?;
+    let quiet = last.saturating_add(QUIET_MS);
+    if background && let Some(first) = data["first"].as_u64().filter(|v| *v <= last) {
+        return Some(quiet.min(first.saturating_add(2 * QUIET_MS).max(last)));
+    }
+    Some(quiet)
+}
+
+fn diagnosis_due(data: &Value, at: u64, background: bool) -> bool {
+    diagnosis_after(data, background).is_some_and(|due| due <= at)
+}
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -323,6 +338,55 @@ impl Engine {
         Ok(view)
     }
 
+    /// Project the scheduler's current reason without writing a new fact or
+    /// exposing the active conversations. One set of reads per result page.
+    pub(super) fn describe_diagnosis_wait(&self, project: &str, items: &mut [Value]) -> Result<()> {
+        if !items.iter().any(|v| v["data"]["status"] == "observing") {
+            return Ok(());
+        }
+        let prefs = self.rsi_preferences(project)?;
+        let enabled = prefs.observe && prefs.diagnose;
+        let background = prefs.background_diagnosis;
+        let busy = enabled && !background && self.store.active_conversation_count()? > 0;
+        let pending = enabled
+            && !self
+                .store
+                .runtime_record_page(FINDING, "diagnosing", None)?
+                .ids
+                .is_empty();
+        let at = now();
+        for row in items
+            .iter_mut()
+            .filter(|v| v["data"]["status"] == "observing")
+        {
+            let data = &row["data"];
+            let due = diagnosis_after(data, background);
+            let reason = if !enabled {
+                "项目未开启自动发现和诊断"
+            } else if settled(
+                data["signal"].as_str().unwrap_or_default(),
+                data["form"].as_str().unwrap_or_default(),
+            )
+            .is_some()
+            {
+                "等待平台按错误码归类"
+            } else if !diagnosis_due(data, at, background) {
+                "同类问题仍在观察期"
+            } else if pending {
+                "正在诊断另一个问题，完成后自动推进"
+            } else if busy {
+                "项目会话仍在运行，空闲后自动诊断"
+            } else if data["blocked"].is_object() {
+                "正在等待自动复核诊断条件"
+            } else {
+                "等待下一次自动诊断调度"
+            };
+            row["diagnosis_wait"] =
+                json!({"reason":reason,"observation_until":due,"background":background});
+        }
+        Ok(())
+    }
+
     /// One bounded step. It reports its own trouble and never the caller's.
     pub(crate) fn drive_finding_triage(&self) {
         if let Err(error) = self.triage()
@@ -354,8 +418,6 @@ impl Engine {
                     data["status"] = json!("classified");
                     self.save_finding(&project, &found.row, data, vec![], vec![])?;
                 }
-                None if now().saturating_sub(found.data["last"].as_u64().unwrap_or(0))
-                    < QUIET_MS => {}
                 None => waiting.push(found),
             }
         }
@@ -370,19 +432,26 @@ impl Engine {
             let received = self.receive_judgement(&project, &found);
             return self.or_undiagnosed(&project, &found, received);
         }
-        // The one seen most often first: it costs the most.
+        if waiting.is_empty() {
+            return Ok(());
+        }
+        let preferences = self.rsi_preferences(&project)?;
+        if !preferences.observe || !preferences.diagnose {
+            return Ok(());
+        }
+        let background = preferences.background_diagnosis;
+        let at = now();
         let Some(found) = waiting
             .into_iter()
-            .max_by_key(|found| found.data["count"].as_u64())
+            .filter(|f| diagnosis_due(&f.data, at, background))
+            .max_by_key(|f| {
+                let age = at.saturating_sub(f.data["first"].as_u64().unwrap_or(at));
+                (if background { age } else { 0 }, f.data["count"].as_u64())
+            })
         else {
             return Ok(());
         };
-        // Waiting for a person or for another project leaves the project idle.
-        let preferences = self.rsi_preferences(&project)?;
-        if !preferences.observe
-            || !preferences.diagnose
-            || self.store.active_conversation_count()? > 0
-        {
+        if !background && self.store.active_conversation_count()? > 0 {
             return Ok(());
         }
         let policy = match self.diagnosis_policy(&project, &preferences) {
@@ -392,7 +461,7 @@ impl Engine {
             Err(e) => {
                 let mut data = found.data.clone();
                 let wait = json!({"state":waiting_for(&e.code),"code":e.code,"reason":e.message,
-                    "resume":"项目空闲时自动复核配置、凭据与运行环境，不切换模型"});
+                    "resume":"按项目诊断设置自动复核配置、凭据与运行环境，不切换模型"});
                 if data["blocked"] == wait {
                     return Ok(());
                 }
@@ -745,6 +814,31 @@ mod tests {
         );
         for open in ["blocked · OCR 配置不可用", "invalid_params · 缺字段", ""] {
             assert_eq!(category("call_refused", open), None);
+        }
+    }
+    #[test]
+    fn background_diagnosis_bounds_wait_without_changing_saved_projects() {
+        let old: RsiPreferences =
+            serde_json::from_value(json!({"provide":true,"receive":true})).unwrap();
+        let new = RsiPreferences::new_project();
+        assert!(!old.background_diagnosis);
+        assert!(new.background_diagnosis);
+        assert!(json!(old).get("background_diagnosis").is_none());
+        let once = json!({"first":1,"last":1});
+        let repeating = json!({"first":1,"last":2*QUIET_MS});
+        for background in [false, true] {
+            assert!(!diagnosis_due(&once, QUIET_MS, background));
+            assert!(diagnosis_due(&once, QUIET_MS + 1, background));
+            assert!(!diagnosis_due(&repeating, 2 * QUIET_MS, background));
+            assert_eq!(
+                diagnosis_due(&repeating, 2 * QUIET_MS + 1, background),
+                background
+            );
+            assert!(!diagnosis_due(
+                &json!({"first":0,"last":4*QUIET_MS}),
+                3 * QUIET_MS,
+                background
+            ));
         }
     }
     #[test]

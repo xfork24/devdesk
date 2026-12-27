@@ -364,6 +364,12 @@ impl Engine {
                 // Explicit null selects "follow manager"; omission preserves the grant.
                 let previous = self.rsi_preferences(&project)?;
                 if command.payload["preferences"]
+                    .get("background_diagnosis")
+                    .is_none()
+                {
+                    preferences.background_diagnosis = previous.background_diagnosis;
+                }
+                if command.payload["preferences"]
                     .get("diagnosis_agent_ref")
                     .is_none()
                 {

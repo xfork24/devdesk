@@ -315,6 +315,60 @@ fn an_invented_quotation_is_refused_and_left_to_the_operator() {
 }
 
 #[test]
+fn recurring_symptoms_cannot_starve_opted_in_diagnosis() {
+    let temp = tempfile::tempdir().unwrap();
+    let e = setup(temp.path());
+    let set = |revision, preferences: Value| {
+        e.execute(
+            "workflow.improvement.experience",
+            Command {
+                command_id: id(),
+                target: e.store.project_id(),
+                expected_revision: Some(revision),
+                payload: json!({"preferences":preferences}),
+            },
+        )
+        .unwrap();
+    };
+    set(
+        1,
+        json!({"provide":true,"receive":true,"background_diagnosis":false}),
+    );
+    refused(&e, "invalid_params", "缺少必填项");
+    refused_at(&e, "invalid_params", "缺少必填项", now_ms());
+    for _ in 0..6 {
+        drive_manager(&e);
+    }
+    assert!(requests(&e).is_empty());
+    let open = load(&e, json!({"view":"findings","status":"observing"}));
+    assert_eq!(open["items"][0]["data"]["count"], 2);
+    assert_eq!(
+        open["items"][0]["diagnosis_wait"]["reason"],
+        "同类问题仍在观察期"
+    );
+    assert_eq!(open["items"][0]["diagnosis_wait"]["background"], false);
+    assert!(
+        open["items"][0]["diagnosis_wait"]["observation_until"]
+            .as_u64()
+            .unwrap()
+            > now_ms()
+    );
+    set(
+        2,
+        json!({"provide":true,"receive":true,"background_diagnosis":true}),
+    );
+    // An older client changes a different setting.
+    set(3, json!({"provide":false,"receive":true}));
+    let found = settled(&e, "缺少必填项");
+    assert_eq!(found["data"]["judged"]["by"], "diagnosis");
+    assert_eq!(requests(&e).len(), 1);
+    assert_eq!(
+        requests(&e)[0].data["diagnosis"]["receipt"]["read_only"],
+        true
+    );
+}
+
+#[test]
 fn a_project_that_turned_the_diagnosis_off_only_observes() {
     let temp = tempfile::tempdir().unwrap();
     let e = setup(temp.path());
