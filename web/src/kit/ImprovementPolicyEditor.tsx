@@ -103,7 +103,10 @@ export function ImprovementPolicyEditor({
   const requiresPairs =
     (personal && target === "skill") ||
     (target === "workflow" && kernelWorkflow);
-  const paired = requiresPairs || pairedChoice;
+  const [release, setRelease] = useState(false);
+  const releasing = target === "platform" && release;
+  const paired =
+    target === "platform" ? releasing : requiresPairs || pairedChoice;
   const [lookup, setLookup] = useState<string>(
     saved?.skill?.agent_ref || saved?.proposer_ref || "",
   );
@@ -163,6 +166,10 @@ export function ImprovementPolicyEditor({
     if (current.policy_id && current.policy_id !== "default")
       payload.policy_id = current.policy_id;
     delete payload.delegation;
+    if (payload.platform) {
+      const { package_digest: _digest, ...targetConfig } = payload.platform;
+      payload.platform = targetConfig;
+    }
     setError("");
     setPending({
       command_id: crypto.randomUUID(),
@@ -303,7 +310,16 @@ export function ImprovementPolicyEditor({
                   delete payload.skill.agent_ref;
                 } else if (payload.skill) delete payload.skill.personal;
                 delete payload.evaluation;
-                if (paired && target !== "platform") {
+                if (
+                  target === "platform" &&
+                  Boolean(payload.platform?.release) !== releasing
+                ) {
+                  setError("发布授权与目标配置不匹配，请核对发布委托。");
+                  setPending(undefined);
+                  return;
+                }
+                if (releasing) payload.require_human_decision = true;
+                if (paired) {
                   if (Boolean(source("currency")) !== Boolean(source("cost"))) {
                     setError("币种和费用上限需要同时填写或同时留空。");
                     setPending(undefined);
@@ -312,7 +328,7 @@ export function ImprovementPolicyEditor({
                   payload.evaluation = {
                     reviewer_ref: source("reviewer"),
                     review_workflow_ref:
-                      target === "workflow" && kernelWorkflow
+                      releasing || (target === "workflow" && kernelWorkflow)
                         ? "@kernel"
                         : source("reviewFlow") || "@kernel",
                     repetitions: Number(source("repeats")),
@@ -372,9 +388,9 @@ export function ImprovementPolicyEditor({
                   checked={fromFindings}
                   onChange={(e) => setFromFindings(e.target.checked)}
                 />
-                只处理由人转交的问题
+                仅接收已归类的问题
                 <small>
-                  其他项目发现的平台和流程问题，经人确认后转交到这里修复。不等待本项目的流程失败。
+                  跨项目转交须人工确认。本项目可另行授权按诊断自动立项。
                 </small>
               </label>
             )}
@@ -432,13 +448,27 @@ export function ImprovementPolicyEditor({
                           "baseline_ref",
                           step.workflow_ref ?? coverage.value!.workflow_ref,
                         );
-                        fill("failure_step", step.step);
+                        fill(
+                          "failure_step",
+                          step.package_trial?.step ?? step.step,
+                        );
                         fill(
                           "target",
                           JSON.stringify(
                             {
                               evaluation_step: step.step,
                               evaluation_port: step.port,
+                              ...(step.package_trial
+                                ? {
+                                    evaluation_workflow_ref: "@package",
+                                    failure_evidence_step:
+                                      step.package_trial.step,
+                                    failure_evidence_port:
+                                      step.package_trial.port,
+                                  }
+                                : step.isolated_trial
+                                  ? { evaluation_workflow_ref: "@step" }
+                                  : {}),
                             },
                             null,
                             2,
@@ -465,6 +495,11 @@ export function ImprovementPolicyEditor({
                           {role.role} · {role.agent} ·{" "}
                           {step.workflow_ref ?? coverage.value!.workflow_ref} ·{" "}
                           {step.name} / {step.port}
+                          {step.package_trial
+                            ? "（包内隔离验证）"
+                            : step.isolated_trial
+                              ? "（只读单步验证）"
+                              : ""}
                           {role.retired
                             ? "（已停用）"
                             : role.rsi.mode === "disabled"
@@ -688,7 +723,7 @@ export function ImprovementPolicyEditor({
             {target === "skill" && personal && (
               <p>
                 目标配置中填写评测步骤 evaluation_step、产物端口
-                evaluation_port。只有单个只读岗位步骤时可直接使用基线。其他情况请指定独立评测流程
+                evaluation_port。对支持隔离的只读步骤自动生成单步验证流程。其他情况请指定独立评测流程
                 evaluation_workflow_ref 或验证器步骤 failure_evidence_step
                 和端口 failure_evidence_port。
               </p>
@@ -697,7 +732,8 @@ export function ImprovementPolicyEditor({
               <p>
                 单独委托提案时，请在目标配置中用 agent_ref 指定日常岗位，用
                 evaluation_workflow_ref
-                指定独立验收流程，开启配对评价。采用后等待下一项正常工作签收。
+                指定独立验收流程。已指定独立校验步骤和端口时，可填 @package
+                自动匹配唯一的包内验证流程。开启配对评价后，采用结果由下一项正常工作签收。
               </p>
             )}
             <label>
@@ -713,13 +749,27 @@ export function ImprovementPolicyEditor({
                 )}
               />
             </label>
-            {target !== "platform" && (
+            {target === "platform" && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={release}
+                  onChange={(e) => setRelease(e.target.checked)}
+                />
+                委托受信服务验证并申请 Host 切换
+                <small>
+                  需要与目标配置中的 release
+                  委托一致。独立评审通过后仍需按制品和环境逐次批准切换。
+                </small>
+              </label>
+            )}
+            {(target !== "platform" || releasing) && (
               <>
                 <label>
                   <input
                     name="paired"
                     type="checkbox"
-                    disabled={requiresPairs}
+                    disabled={requiresPairs || releasing}
                     checked={paired}
                     onChange={(e) => setPaired(e.target.checked)}
                   />
@@ -745,24 +795,25 @@ export function ImprovementPolicyEditor({
                         onChoose={(id) => choose("reviewer", id)}
                       />
                     </label>
-                    {!(target === "workflow" && kernelWorkflow) && (
-                      <label>
-                        只读评审流程
-                        <CatalogSelect
-                          name="reviewFlow"
-                          label="只读评审流程"
-                          required={!(target === "skill" && personal)}
-                          empty={
-                            target === "skill" && personal
-                              ? "使用内核只读评审流程"
-                              : "请选择"
-                          }
-                          rows={workflows.rows}
-                          value={chosen.reviewFlow}
-                          onChoose={(id) => choose("reviewFlow", id)}
-                        />
-                      </label>
-                    )}
+                    {!releasing &&
+                      !(target === "workflow" && kernelWorkflow) && (
+                        <label>
+                          只读评审流程
+                          <CatalogSelect
+                            name="reviewFlow"
+                            label="只读评审流程"
+                            required={!(target === "skill" && personal)}
+                            empty={
+                              target === "skill" && personal
+                                ? "使用内核只读评审流程"
+                                : "请选择"
+                            }
+                            rows={workflows.rows}
+                            value={chosen.reviewFlow}
+                            onChoose={(id) => choose("reviewFlow", id)}
+                          />
+                        </label>
+                      )}
                     <label>
                       每例每版重复次数
                       <input

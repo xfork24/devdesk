@@ -49,13 +49,17 @@ pub(super) struct Acceptance {
 }
 
 /// What every repair of this kind has to respect. The platform says it, not the issue.
-pub(super) fn requirements(category: Category) -> Vec<&'static str> {
+pub(super) fn requirements(category: Category, release: bool) -> Vec<&'static str> {
     let mut all = vec![
         "复现使用合成数据，不引用客户原件",
         "先写出在当前源码上失败的测试或检查，再修改",
         "不得修改问题观察、诊断、题库、权限和审批规则来消除信号",
         "修改内置配置要形成新修订，旧修订保持可读",
-        "交付源码改动为止，不合并、不发布、不重启",
+        if release {
+            "按正式研发流程提交评审。仅由工程服务在明确批准后合入并同步，制品由受托发布服务独立核验。Agent 不得自行合并、签名、发布或重启"
+        } else {
+            "交付源码改动为止，不合并、不发布、不重启"
+        },
     ];
     if category == Category::Process {
         all.extend([
@@ -382,7 +386,7 @@ impl Engine {
                 revision: catalog.revision,
             });
             let origin = json!({"kind":"finding_repair","issue":acceptance.issue,"digest":digest,
-                "requirements":requirements(issue.category),
+                "requirements":requirements(issue.category,policy.release().is_some()),
                 "accepted_by":context.operator_identity(),
                 "command_context":provenance.resource.id});
             let finding = &source.finding_id;
@@ -549,11 +553,21 @@ mod tests {
     #[test]
     fn a_process_repair_has_to_cover_who_writes_and_who_checks() {
         let both = |category| {
-            requirements(category)
+            requirements(category, false)
                 .iter()
                 .any(|line| line.contains("生产方和检查方"))
         };
         assert!(both(Category::Process));
         assert!(!both(Category::Platform));
+        assert!(
+            requirements(Category::Platform, true)
+                .iter()
+                .any(|line| line.contains("明确批准后合入并同步"))
+        );
+        assert!(
+            requirements(Category::Platform, false)
+                .iter()
+                .any(|line| line.contains("不合并、不发布、不重启"))
+        );
     }
 }

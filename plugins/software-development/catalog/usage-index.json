@@ -16057,8 +16057,8 @@
           "name": "独立测试"
         },
         "step": {
-          "key": "green",
-          "name": "运行独立 Green 测试"
+          "key": "red",
+          "name": "运行 Red 测试"
         }
       }
     ],
@@ -17150,8 +17150,8 @@
           "name": "独立测试"
         },
         "step": {
-          "key": "green",
-          "name": "运行独立 Green 测试"
+          "key": "red",
+          "name": "运行 Red 测试"
         },
         "port": "workspace"
       }
@@ -19070,8 +19070,8 @@
           "name": "独立测试"
         },
         "step": {
-          "key": "green",
-          "name": "运行独立 Green 测试"
+          "key": "red",
+          "name": "运行 Red 测试"
         },
         "port": "result"
       }
@@ -23673,8 +23673,8 @@
           "name": "独立测试"
         },
         "step": {
-          "key": "green",
-          "name": "运行独立 Green 测试"
+          "key": "red",
+          "name": "运行 Red 测试"
         },
         "port": "recipe"
       }

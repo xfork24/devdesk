@@ -19,7 +19,7 @@ fn only<T>(mut found: Vec<T>, none: &str, many: &str) -> Result<T> {
 }
 
 /// The package a source belongs to, by its name: `package.source`.
-fn package(record: &ConfigurationRecord) -> Option<&str> {
+pub(super) fn package(record: &ConfigurationRecord) -> Option<&str> {
     record.definition_id.rsplit_once('.').map(|(name, _)| name)
 }
 

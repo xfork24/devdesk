@@ -130,7 +130,7 @@
             {"required": ["failure_evidence_step", "failure_evidence_port"]},
             {"required": ["evaluation_workflow_ref"], "not": {"anyOf": [{"required": ["failure_evidence_step"]}, {"required": ["failure_evidence_port"]}]}}
           ],
-          "properties": {"agent_ref": {"type": "string", "minLength": 1}, "evaluation_workflow_ref": {"type": "string", "minLength": 1},
+          "properties": {"agent_ref": {"type": "string", "minLength": 1}, "evaluation_workflow_ref": {"type": "string", "minLength": 1, "description":"Pinned workflow or admission-time selector @baseline, @step (read-only personal trial), @package (unique isolated role and verifier contract)."},
             "personal": {"type":"object","additionalProperties":false,"required":["method_id"],"properties":{
               "periodic_tasks":{"type":"integer","minimum":1,"maximum":1000},"import_digest":{"type":"string","pattern":"^[a-f0-9]{64}$"},"method_id":{"type":"string","pattern":"^[a-zA-Z0-9._-]{1,64}$"},"auto_reflect":{"type":"boolean"},"auto_adopt":{"type":"boolean"}}},
             "skill_ref": {"type": "string"}, "evaluation_step": {"type": "string"}, "evaluation_port": {"type": "string"},

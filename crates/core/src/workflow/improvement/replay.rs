@@ -58,6 +58,52 @@ fn delivery<'a>(
     from.outputs.get(&source.port)
 }
 
+/// A reusable trial has no original input to fill an untyped projection. Only
+/// whole, contract-bearing deliveries and immutable constants can be lifted.
+/// Unlike the read-only replay view, do not discard any decision or condition.
+pub(super) fn isolated(
+    document: &WorkflowDefinition,
+    step: &StepDefinition,
+) -> Option<WorkflowDefinition> {
+    // Publishing a read-only stage normalizes the implicit input root to ".".
+    let mut access = step.access.clone();
+    if access.read_only_paths == ["."] {
+        access.read_only_paths.clear();
+    }
+    if access != StepAccess::default()
+        || step.condition != Default::default()
+        || step.completion != Default::default()
+        || step.confirmation != Default::default()
+        || step.harness_permission_ref.as_deref() != Some(READ_HARNESS)
+        || step.sandbox_permission_ref.as_deref() != Some(READ_SANDBOX)
+    {
+        return None;
+    }
+    let mut inputs = BTreeMap::new();
+    for (key, binding) in &step.inputs {
+        let value = match binding {
+            InputBinding::Source { source }
+                if delivery(document, source)?.provided_by.is_none() =>
+            {
+                Value::Null
+            }
+            InputBinding::Constant { value } => value.clone(),
+            _ => return None,
+        };
+        inputs.insert(key.clone(), value);
+    }
+    if obstacle(step, &inputs).is_some() {
+        return None;
+    }
+    let (mut trial, _) = alone(document, step, &inputs);
+    if trial.inputs.is_empty() || trial.stages.len() != 1 {
+        return None;
+    }
+    trial.stages[0].node_id.clear();
+    trial.stages[0].dispatch = None;
+    Some(trial)
+}
+
 /// The step alone. A whole delivery becomes an input, so other cases can fill it; a part of
 /// one is kept as it was, because no contract describes it.
 fn alone(
@@ -197,6 +243,28 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn isolated_trial_requires_whole_inputs_and_explicit_read_only_permissions() {
+        let doc = document();
+        let mut step = doc.steps[1].clone();
+        step.harness_permission_ref = Some(READ_HARNESS.into());
+        step.sandbox_permission_ref = Some(READ_SANDBOX.into());
+        assert!(
+            isolated(&doc, &step).is_none(),
+            "pointer has no independent contract"
+        );
+        step.inputs.remove("title");
+        let trial = isolated(&doc, &step).unwrap();
+        assert_eq!(trial.inputs["plan"].delivery_ref, "plan:2");
+        assert_eq!(trial.steps[0].task_instructions, step.task_instructions);
+        assert!(trial.steps[0].dependencies.is_empty());
+        step.access.workspace_input = Some("plan".into());
+        assert!(isolated(&doc, &step).is_none());
+        step.access = Default::default();
+        step.sandbox_permission_ref = None;
+        assert!(isolated(&doc, &step).is_none());
+    }
 
     fn document() -> WorkflowDefinition {
         serde_json::from_value(json!({"schema_version":6,

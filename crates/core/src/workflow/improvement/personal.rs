@@ -103,6 +103,52 @@ impl Engine {
         let runtime =
             crate::standards::role_runtime_bindings(&selection.data["role_runtime_bindings"])?;
         let mut roles = Vec::new();
+        // Index only single-role templates with a real independent verifier.
+        // The full graph is checked again on admission, under the saved selection.
+        let mut hints = BTreeMap::<(String, String), Vec<(String, String)>>::new();
+        for source in snapshot.records("workflow").filter(|r| {
+            r.immutable
+                && r.scope.is_global()
+                && snapshot.is_head(r)
+                && !configuration_retired(state, r)
+                && configuration_visible(state, r, Some(project))
+        }) {
+            let Some(namespace) = receiver::package(source) else {
+                continue;
+            };
+            let Some(ops) = source.data["steps"].as_array() else {
+                continue;
+            };
+            let mut agents = ops.iter().filter(|s| s["executor"]["type"] == "agent");
+            let Some(job) = agents.next().filter(|_| agents.next().is_none()) else {
+                continue;
+            };
+            let Some(key) = job["key"].as_str() else {
+                continue;
+            };
+            for op in ops {
+                let Some(tool) = op["executor"]["tool_ref"].as_str() else {
+                    continue;
+                };
+                if !state
+                    .configuration(tool)
+                    .ok()
+                    .and_then(|r| crate::handler_registry::stored_definition_semantics(&r.data))
+                    .is_some_and(|h| h.verifier.is_some())
+                {
+                    continue;
+                }
+                if let (Some(name), Some(outputs)) = (op["key"].as_str(), op["outputs"].as_object())
+                {
+                    for port in outputs.keys() {
+                        hints
+                            .entry((namespace.into(), key.into()))
+                            .or_default()
+                            .push((name.into(), port.clone()));
+                    }
+                }
+            }
+        }
         for (role, bound) in selection.data["role_agent_bindings"]
             .as_object()
             .into_iter()
@@ -118,10 +164,44 @@ impl Engine {
                     if matches!(&step.executor, StepExecutor::Agent{role_ref} if role_ref.as_ref() == Some(role))
                     {
                         for (port, contract) in &step.outputs {
-                            steps.push(
-                                json!({"workflow_ref":workflow_ref,"step":step.key,"name":step.name,
-                            "port":port, "delivery_ref":contract.delivery_ref}),
-                            );
+                            let base = effective.configuration(workflow_ref)?;
+                            let mut info = json!({"workflow_ref":workflow_ref,"step":step.key,"name":step.name,
+                                "port":port,"delivery_ref":contract.delivery_ref,
+                                "isolated_trial":replay::isolated(workflow,step).is_some()});
+                            if let Some(namespace) = receiver::package(base)
+                                && let Some(candidates) =
+                                    hints.get(&(namespace.into(), step.key.clone()))
+                                && let [required] = step.required_skill_refs.as_slice()
+                            {
+                                let mut matches = Vec::new();
+                                for (check, output) in candidates {
+                                    let target = SkillTarget {
+                                        personal: None,
+                                        agent_ref: Some(id.into()),
+                                        skill_ref: required.clone(),
+                                        evaluation_workflow_ref: None,
+                                        evaluation_step: step.key.clone(),
+                                        evaluation_port: port.clone(),
+                                        failure_evidence_step: check.clone(),
+                                        failure_evidence_port: output.clone(),
+                                    };
+                                    if let Ok(id) = target.package_trial(
+                                        &snapshot,
+                                        &effective,
+                                        &Scope::project(project),
+                                        base,
+                                        &composition,
+                                    ) {
+                                        matches.push(
+                                            json!({"workflow_ref":id,"step":check,"port":output}),
+                                        );
+                                    }
+                                }
+                                if let [unique] = matches.as_slice() {
+                                    info["package_trial"] = unique.clone();
+                                }
+                            }
+                            steps.push(info);
                         }
                     }
                 }
@@ -269,6 +349,78 @@ impl Engine {
             target.evaluation_workflow_ref = Some(policy.baseline_ref.clone());
         }
         let mut operations = Vec::new();
+        if let Some(target) = policy.skill.as_mut()
+            && target.personal.is_some()
+            && matches!(
+                target.evaluation_workflow_ref.as_deref(),
+                Some("@step" | "@package")
+            )
+        {
+            let base = effective.configuration(&policy.baseline_ref)?;
+            let doc = effective.resolve_workflow_source(base)?;
+            let trial = if target.evaluation_workflow_ref.as_deref() == Some("@package") {
+                let subject = effective
+                    .resolve_agent(target.agent_ref.as_ref().unwrap_or(&policy.proposer_ref))?;
+                let trial_ref = target.package_trial(
+                    snapshot,
+                    effective,
+                    &Scope::project(project),
+                    base,
+                    &subject,
+                )?;
+                let mut trial = effective.configuration(&trial_ref)?.data.clone();
+                let original = doc
+                    .steps
+                    .iter()
+                    .find(|s| s.key == target.evaluation_step)
+                    .ok_or_else(|| err("configuration_required", "缺少原岗位"))?;
+                let step = trial["steps"]
+                    .as_array_mut()
+                    .and_then(|steps| {
+                        steps
+                            .iter_mut()
+                            .find(|s| s["key"] == target.evaluation_step)
+                    })
+                    .ok_or_else(|| err("configuration_required", "缺少隔离岗位"))?;
+                step["required_skill_refs"] = json!(original.required_skill_refs);
+                trial
+            } else {
+                require(
+                    target.personal.is_some() && target.failure_evidence_step.is_empty(),
+                    "单步验证仅适用于只读个人方法",
+                )?;
+                let trial = doc
+                    .steps
+                    .iter()
+                    .find(|s| s.key == target.evaluation_step)
+                    .and_then(|step| replay::isolated(&doc, step))
+                    .ok_or_else(|| {
+                        err(
+                            "configuration_required",
+                            "该岗位无法只靠有类型的冻结输入做单步验证",
+                        )
+                    })?;
+                json!(trial)
+            };
+            let source = SourceDefinition {
+                r#type: "workflow".into(),
+                identity: format!(
+                    "rsi-{}.trial",
+                    &configuration_hash(&("trial/v1", project, &policy.baseline_ref, &trial))[..32]
+                ),
+                revision: 1,
+                name: "隔离岗位验证".into(),
+                scope: Scope::project(project),
+                refs: References::new(),
+                data: json!(trial),
+            };
+            let key = source_reference(&source.identity, source.revision)?;
+            if !has_identical_contract(&snapshot.state, &key, &source)? {
+                effective.governance.push(source.clone().into_record()?);
+                operations.push(ConfigurationOperation::Create { source });
+            }
+            target.evaluation_workflow_ref = Some(key);
+        }
         for source in contracts {
             let key = source_reference(&source.identity, source.revision)?;
             if source.r#type == "workflow" {

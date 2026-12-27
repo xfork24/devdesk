@@ -74,12 +74,10 @@ pub fn parse_test_report(log: &str, exit_code: i64, timed_out: bool) -> (Value, 
     (counts, environment)
 }
 
-impl ReceiptVerifier for Report {
-    fn contract(&self) -> &'static str {
-        crate::ENGINEERING_TESTS
-    }
-
-    fn assess(&self, arguments: &Value, r: &Value) -> Result<ReceiptAssessment> {
+impl Report {
+    // A Red assertion proves reproduction only in a frozen, isolated trial.
+    // Never infer Red from a failing exit status or from the model's report.
+    fn measure(&self, arguments: &Value, r: &Value, red_trial: bool) -> Result<ReceiptAssessment> {
         let candidate = r["candidate"].as_str().unwrap_or_default();
         let log = r["report"].as_str().unwrap_or_default();
         let runner = &r["recipe"]["runner"];
@@ -92,7 +90,7 @@ impl ReceiptVerifier for Report {
         require(
             r["origin"] == "external"
                 && r["writer_revoked"] == true
-                && r["expected_failure"] == false
+                && (r["expected_failure"] == false || (red_trial && r["expected_failure"] == true))
                 && r["report"].is_string()
                 && observed == r["counts"]
                 && matches!(candidate.len(), 40 | 64)
@@ -110,6 +108,23 @@ impl ReceiptVerifier for Report {
         )?;
         let failed = observed["failed"].as_u64();
         let (outcome, reason) = match self.recovery(arguments, r) {
+            Some(RecoveryAdvice::ExpectedFailure)
+                if red_trial
+                    && !environment
+                    && failed > Some(0)
+                    && r["exit_code"].as_i64().is_some_and(|c| c > 0) =>
+            {
+                (EvaluationOutcome::Passed, "assertion_reproduced")
+            }
+            Some(RecoveryAdvice::MissingCoverage)
+                if red_trial && !environment && r["failure_type"] == "unexpected_pass" =>
+            {
+                (EvaluationOutcome::Failed, "assertion_not_reproduced")
+            }
+            _ if red_trial && !environment => (
+                EvaluationOutcome::InsufficientEvidence,
+                "invalid_red_receipt",
+            ),
             Some(RecoveryAdvice::MissingCoverage) if !environment => {
                 (EvaluationOutcome::InsufficientEvidence, "missing_coverage")
             }
@@ -143,6 +158,15 @@ impl ReceiptVerifier for Report {
                 "report_sha256":r["report_sha256"],"report_excerpt":log.chars().take(4096).collect::<String>()}),
         })
     }
+}
+impl ReceiptVerifier for Report {
+    fn contract(&self) -> &'static str {
+        crate::ENGINEERING_TESTS
+    }
+
+    fn assess(&self, arguments: &Value, receipt: &Value) -> Result<ReceiptAssessment> {
+        self.measure(arguments, receipt, false)
+    }
 
     fn assess_planned(
         &self,
@@ -150,11 +174,20 @@ impl ReceiptVerifier for Report {
         receipt: &Value,
         plan: &Value,
     ) -> Result<ReceiptAssessment> {
-        let mut assessment = self.assess(arguments, receipt)?;
         let action = &plan["Test"];
         let Some(base) = action["test_base"].as_str() else {
-            return Ok(assessment);
+            return self.assess(arguments, receipt);
         };
+        let red = action["expect_assertion_failure"] == true;
+        require(
+            red == (arguments["expect_assertion_failure"] == true)
+                && (!red
+                    || arguments["workspace"]["trial_id"]
+                        .as_str()
+                        .is_some_and(|s| !s.is_empty())),
+            "对照预期与冻结的隔离测试计划不符",
+        )?;
+        let mut assessment = self.measure(arguments, receipt, red)?;
         let workspace = &arguments["workspace"];
         require(
             workspace["changes"]["base_revision"] == base
@@ -177,6 +210,10 @@ impl ReceiptVerifier for Report {
             "runner":receipt["recipe"]["runner"],"reporter":action["reporter"]["digest"],
             "image_digest":receipt["image_digest"],"permissions":receipt["permissions"]});
         assessment.observation["test_base"] = json!(base);
+        if red {
+            assessment.environment["expect_assertion_failure"] = json!(true);
+            assessment.observation["expected_failure"] = receipt["expected_failure"].clone();
+        }
         Ok(assessment)
     }
 
@@ -393,6 +430,50 @@ mod tests {
             let plan = json!({"Test":{"operation_id":"run","environment":"sandbox","origin":"external","candidate":candidate,"recipe":recipe,"test_base":base}});
             (args, r, plan)
         };
+        let (mut red, mut result, mut red_plan) = sample('c');
+        red["expect_assertion_failure"] = json!(true);
+        red["workspace"]["trial_id"] = json!(devdesk_core::id());
+        red_plan["Test"]["expect_assertion_failure"] = json!(true);
+        result["status"] = json!("failed");
+        result["failure_type"] = json!("unexpected_pass");
+        assert_eq!(
+            REPORT
+                .assess_planned(&red, &result, &red_plan)
+                .unwrap()
+                .outcome,
+            EvaluationOutcome::Failed
+        );
+        result["counts"] = json!({"passed":0,"failed":1,"tests":1});
+        result["status"] = json!("succeeded");
+        result["failure_type"] = Value::Null;
+        result["assertion_failed"] = json!(true);
+        result["expected_failure"] = json!(true);
+        result["exit_code"] = json!(1);
+        let log = format!(
+            "{}\n{}",
+            json!({"devdesk_test_report":1,"event":"fail","classification":"assertion"}),
+            json!({"devdesk_test_report":1,"event":"summary","counts":result["counts"]})
+        );
+        result["report_sha256"] = json!(format!("{:x}", Sha256::digest(log.as_bytes())));
+        result["report"] = json!(log);
+        assert_eq!(
+            REPORT
+                .assess_planned(&red, &result, &red_plan)
+                .unwrap()
+                .outcome,
+            EvaluationOutcome::Passed
+        );
+        assert!(REPORT.assess(&red, &result).is_err());
+        result["exit_code"] = json!(0);
+        assert_ne!(
+            REPORT
+                .assess_planned(&red, &result, &red_plan)
+                .unwrap()
+                .outcome,
+            EvaluationOutcome::Passed
+        );
+        red_plan["Test"]["expect_assertion_failure"] = json!(false);
+        assert!(REPORT.assess_planned(&red, &result, &red_plan).is_err());
         let (a, r, plan) = sample('b');
         let (other, s, other_plan) = sample('f');
         let replay = crate::platform_plan::EngineeringPlatformAction::from_value(&plan).unwrap();

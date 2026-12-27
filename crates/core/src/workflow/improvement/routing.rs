@@ -175,7 +175,7 @@ impl Engine {
             let category = serde_json::from_value(data["category"].clone())
                 .map_err(|_| err("storage", "未知修复类型"))?;
             let origin = json!({"kind":"finding_repair","issue":offer["issue"],"digest":digest,
-                "requirements":repair::requirements(category),"automatic":true,
+                "requirements":repair::requirements(category,policy.release().is_some()),"automatic":true,
                 "command_context":delegation["command_context"]});
             let (change, guards) =
                 self.improvement_request(grant, &identity, &origin, finding, finding)?;

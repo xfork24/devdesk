@@ -75,6 +75,64 @@ impl ImprovementPolicy {
 }
 
 impl SkillTarget {
+    /// Resolve only an unambiguous immutable verifier in the selected root's
+    /// namespace. A name is never sufficient: check the complete role, task,
+    /// tool effects, source and verifier contract before pinning the revision.
+    pub(super) fn package_trial(
+        &self,
+        snapshot: &ConfigurationCatalogSnapshot,
+        state: &ProjectState,
+        scope: &Scope,
+        base: &ConfigurationRecord,
+        subject: &AgentComposition,
+    ) -> Result<Id> {
+        let namespace = receiver::package(base)
+            .ok_or_else(|| err("configuration_required", "改进基线缺少包来源"))?;
+        require(
+            base.scope.is_global() && base.immutable && !self.failure_evidence_step.is_empty(),
+            "包内验证需要正式入口和独立校验器",
+        )?;
+        let mut found = None;
+        let mut template = self.clone();
+        // A packaged role trial omits the skill being replaced. Personal
+        // learning keeps that role's required skill and adds a separate method.
+        // Find the same template and restore the pin before validating it.
+        if self.personal.is_some() {
+            let doc = state.resolve_workflow_source(base)?;
+            let step = doc
+                .steps
+                .iter()
+                .find(|s| s.key == self.evaluation_step)
+                .ok_or_else(|| err("invalid_params", "缺少岗位步骤"))?;
+            if let [skill] = step.required_skill_refs.as_slice() {
+                template.skill_ref = skill.clone();
+                template.personal = None;
+            }
+        }
+        for source in snapshot.records("workflow").filter(|s| {
+            s.immutable
+                && s.scope.is_global()
+                && s.id != base.id
+                && receiver::package(s) == Some(namespace)
+                && snapshot.is_head(s)
+                && !configuration_retired(state, s)
+                && configuration_visible(state, s, scope.project_id())
+        }) {
+            let mut trial = template.clone();
+            trial.evaluation_workflow_ref = Some(source.id.clone());
+            if trial.validate(state, scope, base, subject).is_ok() {
+                require(found.is_none(), "多个包内流程满足验证合同，不能自动选择")?;
+                found = Some(source.id.clone());
+            }
+        }
+        found.ok_or_else(|| {
+            err(
+                "configuration_required",
+                "包内没有匹配岗位、任务和独立校验器的隔离验证流程",
+            )
+        })
+    }
+
     pub(super) fn validate(
         &self,
         state: &ProjectState,
@@ -163,6 +221,21 @@ impl SkillTarget {
             .iter()
             .find(|s| s.key == step.key)
             .ok_or_else(|| err("invalid_params", "验收流程缺少原岗位步骤"))?;
+        // A derived single-step trial can remap upstream deliveries to typed
+        // ports. Reconstruct the entire contract instead of trusting its ID.
+        if outputs_only
+            && self.personal.is_some()
+            && let Some(mut isolated) = replay::isolated(&document, step)
+        {
+            // Compare resolved permissions. They are not authored in the workflow source.
+            isolated.steps[0].access.clone_from(&step.access);
+            isolated.assign_node_ids(id);
+            let mut resolved = probe.clone();
+            resolved.assign_node_ids(id);
+            if isolated == resolved {
+                return Ok(());
+            }
+        }
         // The evaluator may change workflow topology, never the job itself.
         let mut expected = step.clone();
         expected.node_id.clone_from(&trial.node_id);

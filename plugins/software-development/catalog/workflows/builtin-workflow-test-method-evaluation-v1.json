@@ -10,7 +10,7 @@
       {
         "key": "tests",
         "name": "独立测试",
-        "description": "在隔离快照上重做测试设计，保留测试检查点和运行回执。"
+        "description": "在隔离的任务基线上重做测试设计和检查点，独立报告能否复现业务断言失败。仅验证 Red，正式合入仍须完整的 Green 和独立评审。"
       }
     ],
     "inputs": {
@@ -205,8 +205,8 @@
         "stage": "tests"
       },
       {
-        "key": "green",
-        "name": "运行独立 Green 测试",
+        "key": "red",
+        "name": "运行 Red 测试",
         "dependencies": [
           "tests_snapshot"
         ],
@@ -229,6 +229,10 @@
                 "port": "result",
                 "pointer": "/recipe"
               }
+            },
+            "expect_assertion_failure": {
+              "type": "constant",
+              "value": true
             }
           }
         },

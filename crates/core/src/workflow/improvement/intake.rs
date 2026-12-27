@@ -753,6 +753,23 @@ impl Engine {
             policy.selection_ref = Some(current.id.clone());
             let mut effective =
                 adoption::effective(&snapshot.state, current, &policy.baseline_ref)?;
+            if let Some(target) = &policy.skill
+                && target.personal.is_none()
+                && target.evaluation_workflow_ref.as_deref() == Some("@package")
+            {
+                let id = target.package_trial(
+                    &snapshot,
+                    &effective,
+                    &scope,
+                    effective.configuration(&policy.baseline_ref)?,
+                    &effective.resolve_agent(policy.skill_agent())?,
+                )?;
+                policy
+                    .skill
+                    .as_mut()
+                    .expect("skill target")
+                    .evaluation_workflow_ref = Some(id);
+            }
             publication = self.prepare_improvement_contracts(
                 &mut policy,
                 &project,

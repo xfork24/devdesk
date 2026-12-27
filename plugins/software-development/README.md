@@ -6,7 +6,7 @@
 
 项目可发布 `software-development.intake` 版本 1，工作台在「服务请求与交付」核对外部申请。实际受理进入同一 Feature 队列。服务交付范围为已确认的设计文档，详见[受理和交付说明](../../docs/plugins/software-development.md#服务受理和设计交付)。
 
-包内的 `software-development.workflow-test-method-evaluation:1` 从 Task 的已有工作区派生隔离副本，重做测试设计、保存测试检查点并运行测试。它沿用 Task v24 的岗位和输入输出合同，受评 Skill 由本轮方法绑定。该流程没有合入或发布操作，必须在受托评价中使用。
+包内的 `software-development.workflow-test-method-evaluation:1` 从 Task 的已有工作区派生隔离副本，重做测试设计、保存测试检查点并在修改业务代码之前的基线上执行 Red。只有冻结计划确实要求断言失败，且原生报告、退出状态、容器和测试版本全部对应时，才认可复现。未复现、环境错误和跳过用例均不能判为通过。正式任务仍需独立 Green、回归和评审。它沿用 Task v24 的岗位和输入输出合同，受评 Skill 由本轮方法绑定。该流程没有合入或发布操作，必须在受托评价中使用。
 
 角色讨论按 Role 选择 Agent，并通过 `query.role_experience` 读取角色经验。
 

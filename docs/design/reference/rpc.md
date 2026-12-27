@@ -187,6 +187,8 @@
 
 Skill 策略可用 `skill.agent_ref` 指定与提案者同角色的项目日常 Agent。候选从该岗位派生，只改指定 Skill 的正文，保持模型、Harness、工具、规范和权限。流程明确要求该 Skill 时，同次采用或回退一并更新岗位引用和 Standard 的调用关系。含外部交付或子流程时，用 `skill.evaluation_workflow_ref` 选择独立配对验收流程，保留同一岗位的任务、输入、产物与权限，排除交付操作。无工作区写入的岗位可省略整组 `failure_evidence_step` 和 `failure_evidence_port`，每例须核对该岗位的确切产物。独立流程完成配对并采用后，请求等待下一项正常工作接纳，再按冻结版本和实际接纳决定记录使用回执。
 
+岗位策略的 `skill.evaluation_workflow_ref` 可指定 `@step` 或 `@package`。保存委托时解析成不可变的确切修订。前者仅用于个人方法，要求可完整提升为有类型端口的输入、常量、显式只读权限、无工作区或工具依赖，不能删去条件、完成规则或审批。后者在相同命名空间的当前全局工作流中核对岗位步骤、输入、权限、产物和独立验证器。无匹配或不唯一时拒绝。个人方法在原包的隔离模板上保留岗位要求的 Skill。 `view=coverage` 提供可用的单步隔离和包内验证提示，提示不构成授权。
+
 工程岗位配对时，验收流程用工具 `engineering-tool-trial-snapshot:1` 的 `trial_owner_id` 指定本项目已注册的任务。每次运行从该任务创建时的提交分叉，保留工作区版本和调用来源，拒绝正式工作副本。测试检查点只允许新增或修改 `tests/.devdesk/<任务 ID>/` 下配方声明的普通文件。业务代码、环境、镜像或运行器改变时不按同一条件比较。独立测试结束后按原清理授权回收干净的试验副本，提交和回执继续可查。中断、存在未封存改动或缺少清理证明时保留现场核对。
 
 - 已认证的项目操作员和审计员可以用 `query.workflow_improvement` 传入 `project_id`、请求 `id` 与 `view`。选择 `adoption_preview` 查验收完成后的冻结预演，选择 `rollback_preview` 按当前配置重新计算回退影响。预演返回 `selection_id`、`policy_id`、`policy_revision`、`preview_digest`、`from_ref`、`to_ref`、`entry_before`、`entry_after`、`roots_before`、`roots_after`、闭包差异、运行绑定与权限差异。

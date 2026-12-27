@@ -2028,7 +2028,11 @@ fn run_method_cycle(
             assert!(configure(wrong).is_err());
         }
         settings["evaluation"]["review_workflow_ref"] = json!("@kernel");
-        settings["skill"]["evaluation_workflow_ref"] = json!("@baseline");
+        settings["skill"]["evaluation_workflow_ref"] = if ask_during_trial {
+            json!("@step")
+        } else {
+            json!("@baseline")
+        };
         settings["skill"]["skill_ref"] = json!("@new");
         settings["proposer_ref"] = analyst.clone();
     }
@@ -2686,11 +2690,11 @@ fn v06_default_standard_keeps_agent_scheduling_and_updates_task_skill_in_both_ro
         .unwrap()["steps"]
         .as_array()
         .unwrap();
-    assert!(
-        tester_steps
-            .iter()
-            .any(|s| s["workflow_ref"] == *base && s["step"] == "tests" && s["port"] == "result")
-    );
+    assert!(tester_steps.iter().any(|s| s["workflow_ref"] == *base
+        && s["step"] == "tests"
+        && s["port"] == "result"
+        && s["package_trial"]["workflow_ref"] == evaluation
+        && s["package_trial"]["step"] == "red"));
     let principal = InvocationContext::project_principal(
         "operator".into(),
         ProjectGrant {
@@ -2717,22 +2721,48 @@ fn v06_default_standard_keeps_agent_scheduling_and_updates_task_skill_in_both_ro
         case["inputs"] = json!({"feature":{"title":case["key"],"initial_requirement":"核对测试输出。"},"requirements":"# 问题与目标\n核对任务。\n# 范围与非目标\n独立用例。\n# 验收条目\n核对测试输出。", "design":"# 架构边界\n任务。\n# 接口与数据\n测试结果。\n# 验证与演进\n核对断言。",
             "item":{"id":id(), "type_ref":"software-development.task:1", "revision":1,"data":{"title":case["key"]},"work_ref":{}}});
         case["checks"] =
-            json!([{"step":"green","port":"result","pointer":"/status","equals":"succeeded"}])
+            json!([{"step":"red","port":"result","pointer":"/expected_failure","equals":true}])
     }
     let mut settings = json!({"enabled":true,"baseline_ref":base,"proposer_ref":crate::runtime::shipped("software-development.agent-test-method-improvement-gpt-6-3-astra-codex"),
         "required_skill_refs":["builtin-skill-agent-improvement:1",crate::runtime::shipped("software-development.skill-test-method-improvement")],
         "proposal_workflow_ref":crate::runtime::shipped("software-development.workflow-test-method-proposal"),
         "feedback_workflow_ref":crate::runtime::shipped("software-development.workflow-test-method-feedback"),
-        "failure_code":"invalid_output","failure_step":"green","max_attempts":1,"verification_cases":cases,"evaluation":rule,
+        "failure_code":"invalid_output","failure_step":"red","max_attempts":1,"verification_cases":cases,"evaluation":rule,
         "skill":{"agent_ref":tester,"skill_ref":crate::runtime::shipped("software-development.skill-test-design"),"evaluation_step":"tests","evaluation_port":"result",
-        "failure_evidence_step":"green","failure_evidence_port":"result"}});
+        "failure_evidence_step":"red","failure_evidence_port":"result"}});
     assert!(
         configure(settings.clone())
             .unwrap_err()
             .message
             .contains("外部交付")
     );
-    settings["skill"]["evaluation_workflow_ref"] = json!(evaluation);
+    settings["skill"]["evaluation_workflow_ref"] = json!("@package");
+    let mut personal = settings.clone();
+    personal["policy_id"] = json!("test-method-personal");
+    personal["proposer_ref"] = tester.clone();
+    personal["skill"]["skill_ref"] = json!("@new");
+    personal["skill"]["personal"] =
+        json!({"method_id":"test-review","auto_reflect":true,"auto_adopt":false});
+    personal["evaluation"]["review_workflow_ref"] = json!("@kernel");
+    for key in [
+        "proposal_workflow_ref",
+        "feedback_workflow_ref",
+        "required_skill_refs",
+    ] {
+        personal.as_object_mut().unwrap().remove(key);
+    }
+    let reply = configure(personal).unwrap();
+    let isolated = reply["policy"]["skill"]["evaluation_workflow_ref"]
+        .as_str()
+        .unwrap();
+    assert_ne!(isolated, evaluation);
+    let catalog = e.store.snapshot().unwrap();
+    let trial = &catalog.configuration(isolated).unwrap().data;
+    assert_eq!(
+        trial["steps"][1]["required_skill_refs"],
+        json!([settings["skill"]["skill_ref"]])
+    );
+    assert_eq!(trial["steps"].as_array().unwrap().len(), 4);
     let grant = configure(settings).unwrap();
     seed_skill_discussion(&e, &project, &key, &grant);
     let read = || {
