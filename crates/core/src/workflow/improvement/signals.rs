@@ -23,6 +23,7 @@ pub(super) struct Use {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum SignalKind {
     StepFailed,
+    IndependentCheckFailed,
     DeliveryRejected,
     ResultUnknown,
     Rework,
@@ -39,6 +40,7 @@ impl SignalKind {
     /// What the platform established, in words. The diagnosis reads it as a fact.
     pub(super) fn meaning(self) -> &'static str {
         match self {
+            Self::IndependentCheckFailed => "独立校验在返工前记录了未满足的验收条件",
             Self::StepFailed => "流程步骤以失败告终",
             Self::DeliveryRejected => "平台按已签标准核验上游交付，判为不达标",
             Self::ResultUnknown => "平台无法确定一次执行的结果，步骤停在待核对，不能验收也不能重试",
@@ -329,6 +331,29 @@ pub(super) fn record_signals(row: &ConfigurationRecord, page: &Page) -> Vec<Sign
             None,
             &Value::Null,
         )],
+        routing::CLAIM if d["independent_check"].is_object() => {
+            let check = &d["independent_check"];
+            let (Some(step), Some(execution), Some(instance)) = (
+                check["step"].as_str(),
+                d["execution_id"].as_str(),
+                check["instance_id"].as_str(),
+            ) else {
+                return vec![];
+            };
+            let mut proof = signal(
+                SignalKind::IndependentCheckFailed,
+                format!("step:{step}"),
+                format!(
+                    "{}:{}",
+                    sampling::FAILURE,
+                    configuration_hash(&(&check["workflow_ref"], &check["agent_ref"]))
+                ),
+                check["at"].as_u64(),
+                &json!(instance),
+            );
+            proof.evidence = format!("{execution}:failed");
+            vec![proof]
+        }
         FAULT => vec![signal(
             SignalKind::PlatformFault,
             format!("host:{}", d["place"].as_str().unwrap_or("?")),
@@ -427,6 +452,20 @@ mod tests {
         let mut found = record_signals(&row(kind, data), page);
         assert_eq!(found.len(), 1);
         found.remove(0)
+    }
+
+    #[test]
+    fn delayed_sample_claim_keeps_original_business_identity_and_time() {
+        let mut value =
+            json!({"execution_id":"first", "requests":["repair"],"sources":["observed"]});
+        assert!(record_signals(&row(routing::CLAIM, value.clone()), &Page::default()).is_empty());
+        value["independent_check"] = json!({"step":"gate","instance_id":"first-owner","at":3,"workflow_ref":"w:1","agent_ref":"agent:1"});
+        let observed = only(routing::CLAIM, value, &Page::default());
+        assert_eq!(observed.evidence, "first:failed");
+        assert_eq!(observed.instance_id.as_deref(), Some("first-owner"));
+        assert_eq!(observed.place, "step:gate");
+        assert_eq!(observed.at, 3);
+        assert_eq!(observed.kind, SignalKind::IndependentCheckFailed);
     }
 
     #[test]

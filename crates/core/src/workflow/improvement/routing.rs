@@ -234,6 +234,16 @@ impl Engine {
                 .as_ref()
                 .ok_or_else(|| err("storage", "缺少源码交付目标"))?;
             target.binding(self, project)?;
+            let derived;
+            let grant = if policy.source_scope() {
+                let Some(bound) = self.discovery_policy(project, policy, &data, finding)? else {
+                    return Ok(());
+                };
+                derived = (stored.clone(), bound);
+                &derived
+            } else {
+                grant
+            };
             let bundle = self.finding_evidence(project, &data)?;
             let Some(offer) = self.finding_issue(project, finding, &data, &bundle)? else {
                 return Ok(());

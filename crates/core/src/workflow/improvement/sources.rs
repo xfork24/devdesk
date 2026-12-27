@@ -79,6 +79,17 @@ impl Admission {
         execution: &str,
         repair: &Feedback,
     ) -> Result<()> {
+        self.index_origin(engine, project, execution, repair, None)
+    }
+
+    pub(super) fn index_origin(
+        &mut self,
+        engine: &Engine,
+        project: &str,
+        execution: &str,
+        repair: &Feedback,
+        sample: Option<&Value>,
+    ) -> Result<()> {
         let sources = &repair.sources;
         if sources.is_empty() {
             return Ok(());
@@ -90,8 +101,20 @@ impl Admission {
         {
             return Ok(());
         }
-        let data = json!({"execution_id":execution,"sources":sources,
+        let mut data = json!({"execution_id":execution,"sources":sources,
             "requests":repair.requests});
+        if let Some(origin) = sample {
+            require(
+                origin["execution_id"] == execution
+                    && origin["failure"]["code"] == sampling::FAILURE
+                    && origin["test_evidence"]["call_id"] == origin["failure"]["source_ref"]
+                    && origin["failure"]["source_ref"].is_string(),
+                "独立校验与原始调用不匹配",
+            )?;
+            data["independent_check"] = json!({"instance_id":origin["instance_id"],"step":origin["step"],
+                "at":origin["observed_at"],"agent_ref":origin["agent_ref"],"workflow_ref":origin["workflow_ref"],
+                "failure":origin["failure"]});
+        }
         self.insert(engine, project, routing::CLAIM, id, data)
     }
     pub(super) fn feedback(&mut self, engine: &Engine, project: &str, turn: &str) -> Result<()> {

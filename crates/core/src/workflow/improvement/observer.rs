@@ -25,7 +25,8 @@ const PAGE_TRIES: u64 = 5;
 /// nothing is archived before the observer has caught up.
 const ARCHIVE_PAGES: usize = 50;
 /// Records a signal can come from. Everything else an event names is not even decoded.
-const FACTS: [&str; 8] = [
+const FACTS: [&str; 9] = [
+    routing::CLAIM,
     "workflow_controller",
     "workflow_execution_history",
     "workflow_decision",
@@ -87,6 +88,7 @@ fn relevant(key: &ResourceKey) -> bool {
                 "platform-call-",
                 "controller-call-",
                 "workflow-repair:",
+                routing::CLAIM,
                 FAULT,
             ]
             .iter()
@@ -631,7 +633,9 @@ impl Engine {
             repair::recurred(data, signal.at);
             if matches!(
                 signal.kind,
-                SignalKind::StepFailed | SignalKind::DeliveryRejected
+                SignalKind::StepFailed
+                    | SignalKind::DeliveryRejected
+                    | SignalKind::IndependentCheckFailed
             ) && let Some(execution) = signal.evidence.strip_suffix(":failed")
             {
                 let claim = one(

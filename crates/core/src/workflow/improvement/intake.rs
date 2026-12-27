@@ -18,6 +18,7 @@ mod allocation;
 mod driving;
 pub(crate) use driving::diagnosis::receive_answer;
 mod coverage;
+mod discovery;
 mod evidence;
 pub(crate) mod experience;
 mod learn;
@@ -350,7 +351,10 @@ impl ImprovementPolicy {
             }
         }
         if let Some(rule) = &self.evaluation {
-            if self.collecting() {
+            if self.source_scope() && self.verification_cases.is_empty() {
+                self.check_source_scope(engine)?;
+                rule.validate_limits()?;
+            } else if self.collecting() {
                 rule.validate_limits()?;
                 self.validate_sampling(catalog)?;
             } else {
@@ -685,7 +689,11 @@ impl Engine {
                 command.expected_revision == Some(0),
                 "首次业务改进授权不能覆盖现有策略",
             )?;
-            self.business_approval(&project, &command.payload)?
+            if command.payload["preset"] == "source" {
+                self.source_approval(&project, &command.payload)?
+            } else {
+                self.business_approval(&project, &command.payload)?
+            }
         } else {
             command.payload.clone()
         };
@@ -755,6 +763,10 @@ impl Engine {
             policy.failure_code = sampling::FAILURE.into();
             policy.delegation.as_mut().expect("local delegation")["business_sampling"] =
                 json!(true);
+        }
+        if command.payload["preset"] == "source" {
+            policy.delegation.as_mut().expect("operator grant")["source_scope"] =
+                json!("handler_discovery");
         }
         let mut suggestion_reads = preference_reads;
         if let Some(link) = suggestion {
@@ -1141,6 +1153,10 @@ impl Engine {
             .store
             .project_id()
             .ok_or_else(|| err("project_required", "需要项目"))?;
+        require(
+            !policy.1.source_scope() || !policy.1.verification_cases.is_empty(),
+            "源码立项缺少匹配的真实失败调用",
+        )?;
         require(!policy.1.collecting(), "业务取样尚未达到配对评价门槛")?;
         let id = format!("{REQUEST}:{identity}");
         let mut data = json!({"rounds":[], "policy":policy.1, "origin":origin,

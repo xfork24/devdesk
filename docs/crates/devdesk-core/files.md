@@ -168,6 +168,7 @@
 | [src/workflow/improvement/allocation.rs](../../../crates/core/src/workflow/improvement/allocation.rs) | One request owns every reservation. The request revision arbitrates simultaneous admissions. Recovery reuses the original root and Turn, never a fresh allowance. |
 | [src/workflow/improvement/coverage.rs](../../../crates/core/src/workflow/improvement/coverage.rs) | Project-local preflight. Do not expose holdout inputs, operator identities or service credentials in the coverage view. No probe or command is run here. |
 | [src/workflow/improvement/diagnosis.rs](../../../crates/core/src/workflow/improvement/diagnosis.rs) | A diagnosis can route evidence. It cannot grant a retry, publish a fix or answer a business decision. |
+| [src/workflow/improvement/discovery.rs](../../../crates/core/src/workflow/improvement/discovery.rs) | Bind a source installation to actual, registered platform calls. The caller authorizes the service and cost limits, never a particular defect or oracle. |
 | [src/workflow/improvement/driving.rs](../../../crates/core/src/workflow/improvement/driving.rs) | Execute proposal, verification, adoption, use and feedback from a sealed request. |
 | [src/workflow/improvement/evaluation.rs](../../../crates/core/src/workflow/improvement/evaluation.rs) | Only completed, sealed workflow outputs and Host session bindings can authorize adoption. |
 | [src/workflow/improvement/evidence.rs](../../../crates/core/src/workflow/improvement/evidence.rs) | What a read-only diagnosis is given about one finding, and whether what it cites is there. |

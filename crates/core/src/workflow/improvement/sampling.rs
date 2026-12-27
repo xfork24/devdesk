@@ -78,12 +78,15 @@ impl ImprovementPolicy {
                 .is_some_and(|d| d["business_sampling"] == true)
     }
     pub(super) fn matches_authorization(&self, active: &Value, request: &Value) -> bool {
-        if active["delegation"]["business_sampling"] != true {
+        if active["delegation"]["business_sampling"] != true
+            && active["delegation"]["source_scope"] != "handler_discovery"
+        {
             return *active == request["policy"];
         }
         let mut configured = request["policy"].clone();
         configured["verification_cases"] = json!([]);
         *active == configured
+            && request["policy"] == json!(self)
             && request["verification_digest"] == self.verification_digest()
             && self
                 .evaluation
@@ -325,7 +328,7 @@ impl Engine {
             };
             let origin = json!({"kind":"workflow_failure","workflow_ref":task.workflow_ref,
                 "step":p.failure_step,"execution_id":proof["execution_id"],"input_digest":proof["input_digest"],
-                "instance_id":root.record.id,"agent_ref":p.skill_agent(),"owner_id":task.owner_id,
+                "observed_at":now(),"instance_id":root.record.id,"agent_ref":p.skill_agent(),"owner_id":task.owner_id,
                 "work_configuration_ref":task.plan.work_configuration_ref,"plan_revision_id":author.plan_revision_id,
                 "failure":{"kind":"business","code":FAILURE,"source_ref":proof["call_id"],"message":assessment.reason},
                 "test_evidence":proof});
@@ -382,6 +385,8 @@ impl Engine {
                         .validate(&cases)?;
                     bound.1.verification_cases = cases;
                     let origin = pool.first.take().expect("original").origin;
+                    let sources = batch.response.sources.len();
+                    let requests = batch.response.requests.len();
                     batch.observe(
                         self,
                         project,
@@ -389,7 +394,21 @@ impl Engine {
                             selected: Some(&bound),
                             ..group
                         },
-                        origin,
+                        origin.clone(),
+                    )?;
+                    // A recovered failure has no Failed step event. Link its
+                    // original execution, even when a later owner filled the pool.
+                    let repair = sources::Feedback {
+                        sources: batch.response.sources[sources..].to_vec(),
+                        requests: batch.response.requests[requests..].to_vec(),
+                        ..Default::default()
+                    };
+                    batch.index_origin(
+                        self,
+                        project,
+                        &text(&origin, "execution_id")?,
+                        &repair,
+                        Some(&origin),
                     )?;
                 }
             }

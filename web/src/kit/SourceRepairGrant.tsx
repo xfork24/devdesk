@@ -64,13 +64,14 @@ export function SourceRepairGrant({
         target: projectId,
         command_id: crypto.randomUUID(),
         expected_revision: value.revision,
-        payload: stale
-          ? policy
-          : {
-              ...policy,
-              selection_ref: value.selection_ref,
-              matching: { ...policy.matching, auto_route: !active },
-            },
+        payload:
+          stale || (active && value.source_scope)
+            ? policy
+            : {
+                ...policy,
+                selection_ref: value.selection_ref,
+                matching: { ...policy.matching, auto_route: !active },
+              },
       });
     } catch (e) {
       setFailure(String(e));
@@ -104,6 +105,11 @@ export function SourceRepairGrant({
               ? "已配置独立发布委托"
               : "仅研发交付，未配置 Host 发布"}
           </p>
+          {value?.source_scope && (
+            <p>
+              本授权仅用于已注册工具的目录验证。撤销后停止源码接收与自动立项。
+            </p>
+          )}
           {reason && <p role="status">{reason}</p>}
           {signature === confirm ? (
             <>

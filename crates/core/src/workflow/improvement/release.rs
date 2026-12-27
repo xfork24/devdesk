@@ -544,7 +544,18 @@ impl Engine {
             &text(&current.data, "policy_ref")?,
         )?;
         let authority = restored(self, &selected)?;
-        let policy: ImprovementPolicy = authority.decode()?;
+        let active: ImprovementPolicy = authority.decode()?;
+        let policy = if !rollback && active.source_scope() {
+            let bound = ImprovementPolicy::deserialize(&current.data["policy"])
+                .map_err(|e| err("storage", e.to_string()))?;
+            require(
+                bound.matches_authorization(&authority.data, &current.data),
+                "源码任务的独立样本或授权已变化",
+            )?;
+            bound
+        } else {
+            active
+        };
         let grant = policy
             .release()
             .ok_or_else(|| err("permission_denied", "没有发布委托"))?;
@@ -556,7 +567,7 @@ impl Engine {
                 && effective_policy_revision(&current.data, &selected)
                     == current.data["policy_revision"]
                 && (rollback
-                    || current.data["policy"] == authority.data
+                    || policy.matches_authorization(&authority.data, &current.data)
                     || (selected.revision != current.data["policy_revision"]
                         && same_delivery_grant(&current.data["policy"], &authority.data))),
             "发布授权已变化",

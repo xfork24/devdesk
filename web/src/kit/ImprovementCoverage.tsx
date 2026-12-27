@@ -51,6 +51,17 @@ export function ImprovementCoverage({
                 return (
                   <section key={key} aria-label={name + "改进范围"}>
                     <h4>{name}</h4>
+                    {key === "platform" &&
+                      canConfigure &&
+                      !rows.some((r) => r.policy_id === "finding-repairs") && (
+                        <SourceApproval
+                          key={value.selection_ref}
+                          project={projectId}
+                          coverage={value}
+                          request={request}
+                          reload={reload}
+                        />
+                      )}
                     {key === "skill" &&
                       canConfigure &&
                       !rows.some((r) => r.sampling) && (
@@ -106,8 +117,6 @@ function BusinessApproval({
   coverage: Row;
   reload: () => void;
 }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
   const roles: Row[] = coverage.roles ?? [];
   const ready = roles.filter(
     (role) =>
@@ -130,78 +139,176 @@ function BusinessApproval({
               仅使用本项目未来的独立验证回执。保留首败，另选两个留出和两个通过任务。每侧重复三次，共
               30 次。独立评审后仍需批准采用，其他项目和已启动的工作不变。
             </p>
-            <ActionForm
-              className="form-grid"
-              onSubmit={async (event) => {
-                event.preventDefault();
-                if (busy) return;
-                const fields = new FormData(event.currentTarget);
-                setError("");
-                setBusy(true);
-                try {
-                  await request("workflow.improvement.configure", {
-                    project_id: project,
-                    target: project,
-                    command_id: crypto.randomUUID(),
-                    expected_revision: 0,
-                    payload: {
-                      preset: "business",
-                      selection_ref: coverage.selection_ref,
-                      agent_ref: role.agent_ref,
-                      reviewer_ref: fields.get("reviewer"),
-                      max_tokens: Number(fields.get("tokens")),
-                      max_elapsed_ms: Number(fields.get("minutes")) * 60000,
-                    },
-                  });
-                  reload();
-                } catch (e) {
-                  setError(String(e));
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              <label>
-                独立评审岗位
-                <ActionSelect name="reviewer" required defaultValue="">
-                  <option value="">选择其他岗位</option>
-                  {roles
-                    .filter((r) => !r.retired && r.agent_ref !== role.agent_ref)
-                    .map((r) => (
-                      <option key={r.role_ref} value={r.agent_ref}>
-                        {r.role} · {r.agent}
-                      </option>
-                    ))}
-                </ActionSelect>
-              </label>
-              <label>
-                评价 Token 上限
-                <input
-                  type="number"
-                  name="tokens"
-                  required
-                  min={1}
-                  defaultValue={1500000}
-                />
-              </label>
-              <label>
-                评价时间上限（分钟）
-                <input
-                  type="number"
-                  name="minutes"
-                  required
-                  min={1}
-                  defaultValue={240}
-                />
-              </label>
-              {error && <p role="alert">{error}</p>}
-              <ActionButton type="submit" disabled={busy}>
-                批准自动取样与独立评价
-              </ActionButton>
-            </ActionForm>
+            <GrantForm
+              project={project}
+              coverage={coverage}
+              request={request}
+              reload={reload}
+              excluded={role.agent_ref}
+              grant={{ preset: "business", agent_ref: role.agent_ref }}
+            />
           </details>
         );
       })}
     </>
+  );
+}
+
+type GrantProps = {
+  request: Request;
+  project: string;
+  coverage: Row;
+  reload: () => void;
+};
+
+function SourceApproval(props: GrantProps) {
+  const [grant, setGrant] = useState<Row>();
+  const [error, setError] = useState("");
+  return (
+    <details>
+      <summary>授权本机源码服务验证平台工具目录</summary>
+      <p>
+        仅适用于维护当前 Host 源码的全自动调度项目。导入该服务生成的
+        grant.json，核对端口、基线、数据集和配方摘要。不要选择密钥或令牌。
+      </p>
+      <label>
+        导入源码服务授权文件
+        <input
+          type="file"
+          accept=".json"
+          onChange={async (event) => {
+            const input = event.currentTarget;
+            const file = input.files?.[0];
+            setGrant(undefined);
+            setError("");
+            if (!file) return;
+            try {
+              if (file.name !== "grant.json" || file.size > 16384)
+                throw Error();
+              const data = JSON.parse(await file.text());
+              if (input.files?.[0] !== file) return;
+              if (
+                !data?.baseline?.sha256 ||
+                !data.dataset_digest ||
+                !data.recipe_digest ||
+                !data.port ||
+                !data.executor_signature ||
+                !data.publisher_key
+              )
+                throw Error();
+              setGrant(data);
+            } catch {
+              setError("请使用当前服务生成的公开授权文件 grant.json");
+            }
+          }}
+        />
+      </label>
+      {error && <p role="alert">{error}</p>}
+      {grant && (
+        <>
+          <p>
+            端口 {grant.port} · 源码 {grant.baseline.source} · Host{" "}
+            {grant.baseline.sha256}
+          </p>
+          <p>
+            数据集 {grant.dataset_digest} · 配方 {grant.recipe_digest}
+          </p>
+          <p>
+            仅处理已注册工具被拒且归因到平台的调用。旧版未重现目录缺口时终止。候选须通过五项配对验证和独立评审，切换前仍须审批。
+          </p>
+          <GrantForm
+            {...props}
+            key={grant.recipe_digest}
+            grant={{ preset: "source", release: grant }}
+          />
+        </>
+      )}
+    </details>
+  );
+}
+
+function GrantForm({
+  request,
+  project,
+  coverage,
+  reload,
+  excluded,
+  grant,
+}: GrantProps & { excluded?: string; grant: Row }) {
+  const roles: Row[] = coverage.roles ?? [];
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  return (
+    <ActionForm
+      className="form-grid"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (busy) return;
+        const fields = new FormData(event.currentTarget);
+        setError("");
+        setBusy(true);
+        try {
+          await request("workflow.improvement.configure", {
+            project_id: project,
+            target: project,
+            command_id: crypto.randomUUID(),
+            expected_revision: 0,
+            payload: {
+              ...grant,
+              selection_ref: coverage.selection_ref,
+
+              reviewer_ref: fields.get("reviewer"),
+              max_tokens: Number(fields.get("tokens")),
+              max_elapsed_ms: Number(fields.get("minutes")) * 60000,
+            },
+          });
+          reload();
+        } catch (e) {
+          setError(String(e));
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <label>
+        独立评审岗位
+        <ActionSelect name="reviewer" required defaultValue="">
+          <option value="">选择其他岗位</option>
+          {roles
+            .filter((r) => !r.retired && r.agent_ref !== excluded)
+            .map((r) => (
+              <option key={r.role_ref} value={r.agent_ref}>
+                {r.role} · {r.agent}
+              </option>
+            ))}
+        </ActionSelect>
+      </label>
+      <label>
+        评价 Token 上限
+        <input
+          type="number"
+          name="tokens"
+          required
+          min={1}
+          defaultValue={1500000}
+        />
+      </label>
+      <label>
+        评价时间上限（分钟）
+        <input
+          type="number"
+          name="minutes"
+          required
+          min={1}
+          defaultValue={240}
+        />
+      </label>
+      {error && <p role="alert">{error}</p>}
+      <ActionButton type="submit" disabled={busy}>
+        {grant.preset === "source"
+          ? "批准本项目自动立项和源码验证"
+          : "批准自动取样与独立评价"}
+      </ActionButton>
+    </ActionForm>
   );
 }
