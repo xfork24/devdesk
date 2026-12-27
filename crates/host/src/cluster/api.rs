@@ -11,13 +11,12 @@ use axum::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 
 pub(super) async fn serve(c: Arc<Cluster>, port: u16) -> Outcome<()> {
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
-        .await
-        .map_err(|_| "bind_failed")?;
+    let listener = startup::bind(&c.cfg, port).await?;
     let cfg = c.cfg.clone();
     let app = tokio::task::spawn_blocking(move || catalog(c))
         .await
         .map_err(|_| "catalog_init")??;
+    startup::tell("READY=1");
     // The process ends with this function. Database clients cannot be closed on an async thread.
     std::mem::forget(app.clone());
     // Load balancers first see that this Control is no longer ready, then it takes no more

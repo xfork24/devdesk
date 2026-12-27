@@ -58,7 +58,9 @@ pub(super) fn run(first: Service) -> Outcome<()> {
                 .ok_or("invalid_pool_path")?;
             let mut c = Cluster::open_path(false, path)?;
             checked(
-                c.cfg.get("runtime_pool").is_none() && c.cfg.get("tokens").is_none(),
+                ["runtime_pool", "tokens", "containers"]
+                    .iter()
+                    .all(|key| c.cfg.get(*key).is_none()),
                 "invalid_pool_member",
             )?;
             let work = number(&c.cfg, "connections", CONNECTIONS)?;
@@ -110,6 +112,7 @@ pub(super) fn run(first: Service) -> Outcome<()> {
         .into_values()
         .map(|g| g.into_values().collect())
         .collect();
+    startup::tell("READY=1");
     let done = execute(&mut pool, limit);
     members.iter().for_each(|c| node::left(c));
     done

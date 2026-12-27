@@ -138,7 +138,7 @@ pub(super) fn statement(class: Class) -> &'static str {
         Class::Store => "平台存储暂时没有给出结果，正在按原身份重新核对",
         Class::Busy => "所需资源正被占用，稍后自动重试",
         Class::Unavailable => {
-            "服务的运行环境不可用，本步骤未产生结果。请检查 Docker，恢复后自动继续"
+            "服务的运行环境不可用，本步骤未产生结果。请检查 Docker 或执行节点的容器运行时，恢复后自动继续"
         }
         Class::Interrupted => "处理器没有在时限内完成或意外退出，本步骤未产生结果，稍后自动重试",
         Class::Unsettled => "外部操作的结果未知，核对原回执之前不会重发",

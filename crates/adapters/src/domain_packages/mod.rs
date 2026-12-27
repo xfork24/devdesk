@@ -10,6 +10,7 @@ use std::{
 };
 use uuid::Uuid;
 
+pub mod sandbox;
 pub mod signature;
 mod storage;
 pub mod wasm_worker;

@@ -6,7 +6,7 @@
 //! Workers are keyed by package digest and entry path, recycled after a call ceiling or idle TTL,
 //! evicted LRU when the pool reaches its retention threshold, and removed on timeout or
 //! protocol/worker failure so a tainted container is never reused.
-use super::*;
+use super::{sandbox, *};
 use std::{
     collections::{BTreeMap, VecDeque},
     io::{BufRead, BufReader, Read, Write},
@@ -153,11 +153,7 @@ impl Drop for PooledWorker {
         let _ = self.child.kill();
         let _ = self.child.wait();
         if let Some(container) = self.container_id() {
-            let _ = crate::process::capture(
-                "docker",
-                &["rm".into(), "-f".into(), container],
-                Duration::from_secs(5),
-            );
+            sandbox::remove(&container);
         }
     }
 }
@@ -209,10 +205,11 @@ impl PooledWorker {
                     "/entry.mjs".into(),
                     "--serve".into(),
                 ];
-                let mut cmd = Command::new("docker");
+                let mut cmd = sandbox::engine();
                 cmd.arg("run")
                     .arg("--cidfile")
                     .arg(container_id_dir.path().join("cid"))
+                    .args(sandbox::options())
                     .args(args);
                 (cmd, Some(container_id_dir))
             }
@@ -358,8 +355,7 @@ impl PooledWorker {
 
     fn transport_error(&self, backend: WorkerBackend, fallback: String) -> Error {
         if backend == WorkerBackend::Docker
-            && let Err(error) =
-                crate::docker::daemon_info("{{.ServerVersion}}", Duration::from_secs(5))
+            && let Err(error) = sandbox::answering()
             && error.code == crate::docker::DAEMON_UNAVAILABLE
         {
             // The domain container has no network or writable project mount. No
@@ -759,6 +755,7 @@ pub fn reap_idle_workers() {
 pub fn shutdown_pool() {
     GLOBAL_POOL.shutdown();
     super::wasm_worker::shutdown_pool();
+    sandbox::leave();
 }
 
 /// Snapshot of global worker pool counters for diagnostics and observability.
@@ -766,40 +763,37 @@ pub fn pool_stats() -> Value {
     GLOBAL_POOL.stats()
 }
 
-/// Whether this node can run a handler now. Without `start` only the daemon and the pinned image
-/// are asked for; with it a worker really starts, which also proves its mounts and limits.
+/// Whether this node can run a handler now. Without `start` only the engine and the pinned image
+/// are asked for; with it a worker really starts and reports the limits that hold inside it.
 pub fn check_node(start: bool) -> Result<()> {
-    const LIMIT: Duration = Duration::from_secs(5);
-    crate::docker::daemon_info("{{.ServerVersion}}", LIMIT)?;
-    let args = ["image", "inspect", "--format", "{{.Id}}", IMAGE_REFERENCE].map(str::to_owned);
-    let image = crate::process::capture_split("docker", &args, LIMIT)?;
-    if image.code != 0 {
-        return Err(err(
-            "worker_image_missing",
-            format!("缺少领域处理器镜像，请在本节点执行 docker pull {IMAGE_REFERENCE}"),
-        ));
-    }
+    sandbox::answering()?;
+    sandbox::image(IMAGE_REFERENCE)?;
     if !start {
         return Ok(());
     }
-    let entry = b"export const handlers = {};";
-    let mut worker = PooledWorker::spawn(WorkerBackend::Docker, "node-check", entry)?;
-    let id = Uuid::new_v4().to_string();
-    let request = json!({"jsonrpc":"2.0","id":id,"method":"describe","params":{}});
-    let reply = worker
-        .call(
-            request.to_string().as_bytes(),
-            DESCRIBE_TIMEOUT,
-            WorkerBackend::Docker,
-        )
-        .and_then(|reply| answer(reply, &id, None))
-        .map_err(handshake_error)?;
-    require(reply["api"] == API, "领域 worker 握手版本不符")
+    sandbox::sweep();
+    let mut worker = PooledWorker::spawn(WorkerBackend::Docker, "node-check", sandbox::CHECK)?;
+    let mut ask = |method: &str, params: Value| {
+        let id = Uuid::new_v4().to_string();
+        let request = json!({"jsonrpc":"2.0","id":id,"method":method,"params":params});
+        worker
+            .call(
+                request.to_string().as_bytes(),
+                DESCRIBE_TIMEOUT,
+                WorkerBackend::Docker,
+            )
+            .and_then(|reply| answer(reply, &id, None))
+            .map_err(handshake_error)
+    };
+    let hello = ask("describe", json!({}))?;
+    require(hello["api"] == API, "领域 worker 握手版本不符")?;
+    let found = ask("invoke", json!({"handler":sandbox::CHECK_HANDLER}))?;
+    sandbox::confined(&found, MEMORY_MB << 20, CPUS, PIDS)
 }
 
 /// A file of the package or of the kernel, readable in the sandbox only.
 fn mounted(body: &[u8]) -> Result<tempfile::NamedTempFile> {
-    let mut file = tempfile::NamedTempFile::new().map_err(storage)?;
+    let mut file = sandbox::file().map_err(storage)?;
     file.write_all(body).map_err(storage)?;
     #[cfg(unix)]
     {
@@ -891,7 +885,7 @@ fn handshake_error(error: Error) -> Error {
     if error.code == TIMED_OUT {
         err(
             "domain_worker_unavailable",
-            "领域 worker 启动握手超时，请检查 Docker 是否就绪",
+            "领域 worker 启动握手超时，请检查 Docker 或本节点的容器运行时是否就绪",
         )
         .technical_not_applied()
     } else {
@@ -939,6 +933,11 @@ mod tests {
     #[test]
     fn docker_is_asked_for_the_pinned_image_by_its_repository() {
         assert_eq!(IMAGE_REFERENCE, format!("node@{IMAGE}"));
+        let deployed = include_str!("../../../../scripts/domain/deploy/worker-image");
+        assert_eq!(
+            deployed.trim(),
+            format!("docker.io/library/{IMAGE_REFERENCE}")
+        );
     }
 
     #[test]

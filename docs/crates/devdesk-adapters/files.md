@@ -15,6 +15,7 @@
 | [runtime/dsh-model-catalog.mjs](../../../crates/adapters/runtime/dsh-model-catalog.mjs) | [运行环境准备与验证](runtime-preparation.md)（DSH 模型目录查询插件） |
 | [runtime/egress-relay.cjs](../../../crates/adapters/runtime/egress-relay.cjs) | `dns`、`fs`、`http` |
 | [runtime/mcode-tool-transport.mjs](../../../crates/adapters/runtime/mcode-tool-transport.mjs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（mcode 工具策略与只读 Skill 路径校验桥） |
+| [runtime/node-check.mjs](../../../crates/adapters/runtime/node-check.mjs) | `read`、`writable`、`status` |
 | [runtime/tool-worker.mjs](../../../crates/adapters/runtime/tool-worker.mjs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md)（HTTP/OpenAPI/MCP 受管工具执行器） |
 | [src/configuration/catalog.rs](../../../crates/adapters/src/configuration/catalog.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（`GlobalStore`） |
 | [src/configuration/configuration_backend.rs](../../../crates/adapters/src/configuration/configuration_backend.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md) |
@@ -48,6 +49,7 @@
 | [src/domain_packages/registry.rs](../../../crates/adapters/src/domain_packages/registry.rs) | `allow_package_rebuilds`、`ArchiveLocation`、`source` |
 | [src/domain_packages/release_gate.rs](../../../crates/adapters/src/domain_packages/release_gate.rs) | Durable admission control for a managed package switch. All mutating checks run under the domain lease, so installing a fence drains callers that already checked the old state before the snapshot is compared. |
 | [src/domain_packages/release_trust.rs](../../../crates/adapters/src/domain_packages/release_trust.rs) | Operator-provisioned publisher keys for specific domain IDs. |
+| [src/domain_packages/sandbox.rs](../../../crates/adapters/src/domain_packages/sandbox.rs) | Where handler containers run. By default that is the `docker` of this machine, and their files lie in the temporary directory. A production node names a rootless Podman by its socket, and a directory that the engine sees under the same path. The service manager may give both of them different temporary directories. |
 | [src/domain_packages/service_upgrade.rs](../../../crates/adapters/src/domain_packages/service_upgrade.rs) | Service identity survives a UI change. Old invocations always use the immutable runtime in their original ZIP, never the successor's code. |
 | [src/domain_packages/signature.rs](../../../crates/adapters/src/domain_packages/signature.rs) | Offline RFC 8032 Ed25519 signature verification for domain packages. |
 | [src/domain_packages/storage.rs](../../../crates/adapters/src/domain_packages/storage.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（可选外部项目存储绑定与恢复） |

@@ -28,6 +28,7 @@ mod rollback;
 mod saga;
 mod scheduling;
 mod schema;
+mod startup;
 mod transactions;
 mod web;
 mod webhook;
@@ -84,7 +85,9 @@ fn private_config(path: &str) -> Outcome<Value> {
         use std::os::unix::fs::PermissionsExt;
         let meta = std::fs::symlink_metadata(path).map_err(|_| "config_io")?;
         checked(
-            meta.is_file() && meta.permissions().mode() & 0o077 == 0,
+            meta.is_file()
+                && (meta.permissions().mode() & 0o077 == 0
+                    || startup::credential(std::path::Path::new(path), &meta)),
             "private_config_required",
         )?;
     }
@@ -142,6 +145,7 @@ impl Cluster {
     }
     fn read_deployment(control: bool, path: &str, leaf: bool) -> Outcome<Self> {
         let cfg = private_config(path)?;
+        startup::listen(&cfg)?;
         let scope = hash(&(text(&cfg, "namespace")?, text(&cfg, "tenant")?));
         if leaf {
             checked(cfg.get("dependencies").is_none(), "delegation_depth")?;
@@ -446,6 +450,7 @@ pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
     let asked = crate::termination_signal().map_err(|_| "signal_handler")?;
     tokio::spawn(async move {
         eprintln!("stopping after {}", asked.await);
+        startup::tell("STOPPING=1");
         lease::leave();
     });
     let control = role == "control";
@@ -453,6 +458,10 @@ pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
         .await
         .map_err(|_| "init_error")??;
     let c = Arc::new(c);
+    // The process ends with this function. A refusal must not close database clients on an async
+    // thread: that panics and hides the reason.
+    std::mem::forget(c.clone());
+    startup::containers(&c.cfg, role)?;
     checked(
         c.cfg["recovery_only"] != true || control || role == "adapter",
         "recovery_only",
@@ -469,6 +478,7 @@ pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
         });
     }
     let result = if role == "adapter" {
+        startup::tell("READY=1");
         tokio::task::spawn_blocking(move || saga::run(c))
             .await
             .map_err(|_| "adapter_failed")?
