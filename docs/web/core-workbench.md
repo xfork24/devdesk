@@ -1,6 +1,6 @@
 # Web Core 工作台外壳（`web/src/core/`）
 
-`web/src/core/` 负责浏览器工作台的内核连接、数据集初始化、事件订阅、路由、领域包管理和页面挂载。
+`web/src/core/` 包含两个入口：开发 Host 的工作台，负责内核连接、数据集初始化、事件订阅、路由、领域包管理和页面挂载；以及独立的[集群管理页](#集群管理页)。
 
 | 文件 | 职责 |
 | --- | --- |
@@ -15,13 +15,17 @@
 | `DomainSandboxHost.tsx` / `sandbox-entry.tsx` | 为隔离 iframe 申请并释放能力。通过 `MessageChannel` 提供领域上下文、RPC 与项目事件 |
 | `shared-events.ts` / `event-transport.ts` / `event-worker.ts` | 跨标签页共享事件流、游标续接与重连 |
 | `PackageOverview.tsx` | 领域包概览页 |
+| `DomainServicesPage.tsx`、`ServiceCall.tsx`、`service-request.ts` | 「领域服务」页，跨领域包列出服务、发起调用和查看请求，见[统一服务页面](../design/reference/service-page.md) |
+| `use-delegation-readiness.tsx` | 提交前检查委托所需授权，并在主工作台提示用户补齐 |
+| `ProjectPicker.tsx`、`catalog-request.ts` | 共享页面的项目范围选择，跨领域包合并目录读取 |
+| `kept-package-page.ts` | 打开共享页面时保留领域页，避免丢失已填内容 |
 | `PageBoundary.tsx` | 捕获页面错误，提供页内重试与返回领域管理 |
 | `WorkbenchSetup.tsx` | 数据集初始化和无首页领域的工作流查询 |
 | `CorePages.tsx` | 通用核心页与空领域工作台视图（基础组件、流程与规范、角色讨论、角色与代理、历史记录、设置） |
 | `CoreDiscussion.tsx` / `DiscussionScope.ts` | 普通讨论支持分页选择项目、核对双方信件及来源。项目失效时停止打开讨论 |
-| `style.css` | 全局布局样式与 `--devdesk-*` 设计令牌（Design Tokens） |
-
----
+| `style.css` | 全局布局样式与 `--devdesk-*` 设计令牌 |
+| `public/connection-probe.html`、`connection-probe.js` | 在隔离来源中探测另一个 Host 的 `/connection` |
+| `cluster.html`、`cluster-main.tsx`、`ClusterWorkbench.tsx`、`ClusterProviders.tsx`、`cluster.css` | 集群管理页 |
 
 ## 和领域业务分析师讨论
 
@@ -31,7 +35,7 @@
 
 ## 启动、认证与数据集初始化序列
 
-`AppRoot` 启动时通过 `reload()` 执行确定性握手（每次请求均带 `10s` `AbortSignal.timeout`）：
+`AppRoot` 启动时由 `reload()` 按下图握手，每次请求超时 10 秒：
 
 ```mermaid
 sequenceDiagram
@@ -57,17 +61,14 @@ sequenceDiagram
   end
 ```
 
-关键校验规则：
-- **协议版本检查**：若 `capabilities.protocol_version` 既不是 `1` 也不是 `undefined`，直接拒绝进入并提示更新。
-- **数据集初始化（`DatasetSetup`）**：向 `POST /setup` 提交 `path`（默认 `./data`）、`command_id`、`lifecycle.instance_id` 与 `lifecycle.revision`（乐观并发控制）；当后端异步初始化返回 `status: "initializing"` 时，前端以 `1s` 间隔轮询 `/capabilities` 直至完成。
-- **停机退出（`shutdown`）**：通过 `POST /shutdown` 提交最新 `instance_id` 与 `expected_revision`；成功后置 `stopped = true`、关闭 SSE、卸载领域页面并展示 `<KernelConnection />` 以便重新连接其他或重启后的内核。
-
----
+- 协议版本检查：若 `capabilities.protocol_version` 既不是 `1` 也不是 `undefined`，直接拒绝进入并提示更新。
+- 数据集初始化（`DatasetSetup`）：向 `POST /setup` 提交 `path`（默认 `./data`）、`command_id`、`lifecycle.instance_id` 与 `lifecycle.revision`（乐观并发控制）；当后端异步初始化返回 `status: "initializing"` 时，前端以 `1s` 间隔轮询 `/capabilities` 直至完成。
+- 停机退出（`shutdown`）：通过 `POST /shutdown` 提交最新 `instance_id` 与 `expected_revision`；成功后置 `stopped = true`、关闭 SSE、卸载领域页面并展示 `<KernelConnection />` 以便重新连接其他或重启后的内核。
 
 ## Host 重启检测、SSE 保活与流预算控制
 
 ### Host 重启检测
-`AppRoot` 通过 `loadedHost` 引用记录上次成功加载时的 `capabilities.lifecycle.instance_id`。一旦检测到新的 `instance_id`，以 `replace = true` 强制刷新 `directory` 与 `packages`（忽略单调递增 `epoch` 防倒退保护），并在 `DomainPage` 上使用包含 `${lifecycle?.instance_id}:${directory.active?.id}:${directory.epoch}:${directory.active?.digest}:${contribution.id}` 的 React `key` 触发完整重挂载，确保旧 Host 的任何内存态不会残留。
+`AppRoot` 通过 `loadedHost` 引用记录上次成功加载时的 `capabilities.lifecycle.instance_id`。一旦检测到新的 `instance_id`，以 `replace = true` 强制刷新 `directory` 与 `packages`（忽略单调递增 `epoch` 防倒退保护），并在 `DomainPage` 上使用包含 `${lifecycle?.instance_id}:${directory.active?.id}:${directory.epoch}:${directory.active?.digest}:${contribution.id}` 的 React `key` 触发完整重挂载，旧 Host 的内存状态不会残留。
 
 ### 共享尾流、HTTP/1 预算与重连
 
@@ -76,25 +77,21 @@ sequenceDiagram
 - 传输按作用域保存游标，重连时续接。超出尾窗后收到 `stream.reset`，前台重新读取权威视图。AppRoot 在真断线时重查会话及目录，从 250 ms 退避到 5 秒。HTTP/1 预算让渡时共享传输在 1.5 秒后重试。
 - 标签页隐藏时 AppRoot 暂停目录重试，并解除自己的目录订阅。页面恢复可见时重新检查会话及项目。其他订阅仍可维持共享连接。HTTP/1 连接池保留两条普通请求通道，认证与进程限制见 [RPC 协议参考](../design/reference/rpc.md#sse-事件流与连接配额)。
 
----
-
 ## URL 路由所有权与版本兼容检查
 
 ### URL 参数分工
-Web Core 将浏览器 URL 作为单一真实来源（Single Source of Truth），所有跳转均先写 `history.pushState`/`replaceState` 再由 `readLocation()` 回读并监听 `popstate`：
+浏览器 URL 是路由状态的唯一来源，所有跳转先写 `history.pushState`/`replaceState` 再由 `readLocation()` 回读并监听 `popstate`：
 
-- Core 持有 `view`、`project_id` 和 `domain`。`view` 除 Core 页面和领域贡献外，还可取 `operations`（工作与待办）、`overview`（领域包概览）和 `service:<id>@<version>`（平台提供的服务页）。领域页通过 `route.push()` 或 `route.replace()` 管理其余参数，传入 `null` 可删除对应值。
-- **跨贡献保留项目**：调用 `navigate({ view, project, params })` 时，若未显式指定 `project` 且源 `view` 与目标 `view` 均为当前领域的 Contribution，则自动延续当前 `project_id`；跳转至 Core 视图（如 `packages`、`core`、`history`、`settings`）时则丢弃 `project_id`。若刷新检查发现 URL 中的 `project_id` 已被删除（`query.project_directory` 返回 `not_found`），Core 自动清理失效项目参数。
-- **重新进入领域**：Core 在当前浏览器标签页的会话中按领域记住上次选择的项目。通过侧栏或领域管理重新进入时，Core 在 Host 确认项目可用后恢复 `project_id`。手动清空选择或确认项目已移除时，Core 清除该领域保存的选择。
+- Core 持有 `view`、`project_id` 和 `domain`。`view` 除 Core 页面和领域贡献外，还可取 `operations`（工作与待办）、`services`（领域服务）、`overview`（领域包概览）和 `service:<id>@<version>`（平台提供的服务页）。领域页通过 `route.push()` 或 `route.replace()` 管理其余参数，传入 `null` 可删除对应值。
+- 跨贡献保留项目：调用 `navigate({ view, project, params })` 时，若未显式指定 `project` 且源 `view` 与目标 `view` 均为当前领域的 Contribution，则自动延续当前 `project_id`；跳转至 Core 视图（如 `packages`、`core`、`history`、`settings`）时则丢弃 `project_id`。若刷新检查发现 URL 中的 `project_id` 已被删除（`query.project_directory` 返回 `not_found`），Core 自动清理失效项目参数。
+- 重新进入领域：Core 在当前浏览器标签页的会话中按领域记住上次选择的项目。通过侧栏或领域管理重新进入时，Core 在 Host 确认项目可用后恢复 `project_id`。手动清空选择或确认项目已移除时，Core 清除该领域保存的选择。
 
 ### SDK / Kit 版本兼容门禁
 SDK 与 Kit 的主版本由 `workbench-domain.ts` 声明。
 - `WEB_SDK_MAJOR = 1`
 - `WEB_KIT_MAJOR = version.split(".")[0]`（取自 `web/package.json`）
 
-`supportedTarget(directory)` 仅接受 `renderer === "web.react"` 且 `sdk === 1` 且（未声明 `kit` 或 `kit` 的主版本等于 `WEB_KIT_MAJOR`）的目标。若领域包声明了 `web.react` 目标但版本不匹配，Web Core 整包拒绝装载并显示 `领域包与 Web Core 版本不兼容。`，避免运行期渲染错位。
-
----
+`supportedTarget(directory)` 仅接受 `renderer === "web.react"` 且 `sdk === 1` 且（未声明 `kit` 或 `kit` 的主版本等于 `WEB_KIT_MAJOR`）的目标。若领域包声明了 `web.react` 目标但版本不匹配，Web Core 整包拒绝装载并显示 `领域包与 Web Core 版本不兼容。`。
 
 ## 动态领域页面装载（`DomainPageHost`）
 
@@ -104,24 +101,22 @@ SDK 与 Kit 的主版本由 `workbench-domain.ts` 声明。
 
 工作流输入材料链接按冻结来源选择产物范围。子流程接收父流程的 Design Document 等产物时，链接使用生产方的工作范围和该产物 ID。
 
-1. **资源基址与样式注入**：
+1. 资源基址与样式注入：
    - 资源基址为 `/domain-assets/{domain_id}/{epoch}/{digest}/`。
    - 样式节点按资源基址及样式路径复用，目录刷新时保持原节点。页面等样式加载完成后再挂载。卸载、切换版本或页面错误会清理样式节点。
-2. **带 12 秒超时的动态 `import()`**：
+2. 带 12 秒超时的动态 `import()`：
    - 动态模块及样式都使用 12 秒加载超时。模块导出必须是页面组件。加载或渲染失败时可在当前页面重试，领域页重试使用新的资源请求地址。
-3. **按项目作用域的 `AbortController` 与错误边界**：
+3. 按项目作用域的 `AbortController` 与错误边界：
    - 每次 `shell.project` 变更时，`useLayoutEffect` 会中止上一个项目的 `AbortController` 并为新项目建立新的 `lifetime.signal`，该 signal 与调用方传入的 `options.signal` 通过 `AbortSignal.any` 合并后传给 `request` 与 `invoke`，确保切项目后旧请求不会回写。
    - `<PageBoundary>` 包裹领域页和 `CorePages`。页面异常时侧栏仍可用，也可从错误面板返回领域管理。
 
 贡献没有可用的 `web.react` 绑定时，`DomainPage` 用通用组件 `CoreQuery` 渲染输入及结果，按贡献类型调用 `query.domain.contribution` 或 `query.domain.invoke`。
 
----
-
 ## 空领域工作台与领域管理
 
 ### 全局导航和工作与待办
 
-全局侧栏按工作与待办、领域管理、已激活包、角色讨论、流程与规范、角色与代理、基础组件、历史记录、设置的顺序排列。工作台首页和业务菜单在各自的包内展开。
+全局侧栏按工作与待办、领域管理、已激活包、领域服务、角色讨论、流程与规范、角色与代理、基础组件、历史记录、设置的顺序排列。工作台首页和业务菜单在各自的包内展开。
 
 流程与规范、角色与代理、基础组件合并展示全部已启用包、平台和自建的条目，每条标明来源：包名缩写（如 DO、SD）、`Core` 或 `Custom`，可按来源过滤和搜索。页面顶部可选一个项目范围。前端逐个领域读取目录（`web/src/core/catalog-request.ts`），写入按条目引用路由到所属领域；一个定义不能同时引用两个包。Agent 按 Role 折叠，组内以 Harness 与 Model 命名。角色讨论和历史记录先选项目；选中某个包的项目时，讨论打开该包自己的讨论页。
 
@@ -134,8 +129,8 @@ SDK 与 Kit 的主版本由 `workbench-domain.ts` 声明。
 ### 空领域工作台
 
 工作台提供以下 Core 级能力，启用领域包后入口保持不变。
-- **导航视图**：角色讨论（默认 `builtin-devdesk-agent-administrator`）、流程与规范、角色与代理（`AgentCatalog`）、基础组件（`ConfigurationPage`）、历史记录（`CallHistory`）、设置（`WorkbenchSettings`）。
-- **执行镜像准备**期间，设置页在准备按钮旁显示动态进度条，并从 `runtime.preparation_status` 读取所选 Harness 的阶段和已用时间。
+- 导航视图：角色讨论（默认 `builtin-devdesk-agent-administrator`）、流程与规范、角色与代理（`AgentCatalog`）、基础组件（`ConfigurationPage`）、历史记录（`CallHistory`）、设置（`WorkbenchSettings`）。
+- 执行镜像准备期间，设置页在准备按钮旁显示动态进度条，并从 `runtime.preparation_status` 读取所选 Harness 的阶段和已用时间。
 
 ### 项目改进
 
@@ -162,10 +157,27 @@ SDK 与 Kit 的主版本由 `workbench-domain.ts` 声明。
 - 受信任发布者面板支持查看、添加和移除 Ed25519 公钥。信任更改使待确认项的审阅过期，用户可用原 ZIP 重新审阅。
 - `CorePages` 将 200 毫秒窗口内的相关资源事件合并为一次 `query.ui_bootstrap` 刷新，卸载时清理事件流和定时器。
 
----
+## 集群管理页
 
-## 交互与状态一致性保障
+`cluster.html` 是独立于工作台的页面，用来查看和处理集群中单个服务的调用。Control 配置 `web_root`（Web Core 构建目录的绝对路径）后，在 `/cluster.html` 提供它，未配置时返回 404。它不依赖开发 Host，也没有领域页面、配置和工作流。
 
-Web Core 与底层 Kit/SDK 共同贯彻以下行为保障（详见 [构建、规范、样式与测试](build-and-standards.md)）：
-- **草稿保护与乐观锁**：SSE 实时刷新只更新只读视图，不覆盖用户正在编辑的草稿与原始 `expected_revision`；提交遭遇 `revision_conflict` 时保留草稿并提示用户对比决定，绝不静默覆盖。
-- **真实表达 Host 状态**：所有写操作明确展示 busy、错误与操作锚点反馈，前端绝不自行伪造或推定持久化业务终态。
+登录表单填写项目、服务、服务版本、视图和访问令牌。令牌至少 32 个字符，只保存在页面内存里，刷新或断开后重新输入。页面从浏览器往返缓存恢复时也会回到登录表单。
+
+| 视图 | 令牌角色 | 可以做什么 |
+| --- | --- | --- |
+| 调用与待办 | requester、reviewer 或 approver | 按调用编号查看状态、待办、执行时间线、文件摘要和结果，用 JSON 作答 |
+| 部署管理 | admin | 另可看到每次领取的节点、代次和步骤，以及归档信息。读取和修改 OCR 部署策略：启用、并发（1 到 64）、预算、选择依据，以及锁定的提供方、模型和修订 |
+
+- 页面不自动刷新，需要点击「刷新调用」。作答和修改策略都带当前修订，内容已变化时提示刷新后复核。
+- 数据以原样 JSON 显示，不使用契约的 `ui` 提示，也不能提交新请求、上传和下载文件。
+- 请求发往页面来源的根路径 `/rpc`，所以只能连接该端口的主服务，不能连接 `/services/<别名>` 下的成员服务。
+- 除本机地址外，页面须经 HTTPS 打开，它使用只在安全上下文中可用的 `crypto.randomUUID()`。
+
+页面复用 Web Kit 的 `ManagerPage` 版式和 [`sdk/service-client`](../../sdk/service-client/index.mjs)。静态文件路由不要求令牌，只提供 `cluster.html` 与 `assets/` 下单层的 css、js、woff2、svg、png 文件，见 [`web.rs`](../../crates/host/src/cluster/web.rs)。所用方法和角色见 [Control 的 RPC 方法](../design/reference/rpc.md#control-的-rpc-方法与角色)。
+
+## 状态一致性
+
+- SSE 刷新只更新只读视图，不覆盖正在编辑的草稿与原始 `expected_revision`。提交遇到 `revision_conflict` 时保留草稿并提示用户对比。
+- 写操作显示 busy、错误与操作结果，前端不推定持久化业务终态。
+
+编码约定见[构建、规范、样式与测试](build-and-standards.md)。

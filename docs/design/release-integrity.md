@@ -1,5 +1,7 @@
 # 发布与合入门禁
 
+本页说明本仓的合入检查、正式发布、领域包信任和工程交付所用的 GitHub 身份。正式发布产出 Host、Web Core、SDK 和两个领域包，不部署任何环境。Host 二进制同时用于开发 Host 和集群角色，把领域包发布到生产运行时见[发布与升级](../runtime/releases.md)。
+
 ## 主线规则
 
 在 GitHub 上对默认分支建立处于 Active 状态的 branch ruleset。要求经 PR 合入，至少一份审批，新提交使旧审批失效，清空旁路名单，并限制直接推送、强推和删除。以 GitHub Actions 应用为来源要求以下检查。
@@ -24,11 +26,11 @@ Rust 使用 rust-toolchain.toml 和 Cargo.lock。正式构建使用 Node 24.22.0
 
 ## 正式发布、验证与领域信任
 
-在 xfork24/devdesk 上启用活动的 v* 标签规则。创建限制的旁路只授予指定发行者。更新和删除限制用独立规则集，旁路留空。将 official-release 环境的部署来源限制为 v* 标签，配置独立审批人、禁止自审并关闭管理员跳过环境保护规则。将 Ed25519 私钥 PEM 存为环境 Secret DEVDESK_RELEASE_DOMAIN_KEY，将核验过的 Base64 公钥和密钥 ID 分别存为环境变量 DEVDESK_RELEASE_DOMAIN_PUBLIC_KEY 和 DEVDESK_RELEASE_DOMAIN_KEY_ID。发布 job 使用自身的 GITHUB_TOKEN 写入证明与 Release。用发行者的 Git 身份推送经批准的新标签，标签指向包含此工作流的 main 历史提交。该工作流生成正式公开 Release。 [标签规则](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) [环境审批](https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-deployments/managing-environments-for-deployment)
+在 xfork24/devdesk 上启用活动的 v* 标签规则。创建限制的旁路只授予指定发行者。更新和删除限制用独立规则集，旁路留空。将 official-release 环境的部署来源限制为 v* 标签，配置独立审批人、禁止自审并关闭管理员跳过环境保护规则。将 Ed25519 私钥 PEM 存为环境 Secret DEVDESK_RELEASE_DOMAIN_KEY，将核验过的 Base64 公钥和密钥 ID 分别存为环境变量 DEVDESK_RELEASE_DOMAIN_PUBLIC_KEY 和 DEVDESK_RELEASE_DOMAIN_KEY_ID。发布 job 使用自身的 GITHUB_TOKEN 写入证明与 Release。用发行者的 Git 身份推送经批准的新标签，标签指向包含此工作流的 main 历史提交。该工作流生成正式公开 Release。发布 job 须等待以下检查全部成功：标签与 main 源码提交核对、依赖审计、Host 与 SDK 构建、领域包独立构建、每个领域包在各驱动模式下启动、工作台装载验证。 [标签规则](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) [环境审批](https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-deployments/managing-environments-for-deployment)
 
 Host 的领域 ZIP 和外部 L1 共享 ed25519-dalek 3.0.0 的严格验签，Cargo.lock 固定 curve25519-dalek 5.1.0。选型核对了上游严格验签接口、RustSec 公告及 Quarkslab 对早期 Dalek 实现的审查范围。兼容性分别由 RFC 8032 标准向量、Node SDK 生成的署名和现有 L1 夹具验证。 [上游验签接口](https://docs.rs/ed25519-dalek/3.0.0/ed25519_dalek/struct.VerifyingKey.html#method.verify_strict) [Quarkslab 审查范围](https://blog.quarkslab.com/security-audit-of-dalek-libraries.html)
 
-GitHub Actions 对最终 Host、Web、SDK、领域 ZIP 和 release-record.json 生成可验证证明。记录含每个领域的仓库、源码提交、版本、签名前后不变的载荷摘要，以及主仓源码 SHA、标签、Release URL、工作流身份、运行及重试编号和最终制品摘要。下载后用下面的命令核对归档和记录，将 TAG、SOURCE SHA 和 ASSET 替换为发行记录中的值。然后用记录的 SHA-256 核对每个下载文件。
+GitHub Actions 对最终 Host、Web、SDK、领域 ZIP 和 release-record.json 生成可验证证明。记录含每个领域的仓库、源码提交、版本、签名前后不变的载荷摘要，以及主仓源码 SHA、标签、Release URL、工作流身份、运行及重试编号和最终制品摘要。下载后，用以下命令核对归档和记录，将 TAG、SOURCE SHA 和 ASSET 替换为发行记录中的值。然后用记录的 SHA-256 核对每个下载文件。
 
     gh attestation verify ASSET --bundle build-provenance.sigstore.json \
       --repo xfork24/devdesk --signer-workflow xfork24/devdesk/.github/workflows/domain-release.yml \
@@ -37,8 +39,7 @@ GitHub Actions 对最终 Host、Web、SDK、领域 ZIP 和 release-record.json �
 安装官方包前，由部署方通过已验证的独立发布渠道取得公钥，用下列格式在数据集 core 目录部署 domain-release-trust.json 并重启 Host。公钥值为 SDK keygen 生成的 Base64 文本，added_at 使用 UTC 毫秒。
 
     {"domains":{"software-development":[{"key_id":"release-2026-12","publisher":"DevDesk","public_key":"BASE64","added_at":0}],
-                "domain-onboarding":[{"key_id":"release-2026-12","publisher":"DevDesk","public_key":"BASE64","added_at":0}],
-                "pile-driving-report":[{"key_id":"release-2026-12","publisher":"DevDesk","public_key":"BASE64","added_at":0}]}}
+                "domain-onboarding":[{"key_id":"release-2026-12","publisher":"DevDesk","public_key":"BASE64","added_at":0}]}}
 
 策略只管所列领域的安装、激活和重启恢复。发布者信任保持在该策略内，Web 内联授权仍由平台单独审批。领域贡献默认使用 iframe，外部 L1 和其他领域沿用各自的安装策略。轮换时先为对应领域登记新旧公钥并重启，再发布并验证以新密钥签名的新包版本，部署完成后移除旧公钥并重启。撤销时立即从每个相关领域移除旧键，留空数组可暂停该领域的所有发布者信任。重启会停用失去信任的活动包并保留安装登记与数据。安装登记以归档摘要区分，同一版本号可以登记内容不同的 ZIP，因此轮换应发布新版本，避免混淆。没有列入策略的领域默认接受未签名的包，设置 `DEVDESK_REQUIRE_SIGNED_DOMAINS=1` 后安装时也要求可信签名。Host 不再逐个比对清单中的文件摘要，包内容是否被改动由签名验证发现。 [正式发布工作流](../../.github/workflows/domain-release.yml)
 

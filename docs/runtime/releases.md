@@ -1,0 +1,96 @@
+# 发布与升级
+
+发布分为三步：在开发侧构建和签名，在目标配置上预检，再由部署方固定摘要或走受管发布。
+
+## 构建与签名
+
+```sh
+export DEVDESK_SDK="$PWD/sdk/domain"
+node "$DEVDESK_SDK/cli/devdesk-domain.mjs" check "$DOMAIN_SRC"
+node "$DEVDESK_SDK/cli/devdesk-domain.mjs" build "$DOMAIN_SRC" --out service.zip \
+  --sign-key "$SIGNING_KEY" --key-id "$KEY_ID" --publisher "$PUBLISHER"
+```
+
+私钥只留在构建端。生产端配置公钥。命令细节见 [CLI 与打包](../sdk/cli-and-packaging.md)。
+
+## 预检
+
+预检使用与 Control、Runtime 相同的校验代码，不启动服务，也不写状态。
+
+```sh
+node "$DEVDESK_SDK/cli/devdesk-domain.mjs" preflight service.zip --host ./devdesk-host --target target.json --inventory
+node "$DEVDESK_SDK/cli/devdesk-domain.mjs" preflight service.zip --host ./devdesk-host --target target.json
+```
+
+`--inventory` 只列出包声明需要的能力，输出中的 `checked` 为 `false`。去掉该参数才会核对信任、授权、事务目标、材料、岗位和模型。`target.json` 使用部署配置的字段，至少包含 `service` 与 `version`。
+
+声明了 `resources.execution_v1` 的服务必须匹配部署提供的能力快照：
+
+```json
+{
+  "capability_snapshot": {
+    "version": 1,
+    "source": "<快照来源>",
+    "expires_at": 1893456000000,
+    "grants": ["handler:<处理器>", "effects:complete"],
+    "deny": []
+  }
+}
+```
+
+`grants` 逐项列出清单中的能力，`deny` 用于收窄。快照过期、缺项或被撤销时返回 `capability_denied`，错误中带服务、版本、路径和原因。没有该声明的旧包沿用原有检查。部署方可设 `require_execution_v1: true` 拒绝旧包。
+
+同一检查会在启动、预备、受理、接管和执行外部操作前重复进行，所以运行中撤权也会生效。
+
+## 信任方式
+
+| 方式 | 配置 | 说明 |
+|---|---|---|
+| 固定摘要 | `packages` | 配置文件列出的摘要即为授权，适合隔离验证 |
+| 显式授权摘要 | `strict_trust: true` 与 `authorized_digests` | 没有配置公钥时，摘要必须出现在授权列表里 |
+| 签名 | `trusted_keys` | 每项含 `key_id`、`publisher`、`public_key`、`added_at`，包内 Ed25519 签名必须匹配 |
+| 实时撤销 | `withdrawals_file` | 指向 `0600` 的 JSON，`version` 为 1，可列 `digests`、`grants`、`key_ids`。运行中的进程每次检查都会重读 |
+
+`revoked_digests` 是写在配置里的摘要黑名单。`trusted_keys` 在首次启动后固定，初始化时要把备用公钥一并写入。轮换时改用备用私钥签名，等旧签名的版本不再被在途请求引用，再把旧公钥的 `key_id` 写进 `withdrawals_file`。
+
+## 受管发布
+
+设置 `managed_release: true`、`protocol`（1 或 2）和 `trusted_keys` 后，新版本由管理员通过 `POST /release` 分发和切换，不需要改各节点的文件。每个进程启动时仍须能读到基准包。候选包与基准包的公开契约必须完全相同。
+
+| 操作 | 作用 |
+|---|---|
+| `distribute` | 上传 Base64 编码的签名 ZIP（不超过 16 MiB）。校验后存入对象存储并登记回执 |
+| `stage` | 登记候选清单，由 Control 从实际包和部署配置推导兼容性证据 |
+| `status` | 查看修订、当前版本、灰度、就绪节点和仍被引用的版本 |
+| `promote` | 按 `percent` 灰度或全量切换。需要 `approval` 和 `expected_revision` |
+| `rollback` | 切回已发布过的版本，只影响之后受理的请求 |
+| `reject` | 拒绝尚未使用的候选 |
+| `drain`、`resume`、`retire` | 停止、恢复节点领取，移除节点登记 |
+| `migrate` | 在交互等待点把单个请求迁移到另一协议版本 |
+| `raise_minimum`、`contract_storage` | 提高协议下限，之后收缩旧存储字段 |
+| `authorize_improvement`、`evidence` | 批准改进候选、读取改进证据，见[证据回流](operations.md#证据回流) |
+
+执行顺序为 `distribute`、`stage`、确认 `status` 中的就绪节点、`promote`。Runtime 每 3 秒上报一次可执行的版本，20 秒内的上报才算就绪。第一次 `promote` 之前，部署不受理请求。
+
+已受理的请求固定使用受理时的版本。回退发布不会撤销已经发生的业务操作，业务撤销见[业务事务](transactions.md)。
+
+相关配置：
+
+- `release_routing`：指向输入中稳定业务标识的 JSON Pointer，灰度按它分组。声明了事务的服务必须设置。
+- `release_approvers`：按操作列出可批准的主体。设置后，未列出的操作默认拒绝。
+- `release_builds`：按协议版本列出允许的 `devdesk-host` 摘要，用于 `raise_minimum`。
+
+这三项和 `transaction_targets` [在首次启动后固定](deployment.md#首次启动后固定的配置)。
+
+完整的请求示例见 [`runtime_release.py`](../../tests/entrypoints/runtime_release.py)。
+
+## 平台升级
+
+节点支持自己的协议版本和前一个版本。升级 `devdesk-host` 时：
+
+1. 保留旧包、旧二进制和可恢复的备份。在旧库上执行 [`001.sql`](../../sql/runtime/001.sql) 补齐索引。
+2. 启动新版节点，等它们在 `status` 中就绪，再灰度切换。
+3. 用 `drain` 停止旧节点领取，等待在途请求完成或由新节点接管。心跳过期不能代替 `drain`。
+4. 旧节点全部退出后，依次批准 `raise_minimum` 与 `contract_storage`。
+
+变更公开契约、业务键含义或补偿规则时，部署为新的服务版本，不要热替换。

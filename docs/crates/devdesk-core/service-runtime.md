@@ -1,0 +1,100 @@
+# 领域服务执行内核
+
+领域服务的处理器每次只返回一个效果，由宿主执行后再调用下一步。开发 Host 和集群的步骤推进、检查点、能力核对与事务判断都在 `devdesk-core` 的三个模块里：`service_runtime`、`service_binding`、`service_transactions`。它们只处理 JSON 状态，不持有工作区、连接、凭据或进程句柄。
+
+步骤类型 `ServiceOperation`、`ServiceStepPlan`、`ServiceWait` 定义在 [service_step.rs](../../../crates/domain/src/execution/service_step.rs)，事务声明类型定义在 [service_binding.rs（SPI）](../../../crates/spi/src/protocol/service_binding.rs)。
+
+## 模块职责
+
+| 模块 | 职责 |
+|---|---|
+| [service_runtime.rs](../../../crates/core/src/service_runtime.rs) | `prepare` 校验效果并算出步骤身份与命令号，另有定时、文件回执、提问、完成和结果的公共处理 |
+| [continuation.rs](../../../crates/core/src/service_runtime/continuation.rs) | `ExecutionScope` 绑定一次调用的不可变字段，`reduce` 应用一个效果，`begin_cancel` 开始取消 |
+| [decision.rs](../../../crates/core/src/service_runtime/decision.rs) | 错误归类、检查点的写入与核对、外部事实的过期判断、无副作用回放 |
+| [capability.rs](../../../crates/core/src/service_runtime/capability.rs) | 从签名契约的 `resources.execution_v1` 算出能力清单，与目标环境的授权比对 |
+| [provider.rs](../../../crates/core/src/service_runtime/provider.rs) | 在授权候选中选择 OCR 或模型，按质量、延迟或成本排序，并记录每个候选的排除原因 |
+| [service_binding.rs](../../../crates/core/src/service_binding.rs)、[service_binding/saga.rs](../../../crates/core/src/service_binding/saga.rs) | 解析事务声明，核对目标能力，把效果展开成整批计划。Saga 子模块校验依赖图与逆向动作，生成业务键 |
+| [service_transactions/mod.rs](../../../crates/core/src/service_transactions/mod.rs) | 事务账本的命令入口 `apply`、`apply_late`，按 `Permission` 区分管理员、执行者、审批人、观察者、补偿者和请求人 |
+| [effects.rs](../../../crates/core/src/service_transactions/effects.rs)、[reconciliation.rs](../../../crates/core/src/service_transactions/effects/reconciliation.rs) | 外部操作的计划、批准、许可、派发与核对，以及尝试记录和证据收件箱 |
+| [resources.rs](../../../crates/core/src/service_transactions/resources.rs) | 库存修订、带期限的预留、原子调整组 |
+| [children.rs](../../../crates/core/src/service_transactions/children.rs) | 父子调用与跨部署委托的结清证明 |
+| [service_transactions/saga.rs](../../../crates/core/src/service_transactions/saga.rs) | `decision` 根据账本算出唯一的下一动作 |
+
+## 步骤推进：`reduce`
+
+宿主在持有提交锁时调用 `reduce`，慢操作要先做完：
+
+1. `ExecutionScope::check` 核对请求、项目、包摘要、契约、`epoch`、节点、步号和输入没有变化。
+2. `prepare` 再次校验效果。它核对能力声明，拒绝携带临时路径或凭据的效果，并限制步数：扣除定时等待后最多 20000 步。`wait` 的时长限制在 1 至 600 秒。
+3. 在副本上应用效果。文件和材料效果必须带可信回执，业务、工作流、事务、提问、调用类效果交给宿主传入的端口。端口的写入与本次提交在同一个事务里。
+4. 步号加一，写出检查点，再替换原状态。任何一步出错，原状态都不变。
+
+返回值 `Next` 告诉宿主继续推进、产生了文件、定时唤醒，或者挂起等待。
+
+步骤的命令号由请求 ID、步号和效果类型算出，恢复后重做同一步会得到相同的命令号，存储和外部目标据此去重。
+
+## 效果分类与外部事实
+
+`decision::boundary` 把效果分为三类：
+
+| 类别 | 效果 | 宿主的处理 |
+|---|---|---|
+| `Pure` | `wait`、`continue`、`fail` | 直接提交 |
+| `Atomic` | 其余效果，如提问、事务登记、子调用、完成 | 与步骤在同一个事务里提交 |
+| `External` | `business`、`workflow`、`file`、`material` | 先保存意图，执行后把回执存成外部事实，再提交步骤 |
+
+表中是内核的归类。集群的业务实体写入在步骤事务内完成，所以只有文件和材料走外部事实。
+
+外部执行返回后，`revalidate` 核对执行权、步骤、授权和截止时间。不再匹配的回执标记为过期，只供核对，不推进步骤。
+
+## 检查点
+
+`checkpoint` 记录步骤、包与契约摘要、状态与回执摘要、冻结字段、等待时间和判定，并以自身哈希 `seal` 封存。格式版本 `FORMAT = 1`，解释器 `devdesk.service/1`。声明 `execution_v1` 的服务，检查点里出现令牌、口令、进程号或临时目录时拒绝写入。
+
+`restore` 在恢复前核对这些字段，不匹配时返回 `incompatible_checkpoint`。`replay` 只比对已记录的事实和判定，不调用处理器、模型或工具。`repin` 用于经过批准的发布迁移，只接受处于等待交互状态的请求。
+
+## 失败判定
+
+`decide` 按错误码给出动作：
+
+| 动作 | 场景 |
+|---|---|
+| `Defer` | 存储繁忙、容量不足。后者按次数退避，超过上限转为停止 |
+| `Reconcile` | 回执未知或外部事实过期，请求停下等待核对 |
+| `Stop` | 能力被拒、检查点不兼容、缺少包，或处理器拒绝 |
+| `Compensate` | 请求已有事务或本地调整，失败后先结清 |
+| `Wait`、`Continue`、`Close` | 正常推进、等待与完成 |
+
+## 事务账本
+
+账本是单一可串行化冲突域上的纯状态机。宿主负责持锁、取数据库时钟、核对身份和提交，`Authority` 的全部字段都由宿主给出。
+
+- 每次外部派发要先取得许可，消费许可后才能发送。已消费但没有结论的许可按“可能已生效”处理。
+- `saga::decision` 的动作有 `permit`、`close_permit`、`probe`、`inverse`、`approve`、`review`、`abort`、`settle` 和 `resume`。结果不明时先查单，证据冲突或查单次数用尽转人工。
+- 调用失败或取消后按登记的逆序逐项给出逆向动作。不可逆或超过可逆期限的操作转为人工处理。
+
+操作员看到的状态与处理方法见[业务事务](../../runtime/transactions.md)。
+
+## 谁在调用
+
+| 调用方 | 位置 |
+|---|---|
+| 开发 Host 的服务调度 | [services/runner.rs](../../../crates/host/src/services/runner.rs)、[services/operations.rs](../../../crates/host/src/services/operations.rs) |
+| 集群执行端与同包子调用 | [cluster/worker.rs](../../../crates/host/src/cluster/worker.rs)、[cluster/nested.rs](../../../crates/host/src/cluster/nested.rs) |
+| 集群准入与绑定 | [cluster/admission.rs](../../../crates/host/src/cluster/admission.rs)、[cluster/binding.rs](../../../crates/host/src/cluster/binding.rs) |
+| 集群事务与 Saga | [cluster/transactions.rs](../../../crates/host/src/cluster/transactions.rs)、[cluster/saga/driver.rs](../../../crates/host/src/cluster/saga/driver.rs) |
+| 包安装时的能力清单校验 | [domain_packages/package.rs](../../../crates/adapters/src/domain_packages/package.rs) |
+
+调用次序见[跨 Crate 调用链](../execution-flows.md)的链路 5 和 6。设计依据见[领域服务运行时架构](../../design/domain-service-runtime.md)。
+
+## 测试
+
+三个模块的单元测试与源码同目录，事务账本的用例在 [tests.rs](../../../crates/core/src/service_transactions/tests.rs) 和 [recovery_tests.rs](../../../crates/core/src/service_transactions/recovery_tests.rs)：
+
+```bash
+cargo test -p devdesk-core --locked service_runtime
+cargo test -p devdesk-core --locked service_binding
+cargo test -p devdesk-core --locked service_transactions
+```
+
+跨进程场景见[测试与扩展指南](../testing-and-extension.md)。

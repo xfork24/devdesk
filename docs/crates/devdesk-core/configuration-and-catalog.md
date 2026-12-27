@@ -1,6 +1,6 @@
 # 配置发布、编译与权限资源
 
-本专题负责将不可变的源定义编译为可执行的工作流计划、Agent 任务输入、项目规范快照与权限绑定。核心原则是**历史冻结**：编辑当前目录或重置模板只影响未来新建工作，绝不反向篡改已启动的执行计划与历史视图。
+本页说明源定义如何编译为工作流计划、Agent 任务输入、项目规范快照与权限绑定。编辑当前目录或重置模板只影响之后新建的工作，已启动的计划与历史视图读取自己冻结的内容。
 
 ## 配置目录、发布与编译链路
 
@@ -10,7 +10,7 @@
 | 变更预览与诊断 | [configuration_changes.rs](../../../crates/core/src/configuration/adoption/configuration_changes.rs) | `ConfigurationChangeSet`、`ConfigurationOperation`、`ConfigurationDiagnostic`、退役前引用检查与指纹计算 |
 | 不可变发布 | [configuration_publication.rs](../../../crates/core/src/configuration/catalog/configuration_publication.rs) | `prepare_configuration_publication`、`validate_domain_configuration`、`configuration_transfer_witness` |
 | 跨作用域迁移 | [configuration_transfers.rs](../../../crates/core/src/configuration/adoption/configuration_transfers.rs) | 配置跨范围采用（`stage` / `apply` / `cancel` / `status`）与原版本守卫 |
-| 后台目录同步 | [catalog_sync.rs](../../../crates/core/src/configuration/catalog/catalog_sync.rs) | 显式后台发布与目录同步；普通读请求只拼装一次性目录，绝不隐式写库 |
+| 后台目录同步 | [catalog_sync.rs](../../../crates/core/src/configuration/catalog/catalog_sync.rs) | 显式后台发布与目录同步；普通读请求只拼装一次性目录，不写库 |
 | 工作流编译 | [configured_workflows.rs](../../../crates/core/src/workflow/execution/configured_workflows.rs) | `compile_workflow_sources`：将显式源修订闭合解析为冻结执行计划，校验扩展组依赖与处理器合法性 |
 | 任务输入渲染 | [configured_runtime.rs](../../../crates/core/src/workflow/execution/configured_runtime.rs) | 生成单轮执行的固定任务正文、材料、Skill 与规范输入 |
 | 结构静态检查 | [spec_lint.rs](../../../crates/core/src/configuration/policy/spec_lint.rs) | 统一的结构校验器，同时服务编辑期预览与发布期不可变准入 |

@@ -1,11 +1,11 @@
 # 团队主管与平台工具
 
-本专题涵盖受托经理 Agent（Workflow Controller）的编排权限、事件唤醒机制、经理工作台只读/治理工具，以及所有平台工具（Kernel / Extension / Domain Handler）的受控执行管道。
+本页说明受托经理 Agent（Workflow Controller）的编排权限、事件唤醒和工作台工具，以及平台工具（内核、扩展与领域处理器）的执行过程。
 
 ## 1. 工具调用的统一接入链路
 
 1. 适配器将各 Harness 的动态工具请求（Codex/DSH 原生工具调用、Pi RPC 扩展或 OpenCode/mcode/ZCode 的 MCP 桥）转为 `ConversationObservation::ToolCall`。
-2. **[provider_tools.rs](../../../crates/core/src/session/provider_tools.rs)** 与 **[controller_calls.rs](../../../crates/core/src/workflow/controller/controller_calls.rs)** 将调用严格绑定到当前授权的 `Session`、`ConversationTurn`、调用 ID 与冻结权限，绝不把模型参数里的 `project_id` 或 `actor` 当作可信身份。
+2. **[provider_tools.rs](../../../crates/core/src/session/provider_tools.rs)** 与 **[controller_calls.rs](../../../crates/core/src/workflow/controller/controller_calls.rs)** 将调用绑定到当前授权的 `Session`、`ConversationTurn`、调用 ID 与冻结权限，不采信模型参数里的 `project_id` 或 `actor`。
 3. **[platform_tools.rs](../../../crates/core/src/platform/platform_tools.rs)** 结合 `PlatformRegistry`（[handler_registry.rs](../../../crates/spi/src/extensions/handler_registry.rs)）和已采用的 `ToolDefinition` 路由到具体处理器；存在 Rust handler 但未在当前 Capability 中采用的工具无法被模型调用。完整工具清单见[工具与原语参考](../../design/reference/tools-and-primitives.md)。
 4. **[platform_replies.rs](../../../crates/core/src/platform/platform_replies.rs)** 将工具回执绑定回原 `call_id` 与供应商请求身份，再经 `ports::Harness::answer_tool_call` 回复给模型。
 
@@ -17,21 +17,21 @@
 | `manager_tools()`（`ToolCategory::Manager`） | [manager_workspace.rs](../../../crates/core/src/workflow/controller/manager_workspace.rs) | 项目概览、记录/产物分块读取（含摘要校验与凭据字段脱敏）、配置查询/变更预览与应用、`spec.lint` 检查 |
 
 - `ManagerServices` 向经理工作台注入共享配置 Engine 与 `ProjectInventory`。工作台只读/配置能力与根工作流调度权分别授权；普通步骤 Agent 获得部分读取工具，不代表其成为工作流控制者。
-- **[orchestration.rs](../../../crates/core/src/workflow/controller/orchestration.rs)**：管理冻结计划发布、有界控制读取与 `read_workflow_outputs`（下游只从显式配置端口读取产物，而非按任意文件名搜索）。
+- **[orchestration.rs](../../../crates/core/src/workflow/controller/orchestration.rs)**：管理冻结计划发布、有界控制读取与 `read_workflow_outputs`（下游只从显式配置的端口读取产物）。
 
 ## 3. 经理生命周期、事件投递与实体创建
 
 - **[controller_definitions.rs](../../../crates/core/src/workflow/controller/controller_definitions.rs)**：仅从完整源目录与显式工作/根事实推导控制者配置，不扫描运行历史。
 - **[controller_events.rs](../../../crates/core/src/workflow/controller/controller_events.rs)** 与 **[controller_runtime.rs](../../../crates/core/src/workflow/controller/controller_runtime.rs)**：持久化待投递控制事件并由 `drive_controllers` 推进 `conversation.send`，浏览器离线不影响后台经理继续。控制者 `epoch` 与会话绑定拒绝旧控制者的迟到命令。
 - **[controller_lifecycle.rs](../../../crates/core/src/workflow/controller/controller_lifecycle.rs)**、**[controller_interactions.rs](../../../crates/core/src/workflow/controller/controller_interactions.rs)** 与 **[controller_interaction_reads.rs](../../../crates/core/src/workflow/controller/controller_interaction_reads.rs)**：处理人工接管/换任经理（后继快照走不可变产物封存）以及基于权威工作流资源的人类交互材料投影。
-- **领域实体与工作流启动**：经理或工作流步骤通过内核平台工具 **`entities.create`**（在 [platform_facts.rs](../../../crates/core/src/platform/platform_facts.rs) 登记并处理）创建受领域包 Schema 校验的 `domain_entity`，并通过 [workflow_start.rs](../../../crates/core/src/workflow/execution/workflow_start.rs) 的 **`start_domain_workflow`**（以及 `workflow.start` / 子工作流创建）在同一原子事务中绑定 `DomainWorkflowBinding` 并初始化零次返工额度。历史上硬编码的 `feature.create` 已完全退役。
+- **领域实体与工作流启动**：经理或工作流步骤通过内核平台工具 **`entities.create`**（在 [platform_facts.rs](../../../crates/core/src/platform/platform_facts.rs) 登记并处理）创建受领域包 Schema 校验的 `domain_entity`，并通过 [workflow_start.rs](../../../crates/core/src/workflow/execution/workflow_start.rs) 的 **`start_domain_workflow`**（以及 `workflow.start` / 子工作流创建）在同一事务中绑定 `DomainWorkflowBinding` 并初始化零次返工额度。
 - **跨项目委托**：[workflow/delegation/](../../../crates/core/src/workflow/delegation/mod.rs) 提供同一 Host 内的持久交接。双方各自只提交本项目数据库，发送方凭稳定的接收身份和命令键安全重投。Host 侧接口与传输见 [domains/delegation.rs](../../../crates/host/src/domains/delegation.rs)。
 - **代批授权**：[workflow/approval/](../../../crates/core/src/workflow/approval/mod.rs) 允许人为整个运行授予一次静默审批，此后经理依据绑定确切输出的通过意见代为决定。没有有效授权时，人工门禁规则不变。
-- **分段委托与正常回收合并**：`workflow.segment.dispatch` 的 `prepare_human_requests` 与 `complete_instance` 选项默认关闭，分别受权限、64 操作预算与人类门禁约束；[workflow/execution/workflow_segments.rs](../../../crates/core/src/workflow/execution/workflow_segments.rs) 复用精确审批材料投影，并允许对已授权的正常 worker 静止与停止证明事件做无损合并（不跳过任何输出校验与失败通知）。
+- **分段委托与正常回收合并**：`workflow.segment.dispatch` 的 `prepare_human_requests` 与 `complete_instance` 选项默认关闭，分别受权限、64 次操作预算与人工门禁约束；[workflow/execution/workflow_segments.rs](../../../crates/core/src/workflow/execution/workflow_segments.rs) 复用精确审批材料投影，并允许对已授权的正常 worker 静止与停止证明事件做无损合并（不跳过任何输出校验与失败通知）。
 
 ## 4. 平台工具多阶段执行管道
 
-平台工具不是简单的同步壳调用，而是拆分为可恢复的状态机：
+平台工具分阶段执行，意图与观察结果都持久化，中断后可以恢复：
 
 | 模块 | 阶段职责 |
 |---|---|

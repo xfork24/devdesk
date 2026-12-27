@@ -1,6 +1,6 @@
 # macOS Host 签名与钥匙串
 
-签名标识为 `dev.devdesk.host` 的 `devdesk-host` 可执行文件直接通过 macOS Security Framework 操作钥匙串，发布包不再依赖单独的凭据助手二进制。服务名与账户名保持既有命名规范，数据库中的不透明凭据引用继续指向对应钥匙串条目。
+签名标识为 `dev.devdesk.host` 的 `devdesk-host` 可执行文件直接通过 macOS Security Framework 操作钥匙串。数据库只保存不透明的凭据引用，指向对应的钥匙串条目。
 
 ## 1. 源码构建与稳定签名身份
 
@@ -19,10 +19,10 @@
 
 ## 2. 静默读写与显式授权互斥
 
-[credentials_macos.rs](../../../crates/adapters/src/security/credentials_macos.rs) 通过进程内互斥锁严格隔离两类钥匙串访问：
+[credentials_macos.rs](../../../crates/adapters/src/security/credentials_macos.rs) 用进程内互斥锁隔离两类钥匙串访问：
 
-1. **后台静默读写**：关闭系统交互弹窗，确保调度器和普通 RPC 不会卡死在阻塞弹窗上；若条目尚未授权当前签名 Host，立即返回认证错误。
-2. **显式交互授权**：独占钥匙串锁并触发 macOS 授权弹窗（建议选择「始终允许」以持久化授权，避免「仅允许一次」导致重复弹窗）。
+1. **后台静默读写**：关闭系统弹窗，避免调度器和普通 RPC 阻塞。条目尚未授权当前签名的 Host 时，立即返回认证错误。
+2. **显式交互授权**：独占钥匙串锁并触发 macOS 授权弹窗（选择「始终允许」可以保存授权）。
 
 ### 触发显式授权的两种方式
 
@@ -33,7 +33,7 @@
 ./devdesk-host --data "/完整路径/DevDesk 数据" --authorize-credential github
 ```
 
-命令同样适用于 `integration-secret:<UUID>` 外部集成凭据引用与设置页显示的模型凭据引用：它只读取现有条目以触发系统授权，完成后即可重试原操作。更换数据目录会使用独立的凭据命名空间，需要为该数据集单独配置。
+命令同样适用于 `integration-secret:<UUID>` 外部集成凭据引用与设置页显示的模型凭据引用：它只读取现有条目以触发系统授权，完成后重试原操作。每个数据目录使用独立的凭据命名空间，更换后要重新配置。
 
 ## 3. 验证入口
 

@@ -1,0 +1,96 @@
+# 业务事务
+
+扣款、库存、发货这类操作发生在外部系统。平台负责记录谁批准了什么、是否已经发出、结果有没有得到证明，以及失败后还能做什么。外部系统负责自己的原子提交、按键防重和查单。
+
+## 三种提交边界
+
+| 范围 | 保证 | 失败后 |
+|---|---|---|
+| 同一次数据库提交 | 请求状态、业务实体、事件和回执一起生效 | 整体回滚，从上一个检查点重试 |
+| 开发 Host 的项目库与服务账本 | 先存意图，项目库提交后凭原命令回执推进服务账本 | 复用项目回执，不会重复写入 |
+| 平台与外部系统 | 业务键唯一，每次派发需要许可，结果需要证据 | 先按原键查单，再决定重试或补偿 |
+
+项目不使用跨系统的两阶段提交。
+
+## 声明一个操作
+
+操作写在服务契约的 `transactions` 中，随包签名。处理器只给出业务事实，地址和凭据来自部署配置。
+
+| 字段 | 说明 |
+|---|---|
+| `target`、`currency` | 逻辑目标与计量单位 |
+| `mode` | `compensatable`（可补偿）、`irreversible`（不可逆）或 `atomic`（目标内原子） |
+| `batch` | `single`、`independent`（各项独立成败）或 `atomic`（整组提交给一个目标） |
+| `key_namespace`、`business_key` | 业务键空间，以及业务键在输入和载荷中的位置。跨包版本保持不变 |
+| `payload_schema`、`result_required` | 载荷格式，是否必须取回结果正文 |
+| `compensation` | 逆向操作的载荷格式、需要照抄的字段和金额字段。非不可逆操作必须声明 |
+| `max_attempts` | 技术重试上限，1 到 32 |
+| `saga` | 可选，声明依赖、预留和逆向关系，由适配器自动推进 |
+
+部署方在 `transaction_targets.<操作名>` 中逐项授权：目标必须支持幂等、查单和封闭尝试，并给出 `max_units`。目标的防重记录有时限时，填写 `idempotency_window_ms`。
+
+处理器返回 `transaction` 效果后，Runtime 登记整批计划，请求进入 `blocked` 并释放执行资源。每一项都得到足额生效的证据后，请求带着可信回执重新排队。
+
+开发 Host 没有生产出口凭据，外部操作停在待授权状态。它另外提供 `service.transaction.local`，由操作员审批后在项目库内原子调整本地库存。
+
+## Saga
+
+所有操作都带 `saga`（`version: 2`）时，由适配器按签名的依赖图推进。同一服务的操作要么全部使用 Saga，要么全部不用，并且部署必须配置 `trusted_keys`。
+
+| 动作 | 逆向动作 | 含义 |
+|---|---|---|
+| `reserve` | `release` | 预留资源，需要 `reservation_ms` |
+| `renew` | `release` | 续期预留 |
+| `confirm` | `return` | 消费预留 |
+| `charge` | `refund` | 收款，`undo_parts` 可声明分笔退款 |
+| `record` | `void` | 登记单据 |
+| `adjust` | `restore` | 原子调整一组资源 |
+| `ship` | 无 | 不可逆，须声明 `accepts_residual` 并由人工处置失败 |
+
+`depends_on` 决定顺序，`hold` 指向所用的预留，`consumes` 指向所用的收款。失败策略 `reverse` 自动进入补偿，`manual` 等待人工处理。
+
+### 运行适配器
+
+```sh
+DEVDESK_CLUSTER_CONFIG=/etc/devdesk/adapter.json ./devdesk-host --role adapter
+```
+
+适配器配置在 Runtime 配置基础上增加 `adapter_identity`（`role` 必须是 `adapter`）和按目标索引的 `adapter_keys`，不能包含 `tokens`。只有它持有出站凭据，应使用独立的系统账户。
+
+`saga_targets.<目标>` 固定地址、商户、账户、收款方、业务代次和目标公钥，并附目标签名的能力证书。证书要证明强一致查单、封闭尝试、幂等和异参拒绝，按声明再要求补偿、原子组、分笔退款或预留能力。证书过期或字段不符时，预检和派发都会拒绝。生产目标必须使用 HTTPS。
+
+一次出站的过程：
+
+1. 适配器领取到期任务，重新核对目标授权、审批和预留，提交一次性许可。
+2. 消费许可并提交。此时状态为 `sent`，同时排定查单时间。
+3. 发出前再核对一次写入世代、授权和期限，然后只发送一次，不重试、不跟随重定向。
+4. 校验目标签名的回执，把证据和净额变化写入账本。
+5. 没有收到有效回执时，按原键查单。查单次数用尽后转人工处理。
+
+目标必须拒绝过期请求，并支持封闭一次尝试。许可消费与网络发送之间没有共同的原子边界，这一段由目标的防重和封闭能力保护。
+
+## 审批、核对与补偿
+
+使用 `POST /transactions/{request_id}`，或在 `/rpc` 上调用 `service.transaction`。请求格式见[事务 Schema](../../schemas/service-transactions.schema.json) 和 `GET /transactions/openapi.json`，JavaScript 客户端见 [`transactions.mjs`](../../sdk/service-client/transactions.mjs)。
+
+- **审批**：`approver` 先用 `audit` 查看冻结的载荷，再按摘要批准。审批人不能是请求的所有者或适配器主体。每一笔正向和逆向操作都要单独批准。
+- **提交证据**：`observer` 用 `submit_evidence` 补交目标签名的凭证。
+- **取消**：停止正向派发，未决操作先查单，已生效的部分按原流水补偿。结清前请求保持 `cancelling`。
+- **人工处置**：`admin` 用 `saga_review` 记录 `resume`、`accept_residual` 或 `new_business`，需要工单号和当前修订。处置记录不会把未知结果改成成功，也不会释放占用。
+
+没有使用 Saga 的操作由自建的执行程序处理：以 `worker` 或 `compensator` 领取租约，后续请求带 `X-Lease`，依次执行 `permit`、`dispatch` 和核对。示例见 [`runtime_binding.py`](../../tests/entrypoints/runtime_binding.py)。
+
+## 失败时如何判断
+
+| 已知事实 | 处理方式 |
+|---|---|
+| 步骤没有提交 | 从上一个检查点重试 |
+| 已批准，许可还没有消费 | 重新检查审批与预算，可以撤回 |
+| 已发出，结果未知 | 用原键查单。查无记录不能证明不会迟到，不能换键重发 |
+| 已证明未生效，且尝试已封闭 | 在审批、期限和重试次数允许时重新尝试 |
+| 已生效，回执没有入账 | 补回原回执后继续，不再执行一次 |
+| 已生效，后续步骤失败 | 按依赖倒序补偿，退款不超过原流水的剩余金额 |
+| 证据冲突或补偿失败 | 停止推进，保留占用和余额，由人工核对 |
+| 请求已经完成后出现争议 | 原结果和归档不变，查询结果带 `tx_discrepancy`，另行处置 |
+
+处理超时或断线时，始终沿用原来的 `request_key`、`command_id` 或业务键查询。同一商户或库存被多个部署使用时，必须配置共同的 `arbitration`，见[多服务部署](deployment.md#多服务部署)。

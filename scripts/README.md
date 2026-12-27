@@ -7,7 +7,16 @@
 | `dev/` | `build.sh` | 安装前端依赖、校验权限资产、构建 Web 和 release Host，并在 macOS 上签名 |
 | `dev/` | `dev.sh` | 构建 Web 和 debug Host、签名并启动；macOS 从独立签名副本运行，参数传给 Host |
 | `dev/` | `run-host.py` | 启动已构建的 Host。macOS 按数据目录复用固定的私有签名副本，使用锁和原子更新保护运行中的进程 |
+| `dev/` | `start-devdesk.sh`、`start-devdesk.command` | 启动已构建的 Host，可在启动时解压 Web Core 压缩包。`.command` 供 macOS Finder 双击使用 |
 | `domain/` | `list-services.py` | 只读列出运行中 Host 每个已启用领域的服务：包版本、内部/外部、模式、依赖（`--deps`）、委托入口、操作和绑定项目（标出试点与仍在旧包的项目）；`--port`、`--domain`、`--internal`/`--external`、`--json` |
+| `domain/` | `ops.py` | 生产集群：读取健康和请求摘要，暂停或恢复受理 |
+| `domain/` | `catalog.py` | 生产集群：切换前只读比较两份 Control 配置 |
+| `domain/` | `sync_evidence.py` | 生产集群：按游标增量同步获准的改进证据 |
+| `domain/` | `recovery_inventory.py`、`handover.py` | 数据库换主：核对对象与包，执行五阶段交接 |
+| `domain/` | `agent_bridge.py` | 生产 Agent 岗位的执行端示例 |
+| `domain/deploy/` | `devdesk@.service`、`devdesk-evidence.service`、`haproxy.cfg` | systemd 与负载均衡模板。用法见[运行时手册](../docs/runtime/README.md) |
+| `quality/` | `run.py` 等 | 变更影响、依赖、覆盖率和实现规模的度量脚本 |
+| `storage/` | `export-legacy.py` | [旧版数据只读导出](../docs/design/data-and-recovery.md#旧版只读导出) |
 | `check/` | `check.sh` | 默认回归：权限资产、Web、Rust、HTTP、运行环境准备、debug/release Chromium |
 | `check/` | `check-live.sh` | 调用 `tests/live/check_live.py`，执行专用资源上的真实验收或已有证据复核 |
 | `check/` | `check-architecture.sh` | 检查层依赖、domain 环境访问、出厂资产与业务接纳边界；内核生产代码不得引用领域包、出厂资源目录或已退役的出厂标识，已知例外须恰好覆盖剩余引用 |
@@ -21,6 +30,7 @@
 | `release/` | `catalog-cascade.py` | 某条目录记录出了新修订后，为所有引用旧修订的当前记录逐层生成新修订，更新清单和 `--update` 列出的文件；未发布的记录可 `--in-place` 原处更新；先用 `--dry-run` 预览 |
 | `release/` | `skill-blocks.py` | 把多个技能共用的文字（`skill-text/`）和[规则登记表](../schemas/service-acceptance-rules.json)里各岗位负责的验收规则写进两个包的当前技能；`--write` 重新生成，`--check` 核对区块没有过期、每条规则都在负责岗位的技能和自检里。`check/check-defaults.sh` 每次都核对，并检查技能里的计划骨架与默认流程的修订一致（`check/plan-skeletons.py`） |
 | `release/` | `package.sh` | 按目标或用 `all` 一次生成 Host、Web Core、SDK 和内置插件的独立制品及 SHA-256 |
+| `release/` | `sign-domains.sh` | 为已构建的领域 ZIP 签名 |
 | `release/` | `package-source.sh`、`package-source.py` | 打包当前工作区源码与文件清单，排除运行数据和构建产物 |
 | `platform/macos/` | `setup-macos-signing.sh` | 准备或导入 DevDesk 本地稳定签名身份 |
 | `platform/macos/` | `sign-macos.sh` | 对 Host 应用配置好的签名身份 |
@@ -52,7 +62,7 @@ CI 的 Rust 测试经 `python3 scripts/check/cargo-test.py [cargo test 参数]` 
 
 ## 全量打包
 
-`./scripts/release/package.sh all` 依次构建 Host、Web Core、SDK 和[清单](release/domains.json)中的软件开发、领域接入、打桩日报。独立日报仓库的本地根目录直接配置在[清单](release/domains.json)的 `path` 字段中（支持绝对路径或相对本仓根目录的路径，也可通过 `DEVDESK_REPORT_SOURCE` 临时覆盖）。SDK 默认使用本次构建的 Host 导出能力目录，显式设置的 `DEVDESK_SDK_HOST` 优先。
+`./scripts/release/package.sh all` 依次构建 Host、Web Core、SDK 和本仓的软件开发、领域接入两个领域包。打桩日报须显式执行 `./scripts/release/package.sh pile-driving-report`。独立日报仓库的本地根目录直接配置在[清单](release/domains.json)的 `path` 字段中（支持绝对路径或相对本仓根目录的路径，也可通过 `DEVDESK_REPORT_SOURCE` 临时覆盖）。SDK 默认使用本次构建的 Host 导出能力目录，显式设置的 `DEVDESK_SDK_HOST` 优先。
 
 制品、`.sha256` 及领域包的 `.zip.source.json` 来源回执默认写入 `dist/`。可用 `DEVDESK_RELEASE_OUT` 指定空目录，避免混入旧包。联合构建会核对完整清单，也可以单独执行 `python3 scripts/release/domains.py verify dist`。
 

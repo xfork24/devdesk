@@ -1,0 +1,100 @@
+# 日常运维
+
+## 健康检查
+
+| 检查 | 含义 |
+|---|---|
+| `GET /live` | 进程存活 |
+| `GET /health` | 能在当前世代写主库。超时 1.4 秒，最多 16 个并发探测 |
+| `service.health`（admin） | 请求计数、停滞、租约过期、归档积压、未结交易、节点与构建摘要 |
+| `POST /release` 的 `status` | 各版本的就绪节点，以及仍被在途请求引用的版本 |
+| `/cluster.html` | 请求、时间线、归档和能力策略的管理页，需要配置 `web_root` |
+
+负载均衡用 `/health` 摘除 Control。Runtime 与 Adapter 没有 HTTP 端口，靠进程管理器和 `service.health` 观察。
+
+`service.health` 的 `alerts` 取值：
+
+| 告警 | 含义 |
+|---|---|
+| `queue_full` | 未结束的请求达到 `queue_limit` |
+| `expired_lease` | 有请求的租约过期，尚未被接管 |
+| `blocked_request` | 有请求停在 `blocked` |
+| `stalled`、`model_overdue`、`approval_overdue` | 步骤、Agent 或审批超过告警门槛 |
+| `transaction_overdue`、`settlement_review`、`compensation_failed` | 交易长时间未结、存在争议、补偿失败 |
+| `peer_unreachable` | 跨包委托的投递失败 |
+| `object_degraded` | 对象缺少一份副本 |
+| `archive_lag` | 归档积压超过 30 秒 |
+
+## 运维工具
+
+[`ops.py`](../../scripts/domain/ops.py) 读取健康和单个请求的诊断，并按修订暂停或恢复受理。配置文件权限为 `0600`，字段为 `endpoint`、`token`（admin）和 `scope`（`project_id`、`service`、`version`）。
+
+```sh
+python3 scripts/domain/ops.py /etc/devdesk/ops.json --request-id "$RID"
+python3 scripts/domain/ops.py /etc/devdesk/ops.json --change pause --revision 0 --command maintenance-1
+```
+
+`--revision` 填当前受理修订，首次为 0。暂停对所有 Control 生效，不影响已受理请求的执行、取消和退款。
+
+## 排查请求
+
+按顺序确认：
+
+1. 网关与各 Control 的 `/health`。
+2. `service.health` 的告警，以及受管发布的 `status` 中是否还有能执行该请求版本的节点。
+3. `service.diagnostics` 返回的步骤、修订、阻断原因和最近事件。原始证据另用 `service.get`、`service.archive` 或事务的 `audit` 读取。
+
+| 状态 | 下一步 |
+|---|---|
+| `queued` | 检查 Runtime 是否在运行，是否达到并发或配额上限 |
+| `waiting_interaction` | 等待对应角色答复。问题过期后，调用 `service.get` 会生成新的问题编号 |
+| `waiting_agent` | 检查 Agent 执行端。授权过期且结果不明时，用 `service.agent.reconcile` 处理 |
+| `waiting_signals` | 等待声明的外部来源调用 `service.signal` |
+| `waiting_child` | 查看被委托的服务 |
+| `blocked` | 查看 `error`、`pending_transactions` 和 `saga_next`。没有通用的恢复命令，无法继续时由请求者用 `service.cancel` 取消 |
+| `cancelling` | 有未结清的外部操作，按[业务事务](transactions.md#审批核对与补偿)处理 |
+
+不要用重新提交来唤醒请求，也不要直接修改数据库记录。
+
+离线核对某一步的裁定时，从归档事件取出检查点：
+
+```sh
+./devdesk-host --role preflight --replay checkpoint.json
+```
+
+它重新计算该步的裁定，不调用处理器、模型或业务目标。
+
+## 事件与 Webhook
+
+`service.events` 和 `/service/events` 按请求续读，`/service/feed` 按作用域游标续读。Webhook 只投递需要答复、完成、失败和取消四类事件，最多尝试 8 次。同一事件可能投递多次，接收方用 `X-DevDesk-Delivery` 去重并校验签名。通知不能代替业务目标的回执。
+
+## 配置变更
+
+改配置前先查[首次启动后固定的配置](deployment.md#首次启动后固定的配置)，其中的字段改动后进程无法启动。
+
+- 令牌：写入新令牌并重启 Control，再用 `service.access.revoke` 撤销旧代次。
+- `control_policy`：启用后令牌也被固定，每次轮换都要走[换代交接](storage-and-recovery.md#数据库换主)。不启用时，系统不核对各副本的令牌和目标配置，由部署工具保证一致。计算摘要：
+
+```sh
+python3 scripts/domain/catalog.py /etc/devdesk/control.json --policy-digest
+```
+
+- OCR 策略：用 `service.providers.update` 在线修改。
+- 签名公钥：用 `withdrawals_file` 的 `key_ids` 撤销，不需要重启。新增公钥见[信任方式](releases.md#信任方式)。
+
+## 证据回流
+
+受管发布会记录哪个版本在哪个岗位和步骤成功、失败或被拒。研发侧用这些事实定位问题，改进后重新发布。生产环境不会自动修改或部署任何内容。
+
+1. 为研发侧发放 `evidence_reader` 令牌，绑定 `namespace`、`tenant`、`project_id`、`service` 和 `position`。它只能读取该岗位的证据页。
+2. 停止持有开发数据集的 Host，导入一页证据：
+
+```sh
+./devdesk-host --role import-rsi --data "$DEV_DATA" --project-id "$PROJECT_ID" \
+  --source "$SOURCE" --evidence page.json --page-digest "$PAGE_DIGEST"
+```
+
+3. 需要登记改进事项时附加 `--proposal` 与 `--proposal-sha256`。改进沿用开发侧的评审、验证和批准流程。
+4. 新版本按[发布流程](releases.md#受管发布)上线后，用 `status` 中的 `improvements` 查看实际使用和复发情况。
+
+[`sync_evidence.py`](../../scripts/domain/sync_evidence.py) 可以按来源和游标持续导入，配置中的 `paused` 用来暂停。

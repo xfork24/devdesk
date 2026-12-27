@@ -1,6 +1,6 @@
 # 配置源、引用图与规范
 
-本专题描述可版本化配置如何定义、引用、组合与冻结。`devdesk-domain` 只校验结构合法性与依赖闭合，不读取磁盘或数据库；目录装载与编译由 [devdesk-core 配置与目录](../devdesk-core/configuration-and-catalog.md) 负责。
+本页说明可版本化配置如何定义、引用、组合与冻结。`devdesk-domain` 只校验结构合法性与依赖闭合，不读取磁盘或数据库；目录装载与编译由 [devdesk-core 配置与目录](../devdesk-core/configuration-and-catalog.md) 负责。
 
 ## 核心模块与关键类型
 
@@ -18,9 +18,9 @@
 
 ## 组合与冻结不变量
 
-1. **职责正交**：Agent 只组合 Role 与 Capability；具体步骤在 Workflow 中定义；Skill 提供领域方法与参考资料；Permission Profile 提供执行权限边界。禁止把角色或权限语义塞进名称字符串，以免绕过显式依赖追踪。
-2. **精确引用与不可变历史**：`WorkReference` 与 `domain_entity_key` 将规范采用（Standard adoption）绑定到具体的领域实体和精确修订。后续修改目录默认值只影响新启动的工作流，不反向改写已冻结的执行计划或历史规范快照。数据库不再用触发器禁止修改 `source_definitions`（触发器 `catalog_source_update` 只推进目录时钟），所以“新行为用新修订”是写入方必须遵守的约定，不能当作存储层保证。
-3. **删除与退役守卫**：变更或退役源定义前，借助 `configuration_usages` 与 `configuration_graph` 确认反向引用闭合，防止悬空引用破坏历史工作流回放或恢复。
+1. **职责正交**：Agent 只组合 Role 与 Capability；具体步骤在 Workflow 中定义；Skill 提供领域方法与参考资料；Permission Profile 提供执行权限边界。角色与权限语义写在引用里，不写进名称字符串。
+2. **精确引用与不可变历史**：`WorkReference` 与 `domain_entity_key` 将规范采用（Standard adoption）绑定到具体的领域实体和精确修订。后续修改目录默认值只影响新启动的工作流，不反向改写已冻结的执行计划或历史规范快照。数据库不再用触发器禁止修改 `source_definitions`（触发器 `catalog_source_update` 只推进目录时钟），所以“新行为用新修订”是写入方的约定，存储层不保证。
+3. **删除与退役守卫**：变更或退役源定义前，借助 `configuration_usages` 与 `configuration_graph` 确认反向引用闭合，悬空引用会破坏历史工作流的读取与恢复。
 
 修改任何配置源字段时，需同步核对 `schemas/`、`devdesk-core` 的发布/编译模块以及 `kernel/` / `plugins/` 中的配置定义。
 

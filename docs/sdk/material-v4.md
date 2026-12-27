@@ -1,12 +1,16 @@
-# 材料处理修订 4
+# 材料处理：表单、明细与核算
 
-新工作流和 Agent 绑定 [`builtin-tool-material-process:4`](../../kernel/core/tools/builtin-tool-material-process-v4.json)。工作台在领域清单声明 `material.process`。Host 负责项目、授权、原件和命令回执。L1 在隔离进程中处理字节。字段名、单位、阈值和签署人由领域决定。
+本页说明 `material.process` 的表单定位（`layout`、`extract`）、置信度校准、变长明细和多表核算。文档与表格的基础操作见[文档、图像与 Excel](office-materials.md)，识别引擎见 [OCR](ocr.md)。这些操作由开发 Host 提供，集群运行时目前只支持 `recognize` 和 `sheet_write`。
+
+新工作流和 Agent 绑定 [`builtin-tool-material-process:5`](../../kernel/core/tools/builtin-tool-material-process-v5.json)。修订 5 的操作与修订 4 相同，只收紧了 `materials` 的写法：每项要么只写短引用 `{"ref": "..."}`，要么写 `material_id` 和 `sha256`，两种写法不能混用。`render` 只接受完整引用。已绑定修订 4 的包继续可用。
+
+工作台在领域清单声明 `material.process`。Host 负责项目、授权、原件和命令回执，处理在隔离进程中进行。字段名、单位、阈值和签署人由领域决定。
 
 ## 查询目标环境
 
-先发送 `document_capabilities` 和 `ocr_options`，两者都用空材料数组。需要 `material_version >= 4` 和对应的 `operations`、`report_versions`。PDF 还要看 `pdf` 下的本机组件。项目校准表有独立的 `calibration_version`。能力查询不识别文件，也不计费。版本号 0.6.0 本身无法区分同版本不同构建，请核对能力及制品摘要。
+先发送 `document_capabilities` 和 `ocr_options`，两者都用空材料数组。需要 `material_version >= 4` 和对应的 `operations`、`report_versions`。PDF 还要看 `pdf` 下的本机组件。项目校准表有独立的 `calibration_version`。能力查询不识别文件，也不计费。不要用 Host 版本号判断能力，同一版本号可能对应不同构建。
 
-所有 RPC 请求包含项目编号、独立的 `command_id`、操作和封存引用数组。重放须使用同一组输入。工作流由 Host 派生命令编号，修订 4 的识别、渲染页及定位操作返回该编号。Web 调用方使用自己传入的编号。请保存每一步的编号，切勿自行拼接前序回执。新操作只接受能核对操作种类、项目、原件、修订、摘要和结果完整性的回执。旧命令仍可以按原路径重放。首次接入新版流程时，应为缺少上述证据的旧识别结果发起新批次。
+所有 RPC 请求包含项目编号、独立的 `command_id`、操作和封存引用数组。重放须使用同一组输入。工作流由 Host 派生命令编号，识别、渲染页和定位操作会返回该编号。Web 调用方使用自己传入的编号。保存每一步的编号，不要自行拼接前序回执。`layout` 和 `extract` 只接受能核对操作种类、项目、原件、修订、摘要和结果完整性的回执，缺少这些证据的旧识别结果需要重新识别。
 
 ## 固定表单
 
@@ -96,7 +100,7 @@ const calibration = {
 
 1. 每个 `source` 指定唯一的 `id`、精确文件名 `name`、工作表、按次序排列的键列、业务日列、数量列和单位。可用 `unit_column` 逐行核对单位。含可选模板总计最多 8 个文件。业务日使用单个 ISO 日期。
 2. 每源独立汇总，同组多行只计入一次。缺键默认拒绝，只有显式选择 `missing: "zero"` 才补零并记录缺失键。`metrics` 依次定义 sum、count、add、subtract、multiply 或 divide。二元指标的左右来源分别为 `source` 和 `right`。加减必须同单位，分母不能为零。合计默认保留精度，计数为整数，二元运算默认两位。可声明 0–8 位精度和 half_up、half_even 或 down 舍入。
-3. 输出列按键列、指标顺序排列。按规则、业务日、有序原件摘要和结果行计算 `projection_digest`。需要锁定试算时，将该值传给 `render.expected_projection`，不一致会在生成文件前被拒绝。模板另以 `template_sha256` 固定。成品先独立读取源表并用有理数复算，再回读 Excel 数值和类型，Host 核验文件摘要并封存。
-4. 回执包括样例输出行、来源单元格、计数、排除及缺键摘要。报表 `partial` 表示回执仅列样例，成品仍按完整封存输入核算。溯源时可按原件摘要和规则重新读取全表。旧版 [双表计划](grouped-reports.md)仍受支持，新构建的包同样绑定工具修订 4。旧版受管双表试装与留验沿用原合同，v2 通过 SDK 生成报表包并独立试装。
+3. 输出列按键列、指标顺序排列。按规则、业务日、有序原件摘要和结果行计算 `projection_digest`。需要锁定试算时，将该值传给 `render.expected_projection`，不一致会在生成文件前被拒绝。模板另以 `template_sha256` 固定。制表后独立读取源表，用有理数复算，再回读 Excel 的数值和类型，Host 核验文件摘要并封存。
+4. 回执包括样例输出行、来源单元格、计数、排除及缺键摘要。报表 `partial` 表示回执仅列样例，成品仍按完整封存输入核算。溯源时可按原件摘要和规则重新读取全表。[双表计划](grouped-reports.md)（规则 v1）仍受支持。`build-report` 为两种规则的包都绑定当前最高修订的 `material.process`。
 
-[Web 类型](../../web/src/sdk/material-processing.ts) · [实施与验收记录](../plans/l1-material-capabilities/EXECUTION.md)
+[Web 类型](../../web/src/sdk/material-processing.ts) · [实施记录](../plans/l1-material-capabilities/EXECUTION.md)

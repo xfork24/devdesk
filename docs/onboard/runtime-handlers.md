@@ -1,66 +1,231 @@
-# 处理器、工具与证据门禁
+# 运行时处理器
 
-领域处理器（Domain Handler）是领域包中唯一由开发者编写的服务端逻辑。它以**纯计算、可复验、强沙箱隔离**的方式运行：Host 负责持久化、工作流调度、权限校验与外部操作，处理器只接收经 Schema 验证的 `input` 和内核按声明准备好的 `core` 事实，返回结构化 JSON 结果。
+处理器是领域包里唯一的服务端业务代码。它只做计算：收到输入、已保存的状态和上一步的回执，返回下一步要做什么。读写材料、保存数据、等人、调用其他服务和外部系统，都由平台代为执行。
 
-完整运行时规范参见 [Worker 运行时参考](../sdk/worker-runtime.md)。
+包里有两类处理器，写法不同：
 
----
+| 类别 | 谁来调用 | 签名 |
+|---|---|---|
+| 服务处理器 | 服务请求的每一步 | `(step) => ({ state, effect, progress? })` |
+| 普通处理器 | 工作流工具、证据门禁、项目接入、页面的 `invoke` | `(input, core) => 结果` |
 
-## 开发前先查 L1
+两类处理器都在同一个禁网、只读的沙箱里运行，限制和错误映射见 [Worker 运行时](../sdk/worker-runtime.md)。
 
-打开「基础组件 → Extended Tools」。按名称、方法或接口查找当前 Host 的通用服务和扩展。比如搜索 `pdf_merge` 可查看 PDF 合并操作，搜索 `engineering.git` 可核对扩展版本及输入。浏览目录不会改变项目授权。
+## 1. 服务步骤协议
 
-对 OCR、表格或图片任务，先核对[文档操作与运行环境](../sdk/office-materials.md)。进入对应领域包、选定项目后再查看[识别方案](../sdk/ocr.md)。材料处理接口须由领域包显式声明，业务字段含义、异常决定和交付规则由领域包定义。
+每一步，平台传入：
 
-## 1. 编写 `runtime/worker.mjs`
+| 字段 | 内容 |
+|---|---|
+| `request_id`、`mode` | 请求编号，本次请求的模式 `none` 或 `interactive` |
+| `input` | 受理时按 `input_schema` 校验过的输入 |
+| `files` | 输入文件的 `file_id`、`name`、`sha256`、`size` 等元数据。读取内容用 `material` |
+| `state` | 上一步返回的状态，第一步为 `null` |
+| `receipt` | 上一个 effect 的结果，第一步为 `null` |
+| `delegation` | 由工作流委托发起时的委托信息，其他情况为 `null` |
+| `requester_id`、`created_at` | 提交人的稳定标识和受理时间（Unix 毫秒）。仅由开发 Host 提供，并且契约要声明 `state_get` 或 `state_put`。集群目前不提供 |
 
-### 纯 ESM 入口契约
+处理器返回新的 `state` 和一个 `effect`，可附带展示用的 `progress` 对象。拒绝请求时抛出带 `code` 的错误，`code` 匹配 `^[a-z][a-z0-9_]{0,63}$`。
 
-在 `domain.json` 中 `runtime.entry` 必须匹配 `^runtime/.+[.](?:mjs|wasm)$`（ESM 通常为 `runtime/worker.mjs`）。包结构 v3 的源码写在 `services/<服务>/src/handler.mjs`，由 SDK 链接成单文件，处理器用 `entry` 指向 `services/<服务>/handler.mjs`，每个入口使用独立的 Worker，下列规则对每个入口分别适用。容器内真正启动的进程是内核提供的引导模块 `bootstrap.mjs`（挂载在 `/bootstrap.mjs`），它会读取 stdin 上的 JSON-RPC 请求、动态 `import("/entry.mjs")`、调用对应处理器并写回 stdout。
+## 2. 检查点规则
 
-因此你的入口文件必须遵守以下规则：
+平台在每一步提交 `state`、回执和步骤号。进程崩溃、超时或换机器后，从最近一次提交的位置继续。因此：
 
-1. **单文件零依赖**：容器只以只读方式挂载 `/bootstrap.mjs` 与 `/entry.mjs` 两个文件，**不能有相对路径 `import`、不能引用 `node_modules`、不能访问文件系统或网络**。
-2. **只导出 `handlers` 表**：导出的键集合必须与 `domain.json` 中归属该入口的 `runtime.handlers` 键**完全一致**（激活时 Host 会执行 `describe` 握手核对，多一个或少一个都会拒绝激活）。
-3. **不向 stdout 写日志**：不要在模块顶层或处理器内调用 `console.log`；所有返回值必须直接由函数返回（同步或 `async` 返回 Promise 均可）。
+- 不依赖进程内状态。模块级变量只放常量。Worker 会被回收，也会被其他请求复用。
+- 结果只由入参决定。同一步可能重算，不要用 `Date.now()`、随机数或迭代次数。需要时间时使用输入中的字段。
+- 一步只做一件事。一次只能返回一个 effect。需要两个外部动作时分成两步，用 `state` 记录走到哪里。
+- 按回执继续。平台先保存意图，再执行外部动作。恢复时复用已有的回执，所以不要假设动作没有发生过，也不要自己重做。
+- `state` 只放业务数据。不放令牌、密码、临时目录、进程号。声明了 `execution_v1` 的服务违反时返回 `incompatible_checkpoint`。
+
+一个请求最多 20,000 步，等待和随后的一次检查不计入。
+
+## 3. effect 与回执
+
+| `effect.kind` | 主要字段 | 下一步的 `receipt` |
+|---|---|---|
+| `complete` | `files`（`file_id` 数组）、`result` | 请求完成。`result` 按 `output_schema` 校验，文件必须由本请求生成 |
+| `fail` | `message` | 请求以 `domain_service_rejected` 失败。`code` 不会传给调用方 |
+| `continue` | 无 | `null`，用来拆分较长的计算 |
+| `wait` | `seconds`，1–600 | 保持上一步的回执 |
+| `file` | `name`，加 `content` 或 `content_base64` | `file_id` |
+| `material` | `operation` 及该操作的参数 | 操作结果，生成的文件在 `output.file_id` |
+| `business` | `operation`、`key` 等 | 读取为 `{ key, revision, data }`，写入为 `{ key, revision }` |
+| `interaction` | `role`、`actions`、`data`、`schema` | `action`、`answer`、`role`、`interaction_id` |
+| `workflow` | `operation`、`input` | 工作流状态，或 Agent 一轮的交付 |
+| `call`、`observe`、`adopt`、`forward` | `call_key`、`call_revision` 等 | 子请求的 `status`、`interaction`，采纳后含 `result` |
+| `cancel_call`、`answer` | 同上 | 仅开发 Host |
+| `transaction` | `operation`、`key`、`units`、`payload`、`expires_at` | `{ kind: "transaction", items: [...] }` |
+
+`material`、`business`、`workflow` 和 `transaction` 的 `operation` 必须先在契约中声明，见[业务建模与服务契约](modeling-and-catalog.md)。材料操作的参数和回执字段见[文档、图像与 Excel](../sdk/office-materials.md)。
+
+### 在两种环境里都能运行
+
+同一个处理器会在开发 Host 和集群里执行，以下写法两边都成立：
+
+- 文件回执只读 `receipt.file_id`。开发 Host 的名称和摘要在回执顶层，集群放在 `receipt.output` 里。
+- `file.content` 只写文本。JSON 先 `JSON.stringify`，二进制用 `content_base64`，单个不超过 16 MiB。
+- 材料操作只用 `recognize` 和 `sheet_write`。
+- `call` 固定写 `budget: 1`、`call_revision: 1`，不带文件，并写明 `interaction_mode`。
+- 不使用 `cancel_call`、`answer` 和 `complete.publish_key`。
+- 不依赖 `requester_id` 和 `created_at`。集群里两者都不存在，用它们比较两个请求的提交人会得到“相同”。需要按提交人授权的服务目前只能在开发 Host 运行。
+- 写入实体前自己检查 `data`。集群的 `state_put` 只核对修订，不按实体 Schema 校验。
+- 调用方必须看到的拒绝原因写进 `result`。抛出的错误在开发 Host 上保留消息，在集群的请求快照里只剩 `domain_handler_rejected`。
+
+## 4. 保存数据与等人答复
+
+下面的服务按编号登记卡片。编号已存在时询问提交人，写入时检查修订，避免覆盖别人的更新。示例用 `requester_id` 记录提交人，在集群里该字段为空。契约声明见[业务建模与服务契约](modeling-and-catalog.md)。
 
 ```js
-// runtime/worker.mjs
-function reject(code, message) {
-  const error = new Error(message);
-  error.code = code;
-  return error;
+const refuse = (code, message) => Object.assign(new Error(message), { code });
+
+const load = (code) => ({ kind: "business", operation: "load", key: code });
+const save = (input, requester, revision) => ({
+  kind: "business",
+  operation: "save",
+  key: input.code,
+  expected_revision: revision,
+  data: { title: input.title, by: requester },
+  on_conflict: "receipt",
+});
+
+function process({ input, state, receipt, requester_id }) {
+  const phase = state?.phase ?? "start";
+  if (phase === "start") return { state: { phase: "loaded" }, effect: load(input.code) };
+
+  if (phase === "loaded") {
+    if (receipt.revision === 0)
+      return { state: { phase: "saved" }, effect: save(input, requester_id, 0) };
+    return {
+      state: { phase: "asked", revision: receipt.revision },
+      effect: {
+        kind: "interaction",
+        role: "requester",
+        actions: ["overwrite", "stop"],
+        data: { message: `编号 ${input.code} 已登记为“${receipt.data.title}”，是否覆盖？` },
+      },
+    };
+  }
+
+  if (phase === "asked") {
+    if (receipt.action === "stop") throw refuse("kept_existing", receipt.answer.note);
+    return { state: { phase: "saved" }, effect: save(input, requester_id, state.revision) };
+  }
+
+  // 其他请求先写入了同一编号：重新读取后再决定。
+  if (receipt.conflict) return { state: { phase: "loaded" }, effect: load(input.code) };
+  return {
+    state,
+    effect: { kind: "complete", files: [], result: { code: input.code, revision: receipt.revision } },
+  };
 }
 
-export const handlers = {
-  "my-domain.order.validate": (input, core) => {
-    if (!input?.order?.order_number) {
-      throw reject("invalid_order_structure", "订单缺少 order_number");
-    }
-    const stocks = (core?.entities ?? [])
-      .filter((e) => e.type_ref === "my-domain.stock-item:1")
-      .map((e) => e.data);
-    return { valid: true, sku_count: stocks.length };
-  },
-};
+export const handlers = { "desk-demo.card.process": process };
 ```
 
-### 业务拒绝 vs 运行故障
+- 没有记录时 `revision` 为 0、`data` 为 `null`。写入必须带读到的 `expected_revision`。不写 `on_conflict: "receipt"` 时，冲突会让这一步失败。
+- `interaction.schema` 可以省略，平台使用契约中同一角色的 `answer_schema`。`mode` 为 `none` 的请求不能发起交互。
+- 在开发 Host 上判断操作人只用 `requester_id`，输入里的姓名不能证明身份。
+- 会签使用 `role: "approver"` 和 `quorum`（1–25）。批准达到人数后进入下一步，有人选择 `approve` 以外的动作则立即进入下一步。同一人只能决定一次，集群还要求签署人不是提交人。开发 Host 还要求 `data.file_id` 和 `data.sha256` 指向本请求生成的送审文件。
 
-| 场景 | 处理器写法 | Host 返回错误码 | 调用方收到的信息 |
-|---|---|---|---|
-| **业务拒绝（带 `code`）** | `throw Object.assign(new Error("库存不足"), { code: "insufficient_stock" })` | `domain_handler_rejected` | `message` 保留；`data.context` 含 `{ handler, handler_code: "insufficient_stock" }`。`code` 必须匹配 `^[a-z][a-z0-9_]{0,63}$` |
-| **处理器抛普通 Error** | `throw new Error("未预期分支")`（无合法 `code`） | `domain_handler_rejected` | `data.context.handler_code` 退化为 `"handler_failed"` |
-| **模块加载/协议/沙箱失败** | 语法错误、未导出 `handlers`、内存超限、容器异常退出 | `domain_worker_failed` | 基础设施或包入口故障。激活握手超时报 `domain_worker_unavailable`，单次调用超时报 `needs_reconciliation`，Docker 未启动报 `docker_daemon_unavailable` |
-| **证据门禁拒绝放行** | `return { allowed: false, reason: "质检未通过" }` | **正常返回（非错误）** | 步骤进入阻塞并记录 `reason`，事实未变前不重复调用验证器 |
+## 5. 调用其他服务
 
-> 处理器在调用前后都会由 Host 按声明的 `input_schema` 和 `output_schema` 做 JSON Schema 校验；返回结构不符合 `output_schema` 也会被拒绝。
+```js
+const refuse = (code, message) => Object.assign(new Error(message), { code });
+const grade = { call_key: "grade", call_revision: 1 };
 
----
+function process({ input, state, receipt }) {
+  if (!state)
+    return {
+      state: { phase: "called" },
+      effect: {
+        kind: "call",
+        ...grade,
+        service: "desk-demo.grade",
+        version: 1,
+        interaction_mode: "none",
+        budget: 1,
+        input: { amount: input.amount },
+      },
+    };
+  if (state.phase === "adopted")
+    return { state, effect: { kind: "complete", files: [], result: { level: receipt.result.level } } };
+  if (receipt.status === "completed")
+    return { state: { phase: "adopted" }, effect: { kind: "adopt", ...grade, files: [] } };
+  if (["failed", "cancelled"].includes(receipt.status)) throw refuse("grade_failed", "分级没有完成");
+  // 等待不产生新回执，醒来后重新观察。
+  if (state.phase === "waiting")
+    return { state: { phase: "called" }, effect: { kind: "observe", ...grade } };
+  return { state: { phase: "waiting" }, effect: { kind: "wait", seconds: 1 } };
+}
 
-## 2. 使用 `{"$file": "..."}` 拆分 Schema
+export const handlers = { "desk-demo.apply.process": process };
+```
 
-处理器较多时，把所有 `input_schema` 和 `output_schema` 内联在 `domain.json` 会非常臃肿。SDK 支持用 `{"$file": "<相对包根目录路径>"}` 将 Schema 抽离到 `schemas/` 目录（参考 [`plugins/software-development/domain.json`](../../plugins/software-development/domain.json)）：
+- `call` 登记子请求，`observe` 查看进展，`adopt` 采纳结果。必要的调用没有采纳时，父请求不能完成。
+- 子服务提问时，带 `relay: true` 的待办可用 `forward` 转交给父请求的调用方，字段为子待办的 `interaction_id` 和 `revision`。
+- 开发 Host 上，操作员用 `service.bind` 把依赖绑定到另一个项目中的内部服务。
+- 集群里，同包的内部服务由部署配置授权。子服务只能返回 `interaction`、`complete`、`continue`、`wait`、`call`、`observe`、`forward`、`adopt`。
+- 集群里的跨包调用只支持一层只读计算，子服务只能返回 `wait`、`continue`、`complete`、`fail`。完成后回执直接带 `result`，父服务不再 `adopt`。
+
+## 6. Agent 与识别
+
+服务步骤可以请一个 Agent 岗位完成一轮工作：契约声明 `effect: "workflow"` 的操作，处理器返回 `{ kind: "workflow", operation, input }`。在集群里，以及声明了 `execution_v1` 的服务在开发 Host 上，回执是 `{ round_id, delivery }`。`delivery` 已按契约里的 Spec 校验，不超过 64 KiB。处理器不能选择模型或工具，它们由部署方绑定，见[能力绑定](../runtime/capabilities.md)。
+
+识别图片用 `material` 的 `recognize`。引擎由契约的 `ocr` 决定，集群可以按 `recognition` 的条件选择提供方，见 [OCR](../sdk/ocr.md)。图片和区域数量不限，平台负责分批。
+
+## 外部业务事务
+
+扣款、库存、发货等外部操作用 `transaction`。处理器只给出业务事实：业务键、数量、载荷和有效期。目标地址、凭据、审批和补偿来自签名的声明与部署配置。
+
+SDK 的 `lib/transaction.mjs` 生成并检查这个 effect。服务代码不能导入 npm 包，需要把它放进共享库：
+
+```bash
+devdesk-domain add-shared transaction
+cp "$DEVDESK_SDK/lib/transaction.mjs" shared/transaction/src/index.mjs
+devdesk-domain add-service charge --shared transaction --title "收款"
+```
+
+再把 `shared/transaction/lib.json` 的 `exports` 改为 `["transaction"]`，并替换生成的 `shared/transaction/tests/index.test.mjs`，它测试的是模板里的示例函数。
+
+```js
+import { transaction } from "#shared/transaction";
+
+const refuse = (code, message) => Object.assign(new Error(message), { code });
+
+function process({ input, state, receipt }) {
+  if (!state) {
+    if (!input.order.trim()) throw refuse("missing_order", "缺少订单号");
+    return {
+      state: { phase: "charging" },
+      effect: transaction("charge", {
+        key: input.order,
+        units: input.amount,
+        expires_at: input.deadline,
+        payload: { action: "charge", order: input.order, amount: input.amount },
+      }),
+    };
+  }
+  const [item] = receipt.items;
+  return {
+    state,
+    effect: { kind: "complete", files: [], result: { order: input.order, amount: item.units } },
+  };
+}
+
+export const handlers = { "pay-demo.charge.process": process };
+```
+
+- `key` 是业务键，同一笔业务始终用同一个值，不要加时间戳或随机数。`expires_at` 是 Unix 毫秒，从输入取得。
+- 第二个参数可以是数组，表示一批独立的操作，最多 128 项，键互不相同。
+- 登记后请求进入 `blocked`。每一项都有足额生效的证据后，处理器才收到回执，`items` 与提交的各项一一对应、顺序相同，每一项含 `key`、`units`、`receipt` 和 `result_digest`。这里的 `key` 是平台计算的标识，不是提交时的业务键，需要对应业务键时按顺序取。
+- 开发 Host 没有外部出口，请求停在 `transaction_authorization_required`，只有本地库存原子组可以由操作员审批执行。
+- `fixtures/` 可以回放事务，`receipts` 中写 `{ "items": [{ "units": 100 }] }`。回放使用与平台相同的登记规则：操作须已声明，业务键须与输入和载荷一致，批次形式、补偿字段和 Saga 总量须与契约相符，回执的项数和数量须与提交的相同。它不核对 `payload_schema`，也不检查是否过期。
+
+声明字段、审批、查单和补偿见[业务事务](../runtime/transactions.md)。
+
+## 7. 普通处理器
+
+普通处理器用 `runtime.handlers` 声明 `input_schema` 和 `output_schema`，调用前后都按 Schema 校验：
 
 ```json
 {
@@ -76,211 +241,55 @@ export const handlers = {
 }
 ```
 
-- 路径相对**领域包根目录**解析（与 `catalog/` 中相对当前源文件的 `*_file` 不同，注意区分）。
-- `devdesk-domain check` / `build` 装配时会自动读取并展开为完整 JSON 写入 `manifest.json`，而 `schemas/` 目录本身不会冗余打入 ZIP。
+`{"$file": "..."}` 相对包根目录解析，构建时展开，`schemas/` 不进入 ZIP。
 
----
+### 读取项目数据
 
-## 3. 声明内核输入（`core`）与项目接入（`project_connection`）
-
-Worker 没有磁盘和网络权限，所有需要读取项目数据的处理器都必须通过 `core` 字段向内核显式申请受控只读事实。
-
-### `core: "domain.entities"`（L0 内核通用输入）
-
-适用于任意领域包读取当前项目内的业务对象（例如以下假设的 `my-domain` 读取两类对象）：
-
-```json
-"my-domain.warehouse.allocate": {
-  "core": "domain.entities",
-  "entities": {
-    "types": [
-      "my-domain.stock-item:1",
-      "my-domain.warehouse:1"
-    ],
-    "max_items": 200
-  },
-  "input_schema": { "...": "..." },
-  "output_schema": { "...": "..." }
-}
-```
-
-- `entities.types`：需要读取的对象类型修订列表（至少 1 项）。
-- `entities.max_items`：每页最多返回条数（至少 1；不设总载荷上限）。
-- 处理器中从 `core.entities` 读取对象数组，每项包含 `id`、`type_ref`、`revision`、`relations`、`data` 与 `workflow` 摘要。
-- **前端/RPC 调用注意**：通过 `query.domain.invoke` 调用声明了 `core: "domain.entities"` 的处理器时，**必须传入 `project_id`**（详见 [Web 界面与非浏览器客户端](./web-and-clients.md)）。
-
-### `core: "engineering.git.snapshot"` 与 `"engineering.git.head"`（L1 工程扩展）
-
-仅当 `requires.extensions` 声明了 `"engineering.git/1"` 时可用：
-- `engineering.git.head`：向处理器传入 `{"head": "<oid>"}`。
-- `engineering.git.snapshot`：配合 `core_selection` 声明最多 16 个读取文件（`files`）和最多 8 组文件内容检索（`searches` 的 `glob` + `needles`），Host 按声明收集只读仓库快照后交给处理器（例如 `software-development.tests.discover`）。
-
-### `runtime.project_connection`
-
-当创建项目（`domain.project.create`）需要校验并规范化外部接入参数（如仓库地址、店铺外部编码、ERP 连接标识等）时，可在 `runtime.project_connection` 指定本包的一个处理器名：
-
-```json
-"runtime": {
-  "entry": "runtime/worker.mjs",
-  "project_connection": "my-domain.project.connect",
-  "handlers": {
-    "my-domain.project.connect": {
-      "input_schema": { "$file": "schemas/connect-input.json" },
-      "output_schema": { "$file": "schemas/connect-output.json" }
-    }
-  }
-}
-```
-
-- 调用 `domain.project.create` 传入 `connection` 时，Host 先调用该处理器解析与校验，将返回值原样保存为项目的 `connection`（JSON 对象），前端可通过 `query.workspace` 读回。
-- 校验不通过时抛出带 `code` 的错误即可拒绝建项目。
-- 只有同时声明了 `engineering.git/1` 的包，内核工程部分才会进一步从 `connection` 中提取仓库与主分支并登记 Git 仓库。
-
----
-
-## 4. 将处理器发布为领域工具（`implementation: "domain"`）
-
-只声明在 `runtime.handlers` 中的处理器只能被 `query.domain.invoke`、扩展钩子或证据验证器调用。若要让**工作流 `tool` 步骤**或 **Agent** 直接调用你的处理器，需要在 `catalog/tools/` 中发布一条 `implementation: "domain"` 的工具源：
+需要项目对象时声明 `core: "domain.entities"`，平台把数据放进第二个参数：
 
 ```json
 {
-  "type": "tool",
-  "identity": "my-domain.order-validate",
-  "revision": 1,
-  "scope": "global",
-  "name": "Order Validate",
-  "data": {
-    "qualified_name": "my-domain.order-validate",
-    "implementation": "domain",
-    "handler": "my-domain.order.validate",
-    "input_schema": { "...": "..." },
-    "output_schema": { "...": "..." }
-  }
+  "core": "domain.entities",
+  "entities": { "types": ["my-domain.stock-item:1"], "max_items": 200 }
 }
 ```
 
-关键规则：
-1. **命名空间与绑定校验**：`qualified_name` 必须以 `<domain-id>.` 开头，`handler` 必须是本包 `runtime.handlers` 中注册的处理器；`devdesk-domain check` 和 Host 安装都会校验。
-2. **工作流工具步骤调用**：在工作流步骤中写 `"executor": { "type": "tool", "tool_ref": "my-domain.order-validate:1", ... }`。
-3. **Agent 直接调用与命名规则**：将该工具修订加入某个 `capability` 的 `tools` 列表后，绑定该 Capability 的 Agent 在执行时即可直接调用。**Agent 侧看到的工具调用名为 `devdesk_` 加上把 `qualified_name` 中的点号 `.` 全部替换为下划线 `_`**（连字符 `-` 保持不变）：
-   - `my-domain.order-validate` → `devdesk_my-domain_order-validate`
-   - `my-domain.pricing.quote` → `devdesk_my-domain_pricing_quote`
-   - 调用时经平台只读准入校验，在冻结工具锁中独立成类，由领域 Worker 沙箱执行。
+处理器从 `core.entities` 读取，每项含 `id`、`type_ref`、`revision`、`relations`、`data` 和 `workflow` 摘要。用 `query.domain.invoke` 调用这类处理器必须带 `project_id`。按范围读取、分页和仓库快照见[内核 SDK 契约](../sdk/kernel-sdk.md)。服务处理器不要声明 `core`，跨请求数据用 `state_get` 和 `state_put`。
 
----
+### 项目接入
 
-## 5. 编写 `operation_evidence` 证据门禁验证器
+`runtime.project_connection` 指定一个处理器，在 `domain.project.create` 带 `connection` 时校验并规范化接入参数，返回值保存为项目的 `connection`。校验不通过时抛出带 `code` 的错误。
 
-工作流中的关键操作（例如「生成销售订单」「仓库交接」「发起签收」「合并 PR」）可以通过 `operation_evidence` 强制要求上游事实和人工确认全部满足，否则阻止工具执行或工作流完成。
+### 领域工具
 
-### 工作流合同声明
+工作流步骤或 Agent 要调用处理器时，在 `catalog/tools/` 发布 `implementation: "domain"` 的工具：
 
-```json
-"operation_evidence": {
-  "order-acceptance": {
-    "verifier": "my-domain.order.authorize",
-    "context": {
-      "order_number": { "from": "input", "port": "order", "pointer": "/order_number" }
-    },
-    "sources": {
-      "order_check": { "source": { "step": "validate", "port": "order_check", "pointer": "" } },
-      "order_review": {
-        "source": { "step": "review", "port": "order_review", "pointer": "" },
-        "human_confirmation": true
-      },
-      "corrected_order": { "source": { "step": "review", "port": "corrected_order", "pointer": "" } },
-      "sales_order": { "source": { "step": "accept", "port": "sales_order", "pointer": "" } }
-    },
-    "checks": {
-      "my-domain.order-accept": ["order_check", "order_review", "corrected_order"],
-      "$completion": ["order_check", "order_review", "corrected_order", "sales_order"]
-    }
-  }
-}
-```
+- `qualified_name` 以 `<包 id>.` 开头，`handler` 是本包已声明的处理器。
+- 工作流步骤写 `"executor": { "type": "tool", "tool_ref": "my-domain.order-validate:1" }`。
+- Agent 侧要把工具加入 `capability` 的 `tools`。工具名是 `devdesk_` 加上把 `.` 换成 `_` 的 `qualified_name`，例如 `devdesk_my-domain_order-validate`。
 
-### 验证器签名与硬性限制
+### 证据门禁
 
-- **输入签名**：`{ contract, operation, context, facts }`
-  - `contract`：合同名（如 `"order-acceptance"`）。
-  - `operation`：被守护的工具 `qualified_name`（步骤派发前触发）或 `"$completion"`（工作流完成前触发）。
-  - `context`：按合同声明提取的上下文（来源可为 `owner`、`input`、`arguments` 或 `platform`）。
-  - `facts`：内核封存的上游步骤产物映射，每项包含 `result`，若合同中标注了 `human_confirmation: true` 或 `platform_operation`，内核还会核对并附带真实确认/平台操作记录。
-- **输出签名**：`{ allowed: boolean, reason?: string }`。
-- **硬性限制（不能声明 `core`）**：验证器处理器**必须由同一领域包注册**，且**绝对不能声明 `core` 字段**（Host 安装时检查 `handler.core.is_none()`）。门禁裁决只能依赖内核封存并传入的 `{ contract, operation, context, facts }`，不能读取可能随时间漂移的外部对象状态，从而保证裁决可复验、可按事实摘要缓存。
-- **条件步骤跳过**：如果 `sources` 指向某个带有 `condition` 且本次合法进入 `skipped` 的步骤，内核会自动豁免该事实的必需性并从 `facts` 中省略该键，验证器只需按业务规则判断（例如仅当 `tracking.result.has_exception === true` 时才要求 `facts.exception_report` 存在）。
-- **事实摘要缓存**：同一批事实摘要不变时，Host 直接沿用上次裁决结果，不重复唤醒 Worker；只有上游返工或补充新证据导致事实变化后才会重新校验。
+工作流用 `operation_evidence` 在关键工具步骤或流程完成前调用验证器。声明格式见[内核 SDK 契约](../sdk/kernel-sdk.md)。验证器收到 `{ contract, operation, context, facts }`：
 
 ```js
-"my-domain.order.authorize"(input) {
-  const { operation, facts } = input || {};
-  const review = facts?.order_review;
-  if (!review?.human_confirmation) {
+"my-domain.order.authorize": ({ operation, facts }) => {
+  if (!facts?.order_review?.human_confirmation)
     return { allowed: false, reason: "订单审核结论尚未经人工确认" };
-  }
-  if (operation === "$completion" && !facts?.sales_order?.result?.sales_order_no) {
+  if (operation === "$completion" && !facts?.sales_order?.result?.sales_order_no)
     return { allowed: false, reason: "尚未生成销售订单" };
-  }
   return { allowed: true };
 }
 ```
 
----
+- 验证器必须由本包注册，不能声明 `core`，只能依据传入的封存事实。
+- 不放行时正常返回 `allowed: false`，步骤阻塞并保留原因。事实不变时沿用上次裁决。
+- 合法跳过的条件步骤不会出现在 `facts` 中，由验证器按业务规则判断。
 
-## 6. Docker 沙箱边界与本地单元测试
+## 8. 测试
 
-Host 按包摘要与入口复用受限 ESM Worker 容器。各项限制可通过 `GET /capabilities` 的 `worker` 字段读取：
+- 服务处理器用 `fixtures/*.json` 回放，或在 `services/<服务>/tests/` 里导入 `@devdesk/domain-sdk/testing` 的 `loadService`、`runService`、`assertOutcome`。
+- 普通处理器可以直接导入调用，或用引导模块单步运行，见 [Worker 运行时](../sdk/worker-runtime.md)。
+- 在两步之间重新导入模块、对同一步调用两次，结果应当相同。
 
-| 限制项 | 0.6.0 默认值 | 开发者注意事项 |
-|---|---|---|
-| **基础镜像** | `node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f`（Node 24） | Host 使用 `--pull=never`，需预先 `docker pull "node@$worker_image"` |
-| **内存** | `128 MiB`（`--memory=128m`） | 避免在处理器内构造超大字符串或深度拷贝巨型数组 |
-| **CPU** | `1 CPU`（`--cpus=1`） | 保持算法时间复杂度可控 |
-| **进程数** | `48 PIDs`（`--pids-limit=48`） | 禁止 `child_process` / Worker Threads 派生子进程 |
-| **超时** | 单次 `invoke` 宿主侧 `15 秒`（激活 `describe` 握手 `45 秒`） | 新容器先按 45 秒时限完成握手，冷启动不计入 15 秒；逻辑计算应控制在毫秒级 |
-| **网络与文件系统** | `--network=none`、`--read-only`、`--cap-drop=ALL`、`no-new-privileges` | 无临时目录写入权限；只读挂载 `/bootstrap.mjs` 与 `/entry.mjs` |
-
-### 用 `bootstrap.mjs` 编写快速本地测试
-
-开发阶段无需每次重建 ZIP 和重启容器，可直接用 Node + SDK 的 `worker/bootstrap.mjs` 驱动单元测试，模拟 `input` 与 `core` 注入（覆盖正常路径、业务拒绝错误码和门禁边界）：
-
-```bash
-# 从仓库根目录提取当前 SDK 生成的来件登记 Worker
-export DEVDESK_SDK="$PWD/sdk/domain"
-export FIXTURE="$(mktemp -d)"
-python3 tests/fixtures/intake/build.py "$FIXTURE/fixture.zip"
-unzip -p "$FIXTURE/fixture.zip" runtime/worker.mjs > "$FIXTURE/worker.mjs"
-node --input-type=module <<'JS'
-import { spawnSync } from "node:child_process";
-
-const payload = {
-  jsonrpc: "2.0",
-  id: 1,
-  method: "invoke",
-  params: {
-    handler: "intake-register.save",
-    input: { title: "A", category: "normal", confirmed: true },
-    core: {
-      entities: [
-        {
-          id: "00000000-0000-4000-8000-000000000001",
-          type_ref: "intake-register.letter:1",
-          data: { title: "A" },
-        },
-      ],
-    },
-  },
-};
-
-const run = spawnSync(
-  "node",
-  [process.env.DEVDESK_SDK + "/worker/bootstrap.mjs", process.env.FIXTURE + "/worker.mjs"],
-  { input: JSON.stringify(payload) + "\n", encoding: "utf8" },
-);
-console.log(run.stdout);
-JS
-```
-
-验证完本地逻辑后，再打包导入本地 Host 跑一遍真实 Docker 沙箱冒烟，即可确保在只读禁网环境下表现完全一致。
-
-接下来进入 **[Web 界面与非浏览器客户端](./web-and-clients.md)**，为你的业务对象和工作流构建工作台界面与跨端投影。
+下一步：[测试与发布](testing-and-release.md)。

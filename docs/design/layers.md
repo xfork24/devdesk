@@ -1,6 +1,6 @@
 # 分层与依赖
 
-DevDesk 的 Rust Workspace 有 7 个 crate，分别承载通用规则、SPI、应用编排、I/O 适配器、工程扩展和 Host 装配。这个依赖图描述编译边界。L0/L1/L2/L3 划分平台和领域职责，同一制品可承载多个层次，见[领域平台架构](domain-platform.md#四层职责与源码)。
+DevDesk 的 Rust Workspace 有 7 个 crate。本页说明它们的编译边界、端口与适配器的分工，以及守护这些边界的检查。L0 至 L3 描述的是平台与领域的职责，见[领域平台架构](domain-platform.md#四层职责与源码)。
 
 ## Workspace Crate 职责划分
 
@@ -8,11 +8,11 @@ DevDesk 的 Rust Workspace 有 7 个 crate，分别承载通用规则、SPI、�
 |---|---|---|---|
 | `devdesk-domain` | 领域规则层 | 纯数据结构、配置源定义、工作流 DAG 与完成规则求值；零外部 I/O | `WorkflowDefinition`、`CompletionRule::evaluate`、`ExecutionBudget`、`MaterialOwner` |
 | `devdesk-spi` | 通用平台契约 | 领域协议、RPC 访问规则、扩展与处理器描述符、驱动能力和并发契约 | `Requires`、`ExtensionDescriptor`、`DriverCapabilities` |
-| `devdesk-core` | 应用编排层 | 应用用例（`Engine`）、授权检查、版本并发校验、状态机迁移与外部端口 trait 声明 | 派发步骤、接纳输出、计算重试/返工、声明 `Harness`/`ProjectStore` 端口 |
-| `devdesk-adapters` | 通用适配器层 | 实现 SQLite、Docker、Harness、权限、凭据与外部集成。承载 L0 外部扩展桥、扩展账本及内置 L1 通用工作区 | `RoutingHarness`、`SqliteStore`、`CoreWorkspaceExtension` |
+| `devdesk-core` | 应用编排层 | 应用用例（`Engine`）、授权检查、版本并发校验、状态机迁移、外部端口 trait 声明，以及开发与生产共用的领域服务执行内核 | 派发步骤、接纳输出、计算重试/返工、声明 `Harness`/`ProjectStore` 端口、`service_runtime` 与 `service_transactions` |
+| `devdesk-adapters` | 通用适配器层 | 实现 SQLite、PostgreSQL 与对象存储、Docker、Harness、权限、凭据与外部集成。承载 L0 外部扩展桥、扩展账本及内置 L1 通用工作区 | `RoutingHarness`、`SqliteStore`、`CoreWorkspaceExtension`、`storage/service_cluster` |
 | `devdesk-engineering` | L1 工程扩展应用层 | 注册 `engineering.git/1` 与 `engineering.tests/1`，定义工程端口、工具语义、操作计划、回执校验及恢复 | 工程扩展声明、仓库操作、测试配置提供者、重试和核对 |
 | `devdesk-engineering-adapters` | 工程适配器层 | 实现 Git 工作树、仓库同步、GitHub PR 交付与独立/回归测试容器端口 | `Git`、`Tests`、`PullRequests` 端口的具体实现 |
-| `devdesk-host` | 宿主服务层 | 进程入口、HTTP/JSON-RPC/SSE 路由、认证、领域管理、页面授权与后台调度 | `main.rs`、`workspace/`、`domains/`、`services/`、`transport/` |
+| `devdesk-host` | 宿主服务层 | 唯一二进制。默认入口提供开发 Host 的路由、认证、领域管理、页面授权与后台调度，`--role` 进入生产集群的 Control、Runtime、Adapter | `main.rs`、`workspace/`、`domains/`、`services/`、`transport/`、`cluster/` |
 
 ## 编译期依赖 DAG
 
@@ -36,7 +36,7 @@ flowchart TD
     SPI --> D
 ```
 
-依赖方向严格无环且单向收敛：
+依赖方向无环：
 
 1. **`domain` 零下游依赖**：不引入数据库、网络或进程库，规则函数纯内存求值。
 2. **`core` 依赖 `domain` 与 `spi`**。通用协议和扩展描述符在 SPI 定义，应用层通过端口委托具体 I/O。
@@ -48,6 +48,20 @@ flowchart TD
 
 - L0 的 `ProjectStore`、`ArtifactStore`、`Harness`、`SessionResources` 和 `ToolExecutor` 在 `core` 定义，生产实现主要在通用适配器。 [L0 端口](../../crates/core/src/application/ports.rs) · [通用适配器](../crates/devdesk-adapters/overview.md)
 - L1 的 `Git`、`Tests`、`PullRequests` 在 `engineering` 定义，由 `engineering-adapters` 实现。启用工程扩展时，Host 将这些实现作为 `EngineeringServices` 注入 L0 的通用扩展服务集合。 [工程端口](../../crates/engineering/src/extension/ports.rs) · [装配工厂](../../crates/engineering-adapters/src/lib.rs#L492) · [Host 装配](../../crates/host/src/composition.rs)
+
+### 两套宿主共用一个内核
+
+领域服务的步骤规则放在 `core`，开发 Host 与生产集群各自提供存储和执行权。
+
+| 职责 | 开发 Host | 生产集群 |
+|---|---|---|
+| 推进步骤 | [`services/runner.rs`](../../crates/host/src/services/runner.rs) | [`cluster/worker.rs`](../../crates/host/src/cluster/worker.rs)、[`cluster/nested.rs`](../../crates/host/src/cluster/nested.rs) |
+| 状态存储 | SQLite，数据集独占 | [`storage/service_cluster.rs`](../../crates/adapters/src/storage/service_cluster.rs)，PostgreSQL 与对象存储 |
+| 共用规则 | `core` 的 `service_runtime`、`service_binding`、`service_transactions` | 同左 |
+
+新的执行规则写进 `core`，两边只适配事实、执行权和提交。只在一边修改判断逻辑，会让同一个包在两种环境中行为不同。见[领域服务运行时架构](domain-service-runtime.md#共享执行内核)。
+
+### 一次派发怎样穿过各层
 
 以派发一轮 Agent 执行为例：`core` 在事务中校验步骤依赖、额度与版本后，生成持久化的外部操作记录；`host` 后台调度读取待执行操作，经 `Harness::dispatch_turn` 进入 `RoutingHarness`；适配器将通用请求翻译为 Codex 的 `turn/start`、DSH 的 `session/prompt` 或 ACP 的协议帧；收到响应后，适配器将其规整为统一的 `ConversationObservation` 回传 `core`，再由 `core` 执行输出校验与状态提交。
 
@@ -64,7 +78,7 @@ flowchart TD
 
 ## 架构护栏与静态检查
 
-分层边界由自动化检查脚本持续守护，防止跨层引用回流：
+分层边界由检查脚本守护：
 
 | 护栏脚本 | 检查范围 |
 |---|---|
@@ -95,6 +109,8 @@ flowchart TD
 | 接入现有 HTTP/OpenAPI/MCP 服务 | L2 集成模板与 Host 项目绑定 |
 | 增加可复用的宿主原语 | 使用扩展 SPI 交付 L1，按需要选择随 Host 构建或外部注册 |
 | 接入新的 Harness 协议或模型路由 | `adapters` 驱动实现 + `kernel/core` 内置定义（必要时扩展 `core` 端口能力） |
+| 调整领域服务的步骤、效果或事务规则 | `core` 的 `service_runtime`、`service_transactions`，再核对开发 Host 与集群两侧的宿主代码 |
+| 调整生产部署、领取、发布或恢复 | `host` 的 `cluster/`、`adapters` 的 `storage/service_cluster`、`sql/runtime/` |
 | 新增 HTTP/RPC 入口或事件类型 | `host` 路由与 [`rpc_contracts.json`](../../crates/spi/src/rpc_contracts.json) + `schemas/rpc.schema.json` |
 | 扩展工程 Git/测试能力 | `engineering` 扩展组契约 + `engineering-adapters` 实现 + `kernel/engineering` 工具定义 |
 

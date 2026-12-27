@@ -1,6 +1,6 @@
 # 发现问题与归类
 
-平台自己读取已提交的运行记录，认定出了什么问题，合并成事项，判断该改哪里，再由人决定怎样修。观察和诊断都是只读的，不改变业务流程。
+平台读取已提交的运行记录，认定问题，合并成事项，判断该改哪里，再由人决定怎样修。观察和诊断只读，不改变业务流程。
 
 两者对每个项目默认开启，没有保存过这两项设置的旧项目也一样。操作员在「项目改进」里关掉后保持关闭。
 
@@ -14,6 +14,18 @@
 | [`receiver.rs`](../../../crates/core/src/workflow/improvement/receiver.rs) | 从源码项目采用的流程推出它接收问题的策略，供操作员确认后保存 |
 | [`learn.rs`](../../../crates/core/src/workflow/improvement/learn.rs) | 把智能体类问题变成经人确认的经验教训，并按用后的结果评判 |
 | [`replay.rs`](../../../crates/core/src/workflow/improvement/replay.rs) | 把出问题的那一步还原成单步流程和一个用例 |
+| [`runtime_evidence.rs`](../../../crates/core/src/workflow/improvement/runtime_evidence.rs) | 把领域服务集群导出的脱敏运行证据导入当前项目 |
+
+同目录的其余模块负责改进请求本身，从接纳一直到采用和回滚。
+
+| 模块 | 职责 |
+|---|---|
+| [`sources.rs`](../../../crates/core/src/workflow/improvement/sources.rs)、[`matching.rs`](../../../crates/core/src/workflow/improvement/matching.rs)、[`intake.rs`](../../../crates/core/src/workflow/improvement/intake.rs) | 保存触发来源，匹配项目策略，从已提交的证据接纳改进请求 |
+| [`allocation.rs`](../../../crates/core/src/workflow/improvement/allocation.rs)、[`driving.rs`](../../../crates/core/src/workflow/improvement/driving.rs) | 一个请求持有的全部运行名额，以及提案、验证、采用、使用与反馈的推进 |
+| [`diagnosis.rs`](../../../crates/core/src/workflow/improvement/diagnosis.rs)、[`evaluation.rs`](../../../crates/core/src/workflow/improvement/evaluation.rs) | 接收诊断结论；用封存的工作流输出和 Host 会话绑定核算能否采用 |
+| [`adoption.rs`](../../../crates/core/src/workflow/improvement/adoption.rs)、[`release.rs`](../../../crates/core/src/workflow/improvement/release.rs) | 对当前项目选择推导一次可撤回的改动；观察经授权的外部发布动作 |
+| [`platform.rs`](../../../crates/core/src/workflow/improvement/platform.rs) | 平台改动进入预先授权的交付流程并保留封存回执 |
+| [`skill.rs`](../../../crates/core/src/workflow/improvement/skill.rs)、[`personal.rs`](../../../crates/core/src/workflow/improvement/personal.rs)、[`experience.rs`](../../../crates/core/src/workflow/improvement/experience.rs)、[`sharing.rs`](../../../crates/core/src/workflow/improvement/sharing.rs) | Skill 正文候选、个人方法、本项目经验分类与撤回、经评审版本的跨项目发布 |
 
 ## 信号
 
@@ -36,6 +48,15 @@
 信号编号由项目、信号种类和证据编号算出，同一段记录读多少遍结果都一样。合并键是“信号种类 + 位置 + 错误形态”。错误形态只保留错误码、规则编号和去掉引号内容、路径、数字的报错文字，所以申请删除后不会留下客户内容。
 
 改进流程自己产生的运行不算业务，不会引出新的事项。会话里的文件工具失败，按所在轮次找到所属流程后再判断。
+
+## 导入生产运行证据
+
+领域服务集群不在 Runtime 内改进自己。Control 按页导出脱敏事实，操作员核对来源和页摘要后，用 `devdesk-host --role import-rsi` 导入离线的开发数据集。入口是 [release/feedback.rs](../../../crates/host/src/cluster/release/feedback.rs) 的 `import`，它调用两个函数：
+
+- `Engine::import_runtime_evidence` 核对来源、页摘要、证据链和游标连续性，每页最多 64 条。证据、来源游标 `runtime_source_cursor`、信号、事项和命令回执在一次提交中写入。项目暂停观察时拒绝导入。同一页重复导入返回原回执。
+- `Engine::propose_runtime_change` 只在传入 `--proposal` 时调用。它要求候选引用已导入的失败证据，记录一条待审的 `runtime_change`，权限固定为 `development_only`。
+
+证据位置写成 `runtime:<位置摘要>`，与本地步骤分开计数。失败事件只映射到 `step_failed`、`delivery_rejected`、`result_unknown` 和 `platform_fault`，成功事件计为正常使用。导入本身不授权诊断、采用或部署，产生的事项仍按项目自己的诊断设置处理。操作步骤见[运行时运维](../../runtime/operations.md)。
 
 ## 游标与归档
 
@@ -98,7 +119,7 @@
 
 平台不能证明“没有再出问题”，只能数同一步骤或同一工具正常工作的次数。停顿、内部错误这类没有对应步骤和工具的问题，不会自动关闭，由人结束观察。
 
-**智能体类**形成经验教训。平台按诊断的建议给出草稿，写明是哪个岗位、依据哪些经验快照。操作员改写并确认后才保存和启用，此前不会提供给任何岗位。模型自报的置信度和引用数量不再能让经验教训生效。
+**智能体类**形成经验教训。平台按诊断的建议给出草稿，写明是哪个岗位、依据哪些经验快照。操作员改写并确认后才保存和启用，此前不会提供给任何岗位。模型自报的置信度和引用数量不作为生效依据。
 
 - 岗位的某次执行用过的经验教训，在该步骤被退回或因自身原因失败时记为有害，它自己办结且整条流程也办结时记为有用。外部服务造成的失败、取消和已被清除的执行不计好坏。
 - 用过五次以上且有害占四成，自动停用。操作员可以随时停用、恢复或退役。

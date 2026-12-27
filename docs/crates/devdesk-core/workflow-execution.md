@@ -1,10 +1,10 @@
 # 工作流启动、派发与输出接纳
 
-本专题覆盖工作流从创建冻结计划、就绪判定、步骤派发、后台意图驱动，到结构化输出解析、封存与完成规则求值的完整主路径。
+本页按顺序说明工作流的主路径：创建冻结计划、就绪判定、步骤派发、后台意图驱动、输出解析与封存、完成规则求值。
 
 ## 1. 启动、授权与资源加载
 
-- **[workflow_start.rs](../../../crates/core/src/workflow/execution/workflow_start.rs)**：工作流实例创建与初始冻结计划提交，包括面向领域实体的 `start_domain_workflow`（在同一原子事务中绑定 `DomainWorkflowBinding` 并初始化已知的零次返工额度）。
+- **[workflow_start.rs](../../../crates/core/src/workflow/execution/workflow_start.rs)**：工作流实例创建与初始冻结计划提交，包括面向领域实体的 `start_domain_workflow`（在同一事务中绑定 `DomainWorkflowBinding` 并初始化已知的零次返工额度）。
 - **[workflow_resources.rs](../../../crates/core/src/workflow/evidence/workflow_resources.rs)** 与 **[workflow_commits.rs](../../../crates/core/src/workflow/evidence/workflow_commits.rs)**：按最小必要集合加载本次操作涉及的工作流、步骤、输出与控制资源，通过 `WorkflowCommit` 统一构造 `ReadSet` 见证、变更集与事件。
 - **[workflow_authorization.rs](../../../crates/core/src/workflow/workflow_authorization.rs)**：校验当前调用方（`Human`、授权经理控制会话、持有代批授权的经理或确定性驱动）及控制者 `epoch` 是否具备操作权限。
 
@@ -17,7 +17,7 @@
 | 材料输入与证据 | [workflow/reads/workflow_detail.rs](../../../crates/core/src/workflow/reads/workflow_detail.rs)、[workflow_material_inputs.rs](../../../crates/core/src/workflow/evidence/workflow_material_inputs.rs)、[workflow_observation_facts.rs](../../../crates/core/src/workflow/evidence/workflow_observation_facts.rs) | 从显式上游端口与输入引用收集材料；编写独立检查的步骤会读取活动领域包的 `authoring_guidance`，由工程扩展的 [prompt_contribution.rs](../../../crates/engineering/src/prompt_contribution.rs) 写入 `test_execution_policy.independent_test_self_check` |
 | 步骤派发 | [workflow_dispatch.rs](../../../crates/core/src/workflow/execution/workflow_dispatch.rs) | `dispatch_step` 校验依赖/权限/预算后创建 `StepExecution`，经 `runtime_intent` 持久化 `session.open`（Agent）或 `workflow.tool.execute`（平台工具）意图 |
 | 子工作流 | [workflow_children.rs](../../../crates/core/src/workflow/execution/workflow_children.rs) | 父步骤创建、关联与汇总子工作流实例，复用零次返工额度初始化 |
-| 分段委托 | [workflow_segments.rs](../../../crates/core/src/workflow/execution/workflow_segments.rs) | 管理经理授权的有限节点分段委托。`prepare_human_requests` 与 `complete_instance` 受 64 操作预算和人类门禁约束 |
+| 分段委托 | [workflow_segments.rs](../../../crates/core/src/workflow/execution/workflow_segments.rs) | 管理经理授权的有限节点分段委托。`prepare_human_requests` 与 `complete_instance` 受 64 次操作预算和人工门禁约束 |
 
 ## 3. 后台意图与驱动执行
 
@@ -29,7 +29,7 @@
 ## 4. 输出解析、封存与规则求值
 
 1. **解析回复（[agent_output.rs](../../../crates/core/src/session/agent_output.rs)）**：从已完成的 `ConversationTurn` 解码单份结构化 JSON；允许的可识别格式修复会记录原文偏移与审计事件，且仍须经过完整交付与审批校验。
-2. **输出准入与封存（[workflow_outputs.rs](../../../crates/core/src/workflow/evidence/workflow_outputs.rs)）**：`prepare_native_outputs` 要求显式的 `WorkflowOutputProof`（严格区分 Agent、平台工具与子工作流来源），核验 `status`、`summary`、端口声明、体量、`DeliveryTypeDefinition`、`spec_checks` 与生产来源，在 SQL 事务外通过 `ArtifactStore` 写入 `ArtifactSeal`，随后短事务提交 `workflow_output`。`needs_input` 进入等待输入，`blocked` 进入失败，合格 `completed` 进入 `awaiting_acceptance` 或 `waiting_confirmation`。
+2. **输出准入与封存（[workflow_outputs.rs](../../../crates/core/src/workflow/evidence/workflow_outputs.rs)）**：`prepare_native_outputs` 要求显式的 `WorkflowOutputProof`（区分 Agent、平台工具与子工作流来源），核验 `status`、`summary`、端口声明、体量、`DeliveryTypeDefinition`、`spec_checks` 与生产来源，在 SQL 事务外通过 `ArtifactStore` 写入 `ArtifactSeal`，随后短事务提交 `workflow_output`。`needs_input` 进入等待输入，`blocked` 进入失败，合格 `completed` 进入 `awaiting_acceptance` 或 `waiting_confirmation`。
 3. **事实采集与完成规则**从权威资源组装 `WorkflowFacts` 并调用 `domain::CompletionRule::evaluate`。`publish_workflow_rule_hints` 生成带原始版本见证的展示提示。命令准入依据实时事实重新计算规则。 [求值](../../../crates/core/src/workflow/execution/workflow_evaluation.rs) · [事实](../../../crates/core/src/workflow/evidence/workflow_facts.rs) · [规则与提示](../../../crates/core/src/workflow/planning/workflow_rules.rs)
 4. **有界读取**按作用域提供经脱敏的展示投影和运行事实，直接读取本次所需数据。 [工作流详情](../../../crates/core/src/workflow/reads/workflow_detail.rs) · [工作流控制读取](../../../crates/core/src/workflow/reads/workflow_control_reads.rs) · [读模型](../../../crates/core/src/entity/read_models.rs)
 

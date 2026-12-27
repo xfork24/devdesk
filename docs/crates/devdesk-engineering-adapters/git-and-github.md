@@ -1,17 +1,18 @@
 # Git、工作树与 GitHub 交付
 
-本专题说明 `CliGit`（实现 `ports::Git`）与 `GitHubPullRequests`（实现 `ports::PullRequests`）如何把工程工具调用落盘为受控、可恢复、可核对的本地 Git 与远端 GitHub 操作。所有进程调用均通过 `devdesk_adapters::process` 执行，禁止 shell 拼接与原始错误泄露。
+`CliGit` 实现 `ports::Git`，`GitHubPullRequests` 实现 `ports::PullRequests`。所有进程调用都经 `devdesk_adapters::process`，不做 shell 拼接，也不返回原始错误文本。
 
 ## 1. CLI Git 与工作副本管理
 
-| 模块 | 核心职责与设计要点 |
+| 模块 | 职责 |
 |---|---|
-| [git/mod.rs](../../../crates/engineering-adapters/src/git/mod.rs) | `CliGit`、`RepositoryFacts`、`WorktreeReceipt`、`local_git`、`local_git_snapshot`、`GitSnapshotSelection`。仅在协调器侧执行 Git 操作：管理克隆、工作树创建/清理、工作区快照、候选提交与主线推进；候选与推进身份在 SQLite 回执丢失后仍可从 Git 对象/引用确定性核对恢复 |
+| [git/mod.rs](../../../crates/engineering-adapters/src/git/mod.rs) | `CliGit`、`RepositoryFacts`、`WorktreeReceipt`、`local_git`、`local_git_snapshot`、`GitSnapshotSelection`。只在协调器侧执行 Git 操作：管理克隆、工作树创建/清理、工作区快照、候选提交与主线推进；候选与推进身份在 SQLite 回执丢失后仍可从 Git 对象与引用核对恢复 |
 | [git/export.rs](../../../crates/engineering-adapters/src/git/export.rs) | `ExportBudget`、`CliGit::preflight_export` 和 `export_scoped` 共用冻结清单，核对资源、批量读取、校验、发布及重启重试 |
 | [git/diff.rs](../../../crates/engineering-adapters/src/git/diff.rs) | 比较已提交的 Git 对象并生成 diff |
-| [git/delivery_projection.rs](../../../crates/engineering-adapters/src/git/delivery_projection.rs) | 在不检出、不修改、不推进源工作分支或 `main` 的前提下，构造纯代码投影提交（剔除仅用于验证的中间材料）；本阶段不产生任何远端网络副作用 |
-| [git/test_configuration.rs](../../../crates/engineering-adapters/src/git/test_configuration.rs) | 从选定主线的已跟踪快照中按字节上限读取项目 manifest（如 `package.json`、`Cargo.toml` 等）供测试发现使用；**绝不**在此阶段执行任何项目脚本 |
-| [git/workspace_continuation.rs](../../../crates/engineering-adapters/src/git/workspace_continuation.rs) | 校验并承接同一执行在静止态保留的未提交工作区现场，或基于内核验证过的 checkpoint 向后继尝试交接工作副本，严格绑定原 `Session`、执行 ID、冻结输入与权限范围 |
+| [git/delivery_projection.rs](../../../crates/engineering-adapters/src/git/delivery_projection.rs) | 在不检出、不修改、不推进源工作分支或 `main` 的前提下，构造纯代码投影提交（剔除只用于验证的中间材料），不访问远端。[package_source.rs](../../../crates/engineering-adapters/src/git/delivery_projection/package_source.rs) 在回归与评审前把 SDK 的源码辅助脚本附到候选提交，只操作 Git 对象 |
+| [git/test_configuration.rs](../../../crates/engineering-adapters/src/git/test_configuration.rs) | 从选定主线的已跟踪快照中按字节上限读取项目 manifest（如 `package.json`、`Cargo.toml` 等）供测试发现使用，不执行项目脚本 |
+| [git/workspace_continuation.rs](../../../crates/engineering-adapters/src/git/workspace_continuation.rs) | 校验并承接同一执行在静止态保留的未提交工作区现场，或基于内核验证过的 checkpoint 向后继尝试交接工作副本，绑定原 `Session`、执行 ID、冻结输入与权限范围 |
+| [git/retry_workspace.rs](../../../crates/engineering-adapters/src/git/retry_workspace.rs) | 重试时轮换已登记的私有执行槽。旧工作树连同索引、忽略和未跟踪文件原样归档，工作流输入仍指向同一个槽 |
 
 ### 冻结修订导出
 
@@ -25,13 +26,13 @@
 
 ## 2. GitHub 认证、PR 发布与合入观察
 
-| 模块 | 核心职责与设计要点 |
+| 模块 | 职责 |
 |---|---|
 | [github/mod.rs](../../../crates/engineering-adapters/src/github/mod.rs) | `GitHubPullRequests`（实现 `ports::PullRequests`）与 `RepositoryPolicy`（`GitHubRepositoryPolicy`），统一入口：检查仓库规则、发布 PR、轮询门禁状态与观察合入结果 |
 | [github/auth.rs](../../../crates/engineering-adapters/src/github/auth.rs) | `GitHubAuthStatus`、`CheckedAuth`、`api_error`：经 `devdesk_adapters::credentials` 取得受管凭据并准备脱敏的 API/CLI 请求，不向日志或错误暴露令牌 |
 | [github/repositories.rs](../../../crates/engineering-adapters/src/github/repositories.rs)、[github/preflight.rs](../../../crates/engineering-adapters/src/github/preflight.rs)、[github/actions.rs](../../../crates/engineering-adapters/src/github/actions.rs) | 远端仓库准备、发布前预检与 Actions 检查 |
 | [github/publication.rs](../../../crates/engineering-adapters/src/github/publication.rs) | `authorize_publication` 判定实际分支规则、调用者与预期发布范围，为交付操作提供准入结果 |
-| [github/delivery.rs](../../../crates/engineering-adapters/src/github/delivery.rs) | 观察目标仓库既有的分支保护与 PR 规则，**绝不**修改或绕过仓库策略：未受保护目标分支采用精确远端 CAS 推送；受保护分支走带唯一确定性 marker 的 PR 门禁，断线或回执丢失时通过原 marker 反查已有 PR 而绝不重复创建第二个 PR |
+| [github/delivery.rs](../../../crates/engineering-adapters/src/github/delivery.rs) | 观察目标仓库既有的分支保护与 PR 规则，不修改也不绕过。未受保护的目标分支用精确的远端 CAS 推送；受保护分支走带确定性 marker 的 PR 门禁，断线或回执丢失时按原 marker 反查已有 PR，不创建第二个 |
 
 ## 3. 集成测试入口
 
@@ -39,6 +40,7 @@
 |---|---|
 | [tests/git_resources.rs](../../../crates/engineering-adapters/tests/git_resources.rs) | `CliGit` 工作树快照、checkpoint 保留、冲突与并发回执 |
 | [tests/github_resources.rs](../../../crates/engineering-adapters/tests/github_resources.rs) | PR 回执丢失后基于原 marker 恢复而不重复创建 PR 等远端协议夹具 |
+| [tests/published_head.rs](../../../crates/engineering-adapters/tests/published_head.rs) | 只读核对已合入的修订是否仍在远端主线 |
 | [tests/project_test_configuration.rs](../../../crates/engineering-adapters/tests/project_test_configuration.rs) | 基于固定主线快照与领域策略的项目测试配置发现 |
 | [tests/delivery_acceptance.rs](../../../crates/engineering-adapters/tests/delivery_acceptance.rs) | 结合生产 `CliGit` 与 Docker `CommandTests` 的本地端到端交付验收（无模型、无凭据、无远端仓库） |
 

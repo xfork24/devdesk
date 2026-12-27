@@ -20,7 +20,7 @@
 | [src/configuration/configuration_backend.rs](../../../crates/adapters/src/configuration/configuration_backend.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md) |
 | [src/configuration/configuration_cache.rs](../../../crates/adapters/src/configuration/configuration_cache.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md) |
 | [src/configuration/configuration_reset.rs](../../../crates/adapters/src/configuration/configuration_reset.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md) |
-| [src/configuration/factory_bundle.rs](../../../crates/adapters/src/configuration/factory_bundle.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（`initialize()`、`engineering_bundle()`） |
+| [src/configuration/factory_bundle.rs](../../../crates/adapters/src/configuration/factory_bundle.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（`initialize()`） |
 | [src/configuration/project_records.rs](../../../crates/adapters/src/configuration/project_records.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（单项目元数据分页与精确记录读取） |
 | [src/configuration/source_dependencies.rs](../../../crates/adapters/src/configuration/source_dependencies.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（治理正文消费精确源修订的依赖见证） |
 | [src/configuration/source_store.rs](../../../crates/adapters/src/configuration/source_store.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
@@ -82,7 +82,7 @@
 | [src/harness/environment.rs](../../../crates/adapters/src/harness/environment.rs) | The environment block of the first-turn context: what is mounted, which tools work and where the offline SDK is. It is built from the values the container is started with, never from what a skill remembers about them. |
 | [src/harness/environment_tests.rs](../../../crates/adapters/src/harness/environment_tests.rs) | `ERRORS`、`permissions`、`lease` |
 | [src/harness/jsonl.rs](../../../crates/adapters/src/harness/jsonl.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md) |
-| [src/harness/mod.rs](../../../crates/adapters/src/harness/mod.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（6 种提供方 `RoutingHarness`） |
+| [src/harness/mod.rs](../../../crates/adapters/src/harness/mod.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（模块入口与 worker 归属，路由在 `routing.rs`） |
 | [src/harness/native_command_output.rs](../../../crates/adapters/src/harness/native_command_output.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（worker 脱敏命令结果展示投影） |
 | [src/harness/pi.rs](../../../crates/adapters/src/harness/pi.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（Pi RPC 帧与工具传输） |
 | [src/harness/protocol.rs](../../../crates/adapters/src/harness/protocol.rs) | `SessionPath`、`log`、`dynamic_tools` |
@@ -106,7 +106,7 @@
 | [src/integrations/model_providers.rs](../../../crates/adapters/src/integrations/model_providers.rs) | [运行环境准备与验证](runtime-preparation.md) |
 | [src/integrations/outbound_http.rs](../../../crates/adapters/src/integrations/outbound_http.rs) | Outbound HTTPS for webhooks. The Host has no general HTTP client on purpose: this one can only POST, only to a public address, and never follows a redirect. |
 | [src/integrations/peer_link.rs](../../../crates/adapters/src/integrations/peer_link.rs) | Bilateral transport over local sockets or mutually authenticated TLS. Authenticate the listener before sending any payload. Both signatures cover the protocol and fresh handshake. No user login, shared datastore or remote project handle is used. |
-| [src/lib.rs](../../../crates/adapters/src/lib.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（`SqliteStore`、`PROJECT_SCHEMA_VERSION = 64`、`FileArtifacts`） |
+| [src/lib.rs](../../../crates/adapters/src/lib.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（`SqliteStore`、`PROJECT_SCHEMA_VERSION`、`FileArtifacts`） |
 | [src/lifecycle/archive_plan_tests.rs](../../../crates/adapters/src/lifecycle/archive_plan_tests.rs) | Finished work is read through `UNION ALL` views over an archive that keeps every provider poll. A join that does not name its record type, or a correlated event lookup, materializes all of it before finding one row. |
 | [src/lifecycle/domain_work_purge.rs](../../../crates/adapters/src/lifecycle/domain_work_purge.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（项目本地人工领域对象工作清除） |
 | [src/lifecycle/feature_cache.rs](../../../crates/adapters/src/lifecycle/feature_cache.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（已归档工作项的可丢弃只读索引快照缓存） |
@@ -151,7 +151,7 @@
 | [src/storage/resource_commits/mod.rs](../../../crates/adapters/src/storage/resource_commits/mod.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
 | [src/storage/resource_commits/owners/files.rs](../../../crates/adapters/src/storage/resource_commits/owners/files.rs) | `sync_dir`、`paths`、`validate` |
 | [src/storage/resource_commits/owners/mod.rs](../../../crates/adapters/src/storage/resource_commits/owners/mod.rs) | Project-scoped redo journals for independently writable resources. The durable order is a project checkpoint followed by unapplied owner commands in cursor order. Never advance a checkpoint past a reservation. |
-| [src/storage/resource_commits/owners/projection.rs](../../../crates/adapters/src/storage/resource_commits/owners/projection.rs) | `install`、`apply` |
+| [src/storage/resource_commits/owners/projection.rs](../../../crates/adapters/src/storage/resource_commits/owners/projection.rs) | `install`、`patches` |
 | [src/storage/resource_commits/owners/projection.sql](../../../crates/adapters/src/storage/resource_commits/owners/projection.sql) | src/storage/resource_commits/owners/projection.sql |
 | [src/storage/resource_commits/owners/publisher.rs](../../../crates/adapters/src/storage/resource_commits/owners/publisher.rs) | At most one ready item per project. The worker owns no owner lease, waits for no missing reservation, and yields after each small prefix. |
 | [src/storage/resource_commits/owners/rollup.rs](../../../crates/adapters/src/storage/resource_commits/owners/rollup.rs) | One shared reduction for the creation transaction and owner-local changes. Only structural edits expand an instance. Subsequent edits use indexed minima and the stage/status counters maintained by the local transaction. |

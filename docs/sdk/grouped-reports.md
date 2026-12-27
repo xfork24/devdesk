@@ -1,8 +1,6 @@
 # 两份明细表生成日报
 
-新版请参阅[材料处理修订 4](material-v4.md)，包括表单定位、校准分、结构化明细和命名多表报表。原版本调用仍有效。
-
-本例供业务分析师和领域包作者练习从样本到首单的流程。用合成数据演示，行业口径及正式验收由需求方另行确认。
+本例用合成数据练习从样本到首单的流程，使用双表核算规则 v1。多表核算见[表单、明细与核算](material-v4.md)。行业口径及正式验收由需求方另行确认。
 
 ## 业务人员怎么说明
 
@@ -43,10 +41,10 @@ python3 -B scripts/dev/report_samples.py
 
 ## 运行条件
 
-发行 SDK 需要 Node.js 24 或更高版本。推荐用 Python 3.13 建立专用环境，以下命令适用于 macOS 或 Linux。将 `DEVDESK_SDK` 指向解压出的 SDK 根目录。开发仓库中则指向 `$PWD/sdk/domain`，并将安装命令中的清单改为 `scripts/check/requirements.txt`。
+发行 SDK 需要 Node.js 24 或更高版本。用 Python 3.12 或更高版本建立专用环境，以下命令适用于 macOS 或 Linux。将 `DEVDESK_SDK` 指向解压出的 SDK 根目录。开发仓库中则指向 `$PWD/sdk/domain`，并将安装命令中的清单改为 `scripts/check/requirements.txt`。
 
 ```sh
-python3.13 -m venv .report-venv
+python3 -m venv .report-venv
 export DEVDESK_PYTHON="$PWD/.report-venv/bin/python"
 "$DEVDESK_PYTHON" -m pip install --require-hashes -r "$DEVDESK_SDK/requirements.txt"
 ```
@@ -67,7 +65,7 @@ XLSX 制表使用锁定的 Python 包。分析 PDF 还需要 Poppler 的 `pdfinf
 
 ## 开发人员定向验证
 
-以下命令供本地排查和构建测试，正常上线由受管流程调用。输出必须是新路径。
+以下命令在 DevDesk 仓库根目录运行，供本地排查和构建测试。正常上线由受管流程调用。输出必须是新路径。
 
 ```sh
 cli="$DEVDESK_SDK/cli/devdesk-domain.mjs"

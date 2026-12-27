@@ -1,8 +1,8 @@
 # DevDesk L0–L3 能力全景图
 
-[计划期全景大图](assets/l0-l3-target.svg)（2026-12-15 评审稿，图中 M1–M3 已实现，M4 未引入） · [材料处理修订 4 的实现与验收](../plans/l1-material-capabilities/EXECUTION.md) · [分层原则](domain-platform.md) · [编译依赖](layers.md)
+本页按层列出 DevDesk 能做的事，并指向实现入口。分层原则见[领域平台架构](domain-platform.md)，编译依赖见[分层与依赖](layers.md)。
 
-图中展示[当前发行清单](../../scripts/release/domains.json)的三包。实线表示业务使用关系，虚线表示按条件选用。L2 定义业务契约，通过 L0 接入。L3 可部署于主工作台或外部站点。
+图中是[发行清单](../../scripts/release/domains.json)里的三个领域包。实线表示业务使用关系，虚线表示按条件选用。除[生产集群可用的能力](#生产集群可用的能力)一节外，其余内容描述开发 Host。
 
 ```mermaid
 flowchart TB
@@ -55,7 +55,7 @@ flowchart TB
 
 ## L3 · 谁使用这些业务
 
-自带工作台和独立网站都属于领域前端。导航、表单、进度、复核和下载由 L3 呈现，共享外壳、组件与接入机制归 L0。按[统一服务目标](domain-services.md)，两类前端通过同一 L2 服务办理业务，后台调用方也能在没有任何 L3 的情况下使用服务。
+自带工作台和独立网站都属于领域前端。导航、表单、进度、复核和下载由 L3 呈现，共享外壳、组件与接入机制归 L0。两类前端通过同一 [L2 服务](domain-services.md)办理业务，后台调用方不需要任何 L3。
 
 软件开发与领域接入保留生产工作台，日报自带页面侧重验证和排障。外部网站将独立验证日报默认直接交付、可选送审和取消。参见[三包迁移](../plans/domain-services/PACKAGES.md)和[退役记录](../plans/domain-services/RETIREMENT.md)。
 
@@ -76,7 +76,7 @@ flowchart LR
 | 包 | 业务对象、规则及交付 | 与平台的接口 |
 |---|---|---|
 | [领域接入](../../plugins/domain-onboarding/domain.json) | 新建和增量扩展共用主流程。岗位协同产出定义、差异、试装与验收依据、发布和首单记录 | [附件检查](../../plugins/domain-onboarding/attachments.mjs)调用 `inspect`。旧双表路径另有试算。研发请求沿 L0 跨项目委托交给软件开发包。声明 `engineering.git/1` |
-| [软件开发](../../plugins/software-development/domain.json) | 仓库、测试配置、Feature、Task。维护需求、设计、任务依赖、分支和 PR 规则、测试发现及交付门禁 | 声明两组工程扩展。[Feature 流程](../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v28.json)在有公开附件且获授权时可用材料工具。审批、交接和证据提交由 L0 执行 |
+| [软件开发](../../plugins/software-development/domain.json) | 仓库、测试配置、Feature、Task。维护需求、设计、任务依赖、分支和 PR 规则、测试发现及交付门禁 | 声明两组工程扩展。[Feature 流程](../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v29.json)在有公开附件且获授权时可用材料工具。审批、交接和证据提交由 L0 执行 |
 | `pile-driving-report`，独立仓库 | 三个桩号和四项测量值。两种表式、分值标注、异常分析、反馈改进、送审稿、发布修订和按秒显示的历史记录 | L2 服务 `pile-driving-report.generate` v1 声明使用 `ocr_options`、`recognize`、`layout`、`extract` 与 `workbook`。L2 校验单位和决定复核，L0 核对人工批准。外部包内入口为 `ui/web/workbench.mjs` 和 `runtime/worker.mjs` |
 
 ## 同一 Host 的跨领域互操作
@@ -114,7 +114,7 @@ sequenceDiagram
 
 ## L1 · 宿主可以执行哪些操作
 
-`query.domain.l1_catalog` 把材料服务、注册扩展和 RPC 分别列出。这三种视角有重叠，不能把操作数、处理器数与 RPC 数相加。材料服务使用 [Host 入口](../../crates/host/src/transport/material_processor.rs)与 [SDK 执行器](../../sdk/domain/lib/materials/run.py)，独立列在目录的 `materials` 中。
+`query.domain.l1_catalog` 把材料服务、注册扩展和 RPC 分别列出。这三种视角有重叠，不能把操作数、处理器数与 RPC 数相加。材料服务使用 [Host 入口](../../crates/host/src/transport/material_processor.rs)与 [SDK 执行器](../../sdk/domain/lib/materials/run.py)，独立列在目录的 `materials` 中。登记了外部扩展 [`material.document/1`](../../extensions/material-document/README.md) 时，文档读写操作改由该扩展执行，OCR 与报表仍走 SDK 执行器。
 
 ```mermaid
 flowchart LR
@@ -183,10 +183,26 @@ flowchart TB
 | 权限与隔离 | 冻结 Harness 与 Sandbox 授权，控制凭据、执行后端、网络与人工批准 | [权限](security.md) |
 | 工具与集成 | 工具绑定、HTTP、OpenAPI、MCP、OAuth、外部操作意图及未知回执核对 | [调用面](interfaces.md) |
 | 材料与交付 | 原件上传和封存、来源摘要、产物、交付规范、证据校验、审批记录及下载 | [数据模型](domain-model.md) |
+| 领域服务 | 服务发布与授权、幂等受理、事件、交互、取消、文件、嵌套调用、反馈与 Webhook | [领域服务](domain-services.md) |
 | 存储与恢复 | SQLite 分库、乐观并发、命令回放、归档、迁移、历史恢复和永久清理 | [数据与恢复](data-and-recovery.md) |
 | 扩展与领域运行 | SPI、能力协商、扩展账本、领域 ZIP 安装与激活、受限 ESM 或 WASM Worker | [领域平台](domain-platform.md) · [开发 SDK](../sdk/README.md) |
 | 共享 Web | Web Core 外壳、页面装载、SDK 会话与缓存、Kit 工作流、设置、图片视窗及复核组件 | [共享前端](../web/README.md) |
 
-### 如何维护这张图
+## 生产集群可用的能力
 
-用 `query.domain.installed` 区分领域与版本，用 `query.domain.active` 的 `domains` 核对启用范围，再用 `query.domain.l1_catalog` 的 `extensions`、`materials.services` 和 `rpc` 核对宿主能力。最后分别检查领域清单、当前工作流及实际调用点。操作是否被某次执行采用，应查对应的冻结绑定和回执。
+生产集群运行签名领域包中的公开服务，能力比开发 Host 少。
+
+| 层 | 可用 | 不可用 |
+|---|---|---|
+| L2 | 含 `handler` 的公开服务、同包私有服务、经双方授权的一层跨包计算 | 声明了 `requires.extensions` 的包，包括领域接入与软件开发 |
+| L1 | 材料操作 `recognize` 与 `sheet_write`，按部署授权选择 OCR 实现 | 工作区、Git、测试等宿主扩展，以及其他材料操作 |
+| L0 | 受理、交互与会签、业务实体、检查点、事务与 Saga、受管发布、归档、Webhook、配额 | 通用工作流引擎、角色讨论、配置编辑、领域工作台 |
+| Agent | 工作流效果转成的受控轮次，由外部执行端办理 | 开发 Host 的六种受管 Harness |
+
+逐项说明见[哪些包能在生产运行](../runtime/README.md#哪些包能在生产运行)和[能力绑定](../runtime/capabilities.md)。上线前用[预检](../runtime/releases.md#预检)核对具体服务。
+
+## 如何维护本页
+
+开发 Host 上，用 `query.domain.installed` 区分领域与版本，用 `query.domain.active` 的 `domains` 核对启用范围，再用 `query.domain.l1_catalog` 的 `extensions`、`materials.services` 和 `rpc` 核对宿主能力。最后分别检查领域清单、当前工作流及实际调用点。操作是否被某次执行采用，应查对应的冻结绑定和回执。
+
+计划期的[全景大图](assets/l0-l3-target.svg)是 2026-12-15 的评审稿，保留作对照。图中 M1–M3 已实现，M4 没有引入，见[材料处理执行记录](../plans/l1-material-capabilities/EXECUTION.md)。

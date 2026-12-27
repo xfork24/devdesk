@@ -1,14 +1,24 @@
-# Domain Service 领域服务与外部请求
+# Domain Service 领域服务
 
-**架构设计与同 Host 服务组合 · 2026-12-16**
+领域服务是领域包对外承诺的一项业务，例如生成日报、提交研发需求、发起领域接入。本页说明服务怎样声明、受理、交互、取消和互相调用。接口字段见[接入参考](reference/domain-service-api.md)，契约规则见[服务规范 v1](reference/domain-service-spec.md)。
 
-本文聚焦同一开发 Host 内的服务。集群角色、包分发、可执行操作范围和业务事务见[领域服务架构与使用说明书](domain-service-runtime.md)。
+外部网站提交一次请求，拿到编号后可以离开。DevDesk 在后台完成工作，按请求提供进度、待办、过程文件和最终结果。用户可以稍后取件，也可以在结束前取消。自带工作台和外部系统使用同一份业务实现和决定记录，各自有独立的身份与授权。
 
-Host 提供 `service.*`、请求事件及文件传输，支持服务注册和同一 Host 内的嵌套调用。具体权限、可调用字段与恢复限制见[接入参考](reference/domain-service-api.md)。分项验证见[执行记录](../plans/domain-services/EXECUTION.md)。
+## 两种部署形态
 
-领域包可以提供服务，也可以作为调用方。外部 L3、内置 L3 和内部 L2 共享服务定义及请求语义，各自使用独立身份与授权。[统一注册与嵌套调用](../../crates/host/src/services/registry.rs)采用项目间显式绑定。实际范围和验收证据见[本轮记录](../plans/domain-onboarding-service/EXECUTION.md)。
+服务契约在两种环境相同。处理器、效果和检查点由[共享执行内核](domain-service-runtime.md#共享执行内核)判断，入口和管理方式不同。
 
-外部网站可以提交一次完整的业务请求，拿到编号后立即离开。DevDesk 负责在后台完成工作，按请求提供进度、交互待办、过程文件和最终结果。用户可以稍后回来取件，也可以在请求结束前取消。DevDesk 工作台保留现有功能，与外部系统共用业务实现和决定记录。
+| | 开发 Host | 生产集群 Control |
+|---|---|---|
+| 提供服务的范围 | 一个 Host 的多个项目、多个领域 | 每个作用域一个项目的一项公开服务，可用 `catalog` 合并入口 |
+| 发布与授权 | `service.publish`、`service.grant`、`service.bind`，保存在服务账本 | 部署配置与受管发布，见[发布与升级](../runtime/releases.md) |
+| 发现 | `service.list`、`service.describe` | `GET /catalog` |
+| 请求 | `service.submit`、`get`、`respond`、`cancel`、`files`、`acknowledge` | `service.submit`、`get`、`respond`、`cancel`、`download`、`archive` |
+| 事件 | 请求级与服务级 SSE，可配 Webhook | `service.events` 按游标读取，可配 Webhook |
+| 外部业务操作 | 停在待授权。另有本地库存的原子调整 | `service.transaction` 与 `/transactions/{request_id}` |
+| 嵌套调用 | 同一 Host 内的已绑定服务 | 同包私有服务多层，跨包一层只读计算 |
+
+本页后续各节描述契约语义。只在开发 Host 提供的功能会单独说明。
 
 ## 从外部网站生成日报
 
@@ -49,12 +59,12 @@ sequenceDiagram
 
 | 责任方 | 对外服务职责 |
 |---|---|
-| **L0 通用内核与 Host** | Host 提供统一的 JSON-RPC、SSE 和文件通道。内核管理服务登记、项目授权、幂等受理、请求状态、交互、取消、恢复和审计，复用已有工作流与证据机制 |
+| **L0 通用内核与 Host** | 提供统一的 JSON-RPC、事件和文件通道。内核管理服务登记、项目授权、幂等受理、请求状态、交互、取消、恢复和审计，复用已有工作流与证据机制 |
 | **L1 宿主扩展** | 提供 OCR、工作簿读写、文档处理、工程测试等可复用操作，返回有来源的结果、进度和回执。由 L2 解释业务含义 |
 | **L2 领域服务** | 声明服务版本、输入输出、交互模式、业务阶段、文件用途和交付条件。组织后台执行，决定哪些规则允许事后复核、哪些操作需要事前签署 |
 | **L3 领域前端** | DevDesk 自带工作台、内部验证页、外部网站或移动端通过同一套业务查询、命令和请求收集输入、呈现进度、提交决定、发起取消、下载交付。客户端无需解析内部步骤、工具名和 Agent 分工 |
 
-一个 Host 统一接入，领域包无需监听网络端口。L2 只依赖业务输入和持久化的决定，不依赖特定 L3。获授权的后台系统、其他领域包或自动化程序可以无界面调用。批次调度、生成文件、核对签署及写入正式版本都必须能在没有浏览器的情况下完成。
+平台统一接入，领域包不监听网络端口。L2 只依赖业务输入和持久化的决定，不依赖特定 L3。获授权的后台系统、其他领域包或自动化程序可以无界面调用。批次调度、生成文件、核对签署及写入正式版本都必须能在没有浏览器的情况下完成。
 
 自带 L3 可随领域 ZIP 交付。外部 L3 可使用自己的技术栈和网站后端。两端共享 L2 版本、授权规则、请求标识、事件顺序和交付依据。跨端接续时重新核对主体、项目、请求范围和待办版本。界面可以做输入提示，是否接纳、是否已批准、能否发布由后台核实。
 
@@ -68,7 +78,7 @@ sequenceDiagram
 
 ## 服务注册与调用范围
 
-**同 Host 实现。** L0 从包清单及项目当前激活的版本生成统一的领域服务注册表。复用项目的[服务目录与发布记录](../../crates/host/src/services/mod.rs)及[委托入口](../../crates/host/src/domains/delegation.rs)。注册表提供查找与解析，包、授权、委托和执行账本各自保留权威记录。避免要求管理员为同一业务维护两套版本和目标。
+开发 Host 从包清单及项目当前激活的版本生成领域服务注册表，复用项目的[服务目录与发布记录](../../crates/host/src/services/mod.rs)及[委托入口](../../crates/host/src/domains/delegation.rs)。注册表只负责查找与解析，包、授权、委托和执行账本各自保留权威记录。生产集群没有动态注册表，依赖的服务、版本和摘要写在部署配置中。
 
 先核实[组织和业务范围](organization-boundaries.md#从接入到交接的边界)，再在范围内解析服务。运营方的同一接入服务可以为多家企业办理事项。根请求代表的客户、下游服务的提供方及实际操作人分别记录。每一跳核对委托目的和数据去向，不能凭同一根请求扩大权限。用量从[实际消耗回执](organization-boundaries.md#嵌套调用的用量与成本)归集，普通进度事件不携带内部计价和其他客户明细。
 
@@ -86,7 +96,9 @@ sequenceDiagram
 1. 逐级汇总获准公开的进度、文件及阻塞原因。下游交付、上游采纳、人工验收和上线分别记录。
 2. 下游提出问题时，上一级根据授权和证据选择自行核实、补证或逐级请示。资料补问沿原路径返回。必须由指定主体决定的事项在原决策点核验真实身份。
 3. 退回一项工作只影响相关依赖。取消整笔业务时停止新增操作，向下逐级停止，向上核清结果。断开网络或收到取消回执都不能证明实际工作已停止。
-4. 逻辑服务名、版本、稳定命令、可重放事件及可授权的制品引用构成调用契约。地址、进程、锁、数据库连接和本地文件路径留给平台适配。当前内部调用限定同一 Host。见[通用调用契约](../plans/domain-onboarding-service/COMPOSITION.md)。
+4. 逻辑服务名、版本、稳定命令、可重放事件及可授权的制品引用构成调用契约。地址、进程、锁、数据库连接和本地文件路径留给平台适配。
+
+开发 Host 的嵌套调用限定在同一 Host 内，由项目间显式绑定。生产集群支持同一个包内的多层私有服务，以及经双方授权的一层跨包只读计算，配置见[多服务部署](../runtime/deployment.md#多服务部署)。
 
 ## 交互模式与审批要求
 
@@ -107,6 +119,8 @@ sequenceDiagram
 
 ### 验收意见与审批路由
 
+本节只涉及开发 Host 上的接入与研发流程，H1、H2、H3 分别是签定需求、业务验收和批准上线。
+
 每个决策点在任何人决定之前都有一份验收意见，结构见 [acceptance-opinion.schema.json](../../schemas/acceptance-opinion.schema.json)。[Host](../../crates/host/src/domains/release/opinion.rs) 用已有的确定性检查、[规则登记表](../../schemas/service-acceptance-rules.json)的编号和独立评审岗的结论算出意见，绑定被决定的确切输出。H1、研发授权、H2、H3 用同一结构，研发侧的评审确认和批准合入也用它。
 
 | 结论 | 交互 | 静默 |
@@ -123,6 +137,8 @@ sequenceDiagram
 - **审批方式。** 提交时用 `input.approval_mode` 选择，缺省 `interactive`。`silent` 只能由操作员在本机工作台提交，服务凭据在[受理时](../../crates/host/src/services/approval.rs)以 `permission_denied` 拒绝。授权记在根流程的 `approval_grant` 上，操作员可随时撤销。
 
 ### 首单
+
+本节同样只涉及开发 Host 的受管上线。
 
 首单是正式版本生效后在试点项目发起的第一笔真实请求。Host 按提交身份与 H1 签定的 `verification.pilot` 核对，不看渠道。本机工作台提交和外部提交同样认定，其他身份被拒绝。
 
@@ -142,6 +158,8 @@ sequenceDiagram
 | `person: true` | 正在等请求以外的人办理，期间期限停走 |
 
 ## 请求协议与可恢复事件
+
+下表是开发 Host 的接口。集群 Control 的方法名见[两种部署形态](#两种部署形态)，请求键、修订和命令号的语义相同。
 
 | 服务操作 | 调用语义 |
 |---|---|
@@ -250,9 +268,12 @@ stateDiagram-v2
 
 ## 现有基础与验收边界
 
-当前[清单](../../schemas/domain-package.schema.json)已支持 `services`。[服务运行时](../../crates/host/src/services/)提供按项目和版本发布、受理、待办、事件和文件等能力。日报新请求可由服务独立执行。工作台会话不授予外部服务权限。[同 Host 委托](../../crates/core/src/workflow/delegation/mod.rs)已有来源、预算、补问与签收约束。保留 `domain-onboarding.intake` v1 在 H1 交付定义的历史语义。新服务 `domain-onboarding.lifecycle` v1 跟踪建模、授权研发、验证、发布和首单交接。外部始终使用同一个接入请求号，试点业务和后续独立变更各有新请求号。具体授权和示例见[接入参考](reference/domain-service-api.md#领域接入与交接)。
+- 包清单的 [`services`](../../schemas/domain-package.schema.json) 声明服务，内置的领域接入与软件开发两包都通过它提供服务。开发 Host 的实现在 [`crates/host/src/services/`](../../crates/host/src/services/)，生产集群的实现在 [`crates/host/src/cluster/`](../../crates/host/src/cluster/)。
+- 跨项目委托由[工作流委托](../../crates/core/src/workflow/delegation/mod.rs)承担，已有来源、预算、补问与签收约束。
+- 接入有两个服务。`domain-onboarding.intake` v1 在 H1 交付定义。`domain-onboarding.lifecycle` v1 跟踪建模、授权研发、验证、发布和首单交接，外部始终使用同一个请求号，试点业务和后续变更各有新请求号。示例见[接入参考](reference/domain-service-api.md#领域接入与交接)。
+- 工作台会话不授予外部服务权限，服务凭据也不能代替人工签署。
 
-下列条件用于评估设计。已有日报与工作台见[统一验收记录](../plans/domain-services/EXECUTION.md)。嵌套调用、实际接入、研发委托及发布分别见[本轮放行记录](../plans/domain-onboarding-service/EXECUTION.md)。中立业务的独立发布演练与接入团队从零完成新业务的证据分开记录。
+修改服务协议时，用下列场景检查设计。
 
 | 核心场景 | 必须观察到的结果 |
 |---|---|
@@ -260,3 +281,5 @@ stateDiagram-v2
 | 交互式送审 | 外部网站与工作台看到同一待办。退回修改后拒绝旧稿批准，重连可继续审批新版。相同答复重放只产生一次有效决定和一次发布 |
 | 外部取消 | 覆盖排队、批量执行、等待审批、已批准未交付、外部结果未知和完成并发。取消处理中重启，验证停止证据、迟到回执、幂等取消和唯一终态 |
 | 通用性与隔离 | 用同一套协议提交软件研发需求并取回设计文档和交付证据。无需为领域增加 Host 路由。验证同键重试、跨请求访问拒绝、服务身份不能代签、强制签署不能降级 |
+
+已有验收记录：[日报与工作台](../plans/domain-services/EXECUTION.md) · [嵌套调用、接入与研发委托](../plans/domain-onboarding-service/EXECUTION.md) · [生产运行时](domain-service-runtime.md#验收证据)。

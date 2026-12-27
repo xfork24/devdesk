@@ -1,0 +1,80 @@
+# 能力绑定
+
+领域包声明需要什么能力，部署方决定由谁提供。连接地址和凭据只写在部署配置里，包和处理器看不到。
+
+候选选择由[共享规则](../../crates/core/src/service_runtime/provider.rs)完成，OCR 与 Agent 模型都使用它。规则先排除不满足契约、区域、部署方式、版本锁、质量、事务要求、预算或容量的候选，再按声明的策略（质量、延迟或费用）排序。每个候选的取舍原因会记入绑定记录。
+
+## 材料与 OCR
+
+生产运行时支持两种材料操作：`recognize`（识别）和 `sheet_write`（写表格）。处理器需要的识别能力写在契约的 `recognition` 中，`contract` 固定为 `ocr/1`。没有该声明的旧包按原引擎列表执行。
+
+| 配置 | 位置 | 说明 |
+|---|---|---|
+| `ocr.enabled`、`ocr.concurrency`、`ocr.budget_micros` | Control | 项目级开关、并发和费用上限。未配置时为启用、1、0，只能使用不计费的本地识别 |
+| `ocr.candidates` | Control | 最多 4 个候选的公开信息：提供方、模型、修订、能力、区域、单价、延迟和质量 |
+| `ocr.selection` | Control | 可选的选择条件，只能在包签名声明的范围内收窄 |
+| `ocr_connections` | Runtime | 按提供方给出私有连接 |
+
+本地候选可以是已登记的本地识别模型、Tesseract 或 Apple Vision。远程候选的 `kind` 为 `ocr_model` 或 `vision_llm`，连接必须同时满足：
+
+- `package_digest` 等于当前包，模型、修订、区域、单价和能力与候选一致。
+- 向外部服务发送时，包的 `recognition.allow_external` 和连接的 `allow_external` 都为 `true`，并用 `credential_env` 指定凭据变量名，变量名以 `DEVDESK_OCR_KEY_` 开头。
+- 提供 `receipt_public_key`，用来核对对方签发的计费回执。
+- 默认只能发送 `allowed_rects` 列出的裁剪区域，设置 `allow_full_image: true` 才能发送整图。`allowed_sha256` 可进一步限定图片。
+
+费用在发送前预留，回执核对后结清。发出后没有收到结果时，请求转为 `ocr_needs_reconciliation`，不会改用另一个模型重发。管理员用 `service.providers` 查看绑定，用 `service.providers.reconcile` 提交签名证明。证明已收费但正文丢失时，请求以 `ocr_body_unavailable` 失败。
+
+运行中调整策略使用 `service.providers.update` 并带 `expected_revision`，也可以在管理页 `/cluster.html` 操作。
+
+## Agent 岗位
+
+集群不直接启动模型进程。工作流效果把请求转为 `waiting_agent`，外部执行端以 `agent` 角色领取一轮，执行后交付。
+
+```json
+{
+  "agents": {
+    "<岗位>": {
+      "principal": "<执行主体>",
+      "model": "<模型标识>",
+      "max_turns": 8,
+      "grant_ms": 120000
+    }
+  }
+}
+```
+
+`max_turns` 默认 8，上限 32。`grant_ms` 是一轮授权的时长，默认和上限都是 120000。需要工具时，在岗位绑定中列出允许的工具模板。
+
+| 方法 | 角色 | 作用 |
+|---|---|---|
+| `service.agent.claim` | agent | 领取一轮，得到冻结输入、模型、可用工具和短期授权 |
+| `service.agent.tool` | agent | 使用已授权的工具 |
+| `service.agent.review_tool`、`approve_tool` | approver | 查看并批准一次具体写入，批准绑定摘要 |
+| `service.agent.checkpoint`、`yield` | agent | 保存上下文，把下一轮交给其他执行者 |
+| `service.agent.deliver` | agent | 交付结果，按步骤冻结的 Spec 校验 |
+| `service.agent.reconcile` | admin | 处理授权过期、结果不明的轮次 |
+| `service.agent.review_rollback`、`rollback` | compensator | 撤销该轮已经提交的库内写入 |
+
+执行者丢失响应后，系统不会自动开始新的计费轮次，需要管理员核对。交付不符合 Spec 时请求失败，错误为 `delivery_rejected`。
+
+契约在 `resources.execution_v1.provider_requirements.agent` 中声明 `agent/1` 时，模型由 `agent_providers.<岗位>` 的 `candidates` 与 `budget_micros` 选出，领取时预留费用。
+
+[`agent_bridge.py`](../../scripts/domain/agent_bridge.py) 是执行端示例。macOS 上用系统沙箱运行 Pi；设置 `DEVDESK_AGENT_OCI=sha256:<镜像摘要>` 后，在 Linux 上改用固定摘要的无网容器。开发 Host 的六种 Harness 不会自动成为生产执行端。
+
+## 内部服务与技能
+
+- `internal_services.<服务>.version` 授权同包的私有依赖。没有授权时，声明了 `execution_v1` 的包在预检时就被拒绝，其他包要到发起调用时才以 `nested_denied` 失败。
+- `role_skills` 保存部署批准的岗位技能，按内容摘要索引。发布清单的 `bindings.skill` 指向其中一项。
+
+## 配额
+
+`limits` 按组限制资源，组内所有部署应填写相同的值：
+
+| 键 | 含义 |
+|---|---|
+| `queue` | 未结束的请求数 |
+| `running` | 持有有效租约的请求数 |
+| `micros` | OCR 与 Agent 的预留费用 |
+| `bytes` | 已固定对象的总大小 |
+
+配额只在同一个数据库内汇总。第三方服务的实际账单以对方记录为准。

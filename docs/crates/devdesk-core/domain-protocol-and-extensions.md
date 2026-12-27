@@ -1,27 +1,28 @@
 # 领域协议、实体与动态扩展注册
 
-本专题是 DevDesk “通用内核 + 领域包 + 可选扩展组”架构的核心实现层：内核本身不认识具体业务对象（如软件需求或来件），而是通过协议协商、通用实体存储、动态扩展注册表与适配器能力上报来安全组合各类领域。架构背景见[领域平台设计](../../design/domain-platform.md)。
+内核不认识具体业务对象，靠协议协商、通用实体存储、扩展注册表和适配器能力登记来组合领域。本页说明这四部分。架构背景见[领域平台设计](../../design/domain-platform.md)。
 
 ## 1. 领域包协议协商（[domain_protocol.rs](../../../crates/spi/src/protocol/domain_protocol.rs)）
 
 - **协议常量**：当前内核要求 `PACKAGE_FORMAT = 2` 与 `DOMAIN_PROTOCOL = 3`。
 - **`Requires`**：领域包在构建期由 SDK 自动推导并写入 manifest 的内核依赖清单，包括 `host`（构建时记录的 Host 版本标签，不参与准入）、`handlers`（所需平台处理器）、`extensions`（所需扩展组引用，如 `engineering.git/1`）与 `rpc`（前端所需 RPC 方法）。
-- **`Capabilities::current()`**。汇总 Host 版本、协议常数、已注册的 `platform_handlers`、内核级 `core_inputs`、`extensions` 能力详情以及内核、工程和外部扩展注册的 RPC。由 `/capabilities` 和 `devdesk-host capabilities --print` 输出。
+- **`Capabilities::current()`**：汇总 Host 版本、协议常数、已注册的 `platform_handlers`、内核级 `core_inputs`、`extensions` 能力详情以及内核、工程和外部扩展注册的 RPC。由 `/capabilities` 和 `devdesk-host capabilities --print` 输出。
 - **两段准入校验**：
   - `Capabilities::admit(format, protocol)`：格式或协议号不匹配直接返回 `domain_protocol_unsupported`。
   - `Capabilities::negotiate(&Requires)`：逐项比较处理器、扩展组和 RPC 的缺失列表，分别返回 `handler_unsupported`、`extension_unavailable`、`rpc_unsupported` 并列出缺少的名称。Host 版本标签不阻止安装。
+- **服务事务声明**：[service_binding.rs](../../../crates/spi/src/protocol/service_binding.rs) 定义领域服务包签名内的 `TransactionDeclaration`、`Compensation` 和 `SagaRule`，以及目标系统能力 `TargetCapabilities`。声明只含逻辑名，不含出站凭据。解析与账本见[领域服务执行内核](service-runtime.md)。
 
 ## 2. 领域实体与工作流绑定（[domain_entities.rs](../../../crates/core/src/entity/domain_entities.rs)）
 
 所有领域工作项均以统一资源类型 `KIND = "domain_entity"` 持久化在项目作用域内，跨领域包版本保持项目归属：
 
 - **关系与工作区归属**：`DomainRelation` 表达实体间关系，`workspace_parent` 与 `workspace_target_owner` 解析实体在工作副本/上下文中的父级归属。
-- **工作流与输出绑定**：`DomainWorkflowBinding`、`DomainOutputBinding` 与 `workflow_binding_key` 将工作流根实例及其输出锚定到具体领域实体，替代历史上硬编码的 Feature/Task 关系。
+- **工作流与输出绑定**：`DomainWorkflowBinding`、`DomainOutputBinding` 与 `workflow_binding_key` 将工作流根实例及其输出绑定到领域实体。
 - **有界查询契约**：`EntitySelection`、`EntityQuery`、`EntityFilter`、`EntityWindow`、`EntitySearch` 与 `entity_page` / `handler_entities` 提供分页读取（每页上限 `MAX_ENTITY_PAGE = 100`），配合 `adapters` 的 `domain_entity_page.rs` 在 SQL 层完成筛选排序。
 
 ## 3. 动态平台注册表与工具语义（[handler_registry.rs](../../../crates/spi/src/extensions/handler_registry.rs)）
 
-为彻底消除核心工作流引擎对工程工具名称字符串的硬编码，`handler_registry.rs` 提供进程级动态注册表 `PlatformRegistry`（默认仅含领域中立的内核处理器，由 [kernel_handlers.rs](../../../crates/core/src/extension_spi/kernel_handlers.rs) 汇总各模块的 `HANDLERS` 并安装，如 `spec.lint`、`project.*`、`configuration.*`、`workflow.*`、`entities.create`）：
+`handler_registry.rs` 提供进程级注册表 `PlatformRegistry`，工作流引擎据此判断处理器语义，不按工程工具名分支。注册表默认只含领域中立的内核处理器（由 [kernel_handlers.rs](../../../crates/core/src/extension_spi/kernel_handlers.rs) 汇总各模块的 `HANDLERS` 并安装，如 `spec.lint`、`project.*`、`configuration.*`、`workflow.*`、`entities.create`）：
 
 - **`HandlerContract`**：声明处理器的副作用类别（`pure`、`workspace_write`、`project_write`、`external`）与工具类别，并携带 `ToolSemantics`。
 - **`ToolSemantics`**：用领域中立的语义位描述每个平台 handler 的行为特征：
@@ -56,11 +57,11 @@ SPI 定义 `Hook` 与 `ProvidedInput`。工程扩展通过 L0 的 `DomainReader`
 
 清单还可以声明处理器语义和工具记录。`handlers[]` 的每项除 `name`、`read_only`、`requires_network` 外，可写 `requires_runtime_lease`（步骤需要冻结的执行运行时）、`reconciliation`（`none`、`state_publication`、`open_delivery`、`finalize_delivery`、`remote_publish`，决定结果未知时引擎如何恢复）和 `optional_when_input_field_null`（`[输入端口, 字段]`，字段为 `null` 时跳过该步骤）。`tools[]` 为处理器发布工具记录：`identity` 必须以扩展 id（点换成连字符）加连字符开头，`handler` 必须是已声明的处理器，`input_schema` 与 `output_schema` 为对象模式。这些记录随扩展注册为配置包，领域包经 `requires.extensions` 依赖该扩展即可引用，扩展被替换或卸载时一并撤回。这两部分都在签名覆盖的清单里。[清单语义与工具记录](../../../crates/adapters/src/extensions/external_extensions/tool_records.rs) · [工作流端到端用例](../../../crates/engineering-adapters/tests/external_tool_workflow.rs)
 
-`concurrency`（1–8，默认 1）声明同时可运行的调用数，每个调用独占一个进程，进程按需启动并在空闲时复用，超时或失败的进程不再复用。默认 1 时扩展只有一个进程，所有调用依次执行，适合在内存里保存状态的扩展；大于 1 时每个进程各有各的内存，因此不能同时声明 `tick_stage`、`workspace_leases` 或 `on_entity_purge`。排队等待空闲进程不占用调用自己的执行时间：等待上限和执行上限各是该处理器的超时。声明并发会出现在审阅的 `concurrency` 里。
+`concurrency`（1–8，默认 1）声明同时可运行的调用数，每个调用独占一个进程，进程按需启动并在空闲时复用，超时或失败的进程不再复用。默认 1 时扩展只有一个进程，所有调用依次执行，适合在内存里保存状态的扩展。大于 1 时各进程内存独立，不能同时声明 `tick_stage`、`workspace_leases` 或 `on_entity_purge`。排队等待空闲进程不占用调用自己的执行时间：等待上限和执行上限各是该处理器的超时。声明并发会出现在审阅的 `concurrency` 里。
 
 扩展描述符的 `satisfies`（外部清单同名字段）声明新主版本兼容的旧主版本：精确版本不存在时，请求旧版本的调用方由满足它的最高版本回答；包的 `requires.extensions`、协议协商、项目启用事实都按“自身版本加兼容版本”判断。不兼容的主版本仍以各自的处理器名并存。限制：外部扩展登记表按 id 为键，同一 id 的两个外部主版本不能同时登记。
 
-交付物格式除平台内置格式外，新增 `file`（材料引用列表）和扩展格式 `x.<扩展>/<名字>`。
+交付物格式还包括 `file`（材料引用列表）和扩展格式 `x.<扩展>/<名字>`。
 
 随 Host 发布的扩展（`extensions/` 目录，与 Host 可执行文件同级，或由 `DEVDESK_BUILTIN_EXTENSIONS` 指定）在 Host 启动时自动启用，不需要运营者审阅：发布密钥在编译时通过 `DEVDESK_BUILTIN_EXTENSION_KEYS` 写进 Host，只有该密钥签名且通过校验的扩展会启用，审阅摘要由 Host 自己按该包计算并视为已批准。缺失、被改动、签名不符或握手失败的包被跳过并在 `extension.external.list` 中以 `builtin: true`、`degraded` 列出，Host 照常启动。`extension.external.unregister` 关闭内置扩展且重启后仍然关闭；运营者手动登记同 id 的扩展始终优先，手动登记也会解除关闭。[内置扩展](../../../crates/adapters/src/extensions/external_extensions/builtin.rs) · [测试](../../../crates/adapters/tests/builtin_extensions.rs)
 
@@ -74,6 +75,6 @@ SPI 定义 `Hook` 与 `ProvidedInput`。工程扩展通过 L0 的 `DomainReader`
 
 ## 6. 适配器运行能力登记（[driver_capabilities.rs](../../../crates/spi/src/extensions/driver_capabilities.rs)）
 
-可执行协议事实由已安装的适配器在启动时通过 `install_driver_capabilities` 注册为 `DriverCapabilities`，绝不轻信配置源 JSON 的单方面声明；工作流与会话层通过 `driver_supports(provider, feature)` 查询真实驱动支持项。
+已安装的适配器在启动时通过 `install_driver_capabilities` 注册 `DriverCapabilities`。工作流与会话层用 `driver_supports(provider, feature)` 查询驱动能力，不采信配置源 JSON 里的声明。
 
 相关验证：[domain_protocol.rs](../../../crates/spi/src/protocol/domain_protocol.rs) 内联测试、[entities_create.rs](../../../crates/adapters/tests/entities_create.rs)、[v65_entity_recovery.rs](../../../crates/adapters/tests/v65_entity_recovery.rs)、[configured_workflows.rs](../../../crates/engineering-adapters/tests/configured_workflows.rs)。

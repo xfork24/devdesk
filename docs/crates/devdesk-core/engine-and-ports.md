@@ -1,6 +1,6 @@
 # Engine、端口与资源提交
 
-本专题说明 `Engine` 的装配结构、9 个后台调度阶段、全部端口 trait 清单、OCC 并发控制协议、RPC 入口合同以及全局设置与在线停机控制。
+本页说明 `Engine` 的装配结构、9 个后台调度阶段、端口清单、OCC 提交协议、RPC 合同和停机。领域服务的步骤推进在独立模块里，见[领域服务执行内核](service-runtime.md)。
 
 ## `Engine` 与 9 个 `SchedulingStage`（[lib.rs](../../../crates/core/src/lib.rs)）
 
@@ -22,7 +22,7 @@
 
 ## 主要端口与扩展提供者
 
-表中分列 L0 通用端口、L1 工程端口以及用于装配扩展的提供者。 [L0 端口](../../../crates/core/src/application/ports.rs) · [工程端口](../../../crates/engineering/src/extension/ports.rs)
+表中依次列出 L0 通用端口、L1 工程端口和扩展提供者。 [L0 端口](../../../crates/core/src/application/ports.rs) · [工程端口](../../../crates/engineering/src/extension/ports.rs)
 
 | 端口 trait | 定义位置 | 核心职责 | 生产实现位置 |
 |---|---|---|---|
@@ -33,7 +33,7 @@
 | `Tests` | `engineering/src/extension/ports.rs` | 无凭据隔离测试容器执行、轮询、停止、清理与核对 | `devdesk-engineering-adapters` (`CommandTests`) |
 | `PullRequests` | `engineering/src/extension/ports.rs` | 远端分支/PR 规则观察、带 marker 的 PR 发布与合入核对 | `devdesk-engineering-adapters` (`GitHubPullRequests`) |
 | `ToolExecutor` | `ports.rs` | HTTP/OpenAPI/MCP 外部工具的受管启动、轮询、核对与取消 | `devdesk-adapters` (`NativeTools`) |
-| `AgentContextReader` | `ports.rs` | 无副作用读取项目知识、经验条目与跨步工作流输出 | `devdesk-adapters` (`experience::Reader`) / `host` |
+| `AgentContextReader` | `ports.rs` | 无副作用读取项目知识、经验条目与跨步工作流输出 | `devdesk-adapters` (`experience::Reader`) |
 | `DomainReader` | `ports.rs` | 调用活动领域包只读 handler、扩展 hook、资源集合与实体类型规范 | `devdesk-host` (`domains::ProjectReader`) |
 | `SessionResources` | `ports.rs` | 解析并核验本次会话的 Harness/Sandbox 安装、权限资产与凭据引用 | `devdesk-adapters` (`SessionResourceAdapter`) |
 | `CredentialCandidates` | `ports.rs` | 不可变凭据候选身份的核验与写入（不直接发布权威绑定） | `devdesk-adapters` (`credentials`) |
@@ -44,21 +44,24 @@
 | `QueryObservation` | `ports.rs` | 查询边界的性能/读取观测钩子 | `devdesk-adapters` (`performance`) |
 | `CoreInputProvider` | [`spi/src/extensions/handler_registry.rs`](../../../crates/spi/src/extensions/handler_registry.rs) | 为领域处理器声明的输入采集只读事实，如通用工作区快照或 Git 快照 | 通用工作区、工程适配器及外部扩展桥 |
 | `ReceiptVerifier` | [`spi/src/extensions/handler_registry.rs`](../../../crates/spi/src/extensions/handler_registry.rs) | 解释本扩展处理器的回执，给出结论与恢复建议 | 工程扩展 (`testing/`) |
-| `PeerTransport` | [`spi/src/extensions/peer_transport.rs`](../../../crates/spi/src/extensions/peer_transport.rs) | 两个 Host 之间双向认证的通信链路 | `devdesk-adapters` (`integrations/peer_link.rs`) |
+| `PeerTransport` | [`spi/src/extensions/peer_transport.rs`](../../../crates/spi/src/extensions/peer_transport.rs) | 两个 Host 之间双向认证的通信链路 | `devdesk-adapters` (`integrations/peer_link.rs`)；同一 Host 内用 `devdesk-host` 的 `InProcess` |
 | `WorkspaceLeaseProvider` | [`core/src/extension_spi/extension_spi.rs`](../../../crates/core/src/extension_spi/extension_spi.rs) | 为受管会话提供受作用域约束的工作区租约 | 通用工作区、工程适配器及外部扩展桥 |
+| `PlatformExtension` | 同上 | L1 扩展的描述符、处理器执行与动态提供者 | 通用工作区、本机 OCR、工程扩展及外部扩展进程 |
+| `EngineExtension` | 同上 | 扩展自己的后台阶段、命令、停机与恢复，沿用内核的 OCC 提交 | `devdesk-engineering` |
+| `MaterialAccess` | 同上 | 按授权与摘要读取封存材料，或以隔离键封存新材料 | `Engine` |
 
 ## OCC 资源提交（[concurrency.rs](../../../crates/spi/src/resources/concurrency.rs)）
 
 `concurrency.rs` 定义 `StoreNamespace`、`ResourceKey`、`ResourceVersion`、`ReadSet`、`ResourceChange` 与 `PreparedChangeSet`：
 
 1. 命令准备阶段通过专用读取方法取得最小必要资源，并将所有参与决策的资源版本（含“目标必须不存在”的缺席版本）记录进 `ReadSet`。
-2. `ReadSet::merge` 若发现同一 `ResourceKey` 在同一次准备中出现不同版本，立即返回冲突，绝不静默覆盖。
+2. `ReadSet::merge` 若发现同一 `ResourceKey` 在同一次准备中出现不同版本，立即返回冲突。
 3. 外部 I/O（如写产物文件）在提交前完成；`ResourceCommitStore::commit_changes` 在 SQLite 短事务内原子校验整个 `ReadSet` 及集合版本令牌，写入变更、事件与 `command_id` 回执。
 
 ## RPC 合同、全局设置与在线停机
 
 - **RPC 合同**。L0 与工程扩展分别声明访问级别、作用域和准入前提，由 `rpc_contracts::inventory()` 汇总。能力入口再合并外部扩展注册的 RPC，供领域包协议协商。 [L0 清单](../../../crates/spi/src/rpc_contracts.json) · [工程清单](../../../crates/engineering/src/rpc_contracts.json) · [能力汇总](../../../crates/spi/src/protocol/domain_protocol.rs)
 - **[settings.rs](../../../crates/core/src/configuration/runtime/settings.rs)**：数据集级全局偏好设置，拥有独立资源版本，不与任何项目版本耦合。
-- **[live_runs.rs](../../../crates/core/src/session/live_runs.rs)**：`stop_owned_runtime` 与 `stop_owned_external_tools` 在 Host 关机或项目静止切换前，逐一停止并核对当前进程归属的活跃 Harness worker 与外部工具容器。
+- **[live_runs.rs](../../../crates/core/src/session/live_runs.rs)**：Host 关机或项目静止切换前调用 `Engine::stop_owned_runtime`，逐页结束本项目的活跃会话，再停止外部工具与平台测试，并续做未完成的 worker 清理。单项失败不中断其余清理，最后返回第一个错误。
 
 相关验证：[resource_commits.rs](../../../crates/adapters/tests/resource_commits.rs)、[collection_versions.rs](../../../crates/adapters/tests/collection_versions.rs)、[settings_concurrency.rs](../../../crates/adapters/tests/settings_concurrency.rs)。

@@ -1,6 +1,8 @@
 # 领域包
 
-领域包承载 L2 领域服务，可附带自有 L3 领域前端。外部网站也可独立提供 L3。[分层与实现边界](../docs/design/domain-platform.md) · [统一服务计划](../docs/plans/domain-services/PLAN.md)
+领域包承载 L2 领域服务，可附带自有 L3 领域前端。外部网站也可独立提供 L3。[分层与实现边界](../docs/design/domain-platform.md) · [领域服务](../docs/design/domain-services.md)
+
+本目录的两个包都声明了工程扩展，只在开发 Host 运行。能部署到生产集群的条件见[运行时手册](../docs/runtime/README.md#哪些包能在生产运行)。
 
 | 目录 | 发布方式 | 内容 |
 |---|---|---|

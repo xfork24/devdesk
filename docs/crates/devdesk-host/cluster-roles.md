@@ -1,0 +1,85 @@
+# 集群角色
+
+`devdesk-host --role <角色>` 不打开数据集，也不启动开发 Host 的路由和调度。[main.rs](../../../crates/host/src/main.rs) 看到 `--role` 后直接调用 [cluster/mod.rs](../../../crates/host/src/cluster/mod.rs) 的 `run`。配置、启动命令和网关要求见[部署](../../runtime/deployment.md)。
+
+| 角色 | 入口 | 职责 |
+|---|---|---|
+| `control` | [api.rs](../../../crates/host/src/cluster/api.rs) `serve` | 监听 `127.0.0.1:<--port>`，鉴权、受理、交互、事务命令、发布命令，以及归档、Webhook、对象清理和跨包委托后台任务 |
+| `runtime` | [scheduling.rs](../../../crates/host/src/cluster/scheduling.rs) `run` | 领取调用、运行包内处理器、提交步骤 |
+| `adapter` | [saga/driver.rs](../../../crates/host/src/cluster/saga/driver.rs) `run` | 派发 Saga 操作、查单、收取签名回执、推进补偿 |
+| `preflight` | [admission.rs](../../../crates/host/src/cluster/admission.rs) `preflight` | 离线核对包与目标的能力，或回放检查点 |
+| `import-rsi` | [release/feedback.rs](../../../crates/host/src/cluster/release/feedback.rs) `import` | 把生产证据页导入开发数据集后退出 |
+
+配置里 `recovery_only` 为真时只有 `control` 和 `adapter` 能启动，且不运行后台任务。
+
+一个 `Cluster` 对应一个作用域，即一个环境、项目和服务。它持有 PostgreSQL 存储、对象存储、已校验的服务包和节点身份。存储实现见[存储层](../devdesk-adapters/storage-and-source-codecs.md)，步骤内核见[领域服务执行内核](../devdesk-core/service-runtime.md)。
+
+## 受理与接口（Control）
+
+| 模块 | 职责 |
+|---|---|
+| [api.rs](../../../crates/host/src/cluster/api.rs) | 路由、令牌鉴权、`service.*` 与 `agent.*` 方法，`admit` 受理新请求。`/catalog` 与 `/services/{alias}` 让一个入口承载多个服务 |
+| [transport.rs](../../../crates/host/src/cluster/transport.rs) | 分块上传、下载、单请求事件和作用域变更流 |
+| [transactions.rs](../../../crates/host/src/cluster/transactions.rs) | `/transactions/{request}` 命令：核对角色与租约后在账本上执行，并生成 OpenAPI 描述 |
+| [admission.rs](../../../crates/host/src/cluster/admission.rs) | 核对包的授权摘要或签名、撤回清单与能力快照。`run_external` 记录外部事实 |
+| [web.rs](../../../crates/host/src/cluster/web.rs) | 提供集群工作台页面和构建后的资源 |
+| [webhook.rs](../../../crates/host/src/cluster/webhook.rs) | 从发件箱投递公开事件，失败后重试 |
+
+`/health` 会执行一次存储事务，`/live` 只表示进程存活。
+
+所有状态变更都经过 `Cluster::save`。它在同一事务里完成事务结清门禁、Saga 排队、事件追加、Webhook 入队，并在请求首次进入终态时登记归档任务。
+
+## 领取与执行（Runtime）
+
+| 模块 | 职责 |
+|---|---|
+| [scheduling.rs](../../../crates/host/src/cluster/scheduling.rs) | 在租户、项目、服务之间轮转领取，空闲时每 150 毫秒查询一次。并发、队列和重试上限来自 `Policy`，另负责信号与等待条件 |
+| [worker.rs](../../../crates/host/src/cluster/worker.rs) | `claim` 领取、`execute` 续租、`drive` 推进步骤、`advance` 调用 `reduce` |
+| [coordination.rs](../../../crates/host/src/cluster/coordination.rs) | 业务键占用、部署配额、进度超时，以及在有限时间内优先交给原节点 |
+| [nested.rs](../../../crates/host/src/cluster/nested.rs) | 同包私有子调用。子状态保存在父请求的检查点里，共用一个租约 |
+| [delegation.rs](../../../crates/host/src/cluster/delegation.rs) | 把只读计算委托给另一个部署的服务，业务写入仍归调用方 |
+| [material.rs](../../../crates/host/src/cluster/material.rs)、[material/gateway.rs](../../../crates/host/src/cluster/material/gateway.rs)、[material/reconcile.rs](../../../crates/host/src/cluster/material/reconcile.rs) | OCR 与表格效果、识别引擎授权与配额、付费识别的回执核对 |
+| [object_generation.rs](../../../crates/host/src/cluster/object_generation.rs) | 对象先登记、再写入，引用提交时固定。未固定的对象由 Control 清理 |
+
+执行权由三项共同确定：租约截止时间、每次领取加一的 `epoch`、每次启动生成的节点身份。续租线程按三分之一租期续约，失败后不再续约。租约过期或被其他节点接管后，原执行者的提交会被 `current` 拒绝。
+
+## Agent 步骤
+
+Runtime 不启动模型。工作流效果把请求转为 `waiting_agent`，由持有令牌的外部执行端通过 `agent.*` 方法领取和交付。
+
+| 模块 | 职责 |
+|---|---|
+| [agent.rs](../../../crates/host/src/cluster/agent.rs) | 轮次的创建、领取、检查点、交还、交付与核对 |
+| [agent_provider.rs](../../../crates/host/src/cluster/agent_provider.rs) | 选择模型候选，预留预算与并发 |
+| [bridge.rs](../../../crates/host/src/cluster/bridge.rs) | 把冻结的工具名映射到读取或经审批的原子调整 |
+| [rollback.rs](../../../crates/host/src/cluster/rollback.rs) | 撤销已提交的本地调整，发现后续修订时拒绝覆盖 |
+
+## 外部业务操作（Adapter）
+
+| 模块 | 职责 |
+|---|---|
+| [binding.rs](../../../crates/host/src/cluster/binding.rs) | 核对事务声明与目标授权，登记整批计划，结清后恢复调用 |
+| [saga.rs](../../../crates/host/src/cluster/saga.rs) | 把计划绑定到签名的 Saga 契约，维护 `saga_outbox`，处理人工审查 |
+| [saga/driver.rs](../../../crates/host/src/cluster/saga/driver.rs) | 取任务、许可、派发、查单、登记回执和逆向操作 |
+| [saga/wire.rs](../../../crates/host/src/cluster/saga/wire.rs) | 唯一接触目标凭据的模块。发送一次请求，核对目标证书与签名回执 |
+
+Adapter 的配置必须带 `adapter_identity` 和目标密钥，不能带访问令牌。目标密钥只配置给 Adapter。派发次序见[跨 Crate 调用链](../execution-flows.md)链路 6，声明与操作方法见[业务事务](../../runtime/transactions.md)。
+
+## 受管发布
+
+[release.rs](../../../crates/host/src/cluster/release.rs) 维护一个作用域的发布登记，请求在受理时固定版本，切换和回退不改变它，只有经批准的迁移可以改变。
+
+| 模块 | 职责 |
+|---|---|
+| [distribution.rs](../../../crates/host/src/cluster/release/distribution.rs) | 按内容摘要登记候选包，各节点从对象存储取包并校验 |
+| [rollout.rs](../../../crates/host/src/cluster/release/rollout.rs) | 灰度、切换、排空、退役与协议门槛 |
+| [migration.rs](../../../crates/host/src/cluster/release/migration.rs) | 把等待交互的旧请求迁到仅协议变化的新版本 |
+| [improvement.rs](../../../crates/host/src/cluster/release/improvement.rs) | 改进候选的使用记录与放行条件 |
+| [feedback.rs](../../../crates/host/src/cluster/release/feedback.rs) | 导出脱敏的事实页，以及 `import-rsi` 的导入端 |
+
+导入后的处理见[发现问题与归类](../devdesk-core/improvement-findings.md)。发布步骤见[发布与升级](../../runtime/releases.md)。
+
+## 测试
+
+- 单元测试：`cargo test -p devdesk-host --locked cluster::`。发布用例在 [release/tests.rs](../../../crates/host/src/cluster/release/tests.rs)，其余与源码同文件。`worker.rs` 与 `webhook.rs` 各有一个 `#[ignore]` 用例，分别需要 `runtime_scheduler.py` 准备的数据库和对象存储、本地 PostgreSQL 与回调夹具。
+- 进程级场景：`tests/entrypoints/domain_runtime.py` 与 `tests/entrypoints/runtime_*.py`，需要 Docker、PostgreSQL 和 MinIO，不在 `check.sh` 与 CI 中。
