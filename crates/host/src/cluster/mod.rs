@@ -16,6 +16,7 @@ mod dispatch;
 mod effects;
 #[cfg(test)]
 mod event_tests;
+mod executor;
 #[cfg(test)]
 mod failure_tests;
 use binding::transaction_effect;
@@ -468,7 +469,7 @@ pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
             .map_err(|_| "import_error")?;
     }
     checked(
-        matches!(role, "control" | "runtime" | "adapter"),
+        matches!(role, "control" | "runtime" | "adapter" | "agent"),
         "invalid_role",
     )?;
     let asked = crate::termination_signal().map_err(|_| "signal_handler")?;
@@ -477,6 +478,14 @@ pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
         startup::tell("STOPPING=1");
         lease::leave();
     });
+    if role == "agent" {
+        let params = args.to_owned();
+        let result = tokio::task::spawn_blocking(move || executor::run(&params))
+            .await
+            .map_err(|_| "executor_exit")?;
+        devdesk_adapters::domain_packages::worker::shutdown_pool();
+        return result;
+    }
     let control = role == "control";
     let c = tokio::task::spawn_blocking(move || Cluster::open(control))
         .await

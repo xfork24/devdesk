@@ -93,7 +93,7 @@ jobs:
           - group: boundaries
             suites: J N R desk tools
           - group: agents
-            suites: turns
+            suites: turns executor
           - group: recovery
             suites: failures continuity backlog semantics migration parallel idle
     steps: &steps

@@ -42,6 +42,7 @@ SCRIPTS = {
     'tools': ('commit', ['runtime_tools.py', 'serves', 'contention', 'parameters', 'moved', 'revoked', 'rejected',
                          'repeats', 'undone', 'beside', 'together', 'split', 'definitions', 'harness'], False),
     'turns': ('commit', ['runtime_turns.py'], False),
+    'executor': ('commit', ['runtime_executor.py'], False),
     'execution': ('commit', ['runtime_execution.py'], False),
     'failures': ('commit', ['runtime_failures.py'], False),
     'continuity': ('commit', ['runtime_continuity.py'], False),

@@ -39,12 +39,16 @@ struct Containers {
     directory: PathBuf,
 }
 
-/// Only a Runtime runs handlers, so the other roles must not even name an engine.
+/// Only a Runtime runs handlers and only an executor runs agents, so the other roles must not even
+/// name an engine.
 pub(super) fn containers(cfg: &Value, role: &str) -> Outcome<()> {
     let Some(value) = cfg.get("containers") else {
         return Ok(());
     };
-    checked(role == "runtime", "containers_runtime_only")?;
+    checked(
+        matches!(role, "runtime" | "agent"),
+        "containers_runtime_only",
+    )?;
     let place: Containers = serde_json::from_value(value.clone())
         .map_err(|error| format!("invalid_containers: {error}"))?;
     devdesk_adapters::domain_packages::sandbox::deploy(&place.socket, &place.directory)
