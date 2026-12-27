@@ -1,34 +1,9 @@
 //! A local tool adjustment can be reversed without contacting a provider.
-//! Only the exact inverse of independently approved committed adjustments
-//! is eligible. Never compensate over somebody else's intervening revision.
+//! What a request has added is taken back as one group, whatever others have written to the same
+//! resources since: the inverse is a difference, not an old balance. The compensator sees and
+//! signs the balances it starts from, and nothing is written if one of them has moved.
 use super::*;
-
-pub(super) fn record(r: &mut Value, rule: &Value, receipt: &Value) -> Outcome<()> {
-    let mut undo = r["undo"].as_object().cloned().unwrap_or_default();
-    for item in rule["changes"].as_array().ok_or("invalid_tool")? {
-        let resource = text(item, "resource")?;
-        let revision = receipt["changes"][resource]["revision"]
-            .as_u64()
-            .ok_or("missing_revision")?;
-        let previous = undo.get(resource);
-        checked(
-            previous.is_none_or(|prev| prev["expected"] == item["expected"]),
-            "intervening_write",
-        )?;
-        let inverse = previous
-            .and_then(|prev| prev["delta"].as_i64())
-            .unwrap_or(0)
-            .checked_sub(item["delta"].as_i64().ok_or("invalid_delta")?)
-            .ok_or("invalid_delta")?;
-        undo.insert(
-            resource.to_owned(),
-            json!({"resource":resource,"delta":inverse,"expected":revision}),
-        );
-    }
-    checked(undo.len() <= 256, "rollback_limit")?;
-    r["undo"] = Value::Object(undo);
-    Ok(())
-}
+use kernel::tool::calls;
 
 pub(super) fn defer(r: &mut Value) -> bool {
     if r["undo"].is_object() && matches!(r["status"].as_str(), Some("cancelled" | "failed")) {
@@ -68,19 +43,18 @@ pub(super) fn resolve(
             && matches!(r["close_as"].as_str(), Some("failed" | "cancelled")),
         "stale",
     )?;
-    let changes = r["undo"]
-        .as_object()
-        .ok_or("missing_undo")?
-        .values()
-        .cloned()
-        .collect::<Vec<_>>();
+    let mut shared = t.get("meta", "transactions")?;
+    let changes = calls::inverse(
+        &r["undo"],
+        devdesk_core::service_transactions::stock(&shared),
+    )
+    .map_err(|e| e.code)?;
     let subject = json!({"request_id":r["id"],"changes":changes,"revision":r["revision"],"close_as":r["close_as"]});
     let digest = hash(&subject);
     if method == "service.agent.review_rollback" {
         return Ok(json!({"subject":subject,"digest":digest}));
     }
     checked(p["digest"] == digest, "approval_mismatch")?;
-    let mut shared = t.get("meta", "transactions")?;
     let auth = devdesk_core::service_transactions::Authority {
         request_id: text(r, "id")?,
         principal: actor,
@@ -88,10 +62,16 @@ pub(super) fn resolve(
         now_ms: t.now,
         permission: devdesk_core::service_transactions::Permission::Admin,
     };
-    let inverse = json!({"kind":"atomic","changes":changes});
-    let result = devdesk_core::service_transactions::apply(&mut shared, &auth, &digest, &inverse)
-        .map_err(|e| e.code)?;
-    t.put("meta", "transactions", &shared, None)?;
+    // Writes that cancel each other out leave nothing to give back.
+    let result = if changes == json!([]) {
+        json!({"changes":{}})
+    } else {
+        let inverse = json!({"kind":"atomic","changes":calls::group(&changes)});
+        let done = devdesk_core::service_transactions::apply(&mut shared, &auth, &digest, &inverse)
+            .map_err(|e| e.code)?;
+        t.put("meta", "transactions", &shared, None)?;
+        done
+    };
     r["rollback"] = json!({"digest":digest,"principal":actor,"result":result});
     r["undo"] = Value::Null;
     r["status"] = r["close_as"].clone();
@@ -108,24 +88,4 @@ pub(super) fn resolve(
         None,
     )?;
     Ok(r["rollback"].clone())
-}
-
-#[cfg(test)]
-#[test]
-fn inverse_preserves_version_chain_and_cannot_clobber_a_foreign_change() {
-    let mut r = json!({"status":"failed"});
-    let add = |r: &mut Value, rev: i64, amount: i64| {
-        record(
-            r,
-            &json!({"changes":[{"resource":"item","expected":rev,"delta":amount}]}),
-            &json!({"changes":{"item":{"revision":rev+1}}}),
-        )
-    };
-    add(&mut r, 1, 2).unwrap();
-    add(&mut r, 2, -1).unwrap();
-    assert!(add(&mut r, 4, 7).is_err());
-    assert_eq!(r["undo"]["item"]["delta"], -1);
-    assert_eq!(r["undo"]["item"]["expected"], 3);
-    assert!(defer(&mut r));
-    assert!(!terminal(&r));
 }

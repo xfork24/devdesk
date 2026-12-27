@@ -30,6 +30,7 @@ pub fn turn(r: &Value) -> Option<&'static str> {
             let known = TURNS[..3].iter().find(|name| **name == role);
             Some(known.copied().unwrap_or("operator"))
         }
+        "waiting_agent" if tool::calls::waiting(&r["round"]) => Some("approver"),
         "waiting_agent" => Some("agent"),
         // The condition comes from a party outside.
         "waiting_signals" => Some("counterparty"),
@@ -55,6 +56,10 @@ mod tests {
                 Some("reviewer"),
             ),
             (json!({"status":"waiting_agent"}), Some("agent")),
+            (
+                json!({"status":"waiting_agent","round":{"calls":{"one":{"state":"pending"}}}}),
+                Some("approver"),
+            ),
             (
                 json!({"status":"blocked","error":{"code":"execution_denied"}}),
                 Some("operator"),

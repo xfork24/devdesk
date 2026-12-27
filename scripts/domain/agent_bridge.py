@@ -151,6 +151,18 @@ def run_container(image, model, prompt, data, timeout):
         raise
 
 
+def offered(definitions):
+    """What a model has to know to ask for a tool: the very schema the service checks with."""
+    lines = [
+        'To use a tool, answer with JSON only: {"tool": NAME, "parameters": {...}}. Parameters '
+        "have to fit the schema. A person decides about every write, so it may be refused."
+    ]
+    for tool in definitions:
+        about = {k: tool[k] for k in ("name", "description", "parameters")}
+        lines.append(json.dumps(about, ensure_ascii=False))
+    return "\n".join(lines)
+
+
 class Turn:
     """One live grant. Rebuild from a new claim after each handoff."""
 
@@ -162,7 +174,10 @@ class Turn:
             "grant": claim["grant"],
         }
 
-    def ask(self, prompt, data):
+    def ask(self, prompt, data, tools=()):
+        """`tools`: the names of the tools the model may choose in this answer."""
+        known = {tool["name"]: tool for tool in self.claim.get("tool_definitions", ())}
+        chosen = [known[name] for name in tools]
         left = (self.claim["until"] / 1000) - time.time() - 1
         if left <= 0:
             raise RuntimeError("agent grant expired")
@@ -171,6 +186,8 @@ class Turn:
             if skill["role"] != self.claim["role"]:
                 raise RuntimeError("skill scope mismatch")
             prompt += "\n" + skill["instructions"]
+        if chosen:
+            prompt += "\n" + offered(chosen)
         if image := os.environ.get("DEVDESK_AGENT_OCI"):
             if self.claim["model"] != "oci/" + image:
                 raise ValueError("model binding does not match image")
@@ -183,10 +200,19 @@ class Turn:
         return self.rpc(
             "agent." + method,
             "worker",
-            command_id=uuid.uuid4().hex,
-            **self.scope,
-            **params,
+            **{"command_id": uuid.uuid4().hex, **self.scope, **params},
         )
+
+    def use(self, tool, parameters=None, command_id=None):
+        """Asks for a tool, or for what has become of it. The same parameters are the same call.
+
+        A write answers with `status`: awaiting_approval, rejected (with `reason`) or committed.
+        A refusal of the parameters raises in `rpc`, and its message says what to change.
+        """
+        given = {} if parameters is None else {"parameters": parameters}
+        if command_id:
+            given["command_id"] = command_id
+        return self.call("tool", tool=tool, **given)
 
     def save(self, message, context):
         return self.call(

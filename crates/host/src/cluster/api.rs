@@ -152,6 +152,13 @@ fn respond(result: Outcome<Value>) -> Response {
         Ok(value) => return (StatusCode::OK, Json(value)).into_response(),
         Err(code) => code,
     };
+    // `code: what the caller has to change`
+    let (code, reason) = match code.split_once(": ") {
+        Some((name, reason)) if name.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') => {
+            (name.to_owned(), Some(reason.to_owned()))
+        }
+        _ => (code, None),
+    };
     let status = match code.as_str() {
         "denied" => StatusCode::FORBIDDEN,
         "idempotency_conflict" | "stale" => StatusCode::CONFLICT,
@@ -160,6 +167,9 @@ fn respond(result: Outcome<Value>) -> Response {
     };
     let mut data = json!({"code":code});
     let mut error = json!({});
+    if let Some(reason) = reason {
+        error["message"] = json!(reason);
+    }
     if let Some(repeat) = kernel::failure::repeat(&code) {
         data["retryable"] = json!(true);
         data["outcome"] = json!(repeat.outcome());

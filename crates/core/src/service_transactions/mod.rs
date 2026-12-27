@@ -15,6 +15,7 @@ mod effects;
 pub use effects::{Book, disputed};
 pub mod outlook;
 mod resources;
+pub use resources::stock;
 pub mod saga;
 #[cfg(test)]
 mod tests;

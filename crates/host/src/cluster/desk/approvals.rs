@@ -11,6 +11,7 @@ pub(super) fn list(c: &Cluster, t: &mut Tx, a: &Value, p: &Value) -> Outcome<Val
         role: text(a, "role")?,
         principal: text(a, "principal")?,
         whole: None,
+        stock: None,
     };
     if !p["request_id"].is_null() {
         let r = t.get("request", text(p, "request_id")?)?;
@@ -52,6 +53,8 @@ struct Desk<'a> {
     principal: &'a str,
     /// The ledger of a scope that is not split, read once.
     whole: Option<Value>,
+    /// The balances that writes of agents would change, read once.
+    stock: Option<Value>,
 }
 
 impl Desk<'_> {
@@ -63,7 +66,8 @@ impl Desk<'_> {
         if self.role != "approver" || r["owner"] == self.principal {
             return Ok(found);
         }
-        found.extend(bridge::awaiting(self.c, r, self.principal, t.now));
+        let writes = bridge::awaiting(self.c, t, r, self.principal, &mut self.stock)?;
+        found.extend(writes);
         if transactional(self.c)
             && (r["has_transactions"] == true || self.c.cfg["transaction_only"] == true)
         {
