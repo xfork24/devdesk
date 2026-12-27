@@ -155,7 +155,7 @@ def infrastructure(root, controls=None):
                 server.terminate()
                 server.wait(timeout=10)
     finally:
-        run(["docker", "rm", "-f", name], capture_output=True)
+        run(["docker", "rm", "-f", "-v", name], capture_output=True)
 
 
 def baseline(root, name, cfg):

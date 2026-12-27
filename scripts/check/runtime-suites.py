@@ -95,7 +95,7 @@ def store(log, env):
             env={**env, 'DEVDESK_TEST_POSTGRES': f'postgresql://postgres:store@127.0.0.1:{port}/postgres'},
         ).returncode
     finally:
-        docker('rm', '-f', name)
+        docker('rm', '-f', '-v', name)
 
 
 def run(name, host, out, env):

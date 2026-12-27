@@ -60,7 +60,7 @@ def replicate(cleanup, primary, name, database, *, promoted=False):
         "1800",
         password=password,
     )
-    cleanup.callback(docker, "rm", "-f", name, check=False)
+    cleanup.callback(docker, "rm", "-f", "-v", name, check=False)
     ip = docker(
         "inspect",
         "-f",
