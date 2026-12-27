@@ -340,7 +340,7 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 ### 与开发 Host 的差异
 
 - 不支持 `service.describe`、`service.list`、`service.list_requests`、`service.files`、`service.query`、`service.command`、`service.upload.cancel`、`service.interaction_link`、`service.acknowledge`、`service.feedback`，也没有 `/v1` REST 路由。发布、授权、绑定和 Webhook 由部署配置决定，没有对应方法。不接受身份提供方断言。
-- `/rpc` 的失败返回非 200 状态，响应体是 `{"error":{"data":{"code":"…"}}}`，没有 `jsonrpc` 和 `id`。
+- `/rpc` 的失败返回非 200 状态，响应体是 `{"error":{"data":{"code":"…"}}}`，没有 `jsonrpc` 和 `id`。Agent 工具的参数错误另在 `error.message` 中说明哪一项不符。
 - `service.submit` 的回执多出 `release_id`。通过 `/services/<别名>/rpc` 提交时，`events` 路径带同样的前缀。
 - 用 `service.requests` 检索请求，`service.list_requests` 只在开发 Host 上可用。
 - `service.cancel` 只接受请求的所有者。交互过期后，下一次 `service.get` 生成新的 `interaction_id` 和修订。
@@ -371,7 +371,7 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 | `service.providers`、`service.providers.update`、`service.providers.reconcile` | admin | 读取、按修订更新能力策略，提交签名证明核对费用 |
 | `service.signal` | signal | 向等待中的步骤提交事实：`request_id`、`step`、`fact`（不超过 16 KiB） |
 | `service.agent.claim`、`service.agent.checkpoint`、`service.agent.yield`、`service.agent.deliver`、`service.agent.tool` | agent | 领取和交付一轮 Agent 工作 |
-| `service.agent.review_tool`、`service.agent.approve_tool` | approver | 查看并批准一次写入 |
+| `service.agent.review_tool`、`service.agent.approve_tool`、`service.agent.reject_tool` | approver | 查看、批准或拒绝 Agent 的一次写入：`request_id`、`round_id`、`call`，决定时加 `digest`，拒绝时加 `reason` |
 | `service.agent.provision`、`service.agent.reconcile` | admin | 准备执行材料，核对结果不明的轮次 |
 | `service.agent.review_rollback`、`service.agent.rollback` | compensator | 撤销该轮已提交的库内写入，不能是请求所有者或执行主体 |
 | `service.transaction` | 按命令 | 参数恰为 `request_id` 和 `action`，`action` 等同 `/transactions/{request}` 的请求体 |

@@ -43,13 +43,14 @@
 }
 ```
 
-`max_turns` 默认 8，上限 32。`grant_ms` 是一轮授权的时长，默认和上限都是 120000。需要工具时，在岗位绑定中列出允许的工具模板。
+`max_turns` 默认 8，上限 32。`grant_ms` 是一轮授权的时长，默认和上限都是 120000。需要工具时，在岗位绑定的 `tools` 中逐个定义，见[工具](#工具)。
 
 | 方法 | 角色 | 作用 |
 |---|---|---|
-| `service.agent.claim` | agent | 领取一轮，得到冻结输入、模型、可用工具和短期授权 |
-| `service.agent.tool` | agent | 使用已授权的工具 |
-| `service.agent.review_tool`、`approve_tool` | approver | 查看并批准一次具体写入，批准绑定摘要 |
+| `service.agent.claim` | agent | 领取一轮，得到冻结输入、模型、短期授权、可用工具及其参数格式（`tool_definitions`），以及本轮已提出的写入（`tool_calls`）。`tools` 是已经用过的工具名 |
+| `service.agent.tool` | agent | 使用工具：`tool`、`parameters`、`command_id` |
+| `service.agent.review_tool`、`approve_tool`、`reject_tool` | approver | 按 `call` 查看一次写入，按 `digest` 批准或拒绝，拒绝时附 `reason` |
+| `service.agent.provision` | admin | 按 `agent_inventory` 建立资源，每个部署执行一次 |
 | `service.agent.checkpoint`、`yield` | agent | 保存上下文，把下一轮交给其他执行者 |
 | `service.agent.deliver` | agent | 交付结果，按步骤冻结的 Spec 校验 |
 | `service.agent.reconcile` | admin | 处理授权过期、结果不明的轮次 |
@@ -59,7 +60,68 @@
 
 契约在 `resources.execution_v1.provider_requirements.agent` 中声明 `agent/1` 时，模型由 `agent_providers.<岗位>` 的 `candidates` 与 `budget_micros` 选出，领取时预留费用。
 
-[`agent_bridge.py`](../../scripts/domain/agent_bridge.py) 是执行端示例。macOS 上用系统沙箱运行 Pi；设置 `DEVDESK_AGENT_OCI=sha256:<镜像摘要>` 后，在 Linux 上改用固定摘要的无网容器。开发 Host 的六种 Harness 不会自动成为生产执行端。
+[`agent_bridge.py`](../../scripts/domain/agent_bridge.py) 是执行端示例。macOS 上用系统沙箱运行 Pi；设置 `DEVDESK_AGENT_OCI=sha256:<镜像摘要>` 后，在 Linux 上改用固定摘要的无网容器。`Turn.ask(…, tools=[…])` 把所列工具的参数格式交给模型，`Turn.use` 提交模型选择的工具和参数。开发 Host 的六种 Harness 不会自动成为生产执行端。
+
+### 工具
+
+`{"kind": "input"}` 只读取本轮的冻结输入。写工具由部署方定义，Agent 只填参数：
+
+```json
+{
+  "agent_inventory": {"stock.bolt": 10, "stock.nut": 10, "issued": 0},
+  "agents": {
+    "clerk": {
+      "principal": "clerk-agent",
+      "model": "<模型标识>",
+      "tools": {
+        "issue": {
+          "kind": "atomic",
+          "description": "从库存领用零件，并记入已领用数量。",
+          "parameters": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["item", "count"],
+            "properties": {
+              "item": {"type": "string", "title": "零件", "enum": ["stock.bolt", "stock.nut"]},
+              "count": {"type": "integer", "title": "数量", "minimum": 1, "maximum": 6},
+              "why": {"type": "string", "title": "理由", "maxLength": 200}
+            }
+          },
+          "resources": ["stock.bolt", "stock.nut", "issued"],
+          "changes": [
+            {"resource": {"parameter": "item"}, "delta": {"parameter": "count", "times": -1}},
+            {"resource": "issued", "delta": {"parameter": "count"}}
+          ],
+          "reason": "why",
+          "max_calls": 3
+        }
+      }
+    }
+  }
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `parameters` | 参数的 JSON Schema，与领域契约使用同一个校验器。Agent 看到的就是这一份。参数只能是文本、整数、数字或布尔值，文本要写 `maxLength` 或 `enum`，`additionalProperties` 必须为 `false` |
+| `resources` | 这个工具允许改动的全部资源，每一项都要列在 `agent_inventory` 里 |
+| `changes` | 同一次提交的各项改动。`resource` 与 `delta` 可以写死，也可以取自必填参数。决定资源的参数用 `enum` 列出全部取值，决定数量的参数写明 `minimum` 和 `maximum`，`times` 是每一单位参数对应的改动量，默认为 1 |
+| `reason` | 可选，Agent 说明理由的参数。只展示给审批人，不影响改动 |
+| `max_calls` | 一轮中可以提出多少次不同的写入，被拒绝的也计入 |
+
+启动和预检时检查全部定义。引用不存在的参数、改动 `resources` 以外的资源、缺少上下限等错误以 `invalid_agent_tool` 指出具体工具和字段。早期写死 `expected` 的模板不再接受。修改岗位绑定会使等待中的轮次失效，改动前先让它们结束。
+
+写入分三步，都是同一条记录：
+
+1. **提出**。Agent 用参数调用 `service.agent.tool`。参数不符时返回 `invalid_tool_parameters` 和具体原因，超出现有数量时返回 `insufficient_capacity`，都不留下提案。通过后，服务器读取资源的当前修订，算出每项资源的现值和写入后的值，返回 `status: "awaiting_approval"`。
+2. **决定**。审批人看到工具、参数、理由、每项资源的前后数量和发起人。批准或拒绝的摘要包含这些内容和当时的修订。
+3. **写入**。Agent 用同样的参数再次调用，得到 `committed` 和回执，或 `rejected` 和审批人写的原因。被拒绝的写入在本轮不能再提出，可以换参数再提。
+
+资源的修订在提出、展示和批准时各读一次，批准时以当时的修订为准，旧页面上的批准返回 `approval_mismatch`。批准到写入之间修订又变了，就什么都不写，批准作废，同一项写入带着最新数量和原因 `resource_changed` 重新等待批准。资源只会因为已批准的写入或撤销而变化，平台自己不重试，所以每次重新询问都对应一笔已经完成的其他写入，争用不会无限循环，也不会写入没有人看过的内容。审批人失去权限时原因为 `approval_revoked`，本轮移交后尚未使用的批准以 `turn_ended` 作废。
+
+- 参数相同就是同一次写入，与 `command_id`、执行实例和轮次无关，理由的措辞也不影响。丢失答复或换节点后重复调用只会得到原来的回执。同一 `command_id` 换参数返回 `idempotency_conflict`。确实要重复同样的改动时，在参数中加入区分的字段。
+- 等待审批没有期限。Agent 可以保存检查点并移交，审批人在没有人持有这一轮时也能决定，下一次领取时从 `tool_calls` 看到结果。授权过期而没有移交的轮次先由管理员核对。
+- 请求取消或失败时，`service.agent.rollback` 把它写入的全部数量一次退回，其他请求在同一资源上的写入保留。`review_rollback` 给出当时的前后数量，核对后资源又有变化时要重新核对。
 
 ## 内部服务与技能
 

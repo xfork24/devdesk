@@ -37,6 +37,7 @@ Control 配置 `web_root` 后，在 `/cluster.html` 提供页面。审批人看�
 | 要做的事 | 在页面上 | 对应的调用 |
 |---|---|---|
 | 批准或拒绝一笔业务操作 | 审批人，「待审批」 | `service.transaction` 的 `approve`、`reject` |
+| 批准或拒绝 Agent 的写入 | 审批人，「待审批」 | `service.agent.approve_tool`、`reject_tool` |
 | 找到停下来的请求 | 管理员，「需要处置」 | `service.requests` 的 `responsible` |
 | 按编号、调用键、状态或时间查找 | 管理员，「调用查询」 | `service.requests` |
 | 恢复、停止、重新登记退回、残留结案、允许再做一次 | 管理员，打开请求 | `service.resolve` |
