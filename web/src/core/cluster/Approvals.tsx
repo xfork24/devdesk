@@ -11,7 +11,7 @@ import {
   reissued,
   type Asked,
 } from "./approval";
-import { ApprovalCard, ApprovalFacts, Earlier } from "./ApprovalCard";
+import { ApprovalCard, ApprovalFacts, Changes, Earlier } from "./ApprovalCard";
 import { useCommand } from "./command";
 import { pages, useSnapshot } from "./live";
 import {
@@ -177,19 +177,24 @@ export function Approvals({ session }: { session: Session }) {
               ? consequence(asked.item)
               : refusal(asked.item)}
           </p>
-          {asked.action === "approve" && (
+          {asked.action === "approve" && asked.item.kind !== "tool" && (
             <p>
               批准在 <Moment at={asked.item.valid_until} />{" "}
               前有效，只对这一份内容有效。
             </p>
           )}
+          <Changes item={asked.item} />
           <Earlier item={asked.item} />
           <ApprovalFacts item={asked.item} now={list.data?.at} />
           {asked.action === "reject" && (
             <Words
               name="reason"
               label="拒绝原因"
-              hint="会记入账本，发起人和管理员都能看到。"
+              hint={
+                asked.item.kind === "tool"
+                  ? "会交给 Agent，并留在请求的记录里。"
+                  : "会记入账本，发起人和管理员都能看到。"
+              }
             />
           )}
         </Confirm>

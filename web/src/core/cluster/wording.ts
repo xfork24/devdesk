@@ -77,6 +77,9 @@ const reasons: Record<string, string> = {
   refused_by_approver: "审批人拒绝了那一笔",
   refused_by_target: "目标方拒绝了那一笔",
   expired: "那一笔到期仍未发出",
+  resource_changed:
+    "写入之前数量已被别的请求改动，现在显示的是按最新数量算出的内容",
+  turn_ended: "写入之前 Agent 移交了工作，批准随那一轮结束",
 };
 export const reasonText = (code: unknown) =>
   reasons[String(code)] ?? errorText(String(code ?? ""));
@@ -94,7 +97,7 @@ const errors: Record<string, string> = {
   posting_disputed: "同一笔回执对应了两项业务操作，核对清楚之前不能决定",
   approval_expires: "批准的有效期不能超过您的令牌有效期",
   approval_mismatch: "提案内容已经变化，请按最新内容重新决定",
-  approval_conflict: "这一项已由别人批准",
+  approval_conflict: "这一项已经有了决定",
   target_revoked: "部署已收回这个目标的授权，暂时不能批准",
   binding_changed: "目标的身份或契约与登记时不同，不能批准",
   missing_package: "这个部署没有该请求所用版本的服务包，只能拒绝或收尾",
@@ -107,7 +110,7 @@ const errors: Record<string, string> = {
   closed_with_residual: "已按残留金额结案，有一部分数量留在目标方",
   residual_mismatch: "填写的数量与账本中尚未收回的数量不同，没有结案",
   no_residual: "没有可退回的余额",
-  insufficient_capacity: "数量超过了还能退回的余额",
+  insufficient_capacity: "数量超过了可用的余额",
   not_blocked: "请求已经不在停止处理中",
   not_ended: "请求还没有结束",
   trace_left: "这笔业务在外部仍有痕迹，不能再次尝试",
@@ -165,7 +168,10 @@ export const eventText = text({
   "agent.yielded": "Agent 移交",
   "agent.reconciled": "核对 Agent 轮次",
   "agent.closed": "关闭 Agent 轮次",
+  "tool.proposed": "提出工具写入",
   "tool.approved": "批准工具写入",
+  "tool.rejected": "拒绝工具写入",
+  "tool.approval_void": "工具写入的批准失效，需要重新批准",
   "tool.committed": "工具写入生效",
   "delivery.accepted": "接纳交付物",
   "delivery.rejected": "拒绝交付物",

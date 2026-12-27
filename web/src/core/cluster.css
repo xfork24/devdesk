@@ -161,6 +161,25 @@
   margin: 0.25rem 0 0;
   padding-inline-start: 1.2rem;
 }
+.cluster-changes {
+  margin: 0.75rem 0;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.cluster-changes caption {
+  padding-bottom: 0.25rem;
+  font-weight: 600;
+  text-align: start;
+}
+.cluster-changes :is(th, td) {
+  padding: 0.3rem 1rem 0.3rem 0;
+  border-top: 1px solid #dfe3e8;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+.cluster-changes th:first-child {
+  text-align: start;
+}
 .cluster-facts {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));

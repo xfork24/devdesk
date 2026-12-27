@@ -14,7 +14,7 @@ export function headline(item: Row): string {
 /** What approving sets in motion outside, in one sentence. */
 export function consequence(item: Row): string {
   if (item.kind === "tool")
-    return "批准后，本轮 Agent 可以调用这个工具一次，按下面的内容改动库存数量。";
+    return "批准后，平台按下面列出的数量写入一次。数量在写入之前又有变化，或 Agent 移交了工作，都要重新批准。";
   const money = amount(item.units, item.currency);
   const target = item.target.name;
   const tries =
@@ -29,6 +29,8 @@ export function consequence(item: Row): string {
 }
 
 export function refusal(item: Row): string {
+  if (item.kind === "tool")
+    return "不写入任何内容。Agent 会收到您填写的原因，本轮不能再提出同样的写入，可以换参数再提。";
   if (item.direction === "reverse")
     return "只关闭这一笔退回。钱或货仍在目标方，请求停下，由管理员决定重新登记还是按残留结案。";
   return item.ends_request
@@ -67,23 +69,23 @@ export function attempt(
   reason: string,
 ): Attempt {
   const { request_id, key, digest, revision } = item;
-  if (item.kind === "tool")
+  const word = action === "approve" ? "批准" : "拒绝";
+  if (item.kind === "tool") {
+    // The digest covers the revision of the question, so a page that is behind decides nothing.
+    const about = { request_id, round_id: item.round_id, call: key, digest };
     return {
-      label: `批准 ${headline(item)}`,
+      label: `${word} ${headline(item)}`,
       send: () =>
-        transport.call("agent.approve_tool", {
-          request_id,
-          round_id: item.round_id,
-          tool: item.tool,
-          digest,
-        }),
-      done: () => `已批准 ${headline(item)}`,
+        action === "approve"
+          ? transport.call("agent.approve_tool", about)
+          : transport.call("agent.reject_tool", { ...about, reason }),
+      done: () => `已${word} ${headline(item)}`,
     };
+  }
   const command =
     action === "approve"
       ? { kind: "approve", key, digest, until: item.valid_until, revision }
       : { kind: "reject", key, digest, attempt: item.attempt, reason };
-  const word = action === "approve" ? "批准" : "拒绝";
   return {
     label: `${word} ${headline(item)}`,
     send: () =>
