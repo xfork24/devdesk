@@ -101,6 +101,20 @@ impl Tx<'_> {
             AND ($3::text[] IS NULL OR r.body->>'release_id'=ANY($3))
             ORDER BY r.due,r.key LIMIT 1",&[&self.scope,&(self.now as i64),&releases,&node,&host,&window]).map_err(error)?.map(|row|row.get(0)))
     }
+    /// Requests that stopped until somebody decides, oldest first.
+    pub fn blocked(&mut self) -> Outcome<Vec<Value>> {
+        Ok(self
+            .db
+            .query(
+                "SELECT body FROM runtime_record WHERE scope=$1 AND kind='request'
+                 AND body->>'status'='blocked' ORDER BY (body->>'progress_at')::bigint,key LIMIT 32",
+                &[&self.scope],
+            )
+            .map_err(error)?
+            .into_iter()
+            .map(|row| row.get(0))
+            .collect())
+    }
     /// Background work that keeps failing, worst first.
     pub fn failing_jobs(&mut self) -> Outcome<Value> {
         self.db
@@ -206,6 +220,7 @@ impl Tx<'_> {
             'digest',body->'digest','release_id',body->'release_id','epoch',body->'epoch',
             'lease_losses',body->'lease_losses_total','last_progress_ms',body->'progress_at',
             'blocked_by',body->'saga_blocker','transaction_stage',body#>'{transaction,stage}',
+            'resolutions',body->'resolutions',
             'disputed',body?'posting_conflict' OR body->>'tx_discrepancy'='true',
             'archive_sha256',(SELECT body->'sha256' FROM runtime_record WHERE scope=$1 AND kind='archive' AND key=$2),
             'charges',(SELECT coalesce(jsonb_agg(sample),'[]') FROM (

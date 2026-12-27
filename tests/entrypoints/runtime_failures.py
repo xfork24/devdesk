@@ -1,5 +1,6 @@
 """What a failed step does to its request: nothing technical ends it, and a refusal says why."""
 
+import json
 import time
 
 from domain_runtime import until
@@ -127,11 +128,83 @@ def capacity(args):
         assert "deferrals" not in pool.row(rid) and pool.calls() == 2
 
 
+def blocked(args):
+    """A stopped request says why and who has to act; an administrator ends or resumes it."""
+    with scene(args) as pool:
+        policy = pool.root / "withdrawals.json"
+        policy.touch(mode=0o600)
+
+        def withdraw(*digests):
+            policy.write_text(json.dumps({"version": 1, "digests": digests}))
+
+        withdraw()
+        pool.cfg["withdrawals_file"] = str(policy)
+        pool.start("control")
+        pool.start("runtime")
+        asked = [pool.submit("slow 3000") for _ in range(2)]
+        until(lambda: pool.row(asked[0])["status"] == "running")
+        withdraw(pool.cfg["digest"])
+        first, second = (pool.settled(rid) for rid in asked)
+        for row in (first, second):
+            assert row["status"] == "blocked", row
+            assert row["handling"]["code"] == "execution_denied", row
+            assert row["handling"]["responsible"] == "operator", row
+            assert [a["action"] for a in row["handling"]["actions"]] == ["resume", "cancel"]
+        health = pool.rpc("health", "admin")
+        assert "blocked_request" in health["alerts"], health
+        listed = {row["request_id"]: row["handling"] for row in health["blocked_requests"]}
+        assert listed == {row["request_id"]: row["handling"] for row in (first, second)}
+
+        def order(row, action, reason="授权已核对", key="one"):
+            return {
+                "request_id": row["request_id"],
+                "revision": row["revision"],
+                "action": action,
+                "reason": reason,
+                "command_id": f"{action}-{key}",
+            }
+
+        def refused(role, code, **params):
+            try:
+                pool.rpc("resolve", role, **params)
+            except AssertionError as error:
+                assert code in str(error), error
+            else:
+                raise AssertionError(f"{role} was not refused: {params}")
+
+        refused("requester", "denied", **order(first, "resume"))
+        refused("admin", "invalid_params", **order(first, "resume", ""))
+        stale = {**order(first, "resume"), "revision": first["revision"] - 1}
+        refused("admin", "stale", **stale)
+        # Resumed too early it stops again for the same reason.
+        pool.rpc("resolve", "admin", **order(first, "resume"))
+        again = until(
+            lambda: (r := pool.settled(asked[0]))["revision"] > first["revision"] + 1 and r
+        )
+        assert again["status"] == "blocked", again
+        withdraw()
+        command = order(again, "resume", key="two")
+        resumed = pool.rpc("resolve", "admin", **command)
+        assert resumed["status"] == "queued" and resumed["handling"] is None, resumed
+        assert pool.rpc("resolve", "admin", **command) == resumed
+        assert pool.settled(asked[0])["status"] == "completed"
+        ended = pool.rpc("resolve", "admin", **order(second, "cancel", "客户已撤回"))
+        assert ended["status"] == "cancelled", ended
+        history = pool.archive(asked[0])["events"]
+        assert [e["type"] for e in history].count("request.resumed") == 2
+        notes = history[-1]["checkpoint"]["resolutions"]
+        assert [n["by"] for n in notes] == ["admin", "admin"], notes
+        assert notes[1]["code"] == "execution_denied" and notes[1]["reason"], notes
+        kept = pool.rpc("diagnostics", "admin", request_id=asked[1])["resolutions"]
+        assert kept[0]["action"] == "cancel" and kept[0]["reason"] == "客户已撤回", kept
+
+
 CASES = {
     "refusals": refusals,
     "timeout": timeout,
     "docker": docker,
     "capacity": capacity,
+    "blocked": blocked,
 }
 
 if __name__ == "__main__":

@@ -108,6 +108,10 @@
         "result": {},
         "error": {},
         "last_step_error": { "description": "Why the current step last failed while the platform keeps retrying it: {code, message, step}. Null once the step went through." },
+        "handling": {
+          "description": "Why the request does not go on by itself, who has to act and which actions the platform accepts. Null while it works, waits for an answer it asked for, or has ended.",
+          "oneOf": [{ "$ref": "#/$defs/ServiceHandling" }, { "type": "null" }]
+        },
         "acknowledged": {},
         "digest": { "type": "string" },
         "created_at": { "type": "integer" },
@@ -155,6 +159,7 @@
         "request.blocked",
         "request.migrated",
         "request.released",
+        "request.resumed",
         "file.available",
         "interaction.required",
         "interaction.resolved",
@@ -224,6 +229,29 @@
       "properties": {
         "items": { "type": "array", "items": { "$ref": "#/$defs/ServiceEvent" } },
         "next_cursor": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "ServiceHandling": {
+      "description": "The open question of a request that is blocked or keeps retrying a step.",
+      "type": "object",
+      "required": ["code", "message", "responsible", "retrying", "actions"],
+      "properties": {
+        "code": { "type": "string" },
+        "message": { "type": "string" },
+        "responsible": { "enum": ["operator", "developer", "counterparty"] },
+        "retrying": { "type": "boolean", "description": "The platform keeps trying meanwhile." },
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["action", "method", "role"],
+            "properties": {
+              "action": { "type": "string", "description": "resume, cancel, reconcile_charge or transaction. Ignore unknown actions." },
+              "method": { "type": "string" },
+              "role": { "type": "string" }
+            }
+          }
+        }
       }
     },
     "ServiceErrorCode": {

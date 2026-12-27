@@ -363,3 +363,50 @@ fn a_result_of_a_former_owner_is_checked_again_under_its_identity() -> Result<()
     );
     Ok(())
 }
+
+#[test]
+fn the_operator_resumes_or_ends_a_stopped_request_and_nobody_else_does() -> Result<()> {
+    let scene = scene()?;
+    let mut target = json!({"project_id":scene.project,"service":"alpha.report","version":1});
+    let mut r = scene.request(note())?;
+    r["scope"] = json!(scope(&target)?);
+    r["status"] = json!("blocked");
+    r["error"] = json!({"code":"execution_denied","message":"未授权"});
+    scene.save(&mut r)?;
+    for (key, value) in [("request_id", json!("r")), ("command_id", json!("one"))] {
+        target[key] = value;
+    }
+    let run = |operator: bool, action: &str, reason: &str, revision: &Value, command: &str| {
+        let mut p = target.clone();
+        p["action"] = json!(action);
+        p["reason"] = json!(reason);
+        p["revision"] = revision.clone();
+        p["command_id"] = json!(command);
+        let who = Credential::Local("ops".into(), operator);
+        dispatch(&scene.app, &who, "service.resolve", &p, None)
+    };
+    let first = scene.load()?["revision"].clone();
+    assert!(run(false, "resume", "授权已恢复", &first, "a").is_err());
+    let refused = |result: Result<Value>| result.unwrap_err().code;
+    assert_eq!(
+        refused(run(true, "resume", "", &first, "b")),
+        "invalid_params"
+    );
+    assert_eq!(
+        refused(run(true, "resume", "x", &json!(0), "c")),
+        "revision_conflict"
+    );
+    let seen = run(true, "resume", "授权已恢复", &first, "d")?;
+    assert_eq!(
+        (&seen["status"], &seen["handling"]),
+        (&json!("queued"), &Value::Null)
+    );
+    let row = scene.load()?;
+    assert_eq!(row["resolutions"][0]["by"], "ops");
+    let again = run(true, "resume", "x", &row["revision"], "e");
+    assert_eq!(refused(again), "not_resumable");
+    let ended = run(true, "cancel", "客户撤回", &row["revision"], "f")?;
+    assert_eq!(ended["status"], "cancelling", "{ended}");
+    assert_eq!(scene.load()?["resolutions"][1]["reason"], "客户撤回");
+    Ok(())
+}

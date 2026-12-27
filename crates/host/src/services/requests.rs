@@ -45,6 +45,7 @@ fn snapshot(r: &Value, a: &Access) -> Value {
     ] {
         value[k] = r[k].clone();
     }
+    value["handling"] = kernel::handling::shown(r, true);
     if a.role == "requester"
         && r["trial_materials"].is_array()
         && std::env::var_os("DEVDESK_ISOLATED_TRIAL").is_some()
@@ -300,7 +301,7 @@ pub(super) fn dispatch(
             );
         }
         "service.interaction_link" => return interaction_link(w, a, &r),
-        "service.cancel" | "service.respond" | "service.acknowledge" => (),
+        "service.cancel" | "service.respond" | "service.acknowledge" | "service.resolve" => (),
         _ => return Err(err("method_not_found", "未知服务操作")),
     }
     let key = hash(&(id, &a.owner, &a.role, text(p, "command_id")?));
@@ -318,6 +319,7 @@ pub(super) fn dispatch(
                 calls::cancel(tx, &mut r, &a.subject, &p["reason"])?;
             }
         }
+        "service.resolve" => resolve(tx, a, &mut r, p)?,
         "service.respond" => routing::respond(tx, w, &mut r, a, p)?,
         _ => {
             a.requester()?;
@@ -349,6 +351,34 @@ pub(super) fn dispatch(
         &json!({"signature":signature,"receipt":receipt}),
     )?;
     Ok(receipt)
+}
+
+/// The operator of this Host ends or resumes a request that does not go on by itself.
+fn resolve(tx: &Tx<'_>, a: &Access, r: &mut Value, p: &Value) -> Result<()> {
+    use kernel::handling::{self, Move};
+    if !a.local {
+        return Err(denied());
+    }
+    if terminal(r) || p["revision"] != r["revision"] {
+        return Err(err(
+            "revision_conflict",
+            "请求在此期间已改变，请刷新后再处置",
+        ));
+    }
+    let reason = p["reason"].as_str().unwrap_or_default();
+    match p["action"].as_str().and_then(Move::parse) {
+        Some(Move::Resume) => {
+            handling::resume(r, &a.subject, reason, now())?;
+            let id = text(r, "id")?.to_owned();
+            tx.save(r, "message", json!({"resolved":"resume"}))?;
+            tx.defer(&id, now())
+        }
+        Some(Move::Cancel) => {
+            handling::note(r, Move::Cancel, &a.subject, reason, now())?;
+            calls::cancel(tx, r, &a.subject, &json!(reason))
+        }
+        _ => Err(invalid()),
+    }
 }
 
 /// Short, owner-scoped resources (e.g. drafts). No RPC target is supplied by the caller.

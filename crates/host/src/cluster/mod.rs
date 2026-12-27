@@ -22,6 +22,7 @@ mod nested;
 mod node;
 mod object_generation;
 mod release;
+mod resolve;
 mod rollback;
 mod saga;
 mod scheduling;

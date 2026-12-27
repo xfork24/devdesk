@@ -47,6 +47,14 @@ pub fn registered(code: &str) -> Option<Class> {
         .map(|(class, _)| *class)
 }
 
+/// Every classified code.
+#[cfg(test)]
+pub(super) fn codes() -> impl Iterator<Item = &'static str> {
+    codes::TABLE
+        .iter()
+        .flat_map(|(_, codes)| codes.iter().copied())
+}
+
 pub fn class(error: &Error) -> Class {
     if error.code == HANDLER && handler_code(error).is_none() {
         return Class::Invalid;

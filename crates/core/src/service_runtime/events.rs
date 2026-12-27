@@ -41,6 +41,7 @@ pub const TIMELINE: &[&str] = &[
     "request.blocked",
     "request.migrated",
     "request.released",
+    "request.resumed",
     "file.available",
     "interaction.required",
     "interaction.resolved",

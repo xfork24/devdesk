@@ -91,6 +91,8 @@ export type ServiceSnapshot = {
   error?: unknown;
   /** Why the current step last failed while the platform keeps retrying it: {code, message, step}. Null once the step went through. */
   last_step_error?: unknown;
+  /** Why the request does not go on by itself, who has to act and which actions the platform accepts. Null while it works, waits for an answer it asked for, or has ended. */
+  handling?: ServiceHandling | null;
   acknowledged?: unknown;
   digest?: string;
   created_at?: number;
@@ -102,7 +104,7 @@ export type ServiceSnapshot = {
 export type ServiceEventType = "request.accepted" | "request.started" | "request.progress" | "request.completed" | "request.failed" | "request.cancelling" | "request.cancelled" | "request.feedback" | "progress" | "message" | "file.available" | "interaction.required" | "interaction.closed" | "interaction.resolved" | "delivery.acknowledged" | "call.accepted" | "call.progress" | "controller.accepted" | "controller.answered" | "controller.delivered" | "controller.failed" | "controller.cancelled";
 
 /** Event types a cluster Control records for a request. Only the service.events RPC returns them; /service/events, the feed and webhooks report the types missing from ServiceEventType as request.progress. */
-export type ServiceTimelineEventType = "request.accepted" | "request.started" | "request.progress" | "request.completed" | "request.failed" | "request.cancelling" | "request.cancelled" | "request.blocked" | "request.migrated" | "request.released" | "file.available" | "interaction.required" | "interaction.resolved" | "interaction.vote" | "effect.prepared" | "effect.deferred" | "signals.required" | "signals.resolved" | "transaction.required" | "transaction.changed" | "transaction.disputed" | "transaction.resolved" | "agent.required" | "agent.claimed" | "agent.checkpoint" | "agent.yielded" | "agent.reconciled" | "agent.closed" | "tool.approved" | "tool.committed" | "delivery.accepted" | "delivery.rejected" | "child.accepted" | "child.waiting" | "child.progress" | "child.question" | "child.observed" | "child.completed" | "child.adopted" | "delegation.required" | "delegation.accepted" | "delegation.withdrawn" | "saga.approve" | "saga.permit" | "saga.dispatched" | "saga.probe" | "saga.observed" | "saga.inverse" | "saga.resume" | "saga.settle" | "saga.close_permit" | "saga.review" | "saga.reviewed" | "saga.abort";
+export type ServiceTimelineEventType = "request.accepted" | "request.started" | "request.progress" | "request.completed" | "request.failed" | "request.cancelling" | "request.cancelled" | "request.blocked" | "request.migrated" | "request.released" | "request.resumed" | "file.available" | "interaction.required" | "interaction.resolved" | "interaction.vote" | "effect.prepared" | "effect.deferred" | "signals.required" | "signals.resolved" | "transaction.required" | "transaction.changed" | "transaction.disputed" | "transaction.resolved" | "agent.required" | "agent.claimed" | "agent.checkpoint" | "agent.yielded" | "agent.reconciled" | "agent.closed" | "tool.approved" | "tool.committed" | "delivery.accepted" | "delivery.rejected" | "child.accepted" | "child.waiting" | "child.progress" | "child.question" | "child.observed" | "child.completed" | "child.adopted" | "delegation.required" | "delegation.accepted" | "delegation.withdrawn" | "saga.approve" | "saga.permit" | "saga.dispatched" | "saga.probe" | "saga.observed" | "saga.inverse" | "saga.resume" | "saga.settle" | "saga.close_permit" | "saga.review" | "saga.reviewed" | "saga.abort";
 
 /** One element of GET /service/events. seq is the per-request cursor; the SSE id is the same number. */
 export interface ServiceEvent {
@@ -121,6 +123,21 @@ export interface ServiceFeedPage {
   items: Array<ServiceEvent>;
   next_cursor: number;
 }
+
+/** The open question of a request that is blocked or keeps retrying a step. */
+export type ServiceHandling = {
+  code: string;
+  message: string;
+  responsible: "operator" | "developer" | "counterparty";
+  /** The platform keeps trying meanwhile. */
+  retrying: boolean;
+  actions: Array<{
+    /** resume, cancel, reconcile_charge or transaction. Ignore unknown actions. */
+    action: string;
+    method: string;
+    role: string;
+  }>;
+};
 
 export type ServiceErrorCode = "unauthenticated" | "grant_expired" | "permission_denied" | "not_found" | "invalid_params" | "idempotency_conflict" | "revision_conflict" | "interaction_closed" | "interaction_expired" | "storage_busy" | "rate_limited" | "queue_full" | "group_limit" | "writer_unavailable" | "transaction_rolled_back" | "commit_unknown" | "method_not_found" | "domain_service_rejected" | "storage";
 

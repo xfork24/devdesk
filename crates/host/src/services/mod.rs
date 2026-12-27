@@ -374,7 +374,11 @@ fn dispatch(
     // New or resumed work does not wait for the next scheduler tick.
     if matches!(
         method,
-        "service.submit" | "service.respond" | "service.cancel" | "service.transaction.local"
+        "service.submit"
+            | "service.respond"
+            | "service.cancel"
+            | "service.resolve"
+            | "service.transaction.local"
     ) {
         app.service_wake.notify_one();
     }
@@ -429,6 +433,7 @@ fn perform(
             }
             db.write(|tx| operations::atomic::dispatch(&w, tx, &a, p))
         }
+        "service.resolve" if !matches!(auth, Credential::Local(_, true)) => Err(denied()),
         "service.history.purge" => purge::service_history(&w, p, &a),
         "service.bind" | "service.target" | "service.trace" => {
             if !matches!(auth, Credential::Local(_, true)) {

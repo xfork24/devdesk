@@ -432,6 +432,7 @@ fn view(r: &Value) -> Value {
     ] {
         result[k] = r[k].clone()
     }
+    result["handling"] = kernel::handling::shown(r, false);
     if let Some(items) = r["pending_transactions"].as_array() {
         result["pending_transactions"] = Value::Array(
             items
@@ -463,6 +464,7 @@ impl Cluster {
                         | "service.diagnostics"
                         | "service.download"
                         | "service.cancel"
+                        | "service.resolve"
                         | "service.health"
                         | "service.agent.review_rollback"
                         | "service.agent.rollback"
@@ -607,6 +609,7 @@ impl Cluster {
                     let file=r["files"].as_array().into_iter().flatten().find(|f|f["kind"]=="final"&&f["file_id"]==p["file_id"]).ok_or("denied")?;
                     return Ok(metadata(file))
                 }
+                "service.resolve" if role=="admin"=>(),
                 "service.cancel"|"service.respond"=>(),
                 _=>return Err("denied".into()),
             }
@@ -614,21 +617,11 @@ impl Cluster {
             let sig=hash(&(method,p));
             let old=t.get("command",&key)?;
             if !old.is_null(){checked(old["signature"]==sig,"idempotency_conflict")?;return Ok(old["result"].clone())}
-            if method=="service.cancel" {
+            if method=="service.resolve" {
+                resolve::apply(self,t,&mut r,owner,p)?;
+            } else if method=="service.cancel" {
                 checked(owned,"denied")?;
-                checked(!material::uncertain(t,&r)?,"ocr_needs_reconciliation")?;
-                if !terminal(&r) && (self.cfg["transaction_only"]==true || r["has_transactions"]==true){
-                    let mut shared=t.get("meta","transactions")?;
-                    transactions::cancel(&mut shared,&mut r)?;
-                    t.put("meta","transactions",&shared,None)?;
-                    self.save(t,&mut r,"request.cancelling",None)?;
-                } else if !terminal(&r) && r["status"]!="cancelling"{
-                    kernel::begin_cancel(&mut r,owner).map_err(|e|e.code)?;
-                    r["status"]=json!("cancelled");
-                    nested::cancel(&mut r);
-                    r["interaction"]=Value::Null;
-                    self.save(t,&mut r,"request.cancelled",None)?;
-                }
+                resolve::cancel(self,t,&mut r,owner)?;
             } else {
                 let q=&r["interaction"];
                 checked(r["status"]=="waiting_interaction" && q["role"]==role && q["expires_at"].as_u64().is_none_or(|until|until>t.now) && q["interaction_id"]==p["interaction_id"] && q["revision"]==p["revision"] &&

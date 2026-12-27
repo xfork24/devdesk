@@ -255,6 +255,15 @@ pub(super) fn progress(c: &Cluster, t: &mut Tx) -> Outcome<Value> {
     let mut health = scheduling::health(t, &c.node)?;
     health["progress"] = t.stale_progress(threshold)?;
     health["failing_jobs"] = t.failing_jobs()?;
+    let blocked: Vec<_> = t
+        .blocked()?
+        .iter()
+        .map(|r| {
+            json!({"request_id":r["id"],"revision":r["revision"],"since":r["progress_at"],
+                "handling":kernel::handling::shown(r, false)})
+        })
+        .collect();
+    health["blocked_requests"] = json!(blocked);
     if health["progress"]["stalled"] != 0 {
         health["alerts"]
             .as_array_mut()

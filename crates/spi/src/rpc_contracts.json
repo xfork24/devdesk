@@ -2588,6 +2588,15 @@
       ]
     },
     {
+      "method": "service.resolve",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "expected_revision",
+      "sites": [
+        "crates/host/src/services/mod.rs"
+      ]
+    },
+    {
       "method": "service.respond",
       "access": "mutation",
       "scope": "explicit",
