@@ -185,6 +185,18 @@ test("事务回执按提交顺序给出每一项，数量与提交的一致", as
   assert.equal((await replay(1, 2)).last.effect.kind, "complete");
   await assert.rejects(replay(1), /提交了 2 项.*回执有 1 项/);
   await assert.rejects(replay(2, 1), /第 1 项.*units/);
+  const partly = { items: [{ units: 1, receipt: "r-1" }, { units: 0, receipt: null, refused: true }] };
+  await assert.rejects(runService(service, { receipts: [partly] }), /on_refused/);
+  // 契约允许在缺少被拒项的情况下继续时，处理器收到这份回执。
+  const goingOn = uses({ ...service.handler({ state: null }).effect,
+    items: items.map((item) => ({ ...item, payload: { id: item.key, action: "charge" } })) },
+  { transactions: { pay: { target: "bank", batch: "independent",
+    business_key: { input_pointer: "/ids", payload_pointer: "/id" },
+    saga: { action: "charge", on_refused: "continue" } } } });
+  const input = { ids: ["a", "b"] };
+  assert.deepEqual((await runService(goingOn, { input, receipts: [partly] })).last.effect.result.seen, partly);
+  const none = { items: [1, 2].map(() => ({ units: 0, refused: true })) };
+  await assert.rejects(runService(goingOn, { input, receipts: [none] }), /整单停止/);
 });
 
 test("格式表收录平台的每一种 effect 和材料操作", () => {

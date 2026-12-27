@@ -20,6 +20,8 @@ export interface TransactionSpec {
   reverse?: TxIdentifier;
   /** The operation of an ended request whose balance this refund shares. Requires `irreversible`. */
   refunds?: TxIdentifier;
+  /** A refusal ends only this operation, not the request. */
+  optional?: boolean;
   consumes?: TxIdentifier;
   irreversible?: boolean;
   idempotency_until?: TxPositive;

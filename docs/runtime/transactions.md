@@ -50,6 +50,20 @@
 
 `depends_on` 决定顺序，`hold` 指向所用的预留，`consumes` 指向所用的收款。失败策略 `reverse` 自动进入补偿，`manual` 等待人工处理。
 
+### 同一动作的多次声明
+
+一个动作可以由多个操作声明，例如现金与银行卡两种 `charge`。除一个以外，每个操作都要写 `saga.leg`，并使用各自的 `key_namespace` 和 `total_pointer`。`leg` 是业务身份的一部分，因此两种支付方式各自防重、各自按原流水退款。给已有操作补上或修改 `leg` 等于换了业务身份，与更换 `generation` 同等对待。有两笔收款时，`confirm` 不写 `consumes`。
+
+### 批次中有一项被拒
+
+`saga.on_refused` 声明 `independent` 批次的规则。默认 `stop`：一项被目标或审批人拒绝、过期或用尽尝试后，整单停止并退回其他各项。`continue`：只结束这一项，其余继续，全部被拒时仍整单停止。只有没有前序操作（`depends_on` 为空）的批次可以声明 `continue`，因为此时被拒的项没有在任何目标留下内容。
+
+处理器收到的回执中，被拒的项带 `refused: true` 且 `units` 为 0。后续批次只提交其余各项，数量合计为声明的总量减去被拒的数量。
+
+### 再次尝试同一笔业务
+
+业务身份永久占用：请求失败后，同一订单再次提交仍会被拒绝。`saga.business_attempts` 声明一笔业务总共可以尝试几次，默认 1。声明大于 1 时，`admin` 可以对已失败或已取消的请求调用 `service.resolve` 的 `allow_attempt`，用 `key` 指明其中一个操作。平台检查该请求为这个业务键登记的全部操作：每一项都没有生效，或已全额退回，且没有残留结案，否则以 `trace_left` 拒绝。决定按订单逐个作出，记下操作人、原因和前一请求，下一个请求使用新的防重键，其中每一笔操作仍需单独批准。次数用尽时以 `attempts_exhausted` 拒绝。
+
 ### 完成后的退款
 
 原单结束后退款是一个新请求，使用自己的业务键（退款单号）和审批。操作声明为 `irreversible`，动作 `refund`，`original_pointer` 指向输入中目标的原流水号。平台据此找到原操作，在同一次提交中检查并占用余额：可退金额等于原流水已生效金额，减去所有未被否定的逆向与退款，包括待审批和结果未知的。因此同时到达的申请只有余额内的能登记，其余以 `insufficient_capacity` 失败。退款被目标拒绝后，占用的金额恢复可退。
@@ -95,7 +109,7 @@ DEVDESK_CLUSTER_CONFIG=/etc/devdesk/adapter.json ./devdesk-host --role adapter
 
 任何时刻，未结束的 Saga 请求都有 `saga_next`，写明下一动作 `op`、原因 `reason` 和负责方 `owner`。`owner` 是契约中的团队、`platform`（平台自行推进）、`reviewer`、`operator` 或 `developer`。处理器停住、节点反复失联时也是如此。
 
-重新登记、残留结案和恢复都通过 `/rpc` 的 `service.resolve` 提交，需要当前修订和 `command_id`，决定人不能是请求的所有者。`service.get` 的 `handling` 列出当前原因、责任人和可执行动作。
+重新登记、残留结案、再次尝试和恢复都通过 `/rpc` 的 `service.resolve` 提交，需要当前修订和 `command_id`，决定人不能是请求的所有者。`service.get` 的 `handling` 列出当前原因、责任人和可执行动作。
 
 没有使用 Saga 的操作由自建的执行程序处理，同样可以用 `accept_residual` 处理有争议的金额：以 `worker` 或 `compensator` 领取租约，后续请求带 `X-Lease`，依次执行 `permit`、`dispatch` 和核对。示例见 [`runtime_binding.py`](../../tests/entrypoints/runtime_binding.py)。
 

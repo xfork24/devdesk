@@ -41,6 +41,8 @@ pub enum Move {
     ReplaceUndo,
     /// End the request although a named amount stays with the target.
     AcceptResidual,
+    /// Let the business of an ended request be attempted again, under a new identity.
+    AllowAttempt,
     /// Bring the target's signed receipt instead of waiting for the next question.
     SubmitEvidence,
     /// Ask quickly again for a while.
@@ -75,6 +77,12 @@ const MOVES: &[(Move, &str, &str, &str)] = &[
     (
         Move::AcceptResidual,
         "accept_residual",
+        "service.resolve",
+        "admin",
+    ),
+    (
+        Move::AllowAttempt,
+        "allow_attempt",
         "service.resolve",
         "admin",
     ),

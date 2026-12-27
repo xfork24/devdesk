@@ -45,6 +45,9 @@ pub(super) struct Specification {
     /// The entry of another, ended request. This refund shares its balance.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     refunds: Option<String>,
+    /// A refusal ends only this operation. The request goes on without it.
+    #[serde(default, skip_serializing_if = "disabled")]
+    optional: bool,
 }
 
 fn attempt_limit() -> u64 {
@@ -303,6 +306,12 @@ impl Ledger {
                 "invalid_params",
             )?;
         }
+        if spec.optional {
+            ensure(
+                spec.reverse.is_none() && spec.depends_on.is_empty() && spec.hold.is_none(),
+                "invalid_params",
+            )?;
+        }
         let digest = hash(&(a.request_id, &spec));
         if let Some(existing) = self.operations.get(&spec.key) {
             ensure(existing.digest == digest, "idempotency_conflict")?;
@@ -339,7 +348,7 @@ impl Ledger {
     }
 
     // A refusal is a final decision on the pending operation. Refusing an inverse closes only
-    // that inverse, since its request has stopped already.
+    // that inverse, since its request has stopped already. So does refusing an optional item.
     // It cannot revoke a consumed permit or manufacture a negative receipt.
     pub(super) fn reject(
         &mut self,
@@ -366,7 +375,7 @@ impl Ledger {
             reason: reason.into(),
             at: a.now_ms,
         });
-        if op.spec.reverse.is_some() {
+        if op.spec.reverse.is_some() || op.spec.optional {
             op.review.note(a, "refused", json!({"reason":reason}))?;
             op.stage = Stage::Closed;
             return Ok(op.summary());

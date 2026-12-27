@@ -15,6 +15,7 @@ pub fn validate(contract: &Value) -> Result<()> {
     }
     let mut graph = BTreeMap::new();
     let mut actions = BTreeSet::new();
+    let mut legs = BTreeSet::new();
     for name in entries.keys() {
         let declaration = declaration(contract, name)?;
         let rule = declaration.saga.ok_or_else(invalid)?;
@@ -35,7 +36,14 @@ pub fn validate(contract: &Value) -> Result<()> {
             || rule.owner.len() > 128
             || !matches!(rule.failure.as_str(), "reverse" | "manual")
             || declaration.business_key.is_none()
-            || !actions.insert(rule.action.clone())
+            // Two operations with one action need a leg each, and never share a business key.
+            || !legs.insert((rule.action.clone(), rule.leg.clone()))
+            || !actions.insert((rule.action.clone(), declaration.key_namespace.clone()))
+            || rule.leg.as_ref().is_some_and(|leg| leg.trim().is_empty() || leg.len() > 128)
+            || rule.business_attempts == 0
+            // Going on without an item is only possible while it has left nothing at a target.
+            || (rule.on_refused == OnRefused::Continue
+                && (declaration.batch != Batch::Independent || !deps.is_empty()))
             || (reversible
                 && (expected.is_empty()
                     || rule.undo.as_deref() != Some(expected)
@@ -89,22 +97,66 @@ pub fn validate(contract: &Value) -> Result<()> {
     Ok(())
 }
 
+/// An item of an earlier independent batch that did not take place. The request goes on
+/// without it.
+pub struct Refused {
+    pub operation: String,
+    pub item: String,
+    pub units: u64,
+}
+
+/// What `refused` leaves of the items under the same input list: the missing keys, and how much
+/// of a total they were, unless that total counts something else.
+fn without<'a>(
+    contract: &Value,
+    rule: &TransactionDeclaration,
+    refused: &'a [Refused],
+) -> Result<(BTreeMap<&'a str, u64>, bool)> {
+    let mut missing = BTreeMap::new();
+    let mut comparable = true;
+    let list = |rule: &TransactionDeclaration| {
+        rule.business_key
+            .as_ref()
+            .map(|key| key.input_pointer.clone())
+    };
+    let total = |rule: &TransactionDeclaration| {
+        rule.saga
+            .as_ref()
+            .and_then(|saga| saga.total_pointer.clone())
+    };
+    for item in refused {
+        let earlier = declaration(contract, &item.operation)?;
+        if list(&earlier) == list(rule) && missing.insert(item.item.as_str(), item.units).is_none()
+        {
+            comparable &= total(&earlier) == total(rule);
+        }
+    }
+    Ok((missing, comparable))
+}
+
 /// Only a whole declared set can be submitted. A retry uses the original
 /// individual operation, never a new reduced batch from the handler.
 pub(super) fn complete_set(
+    contract: &Value,
     input: &Value,
     effect: &Value,
     rule: &TransactionDeclaration,
+    refused: &[Refused],
 ) -> Result<()> {
     let saga = rule.saga.as_ref().ok_or_else(invalid)?;
     let key = rule.business_key.as_ref().ok_or_else(invalid)?;
+    let (missing, comparable) = without(contract, rule, refused)?;
     let items = if rule.batch == Batch::Independent {
         let items = effect["items"].as_array().ok_or_else(invalid)?;
-        let keys = input
+        let keys: Vec<_> = input
             .pointer(&key.input_pointer)
             .and_then(Value::as_array)
-            .ok_or_else(invalid)?;
-        if keys.len() != items.len() || !keys.iter().all(|k| items.iter().any(|v| v["key"] == *k)) {
+            .ok_or_else(invalid)?
+            .iter()
+            .filter(|key| key.as_str().is_none_or(|key| !missing.contains_key(key)))
+            .collect();
+        if keys.len() != items.len() || !keys.iter().all(|k| items.iter().any(|v| v["key"] == **k))
+        {
             return Err(err("incomplete_batch", "批次必须覆盖全部受理项"));
         }
         items.as_slice()
@@ -115,15 +167,20 @@ pub(super) fn complete_set(
         .iter()
         .try_fold(0u64, |sum, i| sum.checked_add(i["units"].as_u64()?))
         .ok_or_else(invalid)?;
-    if saga
-        .total_pointer
-        .as_ref()
-        .is_some_and(|ptr| input.pointer(ptr).and_then(Value::as_u64) != Some(sum))
-        || items.iter().any(|i| {
-            i["payload"]["action"] != saga.action
-                || i["payload"].get("amount").is_some_and(|v| *v != i["units"])
-        })
-    {
+    let left: u64 = missing.values().sum();
+    let matches = |total: u64| match comparable {
+        true => sum.checked_add(left) == Some(total),
+        false => sum <= total,
+    };
+    if saga.total_pointer.as_ref().is_some_and(|ptr| {
+        !input
+            .pointer(ptr)
+            .and_then(Value::as_u64)
+            .is_some_and(matches)
+    }) || items.iter().any(|i| {
+        i["payload"]["action"] != saga.action
+            || i["payload"].get("amount").is_some_and(|v| *v != i["units"])
+    }) {
         return Err(err("transaction_mismatch", "动作或总量不符合声明"));
     }
     Ok(())
@@ -138,15 +195,37 @@ pub fn identity(binding: &Value, rule: &TransactionDeclaration, subject: &str) -
     {
         return Err(invalid());
     }
-    Ok(hash(&(
-        "business/v2",
-        &binding["scope"],
-        &binding["merchant"],
-        &binding["account"],
-        subject,
-        &saga.action,
-        &binding["generation"],
-    )))
+    let (scope, merchant, account) = (&binding["scope"], &binding["merchant"], &binding["account"]);
+    let (action, generation) = (&saga.action, &binding["generation"]);
+    Ok(match &saga.leg {
+        None => hash(&(
+            "business/v2",
+            scope,
+            merchant,
+            account,
+            subject,
+            action,
+            generation,
+        )),
+        Some(leg) => hash(&(
+            "business/v3",
+            scope,
+            merchant,
+            account,
+            subject,
+            action,
+            leg,
+            generation,
+        )),
+    })
+}
+
+/// The identity of a later attempt at the same business. The first one keeps the plain identity.
+pub fn attempt(identity: &str, number: u64) -> String {
+    if number <= 1 {
+        return identity.to_owned();
+    }
+    hash(&("attempt/v1", identity, number))
 }
 
 /// Reversals are new operations, not retries of the original. The provider
@@ -229,6 +308,7 @@ mod tests {
                 &c,
                 &input,
                 &json!({"operation":"pay","kind":"transaction","items":items}),
+                &[],
             )
         };
         assert_eq!(check(json!([fact("a", 3), fact("b", 4)])).unwrap().len(), 2);
@@ -240,6 +320,100 @@ mod tests {
         ] {
             assert!(check(batch).is_err());
         }
+    }
+
+    /// Cash and card for the same orders, then a record of each order that was paid.
+    fn basket() -> Value {
+        let mut c = contract();
+        c["transactions"]["pay"]["saga"]["on_refused"] = json!("continue");
+        let mut card = c["transactions"]["pay"].clone();
+        card["key_namespace"] = json!("gateway.card");
+        card["saga"]["leg"] = json!("card");
+        card["saga"]["total_pointer"] = json!("/card");
+        c["transactions"]["card"] = card;
+        let mut note = c["transactions"]["pay"].clone();
+        note["key_namespace"] = json!("gateway.note");
+        note["saga"] = json!({"version":2,"owner":"sales","depends_on":["pay"],"action":"record",
+            "undo":"void","failure":"reverse","total_pointer":"/total"});
+        c["transactions"]["note"] = note;
+        c
+    }
+
+    #[test]
+    fn one_action_may_be_declared_per_leg_and_each_has_an_identity_of_its_own() {
+        let c = basket();
+        validate(&c).unwrap();
+        let route = json!({"scope":"retail","merchant":"store","account":"wallet","generation":4});
+        let key = |name| identity(&route, &declaration(&c, name).unwrap(), "sale1").unwrap();
+        assert_ne!(key("pay"), key("card"));
+        assert_eq!(
+            key("pay"),
+            identity(&route, &declaration(&contract(), "pay").unwrap(), "sale1").unwrap()
+        );
+        for (field, value) in [
+            ("/transactions/card/saga/leg", json!(null)),
+            ("/transactions/card/saga/leg", json!(" ")),
+            ("/transactions/card/key_namespace", json!("gateway.v1")),
+            ("/transactions/pay/saga/business_attempts", json!(0)),
+            ("/transactions/pay/batch", json!("single")),
+            // An item that already left something at a target cannot be left out.
+            ("/transactions/note/saga/on_refused", json!("continue")),
+        ] {
+            let mut broken = c.clone();
+            match field.rsplit_once('/') {
+                Some((at, name)) => broken.pointer_mut(at).unwrap()[name] = value,
+                None => unreachable!(),
+            }
+            assert!(validate(&broken).is_err(), "{field}");
+        }
+    }
+
+    #[test]
+    fn a_later_batch_covers_exactly_the_items_that_were_not_refused() {
+        let c = basket();
+        let input = json!({"ids":["a","b","c"],"total":9,"card":3});
+        let fact = |id: &str, units: u64| {
+            json!({"key":id,"units":units,"expires_at":42,
+            "payload":{"id":id,"amount":units,"action":"record"}})
+        };
+        let gone = [Refused {
+            operation: "pay".into(),
+            item: "b".into(),
+            units: 4,
+        }];
+        let check = |items: Value, gone: &[Refused]| {
+            let effect = json!({"operation":"note","kind":"transaction","items":items});
+            plans(&c, &input, &effect, gone)
+                .map(|v| v.len())
+                .map_err(|e| e.code)
+        };
+        assert_eq!(
+            check(json!([fact("a", 2), fact("c", 3)]), &gone).unwrap(),
+            2
+        );
+        assert_eq!(
+            check(json!([fact("a", 2), fact("b", 4), fact("c", 3)]), &gone).unwrap_err(),
+            "incomplete_batch"
+        );
+        assert_eq!(
+            check(json!([fact("a", 5)]), &gone).unwrap_err(),
+            "incomplete_batch"
+        );
+        assert_eq!(
+            check(json!([fact("a", 2), fact("c", 4)]), &gone).unwrap_err(),
+            "transaction_mismatch"
+        );
+        assert_eq!(
+            check(json!([fact("a", 2), fact("c", 3)]), &[]).unwrap_err(),
+            "incomplete_batch"
+        );
+    }
+
+    #[test]
+    fn a_further_attempt_has_an_identity_of_its_own() {
+        assert_eq!(attempt("one", 1), "one");
+        assert_ne!(attempt("one", 2), "one");
+        assert_ne!(attempt("one", 2), attempt("one", 3));
     }
 
     #[test]

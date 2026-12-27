@@ -54,7 +54,7 @@ DO $$
 DECLARE
  m jsonb; s text; space text; book jsonb; r jsonb; v jsonb; op jsonb;
  current_id text; is_split boolean; holder text; legacy_id text; key_id text;
- route jsonb; aliases text[]; label text; expected bigint; count_ops bigint:=0;
+ route jsonb; aliases text[]; label text; leg text; attempt bigint; expected bigint; count_ops bigint:=0;
 BEGIN
  SELECT doc INTO STRICT m FROM import_input;
  s:=m->>'scope'; space:=m->>'space';
@@ -94,6 +94,10 @@ BEGIN
     legacy_id:=pg_temp.import_key(ARRAY['business/v1',v->>'key_namespace',v->>'item']);
     label:=coalesce(r#>>ARRAY['transaction_bindings',key_id,'operation'],
       (SELECT x->>'operation' FROM jsonb_array_elements(r->'pending_transactions') x WHERE x->>'key'=key_id LIMIT 1));
+    -- What the request froze, as in service_binding::saga::{identity,attempt}.
+    leg:=r#>>ARRAY['contract','transactions',label,'saga','leg'];
+    attempt:=coalesce((r#>>ARRAY['saga_ops',key_id,'business','attempt'])::bigint,1);
+    IF attempt>1 THEN legacy_id:=pg_temp.import_key(ARRAY['attempt/v1',legacy_id],attempt); END IF;
     IF op IS NULL OR op#>>'{spec,reverse}' IS NOT NULL OR op#>>'{spec,key}' IS DISTINCT FROM key_id
        OR r->>'id' IS DISTINCT FROM op->>'owner'
        OR label IS NULL OR (r#>>ARRAY['contract','transactions',label,'key_namespace']) IS DISTINCT FROM v->>'key_namespace'
@@ -109,8 +113,10 @@ BEGIN
          WHERE jsonb_typeof(route->f) IS DISTINCT FROM 'string' OR trim(route->>f)='')
        OR jsonb_typeof(coalesce(v->'manual','[]')) IS DISTINCT FROM 'array'
     THEN RAISE EXCEPTION 'unbound business identity'; END IF;
-    current_id:=pg_temp.import_key(ARRAY['business/v2',route->>'scope',route->>'merchant',route->>'account',
-        v->>'item',route->>'action'],(route->>'generation')::bigint);
+    current_id:=pg_temp.import_key(ARRAY[CASE WHEN leg IS NULL THEN 'business/v2' ELSE 'business/v3' END,
+        route->>'scope',route->>'merchant',route->>'account',v->>'item',route->>'action']
+        || CASE WHEN leg IS NULL THEN '{}'::text[] ELSE ARRAY[leg] END,(route->>'generation')::bigint);
+    IF attempt>1 THEN current_id:=pg_temp.import_key(ARRAY['attempt/v1',current_id],attempt); END IF;
     holder:=pg_temp.import_key(ARRAY[r->>'id',key_id]);
     aliases:=ARRAY[key_id,legacy_id,current_id] ||
       ARRAY(SELECT a.key FROM jsonb_each_text(book->'aliases') a WHERE a.value=key_id

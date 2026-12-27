@@ -618,6 +618,10 @@ impl Cluster {
             let sig=hash(&(method,p));
             let old=t.get("command",&key)?;
             if !old.is_null(){checked(old["signature"]==sig,"idempotency_conflict")?;return Ok(old["result"].clone())}
+            if method=="service.resolve" && let Some(result)=resolve::attempt(self,t,&r,owner,p)? {
+                t.put("command",&key,&json!({"signature":sig,"result":result}),None)?;
+                return Ok(result)
+            }
             if method=="service.resolve" {
                 resolve::apply(self,t,&mut r,owner,p)?;
             } else if method=="service.cancel" {

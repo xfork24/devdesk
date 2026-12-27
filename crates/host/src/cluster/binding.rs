@@ -61,8 +61,9 @@ pub(super) fn transaction_effect(
     if let Some(policies) = r.get("transaction_policies") {
         saga::unchanged(&policies[name], &policy)?;
     }
-    let items = binding::plans(contract, &r["input"], effect).map_err(|e| e.code)?;
     let mut ledger = t.get("meta", "transactions")?;
+    let items = binding::plans(contract, &r["input"], effect, &saga::refused(&ledger, r)?)
+        .map_err(|e| e.code)?;
     let id = text(r, "id")?.to_owned();
     let lease = hash(&(&r["node"], &r["epoch"], &id));
     let actor = tx::Authority {
@@ -87,7 +88,8 @@ pub(super) fn transaction_effect(
             );
         }
         let legacy = text(&command["spec"], "key")?.to_owned();
-        saga::bind(c, t, r, &mut ledger, name, &mut command)?;
+        let attempt = saga::bind(c, t, r, &mut ledger, name, &mut command)?;
+        let legacy = binding::saga::attempt(&legacy, attempt);
         let spec = &command["spec"];
         total = total
             .checked_add(spec["units"].as_u64().ok_or("invalid_units")?)
@@ -319,6 +321,7 @@ pub(super) fn next(r: &mut Value, ledger: &Value, now: u64) -> Outcome<()> {
         return Ok(());
     }
     let mut receipts = vec![];
+    let mut applied = false;
     for item in r["pending_transactions"]
         .as_array()
         .ok_or("missing_transaction")?
@@ -328,6 +331,11 @@ pub(super) fn next(r: &mut Value, ledger: &Value, now: u64) -> Outcome<()> {
             row["digest"] == item["digest"] && item["wait"] == r["saga_wait"],
             "transaction_mismatch",
         )?;
+        if row["stage"] == "closed" && row["spec"]["optional"] == true {
+            receipts.push(json!({"key":item["key"],"receipt":null,"units":0,"result_digest":null,"refused":true}));
+            continue;
+        }
+        applied = true;
         if row["stage"] != "applied"
             || row["requires_reconciliation"] == true
             || row["result_ready"] != true
@@ -338,7 +346,7 @@ pub(super) fn next(r: &mut Value, ledger: &Value, now: u64) -> Outcome<()> {
         receipts.push(json!({"key":item["key"],"receipt":row["receipt"],"units":row["applied"],"result_digest":row["result_digest"]}));
     }
     checked(!receipts.is_empty(), "missing_transaction")?;
-    if !resumable(ledger, r, now)? {
+    if !applied || !resumable(ledger, r, now)? {
         return Ok(());
     }
     r["receipt"] = json!({"kind":"transaction","items":receipts});

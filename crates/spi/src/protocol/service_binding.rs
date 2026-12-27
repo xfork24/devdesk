@@ -107,4 +107,37 @@ pub struct SagaRule {
     /// Where the input of a later `refund` names the entry it pays back: the target's number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub original_pointer: Option<String>,
+    /// Tells apart several operations with the same action, such as two ways to pay. It is part
+    /// of the business identity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leg: Option<String>,
+    /// What a refused item of an independent batch means for the others.
+    #[serde(default, skip_serializing_if = "OnRefused::stops")]
+    pub on_refused: OnRefused,
+    /// How often the same business may be attempted. Every further attempt needs its own
+    /// approval, after the one before it ended without a trace at the target.
+    #[serde(default = "once", skip_serializing_if = "is_once")]
+    pub business_attempts: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum OnRefused {
+    #[default]
+    Stop,
+    Continue,
+}
+
+impl OnRefused {
+    fn stops(&self) -> bool {
+        *self == Self::Stop
+    }
+}
+
+fn once() -> u32 {
+    1
+}
+
+fn is_once(attempts: &u32) -> bool {
+    *attempts == 1
 }

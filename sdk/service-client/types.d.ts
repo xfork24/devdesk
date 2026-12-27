@@ -142,7 +142,7 @@ export type ServiceHandling = {
   /** The business operation in question: its key, the team its contract names, the time the platform goes on by itself and the units still with the target. */
   operation?: Record<string, unknown>;
   actions: Array<{
-    /** resume, cancel, reconcile_charge, transaction, approve, reject, replace_undo or accept_residual. Ignore unknown actions. */
+    /** resume, cancel, reconcile_charge, transaction, approve, reject, replace_undo, accept_residual or allow_attempt. Ignore unknown actions. */
     action: string;
     method: string;
     role: string;

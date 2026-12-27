@@ -22,6 +22,7 @@
         "hold": { "$ref": "#/$defs/TxIdentifier" },
         "reverse": { "$ref": "#/$defs/TxIdentifier" },
         "refunds": { "$ref": "#/$defs/TxIdentifier", "description": "The operation of an ended request whose balance this refund shares. Requires `irreversible`." },
+        "optional": { "type": "boolean", "description": "A refusal ends only this operation, not the request." },
         "consumes": { "$ref": "#/$defs/TxIdentifier" },
         "irreversible": { "type": "boolean" },
         "idempotency_until": { "$ref": "#/$defs/TxPositive" },

@@ -22,6 +22,24 @@ pub(super) fn cancel(c: &Cluster, t: &mut Tx, r: &mut Value, actor: &str) -> Out
     c.save(t, r, "request.cancelled", None)
 }
 
+/// The answer of `allow_attempt`. The ended request stays as it is: the decision is kept with
+/// the business, and the next request shows it.
+pub(super) fn attempt(
+    c: &Cluster,
+    t: &mut Tx,
+    r: &Value,
+    actor: &str,
+    p: &Value,
+) -> Outcome<Option<Value>> {
+    if p["action"].as_str().and_then(Move::parse) != Some(Move::AllowAttempt) {
+        return Ok(None);
+    }
+    checked(p["revision"] == r["revision"], "stale")?;
+    checked(r["owner"] != actor, "denied")?;
+    let reason = p["reason"].as_str().unwrap_or_default();
+    saga::allow(c, t, r, actor, reason, text(p, "key")?).map(Some)
+}
+
 pub(super) fn apply(c: &Cluster, t: &mut Tx, r: &mut Value, actor: &str, p: &Value) -> Outcome<()> {
     checked(!r.is_null() && !terminal(r), "stale")?;
     checked(p["revision"] == r["revision"], "stale")?;

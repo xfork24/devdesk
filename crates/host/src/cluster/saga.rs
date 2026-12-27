@@ -4,12 +4,14 @@
 use super::*;
 use devdesk_core::{service_binding as binding, service_transactions as tx};
 mod approval;
+mod attempts;
 mod driver;
 mod inbox;
 mod refund;
 mod settle;
 mod wire;
 pub(super) use approval::lost;
+pub(super) use attempts::allow;
 pub(super) use driver::run;
 pub(super) use inbox::{dispute, ingest};
 pub(super) use settle::{accept_residual, replace_undo};
@@ -106,11 +108,11 @@ pub(super) fn bind(
     ledger: &mut Value,
     name: &str,
     command: &mut Value,
-) -> Outcome<()> {
+) -> Outcome<u64> {
     let now = t.now;
     let rule = binding::declaration(&r["contract"], name).map_err(|e| e.code)?;
     let Some(saga) = rule.saga.as_ref() else {
-        return Ok(());
+        return Ok(1);
     };
     let route = &c.cfg["saga_targets"][&rule.target];
     let cert = wire::validate(&c.cfg, &rule, now)?;
@@ -126,7 +128,10 @@ pub(super) fn bind(
         .and_then(Value::as_str)
         .ok_or("invalid_business_key")?
         .to_owned();
-    let key = binding::saga::identity(route, &rule, &subject).map_err(|e| e.code)?;
+    let business = binding::saga::identity(route, &rule, &subject).map_err(|e| e.code)?;
+    let grant = attempts::granted(t, &business, saga.business_attempts)?;
+    let attempt = grant["attempt"].as_u64().unwrap_or(1);
+    let key = binding::saga::attempt(&business, attempt);
     spec["key"] = json!(key);
     let mut dependencies = Vec::new();
     let mut resource = Value::Null;
@@ -224,7 +229,29 @@ pub(super) fn bind(
         meta["original"] = origin["receipt"].clone();
         meta["original_subject"] = origin["subject"].clone();
     }
-    remember(r, &key, meta)
+    if saga.business_attempts > 1 {
+        meta["business"] = json!({"key":business,"attempt":attempt,"grant":grant});
+    }
+    remember(r, &key, meta)?;
+    Ok(attempt)
+}
+
+/// Items of earlier batches that were refused. The rest of the request goes on without them.
+pub(super) fn refused(ledger: &Value, r: &Value) -> Outcome<Vec<binding::saga::Refused>> {
+    let mut found = vec![];
+    for key in r["saga_order"].as_array().into_iter().flatten() {
+        let key = key.as_str().ok_or("invalid_saga")?;
+        let row = tx::planned(ledger, text(r, "id")?, key).map_err(|e| e.code)?;
+        if row["stage"] == "closed" && row["spec"]["optional"] == true {
+            let meta = &r["saga_ops"][key];
+            found.push(binding::saga::Refused {
+                operation: text(meta, "name")?.into(),
+                item: text(meta, "subject")?.into(),
+                units: row["spec"]["units"].as_u64().ok_or("invalid_units")?,
+            });
+        }
+    }
+    Ok(found)
 }
 
 pub(super) fn active(r: &Value) -> bool {

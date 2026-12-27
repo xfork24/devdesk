@@ -429,6 +429,25 @@
                       "type": "string",
                       "pattern": "^/",
                       "maxLength": 512
+                    },
+                    "leg": {
+                      "description": "Tells apart several operations with the same action, such as two ways to pay. Part of the business identity.",
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "on_refused": {
+                      "description": "Whether a refused item of an independent batch stops the request, which is the default, or only itself. `continue` needs an empty depends_on.",
+                      "enum": [
+                        "stop",
+                        "continue"
+                      ]
+                    },
+                    "business_attempts": {
+                      "description": "How often the same business may be attempted. A further attempt needs `allow_attempt` after the one before it ended without a trace. The default is 1.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4294967295
                     }
                   }
                 },

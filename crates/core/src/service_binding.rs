@@ -69,13 +69,19 @@ pub fn authorize(contract: &Value, bindings: &Value, name: &str) -> Result<Targe
 }
 /// Both hosts must validate the whole batch before taking ownership of any
 /// business key. An atomic target receives one command with its whole payload.
-pub fn plans(contract: &Value, input: &Value, effect: &Value) -> Result<Vec<Value>> {
+/// `refused`: items of earlier batches that the request goes on without.
+pub fn plans(
+    contract: &Value,
+    input: &Value,
+    effect: &Value,
+    refused: &[saga::Refused],
+) -> Result<Vec<Value>> {
     let invalid = || err("invalid_batch", "批次结构无效");
     let name = effect["operation"].as_str().ok_or_else(invalid)?;
     let rule = declaration(contract, name)?;
     if rule.saga.is_some() {
         saga::validate(contract)?;
-        saga::complete_set(input, effect, &rule)?;
+        saga::complete_set(contract, input, effect, &rule, refused)?;
     }
     let bound = |item: &Value| {
         if let Some(source) = &rule.business_key {
@@ -170,6 +176,13 @@ pub fn plan(contract: &Value, effect: &Value) -> Result<Value> {
     if rule.result_required {
         spec["result_required"] = json!(true);
     }
+    if rule
+        .saga
+        .as_ref()
+        .is_some_and(|saga| saga.on_refused == OnRefused::Continue)
+    {
+        spec["optional"] = json!(true);
+    }
     Ok(json!({"kind":"plan","spec":spec}))
 }
 
@@ -194,21 +207,21 @@ mod tests {
         let mut c = json!({"transactions":{"pay":{"key_namespace":"transfer","target":"bank","currency":"CNY","payload_schema":{},"max_attempts":2,"mode":"compensatable","business_key":{"input_pointer":"/id","payload_pointer":"/reference/id"}}}});
         let mut e = json!({"kind":"transaction","operation":"pay","key":"a","payload":{"reference":{"id":"a"}},"units":1,"expires_at":1000});
         let input = json!({"id":"a"});
-        assert!(plans(&c, &input, &e).is_ok());
+        assert!(plans(&c, &input, &e, &[]).is_ok());
         e["key"] = json!("b");
         assert_eq!(
-            plans(&c, &input, &e).unwrap_err().code,
+            plans(&c, &input, &e, &[]).unwrap_err().code,
             "business_key_mismatch"
         );
         e["payload"]["reference"]["id"] = json!("b");
-        assert!(plans(&c, &input, &e).is_err());
+        assert!(plans(&c, &input, &e, &[]).is_err());
         c["transactions"]["pay"]["batch"] = json!("independent");
         let mut item = e.as_object().unwrap().clone();
         item.remove("operation");
         item.remove("kind");
         let batch = json!({"operation":"pay","kind":"transaction","items":[item]});
-        assert!(plans(&c, &json!({"id":["a","b"]}), &batch).is_ok());
-        assert!(plans(&c, &json!({"id":["a"]}), &batch).is_err());
+        assert!(plans(&c, &json!({"id":["a","b"]}), &batch, &[]).is_ok());
+        assert!(plans(&c, &json!({"id":["a"]}), &batch, &[]).is_err());
     }
 
     #[test]

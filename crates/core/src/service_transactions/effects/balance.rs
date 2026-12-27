@@ -2,6 +2,13 @@
 //! whether a request may end with it.
 use super::*;
 
+impl Operation {
+    /// The request goes on without this item. Nothing of it took place.
+    pub(in crate::service_transactions) fn skipped(&self) -> bool {
+        self.spec.optional && self.stage == Stage::Closed
+    }
+}
+
 impl Ledger {
     pub(super) fn reversals<'a>(
         &'a self,
@@ -118,6 +125,22 @@ impl Ledger {
             && self.returned(original) == original.applied
     }
 
+    /// Whether a forward operation ended without a trace at its target: it never took place, or
+    /// every unit is proven to be back. Only then the same business may be attempted again.
+    pub(in crate::service_transactions) fn traceless(&self, id: &str, key: &str) -> Result<bool> {
+        let op = self
+            .operations
+            .get(key)
+            .filter(|op| op.owner == id && op.spec.reverse.is_none())
+            .ok_or_else(|| err("not_found", "操作不存在"))?;
+        Ok(op.waiver.is_none()
+            && match op.stage {
+                Stage::Closed => true,
+                Stage::Applied => self.reversed(op),
+                _ => false,
+            })
+    }
+
     /// Whether a reversal of this entry was refused, or ran out unsent.
     pub(super) fn undo_refused(&self, original: &Operation) -> bool {
         self.reversals(original).any(|op| op.stage == Stage::Closed)
@@ -136,11 +159,12 @@ impl Ledger {
 
     pub(super) fn settled(&self, op: &Operation, success: bool) -> bool {
         if success {
-            return op.stage == Stage::Applied
-                && op.applied == op.spec.units
-                && op.spec.reverse.is_none()
-                && op.result_ready()
-                && op.spec.hold.as_ref().is_none_or(|key| self.confirmed(key));
+            return op.skipped()
+                || op.stage == Stage::Applied
+                    && op.applied == op.spec.units
+                    && op.spec.reverse.is_none()
+                    && op.result_ready()
+                    && op.spec.hold.as_ref().is_none_or(|key| self.confirmed(key));
         }
         match op.stage {
             Stage::Closed => true,

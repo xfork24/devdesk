@@ -66,13 +66,20 @@ function expected(effect, contract) {
 }
 
 // 每一项都足额生效后平台才继续，所以回执与提交的各项一一对应，数量相同。
-function settledProblems(effect, receipt) {
+// 契约声明 on_refused 为 continue 时，被拒的项带 refused，数量为 0，但至少要有一项生效。
+function settledProblems(effect, receipt, contract) {
   if (receipt.items === undefined) return [];
   const planned = effect.items ?? [effect];
   if (receipt.items.length !== planned.length)
     return [`提交了 ${planned.length} 项，回执有 ${receipt.items.length} 项`];
-  return receipt.items.flatMap(({ units }, i) =>
-    units === undefined || units === planned[i].units ? [] : [`第 ${i + 1} 项的 units 应为 ${planned[i].units}`]);
+  const goesOn = contract?.transactions?.[effect.operation]?.saga?.on_refused === "continue";
+  if (receipt.items.some((item) => item.refused) && !goesOn)
+    return ['契约没有声明 on_refused: "continue"，有一项被拒时整单停止，处理器收不到回执'];
+  if (receipt.items.length && receipt.items.every((item) => item.refused))
+    return ["全部被拒时整单停止，处理器收不到回执"];
+  return receipt.items.flatMap(({ units, refused }, i) => refused
+    ? (units ?? 0) === 0 ? [] : [`第 ${i + 1} 项被拒，units 应为 0`]
+    : units === undefined || units === planned[i].units ? [] : [`第 ${i + 1} 项的 units 应为 ${planned[i].units}`]);
 }
 
 // 夹具可以只写处理器用到的字段；写出的字段必须是平台真会返回的，类型也要一致。
@@ -86,7 +93,7 @@ export function receiptProblems(effect, receipt, contract = null, previous = nul
   const problems = compare(shape, receipt, "receipt");
   if (name === "state_put" && receipt?.conflict !== undefined && effect.on_conflict !== "receipt")
     problems.push('只有写操作附带 on_conflict: "receipt" 时才返回冲突回执，否则平台直接结束本步骤');
-  if (name === "transaction" && !problems.length) problems.push(...settledProblems(effect, receipt));
+  if (name === "transaction" && !problems.length) problems.push(...settledProblems(effect, receipt, contract));
   if (!problems.length) return [];
   const fields = isObject(shape) ? Object.keys(shape).filter((key) => key !== "$open").join("、") : "";
   return [...problems, `${name} 的真实回执${fields ? `字段：${fields}` : `应为 ${shape}`}`];

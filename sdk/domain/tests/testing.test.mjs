@@ -149,6 +149,13 @@ test("Saga 操作的动作、总量和批次范围须与声明和输入一致", 
   const back = fact("r-1", { payload: { action: "refund", refund: "r-1", amount: 5 } });
   assert.equal(problemsOf(transaction("pay", back), refund, { id: "r-1", receipt: "bank-7" }), "");
   assert.match(problemsOf(transaction("pay", back), refund, { id: "r-1" }), /原流水号/);
+  // 前一批被拒的项不再提交，也从总量中减去。
+  const later = { transactions: { ...pays(rule()).transactions, note: rule() } };
+  const left = [{ operation: "pay", key: "b", units: 5 }];
+  const after = (facts) => effectProblems(transaction("note", facts), later, "none", input, left).join("；");
+  assert.equal(after([line("a")]), "");
+  assert.match(after([line("a"), line("b")]), /被拒的除外/);
+  assert.match(after([line("a", { amount: 6 })].map((item) => ({ ...item, units: 6 }))), /\/total/);
   const unkeyed = pays(rule({ business_key: undefined }));
   assert.match(problemsOf(transaction("pay", [line("a")]), unkeyed, input), /business_key/);
 });

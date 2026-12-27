@@ -322,3 +322,97 @@ fn another_person_approves_when_the_first_one_lost_the_right() {
     assert!(!void(&mut f));
     f.record("one", 10);
 }
+
+/// Two items of one batch, of which the contract allows either to be left out.
+fn batch(f: &mut Fixture) -> Value {
+    for (key, units) in [("a", 60), ("b", 40)] {
+        let mut item = spec(key, units);
+        item["optional"] = json!(true);
+        f.ok(Worker, json!({"kind":"plan","spec":item}));
+    }
+    let meta = || {
+        let mut meta = undoable();
+        meta["wait"] = json!("batch");
+        meta
+    };
+    call(&[("a", meta()), ("b", meta())])
+}
+
+fn turn_down(f: &mut Fixture, key: &str) {
+    let digest = planned(&f.value, f.owner, key).unwrap()["digest"].clone();
+    f.ok(
+        Approver,
+        json!({"kind":"reject","key":key,"digest":digest,"attempt":0,"reason":"超出额度"}),
+    );
+}
+
+fn buy(f: &mut Fixture, key: &str, units: u64) {
+    let digest = planned(&f.value, f.owner, key).unwrap()["digest"].clone();
+    f.ok(
+        Approver,
+        json!({"kind":"approve","key":key,"digest":digest,"until":90000}),
+    );
+    f.send(Worker, key);
+    f.record(key, units);
+}
+
+#[test]
+fn a_refused_item_ends_alone_where_the_contract_says_so() {
+    let mut f = Fixture::new();
+    let r = batch(&mut f);
+    turn_down(&mut f, "b");
+    assert!(!is_stopped(&f.value, f.owner).unwrap());
+    assert_eq!(next(&f, &r)["key"], "a");
+    buy(&mut f, "a", 60);
+    assert_eq!(next(&f, &r)["op"], "resume");
+    assert!(saga::resumable(&f.value, f.owner, f.now).unwrap());
+    assert!(f.settle("completed"));
+    assert!(saga::traceless(&f.value, f.owner, "b").unwrap());
+    assert!(!saga::traceless(&f.value, f.owner, "a").unwrap());
+}
+
+#[test]
+fn a_batch_without_any_accepted_item_stops_the_request() {
+    let mut f = Fixture::new();
+    let r = batch(&mut f);
+    turn_down(&mut f, "a");
+    turn_down(&mut f, "b");
+    let step = next(&f, &r);
+    assert_eq!(
+        (&step["op"], &step["reason"]),
+        (&json!("abort"), &json!("expired_or_rejected"))
+    );
+}
+
+#[test]
+fn an_item_nobody_approved_in_time_is_left_out() {
+    let mut f = Fixture::new();
+    let r = batch(&mut f);
+    buy(&mut f, "a", 60);
+    f.now = 90000;
+    let step = next(&f, &r);
+    assert_eq!(
+        (&step["op"], &step["key"]),
+        (&json!("close_unsent"), &json!("b"))
+    );
+    f.ok(
+        Worker,
+        json!({"kind":"close_unsent","key":"b","revision":revision(&f,"b"),"reason":"expired"}),
+    );
+    assert_eq!(next(&f, &r)["op"], "resume");
+}
+
+#[test]
+fn a_business_may_be_repeated_only_after_every_unit_came_back() {
+    let mut f = charged(100);
+    assert!(!saga::traceless(&f.value, f.owner, "original").unwrap());
+    f.approved(Compensator, reverse("part", 40));
+    f.send(Compensator, "part");
+    f.record("part", 40);
+    assert!(!saga::traceless(&f.value, f.owner, "original").unwrap());
+    f.approved(Compensator, reverse("rest", 60));
+    f.send(Compensator, "rest");
+    assert!(!saga::traceless(&f.value, f.owner, "original").unwrap());
+    f.record("rest", 60);
+    assert!(saga::traceless(&f.value, f.owner, "original").unwrap());
+}

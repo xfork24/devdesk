@@ -16,6 +16,9 @@ pub fn resumable(state: &Value, id: &str, now: u64) -> Result<bool> {
         if op.owner != id {
             continue;
         }
+        if op.skipped() {
+            continue;
+        }
         let row = ledger.planned(id, key)?;
         if row["stage"] != "applied"
             || row["result_ready"] != true
@@ -60,6 +63,9 @@ impl Entry<'_> {
     }
     fn undo(&self) -> bool {
         self.row["spec"]["reverse"].is_string()
+    }
+    fn optional(&self) -> bool {
+        self.row["spec"]["optional"] == true
     }
     fn until(&self, field: &str) -> u64 {
         self.row["spec"][field].as_u64().unwrap_or(u64::MAX)
@@ -125,7 +131,8 @@ fn unproven(rows: &[Entry], now: u64) -> Option<Value> {
 }
 
 /// The next step of an operation that has not been sent, or `None` once it is settled.
-fn advance(e: &Entry, closing: bool, hold: u64, now: u64) -> Option<Value> {
+/// `alone`: every other item of its batch was refused as well.
+fn advance(e: &Entry, closing: bool, alone: bool, hold: u64, now: u64) -> Option<Value> {
     let row = &e.row;
     if e.stage() == "applied" {
         let partial = !e.undo() && row["applied"] != row["spec"]["units"];
@@ -136,7 +143,8 @@ fn advance(e: &Entry, closing: bool, hold: u64, now: u64) -> Option<Value> {
     }
     if e.stage() == "closed" {
         // The original entry tells what follows a refused inverse.
-        return (!closing).then(|| e.step("abort", "expired_or_rejected", Some(now)));
+        return (!closing && (alone || !e.optional()))
+            .then(|| e.step("abort", "expired_or_rejected", Some(now)));
     }
     let deadline = e
         .until("expires_at")
@@ -145,6 +153,8 @@ fn advance(e: &Entry, closing: bool, hold: u64, now: u64) -> Option<Value> {
     if now >= deadline {
         return Some(if closing {
             e.step("close_unsent", "undo_expired", Some(now))
+        } else if e.optional() {
+            e.step("close_unsent", "expired_or_rejected", Some(now))
         } else {
             e.step("abort", "expired_or_rejected", Some(now))
         });
@@ -208,20 +218,25 @@ pub fn decision(state: &Value, r: &Value, now: u64) -> Result<Value> {
         if !closing && now >= hold {
             return Ok(e.step("abort", "reservation_expired", Some(now)));
         }
+        let alone = rows
+            .iter()
+            .all(|other| other.meta["wait"] != e.meta["wait"] || other.stage() == "closed");
         if closing == e.undo()
-            && let Some(step) = advance(e, closing, hold, now)
+            && let Some(step) = advance(e, closing, alone, hold, now)
         {
             return Ok(step);
         }
     }
     if !closing {
-        return Ok(json!({"op":"resume","owner":PLATFORM,"due":now}));
+        return Ok(json!({"op":"resume","reason":"all_applied","owner":PLATFORM,"due":now}));
     }
     Ok(rows
         .iter()
         .rev()
         .find_map(|e| unwind(e, now))
-        .unwrap_or_else(|| json!({"op":"settle","owner":PLATFORM,"due":now})))
+        .unwrap_or_else(
+            || json!({"op":"settle","reason":"all_settled","owner":PLATFORM,"due":now}),
+        ))
 }
 
 /// The schedule of questions the target declared for the attempt that is leaving now.
@@ -270,6 +285,11 @@ pub fn follow_target(
 /// Finds the entry a later refund names by the target's own number.
 pub fn refund_origin(state: &Value, target: &str, receipt: &str) -> Result<Value> {
     Ledger::read(state)?.refund_origin(target, receipt)
+}
+
+/// Whether this business left nothing at its target, so that it may be attempted again.
+pub fn traceless(state: &Value, id: &str, key: &str) -> Result<bool> {
+    Ledger::read(state)?.traceless(id, key)
 }
 
 /// Takes back an approval whose approver may no longer give one, so that another person can.

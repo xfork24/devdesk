@@ -12,7 +12,7 @@ fn namespace(r: &Value) -> String {
 }
 
 pub(super) fn stage(tx: &Tx<'_>, r: &mut Value, effect: &Value, cmd: &str) -> Result<Value> {
-    let plans = service_binding::plans(&r["contract"], &r["input"], effect)?;
+    let plans = service_binding::plans(&r["contract"], &r["input"], effect, &[])?;
     r["transaction_expires"] = json!(
         plans
             .iter()

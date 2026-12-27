@@ -258,7 +258,7 @@
             "type": "object",
             "required": ["action", "method", "role"],
             "properties": {
-              "action": { "type": "string", "description": "resume, cancel, reconcile_charge, transaction, approve, reject, replace_undo or accept_residual. Ignore unknown actions." },
+              "action": { "type": "string", "description": "resume, cancel, reconcile_charge, transaction, approve, reject, replace_undo, accept_residual or allow_attempt. Ignore unknown actions." },
               "method": { "type": "string" },
               "role": { "type": "string" }
             }

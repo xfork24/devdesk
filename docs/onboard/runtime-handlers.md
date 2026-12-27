@@ -217,6 +217,7 @@ export const handlers = { "pay-demo.charge.process": process };
 - `key` 是业务键，同一笔业务始终用同一个值，不要加时间戳或随机数。`expires_at` 是 Unix 毫秒，从输入取得。
 - 第二个参数可以是数组，表示一批独立的操作，最多 128 项，键互不相同。
 - 登记后请求进入 `blocked`。每一项都有足额生效的证据后，处理器才收到回执，`items` 与提交的各项一一对应、顺序相同，每一项含 `key`、`units`、`receipt` 和 `result_digest`。这里的 `key` 是平台计算的标识，不是提交时的业务键，需要对应业务键时按顺序取。
+- 契约的 `saga.on_refused` 为 `continue` 时，被拒的项带 `refused: true`，`units` 为 0，`receipt` 为 null，其余各项照常。后续批次只提交没有被拒的项，否则以 `incomplete_batch` 拒绝。没有声明或全部被拒时整单停止，处理器收不到回执。
 - 开发 Host 没有外部出口，请求停在 `transaction_authorization_required`，只有本地库存原子组可以由操作员审批执行。
 - `fixtures/` 可以回放事务，`receipts` 中写 `{ "items": [{ "units": 100 }] }`。回放使用与平台相同的登记规则：操作须已声明，业务键须与输入和载荷一致，批次形式、补偿字段和 Saga 总量须与契约相符，回执的项数和数量须与提交的相同。它不核对 `payload_schema`，也不检查是否过期。
 

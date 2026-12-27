@@ -25,9 +25,13 @@ impl Ledger {
         op.at(revision)?;
         self.clear_to_act(a.request_id)?;
         ensure(
-            op.spec.reverse.is_some()
+            (op.spec.reverse.is_some() || op.spec.optional)
                 && matches!(op.stage, Stage::Pending | Stage::Retryable)
-                && a.now_ms >= op.spec.expires_at,
+                && a.now_ms
+                    >= op
+                        .spec
+                        .expires_at
+                        .min(op.spec.idempotency_until.unwrap_or(u64::MAX)),
             "blocked",
         )?;
         let op = self.change(key)?;

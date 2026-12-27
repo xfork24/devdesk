@@ -276,7 +276,10 @@ pub(super) fn execute(
             if answer["replay"] == true {
                 return Ok(answer);
             }
-            if matches!(kind, "cancel" | "reject" | "abort") {
+            // A refused item of a batch may leave the request running.
+            if matches!(kind, "cancel" | "reject" | "abort")
+                && tx::is_stopped(shared, id).map_err(|e| e.code)?
+            {
                 if kind == "abort" {
                     r["tx_abort"] = json!(true);
                 }

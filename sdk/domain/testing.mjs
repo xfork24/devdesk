@@ -120,16 +120,27 @@ function transactionProblems({ kind, operation, ...facts }, contract, input) {
   return problems;
 }
 
-// Saga 的一批操作须覆盖受理时的全部业务键，总量等于输入声明的总量。
-function sagaProblems({ items, units }, contract, input, operation) {
+// Saga 的一批操作须覆盖受理时的全部业务键，总量等于输入声明的总量。前面的批次里被拒的项
+// （refused，每项 { operation, key, units }）不再提交，也从总量中减去。
+function sagaProblems({ items, units }, contract, input, operation, refused) {
   const { saga, batch, business_key: source } = contract?.transactions?.[operation] ?? {};
   if (!saga) return [];
   if (!source) return [`契约的 Saga 操作 ${operation} 没有声明 business_key`];
   const problems = [];
-  if (batch === "independent" && at(input, source.input_pointer)?.length !== items.length)
-    problems.push(`批次须覆盖输入 ${source.input_pointer} 的全部业务键`);
+  const rules = contract.transactions;
+  const gone = refused.filter(({ operation: name }) =>
+    rules[name]?.business_key?.input_pointer === source.input_pointer);
+  const missing = new Map(gone.map((item) => [item.key, item.units]));
+  if (batch === "independent") {
+    const left = at(input, source.input_pointer)?.filter((key) => !missing.has(key)) ?? [];
+    if (left.length !== items.length || !left.every((key) => items.some((item) => item.key === key)))
+      problems.push(`批次须覆盖输入 ${source.input_pointer} 的全部业务键${missing.size ? "，已被拒的除外" : ""}`);
+  }
   const total = (items ?? [{ units }]).reduce((sum, item) => sum + item.units, 0);
-  if (saga.total_pointer && at(input, saga.total_pointer) !== total)
+  const expected = saga.total_pointer && at(input, saga.total_pointer);
+  const comparable = gone.every(({ operation: name }) => rules[name].saga?.total_pointer === saga.total_pointer);
+  const less = [...missing.values()].reduce((sum, part) => sum + part, 0);
+  if (saga.total_pointer && !(comparable ? total + less === expected : total <= expected))
     problems.push(`units 合计 ${total}，与输入的 ${saga.total_pointer} 不一致`);
   if (saga.original_pointer && typeof at(input, saga.original_pointer) !== "string")
     problems.push(`退款须在输入的 ${saga.original_pointer} 注明目标的原流水号`);
@@ -137,7 +148,7 @@ function sagaProblems({ items, units }, contract, input, operation) {
 }
 
 // 一步 effect 是否是 Host 会接受的形状。返回问题列表，空表示通过。
-export function effectProblems(effect, contract = null, mode = "none", input = {}) {
+export function effectProblems(effect, contract = null, mode = "none", input = {}, refused = []) {
   const problems = [];
   const need = (ok, message) => ok || problems.push(message);
   if (!effect || typeof effect !== "object") return ["effect 必须是对象"];
@@ -200,7 +211,7 @@ export function effectProblems(effect, contract = null, mode = "none", input = {
     case "transaction": {
       const invalid = text(effect.operation)
         ? transactionProblems(effect, contract, input) : ["transaction 需要 operation"];
-      problems.push(...(invalid.length ? invalid : sagaProblems(effect, contract, input, effect.operation)));
+      problems.push(...(invalid.length ? invalid : sagaProblems(effect, contract, input, effect.operation, refused)));
       break;
     }
     case "call":
@@ -232,7 +243,7 @@ export async function stepService(service, request) {
   try {
     const next = await service.handler(structuredClone(args));
     if (!next || typeof next !== "object") throw new Error("处理器必须返回 { state, effect }");
-    const problems = effectProblems(next.effect, service.contract, args.mode, args.input);
+    const problems = effectProblems(next.effect, service.contract, args.mode, args.input, request.refused);
     if (problems.length) throw new Error(`effect 不合规：${problems.join("；")}`);
     return next;
   } catch (error) {
@@ -248,8 +259,9 @@ export async function runService(service, { receipts = [], ...request }) {
   let state = null;
   let receipt = null;
   const queue = [...receipts];
+  let refused = [];
   for (let index = 0; index < MAX_STEPS; index += 1) {
-    const next = await stepService(service, { ...request, state, receipt });
+    const next = await stepService(service, { ...request, state, receipt, refused });
     steps.push(next);
     if (next.error || TERMINAL.has(next.effect.kind) || !queue.length) break;
     state = next.state ?? null;
@@ -257,6 +269,9 @@ export async function runService(service, { receipts = [], ...request }) {
     receipt = queue.shift();
     const problems = receiptProblems(next.effect, receipt, service.contract, previous);
     if (problems.length) throw new Error(`第 ${index + 1} 步 ${next.effect.operation ?? next.effect.kind} 的夹具回执与平台不符：${problems.join("；")}`);
+    const submitted = next.effect.items ?? [];
+    refused = [...refused, ...submitted.filter((_, i) => receipt?.items?.[i]?.refused)
+      .map(({ key, units }) => ({ operation: next.effect.operation, key, units }))];
   }
   return { steps, last: steps.at(-1) };
 }

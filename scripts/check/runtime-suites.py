@@ -33,6 +33,7 @@ SCRIPTS = {
     'saga-targets': ('commit', ['runtime_saga_targets.py'], False),
     'saga-manual': ('commit', ['runtime_saga_manual.py'], False),
     'saga-contract': ('commit', ['runtime_saga_contract.py'], False),
+    'saga-payment': ('commit', ['runtime_saga_payment.py'], False),
     'execution': ('commit', ['runtime_execution.py'], False),
     'failures': ('commit', ['runtime_failures.py'], False),
     'continuity': ('commit', ['runtime_continuity.py'], False),
