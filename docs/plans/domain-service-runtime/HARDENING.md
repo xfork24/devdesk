@@ -201,7 +201,15 @@ M0 至 M2 是正式验收的前置条件。每项先写能复现问题的测试�
   - `hundredfold`：请求记录由 347 条用 SQL 增长到 35047 条，`service.health` 中位数由 6.4 到 6.0 毫秒，受理到领取的中位数由 11 到 10 毫秒。修改前的程序在增长后 `service.health` 超时并返回 503。`runtime_events` 没有随之增长，领取与健康查询不读它。
   - `counted`：`bytes` 配额在对象回收后释放，`--role migrate --check` 能发现错误的计数。
   - [runtime_races.py](../../../tests/entrypoints/runtime_races.py) 在随机强杀后用全部记录重算计数，结果一致。
-- [ ] M3.5　**数据保留与压缩。** 事件表每步存一份完整检查点，变更日志再存一份。换代又要求事件从游标 1 连续，无法直接删除。方案为签名压缩检查点、按时间分区、增量检查点，心跳不进变更日志，对象按引用回收。*验收：压缩后仍能换代、回放和审计，已归档请求可读回，未决操作的证据不被清理。*
+- [x] M3.5　**数据保留与压缩。** 事件表每步存一份完整检查点，变更日志再存一份。换代又要求事件从游标 1 连续，无法直接删除。方案为签名压缩检查点、按时间分区、增量检查点，心跳不进变更日志，对象按引用回收。*验收：压缩后仍能换代、回放和审计，已归档请求可读回，未决操作的证据不被清理。*
+
+  已完成 `61ab08f91`，规则见[保留与清理](../../runtime/storage-and-recovery.md#保留与清理)，由 [runtime_retention.py](../../../tests/entrypoints/runtime_retention.py)、[runtime_retention_ledger.py](../../../tests/entrypoints/runtime_retention_ledger.py) 与 [runtime_migration.py](../../../tests/entrypoints/runtime_migration.py) 的 `bounded` 验证：
+  - 每单 10 步，6 批各 60 单，每单在库中留下的行：默认布局由 36.7 KB 降到 2.6 KB，v2 布局由 102 KB 降到 4.5 KB。各批数值相同，剩下的是归档条目和文件登记，不含事件。清理之后增量是常数，不是零。
+  - 检查点存为差异，变更日志不再复制事件，也不记心跳与续租。没有声明策略时不删除任何内容。
+  - 清理后换代、审计和读回归档在两种布局下通过。在清理的 8 个位置强杀 Control，历史始终完整，下一轮接着完成。
+  - 未结清的操作、争议、Agent 未了结的写入和待投递的任务让请求保持完整，`service.health` 给出原因。已清理的交易仍可退款，超额仍被拒绝。
+  - 没有按时间分区：请求可以任意久不结束，按时间整段删除会带走未结请求的事件。改为每个请求一个短事务。
+  - 未验证：4 小时连续运行（AH-18）、百万级请求下的清理速度。
 - [x] M3.6　**拆分发布登记。** 发布、证据、节点存在同一行 JSON 中，每次提交与每 3 秒心跳都重写整行。证据、绑定和节点各自成行，失联节点可过期或移除，不再阻塞协议升级。*验收：登记行大小不随请求数增长，AH-12 通过。*
 
   已完成 `728632298`，由 [runtime_registry.py](../../../tests/entrypoints/runtime_registry.py) 与 [runtime_migration.py](../../../tests/entrypoints/runtime_migration.py) 的 `registry` 验证：
