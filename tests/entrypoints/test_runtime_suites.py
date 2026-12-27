@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Every runtime scenario belongs to a group, so that none is silently left out of CI."""
+from pathlib import Path
+import re
+import runpy
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+SUITES = runpy.run_path(str(ROOT / 'scripts/check/runtime-suites.py'))
+
+
+class Registration(unittest.TestCase):
+    def test_every_letter_has_a_group(self):
+        source = (ROOT / 'tests/entrypoints/domain_runtime.py').read_text()
+        dispatch = re.findall(r'args\.suite (?:==|!=) "([A-Z]+)"', source)
+        for group in re.findall(r'args\.suite in \(([^)]*)\)', source):
+            dispatch += re.findall(r'"([A-Z]+)"', group)
+        known = set(SUITES['LETTERS']) | {n for n in SUITES['MANUAL'] if not n.endswith('.py')}
+        self.assertEqual(set(dispatch), known)
+        self.assertFalse(set(SUITES['LETTERS']) & set(SUITES['MANUAL']))
+
+    def test_every_script_has_a_group(self):
+        scripts = {
+            path.name for path in (ROOT / 'tests/entrypoints').glob('runtime_*.py')
+            if '__main__' in path.read_text()
+        }
+        registered = {command[0] for _, command, _ in SUITES['SCRIPTS'].values()}
+        registered |= {n for n in SUITES['MANUAL'] if n.endswith('.py')} | set(SUITES['HELPERS'])
+        self.assertEqual(scripts, registered)
+
+    def test_the_workflow_runs_both_groups(self):
+        workflow = (ROOT / '.github/workflows/runtime.yml').read_text()
+        named = set(re.findall(r'^\s+suites: (.+)$', workflow, re.M))
+        run = {name for row in named for name in row.split()}
+        expected = set(SUITES['names']('commit')) | set(SUITES['names']('nightly'))
+        self.assertEqual(run, expected)
+
+
+if __name__ == '__main__':
+    unittest.main()

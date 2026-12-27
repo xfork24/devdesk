@@ -220,7 +220,17 @@ def matrix(pool, gate, order, adapter, db, fault, recovery_only=False):
             "revision": pending.snapshot()["revision"],
         }
         pending.actor.post("requester", decision, "denied")
-        receipt = pending.actor.post("admin", decision)
+
+        # The last probe may still be saved after the blocker is visible. A client reads again.
+        def decide():
+            decision["revision"] = pending.snapshot()["revision"]
+            try:
+                return pending.actor.post("admin", decision)
+            except AssertionError as error:
+                if error.args[0][3]["error"]["data"]["code"] != "revision_conflict":
+                    raise
+
+        receipt = until(decide)
         assert pending.actor.post("admin", decision) == receipt
         assert pending.snapshot()["status"] == "blocked"
         cancel(pending)

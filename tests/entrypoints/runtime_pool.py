@@ -45,6 +45,7 @@ class Pool(ExitStack):
         self.isolated = getattr(args, "topology", "processes") == "machines"
         self.fresh = True
         self.host = args.host.resolve()
+        self.sdk = ROOT / "sdk/domain"
         self.tokens = {
             role: secrets.token_hex(24)
             for role in (
@@ -108,7 +109,7 @@ class Pool(ExitStack):
                 env={
                     **os.environ,
                     "DEVDESK_CLUSTER_CONFIG": str(conf),
-                    "DEVDESK_SDK": str(ROOT / "sdk/domain"),
+                    "DEVDESK_SDK": str(self.sdk),
                 },
                 stderr=subprocess.STDOUT,
                 stdout=log,

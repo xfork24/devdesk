@@ -1,0 +1,2 @@
+# The storage suites read the ledger with their own client.
+psycopg[binary]==3.3.11
