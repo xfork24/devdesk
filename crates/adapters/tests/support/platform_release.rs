@@ -511,9 +511,35 @@ fn verify_release_cycle(mut t: Trial) {
         let state = row.get("restore").unwrap_or(&row);
         let intent = &state["data"]["release"]["intent"];
         assert_eq!(intent["action"], action);
+        let executor = InvocationContext::project_principal(
+            "release-worker".into(),
+            ProjectGrant {
+                project_id: t.project.clone(),
+                role: ProjectRole::ReleaseExecutor,
+                version: 1,
+            },
+        )
+        .unwrap();
         if restore {
             assert_eq!(t.queue(), json!([]));
+            assert!(
+                t.engine
+                    .execute_in_context(METHOD, t.command("claim", Value::Null), &executor)
+                    .is_err()
+            );
         } else {
+            let limited =
+                t.query(json!({"project_id":t.project,"view":"release_work","id":t.request}));
+            assert_eq!(limited["revision"], row["revision"]);
+            assert_eq!(limited["data"]["release"]["intent"], *intent);
+            assert!(limited["data"]["independent_review"].is_null());
+            let cases = &limited["data"]["policy"]["verification_cases"];
+            assert_eq!(cases.as_array().unwrap().len(), 1);
+            assert!(cases[0]["checks"].is_null());
+            assert_eq!(
+                cases[0]["inputs"],
+                row["data"]["policy"]["verification_cases"][0]["inputs"]
+            );
             assert_eq!(
                 t.queue(),
                 json!([{"id":t.request,"revision":row["revision"],
@@ -529,7 +555,13 @@ fn verify_release_cycle(mut t: Trial) {
             fact["history_digest"] = json!(configuration_hash(&row["data"]));
             assert_eq!(fact["history_digest"], state["data"]["history_digest"]);
         }
-        t.send("claim", Value::Null).unwrap();
+        if restore {
+            t.send("claim", Value::Null).unwrap();
+        } else {
+            t.engine
+                .execute_in_context(METHOD, t.command("claim", Value::Null), &executor)
+                .unwrap();
+        }
         let mut wrong = fact.clone();
         wrong["subject"] = json!(configuration_hash(&6));
         assert!(t.send("observed", wrong).is_err());

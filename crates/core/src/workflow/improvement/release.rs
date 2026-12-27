@@ -407,6 +407,63 @@ impl Engine {
         Ok(json!({"items":items,"next_after":page.next_after}))
     }
 
+    // An unattended executor sees only the current operation. Assertions,
+    // reviewer records, unrelated requests and rollback history stay in Host.
+    pub(super) fn release_work(&self, project: &str, id: &str) -> Result<Value> {
+        let row = one(self.store.as_ref(), "governance", id)?;
+        let request = restored(self, &row)?;
+        let data = &request.data;
+        let policy = &data["policy"];
+        let release = &data["release"];
+        let intent = &release["intent"];
+        require(
+            request.scope == Scope::project(project)
+                && request.r#type == REQUEST
+                && data["status"] == "awaiting_release"
+                && policy["require_human_decision"] == true
+                && policy["platform"]["release"].is_object()
+                && intent.is_object(),
+            "没有已授权的待执行发布操作",
+        )?;
+        let mut work = json!({"status":"awaiting_release","policy":{"require_human_decision":true,
+            "delegation":{"project_id":project},"platform":{"release":policy["platform"]["release"]}},
+            "release":{"intent":intent,"origin_digest":release["origin_digest"],"candidate":release["candidate"]}});
+        match text(intent, "action")?.as_str() {
+            "assess" => work["origin"] = data["origin"].clone(),
+            "build" => {
+                work["release"]["delivery_digest"] = release["delivery_digest"].clone();
+                let result = &data["delivery_receipt"]["result"];
+                work["delivery_receipt"] = json!({"result":{"revision":result["revision"],
+                    "pull_request":result["pull_request"],"sync":result["sync"],"synchronized":result["synchronized"]}});
+            }
+            "verify" => {
+                work["policy"]["evaluation"] =
+                    json!({"repetitions":policy["evaluation"]["repetitions"]});
+                work["policy"]["verification_cases"] = json!(
+                    policy["verification_cases"]
+                        .as_array()
+                        .ok_or_else(|| err("storage", "发布委托缺少用例"))?
+                        .iter()
+                        .map(|case| json!({"key":case["key"],"inputs":case["inputs"]}))
+                        .collect::<Vec<_>>()
+                );
+            }
+            "adopt" | "rerun" => {
+                work["origin"] = data["origin"].clone();
+                work["policy"]["verification_cases"] =
+                    json!([{"inputs":policy["verification_cases"][0]["inputs"]}]);
+                let a = &data["adoption_decision"];
+                let p = &data["adoption_preview"];
+                work["adoption_decision"] = json!({"decision":a["decision"],"request_id":a["request_id"],
+                    "candidate_digest":a["candidate_digest"],"preview_digest":a["preview_digest"]});
+                work["adoption_preview"] = json!({"recipe_digest":p["recipe_digest"],"dataset_digest":p["dataset_digest"],
+                    "port":p["port"],"preview_digest":p["preview_digest"],"to_ref":p["to_ref"]});
+            }
+            _ => return Err(err("permission_denied", "操作不在发布服务授权范围内")),
+        }
+        Ok(json!({"id":id,"revision":row.revision,"data":work}))
+    }
+
     pub(crate) fn observe_platform_release(
         &self,
         c: &Command,
@@ -437,6 +494,11 @@ impl Engine {
         )?;
         let request = one(self.store.as_ref(), "governance", &proof.request_id)?;
         let rollback = proof.action == "rollback";
+        let unattended = context
+            .operator_identity()
+            .and_then(|actor| actor.grant.as_ref())
+            .is_some_and(|grant| grant.role == crate::ProjectRole::ReleaseExecutor);
+        require(!unattended || !rollback, "常驻发布服务没有恢复授权")?;
         let row = if rollback {
             let record = one(
                 self.store.as_ref(),
@@ -461,6 +523,10 @@ impl Engine {
             request
         };
         let current = restored(self, &row)?;
+        require(
+            !unattended || current.data["policy"]["require_human_decision"] == true,
+            "常驻服务只能执行绑定人工批准的委托",
+        )?;
         if c.expected_revision != Some(row.revision) || proof.revision != row.revision {
             return Err(err("revision_conflict", "发布委托已变化，请核对原操作"));
         }

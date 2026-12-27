@@ -2028,7 +2028,7 @@ fn run_method_cycle(
             assert!(configure(wrong).is_err());
         }
         settings["evaluation"]["review_workflow_ref"] = json!("@kernel");
-        settings["skill"]["evaluation_workflow_ref"] = if ask_during_trial {
+        settings["skill"]["evaluation_workflow_ref"] = if import.is_none() {
             json!("@step")
         } else {
             json!("@baseline")
@@ -2144,6 +2144,43 @@ fn run_method_cycle(
             proposer["id"].clone()
         }
     );
+    if personal && import.is_none() {
+        assert_eq!(row["adoption_preview"]["recheck_original"], true);
+        assert!(row["use_execution_id"].is_null());
+        for _ in 0..20 {
+            drive_manager(&e);
+            let data = read();
+            if data["status"] != "using" || data["recheck_receipt"].is_object() {
+                break;
+            }
+        }
+        let data = read();
+        assert_eq!(
+            data["recheck_receipt"]["passed"],
+            true,
+            "{} {} {} {}",
+            data["status"],
+            data["reason"],
+            data["recheck_receipt"]["measurement"],
+            data["verification"][0]["measurement"]
+        );
+        assert_eq!(
+            data["recheck_execution_id"],
+            data["recheck_receipt"]["run_id"]
+        );
+        assert_ne!(
+            data["recheck_execution_id"],
+            data["verification"][0]["run_id"]
+        );
+        assert_eq!(
+            data["recheck_receipt"]["selection_id"],
+            row["adoption"]["selection_id"]
+        );
+        assert_eq!(
+            data["recheck_receipt"]["agent_output"]["agent_revision_id"],
+            row["candidate_agent_ref"]
+        );
+    }
     assert_eq!(row["adoption"]["previous_selection_id"], selected["id"]);
     assert_eq!(row["evaluation_report"]["decision"], "eligible");
     for side in ["baseline_verification", "verification"] {
@@ -2154,7 +2191,11 @@ fn run_method_cycle(
             assert_eq!(sample["usage"]["unknown_usage_turns"], 0);
             assert_eq!(
                 &sample["workflow_ref"],
-                if personal { &baseline } else { &probe }
+                if personal {
+                    &grant["policy"]["skill"]["evaluation_workflow_ref"]
+                } else {
+                    &probe
+                }
             );
             assert_eq!(
                 sample["agent_output"]["agent_revision_id"],
@@ -2852,6 +2893,24 @@ fn v06_default_standard_keeps_agent_scheduling_and_updates_task_skill_in_both_ro
         })
         .unwrap();
     e.evaluate_workflows().unwrap();
+    e.evaluate_workflows().unwrap();
+    let pending = e
+        .query(
+            "query.workflow_improvement",
+            &json!({"project_id":project,"id":fixture}),
+            0,
+        )
+        .unwrap();
+    assert_eq!(
+        pending["data"]["status"], "awaiting_decision",
+        "{}",
+        pending["data"]["reason"]
+    );
+    assert_eq!(
+        pending["data"]["adoption_preview"]["recheck_original"],
+        true
+    );
+    e.execute_in_context("workflow.improvement.decide", Command{command_id:id(),target:Some(fixture.clone()),expected_revision:pending["revision"].as_u64(),payload:json!({"decision":"accept","preview_digest":pending["data"]["adoption_preview"]["preview_digest"]})},&principal).unwrap();
     e.evaluate_workflows().unwrap();
     let data = e
         .query(

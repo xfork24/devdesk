@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, verify } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -6,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
-import { grant,proof,step,servicePass,verifyListener } from '../../scripts/release/platform-release.mjs';
+import { grant,proof,step,servicePass,verifyListener,releaseClient,serviceUnit } from '../../scripts/release/platform-release.mjs';
 
 const digest=x=>createHash('sha256').update(x).digest('hex');
 
@@ -175,4 +176,60 @@ test('service will not claim a switch without the operator decision for this exa
     dataset_digest:digest('foreign'),port:f.recipe.port,to_ref:f.data.release.candidate.sha256};
   await assert.rejects(f.serve(),/approval mismatch/);
   assert.equal(f.events.length,0);
+});
+
+test('service authenticates once, rejects broad sessions and rediscovers after a lost claim',async()=>{
+  const r={project_id:'one',domain_epoch:7,port:8123};
+  let sessions=0,commands=0;
+  const identity={operator:true,grant:{role:'release_executor',project_id:'one'},domain_epoch:7,
+    actions:['query.workflow_improvement','workflow.improvement.release']};
+  const connect=releaseClient(r,'private',true,async (url,options)=>{
+    const path=new URL(url).pathname;
+    if(path==='/session'){
+      sessions++;
+      assert.equal(options.headers.cookie,undefined);
+      return new Response(null,{headers:{'set-cookie':'session='+sessions+'; HttpOnly'}});
+    }
+    assert.equal(options.headers.cookie,'session='+sessions);
+    if(path==='/session/audit')return Response.json(identity);
+    assert.equal(path,'/rpc');
+    const {id,method,params}=JSON.parse(options.body);
+    if(method==='workflow.improvement.release'){
+      commands++;
+      return new Response(null,{status:401});
+    }
+    return Response.json({id,result:params.view});
+  });
+  await assert.rejects(connect(r).queue(),/dedicated/);
+  identity.operator=false;
+  identity.grant.project_id='other';
+  await assert.rejects(connect(r).queue(),/dedicated/);
+  identity.grant.project_id='one';
+  assert.equal(await connect(r).queue(),'release_queue');
+  assert.equal(await connect(r,'one').query(),'release_work');
+  assert.equal(sessions,3);
+  await assert.rejects(connect(r,'one').submit({}),/refused/);
+  assert.equal(await connect(r).queue(),'release_queue');
+  assert.equal(sessions,4);
+  assert.equal(commands,1);
+});
+
+test('service definitions pin the dataset and arguments, without shell interpolation or inline tokens',()=>{
+  const identity=digest('dataset');
+  const args=['/opt/bin/node','/opt/DevDesk & <tools>/release.mjs','managed','/tmp/"%u$KEY','/opt/private/key','/tmp/outbox','/opt/private/token',digest('recipe'),'pubkey'];
+  const mac=serviceUnit('darwin',identity,args);
+  assert.equal(mac.file,'devdesk.release.'+identity+'.plist');
+  assert.ok(mac.body.includes('DevDesk &amp; &lt;tools&gt;'));
+  if(process.platform==='darwin'){
+    const plist=JSON.parse(execFileSync('/usr/bin/plutil',['-convert','json','-o','-','-'],{input:mac.body}));
+    assert.deepEqual(plist.ProgramArguments,args);
+    assert.equal(plist.KeepAlive,true);
+  }
+  const linux=serviceUnit('linux',identity,args);
+  assert.ok(linux.body.includes('ExecStart=:"/opt/bin/node"'));
+  assert.ok(linux.body.includes('"/tmp/\\"%%u$KEY"'));
+  assert.ok(!linux.body.includes('Environment='));
+  assert.throws(()=>serviceUnit('linux',identity,[...args,'\nExecStart=bad']),/Invalid/);
+  assert.throws(()=>serviceUnit('darwin','../foreign',args),/Invalid/);
+  assert.throws(()=>serviceUnit('unknown',identity,args),/Unsupported/);
 });

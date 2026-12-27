@@ -455,7 +455,10 @@ impl ImprovementLaunch {
         }
         if !matches!(
             self.run,
-            ImprovementRun::Baseline | ImprovementRun::Verification | ImprovementRun::Review
+            ImprovementRun::Baseline
+                | ImprovementRun::Verification
+                | ImprovementRun::Recheck
+                | ImprovementRun::Review
         ) {
             return Ok(());
         }
@@ -751,6 +754,16 @@ impl Engine {
                     "接收项目配置已改变，请重新核对后授权",
                 ));
             }
+            if policy.skill.as_ref().is_some_and(|s| {
+                matches!(
+                    s.evaluation_workflow_ref.as_deref(),
+                    Some("@package" | "@step")
+                )
+            }) {
+                policy.require_human_decision = true;
+                policy.delegation.as_mut().expect("operator grant")["recheck_original"] =
+                    json!(true);
+            }
             policy.selection_ref = Some(current.id.clone());
             let mut effective =
                 adoption::effective(&snapshot.state, current, &policy.baseline_ref)?;
@@ -969,6 +982,9 @@ impl Engine {
             Some("sources" | "source" | "decisions")
         ) {
             return self.source_view(&project, params);
+        }
+        if params["view"] == "release_work" {
+            return self.release_work(&project, &text(params, "id")?);
         }
         if params["view"] == "release_queue" {
             return self.release_queue(&project, params["after"].as_str());

@@ -59,6 +59,8 @@ pub struct ImprovementRequestData {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review_execution_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recheck_execution_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub use_execution_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delivery_execution_id: Option<String>,
@@ -83,6 +85,7 @@ impl ImprovementRequestData {
             ImprovementRun::Baseline => &self.baseline_execution_id,
             ImprovementRun::Verification => &self.verification_execution_id,
             ImprovementRun::Review => &self.review_execution_id,
+            ImprovementRun::Recheck => &self.recheck_execution_id,
             ImprovementRun::Use => &self.use_execution_id,
             ImprovementRun::Feedback => &self.feedback_execution_id,
         }
@@ -204,6 +207,7 @@ mod tests {
             ImprovementRun::Baseline,
             ImprovementRun::Verification,
             ImprovementRun::Review,
+            ImprovementRun::Recheck,
             ImprovementRun::Use,
             ImprovementRun::Feedback,
         ] {

@@ -82,7 +82,7 @@ pub(crate) const TURNS: &str = r#"
         ), request_runs AS MATERIALIZED (
             SELECT req.id,field.value AS root FROM requests req,json_each(req.data) field
                 WHERE field.key IN ('delivery_execution_id','verification_execution_id','baseline_execution_id',
-                                    'use_execution_id','feedback_execution_id','review_execution_id')
+                                    'use_execution_id','recheck_execution_id','feedback_execution_id','review_execution_id')
             UNION ALL SELECT id,json_extract(data,'$.last_feedback.run_id') FROM requests
             UNION ALL SELECT id,json_extract(data,'$.use_receipt.run_id') FROM requests
             UNION ALL SELECT id,json_extract(data,'$.proposal_execution_id') FROM rounds

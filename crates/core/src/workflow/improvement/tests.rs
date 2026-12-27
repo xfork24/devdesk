@@ -76,6 +76,24 @@ fn t01_same_event_can_target_distinct_frozen_assets_without_cross_asset_ties() {
     assert_eq!(both.len(), 2);
     assert_ne!(both[0].detail["asset_key"], both[1].detail["asset_key"]);
     assert!(both.iter().all(|g| g.selected.is_some()));
+    let mut enrolled = policies.to_vec();
+    let mut routing = policies[0].clone();
+    routing.1.policy_id = receiver::RECEIVER.into();
+    routing.1.matching =
+        serde_json::from_value(json!({"sources":["finding"],"auto_route":true})).unwrap();
+    enrolled.push(routing);
+    let blocked = groups(&enrolled, &trigger(ExecutionFailureKind::Business));
+    assert_eq!(blocked.len(), 2);
+    assert!(
+        blocked
+            .iter()
+            .all(|g| g.selected.is_none() && g.detail["conflict"] == "multiple_repair_assets")
+    );
+    assert!(
+        groups(&enrolled, &trigger(ExecutionFailureKind::Technical))[0]
+            .selected
+            .is_some()
+    );
     assert_eq!(
         groups(&policies, &trigger(ExecutionFailureKind::Technical)).len(),
         1
@@ -474,4 +492,60 @@ fn only_live_deliveries_follow_a_continuous_unchanged_grant() {
         *revoked.pointer_mut(ptr).unwrap() = changed;
         assert_eq!(check(&request, &revoked), 2, "{ptr}");
     }
+}
+
+#[test]
+fn recheck_requires_an_independent_execution_of_the_same_case_within_the_remaining_budget() {
+    let plan = EvaluationPlan {
+        reviewer_ref: "separate".into(),
+        review_workflow_ref: "review".into(),
+        repetitions: 3,
+        max_elapsed_ms: 100,
+        max_tokens: 100,
+        cost_limit: None,
+    };
+    let mut facts = json!({"adoption":{"recheck_original":true,"skill_ref":"skill:2"},
+        "verification":[{"measurement":{"run_id":"before","case":"original","task_digest":"case","inputs_digest":"inputs","environment_digest":"env","subject":"skill:2"}}],
+        "evaluation_report":{"tokens":95,"elapsed_ms":95},"recheck_execution_id":"after"});
+    let mut receipt = json!({"measurement":facts["verification"][0]["measurement"]});
+    for (field, value) in [
+        ("run_id", json!("after")),
+        ("tokens", json!(5)),
+        ("elapsed_ms", json!(5)),
+        ("interventions", json!(0)),
+        ("passed", json!(true)),
+    ] {
+        receipt["measurement"][field] = value;
+    }
+    assert!(recheck_pending(&facts));
+    assert!(recheck_matches(&facts, &receipt, &plan));
+    for (field, value) in [
+        ("run_id", json!("before")),
+        ("inputs_digest", json!("different")),
+        ("subject", json!("other")),
+        ("environment_digest", json!("other")),
+        ("tokens", json!(6)),
+        ("elapsed_ms", json!(6)),
+        ("tokens", Value::Null),
+        ("passed", json!(false)),
+        ("interventions", json!(1)),
+    ] {
+        let mut changed = receipt.clone();
+        changed["measurement"][field] = value;
+        assert!(!recheck_matches(&facts, &changed, &plan), "{field}");
+    }
+    assert_eq!(
+        ImprovementStatus::Using
+            .lifecycle(&facts)
+            .observed_execution_id,
+        Some("after")
+    );
+    facts["recheck_receipt"] = json!({"passed":true});
+    assert!(!recheck_pending(&facts));
+    assert!(
+        ImprovementStatus::Using
+            .lifecycle(&facts)
+            .observed_execution_id
+            .is_none()
+    );
 }

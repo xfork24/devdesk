@@ -313,6 +313,9 @@ pub(super) fn prepare(
         "origins":{"from":catalog.origin(&from),"to":catalog.origin(&to),
             "standard":original["standard_ref"].as_str().and_then(|id|catalog.origin(id))}
     });
+    if !rollback && receipt["recheck_original"] == true {
+        preview["recheck_original"] = json!(true);
+    }
     preview["preview_digest"] = json!(configuration_hash(&preview));
     expected["source_configuration_id"] = json!(current.id);
     if expected["standard_ref"].is_string() {

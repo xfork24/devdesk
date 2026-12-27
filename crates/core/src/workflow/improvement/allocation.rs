@@ -152,9 +152,13 @@ impl Engine {
         let request = restored(self, &row)?;
         commit.witness([version(&row)])?;
         if request.data["policy"]["evaluation"].is_object()
-            && [ImprovementRun::Baseline, ImprovementRun::Verification]
-                .iter()
-                .any(|phase| request.data[phase.field()] == root.record.id)
+            && [
+                ImprovementRun::Baseline,
+                ImprovementRun::Verification,
+                ImprovementRun::Recheck,
+            ]
+            .iter()
+            .any(|phase| request.data[phase.field()] == root.record.id)
         {
             return Err(err(
                 "improvement_input_requested",

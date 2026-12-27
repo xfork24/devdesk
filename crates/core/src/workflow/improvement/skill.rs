@@ -564,9 +564,13 @@ impl Engine {
         require(
             request.r#type == REQUEST
                 && request.scope == resources.record.scope
-                && [ImprovementRun::Baseline, ImprovementRun::Verification]
-                    .iter()
-                    .any(|run| request.data[run.field()] == resources.record.id),
+                && [
+                    ImprovementRun::Baseline,
+                    ImprovementRun::Verification,
+                    ImprovementRun::Recheck,
+                ]
+                .iter()
+                .any(|run| request.data[run.field()] == resources.record.id),
             "岗位核验不属于当前授权的对照执行",
         )?;
         Ok(Some(version(&row)))
@@ -590,6 +594,8 @@ impl Engine {
             let skill = &data["policy"]["skill"];
             let adopted = &data["adoption"];
             if (!skill["evaluation_workflow_ref"].is_string() && adopted["observe_work"] != true)
+                || (adopted["recheck_original"] == true
+                    && data["recheck_receipt"]["passed"] != true)
                 || data["use_execution_id"].is_string()
                 || data["policy"]["matching"]["expires_at"]
                     .as_u64()

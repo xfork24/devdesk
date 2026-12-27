@@ -98,6 +98,42 @@ struct Iteration<'a> {
     policy: ImprovementPolicy,
 }
 
+fn recheck_pending(data: &Value) -> bool {
+    data["adoption"]["recheck_original"] == true && data["recheck_receipt"]["passed"] != true
+}
+
+fn recheck_matches(data: &Value, receipt: &Value, rule: &EvaluationPlan) -> bool {
+    let prior = &data["verification"][0]["measurement"];
+    let observed = &receipt["measurement"];
+    let totals = &data["evaluation_report"];
+    let within = |field: &str, limit: u64| {
+        totals[field]
+            .as_u64()
+            .and_then(|used| used.checked_add(observed[field].as_u64()?))
+            .is_some_and(|sum| sum <= limit)
+    };
+    observed["passed"] == true
+        && observed["interventions"] == 0
+        && observed["subject"] == data["adoption"]["skill_ref"]
+        && observed["run_id"] == data["recheck_execution_id"]
+        && observed["run_id"] != prior["run_id"]
+        && [
+            "task_digest",
+            "inputs_digest",
+            "environment_digest",
+            "subject",
+            "case",
+        ]
+        .iter()
+        .all(|field| prior[*field].is_string() && prior[*field] == observed[*field])
+        && within("tokens", rule.max_tokens)
+        && within("elapsed_ms", rule.max_elapsed_ms)
+        && rule
+            .cost_limit
+            .as_ref()
+            .is_none_or(|limit| within("cost_micros", limit.max_micros))
+}
+
 pub(super) fn project_state(data: &mut Value, state: &ImprovementRequest) {
     let fields = data.as_object_mut().expect("request facts");
     fields.extend(json!(state).as_object().expect("request header").clone());
@@ -157,10 +193,18 @@ pub(super) fn transition(
         match event {
             Event::Launch(slot) => {
                 observing.is_none()
+                    && (slot != Run::Recheck || recheck_pending(&request.data))
+                    && (slot != Run::Use || !recheck_pending(&request.data))
                     && request.data[slot.field()].is_null()
                     && data[slot.field()]
                         .as_str()
                         .is_some_and(|run| !run.is_empty())
+            }
+            Event::Rechecked => {
+                recheck_pending(&request.data)
+                    && observing.is_some()
+                    && request.data[Run::Recheck.field()] == data["recheck_receipt"]["run_id"]
+                    && data["recheck_receipt"]["passed"] == true
             }
             Event::AdoptionPrepared | Event::DecisionRequested => {
                 observing.is_none()
@@ -811,6 +855,7 @@ impl Iteration<'_> {
         let skill = self.policy.skill.as_ref();
         let count = |name: &str| self.request.data[name].as_array().map_or(0, Vec::len);
         let ordinal = count("verification") + count("baseline_verification");
+        let recheck = adopted_use && recheck_pending(&self.request.data);
         let (index, baseline) = if adopted_use {
             (0, false)
         } else if let Some(plan) = &self.policy.evaluation {
@@ -824,11 +869,12 @@ impl Iteration<'_> {
         };
         let probe = skill.and_then(|target| target.evaluation_workflow_ref.as_deref());
         let ordinary_use = adopted_use
+            && !recheck
             && (probe.is_some() || self.request.data["adoption"]["observe_work"] == true);
         let (workflow, agent): (&str, _) = if skill.is_some() {
             (
                 probe
-                    .filter(|_| !adopted_use)
+                    .filter(|_| !adopted_use || recheck)
                     .or_else(|| {
                         self.request.data["candidate_workflow_ref"]
                             .as_str()
@@ -849,7 +895,13 @@ impl Iteration<'_> {
         let Some(case) = self.policy.verification_cases.get(index) else {
             return self.evaluate_for_adoption();
         };
-        let slot = if adopted_use {
+        let slot = if recheck {
+            require(
+                probe.is_some() && self.policy.evaluation.is_some(),
+                "原例复验缺少隔离流程或评价计划",
+            )?;
+            Run::Recheck
+        } else if adopted_use {
             Run::Use
         } else if baseline {
             Run::Baseline
@@ -944,6 +996,27 @@ impl Iteration<'_> {
             if !test_evidence.is_null() {
                 receipt["test_evidence"] = test_evidence;
             }
+        }
+        if recheck {
+            let rule = self.policy.evaluation.as_ref().expect("paired recheck");
+            self.sample(&run, case, &mut receipt, ordinal, rule)?;
+            let passed = recheck_matches(&self.request.data, &receipt, rule);
+            receipt["passed"] = json!(passed);
+            receipt["selection_id"] = self.request.data["adoption"]["selection_id"].clone();
+            let mut next = self.request.data.clone();
+            next["recheck_receipt"] = receipt;
+            if passed {
+                return self.save(Event::Rechecked, next, reads);
+            }
+            next["outcome"] = json!("adopted_use_failed");
+            if self.policy.adoption_mode_is_canary() {
+                let rollback = self
+                    .engine
+                    .canary_rollback(self.project()?, &self.request.id)?;
+                let reads = reads.merge(rollback.reads.versions().iter().cloned())?;
+                return self.commit(Event::UseRolledBack, next, reads, rollback.changes);
+            }
+            return self.save(Event::Used, next, reads);
         }
         if adopted_use {
             let mut next = self.request.data.clone();
@@ -1263,6 +1336,9 @@ impl Iteration<'_> {
             next["adoption"]["impact_digest"] =
                 json!(configuration_hash(&next["structural_impact"]));
         }
+        if self.request.data["policy"]["delegation"]["recheck_original"] == true {
+            next["adoption"]["recheck_original"] = json!(true);
+        }
         next["adoption"]["verification_digest"] = json!(configuration_hash(&next["verification"]));
         next["adoption"]["approval_digest"] =
             json!(configuration_hash(&next["independent_review"]));
@@ -1478,7 +1554,10 @@ impl Iteration<'_> {
         }
         let mut payload = json!({});
         if !use_selection {
-            if matches!(slot, Run::Baseline | Run::Verification) {
+            if slot == Run::Recheck {
+                payload["work_configuration_ref"] =
+                    self.request.data["adoption"]["selection_id"].clone();
+            } else if matches!(slot, Run::Baseline | Run::Verification) {
                 payload["work_configuration_ref"] = json!(self.policy.selection_ref);
             }
             payload["workflow_ref"] = json!(workflow);
@@ -1496,9 +1575,20 @@ impl Iteration<'_> {
                 .role_ref
                 .ok_or_else(|| err("configuration_required", "反馈 Agent 缺少 Role"))?;
             if !use_selection {
-                let selected = catalog
-                    .state
-                    .configuration(self.policy.selection_ref.as_deref().unwrap_or_default())?;
+                let selected = catalog.state.configuration(if slot == Run::Recheck {
+                    self.request.data["adoption"]["selection_id"]
+                        .as_str()
+                        .ok_or_else(|| err("invalid_evidence", "复验缺少已采用的项目选择"))?
+                } else {
+                    self.policy.selection_ref.as_deref().unwrap_or_default()
+                })?;
+                if slot == Run::Recheck {
+                    require(
+                        selected.data["role_agent_bindings"][&role] == selected_agent
+                            && adoption::current(&catalog.state, project)?.id == selected.id,
+                        "复验必须使用当前采用的真实岗位",
+                    )?;
+                }
                 let mut bindings = selected.data["role_agent_bindings"]
                     .as_object()
                     .cloned()

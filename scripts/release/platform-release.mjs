@@ -3,7 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { createHash, createPrivateKey, createPublicKey, randomUUID, sign, verify } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { homedir } from 'node:os';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const need = (ok, reason) => { if (!ok) throw new Error(reason); };
 const hash = data => createHash('sha256').update(data).digest('hex');
@@ -69,35 +70,63 @@ function invoke(tool,action,input,cwd) {
   } catch { throw new Error('Release adapter did not provide a usable '+action+' receipt'); }
 }
 
-function client(r, request) {
+// One session per supervised worker. Never replay a failed POST on a reconnect.
+// The following pass must rediscover the operation and inspect its claim state.
+export function releaseClient(r, token, scoped=true, transport=fetch) {
   const origin='http://127.0.0.1:'+r.port;
-  const post=(path,value,cookie='')=>fetch(origin+path,{method:'POST',redirect:'error',
-    signal:AbortSignal.timeout(30000),headers:{'Content-Type':'application/json',cookie},body:JSON.stringify(value)});
+  let cookie='';
+  async function send(path, value) {
+    const options={redirect:'error',signal:AbortSignal.timeout(30000),headers:{}};
+    if(cookie) options.headers.cookie=cookie;
+    if(value!==undefined) {
+      options.method='POST';
+      options.headers['Content-Type']='application/json';
+      options.body=JSON.stringify(value);
+    }
+    const reply=await transport(origin+path,options);
+    if(reply.status===401 || reply.status===403)cookie='';
+    return reply;
+  }
   async function connect() {
-    const access_token=process.env.DEVDESK_ACCESS_TOKEN;
-    need(access_token,'Set the authorized Host access token');
-    const response=await post('/session',{access_token});
-    const cookie=response.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');
-    need(response.ok && cookie,'Host authentication failed');
-    return cookie;
+    if(cookie)return;
+    need(token,'Missing release credential');
+    const response=await send('/session',{access_token:token});
+    const session=response.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');
+    need(response.ok && session,'Host authentication failed');
+    await response.body?.cancel();
+    cookie=session;
+    if(!scoped)return;
+    try {
+      const audit=await send('/session/audit?own=1');
+      need(audit.ok,'Cannot verify release identity');
+      const info=await audit.json();
+      const permitted=['query.workflow_improvement','workflow.improvement.release'];
+      need(info.operator===false && info.grant?.role==='release_executor' &&
+        info.grant.project_id===r.project_id && info.domain_epoch===r.domain_epoch &&
+        Array.isArray(info.actions) && info.actions.length===2 &&
+        permitted.every(a=>info.actions.includes(a)), 'A dedicated release executor for this project and domain epoch is required');
+    }catch(error){cookie='';throw error;}
   }
   async function rpc(method,args) {
+    await connect();
     const id=randomUUID();
-    const reply=await post('/rpc',{jsonrpc:'2.0',method,id,params:{...args,project_id:r.project_id,domain_epoch:r.domain_epoch}},await connect());
+    const reply=await send('/rpc',{jsonrpc:'2.0',method,id,params:{...args,project_id:r.project_id,domain_epoch:r.domain_epoch}});
+    need(reply.ok,'Host refused '+method);
     const body=await reply.json();
-    need(reply.ok && body.id===id && !body.error,'Host refused '+method);
+    need(body.id===id && !body.error,'Host refused '+method);
     return body.result;
   }
-  return {
+  return (_,request)=>({
     queue:after=>rpc('query.workflow_improvement',{view:'release_queue',after}),
-    query:()=>rpc('query.workflow_improvement',{id:request}),
+    query:()=>rpc('query.workflow_improvement',scoped?{view:'release_work',id:request}:{id:request}),
     submit:params=>rpc('workflow.improvement.release',params),
     async capabilities(){
-      const response=await fetch(origin+'/capabilities?detail=1',{redirect:'error',signal:AbortSignal.timeout(30000),headers:{cookie:await connect()}});
+      await connect();
+      const response=await send('/capabilities?detail=1');
       need(response.ok,'Cannot read capabilities');
       return response.json();
     },
-  };
+  });
 }
 
 // One file per attempt. A started attempt without a result may only be inspected.
@@ -208,7 +237,7 @@ async function observe(r,api,row,dir,intent,reconcile,key) {
 // Perform one operation. Only a fresh claim can cause a side effect; a lost reply goes through inspection.
 export async function step(raw,key,request,journal,api,expected) {
   const r=JSON.parse(raw), assigned=grant(raw,key);
-  api??=client(r,request);
+  api??=releaseClient(r,process.env.DEVDESK_ACCESS_TOKEN,false)(r,request);
   const row=await api.query();
   need(row.id===request && row.data.policy.delegation.project_id===r.project_id,'Request mismatch');
   const authority=row.data.policy.platform.release;
@@ -283,8 +312,9 @@ export async function step(raw,key,request,journal,api,expected) {
 
 // One project and one frozen release environment per service. Process at most one
 // operation per pass. A competing instance must still win the Host's claim.
-export async function servicePass(raw,key,journal,after,connect=client){
+export async function servicePass(raw,key,journal,after,connect){
   const r=JSON.parse(raw), recipe=hash(raw);
+  connect??=releaseClient(r,process.env.DEVDESK_RELEASE_ACCESS_TOKEN);
   const page=await connect(r).queue(after);
   need(Array.isArray(page?.items),'Invalid release queue');
   const eligible=page.items.filter(item=>item.recipe_digest===recipe);
@@ -297,10 +327,84 @@ export async function servicePass(raw,key,journal,after,connect=client){
   return {action,after:page.next_after??undefined};
 }
 
-async function serve(raw,key,journal){
-  grant(raw,key);
+// Installation is a separate operator action. No path, argument, secret or
+// service name comes from a finding or a model. Never overwrite another unit.
+export function serviceUnit(platform,identity,argv){
+  need(/^[0-9a-f]{64}$/.test(identity) && argv.every(arg=>arg && !/[\x00-\x1f\x7f]/.test(arg)),'Invalid service arguments');
+  const name='devdesk.release.'+identity;
+  if(platform==='darwin'){
+    const xml=value=>value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+    return {folder:'Library/LaunchAgents',file:name+'.plist',body:
+      '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>'+
+      '<key>Label</key><string>'+name+'</string><key>ProgramArguments</key><array>'+
+      argv.map(v=>'<string>'+xml(v)+'</string>').join('')+
+      '</array><key>RunAtLoad</key><true/><key>KeepAlive</key><true/>'+
+      '<key>ThrottleInterval</key><integer>30</integer></dict></plist>\n'};
+  }
+  need(platform==='linux','Unsupported release service platform');
+  const arg=v=>'"'+v.replaceAll('\\','\\\\').replaceAll('"','\\"').replaceAll('%','%%')+'"';
+  // The colon prefix disables environment substitution in systemd ExecStart.
+  return {folder:'.config/systemd/user',file:name+'.service',body:
+    '[Unit]\nDescription=DevDesk project release worker\n[Service]\nType=simple\nUMask=0077\nExecStart=:'+
+    argv.map(arg).join(' ')+'\nRestart=always\nRestartSec=30\n[Install]\nWantedBy=default.target\n'};
+}
+
+function checkJournal(journal){
   need(isAbsolute(journal) && realpathSync(journal)===journal && statSync(journal).isDirectory() &&
     !(statSync(journal).mode & 0o077),'Use a private service journal');
+}
+function readCredential(path){
+  const info=statSync(path);
+  need(realpathSync(path)===path && info.isFile() && info.uid===process.getuid() &&
+    !(info.mode & 0o077) && info.size<=8192,'Use a private release credential');
+  const value=readFileSync(path,'utf8').trim();
+  need(value.length>0 && !/\s/.test(value),'Invalid release credential');
+  return value;
+}
+
+async function install(file,keyFile,journal,credential){
+  need(process.getuid?.()>0 && process.versions.node.split('.')[0]>=22,'Use a normal user and Node 22 or later');
+  for(const path of [file,keyFile,journal,credential]){
+    const info=statSync(path);
+    need(realpathSync(path)===path && info.uid===process.getuid() && !(info.mode & 0o077),'Use canonical private paths owned by the worker account');
+  }
+  checkJournal(journal);
+  const raw=readFileSync(file),r=JSON.parse(raw);
+  const authorized=grant(raw,privateKey(keyFile));
+  const connect=releaseClient(r,readCredential(credential));
+  const page=await connect(r).queue();
+  need(Array.isArray(page?.items),'Release queue is unavailable');
+  const argv=[process.execPath,fileURLToPath(import.meta.url),'managed',file,keyFile,journal,credential,authorized.recipe_digest,authorized.executor_key];
+  const unit=serviceUnit(process.platform,authorized.dataset_digest,argv);
+  const dir=join(homedir(),unit.folder),path=join(dir,unit.file);
+  mkdirSync(dir,{recursive:true,mode:0o700});
+  const info=statSync(dir);
+  need(realpathSync(dir)===dir && info.uid===process.getuid() && !(info.mode & 0o022),'Unsafe service directory');
+  if(existsSync(path)){
+    need(realpathSync(path)===path && readFileSync(path,'utf8')===unit.body,'Service already exists with different settings');
+  }else{
+    writeFileSync(path,unit.body,{flag:'wx',mode:0o600,flush:true});
+  }
+  const run=(cmd,args)=>execFileSync(cmd,args,{timeout:30000,stdio:'ignore'});
+  if(process.platform==='darwin'){
+    const domain='gui/'+process.getuid(),id=domain+'/'+unit.file.slice(0,-6);
+    run('/usr/bin/plutil',['-lint',path]);
+    try{run('/bin/launchctl',['print',id]);}
+    catch{run('/bin/launchctl',['bootstrap',domain,path]);}
+    run('/bin/launchctl',['print',id]);
+  }else{
+    run('/usr/bin/systemctl',['--user','daemon-reload']);
+    run('/usr/bin/systemctl',['--user','enable','--now',unit.file]);
+    run('/usr/bin/systemctl',['--user','is-active',unit.file]);
+  }
+  console.log('Registered release service',unit.file);
+}
+
+async function serve(raw,key,journal,token=process.env.DEVDESK_RELEASE_ACCESS_TOKEN){
+  grant(raw,key);
+  checkJournal(journal);
+  need(token,'Missing release credential');
+  const connect=releaseClient(JSON.parse(raw),token);
   let after,failures=0,stopping=false;
   const stop=()=>{ stopping=true; };
   process.once('SIGTERM',stop);
@@ -308,7 +412,7 @@ async function serve(raw,key,journal){
   while(!stopping){
     let delay=5000;
     try{
-      const pass=await servicePass(raw,key,journal,after);
+      const pass=await servicePass(raw,key,journal,after,connect);
       after=pass.after;
       failures=0;
       if(pass.action) console.log('Observed release operation',pass.action);
@@ -325,14 +429,19 @@ async function serve(raw,key,journal){
 
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   process.umask(0o077);
-  const [mode,file,keyFile,ref,journal]=process.argv.slice(2);
+  const [mode,file,keyFile,ref,journal,recipe,executor]=process.argv.slice(2);
   try {
     const key=privateKey(keyFile);
     if(mode==='attest')console.log(JSON.stringify({publisher_key:publicKey(key),identity:proof(file,ref,key)}));
     else if(mode==='grant')console.log(JSON.stringify(grant(readFileSync(file),key)));
     else if(mode==='step')console.log(await step(readFileSync(file),key,ref,journal));
     else if(mode==='serve')await serve(readFileSync(file),key,ref);
-    else throw new Error('Select attest, grant, serve or step');
+    else if(mode==='install')await install(file,keyFile,ref,journal);
+    else if(mode==='managed'){
+      const raw=readFileSync(file);
+      need(hash(raw)===recipe && publicKey(key)===executor,'Changed managed release grant');
+      await serve(raw,key,ref,readCredential(journal));
+    }else throw new Error('Select attest, grant, install, serve or step');
   } catch(error) {
     console.error('Release halted.',error.message.split('\n')[0].slice(0,180));
     process.exitCode=1;

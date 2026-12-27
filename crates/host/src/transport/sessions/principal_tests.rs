@@ -491,3 +491,53 @@ fn x01_assignment_terms_revocation_and_project_scope() {
     write(&path, &json!({"revision":4,"subjects":[other]}));
     assert!(sessions(&path).is_err());
 }
+
+#[test]
+fn release_executor_only_sees_its_project_release_work_and_cannot_approve() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("subjects.json");
+    let key = random_key();
+    write(
+        &path,
+        &json!({"revision":1,"subjects":[subject("publisher-worker",&key,"one","release_executor")]}),
+    );
+    let store = sessions(&path).unwrap();
+    let lease = login(&store, &key);
+    let self_access = store.self_access(&lease).unwrap();
+    assert_eq!(self_access["operator"], false);
+    let actions = self_access["actions"].as_array().unwrap();
+    assert_eq!(actions.len(), 2);
+    assert!(
+        actions.contains(&json!("query.workflow_improvement"))
+            && actions.contains(&json!("workflow.improvement.release"))
+    );
+    let admitted = |method: &str, project: &str, view: &str| {
+        store
+            .admit(
+                &lease,
+                method,
+                &json!({"project_id":project,"view":view}),
+                false,
+            )
+            .is_ok()
+    };
+    for view in ["release_queue", "release_work"] {
+        assert!(admitted("query.workflow_improvement", "one", view));
+        assert!(!admitted("query.workflow_improvement", "two", view));
+    }
+    assert!(admitted("workflow.improvement.release", "one", ""));
+    assert!(!admitted("query.workflow_improvement", "one", "policies"));
+    assert!(!admitted("query.workflow_improvement", "one", ""));
+    for method in [
+        "workflow.improvement.decide",
+        "workflow.improvement.configure",
+        "workflow.improvement.rollback",
+        "workflow.decision.resolve",
+        "query.workflow_instance",
+        "query.agent_messages",
+    ] {
+        assert!(!admitted(method, "one", "release_work"));
+    }
+    write(&path, &json!({"revision":2,"subjects":[]}));
+    assert!(!admitted("workflow.improvement.release", "one", ""));
+}

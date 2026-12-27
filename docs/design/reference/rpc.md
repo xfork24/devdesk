@@ -175,6 +175,8 @@
 
 `query.workflow_improvement` 的 `view=release_queue` 按项目分页，传 `after` 续读 `next_after`。只返回启用审批的请求正在等待的操作标识、动作、状态、修订和配方摘要。无样本、凭据或独立恢复请求。读取队列不领取动作。
 
+常驻执行器使用独立项目凭据，角色为 `release_executor`。只允许调用上述队列、`view=release_work` 加请求 ID 及签名回执命令 `workflow.improvement.release`。执行器读取自身授权和能力目录，不能发起审批、改变委托或执行独立恢复单。仅在待执行且绑定人工审批的发布请求上返回本步材料。测量只取输入与用例键，采用和复跑只取原例，不下发预期断言或留出答案。后台服务认证、安装和恢复条件见[执行器说明](../../../scripts/release/platform-release.md)。
+
 授权执行器读取 `query.workflow_improvement` 中的 `data.release.intent`，用项目操作员身份向 `workflow.improvement.release` 提交 `project_id`、`command_id`、`target` 请求 ID 和 `expected_revision`。载荷包含 JSON 文本 `statement` 和 Base64 签名 `signature`。签名消息为 UTF-8 的 `devdesk-release-v1`、换行符和未经改写的原文。原文包括 `project_id`、`request_id`、`operation_id`、`action`、`revision`、`recipe_digest`、`status` 和 `observation`。操作之前提交 `claim`，以新版本提交 `observed`。结果不明时转为 `unknown`，仅接受同一操作核对后的 `reconciled`。提交 `claim` 或 `unknown` 时观测值必须为 null。
 
 请求在 `awaiting_release` 等待，期间不能封包。已有能力可解决的请求保留原因并停止。确有平台缺口时由原提案 Agent 登记工作。交付、签名制品、配对测量、独立评审、采用、原例复跑和签收分别保留在 `delivery_receipt`、`release.candidate`、`evaluation_report`、`independent_review`、`release.adoption`、`use_receipt` 和 `feedback_output`。签收时产生独立的 `restore`，仅交付已封包且历史摘要一致时可用该记录自己的修订和意图发起切回，原请求保持不变。切回回执见 `restore.data.rollback`。
@@ -188,6 +190,10 @@
 Skill 策略可用 `skill.agent_ref` 指定与提案者同角色的项目日常 Agent。候选从该岗位派生，只改指定 Skill 的正文，保持模型、Harness、工具、规范和权限。流程明确要求该 Skill 时，同次采用或回退一并更新岗位引用和 Standard 的调用关系。含外部交付或子流程时，用 `skill.evaluation_workflow_ref` 选择独立配对验收流程，保留同一岗位的任务、输入、产物与权限，排除交付操作。无工作区写入的岗位可省略整组 `failure_evidence_step` 和 `failure_evidence_port`，每例须核对该岗位的确切产物。独立流程完成配对并采用后，请求等待下一项正常工作接纳，再按冻结版本和实际接纳决定记录使用回执。
 
 岗位策略的 `skill.evaluation_workflow_ref` 可指定 `@step` 或 `@package`。保存委托时解析成不可变的确切修订。前者仅用于个人方法，要求可完整提升为有类型端口的输入、常量、显式只读权限、无工作区或工具依赖，不能删去条件、完成规则或审批。后者在相同命名空间的当前全局工作流中核对岗位步骤、输入、权限、产物和独立验证器。无匹配或不唯一时拒绝。个人方法在原包的隔离模板上保留岗位要求的 Skill。 `view=coverage` 提供可用的单步隔离和包内验证提示，提示不构成授权。
+
+新登记的 `@step` 或 `@package` 在预演中以 `recheck_original=true` 要求逐次审批。批准后请求在 `using` 内先安排 `recheck_execution_id`。复验用采用后的项目选择和新 Agent，仍在原隔离流程中执行。Host 记录 `recheck_receipt`，核对候选、封存原例、环境、干预和累计预算。通过后才接受新业务的 `use_execution_id`。失败保留已采用与复验失败两项事实，灰度模式按原授权退回。旧委托和单纯指定流程修订不追加复验消费。
+
+启用本地自动立项后，一次失败若命中多个独立修复资产，匹配视图标记 `multiple_repair_assets`，仅记录证据和冲突，禁止并行启动或经手工转交绕开。只读诊断可以并行。未启用时保留原有按资产分别匹配的约定。
 
 工程岗位配对时，验收流程用工具 `engineering-tool-trial-snapshot:1` 的 `trial_owner_id` 指定本项目已注册的任务。每次运行从该任务创建时的提交分叉，保留工作区版本和调用来源，拒绝正式工作副本。测试检查点只允许新增或修改 `tests/.devdesk/<任务 ID>/` 下配方声明的普通文件。业务代码、环境、镜像或运行器改变时不按同一条件比较。独立测试结束后按原清理授权回收干净的试验副本，提交和回执继续可查。中断、存在未封存改动或缺少清理证明时保留现场核对。
 
