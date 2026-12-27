@@ -25,6 +25,7 @@
 //! | 80 | the groups with a declared limit | claim, acceptance, reservations |
 //! | 90 | the release registry | acceptance and end of managed requests, node report |
 //! | 100 | the event cursor, from the last statement to the commit | everybody who writes an event |
+//! | 110 | the counters of the scope, by a trigger during the commit | who reserves or releases a file, or takes over a lost lease |
 //!
 //! A record without a rank is either constant, written alone, or belongs to a request and is read
 //! only by those who hold that request. A transaction never holds two requests: it only looks at

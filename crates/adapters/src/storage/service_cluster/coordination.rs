@@ -72,22 +72,25 @@ impl Tx<'_> {
                 .get(0);
             return n.try_into().map_err(|_| "invalid_meter".into());
         }
-        let expr = match meter {
-            "queue" => {
-                "count(*) FILTER (WHERE kind='request' AND body->>'status' NOT IN ('completed','cancelled','failed'))"
-            }
-            "bytes" => {
-                "coalesce(sum((body->>'size')::bigint) FILTER (WHERE kind='object' AND body->>'state' IN ('pinned','reserved')),0)"
-            }
-            "micros" => {
-                "coalesce(sum(CASE WHEN kind='agent_budget' THEN (body->>'charged')::bigint WHEN kind='meta' AND key='ocr.quota' THEN (body->>'reserved_micros')::bigint ELSE 0 END),0)"
-            }
+        const MEMBERS: &str =
+            "(SELECT scope FROM runtime_record WHERE kind='quota_membership' AND key=$1)";
+        let sql = match meter {
+            "queue" => format!(
+                "SELECT count(*) FROM runtime_record WHERE scope IN {MEMBERS} AND kind='request'
+                 AND body->>'status' NOT IN ('cancelled','completed','failed')"
+            ),
+            "bytes" => format!(
+                "SELECT coalesce(sum(bytes),0)::bigint FROM runtime_tally WHERE scope IN {MEMBERS}"
+            ),
+            // One account for each role, and one for recognition.
+            "micros" => format!(
+                "SELECT ((SELECT coalesce(sum((body->>'charged')::bigint),0) FROM runtime_record
+                   WHERE scope IN {MEMBERS} AND kind='agent_budget')
+                 +(SELECT coalesce(sum((body->>'reserved_micros')::bigint),0) FROM runtime_record
+                   WHERE scope IN {MEMBERS} AND kind='meta' AND key='ocr.quota'))::bigint"
+            ),
             _ => return Err("invalid_meter".into()),
         };
-        let sql = format!(
-            "SELECT ({expr})::bigint FROM runtime_record WHERE scope IN
-              (SELECT scope FROM runtime_record WHERE kind='quota_membership' AND key=$1)"
-        );
         let n: i64 = self.db.query_one(&sql, &[&key]).map_err(error)?.get(0);
         n.try_into().map_err(|_| "invalid_meter".into())
     }
@@ -98,6 +101,7 @@ impl Tx<'_> {
             .db
             .query(
                 "SELECT body FROM runtime_record WHERE scope=$1 AND kind='request'
+                 AND body->>'status' NOT IN ('cancelled','completed','failed')
                  AND (body->>'status'='blocked' OR (body->>'status'='cancelling'
                   AND (body#>>'{saga_next,op}' IN ('review','approve') OR body#>>'{saga_next,escalated}'='true'
                    OR (body->>'has_transactions'='true' AND NOT body?'saga_order'))))
@@ -129,8 +133,9 @@ impl Tx<'_> {
            AND (body->>'until')::bigint>$2 AND coalesce((body->>'progress_deadline')::bigint,(body->>'progress_at')::bigint+$3::bigint)<=$2),
            'approval_overdue',count(*) FILTER (WHERE body->>'status'='waiting_interaction' AND (body->>'wait_warning_at')::bigint<=$2),
            'model_overdue',count(*) FILTER (WHERE body->>'status'='waiting_agent' AND (body->>'wait_warning_at')::bigint<=$2),
-           'lease_losses',coalesce(sum((body->>'lease_losses_total')::bigint),0),
-           'disputed',count(*) FILTER (WHERE body?'posting_conflict' OR body->>'tx_discrepancy'='true'),
+           'lease_losses',(SELECT coalesce(sum(lease_losses),0) FROM runtime_tally WHERE scope=$1),
+           'disputed',(SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind='request'
+             AND (body?'posting_conflict' OR body->>'tx_discrepancy'='true')),
            'retrying',count(*) FILTER (WHERE body->>'status'='queued' AND
              greatest((body->>'deferrals')::bigint,(body->>'step_errors')::bigint)>2),
            'compensation_failed',count(*) FILTER (WHERE body->>'status'='cancelling' AND body#>>'{saga_next,op}'='review'),
@@ -142,7 +147,8 @@ impl Tx<'_> {
            'oldest_transaction_ms',coalesce(max($2-(body->>'progress_at')::bigint)
              FILTER (WHERE body->>'status' IN ('cancelling','blocked') AND body->>'has_transactions'='true'),0),
            'compensating',count(*) FILTER (WHERE body->>'status'='cancelling'))
-            FROM runtime_record WHERE scope=$1 AND kind='request'",
+            FROM runtime_record WHERE scope=$1 AND kind='request'
+            AND body->>'status' NOT IN ('cancelled','completed','failed')",
           &[&self.scope,&(self.now as i64),&threshold]).map_err(error).map(|r|r.get(0))
     }
 }
@@ -159,11 +165,11 @@ impl Tx<'_> {
             .map_err(error)?
             .map(|row| row.get(0)))
     }
-    pub fn count_records(&mut self, kind: &str) -> Outcome<i64> {
+    pub fn has_records(&mut self, kind: &str) -> Outcome<bool> {
         Ok(self
             .db
             .query_one(
-                "SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind=$2",
+                "SELECT EXISTS(SELECT 1 FROM runtime_record WHERE scope=$1 AND kind=$2)",
                 &[&self.scope, &kind],
             )
             .map_err(error)?

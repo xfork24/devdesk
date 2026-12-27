@@ -53,7 +53,7 @@
 | `durability` | 可选的严格主备校验，见[数据库换主](storage-and-recovery.md#数据库换主) |
 | `stop_drain_ms`、`stop_grace_ms` | 停机时限，默认 5000 和 30000。Control 先报告未就绪并等待前者，再用后者处理完已有请求。Runtime 用后者等待当前步骤 |
 | `stall_ms`、`agent_stall_ms`、`approval_warning_ms` | 步骤停滞、Agent 等待和审批等待的告警门槛 |
-| `limits` | 按 `tenant`、`project`、`service` 设置 `queue`、`running`、`micros`、`bytes` 上限 |
+| `limits` | 按 `tenant`、`project`、`service` 设置 `queue`、`running`、`micros`、`bytes` 上限。`bytes` 计已预留和已固定的对象，对象回收后立即释放 |
 | `connections` | 每个存储作用域同时使用的业务事务连接数，默认 8，用到时才打开。续租、健康探测和独占作用域的写入另有连接，每个进程对每个数据库还有两个连接：一个收通知，一个发通知并检查待办。各进程的总数不要超过数据库的 `max_connections` |
 
 Runtime 主配置的 `parallel_requests` 是一个进程同时执行的请求数，默认 1，由 `runtime_pool` 中的全部服务共用。包声明了 `limits.concurrency` 的服务，在一个进程内不超过该数。

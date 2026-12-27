@@ -27,7 +27,7 @@ use std::{
     sync::atomic::{AtomicBool, Ordering::Relaxed},
     time::Duration,
 };
-pub use versions::migrate;
+pub use versions::{drift, migrate};
 
 pub type Outcome<T> = Result<T, String>;
 /// Without a number from the deployment.
@@ -435,17 +435,20 @@ impl<'a> Tx<'a> {
     pub fn count(&mut self, kind: &str) -> Outcome<i64> {
         Ok(self.db.query_one("SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind=$2 AND due IS NOT NULL",&[&self.scope,&kind]).map_err(error)?.get(0))
     }
+    /// Like every query of the health report and of a claim, reads only what is still open: an
+    /// index or a counter stands between it and the history.
     pub fn health(&mut self) -> Outcome<Value> {
         self.db.query_one(
             "SELECT jsonb_build_object(
-             'queued',count(*) FILTER (WHERE kind='request' AND body->>'status'='queued'),
-             'running',count(*) FILTER (WHERE kind='request' AND body->>'status'='running'),
-             'expired',count(*) FILTER (WHERE kind='request' AND body->>'status'='running' AND (body->>'until')::bigint <= $2),
-             'blocked',count(*) FILTER (WHERE kind='request' AND body->>'status'='blocked'),
-             'pending_archive',count(*) FILTER (WHERE kind='archive' AND due IS NOT NULL),
-             'oldest_archive_ms',COALESCE($2-min(due) FILTER (WHERE kind='archive' AND due <= $2),0),
-             'gc',count(*) FILTER (WHERE kind='object.gc' AND due IS NOT NULL))
-             FROM runtime_record WHERE scope=$1 AND (due IS NOT NULL OR (kind='request' AND body->>'status'='blocked'))",
+             'queued',count(*) FILTER (WHERE due IS NOT NULL AND body->>'status'='queued'),
+             'running',count(*) FILTER (WHERE due IS NOT NULL AND body->>'status'='running'),
+             'expired',count(*) FILTER (WHERE due IS NOT NULL AND body->>'status'='running' AND (body->>'until')::bigint <= $2),
+             'blocked',count(*) FILTER (WHERE body->>'status'='blocked'),
+             'pending_archive',(SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind='archive' AND due IS NOT NULL),
+             'oldest_archive_ms',(SELECT coalesce($2-min(due),0) FROM runtime_record WHERE scope=$1 AND kind='archive' AND due <= $2),
+             'gc',(SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind='object.gc' AND due IS NOT NULL))
+             FROM runtime_record WHERE scope=$1 AND kind='request'
+             AND body->>'status' NOT IN ('cancelled','completed','failed')",
             &[&self.scope, &(self.now as i64)]
         ).map_err(error).map(|r| r.get(0))
     }

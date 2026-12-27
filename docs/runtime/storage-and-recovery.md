@@ -8,6 +8,7 @@ Control、Runtime 和 Adapter 都不在内存或本机磁盘上保存业务状�
 |---|---|
 | `runtime_authority` | 作用域的写入世代 `generation`、启停开关、事件游标和账本格式 |
 | `runtime_record` | 按类型和键保存的当前记录：请求、业务实体、发布、授权、待发任务、对象引用。`due` 是到期索引 |
+| `runtime_tally` | 每个作用域一行计数：占用的对象字节数、租约丢失总次数。由触发器在同一事务内维护 |
 | `runtime_events` | 每次提交的事件与检查点。同一请求的同一修订只能写入一次 |
 | `runtime_fact` | v2 布局下的事务账本，按类型分区 |
 | 对象存储 | 输入、中间文件、交付文件、分发的 ZIP 和归档 |
@@ -100,6 +101,7 @@ DEVDESK_CLUSTER_CONFIG=/etc/devdesk/owner.json devdesk-host --role migrate --app
 
 - 命令先取得迁移锁，同时只有一个在执行。每个版本一个事务，中断后重跑会从缺少的版本继续。
 - 没有版本表的旧库也用同一条命令接管，版本 1 和 2 的语句都可以重复执行。
+- `--check` 只读：用全部记录重算 `runtime_tally` 并比较，不一致时以 `counters_differ` 结束。恢复备份后执行一次。停写后用视图 `runtime_recount` 的值改写该表即可修正。
 - 某张表被长事务占用超过 10 秒时，以 `schema_in_use` 结束，稍后重跑即可。
 - 已有写入权的账户在每次迁移后自动补齐新表的权限。`--application` 用来加入新账户，可以重复。
 
@@ -124,4 +126,4 @@ psql -X -v ON_ERROR_STOP=1 -v scope="$SCOPE" -f sql/runtime/backfill.sql
 
 ## 备份
 
-备份必须同时包含全部 `runtime_*` 表与序列、索引和授权，以及对象存储中已固定的对象。使用物理复制或整库 `pg_dump`。恢复后的库要通过上面的摘要核对，才能用新世代开放写入。
+备份必须同时包含全部 `runtime_*` 表与序列、索引和授权，以及对象存储中已固定的对象。使用物理复制或整库 `pg_dump`。只导入数据时要先停用触发器（`pg_restore --disable-triggers`），否则 `runtime_tally` 会重复计数。恢复后的库要通过上面的摘要核对，才能用新世代开放写入。

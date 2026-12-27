@@ -13,13 +13,18 @@ from runtime_pool import stop
 from runtime_scenes import main, scene
 
 
-ALL = [1, 2, 3, 4]
+ALL = [1, 2, 3, 4, 5]
 CURRENT = ALL[-1]
 LISTED = ",".join(map(str, ALL))
 VERSIONS = "SELECT string_agg(version::text,',' ORDER BY version) FROM runtime_schema"
 TABLES = "SELECT count(*) FROM pg_class WHERE relname IN ('runtime_layout','runtime_handover')"
 # What the releases before the version table left behind: their tables without the later ones.
 OLDER = """
+DROP VIEW runtime_drift, runtime_recount;
+DROP TABLE runtime_tally;
+DROP FUNCTION runtime_count CASCADE;
+DROP FUNCTION runtime_bytes, runtime_losses;
+DROP INDEX runtime_disputed, runtime_degraded;
 DROP TABLE runtime_schema, runtime_handover, runtime_handover_renewal, runtime_handover_audit;
 ALTER INDEX runtime_writer_fence RENAME TO runtime_writer_key;
 DROP FUNCTION runtime_gate, runtime_close, runtime_clock, runtime_enter, runtime_key, runtime_take,

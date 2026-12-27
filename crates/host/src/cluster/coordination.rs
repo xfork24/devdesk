@@ -35,7 +35,7 @@ pub(super) fn initialize(t: &mut Tx, cfg: &Value, control: bool) -> Outcome<()> 
     if existing.is_null() && control {
         // Opting an existing scope into arbitration without its historical keys
         // must fail closed. An offline import supplies this attestation.
-        if !shared.is_null() && t.count_records("request")? > 0 {
+        if !shared.is_null() && t.has_records("request")? {
             checked(
                 t.get("meta", "imported_space")? == shared["space"],
                 "arbitration_backfill_required",

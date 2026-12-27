@@ -207,6 +207,7 @@ def invariants(pool, load):
            AND body->>'status'<>'completed'""",
     )
     assert int(pool.sql("SELECT deadlocks FROM pg_stat_database WHERE datname='postgres'")) == 0
+    nothing(pool, "the counters are what the records say", "SELECT * FROM runtime_drift")
     # The limit on running requests, from the order in which the events were committed. A change
     # may commit after a later one, so the clock of the check never goes back.
     running, most, clock = {}, 0, 0
