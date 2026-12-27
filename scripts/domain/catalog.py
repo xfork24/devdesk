@@ -35,6 +35,17 @@ def policy_digest(config):
         "digest",
         "revoked_digests",
     )
+    extra = (
+        "capability_snapshot",
+        "internal_services",
+        "agent_providers",
+        "require_execution_v1",
+        "strict_trust",
+        "managed_release",
+        "recovery_only",
+    )
+    if any(field in config for field in extra):
+        fields += extra
     if not isinstance(config.get("control_policy"), dict):
         raise TypeError("control policy required")
     raw = json.dumps(

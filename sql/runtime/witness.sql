@@ -13,7 +13,8 @@ FROM (
   SELECT encode(sha256(convert_to(jsonb_build_array('event',cursor,request_id,revision,event,checkpoint)::text,'UTF8')),'hex')
     FROM runtime_events WHERE scope=:'scope'
 ) facts
-HAVING EXISTS (SELECT 1 FROM runtime_authority WHERE scope=:'scope' AND NOT enabled);
+HAVING EXISTS (SELECT 1 FROM runtime_authority a WHERE scope=:'scope' AND NOT enabled
+  AND coalesce(to_jsonb(a)->>'ledger_format','1')='1');
 \if :{?runtime_rotation}
 \else
 SELECT runtime_witness FROM recovery_proof;

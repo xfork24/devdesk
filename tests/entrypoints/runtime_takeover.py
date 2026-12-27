@@ -70,12 +70,13 @@ def storage_proof(standby, cfg, scope):
     index = tool["inventory"](
         scope, ["docker", "exec", "-i", standby, "psql", "-U", "postgres"]
     )
-    assert index["objects"]
+    assert index["objects"] and index["required"]
     profile = dict(
         cfg, required_copies=1, protected_until_ms=int(time.time() * 1000) + 300000
     )
     verify = tool["verify"]
     rejection(lambda: verify(dict(profile, packages={}), scope, index))
+    rejection(lambda: verify(profile, scope, dict(index, objects={})))
     rejection(lambda: verify(dict(profile, protected_until_ms=1), scope, index))
     rejection(lambda: verify(dict(profile, required_copies=2), scope, index))
     _key, obj = next(iter(index["objects"].items()))
@@ -109,7 +110,7 @@ def cycle(home, standby, identity, config=None):
             check=True,
         )
 
-    def step(i, *, skip=None, age=0, alternate=False, bad=False):
+    def step(i, *, skip=None, age=0, alternate=False, bad=False, ttl=90000):
         role, keys = manager["STEPS"][i]
         now = int(time.time() * 1000) - age
         facts = {k: True for k in keys if k != skip}
@@ -117,7 +118,7 @@ def cycle(home, standby, identity, config=None):
             "identity": dict(identity),
             "step": i,
             "time_ms": now,
-            "valid_until": now + 90000,
+            "valid_until": now + ttl,
             "facts": facts,
             "evidence_digest": hashlib.sha256(
                 json.dumps([identity, facts]).encode()
@@ -170,7 +171,8 @@ def cycle(home, standby, identity, config=None):
     rejection(lambda: step(1, age=100000))
     rejection(lambda: step(1, age=-60000))
     rejection(lambda: step(1, bad=True))
-    step(1)
+    step(1, ttl=2000)
+    time.sleep(2.05)
     if config:
         storage = storage_proof(standby, config, identity["scope"])
     rejection(lambda: step(1, alternate=True))
@@ -178,11 +180,18 @@ def cycle(home, standby, identity, config=None):
     rejection(lambda: step(2, skip="packages"))
     rejection(lambda: step(2, skip="clock"))
     rejection(lambda: step(3))
+    rejection(lambda: step(2))
+    step(1)  # Refresh only the signature window on identical attestations.
     step(2)
     step(3)
     rejection(lambda: step(4, skip="no_unresolved"))
     step(4)
     assert db(standby, "-c", "SELECT enabled FROM runtime_authority") == "f"
+    # Even a fresh release signature over a new candidate digest is insufficient.
+    drift = "UPDATE runtime_authority SET cursor=cursor%s1 WHERE scope='%s'"
+    db(standby, "-c", drift % ("+", identity["scope"]))
+    rejection(lambda: step(5))
+    db(standby, "-c", drift % ("-", identity["scope"]))
     step(5)
     assert db(standby, "-c", "SELECT count(*) FROM runtime_handover_audit") == "5"
 

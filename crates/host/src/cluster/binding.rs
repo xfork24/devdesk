@@ -320,6 +320,7 @@ fn resumable(ledger: &Value, r: &Value, now: u64) -> Outcome<bool> {
 pub(super) fn next(r: &mut Value, ledger: &Value, now: u64) -> Outcome<()> {
     if r["status"] != "blocked"
         || r["has_transactions"] != true
+        || r["saga_blocker"].is_string()
         || !r["pending_transactions"].is_array()
     {
         return Ok(());

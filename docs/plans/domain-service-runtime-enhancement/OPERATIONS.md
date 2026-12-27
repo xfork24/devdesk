@@ -26,6 +26,10 @@ python3 scripts/domain/ops.py /etc/devdesk/ops.json --change resume --revision 1
 
 [增量导入](../../../scripts/domain/sync_evidence.py)从凭据文件读取 endpoint、token、source、policy、state、host、data 和 project。state 为私有游标目录，data 是隔离的开发数据集。按源、策略、项目与数据路径锁定游标，校验上页摘要、连续位置和导入回执后原子更新。`paused=true` 暂停，撤销 evidence_reader 的代次后不能继续取页。保持 `--role import-rsi` 离线入口。平台、流程和 Agent 分渠道复用已有候选、验证、审批、灰度、复发观察和回退路径。证据读取者不能发布。工作流链路本轮重跑 F，平台和 Agent 链路重跑 I。首次 I 缺少 jsonschema，改用已安装该依赖的测试环境复跑通过。
 
+### 副本策略升级
+
+设置 `control_policy` 时，使用 `python3 scripts/domain/catalog.py /etc/devdesk/control.json --policy-digest` 离线对照各副本。原有字段外还纳入 `capability_snapshot`、`internal_services`、`agent_providers`、`require_execution_v1`、`strict_trust`、`managed_release` 和 `recovery_only`。以上字段均缺省时保留旧摘要。已设置这些字段的旧部署先关闸，在安全阶段批准新摘要，所有副本换到兼容版本后再启用。策略不一致的旧副本不能参加接管。
+
 ## E5.8–E5.13 数据库与恢复
 
 严格部署把 `durability` 配在所有读写角色。必填 `system_id` 字符串、8 位十六进制 `timeline` 和 `standby`。当前严格模式要求一个指定同步接收者，名称仅含英数和下划线，`synchronous_standby_names` 为完全相同的名字。需要 PostgreSQL 17 的控制信息、复制状态和 WAL 位置读取权限。复制账户、证书与防火墙须确保该名称只能由指定的真实备库使用。部署方另核实故障域。托管服务不能给出等价证据时，不允许自动切流。
@@ -48,6 +52,14 @@ python3 scripts/domain/handover.py "$RECEIPT" --trust /etc/devdesk/recovery-trus
 
 数据库登录由独立恢复身份的 PostgreSQL 服务配置或本地隧道提供。前一条取在线证据，后两条用于已隔离的恢复环境。每步由对应外部角色核实现场再签发，禁止将测试密钥、测试事实或回环地址直接套用到生产。
 
+### 五阶段交接的复核规则
+
+每步验证此前各步仍有有效签名。中断导致签名窗口过期时，由原签发方重查事实，保持身份、证据和决定不变，只更新 `time_ms` 和 `valid_until` 后重签原阶段。恢复角色追加 `runtime_handover_renewal`，不重做该步。独立连续性证明自身的时效限制仍然适用。若原始事实已变，保持关闸，禁止靠续签替换原判定。
+
+第三步在同一锁内记录换代后见证。第四和第五步均重新计算并对照该值。结算证据写入恢复审计，不得在两步间改写应用数据。已在旧脚本完成第三步的切换应使用原配套版本完成交接后再升级，禁止自行补填摘要。同步复制连接的 `application_name` 必须唯一，部署方另需验证物理对端和故障域。
+
+对象检查同时核对已钉扎对象和归档、请求文件、上传及分片引用。历史无代次对象需经部署方逐一确认，在受保护恢复配置的 `legacy_objects` 数组中列出摘要，以摘要为地址逐副本下载验算。缺项、摘要错误或未获明确许可均停止恢复。
+
 ## 联合验收与复现
 
 本轮在同一台 Mac 上以隔离进程、本地 Docker PostgreSQL 17、MinIO、回环隧道及独立业务目标模拟多机。验收构建来自 `950eb3033` 之后的增强工作树，最终调试 Host SHA256 为 `4fdddd499fdd51e28948a318d428ca907f2bb915ceecd0d51ea9abd0618ba9f5`。实现和验收脚本提交为 `a8a98d0002792c57ac55d85f811e3c7f770e469f`。结果摘要如下。日志、临时数据库、业务正文及签名私钥均不提交。
@@ -67,7 +79,10 @@ python3 scripts/domain/handover.py "$RECEIPT" --trust /etc/devdesk/recovery-trus
 export E=../verification/enhancement DEVDESK_SDK="$PWD/sdk/domain"
 export CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0
 export DEVDESK_BASE_HOST="$E/base-host"
+# U 单独使用扩表前的旧版本，构建来源见原运行手册。
+export DEVDESK_V1_HOST="../verification/v2/base-host"
 cargo build --locked -p devdesk-host
+DEVDESK_BASE_HOST="$DEVDESK_V1_HOST" python3 -B tests/entrypoints/domain_runtime.py --topology machines --suite U --out "$E/rolling"
 python3 -B tests/entrypoints/runtime_takeover.py --out "$E/rotated"
 python3 -B tests/entrypoints/runtime_saga_promotion.py --layout 2 --out "$E/saga-v2"
 python3 -B tests/entrypoints/domain_runtime.py --topology machines --suite S,HA,K,H --out "$E/ops"

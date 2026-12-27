@@ -63,8 +63,8 @@ pub(super) fn initialize(t: &mut Tx, cfg: &Value, control: bool) -> Outcome<()> 
         }
     }
     if control && cfg["control_policy"].is_object() {
-        let actual = hash(&(
-            &cfg["tokens"],
+        let mut policy = json!([
+            cfg["tokens"],
             &cfg["webhook"],
             &cfg["transaction_targets"],
             &cfg["saga_targets"],
@@ -74,8 +74,23 @@ pub(super) fn initialize(t: &mut Tx, cfg: &Value, control: bool) -> Outcome<()> 
             &cfg["authorized_digests"],
             &cfg["dependencies"],
             &cfg["digest"],
-            &cfg["revoked_digests"],
-        ));
+            cfg["revoked_digests"]
+        ]);
+        // Preserve the legacy pin only if none of the new inputs are set.
+        let extra = [
+            "capability_snapshot",
+            "internal_services",
+            "agent_providers",
+            "require_execution_v1",
+            "strict_trust",
+            "managed_release",
+            "recovery_only",
+        ];
+        if extra.iter().any(|k| cfg.get(*k).is_some()) {
+            let values = policy.as_array_mut().ok_or("invalid_control_policy")?;
+            values.extend(extra.map(|k| cfg[k].clone()));
+        }
+        let actual = hash(&policy);
         let pinned = t.get("meta", "control_policy")?;
         if pinned.is_null() {
             t.put("meta", "control_policy", &json!(actual), None)?;

@@ -183,6 +183,9 @@ def delegate(stack, root, cfg, args, mode, secondary):
         },
         delegate_files={child.cfg["service"]: peer_path},
     )
+    withdrawals = root / (mode + "-withdraw.json")
+    private(withdrawals, {"version": 1})
+    parent.cfg["withdrawals_file"] = str(withdrawals)
     original = parent.start("control")
     parent.start("runtime")
     first = parent.rpc("submit", input={"title": "abort"}, request_key="stop")[
@@ -191,6 +194,15 @@ def delegate(stack, root, cfg, args, mode, secondary):
     parent.wait(first, "waiting_child")
     parent.rpc("cancel", request_id=first, command_id="stop-first")
     parent.wait(first, "cancelled")
+    revoked = parent.rpc("submit", input={"title": "withdraw"}, request_key="withdraw")[
+        "request_id"
+    ]
+    parent.wait(revoked, "waiting_child")
+    until(lambda: child.rpc("health", "admin")["active"] == 1)
+    private(withdrawals, {"version": 1, "digests": [parent.cfg["digest"]]})
+    parent.wait(revoked, "cancelled")
+    until(lambda: child.rpc("health", "admin")["active"] == 0)
+    private(withdrawals, {"version": 1})
     rid = parent.rpc("submit", input={"title": "transfer"}, request_key="forward")[
         "request_id"
     ]
@@ -326,6 +338,14 @@ def directory(stack, home, cfg, args):
         raise AssertionError("pause bypass")
     assert not ops(profile, None, "resume", 1, "start")["receipt"]["paused"]
     assert two.rpc("health", "admin")["admission"]["revision"] == 2
+    two.cfg["internal_services"] = {"undeclared": {"version": 1}}
+    try:
+        two.start("control")
+    except AssertionError as exc:
+        assert "startup failed" in str(exc)
+    else:
+        raise AssertionError("unapproved dependency policy")
+    del two.cfg["internal_services"]
     two.cfg["control_policy"]["version"] = 2
     try:
         two.start("control")

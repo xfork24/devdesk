@@ -134,8 +134,26 @@ pub(super) fn stopping(t: &mut Tx, r: &mut Value) -> Outcome<()> {
     Ok(())
 }
 fn poll(c: &Cluster) -> Outcome<bool> {
-    let Some(job) =
-        c.db.write(|t| Ok(t.ready("delegation")?.into_iter().next()))?
+    let Some(job) = c.db.write(|t| {
+        let Some(mut job) = t.ready("delegation")?.into_iter().next() else {
+            return Ok(None);
+        };
+        let mut parent = t.get("request", text(&job, "parent")?)?;
+        checked(
+            parent["delegating"] == job["key"] && job["settled"].is_null(),
+            "stale_parent",
+        )?;
+        if job["stop"] != true
+            && let Err(reason) = admission::recheck(c, &parent, t.now)
+        {
+            parent["status"] = json!("cancelling");
+            parent["error"] = json!({"code":reason});
+            c.save(t, &mut parent, "delegation.withdrawn", None)?;
+            job = t.get("delegation", text(&job, "key")?)?;
+            checked(job["stop"] == true, "missing_stop")?;
+        }
+        Ok(Some(job))
+    })?
     else {
         return Ok(false);
     };

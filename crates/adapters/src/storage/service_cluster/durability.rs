@@ -43,6 +43,7 @@ impl Guard {
             AND (SELECT system_identifier::text FROM pg_control_system())=$1
             AND left(pg_walfile_name(pg_current_wal_insert_lsn()),8)=$2
             AND current_setting('synchronous_standby_names')=$3
+            AND (SELECT count(*) FROM pg_stat_replication WHERE application_name=$3)=1
             AND (SELECT count(*) FROM pg_stat_replication WHERE application_name=$3 AND state='streaming' AND sync_state='sync' AND flush_lsn IS NOT NULL)=1",
             &[&self.system,&self.timeline,&self.standby]).map_err(error)?.get(0);
         if !ok {
@@ -75,8 +76,8 @@ impl Guard {
             self.check(db)?;
             let ok: bool = db
                 .query_one(
-                    "SELECT EXISTS (SELECT 1 FROM pg_stat_replication
-                WHERE application_name=$1 AND sync_state='sync' AND flush_lsn >= $2::text::pg_lsn)",
+                    "SELECT count(*)=1 AND count(*) FILTER (WHERE state='streaming' AND sync_state='sync' AND flush_lsn >= $2::text::pg_lsn)=1
+                FROM pg_stat_replication WHERE application_name=$1",
                     &[&self.standby, &lsn],
                 )
                 .map_err(error)?

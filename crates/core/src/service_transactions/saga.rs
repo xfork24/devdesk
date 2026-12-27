@@ -41,6 +41,12 @@ pub fn resumable(state: &Value, id: &str, now: u64) -> Result<bool> {
         }))
 }
 
+/// A consumed dispatch may only leave while its original execution authority
+/// is still current. This check never issues a permit or returns a payload.
+pub fn egress_deadline(state: &Value, a: &Authority<'_>, key: &str, attempt: u64) -> Result<u64> {
+    Ledger::read(state)?.egress_deadline(a, key, attempt)
+}
+
 pub fn decision(state: &Value, r: &Value, now: u64) -> Result<Value> {
     let ledger = Ledger::read(state)?;
     let id = r["id"]

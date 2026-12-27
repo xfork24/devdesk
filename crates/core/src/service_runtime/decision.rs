@@ -153,12 +153,14 @@ pub fn revalidate(
 ) -> Result<()> {
     let before = stamp(original, plan, e, at);
     let after = stamp(live, plan, e, at);
-    if original["id"] != live["id"]
+    if ExecutionScope::bind(original)?.check(live).is_err()
+        || original["id"] != live["id"]
         || live["id"] != plan.identity.request_id
         || before != after
         || live["status"] != "running"
         || live["step"] != plan.identity.ordinal
-        || live["until"].as_u64().is_some_and(|t| t <= at)
+        || live["progress_deadline"].as_u64().is_some_and(|t| t <= at)
+        || (live.get("until").is_some() && live["until"].as_u64().is_none_or(|t| t <= at))
         || live["deadline"].as_u64().is_some_and(|t| t <= at)
     {
         return Err(err("external_fact_stale", "返还事实已不属于当前执行权"));
@@ -219,12 +221,56 @@ pub fn checkpoint(
     let mut cp = json!({"operation":stamp(before,plan,&next["effect"],clock),"version":FORMAT,"interpreter":SEMANTICS,
         "step":after["step"],"dependencies":after["dependencies_digest"],"package":after["digest"],
         "contract":hash(&after["contract"]),"state_digest":hash(&after["state"]),"receipt_digest":hash(&after["receipt"]),
+        "frozen":frozen(after),
         "facts":hash(&(&after["receipt"],&after["interaction"],&after["round"]["id"],&after["files"])),
         "generated":{"question":after["interaction"]["interaction_id"],"round":after["round"]["id"]},
         "verdict":verdict,"kind":next["effect"]["kind"],"status":after["status"],"wake_at":after["wake_at"]});
     cp["seal"] = json!(hash(&cp));
     Ok(cp)
 }
+// Fields which may not change between a durable step and its resumption.
+// A new lease, user answers, model delivery or a child receipt may change.
+fn frozen(r: &Value) -> String {
+    hash(&(
+        &r["input"],
+        &r["files"],
+        &r["service"],
+        &r["version"],
+        &r["organization"],
+        &r["root_request_id"],
+        &r["parent_request_id"],
+        &r["interaction_mode"],
+    ))
+}
+
+fn authority(r: &Value) -> String {
+    hash(&(&r["owner"], &r["project_id"], &r["scope"], &r["release_id"]))
+}
+
+/// The release authority has approved a protocol-only migration. Validate
+/// the original checkpoint before binding it to the target. Preserve the
+/// executed step and its original stamp for replay.
+pub fn repin(r: &mut Value, target: &str, approval: &str) -> Result<()> {
+    require(
+        r["status"] == "waiting_interaction" && !target.is_empty() && !approval.is_empty(),
+        "迁移必须经过审批且处于等待状态",
+    )?;
+    restore(r)?;
+    r["release_id"] = json!(target);
+    if !r["continuation"].is_null() {
+        let binding = authority(r);
+        let cp = &mut r["continuation"];
+        let prior = cp
+            .as_object_mut()
+            .ok_or_else(invalid)?
+            .remove("seal")
+            .ok_or_else(invalid)?;
+        cp["repin"] = json!({"authority":binding,"approval":approval,"previous":prior});
+        cp["seal"] = json!(hash(&cp));
+    }
+    Ok(())
+}
+
 pub fn restore(r: &Value) -> Result<()> {
     let cp = &r["continuation"];
     if cp.is_null() && (r["step"] == 0 || capability::declaration(&r["contract"]).is_null()) {
@@ -244,6 +290,8 @@ pub fn restore(r: &Value) -> Result<()> {
         || cp["contract"] != hash(&r["contract"])
         || cp["state_digest"] != hash(&r["state"])
         || cp["operation"]["request"] != r["id"]
+        || cp.get("repin").unwrap_or(&cp["operation"])["authority"] != authority(r)
+        || cp.get("frozen").is_some_and(|v| *v != frozen(r))
         || !cp["facts"].is_string()
         || (matches!(cp["kind"].as_str(), Some("file" | "material" | "business"))
             && cp["receipt_digest"] != hash(&r["receipt"]))
@@ -327,6 +375,13 @@ mod checks {
             "epoch",
             "id",
             "status",
+            "organization",
+            "service",
+            "version",
+            "parent_request_id",
+            "root_request_id",
+            "interaction_mode",
+            "until",
             "owner",
             "revision",
             "step",
@@ -365,6 +420,31 @@ mod checks {
             |_, _, _| unreachable!(),
         )
         .unwrap();
+        for key in [
+            "input",
+            "files",
+            "owner",
+            "project_id",
+            "release_id",
+            "scope",
+            "parent_request_id",
+            "service",
+            "version",
+        ] {
+            let mut changed = r.clone();
+            changed[key] = json!("other");
+            assert_eq!(
+                restore(&changed).unwrap_err().code,
+                "incompatible_checkpoint",
+                "{key}"
+            );
+        }
+        let mut waiting = r.clone();
+        waiting["status"] = json!("waiting_interaction");
+        repin(&mut waiting, "approved", "decision-1").unwrap();
+        restore(&waiting).unwrap();
+        waiting["release_id"] = json!("unapproved");
+        assert!(repin(&mut waiting, "other", "decision-2").is_err());
         r["node"] = json!("new-node");
         r["epoch"] = json!(2);
         assert_eq!(

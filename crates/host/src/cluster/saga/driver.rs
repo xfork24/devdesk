@@ -255,7 +255,71 @@ fn take(c: &Cluster, t: &mut Tx) -> Outcome<Option<Ticket>> {
     Ok(ticket)
 }
 
-fn discharge(c: &Cluster, t: &mut Tx, request_id: &str, lease: &str) -> Outcome<Value> {
+struct Dispatch {
+    body: Value,
+    revision: Value,
+    until: u64,
+}
+
+impl Dispatch {
+    fn recheck(&self, c: &Cluster, t: &mut Tx) -> Outcome<u64> {
+        let request_id = text(&self.body, "request")?;
+        let key = text(&self.body, "key")?;
+        let r = t.get("request", request_id)?;
+        checked(
+            !terminal(&r)
+                && r["revision"] == self.revision
+                && t.now < self.until
+                && r["saga_blocker"].is_null(),
+            "stale_lease",
+        )?;
+        let rule = check(c, t, &r, key, true)?;
+        let cert = wire::verify(
+            &c.cfg["saga_targets"][&rule.target],
+            &c.cfg["saga_targets"][&rule.target],
+        )?;
+        let expires = cert["valid_until"].as_u64().ok_or("unproven_target")?.min(
+            c.cfg["adapter_identity"]["expires_at"]
+                .as_u64()
+                .unwrap_or(u64::MAX),
+        );
+        let ledger = t.get("meta", "transactions")?;
+        let reverse = r["saga_ops"][key]["reverse"].is_string();
+        let actor = tx::Authority {
+            request_id,
+            now_ms: t.now,
+            lease: "",
+            principal: if reverse {
+                "saga.reverse"
+            } else {
+                "saga.worker"
+            },
+            permission: if reverse {
+                tx::Permission::Compensator
+            } else {
+                tx::Permission::Worker
+            },
+        };
+        let until = tx::saga::egress_deadline(
+            &ledger,
+            &actor,
+            key,
+            self.body["attempt"].as_u64().ok_or("invalid_attempt")?,
+        )
+        .map_err(|e| e.code)?;
+        Ok(self.until.min(until).min(expires).min(if reverse {
+            u64::MAX
+        } else {
+            r["deadline"].as_u64().unwrap_or(u64::MAX).min(
+                c.cfg["capability_snapshot"]["expires_at"]
+                    .as_u64()
+                    .unwrap_or(u64::MAX),
+            )
+        }))
+    }
+}
+
+fn discharge(c: &Cluster, t: &mut Tx, request_id: &str, lease: &str) -> Outcome<Dispatch> {
     let job = t.get("saga_outbox", request_id)?;
     let mut r = t.get("request", request_id)?;
     checked(
@@ -291,7 +355,11 @@ fn discharge(c: &Cluster, t: &mut Tx, request_id: &str, lease: &str) -> Outcome<
         };
     queued["due"] = json!(query_at);
     t.put("saga_outbox", request_id, &queued, Some(query_at))?;
-    Ok(request(&r, key, &row, result["dispatch"].clone()))
+    Ok(Dispatch {
+        body: request(&r, key, &row, result["dispatch"].clone()),
+        revision: r["revision"].clone(),
+        until: job["until"].as_u64().ok_or("stale_lease")?.min(query_at),
+    })
 }
 
 pub(in crate::cluster) fn run(c: Arc<Cluster>) -> Outcome<()> {
@@ -311,10 +379,16 @@ pub(in crate::cluster) fn run(c: Arc<Cluster>) -> Outcome<()> {
                 Ticket::Wire(body) => body,
                 Ticket::Permit { request, lease } => {
                     barrier(&c, "permit");
-                    c.authorized(actor, |t| discharge(&c, t, &request, &lease))?
+                    let mut sent = c.authorized(actor, |t| discharge(&c, t, &request, &lease))?;
+                    barrier(&c, "dispatch");
+                    // Losing this race leaves Sent + probe intact. Never reissue the payload.
+                    let deadline = c.authorized(actor, |t| sent.recheck(&c, t))?;
+                    // The synchronous commit wait itself can outlive the lease.
+                    checked(admission::clock() < deadline, "stale_lease")?;
+                    sent.body["expires_at"] = json!(deadline);
+                    sent.body
                 }
             };
-            barrier(&c, "dispatch");
             let response = wire::exchange(&c, &body)?;
             barrier(&c, "receipt");
             c.authorized(actor, |t| {
@@ -473,9 +547,8 @@ pub(in crate::cluster) fn ingest(
     {
         stop(&mut r, &mut ledger, &code)?;
     }
-    if operator.is_some() {
-        r["saga_blocker"] = Value::Null;
-    }
+    // Supplying evidence gives an observer no authority to clear an
+    // administrative stop. A review or a new approval owns that transition.
     super::super::binding::next(&mut r, &ledger, t.now)?;
     commit(c, t, &mut r, &ledger, "saga.observed")?;
     Ok(result)

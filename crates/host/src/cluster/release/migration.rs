@@ -64,7 +64,8 @@ pub(in crate::cluster) fn apply(
     state["revision"] = json!(next);
     state["pins"][request] = json!({"release_id":target,"revision":next});
     row["manifest"] = snapshot(state, request).ok_or("missing_release")?;
-    row["release_id"] = json!(target);
+    devdesk_core::service_runtime::decision::repin(&mut row, target, &fingerprint)
+        .map_err(|e| e.code)?;
     row["release_revision"] = json!(next);
     row["migration"] =
         json!({"from":source,"to":target,"fingerprint":fingerprint,"actor":cmd["approved_by"]});

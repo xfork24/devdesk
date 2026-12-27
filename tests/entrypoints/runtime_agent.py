@@ -439,6 +439,17 @@ def exercise(pool, name):
         from runtime_agent_provider import accounting
 
         summary["costs"] = accounting(name, rid)
+        # Both cancellations retain their charge, neither can leak capacity.
+        sql = """SELECT (SELECT count(*) FROM runtime_record WHERE kind='agent_cost'
+                AND body->>'reason'='stopped_unconfirmed'
+                AND body#>>'{reservation,charge}'='4'),
+                (SELECT body->'slots' FROM runtime_record WHERE kind='agent_budget' AND key='registrar')"""
+        stopped = subprocess.check_output(
+            ["docker", "exec", name, "psql", "-U", "postgres", "-Atq", "-c", sql],
+            text=True,
+        ).strip()
+        assert stopped == "2|{}", stopped
+        summary["stopped_charges"] = 2
     (pool.out / "agent.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(
         ("Isolated OCI" if os.environ.get("DEVDESK_AGENT_OCI") else "Live")

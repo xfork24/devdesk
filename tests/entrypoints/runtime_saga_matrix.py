@@ -122,6 +122,31 @@ def matrix(pool, gate, order, adapter, db, fault, recovery_only=False):
         out["postgres_ack_lost"] = gate.seen
         print("revoke committed before egress", flush=True)
 
+        # A withdrawn approval fences the already consumed dispatch too.
+        # No cancellation or replacement query is needed to stop the old actor.
+        pool.reset()
+        revoked = order(pool)
+        revoked.approve("reserve")
+        decision = revoked.wait()
+        arm("dispatch")
+        key = revoked.approve("charge")
+        trapped("dispatch")
+        revoked.actor.command(
+            "approver",
+            "revoke",
+            key=key,
+            digest=decision["digest"],
+            until=revoked.data["deadline"],
+            cmd_id=uid(),
+        )
+        release("dispatch")
+        assert revoked.wait()["op"] == "approve"
+        assert hits(key) == [("query", 1)], hits(key)
+        cancel(revoked)
+        revoked.approve("release")
+        out["revoked_after_dispatch"] = revoked.result("cancelled")
+        print("revoked after consumption, query only", flush=True)
+
         # Every consumed permit is uncertain. The target fences a first arrival
         # delayed past its query. Cancellation blocks any new forward attempt.
         for stage in ["dispatch", "receipt"]:
@@ -150,6 +175,8 @@ def matrix(pool, gate, order, adapter, db, fault, recovery_only=False):
                     report = settle(sample)
                     assert report["postings"].count(("charge", 10000)) == 1
                 report["wire"] = hits(bank)
+                if stage == "dispatch":
+                    assert report["wire"] == [("query", 1)], report
                 out[f"{stage}-{'late' if late else 'killed'}"] = report
                 print("adapter barrier", stage, late, flush=True)
 

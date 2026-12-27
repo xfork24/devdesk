@@ -156,7 +156,9 @@ pub(super) fn validate(cfg: &Value, b: &ServiceBundle, at: u64) -> Outcome<Value
         }
     } else {
         checked(
-            target.is_null() && cfg["require_execution_v1"] != true,
+            target.is_null()
+                && cfg["require_execution_v1"] != true
+                && cfg["dependencies"].as_object().is_none_or(|d| d.is_empty()),
             "explicit_allowlist_required",
         )?;
     }

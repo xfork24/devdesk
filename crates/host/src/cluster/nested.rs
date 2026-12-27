@@ -227,13 +227,13 @@ pub(super) fn apply(c: &Cluster, t: &mut Tx, r: &mut Value, e: &Value) -> Transi
             .is_some_and(|name| c.peers.contains_key(name))
     {
         let declared = kernel::capability::declaration(&r["contract"]);
-        if !declared.is_null() {
-            checked(
-                r["parent_request_id"].is_null()
-                    && declared["external_services"][text(e, "service")?] == e["version"],
-                "delegation_denied",
-            )?;
-        }
+        checked(
+            !declared.is_null()
+                && r["parent_request_id"].is_null()
+                && e["version"].is_u64()
+                && declared["external_services"][text(e, "service")?] == e["version"],
+            "delegation_denied",
+        )?;
         return delegation::begin(c, t, r, e);
     }
     if kind == "call" && r["child"].is_null() {

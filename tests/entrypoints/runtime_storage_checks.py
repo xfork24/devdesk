@@ -173,6 +173,13 @@ def fixture(pool, name, conn, evidence):
         c.command("worker", "permit", key=k, expected_error="needs_reconciliation")
         is None
     )
+    conn.execute("DROP INDEX runtime_writer_key")
+    conn.execute("CREATE UNIQUE INDEX runtime_writer_key ON runtime_authority(scope)")
+    c.command("worker", "permit", key=k, expected_error="invalid_writer_index")
+    conn.execute("DROP INDEX runtime_writer_key")
+    conn.execute(
+        "CREATE UNIQUE INDEX runtime_writer_key ON runtime_authority(scope,generation,enabled,ledger_format)"
+    )
     assert attempt == 1
     evidence["shadow"] = {
         "interrupted": True,
@@ -384,6 +391,7 @@ def promote(name, scope, old, current, proof):
         f"watermark={db(name, '-c', 'SELECT cursor FROM runtime_authority')}",
     ]
     v1 = sql(name, scope, "witness")
+    assert not v1, "legacy witness certified layout 2"
     reject_sql(lambda: sql(name, scope, "rotate", *args, "-v", f"source_digest={v1}"))
     for bucket, statement in [
         (

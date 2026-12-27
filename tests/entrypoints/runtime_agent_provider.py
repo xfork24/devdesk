@@ -1,12 +1,14 @@
 """E1 strict role and capability provider selection for the live G scenario."""
 
 import json
+import os
 import subprocess
 import time
 
 
 def declare(manifest):
     main, verify = manifest["services"]
+    image = os.environ.get("DEVDESK_AGENT_OCI")
     verify.update(
         resources={
             "execution_v1": {"version": 1, "effects": ["interaction", "complete"]}
@@ -26,7 +28,7 @@ def declare(manifest):
         ],
         "roles": ["registrar"],
         "agents": ["test-registrar"],
-        "models": ["zai-coding-cn/glm-5.3-flash"],
+        "models": ["oci/" + image if image else "zai-coding-cn/glm-5.3-flash"],
         "tools": ["round.input", "register", "subsequent", "stale-snapshot"],
         "capabilities": ["agent/1"],
         "provider_requirements": {

@@ -311,20 +311,24 @@ impl Cluster {
             kernel::clear_wait(r);
             nested::cancel(r);
             if r["round"].is_object() {
+                // Release the execution slot but retain the charge and evidence.
+                agent_provider::account(t, r, "stopped_unconfirmed")?;
                 agent::revoke(&mut r["round"]);
             }
         }
         r["scheduled_for"] = json!(due);
         if r["progress_at"].is_null() || kind != "transaction.changed" {
             r["progress_at"] = json!(t.now);
+            if r["status"] == "running" {
+                r["progress_deadline"] = json!(t.now + coordination::stall(&self.cfg, r));
+            }
         }
-        if r["status"] == "running" {
-            r["progress_deadline"] = json!(t.now + coordination::stall(&self.cfg, r));
-        }
-        if matches!(
-            r["status"].as_str(),
-            Some("waiting_agent" | "waiting_interaction")
-        ) {
+        if kind != "transaction.changed"
+            && matches!(
+                r["status"].as_str(),
+                Some("waiting_agent" | "waiting_interaction")
+            )
+        {
             let (k, default) = if r["status"] == "waiting_agent" {
                 ("agent_stall_ms", 1800000)
             } else {

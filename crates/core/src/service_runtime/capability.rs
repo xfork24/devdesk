@@ -227,7 +227,7 @@ pub fn inventory(services: &[Value], root: &Value) -> Result<Value> {
             }) {
                 pending.push((child, path.clone()))
             } else if strict {
-                if declaration(s)["external_services"][name] != dep["version"] {
+                if path.len() != 1 || declaration(s)["external_services"][name] != dep["version"] {
                     return Err(failure(s, &path, name, "not_private_or_cross_package"));
                 }
                 permissions.insert(format!("external:{name}@{}", dep["version"]));
@@ -459,6 +459,16 @@ mod tests {
                 && fail.message.contains("private@1")
         );
         child["resources"]["execution_v1"]["effects"] = json!(["complete"]);
+        let mut escape = child.clone();
+        escape["dependencies"] = json!([{"service":"remote","version":1}]);
+        escape["resources"]["execution_v1"] =
+            json!({"version":1,"effects":["call"],"external_services":{"remote":1}});
+        assert!(
+            inventory(&[escape], &root)
+                .unwrap_err()
+                .message
+                .contains("not_private_or_cross_package")
+        );
         let manifest = inventory(&[child], &root).unwrap();
         let mut snapshot = json!({"version":1,"source":"deployment","expires_at":110,"grants":["handler:start","effects:call","dependency:private@1","handler:hidden","effects:complete"]});
         authorize(&manifest, &snapshot, 109).unwrap();

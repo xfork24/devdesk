@@ -21,7 +21,19 @@ def inventory(scope, psql):
     sql = f"""SELECT jsonb_build_object('generation',a.generation,'cursor',a.cursor,
         'objects',(SELECT coalesce(jsonb_object_agg(key,body),'{{}}') FROM runtime_record
                    WHERE scope=a.scope AND kind='object' AND body->>'state'='pinned'),
-        'packages',(SELECT coalesce(jsonb_agg(DISTINCT body->>'digest'),'[]') FROM runtime_record
+        'required',(SELECT coalesce(jsonb_agg(DISTINCT digest ORDER BY digest),'[]') FROM (
+             SELECT body->>'sha256' digest FROM runtime_record
+               WHERE scope=a.scope AND kind='archive' AND body?'sha256'
+             UNION ALL SELECT body#>>'{{reference,sha256}}' FROM runtime_record
+               WHERE scope=a.scope AND kind='upload'
+             UNION ALL SELECT f#>>'{{reference,sha256}}' FROM runtime_record r,
+               LATERAL jsonb_array_elements(CASE WHEN r.kind='request' THEN r.body->'files' END) f
+               WHERE r.scope=a.scope AND r.kind='request'
+             UNION ALL SELECT part->>'sha256' FROM runtime_record r,
+               LATERAL jsonb_array_elements(CASE WHEN r.kind='upload_session' THEN r.body->'parts' END) part
+               WHERE r.scope=a.scope AND r.kind='upload_session'
+          ) refs),
+        'packages',(SELECT coalesce(jsonb_agg(DISTINCT body->>'digest' ORDER BY body->>'digest'),'[]') FROM runtime_record
                    WHERE scope=a.scope AND kind='request' AND body->>'digest' IS NOT NULL))
         FROM runtime_authority a WHERE NOT enabled AND scope='{scope}'"""
     return json.loads(
@@ -85,7 +97,17 @@ def verify(config, scope, index):
         {s["bucket"].rstrip("/") for s in stores}
     ) != len(stores):
         raise ValueError("wrong copy count")
-    for digest, obj in index["objects"].items():
+    # Missing object rows must not silently shrink the inventory. Only an
+    # explicitly authorized legacy digest may be read at its digest address.
+    objects = dict(index["objects"])
+    for digest in index["required"]:
+        if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
+            raise ValueError("invalid reference")
+        if digest not in objects:
+            if digest not in config.get("legacy_objects", []):
+                raise ValueError("missing object generation")
+            objects[digest] = {"state": "legacy", "digest": digest, "physical": digest}
+    for digest, obj in objects.items():
         if obj["digest"] != digest or not re.fullmatch("[0-9a-f]{64}", obj["physical"]):
             raise ValueError("invalid generation")
         for store in stores:
@@ -102,6 +124,7 @@ def verify(config, scope, index):
     evidence = [
         scope,
         index,
+        sorted(set(objects) - set(index["objects"])),
         len(stores),
         sorted(packages),
         config["protected_until_ms"],

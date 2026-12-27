@@ -284,10 +284,28 @@ def upgrade(pool, name):
     assert status["ready"][target_id] == [v2_node]
     pinned = submit("still-v2", "interactive")
     question = pool.wait(pinned["request_id"], "waiting_interaction")["interaction"]
+    moved = submit("new-checkpoint", "interactive")
+    assert moved["release_id"] == target_id
+    waiting = pool.wait(moved["request_id"], "waiting_interaction")
     decision("rollback", baseline, 7)
+    # Leave this new-format checkpoint on its approved destination.
+    move = manage(
+        "migrate",
+        **{"from": target_id, "release_id": baseline},
+        request_id=moved["request_id"],
+        expected_revision=8,
+        request_revision=waiting["revision"],
+        approval=uid(),
+    )
+    assert move["release_id"] == baseline
+    moved = dict(moved, release_id=baseline)
     fresh = submit("rollback")
     assert pool.wait(fresh["request_id"], "completed")["release_id"] == baseline
-    for entry, q in [(evidence, pending["interaction"]), (pinned, question)]:
+    for entry, q in [
+        (evidence, pending["interaction"]),
+        (pinned, question),
+        (moved, waiting["interaction"]),
+    ]:
         pool.rpc(
             "respond",
             "reviewer",
@@ -311,6 +329,7 @@ def upgrade(pool, name):
         "old_binary": original,
         "new_binary": build,
         "migration": moves,
+        "one_way": move["release_id"],
         "indexes_added": 3,
         "ready": status["ready"],
         "target": finish_transfer(),

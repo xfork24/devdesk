@@ -197,6 +197,15 @@ impl Store {
                 false
             };
             let format = if shared {
+                // KEY SHARE fences generation changes only with the exact
+                // non-partial composite key. Its name alone proves nothing.
+                if !db
+                    .query_one("SELECT runtime_valid_writer()", &[])
+                    .map_err(error)?
+                    .get::<_, bool>(0)
+                {
+                    return Err("invalid_writer_index".into());
+                }
                 if let Some(p) = &mut subset {
                     p.lock(&mut db, &self.scope)?;
                 }
@@ -214,6 +223,12 @@ impl Store {
             };
             if !(1..=2).contains(&format) {
                 return Err("unknown_ledger_format".into());
+            }
+            if let Some(strict) = &self.guard {
+                // Clear the transaction's cached pg_stat snapshot after waiting for locks.
+                db.batch_execute("SELECT pg_stat_clear_snapshot()")
+                    .map_err(error)?;
+                strict.check(&mut db)?;
             }
             let now = db
                 .query_one(

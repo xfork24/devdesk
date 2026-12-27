@@ -30,7 +30,7 @@ pub(super) struct Hold {
     pub(super) owner: String,
     resource: String,
     units: u64,
-    until: u64,
+    pub(super) until: u64,
     revision: u64,
     state: Condition,
 }

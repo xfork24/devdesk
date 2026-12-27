@@ -508,6 +508,35 @@ impl Ledger {
         Ok(op.summary())
     }
 
+    pub(super) fn egress_deadline(
+        &self,
+        a: &Authority<'_>,
+        key: &str,
+        attempt: u64,
+    ) -> Result<u64> {
+        let op = self.operation(a, key)?;
+        ensure(
+            op.stage == Stage::Sent && op.attempt == attempt,
+            "stale_lease",
+        )?;
+        self.clear_to_act(a.request_id)?;
+        self.validate_sender(a, op)?;
+        let mut until = op
+            .spec
+            .expires_at
+            .min(op.spec.idempotency_until.unwrap_or(u64::MAX))
+            .min(op.approval.as_ref().map_or(0, |p| p.until));
+        if op.spec.reverse.is_none() {
+            for (id, hold) in &self.holds {
+                if hold.owner == a.request_id && !self.confirmed(id) {
+                    ensure(hold.valid(a), "hold_unavailable")?;
+                    until = until.min(hold.until);
+                }
+            }
+        }
+        Ok(until)
+    }
+
     fn validate_sender(&self, a: &Authority<'_>, op: &Operation) -> Result<()> {
         op.authorize(a)?;
         self.eligible(a, &op.spec)?;

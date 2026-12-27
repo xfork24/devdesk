@@ -8,6 +8,11 @@ CREATE TABLE IF NOT EXISTS runtime_handover (
  scope text NOT NULL, ticket text NOT NULL, prior text NOT NULL, successor text NOT NULL,
  step int NOT NULL, identity jsonb NOT NULL,
  PRIMARY KEY(scope,ticket), UNIQUE(scope,prior), UNIQUE(scope,successor));
+ALTER TABLE runtime_handover ADD COLUMN IF NOT EXISTS rotated_digest text;
+CREATE TABLE IF NOT EXISTS runtime_handover_renewal (
+ scope text NOT NULL, ticket text NOT NULL, step int NOT NULL, evidence jsonb NOT NULL,
+ recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(scope,ticket,step,recorded_at));
 CREATE TABLE IF NOT EXISTS runtime_handover_audit (
  scope text NOT NULL,ticket text NOT NULL,step int NOT NULL, evidence jsonb NOT NULL,
  recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(), PRIMARY KEY(scope,ticket,step));
@@ -37,12 +42,30 @@ BEGIN
     OR (x->>'layout')::int IS DISTINCT FROM coalesce((to_jsonb(a)->>'ledger_format')::int,1)
  THEN RAISE EXCEPTION 'wrong writer, clock or expired evidence'; END IF;
  IF expected=1 THEN
-   INSERT INTO runtime_handover VALUES (s,k,x->>'prior',x->>'successor',0,x)
+   INSERT INTO runtime_handover(scope,ticket,prior,successor,step,identity) VALUES (s,k,x->>'prior',x->>'successor',0,x)
     ON CONFLICT(scope,ticket) DO NOTHING;
  END IF;
  SELECT * INTO STRICT h FROM runtime_handover WHERE scope=s AND ticket=k FOR UPDATE;
  IF h.identity<>x THEN RAISE EXCEPTION 'conflicting transfer'; END IF;
  IF EXISTS(SELECT 1 FROM runtime_handover_audit WHERE scope=s AND ticket=k AND step=expected AND evidence=p) THEN RETURN; END IF;
+ -- A slow recovery may renew the same facts with fresh signatures, never
+ -- replace an already accepted decision or repeat its writes.
+ IF expected<=h.step AND h.step<5 AND NOT a.enabled AND EXISTS (
+    SELECT 1 FROM runtime_handover_audit WHERE scope=s AND ticket=k AND step=expected
+    AND evidence-'time_ms'-'valid_until'=p-'time_ms'-'valid_until') THEN
+   INSERT INTO runtime_handover_renewal VALUES (s,k,expected,p,clock_timestamp());
+   RETURN;
+ END IF;
+ IF EXISTS (SELECT 1 FROM generate_series(1,expected-1) prior_step
+   WHERE NOT EXISTS (SELECT 1 FROM (
+     SELECT * FROM runtime_handover_audit UNION ALL SELECT * FROM runtime_handover_renewal
+   ) ev WHERE ev.scope=s AND ev.ticket=k AND ev.step=prior_step
+     AND (ev.evidence->>'valid_until')::bigint>now_ms
+     AND (ev.evidence->>'time_ms')::bigint<=now_ms+30000))
+ THEN RAISE EXCEPTION 'missing or expired prior evidence'; END IF;
+ IF expected>=4 AND (h.rotated_digest IS NULL OR NOT EXISTS (
+    SELECT 1 FROM recovery_proof WHERE runtime_witness=h.rotated_digest))
+ THEN RAISE EXCEPTION 'post-rotation image changed'; END IF;
  IF expected<>h.step+1 OR (expected>1 AND a.enabled)
     OR a.generation<>(CASE WHEN expected<=3 THEN h.prior ELSE h.successor END)
  THEN RAISE EXCEPTION 'stale handover phase'; END IF;
@@ -77,6 +100,10 @@ BEGIN
      UPDATE runtime_record SET body=body-'tx_lease' WHERE scope=s AND kind='request' AND body?'tx_lease';
      UPDATE runtime_record SET body=body || '{"until":0,"scheduled_for":0}'::jsonb,due=0
         WHERE scope=s AND kind='request' AND body->>'status'='running';
+     -- Bind later phases to exactly the changes made under this lock.
+     SELECT runtime_witness INTO STRICT h.rotated_digest FROM recovery_proof;
+     IF h.rotated_digest IS NULL THEN RAISE EXCEPTION 'missing rotation proof'; END IF;
+     UPDATE runtime_handover SET rotated_digest=h.rotated_digest WHERE scope=s AND ticket=k;
    END IF;
  ELSIF expected=4 THEN
    -- Independent, signed reconciliation and reversal receipts are stored
@@ -87,6 +114,7 @@ BEGIN
    IF current_setting('synchronous_commit') NOT IN ('on','remote_apply')
       OR current_setting('fsync')<>'on'
       OR current_setting('synchronous_standby_names') IS DISTINCT FROM x->>'standby'
+      OR (SELECT count(*) FROM pg_stat_replication WHERE application_name=x->>'standby')<>1
       OR (SELECT count(*) FROM pg_stat_replication WHERE application_name=x->>'standby'
          AND state='streaming' AND sync_state='sync' AND flush_lsn IS NOT NULL)<>1
       OR NOT EXISTS(SELECT 1 FROM recovery_proof WHERE runtime_witness=p->>'final_digest')
