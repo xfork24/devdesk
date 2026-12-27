@@ -163,7 +163,16 @@ pub(super) fn confirmed_work(
             return false;
         }
     } else {
-        if !subject["workflow"].is_string() || run.data["workflow_ref"] != subject["workflow"] {
+        // Only the admission of a complete, package-bound delivery can
+        // establish this link. Replanning invalidates it, even for the same owner.
+        let frozen = run.refs.get("sampled_delivery").is_some_and(|proof| {
+            proof["revision"].is_string()
+                && proof["revision"] == run.data["active_plan_revision_id"]
+                && proof["workflow"] == subject["workflow"]
+        });
+        if !subject["workflow"].is_string()
+            || (run.data["workflow_ref"] != subject["workflow"] && !frozen)
+        {
             return false;
         }
         if subject["skill"].is_string() {
@@ -447,6 +456,39 @@ mod tests {
         }
         assert_eq!(finding["status"], "closed");
         assert_eq!(finding["repair"]["clean"], 3);
+    }
+
+    #[test]
+    fn planned_delivery_has_to_retain_the_admitted_revision_for_each_observation() {
+        let mut finding = json!({"status":"watching","repair":{"deployed_at":10,"proof":{"subject":{"workflow":"workflow:2"}}}});
+        let mut run = record(
+            "workflow_instance",
+            "work".into(),
+            Scope::project("p"),
+            "business".into(),
+            1,
+            None,
+            json!({"owner_id":"a","workflow_ref":"runtime-plan-a:1","active_plan_revision_id":"plan-2"}),
+            false,
+        );
+        run.created_at = 12;
+        assert!(!confirmed_work(&mut finding, &run, 14, None));
+        run.refs.insert(
+            "sampled_delivery".into(),
+            json!({"workflow":"workflow:2","revision":"plan-1"}),
+        );
+        assert!(!confirmed_work(&mut finding, &run, 14, None));
+        run.refs.insert(
+            "sampled_delivery".into(),
+            json!({"workflow":"workflow:1","revision":"plan-2"}),
+        );
+        assert!(!confirmed_work(&mut finding, &run, 14, None));
+        run.refs.insert(
+            "sampled_delivery".into(),
+            json!({"workflow":"workflow:2","revision":"plan-2"}),
+        );
+        assert!(confirmed_work(&mut finding, &run, 14, None));
+        assert!(!confirmed_work(&mut finding, &run, 15, None));
     }
 
     #[test]

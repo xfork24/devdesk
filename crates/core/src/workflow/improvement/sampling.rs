@@ -244,33 +244,14 @@ impl Engine {
     ) -> Result<bool> {
         let (reads, policies) = self.policies(project)?;
         commit.witness(reads.versions().iter().cloned())?;
-        if policies.iter().any(|(_, p)| {
+        // Adoption updates the policy selection in the same transaction.
+        // Never advance a background worker cursor while reserving a plan.
+        Ok(policies.iter().any(|(_, p)| {
             p.enabled
                 && p.collecting()
                 && !p.matching.expired(now())
                 && p.selection_ref.as_deref() == Some(selection)
-        }) {
-            return Ok(true);
-        }
-        // Adoption creates a new immutable selection. Keep the delivery
-        // contract for the first real use without moving the old grant.
-        for row in self.pending_runtime_records(REQUEST, "using")? {
-            let request = restored(self, &row)?;
-            if request.scope == Scope::project(project)
-                && request.data["adoption"]["selection_id"] == selection
-                && request.data["policy"]["delegation"]["business_sampling"] == true
-                && policies.iter().any(|(r, p)| {
-                    r.resource.id == request.data["policy_ref"]
-                        && request.data["policy_revision"] == r.revision
-                        && p.enabled
-                        && !p.matching.expired(now())
-                })
-            {
-                commit.witness([version(&row)])?;
-                return Ok(true);
-            }
-        }
-        Ok(false)
+        }))
     }
 
     // Work-bound children are independent observations, unlike auxiliary
