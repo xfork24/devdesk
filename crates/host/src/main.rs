@@ -478,7 +478,7 @@ async fn rpc(
     headers: HeaderMap,
     request: std::result::Result<Json<Value>, axum::extract::rejection::JsonRejection>,
 ) -> Response {
-    let request =
+    let mut request =
         match request {
             Ok(Json(value)) => value,
             Err(_) => return Json(
@@ -504,7 +504,10 @@ async fn rpc(
         .map(|value| value.simple().to_string());
     let submitted = std::time::Instant::now();
     let method = request["method"].as_str().unwrap().to_string();
-    let mut params = request.get("params").cloned().unwrap_or(json!({}));
+    let mut params = request
+        .get_mut("params")
+        .map(Value::take)
+        .unwrap_or_else(|| json!({}));
     if let Some(secret) = services::credential(&headers) {
         return services::external_rpc(app, secret, id, method, params).await;
     }
@@ -535,17 +538,25 @@ async fn rpc(
     let read = method.starts_with("query.")
         || matches!(method.as_str(), "models.list" | "codex.auth.models");
     let fallback_id = id.clone();
+    let enqueued = std::time::Instant::now();
     let result = tokio::task::spawn_blocking(move || {
+        let worker_start = std::time::Instant::now();
         let trace = measure.then(devdesk_adapters::performance::Trace::start);
         let _read_scope=ReadCancellation::enter(read.then(||cancelled.clone()));
         let queue_ms = submitted.elapsed().as_secs_f64()*1000.0;
         devdesk_adapters::performance::record("worker.queue_wait", queue_ms);
+        if measure {
+            devdesk_adapters::performance::record("rpc.pre_worker",enqueued.duration_since(submitted).as_secs_f64()*1000.);
+            devdesk_adapters::performance::record("rpc.blocking_wait",worker_start.duration_since(enqueued).as_secs_f64()*1000.);
+        }
         let dispatch_started = std::time::Instant::now();
         let command_id=params.get("command_id").cloned();
         let result = (|| {
             let _span = devdesk_adapters::performance::Span::new("rpc.dispatch");
+            let admission_span = devdesk_adapters::performance::Span::new("rpc.admission");
             let admission = app.sessions.admit(&lease,&method,&params,bridge_token.is_some())?;
             let mut principal = admission.principal(&lease,&method,&params)?;
+            drop(admission_span);
             principal.channel = Some(channel.clone());
             if matches!(method.as_str(),"workflow.decision.request" | "workflow.decision.resolve") &&
                ["operator","subject_id","actor","signer","grant"].iter().any(|k|request.get(*k).is_some() || params.get(*k).is_some()) {
@@ -614,7 +625,8 @@ async fn rpc(
             let _span = devdesk_adapters::performance::Span::new("rpc.serialize");
             let response = match result {
                 Ok(outcome) => {
-                    let mut response = json!({"jsonrpc":"2.0","id":id,"result":outcome.value});
+                    let mut response = json!({"jsonrpc":"2.0","id":id});
+                    response["result"]=outcome.value;
                     if let Some(commit) = outcome.commit {response["meta"]=json!({"commit":commit});}
                     response
                 },
@@ -640,12 +652,12 @@ async fn rpc(
             }
             eprintln!("{diagnostic}");
         }
-        (body, milliseconds)
+        (body, milliseconds, std::time::Instant::now())
     }).await;
     match result {
-        Ok((body, milliseconds)) => {
+        Ok((body, milliseconds, completed)) => {
             let mut response = ([(header::CONTENT_TYPE,"application/json")],body).into_response();
-            response.headers_mut().insert("server-timing",HeaderValue::from_str(&format!("rpc;dur={milliseconds:.3}")).expect("numeric timing"));
+            response.headers_mut().insert("server-timing",HeaderValue::from_str(&format!("rpc;dur={milliseconds:.3}, return;dur={:.3}", completed.elapsed().as_secs_f64()*1000.)).expect("numeric timing"));
             response.headers_mut().insert("x-devdesk-request-id",HeaderValue::from_str(&request_id.to_string()).expect("numeric request id"));
             response
         }

@@ -73,16 +73,33 @@ pub struct ConfigurationCatalogSnapshot {
     _allocation: Option<Box<dyn SnapshotAllocation>>,
 }
 impl ConfigurationCatalogSnapshot {
-    pub fn new(mut state: ProjectState, revision: u64, repository_ready: bool) -> Result<Self> {
-        state = catalog_projection(&state);
-        state.refresh_configuration_views()?;
+    pub fn new(state: ProjectState, revision: u64, repository_ready: bool) -> Result<Self> {
+        Self::observed(state, revision, repository_ready, |_| ())
+    }
+    pub fn observed<S>(
+        state: ProjectState,
+        revision: u64,
+        repository_ready: bool,
+        span: impl Fn(&'static str) -> S,
+    ) -> Result<Self> {
+        let mut state = {
+            let _span = span("catalog.projection");
+            let projected = catalog_projection(&state);
+            drop(state);
+            projected
+        };
+        {
+            let _span = span("catalog.projected_views");
+            state.refresh_configuration_views()?;
+        }
+        let fingerprint = {
+            let _span = span("catalog.fingerprint");
+            configuration_hash(&(&state.governance, &state.projects, repository_ready))
+        };
+        let _span = span("catalog.index");
         let mut snapshot = Self {
             revision,
-            fingerprint: configuration_hash(&(
-                &state.governance,
-                &state.projects,
-                repository_ready,
-            )),
+            fingerprint,
             state: Arc::new(state),
             repository_ready,
             references: BTreeMap::new(),
@@ -447,6 +464,7 @@ impl Engine {
             pending_journals: self.pending_journals.clone(),
             effect_in_flight: self.effect_in_flight.clone(),
             configuration_reset: std::sync::Mutex::new(()),
+            driver_indexes: Default::default(),
             runtime_callback_cursors: Default::default(),
             experience_cursor: Default::default(),
             workflow_intent_cursor: Default::default(),

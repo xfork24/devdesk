@@ -379,9 +379,11 @@ impl ConnectionPool {
             };
             let mut available = lane.available.lock().map_err(storage)?;
             available.created = 1;
-            initial
-                .idle
-                .park(&inner, if read_only { Kind::Read } else { Kind::Submit });
+            initial.idle.park(
+                &inner,
+                if read_only { Kind::Read } else { Kind::Submit },
+                true,
+            );
             available.idle.push(initial);
         }
         let mut pools = POOLS
@@ -750,7 +752,7 @@ impl Drop for PooledConnection<'_> {
                 && let Ok(mut available) = self.pool.feature_readers.lock()
             {
                 let spare = (available.len() == FEATURE_READERS).then(|| available.remove(0));
-                connection.idle.park(&self.pool, Kind::Archive);
+                connection.idle.park(&self.pool, Kind::Archive, false);
                 available.push((key, connection));
                 drop(available);
                 drop(spare);
@@ -772,6 +774,7 @@ impl Drop for PooledConnection<'_> {
                 } else {
                     Kind::Submit
                 },
+                a.idle.is_empty(),
             );
             a.idle.push(connection);
             lane.notify(&a);

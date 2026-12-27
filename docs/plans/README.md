@@ -6,6 +6,7 @@
 
 | 计划 | 报告与证据 | 状态与范围 |
 |---|---|---|
+| [配置目录、工作流派发与前台读写延迟](catalog-and-workflow-latency/PLAN.md) | [连接压测与分项诊断](../benchmarks/sqlite-connections-2026-12-26/README.md) | 2026-12-27 [独立分支功能验收](catalog-and-workflow-latency/EXECUTION.md)。P0–P5 目录读取、驱动接续与连接回收已实施，压测待通知 |
 | [DevDesk 领域服务运行时](domain-service-runtime/PLAN.md) | [检查点与业务事务契约](domain-service-runtime/TRANSACTIONS.md) · [故障验收与上线](domain-service-runtime/ACCEPTANCE.md) | 2026-12-26 方向已确认，方案待评审，未实施。开发和生产共享内核，生产按领域调用分配，支持跨机恢复、业务补偿、能力绑定、滚动发布和 RSI 回流 |
 | [RSI 项目调度与工作流长等待](workflow-scheduling-wait/PLAN.md) | [现场调查与同快照对照](workflow-scheduling-wait/INVESTIGATION.md) | 2026-12-26 [隔离实施中](workflow-scheduling-wait/EXECUTION.md)。修复观察器反复跳过和等待查询全表扫描，让 RSI 研发遵循项目设置，默认 Agent 全自动调度 |
 | [DevDesk 自主改进 · 两个内置包](project-improvement-follow-up/PLAN.md) | [静默第五轮](domain-onboarding-autonomy/REPORT-SILENT-5.md) · [三条验收主线](project-improvement-follow-up/PLAN.md#五验收只抓三条主线) | 2026-12-26 [隔离 Feature 研发已暂停](project-improvement-follow-up/EXECUTION.md)。由 RSI 处理五条发现和途中阻塞，覆盖归档经验、内部源码修复、受控上线、复验与复发观察 |

@@ -363,7 +363,11 @@ fn active_frontend_server() {
     }
     let fixture = if reopen {
         let fixture: Value = serde_json::from_slice(&std::fs::read(&seed).unwrap()).unwrap();
-        for project in fixture["projects"].as_array().unwrap() {
+        let mut opening: Vec<_> = fixture["projects"].as_array().unwrap().iter().collect();
+        if std::env::var("DEVDESK_PERFORMANCE_REVERSE_OPEN").is_ok_and(|v| v == "1") {
+            opening.reverse();
+        }
+        for project in opening {
             workspace.project_engine(project.as_str()).unwrap();
         }
         fixture

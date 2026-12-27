@@ -810,19 +810,13 @@ impl CatalogStore for GlobalStore {
         configuration_reset::prepare(&self.connection, false, records, revision)
     }
     fn configuration_snapshot(&self) -> Result<std::sync::Arc<ConfigurationCatalogSnapshot>> {
-        self.catalog_cache.read(&*self.connection.read()?, false)
+        self.catalog_cache.read(|| self.connection.read(), false)
     }
 }
 
 impl EntityStore for GlobalStore {
     fn operational_read(&self, method: &str, params: &Value) -> Result<Value> {
-        operational_reads::read(
-            &self.connection,
-            self.configuration_snapshot()?.as_ref(),
-            None,
-            method,
-            params,
-        )
+        operational_reads::read(&self.connection, &self.catalog_cache, None, method, params)
     }
 }
 

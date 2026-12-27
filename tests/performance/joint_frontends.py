@@ -6,9 +6,11 @@ The opt-in fixture owns a fresh dataset. This is local W1 evidence, not formal P
 """
 import argparse
 from collections import defaultdict
+from contextlib import closing
 from concurrent.futures import ThreadPoolExecutor, wait
 import hashlib
 import gzip
+import http.client
 import json
 import math
 import os
@@ -31,7 +33,58 @@ import sys as _sys
 _sys.path.insert(0, str(_Path(__file__).resolve().parents[1] / "support"))
 from host_session import session_body
 from joint_exchange import publish, start_remote
-from scheduling_evidence import scheduler_trace
+from scheduling_evidence import dispatch_phases, read_target, scheduler_trace
+
+
+class RpcTransport:
+    """Optional one socket per foreground worker. Never replay a failed POST."""
+
+    def __init__(self, persistent):
+        self.persistent = persistent
+        self.worker = threading.local()
+        self.connections = []
+        self.lock = threading.Lock()
+
+    def close(self):
+        # Only called after worker shutdown.
+        for connection in self.connections:
+            connection.close()
+        self.connections.clear()
+
+    def exchange(self, request, row):
+        start = time.monotonic()
+        connection = None
+        try:
+            if self.persistent and row["label"] in ("read", "write"):
+                connection = getattr(self.worker, "connection", None)
+                if connection is None:
+                    factory = http.client.HTTPSConnection if request.type == "https" else http.client.HTTPConnection
+                    connection = self.worker.connection = factory(request.host, timeout=30)
+                    with self.lock:
+                        self.connections.append(connection)
+                row["reused"] = connection.sock is not None
+                connection.request("POST", request.selector, request.data, dict(request.header_items()))
+                response = connection.getresponse()
+            else:
+                response = urllib.request.urlopen(request, timeout=30)
+            with response:
+                headers = time.monotonic()
+                row["headers_ms"] = (headers - start) * 1000
+                row["host_request_id"] = response.headers.get("x-devdesk-request-id")
+                row["server_timing"] = response.headers.get("server-timing")
+                body = response.read()
+                received = time.monotonic()
+                row["body_ms"] = (received - headers) * 1000
+                row["bytes"] = len(body)
+                if response.status != 200:
+                    raise ValueError(f"RPC HTTP {response.status}")
+                value = json.loads(body)
+                row["decode_ms"] = (time.monotonic() - received) * 1000
+                return value
+        except Exception:
+            if connection is not None:
+                connection.close()
+            raise
 
 
 def frontend_methods(mix):
@@ -58,15 +111,18 @@ def renew_at(total):
     return max(4, total // 32)
 
 
-def dispatch_latency(project_databases, start_ms, end_ms):
+def dispatch_latency(project_databases, start_ms, end_ms, outstanding=None, unknown=None):
     rows=[]
     for database in project_databases.values():
-        with sqlite3.connect(database.as_uri()+'?mode=ro',uri=True) as connection:
+        with closing(sqlite3.connect(database.as_uri()+'?mode=ro',uri=True)) as connection:
             connection.execute('BEGIN')
             accepts={}
             for body,created in connection.execute("SELECT data,created_at FROM governance_records WHERE type='workflow_decision'"):
                 decision=json.loads(body)
-                if decision.get('operation')=='accept':accepts[decision.get('execution_id')]=created
+                if decision.get('operation') == 'accept':
+                    key = decision.get('execution_id')
+                    # Repeated acceptance is ambiguous, even if the times match.
+                    accepts[key] = None if key in accepts else created
             for identity,body,created in connection.execute("SELECT id,data,created_at FROM governance_records WHERE type='workflow_instance'"):
                 instance=json.loads(body)
                 source=connection.execute("SELECT data FROM source_definitions WHERE type='workflow' AND reference=?",(instance['workflow_ref'],)).fetchone()
@@ -75,12 +131,27 @@ def dispatch_latency(project_databases, start_ms, end_ms):
                 steps={s['step']:s for s in instance['steps']}
                 for key,step in steps.items():
                     started=step.get('started')
-                    if started is None or not start_ms<=started<=end_ms:continue
                     dependencies=definitions[key].get('dependencies',[])
                     # These benchmark graphs are fixed serial control/Docker
                     # chains with no Human/conditional/business-input gates.
-                    if not dependencies or not all(steps[d]['id'] in accepts for d in dependencies):continue
-                    ready=max(accepts[steps[d]['id']] for d in dependencies)
+                    if not dependencies:
+                        continue
+                    stamps = [accepts.get(steps[d]['id']) for d in dependencies]
+                    if None in stamps:
+                        # Never-started steps with unsatisfied dependencies are
+                        # ordinary blocked work, not censored ready samples.
+                        if unknown is not None and started is not None and start_ms <= started <= end_ms:
+                            unknown.append(dict(project=database.parent.name, instance=identity,
+                                                execution=step['id'], reason='missing_or_repeated_accept'))
+                        continue
+                    ready=max(stamps)
+                    if started is None or started > end_ms:
+                        if outstanding is not None and ready <= end_ms:
+                            outstanding.append(dict(project=database.parent.name, instance=identity,
+                                                    execution=step['id'], age_ms=end_ms-ready))
+                        continue
+                    if started < start_ms:
+                        continue
                     rows.append({'project':database.parent.name,'instance':identity,'execution':step['id'],'dependency_accept_field_ms':ready,'started_field_ms':started,'ms':started-ready})
     return rows
 
@@ -144,6 +215,10 @@ def storage_trace(output, rpc_rows, browser):
              "facts.clock", "facts.project", "facts.writers", "workspace.directory_overlay",
              "workspace.configuration_version",
              "resource.sql_transaction", "sqlite.table_read_decode"]
+    rpc_stages = ("rpc.pre_worker", "rpc.blocking_wait", "rpc.admission", "rpc.dispatch", "rpc.serialize",
+                  "catalog.read", "catalog.build", "catalog.join", "display.exact_source", "display.source_labels")
+    method_times = defaultdict(lambda: defaultdict(list))
+    catalog_counts = defaultdict(lambda: defaultdict(int))
     times = defaultdict(list)
     busy_reasons = defaultdict(int)
     locks = defaultdict(int)
@@ -212,6 +287,22 @@ def storage_trace(output, rpc_rows, browser):
                     raise ValueError("Read pool histogram changed within one build")
                 checkout_buckets = [a + b for a, b in zip(checkout_buckets, histogram["counts"])]
             measurement = observed.get("spans", {})
+            method = trace["method"]
+            durations = method_times[method]
+            if isinstance(trace.get("request_ms"), (float, int)) and isinstance(row.get("ms"), (float, int)):
+                durations["request"].append(trace["request_ms"])
+                durations["round_trip_minus_host"].append(row["ms"] - trace["request_ms"])
+            for stage in rpc_stages:
+                if stage in measurement:
+                    durations[stage].append(measurement[stage]["total_ms"])
+            for key, counter in counters.items():
+                if key.startswith(("catalog.", "display.")):
+                    if key.endswith("_bytes"):
+                        catalog_counts[method][key] = max(catalog_counts[method][key], counter)
+                    else:
+                        catalog_counts[method][key] += counter
+            for stage in ("catalog.build", "catalog.cache_hit"):
+                catalog_counts[method][stage] += measurement.get(stage, {}).get("calls", 0)
             checkout_calls += measurement.get("sqlite.pool_wait", {}).get("calls", 0)
             for stage in spans:
                 if stage in measurement:
@@ -243,6 +334,9 @@ def storage_trace(output, rpc_rows, browser):
         "lock_failures_by_method": dict(failed_methods),
         "connection_counts": dict(lifecycle),
         "observed_connection_peaks": dict(peaks),
+        "catalog_by_method": dict(catalog_counts),
+        "rpc_by_method": {method: {name: stats(samples) for name, samples in stages.items()}
+                          for method, stages in method_times.items()},
         "per_request_stage_totals": {
             kind: {stage: stats(times[kind, stage]) for stage in spans}
             for kind in ["read", "write"]
@@ -445,6 +539,7 @@ def run(args):
     command=[str(binary), 'active_frontend_performance::active_frontend_server', '--exact', '--ignored', '--nocapture']
     if args.real_runtime:
         production=output/'devdesk-host';shutil.copy2(args.host_binary,production);command=[str(production),'--data',str(dataset),'--port','0']+(['--web-dir',str(args.web_dir.resolve())] if args.browser else [])
+    environment["DEVDESK_PERFORMANCE_REVERSE_OPEN"] = "1" if args.reverse_open else "0"
     server = subprocess.Popen(command, env=environment, stdout=subprocess.PIPE, stderr=log)
     try:
         pending, fixture = '', None
@@ -482,6 +577,7 @@ def run(args):
         )
         with urllib.request.urlopen(session, timeout=30) as response:
             cookie = response.headers['Set-Cookie'].split(';', 1)[0]
+        transport = RpcTransport(args.keep_alive)
         domain_epoch = None
         def rpc(method, params, label='observe', client=-1, scheduled=None, expected_errors=()):
             params={key:value for key,value in params.items() if key!='write_owner_id'}
@@ -494,11 +590,8 @@ def run(args):
             row = {'method':method, 'label':label, 'client':client, 'project_id':params.get('project_id'), 'scheduled':scheduled, 'sent':sent, 'generator_queue_ms':(sent-scheduled)*1000}
             try:
                 request = urllib.request.Request(origin+'/rpc', json.dumps({'jsonrpc':'2.0','id':str(uuid.uuid4()),'method':method,'params':params}).encode(), {'Cookie':cookie,'Content-Type':'application/json'})
-                with urllib.request.urlopen(request, timeout=30) as response:
-                    body = response.read()
-                    row['host_request_id'] = response.headers.get('x-devdesk-request-id')
-                    value = json.loads(body)
-                row.update(bytes=len(body), error=value.get('error'))
+                value = transport.exchange(request, row)
+                row['error'] = value.get('error')
                 row['expected_error'] = bool(row['error'] and row['error'].get('data',{}).get('code') in expected_errors)
                 if row['error'] and not row['expected_error']:
                     failures.append(row)
@@ -854,8 +947,7 @@ def run(args):
                             last_written[client]=f'Open-arrival client {client} write {n}'
                 else:
                     frontend_roots=fixture.get('frontend_roots',fixture['roots'])
-                    root=frontend_roots[(client+n//max(1,args.clients))%len(frontend_roots)]
-                    method=methods[n%len(methods)]
+                    root, method = read_target(n, args.clients, frontend_roots, methods, args.uniform_methods)
                     params={**root,'view':'status'} if method=='query.workflow_instance' else {**root,'view':'summary'} if method=='query.workflow_driver' else root if method in ['query.workflow_progress','query.workflow_management_summary'] else {'project_id':root['project_id'],'root_instance_id':root['id']} if method=='query.orchestration' else {'project_id':root['project_id'],'limit':20,'view':'summary'} if method in ['query.history','query.tool_calls'] else {'project_id':root['project_id']}
                     result=rpc(method,params,'read',client,scheduled)
                     if result and method in ['query.workspace','query.execution_workspace'] and result['active_project']['id']!=root['project_id']:
@@ -875,13 +967,14 @@ def run(args):
                 for future,(at,kind,n) in zip(futures,tasks):
                     if future in pending and future.cancel():
                         cutoff=time.monotonic()
-                        row={'method':'context.update' if kind=='write' else methods[n%len(methods)],'label':kind,'client':n%args.clients,'scheduled':start+at,'done':cutoff,'not_sent':True,'error':{'code':'generator_drain_deadline'},'ms':None,'scheduled_ms':(cutoff-start-at)*1000,'generator_queue_ms':(cutoff-start-at)*1000,'censored_at_cutoff':True}
+                        row={'method':'context.update' if kind=='write' else read_target(n,args.clients,fixture.get('frontend_roots',fixture['roots']),methods,args.uniform_methods)[1],'label':kind,'client':n%args.clients,'scheduled':start+at,'done':cutoff,'not_sent':True,'error':{'code':'generator_drain_deadline'},'ms':None,'scheduled_ms':(cutoff-start-at)*1000,'generator_queue_ms':(cutoff-start-at)*1000,'censored_at_cutoff':True}
                         failures.append(row);record_rpc(row)
                 for future in futures:
                     if future.cancelled():continue
                     future.result()
             finally:
                 pool.shutdown(wait=True,cancel_futures=True)
+                transport.close()
             for client,version in enumerate(versions[:args.clients]):
                 # A committed read validates every independent edit, not just its HTTP receipt.
                 context=fixture['contexts'][client]
@@ -918,6 +1011,13 @@ def run(args):
             attempted=[r for r in selected if not r.get('not_sent')]
             summary[label]=stats([r['ms'] for r in attempted]);summary[label]['scheduled_latency']=stats([r['scheduled_ms'] for r in attempted]);summary[label]['generator_queue']=stats([r['generator_queue_ms'] for r in attempted]);summary[label]['bytes_max']=max((r.get('bytes',0) for r in attempted),default=0);summary[label]['not_sent']=sum(bool(r.get('not_sent')) for r in selected);summary[label]['failed_attempts']=sum(bool(r.get('error') or r.get('exception')) for r in attempted)
         summary['read_mix'] = args.read_mix
+        summary['transport'] = {method: {field: stats([r[field] for r in rows if r['label'] in ('read', 'write')
+                                                    and r['method'] == method and field in r])
+                                       for field in ('headers_ms', 'body_ms', 'decode_ms')}
+                                for method in sorted({r['method'] for r in rows if r['label'] in ('read', 'write')})}
+        summary['keep_alive'] = args.keep_alive
+        summary['uniform_methods'] = args.uniform_methods
+        summary['reverse_open'] = args.reverse_open
         summary['boundary_observation']=args.boundary_observation
         summary['committed_work_before']=work_before
         summary['committed_work_after']=work_after
@@ -947,7 +1047,18 @@ def run(args):
             with (output/'server.log').open() as stream:
                 summary['scheduler_trace'] = scheduler_trace(stream, timing_start, timing_start + args.seconds*1000)
             (output/'scheduler-trace.json').write_text(json.dumps(summary['scheduler_trace'], indent=2))
-        dispatches=dispatch_latency(project_databases,timing_start,timing_start+args.seconds*1000)
+        outstanding, unknown = [], []
+        dispatches=dispatch_latency(project_databases,timing_start,timing_start+args.seconds*1000, outstanding, unknown)
+        summary['unknown_dependency_times'] = len(unknown)
+        (output/'unknown-dependency-times.json').write_text(json.dumps(unknown, indent=2))
+        summary['undispatched_at_end'] = {
+            'count': len(outstanding), 'age_ms': stats([r['age_ms'] for r in outstanding]),
+            'scope': 'Unique dependency accept fields through cutoff with no successor start by cutoff. Fixed chains only.'
+        }
+        (output/'undispatched-at-end.json').write_text(json.dumps(outstanding, indent=2))
+        if args.trace:
+            with (output/'server.log').open() as stream:
+                summary['dispatch_phases'] = dispatch_phases(stream, dispatches, timing_start, timing_start + args.seconds*1000)
         (output/'dependency-dispatch.jsonl').write_text(''.join(json.dumps(row)+'\n' for row in dispatches))
         summary['dependency_accept_to_dispatch']=stats([row['ms'] for row in dispatches])
         summary['dependency_dispatch_timing_scope']='Fixed benchmark chains only; dependency accept record.created_at to successor started wall-clock fields, both pre-COMMIT. Not exact SQL COMMIT or pure scheduler queue time. Initial nodes omitted; only successor starts within the offered window.'
@@ -1021,6 +1132,9 @@ if __name__=='__main__':
     parser.add_argument('--browser',action='store_true')
     parser.add_argument('--package',type=Path,default=Path('target/web/software-development.zip'))
     parser.add_argument('--web-dir',type=Path,default=Path('web/dist/core'))
+    parser.add_argument('--keep-alive', action='store_true')
+    parser.add_argument('--uniform-methods', action='store_true')
+    parser.add_argument('--reverse-open', action='store_true')
     parser.add_argument('--trace',action='store_true')
     parser.add_argument('--boundary-observation',action='store_true', help='Read committed work only at window boundaries')
     parser.add_argument('--sse-reconnect',action='store_true',help='Ten disconnect/resume/state-read cycles per selected subscriber; use a 120s or longer load')
@@ -1041,6 +1155,14 @@ if __name__=='__main__':
             args.projects, args.active_projects, args.roots_per_project, args.hot_project)
     except ValueError as error:
         parser.error(str(error))
+    if args.reverse_open and not args.seed_cache:
+        parser.error('--reverse-open needs --seed-cache')
+    if (args.keep_alive or args.uniform_methods) and args.burst_cycles:
+        parser.error('--keep-alive and --uniform-methods require open arrivals')
+    if args.keep_alive and (args.browser or args.real_runtime):
+        parser.error('--keep-alive requires local RPC')
+    if args.uniform_methods and (args.browser or args.real_runtime):
+        parser.error('--uniform-methods requires local RPC')
     if args.browser and args.read_mix != 'mixed':
         parser.error('--read-mix is only for the local RPC driver')
     if bool(args.exchange) != bool(args.load_origin) or (args.exchange and not args.browser):

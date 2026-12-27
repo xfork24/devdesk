@@ -15,15 +15,13 @@ impl EntityStore for SqliteStore {
         self.finish_work_purges(external_cleanup)
     }
     fn operational_read(&self, method: &str, params: &Value) -> Result<Value> {
-        workflow_details::with_catalog(self, |catalog| {
-            operational_reads::read(
-                &self.connection,
-                catalog,
-                self.project_id.as_deref(),
-                method,
-                params,
-            )
-        })
+        operational_reads::read(
+            &self.connection,
+            &self.catalog_cache,
+            self.project_id.as_deref(),
+            method,
+            params,
+        )
     }
     fn workspace_reading(&self, p: &Value) -> Result<Value> {
         workspace_read::read(self, p)

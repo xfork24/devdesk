@@ -12,7 +12,33 @@ impl ResourceCommitStore for SqliteStore {
         &self,
         keys: &[concurrency::ResourceKey],
     ) -> Result<Vec<concurrency::ResourceSnapshot>> {
-        resource_commits::read(&self.connection, keys)
+        let rows = resource_commits::read(&self.connection, keys)?;
+        if performance::trace_active() {
+            // Logical reads, including advisory hits. Measuring compact JSON
+            // bytes is expensive and explicitly separate from timing runs.
+            static SIZES: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+                std::env::var("DEVDESK_TRACE_RESOURCE_BYTES").as_deref() == Ok("1")
+            });
+            for row in &rows {
+                let (reads, bytes) = match row.resource.kind.as_str() {
+                    "governance" => ("facts.governance", "bytes.governance"),
+                    "workflow_header" => ("facts.header", "bytes.header"),
+                    "workflow_step" => ("facts.step", "bytes.step"),
+                    "workflow_change_pending" => ("facts.change", "bytes.change"),
+                    "workflow_confirmations" => ("facts.confirmations", "bytes.confirmations"),
+                    "workflow_logical_retries" => ("facts.retries", "bytes.retries"),
+                    _ => ("facts.other", "bytes.other"),
+                };
+                performance::counter(reads, 1);
+                if *SIZES && let Some(value) = &row.value {
+                    let mut count = performance::ByteCount(0);
+                    if serde_json::to_writer(&mut count, value).is_ok() {
+                        performance::counter(bytes, count.0 as u64);
+                    }
+                }
+            }
+        }
+        Ok(rows)
     }
     fn submit_changes(
         &self,

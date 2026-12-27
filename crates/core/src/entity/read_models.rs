@@ -118,10 +118,50 @@ impl WorkflowDetailQuery {
     }
 }
 
+/// Display-only metadata, addressed by exact immutable source reference.
+pub struct WorkflowLabel {
+    pub kind: String,
+    pub identity: String,
+    pub name: String,
+    pub role: Option<Value>,
+}
+
+pub enum WorkflowDisplay {
+    Labels(std::collections::BTreeMap<String, WorkflowLabel>),
+    Catalog(std::sync::Arc<crate::ConfigurationCatalogSnapshot>),
+}
+
+impl WorkflowDisplay {
+    pub fn name(&self, id: &str) -> Option<&str> {
+        match self {
+            Self::Labels(map) => map.get(id).map(|r| r.name.as_str()),
+            Self::Catalog(c) => c.state.configuration(id).ok().map(|r| r.name.as_str()),
+        }
+    }
+    pub fn role(&self, id: &str) -> Option<&Value> {
+        match self {
+            Self::Labels(map) => map.get(id)?.role.as_ref(),
+            Self::Catalog(c) => c.state.configuration(id).ok()?.refs.get("role_ref"),
+        }
+    }
+    pub fn delivery_name(&self, id: &str) -> Option<&str> {
+        let kind = match self {
+            Self::Labels(map) => &map.get(id)?.kind,
+            Self::Catalog(c) => &c.state.configuration(id).ok()?.r#type,
+        };
+        if kind == "delivery_type" {
+            self.name(id)
+        } else {
+            None
+        }
+    }
+}
+
 /// Actual facts for one selected instance, never a partial ProjectState.
 /// `record.data` is a display projection for Status/History and the exact row
 /// for Detail. These DTOs cannot be used as an action baseline internally.
 pub struct WorkflowDetailFacts {
+    pub display: WorkflowDisplay,
     pub step_offset: u64,
     pub child_offset: u64,
     pub focus: Value,

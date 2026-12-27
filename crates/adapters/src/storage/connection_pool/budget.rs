@@ -155,11 +155,26 @@ impl Idle {
             hits: if reopened && reader { 4 } else { 0 },
         }
     }
-    pub(super) fn park(&mut self, pool: &Arc<PoolInner>, kind: Kind) {
+    fn retention(&self, project: bool, kind: Kind, first: bool) -> Duration {
+        // Keep a bounded advantage for a reused primary lane, never for
+        // duplicate readers. An idle generation remains reclaimable at once.
+        let weight = match (first, project, kind) {
+            (false, _, _) => 0,
+            (true, true, Kind::Read) => 32,
+            (true, _, _) => 4,
+        };
+        Duration::from_millis(u64::from(self.hits.min(8)) * weight)
+    }
+    pub(super) fn park(&mut self, pool: &Arc<PoolInner>, kind: Kind, first: bool) {
         debug_assert!(self.key.is_none());
         // Aging is finite. Even a hot reader can be reclaimed if it is the
         // only idle connection. No pinned handle per project.
-        let grace = Duration::from_millis(u64::from(self.hits.min(8)) * 4);
+        let grace = self.retention(pool.project_reads, kind, first);
+        if !first {
+            performance::counter("sqlite.spare_return", 1);
+        } else if grace > Duration::from_millis(32) {
+            performance::counter("sqlite.primary_return", 1);
+        }
         let key = (Instant::now() + grace, NEXT.fetch_add(1, Ordering::Relaxed));
         self.key = Some(key);
         let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
@@ -232,6 +247,24 @@ impl Candidate {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_primary_reused_reader_has_extended_bounded_grace() {
+        let cold = Idle::new(false, true);
+        let hot = Idle {
+            hits: u8::MAX,
+            ..Idle::default()
+        };
+        assert_eq!(cold.retention(true, Kind::Read, true), Duration::ZERO);
+        assert_eq!(hot.retention(true, Kind::Read, false), Duration::ZERO);
+        assert_eq!(
+            hot.retention(true, Kind::Read, true),
+            Duration::from_millis(256)
+        );
+        assert_eq!(
+            hot.retention(false, Kind::Submit, true),
+            Duration::from_millis(32)
+        );
+    }
     #[test]
     fn admission_preserves_each_fifo_and_cancels_timed_out_waiters() {
         let mut budget = Budget::default();

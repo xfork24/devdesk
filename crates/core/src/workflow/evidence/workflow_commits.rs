@@ -17,6 +17,7 @@ pub struct WorkflowHeaderFacts {
 }
 impl WorkflowHeaderFacts {
     pub fn read(engine: &Engine, id: &str) -> Result<Self> {
+        let _span = engine.store.observe_query("workflow.header");
         let keys = [
             ResourceKey::new("governance", id),
             ResourceKey::new("workflow_header", id),
@@ -30,22 +31,33 @@ impl WorkflowHeaderFacts {
             .value
             .as_ref()
             .ok_or_else(|| err("not_found", "原流程缺失"))?;
-        let mut actual = raw["data"].clone();
-        actual
-            .as_object_mut()
-            .ok_or_else(|| err("storage", "流程头结构无效"))?
-            .remove("steps");
+        // Compare the persisted header without copying the entire steps array.
+        let body = raw["data"]
+            .as_object()
+            .ok_or_else(|| err("storage", "流程头结构无效"))?;
         require(
-            rows[1].value.as_ref() == Some(&actual),
+            rows[1]
+                .value
+                .as_ref()
+                .and_then(Value::as_object)
+                .is_some_and(|header| {
+                    header.len() + usize::from(body.contains_key("steps")) == body.len()
+                        && header
+                            .iter()
+                            .all(|(key, value)| key != "steps" && body.get(key) == Some(value))
+                }),
             "流程头与实际实例不属于同一快照",
         )?;
+        let _decode = engine.store.observe_query("workflow.header_decode");
         let record = restored(engine, &rows[0])?;
         require(
             record.r#type == "workflow_instance"
                 && record.scope.project_id() == engine.store.project_id().as_deref(),
             "流程不属于当前项目",
         )?;
-        let instance = record.decode()?;
+        let instance =
+            <ConfiguredWorkflowInstance as serde::Deserialize>::deserialize(&record.data)
+                .map_err(|e| err("invalid_configuration", format!("{}: {e}", record.id)))?;
         Ok(Self {
             record: Arc::new(record),
             instance: Arc::new(instance),

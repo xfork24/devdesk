@@ -133,16 +133,14 @@ impl WorkflowReadStore for SqliteStore {
         &self,
         query: &devdesk_core::read_models::WorkflowDetailQuery,
     ) -> Result<Option<devdesk_core::read_models::WorkflowDetailFacts>> {
-        workflow_details::with_catalog(self, |catalog| {
-            workflow_details::detail(
-                &self.connection,
-                catalog,
-                self.project_id
-                    .as_deref()
-                    .ok_or_else(|| err("project_required", "流程详情需要项目"))?,
-                query,
-            )
-        })
+        workflow_details::detail(
+            &self.connection,
+            &self.catalog_cache,
+            self.project_id
+                .as_deref()
+                .ok_or_else(|| err("project_required", "流程详情需要项目"))?,
+            query,
+        )
     }
     fn execution_task_detail(&self, turn: &str) -> Result<Option<Value>> {
         workflow_details::with_catalog(self, |catalog| {

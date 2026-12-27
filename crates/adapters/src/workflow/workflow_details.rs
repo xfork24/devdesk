@@ -111,7 +111,7 @@ fn compact_instance(row: &mut ConfigurationRecord) {
 
 pub(super) fn detail(
     pool: &ConnectionPool,
-    catalog: &ConfigurationCatalogSnapshot,
+    cache: &configuration_cache::CatalogCache,
     project: &str,
     query: &WorkflowDetailQuery,
 ) -> Result<Option<WorkflowDetailFacts>> {
@@ -123,9 +123,6 @@ pub(super) fn detail(
     };
     conn.execute_batch("SAVEPOINT read_snapshot;")
         .map_err(storage)?;
-    if configuration_cache::revision(&conn)? > catalog.revision {
-        return Err(err("catalog_refresh_required", "流程读取需要更新源目录"));
-    }
     let id = if let Some(id) = &query.id {
         Some(id.clone())
     } else {
@@ -169,12 +166,14 @@ pub(super) fn detail(
                 selected_execution = parent;
             }
         }
-        let mut result = status(&conn, catalog, project, &id, &focused)?;
+        let mut result = status(&conn, cache, project, &id, &focused)?;
         result.focus = focus;
         conn.execute_batch("RELEASE read_snapshot;")
             .map_err(storage)?;
         return Ok(Some(result));
     }
+    let snapshot = cache.read_in_snapshot(&conn, true)?;
+    let catalog = snapshot.as_ref();
     let mut row = records(
         &conn,
         "id=?1 AND type='workflow_instance' AND owner_project=?2",
@@ -292,24 +291,7 @@ pub(super) fn detail(
         next_history_before = more.then(|| rows.last().unwrap().0);
         history = rows.into_iter().map(|(_, v)| v).collect();
     }
-    let mut rule_hints = BTreeMap::new();
-    if query.view == WorkflowDetailView::Status {
-        let hints = records(
-            &conn,
-            "type='workflow_rule_hint' AND definition_id IN (SELECT value FROM json_each(?1))",
-            &[&execution_ids],
-        )?;
-        for hint in hints {
-            let basis: devdesk_core::concurrency::ReadSet =
-                serde_json::from_value(hint.data["basis"].clone()).map_err(storage)?;
-            let value = match resource_commits::verify_read_set(&conn, &basis) {
-                Ok(()) => hint.data["satisfied"].as_bool(),
-                Err(error) if error.code == "revision_conflict" => None,
-                Err(error) => return Err(error),
-            };
-            rule_hints.insert(hint.definition_id, value);
-        }
-    }
+    let rule_hints = BTreeMap::new();
     let mut epochs=conn.prepare_cached("SELECT json_extract(resource_id,'$[1]'),revision FROM resource_versions WHERE kind='workflow_step' AND json_extract(resource_id,'$[0]')=?1").map_err(storage)?;
     let step_revisions = epochs
         .query_map([&id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, u64>(1)?)))
@@ -328,28 +310,6 @@ pub(super) fn detail(
     let mut memo = Default::default();
     let plan_document = if query.view == WorkflowDetailView::History {
         Value::Null
-    } else if query.view == WorkflowDetailView::Status {
-        let reference = row.data["plan"]["workflow_ref"]
-            .as_str()
-            .or_else(|| row.data["workflow_ref"].as_str())
-            .ok_or_else(|| err("storage", "流程缺少确切源引用"))?;
-        let mut document: WorkflowDefinition = if row.data["plan"]["document"].is_object() {
-            serde_json::from_value(source_views::restore_with(
-                &catalog.state,
-                &row.data["plan"]["document"],
-                &mut memo,
-            )?)
-            .map_err(storage)?
-        } else {
-            catalog.state.configuration(reference)?.decode()?
-        };
-        document.assign_node_ids(reference);
-        let document = json!(document);
-        compact_instance(&mut row);
-        row.data.as_object_mut().unwrap().remove("plan");
-        row.data = source_views::restore_with(&catalog.state, &row.data, &mut memo)?;
-        row.data["plan"] = json!({"document":document});
-        document
     } else {
         row = decode_record(catalog, &row, &mut memo)?;
         row.data["plan"]["document"].clone()
@@ -387,6 +347,7 @@ pub(super) fn detail(
         row.data.as_object_mut().unwrap().remove("plan");
     }
     Ok(Some(WorkflowDetailFacts {
+        display: WorkflowDisplay::Catalog(snapshot),
         step_offset: query.step_offset,
         child_offset: query.child_offset,
         focus: Value::Null,
@@ -449,9 +410,57 @@ fn with_step_names(mut entry: Value, names: &BTreeMap<String, String>) -> Value 
     entry
 }
 
+/// One indexed batch for labels referenced by the visible page only.
+fn status_labels(
+    conn: &Connection,
+    document: &WorkflowDefinition,
+    executions: &[Value],
+    actors: &BTreeMap<String, WorkflowSessionActor>,
+) -> Result<Option<BTreeMap<String, WorkflowLabel>>> {
+    let _span = performance::Span::new("display.source_labels");
+    let mut refs = BTreeSet::new();
+    refs.extend(actors.values().map(|a| a.agent_ref.clone()));
+    refs.extend(
+        executions
+            .iter()
+            .filter_map(|e| e["agent_revision_id"].as_str().map(str::to_owned)),
+    );
+    for step in &document.steps {
+        if let Some(id) = document.responsible_role(step) {
+            refs.insert(id.to_owned());
+        }
+        if let StepExecutor::Tool { tool_ref, .. } = &step.executor {
+            refs.insert(tool_ref.clone());
+        }
+        refs.extend(step.outputs.values().map(|d| d.delivery_ref.clone()));
+    }
+    if refs.is_empty() {
+        return Ok(Some(BTreeMap::new()));
+    }
+    let mut q=conn.prepare_cached(
+        "SELECT reference,type,identity,name,refs FROM source_definitions WHERE reference IN (SELECT value FROM json_each(?1))"
+    ).map_err(storage)?;
+    let mut labels = BTreeMap::new();
+    let mut rows = q.query([json!(refs).to_string()]).map_err(storage)?;
+    while let Some(r) = rows.next().map_err(storage)? {
+        let refs: BTreeMap<String, Value> =
+            serde_json::from_str(&r.get::<_, String>(4).map_err(storage)?).map_err(storage)?;
+        labels.insert(
+            r.get(0).map_err(storage)?,
+            WorkflowLabel {
+                kind: r.get(1).map_err(storage)?,
+                identity: r.get(2).map_err(storage)?,
+                name: r.get(3).map_err(storage)?,
+                role: refs.get("role_ref").cloned(),
+            },
+        );
+    }
+    Ok((labels.len() == refs.len()).then_some(labels))
+}
+
 fn status(
     conn: &Connection,
-    catalog: &ConfigurationCatalogSnapshot,
+    cache: &configuration_cache::CatalogCache,
     project: &str,
     id: &str,
     query: &WorkflowDetailQuery,
@@ -552,40 +561,118 @@ fn status(
         .or_else(|| row.data["workflow_ref"].as_str())
         .ok_or_else(|| err("storage", "流程显示缺少确切源引用"))?;
     let plan_revision = row.data["active_plan_revision_id"].as_str().unwrap_or("");
-    let mut document: WorkflowDefinition = match catalog.state.configuration(reference) {
-        Ok(source) => source.decode()?,
-        Err(error) if error.code == "not_found" && !plan_revision.is_empty() => {
-            let plan = workflow_readers::record(conn, plan_revision)?;
-            require(
-                plan.r#type == "workflow_plan_revision"
-                    && plan.scope.project_id() == Some(project)
-                    && plan.data["instance_id"] == id
-                    && plan.data["plan"]["workflow_ref"]
-                        .as_str()
-                        .or_else(|| plan.data["plan"]["workflow_revision_id"].as_str())
-                        == Some(reference),
-                "冻结计划不属于所选流程版本",
-            )?;
-            serde_json::from_value(workflow_readers::source_document(catalog, &plan)?)
-                .map_err(storage)?
-        }
-        Err(error) => return Err(error),
+    // Direct source records store the actual workflow body. When only the
+    // frozen plan exists, its packed definitions require the full resolver.
+    let visible = |mut document: WorkflowDefinition| {
+        document.assign_node_ids(reference);
+        let nodes = steps
+            .iter()
+            .filter_map(|s| s["node_id"].as_str())
+            .collect::<BTreeSet<_>>();
+        let keys = steps
+            .iter()
+            .filter(|s| s["node_id"].as_str().is_none_or(str::is_empty))
+            .filter_map(|s| s["step"].as_str())
+            .collect::<BTreeSet<_>>();
+        document
+            .steps
+            .retain(|s| nodes.contains(s.node_id.as_str()) || keys.contains(s.key.as_str()));
+        document
     };
-    document.assign_node_ids(reference);
-    document.steps.retain(|s| {
-        steps.iter().any(|e| {
-            e["node_id"] == s.node_id
-                || (e["node_id"].as_str().is_none_or(str::is_empty) && e["step"] == s.key)
+    let source = cache.display_page(conn, reference, &steps, || {
+        let _span = performance::Span::new("display.exact_source");
+        let raw: Option<String> = conn
+            .prepare_cached(
+                "SELECT data FROM source_definitions WHERE reference=?1 AND type='workflow'",
+            )
+            .map_err(storage)?
+            .query_row([reference], |r| r.get(0))
+            .optional()
+            .map_err(storage)?;
+        raw.map(|s| {
+            serde_json::from_str(&s)
+                .map(visible)
+                .map_err(|e| err("invalid_configuration", format!("{reference}: {e}")))
         })
-    });
+        .transpose()
+    })?;
+    let (document, fallback) = if let Some(page) = source {
+        (page, None)
+    } else {
+        performance::counter("display.frozen_fallback", 1);
+        let catalog = cache.read_in_snapshot(conn, true)?;
+        let document: WorkflowDefinition = match catalog.state.configuration(reference) {
+            Ok(source) => source.decode()?,
+            Err(error) if error.code == "not_found" && !plan_revision.is_empty() => {
+                let plan = workflow_readers::record(conn, plan_revision)?;
+                require(
+                    plan.r#type == "workflow_plan_revision"
+                        && plan.scope.project_id() == Some(project)
+                        && plan.data["instance_id"] == id
+                        && plan.data["plan"]["workflow_ref"]
+                            .as_str()
+                            .or_else(|| plan.data["plan"]["workflow_revision_id"].as_str())
+                            == Some(reference),
+                    "冻结计划不属于所选流程版本",
+                )?;
+                serde_json::from_value(workflow_readers::source_document(&catalog, &plan)?)
+                    .map_err(storage)?
+            }
+            Err(error) => return Err(error),
+        };
+        (visible(document), Some(catalog))
+    };
+    let sessions = json!(
+        steps
+            .iter()
+            .filter_map(|s| s["session_id"].as_str())
+            .collect::<Vec<_>>()
+    )
+    .to_string();
+    let mut q=conn.prepare_cached("SELECT id,agent,coalesce(json_extract(runtime_binding,'$.agent_configuration.instance_ref'),json_extract(runtime_binding,'$.agent_configuration.agent_instance_id')) FROM sessions WHERE project_id=?1 AND id IN (SELECT value FROM json_each(?2))").map_err(storage)?;
+    let actors: BTreeMap<_, _> = q
+        .query_map(params![project, sessions], |r| {
+            Ok(WorkflowSessionActor {
+                session_id: r.get(0)?,
+                agent_ref: r.get(1)?,
+                agent_instance_id: r.get(2)?,
+            })
+        })
+        .map_err(storage)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(storage)?
+        .into_iter()
+        .map(|a| (a.session_id.clone(), a))
+        .collect();
+    let display = match fallback {
+        Some(snapshot) => WorkflowDisplay::Catalog(snapshot),
+        None => match status_labels(conn, &document, &steps, &actors)? {
+            Some(labels) => WorkflowDisplay::Labels(labels),
+            None => {
+                performance::counter("display.label_fallback", 1);
+                WorkflowDisplay::Catalog(cache.read_in_snapshot(conn, true)?)
+            }
+        },
+    };
     for execution in &mut steps {
         if let Some(step) = document
             .steps
             .iter()
             .find(|step| execution["node_id"] == step.node_id || execution["step"] == step.key)
         {
-            execution["responsible_role"] =
-                workflow_readers::responsible_role(catalog, document.responsible_role(step));
+            execution["responsible_role"] = match &display {
+                WorkflowDisplay::Catalog(c) => {
+                    workflow_readers::responsible_role(c, document.responsible_role(step))
+                }
+                WorkflowDisplay::Labels(labels) => document
+                    .responsible_role(step)
+                    .and_then(|id| {
+                        labels
+                            .get(id)
+                            .map(|r| json!({"id":r.identity,"reference":id,"name":r.name}))
+                    })
+                    .unwrap_or(Value::Null),
+            };
         }
     }
     let plan_document = json!(document);
@@ -617,30 +704,6 @@ fn status(
         };
         rule_hints.insert(hint.definition_id, value);
     }
-    let sessions = json!(
-        row.data["steps"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|s| s["session_id"].as_str())
-            .collect::<Vec<_>>()
-    )
-    .to_string();
-    let mut q=conn.prepare_cached("SELECT id,agent,coalesce(json_extract(runtime_binding,'$.agent_configuration.instance_ref'),json_extract(runtime_binding,'$.agent_configuration.agent_instance_id')) FROM sessions WHERE project_id=?1 AND id IN (SELECT value FROM json_each(?2))").map_err(storage)?;
-    let actors = q
-        .query_map(params![project, sessions], |r| {
-            Ok(WorkflowSessionActor {
-                session_id: r.get(0)?,
-                agent_ref: r.get(1)?,
-                agent_instance_id: r.get(2)?,
-            })
-        })
-        .map_err(storage)?
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .map_err(storage)?
-        .into_iter()
-        .map(|a| (a.session_id.clone(), a))
-        .collect();
     let root = row.data["root_instance_id"].as_str().unwrap_or(id);
     let mut q=conn.prepare_cached("SELECT json_object('id',instance_id,'name',substr(json_extract(record,'$.name'),1,256),'revision',json_extract(record,'$.revision'),'metadata_only',json('true'),'data',json_object('parent_execution_id',json_extract(record,'$.data.parent_execution_id'),'status',json_extract(record,'$.data.status'),'owner_id',json_extract(record,'$.data.owner_id'))) FROM workflow_display_headers WHERE json_extract(record,'$.data.root_instance_id')=?1 AND json_extract(record,'$.data.parent_execution_id') IN (SELECT execution_id FROM workflow_display_steps WHERE instance_id=?2) ORDER BY instance_id LIMIT 101 OFFSET ?3").map_err(storage)?;
     let mut children = q
@@ -661,6 +724,7 @@ fn status(
         })
         .map_err(storage)?;
     Ok(WorkflowDetailFacts {
+        display,
         step_offset: query.step_offset,
         child_offset: query.child_offset,
         focus: Value::Null,

@@ -42,6 +42,19 @@ class ConnectionTrace(unittest.TestCase):
             "failed_requests": 3, "read_failures": 3,
             "final_extended": {"unknown": 1, "773": 1, "262": 1}})
 
+    def test_transport_residual_uses_matching_foreground_request_not_percentile_subtraction(self):
+        rows = [dict(host_request_id=i, label=label, ms=ms)
+                for i, label, ms in [(1, "read", 9), (2, "read", 11), (3, "observe", 90)]]
+        lines = [json.dumps(dict(request_id=i, method="query.workspace", request_ms=ms,
+                                 measurement=dict(spans={"catalog.build": dict(calls=1, total_ms=1)})))
+                 for i, ms in [(2, 10), (1, 3), (3, 20)]]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            (path / "server.log").write_text("\n".join(lines))
+            report = storage_trace(path, rows, False)
+        self.assertEqual(report["rpc_by_method"]["query.workspace"]["round_trip_minus_host"]["p95_ms"], 6)
+        self.assertEqual(report["catalog_by_method"]["query.workspace"]["catalog.build"], 2)
+
     def test_comparison_matrices_keep_the_active_counts_fixed(self):
         full = frontend_methods("mixed")
         workbenches = frontend_methods("workspace")
