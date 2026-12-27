@@ -1,6 +1,6 @@
 # Harness 协议与 Docker 容器
 
-本页说明 `ports::Harness` 的调用如何变成 Docker 容器与协议帧。阅读顺序为：`RoutingHarness` 路由，各驱动的协议适配（Codex、DSH、Pi、ACP 与 MCP 桥），`DockerSandbox` 容器原语。集群 Runtime 不启动 Harness，见[集群角色](../devdesk-host/cluster-roles.md)。
+本页说明 `ports::Harness` 的调用如何变成 Docker 容器与协议帧。阅读顺序为：`RoutingHarness` 路由，各驱动的协议适配（Codex、DSH、Pi、ACP 与 MCP 桥），`DockerSandbox` 容器原语。集群 Runtime 不启动 Harness。集群的 `agent` 角色使用 [turn.rs](../../../crates/adapters/src/harness/turn.rs)，见本页末尾和[集群角色](../devdesk-host/cluster-roles.md)。
 
 ## 1. 6 种 Harness 路由与启动链路
 
@@ -44,5 +44,9 @@ Pi 在同一轮内自动重试时，Z.AI 的限流拒绝会产生无响应编号
 - [egress.rs](../../../crates/adapters/src/harness/egress.rs) 为每次操作创建独立内网和限定目的地的代理。代理启动后核对隔离接口，在同一次 `exec` 中独占写入路由并等待代理自己的就绪标记。网络和容器的创建、连接、启动及初始化命令单次最多等待 60 秒，查询与回收单次最多等待 15 秒。核对失败时按原操作的所有权标签清理资源。
 - **[docker.rs](../../../crates/adapters/src/harness/docker.rs)**：`ContainerSpec`、`ContainerReceipt`、`DockerSandbox`。使用 `operation_id` 标记容器，提供 `create`/`inspect`/`start`/`attach`/`logs_split`/`stop`/`remove`。`stop` 与 `remove` 核验容器的实际状态后才返回成功。Agent 容器不挂载 Docker socket。
 - **[process.rs](../../../crates/adapters/src/runtime/process.rs)**：协调器侧的子进程封装，不做 shell 字符串插值，截断并脱敏外部错误输出。
+
+## 4. 集群 Agent 的一轮
+
+[turn.rs](../../../crates/adapters/src/harness/turn.rs) 的 `AgentTurn` 用同一个 Pi 适配（`command`、`initialize`、`project`、工具对话）执行一轮，容器用领域处理器的运行时（[sandbox.rs](../../../crates/adapters/src/domain_packages/sandbox.rs)：开发环境为 Docker，生产节点为 rootless Podman）。与上面的 Harness 会话不同，容器没有网络、挂载和环境变量，不写协议日志。容器的首个进程是 [turn-supervisor.mjs](../../../crates/adapters/runtime/turn-supervisor.mjs)，它先报告隔离事实，再接收文件并启动 Pi，把模型请求作为 `devdesk.model.request` 帧交给调用方。`AgentTurn` 只返回事件，是否发送由调用方决定。
 
 相关验证：[harness/protocol_tests.rs](../../../crates/adapters/src/harness/protocol_tests.rs)、[docker_resources.rs](../../../crates/adapters/tests/docker_resources.rs)、[agent_capabilities.rs](../../../crates/adapters/tests/agent_capabilities.rs) 与 `tests/entrypoints/native_acceptance.py`。架构背景见[Agent 运行时设计](../../design/agent-runtime.md)。

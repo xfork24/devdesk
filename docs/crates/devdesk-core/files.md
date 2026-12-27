@@ -90,6 +90,8 @@
 | [src/service_runtime/tool/calls.rs](../../../crates/core/src/service_runtime/tool/calls.rs) | One call of a write tool, from the question to the receipt. The changes the approver sees, the digest that is approved and the group the ledger writes are the same record in the round. |
 | [src/service_runtime/tool/tests.rs](../../../crates/core/src/service_runtime/tool/tests.rs) | Definitions a deployment may use, and what becomes of one call. |
 | [src/service_runtime/tool.rs](../../../crates/core/src/service_runtime/tool.rs) | Write tools of agents. The operator defines which resources a tool may change and which fields of the change come from parameters. An agent only fills in parameters, so it can name neither a resource nor a quantity that the definition does not allow. |
+| [src/service_runtime/turn/tests.rs](../../../crates/core/src/service_runtime/turn/tests.rs) | Every end a turn can have, and whether another one may follow without a person. |
+| [src/service_runtime/turn.rs](../../../crates/core/src/service_runtime/turn.rs) | What is known about the model calls of one turn of an agent, and who may go on after it was lost. |
 | [src/service_runtime.rs](../../../crates/core/src/service_runtime.rs) | Portable service continuation. No workspace, credentials or process handles. |
 | [src/service_transactions/children.rs](../../../crates/core/src/service_transactions/children.rs) | These functions are storage-adapter operations under the same lock as issuing a delegation or acknowledging its result. Caller-provided agent output is never sufficient authority to call them. |
 | [src/service_transactions/desk_tests.rs](../../../crates/core/src/service_transactions/desk_tests.rs) | What an approver and an administrator read before they decide. |

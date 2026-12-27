@@ -371,6 +371,8 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 | `service.providers`、`service.providers.update`、`service.providers.reconcile` | admin | 读取、按修订更新能力策略，提交签名证明核对费用 |
 | `service.signal` | signal | 向等待中的步骤提交事实：`request_id`、`step`、`fact`（不超过 16 KiB） |
 | `service.agent.claim`、`service.agent.checkpoint`、`service.agent.yield`、`service.agent.deliver`、`service.agent.tool` | agent | 领取和交付一轮 Agent 工作 |
+| `service.agent.waiting`、`service.agent.status` | agent | 能领取的轮次与下次查询的时间，手中的一轮是否仍有效。都只读 |
+| `service.agent.send`、`service.agent.settle`、`service.agent.release` | agent | 登记模型调用与结果，退回没有花费的一轮，见[执行端丢失之后](../../runtime/agent-executor.md#执行端丢失之后) |
 | `service.agent.review_tool`、`service.agent.approve_tool`、`service.agent.reject_tool` | approver | 查看、批准或拒绝 Agent 的一次写入：`request_id`、`round_id`、`call`，决定时加 `digest`，拒绝时加 `reason` |
 | `service.agent.provision`、`service.agent.reconcile` | admin | 准备执行材料，核对结果不明的轮次 |
 | `service.agent.review_rollback`、`service.agent.rollback` | compensator | 撤销该轮已提交的库内写入，不能是请求所有者或执行主体 |

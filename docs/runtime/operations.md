@@ -22,6 +22,8 @@
 | `expired_lease` | 有请求的租约过期，尚未被接管 |
 | `blocked_request` | 有请求停在 `blocked` |
 | `stalled`、`model_overdue`、`approval_overdue` | 步骤、Agent 或审批超过告警门槛 |
+| `agent_turn_unresolved` | 有 Agent 轮次的执行端丢失，而且可能已经计费。`agents.unresolved` 列出请求和原因，核对后用 `service.agent.reconcile` 处理 |
+| `agent_model_failing` | 有轮次因模型服务的故障退回 3 次以上，原因见 `agents.set_back` 和[模型服务的故障](agent-executor.md#模型服务的故障) |
 | `transaction_overdue`、`settlement_review` | 交易长时间未结、存在争议 |
 | `outcome_unconfirmed` | 目标迟迟不确认一笔操作，平台在低频查单 |
 | `transaction_blocked`、`compensation_failed` | 业务操作或补偿停在需要人工决定的地方，原因见请求的 `handling` |
@@ -72,7 +74,7 @@ python3 scripts/domain/ops.py /etc/devdesk/ops.json --change pause --revision 0 
 |---|---|
 | `queued` | 检查 Runtime 是否在运行，`service.health` 的 `runtimes` 是否可用，是否达到并发或配额上限。有 `last_step_error` 时先处理其中的原因，步骤会自动重试 |
 | `waiting_interaction` | 等待对应角色答复。问题过期后，调用 `service.get` 会生成新的问题编号 |
-| `waiting_agent` | 检查 Agent 执行端。授权过期且结果不明时，用 `service.agent.reconcile` 处理 |
+| `waiting_agent` | 查看 `last_step_error` 与 `service.health` 的 `agents`。没有原因又一直没人领取时，检查[执行端](agent-executor.md)是否在运行。结果不明时用 `service.agent.reconcile` 处理 |
 | `waiting_signals` | 等待声明的外部来源调用 `service.signal` |
 | `waiting_child` | 查看被委托的服务 |
 | `blocked` | 查看 `handling`：原因、责任人和允许的动作。原因消除后，管理员用 `service.resolve` 恢复或取消，必须写明理由。请求者也可用 `service.cancel` 取消 |

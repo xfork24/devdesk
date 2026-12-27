@@ -17,6 +17,7 @@
 | [runtime/mcode-tool-transport.mjs](../../../crates/adapters/runtime/mcode-tool-transport.mjs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（mcode 工具策略与只读 Skill 路径校验桥） |
 | [runtime/node-check.mjs](../../../crates/adapters/runtime/node-check.mjs) | `read`、`writable`、`status` |
 | [runtime/tool-worker.mjs](../../../crates/adapters/runtime/tool-worker.mjs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md)（HTTP/OpenAPI/MCP 受管工具执行器） |
+| [runtime/turn-supervisor.mjs](../../../crates/adapters/runtime/turn-supervisor.mjs) | `say`、`parts`、`line` |
 | [src/configuration/catalog.rs](../../../crates/adapters/src/configuration/catalog.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（`GlobalStore`） |
 | [src/configuration/configuration_backend.rs](../../../crates/adapters/src/configuration/configuration_backend.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md) |
 | [src/configuration/configuration_cache.rs](../../../crates/adapters/src/configuration/configuration_cache.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md) |
@@ -99,6 +100,7 @@
 | [src/harness/tool_visibility.rs](../../../crates/adapters/src/harness/tool_visibility.rs) | Which native tools a frozen permission leaves an Agent, in one derivation for every Harness. Where the pinned version can drop a tool from the model's list the launch configuration does so; the rest is named in the first-turn context together with what to use instead. The policies in `permissions/backends` still decide each call. |
 | [src/harness/tool_visibility_tests.rs](../../../crates/adapters/src/harness/tool_visibility_tests.rs) | `permissions`、`scoped`、`plain` |
 | [src/harness/toolchain.rs](../../../crates/adapters/src/harness/toolchain.rs) | The domain SDK the Host itself uses, offered read-only to Agent containers so an implementer runs exactly the checks the candidate check will run. It holds public definitions only: no keys, no credentials, no project data. |
+| [src/harness/turn.rs](../../../crates/adapters/src/harness/turn.rs) | One turn of a cluster agent: Pi in a container of its own. The container has no network, no mounts and no environment of ours. What the model is asked goes out as a frame, and the caller, who holds the credential, decides whether and where to send it. |
 | [src/harness/worker.rs](../../../crates/adapters/src/harness/worker.rs) | `dsh_usage`、`codex_refusal`、`redacted` |
 | [src/harness/workspace.rs](../../../crates/adapters/src/harness/workspace.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（容器启动前工作区租约物化） |
 | [src/host_tuning.rs](../../../crates/adapters/src/host_tuning.rs) | The Host serves one dataset per process. Only successful startup publishes a profile. Reads of the active limits do not query the configuration store or take a mutex. |
@@ -181,6 +183,7 @@
 | [src/storage/service_cluster/ledger.rs](../../../crates/adapters/src/storage/service_cluster/ledger.rs) | Conversion between the core's logical ledger and the selected logical rows. Unmodelled commands always retain the aggregate conflict boundary. |
 | [src/storage/service_cluster/link.rs](../../../crates/adapters/src/storage/service_cluster/link.rs) | One connection with the statements it has prepared, so that a query costs one round trip. |
 | [src/storage/service_cluster/locks.rs](../../../crates/adapters/src/storage/service_cluster/locks.rs) | Which records a transaction locks, and in which order. |
+| [src/storage/service_cluster/rounds.rs](../../../crates/adapters/src/storage/service_cluster/rounds.rs) | The rounds that wait for an agent, reduced to what tells whether one can be claimed. Looking for work happens at every wake-up of every executor and at every health report, so nothing here hands out an input, a specification, a context or a delivery, however many rounds are waiting. |
 | [src/storage/service_cluster/versions.rs](../../../crates/adapters/src/storage/service_cluster/versions.rs) | The versions of the runtime schema. `migrate` is the only code that changes it: it runs as the schema owner, one transaction per version, so an interrupted run goes on where it stopped. Every other process only checks that it knows the version it finds. |
 | [src/storage/service_cluster.rs](../../../crates/adapters/src/storage/service_cluster.rs) | Short per-conflict-domain transactions. Handlers and object I/O run outside these locks. |
 | [src/storage/sql_rows.rs](../../../crates/adapters/src/storage/sql_rows.rs) | `columns`、`load_table`、`load_table_filtered` |
