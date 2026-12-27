@@ -208,7 +208,8 @@ BEGIN
  IF EXISTS(SELECT 1 FROM runtime_entries(s,id) WHERE part='operations' AND NOT runtime_settled(entry)
   OR part='holds' AND coalesce(entry->>'state','held')='held') THEN RETURN 'operation_open'; END IF;
  -- Writes of an agent that may still be carried out or taken back, and a turn nobody accounted for.
- IF coalesce(r->'undo','null')<>'null' OR coalesce(r#>'{round,model_reservation}','null')<>'null'
+ -- What a completed request has written is never taken back.
+ IF r->>'status'<>'completed' AND coalesce(r->'undo','null')<>'null' OR coalesce(r#>'{round,model_reservation}','null')<>'null'
   OR EXISTS(SELECT 1 FROM jsonb_path_query(r,'$.round.calls.*.state') c WHERE c IN ('"pending"','"approved"'))
  THEN RETURN 'agent_open'; END IF;
  IF EXISTS(SELECT 1 FROM runtime_record d WHERE d.scope=s AND d.due IS NOT NULL

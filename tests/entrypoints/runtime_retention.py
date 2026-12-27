@@ -202,12 +202,13 @@ def agents(args):
     """The writes of an agent keep a request whole until each of them is carried out or taken back.
     Its receipts and the account of its turns go with it, and not before."""
     left = {
-        "undo": {"undo": {"stock": {"units": 1}}},
+        "undo": {"status": "failed", "undo": {"stock": {"units": 1}}},
         "approved": {"round": {"calls": {"a": {"state": "committed"}, "b": {"state": "approved"}}}},
         "pending": {"round": {"calls": {"a": {"state": "pending"}}}},
         "turn": {"round": {"model_reservation": "slot"}},
     }
-    over = {"undo": None, "round": {"calls": {"a": {"state": "committed"}, "b": {"state": "rejected"}}}}
+    # What a completed request wrote is never taken back, so its inverse holds nothing.
+    over = {"undo": {"stock": 1}, "round": {"calls": {"a": {"state": "committed"}, "b": {"state": "rejected"}}}}
     with scene(args) as pool:
         control = pool.start("control")
         pool.start("runtime")
@@ -234,7 +235,7 @@ def agents(args):
         until(lambda: named() == dict.fromkeys(done.values(), "agent_open"), 60)
         for rid in done.values():
             assert one(pool, f"SELECT count(*) FROM runtime_record WHERE request='{rid}'") >= 4
-            pool.edit(f"""UPDATE runtime_record SET body=body||'{json.dumps(over)}'
+            pool.edit(f"""UPDATE runtime_record SET body=body||'{json.dumps(over | {"undo": None})}'
                 WHERE kind='request' AND key='{rid}'""")
         gone(pool, *done.values())
         for rid in done.values():
@@ -245,7 +246,8 @@ def agents(args):
 
 
 def written(args):
-    """The same with an agent that really wrote. What was taken back, or never written, is over."""
+    """The same with an agent that really wrote. It is over once the request is completed or
+    what it wrote was taken back."""
     with deployment(args, retention=policy()) as pool:
         provisioned(pool)
         idle, back, kept = (Round(pool, name) for name in ("idle", "back", "kept"))
@@ -269,12 +271,9 @@ def written(args):
         refused("stale", lambda: pool.rpc("agent.rollback", "compensator", **undo))
         assert balances(pool) == {**STOCK, "stock.bolt": STOCK["stock.bolt"] - 1, "issued": 1}
 
-        def held():
-            found = pool.rpc("health", "admin")["retention"]["oldest_held"]
-            return {h["request_id"]: h["code"] for h in found} == {kept.id: "agent_open"}
-
-        until(held, 60)
-        assert reduced(pool, kept.id) is None
+        gone(pool, kept.id)
+        assert {"request", "tool_command"} <= set(records(pool, kept.id))
+        assert balances(pool)["stock.bolt"] == STOCK["stock.bolt"] - 1
         audited(pool)
 
 

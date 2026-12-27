@@ -63,7 +63,7 @@ Control、Runtime 和 Adapter 都不在内存或本机磁盘上保存业务状�
 | 原因 | 含义 |
 |---|---|
 | `operation_open` | 账本中有未结清的操作或占用 |
-| `agent_open` | Agent 有待批准或已批准未执行的写入、仍保留着撤销依据，或有未核算的模型费用。Agent 写入过且正常完成的请求也保留撤销依据，因此目前一直停在这里 |
+| `agent_open` | Agent 有待批准或已批准未执行的写入、请求失败或取消后还没有撤销的写入，或有未核算的模型费用 |
 | `disputed` | 存在争议或入账冲突 |
 | `work_due` | 还有待投递的回调、委托或外部操作 |
 | `history_incomplete`、`archive_differs`、`archive_unreadable` | 历史不全，或归档与数据库不一致、读不回来。需要人工检查 |
