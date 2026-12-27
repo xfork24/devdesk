@@ -120,6 +120,17 @@ pub(super) struct Operation {
     review: Review,
 }
 
+/// A posting collision can be discovered by a different request on this
+/// ledger. Its earlier owner must see the dispute without rewriting history.
+pub fn disputed(state: &Value, request_id: &str) -> Result<bool> {
+    identifier(request_id)?;
+    let ledger = Ledger::read(state)?;
+    Ok(ledger
+        .operations
+        .values()
+        .any(|op| op.owner == request_id && op.stage == Stage::Conflict))
+}
+
 impl Operation {
     pub(super) fn summary(&self) -> Value {
         json!({"digest":self.digest,"stage":self.stage,"attempt":self.attempt,"applied":self.applied,
@@ -485,7 +496,11 @@ impl Ledger {
         if op.stage == Stage::Permitted {
             op.review.close(op.attempt, "revoked");
             op.permit = None;
-            op.stage = Stage::Retryable;
+            op.stage = if op.attempt >= op.spec.max_attempts {
+                Stage::Closed
+            } else {
+                Stage::Retryable
+            };
         }
         // A consumed permit is never reopened by a revocation.
         Ok(op.summary())

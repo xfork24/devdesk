@@ -376,6 +376,20 @@ fn technical_retry_requires_closed_attempt_and_original_negative_cannot_clear_ne
 }
 
 #[test]
+fn revocation_of_final_unsent_permit_closes_attempt_budget() {
+    let mut f = Fixture::new();
+    let mut s = spec("last", 10);
+    s["max_attempts"] = json!(1);
+    f.approved(Worker, s);
+    let permit = f.ok(Worker, json!({"kind":"permit","key":"last"}));
+    let r = f.ok(
+        Approver,
+        json!({"kind":"revoke","key":"last","digest":permit["digest"],"until":90000}),
+    );
+    assert_eq!(r["stage"], "closed");
+}
+
+#[test]
 fn revoke_closes_previously_granted_permit() {
     let mut f = Fixture::new();
     f.approved(Worker, spec("one", 10));

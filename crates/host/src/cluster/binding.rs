@@ -3,18 +3,36 @@
 use super::*;
 use devdesk_core::{service_binding as binding, service_transactions as tx};
 
-pub(super) fn preflight(contract: &Value, cfg: &Value) -> Outcome<()> {
+pub(super) fn preflight(contract: &Value, cfg: &Value) -> Outcome<Value> {
+    policies(contract, cfg, true)
+}
+
+pub(super) fn policies(contract: &Value, cfg: &Value, admitting: bool) -> Outcome<Value> {
+    let mut policies = json!({});
     if let Some(declared) = contract.get("transactions") {
         let rules = declared
             .as_object()
             .filter(|map| !map.is_empty())
             .ok_or("missing_transactions")?;
         for name in rules.keys() {
-            binding::authorize(contract, &cfg["transaction_targets"], name)
-                .map_err(|_| "transaction_target_incompatible")?;
+            let declaration = binding::declaration(contract, name).map_err(|e| e.code)?;
+            checked(
+                !admitting || declaration.business_key.is_some(),
+                "missing_business_key",
+            )?;
+            checked(
+                !admitting
+                    || declaration.mode == binding::EffectMode::Irreversible
+                    || declaration.compensation.is_some(),
+                "missing_compensation",
+            )?;
+            policies[name] = json!(hash(
+                &binding::authorize(contract, &cfg["transaction_targets"], name)
+                    .map_err(|_| "transaction_target_incompatible")?
+            ));
         }
     }
-    Ok(())
+    Ok(policies)
 }
 
 pub(super) fn transaction_effect(
@@ -28,19 +46,10 @@ pub(super) fn transaction_effect(
     let rule = binding::declaration(contract, name).map_err(|e| e.code)?;
     let cap =
         binding::authorize(contract, &c.cfg["transaction_targets"], name).map_err(|e| e.code)?;
-    let items = if rule.batch == binding::Batch::Independent {
-        checked(
-            effect.as_object().is_some_and(|o| o.len() == 3),
-            "invalid_batch",
-        )?;
-        effect["items"]
-            .as_array()
-            .filter(|v| !v.is_empty() && v.len() <= 128)
-            .ok_or("invalid_batch")?
-            .clone()
-    } else {
-        vec![effect.clone()]
-    };
+    if let Some(policies) = r.get("transaction_policies") {
+        checked(policies[name] == hash(&cap), "binding_changed")?;
+    }
+    let items = binding::plans(contract, &r["input"], effect).map_err(|e| e.code)?;
     let mut ledger = t.get("meta", "transactions")?;
     let id = text(r, "id")?;
     let lease = hash(&(&r["node"], &r["epoch"], id));
@@ -53,26 +62,23 @@ pub(super) fn transaction_effect(
     };
     let mut pending = Vec::new();
     let mut total = 0u64;
-    let mut seen = std::collections::BTreeSet::new();
-    for mut item in items {
-        if rule.batch == binding::Batch::Independent {
-            checked(
-                item.is_object() && item.get("operation").is_none() && item.get("kind").is_none(),
-                "invalid_batch",
-            )?;
-            item["operation"] = json!(name);
-            item["kind"] = json!("transaction");
-        }
-        DomainPackages::validate_service(&rule.payload_schema, &item["payload"])
+    for mut command in items {
+        DomainPackages::validate_service(&rule.payload_schema, &command["spec"]["payload"])
             .map_err(|e| e.code)?;
-        let command = binding::plan(contract, &item).map_err(|e| e.code)?;
+        if let Some(window) = cap.idempotency_window_ms {
+            command["spec"]["idempotency_until"] = json!(
+                r["created_at"]
+                    .as_u64()
+                    .and_then(|t| t.checked_add(window))
+                    .ok_or("invalid_time")?
+            );
+        }
         let spec = &command["spec"];
         total = total
             .checked_add(spec["units"].as_u64().ok_or("invalid_units")?)
             .ok_or("invalid_units")?;
         checked(total <= cap.max_units, "target_limit")?;
         let key = text(spec, "key")?;
-        checked(seen.insert(key.to_owned()), "duplicate_item")?;
         let receipt = tx::apply(&mut ledger, &actor, &hash(&(id, "plan", key)), &command)
             .map_err(|e| e.code)?;
         pending.push(
@@ -114,6 +120,7 @@ pub(super) fn guard(
     body: &Value,
     role: &Value,
     ledger: &Value,
+    now: u64,
 ) -> Outcome<()> {
     if c.cfg["transaction_only"] == true {
         return Ok(());
@@ -216,6 +223,31 @@ pub(super) fn guard(
             "transaction_mismatch",
         )?;
         let rule = binding::declaration(&r["contract"], name).map_err(|e| e.code)?;
+        // Recheck the signed inverse on every grant, including after failover.
+        // Legacy calls admitted before this declaration retain their old rules.
+        if let Some(undo) = &rule.compensation {
+            DomainPackages::validate_service(&undo.payload_schema, &spec["payload"])
+                .map_err(|_| "invalid_compensation")?;
+            checked(
+                spec["payload"][&undo.units_field] == spec["units"]
+                    && undo.copy_fields.iter().all(|k| {
+                        !parent["spec"]["payload"][k].is_null()
+                            && spec["payload"][k] == parent["spec"]["payload"][k]
+                    }),
+                "transaction_mismatch",
+            )?;
+        }
+        if let Some(window) = cap.idempotency_window_ms
+            && kind == "plan"
+        {
+            checked(
+                spec["idempotency_until"]
+                    .as_u64()
+                    .or_else(|| spec["expires_at"].as_u64())
+                    .is_some_and(|v| v <= now.saturating_add(window)),
+                "idempotency_window",
+            )?;
+        }
         checked(
             spec["max_attempts"].as_u64().unwrap_or(3) <= u64::from(rule.max_attempts),
             "retry_limit",
@@ -227,7 +259,10 @@ pub(super) fn guard(
 /// Only authoritative, fully reconciled receipts wake the same continuation.
 /// A lost HTTP response cannot create a second grant or skip the next step.
 pub(super) fn next(r: &mut Value, ledger: &Value) -> Outcome<()> {
-    if r["status"] != "blocked" || r["has_transactions"] != true {
+    if r["status"] != "blocked"
+        || r["has_transactions"] != true
+        || !r["pending_transactions"].is_array()
+    {
         return Ok(());
     }
     let mut receipts = vec![];
@@ -247,10 +282,26 @@ pub(super) fn next(r: &mut Value, ledger: &Value) -> Outcome<()> {
         receipts.push(json!({"key":item["key"],"receipt":row["receipt"],"units":row["applied"],"result_digest":row["result_digest"]}));
     }
     checked(!receipts.is_empty(), "missing_transaction")?;
+    if !tx::can_finish(ledger, text(r, "id")?, "completed").map_err(|e| e.code)? {
+        return Ok(());
+    }
     r["receipt"] = json!({"kind":"transaction","items":receipts});
     r["pending_transactions"] = Value::Null;
     r["tx_lease"] = Value::Null;
     r["status"] = json!("queued");
+    Ok(())
+}
+
+/// Once a batch has resumed, new evidence can still invalidate the decision.
+/// Recheck under the write lock before any subsequent forward action.
+pub(super) fn forward(t: &mut Tx, r: &Value) -> Outcome<()> {
+    if r["has_transactions"] == true {
+        checked(
+            tx::can_finish(&t.get("meta", "transactions")?, text(r, "id")?, "completed")
+                .map_err(|e| e.code)?,
+            "needs_reconciliation",
+        )?;
+    }
     Ok(())
 }
 
@@ -260,7 +311,7 @@ pub(super) fn terminal_gate(t: &mut Tx, r: &mut Value) -> Outcome<()> {
     }
     let mut ledger = t.get("meta", "transactions")?;
     let id = text(r, "id")?;
-    // A late conflict annotates the archive. Never reopen a sealed invocation.
+    // A late conflict annotates the live audit trail. Never reopen a sealed invocation.
     if terminal(&t.get("request", id)?)
         || tx::can_finish(&ledger, id, text(r, "status")?).map_err(|e| e.code)?
     {

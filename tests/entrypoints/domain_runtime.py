@@ -319,7 +319,7 @@ def main():
                     check=True,
                 )
         return
-    if args.suite in ("I", "U", "T", "G", "N", "L", "E", "F", "R", "W", "P"):
+    if args.suite in ("J", "I", "U", "T", "G", "N", "L", "E", "F", "R", "W", "P"):
         from runtime_pool import Pool
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -329,7 +329,11 @@ def main():
                 infrastructure(root, controls) as (name, cfg),
                 Pool(root, cfg, args) as pool,
             ):
-                if args.suite == "I":
+                if args.suite == "J":
+                    from runtime_boundary import boundary
+
+                    boundary(pool)
+                elif args.suite == "I":
                     from runtime_campaign import campaign
 
                     campaign(pool)

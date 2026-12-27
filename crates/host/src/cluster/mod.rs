@@ -186,7 +186,9 @@ impl Cluster {
                         "incompatible_contract",
                     )?;
                 }
-                binding::preflight(bundle.contract(), &cfg)?;
+                // Old workers must still be able to drain pre-upgrade packages.
+                // New submissions and releases enforce the current inverse declaration.
+                binding::policies(bundle.contract(), &cfg, false)?;
                 bundles.insert(digest.clone(), Arc::new(bundle));
             }
             checked(
@@ -268,12 +270,24 @@ impl Cluster {
         } else {
             kind
         };
+        if matches!(
+            r["status"].as_str(),
+            Some("cancelling" | "cancelled" | "failed")
+        ) {
+            kernel::clear_wait(r);
+            nested::cancel(r);
+            if r["round"].is_object() {
+                agent::revoke(&mut r["round"]);
+            }
+        }
         r["scheduled_for"] = json!(due);
         let event = t.event(r, kind)?;
         webhook::enqueue(t, r, &event)?;
         let key = text(r, "id")?;
         t.put("request", key, r, due)?;
-        if terminal(r) {
+        // Late evidence belongs to the live audit trail. It must neither
+        // re-count a completed release nor queue a replacement archive.
+        if terminal(r) && t.get("archive", key)?.is_null() {
             if self.cfg["managed_release"] == true {
                 let mut registry = t.get("meta", "release")?;
                 if registry["pins"][key].is_object() {
@@ -283,7 +297,12 @@ impl Cluster {
                 release::finish(&mut registry, key)?;
                 t.put("meta", "release", &registry, None)?;
             }
-            t.put("archive", key, &json!({"id":key}), Some(t.now))?;
+            t.put(
+                "archive",
+                key,
+                &json!({"id":key,"through":r["revision"]}),
+                Some(t.now),
+            )?;
         }
         Ok(())
     }
@@ -294,13 +313,23 @@ impl Cluster {
         let Some(job) = next else { return Ok(()) };
         let key = text(&job, "id")?;
         let mut events = vec![];
+        // Legacy queued jobs have no explicit upper bound. Their first
+        // terminal event is still authoritative.
+        let through = job["through"].as_u64();
         loop {
             let page = self
                 .db
                 .write(|t| t.history(key, events.len() as i64, true))?;
             let n = page.len();
-            events.extend(page);
-            if n < 256 {
+            for event in page {
+                let done =
+                    through.map_or_else(|| terminal(&event), |limit| event["revision"] == limit);
+                events.push(event);
+                if done {
+                    break;
+                }
+            }
+            if events.last().is_some_and(terminal) || n < 256 {
                 break;
             }
         }
@@ -312,7 +341,11 @@ impl Cluster {
         self.db.write(|t| {
             let current = t.get("request", key)?;
             checked(
-                terminal(&current) && current["revision"] == revision,
+                terminal(&current)
+                    && current["revision"].as_u64().is_some_and(|v| v >= revision)
+                    && events.last().is_some_and(terminal)
+                    && through.is_none_or(|limit| revision == limit)
+                    && t.get("archive", key)? == job,
                 "archive_changed",
             )?;
             stage.pin(t)?;

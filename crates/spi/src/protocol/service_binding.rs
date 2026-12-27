@@ -17,7 +17,11 @@ pub struct TransactionDeclaration {
     pub currency: String,
     pub mode: EffectMode,
     pub key_namespace: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub business_key: Option<BusinessKey>,
     pub payload_schema: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compensation: Option<Compensation>,
     pub max_attempts: u8,
     #[serde(default)]
     pub result_required: bool,
@@ -31,6 +35,21 @@ pub enum Batch {
     Single,
     Independent,
     Atomic,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct BusinessKey {
+    pub input_pointer: String,
+    pub payload_pointer: String,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Compensation {
+    pub payload_schema: Value,
+    pub copy_fields: Vec<String>,
+    pub units_field: String,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -54,4 +73,7 @@ pub struct TargetCapabilities {
     pub atomic: bool,
     pub result_lookup: bool,
     pub max_units: u64,
+    /// None means that the target retains keys for the entire operation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idempotency_window_ms: Option<u64>,
 }

@@ -111,6 +111,7 @@ pub(super) fn admin(t: &mut Tx, method: &str, p: &Value) -> Outcome<Value> {
 
 fn live(t: &mut Tx, r: &Value) -> Outcome<()> {
     let current = t.get("request", text(r, "id")?)?;
+    binding::forward(t, &current)?;
     checked(
         current["status"] == "running"
             && ["epoch", "revision", "node", "step"]

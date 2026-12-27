@@ -166,8 +166,17 @@ fn apply_transaction(c: &Cluster, h: &HeaderMap, key: &str, body: &Value) -> Out
             let mut request = t.get("request", key)?;
             checked(!request.is_null(), "denied")?;
             let mut shared = t.get("meta", "transactions")?;
-            binding::guard(c,&request,body,&actor["role"],&shared)?;
+            if actor["role"]=="approver" && (body.get("op").is_none() || body["op"]=="command")
+                && body.as_object().is_some_and(|o|o.keys().all(|k|matches!(k.as_str(),"op"|"command"|"command_id")))
+                && matches!(body["command"]["kind"].as_str(),Some("approve"|"reject"|"revoke"))
+                && let Some(receipt)=devdesk_core::service_transactions::approval_receipt(
+                    &shared,key,text(actor,"principal")?,text(body,"command_id")?,&body["command"]
+                ).map_err(|e|e.code)? {
+                return Ok(receipt);
+            }
+            binding::guard(c,&request,body,&actor["role"],&shared,t.now)?;
             let before = hash(&(&shared,&request));
+            let previous=request.clone();
             let cmd = &body["command"];
             let observation=binding::observation_revision(&shared,&request,cmd);
             let subject = hash(&cmd["key"]);
@@ -193,7 +202,8 @@ fn apply_transaction(c: &Cluster, h: &HeaderMap, key: &str, body: &Value) -> Out
             }
             if hash(&(&shared,&request))!=before {
                 t.put("meta","transactions",&shared,None)?;
-                if observation.is_some() && observation==binding::observation_revision(&shared,&request,cmd) {
+                if observation.is_some() && request==previous && (observation==binding::observation_revision(&shared,&request,cmd)
+                    || (request["status"]!="blocked" && result["stage"]=="applied" && result["pending"]!=true)) {
                     return Ok(result);
                 }
                 let operation=body.get("op").unwrap_or(&cmd["kind"]);
@@ -208,8 +218,11 @@ fn apply_transaction(c: &Cluster, h: &HeaderMap, key: &str, body: &Value) -> Out
                     }
                     binding::next(&mut request,&shared)?;
                 }
-                let due=if mounted && request["status"]=="queued" {Some(t.now)}
-                    else if mounted && request["status"]=="running" {request["until"].as_u64()} else {None};
+                let due=if mounted && previous["status"]==request["status"] {
+                    request["scheduled_for"].as_u64().or_else(||match request["status"].as_str(){
+                        Some("queued")=>request["wake_at"].as_u64().or(Some(t.now)),
+                        Some("running")=>request["until"].as_u64(),_=>None})
+                } else if mounted && request["status"]=="queued" {Some(t.now)} else {None};
                 c.save(t,&mut request,"transaction.changed",due)?;
             }
             Ok(result)
@@ -341,7 +354,25 @@ impl Cluster {
             let reviewer=role=="reviewer" && r["interaction"]["role"]==role;
             checked(!r.is_null() && (owned || role=="admin" || reviewer || (role=="reviewer" && method=="service.respond")),"denied")?;
             match method {
-                "service.get"=>return Ok(view(&r)),
+                "service.get"=>{
+                    if r["status"]=="waiting_interaction" && r["interaction"]["expires_at"].as_u64().is_some_and(|until|until<=t.now) {
+                        let revision=r["revision"].as_u64().and_then(|v|v.checked_add(1)).ok_or("revision_exhausted")?;
+                        r["interaction"]["interaction_id"]=json!(super::id());
+                        r["interaction"]["revision"]=json!(revision);
+                        kernel::stamp_question(&mut r["interaction"],t.now);
+                        if r["relay"].is_object(){
+                            r["relay"]["public_question"]=r["interaction"]["interaction_id"].clone();
+                            kernel::stamp_question(&mut r["child"]["interaction"],t.now);
+                        }
+                        self.save(t,&mut r,"interaction.required",None)?;
+                    }
+                    let mut snapshot=view(&r);
+                    if (r["has_transactions"]==true || self.cfg["transaction_only"]==true)
+                        && devdesk_core::service_transactions::disputed(&t.get("meta","transactions")?,id).map_err(|e|e.code)? {
+                        snapshot["tx_discrepancy"]=json!(true);
+                    }
+                    return Ok(snapshot)
+                },
                 "service.events"=>{
                     let mut page=t.history(id,p["cursor"].as_i64().unwrap_or(0),false)?;
                     if role!="admin"{
@@ -353,7 +384,7 @@ impl Cluster {
                 },
                 "service.archive" if role=="admin"=>{
                     let entry=t.get("archive",id)?;
-                    return Ok(if entry.is_null(){json!({"pending":true})}else{entry})
+                    return Ok(if !entry["sha256"].is_string(){json!({"pending":true})}else{entry})
                 },
                 "service.download" if owned =>{
                     let file=r["files"].as_array().into_iter().flatten().find(|f|f["kind"]=="final"&&f["file_id"]==p["file_id"]).ok_or("denied")?;
@@ -383,8 +414,9 @@ impl Cluster {
                 }
             } else {
                 let q=&r["interaction"];
-                checked(r["status"]=="waiting_interaction" && q["role"]==role && q["interaction_id"]==p["interaction_id"] && q["revision"]==p["revision"] &&
+                checked(r["status"]=="waiting_interaction" && q["role"]==role && q["expires_at"].as_u64().is_none_or(|until|until>t.now) && q["interaction_id"]==p["interaction_id"] && q["revision"]==p["revision"] &&
                     q["actions"].as_array().is_some_and(|actions|actions.contains(&p["action"])),"stale")?;
+                binding::forward(t,&r)?;
                 DomainPackages::validate_service(&q["schema"],&p["answer"]).map_err(|e|e.code)?;
                 r["receipt"]=json!({"action":p["action"],"answer":p["answer"],"role":role,"interaction_id":p["interaction_id"]});
                 nested::respond(&mut r)?;
@@ -446,7 +478,7 @@ impl Cluster {
                 .contract()
                 .clone()
         };
-        binding::preflight(&contract, &self.cfg)?;
+        let policies = binding::preflight(&contract, &self.cfg)?;
         DomainPackages::validate_service(&contract["input_schema"], &p["input"])
             .map_err(|e| e.code)?;
         checked(
@@ -471,6 +503,9 @@ impl Cluster {
             files.push(f)
         }
         let mut r = json!({"manifest":manifest,"release_id":manifest["release_id"],"release_revision":manifest["release_revision"],"id":request,"owner":owner,"status":"queued","service":p["service"],"version":p["version"],"project_id":p["project_id"],"digest":digest,"contract":contract,"input":p["input"],"files":files,"created_at":t.now,"interaction_mode":mode,"step":0,"epoch":0});
+        if contract["transactions"].is_object() {
+            r["transaction_policies"] = policies;
+        }
         if let Some(url) = self.cfg["webhook"]["url"].as_str() {
             r["webhook"] = json!(hash(&url));
         }

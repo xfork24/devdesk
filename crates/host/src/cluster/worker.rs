@@ -38,6 +38,9 @@ pub(super) fn claim(c: &Cluster) -> Outcome<Option<Value>> {
         {
             return Ok(None);
         }
+        if park_disputed(c, t, &mut r)? {
+            return Ok(None);
+        }
         if r["status"] == "running" {
             let attempts = r["lease_losses"].as_u64().unwrap_or(0).saturating_add(1);
             r["lease_losses"] = json!(attempts);
@@ -62,6 +65,19 @@ pub(super) fn claim(c: &Cluster) -> Outcome<Option<Value>> {
         Ok(Some(r))
     })
 }
+fn park_disputed(c: &Cluster, t: &mut Tx, r: &mut Value) -> Outcome<bool> {
+    match binding::forward(t, r) {
+        Ok(()) => Ok(false),
+        Err(code) if code == "needs_reconciliation" => {
+            r["status"] = json!("blocked");
+            r["error"] = json!({"code":code});
+            c.save(t, r, "request.blocked", None)?;
+            Ok(true)
+        }
+        Err(code) => Err(code),
+    }
+}
+
 fn current(t: &mut Tx, original: &Value) -> Outcome<Value> {
     let r = t.get("request", text(original, "id")?)?;
     checked(
@@ -72,6 +88,9 @@ fn current(t: &mut Tx, original: &Value) -> Outcome<Value> {
             && r["until"].as_u64().is_some_and(|n| n > t.now),
         "stale",
     )?;
+    kernel::ExecutionScope::bind(original)
+        .and_then(|scope| scope.check(&r))
+        .map_err(|_| "stale")?;
     Ok(r)
 }
 // Entity revision, service continuation and receipt share a commit.
@@ -146,6 +165,7 @@ fn advance(
                         "unsupported_gate",
                     )?;
                     let mut prompt = effect.clone();
+                    kernel::stamp_question(&mut prompt, t.now);
                     prompt["interaction_id"] = json!(id());
                     prompt["revision"] = json!(row["revision"].as_u64().unwrap_or(0) + 1);
                     row["status"] = json!("waiting_interaction");
@@ -264,10 +284,13 @@ fn drive(c: &Cluster, mut r: Value) -> Outcome<()> {
         }
         r = c.db.write(|t| {
             let mut active = current(t, &r)?;
-            let outcome = next
-                .as_ref()
-                .map_err(Clone::clone)
-                .and_then(|v| advance(c, t, &mut active, v, &receipt));
+            if park_disputed(c, t, &mut active)? {
+                return Ok(active);
+            }
+            let outcome = match &next {
+                Ok(v) => t.attempt(|t| advance(c, t, &mut active, v, &receipt))?,
+                Err(e) => Err(e.clone()),
+            };
             let (event, due) = match outcome {
                 Ok(x) => {
                     if let Some(stage) = &pending {
@@ -285,6 +308,7 @@ fn drive(c: &Cluster, mut r: Value) -> Outcome<()> {
                     }
                 }
                 Err(code) => {
+                    active = r.clone();
                     if matches!(code.as_str(), "runtime_storage" | "stale") {
                         return Err(code);
                     }
@@ -308,7 +332,6 @@ fn drive(c: &Cluster, mut r: Value) -> Outcome<()> {
                         }
                         return Ok(active);
                     }
-                    active = r.clone();
                     nested::cancel(&mut active);
                     active["status"] = json!("failed");
                     active["error"] = json!({"code":code});
@@ -365,6 +388,16 @@ pub(super) fn execute(c: Arc<Cluster>, r: Value) -> Outcome<()> {
 fn local_scheduler_locks_and_gc() {
     let c = Cluster::open(true).unwrap();
     assert_eq!(c.cfg["scheduler_fixture"], true);
+    c.db.write(|t| {
+        let denied: Outcome<()> = t.attempt(|t| {
+            t.put("entity", "rejected", &json!({"revision":1}), None)?;
+            Err("rejected".into())
+        })?;
+        assert_eq!(denied.unwrap_err(), "rejected");
+        assert!(t.get("entity", "rejected")?.is_null());
+        Ok(())
+    })
+    .unwrap();
     let same_name = Cluster::open(true).unwrap();
     assert_ne!(c.node, same_name.node);
     let first = claim(&c).unwrap().unwrap();

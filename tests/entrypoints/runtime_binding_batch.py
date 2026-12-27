@@ -18,6 +18,7 @@ def _batch(directory, manifest):
     package(directory, manifest)
     service = manifest["services"][0]
     service["transactions"]["transfer"]["batch"] = "independent"
+    service["transactions"]["transfer"]["business_key"]["input_pointer"] = "/orders"
     service["input_schema"] = {
         "type": "object",
         "required": ["orders", "deadline", "fail_after"],
@@ -32,7 +33,8 @@ def _batch(directory, manifest):
 handlers["intake-register.register"] = ({input,state,receipt}) => {
   if (!state) return {state:{waiting:true},effect:{
     kind:"transaction",operation:"transfer",items:input.orders.map(order=>({
-      key:order,units:10000,expires_at:input.deadline,payload:{action:"charge",amount:10000,order}
+      key:order==="rewrite"?"another":order,units:10000,expires_at:input.deadline,
+      payload:{action:"charge",amount:10000,order:order==="retarget"?"another":order}
     }))
   }};
   if(receipt?.items?.length!==input.orders.length ||
@@ -199,6 +201,19 @@ def _cancel(pool):
         spec=dict(partial, max_attempts=6),
         expected_error="retry_limit",
     )
+    for mutation, expected in [
+        ({"action": "charge"}, "invalid_compensation"),
+        ({"order": orders[2]}, "transaction_mismatch"),
+        ({"amount": 4001}, "transaction_mismatch"),
+    ]:
+        forged = dict(partial, payload=dict(partial["payload"], **mutation))
+        actor.command("compensator", "plan", spec=forged, expected_error=expected)
+    actor.command(
+        "compensator",
+        "plan",
+        spec=dict(partial, idempotency_until=actor.now + 10000000),
+        expected_error="idempotency_window",
+    )
     _refund(actor, first, partial, lose=True, incompatible=other)
     stop(bad)
     actor.post("compensator", finish, "needs_reconciliation")
@@ -239,7 +254,11 @@ def independent(parent):
         path, customize=_batch
     )
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    cap = dict(pool.cfg["transaction_targets"]["transfer"], max_units=30000)
+    cap = dict(
+        pool.cfg["transaction_targets"]["transfer"],
+        max_units=30000,
+        idempotency_window_ms=900000,
+    )
     pool.cfg = dict(
         pool.cfg,
         digest=digest,
@@ -253,6 +272,8 @@ def independent(parent):
     orders = [uid() for _ in range(3)]
     for bad, code in [
         ([orders[0]] * 2, "duplicate_item"),
+        ([orders[0], "rewrite"], "business_key_mismatch"),
+        ([orders[0], "retarget"], "business_key_mismatch"),
         ([*orders, uid()], "target_limit"),
     ]:
         rid = _submit(pool, bad)
@@ -260,7 +281,7 @@ def independent(parent):
         assert state["error"]["code"] == code, state
     # Reuse all input identities: a rejected batch must reserve no operation.
     report = {
-        "invalid_batches": 2,
+        "invalid_batches": 4,
         "attempts": _resume(pool, orders),
         "cancelled": _cancel(pool),
         "failure_after_wake": _failed(pool),

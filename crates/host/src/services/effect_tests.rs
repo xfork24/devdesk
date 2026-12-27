@@ -187,6 +187,28 @@ fn transaction(scene: &Scene, mode: &str, changes: Value) -> Result<Value> {
 }
 
 #[test]
+fn local_independent_batch_reserves_each_key_and_waits_for_authority() -> Result<()> {
+    let scene = scene()?;
+    let expires = now() + 120_000;
+    let mut r = scene.request(json!({"kind":"transaction","operation":"reserve","items":[
+        {"key":"a","units":1,"expires_at":expires,"payload":{"item":"a"}},
+        {"key":"b","units":2,"expires_at":expires+1,"payload":{"item":"b"}}
+    ]}))?;
+    r["contract"]["transactions"]["reserve"] = json!({"target":"remote","currency":"piece","mode":"compensatable","batch":"independent","max_attempts":2,"key_namespace":"warehouse","payload_schema":{"type":"object"}});
+    r["version"] = json!(1);
+    r["scope"] = json!(scope(&r)?);
+    scene.save(&mut r)?;
+    let after = scene.advance(&r)?;
+    assert_eq!(after["status"], "blocked");
+    assert_eq!(after["transaction_expires"], expires);
+    let receipts = after["receipt"]["items"].as_array().unwrap();
+    assert_eq!(receipts.len(), 2);
+    assert_ne!(receipts[0]["digest"], receipts[1]["digest"]);
+    assert!(receipts.iter().all(|v| v["stage"] == "pending"));
+    Ok(())
+}
+
+#[test]
 fn local_unbound_operation_stays_blocked_and_cancellation_closes_it() -> Result<()> {
     let scene = scene()?;
     let mut r = transaction(&scene, "compensatable", json!([]))?;

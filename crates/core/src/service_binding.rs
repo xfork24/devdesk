@@ -9,6 +9,25 @@ pub fn declaration(contract: &Value, name: &str) -> Result<TransactionDeclaratio
             .map_err(|_| err("denied", "未签署的事务操作"))?;
     require(
         rule.payload_schema.is_object()
+            && rule.business_key.as_ref().is_none_or(|k| {
+                [&k.input_pointer, &k.payload_pointer]
+                    .iter()
+                    .all(|p| p.starts_with('/') && p.len() <= 512)
+            })
+            && rule.compensation.as_ref().is_none_or(|v| {
+                rule.mode != EffectMode::Irreversible
+                    && v.payload_schema.is_object()
+                    && !v.units_field.is_empty()
+                    && !v.copy_fields.is_empty()
+                    && v.copy_fields
+                        .iter()
+                        .all(|k| !k.is_empty() && k != &v.units_field)
+                    && v.copy_fields
+                        .iter()
+                        .collect::<std::collections::BTreeSet<_>>()
+                        .len()
+                        == v.copy_fields.len()
+            })
             && (1..=32).contains(&rule.max_attempts)
             && [&rule.target, &rule.currency, &rule.key_namespace]
                 .iter()
@@ -39,6 +58,7 @@ pub fn authorize(contract: &Value, bindings: &Value, name: &str) -> Result<Targe
             && cap.lookup
             && cap.close_attempt
             && cap.max_units > 0
+            && cap.idempotency_window_ms != Some(0)
             && (!rule.result_required || cap.result_lookup)
             && (rule.mode == EffectMode::Irreversible || cap.compensate)
             && (rule.mode != EffectMode::Atomic || cap.atomic),
@@ -46,6 +66,63 @@ pub fn authorize(contract: &Value, bindings: &Value, name: &str) -> Result<Targe
     )?;
     Ok(cap)
 }
+/// Both hosts must validate the whole batch before taking ownership of any
+/// business key. An atomic target receives one command with its whole payload.
+pub fn plans(contract: &Value, input: &Value, effect: &Value) -> Result<Vec<Value>> {
+    let invalid = || err("invalid_batch", "批次结构无效");
+    let name = effect["operation"].as_str().ok_or_else(invalid)?;
+    let rule = declaration(contract, name)?;
+    let bound = |item: &Value| {
+        if let Some(source) = &rule.business_key {
+            let key = &item["key"];
+            let admitted = input.pointer(&source.input_pointer);
+            let matches = if rule.batch == Batch::Independent {
+                admitted
+                    .and_then(Value::as_array)
+                    .is_some_and(|keys| keys.contains(key))
+            } else {
+                admitted == Some(key)
+            };
+            if !key.is_string()
+                || !matches
+                || item["payload"].pointer(&source.payload_pointer) != Some(key)
+            {
+                return Err(err(
+                    "business_key_mismatch",
+                    "业务键必须匹配冻结输入及目标载荷",
+                ));
+            }
+        }
+        plan(contract, item)
+    };
+    if rule.batch != Batch::Independent {
+        return Ok(vec![bound(effect)?]);
+    }
+    if effect["kind"] != "transaction" || effect.as_object().is_none_or(|o| o.len() != 3) {
+        return Err(invalid());
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    effect["items"]
+        .as_array()
+        .filter(|v| !v.is_empty() && v.len() <= 128)
+        .ok_or_else(invalid)?
+        .iter()
+        .map(|item| {
+            if !item.is_object() || item.get("operation").is_some() || item.get("kind").is_some() {
+                return Err(invalid());
+            }
+            let mut item = item.clone();
+            item["operation"] = json!(name);
+            item["kind"] = json!("transaction");
+            let cmd = bound(&item)?;
+            if !seen.insert(cmd["spec"]["key"].as_str().ok_or_else(invalid)?.to_owned()) {
+                return Err(err("duplicate_item", "批次中存在相同业务键"));
+            }
+            Ok(cmd)
+        })
+        .collect()
+}
+
 pub fn plan(contract: &Value, effect: &Value) -> Result<Value> {
     let mut e = effect.clone();
     let obj = e
@@ -76,6 +153,12 @@ pub fn plan(contract: &Value, effect: &Value) -> Result<Value> {
             && item.payload.is_object(),
         "业务键、数量或载荷无效",
     )?;
+    if let Some(undo) = &rule.compensation
+        && (undo.copy_fields.iter().any(|k| item.payload[k].is_null())
+            || item.payload[&undo.units_field] != item.units)
+    {
+        return Err(err("transaction_mismatch", "补偿关联字段缺失或数量不符"));
+    }
     let key = hash(&("business/v1", &rule.key_namespace, &item.key));
     let mut spec = json!({"key":key,"target":rule.target,"currency":rule.currency,"units":item.units,
         "payload":item.payload,"expires_at":item.expires_at,"irreversible":rule.mode==EffectMode::Irreversible,"max_attempts":rule.max_attempts});
@@ -101,6 +184,28 @@ mod tests {
         e["target"] = json!("other");
         assert!(plan(&c, &e).is_err());
     }
+    #[test]
+    fn signed_key_must_match_frozen_input_and_outbound_payload() {
+        let mut c = json!({"transactions":{"pay":{"key_namespace":"transfer","target":"bank","currency":"CNY","payload_schema":{},"max_attempts":2,"mode":"compensatable","business_key":{"input_pointer":"/id","payload_pointer":"/reference/id"}}}});
+        let mut e = json!({"kind":"transaction","operation":"pay","key":"a","payload":{"reference":{"id":"a"}},"units":1,"expires_at":1000});
+        let input = json!({"id":"a"});
+        assert!(plans(&c, &input, &e).is_ok());
+        e["key"] = json!("b");
+        assert_eq!(
+            plans(&c, &input, &e).unwrap_err().code,
+            "business_key_mismatch"
+        );
+        e["payload"]["reference"]["id"] = json!("b");
+        assert!(plans(&c, &input, &e).is_err());
+        c["transactions"]["pay"]["batch"] = json!("independent");
+        let mut item = e.as_object().unwrap().clone();
+        item.remove("operation");
+        item.remove("kind");
+        let batch = json!({"operation":"pay","kind":"transaction","items":[item]});
+        assert!(plans(&c, &json!({"id":["a","b"]}), &batch).is_ok());
+        assert!(plans(&c, &json!({"id":["a"]}), &batch).is_err());
+    }
+
     #[test]
     fn atomic_requires_one_capable_target_and_result_recovery() {
         let mut c = json!({"transactions":{"settle":{"key_namespace":"store.settle","target":"bank","currency":"CNY","payload_schema":{},"max_attempts":2,"mode":"atomic","batch":"atomic","result_required":true}}});

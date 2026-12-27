@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod children;
 pub use children::{link_remote, remote_proof, seal_child};
 mod effects;
+pub use effects::disputed;
 mod resources;
 #[cfg(test)]
 mod tests;
@@ -401,6 +402,42 @@ impl Ledger {
     }
 }
 
+impl Receipt {
+    fn replay(&self, fingerprint: &str) -> Result<Value> {
+        ensure(self.fingerprint == fingerprint, "idempotency_conflict")?;
+        let mut receipt = self.result.clone();
+        receipt["replay"] = json!(true);
+        Ok(receipt)
+    }
+}
+
+/// An authenticated approver may recover a lost acknowledgement even after
+/// the continuation moved on. A replay never creates or extends a grant.
+pub fn approval_receipt(
+    state: &Value,
+    request_id: &str,
+    principal: &str,
+    command_id: &str,
+    command: &Value,
+) -> Result<Option<Value>> {
+    identifier(request_id)?;
+    identifier(principal)?;
+    identifier(command_id)?;
+    ensure(
+        matches!(
+            command["kind"].as_str(),
+            Some("approve" | "reject" | "revoke")
+        ),
+        "denied",
+    )?;
+    let key = hash(&(request_id, principal, Permission::Approver, command_id));
+    Ledger::read(state)?
+        .commands
+        .get(&key)
+        .map(|prior| prior.replay(&hash(command)))
+        .transpose()
+}
+
 /// Apply one authorized command. Errors never modify state, including failures
 /// half way through a local atomic group. A replay cannot grant egress.
 pub fn apply(
@@ -408,6 +445,30 @@ pub fn apply(
     a: &Authority<'_>,
     command_id: &str,
     command: &Value,
+) -> Result<Value> {
+    apply_inner(state, a, command_id, command, false)
+}
+
+/// For a sealed request or an already delivered mounted effect there is no
+/// worker lease left to consume another callback. Persist adjudication and
+/// its replay receipt together. This path cannot authorize any other command.
+pub fn apply_late(
+    state: &mut Value,
+    a: &Authority<'_>,
+    command_id: &str,
+    command: &Value,
+) -> Result<Value> {
+    a.allow(Permission::Observer)?;
+    ensure(command["kind"] == "receive", "denied")?;
+    apply_inner(state, a, command_id, command, true)
+}
+
+fn apply_inner(
+    state: &mut Value,
+    a: &Authority<'_>,
+    command_id: &str,
+    command: &Value,
+    late: bool,
 ) -> Result<Value> {
     identifier(a.request_id)?;
     identifier(a.principal)?;
@@ -431,12 +492,28 @@ pub fn apply(
     let key = hash(&(a.request_id, a.principal, a.permission, command_id));
     let fingerprint = hash(command);
     if let Some(prior) = ledger.commands.get(&key) {
-        ensure(prior.fingerprint == fingerprint, "idempotency_conflict")?;
-        let mut receipt = prior.result.clone();
-        receipt["replay"] = json!(true);
-        return Ok(receipt);
+        return prior.replay(&fingerprint);
     }
-    let result = ledger.execute(a, cmd)?;
+    let mut result = ledger.execute(a, cmd)?;
+    if late && result["pending"] == true {
+        let key = command["key"]
+            .as_str()
+            .ok_or_else(|| err("invalid_params", "缺少业务键"))?;
+        ledger.consume_checked(
+            a,
+            key,
+            result["envelope"]
+                .as_str()
+                .ok_or_else(|| err("invalid_params", "缺少收件"))?,
+            result["revision"]
+                .as_u64()
+                .ok_or_else(|| err("invalid_params", "缺少版本"))?,
+        )?;
+        let applied = ledger.planned(a.request_id, key)?;
+        result["pending"] = json!(false);
+        result["stage"] = applied["stage"].clone();
+        result["revision"] = applied["revision"].clone();
+    }
     let mut saved = result.clone();
     if let Some(object) = saved.as_object_mut() {
         object.remove("dispatch");
@@ -466,23 +543,6 @@ pub fn planned(state: &Value, request_id: &str, key: &str) -> Result<Value> {
 pub fn is_stopped(state: &Value, request_id: &str) -> Result<bool> {
     identifier(request_id)?;
     Ok(Ledger::read(state)?.stopped(request_id))
-}
-
-/// A trusted adapter receiving a callback after the request has already
-/// reached a terminal state must adjudicate it without issuing another
-/// execution lease. This touches evidence only. The original result is final.
-pub fn late_receipt(
-    state: &mut Value,
-    a: &Authority<'_>,
-    key: &str,
-    envelope: &str,
-    revision: u64,
-) -> Result<Value> {
-    a.allow(Permission::Observer)?;
-    let mut ledger = Ledger::read(state)?;
-    let proof = ledger.consume_checked(a, key, envelope, revision)?;
-    ledger.write(state)?;
-    Ok(proof)
 }
 
 /// Called inside admission of a new child, before admitting any child action.

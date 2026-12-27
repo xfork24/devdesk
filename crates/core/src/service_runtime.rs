@@ -1,6 +1,6 @@
 //! Portable service continuation. No workspace, credentials or process handles.
 mod continuation;
-pub use continuation::{ExecutionScope, Facts, Next, begin_cancel, reduce};
+pub use continuation::{ExecutionScope, Facts, Next, begin_cancel, clear_wait, reduce};
 use devdesk_domain::{
     InvocationStep, ServiceFileReceipt, ServiceOperation, ServiceStepPlan, ServiceWait, require,
 };
@@ -117,6 +117,15 @@ pub fn settle(r: &mut Value, next: &Value) {
     }
 }
 
+/// A handler can request a duration but never supplies the host clock.
+pub fn stamp_question(prompt: &mut Value, now: u64) {
+    if let Some(ttl) = prompt["ttl_seconds"].as_u64()
+        && matches!(prompt["role"].as_str(), Some("requester" | "reviewer"))
+    {
+        prompt["expires_at"] = json!(now.saturating_add(ttl.clamp(1, 2592000) * 1000));
+    }
+}
+
 pub fn question(contract: &Value, mode: &Value, effect: &Value) -> Result<Value> {
     const ROLES: [&str; 5] = [
         "requester",
@@ -137,16 +146,39 @@ pub fn question(contract: &Value, mode: &Value, effect: &Value) -> Result<Value>
             effect["role"]
         )));
     };
-    if !effect["actions"].is_array() {
-        return Err(protocol("interaction 效果必须带 actions 数组".into()));
+    let actions = effect["actions"]
+        .as_array()
+        .filter(|items| !items.is_empty())
+        .ok_or_else(|| protocol("interaction 效果必须带非空 actions 数组".into()))?;
+    let mut seen = std::collections::BTreeSet::new();
+    for item in actions {
+        if !item
+            .as_str()
+            .is_some_and(|a| !a.trim().is_empty() && seen.insert(a))
+        {
+            return Err(protocol("交互动作应为互不重复的非空字符串".into()));
+        }
+    }
+    if effect.get("ttl_seconds").is_some_and(|ttl| !ttl.is_u64()) {
+        return Err(protocol("交互时限应为非负整数".into()));
     }
     let mut effect = effect.clone();
+    effect
+        .as_object_mut()
+        .ok_or_else(invalid)?
+        .remove("expires_at");
     if effect["schema"].is_null() {
         let declared = contract["interactions"]
             .as_array()
             .into_iter()
             .flatten()
-            .find(|item| item["role"] == role && item["answer_schema"].is_object());
+            .find(|item| {
+                item["role"] == role
+                    && item["answer_schema"].is_object()
+                    && item["actions"]
+                        .as_array()
+                        .is_none_or(|allowed| actions.iter().all(|a| allowed.contains(a)))
+            });
         effect["schema"] = declared.map_or(Value::Null, |item| item["answer_schema"].clone());
     }
     if !effect["schema"].is_object() {
@@ -179,7 +211,16 @@ pub fn outputs<'a>(r: &Value, effect: &'a Value) -> Result<&'a [Value]> {
     let ids = effect["files"]
         .as_array()
         .ok_or_else(|| protocol("complete 效果必须带 files 数组（没有交付文件时写 []）".into()))?;
+    let mut seen = std::collections::BTreeSet::new();
     for id in ids {
+        if !id
+            .as_str()
+            .is_some_and(|key| !key.is_empty() && seen.insert(key))
+        {
+            return Err(protocol(
+                "交付文件 ID 无效或重复，请使用本请求各次生成文件的 receipt.file_id".into(),
+            ));
+        }
         let produced = r["files"].as_array().is_some_and(|files| {
             files
                 .iter()
@@ -200,6 +241,21 @@ pub fn outputs<'a>(r: &Value, effect: &'a Value) -> Result<&'a [Value]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn challenge_and_outputs_reject_ambiguous_handler_input() {
+        let mut prompt = json!({"role":"reviewer","ttl_seconds":1,"expires_at":99999,"schema":{},"actions":["ok"]});
+        let mut q = question(&json!({}), &json!("interactive"), &prompt).unwrap();
+        assert!(q.get("expires_at").is_none());
+        stamp_question(&mut q, 100);
+        assert_eq!(q["expires_at"], 1100);
+        for actions in [json!([]), json!([null]), json!(["ok", "ok"]), json!([" "])] {
+            prompt["actions"] = actions;
+            assert!(question(&json!({}), &json!("interactive"), &prompt).is_err());
+        }
+        let r = json!({"files":[{"file_id":"f","kind":"intermediate"}]});
+        assert!(outputs(&r, &json!({"files":["f","f"]})).is_err());
+    }
     #[test]
     fn restore_independent_request() {
         let mut a = json!({"id":"a","files":[],"step":3,"state":{"branch":0},"intent":{"key":1}});

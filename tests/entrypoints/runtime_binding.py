@@ -21,6 +21,21 @@ def package(directory, manifest):
             "mode": "compensatable",
             "max_attempts": 3,
             "batch": "single",
+            "business_key": {"input_pointer": "/order", "payload_pointer": "/order"},
+            "compensation": {
+                "copy_fields": ["order"],
+                "units_field": "amount",
+                "payload_schema": {
+                    "type": "object",
+                    "required": ["order", "amount", "action"],
+                    "properties": {
+                        "action": {"const": "refund"},
+                        "amount": {"type": "integer", "minimum": 1},
+                        "order": {"type": "string"},
+                    },
+                    "additionalProperties": False,
+                },
+            },
             "payload_schema": {
                 "type": "object",
                 "required": ["order", "amount", "action"],

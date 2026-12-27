@@ -82,6 +82,27 @@ impl Store {
     }
 }
 impl Tx<'_> {
+    /// Discard a rejected handler step before persisting its failure. A
+    /// savepoint failure itself aborts the entire enclosing transaction.
+    pub fn attempt<T>(
+        &mut self,
+        action: impl FnOnce(&mut Self) -> Outcome<T>,
+    ) -> Outcome<Outcome<T>> {
+        self.db
+            .batch_execute("SAVEPOINT runtime_step")
+            .map_err(error)?;
+        let result = action(self);
+        if result.is_err() {
+            self.db
+                .batch_execute("ROLLBACK TO SAVEPOINT runtime_step")
+                .map_err(error)?;
+        }
+        self.db
+            .batch_execute("RELEASE SAVEPOINT runtime_step")
+            .map_err(error)?;
+        Ok(result)
+    }
+
     pub fn get(&mut self, kind: &str, key: &str) -> Outcome<Value> {
         Ok(self
             .db

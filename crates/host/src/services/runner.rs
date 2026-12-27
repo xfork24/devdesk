@@ -1105,11 +1105,7 @@ pub(super) fn interaction(tx: &Tx<'_>, r: &mut Value, effect: &Value) -> Result<
     r["status"] = json!("waiting_interaction");
     let mut prompt = effect.clone();
     // A signature waits as long as the person needs.
-    if let Some(ttl) = effect["ttl_seconds"].as_u64()
-        && !requests::signer(text(effect, "role")?)
-    {
-        prompt["expires_at"] = json!(now() + ttl.clamp(1, 2592000) * 1000);
-    }
+    kernel::stamp_question(&mut prompt, now());
     if let Some(quorum) = effect.get("quorum") {
         require(
             effect["role"] == "approver" && quorum.as_u64().is_some_and(|q| (1..=25).contains(&q)),

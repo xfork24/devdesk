@@ -238,24 +238,23 @@ pub(super) fn execute(
                 lease,
                 now_ms: now,
             };
-            let answer = tx::apply(shared, &authority, field(body, "command_id")?, command)
+            let delivered = r["has_transactions"] == true
+                && r["status"] != "cancelling"
+                && r["transaction_bindings"]
+                    .get(command["key"].as_str().unwrap_or(""))
+                    .is_some()
+                && !r["pending_transactions"]
+                    .as_array()
+                    .is_some_and(|items| items.iter().any(|item| item["key"] == command["key"]));
+            let apply = if kind == "receive" && (terminal(r) || delivered) {
+                tx::apply_late
+            } else {
+                tx::apply
+            };
+            let answer = apply(shared, &authority, field(body, "command_id")?, command)
                 .map_err(|e| e.code)?;
-            if terminal(r)
-                && kind == "receive"
-                && answer["pending"] == true
-                && answer["replay"] != true
-            {
-                let proof = tx::late_receipt(
-                    shared,
-                    &authority,
-                    field(command, "key")?,
-                    field(&answer, "envelope")?,
-                    answer["revision"].as_u64().ok_or("invalid_revision")?,
-                )
-                .map_err(|e| e.code)?;
-                if proof["stage"] == "conflict" {
-                    r["tx_discrepancy"] = json!(true);
-                }
+            if answer["replay"] == true {
+                return Ok(answer);
             }
             if matches!(kind, "cancel" | "reject" | "abort") {
                 if kind == "abort" {

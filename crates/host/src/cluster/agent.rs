@@ -29,7 +29,7 @@ pub(super) fn prepare(c: &Cluster, r: &mut Value, e: &Value) -> Outcome<()> {
     r["status"] = json!("waiting_agent");
     Ok(())
 }
-fn revoke(round: &mut Value) {
+pub(super) fn revoke(round: &mut Value) {
     for key in ["grant", "actor", "generation", "until", "approvals"] {
         round[key] = Value::Null;
     }
@@ -97,6 +97,7 @@ pub(super) fn handle(c: &Cluster, a: &Value, method: &str, p: &Value) -> Outcome
         if matches!(method,"service.agent.review_rollback"|"service.agent.rollback"){
             return rollback::resolve(c,t,&mut r,a,method,p);
         }
+        if r["status"]=="waiting_agent" { binding::forward(t,&r)?; }
         if matches!(method,"service.agent.tool"|"service.agent.review_tool"|"service.agent.approve_tool"|"service.agent.provision"){
             return bridge::handle(c,t,&mut r,a,method,p)
         }

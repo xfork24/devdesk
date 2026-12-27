@@ -264,7 +264,16 @@ fn improvement_requires_real_failure_and_a_distinct_binding_without_self_approva
         assert_eq!(s["active"], base);
         assert_eq!(s["improvements"][&id]["binding"], binding);
         report(&mut s, "n", 1, &[base, id.clone()], 12).unwrap();
-        manage(&mut s, &decision_command("promote", &id, 1), 12).unwrap();
+        let promote = decision_command("promote", &id, 1);
+        if binding == "build" {
+            // Preparing the package alone cannot attest the running binary.
+            assert_eq!(
+                manage(&mut s, &promote, 12).unwrap_err(),
+                format!("release_unavailable:{id}")
+            );
+            s["nodes"]["n"]["build_digest"] = c["manifest"]["bindings"]["build"].clone();
+        }
+        manage(&mut s, &promote, 12).unwrap();
         freeze(&mut s, "fixed", "k").unwrap();
         event["request_id"] = json!("fixed");
         event["status"] = json!("completed");

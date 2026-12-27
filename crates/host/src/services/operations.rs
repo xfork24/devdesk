@@ -12,12 +12,19 @@ fn namespace(r: &Value) -> String {
 }
 
 pub(super) fn stage(tx: &Tx<'_>, r: &mut Value, effect: &Value, cmd: &str) -> Result<Value> {
-    let plan = service_binding::plan(&r["contract"], effect)?;
-    r["transaction_expires"] = effect["expires_at"].clone();
+    let plans = service_binding::plans(&r["contract"], &r["input"], effect)?;
+    r["transaction_expires"] = json!(
+        plans
+            .iter()
+            .filter_map(|p| p["spec"]["expires_at"].as_u64())
+            .min()
+    );
     let rule = service_binding::declaration(&r["contract"], text(effect, "operation")?)?;
-    DomainPackages::validate_service(&rule.payload_schema, &effect["payload"])?;
+    for plan in &plans {
+        DomainPackages::validate_service(&rule.payload_schema, &plan["spec"]["payload"])?;
+    }
     if rule.mode == service_binding::EffectMode::Atomic && rule.target == "local.inventory" {
-        return atomic::stage(r, &plan, cmd);
+        return atomic::stage(r, &plans[0], cmd);
     }
     let ns = namespace(r);
     let mut ledger = tx.get(STATE, &ns)?.unwrap_or(Value::Null);
@@ -28,7 +35,16 @@ pub(super) fn stage(tx: &Tx<'_>, r: &mut Value, effect: &Value, cmd: &str) -> Re
         now_ms: now(),
         permission: business::Permission::Worker,
     };
-    let receipt = business::apply(&mut ledger, &auth, cmd, &plan)?;
+    let receipt = if rule.batch == service_binding::Batch::Independent {
+        let mut items = vec![];
+        for plan in &plans {
+            let token = hash(&(auth.request_id, "plan", &plan["spec"]["key"]));
+            items.push(business::apply(&mut ledger, &auth, &token, plan)?);
+        }
+        json!({"kind":"transaction","items":items})
+    } else {
+        business::apply(&mut ledger, &auth, cmd, &plans[0])?
+    };
     tx.put(STATE, &ns, &ledger)?;
     // Local development has no production dispatch credentials. Keep the
     // planned operation open. In particular never synthesize an acknowledgement.

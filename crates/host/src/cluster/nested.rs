@@ -94,6 +94,7 @@ pub(super) fn settle(c: &Cluster, t: &mut Tx, r: &mut Value, next: &Value) -> Tr
                     {
                         return Err(devdesk_domain::err("relay_denied", "未授权转交该交互"));
                     }
+                    kernel::stamp_question(&mut prompt, t.now);
                     prompt["interaction_id"] = json!(id());
                     prompt["revision"] = json!(step + 1);
                     row["interaction"] = prompt;

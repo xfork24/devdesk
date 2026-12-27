@@ -27,6 +27,7 @@ python3 -B tests/entrypoints/domain_runtime.py --topology machines --suite E,R,F
 | V | 远端识别、签名核对和结果丢失 | 同 D 的 ZIP 和 Python，使用本地 HTTPS 测试服务，需 OpenSSL |
 | HA、WAL | 双入口、隔离主机、同步备机与恢复 | [HAProxy、容器与证书](HIGH_AVAILABILITY.md) |
 | U、I | 版本迁移、受托研发、构建和 Skill 再发布 | 指定 DEVDESK_BASE_HOST 为 36d4076b0 构建的旧 Host 绝对路径。I 需要 G 的模型与 Python jsonschema |
+| J | 等待期间迟到回调、审批重放、交互换题、终态归档及跨请求冲突 | 两个 Control 和[带事务的交互包](../../../tests/entrypoints/runtime_boundary.py) |
 | C | 双 Control、预留、审批、派发、核对、补偿及撤权 | 独立本地账本 |
 | D、Q | 点检日报、并发与预算 | `--report` 指向点检日报 ZIP，用安装材料依赖和 Pillow、openpyxl 的 Python，设置绝对路径 DEVDESK_PYTHON，启动本地 GLM-OCR |
 | E | 租约超时、写权交接、对象服务中断、拒绝残缺副本 | 无 |
@@ -111,6 +112,37 @@ python3 -B tests/entrypoints/domain_runtime.py --topology machines --suite E,R,F
 ## 通过领域包发起有副作用的命令
 
 参考 [T 的声明和测试目标](../../../tests/entrypoints/runtime_binding.py) 及[业务效果核对](EFFECTS.md)。使用 `transactions` 声明 target、currency、key_namespace、payload_schema、mode、batch、max_attempts 与 result_required。处理器提供外部业务键、整数数量、业务载荷和绝对到期时间。Control 和 Runtime 的 `transaction_targets` 逐操作授权目标名称、币种、业务键空间、查单、封口、原子组、补偿、补取正文及额度。受管发布另需指定[业务分桶字段](UPGRADE.md)。只有受信任的业务适配器可以领取、送达和核对，领域包不能拿到出口凭据。
+
+每个新挂载的事务操作都需声明 `business_key`，以 JSON Pointer 指明冻结输入和出站载荷中的业务标识。独立批次的输入指针指向业务标识数组，各项标识必须在该数组内且不能重复。业务键空间必须跨包版本稳定。业务接入方仍须验证原始订单及操作权限，输入绑定只防止处理器在执行期间换键或换目标。
+
+集群新受理的可补偿及可逆原子操作须在签名包内声明 `compensation`。字段名取自载荷顶层。以下示例只允许冲正原订单，金额必须和账本本次预占的冲正数量相等，不能另行指定更大的金额。
+
+```json
+{
+  "business_key": {
+    "input_pointer": "/order",
+    "payload_pointer": "/order"
+  },
+  "compensation": {
+    "copy_fields": ["order"],
+    "units_field": "amount",
+    "payload_schema": {
+      "type": "object",
+      "required": ["order", "amount", "action"],
+      "properties": {
+        "order": { "type": "string" },
+        "amount": { "type": "integer", "minimum": 1 },
+        "action": { "const": "refund" }
+      },
+      "additionalProperties": false
+    }
+  }
+}
+```
+
+部署前检查目标是否承诺在业务有效期内持续防重。存在更短上限时，在对应的 `transaction_targets` 配置正整数 `idempotency_window_ms`。正向从受理时间保守起算，发出前还要检查业务期限。逆向计划的防重截止时刻（未填时取业务到期时刻）不得晚于计划登记时间加上限。更新绑定需要重新验证各节点。已受理业务沿用原策略摘要，不能借配置漂移扩大权限。
+
+升级时先为新增请求准备声明和匹配的执行池。旧包可加载以便结清在途调用。旧调用没有声明的字段不会被自动推断，需依原审批及人工核对结清。对应字段缺失的新调用会得到 `missing_business_key` 或 `missing_compensation`。不要把缺少补偿能力的业务标为可逆。
 
 开发 Host 上的同库库存组使用[本地审批接口](KERNEL.md)。集群端从 `service.get` 的 pending_transactions 取待核对操作摘要，向 `POST /transactions/{request_id}` 提交操作，也可在 `/rpc` 调用 `service.transaction` 并传 request_id 和 action。后者使用相同的事务动作契约。领取后的执行者和补偿者需用 X-Lease 传递租约。审批、观察和执行使用分离身份。未知结果不得重发。只有新提交的 dispatch 返回的正文可发送一次。核对和撤销顺序见上表。
 

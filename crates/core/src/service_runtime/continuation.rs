@@ -25,6 +25,7 @@ fn pinned(r: &Value) -> String {
         &r["release_id"],
         &r["epoch"],
         &r["contract"],
+        (&r["step"], &r["input"], &r["interaction_mode"], &r["node"]),
     ))
 }
 
@@ -144,14 +145,19 @@ pub fn begin_cancel(r: &mut Value, actor: &str) -> Result<Option<Value>> {
     ) {
         return Ok(None);
     }
-    let pending = r["interaction"].take();
-    for key in ["route", "watch", "wake_at", "person_wait"] {
-        r[key] = Value::Null;
-    }
+    let pending = clear_wait(r);
     r["status"] = json!("cancelling");
     r["pending"] = json!("stopping");
     r["cancelled_by"] = json!(actor);
     Ok(Some(pending))
+}
+
+pub fn clear_wait(r: &mut Value) -> Value {
+    let pending = r["interaction"].take();
+    for key in ["route", "watch", "wake_at", "person_wait"] {
+        r[key] = Value::Null;
+    }
+    pending
 }
 
 #[cfg(test)]
@@ -175,6 +181,10 @@ mod tests {
             "owner",
             "epoch",
             "parent_request_id",
+            "input",
+            "node",
+            "interaction_mode",
+            "step",
         ] {
             let mut row = original.clone();
             row[field] = json!("another");
@@ -219,6 +229,18 @@ mod tests {
             Ok(Next::Progress)
         })
         .unwrap();
+        assert!(
+            reduce(
+                &scope,
+                &mut a,
+                &work,
+                Facts::default(),
+                1,
+                |_, _, _| panic!()
+            )
+            .is_err()
+        );
+        let scope = ExecutionScope::bind(&a).unwrap();
         let until = reduce(
             &scope,
             &mut a,

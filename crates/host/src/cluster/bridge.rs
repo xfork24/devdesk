@@ -67,6 +67,7 @@ fn proposal(r: &Value, tool: &str, rule: &Value) -> Outcome<Value> {
         "request_id":r["id"],"project_id":r["project_id"],"service":r["service"],
         "version":r["version"],"package":r["digest"],"round_id":round["id"],
         "generation":round["generation"],"role":round["role"],
+        "turn":round["turn"],"grant_digest":hash(&round["grant"]),
         "principal":round["binding"]["principal"],"input_digest":hash(&round["input"]),
         "until":round["until"],"tool":tool,"changes":rule["changes"]
     });
