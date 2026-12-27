@@ -293,3 +293,34 @@ fn expired_target_grant_and_residual_assignment_never_reauthorize_egress() {
     assert!(!f.settle("cancelled"));
     f.denied(Worker, json!({"kind":"permit","key":"one"}), "expired");
 }
+
+#[test]
+fn a_target_that_may_have_forgotten_the_key_proves_nothing_with_a_negative_answer() {
+    let mut f = Fixture::new();
+    let mut transfer = spec("transfer", 100);
+    transfer["idempotency_until"] = json!(5000);
+    f.approved(Worker, transfer);
+    f.send(Worker, "transfer");
+    let no = |receipt: &str, complete: bool| {
+        let mut evidence =
+            json!({"attempt":1,"receipt":receipt,"verdict":"not_applied","closed":true});
+        if complete {
+            evidence["history_complete"] = json!(true);
+        }
+        json!({"kind":"observe","key":"transfer","evidence":evidence})
+    };
+    f.now = 5000;
+    assert_eq!(f.ok(Observer, no("lagging", false))["stage"], "sent");
+    let row = planned(&f.value, f.owner, "transfer").unwrap();
+    assert_eq!(row["requires_reconciliation"], true);
+    // The money turns up. The earlier answer was no contradiction.
+    let mut late = f.value.clone();
+    let mut other = Fixture::new();
+    std::mem::swap(&mut other.value, &mut late);
+    other.now = 5001;
+    other.record("transfer", 100);
+    let row = planned(&other.value, other.owner, "transfer").unwrap();
+    assert_eq!(row["stage"], "applied");
+    // The target may instead sign that nothing is missing from its books.
+    assert_eq!(f.ok(Observer, no("complete", true))["stage"], "retryable");
+}

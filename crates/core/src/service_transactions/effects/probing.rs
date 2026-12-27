@@ -150,7 +150,8 @@ impl Ledger {
         Ok(op.summary())
     }
 
-    /// Whether this answer leaves the outcome as open as the one before it.
+    /// Whether this answer leaves the outcome as open as the one before it. A negative one that
+    /// is already on record did not settle it either.
     pub(in crate::service_transactions) fn nothing_new(
         &self,
         id: &str,
@@ -161,11 +162,12 @@ impl Ledger {
             op.owner == id
                 && op.stage == Stage::Sent
                 && evidence.digest == op.digest
-                && matches!(evidence.verdict, Verdict::Unknown | Verdict::Processing)
-                && op
-                    .evidence
-                    .iter()
-                    .any(|e| e.attempt == evidence.attempt && e.verdict == evidence.verdict)
+                && evidence.verdict != Verdict::Applied
+                && op.evidence.iter().any(|e| {
+                    e.attempt == evidence.attempt
+                        && e.verdict == evidence.verdict
+                        && e.history_complete == evidence.history_complete
+                })
         })
     }
 }

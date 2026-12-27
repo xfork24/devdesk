@@ -1,10 +1,14 @@
-use super::*;
+//! Takes the next due step of any request and carries it out in one transaction. Calls to a
+//! target leave through `call`, each on its own thread and in the lane of its target.
+use super::{call::Call, *};
 
-enum Ticket {
-    Permit { request: String, lease: String },
-    Wire(Value),
+/// What one turn of the driver did.
+enum Turn {
+    Idle,
+    Stepped,
+    Call(Call),
 }
-fn permission(row: &Value) -> tx::Permission {
+pub(super) fn permission(row: &Value) -> tx::Permission {
     if row["spec"]["reverse"].is_string() {
         tx::Permission::Compensator
     } else {
@@ -32,7 +36,7 @@ pub(super) fn stop(r: &mut Value, ledger: &mut Value, reason: &str) -> Outcome<(
     r["error"] = json!({"code":reason});
     Ok(())
 }
-fn check(
+pub(super) fn check(
     c: &Cluster,
     t: &mut Tx,
     r: &Value,
@@ -60,7 +64,7 @@ fn check(
     }
     Ok(rule)
 }
-fn request(r: &Value, key: &str, row: &Value, args: Value) -> Value {
+pub(super) fn request(r: &Value, key: &str, row: &Value, args: Value) -> Value {
     let m = &r["saga_ops"][key];
     // A later refund has its own number, but the target knows the sale by the original one.
     let subject = m.get("original_subject").unwrap_or(&m["subject"]);
@@ -137,24 +141,53 @@ fn recheck_after(tries: u64) -> u64 {
     (1_000 << tries.min(6)).min(60_000)
 }
 
-fn take(c: &Cluster, t: &mut Tx) -> Outcome<Option<Ticket>> {
-    let Some(job) = t.ready("saga_outbox")?.into_iter().next() else {
-        return Ok(None);
+/// One turn. A request that cannot be handled keeps its reason and waits longer each time, so
+/// that it never holds up the others.
+fn take(c: &Cluster, t: &mut Tx) -> Outcome<Turn> {
+    let busy = lane::busy(c, t)?;
+    let Some(job) = t.ready_outside("saga_outbox", &busy)? else {
+        return Ok(Turn::Idle);
     };
-    let request_id = text(&job, "id")?;
+    match t.attempt(|t| step(c, t, &job))? {
+        Err(code) if !matches!(code.as_str(), "runtime_storage" | "authority_closed") => {
+            let id = text(&job, "id")?;
+            coordination::postpone(t, "saga_outbox", id, &code, 1_000, 60_000)?;
+            let mut r = t.get("request", id)?;
+            if r.is_object() && !terminal(&r) {
+                r["saga_next"] = json!({"op":"review","reason":code,"owner":"operator","due":null});
+                t.put("request", id, &r, None)?;
+            }
+            Ok(Turn::Stepped)
+        }
+        done => done,
+    }
+}
+
+fn step(c: &Cluster, t: &mut Tx, job: &Value) -> Outcome<Turn> {
+    let request_id = text(job, "id")?;
     let mut r = t.get("request", request_id)?;
     let mut state = t.get("meta", "transactions")?;
     if terminal(&r) || !active(&r) {
-        t.put("saga_outbox", request_id, &job, None)?;
-        return Ok(None);
+        t.put("saga_outbox", request_id, job, None)?;
+        return Ok(Turn::Stepped);
     }
     // An obstacle is tried again on every turn. Most of them go away elsewhere.
     let obstacle = r["saga_blocker"].take();
     let decision = tx::saga::decision(&state, &r, t.now).map_err(|e| e.code)?;
     let key = decision["key"].as_str().unwrap_or("");
     let op = text(&decision, "op")?;
-    let lease = id();
-    let mut ticket = None;
+    let call = id();
+    let mut turn = Turn::Stepped;
+    if matches!(op, "permit" | "probe") {
+        let target = text(&decision, "target")?;
+        // An unreadable certificate is reported by the step itself.
+        if lane::enter(c, t, target, &call) == Ok(false) {
+            let mut later = job.clone();
+            later["lane"] = json!(target);
+            t.put("saga_outbox", request_id, &later, Some(t.now + 100))?;
+            return Ok(Turn::Stepped);
+        }
+    }
     let prior = (r.clone(), state.clone());
     let mut quiet = decision["escalated"] == true && r["saga_next"]["escalated"] == true;
     let mut act = || -> Outcome<()> {
@@ -179,9 +212,9 @@ fn take(c: &Cluster, t: &mut Tx) -> Outcome<Option<Ticket>> {
                     let m = &r["saga_ops"][key];
                     same_target(m, &c.cfg["saga_targets"][text(m, "target")?])?;
                     let revision = row["revision"].as_u64().ok_or("invalid_revision")?;
-                    let observer = authority(request_id, t.now, tx::Permission::Observer, &lease);
+                    let observer = authority(request_id, t.now, tx::Permission::Observer, &call);
                     tx::saga::probe(&mut state, &observer, key, revision).map_err(|e| e.code)?;
-                    ticket = Some(Ticket::Wire(request(&r, key, &row, Value::Null)));
+                    turn = Turn::Call(Call::query(&call, request(&r, key, &row, Value::Null))?);
                     return Ok(());
                 }
                 let cmd = match op {
@@ -202,15 +235,15 @@ fn take(c: &Cluster, t: &mut Tx) -> Outcome<Option<Ticket>> {
                     request_id,
                     t.now,
                     permission(&row),
-                    &lease,
+                    &call,
                     &hash(&(key, op, &row["revision"])),
                     cmd,
                 )?;
                 if op == "permit" {
-                    ticket = Some(Ticket::Permit {
-                        request: request_id.into(),
-                        lease: lease.clone(),
-                    });
+                    turn = Turn::Call(Call::permitted(
+                        &call,
+                        &request(&r, key, &row, Value::Null),
+                    )?);
                 }
                 Ok(())
             }
@@ -219,9 +252,12 @@ fn take(c: &Cluster, t: &mut Tx) -> Outcome<Option<Ticket>> {
     let mut event = format!("saga.{op}");
     if let Err(code) = act() {
         (r, state) = prior;
-        ticket = None;
+        turn = Turn::Stepped;
         if matches!(code.as_str(), "runtime_storage" | "authority_closed") {
             return Err(code);
+        }
+        if let Some(target) = decision["target"].as_str() {
+            lane::leave(t, target, &call)?;
         }
         let gone = matches!(
             code.as_str(),
@@ -253,123 +289,16 @@ fn take(c: &Cluster, t: &mut Tx) -> Outcome<Option<Ticket>> {
         t.put("meta", "transactions", &state, None)?;
         schedule(t, &mut r)?;
         t.put("request", request_id, &r, None)?;
-        return Ok(ticket);
+        return Ok(turn);
     }
     commit(c, t, &mut r, &state, &event)?;
-    if let Some(Ticket::Permit { .. }) = ticket {
+    if op == "permit" && matches!(turn, Turn::Call(_)) {
         let until = t.now + 2500;
-        let permit = json!({"id":request_id,"key":key,"lease":hash(&lease),"node":c.node,"generation":c.cfg["generation"],
+        let permit = json!({"id":request_id,"key":key,"lease":hash(&call),"node":c.node,"generation":c.cfg["generation"],
             "revision":r["revision"],"until":until,"due":until});
         t.put("saga_outbox", request_id, &permit, Some(until))?;
     }
-    Ok(ticket)
-}
-
-struct Dispatch {
-    body: Value,
-    revision: Value,
-    until: u64,
-}
-
-impl Dispatch {
-    fn recheck(&self, c: &Cluster, t: &mut Tx) -> Outcome<u64> {
-        let request_id = text(&self.body, "request")?;
-        let key = text(&self.body, "key")?;
-        let r = t.get("request", request_id)?;
-        checked(
-            !terminal(&r)
-                && r["revision"] == self.revision
-                && t.now < self.until
-                && r["saga_blocker"].is_null(),
-            "stale_lease",
-        )?;
-        let rule = check(c, t, &r, key, true)?;
-        let cert = wire::certificate(&c.cfg["saga_targets"][&rule.target])?;
-        let expires = cert["valid_until"].as_u64().ok_or("unproven_target")?.min(
-            c.cfg["adapter_identity"]["expires_at"]
-                .as_u64()
-                .unwrap_or(u64::MAX),
-        );
-        let ledger = t.get("meta", "transactions")?;
-        let reverse = r["saga_ops"][key]["reverse"].is_string();
-        let actor = tx::Authority {
-            request_id,
-            now_ms: t.now,
-            lease: "",
-            principal: if reverse {
-                "saga.reverse"
-            } else {
-                "saga.worker"
-            },
-            permission: if reverse {
-                tx::Permission::Compensator
-            } else {
-                tx::Permission::Worker
-            },
-        };
-        let until = tx::saga::egress_deadline(
-            &ledger,
-            &actor,
-            key,
-            self.body["attempt"].as_u64().ok_or("invalid_attempt")?,
-        )
-        .map_err(|e| e.code)?;
-        Ok(self.until.min(until).min(expires).min(if reverse {
-            u64::MAX
-        } else {
-            r["deadline"].as_u64().unwrap_or(u64::MAX).min(
-                c.cfg["capability_snapshot"]["expires_at"]
-                    .as_u64()
-                    .unwrap_or(u64::MAX),
-            )
-        }))
-    }
-}
-
-fn discharge(c: &Cluster, t: &mut Tx, request_id: &str, lease: &str) -> Outcome<Dispatch> {
-    let job = t.get("saga_outbox", request_id)?;
-    let mut r = t.get("request", request_id)?;
-    checked(
-        job["lease"] == hash(&lease)
-            && job["revision"] == r["revision"]
-            && job["generation"] == c.cfg["generation"]
-            && job["node"] == c.node
-            && job["until"].as_u64().is_some_and(|v| v > t.now),
-        "stale_lease",
-    )?;
-    let key = text(&job, "key")?;
-    check(c, t, &r, key, true)?;
-    let mut state = t.get("meta", "transactions")?;
-    let row = tx::planned(&state, request_id, key).map_err(|e| e.code)?;
-    let result = apply(
-        &mut state,
-        request_id,
-        t.now,
-        permission(&row),
-        lease,
-        &hash(&("dispatch", key, &row["attempt"])),
-        json!({"kind":"dispatch","key":key,"attempt":row["attempt"]}),
-    )?;
-    checked(result["dispatch"].is_object(), "dispatch_consumed")?;
-    let target = text(&r["saga_ops"][key], "target")?;
-    let schedule = wire::probes(&wire::certificate(&c.cfg["saga_targets"][target])?)?;
-    let sender = authority(request_id, t.now, permission(&row), lease);
-    tx::saga::declare_probes(
-        &mut state,
-        &sender,
-        key,
-        schedule.after_ms,
-        &schedule.pauses_ms,
-        schedule.idle_ms,
-    )
-    .map_err(|e| e.code)?;
-    commit(c, t, &mut r, &state, "saga.dispatched")?;
-    let query_at = t.now.saturating_add(schedule.after_ms);
-    Ok(Dispatch {
-        body: request(&r, key, &row, result["dispatch"].clone()),
-        revision: r["revision"].clone(),
-        until: job["until"].as_u64().ok_or("stale_lease")?.min(query_at),
-    })
+    Ok(turn)
 }
 
 pub(in crate::cluster) fn run(c: Arc<Cluster>) -> Outcome<()> {
@@ -380,50 +309,24 @@ pub(in crate::cluster) fn run(c: Arc<Cluster>) -> Outcome<()> {
             && c.cfg.get("tokens").is_none(),
         "invalid_adapter_role",
     )?;
-    // A dispatch and its receipt finish before the process ends.
+    let mut calls: Vec<std::thread::JoinHandle<()>> = vec![];
     while !lease::leaving() {
-        let drive = || -> Outcome<()> {
-            let Some(ticket) = c.authorized(actor, |t| take(&c, t))? else {
-                return Ok(());
-            };
-            let body = match ticket {
-                Ticket::Wire(body) => body,
-                Ticket::Permit { request, lease } => {
-                    barrier(&c, "permit");
-                    let mut sent = c.authorized(actor, |t| discharge(&c, t, &request, &lease))?;
-                    barrier(&c, "dispatch");
-                    // Losing this race leaves Sent + probe intact. Never reissue the payload.
-                    let deadline = c.authorized(actor, |t| sent.recheck(&c, t))?;
-                    // The synchronous commit wait itself can outlive the lease.
-                    checked(admission::clock() < deadline, "stale_lease")?;
-                    sent.body["expires_at"] = json!(deadline);
-                    sent.body
-                }
-            };
-            let response = wire::exchange(&c, &body)?;
-            barrier(&c, "receipt");
-            c.authorized(actor, |t| {
-                ingest(&c, t, text(&body, "request")?, &response, None)
-            })?;
-            Ok(())
-        };
-        if let Err(error) = drive() {
-            eprintln!("saga adapter: {error}")
+        calls.retain(|call| !call.is_finished());
+        match c.authorized(actor, |t| take(&c, t)) {
+            Ok(Turn::Stepped) => continue,
+            Ok(Turn::Call(call)) => {
+                let c = c.clone();
+                calls.push(std::thread::spawn(move || call.run(&c)));
+                continue;
+            }
+            Ok(Turn::Idle) => {}
+            Err(error) => eprintln!("saga adapter: {error}"),
         }
         std::thread::sleep(Duration::from_millis(100));
     }
+    // A dispatch and its receipt finish before the process ends.
+    for call in calls {
+        let _ = call.join();
+    }
     Ok(())
-}
-
-fn barrier(c: &Cluster, phase: &str) {
-    if c.cfg["saga_fixture"] != true {
-        return;
-    }
-    let path = std::path::Path::new(phase);
-    if path.exists() {
-        let _ = std::fs::write(format!("{phase}.ready"), "");
-        while path.exists() {
-            std::thread::sleep(Duration::from_millis(20));
-        }
-    }
 }

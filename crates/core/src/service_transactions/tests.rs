@@ -376,15 +376,39 @@ fn technical_retry_requires_closed_attempt_and_original_negative_cannot_clear_ne
 }
 
 #[test]
-fn revocation_of_final_unsent_permit_closes_attempt_budget() {
+fn an_unsent_permit_costs_no_attempt_and_a_sent_one_does() {
     let mut f = Fixture::new();
     let mut s = spec("last", 10);
     s["max_attempts"] = json!(1);
     f.approved(Worker, s);
+    // A node that is too slow, over and over.
+    for attempt in 1..=5 {
+        f.ok(Worker, json!({"kind":"permit","key":"last"}));
+        let r = f.ok(
+            Worker,
+            json!({"kind":"close_permit","key":"last","attempt":attempt}),
+        );
+        assert_eq!(r["stage"], "retryable");
+        f.now = r["retry_after"].as_u64().unwrap().max(f.now);
+    }
     let permit = f.ok(Worker, json!({"kind":"permit","key":"last"}));
     let r = f.ok(
         Approver,
         json!({"kind":"revoke","key":"last","digest":permit["digest"],"until":90000}),
+    );
+    assert_eq!(r["stage"], "retryable");
+    f.now = r["retry_after"].as_u64().unwrap();
+    let digest = &permit["digest"];
+    f.ok(
+        Approver,
+        json!({"kind":"approve","key":"last","digest":digest,"until":90000}),
+    );
+    f.ok(Worker, json!({"kind":"permit","key":"last"}));
+    f.ok(Worker, json!({"kind":"dispatch","key":"last","attempt":7}));
+    let answer = json!({"attempt":7,"receipt":"no","verdict":"not_applied","closed":true});
+    let r = f.ok(
+        Observer,
+        json!({"kind":"observe","key":"last","evidence":answer}),
     );
     assert_eq!(r["stage"], "closed");
 }

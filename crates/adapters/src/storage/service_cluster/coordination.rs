@@ -126,7 +126,7 @@ impl Tx<'_> {
                 "SELECT coalesce(jsonb_agg(job),'[]') FROM (SELECT jsonb_build_object(
                  'kind',kind,'key',key,'request_id',coalesce(body->'parent',body->'id'),
                  'errors',body->'errors','code',body->'last_error','retry_at',due) job
-                 FROM runtime_record WHERE scope=$1 AND kind IN ('archive','delegation')
+                 FROM runtime_record WHERE scope=$1 AND kind IN ('archive','delegation','saga_outbox')
                  AND due IS NOT NULL AND (body->>'errors')::int>0
                  ORDER BY (body->>'errors')::int DESC,key LIMIT 32) jobs",
                 &[&self.scope],

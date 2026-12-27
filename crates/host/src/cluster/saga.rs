@@ -5,8 +5,10 @@ use super::*;
 use devdesk_core::{service_binding as binding, service_transactions as tx};
 mod approval;
 mod attempts;
+mod call;
 mod driver;
 mod inbox;
+mod lane;
 mod refund;
 mod settle;
 mod wire;
@@ -264,12 +266,16 @@ pub(super) fn schedule(t: &mut Tx, r: &mut Value) -> Outcome<()> {
     }
     let id = text(r, "id")?.to_owned();
     let mut next = Value::Null;
+    let mut lane = Value::Null;
     if !terminal(r)
         && (r["status"] == "cancelling"
             || (r["status"] == "blocked" && r["pending_transactions"].is_array()))
     {
         let ledger = t.get("meta", "transactions")?;
         next = tx::saga::decision(&ledger, r, t.now).map_err(|e| e.code)?;
+        if matches!(next["op"].as_str(), Some("permit" | "probe")) {
+            lane = next["target"].clone();
+        }
         if r["saga_blocker"].is_string() {
             next["op"] = json!("review");
             next["reason"] = r["saga_blocker"].clone();
@@ -302,6 +308,6 @@ pub(super) fn schedule(t: &mut Tx, r: &mut Value) -> Outcome<()> {
     r["saga_next"] = next;
     let due = timer["due"].as_u64();
     // No signed dispatch, raw provider payload or credential in this queue.
-    let task = json!({"id":id,"key":timer["key"],"revision":timer["revision"],"action":timer["op"],"due":due});
+    let task = json!({"id":id,"key":timer["key"],"revision":timer["revision"],"action":timer["op"],"lane":lane,"due":due});
     t.put("saga_outbox", &id, &task, due)
 }

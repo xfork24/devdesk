@@ -159,6 +159,11 @@ pub(super) fn probes(cert: &Value) -> Outcome<Probes> {
     Ok(schedule)
 }
 
+/// How long to wait for one answer: as long as the target says it takes, at least five seconds.
+pub(super) fn patience(cert: &Value) -> Outcome<Duration> {
+    Ok(Duration::from_millis(probes(cert)?.after_ms.max(5_000)))
+}
+
 pub(super) fn validate(
     cfg: &Value,
     rule: &binding::TransactionDeclaration,
@@ -169,6 +174,7 @@ pub(super) fn validate(
     let cert = certificate(route)?;
     let caps = &cert["capabilities"];
     probes(&cert)?;
+    lane::traffic(&cert)?;
     checked(
         cert["target"] == rule.target && cert["valid_until"].as_u64().is_some_and(|d| d > now),
         "unproven_target",
@@ -195,6 +201,7 @@ pub(super) fn exchange(c: &Cluster, request: &Value) -> Outcome<Value> {
     let name = text(request, "target")?;
     let route = &c.cfg["saga_targets"][name];
     let address = endpoint(&c.cfg, route)?;
+    let patience = patience(&certificate(route)?)?.as_secs_f64().to_string();
     let token = c.cfg["adapter_keys"][name]
         .as_str()
         .filter(|t| t.len() >= 32 && t.len() <= 512 && t.bytes().all(|b| b.is_ascii_graphic()))
@@ -215,7 +222,7 @@ pub(super) fn exchange(c: &Cluster, request: &Value) -> Outcome<Value> {
             "--connect-timeout",
             "2",
             "--max-time",
-            "5",
+            &patience,
             "--max-filesize",
             "200000",
             "--header",

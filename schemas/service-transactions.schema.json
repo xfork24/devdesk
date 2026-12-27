@@ -43,7 +43,8 @@
         "verdict": { "enum": ["unknown", "processing", "applied", "not_applied", "rejected"] },
         "units": { "$ref": "#/$defs/TxUnsigned" },
         "closed": { "type": "boolean" },
-        "result_digest": { "$ref": "#/$defs/TxDigest" }
+        "result_digest": { "$ref": "#/$defs/TxDigest" },
+        "history_complete": { "type": "boolean", "description": "The target still knows every key it has ever seen. A negative answer without it proves nothing after `idempotency_until`." }
       },
       "additionalProperties": false
     },

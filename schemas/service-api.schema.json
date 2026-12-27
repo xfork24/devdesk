@@ -98,6 +98,8 @@
           "op":{"enum":["continue","respond","approve","abort","close_permit","close_unsent","permit","probe","resume","review","inverse","settle"]},
           "key":{"type":"string"},"digest":{"type":"string"},"revision":{"type":"integer"},"reason":{"type":"string"},
           "last_evidence":{"oneOf":[{"type":"string"},{"type":"null"}]},"resource":{"oneOf":[{"type":"object"},{"type":"null"}]},
+          "target":{"type":"string"},
+          "trouble":{"description":"Why the target of this operation could not be asked last time.","oneOf":[{"type":"null"},{"type":"object","required":["code","target","at"],"properties":{"code":{"type":"string"},"target":{"type":"string"},"at":{"type":"integer"}}}]},
           "owner":{"type":"string"},"direction":{"enum":["forward","reverse"]},"active_units":{"type":"integer"},
           "remaining":{"oneOf":[{"type":"integer"},{"type":"null"}]},"residual":{"type":"integer"},"pending_units":{"type":"integer"},"attempt":{"type":"integer"},
           "expires_at":{"type":"integer"},"due":{"oneOf":[{"type":"integer"},{"type":"null"}]},

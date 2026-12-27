@@ -83,6 +83,7 @@ impl Entry<'_> {
             "direction":if self.undo() {"reverse"} else {"forward"},
             "active_units":row["applied"],"remaining":row["remaining"],"residual":row["residual"],
             "attempt":row["attempt"],"last_evidence":self.meta["last_evidence"],
+            "target":row["spec"]["target"],"trouble":self.meta["trouble"],
             "resource":self.meta["resource"],"pending_units":pending,
             "expires_at":row["spec"]["expires_at"],"due":due})
     }

@@ -51,7 +51,7 @@ pub(in crate::cluster) fn ingest(
     if tx::saga::nothing_new(&ledger, id, &receipt.key, &receipt.proof["evidence"])
         .map_err(|e| e.code)?
     {
-        return Ok(json!({"stage":"sent","unchanged":true}));
+        return reached(t, r, &receipt.key).map(|()| json!({"stage":"sent","unchanged":true}));
     }
     let mut row = json!({"request":id,"key":receipt.key,"received_at":t.now,"proof":signed,"operator":operator});
     t.put("saga_inbox", &receipt.envelope, &row, None)?;
@@ -63,6 +63,19 @@ pub(in crate::cluster) fn ingest(
         }
         judged => judged,
     }
+}
+
+/// The target answers again, even if it has nothing new to say.
+fn reached(t: &mut Tx, mut r: Value, key: &str) -> Outcome<()> {
+    if r["saga_ops"][key]["trouble"].is_null() {
+        return Ok(());
+    }
+    r["saga_ops"][key]["trouble"] = Value::Null;
+    if r["saga_next"]["key"] == key {
+        r["saga_next"]["trouble"] = Value::Null;
+    }
+    let id = text(&r, "id")?.to_owned();
+    t.put("request", &id, &r, None)
 }
 
 /// The facts of the receipt. Without its body the entry is still known, only its content waits.
@@ -148,6 +161,7 @@ fn judge(c: &Cluster, t: &mut Tx, mut r: Value, receipt: &Receipt) -> Outcome<Va
         r["tx_discrepancy"] = json!(true)
     }
     r["saga_ops"][key]["last_evidence"] = json!(envelope);
+    r["saga_ops"][key]["trouble"] = Value::Null;
     if terminal(&r) {
         t.put("meta", "transactions", &ledger, None)?;
         t.put("request", &id, &r, None)?;

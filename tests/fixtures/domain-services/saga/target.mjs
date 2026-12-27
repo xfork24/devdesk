@@ -59,6 +59,7 @@ db.exec(`
 pragma journal_mode=WAL;
 pragma synchronous=FULL;
 create table if not exists arrival(key text, attempt integer, action text, op text, at integer);
+create table if not exists visits(at integer, open integer);
 create table if not exists sealed(key text, attempt integer, digest text, evidence text, primary key(key,attempt));
 create table if not exists fingerprints(key text primary key, fingerprint text);
 create table if not exists account(key text primary key, currency text not null, fee integer check(fee>=0), manual_refunds integer check(manual_refunds>=0));
@@ -207,6 +208,19 @@ function execute(q, fault) {
       (posted && posted.digest !== digest)
     )
       throw Error("idempotency_conflict");
+    // A lagging replica: it knows nothing of the entry and does not seal the attempt here.
+    if (fault?.stale) {
+      db.exec("commit");
+      const receipt = randomUUID();
+      return {
+        attempt,
+        digest,
+        verdict: "not_applied",
+        closed: true,
+        receipt,
+        units: 0,
+      };
+    }
     if (prior) {
       const v = JSON.parse(prior.evidence);
       db.exec("commit");
@@ -224,11 +238,6 @@ function execute(q, fault) {
       receipt: randomUUID(),
       units: 0,
     };
-    // A lagging replica: it knows nothing of the entry and does not seal the attempt here.
-    if (fault?.stale) {
-      db.exec("commit");
-      return v;
-    }
     if (posted) throw Error("already settled");
     if (q.op === "query" && !fault?.no_close) {
       // Sealing a negative and checking truth share one write lock: a delayed
@@ -297,7 +306,11 @@ function execute(q, fault) {
     throw error;
   }
 }
+// How many callers this target serves at once.
+let open = 0;
 async function answer(req, res) {
+  run("insert into visits values(?,?)", Date.now(), ++open);
+  res.on("close", () => (open -= 1));
   if (
     req.headers.authorization !== "Bearer " + secret ||
     req.method !== "POST" ||

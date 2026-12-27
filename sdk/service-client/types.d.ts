@@ -74,6 +74,13 @@ export type ServiceSnapshot = {
     reason?: string;
     last_evidence?: string | null;
     resource?: Record<string, unknown> | null;
+    target?: string;
+    /** Why the target of this operation could not be asked last time. */
+    trouble?: null | {
+      code: string;
+      target: string;
+      at: number;
+    };
     owner?: string;
     direction?: "forward" | "reverse";
     active_units?: number;

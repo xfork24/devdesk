@@ -396,6 +396,19 @@ impl<'a> Tx<'a> {
     pub fn ready(&mut self, kind: &str) -> Outcome<Vec<Value>> {
         Ok(self.db.query("SELECT body FROM runtime_record WHERE scope=$1 AND kind=$2 AND due <= $3 ORDER BY due,key LIMIT 32",&[&self.scope,&kind,&(self.now as i64)]).map_err(error)?.into_iter().map(|r|r.get(0)).collect())
     }
+    /// The oldest job that does not need one of the `busy` lanes, so that a slow target only
+    /// holds up its own.
+    pub fn ready_outside(&mut self, kind: &str, busy: &[String]) -> Outcome<Option<Value>> {
+        let found = self
+            .db
+            .query_opt(
+                "SELECT body FROM runtime_record WHERE scope=$1 AND kind=$2 AND due <= $3
+             AND NOT (coalesce(body->>'lane','') = ANY($4)) ORDER BY due,key LIMIT 1",
+                &[&self.scope, &kind, &(self.now as i64), &busy],
+            )
+            .map_err(error)?;
+        Ok(found.map(|row| row.get(0)))
+    }
     pub fn event(&mut self, r: &mut Value, kind: &str) -> Outcome<Value> {
         let id = r["id"].as_str().ok_or("missing_request")?.to_owned();
         let revision = r["revision"].as_i64().unwrap_or_default() + 1;

@@ -39,6 +39,8 @@ export type TransactionEvidence = {
   units?: TxUnsigned;
   closed?: boolean;
   result_digest?: TxDigest;
+  /** The target still knows every key it has ever seen. A negative answer without it proves nothing after `idempotency_until`. */
+  history_complete?: boolean;
 };
 
 export interface TransactionChange {

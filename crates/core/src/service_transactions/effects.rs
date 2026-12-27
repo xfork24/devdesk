@@ -50,6 +50,10 @@ pub(super) struct Specification {
     optional: bool,
 }
 
+fn never(count: &u64) -> bool {
+    *count == 0
+}
+
 fn attempt_limit() -> u64 {
     3
 }
@@ -91,6 +95,10 @@ pub(super) struct Evidence {
     closed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     result_digest: Option<String>,
+    /// The target vouches that it still knows every key it has ever seen. Without it, "never
+    /// happened" means nothing once the promised memory of the key has run out.
+    #[serde(default, skip_serializing_if = "disabled")]
+    history_complete: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -125,6 +133,9 @@ pub(super) struct Operation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     waiver: Option<Waiver>,
     attempt: u64,
+    /// Attempts whose permit lapsed or was taken back before anything could leave.
+    #[serde(default, skip_serializing_if = "never")]
+    unused: u64,
     permit: Option<Permit>,
     retry_after: u64,
     evidence: Vec<Evidence>,
@@ -163,6 +174,30 @@ impl Operation {
             self.approval = None;
             self.permit = None;
         }
+    }
+
+    /// Whether the budget of the contract still allows an attempt.
+    fn spent(&self) -> bool {
+        self.attempt.saturating_sub(self.unused) >= self.spec.max_attempts
+    }
+
+    /// Nothing left under this permit, so it costs no attempt. The first time another one may
+    /// follow at once, then the pauses grow: something on this side is too slow.
+    fn unused_permit(&mut self, now: u64) {
+        self.permit = None;
+        self.unused += 1;
+        self.stage = Stage::Retryable;
+        self.retry_after = now.saturating_add(100 * ((1 << self.unused.min(10)) - 2));
+    }
+
+    /// A negative answer from after the time the target promised to remember the key.
+    fn forgotten(&self, evidence: &Evidence, now: u64) -> bool {
+        matches!(evidence.verdict, Verdict::NotApplied | Verdict::Rejected)
+            && !evidence.history_complete
+            && self
+                .spec
+                .idempotency_until
+                .is_some_and(|until| now >= until)
     }
 
     fn pending_units(&self) -> u64 {
@@ -335,6 +370,7 @@ impl Ledger {
             rejection: None,
             waiver: None,
             attempt: 0,
+            unused: 0,
             permit: None,
             retry_after: 0,
             evidence: Vec::new(),
@@ -466,12 +502,7 @@ impl Ledger {
         op.review.note(a, "revoked", json!({"until":until}))?;
         if op.stage == Stage::Permitted {
             op.review.close(op.attempt, "revoked");
-            op.permit = None;
-            op.stage = if op.attempt >= op.spec.max_attempts {
-                Stage::Closed
-            } else {
-                Stage::Retryable
-            };
+            op.unused_permit(a.now_ms);
         }
         // A consumed permit is never reopened by a revocation.
         Ok(op.summary())
@@ -551,10 +582,7 @@ impl Ledger {
             matches!(op.stage, Stage::Pending | Stage::Retryable),
             "needs_reconciliation",
         )?;
-        ensure(
-            a.now_ms >= op.retry_after && op.attempt < op.spec.max_attempts,
-            "retry_limit",
-        )?;
+        ensure(a.now_ms >= op.retry_after && !op.spent(), "retry_limit")?;
         let op = self.change(key)?;
         op.attempt += 1;
         op.stage = Stage::Permitted;
@@ -604,15 +632,10 @@ impl Ledger {
             "needs_reconciliation",
         )?;
         let op = self.change(key)?;
-        op.permit = None;
         op.review
             .note(a, "closed_unused", json!({"attempt":attempt}))?;
         op.review.close(attempt, "closed_unused");
-        op.stage = if op.attempt >= op.spec.max_attempts {
-            Stage::Closed
-        } else {
-            Stage::Retryable
-        };
+        op.unused_permit(a.now_ms);
         Ok(op.summary())
     }
 
@@ -641,6 +664,7 @@ impl Ledger {
         let same_attempt = evidence.attempt == op.attempt;
         let was_sent = op.stage == Stage::Sent;
         let cancelled = self.stopped(a.request_id) && op.spec.reverse.is_none();
+        let forgotten = op.forgotten(&evidence, a.now_ms);
         let mut conflict = false;
         match evidence.verdict {
             Verdict::Unknown | Verdict::Processing => {
@@ -685,19 +709,21 @@ impl Ledger {
                 let corroborated = op.evidence.iter().any(|e| {
                     e.attempt == evidence.attempt && e.verdict == evidence.verdict && e.closed
                 });
-                conflict = (!was_sent && !corroborated)
-                    || op.evidence.iter().any(|e| e.verdict == Verdict::Applied);
+                conflict = !forgotten
+                    && ((!was_sent && !corroborated)
+                        || op.evidence.iter().any(|e| e.verdict == Verdict::Applied));
             }
         }
         let op = self.change(key)?;
         op.review.note(
             a,
             "evidence",
-            json!({"attempt":evidence.attempt,"verdict":evidence.verdict,"proof":hash(&evidence)}),
+            json!({"attempt":evidence.attempt,"verdict":evidence.verdict,"proof":hash(&evidence),
+                "inconclusive":forgotten}),
         )?;
         if conflict {
             op.dispute(a, "conflicting_evidence", hash(&evidence))?;
-        } else if was_sent && same_attempt {
+        } else if was_sent && same_attempt && !forgotten {
             match evidence.verdict {
                 Verdict::Unknown | Verdict::Processing => (),
                 Verdict::Applied => {
@@ -709,7 +735,7 @@ impl Ledger {
                 }
                 Verdict::Rejected => op.stage = Stage::Closed,
                 Verdict::NotApplied => {
-                    if cancelled || op.attempt >= op.spec.max_attempts {
+                    if cancelled || op.spent() {
                         op.stage = Stage::Closed
                     } else {
                         op.stage = Stage::Retryable;
