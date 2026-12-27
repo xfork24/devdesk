@@ -8,13 +8,26 @@ import shutil
 import subprocess
 
 import runtime_saga
+import runtime_saga_contract as contract
 from domain_runtime import ROOT, until
 from runtime_saga import Order, Target, adapter
 from runtime_saga_scenes import cancel, main
 from runtime_saga_targets import adopt
-from runtime_saga_tls import declared, package
 
 CLI = ROOT / "sdk/domain/cli/devdesk-domain.mjs"
+
+
+def package(directory, manifest):
+    """The contract holds the stock for two minutes, which a busy machine meets as well."""
+    contract.package(directory, manifest)
+    manifest["services"][0]["transactions"] = declared()
+
+
+def declared():
+    rules = contract.contract()
+    # The two refunds of the order below.
+    rules["charge"]["saga"]["undo_parts"] = [4000, 6000]
+    return rules
 
 
 class KitTarget(Target):
@@ -95,7 +108,9 @@ def understood(pool):
     """No call of the Adapter was turned away as another protocol or another content."""
     for target in pool.targets.values():
         turned_away = [
-            line for line in target.said().splitlines() if " 400 " in line or " 409 " in line
+            line
+            for line in target.said().splitlines()
+            if " 400 " in line or " 409 " in line
         ]
         assert not turned_away, turned_away
 
@@ -136,7 +151,9 @@ def completed(pool):
     order.approve("confirm")
     assert order.wait()["op"] == "completed", order.events
     booked = sums(books(pool, "bank", "stock", "sales"), before)
-    assert booked == {"reserve": 1, "charge": 10000, "record": 1, "confirm": 10000}, booked
+    assert booked == {"reserve": 1, "charge": 10000, "record": 1, "confirm": 10000}, (
+        booked
+    )
     understood(pool)
     return {"booked": booked, "events": order.events}
 
@@ -168,7 +185,11 @@ def renewed_and_refunded(pool):
     assert order.wait()["op"] == "cancelled", order.events
     entries = [e for e in books(pool, "bank", "stock", "sales") if e not in before]
     [charge] = [e for e in entries if e[0] == "charge"]
-    refunds = [(units, original) for action, units, original, _ in entries if action == "refund"]
+    refunds = [
+        (units, original)
+        for action, units, original, _ in entries
+        if action == "refund"
+    ]
     assert sorted(refunds) == [(4000, charge[3]), (6000, charge[3])], refunds
     understood(pool)
     return {"booked": sums(entries, []), "events": order.events}

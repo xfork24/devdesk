@@ -204,7 +204,9 @@ describe("target adapter kit", { concurrency: 6 }, () => {
     const first = await examine(home, "--only", "window", "--wait-ms", "0");
     assert.equal(first.code, 2, first.out);
     cpSync(path.join(home, "report.json"), path.join(home, "first.json"));
-    const early = await examine(home, "--resume", "first.json");
+    const open = { ...first.report, window: { ...first.report.window, due: Date.now() + 3_600_000 } };
+    writeFileSync(path.join(home, "open.json"), JSON.stringify(open));
+    const early = await examine(home, "--resume", "open.json");
     assert.equal(early.code, 3, early.out);
     await new Promise((resolve) => setTimeout(resolve, first.report.window.due - Date.now() + 100));
     const late = await examine(home, "--resume", "first.json");

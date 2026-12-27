@@ -3,14 +3,31 @@
 The order follows the target's signed receipts. Its own ledger judges every case.
 """
 
+import base64
 import json
 import signal
 import time
 
+import runtime_saga
 from domain_runtime import until
 from runtime_pool import stop
-from runtime_saga import Order, adapter, db, fault, pool_sql
+from runtime_saga import Order, adapter, db, declarations, fault, pool_sql
 from runtime_saga_scenes import cancel, main, owned, refunds
+
+# How long the stock is held. An order gets through in this time on a busy machine as well, and
+# the cases that are about the end of the reservation wait for it.
+HOLD_S = 30
+
+
+def declared():
+    rules = declarations()
+    rules["reserve"]["saga"]["reservation_ms"] = HOLD_S * 1000
+    return rules
+
+
+def package(directory, manifest):
+    runtime_saga.package(directory, manifest)
+    manifest["services"][0]["transactions"] = declared()
 
 
 def options(pool, target, **values):
@@ -136,14 +153,28 @@ def unreadable(pool):
     return {"kept": kept}
 
 
+def valid_until(route):
+    return json.loads(base64.b64decode(route["proof"]))["valid_until"]
+
+
+def store_clock(pool):
+    """The clock by which the deployment judges a certificate, in milliseconds."""
+    return float(pool_sql(pool, "SELECT extract(epoch FROM clock_timestamp()) * 1000"))
+
+
 def expired_certificate(pool):
     """The certificate runs out while an approved step waits. Nothing is sent under it, the order
     names the operator, and it goes on by itself once the certificate is renewed."""
-    adopt(pool, "stock", reissue(pool, "stock", valid_ms=6000))
+    for process in pool.adapters:
+        stop(process)
+    pool.adapters = []
     order = Order(pool, atomic=True)
     key = order.approve("adjust")
-    pool.adapters = []
-    time.sleep(6.5)
+    # Only the start of the processes has to fit into the life of this certificate.
+    route = reissue(pool, "stock", valid_ms=20_000)
+    adopt(pool, "stock", route)
+    order.actor.url = pool.url
+    until(lambda: store_clock(pool) > valid_until(route), 60)
     pool.adapters = [adapter(pool)]
     step = order.wait()
     assert (step["op"], step["reason"]) == ("review", "unproven_target"), step
@@ -262,7 +293,7 @@ def finish(order):
 
 CASES = {
     "expired_certificate": expired_certificate,
-    "outage": outage,
+    "outage": lambda pool: outage(pool, HOLD_S),
     "late_confirmation": late_confirmation,
     "confirmation_without_body": confirmation_without_body,
     "renewal": renewal,
@@ -271,4 +302,4 @@ CASES = {
 }
 
 if __name__ == "__main__":
-    main(__doc__, "targets", CASES)
+    main(__doc__, "targets", CASES, change=package, declared=declared())
