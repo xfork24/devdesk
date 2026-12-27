@@ -208,7 +208,12 @@ pub(super) fn exchange(c: &Cluster, request: &Value) -> Outcome<Value> {
         .ok_or("missing_adapter_key")?;
     let mut headers = tempfile::NamedTempFile::new().map_err(|_| "header_io")?;
     writeln!(headers, "Authorization: Bearer {token}").map_err(|_| "header_io")?;
-    let mut child = Command::new("curl")
+    let mut command = Command::new("curl");
+    // Targets inside a company often have a certificate of its own authority.
+    if let Some(authority) = c.cfg["adapter_ca"].as_str() {
+        command.args(["--cacert", authority]);
+    }
+    let mut child = command
         .args([
             "-q",
             "--silent",

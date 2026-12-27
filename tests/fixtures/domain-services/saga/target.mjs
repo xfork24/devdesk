@@ -333,7 +333,6 @@ async function answer(req, res) {
     if (fault.delay)
       await new Promise((resolve) => setTimeout(resolve, fault.delay));
     const evidence = execute(q, fault);
-    if (fault.lose) return req.socket.destroy();
     const result = get("select result from postings where key=?", q.key);
     if (fault.unsealed) evidence.closed = false;
     if (fault.conflict) evidence.receipt = fault.conflict;
@@ -351,6 +350,7 @@ async function answer(req, res) {
           : result?.result,
     });
     save(q.key + ".json", reply);
+    if (fault.lose) return req.socket.destroy();
     if (fault.missing) delete reply.proof;
     res
       .writeHead(200, { "content-type": "application/json" })

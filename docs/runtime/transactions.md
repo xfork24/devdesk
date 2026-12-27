@@ -31,6 +31,8 @@
 
 处理器返回 `transaction` 效果后，Runtime 登记整批计划，请求进入 `blocked` 并释放执行资源。每一项都得到足额生效的证据后，请求带着可信回执重新排队。
 
+事务只能由直接受理请求的服务声明。包内私有子服务和受委托的服务返回 `transaction` 时，分别以 `nested_effect_denied` 和 `delegate_effect_denied` 拒绝。
+
 开发 Host 没有生产出口凭据，外部操作停在待授权状态。它另外提供 `service.transaction.local`，由操作员审批后在项目库内原子调整本地库存。
 
 ## Saga
@@ -78,7 +80,7 @@ DEVDESK_CLUSTER_CONFIG=/etc/devdesk/adapter.json ./devdesk-host --role adapter
 
 适配器配置在 Runtime 配置基础上增加 `adapter_identity`（`role` 必须是 `adapter`）和按目标索引的 `adapter_keys`，不能包含 `tokens`。只有它持有出站凭据，应使用独立的系统账户。
 
-`saga_targets.<目标>` 固定地址、商户、账户、收款方、业务代次和目标公钥，并附目标签名的能力证书。证书要证明强一致查单、封闭尝试、幂等和异参拒绝，按声明再要求补偿、原子组、分笔退款或预留能力。证书过期或字段不符时，预检和派发都会拒绝。生产目标必须使用 HTTPS。
+`saga_targets.<目标>` 固定地址、商户、账户、收款方、业务代次和目标公钥，并附目标签名的能力证书。证书要证明强一致查单、封闭尝试、幂等和异参拒绝，按声明再要求补偿、原子组、分笔退款或预留能力。证书过期或字段不符时，预检和派发都会拒绝。生产目标必须使用 HTTPS。目标使用公司内部签发的证书时，在适配器配置中用 `adapter_ca` 指定 CA 文件，此时只信任该文件中的 CA。
 
 请求冻结的是目标身份：目标、归属、商户、账户、收款方、绑定、业务代次，以及签名密钥链的第一把公钥。地址、能力和有效期不在其中，因此目标可以续发证书。更换密钥时在 `lineage` 中按先后列出旧公钥，每一项附旧密钥对 `{"version":2,"target","next"}` 的签名，最后一项的 `next` 等于当前 `public_key`。旧密钥签出的迟到回执继续有效，某把密钥泄露时在该项写 `"revoked": true`。身份不同的目标以 `binding_changed` 拒绝，由更早版本写入、只记录整份路由的请求以 `unsupported_ledger_revision` 拒绝。
 

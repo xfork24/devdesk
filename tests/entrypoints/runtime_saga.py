@@ -129,8 +129,43 @@ class Target:
         self.process.wait(timeout=10)
 
 
-def fixture(pool, change=package, declared=None):
+def certificates(directory):
+    """A private authority and a server certificate for this machine, made for this run only."""
+    directory.mkdir()
+
+    def openssl(*args):
+        command = ["openssl", *map(str, args)]
+        subprocess.run(command, cwd=directory, check=True, capture_output=True)
+
+    curve = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes"]
+    config = directory / "openssl.cnf"
+    config.write_text(
+        "[req]\ndistinguished_name=name\n[name]\n"
+        "[ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=keyCertSign\n"
+        "[server]\nbasicConstraints=CA:FALSE\nsubjectAltName=IP:127.0.0.1\n"
+    )
+    request = ["req", "-config", config, *curve]
+    issue = ["-subj", "/CN=test authority", "-x509", "-extensions", "ca", "-days", "2"]
+    openssl(*request, *issue, "-keyout", "ca.key", "-out", "ca.pem")
+    openssl(*request, "-subj", "/CN=target", "-keyout", "key.pem", "-out", "server.csr")
+    issue = ["-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial", "-days", "2"]
+    extensions = ["-extfile", config, "-extensions", "server"]
+    sign = ["x509", "-req", "-in", "server.csr", *issue, *extensions]
+    openssl(*sign, "-out", "cert.pem")
+    return {"key": str(directory / "key.pem"), "cert": str(directory / "cert.pem")}
+
+
+def fixture(pool, change=package, declared=None, tls=False):
+    """`tls`: as in production, over HTTPS and with the default pauses between questions."""
     declared = declared or declarations()
+    options = {}
+    if tls:
+        options = {
+            "tls": certificates(pool.root / "authority"),
+            "capabilities": {"probe": None},
+        }
+        pool.cfg["adapter_ca"] = str(pool.root / "authority" / "ca.pem")
+    pool.target_options = options
     path = pool.root / "saga.zip"
     runpy.run_path(str(ROOT / "tests/fixtures/intake/build.py"))["build"](
         path, customize=change
@@ -146,6 +181,7 @@ def fixture(pool, change=package, declared=None):
         directory.mkdir()
         tokens[name] = secrets.token_hex(32)
         (directory / "secret.json").write_text(json.dumps(tokens[name]))
+        (directory / "options.json").write_text(json.dumps(options))
         p = port()
         endpoint = f"http://127.0.0.1:{p}/v2"
         pool.targets[name] = Target(pool, directory, name, p, endpoint)
@@ -153,7 +189,7 @@ def fixture(pool, change=package, declared=None):
         until(path.exists)
         routes[name] = json.loads(path.read_text())
     pool.cfg.update(
-        saga_fixture=True,
+        saga_fixture=not tls,
         saga_targets=routes,
         transaction_targets={
             k: {
@@ -209,6 +245,9 @@ def db(pool, name, sql, *args):
 
 
 class Order:
+    # Seconds until the next question to a person.
+    patience = 20
+
     def __init__(self, pool, atomic=False, order=None, **extra):
         self.pool = pool
         self.actor = Scene(pool.url, pool.cfg)
@@ -244,7 +283,7 @@ class Order:
             return None
 
         try:
-            return until(poll, 20)
+            return until(poll, self.patience)
         except AssertionError:
             print("stuck", self.snapshot(), flush=True)
             raise
@@ -413,7 +452,7 @@ def cases(pool):
 
 
 @contextlib.contextmanager
-def deployment(args, change=package, declared=None):
+def deployment(args, change=package, declared=None, tls=False):
     """The signed service, its private adapters and three targets on disposable storage.
 
     `pool.reset()` starts Control, Runtime and two adapters on an empty namespace.
@@ -427,7 +466,7 @@ def deployment(args, change=package, declared=None):
         root = Path(work)
         with infrastructure(root) as (name, cfg), Pool(root, cfg, args) as pool:
             pool.database = name
-            fixture(pool, change, declared)
+            fixture(pool, change, declared, tls)
             control = pool_sql(
                 pool,
                 "select system_identifier::text,current_database() from pg_control_system()",

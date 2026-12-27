@@ -14,7 +14,10 @@ from runtime_saga_scenes import cancel, main, owned, refunds
 
 
 def options(pool, target, **values):
-    (pool.root / target / "options.json").write_text(json.dumps(values))
+    """What this target is started or certified with, on top of what the whole run needs."""
+    (pool.root / target / "options.json").write_text(
+        json.dumps({**pool.target_options, **values})
+    )
 
 
 def reissue(pool, target, **values):
@@ -56,14 +59,14 @@ def in_flight(pool):
     order = Order(pool)
     order.approve("reserve")
     order.wait()
-    for process in pool.adapters:
-        (process.home / "receipt").touch()
+    lost = fault(pool, "charge", lose=True)
     key = order.approve("charge")
     reply = answered(order, key)
     for process in pool.adapters:
         process.kill()
         process.wait(timeout=10)
     pool.adapters = []
+    lost.unlink()
     return order, key, reply
 
 
@@ -160,7 +163,8 @@ def expired_certificate(pool):
 def outage(pool, seconds=10):
     """AT-19: the bank charges, the answer is lost and the bank stays away longer than the
     quick questions last. Somebody is told, nobody has to act, and nothing is charged twice."""
-    order = Order(pool)
+    deadline = int(time.time() + seconds + 600) * 1000
+    order = Order(pool, deadline=deadline)
     order.approve("reserve")
     order.wait()
     fault(pool, "charge", lose=True, once=True)

@@ -17,9 +17,11 @@ HANDLER = """
 handlers["intake-register.register"] = ({ input, state, receipt }) => {
   const n = state?.step ?? 0;
   if (n > 0 && !receipt.items.every((i) => i.refused || i.result_digest)) throw Error("missing body");
-  if (n === input.plan.length)
+  const plan = input.plan ?? [{ operation: "reserve", units: 1 }, { operation: "charge", units: input.amount },
+    { operation: "record", units: 1 }, { operation: "confirm", units: input.amount }];
+  if (n === plan.length)
     return { state: { done: true }, effect: { kind: "complete", files: [], result: { order: input.order } } };
-  const { operation, action, items, until, ...one } = input.plan[n];
+  const { operation, action, items, until, ...one } = plan[n];
   while (Date.now() < (until ?? 0));
   const item = ({ key = input.order, units, ...payload }) => ({ key, units, expires_at: input.deadline,
     payload: { action: action ?? operation, order: input.order, amount: units, ...payload } });
@@ -71,7 +73,7 @@ def package(directory, manifest):
     service["transactions"] = contract()
     service["input_schema"] = {
         "type": "object",
-        "required": ["order", "deadline", "amount", "plan"],
+        "required": ["order", "deadline", "amount"],
         "properties": {
             "order": {"type": "string"},
             "deadline": {"type": "integer"},

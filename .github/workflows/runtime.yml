@@ -72,7 +72,7 @@ jobs:
           - group: saga
             suites: saga-settlement saga-manual saga-contract saga-payment
           - group: saga-targets
-            suites: saga-targets saga-isolation
+            suites: saga-targets saga-isolation saga-orders
           - group: boundaries
             suites: J N R
           - group: recovery
@@ -133,7 +133,7 @@ jobs:
           - group: failover
             suites: HA WAL K takeover
           - group: saga-recovery
-            suites: saga-full saga-promotion-v1 saga-promotion-v2 occupations
+            suites: saga-full saga-tls saga-promotion-v1 saga-promotion-v2 occupations
           - group: storage
             suites: L storage-checks directory
           - group: release-and-events
