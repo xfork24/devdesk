@@ -306,16 +306,12 @@ fn apply_transaction(c: &Cluster, h: &HeaderMap, key: &str, body: &Value) -> Out
             authorize(t,actor)?;
             let mut request = t.get("request", key)?;
             checked(!request.is_null(), "denied")?;
-            if c.cfg["recovery_only"]==true ||
-                (c.cfg["transaction_only"]!=true && admission::recheck(c,&request,t.now).is_err()) {
-                admission::recovery_command(&request,actor,body)?;
-            }
+            decision::commanded(c,&request,actor,body,t.now)?;
             if body["op"]=="submit_evidence"{
                 checked(actor["role"]=="observer","denied")?;
                 return saga::ingest(c,t,key,&body["envelope"],Some(text(actor,"principal")?));
             }
-            // Once it is being undone, its ledger says what the dispute still allows.
-            checked(request["posting_conflict"].is_null()||request["status"]=="cancelling","posting_disputed")?;
+            decision::undisputed(&request)?;
             let mut shared = t.get("meta", "transactions")?;
             if actor["role"]=="approver" && (body.get("op").is_none() || body["op"]=="command")
                 && body.as_object().is_some_and(|o|o.keys().all(|k|matches!(k.as_str(),"op"|"command"|"command_id")))
@@ -333,10 +329,7 @@ fn apply_transaction(c: &Cluster, h: &HeaderMap, key: &str, body: &Value) -> Out
             let subject = hash(&cmd["key"]);
             let kind = cmd["kind"].as_str();
             if matches!(kind, Some("approve" | "reject")) {
-                checked(actor["principal"] != request["owner"],"denied")?;
-                if kind == Some("approve") && let Some(expiry) = actor["expires_at"].as_u64() {
-                    checked(cmd["until"].as_u64().is_some_and(|v|v<=expiry),"approval_expires")?;
-                }
+                decision::decidable(&request,actor,cmd)?;
                 saga::lost(t,&mut shared,&request,text(cmd,"key")?)?;
             }
             // Recheck the approving identity under the same lock as egress.
@@ -407,7 +400,7 @@ fn metadata(f: &Value) -> Value {
     result["kind"] = f["kind"].clone();
     result
 }
-fn view(r: &Value) -> Value {
+pub(super) fn view(r: &Value) -> Value {
     let mut result = json!({"request_id":r["id"],"cursor":r["revision"],"files":r["files"].as_array().into_iter().flatten().map(metadata).collect::<Vec<_>>()});
     for k in [
         "status",
@@ -466,6 +459,9 @@ impl Cluster {
                         | "service.cancel"
                         | "service.resolve"
                         | "service.health"
+                        | "service.approvals"
+                        | "service.requests"
+                        | "service.review"
                         | "service.agent.review_rollback"
                         | "service.agent.rollback"
                         | "service.access.revoke"
@@ -513,7 +509,8 @@ impl Cluster {
                     return Ok(prior);
                 }
                 checked(p["expected_revision"]==revision && p["paused"].is_boolean(),"stale")?;
-                let receipt=json!({"revision":revision+1,"paused":p["paused"],"actor":owner,"at":t.now,"signature":hash(p)});
+                let mut receipt=json!({"revision":revision+1,"paused":p["paused"],"actor":owner,"at":t.now,"signature":hash(p)});
+                if !p["reason"].is_null() { receipt["reason"]=json!(text(p,"reason")?.trim()); }
                 t.put("admission_audit",&key,&receipt,None)?;
                 t.put("meta","admission",&receipt,None)?;
                 Ok(receipt)
@@ -525,7 +522,15 @@ impl Cluster {
         }
         if method == "service.health" {
             checked(role == "admin", "denied")?;
-            return self.viewed(a, |t| coordination::progress(self, t));
+            return self.viewed(a, |t| {
+                let mut health = coordination::progress(self, t)?;
+                // The deployment file stops new requests as well, and only a restart changes it.
+                health["paused_by_deployment"] = json!(self.cfg["paused"] == true);
+                Ok(health)
+            });
+        }
+        if desk::METHODS.contains(&method) {
+            return desk::handle(self, a, method, p);
         }
         if method == "service.signal" {
             return scheduling::signal(self, a, p);

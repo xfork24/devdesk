@@ -331,6 +331,8 @@ async fn feed(State(c): State<Arc<Cluster>>, h: HeaderMap, Query(q): Query<Args>
             let owner = match text(a, "role")? {
                 "requester" => Some(text(a, "principal")?),
                 "admin" => None,
+                // They only learn that something changed, and then ask what they may see.
+                "approver" | "reviewer" => Some(""),
                 _ => return Err("denied".into()),
             };
             shared.viewed(a, |t| t.feed(args.cursor, owner))

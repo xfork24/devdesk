@@ -3,6 +3,8 @@
 use super::*;
 use failure::{Class, registered};
 mod business;
+mod turn;
+pub use turn::{TURNS, turn};
 
 /// Who has to act.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,6 +114,9 @@ impl Move {
         found.map_or(("", "", ""), |(_, name, method, role)| {
             (*name, *method, *role)
         })
+    }
+    pub fn name(self) -> &'static str {
+        self.row().0
     }
     pub fn parse(name: &str) -> Option<Self> {
         let found = MOVES.iter().find(|(_, known, ..)| *known == name);

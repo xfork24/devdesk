@@ -74,6 +74,33 @@ fn proposal(r: &Value, tool: &str, rule: &Value) -> Outcome<Value> {
     Ok(json!({"subject":subject,"digest":hash(&subject)}))
 }
 
+/// The adjustments of the current turn that `principal` can approve now.
+pub(super) fn awaiting(c: &Cluster, r: &Value, principal: &str, now: u64) -> Vec<Value> {
+    let round = &r["round"];
+    let named = json!({"request_id":r["id"],"round_id":round["id"]});
+    if scope(c, r, &named, now).is_err()
+        || round["binding"]["principal"] == principal
+        || r["owner"] == principal
+        || admission::recheck(c, r, now).is_err()
+    {
+        return vec![];
+    }
+    let tools = round["binding"]["tools"].as_object().into_iter().flatten();
+    tools
+        .filter(|(tool, _)| {
+            round["approvals"][*tool].is_null() && round["tool_receipts"][*tool].is_null()
+        })
+        .filter_map(|(tool, rule)| Some((tool, rule, proposal(r, tool, rule).ok()?)))
+        .map(|(tool, rule, plan)| {
+            json!({"kind":"tool","request_id":r["id"],"key":format!("{}/{tool}", round["id"]),
+                "version":plan["digest"],"digest":plan["digest"],"round_id":round["id"],
+                "tool":tool,"changes":rule["changes"],"agent":round["role"],
+                "service":r["service"],"asked_by":r["owner"],"since":r["progress_at"],
+                "valid_until":round["until"],"decisions":["approve"]})
+        })
+        .collect()
+}
+
 fn approve(
     c: &Cluster,
     t: &mut Tx,

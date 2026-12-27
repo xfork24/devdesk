@@ -6,6 +6,8 @@ mod bells;
 mod connections;
 #[path = "service_cluster/coordination.rs"]
 mod coordination;
+#[path = "service_cluster/desk.rs"]
+mod desk;
 #[path = "service_cluster/durability.rs"]
 mod durability;
 #[path = "service_cluster/ledger.rs"]
@@ -18,6 +20,7 @@ mod locks;
 mod versions;
 pub use bells::{Rest, SCAN, Watch, stir};
 use connections::Connections;
+pub use desk::{Asked, Position, Search};
 use link::Link;
 use locks::{Held, Mode, TOO_NARROW};
 use postgres::{Client, NoTls};
