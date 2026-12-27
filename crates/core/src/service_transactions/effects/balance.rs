@@ -105,6 +105,20 @@ impl Ledger {
             .all(|op| self.settled(op, success))
     }
 
+    /// The hold of an operation the target has applied in full.
+    pub(in crate::service_transactions) fn hold_moved_by(
+        &self,
+        id: &str,
+        operation: &str,
+    ) -> Option<String> {
+        self.operations
+            .get(operation)
+            .filter(|op| {
+                op.owner == id && op.stage == Stage::Applied && op.applied == op.spec.units
+            })
+            .and_then(|op| op.spec.hold.clone())
+    }
+
     pub(in crate::service_transactions) fn hold_ready(&self, key: &str, confirm: bool) -> bool {
         self.operations
             .values()

@@ -185,6 +185,36 @@ impl Ledger {
         Ok(hold.summary())
     }
 
+    /// What the target signed about an operation on a hold decides the state of the hold. That is
+    /// so too when the receipt comes after `until`, or while its body is still missing.
+    /// `renewed`: the time the target now holds it to, otherwise the hold was consumed.
+    pub(super) fn follow_target(
+        &mut self,
+        a: &Authority<'_>,
+        operation: &str,
+        renewed: Option<u64>,
+    ) -> Result<Value> {
+        a.allow(Permission::Observer)?;
+        let key = self
+            .hold_moved_by(a.request_id, operation)
+            .ok_or_else(|| err("not_applied", "目标没有确认这项预留操作"))?;
+        let hold = self
+            .holds
+            .get_mut(&key)
+            .filter(|hold| hold.owner == a.request_id)
+            .ok_or_else(|| err("not_found", "预留不存在"))?;
+        if hold.state == Condition::Held {
+            match renewed {
+                Some(until) => hold.until = hold.until.max(until),
+                None => hold.state = Condition::Confirmed,
+            }
+            hold.revision = next(hold.revision)?;
+        }
+        let mut seen = hold.summary();
+        seen["key"] = json!(key);
+        Ok(seen)
+    }
+
     pub(super) fn release(&mut self, a: &Authority<'_>, key: &str, expire: bool) -> Result<Value> {
         identifier(key)?;
         if expire {

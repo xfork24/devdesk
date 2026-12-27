@@ -254,6 +254,19 @@ pub fn nothing_new(state: &Value, id: &str, key: &str, evidence: &Value) -> Resu
     Ok(Ledger::read(state)?.nothing_new(id, key, &evidence))
 }
 
+/// The hold after the target applied `operation`, a confirmation or a renewal of it.
+pub fn follow_target(
+    state: &mut Value,
+    auth: &Authority<'_>,
+    operation: &str,
+    renewed: Option<u64>,
+) -> Result<Value> {
+    let mut ledger = Ledger::read(state)?;
+    let hold = ledger.follow_target(auth, operation, renewed)?;
+    ledger.write(state)?;
+    Ok(hold)
+}
+
 /// The trusted store, under the same transaction as receive, detected a
 /// posting previously attributed to a different deployment or request.
 pub fn shared_dispute(

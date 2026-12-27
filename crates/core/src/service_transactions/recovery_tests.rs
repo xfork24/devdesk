@@ -77,6 +77,59 @@ fn applied_without_required_body_can_only_be_recovered_by_receipt() {
 }
 
 #[test]
+fn a_signed_confirmation_counts_after_the_hold_ran_out_and_before_its_body_came() {
+    let mut f = Fixture::new();
+    f.ok(
+        Admin,
+        json!({"kind":"define","resource":"seat","capacity":1}),
+    );
+    f.ok(
+        Worker,
+        json!({"kind":"reserve","key":"hold","resource":"seat","units":1,"until":5000}),
+    );
+    let mut confirm = spec("confirm", 1);
+    confirm["hold"] = json!("hold");
+    confirm["result_required"] = json!(true);
+    f.approved(Worker, confirm);
+    f.send(Worker, "confirm");
+    let observer = |f: &Fixture| Authority {
+        permission: Observer,
+        now_ms: f.now,
+        principal: "Observer",
+        request_id: f.owner,
+        lease: "",
+    };
+    // Nothing is taken for granted before the target has signed it.
+    let auth = observer(&f);
+    let early = saga::follow_target(&mut f.value, &auth, "confirm", None);
+    assert_eq!(early.unwrap_err().code, "not_applied");
+    f.now = 9000;
+    f.record("confirm", 1);
+    let auth = observer(&f);
+    let hold = saga::follow_target(&mut f.value, &auth, "confirm", None).unwrap();
+    assert_eq!(
+        (&hold["key"], &hold["state"]),
+        (&json!("hold"), &json!("confirmed"))
+    );
+    let r = json!({"id":f.owner,"saga_order":["confirm"],
+        "saga_ops":{"confirm":{"owner":"order-team","failure":"reverse"}},
+        "saga_holds":{"hold":{"state":"confirmed","until":5000}}});
+    // The entry is a fact. What is missing is asked for, and nothing is undone meanwhile.
+    let next = saga::decision(&f.value, &r, f.now).unwrap();
+    assert_eq!(
+        (&next["op"], &next["reason"]),
+        (&json!("probe"), &json!("result_missing"))
+    );
+    assert!(!saga::resumable(&f.value, f.owner, f.now).unwrap());
+    let digest = json!("ab".repeat(32));
+    let mut complete = proof("confirm", 1);
+    complete["evidence"]["result_digest"] = digest;
+    f.ok(Observer, complete);
+    assert_eq!(saga::decision(&f.value, &r, f.now).unwrap()["op"], "resume");
+    assert!(saga::resumable(&f.value, f.owner, f.now).unwrap());
+}
+
+#[test]
 fn asking_goes_on_slowly_after_the_quick_series_and_needs_no_permission() {
     let mut f = Fixture::new();
     f.approved(Worker, spec("one", 10));

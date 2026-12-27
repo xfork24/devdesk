@@ -165,6 +165,65 @@ def outage(pool, seconds=10):
     }
 
 
+def shipped(pool, **what):
+    """An order up to its last step, the confirmation of the stock, which the target applies."""
+    order = Order(pool)
+    for action in ("reserve", "charge", "record"):
+        order.approve(action)
+    order.wait()
+    fault(pool, "confirm", **what)
+    key = order.approve("confirm")
+    [(until_ms,)] = db(
+        pool, "stock", "select until_ms from holds where subject=?", order.order
+    )
+    until(lambda: held(order) == ["confirmed"])
+    return order, key, until_ms / 1000
+
+
+def held(order):
+    return [
+        state
+        for (state,) in db(
+            order.pool, "stock", "select state from holds where subject=?", order.order
+        )
+    ]
+
+
+def completed(order, key):
+    """The order went through once. Nothing was undone."""
+    result = order.result("completed")
+    assert sorted(action for action, _ in result["postings"]) == [
+        "charge",
+        "confirm",
+        "record",
+        "reserve",
+    ], result["postings"]
+    assert result["arrivals"][key][0] == ("execute", 1)
+    return {"postings": result["postings"], "arrivals": result["arrivals"][key]}
+
+
+def late_confirmation(pool):
+    """AT-20: the confirmation took effect in time, its receipt comes after the reservation
+    would have run out."""
+    order, key, until_s = shipped(pool, lose=True, once=True)
+    pool.targets["stock"].crash()
+    time.sleep(max(0, until_s - time.time()) + 0.5)
+    assert order.snapshot()["status"] == "blocked"
+    pool.targets["stock"].start()
+    return completed(order, key)
+
+
+def confirmation_without_body(pool):
+    """AT-20: a receipt without its body is a fact already. The body is waited for."""
+    order, key, until_s = shipped(pool, withhold_body=True)
+    step = order.wait(escalated=True)
+    assert (step["op"], step["reason"]) == ("probe", "result_missing"), step
+    time.sleep(max(0, until_s - time.time()) + 0.5)
+    assert order.snapshot()["status"] == "blocked"
+    (pool.root / "stock" / "confirm.fault").unlink()
+    return completed(order, key)
+
+
 def finish(order):
     """Approves whatever comes next, in either direction, until the order has ended."""
     while (step := order.wait())["op"] == "approve":
@@ -175,6 +234,8 @@ def finish(order):
 
 CASES = {
     "outage": outage,
+    "late_confirmation": late_confirmation,
+    "confirmation_without_body": confirmation_without_body,
     "renewal": renewal,
     "renewed_refund": renewed_refund,
     "unreadable": unreadable,

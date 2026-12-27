@@ -122,13 +122,13 @@ fn judge(c: &Cluster, t: &mut Tx, mut r: Value, receipt: &Receipt) -> Outcome<Va
         result = json!({"stage":"conflict","proof":envelope});
     }
     let updated = tx::planned(&ledger, &id, key).map_err(|e| e.code)?;
-    t.put("meta", "transactions", &ledger, None)?;
     // A duplicate success with another message ID must not invalidate the
     // already resumed execution or write a new terminal lifecycle event.
     if before["stage"] == "applied"
         && updated["stage"] == "applied"
         && before["result_ready"] == updated["result_ready"]
     {
+        t.put("meta", "transactions", &ledger, None)?;
         return Ok(result);
     }
     if updated["stage"] == "conflict" {
@@ -136,14 +136,12 @@ fn judge(c: &Cluster, t: &mut Tx, mut r: Value, receipt: &Receipt) -> Outcome<Va
     }
     r["saga_ops"][key]["last_evidence"] = json!(envelope);
     if terminal(&r) {
+        t.put("meta", "transactions", &ledger, None)?;
         t.put("request", &id, &r, None)?;
         return Ok(result);
     }
-    if updated["stage"] == "applied"
-        && before["stage"] != "applied"
-        && let Err(code) = project(&mut ledger, &mut r, key, t.now)
-    {
-        driver::stop(&mut r, &mut ledger, &code)?;
+    if updated["stage"] == "applied" && before["stage"] != "applied" {
+        settle_hold(&mut ledger, &mut r, key, &auth)?;
     }
     // Supplying evidence gives an observer no authority to clear an
     // administrative stop. A review or a new approval owns that transition.
@@ -152,28 +150,33 @@ fn judge(c: &Cluster, t: &mut Tx, mut r: Value, receipt: &Receipt) -> Outcome<Va
     Ok(result)
 }
 
-fn project(ledger: &mut Value, r: &mut Value, key: &str, now: u64) -> Outcome<()> {
+/// A confirmed or renewed reservation follows the target's receipt, whatever the clock here says.
+/// A request that is being undone gives the reservation back step by step instead.
+fn settle_hold(
+    ledger: &mut Value,
+    r: &mut Value,
+    key: &str,
+    auth: &tx::Authority<'_>,
+) -> Outcome<()> {
     let meta = &r["saga_ops"][key];
-    let action = text(meta, "action")?;
-    if !matches!(action, "confirm" | "renew") || r["status"] == "cancelling" || terminal(r) {
+    let renewed = match text(meta, "action")? {
+        "confirm" => None,
+        "renew" => Some(
+            meta["resource"]["until"]
+                .as_u64()
+                .ok_or("invalid_deadline")?,
+        ),
+        _ => return Ok(()),
+    };
+    if r["status"] == "cancelling" {
         return Ok(());
     }
-    let hold = &meta["resource"];
-    let resource = text(hold, "key")?.to_owned();
-    let mut command = json!({"kind":action,"key":resource,"revision":hold["revision"]});
-    if action == "renew" {
-        command["until"] = hold["until"].clone();
+    let row = tx::planned(ledger, auth.request_id, key).map_err(|e| e.code)?;
+    if row["applied"] != row["spec"]["units"] {
+        return Ok(());
     }
-    let mut receipt = apply(
-        ledger,
-        text(r, "id")?,
-        now,
-        tx::Permission::Worker,
-        "project",
-        &hash(&("hold", key)),
-        command,
-    )?;
-    receipt["key"] = json!(resource);
-    r["saga_holds"][&resource] = receipt;
+    let hold = tx::saga::follow_target(ledger, auth, key, renewed).map_err(|e| e.code)?;
+    let resource = text(&hold, "key")?.to_owned();
+    r["saga_holds"][&resource] = hold;
     Ok(())
 }
