@@ -3,8 +3,10 @@
   margin: 4vh auto;
   overflow-wrap: anywhere;
 }
-.cluster header,
-.cluster-query {
+.cluster > header {
+  height: auto;
+  min-height: 65px;
+  padding-block: 0.6rem;
   display: flex;
   gap: 1rem;
   justify-content: space-between;
@@ -12,7 +14,7 @@
   flex-wrap: wrap;
   margin-bottom: 1.5rem;
 }
-.cluster header h1 {
+.cluster > header h1 {
   font-size: 1.55rem;
   margin: 0;
 }
@@ -21,7 +23,7 @@
   color: var(--devdesk-text-muted);
 }
 .cluster-login,
-.cluster-query {
+.cluster-filters {
   padding: 1.35rem;
   background: white;
   border: 1px solid var(--devdesk-border);
@@ -33,15 +35,12 @@
   max-width: 32rem;
   margin: auto;
 }
-.cluster-query {
+.cluster-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr));
+  gap: 0.75rem 1rem;
   align-items: end;
-}
-.cluster-query label:first-child {
-  flex: 1;
-  min-width: 12rem;
-}
-.cluster-query input[type="number"] {
-  width: 6rem;
+  margin-bottom: 1.25rem;
 }
 .cluster label {
   display: block;
@@ -59,6 +58,10 @@
 }
 .cluster button {
   min-height: 2.35rem;
+}
+.cluster code {
+  color: inherit;
+  font-size: 0.9em;
 }
 .cluster pre {
   white-space: pre-wrap;
@@ -92,6 +95,231 @@
 .cluster-events small {
   margin-left: auto;
 }
+.cluster h2 {
+  font-size: 1.2rem;
+  margin: 0 0 0.5rem;
+}
+.cluster-hint,
+.cluster-scope {
+  color: var(--devdesk-text-muted);
+}
+.cluster-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+.cluster-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+}
+.cluster-tabs [aria-current] {
+  background: var(--devdesk-accent-soft);
+  border-color: var(--devdesk-accent);
+  color: var(--devdesk-accent-strong);
+  font-weight: 600;
+}
+.cluster-empty {
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--devdesk-text-muted);
+  background: white;
+  border: 1px dashed var(--devdesk-border);
+  border-radius: 12px;
+}
+.cluster-card,
+.cluster-row {
+  background: white;
+  border: 1px solid var(--devdesk-border);
+  border-radius: 12px;
+  padding: 1.1rem 1.35rem;
+  margin: 0 0 1rem;
+}
+.cluster-card h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1.15rem;
+}
+.cluster-card h3 small {
+  margin-inline-start: 0.6rem;
+  font-weight: 400;
+}
+.cluster-consequence {
+  margin: 0 0 0.75rem;
+}
+.cluster-blocked {
+  color: #8a5a10;
+}
+.cluster-earlier {
+  margin: 0.75rem 0;
+  padding: 0.6rem 0.9rem;
+  background: #fdf3df;
+  border-radius: 8px;
+}
+.cluster-earlier ul {
+  margin: 0.25rem 0 0;
+  padding-inline-start: 1.2rem;
+}
+.cluster-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
+  gap: 0.35rem 1.5rem;
+  margin: 0.75rem 0;
+}
+.cluster-facts > div {
+  display: flex;
+  gap: 0.6rem;
+  min-width: 0;
+}
+.cluster-facts dt {
+  flex: none;
+  min-width: 6.5em;
+  color: var(--devdesk-text-muted);
+}
+.cluster-facts dd {
+  margin: 0;
+  min-width: 0;
+}
+.cluster-facts time {
+  color: inherit;
+}
+.cluster .actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+.cluster-rows,
+.cluster-actions,
+.cluster-operations {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1rem;
+}
+.cluster-row {
+  margin-bottom: 0.6rem;
+  padding: 0.8rem 1.1rem;
+}
+.cluster-row p {
+  margin: 0.3rem 0;
+}
+.cluster-row .manager-badge {
+  margin-inline-start: 0.6rem;
+}
+.cluster-row[data-tone="attention"] .manager-badge {
+  background: #fdf3df;
+  color: #8a5a10;
+}
+.cluster-row[data-tone="done"] .manager-badge {
+  background: #e7f4ee;
+  color: #226a4f;
+}
+.cluster-row[data-tone="stopped"] .manager-badge {
+  background: #fbecea;
+  color: #9d4139;
+}
+.cluster button.cluster-link {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--devdesk-accent-strong);
+  font-family: ui-monospace, monospace;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.cluster button.cluster-link:hover {
+  text-decoration: underline;
+}
+.cluster-flag {
+  margin-inline-start: 0.6rem;
+  color: #9d4139;
+}
+.cluster-reason {
+  margin: 0.5rem 0 0.25rem;
+}
+.cluster-actions li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--devdesk-border-soft);
+}
+.cluster-actions li > div {
+  flex: 1 1 18rem;
+}
+.cluster-actions p {
+  margin: 0.2rem 0 0;
+}
+.cluster-operations > li {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--devdesk-border-soft);
+}
+.cluster-operations h4 {
+  margin: 0.4rem 0;
+}
+.cluster-outcome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  background: white;
+  border: 1px solid var(--devdesk-border);
+  border-inline-start: 4px solid var(--devdesk-accent);
+  border-radius: 8px;
+}
+.cluster-outcome > span {
+  flex: 1 1 18rem;
+}
+.cluster .cluster-outcome[role] {
+  color: inherit;
+}
+.cluster-outcome[data-tone="done"] {
+  border-inline-start-color: var(--devdesk-status-success);
+}
+.cluster-outcome[data-tone="attention"] {
+  border-inline-start-color: var(--devdesk-status-warning);
+}
+.cluster-outcome[data-tone="stopped"] {
+  border-inline-start-color: var(--devdesk-status-danger);
+}
+.cluster-confirm {
+  width: min(40rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  padding: 1.35rem;
+  border: 1px solid var(--devdesk-border);
+  border-radius: 12px;
+  color: inherit;
+}
+.cluster-confirm::backdrop {
+  background: rgb(38 49 72 / 45%);
+}
+.cluster-confirm label {
+  margin-top: 0.9rem;
+}
+.cluster button.danger {
+  background: #ad2d20;
+  border-color: #ad2d20;
+  color: white;
+}
+.cluster :is(button, input, select, textarea, summary, pre):focus-visible {
+  outline: 2px solid var(--devdesk-accent-strong);
+  outline-offset: 2px;
+}
 .cluster-events time {
   font-variant-numeric: tabular-nums;
+}
+@media (max-width: 40rem) {
+  .cluster > header {
+    padding-inline: 1rem;
+  }
 }

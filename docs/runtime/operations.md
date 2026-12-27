@@ -8,7 +8,7 @@
 | `GET /health` | 能在当前世代写主库。超时 1.4 秒，最多 16 个并发探测 |
 | `service.health`（admin） | 请求计数、停滞、租约过期、归档积压、未结交易、节点与构建摘要。`runtimes` 列出各节点能否执行，`blocked_requests` 与 `failing_jobs` 列出停住的请求和持续失败的后台任务 |
 | `POST /release` 的 `status` | 各版本的就绪节点，以及仍被在途请求引用的版本 |
-| `/cluster.html` | 请求、时间线、归档和能力策略的管理页，需要配置 `web_root` |
+| `/cluster.html` | [审批与运维页面](#审批与运维页面)，需要配置 `web_root` |
 
 负载均衡用 `/health` 摘除 Control。Runtime 与 Adapter 没有 HTTP 端口，靠进程管理器和 `service.health` 观察。节点缺少什么，用 [`check-node.py`](../../scripts/domain/deploy/check-node.py) 一次查清，它只读取，不修改。
 
@@ -30,6 +30,24 @@
 | `archive_failing` | 有归档已连续失败 3 次以上 |
 | `archive_lag` | 归档积压超过 30 秒 |
 
+## 审批与运维页面
+
+Control 配置 `web_root` 后，在 `/cluster.html` 提供页面。审批人看到自己现在能决定的全部事项，管理员看到停下来的请求、能执行的处置和服务状态。Control 本身没有 TLS，页面要经反向代理以 HTTPS 打开，可以放在子路径下。
+
+| 要做的事 | 在页面上 | 对应的调用 |
+|---|---|---|
+| 批准或拒绝一笔业务操作 | 审批人，「待审批」 | `service.transaction` 的 `approve`、`reject` |
+| 找到停下来的请求 | 管理员，「需要处置」 | `service.requests` 的 `responsible` |
+| 按编号、调用键、状态或时间查找 | 管理员，「调用查询」 | `service.requests` |
+| 恢复、停止、重新登记退回、残留结案、允许再做一次 | 管理员，打开请求 | `service.resolve` |
+| 增加查询次数、指定核对责任人 | 管理员，打开请求 | `service.transaction` 的 `extend_probes`、`correction` |
+| 暂停或恢复受理，写明原因 | 管理员，「服务状态」 | `service.admission` |
+
+- 页面显示「结果未知」时，点「再次提交同一操作」。它使用同一个编号，已经生效时只返回原来的结果。不要换一个页面重做。
+- 提交了这笔业务的人不能批准它，也不能处置它的退回和残留。
+- 权限被收回后，打开着的页面在 3 秒左右清除内容。
+- 登录、分工和限制见[集群管理页](../web/core-workbench.md#集群管理页)。
+
 ## 运维工具
 
 [`ops.py`](../../scripts/domain/ops.py) 读取健康和单个请求的诊断，并按修订暂停或恢复受理。配置文件权限为 `0600`，字段为 `endpoint`、`token`（admin）和 `scope`（`project_id`、`service`、`version`）。
@@ -39,7 +57,7 @@ python3 scripts/domain/ops.py /etc/devdesk/ops.json --request-id "$RID"
 python3 scripts/domain/ops.py /etc/devdesk/ops.json --change pause --revision 0 --command maintenance-1
 ```
 
-`--revision` 填当前受理修订，首次为 0。暂停对所有 Control 生效，不影响已受理请求的执行、取消和退款。
+`--revision` 填当前受理修订，首次为 0。暂停对所有 Control 生效，不影响已受理请求的执行、取消和退款。页面上的暂停另要求写明原因，`service.health` 的 `admission.reason` 给出它。配置文件里的 `paused: true` 也会停止受理，此时 `paused_by_deployment` 为真，只能改配置后重启。
 
 ## 排查请求
 

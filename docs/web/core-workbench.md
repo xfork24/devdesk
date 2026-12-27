@@ -25,7 +25,7 @@
 | `CoreDiscussion.tsx` / `DiscussionScope.ts` | 普通讨论支持分页选择项目、核对双方信件及来源。项目失效时停止打开讨论 |
 | `style.css` | 全局布局样式与 `--devdesk-*` 设计令牌 |
 | `public/connection-probe.html`、`connection-probe.js` | 在隔离来源中探测另一个 Host 的 `/connection` |
-| `cluster.html`、`cluster-main.tsx`、`ClusterWorkbench.tsx`、`ClusterProviders.tsx`、`cluster.css` | 集群管理页 |
+| `cluster.html`、`cluster-main.tsx`、`ClusterWorkbench.tsx`、`ClusterProviders.tsx`、`cluster.css`、`cluster/` | 集群管理页 |
 
 ## 和领域业务分析师讨论
 
@@ -159,21 +159,29 @@ SDK 与 Kit 的主版本由 `workbench-domain.ts` 声明。
 
 ## 集群管理页
 
-`cluster.html` 是独立于工作台的页面，用来查看和处理集群中单个服务的调用。Control 配置 `web_root`（Web Core 构建目录的绝对路径）后，在 `/cluster.html` 提供它，未配置时返回 404。它不依赖开发 Host，也没有领域页面、配置和工作流。
+`cluster.html` 是独立于工作台的页面，审批人、请求方和运维人员在这里处理集群中单个服务的事项。Control 配置 `web_root`（Web Core 构建目录的绝对路径）后，在 `/cluster.html` 提供它，未配置时返回 404。它不依赖开发 Host，也没有领域页面、配置和工作流。
 
-登录表单填写项目、服务、服务版本、视图和访问令牌。令牌至少 32 个字符，只保存在页面内存里，刷新或断开后重新输入。页面从浏览器往返缓存恢复时也会回到登录表单。
+登录表单填写项目、服务、服务版本和访问令牌。令牌至少 32 个字符，只保存在页面内存里，只放在 `Authorization` 头中，刷新或断开后重新输入。页面从浏览器往返缓存恢复时也会回到登录表单。身份与角色由服务器告知，不需要选择。
 
-| 视图 | 令牌角色 | 可以做什么 |
+| 令牌角色 | 页面 | 可以做什么 |
 | --- | --- | --- |
-| 调用与待办 | requester、reviewer 或 approver | 按调用编号查看状态、待办、执行时间线、文件摘要和结果，用 JSON 作答 |
-| 部署管理 | admin | 另可看到每次领取的节点、代次和步骤，以及归档信息。读取和修改 OCR 部署策略：启用、并发（1 到 64）、预算、选择依据，以及锁定的提供方、模型和修订 |
+| approver、reviewer | 待审批 | 批准或拒绝业务操作，答复问题，批准 Agent 写入 |
+| requester | 待我答复、我的调用 | 答复问题，查看和取消自己的调用 |
+| admin | 需要处置、调用查询、服务状态、OCR 部署策略 | 检索调用，恢复、停止、重新登记退回、按残留结案、允许再做一次、增加查询、指定核对责任人，暂停和恢复受理，修改 OCR 策略 |
 
-- 页面不自动刷新，需要点击「刷新调用」。作答和修改策略都带当前修订，内容已变化时提示刷新后复核。
-- 数据以原样 JSON 显示，不使用契约的 `ui` 提示，也不能提交新请求、上传和下载文件。
-- 请求发往页面来源的根路径 `/rpc`，所以只能连接该端口的主服务，不能连接 `/services/<别名>` 下的成员服务。
+其他角色没有页面上的事项。
+
+- **能做什么由服务器决定。** 待办来自 `service.approvals`，处置来自 `service.review` 的 `actions`。页面只有措辞和表单，不判断规则。
+- **决定绑定到看见的版本。** 提交批准或拒绝之前重新读取这一项，内容变了就显示新内容，要求重新确认。处置在提交前同样重新读取：请求的修订变了就不提交；期间只多了几次查询的，按最新的操作修订提交。
+- **结果未知不当作失败。** 没有收到确定答复时，页面保留同一个 `command_id`，说明结果未知，由用户重复提交同一操作。同一人在两个标签页批准同一项，使用相同的编号，只生效一次。
+- **自动更新。** 页面跟随 `/service/feed`，收到变化后重新读取。断线时标明内容可能过时，恢复后自动刷新。权限被收回时清除内容。服务状态每 10 秒读取一次。
+- 数量按契约的计量单位显示，平台不知道币种的最小单位，不作换算。
+- 原因、责任人和工单各为一行文字，最多 256 字节，约 85 个汉字。
+- 页面按自己的地址找接口，可以放在反向代理的子路径下，也可以从 `/services/<别名>/cluster.html` 打开成员服务。
+- 不能提交新请求、上传和下载文件。提交签名回执、对账识别费用和发布仍用接口。
 - 除本机地址外，页面须经 HTTPS 打开，它使用只在安全上下文中可用的 `crypto.randomUUID()`。
 
-页面复用 Web Kit 的 `ManagerPage` 版式和 [`sdk/service-client`](../../sdk/service-client/index.mjs)。静态文件路由不要求令牌，只提供 `cluster.html` 与 `assets/` 下单层的 css、js、woff2、svg、png 文件，见 [`web.rs`](../../crates/host/src/cluster/web.rs)。所用方法和角色见 [Control 的 RPC 方法](../design/reference/rpc.md#control-的-rpc-方法与角色)。
+代码在 `web/src/core/cluster/`：`transport.ts` 发送请求并区分被拒绝、没有生效和结果未知，`command.ts` 保证一次只有一个冻结的命令，`live.ts` 跟随事件，`wording.ts` 是全部中文措辞。页面复用 Web Kit 的 `ManagerPage` 版式与 `ServiceDecision` 表单。静态文件路由不要求令牌，只提供 `cluster.html` 与 `assets/` 下单层的 css、js、woff2、svg、png 文件，见 [`web.rs`](../../crates/host/src/cluster/web.rs)。所用方法和角色见 [Control 的 RPC 方法](../design/reference/rpc.md#control-的-rpc-方法与角色)。
 
 ## 状态一致性
 

@@ -93,7 +93,7 @@
 ## Playwright 浏览器端到端测试（`tests/browser/`）
 
 浏览器回归套件位于 `tests/browser/`（配置见 `tests/browser/playwright.config.ts`），主要用例如下：
-- `tests/browser/kernel/`：外壳与内核连接（`core-workbench.spec.ts`、`kernel-connection.spec.ts`）、领域服务页和集群管理页（`cluster-workbench.spec.ts`，用模拟的 Control 接口）
+- `tests/browser/kernel/`：外壳与内核连接（`core-workbench.spec.ts`、`kernel-connection.spec.ts`）、领域服务页和集群管理页（`cluster-workbench.spec.ts`、`cluster-approvals.spec.ts`，用 `cluster-control.ts` 模拟的 Control 接口）
 - `tests/browser/software-development/`：软件开发领域全套交互回归（30+ 规格，涵盖配置、工作流、评审返工、审批、并发与项目隔离）
 - `tests/browser/kernel/intake.spec.ts` 使用来件登记夹具覆盖切换、卸载、保留项目和重新导入
 
