@@ -26,7 +26,7 @@ pub(super) fn claim(c: &Cluster) -> Outcome<Option<Value>> {
                         .collect::<Vec<_>>()
                 })
             });
-        let Some(mut r) = t.claimable(prepared.as_deref())? else {
+        let Some(mut r) = coordination::take(c, t, prepared.as_deref())? else {
             return Ok(None);
         };
         checked(
@@ -44,12 +44,25 @@ pub(super) fn claim(c: &Cluster) -> Outcome<Option<Value>> {
         if r["status"] == "running" {
             let attempts = r["lease_losses"].as_u64().unwrap_or(0).saturating_add(1);
             r["lease_losses"] = json!(attempts);
+            r["lease_losses_total"] = json!(
+                r["lease_losses_total"]
+                    .as_u64()
+                    .unwrap_or(0)
+                    .saturating_add(1)
+            );
             if attempts > limits.retry_limit {
                 r["status"] = json!("blocked");
                 r["error"] = json!({"code":"lease_losses_exhausted"});
                 c.save(t, &mut r, "request.blocked", None)?;
                 return Ok(None);
             }
+        }
+        if let Some(previous) = r["node"].as_str() {
+            r["resumed_local"] = json!(previous == c.node);
+            r["resume_queue_ms"] = json!(
+                t.now
+                    .saturating_sub(r["scheduled_for"].as_u64().unwrap_or(t.now))
+            );
         }
         r["node"] = json!(c.node);
         r["epoch"] = json!(
@@ -85,6 +98,7 @@ fn current(t: &mut Tx, original: &Value) -> Outcome<Value> {
             && r["epoch"] == original["epoch"]
             && r["node"] == original["node"]
             && r["revision"] == original["revision"]
+            && r["progress_deadline"].as_u64().is_none_or(|u| u > t.now)
             && r["until"].as_u64().is_some_and(|n| n > t.now),
         "stale",
     )?;
@@ -159,9 +173,14 @@ fn advance(
                 Op::Transaction => super::transaction_effect(c, t, row, effect).map(suspended),
                 Op::Interaction => {
                     checked(
-                        matches!(effect["role"].as_str(), Some("requester" | "reviewer"))
-                            && effect.get("publish_key").is_none()
-                            && effect.get("quorum").is_none(),
+                        (matches!(effect["role"].as_str(), Some("requester" | "reviewer"))
+                            && effect.get("quorum").is_none()
+                            || effect["role"] == "approver"
+                                && effect["quorum"]
+                                    .as_u64()
+                                    .is_some_and(|n| (1..=25).contains(&n))
+                                && !kernel::capability::declaration(&row["contract"]).is_null())
+                            && effect.get("publish_key").is_none(),
                         "unsupported_gate",
                     )?;
                     let mut prompt = effect.clone();
@@ -237,6 +256,17 @@ fn file(
 fn drive(c: &Cluster, mut r: Value) -> Outcome<()> {
     let bundle = c.bundle(text(&r, "digest")?).ok_or("missing_package")?;
     loop {
+        if let Err(reason) = kernel::decision::restore(&r)
+            .map_err(|e| e.code)
+            .and_then(|_| admission::recheck(c, &r, admission::clock()))
+        {
+            return c.db.write(|t| {
+                let mut active = current(t, &r)?;
+                active["status"] = json!("blocked");
+                active["error"] = json!({"code":"execution_denied","reason":reason});
+                c.save(t, &mut active, "request.blocked", None)
+            });
+        }
         let mut next = if nested::active(&r) {
             nested::dispatch(c, &bundle, &r)
         } else if r["intent"].is_object() {
@@ -246,6 +276,14 @@ fn drive(c: &Cluster, mut r: Value) -> Outcome<()> {
         };
         if !nested::active(&r) {
             next = next.and_then(|v| {
+                if r["delegated"].is_string()
+                    && !matches!(
+                        v["effect"]["kind"].as_str(),
+                        Some("wait" | "continue" | "complete" | "fail")
+                    )
+                {
+                    return Err("delegate_effect_denied".into());
+                }
                 kernel::prepare(&r, &v["effect"]).map_err(|e| e.code)?;
                 if v["effect"]["kind"] == "wait"
                     && let Some(sources) = v["effect"].get("sources")
@@ -265,17 +303,20 @@ fn drive(c: &Cluster, mut r: Value) -> Outcome<()> {
                 if r["intent"].is_null() {
                     r = c.db.write(|t| {
                         let mut active = current(t, &r)?;
+                        admission::recheck(c, &active, t.now)?;
                         active["intent"] = v.clone();
                         let due = active["until"].as_u64();
                         c.save(t, &mut active, "effect.prepared", due)?;
                         Ok(active)
                     })?;
                 }
-                let result = if e["kind"] == "material" {
-                    material::perform(c, &r, e, &mut pending)
-                } else {
-                    file(c, &r, e, &mut pending)
-                };
+                let result = admission::run_external(c, &r, e, &mut pending, |pending| {
+                    if e["kind"] == "material" {
+                        material::perform(c, &r, e, pending)
+                    } else {
+                        file(c, &r, e, pending)
+                    }
+                });
                 match result {
                     Ok(value) => receipt = value,
                     Err(code) => next = Err(code),
@@ -287,6 +328,7 @@ fn drive(c: &Cluster, mut r: Value) -> Outcome<()> {
             if park_disputed(c, t, &mut active)? {
                 return Ok(active);
             }
+            admission::recheck(c, &active, t.now)?;
             let outcome = match &next {
                 Ok(v) => t.attempt(|t| advance(c, t, &mut active, v, &receipt))?,
                 Err(e) => Err(e.clone()),
@@ -309,27 +351,30 @@ fn drive(c: &Cluster, mut r: Value) -> Outcome<()> {
                 }
                 Err(code) => {
                     active = r.clone();
-                    if matches!(code.as_str(), "runtime_storage" | "stale") {
+                    let decision = kernel::decision::record_failure(
+                        &mut active,
+                        &code,
+                        t.now,
+                        scheduling::policy(t)?.retry_limit,
+                    );
+                    if decision.event == "storage.retry" {
                         return Err(code);
                     }
-                    if code == "ocr_needs_reconciliation" {
+                    if decision.event == "request.blocked" {
                         active["status"] = json!("blocked");
-                        active["error"] = json!({"code":code});
+                        active["error"] = if decision.reason == "ocr_busy"
+                            || decision.reason == "object_unavailable"
+                        {
+                            json!({"code":"deferrals_exhausted","reason":code})
+                        } else {
+                            json!({"code":code})
+                        };
                         c.save(t, &mut active, "request.blocked", None)?;
                         return Ok(active);
                     }
-                    if matches!(code.as_str(), "ocr_busy" | "object_unavailable") {
-                        let retries = active["deferrals"].as_u64().unwrap_or(0).saturating_add(1);
-                        active["deferrals"] = json!(retries);
-                        if retries > scheduling::policy(t)?.retry_limit {
-                            active["status"] = json!("blocked");
-                            active["error"] = json!({"code":"deferrals_exhausted","reason":code});
-                            c.save(t, &mut active, "request.blocked", None)?;
-                        } else {
-                            active["status"] = json!("queued");
-                            let delay = (750_u64 << retries.min(5)).min(15000);
-                            c.save(t, &mut active, "effect.deferred", Some(t.now + delay))?;
-                        }
+                    if decision.action == kernel::decision::Action::Defer {
+                        active["status"] = json!("queued");
+                        c.save(t, &mut active, "effect.deferred", decision.wake_at)?;
                         return Ok(active);
                     }
                     nested::cancel(&mut active);
@@ -352,6 +397,9 @@ fn renew(t: &mut Tx, heartbeat: &Cluster, key: &str, epoch: &Value) -> Outcome<(
         latest["node"] == heartbeat.node
             && latest["epoch"] == *epoch
             && latest["status"] == "running"
+            && latest["progress_deadline"]
+                .as_u64()
+                .is_none_or(|u| u > t.now)
             && latest["until"].as_u64().is_some_and(|v| v > t.now),
         "stale",
     )?;
@@ -370,7 +418,7 @@ pub(super) fn execute(c: Arc<Cluster>, r: Value) -> Outcome<()> {
         {
             if heartbeat
                 .db
-                .write(|t| renew(t, &heartbeat, &key, &epoch))
+                .renewal(&key, |t| renew(t, &heartbeat, &key, &epoch))
                 .is_err()
             {
                 break;

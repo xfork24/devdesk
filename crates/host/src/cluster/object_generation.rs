@@ -12,7 +12,7 @@ pub(super) struct Stage {
 }
 
 impl Stage {
-    fn reserve(t: &mut Tx, digest: String) -> Outcome<Self> {
+    fn reserve(t: &mut Tx, digest: String, size: u64, cfg: &Value) -> Outcome<Self> {
         let current = t.get("object", &digest)?;
         let physical = match current["state"].as_str() {
             Some("reserved" | "pinned") => text(&current, "physical")?.to_owned(),
@@ -22,12 +22,15 @@ impl Stage {
             _ => return Err("invalid_object_generation".into()),
         };
         if current["state"] != "pinned" {
+            if current["state"] != "reserved" {
+                coordination::capacity(t, cfg, "bytes", size)?;
+            }
             let until = t.now + RESERVATION_MS;
             t.put(
                 "object",
                 &digest,
                 &json!({"digest":digest, "physical":physical,
-                    "state":"reserved", "until":until}),
+                    "state":"reserved", "until":until,"size":size}),
                 Some(until),
             )?;
         }
@@ -53,7 +56,9 @@ impl Stage {
 impl Cluster {
     pub(super) fn stage(&self, bytes: &[u8]) -> Outcome<Stage> {
         let digest = devdesk_domain::MaterialRef::digest(bytes);
-        let stage = self.db.write(|t| Stage::reserve(t, digest))?;
+        let stage = self
+            .db
+            .write(|t| Stage::reserve(t, digest, bytes.len() as u64, &self.cfg))?;
         self.objects.seal(&stage.physical, bytes)?;
         if let Some(mirror) = &self.mirror {
             mirror.seal(&stage.physical, bytes)?;
@@ -69,9 +74,29 @@ impl Cluster {
         } else {
             digest
         };
-        self.objects
-            .read(address, digest)
-            .or_else(|err| self.mirror.as_ref().ok_or(err)?.read(address, digest))
+        let primary = self.objects.read(address, digest);
+        let Some(mirror) = &self.mirror else {
+            return primary;
+        };
+        let other = mirror.read(address, digest);
+        let degraded = match (&primary, &other) {
+            (Ok(_), Ok(_)) => false,
+            (Ok(data), Err(_)) => mirror.seal(address, data).is_err(),
+            (Err(_), Ok(data)) => self.objects.seal(address, data).is_err(),
+            _ => true,
+        };
+        self.db.write(|t| {
+            if degraded || !t.get("object_degraded", digest)?.is_null() {
+                t.put(
+                    "object_degraded",
+                    digest,
+                    &json!({"at":t.now,"missing":degraded}),
+                    None,
+                )?;
+            }
+            Ok(())
+        })?;
+        primary.or(other)
     }
 
     fn retire(t: &mut Tx) -> Outcome<()> {

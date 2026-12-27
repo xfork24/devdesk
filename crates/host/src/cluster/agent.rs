@@ -4,28 +4,13 @@ use super::*;
 
 pub(super) fn prepare(c: &Cluster, r: &mut Value, e: &Value) -> Outcome<()> {
     let op = &r["contract"]["operations"][text(e, "operation")?];
-    checked(
-        op["kind"] == "command"
-            && op["effect"] == "workflow"
-            && op["target"] == "workflow.step.dispatch",
-        "denied",
-    )?;
     let role = text(&op["fixed"], "role")?;
-    let spec = &r["contract"]["resources"][text(&op["fixed"], "spec")?];
     let binding = &c.cfg["agents"][role];
     text(binding, "principal")?;
     text(binding, "model")?;
-    checked(
-        spec.is_object() && op["input_schema"].is_object(),
-        "invalid_spec",
-    )?;
-    DomainPackages::validate_service(&op["input_schema"], &e["input"]).map_err(|e| e.code)?;
-    let key = kernel::command(r, "agent").map_err(|e| e.code)?;
-    r["round"] = json!({"id":key,"turn":1,"discussion":[],"role":role,"binding":binding,"input":e["input"],"spec":spec});
-    if let Some(skill) = release::improvement::skill(&c.cfg, &r["manifest"])? {
-        checked(skill["role"] == r["round"]["role"], "skill_scope_mismatch")?;
-        r["round"]["skill"] = skill;
-    }
+    let skill = release::improvement::skill(&c.cfg, &r["manifest"])?;
+    r["round"] = kernel::capability::round(r, e, binding, skill, DomainPackages::validate_service)
+        .map_err(|e| e.code)?;
     r["status"] = json!("waiting_agent");
     Ok(())
 }
@@ -47,13 +32,14 @@ fn checkpoint(r: &mut Value, p: &Value, principal: &str, at: u64) -> Outcome<Val
         context.as_object().is_some_and(|v| !v.is_empty())
             && context.to_string().len() <= 16384
             && message.len() <= 4096
+            && kernel::decision::safe_fact(context)
             && !message.contains(grant)
             && !context.to_string().contains(grant),
         "invalid_context",
     )?;
     let checkpoint =
         json!({"turn":turn,"digest":hash(&(context,message,&round["id"],turn)), "context":context});
-    let entry = json!({"turn":turn,"actor":principal,"role":round["role"],"model":round["binding"]["model"],
+    let entry = json!({"turn":turn,"actor":principal,"role":round["role"],"model":round["provider"].get("model").unwrap_or(&round["binding"]["model"]),
         "message":message,"at":at,"context_digest":checkpoint["digest"]});
     if round["discussion"].is_null() {
         round["discussion"] = json!([])
@@ -98,6 +84,9 @@ pub(super) fn handle(c: &Cluster, a: &Value, method: &str, p: &Value) -> Outcome
             return rollback::resolve(c,t,&mut r,a,method,p);
         }
         if r["status"]=="waiting_agent" { binding::forward(t,&r)?; }
+        if method!="service.agent.reconcile" {
+            admission::recheck(c,&r,t.now)?;
+        }
         if matches!(method,"service.agent.tool"|"service.agent.review_tool"|"service.agent.approve_tool"|"service.agent.provision"){
             return bridge::handle(c,t,&mut r,a,method,p)
         }
@@ -105,6 +94,7 @@ pub(super) fn handle(c: &Cluster, a: &Value, method: &str, p: &Value) -> Outcome
             checked(a["role"]=="admin" && r["status"]=="waiting_agent" && r["round"]["id"]==p["round_id"],"denied")?;
             checked(r["round"]["until"].as_u64().is_some_and(|u|u<=t.now),"active_grant")?;
             let proof=text(p,"evidence")?;
+            agent_provider::account(t,&mut r,"reconciled")?;
             if p["decision"]=="resume_checkpoint" {
                 let ack=handoff(&mut r["round"],p)?;
                 r["round"]["resolution"]=json!({"principal":principal,"evidence":proof,"decision":"resume_checkpoint"});
@@ -134,9 +124,12 @@ pub(super) fn handle(c: &Cluster, a: &Value, method: &str, p: &Value) -> Outcome
             checked(round["grant"].is_null(),"needs_reconciliation")?;
             let turn=round["turn"].as_u64().unwrap_or(1);
             checked(turn==1 || (round["checkpoint"]["turn"]==turn-1 && round["checkpoint"]["context"].is_object()),"needs_reconciliation")?;
+            agent_provider::reserve(c,t,&mut r)?;
+            let round=&r["round"];
+            let model=round["provider"].get("model").unwrap_or(&round["binding"]["model"]);
             let grant=id();
             let duration=round["binding"]["grant_ms"].as_u64().unwrap_or(120000).clamp(1000,120000);
-            let response=json!({"skill":round["skill"],"grant":grant,"role":round["role"],"input":round["input"],"round_id":round["id"],"model":round["binding"]["model"],
+            let response=json!({"skill":round["skill"],"grant":grant,"role":round["role"],"input":round["input"],"round_id":round["id"],"model":model,
                 "turn":turn,"until":t.now+duration,"context":round["checkpoint"]["context"],
                 "tools":round["tool_receipts"].as_object().map(|items|items.keys().collect::<Vec<_>>()).unwrap_or_default()});
             r["round"]["actor"]=credential(a);
@@ -157,27 +150,31 @@ pub(super) fn handle(c: &Cluster, a: &Value, method: &str, p: &Value) -> Outcome
             } else {
                 ("agent.yielded",handoff(&mut r["round"],p)?)
             };
+            agent_provider::account(t,&mut r,event)?;
             c.save(t,&mut r,event,None)?;
             t.put("agent_command",&key,&json!({"signature":hash(p),"result":ack}),None)?;
             return Ok(ack)
         }
         checked(method=="service.agent.deliver","denied")?;
         checked(p["delivery"].to_string().len()<=65536 && !p["delivery"].to_string().contains(text(p,"grant")?),"invalid_delivery")?;
-        let ok=DomainPackages::validate_service(&round["spec"],&p["delivery"]).is_ok();
+        let result=kernel::capability::delivery(round,&p["delivery"],DomainPackages::validate_service);
+        let ok=result.is_ok();
         let reference=hash(&(rid,&round["id"],&round["turn"],&p["delivery"]));
         let ack=json!({"round_id":round["id"],"accepted":ok,"digest":hash(&p["delivery"]),"delivery_ref":reference,
             "turn":round["turn"],"reason":if ok{"spec_satisfied"}else{"spec_mismatch"}});
         t.put("agent_delivery",&reference,&json!({"request_id":rid,"round_id":round["id"],"turn":round["turn"],
             "actor":principal,"delivery":p["delivery"],"decision":ack}),None)?;
+        agent_provider::account(t,&mut r,"delivery")?;
         revoke(&mut r["round"]);
         r["round"]["delivery"]=p["delivery"].clone();
         r["round"]["decision"]=ack.clone();
-        if ok{
-            r["receipt"]=json!({"round_id":ack["round_id"],"delivery":p["delivery"]});
+        if let Ok(receipt)=result{
+            r["receipt"]=receipt;
             r["status"]=json!("queued");
             c.save(t,&mut r,"delivery.accepted",Some(t.now))?;
         }else{
             r["status"]=json!("failed");
+            kernel::decision::record_failure(&mut r,"delivery_rejected",t.now,0);
             r["error"]=json!({"code":"delivery_rejected"});
             c.save(t,&mut r,"delivery.rejected",None)?;
         }

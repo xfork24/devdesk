@@ -34,3 +34,10 @@ CREATE INDEX IF NOT EXISTS runtime_running ON runtime_record(scope,due)
  WHERE kind='request' AND body->>'status'='running';
 CREATE INDEX IF NOT EXISTS runtime_active ON runtime_record(scope)
  WHERE kind='request' AND body->>'status' NOT IN ('cancelled','completed','failed');
+
+-- Shared business identities are opaque. Owners and receipts stay scoped;
+-- the partial unique index also arbitrates two first-time INSERTs.
+CREATE UNIQUE INDEX IF NOT EXISTS runtime_shared_owner
+ ON runtime_record (key) WHERE kind='shared_occupation';
+CREATE INDEX IF NOT EXISTS runtime_memberships
+ ON runtime_record(key,scope) WHERE kind='quota_membership';

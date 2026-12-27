@@ -1,0 +1,37 @@
+[Unit]
+Description=DevDesk service role %i
+After=network-online.target
+
+[Service]
+Type=exec
+User=devdesk-%i
+Group=devdesk-%i
+StateDirectory=devdesk-%i
+WorkingDirectory=/var/lib/devdesk-%i
+UMask=0077
+LoadCredential=cluster:/etc/devdesk/%i.json
+Environment=DEVDESK_CLUSTER_CONFIG=%d/cluster
+Environment=DEVDESK_SDK=/opt/devdesk/sdk/domain
+EnvironmentFile=-/etc/devdesk/%i.env
+ExecStart=/opt/devdesk/devdesk-host --role %i --port 9071
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=45
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=2G
+TasksMax=128
+CPUQuota=200%
+
+[Install]
+WantedBy=multi-user.target

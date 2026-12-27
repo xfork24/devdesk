@@ -1224,6 +1224,18 @@ try {
     }
     const source = url ? new URL(url).origin : file ? "catalog" : "sdk";
     console.log(JSON.stringify(discoverCapabilities(sdk, catalog, source), null, 2));
+  } else if (command === "preflight") {
+    const host = option("--host") || process.env.DEVDESK_SDK_HOST;
+    const target = option("--target");
+    if (!host || !target || !rest[0]?.endsWith(".zip")) {
+      throw new Error("preflight ZIP --target PROFILE.json --host HOST [--inventory]");
+    }
+    const result = spawnSync(path.resolve(host), [
+      "--role", "preflight", "--zip", path.resolve(rest[0]), "--target", path.resolve(target),
+      ...(flag("--inventory") ? ["--inventory"] : []),
+    ], { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 });
+    if (result.error || result.status !== 0) throw new Error(result.error?.message || result.stderr);
+    process.stdout.write(result.stdout);
   } else if (command === "verify") {
     const target = path.resolve(positional() ?? ".");
     const url = option("--url");

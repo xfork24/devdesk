@@ -129,6 +129,11 @@ pub(super) fn submit(
     if let Some(context) = stateful_context(&r) {
         r["worker_context"] = context;
     }
+    if !devdesk_core::service_runtime::capability::declaration(def).is_null() {
+        let (current, _, all) = w.domain_packages()?.service_catalog(project)?;
+        require(current == digest, "受理时领域包已改变")?;
+        r["dependencies_digest"] = operations::admit(&r, &all)?;
+    }
     release::bind_request(tx, a, &mut r)?;
     tx.save(&mut r, "request.accepted", json!({"interaction_mode":mode}))?;
     let receipt = json!({"request_id":id,"status":"queued","interaction_mode":mode,"version":def["version"],"digest":digest,"cursor":1,"revision":1,

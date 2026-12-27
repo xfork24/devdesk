@@ -273,6 +273,16 @@
     "TransactionRequest": {
       "oneOf": [
         {
+          "type":"object","additionalProperties":false,"required":["op","envelope"],
+          "properties":{"op":{"const":"submit_evidence"},"envelope":{"type":"object","additionalProperties":false,
+            "required":["proof","signature"],"properties":{"proof":{"type":"string","maxLength":180000},"signature":{"type":"string","maxLength":128}}}}
+        },
+        {
+          "type":"object","additionalProperties":false,"required":["op","decision","ticket","revision"],
+          "properties":{"op":{"const":"saga_review"},"decision":{"enum":["resume","accept_residual","new_business"]},
+            "ticket":{"$ref":"#/$defs/TxIdentifier"},"revision":{"$ref":"#/$defs/TxUnsigned"},"reference":{"$ref":"#/$defs/TxIdentifier"}}
+        },
+        {
           "type": "object", "required": ["op"], "additionalProperties": false,
           "properties": { "op": { "enum": ["claim", "renew", "yield"] } }
         },
@@ -307,6 +317,15 @@
     "TransactionResponse": {
       "description": "Only a fresh dispatch response contains an external command. A replay is never permission to send.",
       "oneOf": [
+        {
+          "type":"object","required":["stage","proof"],"additionalProperties":false,
+          "properties":{"stage":{"const":"conflict"},"proof":{"$ref":"#/$defs/TxDigest"}}
+        },
+        {
+          "type":"object","required":["decision","ticket","fingerprint","request","principal","at"],
+          "properties":{"decision":{"enum":["resume","accept_residual","new_business"]},"ticket":{"$ref":"#/$defs/TxIdentifier"},
+            "fingerprint":{"$ref":"#/$defs/TxDigest"},"request":{"$ref":"#/$defs/TxIdentifier"},"principal":{"$ref":"#/$defs/TxIdentifier"},"at":{"$ref":"#/$defs/TxUnsigned"}}
+        },
         {
           "type": "object", "required": ["audit"], "additionalProperties": false,
           "properties": {

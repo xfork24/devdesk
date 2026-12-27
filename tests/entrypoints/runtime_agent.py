@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import runpy
 import subprocess
 import time
@@ -15,6 +16,10 @@ def package(pool):
     def configure(package, manifest):
         target = "workflow.step.dispatch"
         manifest["requires"]["rpc"] = sorted({target, *manifest["requires"]["rpc"]})
+        if os.environ.get("DEVDESK_TEST_E1"):
+            from runtime_agent_provider import declare
+
+            declare(manifest)
         service = manifest["services"][0]
         service["operations"] = {
             "review": {
@@ -77,6 +82,8 @@ def denied(pool, method, role, expected, **args):
 def exercise(pool, name):
     package(pool)
     agent = "test-registrar"
+    image = os.environ.get("DEVDESK_AGENT_OCI")
+    model = "oci/" + image if image else "zai-coding-cn/glm-5.3-flash"
     changes = [
         {"resource": "intake", "expected": 1, "delta": -1},
         {"resource": "registered", "expected": 1, "delta": 1},
@@ -89,7 +96,7 @@ def exercise(pool, name):
         agents={
             "registrar": {
                 "principal": agent,
-                "model": "zai-coding-cn/glm-5.3-flash",
+                "model": model,
                 "tools": {
                     "round.input": {"kind": "input"},
                     "register": {"kind": "atomic", "changes": changes},
@@ -103,6 +110,10 @@ def exercise(pool, name):
         },
         agent_inventory={"intake": 2, "registered": 0},
     )
+    if os.environ.get("DEVDESK_TEST_E1"):
+        from runtime_agent_provider import configure
+
+        configure(pool, model)
     for role, subject in [("worker", agent), ("observer", "other-agent")]:
         pool.cfg["tokens"][pool.tokens[role]] = {"role": "agent", "principal": subject}
 
@@ -126,7 +137,7 @@ def exercise(pool, name):
         pool.wait(rid, "waiting_agent")
         claim = pool.rpc("agent.claim", "worker", request_id=rid, command_id="claim-1")
         assert claim["role"] == "registrar"
-        assert claim["model"] == "zai-coding-cn/glm-5.3-flash"
+        assert claim["model"] == model
         return rid, claim
 
     def request(rid, claim, tool):
@@ -424,7 +435,12 @@ def exercise(pool, name):
         "tool_digest": receipt["result_digest"],
         "approval_digest": approval["digest"],
     }
+    if os.environ.get("DEVDESK_TEST_E1"):
+        from runtime_agent_provider import accounting
+
+        summary["costs"] = accounting(name, rid)
     (pool.out / "agent.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(
-        "Live role, grant, approval, atomic rollback, replay, handoff, cancellation and expiry OK"
+        ("Isolated OCI" if os.environ.get("DEVDESK_AGENT_OCI") else "Live")
+        + " role, grant, approval, atomic rollback, replay, handoff, cancellation and expiry OK"
     )

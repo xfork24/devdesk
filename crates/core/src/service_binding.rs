@@ -1,4 +1,5 @@
 //! Bind a handler's facts to its frozen declaration, never to handler-supplied routing.
+pub mod saga;
 use devdesk_domain::{Result, configuration_hash as hash, err, require};
 pub use devdesk_spi::service_binding::*;
 use serde_json::{Value, json};
@@ -72,6 +73,10 @@ pub fn plans(contract: &Value, input: &Value, effect: &Value) -> Result<Vec<Valu
     let invalid = || err("invalid_batch", "批次结构无效");
     let name = effect["operation"].as_str().ok_or_else(invalid)?;
     let rule = declaration(contract, name)?;
+    if rule.saga.is_some() {
+        saga::validate(contract)?;
+        saga::complete_set(input, effect, &rule)?;
+    }
     let bound = |item: &Value| {
         if let Some(source) = &rule.business_key {
             let key = &item["key"];

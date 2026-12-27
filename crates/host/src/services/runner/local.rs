@@ -48,6 +48,7 @@ impl<'a> Local<'a> {
     }
     pub fn active(&self, tx: &Tx<'_>, r: &Value) -> Result<()> {
         self.scope.check(r)?;
+        operations::recheck(self.w, r)?;
         calls::active(tx, self.w, r)
     }
     pub fn ticket(&self, r: &Value) -> Result<Option<Value>> {
@@ -96,6 +97,9 @@ impl<'a> Local<'a> {
     }
     pub fn workflow(&self, r: &mut Value, effect: &Value) -> Result<Value> {
         self.scope.check(r)?;
+        if !kernel::capability::declaration(&r["contract"]).is_null() {
+            return operations::frozen_delivery(r, effect);
+        }
         workflow::execute(self.app, r, effect)
     }
     pub fn watch(&self, r: &Value) -> Result<String> {

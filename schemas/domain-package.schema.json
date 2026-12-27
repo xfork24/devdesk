@@ -337,6 +337,94 @@
                 "max_attempts"
               ],
               "properties": {
+                "saga": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "version",
+                    "action",
+                    "owner",
+                    "failure",
+                    "depends_on"
+                  ],
+                  "properties": {
+                    "version": {
+                      "const": 2
+                    },
+                    "action": {
+                      "enum": [
+                        "reserve",
+                        "renew",
+                        "confirm",
+                        "charge",
+                        "record",
+                        "adjust",
+                        "ship"
+                      ]
+                    },
+                    "owner": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "failure": {
+                      "enum": [
+                        "reverse",
+                        "manual"
+                      ]
+                    },
+                    "depends_on": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "uniqueItems": true,
+                      "maxItems": 64
+                    },
+                    "hold": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "consumes": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "undo": {
+                      "enum": [
+                        "refund",
+                        "void",
+                        "return",
+                        "release",
+                        "restore"
+                      ]
+                    },
+                    "undo_parts": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "maxItems": 32
+                    },
+                    "reservation_ms": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 86400000
+                    },
+                    "total_pointer": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "accepts_residual": {
+                      "type": "boolean"
+                    }
+                  }
+                },
                 "target": {
                   "type": "string",
                   "pattern": "^[a-zA-Z0-9._-]{1,128}$"

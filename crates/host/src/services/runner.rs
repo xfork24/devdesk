@@ -196,6 +196,7 @@ fn retry_later(app: &App, id: &str, code: &str) {
 }
 
 /// Refused for lack of room before anything was sent: the step waits and runs again.
+#[cfg(test)]
 fn contended(code: &str) -> bool {
     matches!(
         code,
@@ -464,7 +465,7 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
             }
             r["wake_at"] = Value::Null;
         }
-        let attempt = advance(&port, &mut db, &r);
+        let attempt = kernel::decision::restore(&r).and_then(|()| advance(&port, &mut db, &r));
         if attempt.is_ok() && (r["step_errors"].is_u64() || r["pending"] == "binding_stale") {
             // The step went through again: the earlier errors are resolved.
             db.write(|tx| {
@@ -480,9 +481,18 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
             })?;
         }
         if let Err(e) = attempt {
-            if contended(&e.code) {
-                // Leave the persisted effect intact but avoid a retry on every tick.
-                return db.write(|tx| tx.defer(id, now() + retry_delay_ms(&e.code)));
+            let decision = kernel::decision::decide(&r, &e.code, now(), 8);
+            if decision.action == kernel::decision::Action::Defer {
+                return db.write(|tx| {
+                    let mut current = tx.load(id)?;
+                    if current["status"] != "running" || current["step"] != r["step"] {
+                        return Ok(());
+                    }
+                    let verdict = kernel::decision::record_failure(&mut current, &e.code, now(), 8);
+                    let until = verdict.wake_at.ok_or_else(invalid)?;
+                    tx.save(&mut current, "message", json!({"verdict":verdict}))?;
+                    tx.defer(id, until)
+                });
             }
             eprintln!("service {id} step {}: {} {}", r["step"], e.code, e.message);
             port.report_handover(&r, &e)?;
@@ -504,10 +514,12 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
                     )?;
                     return tx.defer(id, until);
                 }
-                if e.code == "service_revision_unavailable" {
+                let v = kernel::decision::record_failure(&mut current, &e.code, now(), 8);
+                if v.event == "request.blocked" {
                     current["status"] = json!("blocked");
-                    current["pending"] = json!("service_revision_unavailable");
+                    current["pending"] = json!(e.code);
                 } else if port.uncertain(&current)? {
+                    kernel::decision::record_failure(&mut current, "receipt_unknown", now(), 8);
                     current["status"] = json!("blocked");
                     current["pending"] = json!("receipt_unknown");
                 } else {
@@ -840,12 +852,34 @@ fn advance(port: &Local<'_>, db: &mut Ledger, r: &Value) -> Result<()> {
     let Some(mut started) = ready else {
         return Ok(());
     };
+    let external = matches!(
+        kernel::decision::boundary(plan.operation),
+        kernel::decision::EffectBoundary::External
+    );
+    let bound = started.clone();
     let mut output = None;
     let mut receipt = Value::Null;
     let mut business = None;
     let mut watch = None;
     let mut changed = serde_json::Map::new();
-    if kind == "material" {
+    let known = if external {
+        db.read().get("external_fact.v1", cmd)?
+    } else {
+        None
+    };
+    if let Some(fact) = &known {
+        require(
+            fact["effect"] == hash(effect) && fact["request"] == r["id"],
+            "外部操作指纹冲突",
+        )?;
+        if fact["stale"] == true {
+            return Err(err("external_fact_stale", "旧执行者的回执仅供核对"));
+        }
+        receipt = fact["receipt"].clone();
+        business = fact["business"].as_object().cloned().map(Value::Object);
+        output = fact["output"].as_object().cloned().map(Value::Object);
+        changed = fact["changed"].as_object().cloned().ok_or_else(invalid)?;
+    } else if kind == "material" {
         let mut args = effect.clone();
         let op = text(effect, "operation")?;
         if !r["contract"]["materials"]
@@ -876,20 +910,6 @@ fn advance(port: &Local<'_>, db: &mut Ledger, r: &Value) -> Result<()> {
             receipt["output"] = exposed(&f);
             output = Some(f);
         }
-        if op == "recognize" && receipt["usage"].is_object() {
-            db.write(|tx| {
-                let mut current = tx.load(id)?;
-                let detail = json!({"operation":op,"command_id":cmd,"usage":receipt["usage"]});
-                if !current["effects"].as_array().unwrap().contains(&detail) {
-                    current["effects"]
-                        .as_array_mut()
-                        .unwrap()
-                        .push(detail.clone());
-                    tx.save(&mut current, "message", detail)?;
-                }
-                Ok(())
-            })?;
-        }
     } else if kind == "business" {
         // A business effect writes the project store. Run it between the intent
         // and the receipt, outside the service ledger's write lock, which other
@@ -910,6 +930,15 @@ fn advance(port: &Local<'_>, db: &mut Ledger, r: &Value) -> Result<()> {
         receipt = exposed(&f);
         output = Some(f)
     }
+    if external && known.is_none() {
+        db.write(|tx|{
+            let live=tx.load(id)?;
+            let stale=kernel::decision::revalidate(&bound,&live,&plan,effect,now()).is_err() || port.active(tx,&live).is_err();
+            let fact=json!({"request":id,"effect":hash(effect),"receipt":receipt,"business":business,"output":output,
+                "changed":changed,"stale":stale,"revision":bound["revision"],"at":now()});
+            tx.put("external_fact.v1",cmd,&fact)
+        })?;
+    }
     let record = |tx: &Tx<'_>| {
         let mut current = tx.load(id)?;
         port.scope.check(&current)?;
@@ -922,10 +951,18 @@ fn advance(port: &Local<'_>, db: &mut Ledger, r: &Value) -> Result<()> {
             }
             return keep_started(tx, &mut current, project, &changed, &receipt);
         }
-        // The workflow has already changed under the authority checked before. A caller that
-        // stopped since then ends the next step, not the record of this one.
-        if kind != "workflow" {
-            port.active(tx, &current)?;
+        if external {
+            kernel::decision::revalidate(&bound, &current, &plan, effect, now())?;
+        }
+        port.active(tx, &current)?;
+        if kind == "material" && effect["operation"] == "recognize" && receipt["usage"].is_object()
+        {
+            let detail = json!({"operation":"recognize","command_id":cmd,"usage":receipt["usage"]});
+            let effects = current["effects"].as_array_mut().ok_or_else(invalid)?;
+            if !effects.contains(&detail) {
+                effects.push(detail.clone());
+                tx.save(&mut current, "message", detail)?;
+            }
         }
         let r = &mut current;
         let mut receipt = receipt.clone();

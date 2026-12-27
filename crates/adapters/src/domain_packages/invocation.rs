@@ -517,6 +517,16 @@ pub struct ServiceBundle {
 }
 
 impl ServiceBundle {
+    pub fn inventory(&self) -> Result<Value> {
+        devdesk_core::service_runtime::capability::inventory(
+            &self.package.manifest.services,
+            &self.contract,
+        )
+    }
+    pub fn digest(&self) -> &str {
+        &self.package.digest
+    }
+
     pub fn trusted(&self, keys: &[signature::TrustedKey]) -> bool {
         self.package.signature_report(keys).status == "trusted"
     }
@@ -561,13 +571,29 @@ impl ServiceBundle {
     /// Resolve one private, direct dependency in this exact validated package.
     /// The caller cannot name a handler or another public service.
     pub fn internal_contract(&self, name: &str, version: u64) -> Result<&Value> {
-        let declared = self.contract["dependencies"]
-            .as_array()
-            .is_some_and(|deps| {
-                deps.iter()
-                    .any(|d| d["service"] == name && d["version"] == version)
-            });
-        if !declared || self.contract["id"] == name {
+        self.internal_contract_from(&self.contract, name, version)
+    }
+    pub fn internal_contract_from(
+        &self,
+        parent: &Value,
+        name: &str,
+        version: u64,
+    ) -> Result<&Value> {
+        if parent != &self.contract
+            && !self
+                .package
+                .manifest
+                .services
+                .iter()
+                .any(|s| s == parent && s["internal"] == true)
+        {
+            return Err(invalid("父服务与冻结制品不一致"));
+        }
+        let declared = parent["dependencies"].as_array().is_some_and(|deps| {
+            deps.iter()
+                .any(|d| d["service"] == name && d["version"] == version)
+        });
+        if !declared || parent["id"] == name {
             return Err(invalid("未声明的内部服务"));
         }
         self.package
@@ -584,7 +610,11 @@ impl ServiceBundle {
     }
 
     pub fn advance_internal(&self, child: &Value) -> Result<Value> {
-        let contract = self.internal_contract(
+        self.advance_internal_from(&self.contract, child)
+    }
+    pub fn advance_internal_from(&self, parent: &Value, child: &Value) -> Result<Value> {
+        let contract = self.internal_contract_from(
+            parent,
             child["service"]
                 .as_str()
                 .ok_or_else(|| invalid("缺少内部服务"))?,

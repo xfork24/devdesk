@@ -8,6 +8,7 @@ pub(super) fn preflight(contract: &Value, cfg: &Value) -> Outcome<Value> {
 }
 
 pub(super) fn policies(contract: &Value, cfg: &Value, admitting: bool) -> Outcome<Value> {
+    binding::saga::validate(contract).map_err(|e| e.code)?;
     let mut policies = json!({});
     if let Some(declared) = contract.get("transactions") {
         let rules = declared
@@ -26,10 +27,17 @@ pub(super) fn policies(contract: &Value, cfg: &Value, admitting: bool) -> Outcom
                     || declaration.compensation.is_some(),
                 "missing_compensation",
             )?;
-            policies[name] = json!(hash(
-                &binding::authorize(contract, &cfg["transaction_targets"], name)
-                    .map_err(|_| "transaction_target_incompatible")?
-            ));
+            let cap = binding::authorize(contract, &cfg["transaction_targets"], name)
+                .map_err(|_| "transaction_target_incompatible")?;
+            if declaration.saga.is_some() {
+                checked(
+                    cfg["trusted_keys"]
+                        .as_array()
+                        .is_some_and(|v| !v.is_empty()),
+                    "signed_saga_required",
+                )?;
+            }
+            policies[name] = json!(saga::policy(cfg, &declaration, &cap, admission::clock())?);
         }
     }
     Ok(policies)
@@ -41,20 +49,21 @@ pub(super) fn transaction_effect(
     r: &mut Value,
     effect: &Value,
 ) -> Outcome<(&'static str, Option<u64>)> {
-    let contract = &r["contract"];
+    let contract = &r["contract"].clone();
     let name = text(effect, "operation")?;
     let rule = binding::declaration(contract, name).map_err(|e| e.code)?;
     let cap =
         binding::authorize(contract, &c.cfg["transaction_targets"], name).map_err(|e| e.code)?;
+    let policy = saga::policy(&c.cfg, &rule, &cap, t.now)?;
     if let Some(policies) = r.get("transaction_policies") {
-        checked(policies[name] == hash(&cap), "binding_changed")?;
+        checked(policies[name] == policy, "binding_changed")?;
     }
     let items = binding::plans(contract, &r["input"], effect).map_err(|e| e.code)?;
     let mut ledger = t.get("meta", "transactions")?;
-    let id = text(r, "id")?;
-    let lease = hash(&(&r["node"], &r["epoch"], id));
+    let id = text(r, "id")?.to_owned();
+    let lease = hash(&(&r["node"], &r["epoch"], &id));
     let actor = tx::Authority {
-        request_id: id,
+        request_id: &id,
         principal: "runtime.plan",
         permission: tx::Permission::Worker,
         lease: &lease,
@@ -62,6 +71,7 @@ pub(super) fn transaction_effect(
     };
     let mut pending = Vec::new();
     let mut total = 0u64;
+    let mut commands = vec![];
     for mut command in items {
         DomainPackages::validate_service(&rule.payload_schema, &command["spec"]["payload"])
             .map_err(|e| e.code)?;
@@ -73,18 +83,34 @@ pub(super) fn transaction_effect(
                     .ok_or("invalid_time")?
             );
         }
+        let legacy = text(&command["spec"], "key")?.to_owned();
+        saga::bind(c, t.now, r, &mut ledger, name, &mut command)?;
         let spec = &command["spec"];
         total = total
             .checked_add(spec["units"].as_u64().ok_or("invalid_units")?)
             .ok_or("invalid_units")?;
         checked(total <= cap.max_units, "target_limit")?;
         let key = text(spec, "key")?;
-        let receipt = tx::apply(&mut ledger, &actor, &hash(&(id, "plan", key)), &command)
+        let receipt = tx::apply(&mut ledger, &actor, &hash(&(&id, "plan", key)), &command)
             .map_err(|e| e.code)?;
         pending.push(
-            json!({"key":key,"digest":receipt["digest"],"operation":name,"policy":hash(&cap)}),
+            json!({"key":key,"digest":receipt["digest"],"operation":name,"policy":policy,"wait":r["saga_wait"]}),
         );
+        if rule.saga.is_some() {
+            tx::apply(
+                &mut ledger,
+                &tx::Authority {
+                    permission: tx::Permission::Admin,
+                    ..actor
+                },
+                &hash(&(&id, "legacy", key)),
+                &json!({"kind":"alias","key":key,"alias":legacy}),
+            )
+            .map_err(|e| e.code)?;
+        }
+        commands.push((command, legacy));
     }
+    super::coordination::occupy(c, t, r, &commands)?;
     // A later handler failure can require undoing a previously delivered
     // batch. Retain the original target policy after its wake-up is consumed.
     for entry in &pending {
@@ -95,7 +121,7 @@ pub(super) fn transaction_effect(
     r["has_transactions"] = json!(true);
     r["status"] = json!("blocked");
     r["receipt"] = Value::Null;
-    next(r, &ledger)?;
+    next(r, &ledger, t.now)?;
     t.put("meta", "transactions", &ledger, None)?;
     Ok(if r["status"] == "queued" {
         ("transaction.resolved", Some(t.now))
@@ -130,6 +156,24 @@ pub(super) fn guard(
     let kind = cmd["kind"].as_str().unwrap_or("");
     let closing = r["status"] == "cancelling";
     let op = body["op"].as_str().unwrap_or("command");
+    if saga::active(r) {
+        checked(
+            op == "command"
+                && matches!(
+                    kind,
+                    "approve"
+                        | "reject"
+                        | "revoke"
+                        | "audit"
+                        | "assessment"
+                        | "inspect"
+                        | "cancel"
+                        | "correction"
+                        | "extend_probes"
+                ),
+            "adapter_managed",
+        )?;
+    }
     if op == "finish" {
         return checked(
             closing
@@ -185,7 +229,12 @@ pub(super) fn guard(
             text(entry, "operation")?,
         )
         .map_err(|_| "target_revoked")?;
-        checked(entry["policy"] == hash(&cap), "binding_changed")?;
+        let rule =
+            binding::declaration(&r["contract"], text(entry, "operation")?).map_err(|e| e.code)?;
+        checked(
+            entry["policy"] == saga::policy(&c.cfg, &rule, &cap, now)?,
+            "binding_changed",
+        )?;
     }
     if closing && matches!(kind, "plan" | "permit" | "dispatch" | "approve") {
         // Both the original operation and its compensation must use the
@@ -211,8 +260,9 @@ pub(super) fn guard(
         let name = text(entry, "operation")?;
         let cap = binding::authorize(&r["contract"], &c.cfg["transaction_targets"], name)
             .map_err(|_| "target_revoked")?;
+        let bound = binding::declaration(&r["contract"], name).map_err(|e| e.code)?;
         checked(
-            cap.compensate && entry["policy"] == hash(&cap),
+            cap.compensate && entry["policy"] == saga::policy(&c.cfg, &bound, &cap, now)?,
             "binding_changed",
         )?;
         let parent = tx::planned(ledger, text(r, "id")?, original).map_err(|e| e.code)?;
@@ -256,9 +306,18 @@ pub(super) fn guard(
     Ok(())
 }
 
+fn resumable(ledger: &Value, r: &Value, now: u64) -> Outcome<bool> {
+    let id = text(r, "id")?;
+    if saga::active(r) {
+        tx::saga::resumable(ledger, id, now).map_err(|e| e.code)
+    } else {
+        tx::can_finish(ledger, id, "completed").map_err(|e| e.code)
+    }
+}
+
 /// Only authoritative, fully reconciled receipts wake the same continuation.
 /// A lost HTTP response cannot create a second grant or skip the next step.
-pub(super) fn next(r: &mut Value, ledger: &Value) -> Outcome<()> {
+pub(super) fn next(r: &mut Value, ledger: &Value, now: u64) -> Outcome<()> {
     if r["status"] != "blocked"
         || r["has_transactions"] != true
         || !r["pending_transactions"].is_array()
@@ -271,7 +330,10 @@ pub(super) fn next(r: &mut Value, ledger: &Value) -> Outcome<()> {
         .ok_or("missing_transaction")?
     {
         let row = tx::planned(ledger, text(r, "id")?, text(item, "key")?).map_err(|e| e.code)?;
-        checked(row["digest"] == item["digest"], "transaction_mismatch")?;
+        checked(
+            row["digest"] == item["digest"] && item["wait"] == r["saga_wait"],
+            "transaction_mismatch",
+        )?;
         if row["stage"] != "applied"
             || row["requires_reconciliation"] == true
             || row["result_ready"] != true
@@ -282,7 +344,7 @@ pub(super) fn next(r: &mut Value, ledger: &Value) -> Outcome<()> {
         receipts.push(json!({"key":item["key"],"receipt":row["receipt"],"units":row["applied"],"result_digest":row["result_digest"]}));
     }
     checked(!receipts.is_empty(), "missing_transaction")?;
-    if !tx::can_finish(ledger, text(r, "id")?, "completed").map_err(|e| e.code)? {
+    if !resumable(ledger, r, now)? {
         return Ok(());
     }
     r["receipt"] = json!({"kind":"transaction","items":receipts});
@@ -297,8 +359,7 @@ pub(super) fn next(r: &mut Value, ledger: &Value) -> Outcome<()> {
 pub(super) fn forward(t: &mut Tx, r: &Value) -> Outcome<()> {
     if r["has_transactions"] == true {
         checked(
-            tx::can_finish(&t.get("meta", "transactions")?, text(r, "id")?, "completed")
-                .map_err(|e| e.code)?,
+            resumable(&t.get("meta", "transactions")?, r, t.now)?,
             "needs_reconciliation",
         )?;
     }

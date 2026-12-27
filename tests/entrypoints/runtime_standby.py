@@ -34,7 +34,7 @@ def docker(*args, data=b"", password=None, check=True):
     )
 
 
-def replicate(cleanup, primary, name, database):
+def replicate(cleanup, primary, name, database, *, promoted=False):
     network = name + "-net"
     docker("network", "create", network)
     cleanup.callback(docker, "network", "rm", network, check=False)
@@ -70,6 +70,7 @@ def replicate(cleanup, primary, name, database):
     docker(
         "exec",
         "-i",
+        *(["-e", "PGDATA=/tmp/replica"] if promoted else []),
         primary,
         "sh",
         "-ec",

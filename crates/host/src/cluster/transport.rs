@@ -172,6 +172,7 @@ async fn chunk(
 ) -> Response {
     let result = tokio::task::spawn_blocking(move || {
         let actor = q.actor(&c, &h)?;
+        checked(c.cfg["recovery_only"] != true, "recovery_only")?;
         checked(actor["role"] == "requester", "denied")?;
         let owner = text(actor, "principal")?;
         let key = q.upload_id.as_deref().ok_or("invalid_upload")?;

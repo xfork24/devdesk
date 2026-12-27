@@ -1,7 +1,8 @@
 //! Content-addressed hot distribution for an existing service contract.
 //! Publishing bytes grants no traffic. Staging, readiness and a separate
 //! approval still have to succeed before any new request can select them.
-use super::{digest, text, verify};
+use super::{digest, text};
+use crate::cluster::admission;
 use crate::cluster::{Cluster, checked};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use devdesk_adapters::{domain_packages::ServiceBundle, service_cluster::Outcome};
@@ -26,7 +27,7 @@ fn validate(c: &Cluster, id: &str, bytes: &[u8]) -> Outcome<Arc<ServiceBundle>> 
     let version = c.cfg["version"].as_u64().ok_or("missing_version")?;
     let bundle =
         ServiceBundle::open(bytes, id, text(&c.cfg, "service")?, version).map_err(|e| e.code)?;
-    verify(&c.cfg, &bundle)?;
+    admission::validate(&c.cfg, &bundle, admission::clock())?;
     checked(
         baseline.contract() == bundle.contract(),
         "incompatible_contract",
@@ -75,12 +76,8 @@ pub(in crate::cluster) fn publish(c: &Cluster, actor: &Value, cmd: &Value) -> Ou
 /// cannot become executable just because its hash is known. Each node checks
 /// both the deployment's distribution receipt and the original trust policy.
 pub(in crate::cluster) fn ensure(c: &Cluster, id: &str) -> Outcome<()> {
-    if c.bundles.contains_key(id)
-        || c.dynamic
-            .read()
-            .map_err(|_| "release_cache")?
-            .contains_key(id)
-    {
+    if let Some(bundle) = c.bundle(id) {
+        admission::validate(&c.cfg, &bundle, admission::clock())?;
         return Ok(());
     }
     checked(digest(&json!(id)), "invalid_digest")?;
@@ -107,6 +104,7 @@ fn compatibility(c: &Cluster, m: &Value) -> Outcome<Value> {
     let bundle = c
         .bundle(text(m, "package_digest")?)
         .ok_or("missing_package")?;
+    admission::validate(&c.cfg, &bundle, admission::clock())?;
     let contract = bundle.contract();
     crate::cluster::binding::preflight(contract, &c.cfg)?;
     let route = &c.cfg["release_routing"];

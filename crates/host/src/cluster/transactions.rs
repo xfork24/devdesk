@@ -79,6 +79,7 @@ pub(super) fn cancel(shared: &mut Value, r: &mut Value) -> Result<(), String> {
     if !terminal(r) && r["status"] != "cancelling" {
         tx::cancel(shared, field(r, "id")?).map_err(|e| e.code)?;
         revoke(r);
+        r["saga_blocker"] = Value::Null;
         r["status"] = json!("cancelling");
     }
     Ok(())

@@ -23,7 +23,10 @@ pub(super) fn stage(tx: &Tx<'_>, r: &mut Value, effect: &Value, cmd: &str) -> Re
     for plan in &plans {
         DomainPackages::validate_service(&rule.payload_schema, &plan["spec"]["payload"])?;
     }
-    if rule.mode == service_binding::EffectMode::Atomic && rule.target == "local.inventory" {
+    if rule.saga.is_none()
+        && rule.mode == service_binding::EffectMode::Atomic
+        && rule.target == "local.inventory"
+    {
         return atomic::stage(r, &plans[0], cmd);
     }
     let ns = namespace(r);
@@ -109,4 +112,77 @@ pub(super) fn receipt(tx: &Tx<'_>, r: &Value, cmd: &str, receipt: &Value) -> Res
     record["phase"] = json!("recorded");
     record["receipt_digest"] = json!(hash(receipt));
     tx.put(JOURNAL, cmd, &record)
+}
+
+/// Development profiles are operator-owned and never read from the worker
+/// directory. A strict service cannot opt itself into a permissive fallback.
+pub(super) fn admit(r: &Value, services: &[Value]) -> Result<Value> {
+    use devdesk_core::service_runtime::capability;
+    let contract = &r["contract"];
+    if capability::declaration(contract).is_null() {
+        return Ok(Value::Null);
+    }
+    let inventory = capability::inventory(services, contract)?;
+    DomainPackages::preflight_service(r, &inventory)?;
+    Ok(json!(hash(&inventory)))
+}
+
+pub(super) fn recheck(w: &Workspace, r: &Value) -> Result<()> {
+    use devdesk_core::service_runtime::capability;
+    if capability::declaration(&r["contract"]).is_null() {
+        return Ok(());
+    }
+    let (digest, _, services) = w
+        .domain_packages()?
+        .service_catalog(text(r, "project_id")?)?;
+    let frozen = if r["digest"] == digest {
+        services
+    } else {
+        let domain = text(r, "service")?
+            .rsplit_once('.')
+            .map(|(d, _)| d)
+            .ok_or_else(invalid)?;
+        w.domain_packages()?
+            .archived_services(domain, text(r, "digest")?)?
+    };
+    let pin = admit(r, &frozen)?;
+    if pin != r["dependencies_digest"] {
+        return Err(err("incompatible_checkpoint", "依赖清单发生变化"));
+    }
+    Ok(())
+}
+
+/// Development-only model port. Never manufacture a model reply from worker
+/// data. Consume only operator-recorded inputs for this exact binding.
+pub(super) fn frozen_delivery(r: &Value, e: &Value) -> Result<Value> {
+    use devdesk_core::service_runtime::capability;
+    let profile = DomainPackages::development_profile(r)?;
+    let operation = text(e, "operation")?;
+    let op = &r["contract"]["operations"][operation];
+    let role = text(&op["fixed"], "role")?;
+    let binding = &profile["agents"][role];
+    let round = capability::round(
+        r,
+        e,
+        binding,
+        profile["skills"].get(role).cloned(),
+        DomainPackages::validate_service,
+    )?;
+    let matches = profile["development_receipts"][role]
+        .as_array()
+        .ok_or_else(invalid)?
+        .iter()
+        .filter(|entry| {
+            entry["operation"] == operation
+                && entry["digest"] == r["digest"]
+                && entry["input"] == e["input"]
+                && entry["principal"] == binding["principal"]
+                && entry["model"] == binding["model"]
+                && entry["skill"] == round["skill"]["digest"]
+        })
+        .collect::<Vec<_>>();
+    let [saved] = matches.as_slice() else {
+        return Err(err("missing_fact", "没有唯一匹配的冻结模型交付"));
+    };
+    capability::delivery(&round, &saved["delivery"], DomainPackages::validate_service)
 }

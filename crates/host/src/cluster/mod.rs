@@ -1,8 +1,12 @@
 //! Opt-in isolated service deployments. One environment / project / service per
 //! endpoint. No development workspace, ambient user session or startup recovery.
+mod admission;
 mod agent;
+mod agent_provider;
 mod api;
 mod binding;
+mod coordination;
+mod delegation;
 use binding::transaction_effect;
 mod bridge;
 mod material;
@@ -10,6 +14,7 @@ mod nested;
 mod object_generation;
 mod release;
 mod rollback;
+mod saga;
 mod scheduling;
 mod transactions;
 mod web;
@@ -58,6 +63,7 @@ fn authorize(t: &mut Tx, actor: &Value) -> Outcome<()> {
 }
 struct Cluster {
     db: Store,
+    peers: delegation::Peers,
     objects: Objects,
     mirror: Option<Objects>,
     cfg: Value,
@@ -83,7 +89,13 @@ impl Cluster {
         let path = std::env::var("DEVDESK_CLUSTER_CONFIG").map_err(|_| "missing_config")?;
         Self::open_path(control, &path)
     }
+    fn open_peer(path: &str) -> Outcome<Self> {
+        Self::read_deployment(false, path, true)
+    }
     fn open_path(control: bool, path: &str) -> Outcome<Self> {
+        Self::read_deployment(control, path, false)
+    }
+    fn read_deployment(control: bool, path: &str, leaf: bool) -> Outcome<Self> {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -96,6 +108,19 @@ impl Cluster {
         let cfg: Value = serde_json::from_slice(&std::fs::read(path).map_err(|_| "config_io")?)
             .map_err(|_| "invalid_config")?;
         let scope = hash(&(text(&cfg, "namespace")?, text(&cfg, "tenant")?));
+        if leaf {
+            checked(cfg.get("dependencies").is_none(), "delegation_depth")?;
+        }
+        let recovery = cfg["recovery_only"] == true;
+        checked(
+            !recovery || (!leaf && cfg["bootstrap"] != true && cfg.get("catalog").is_none()),
+            "recovery_scope",
+        )?;
+        let peers = if recovery {
+            Default::default()
+        } else {
+            delegation::open(&cfg)?
+        };
         let version = cfg["version"].as_u64().ok_or("missing_version")?;
         let service = text(&cfg, "service")?;
         let transaction_only = cfg["transaction_only"] == true;
@@ -132,15 +157,17 @@ impl Cluster {
                 "missing_credentials",
             )?;
         }
-        let db = Store::open(
+        let db = Store::open_guarded(
             text(&cfg, "database")?.into(),
             scope.clone(),
             text(&cfg, "generation")?.into(),
             initialize,
+            &cfg["durability"],
         )?;
         db.write(|t| {
             material::initialize(t, &cfg, control)?;
             scheduling::initialize(t, &cfg, control)?;
+            coordination::initialize(t, &cfg, control)?;
             if managed && control {
                 release::distribution::initialize(t, &cfg)?;
             }
@@ -173,14 +200,14 @@ impl Cluster {
             None
         };
         let mut bundles: BTreeMap<String, Arc<ServiceBundle>> = BTreeMap::new();
-        if !transaction_only {
+        if !transaction_only && !recovery {
             for (digest, file) in cfg["packages"].as_object().ok_or("missing_packages")? {
                 let data = std::fs::read(file.as_str().ok_or("invalid_path")?)
                     .map_err(|_| "package_io")?;
                 let bundle = ServiceBundle::open(&data, digest, service, version)
                     .map_err(|e| format!("{} {}", e.code, e.message))?;
+                admission::validate(&cfg, &bundle, admission::clock())?;
                 if managed {
-                    release::verify(&cfg, &bundle)?;
                     checked(
                         bundles.values().all(|b| b.contract() == bundle.contract()),
                         "incompatible_contract",
@@ -203,6 +230,7 @@ impl Cluster {
         let node = format!("{}-{}", cfg["node"].as_str().unwrap_or("runtime"), id());
         Ok(Self {
             db,
+            peers,
             objects,
             mirror,
             cfg,
@@ -263,6 +291,12 @@ impl Cluster {
         })
     }
     fn save(&self, t: &mut Tx, r: &mut Value, kind: &str, due: Option<u64>) -> Outcome<()> {
+        if matches!(
+            r["status"].as_str(),
+            Some("cancelling" | "failed" | "cancelled")
+        ) {
+            delegation::stopping(t, r)?;
+        }
         let was_terminal = terminal(r);
         binding::terminal_gate(t, r)?;
         let kind = if rollback::defer(r) || (was_terminal && !terminal(r)) {
@@ -281,6 +315,30 @@ impl Cluster {
             }
         }
         r["scheduled_for"] = json!(due);
+        if r["progress_at"].is_null() || kind != "transaction.changed" {
+            r["progress_at"] = json!(t.now);
+        }
+        if r["status"] == "running" {
+            r["progress_deadline"] = json!(t.now + coordination::stall(&self.cfg, r));
+        }
+        if matches!(
+            r["status"].as_str(),
+            Some("waiting_agent" | "waiting_interaction")
+        ) {
+            let (k, default) = if r["status"] == "waiting_agent" {
+                ("agent_stall_ms", 1800000)
+            } else {
+                ("approval_warning_ms", 86400000)
+            };
+            r["wait_warning_at"] = json!(
+                t.now
+                    + self.cfg[k]
+                        .as_u64()
+                        .unwrap_or(default)
+                        .clamp(100, 2592000000)
+            );
+        }
+        saga::schedule(t, r)?;
         let event = t.event(r, kind)?;
         webhook::enqueue(t, r, &event)?;
         let key = text(r, "id")?;
@@ -361,19 +419,29 @@ impl Cluster {
 
 pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
     devdesk_adapters::register_core_extensions();
+    if role == "preflight" {
+        return admission::preflight(args);
+    }
     if role == "import-rsi" {
         let params = args.to_owned();
         return tokio::task::spawn_blocking(move || release::import(&params))
             .await
             .map_err(|_| "import_error")?;
     }
-    checked(matches!(role, "control" | "runtime"), "invalid_role")?;
+    checked(
+        matches!(role, "control" | "runtime" | "adapter"),
+        "invalid_role",
+    )?;
     let control = role == "control";
     let c = tokio::task::spawn_blocking(move || Cluster::open(control))
         .await
         .map_err(|_| "init_error")??;
     let c = Arc::new(c);
-    if c.cfg["managed_release"] == true {
+    checked(
+        c.cfg["recovery_only"] != true || control || role == "adapter",
+        "recovery_only",
+    )?;
+    if c.cfg["recovery_only"] != true && c.cfg["managed_release"] == true && !control {
         let a = c.clone();
         std::thread::spawn(move || {
             loop {
@@ -384,35 +452,60 @@ pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
             }
         });
     }
+    if role == "adapter" {
+        return tokio::task::spawn_blocking(move || saga::run(c))
+            .await
+            .map_err(|_| "adapter_failed")?;
+    }
     if control {
-        webhook::start(c.clone())?;
-        let gc = c.clone();
-        std::thread::spawn(move || {
-            loop {
-                if let Err(e) = gc.collect() {
-                    eprintln!("object gc: {e}")
-                }
-                std::thread::sleep(Duration::from_secs(5));
-            }
-        });
         let port = args
             .windows(2)
             .find(|v| v[0] == "--port")
             .and_then(|v| v[1].parse::<u16>().ok())
             .ok_or("missing_port")?;
-        let a = c.clone();
-        std::thread::spawn(move || {
-            loop {
-                if let Err(e) = a.archive() {
-                    eprintln!("archive: {e}")
-                }
-                std::thread::sleep(Duration::from_millis(300));
-            }
-        });
         api::serve(c, port).await
     } else {
         std::thread::spawn(move || scheduling::run(c))
             .join()
             .map_err(|_| "worker_exit".to_string())?
     }
+}
+
+fn start_background(c: Arc<Cluster>) -> Outcome<()> {
+    if c.cfg["recovery_only"] == true {
+        return Ok(());
+    }
+    webhook::start(c.clone())?;
+    delegation::start(c.clone());
+    let gc = c.clone();
+    std::thread::spawn(move || {
+        loop {
+            if let Err(e) = gc.collect() {
+                eprintln!("object gc: {e}")
+            }
+            std::thread::sleep(Duration::from_secs(5));
+        }
+    });
+    let a = c.clone();
+    std::thread::spawn(move || {
+        loop {
+            if let Err(e) = a.archive() {
+                eprintln!("archive: {e}")
+            }
+            std::thread::sleep(Duration::from_millis(300));
+        }
+    });
+
+    if c.cfg["managed_release"] == true {
+        let refresh = c.clone();
+        std::thread::spawn(move || {
+            loop {
+                if let Err(e) = refresh.warm() {
+                    eprintln!("refresh: {e}")
+                }
+                std::thread::sleep(Duration::from_secs(3));
+            }
+        });
+    }
+    Ok(())
 }

@@ -116,7 +116,12 @@ impl Operation {
             }
         }
     }
-    pub(super) fn dispute(&mut self, a: &Authority<'_>, reason: &str, proof: String) -> Result<()> {
+    pub(in crate::service_transactions) fn dispute(
+        &mut self,
+        a: &Authority<'_>,
+        reason: &str,
+        proof: String,
+    ) -> Result<()> {
         self.stage = Stage::Conflict;
         self.permit = None;
         self.review.close(self.attempt, "conflict");
@@ -150,6 +155,13 @@ impl Ledger {
             .ok_or_else(|| err("not_found", "无此操作"))?;
         let mut out = op.summary();
         out["spec"] = json!(op.spec);
+        out["approval_until"] = json!(op.approval.as_ref().map(|v| v.until));
+        out["remaining"] = json!(self.unallocated(op).ok());
+        out["settled_reverse"] = json!(self.reversed(op));
+        out["next_probe"] = json!(op.review.next_probe);
+        out["probe_deadline"] = json!(op.review.deadline);
+        out["probe_exhausted"] = json!(op.review.probes >= op.review.limit);
+        out["pending"] = json!(op.review.pending);
         out["revision"] = json!(op.review.revision);
         out["planner"] = json!(op.review.planner);
         out["result_digest"] = json!(op.review.result_digest);

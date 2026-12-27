@@ -1,4 +1,4 @@
-//! One same-bundle, explicitly granted private dependency. Child transitions
+//! A bounded chain of same-bundle, explicitly granted private dependencies. Child transitions
 //! live inside the parent's checkpoint. Thus only one lease and cancellation
 //! authority can execute the chain, and no external API addresses the child.
 use super::*;
@@ -29,12 +29,27 @@ pub(super) fn dispatch(c: &Cluster, bundle: &ServiceBundle, r: &Value) -> Outcom
         active(r) && child["step"].as_u64().is_some_and(|n| n < 64),
         "nested_limit",
     )?;
-    let next = bundle.advance_internal(child).map_err(|e| e.code)?;
+    kernel::decision::restore(child).map_err(|e| e.code)?;
+    if active(child) {
+        return dispatch(c, bundle, child);
+    }
+    let next = bundle
+        .advance_internal_from(&r["contract"], child)
+        .map_err(|e| e.code)?;
     // Enforce this before any outer material, file or tool dispatch.
     checked(
         matches!(
             next["effect"]["kind"].as_str(),
-            Some("interaction" | "complete" | "continue" | "wait")
+            Some(
+                "interaction"
+                    | "complete"
+                    | "continue"
+                    | "wait"
+                    | "call"
+                    | "observe"
+                    | "forward"
+                    | "adopt"
+            )
         ),
         "nested_effect_denied",
     )?;
@@ -56,6 +71,15 @@ fn running(c: &Cluster, t: &Tx, r: &mut Value, event: &'static str) -> Transitio
 pub(super) fn settle(c: &Cluster, t: &mut Tx, r: &mut Value, next: &Value) -> Transition {
     authorize(c, r)?;
     let child = &mut r["child"];
+    if active(child) {
+        let (event, due) = settle(c, t, child, next)?;
+        if event == "child.waiting" {
+            child["status"] = json!("running");
+            r["status"] = json!("queued");
+            return Ok((event, due));
+        }
+        return running(c, t, r, event);
+    }
     let step = child["step"].as_u64().ok_or("invalid_step")?;
     checked(step < 64, "nested_limit")?;
     use devdesk_domain::ServiceOperation as Op;
@@ -101,7 +125,25 @@ pub(super) fn settle(c: &Cluster, t: &mut Tx, r: &mut Value, next: &Value) -> Tr
                     row["status"] = json!("waiting_interaction");
                     Ok(Next::Suspended("child.question", None))
                 }
+                Op::Call | Op::Observe | Op::Adopt | Op::Forward => {
+                    if op == Op::Call
+                        && c.cfg["internal_services"][e["service"].as_str().unwrap_or("")].is_null()
+                    {
+                        return Err(devdesk_domain::err(
+                            "nested_denied",
+                            "多层内部调用仅允许同包服务",
+                        ));
+                    }
+                    let (event, _) = apply(c, t, row, e)
+                        .map_err(|code| devdesk_domain::err(&code, "内部调用拒绝"))?;
+                    if row["status"] == "waiting_interaction" {
+                        Ok(Next::Suspended(event, None))
+                    } else {
+                        Ok(Next::Progress)
+                    }
+                }
                 Op::Complete => {
+                    finish(row).map_err(|code| devdesk_domain::err(&code, "内部服务尚未采纳"))?;
                     if e.get("publish_key").is_some()
                         || !kernel::outputs(row, e).is_ok_and(|files| files.is_empty())
                     {
@@ -155,7 +197,7 @@ fn start(c: &Cluster, r: &mut Value, e: &Value) -> Outcome<()> {
     )?;
     let bundle = c.bundle(text(r, "digest")?).ok_or("missing_package")?;
     let contract = bundle
-        .internal_contract(service, version)
+        .internal_contract_from(&r["contract"], service, version)
         .map_err(|e| e.code)?;
     checked(
         contract["modes"]
@@ -166,8 +208,10 @@ fn start(c: &Cluster, r: &mut Value, e: &Value) -> Outcome<()> {
     )?;
     DomainPackages::validate_service(&contract["input_schema"], &e["input"]).map_err(|e| e.code)?;
     let key = text(e, "call_key")?;
+    let depth = r["depth"].as_u64().unwrap_or(0);
+    checked(depth < 7, "nested_limit")?;
     let id = hash(&(&r["id"], key, &e["call_revision"]));
-    r["child"] = json!({"id":id,"parent_request_id":r["id"],"project_id":r["project_id"],
+    r["child"] = json!({"id":id,"parent_request_id":r["id"],"project_id":r["project_id"],"depth":depth+1,"dependencies_digest":r["dependencies_digest"],
         "call_key":key,"call_revision":1,"signature":hash(e),"grant":hash(grant),
         "service":service,"version":version,"digest":r["digest"],"contract":contract,
         "interaction_mode":mode,"input":e["input"],"files":[],"status":"running","step":0});
@@ -177,6 +221,21 @@ fn start(c: &Cluster, r: &mut Value, e: &Value) -> Outcome<()> {
 
 pub(super) fn apply(c: &Cluster, t: &mut Tx, r: &mut Value, e: &Value) -> Transition {
     let kind = text(e, "kind")?;
+    if kind == "call"
+        && e["service"]
+            .as_str()
+            .is_some_and(|name| c.peers.contains_key(name))
+    {
+        let declared = kernel::capability::declaration(&r["contract"]);
+        if !declared.is_null() {
+            checked(
+                r["parent_request_id"].is_null()
+                    && declared["external_services"][text(e, "service")?] == e["version"],
+                "delegation_denied",
+            )?;
+        }
+        return delegation::begin(c, t, r, e);
+    }
     if kind == "call" && r["child"].is_null() {
         start(c, r, e)?;
         return running(c, t, r, "child.accepted");
@@ -208,7 +267,13 @@ pub(super) fn apply(c: &Cluster, t: &mut Tx, r: &mut Value, e: &Value) -> Transi
             )?;
             let mut public = q.clone();
             public["interaction_id"] = json!(id());
-            public["revision"] = json!(r["revision"].as_u64().ok_or("invalid_revision")? + 1);
+            public["revision"] = json!(
+                r["revision"]
+                    .as_u64()
+                    .or_else(|| r["step"].as_u64())
+                    .ok_or("invalid_revision")?
+                    + 1
+            );
             r["relay"] = json!({"child_id":child["id"],"child_question":q["interaction_id"],"child_revision":q["revision"],
                 "public_question":public["interaction_id"]});
             r["interaction"] = public;
@@ -217,7 +282,8 @@ pub(super) fn apply(c: &Cluster, t: &mut Tx, r: &mut Value, e: &Value) -> Transi
         }
         "adopt" => {
             checked(
-                child["status"] == "completed" && e["files"].as_array().is_some_and(Vec::is_empty),
+                kernel::decision::adoptable(child, child).is_ok()
+                    && e["files"].as_array().is_some_and(Vec::is_empty),
                 "adoption_denied",
             )?;
             let mut receipt = observation(child);
@@ -253,6 +319,7 @@ pub(super) fn respond(r: &mut Value) -> Outcome<()> {
     DomainPackages::validate_service(&question["schema"], &answer["answer"]).map_err(|e| e.code)?;
     answer["interaction_id"] = question["interaction_id"].clone();
     r["child"]["receipt"] = answer;
+    respond(&mut r["child"])?;
     r["child"]["interaction"] = Value::Null;
     r["child"]["status"] = json!("running");
     r["receipt"] = Value::Null;
@@ -270,6 +337,7 @@ pub(super) fn finish(r: &Value) -> Outcome<()> {
 
 pub(super) fn cancel(r: &mut Value) {
     if r["child"].is_object() && !terminal(&r["child"]) {
+        cancel(&mut r["child"]);
         r["child"]["status"] = json!("cancelled");
         r["child"]["interaction"] = Value::Null;
         r["relay"] = Value::Null;

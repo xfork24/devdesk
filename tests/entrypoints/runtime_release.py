@@ -439,6 +439,26 @@ def rollout(pool, feedback=True):
     scoped = export("service-reader")
     assert len({page["source"], hidden["source"], scoped["source"]}) == 3
     assert scoped["items"] and scoped["items"] == page["items"]
+    sync = __import__("runpy").run_path(str(ROOT / "scripts/domain/sync_evidence.py"))[
+        "sync"
+    ]
+    private = pool.root / "reader.json"
+    private.touch(mode=0o600)
+    settings = {
+        "host": str(pool.host),
+        "endpoint": pool.url,
+        "token": readers["service-reader"],
+        "source": scoped["source"],
+        "policy": "redacted/v1",
+        "project": project,
+        "data": str(pool.root / "development/data"),
+        "state": str(pool.root / "stream"),
+    }
+    private.write_text(json.dumps(dict(settings, paused=True)))
+    assert sync(private) == "paused"
+    private.write_text(json.dumps(settings))
+    assert sync(private) == "imported"
+    assert sync(private) == "idle"
     _import(pool, scoped, project, overlap=True)
     post(
         pool.url,
@@ -457,6 +477,12 @@ def rollout(pool, feedback=True):
     )
 
     refuse("denied", lambda: export("service-reader"))
+    try:
+        sync(private)
+    except urllib.error.HTTPError as e:
+        assert e.code == 403
+    else:
+        raise AssertionError("revoked evidence reader")
     failure = page["items"][-1]
     assert failure["kind"] != "completed"
     replay = _replay_fixture(pool, failure, repaired, incident["input"])

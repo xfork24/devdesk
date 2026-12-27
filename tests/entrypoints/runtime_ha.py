@@ -448,8 +448,15 @@ def exercise(args):
             primary["wait"](timeout=10)
             try:
                 assert pool.archive(rid) == archive
+                assert "object_degraded" in pool.rpc("health", "admin")["alerts"]
             finally:
                 primary["restart"]()
+            until(
+                lambda: (
+                    pool.archive(rid) == archive
+                    and "object_degraded" not in pool.rpc("health", "admin")["alerts"]
+                )
+            )
             edge = Balancer(pool, env_port(left), env_port(right))
             h = edge.rpc("health", "admin")
             assert h["limits"]["queue_limit"] == 32

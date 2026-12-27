@@ -213,17 +213,7 @@ fn apply(
     {
         workflow::validate_retest(w, r, i, p)?;
     }
-    let prior = decisions
-        .iter()
-        .filter(|d| d["interaction_id"] == i["interaction_id"])
-        .collect::<Vec<_>>();
-    if prior.iter().any(|d| d["subject"] == a.subject) {
-        return Err(err("interaction_closed", "已提交此决定"));
-    }
-    let remaining = i["quorum"]
-        .as_u64()
-        .unwrap_or(1)
-        .saturating_sub(prior.len() as u64 + 1);
+    let remaining = devdesk_core::service_runtime::decision::remaining(i, decisions, &a.subject)?;
     let mut decision = json!({"interaction_id":i["interaction_id"],"revision":i["revision"],"action":p["action"],"subject":a.subject,"role":role,
         "sha256":i["data"]["sha256"],"file_id":i["data"]["file_id"],"at":now(),"prompt_digest":hash(i),"answer_digest":hash(&p["answer"]),
         // How the signer was identified: a Host session proves a person, a bearer grant

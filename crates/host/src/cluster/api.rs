@@ -13,9 +13,18 @@ pub(super) async fn serve(c: Arc<Cluster>, port: u16) -> Outcome<()> {
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
         .await
         .map_err(|_| "bind_failed")?;
-    let app = Router::new()
+    let app = tokio::task::spawn_blocking(move || catalog(c))
+        .await
+        .map_err(|_| "catalog_init")??;
+    axum::serve(listener, app)
+        .await
+        .map_err(|_| "serve_failed".into())
+}
+fn cluster_routes(c: Arc<Cluster>) -> Router {
+    Router::new()
         .merge(transport::routes())
         .route("/health", get(health))
+        .route("/live", get(|| async { StatusCode::OK }))
         .route("/cluster.html", get(web::index))
         .route("/assets/{file}", get(web::asset))
         .route("/rpc", post(handle))
@@ -23,15 +32,94 @@ pub(super) async fn serve(c: Arc<Cluster>, port: u16) -> Outcome<()> {
         .route("/transactions/openapi.json", get(transaction_schema))
         .route("/transactions/{request}", post(transaction))
         .layer(DefaultBodyLimit::max(24 * 1024 * 1024))
-        .with_state(c);
-    axum::serve(listener, app)
-        .await
-        .map_err(|_| "serve_failed".into())
+        .with_state(c)
+}
+
+fn catalog(primary: Arc<Cluster>) -> Outcome<Router> {
+    let mut app = cluster_routes(primary.clone());
+    let mut identities = std::collections::BTreeSet::new();
+    let mut scopes = std::collections::BTreeSet::new();
+    let mut members = vec![(String::new(), primary.clone())];
+    if let Some(map) = primary.cfg.get("catalog") {
+        let map = map
+            .as_object()
+            .filter(|m| m.len() <= 63)
+            .ok_or("invalid_catalog")?;
+        for (alias, path) in map {
+            checked(
+                !alias.is_empty()
+                    && alias.len() <= 64
+                    && alias
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'),
+                "bad_alias",
+            )?;
+            let path = path
+                .as_str()
+                .filter(|p| std::path::Path::new(p).is_absolute())
+                .ok_or("bad_config")?;
+            let peer = Arc::new(Cluster::open_path(true, path)?);
+            checked(peer.cfg.get("catalog").is_none(), "recursive_catalog")?;
+            members.push((format!("/services/{alias}"), peer));
+        }
+    }
+    for (_, c) in &members {
+        let cfg = &c.cfg;
+        checked(
+            scopes.insert(hash(&(&cfg["tenant"], &cfg["namespace"])))
+                && identities.insert(hash(&(
+                    &cfg["tenant"],
+                    &cfg["project_id"],
+                    &cfg["service"],
+                    &cfg["version"],
+                ))),
+            "duplicate_service",
+        )?;
+    }
+    for (prefix, c) in &members {
+        super::start_background(c.clone())?;
+        if !prefix.is_empty() {
+            app = app.nest(prefix, cluster_routes(c.clone()));
+        }
+    }
+    let directory = Router::new()
+        .route("/catalog", get(discover))
+        .with_state(Arc::new(members));
+    Ok(app.merge(directory))
+}
+type Directory = Arc<Vec<(String, Arc<Cluster>)>>;
+async fn discover(State(members): State<Directory>, h: HeaderMap) -> Response {
+    respond(tokio::task::spawn_blocking(move||{
+        let mut found=vec![];
+        for (prefix,c) in members.iter() {
+            let Ok(actor)=auth(c,&h) else {continue};
+            if !matches!(actor["role"].as_str(),Some("admin"|"requester")){continue}
+            let entry=c.authorized(actor,|t|{
+                let cfg=&c.cfg;
+                let state=t.get("meta","release")?;
+                let release=&state["active"];
+                let digest=release.as_str().map(|id|&state["manifests"][id]["package_digest"]).unwrap_or(&cfg["digest"]);
+                Ok(json!({"tenant":cfg["tenant"],"project_id":cfg["project_id"],"service":cfg["service"],"version":cfg["version"],
+                   "base":prefix,"digest":digest,"release_id":release,"paused":cfg["paused"]==true || t.get("meta","admission")?["paused"]==true}))
+            });
+            if let Ok(record)=entry {found.push(record)}
+        }
+        checked(!found.is_empty(),"denied")?;
+        Ok(json!({"services":found}))
+    }).await.unwrap_or_else(|_|Err("directory_failed".into())))
 }
 async fn health(State(c): State<Arc<Cluster>>) -> StatusCode {
+    static PROBES: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(16);
+    let Ok(permit) = PROBES.try_acquire() else {
+        return StatusCode::SERVICE_UNAVAILABLE;
+    };
+    let job = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        c.db.ready()
+    });
     if matches!(
-        tokio::task::spawn_blocking(move || c.db.write(|_| Ok(()))).await,
-        Ok(Ok(()))
+        tokio::time::timeout(Duration::from_millis(1400), job).await,
+        Ok(Ok(Ok(())))
     ) {
         StatusCode::OK
     } else {
@@ -46,9 +134,11 @@ fn respond(result: Outcome<Value>) -> Response {
             let status = match e.as_str() {
                 "denied" => StatusCode::FORBIDDEN,
                 "idempotency_conflict" | "stale" => StatusCode::CONFLICT,
-                "runtime_storage" | "authority_closed" | "object_unavailable" => {
-                    StatusCode::SERVICE_UNAVAILABLE
-                }
+                "durability_unconfirmed"
+                | "durability_unavailable"
+                | "runtime_storage"
+                | "authority_closed"
+                | "object_unavailable" => StatusCode::SERVICE_UNAVAILABLE,
                 _ => StatusCode::BAD_REQUEST,
             };
             (status, Json(json!({"error":{"data":{"code":e}}})))
@@ -64,7 +154,12 @@ fn auth<'a>(c: &'a Cluster, h: &HeaderMap) -> Outcome<&'a Value> {
         .ok_or("denied")?;
     c.cfg["tokens"].get(token).ok_or_else(|| "denied".into())
 }
-async fn handle(State(c): State<Arc<Cluster>>, h: HeaderMap, Json(req): Json<Value>) -> Response {
+async fn handle(
+    State(c): State<Arc<Cluster>>,
+    axum::extract::OriginalUri(uri): axum::extract::OriginalUri,
+    h: HeaderMap,
+    Json(req): Json<Value>,
+) -> Response {
     respond(
         tokio::task::spawn_blocking(move || {
             let a = auth(&c, &h)?;
@@ -83,7 +178,7 @@ async fn handle(State(c): State<Arc<Cluster>>, h: HeaderMap, Json(req): Json<Val
                 return Ok(json!({"jsonrpc":"2.0","id":req["id"],"result":value}));
             }
             let first = c.rpc(a, method, &req["params"]);
-            let v = if method == "service.submit"
+            let mut v = if method == "service.submit"
                 && first.as_ref().is_err_and(|e| e == "missing_package")
                 && c.cfg["managed_release"] == true
             {
@@ -92,6 +187,15 @@ async fn handle(State(c): State<Arc<Cluster>>, h: HeaderMap, Json(req): Json<Val
             } else {
                 first?
             };
+            if method == "service.submit"
+                && let Some(path) = v["events"].as_str()
+                && let Some(base) = uri
+                    .path()
+                    .strip_suffix("/rpc")
+                    .filter(|p| p.starts_with("/services/"))
+            {
+                v["events"] = json!(format!("{base}{path}"));
+            }
             Ok(json!({"jsonrpc":"2.0","id":req["id"],"result":v}))
         })
         .await
@@ -101,7 +205,7 @@ async fn handle(State(c): State<Arc<Cluster>>, h: HeaderMap, Json(req): Json<Val
 async fn manage(State(c): State<Arc<Cluster>>, h: HeaderMap, Json(cmd): Json<Value>) -> Response {
     respond(tokio::task::spawn_blocking(move||{
         let a=auth(&c,&h)?;
-        checked(c.cfg["managed_release"]==true,"denied")?;
+        checked(c.cfg["managed_release"]==true && c.cfg["recovery_only"]!=true,"denied")?;
         if a["role"]=="evidence_reader" {
             return c.authorized(a,|t|release::position_page(&t.get("meta","release")?, &cmd, a, &c.cfg));
         }
@@ -114,6 +218,13 @@ async fn manage(State(c): State<Arc<Cluster>>, h: HeaderMap, Json(cmd): Json<Val
         let cmd=release::distribution::prepare(&c,a,&cmd)?;
         c.authorized(a,|t|{
             let mut state=t.get("meta","release")?;
+            if matches!(cmd["op"].as_str(), Some("promote"|"rollback"|"migrate")) {
+                let candidate=&state["manifests"][text(&cmd,"release_id")?];
+                if let Some(digest)=candidate["package_digest"].as_str(){
+                    let b=c.bundle(digest).ok_or("missing_package")?;
+                    admission::validate(&c.cfg,&b,t.now)?;
+                }
+            }
             release::distribution::legacy_bindings(&c,&mut state,&cmd)?;
             let result=if cmd["op"]=="authorize_improvement" {
                 release::improvement::authorize(&c,a,&mut state,&cmd,t.now)?
@@ -162,9 +273,22 @@ fn apply_transaction(c: &Cluster, h: &HeaderMap, key: &str, body: &Value) -> Out
         "denied",
     )?;
     let lease = h.get("x-lease").and_then(|h| h.to_str().ok()).unwrap_or("");
-    c.authorized(actor, |t| {
+    c.db.transaction(key,actor,body, |t| {
+            authorize(t,actor)?;
             let mut request = t.get("request", key)?;
             checked(!request.is_null(), "denied")?;
+            if c.cfg["recovery_only"]==true ||
+                (c.cfg["transaction_only"]!=true && admission::recheck(c,&request,t.now).is_err()) {
+                admission::recovery_command(&request,actor,body)?;
+            }
+            if body["op"]=="saga_review"{
+                return saga::review(c,t,&mut request,actor,body);
+            }
+            if body["op"]=="submit_evidence"{
+                checked(actor["role"]=="observer","denied")?;
+                return saga::ingest(c,t,key,&body["envelope"],Some(text(actor,"principal")?));
+            }
+            checked(request["posting_conflict"].is_null(),"posting_disputed")?;
             let mut shared = t.get("meta", "transactions")?;
             if actor["role"]=="approver" && (body.get("op").is_none() || body["op"]=="command")
                 && body.as_object().is_some_and(|o|o.keys().all(|k|matches!(k.as_str(),"op"|"command"|"command_id")))
@@ -197,8 +321,29 @@ fn apply_transaction(c: &Cluster, h: &HeaderMap, key: &str, body: &Value) -> Out
             }
             let generation=text(&c.cfg,"generation")?;
             let result=transactions::execute(&mut shared,&mut request,actor,body,lease,t.now,generation)?;
+            if matches!(kind, Some("observe"|"receive")) && cmd["evidence"]["verdict"]=="applied"
+                && let Some(space)=c.cfg["arbitration"]["space"].as_str() {
+                let op=text(cmd,"key")?;
+                let item=devdesk_core::service_transactions::planned(&shared,key,op).map_err(|e|e.code)?;
+                let target=text(&item["spec"],"target")?;
+                let receipt=text(&cmd["evidence"],"receipt")?;
+                let entry=hash(&("posting/v1",space,target,receipt));
+                if let Err(error)=t.occupy(&entry,&hash(&(key,op))) {
+                    checked(error=="business_key_reserved",&error)?;
+                    let mut frozen=previous;
+                    frozen["posting_conflict"]=json!(entry);
+                    t.put("posting_dispute",&hash(&(key,op)),&json!({"at":t.now,
+                       "actor":actor["principal"],"command":body,"subject":entry}),None)?;
+                    if !terminal(&frozen){frozen["status"]=json!("blocked");}
+                    c.save(t,&mut frozen,"transaction.disputed",None)?;
+                    return Ok(json!({"stage":"conflict","pending":true}));
+                }
+            }
             if kind == Some("approve") && result["replay"]!=true {
                 request["approvers"][&subject]=credential(actor);
+                if saga::active(&request)&&request["saga_blocker"]=="approval_revoked" {
+                    request["saga_blocker"]=Value::Null;
+                }
             }
             if hash(&(&shared,&request))!=before {
                 t.put("meta","transactions",&shared,None)?;
@@ -216,7 +361,7 @@ fn apply_transaction(c: &Cluster, h: &HeaderMap, key: &str, body: &Value) -> Out
                     if body["op"]=="claim" && request["status"]=="running" {
                         request["status"]=json!("blocked");
                     }
-                    binding::next(&mut request,&shared)?;
+                    binding::next(&mut request,&shared,t.now)?;
                 }
                 let due=if mounted && previous["status"]==request["status"] {
                     request["scheduled_for"].as_u64().or_else(||match request["status"].as_str(){
@@ -249,6 +394,7 @@ fn view(r: &Value) -> Value {
         "digest",
         "progress",
         "tx_discrepancy",
+        "saga_next",
         "release_id",
         "release_revision",
         "created_at",
@@ -276,6 +422,24 @@ impl Cluster {
                 .all(|k| p[*k] == self.cfg[*k]),
             "denied",
         )?;
+        if self.cfg["recovery_only"] == true {
+            checked(
+                matches!(
+                    method,
+                    "service.get"
+                        | "service.events"
+                        | "service.archive"
+                        | "service.diagnostics"
+                        | "service.download"
+                        | "service.cancel"
+                        | "service.health"
+                        | "service.agent.review_rollback"
+                        | "service.agent.rollback"
+                        | "service.access.revoke"
+                ),
+                "recovery_only",
+            )?;
+        }
         if method == "service.access.revoke" {
             checked(role == "admin", "denied")?;
             let principal = text(p, "principal")?;
@@ -304,9 +468,31 @@ impl Cluster {
         if method == "service.providers.reconcile" {
             return material::reconcile(self, a, p);
         }
+        if method == "service.admission" {
+            checked(role == "admin", "denied")?;
+            return self.authorized(a,|t|{
+                let old=t.get("meta","admission")?;
+                let revision=old["revision"].as_u64().unwrap_or(0);
+                let key=hash(&(owner,text(p,"command_id")?));
+                let prior=t.get("admission_audit",&key)?;
+                if !prior.is_null() {
+                    checked(prior["signature"]==hash(p),"idempotency_conflict")?;
+                    return Ok(prior);
+                }
+                checked(p["expected_revision"]==revision && p["paused"].is_boolean(),"stale")?;
+                let receipt=json!({"revision":revision+1,"paused":p["paused"],"actor":owner,"at":t.now,"signature":hash(p)});
+                t.put("admission_audit",&key,&receipt,None)?;
+                t.put("meta","admission",&receipt,None)?;
+                Ok(receipt)
+            });
+        }
+        if method == "service.diagnostics" {
+            checked(role == "admin", "denied")?;
+            return self.authorized(a, |t| t.diagnostics(text(p, "request_id")?));
+        }
         if method == "service.health" {
             checked(role == "admin", "denied")?;
-            return self.authorized(a, |t| scheduling::health(t, &self.node));
+            return self.authorized(a, |t| coordination::progress(self, t));
         }
         if method == "service.signal" {
             return scheduling::signal(self, a, p);
@@ -351,8 +537,8 @@ impl Cluster {
             let id=text(p,"request_id")?;
             let mut r=t.get("request",id)?;
             let owned=r["owner"]==owner && role=="requester";
-            let reviewer=role=="reviewer" && r["interaction"]["role"]==role;
-            checked(!r.is_null() && (owned || role=="admin" || reviewer || (role=="reviewer" && method=="service.respond")),"denied")?;
+            let reviewer=matches!(role,"reviewer"|"approver") && r["interaction"]["role"]==role;
+            checked(!r.is_null() && (owned || role=="admin" || reviewer || (matches!(role,"reviewer"|"approver") && method=="service.respond")),"denied")?;
             match method {
                 "service.get"=>{
                     if r["status"]=="waiting_interaction" && r["interaction"]["expires_at"].as_u64().is_some_and(|until|until<=t.now) {
@@ -418,6 +604,25 @@ impl Cluster {
                     q["actions"].as_array().is_some_and(|actions|actions.contains(&p["action"])),"stale")?;
                 binding::forward(t,&r)?;
                 DomainPackages::validate_service(&q["schema"],&p["answer"]).map_err(|e|e.code)?;
+                admission::recheck(self,&r,t.now)?;
+                if q["quorum"].is_number(){
+                    checked(role=="approver" && r["owner"]!=owner,"denied")?;
+                    let prior=r["decisions"].as_array().map(Vec::as_slice).unwrap_or_default();
+                    let remaining=kernel::decision::remaining(q,prior,owner).map_err(|e|e.code)?;
+                    for d in prior.iter().filter(|d|d["interaction_id"]==q["interaction_id"]){
+                        authorize(t,&d["actor"]).map_err(|_|"approval_revoked")?;
+                    }
+                    let mut decisions=prior.to_vec();
+                    decisions.push(json!({"interaction_id":q["interaction_id"],"subject":owner,"actor":credential(a),"action":p["action"],"answer_digest":hash(&p["answer"]),"at":t.now}));
+                    r["decisions"]=json!(decisions);
+                    if remaining>0 && p["action"]=="approve"{
+                        r["interaction"]["remaining"]=json!(remaining);
+                        self.save(t,&mut r,"interaction.vote",None)?;
+                        let result=view(&r);
+                        t.put("command",&key,&json!({"signature":sig,"result":result}),None)?;
+                        return Ok(result)
+                    }
+                }
                 r["receipt"]=json!({"action":p["action"],"answer":p["answer"],"role":role,"interaction_id":p["interaction_id"]});
                 nested::respond(&mut r)?;
                 r["interaction"]=Value::Null;
@@ -437,7 +642,16 @@ impl Cluster {
         }
         Ok(out)
     }
-    fn submit(&self, t: &mut Tx, owner: &str, p: &Value) -> Outcome<Value> {
+    pub(super) fn submit(&self, t: &mut Tx, owner: &str, p: &Value) -> Outcome<Value> {
+        self.admit(t, owner, p, None)
+    }
+    pub(super) fn admit(
+        &self,
+        t: &mut Tx,
+        owner: &str,
+        p: &Value,
+        delegated: Option<&Value>,
+    ) -> Outcome<Value> {
         let key = hash(&(owner, text(p, "request_key")?));
         let mode = p.get("interaction_mode").cloned().unwrap_or(json!("none"));
         let ids = p.get("files").cloned().unwrap_or(json!([]));
@@ -450,6 +664,11 @@ impl Cluster {
         checked(
             t.active_requests()? < scheduling::policy(t)?.queue_limit,
             "queue_full",
+        )?;
+        coordination::capacity(t, &self.cfg, "queue", 1)?;
+        checked(
+            self.cfg["paused"] != true && t.get("meta", "admission")?["paused"] != true,
+            "service_paused",
         )?;
         let request = id();
         let manifest = if self.cfg["managed_release"] == true {
@@ -503,6 +722,19 @@ impl Cluster {
             files.push(f)
         }
         let mut r = json!({"manifest":manifest,"release_id":manifest["release_id"],"release_revision":manifest["release_revision"],"id":request,"owner":owner,"status":"queued","service":p["service"],"version":p["version"],"project_id":p["project_id"],"digest":digest,"contract":contract,"input":p["input"],"files":files,"created_at":t.now,"interaction_mode":mode,"step":0,"epoch":0});
+        if !transactional {
+            let bundle = self.bundle(digest).ok_or("missing_package")?;
+            let inventory = admission::validate(&self.cfg, &bundle, t.now)?;
+            r["dependencies_digest"] = json!(hash(&inventory));
+        }
+        if let Some(job) = delegated {
+            r["delegated"] = job["key"].clone();
+            r["parent_request_id"] = job["parent"].clone();
+        }
+        if self.cfg["dependencies"].is_object() {
+            r["dependency_digest"] = json!(hash(&self.cfg["dependencies"]));
+            r["dependencies"] = self.cfg["dependencies"].clone();
+        }
         if contract["transactions"].is_object() {
             r["transaction_policies"] = policies;
         }

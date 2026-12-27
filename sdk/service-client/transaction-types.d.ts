@@ -190,6 +190,18 @@ export type TransactionCommand = {
 };
 
 export type TransactionRequest = {
+  op: "submit_evidence";
+  envelope: {
+    proof: string;
+    signature: string;
+  };
+} | {
+  op: "saga_review";
+  decision: "resume" | "accept_residual" | "new_business";
+  ticket: TxIdentifier;
+  revision: TxUnsigned;
+  reference?: TxIdentifier;
+} | {
   op: "claim" | "renew" | "yield";
 } | {
   op: "finish";
@@ -212,6 +224,16 @@ export type TransactionDispatch = {
 
 /** Only a fresh dispatch response contains an external command. A replay is never permission to send. */
 export type TransactionResponse = {
+  stage: "conflict";
+  proof: TxDigest;
+} | {
+  decision: "resume" | "accept_residual" | "new_business";
+  ticket: TxIdentifier;
+  fingerprint: TxDigest;
+  request: TxIdentifier;
+  principal: TxIdentifier;
+  at: TxUnsigned;
+} | {
   audit: TransactionAudit;
 } | {
   delegations: Array<Record<string, unknown>>;

@@ -1,4 +1,4 @@
-"""Local Pi turn adapter for a trusted DevDesk control client on macOS.
+"""Pi or isolated Linux OCI turn adapter for a trusted DevDesk control client.
 
 Only JSON input and the configured role prompt cross into Pi. The caller keeps
 the grant and dispatches explicitly whitelisted tool names. No automatic paid
@@ -100,6 +100,57 @@ def run_pi(model, prompt, data, timeout):
         )
 
 
+def run_container(image, model, prompt, data, timeout):
+    """Run a pinned offline model image with no host mounts, keys or egress."""
+    import re
+
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
+        raise ValueError("immutable local image ID required")
+    name = "devdesk-agent-" + uuid.uuid4().hex
+    cmd = [
+        "docker",
+        "run",
+        "--pull=never",
+        "--name",
+        name,
+        "--rm",
+        "-i",
+        "--user=65534:65534",
+        "--network=none",
+        "--read-only",
+        "--security-opt=no-new-privileges",
+        "--cap-drop=ALL",
+        "--pids-limit=64",
+        "--memory=512m",
+        "--cpus=1",
+        "--tmpfs=/tmp:rw,noexec,nosuid,size=16m",
+        "--log-driver=none",
+        image,
+    ]
+    payload = json.dumps({"model": model, "prompt": prompt, "input": data}).encode()
+    if len(payload) > 1048576:
+        raise ValueError("turn too large")
+    try:
+        with tempfile.TemporaryFile() as output:
+            proc = subprocess.run(
+                cmd,
+                input=payload,
+                stdout=output,
+                stderr=subprocess.DEVNULL,
+                timeout=timeout,
+                check=False,
+            )
+            if proc.returncode or output.tell() > 16384:
+                raise RuntimeError("isolated inference failed, reconcile the grant")
+            output.seek(0)
+            return json.load(output)
+    except subprocess.TimeoutExpired:
+        subprocess.run(
+            ["docker", "rm", "-f", name], check=False, capture_output=True, timeout=10
+        )
+        raise
+
+
 class Turn:
     """One live grant. Rebuild from a new claim after each handoff."""
 
@@ -120,6 +171,12 @@ class Turn:
             if skill["role"] != self.claim["role"]:
                 raise RuntimeError("skill scope mismatch")
             prompt += "\n" + skill["instructions"]
+        if image := os.environ.get("DEVDESK_AGENT_OCI"):
+            if self.claim["model"] != "oci/" + image:
+                raise ValueError("model binding does not match image")
+            return run_container(
+                image, self.claim["model"], prompt, data, min(left, 100)
+            )
         return run_pi(self.claim["model"], prompt, data, min(left, 100))
 
     def call(self, method, **params):

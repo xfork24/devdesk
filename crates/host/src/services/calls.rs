@@ -280,10 +280,7 @@ pub(super) fn execute(tx: &Tx<'_>, w: &Workspace, r: &mut Value, e: &Value) -> R
             r["calls"][index]["withdrawn"] = json!(true);
         }
         "adopt" => {
-            require(
-                c["status"] == "completed" && edge["withdrawn"] != true,
-                "调用没有可采纳的结果",
-            )?;
+            devdesk_core::service_runtime::decision::adoptable(&c, edge)?;
             offers::review(tx, w, r, &c, edge, e)?;
             if edge["adopted"] == true {
                 require(edge["adoption"] == hash(e), "采纳命令不一致")?;

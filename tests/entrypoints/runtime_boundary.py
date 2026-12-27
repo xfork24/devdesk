@@ -178,8 +178,14 @@ def boundary(pool):
         and disputed["tx_discrepancy"]
     )
     assert not disputed.get("interaction")
+    samples = []
+    for _ in range(20):
+        before = time.monotonic()
+        assert pool.rpc("get", request_id=prior)["tx_discrepancy"]
+        samples.append(round((time.monotonic() - before) * 1000, 3))
     report = {
         "cross_request_fenced": True,
+        "dispute_read_p95_ms": sorted(samples)[18],
         "sealed_revision": archive["events"][-1]["revision"],
         "seconds": elapsed,
         "reissued": True,

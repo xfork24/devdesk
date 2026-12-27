@@ -14,6 +14,7 @@ pub use children::{link_remote, remote_proof, seal_child};
 mod effects;
 pub use effects::disputed;
 mod resources;
+pub mod saga;
 #[cfg(test)]
 mod tests;
 

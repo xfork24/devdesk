@@ -1,0 +1,252 @@
+//! Graph validation, stable identity and binding of an executable transaction.
+//! No dispatch credentials, endpoints or mutable caller-selected routing.
+use super::*;
+use std::collections::{BTreeMap, BTreeSet};
+
+fn invalid() -> devdesk_domain::Error {
+    err("invalid_saga", "事务图不完整或逆向责任不唯一")
+}
+pub fn validate(contract: &Value) -> Result<()> {
+    let Some(entries) = contract["transactions"].as_object() else {
+        return Ok(());
+    };
+    if !entries.values().any(|v| v.get("saga").is_some()) {
+        return Ok(());
+    }
+    let mut graph = BTreeMap::new();
+    let mut actions = BTreeSet::new();
+    for name in entries.keys() {
+        let declaration = declaration(contract, name)?;
+        let rule = declaration.saga.ok_or_else(invalid)?;
+        let expected = match rule.action.as_str() {
+            "charge" => "refund",
+            "reserve" => "release",
+            "record" => "void",
+            "confirm" => "return",
+            "adjust" => "restore",
+            "renew" => "release",
+            "ship" => "",
+            _ => return Err(invalid()),
+        };
+        let deps = rule.depends_on.iter().collect::<BTreeSet<_>>();
+        let reversible = declaration.mode != EffectMode::Irreversible;
+        if rule.version != 2
+            || rule.owner.trim().is_empty()
+            || rule.owner.len() > 128
+            || !matches!(rule.failure.as_str(), "reverse" | "manual")
+            || declaration.business_key.is_none()
+            || !actions.insert(rule.action.clone())
+            || (reversible
+                && (expected.is_empty()
+                    || rule.undo.as_deref() != Some(expected)
+                    || declaration.compensation.is_none()))
+            || (!reversible
+                && (rule.undo.is_some() || !rule.accepts_residual || rule.failure != "manual"))
+            || rule.undo_parts.len() > 32
+            || rule.undo_parts.contains(&0)
+            || (!rule.undo_parts.is_empty() && expected != "refund")
+            || rule.depends_on.len() != deps.len()
+            || deps.len() > 64
+            || rule.depends_on.iter().any(|k| !entries.contains_key(k))
+            || rule
+                .hold
+                .as_ref()
+                .is_some_and(|h| !deps.contains(h) || entries[h]["saga"]["action"] != "reserve")
+            || rule
+                .consumes
+                .as_ref()
+                .is_some_and(|h| !deps.contains(h) || entries[h]["saga"]["action"] != "charge")
+            || (matches!(rule.action.as_str(), "confirm" | "renew") && rule.hold.is_none())
+            || (matches!(rule.action.as_str(), "reserve" | "renew")
+                && !rule
+                    .reservation_ms
+                    .is_some_and(|v| (1..=86_400_000).contains(&v)))
+            || (rule.action == "adjust" && declaration.batch != Batch::Atomic)
+            || (declaration.batch == Batch::Independent && rule.total_pointer.is_none())
+        {
+            return Err(invalid());
+        }
+        graph.insert(name.as_str(), rule.depends_on);
+    }
+    while !graph.is_empty() {
+        let Some(done) = graph
+            .iter()
+            .find(|(_, deps)| deps.is_empty())
+            .map(|(name, _)| *name)
+        else {
+            return Err(invalid());
+        };
+        graph.remove(done);
+        for deps in graph.values_mut() {
+            deps.retain(|s| s != done);
+        }
+    }
+    Ok(())
+}
+
+/// Only a whole declared set can be submitted. A retry uses the original
+/// individual operation, never a new reduced batch from the handler.
+pub(super) fn complete_set(
+    input: &Value,
+    effect: &Value,
+    rule: &TransactionDeclaration,
+) -> Result<()> {
+    let saga = rule.saga.as_ref().ok_or_else(invalid)?;
+    let key = rule.business_key.as_ref().ok_or_else(invalid)?;
+    let items = if rule.batch == Batch::Independent {
+        let items = effect["items"].as_array().ok_or_else(invalid)?;
+        let keys = input
+            .pointer(&key.input_pointer)
+            .and_then(Value::as_array)
+            .ok_or_else(invalid)?;
+        if keys.len() != items.len() || !keys.iter().all(|k| items.iter().any(|v| v["key"] == *k)) {
+            return Err(err("incomplete_batch", "批次必须覆盖全部受理项"));
+        }
+        items.as_slice()
+    } else {
+        std::slice::from_ref(effect)
+    };
+    let sum = items
+        .iter()
+        .try_fold(0u64, |sum, i| sum.checked_add(i["units"].as_u64()?))
+        .ok_or_else(invalid)?;
+    if saga
+        .total_pointer
+        .as_ref()
+        .is_some_and(|ptr| input.pointer(ptr).and_then(Value::as_u64) != Some(sum))
+        || items.iter().any(|i| {
+            i["payload"]["action"] != saga.action
+                || i["payload"].get("amount").is_some_and(|v| *v != i["units"])
+        })
+    {
+        return Err(err("transaction_mismatch", "动作或总量不符合声明"));
+    }
+    Ok(())
+}
+
+pub fn identity(binding: &Value, rule: &TransactionDeclaration, subject: &str) -> Result<String> {
+    let saga = rule.saga.as_ref().ok_or_else(invalid)?;
+    if ["scope", "merchant", "account"]
+        .iter()
+        .any(|k| binding[*k].as_str().is_none_or(str::is_empty))
+        || binding["generation"].as_u64().unwrap_or(0) == 0
+    {
+        return Err(invalid());
+    }
+    Ok(hash(&(
+        "business/v2",
+        &binding["scope"],
+        &binding["merchant"],
+        &binding["account"],
+        subject,
+        &saga.action,
+        &binding["generation"],
+    )))
+}
+
+/// Reversals are new operations, not retries of the original. The provider
+/// must verify the original receipt again under its own balance lock.
+pub fn inverse(
+    original: &Value,
+    rule: &TransactionDeclaration,
+    index: usize,
+    remaining: u64,
+    deadline: u64,
+) -> Result<Value> {
+    let saga = rule.saga.as_ref().ok_or_else(invalid)?;
+    let inverse = saga.undo.as_deref().ok_or_else(invalid)?;
+    let compensation = rule.compensation.as_ref().ok_or_else(invalid)?;
+    let amount = saga
+        .undo_parts
+        .get(index)
+        .copied()
+        .unwrap_or(remaining)
+        .min(remaining);
+    if amount == 0 || index >= 64 {
+        return Err(invalid());
+    }
+    let spec = &original["spec"];
+    let mut payload = json!({"action":inverse});
+    for key in &compensation.copy_fields {
+        payload[key] = spec["payload"][key].clone();
+    }
+    payload[&compensation.units_field] = json!(amount);
+    let key = hash(&(
+        "reverse/v2",
+        &spec["key"],
+        &original["receipt"],
+        inverse,
+        index,
+    ));
+    Ok(
+        json!({"kind":"plan","spec":{"key":key,"target":rule.target,"currency":rule.currency,
+        "units":amount,"reverse":spec["key"],"payload":payload,"max_attempts":rule.max_attempts,
+        "result_required":rule.result_required,"expires_at":deadline,"idempotency_until":deadline}}),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn contract() -> Value {
+        json!({"transactions":{"pay":{
+            "target":"gateway","key_namespace":"gateway.v1","currency":"CNY","mode":"compensatable",
+            "batch":"independent","payload_schema":{},"max_attempts":2,
+            "business_key":{"input_pointer":"/ids","payload_pointer":"/id"},
+            "compensation":{"copy_fields":["id"],"payload_schema":{},"units_field":"amount"},
+            "saga":{"version":2,"owner":"treasury","depends_on":[],"action":"charge",
+                "undo":"refund","failure":"reverse","total_pointer":"/total"}
+        }}})
+    }
+    #[test]
+    fn route_changes_preserve_identity_and_forward_facts_must_be_complete() {
+        let mut c = contract();
+        let mut route =
+            json!({"scope":"retail","merchant":"store","account":"wallet","generation":4});
+        let before = identity(&route, &declaration(&c, "pay").unwrap(), "sale1").unwrap();
+        c["transactions"]["pay"]["target"] = json!("next");
+        c["transactions"]["pay"]["key_namespace"] = json!("next.v2");
+        route["recipient"] = json!("sink2");
+        let revised = declaration(&c, "pay").unwrap();
+        assert_eq!(identity(&route, &revised, "sale1").unwrap(), before);
+        route["generation"] = json!(5);
+        assert_ne!(identity(&route, &revised, "sale1").unwrap(), before);
+        let input = json!({"ids":["a","b"],"total":7});
+        let fact = |id: &str, amount: u64| json!({"key":id,"payload":{"id":id,"amount":amount,"action":"charge"},"units":amount,"expires_at":42});
+        let check = |items: Value| {
+            plans(
+                &c,
+                &input,
+                &json!({"operation":"pay","kind":"transaction","items":items}),
+            )
+        };
+        assert_eq!(check(json!([fact("a", 3), fact("b", 4)])).unwrap().len(), 2);
+        for batch in [
+            json!([fact("a", 7)]),
+            json!([fact("a", 3), fact("b", 5)]),
+            json!([fact("a", 3), fact("x", 4)]),
+            json!([fact("a", 3), fact("a", 4)]),
+        ] {
+            assert!(check(batch).is_err());
+        }
+    }
+
+    #[test]
+    fn cyclic_ambiguous_or_undeclared_undo_is_not_executable() {
+        let mut c = contract();
+        validate(&c).unwrap();
+        c["transactions"]["other"] = c["transactions"]["pay"].clone();
+        assert!(validate(&c).is_err());
+        c = contract();
+        for predecessor in ["missing", "pay"] {
+            c["transactions"]["pay"]["saga"]["depends_on"] = json!([predecessor]);
+            assert!(validate(&c).is_err());
+        }
+        c = contract();
+        c["transactions"]["pay"]["saga"]["undo"] = json!("delete");
+        assert!(validate(&c).is_err());
+        c = contract();
+        c["transactions"]["pay"]["mode"] = json!("irreversible");
+        assert!(validate(&c).is_err());
+    }
+}

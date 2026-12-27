@@ -114,12 +114,41 @@ fn live(t: &mut Tx, r: &Value) -> Outcome<()> {
     binding::forward(t, &current)?;
     checked(
         current["status"] == "running"
+            && current["progress_deadline"]
+                .as_u64()
+                .is_none_or(|d| d > t.now)
             && ["epoch", "revision", "node", "step"]
                 .iter()
                 .all(|k| current[*k] == r[*k])
             && current["until"].as_u64().is_some_and(|until| until > t.now),
         "stale",
     )
+}
+
+/// Declared material operations must be portable and satisfiable by the
+/// deployment. Runtime reservations recheck the live policy and budget.
+pub(super) fn preflight(cfg: &Value, b: &ServiceBundle) -> Outcome<()> {
+    let contract = b.contract();
+    for op in contract["materials"].as_array().into_iter().flatten() {
+        match op.as_str() {
+            Some("sheet_write") => {}
+            Some("recognize") => {
+                let default = json!({"enabled":true,"concurrency":1,"budget_micros":0});
+                let policy = cfg.get("ocr").unwrap_or(&default);
+                validate(policy)?;
+                checked(policy["enabled"] == true, "ocr_revoked")?;
+                decide(
+                    cfg,
+                    &json!({"contract":contract,"digest":b.digest()}),
+                    policy,
+                    1,
+                    policy["budget_micros"].as_u64().ok_or("invalid_budget")?,
+                )?;
+            }
+            _ => return Err("unsupported_material".into()),
+        }
+    }
+    Ok(())
 }
 
 fn decide(cfg: &Value, r: &Value, policy: &Value, units: u64, budget: u64) -> Outcome<Value> {
@@ -238,11 +267,13 @@ fn reserve(
         let price = decision["estimated_micros"]
             .as_u64()
             .ok_or("invalid_price")?;
+        coordination::capacity(t, cfg, "micros", price)?;
         quota["reserved_micros"] = json!(
             used.checked_add(price)
                 .filter(|v| *v <= max)
                 .ok_or("budget_exceeded")?
         );
+        decision["request_id"] = r["id"].clone();
         t.put("ocr.binding", key, &decision, None)?;
     } else {
         checked(decision["params_digest"] == params, "idempotency_conflict")?;
@@ -410,6 +441,7 @@ pub(super) fn perform(
         portable(effect, &profile, &files, |timeout| {
             c.db.write(|t| {
                 live(t, r)?;
+                admission::recheck(c, r, t.now)?;
                 let auth = t.get("meta", AUTH)?;
                 checked(
                     auth["revision"] == binding["revision_id"] && auth["policy"]["enabled"] == true,

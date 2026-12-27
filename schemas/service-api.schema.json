@@ -94,6 +94,13 @@
         "status": { "$ref": "#/$defs/RequestStatus" },
         "interaction_mode": { "$ref": "#/$defs/InteractionMode" },
         "progress": {},
+        "saga_next": {"oneOf":[{"type":"null"},{"type":"object","required":["op"],"properties":{
+          "op":{"enum":["approve","abort","close_permit","permit","probe","resume","review","inverse","settle"]},
+          "key":{"type":"string"},"digest":{"type":"string"},"revision":{"type":"integer"},"reason":{"type":"string"},
+          "last_evidence":{"oneOf":[{"type":"string"},{"type":"null"}]},"resource":{"oneOf":[{"type":"object"},{"type":"null"}]},
+          "owner":{"type":"string"},"direction":{"enum":["forward","reverse"]},"active_units":{"type":"integer"},
+          "remaining":{"type":"integer"},"pending_units":{"type":"integer"},"attempt":{"type":"integer"},
+          "expires_at":{"type":"integer"},"due":{"oneOf":[{"type":"integer"},{"type":"null"}]}}}]},
         "pending_transactions": { "type": "array", "items": { "$ref": "#/$defs/ServiceTransactionRef" } },
         "branches": {},
         "revision": { "type": "integer", "minimum": 0 },
@@ -111,6 +118,8 @@
     },
     "ServiceEventType": {
       "enum": [
+        "saga.approve", "saga.permit", "saga.dispatched", "saga.observed", "saga.reviewed",
+        "saga.probe", "saga.inverse", "saga.resume", "saga.settle", "saga.close_permit", "saga.review", "saga.abort",
         "request.accepted",
         "request.started",
         "request.progress",

@@ -36,6 +36,8 @@ pub(super) struct Specification {
     result_required: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     idempotency_until: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    binding_digest: Option<String>,
 }
 
 fn attempt_limit() -> u64 {

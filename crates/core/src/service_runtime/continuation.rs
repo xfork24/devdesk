@@ -31,7 +31,14 @@ fn pinned(r: &Value) -> String {
 
 impl ExecutionScope {
     pub fn bind(r: &Value) -> Result<Self> {
-        let request_id = identity(r)?.request_id;
+        // Legacy suspended rows may predate step ordinals. They may renew a
+        // question or finish cancellation. Executing an effect always calls
+        // prepare(), which still requires a valid ordinal.
+        let request_id = r["id"]
+            .as_str()
+            .filter(|id| !id.is_empty())
+            .ok_or_else(invalid)?
+            .to_owned();
         let project_id = r["project_id"]
             .as_str()
             .filter(|s| !s.is_empty())
@@ -131,6 +138,7 @@ pub fn reduce(
     scope.check(row)?;
     require(identity(row)? == plan.identity, "服务步骤已变化")?;
     row["step"] = json!(plan.identity.ordinal + 1);
+    row["continuation"] = decision::checkpoint(r, row, &plan, next, clock)?;
     *r = candidate;
     Ok(result)
 }

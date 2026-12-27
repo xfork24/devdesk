@@ -1,5 +1,8 @@
 //! Portable service continuation. No workspace, credentials or process handles.
+pub mod capability;
 mod continuation;
+pub mod decision;
+pub mod provider;
 pub use continuation::{ExecutionScope, Facts, Next, begin_cancel, clear_wait, reduce};
 use devdesk_domain::{
     InvocationStep, ServiceFileReceipt, ServiceOperation, ServiceStepPlan, ServiceWait, require,
@@ -21,6 +24,10 @@ fn identity(r: &Value) -> Result<InvocationStep> {
 /// Evaluate only the persisted view and the declared action. A wait and its
 /// subsequent check do not consume the handler's computation budget.
 pub fn prepare(r: &Value, effect: &Value) -> Result<ServiceStepPlan> {
+    capability::effect(&r["contract"], effect)?;
+    if !capability::declaration(&r["contract"]).is_null() && !decision::safe_fact(effect) {
+        return Err(err("incompatible_checkpoint", "操作包含临时执行状态"));
+    }
     let identity = identity(r)?;
     let idle = r["idle_steps"].as_u64().unwrap_or(0);
     require(

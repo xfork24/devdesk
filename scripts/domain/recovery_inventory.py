@@ -1,0 +1,119 @@
+"""Verify every pinned object copy and referenced package before signing storage readiness.
+Use PG service configuration for the isolated recovery database connection.
+"""
+
+import argparse
+import hashlib
+import json
+import re
+import runpy
+import subprocess
+import time
+from pathlib import Path
+from urllib.parse import urlsplit
+
+private = runpy.run_path(str(Path(__file__).with_name("catalog.py")))["private"]
+
+
+def inventory(scope, psql):
+    if not re.fullmatch("[0-9a-f]{64}", scope):
+        raise ValueError("invalid scope")
+    sql = f"""SELECT jsonb_build_object('generation',a.generation,'cursor',a.cursor,
+        'objects',(SELECT coalesce(jsonb_object_agg(key,body),'{{}}') FROM runtime_record
+                   WHERE scope=a.scope AND kind='object' AND body->>'state'='pinned'),
+        'packages',(SELECT coalesce(jsonb_agg(DISTINCT body->>'digest'),'[]') FROM runtime_record
+                   WHERE scope=a.scope AND kind='request' AND body->>'digest' IS NOT NULL))
+        FROM runtime_authority a WHERE NOT enabled AND scope='{scope}'"""
+    return json.loads(
+        subprocess.check_output(
+            [*psql, "-XAtq", "-v", "ON_ERROR_STOP=1", "-c", sql], timeout=30
+        )
+    )
+
+
+def download(store, scope, address):
+    url = store["bucket"].rstrip("/")
+    parsed = urlsplit(url)
+    if (
+        parsed.username
+        or not parsed.hostname
+        or parsed.query
+        or parsed.fragment
+        or not (
+            parsed.scheme == "https"
+            or parsed.scheme == "http"
+            and parsed.hostname == "127.0.0.1"
+        )
+    ):
+        raise ValueError("protected object endpoint required")
+    if not all(
+        re.fullmatch(r"[A-Za-z0-9+=/._-]+", store[k]) for k in ("access", "secret")
+    ):
+        raise ValueError("invalid credentials")
+    auth = f'user = "{store["access"]}:{store["secret"]}"\n'
+    return subprocess.check_output(
+        [
+            "curl",
+            "-q",
+            "-fs",
+            "--max-time",
+            "30",
+            "--max-filesize",
+            "67108864",
+            "--config",
+            "-",
+            "--globoff",
+            "--aws-sigv4",
+            "aws:amz:us-east-1:s3",
+            url + "/" + scope + "/" + address,
+        ],
+        input=auth.encode(),
+        timeout=35,
+    )
+
+
+def verify(config, scope, index):
+    if (
+        index["generation"] != config["generation"]
+        or config["protected_until_ms"] <= time.time() * 1000
+    ):
+        raise ValueError("generation or retention")
+    stores = [config]
+    if config.get("mirror"):
+        stores.append(config["mirror"])
+    if len(stores) != config["required_copies"] or len(
+        {s["bucket"].rstrip("/") for s in stores}
+    ) != len(stores):
+        raise ValueError("wrong copy count")
+    for digest, obj in index["objects"].items():
+        if obj["digest"] != digest or not re.fullmatch("[0-9a-f]{64}", obj["physical"]):
+            raise ValueError("invalid generation")
+        for store in stores:
+            data = download(store, scope, obj["physical"])
+            if hashlib.sha256(data).hexdigest() != digest or (
+                "size" in obj and len(data) != obj["size"]
+            ):
+                raise ValueError("object mismatch")
+    packages = set(index["packages"]) | {config["digest"]}
+    for digest in packages:
+        path = config["packages"].get(digest)
+        if not path or hashlib.sha256(Path(path).read_bytes()).hexdigest() != digest:
+            raise ValueError("missing package or digest mismatch")
+    evidence = [
+        scope,
+        index,
+        len(stores),
+        sorted(packages),
+        config["protected_until_ms"],
+    ]
+    return hashlib.sha256(
+        json.dumps(evidence, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("scope")
+    p.add_argument("profile", type=Path)
+    args = p.parse_args()
+    print(verify(private(args.profile), args.scope, inventory(args.scope, ["psql"])))

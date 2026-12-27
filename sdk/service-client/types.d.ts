@@ -55,7 +55,7 @@ export interface ServiceTransactionRef {
 }
 
 /** Result of service.get and each element of service.list_requests items. Signer roles receive input = null and no input files. */
-export interface ServiceSnapshot {
+export type ServiceSnapshot = {
   request_id: Identifier;
   cursor: number;
   files: Array<ServiceFileMeta>;
@@ -66,6 +66,23 @@ export interface ServiceSnapshot {
   status?: RequestStatus;
   interaction_mode?: InteractionMode;
   progress?: unknown;
+  saga_next?: null | {
+    op: "approve" | "abort" | "close_permit" | "permit" | "probe" | "resume" | "review" | "inverse" | "settle";
+    key?: string;
+    digest?: string;
+    revision?: number;
+    reason?: string;
+    last_evidence?: string | null;
+    resource?: Record<string, unknown> | null;
+    owner?: string;
+    direction?: "forward" | "reverse";
+    active_units?: number;
+    remaining?: number;
+    pending_units?: number;
+    attempt?: number;
+    expires_at?: number;
+    due?: number | null;
+  };
   pending_transactions?: Array<ServiceTransactionRef>;
   branches?: unknown;
   revision?: number;
@@ -80,9 +97,9 @@ export interface ServiceSnapshot {
   decisions?: Array<ServiceDecision>;
   pending?: unknown;
   effects?: unknown;
-}
+};
 
-export type ServiceEventType = "request.accepted" | "request.started" | "request.progress" | "request.completed" | "request.failed" | "request.cancelling" | "request.cancelled" | "request.feedback" | "progress" | "message" | "file.available" | "interaction.required" | "interaction.closed" | "interaction.resolved" | "delivery.acknowledged" | "call.accepted" | "call.progress" | "controller.accepted" | "controller.answered" | "controller.delivered" | "controller.failed" | "controller.cancelled";
+export type ServiceEventType = "saga.approve" | "saga.permit" | "saga.dispatched" | "saga.observed" | "saga.reviewed" | "saga.probe" | "saga.inverse" | "saga.resume" | "saga.settle" | "saga.close_permit" | "saga.review" | "saga.abort" | "request.accepted" | "request.started" | "request.progress" | "request.completed" | "request.failed" | "request.cancelling" | "request.cancelled" | "request.feedback" | "progress" | "message" | "file.available" | "interaction.required" | "interaction.closed" | "interaction.resolved" | "delivery.acknowledged" | "call.accepted" | "call.progress" | "controller.accepted" | "controller.answered" | "controller.delivered" | "controller.failed" | "controller.cancelled";
 
 /** One element of GET /service/events. seq is the per-request cursor; the SSE id is the same number. */
 export interface ServiceEvent {

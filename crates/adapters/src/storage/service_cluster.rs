@@ -1,4 +1,11 @@
 //! Short per-conflict-domain transactions. Handlers and object I/O run outside these locks.
+#[path = "service_cluster/coordination.rs"]
+mod coordination;
+#[path = "service_cluster/durability.rs"]
+mod durability;
+#[path = "service_cluster/ledger.rs"]
+mod ledger;
+type Slot = Mutex<Option<Client>>;
 use postgres::{Client, NoTls, Transaction};
 use serde_json::{Value, json};
 use std::sync::Mutex;
@@ -8,18 +15,27 @@ pub struct Store {
     database: String,
     scope: String,
     generation: String,
-    connection: Mutex<Option<Client>>,
+    connection: Slot,
+    probes: [Slot; 2],
+    commands: [Slot; 4],
+    heartbeat: Slot,
+    guard: Option<durability::Guard>,
 }
 pub struct Tx<'a> {
     db: Transaction<'a>,
     scope: &'a str,
     pub now: u64,
+    ledger: Option<ledger::Window>,
 }
 fn error(e: postgres::Error) -> String {
     if let Some(d) = e.as_db_error() {
         eprintln!("runtime SQL {}", d.code().code())
     }
-    "runtime_storage".into()
+    match e.code().map(|c| c.code()) {
+        Some("40001" | "40P01") => "transaction_rolled_back",
+        _ => "runtime_storage",
+    }
+    .into()
 }
 
 impl Store {
@@ -29,7 +45,20 @@ impl Store {
         generation: String,
         initialize: bool,
     ) -> Outcome<Self> {
+        Self::open_guarded(database, scope, generation, initialize, &Value::Null)
+    }
+    pub fn open_guarded(
+        database: String,
+        scope: String,
+        generation: String,
+        initialize: bool,
+        policy: &Value,
+    ) -> Outcome<Self> {
+        let guard = durability::Guard::parse(policy)?;
         let mut c = Client::connect(&database, NoTls).map_err(error)?;
+        if let Some(strict) = &guard {
+            strict.check(&mut c)?;
+        }
         if initialize {
             let mut t = c.transaction().map_err(error)?;
             t.batch_execute("SELECT pg_advisory_xact_lock(46475228)")
@@ -44,44 +73,185 @@ impl Store {
             scope,
             generation,
             connection: Mutex::new(Some(c)),
+            probes: Default::default(),
+            commands: Default::default(),
+            heartbeat: Default::default(),
+            guard,
         };
         store.write(|_| Ok(()))?;
         Ok(store)
     }
 
     pub fn write<T>(&self, action: impl FnOnce(&mut Tx<'_>) -> Outcome<T>) -> Outcome<T> {
-        let mut guard = self.connection.lock().map_err(|_| "connection_poisoned")?;
+        self.transact(&self.connection, None, action)
+    }
+    pub fn renewal<T>(
+        &self,
+        key: &str,
+        action: impl FnOnce(&mut Tx<'_>) -> Outcome<T>,
+    ) -> Outcome<T> {
+        self.transact(
+            &self.heartbeat,
+            Some(ledger::Selection::heartbeat(key)),
+            action,
+        )
+    }
+    pub fn transaction<T>(
+        &self,
+        key: &str,
+        actor: &Value,
+        body: &Value,
+        action: impl FnOnce(&mut Tx<'_>) -> Outcome<T>,
+    ) -> Outcome<T> {
+        if body["op"] == "renew" {
+            return self.renewal(key, action);
+        }
+        let footprint = ledger::Selection::command(key, actor, body);
+        let index = key
+            .bytes()
+            .fold(0usize, |a, b| a.wrapping_mul(33).wrapping_add(b as usize))
+            % self.commands.len();
+        self.transact(&self.commands[index], footprint, action)
+    }
+    fn client<'a>(&self, guard: &'a mut Option<Client>) -> Outcome<&'a mut Client> {
         if guard.as_ref().is_none_or(Client::is_closed) {
-            *guard = Some(Client::connect(&self.database, NoTls).map_err(error)?);
+            let mut cfg = self.database.parse::<postgres::Config>().map_err(error)?;
+            cfg.connect_timeout(std::time::Duration::from_secs(2));
+            *guard = Some(cfg.connect(NoTls).map_err(error)?);
         }
-        let mut db = guard
-            .as_mut()
-            .ok_or("no_connection")?
-            .transaction()
+        guard.as_mut().ok_or("no_connection".into())
+    }
+    /// Separate, bounded admission probes. Long synchronous WAL waits fail
+    /// readiness even if the primary itself still responds to SELECT.
+    pub fn ready(&self) -> Outcome<()> {
+        let mut slot = self
+            .probes
+            .iter()
+            .find_map(|s| s.try_lock().ok())
+            .ok_or("probe_busy")?;
+        let client = self.client(&mut slot)?;
+        client
+            .batch_execute("SET statement_timeout='600ms';SET lock_timeout='150ms'")
             .map_err(error)?;
-        db.batch_execute("SET LOCAL lock_timeout='2s'; SET LOCAL statement_timeout='4s'; SET LOCAL idle_in_transaction_session_timeout='5s'").map_err(error)?;
-        let ok=db.query_opt("SELECT 1 FROM runtime_authority WHERE scope=$1 AND generation=$2 AND enabled FOR UPDATE",&[&self.scope,&self.generation]).map_err(error)?;
-        if ok.is_none() {
-            return Err("authority_closed".into());
+        if let Some(strict) = &self.guard {
+            strict.check(client)?;
         }
-        let now = db
+        let ok: bool = client
             .query_one(
-                "SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint",
-                &[],
+                "SELECT NOT pg_is_in_recovery()
+           AND current_setting('transaction_read_only')='off'
+           AND has_column_privilege('runtime_authority','cursor','UPDATE')
+           AND EXISTS (SELECT 1 FROM runtime_authority WHERE scope=$1 AND generation=$2 AND enabled)
+           AND NOT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname=current_database()
+               AND wait_event='SyncRep' AND query_start<clock_timestamp()-interval '2 seconds')",
+                &[&self.scope, &self.generation],
             )
             .map_err(error)?
-            .get::<_, i64>(0) as u64;
-        let mut tx = Tx {
-            db,
-            scope: &self.scope,
-            now,
+            .get(0);
+        if !ok {
+            return Err("authority_closed".into());
+        }
+        if let Some(strict) = &self.guard {
+            strict.confirm(client)?;
+        }
+        Ok(())
+    }
+    fn transact<T>(
+        &self,
+        slot: &Slot,
+        mut subset: Option<ledger::Selection>,
+        action: impl FnOnce(&mut Tx<'_>) -> Outcome<T>,
+    ) -> Outcome<T> {
+        // A backend can remain inside COMMIT while waiting for synchronous
+        // replication. Never queue unbounded callers behind that connection.
+        let mut guard = if self.guard.is_some() {
+            let start = std::time::Instant::now();
+            loop {
+                match slot.try_lock() {
+                    Ok(g) => break g,
+                    Err(std::sync::TryLockError::Poisoned(_)) => {
+                        return Err("connection_poisoned".into());
+                    }
+                    Err(_) if start.elapsed().as_millis() > 750 => {
+                        return Err("writer_unavailable".into());
+                    }
+                    Err(_) => std::thread::sleep(std::time::Duration::from_millis(5)),
+                }
+            }
+        } else {
+            slot.lock().map_err(|_| "connection_poisoned")?
         };
-        let out = action(&mut tx)?;
-        tx.db.commit().map_err(error)?;
+        let client = self.client(&mut guard)?;
+        let out = {
+            let mut db = client.transaction().map_err(error)?;
+            db.batch_execute("SET LOCAL lock_timeout='2s';SET LOCAL statement_timeout='4s';SET LOCAL idle_in_transaction_session_timeout='5s'").map_err(error)?;
+            if let Some(strict) = &self.guard {
+                strict.check(&mut db)?;
+            }
+            let shared = if subset.is_some() {
+                db.query_opt("SELECT 1 FROM runtime_authority a WHERE scope=$1 AND generation=$2 AND enabled
+              AND to_jsonb(a)->>'ledger_format'='2'
+              AND EXISTS (SELECT 1 FROM pg_index WHERE indexrelid=to_regclass('runtime_writer_key') AND indisvalid AND indisunique)
+              FOR KEY SHARE OF a", &[&self.scope,&self.generation]).map_err(error)?.is_some()
+            } else {
+                false
+            };
+            let format = if shared {
+                if let Some(p) = &mut subset {
+                    p.lock(&mut db, &self.scope)?;
+                }
+                2
+            } else {
+                subset = None;
+                db.query_opt(
+                    "SELECT coalesce((to_jsonb(a)->>'ledger_format')::int,1) FROM runtime_authority a
+                     WHERE scope=$1 AND generation=$2 AND enabled FOR UPDATE",
+                    &[&self.scope, &self.generation],
+                )
+                .map_err(error)?
+                .ok_or("authority_closed")?
+                .get::<_, i32>(0)
+            };
+            if !(1..=2).contains(&format) {
+                return Err("unknown_ledger_format".into());
+            }
+            let now = db
+                .query_one(
+                    "SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint",
+                    &[],
+                )
+                .map_err(error)?
+                .get::<_, i64>(0) as u64;
+            let mut tx = Tx::locked(db, &self.scope, now, format);
+            if let Some(window) = &mut tx.ledger {
+                window.subset = subset;
+            }
+            let out = action(&mut tx)?;
+            tx.db.commit().map_err(|e| {
+                if e.as_db_error().is_none() {
+                    String::from("commit_unknown")
+                } else {
+                    error(e)
+                }
+            })?;
+            out
+        };
+        if let Some(strict) = &self.guard {
+            strict.confirm(client)?;
+        }
         Ok(out)
     }
 }
-impl Tx<'_> {
+impl<'a> Tx<'a> {
+    fn locked(db: Transaction<'a>, scope: &'a str, now: u64, format: i32) -> Self {
+        Self {
+            db,
+            scope,
+            now,
+            ledger: (format == 2).then(ledger::Window::default),
+        }
+    }
+
     /// Discard a rejected handler step before persisting its failure. A
     /// savepoint failure itself aborts the entire enclosing transaction.
     pub fn attempt<T>(
@@ -93,6 +263,9 @@ impl Tx<'_> {
             .map_err(error)?;
         let result = action(self);
         if result.is_err() {
+            if let Some(window) = &mut self.ledger {
+                window.loaded = None;
+            }
             self.db
                 .batch_execute("ROLLBACK TO SAVEPOINT runtime_step")
                 .map_err(error)?;
@@ -104,6 +277,12 @@ impl Tx<'_> {
     }
 
     pub fn get(&mut self, kind: &str, key: &str) -> Outcome<Value> {
+        if kind == "meta"
+            && key == "transactions"
+            && let Some(w) = &mut self.ledger
+        {
+            return w.load(&mut self.db, self.scope);
+        }
         Ok(self
             .db
             .query_opt(
@@ -114,6 +293,12 @@ impl Tx<'_> {
             .map_or(Value::Null, |r| r.get(0)))
     }
     pub fn put(&mut self, kind: &str, key: &str, value: &Value, due: Option<u64>) -> Outcome<()> {
+        if kind == "meta"
+            && key == "transactions"
+            && let Some(w) = &mut self.ledger
+        {
+            return w.save(&mut self.db, self.scope, value);
+        }
         self.db
             .execute(
                 "INSERT INTO runtime_record(scope,kind,key,body,due) VALUES ($1,$2,$3,$4,$5)
