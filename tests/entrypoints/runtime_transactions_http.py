@@ -391,6 +391,8 @@ def races(scene, peer):
     import threading
     from concurrent.futures import ThreadPoolExecutor
 
+    # One clock: either of them may approve the specification that `scene` writes.
+    peer.now = scene.now
     clients = [scene, peer]
 
     def pair(operation):
