@@ -112,10 +112,11 @@ impl Offers<'_> {
         // Whoever placed the order does not decide what becomes of its money.
         if self.r["owner"] != self.principal {
             // The platform takes back one entry after the other. The open question names the one
-            // it cannot, the others may still go back by themselves.
+            // it cannot, the others may still go back by themselves. Without a question the
+            // platform is at work, and nobody has to sign for what it is about to take back.
             let handling = kernel::handling::shown(self.r, false);
             let asked = &handling["operation"]["key"];
-            for item in operations {
+            for item in operations.iter().filter(|_| !handling.is_null()) {
                 if item["reverse"].is_null() && (asked.is_null() || *asked == item["key"]) {
                     found.extend(self.settle(t, item)?);
                 }

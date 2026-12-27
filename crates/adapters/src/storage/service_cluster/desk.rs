@@ -87,8 +87,11 @@ impl Tx<'_> {
             wanted += &format!(" AND body->>'status'=ANY(${})", values.len());
         }
         if by.open {
+            // Two short lists with an index each, however long the history is.
             wanted += &format!(
-                " AND ({OPEN} OR body?'posting_conflict' OR body->>'tx_discrepancy'='true')"
+                " AND key IN (SELECT key FROM runtime_record WHERE scope=$1 AND kind='request' AND {OPEN}
+                  UNION SELECT key FROM runtime_record WHERE scope=$1 AND kind='request'
+                  AND (body?'posting_conflict' OR body->>'tx_discrepancy'='true'))"
             );
         }
         if let Some(since) = &by.since {
