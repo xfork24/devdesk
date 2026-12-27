@@ -747,7 +747,7 @@ impl DomainPackages {
         let contract = &r["contract"];
         let profile = Self::development_profile(r)?;
         capability::authorize(
-            &inventory,
+            inventory,
             &profile["capability_snapshot"],
             devdesk_core::extension_runtime::now(),
         )?;

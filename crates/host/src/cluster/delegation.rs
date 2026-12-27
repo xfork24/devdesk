@@ -96,7 +96,7 @@ pub(super) fn begin(
 }
 fn deliver(peer: &Cluster, t: &mut Tx, job: &Value) -> Outcome<Value> {
     let key = text(job, "key")?;
-    let mut inbox = t.get("delegate_in", &key)?;
+    let mut inbox = t.get("delegate_in", key)?;
     let sig = hash(&(&job["input"], &job["grant"], &job["parent"]));
     if inbox.is_null() {
         inbox = json!({"signature":sig,"stopped":false});

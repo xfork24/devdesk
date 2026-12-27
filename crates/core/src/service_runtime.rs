@@ -2,6 +2,7 @@
 pub mod capability;
 mod continuation;
 pub mod decision;
+pub mod events;
 pub mod provider;
 pub use continuation::{ExecutionScope, Facts, Next, begin_cancel, clear_wait, reduce};
 use devdesk_domain::{

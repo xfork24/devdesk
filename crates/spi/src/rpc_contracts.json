@@ -1,5 +1,5 @@
 {
-  "description": "Reviewed ingress inventory; access describes intended side effects. Production enforcement is introduced in P2. Non-method literals are explicitly accounted for.",
+  "description": "Reviewed ingress inventory; access describes intended side effects. Production enforcement is introduced in P2. Non-method literals are explicitly accounted for. cluster_entries and cluster_http exist only on a cluster Control (--role control).",
   "entries": [
     {
       "method": "agent.channel.configure",
@@ -3588,6 +3588,224 @@
   "workflow_only_handlers": [
     "workflow.delegation.withdraw"
   ],
+  "cluster_entries": [
+    {
+      "method": "service.access.revoke",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "command_id_and_expected_epoch",
+      "sites": [
+        "crates/host/src/cluster/api.rs"
+      ]
+    },
+    {
+      "method": "service.admission",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "command_id_and_expected_revision",
+      "sites": [
+        "crates/host/src/cluster/api.rs"
+      ]
+    },
+    {
+      "method": "service.agent.approve_tool",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "approval_digest_and_round",
+      "sites": [
+        "crates/host/src/cluster/bridge.rs"
+      ]
+    },
+    {
+      "method": "service.agent.checkpoint",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "round_grant",
+      "sites": [
+        "crates/host/src/cluster/agent.rs"
+      ]
+    },
+    {
+      "method": "service.agent.claim",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "waiting_round",
+      "sites": [
+        "crates/host/src/cluster/agent.rs"
+      ]
+    },
+    {
+      "method": "service.agent.deliver",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "round_grant",
+      "sites": [
+        "crates/host/src/cluster/agent.rs"
+      ]
+    },
+    {
+      "method": "service.agent.provision",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "command_id_and_round",
+      "sites": [
+        "crates/host/src/cluster/bridge.rs"
+      ]
+    },
+    {
+      "method": "service.agent.reconcile",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "expired_round_and_evidence",
+      "sites": [
+        "crates/host/src/cluster/agent.rs"
+      ]
+    },
+    {
+      "method": "service.agent.review_rollback",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/cluster/rollback.rs"
+      ]
+    },
+    {
+      "method": "service.agent.review_tool",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/cluster/bridge.rs"
+      ]
+    },
+    {
+      "method": "service.agent.rollback",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "approval_digest",
+      "sites": [
+        "crates/host/src/cluster/rollback.rs"
+      ]
+    },
+    {
+      "method": "service.agent.tool",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "round_grant",
+      "sites": [
+        "crates/host/src/cluster/bridge.rs"
+      ]
+    },
+    {
+      "method": "service.agent.yield",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "round_grant",
+      "sites": [
+        "crates/host/src/cluster/agent.rs"
+      ]
+    },
+    {
+      "method": "service.archive",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/cluster/api.rs"
+      ]
+    },
+    {
+      "method": "service.diagnostics",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/cluster/api.rs"
+      ]
+    },
+    {
+      "method": "service.download",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/cluster/api.rs"
+      ]
+    },
+    {
+      "method": "service.events",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/cluster/api.rs"
+      ]
+    },
+    {
+      "method": "service.health",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/cluster/api.rs"
+      ]
+    },
+    {
+      "method": "service.providers",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/cluster/material.rs"
+      ]
+    },
+    {
+      "method": "service.providers.reconcile",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "charge_evidence",
+      "sites": [
+        "crates/host/src/cluster/material/reconcile.rs"
+      ]
+    },
+    {
+      "method": "service.providers.update",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "expected_revision",
+      "sites": [
+        "crates/host/src/cluster/material.rs"
+      ]
+    },
+    {
+      "method": "service.signal",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "waiting_step_and_source",
+      "sites": [
+        "crates/host/src/cluster/scheduling.rs"
+      ]
+    },
+    {
+      "method": "service.transaction",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "transaction_command_and_lease",
+      "sites": [
+        "crates/host/src/cluster/api.rs"
+      ]
+    },
+    {
+      "method": "service.upload",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "content_digest",
+      "sites": [
+        "crates/host/src/cluster/api.rs"
+      ]
+    }
+  ],
   "non_methods": [
     "acceptance.answers",
     "acceptance.build",
@@ -3599,6 +3817,7 @@
     "acceptance.recognition",
     "acceptance.restart",
     "acceptance.trust",
+    "agent.inventory",
     "agent_context.v1",
     "approval.grant",
     "approval.revoke",
@@ -3607,8 +3826,6 @@
     "authority.json",
     "build.sh",
     "calibration.py",
-    "call.accepted",
-    "call.progress",
     "candidate.zip",
     "catalog.compose",
     "catalog.filter_and_project",
@@ -3624,25 +3841,20 @@
     "catalog.reset_target_checked",
     "change.prepare",
     "change.reconcile",
+    "cluster.html",
     "configuration.changed",
     "configuration.global.write",
     "context.revised",
-    "controller.accepted",
-    "controller.answered",
-    "controller.cancelled",
-    "controller.delivered",
-    "controller.failed",
     "controller.wait.attempt",
     "decision.changed",
     "delegate.entry",
     "delegate.project",
-    "delegation.accepted",
     "delegation.authorized",
     "delegation.entry_published",
     "delegation.v1",
-    "delivery.acknowledged",
     "delivery_assessment.finished",
     "devdesk.assistant.v1",
+    "devdesk.local.transactions.v1",
     "devdesk.material.process.v1",
     "devdesk.material.received.v1",
     "devdesk.ocr.intent.v1",
@@ -3669,8 +3881,8 @@
     "experience.imported",
     "experience.lookup",
     "extension.preflight",
+    "external_fact.v1",
     "extract.py",
-    "file.available",
     "github.repository.prepare",
     "global.sqlite3",
     "grant.json",
@@ -3688,15 +3900,14 @@
     "identity.policy",
     "index.html",
     "inputs.py",
-    "interaction.closed",
     "interaction.completed_work",
     "interaction.issues",
     "interaction.recommendation",
     "interaction.requested_action",
-    "interaction.required",
-    "interaction.resolved",
     "interaction.review_summary",
     "layout.py",
+    "local.inventory",
+    "local_transactions.v1",
     "manifest.json",
     "material.available",
     "material.process.local_render",
@@ -3710,6 +3921,11 @@
     "native.platform.delivery",
     "native.platform.external",
     "native.platform.prepare",
+    "object.gc",
+    "ocr.binding",
+    "ocr.policy",
+    "ocr.proofs",
+    "ocr.quota",
     "ocr_engines.py",
     "office.py",
     "office_documents.py",
@@ -3741,14 +3957,7 @@
     "repository.completed",
     "repository.dispatched",
     "repository.needs_reconciliation",
-    "request.accepted",
-    "request.cancelled",
-    "request.cancelling",
-    "request.completed",
-    "request.failed",
-    "request.feedback",
-    "request.progress",
-    "request.started",
+    "request.waiting",
     "requirements.txt",
     "resource.changed",
     "retest.json",
@@ -3781,6 +3990,7 @@
     "runtime.observation.page.reconciliation",
     "runtime.observation.page.running",
     "runtime.observation.visit",
+    "runtime.plan",
     "runtime.platform_reply",
     "runtime.platform_tools",
     "runtime.rust_driver",
@@ -3793,6 +4003,10 @@
     "runtime.workflow.reconciliation.retry",
     "runtime.workflow.rule_hint",
     "runtime.workflow.status",
+    "saga.observer",
+    "saga.resource",
+    "saga.reverse",
+    "saga.worker",
     "scheduler.cache_hit",
     "scheduler.driver_page",
     "scheduler.maintenance",
@@ -3815,8 +4029,10 @@
     "service.modes",
     "service.output_schema",
     "service.title",
+    "service_operation.v1",
     "signing.key",
     "spec.lint.workflow_step",
+    "storage.retry",
     "stream.ready",
     "stream.reset",
     "template.reset.active",
@@ -4107,6 +4323,86 @@
       "path": "/v1/requests/{request}/interactions/{interaction}/respond",
       "access": "mutation",
       "precondition": "service_grant"
+    }
+  ],
+  "cluster_http": [
+    {
+      "method": "GET",
+      "path": "/health",
+      "access": "read",
+      "precondition": "none"
+    },
+    {
+      "method": "GET",
+      "path": "/live",
+      "access": "read",
+      "precondition": "none"
+    },
+    {
+      "method": "GET",
+      "path": "/catalog",
+      "access": "read",
+      "precondition": "none"
+    },
+    {
+      "method": "GET",
+      "path": "/cluster.html",
+      "access": "read",
+      "precondition": "none"
+    },
+    {
+      "method": "GET",
+      "path": "/assets/{file}",
+      "access": "read",
+      "precondition": "none"
+    },
+    {
+      "method": "GET",
+      "path": "/transactions/openapi.json",
+      "access": "read",
+      "precondition": "none"
+    },
+    {
+      "method": "POST",
+      "path": "/rpc",
+      "access": "mutation",
+      "precondition": "service_token"
+    },
+    {
+      "method": "POST",
+      "path": "/release",
+      "access": "mutation",
+      "precondition": "service_token"
+    },
+    {
+      "method": "POST",
+      "path": "/transactions/{request}",
+      "access": "mutation",
+      "precondition": "service_token"
+    },
+    {
+      "method": "POST",
+      "path": "/service/chunk",
+      "access": "mutation",
+      "precondition": "service_token"
+    },
+    {
+      "method": "GET",
+      "path": "/service/file",
+      "access": "read",
+      "precondition": "service_token"
+    },
+    {
+      "method": "GET",
+      "path": "/service/events",
+      "access": "read",
+      "precondition": "service_token"
+    },
+    {
+      "method": "GET",
+      "path": "/service/feed",
+      "access": "read",
+      "precondition": "service_token"
     }
   ]
 }

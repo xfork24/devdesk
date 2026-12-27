@@ -389,18 +389,24 @@ mod tests {
     }
 
     #[test]
-    fn the_published_event_types_match_what_the_ledger_may_record() {
+    fn the_published_event_types_match_what_the_ledgers_may_record() {
+        use devdesk_core::service_runtime::events;
         let schema = schema();
-        let mut published: Vec<&str> = schema["$defs"]["ServiceEventType"]["enum"]
-            .as_array()
-            .expect("event type enum")
-            .iter()
-            .filter_map(Value::as_str)
-            .collect();
-        let mut recorded = store::EVENT_TYPES.to_vec();
-        published.sort_unstable();
-        recorded.sort_unstable();
-        assert_eq!(published, recorded);
+        for (name, recorded) in [
+            ("ServiceEventType", events::PUBLIC),
+            ("ServiceTimelineEventType", events::TIMELINE),
+        ] {
+            let mut published: Vec<&str> = schema["$defs"][name]["enum"]
+                .as_array()
+                .expect("event type enum")
+                .iter()
+                .filter_map(Value::as_str)
+                .collect();
+            let mut recorded = recorded.to_vec();
+            published.sort_unstable();
+            recorded.sort_unstable();
+            assert_eq!(published, recorded, "{name}");
+        }
     }
 
     #[test]

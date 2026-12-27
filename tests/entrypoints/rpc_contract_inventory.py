@@ -112,8 +112,26 @@ def main():
     overlap = set(core_entries) & set(eng_entries)
     assert not overlap, f"overlapping kernel and engineering contracts: {sorted(overlap)}"
 
-    entries = {**core_entries, **eng_entries}
-    ignored = set(inventory["non_methods"]) | set(eng_inventory.get("non_methods", []))
+    # Served by `--role control` only. The development Host authorizes from `entries`.
+    cluster = {entry["method"]: entry for entry in inventory["cluster_entries"]}
+    assert len(cluster) == len(inventory["cluster_entries"]), "duplicate cluster ingress contract"
+    overlap = cluster.keys() & (core_entries.keys() | eng_entries.keys())
+    assert not overlap, f"cluster contracts repeat Host contracts: {sorted(overlap)}"
+    cluster_source = "\n".join(
+        production.text(path) for path in path_sets["host"]
+        if (ROOT / "crates/host/src/cluster") in path.parents
+    )
+    for method, entry in cluster.items():
+        assert f'"{method}"' in cluster_source, f"cluster contract without a dispatcher: {method}"
+
+    entries = {**core_entries, **eng_entries, **cluster}
+    # Event names are published by the service API schema and are never dispatched.
+    schema = json.loads((ROOT / "schemas/service-api.schema.json").read_text())["$defs"]
+    events = {name for key in ("ServiceEventType", "ServiceTimelineEventType")
+              for name in schema[key]["enum"]}
+    repeated = events & set(inventory["non_methods"])
+    assert not repeated, f"events listed again as non-methods: {sorted(repeated)}"
+    ignored = set(inventory["non_methods"]) | set(eng_inventory.get("non_methods", [])) | events
     workflow_handlers = set(inventory.get("workflow_only_handlers", []))
     platform = production.text(ROOT / "crates/core/src/platform/platform_facts.rs")
     host_handlers = production.text(ROOT / "crates/host/src/domains/mod.rs")
@@ -134,10 +152,13 @@ def main():
         if entry["access"] in {"mutation", "platform_mutation"}:
             assert entry["precondition"] not in {"", "none", "rejected"}, method
     routes = http_routes(production.text(ROOT / "crates/host/src/main.rs"), inventory["http"])
-    for entry in inventory["http"]:
+    http_routes("\n".join(
+        production.text(ROOT / "crates/host/src/cluster" / name) for name in ("api.rs", "transport.rs")
+    ), inventory["cluster_http"])
+    for entry in inventory["http"] + inventory["cluster_http"]:
         if entry["access"] in {"lifecycle", "callback"}:
             assert entry["precondition"] not in {"", "none"}, entry["path"]
-    print(f"PASS RPC inventory: {len(core_entries)} kernel + {len(eng_entries)} engineering contracts, {len(routes)} HTTP routes, {len(ignored)} non-method literals")
+    print(f"PASS RPC inventory: {len(core_entries)} kernel + {len(eng_entries)} engineering + {len(cluster)} cluster contracts, {len(routes)} HTTP routes, {len(ignored)} non-method literals")
 
 
 if __name__ == "__main__":

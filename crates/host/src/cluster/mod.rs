@@ -7,6 +7,8 @@ mod api;
 mod binding;
 mod coordination;
 mod delegation;
+#[cfg(test)]
+mod event_tests;
 use binding::transaction_effect;
 mod bridge;
 mod material;
@@ -342,6 +344,10 @@ impl Cluster {
                         .clamp(100, 2592000000)
             );
         }
+        debug_assert!(
+            kernel::events::TIMELINE.contains(&kind),
+            "unregistered cluster event type: {kind}"
+        );
         saga::schedule(t, r)?;
         let event = t.event(r, kind)?;
         webhook::enqueue(t, r, &event)?;

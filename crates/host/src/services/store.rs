@@ -12,32 +12,7 @@ pub(super) struct Ledger(Connection);
 /// A write transaction longer than this is worth a line in the log.
 const SLOW_WRITE: std::time::Duration = std::time::Duration::from_secs(1);
 
-/// Every event type the ledger may record. External platforms receive these names, so a
-/// new one must be added here, to `schemas/service-api.schema.json` and to the API doc.
-pub(super) const EVENT_TYPES: &[&str] = &[
-    "request.accepted",
-    "request.started",
-    "request.progress",
-    "request.completed",
-    "request.failed",
-    "request.cancelling",
-    "request.cancelled",
-    "request.feedback",
-    "progress",
-    "message",
-    "file.available",
-    "interaction.required",
-    "interaction.closed",
-    "interaction.resolved",
-    "delivery.acknowledged",
-    "call.accepted",
-    "call.progress",
-    "controller.accepted",
-    "controller.answered",
-    "controller.delivered",
-    "controller.failed",
-    "controller.cancelled",
-];
+pub(super) use devdesk_core::service_runtime::events::PUBLIC as EVENT_TYPES;
 
 /// How long one lock request may wait before it fails as `storage_busy`.
 const BUSY_LIMIT: Duration = Duration::from_secs(5);

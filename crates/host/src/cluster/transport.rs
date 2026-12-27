@@ -239,27 +239,10 @@ async fn file(State(c): State<Arc<Cluster>>, h: HeaderMap, Query(q): Query<Args>
 // The published SDK has a closed event vocabulary. Private steps, node ids,
 // checkpoints and the global cursor stay on the administrative API.
 pub(in crate::cluster) fn exposed(event: &Value) -> Value {
-    let kind = match event["status"].as_str() {
-        Some("completed") => "request.completed",
-        Some("failed") => "request.failed",
-        Some("cancelled") => "request.cancelled",
-        Some("cancelling") => "request.cancelling",
-        _ => event["type"]
-            .as_str()
-            .filter(|kind| {
-                matches!(
-                    *kind,
-                    "request.accepted"
-                        | "request.started"
-                        | "interaction.required"
-                        | "interaction.resolved"
-                        | "file.available"
-                        | "call.accepted"
-                        | "call.progress"
-                )
-            })
-            .unwrap_or("request.progress"),
-    };
+    let kind = devdesk_core::service_runtime::events::exposed(
+        event["status"].as_str(),
+        event["type"].as_str(),
+    );
     json!({"request_id":event["request_id"],"seq":event["seq"],"type":kind,"status":event["status"],
         "time_ms":event["time_ms"],"revision":event["revision"],"detail":{"code":event["code"]}})
 }
