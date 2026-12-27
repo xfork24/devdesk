@@ -1,7 +1,8 @@
 // The template passes its own conformance tool, and targets that are wrong in one way do not.
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { once } from "node:events";
 import { createServer } from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -208,6 +209,52 @@ describe("target adapter kit", { concurrency: 6 }, () => {
     await new Promise((resolve) => setTimeout(resolve, first.report.window.due - Date.now() + 100));
     const late = await examine(home, "--resume", "first.json");
     assert.equal(late.code, 0, late.out);
+  });
+
+  test("stop and restart end nothing but this target, whatever data/target.pid says", async (t) => {
+    const home = await target("foreign");
+    const record = path.join(home, "data/target.pid");
+    const { port } = readJson(path.join(home, "target.config.json")).listen;
+    const run = (command) => node(["target.mjs", command], { cwd: home });
+    const foreign = async (code) => {
+      const child = spawn(process.execPath, ["-e", code]);
+      t.after(() => child.kill("SIGKILL"));
+      await once(child.stdout, "data");
+      return child;
+    };
+    const survives = async (child, command) => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      assert.equal(child.signalCode, null, `${command} killed a process that is not this target`);
+    };
+
+    // The target has crashed, and its number belongs to another program by now.
+    const { pid, ...rest } = readJson(record);
+    process.kill(pid, "SIGKILL");
+    const bystander = await foreign('console.log("up"); setInterval(() => {}, 1e6)');
+    for (const command of ["stop", "restart"]) {
+      writeFileSync(record, JSON.stringify({ ...rest, pid: bystander.pid }));
+      const done = await run(command);
+      await survives(bystander, command);
+      assert.equal(done.code, 0, done.out);
+      assert.match(done.out, /没有结束任何进程/);
+    }
+
+    // The target runs, and is ended although the number beside its secret is wrong.
+    writeFileSync(record, JSON.stringify({ ...readJson(record), pid: bystander.pid }));
+    assert.equal((await run("stop")).code, 0);
+    await survives(bystander, "stop");
+    assert.ok(!existsSync(record));
+
+    // The other program has the port as well. Nothing proves what it is.
+    const listen = `require("net").createServer((s) => s.on("error", () => {}).on("data", () => s.end("no")))`;
+    const squatter = await foreign(`${listen}.listen(${port}, "127.0.0.1", () => console.log("up"))`);
+    for (const command of ["stop", "restart"]) {
+      writeFileSync(record, JSON.stringify({ ...rest, pid: squatter.pid }));
+      const done = await run(command);
+      await survives(squatter, command);
+      assert.equal(done.code, 1, done.out);
+      assert.match(done.out, /没有结束任何进程/);
+    }
   });
 
   test("init writes no key, keeps what is there, and is missing from a build-only SDK", async () => {

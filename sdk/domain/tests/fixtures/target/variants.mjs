@@ -86,7 +86,7 @@ export const VARIANTS = {
   signs_with_an_unknown_key: {
     caught: "receipts",
     edits: [
-      ["protocol/server.mjs", 'import { createHash, randomUUID, timingSafeEqual } from "node:crypto";', 'import { createHash, generateKeyPairSync, randomUUID, timingSafeEqual } from "node:crypto";'],
+      ["protocol/server.mjs", 'import { randomUUID } from "node:crypto";', 'import { generateKeyPairSync, randomUUID } from "node:crypto";'],
       ["protocol/server.mjs", "      signer(),\n", '      call.op === "query" ? generateKeyPairSync("ed25519").privateKey : signer(),\n'],
     ],
   },

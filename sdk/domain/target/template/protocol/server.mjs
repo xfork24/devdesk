@@ -1,7 +1,8 @@
 // The HTTPS entrance. A call without a known credential or in another shape is answered with a
 // plain status and never with a signed statement, so nobody can take it for a business outcome.
-import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:https";
+import { same } from "./instance.mjs";
 import { Conflict } from "./journal.mjs";
 import { signed } from "./statement.mjs";
 
@@ -14,11 +15,6 @@ class Declined extends Error {
     Object.assign(this, { status, problems });
   }
 }
-
-const same = (left, right) => {
-  const hash = (text) => createHash("sha256").update(text).digest();
-  return timingSafeEqual(hash(left), hash(right));
-};
 
 async function bodyOf(request) {
   const chunks = [];
@@ -40,8 +36,11 @@ async function bodyOf(request) {
   }
 }
 
-/** `credentials()` and `signer()` are read for every call, so both can be changed while it runs. */
-export function serve({ target, path, tls, check, desk, credentials, signer, log = console.log }) {
+/**
+ * `credentials()` and `signer()` are read for every call, so both can be changed while it runs.
+ * `stopping(request)`: the operator of this machine ends this process, as a crash would.
+ */
+export function serve({ target, path, tls, check, desk, credentials, signer, stopping, log = console.log }) {
   async function answer(request) {
     if (request.url !== path) throw new Declined(404, "没有这个地址");
     const [, token = ""] = /^Bearer (\S+)$/.exec(request.headers.authorization ?? "") ?? [];
@@ -63,6 +62,7 @@ export function serve({ target, path, tls, check, desk, credentials, signer, log
   }
 
   return createServer(tls, async (request, response) => {
+    if (stopping(request)) return process.kill(process.pid, "SIGKILL");
     const send = (status, value) =>
       response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
     try {

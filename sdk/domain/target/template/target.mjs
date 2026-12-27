@@ -3,18 +3,18 @@
 //
 //   node target.mjs setup          keys, credential, test certificate and data/route.json
 //   node target.mjs start          serve in the foreground
-//   node target.mjs restart        kill the running one, as a crash would, and start in the background
+//   node target.mjs restart        end the running one, as a crash would, and start in the background
 //   node target.mjs stop           stop the one in the background
 //   node target.mjs renew [--rotate | --compromised]   issue data/route.json again, with a new key
 //   node target.mjs adopt-key      sign receipts with the new key, once every deployment knows it
 //   node target.mjs ledger         every entry of the business as JSON
 import { spawn } from "node:child_process";
-import { closeSync, existsSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { connect } from "node:net";
+import { closeSync, existsSync, openSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as business from "./business/index.mjs";
 import { Desk } from "./protocol/desk.mjs";
+import { claim, reachable, stop } from "./protocol/instance.mjs";
 import { Keys } from "./protocol/keys.mjs";
 import { checker } from "./protocol/schema.mjs";
 import { serve } from "./protocol/server.mjs";
@@ -27,7 +27,7 @@ const inside = (path) => resolve(home, path);
 config.tls = { key: inside(config.tls.key), cert: inside(config.tls.cert) };
 const keys = new Keys(data);
 const check = checker(read("protocol/target-protocol.schema.json"));
-const pidFile = join(data, "target.pid");
+const record = join(data, "target.pid");
 
 function issue() {
   const route = keys.issue(config);
@@ -56,6 +56,7 @@ function start() {
   if (!existsSync(join(data, "route.json"))) throw new Error("请先运行 node target.mjs setup");
   const { host, port } = config.listen;
   const tls = { key: readFileSync(config.tls.key), cert: readFileSync(config.tls.cert) };
+  let stopping = () => false;
   const server = serve({
     target: config.target,
     path: new URL(config.url).pathname,
@@ -64,42 +65,25 @@ function start() {
     desk: desk(),
     credentials: keys.credentials,
     signer: keys.signer,
+    stopping: (request) => stopping(request),
   });
   server.listen(port, host, () => {
-    writeFileSync(pidFile, String(process.pid));
+    stopping = claim(record, config.listen);
     console.log(`目标 ${config.target}（${config.environment}）已在 ${config.url} 提供服务`);
   });
 }
 
-const reachable = () =>
-  new Promise((done) => {
-    const socket = connect(config.listen.port, config.listen.host);
-    socket.once("connect", () => (socket.destroy(), done(true))).once("error", () => done(false));
-  });
-
-async function until(wanted) {
-  while ((await reachable()) !== wanted) await new Promise((next) => setTimeout(next, 50));
-}
-
-async function stop() {
-  if (!existsSync(pidFile)) return;
-  try {
-    process.kill(Number(readFileSync(pidFile, "utf8")), "SIGKILL");
-    await until(false);
-  } catch (error) {
-    if (error.code !== "ESRCH") throw error;
-  }
-  rmSync(pidFile);
-}
-
 async function restart() {
-  await stop();
-  if (await reachable()) throw new Error(`端口 ${config.listen.port} 已被其他进程占用`);
+  await stop(record);
+  if (await reachable(config.listen)) throw new Error(`端口 ${config.listen.port} 已被其他进程占用`);
   const log = openSync(join(data, "target.log"), "a", 0o600);
   const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "start"], { cwd: home, detached: true, stdio: ["ignore", log, log] });
   closeSync(log);
   const ended = new Promise((_, fail) => child.once("exit", () => fail(new Error(`启动失败，见 ${join(data, "target.log")}`))));
-  await Promise.race([until(true), ended]);
+  const listening = async () => {
+    while (!(existsSync(record) && (await reachable(config.listen)))) await new Promise((next) => setTimeout(next, 50));
+  };
+  await Promise.race([listening(), ended]);
   child.unref();
   child.removeAllListeners();
   console.log(`目标 ${config.target} 已在后台运行，日志在 ${join(data, "target.log")}`);
@@ -114,7 +98,7 @@ const commands = {
   },
   start,
   restart,
-  stop,
+  stop: () => stop(record),
   renew() {
     const compromised = options.includes("--compromised");
     if (compromised || options.includes("--rotate")) keys.rotate({ compromised });

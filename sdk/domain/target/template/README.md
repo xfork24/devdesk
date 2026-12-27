@@ -50,11 +50,13 @@
 |---|---|
 | `node target.mjs setup` | 生成缺少的密钥、凭据和测试证书，签发 `data/route.json`。已有的不覆盖 |
 | `node target.mjs start` | 前台运行 |
-| `node target.mjs restart` | 用 SIGKILL 结束后台进程，再从后台启动 |
-| `node target.mjs stop` | 结束后台进程 |
+| `node target.mjs restart` | 像崩溃一样立即结束正在运行的目标，再从后台启动 |
+| `node target.mjs stop` | 结束正在运行的目标 |
 | `node target.mjs renew` | 按当前配置续发证书。加 `--rotate` 更换签名密钥，加 `--compromised` 更换密钥并作废旧密钥签过的回执 |
 | `node target.mjs adopt-key` | 改用新密钥签署回执 |
 | `node target.mjs ledger` | 输出业务账目，供一致性测试核对 |
+
+`stop` 和 `restart` 只结束能证明是本目标的进程：它们向记录中的端口出示 `data/target.pid` 里的随机密钥，由目标核对后自己退出，并且只接受来自本机的请求。端口上的程序无法证明时，命令报错，不结束任何进程。目标没有响应时也是这样，这时请自行核对并结束它。
 
 更换密钥时先 `renew --rotate`，把新的 `route.json` 交给每个部署，全部生效后再 `adopt-key`。在此之前回执仍由旧密钥签署，新旧部署都认可。
 

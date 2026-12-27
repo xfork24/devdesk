@@ -39,7 +39,7 @@ node target.mjs setup
 node target.mjs restart
 ```
 
-`setup` 在 `data/` 中生成签名密钥、调用凭据、本机测试用的 CA 和服务器证书，并签发 `data/route.json`。`restart` 从后台启动，日志在 `data/target.log`。模板自带一套示例业务，此时已经可以调用。每条命令开头的 `ExperimentalWarning: SQLite` 是 Node 24 的提示，可以忽略。
+`setup` 在 `data/` 中生成签名密钥、调用凭据、本机测试用的 CA 和服务器证书，并签发 `data/route.json`。`restart` 从后台启动，日志在 `data/target.log`。再次运行时，它先结束正在运行的目标，不会影响其他程序；端口被其他程序占用时报错。模板自带一套示例业务，此时已经可以调用。每条命令开头的 `ExperimentalWarning: SQLite` 是 Node 24 的提示，可以忽略。
 
 端口 8443 被占用时，同时修改 `target.config.json` 中的 `url` 和 `listen.port`，再运行一次 `setup`。
 
