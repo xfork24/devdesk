@@ -289,12 +289,21 @@ async fn events(State(c): State<Arc<Cluster>>, h: HeaderMap, Query(q): Query<Arg
         Ok(v) => v,
         Err(e) => return respond(Err(e)).into_response(),
     };
+    let reader = Arc::new(background::Reader::new(&c));
     crate::services::request_stream(batch, cursor, permit, move |position| {
-        let (c, h, q) = (c.clone(), h.clone(), q.clone());
+        let (c, h, q, reader) = (c.clone(), h.clone(), q.clone(), reader.clone());
         tokio::task::spawn_blocking(move || {
             // The client resumes from its position on another Control.
             checked(!lease::leaving(), "stopping").map_err(coded)?;
-            page(&c, &h, &q, position).map_err(|e| devdesk_domain::err(&e, "无法继续读取事件"))
+            if !reader.rang() {
+                return Ok(vec![]);
+            }
+            let found = page(&c, &h, &q, position)
+                .map_err(|e| devdesk_domain::err(&e, "无法继续读取事件"))?;
+            if !found.is_empty() {
+                reader.more();
+            }
+            Ok(found)
         })
     })
 }
@@ -309,7 +318,13 @@ async fn feed(State(c): State<Arc<Cluster>>, h: HeaderMap, Query(q): Query<Args>
     }
     let until = tokio::time::Instant::now() + Duration::from_secs(q.wait);
     let q = Arc::new(q);
+    let reader = background::Reader::new(&c);
     loop {
+        let last = tokio::time::Instant::now() >= until || lease::leaving();
+        if !last && !reader.rang() {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            continue;
+        }
         let (shared, headers, args) = (c.clone(), h.clone(), q.clone());
         let result = tokio::task::spawn_blocking(move || {
             let a = args.actor(&shared, &headers)?;
@@ -324,10 +339,10 @@ async fn feed(State(c): State<Arc<Cluster>>, h: HeaderMap, Query(q): Query<Args>
         .unwrap_or_else(|_| Err("request_failed".into()));
         match result{
             Err(e)=>return respond(Err(e)).into_response(),
-            Ok((next,item)) if next!=q.cursor || tokio::time::Instant::now()>=until || lease::leaving()=>{
+            Ok((next,item)) if next!=q.cursor || last=>{
                 return ([(header::CACHE_CONTROL,"private, no-store")],Json(json!({"items":item.as_ref().map(exposed).into_iter().collect::<Vec<_>>(),"next_cursor":next}))).into_response()
             }
-            _=>tokio::time::sleep(Duration::from_millis(250)).await,
+            _=>(),
         }
     }
 }

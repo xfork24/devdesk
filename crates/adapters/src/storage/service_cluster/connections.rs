@@ -37,6 +37,11 @@ impl Connections {
     pub fn resize(&mut self, limit: usize) {
         self.limit = limit.max(1);
     }
+    /// Closes those that nobody uses. The next transaction opens one again.
+    pub fn close_idle(&self) {
+        let idle = std::mem::take(&mut self.state().idle);
+        drop(idle);
+    }
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|p| p.into_inner())
     }

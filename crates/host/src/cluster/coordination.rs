@@ -208,12 +208,27 @@ pub(super) fn take(
     let w = c.cfg["locality_ms"].as_u64().unwrap_or(0).min(2000);
     let host = c.cfg["host_id"].as_str().unwrap_or(&c.node);
     let (r, missing) = t.claimable(prepared, &c.node, host, w as i64)?;
-    if w == 0 {
-        return Ok((r, missing));
+    if w > 0 && r.is_some() {
+        t.put("idle", &c.node, &json!({"host":host,"until":0}), None)?;
     }
-    let until = if r.is_some() { 0 } else { t.now + 350 };
-    t.put("idle", &c.node, &json!({"host":host,"until":until}), None)?;
     Ok((r, missing))
+}
+/// How long the word of a node that it waits for work counts. If the node dies meanwhile, its
+/// requests go to others after `locality_ms`.
+pub(super) const WAITS: Duration = Duration::from_secs(60);
+pub(super) fn waits(c: &Cluster, waits: bool) -> Outcome<()> {
+    if c.cfg["locality_ms"].as_u64().unwrap_or(0) == 0 {
+        return Ok(());
+    }
+    let host = c.cfg["host_id"].as_str().unwrap_or(&c.node);
+    c.db.shared(|t| {
+        let until = if waits {
+            t.now + WAITS.as_millis() as u64
+        } else {
+            0
+        };
+        t.put("idle", &c.node, &json!({"host":host,"until":until}), None)
+    })
 }
 /// Whether the declared groups allow one more running request.
 pub(super) fn admits(c: &Cluster, t: &mut Tx) -> Outcome<bool> {

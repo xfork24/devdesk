@@ -181,7 +181,9 @@ impl Tx<'_> {
         let mut inner = target.enter(self.db.nested().map_err(error)?, Mode::Shared)?;
         inner.held.strict = true;
         let out = run(&mut inner)?;
+        let told = std::mem::take(&mut inner.told);
         inner.commit()?;
+        self.told.extend(told);
         Ok(out)
     }
 }

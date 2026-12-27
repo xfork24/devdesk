@@ -257,13 +257,12 @@ pub(super) fn start(c: Arc<Cluster>) {
         return;
     }
     std::thread::spawn(move || {
-        while !lease::leaving() {
-            match poll(&c) {
-                Ok(true) => continue,
-                Err(e) => eprintln!("delegation: {e}"),
-                _ => (),
-            }
-            std::thread::sleep(Duration::from_millis(150))
-        }
+        background::serve(
+            &c,
+            "delegation",
+            &["delegation"],
+            Duration::from_millis(150),
+            || poll(&c),
+        );
     });
 }

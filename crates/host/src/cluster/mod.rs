@@ -6,6 +6,7 @@ mod agent;
 mod agent_provider;
 mod api;
 mod archive;
+mod background;
 mod binding;
 mod coordination;
 mod delegation;
@@ -229,6 +230,7 @@ impl Cluster {
                 checked(v == identity, "scope_mismatch")
             }
         })?;
+        db.started();
         let objects = Objects::new(
             text(&cfg, "bucket")?,
             text(&cfg, "access")?,
@@ -503,43 +505,4 @@ pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
     };
     devdesk_adapters::domain_packages::worker::shutdown_pool();
     result
-}
-
-fn start_background(c: Arc<Cluster>) -> Outcome<()> {
-    if c.cfg["recovery_only"] == true {
-        return Ok(());
-    }
-    webhook::start(c.clone())?;
-    delegation::start(c.clone());
-    let gc = c.clone();
-    std::thread::spawn(move || {
-        while !lease::leaving() {
-            if let Err(e) = gc.collect() {
-                eprintln!("object gc: {e}")
-            }
-            std::thread::sleep(Duration::from_secs(5));
-        }
-    });
-    let a = c.clone();
-    std::thread::spawn(move || {
-        while !lease::leaving() {
-            if let Err(e) = archive::poll(&a) {
-                eprintln!("archive: {e}")
-            }
-            std::thread::sleep(Duration::from_millis(300));
-        }
-    });
-
-    if c.cfg["managed_release"] == true {
-        let refresh = c.clone();
-        std::thread::spawn(move || {
-            loop {
-                if let Err(e) = refresh.warm() {
-                    eprintln!("refresh: {e}")
-                }
-                std::thread::sleep(Duration::from_secs(3));
-            }
-        });
-    }
-    Ok(())
 }

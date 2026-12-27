@@ -18,6 +18,7 @@ static LEAVING: OnceLock<Instant> = OnceLock::new();
 
 pub(super) fn leave() {
     let _ = LEAVING.set(Instant::now());
+    background::wake();
 }
 pub(super) fn leaving() -> bool {
     LEAVING.get().is_some()

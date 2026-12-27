@@ -8,7 +8,7 @@
 
 | 依赖 | 要求 |
 |---|---|
-| PostgreSQL | 一个可写端点。已验证版本为 17。客户端使用 `NoTls`，跨机连接须走受保护的隧道或代理 |
+| PostgreSQL | 一个可写端点。已验证版本为 17。客户端使用 `NoTls`，跨机连接须走受保护的隧道或代理。`LISTEN/NOTIFY` 和预备语句需要会话级连接，连接池代理不能用事务模式 |
 | 对象存储 | S3 兼容，区域固定为 `us-east-1`。HTTP 端点只允许 `127.0.0.1`，其余须用 HTTPS |
 | Docker | Runtime 执行 ESM 处理器时需要。处理器在固定摘要的 Node 镜像中运行，Host 不会自动拉取，要[提前准备](#启动) |
 | 领域 SDK 与 Python | 使用材料处理时，用 `DEVDESK_SDK` 指向 `sdk/domain`，用 `DEVDESK_PYTHON` 指定装好依赖的解释器 |
@@ -54,7 +54,7 @@
 | `stop_drain_ms`、`stop_grace_ms` | 停机时限，默认 5000 和 30000。Control 先报告未就绪并等待前者，再用后者处理完已有请求。Runtime 用后者等待当前步骤 |
 | `stall_ms`、`agent_stall_ms`、`approval_warning_ms` | 步骤停滞、Agent 等待和审批等待的告警门槛 |
 | `limits` | 按 `tenant`、`project`、`service` 设置 `queue`、`running`、`micros`、`bytes` 上限 |
-| `connections` | 每个存储作用域同时使用的业务事务连接数，默认 8，用到时才打开。续租、健康探测和独占作用域的写入另有连接。各进程的总数不要超过数据库的 `max_connections` |
+| `connections` | 每个存储作用域同时使用的业务事务连接数，默认 8，用到时才打开。续租、健康探测和独占作用域的写入另有连接，每个进程对每个数据库还有两个连接：一个收通知，一个发通知并检查待办。各进程的总数不要超过数据库的 `max_connections` |
 
 Runtime 主配置的 `parallel_requests` 是一个进程同时执行的请求数，默认 1，由 `runtime_pool` 中的全部服务共用。包声明了 `limits.concurrency` 的服务，在一个进程内不超过该数。
 

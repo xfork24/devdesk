@@ -106,14 +106,13 @@ pub(super) fn start(c: Arc<Cluster>) -> Outcome<()> {
     checked(text(target, "secret")?.len() >= 32, "invalid_webhook")?;
     let client = outbound_http::Client::strict().map_err(|e| e.code)?;
     std::thread::spawn(move || {
-        while !lease::leaving() {
-            match advance(&c, &client) {
-                Ok(true) => continue,
-                Ok(false) => (),
-                Err(code) => eprintln!("webhook: {code}"),
-            }
-            std::thread::sleep(Duration::from_millis(500))
-        }
+        background::serve(
+            &c,
+            "webhook",
+            &["webhook"],
+            Duration::from_millis(500),
+            || advance(&c, &client),
+        );
     });
     Ok(())
 }

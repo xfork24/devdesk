@@ -1,5 +1,7 @@
 //! Short transactions in one scope. Handlers and object I/O run outside of them. What each one
 //! locks is written down in `service_cluster/locks.rs`.
+#[path = "service_cluster/bells.rs"]
+mod bells;
 #[path = "service_cluster/connections.rs"]
 mod connections;
 #[path = "service_cluster/coordination.rs"]
@@ -14,12 +16,14 @@ mod link;
 mod locks;
 #[path = "service_cluster/versions.rs"]
 mod versions;
+pub use bells::{Rest, SCAN, Watch, stir};
 use connections::Connections;
 use link::Link;
 use locks::{Held, Mode, TOO_NARROW};
 use postgres::{Client, NoTls};
 use serde_json::{Value, json};
 use std::{
+    collections::BTreeSet,
     sync::atomic::{AtomicBool, Ordering::Relaxed},
     time::Duration,
 };
@@ -53,6 +57,8 @@ pub struct Tx<'a> {
     held: Held,
     /// Written and numbered by the last statement before the commit.
     events: Vec<Value>,
+    /// Who has to learn about this transaction once it is committed.
+    told: BTreeSet<String>,
 }
 fn error(e: postgres::Error) -> String {
     if let Some(d) = e.as_db_error() {
@@ -112,6 +118,11 @@ impl Store {
     pub fn allow_connections(&mut self, work: usize, renewals: usize) {
         self.work.resize(work);
         self.renewals.resize(renewals);
+    }
+
+    /// The process has started. A Runtime never needs the whole scope again, a Control seldom.
+    pub fn started(&self) {
+        self.whole.close_idle();
     }
 
     /// Has the whole scope for itself.
@@ -203,6 +214,12 @@ impl Store {
         }
         Ok(())
     }
+    /// A backend can remain inside COMMIT while waiting for synchronous replication. Never queue
+    /// unbounded callers behind that connection.
+    fn lend<'a>(&self, connections: &'a Connections) -> Outcome<connections::Lent<'a>> {
+        let patience = self.guard.as_ref().map(|_| Duration::from_millis(750));
+        connections.lend(&self.database, patience)
+    }
     fn transact<T>(
         &self,
         connections: &Connections,
@@ -210,10 +227,7 @@ impl Store {
         named: Option<ledger::Selection>,
         action: impl FnOnce(&mut Tx<'_>) -> Outcome<T>,
     ) -> Outcome<T> {
-        // A backend can remain inside COMMIT while waiting for synchronous
-        // replication. Never queue unbounded callers behind that connection.
-        let patience = self.guard.as_ref().map(|_| Duration::from_millis(750));
-        let mut lent = connections.lend(&self.database, patience)?;
+        let mut lent = self.lend(connections)?;
         let session = lent.session()?;
         let out = {
             let db = session.begin(mode == Mode::Look).map_err(error)?;
@@ -222,7 +236,12 @@ impl Store {
                 tx.narrow(named)?;
             }
             let out = action(&mut tx)?;
-            tx.commit()?;
+            let told = std::mem::take(&mut tx.told);
+            let ended = tx.commit();
+            if ended.is_ok() || ended == Err("commit_unknown".into()) {
+                self.ring(told);
+            }
+            ended?;
             out
         };
         if let Some(strict) = &self.guard {
@@ -273,6 +292,7 @@ impl Store {
             ledger: (format == 2).then(ledger::Window::default),
             held: Held::default(),
             events: vec![],
+            told: BTreeSet::new(),
         })
     }
 }
@@ -375,6 +395,14 @@ impl<'a> Tx<'a> {
         {
             return w.save(&mut self.db, self.scope, value);
         }
+        let soon = self.now + SCAN.as_millis() as u64;
+        if due.is_some_and(|due| due <= soon) {
+            self.tell(kind);
+        }
+        if kind == "access" {
+            // Whoever lost a right stops reading events.
+            self.tell("event");
+        }
         let new = self.open(kind, key);
         let conflict = if new {
             // Nobody read it, so it has to be a new one.
@@ -400,6 +428,9 @@ impl<'a> Tx<'a> {
             self.created(kind, key);
         }
         Ok(())
+    }
+    fn tell(&mut self, kind: &str) {
+        self.told.insert(bells::name(self.scope, kind));
     }
     pub fn count(&mut self, kind: &str) -> Outcome<i64> {
         Ok(self.db.query_one("SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind=$2 AND due IS NOT NULL",&[&self.scope,&kind]).map_err(error)?.get(0))
@@ -509,6 +540,7 @@ impl<'a> Tx<'a> {
         let revision = r["revision"].as_i64().unwrap_or_default() + 1;
         r["revision"] = json!(revision);
         let event = json!({"request_id":id,"cursor":null,"revision":revision,"seq":revision,"time_ms":self.now,"type":kind,"status":r["status"],"role":r["round"]["role"],"release_id":r["release_id"],"step":r["step"],"node":r["node"],"epoch":r["epoch"],"code":r["error"]["code"]});
+        self.tell("event");
         self.events.push(json!({"event":event,"checkpoint":r}));
         Ok(event)
     }

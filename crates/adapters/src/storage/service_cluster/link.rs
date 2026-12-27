@@ -23,6 +23,18 @@ impl Session {
     pub fn client(&mut self) -> &mut Client {
         &mut self.client
     }
+    /// One query without a transaction around it.
+    pub fn look(&mut self, sql: &str, params: Params) -> Result<Row, Error> {
+        let statement = match self.prepared.get(sql) {
+            Some(known) => known.clone(),
+            None => {
+                let new = self.client.prepare(sql)?;
+                self.prepared.insert(sql.to_owned(), new.clone());
+                new
+            }
+        };
+        self.client.query_one(&statement, params)
+    }
     pub fn begin(&mut self, look: bool) -> Result<Link<'_>, Error> {
         let mut open = self.client.build_transaction();
         if look {

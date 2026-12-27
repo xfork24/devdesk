@@ -103,18 +103,41 @@ fn file(c: &Cluster, job: &Value) -> Outcome<()> {
     })
 }
 
-/// One pass over the jobs that are due.
-pub(super) fn poll(c: &Cluster) -> Outcome<()> {
-    for job in c.db.read(|t| t.ready("archive"))? {
-        if let Err(code) = file(c, &job) {
-            let key = text(&job, "id")?;
-            eprintln!("archive of {key}: {code}");
-            c.db.shared(|t| {
-                coordination::postpone(t, "archive", key, &code, 1_000, 300_000).map(|_| ())
-            })?;
-        }
+/// Every Control hears of a job at the same moment, so one of them takes it for as long as a lease
+/// lasts. If that one ends or is slower, another writes the same document again.
+fn take(c: &Cluster) -> Outcome<Option<Value>> {
+    if c.db.read(|t| t.ready("archive"))?.is_empty() {
+        return Ok(None);
     }
-    Ok(())
+    c.db.shared(|t| {
+        t.turn("archive")?;
+        let Some(due) = t.ready("archive")?.into_iter().next() else {
+            return Ok(None);
+        };
+        let key = text(&due, "id")?;
+        t.get("request", key)?;
+        let job = t.get("archive", key)?;
+        if job["sha256"].is_string() {
+            return Ok(None);
+        }
+        t.put("archive", key, &job, Some(t.now + c.ttl))?;
+        Ok(Some(job))
+    })
+}
+
+/// Files one job that is due. Says whether there was one.
+pub(super) fn poll(c: &Cluster) -> Outcome<bool> {
+    let Some(job) = take(c)? else {
+        return Ok(false);
+    };
+    if let Err(code) = file(c, &job) {
+        let key = text(&job, "id")?;
+        eprintln!("archive of {key}: {code}");
+        c.db.shared(|t| {
+            coordination::postpone(t, "archive", key, &code, 1_000, 300_000).map(|_| ())
+        })?;
+    }
+    Ok(true)
 }
 
 /// What `service.archive` returns. A document of several segments is read one by one.

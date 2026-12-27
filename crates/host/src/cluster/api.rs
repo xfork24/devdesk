@@ -94,7 +94,7 @@ fn catalog(primary: Arc<Cluster>) -> Outcome<Router> {
         )?;
     }
     for (prefix, c) in &members {
-        super::start_background(c.clone())?;
+        background::start(c.clone())?;
         if !prefix.is_empty() {
             app = app.nest(prefix, cluster_routes(c.clone()));
         }
