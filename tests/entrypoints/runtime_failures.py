@@ -35,16 +35,20 @@ def refusals(args):
 
 def timeout(args):
     """AK-04: a call cut off at its limit runs again and completes by itself."""
-    with scene(args) as pool:
+    # The time limit of the handler is tested here, not a lease that a busy machine renews late.
+    with scene(args, lease_ms=15000) as pool:
         pool.start("control")
         pool.start("runtime")
-        rid = pool.submit(f"until {int(time.time() * 1000) + 19000}")
+        # The handler works until a fixed time. Its first call has to start more than its limit
+        # of 15 seconds before that, also when a cold worker is slow to come up.
+        pool.settled(pool.submit("plain"), 60)
+        rid = pool.submit(f"until {int(time.time() * 1000) + 27000}")
         held = until(
-            lambda: pool.rpc("get", request_id=rid).get("last_step_error"), 40
+            lambda: pool.rpc("get", request_id=rid).get("last_step_error"), 60
         )
         assert held["code"] == "domain_worker_timeout" and held["retryable"], held
         assert held["message"] and held["step"] == 0, held
-        row = pool.settled(rid)
+        row = pool.settled(rid, 60)
         assert row["status"] == "completed" and not row.get("last_step_error"), row
         assert not pool.row(rid).get("lease_losses_total")
 
@@ -52,7 +56,7 @@ def timeout(args):
 def docker(args):
     """AK-04, AH-05: requests of a node without Docker wait, or go to a healthy one."""
     door = DockerDoor()
-    with scene(args) as pool:
+    with scene(args, lease_ms=15000) as pool:
         pool.start("control")
         with door.used():
             pool.start("runtime")

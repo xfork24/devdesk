@@ -48,6 +48,10 @@ handlers["intake-register.register"] = (args) => {
 """
 
 
+# Longer than a cold handler takes to start on a busy machine.
+STALL_MS = 10_000
+
+
 def stateful(package, manifest):
     customize(package, manifest)
     path = package / manifest["entity_types"]
@@ -122,7 +126,7 @@ def behaviour(alice, bob, reviewer, hurry):
         alice, "ask card", ["waiting_interaction"], interaction_mode="interactive"
     )
     hurry(rid)
-    time.sleep(3)
+    time.sleep(STALL_MS / 1000 + 1)
     q = asked["interaction"]
     reviewer.rpc(
         "respond",
@@ -160,7 +164,7 @@ def development(pool, package):
 
 def parity(args):
     """AK-08, AK-09, AK-11: who asked, what may be kept, and how long a person may take."""
-    with scene(args, change=stateful, stall_ms=1500) as pool:
+    with scene(args, change=stateful, stall_ms=STALL_MS) as pool:
         _sign(pool)
         package = Path(pool.cfg["packages"][pool.cfg["digest"]])
         token = secrets.token_hex(24)

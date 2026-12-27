@@ -43,7 +43,12 @@ def archive(args):
         (job,) = health["failing_jobs"]
         assert job["request_id"] == bad and job["kind"] == "archive", job
         assert job["code"] == "archive_changed" and job["errors"] > 2, job
-        assert job["retry_at"] > health["at"], job
+        # A job that is due stays listed until the next pass takes it and waits longer again.
+        until(
+            lambda: (now := pool.rpc("health", "admin"))["failing_jobs"][0]["retry_at"]
+            > now["at"],
+            10,
+        )
         pending = pool.rpc("archive", "admin", request_id=bad)
         assert pending["pending"] and pending["code"] == "archive_changed", pending
         # Repaired, it is taken up by itself.
