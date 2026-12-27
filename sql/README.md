@@ -48,6 +48,7 @@ Session、Turn、RuntimeExecution、仓库操作及 Artifact 保存不可由配�
 | `runtime/001.sql` | 版本 1，基础表：写入权威、当前记录、事件 | `devdesk-host --role migrate`，首个 Control 初始化空库时也会执行 |
 | `runtime/002.sql` | 版本 2，v2 账本布局的表，不切换写入方 | 同上 |
 | `runtime/003.sql` | 版本 3，换代交接的记录表 | 同上 |
+| `runtime/004.sql` | 版本 4，按请求加锁所用的函数，写入权索引改名 | 同上 |
 | `runtime/application.sql` | 应用账户的最小权限 | 同上，每次迁移后重复执行 |
 | `runtime/backfill.sql`、`activate.sql`、`rollback.sql` | v2 布局的回填、切换和退回 | 数据库所有者 |
 | `runtime/import_occupations.sql` | 补录历史业务键与目标流水 | 数据库所有者 |

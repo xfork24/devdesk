@@ -314,7 +314,7 @@ fn reserve(
         if slot["in_flight_until"].as_u64().is_some_and(|v| v > t.now) {
             continue;
         }
-        let request = t.get("request", text(slot, "request_id")?)?;
+        let request = t.peek("request", text(slot, "request_id")?)?;
         if request["status"] != "running"
             || request["epoch"] != slot["epoch"]
             || request["until"].as_u64().is_none_or(|n| n <= t.now)
@@ -382,7 +382,7 @@ fn output(
     pending: &mut Option<object_generation::Stage>,
 ) -> Outcome<Value> {
     let mut result = portable(effect, &Value::Null, &[], |_| {
-        c.db.write(|t| live(t, r))
+        c.db.read(|t| live(t, r))
             .map_err(|code| devdesk_domain::err(&code, "任务租约失效"))
     })
     .map_err(|e| e.code)?;
@@ -433,7 +433,7 @@ pub(super) fn perform(
         .checked_mul(effect["regions"].as_array().map_or(1, Vec::len) as u64)
         .ok_or("material_limit")?;
     let binding =
-        c.db.write(|t| reserve(&c.cfg, t, r, &key, &params, units))?;
+        c.db.shared(|t| reserve(&c.cfg, t, r, &key, &params, units))?;
     if let Some(receipt) = binding.get("receipt") {
         return Ok(receipt.clone());
     }
@@ -441,7 +441,7 @@ pub(super) fn perform(
     let run = input_files(c, r, effect).and_then(|files| {
         let profile = gateway::profile(&c.cfg, r, &binding, effect, &files)?;
         portable(effect, &profile, &files, |timeout| {
-            c.db.write(|t| before_batch(c, t, r, &key, &binding, timeout))
+            c.db.shared(|t| before_batch(c, t, r, &key, &binding, timeout))
                 .map(|()| lease.paid(metered))
                 .map_err(coded)
         })
@@ -493,6 +493,7 @@ fn after_batches(
     binding: &Value,
     run: &Outcome<Value>,
 ) -> Outcome<Outcome<Value>> {
+    let owner = live(t, r);
     let mut quota = t.get("meta", QUOTA)?;
     if quota["slots"][key]["epoch"] == r["epoch"] {
         quota["slots"]
@@ -505,7 +506,6 @@ fn after_batches(
     if let Some(receipt) = saved.get("receipt") {
         return Ok(Ok(receipt.clone()));
     }
-    let owner = live(t, r);
     checked(saved["settlement"].is_null(), "stale")?;
     let metered = binding["connection_digest"].is_string();
     let mut receipt = match run {

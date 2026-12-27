@@ -30,7 +30,7 @@ impl Document<'_> {
     /// writes the same bytes and finds them there.
     fn seal(&mut self, bytes: &[u8]) -> Outcome<()> {
         let stage = self.c.stage(bytes)?;
-        self.c.db.write(|t| stage.pin(t))?;
+        self.c.db.shared(|t| stage.pin(t))?;
         self.digest.update(bytes);
         self.size += bytes.len() as u64;
         self.segments
@@ -66,7 +66,7 @@ fn write(c: &Cluster, job: &Value) -> Outcome<Value> {
     document.add(format!("{{\"request_id\":{},\"events\":[", json!(key)).as_bytes())?;
     let mut revision = 0;
     loop {
-        let page = c.db.write(|t| t.history(key, revision as i64, true))?;
+        let page = c.db.read(|t| t.history(key, revision as i64, true))?;
         checked(!page.is_empty(), "archive_changed")?;
         for event in page {
             let comma = if revision == 0 { "" } else { "," };
@@ -91,7 +91,7 @@ fn write(c: &Cluster, job: &Value) -> Outcome<Value> {
 fn file(c: &Cluster, job: &Value) -> Outcome<()> {
     let key = text(job, "id")?;
     let entry = write(c, job)?;
-    c.db.write(|t| {
+    c.db.shared(|t| {
         let current = t.get("request", key)?;
         checked(
             terminal(&current)
@@ -105,11 +105,11 @@ fn file(c: &Cluster, job: &Value) -> Outcome<()> {
 
 /// One pass over the jobs that are due.
 pub(super) fn poll(c: &Cluster) -> Outcome<()> {
-    for job in c.db.write(|t| t.ready("archive"))? {
+    for job in c.db.read(|t| t.ready("archive"))? {
         if let Err(code) = file(c, &job) {
             let key = text(&job, "id")?;
             eprintln!("archive of {key}: {code}");
-            c.db.write(|t| {
+            c.db.shared(|t| {
                 coordination::postpone(t, "archive", key, &code, 1_000, 300_000).map(|_| ())
             })?;
         }

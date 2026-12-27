@@ -312,7 +312,7 @@ pub(in crate::cluster) fn run(c: Arc<Cluster>) -> Outcome<()> {
     let mut calls: Vec<std::thread::JoinHandle<()>> = vec![];
     while !lease::leaving() {
         calls.retain(|call| !call.is_finished());
-        match c.authorized(actor, |t| take(&c, t)) {
+        match c.together(actor, |t| take(&c, t)) {
             Ok(Turn::Stepped) => continue,
             Ok(Turn::Call(call)) => {
                 let c = c.clone();

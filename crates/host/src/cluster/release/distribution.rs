@@ -81,7 +81,7 @@ pub(in crate::cluster) fn ensure(c: &Cluster, id: &str) -> Outcome<()> {
         return Ok(());
     }
     checked(digest(&json!(id)), "invalid_digest")?;
-    let receipt = c.db.write(|t| t.get("release_package", id))?;
+    let receipt = c.db.read(|t| t.get("release_package", id))?;
     checked(
         receipt["package_digest"] == id
             && ["project_id", "service", "version"]

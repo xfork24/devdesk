@@ -236,7 +236,7 @@ pub(super) fn run_external(
         kernel::decision::revalidate(r, &live, &plan, effect, t.now, false).map_err(|_| "stale")?;
         Ok(live)
     };
-    let previous = c.db.write(|t| {
+    let previous = c.db.shared(|t| {
         let live = current(t)?;
         checked(live["intent"]["effect"] == *effect, "intent_conflict")?;
         let mut fact = t.get("external_fact", key)?;
@@ -266,11 +266,12 @@ pub(super) fn run_external(
             .all(|k| fact[*k] == r[*k])
     };
     let stale = lease.insist(c, |t| {
+        let gone = current(t).is_err();
         let old = t.get("external_fact", key)?;
         if !old.is_null() && owner(&old) {
             return Ok(old["stale"] == true);
         }
-        let stale = current(t).is_err() || recheck(c, r, t.now).is_err();
+        let stale = gone || recheck(c, r, t.now).is_err();
         let fact = json!({"request":r["id"],"step":r["step"],"epoch":r["epoch"],"node":r["node"],
             "revision":r["revision"],"effect":hash(effect),"basis":basis,"receipt":value,
             "stale":stale,"at":t.now});

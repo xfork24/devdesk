@@ -7,6 +7,7 @@ SET LOCAL lock_timeout='4s';
 SET LOCAL devdesk.format_change='v2';
 SELECT set_config('devdesk.proof', :'receipt', true) AS proof \gset
 -- A locked snapshot of the disabled records is compared below.
+SELECT runtime_gate(:'scope',true);
 SELECT scope FROM runtime_authority WHERE scope=:'scope' FOR UPDATE \gset
 \set runtime_rotation 1
 \if :layout2

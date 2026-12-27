@@ -47,7 +47,7 @@ pub(in crate::cluster) fn reconcile(c: &Cluster, actor: &Value, p: &Value) -> Ou
     let rid = text(p, "request_id")?;
     let key = hash(&(rid, p["step"].as_u64().ok_or("missing_step")?));
     // Verify potentially large receipt sets without holding the writer lock.
-    let binding = c.authorized(actor, |t| t.get("ocr.binding", &key))?;
+    let binding = c.viewed(actor, |t| t.get("ocr.binding", &key))?;
     checked(
         matches!(
             binding["state"].as_str(),

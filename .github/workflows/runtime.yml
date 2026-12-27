@@ -135,7 +135,7 @@ jobs:
           - group: saga-recovery
             suites: saga-full saga-tls saga-promotion-v1 saga-promotion-v2 occupations
           - group: storage
-            suites: L storage-checks directory
+            suites: L storage-checks directory races
           - group: release-and-events
             suites: F H
     steps: *steps

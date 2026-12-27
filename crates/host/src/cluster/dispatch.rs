@@ -170,6 +170,15 @@ impl Cluster {
     fn local(&self) -> MutexGuard<'_, BTreeSet<Turn>> {
         self.running.lock().unwrap_or_else(|p| p.into_inner())
     }
+    /// The answer to a claim was lost.
+    pub(super) fn doubt(&self) {
+        let until = Instant::now() + Duration::from_millis(self.ttl);
+        *self.unsure.lock().unwrap_or_else(|p| p.into_inner()) = Some(until);
+    }
+    pub(super) fn unsure(&self) -> bool {
+        let until = *self.unsure.lock().unwrap_or_else(|p| p.into_inner());
+        until.is_some_and(|until| Instant::now() < until)
+    }
     pub(super) fn running(&self) -> Vec<String> {
         self.local().iter().map(|turn| turn.0.clone()).collect()
     }

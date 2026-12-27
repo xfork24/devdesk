@@ -99,7 +99,7 @@ pub(super) fn upload(c: &Cluster, a: &Value, method: &str, p: &Value) -> Outcome
         )?;
         let key = hash(&(owner, text(p, "command_id")?));
         let signature = hash(&(name, size, digest, &p["media_type"]));
-        return c.authorized(a,|t|{
+        return c.together(a,|t|{
             let mut s=t.get(SESSION,&key)?;
             if s.is_null(){
                 let media=p["media_type"].as_str().map(str::to_owned).unwrap_or_else(||mime_guess::from_path(name).first_or_octet_stream().to_string());
@@ -115,7 +115,7 @@ pub(super) fn upload(c: &Cluster, a: &Value, method: &str, p: &Value) -> Outcome
     }
     checked(method == "service.upload.commit", "unsupported")?;
     let key = text(p, "upload_id")?;
-    let snapshot = c.authorized(a, |t| session(t, key, owner))?;
+    let snapshot = c.viewed(a, |t| session(t, key, owner))?;
     if let Some(file) = snapshot["file_id"].as_str() {
         return Ok(json!({"file_id":file}));
     }
@@ -132,7 +132,7 @@ pub(super) fn upload(c: &Cluster, a: &Value, method: &str, p: &Value) -> Outcome
     let digest = &stage.digest;
     let file = hash(&(owner, &snapshot["name"], &digest, &snapshot["media_type"]));
     let reference = json!({"name":snapshot["name"],"filename":snapshot["name"],"media_type":snapshot["media_type"],"sha256":digest,"size":data.len(),"revision":1});
-    c.authorized(a, |t| {
+    c.together(a, |t| {
         let mut s = session(t, key, owner)?;
         if s["file_id"] != file {
             checked(s == snapshot, "stale")?;
@@ -180,7 +180,7 @@ async fn chunk(
         let digest = MaterialRef::digest(&data);
         checked(q.sha256.as_ref() == Some(&digest), "digest_mismatch")?;
         let part = json!({"offset":offset,"sha256":digest,"size":data.len()});
-        let before = c.authorized(actor, |t| session(t, key, owner))?;
+        let before = c.viewed(actor, |t| session(t, key, owner))?;
         if replay(&before, &part)? {
             return Ok(json!({"offset":before["offset"]}));
         }
@@ -193,7 +193,7 @@ async fn chunk(
             "invalid_chunk_size",
         )?;
         let stage = c.stage(&data)?;
-        c.authorized(actor, |t| {
+        c.together(actor, |t| {
             let mut s = session(t, key, owner)?;
             if !replay(&s, &part)? {
                 stage.pin(t)?;
@@ -318,7 +318,7 @@ async fn feed(State(c): State<Arc<Cluster>>, h: HeaderMap, Query(q): Query<Args>
                 "admin" => None,
                 _ => return Err("denied".into()),
             };
-            shared.authorized(a, |t| t.feed(args.cursor, owner))
+            shared.viewed(a, |t| t.feed(args.cursor, owner))
         })
         .await
         .unwrap_or_else(|_| Err("request_failed".into()));

@@ -111,7 +111,7 @@ async fn discover(State(members): State<Directory>, h: HeaderMap) -> Response {
         for (prefix,c) in members.iter() {
             let Ok(actor)=auth(c,&h) else {continue};
             if !matches!(actor["role"].as_str(),Some("admin"|"requester")){continue}
-            let entry=c.authorized(actor,|t|{
+            let entry=c.viewed(actor,|t|{
                 let cfg=&c.cfg;
                 let state=t.get("meta","release")?;
                 let release=&state["active"];
@@ -237,10 +237,10 @@ async fn manage(State(c): State<Arc<Cluster>>, h: HeaderMap, Json(cmd): Json<Val
         let a=auth(&c,&h)?;
         checked(c.cfg["managed_release"]==true && c.cfg["recovery_only"]!=true,"denied")?;
         if a["role"]=="evidence_reader" {
-            return c.authorized(a,|t|release::position_page(&t.get("meta","release")?, &cmd, a, &c.cfg));
+            return c.viewed(a,|t|release::position_page(&t.get("meta","release")?, &cmd, a, &c.cfg));
         }
         checked(a["role"]=="admin","denied")?;
-        c.authorized(a,|_|Ok(()))?;
+        c.viewed(a,|_|Ok(()))?;
         if cmd["op"]=="distribute"{return release::distribution::publish(&c,a,&cmd)}
         if cmd["op"]=="stage"{
             release::distribution::ensure(&c,text(&cmd["manifest"],"package_digest")?)?;
@@ -280,7 +280,7 @@ async fn transaction_schema(State(c): State<Arc<Cluster>>, h: HeaderMap) -> Resp
                 c.cfg["transaction_only"] == true || c.cfg["transaction_targets"].is_object(),
                 "denied",
             )?;
-            c.authorized(actor, |_| transactions::openapi())
+            c.viewed(actor, |_| transactions::openapi())
         })
         .await
         .unwrap_or_else(|_| Err("schema_error".into())),
@@ -522,11 +522,11 @@ impl Cluster {
         }
         if method == "service.diagnostics" {
             checked(role == "admin", "denied")?;
-            return self.authorized(a, |t| t.diagnostics(text(p, "request_id")?));
+            return self.viewed(a, |t| t.diagnostics(text(p, "request_id")?));
         }
         if method == "service.health" {
             checked(role == "admin", "denied")?;
-            return self.authorized(a, |t| coordination::progress(self, t));
+            return self.viewed(a, |t| coordination::progress(self, t));
         }
         if method == "service.signal" {
             return scheduling::signal(self, a, p);
@@ -538,7 +538,7 @@ impl Cluster {
             return transport::upload(self, a, method, p);
         }
         if method == "service.upload" {
-            self.authorized(a, |_| Ok(()))?;
+            self.viewed(a, |_| Ok(()))?;
             checked(role == "requester", "denied")?;
             let name = text(p, "name")?;
             checked(
@@ -552,7 +552,7 @@ impl Cluster {
             let digest = &stage.digest;
             let file = hash(&(owner, name, &digest, &p["media_type"]));
             let reference = json!({"name":name,"filename":name,"media_type":p["media_type"],"sha256":digest,"size":data.len(),"revision":1});
-            self.authorized(a, |t| {
+            self.together(a, |t| {
                 stage.pin(t)?;
                 t.put(
                     "upload",
@@ -563,105 +563,186 @@ impl Cluster {
             })?;
             return Ok(json!({"file_id":file,"sha256":digest}));
         }
-        let mut out=self.authorized(a,|t|{
-            if method=="service.submit"{
-                checked(role=="requester","denied")?;
-                return self.submit(t,owner,p)
+        let act = |t: &mut Tx| {
+            if method == "service.submit" {
+                checked(role == "requester", "denied")?;
+                return self.submit(t, owner, p);
             }
-            let id=text(p,"request_id")?;
-            let mut r=t.get("request",id)?;
-            let owned=r["owner"]==owner && role=="requester";
-            let reviewer=matches!(role,"reviewer"|"approver") && r["interaction"]["role"]==role;
-            checked(!r.is_null() && (owned || role=="admin" || reviewer || (matches!(role,"reviewer"|"approver") && method=="service.respond")),"denied")?;
+            let id = text(p, "request_id")?;
+            let mut r = t.get("request", id)?;
+            let owned = r["owner"] == owner && role == "requester";
+            let reviewer =
+                matches!(role, "reviewer" | "approver") && r["interaction"]["role"] == role;
+            checked(
+                !r.is_null()
+                    && (owned
+                        || role == "admin"
+                        || reviewer
+                        || (matches!(role, "reviewer" | "approver")
+                            && method == "service.respond")),
+                "denied",
+            )?;
             match method {
-                "service.get"=>{
-                    if r["status"]=="waiting_interaction" && r["interaction"]["expires_at"].as_u64().is_some_and(|until|until<=t.now) {
-                        let revision=r["revision"].as_u64().and_then(|v|v.checked_add(1)).ok_or("revision_exhausted")?;
-                        r["interaction"]["interaction_id"]=json!(super::id());
-                        r["interaction"]["revision"]=json!(revision);
-                        kernel::stamp_question(&mut r["interaction"],t.now);
-                        if r["relay"].is_object(){
-                            r["relay"]["public_question"]=r["interaction"]["interaction_id"].clone();
-                            kernel::stamp_question(&mut r["child"]["interaction"],t.now);
+                "service.get" => {
+                    if r["status"] == "waiting_interaction"
+                        && r["interaction"]["expires_at"]
+                            .as_u64()
+                            .is_some_and(|until| until <= t.now)
+                    {
+                        let revision = r["revision"]
+                            .as_u64()
+                            .and_then(|v| v.checked_add(1))
+                            .ok_or("revision_exhausted")?;
+                        r["interaction"]["interaction_id"] = json!(super::id());
+                        r["interaction"]["revision"] = json!(revision);
+                        kernel::stamp_question(&mut r["interaction"], t.now);
+                        if r["relay"].is_object() {
+                            r["relay"]["public_question"] =
+                                r["interaction"]["interaction_id"].clone();
+                            kernel::stamp_question(&mut r["child"]["interaction"], t.now);
                         }
-                        self.save(t,&mut r,"interaction.required",None)?;
+                        self.save(t, &mut r, "interaction.required", None)?;
                     }
-                    let mut snapshot=view(&r);
-                    if (r["has_transactions"]==true || self.cfg["transaction_only"]==true)
-                        && devdesk_core::service_transactions::disputed(&t.get("meta","transactions")?,id).map_err(|e|e.code)? {
-                        snapshot["tx_discrepancy"]=json!(true);
+                    let mut snapshot = view(&r);
+                    if (r["has_transactions"] == true || self.cfg["transaction_only"] == true)
+                        && devdesk_core::service_transactions::disputed(
+                            &t.get("meta", "transactions")?,
+                            id,
+                        )
+                        .map_err(|e| e.code)?
+                    {
+                        snapshot["tx_discrepancy"] = json!(true);
                     }
-                    return Ok(snapshot)
-                },
-                "service.events"=>{
-                    let mut page=t.history(id,p["cursor"].as_i64().unwrap_or(0),false)?;
-                    if role!="admin"{
+                    return Ok(snapshot);
+                }
+                "service.events" => {
+                    let mut page = t.history(id, p["cursor"].as_i64().unwrap_or(0), false)?;
+                    if role != "admin" {
                         for event in &mut page {
-                            if let Some(item)=event.as_object_mut(){for field in ["node","epoch","step"]{item.remove(field);}}
+                            if let Some(item) = event.as_object_mut() {
+                                for field in ["node", "epoch", "step"] {
+                                    item.remove(field);
+                                }
+                            }
                         }
                     }
-                    return Ok(json!(page))
-                },
-                "service.archive" if role=="admin"=>{
-                    let entry=t.get("archive",id)?;
-                    return Ok(if !entry["sha256"].is_string(){json!({"pending":true,"errors":entry["errors"],"code":entry["last_error"]})}else{entry})
-                },
-                "service.download" if owned =>{
-                    let file=r["files"].as_array().into_iter().flatten().find(|f|f["kind"]=="final"&&f["file_id"]==p["file_id"]).ok_or("denied")?;
-                    return Ok(metadata(file))
+                    return Ok(json!(page));
                 }
-                "service.resolve" if role=="admin"=>(),
-                "service.cancel"|"service.respond"=>(),
-                _=>return Err("denied".into()),
+                "service.archive" if role == "admin" => {
+                    let entry = t.get("archive", id)?;
+                    return Ok(if !entry["sha256"].is_string() {
+                        json!({"pending":true,"errors":entry["errors"],"code":entry["last_error"]})
+                    } else {
+                        entry
+                    });
+                }
+                "service.download" if owned => {
+                    let file = r["files"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .find(|f| f["kind"] == "final" && f["file_id"] == p["file_id"])
+                        .ok_or("denied")?;
+                    return Ok(metadata(file));
+                }
+                "service.resolve" if role == "admin" => (),
+                "service.cancel" | "service.respond" => (),
+                _ => return Err("denied".into()),
             }
-            let key=hash(&(id,owner,role,text(p,"command_id")?));
-            let sig=hash(&(method,p));
-            let old=t.get("command",&key)?;
-            if !old.is_null(){checked(old["signature"]==sig,"idempotency_conflict")?;return Ok(old["result"].clone())}
-            if method=="service.resolve" && let Some(result)=resolve::attempt(self,t,&r,owner,p)? {
-                t.put("command",&key,&json!({"signature":sig,"result":result}),None)?;
-                return Ok(result)
+            let key = hash(&(id, owner, role, text(p, "command_id")?));
+            let sig = hash(&(method, p));
+            let old = t.get("command", &key)?;
+            if !old.is_null() {
+                checked(old["signature"] == sig, "idempotency_conflict")?;
+                return Ok(old["result"].clone());
             }
-            if method=="service.resolve" {
-                resolve::apply(self,t,&mut r,owner,p)?;
-            } else if method=="service.cancel" {
-                checked(owned,"denied")?;
-                resolve::cancel(self,t,&mut r,owner)?;
+            if method == "service.resolve"
+                && let Some(result) = resolve::attempt(self, t, &r, owner, p)?
+            {
+                t.put(
+                    "command",
+                    &key,
+                    &json!({"signature":sig,"result":result}),
+                    None,
+                )?;
+                return Ok(result);
+            }
+            if method == "service.resolve" {
+                resolve::apply(self, t, &mut r, owner, p)?;
+            } else if method == "service.cancel" {
+                checked(owned, "denied")?;
+                resolve::cancel(self, t, &mut r, owner)?;
             } else {
-                let q=&r["interaction"];
-                checked(r["status"]=="waiting_interaction" && q["role"]==role && q["expires_at"].as_u64().is_none_or(|until|until>t.now) && q["interaction_id"]==p["interaction_id"] && q["revision"]==p["revision"] &&
-                    q["actions"].as_array().is_some_and(|actions|actions.contains(&p["action"])),"stale")?;
-                binding::forward(t,&r)?;
-                DomainPackages::validate_service(&q["schema"],&p["answer"]).map_err(|e|e.code)?;
-                admission::recheck(self,&r,t.now)?;
-                if q["quorum"].is_number(){
-                    checked(role=="approver" && r["owner"]!=owner,"denied")?;
-                    let prior=r["decisions"].as_array().map(Vec::as_slice).unwrap_or_default();
-                    let remaining=kernel::decision::remaining(q,prior,owner).map_err(|e|e.code)?;
-                    for d in prior.iter().filter(|d|d["interaction_id"]==q["interaction_id"]){
-                        authorize(t,&d["actor"]).map_err(|_|"approval_revoked")?;
+                let q = &r["interaction"];
+                checked(
+                    r["status"] == "waiting_interaction"
+                        && q["role"] == role
+                        && q["expires_at"].as_u64().is_none_or(|until| until > t.now)
+                        && q["interaction_id"] == p["interaction_id"]
+                        && q["revision"] == p["revision"]
+                        && q["actions"]
+                            .as_array()
+                            .is_some_and(|actions| actions.contains(&p["action"])),
+                    "stale",
+                )?;
+                binding::forward(t, &r)?;
+                DomainPackages::validate_service(&q["schema"], &p["answer"]).map_err(|e| e.code)?;
+                admission::recheck(self, &r, t.now)?;
+                if q["quorum"].is_number() {
+                    checked(role == "approver" && r["owner"] != owner, "denied")?;
+                    let prior = r["decisions"]
+                        .as_array()
+                        .map(Vec::as_slice)
+                        .unwrap_or_default();
+                    let remaining =
+                        kernel::decision::remaining(q, prior, owner).map_err(|e| e.code)?;
+                    for d in prior
+                        .iter()
+                        .filter(|d| d["interaction_id"] == q["interaction_id"])
+                    {
+                        authorize(t, &d["actor"]).map_err(|_| "approval_revoked")?;
                     }
-                    let mut decisions=prior.to_vec();
+                    let mut decisions = prior.to_vec();
                     decisions.push(json!({"interaction_id":q["interaction_id"],"subject":owner,"actor":credential(a),"action":p["action"],"answer_digest":hash(&p["answer"]),"at":t.now}));
-                    r["decisions"]=json!(decisions);
-                    if remaining>0 && p["action"]=="approve"{
-                        r["interaction"]["remaining"]=json!(remaining);
-                        self.save(t,&mut r,"interaction.vote",None)?;
-                        let result=view(&r);
-                        t.put("command",&key,&json!({"signature":sig,"result":result}),None)?;
-                        return Ok(result)
+                    r["decisions"] = json!(decisions);
+                    if remaining > 0 && p["action"] == "approve" {
+                        r["interaction"]["remaining"] = json!(remaining);
+                        self.save(t, &mut r, "interaction.vote", None)?;
+                        let result = view(&r);
+                        t.put(
+                            "command",
+                            &key,
+                            &json!({"signature":sig,"result":result}),
+                            None,
+                        )?;
+                        return Ok(result);
                     }
                 }
-                r["receipt"]=json!({"action":p["action"],"answer":p["answer"],"role":role,"interaction_id":p["interaction_id"]});
+                r["receipt"] = json!({"action":p["action"],"answer":p["answer"],"role":role,"interaction_id":p["interaction_id"]});
                 nested::respond(&mut r)?;
-                r["interaction"]=Value::Null;
-                r["status"]=json!("queued");
-                self.save(t,&mut r,"interaction.resolved",Some(t.now))?;
+                r["interaction"] = Value::Null;
+                r["status"] = json!("queued");
+                self.save(t, &mut r, "interaction.resolved", Some(t.now))?;
             }
-            let result=view(&r);
-            t.put("command",&key,&json!({"signature":sig,"result":result}),None)?;
+            let result = view(&r);
+            t.put(
+                "command",
+                &key,
+                &json!({"signature":sig,"result":result}),
+                None,
+            )?;
             Ok(result)
-        })?;
+        };
+        let mut out = match method {
+            "service.submit" => self.db.limited(|t| {
+                authorize(t, a)?;
+                act(t)
+            }),
+            "service.get" | "service.events" | "service.archive" | "service.download" => {
+                self.viewed(a, act)
+            }
+            _ => self.together(a, act),
+        }?;
         if method == "service.archive" {
             return archive::read(self, out, p);
         }

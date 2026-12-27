@@ -112,8 +112,8 @@ struct Cluster {
     dynamic: std::sync::RwLock<BTreeMap<String, Arc<ServiceBundle>>>,
     node: String,
     ttl: u64,
-    /// The answer to the last claim was lost, so the store may hold one this worker never saw.
-    unsure: std::sync::atomic::AtomicBool,
+    /// Until then the store may hold a claim of this worker whose answer was lost.
+    unsure: std::sync::Mutex<Option<std::time::Instant>>,
     /// The requests this process executes right now, each with the epoch of its claim.
     running: std::sync::Mutex<std::collections::BTreeSet<dispatch::Turn>>,
 }
@@ -126,6 +126,20 @@ impl Cluster {
         action: impl FnOnce(&mut Tx) -> Outcome<T>,
     ) -> Outcome<T> {
         self.db.write(|t| {
+            authorize(t, actor)?;
+            action(t)
+        })
+    }
+    /// The same check for work that goes on beside others. A revocation has the scope for itself,
+    /// so it is seen by every transaction that begins after it.
+    fn together<T>(&self, actor: &Value, action: impl FnOnce(&mut Tx) -> Outcome<T>) -> Outcome<T> {
+        self.db.shared(|t| {
+            authorize(t, actor)?;
+            action(t)
+        })
+    }
+    fn viewed<T>(&self, actor: &Value, action: impl Fn(&mut Tx) -> Outcome<T>) -> Outcome<T> {
+        self.db.read(|t| {
             authorize(t, actor)?;
             action(t)
         })
@@ -296,7 +310,7 @@ impl Cluster {
     fn warm(&self) -> Outcome<()> {
         let staged = self
             .db
-            .write(|t| Ok(release::staged(&t.get("meta", "release")?)))?;
+            .read(|t| Ok(release::staged(&t.get("meta", "release")?)))?;
         for m in staged {
             if let Err(code) = release::distribution::ensure(self, text(&m, "package_digest")?) {
                 eprintln!("release not loaded: {code}");
@@ -317,7 +331,7 @@ impl Cluster {
     }
     fn report(&self) -> Outcome<()> {
         let build = release::distribution::build()?;
-        self.db.write(|t| {
+        self.db.shared(|t| {
             let mut registry = t.get("meta", "release")?;
             let ids = release::staged(&registry)
                 .iter()
@@ -357,6 +371,9 @@ impl Cluster {
             r["status"].as_str(),
             Some("cancelling" | "cancelled" | "failed")
         ) {
+            if r["has_transactions"] == true {
+                t.hold_ledger()?;
+            }
             kernel::clear_wait(r);
             nested::cancel(r);
             if r["round"].is_object() {

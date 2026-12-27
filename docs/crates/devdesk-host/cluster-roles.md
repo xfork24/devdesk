@@ -29,7 +29,7 @@
 | [web.rs](../../../crates/host/src/cluster/web.rs) | 提供集群工作台页面和构建后的资源 |
 | [webhook.rs](../../../crates/host/src/cluster/webhook.rs) | 从发件箱投递公开事件，失败后重试 |
 
-`/health` 会执行一次存储事务，`/live` 只表示进程存活。
+`/health` 核对数据库可写和写入世代，不等待业务事务，`/live` 只表示进程存活。查询类接口读一个快照，不加锁。
 
 所有状态变更都经过 `Cluster::save`。它在同一事务里完成事务结清门禁、Saga 排队、事件追加、Webhook 入队，并在请求首次进入终态时登记归档任务。
 

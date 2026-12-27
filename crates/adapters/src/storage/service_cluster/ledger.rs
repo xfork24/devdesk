@@ -73,12 +73,15 @@ impl Selection {
         selected.resources.dedup();
         Some(selected)
     }
-    pub fn lock(&mut self, db: &mut Transaction, scope: &str) -> Outcome<()> {
+    pub fn request(&self) -> &str {
+        &self.request
+    }
+    pub fn lock(&mut self, db: &mut Link, scope: &str) -> Outcome<()> {
         self.root = db
             .query_one("SELECT runtime_family($1,$2)", &[&scope, &self.request])
             .map_err(error)?
             .get(0);
-        let mut keys = vec![format!("0:{}", self.root), format!("1:{}", self.request)];
+        let mut keys = vec![format!("0:{}", self.root)];
         if !self.stake.is_empty() {
             keys.push(format!("2:{}", self.stake));
         }
@@ -93,7 +96,7 @@ impl Selection {
     }
 }
 impl Window {
-    pub(super) fn load(&mut self, db: &mut Transaction, scope: &str) -> Outcome<Value> {
+    pub(super) fn load(&mut self, db: &mut Link, scope: &str) -> Outcome<Value> {
         if let Some(v) = &self.loaded {
             return Ok(v.clone());
         }
@@ -113,7 +116,7 @@ impl Window {
         self.loaded = Some(v.clone());
         Ok(v)
     }
-    pub(super) fn save(&mut self, db: &mut Transaction, scope: &str, next: &Value) -> Outcome<()> {
+    pub(super) fn save(&mut self, db: &mut Link, scope: &str, next: &Value) -> Outcome<()> {
         let prior = self.loaded.as_ref().ok_or("missing_ledger_read")?;
         if prior == next {
             return Ok(());

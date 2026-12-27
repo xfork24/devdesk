@@ -61,7 +61,7 @@ Control、Runtime 和 Adapter 都不在内存或本机磁盘上保存业务状�
 
 换主改变整个写入世代，与节点接管是两回事。只修改连接地址不能证明旧库已经停写。
 
-1. 隔离旧主、旧连接和业务出口，关闭原写入权威。
+1. 隔离旧主、旧连接和业务出口，关闭原写入权威。有负载时用 `SELECT runtime_close('<作用域>')`，它先排队取得作用域，直接更新 `runtime_authority` 可能长时间等不到行锁。
 2. 计算并在库外保存状态摘要。源库在线时用 [`continuity.sql`](../../sql/runtime/continuity.sql)，关闭写入后用 [`witness.sql`](../../sql/runtime/witness.sql)。v2 布局使用带 `_v2` 的脚本。
 3. 提升备库或恢复备份，核对请求、撤权、账本、事件和对象。
 4. 用 [`recovery_inventory.py`](../../scripts/domain/recovery_inventory.py) 逐份核对对象与包。
@@ -106,6 +106,8 @@ DEVDESK_CLUSTER_CONFIG=/etc/devdesk/owner.json devdesk-host --role migrate --app
 ## v2 账本布局
 
 默认布局把一个作用域的事务账本存为单条记录，账本变大后每次命令都要读写全部历史。v2 把账本拆到 `runtime_fact`，能确定影响范围的命令只锁相关的请求、业务键和资源。
+
+两种布局都按请求加锁，不同请求的步骤可以同时提交。区别在账本：v1 的账本是一条记录，涉及事务的提交逐个进行。v2 中 `POST /transactions` 的命令可以并行，Saga 步骤仍要锁住整个账本。没有业务事务的服务不受布局影响。默认仍是 v1。
 
 迁移按作用域单独进行，由数据库所有者执行：
 

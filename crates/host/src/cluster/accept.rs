@@ -21,10 +21,8 @@ impl Cluster {
             checked(old["signature"] == sig, "idempotency_conflict")?;
             return Ok(old["receipt"].clone());
         }
-        checked(
-            t.active_requests()? < scheduling::policy(t)?.queue_limit,
-            "queue_full",
-        )?;
+        let limit = scheduling::policy(t)?.queue_limit;
+        checked(t.has_queue(limit)?, "queue_full")?;
         coordination::capacity(t, &self.cfg, "queue", 1)?;
         checked(
             self.cfg["paused"] != true && t.get("meta", "admission")?["paused"] != true,

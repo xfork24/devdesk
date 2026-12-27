@@ -140,10 +140,10 @@ pub(super) fn stopping(t: &mut Tx, r: &mut Value) -> Outcome<()> {
 /// permission asks its child to stop.
 fn sendable(c: &Cluster, t: &mut Tx, job: &Value) -> Outcome<Option<Value>> {
     let key = text(job, "key")?;
+    let mut parent = t.get("request", text(job, "parent")?)?;
     if t.get("delegation", key)? != *job {
         return Ok(None);
     }
-    let mut parent = t.get("request", text(job, "parent")?)?;
     checked(
         parent["delegating"] == job["key"] && job["settled"].is_null(),
         "stale_parent",
@@ -192,7 +192,7 @@ fn settle(c: &Cluster, t: &mut Tx, job: &Value, done: &Value) -> Outcome<()> {
 
 /// Returns whether the parent may go on.
 fn advance(c: &Cluster, job: &Value) -> Outcome<bool> {
-    let Some(job) = c.db.write(|t| sendable(c, t, job))? else {
+    let Some(job) = c.db.shared(|t| sendable(c, t, job))? else {
         return Ok(false);
     };
     let k = text(&job, "key")?;
@@ -202,8 +202,9 @@ fn advance(c: &Cluster, job: &Value) -> Outcome<bool> {
         hash(&c.cfg["dependencies"][name]) == job["grant"],
         "delegation_changed",
     )?;
-    let answer = peer.db.write(|t| deliver(peer, t, &job))?;
-    c.db.write(|t| {
+    let answer = peer.db.limited(|t| deliver(peer, t, &job))?;
+    c.db.shared(|t| {
+        let mut parent = t.get("request", text(&job, "parent")?)?;
         if t.get("delegation", k)? != job {
             return Ok(true);
         }
@@ -216,7 +217,6 @@ fn advance(c: &Cluster, job: &Value) -> Outcome<bool> {
             && row.remove("errors").is_some()
         {
             row.remove("last_error");
-            let mut parent = t.get("request", text(&job, "parent")?)?;
             kernel::failure::resolved(&mut parent);
             c.save(t, &mut parent, "child.progress", None)?;
         }
@@ -227,10 +227,10 @@ fn advance(c: &Cluster, job: &Value) -> Outcome<bool> {
 
 /// The job keeps its reason and its parent shows it. Nothing else waits for it.
 fn postpone(c: &Cluster, t: &mut Tx, job: &Value, code: &str) -> Outcome<()> {
+    let mut parent = t.get("request", text(job, "parent")?)?;
     if !coordination::postpone(t, "delegation", text(job, "key")?, code, 350, 22_400)? {
         return Ok(());
     }
-    let mut parent = t.get("request", text(job, "parent")?)?;
     if parent["delegating"] != job["key"] {
         return Ok(());
     }
@@ -241,12 +241,12 @@ fn postpone(c: &Cluster, t: &mut Tx, job: &Value, code: &str) -> Outcome<()> {
 
 fn poll(c: &Cluster) -> Outcome<bool> {
     let mut moved = false;
-    for job in c.db.write(|t| t.ready("delegation"))? {
+    for job in c.db.read(|t| t.ready("delegation"))? {
         match advance(c, &job) {
             Ok(done) => moved |= done,
             Err(code) => {
                 eprintln!("delegation {}: {code}", job["key"]);
-                c.db.write(|t| postpone(c, t, &job, &code))?;
+                c.db.shared(|t| postpone(c, t, &job, &code))?;
             }
         }
     }

@@ -64,14 +64,14 @@ pub(super) fn signal(c: &Cluster, a: &Value, p: &Value) -> Outcome<Value> {
         .get("fact")
         .filter(|v| v.is_object() && v.to_string().len() <= 16384)
         .ok_or("invalid_fact")?;
-    c.authorized(a, |t| {
+    c.together(a, |t| {
+        let mut r = t.get("request", rid)?;
         let key = signal_key(rid, step, source);
         let existing = t.get("signal", &key)?;
         if !existing.is_null() {
             checked(existing["fact"] == *payload, "idempotency_conflict")?;
             return Ok(existing["receipt"].clone());
         }
-        let mut r = t.get("request", rid)?;
         let waiting = r["status"] == "waiting_signals";
         if waiting {
             checked(

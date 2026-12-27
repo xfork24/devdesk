@@ -58,7 +58,7 @@ impl Cluster {
         let digest = devdesk_domain::MaterialRef::digest(bytes);
         let stage = self
             .db
-            .write(|t| Stage::reserve(t, digest, bytes.len() as u64, &self.cfg))?;
+            .shared(|t| Stage::reserve(t, digest, bytes.len() as u64, &self.cfg))?;
         self.objects.seal(&stage.physical, bytes)?;
         if let Some(mirror) = &self.mirror {
             mirror.seal(&stage.physical, bytes)?;
@@ -67,7 +67,10 @@ impl Cluster {
     }
 
     pub(super) fn read_object(&self, digest: &str) -> Outcome<Vec<u8>> {
-        let v = self.db.write(|t| t.get("object", digest))?;
+        let (v, marked) = self.db.read(|t| {
+            let marked = !t.get("object_degraded", digest)?.is_null();
+            Ok((t.get("object", digest)?, marked))
+        })?;
         // Legacy archives live under the digest itself and are never swept.
         let address = if v["state"] == "pinned" {
             text(&v, "physical")?
@@ -85,36 +88,34 @@ impl Cluster {
             (Err(_), Ok(data)) => self.objects.seal(address, data).is_err(),
             _ => true,
         };
-        self.db.write(|t| {
-            if degraded || !t.get("object_degraded", digest)?.is_null() {
-                t.put(
-                    "object_degraded",
-                    digest,
-                    &json!({"at":t.now,"missing":degraded}),
-                    None,
-                )?;
-            }
-            Ok(())
-        })?;
+        if degraded || marked {
+            self.db.shared(|t| {
+                let state = json!({"at":t.now,"missing":degraded});
+                t.put("object_degraded", digest, &state, None)
+            })?;
+        }
         primary.or(other)
     }
 
     fn retire(t: &mut Tx) -> Outcome<()> {
-        for mut obj in t.ready("object")? {
-            checked(
-                obj["state"] == "reserved" && obj["until"].as_u64().is_some_and(|u| u <= t.now),
-                "bad_reservation",
-            )?;
+        for due in t.ready("object")? {
+            let digest = text(&due, "digest")?;
+            let mut obj = t.get("object", digest)?;
+            // Published or reserved again since it was listed.
+            if obj["state"] != "reserved" || obj["until"].as_u64().is_none_or(|u| u > t.now) {
+                continue;
+            }
             obj["state"] = json!("retired");
             obj["retired_at"] = json!(t.now);
-            t.put("object", text(&obj, "digest")?, &obj, None)?;
+            t.put("object", digest, &obj, None)?;
             t.put("object.gc", text(&obj, "physical")?, &obj, Some(t.now))?;
         }
         Ok(())
     }
 
     pub(super) fn collect(&self) -> Outcome<()> {
-        let batch = self.db.write(|t| {
+        let batch = self.db.shared(|t| {
+            t.turn("collect")?;
             Self::retire(t)?;
             let mut jobs = t.ready("object.gc")?;
             jobs.truncate(4);
@@ -139,7 +140,8 @@ impl Cluster {
             if let Some(mirror) = &self.mirror {
                 mirror.delete_generation(&physical)?;
             }
-            self.db.write(|t| {
+            self.db.shared(|t| {
+                t.turn("collect")?;
                 let current = t.get("object.gc", &physical)?;
                 if job["attempt"] == current["attempt"] {
                     job["state"] = json!("deleted");

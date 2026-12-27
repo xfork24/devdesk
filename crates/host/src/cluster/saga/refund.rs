@@ -16,7 +16,7 @@ pub(super) fn origin(
         .and_then(Value::as_str)
         .ok_or("invalid_original")?;
     let mut found = tx::saga::refund_origin(ledger, &rule.target, receipt).map_err(|e| e.code)?;
-    let sale = t.get("request", text(&found, "request")?)?;
+    let sale = t.peek("request", text(&found, "request")?)?;
     // An open request may still undo its entry itself.
     checked(terminal(&sale), "original_unsettled")?;
     let meta = &sale["saga_ops"][text(&found, "key")?];

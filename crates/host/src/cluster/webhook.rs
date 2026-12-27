@@ -35,7 +35,8 @@ fn advance(c: &Cluster, client: &outbound_http::Client) -> Outcome<bool> {
     let target = &c.cfg["webhook"];
     let url = text(target, "url")?;
     let secret = text(target, "secret")?;
-    let claim = c.db.write(|t| {
+    let claim = c.db.shared(|t| {
+        t.turn("webhook")?;
         let Some(mut job) = t.ready("webhook")?.into_iter().next() else {
             return Ok(None);
         };
@@ -79,7 +80,8 @@ fn advance(c: &Cluster, client: &outbound_http::Client) -> Outcome<bool> {
         ),
     ];
     let result = client.post(url, &headers, &body);
-    c.db.write(|t| {
+    c.db.shared(|t| {
+        t.turn("webhook")?;
         let original = t.get("webhook", &key)?;
         checked(original["lease"] == job["lease"], "stale")?;
         let attempt = job["attempt"].as_u64().ok_or("invalid_attempt")? as u32;

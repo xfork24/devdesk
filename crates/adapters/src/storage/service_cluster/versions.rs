@@ -24,6 +24,11 @@ const VERSIONS: &[(i32, &str, &str)] = &[
         "generation handover",
         include_str!("../../../../../sql/runtime/003.sql"),
     ),
+    (
+        4,
+        "locks per request",
+        include_str!("../../../../../sql/runtime/004.sql"),
+    ),
 ];
 const CURRENT: i32 = VERSIONS[VERSIONS.len() - 1].0;
 const GRANTS: &str = include_str!("../../../../../sql/runtime/application.sql");

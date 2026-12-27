@@ -118,7 +118,7 @@ impl Lease {
                 continue;
             }
             let asked = Instant::now();
-            match c.db.renewal(&self.id, |t| self.renew(t, c.ttl)) {
+            match c.db.renewal(|t| self.renew(t, c.ttl)) {
                 Ok(()) => {
                     *self.until.lock().unwrap_or_else(|p| p.into_inner()) = asked + self.ttl;
                     next = asked + self.ttl / 3;
@@ -142,7 +142,7 @@ impl Lease {
     ) -> Outcome<T> {
         let mut pause = TICK;
         loop {
-            match c.db.write(&mut write) {
+            match c.db.shared(&mut write) {
                 Err(code) if unanswered(&code) && Instant::now() < self.until() + self.ttl => {
                     thread::sleep(pause);
                     pause = (pause * 2).min(Duration::from_secs(2));
