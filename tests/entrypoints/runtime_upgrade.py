@@ -47,6 +47,7 @@ def _begin_transfer(pool, base):
     lost = scene.send("worker", debit)
     target(db, debit, lost["payload"], "committed")
     tx.host = pool.host
+    tx.migrate()
     second = tx.start("control")
     control.kill()
     control.wait(timeout=10)
@@ -153,7 +154,7 @@ def upgrade(pool, name):
             text=True,
         ).strip()
 
-    # Bootstrap using v1 DDL. Expand the schema before admitting the first v2 process.
+    # Tables of an older release. The schema owner upgrades them before the first new process.
     pool.host = old
     legacy = pool.start("control")
     v1_url = pool.url
@@ -161,7 +162,7 @@ def upgrade(pool, name):
     indexes = "select count(*) from pg_indexes where indexname in ('runtime_missing_wake','runtime_running','runtime_active')"
     assert sql(indexes) == "0"
     pool.host = current
-    pool.fresh = True
+    pool.migrate()
     pool.start("control")
     assert sql(indexes) == "3"
 

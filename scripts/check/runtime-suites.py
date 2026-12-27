@@ -41,6 +41,8 @@ SCRIPTS = {
     'continuity': ('commit', ['runtime_continuity.py'], False),
     'backlog': ('commit', ['runtime_backlog.py'], False),
     'semantics': ('commit', ['runtime_semantics.py'], False),
+    'migration': ('commit', ['runtime_migration.py'], False),
+    'parallel': ('commit', ['runtime_parallel.py'], False),
     'saga-full': ('nightly', ['runtime_saga.py'], False),
     'saga-kit': ('commit', ['runtime_saga_kit.py'], False),
     'saga-tls': ('nightly', ['runtime_saga_tls.py'], False),

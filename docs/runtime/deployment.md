@@ -54,6 +54,9 @@
 | `stop_drain_ms`、`stop_grace_ms` | 停机时限，默认 5000 和 30000。Control 先报告未就绪并等待前者，再用后者处理完已有请求。Runtime 用后者等待当前步骤 |
 | `stall_ms`、`agent_stall_ms`、`approval_warning_ms` | 步骤停滞、Agent 等待和审批等待的告警门槛 |
 | `limits` | 按 `tenant`、`project`、`service` 设置 `queue`、`running`、`micros`、`bytes` 上限 |
+| `connections` | 每个存储作用域同时使用的业务事务连接数，默认 8，用到时才打开。续租、健康探测和独占作用域的写入另有连接。各进程的总数不要超过数据库的 `max_connections` |
+
+Runtime 主配置的 `parallel_requests` 是一个进程同时执行的请求数，默认 1，由 `runtime_pool` 中的全部服务共用。包声明了 `limits.concurrency` 的服务，在一个进程内不超过该数。
 
 包信任、发布、能力和事务相关字段分别见[发布与升级](releases.md)、[能力绑定](capabilities.md)和[业务事务](transactions.md)。
 
@@ -62,7 +65,7 @@
 | 字段 | 说明 |
 |---|---|
 | `tokens` | 令牌到主体与角色的映射。可加 `expires_at`（毫秒时间戳） |
-| `bootstrap` | 设为 `true` 时建立[运行时表](../../sql/runtime/001.sql)并登记作用域。只在空库的首个 Control 上使用一次 |
+| `bootstrap` | 设为 `true` 时建立运行时表并登记作用域，需要数据库所有者的连接。只在空库的首个 Control 上使用一次。已有的库要先[升级表结构](storage-and-recovery.md#升级表结构) |
 | `queue_limit`、`concurrency`、`retry_limit` | 调度策略，默认 1000、64、8。[首次启动后固定](#首次启动后固定的配置) |
 | `web_root` | Web Core 构建目录的绝对路径。设置后可打开管理页 `/cluster.html` |
 | `webhook` | 整个部署的单一回调目标，字段为 `url` 和 `secret` |
@@ -120,7 +123,7 @@ DEVDESK_CLUSTER_CONFIG=/etc/devdesk/runtime.json ./devdesk-host --role runtime
 docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f
 ```
 
-一个 Runtime 进程同一时间只执行一个请求。处理步骤耗时较长时，增加进程能提高吞吐。轻量步骤的瓶颈在数据库写入，[本机测量](../plans/domain-service-runtime/HIGH_AVAILABILITY.md)中由 1 个进程增加到 4 个，吞吐反而略有下降。
+一个 Runtime 进程缺省一次执行一个请求，`parallel_requests` 可以调高。每个请求有自己的线程、租约和处理器，一个请求失去执行权不影响其他请求，停机和节点故障时每个请求都会完成当前步骤或交还。处理步骤耗时较长时，调高并发或增加进程都能提高吞吐。轻量步骤的瓶颈在数据库写入，[本机测量](../plans/domain-service-runtime/HIGH_AVAILABILITY.md)中由 1 个进程增加到 4 个，吞吐反而略有下降。
 
 Control 只监听 `127.0.0.1`。`GET /live` 表示进程存活，`GET /health` 返回 200 表示能在当前世代写数据库。健康检查不覆盖对象存储和包。Runtime 节点的状态见 `service.health` 的 `runtimes`。
 

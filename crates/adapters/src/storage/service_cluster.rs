@@ -1,24 +1,32 @@
 //! Short per-conflict-domain transactions. Handlers and object I/O run outside these locks.
+#[path = "service_cluster/connections.rs"]
+mod connections;
 #[path = "service_cluster/coordination.rs"]
 mod coordination;
 #[path = "service_cluster/durability.rs"]
 mod durability;
 #[path = "service_cluster/ledger.rs"]
 mod ledger;
-type Slot = Mutex<Option<Client>>;
+#[path = "service_cluster/versions.rs"]
+mod versions;
+use connections::Connections;
 use postgres::{Client, NoTls, Transaction};
 use serde_json::{Value, json};
-use std::sync::Mutex;
+use std::time::Duration;
+pub use versions::migrate;
 
 pub type Outcome<T> = Result<T, String>;
+/// Without a number from the deployment.
+pub const CONNECTIONS: usize = 8;
 pub struct Store {
     database: String,
     scope: String,
     generation: String,
-    connection: Slot,
-    probes: [Slot; 2],
-    commands: [Slot; 4],
-    heartbeat: Slot,
+    /// Transactions that lock the whole scope wait for each other here, not in the database.
+    whole: Connections,
+    work: Connections,
+    renewals: Connections,
+    probes: Connections,
     guard: Option<durability::Guard>,
 }
 pub struct Tx<'a> {
@@ -62,30 +70,33 @@ impl Store {
             strict.check(&mut c)?;
         }
         if initialize {
-            let mut t = c.transaction().map_err(error)?;
-            t.batch_execute("SELECT pg_advisory_xact_lock(46475228)")
-                .map_err(error)?;
-            t.batch_execute(include_str!("../../../../sql/runtime/001.sql"))
-                .map_err(error)?;
-            t.execute("INSERT INTO runtime_authority(scope,generation) VALUES ($1,$2) ON CONFLICT DO NOTHING",&[&scope,&generation]).map_err(error)?;
-            t.commit().map_err(error)?;
+            versions::upgrade(&mut c, &[], true)?;
+            c.execute("INSERT INTO runtime_authority(scope,generation) VALUES ($1,$2) ON CONFLICT DO NOTHING",&[&scope,&generation]).map_err(error)?;
         }
+        versions::check(&mut c)?;
         let store = Self {
             database,
             scope,
             generation,
-            connection: Mutex::new(Some(c)),
-            probes: Default::default(),
-            commands: Default::default(),
-            heartbeat: Default::default(),
+            whole: Connections::new(1),
+            work: Connections::new(CONNECTIONS),
+            renewals: Connections::new(1),
+            probes: Connections::new(2),
             guard,
         };
+        store.whole.add(c);
         store.write(|_| Ok(()))?;
         Ok(store)
     }
+    /// `work`: how many transactions may be open at once. `renewals`: how many leases are kept
+    /// at once. Each has a connection, so that a slow renewal costs no other request its lease.
+    pub fn allow_connections(&mut self, work: usize, renewals: usize) {
+        self.work.resize(work);
+        self.renewals.resize(renewals);
+    }
 
     pub fn write<T>(&self, action: impl FnOnce(&mut Tx<'_>) -> Outcome<T>) -> Outcome<T> {
-        self.transact(&self.connection, None, action)
+        self.transact(&self.whole, None, action)
     }
     pub fn renewal<T>(
         &self,
@@ -93,7 +104,7 @@ impl Store {
         action: impl FnOnce(&mut Tx<'_>) -> Outcome<T>,
     ) -> Outcome<T> {
         self.transact(
-            &self.heartbeat,
+            &self.renewals,
             Some(ledger::Selection::heartbeat(key)),
             action,
         )
@@ -109,29 +120,24 @@ impl Store {
             return self.renewal(key, action);
         }
         let footprint = ledger::Selection::command(key, actor, body);
-        let index = key
-            .bytes()
-            .fold(0usize, |a, b| a.wrapping_mul(33).wrapping_add(b as usize))
-            % self.commands.len();
-        self.transact(&self.commands[index], footprint, action)
-    }
-    fn client<'a>(&self, guard: &'a mut Option<Client>) -> Outcome<&'a mut Client> {
-        if guard.as_ref().is_none_or(Client::is_closed) {
-            let mut cfg = self.database.parse::<postgres::Config>().map_err(error)?;
-            cfg.connect_timeout(std::time::Duration::from_secs(2));
-            *guard = Some(cfg.connect(NoTls).map_err(error)?);
-        }
-        guard.as_mut().ok_or("no_connection".into())
+        let connections = if footprint.is_some() {
+            &self.work
+        } else {
+            &self.whole
+        };
+        self.transact(connections, footprint, action)
     }
     /// Separate, bounded admission probes. Long synchronous WAL waits fail
     /// readiness even if the primary itself still responds to SELECT.
     pub fn ready(&self) -> Outcome<()> {
-        let mut slot = self
+        let mut probe = self
             .probes
-            .iter()
-            .find_map(|s| s.try_lock().ok())
-            .ok_or("probe_busy")?;
-        let client = self.client(&mut slot)?;
+            .lend(&self.database, Some(Duration::ZERO))
+            .map_err(|code| match code.as_str() {
+                "writer_unavailable" => "probe_busy".into(),
+                _ => code,
+            })?;
+        let client = probe.client()?;
         client
             .batch_execute("SET statement_timeout='600ms';SET lock_timeout='150ms'")
             .map_err(error)?;
@@ -160,30 +166,15 @@ impl Store {
     }
     fn transact<T>(
         &self,
-        slot: &Slot,
+        connections: &Connections,
         mut subset: Option<ledger::Selection>,
         action: impl FnOnce(&mut Tx<'_>) -> Outcome<T>,
     ) -> Outcome<T> {
         // A backend can remain inside COMMIT while waiting for synchronous
         // replication. Never queue unbounded callers behind that connection.
-        let mut guard = if self.guard.is_some() {
-            let start = std::time::Instant::now();
-            loop {
-                match slot.try_lock() {
-                    Ok(g) => break g,
-                    Err(std::sync::TryLockError::Poisoned(_)) => {
-                        return Err("connection_poisoned".into());
-                    }
-                    Err(_) if start.elapsed().as_millis() > 750 => {
-                        return Err("writer_unavailable".into());
-                    }
-                    Err(_) => std::thread::sleep(std::time::Duration::from_millis(5)),
-                }
-            }
-        } else {
-            slot.lock().map_err(|_| "connection_poisoned")?
-        };
-        let client = self.client(&mut guard)?;
+        let patience = self.guard.as_ref().map(|_| Duration::from_millis(750));
+        let mut lent = connections.lend(&self.database, patience)?;
+        let client = lent.client()?;
         let out = {
             let mut db = client.transaction().map_err(error)?;
             db.batch_execute("SET LOCAL lock_timeout='2s';SET LOCAL statement_timeout='4s';SET LOCAL idle_in_transaction_session_timeout='5s'").map_err(error)?;

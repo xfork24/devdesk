@@ -1,7 +1,4 @@
--- Optional expansion, run by schema owner. No scope switches writer here.
-\set ON_ERROR_STOP on
-BEGIN;
-SELECT pg_advisory_xact_lock(46475228);
+-- Version 2: the split ledger (layout 2) and its change log. No scope switches its writer here.
 ALTER TABLE runtime_authority ADD COLUMN IF NOT EXISTS ledger_format smallint NOT NULL DEFAULT 1
  CHECK(ledger_format in(1,2));
 -- FOR KEY SHARE conflicts with updates to any column of this *non-partial*
@@ -229,4 +226,3 @@ RETURNS jsonb LANGUAGE sql STABLE AS $$
  SELECT shape || COALESCE((SELECT jsonb_object_agg(bucket,fields) FROM groups),'{}')
  FROM runtime_layout WHERE scope=s AND phase='active'
 $$;
-COMMIT;

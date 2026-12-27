@@ -88,7 +88,7 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" preflight service.zip --host ./devdes
 
 节点支持自己的协议版本和前一个版本。升级 `devdesk-host` 时：
 
-1. 保留旧包、旧二进制和可恢复的备份。在旧库上执行 [`001.sql`](../../sql/runtime/001.sql) 补齐索引。
+1. 保留旧包、旧二进制和可恢复的备份。用新版程序[升级表结构](storage-and-recovery.md#升级表结构)，新增内容不影响仍在运行的旧进程，但旧版程序此后不能再启动。
 2. 启动新版节点，等它们在 `status` 中就绪，再灰度切换。
 3. 用 `drain` 停止旧节点领取，等待在途请求完成或由新节点接管。心跳过期不能代替 `drain`。
 4. 旧节点全部退出后，依次批准 `raise_minimum` 与 `contract_storage`。

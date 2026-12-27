@@ -130,7 +130,7 @@ def split(pool, request):
     )
     source = f"{pool.database}:/tmp/runtime"
     subprocess.run(["docker", "cp", str(ROOT / "sql/runtime"), source], check=True)
-    for script in ("002", "backfill", "activate"):
+    for script in ("backfill", "activate"):
         command = f"psql -X -U postgres -v ON_ERROR_STOP=1 -v scope={scope} -f /tmp/runtime/{script}.sql"
         subprocess.run(
             ["docker", "exec", pool.database, *command.split()],

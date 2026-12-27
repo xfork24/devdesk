@@ -98,7 +98,7 @@ def prepare(args, name, conn, pool, history):
             ["docker", "cp", str(ROOT / "sql/runtime"), f"{name}:/tmp/runtime"],
             check=True,
         )
-        for file in ["002", "backfill", "activate"]:
+        for file in ["backfill", "activate"]:
             db(name, "-v", f"scope={scope}", "-f", f"/tmp/runtime/{file}.sql")
         ctrl = pool.start("control")
     return scope, users, ctrl

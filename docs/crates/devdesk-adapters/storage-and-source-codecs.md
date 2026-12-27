@@ -43,14 +43,15 @@
 
 | 模块 | 职责 |
 |---|---|
-| [service_cluster.rs](../../../crates/adapters/src/storage/service_cluster.rs) | `Store` 按主事务、探测、命令和心跳分开使用连接。`Tx` 提供记录读写、事件、历史、变更流、到期查询和局部回滚。`Objects` 经 `curl` 以 SigV4 访问对象存储，写入带条件，读取核对摘要，单对象上限 64 MiB |
+| [service_cluster.rs](../../../crates/adapters/src/storage/service_cluster.rs) | `Store` 按独占写入、业务事务、探测和续租分开使用连接。`Tx` 提供记录读写、事件、历史、变更流、到期查询和局部回滚。`Objects` 经 `curl` 以 SigV4 访问对象存储，写入带条件，读取核对摘要，单对象上限 64 MiB |
+| [connections.rs](../../../crates/adapters/src/storage/service_cluster/connections.rs) | 有上限的连接池，用到时才打开，断开的连接不再借出 |
 | [coordination.rs](../../../crates/adapters/src/storage/service_cluster/coordination.rs) | 核对数据库身份，业务键占用，部署组配额，优先原节点的领取，停滞统计 |
 | [durability.rs](../../../crates/adapters/src/storage/service_cluster/durability.rs) | 可选的严格同步备库核对：系统标识、时间线、备库名称和时钟偏差 |
 | [ledger.rs](../../../crates/adapters/src/storage/service_cluster/ledger.rs) | v2 账本布局：把事务账本拆成行，按命令只锁相关行 |
 
 - 每个写事务先锁定作用域的 `runtime_authority` 行并核对世代，再取数据库时钟。世代变化后，旧进程的提交会失败。v2 布局中可拆分的命令只取共享锁，另锁涉及的键。
 - 基线有三张表：`runtime_authority` 存世代与事件游标，`runtime_record` 存请求、账本和队列，`runtime_events` 存事件。
-- 基线 [sql/runtime/001.sql](../../../sql/runtime/001.sql) 内嵌在二进制中，只在 Control 配置 `bootstrap` 时执行。其余脚本由运维执行。
+- 带版本号的脚本内嵌在二进制中，由 [versions.rs](../../../crates/adapters/src/storage/service_cluster/versions.rs) 逐个执行：`--role migrate` 升级，Control 的 `bootstrap` 只为空库建表。打开存储时核对版本，不同就拒绝启动。其余脚本由运维执行。
 
 检查点、租约、备份和换主见[存储与恢复](../../runtime/storage-and-recovery.md)，调用方见[集群角色](../devdesk-host/cluster-roles.md)。验证入口是 `tests/entrypoints/runtime_storage.py`、`tests/entrypoints/runtime_storage_checks.py` 和 `tests/entrypoints/runtime_standby.py`。
 

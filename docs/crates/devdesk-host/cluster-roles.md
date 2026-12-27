@@ -8,6 +8,7 @@
 | `runtime` | [scheduling.rs](../../../crates/host/src/cluster/scheduling.rs) `run` | 领取调用、运行包内处理器、提交步骤 |
 | `adapter` | [saga/driver.rs](../../../crates/host/src/cluster/saga/driver.rs) `run` | 派发 Saga 操作、查单、收取签名回执、推进补偿 |
 | `preflight` | [admission.rs](../../../crates/host/src/cluster/admission.rs) `preflight` | 离线核对包与目标的能力，或回放检查点 |
+| `migrate` | [schema.rs](../../../crates/host/src/cluster/schema.rs) `migrate` | 数据库所有者离线升级运行时表结构后退出 |
 | `import-rsi` | [release/feedback.rs](../../../crates/host/src/cluster/release/feedback.rs) `import` | 把生产证据页导入开发数据集后退出 |
 
 配置里 `recovery_only` 为真时只有 `control` 和 `adapter` 能启动，且不运行后台任务。
@@ -36,7 +37,8 @@
 
 | 模块 | 职责 |
 |---|---|
-| [scheduling.rs](../../../crates/host/src/cluster/scheduling.rs) | 在租户、项目、服务之间轮转领取，空闲时每 150 毫秒查询一次。并发、队列和重试上限来自 `Policy`，另负责信号与等待条件 |
+| [scheduling.rs](../../../crates/host/src/cluster/scheduling.rs) | 并发、队列和重试上限来自 `Policy`，另负责信号与等待条件 |
+| [dispatch.rs](../../../crates/host/src/cluster/dispatch.rs) | 一个线程在租户、项目、服务之间轮转领取，空闲时每 150 毫秒查询一次。领到的请求交给 `parallel_requests` 个执行线程，没有空位时不领取 |
 | [worker.rs](../../../crates/host/src/cluster/worker.rs) | `claim` 领取、`execute` 与 `drive` 推进步骤，按 core 的裁定提交失败 |
 | [effects.rs](../../../crates/host/src/cluster/effects.rs) | `advance` 调用 `reduce`，写入实体与文件效果 |
 | [lease.rs](../../../crates/host/src/cluster/lease.rs) | 续租、失去执行权时终止处理器、停机时交还请求 |

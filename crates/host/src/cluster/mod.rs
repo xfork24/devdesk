@@ -9,6 +9,7 @@ mod archive;
 mod binding;
 mod coordination;
 mod delegation;
+mod dispatch;
 mod effects;
 #[cfg(test)]
 mod event_tests;
@@ -26,13 +27,14 @@ mod resolve;
 mod rollback;
 mod saga;
 mod scheduling;
+mod schema;
 mod transactions;
 mod web;
 mod webhook;
 mod worker;
 use devdesk_adapters::{
     domain_packages::{DomainPackages, ServiceBundle},
-    service_cluster::{Objects, Outcome, Store, Tx},
+    service_cluster::{CONNECTIONS, Objects, Outcome, Store, Tx},
 };
 use devdesk_core::service_runtime as kernel;
 use devdesk_domain::configuration_hash as hash;
@@ -75,6 +77,31 @@ fn authorize(t: &mut Tx, actor: &Value) -> Outcome<()> {
         "denied",
     )
 }
+/// A deployment file holds credentials, so nobody else may read it.
+fn private_config(path: &str) -> Outcome<Value> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let meta = std::fs::symlink_metadata(path).map_err(|_| "config_io")?;
+        checked(
+            meta.is_file() && meta.permissions().mode() & 0o077 == 0,
+            "private_config_required",
+        )?;
+    }
+    serde_json::from_slice(&std::fs::read(path).map_err(|_| "config_io")?)
+        .map_err(|_| "invalid_config".into())
+}
+/// A number of the deployment that has to be at least one.
+fn number(cfg: &Value, key: &str, default: usize) -> Outcome<usize> {
+    match cfg.get(key) {
+        None => Ok(default),
+        Some(value) => value
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok())
+            .filter(|n| *n > 0)
+            .ok_or_else(|| format!("invalid_{key}")),
+    }
+}
 struct Cluster {
     db: Store,
     peers: delegation::Peers,
@@ -87,6 +114,8 @@ struct Cluster {
     ttl: u64,
     /// The answer to the last claim was lost, so the store may hold one this worker never saw.
     unsure: std::sync::atomic::AtomicBool,
+    /// The requests this process executes right now, each with the epoch of its claim.
+    running: std::sync::Mutex<std::collections::BTreeSet<dispatch::Turn>>,
 }
 impl Cluster {
     // Check the same authority as the command after the cross-replica lock.
@@ -112,17 +141,7 @@ impl Cluster {
         Self::read_deployment(control, path, false)
     }
     fn read_deployment(control: bool, path: &str, leaf: bool) -> Outcome<Self> {
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let meta = std::fs::symlink_metadata(path).map_err(|_| "config_io")?;
-            checked(
-                meta.is_file() && meta.permissions().mode() & 0o077 == 0,
-                "private_config_required",
-            )?;
-        }
-        let cfg: Value = serde_json::from_slice(&std::fs::read(path).map_err(|_| "config_io")?)
-            .map_err(|_| "invalid_config")?;
+        let cfg = private_config(path)?;
         let scope = hash(&(text(&cfg, "namespace")?, text(&cfg, "tenant")?));
         if leaf {
             checked(cfg.get("dependencies").is_none(), "delegation_depth")?;
@@ -173,13 +192,15 @@ impl Cluster {
                 "missing_credentials",
             )?;
         }
-        let db = Store::open_guarded(
+        let mut db = Store::open_guarded(
             text(&cfg, "database")?.into(),
             scope.clone(),
             text(&cfg, "generation")?.into(),
             initialize,
             &cfg["durability"],
         )?;
+        let parallel = number(&cfg, "parallel_requests", 1)?;
+        db.allow_connections(number(&cfg, "connections", CONNECTIONS)?, parallel);
         db.write(|t| {
             material::initialize(t, &cfg, control)?;
             scheduling::initialize(t, &cfg, control)?;
@@ -255,6 +276,7 @@ impl Cluster {
             node,
             ttl,
             unsure: Default::default(),
+            running: Default::default(),
         })
     }
     fn bundle(&self, digest: &str) -> Option<Arc<ServiceBundle>> {
@@ -406,9 +428,14 @@ pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
     if role == "preflight" {
         return admission::preflight(args);
     }
-    if role == "import-rsi" {
+    if matches!(role, "import-rsi" | "migrate") {
         let params = args.to_owned();
-        return tokio::task::spawn_blocking(move || release::import(&params))
+        let offline = if role == "migrate" {
+            schema::migrate
+        } else {
+            release::import
+        };
+        return tokio::task::spawn_blocking(move || offline(&params))
             .await
             .map_err(|_| "import_error")?;
     }
@@ -453,7 +480,7 @@ pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
             .ok_or("missing_port")?;
         api::serve(c, port).await
     } else {
-        tokio::task::spawn_blocking(move || scheduling::run(c))
+        tokio::task::spawn_blocking(move || dispatch::run(c))
             .await
             .map_err(|_| "worker_exit".to_string())?
     };

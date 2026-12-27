@@ -96,7 +96,10 @@ def reject_cursor(pool, previous):
 
 
 def dump(name):
-    return subprocess.check_output(
+    """Replaces everything where it is restored. Partitions cannot be dropped one by one, as
+    `--clean` would do it."""
+    empty = b"DROP SCHEMA public CASCADE;\nCREATE SCHEMA public;\n"
+    return empty + subprocess.check_output(
         [
             "docker",
             "exec",
@@ -104,8 +107,6 @@ def dump(name):
             "pg_dump",
             "-U",
             "postgres",
-            "--clean",
-            "--if-exists",
             "--no-owner",
             "postgres",
         ]

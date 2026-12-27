@@ -9,8 +9,9 @@ use std::{
 
 pub(super) fn claim(c: &Cluster) -> Outcome<Option<Value>> {
     let unsure = c.unsure.load(Ordering::Relaxed);
+    let running = c.running();
     let claimed = c.db.write(|t| {
-        if unsure && let Some(mut mine) = t.held_by(&c.node)? {
+        if unsure && let Some(mut mine) = t.held_by(&c.node, &running)? {
             let lease = Lease::new(c, &mine, Instant::now())?;
             if lease.renew(t, c.ttl).is_ok() {
                 mine["until"] = json!(t.now + c.ttl);

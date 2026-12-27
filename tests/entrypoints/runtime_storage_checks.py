@@ -111,13 +111,7 @@ def fixture(pool, name, conn, evidence):
     c.command(
         "worker", "reserve", key=uid(), resource=item, units=1, until=c.now + 600000
     )
-    # A stale same-name index would not fence generation changes.
-    conn.execute("CREATE UNIQUE INDEX runtime_writer_key ON runtime_authority(scope)")
-    reject_sql(lambda: sql(name, scope, "002"))
-    conn.execute("DROP INDEX runtime_writer_key")
-    evidence["wrong_index_blocked"] = True
     # Interrupt before committing the copy. The aggregate stays readable.
-    sql(name, scope, "002")
     bad = (ROOT / "sql/runtime/backfill.sql").read_text().rsplit("COMMIT;", 1)[
         0
     ] + "SELECT 1/0;"
