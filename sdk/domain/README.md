@@ -4,11 +4,12 @@
 
 | 路径 | 内容 |
 |---|---|
-| `cli/devdesk-domain.mjs` | 包开发、校验和签名命令，以及 `discover` 与 `compile-model` |
+| `cli/devdesk-domain.mjs` | 包开发、校验和签名命令，集群部署的离线预检 `preflight`，以及 `discover` 与 `compile-model` |
 | `cli/usage-index.mjs` | 配置目录的引用索引；内核的检查脚本与领域包的构建共用这一份实现 |
 | `lib/` | 包装配（读取 `domain.json` 与 `catalog/`）、引用索引、无依赖的 ZIP 读写 |
 | `lib/layout.mjs`、`lib/bundle.mjs` | 包结构 v3：读取 `services/<服务>/service.json` 与 `shared/<库>/`，把每个服务链接成单文件并检查导入边界 |
 | `lib/service-digests.mjs` | 每个服务的契约摘要和代码摘要（与 Host 同一算法）及 R10 对比 |
+| `lib/transaction.mjs` | `@devdesk/domain-sdk/transaction`：生成并检查外部业务事务的 effect。v3 服务不能导入 npm 包，用法见[处理器指南](../../docs/onboard/runtime-handlers.md#外部业务事务) |
 | `templates/package-v3/` | 基础模板；`lib/template.mjs` 负责 init、add-service、add-shared 和 template upgrade |
 | `rules/authoring.md` | 领域包编写规则的唯一来源（`devdesk-domain rules`） |
 | `testing.mjs` | `@devdesk/domain-sdk/testing`：按 Host 的 service_step 协议运行服务并校验 effect |
@@ -31,7 +32,7 @@ node sdk/domain/cli/devdesk-domain.mjs build plugins/software-development \
 
 维护者修改模板、规则或构建逻辑后，先运行 `node sdk/domain/cli/devdesk-domain.mjs template refresh-sdk`，再运行 `./scripts/release/package.sh sdk-template` 更新模板随附的 SDK。该压缩包复用发行版组装步骤，省略 Web 类型和模板内部的旧 SDK。已建仓库通过新版 SDK 的 `template upgrade` 同步脚本、配套 SDK 及哈希，仓库自有说明不会被覆盖。
 
-`check` 按最终装配清单分别显示 L2 领域处理器和 L3 自带前端目标数。外部前端独立发布。`--no-ui` 用于检查和构建不含自带 L3 的 ZIP。`check` 校验格式与协议、Schema、扩展组协商、领域工具的命名空间与处理器、引用索引新鲜度（`--write` 刷新）。上述构建命令复用 `target/web/software` 中的 Web 产物，`--asset` 的相对目录按领域包目录解析，因此这里传绝对路径。完整契约与工具链参考见[领域开发 SDK 文档](../../docs/sdk/README.md)，首次开发可按[领域开发者上手指南](../../docs/onboard/README.md)搭建项目。回归测试见 `node --test tests/entrypoints/domain_sdk.mjs`，发行与独立构建见[测试索引](../../tests/README.md)。
+`check` 按最终装配清单分别显示 L2 领域处理器和 L3 自带前端目标数。外部前端独立发布。`--no-ui` 用于检查和构建不含自带 L3 的 ZIP。`check` 校验格式与协议、Schema、扩展组协商、领域工具的命名空间与处理器、引用索引新鲜度（`--write` 刷新）。上述构建命令复用 `target/web/software` 中的 Web 产物，`--asset` 的相对目录按领域包目录解析，因此这里传绝对路径。完整契约与工具链参考见[领域开发 SDK 文档](../../docs/sdk/README.md)，首次开发可按[领域包上手指南](../../docs/onboard/README.md)搭建项目。回归测试见 `node --test tests/entrypoints/domain_sdk.mjs`，发行与独立构建见[测试索引](../../tests/README.md)。
 
 ## 读取确认的业务规则
 
@@ -49,9 +50,9 @@ node sdk/domain/cli/devdesk-domain.mjs compile-rules "$SESSION" --global --diges
 
 对无固定流程的目标团队，项目内的个人 Skill 保留原引用。生成包只记录这组引用的摘要。若岗位职责、运行授权或对应的生成技能冲突，需要先在当前项目核对。执行 `select-model` 查看预演时，`project_methods` 会列出待保留的引用。批准确切预演后，SDK 在项目内绑定新岗位和原 Skill，再切换项目选择。原选择可通过采用回执回退。具体演练见[改进与再生成试验](../../tests/live/domain_onboarding/RSI.md)。
 
-## 材料处理修订 4
+## 材料处理
 
-使用前从目标项目查询 `document_capabilities` 和 `ocr_options`，核对 `material_version`、`report_versions` 与授权修订。接口见[材料处理指南](../../docs/sdk/material-v4.md)。`process-materials` 可离线处理样例并评估校准表，`build-report` 可编译[多表规则 v2](lib/materials/plan-v2.schema.json)。项目内材料回执由 Host 按命令编号核对。
+当前工具是 `builtin-tool-material-process:5`。使用前从目标项目查询 `document_capabilities` 和 `ocr_options`，核对 `material_version`、`report_versions` 与授权修订。接口见[材料处理指南](../../docs/sdk/material-v4.md)。`process-materials` 可离线处理样例并评估校准表，`build-report` 可编译[多表规则 v2](lib/materials/plan-v2.schema.json)。项目内材料回执由 Host 按命令编号核对。
 
 ## 无页面服务和受管变更
 

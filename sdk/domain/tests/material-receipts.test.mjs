@@ -115,6 +115,7 @@ const uses = (effect, contract = {}) => ({
 });
 const operation = (effect, target, more = {}) => ({ operations: { act: { kind: "query", effect, target, ...more } } });
 const call = { kind: "business", operation: "act", key: "k" };
+const pay = { kind: "transaction", operation: "pay", key: "o-1", units: 5, expires_at: 1893456000000, payload: { order: "o-1" } };
 const CASES = [
   // [名称, effect, 契约, 平台会返回的回执, 编造的回执, 报错]
   ["state_get", call, operation("state_get", "query.domain.entity"),
@@ -143,6 +144,12 @@ const CASES = [
   ["file", { kind: "file", name: "a.txt", content: "a" }, {}, [{ file_id: "f1", sha256: "0" }], [{ id: "f1" }], /file/],
   ["interaction", { kind: "interaction", role: "requester", actions: ["ok"], data: {}, schema: {} }, {},
     [{ action: "ok", answer: { values: {} } }, { closed: true }], [{ values: {} }], /interaction/],
+  ["transaction", pay, { transactions: { pay: { target: "bank" } } },
+    [{ kind: "transaction", items: [{ key: "ab12", units: 5, receipt: "r-1", result_digest: null }] },
+      { items: [{ units: 5 }] }],
+    [{ status: "applied" }, { items: [{ order: "o-1", units: 5 }] }, { items: [{ units: "5" }] }, null], /transaction/],
+  ["本地库存原子组", pay, { transactions: { pay: { target: "local.inventory", mode: "atomic" } } },
+    [{ changes: { bolt: { available: 0, revision: 2 } } }], [{ items: [{ units: 5 }] }], /changes/],
   ["continue", { kind: "continue" }, {}, [null], [{ ok: true }], /continue/],
   ["wait", { kind: "wait", seconds: 1 }, {}, [null], [{ ok: true }], /wait/],
   ["workbook", { kind: "material", operation: "workbook", filename: "a.xlsx", workbook: { sheets: [] } }, { materials: ["workbook"] },
@@ -170,6 +177,16 @@ test("等待之后处理器看到的仍是等待前那一步的回执", async ()
   await assert.rejects(runService(service, { receipts: [read, { status: "completed" }] }), /第 2 步 wait/);
 });
 
+test("事务回执按提交顺序给出每一项，数量与提交的一致", async () => {
+  const items = [["a", 1], ["b", 2]].map(([key, units]) => ({ key, units, expires_at: 1893456000000, payload: {} }));
+  const service = uses({ kind: "transaction", operation: "pay", items },
+    { transactions: { pay: { target: "bank", batch: "independent" } } });
+  const replay = (...units) => runService(service, { receipts: [{ items: units.map((n) => ({ units: n })) }] });
+  assert.equal((await replay(1, 2)).last.effect.kind, "complete");
+  await assert.rejects(replay(1), /提交了 2 项.*回执有 1 项/);
+  await assert.rejects(replay(2, 1), /第 1 项.*units/);
+});
+
 test("格式表收录平台的每一种 effect 和材料操作", () => {
   const known = new Set([...Object.keys(RECEIPT_SHAPES.effects), "business", "workflow", "material"]);
   // 完成和拒绝之后没有下一步。wait 沿用前一步的回执，服务间调用的六种共用 call 的格式。
@@ -188,4 +205,10 @@ test("编写规则写明了处理器要读的回执字段", () => {
   for (const operation of Object.keys(MATERIAL_RECEIPTS).filter((name) => !elsewhere.includes(name)))
     assert.ok(rules.includes("`" + operation + "`"), `编写规则没有说明 ${operation} 的回执`);
   assert.ok(rules.includes("lib/material-receipts.mjs"));
+  // SDK 接受的每一种 effect 都要写进规则，否则编写服务的 Agent 不知道可以用它。
+  for (const kind of EFFECT_KINDS) assert.ok(rules.includes("`" + kind + "`"), `编写规则没有说明 effect ${kind}`);
+  const [settled] = RECEIPT_SHAPES.effects.transaction.items;
+  const line = rules.split("\n").find((text) => text.trimStart().startsWith("- `transaction`：")) ?? "";
+  for (const field of ["items", ...Object.keys(settled)])
+    assert.ok(line.includes("`" + field), `编写规则的 transaction 回执没有说明 ${field}`);
 });

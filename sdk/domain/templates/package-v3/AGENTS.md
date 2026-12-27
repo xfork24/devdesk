@@ -4,7 +4,7 @@
 
 下面的编写规则由 SDK 生成，与 `devdesk-domain rules` 的输出相同；SDK 升级后运行 `devdesk-domain template upgrade` 刷新。
 
-<!-- devdesk-rules sha256=905a0beac8b0 -->
+<!-- devdesk-rules sha256=82f1f5be2fc7 -->
 # 领域包编写规则
 
 本文是领域包编写规则的唯一来源，随 SDK 版本发布。`devdesk-domain rules` 输出它；仓库里的 `AGENTS.md` 和软件开发包的编写技能都由它生成或引用，不另写一份。和本文冲突时，以 SDK 的 `check` 结论为准。
@@ -50,9 +50,15 @@ runtime/worker.mjs              可选：没有服务契约的扩展钩子；所
 ## 3. 处理器协议
 
 - Host 每步调用 `handlers[<处理器>]({ delegation, request_id, mode, input, files, state, receipt })`，处理器返回 `{ state, effect, progress? }`。
-- `effect.kind` 取：`complete`（`files` 是 file_id 数组，`result` 符合 `output_schema`）、`fail`（`code`、`message`）、`interaction`（`role`、`actions`、`data`、`schema`；需要 `interactive` 模式）、`file`（`name`，加 `content` 或 `content_base64`）、`material`（`operation` 必须在契约 `materials` 里）、`wait`（`seconds`）、`continue`，以及 `business`、`workflow`、`call`、`observe`、`adopt`、`cancel_call`、`answer`、`forward`。
+- `effect.kind` 取：`complete`（`files` 是 file_id 数组，`result` 符合 `output_schema`）、`fail`（`code`、`message`）、`interaction`（`role`、`actions`、`data`、`schema`；需要 `interactive` 模式）、`file`（`name`，加文本 `content` 或 `content_base64`）、`material`（`operation` 必须在契约 `materials` 里）、`transaction`（`operation` 必须在契约 `transactions` 里）、`wait`（`seconds`）、`continue`，以及 `business`、`workflow`、`call`、`observe`、`adopt`、`cancel_call`、`answer`、`forward`。
 - 在设计、编码、独立评审使用同一份已签的 `acceptance_criteria`。跨请求状态操作 `state_get` 用 `query/query.domain.entity`，`state_put` 用 `command/domain.entity.put`，`fixed.type_ref` 须逐字等于 `entity_types` 文件中的完整键（如包 `demo` 的 `demo.batch:1`）。不能只写本地名、文件路径或省略版本。此前首次建包的签署稿若仅含裸名，只能对应同名、唯一的本包首版类型；代码与测试均使用全名。不要改变权限和业务字段。
 - 开发提交前运行 `devdesk-domain ci .`。需要自行处理并重试 CAS 冲突时，写操作显式附带 `on_conflict: "receipt"`。recognize 一次可以传入本请求的全部图片和全部区域，数量不限，由平台分批调用识别引擎。所有图片共用同一份区域列表，不要按图片重复区域。结果 `materials` 按传入图片的顺序返回，每张图的 `regions` 按传入区域的顺序返回。识别引擎由 `service.json` 的 `ocr` 按先后顺序选择（`ocr.local/1` 即 GLM-OCR、`ocr.lighton/1`、`apple_vision`、`tesseract`），不写时为 GLM-OCR；处理器不能另选，平台也不会换用清单外的引擎。所选引擎都没有返回时由平台以技术失败结束本步骤，处理器不会收到空结果。
+- 扣款、库存、发货等外部系统的操作用 `transaction`。处理器只写业务事实，目标地址、凭据、审批、查单和补偿由平台按契约与部署配置处理。
+  - 单笔操作除 `kind` 外只写 `operation`、`key`、`units`、`payload`、`expires_at`。`units` 是正整数。`expires_at` 是 Unix 毫秒的正整数，从输入取得。
+  - `key` 是业务键，同一笔业务始终用同一个值，不加时间戳或随机数。契约声明了 `business_key` 时，它须等于输入和载荷中指定位置的值。
+  - 契约的 `batch` 为 `independent` 时，除 `kind` 外只写 `operation` 和 `items`。`items` 有 1 到 128 项，每项含 `key`、`units`、`payload`、`expires_at`，`key` 互不相同。
+  - `payload` 须符合契约的 `payload_schema`。契约声明了 `compensation` 时，`copy_fields` 列出的字段都要写，`units_field` 指定的字段等于 `units`。
+  - 契约声明了 `saga` 时，`payload.action` 等于声明的 `action`，写了 `payload.amount` 就须等于 `units`。批次须覆盖输入中的全部业务键，声明了 `total_pointer` 时 `units` 合计等于它指向的总量。
 - 使用 `state_get` 或 `state_put` 时，Host 在顶层提供服务范围内稳定的 `requester_id` 与受理时间 `created_at`（Unix 毫秒值）。校验跨请求操作人时比较原记录和当前请求的 `requester_id`。业务输入不能证明身份。测试夹具也可在顶层指定这两个字段。
 - `complete.files` 接收本请求已生成的文件 id 数组。用 `material` 效果生成的文件取 `receipt.output.file_id`。例如 `sheet_write` 传 `filename` 和 `document.sheets`，已有回执即可交付。处理器自产的文件先返回 `file` 效果，再取 `receipt.file_id`。
 - 识别区域按版面上的整个单元格或填写框划定，四边留出余量，不按样例文字的长短和位置划定。同一格的内容在别的材料上可能更长、更短或偏到一侧，按样例文字裁紧的区域会切掉字符。字段的校验（如枚举、数字格式、范围）不通过时按契约转人工或标记，不当作已确认的值。
@@ -63,13 +69,14 @@ runtime/worker.mjs              可选：没有服务契约的扩展钩子；所
   - `pdf_read`：`pages[]`（`page`、`text`、`partial`）、`page_count`、`next_page`（读完为 null）。`pdf_render`、`pdf_merge` 有 `page_count`。
   - `sheet_read`：`rows[行][列]` 含 `address` 和 `data`（`type`、`value`），未读完时 `next_row` 为下一行。`word_read`：`blocks`、`next_offset`。`sheet_write`、`word_write` 只需读 `output.file_id`。
   - `state_get`：`{ key, revision, data }`，没有记录时 `revision` 为 0、`data` 为 null。`state_put`：`{ key, revision }`，用了 `on_conflict: "receipt"` 且冲突时为 `{ key, conflict: true }`。
+  - `transaction`：`items` 与提交的各项一一对应、顺序相同，单笔操作取 `items[0]`。每项含 `key`、`units`、`receipt`、`result_digest`（可为 null）。这里的 `key` 是平台计算的标识，需要业务键时按顺序取提交时的值。每一项都足额生效后处理器才会收到回执。`target` 为 `local.inventory` 的原子操作没有 `items`，回执是 `changes`，按资源给出 `available` 和 `revision`。
   - 其他材料操作的字段见 SDK 的 `lib/material-receipts.mjs`。
 - 拒绝时抛出带 `code` 的 Error：`Object.assign(new Error(message), { code })`。
 
 ## 4. 测试
 
 - 每个服务至少有 `fixtures/` 里的一个正例和一个反例。`tests/package.test.mjs`（托管文件）会用 SDK 的测试夹具逐个回放，源码和链接后的单文件各跑一遍。
-- 夹具的 `receipts` 按第 3 节的真实字段写，可以只写用到的字段。写了平台不会返回的字段，测试会直接报错。
+- 夹具的 `receipts` 按第 3 节的真实字段写，可以只写用到的字段。写了平台不会返回的字段，测试会直接报错。事务回执可以只写 `{ "items": [{ "units": 100 }] }`，项数和 `units` 须与提交的相同。回放不核对 `payload_schema`，也不检查是否过期。
 - 需要更细的断言时，在 `services/<服务短名>/tests/` 里写 `node:test` 测试，从 `@devdesk/domain-sdk/testing` 导入 `loadService`、`runService`、`stepService`、`assertOutcome`，不要自己写一个“假 Host”。
 - 交付前运行 `devdesk-domain ci .`：依次 check、test、build，并打印每个服务的契约摘要和代码摘要。
 

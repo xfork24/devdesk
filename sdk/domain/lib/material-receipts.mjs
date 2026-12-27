@@ -46,6 +46,12 @@ function expected(effect, contract) {
   const { kind } = effect;
   if (kind === "material") return [effect.operation, MATERIAL_RECEIPTS[effect.operation]];
   if (CALLS.has(kind)) return [kind, RECEIPT_SHAPES.effects.call];
+  if (kind === "transaction") {
+    // 开发 Host 的本地库存原子组在审批后返回库存结果，其他事务返回每一项的生效证据。
+    const { target, mode, saga } = contract?.transactions?.[effect.operation] ?? {};
+    const name = target === "local.inventory" && mode === "atomic" && !saga ? `${kind} ${target}` : kind;
+    return [name, RECEIPT_SHAPES.effects[name]];
+  }
   if (kind !== "business" && kind !== "workflow") return [kind, RECEIPT_SHAPES.effects[kind]];
   const declared = contract?.operations?.[effect.operation];
   if (!declared) return [effect.operation, undefined];
@@ -59,6 +65,16 @@ function expected(effect, contract) {
   return business[named] ? [named, business[named]] : [declared.effect, business[declared.effect]];
 }
 
+// 每一项都足额生效后平台才继续，所以回执与提交的各项一一对应，数量相同。
+function settledProblems(effect, receipt) {
+  if (receipt.items === undefined) return [];
+  const planned = effect.items ?? [effect];
+  if (receipt.items.length !== planned.length)
+    return [`提交了 ${planned.length} 项，回执有 ${receipt.items.length} 项`];
+  return receipt.items.flatMap(({ units }, i) =>
+    units === undefined || units === planned[i].units ? [] : [`第 ${i + 1} 项的 units 应为 ${planned[i].units}`]);
+}
+
 // 夹具可以只写处理器用到的字段；写出的字段必须是平台真会返回的，类型也要一致。
 // previous 是上一步的回执：等待不产生新回执，处理器看到的仍是它。
 export function receiptProblems(effect, receipt, contract = null, previous = null) {
@@ -70,6 +86,7 @@ export function receiptProblems(effect, receipt, contract = null, previous = nul
   const problems = compare(shape, receipt, "receipt");
   if (name === "state_put" && receipt?.conflict !== undefined && effect.on_conflict !== "receipt")
     problems.push('只有写操作附带 on_conflict: "receipt" 时才返回冲突回执，否则平台直接结束本步骤');
+  if (name === "transaction" && !problems.length) problems.push(...settledProblems(effect, receipt));
   if (!problems.length) return [];
   const fields = isObject(shape) ? Object.keys(shape).filter((key) => key !== "$open").join("、") : "";
   return [...problems, `${name} 的真实回执${fields ? `字段：${fields}` : `应为 ${shape}`}`];

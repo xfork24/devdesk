@@ -20,7 +20,7 @@ import { receiptProblems } from "./lib/material-receipts.mjs";
 // Host 认识的 effect 种类（crates/host/src/services/runner.rs 的 advance）。
 export const EFFECT_KINDS = [
   "complete", "fail", "interaction", "file", "material", "wait", "continue",
-  "business", "workflow", "call", "observe", "adopt", "cancel_call", "answer", "forward",
+  "business", "workflow", "transaction", "call", "observe", "adopt", "cancel_call", "answer", "forward",
 ];
 const INTERACTION_ROLES = ["requester", "reviewer", "approver", "developer_authorizer", "release_approver"];
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -70,8 +70,72 @@ function pendingCellProblems(data, page) {
   return at < 0 ? [] : [`契约 ui.interaction.cells 指定 data.${name} 是待确认格列表，每项须有 key（"行号:字段"）和 current，第 ${at + 1} 项没有 key。只把待确认的格放进 data.${name}`];
 }
 
+const ITEM_FIELDS = ["key", "payload", "units", "expires_at"];
+const positive = (value) => Number.isSafeInteger(value) && value > 0;
+// JSON Pointer 取值，路径不存在时为 undefined。
+const at = (value, pointer) => pointer.split("/").slice(1)
+  .reduce((found, part) => found?.[part.replaceAll("~1", "/").replaceAll("~0", "~")], value);
+
+// 一项事务的字段，以及它与声明、冻结输入的对应关系。
+function itemProblems(item, rule, input) {
+  if (!isObject(item)) return ["须为对象"];
+  const problems = Object.keys(item).filter((name) => !ITEM_FIELDS.includes(name)).map((name) => `不接受字段 ${name}`);
+  const need = (ok, message) => ok || problems.push(message);
+  const { key, payload, units, expires_at } = item;
+  need(typeof key === "string" && key.trim() === key && key.length > 0 && Buffer.byteLength(key) <= 256
+    && !/\p{Cc}/u.test(key), "key 须为 1 到 256 字节的文本，首尾没有空格，不含控制字符");
+  need(positive(units), "units 须为正整数");
+  need(positive(expires_at), "expires_at 须为 Unix 毫秒的正整数");
+  need(isObject(payload), "payload 须为对象");
+  if (problems.length) return problems;
+  const { business_key: source, compensation: undo, saga, batch } = rule ?? {};
+  if (source) {
+    const admitted = at(input, source.input_pointer);
+    need(batch === "independent" ? Array.isArray(admitted) && admitted.includes(key) : admitted === key,
+      `业务键 ${key} 与输入的 ${source.input_pointer} 不一致`);
+    need(at(payload, source.payload_pointer) === key, `业务键 ${key} 与载荷的 ${source.payload_pointer} 不一致`);
+  }
+  for (const name of undo?.copy_fields ?? []) need(payload[name] != null, `补偿需要 payload.${name}`);
+  need(!undo || payload[undo.units_field] === units, `补偿要求 payload.${undo?.units_field} 等于 units`);
+  if (saga) {
+    need(payload.action === saga.action, `payload.action 须为声明的 ${saga.action}`);
+    need(payload.amount === undefined || payload.amount === units, "payload.amount 须等于 units");
+  }
+  return problems;
+}
+
+// 与 Host 登记事务时的规则相同（crates/core/src/service_binding.rs 的 plans）。
+function transactionProblems({ kind, operation, ...facts }, contract, input) {
+  const rule = contract?.transactions?.[operation];
+  if (contract && !rule) return [`服务契约没有声明事务操作 ${operation}`];
+  const batch = rule ? rule.batch === "independent" : "items" in facts;
+  if (!batch) return "items" in facts
+    ? ["契约没有声明 batch 为 independent，不能提交 items"] : itemProblems(facts, rule, input);
+  const { items } = facts;
+  if (!Array.isArray(items) || Object.keys(facts).length !== 1)
+    return ["契约声明 batch 为 independent，只能提交 operation 和 items"];
+  if (items.length < 1 || items.length > 128) return ["items 须有 1 到 128 项"];
+  const problems = items.flatMap((item, i) => itemProblems(item, rule, input).map((text) => `第 ${i + 1} 项：${text}`));
+  if (new Set(items.map((item) => item?.key)).size !== items.length) problems.push("items 的 key 须互不相同");
+  return problems;
+}
+
+// Saga 的一批操作须覆盖受理时的全部业务键，总量等于输入声明的总量。
+function sagaProblems({ items, units }, contract, input, operation) {
+  const { saga, batch, business_key: source } = contract?.transactions?.[operation] ?? {};
+  if (!saga) return [];
+  if (!source) return [`契约的 Saga 操作 ${operation} 没有声明 business_key`];
+  const problems = [];
+  if (batch === "independent" && at(input, source.input_pointer)?.length !== items.length)
+    problems.push(`批次须覆盖输入 ${source.input_pointer} 的全部业务键`);
+  const total = (items ?? [{ units }]).reduce((sum, item) => sum + item.units, 0);
+  if (saga.total_pointer && at(input, saga.total_pointer) !== total)
+    problems.push(`units 合计 ${total}，与输入的 ${saga.total_pointer} 不一致`);
+  return problems;
+}
+
 // 一步 effect 是否是 Host 会接受的形状。返回问题列表，空表示通过。
-export function effectProblems(effect, contract = null, mode = "none") {
+export function effectProblems(effect, contract = null, mode = "none", input = {}) {
   const problems = [];
   const need = (ok, message) => ok || problems.push(message);
   if (!effect || typeof effect !== "object") return ["effect 必须是对象"];
@@ -131,6 +195,12 @@ export function effectProblems(effect, contract = null, mode = "none") {
     case "workflow":
       need(text(effect.operation), `${effect.kind} 需要 operation`);
       break;
+    case "transaction": {
+      const invalid = text(effect.operation)
+        ? transactionProblems(effect, contract, input) : ["transaction 需要 operation"];
+      problems.push(...(invalid.length ? invalid : sagaProblems(effect, contract, input, effect.operation)));
+      break;
+    }
     case "call":
       need(text(effect.service) && text(effect.call_key), "call 需要 service 和 call_key");
       break;
@@ -160,7 +230,7 @@ export async function stepService(service, request) {
   try {
     const next = await service.handler(structuredClone(args));
     if (!next || typeof next !== "object") throw new Error("处理器必须返回 { state, effect }");
-    const problems = effectProblems(next.effect, service.contract, args.mode);
+    const problems = effectProblems(next.effect, service.contract, args.mode, args.input);
     if (problems.length) throw new Error(`effect 不合规：${problems.join("；")}`);
     return next;
   } catch (error) {
