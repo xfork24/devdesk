@@ -12,6 +12,14 @@ use std::time::Instant;
 /// Between the last call and the end of the grant there has to be time to record its answer.
 const MARGIN: Duration = Duration::from_secs(8);
 
+/// Whether a further call still fits into this turn. The next turn has more time for it, unless the
+/// whole grant is shorter than a call may take. Then waiting for a better one would pay for a single
+/// call in every turn and never get anywhere. `first`: the time the first call of this turn had.
+fn fits(first: Duration, call: Duration, left: Duration) -> bool {
+    let wanted = if first < call { first / 2 } else { call };
+    left >= wanted + MARGIN
+}
+
 /// Why a turn ended without a delivery.
 enum End {
     /// Something else goes on from here, now or later.
@@ -48,6 +56,8 @@ struct Turn<'a> {
     talk: Transcript,
     /// Whether a model has answered in this turn. From then on it is not given back but passed on.
     paid: bool,
+    /// How long the first call of this turn was allowed to take.
+    first: Option<Duration>,
     /// The last ring of the feed after which the turn was found alive.
     heard: u64,
     looked: Instant,
@@ -158,12 +168,13 @@ impl Turn<'_> {
             return Err(stopping());
         }
         let left = self.until.saturating_duration_since(Instant::now());
-        let patience = Duration::from_millis(model.call_ms);
+        let whole = Duration::from_millis(model.call_ms);
+        let patience = whole.min(left.saturating_sub(MARGIN));
         // A call that ends after the grant has an unknown outcome. The next turn has time for it.
-        if self.paid && left < patience + MARGIN {
+        let first = *self.first.get_or_insert(patience);
+        if self.paid && !fits(first, whole, left) {
             return Err(pause("executor_stopping", "本轮剩余时间不够再调用一次模型"));
         }
-        let patience = patience.min(left.saturating_sub(MARGIN));
         if patience < Duration::from_secs(1) {
             return Err(pause("executor_failed", "启动用完了本轮时间"));
         }
@@ -383,6 +394,7 @@ pub(super) fn run(desk: &Desk, item: &Value) {
         until: began + Duration::from_millis(span),
         talk: Transcript::resumed(&grant["context"]),
         paid: false,
+        first: None,
         // Something may have happened between the claim and now.
         heard: desk.bell.count().wrapping_sub(1),
         looked: began,
@@ -404,5 +416,21 @@ pub(super) fn run(desk: &Desk, item: &Value) {
     desk.note(&turn.keys, &shown);
     if let Err(refusal) = turn.hand_over(&end) {
         desk.note(&turn.keys, &format!("not handed over: {refusal}"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_turn_ends_before_a_call_it_has_no_time_for_but_a_short_grant_is_used() {
+        let s = Duration::from_secs;
+        // A grant of two minutes, and calls of up to ninety seconds.
+        assert!(fits(s(90), s(90), s(100)));
+        assert!(!fits(s(90), s(90), s(90)));
+        // A grant of forty seconds never has ninety.
+        assert!(fits(s(30), s(90), s(35)));
+        assert!(!fits(s(30), s(90), s(20)));
     }
 }
