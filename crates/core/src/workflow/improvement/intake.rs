@@ -1281,8 +1281,7 @@ impl Engine {
                 code: failure.code.clone(),
                 role_ref,
             };
-            let source_start = batch.response.sources.len();
-            let request_start = batch.response.requests.len();
+            let mut repair = sources::Feedback::default();
             for group in groups(&policies, &trigger) {
                 let diagnostic = group.diagnostic;
                 if !diagnostic
@@ -1335,9 +1334,21 @@ impl Engine {
                     origin["test_evidence"] = evidence;
                     commit.witness(reads.versions().iter().cloned())?;
                 }
+                let source_start = batch.response.sources.len();
+                let request_start = batch.response.requests.len();
                 batch.observe(self, project, group, origin)?;
+                // Diagnosis produces a report only. It neither reserves a repair nor
+                // makes one unambiguous, already-authorized repair ambiguous.
+                if !diagnostic {
+                    repair
+                        .sources
+                        .extend_from_slice(&batch.response.sources[source_start..]);
+                    repair
+                        .requests
+                        .extend_from_slice(&batch.response.requests[request_start..]);
+                }
             }
-            batch.index_failure(self, project, &step.id, source_start, request_start)?;
+            batch.index_failure(self, project, &step.id, &repair)?;
         }
         commit.witness(batch.reads.versions().iter().cloned())?;
         for change in batch.changes {

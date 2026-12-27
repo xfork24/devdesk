@@ -162,6 +162,18 @@ export function FindingDetails({
         </dd>
       </dl>
       <Repairs data={data} />
+      {data.status === "classified" &&
+        data.disposition === "repair" &&
+        data.failure_claim && (
+          <p role="status">
+            已命中失败策略。
+            {data.failure_claim.requests?.length === 1
+              ? `关联请求 ${data.failure_claim.requests[0]}`
+              : data.failure_claim.requests?.length
+                ? "多个改进请求命中，请核对策略范围。"
+                : "尚无可关联的请求，请查看触发门槛、冷却期和策略冲突。"}
+          </p>
+        )}
       {data.repair?.by?.kind === "project_policy" &&
         data.repair.project_id === projectId && (
           <>

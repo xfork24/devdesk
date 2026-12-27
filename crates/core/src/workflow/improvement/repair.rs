@@ -1,10 +1,7 @@
 //! From a judged finding to a repair, and from the repair back to the runs.
 //!
-//! A person hands a finding over to the project that holds the source. There an enabled
-//! platform policy of that project turns it into one improvement request, whose delivery ends
-//! before anything is published. Merging, releasing and restarting stay with people. Once a
-//! person says the repair is in use, the observer watches the same place and closes or reopens
-//! the finding.
+//! Manual handoff is available only for an unclaimed finding. Automatic routing and
+//! verified deployment are handled in routing.rs, with no manual deployment override.
 use super::{triage::Category, *};
 use std::collections::BTreeSet;
 
@@ -73,6 +70,7 @@ pub(super) fn requirements(category: Category, release: bool) -> Vec<&'static st
 
 pub(super) fn repairable(data: &Value) -> bool {
     data["status"] == "classified"
+        && !data["failure_claim"].is_object()
         && data["disposition"] == "repair"
         && matches!(data["category"].as_str(), Some("platform" | "process"))
 }

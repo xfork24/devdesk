@@ -43,7 +43,10 @@ struct Origin {
 }
 
 pub(super) fn learnable(data: &Value) -> bool {
-    data["status"] == "classified" && data["disposition"] == "repair" && data["category"] == "agent"
+    data["status"] == "classified"
+        && !data["failure_claim"].is_object()
+        && data["disposition"] == "repair"
+        && data["category"] == "agent"
 }
 
 /// Where a later task has to look alike for the lesson to be offered.

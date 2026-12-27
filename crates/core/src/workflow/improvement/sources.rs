@@ -2,7 +2,7 @@
 use super::*;
 use matching::Group;
 
-const SOURCE: &str = "workflow_improvement_source";
+pub(super) const SOURCE: &str = "workflow_improvement_source";
 const CAUSE: &str = "workflow_improvement_cause";
 const DISCUSSION: &str = "workflow_improvement_feedback";
 
@@ -77,10 +77,9 @@ impl Admission {
         engine: &Engine,
         project: &str,
         execution: &str,
-        source_start: usize,
-        request_start: usize,
+        repair: &Feedback,
     ) -> Result<()> {
-        let sources = &self.response.sources[source_start..];
+        let sources = &repair.sources;
         if sources.is_empty() {
             return Ok(());
         }
@@ -92,7 +91,7 @@ impl Admission {
             return Ok(());
         }
         let data = json!({"execution_id":execution,"sources":sources,
-            "requests":&self.response.requests[request_start..]});
+            "requests":repair.requests});
         self.insert(engine, project, routing::CLAIM, id, data)
     }
     pub(super) fn feedback(&mut self, engine: &Engine, project: &str, turn: &str) -> Result<()> {

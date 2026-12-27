@@ -7,6 +7,15 @@ pub(super) fn failure_key(id: &str) -> String {
     format!("{CLAIM}:{id}")
 }
 
+fn attaches(source: &Value, claim: &Value, request: &Value, id: &str) -> bool {
+    source["status"] == "attached"
+        && source["origin"]["kind"] == "workflow_failure"
+        && source["origin"]["execution_id"] == claim["execution_id"]
+        && source["request_id"] == id
+        && source["cause_id"].is_string()
+        && source["cause_id"] == request["cause_id"]
+}
+
 fn applied(data: &Value) -> Option<&str> {
     if data["status"] != "finished"
         || !data["feedback_output"]["output_id"].is_string()
@@ -152,10 +161,33 @@ impl Engine {
                 || request.r#type != REQUEST
                 || request.data["policy"]["diagnosis"].is_object()
                 || !claim["execution_id"].is_string()
-                || request.data["origin"]["execution_id"] != claim["execution_id"]
                 || !request.data["policy"]["delegation"]["command_context"].is_string()
             {
                 return Ok(());
+            }
+            if request.data["origin"]["execution_id"] != claim["execution_id"] {
+                // A repeated execution attaches to the open request for its cause.
+                // Prove the link from the immutable source, never from the cursor alone.
+                let mut linked = false;
+                for source in claim["sources"].as_array().into_iter().flatten() {
+                    let Some(key) = source.as_str() else { continue };
+                    let row = one(self.store.as_ref(), "governance", key)?;
+                    if row.value.is_none() {
+                        continue;
+                    }
+                    let evidence = restored(self, &row)?;
+                    if evidence.r#type == sources::SOURCE
+                        && evidence.scope == request.scope
+                        && attaches(&evidence.data, claim, &request.data, id)
+                    {
+                        reads.push(version(&row));
+                        linked = true;
+                        break;
+                    }
+                }
+                if !linked {
+                    return Ok(());
+                }
             }
             reads.push(version(&existing));
             (
@@ -287,6 +319,31 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn repeated_execution_requires_the_attached_source_of_the_same_request() {
+        let claim = json!({"execution_id":"repeat"});
+        let request = json!({"cause_id":"cause"});
+        let mut source = json!({"origin":{"execution_id":"repeat","kind":"workflow_failure"},"status":"attached","request_id":"open","cause_id":"cause"});
+        assert!(attaches(&source, &claim, &request, "open"));
+        assert!(!attaches(&source, &claim, &request, "other"));
+        assert!(!attaches(
+            &source,
+            &claim,
+            &json!({"cause_id":"other"}),
+            "open"
+        ));
+        source["origin"]["execution_id"] = json!("other");
+        assert!(!attaches(&source, &claim, &request, "open"));
+    }
+    #[test]
+    fn a_reserved_failure_never_offers_another_handoff_or_lesson() {
+        let mut finding = json!({"status":"classified","category":"process","disposition":"repair","failure_claim":{"requests":[]}});
+        assert!(!repair::repairable(&finding));
+        finding["category"] = json!("agent");
+        assert!(!learn::learnable(&finding));
+        finding["failure_claim"] = Value::Null;
+        assert!(learn::learnable(&finding));
+    }
     #[test]
     fn only_confirmed_actual_use_and_feedback_start_observation() {
         let mut data = json!({"status":"finished","candidate_ref":"new:1","feedback_output":{"output_id":"ack"},
