@@ -23,7 +23,7 @@
 | `state` | 上一步返回的状态，第一步为 `null` |
 | `receipt` | 上一个 effect 的结果，第一步为 `null` |
 | `delegation` | 由工作流委托发起时的委托信息，其他情况为 `null` |
-| `requester_id`、`created_at` | 提交人的稳定标识和受理时间（Unix 毫秒）。仅由开发 Host 提供，并且契约要声明 `state_get` 或 `state_put`。集群目前不提供 |
+| `requester_id`、`created_at` | 提交人的稳定标识和受理时间（Unix 毫秒）。契约声明了 `state_get` 或 `state_put` 时提供，开发 Host 与集群一致 |
 
 处理器返回新的 `state` 和一个 `effect`，可附带展示用的 `progress` 对象。拒绝请求时抛出带 `code` 的错误，`code` 匹配 `^[a-z][a-z0-9_]{0,63}$`。
 
@@ -67,13 +67,12 @@
 - 材料操作只用 `recognize` 和 `sheet_write`。
 - `call` 固定写 `budget: 1`、`call_revision: 1`，不带文件，并写明 `interaction_mode`。
 - 不使用 `cancel_call`、`answer` 和 `complete.publish_key`。
-- 不依赖 `requester_id` 和 `created_at`。集群里两者都不存在，用它们比较两个请求的提交人会得到“相同”。需要按提交人授权的服务目前只能在开发 Host 运行。
-- 写入实体前自己检查 `data`。集群的 `state_put` 只核对修订，不按实体 Schema 校验。
-- 调用方必须看到的拒绝原因写进 `result`。抛出的错误在开发 Host 上保留消息，在集群的请求快照里只剩 `domain_handler_rejected`。
+- 写入实体的 `data` 要符合实体 Schema。两端的 `state_put` 都会校验，不符时步骤失败。
+- 调用方必须看到的拒绝原因写进 `result`。带 `code` 的错误在两端都保留消息和 `handler_code`，没有 `code` 的异常只显示通用说明。
 
 ## 4. 保存数据与等人答复
 
-下面的服务按编号登记卡片。编号已存在时询问提交人，写入时检查修订，避免覆盖别人的更新。示例用 `requester_id` 记录提交人，在集群里该字段为空。契约声明见[业务建模与服务契约](modeling-and-catalog.md)。
+下面的服务按编号登记卡片。编号已存在时询问提交人，写入时检查修订，避免覆盖别人的更新。示例用 `requester_id` 记录提交人。契约声明见[业务建模与服务契约](modeling-and-catalog.md)。
 
 ```js
 const refuse = (code, message) => Object.assign(new Error(message), { code });
@@ -124,7 +123,7 @@ export const handlers = { "desk-demo.card.process": process };
 
 - 没有记录时 `revision` 为 0、`data` 为 `null`。写入必须带读到的 `expected_revision`。不写 `on_conflict: "receipt"` 时，冲突会让这一步失败。
 - `interaction.schema` 可以省略，平台使用契约中同一角色的 `answer_schema`。`mode` 为 `none` 的请求不能发起交互。
-- 在开发 Host 上判断操作人只用 `requester_id`，输入里的姓名不能证明身份。
+- 判断操作人只用 `requester_id`，输入里的姓名不能证明身份。
 - 会签使用 `role: "approver"` 和 `quorum`（1–25）。批准达到人数后进入下一步，有人选择 `approve` 以外的动作则立即进入下一步。同一人只能决定一次，集群还要求签署人不是提交人。开发 Host 还要求 `data.file_id` 和 `data.sha256` 指向本请求生成的送审文件。
 
 ## 5. 调用其他服务

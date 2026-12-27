@@ -87,7 +87,7 @@
 
 ### M1　失败处理与请求连续性
 
-**已实施，未跑全量测试。** 按维护者要求，收尾只跑了与改动相关的检查：四个新套件、受影响的 B、C、E、J、P、R、S，以及相关 crate 的定向单测与 clippy。完整 gate、夜间套件和 GitHub Actions 没有运行，合并前需要补跑。
+**已实施，未跑全量测试。** 按维护者要求只验收基本功能。`failures`、`continuity`、`backlog`、`semantics` 的全部场景与 `saga`、`E` 用最终代码复测通过，其中几处场景在机器过载时先失败，原因是测试自身的时限，已改为不依赖短时限。B、C、J、P、R、S 与相关 crate 的定向单测、clippy 在实施时通过。完整 gate、夜间套件和 GitHub Actions 没有运行，合并前需要补跑。
 
 - [x] M1.1　**重做失败分类。** 当前 [`decide`](../../../crates/core/src/service_runtime/decision.rs) 对未列出的错误码一律判失败。应改为：
   - Docker、领域进程和处理器超时属于无副作用的技术失败，暂缓后重试。

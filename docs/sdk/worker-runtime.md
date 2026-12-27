@@ -59,7 +59,7 @@ Host 用 `--serve` 启动常驻 Worker，按 NDJSON 一行一条收发。不带 
 | 请求不是 JSON、入口加载失败、没有导出 `handlers`、处理器不存在、方法未知 | `{ "code": "worker_failed" }` | `domain_worker_failed` |
 | 容器异常退出、输出不是 JSON-RPC、`id` 不匹配 | 无 | `domain_worker_failed`，附脱敏后的 stderr 摘要 |
 | `describe` 超时 | 无 | `domain_worker_unavailable`，按未生效处理 |
-| `invoke` 超过 15 秒 | 无 | `needs_reconciliation`，移除容器，按未生效处理 |
+| `invoke` 超过 15 秒 | 无 | `domain_worker_timeout`，移除容器，按未生效处理。服务步骤会自动重试 |
 | Docker 不可用 | 无 | `docker_daemon_unavailable`，按未生效处理 |
 
 证据验证器（`operation_evidence.verifier`）不放行时正常返回 `{ "allowed": false, "reason": "..." }`，不要抛异常。

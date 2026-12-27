@@ -10,7 +10,9 @@
 |---|---|
 | [service_runtime.rs](../../../crates/core/src/service_runtime.rs) | `prepare` 校验效果并算出步骤身份与命令号，另有定时、文件回执、提问、完成和结果的公共处理 |
 | [continuation.rs](../../../crates/core/src/service_runtime/continuation.rs) | `ExecutionScope` 绑定一次调用的不可变字段，`reduce` 应用一个效果，`begin_cancel` 开始取消 |
-| [decision.rs](../../../crates/core/src/service_runtime/decision.rs) | 错误归类、检查点的写入与核对、外部事实的过期判断、无副作用回放 |
+| [decision.rs](../../../crates/core/src/service_runtime/decision.rs) | 失败裁定、检查点的写入与核对、外部事实的过期判断、无副作用回放 |
+| [failure.rs](../../../crates/core/src/service_runtime/failure.rs)、[failure/codes.rs](../../../crates/core/src/service_runtime/failure/codes.rs) | 错误码分类表、重试间隔、可公开的原因，以及调用方能否重试 |
+| [handling.rs](../../../crates/core/src/service_runtime/handling.rs) | 停住的请求由谁处理、允许哪些动作，恢复与处置记录 |
 | [capability.rs](../../../crates/core/src/service_runtime/capability.rs) | 从签名契约的 `resources.execution_v1` 算出能力清单，与目标环境的授权比对 |
 | [provider.rs](../../../crates/core/src/service_runtime/provider.rs) | 在授权候选中选择 OCR 或模型，按质量、延迟或成本排序，并记录每个候选的排除原因 |
 | [service_binding.rs](../../../crates/core/src/service_binding.rs)、[service_binding/saga.rs](../../../crates/core/src/service_binding/saga.rs) | 解析事务声明，核对目标能力，把效果展开成整批计划。Saga 子模块校验依赖图与逆向动作，生成业务键 |
@@ -45,7 +47,7 @@
 
 表中是内核的归类。集群的业务实体写入在步骤事务内完成，所以只有文件和材料走外部事实。
 
-外部执行返回后，`revalidate` 核对执行权、步骤、授权和截止时间。不再匹配的回执标记为过期，只供核对，不推进步骤。
+外部执行返回后，`revalidate` 核对执行权、步骤、授权和截止时间。不再匹配的回执标记为过期。下一个执行者用 `reverify` 核对，所依据的事实没有变化时采用，否则返回 `external_fact_stale`，只供核对。
 
 ## 检查点
 
@@ -55,13 +57,13 @@
 
 ## 失败判定
 
-`decide` 按错误码给出动作：
+每个错误码在 `failure/codes.rs` 中归入一类，`decide` 按类别给出动作。新错误码要先登记，否则 Host 的测试失败，运行时则停下等待核对。
 
 | 动作 | 场景 |
 |---|---|
-| `Defer` | 存储繁忙、容量不足。后者按次数退避，超过上限转为停止 |
+| `Defer` | 存储没有结果、资源被占用、Docker 等依赖不可用、处理器被中断。按次数加长间隔，没有次数上限 |
 | `Reconcile` | 回执未知或外部事实过期，请求停下等待核对 |
-| `Stop` | 能力被拒、检查点不兼容、缺少包，或处理器拒绝 |
+| `Stop` | 能力被拒、检查点不兼容、缺少包、未登记的错误码（停住），或处理器拒绝（失败） |
 | `Compensate` | 请求已有事务或本地调整，失败后先结清 |
 | `Wait`、`Continue`、`Close` | 正常推进、等待与完成 |
 

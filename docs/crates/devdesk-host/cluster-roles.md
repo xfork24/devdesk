@@ -18,7 +18,10 @@
 
 | 模块 | 职责 |
 |---|---|
-| [api.rs](../../../crates/host/src/cluster/api.rs) | 路由、令牌鉴权、`service.*` 与 `agent.*` 方法，`admit` 受理新请求。`/catalog` 与 `/services/{alias}` 让一个入口承载多个服务 |
+| [api.rs](../../../crates/host/src/cluster/api.rs) | 路由、令牌鉴权、`service.*` 与 `agent.*` 方法。`/catalog` 与 `/services/{alias}` 让一个入口承载多个服务 |
+| [accept.rs](../../../crates/host/src/cluster/accept.rs) | 受理新请求，冻结契约、文件与提交人信息 |
+| [resolve.rs](../../../crates/host/src/cluster/resolve.rs) | 管理员恢复或取消停住的请求 |
+| [archive.rs](../../../crates/host/src/cluster/archive.rs) | 终态历史按 8 MiB 分段归档与读取，失败的任务推迟重试 |
 | [transport.rs](../../../crates/host/src/cluster/transport.rs) | 分块上传、下载、单请求事件和作用域变更流 |
 | [transactions.rs](../../../crates/host/src/cluster/transactions.rs) | `/transactions/{request}` 命令：核对角色与租约后在账本上执行，并生成 OpenAPI 描述 |
 | [admission.rs](../../../crates/host/src/cluster/admission.rs) | 核对包的授权摘要或签名、撤回清单与能力快照。`run_external` 记录外部事实 |
@@ -34,14 +37,17 @@
 | 模块 | 职责 |
 |---|---|
 | [scheduling.rs](../../../crates/host/src/cluster/scheduling.rs) | 在租户、项目、服务之间轮转领取，空闲时每 150 毫秒查询一次。并发、队列和重试上限来自 `Policy`，另负责信号与等待条件 |
-| [worker.rs](../../../crates/host/src/cluster/worker.rs) | `claim` 领取、`execute` 续租、`drive` 推进步骤、`advance` 调用 `reduce` |
+| [worker.rs](../../../crates/host/src/cluster/worker.rs) | `claim` 领取、`execute` 与 `drive` 推进步骤，按 core 的裁定提交失败 |
+| [effects.rs](../../../crates/host/src/cluster/effects.rs) | `advance` 调用 `reduce`，写入实体与文件效果 |
+| [lease.rs](../../../crates/host/src/cluster/lease.rs) | 续租、失去执行权时终止处理器、停机时交还请求 |
+| [node.rs](../../../crates/host/src/cluster/node.rs) | 检查 Docker 与处理器镜像，不可用时停止领取并上报 |
 | [coordination.rs](../../../crates/host/src/cluster/coordination.rs) | 业务键占用、部署配额、进度超时，以及在有限时间内优先交给原节点 |
 | [nested.rs](../../../crates/host/src/cluster/nested.rs) | 同包私有子调用。子状态保存在父请求的检查点里，共用一个租约 |
 | [delegation.rs](../../../crates/host/src/cluster/delegation.rs) | 把只读计算委托给另一个部署的服务，业务写入仍归调用方 |
 | [material.rs](../../../crates/host/src/cluster/material.rs)、[material/gateway.rs](../../../crates/host/src/cluster/material/gateway.rs)、[material/reconcile.rs](../../../crates/host/src/cluster/material/reconcile.rs) | OCR 与表格效果、识别引擎授权与配额、付费识别的回执核对 |
 | [object_generation.rs](../../../crates/host/src/cluster/object_generation.rs) | 对象先登记、再写入，引用提交时固定。未固定的对象由 Control 清理 |
 
-执行权由三项共同确定：租约截止时间、每次领取加一的 `epoch`、每次启动生成的节点身份。续租线程按三分之一租期续约，失败后不再续约。租约过期或被其他节点接管后，原执行者的提交会被 `current` 拒绝。
+执行权由三项共同确定：租约截止时间、每次领取加一的 `epoch`、每次启动生成的节点身份。续租线程按三分之一租期续约，存储没有结果时重试到租约截止，确认失去执行权后终止处理器。租约过期或被其他节点接管后，原执行者的提交会被 `current` 拒绝。
 
 ## Agent 步骤
 

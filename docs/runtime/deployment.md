@@ -51,6 +51,7 @@
 | `lease_ms` | 调用租约时长，默认 30000，取值限制在 1000 到 120000 |
 | `node`、`host_id` | 进程标签和稳定主机标识。进程身份会附加启动时生成的 UUID |
 | `durability` | 可选的严格主备校验，见[数据库换主](storage-and-recovery.md#数据库换主) |
+| `stop_drain_ms`、`stop_grace_ms` | 停机时限，默认 5000 和 30000。Control 先报告未就绪并等待前者，再用后者处理完已有请求。Runtime 用后者等待当前步骤 |
 | `stall_ms`、`agent_stall_ms`、`approval_warning_ms` | 步骤停滞、Agent 等待和审批等待的告警门槛 |
 | `limits` | 按 `tenant`、`project`、`service` 设置 `queue`、`running`、`micros`、`bytes` 上限 |
 
@@ -121,7 +122,7 @@ docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced3
 
 一个 Runtime 进程同一时间只执行一个请求。处理步骤耗时较长时，增加进程能提高吞吐。轻量步骤的瓶颈在数据库写入，[本机测量](../plans/domain-service-runtime/HIGH_AVAILABILITY.md)中由 1 个进程增加到 4 个，吞吐反而略有下降。
 
-Control 只监听 `127.0.0.1`。`GET /live` 表示进程存活，`GET /health` 返回 200 表示能在当前世代写数据库。健康检查不覆盖对象存储、包和 Runtime 就绪情况。
+Control 只监听 `127.0.0.1`。`GET /live` 表示进程存活，`GET /health` 返回 200 表示能在当前世代写数据库。健康检查不覆盖对象存储和包。Runtime 节点的状态见 `service.health` 的 `runtimes`。
 
 用一次提交确认链路可用：
 
@@ -137,7 +138,7 @@ curl -fsS http://127.0.0.1:4318/rpc \
 
 [`scripts/domain/deploy/`](../../scripts/domain/deploy/) 提供三份模板：
 
-- [`devdesk@.service`](../../scripts/domain/deploy/devdesk@.service)：按角色实例化的 systemd 单元，用 `LoadCredential` 注入配置，默认只放行本机网络。模板没有给服务账户 Docker 权限，并且启用了 `PrivateTmp`。Runtime 把处理器文件从临时目录挂进容器，所以要授予 Docker 访问权限，并用 `TMPDIR` 指向 Docker 守护进程能看到的目录。
+- [`devdesk@.service`](../../scripts/domain/deploy/devdesk@.service)：按角色实例化的 systemd 单元，用 `LoadCredential` 注入配置，默认只放行本机网络。停止时只向 Host 发送 `SIGTERM`，由它结束自己的处理器。模板没有给服务账户 Docker 权限，并且启用了 `PrivateTmp`。Runtime 把处理器文件从临时目录挂进容器，所以要授予 Docker 访问权限，并用 `TMPDIR` 指向 Docker 守护进程能看到的目录。
 - [`devdesk-evidence.service`](../../scripts/domain/deploy/devdesk-evidence.service)：改进证据的增量同步。
 - [`haproxy.cfg`](../../scripts/domain/deploy/haproxy.cfg)：两台 Control 的负载均衡示例，关闭自动重试，以 `/health` 摘除故障节点。
 

@@ -358,8 +358,9 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 | `service.get`、`service.events` | requester（自己的）、admin、当前交互指派的 reviewer 或 approver | 快照与事件。只有 admin 能看到事件中的节点、代次和步骤 |
 | `service.respond` | 当前交互指派的角色 | `interaction_id`、`revision`、`action`、`answer`、`command_id`。会签时 approver 不能是请求所有者 |
 | `service.cancel` | requester（自己的） | 有未结清的外部操作时停在 `cancelling` |
+| `service.resolve` | admin | 恢复或取消停住、持续重试的请求：`action`（`resume` 或 `cancel`）、`reason`、`revision`、`command_id`。允许的动作见快照的 `handling`，处置记录保留在 `resolutions`。开发 Host 只接受本机会话 |
 | `service.download` | requester（自己的） | 取一个 `final` 文件，`metadata_only: true` 时只返回元数据 |
-| `service.archive` | admin | 读取终态归档，尚未写成时返回 `pending: true` |
+| `service.archive` | admin | 读取终态归档，尚未写成时返回 `pending: true`。超过 8 MiB 的归档返回 `segments`，用 `segment` 参数从 0 起逐段读取，按序拼接后核对 `sha256` |
 | `service.diagnostics`、`service.health` | admin | 单个请求的诊断，部署的计数和告警 |
 | `service.admission` | admin | 暂停或恢复受理：`paused`、`expected_revision`、`command_id` |
 | `service.access.revoke` | admin | 把某主体与角色的授权代次加一：`principal`、`role`、`expected_epoch`、`command_id`。不能撤销自己 |
@@ -417,11 +418,11 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 |---|---|
 | 403 | `denied`。令牌无效、角色不符、范围不符和请求不存在都用它 |
 | 409 | `idempotency_conflict`、`stale` |
-| 503 | `durability_unconfirmed`、`durability_unavailable`、`runtime_storage`、`authority_closed`、`object_unavailable` |
-| 429 | 事件流或 feed 达到并发上限，没有响应体 |
-| 400 | 其余错误，`code` 写明原因，例如 `queue_full`、`service_paused`、`invalid_files`、`recovery_only` |
+| 503 | 存储暂时没有给出结果，例如 `commit_unknown`、`writer_unavailable`、`transaction_rolled_back`、`durability_unconfirmed`、`runtime_storage`、`object_unavailable` |
+| 429 | 容量不足，例如 `queue_full`、`group_limit`、`service_paused`。事件流或 feed 达到并发上限时没有响应体 |
+| 400 | 其余错误，`code` 写明原因，例如 `invalid_files`、`recovery_only` |
 
-收到 503 时提交可能已经生效，用原来的键查询或重发。
+可以重试的错误带 `Retry-After`、`error.data.retryable: true` 和 `error.data.outcome`。`not_applied` 表示没有生效，`unknown` 表示可能已经生效。两种情况都用原来的键重发，已生效时返回原结果。
 
 ### 客户端
 

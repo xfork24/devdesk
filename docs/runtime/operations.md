@@ -6,7 +6,7 @@
 |---|---|
 | `GET /live` | 进程存活 |
 | `GET /health` | 能在当前世代写主库。超时 1.4 秒，最多 16 个并发探测 |
-| `service.health`（admin） | 请求计数、停滞、租约过期、归档积压、未结交易、节点与构建摘要 |
+| `service.health`（admin） | 请求计数、停滞、租约过期、归档积压、未结交易、节点与构建摘要。`runtimes` 列出各节点能否执行，`blocked_requests` 与 `failing_jobs` 列出停住的请求和持续失败的后台任务 |
 | `POST /release` 的 `status` | 各版本的就绪节点，以及仍被在途请求引用的版本 |
 | `/cluster.html` | 请求、时间线、归档和能力策略的管理页，需要配置 `web_root` |
 
@@ -17,12 +17,15 @@
 | 告警 | 含义 |
 |---|---|
 | `queue_full` | 未结束的请求达到 `queue_limit` |
+| `node_unusable`、`no_usable_node` | 有节点的 Docker 或处理器镜像不可用，或全部节点都不可用 |
+| `step_retrying` | 有步骤已连续重试 3 次以上 |
 | `expired_lease` | 有请求的租约过期，尚未被接管 |
 | `blocked_request` | 有请求停在 `blocked` |
 | `stalled`、`model_overdue`、`approval_overdue` | 步骤、Agent 或审批超过告警门槛 |
 | `transaction_overdue`、`settlement_review`、`compensation_failed` | 交易长时间未结、存在争议、补偿失败 |
 | `peer_unreachable` | 跨包委托的投递失败 |
 | `object_degraded` | 对象缺少一份副本 |
+| `archive_failing` | 有归档已连续失败 3 次以上 |
 | `archive_lag` | 归档积压超过 30 秒 |
 
 ## 运维工具
@@ -46,12 +49,12 @@ python3 scripts/domain/ops.py /etc/devdesk/ops.json --change pause --revision 0 
 
 | 状态 | 下一步 |
 |---|---|
-| `queued` | 检查 Runtime 是否在运行，是否达到并发或配额上限 |
+| `queued` | 检查 Runtime 是否在运行，是否达到并发或配额上限。有 `last_step_error` 时先处理其中的原因，步骤会自动重试 |
 | `waiting_interaction` | 等待对应角色答复。问题过期后，调用 `service.get` 会生成新的问题编号 |
 | `waiting_agent` | 检查 Agent 执行端。授权过期且结果不明时，用 `service.agent.reconcile` 处理 |
 | `waiting_signals` | 等待声明的外部来源调用 `service.signal` |
 | `waiting_child` | 查看被委托的服务 |
-| `blocked` | 查看 `error`、`pending_transactions` 和 `saga_next`。没有通用的恢复命令，无法继续时由请求者用 `service.cancel` 取消 |
+| `blocked` | 查看 `handling`：原因、责任人和允许的动作。原因消除后，管理员用 `service.resolve` 恢复或取消，必须写明理由。请求者也可用 `service.cancel` 取消 |
 | `cancelling` | 有未结清的外部操作，按[业务事务](transactions.md#审批核对与补偿)处理 |
 
 不要用重新提交来唤醒请求，也不要直接修改数据库记录。
