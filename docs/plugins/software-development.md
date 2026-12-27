@@ -292,10 +292,12 @@ Feature 和 Task 交付工作流均为每个评审门禁配置了受控返工策
 | --- | --- | --- |
 | `software-development.tests.discover` | `engineering.git.snapshot` | 读取 `.devdesk/tests.json` 与主流语言清单（含 `*.rs` 测试标记搜索），返回测试配置；拒绝码 `tests_json_invalid`、`tests_image_invalid` |
 | `software-development.branch.plan` | 无 | 将 `kind`（`primary`/`feature` → `features`，`child`/`task` → `tasks`，`candidate` → `candidates`）与 `owner` 映射为 `devdesk/<dir>/<owner>`；拒绝码 `worktree_kind_unknown` |
-| `software-development.project.connect` | 无 | 规范化 GitHub 仓库地址（支持 `https://github.com/owner/repo[.git]` 或 `owner/repo`）与默认主干分支（默认 `main`）；拒绝码 `repository_invalid`、`branch_invalid` |
+| `software-development.project.connect` | 无 | 将 GitHub 短名、HTTPS 或 SSH 克隆地址在本地规范化为 `owner/repo`，目标分支默认 `main`。拒绝码为 `repository_invalid`、`branch_invalid` |
 | `software-development.pull-request.create` | 无 | 生成绑定 `marker`、源 SHA、交付 SHA、已验证目标 SHA 的 PR 标题与正文；区分 Feature 纯代码投影（标注剔除的 `validation_paths`）与 Task 源分支直提 |
 | `software-development.delivery.authorize` | 无 | `operation_evidence["git.delivery"]` 验签函数，校验评审、源/候选回归、源分支发布、子 Task 汇合、独立 Red/Green、产品意见与逐条风险签署 |
 | `software-development.branches.list` | `domain.entities` | 按 `feature_id` 读取目标，再用 `feature` 关系取最多 50 条 Task。续页把 `next_after` 传给 `after`，过期重读。分支、候选和 PR 只取同项目、归属和最近一次执行的发布回执。缺失时给出原因，PR 链接须与当前仓库一致 |
+
+项目连接的 `repository` 支持 `owner/repo`、`https://github.com/owner/repo`、`git@github.com:owner/repo` 和 `ssh://git@github.com/owner/repo`，末尾的 `.git` 可省略。SSH 地址仅接受 `github.com` 上的 `git` 账号，路径必须恰好包含所有者和仓库名两段，且不得指定端口或带尾斜杠。规范化保留仓库标识的大小写。显式传入的 `branch_namespace` 必须与去除首尾空白后的 `mainline` 相同，省略时沿用默认命名规则。
 
 ---
 

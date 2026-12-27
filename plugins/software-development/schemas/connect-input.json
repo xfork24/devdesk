@@ -7,6 +7,7 @@
   "properties": {
     "repository": {
       "type": "string",
+      "description": "GitHub repository in owner/repo, https://github.com/owner/repo, git@github.com:owner/repo, or ssh://git@github.com/owner/repo form, with an optional .git suffix. SSH accepts only the git account on github.com and exactly two path segments, without an explicit port.",
       "minLength": 1,
       "maxLength": 300
     },
