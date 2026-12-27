@@ -87,7 +87,9 @@
 
 ### M1　失败处理与请求连续性
 
-- [ ] M1.1　**重做失败分类。** 当前 [`decide`](../../../crates/core/src/service_runtime/decision.rs) 对未列出的错误码一律判失败。应改为：
+**已实施，未跑全量测试。** 按维护者要求，收尾只跑了与改动相关的检查：四个新套件、受影响的 B、C、E、J、P、R、S，以及相关 crate 的定向单测与 clippy。完整 gate、夜间套件和 GitHub Actions 没有运行，合并前需要补跑。
+
+- [x] M1.1　**重做失败分类。** 当前 [`decide`](../../../crates/core/src/service_runtime/decision.rs) 对未列出的错误码一律判失败。应改为：
   - Docker、领域进程和处理器超时属于无副作用的技术失败，暂缓后重试。
   - `ocr_busy`、`capability_busy` 等资源等待不设 8 次上限，有进展即清零。
   - `transaction_rolled_back`、`writer_unavailable`、`commit_unknown` 按原身份重查，不判失败，不消耗 `lease_losses`。
@@ -95,11 +97,21 @@
   - 生产保留处理器给出的拒绝原因，目前只剩代码。
 
   *验收：每类错误在两端得到同一裁定。上表 Docker、超时和资源占用场景在恢复后自动完成。*
-- [ ] M1.2　**节点健康参与领取。** Docker 或镜像不可用的 Runtime 停止领取并从就绪中摘除，`service.health` 给出节点和原因。*验收：坏节点与健康节点并存时，全部请求由健康节点完成。*
-- [ ] M1.3　**心跳在租约内持续重试。** [worker.rs:416](../../../crates/host/src/cluster/worker.rs) 遇一次错误即退出。改为重试到租约截止，确认丢失执行权后终止处理器和外部调用。*验收：重放 5.6 秒锁等待，代次不变，步骤只执行一次。*
-- [ ] M1.4　**优雅停机。** 收到 SIGTERM 后停止领取，等当前步骤提交或主动释放租约，再退出。Control 先摘除就绪，再关闭连接。*验收：滚动重启期间无请求等待租约过期，Runtime 在部署单元的停止时限内退出。*
-- [ ] M1.5　**消除队首阻塞。** [archive](../../../crates/host/src/cluster/mod.rs) 与 [delegation::poll](../../../crates/host/src/cluster/delegation.rs) 总取队首，失败不改期。改为退避、记录原因、告警并继续后面的任务。归档分段写入，取消单对象 64 MiB 的限制。*验收：一个持续失败的任务不影响同作用域其他任务，超大归档能完整读回。*
-- [ ] M1.6　**补齐生产侧语义。**
+
+  已完成 `4e94a976f`。分类表在 [failure/codes.rs](../../../crates/core/src/service_runtime/failure/codes.rs)，两端都从 core 取裁定，漏登记的错误码由单测扫描源码拦下。Docker、超时、`ocr_busy` 场景由 [runtime_failures.py](../../../tests/entrypoints/runtime_failures.py) 在生产端验证，开发端由同一裁定的单测覆盖，没有在开发 Host 上断开 Docker 复跑。技术失败不限次数，原因保留在 `last_step_error`。
+- [x] M1.2　**节点健康参与领取。** Docker 或镜像不可用的 Runtime 停止领取并从就绪中摘除，`service.health` 给出节点和原因。*验收：坏节点与健康节点并存时，全部请求由健康节点完成。*
+
+  已完成 `4aaa84ad4`，由 [runtime_failures.py](../../../tests/entrypoints/runtime_failures.py) 的 `docker` 场景验证。坏节点每 3 秒复查，恢复后自动领取。健康信息新增 `runtimes`，告警为 `node_unusable` 与 `no_usable_node`。WebAssembly 包不受影响。镜像缺失只经过代码路径检查，没有实跑。
+- [x] M1.3　**心跳在租约内持续重试。** [worker.rs:416](../../../crates/host/src/cluster/worker.rs) 遇一次错误即退出。改为重试到租约截止，确认丢失执行权后终止处理器和外部调用。*验收：重放 5.6 秒锁等待，代次不变，步骤只执行一次。*
+
+  已完成 `4e94a976f`，由 [runtime_continuity.py](../../../tests/entrypoints/runtime_continuity.py) 的 `heartbeat`、`takeover`、`disconnected`、`receipts` 验证。已发出的付费识别不会被终止，回执按原身份保存，由下一个执行者使用。
+- [x] M1.4　**优雅停机。** 收到 SIGTERM 后停止领取，等当前步骤提交或主动释放租约，再退出。Control 先摘除就绪，再关闭连接。*验收：滚动重启期间无请求等待租约过期，Runtime 在部署单元的停止时限内退出。*
+
+  已完成 `9d6c888fa`，由 [runtime_continuity.py](../../../tests/entrypoints/runtime_continuity.py) 的 `restart` 验证，租约设为 60 秒。`stop_drain_ms` 默认 5 秒，`stop_grace_ms` 默认 30 秒，部署单元时限 45 秒并改为 `KillMode=mixed`。单元本身没有在 Linux 上运行，归 M4.2。
+- [x] M1.5　**消除队首阻塞。** [archive](../../../crates/host/src/cluster/mod.rs) 与 [delegation::poll](../../../crates/host/src/cluster/delegation.rs) 总取队首，失败不改期。改为退避、记录原因、告警并继续后面的任务。归档分段写入，取消单对象 64 MiB 的限制。*验收：一个持续失败的任务不影响同作用域其他任务，超大归档能完整读回。*
+
+  已完成 `0fd2aeeea`，由 [runtime_backlog.py](../../../tests/entrypoints/runtime_backlog.py) 验证，含一份超过 64 MiB 的归档。归档按 8 MiB 分段，多段归档用 `segment` 参数逐段读取。领取也有同样的队首阻塞，节点没有对应包的请求现在退后重试。
+- [x] M1.6　**补齐生产侧语义。**
   - 提供 SDK 承诺的 `requester_id` 与 `created_at`，目前只有[开发侧](../../../crates/host/src/services/requests.rs)设置，处理器做跨请求身份校验时会比较两个空值。
   - `state_put` 按实体 Schema 校验。
   - `revalidate` 扣除等待人工的时间。
@@ -107,8 +119,14 @@
   - OCR 等长步骤按批次刷新进展时间，超过 5 分钟仍能完成。
 
   *验收：同一签名包在两端对上述五点结果一致。*
-- [ ] M1.7　**区分错误响应。** `commit_unknown`、`writer_unavailable`、`transaction_rolled_back` 和 `queue_full` 目前返回 400，SDK 只重试 429 与 503。改为可重试响应，提交结果未知时提示用原键重查。*验收：断连注入下 SDK 用原键取回同一请求。*
-- [ ] M1.8　**有权恢复入口。** 对 `blocked` 请求展示原因、责任人和允许的动作。管理员可在留痕后恢复或取消，目前只有原请求者能取消。*验收：每种 `blocked` 原因至少有一个可执行动作。*
+
+  已完成 `0a82361e2`，过期外部事实的重新核对随 `4e94a976f` 提交。前三点由 [runtime_semantics.py](../../../tests/entrypoints/runtime_semantics.py) 用同一签名包在两端对照。过期外部事实在生产端由 `runtime_continuity.py` 的 `successor` 场景、开发端由单测验证（`a0e82755e`）。OCR 按批次刷新只在生产端验证，用缩短的停滞期限代替 5 分钟，开发 Host 没有步骤停滞期限。
+- [x] M1.7　**区分错误响应。** `commit_unknown`、`writer_unavailable`、`transaction_rolled_back` 和 `queue_full` 目前返回 400，SDK 只重试 429 与 503。改为可重试响应，提交结果未知时提示用原键重查。*验收：断连注入下 SDK 用原键取回同一请求。*
+
+  已完成 `6f231ce62`，由 [runtime_continuity.py](../../../tests/entrypoints/runtime_continuity.py) 的 `answers` 用发布的 SDK 验证。容量不足返回 429，存储暂不可用返回 503，错误体带 `retryable` 与 `outcome`（`not_applied` 或 `unknown`）。
+- [x] M1.8　**有权恢复入口。** 对 `blocked` 请求展示原因、责任人和允许的动作。管理员可在留痕后恢复或取消，目前只有原请求者能取消。*验收：每种 `blocked` 原因至少有一个可执行动作。*
+
+  已完成 `a1cd89b07`。新增管理员命令 `service.resolve`，请求视图与健康信息给出 `handling`。单测逐个检查每种错误码都有动作，恢复与取消由 [runtime_failures.py](../../../tests/entrypoints/runtime_failures.py) 的 `blocked` 验证。费用不明的 OCR 只能先对账。Saga 的专用处置归 M2，操作页面归 M4.8。
 
 ### M2　Saga 结案路径
 
