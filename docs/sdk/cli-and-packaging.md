@@ -35,6 +35,15 @@ npm bin 名为 `devdesk-domain`，下文以此代称。参数写错时打印用�
 
 `check`、`test`、`build`、`ci`、`dev` 都接受 `--sdk DIR`、可重复的 `--asset DIR:PREFIX` 和 `--no-ui`。
 
+### 目标系统
+
+| 子命令 | 作用 |
+|---|---|
+| `target init DIR [--name NAME]` | 从模板生成一个目标适配器。目录必须为空 |
+| `target check --route FILE --credential FILE [--ca FILE] [--samples FILE] [--restart CMD] [--renew CMD] [--ledger CMD] [--only a,b] [--out FILE]` | 对测试环境中的目标逐项检查协议要求 |
+
+用法、检查项和退出码见[接入目标系统](target-adapter.md)。领域仓库自带的构建 SDK 不含这两个命令。
+
 ### 领域模型与配置型包
 
 | 子命令 | 作用 |

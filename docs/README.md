@@ -9,7 +9,7 @@ DevDesk 把行业业务做成领域服务：在开发 Host 上建模、开发和
 | 了解 DevDesk 是什么 | [系统总览](design/overview.md) | [领域平台架构](design/domain-platform.md) · [术语表](design/glossary.md) |
 | 开发一个领域服务 | [上手指南](onboard/README.md) | [快速开始](onboard/quickstart.md) · [复用平台能力的标准](onboard/l0-l1-reuse-standard.md) · [SDK](sdk/README.md) |
 | 把服务部署到生产 | [运行时手册](runtime/README.md) | [部署](runtime/deployment.md) · [发布与升级](runtime/releases.md) |
-| 接入扣款、库存等外部系统 | [业务事务](runtime/transactions.md) | [运行时架构](design/domain-service-runtime.md) |
+| 接入扣款、库存等外部系统 | [业务事务](runtime/transactions.md) | [接入目标系统](sdk/target-adapter.md) · [运行时架构](design/domain-service-runtime.md) |
 | 维护生产环境 | [日常运维](runtime/operations.md) | [存储与恢复](runtime/storage-and-recovery.md) |
 | 从外部网站调用服务 | [领域服务接入参考](design/reference/domain-service-api.md) | [HTTP、RPC 与事件](design/reference/rpc.md) |
 | 安装和维护开发 Host | [运行指南](design/run-binary.md) | [权限与凭据](design/security.md) |
