@@ -4,7 +4,9 @@ import { createHash, generateKeyPairSync, verify } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { grant,proof,step } from '../../scripts/release/platform-release.mjs';
+import { createServer } from 'node:net';
+import { once } from 'node:events';
+import { grant,proof,step,verifyListener } from '../../scripts/release/platform-release.mjs';
 
 const digest=x=>createHash('sha256').update(x).digest('hex');
 
@@ -132,4 +134,14 @@ test('V16 interrupted pair recovers from the original sandbox and charges all 30
   const calls=f.calls();
   assert.equal(calls.length,31);
   assert.deepEqual(calls.filter(line=>line.startsWith('inspect.')),['inspect.cjs measure 7']);
+});
+
+test('release verifies the real loopback listener by PID on macOS and Linux',async t=>{
+  const server=createServer();
+  t.after(()=>server.close());
+  server.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  const {port}=server.address();
+  verifyListener(process.pid,port);
+  assert.throws(()=>verifyListener(process.ppid,port));
 });

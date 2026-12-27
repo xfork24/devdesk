@@ -142,13 +142,21 @@ export function measure(r,data,dir,operation_id,signer) {
   return {samples};
 }
 
+const lsof=process.platform==='darwin'?'/usr/sbin/lsof':'/usr/bin/lsof';
+export function verifyListener(pid,port) {
+  need(Number.isSafeInteger(pid) && pid>0 && Number.isSafeInteger(port) && port>0 && port<=65535,'Invalid listener');
+  // macOS -Fp also emits file-descriptor records. Terse output is PID-only.
+  const owner=execFileSync(lsof,['-nP','-a','-p',String(pid),'-iTCP:'+port,'-sTCP:LISTEN','-t'],
+    {encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();
+  need(owner===String(pid),'Listener identity changed');
+}
+
 function running(r,pid,binary){
   need(Number.isSafeInteger(pid) && pid>0,'Invalid service identity');
   const read=(cmd,args)=>execFileSync(cmd,args,{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();
   const args=read('/bin/ps',['-ww','-p',String(pid),'-o','command=']);
   need((' '+args+' ').includes(' --data '+r.data+' ') && (' '+args+' ').includes(' --port '+r.port+' '),'Wrong service arguments');
-  const lsof=process.platform==='darwin'?'/usr/sbin/lsof':'/usr/bin/lsof';
-  need(read(lsof,['-nP','-a','-p',String(pid),'-iTCP:'+r.port,'-sTCP:LISTEN','-Fp'])==='p'+pid,'Listener identity changed');
+  verifyListener(pid,r.port);
   need(read(lsof,['-a','-p',String(pid),'-d','txt','-Fn']).split('\n').includes('n'+binary),'Different running binary');
 }
 
