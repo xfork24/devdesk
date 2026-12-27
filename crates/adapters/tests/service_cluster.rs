@@ -96,11 +96,18 @@ fn a_closed_or_replaced_generation_rejects_every_path() {
         .write(|t| t.put("probe", "k", &json!(1), None))
         .unwrap();
     let mut db = admin();
+    // A closed generation may open again. A replaced one never does, which a start says.
     let cases = [
-        "UPDATE runtime_authority SET enabled=false WHERE scope=$1",
-        "UPDATE runtime_authority SET enabled=true, generation='g2' WHERE scope=$1",
+        (
+            "UPDATE runtime_authority SET enabled=false WHERE scope=$1",
+            "authority_closed",
+        ),
+        (
+            "UPDATE runtime_authority SET enabled=true, generation='g2' WHERE scope=$1",
+            "generation_replaced",
+        ),
     ];
-    for change in cases {
+    for (change, at_start) in cases {
         db.execute(change, &[&name]).unwrap();
         let denied = || Err::<(), _>(String::from("authority_closed"));
         assert_eq!(
@@ -119,7 +126,7 @@ fn a_closed_or_replaced_generation_rejects_every_path() {
         assert_eq!(store.ready(), denied());
         assert_eq!(
             Store::open(database(), name.clone(), "g1".into(), false).err(),
-            denied().err()
+            Some(at_start.to_owned())
         );
     }
     let kept: i64 = db

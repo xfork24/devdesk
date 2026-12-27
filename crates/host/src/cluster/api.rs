@@ -1,24 +1,20 @@
 use super::*;
+use members::{Members, Slot};
 #[path = "transport.rs"]
 pub(super) mod transport;
 use axum::{
     Json, Router,
-    extract::{DefaultBodyLimit, State},
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    extract::{DefaultBodyLimit, FromRequestParts, State},
+    http::{HeaderMap, HeaderValue, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 
-pub(super) async fn serve(c: Arc<Cluster>, port: u16) -> Outcome<()> {
-    let listener = startup::bind(&c.cfg, port).await?;
-    let cfg = c.cfg.clone();
-    let app = tokio::task::spawn_blocking(move || catalog(c))
-        .await
-        .map_err(|_| "catalog_init")??;
-    startup::tell("READY=1");
-    // The process ends with this function. Database clients cannot be closed on an async thread.
-    std::mem::forget(app.clone());
+pub(super) async fn serve(all: Members, port: u16) -> Outcome<()> {
+    let cfg = all[0].cfg.clone();
+    let listener = startup::bind(&cfg, port).await?;
+    let app = router(&all);
     // Load balancers first see that this Control is no longer ready, then it takes no more
     // connections and finishes the requests it has.
     let limit = |key: &str, default| Duration::from_millis(cfg[key].as_u64().unwrap_or(default));
@@ -36,7 +32,26 @@ pub(super) async fn serve(c: Arc<Cluster>, port: u16) -> Outcome<()> {
         () = async { lease::left().await; tokio::time::sleep(drain + grace).await } => Ok(()),
     }
 }
-fn cluster_routes(c: Arc<Cluster>) -> Router {
+/// The service behind a route. While it cannot be used every call gets the same answer, and
+/// nothing has happened.
+pub(super) struct Open(pub Arc<Cluster>);
+impl FromRequestParts<Arc<Slot>> for Open {
+    type Rejection = Response;
+    async fn from_request_parts(_: &mut Parts, slot: &Arc<Slot>) -> Result<Self, Response> {
+        match slot.reason() {
+            None => slot
+                .cluster()
+                .map(Self)
+                .ok_or_else(|| respond(Err("service_unavailable".into()))),
+            Some(why) => Err(respond(Err(if why.refused {
+                "service_misconfigured".into()
+            } else {
+                "service_unavailable".into()
+            }))),
+        }
+    }
+}
+fn cluster_routes(c: Arc<Slot>) -> Router {
     Router::new()
         .merge(transport::routes())
         .route("/health", get(health))
@@ -51,98 +66,128 @@ fn cluster_routes(c: Arc<Cluster>) -> Router {
         .with_state(c)
 }
 
-fn catalog(primary: Arc<Cluster>) -> Outcome<Router> {
-    let mut app = cluster_routes(primary.clone());
-    let mut identities = std::collections::BTreeSet::new();
-    let mut scopes = std::collections::BTreeSet::new();
-    let mut members = vec![(String::new(), primary.clone())];
-    if let Some(map) = primary.cfg.get("catalog") {
-        let map = map
-            .as_object()
-            .filter(|m| m.len() <= 63)
-            .ok_or("invalid_catalog")?;
-        for (alias, path) in map {
-            checked(
-                !alias.is_empty()
-                    && alias.len() <= 64
-                    && alias
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'),
-                "bad_alias",
-            )?;
-            let path = path
-                .as_str()
-                .filter(|p| std::path::Path::new(p).is_absolute())
-                .ok_or("bad_config")?;
-            let peer = Arc::new(Cluster::open_path(true, path)?);
-            checked(peer.cfg.get("catalog").is_none(), "recursive_catalog")?;
-            members.push((format!("/services/{alias}"), peer));
-        }
-    }
-    for (_, c) in &members {
-        let cfg = &c.cfg;
-        checked(
-            scopes.insert(hash(&(&cfg["tenant"], &cfg["namespace"])))
-                && identities.insert(hash(&(
-                    &cfg["tenant"],
-                    &cfg["project_id"],
-                    &cfg["service"],
-                    &cfg["version"],
-                ))),
-            "duplicate_service",
-        )?;
-    }
-    for (prefix, c) in &members {
-        background::start(c.clone())?;
-        if !prefix.is_empty() {
-            app = app.nest(prefix, cluster_routes(c.clone()));
-        }
+fn router(all: &Members) -> Router {
+    let mut app = cluster_routes(all[0].clone());
+    for slot in &all[1..] {
+        app = app.nest(
+            &format!("/services/{}", slot.name),
+            cluster_routes(slot.clone()),
+        );
     }
     let directory = Router::new()
         .route("/catalog", get(discover))
-        .with_state(Arc::new(members));
-    Ok(app.merge(directory))
+        .route("/ready", get(ready))
+        .with_state(Arc::new(all.clone()));
+    app.merge(directory)
 }
-type Directory = Arc<Vec<(String, Arc<Cluster>)>>;
-async fn discover(State(members): State<Directory>, h: HeaderMap) -> Response {
-    respond(tokio::task::spawn_blocking(move||{
-        let mut found=vec![];
-        for (prefix,c) in members.iter() {
-            let Ok(actor)=auth(c,&h) else {continue};
-            if !matches!(actor["role"].as_str(),Some("admin"|"requester")){continue}
-            let entry=c.viewed(actor,|t|{
-                let cfg=&c.cfg;
-                let (release,offered)=release::offered(t)?;
-                let digest=if release.is_string(){&offered}else{&cfg["digest"]};
-                Ok(json!({"tenant":cfg["tenant"],"project_id":cfg["project_id"],"service":cfg["service"],"version":cfg["version"],
-                   "base":prefix,"digest":digest,"release_id":release,"paused":cfg["paused"]==true || t.get("meta","admission")?["paused"]==true}))
-            });
-            if let Ok(record)=entry {found.push(record)}
-        }
-        checked(!found.is_empty(),"denied")?;
-        Ok(json!({"services":found}))
-    }).await.unwrap_or_else(|_|Err("directory_failed".into())))
-}
-async fn health(State(c): State<Arc<Cluster>>) -> StatusCode {
-    if lease::leaving() {
-        return StatusCode::SERVICE_UNAVAILABLE;
-    }
-    static PROBES: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(16);
-    let Ok(permit) = PROBES.try_acquire() else {
-        return StatusCode::SERVICE_UNAVAILABLE;
+type Directory = Arc<Members>;
+/// What a caller with this token finds under one member. A member that cannot be used now stays
+/// in the list, so that nobody takes it for removed.
+fn entry(slot: &Slot, h: &HeaderMap) -> Outcome<Value> {
+    let cfg = &slot.cfg;
+    let actor = auth(cfg, h)?;
+    checked(
+        matches!(actor["role"].as_str(), Some("admin" | "requester")),
+        "denied",
+    )?;
+    let base = match slot.name.as_str() {
+        "" => String::new(),
+        alias => format!("/services/{alias}"),
     };
-    let job = tokio::task::spawn_blocking(move || {
-        let _permit = permit;
-        c.db.ready()
-    });
-    if matches!(
-        tokio::time::timeout(Duration::from_millis(1400), job).await,
-        Ok(Ok(Ok(())))
-    ) {
+    let mut entry = json!({"tenant":cfg["tenant"],"project_id":cfg["project_id"],
+        "service":cfg["service"],"version":cfg["version"],"base":base});
+    let found = match (slot.cluster(), slot.reason()) {
+        (Some(c), _) => c.viewed(actor, |t| {
+            let (release, offered) = release::offered(t)?;
+            let digest = if release.is_string() {
+                &offered
+            } else {
+                &cfg["digest"]
+            };
+            let paused = cfg["paused"] == true || t.get("meta", "admission")?["paused"] == true;
+            Ok(json!({"digest":digest,"release_id":release,"paused":paused}))
+        }),
+        (None, why) => Err(why.map_or_else(String::new, |why| why.short().to_owned())),
+    };
+    match found {
+        Ok(more) => {
+            for key in ["digest", "release_id", "paused"] {
+                entry[key] = more[key].clone();
+            }
+        }
+        Err(code) if code == "denied" => return Err(code),
+        Err(code) => entry["unavailable"] = json!(code),
+    }
+    Ok(entry)
+}
+async fn discover(State(members): State<Directory>, h: HeaderMap) -> Response {
+    respond(
+        tokio::task::spawn_blocking(move || {
+            let found: Vec<_> = members.iter().filter_map(|s| entry(s, &h).ok()).collect();
+            checked(!found.is_empty(), "denied")?;
+            Ok(json!({"services":found}))
+        })
+        .await
+        .unwrap_or_else(|_| Err("directory_failed".into())),
+    )
+}
+/// Whether this process can serve any of its services. `/health` speaks of one of them.
+async fn ready(State(all): State<Directory>) -> Response {
+    let found = tokio::task::spawn_blocking(move || members::look(&all)).await;
+    let Ok(found) = found else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    let usable = found.iter().filter(|(_, why)| why.is_none()).count();
+    let status = if usable > 0 && !lease::leaving() {
         StatusCode::OK
     } else {
         StatusCode::SERVICE_UNAVAILABLE
+    };
+    let body = json!({"services":found.len(),"available":usable});
+    (status, Json(body)).into_response()
+}
+async fn health(State(slot): State<Arc<Slot>>) -> Response {
+    let away = |why: Value| (StatusCode::SERVICE_UNAVAILABLE, Json(why)).into_response();
+    if lease::leaving() {
+        return away(json!({"status":"stopping"}));
     }
+    let Some(c) = slot.cluster() else {
+        return away(slot.reason().map_or(Value::Null, |why| why.shown()));
+    };
+    if slot.probes.available_permits() == 0 {
+        return away(json!({"status":"waiting","reason":"probe_busy"}));
+    }
+    let job = tokio::task::spawn_blocking(move || {
+        let _permit = slot.probes.try_acquire().map_err(|_| "probe_busy")?;
+        c.db.ready()
+    });
+    let why = match tokio::time::timeout(Duration::from_millis(1400), job).await {
+        Ok(Ok(Ok(()))) => return StatusCode::OK.into_response(),
+        Ok(Ok(Err(code))) => code,
+        _ => "no_answer".into(),
+    };
+    away(json!({"status":"waiting","reason":why}))
+}
+/// The other services of this Control that cannot be used now.
+fn neighbours(slot: &Slot, health: &mut Value) {
+    if slot.others().is_empty() {
+        return;
+    }
+    let away: Vec<_> = members::look(slot.others())
+        .into_iter()
+        .filter_map(|(other, why)| {
+            let mut row = why?.shown();
+            row["alias"] = json!(other.name);
+            row["service"] = other.cfg["service"].clone();
+            Some(row)
+        })
+        .collect();
+    if !away.is_empty()
+        && let Some(alerts) = health["alerts"].as_array_mut()
+    {
+        alerts.push(json!("service_unavailable"));
+    }
+    health["unavailable_services"] = json!(away);
 }
 /// Every answer that did not succeed. A caller has to know whether the same call may be repeated
 /// and whether it may already have worked.
@@ -155,6 +200,7 @@ fn respond(result: Outcome<Value>) -> Response {
         "denied" => StatusCode::FORBIDDEN,
         "idempotency_conflict" | "stale" => StatusCode::CONFLICT,
         "request_failed" | "release_error" | "schema_error" => StatusCode::INTERNAL_SERVER_ERROR,
+        "service_misconfigured" => StatusCode::SERVICE_UNAVAILABLE,
         code => crate::services::repeat_status(code).unwrap_or(StatusCode::BAD_REQUEST),
     };
     let mut data = json!({"code":code});
@@ -173,24 +219,25 @@ fn respond(result: Outcome<Value>) -> Response {
     }
     response
 }
-fn auth<'a>(c: &'a Cluster, h: &HeaderMap) -> Outcome<&'a Value> {
+fn auth<'a>(cfg: &'a Value, h: &HeaderMap) -> Outcome<&'a Value> {
     let token = h
         .get("authorization")
         .and_then(|x| x.to_str().ok())
         .and_then(|x| x.strip_prefix("Bearer "))
         .filter(|t| t.len() >= 32)
         .ok_or("denied")?;
-    c.cfg["tokens"].get(token).ok_or_else(|| "denied".into())
+    cfg["tokens"].get(token).ok_or_else(|| "denied".into())
 }
 async fn handle(
-    State(c): State<Arc<Cluster>>,
+    State(slot): State<Arc<Slot>>,
+    Open(c): Open,
     axum::extract::OriginalUri(uri): axum::extract::OriginalUri,
     h: HeaderMap,
     Json(req): Json<Value>,
 ) -> Response {
     respond(
         tokio::task::spawn_blocking(move || {
-            let a = auth(&c, &h)?;
+            let a = auth(&c.cfg, &h)?;
             let method = text(&req, "method")?;
             if method == "service.transaction" {
                 let params = &req["params"];
@@ -215,6 +262,9 @@ async fn handle(
             } else {
                 first?
             };
+            if method == "service.health" {
+                neighbours(&slot, &mut v);
+            }
             if method == "service.submit"
                 && let Some(path) = v["events"].as_str()
                 && let Some(base) = uri
@@ -230,14 +280,14 @@ async fn handle(
         .unwrap_or_else(|_| Err("request_failed".into())),
     )
 }
-async fn manage(State(c): State<Arc<Cluster>>, h: HeaderMap, Json(cmd): Json<Value>) -> Response {
-    let done = tokio::task::spawn_blocking(move || release::command(&c, auth(&c, &h)?, &cmd));
+async fn manage(Open(c): Open, h: HeaderMap, Json(cmd): Json<Value>) -> Response {
+    let done = tokio::task::spawn_blocking(move || release::command(&c, auth(&c.cfg, &h)?, &cmd));
     respond(done.await.unwrap_or_else(|_| Err("release_error".into())))
 }
-async fn transaction_schema(State(c): State<Arc<Cluster>>, h: HeaderMap) -> Response {
+async fn transaction_schema(Open(c): Open, h: HeaderMap) -> Response {
     respond(
         tokio::task::spawn_blocking(move || {
-            let actor = auth(&c, &h)?;
+            let actor = auth(&c.cfg, &h)?;
             checked(
                 c.cfg["transaction_only"] == true || c.cfg["transaction_targets"].is_object(),
                 "denied",
@@ -249,7 +299,7 @@ async fn transaction_schema(State(c): State<Arc<Cluster>>, h: HeaderMap) -> Resp
     )
 }
 async fn transaction(
-    State(c): State<Arc<Cluster>>,
+    Open(c): Open,
     axum::extract::Path(key): axum::extract::Path<String>,
     h: HeaderMap,
     Json(body): Json<Value>,
@@ -259,7 +309,7 @@ async fn transaction(
 }
 
 fn apply_transaction(c: &Cluster, h: &HeaderMap, key: &str, body: &Value) -> Outcome<Value> {
-    let actor = auth(c, h)?;
+    let actor = auth(&c.cfg, h)?;
     checked(
         c.cfg["transaction_only"] == true || c.cfg["transaction_targets"].is_object(),
         "denied",

@@ -5,7 +5,7 @@
 | | 开发 Host（默认启动） | 集群 Control（`--role control`） |
 |---|---|---|
 | 用途 | 工作台、领域接入、软件开发、配置、工作流，以及本机上的领域服务 | 生产环境的领域服务受理、发布、事务和运维 |
-| 路由 | 44 条 HTTP/SSE | 每个服务 12 条，另有根路径的 `GET /catalog` |
+| 路由 | 44 条 HTTP/SSE | 每个服务 12 条，另有根路径的 `GET /catalog` 和 `GET /ready` |
 | RPC 方法 | L0 370 个，内置工程 L1 23 个，外部扩展另行登记 | 30 个，全部为 `service.*` |
 | 凭据 | 会话 Cookie。领域服务另可用 `ds_` 服务令牌 | 部署配置中的 Bearer 令牌，每个令牌绑定一个主体和角色 |
 | 项目与版本 | 请求显式指定，一个 Host 有多个项目 | 每个部署固定一个项目、服务和版本，参数必须与之相同 |
@@ -321,7 +321,8 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 | 方法与路径 | 凭据 | 作用 |
 |---|---|---|
 | `GET /live` | 无 | 进程存活，恒为 200 |
-| `GET /health` | 无 | 能写当前世代的主库时为 200，否则 503。超时 1.4 秒，最多 16 个并发探测。没有响应体 |
+| `GET /health` | 无 | 能写当前世代的主库时为 200，没有响应体。否则 503，正文为 `status`（`waiting`、`refused`、`stopping`）、`reason` 和可选的 `since`。超时 1.4 秒，每个服务最多 16 个并发探测 |
+| `GET /ready` | 无 | 本进程至少有一个服务可用时为 200，否则 503。正文只有 `services` 和 `available` 两个数量 |
 | `GET /cluster.html`、`GET /assets/{file}` | 无 | [集群管理页](../../web/core-workbench.md#集群管理页)的静态文件，未配置 `web_root` 时为 404 |
 | `POST /rpc` | 按方法 | JSON-RPC 2.0，见[方法与角色](#control-的-rpc-方法与角色) |
 | `POST /release` | `admin`，或 `evidence_reader` 只读证据 | 受管发布，见[发布操作](#发布操作) |
@@ -331,11 +332,11 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 | `GET /service/file` | `requester` | 下载自己请求的 `final` 文件，须带 `request_id`、`file_id`、`revision` |
 | `GET /service/events` | 能读该请求的角色 | 单个请求的 SSE，用 `Last-Event-ID` 或 `cursor` 续接。每个进程最多 64 条，超出返回 429 |
 | `GET /service/feed` | `requester`、`admin` | 长轮询。`requester` 只见自己的请求，`admin` 见全部。每次最多返回一条，`wait` 大于 30 会被拒绝，最多 64 个并发 |
-| `GET /catalog` | `admin`、`requester` | 列出该令牌能发现的服务：`tenant`、`project_id`、`service`、`version`、`base`、`digest`、`release_id`、`paused` |
+| `GET /catalog` | `admin`、`requester` | 列出该令牌能发现的服务：`tenant`、`project_id`、`service`、`version`、`base`、`digest`、`release_id`、`paused`。暂时不可用的服务仍列出，用 `unavailable` 给出原因，此时没有 `digest`、`release_id` 和 `paused` |
 
-`GET /catalog` 只在根路径。主配置的 `catalog` 登记了其他服务时，其余 12 条路由在 `/services/<别名>` 下各有一份，令牌按各成员自己的配置核对。请求体上限 24 MiB。
+`GET /catalog` 和 `GET /ready` 只在根路径。主配置的 `catalog` 登记了其他服务时，其余 12 条路由在 `/services/<别名>` 下各有一份，令牌按各成员自己的配置核对。请求体上限 24 MiB。
 
-除 `/live`、`/health` 和静态文件外，都要带 `Authorization: Bearer <令牌>`。令牌至少 32 个字符，对应配置 `tokens` 中的一项 `principal` 与 `role`。
+除 `/live`、`/health`、`/ready` 和静态文件外，都要带 `Authorization: Bearer <令牌>`。令牌至少 32 个字符，对应配置 `tokens` 中的一项 `principal` 与 `role`。
 
 ### 与开发 Host 的差异
 

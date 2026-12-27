@@ -13,7 +13,7 @@ use std::{
 };
 
 /// How soon a change of the releases or of the node itself is told.
-const LOOK: Duration = Duration::from_secs(3);
+pub(super) const LOOK: Duration = Duration::from_secs(3);
 /// The row of a node that left, or that no release waits for, is dropped after this time.
 const FORGOTTEN_MS: u64 = 600_000;
 
@@ -109,7 +109,7 @@ impl Cluster {
 
 /// Writes the row of this node if it says something new, or if it is time to show that the node is
 /// alive. A node that finds its row gone has no standing left and registers like a new one.
-fn report(c: &Cluster) -> Outcome<()> {
+pub(super) fn report(c: &Cluster) -> Outcome<()> {
     let now = c.db.read(|t| describe(c, t))?;
     let known = {
         let word = c.word();
@@ -161,30 +161,19 @@ fn report(c: &Cluster) -> Outcome<()> {
 }
 
 /// The first check ends before the first claim. The thread then keeps watching.
-pub(super) fn watch(all: &[Arc<Cluster>]) {
-    if all.iter().any(|c| c.contained()) {
+pub(super) fn watch(all: &members::Members) {
+    let contained = |all: &members::Members| all.iter().any(|slot| slot.contained());
+    if contained(all) {
         check(true);
     }
-    let all = all.to_vec();
+    let all = all.clone();
     thread::spawn(move || {
-        let (mut checked, mut told) = (Instant::now(), None::<Instant>);
         while !lease::leaving() {
             let broken = !fault().is_null();
-            let pause = Duration::from_secs(if broken { 3 } else { 10 });
-            let mut changed = told.is_none();
-            if checked.elapsed() >= pause && all.iter().any(|c| c.contained()) {
-                changed |= check(false);
-                checked = Instant::now();
+            thread::sleep(Duration::from_secs(if broken { 3 } else { 10 }));
+            if contained(&all) && check(false) {
+                background::wake();
             }
-            if changed || told.is_some_and(|at| at.elapsed() >= LOOK) {
-                for c in &all {
-                    if let Err(code) = report(c) {
-                        eprintln!("node report: {code}");
-                    }
-                }
-                told = Some(Instant::now());
-            }
-            thread::sleep(Duration::from_millis(500));
         }
     });
 }

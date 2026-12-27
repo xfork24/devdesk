@@ -148,6 +148,10 @@ impl Store {
         if !watch.rang() {
             return Ok(false);
         }
+        self.look(watch)
+    }
+    /// The same for a loop that has already been rung for.
+    pub fn look(&self, watch: &mut Watch) -> Outcome<bool> {
         let due = self.due(watch.kinds)?;
         if let Some(wait) = due {
             watch.pause(wait.min(SCAN));
@@ -157,7 +161,7 @@ impl Store {
     /// The time until the next record is due. A request that lost its wake is due now.
     fn due(&self, kinds: &[&str]) -> Outcome<Option<Duration>> {
         let wire = wire(&self.database);
-        let mut lent = self.lend(&wire.looks)?;
+        let mut lent = self.lend(&wire.looks, &self.scope, usize::MAX)?;
         let row = lent
             .session()?
             .look(
@@ -247,7 +251,7 @@ impl Wire {
                 }
                 std::mem::take(&mut *waiting).into_iter().collect()
             };
-            let mut lent = self.looks.lend(database, None)?;
+            let mut lent = self.looks.lend(database, "", 1, None)?;
             let client = lent.session()?.client();
             let own = client
                 .query_one("SELECT pg_backend_pid()", &[])

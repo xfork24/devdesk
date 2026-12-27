@@ -1,7 +1,13 @@
 //! Loops that wait for due records. While nothing is due they sleep and write nothing.
 use super::*;
-use devdesk_adapters::service_cluster::{Rest, Watch, stir};
-use std::{sync::Mutex, thread};
+use deployment::Role;
+use devdesk_adapters::service_cluster::{Rest, SCAN, Watch, stir};
+use std::{
+    panic,
+    sync::{Mutex, mpsc},
+    thread,
+    time::Instant,
+};
 
 /// Runs `work` whenever a record of one of the kinds is due. It says whether it moved something.
 /// After a turn that did not, the loop waits at least `pause`, unless somebody rings.
@@ -32,54 +38,172 @@ pub(super) fn serve(
     }
 }
 
-/// The work that every Control shares with the others.
-pub(super) fn start(c: Arc<Cluster>) -> Outcome<()> {
-    if c.cfg["recovery_only"] == true {
-        return Ok(());
+type Work = Arc<dyn Fn() -> Outcome<bool> + Send + Sync>;
+
+/// Something one service does in the background, one turn at a time.
+pub(super) struct Job {
+    name: &'static str,
+    watch: Watch,
+    /// Whether it waits for due records. Otherwise only the time counts.
+    due: bool,
+    pause: Duration,
+    work: Work,
+    busy: bool,
+    /// The failure that was last written to the log.
+    said: Option<String>,
+}
+impl Job {
+    /// Like `serve`.
+    pub fn when(
+        c: &Arc<Cluster>,
+        name: &'static str,
+        kinds: &'static [&'static str],
+        pause: Duration,
+        work: impl Fn(&Arc<Cluster>) -> Outcome<bool> + Send + Sync + 'static,
+    ) -> Self {
+        let service = c.clone();
+        Self {
+            name,
+            watch: c.db.watch(kinds),
+            due: !kinds.is_empty(),
+            pause,
+            work: Arc::new(move || work(&service)),
+            busy: false,
+            said: None,
+        }
     }
-    webhook::start(c.clone())?;
-    delegation::start(c.clone());
-    let gc = c.clone();
-    thread::spawn(move || {
-        serve(
-            &gc,
-            "object gc",
-            &["object", "object.gc"],
-            Duration::from_secs(5),
-            || gc.collect().map(|()| false),
-        );
+    pub fn every(
+        c: &Arc<Cluster>,
+        name: &'static str,
+        pause: Duration,
+        work: impl Fn(&Arc<Cluster>) -> Outcome<()> + Send + Sync + 'static,
+    ) -> Self {
+        Self::when(c, name, &[], pause, move |c| work(c).map(|()| false))
+    }
+    fn rests(&mut self, turn: Outcome<bool>) {
+        self.busy = false;
+        if turn == Ok(true) {
+            return;
+        }
+        let failed = turn.err();
+        if let Some(code) = &failed
+            && failed != self.said
+        {
+            eprintln!("{}: {code}", self.name);
+        }
+        self.said = failed;
+        self.watch.pause(self.pause);
+    }
+}
+
+/// The jobs of all services of this process in one database. One thread looks what is due. A job
+/// has a thread only while it works, so a slow one holds up nobody else.
+#[derive(Default)]
+struct Crew {
+    new: Mutex<Vec<(Arc<Cluster>, Job)>>,
+}
+pub(super) fn enlist(c: &Arc<Cluster>, jobs: Vec<Job>) {
+    static CREWS: Mutex<BTreeMap<String, Arc<Crew>>> = Mutex::new(BTreeMap::new());
+    let database = c.cfg["database"].as_str().unwrap_or_default();
+    let mut crews = CREWS.lock().unwrap_or_else(|p| p.into_inner());
+    let crew = crews.entry(database.to_owned()).or_insert_with(|| {
+        let crew = Arc::<Crew>::default();
+        let leader = crew.clone();
+        thread::spawn(move || leader.run());
+        crew
     });
-    let a = c.clone();
-    thread::spawn(move || {
-        serve(
-            &a,
-            "archive",
-            &["archive"],
-            Duration::from_millis(300),
-            || archive::poll(&a),
-        );
-    });
-    if c.cfg["managed_release"] == true {
-        let evidence = c.clone();
-        thread::spawn(move || {
-            serve(
-                &evidence,
-                "evidence",
-                &["release_evidence", "release_use"],
-                Duration::from_millis(300),
-                || release::settle(&evidence),
-            );
-        });
-        thread::spawn(move || {
-            loop {
-                if let Err(e) = c.warm() {
-                    eprintln!("refresh: {e}")
-                }
-                thread::sleep(Duration::from_secs(3));
+    let mut new = crew.new.lock().unwrap_or_else(|p| p.into_inner());
+    new.extend(jobs.into_iter().map(|job| (c.clone(), job)));
+    drop(new);
+    wake();
+}
+
+impl Crew {
+    fn run(&self) {
+        let (say, hear) = mpsc::channel::<(usize, Outcome<bool>)>();
+        let (mut jobs, mut rest) = (vec![], Rest::default());
+        while !lease::leaving() {
+            jobs.append(&mut self.new.lock().unwrap_or_else(|p| p.into_inner()));
+            while let Ok((n, turn)) = hear.try_recv() {
+                jobs[n].1.rests(turn);
             }
-        });
+            let mut again = Instant::now() + SCAN;
+            for (n, (c, job)) in jobs.iter_mut().enumerate() {
+                if job.busy {
+                    continue;
+                }
+                let due = if job.due {
+                    c.db.stirs(&mut job.watch)
+                } else {
+                    Ok(job.watch.rang())
+                };
+                match due {
+                    Ok(true) => {
+                        job.busy = true;
+                        let (say, work) = (say.clone(), job.work.clone());
+                        thread::spawn(move || {
+                            let turn = panic::catch_unwind(panic::AssertUnwindSafe(|| work()));
+                            let _ = say.send((n, turn.unwrap_or(Err("job_panicked".into()))));
+                            wake();
+                        });
+                    }
+                    Ok(false) => again = again.min(job.watch.again()),
+                    Err(code) => {
+                        job.rests(Err(code));
+                        again = again.min(job.watch.again());
+                    }
+                }
+            }
+            rest.until(again);
+        }
     }
-    Ok(())
+}
+
+const REFRESH: Duration = Duration::from_secs(3);
+
+/// What this process does for one of its services beside answering calls or running requests.
+pub(super) fn jobs(c: &Arc<Cluster>, role: Role) -> Outcome<Vec<Job>> {
+    let mut jobs = vec![];
+    if role == Role::Runtime {
+        jobs.push(Job::every(c, "node report", node::LOOK, |c| {
+            node::report(c)
+        }));
+    }
+    if c.cfg["recovery_only"] == true {
+        return Ok(jobs);
+    }
+    let managed = c.cfg["managed_release"] == true;
+    if managed {
+        jobs.push(Job::every(c, "package refresh", REFRESH, |c| c.warm()));
+    }
+    if role != Role::Control {
+        return Ok(jobs);
+    }
+    jobs.extend(webhook::job(c)?);
+    if !c.peers.is_empty() {
+        let pause = Duration::from_millis(150);
+        jobs.push(Job::when(c, "delegation", &["delegation"], pause, |c| {
+            delegation::poll(c)
+        }));
+    }
+    jobs.push(Job::when(
+        c,
+        "object gc",
+        &["object", "object.gc"],
+        Duration::from_secs(5),
+        |c| c.collect().map(|()| false),
+    ));
+    let pause = Duration::from_millis(300);
+    jobs.push(Job::when(c, "archive", &["archive"], pause, |c| {
+        archive::poll(c)
+    }));
+    if managed {
+        let kinds = &["release_evidence", "release_use"];
+        jobs.push(Job::when(c, "evidence", kinds, pause, |c| {
+            release::settle(c)
+        }));
+    }
+    Ok(jobs)
 }
 
 /// The events one subscriber has not read yet. It reads when somebody rings.

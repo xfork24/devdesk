@@ -2,8 +2,26 @@
 //! The caller alone owns business writes. The child is confined to pure steps.
 //! A stop arriving before delivery leaves a tombstone at the target.
 use super::*;
-pub(super) type Peers = BTreeMap<String, Box<Cluster>>;
-pub(super) fn open(cfg: &Value) -> Outcome<Peers> {
+/// A deployment this one may delegate to. A database of its own may be away without harm to the
+/// caller: only the delegations wait.
+pub(super) struct Peer {
+    plan: deployment::Plan,
+    open: std::sync::Mutex<Option<Arc<Cluster>>>,
+}
+impl Peer {
+    fn get(&self) -> Outcome<Arc<Cluster>> {
+        let mut open = self.open.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(known) = &*open {
+            return Ok(known.clone());
+        }
+        let new = Arc::new(self.plan.open()?);
+        *open = Some(new.clone());
+        Ok(new)
+    }
+}
+pub(super) type Peers = BTreeMap<String, Arc<Peer>>;
+
+pub(super) fn peers(cfg: &Value) -> Outcome<Peers> {
     let mut peers = Peers::new();
     let Some(deps) = cfg.get("dependencies") else {
         return Ok(peers);
@@ -19,8 +37,8 @@ pub(super) fn open(cfg: &Value) -> Outcome<Peers> {
             std::path::Path::new(file).is_absolute(),
             "invalid_delegation_path",
         )?;
-        let peer = Cluster::open_peer(file)?;
-        let to = &peer.cfg;
+        let plan = deployment::Plan::new(deployment::Role::Peer, &private_config(file)?, 1)?;
+        let to = plan.cfg();
         let permission = &to["delegators"][&scope];
         checked(
             to["service"] == *service
@@ -47,9 +65,20 @@ pub(super) fn open(cfg: &Value) -> Outcome<Peers> {
         } else {
             checked(grant["transport"] == "outbox", "invalid_transport")?;
         }
-        peers.insert(service.to_owned(), Box::new(peer));
+        let open = Default::default();
+        peers.insert(service.to_owned(), Arc::new(Peer { plan, open }));
     }
     Ok(peers)
+}
+
+/// A child in the same database is created together with the step of its parent.
+pub(super) fn connect(cfg: &Value, peers: &Peers) -> Outcome<()> {
+    for (service, peer) in peers {
+        if cfg["dependencies"][service]["transport"] == "local" {
+            peer.get()?;
+        }
+    }
+    Ok(())
 }
 
 pub(super) fn begin(
@@ -85,7 +114,8 @@ pub(super) fn begin(
     let mut job = json!({"key":key,"parent":r["id"],"service":service,"input":e["input"],
         "call_key":e["call_key"],"grant":hash(grant),"stop":false});
     if grant["transport"] == "local" {
-        let child = t.in_scope(&peer.db, |child| deliver(peer, child, &job))?;
+        let peer = peer.get()?;
+        let child = t.in_scope(&peer.db, |child| deliver(&peer, child, &job))?;
         job["child"] = child["request_id"].clone();
     }
     r["delegating"] = json!(key);
@@ -197,12 +227,12 @@ fn advance(c: &Cluster, job: &Value) -> Outcome<bool> {
     };
     let k = text(&job, "key")?;
     let name = text(&job, "service")?;
-    let peer = c.peers.get(name).ok_or("missing_peer")?;
+    let peer = c.peers.get(name).ok_or("missing_peer")?.get()?;
     checked(
         hash(&c.cfg["dependencies"][name]) == job["grant"],
         "delegation_changed",
     )?;
-    let answer = peer.db.limited(|t| deliver(peer, t, &job))?;
+    let answer = peer.db.limited(|t| deliver(&peer, t, &job))?;
     c.db.shared(|t| {
         let mut parent = t.get("request", text(&job, "parent")?)?;
         if t.get("delegation", k)? != job {
@@ -239,7 +269,7 @@ fn postpone(c: &Cluster, t: &mut Tx, job: &Value, code: &str) -> Outcome<()> {
     c.save(t, &mut parent, "effect.deferred", None)
 }
 
-fn poll(c: &Cluster) -> Outcome<bool> {
+pub(super) fn poll(c: &Cluster) -> Outcome<bool> {
     let mut moved = false;
     for job in c.db.read(|t| t.ready("delegation"))? {
         match advance(c, &job) {
@@ -251,18 +281,4 @@ fn poll(c: &Cluster) -> Outcome<bool> {
         }
     }
     Ok(moved)
-}
-pub(super) fn start(c: Arc<Cluster>) {
-    if c.peers.is_empty() {
-        return;
-    }
-    std::thread::spawn(move || {
-        background::serve(
-            &c,
-            "delegation",
-            &["delegation"],
-            Duration::from_millis(150),
-            || poll(&c),
-        );
-    });
 }

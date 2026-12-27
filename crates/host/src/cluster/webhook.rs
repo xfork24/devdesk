@@ -97,24 +97,22 @@ fn advance(c: &Cluster, client: &outbound_http::Client) -> Outcome<bool> {
         Ok(true)
     })
 }
-pub(super) fn start(c: Arc<Cluster>) -> Outcome<()> {
-    if c.cfg["webhook"].is_null() {
-        return Ok(());
-    }
+pub(super) fn job(c: &Arc<Cluster>) -> Outcome<Option<background::Job>> {
     let target = &c.cfg["webhook"];
+    if target.is_null() {
+        return Ok(None);
+    }
     outbound_http::parse_target(text(target, "url")?, false).map_err(|_| "invalid_webhook")?;
     checked(text(target, "secret")?.len() >= 32, "invalid_webhook")?;
     let client = outbound_http::Client::strict().map_err(|e| e.code)?;
-    std::thread::spawn(move || {
-        background::serve(
-            &c,
-            "webhook",
-            &["webhook"],
-            Duration::from_millis(500),
-            || advance(&c, &client),
-        );
-    });
-    Ok(())
+    let pause = Duration::from_millis(500);
+    Ok(Some(background::Job::when(
+        c,
+        "webhook",
+        &["webhook"],
+        pause,
+        move |c| advance(c, &client),
+    )))
 }
 #[cfg(test)]
 #[test]
@@ -139,7 +137,7 @@ fn local_delivery_replica() {
             Ok(vec![std::net::Ipv4Addr::LOCALHOST.into()])
         }
     }
-    let c = Cluster::open(true).unwrap();
+    let c = Cluster::open().unwrap();
     let target = hash(&text(&c.cfg["webhook"], "url").unwrap());
     let event = json!({"request_id":"callback","type":"request.completed","time_ms":1,
         "seq":4,"status":"completed","node":"private","token":"private","input":"private"});

@@ -5,19 +5,19 @@ use std::{sync::mpsc, thread, time::Instant};
 
 /// Takes the next request for this node. A claim whose answer was lost may have landed: until its
 /// lease is over, this worker first looks for it.
-pub(super) fn claim(c: &Cluster) -> Outcome<Option<Value>> {
+pub(super) fn claim(c: &Cluster, seat: &dispatch::Seat) -> Outcome<Option<Value>> {
     if c.unsure()
-        && let Some(mine) = unseen(c)?
+        && let Some(mine) = unseen(c, seat)?
     {
         return Ok(Some(mine));
     }
-    let mut claimed = c.db.limited(|t| next(c, t));
+    let mut claimed = c.db.limited(|t| next(c, t, seat));
     if let Ok((found, true)) = &claimed {
         let found = found.is_some();
         if let Err(code) = c.db.shared(|t| t.repair_ready()) {
             eprintln!("repair of lost wakes: {code}");
         } else if !found {
-            claimed = c.db.limited(|t| next(c, t));
+            claimed = c.db.limited(|t| next(c, t, seat));
         }
     }
     if claimed.as_ref().is_err_and(|code| unanswered(code)) {
@@ -27,12 +27,13 @@ pub(super) fn claim(c: &Cluster) -> Outcome<Option<Value>> {
 }
 
 /// A request the store gave to this worker, which does not run it.
-fn unseen(c: &Cluster) -> Outcome<Option<Value>> {
+fn unseen(c: &Cluster, seat: &dispatch::Seat) -> Outcome<Option<Value>> {
     let running = c.running();
     c.db.shared(|t| {
         let Some(mine) = t.held_by(&c.node, &running)? else {
             return Ok(None);
         };
+        checked(seat.take(), "no_place")?;
         let lease = Lease::new(c, &mine, Instant::now())?;
         if lease.renew(t, c.ttl).is_err() {
             return Ok(None);
@@ -41,7 +42,7 @@ fn unseen(c: &Cluster) -> Outcome<Option<Value>> {
     })
 }
 
-fn next(c: &Cluster, t: &mut Tx) -> Outcome<(Option<Value>, bool)> {
+fn next(c: &Cluster, t: &mut Tx, seat: &dispatch::Seat) -> Outcome<(Option<Value>, bool)> {
     let limits = scheduling::policy(t)?;
     if !t.has_slot(limits.concurrency)? {
         return Ok((None, false));
@@ -72,6 +73,8 @@ fn next(c: &Cluster, t: &mut Tx) -> Outcome<(Option<Value>, bool)> {
     if !coordination::admits(c, t)? {
         return Ok((None, missing));
     }
+    // What this transaction already said about the node does not hold then.
+    checked(seat.take(), "no_place")?;
     begin(c, t, &mut r)?;
     Ok((Some(r), missing))
 }
@@ -368,7 +371,7 @@ pub(super) fn execute(c: &Cluster, r: Value, asked: Instant) -> Outcome<()> {
 #[test]
 #[ignore = "uses the isolated database and object store of runtime_scheduler.py"]
 fn local_scheduler_locks_and_gc() {
-    let c = Cluster::open(true).unwrap();
+    let c = Cluster::open().unwrap();
     assert_eq!(c.cfg["scheduler_fixture"], true);
     c.db.write(|t| {
         let denied: Outcome<()> = t.attempt(|t| {
@@ -380,13 +383,15 @@ fn local_scheduler_locks_and_gc() {
         Ok(())
     })
     .unwrap();
-    let same_name = Cluster::open(true).unwrap();
+    let same_name = Cluster::open().unwrap();
     assert_ne!(c.node, same_name.node);
-    let first = claim(&c).unwrap().unwrap();
+    let first = claim(&c, &dispatch::Seat::free()).unwrap().unwrap();
     let key = text(&first, "id").unwrap();
     let lease = Lease::new(&c, &first, Instant::now()).unwrap();
     assert!(
-        claim(&same_name).unwrap().is_none(),
+        claim(&same_name, &dispatch::Seat::free())
+            .unwrap()
+            .is_none(),
         "concurrency limit failed"
     );
     // Acquire the authoritative row before the heartbeat starts. The old
@@ -411,7 +416,7 @@ fn local_scheduler_locks_and_gc() {
         rx.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_eq!(c.db.shared(|t| lease.renew(t, c.ttl)).unwrap_err(), "stale");
     });
-    let takeover = claim(&same_name).unwrap().unwrap();
+    let takeover = claim(&same_name, &dispatch::Seat::free()).unwrap().unwrap();
     assert_ne!(takeover["epoch"], first["epoch"]);
     assert!(c.db.write(|t| current(t, &first)).is_err());
     assert!(c.db.write(|t| lease.renew(t, c.ttl)).is_err());
@@ -439,7 +444,7 @@ fn local_scheduler_locks_and_gc() {
     })
     .unwrap();
     // Missing due repaired, second consecutive loss exceeds the configured cap.
-    assert!(claim(&c).unwrap().is_none());
+    assert!(claim(&c, &dispatch::Seat::free()).unwrap().is_none());
     assert_eq!(
         c.db.write(|t| t.get("request", key)).unwrap()["status"],
         "blocked"

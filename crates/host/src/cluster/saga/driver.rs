@@ -1,6 +1,7 @@
 //! Takes the next due step of any request and carries it out in one transaction. Calls to a
 //! target leave through `call`, each on its own thread and in the lane of its target.
 use super::{call::Call, *};
+use devdesk_adapters::service_cluster::{Rest, SCAN};
 
 /// What one turn of the driver did.
 enum Turn {
@@ -301,14 +302,29 @@ fn step(c: &Cluster, t: &mut Tx, job: &Value) -> Outcome<Turn> {
     Ok(turn)
 }
 
-pub(in crate::cluster) fn run(c: Arc<Cluster>) -> Outcome<()> {
-    let actor = &c.cfg["adapter_identity"];
+/// The configuration of an adapter.
+pub(in crate::cluster) fn configured(cfg: &Value) -> Outcome<()> {
     checked(
-        actor["role"] == "adapter"
-            && c.cfg["adapter_keys"].is_object()
-            && c.cfg.get("tokens").is_none(),
+        cfg["adapter_identity"]["role"] == "adapter"
+            && cfg["adapter_keys"].is_object()
+            && cfg.get("tokens").is_none(),
         "invalid_adapter_role",
-    )?;
+    )
+}
+
+/// Works as soon as the deployment is open.
+pub(in crate::cluster) fn run(slot: &members::Slot) -> Outcome<()> {
+    let mut rest = Rest::default();
+    let c = loop {
+        if lease::leaving() {
+            return Ok(());
+        }
+        if let Some(c) = slot.cluster() {
+            break c;
+        }
+        rest.until(std::time::Instant::now() + SCAN);
+    };
+    let actor = &c.cfg["adapter_identity"];
     let mut calls: Vec<std::thread::JoinHandle<()>> = vec![];
     background::serve(
         &c,
