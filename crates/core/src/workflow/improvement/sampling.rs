@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 
 pub(super) const FAILURE: &str = "independent_check_failed";
 const POOL: &str = "improvement_business_pool";
+const FAILED_OWNER: &str = "improvement_failed_owner";
 
 #[derive(Serialize, Deserialize, Clone)]
 struct Example {
@@ -21,11 +22,19 @@ struct Pool {
 }
 
 impl Pool {
-    fn observe(&mut self, sample: Example) {
+    // A successful retry is useful business progress, but cannot become
+    // independent evidence for a different failure under the same grant.
+    fn observe(&mut self, sample: Example, failed_before: bool) -> bool {
+        if failed_before {
+            return false;
+        }
         if sample.case.baseline_passes == Some(false) {
             self.passed.retain(|p| p.owner != sample.owner);
             self.first.get_or_insert(sample);
-        } else if self.first.as_ref().is_none_or(|f| f.owner != sample.owner)
+            return true;
+        }
+        if sample.case.baseline_passes == Some(true)
+            && self.first.as_ref().is_none_or(|f| f.owner != sample.owner)
             && !self.passed.iter().any(|p| p.owner == sample.owner)
         {
             self.passed.push(sample);
@@ -33,6 +42,7 @@ impl Pool {
                 self.passed.remove(0);
             }
         }
+        false
     }
     fn suite(&self, exposed: &BTreeSet<Id>) -> Option<Vec<ImprovementVerificationCase>> {
         let original = self.first.as_ref()?;
@@ -461,11 +471,33 @@ impl Engine {
             )?;
             let mut pool =
                 Pool::deserialize(&ledger.data).map_err(|e| err("storage", e.to_string()))?;
-            pool.observe(Example {
+            // One immutable marker per failed owner and authorization revision.
+            // Keep the pool bounded even if the number of failed tasks grows.
+            let marker_id = format!(
+                "{FAILED_OWNER}:{}",
+                configuration_hash(&(&ledger.scope, &ledger.id, &task.owner_id))
+            );
+            let marker = one(self.store.as_ref(), "governance", &marker_id)?;
+            batch.reads = batch.reads.merge([version(&marker)])?;
+            let sample = Example {
                 owner: task.owner_id.clone(),
                 origin,
                 case,
-            });
+            };
+            if pool.observe(sample, marker.value.is_some()) {
+                let mut excluded = record(
+                    FAILED_OWNER,
+                    project.clone(),
+                    ledger.scope.clone(),
+                    "发生过独立检查失败的工作".into(),
+                    1,
+                    None,
+                    json!({"pool_id":ledger.id,"owner_id":task.owner_id}),
+                    true,
+                );
+                excluded.id = marker_id;
+                commit.insert_record(&excluded)?;
+            }
             if pool.first.is_some() && pool.passed.len() >= 4 {
                 let mut exposed = BTreeSet::new();
                 for sample in &pool.passed {
@@ -557,16 +589,16 @@ mod tests {
     fn retains_first_failure_across_recovery_and_requires_independent_tasks() {
         let mut pool = Pool::default();
         for key in ["a", "b", "a", "c"] {
-            pool.observe(example(key, true));
+            pool.observe(example(key, true), false);
         }
-        pool.observe(example("original", false));
-        pool.observe(example("original", true));
-        pool.observe(example("other", false));
+        pool.observe(example("original", false), false);
+        pool.observe(example("original", true), false);
+        pool.observe(example("other", false), false);
         let mut alias = example("alias", true);
         alias.case.inputs = example("a", true).case.inputs;
-        pool.observe(alias);
+        pool.observe(alias, false);
         assert!(pool.suite(&BTreeSet::new()).is_none());
-        pool.observe(example("d", true));
+        pool.observe(example("d", true), false);
         let restored = Pool::deserialize(json!(pool)).unwrap();
         let cases = restored.suite(&BTreeSet::new()).unwrap();
         assert_eq!(cases[0].key, "original");
@@ -583,18 +615,34 @@ mod tests {
         );
     }
     #[test]
+    fn a_second_failed_owner_is_not_a_clean_control_after_recovery() {
+        let mut pool = Pool::default();
+        pool.observe(example("original", false), false);
+        let marked = pool.observe(example("also_failed", false), false);
+        assert!(marked);
+        let mut pool = Pool::deserialize(json!(pool)).unwrap();
+        for key in ["a", "b", "c", "also_failed"] {
+            pool.observe(example(key, true), marked && key == "also_failed");
+        }
+        assert!(pool.suite(&BTreeSet::new()).is_none());
+        pool.observe(example("d", true), false);
+        let suite = pool.suite(&BTreeSet::new()).unwrap();
+        assert_eq!(suite[0].key, "original");
+        assert!(!suite.iter().any(|case| case.key == "also_failed"));
+    }
+    #[test]
     fn consumed_inputs_can_only_return_as_regressions() {
         let mut pool = Pool::default();
-        pool.observe(example("original", false));
+        pool.observe(example("original", false), false);
         let mut seen = BTreeSet::new();
         for key in ["a", "b", "c", "d"] {
-            pool.observe(example(key, true));
+            pool.observe(example(key, true), false);
             seen.insert(key.into());
         }
         assert!(pool.suite(&seen).is_none());
-        pool.observe(example("e", true));
+        pool.observe(example("e", true), false);
         assert!(pool.suite(&seen).is_none());
-        pool.observe(example("f", true));
+        pool.observe(example("f", true), false);
         let cases = pool.suite(&seen).unwrap();
         assert!(cases[1..3].iter().all(|c| !seen.contains(&c.key)));
         assert!(cases[3..].iter().all(|c| seen.contains(&c.key)));
