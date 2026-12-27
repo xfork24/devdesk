@@ -107,7 +107,7 @@ export function releaseClient(r, token, scoped=true, transport=fetch) {
     cookie=session;
     if(!scoped)return;
     try {
-      const audit=await send('/session/audit?own=1');
+      const audit=await send('/session/audit?self=1');
       need(audit.ok,'Cannot verify release identity');
       const info=await audit.json();
       const permitted=['query.workflow_improvement','workflow.improvement.release'];

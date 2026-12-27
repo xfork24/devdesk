@@ -191,7 +191,10 @@ test('service authenticates once, rejects broad sessions and rediscovers after a
       return new Response(null,{headers:{'set-cookie':'session='+sessions+'; HttpOnly'}});
     }
     assert.equal(options.headers.cookie,'session='+sessions);
-    if(path==='/session/audit')return Response.json(identity);
+    if(path==='/session/audit'){
+      assert.equal(new URL(url).search,'?self=1');
+      return Response.json(identity);
+    }
     assert.equal(path,'/rpc');
     const {id,method,params}=JSON.parse(options.body);
     if(method==='workflow.improvement.release'){
