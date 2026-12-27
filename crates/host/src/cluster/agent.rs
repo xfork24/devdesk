@@ -174,8 +174,7 @@ pub(super) fn handle(c: &Cluster, a: &Value, method: &str, p: &Value) -> Outcome
             c.save(t,&mut r,"delivery.accepted",Some(t.now))?;
         }else{
             r["status"]=json!("failed");
-            kernel::decision::record_failure(&mut r,"delivery_rejected",t.now,0);
-            r["error"]=json!({"code":"delivery_rejected"});
+            kernel::decision::record_failure(&mut r,&coded("delivery_rejected"),t.now,false);
             c.save(t,&mut r,"delivery.rejected",None)?;
         }
         t.put("agent_command",&key,&json!({"signature":hash(p),"result":ack}),None)?;

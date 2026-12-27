@@ -133,7 +133,7 @@ fn a_failed_step_leaves_nothing_behind_in_its_transaction() {
     let store = open(&scope());
     store
         .write(|t| {
-            let step = t.attempt(|t| {
+            let step: Result<(), String> = t.attempt(|t| {
                 t.put("probe", "partial", &json!(1), None)?;
                 Err::<(), _>("refused".into())
             })?;

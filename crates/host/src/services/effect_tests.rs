@@ -333,3 +333,33 @@ fn expired_approval_only_schedules_cancellation() -> Result<()> {
     assert_eq!(scene.load()?["status"], "cancelling");
     Ok(())
 }
+
+/// The owner of a step changed between the external work and its commit. The result answers the
+/// step of the next owner when it was made from the same facts; otherwise nobody uses it.
+#[test]
+fn a_result_of_a_former_owner_is_checked_again_under_its_identity() -> Result<()> {
+    let scene = scene()?;
+    let mut r = scene.request(note())?;
+    let plan = kernel::prepare(&r, &note())?;
+    let cmd = text(&r["intent"], "command_id")?.to_owned();
+    let mut fact = json!({"request":"r","effect":hash(&note()),"receipt":{"entity_id":NOTE},
+        "business":null,"output":null,"changed":{},"stale":true,
+        "basis":kernel::decision::basis(&r, &plan, &note()),"at":now()});
+    let put =
+        |fact: &Value| Ledger::open(&scene.w)?.write(|tx| tx.put("external_fact.v1", &cmd, fact));
+    r["state"] = json!({"moved":true});
+    scene.save(&mut r)?;
+    put(&fact)?;
+    assert_eq!(scene.advance(&r).unwrap_err().code, "external_fact_stale");
+    r["state"] = json!({});
+    scene.save(&mut r)?;
+    fact["basis"] = json!(kernel::decision::basis(&r, &plan, &note()));
+    put(&fact)?;
+    let done = scene.advance(&r)?;
+    assert_eq!(
+        (&done["step"], scene.seen.get()),
+        (&json!(4), (0, 0)),
+        "{done}"
+    );
+    Ok(())
+}

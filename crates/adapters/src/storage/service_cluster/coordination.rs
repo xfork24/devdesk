@@ -108,6 +108,8 @@ impl Tx<'_> {
            'model_overdue',count(*) FILTER (WHERE body->>'status'='waiting_agent' AND (body->>'wait_warning_at')::bigint<=$2),
            'lease_losses',coalesce(sum((body->>'lease_losses_total')::bigint),0),
            'disputed',count(*) FILTER (WHERE body?'posting_conflict' OR body->>'tx_discrepancy'='true'),
+           'retrying',count(*) FILTER (WHERE body->>'status'='queued' AND
+             greatest((body->>'deferrals')::bigint,(body->>'step_errors')::bigint)>2),
            'compensation_failed',count(*) FILTER (WHERE body->>'status'='cancelling' AND body->>'saga_blocker' IS NOT NULL),
            'delegation_errors',(SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind='delegation' AND (body->>'errors')::int>2 AND due IS NOT NULL),
            'missing_replicas',(SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind='object_degraded' AND body->>'missing'='true'),
@@ -119,6 +121,18 @@ impl Tx<'_> {
     }
 }
 impl Tx<'_> {
+    /// The request this worker holds according to the store.
+    pub fn held_by(&mut self, node: &str) -> Outcome<Option<Value>> {
+        Ok(self
+            .db
+            .query_opt(
+                "SELECT body FROM runtime_record WHERE scope=$1 AND kind='request'
+                 AND body->>'status'='running' AND body->>'node'=$2 LIMIT 1",
+                &[&self.scope, &node],
+            )
+            .map_err(error)?
+            .map(|row| row.get(0)))
+    }
     pub fn count_records(&mut self, kind: &str) -> Outcome<i64> {
         Ok(self
             .db

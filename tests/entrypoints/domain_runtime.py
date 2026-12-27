@@ -319,14 +319,13 @@ def main():
                     check=True,
                 )
         return
-    if args.suite in ("J", "I", "U", "T", "G", "N", "L", "E", "F", "R", "W", "P"):
+    if args.suite in ("J", "I", "U", "T", "G", "N", "L", "F", "R", "W", "P"):
         from runtime_pool import Pool
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            controls = {}
             with (
-                infrastructure(root, controls) as (name, cfg),
+                infrastructure(root) as (name, cfg),
                 Pool(root, cfg, args) as pool,
             ):
                 if args.suite == "J":
@@ -369,10 +368,18 @@ def main():
                     from runtime_capacity import capacity
 
                     capacity(pool)
-                elif args.suite == "E":
-                    from runtime_recovery import recover
+        return
+    if args.suite == "E":
+        from runtime_recovery import recover
+        from runtime_scenes import Scene
 
-                    recover(pool, name, controls)
+        with tempfile.TemporaryDirectory() as tmp:
+            root, controls = Path(tmp), {}
+            with (
+                infrastructure(root, controls) as (name, cfg),
+                Scene(root, name, cfg, args) as pool,
+            ):
+                recover(pool, name, controls)
         return
     if args.suite == "B":
         from runtime_pool import Pool, handoff

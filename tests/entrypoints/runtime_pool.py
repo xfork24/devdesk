@@ -32,9 +32,16 @@ def post(url, token, path, payload):
 
 
 def stop(proc):
+    """An orderly stop within the limit of scripts/domain/deploy/devdesk@.service."""
     if proc.poll() is None:
         proc.terminate()
-        proc.wait(timeout=10)
+        proc.wait(timeout=45)
+
+
+def crash(proc):
+    """The process is gone at once. Its lease stays until it expires."""
+    proc.kill()
+    proc.wait(timeout=10)
 
 
 class Pool(ExitStack):
@@ -44,6 +51,7 @@ class Pool(ExitStack):
         self.out = args.out.resolve()
         self.isolated = getattr(args, "topology", "processes") == "machines"
         self.fresh = True
+        self.processes = []
         self.host = args.host.resolve()
         self.sdk = ROOT / "sdk/domain"
         self.tokens = {
@@ -66,6 +74,7 @@ class Pool(ExitStack):
             tenant="demo",
             generation=uuid.uuid4().hex,
             lease_ms=3000,
+            stop_drain_ms=300,
             tokens={t: {"principal": r, "role": r} for r, t in self.tokens.items()},
         )
         if service == "intake-register.register":
@@ -114,6 +123,8 @@ class Pool(ExitStack):
                 stderr=subprocess.STDOUT,
                 stdout=log,
             )
+        proc.role = role
+        self.processes.append(proc)
         self.callback(stop, proc)
         if role == "control":
             self.url = f"http://127.0.0.1:{number}"

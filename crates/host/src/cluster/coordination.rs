@@ -233,6 +233,8 @@ pub(super) fn progress(c: &Cluster, t: &mut Tx) -> Outcome<Value> {
         ("disputed", "settlement_review", 1),
         ("approval_overdue", "approval_overdue", 1),
         ("model_overdue", "model_overdue", 1),
+        // A step that keeps meeting the same obstacle never ends by itself, so somebody is told.
+        ("retrying", "step_retrying", 1),
         ("delegation_errors", "peer_unreachable", 1),
         ("missing_replicas", "object_degraded", 1),
         ("compensation_failed", "compensation_failed", 1),

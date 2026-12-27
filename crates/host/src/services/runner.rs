@@ -2,6 +2,7 @@
 use super::*;
 use devdesk_core::service_runtime as kernel;
 use devdesk_domain::ServiceOperation as Op;
+mod failure;
 mod local;
 use devdesk_adapters::domain_packages::worker::service_concurrency;
 use local::Local;
@@ -195,43 +196,6 @@ fn retry_later(app: &App, id: &str, code: &str) {
     }
 }
 
-/// Refused for lack of room before anything was sent: the step waits and runs again.
-#[cfg(test)]
-fn contended(code: &str) -> bool {
-    matches!(
-        code,
-        "storage_busy" | "domain_busy" | material_processor::ocr_policy::BUSY
-    )
-}
-
-/// Something outside the platform did not answer: an OCR engine, a document tool, Docker.
-/// Neither the input nor the service is at fault, and nothing was changed.
-fn external_failure(error: &Error) -> bool {
-    matches!(
-        error.code.as_str(),
-        material_processor::DEPENDENCY_UNAVAILABLE
-            | "domain_worker_unavailable"
-            | devdesk_adapters::docker::DAEMON_UNAVAILABLE
-    )
-}
-
-/// What a request keeps about the step that stopped it.
-/// `trial`: a disposable trial Host tells the developer the cause it hides from callers.
-fn step_failure(error: &Error, step: &Value, trial: bool) -> Value {
-    let public = public_step_error(error);
-    let message = if trial && public != error.message && !external_failure(error) {
-        format!("{public}：{}", error.message)
-    } else {
-        public
-    };
-    let mut detail = json!({"code":error.code,"message":message,"step":step});
-    if external_failure(error) {
-        detail["kind"] = json!("technical");
-        detail["retryable"] = json!(true);
-    }
-    detail
-}
-
 /// The fields and types of the receipt a refusing handler was given, without a
 /// single value. A developer whose own tests used an invented receipt sees here
 /// what the platform really returns.
@@ -257,43 +221,6 @@ fn receipt_outline(receipt: &Value, depth: usize) -> Value {
     }
 }
 
-/// The service itself said no, or cannot say yes: running the step again changes nothing.
-/// Every other error is the platform's or its environment's.
-fn refused(error: &Error) -> bool {
-    matches!(
-        error.code.as_str(),
-        "domain_service_rejected" | PROTOCOL_CODE
-    ) || (error.code == "domain_handler_rejected"
-        && error.context.iter().any(|item| {
-            item.operation == "domain handler"
-                && item.details["handler_code"]
-                    .as_str()
-                    .is_some_and(|code| !code.is_empty() && code != "handler_failed")
-        }))
-}
-
-fn public_step_error(error: &Error) -> String {
-    if refused(error) || error.code == material_processor::DEPENDENCY_UNAVAILABLE {
-        return error.message.clone();
-    }
-    if external_failure(error) {
-        return "服务的运行环境不可用，本步骤未产生结果。请启动 Docker 后重新提交".to_owned();
-    }
-    "服务步骤未完成，请检查输入及执行记录".to_owned()
-}
-
-#[test]
-fn expose_explicit_handler_refusals_but_not_runtime_errors() {
-    let refusal = |code: &str| {
-        err("domain_handler_rejected", "请求被拒绝")
-            .with_context("domain handler", json!({"handler_code":code}))
-    };
-    assert_eq!(public_step_error(&refusal("invalid_batch")), "请求被拒绝");
-    assert_ne!(public_step_error(&refusal("handler_failed")), "请求被拒绝");
-    let internal = err("domain_worker_failed", "internal detail");
-    assert!(!public_step_error(&internal).contains("internal detail"));
-}
-
 #[test]
 fn a_refused_receipt_is_told_by_its_fields_and_never_by_its_values() {
     let receipt = json!({"size":[1200,1600],"format":"png","materials":[
@@ -306,34 +233,6 @@ fn a_refused_receipt_is_told_by_its_fields_and_never_by_its_values() {
     );
     assert!(!outline.to_string().contains("SECRET"));
     assert_eq!(receipt_outline(&receipt, 1)["materials"], json!("…"));
-}
-
-#[test]
-fn an_external_dependency_that_is_down_is_a_technical_failure_with_its_recovery() {
-    let down = err(
-        material_processor::DEPENDENCY_UNAVAILABLE,
-        "识别引擎没有返回结果：连接被拒绝。请启动后重试",
-    );
-    let detail = step_failure(&down, &json!(3), false);
-    assert_eq!(detail["code"], "dependency_unavailable");
-    assert_eq!(
-        (&detail["kind"], &detail["retryable"]),
-        (&json!("technical"), &json!(true))
-    );
-    assert!(detail["message"].as_str().unwrap().contains("连接被拒绝"));
-    let worker = step_failure(
-        &err("domain_worker_unavailable", "socket /private/x"),
-        &json!(0),
-        true,
-    );
-    assert_eq!(worker["kind"], "technical");
-    assert!(!worker["message"].as_str().unwrap().contains("/private/x"));
-    let refused = err("domain_service_rejected", "日期无效");
-    assert!(
-        step_failure(&refused, &json!(1), false)
-            .get("kind")
-            .is_none()
-    );
 }
 
 fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
@@ -466,164 +365,13 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
             r["wake_at"] = Value::Null;
         }
         let attempt = kernel::decision::restore(&r).and_then(|()| advance(&port, &mut db, &r));
-        if attempt.is_ok() && (r["step_errors"].is_u64() || r["pending"] == "binding_stale") {
-            // The step went through again: the earlier errors are resolved.
-            db.write(|tx| {
-                let mut current = tx.load(id)?;
-                if let Some(object) = current.as_object_mut() {
-                    object.remove("step_errors");
-                    object.remove("last_step_error");
-                }
-                if current["pending"] == "binding_stale" {
-                    current["pending"] = Value::Null;
-                }
-                tx.save(&mut current, "message", json!({"step_errors":"resolved"}))
-            })?;
-        }
-        if let Err(e) = attempt {
-            let decision = kernel::decision::decide(&r, &e.code, now(), 8);
-            if decision.action == kernel::decision::Action::Defer {
-                return db.write(|tx| {
-                    let mut current = tx.load(id)?;
-                    if current["status"] != "running" || current["step"] != r["step"] {
-                        return Ok(());
-                    }
-                    let verdict = kernel::decision::record_failure(&mut current, &e.code, now(), 8);
-                    let until = verdict.wake_at.ok_or_else(invalid)?;
-                    tx.save(&mut current, "message", json!({"verdict":verdict}))?;
-                    tx.defer(id, until)
-                });
-            }
-            eprintln!("service {id} step {}: {} {}", r["step"], e.code, e.message);
-            port.report_handover(&r, &e)?;
-            return db.write(|tx| {
-                let mut current = tx.load(id)?;
-                if current["status"] != "running" {
-                    return Ok(());
-                }
-                if e.code == registry::BINDING_STALE {
-                    // Waiting for re-authorization is not a failing step: it
-                    // never counts towards stopping the work it started.
-                    let until = now() + 30_000;
-                    current["pending"] = json!("binding_stale");
-                    current["wake_at"] = json!(until);
-                    tx.save(
-                        &mut current,
-                        "message",
-                        json!({"pending":"binding_stale","message":e.message}),
-                    )?;
-                    return tx.defer(id, until);
-                }
-                let v = kernel::decision::record_failure(&mut current, &e.code, now(), 8);
-                if v.event == "request.blocked" {
-                    current["status"] = json!("blocked");
-                    current["pending"] = json!(e.code);
-                } else if port.uncertain(&current)? {
-                    kernel::decision::record_failure(&mut current, "receipt_unknown", now(), 8);
-                    current["status"] = json!("blocked");
-                    current["pending"] = json!("receipt_unknown");
-                } else {
-                    current["status"] = json!("failed");
-                }
-                // Only the disposable trial Host tells it, as with trial_materials.
-                let trial = std::env::var_os("DEVDESK_ISOLATED_TRIAL").is_some();
-                let mut detail = step_failure(&e, &r["step"], trial);
-                if trial && r["receipt"].is_object() && e.code == "domain_handler_rejected" {
-                    detail["receipt_outline"] = receipt_outline(&r["receipt"], 6);
-                }
-                current["error"] = detail.clone();
-                if current["status"] == "failed" && current["local_group"].is_object() {
-                    current["status"] = json!("running");
-                    return calls::cancel(tx, &mut current, "host", &detail);
-                }
-                if current["status"] == "failed"
-                    && (calls::edges(&current).next().is_some()
-                        || current["ticket"].is_object()
-                        || current["workflows"]
-                            .as_array()
-                            .is_some_and(|v| !v.is_empty()))
-                {
-                    current["status"] = json!("running");
-                    // Work it started is still running elsewhere: first try to
-                    // resolve this inside, by running the step again later. Only
-                    // a step the service keeps refusing stops that work, and the
-                    // stop carries this concrete reason to whoever delegated it.
-                    // What the platform gets wrong costs time, never the work.
-                    let attempts = current["step_errors"].as_u64().unwrap_or(0) + 1;
-                    current["step_errors"] = json!(attempts);
-                    if let Some(delay) = step_retry_delay(attempts, refused(&e)) {
-                        current["error"] = Value::Null;
-                        current["last_step_error"] = detail.clone();
-                        let until = now() + delay;
-                        current["wake_at"] = json!(until);
-                        tx.save(&mut current, "message", detail)?;
-                        return tx.defer(id, until);
-                    }
-                    return calls::cancel(tx, &mut current, "host", &detail);
-                }
-                let event = if terminal(&current) {
-                    "request.failed"
-                } else {
-                    "message"
-                };
-                tx.save(&mut current, event, detail)
-            });
+        match attempt {
+            Ok(()) => failure::resolved(&mut db, &r)?,
+            Err(e) => return failure::settle(&port, &mut db, &r, &e),
         }
     }
     Ok(())
 }
-/// How long to wait before running a failed step again, while work it started is still
-/// running. `None` once the service has refused it often enough to stop that work.
-fn step_retry_delay(attempts: u64, refused: bool) -> Option<u64> {
-    (!refused || attempts < 6).then(|| 30_000 * (1 << (attempts - 1).min(4)))
-}
-
-#[cfg(test)]
-mod step_retry_tests {
-    use super::*;
-
-    #[test]
-    fn a_refused_step_is_retried_with_growing_pauses_before_its_work_is_stopped() {
-        let delays: Vec<_> = (1..=6).map(|n| step_retry_delay(n, true)).collect();
-        assert_eq!(
-            delays,
-            vec![
-                Some(30_000),
-                Some(60_000),
-                Some(120_000),
-                Some(240_000),
-                Some(480_000),
-                None
-            ]
-        );
-    }
-
-    #[test]
-    fn a_platform_error_never_cancels_the_request() {
-        let handler = |code: &str| {
-            err("domain_handler_rejected", "请求被拒绝")
-                .with_context("domain handler", json!({"handler_code":code}))
-        };
-        for error in [
-            err("storage", "disk"),
-            err("domain_worker_failed", "worker"),
-            err("blocked", "平台规则有误"),
-            handler("handler_failed"),
-        ] {
-            assert!(!refused(&error), "{error:?}");
-        }
-        for error in [
-            err("domain_service_rejected", "日期无效"),
-            protocol("缺少 effect".into()),
-            handler("invalid_batch"),
-        ] {
-            assert!(refused(&error), "{error:?}");
-        }
-        assert_eq!(step_retry_delay(6, false), Some(480_000));
-        assert_eq!(step_retry_delay(500, false), Some(480_000));
-    }
-}
-
 fn uncertain(w: &Workspace, r: &Value) -> Result<bool> {
     let Some(cmd) = r["intent"]["command_id"].as_str() else {
         return Ok(false);
@@ -868,13 +616,7 @@ fn advance(port: &Local<'_>, db: &mut Ledger, r: &Value) -> Result<()> {
         None
     };
     if let Some(fact) = &known {
-        require(
-            fact["effect"] == hash(effect) && fact["request"] == r["id"],
-            "外部操作指纹冲突",
-        )?;
-        if fact["stale"] == true {
-            return Err(err("external_fact_stale", "旧执行者的回执仅供核对"));
-        }
+        kernel::decision::reverify(fact, &bound, &plan, effect)?;
         receipt = fact["receipt"].clone();
         business = fact["business"].as_object().cloned().map(Value::Object);
         output = fact["output"].as_object().cloned().map(Value::Object);
@@ -935,7 +677,8 @@ fn advance(port: &Local<'_>, db: &mut Ledger, r: &Value) -> Result<()> {
             let live=tx.load(id)?;
             let stale=kernel::decision::revalidate(&bound,&live,&plan,effect,now()).is_err() || port.active(tx,&live).is_err();
             let fact=json!({"request":id,"effect":hash(effect),"receipt":receipt,"business":business,"output":output,
-                "changed":changed,"stale":stale,"revision":bound["revision"],"at":now()});
+                "changed":changed,"stale":stale,"basis":kernel::decision::basis(&bound,&plan,effect),
+                "revision":bound["revision"],"at":now()});
             tx.put("external_fact.v1",cmd,&fact)
         })?;
     }
@@ -1200,7 +943,7 @@ mod effect_tests;
 
 #[cfg(test)]
 mod backoff_tests {
-    use super::{contended, material_processor::ocr_policy, retry_delay_ms};
+    use super::{kernel::failure, material_processor::ocr_policy, retry_delay_ms};
     use serde_json::json;
 
     /// More requests run at once than a project's OCR limit allows. The one refused a
@@ -1210,7 +953,12 @@ mod backoff_tests {
         let context = json!({"concurrency":1});
         let _held = ocr_policy::acquire("ocr-place", &context).unwrap();
         let refused = ocr_policy::acquire("ocr-place", &context).err().unwrap();
-        assert!(contended(&refused.code), "{}", refused.code);
+        assert_eq!(
+            failure::class(&refused),
+            failure::Class::Busy,
+            "{}",
+            refused.code
+        );
         assert_eq!(retry_delay_ms(&refused.code), 1_000);
     }
 
@@ -1254,14 +1002,6 @@ mod file_protocol_tests {
             assert_eq!(refused.code, PROTOCOL_CODE);
             assert!(refused.message.contains(named), "{}", refused.message);
         }
-    }
-
-    #[test]
-    fn a_trial_tells_the_cause_a_caller_is_not_told() {
-        let hidden = err("blocked", "重放操作不一致");
-        let told = |trial| step_failure(&hidden, &json!(1), trial)["message"].to_string();
-        assert!(told(true).contains("重放操作不一致"));
-        assert!(!told(false).contains("重放操作不一致"));
     }
 
     #[test]

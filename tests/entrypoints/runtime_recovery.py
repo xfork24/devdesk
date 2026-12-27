@@ -26,9 +26,9 @@ def recover(pool, name, controls):
         ]
         return subprocess.check_output(cmd, input=statement, text=True).strip()
 
-    def submit():
+    def submit(title="recover"):
         return pool.rpc(
-            "submit", input={"title": "recover"}, request_key=uuid.uuid4().hex
+            "submit", input={"title": title}, request_key=uuid.uuid4().hex
         )["request_id"]
 
     def denied(url):
@@ -51,18 +51,28 @@ def recover(pool, name, controls):
         else:
             raise AssertionError("unfenced writer")
 
+    def frozen(rid):
+        """Whether the stopped worker holds the request and no lock of the store."""
+        try:
+            return pool.rpc("get", request_id=rid)["status"] == "running"
+        except AssertionError as exc:
+            assert "runtime_storage" in str(exc), exc
+            return False
+
     pool.start("control")
     old_url = pool.url
     a = pool.start("runtime")
     for _ in range(6):
-        rid = submit()
+        # Long enough to stop the worker inside its handler. The commit of a short step waits
+        # for the poll that sees it running, so a stop then lands in that transaction.
+        rid = submit("slow 2000")
         while True:
             state = pool.rpc("get", request_id=rid)["status"]
             if state != "queued":
                 break
         if state == "running":
             os.kill(a.pid, signal.SIGSTOP)
-            if pool.rpc("get", request_id=rid)["status"] == "running":
+            if frozen(rid):
                 break
             os.kill(a.pid, signal.SIGCONT)
     else:

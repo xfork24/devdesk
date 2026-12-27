@@ -1,6 +1,8 @@
 //! Portable, replayable decisions. Epoch, node and lease are checked at the
 //! commit boundary, never used as a business identity during recovery.
 use super::*;
+use devdesk_domain::Error;
+use failure::Class;
 use serde::{Deserialize, Serialize};
 
 pub const FORMAT: u64 = 1;
@@ -25,98 +27,108 @@ pub struct Verdict {
     pub wake_at: Option<u64>,
     pub retry_delta: u64,
 }
-pub fn decide(r: &Value, code: &str, now: u64, limit: u64) -> Verdict {
-    use Action::*;
-    let prior = r["deferrals"].as_u64().unwrap_or(0);
-    let verdict = |action, event: &str, required: &[&str], wake_at, retry_delta| Verdict {
+fn verdict(action: Action, event: &str, reason: &str) -> Verdict {
+    Verdict {
         action,
         event: event.into(),
-        reason: code.into(),
-        required: required.iter().map(|s| s.to_string()).collect(),
-        wake_at,
-        retry_delta,
-    };
-    match code {
-        "runtime_storage" | "storage" | "storage_busy" | "stale" | "stale_lease" => verdict(
-            Defer,
-            "storage.retry",
-            &["authoritative_revision"],
-            Some(now.saturating_add(1000)),
-            0,
-        ),
-        "object_unavailable" | "ocr_busy" | "capability_busy" | "domain_busy" => {
-            if prior >= limit {
-                verdict(Stop, "request.blocked", &["retry_approval"], None, 0)
-            } else {
-                verdict(
-                    Defer,
-                    "effect.deferred",
-                    &["capacity"],
-                    Some(
-                        now.saturating_add(
-                            (750_u64 << (prior.saturating_add(1)).min(5)).min(15000),
-                        ),
-                    ),
-                    1,
-                )
-            }
-        }
-        "receipt_unknown"
-        | "ocr_needs_reconciliation"
-        | "needs_reconciliation"
-        | "external_fact_stale" => verdict(
-            Reconcile,
-            "request.blocked",
-            &["authoritative_receipt"],
-            None,
-            0,
-        ),
-        "capability_denied"
-        | "execution_denied"
-        | "incompatible_checkpoint"
-        | "service_revision_unavailable"
-        | "missing_package" => verdict(
-            Stop,
-            "request.blocked",
-            &["compatible_authorized_executor"],
-            None,
-            0,
-        ),
-        "delivery_rejected" => verdict(Stop, "delivery.rejected", &["qualified_delivery"], None, 0),
-        "" if r["status"] == "completed" => verdict(Close, "request.completed", &[], None, 0),
-        "" if r["wake_at"].is_u64()
-            || r["status"]
-                .as_str()
-                .is_some_and(|v| v.starts_with("waiting_")) =>
-        {
-            verdict(
-                Wait,
-                "request.waiting",
-                &["wake_fact"],
-                r["wake_at"].as_u64(),
-                0,
-            )
-        }
-        "" => verdict(Continue, "request.progress", &[], None, 0),
-        _ if r["local_group"].is_object()
-            || r["undo"].is_object()
-            || r["has_transactions"] == true =>
-        {
-            verdict(Compensate, "request.cancelling", &["settlement"], None, 0)
-        }
-        _ => verdict(Stop, "request.failed", &[], None, 0),
+        reason: reason.into(),
+        required: vec![],
+        wake_at: None,
+        retry_delta: 0,
+    }
+}
+impl Verdict {
+    fn requiring(mut self, fact: &str) -> Self {
+        self.required.push(fact.into());
+        self
+    }
+    fn after(mut self, wake_at: u64, retry_delta: u64) -> Self {
+        self.wake_at = Some(wake_at);
+        self.retry_delta = retry_delta;
+        self
     }
 }
 
-pub fn record_failure(r: &mut Value, code: &str, now: u64, limit: u64) -> Verdict {
-    let v = decide(r, code, now, limit);
-    if v.retry_delta != 0 {
-        r["deferrals"] = json!(
-            r["deferrals"]
-                .as_u64()
-                .unwrap_or(0)
-                .saturating_add(v.retry_delta)
-        )
+/// What the persisted view alone asks for next. A checkpoint records this and replay repeats it.
+fn onward(r: &Value) -> Verdict {
+    use Action::*;
+    let status = r["status"].as_str().unwrap_or_default();
+    if status == "completed" {
+        return verdict(Close, "request.completed", "");
+    }
+    if r["wake_at"].is_u64() || status.starts_with("waiting_") {
+        let mut waiting = verdict(Wait, "request.waiting", "").requiring("wake_fact");
+        waiting.wake_at = r["wake_at"].as_u64();
+        return waiting;
+    }
+    verdict(Continue, "request.progress", "")
+}
+
+/// What an error means for the request it happened to. No attempt count ends a technical
+/// failure or a wait for capacity.
+pub fn decide(r: &Value, error: &Error, now: u64) -> Verdict {
+    use Action::*;
+    let class = failure::class(error);
+    let count = |key: &str| r[key].as_u64().unwrap_or(0);
+    let deferred = |event: &str, fact: &str, delta: u64| {
+        let pause = failure::pause(class, count("deferrals"));
+        verdict(Defer, event, &error.code)
+            .requiring(fact)
+            .after(now.saturating_add(pause), delta)
+    };
+    let blocked =
+        |action, fact: &str| verdict(action, "request.blocked", &error.code).requiring(fact);
+    match class {
+        Class::Store => deferred("storage.retry", "authoritative_revision", 0),
+        Class::Busy => deferred("effect.deferred", "capacity", 1),
+        Class::Unavailable => deferred("effect.deferred", "dependency", 1),
+        Class::Interrupted => deferred("effect.deferred", "executor", 1),
+        Class::Unsettled => blocked(Reconcile, "authoritative_receipt"),
+        Class::Unauthorized => blocked(Stop, "compatible_authorized_executor"),
+        Class::Delivery => {
+            verdict(Stop, "delivery.rejected", &error.code).requiring("qualified_delivery")
+        }
+        Class::Refused | Class::Invalid | Class::Fault if failure::outstanding(r) => {
+            match failure::step_pause(class, count("step_errors")) {
+                Some(pause) => verdict(Defer, "effect.deferred", &error.code)
+                    .requiring("resolution")
+                    .after(now.saturating_add(pause), 0),
+                None => compensated(error),
+            }
+        }
+        Class::Refused | Class::Invalid
+            if r["local_group"].is_object()
+                || r["undo"].is_object()
+                || r["has_transactions"] == true =>
+        {
+            compensated(error)
+        }
+        Class::Refused | Class::Invalid => verdict(Stop, "request.failed", &error.code),
+        Class::Fault => blocked(Stop, "review"),
+    }
+}
+
+fn compensated(error: &Error) -> Verdict {
+    verdict(Action::Compensate, "request.cancelling", &error.code).requiring("settlement")
+}
+
+/// Records the verdict and why the step did not go through. A deferred step keeps its reason
+/// where the caller reads it until the step goes through; any other verdict puts it in `error`.
+pub fn record_failure(r: &mut Value, error: &Error, now: u64, trial: bool) -> Verdict {
+    let v = decide(r, error, now);
+    let detail = failure::describe(error, &r["step"], trial);
+    if v.action == Action::Defer {
+        let counter = if failure::class(error).retried() {
+            "deferrals"
+        } else {
+            "step_errors"
+        };
+        if v.event != "storage.retry" {
+            r[counter] = json!(r[counter].as_u64().unwrap_or(0).saturating_add(1));
+        }
+        r["last_step_error"] = detail;
+    } else {
+        r["error"] = detail;
     }
     r["decision"] = json!({"verdict":v,"at":now,"revision":r["revision"],"step":r["step"],"intent_digest":hash(&r["intent"])});
     v
@@ -144,6 +156,33 @@ pub fn stamp(r: &Value, plan: &ServiceStepPlan, e: &Value, clock: u64) -> Value 
         "authority":hash(&(&r["owner"],&r["project_id"],&r["scope"],&r["release_id"])),
         "epoch":r["epoch"],"node":r["node"],"at":clock,"intent":hash(&r["intent"])})
 }
+/// What an external result was made from, without who asked for it. The result answers the same
+/// step for any later owner as long as this has not changed.
+pub fn basis(r: &Value, plan: &ServiceStepPlan, e: &Value) -> String {
+    let mut stamp = stamp(r, plan, e, 0);
+    if let Some(row) = stamp.as_object_mut() {
+        for key in ["epoch", "node", "revision", "at"] {
+            row.remove(key);
+        }
+    }
+    hash(&stamp)
+}
+/// Checks a recorded external result against the step that wants to use it. A result recorded
+/// by an owner that had lost its right is accepted when it was made from the same facts.
+pub fn reverify(fact: &Value, r: &Value, plan: &ServiceStepPlan, e: &Value) -> Result<()> {
+    require(
+        fact["effect"] == hash(e) && fact["request"] == r["id"],
+        "外部操作指纹冲突",
+    )?;
+    if fact["stale"] == true && fact["basis"] != basis(r, plan, e) {
+        return Err(err(
+            "external_fact_stale",
+            "旧执行者的回执与当前步骤不符，仅供核对",
+        ));
+    }
+    Ok(())
+}
+/// Whether the owner that started the external work may still commit with its result.
 pub fn revalidate(
     original: &Value,
     live: &Value,
@@ -163,7 +202,7 @@ pub fn revalidate(
         || (live.get("until").is_some() && live["until"].as_u64().is_none_or(|t| t <= at))
         || live["deadline"].as_u64().is_some_and(|t| t <= at)
     {
-        return Err(err("external_fact_stale", "返还事实已不属于当前执行权"));
+        return Err(err("stale", "返还事实已不属于当前执行权"));
     }
     Ok(())
 }
@@ -217,7 +256,7 @@ pub fn checkpoint(
             "检查点含凭据、临时路径或进程句柄",
         ));
     }
-    let verdict = decide(after, "", clock, u64::MAX);
+    let verdict = onward(after);
     let mut cp = json!({"operation":stamp(before,plan,&next["effect"],clock),"version":FORMAT,"interpreter":SEMANTICS,
         "step":after["step"],"dependencies":after["dependencies_digest"],"package":after["digest"],
         "contract":hash(&after["contract"]),"state_digest":hash(&after["state"]),"receipt_digest":hash(&after["receipt"]),
@@ -316,14 +355,7 @@ pub fn replay(row: &Value, receipt: &Value, question: &Value, files: &Value) -> 
     let verdict =
         serde_json::from_value::<Verdict>(cp["verdict"].clone()).map_err(|_| invalid())?;
     let projected = json!({"status":cp["status"],"wake_at":cp["wake_at"]});
-    if verdict
-        != decide(
-            &projected,
-            "",
-            cp["operation"]["at"].as_u64().ok_or_else(invalid)?,
-            u64::MAX,
-        )
-    {
+    if verdict != onward(&projected) {
         return Err(err("incompatible_checkpoint", "解释器语义不符"));
     }
     Ok(verdict)
@@ -397,10 +429,37 @@ mod checks {
             live[key] = json!("changed");
             assert_eq!(
                 revalidate(&r, &live, &plan, &e, 9).unwrap_err().code,
+                "stale",
+                "{key}"
+            );
+        }
+    }
+    #[test]
+    fn a_late_receipt_answers_the_same_step_for_its_next_owner() {
+        let r = row();
+        let e = json!({"kind":"material"});
+        let plan = prepare(&r, &e).unwrap();
+        let fact =
+            json!({"request":r["id"],"effect":hash(&e),"basis":basis(&r,&plan,&e),"stale":true});
+        let mut next = r.clone();
+        for (key, value) in [
+            ("epoch", json!(7)),
+            ("node", json!("b")),
+            ("revision", json!(9)),
+        ] {
+            next[key] = value;
+        }
+        reverify(&fact, &next, &plan, &e).unwrap();
+        for key in ["input", "files", "contract", "state", "digest", "owner"] {
+            let mut other = next.clone();
+            other[key] = json!("changed");
+            assert_eq!(
+                reverify(&fact, &other, &plan, &e).unwrap_err().code,
                 "external_fact_stale",
                 "{key}"
             );
         }
+        assert!(reverify(&fact, &next, &plan, &json!({"kind":"file"})).is_err());
     }
     #[test]
     fn replay_requires_frozen_semantics_identity_and_observation() {
@@ -500,34 +559,74 @@ mod checks {
         }
     }
     #[test]
-    fn distinct_retries_and_settlement() {
+    fn every_class_has_one_verdict() {
         use Action::*;
-        for (code, action, delta) in [
-            ("storage", Defer, 0),
-            ("domain_busy", Defer, 1),
-            ("receipt_unknown", Reconcile, 0),
-            ("delivery_rejected", Stop, 0),
-            ("domain_service_rejected", Stop, 0),
-            ("", Continue, 0),
+        for (code, action, event, delta) in [
+            ("commit_unknown", Defer, "storage.retry", 0),
+            ("writer_unavailable", Defer, "storage.retry", 0),
+            ("transaction_rolled_back", Defer, "storage.retry", 0),
+            ("ocr_busy", Defer, "effect.deferred", 1),
+            ("docker_daemon_unavailable", Defer, "effect.deferred", 1),
+            ("domain_worker_timeout", Defer, "effect.deferred", 1),
+            ("domain_worker_failed", Defer, "effect.deferred", 1),
+            ("receipt_unknown", Reconcile, "request.blocked", 0),
+            ("missing_package", Stop, "request.blocked", 0),
+            ("a_code_nobody_listed", Stop, "request.blocked", 0),
+            ("delivery_rejected", Stop, "delivery.rejected", 0),
+            ("domain_service_rejected", Stop, "request.failed", 0),
         ] {
-            let v = decide(&row(), code, 1, 2);
-            assert_eq!((v.action, v.retry_delta), (action, delta));
+            let v = decide(&row(), &failure::coded(code), 1);
+            assert_eq!(
+                (v.action, v.event.as_str(), v.retry_delta),
+                (action, event, delta),
+                "{code}"
+            );
+            assert_eq!(v.wake_at.is_some(), action == Defer, "{code}");
         }
-        assert_eq!(
-            decide(&json!({"deferrals":2}), "ocr_busy", 1, 2).action,
-            Stop
-        );
-        assert_eq!(
-            decide(&json!({"undo":{}}), "domain_service_rejected", 1, 2).action,
-            Compensate
-        );
-        assert_eq!(
-            decide(&json!({"status":"waiting_agent"}), "", 1, 2).action,
-            Wait
-        );
-        assert_eq!(
-            decide(&json!({"status":"completed"}), "", 1, 2).action,
-            Close
-        );
+    }
+    #[test]
+    fn waiting_for_capacity_or_a_dependency_never_runs_out() {
+        for (code, cap) in [
+            ("ocr_busy", 15_000),
+            ("docker_daemon_unavailable", 60_000),
+            ("domain_worker_timeout", 300_000),
+        ] {
+            let mut r = row();
+            let mut last = 0;
+            for attempt in 1..=100 {
+                let v = record_failure(&mut r, &failure::coded(code), 0, false);
+                assert_eq!(v.action, Action::Defer, "{code} {attempt}");
+                assert!(v.wake_at.unwrap() >= last && v.wake_at.unwrap() <= cap);
+                last = v.wake_at.unwrap();
+                assert_eq!(r["last_step_error"]["code"], code);
+                assert!(r["error"].is_null());
+            }
+            assert_eq!(last, cap, "{code}");
+            assert!(failure::resolved(&mut r));
+            assert!(r.get("deferrals").is_none() && r.get("last_step_error").is_none());
+            assert!(!failure::resolved(&mut r));
+        }
+    }
+    #[test]
+    fn a_failure_settles_what_the_request_owns() {
+        use Action::*;
+        let refused = failure::coded("domain_service_rejected");
+        for (r, action) in [
+            (json!({"undo":{}}), Compensate),
+            (json!({"has_transactions":true}), Compensate),
+            (json!({"calls":[{}],"step_errors":4}), Defer),
+            (json!({"calls":[{}],"step_errors":5}), Compensate),
+            (json!({"calls":[]}), Stop),
+        ] {
+            assert_eq!(decide(&r, &refused, 1).action, action, "{r}");
+        }
+        // The platform's own error never stops work that is still running elsewhere.
+        for code in ["blocked", "a_code_nobody_listed"] {
+            let r = json!({"ticket":{},"step_errors":900});
+            assert_eq!(decide(&r, &failure::coded(code), 1).action, Defer);
+        }
+        assert_eq!(onward(&json!({"status":"waiting_agent"})).action, Wait);
+        assert_eq!(onward(&json!({"status":"completed"})).action, Close);
+        assert_eq!(onward(&row()).action, Continue);
     }
 }

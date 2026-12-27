@@ -409,6 +409,7 @@ fn output(
 
 pub(super) fn perform(
     c: &Cluster,
+    lease: &lease::Lease,
     r: &Value,
     effect: &Value,
     pending: &mut Option<object_generation::Stage>,
@@ -431,71 +432,101 @@ pub(super) fn perform(
     let units = pages
         .checked_mul(effect["regions"].as_array().map_or(1, Vec::len) as u64)
         .ok_or("material_limit")?;
-    let mut binding =
+    let binding =
         c.db.write(|t| reserve(&c.cfg, t, r, &key, &params, units))?;
     if let Some(receipt) = binding.get("receipt") {
         return Ok(receipt.clone());
     }
+    let metered = binding["connection_digest"].is_string();
     let run = input_files(c, r, effect).and_then(|files| {
         let profile = gateway::profile(&c.cfg, r, &binding, effect, &files)?;
         portable(effect, &profile, &files, |timeout| {
-            c.db.write(|t| {
-                live(t, r)?;
-                admission::recheck(c, r, t.now)?;
-                let auth = t.get("meta", AUTH)?;
-                checked(
-                    auth["revision"] == binding["revision_id"] && auth["policy"]["enabled"] == true,
-                    "ocr_revoked",
-                )?;
-                let mut quota = t.get("meta", QUOTA)?;
-                checked(quota["slots"][&key]["epoch"] == r["epoch"], "stale")?;
-                if binding["connection_digest"].is_string() {
-                    let mut sent = t.get("ocr.binding", &key)?;
-                    sent["sent"] = json!(true);
-                    sent["state"] = json!("awaiting_receipt");
-                    t.put("ocr.binding", &key, &sent, None)?;
-                }
-                quota["slots"][&key]["in_flight_until"] =
-                    json!(t.now + timeout.as_millis() as u64 + 5000);
-                t.put("meta", QUOTA, &quota, None)
-            })
-            .map_err(|code| devdesk_domain::err(&code, "OCR 绑定或租约已失效"))
+            c.db.write(|t| before_batch(c, t, r, &key, &binding, timeout))
+                .map(|()| lease.paid(metered))
+                .map_err(coded)
         })
         .map_err(|e| e.code)
     });
-    // A stale worker may neither free its successor's slot nor save a result.
-    // Always release this attempt's slot on a known failure. The original
-    // debit remains bound to the logical effect, including on replay.
-    c.db.write(|t| {
-        let mut quota = t.get("meta", QUOTA)?;
-        checked(quota["slots"][&key]["epoch"] == r["epoch"], "stale")?;
+    let ended = lease.insist(c, |t| after_batches(t, r, &key, &binding, &run));
+    lease.paid(false);
+    ended?
+}
+
+/// Each batch discloses another set of crops and may take minutes: check the authority again,
+/// and journal the paid request.
+fn before_batch(
+    c: &Cluster,
+    t: &mut Tx,
+    r: &Value,
+    key: &str,
+    binding: &Value,
+    timeout: Duration,
+) -> Outcome<()> {
+    live(t, r)?;
+    admission::recheck(c, r, t.now)?;
+    let limit = timeout.as_millis() as u64 + 5000;
+    let auth = t.get("meta", AUTH)?;
+    checked(
+        auth["revision"] == binding["revision_id"] && auth["policy"]["enabled"] == true,
+        "ocr_revoked",
+    )?;
+    let mut quota = t.get("meta", QUOTA)?;
+    checked(quota["slots"][key]["epoch"] == r["epoch"], "stale")?;
+    if binding["connection_digest"].is_string() {
+        let mut sent = t.get("ocr.binding", key)?;
+        sent["sent"] = json!(true);
+        sent["state"] = json!("awaiting_receipt");
+        t.put("ocr.binding", key, &sent, None)?;
+    }
+    quota["slots"][key]["in_flight_until"] = json!(t.now + limit);
+    t.put("meta", QUOTA, &quota, None)
+}
+
+/// Frees the slot of this attempt and keeps its receipt. A stale worker may neither free its
+/// successor's slot nor replace a receipt, but a paid result it received late is still saved:
+/// the next owner of the same step uses it instead of asking a person whether it was charged.
+fn after_batches(
+    t: &mut Tx,
+    r: &Value,
+    key: &str,
+    binding: &Value,
+    run: &Outcome<Value>,
+) -> Outcome<Outcome<Value>> {
+    let mut quota = t.get("meta", QUOTA)?;
+    if quota["slots"][key]["epoch"] == r["epoch"] {
         quota["slots"]
             .as_object_mut()
             .ok_or("invalid_quota")?
-            .remove(&key);
+            .remove(key);
         t.put("meta", QUOTA, &quota, None)?;
-        match run {
-            Err(code) => {
-                let sent = t.get("ocr.binding", &key)?;
-                Ok(Err(if sent["sent"] == true {
-                    "ocr_needs_reconciliation".into()
-                } else {
-                    code
-                }))
-            }
-            Ok(mut receipt) => {
-                if let Err(code) = live(t, r) {
-                    return Ok(Err(code));
-                }
-                if binding["connection_digest"].is_string() {
-                    binding["sent"] = json!(true);
-                    binding["state"] = json!("acknowledged");
-                }
-                receipt["binding"] = binding.clone();
-                binding["receipt"] = receipt.clone();
-                t.put("ocr.binding", &key, &binding, None)?;
-                Ok(Ok(receipt))
-            }
-        }
-    })?
+    }
+    let mut saved = t.get("ocr.binding", key)?;
+    if let Some(receipt) = saved.get("receipt") {
+        return Ok(Ok(receipt.clone()));
+    }
+    let owner = live(t, r);
+    checked(saved["settlement"].is_null(), "stale")?;
+    let metered = binding["connection_digest"].is_string();
+    let mut receipt = match run {
+        Err(_) if saved["sent"] == true => return Ok(Err("ocr_needs_reconciliation".into())),
+        Err(code) => return Ok(Err(code.clone())),
+        Ok(receipt) => receipt.clone(),
+    };
+    let mut done = binding.clone();
+    if metered {
+        done["sent"] = json!(true);
+        done["state"] = json!("acknowledged");
+    } else if owner.is_err() {
+        return Ok(owner.map(|()| Value::Null));
+    }
+    checked(
+        saved["params_digest"] == binding["params_digest"]
+            && saved["revision_id"] == binding["revision_id"],
+        "stale",
+    )?;
+    receipt["binding"] = done.clone();
+    done["receipt"] = receipt.clone();
+    saved = done;
+    t.put("ocr.binding", key, &saved, None)?;
+    Ok(owner.map(|()| receipt))
 }

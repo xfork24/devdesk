@@ -26,7 +26,7 @@ pub(super) fn routes() -> Router<Arc<Cluster>> {
         .route("/service/feed", get(feed))
 }
 
-pub(super) fn events_url(p: &Value, request: &str) -> String {
+pub(in crate::cluster) fn events_url(p: &Value, request: &str) -> String {
     let query = url::form_urlencoded::Serializer::new(String::new())
         .append_pair("project_id", p["project_id"].as_str().unwrap_or_default())
         .append_pair("service", p["service"].as_str().unwrap_or_default())

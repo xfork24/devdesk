@@ -219,11 +219,11 @@ pub(super) fn preflight(args: &[String]) -> Outcome<()> {
     Ok(())
 }
 
-/// A stale owner still records what it observed. Only the original live
-/// generation may promote a receipt into a reusable fact. The record, stage
-/// pin and fingerprint survive a subsequent failed step commit.
+/// A stale owner still records what it observed. The record, stage pin and fingerprint survive
+/// a subsequent failed step commit, and the next owner of the same step may use them.
 pub(super) fn run_external(
     c: &Cluster,
+    lease: &lease::Lease,
     r: &Value,
     effect: &Value,
     pending: &mut Option<object_generation::Stage>,
@@ -231,36 +231,60 @@ pub(super) fn run_external(
 ) -> Outcome<Value> {
     let plan = kernel::prepare(r, effect).map_err(|e| e.code)?;
     let key = &plan.command_id;
+    let current = |t: &mut Tx| -> Outcome<Value> {
+        let live = t.get("request", text(r, "id")?)?;
+        kernel::decision::revalidate(r, &live, &plan, effect, t.now).map_err(|_| "stale")?;
+        Ok(live)
+    };
     let previous = c.db.write(|t| {
-        let current = t.get("request", text(r, "id")?)?;
-        kernel::decision::revalidate(r, &current, &plan, effect, t.now).map_err(|e| e.code)?;
-        recheck(c, &current, t.now)?;
-        checked(current["intent"]["effect"] == *effect, "intent_conflict")?;
-        t.get("external_fact", key)
+        let live = current(t)?;
+        checked(live["intent"]["effect"] == *effect, "intent_conflict")?;
+        let mut fact = t.get("external_fact", key)?;
+        if fact["stale"] == true && kernel::decision::reverify(&fact, &live, &plan, effect).is_ok()
+        {
+            fact["stale"] = json!(false);
+            fact["reverified"] = json!({"epoch":live["epoch"],"node":live["node"],"at":t.now});
+            t.put("external_fact", key, &fact, None)?;
+        }
+        Ok(fact)
     })?;
     if !previous.is_null() {
-        checked(previous["effect"] == hash(effect), "intent_conflict")?;
-        checked(previous["stale"] == false, "external_fact_stale")?;
+        kernel::decision::reverify(&previous, r, &plan, effect).map_err(|e| {
+            if e.code == "blocked" {
+                "intent_conflict".to_owned()
+            } else {
+                e.code
+            }
+        })?;
         return Ok(previous["receipt"].clone());
     }
     let value = call(pending)?;
-    let stale=c.db.write(|t|{
-        let current=t.get("request",text(r,"id")?)?;
-        let stale=kernel::decision::revalidate(r,&current,&plan,effect,t.now).is_err() ||
-            recheck(c,&current,t.now).is_err() || current["intent"]["effect"]!=*effect;
-        let old=t.get("external_fact",key)?;
-        let fact=json!({"request":r["id"],"step":r["step"],"epoch":r["epoch"],"node":r["node"],
-            "revision":r["revision"],"effect":hash(effect),"receipt":value,"stale":stale,"at":t.now});
-        if let Some(stage)=pending.as_ref(){stage.pin(t)?;}
-        if old.is_null(){
-            t.put("external_fact",key,&fact,None)?;
-        }else{
-            t.put("late_external_fact",&hash(&fact),&fact,None)?;
-            return Ok(true)
+    let basis = kernel::decision::basis(r, &plan, effect);
+    let owner = |fact: &Value| {
+        ["epoch", "node", "revision"]
+            .iter()
+            .all(|k| fact[*k] == r[*k])
+    };
+    let stale = lease.insist(c, |t| {
+        let old = t.get("external_fact", key)?;
+        if !old.is_null() && owner(&old) {
+            return Ok(old["stale"] == true);
         }
-        Ok(stale)
+        let stale = current(t).is_err() || recheck(c, r, t.now).is_err();
+        let fact = json!({"request":r["id"],"step":r["step"],"epoch":r["epoch"],"node":r["node"],
+            "revision":r["revision"],"effect":hash(effect),"basis":basis,"receipt":value,
+            "stale":stale,"at":t.now});
+        if let Some(stage) = pending.as_ref() {
+            stage.pin(t)?;
+        }
+        if old.is_null() {
+            t.put("external_fact", key, &fact, None)?;
+            return Ok(stale);
+        }
+        t.put("late_external_fact", &hash(&fact), &fact, None)?;
+        Ok(true)
     })?;
-    checked(!stale, "external_fact_stale")?;
+    checked(!stale, "stale")?;
     Ok(value)
 }
 

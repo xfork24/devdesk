@@ -1,7 +1,7 @@
 //! Scheduling across explicit deployment grants. A scope owns one service;
 //! tenant, project, and finally service rotate independently on each worker.
 use super::*;
-use std::{collections::VecDeque, thread};
+use std::{collections::VecDeque, thread, time::Instant};
 
 #[derive(serde::Deserialize, serde::Serialize)]
 pub(super) struct Policy {
@@ -54,7 +54,7 @@ type Pool = VecDeque<Tenant>;
 
 // Move only the selected prefix, not the entire partition, to the tail.
 // An empty or temporarily unavailable service never monopolizes the worker.
-fn take(pool: &mut Pool) -> Option<(Service, Value)> {
+fn take(pool: &mut Pool) -> Option<(Service, Value, Instant)> {
     for _ in 0..pool.len() {
         pool.rotate_left(1);
         let tenant = pool.back_mut()?;
@@ -64,8 +64,9 @@ fn take(pool: &mut Pool) -> Option<(Service, Value)> {
             for _ in 0..project.len() {
                 project.rotate_left(1);
                 let service = project.back()?;
+                let asked = Instant::now();
                 match worker::claim(service) {
-                    Ok(Some(r)) => return Some((service.clone(), r)),
+                    Ok(Some(r)) => return Some((service.clone(), r, asked)),
                     Err(e) => eprintln!("claim: {e}"),
                     Ok(None) => (),
                 }
@@ -138,8 +139,8 @@ pub(super) fn run(first: Service) -> Outcome<()> {
         .map(|g| g.into_values().collect())
         .collect();
     loop {
-        if let Some((c, r)) = take(&mut pool) {
-            if let Err(e) = worker::execute(c, r) {
+        if let Some((c, r, asked)) = take(&mut pool) {
+            if let Err(e) = worker::execute(&c, r, asked) {
                 eprintln!("request interrupted: {e}")
             }
         } else {

@@ -33,6 +33,8 @@ fn error(e: postgres::Error) -> String {
     }
     match e.code().map(|c| c.code()) {
         Some("40001" | "40P01") => "transaction_rolled_back",
+        // The value itself cannot be stored, for example a NUL character.
+        Some(state) if state.starts_with("22") => "invalid_data",
         _ => "runtime_storage",
     }
     .into()
@@ -269,10 +271,10 @@ impl<'a> Tx<'a> {
 
     /// Discard a rejected handler step before persisting its failure. A
     /// savepoint failure itself aborts the entire enclosing transaction.
-    pub fn attempt<T>(
+    pub fn attempt<T, E>(
         &mut self,
-        action: impl FnOnce(&mut Self) -> Outcome<T>,
-    ) -> Outcome<Outcome<T>> {
+        action: impl FnOnce(&mut Self) -> Result<T, E>,
+    ) -> Outcome<Result<T, E>> {
         self.db
             .batch_execute("SAVEPOINT runtime_step")
             .map_err(error)?;

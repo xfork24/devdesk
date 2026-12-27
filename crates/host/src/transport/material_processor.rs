@@ -559,13 +559,11 @@ pub(crate) fn catalog(include_runtime: bool) -> Value {
 thread_local! {
     static STOP: std::cell::RefCell<Option<std::sync::Arc<std::sync::atomic::AtomicBool>>> = const { std::cell::RefCell::new(None) };
 }
-pub(crate) fn interruptible(
-    engine: &Engine,
-    project: &str,
-    params: &Value,
-    request_id: &str,
+/// Runs `work` on this thread so that raising `stop` ends the managed process it is waiting for.
+pub(crate) fn stoppable<T>(
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
-) -> Result<Value> {
+    work: impl FnOnce() -> T,
+) -> T {
     struct Reset;
     impl Drop for Reset {
         fn drop(&mut self) {
@@ -574,7 +572,18 @@ pub(crate) fn interruptible(
     }
     let _reset = Reset;
     STOP.replace(Some(stop));
-    process_scoped(engine, project, params, None, request_id)
+    work()
+}
+pub(crate) fn interruptible(
+    engine: &Engine,
+    project: &str,
+    params: &Value,
+    request_id: &str,
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> Result<Value> {
+    stoppable(stop, || {
+        process_scoped(engine, project, params, None, request_id)
+    })
 }
 pub(crate) fn process(engine: &Engine, project: &str, params: &Value) -> Result<Value> {
     process_scoped(engine, project, params, None, "tool")

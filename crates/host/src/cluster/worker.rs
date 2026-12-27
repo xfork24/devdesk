@@ -1,9 +1,22 @@
 //! A worker never opens a project's SQLite store or runs dataset recovery.
 use super::*;
-use std::{sync::mpsc, thread};
+use lease::{Lease, unanswered};
+use std::{
+    sync::{atomic::Ordering, mpsc},
+    thread,
+    time::Instant,
+};
 
 pub(super) fn claim(c: &Cluster) -> Outcome<Option<Value>> {
-    c.db.write(|t| {
+    let unsure = c.unsure.load(Ordering::Relaxed);
+    let claimed = c.db.write(|t| {
+        if unsure && let Some(mut mine) = t.held_by(&c.node)? {
+            let lease = Lease::new(c, &mine, Instant::now())?;
+            if lease.renew(t, c.ttl).is_ok() {
+                mine["until"] = json!(t.now + c.ttl);
+                return Ok(Some(mine));
+            }
+        }
         let limits = scheduling::policy(t)?;
         t.repair_ready()?;
         if !t.has_slot(limits.concurrency)? {
@@ -76,7 +89,10 @@ pub(super) fn claim(c: &Cluster) -> Outcome<Option<Value>> {
         r["status"] = json!("running");
         c.save(t, &mut r, "request.started", Some(t.now + c.ttl))?;
         Ok(Some(r))
-    })
+    });
+    let lost = claimed.as_ref().is_err_and(|code| unanswered(code));
+    c.unsure.store(lost, Ordering::Relaxed);
+    claimed
 }
 fn park_disputed(c: &Cluster, t: &mut Tx, r: &mut Value) -> Outcome<bool> {
     match binding::forward(t, r) {
@@ -107,328 +123,201 @@ fn current(t: &mut Tx, original: &Value) -> Outcome<Value> {
         .map_err(|_| "stale")?;
     Ok(r)
 }
-// Entity revision, service continuation and receipt share a commit.
-fn entity(t: &mut Tx, r: &Value, e: &Value) -> Outcome<Value> {
-    let rule = &r["contract"]["operations"][text(e, "operation")?];
-    let key = text(e, "key")?;
-    let ty = text(&rule["fixed"], "type_ref")?;
-    let scope = hash(&(&r["service"], ty, key));
-    let old = t.get("entity", &scope)?;
-    let revision = old["revision"].as_u64().unwrap_or(0);
-    match text(rule, "effect")? {
-        "state_get" => Ok(json!({"key":key,"revision":revision,"data":old["data"]})),
-        "state_put" => {
-            if e["expected_revision"] != revision {
-                checked(e["on_conflict"] == "receipt", "revision_conflict")?;
-                return Ok(json!({"key":key,"conflict":true}));
+/// The step is not allowed to start, or to be recorded, under the current deployment.
+fn admitted(c: &Cluster, r: &Value, at: u64) -> devdesk_domain::Result<()> {
+    kernel::decision::restore(r)
+        .map_err(|e| e.code)
+        .and_then(|()| admission::recheck(c, r, at))
+        .map_err(|reason| {
+            let error = coded(&reason);
+            if kernel::failure::class(&error).retried() {
+                return error;
             }
-            checked(e["data"].is_object(), "invalid_data")?;
-            let revision = revision.checked_add(1).ok_or("revision_exhausted")?;
-            t.put(
-                "entity",
-                &scope,
-                &json!({"revision":revision,"data":e["data"]}),
-                None,
-            )?;
-            Ok(json!({"key":key,"revision":revision}))
-        }
-        _ => Err("unsupported_operation".into()),
-    }
+            coded("execution_denied").with_context("admission", json!({"reason":reason}))
+        })
 }
-fn advance(
-    c: &Cluster,
-    t: &mut Tx,
-    r: &mut Value,
-    next: &Value,
-    receipt: &Value,
-) -> Outcome<(&'static str, Option<u64>)> {
-    use devdesk_domain::ServiceOperation as Op;
-    use kernel::{ExecutionScope, Facts, Next};
+
+/// Ends the step in the transaction that holds the row, with what its error means.
+fn refuse(c: &Cluster, t: &mut Tx, r: &mut Value, error: &devdesk_domain::Error) -> Outcome<()> {
+    use kernel::decision::Action;
+    let verdict = kernel::decision::record_failure(r, error, t.now, false);
+    if verdict.event == "storage.retry" {
+        return Err(error.code.clone());
+    }
+    let (status, event) = match verdict.action {
+        Action::Defer => ("queued", "effect.deferred"),
+        _ if verdict.event == "request.blocked" => ("blocked", "request.blocked"),
+        _ => {
+            nested::cancel(r);
+            ("failed", "request.failed")
+        }
+    };
+    r["status"] = json!(status);
+    c.save(t, r, event, verdict.wake_at)
+}
+
+/// What a step asks for, and the receipt and object that already exist for it.
+struct Step {
+    next: Value,
+    receipt: Value,
+    stage: Option<object_generation::Stage>,
+}
+
+fn asked(c: &Cluster, bundle: &ServiceBundle, r: &Value) -> devdesk_domain::Result<Value> {
     if nested::active(r) {
-        return nested::settle(c, t, r, next);
+        return nested::dispatch(c, bundle, r);
     }
-    let scope = ExecutionScope::bind(r).map_err(|e| e.code)?;
-    let file = receipt.get("output").map(
-        |output| json!({"file_id":output["file_id"],"kind":"intermediate","reference":output}),
-    );
-    let facts = Facts {
-        receipt: receipt.clone(),
-        file,
-    };
-    let decision = kernel::reduce(&scope, r, next, facts, t.now, |row, op, effect| {
-        let mut apply = || -> Outcome<Next> {
-            let suspended = |(event, due)| Next::Suspended(event, due);
-            match op {
-                Op::Call | Op::Observe | Op::Forward | Op::Adopt => {
-                    nested::apply(c, t, row, effect).map(suspended)
-                }
-                Op::Workflow => {
-                    agent::prepare(c, row, effect)?;
-                    Ok(Next::Suspended("agent.required", None))
-                }
-                Op::Business => {
-                    row["receipt"] = entity(t, row, effect)?;
-                    Ok(Next::Progress)
-                }
-                Op::Transaction => super::transaction_effect(c, t, row, effect).map(suspended),
-                Op::Interaction => {
-                    checked(
-                        (matches!(effect["role"].as_str(), Some("requester" | "reviewer"))
-                            && effect.get("quorum").is_none()
-                            || effect["role"] == "approver"
-                                && effect["quorum"]
-                                    .as_u64()
-                                    .is_some_and(|n| (1..=25).contains(&n))
-                                && !kernel::capability::declaration(&row["contract"]).is_null())
-                            && effect.get("publish_key").is_none(),
-                        "unsupported_gate",
-                    )?;
-                    let mut prompt = effect.clone();
-                    kernel::stamp_question(&mut prompt, t.now);
-                    prompt["interaction_id"] = json!(id());
-                    prompt["revision"] = json!(row["revision"].as_u64().unwrap_or(0) + 1);
-                    row["status"] = json!("waiting_interaction");
-                    row["interaction"] = prompt;
-                    Ok(Next::Suspended("interaction.required", None))
-                }
-                Op::Complete => {
-                    nested::finish(row)?;
-                    checked(effect.get("publish_key").is_none(), "unsupported_gate")?;
-                    if let Some(schema) = row["contract"].get("output_schema") {
-                        DomainPackages::validate_service(schema, &effect["result"])
-                            .map_err(|e| e.code)?;
-                    }
-                    kernel::complete(row, effect).map_err(|e| e.code)?;
-                    Ok(Next::Suspended("request.completed", None))
-                }
-                _ => Err("unsupported_effect".into()),
-            }
-        };
-        apply().map_err(|code| devdesk_domain::err(&code, "集群执行端拒绝服务步骤"))
-    })
-    .map_err(|e| e.code)?;
-    match decision {
-        Next::Suspended(event, due) => Ok((event, due)),
-        Next::Wake(wake) => {
-            r["status"] = json!("queued");
-            Ok(("request.progress", Some(wake)))
-        }
-        Next::Progress | Next::File => {
-            r["until"] = json!(t.now + c.ttl);
-            Ok((
-                if decision == Next::File {
-                    "file.available"
-                } else {
-                    "request.progress"
-                },
-                Some(t.now + c.ttl),
-            ))
-        }
-    }
-}
-fn file(
-    c: &Cluster,
-    r: &Value,
-    e: &Value,
-    pending: &mut Option<object_generation::Stage>,
-) -> Outcome<Value> {
-    use base64::{Engine, engine::general_purpose::STANDARD};
-    let name = text(e, "name")?;
-    checked(
-        !name.contains(['/', '\\']) && !name.chars().any(char::is_control),
-        "invalid_filename",
-    )?;
-    let bytes = if let Some(raw) = e["content"].as_str() {
-        raw.as_bytes().to_vec()
+    let next = if r["intent"].is_object() {
+        r["intent"].clone()
     } else {
-        STANDARD
-            .decode(e["content_base64"].as_str().ok_or("invalid_file")?)
-            .map_err(|_| "invalid_file")?
+        bundle.advance(r)?
     };
-    checked(bytes.len() <= 16 * 1024 * 1024, "file_limit")?;
-    *pending = Some(c.stage(&bytes)?);
-    let digest = &pending.as_ref().ok_or("missing_stage")?.digest;
-    let id = hash(&(&r["id"], &r["step"], &digest));
-    Ok(
-        json!({"file_id":id,"output":{"name":name,"filename":name,"file_id":id,"size":bytes.len(),"sha256":digest,"media_type":e["media_type"],"revision":1}}),
-    )
+    let effect = &next["effect"];
+    if r["delegated"].is_string()
+        && !matches!(
+            effect["kind"].as_str(),
+            Some("wait" | "continue" | "complete" | "fail")
+        )
+    {
+        return Err(coded("delegate_effect_denied"));
+    }
+    kernel::prepare(r, effect)?;
+    if effect["kind"] == "wait"
+        && let Some(sources) = effect.get("sources")
+    {
+        scheduling::validate_sources(sources).map_err(coded)?;
+    }
+    Ok(next)
 }
-fn drive(c: &Cluster, mut r: Value) -> Outcome<()> {
-    let bundle = c.bundle(text(&r, "digest")?).ok_or("missing_package")?;
-    loop {
-        if let Err(reason) = kernel::decision::restore(&r)
-            .map_err(|e| e.code)
-            .and_then(|_| admission::recheck(c, &r, admission::clock()))
-        {
-            return c.db.write(|t| {
-                let mut active = current(t, &r)?;
-                active["status"] = json!("blocked");
-                active["error"] = json!({"code":"execution_denied","reason":reason});
-                c.save(t, &mut active, "request.blocked", None)
-            });
-        }
-        let mut next = if nested::active(&r) {
-            nested::dispatch(c, &bundle, &r)
-        } else if r["intent"].is_object() {
-            Ok(r["intent"].clone())
+
+/// Freezes the exact intent before external work. Only the authenticated material adapter can
+/// issue a receipt. Never trust a handler field.
+fn perform(
+    c: &Cluster,
+    lease: &Lease,
+    bundle: &ServiceBundle,
+    r: &mut Value,
+) -> devdesk_domain::Result<Step> {
+    let next = asked(c, bundle, r)?;
+    let mut step = Step {
+        next,
+        receipt: Value::Null,
+        stage: None,
+    };
+    let e = &step.next["effect"];
+    if nested::active(r) || !matches!(e["kind"].as_str(), Some("material" | "file")) {
+        return Ok(step);
+    }
+    if r["intent"].is_null() {
+        *r =
+            c.db.write(|t| {
+                let mut active = current(t, r)?;
+                active["intent"] = step.next.clone();
+                let due = active["until"].as_u64();
+                c.save(t, &mut active, "effect.prepared", due)?;
+                Ok(active)
+            })
+            .map_err(coded)?;
+    }
+    step.receipt = admission::run_external(c, lease, r, e, &mut step.stage, |stage| {
+        if e["kind"] == "material" {
+            material::perform(c, lease, r, e, stage)
         } else {
-            bundle.advance(&r).map_err(|e| e.code)
+            effects::file(c, r, e, stage)
+        }
+    })
+    .map_err(coded)?;
+    Ok(step)
+}
+
+fn record(c: &Cluster, t: &mut Tx, r: &mut Value, step: &Step) -> devdesk_domain::Result<()> {
+    let nested = nested::active(r);
+    let (mut event, mut due) = effects::advance(c, t, r, &step.next, &step.receipt)?;
+    if let Some(stage) = &step.stage {
+        stage.pin(t).map_err(coded)?;
+    }
+    let effect = &step.next["effect"];
+    if !nested
+        && effect["kind"] == "wait"
+        && let Some(sources) = effect.get("sources")
+    {
+        (event, due) = scheduling::barrier(t, r, sources).map_err(coded)?;
+    }
+    r["lease_losses"] = json!(0);
+    kernel::failure::resolved(r);
+    c.save(t, r, event, due).map_err(coded)
+}
+
+/// One step: ask the handler, do the external part, commit. The commit holds either the step or
+/// what its error means. `Err` is only an answer the store did not give.
+fn step(c: &Cluster, lease: &Lease, bundle: &ServiceBundle, r: &mut Value) -> Outcome<()> {
+    let made = admitted(c, r, admission::clock()).and_then(|()| perform(c, lease, bundle, r));
+    if lease.stopped() {
+        return Err("stale".into());
+    }
+    if let Err(error) = &made
+        && unanswered(&error.code)
+    {
+        return Err(error.code.clone());
+    }
+    *r = c.db.write(|t| {
+        let mut active = current(t, r)?;
+        if park_disputed(c, t, &mut active)? {
+            return Ok(active);
+        }
+        let done = match &made {
+            Err(error) => Err(error.clone()),
+            Ok(step) => match admitted(c, &active, t.now) {
+                Err(error) => Err(error),
+                Ok(()) => t.attempt(|t| record(c, t, &mut active, step))?,
+            },
         };
-        if !nested::active(&r) {
-            next = next.and_then(|v| {
-                if r["delegated"].is_string()
-                    && !matches!(
-                        v["effect"]["kind"].as_str(),
-                        Some("wait" | "continue" | "complete" | "fail")
-                    )
-                {
-                    return Err("delegate_effect_denied".into());
-                }
-                kernel::prepare(&r, &v["effect"]).map_err(|e| e.code)?;
-                if v["effect"]["kind"] == "wait"
-                    && let Some(sources) = v["effect"].get("sources")
-                {
-                    scheduling::validate_sources(sources)?;
-                }
-                Ok(v)
-            });
+        if let Err(error) = done {
+            active = r.clone();
+            refuse(c, t, &mut active, &error)?;
         }
-        // Freeze the exact intent before external work. Only the authenticated
-        // material adapter can issue a receipt. Never trust a handler field.
-        let mut receipt = Value::Null;
-        let mut pending = None;
-        if let Ok(v) = &next {
-            let e = &v["effect"];
-            if !nested::active(&r) && matches!(e["kind"].as_str(), Some("material" | "file")) {
-                if r["intent"].is_null() {
-                    r = c.db.write(|t| {
-                        let mut active = current(t, &r)?;
-                        admission::recheck(c, &active, t.now)?;
-                        active["intent"] = v.clone();
-                        let due = active["until"].as_u64();
-                        c.save(t, &mut active, "effect.prepared", due)?;
-                        Ok(active)
-                    })?;
-                }
-                let result = admission::run_external(c, &r, e, &mut pending, |pending| {
-                    if e["kind"] == "material" {
-                        material::perform(c, &r, e, pending)
-                    } else {
-                        file(c, &r, e, pending)
-                    }
-                });
-                match result {
-                    Ok(value) => receipt = value,
-                    Err(code) => next = Err(code),
-                }
+        Ok(active)
+    })?;
+    Ok(())
+}
+
+/// Runs the request until it waits, ends, or this worker may not continue. A write without an
+/// answer costs neither the request nor its lease: the row tells whether the step landed.
+fn drive(c: &Cluster, lease: &Lease, mut r: Value) -> Outcome<()> {
+    let bundle = c.bundle(text(&r, "digest")?).ok_or("missing_package")?;
+    let mut pause = Duration::from_millis(100);
+    loop {
+        let result = step(c, lease, &bundle, &mut r);
+        match result {
+            Ok(()) => pause = Duration::from_millis(100),
+            Err(code) if lease.held() && !lease.stopped() && code != "authority_closed" => {
+                eprintln!("request {} reads again after {code}", lease.id);
+                thread::sleep(pause);
+                pause = (pause * 2).min(Duration::from_secs(2));
+                r = lease.reread(c)?;
             }
+            Err(code) => return Err(code),
         }
-        r = c.db.write(|t| {
-            let mut active = current(t, &r)?;
-            if park_disputed(c, t, &mut active)? {
-                return Ok(active);
-            }
-            admission::recheck(c, &active, t.now)?;
-            let outcome = match &next {
-                Ok(v) => t.attempt(|t| advance(c, t, &mut active, v, &receipt))?,
-                Err(e) => Err(e.clone()),
-            };
-            let (event, due) = match outcome {
-                Ok(x) => {
-                    if let Some(stage) = &pending {
-                        stage.pin(t)?
-                    }
-                    active["lease_losses"] = json!(0);
-                    if !nested::active(&r)
-                        && let Ok(ref v) = next
-                        && v["effect"]["kind"] == "wait"
-                        && let Some(sources) = v["effect"].get("sources")
-                    {
-                        scheduling::barrier(t, &mut active, sources)?
-                    } else {
-                        x
-                    }
-                }
-                Err(code) => {
-                    active = r.clone();
-                    let decision = kernel::decision::record_failure(
-                        &mut active,
-                        &code,
-                        t.now,
-                        scheduling::policy(t)?.retry_limit,
-                    );
-                    if decision.event == "storage.retry" {
-                        return Err(code);
-                    }
-                    if decision.event == "request.blocked" {
-                        active["status"] = json!("blocked");
-                        active["error"] = if decision.reason == "ocr_busy"
-                            || decision.reason == "object_unavailable"
-                        {
-                            json!({"code":"deferrals_exhausted","reason":code})
-                        } else {
-                            json!({"code":code})
-                        };
-                        c.save(t, &mut active, "request.blocked", None)?;
-                        return Ok(active);
-                    }
-                    if decision.action == kernel::decision::Action::Defer {
-                        active["status"] = json!("queued");
-                        c.save(t, &mut active, "effect.deferred", decision.wake_at)?;
-                        return Ok(active);
-                    }
-                    nested::cancel(&mut active);
-                    active["status"] = json!("failed");
-                    active["error"] = json!({"code":code});
-                    ("request.failed", None)
-                }
-            };
-            c.save(t, &mut active, event, due)?;
-            Ok(active)
-        })?;
         if r["status"] != "running" {
             return Ok(());
         }
     }
 }
-fn renew(t: &mut Tx, heartbeat: &Cluster, key: &str, epoch: &Value) -> Outcome<()> {
-    let mut latest = t.get("request", key)?;
-    checked(
-        latest["node"] == heartbeat.node
-            && latest["epoch"] == *epoch
-            && latest["status"] == "running"
-            && latest["progress_deadline"]
-                .as_u64()
-                .is_none_or(|u| u > t.now)
-            && latest["until"].as_u64().is_some_and(|v| v > t.now),
-        "stale",
-    )?;
-    latest["until"] = json!(t.now + heartbeat.ttl);
-    latest["scheduled_for"] = latest["until"].clone();
-    t.put("request", key, &latest, Some(t.now + heartbeat.ttl))
-}
-pub(super) fn execute(c: Arc<Cluster>, r: Value) -> Outcome<()> {
-    let (end, rx) = mpsc::channel::<()>();
-    let key = text(&r, "id")?.to_owned();
-    let epoch = r["epoch"].clone();
-    let heartbeat = c.clone();
-    let handle = thread::spawn(move || {
-        while let Err(mpsc::RecvTimeoutError::Timeout) =
-            rx.recv_timeout(Duration::from_millis(heartbeat.ttl / 3))
-        {
-            if heartbeat
-                .db
-                .renewal(&key, |t| renew(t, &heartbeat, &key, &epoch))
-                .is_err()
-            {
-                break;
-            }
-        }
-    });
-    let result = drive(&c, r);
-    drop(end);
-    let _ = handle.join();
-    result
+
+/// `asked`: when the claim was sent.
+pub(super) fn execute(c: &Cluster, r: Value, asked: Instant) -> Outcome<()> {
+    let lease = Lease::new(c, &r, asked)?;
+    let (end, ended) = mpsc::channel::<()>();
+    thread::scope(|threads| {
+        let lease = &lease;
+        threads.spawn(move || lease.keep(c, &ended));
+        let result =
+            devdesk_adapters::domain_packages::worker::stoppable(lease.stop.clone(), || {
+                crate::material_processor::stoppable(lease.stop.clone(), || drive(c, lease, r))
+            });
+        drop(end);
+        result
+    })
 }
 
 #[test]
@@ -450,7 +339,7 @@ fn local_scheduler_locks_and_gc() {
     assert_ne!(c.node, same_name.node);
     let first = claim(&c).unwrap().unwrap();
     let key = text(&first, "id").unwrap();
-    let epoch = &first["epoch"];
+    let lease = Lease::new(&c, &first, Instant::now()).unwrap();
     assert!(
         claim(&same_name).unwrap().is_none(),
         "concurrency limit failed"
@@ -475,15 +364,12 @@ fn local_scheduler_locks_and_gc() {
                 .unwrap()
         });
         rx.recv_timeout(Duration::from_secs(5)).unwrap();
-        assert_eq!(
-            c.db.write(|t| renew(t, &c, key, epoch)).unwrap_err(),
-            "stale"
-        );
+        assert_eq!(c.db.write(|t| lease.renew(t, c.ttl)).unwrap_err(), "stale");
     });
     let takeover = claim(&same_name).unwrap().unwrap();
     assert_ne!(takeover["epoch"], first["epoch"]);
     assert!(c.db.write(|t| current(t, &first)).is_err());
-    assert!(c.db.write(|t| renew(t, &c, key, epoch)).is_err());
+    assert!(c.db.write(|t| lease.renew(t, c.ttl)).is_err());
     // A lock holder that exceeds lock_timeout cannot grant expired authority.
     let (tx, rx) = mpsc::channel();
     thread::scope(|threads| {

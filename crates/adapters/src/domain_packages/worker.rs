@@ -13,7 +13,7 @@ use std::{
     process::{Child, ChildStdin, Command, Stdio},
     sync::{
         Arc, LazyLock, Mutex,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc,
     },
     time::{Duration, Instant},
@@ -31,12 +31,39 @@ pub const RUNTIME: &str = "node-24";
 pub const TIMEOUT: Duration = Duration::from_secs(15);
 /// Activation and cold workers load the module and check its handlers first.
 const DESCRIBE_TIMEOUT: Duration = Duration::from_secs(45);
+/// A call cut off at its time limit. The worker has no network, so nothing happened outside.
+const TIMED_OUT: &str = "domain_worker_timeout";
+/// A call its caller gave up, because it may no longer use the answer.
+const STOPPED: &str = "domain_worker_stopped";
+/// How soon a waiting call notices that it was given up.
+const STOP_POLL: Duration = Duration::from_millis(50);
 /// The protocol the bootstrap speaks; a handshake names it.
 pub const API: u64 = 2;
 const MEMORY_MB: u64 = 128;
 const CPUS: u64 = 1;
 const PIDS: u64 = 48;
 const MAX_STDERR_BYTES: usize = 16 * 1024;
+
+thread_local! {
+    static STOP: std::cell::RefCell<Option<Arc<AtomicBool>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `work` on this thread so that raising `stop` ends the handler call it is waiting for.
+pub fn stoppable<T>(stop: Arc<AtomicBool>, work: impl FnOnce() -> T) -> T {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            STOP.replace(None);
+        }
+    }
+    let _reset = Reset;
+    STOP.replace(Some(stop));
+    work()
+}
+
+fn stopped() -> bool {
+    STOP.with_borrow(|stop| stop.as_ref().is_some_and(|s| s.load(Ordering::Acquire)))
+}
 
 const BOOTSTRAP: &str = include_str!("../../runtime/domain-worker.mjs");
 
@@ -287,7 +314,7 @@ impl PooledWorker {
         {
             return Err(self.transport_error(backend, format!("写入领域 worker 失败：{error}")));
         }
-        match self.responses.recv_timeout(timeout) {
+        match self.reply(timeout)? {
             Ok(Ok(line)) => {
                 self.last_used = Instant::now();
                 serde_json::from_str(&line)
@@ -297,7 +324,7 @@ impl PooledWorker {
                 Err(self.transport_error(backend, format!("读取领域 worker 响应失败：{error}")))
             }
             Err(mpsc::RecvTimeoutError::Timeout) => Err(err(
-                "needs_reconciliation",
+                TIMED_OUT,
                 format!(
                     "领域 worker 调用超时（>{}s），已终止并回收实例",
                     timeout.as_secs()
@@ -306,6 +333,25 @@ impl PooledWorker {
             .technical_not_applied()),
             Err(mpsc::RecvTimeoutError::Disconnected) => {
                 Err(self.transport_error(backend, "领域 worker 意外退出".into()))
+            }
+        }
+    }
+
+    fn reply(
+        &self,
+        timeout: Duration,
+    ) -> Result<std::result::Result<std::io::Result<String>, mpsc::RecvTimeoutError>> {
+        let until = Instant::now() + timeout;
+        loop {
+            if stopped() {
+                return Err(
+                    err(STOPPED, "执行权已收回，领域 worker 调用已终止").technical_not_applied()
+                );
+            }
+            let left = until.saturating_duration_since(Instant::now());
+            match self.responses.recv_timeout(left.min(STOP_POLL)) {
+                Err(mpsc::RecvTimeoutError::Timeout) if left > STOP_POLL => {}
+                answer => return Ok(answer),
             }
         }
     }
@@ -666,7 +712,8 @@ impl DomainWorkerPool {
                     self.checkin(key, worker, false);
                     if was_reused
                         && attempt == 0
-                        && error.code != "needs_reconciliation"
+                        && error.code != TIMED_OUT
+                        && error.code != STOPPED
                         && error.code != crate::docker::DAEMON_UNAVAILABLE
                     {
                         continue;
@@ -810,7 +857,7 @@ fn is_handler_code(code: &str) -> bool {
 }
 
 fn handshake_error(error: Error) -> Error {
-    if error.code == "needs_reconciliation" {
+    if error.code == TIMED_OUT {
         err(
             "domain_worker_unavailable",
             "领域 worker 启动握手超时，请检查 Docker 是否就绪",
@@ -1089,7 +1136,7 @@ export const handlers = {
                 Duration::from_millis(150),
             )
             .unwrap_err();
-        assert_eq!(timed_out.code, "needs_reconciliation");
+        assert_eq!(timed_out.code, TIMED_OUT);
         let r4 = pool
             .request_raw(
                 &key_a,
@@ -1101,6 +1148,29 @@ export const handlers = {
             .unwrap();
         assert_eq!(r4["calls"], 1);
         assert_eq!(pool.stats()["spawns"], 2);
+
+        // A caller that gives up does not wait for the time limit, and nobody reuses the worker.
+        let stop = Arc::new(AtomicBool::new(false));
+        let raise = stop.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            raise.store(true, Ordering::Release);
+        });
+        let began = Instant::now();
+        let given_up = stoppable(stop, || {
+            pool.request_raw(
+                &key_a,
+                entry_a,
+                "invoke",
+                json!({"handler":"a.hang","input":{}}),
+                Duration::from_secs(60),
+            )
+        })
+        .unwrap_err();
+        assert_eq!(given_up.code, STOPPED);
+        assert!(began.elapsed() < Duration::from_secs(20));
+        assert!(!stopped());
+        assert_eq!(pool.stats()["idle_workers"], 0);
 
         // Global max_total = 2 evicts LRU idle worker when a 3rd domain arrives.
         pool.request_raw(
@@ -1157,10 +1227,7 @@ export const handlers = {
         assert_eq!(pool.stats()["spawns"], 1);
         assert_eq!(pool.stats()["calls_served"], 2);
         assert_eq!(pool.stats()["idle_workers"], 0);
-        assert_eq!(
-            invoke("trial.slow").unwrap_err().code,
-            "needs_reconciliation"
-        );
+        assert_eq!(invoke("trial.slow").unwrap_err().code, TIMED_OUT);
         assert_eq!(pool.stats()["active_workers"], 0);
         assert_eq!(pool.stats()["idle_workers"], 0);
     }

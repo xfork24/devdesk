@@ -1,5 +1,6 @@
 //! Opt-in isolated service deployments. One environment / project / service per
 //! endpoint. No development workspace, ambient user session or startup recovery.
+mod accept;
 mod admission;
 mod agent;
 mod agent_provider;
@@ -7,10 +8,14 @@ mod api;
 mod binding;
 mod coordination;
 mod delegation;
+mod effects;
 #[cfg(test)]
 mod event_tests;
+#[cfg(test)]
+mod failure_tests;
 use binding::transaction_effect;
 mod bridge;
+mod lease;
 mod material;
 mod nested;
 mod object_generation;
@@ -49,6 +54,10 @@ fn terminal(r: &Value) -> bool {
 fn checked(ok: bool, code: &str) -> Outcome<()> {
     if ok { Ok(()) } else { Err(code.into()) }
 }
+/// The error of a code whose only other content is its class.
+fn coded(code: impl AsRef<str>) -> devdesk_domain::Error {
+    kernel::failure::coded(code.as_ref())
+}
 fn credential(actor: &Value) -> Value {
     json!({"principal":actor["principal"],"role":actor["role"],"auth_epoch":actor["auth_epoch"].as_u64().unwrap_or(1),"expires_at":actor["expires_at"]})
 }
@@ -73,6 +82,8 @@ struct Cluster {
     dynamic: std::sync::RwLock<BTreeMap<String, Arc<ServiceBundle>>>,
     node: String,
     ttl: u64,
+    /// The answer to the last claim was lost, so the store may hold one this worker never saw.
+    unsure: std::sync::atomic::AtomicBool,
 }
 impl Cluster {
     // Check the same authority as the command after the cross-replica lock.
@@ -240,6 +251,7 @@ impl Cluster {
             dynamic: Default::default(),
             node,
             ttl,
+            unsure: Default::default(),
         })
     }
     fn bundle(&self, digest: &str) -> Option<Arc<ServiceBundle>> {

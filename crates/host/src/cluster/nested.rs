@@ -4,6 +4,7 @@
 use super::*;
 
 type Transition = Outcome<(&'static str, Option<u64>)>;
+type Settled = devdesk_domain::Result<(&'static str, Option<u64>)>;
 
 pub(super) fn active(r: &Value) -> bool {
     r["child"]["status"] == "running"
@@ -22,20 +23,23 @@ fn authorize(c: &Cluster, r: &Value) -> Outcome<()> {
     )
 }
 
-pub(super) fn dispatch(c: &Cluster, bundle: &ServiceBundle, r: &Value) -> Outcome<Value> {
-    authorize(c, r)?;
+pub(super) fn dispatch(
+    c: &Cluster,
+    bundle: &ServiceBundle,
+    r: &Value,
+) -> devdesk_domain::Result<Value> {
+    authorize(c, r).map_err(coded)?;
     let child = &r["child"];
     checked(
         active(r) && child["step"].as_u64().is_some_and(|n| n < 64),
         "nested_limit",
-    )?;
-    kernel::decision::restore(child).map_err(|e| e.code)?;
+    )
+    .map_err(coded)?;
+    kernel::decision::restore(child)?;
     if active(child) {
         return dispatch(c, bundle, child);
     }
-    let next = bundle
-        .advance_internal_from(&r["contract"], child)
-        .map_err(|e| e.code)?;
+    let next = bundle.advance_internal_from(&r["contract"], child)?;
     // Enforce this before any outer material, file or tool dispatch.
     checked(
         matches!(
@@ -52,7 +56,8 @@ pub(super) fn dispatch(c: &Cluster, bundle: &ServiceBundle, r: &Value) -> Outcom
             )
         ),
         "nested_effect_denied",
-    )?;
+    )
+    .map_err(coded)?;
     Ok(next)
 }
 
@@ -68,8 +73,8 @@ fn running(c: &Cluster, t: &Tx, r: &mut Value, event: &'static str) -> Transitio
 
 /// Commit a child step under the worker's existing lease fence, leaving the
 /// parent's suspended state untouched until it observes or adopts the result.
-pub(super) fn settle(c: &Cluster, t: &mut Tx, r: &mut Value, next: &Value) -> Transition {
-    authorize(c, r)?;
+pub(super) fn settle(c: &Cluster, t: &mut Tx, r: &mut Value, next: &Value) -> Settled {
+    authorize(c, r).map_err(coded)?;
     let child = &mut r["child"];
     if active(child) {
         let (event, due) = settle(c, t, child, next)?;
@@ -78,14 +83,16 @@ pub(super) fn settle(c: &Cluster, t: &mut Tx, r: &mut Value, next: &Value) -> Tr
             r["status"] = json!("queued");
             return Ok((event, due));
         }
-        return running(c, t, r, event);
+        return running(c, t, r, event).map_err(coded);
     }
-    let step = child["step"].as_u64().ok_or("invalid_step")?;
-    checked(step < 64, "nested_limit")?;
+    let step = child["step"]
+        .as_u64()
+        .ok_or_else(|| coded("invalid_step"))?;
+    checked(step < 64, "nested_limit").map_err(coded)?;
     use devdesk_domain::ServiceOperation as Op;
     use kernel::Next;
-    let scope = kernel::ExecutionScope::bind(child).map_err(|e| e.code)?;
-    let grant = &c.cfg["internal_services"][text(child, "service")?];
+    let scope = kernel::ExecutionScope::bind(child)?;
+    let grant = &c.cfg["internal_services"][text(child, "service").map_err(coded)?];
     let mut action = next.clone();
     if action["effect"]["kind"] == "wait" {
         action["effect"]["seconds"] = json!(
@@ -134,8 +141,7 @@ pub(super) fn settle(c: &Cluster, t: &mut Tx, r: &mut Value, next: &Value) -> Tr
                             "多层内部调用仅允许同包服务",
                         ));
                     }
-                    let (event, _) = apply(c, t, row, e)
-                        .map_err(|code| devdesk_domain::err(&code, "内部调用拒绝"))?;
+                    let (event, _) = apply(c, t, row, e).map_err(coded)?;
                     if row["status"] == "waiting_interaction" {
                         Ok(Next::Suspended(event, None))
                     } else {
@@ -143,7 +149,7 @@ pub(super) fn settle(c: &Cluster, t: &mut Tx, r: &mut Value, next: &Value) -> Tr
                     }
                 }
                 Op::Complete => {
-                    finish(row).map_err(|code| devdesk_domain::err(&code, "内部服务尚未采纳"))?;
+                    finish(row).map_err(coded)?;
                     if e.get("publish_key").is_some()
                         || !kernel::outputs(row, e).is_ok_and(|files| files.is_empty())
                     {
@@ -164,8 +170,7 @@ pub(super) fn settle(c: &Cluster, t: &mut Tx, r: &mut Value, next: &Value) -> Tr
                 )),
             }
         },
-    )
-    .map_err(|e| e.code)?;
+    )?;
     let event = match result {
         Next::Progress => "child.progress",
         Next::Wake(due) => {
@@ -176,9 +181,9 @@ pub(super) fn settle(c: &Cluster, t: &mut Tx, r: &mut Value, next: &Value) -> Tr
             r["receipt"] = observation(child);
             event
         }
-        Next::File => return Err("nested_effect_denied".into()),
+        Next::File => return Err(coded("nested_effect_denied")),
     };
-    running(c, t, r, event)
+    running(c, t, r, event).map_err(coded)
 }
 
 fn start(c: &Cluster, r: &mut Value, e: &Value) -> Outcome<()> {
