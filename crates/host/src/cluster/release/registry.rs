@@ -101,7 +101,12 @@ fn store(t: &mut Tx, before: &Value, after: &Value) -> Outcome<()> {
         }
     }
     for (kind, key) in old.keys().filter(|place| !new.contains_key(*place)) {
-        checked(*kind == "node" && t.remove_node(key)?, "release_error")?;
+        match *kind {
+            // It was only staged. An empty row says that nothing is known about the release.
+            "release" => t.put(kind, key, &json!({}), None)?,
+            "node" => checked(t.remove_node(key)?, "release_error")?,
+            _ => return Err("release_error".into()),
+        }
     }
     Ok(())
 }

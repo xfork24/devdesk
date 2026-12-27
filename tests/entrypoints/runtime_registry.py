@@ -40,15 +40,18 @@ class Releases:
         else:
             raise AssertionError(f"expected refusal: {reason}, got {answer}")
 
-    def stage(self, name, protocol=1):
-        manifest = dict(
+    def manifest(self, name, protocol=1, **extra):
+        return dict(
             self.pool.scope,
             environment=self.pool.cfg["namespace"],
             organization=self.pool.cfg["tenant"],
             protocol=protocol,
             package_digest=self.pool.cfg["digest"],
             bindings={"workflow": hashlib.sha256(name.encode()).hexdigest()},
-        )
+        ) | extra
+
+    def stage(self, *args, **extra):
+        manifest = self.manifest(*args, **extra)
         return self.manage("stage", manifest=manifest)["release_id"]
 
     def ready(self, release, nodes=1, seconds=60):
@@ -244,6 +247,61 @@ def orderly(args):
         assert releases.manage("raise_minimum", **command)["minimum_protocol"] == 2
 
 
+def withdrawn(args):
+    """A release that was staged by mistake is taken back, and can be staged again."""
+    with managed(args) as (pool, releases):
+        pool.start("control")
+        pool.start("runtime")
+        old = releases.first()
+        failed = pool.submit("fail")
+        assert pool.settled(failed)["status"] == "failed"
+
+        def evidence():
+            items = releases.manage("evidence")["items"]
+            return next((i["id"] for i in items if i["kind"] != "completed"), None)
+
+        receipts = {
+            name: hashlib.sha256(name.encode()).hexdigest()
+            for name in ("build_receipt", "replay_receipt")
+        }
+        digest = pool.cfg["digest"]
+        proof = {"channel": "workflow", "evidence_id": until(evidence, 60), **receipts}
+        repair = {"bindings": {"workflow": digest}, "improvement": proof}
+        releases.manage(
+            "authorize_improvement",
+            action="build",
+            approval="build",
+            source=releases.manage("status")["source"],
+            baseline=old,
+            manifest=releases.manifest("repair", **repair),
+        )
+        for name, extra in (("revision", {}), ("repair", repair)):
+            new = releases.stage(name, **extra)
+            releases.ready(new)
+            before = releases.manage("status")
+            answer = releases.manage("retire", release_id=new, expected_revision=1)
+            assert answer["retired"] == new
+            after = releases.manage("status")
+            assert set(after["manifests"]) == set(after["ready"]) == {old}, after
+            for part in ("active", "revision", "improvements", "decisions"):
+                assert after[part] == before[part], part
+            releases.refused("unknown_release", "retire", release_id=new, expected_revision=1)
+            releases.refused(
+                "unknown_release", "promote", release_id=new, expected_revision=1, approval="x"
+            )
+            assert releases.stage(name, **extra) == new
+            releases.ready(new)
+            again = releases.manage("status")
+            assert again["manifests"] == before["manifests"]
+            assert again["improvements"] == before["improvements"]
+            if not extra:
+                releases.manage("retire", release_id=new, expected_revision=1)
+        assert new in again["improvements"]
+        releases.promote(new)
+        rid = pool.submit("plain")
+        assert pool.settled(rid)["release_id"] == new
+
+
 if __name__ == "__main__":
     main(
         __doc__,
@@ -253,5 +311,6 @@ if __name__ == "__main__":
             "publish_race": publish_race,
             "idle": idle,
             "orderly": orderly,
+            "withdrawn": withdrawn,
         },
     )
