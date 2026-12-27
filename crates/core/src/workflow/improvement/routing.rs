@@ -65,16 +65,92 @@ fn applied(data: &Value) -> Option<&str> {
     }
 }
 
+// Explain only a provable stop. Passing this check does not imply that
+// source binding, reproduction or an independent pair evaluation succeeded.
+fn source_block(data: &Value, delegation: &Value) -> Option<&'static str> {
+    if !repair::repairable(data) {
+        return Some("此事项不符合源码修复条件");
+    }
+    let opened = if repair::round(data) > 1 {
+        &data["last"]
+    } else {
+        &data["first"]
+    };
+    if opened.as_u64().unwrap_or(0) <= delegation["route_since"].as_u64().unwrap_or(u64::MAX) {
+        return Some("本轮问题发生在自动转交授权之前，不能追溯立项");
+    }
+    if discovery::discovery_grant(delegation) {
+        if data["category"] == "process" {
+            return Some(
+                "本机源码授权只验证平台能力目录。此流程问题未关联可独立验证的交接失败，尚未自动立项",
+            );
+        }
+        if data["signal"] != "call_refused"
+            || !data["place"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("tool:"))
+        {
+            return Some("当前源码授权只覆盖平台调用拒绝后的能力目录检查，此问题尚未自动立项");
+        }
+    }
+    None
+}
+
 impl Engine {
+    fn source_grant(
+        &self,
+        project: &str,
+        settings: &RsiPreferences,
+    ) -> Result<Option<matching::Policy>> {
+        let grant = one(
+            self.store.as_ref(),
+            "governance",
+            &policy_key(project, receiver::RECEIVER),
+        )?;
+        Ok(
+            if settings.observe
+                && grant.value.is_some()
+                && settings.diagnose
+                && settings
+                    .repair_project
+                    .as_ref()
+                    .is_none_or(|id| id == project)
+            {
+                let policy: ImprovementPolicy = restored(self, &grant)?.decode()?;
+                (policy.enabled && policy.matching.auto_route && !policy.matching.expired(now()))
+                    .then_some((grant, policy))
+            } else {
+                None
+            },
+        )
+    }
+
+    pub(super) fn describe_source_blocks(&self, project: &str, items: &mut [Value]) -> Result<()> {
+        let mut pending = items
+            .iter_mut()
+            .filter(|v| repair::repairable(&v["data"]))
+            .peekable();
+        if pending.peek().is_none() {
+            return Ok(());
+        }
+        let settings = self.rsi_preferences(project)?;
+        let grant = self.source_grant(project, &settings)?;
+        for row in pending {
+            let reason = match grant.as_ref().and_then(|(_, p)| p.delegation.as_ref()) {
+                Some(auth) => source_block(&row["data"], auth),
+                None => Some("当前没有生效的本项目源码自动转交授权，尚未自动立项"),
+            };
+            if let Some(reason) = reason {
+                row["source_block"] = json!({"reason":reason});
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn route_local_findings(&self) -> Result<()> {
         let Some(project) = self.store.project_id() else {
             return Ok(());
         };
-        let grant = one(
-            self.store.as_ref(),
-            "governance",
-            &policy_key(&project, receiver::RECEIVER),
-        )?;
         let prefs = one(
             self.store.as_ref(),
             "governance",
@@ -90,19 +166,7 @@ impl Engine {
         }
         // Revocation stops new work. It cannot invalidate an already recorded
         // attribution, or keep a completed request from reporting its outcome.
-        let authorized = if grant.value.is_some()
-            && settings.diagnose
-            && settings
-                .repair_project
-                .as_ref()
-                .is_none_or(|id| id == &project)
-        {
-            let policy: ImprovementPolicy = restored(self, &grant)?.decode()?;
-            (policy.enabled && policy.matching.auto_route && !policy.matching.expired(now()))
-                .then_some((grant, policy))
-        } else {
-            None
-        };
+        let authorized = self.source_grant(&project, &settings)?;
         for status in ["repairing", "classified"] {
             let cursor = format!("improvement-route:{status}");
             let after = self.runtime_callback_cursors.lock().remove(&cursor);
@@ -215,15 +279,7 @@ impl Engine {
                 .delegation
                 .as_ref()
                 .ok_or_else(|| err("storage", "自动转交缺少授权"))?;
-            let opened = if repair::round(&data) > 1 {
-                &data["last"]
-            } else {
-                &data["first"]
-            };
-            if !repair::repairable(&data)
-                || opened.as_u64().unwrap_or(0)
-                    <= delegation["route_since"].as_u64().unwrap_or(u64::MAX)
-            {
+            if source_block(&data, delegation).is_some() {
                 return Ok(());
             }
             let snapshot = self.store.configuration_snapshot()?;
@@ -340,6 +396,26 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn classified_repairs_report_the_exact_source_scope_without_widening_it() {
+        let mut finding = json!({"category":"process","signal":"rework","place":"step:review",
+            "status":"classified","disposition":"repair","first":11,"last":20});
+        let mut grant = json!({"source_scope":"handler_rpc_discovery","route_since":10});
+        assert!(source_block(&finding, &grant).unwrap().contains("流程"));
+        assert!(source_block(&finding, &json!({"route_since":10})).is_none());
+        finding["category"] = json!("platform");
+        assert!(source_block(&finding, &grant).unwrap().contains("调用拒绝"));
+        finding["signal"] = json!("call_refused");
+        finding["place"] = json!("tool:reader");
+        assert!(source_block(&finding, &grant).is_none());
+        grant["route_since"] = json!(11);
+        assert!(source_block(&finding, &grant).unwrap().contains("追溯"));
+        finding["repairs"] = json!([{}]);
+        assert!(source_block(&finding, &grant).is_none());
+        finding["failure_claim"] = json!({});
+        assert!(source_block(&finding, &grant).is_some());
+    }
+
     #[test]
     fn repeated_execution_requires_the_attached_source_of_the_same_request() {
         let claim = json!({"execution_id":"repeat"});

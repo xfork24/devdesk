@@ -62,6 +62,9 @@ function Finding({
       {finding.diagnosis_wait?.reason && (
         <p className="muted">{finding.diagnosis_wait.reason}</p>
       )}
+      {finding.source_block?.reason && (
+        <p className="muted">{finding.source_block.reason}</p>
+      )}
       {failed && (
         <p className="muted">
           {findingStatuses[data.blocked.state] || "诊断没有完成"} ·{" "}

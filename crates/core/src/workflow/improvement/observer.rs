@@ -817,6 +817,7 @@ impl Engine {
             }
         }
         self.describe_diagnosis_wait(project, &mut items)?;
+        self.describe_source_blocks(project, &mut items)?;
         items.sort_by_key(|item| std::cmp::Reverse(item["data"]["count"].as_u64()));
         Ok(json!({"items":items,"next_after":null,"observing":self.observes(project)?}))
     }
@@ -873,6 +874,7 @@ impl Engine {
                 items.push(json!({"id":id,"revision":revision,"data":data}));
             }
             self.describe_diagnosis_wait(project, &mut items)?;
+            self.describe_source_blocks(project, &mut items)?;
             return Ok(json!({"items":items,"next_after":page.next_after,
                 "observing":self.observes(project)?}));
         }
@@ -902,6 +904,7 @@ impl Engine {
         let mut view =
             json!({"id":id,"revision":revision,"data":data,"evidence":evidence,"next_after":more});
         self.describe_diagnosis_wait(project, std::slice::from_mut(&mut view))?;
+        self.describe_source_blocks(project, std::slice::from_mut(&mut view))?;
         if after.is_none() {
             // Exactly what a diagnosis is given, so a person can judge from the same facts.
             let bundle = self.finding_evidence(project, &view["data"])?;
