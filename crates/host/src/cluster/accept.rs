@@ -30,11 +30,9 @@ impl Cluster {
         )?;
         let request = id();
         let manifest = if self.cfg["managed_release"] == true {
-            let mut state = t.get("meta", "release")?;
             let routing = release::distribution::routing(self, p, &key)?;
-            let manifest = release::freeze(&mut state, &request, &routing)?;
+            let manifest = release::bind(t, &routing)?;
             checked(self.matches_manifest(&manifest), "missing_package")?;
-            t.put("meta", "release", &state, None)?;
             manifest
         } else {
             Value::Null

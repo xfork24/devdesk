@@ -139,27 +139,16 @@ pub(super) fn run(first: Service) -> Outcome<()> {
             seen.insert((tenant.clone(), text(&c.cfg, "namespace")?.to_owned())),
             "duplicate_scope",
         )?;
-        if c.cfg["managed_release"] == true {
-            let member = c.clone();
+        if c.cfg["managed_release"] == true && !Arc::ptr_eq(&c, &first) {
+            let extra = c.clone();
             thread::spawn(move || {
                 loop {
-                    if let Err(e) = member.report() {
-                        eprintln!("release report: {e}")
+                    if let Err(e) = extra.warm() {
+                        eprintln!("package refresh: {e}")
                     }
                     thread::sleep(Duration::from_secs(3))
                 }
             });
-            if !Arc::ptr_eq(&c, &first) {
-                let extra = c.clone();
-                thread::spawn(move || {
-                    loop {
-                        if let Err(e) = extra.warm() {
-                            eprintln!("package refresh: {e}")
-                        }
-                        thread::sleep(Duration::from_secs(3))
-                    }
-                });
-            }
         }
         grouped
             .entry(tenant)

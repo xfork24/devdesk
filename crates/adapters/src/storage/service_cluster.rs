@@ -14,6 +14,8 @@ mod ledger;
 mod link;
 #[path = "service_cluster/locks.rs"]
 mod locks;
+#[path = "service_cluster/registry.rs"]
+mod registry;
 #[path = "service_cluster/versions.rs"]
 mod versions;
 pub use bells::{Rest, SCAN, Watch, stir};

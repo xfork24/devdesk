@@ -21,10 +21,10 @@ pub(super) fn track(s: &mut Value, m: &Value, id: &str) -> Result<()> {
         return Ok(());
     }
     let event_id = text(change, "evidence_id")?;
-    let fact = s["evidence_ids"][event_id]
-        .as_u64()
-        .and_then(|pos| s["evidence"].get(pos as usize))
-        .ok_or("unknown_evidence")?;
+    let fact = &s["cited"];
+    if fact["id"] != event_id {
+        return Err("unknown_evidence".into());
+    }
     if fact["release"] != s["active"] || fact["kind"] == "completed" {
         return Err("improvement_baseline_mismatch".into());
     }
@@ -45,24 +45,23 @@ pub(super) fn track(s: &mut Value, m: &Value, id: &str) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn watch(s: &mut Value, release: &str, event_id: &str, place: &str, kind: &str) {
-    let Some(change) = s["improvements"].get_mut(release) else {
-        return;
-    };
-    if change["last_usage"]["used"] == false
-        || (change["place"] != place && change["binding"] != "build")
-    {
+/// Counts one ended request of a release that carries this improvement: whether it used the change,
+/// and whether the fault it repairs came back. Only the holder of the turn `evidence` calls this.
+pub(super) fn count(change: &mut Value, usage: &Value, fact: &Value) {
+    let more = |n: &Value| json!(n.as_u64().unwrap_or(0) + 1);
+    change["last_usage"] = usage.clone();
+    if usage["used"] != true {
         return;
     }
-    let field = if kind == "completed" {
-        "uses"
-    } else if change["kind"] == kind {
-        "recurrences"
-    } else {
-        return;
+    change["actual_uses"] = more(&change["actual_uses"]);
+    let here = change["place"] == fact["place"] || change["binding"] == "build";
+    let field = match fact["kind"].as_str() {
+        Some("completed") if here => "uses",
+        Some(kind) if here && change["kind"] == kind => "recurrences",
+        _ => return,
     };
-    change[field] = json!(change[field].as_u64().unwrap_or(0) + 1);
-    change["latest"] = json!(event_id);
+    change[field] = more(&change[field]);
+    change["latest"] = fact["id"].clone();
 }
 
 use crate::cluster::{Cluster, checked};
@@ -192,26 +191,17 @@ pub(in crate::cluster) fn check(c: &Cluster, s: &Value, cmd: &Value) -> Result<(
     Ok(())
 }
 
-/// Record only the binding actually used by this invocation. Do not count a
-/// staged candidate, a matching version string, or an unrelated role.
-pub(in crate::cluster) fn usage(s: &mut Value, r: &Value) -> Result<()> {
-    let id = text(r, "release_id")?;
-    let Some(change) = s["improvements"].get(id) else {
-        return Ok(());
-    };
-    let node = r["node"].as_str().unwrap_or_default().to_owned();
+/// The binding this request actually used. A staged candidate, a matching version string or an
+/// unrelated role is no use.
+pub(super) fn usage(change: &Value, r: &Value) -> Result<Value> {
     let actual = match text(change, "binding")? {
         "workflow" => &r["digest"],
         "skill" => &r["round"]["skill"]["digest"],
-        "build" => &s["nodes"][&node]["build_digest"],
+        "build" => &r["node_build"],
         _ => return Err("unbound_improvement".into()),
     };
-    let applied = actual == &change["digest"];
-    let result = json!({"digest":actual,"node":node,"used":applied,"status":r["status"]});
-    let entry = &mut s["improvements"][id];
-    entry["last_usage"] = result;
-    if applied {
-        entry["actual_uses"] = json!(entry["actual_uses"].as_u64().unwrap_or_default() + 1);
-    }
-    Ok(())
+    Ok(
+        json!({"digest":actual,"node":r["node"].as_str().unwrap_or_default(),
+        "used":actual==&change["digest"],"status":r["status"]}),
+    )
 }

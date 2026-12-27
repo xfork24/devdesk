@@ -120,6 +120,8 @@ struct Cluster {
     unsure: std::sync::Mutex<Option<std::time::Instant>>,
     /// The requests this process executes right now, each with the epoch of its claim.
     running: std::sync::Mutex<std::collections::BTreeSet<dispatch::Turn>>,
+    /// What this process last said about itself as a node.
+    word: std::sync::Mutex<node::Word>,
 }
 impl Cluster {
     // Check the same authority as the command after the cross-replica lock.
@@ -297,6 +299,7 @@ impl Cluster {
             ttl,
             unsure: Default::default(),
             running: Default::default(),
+            word: Default::default(),
         })
     }
     fn bundle(&self, digest: &str) -> Option<Arc<ServiceBundle>> {
@@ -314,9 +317,7 @@ impl Cluster {
             .any(|bundle| bundle.contained())
     }
     fn warm(&self) -> Outcome<()> {
-        let staged = self
-            .db
-            .read(|t| Ok(release::staged(&t.get("meta", "release")?)))?;
+        let staged = self.db.read(release::staged_now)?;
         for m in staged {
             if let Err(code) = release::distribution::ensure(self, text(&m, "package_digest")?) {
                 eprintln!("release not loaded: {code}");
@@ -334,30 +335,6 @@ impl Cluster {
             && m["package_digest"]
                 .as_str()
                 .is_some_and(|k| self.bundle(k).is_some())
-    }
-    fn report(&self) -> Outcome<()> {
-        let build = release::distribution::build()?;
-        self.db.shared(|t| {
-            let mut registry = t.get("meta", "release")?;
-            let ids = release::staged(&registry)
-                .iter()
-                .filter(|m| {
-                    node::usable(self)
-                        && self.matches_manifest(m)
-                        && release::improvement::supported(&self.cfg, m, build)
-                })
-                .filter_map(|m| m["release_id"].as_str().map(str::to_owned))
-                .collect::<Vec<_>>();
-            release::report(
-                &mut registry,
-                &self.node,
-                self.cfg["protocol"].as_u64().ok_or("missing_protocol")?,
-                &ids,
-                t.now,
-            )?;
-            registry["nodes"][&self.node]["build_digest"] = json!(build);
-            t.put("meta", "release", &registry, None)
-        })
     }
     fn save(&self, t: &mut Tx, r: &mut Value, kind: &str, due: Option<u64>) -> Outcome<()> {
         if matches!(
@@ -427,13 +404,7 @@ impl Cluster {
         // re-count a completed release nor queue a replacement archive.
         if terminal(r) && t.get("archive", key)?.is_null() {
             if self.cfg["managed_release"] == true {
-                let mut registry = t.get("meta", "release")?;
-                if registry["pins"][key].is_object() {
-                    release::improvement::usage(&mut registry, r)?;
-                    release::observe(&mut registry, key, &event)?;
-                }
-                release::finish(&mut registry, key)?;
-                t.put("meta", "release", &registry, None)?;
+                release::ended(t, r, &event)?;
             }
             t.put(
                 "archive",

@@ -1,5 +1,6 @@
-//! Whether this Runtime can run handlers. A node that cannot claims nothing, leaves the ready set
-//! of its releases, tells the deployment why, and returns by itself once a worker starts again.
+//! Whether this Runtime can run handlers, and the row in which it says so. A node that cannot claims
+//! nothing, leaves the ready set of its releases, tells the deployment why, and returns by itself
+//! once a worker starts again.
 use super::*;
 use devdesk_adapters::domain_packages::worker::check_node;
 use std::{
@@ -11,9 +12,9 @@ use std::{
     time::Instant,
 };
 
-const REPORT_MS: u64 = 15_000;
-/// A node that has not reported for this long is gone, not broken.
-const SILENT_MS: u64 = 3 * REPORT_MS;
+/// How soon a change of the releases or of the node itself is told.
+const LOOK: Duration = Duration::from_secs(3);
+/// The row of a node that left, or that no release waits for, is dropped after this time.
 const FORGOTTEN_MS: u64 = 600_000;
 
 /// Null while the node works.
@@ -68,26 +69,95 @@ pub(super) fn recheck() {
     }
 }
 
-fn report(c: &Cluster, leaving: bool) -> Outcome<()> {
-    c.db.shared(|t| {
-        let now = t.now;
-        let mut nodes = t.get("meta", "nodes")?;
-        let rows = match nodes.as_object_mut() {
-            Some(rows) => rows,
-            None => {
-                nodes = json!({});
-                nodes.as_object_mut().ok_or("invalid_health")?
-            }
-        };
-        rows.retain(|_, n| n["at"].as_u64().is_some_and(|at| at + FORGOTTEN_MS > now));
-        if leaving {
-            rows.remove(&c.node);
-        } else {
-            let fault = if c.contained() { fault() } else { Value::Null };
-            rows.insert(c.node.clone(), json!({"at":now,"fault":fault}));
+/// What this process last said about itself.
+#[derive(Default)]
+pub(super) struct Word {
+    /// The registration under which the row of this node was written. An administrator may have
+    /// removed the row, and with it every right the node had.
+    registration: Option<String>,
+    said: Value,
+    at: Option<Instant>,
+}
+
+/// Everything about this node but the time. A change of it is worth a write.
+fn describe(c: &Cluster, t: &mut Tx) -> Outcome<Value> {
+    let fault = if c.contained() { fault() } else { Value::Null };
+    if c.cfg["managed_release"] != true {
+        return Ok(json!({"fault":fault}));
+    }
+    let build = release::distribution::build()?;
+    let mut row = release::inventory(t, &c.cfg["protocol"], |m| {
+        usable(c) && c.matches_manifest(m) && release::improvement::supported(&c.cfg, m, build)
+    })?;
+    row["build_digest"] = json!(build);
+    row["fault"] = fault;
+    Ok(row)
+}
+
+impl Cluster {
+    fn word(&self) -> std::sync::MutexGuard<'_, Word> {
+        self.word.lock().unwrap_or_else(|p| p.into_inner())
+    }
+    /// Whether the row was written by this process since it last registered.
+    pub(super) fn registered(&self, row: &Value) -> bool {
+        self.word()
+            .registration
+            .as_deref()
+            .is_some_and(|mine| row["registration"] == mine)
+    }
+}
+
+/// Writes the row of this node if it says something new, or if it is time to show that the node is
+/// alive. A node that finds its row gone has no standing left and registers like a new one.
+fn report(c: &Cluster) -> Outcome<()> {
+    let now = c.db.read(|t| describe(c, t))?;
+    let known = {
+        let word = c.word();
+        let recent = |at: Instant| at.elapsed() < Duration::from_millis(release::REPORT_MS);
+        if word.said == now && word.at.is_some_and(recent) {
+            return Ok(());
         }
-        t.put("meta", "nodes", &nodes, None)
-    })
+        word.registration.clone()
+    };
+    let asked = Instant::now();
+    let written = c.db.shared(|t| {
+        let old = t.get("node", &c.node)?;
+        if known.is_some() && old["registration"] != json!(known) {
+            return Ok(None);
+        }
+        let said = describe(c, t)?;
+        if !old["left"].is_null() {
+            return Ok(known.clone().map(|mine| (mine, said)));
+        }
+        let mut row = said.clone();
+        let registration = known.clone().unwrap_or_else(id);
+        row["registration"] = json!(registration);
+        row["at_ms"] = json!(t.now);
+        // Only an administrator takes this mark away.
+        if old["draining"] == true {
+            row["draining"] = json!(true);
+        }
+        t.put("node", &c.node, &row, None)?;
+        if known.is_none() {
+            t.forget_nodes(t.now.saturating_sub(FORGOTTEN_MS))?;
+        }
+        Ok(Some((registration, said)))
+    })?;
+    let mut word = c.word();
+    match written {
+        Some((registration, said)) => {
+            *word = Word {
+                registration: Some(registration),
+                said,
+                at: Some(asked),
+            }
+        }
+        None => {
+            eprintln!("node {} was removed and registers again", c.node);
+            *word = Word::default();
+        }
+    }
+    Ok(())
 }
 
 /// The first check ends before the first claim. The thread then keeps watching.
@@ -106,9 +176,9 @@ pub(super) fn watch(all: &[Arc<Cluster>]) {
                 changed |= check(false);
                 checked = Instant::now();
             }
-            if changed || told.is_some_and(|at| at.elapsed() >= Duration::from_millis(REPORT_MS)) {
+            if changed || told.is_some_and(|at| at.elapsed() >= LOOK) {
                 for c in &all {
-                    if let Err(code) = report(c, false) {
+                    if let Err(code) = report(c) {
                         eprintln!("node report: {code}");
                     }
                 }
@@ -119,26 +189,41 @@ pub(super) fn watch(all: &[Arc<Cluster>]) {
     });
 }
 
+/// The process ends in order. Nobody has to wait for this node any more.
 pub(super) fn left(c: &Cluster) {
-    if let Err(code) = report(c, true) {
+    let done = c.db.shared(|t| {
+        let mut row = t.get("node", &c.node)?;
+        if !c.registered(&row) {
+            return Ok(());
+        }
+        row["left"] = json!(t.now);
+        t.put("node", &c.node, &row, None)
+    });
+    if let Err(code) = done {
         eprintln!("node report: {code}");
     }
 }
 
-/// The runtimes of this deployment and the alerts they cause.
-pub(super) fn health(t: &mut Tx) -> Outcome<(Value, Vec<&'static str>)> {
-    let nodes = t.get("meta", "nodes")?;
+/// The nodes of managed releases, the runtimes of this deployment that report, and the alerts they
+/// cause.
+pub(super) fn health(t: &mut Tx) -> Outcome<(Value, Value, Vec<&'static str>)> {
+    let mut managed = json!({});
     let mut rows = vec![];
-    for (name, node) in nodes.as_object().into_iter().flatten() {
-        let silent = node["at"].as_u64().is_none_or(|at| at + SILENT_MS <= t.now);
-        if silent {
-            continue;
+    for (name, node) in t.all("node")? {
+        // One that has not reported for this long is gone, not broken.
+        let silent = node["at_ms"]
+            .as_u64()
+            .is_none_or(|at| at + release::SILENT_MS <= t.now);
+        if !silent && node["left"].is_null() {
+            let fault = &node["fault"];
+            rows.push(
+                json!({"node":name,"at":node["at_ms"],"usable":fault.is_null(),"code":fault["code"],
+                "message":fault["message"],"since":fault["since"]}),
+            );
         }
-        let fault = &node["fault"];
-        rows.push(
-            json!({"node":name,"at":node["at"],"usable":fault.is_null(),"code":fault["code"],
-            "message":fault["message"],"since":fault["since"]}),
-        );
+        if !node["protocol"].is_null() {
+            managed[name] = node;
+        }
     }
     let broken = rows.iter().filter(|row| row["usable"] == false).count();
     let mut alerts = vec![];
@@ -148,5 +233,5 @@ pub(super) fn health(t: &mut Tx) -> Outcome<(Value, Vec<&'static str>)> {
             alerts.push("no_usable_node");
         }
     }
-    Ok((json!(rows), alerts))
+    Ok((managed, json!(rows), alerts))
 }

@@ -44,6 +44,7 @@ SCRIPTS = {
     'migration': ('commit', ['runtime_migration.py'], False),
     'parallel': ('commit', ['runtime_parallel.py'], False),
     'idle': ('commit', ['runtime_idle.py'], False),
+    'registry': ('commit', ['runtime_registry.py'], False),
     'saga-full': ('nightly', ['runtime_saga.py'], False),
     'saga-kit': ('commit', ['runtime_saga_kit.py'], False),
     'saga-tls': ('nightly', ['runtime_saga_tls.py'], False),

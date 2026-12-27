@@ -41,35 +41,19 @@ fn unseen(c: &Cluster) -> Outcome<Option<Value>> {
     })
 }
 
-/// The releases this node has prepared. `None`: it takes every request.
-fn prepared(registry: &Value, node: &str) -> Option<Vec<String>> {
-    let row = &registry["nodes"][node];
-    let packages = row["packages"].as_object();
-    packages
-        .map(|items| items.keys().cloned().collect())
-        .or_else(|| {
-            let items = row["prepared"].as_array()?.iter();
-            Some(
-                items
-                    .filter_map(|i| i.as_str().map(str::to_owned))
-                    .collect(),
-            )
-        })
-}
-
 fn next(c: &Cluster, t: &mut Tx) -> Outcome<(Option<Value>, bool)> {
     let limits = scheduling::policy(t)?;
     if !t.has_slot(limits.concurrency)? {
         return Ok((None, false));
     }
-    let managed = c.cfg["managed_release"] == true;
-    // Promotion and draining have the scope for themselves, so this is the registry in force.
-    let registry = if managed {
-        t.peek("meta", "release")?
+    // Promotion, draining and removal have the scope for themselves, so this standing is in force.
+    let mut standing = if c.cfg["managed_release"] == true {
+        Some(release::Standing::read(t, c)?)
     } else {
-        Value::Null
+        None
     };
-    let (found, missing) = coordination::take(c, t, prepared(&registry, &c.node).as_deref())?;
+    let releases = standing.as_ref().map(|s| s.prepared(&c.node));
+    let (found, missing) = coordination::take(c, t, releases.as_deref())?;
     let Some(mut r) = found else {
         return Ok((None, missing));
     };
@@ -77,7 +61,9 @@ fn next(c: &Cluster, t: &mut Tx) -> Outcome<(Option<Value>, bool)> {
         without_package(c, t, &mut r)?;
         return Ok((None, missing));
     }
-    if managed && !release::eligible(&registry, &c.node, text(&r, "id")?, t.now) {
+    if let Some(standing) = &mut standing
+        && !standing.allows(t, &c.node, &r["release_id"])?
+    {
         return Ok((None, missing));
     }
     if park_disputed(c, t, &mut r)? || !again(c, t, &mut r, limits.retry_limit)? {
@@ -117,6 +103,9 @@ fn begin(c: &Cluster, t: &mut Tx, r: &mut Value) -> Outcome<()> {
         );
     }
     r["node"] = json!(c.node);
+    if c.cfg["managed_release"] == true {
+        r["node_build"] = json!(release::distribution::build()?);
+    }
     r["epoch"] = json!(
         r["epoch"]
             .as_u64()

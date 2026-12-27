@@ -1,6 +1,5 @@
-//! One release registry per trusted project/service deployment. The caller
-//! authorizes admin requests, verifies the ZIP allowlist and serializes changes
-//! together with the corresponding request, under the same database lock.
+//! One release registry per trusted project/service deployment. The functions here decide on one
+//! state. `registry.rs` reads it from its rows and says which lock keeps each decision whole.
 use devdesk_domain::configuration_hash as hash;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -9,13 +8,18 @@ pub(super) mod distribution;
 mod feedback;
 pub(super) mod improvement;
 pub(crate) use feedback::import;
-pub(super) use feedback::{observe, position_page};
+pub(super) use feedback::{ended, settle};
 pub(super) mod migration;
+mod registry;
 mod rollout;
-use rollout::{decision, drain, ready_node, retire};
+pub(super) use registry::{Standing, bind, command, inventory, offered, staged_now};
+use rollout::{decision, drain, remove_node, retire, status};
 
 type Result<T> = std::result::Result<T, String>;
-const HEARTBEAT_TTL_MS: u64 = 20_000;
+/// A node reports this often even if nothing changed. It is the only thing it then writes.
+pub(super) const REPORT_MS: u64 = 10_000;
+/// Without a report for this long a node counts as gone.
+pub(super) const SILENT_MS: u64 = 3 * REPORT_MS;
 
 /// The public keys come from the protected deployment configuration. Never
 /// authorize a key supplied with the candidate or its management request.
@@ -138,115 +142,64 @@ fn stage(s: &mut Value, c: &Value) -> Result<Value> {
     Ok(json!({"release_id":id,"revision":revision(s)}))
 }
 
-pub(super) fn staged(s: &Value) -> Vec<Value> {
-    s["manifests"]
-        .as_object()
-        .into_iter()
-        .flat_map(|all| all.values().cloned())
-        .collect()
-}
-
-/// Only called by the runtime process, after opening and verifying the actual
-/// bundle. An administrative action cannot populate the ready set.
-pub(super) fn report(
-    s: &mut Value,
-    node: &str,
-    protocol: u64,
-    ready: &[String],
-    now_ms: u64,
-) -> Result<()> {
-    if node.is_empty() || node.len() > 256 || protocol == 0 {
-        return Err("invalid_node".into());
-    }
+/// Which of the releases a node of this protocol can run counts for the ready set.
+fn prepared<'a>(s: &Value, protocol: u64, able: impl Iterator<Item = &'a Value>) -> Value {
     let permitted = protocol >= s["minimum_protocol"].as_u64().unwrap_or(1);
-    let prepared = ready
-        .iter()
-        .filter(|id| {
+    let packages = able
+        .filter(|m| {
             permitted
-                && s["manifests"][*id]["protocol"]
+                && m["protocol"]
                     .as_u64()
                     .is_some_and(|target| target == protocol || target == protocol - 1)
         })
-        .collect::<BTreeSet<_>>();
-    let packages = prepared
-        .iter()
-        .map(|id| {
-            (
-                (*id).to_owned(),
-                s["manifests"][*id]["package_digest"].clone(),
-            )
+        .filter_map(|m| {
+            Some((
+                m["release_id"].as_str()?.to_owned(),
+                m["package_digest"].clone(),
+            ))
         })
         .collect::<serde_json::Map<_, _>>();
-    s["nodes"][node] = json!({"protocol":protocol,"supports":[protocol.saturating_sub(1).max(1),protocol],"prepared":prepared,"packages":packages,"at_ms":now_ms});
-    if s["storage_protocol"] == 2 {
-        s["nodes"][node].as_object_mut().unwrap().remove("prepared");
+    let mut node =
+        json!({"protocol":protocol,"supports":[protocol.saturating_sub(1).max(1),protocol]});
+    if s["storage_protocol"] != 2 {
+        node["prepared"] = json!(packages.keys().collect::<Vec<_>>());
     }
-    Ok(())
+    node["packages"] = json!(packages);
+    node
 }
 
-pub(super) fn manage(s: &mut Value, c: &Value, now_ms: u64) -> Result<Value> {
+fn manage(s: &mut Value, c: &Value, now_ms: u64) -> Result<Value> {
     match text(c, "op")? {
-        "evidence" => feedback::page(s, c),
         "stage" => stage(s, c),
         "promote" | "rollback" | "reject" => decision(s, c, now_ms),
         "drain" | "resume" => drain(s, c, now_ms),
+        "remove_node" => remove_node(s, c, now_ms),
         "retire" => retire(s, c),
         "contract_storage" => rollout::contract_storage(s, c, now_ms),
         "raise_minimum" => rollout::raise_minimum(s, c, now_ms),
-        "status" => Ok(rollout::status(s, now_ms)),
         _ => Err("unknown_release_operation".into()),
     }
 }
 
-/// A caller checks original submission ownership and fingerprint before replay.
-/// Use an immutable business key, not a worker ID, as the cohort seed.
-pub(super) fn freeze(s: &mut Value, request_id: &str, routing_key: &str) -> Result<Value> {
-    if let Some(saved) = snapshot(s, request_id) {
-        return Ok(saved);
-    }
-    if routing_key.is_empty() || request_id.is_empty() {
+/// The release for a new request. The key is an immutable business key, not a worker ID.
+fn choose<'a>(s: &'a Value, routing_key: &str) -> Result<&'a str> {
+    if routing_key.is_empty() {
         return Err("missing_release_scope".into());
     }
     let choice = &s["canary"];
     let candidate = choice["release_id"].as_str();
     let bucket =
         u32::from_str_radix(&hash(&(&s["source"], routing_key))[..8], 16).expect("digest") % 100;
-    let selected = candidate
+    candidate
         .filter(|_| u64::from(bucket) < choice["percent"].as_u64().unwrap_or(0))
         .or(s["active"].as_str())
-        .ok_or("no_active_release")?;
-    let mut manifest = s["manifests"]
-        .get(selected)
-        .cloned()
-        .ok_or("missing_release")?;
-    manifest["release_revision"] = json!(revision(s));
-    s["pins"][request_id] = json!({"release_id":selected,"revision":revision(s)});
-    Ok(manifest)
+        .ok_or_else(|| "no_active_release".into())
 }
 
-pub(super) fn snapshot(s: &Value, request_id: &str) -> Option<Value> {
-    let pinned = &s["pins"][request_id];
-    let mut m = s["manifests"].get(pinned["release_id"].as_str()?)?.clone();
-    m["release_revision"] = pinned["revision"].clone();
-    Some(m)
-}
-
-pub(super) fn eligible(s: &Value, node: &str, request_id: &str, now_ms: u64) -> bool {
-    s["pins"][request_id]["release_id"]
-        .as_str()
-        .is_some_and(|id| ready_node(s, node, id, now_ms))
-}
-
-/// Invoked only when outstanding work including child settlements and
-/// compensation has been reconciled. The request archive retains its manifest.
-pub(super) fn finish(s: &mut Value, request_id: &str) -> Result<()> {
-    if request_id.is_empty() {
-        return Err("missing_request".into());
-    }
-    if let Some(pins) = s["pins"].as_object_mut() {
-        pins.remove(request_id);
-    }
-    Ok(())
+/// The manifest as a request keeps it: with the revision at which it was bound.
+fn bound(mut manifest: Value, revision: u64) -> Value {
+    manifest["release_revision"] = json!(revision);
+    manifest
 }
 
 #[cfg(test)]

@@ -7,19 +7,55 @@ import signal
 import subprocess
 import time
 import uuid
+from pathlib import Path
 
 from domain_runtime import ROOT, until
 from runtime_pool import stop
+from runtime_registry import OPEN, managed
 from runtime_scenes import main, scene
+from runtime_semantics import stateful
 
-
-ALL = [1, 2, 3, 4, 5]
+ALL = [1, 2, 3, 4, 5, 6]
 CURRENT = ALL[-1]
 LISTED = ",".join(map(str, ALL))
 VERSIONS = "SELECT string_agg(version::text,',' ORDER BY version) FROM runtime_schema"
 TABLES = "SELECT count(*) FROM pg_class WHERE relname IN ('runtime_layout','runtime_handover')"
+# Version 6 taken back: the registry is one record again, as version 5 kept it.
+BEFORE_6 = """
+UPDATE runtime_record m SET body=m.body||(SELECT jsonb_object_agg(key,value)
+ FROM jsonb_each(jsonb_build_object(
+ 'manifests',(SELECT jsonb_object_agg(key,body->'manifest') FROM runtime_record r
+   WHERE r.scope=m.scope AND r.kind='release' AND r.body?'manifest'),
+ 'published',(SELECT jsonb_object_agg(key,body->'published') FROM runtime_record r
+   WHERE r.scope=m.scope AND r.kind='release' AND r.body?'published'),
+ 'decisions',(SELECT jsonb_object_agg(key,body) FROM runtime_record r
+   WHERE r.scope=m.scope AND r.kind='release_decision'),
+ 'pins',(SELECT jsonb_object_agg(key,jsonb_build_object('release_id',body->'release_id',
+    'revision',body->'release_revision')) FROM runtime_record r WHERE r.scope=m.scope
+   AND r.kind='request' AND r.body->>'status' NOT IN ('completed','failed','cancelled')),
+ 'nodes',(SELECT jsonb_object_agg(key,body-'registration'-'fault'-'left') FROM runtime_record r
+   WHERE r.scope=m.scope AND r.kind='node'),
+ 'evidence_ids',(SELECT jsonb_object_agg(key,(body->>'pos')::int-1) FROM runtime_record r
+   WHERE r.scope=m.scope AND r.kind='release_evidence'),
+ 'evidence',(SELECT jsonb_agg(body-ARRAY['pos','position','position_pos','position_chain']
+    ORDER BY (body->>'pos')::int) FROM runtime_record r
+   WHERE r.scope=m.scope AND r.kind='release_evidence'),
+ 'positions',(SELECT jsonb_object_agg(position,jsonb_build_object('source',position,'evidence',items))
+   FROM (SELECT body->>'position' position,jsonb_agg(body-ARRAY['pos','position','position_pos',
+      'position_chain']||jsonb_build_object('chain',body->'position_chain')
+      ORDER BY (body->>'position_pos')::int) items FROM runtime_record r
+     WHERE r.scope=m.scope AND r.kind='release_evidence' GROUP BY 1) feeds))) WHERE value<>'null')
+ WHERE m.kind='meta' AND m.key='release';
+DELETE FROM runtime_record WHERE kind IN ('release','release_decision','release_evidence',
+ 'release_feed','node');
+DROP INDEX runtime_bound, runtime_evidence, runtime_evidence_position;
+DROP FUNCTION runtime_remove_node, runtime_forget_nodes;
+DELETE FROM runtime_schema WHERE version=6;
+"""
 # What the releases before the version table left behind: their tables without the later ones.
 OLDER = """
+DROP INDEX runtime_bound, runtime_evidence, runtime_evidence_position;
+DROP FUNCTION runtime_remove_node, runtime_forget_nodes;
 DROP VIEW runtime_drift, runtime_recount;
 DROP TABLE runtime_tally;
 DROP FUNCTION runtime_count CASCADE;
@@ -197,6 +233,63 @@ def accounts(args):
         assert pool.settled(pool.submit("steps 2"))["status"] == "completed"
 
 
+def registry(args):
+    """Version 6 takes the registry of a deployment apart that is in the middle of its work.
+    `DEVDESK_SCHEMA5_HOST`: a Host that still writes version 5 instead of an imitation."""
+    with managed(args, change=stateful) as (pool, releases):
+        host, old_host = pool.host, os.environ.get("DEVDESK_SCHEMA5_HOST")
+        pool.host = Path(old_host) if old_host else host
+        pool.start("control")
+        runtime = pool.start("runtime")
+        old = releases.first()
+        for n in range(70):
+            pool.submit(f"plain {n}")
+        until(lambda: pool.sql(OPEN) == "0", 120)
+        waiting = pool.submit("ask card", interaction_mode="interactive")
+        question = pool.wait(waiting, "waiting_interaction")["interaction"]
+        new = releases.stage("revision")
+        releases.ready(new)
+        releases.promote(new)
+        stop(runtime)
+        queued = pool.submit("plain queued")
+        first = releases.manage("evidence")
+        before = releases.manage("status")
+        halted(pool)
+        if not old_host:
+            pool.sql(BEFORE_6)
+        assert "pins" in pool.sql("SELECT body FROM runtime_record WHERE key='release'")
+        report = pool.migrate(host=host)
+        assert (report["from"], report["steps"]) == (5, [6]), report
+        pool.host = host
+        pool.start("control")
+        pool.start("runtime")
+        assert pool.settled(queued)["release_id"] == new
+        answer = dict(interaction_id=question["interaction_id"], answer={}, action="confirm")
+        pool.rpc(
+            "respond",
+            "reviewer",
+            request_id=waiting,
+            command_id=uuid.uuid4().hex,
+            revision=question["revision"],
+            **answer,
+        )
+        assert pool.settled(waiting)["release_id"] == old
+        after = releases.manage("status")
+        for name in ("revision", "active", "decisions", "manifests", "source"):
+            assert after[name] == before[name], name
+        # The feeds go on where they were. No reader has to start again.
+        assert releases.manage("evidence") == first
+        assert len(first["items"]) == 64
+        rest = releases.manage(
+            "evidence",
+            after=64,
+            source=first["source"],
+            previous=first["items"][-1]["chain"],
+        )
+        assert rest["next_cursor"] == after["evidence_cursor"] == 72
+        assert len({i["id"] for i in first["items"] + rest["items"]}) == 72
+
+
 def newer(args):
     """A program does not touch the tables of a later release, and says which one it needs."""
     with scene(args) as pool:
@@ -222,5 +315,6 @@ if __name__ == "__main__":
             "broken": broken,
             "accounts": accounts,
             "newer": newer,
+            "registry": registry,
         },
     )

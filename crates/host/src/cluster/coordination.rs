@@ -334,8 +334,6 @@ pub(super) fn progress(c: &Cluster, t: &mut Tx) -> Outcome<Value> {
     health["admission"] = t.get("meta", "admission")?;
     health["digest"] = c.cfg["digest"].clone();
     health["generation"] = c.cfg["generation"].clone();
-    let registry = t.get("meta", "release")?;
-    health["target"] = registry["active"].clone();
-    health["nodes"] = registry["nodes"].clone();
+    health["target"] = t.peek("meta", "release")?["active"].clone();
     Ok(health)
 }

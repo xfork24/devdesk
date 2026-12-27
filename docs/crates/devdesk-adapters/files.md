@@ -180,6 +180,7 @@
 | [src/storage/service_cluster/ledger.rs](../../../crates/adapters/src/storage/service_cluster/ledger.rs) | Conversion between the core's logical ledger and the selected logical rows. Unmodelled commands always retain the aggregate conflict boundary. |
 | [src/storage/service_cluster/link.rs](../../../crates/adapters/src/storage/service_cluster/link.rs) | One connection with the statements it has prepared, so that a query costs one round trip. |
 | [src/storage/service_cluster/locks.rs](../../../crates/adapters/src/storage/service_cluster/locks.rs) | Which records a transaction locks, and in which order. |
+| [src/storage/service_cluster/registry.rs](../../../crates/adapters/src/storage/service_cluster/registry.rs) | What only the release registry and the nodes ask of the store. |
 | [src/storage/service_cluster/versions.rs](../../../crates/adapters/src/storage/service_cluster/versions.rs) | The versions of the runtime schema. `migrate` is the only code that changes it: it runs as the schema owner, one transaction per version, so an interrupted run goes on where it stopped. Every other process only checks that it knows the version it finds. |
 | [src/storage/service_cluster.rs](../../../crates/adapters/src/storage/service_cluster.rs) | Short per-conflict-domain transactions. Handlers and object I/O run outside these locks. |
 | [src/storage/sql_rows.rs](../../../crates/adapters/src/storage/sql_rows.rs) | `columns`、`load_table`、`load_table_filtered` |

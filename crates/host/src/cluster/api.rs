@@ -112,9 +112,8 @@ async fn discover(State(members): State<Directory>, h: HeaderMap) -> Response {
             if !matches!(actor["role"].as_str(),Some("admin"|"requester")){continue}
             let entry=c.viewed(actor,|t|{
                 let cfg=&c.cfg;
-                let state=t.get("meta","release")?;
-                let release=&state["active"];
-                let digest=release.as_str().map(|id|&state["manifests"][id]["package_digest"]).unwrap_or(&cfg["digest"]);
+                let (release,offered)=release::offered(t)?;
+                let digest=if release.is_string(){&offered}else{&cfg["digest"]};
                 Ok(json!({"tenant":cfg["tenant"],"project_id":cfg["project_id"],"service":cfg["service"],"version":cfg["version"],
                    "base":prefix,"digest":digest,"release_id":release,"paused":cfg["paused"]==true || t.get("meta","admission")?["paused"]==true}))
             });
@@ -232,44 +231,8 @@ async fn handle(
     )
 }
 async fn manage(State(c): State<Arc<Cluster>>, h: HeaderMap, Json(cmd): Json<Value>) -> Response {
-    respond(tokio::task::spawn_blocking(move||{
-        let a=auth(&c,&h)?;
-        checked(c.cfg["managed_release"]==true && c.cfg["recovery_only"]!=true,"denied")?;
-        if a["role"]=="evidence_reader" {
-            return c.viewed(a,|t|release::position_page(&t.get("meta","release")?, &cmd, a, &c.cfg));
-        }
-        checked(a["role"]=="admin","denied")?;
-        c.viewed(a,|_|Ok(()))?;
-        if cmd["op"]=="distribute"{return release::distribution::publish(&c,a,&cmd)}
-        if cmd["op"]=="stage"{
-            release::distribution::ensure(&c,text(&cmd["manifest"],"package_digest")?)?;
-            checked(c.matches_manifest(&cmd["manifest"]),"release_scope_mismatch")?}
-        let cmd=release::distribution::prepare(&c,a,&cmd)?;
-        c.authorized(a,|t|{
-            let mut state=t.get("meta","release")?;
-            if matches!(cmd["op"].as_str(), Some("promote"|"rollback"|"migrate")) {
-                let candidate=&state["manifests"][text(&cmd,"release_id")?];
-                if let Some(digest)=candidate["package_digest"].as_str(){
-                    let b=c.bundle(digest).ok_or("missing_package")?;
-                    admission::validate(&c.cfg,&b,t.now)?;
-                }
-            }
-            release::distribution::legacy_bindings(&c,&mut state,&cmd)?;
-            let result=if cmd["op"]=="authorize_improvement" {
-                release::improvement::authorize(&c,a,&mut state,&cmd,t.now)?
-            }else if cmd["op"]=="migrate" {
-                release::migration::apply(&c,t,&mut state,&cmd)?
-            } else {
-                release::improvement::check(&c,&state,&cmd)?;
-                release::manage(&mut state,&cmd,t.now)?
-            };
-            if cmd["op"]!="status" && cmd["op"]!="evidence"{
-                t.put("meta","release",&state,None)?;
-                t.put("release_audit",&id(),&json!({"at":t.now,"principal":a["principal"],"command":cmd,"receipt":result}),None)?;
-            }
-            Ok(result)
-        })
-    }).await.unwrap_or_else(|_|Err("release_error".into())))
+    let done = tokio::task::spawn_blocking(move || release::command(&c, auth(&c, &h)?, &cmd));
+    respond(done.await.unwrap_or_else(|_| Err("release_error".into())))
 }
 async fn transaction_schema(State(c): State<Arc<Cluster>>, h: HeaderMap) -> Response {
     respond(

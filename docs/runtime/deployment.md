@@ -78,6 +78,7 @@ Runtime 主配置的 `parallel_requests` 是一个进程同时执行的请求数
 | `queue_limit`、`concurrency`、`retry_limit` | 调度策略，默认 1000、64、8。[首次启动后固定](#首次启动后固定的配置) |
 | `listen` | 监听的 IP 地址，默认 `127.0.0.1`。不接受主机名。无效或不属于本机时拒绝启动，见[对外提供服务](#对外提供服务) |
 | `web_root` | Web Core 构建目录的绝对路径。设置后可打开管理页 `/cluster.html` |
+| `node_expiry_ms` | 受管发布中，Runtime 失联多久后视为已移除。缺省不自动移除，见[失联节点](releases.md#失联节点) |
 | `webhook` | 整个部署的单一回调目标，字段为 `url` 和 `secret` |
 | `control_policy` | 首次启动时登记敏感配置的摘要，此后配置不一致的 Control 拒绝启动。目标路由只计入身份，续发证书不算变化。更换摘要要走换代交接 |
 | `paused` | 部署时就停止受理，之后不能改。日常暂停和恢复用[运维工具](operations.md#运维工具) |

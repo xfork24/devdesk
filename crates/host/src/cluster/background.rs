@@ -60,6 +60,16 @@ pub(super) fn start(c: Arc<Cluster>) -> Outcome<()> {
         );
     });
     if c.cfg["managed_release"] == true {
+        let evidence = c.clone();
+        thread::spawn(move || {
+            serve(
+                &evidence,
+                "evidence",
+                &["release_evidence", "release_use"],
+                Duration::from_millis(300),
+                || release::settle(&evidence),
+            );
+        });
         thread::spawn(move || {
             loop {
                 if let Err(e) = c.warm() {

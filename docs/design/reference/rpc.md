@@ -384,7 +384,9 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 |---|---|
 | `distribute`、`stage` | 上传签名 ZIP，登记候选清单 |
 | `promote`、`rollback`、`reject` | 切换、回退或拒绝版本，需要 `release_id`、`approval`、`expected_revision`，`promote` 可带 `percent`（1 到 100） |
-| `drain`、`resume`、`retire` | 节点停止领取、恢复领取、移除登记 |
+| `drain`、`resume` | 节点停止领取、恢复领取 |
+| `remove_node` | 移除已失联的节点登记，字段为 `node` 和 `expected_revision`。节点仍在报告时返回 `node_alive` |
+| `retire` | 停用一个不再被引用的版本 |
 | `migrate` | 在交互等待点迁移单个请求的协议版本 |
 | `raise_minimum`、`contract_storage` | 提高协议下限，收缩旧存储字段 |
 | `authorize_improvement` | 批准一个改进候选 |

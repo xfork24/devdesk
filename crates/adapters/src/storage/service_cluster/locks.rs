@@ -20,15 +20,15 @@
 //! | 30 | `request` | claim (skips what is held), step, renewal, answer, adapter, archive, delegation |
 //! | 40 | the ledger. Layout 1: all of it. Layout 2: shared, then the family and the keys that the command names | steps, answers, commands with transactions, and the adapter: permit, answer, and an attempt that never left |
 //! | 50 | business identities (`occupy`, `business_attempt`) | the same |
-//! | 60 | `entity`, `saga_lane`, `agent_budget`, OCR quota, node list | steps, adapter, node report |
+//! | 60 | `entity`, `saga_lane`, `agent_budget`, OCR quota, `node` | steps, adapter, node report |
 //! | 70 | `object` | reservation and publication of a file |
 //! | 80 | the groups with a declared limit | claim, acceptance, reservations |
-//! | 90 | the release registry | acceptance and end of managed requests, node report |
 //! | 100 | the event cursor, from the last statement to the commit | everybody who writes an event |
 //! | 110 | the counters of the scope, by a trigger during the commit | who reserves or releases a file, or takes over a lost lease |
 //!
-//! A record without a rank is either constant, written alone, or belongs to a request and is read
-//! only by those who hold that request. A transaction never holds two requests: it only looks at
+//! A record without a rank is either constant, written alone (the release registry), written only by
+//! whoever has the turn for it (the feeds of evidence), or belongs to a request and is read only by
+//! those who hold that request. A transaction never holds two requests: it only looks at
 //! the second one with `peek`. A child in another scope of the same database is locked after its
 //! parent, and a child has no children there. Of one rank a transaction takes one record. Only the
 //! collector takes several objects, and there is one collector at a time.
@@ -52,9 +52,8 @@ fn rank(kind: &str, key: &str) -> Option<u8> {
         ("request", _) => 30,
         ("meta", "transactions") => 40,
         ("business_attempt", _) => 50,
-        ("entity" | "saga_lane" | "agent_budget", _) | ("meta", "ocr.quota" | "nodes") => 60,
+        ("entity" | "saga_lane" | "agent_budget" | "node", _) | ("meta", "ocr.quota") => 60,
         ("object", _) => 70,
-        ("meta", "release") => 90,
         _ => return None,
     })
 }
