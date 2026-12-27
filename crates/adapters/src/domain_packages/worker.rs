@@ -766,6 +766,37 @@ pub fn pool_stats() -> Value {
     GLOBAL_POOL.stats()
 }
 
+/// Whether this node can run a handler now. Without `start` only the daemon and the pinned image
+/// are asked for; with it a worker really starts, which also proves its mounts and limits.
+pub fn check_node(start: bool) -> Result<()> {
+    const LIMIT: Duration = Duration::from_secs(5);
+    crate::docker::daemon_info("{{.ServerVersion}}", LIMIT)?;
+    let args = ["image", "inspect", "--format", "{{.Id}}", IMAGE_REFERENCE].map(str::to_owned);
+    let image = crate::process::capture_split("docker", &args, LIMIT)?;
+    if image.code != 0 {
+        return Err(err(
+            "worker_image_missing",
+            format!("缺少领域处理器镜像，请在本节点执行 docker pull {IMAGE_REFERENCE}"),
+        ));
+    }
+    if !start {
+        return Ok(());
+    }
+    let entry = b"export const handlers = {};";
+    let mut worker = PooledWorker::spawn(WorkerBackend::Docker, "node-check", entry)?;
+    let id = Uuid::new_v4().to_string();
+    let request = json!({"jsonrpc":"2.0","id":id,"method":"describe","params":{}});
+    let reply = worker
+        .call(
+            request.to_string().as_bytes(),
+            DESCRIBE_TIMEOUT,
+            WorkerBackend::Docker,
+        )
+        .and_then(|reply| answer(reply, &id, None))
+        .map_err(handshake_error)?;
+    require(reply["api"] == API, "领域 worker 握手版本不符")
+}
+
 /// A file of the package or of the kernel, readable in the sandbox only.
 fn mounted(body: &[u8]) -> Result<tempfile::NamedTempFile> {
     let mut file = tempfile::NamedTempFile::new().map_err(storage)?;

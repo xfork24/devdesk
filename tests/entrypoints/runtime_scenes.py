@@ -10,8 +10,11 @@ import hashlib
 import json
 import os
 import runpy
+import socket
+import socketserver
 import subprocess
 import tempfile
+import threading
 import uuid
 from pathlib import Path
 
@@ -142,6 +145,61 @@ class Scene(Pool):
             return r["status"] in ("completed", "failed", "cancelled", "blocked") and r
 
         return until(poll, seconds)
+
+
+class DockerDoor:
+    """A Docker endpoint for one Runtime that a test can take away and give back."""
+
+    def __init__(self):
+        named = "docker context inspect --format {{.Endpoints.docker.Host}}".split()
+        host = os.environ.get("DOCKER_HOST") or subprocess.check_output(
+            named, text=True
+        )
+        self.path = host.strip().removeprefix("unix://")
+        self.port = port()
+        self.server = None
+        self.pairs = []
+
+    def open(self):
+        door = self
+
+        class Pass(socketserver.BaseRequestHandler):
+            def handle(self):
+                with socket.socket(socket.AF_UNIX) as daemon:
+                    daemon.connect(door.path)
+                    door.pairs.append((self.request, daemon))
+                    back = threading.Thread(target=copy, args=(daemon, self.request))
+                    back.start()
+                    copy(self.request, daemon)
+                    back.join()
+
+        class Server(socketserver.ThreadingTCPServer):
+            daemon_threads = True
+            allow_reuse_address = True
+
+        self.server = Server(("127.0.0.1", self.port), Pass)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+        for pair in self.pairs:
+            for end in pair:
+                with contextlib.suppress(OSError):
+                    end.shutdown(socket.SHUT_RDWR)
+        self.pairs.clear()
+
+    @contextlib.contextmanager
+    def used(self):
+        """Processes started inside reach Docker through this door only."""
+        before = os.environ.get("DOCKER_HOST")
+        os.environ["DOCKER_HOST"] = f"tcp://127.0.0.1:{self.port}"
+        try:
+            yield
+        finally:
+            del os.environ["DOCKER_HOST"]
+            if before:
+                os.environ["DOCKER_HOST"] = before
 
 
 def copy(source, target):

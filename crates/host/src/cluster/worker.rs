@@ -259,6 +259,9 @@ fn step(c: &Cluster, lease: &Lease, bundle: &ServiceBundle, r: &mut Value) -> Ou
     let interrupted = |error| {
         lease::leaving() && kernel::failure::class(error) == kernel::failure::Class::Interrupted
     };
+    if let Err(error) = &made {
+        node::suspect(error);
+    }
     if let Err(error) = &made
         && (unanswered(&error.code) || interrupted(error))
     {

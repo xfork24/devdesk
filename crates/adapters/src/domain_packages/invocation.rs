@@ -552,6 +552,13 @@ impl ServiceBundle {
     pub fn contract(&self) -> &Value {
         &self.contract
     }
+    /// Whether its handlers need a container. WebAssembly runs inside the Host.
+    pub fn contained(&self) -> bool {
+        let runtime = &self.package.manifest.runtime;
+        runtime
+            .as_ref()
+            .is_some_and(|r| !r.entry.ends_with(".wasm"))
+    }
     pub fn advance(&self, request: &Value) -> Result<Value> {
         if request["digest"] != self.package.digest || request["contract"] != self.contract {
             return Err(invalid("请求与冻结服务不符"));

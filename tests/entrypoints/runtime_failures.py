@@ -3,7 +3,8 @@
 import time
 
 from domain_runtime import until
-from runtime_scenes import main, scene
+from runtime_pool import stop
+from runtime_scenes import DockerDoor, main, scene
 
 
 def refusals(args):
@@ -47,6 +48,53 @@ def timeout(args):
         assert not pool.row(rid).get("lease_losses_total")
 
 
+def docker(args):
+    """AK-04, AH-05: requests of a node without Docker wait, or go to a healthy one."""
+    door = DockerDoor()
+    with scene(args) as pool:
+        pool.start("control")
+        with door.used():
+            pool.start("runtime")
+        asked = [pool.submit(f"plain {n}") for n in range(5)]
+
+        def alarmed():
+            health = pool.rpc("health", "admin")
+            return "node_unusable" in health["alerts"] and health
+
+        health = until(alarmed)
+        (broken,) = health["runtimes"]
+        assert broken["code"] == "docker_daemon_unavailable" and broken["message"], broken
+        assert "no_usable_node" in health["alerts"], health["alerts"]
+        time.sleep(3)
+        # Nothing was claimed, so nothing had to be given back or counted.
+        for rid in asked:
+            row = pool.row(rid)
+            assert (row["status"], row["epoch"]) == ("queued", 0), row
+        good = pool.start("runtime")
+        asked.append(pool.submit("plain later"))
+        for rid in asked:
+            assert pool.settled(rid, 90)["status"] == "completed"
+            assert pool.row(rid)["node"] != broken["node"], pool.row(rid)
+        health = pool.rpc("health", "admin")
+        assert "node_unusable" in health["alerts"], health
+        assert "no_usable_node" not in health["alerts"], health
+        # The same node returns by itself, loses Docker in the middle of a step, and returns.
+        stop(good)
+        door.open()
+        rid = pool.submit("slow 6000")
+        until(lambda: pool.row(rid)["status"] == "running", 40)
+        time.sleep(2)
+        door.close()
+        held = until(lambda: pool.rpc("get", request_id=rid).get("last_step_error"), 40)
+        assert held["code"] == "docker_daemon_unavailable", held
+        assert held["retryable"] and "Docker" in held["message"], held
+        door.open()
+        assert pool.settled(rid, 90)["status"] == "completed"
+        assert pool.row(rid)["node"] == broken["node"]
+        assert not pool.row(rid).get("lease_losses_total")
+        until(lambda: not {"node_unusable"} & set(pool.rpc("health", "admin")["alerts"]))
+
+
 def capacity(args):
     """AK-03: waiting for a place in OCR has no last attempt."""
     with scene(args) as pool:
@@ -82,6 +130,7 @@ def capacity(args):
 CASES = {
     "refusals": refusals,
     "timeout": timeout,
+    "docker": docker,
     "capacity": capacity,
 }
 

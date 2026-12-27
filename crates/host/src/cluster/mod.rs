@@ -18,6 +18,7 @@ mod bridge;
 mod lease;
 mod material;
 mod nested;
+mod node;
 mod object_generation;
 mod release;
 mod rollback;
@@ -260,6 +261,14 @@ impl Cluster {
             .cloned()
             .or_else(|| self.dynamic.read().ok()?.get(digest).cloned())
     }
+    /// Whether a package of this deployment runs its handlers in containers.
+    fn contained(&self) -> bool {
+        let dynamic = self.dynamic.read().unwrap_or_else(|p| p.into_inner());
+        self.bundles
+            .values()
+            .chain(dynamic.values())
+            .any(|bundle| bundle.contained())
+    }
     fn warm(&self) -> Outcome<()> {
         let staged = self
             .db
@@ -289,7 +298,9 @@ impl Cluster {
             let ids = release::staged(&registry)
                 .iter()
                 .filter(|m| {
-                    self.matches_manifest(m) && release::improvement::supported(&self.cfg, m, build)
+                    node::usable(self)
+                        && self.matches_manifest(m)
+                        && release::improvement::supported(&self.cfg, m, build)
                 })
                 .filter_map(|m| m["release_id"].as_str().map(str::to_owned))
                 .collect::<Vec<_>>();

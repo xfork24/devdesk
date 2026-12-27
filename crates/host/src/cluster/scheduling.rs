@@ -64,6 +64,9 @@ fn take(pool: &mut Pool) -> Option<(Service, Value, Instant)> {
             for _ in 0..project.len() {
                 project.rotate_left(1);
                 let service = project.back()?;
+                if !node::usable(service) {
+                    continue;
+                }
                 let asked = Instant::now();
                 match worker::claim(service) {
                     Ok(Some(r)) => return Some((service.clone(), r, asked)),
@@ -96,6 +99,8 @@ pub(super) fn run(first: Service) -> Outcome<()> {
             all.push(Arc::new(c));
         }
     }
+    node::watch(&all);
+    let members = all.clone();
     let mut grouped = BTreeMap::<String, BTreeMap<String, Project>>::new();
     let mut seen = std::collections::BTreeSet::new();
     for c in all {
@@ -143,10 +148,12 @@ pub(super) fn run(first: Service) -> Outcome<()> {
             if let Err(e) = worker::execute(&c, r, asked) {
                 eprintln!("request interrupted: {e}")
             }
+            node::recheck();
         } else {
             thread::sleep(Duration::from_millis(150))
         }
     }
+    members.iter().for_each(|c| node::left(c));
     Ok(())
 }
 
@@ -278,7 +285,10 @@ pub(super) fn health(t: &mut Tx, node: &str) -> Outcome<Value> {
     if counters["oldest_archive_ms"].as_i64().unwrap_or_default() >= 30000 {
         alerts.push("archive_lag");
     }
+    let (runtimes, faults) = node::health(t)?;
+    alerts.extend(faults);
     Ok(
-        json!({"node":node,"at":t.now,"limits":policy,"active":active,"counters":counters,"alerts":alerts}),
+        json!({"node":node,"at":t.now,"limits":policy,"active":active,"counters":counters,"alerts":alerts,
+            "runtimes":runtimes}),
     )
 }
