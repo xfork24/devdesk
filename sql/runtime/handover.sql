@@ -65,14 +65,9 @@ BEGIN
    IF h.successor=h.prior OR length(h.successor)<16
       OR EXISTS(SELECT 1 FROM runtime_record WHERE scope=s AND kind='retired_generation' AND key=h.successor)
       OR a.cursor IS DISTINCT FROM (x->>'cursor')::bigint
-      OR a.cursor<>(SELECT count(*) FROM runtime_events WHERE scope=s)
-      OR a.cursor<>(SELECT coalesce(max(cursor),0) FROM runtime_events WHERE scope=s)
       OR NOT EXISTS(SELECT 1 FROM recovery_proof WHERE runtime_witness=x->>'digest')
-      OR EXISTS(SELECT 1 FROM runtime_record r WHERE r.scope=s AND r.kind='submission'
-         AND NOT EXISTS(SELECT 1 FROM runtime_record q WHERE q.scope=s AND q.kind='request' AND q.key=r.body#>>'{receipt,request_id}'))
-      OR EXISTS(SELECT 1 FROM (SELECT request_id,max(revision) rev,count(*) n FROM runtime_events WHERE scope=s GROUP BY request_id) e
-         LEFT JOIN runtime_record r ON r.scope=s AND r.kind='request' AND r.key=e.request_id
-         WHERE r.key IS NULL OR e.n<>e.rev OR (r.body->>'revision')::bigint IS DISTINCT FROM e.rev)
+      -- Every event is here or was removed under a signed statement, and every request is complete.
+      OR NOT runtime_continuous(s)
    THEN RAISE EXCEPTION 'incomplete recovery'; END IF;
    IF x->>'mode'='replica' AND (pg_last_wal_replay_lsn() IS NULL OR pg_last_wal_replay_lsn()<(x->>'confirmed_lsn')::pg_lsn)
    THEN RAISE EXCEPTION 'replica behind'; END IF;

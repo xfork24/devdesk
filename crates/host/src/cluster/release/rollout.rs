@@ -16,7 +16,8 @@ pub(super) fn ready_node(s: &Value, node: &str, id: &str, now: u64) -> bool {
         && n["at_ms"]
             .as_u64()
             .and_then(|at| now.checked_sub(at))
-            .is_some_and(|age| age < HEARTBEAT_TTL_MS)
+            .is_some_and(|age| age < SILENT_MS)
+        && n["left"].is_null()
         && if n["packages"].is_object() {
             n["packages"][id] == *package
         } else {
@@ -27,12 +28,10 @@ pub(super) fn ready_node(s: &Value, node: &str, id: &str, now: u64) -> bool {
         }
 }
 
+/// The releases that open requests are bound to.
 fn pinned(s: &Value) -> BTreeSet<&str> {
-    let mut ids = BTreeSet::new();
-    if let Some(pins) = s["pins"].as_object() {
-        ids.extend(pins.values().filter_map(|p| p["release_id"].as_str()));
-    }
-    ids
+    let bound = s["bound"].as_array().into_iter().flatten();
+    bound.filter_map(Value::as_str).collect()
 }
 
 fn needed(s: &Value) -> BTreeSet<&str> {
@@ -68,10 +67,12 @@ pub(super) fn coverage<'a>(
 
 pub(super) fn status(s: &Value, now: u64) -> Value {
     let mut ready = json!({});
-    for manifest in staged(s) {
-        if let Some(id) = manifest["release_id"].as_str() {
-            ready[id] = json!(nodes(s, id, now))
-        }
+    for id in s["manifests"]
+        .as_object()
+        .into_iter()
+        .flat_map(|m| m.keys())
+    {
+        ready[id] = json!(nodes(s, id, now));
     }
     json!({"revision":revision(s),"source":s["source"], "active":s["active"],"canary":s["canary"],
         "available":coverage(s,needed(s),None,now).is_ok() && s["active"].is_string(),
@@ -79,7 +80,7 @@ pub(super) fn status(s: &Value, now: u64) -> Value {
         "storage_protocol":s["storage_protocol"].as_u64().unwrap_or(1),
         "nodes":s["nodes"],"draining":s["draining"],"ready":ready,"needed":needed(s),
         "decisions":s["decisions"],"manifests":s["manifests"],"improvements":s["improvements"],
-        "evidence_cursor":s["evidence"].as_array().map_or(0,Vec::len)})
+        "evidence_cursor":s["evidence_cursor"]})
 }
 
 pub(super) fn decision(s: &mut Value, c: &Value, now: u64) -> Result<Value> {
@@ -232,8 +233,47 @@ fn remove_manifest(s: &mut Value, id: &str) -> Result<()> {
     Ok(())
 }
 
-/// A stale heartbeat does not count as a deliberate removal. Require an
-/// administrator to drain a dead node before raising the admission floor.
+/// Takes a node off the list that no longer reports. It decides nothing about the requests the node
+/// worked on: their leases do. Should the process come back, it has to register again.
+pub(super) fn remove_node(s: &mut Value, c: &Value, now: u64) -> Result<Value> {
+    check_revision(s, c)?;
+    let node = text(c, "node")?;
+    let row = s["nodes"].get(node).ok_or("unknown_node")?;
+    let last = row["at_ms"].as_u64().unwrap_or(0);
+    if row["left"].is_null() && now.saturating_sub(last) < SILENT_MS {
+        return Err("node_alive".into());
+    }
+    let receipt = json!({"node":node,"removed":true,"protocol":row["protocol"],
+        "last_report_ms":last,"at_ms":now,"revision":revision(s)});
+    forget(s, node);
+    Ok(receipt)
+}
+
+fn forget(s: &mut Value, node: &str) {
+    for part in ["nodes", "draining"] {
+        if let Some(map) = s[part].as_object_mut() {
+            map.remove(node);
+        }
+    }
+}
+
+/// The nodes whose last report is not later than `before`. The state no longer has them.
+pub(super) fn expire(s: &mut Value, before: u64) -> Vec<String> {
+    let gone: Vec<_> = (s["nodes"].as_object().into_iter().flatten())
+        .filter(|(_, n)| n["at_ms"].as_u64().is_none_or(|at| at <= before))
+        .map(|(name, _)| name.clone())
+        .collect();
+    gone.iter().for_each(|node| forget(s, node));
+    gone
+}
+
+/// Whether a change of the floor has to wait for this node.
+fn awaited(s: &Value, name: &str, node: &Value) -> bool {
+    s["draining"][name] != true && node["left"].is_null()
+}
+
+/// A node that only fell silent does not count as gone. An administrator drains or removes it, or
+/// the deployment says when it expires.
 pub(super) fn raise_minimum(s: &mut Value, c: &Value, now: u64) -> Result<Value> {
     let approval = text(c, "approval")?;
     let key = hash(&(approval, &s["source"]));
@@ -257,7 +297,7 @@ pub(super) fn raise_minimum(s: &mut Value, c: &Value, now: u64) -> Result<Value>
     }
     coverage(s, needed(s), None, now)?;
     for (node, record) in s["nodes"].as_object().ok_or("missing_nodes")? {
-        if s["draining"][node] != true
+        if awaited(s, node, record)
             && (record["protocol"].as_u64().is_none_or(|p| p < target)
                 || !ready_node(s, node, active, now)
                 || (s["manifests"][active]["verified"].is_object()
@@ -298,7 +338,7 @@ pub(super) fn contract_storage(s: &mut Value, c: &Value, now: u64) -> Result<Val
     let active = text(s, "active")?;
     coverage(s, needed(s), None, now)?;
     for (node, record) in s["nodes"].as_object().ok_or("missing_nodes")? {
-        if s["draining"][node] != true
+        if awaited(s, node, record)
             && (!ready_node(s, node, active, now)
                 || !digest(&record["build_digest"])
                 || !record["packages"].is_object())

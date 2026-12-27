@@ -24,7 +24,6 @@ pub(in crate::cluster) fn apply(
     checked(
         row["id"] == request
             && row["release_id"] == source
-            && state["pins"][request]["release_id"] == source
             && row["revision"].is_u64()
             && row["revision"] == cmd["request_revision"],
         "request_revision_changed",
@@ -62,8 +61,7 @@ pub(in crate::cluster) fn apply(
     rollout::coverage(state, [source, target], None, t.now)?;
     let next = revision(state).checked_add(1).ok_or("revision_exhausted")?;
     state["revision"] = json!(next);
-    state["pins"][request] = json!({"release_id":target,"revision":next});
-    row["manifest"] = snapshot(state, request).ok_or("missing_release")?;
+    row["manifest"] = bound(state["manifests"][target].clone(), next);
     devdesk_core::service_runtime::decision::repin(&mut row, target, &fingerprint)
         .map_err(|e| e.code)?;
     row["release_revision"] = json!(next);

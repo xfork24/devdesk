@@ -1,11 +1,20 @@
-//! The requests one Runtime executes at the same time. One thread claims for all of them, so the
-//! rotation between tenants, projects and services stays fair. Each request then has its own
-//! thread, lease and handler: what ends one of them does not touch the others.
+//! The requests one Runtime executes at the same time. One rotation asks for all of them, so that
+//! tenants, projects and services take turns. A service that is slow to answer, or whose database
+//! is away, is asked beside it. Each request then has its own thread, lease and handler: what ends
+//! one of them does not touch the others.
 use super::*;
 use devdesk_adapters::service_cluster::{Rest, SCAN, Watch};
 use std::{
+    cell::{Cell, RefCell},
     collections::{BTreeSet, VecDeque},
-    sync::{MutexGuard, mpsc},
+    sync::{
+        Mutex, MutexGuard,
+        atomic::{
+            AtomicBool,
+            Ordering::{Acquire, Release},
+        },
+        mpsc,
+    },
     thread,
     time::Instant,
 };
@@ -13,229 +22,355 @@ use std::{
 /// Until the next look when a due request could not be claimed here.
 const BUSY: Duration = Duration::from_millis(150);
 
-type Service = Arc<Cluster>;
-type Project = VecDeque<Member>;
+/// How long the rotation waits for the answer of one service before it asks the next one.
+const PATIENCE: Duration = Duration::from_millis(100);
+
+type Project = VecDeque<Arc<Member>>;
 type Tenant = VecDeque<Project>;
 type Pool = VecDeque<Tenant>;
 
-type Claimed = (Service, Value, Instant);
+/// How many more requests this process may execute.
+struct Places(Mutex<usize>);
+/// One of them. Whoever drops it wakes the rotation.
+pub(super) struct Place(Arc<Places>);
+impl Places {
+    fn count(&self) -> MutexGuard<'_, usize> {
+        self.0.lock().unwrap_or_else(|p| p.into_inner())
+    }
+}
+impl Drop for Place {
+    fn drop(&mut self) {
+        *self.0.count() += 1;
+        background::wake();
+    }
+}
+/// The place a claim takes when it has found a request, not before: a service that is slow to
+/// answer keeps nobody else from working.
+pub(super) struct Seat {
+    places: Arc<Places>,
+    taken: RefCell<Option<Place>>,
+}
+impl Seat {
+    pub(super) fn take(&self) -> bool {
+        let mut taken = self.taken.borrow_mut();
+        if taken.is_none() {
+            let mut free = self.places.count();
+            if *free > 0 {
+                *free -= 1;
+                *taken = Some(Place(self.places.clone()));
+            }
+        }
+        taken.is_some()
+    }
+}
+#[cfg(test)]
+impl Seat {
+    pub(super) fn free() -> Self {
+        Self {
+            places: Arc::new(Places(Mutex::new(1))),
+            taken: RefCell::default(),
+        }
+    }
+}
+
+struct Claimed {
+    service: Arc<Cluster>,
+    request: Value,
+    asked: Instant,
+    place: Place,
+}
 
 /// One service of the pool, and what this process knows about its queue.
 struct Member {
-    service: Service,
-    watch: Watch,
+    slot: Arc<members::Slot>,
+    queue: Mutex<Queue>,
+    /// A claim is under way.
+    asking: AtomicBool,
+    /// The last claim took longer than the rotation waits. The next one is not waited for.
+    slow: AtomicBool,
+}
+#[derive(Default)]
+struct Queue {
+    watch: Option<Watch>,
     /// When this node last said that it waits for requests it has worked on before.
     waits: Option<Instant>,
 }
 impl Member {
-    fn new(service: Service) -> Self {
-        Self {
-            watch: service.db.watch(&["request"]),
-            service,
-            waits: None,
-        }
+    fn new(slot: Arc<members::Slot>) -> Arc<Self> {
+        Arc::new(Self {
+            slot,
+            queue: Mutex::default(),
+            asking: AtomicBool::new(false),
+            slow: AtomicBool::new(false),
+        })
     }
-    /// A request, or when to look again.
-    fn claim(&mut self) -> Result<Claimed, Instant> {
-        let c = &self.service;
-        if !node::usable(c) || c.crowded() {
+    fn queue(&self) -> MutexGuard<'_, Queue> {
+        self.queue.lock().unwrap_or_else(|p| p.into_inner())
+    }
+    /// The service, if it is worth asking now. Otherwise when to look again. Asks nobody.
+    fn due(&self) -> Result<Arc<Cluster>, Instant> {
+        let later = Instant::now() + SCAN;
+        if self.asking.load(Acquire) {
+            return Err(later);
+        }
+        let c = self.slot.cluster().ok_or(later)?;
+        if !node::usable(&c) || c.crowded() {
             return Err(Instant::now() + BUSY);
         }
-        let stirs = c.db.stirs(&mut self.watch);
-        if stirs == Ok(false) && !c.unsure() {
-            self.wait();
-            return Err(self.watch.again());
+        let mut queue = self.queue();
+        let watch = queue.watch.get_or_insert_with(|| c.db.watch(&["request"]));
+        if !watch.rang() && !c.unsure() {
+            return Err(watch.again());
         }
+        drop(queue);
+        Ok(c)
+    }
+    /// A request, or when to look again.
+    fn claim(&self, c: &Arc<Cluster>, places: &Arc<Places>) -> Result<Claimed, Instant> {
+        let mut queue = self.queue();
+        let Queue {
+            watch: Some(watch),
+            waits,
+        } = &mut *queue
+        else {
+            return Err(Instant::now() + SCAN);
+        };
+        let due = c.db.look(watch);
+        if due == Ok(false) && !c.unsure() {
+            wait(c, waits);
+            return Err(watch.again());
+        }
+        let seat = Seat {
+            places: places.clone(),
+            taken: RefCell::default(),
+        };
         let asked = Instant::now();
-        match stirs.and_then(|_| worker::claim(c)) {
-            Ok(Some(r)) => {
-                self.waits = None;
-                return Ok((c.clone(), r, asked));
+        match due.and_then(|_| worker::claim(c, &seat)) {
+            Ok(Some(request)) => {
+                *waits = None;
+                watch.more();
+                if let Some(place) = seat.taken.into_inner() {
+                    return Ok(Claimed {
+                        service: c.clone(),
+                        request,
+                        asked,
+                        place,
+                    });
+                }
+                eprintln!("claim: missing_place");
             }
+            // Another service took the last place meanwhile.
+            Err(e) if e == "no_place" => (),
             Err(e) => eprintln!("claim: {e}"),
             Ok(None) => (),
         }
-        self.watch.pause(BUSY);
-        self.wait();
-        Err(self.watch.again())
+        watch.pause(BUSY);
+        wait(c, waits);
+        Err(watch.again())
     }
-    /// Keeps the word that this node is free, so that others leave it the requests it knows.
-    fn wait(&mut self) {
-        if self
-            .waits
-            .is_some_and(|at| at.elapsed() < coordination::WAITS / 2)
-        {
-            return;
-        }
-        match coordination::waits(&self.service, true) {
-            Ok(()) => self.waits = Some(Instant::now()),
-            Err(e) => eprintln!("idle: {e}"),
+}
+/// Keeps the word that this node is free, so that others leave it the requests it knows.
+fn wait(c: &Cluster, waits: &mut Option<Instant>) {
+    if waits.is_some_and(|at| at.elapsed() < coordination::WAITS / 2) {
+        return;
+    }
+    match coordination::waits(c, true) {
+        Ok(()) => *waits = Some(Instant::now()),
+        Err(e) => eprintln!("idle: {e}"),
+    }
+}
+
+/// What the threads of this Runtime tell the rotation.
+enum News {
+    /// The answer to a claim.
+    Answer(Arc<Member>, Result<Claimed, Instant>),
+    /// A thread is gone that should not be.
+    Broken,
+}
+/// Tells about a thread that panicked.
+struct Watched(mpsc::Sender<News>);
+impl Drop for Watched {
+    fn drop(&mut self) {
+        if thread::panicking() {
+            let _ = self.0.send(News::Broken);
+            background::wake();
         }
     }
 }
 
-// Move only the selected prefix, not the entire partition, to the tail.
-// An empty or temporarily unavailable service never monopolizes the worker.
-fn take(pool: &mut Pool) -> Result<Claimed, Instant> {
-    let mut again = Instant::now() + SCAN;
-    for _ in 0..pool.len() {
-        pool.rotate_left(1);
-        let Some(tenant) = pool.back_mut() else {
-            break;
+/// Claims while a place is free. A process that was asked to stop claims nothing more and ends
+/// when its requests have committed their step or were given back.
+struct Desk<'scope, 'env> {
+    threads: &'scope thread::Scope<'scope, 'env>,
+    places: Arc<Places>,
+    say: mpsc::Sender<News>,
+    hear: mpsc::Receiver<News>,
+    /// Claims under way.
+    asked: Cell<usize>,
+}
+impl<'scope> Desk<'scope, '_> {
+    /// Asks one service on a thread of its own and waits a moment for the answer. Returns whether
+    /// a request was started, or when to look again.
+    fn ask(&self, member: &Arc<Member>) -> Outcome<Result<(), Instant>> {
+        let c = match member.due() {
+            Ok(c) => c,
+            Err(again) => return Ok(Err(again)),
         };
-        for _ in 0..tenant.len() {
-            tenant.rotate_left(1);
-            let Some(project) = tenant.back_mut() else {
+        member.asking.store(true, Release);
+        self.asked.set(self.asked.get() + 1);
+        let (one, places, say) = (member.clone(), self.places.clone(), self.say.clone());
+        self.threads.spawn(move || {
+            let watched = Watched(say);
+            let start = Instant::now();
+            let answer = one.claim(&c, &places);
+            one.slow.store(start.elapsed() > PATIENCE, Release);
+            one.asking.store(false, Release);
+            let _ = watched.0.send(News::Answer(one, answer));
+            background::wake();
+        });
+        if member.slow.load(Acquire) {
+            return Ok(Err(Instant::now() + SCAN));
+        }
+        let end = Instant::now() + PATIENCE;
+        while let Ok(news) = self
+            .hear
+            .recv_timeout(end.saturating_duration_since(Instant::now()))
+        {
+            let mine = matches!(&news, News::Answer(of, _) if Arc::ptr_eq(of, member));
+            let done = self.take(news)?;
+            if mine {
+                return Ok(done);
+            }
+        }
+        Ok(Err(Instant::now() + SCAN))
+    }
+    fn take(&self, news: News) -> Outcome<Result<(), Instant>> {
+        let News::Answer(_, answer) = news else {
+            return Err("worker_exit".into());
+        };
+        self.asked.set(self.asked.get() - 1);
+        let claimed = match answer {
+            Ok(claimed) => claimed,
+            Err(again) => return Ok(Err(again)),
+        };
+        let say = self.say.clone();
+        let mine = claimed.service.start(&claimed.request)?;
+        self.threads.spawn(move || {
+            let _watched = Watched(say);
+            let Claimed {
+                service,
+                request,
+                asked,
+                place,
+            } = claimed;
+            let _place = place;
+            if let Err(e) = worker::execute(&service, request, asked) {
+                eprintln!("request interrupted: {e}")
+            }
+            service.end(&mine);
+        });
+        Ok(Ok(()))
+    }
+    /// Asks the services in turn until one gives a request. Only the selected prefix moves to the
+    /// tail, not the entire partition, so that an empty service never monopolizes the worker.
+    fn turn(&self, pool: &mut Pool) -> Outcome<Result<(), Instant>> {
+        let mut again = Instant::now() + SCAN;
+        for _ in 0..pool.len() {
+            pool.rotate_left(1);
+            let Some(tenant) = pool.back_mut() else {
                 break;
             };
-            for _ in 0..project.len() {
-                project.rotate_left(1);
-                let Some(member) = project.back_mut() else {
+            for _ in 0..tenant.len() {
+                tenant.rotate_left(1);
+                let Some(project) = tenant.back_mut() else {
                     break;
                 };
-                match member.claim() {
-                    Ok(claimed) => return Ok(claimed),
-                    Err(next) => again = again.min(next),
+                for _ in 0..project.len() {
+                    project.rotate_left(1);
+                    let Some(member) = project.back() else {
+                        break;
+                    };
+                    match self.ask(member)? {
+                        Ok(()) => return Ok(Ok(())),
+                        Err(next) => again = again.min(next),
+                    }
                 }
             }
         }
+        Ok(Err(again))
     }
-    Err(again)
+    fn serve(&self, pool: &mut Pool) -> Outcome<()> {
+        let mut rest = Rest::default();
+        while !lease::leaving() {
+            node::recheck();
+            while let Ok(news) = self.hear.try_recv() {
+                let _ = self.take(news)?;
+            }
+            // With every place taken only the end of a request matters.
+            let mut again = Instant::now() + SCAN;
+            if *self.places.count() > 0 {
+                match self.turn(pool)? {
+                    Ok(()) => continue,
+                    Err(next) => again = next,
+                }
+            }
+            rest.until(again);
+        }
+        // What a slow service still gives to this worker is given back.
+        while self.asked.get() > 0 {
+            let news = self.hear.recv().map_err(|_| "worker_exit")?;
+            let _ = self.take(news)?;
+        }
+        Ok(())
+    }
 }
 
-pub(super) fn run(first: Service) -> Outcome<()> {
-    let limit = number(&first.cfg, "parallel_requests", 1)?;
-    let mut all = vec![first.clone()];
-    if let Some(entries) = first.cfg.get("runtime_pool") {
-        let entries = entries
-            .as_array()
-            .filter(|v| v.len() <= 63)
-            .ok_or("invalid_runtime_pool")?;
-        for file in entries {
-            let path = file
-                .as_str()
-                .filter(|p| std::path::Path::new(p).is_absolute())
-                .ok_or("invalid_pool_path")?;
-            let mut c = Cluster::open_path(false, path)?;
-            checked(
-                ["runtime_pool", "tokens", "containers"]
-                    .iter()
-                    .all(|key| c.cfg.get(*key).is_none()),
-                "invalid_pool_member",
-            )?;
-            let work = number(&c.cfg, "connections", CONNECTIONS)?;
-            c.db.allow_connections(work, limit);
-            all.push(Arc::new(c));
-        }
-    }
-    node::watch(&all);
-    let members = all.clone();
+pub(super) fn run(all: &members::Members) -> Outcome<()> {
+    let limit = number(&all[0].cfg, "parallel_requests", 1)?;
     let mut grouped = BTreeMap::<String, BTreeMap<String, Project>>::new();
-    let mut seen = std::collections::BTreeSet::new();
-    for c in all {
-        let tenant = text(&c.cfg, "tenant")?.to_owned();
-        let project = text(&c.cfg, "project_id")?.to_owned();
-        checked(
-            seen.insert((tenant.clone(), text(&c.cfg, "namespace")?.to_owned())),
-            "duplicate_scope",
-        )?;
-        if c.cfg["managed_release"] == true {
-            let member = c.clone();
-            thread::spawn(move || {
-                loop {
-                    if let Err(e) = member.report() {
-                        eprintln!("release report: {e}")
-                    }
-                    thread::sleep(Duration::from_secs(3))
-                }
-            });
-            if !Arc::ptr_eq(&c, &first) {
-                let extra = c.clone();
-                thread::spawn(move || {
-                    loop {
-                        if let Err(e) = extra.warm() {
-                            eprintln!("package refresh: {e}")
-                        }
-                        thread::sleep(Duration::from_secs(3))
-                    }
-                });
-            }
-        }
+    for slot in all.iter().filter(|slot| !slot.cfg.is_null()) {
+        let part = |key: &str| slot.cfg[key].as_str().unwrap_or_default().to_owned();
         grouped
-            .entry(tenant)
+            .entry(part("tenant"))
             .or_default()
-            .entry(project)
+            .entry(part("project_id"))
             .or_default()
-            .push_back(Member::new(c));
+            .push_back(Member::new(slot.clone()));
     }
     let mut pool: Pool = grouped
         .into_values()
         .map(|g| g.into_values().collect())
         .collect();
-    startup::tell("READY=1");
-    let done = execute(&mut pool, limit);
-    for c in &members {
-        node::left(c);
-        if let Err(e) = coordination::waits(c, false) {
-            eprintln!("idle: {e}");
+    let (say, hear) = mpsc::channel();
+    let done = thread::scope(|threads| {
+        let desk = Desk {
+            threads,
+            places: Arc::new(Places(Mutex::new(limit))),
+            say,
+            hear,
+            asked: Cell::new(0),
+        };
+        desk.serve(&mut pool).inspect_err(|_| lease::leave())
+    });
+    // A database that does not answer costs only the word to its own services.
+    thread::scope(|threads| {
+        for members in members::neighbours(all) {
+            threads.spawn(move || {
+                for c in members.iter().filter_map(|slot| slot.cluster()) {
+                    node::left(&c);
+                    if let Err(e) = coordination::waits(&c, false) {
+                        eprintln!("idle: {e}");
+                    }
+                }
+            });
         }
-    }
+    });
     done
 }
 
 /// One claim. The same request may be claimed again before the thread of its last turn is gone.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Turn(String, u64);
-
-/// Says that a request ended, and whether its thread is sound.
-struct Place(mpsc::Sender<bool>);
-impl Drop for Place {
-    fn drop(&mut self) {
-        let _ = self.0.send(!thread::panicking());
-        background::wake();
-    }
-}
-
-/// Claims while a place is free. A process that was asked to stop claims nothing more and ends
-/// when its requests have committed their step or were given back.
-fn execute(pool: &mut Pool, limit: usize) -> Outcome<()> {
-    let (ended, ends) = mpsc::channel::<bool>();
-    thread::scope(|threads| {
-        let (mut busy, mut rest) = (0, Rest::default());
-        while !lease::leaving() {
-            node::recheck();
-            while let Ok(sound) = ends.try_recv() {
-                busy -= 1;
-                if !sound {
-                    lease::leave();
-                    return Err("worker_exit".into());
-                }
-            }
-            // With every place taken only the end of a request matters.
-            let mut again = Instant::now() + SCAN;
-            if busy < limit {
-                match take(pool) {
-                    Ok((c, r, asked)) => {
-                        busy += 1;
-                        let place = Place(ended.clone());
-                        let mine = c.start(&r)?;
-                        threads.spawn(move || {
-                            let _place = place;
-                            if let Err(e) = worker::execute(&c, r, asked) {
-                                eprintln!("request interrupted: {e}")
-                            }
-                            c.end(&mine);
-                        });
-                        continue;
-                    }
-                    Err(next) => again = next,
-                }
-            }
-            rest.until(again);
-        }
-        Ok(())
-    })
-}
 
 impl Cluster {
     fn local(&self) -> MutexGuard<'_, BTreeSet<Turn>> {

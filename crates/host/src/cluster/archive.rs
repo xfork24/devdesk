@@ -7,15 +7,39 @@ use sha2::{Digest, Sha256};
 
 const SEGMENT: usize = 8 << 20;
 
+/// The digest and the size of a document that goes by in pieces.
+#[derive(Default)]
+pub(super) struct Sum {
+    digest: Sha256,
+    size: u64,
+}
+impl Sum {
+    pub fn add(&mut self, bytes: &[u8]) {
+        self.digest.update(bytes);
+        self.size += bytes.len() as u64;
+    }
+    pub fn digest(&self) -> String {
+        format!("{:x}", self.digest.clone().finalize())
+    }
+}
+
 struct Document<'a> {
     c: &'a Cluster,
     open: Vec<u8>,
-    digest: Sha256,
-    size: u64,
+    sum: Sum,
     segments: Vec<Value>,
 }
 
-impl Document<'_> {
+impl<'a> Document<'a> {
+    fn new(c: &'a Cluster) -> Self {
+        Self {
+            c,
+            open: vec![],
+            sum: Sum::default(),
+            segments: vec![],
+        }
+    }
+
     fn add(&mut self, bytes: &[u8]) -> Outcome<()> {
         self.open.extend_from_slice(bytes);
         while self.open.len() > SEGMENT {
@@ -31,18 +55,17 @@ impl Document<'_> {
     fn seal(&mut self, bytes: &[u8]) -> Outcome<()> {
         let stage = self.c.stage(bytes)?;
         self.c.db.shared(|t| stage.pin(t))?;
-        self.digest.update(bytes);
-        self.size += bytes.len() as u64;
+        self.sum.add(bytes);
         self.segments
             .push(json!({"sha256":stage.digest,"size":bytes.len()}));
         Ok(())
     }
 
-    fn finish(mut self, key: &str, revision: u64) -> Outcome<Value> {
+    /// Where the document is. Several segments are listed.
+    fn finish(mut self) -> Outcome<Value> {
         let last = std::mem::take(&mut self.open);
         self.seal(&last)?;
-        let mut entry = json!({"id":key,"revision":revision,"size":self.size,
-            "sha256":format!("{:x}", self.digest.finalize())});
+        let mut entry = json!({"size":self.sum.size,"sha256":self.sum.digest()});
         if self.segments.len() > 1 {
             entry["segments"] = json!(self.segments);
         }
@@ -50,27 +73,28 @@ impl Document<'_> {
     }
 }
 
-/// Writes the history up to the terminal event and returns its record.
-fn write(c: &Cluster, job: &Value) -> Outcome<Value> {
+/// The digests of the objects a document consists of.
+pub(super) fn parts(entry: &Value) -> Outcome<Vec<&str>> {
+    match entry["segments"].as_array() {
+        Some(parts) => parts.iter().map(|part| text(part, "sha256")).collect(),
+        None => Ok(vec![text(entry, "sha256")?]),
+    }
+}
+
+/// Composes the history up to the terminal event and returns its last revision.
+fn compose(c: &Cluster, job: &Value, add: &mut dyn FnMut(&[u8]) -> Outcome<()>) -> Outcome<u64> {
     let key = text(job, "id")?;
     // Legacy queued jobs have no explicit upper bound. Their first terminal event is still
     // authoritative.
     let through = job["through"].as_u64();
-    let mut document = Document {
-        c,
-        open: vec![],
-        digest: Sha256::new(),
-        size: 0,
-        segments: vec![],
-    };
-    document.add(format!("{{\"request_id\":{},\"events\":[", json!(key)).as_bytes())?;
+    add(format!("{{\"request_id\":{},\"events\":[", json!(key)).as_bytes())?;
     let mut revision = 0;
     loop {
         let page = c.db.read(|t| t.history(key, revision as i64, true))?;
         checked(!page.is_empty(), "archive_changed")?;
         for event in page {
             let comma = if revision == 0 { "" } else { "," };
-            document.add(format!("{comma}{event}").as_bytes())?;
+            add(format!("{comma}{event}").as_bytes())?;
             revision += 1;
             let last = match through {
                 Some(limit) => event["revision"] == limit,
@@ -81,24 +105,49 @@ fn write(c: &Cluster, job: &Value) -> Outcome<Value> {
                     terminal(&event) && event["revision"] == revision,
                     "archive_changed",
                 )?;
-                document.add(b"]}")?;
-                return document.finish(key, revision);
+                add(b"]}")?;
+                return Ok(revision);
             }
         }
     }
 }
 
+/// The digest of the document as the store would give it today.
+pub(super) fn again(c: &Cluster, entry: &Value) -> Outcome<String> {
+    let job = json!({"id":entry["id"],"through":entry["revision"]});
+    let mut sum = Sum::default();
+    compose(c, &job, &mut |bytes| {
+        sum.add(bytes);
+        Ok(())
+    })?;
+    Ok(sum.digest())
+}
+
+/// Files the records of a request beside its history.
+pub(super) fn store(c: &Cluster, id: &str, records: &str) -> Outcome<Value> {
+    let mut document = Document::new(c);
+    document.add(format!("{{\"request_id\":{},\"records\":", json!(id)).as_bytes())?;
+    document.add(records.as_bytes())?;
+    document.add(b"}")?;
+    document.finish()
+}
+
 fn file(c: &Cluster, job: &Value) -> Outcome<()> {
     let key = text(job, "id")?;
-    let entry = write(c, job)?;
+    let mut document = Document::new(c);
+    let revision = compose(c, job, &mut |bytes| document.add(bytes))?;
+    let mut entry = document.finish()?;
+    entry["id"] = json!(key);
+    entry["revision"] = json!(revision);
     c.db.shared(|t| {
         let current = t.get("request", key)?;
         checked(
             terminal(&current)
-                && current["revision"].as_u64() >= entry["revision"].as_u64()
+                && current["revision"].as_u64() >= Some(revision)
                 && t.get("archive", key)? == *job,
             "archive_changed",
         )?;
+        entry["ended_at"] = json!(t.last_event_at(key)?);
         t.put("archive", key, &entry, None)
     })
 }
@@ -140,8 +189,48 @@ pub(super) fn poll(c: &Cluster) -> Outcome<bool> {
     Ok(true)
 }
 
-/// What `service.archive` returns. A document of several segments is read one by one.
+/// The answer about a request, or about a part of it, that is only in the archive.
+pub(super) fn instead(
+    t: &mut Tx,
+    r: &Value,
+    id: &str,
+    actor: &Value,
+    method: &str,
+    p: &Value,
+) -> Outcome<Option<Value>> {
+    let events = method == "service.events";
+    if !r.is_null() && !events {
+        return Ok(None);
+    }
+    let entry = t.peek("archive", id)?;
+    let gone = &entry["compacted"];
+    if gone.is_null() {
+        return Ok(None);
+    }
+    if !r.is_null() {
+        // The record stayed for its ledger. Later events may have been added to it.
+        let after = p["cursor"].as_u64().unwrap_or(0);
+        checked(Some(after) >= gone["events"].as_u64(), "request_archived")?;
+        return Ok(None);
+    }
+    let admin = actor["role"] == "admin";
+    if admin && method == "service.archive" {
+        return Ok(Some(entry));
+    }
+    let owner = actor["role"] == "requester" && actor["principal"] == gone["owner"];
+    if admin || owner {
+        return Err("request_archived".into());
+    }
+    Ok(None)
+}
+
+/// What `service.archive` returns. A document of several segments is read one by one. The records
+/// that belonged to a request are a document of their own.
 pub(super) fn read(c: &Cluster, mut entry: Value, p: &Value) -> Outcome<Value> {
+    if p["document"] == "records" {
+        entry = entry["compacted"]["records"].clone();
+        checked(entry.is_object(), "not_archived")?;
+    }
     if !entry["sha256"].is_string() || p["metadata_only"] == true {
         return Ok(entry);
     }

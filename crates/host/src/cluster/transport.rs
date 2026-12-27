@@ -15,7 +15,7 @@ const MAX_FILE: u64 = 64 * 1024 * 1024;
 const SESSION_MS: u64 = 3_600_000;
 const SESSION: &str = "upload_session";
 
-pub(super) fn routes() -> Router<Arc<Cluster>> {
+pub(super) fn routes() -> Router<Arc<Slot>> {
     Router::new()
         .route(
             "/service/chunk",
@@ -54,7 +54,7 @@ struct Args {
 }
 impl Args {
     fn actor<'a>(&self, c: &'a Cluster, h: &HeaderMap) -> Outcome<&'a Value> {
-        let actor = auth(c, h)?;
+        let actor = auth(&c.cfg, h)?;
         checked(
             c.cfg["project_id"] == self.project_id
                 && c.cfg["service"] == self.service
@@ -164,12 +164,7 @@ fn replay(s: &Value, part: &Value) -> Outcome<bool> {
     Ok(true)
 }
 
-async fn chunk(
-    State(c): State<Arc<Cluster>>,
-    h: HeaderMap,
-    Query(q): Query<Args>,
-    data: Bytes,
-) -> Response {
+async fn chunk(Open(c): Open, h: HeaderMap, Query(q): Query<Args>, data: Bytes) -> Response {
     let result = tokio::task::spawn_blocking(move || {
         let actor = q.actor(&c, &h)?;
         checked(c.cfg["recovery_only"] != true, "recovery_only")?;
@@ -209,7 +204,7 @@ async fn chunk(
     respond(result).into_response()
 }
 
-async fn file(State(c): State<Arc<Cluster>>, h: HeaderMap, Query(q): Query<Args>) -> Response {
+async fn file(Open(c): Open, h: HeaderMap, Query(q): Query<Args>) -> Response {
     let result = tokio::task::spawn_blocking(move || {
         let actor = q.actor(&c, &h)?;
         let meta = c.rpc(actor, "service.download", &q.params())?;
@@ -260,7 +255,7 @@ fn page(c: &Cluster, h: &HeaderMap, q: &Args, cursor: u64) -> Outcome<Vec<Value>
         .collect())
 }
 
-async fn events(State(c): State<Arc<Cluster>>, h: HeaderMap, Query(q): Query<Args>) -> Response {
+async fn events(Open(c): Open, h: HeaderMap, Query(q): Query<Args>) -> Response {
     let Ok(permit) = crate::services::STREAMS.try_acquire() else {
         return StatusCode::TOO_MANY_REQUESTS.into_response();
     };
@@ -308,7 +303,7 @@ async fn events(State(c): State<Arc<Cluster>>, h: HeaderMap, Query(q): Query<Arg
     })
 }
 
-async fn feed(State(c): State<Arc<Cluster>>, h: HeaderMap, Query(q): Query<Args>) -> Response {
+async fn feed(Open(c): Open, h: HeaderMap, Query(q): Query<Args>) -> Response {
     static LIMIT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(64);
     let Ok(_permit) = LIMIT.try_acquire() else {
         return StatusCode::TOO_MANY_REQUESTS.into_response();
@@ -335,16 +330,29 @@ async fn feed(State(c): State<Arc<Cluster>>, h: HeaderMap, Query(q): Query<Args>
                 "approver" | "reviewer" | "agent" => Some(""),
                 _ => return Err("denied".into()),
             };
-            shared.viewed(a, |t| t.feed(args.cursor, owner))
+            shared.viewed(a, |t| {
+                // Whoever begins learns that something from before is no longer listed.
+                let through = if args.cursor == 0 {
+                    t.compacted_through()?
+                } else {
+                    0
+                };
+                Ok((t.feed(args.cursor, owner)?, through))
+            })
         })
         .await
         .unwrap_or_else(|_| Err("request_failed".into()));
-        match result{
-            Err(e)=>return respond(Err(e)).into_response(),
-            Ok((next,item)) if next!=q.cursor || last=>{
-                return ([(header::CACHE_CONTROL,"private, no-store")],Json(json!({"items":item.as_ref().map(exposed).into_iter().collect::<Vec<_>>(),"next_cursor":next}))).into_response()
+        match result {
+            Err(e) => return respond(Err(e)).into_response(),
+            Ok(((next, item), through)) if next != q.cursor || last => {
+                let mut page = json!({"items":item.as_ref().map(exposed).into_iter().collect::<Vec<_>>(),"next_cursor":next});
+                if through > 0 {
+                    page["compacted_through"] = json!(through)
+                }
+                return ([(header::CACHE_CONTROL, "private, no-store")], Json(page))
+                    .into_response();
             }
-            _=>(),
+            _ => (),
         }
     }
 }

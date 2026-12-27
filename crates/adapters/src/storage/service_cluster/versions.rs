@@ -34,6 +34,16 @@ const VERSIONS: &[(i32, &str, &str)] = &[
         "counters and indexes",
         include_str!("../../../../../sql/runtime/005.sql"),
     ),
+    (
+        6,
+        "release registry in rows",
+        include_str!("../../../../../sql/runtime/006.sql"),
+    ),
+    (
+        7,
+        "bounded history",
+        include_str!("../../../../../sql/runtime/007.sql"),
+    ),
 ];
 const CURRENT: i32 = VERSIONS[VERSIONS.len() - 1].0;
 const GRANTS: &str = include_str!("../../../../../sql/runtime/application.sql");

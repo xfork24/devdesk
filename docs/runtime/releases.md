@@ -65,12 +65,14 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" preflight service.zip --host ./devdes
 | `promote` | 按 `percent` 灰度或全量切换。需要 `approval` 和 `expected_revision` |
 | `rollback` | 切回已发布过的版本，只影响之后受理的请求 |
 | `reject` | 拒绝尚未使用的候选 |
-| `drain`、`resume`、`retire` | 停止、恢复节点领取，移除节点登记 |
+| `drain`、`resume` | 停止、恢复节点领取 |
+| `remove_node` | 移除一个已经失联的节点，见[失联节点](#失联节点) |
+| `retire` | 移除不再使用的版本登记 |
 | `migrate` | 在交互等待点把单个请求迁移到另一协议版本 |
 | `raise_minimum`、`contract_storage` | 提高协议下限，之后收缩旧存储字段 |
 | `authorize_improvement`、`evidence` | 批准改进候选、读取改进证据，见[证据回流](operations.md#证据回流) |
 
-执行顺序为 `distribute`、`stage`、确认 `status` 中的就绪节点、`promote`。Runtime 每 3 秒上报一次可执行的版本，20 秒内的上报才算就绪。第一次 `promote` 之前，部署不受理请求。
+执行顺序为 `distribute`、`stage`、确认 `status` 中的就绪节点、`promote`。Runtime 每 3 秒检查一次可执行的版本，有变化时立即登记，没有变化时每 10 秒登记一次以示存活。30 秒内有登记的节点才算就绪。第一次 `promote` 之前，部署不受理请求。
 
 已受理的请求固定使用受理时的版本。回退发布不会撤销已经发生的业务操作，业务撤销见[业务事务](transactions.md)。
 
@@ -84,13 +86,26 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" preflight service.zip --host ./devdes
 
 完整的请求示例见 [`runtime_release.py`](../../tests/entrypoints/runtime_release.py)。
 
+### 失联节点
+
+正常退出的 Runtime 会登记自己已离开，不影响任何操作。被强杀或断网的节点仍留在 `status` 的 `nodes` 中，`raise_minimum` 与 `contract_storage` 会以 `node_not_upgraded` 拒绝，直到有人处理：
+
+```json
+{"op": "remove_node", "node": "<nodes 中的名称>", "expected_revision": 3}
+```
+
+- 节点最近 30 秒内有登记时返回 `node_alive`，先用 `drain` 并停止进程。
+- 移除记入审计，不改变它领取过的请求，那些请求按租约由其他节点接手。
+- 被移除的进程恢复后不能再用原登记领取请求。它会重新登记，协议低于下限时得不到任何版本。
+- 设置 `node_expiry_ms` 后，失联超过该时长的节点在下一条管理命令执行时自动移除，同样记入审计。缺省不自动移除。
+
 ## 平台升级
 
 节点支持自己的协议版本和前一个版本。升级 `devdesk-host` 时：
 
 1. 保留旧包、旧二进制和可恢复的备份。用新版程序[升级表结构](storage-and-recovery.md#升级表结构)，新增内容不影响仍在运行的旧进程，但旧版程序此后不能再启动。
 2. 启动新版节点，等它们在 `status` 中就绪，再灰度切换。
-3. 用 `drain` 停止旧节点领取，等待在途请求完成或由新节点接管。心跳过期不能代替 `drain`。
+3. 用 `drain` 停止旧节点领取，等待在途请求完成或由新节点接管。心跳过期不能代替 `drain`，已经失联的节点用 `remove_node` 移除。
 4. 旧节点全部退出后，依次批准 `raise_minimum` 与 `contract_storage`。
 
 变更公开契约、业务键含义或补偿规则时，部署为新的服务版本，不要热替换。

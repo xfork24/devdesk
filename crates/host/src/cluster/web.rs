@@ -7,10 +7,13 @@ use axum::{
     response::{IntoResponse, Response},
 };
 
-pub(super) async fn index(State(c): State<Arc<Cluster>>) -> Response {
+pub(super) async fn index(State(c): State<Arc<members::Slot>>) -> Response {
     serve(&c, "cluster.html").await
 }
-pub(super) async fn asset(State(c): State<Arc<Cluster>>, Path(file): Path<String>) -> Response {
+pub(super) async fn asset(
+    State(c): State<Arc<members::Slot>>,
+    Path(file): Path<String>,
+) -> Response {
     if file.is_empty()
         || !file
             .bytes()
@@ -24,7 +27,7 @@ pub(super) async fn asset(State(c): State<Arc<Cluster>>, Path(file): Path<String
     }
     serve(&c, &format!("assets/{file}")).await
 }
-async fn serve(c: &Cluster, file: &str) -> Response {
+async fn serve(c: &members::Slot, file: &str) -> Response {
     let missing = StatusCode::NOT_FOUND.into_response();
     let Some(root) = c.cfg["web_root"].as_str() else {
         return missing;

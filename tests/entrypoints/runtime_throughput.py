@@ -11,6 +11,7 @@ from pathlib import Path
 
 from domain_runtime import ROOT, until
 from runtime_pool import stop
+from runtime_registry import managed
 from runtime_scenes import scene
 
 OPEN = """SELECT count(*) FROM runtime_record WHERE kind='request'
@@ -48,10 +49,18 @@ def main():
     parser.add_argument("--title", default="plain", help="what each request does")
     parser.add_argument("--runtimes", type=int, nargs="+", default=[1, 2, 4])
     parser.add_argument("--places", type=int, nargs="+", default=[1, 4])
+    parser.add_argument("--managed", action="store_true", help="with managed releases")
     args = parser.parse_args()
     found = []
-    with scene(args, concurrency=1024, queue_limit=100_000) as pool:
+    settings = dict(concurrency=1024, queue_limit=100_000)
+    with managed(args, **settings) if args.managed else scene(args, **settings) as pool:
+        if args.managed:
+            pool, releases = pool
         pool.start("control")
+        if args.managed:
+            worker = pool.start("runtime")
+            releases.first()
+            stop(worker)
         for places in args.places:
             for runtimes in args.runtimes:
                 load = os.getloadavg()[0]

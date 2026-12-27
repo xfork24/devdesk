@@ -1,6 +1,8 @@
 //! The control plane exports facts, never message bodies, message subjects,
 //! customer inputs, raw IDs, model responses, tracebacks or credentials.
 use super::*;
+use crate::cluster::{Cluster, Outcome, Tx};
+use std::collections::BTreeMap;
 
 fn signal(event: &Value) -> Option<&'static str> {
     match event["status"].as_str()? {
@@ -23,13 +25,17 @@ fn signal(event: &Value) -> Option<&'static str> {
     }
 }
 
-/// Called from the same transaction that records the terminal fact, before
-/// removing the pin. Readers can only see committed data, even across restart.
-pub(in crate::cluster) fn observe(s: &mut Value, request_id: &str, event: &Value) -> Result<()> {
+/// The fact of a request that ended, without a word about who asked for what. `None`: it is no
+/// evidence, for example because it was cancelled.
+pub(super) fn fact(
+    source: &str,
+    release: &str,
+    request_id: &str,
+    event: &Value,
+) -> Result<Option<Value>> {
     let Some(kind) = signal(event) else {
-        return Ok(());
+        return Ok(None);
     };
-    let source = s["source"].as_str().ok_or("no_source")?;
     let seq = event["seq"].as_u64().ok_or("missing_sequence")?;
     let at = event["time_ms"].as_u64().ok_or("missing_time")?;
     if event["request_id"] != request_id || seq == 0 || at == 0 {
@@ -46,51 +52,125 @@ pub(in crate::cluster) fn observe(s: &mut Value, request_id: &str, event: &Value
         }
     });
     let place = hash(&(source, &event["role"], step));
-    if let Some(pos) = s["evidence_ids"][&id].as_u64() {
-        let prior = &s["evidence"][pos as usize];
-        if prior["kind"] == kind && prior["place"] == place && prior["at"] == at {
-            return Ok(());
-        }
-        return Err("evidence_conflict".into());
-    }
-    let release = text(&s["pins"][request_id], "release_id")?.to_owned();
-    let mut entry = json!({"id":id,"kind":kind,"place":place,"at":at,"release":release});
     // Independent chains keep the global cursor and omitted role activity
     // private. A service event with no role requires an explicit null grant.
-    let position = hash(&("runtime-position/v1", source, &event["role"]));
-    let mut item = entry.clone();
-    let stream = &mut s["positions"][&position];
-    if stream.is_null() {
-        *stream = json!({"source":position,"evidence":[]});
+    let position = position(source, &event["role"]);
+    Ok(Some(
+        json!({"id":id,"kind":kind,"place":place,"at":at,"release":release,"position":position}),
+    ))
+}
+
+pub(super) fn position(source: &str, role: &Value) -> String {
+    hash(&("runtime-position/v1", source, role))
+}
+
+/// What a reader of a feed gets of a fact. The link is computed over the same fields.
+fn shown(fact: &Value) -> Value {
+    json!({"id":fact["id"],"kind":fact["kind"],"place":fact["place"],"at":fact["at"],"release":fact["release"]})
+}
+
+/// Gives a fact the next place in a feed. Returns the place and its link.
+pub(super) fn link(feed: &mut Value, fact: &Value) -> (u64, String) {
+    let previous = feed.get("chain").filter(|chain| chain.is_string());
+    let chain = hash(&(previous, shown(fact)));
+    let at = feed["count"].as_u64().unwrap_or(0) + 1;
+    feed["count"] = json!(at);
+    feed["chain"] = json!(chain);
+    (at, chain)
+}
+
+/// Called in the transaction that ends a request, while it is still bound to its release. Writes
+/// rows of this request only: which place a fact gets in the feeds is decided later, so requests
+/// that end at the same time do not wait for each other.
+pub(in crate::cluster) fn ended(t: &mut Tx, r: &Value, event: &Value) -> Result<()> {
+    let Some(release) = r["release_id"].as_str() else {
+        return Ok(());
+    };
+    let request = text(r, "id")?;
+    let source = scope(&r["manifest"]);
+    let fact = fact(&source, release, request, event)?;
+    let now = t.now;
+    if let Some(fact) = &fact {
+        let key = text(fact, "id")?;
+        let prior = t.peek("release_evidence", key)?;
+        if prior.is_null() {
+            t.put("release_evidence", key, fact, Some(now))?;
+        } else if shown(&prior) != shown(fact) {
+            return Err("evidence_conflict".into());
+        }
     }
-    let stream = stream["evidence"]
-        .as_array_mut()
-        .ok_or("invalid_position_feed")?;
-    let prior = stream.last().map(|item| &item["chain"]);
-    item["chain"] = json!(hash(&(prior, &item)));
-    stream.push(item);
-    let list = s
-        .as_object_mut()
-        .ok_or("missing_release_registry")?
-        .entry("evidence")
-        .or_insert(json!([]))
-        .as_array_mut()
-        .ok_or("invalid_evidence_feed")?;
-    let pos = list.len();
-    let previous = list.last().map(|item| &item["chain"]);
-    entry["chain"] = json!(hash(&(previous, &entry)));
-    list.push(entry);
-    s["evidence_ids"][&id] = json!(pos);
-    improvement::watch(s, &release, &id, &place, kind);
+    let change = &t.peek("release", release)?["improvement"];
+    if change.is_object() {
+        let usage = improvement::usage(change, r)?;
+        let row = json!({"release":release,"usage":usage,"fact":fact});
+        t.put("release_use", request, &row, Some(now))?;
+    }
     Ok(())
 }
 
-pub(in crate::cluster) fn position_page(
-    s: &Value,
-    c: &Value,
-    actor: &Value,
-    cfg: &Value,
-) -> Result<Value> {
+/// Gives the facts of ended requests their places. One transaction at a time does this, in the
+/// order in which the requests ended. Says whether there was something to do.
+pub(in crate::cluster) fn settle(c: &Cluster) -> Outcome<bool> {
+    let open = |t: &mut Tx| Ok(t.count("release_evidence")? + t.count("release_use")? > 0);
+    if !c.db.read(open)? {
+        return Ok(false);
+    }
+    c.db.shared(|t| {
+        t.turn("evidence")?;
+        let mut facts = t.pending("release_evidence")?;
+        let mut feeds = BTreeMap::new();
+        for (_, fact) in &mut facts {
+            let own = text(fact, "position")?.to_owned();
+            for (key, place, chain) in [
+                ("all", "pos", "chain"),
+                (own.as_str(), "position_pos", "position_chain"),
+            ] {
+                if !feeds.contains_key(key) {
+                    feeds.insert(key.to_owned(), t.peek("release_feed", key)?);
+                }
+                let feed = feeds.get_mut(key).ok_or("missing_feed")?;
+                let (at, link) = link(feed, fact);
+                fact[place] = json!(at);
+                fact[chain] = json!(link);
+            }
+        }
+        t.settle("release_evidence", &facts)?;
+        for (key, feed) in &feeds {
+            t.put("release_feed", key, feed, None)?;
+        }
+        count(t)?;
+        Ok(true)
+    })
+}
+
+fn count(t: &mut Tx) -> Outcome<()> {
+    let uses = t.pending("release_use")?;
+    let mut releases = BTreeMap::new();
+    for (_, row) in &uses {
+        let id = text(row, "release")?;
+        if !releases.contains_key(id) {
+            releases.insert(id.to_owned(), t.peek("release", id)?);
+        }
+        let release = releases.get_mut(id).ok_or("missing_release")?;
+        improvement::count(&mut release["improvement"], &row["usage"], &row["fact"]);
+    }
+    t.settle("release_use", &uses)?;
+    for (id, release) in &releases {
+        t.put("release", id, release, None)?;
+    }
+    Ok(())
+}
+
+pub(super) fn position_page(t: &mut Tx, c: &Value, actor: &Value, cfg: &Value) -> Result<Value> {
+    let role = granted(c, actor, cfg)?;
+    let source = position(text(&t.peek("meta", "release")?, "source")?, role);
+    let (after, count) = asked(&t.peek("release_feed", &source)?, c)?;
+    let rows = t.evidence(Some(&source), after as i64)?;
+    cut(&source, (after, count), &rows, "position_chain", c)
+}
+
+/// The position whose evidence this reader may see.
+pub(super) fn granted<'a>(c: &Value, actor: &'a Value, cfg: &Value) -> Result<&'a Value> {
     let role = actor.get("position").ok_or("denied")?;
     if actor["role"] != "evidence_reader"
         || c["op"] != "evidence"
@@ -105,33 +185,56 @@ pub(in crate::cluster) fn position_page(
     {
         return Err("denied".into());
     }
-    let source = hash(&("runtime-position/v1", text(s, "source")?, role));
-    if let Some(feed) = s["positions"].get(&source) {
-        page(feed, c)
-    } else {
-        page(&json!({"source":source,"evidence":[]}), c)
-    }
+    Ok(role)
 }
 
-pub(super) fn page(s: &Value, c: &Value) -> Result<Value> {
-    let rows = s["evidence"]
-        .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or_default();
+pub(super) fn page(t: &mut Tx, c: &Value) -> Result<Value> {
+    let head = t.peek("meta", "release")?;
+    let source = text(&head, "source")?;
+    let (after, count) = asked(&t.peek("release_feed", "all")?, c)?;
+    let rows = t.evidence(None, after as i64)?;
+    cut(source, (after, count), &rows, "chain", c)
+}
+
+pub(super) fn asked(feed: &Value, c: &Value) -> Result<(u64, u64)> {
+    let count = feed["count"].as_u64().unwrap_or(0);
     let after = match c.get("after") {
-        Some(v) => v.as_u64().ok_or("invalid_cursor")? as usize,
+        Some(v) => v.as_u64().ok_or("invalid_cursor")?,
         None => 0,
     };
-    if after > rows.len() {
+    if after > count {
         return Err("invalid_cursor".into());
     }
-    let previous = after.checked_sub(1).map(|p| &rows[p]["chain"]);
+    Ok((after, count))
+}
+
+/// `rows` begin with the entry at the cursor, if it is not the start.
+pub(super) fn cut(
+    source: &str,
+    (after, count): (u64, u64),
+    rows: &[Value],
+    chain: &str,
+    c: &Value,
+) -> Result<Value> {
+    let (known, rows) = rows.split_at(usize::from(after > 0).min(rows.len()));
+    let previous = known.first().map(|row| &row[chain]);
     // A stale cursor must never silently skip events when the timeline changes.
-    if after != 0 && (previous != c.get("previous") || s["source"] != c["source"]) {
+    if after != 0 && (previous.is_none() || previous != c.get("previous") || c["source"] != source)
+    {
         return Err("resync_required".into());
     }
-    let next = (after + 64).min(rows.len());
-    let mut p = json!({"source":text(s,"source")?,"after":after,"previous":previous,"items":&rows[after..next],"next_cursor":next});
+    let next = (after + 64).min(count);
+    let items: Vec<_> = rows
+        .iter()
+        .take((next - after) as usize)
+        .map(|row| {
+            let mut item = shown(row);
+            item["chain"] = row[chain].clone();
+            item
+        })
+        .collect();
+    let mut p =
+        json!({"source":source,"after":after,"previous":previous,"items":items,"next_cursor":next});
     p["page_digest"] = json!(hash(&p));
     Ok(p)
 }

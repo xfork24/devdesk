@@ -5,12 +5,13 @@
 | 检查 | 含义 |
 |---|---|
 | `GET /live` | 进程存活 |
-| `GET /health` | 能在当前世代写主库。超时 1.4 秒，最多 16 个并发探测 |
-| `service.health`（admin） | 请求计数、停滞、租约过期、归档积压、未结交易、节点与构建摘要。`runtimes` 列出各节点能否执行，`blocked_requests` 与 `failing_jobs` 列出停住的请求和持续失败的后台任务 |
+| `GET /health` | 该服务能在当前世代写主库。失败时正文给出 `reason`。超时 1.4 秒，每个服务最多 16 个并发探测 |
+| `GET /ready` | 该进程至少有一个服务可用，正文为服务总数和可用数 |
+| `service.health`（admin） | 请求计数、停滞、租约过期、归档积压、未结交易、节点与构建摘要。`runtimes` 列出各节点能否执行，`blocked_requests` 与 `failing_jobs` 列出停住的请求和持续失败的后台任务。`retention` 给出[清理](storage-and-recovery.md#保留与清理)的进度和暂不清理的请求 |
 | `POST /release` 的 `status` | 各版本的就绪节点，以及仍被在途请求引用的版本 |
 | `/cluster.html` | [审批与运维页面](#审批与运维页面)，需要配置 `web_root` |
 
-负载均衡用 `/health` 摘除 Control。Runtime 与 Adapter 没有 HTTP 端口，靠进程管理器和 `service.health` 观察。节点缺少什么，用 [`check-node.py`](../../scripts/domain/deploy/check-node.py) 一次查清，它只读取，不修改。
+负载均衡用 `/health` 摘除 Control。一个端口提供多个服务时改用 `/ready`，否则主服务的数据库停机会让其他服务一起被摘除。各服务的状态用 `/services/<别名>/health` 单独检查。Runtime 与 Adapter 没有 HTTP 端口，靠进程管理器和 `service.health` 观察。节点缺少什么，用 [`check-node.py`](../../scripts/domain/deploy/check-node.py) 一次查清，它只读取，不修改。
 
 `service.health` 的 `alerts` 取值：
 
@@ -19,6 +20,7 @@
 | `queue_full` | 未结束的请求达到 `queue_limit` |
 | `node_unusable`、`no_usable_node` | 有节点不能运行处理器，或全部节点都不能。`runtimes` 中的 `code` 说明原因：`docker_daemon_unavailable`（容器运行时没有应答）、`worker_image_missing`、`container_engine_privileged`（以 root 运行）、`sandbox_unconfined`（没有落实隔离限制） |
 | `step_retrying` | 有步骤已连续重试 3 次以上 |
+| `service_unavailable` | 同一 Control 的其他服务不可用，`unavailable_services` 列出别名、原因和开始时间 |
 | `expired_lease` | 有请求的租约过期，尚未被接管 |
 | `blocked_request` | 有请求停在 `blocked` |
 | `stalled`、`model_overdue`、`approval_overdue` | 步骤、Agent 或审批超过告警门槛 |
@@ -31,6 +33,7 @@
 | `object_degraded` | 对象缺少一份副本 |
 | `archive_failing` | 有归档已连续失败 3 次以上 |
 | `archive_lag` | 归档积压超过 30 秒 |
+| `retention_policy_mismatch` | 本 Control 的 `retention` 配置与数据库登记的不同，它已停止清理。统一各 Control 的配置，修改时把 `revision` 加一 |
 
 ## 审批与运维页面
 

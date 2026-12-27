@@ -54,7 +54,7 @@
 | `stop_drain_ms`、`stop_grace_ms` | 停机时限，默认 5000 和 30000。Control 先报告未就绪并等待前者，再用后者处理完已有请求。Runtime 用后者等待当前步骤 |
 | `stall_ms`、`agent_stall_ms`、`approval_warning_ms` | 步骤停滞、Agent 等待和审批等待的告警门槛 |
 | `limits` | 按 `tenant`、`project`、`service` 设置 `queue`、`running`、`micros`、`bytes` 上限。`bytes` 计已预留和已固定的对象，对象回收后立即释放 |
-| `connections` | 每个存储作用域同时使用的业务事务连接数，默认 8，用到时才打开。续租、健康探测和独占作用域的写入另有连接，每个进程对每个数据库还有两个连接：一个收通知，一个发通知并检查待办。各进程的总数不要超过数据库的 `max_connections` |
+| `connections` | 每个进程对每个数据库同时使用的业务事务连接数，默认 8，用到时才打开。续租和健康探测另有连接，每个进程对每个数据库还有两个连接：一个收通知，一个发通知并检查待办。各进程的总数不要超过数据库的 `max_connections` |
 
 ### Runtime 专用字段
 
@@ -78,7 +78,9 @@ Runtime 主配置的 `parallel_requests` 是一个进程同时执行的请求数
 | `queue_limit`、`concurrency`、`retry_limit` | 调度策略，默认 1000、64、8。[首次启动后固定](#首次启动后固定的配置) |
 | `listen` | 监听的 IP 地址，默认 `127.0.0.1`。不接受主机名。无效或不属于本机时拒绝启动，见[对外提供服务](#对外提供服务) |
 | `web_root` | Web Core 构建目录的绝对路径。设置后可打开管理页 `/cluster.html` |
+| `node_expiry_ms` | 受管发布中，Runtime 失联多久后视为已移除。缺省不自动移除，见[失联节点](releases.md#失联节点) |
 | `webhook` | 整个部署的单一回调目标，字段为 `url` 和 `secret` |
+| `retention` | 历史保留多久。缺省不删除任何内容，见[保留与清理](storage-and-recovery.md#保留与清理) |
 | `control_policy` | 首次启动时登记敏感配置的摘要，此后配置不一致的 Control 拒绝启动。目标路由只计入身份，续发证书不算变化。更换摘要要走换代交接 |
 | `paused` | 部署时就停止受理，之后不能改。日常暂停和恢复用[运维工具](operations.md#运维工具) |
 
@@ -275,14 +277,26 @@ ESM 处理器需要容器运行时。把宿主机的套接字挂进容器，等�
 
 ## 多服务部署
 
-**一个 Control 端口提供多个服务。** 主配置的 `catalog` 把别名映射到其他 Control 配置文件的绝对路径，最多 63 个。主服务的路径不变，成员服务挂在 `/services/<别名>` 下。`GET /catalog` 只列出该令牌有权发现的入口。启动时会逐个打开成员，任何一个成员的配置、数据库或包有问题，整个进程都无法启动。成员配置不能再带 `catalog`，作用域和服务身份不能重复。切换前先做只读比较：
+**一个 Control 端口提供多个服务。** 主配置的 `catalog` 把别名映射到其他 Control 配置文件的绝对路径。主服务的路径不变，成员服务挂在 `/services/<别名>` 下。`GET /catalog` 只列出该令牌有权发现的入口。成员配置不能再带 `catalog`，作用域和服务身份不能重复。切换前先做只读比较：
 
 ```sh
 python3 scripts/domain/catalog.py /etc/devdesk/next.json --against /etc/devdesk/control.json
 ```
 
-**一个 Runtime 进程执行多个服务。** 主配置的 `runtime_pool` 列出其他 Runtime 配置的绝对路径，最多 63 个。调度按租户、项目、服务轮转领取。成员配置不能带 `tokens`。
+**一个 Runtime 进程执行多个服务。** 主配置的 `runtime_pool` 列出其他 Runtime 配置的绝对路径。调度按租户、项目、服务轮转领取。成员配置不能带 `tokens`、`runtime_pool` 和 `containers`。
 
-**跨包调用。** 调用方用 `dependencies` 声明目标服务的版本、摘要、项目、环境和传输方式，用 `delegate_files` 给出目标的私有配置。目标用 `delegators` 反向授权。`transport` 为 `local` 时两个作用域在同一数据库，子请求与父步骤一起提交。为 `outbox` 时按稳定键重复投递到另一个数据库。子请求只能做计算，不能写业务实体、发起人工交互或再次委托。实现见 [`delegation.rs`](../../crates/host/src/cluster/delegation.rs)。
+服务数量没有固定上限。同一进程中使用同一数据库的服务共用连接和后台线程，连接数取各配置 `connections` 的最大值，不随服务数量增长。一个服务的事务变慢时，最多占用其中一半，其余留给别的服务。
+
+**一个成员不可用时，其他成员照常工作。** 每个成员单独加载，主服务也一样：
+
+| 情况 | 处理 |
+|---|---|
+| 数据库连不上、正在切换、尚未由首个 Control 建表 | 每秒重试，没有次数上限，恢复后自动加入。启动时已停机和运行中停机的处理相同。调用返回 503 和 `service_unavailable`，带 `Retry-After`，没有执行任何操作 |
+| 配置、包、库账号、世代或身份不对 | 标记为 `refused`，不再重试。调用返回 503 和 `service_misconfigured`，不带重试标记。改正后重启进程 |
+| 主配置本身属于上一行，或目录自相矛盾：别名或路径不合法、作用域或服务身份重复 | 进程启动失败。主配置同时决定监听地址和并发数，错误应在启动时立即暴露。身份重复时无法判断应以哪一份为准 |
+
+进程先尝试全部成员一次，再报告启动完成，最多等待 10 秒。未加载的成员和原因写入日志和 systemd 状态，也出现在 `/health`、`/catalog` 和主服务的 `service.health`。Runtime 与 Adapter 没有 HTTP 端口，只有前两处。
+
+**跨包调用。** 调用方用 `dependencies` 声明目标服务的版本、摘要、项目、环境和传输方式，用 `delegate_files` 给出目标的私有配置。目标用 `delegators` 反向授权。`transport` 为 `local` 时两个作用域在同一数据库，子请求与父步骤一起提交。为 `outbox` 时按稳定键重复投递到另一个数据库，该库停机时只有委托等待。子请求只能做计算，不能写业务实体、发起人工交互或再次委托。实现见 [`delegation.rs`](../../crates/host/src/cluster/delegation.rs)。
 
 **共享同一商户或库存。** 相关部署必须使用同一个数据库，并配置相同的 `arbitration`（`system_id`、`database`、`space`、`targets`），由唯一索引裁定业务键和目标流水的归属。两个独立数据库各记一份账，无法防止重复扣款。

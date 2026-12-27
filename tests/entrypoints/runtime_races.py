@@ -184,7 +184,7 @@ def invariants(pool, load):
              lag((event->>'epoch')::int) OVER w epoch_before,
              lag(event->>'status') OVER w status_before,
              lag((checkpoint->>'until')::bigint) OVER w until_before
-           FROM runtime_events WINDOW w AS (PARTITION BY request_id ORDER BY revision)) e
+           FROM runtime_history WINDOW w AS (PARTITION BY request_id ORDER BY revision)) e
            WHERE kind='request.started' AND (epoch<>epoch_before+1
              OR status_before='running' AND at<until_before)
            OR kind<>'request.started' AND epoch<>epoch_before""",
@@ -214,7 +214,7 @@ def invariants(pool, load):
     for event in rows(
         pool,
         """SELECT request_id,(event->>'time_ms')::bigint at,event->>'status' status,
-           (checkpoint->>'until')::bigint until FROM runtime_events ORDER BY cursor""",
+           (checkpoint->>'until')::bigint until FROM runtime_history ORDER BY cursor""",
     ):
         clock = max(clock, event["at"])
         running.pop(event["request_id"], None)

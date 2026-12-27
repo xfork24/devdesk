@@ -82,8 +82,6 @@ def policy_digest(config):
 def preview(config):
     main = private(config)
     members = {"": main}
-    if len(main.get("catalog", {})) > 63:
-        raise ValueError("catalog capacity")
     for alias, name in main.get("catalog", {}).items():
         if (
             not re.fullmatch("[A-Za-z0-9_-]{1,64}", alias)

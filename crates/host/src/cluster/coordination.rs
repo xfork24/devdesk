@@ -331,11 +331,18 @@ pub(super) fn progress(c: &Cluster, t: &mut Tx) -> Outcome<Value> {
                 .push(json!(alert));
         }
     }
+    let retention = t.retention()?;
+    if !retention::Policy::is_active(&c.cfg, &retention)? {
+        // This Control was given another policy than the scope has.
+        health["alerts"]
+            .as_array_mut()
+            .ok_or("invalid_health")?
+            .push(json!("retention_policy_mismatch"));
+    }
+    health["retention"] = retention;
     health["admission"] = t.get("meta", "admission")?;
     health["digest"] = c.cfg["digest"].clone();
     health["generation"] = c.cfg["generation"].clone();
-    let registry = t.get("meta", "release")?;
-    health["target"] = registry["active"].clone();
-    health["nodes"] = registry["nodes"].clone();
+    health["target"] = t.peek("meta", "release")?["active"].clone();
     Ok(health)
 }

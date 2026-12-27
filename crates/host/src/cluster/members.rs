@@ -1,0 +1,460 @@
+//! The deployments one process serves: its own and those of `catalog` or `runtime_pool`. Each is
+//! loaded for itself. One whose database is away is asked again until it answers. One that is
+//! configured wrongly is not. Neither of them stops the others.
+use super::*;
+use deployment::{Plan, Role};
+use devdesk_adapters::service_cluster::hold;
+use std::{
+    collections::BTreeSet,
+    path::Path,
+    sync::{OnceLock, RwLock, mpsc},
+    thread,
+    time::Instant,
+};
+
+/// Until a database that did not answer is asked again.
+const AGAIN: Duration = Duration::from_secs(1);
+/// The process reports that it works once every member was tried, but not later than this.
+const FIRST: Duration = Duration::from_secs(10);
+
+/// What this process knows about one member.
+enum State {
+    Waiting(Reason),
+    Refused(Reason),
+    Open(Arc<Cluster>),
+}
+/// Why a member cannot be used, and since when.
+#[derive(Clone)]
+pub(super) struct Reason {
+    pub code: String,
+    pub since: u64,
+    /// Nobody asks again before the process starts again.
+    pub refused: bool,
+}
+impl Reason {
+    /// The code without what it says about the configuration.
+    pub fn short(&self) -> &str {
+        self.code.split(' ').next().unwrap_or_default()
+    }
+    pub fn shown(&self) -> Value {
+        json!({"status":if self.refused {"refused"} else {"waiting"},"reason":self.short(),
+            "since":self.since})
+    }
+}
+
+pub(super) struct Slot {
+    /// The alias in the catalog, or the file of a pool member. Empty for the process itself.
+    pub name: String,
+    pub cfg: Value,
+    role: Role,
+    plan: Option<Plan>,
+    state: RwLock<State>,
+    /// Only one member may use up its health checks.
+    pub probes: tokio::sync::Semaphore,
+    /// Of the main deployment: everything beside it.
+    others: OnceLock<Vec<Arc<Slot>>>,
+}
+pub(super) type Members = Vec<Arc<Slot>>;
+
+/// Whether the reason may pass by itself. A database that answers and says no does not change
+/// its mind, and neither does a file.
+fn passes(code: &str) -> bool {
+    use kernel::failure::{Class, registered};
+    match code {
+        "database_refused" | "generation_replaced" => false,
+        // The first Control creates the tables.
+        "schema_missing" => true,
+        _ => matches!(
+            registered(code),
+            Some(Class::Store | Class::Busy | Class::Unavailable)
+        ),
+    }
+}
+
+impl Slot {
+    fn read(role: Role, name: String, path: &str, renewals: Option<usize>) -> Self {
+        let (cfg, unread) = match private_config(path) {
+            Ok(cfg) => (cfg, None),
+            Err(code) => (Value::Null, Some(code)),
+        };
+        let member = !name.is_empty();
+        let plan = match unread {
+            Some(code) => Err(code),
+            None => alone(role, member, &cfg)
+                .and_then(|()| match renewals {
+                    Some(renewals) => Ok(renewals),
+                    None => number(&cfg, "parallel_requests", 1),
+                })
+                .and_then(|renewals| Plan::new(role, &cfg, renewals)),
+        };
+        let reason = |code: &str, refused| Reason {
+            code: code.into(),
+            since: admission::clock(),
+            refused,
+        };
+        let state = match &plan {
+            Ok(_) => State::Waiting(reason("opening", false)),
+            Err(code) => State::Refused(reason(code, true)),
+        };
+        Self {
+            name,
+            cfg,
+            role,
+            plan: plan.ok(),
+            state: RwLock::new(state),
+            probes: tokio::sync::Semaphore::new(16),
+            others: OnceLock::new(),
+        }
+    }
+    pub fn cluster(&self) -> Option<Arc<Cluster>> {
+        match &*self.state.read().unwrap_or_else(|p| p.into_inner()) {
+            State::Open(cluster) => Some(cluster.clone()),
+            _ => None,
+        }
+    }
+    pub fn reason(&self) -> Option<Reason> {
+        match &*self.state.read().unwrap_or_else(|p| p.into_inner()) {
+            State::Waiting(reason) | State::Refused(reason) => Some(reason.clone()),
+            State::Open(_) => None,
+        }
+    }
+    pub fn refused(&self) -> Option<String> {
+        self.reason()
+            .filter(|reason| reason.refused)
+            .map(|reason| reason.code)
+    }
+    pub fn others(&self) -> &[Arc<Slot>] {
+        self.others.get().map(Vec::as_slice).unwrap_or_default()
+    }
+    /// Whether a package of this member runs its handlers in containers.
+    pub fn contained(&self) -> bool {
+        match self.cluster() {
+            Some(cluster) => cluster.contained(),
+            None => self.plan.as_ref().is_some_and(Plan::contained),
+        }
+    }
+    fn title(&self) -> String {
+        let part = |key: &str| self.cfg[key].as_str();
+        match (part("tenant"), part("project_id"), part("service")) {
+            (Some(tenant), Some(project), Some(service)) => format!("{tenant}/{project}/{service}"),
+            _ => self.name.clone(),
+        }
+    }
+
+    /// Returns whether somebody has to try again.
+    fn open(&self) -> bool {
+        let Some(plan) = &self.plan else {
+            return false;
+        };
+        let opened = plan.open().and_then(|cluster| {
+            let cluster = Arc::new(cluster);
+            // Database clients cannot be closed on an async thread, where the process ends.
+            std::mem::forget(cluster.clone());
+            let jobs = background::jobs(&cluster, self.role)?;
+            Ok((cluster, jobs))
+        });
+        let before = self.reason();
+        let next = match opened {
+            Ok((cluster, jobs)) => {
+                background::enlist(&cluster, jobs);
+                if before.is_some_and(|reason| reason.code != "opening") {
+                    eprintln!("{} is available", self.title());
+                }
+                State::Open(cluster)
+            }
+            Err(code) => {
+                let refused = !passes(&code);
+                let same = before.filter(|reason| reason.code == code);
+                if same.is_none() {
+                    let state = if refused { "refused" } else { "unavailable" };
+                    eprintln!("{} is {state}: {code}", self.title());
+                }
+                let since = same.map_or_else(admission::clock, |reason| reason.since);
+                let reason = Reason {
+                    code,
+                    since,
+                    refused,
+                };
+                if refused {
+                    State::Refused(reason)
+                } else {
+                    State::Waiting(reason)
+                }
+            }
+        };
+        let again = matches!(next, State::Waiting(_));
+        *self.state.write().unwrap_or_else(|p| p.into_inner()) = next;
+        background::wake();
+        again
+    }
+}
+
+/// A member brings nothing that belongs to the process.
+fn alone(role: Role, member: bool, cfg: &Value) -> Outcome<()> {
+    let process: (&[&str], &str) = match role {
+        _ if !member => (&[], ""),
+        Role::Control => (&["catalog"], "recursive_catalog"),
+        _ => (
+            &["runtime_pool", "tokens", "containers"],
+            "invalid_pool_member",
+        ),
+    };
+    checked(
+        process.0.iter().all(|key| cfg.get(*key).is_none()),
+        process.1,
+    )
+}
+
+fn absolute(path: &Value, code: &str) -> Outcome<String> {
+    path.as_str()
+        .filter(|p| Path::new(p).is_absolute())
+        .map(str::to_owned)
+        .ok_or_else(|| code.into())
+}
+
+/// The names and files of the members the main configuration lists.
+fn listed(role: Role, cfg: &Value) -> Outcome<Vec<(String, String)>> {
+    match (role, cfg.get("catalog"), cfg.get("runtime_pool")) {
+        (Role::Control, Some(map), _) => map
+            .as_object()
+            .ok_or("invalid_catalog")?
+            .iter()
+            .map(|(alias, path)| {
+                checked(
+                    !alias.is_empty()
+                        && alias.len() <= 64
+                        && alias
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'),
+                    "bad_alias",
+                )?;
+                Ok((alias.clone(), absolute(path, "bad_config")?))
+            })
+            .collect(),
+        (Role::Runtime, _, Some(files)) => files
+            .as_array()
+            .ok_or("invalid_runtime_pool")?
+            .iter()
+            .map(|file| {
+                let path = absolute(file, "invalid_pool_path")?;
+                Ok((path.clone(), path))
+            })
+            .collect(),
+        _ => Ok(vec![]),
+    }
+}
+
+/// Two members with one scope would both write it, and a catalog finds a service by its identity.
+/// Nobody can tell which of the two is meant.
+fn distinct(role: Role, all: &Members) -> Outcome<()> {
+    let (mut scopes, mut services) = (BTreeSet::new(), BTreeSet::new());
+    for cfg in all.iter().map(|slot| &slot.cfg).filter(|v| !v.is_null()) {
+        checked(
+            scopes.insert(hash(&(&cfg["tenant"], &cfg["namespace"])))
+                && (role != Role::Control
+                    || services.insert(hash(&(
+                        &cfg["tenant"],
+                        &cfg["project_id"],
+                        &cfg["service"],
+                        &cfg["version"],
+                    )))),
+            "duplicate_service",
+        )?;
+    }
+    Ok(())
+}
+
+/// Reads every configuration. The main one belongs to the process itself, so that its faults, and
+/// a list of members that contradicts itself, end the process.
+pub(super) fn read(role: Role) -> Outcome<Members> {
+    let path = std::env::var("DEVDESK_CLUSTER_CONFIG").map_err(|_| "missing_config")?;
+    let main = Slot::read(role, String::new(), &path, None);
+    if let Some(code) = main.refused() {
+        return Err(code);
+    }
+    let renewals = number(&main.cfg, "parallel_requests", 1)?;
+    let members = listed(role, &main.cfg)?
+        .into_iter()
+        .map(|(name, path)| Arc::new(Slot::read(role, name, &path, Some(renewals))))
+        .collect::<Members>();
+    for slot in &members {
+        if let Some(code) = slot.refused() {
+            eprintln!("{} is refused: {code}", slot.title());
+        }
+    }
+    let _ = main.others.set(members.clone());
+    let all: Members = std::iter::once(Arc::new(main)).chain(members).collect();
+    distinct(role, &all)?;
+    Ok(all)
+}
+
+/// The members, together with those that use the same database.
+pub(super) fn neighbours(all: &[Arc<Slot>]) -> Vec<Members> {
+    let mut found = BTreeMap::<&str, Members>::new();
+    for slot in all {
+        if let Some(database) = slot.cfg["database"].as_str() {
+            found.entry(database).or_default().push(slot.clone());
+        }
+    }
+    found.into_values().collect()
+}
+
+/// Opens the members of one database one after the other, and those that have to wait again and
+/// again. Ends when nobody waits any more.
+fn attend(all: &Members, mut waiting: Members, tried: mpsc::Sender<()>) {
+    let mut tried = Some(tried);
+    let _known = waiting
+        .first()
+        .and_then(|slot| slot.cfg["database"].as_str())
+        .map(hold);
+    loop {
+        let before = waiting.len();
+        waiting.retain(|slot| !lease::leaving() && slot.open());
+        drop(tried.take());
+        if waiting.len() < before {
+            startup::tell(&format!("STATUS={}", status(all)));
+        }
+        if all.iter().all(|slot| slot.refused().is_some()) {
+            // Nothing is left to do for this process.
+            lease::leave();
+        }
+        if waiting.is_empty() {
+            return;
+        }
+        let end = Instant::now() + AGAIN;
+        while Instant::now() < end && !lease::leaving() {
+            thread::sleep(Duration::from_millis(100));
+        }
+    }
+}
+
+/// Returns after the first attempt for every member. Only the main deployment can end the process,
+/// and only here: later the others depend on it.
+pub(super) fn open(all: &Members) -> Outcome<()> {
+    let (tried, done) = mpsc::channel::<()>();
+    for members in neighbours(all) {
+        let tried = tried.clone();
+        let members = members.into_iter().filter(|m| m.plan.is_some()).collect();
+        let all = all.clone();
+        thread::spawn(move || attend(&all, members, tried));
+    }
+    drop(tried);
+    // Nobody sends. The channel closes with the last first attempt.
+    let _ = done.recv_timeout(FIRST);
+    if let Some(code) = all[0].refused() {
+        return Err(code);
+    }
+    startup::tell(&format!("READY=1\nSTATUS={}", status(all)));
+    Ok(())
+}
+
+/// For the service manager.
+fn status(all: &Members) -> String {
+    let missing: Vec<_> = all
+        .iter()
+        .filter_map(|slot| Some(format!("{}: {}", slot.title(), slot.reason()?.short())))
+        .collect();
+    if missing.is_empty() {
+        format!("{} services", all.len())
+    } else {
+        format!("unavailable: {}", missing.join(", "))
+    }
+}
+
+/// The reason why each member cannot be used now, or null. Every database is asked once, through
+/// one of its members. The answer comes within the time a load balancer waits.
+pub(super) fn look(all: &[Arc<Slot>]) -> Vec<(Arc<Slot>, Option<Reason>)> {
+    let end = Instant::now() + Duration::from_millis(1200);
+    let asked: Vec<_> = neighbours(all)
+        .into_iter()
+        .map(|members| {
+            let (say, hear) = mpsc::channel();
+            let open = members.iter().find_map(|slot| slot.cluster());
+            if let Some(cluster) = open {
+                thread::spawn(move || say.send(cluster.db.ready().err()));
+            }
+            (members, hear)
+        })
+        .collect();
+    let mut found = vec![];
+    for (members, hear) in asked {
+        let answer = hear.recv_timeout(end.saturating_duration_since(Instant::now()));
+        let away = answer.unwrap_or_else(|_| Some("runtime_storage".into()));
+        for slot in members {
+            let now = slot.reason().or_else(|| {
+                away.clone().map(|code| Reason {
+                    code,
+                    since: admission::clock(),
+                    refused: false,
+                })
+            });
+            found.push((slot, now));
+        }
+    }
+    // One whose file could not be read names no database.
+    for slot in all.iter().filter(|slot| slot.cfg["database"].is_null()) {
+        found.push((slot.clone(), slot.reason()));
+    }
+    found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_what_can_pass_is_asked_again() {
+        for code in [
+            "runtime_storage",
+            "authority_closed",
+            "durability_unavailable",
+            "schema_missing",
+            "writer_unavailable",
+        ] {
+            assert!(passes(code), "{code}");
+        }
+        for code in [
+            "scope_mismatch",
+            "generation_replaced",
+            "database_refused",
+            "invalid_database",
+            "schema_outdated",
+            "schema_newer",
+            "control_policy_drift",
+            "coordination_mismatch",
+            "package_io",
+            "invalid_listen 1: expected an IP address of this machine",
+        ] {
+            assert!(!passes(code), "{code}");
+        }
+    }
+
+    #[test]
+    fn a_directory_that_contradicts_itself_is_refused_and_has_no_fixed_size() {
+        let files: serde_json::Map<_, _> = (0..200)
+            .map(|n| (format!("s{n}"), json!(format!("/etc/{n}.json"))))
+            .collect();
+        let found = listed(Role::Control, &json!({"catalog":files})).unwrap();
+        assert_eq!(found.len(), 200);
+        for (wrong, code) in [
+            (json!({"a/b":"/x"}), "bad_alias"),
+            (json!({"a":"x"}), "bad_config"),
+            (json!([]), "invalid_catalog"),
+        ] {
+            let cfg = json!({"catalog":wrong});
+            assert_eq!(listed(Role::Control, &cfg).unwrap_err(), code);
+        }
+        let slot = |namespace: &str| {
+            let mut slot = Slot::read(Role::Runtime, "x".into(), "/nowhere", Some(1));
+            assert_eq!(slot.refused().as_deref(), Some("config_io"));
+            slot.cfg = json!({"tenant":"t","namespace":namespace,"project_id":namespace,
+                "service":"s","version":1});
+            Arc::new(slot)
+        };
+        assert!(distinct(Role::Control, &vec![slot("a"), slot("b")]).is_ok());
+        assert_eq!(
+            distinct(Role::Runtime, &vec![slot("a"), slot("a")]).unwrap_err(),
+            "duplicate_service"
+        );
+    }
+}

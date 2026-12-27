@@ -5,7 +5,7 @@
 | | 开发 Host（默认启动） | 集群 Control（`--role control`） |
 |---|---|---|
 | 用途 | 工作台、领域接入、软件开发、配置、工作流，以及本机上的领域服务 | 生产环境的领域服务受理、发布、事务和运维 |
-| 路由 | 44 条 HTTP/SSE | 每个服务 12 条，另有根路径的 `GET /catalog` |
+| 路由 | 44 条 HTTP/SSE | 每个服务 12 条，另有根路径的 `GET /catalog` 和 `GET /ready` |
 | RPC 方法 | L0 370 个，内置工程 L1 23 个，外部扩展另行登记 | 30 个，全部为 `service.*` |
 | 凭据 | 会话 Cookie。领域服务另可用 `ds_` 服务令牌 | 部署配置中的 Bearer 令牌，每个令牌绑定一个主体和角色 |
 | 项目与版本 | 请求显式指定，一个 Host 有多个项目 | 每个部署固定一个项目、服务和版本，参数必须与之相同 |
@@ -321,7 +321,8 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 | 方法与路径 | 凭据 | 作用 |
 |---|---|---|
 | `GET /live` | 无 | 进程存活，恒为 200 |
-| `GET /health` | 无 | 能写当前世代的主库时为 200，否则 503。超时 1.4 秒，最多 16 个并发探测。没有响应体 |
+| `GET /health` | 无 | 能写当前世代的主库时为 200，没有响应体。否则 503，正文为 `status`（`waiting`、`refused`、`stopping`）、`reason` 和可选的 `since`。超时 1.4 秒，每个服务最多 16 个并发探测 |
+| `GET /ready` | 无 | 本进程至少有一个服务可用时为 200，否则 503。正文只有 `services` 和 `available` 两个数量 |
 | `GET /cluster.html`、`GET /assets/{file}` | 无 | [集群管理页](../../web/core-workbench.md#集群管理页)的静态文件，未配置 `web_root` 时为 404 |
 | `POST /rpc` | 按方法 | JSON-RPC 2.0，见[方法与角色](#control-的-rpc-方法与角色) |
 | `POST /release` | `admin`，或 `evidence_reader` 只读证据 | 受管发布，见[发布操作](#发布操作) |
@@ -330,18 +331,19 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 | `POST /service/chunk` | `requester` | 续传一块，查询参数为 `project_id`、`service`、`version`、`upload_id`、`offset`、`sha256`。除最后一块外必须是 1 MiB |
 | `GET /service/file` | `requester` | 下载自己请求的 `final` 文件，须带 `request_id`、`file_id`、`revision` |
 | `GET /service/events` | 能读该请求的角色 | 单个请求的 SSE，用 `Last-Event-ID` 或 `cursor` 续接。每个进程最多 64 条，超出返回 429 |
-| `GET /service/feed` | `requester`、`admin`、`approver`、`reviewer` | 长轮询。`requester` 只见自己的请求，`admin` 见全部。`approver` 与 `reviewer` 只得到前进的游标，没有事件内容，用来得知该重新读取待办。每次最多返回一条，`wait` 大于 30 会被拒绝，最多 64 个并发 |
-| `GET /catalog` | `admin`、`requester` | 列出该令牌能发现的服务：`tenant`、`project_id`、`service`、`version`、`base`、`digest`、`release_id`、`paused` |
+| `GET /service/feed` | `requester`、`admin`、`approver`、`reviewer` | 长轮询。`requester` 只见自己的请求，`admin` 见全部。`approver` 与 `reviewer` 只得到前进的游标，没有事件内容，用来得知该重新读取待办。每次最多返回一条，`wait` 大于 30 会被拒绝，最多 64 个并发。清理过历史时，游标为 0 的响应带 `compacted_through`，更早的游标返回 `resync_required`，此时重新列出请求再从 `feed_cursor` 继续 |
+| `GET /catalog` | `admin`、`requester` | 列出该令牌能发现的服务：`tenant`、`project_id`、`service`、`version`、`base`、`digest`、`release_id`、`paused`。暂时不可用的服务仍列出，用 `unavailable` 给出原因，此时没有 `digest`、`release_id` 和 `paused` |
 
-`GET /catalog` 只在根路径。主配置的 `catalog` 登记了其他服务时，其余 12 条路由在 `/services/<别名>` 下各有一份，令牌按各成员自己的配置核对。请求体上限 24 MiB。
+`GET /catalog` 和 `GET /ready` 只在根路径。主配置的 `catalog` 登记了其他服务时，其余 12 条路由在 `/services/<别名>` 下各有一份，令牌按各成员自己的配置核对。请求体上限 24 MiB。
 
-除 `/live`、`/health` 和静态文件外，都要带 `Authorization: Bearer <令牌>`。令牌至少 32 个字符，对应配置 `tokens` 中的一项 `principal` 与 `role`。
+除 `/live`、`/health`、`/ready` 和静态文件外，都要带 `Authorization: Bearer <令牌>`。令牌至少 32 个字符，对应配置 `tokens` 中的一项 `principal` 与 `role`。
 
 ### 与开发 Host 的差异
 
 - 不支持 `service.describe`、`service.list`、`service.list_requests`、`service.files`、`service.query`、`service.command`、`service.upload.cancel`、`service.interaction_link`、`service.acknowledge`、`service.feedback`，也没有 `/v1` REST 路由。发布、授权、绑定和 Webhook 由部署配置决定，没有对应方法。不接受身份提供方断言。
 - `/rpc` 的失败返回非 200 状态，响应体是 `{"error":{"data":{"code":"…"}}}`，没有 `jsonrpc` 和 `id`。Agent 工具的参数错误另在 `error.message` 中说明哪一项不符。
 - `service.submit` 的回执多出 `release_id`。通过 `/services/<别名>/rpc` 提交时，`events` 路径带同样的前缀。
+- 已按[保留策略](../../runtime/storage-and-recovery.md#保留与清理)清理的请求不再列出，对它的查询返回 HTTP 410 与 `request_archived`。
 - 用 `service.requests` 检索请求，`service.list_requests` 只在开发 Host 上可用。
 - `service.cancel` 只接受请求的所有者。交互过期后，下一次 `service.get` 生成新的 `interaction_id` 和修订。
 - 上传有 64 MiB 上限，会话一小时后过期。`service.upload.begin` 要求 `purpose: "input"` 和小写十六进制 `sha256`。
@@ -364,7 +366,7 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 | `service.cancel` | requester（自己的） | 有未结清的外部操作时停在 `cancelling` |
 | `service.resolve` | admin | 处置停住、持续重试的请求：`action`、`reason`、`revision`、`command_id`。`resume` 与 `cancel` 恢复或取消，`replace_undo`（`key`、可选 `units`）重新登记被拒的逆向，`accept_residual`（`items`、`responsible`）按残留金额结案。允许的动作见快照的 `handling`，处置记录保留在 `resolutions`。开发 Host 只接受本机会话 |
 | `service.download` | requester（自己的） | 取一个 `final` 文件，`metadata_only: true` 时只返回元数据 |
-| `service.archive` | admin | 读取终态归档，尚未写成时返回 `pending: true`。超过 8 MiB 的归档返回 `segments`，用 `segment` 参数从 0 起逐段读取，按序拼接后核对 `sha256` |
+| `service.archive` | admin | 读取终态归档，尚未写成时返回 `pending: true`。超过 8 MiB 的归档返回 `segments`，用 `segment` 参数从 0 起逐段读取，按序拼接后核对 `sha256`。请求已被清理时，`document: "records"` 读取一起归档的记录，未清理时返回 `not_archived` |
 | `service.diagnostics`、`service.health` | admin | 单个请求的诊断，部署的计数和告警 |
 | `service.admission` | admin | 暂停或恢复受理：`paused`、`expected_revision`、`command_id`，可选 `reason`，随受理状态保存 |
 | `service.access.revoke` | admin | 把某主体与角色的授权代次加一：`principal`、`role`、`expected_epoch`、`command_id`。不能撤销自己 |
@@ -392,7 +394,9 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 |---|---|
 | `distribute`、`stage` | 上传签名 ZIP，登记候选清单 |
 | `promote`、`rollback`、`reject` | 切换、回退或拒绝版本，需要 `release_id`、`approval`、`expected_revision`，`promote` 可带 `percent`（1 到 100） |
-| `drain`、`resume`、`retire` | 节点停止领取、恢复领取、移除登记 |
+| `drain`、`resume` | 节点停止领取、恢复领取 |
+| `remove_node` | 移除已失联的节点登记，字段为 `node` 和 `expected_revision`。节点仍在报告时返回 `node_alive` |
+| `retire` | 停用一个不再被引用的版本 |
 | `migrate` | 在交互等待点迁移单个请求的协议版本 |
 | `raise_minimum`、`contract_storage` | 提高协议下限，收缩旧存储字段 |
 | `authorize_improvement` | 批准一个改进候选 |

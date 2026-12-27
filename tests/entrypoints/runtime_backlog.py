@@ -97,9 +97,9 @@ def segments(args):
         assert pool.settled(rid)["status"] == "completed"
         before = pool.archive(rid)["events"]
         pool.edit(
-            f"""UPDATE runtime_events
-                SET checkpoint=checkpoint||jsonb_build_object('pad',repeat('x',1000000))
-                WHERE request_id='{rid}';
+            f"""UPDATE runtime_events e
+                SET checkpoint=h.checkpoint||jsonb_build_object('pad',repeat('x',1000000)),base=NULL
+                FROM runtime_history h WHERE h.request_id='{rid}' AND h.cursor=e.cursor;
                 UPDATE runtime_record
                 SET due=0,body='{{"id":"{rid}","through":{len(before)}}}'
                 WHERE kind='archive' AND key='{rid}'"""

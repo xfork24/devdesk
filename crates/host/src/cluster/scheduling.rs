@@ -174,10 +174,10 @@ pub(super) fn health(t: &mut Tx, node: &str) -> Outcome<Value> {
     if counters["oldest_archive_ms"].as_i64().unwrap_or_default() >= 30000 {
         alerts.push("archive_lag");
     }
-    let (runtimes, faults) = node::health(t)?;
+    let (nodes, runtimes, faults) = node::health(t)?;
     alerts.extend(faults);
     Ok(
         json!({"node":node,"at":t.now,"limits":policy,"active":active,"counters":counters,"alerts":alerts,
-            "runtimes":runtimes}),
+            "runtimes":runtimes,"nodes":nodes}),
     )
 }

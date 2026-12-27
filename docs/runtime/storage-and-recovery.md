@@ -7,15 +7,16 @@ Control、Runtime 和 Adapter 都不在内存或本机磁盘上保存业务状�
 | 位置 | 内容 |
 |---|---|
 | `runtime_authority` | 作用域的写入世代 `generation`、启停开关、事件游标和账本格式 |
-| `runtime_record` | 按类型和键保存的当前记录：请求、业务实体、发布、授权、待发任务、对象引用。`due` 是到期索引 |
+| `runtime_record` | 按类型和键保存的当前记录：请求、业务实体、发布、节点、授权、待发任务、对象引用。`due` 是到期索引 |
 | `runtime_tally` | 每个作用域一行计数：占用的对象字节数、租约丢失总次数。由触发器在同一事务内维护 |
-| `runtime_events` | 每次提交的事件与检查点。同一请求的同一修订只能写入一次 |
+| `runtime_events` | 每次提交的事件与检查点。同一请求的同一修订只能写入一次。检查点存为相对上一份完整检查点的差异，用视图 `runtime_history` 读取完整内容 |
+| `runtime_retention_policy`、`runtime_retention` | 已声明的保留策略，以及清理声明链的末端，见[保留与清理](#保留与清理) |
 | `runtime_fact` | v2 布局下的事务账本，按类型分区 |
 | 对象存储 | 输入、中间文件、交付文件、分发的 ZIP 和归档 |
 
 表结构由 [`sql/runtime/`](../../sql/README.md#postgresql-运行时) 下带版本号的脚本定义，见[升级表结构](#升级表结构)。读写实现见 [`service_cluster.rs`](../../crates/adapters/src/storage/service_cluster.rs)。
 
-对象先登记预留再上传，提交引用时才固定。预留 5 分钟内没有被引用的对象会被回收，已固定的对象不会自动删除。`runtime_events` 和 `runtime_record` 也没有清理机制，数据库容量随请求量持续增长，需要按业务量预留空间。
+对象先登记预留再上传，提交引用时才固定。预留 5 分钟内没有被引用的对象会被回收。已固定的对象、历史和记录只在部署声明了[保留策略](#保留与清理)后才会清理，没有声明时容量随请求量持续增长。
 
 ## 检查点
 
@@ -24,6 +25,59 @@ Control、Runtime 和 Adapter 都不在内存或本机磁盘上保存业务状�
 处理器每次返回新状态和一个效果。Runtime 先提交意图，再在事务外执行慢操作，最后核对执行权并提交结果。提交前中断时，接管者复用已记录的外部结果；外部结果不明时先核对。
 
 请求首次结束时登记归档截止修订，Control 异步把此前的事件与检查点封存到对象存储。之后出现的争议写入在线记录，不改动归档。
+
+## 保留与清理
+
+默认不删除任何历史。在 Control 配置中加入 `retention` 后，Control 把早已结束的请求压缩为归档，每次一个请求：
+
+```json
+"retention": {
+  "revision": 1,
+  "finished_ms": 2592000000,
+  "repeat_ms": 604800000,
+  "objects_ms": 2592000000,
+  "signing_key": "<32 字节 Ed25519 种子的 Base64>"
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `revision` | 策略修订。修改任何字段都要加一。持有旧修订的 Control 停止清理，同一修订内容不同时也停止，并告警 `retention_policy_mismatch` |
+| `finished_ms` | 请求的最后一个事件之后，完整历史在线保留多久 |
+| `repeat_ms` | 重复提交在多长时间内仍返回原回执。实际窗口取它与 `finished_ms` 中较大者 |
+| `objects_ms` | 可选。从未被引用的上传经过这么久后停用，再经过同样时间删除字节。缺省不清理文件 |
+| `signing_key` | 清理声明的签名私钥。公钥随策略登记到数据库 |
+
+顺序固定：重新计算归档并与登记摘要比较，把随请求删除的记录写成另一份文件，从每个副本读回两份文件并核对摘要，签署声明，最后在一个事务内删除。任何一步中断都不丢数据，下一轮重做。
+
+**删除的内容。** 该请求的事件、提交回执、命令回执、外部事实、委托、回调和 Agent 记录，以及请求记录本身。变更日志中对应的条目一起删除。
+
+**保留的内容：**
+
+- 账本、业务键占用、业务实体、发布证据和审计记录。
+- 有账本条目的请求保留请求记录与全部防重记录，只移走事件。以后的退款仍以原交易为准，重复提交仍返回原请求。
+- 归档条目，其中有签名声明、负责人、终态和引用的文件。被引用过的文件一直保留。
+
+**暂不清理的请求**保持完整，`service.health` 的 `retention.oldest_held` 列出编号、原因和开始时间：
+
+| 原因 | 含义 |
+|---|---|
+| `operation_open` | 账本中有未结清的操作或占用 |
+| `agent_open` | Agent 有待批准或已批准未执行的写入、请求失败或取消后还没有撤销的写入，或有未核算的模型费用 |
+| `disputed` | 存在争议或入账冲突 |
+| `work_due` | 还有待投递的回调、委托或外部操作 |
+| `history_incomplete`、`archive_differs`、`archive_unreadable` | 历史不全，或归档与数据库不一致、读不回来。需要人工检查 |
+| `layout_changing` | 正在切换账本布局 |
+
+**已清理的请求。** 所有者和管理员查询时得到 `request_archived`（HTTP 410），管理员用 `service.archive` 读取历史，加 `"document": "records"` 读取一起归档的记录。变更流的游标早于清理位置时返回 `resync_required`：重新列出请求，再从返回的 `feed_cursor` 继续。窗口过后，再次使用同一个 `request_key` 会建立新请求。
+
+**审计。** 每份声明写明请求、事件游标、归档摘要和上一份声明的摘要，末端的签名覆盖整条链。[`retention.py`](../../scripts/domain/retention.py) 核对链、签名和游标的完整覆盖，加 `--store` 时逐份读取归档。它只读取，使用 `PG*` 环境变量连接数据库：
+
+```sh
+python3 scripts/domain/retention.py "$SCOPE" --public-key "$KEY" --store /etc/devdesk/control.json
+```
+
+更换签名私钥时修订加一，并向审计工具同时提供新旧公钥。删除 `retention` 配置即停止清理，已清理的内容只能从归档读取。
 
 ## 租约与接管
 
@@ -38,7 +92,7 @@ Control、Runtime 和 Adapter 都不在内存或本机磁盘上保存业务状�
 | 处理步骤卡住，进程仍在 | 超过 `stall_ms`（默认 5 分钟）后续租失败，迟到的提交被拒绝 |
 | 同一请求反复丢失租约 | 超过 `retry_limit`（默认 8）后转为 `blocked`，错误为 `lease_losses_exhausted` |
 | Control 退出 | 其他 Control 继续服务。客户端用原提交键重试，事件按游标续读 |
-| PostgreSQL 不可写 | Control 的 `/health` 失败，Runtime 停止领取。续租在租约到期前持续重试，期间恢复则继续原步骤，否则由其他实例接管 |
+| PostgreSQL 不可写 | 该库上服务的 `/health` 失败，Runtime 停止领取它们的请求。同一进程中其他库上的服务不受影响。启动时库已停机，进程照常启动并持续重试。续租在租约到期前持续重试，期间恢复则继续原步骤，否则由其他实例接管 |
 | 对象存储不可用 | 读写推迟并退避，直到恢复。配置 `mirror` 时可从另一份读取 |
 | Adapter 在发送后退出 | 操作保持 `sent`，由下一个适配器按原键查单 |
 
@@ -66,8 +120,9 @@ Control、Runtime 和 Adapter 都不在内存或本机磁盘上保存业务状�
 2. 计算并在库外保存状态摘要。源库在线时用 [`continuity.sql`](../../sql/runtime/continuity.sql)，关闭写入后用 [`witness.sql`](../../sql/runtime/witness.sql)。v2 布局使用带 `_v2` 的脚本。
 3. 提升备库或恢复备份，核对请求、撤权、账本、事件和对象。
 4. 用 [`recovery_inventory.py`](../../scripts/domain/recovery_inventory.py) 逐份核对对象与包。
-5. 用 [`handover.py`](../../scripts/domain/handover.py) 执行五阶段交接，换成新的 `generation`。
-6. 用新世代启动应用，核对未结交易后再放行流量。
+5. 清理过历史的库，先运行[清理审计](#保留与清理)。SQL 只核对声明覆盖了全部事件，不验证签名。
+6. 用 [`handover.py`](../../scripts/domain/handover.py) 执行五阶段交接，换成新的 `generation`。
+7. 用新世代启动应用，核对未结交易后再放行流量。
 
 五个阶段依次由 `fencing`、`storage`、`security`、`settlement`、`release` 五个外部角色核实并签发 Ed25519 票据。工具验证签名、时效和必需事实，再调用 [`handover.sql`](../../sql/runtime/handover.sql)。签发时间与执行时间相差不能超过 30 秒，票据有效期不超过 5 分钟。
 
@@ -125,5 +180,7 @@ psql -X -v ON_ERROR_STOP=1 -v scope="$SCOPE" -f sql/runtime/backfill.sql
 已有部署首次启用共享仲裁时，先关闭所有旧写入方，再用 [`import_occupations.sql`](../../sql/runtime/import_occupations.sql) 补录历史业务键和目标流水。缺少历史记录时，配置了 `arbitration` 的 Control 会拒绝启动。
 
 ## 备份
+
+配置了 `objects_ms` 时，数据库备份的可用期不能超过它，否则备份引用的文件可能已被删除。
 
 备份必须同时包含全部 `runtime_*` 表与序列、索引和授权，以及对象存储中已固定的对象。使用物理复制或整库 `pg_dump`。只导入数据时要先停用触发器（`pg_restore --disable-triggers`），否则 `runtime_tally` 会重复计数。恢复后的库要通过上面的摘要核对，才能用新世代开放写入。

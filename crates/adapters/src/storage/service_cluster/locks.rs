@@ -3,8 +3,8 @@
 //! There are three kinds of transactions in a scope:
 //!
 //! - **alone** (`Store::write`) closes the gate of the scope and needs no other lock. Revocation,
-//!   admission, promotion and every other release command, a new generation, the start of a
-//!   process and the work of agents use it. The next transaction of anybody sees what it changed.
+//!   admission, promotion and every other release command, a new generation and the start of a
+//!   process use it. The next transaction of anybody sees what it changed.
 //! - **shared** (`Store::shared`) passes the gate together with others and locks each record it
 //!   decides about when it first reads it.
 //! - **look** (`Store::read`) reads one snapshot and locks nothing.
@@ -15,23 +15,27 @@
 //! | Rank | Record | Held by |
 //! |---|---|---|
 //! | 0 | the gate, then the row of the authority | everybody |
-//! | 10 | `delegate_in`, `upload_session`, `submission`, the turn of a background job | acceptance, uploads, collector, webhooks |
+//! | 10 | `delegate_in`, `upload_session`, `submission`, the turn of a background job | acceptance, uploads, collector, webhooks, retention |
 //! | 20 | a place among the claims, or among the acceptances | claim, acceptance |
-//! | 30 | `request` | claim (skips what is held), step, renewal, answer, adapter, archive, delegation |
-//! | 40 | the ledger. Layout 1: all of it. Layout 2: shared, then the family and the keys that the command names | steps, answers, commands with transactions, and the adapter: permit, answer, and an attempt that never left |
+//! | 30 | `request` | claim (skips what is held), step, renewal, answer, adapter, archive, delegation, retention, a call of an agent and the decision about its write |
+//! | 40 | the ledger. Layout 1: all of it. Layout 2: shared, then the family and the keys that the command names | steps, answers, commands with transactions, and the adapter: permit, answer, and an attempt that never left. Writes of an agent and their rollback. Retention, for a request with a ledger |
 //! | 50 | business identities (`occupy`, `business_attempt`) | the same |
-//! | 60 | `entity`, `saga_lane`, `agent_budget`, OCR quota, node list | steps, adapter, node report |
+//! | 60 | `entity`, `saga_lane`, `agent_budget`, OCR quota, `node` | steps, adapter, node report, a turn of an agent |
 //! | 70 | `object` | reservation and publication of a file |
 //! | 80 | the groups with a declared limit | claim, acceptance, reservations |
-//! | 90 | the release registry | acceptance and end of managed requests, node report |
 //! | 100 | the event cursor, from the last statement to the commit | everybody who writes an event |
 //! | 110 | the counters of the scope, by a trigger during the commit | who reserves or releases a file, or takes over a lost lease |
 //!
-//! A record without a rank is either constant, written alone, or belongs to a request and is read
-//! only by those who hold that request. A transaction never holds two requests: it only looks at
+//! A record without a rank is either constant, written alone (the release registry), written only by
+//! whoever has the turn for it (the feeds of evidence), or belongs to a request and is read only by
+//! those who hold that request. A transaction never holds two requests: it only looks at
 //! the second one with `peek`. A child in another scope of the same database is locked after its
 //! parent, and a child has no children there. Of one rank a transaction takes one record. Only the
 //! collector takes several objects, and there is one collector at a time.
+//!
+//! Retention removes one request in one transaction: its turn, the request, and the ledger if the
+//! request has one. The end of the chain of statements is a row of its own, which only the holder
+//! of the turn and a policy that is declared for the first time lock, both after the turn.
 use super::{Outcome, Tx, Value, error};
 
 pub(super) const PLACES: i32 = 16;
@@ -52,9 +56,8 @@ fn rank(kind: &str, key: &str) -> Option<u8> {
         ("request", _) => 30,
         ("meta", "transactions") => 40,
         ("business_attempt", _) => 50,
-        ("entity" | "saga_lane" | "agent_budget", _) | ("meta", "ocr.quota" | "nodes") => 60,
+        ("entity" | "saga_lane" | "agent_budget" | "node", _) | ("meta", "ocr.quota") => 60,
         ("object", _) => 70,
-        ("meta", "release") => 90,
         _ => return None,
     })
 }

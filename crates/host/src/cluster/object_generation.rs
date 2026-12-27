@@ -41,7 +41,12 @@ impl Stage {
         let mut o = t.get("object", &self.digest)?;
         checked(o["physical"] == self.physical, "stale_object_generation")?;
         if o["state"] == "pinned" {
-            return Ok(());
+            if o["referenced"] == true {
+                return Ok(());
+            }
+            // Published again, so its time starts again.
+            o["pinned_at"] = json!(t.now);
+            return t.put("object", &self.digest, &o, None);
         }
         checked(
             o["state"] == "reserved" && o["until"].as_u64().is_some_and(|u| u > t.now),
@@ -95,6 +100,18 @@ impl Cluster {
             })?;
         }
         primary.or(other)
+    }
+
+    /// What each place holds of a published object. All of them have to hold it.
+    pub(super) fn copies(&self, digest: &str) -> Outcome<Vec<Vec<u8>>> {
+        let row = self.db.read(|t| t.get("object", digest))?;
+        checked(row["state"] == "pinned", "object_unavailable")?;
+        let address = text(&row, "physical")?;
+        [Some(&self.objects), self.mirror.as_ref()]
+            .into_iter()
+            .flatten()
+            .map(|place| place.read(address, digest))
+            .collect()
     }
 
     fn retire(t: &mut Tx) -> Outcome<()> {

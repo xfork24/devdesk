@@ -139,7 +139,7 @@ def fairness(args, root, name, cfg):
         order = db(
             name,
             "-c",
-            "SELECT checkpoint->>'project_id' FROM runtime_events WHERE event->>'type'='request.started' ORDER BY (event->>'time_ms')::bigint",
+            "SELECT checkpoint->>'project_id' FROM runtime_history WHERE event->>'type'='request.started' ORDER BY (event->>'time_ms')::bigint",
         ).splitlines()
         assert order[:8] == list("xzyzxzyz"), order
         assert order[8:] == list("xyxy"), order

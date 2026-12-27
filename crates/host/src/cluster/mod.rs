@@ -11,6 +11,7 @@ mod binding;
 mod coordination;
 mod decision;
 mod delegation;
+mod deployment;
 mod desk;
 mod dispatch;
 mod effects;
@@ -23,11 +24,13 @@ use binding::transaction_effect;
 mod bridge;
 mod lease;
 mod material;
+mod members;
 mod nested;
 mod node;
 mod object_generation;
 mod release;
 mod resolve;
+mod retention;
 mod rollback;
 mod saga;
 mod scheduling;
@@ -37,9 +40,10 @@ mod transactions;
 mod web;
 mod webhook;
 mod worker;
+use deployment::Role;
 use devdesk_adapters::{
     domain_packages::{DomainPackages, ServiceBundle},
-    service_cluster::{CONNECTIONS, Objects, Outcome, Store, Tx},
+    service_cluster::{Objects, Outcome, Store, Tx},
 };
 use devdesk_core::service_runtime as kernel;
 use devdesk_domain::configuration_hash as hash;
@@ -123,6 +127,8 @@ struct Cluster {
     unsure: std::sync::Mutex<Option<std::time::Instant>>,
     /// The requests this process executes right now, each with the epoch of its claim.
     running: std::sync::Mutex<std::collections::BTreeSet<dispatch::Turn>>,
+    /// What this process last said about itself as a node.
+    word: std::sync::Mutex<node::Word>,
 }
 impl Cluster {
     // Check the same authority as the command after the cross-replica lock.
@@ -151,157 +157,11 @@ impl Cluster {
             action(t)
         })
     }
-    fn open(control: bool) -> Outcome<Self> {
+    /// The deployment of the process as a Control opens it.
+    #[cfg(test)]
+    fn open() -> Outcome<Self> {
         let path = std::env::var("DEVDESK_CLUSTER_CONFIG").map_err(|_| "missing_config")?;
-        Self::open_path(control, &path)
-    }
-    fn open_peer(path: &str) -> Outcome<Self> {
-        Self::read_deployment(false, path, true)
-    }
-    fn open_path(control: bool, path: &str) -> Outcome<Self> {
-        Self::read_deployment(control, path, false)
-    }
-    fn read_deployment(control: bool, path: &str, leaf: bool) -> Outcome<Self> {
-        let cfg = private_config(path)?;
-        startup::listen(&cfg)?;
-        bridge::definitions(&cfg)?;
-        let scope = hash(&(text(&cfg, "namespace")?, text(&cfg, "tenant")?));
-        if leaf {
-            checked(cfg.get("dependencies").is_none(), "delegation_depth")?;
-        }
-        let recovery = cfg["recovery_only"] == true;
-        checked(
-            !recovery || (!leaf && cfg["bootstrap"] != true && cfg.get("catalog").is_none()),
-            "recovery_scope",
-        )?;
-        let peers = if recovery {
-            Default::default()
-        } else {
-            delegation::open(&cfg)?
-        };
-        let version = cfg["version"].as_u64().ok_or("missing_version")?;
-        let service = text(&cfg, "service")?;
-        let transaction_only = cfg["transaction_only"] == true;
-        checked(!transaction_only || control, "transaction_control_only")?;
-        let managed = cfg["managed_release"] == true;
-        checked(
-            !managed || (!transaction_only && matches!(cfg["protocol"].as_u64(), Some(1 | 2))),
-            "unsupported_protocol",
-        )?;
-        let identity = json!([
-            text(&cfg, "project_id")?,
-            service,
-            version,
-            transaction_only,
-            if managed {
-                Value::Null
-            } else {
-                cfg["digest"].clone()
-            },
-            managed,
-            hash(&cfg["trusted_keys"])
-        ]);
-        let initialize = control && cfg["bootstrap"] == true;
-        if control {
-            checked(
-                cfg["tokens"].as_object().is_some_and(|m| {
-                    !m.is_empty()
-                        && m.iter().all(|(token, a)| {
-                            token.len() >= 32
-                                && text(a, "role").is_ok()
-                                && text(a, "principal").is_ok()
-                        })
-                }),
-                "missing_credentials",
-            )?;
-        }
-        let mut db = Store::open_guarded(
-            text(&cfg, "database")?.into(),
-            scope.clone(),
-            text(&cfg, "generation")?.into(),
-            initialize,
-            &cfg["durability"],
-        )?;
-        let parallel = number(&cfg, "parallel_requests", 1)?;
-        db.allow_connections(number(&cfg, "connections", CONNECTIONS)?, parallel);
-        db.write(|t| {
-            material::initialize(t, &cfg, control)?;
-            scheduling::initialize(t, &cfg, control)?;
-            coordination::initialize(t, &cfg, control)?;
-            if managed && control {
-                release::distribution::initialize(t, &cfg)?;
-            }
-            let v = t.get("meta", "deployment")?;
-            if v.is_null() && initialize {
-                t.put("meta", "deployment", &identity, None)
-            } else {
-                checked(v == identity, "scope_mismatch")
-            }
-        })?;
-        db.started();
-        let objects = Objects::new(
-            text(&cfg, "bucket")?,
-            text(&cfg, "access")?,
-            text(&cfg, "secret")?,
-            &scope,
-        )?;
-        let mirror = if let Some(m) = cfg.get("mirror") {
-            checked(
-                text(m, "bucket")?.trim_end_matches('/')
-                    != text(&cfg, "bucket")?.trim_end_matches('/'),
-                "duplicate_mirror",
-            )?;
-            Some(Objects::new(
-                text(m, "bucket")?,
-                text(m, "access")?,
-                text(m, "secret")?,
-                &scope,
-            )?)
-        } else {
-            None
-        };
-        let mut bundles: BTreeMap<String, Arc<ServiceBundle>> = BTreeMap::new();
-        if !transaction_only && !recovery {
-            for (digest, file) in cfg["packages"].as_object().ok_or("missing_packages")? {
-                let data = std::fs::read(file.as_str().ok_or("invalid_path")?)
-                    .map_err(|_| "package_io")?;
-                let bundle = ServiceBundle::open(&data, digest, service, version)
-                    .map_err(|e| format!("{} {}", e.code, e.message))?;
-                admission::validate(&cfg, &bundle, admission::clock())?;
-                if managed {
-                    checked(
-                        bundles.values().all(|b| b.contract() == bundle.contract()),
-                        "incompatible_contract",
-                    )?;
-                }
-                // Old workers must still be able to drain pre-upgrade packages.
-                // New submissions and releases enforce the current inverse declaration.
-                binding::policies(bundle.contract(), &cfg, false)?;
-                bundles.insert(digest.clone(), Arc::new(bundle));
-            }
-            checked(
-                bundles.contains_key(text(&cfg, "digest")?),
-                "unknown_package",
-            )?;
-        }
-        let ttl = cfg["lease_ms"]
-            .as_u64()
-            .unwrap_or(30000)
-            .clamp(1000, 120000);
-        let node = format!("{}-{}", cfg["node"].as_str().unwrap_or("runtime"), id());
-        Ok(Self {
-            db,
-            peers,
-            objects,
-            mirror,
-            cfg,
-            bundles,
-            dynamic: Default::default(),
-            node,
-            ttl,
-            unsure: Default::default(),
-            running: Default::default(),
-        })
+        deployment::Plan::new(deployment::Role::Control, &private_config(&path)?, 1)?.open()
     }
     fn bundle(&self, digest: &str) -> Option<Arc<ServiceBundle>> {
         self.bundles
@@ -318,9 +178,7 @@ impl Cluster {
             .any(|bundle| bundle.contained())
     }
     fn warm(&self) -> Outcome<()> {
-        let staged = self
-            .db
-            .read(|t| Ok(release::staged(&t.get("meta", "release")?)))?;
+        let staged = self.db.read(release::staged_now)?;
         for m in staged {
             if let Err(code) = release::distribution::ensure(self, text(&m, "package_digest")?) {
                 eprintln!("release not loaded: {code}");
@@ -338,30 +196,6 @@ impl Cluster {
             && m["package_digest"]
                 .as_str()
                 .is_some_and(|k| self.bundle(k).is_some())
-    }
-    fn report(&self) -> Outcome<()> {
-        let build = release::distribution::build()?;
-        self.db.shared(|t| {
-            let mut registry = t.get("meta", "release")?;
-            let ids = release::staged(&registry)
-                .iter()
-                .filter(|m| {
-                    node::usable(self)
-                        && self.matches_manifest(m)
-                        && release::improvement::supported(&self.cfg, m, build)
-                })
-                .filter_map(|m| m["release_id"].as_str().map(str::to_owned))
-                .collect::<Vec<_>>();
-            release::report(
-                &mut registry,
-                &self.node,
-                self.cfg["protocol"].as_u64().ok_or("missing_protocol")?,
-                &ids,
-                t.now,
-            )?;
-            registry["nodes"][&self.node]["build_digest"] = json!(build);
-            t.put("meta", "release", &registry, None)
-        })
     }
     fn save(&self, t: &mut Tx, r: &mut Value, kind: &str, due: Option<u64>) -> Outcome<()> {
         if matches!(
@@ -433,13 +267,7 @@ impl Cluster {
         // re-count a completed release nor queue a replacement archive.
         if terminal(r) && t.get("archive", key)?.is_null() {
             if self.cfg["managed_release"] == true {
-                let mut registry = t.get("meta", "release")?;
-                if registry["pins"][key].is_object() {
-                    release::improvement::usage(&mut registry, r)?;
-                    release::observe(&mut registry, key, &event)?;
-                }
-                release::finish(&mut registry, key)?;
-                t.put("meta", "release", &registry, None)?;
+                release::ended(t, r, &event)?;
             }
             t.put(
                 "archive",
@@ -450,6 +278,28 @@ impl Cluster {
         }
         Ok(())
     }
+}
+
+/// The first signal ends the process in order.
+fn stoppable() -> Outcome<()> {
+    let asked = crate::termination_signal().map_err(|_| "signal_handler")?;
+    tokio::spawn(async move {
+        eprintln!("stopping after {}", asked.await);
+        startup::tell("STOPPING=1");
+        lease::leave();
+    });
+    Ok(())
+}
+
+/// The executor of agents has neither the database nor a service of its own.
+async fn agent(args: &[String]) -> Outcome<()> {
+    stoppable()?;
+    let params = args.to_owned();
+    let result = tokio::task::spawn_blocking(move || executor::run(&params))
+        .await
+        .map_err(|_| "executor_exit")?;
+    devdesk_adapters::domain_packages::worker::shutdown_pool();
+    result
 }
 
 pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
@@ -468,65 +318,56 @@ pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
             .await
             .map_err(|_| "import_error")?;
     }
-    checked(
-        matches!(role, "control" | "runtime" | "adapter" | "agent"),
-        "invalid_role",
-    )?;
-    let asked = crate::termination_signal().map_err(|_| "signal_handler")?;
-    tokio::spawn(async move {
-        eprintln!("stopping after {}", asked.await);
-        startup::tell("STOPPING=1");
-        lease::leave();
-    });
-    if role == "agent" {
-        let params = args.to_owned();
-        let result = tokio::task::spawn_blocking(move || executor::run(&params))
-            .await
-            .map_err(|_| "executor_exit")?;
-        devdesk_adapters::domain_packages::worker::shutdown_pool();
-        return result;
-    }
-    let control = role == "control";
-    let c = tokio::task::spawn_blocking(move || Cluster::open(control))
-        .await
-        .map_err(|_| "init_error")??;
-    let c = Arc::new(c);
-    // The process ends with this function. A refusal must not close database clients on an async
-    // thread: that panics and hides the reason.
-    std::mem::forget(c.clone());
-    startup::containers(&c.cfg, role)?;
-    checked(
-        c.cfg["recovery_only"] != true || control || role == "adapter",
-        "recovery_only",
-    )?;
-    if c.cfg["recovery_only"] != true && c.cfg["managed_release"] == true && !control {
-        let a = c.clone();
-        std::thread::spawn(move || {
-            loop {
-                if let Err(code) = a.warm() {
-                    eprintln!("control refresh: {code}")
-                }
-                std::thread::sleep(Duration::from_secs(3))
-            }
-        });
-    }
-    let result = if role == "adapter" {
-        startup::tell("READY=1");
-        tokio::task::spawn_blocking(move || saga::run(c))
-            .await
-            .map_err(|_| "adapter_failed")?
-    } else if control {
-        let port = args
+    let name = role;
+    let role = match name {
+        "control" => Role::Control,
+        "runtime" => Role::Runtime,
+        "adapter" => Role::Adapter,
+        "agent" => return agent(args).await,
+        _ => return Err("invalid_role".into()),
+    };
+    stoppable()?;
+    let port = match role {
+        Role::Control => args
             .windows(2)
             .find(|v| v[0] == "--port")
             .and_then(|v| v[1].parse::<u16>().ok())
-            .ok_or("missing_port")?;
-        api::serve(c, port).await
-    } else {
-        tokio::task::spawn_blocking(move || dispatch::run(c))
-            .await
-            .map_err(|_| "worker_exit".to_string())?
+            .ok_or("missing_port")?,
+        _ => 0,
+    };
+    let all = blocking(move || members::read(role)).await?;
+    let main = &all[0].cfg;
+    startup::containers(main, name)?;
+    checked(
+        main["recovery_only"] != true || role != Role::Runtime,
+        "recovery_only",
+    )?;
+    if role == Role::Adapter {
+        saga::configured(main)?;
+    }
+    let opened = all.clone();
+    blocking(move || {
+        if role == Role::Runtime {
+            // The first word about this node says whether it can run handlers.
+            node::watch(&opened);
+        }
+        members::open(&opened)
+    })
+    .await?;
+    let served = all.clone();
+    let result = match role {
+        Role::Control => api::serve(served, port).await,
+        Role::Runtime => blocking(move || dispatch::run(&served)).await,
+        _ => blocking(move || saga::run(&served[0])).await,
     };
     devdesk_adapters::domain_packages::worker::shutdown_pool();
-    result
+    // A process whose only deployment turned out to be the wrong one did not end well.
+    result.and(all[0].refused().map_or(Ok(()), Err))
+}
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Outcome<T> + Send + 'static,
+) -> Outcome<T> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .unwrap_or_else(|_| Err("process_failed".into()))
 }

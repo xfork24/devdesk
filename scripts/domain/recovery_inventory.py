@@ -35,6 +35,12 @@ def inventory(scope, psql):
              UNION ALL SELECT part->>'sha256' FROM runtime_record r,
                LATERAL jsonb_array_elements(CASE WHEN r.kind='upload_session' THEN r.body->'parts' END) part
                WHERE r.scope=a.scope AND r.kind='upload_session'
+             UNION ALL SELECT jsonb_array_elements_text(body#>'{{compacted,objects}}') FROM runtime_record
+               WHERE scope=a.scope AND kind='archive'
+             UNION ALL SELECT part->>'sha256' FROM runtime_record r,
+               LATERAL jsonb_array_elements(coalesce(r.body#>'{{compacted,records,segments}}',
+                 jsonb_build_array(r.body#>'{{compacted,records}}'))) part
+               WHERE r.scope=a.scope AND r.kind='archive' AND r.body?'compacted'
           ) refs),
         'packages',(SELECT coalesce(jsonb_agg(DISTINCT body->>'digest' ORDER BY body->>'digest'),'[]') FROM runtime_record
                    WHERE scope=a.scope AND kind='request' AND body->>'digest' IS NOT NULL))

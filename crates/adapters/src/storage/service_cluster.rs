@@ -16,21 +16,28 @@ mod ledger;
 mod link;
 #[path = "service_cluster/locks.rs"]
 mod locks;
+#[path = "service_cluster/registry.rs"]
+mod registry;
+#[path = "service_cluster/retention.rs"]
+mod retention;
 #[path = "service_cluster/rounds.rs"]
 mod rounds;
 #[path = "service_cluster/versions.rs"]
 mod versions;
 pub use bells::{Rest, SCAN, Watch, stir};
-use connections::Connections;
+use connections::{Connections, Shared};
 pub use desk::{Asked, Position, Search};
-use link::Link;
+use link::{Link, Session};
 use locks::{Held, Mode, TOO_NARROW};
-use postgres::{Client, NoTls};
+pub use retention::Seal;
 pub use rounds::Caller;
 use serde_json::{Value, json};
 use std::{
     collections::BTreeSet,
-    sync::atomic::{AtomicBool, Ordering::Relaxed},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering::Relaxed},
+    },
     time::Duration,
 };
 pub use versions::{drift, migrate};
@@ -40,19 +47,35 @@ pub type Outcome<T> = Result<T, String>;
 pub const CONNECTIONS: usize = 8;
 const WRITING: &str =
     "SET lock_timeout='2s';SET statement_timeout='4s';SET idle_in_transaction_session_timeout='5s'";
+/// How long a health check waits while other checks of this process use the connections.
+const PROBE: Duration = Duration::from_millis(300);
 const PROBING: &str = "SET statement_timeout='600ms';SET lock_timeout='150ms'";
 pub struct Store {
     database: String,
     scope: String,
     generation: String,
-    /// Transactions that lock the whole scope wait for each other here, not in the database.
-    whole: Connections,
-    work: Connections,
-    renewals: Connections,
-    probes: Connections,
+    /// Transactions that lock the whole scope borrow under this name, one at a time. They wait for
+    /// each other here, not in the database.
+    alone: String,
+    pool: Arc<Shared>,
     guard: Option<durability::Guard>,
     /// The ledger was seen in layout 1. Only an offline script changes that.
     single: AtomicBool,
+}
+/// Keeps what is known about a database while none of its services is open yet: a pass over many of
+/// them asks a server that does not answer only once.
+pub struct Hold {
+    _shared: Arc<Shared>,
+}
+pub fn hold(database: &str) -> Hold {
+    Hold {
+        _shared: connections::shared(database),
+    }
+}
+impl Drop for Store {
+    fn drop(&mut self) {
+        self.pool.work.leave();
+    }
 }
 pub struct Tx<'a> {
     db: Link<'a>,
@@ -61,6 +84,8 @@ pub struct Tx<'a> {
     mode: Mode,
     ledger: Option<ledger::Window>,
     held: Held,
+    /// The request this transaction decides about. Records that belong to it name it.
+    about: Option<String>,
     /// Written and numbered by the last statement before the commit.
     events: Vec<Value>,
     /// Who has to learn about this transaction once it is committed.
@@ -86,7 +111,9 @@ impl Store {
         generation: String,
         initialize: bool,
     ) -> Outcome<Self> {
-        Self::open_guarded(database, scope, generation, initialize, &Value::Null)
+        let store = Self::open_guarded(database, scope, generation, initialize, &Value::Null)?;
+        store.allow_connections(CONNECTIONS, 1);
+        Ok(store)
     }
     pub fn open_guarded(
         database: String,
@@ -96,48 +123,63 @@ impl Store {
         policy: &Value,
     ) -> Outcome<Self> {
         let guard = durability::Guard::parse(policy)?;
-        let mut c = Client::connect(&database, NoTls).map_err(error)?;
-        if let Some(strict) = &guard {
-            strict.check(&mut c)?;
-        }
-        if initialize {
-            versions::upgrade(&mut c, &[], true)?;
-            c.execute("INSERT INTO runtime_authority(scope,generation) VALUES ($1,$2) ON CONFLICT DO NOTHING",&[&scope,&generation]).map_err(error)?;
-        }
-        versions::check(&mut c)?;
+        let pool = connections::shared(&database);
+        pool.work.join();
         let store = Self {
+            alone: format!("{scope} alone"),
             database,
             scope,
             generation,
-            whole: Connections::new(1, WRITING),
-            work: Connections::new(CONNECTIONS, WRITING),
-            renewals: Connections::new(1, WRITING),
-            probes: Connections::new(2, PROBING),
+            pool,
             guard,
             single: Default::default(),
         };
+        store.prepare(initialize)?;
         store.write(|_| Ok(()))?;
         Ok(store)
     }
+    fn prepare(&self, initialize: bool) -> Outcome<()> {
+        let mut lent = self.lend(&self.pool.work, &self.alone, 1)?;
+        let db = lent.session()?.client();
+        if let Some(strict) = &self.guard {
+            strict.check(db)?;
+        }
+        if initialize {
+            versions::upgrade(db, &[], true)?;
+            db.execute(
+                "INSERT INTO runtime_authority(scope,generation) VALUES ($1,$2)
+                 ON CONFLICT DO NOTHING",
+                &[&self.scope, &self.generation],
+            )
+            .map_err(error)?;
+        }
+        versions::check(db)?;
+        let known = db
+            .query_opt(
+                "SELECT generation=$2 FROM runtime_authority WHERE scope=$1",
+                &[&self.scope, &self.generation],
+            )
+            .map_err(error)?;
+        if known.is_some_and(|row| !row.get::<_, bool>(0)) {
+            return Err("generation_replaced".into());
+        }
+        Ok(())
+    }
     /// `work`: how many transactions may be open at once. `renewals`: how many leases are kept
     /// at once. Each has a connection, so that a slow renewal costs no other request its lease.
-    pub fn allow_connections(&mut self, work: usize, renewals: usize) {
-        self.work.resize(work);
-        self.renewals.resize(renewals);
-    }
-
-    /// The process has started. A Runtime never needs the whole scope again, a Control seldom.
-    pub fn started(&self) {
-        self.whole.close_idle();
+    /// Services of one process in the same database share them, and the largest number counts.
+    pub fn allow_connections(&self, work: usize, renewals: usize) {
+        self.pool.work.allow(work);
+        self.pool.renewals.allow(renewals);
     }
 
     /// Has the whole scope for itself.
     pub fn write<T>(&self, action: impl FnOnce(&mut Tx<'_>) -> Outcome<T>) -> Outcome<T> {
-        self.transact(&self.whole, Mode::Alone, None, action)
+        self.transact(&self.pool.work, Mode::Alone, None, action)
     }
     /// Runs together with others and locks what it decides about.
     pub fn shared<T>(&self, action: impl FnOnce(&mut Tx<'_>) -> Outcome<T>) -> Outcome<T> {
-        self.transact(&self.work, Mode::Shared, None, action)
+        self.transact(&self.pool.work, Mode::Shared, None, action)
     }
     /// Like `shared`, for transactions that take one of a limited number of places. Close to the
     /// limit the action runs a second time.
@@ -153,14 +195,14 @@ impl Store {
     /// Reads one snapshot and locks nothing. If the action finds something to write after all, it
     /// runs again with locks.
     pub fn read<T>(&self, action: impl Fn(&mut Tx<'_>) -> Outcome<T>) -> Outcome<T> {
-        match self.transact(&self.work, Mode::Look, None, &action) {
+        match self.transact(&self.pool.work, Mode::Look, None, &action) {
             Err(code) if code == TOO_NARROW => self.shared(action),
             done => done,
         }
     }
     /// Keeps the lease of one request.
     pub fn renewal<T>(&self, action: impl FnOnce(&mut Tx<'_>) -> Outcome<T>) -> Outcome<T> {
-        self.transact(&self.renewals, Mode::Shared, None, action)
+        self.transact(&self.pool.renewals, Mode::Shared, None, action)
     }
     /// A command on the ledger. In layout 2 it locks its request and the keys it names. Without
     /// such a list, and in layout 1, it has the scope for itself.
@@ -175,9 +217,9 @@ impl Store {
             && let Some(named) = ledger::Selection::command(key, actor, body)
         {
             let connections = if body["op"] == "renew" {
-                &self.renewals
+                &self.pool.renewals
             } else {
-                &self.work
+                &self.pool.work
             };
             match self.transact(connections, Mode::Shared, Some(named), &action) {
                 Err(code) if code == TOO_NARROW => self.single.store(true, Relaxed),
@@ -190,8 +232,9 @@ impl Store {
     /// readiness even if the primary itself still responds to SELECT.
     pub fn ready(&self) -> Outcome<()> {
         let mut probe = self
+            .pool
             .probes
-            .lend(&self.database, Some(Duration::ZERO))
+            .lend(&self.database, &self.scope, usize::MAX, Some(PROBE))
             .map_err(|code| match code.as_str() {
                 "writer_unavailable" => "probe_busy".into(),
                 _ => code,
@@ -221,11 +264,22 @@ impl Store {
         Ok(())
     }
     /// A backend can remain inside COMMIT while waiting for synchronous replication. Never queue
-    /// unbounded callers behind that connection.
-    fn lend<'a>(&self, connections: &'a Connections) -> Outcome<connections::Lent<'a>> {
-        let patience = self.guard.as_ref().map(|_| Duration::from_millis(750));
-        connections.lend(&self.database, patience)
+    /// unbounded callers behind that connection, nor behind another service of this process.
+    fn lend<'a>(
+        &self,
+        connections: &'a Connections,
+        borrower: &str,
+        most: usize,
+    ) -> Outcome<connections::Lent<'a>> {
+        let patience = match &self.guard {
+            Some(_) => Some(Duration::from_millis(750)),
+            None if self.pool.work.several() => Some(Duration::from_secs(5)),
+            None => None,
+        };
+        connections.lend(&self.database, borrower, most, patience)
     }
+    /// A connection that broke while it was at rest is replaced by another one. That is safe for
+    /// as long as the transaction has only passed the gate, which writes nothing.
     fn transact<T>(
         &self,
         connections: &Connections,
@@ -233,11 +287,33 @@ impl Store {
         named: Option<ledger::Selection>,
         action: impl FnOnce(&mut Tx<'_>) -> Outcome<T>,
     ) -> Outcome<T> {
-        let mut lent = self.lend(connections)?;
-        let session = lent.session()?;
+        let mut work = Some((named, action));
+        loop {
+            let mut lent = if mode == Mode::Alone {
+                self.lend(connections, &self.alone, 1)?
+            } else {
+                self.lend(connections, &self.scope, usize::MAX)?
+            };
+            let done = self.run(lent.session()?, mode, &mut work);
+            if done.is_ok() || work.is_none() || !lent.stale() {
+                return done;
+            }
+        }
+    }
+    /// Takes `work` once the transaction is open and past the gate.
+    fn run<T>(
+        &self,
+        session: &mut Session,
+        mode: Mode,
+        work: &mut Option<(
+            Option<ledger::Selection>,
+            impl FnOnce(&mut Tx<'_>) -> Outcome<T>,
+        )>,
+    ) -> Outcome<T> {
         let out = {
             let db = session.begin(mode == Mode::Look).map_err(error)?;
             let mut tx = self.enter(db, mode)?;
+            let (named, action) = work.take().ok_or("no_connection")?;
             if let Some(named) = named {
                 tx.narrow(named)?;
             }
@@ -297,6 +373,7 @@ impl Store {
             mode,
             ledger: (format == 2).then(ledger::Window::default),
             held: Held::default(),
+            about: None,
             events: vec![],
             told: BTreeSet::new(),
         })
@@ -366,6 +443,9 @@ impl<'a> Tx<'a> {
     /// Reads a record. A shared transaction locks it first, unless it holds it already or the
     /// record needs no lock of its own.
     pub fn get(&mut self, kind: &str, key: &str) -> Outcome<Value> {
+        if kind == "request" {
+            self.about.get_or_insert_with(|| key.to_owned());
+        }
         let open = self.open(kind, key);
         if kind == "meta" && key == "transactions" && self.ledger.is_some() {
             if open {
@@ -409,6 +489,10 @@ impl<'a> Tx<'a> {
             // Whoever lost a right stops reading events.
             self.tell("event");
         }
+        let request = retention::LINKED
+            .contains(&kind)
+            .then_some(self.about.as_ref())
+            .flatten();
         let new = self.open(kind, key);
         let conflict = if new {
             // Nobody read it, so it has to be a new one.
@@ -420,10 +504,10 @@ impl<'a> Tx<'a> {
             .db
             .execute(
                 &format!(
-                    "INSERT INTO runtime_record(scope,kind,key,body,due) VALUES ($1,$2,$3,$4,$5)
+                    "INSERT INTO runtime_record(scope,kind,key,body,due,request) VALUES ($1,$2,$3,$4,$5,$6)
                      ON CONFLICT(scope,kind,key) DO {conflict}"
                 ),
-                &[&self.scope, &kind, &key, &value, &due.map(|n| n as i64)],
+                &[&self.scope, &kind, &key, &value, &due.map(|n| n as i64), &request],
             )
             .map_err(error)?;
         if new {
@@ -555,7 +639,12 @@ impl<'a> Tx<'a> {
     }
     /// With their checkpoints events are large, so a full page holds few.
     pub fn history(&mut self, id: &str, after: i64, full: bool) -> Outcome<Vec<Value>> {
-        self.db.query("SELECT event,CASE WHEN $4 THEN checkpoint ELSE NULL END FROM runtime_events WHERE scope=$1 AND request_id=$2 AND revision>$3 ORDER BY revision LIMIT CASE WHEN $4 THEN 16 ELSE 256 END",&[&self.scope,&id,&after,&full]).map_err(error)?
+        let (columns, page) = if full {
+            ("event,checkpoint FROM runtime_history", 16)
+        } else {
+            ("event,NULL::jsonb FROM runtime_events", 256)
+        };
+        self.db.query(&format!("SELECT {columns} WHERE scope=$1 AND request_id=$2 AND revision>$3 ORDER BY revision LIMIT {page}"),&[&self.scope,&id,&after]).map_err(error)?
             .into_iter().map(|r| {let mut v:Value=r.get(0);if full{v["checkpoint"]=r.get(1)} Ok(v)}).collect()
     }
     /// Scan by committed scope cursor, including invisible entries in the
@@ -574,16 +663,22 @@ impl<'a> Tx<'a> {
         if generation >= (1 << 17) || last >= STRIDE {
             return Err("cursor_capacity".into());
         }
-        if after < 0 || (after != 0 && after / STRIDE != generation) || after % STRIDE > last {
+        let through = self.compacted_through()?;
+        if after < 0
+            || (after != 0 && after / STRIDE != generation)
+            || after % STRIDE > last
+            || (after != 0 && after % STRIDE < through)
+        {
             return Err("resync_required".into());
         }
         let offset = generation * STRIDE;
-        let after = after % STRIDE;
+        // Whoever begins, begins where nothing is missing.
+        let after = (after % STRIDE).max(through);
         let mut next = after;
         for row in self
             .db
             .query(
-                "SELECT cursor, CASE WHEN $3::text IS NULL OR checkpoint->>'owner'=$3
+                "SELECT cursor, CASE WHEN $3::text IS NULL OR coalesce(owner,checkpoint->>'owner')=$3
                      THEN event ELSE NULL END
                  FROM runtime_events WHERE scope=$1 AND cursor>$2 ORDER BY cursor LIMIT 256",
                 &[&self.scope, &after, &owner],
