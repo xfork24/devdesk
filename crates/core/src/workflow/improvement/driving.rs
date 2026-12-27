@@ -1044,7 +1044,8 @@ impl Iteration<'_> {
             return self.await_run(&run, "验收或采用后的执行中止");
         }
         require(
-            run.instance.workflow_ref == workflow,
+            run.instance.workflow_ref == workflow
+                || (ordinary_use && sampling::sampled_workflow(&run) == workflow),
             "验收并未实际执行确切候选",
         )?;
         let mut reads = ReadSet::new(run_guards(&run).to_vec())?;
@@ -1054,7 +1055,7 @@ impl Iteration<'_> {
             let decision = text(&next, "use_decision_id")?;
             next["outcome"] = json!("accepted");
             next["use_receipt"] = json!({"run_id":run.record.id,"owner_id":run.instance.owner_id,
-                "workflow_ref":workflow,"plan_revision_id":run.instance.active_plan_revision_id,
+                "workflow_ref":workflow,"actual_workflow_ref":run.instance.workflow_ref,"plan_revision_id":run.instance.active_plan_revision_id,
                 "work_configuration_ref":run.instance.plan.work_configuration_ref,
                 "decision_id":decision});
             return self.save(Event::Used, next, reads);
@@ -1290,7 +1291,7 @@ impl Iteration<'_> {
             let mut next = self.request.data.clone();
             next["outcome"] = json!("accepted");
             next["use_receipt"] = json!({"run_id":run.record.id,"owner_id":run.instance.owner_id,
-                "workflow_ref":workflow,"plan_revision_id":run.instance.active_plan_revision_id,
+                "workflow_ref":workflow,"actual_workflow_ref":run.instance.workflow_ref,"plan_revision_id":run.instance.active_plan_revision_id,
                 "work_configuration_ref":run.instance.plan.work_configuration_ref,"skill_ref":skill_ref,
                 "decision_id":next["use_decision_id"], "agent_output":runtime});
             return self

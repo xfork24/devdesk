@@ -1368,10 +1368,11 @@ impl Engine {
         }
         let project = &root.instance.project_id;
         let (reads, policies) = self.policies(project)?;
-        if !policies
-            .iter()
-            .any(|(_, p)| p.enabled && p.baseline_ref == root.instance.workflow_ref)
-        {
+        if !policies.iter().any(|(_, p)| {
+            p.enabled
+                && (p.baseline_ref == root.instance.workflow_ref
+                    || (p.handoff_sampling() && p.baseline_ref == sampling::sampled_workflow(root)))
+        }) {
             return commit.witness(reads.versions().iter().cloned());
         }
         let mut batch = Admission::new(reads);
@@ -1395,7 +1396,7 @@ impl Engine {
                     p.enabled
                         && p.handoff_sampling()
                         && p.failure_step == step.step
-                        && p.baseline_ref == root.instance.workflow_ref
+                        && p.baseline_ref == sampling::sampled_workflow(root)
                 })
             {
                 self.observe_business(root, None, Some(&step), commit)?;

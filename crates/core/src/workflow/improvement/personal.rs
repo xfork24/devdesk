@@ -760,17 +760,14 @@ impl Engine {
         commit: &mut WorkflowCommit<'_>,
     ) -> Result<()> {
         let task = &root.instance;
-        if root.record.refs.contains_key("improvement_request")
-            || task.root_instance_id != root.record.id
-        {
+        if !self.business_owner(root)? {
             return Ok(());
         }
         let project = &task.project_id;
         let (reads, policies) = self.policies(project)?;
-        if policies
-            .iter()
-            .any(|(_, p)| p.enabled && p.collecting() && p.baseline_ref == task.workflow_ref)
-        {
+        if policies.iter().any(|(_, p)| {
+            p.enabled && p.collecting() && p.baseline_ref == sampling::sampled_workflow(root)
+        }) {
             self.observe_method_sample(root, None, commit)?;
         }
         if !policies.iter().any(|(_, p)| {

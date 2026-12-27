@@ -2755,6 +2755,44 @@ fn standing_handoff_uses_bound_manager_and_tool_contract_in_auto_mode() {
             agents["software-development.role-team-manager:2"]
         );
     }
+    // A normal owner in agent_auto must preserve the operations the grants
+    // describe, including the bound Task collection. No repair was launched.
+    let binding = DomainWorkflowBinding {
+        digest: "fixture-digest".into(),
+        owner_type: "software-development.feature:1".into(),
+        input: "feature".into(),
+        outputs: Default::default(),
+    };
+    let work = id();
+    e.write_domain_entity(&binding.digest,&Default::default(),&Command{
+        command_id:id(),target:Some(work.clone()),expected_revision:Some(0),
+        payload:json!({"type_ref":binding.owner_type,"data":{"title":"Discovery","initial_requirement":"适配 Node 测试入口"},"relations":{}})
+    },&InvocationContext::human(Some(project.clone()))).unwrap();
+    e.start_domain_workflow(&Command{command_id:id(),target:Some(work.clone()),expected_revision:Some(1),
+        payload:json!({"work_configuration_ref":coverage["selection_ref"],"workflow_ref":coverage["workflow_ref"],
+            "orchestration":{"mode":"agent_auto"},"inputs":{}})},&binding).unwrap();
+    let state = e.store.snapshot().unwrap();
+    let pending = state
+        .governance
+        .iter()
+        .find(|r| r.r#type == "workflow_plan_request" && r.definition_id == work)
+        .unwrap();
+    assert_eq!(pending.data["sampled_delivery"], coverage["workflow_ref"]);
+    assert!(pending.data["improvement_request"].is_null());
+    let plan = state
+        .governance
+        .iter()
+        .find_map(|r| {
+            let plan = &r.data["planning"];
+            (plan["request_id"] == pending.id).then_some(plan)
+        })
+        .expect("planning controller");
+    let ops = plan["compose_catalog"]["delivery_operations"]
+        .as_array()
+        .unwrap();
+    for key in ["tasks", "implementation", "merge"] {
+        assert!(ops.iter().any(|node| node["key"] == key), "{key}");
+    }
 }
 
 #[test]

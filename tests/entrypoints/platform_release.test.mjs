@@ -2,7 +2,7 @@ import test from 'node:test';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, verify } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:net';
@@ -283,4 +283,24 @@ test('source supervisor checks the current claim, exact approved process and sam
   authorized(r,raw,row,'measure',input);
   assert.throws(()=>authorized(r,raw,row,'measure',{...input,binary:'b'}));
   assert.throws(()=>authorized(r,raw,row,'measure',{...input,inputs:{group:'rpc',name:'other'}}));
+});
+
+test('source installation separates the project approver from the release executor', async t => {
+  const {provisionPrincipals}=await import('../../scripts/release/source-host.mjs');
+  const dir=mkdtempSync(join(tmpdir(),'source-principals-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  provisionPrincipals(dir,'project');
+  const raw=readFileSync(join(dir,'principals.json'),'utf8');
+  const {subjects}=JSON.parse(raw);
+  assert.equal(subjects.length,2);
+  assert.equal(new Set(subjects.map(s=>s.key_sha256)).size,2);
+  for (const [name,role] of [['approver','approver'],['worker','release_executor']]) {
+    const path=join(dir,name+'.token');
+    const key=readFileSync(path,'utf8');
+    assert.equal(statSync(path).mode&0o077,0);
+    assert.ok(!raw.includes(key));
+    assert.deepEqual(subjects.find(s=>s.key_sha256===digest(key)).grant,{project_id:'project',role,version:1});
+  }
+  assert.throws(()=>provisionPrincipals(dir,'other'));
+  assert.equal(readFileSync(join(dir,'principals.json'),'utf8'),raw);
 });

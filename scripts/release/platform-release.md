@@ -64,7 +64,7 @@ node platform-release.mjs install "$RECIPE" "$EXECUTOR_PEM" "$JOURNAL" "$RELEASE
 
 1. 用同一源码构建安装 Host、Web 和包，创建项目，记录项目、领域代次和数据路径。保留原始的干净源码检出和基线二进制。用空的用户私有目录保存服务文件。准备一份 JSON 安装配置，包含 `directory`、`project_id`、`domain_epoch`、`port`、`data`、`repository`（owner/repo）、`branch`、`previous`（基线二进制）、`source`（核对过的完整源码提交）、`checkout`、`web` 和 `packages`。文件路径都应为规范绝对路径。
 2. 运行 `node source-host.mjs init "$CONFIG"`。初始化生成分开的发布和执行密钥、单项目执行身份、观察目录、冻结配方和工作台使用的公开委托 `grant.json`。每套安装只对应一对基线与候选。项目授权、候选审批和正式发行签发各自独立。请勿向工作台提交私钥或令牌。
-3. 初次接管前正常关闭该独立实例。运行 `node source-host.mjs serve "$DIRECTORY"`。监督进程以固定参数启动 Host 和受限的发布执行器。仅此专用环境使用独立的身份目录及 `operator.token`。不要接管已有其他身份的共享实例。持续运行至观察结束，正常退出时会等待 Host 排空。
+3. 初次接管前正常关闭该独立实例。运行 `node source-host.mjs serve "$DIRECTORY"`。监督进程以固定参数启动 Host 和受限的发布执行器。仅此专用环境使用独立的身份目录及 `operator.token`。主管发起人工决定后，用独立审批会话登录，使用仅限该项目的 `approver.token` 在项目运行页核对并签收待办。将凭据交给指定审批人保管。该身份不能执行发布，`worker.token` 不能签收人工决定。不要接管已有其他身份的共享实例。持续运行至观察结束，正常退出时会等待 Host 排空。
 4. 在项目中授权发布策略。支持的验证输入为 `group`（rpc 或 handlers）和 `name`（注册名）。`discovery.result` 提供 `available`、`described`、`protected`、`protocol`，RPC 另有 `access`、`scope` 和 `precondition`。核对器对基线和候选每次启动独立的空数据实例，分别读取两种 CLI 目录与 HTTP 连接约定。只允许选取注册名，不能提供命令、URL 或服务参数。
 5. 构建前核对 Host 的合入和同步回执、实际远端分支、基线祖先和改动范围，使用干净的单独检出离线构建。采用前再次核对真实委托、审批和当前进程。只向自己启动的 Host 请求排空。切换和复验分别记录进程、端口、数据锁和原例。中断后只读核对带来源签名的回执，证据缺失时保留未知状态。未授权的分支、直接修改构建逻辑和超范围包变化都不能由此配置发布。
 

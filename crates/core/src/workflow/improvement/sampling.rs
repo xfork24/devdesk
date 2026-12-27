@@ -145,6 +145,16 @@ impl ImprovementPolicy {
     }
 }
 
+pub(super) fn sampled_workflow(root: &WorkflowHeaderFacts) -> &str {
+    let task = &root.instance;
+    root.record
+        .refs
+        .get("sampled_delivery")
+        .filter(|proof| proof["revision"] == task.active_plan_revision_id)
+        .and_then(|proof| proof["workflow"].as_str())
+        .unwrap_or(&task.workflow_ref)
+}
+
 fn pool_id(row: &ResourceSnapshot) -> Id {
     format!(
         "{POOL}:{}",
@@ -226,6 +236,67 @@ impl Engine {
             json!({"original":data["first"].is_object(),"passed":data["passed"].as_array().map_or(0,Vec::len)}),
         )
     }
+    pub(crate) fn collects_delivery(
+        &self,
+        project: &str,
+        selection: &str,
+        commit: &mut WorkflowCommit<'_>,
+    ) -> Result<bool> {
+        let (reads, policies) = self.policies(project)?;
+        commit.witness(reads.versions().iter().cloned())?;
+        if policies.iter().any(|(_, p)| {
+            p.enabled
+                && p.collecting()
+                && !p.matching.expired(now())
+                && p.selection_ref.as_deref() == Some(selection)
+        }) {
+            return Ok(true);
+        }
+        // Adoption creates a new immutable selection. Keep the delivery
+        // contract for the first real use without moving the old grant.
+        for row in self.pending_runtime_records(REQUEST, "using")? {
+            let request = restored(self, &row)?;
+            if request.scope == Scope::project(project)
+                && request.data["adoption"]["selection_id"] == selection
+                && request.data["policy"]["delegation"]["business_sampling"] == true
+                && policies.iter().any(|(r, p)| {
+                    r.resource.id == request.data["policy_ref"]
+                        && request.data["policy_revision"] == r.revision
+                        && p.enabled
+                        && !p.matching.expired(now())
+                })
+            {
+                commit.witness([version(&row)])?;
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    // Work-bound children are independent observations, unlike auxiliary
+    // subflows, evaluation runs and the repair workflow's own descendants.
+    pub(super) fn business_owner(&self, run: &WorkflowHeaderFacts) -> Result<bool> {
+        let ordinary = |record: &ConfigurationRecord| {
+            !record.refs.contains_key("improvement_request")
+                && !record.refs.contains_key("improvement_evaluation")
+        };
+        if !ordinary(&run.record) {
+            return Ok(false);
+        }
+        if run.instance.root_instance_id == run.record.id {
+            return Ok(true);
+        }
+        let parent = WorkflowHeaderFacts::read(self, &run.instance.root_instance_id)?;
+        Ok(ordinary(&parent.record)
+            && run.instance.parent_execution_id.is_some()
+            && parent.instance.project_id == run.instance.project_id
+            && parent.record.scope == run.record.scope
+            && parent.instance.owner_id != run.instance.owner_id
+            && run.instance.plan.work_configuration_ref.is_some()
+            && parent.instance.plan.work_configuration_ref
+                != run.instance.plan.work_configuration_ref)
+    }
+
     pub(crate) fn observe_method_sample(
         &self,
         root: &WorkflowHeaderFacts,
@@ -242,17 +313,15 @@ impl Engine {
         commit: &mut WorkflowCommit<'_>,
     ) -> Result<()> {
         let task = &root.instance;
-        if root.record.refs.contains_key("improvement_request")
-            || root.record.refs.contains_key("improvement_evaluation")
-            || task.root_instance_id != root.record.id
-        {
+        let baseline = sampled_workflow(root);
+        if !self.business_owner(root)? {
             return Ok(());
         }
         let project = &task.project_id;
         let (reads, policies) = self.policies(project)?;
         if !policies
             .iter()
-            .any(|(_, p)| p.enabled && p.collecting() && p.baseline_ref == task.workflow_ref)
+            .any(|(_, p)| p.enabled && p.collecting() && p.baseline_ref == baseline)
         {
             return Ok(());
         }
@@ -260,7 +329,7 @@ impl Engine {
         for (row, p) in &policies {
             if !p.enabled
                 || !p.collecting()
-                || p.baseline_ref != task.workflow_ref
+                || p.baseline_ref != baseline
                 || p.matching.expired(now())
             {
                 continue;
@@ -278,7 +347,7 @@ impl Engine {
                 .and_then(|s| task.plan.document.responsible_role(s))
                 .map(str::to_owned);
             let trigger = Trigger::WorkflowFailure {
-                workflow_ref: task.workflow_ref.clone(),
+                workflow_ref: baseline.to_owned(),
                 step: p.failure_step.clone(),
                 code: FAILURE.into(),
                 kind: ExecutionFailureKind::Business,

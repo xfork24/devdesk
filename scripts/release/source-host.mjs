@@ -163,8 +163,23 @@ export function initialize(spec) {
   };
   const result = grant(JSON.stringify(recipe), executor);
   mkdirSync(join(root, "journal"), { mode: 0o700 });
+  provisionPrincipals(root, project_id);
+  save(join(root, "recipe.json"), recipe);
+  save(join(root, "grant.json"), result);
+  return result;
+}
+
+export function provisionPrincipals(root, project_id) {
   const credential = randomBytes(32).toString("hex");
   writeFileSync(join(root, "worker.token"), credential, {
+    mode: 0o600,
+    flag: "wx",
+    flush: true,
+  });
+  // Decisions are signed in a distinct project session. The supervisor
+  // never receives this credential when submitting a release receipt.
+  const approver = randomBytes(32).toString("hex");
+  writeFileSync(join(root, "approver.token"), approver, {
     mode: 0o600,
     flag: "wx",
     flush: true,
@@ -173,15 +188,17 @@ export function initialize(spec) {
     revision: 1,
     subjects: [
       {
+        subject_id: "source-project-approver",
+        key_sha256: hash(approver),
+        grant: { project_id, role: "approver", version: 1 },
+      },
+      {
         subject_id: "source-release-worker",
         key_sha256: hash(credential),
         grant: { project_id, role: "release_executor", version: 1 },
       },
     ],
   });
-  save(join(root, "recipe.json"), recipe);
-  save(join(root, "grant.json"), result);
-  return result;
 }
 
 function build(r, revision, publisher) {

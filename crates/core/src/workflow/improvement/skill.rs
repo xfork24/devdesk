@@ -603,7 +603,7 @@ impl Engine {
         decision: &str,
         commit: &mut WorkflowCommit<'_>,
     ) -> Result<()> {
-        if root.record.refs.contains_key("improvement_evaluation") {
+        if !self.business_owner(root)? {
             return Ok(());
         }
         let instance = &root.instance;
@@ -619,7 +619,7 @@ impl Engine {
                 || data["policy"]["matching"]["expires_at"]
                     .as_u64()
                     .is_some_and(|until| now() >= until)
-                || adopted["workflow_ref"] != instance.workflow_ref
+                || adopted["workflow_ref"] != sampling::sampled_workflow(root)
                 || request.scope != root.record.scope
                 || (skill.is_object()
                     && !instance.steps.iter().any(|s| {
@@ -641,7 +641,11 @@ impl Engine {
                 let selected = &catalog.state.configuration(id)?.data;
                 // The owner’s own dynamic launch freezes an execution-only
                 // selection. It may inherit an adoption, but not another trial.
-                if depth > 0 && selected["execution_only"] == true {
+                if depth > 1
+                    || (depth > 0
+                        && selected["execution_only"] == true
+                        && instance.parent_execution_id.is_none())
+                {
                     break;
                 }
                 let Some(parent) = selected["source_configuration_ref"].as_str() else {
