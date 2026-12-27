@@ -104,6 +104,13 @@ fn listen(desk: &Desk, mut cursor: i64) {
                 eprintln!("control: {refusal}");
                 // What happened meanwhile is unknown.
                 desk.bell.ring();
+                // The position is from before a new generation, or its events are archived.
+                if refusal.code == "resync_required"
+                    && let Ok((_, _, now)) = look(desk)
+                {
+                    cursor = now;
+                    continue;
+                }
                 std::thread::sleep(Duration::from_secs(5));
             }
         }

@@ -8,6 +8,7 @@ import http.server
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -16,6 +17,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+import runtime_retention as retention
 from domain_runtime import ROOT, port, until
 from model_stand_in import Provider, serve
 from runtime_pool import crash
@@ -488,6 +490,27 @@ def revoke(pool, principal, role):
     )
 
 
+def misses(args):
+    """An executor whose position in the feed is archived takes the present one and goes on."""
+    provider = Provider().start()
+    with deployment(args, retention=retention.policy()) as pool:
+        open_pool(pool)
+        executor = Executor(pool, provider).start()
+        assert note(pool, pool.submit("plain first")) == "done"
+        os.kill(executor.proc.pid, signal.SIGSTOP)
+        try:
+            for _ in range(3):
+                rid = pool.submit("plain cancelled")
+                pool.rpc("cancel", request_id=rid, command_id=uuid.uuid4().hex)
+                retention.gone(pool, rid)
+        finally:
+            os.kill(executor.proc.pid, signal.SIGCONT)
+        until(lambda: "resync_required" in executor.said(), 60)
+        assert note(pool, pool.submit("plain second")) == "done"
+        time.sleep(11)
+        assert executor.said().count("resync_required") == 1, executor.said()
+
+
 def drains(args):
     """An executor that is asked to stop finishes its call, hands over, and leaves nothing."""
     provider = Provider().start()
@@ -556,6 +579,7 @@ CASES = {
     "survives": survives,
     "refuses": refuses,
     "stops": stops,
+    "misses": misses,
     "drains": drains,
 }
 
