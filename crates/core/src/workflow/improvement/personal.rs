@@ -212,6 +212,7 @@ impl Engine {
                 "runtime_override":runtime.contains_key(role),"skills":composition.skills,
                 "retired":configuration_retired(&effective, agent),"steps":steps}));
         }
+        let grants = self.improvement_coverage(project, &effective, selection, &roots)?;
         let reviewers = snapshot
             .records("agent")
             .filter(|r| {
@@ -222,7 +223,7 @@ impl Engine {
             .map(|r| json!({"id":r.id,"name":r.name}))
             .collect::<Vec<_>>();
         Ok(
-            json!({"selection_ref":selection.id,"workflow_ref":baseline,"root_workflow_refs":roots,"roles":roles,"reviewers":reviewers}),
+            json!({"selection_ref":selection.id,"workflow_ref":baseline,"root_workflow_refs":roots,"grants":grants,"roles":roles,"reviewers":reviewers}),
         )
     }
 

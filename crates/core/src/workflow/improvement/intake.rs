@@ -17,6 +17,7 @@ mod allocation;
 #[path = "driving.rs"]
 mod driving;
 pub(crate) use driving::diagnosis::receive_answer;
+mod coverage;
 mod evidence;
 pub(crate) mod experience;
 mod learn;

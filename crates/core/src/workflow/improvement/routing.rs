@@ -55,13 +55,6 @@ impl Engine {
             "governance",
             &policy_key(&project, receiver::RECEIVER),
         )?;
-        if grant.value.is_none() {
-            return Ok(());
-        }
-        let policy: ImprovementPolicy = restored(self, &grant)?.decode()?;
-        if !policy.enabled || !policy.matching.auto_route || policy.matching.expired(now()) {
-            return Ok(());
-        }
         let prefs = one(
             self.store.as_ref(),
             "governance",
@@ -72,16 +65,24 @@ impl Engine {
         } else {
             RsiPreferences::default()
         };
-        if !settings.observe
-            || !settings.diagnose
-            || settings
-                .repair_project
-                .as_ref()
-                .is_some_and(|id| id != &project)
-        {
+        if !settings.observe {
             return Ok(());
         }
-        let authorized = (grant, policy);
+        // Revocation stops new work. It cannot invalidate an already recorded
+        // attribution, or keep a completed request from reporting its outcome.
+        let authorized = if grant.value.is_some()
+            && settings.diagnose
+            && settings
+                .repair_project
+                .as_ref()
+                .is_none_or(|id| id == &project)
+        {
+            let policy: ImprovementPolicy = restored(self, &grant)?.decode()?;
+            (policy.enabled && policy.matching.auto_route && !policy.matching.expired(now()))
+                .then_some((grant, policy))
+        } else {
+            None
+        };
         for status in ["repairing", "classified"] {
             let cursor = format!("improvement-route:{status}");
             let after = self.runtime_callback_cursors.lock().remove(&cursor);
@@ -100,7 +101,7 @@ impl Engine {
                 let progress = if status == "repairing" {
                     self.observe_applied_request(&project, &row, data)
                 } else {
-                    self.route_one(&project, &authorized, &prefs, &row, data)
+                    self.route_one(&project, authorized.as_ref(), &prefs, &row, data)
                 };
                 if let Err(e) = progress
                     && !e.retryable_conflict()
@@ -115,19 +116,12 @@ impl Engine {
     fn route_one(
         &self,
         project: &str,
-        grant: &matching::Policy,
+        grant: Option<&matching::Policy>,
         prefs: &ResourceSnapshot,
         row: &ResourceSnapshot,
         mut data: Value,
     ) -> Result<()> {
-        let (stored, policy) = grant;
-        let delegation = policy
-            .delegation
-            .as_ref()
-            .ok_or_else(|| err("storage", "自动转交缺少授权"))?;
         if data["disposition"] != "repair"
-            || data["first"].as_u64().unwrap_or(0)
-                <= delegation["route_since"].as_u64().unwrap_or(u64::MAX)
             || data["signal"] == "result_unknown"
             || data["signal"] == "operator_stepped_in"
             || !matches!(
@@ -137,10 +131,10 @@ impl Engine {
         {
             return Ok(());
         }
-        let mut reads = vec![version(stored), version(prefs)];
+        let mut reads = vec![version(prefs)];
         let mut changes = vec![];
         let finding = &row.resource.id;
-        let (request_id, digest, source) = if data["failure_claim"].is_object() {
+        let (request_id, digest, source, authority) = if data["failure_claim"].is_object() {
             let claim = &data["failure_claim"];
             // No fallback when a more specific grant is waiting for a decision or cooldown.
             let Some([request]) = claim["requests"].as_array().map(Vec::as_slice) else {
@@ -149,9 +143,44 @@ impl Engine {
             let Some(id) = request.as_str() else {
                 return Ok(());
             };
-            (id.to_owned(), configuration_hash(claim), "failure_policy")
+            let existing = one(self.store.as_ref(), "governance", id)?;
+            if existing.value.is_none() {
+                return Ok(());
+            }
+            let request = restored(self, &existing)?;
+            if request.scope != Scope::project(project)
+                || request.r#type != REQUEST
+                || request.data["policy"]["diagnosis"].is_object()
+                || !claim["execution_id"].is_string()
+                || request.data["origin"]["execution_id"] != claim["execution_id"]
+                || !request.data["policy"]["delegation"]["command_context"].is_string()
+            {
+                return Ok(());
+            }
+            reads.push(version(&existing));
+            (
+                id.to_owned(),
+                configuration_hash(claim),
+                "failure_policy",
+                json!({"kind":"project_policy","policy_revision":request.data["granted_policy_revision"],
+                "command_context":request.data["policy"]["delegation"]["command_context"]}),
+            )
         } else {
-            if !repair::repairable(&data) {
+            let Some(grant) = grant else { return Ok(()) };
+            let (stored, policy) = grant;
+            let delegation = policy
+                .delegation
+                .as_ref()
+                .ok_or_else(|| err("storage", "自动转交缺少授权"))?;
+            let opened = if repair::round(&data) > 1 {
+                &data["last"]
+            } else {
+                &data["first"]
+            };
+            if !repair::repairable(&data)
+                || opened.as_u64().unwrap_or(0)
+                    <= delegation["route_since"].as_u64().unwrap_or(u64::MAX)
+            {
                 return Ok(());
             }
             let snapshot = self.store.configuration_snapshot()?;
@@ -190,14 +219,20 @@ impl Engine {
                 revision: snapshot.revision,
             });
             let [_policy, new_request] = guards;
+            reads.push(version(stored));
             reads.push(new_request);
             let id = change.resource.id.clone();
             changes.push(change);
-            (id, digest, "source_repair")
+            (
+                id,
+                digest,
+                "source_repair",
+                json!({"kind":"project_policy","policy_revision":stored.revision,
+                "command_context":delegation["command_context"]}),
+            )
         };
         data["repair"] = json!({"round":repair::round(&data),"project_id":project,"request_id":request_id,
-            "digest":digest,"at":now(),"by":{"kind":"project_policy","policy_revision":stored.revision,
-            "command_context":delegation["command_context"]},"route":source});
+            "digest":digest,"at":now(),"by":authority,"route":source});
         data["status"] = json!("repairing");
         self.save_finding(project, row, data, reads, changes)
     }

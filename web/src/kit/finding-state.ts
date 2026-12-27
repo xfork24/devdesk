@@ -71,8 +71,10 @@ export function nextStep({
   status,
   category,
   disposition,
+  repair,
 }: Row): NextStep | "" {
-  if (status === "repairing") return "deployed";
+  if (status === "repairing")
+    return repair?.by?.kind === "project_policy" ? "" : "deployed";
   if (status === "undiagnosed") return "judge";
   if (status !== "classified" || disposition !== "repair") return "";
   if (category === "platform" || category === "process") return "hand_over";

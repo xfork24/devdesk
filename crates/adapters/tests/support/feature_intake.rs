@@ -914,6 +914,22 @@ fn new_local_faults_are_routed_once_under_an_explicit_receiver_grant() {
         .unwrap();
     };
     authorize(true);
+    let coverage = view(json!({"project_id":project,"view":"coverage"}));
+    let receiver = coverage["grants"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["policy_id"] == "finding-repairs")
+        .unwrap();
+    assert_eq!(receiver["automatic_source"], true);
+    assert_eq!(receiver["release_configured"], false);
+    assert!(
+        receiver["reason"]
+            .as_str()
+            .unwrap()
+            .contains("仅授权源码交付")
+    );
+    assert!(receiver.get("verification_cases").is_none());
     std::thread::sleep(std::time::Duration::from_millis(3));
     fault("after");
     let first = routed();
@@ -923,7 +939,29 @@ fn new_local_faults_are_routed_once_under_an_explicit_receiver_grant() {
         "{first} {}",
         held()
     );
-    let repair = &first["items"][0]["data"]["repair"];
+    let current = &first["items"][0];
+    let repair = &current["data"]["repair"];
+    let waiting = view(json!({"view":"findings","status":"waiting","project_id":project}));
+    assert!(
+        waiting["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| row["id"] != current["id"])
+    );
+    let fake = e
+        .execute_in_context(
+            "workflow.improvement.experience",
+            Command {
+                command_id: id(),
+                target: current["id"].as_str().map(str::to_owned),
+                expected_revision: current["revision"].as_u64(),
+                payload: json!({"finding":{"action":"deployed","version":"manual"}}),
+            },
+            &operator,
+        )
+        .unwrap_err();
+    assert!(fake.message.contains("使用和反馈回执"), "{fake:?}");
     let request = view(json!({"project_id":project,"id":repair["request_id"]}));
     assert_eq!(request["data"]["origin"]["automatic"], true, "{request}");
     assert_eq!(request["data"]["origin"]["digest"], repair["digest"]);

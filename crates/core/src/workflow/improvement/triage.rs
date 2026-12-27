@@ -647,6 +647,14 @@ impl Engine {
         require(data["status"] != "diagnosing", "诊断正在进行，请等它结束")?;
         match decision {
             FindingDecision::Learn(_) => unreachable!("kept with its lesson"),
+            FindingDecision::Repair(RepairStep::Deployed { .. })
+                if data["repair"]["by"]["kind"] == "project_policy" =>
+            {
+                return Err(err(
+                    "conflict",
+                    "自动修复必须核对原请求的采用、使用和反馈回执",
+                ));
+            }
             FindingDecision::Repair(step) => repair::decided(&mut data, step, operator)?,
             _ if matches!(data["status"].as_str(), Some("repairing" | "watching")) => {
                 return Err(err("conflict", "修复正在进行，先结束观察再改判断"));

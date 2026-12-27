@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ImprovementReceipt } from "./ImprovementReceipt";
 import { ActionButton, ActionForm } from "../sdk/ActionFeedback";
 import type { Row } from "../sdk/rpc-types";
 import {
@@ -161,6 +162,39 @@ export function FindingDetails({
         </dd>
       </dl>
       <Repairs data={data} />
+      {data.repair?.by?.kind === "project_policy" &&
+        data.repair.project_id === projectId && (
+          <>
+            <p>
+              {data.repair.route === "failure_policy"
+                ? "已关联原失败策略的请求"
+                : "已按项目授权自动立项"}{" "}
+              · 授权修订 {data.repair.by.policy_revision}
+            </p>
+            <ImprovementReceipt
+              request={request}
+              projectId={projectId}
+              id={data.repair.request_id}
+              readOnly={!allowed}
+              streamGeneration={finding.revision}
+            />
+            {data.repair.proof && (
+              <details>
+                <summary>
+                  原请求签收与观察证据（{data.repair.clean ?? 0} / 3）
+                </summary>
+                <p>签收回执 {data.repair.proof.feedback}</p>
+                <ol>
+                  {(data.repair.confirmed_runs ?? []).map((r: Row) => (
+                    <li key={r.instance_id}>
+                      {findingTime(r.at)} · {r.workflow_ref} · {r.instance_id}
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            )}
+          </>
+        )}
       {read.error && <p role="alert">{read.error}</p>}
       {!read.value && !read.error && <p role="status">正在读取证据…</p>}
       {evidence.length > 0 && (
