@@ -688,6 +688,40 @@ impl Engine {
             }
             let row = one(self.store.as_ref(), "governance", &id)?;
             let mut data = restored(self, &row)?.data;
+            if data["repair"]["proof"]["kind"] == "verified_use" {
+                let mut changed = false;
+                for used in uses
+                    .iter()
+                    .filter(|u| data["place"] == u.place)
+                    .collect::<Vec<_>>()
+                {
+                    let Some(instance) = used.instance_id.as_deref() else {
+                        continue;
+                    };
+                    if self.business_run(&used.instance_id)?.is_none() {
+                        continue;
+                    }
+                    let row = one(self.store.as_ref(), "governance", instance)?;
+                    if row.value.is_none() {
+                        continue;
+                    }
+                    let run = restored(self, &row)?;
+                    if run.r#type != "workflow_instance"
+                        || run.scope.project_id() != self.store.project_id().as_deref()
+                    {
+                        continue;
+                    }
+                    let image = data["repair"]["proof"]["subject"]["host"]
+                        .is_string()
+                        .then(|| self.artifacts.host_image())
+                        .flatten();
+                    changed |= repair::confirmed_work(&mut data, &run, used.at, image);
+                }
+                if changed {
+                    findings.insert(id, (row, data));
+                }
+                continue;
+            }
             let mut at = vec![];
             for used in uses.iter().filter(|used| data["place"] == used.place) {
                 if self.business_run(&used.instance_id)?.is_some() {

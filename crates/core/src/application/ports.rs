@@ -1436,6 +1436,11 @@ impl<T> ProjectStore for T where
 pub trait QueryObservation {}
 impl QueryObservation for () {}
 pub trait ArtifactStore: Send + Sync {
+    /// Digest and earliest observation time of this process image. Without this
+    /// witness a successful call alone cannot prove the running Host revision.
+    fn host_image(&self) -> Option<(&'static str, u64)> {
+        None
+    }
     /// Authenticate detached evidence against a public key frozen by the operator.
     fn verify_signature(&self, _key: &str, _message: &[u8], _signature: &str) -> Result<()> {
         Err(err("unsupported", "产物存储没有签名核验能力"))

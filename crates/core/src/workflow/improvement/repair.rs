@@ -133,6 +133,73 @@ pub(super) fn worked(data: &mut Value, uses: &[u64]) -> bool {
     true
 }
 
+/// Count distinct subsequent business work, never another execution of the
+/// same task. Keep the evidence bounded by the observation threshold.
+pub(super) fn confirmed_work(
+    data: &mut Value,
+    run: &ConfigurationRecord,
+    at: u64,
+    image: Option<(&str, u64)>,
+) -> bool {
+    let repair = &data["repair"];
+    let proof = &repair["proof"];
+    let subject = &proof["subject"];
+    let Some(owner) = run.data["owner_id"].as_str().filter(|s| !s.is_empty()) else {
+        return false;
+    };
+    if data["status"] != "watching"
+        || proof["first_use"] == run.id
+        || run.created_at <= repair["deployed_at"].as_u64().unwrap_or(u64::MAX)
+        || at < run.created_at
+        || run.refs.contains_key("improvement_request")
+        || run.refs.contains_key("improvement_evaluation")
+    {
+        return false;
+    }
+    if let Some(host) = subject["host"].as_str() {
+        if !image.is_some_and(|(digest, since)| digest == host && run.created_at > since) {
+            return false;
+        }
+    } else {
+        if !subject["workflow"].is_string() || run.data["workflow_ref"] != subject["workflow"] {
+            return false;
+        }
+        if subject["skill"].is_string() {
+            let Some(agent) = subject["agent"].as_str() else {
+                return false;
+            };
+            if !run.data["steps"].as_array().is_some_and(|steps| {
+                steps.iter().any(|step| {
+                    step["agent_revision_id"] == agent
+                        && step["step"] == subject["step"]
+                        && step["status"] == "completed"
+                })
+            }) {
+                return false;
+            }
+        }
+    }
+    let mut evidence = repair["confirmed_runs"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    if evidence
+        .iter()
+        .any(|r| r["owner_id"] == owner || r["instance_id"] == run.id)
+    {
+        return false;
+    }
+    evidence.push(json!({"owner_id":owner,"instance_id":run.id,"at":at,"workflow_ref":run.data["workflow_ref"]}));
+    let n = evidence.len() as u64;
+    data["repair"]["confirmed_runs"] = json!(evidence);
+    data["repair"]["last_use"] = json!(at);
+    data["repair"]["clean"] = json!(n);
+    if n >= CLEAN_USES {
+        data["status"] = json!("closed");
+    }
+    true
+}
+
 /// The steps of a repair a person takes on the finding itself.
 pub(super) fn decided(data: &mut Value, step: triage::RepairStep, operator: &Value) -> Result<()> {
     use triage::RepairStep::*;
@@ -348,6 +415,60 @@ impl Engine {
 mod tests {
     use super::*;
     use triage::RepairStep;
+
+    #[test]
+    fn verified_observation_requires_the_new_image_and_three_distinct_owners() {
+        let mut finding = json!({"status":"watching","repair":{"deployed_at":11,"proof":{"subject":{"host":"image"}}}});
+        let mut run = record(
+            "workflow_instance",
+            "run".into(),
+            Scope::project("p"),
+            "business".into(),
+            1,
+            None,
+            json!({"owner_id":"a","workflow_ref":"w:1"}),
+            false,
+        );
+        run.created_at = 12;
+        assert!(!confirmed_work(&mut finding, &run, 14, None));
+        assert!(!confirmed_work(&mut finding, &run, 14, Some(("wrong", 10))));
+        assert!(!confirmed_work(&mut finding, &run, 14, Some(("image", 13))));
+        let image = Some(("image", 10));
+        assert!(confirmed_work(&mut finding, &run, 14, image));
+        run.id = "retry".into();
+        assert!(!confirmed_work(&mut finding, &run, 15, image));
+        for owner in ["b", "c"] {
+            assert_eq!(finding["status"], "watching");
+            run.id = owner.into();
+            run.data["owner_id"] = json!(owner);
+            assert!(confirmed_work(&mut finding, &run, 16, image));
+        }
+        assert_eq!(finding["status"], "closed");
+        assert_eq!(finding["repair"]["clean"], 3);
+    }
+
+    #[test]
+    fn skill_observations_require_the_exact_step_and_agent_on_the_new_root() {
+        let mut finding = json!({"status":"watching","repair":{"deployed_at":10,"proof":{
+            "subject":{"skill":"method:2","agent":"role:2","step":"check","workflow":"work:2"}}}});
+        let mut run = record(
+            "workflow_instance",
+            "run".into(),
+            Scope::project("p"),
+            "business".into(),
+            1,
+            None,
+            json!({
+            "owner_id":"a","workflow_ref":"work:1","steps":[{"step":"check","agent_revision_id":"role:1","status":"completed"}]}),
+            false,
+        );
+        run.created_at = 12;
+        assert!(!confirmed_work(&mut finding, &run, 14, None));
+        run.data["workflow_ref"] = json!("work:2");
+        assert!(!confirmed_work(&mut finding, &run, 14, None));
+        run.data["steps"][0]["agent_revision_id"] = json!("role:2");
+        assert!(confirmed_work(&mut finding, &run, 14, None));
+    }
 
     fn classified() -> Value {
         json!({"status":"classified","disposition":"repair","category":"platform",

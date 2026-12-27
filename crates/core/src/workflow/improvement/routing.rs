@@ -224,8 +224,19 @@ impl Engine {
         let Some(revision) = applied(&request.data) else {
             return Ok(());
         };
+        let facts = &request.data;
+        let subject = if facts["outcome"] == "rerun_confirmed" {
+            // Start the process-local witness before any future run can count.
+            let _ = self.artifacts.host_image();
+            json!({"host":facts["candidate_ref"]})
+        } else {
+            json!({"workflow":facts["adoption"]["workflow_ref"],
+                "agent":facts["adoption"]["agent_ref"],"skill":facts["adoption"]["skill_ref"],
+                "step":facts["policy"]["skill"]["evaluation_step"]})
+        };
         let actor = json!({"kind":"verified_use","request_id":id,"request_revision":request.revision,
-            "feedback":request.data["feedback_output"]["output_id"]});
+            "feedback":facts["feedback_output"]["output_id"], "subject":subject,
+            "first_use":facts["use_receipt"]["run_id"]});
         repair::decided(
             &mut data,
             triage::RepairStep::Deployed {

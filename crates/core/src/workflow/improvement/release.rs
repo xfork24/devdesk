@@ -505,6 +505,11 @@ impl Engine {
         if proof.status == "claim" {
             if proof.action == "adopt" && policy.requires_human_decision() {
                 grant.approved(&current)?;
+                require(
+                    current.data["adoption_preview"]["selection_id"]
+                        == authority.data["selection_ref"],
+                    "批准后项目选择已变化，不能沿用原切换决定",
+                )?;
             }
             require(
                 policy.selection_ref.as_deref()

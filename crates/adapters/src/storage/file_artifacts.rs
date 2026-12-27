@@ -116,6 +116,42 @@ impl FileArtifacts {
     }
 }
 impl ArtifactStore for FileArtifacts {
+    fn host_image(&self) -> Option<(&'static str, u64)> {
+        use std::{io::Read, sync::OnceLock};
+        static IMAGE: OnceLock<Option<(String, u64)>> = OnceLock::new();
+        IMAGE
+            .get_or_init(|| {
+                // Use the live image on Linux. Elsewhere the publisher installs
+                // immutable, separately named images and never replaces one in use.
+                let path = if cfg!(target_os = "linux") {
+                    PathBuf::from("/proc/self/exe")
+                } else {
+                    std::env::current_exe().ok()?
+                };
+                let mut file = fs::File::open(path).ok()?;
+                let mut sha = Sha256::new();
+                let mut block = vec![0; 64 * 1024];
+                loop {
+                    let len = file.read(&mut block).ok()?;
+                    if len == 0 {
+                        break;
+                    }
+                    sha.update(&block[..len]);
+                }
+                Some((
+                    format!("{:x}", sha.finalize()),
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .ok()?
+                        .as_millis()
+                        .try_into()
+                        .ok()?,
+                ))
+            })
+            .as_ref()
+            .map(|(digest, at)| (digest.as_str(), *at))
+    }
+
     fn verify_signature(&self, key: &str, message: &[u8], signature: &str) -> Result<()> {
         use base64::{Engine as _, engine::general_purpose::STANDARD};
         fn decode<const N: usize>(text: &str) -> Result<[u8; N]> {
