@@ -1,15 +1,19 @@
 //! Explicit display facts for one instance. No aggregate runtime restoration.
 use crate::read_models::{
-    WorkflowDetailQuery, WorkflowDetailView, WorkflowReadingView, WorkflowSessionActor,
+    WorkflowDetailQuery, WorkflowDetailView, WorkflowDisplay, WorkflowReadingView,
+    WorkflowSessionActor,
 };
 use crate::*;
 use std::collections::BTreeMap;
 
-pub(crate) fn session_actor_brief(catalog: &ProjectState, actor: &WorkflowSessionActor) -> Value {
-    let agent = catalog.configuration(&actor.agent_ref).ok();
+pub(crate) fn session_actor_brief(
+    catalog: &WorkflowDisplay,
+    actor: &WorkflowSessionActor,
+) -> Value {
+    let name = catalog.name(&actor.agent_ref);
     json!({"kind":"agent","session_id":actor.session_id,"agent_revision_id":actor.agent_ref,
-        "agent_instance_id":actor.agent_instance_id,"name":agent.map(|a|a.name.as_str()).unwrap_or(&actor.agent_ref),
-        "role_ref":agent.and_then(|a|a.refs.get("role_ref"))})
+        "agent_instance_id":actor.agent_instance_id,"name":name.unwrap_or(&actor.agent_ref),
+        "role_ref":catalog.role(&actor.agent_ref)})
 }
 
 impl Engine {
@@ -90,7 +94,7 @@ impl Engine {
                 "next_history_before":selected.next_history_before,"history_more":selected.next_history_before.is_some()}),
             );
         }
-        let catalog = self.store.configuration_snapshot()?;
+        let catalog = &selected.display;
         let plan: WorkflowDefinition = serde_json::from_value(selected.plan_document.clone())
             .map_err(|e| err("storage", e.to_string()))?;
         let steps = runtime["steps"]
@@ -140,7 +144,12 @@ impl Engine {
                         input_digest: execution["input_digest"].as_str().unwrap_or("").into(),
                         identity_root: execution["agent_revision_id"]
                             .as_str()
-                            .map(|id| catalog.state.agent_identity(id))
+                            .map(|id| match catalog {
+                                WorkflowDisplay::Catalog(c) => c.state.agent_identity(id),
+                                WorkflowDisplay::Labels(_) => {
+                                    Err(err("storage", "流程详情缺少完整源目录"))
+                                }
+                            })
                             .transpose()?,
                         started: execution["started"].as_u64().unwrap_or(0),
                         finished: execution["finished"].as_u64().unwrap_or(0),
@@ -195,10 +204,9 @@ impl Engine {
             for (port, output) in execution["outputs"].as_object().into_iter().flatten() {
                 if let Some(output_id) = output.as_str()
                     && let Some(declaration) = step.outputs.get(port)
-                    && let Ok(delivery) = catalog.state.configuration(&declaration.delivery_ref)
-                    && delivery.r#type == "delivery_type"
+                    && let Some(delivery) = catalog.delivery_name(&declaration.delivery_ref)
                 {
-                    output_names.insert(output_id, &delivery.name);
+                    output_names.insert(output_id, delivery);
                 }
             }
             if execution["status"] == "needs_reconciliation"
@@ -232,11 +240,11 @@ impl Engine {
             let actor = execution["session_id"]
                 .as_str()
                 .and_then(|s| selected.actors.get(s))
-                .map(|s| session_actor_brief(&catalog.state, s))
+                .map(|s| session_actor_brief(catalog, s))
                 .unwrap_or_else(|| {
                     let definition = json!(step);
                     unstarted_execution_actor(
-                        &catalog.state,
+                        catalog,
                         execution,
                         &definition,
                         &runtime["plan"]["definitions"],
@@ -293,7 +301,7 @@ impl Engine {
 
 // --- Merged from workflow_reading.rs ---
 pub(crate) fn unstarted_execution_actor(
-    catalog: &ProjectState,
+    catalog: &WorkflowDisplay,
     execution: &Value,
     step: &Value,
     definitions: &Value,
@@ -311,17 +319,12 @@ pub(crate) fn unstarted_execution_actor(
         .and_then(|id| {
             definitions[id]["name"]
                 .as_str()
-                .or_else(|| catalog.configuration(id).ok().map(|r| r.name.as_str()))
+                .or_else(|| catalog.name(id))
         })
         .map(|name| format!("{name}（{status}）"));
     let name: String = definitions[tool_ref]["name"]
         .as_str()
-        .or_else(|| {
-            catalog
-                .configuration(tool_ref)
-                .ok()
-                .map(|r| r.name.as_str())
-        })
+        .or_else(|| catalog.name(tool_ref))
         .map(str::to_owned)
         .unwrap_or_else(|| match kind {
             "agent" => assigned_agent_name.unwrap_or_else(|| format!("Agent {status}")),

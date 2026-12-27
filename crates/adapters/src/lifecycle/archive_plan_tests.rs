@@ -95,7 +95,7 @@ fn turn_accounting_does_not_read_the_whole_archive() {
 
 #[test]
 fn history_pages_keep_integer_keys_across_the_archive_view() {
-    use crate::{ConfigurationCatalogSnapshot, connection_pool::ConnectionPool, operational_reads};
+    use crate::{configuration_cache, connection_pool::ConnectionPool, operational_reads};
     use serde_json::json;
 
     let dir = tempfile::tempdir().unwrap();
@@ -111,7 +111,7 @@ fn history_pages_keep_integer_keys_across_the_archive_view() {
     )
     .unwrap();
     let pool = ConnectionPool::read_only(&path).unwrap();
-    let catalog = ConfigurationCatalogSnapshot::new(Default::default(), 0, false).unwrap();
+    let catalog = configuration_cache::CatalogCache::default();
     for params in [
         json!({"view":"summary","limit":2}),
         json!({"target":"work","event_id":41}),

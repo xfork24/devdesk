@@ -36,8 +36,72 @@ impl Entry {
             || (self.result.hints.pending && self.observed.elapsed() >= Duration::from_millis(75))
     }
 }
+#[derive(Clone)]
+struct Offer {
+    ticket: u64,
+    id: String,
+    since: Instant,
+    follow: bool,
+}
+#[derive(Default)]
+struct DriverQueue {
+    next: u64,
+    pending: std::collections::VecDeque<Offer>,
+    prefer_normal: bool,
+}
+impl DriverQueue {
+    fn offer(&mut self, id: &str, follow: bool) {
+        if let Some(old) = self.pending.iter_mut().find(|item| item.id == id) {
+            performance::counter("scheduler.driver_duplicate", 1);
+            if follow {
+                old.follow = true;
+            }
+            return;
+        }
+        // Durable discovery will revisit overflow. Never discard older peers
+        // to make room for an optional follow-up.
+        if self.pending.len() < 128 {
+            self.next = self.next.wrapping_add(1);
+            self.pending.push_back(Offer {
+                ticket: self.next,
+                id: id.into(),
+                since: Instant::now(),
+                follow,
+            });
+        } else {
+            performance::counter("scheduler.driver_overflow", 1);
+        }
+    }
+    fn order(&self) -> Vec<Offer> {
+        let mut items: Vec<_> = self.pending.iter().cloned().collect();
+        let now = Instant::now();
+        items.sort_by_key(|item| {
+            if now.duration_since(item.since) >= Duration::from_millis(200) {
+                0
+            } else if item.follow != self.prefer_normal {
+                1
+            } else {
+                2
+            }
+        });
+        items
+    }
+    fn admitted(&mut self, offer: &Offer) {
+        self.pending
+            .retain(|item| item.id != offer.id || item.ticket != offer.ticket);
+        self.prefer_normal = offer.follow;
+    }
+    fn follow(&mut self, id: &str) {
+        // The worker can finish before the submitting thread observes success.
+        self.pending.retain(|item| item.id != id);
+        self.offer(id, true);
+    }
+}
+type Queues = BTreeMap<String, (Weak<Engine>, Arc<Mutex<DriverQueue>>)>;
+
 #[derive(Default)]
 pub(super) struct Ready {
+    drivers: Mutex<Queues>,
     entries: Mutex<BTreeMap<String, Entry>>,
     pub deadline: AtomicU64,
     sweep: AtomicU64,
@@ -74,6 +138,10 @@ fn query(project: &str, engine: &Arc<Engine>, tracked: bool) -> Result<Candidate
 
 impl Ready {
     pub fn prune(&self) -> Result<()> {
+        self.drivers
+            .lock()
+            .map_err(|e| err("scheduler", e.to_string()))?
+            .retain(|_, (e, _)| e.strong_count() > 0);
         let mut entries = self
             .entries
             .lock()
@@ -250,30 +318,100 @@ impl Workspace {
         phase: usize,
     ) -> Result<()> {
         let generation = revision(engine)?;
-        for driver in page {
+        let queue = {
+            let mut all = self
+                .background
+                .ready
+                .drivers
+                .lock()
+                .map_err(|e| err("scheduler", e.to_string()))?;
+            let weak = Arc::downgrade(engine);
+            let item = all
+                .entry(project.to_owned())
+                .or_insert_with(|| (weak.clone(), Default::default()));
+            if !item.0.ptr_eq(&weak) {
+                *item = (weak, Default::default());
+            }
+            item.1.clone()
+        };
+        let ordered = {
+            let mut q = queue.lock().map_err(|e| err("scheduler", e.to_string()))?;
+            for id in page {
+                q.offer(id, false);
+            }
+            q.order()
+        };
+        if crate::performance_logging() {
+            performance::counter("scheduler.offers", ordered.len() as u64);
+            if let Some(first) = ordered.first() {
+                performance::record(
+                    "scheduler.first_offer_age",
+                    first.since.elapsed().as_secs_f64() * 1000.,
+                );
+            }
+        }
+        let mut due = false;
+        for offer in ordered {
+            let driver = &offer.id;
             let key = format!("{project}:driver:{driver}:{phase}");
             if !self.background.stage_due(&key, generation)? {
+                performance::scheduler_offer(&key, "idle");
+                performance::counter("scheduler.driver_idle", 1);
+                // Idle roots are rediscovered by the next page or timed sweep.
+                queue
+                    .lock()
+                    .map_err(|e| err("scheduler", e.to_string()))?
+                    .pending
+                    .retain(|item| item.ticket != offer.ticket);
                 continue;
             }
+            due = true;
             let e = engine.clone();
             let id = driver.clone();
             let workspace = self.clone();
             let worker_key = key.clone();
+            let waiting = offer.since;
+            let more = queue.clone();
             if self.background.spawn(key, project.into(), None, move || {
-                if workspace.background.stopped.load(Ordering::Acquire)
-                    || workspace.draining()
-                    || e.store.project_metadata()?.execution_mode != "live"
-                {
+                let live = || {
+                    !workspace.background.stopped.load(Ordering::Acquire) && !workspace.draining()
+                };
+                if !live() {
                     return Ok(());
                 }
+                performance::record(
+                    "driver.offer_to_worker",
+                    waiting.elapsed().as_secs_f64() * 1000.,
+                );
                 let before = revision(&e)?;
-                e.drive_rust_candidate(&id)?;
+                let follow = e.drive_rust_visit(&id, Duration::from_millis(25), || {
+                    Ok(live() && e.store.project_metadata()?.execution_mode == "live")
+                })?;
+                let after = revision(&e)?;
                 workspace
                     .background
-                    .stage_finished(worker_key, before, revision(&e)?)
+                    .stage_finished(worker_key, before, after)?;
+                if follow && live() {
+                    more.lock()
+                        .map_err(|e| err("scheduler", e.to_string()))?
+                        .follow(&id);
+                    workspace.background.wake.notify.notify_one();
+                }
+                Ok(())
             })? {
-                break;
+                queue
+                    .lock()
+                    .map_err(|e| err("scheduler", e.to_string()))?
+                    .admitted(&offer);
+                engine.advance_rust_driver_page(driver);
+                performance::counter("scheduler.driver_admitted", 1);
+                return Ok(());
             }
+        }
+        // A page entirely under backoff cannot hide the next page. A full
+        // registry, however, never advances the cursor past unserved work.
+        if !due && let Some(last) = page.last() {
+            engine.advance_rust_driver_page(last);
         }
         Ok(())
     }
@@ -282,6 +420,27 @@ impl Workspace {
 #[cfg(all(test, feature = "builtin-engineering"))]
 mod tests {
     use super::*;
+    #[test]
+    fn driver_queue_preserves_failed_offers_and_alternates_continuations() {
+        let mut queue = DriverQueue::default();
+        queue.offer("a", false);
+        queue.offer("a", false);
+        queue.offer("b", false);
+        queue.offer("c", true);
+        let c = queue.order()[0].clone();
+        assert_eq!(c.id, "c");
+        assert_eq!(queue.pending.len(), 3);
+        queue.follow("c");
+        queue.admitted(&c);
+        assert_eq!(queue.order()[0].id, "a");
+        assert_eq!(queue.pending.len(), 3);
+        let a = queue.order()[0].clone();
+        queue.admitted(&a);
+        assert_eq!(queue.order()[0].id, "c");
+        queue.pending.front_mut().unwrap().since = Instant::now() - Duration::from_secs(1);
+        assert_eq!(queue.order()[0].id, "b");
+    }
+
     #[test]
     fn refresh_is_project_local_bounded_and_an_expired_hint_cannot_grant_admission() {
         let dir = tempfile::tempdir().unwrap();

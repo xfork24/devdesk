@@ -3,6 +3,17 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use std::{cell::RefCell, collections::BTreeMap, time::Instant};
 
+pub(crate) struct ByteCount(pub(crate) usize);
+impl std::io::Write for ByteCount {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0 = self.0.saturating_add(b.len());
+        Ok(b.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 #[derive(Default, Serialize)]
 struct Measurement {
     calls: u64,
@@ -16,8 +27,13 @@ const READ_POOL_BOUNDS_MS: [f64; 15] = [
 
 #[derive(Default)]
 struct Measurements {
+    origin: Option<Instant>,
+    intervals: Vec<(&'static str, u64, u64)>,
+    offers: Vec<(u64, String, &'static str)>,
     connection: Option<connections::Identity>,
     in_transaction: Option<bool>,
+    catalog_accesses: Vec<Value>,
+    catalog_misses: Vec<(u64, u64, bool)>,
     lifecycle: Vec<Value>,
     lifecycle_omitted: u64,
     sqlite_errors: Vec<Value>,
@@ -73,10 +89,16 @@ pub struct Trace {
 impl Trace {
     pub fn start() -> Self {
         transactions::reset();
-        CURRENT.with(|current| *current.borrow_mut() = Some(Measurements::default()));
+        let started = Instant::now();
+        CURRENT.with(|current| {
+            *current.borrow_mut() = Some(Measurements {
+                origin: Some(started),
+                ..Default::default()
+            })
+        });
         Self {
             id: TRACE_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
-            started: Instant::now(),
+            started,
         }
     }
     pub fn finish(self) -> Value {
@@ -90,7 +112,7 @@ impl Trace {
             json!({"database_path_sha256":database,"stage":stage,"calls":span.calls,"total_ms":span.total_ms})
         }).collect::<Vec<_>>();
         let (transactions, omitted) = transactions::take();
-        json!({"trace_id":self.id,"sqlite_errors":measurements.sqlite_errors,"connections":measurements.lifecycle,"connections_omitted":measurements.lifecycle_omitted,"total_ms":self.started.elapsed().as_secs_f64()*1000.0,"counters":measurements.counters,"spans":measurements.spans,"paths":paths,"paths_omitted":measurements.paths_omitted,"databases":databases,"transactions":transactions,"transactions_omitted":omitted,"read_pool_checkout_histogram":{"bounds_ms":READ_POOL_BOUNDS_MS,"counts":measurements.read_checkout_histogram}})
+        json!({"trace_id":self.id,"driver_intervals_us":measurements.intervals,"offers_us":measurements.offers,"catalog_misses":measurements.catalog_misses,"catalog_accesses":measurements.catalog_accesses,"sqlite_errors":measurements.sqlite_errors,"connections":measurements.lifecycle,"connections_omitted":measurements.lifecycle_omitted,"total_ms":self.started.elapsed().as_secs_f64()*1000.0,"counters":measurements.counters,"spans":measurements.spans,"paths":paths,"paths_omitted":measurements.paths_omitted,"databases":databases,"transactions":transactions,"transactions_omitted":omitted,"read_pool_checkout_histogram":{"bounds_ms":READ_POOL_BOUNDS_MS,"counts":measurements.read_checkout_histogram}})
     }
 }
 impl Drop for Trace {
@@ -180,6 +202,30 @@ impl Drop for Span {
                 {
                     current.active.remove(index);
                     let elapsed = started.elapsed().as_secs_f64() * 1000.0;
+                    if let Some(origin) = current.origin
+                        && (self.name.starts_with("driver.")
+                            || self.name.starts_with("workflow.step.")
+                            || matches!(
+                                self.name,
+                                "workflow.header"
+                                    | "workflow.header_decode"
+                                    | "resource.commit"
+                                    | "workflow.complete"
+                            ))
+                    {
+                        if current.intervals.len() < MAX_PATHS {
+                            current.intervals.push((
+                                self.name,
+                                started.saturating_duration_since(origin).as_micros() as u64,
+                                origin.elapsed().as_micros() as u64,
+                            ));
+                        } else {
+                            *current
+                                .counters
+                                .entry("driver.intervals_omitted")
+                                .or_default() += 1;
+                        }
+                    }
                     current.record(self.name, path, elapsed);
                     if let Some(database) = self.database.take() {
                         let key = (database, self.name);
@@ -207,6 +253,61 @@ pub(crate) fn peak(name: &'static str, value: usize) {
     });
 }
 
+pub(crate) fn catalog_access(slot: u64, revision: u64, hit: bool) {
+    CURRENT.with_borrow_mut(|current| {
+        let Some(m) = current else { return };
+        if m.catalog_accesses.len() == 32 {
+            *m.counters.entry("catalog.access_omitted").or_default() += 1;
+            return;
+        }
+        let purpose = m
+            .active
+            .iter()
+            .rev()
+            .map(|(_, stage)| *stage)
+            .find(|s| !s.starts_with("catalog."));
+        m.catalog_accesses.push(json!({
+            "slot":slot, "revision":revision, "hit":hit, "purpose":purpose,
+            "database_path_sha256":m.connection.as_ref().map(|c| &c.database_path_sha256)
+        }));
+    });
+}
+
+pub(crate) fn catalog_miss(slot: u64, revision: u64, project: bool) {
+    CURRENT.with_borrow_mut(|current| {
+        if let Some(m) = current {
+            let key = (slot, revision, project);
+            if m.catalog_misses.contains(&key) {
+                *m.counters.entry("catalog.repeated").or_default() += 1;
+            }
+            if m.catalog_misses.len() < 32 {
+                m.catalog_misses.push(key);
+            } else {
+                *m.counters.entry("catalog.omitted").or_default() += 1;
+            }
+        }
+    });
+}
+
+/// Same anonymous worker key in the scheduler and worker traces. Offsets
+/// use the enclosing trace's monotonic clock, never a synthesized COMMIT.
+pub fn scheduler_offer(key: &str, outcome: &'static str) {
+    use sha2::{Digest, Sha256};
+    CURRENT.with_borrow_mut(|current| {
+        let Some(m) = current else { return };
+        let Some(origin) = m.origin else { return };
+        if m.offers.len() == MAX_PATHS {
+            *m.counters.entry("scheduler.offers_omitted").or_default() += 1;
+            return;
+        }
+        m.offers.push((
+            origin.elapsed().as_micros() as u64,
+            format!("{:x}", Sha256::digest(key.as_bytes())),
+            outcome,
+        ));
+    });
+}
+
 pub fn counter(name: &'static str, value: u64) {
     CURRENT.with(|current| {
         if let Some(m) = current.borrow_mut().as_mut() {
@@ -225,6 +326,27 @@ pub fn record(name: &'static str, milliseconds: f64) {
 
 pub(crate) fn trace_active() -> bool {
     CURRENT.with_borrow(Option::is_some)
+}
+
+#[test]
+fn scheduler_trace_bounds_keys_and_preserves_nested_command_intervals() {
+    let trace = Trace::start();
+    for _ in 0..=MAX_PATHS {
+        scheduler_offer("private-project:driver:private-root", "occupied");
+    }
+    {
+        let _command = Span::new("workflow.step.accept");
+        let _commit = Span::new("resource.commit");
+    }
+    let report = trace.finish();
+    assert!(!report.to_string().contains("private"));
+    assert_eq!(report["offers_us"].as_array().unwrap().len(), MAX_PATHS);
+    assert_eq!(report["counters"]["scheduler.offers_omitted"], 1);
+    let cmd = &report["driver_intervals_us"][1];
+    let commit = &report["driver_intervals_us"][0];
+    assert_eq!(cmd[0], "workflow.step.accept");
+    assert_eq!(commit[0], "resource.commit");
+    assert!(cmd[1].as_u64() <= commit[1].as_u64() && commit[2].as_u64() <= cmd[2].as_u64());
 }
 
 #[test]

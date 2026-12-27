@@ -192,6 +192,8 @@ mod platform_reads;
 #[path = "platform/workflow_lint.rs"]
 mod workflow_lint;
 pub use workflow_lint::workflow_lint_schema;
+#[path = "workflow/execution/driver_index.rs"]
+mod driver_index;
 #[path = "workflow/execution/platform_acceptance.rs"]
 mod platform_acceptance;
 #[path = "platform/platform_reconciliation.rs"]
@@ -497,6 +499,7 @@ impl SchedulingStage {
     ];
 }
 pub struct Engine {
+    pub(crate) driver_indexes: driver_index::DriverIndexes,
     configuration_reset: std::sync::Mutex<()>,
     pub(crate) pending_journals: Arc<runtime_callbacks::PendingJournals>,
     pub(crate) effect_in_flight: Arc<in_flight::InFlight>,
@@ -569,6 +572,7 @@ impl Engine {
         handler_registry::ensure_kernel();
         Self {
             configuration_reset: std::sync::Mutex::new(()),
+            driver_indexes: Default::default(),
             runtime_callback_cursors: Default::default(),
             pending_journals: Default::default(),
             effect_in_flight: Default::default(),

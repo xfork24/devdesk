@@ -8,7 +8,96 @@ use crate::{
     workflow_resources::{WorkflowResources, version},
     *,
 };
-use std::collections::BTreeMap;
+
+/// No permission or command is carried over from the previous decision.
+#[derive(Clone)]
+struct ControlHint {
+    root: Id,
+    plan: Id,
+    control: u64,
+    epoch: u64,
+    predecessor: Id,
+    successor: Id,
+    actions: usize,
+}
+enum Visit<'a> {
+    Batch,
+    Root,
+    Follow(
+        &'a ControlHint,
+        &'a dyn Fn() -> Result<bool>,
+        std::time::Duration,
+    ),
+}
+impl ControlHint {
+    fn after(
+        member: &WorkflowHeaderFacts,
+        execution: &StepExecution,
+        epoch: u64,
+        actions: usize,
+    ) -> Option<Self> {
+        let state = &member.instance;
+        if state.paused || state.cancel_requested || state.parent_execution_id.is_some() {
+            return None;
+        }
+        let source = state
+            .plan
+            .document
+            .steps
+            .iter()
+            .find(|s| s.node_id == execution.node_id)?;
+        if source.confirmation != ConfirmationPolicy::Automatic {
+            return None;
+        }
+        let mut successors = state
+            .plan
+            .document
+            .steps
+            .iter()
+            .filter(|s| s.dependencies.contains(&execution.step));
+        let step = successors.next()?;
+        if successors.next().is_some()
+            || !matches!(step.executor, StepExecutor::Control)
+            || step.confirmation != ConfirmationPolicy::Automatic
+            || step.dependencies.len() != 1
+        {
+            return None;
+        }
+        let mut queued = state
+            .steps
+            .iter()
+            .filter(|e| e.node_id == step.node_id && e.status == StepExecutionStatus::Queued);
+        let next = queued.next()?;
+        if queued.next().is_some() {
+            return None;
+        }
+        Some(Self {
+            root: member.record.id.clone(),
+            plan: state.active_plan_revision_id.clone(),
+            control: state.control_version,
+            epoch,
+            predecessor: execution.id.clone(),
+            successor: next.id.clone(),
+            actions,
+        })
+    }
+    fn valid(&self, member: &WorkflowHeaderFacts, epoch: u64) -> bool {
+        let state = &member.instance;
+        member.record.id == self.root
+            && state.active_plan_revision_id == self.plan
+            && state.control_version == self.control
+            && epoch == self.epoch
+            && !state.cancel_requested
+            && !state.paused
+            && state
+                .steps
+                .iter()
+                .find(|s| s.id == self.predecessor && s.status == StepExecutionStatus::Completed)
+                .and_then(|s| Self::after(member, s, epoch, self.actions))
+                .is_some_and(|next| next.successor == self.successor)
+    }
+}
+
 impl Engine {
     pub(crate) fn rust_retry_ready(
         &self,
@@ -479,8 +568,7 @@ impl Engine {
         }
         Ok(item)
     }
-    /// Rotation is on the first candidate, not the last page entry. Workers
-    /// that did not obtain a slot get another turn before the page wraps.
+    /// Discovery and admission are separate. The Host retains unserved ids.
     pub fn rust_driver_page(&self) -> Result<Vec<String>> {
         let key = "host-rust-drivers".to_owned();
         let after = self.runtime_callback_cursors.lock().get(&key).cloned();
@@ -492,32 +580,69 @@ impl Engine {
                 .store
                 .runtime_record_page("workflow_driver", "rust", None)?;
         }
-        if let Some(id) = page.ids.first() {
-            self.runtime_callback_cursors.lock().insert(key, id.clone());
-        }
         Ok(page.ids)
+    }
+
+    pub fn advance_rust_driver_page(&self, id: &str) {
+        self.runtime_callback_cursors
+            .lock()
+            .insert("host-rust-drivers".into(), id.to_owned());
     }
 
     /// The page is a wake-up hint. Load the current driver again on the
     /// worker, including its epoch, before any attempt to issue a command.
     pub fn drive_rust_candidate(&self, id: &str) -> Result<()> {
+        self.drive_rust_visit(id, std::time::Duration::from_millis(25), || Ok(true))
+            .map(|_| ())
+    }
+
+    /// True asks the scheduler to offer this root again. Never owns a second
+    /// slot or a transaction across the two independent public commands.
+    pub fn drive_rust_visit(
+        &self,
+        id: &str,
+        budget: std::time::Duration,
+        live: impl Fn() -> Result<bool>,
+    ) -> Result<bool> {
         let began = std::time::Instant::now();
-        let row = one(self.store.as_ref(), "governance", id)?;
-        if !row
-            .value
-            .as_ref()
-            .is_some_and(|v| v["type"] == "workflow_driver" && v["data"]["mode"] == "rust")
-        {
-            return Ok(());
-        }
-        match self.drive_native_rust_driver(&row, began, true) {
+        let run = || -> Result<bool> {
+            let read = || one(self.store.as_ref(), "governance", id);
+            let active = |r: &ResourceSnapshot| {
+                r.value
+                    .as_ref()
+                    .is_some_and(|v| v["type"] == "workflow_driver" && v["data"]["mode"] == "rust")
+            };
+            let row = read()?;
+            if !active(&row) || !live()? {
+                return Ok(false);
+            }
+            let Some(next) = self.drive_native_rust_driver(&row, began, Visit::Root)? else {
+                return Ok(false);
+            };
+            if !live()? {
+                return Ok(false);
+            }
+            if began.elapsed() >= budget {
+                let _span = self.store.observe_query("driver.defer_control");
+                return Ok(true);
+            }
+            let fresh = read()?;
+            if !active(&fresh) {
+                return Ok(false);
+            }
+            let _span = self.store.observe_query("driver.follow_control");
+            self.drive_native_rust_driver(&fresh, began, Visit::Follow(&next, &live, budget))
+                .map(|pending| pending.is_some())
+        };
+        match run() {
             Err(e)
                 if matches!(
                     e.code.as_str(),
                     "revision_conflict" | "storage_busy" | "blocked" | "change_pending"
                 ) =>
             {
-                Ok(())
+                let _span = self.store.observe_query("driver.conflict");
+                Ok(false)
             }
             result => result,
         }
@@ -533,7 +658,7 @@ impl Engine {
             if visited > 0 && began.elapsed() >= std::time::Duration::from_millis(25) {
                 break;
             }
-            match self.drive_native_rust_driver(&selected, began, false) {
+            match self.drive_native_rust_driver(&selected, began, Visit::Batch) {
                 Err(error)
                     if matches!(
                         error.code.as_str(),
@@ -542,7 +667,9 @@ impl Engine {
                 {
                     continue;
                 }
-                result => result?,
+                result => {
+                    result?;
+                }
             }
         }
         Ok(())
@@ -551,11 +678,19 @@ impl Engine {
         &self,
         selected: &ResourceSnapshot,
         began: std::time::Instant,
-        batch_advisory: bool,
-    ) -> Result<()> {
+        visit: Visit<'_>,
+    ) -> Result<Option<ControlHint>> {
         let mut selected = selected.clone();
         let mut row = restored(self, &selected)?;
         let root = WorkflowHeaderFacts::read(self, &row.definition_id)?;
+        if let Visit::Follow(hint, ..) = &visit
+            && (!hint.valid(&root, row.data["epoch"].as_u64().unwrap_or(0))
+                || row.data["retiring_controller_id"].is_string()
+                || row.data["expires_at"].as_u64().unwrap_or(0) <= now())
+        {
+            let _stale = self.store.observe_query("driver.stale_hint");
+            return Ok(None);
+        }
         if let Some(id) = row.data["retiring_controller_id"]
             .as_str()
             .map(str::to_owned)
@@ -586,17 +721,24 @@ impl Engine {
             commit.replace_record(&selected, row, data)?;
             let fingerprint = configuration_hash(&("workflow-driver-retire/v1", &command));
             commit.finish(&fingerprint, json!({"id":id}))?;
-            return Ok(());
+            return Ok(None);
         }
         if matches!(
             root.instance.status,
             StepExecutionStatus::Completed | StepExecutionStatus::Cancelled
         ) {
-            return Ok(());
+            return Ok(None);
         }
         let policy: WorkflowScheduling = serde_json::from_value(row.data["policy"].clone())
             .map_err(|e| err("storage", e.to_string()))?;
-        if row.data["expires_at"].as_u64().unwrap_or(0) < now() + policy.lease_seconds * 500 {
+        if let Visit::Follow(hint, ..) = &visit
+            && policy.max_actions_per_tick <= hint.actions
+        {
+            return Ok(None);
+        }
+        if !matches!(visit, Visit::Follow(..))
+            && row.data["expires_at"].as_u64().unwrap_or(0) < now() + policy.lease_seconds * 500
+        {
             let mut data = row.data.clone();
             if data["expires_at"].as_u64().unwrap_or(0) < now() {
                 data["epoch"] = json!(data["epoch"].as_u64().unwrap_or(0) + 1);
@@ -643,7 +785,11 @@ impl Engine {
             .get(&key)
             .cloned()
             .unwrap_or_default();
-        let mut ids = self.native_workflow_members(&root.record.id, &after)?;
+        let mut ids = if matches!(visit, Visit::Follow(..)) {
+            vec![root.record.id.clone()]
+        } else {
+            self.native_workflow_members(&root.record.id, &after)?
+        };
         if ids.is_empty() && !after.is_empty() {
             ids = self.native_workflow_members(&root.record.id, "")?;
         }
@@ -685,38 +831,17 @@ impl Engine {
             // Narrow candidates using this committed header before expensive
             // resource readiness checks. These facts only skip impossible
             // actions; the public command still validates the complete basis.
-            let definitions = member
-                .instance
-                .plan
-                .document
-                .steps
-                .iter()
-                .map(|step| (&step.node_id, step))
-                .collect::<BTreeMap<_, _>>();
-            let statuses = member
-                .instance
-                .steps
-                .iter()
-                .map(|step| (&step.step, &step.status))
-                .collect::<BTreeMap<_, _>>();
-            let mut executions = member
-                .instance
-                .steps
-                .iter()
-                .filter(|execution| match execution.status {
-                    StepExecutionStatus::Queued => {
-                        definitions.get(&execution.node_id).is_some_and(|step| {
-                            step.dependencies.iter().all(|dependency| {
-                                statuses.get(dependency).is_some_and(|status| {
-                                    matches!(
-                                        status,
-                                        StepExecutionStatus::Completed
-                                            | StepExecutionStatus::Skipped
-                                    )
-                                })
-                            })
-                        })
+            let executions = self
+                .driver_candidates(member)
+                .into_iter()
+                .filter(|e| match &visit {
+                    Visit::Follow(hint, ..) => {
+                        e.id == hint.successor && e.status == StepExecutionStatus::Queued
                     }
+                    _ => true,
+                })
+                .filter(|execution| match execution.status {
+                    StepExecutionStatus::Queued => true,
                     StepExecutionStatus::AwaitingAcceptance
                     | StepExecutionStatus::WaitingConfirmation => true,
                     StepExecutionStatus::Failed => {
@@ -741,7 +866,7 @@ impl Engine {
                     _ => false,
                 })
                 .collect::<Vec<_>>();
-            executions.sort_by_key(|e| &e.id);
+
             let selected_steps = executions
                 .iter()
                 .filter(|e| e.id > after)
@@ -749,6 +874,9 @@ impl Engine {
                 .take(16)
                 .copied()
                 .collect::<Vec<_>>();
+            if selected_steps.is_empty() {
+                let _idle = self.store.observe_query("driver.no_candidate");
+            }
             let advisory = self.store.advisory_read_scope();
             let mut chosen = None;
             for e in selected_steps {
@@ -759,7 +887,7 @@ impl Engine {
                 // are always consulted together by native_step_readiness.
                 // Warm only this decision's bounded advisory scope. If the
                 // cache refuses a row the normal read still runs.
-                if batch_advisory {
+                if !matches!(visit, Visit::Batch) {
                     let _probe = self.store.observe_query("driver.candidate_facts");
                     self.store.read_resources(&[
                         ResourceKey::new("workflow_step", json!([id, e.id]).to_string()),
@@ -771,8 +899,23 @@ impl Engine {
                         ),
                     ])?;
                 }
-                let resources = member.step(self, &e.id)?;
-                let ready = self.native_step_readiness(member, &resources)?;
+                let resources = WorkflowResources::from_header(
+                    self.store.as_ref(),
+                    &member.record,
+                    &member.instance,
+                    &member.header,
+                    &e.id,
+                )?;
+                let ready = {
+                    let _span = self.store.observe_query("driver.readiness");
+                    self.native_step_readiness(member, &resources)?
+                };
+                if matches!(visit, Visit::Follow(..)) {
+                    if permits("dispatch") && ready["dispatchable"] == true {
+                        chosen = Some(("workflow.step.dispatch", Some(resources)));
+                    }
+                    break;
+                }
                 if recovery_handoff
                     && row.data["recovery_execution_id"] != e.id
                     && !root.instance.paused
@@ -787,7 +930,7 @@ impl Engine {
                 {
                     drop(advisory);
                     self.handoff_rust_recovery(&selected, &root, &resources, &catalog)?;
-                    return Ok(());
+                    return Ok(None);
                 }
                 let retry = permits("retry") && self.rust_retry_ready(&resources, &ready)?;
                 let method = if retry {
@@ -803,11 +946,21 @@ impl Engine {
                     chosen = Some((method, Some(resources)));
                     break;
                 }
+                let _blocked = self.store.observe_query(match e.status {
+                    StepExecutionStatus::WaitingConfirmation => "driver.wait_confirmation",
+                    StepExecutionStatus::WaitingInput => "driver.wait_input",
+                    StepExecutionStatus::NeedsReconciliation => "driver.wait_reconciliation",
+                    _ => "driver.not_ready",
+                });
                 if began.elapsed() >= std::time::Duration::from_millis(25) {
                     break;
                 }
             }
-            if chosen.is_none() && permits("complete") && self.native_completion_ready(member)? {
+            if !matches!(visit, Visit::Follow(..))
+                && chosen.is_none()
+                && permits("complete")
+                && self.native_completion_ready(member)?
+            {
                 chosen = Some(("workflow.complete", None));
             }
             drop(advisory);
@@ -837,6 +990,16 @@ impl Engine {
                 },
                 Some(member.instance.project_id.clone()),
             );
+            if let Visit::Follow(hint, live, budget) = &visit {
+                if !live()? {
+                    return Ok(None);
+                }
+                if began.elapsed() >= *budget {
+                    let _span = self.store.observe_query("driver.defer_control");
+                    return Ok(Some((*hint).clone()));
+                }
+            }
+            let _action = self.store.observe_query(method);
             if let Err(error) = self.execute_in_context(method, c, &context) {
                 let current = one(self.store.as_ref(), "governance", &row.id)?;
                 if current.revision == selected.revision {
@@ -864,8 +1027,26 @@ impl Engine {
                 break;
             }
             actions += 1;
+            if let Visit::Follow(..) = visit {
+                return Ok(None);
+            }
+            if matches!(visit, Visit::Root)
+                && method == "workflow.step.accept"
+                && actions < policy.max_actions_per_tick
+                && member.record.id == root.record.id
+                && permits("dispatch")
+                && let Some(execution) = e
+                && let Some(hint) = ControlHint::after(
+                    member,
+                    execution,
+                    row.data["epoch"].as_u64().unwrap_or(0),
+                    actions,
+                )
+            {
+                return Ok(Some(hint));
+            }
         }
-        Ok(())
+        Ok(None)
     }
 
     fn handoff_rust_recovery(

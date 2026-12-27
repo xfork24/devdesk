@@ -19,7 +19,7 @@ static FILES: LazyLock<Mutex<BTreeMap<String, FileState>>> = LazyLock::new(Defau
 
 #[derive(Clone, Serialize)]
 pub(crate) struct Identity {
-    database_path_sha256: String,
+    pub(super) database_path_sha256: String,
     role: &'static str,
     connection_id: u64,
     read_only: bool,

@@ -496,6 +496,13 @@ fn workflow_status_pages_every_step_without_restoring_aggregate_history() {
         json!({"schema_version":6,"stages":[{"key":"work","name":"Paged controls"}],"steps":steps}),
     );
     let trace = devdesk_adapters::performance::Trace::start();
+    let first = e
+        .query(
+            "query.workflow_instance",
+            &json!({"id":root,"view":"status","step_offset":0}),
+            4,
+        )
+        .unwrap();
     let mut offset = 0;
     let mut identities = std::collections::BTreeSet::new();
     loop {
@@ -506,6 +513,9 @@ fn workflow_status_pages_every_step_without_restoring_aggregate_history() {
                 4,
             )
             .unwrap();
+        if offset == 0 {
+            assert_eq!(view, first);
+        }
         assert_eq!(view["step_total"], 73);
         assert!(view.to_string().len() < 64 * 1024);
         let executions = view["runtime"]["steps"].as_array().unwrap();
@@ -524,7 +534,10 @@ fn workflow_status_pages_every_step_without_restoring_aggregate_history() {
     }
     assert_eq!(identities.len(), 73);
     let measurement = trace.finish();
+    assert_eq!(measurement["counters"]["display.page_hit"], 1);
     for stage in [
+        "catalog.read",
+        "catalog.build",
         "project.full_snapshot",
         "project.transaction",
         "source.restore_records",
@@ -6870,6 +6883,100 @@ fn three_business_checkpoints_block_successors_and_rework_requires_a_new_confirm
         "waiting_confirmation"
     );
 }
+#[test]
+fn rust_driver_follow_revalidates_drain_and_respects_the_visit_budget() {
+    use std::time::Duration;
+    for (budget, drain) in [
+        (Duration::MAX, false),
+        (Duration::ZERO, false),
+        (Duration::MAX, true),
+    ] {
+        let d = tempfile::tempdir().unwrap();
+        let e = engine(d.path());
+        let root = start(&e, document());
+        cmd(
+            &e,
+            "workflow.driver.select",
+            Some(&root),
+            json!({"mode":"rust","policy_ref":rust_policy(&e, 16)}),
+        )
+        .unwrap();
+        let driver = format!("workflow-driver:{root}");
+        let state = || {
+            e.store
+                .snapshot()
+                .unwrap()
+                .configuration(&root)
+                .unwrap()
+                .data["steps"]
+                .clone()
+        };
+        assert!(!e.drive_rust_visit(&driver, budget, || Ok(true)).unwrap());
+        assert_eq!(state()[0]["status"], "awaiting_acceptance");
+        let checks = std::cell::Cell::new(0);
+        let pending = e
+            .drive_rust_visit(&driver, budget, || {
+                checks.set(checks.get() + 1);
+                Ok(!drain || checks.get() == 1)
+            })
+            .unwrap();
+        let steps = state();
+        assert_eq!(steps[0]["status"], "completed");
+        assert_eq!(pending, budget.is_zero());
+        assert_eq!(
+            steps[1]["status"],
+            if pending || drain {
+                "queued"
+            } else {
+                "awaiting_acceptance"
+            }
+        );
+        if pending || drain {
+            e.drive_rust_candidate(&driver).unwrap();
+            assert_eq!(state()[1]["status"], "awaiting_acceptance");
+        }
+    }
+}
+
+#[test]
+fn rust_driver_discards_a_follow_after_control_changes_between_commits() {
+    use std::time::Duration;
+    let d = tempfile::tempdir().unwrap();
+    let e = engine(d.path());
+    let root = start(&e, document());
+    cmd(
+        &e,
+        "workflow.driver.select",
+        Some(&root),
+        json!({"mode":"rust","policy_ref":rust_policy(&e,16)}),
+    )
+    .unwrap();
+    let driver = format!("workflow-driver:{root}");
+    e.drive_rust_candidate(&driver).unwrap();
+    let entered = std::cell::Cell::new(false);
+    let trace = devdesk_adapters::performance::Trace::start();
+    let pending = e
+        .drive_rust_visit(&driver, Duration::MAX, || {
+            if entered.replace(true) {
+                cmd(
+                    &e,
+                    "workflow.pause",
+                    Some(&root),
+                    json!({"reason":"pause between commits"}),
+                )
+                .unwrap();
+            }
+            Ok(true)
+        })
+        .unwrap();
+    assert!(!pending);
+    let measurement = trace.finish();
+    assert_eq!(measurement["spans"]["driver.stale_hint"]["calls"], 1);
+    let data = runtime(&e, &root);
+    assert_eq!(data["runtime"]["steps"][0]["status"], "completed");
+    assert_eq!(data["runtime"]["steps"][1]["status"], "queued");
+}
+
 #[test]
 fn rust_driver_completes_control_graph_and_idle_ticks_have_no_business_writes() {
     let d = tempfile::tempdir().unwrap();

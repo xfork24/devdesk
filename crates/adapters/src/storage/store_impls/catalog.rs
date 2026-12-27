@@ -61,6 +61,6 @@ impl CatalogStore for SqliteStore {
         configuration_reset::prepare(&self.connection, true, records, revision)
     }
     fn configuration_snapshot(&self) -> Result<std::sync::Arc<ConfigurationCatalogSnapshot>> {
-        self.catalog_cache.read(&*self.connection.raw_read()?, true)
+        self.catalog_cache.read(|| self.connection.raw_read(), true)
     }
 }

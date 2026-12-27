@@ -85,11 +85,15 @@ const STAGE_RECHECK: u8 = 1;
 const STAGE_FINISHED: u8 = 2;
 
 struct StageCompletion {
+    finished: Option<Arc<std::sync::OnceLock<Instant>>>,
     state: Arc<AtomicU8>,
     notify: Arc<dyn Fn() + Send + Sync>,
 }
 impl Drop for StageCompletion {
     fn drop(&mut self) {
+        if let Some(time) = &self.finished {
+            let _ = time.set(Instant::now());
+        }
         if self.state.fetch_or(STAGE_FINISHED, Ordering::AcqRel) & STAGE_RECHECK != 0 {
             (self.notify)();
         }
@@ -97,6 +101,7 @@ impl Drop for StageCompletion {
 }
 
 struct Job {
+    finished: Option<Arc<std::sync::OnceLock<Instant>>>,
     project: String,
     reserved_conversations: Option<usize>,
     state: Arc<AtomicU8>,
@@ -207,6 +212,12 @@ impl Background {
                         .with_context("Background::finish_jobs", json!({"panic_message":message})),
                 )
             });
+            if let Some(at) = job.finished.as_ref().and_then(|f| f.get()) {
+                devdesk_adapters::performance::record(
+                    "scheduler.reap_delay",
+                    at.elapsed().as_secs_f64() * 1000.,
+                );
+            }
             let error = match result {
                 Err(error) if error.retryable_conflict() || error.code == DAEMON_UNAVAILABLE => {
                     if stopping {
@@ -357,12 +368,17 @@ impl Background {
             .get(&key)
             .is_some_and(|retry| std::time::Instant::now() < retry.next)
         {
+            devdesk_adapters::performance::scheduler_offer(&key, "retry_deferred");
+            devdesk_adapters::performance::counter("scheduler.retry_deferred", 1);
             return Ok(false);
         }
         if self.stopped.load(Ordering::Acquire) {
+            devdesk_adapters::performance::scheduler_offer(&key, "stopped");
             return Ok(false);
         }
         if let Some(job) = jobs.get(&key) {
+            devdesk_adapters::performance::scheduler_offer(&key, "already_running");
+            devdesk_adapters::performance::counter("scheduler.already_running", 1);
             // A wake can reach the scheduler while the only worker for this
             // stage is still handling the previous committed facts. Schedule
             // another scan on completion without starting duplicate work.
@@ -382,18 +398,32 @@ impl Background {
                     .count()
                     >= limit.div_ceil(2))
         {
+            let reason = if jobs.len() >= limit {
+                "scheduler.no_slot"
+            } else if key.ends_with(":refresh") {
+                "scheduler.refresh_full"
+            } else {
+                "scheduler.lane_full"
+            };
+            devdesk_adapters::performance::scheduler_offer(&key, reason);
+            devdesk_adapters::performance::counter(reason, 1);
             return Ok(false);
         }
-        let state = Arc::new(AtomicU8::new(if key.ends_with(":refresh") {
-            STAGE_RECHECK
-        } else {
-            0
-        }));
+        let state = Arc::new(AtomicU8::new(
+            if key.ends_with(":refresh") || key.contains(":driver:") {
+                STAGE_RECHECK
+            } else {
+                0
+            },
+        ));
+        let finished = crate::performance_logging().then(|| Arc::new(std::sync::OnceLock::new()));
         let completion = StageCompletion {
+            finished: finished.clone(),
             state: state.clone(),
             notify: self.wake.listener.clone(),
         };
         let stage = key.clone();
+        devdesk_adapters::performance::scheduler_offer(&key, "reserved");
         let work_project = project.clone();
         let admitted_at = crate::performance_logging().then(Instant::now);
         let handle = std::thread::Builder::new()
@@ -404,10 +434,12 @@ impl Background {
                     .then(devdesk_adapters::performance::Trace::start);
                 let started_at_ms = trace.as_ref().map(|_| crate::wall_time_ms());
                 if let Some(admitted) = admitted_at {
+                    devdesk_adapters::performance::scheduler_offer(&stage, "started");
                     devdesk_adapters::performance::record("scheduler.stage_worker_delay", admitted.elapsed().as_secs_f64() * 1000.0);
                 }
                 let result = work();
                 if let Some(trace) = trace {
+                    devdesk_adapters::performance::scheduler_offer(&stage, "released");
                     eprintln!("{}", serde_json::json!({"type":"performance","context":"scheduler_stage","stage":stage,"started_at_ms":started_at_ms,"success":result.is_ok(),"measurement":trace.finish()}));
                 }
                 result.map_err(|error| {
@@ -420,6 +452,7 @@ impl Background {
         jobs.insert(
             key,
             Job {
+                finished,
                 project,
                 reserved_conversations: reservation,
                 state,

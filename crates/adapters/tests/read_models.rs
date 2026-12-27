@@ -1243,8 +1243,27 @@ fn operational_tool_filter_recognizes_compacted_bound_tool_references() {
             .unwrap()["total"],
         0
     );
+    let mixed = store
+        .operational_read(
+            "query.history",
+            &json!({"include_tool_calls":true,"view":"summary","limit":100}),
+        )
+        .unwrap();
+    assert!(
+        mixed["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["call"]["id"] == "compacted-call"
+                && item["call"]["metadata_only"] == true)
+    );
+    store
+        .operational_read("query.history", &json!({"view":"summary"}))
+        .unwrap();
     let measured = trace.finish();
     for stage in [
+        "catalog.read",
+        "catalog.build",
         "project.full_snapshot",
         "project.transaction",
         "source.restore_records",

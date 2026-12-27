@@ -68,16 +68,16 @@ fn call_filter(p: &Value, project: Option<&str>, engineering: bool) -> (String, 
     (predicate, values)
 }
 
+fn call_summary(conn: &Connection, id: &str) -> Result<Value> {
+    conn.query_row("SELECT json_object('id',id,'type',type,'name',substr(name,1,128),'revision',revision,'created_at',created_at,'metadata_only',json('true'),'data',json_object('status',json_extract(data,'$.status'),'remote_effect',json_extract(data,'$.remote_effect'),'invocation',json_object('session_id',coalesce(json_extract(data,'$.invocation.session_id'),json_extract(data,'$.request.caller.session_id')),'agent_instance_id',json_extract(data,'$.invocation.agent_instance_id')))) FROM governance_records WHERE id=?1",[id],|r|r.get::<_,String>(0)).map_err(storage).and_then(|s|serde_json::from_str(&s).map_err(storage))
+}
+
 fn call(
     conn: &Connection,
     catalog: &ConfigurationCatalogSnapshot,
     id: &str,
-    summary: bool,
     engineering: bool,
 ) -> Result<Value> {
-    if summary {
-        return conn.query_row("SELECT json_object('id',id,'type',type,'name',substr(name,1,128),'revision',revision,'created_at',created_at,'metadata_only',json('true'),'data',json_object('status',json_extract(data,'$.status'),'remote_effect',json_extract(data,'$.remote_effect'),'invocation',json_object('session_id',coalesce(json_extract(data,'$.invocation.session_id'),json_extract(data,'$.request.caller.session_id')),'agent_instance_id',json_extract(data,'$.invocation.agent_instance_id')))) FROM governance_records WHERE id=?1",[id],|r|r.get::<_,String>(0)).map_err(storage).and_then(|s|serde_json::from_str(&s).map_err(storage));
-    }
     let raw = resource_commits::read_on(conn, &[concurrency::ResourceKey::new("governance", id)])?
         .remove(0);
     let mut record = ConfigurationRecord::from_storage(
@@ -87,7 +87,7 @@ fn call(
     if record.r#type == "agent_context_call"
         && devdesk_core::is_agent_message_tool(&record.data["invocation"]["tool"]["definition"])
     {
-        return call(conn, catalog, id, true, engineering);
+        return call_summary(conn, id);
     }
     if record.r#type == "platform_call" {
         let request = &record.data["request"];
@@ -233,13 +233,14 @@ fn project_workflow_summary(
 
 pub(super) fn read(
     pool: &ConnectionPool,
-    catalog: &ConfigurationCatalogSnapshot,
+    cache: &configuration_cache::CatalogCache,
     project: Option<&str>,
     method: &str,
     p: &Value,
 ) -> Result<Value> {
     let _span = performance::Span::new("read_model.operational_page");
     if method == "query.runtimes" {
+        let catalog = cache.read(|| pool.read(), project.is_some())?;
         return Ok(
             json!({"harnesses":catalog.state.harnesses,"sandboxes":catalog.state.sandboxes}),
         );
@@ -257,12 +258,7 @@ pub(super) fn read(
     if method == "query.project_workflow_summary" {
         let conn = pool.read()?;
         let tx = crate::connection_pool::read_transaction(&conn).map_err(storage)?;
-        if configuration_cache::revision(&tx)? != catalog.revision {
-            return Err(err(
-                "catalog_refresh_required",
-                "项目流程摘要需要更新源目录",
-            ));
-        }
+        let catalog = &*cache.read_in_snapshot(&tx, project.is_some())?;
         let result = if p["view"] == "operations" {
             operations::page(&tx, catalog, project, p)?
         } else {
@@ -379,6 +375,7 @@ pub(super) fn read(
             .collect::<rusqlite::Result<Vec<_>>>()
             .map_err(storage)?;
         let mut rows = vec![];
+        let mut catalog = None;
         for (kind, event_id, call_id, time) in selected {
             if kind == "event" {
                 let mut event = tx
@@ -413,7 +410,16 @@ pub(super) fn read(
                     event
                 });
             } else {
-                let value = call(&tx, catalog, &call_id, p["view"] == "summary", engineering)?;
+                let value = if p["view"] == "summary" {
+                    call_summary(&tx, &call_id)?
+                } else {
+                    // Only selected call bodies need source restoration and redaction.
+                    let view = match &catalog {
+                        Some(view) => view,
+                        None => catalog.insert(cache.read_in_snapshot(&tx, project.is_some())?),
+                    };
+                    call(&tx, view, &call_id, engineering)?
+                };
                 rows.push(if combined {
                     json!({"type":"tool_call","time":time,"call":value})
                 } else {
