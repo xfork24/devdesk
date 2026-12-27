@@ -1,6 +1,6 @@
 # RSI 项目调度设置与工作流长等待联合改进计划
 
-**2026-12-26 · 隔离实施中。** [执行记录](EXECUTION.md) · [调查报告](INVESTIGATION.md) · [先前 11 个 Feature 与暂停记录](../project-improvement-follow-up/EXECUTION.md) · [项目配置原则](../project-configuration-defaults/PLAN.md)
+**2026-12-27 · 调度修复已合入 main，三类 RSI 隔离实测通过。** [验收报告与未覆盖项](ACCEPTANCE-2026-12-27.md) · [执行记录](EXECUTION.md) · [调查报告](INVESTIGATION.md) · [先前 11 个 Feature 与暂停记录](../project-improvement-follow-up/EXECUTION.md) · [项目配置原则](../project-configuration-defaults/PLAN.md)
 
 ## 一、交付范围与顺序
 

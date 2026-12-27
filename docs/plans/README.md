@@ -8,7 +8,7 @@
 |---|---|---|
 | [配置目录、工作流派发与前台读写延迟](catalog-and-workflow-latency/PLAN.md) | [连接压测与分项诊断](../benchmarks/sqlite-connections-2026-12-26/README.md) | 2026-12-27 [独立分支功能验收](catalog-and-workflow-latency/EXECUTION.md)。P0–P5 目录读取、驱动接续与连接回收已实施，压测待通知 |
 | [DevDesk 领域服务运行时](domain-service-runtime/PLAN.md) | [检查点与业务事务契约](domain-service-runtime/TRANSACTIONS.md) · [故障验收与上线](domain-service-runtime/ACCEPTANCE.md) | 2026-12-26 方向已确认，方案待评审，未实施。开发和生产共享内核，生产按领域调用分配，支持跨机恢复、业务补偿、能力绑定、滚动发布和 RSI 回流 |
-| [RSI 项目调度与工作流长等待](workflow-scheduling-wait/PLAN.md) | [现场调查与同快照对照](workflow-scheduling-wait/INVESTIGATION.md) | 2026-12-26 [隔离实施中](workflow-scheduling-wait/EXECUTION.md)。修复观察器反复跳过和等待查询全表扫描，让 RSI 研发遵循项目设置，默认 Agent 全自动调度 |
+| [RSI 项目调度与工作流长等待](workflow-scheduling-wait/PLAN.md) | [现场调查与同快照对照](workflow-scheduling-wait/INVESTIGATION.md) | 2026-12-27 [调度与等待修复](workflow-scheduling-wait/EXECUTION.md)已合入 main。[三类 RSI 隔离实测通过](workflow-scheduling-wait/ACCEPTANCE-2026-12-27.md)，覆盖 Agent 自动调度、同一请求跨 Host 重启反馈、流程采用和技能热升级。未复验历史 11 项及并发上界 |
 | [DevDesk 自主改进 · 两个内置包](project-improvement-follow-up/PLAN.md) | [静默第五轮](domain-onboarding-autonomy/REPORT-SILENT-5.md) · [三条验收主线](project-improvement-follow-up/PLAN.md#五验收只抓三条主线) | 2026-12-26 [隔离 Feature 研发已暂停](project-improvement-follow-up/EXECUTION.md)。由 RSI 处理五条发现和途中阻塞，覆盖归档经验、内部源码修复、受控上线、复验与复发观察 |
 | [DevDesk 内置助手](host-assistant/PLAN.md) | §7 通用验收，[试点记录](host-assistant/EXECUTION.md)和[正式交付记录](host-assistant/DELIVERY.md) | 2026-12-25 已在主数据集启动正式研发，逐项跟踪发布门禁。复用 Agent 配置与执行机制，自动发现和调用 L1/L2，支持自选 Harness 与 Model、DevDesk 仓库研发、热部署和受控重启 |
 | [RSI 闭环改进](rsi-closed-loop/PLAN.md) | [R0、R1](rsi-closed-loop/R0-R1.md) · [R2](rsi-closed-loop/R2.md) · [R3–R6](rsi-closed-loop/R3-R6.md) | 2026-12-25 R0–R6 已实施，关闭条件没有全部达到，R7 未做。默认观察真实运行，按平台、流程、智能体归类，分三条通道修复并写回源头 |
