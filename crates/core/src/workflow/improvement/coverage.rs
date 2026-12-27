@@ -53,7 +53,12 @@ impl Engine {
                 Err(error) => Some(error.message),
                 Ok(()) => None,
             };
-            rows.push(json!({"policy_id":policy.policy_id,"revision":row.revision,
+            let sampling = if policy.collecting() {
+                self.sampling_progress(&row)?
+            } else {
+                Value::Null
+            };
+            rows.push(json!({"policy_id":policy.policy_id,"revision":row.revision,"sampling":sampling,
                 "asset":policy.asset(),"root":policy.baseline_ref,"enabled":policy.enabled,
                 "automatic_source":policy.matching.auto_route,
                 "step":policy.failure_step,"requires_decision":policy.requires_human_decision(),

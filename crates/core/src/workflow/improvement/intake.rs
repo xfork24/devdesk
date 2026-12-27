@@ -33,6 +33,7 @@ mod release;
 mod repair;
 mod replay;
 mod routing;
+mod sampling;
 mod sharing;
 mod signals;
 #[path = "skill.rs"]
@@ -299,10 +300,12 @@ impl ImprovementPolicy {
                 )?;
             }
             require(
-                self.verification_cases
-                    .first()
-                    .and_then(|case| case.baseline_passes)
-                    == Some(false)
+                (self.collecting()
+                    || self
+                        .verification_cases
+                        .first()
+                        .and_then(|case| case.baseline_passes)
+                        == Some(false))
                     && self
                         .verification_cases
                         .iter()
@@ -347,7 +350,12 @@ impl ImprovementPolicy {
             }
         }
         if let Some(rule) = &self.evaluation {
-            rule.validate(&self.verification_cases)?;
+            if self.collecting() {
+                rule.validate_limits()?;
+                self.validate_sampling(catalog)?;
+            } else {
+                rule.validate(&self.verification_cases)?;
+            }
             self.validate_reviewer(catalog, scope, rule)?;
             let hidden: Vec<_> = self
                 .verification_cases
@@ -693,6 +701,16 @@ impl Engine {
                     .or_insert_with(|| prefs["data"][flag].clone());
             }
         }
+        let sample = payload["verification_cases"] == "@business";
+        if sample {
+            require(
+                payload["skill"]["evaluation_workflow_ref"] == "@package"
+                    && payload["enabled"] == true
+                    && suggestion.is_none(),
+                "业务取样须明确授权包内独立验证流程",
+            )?;
+            payload["verification_cases"] = json!([]);
+        }
         let mut policy: ImprovementPolicy = serde_json::from_value(payload)
             .map_err(|error| err("invalid_params", error.to_string()))?;
         matching::valid_id(&policy.policy_id)?;
@@ -711,6 +729,13 @@ impl Engine {
             "command_context": format!("command-context:{}",configuration_hash(&command.command_id)),
             "request_digest":command_fingerprint("workflow.improvement.configure",command),
         }));
+        if sample {
+            let target = policy.skill.as_ref().expect("package target");
+            policy.failure_step = target.failure_evidence_step.clone();
+            policy.failure_code = sampling::FAILURE.into();
+            policy.delegation.as_mut().expect("local delegation")["business_sampling"] =
+                json!(true);
+        }
         let mut suggestion_reads = preference_reads;
         if let Some(link) = suggestion {
             require(
@@ -1077,6 +1102,7 @@ impl Engine {
             .store
             .project_id()
             .ok_or_else(|| err("project_required", "需要项目"))?;
+        require(!policy.1.collecting(), "业务取样尚未达到配对评价门槛")?;
         let id = format!("{REQUEST}:{identity}");
         let mut data = json!({"rounds":[], "policy":policy.1, "origin":origin,
             "source_id":source_id,"cause_id":cause_id,"asset_key":policy.1.asset_key(),

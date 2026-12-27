@@ -2778,6 +2778,16 @@ fn v06_default_standard_keeps_agent_scheduling_and_updates_task_skill_in_both_ro
             .contains("外部交付")
     );
     settings["skill"]["evaluation_workflow_ref"] = json!("@package");
+    let mut sampled = settings.clone();
+    sampled["policy_id"] = json!("business-sampling");
+    sampled["verification_cases"] = json!("@business");
+    sampled.as_object_mut().unwrap().remove("failure_code");
+    sampled.as_object_mut().unwrap().remove("failure_step");
+    let automatic = configure(sampled).unwrap();
+    assert_eq!(automatic["policy"]["failure_step"], "red");
+    assert_eq!(automatic["policy"]["require_human_decision"], true);
+    assert_eq!(automatic["policy"]["verification_cases"], json!([]));
+    assert_eq!(automatic["policy"]["delegation"]["business_sampling"], true);
     let mut personal = settings.clone();
     personal["policy_id"] = json!("test-method-personal");
     personal["proposer_ref"] = tester.clone();

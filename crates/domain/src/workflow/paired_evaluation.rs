@@ -67,11 +67,7 @@ pub struct EvaluationReport {
 }
 
 impl EvaluationPlan {
-    pub fn validate(&self, cases: &[ImprovementVerificationCase]) -> Result<()> {
-        use EvaluationClass::*;
-        let mut tasks = BTreeSet::new();
-        let mut keys = BTreeSet::new();
-        let count = |kind| cases.iter().filter(|v| v.class == Some(kind)).count();
+    pub fn validate_limits(&self) -> Result<()> {
         require(
             (3..=12).contains(&self.repetitions)
                 && self.max_elapsed_ms > 0
@@ -79,8 +75,19 @@ impl EvaluationPlan {
                 && !self.review_workflow_ref.is_empty()
                 && self.cost_limit.as_ref().is_none_or(|v| {
                     v.currency.len() == 3 && v.currency.bytes().all(|b| b.is_ascii_uppercase())
-                })
-                && (5..=16).contains(&cases.len())
+                }),
+            "须登记独立评审、有效的计量预算和每侧 3 至 12 次重复",
+        )
+    }
+
+    pub fn validate(&self, cases: &[ImprovementVerificationCase]) -> Result<()> {
+        use EvaluationClass::*;
+        let mut tasks = BTreeSet::new();
+        let mut keys = BTreeSet::new();
+        let count = |kind| cases.iter().filter(|v| v.class == Some(kind)).count();
+        self.validate_limits()?;
+        require(
+            (5..=16).contains(&cases.len())
                 && count(Original) == 1
                 && count(Holdout) >= 2
                 && count(Retained) >= 2

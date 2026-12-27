@@ -48,8 +48,10 @@ export function ImprovementCoverage({
                           {r.root} {r.step && " / " + r.step}
                         </p>
                         <p>
-                          {r.reason || "策略校验通过"} · {r.case_count}{" "}
-                          个验证输入
+                          {r.reason || "策略校验通过"} ·{" "}
+                          {r.sampling
+                            ? `自动取样，${r.sampling.original ? "已保留首败" : "等待原例"}，${r.sampling.passed} 个通过任务`
+                            : `${r.case_count} 个验证输入`}
                           {r.requires_decision ? " · 采用前须审批" : ""}
                         </p>
                         {r.evaluation_flow && (

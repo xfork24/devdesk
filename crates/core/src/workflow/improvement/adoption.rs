@@ -657,7 +657,8 @@ impl Engine {
                 && config.enabled
                 && !config.matching.expired(now())
                 && config.requires_human_decision()
-                && row.data["policy"] == grant.data
+                && ImprovementPolicy::deserialize(&row.data["policy"])
+                    .is_ok_and(|bound| bound.matches_authorization(&grant.data, &row.data))
                 && preview["candidate_digest"] == row.data["candidate_digest"]
                 && preview["policy_revision"] == policy.revision
                 && preview["request_id"] == id,

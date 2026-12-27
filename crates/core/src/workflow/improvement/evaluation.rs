@@ -513,7 +513,9 @@ impl Iteration<'_> {
         require(
             active.scope == self.request.scope
                 && active.r#type == POLICY
-                && active.data == self.request.data["policy"]
+                && self
+                    .policy
+                    .matches_authorization(&active.data, &self.request.data)
                 && active.data["enabled"] == true,
             "采用策略与原项目当前授权不一致",
         )?;

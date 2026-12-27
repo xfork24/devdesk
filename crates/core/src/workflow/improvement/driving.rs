@@ -1829,6 +1829,10 @@ impl Iteration<'_> {
             if let Some(method) = policy.skill.as_mut().and_then(|s| s.personal.as_mut()) {
                 method.import_digest = None;
             }
+            if policy_record.data["delegation"]["business_sampling"] == true {
+                // The sealed examples belong only to the original request.
+                policy.verification_cases.clear();
+            }
             policy.selection_ref = Some(selection_id);
             update_record(&mut policy_record, json!(policy));
             changes.push(ResourceChange {

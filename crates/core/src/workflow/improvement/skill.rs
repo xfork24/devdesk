@@ -298,9 +298,23 @@ impl SkillTarget {
         engine: &Engine,
         root: &WorkflowHeaderFacts,
     ) -> Result<Option<(Value, ReadSet, ReceiptAssessment)>> {
+        self.observed_call(engine, root, None)
+    }
+
+    pub(super) fn observed_call(
+        &self,
+        engine: &Engine,
+        root: &WorkflowHeaderFacts,
+        recovering: Option<&str>,
+    ) -> Result<Option<(Value, ReadSet, ReceiptAssessment)>> {
         let Some(step) = root.instance.steps.iter().find(|step| {
             step.step == self.failure_evidence_step
-                && step.status == StepExecutionStatus::Completed
+                && match recovering {
+                    Some(id) => {
+                        step.id == id && step.status == StepExecutionStatus::AwaitingAcceptance
+                    }
+                    None => step.status == StepExecutionStatus::Completed,
+                }
                 && step.outputs.contains_key(&self.failure_evidence_port)
         }) else {
             return Ok(None);
@@ -352,7 +366,8 @@ impl SkillTarget {
                 && call.data["receipt"] == value,
             "评价证据与冻结的实际调用不一致",
         )?;
-        let (decision, reads) = if root.record.refs.contains_key("improvement_evaluation") {
+        let trial = root.record.refs.contains_key("improvement_evaluation");
+        let (decision, reads) = if trial || call.data["effect_id"].is_string() {
             let row = one(
                 engine.store.as_ref(),
                 "governance",
@@ -383,7 +398,11 @@ impl SkillTarget {
                     ..
                 } => {
                     require(actual == handler, "独立评价工具与原操作不符")?;
-                    verifier.assess_planned(&frozen.arguments, &value, &plan)?
+                    if trial {
+                        verifier.assess_planned(&frozen.arguments, &value, &plan)?
+                    } else {
+                        verifier.assess_business(&frozen.arguments, &value, &plan)?
+                    }
                 }
                 _ => verifier.assess(&frozen.arguments, &value)?,
             };

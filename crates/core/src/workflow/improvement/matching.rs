@@ -170,6 +170,11 @@ impl ImprovementPolicy {
     }
     fn applies(&self, trigger: &Trigger, at: u64) -> bool {
         let rule = &self.matching;
+        if self.collecting()
+            && !matches!(trigger, Trigger::WorkflowFailure {code,..} if code==sampling::FAILURE)
+        {
+            return false;
+        }
         if !self.enabled || rule.expired(at) {
             return false;
         }

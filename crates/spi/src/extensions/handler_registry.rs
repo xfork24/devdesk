@@ -58,6 +58,23 @@ pub trait ReceiptVerifier: Send + Sync + std::fmt::Debug {
         self.assess(arguments, receipt)
     }
 
+    /// The independently observable success predicate, when this verifier
+    /// supports sealed sampling from business calls for the frozen step.
+    fn sample_predicate(&self) -> Option<(&'static str, Value)> {
+        None
+    }
+
+    /// Independent interpretation of an ordinary business execution. This
+    /// must not change the operational recovery or grant trial authority.
+    fn assess_business(
+        &self,
+        arguments: &Value,
+        receipt: &Value,
+        _plan: &Value,
+    ) -> Result<ReceiptAssessment> {
+        self.assess(arguments, receipt)
+    }
+
     fn execution_failure(
         &self,
         _call: &str,

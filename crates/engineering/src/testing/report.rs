@@ -75,7 +75,7 @@ pub fn parse_test_report(log: &str, exit_code: i64, timed_out: bool) -> (Value, 
 }
 
 impl Report {
-    // A Red assertion proves reproduction only in a frozen, isolated trial.
+    // Interpret Red only after matching a frozen business or isolated trial plan.
     // Never infer Red from a failing exit status or from the model's report.
     fn measure(&self, arguments: &Value, r: &Value, red_trial: bool) -> Result<ReceiptAssessment> {
         let candidate = r["candidate"].as_str().unwrap_or_default();
@@ -215,6 +215,42 @@ impl ReceiptVerifier for Report {
             assessment.observation["expected_failure"] = receipt["expected_failure"].clone();
         }
         Ok(assessment)
+    }
+
+    fn sample_predicate(&self) -> Option<(&'static str, Value)> {
+        Some(("/expected_failure", json!(true)))
+    }
+
+    fn assess_business(
+        &self,
+        arguments: &Value,
+        receipt: &Value,
+        plan: &Value,
+    ) -> Result<ReceiptAssessment> {
+        if arguments["expect_assertion_failure"] != true {
+            return self.assess(arguments, receipt);
+        }
+        let action = &plan["Test"];
+        let workspace = &arguments["workspace"];
+        let owner = &workspace["owner_id"];
+        require(
+            action["expect_assertion_failure"] == true
+                && action["origin"] == "external"
+                && action["test_base"].is_null()
+                && workspace["trial_id"].is_null()
+                && owner.as_str().is_some_and(|s| !s.is_empty())
+                && action["code"]["source"]["owner"] == *owner
+                && workspace["changes"]["revision"] == receipt["candidate"]
+                && ["candidate", "operation_id", "environment", "recipe"]
+                    .iter()
+                    .all(|k| !action[*k].is_null() && action[*k] == receipt[*k])
+                && action["recipe"]["image"] == receipt["image_digest"],
+            "业务检查与原任务、冻结执行或独立测试报告不一致",
+        )?;
+        let mut result = self.measure(arguments, receipt, true)?;
+        result.observation["expected_failure"] = receipt["expected_failure"].clone();
+        result.observation["owner_id"] = owner.clone();
+        Ok(result)
     }
 
     fn execution_failure(
@@ -436,6 +472,55 @@ mod tests {
         red_plan["Test"]["expect_assertion_failure"] = json!(true);
         result["status"] = json!("failed");
         result["failure_type"] = json!("unexpected_pass");
+        let mut business = red.clone();
+        business["workspace"]
+            .as_object_mut()
+            .unwrap()
+            .remove("trial_id");
+        let mut business_plan = red_plan.clone();
+        business_plan["Test"]
+            .as_object_mut()
+            .unwrap()
+            .remove("test_base");
+        business_plan["Test"]["code"] = json!({"source":{"owner":owner}});
+        assert_eq!(
+            REPORT
+                .assess_business(&business, &result, &business_plan)
+                .unwrap()
+                .outcome,
+            EvaluationOutcome::Failed
+        );
+        assert_eq!(
+            REPORT.recovery(&business, &result),
+            Some(RecoveryAdvice::MissingCoverage)
+        );
+        assert!(
+            REPORT
+                .assess_business(&red, &result, &business_plan)
+                .is_err()
+        );
+        assert!(
+            REPORT
+                .assess_business(&business, &result, &red_plan)
+                .is_err()
+        );
+        for field in [
+            "operation_id",
+            "environment",
+            "candidate",
+            "recipe",
+            "code",
+            "expect_assertion_failure",
+        ] {
+            let mut changed = business_plan.clone();
+            changed["Test"][field] = Value::Null;
+            assert!(
+                REPORT
+                    .assess_business(&business, &result, &changed)
+                    .is_err(),
+                "{field}"
+            );
+        }
         assert_eq!(
             REPORT
                 .assess_planned(&red, &result, &red_plan)
@@ -464,6 +549,20 @@ mod tests {
             EvaluationOutcome::Passed
         );
         assert!(REPORT.assess(&red, &result).is_err());
+        assert_eq!(
+            REPORT
+                .assess_business(&business, &result, &business_plan)
+                .unwrap()
+                .outcome,
+            EvaluationOutcome::Passed
+        );
+        let mut forged = result.clone();
+        forged["counts"]["passed"] = json!(2);
+        assert!(
+            REPORT
+                .assess_business(&business, &forged, &business_plan)
+                .is_err()
+        );
         result["exit_code"] = json!(0);
         assert_ne!(
             REPORT

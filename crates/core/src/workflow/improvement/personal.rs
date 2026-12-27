@@ -707,6 +707,12 @@ impl Engine {
         }
         let project = &task.project_id;
         let (reads, policies) = self.policies(project)?;
+        if policies
+            .iter()
+            .any(|(_, p)| p.enabled && p.collecting() && p.baseline_ref == task.workflow_ref)
+        {
+            self.observe_method_sample(root, None, commit)?;
+        }
         if !policies.iter().any(|(_, p)| {
             p.enabled
                 && p.baseline_ref == task.workflow_ref

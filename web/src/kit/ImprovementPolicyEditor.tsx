@@ -91,6 +91,9 @@ export function ImprovementPolicyEditor({
   const dailyAgent =
     saved?.skill?.agent_ref || saved?.delegation?.manager?.agent_ref;
   const [personal, setPersonal] = useState(Boolean(saved?.skill?.personal));
+  const [sampling, setSampling] = useState(
+    Boolean(saved?.delegation?.business_sampling),
+  );
   const [pairedChoice, setPaired] = useState(Boolean(rule));
   const [kernelWorkflow, setKernelWorkflow] = useState(false);
   const [target, setTarget] = useState(
@@ -101,7 +104,7 @@ export function ImprovementPolicyEditor({
   );
   const byFindings = target === "platform" && fromFindings;
   const requiresPairs =
-    (personal && target === "skill") ||
+    ((personal || sampling) && target === "skill") ||
     (target === "workflow" && kernelWorkflow);
   const [release, setRelease] = useState(false);
   const releasing = target === "platform" && release;
@@ -165,6 +168,14 @@ export function ImprovementPolicyEditor({
     const payload: Row = { ...policy };
     if (current.policy_id && current.policy_id !== "default")
       payload.policy_id = current.policy_id;
+    if (
+      payload.enabled &&
+      payload.delegation?.business_sampling &&
+      payload.skill
+    ) {
+      payload.verification_cases = "@business";
+      payload.skill = { ...payload.skill, evaluation_workflow_ref: "@package" };
+    }
     delete payload.delegation;
     if (payload.platform) {
       const { package_digest: _digest, ...targetConfig } = payload.platform;
@@ -267,7 +278,7 @@ export function ImprovementPolicyEditor({
                   enabled: saved?.enabled ?? false,
                   required_skill_refs: form.getAll("skills"),
                   max_attempts: Number(source("attempts")),
-                  verification_cases: JSON.parse(source("cases")),
+                  verification_cases: JSON.parse(source("cases") || "[]"),
                 };
                 if (!Array.isArray(payload.verification_cases))
                   throw new Error();
@@ -309,6 +320,14 @@ export function ImprovementPolicyEditor({
                     : "@new";
                   delete payload.skill.agent_ref;
                 } else if (payload.skill) delete payload.skill.personal;
+                if (sampling && target === "skill") {
+                  payload.enabled = true;
+                  payload.verification_cases = "@business";
+                  payload.skill.evaluation_workflow_ref = "@package";
+                  payload.require_human_decision = true;
+                  payload.failure_step = payload.skill.failure_evidence_step;
+                  delete payload.failure_code;
+                } else delete payload.delegation;
                 delete payload.evaluation;
                 if (
                   target === "platform" &&
@@ -474,6 +493,7 @@ export function ImprovementPolicyEditor({
                             2,
                           ),
                         );
+                        setSampling(Boolean(step.package_trial));
                         setLookup(role.agent_ref);
                         setSelectedDigest("");
                         control.value = "";
@@ -643,7 +663,11 @@ export function ImprovementPolicyEditor({
               .map(([name, label]) => (
                 <label key={name}>
                   {label}
-                  {catalogOf[name as Field] ? (
+                  {sampling &&
+                  target === "skill" &&
+                  ["failure_code", "failure_step"].includes(name) ? (
+                    <span>由独立验证步骤确定</span>
+                  ) : catalogOf[name as Field] ? (
                     <CatalogSelect
                       name={name}
                       label={label}
@@ -736,19 +760,31 @@ export function ImprovementPolicyEditor({
                 自动匹配唯一的包内验证流程。开启配对评价后，采用结果由下一项正常工作签收。
               </p>
             )}
-            <label>
-              验收用例（JSON）
-              <textarea
-                name="cases"
-                rows={4}
-                required
-                defaultValue={JSON.stringify(
-                  saved?.verification_cases ?? [],
-                  null,
-                  2,
-                )}
-              />
-            </label>
+            {target === "skill" && paired && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={sampling}
+                  onChange={(e) => setSampling(e.currentTarget.checked)}
+                />
+                从本项目的正常任务自动取样并启用。需要包内独立验证、一个首败和四个不同的通过任务，采用前须审批。
+              </label>
+            )}
+            {!(sampling && target === "skill") && (
+              <label>
+                验收用例（JSON）
+                <textarea
+                  name="cases"
+                  rows={4}
+                  required
+                  defaultValue={JSON.stringify(
+                    saved?.verification_cases ?? [],
+                    null,
+                    2,
+                  )}
+                />
+              </label>
+            )}
             {target === "platform" && (
               <label>
                 <input
@@ -928,7 +964,9 @@ export function ImprovementPolicyEditor({
             <p>
               独立评审由 {pending.payload.evaluation.reviewer_ref}{" "}
               负责。预计执行{" "}
-              {pending.payload.verification_cases.length *
+              {(pending.payload.verification_cases === "@business"
+                ? 5
+                : pending.payload.verification_cases.length) *
                 pending.payload.evaluation.repetitions *
                 2}{" "}
               次，含基线和候选。
