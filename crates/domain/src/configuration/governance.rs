@@ -178,7 +178,11 @@ impl ConfigurationRecord {
         let mut refs = serde_json::Map::new();
         // Runtime links belong in the same column but are not source-definition fields.
         let keys = match self.r#type.as_str() {
-            "workflow_instance" => &["improvement_evaluation", "improvement_request"][..],
+            "workflow_instance" => &[
+                "improvement_evaluation",
+                "improvement_request",
+                "sampled_delivery",
+            ][..],
             kind => reference_fields(kind),
         };
         for key in keys {

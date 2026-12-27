@@ -487,6 +487,15 @@ mod tests {
             "sampled_delivery".into(),
             json!({"workflow":"workflow:2","revision":"plan-2"}),
         );
+        // Emulate the column store. A wire field outside refs is lost on
+        // INSERT even though direct in-memory serialization still sees it.
+        let stored = run.to_storage();
+        assert_eq!(
+            stored["refs"]["sampled_delivery"],
+            run.refs["sampled_delivery"]
+        );
+        assert!(stored.get("sampled_delivery").is_none());
+        let run = ConfigurationRecord::from_storage(stored).unwrap();
         assert!(confirmed_work(&mut finding, &run, 14, None));
         assert!(!confirmed_work(&mut finding, &run, 15, None));
     }

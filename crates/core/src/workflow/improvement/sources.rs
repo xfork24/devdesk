@@ -164,15 +164,20 @@ impl Admission {
             )
         } else {
             let step = text(&origin, "execution_id")?;
+            // A generated delivery plan has a fresh workflow ID for every
+            // owner. Keep it in the evidence, but group the same contracted
+            // handoff under the exact authorized baseline and grant revision.
+            let workflow = group
+                .selected
+                .filter(|(_, p)| p.handoff_sampling())
+                .map_or_else(
+                    || origin["workflow_ref"].clone(),
+                    |(_, p)| json!(p.baseline_ref),
+                );
             (
                 step.clone(),
                 json!([step, failure["source_ref"]]),
-                json!([
-                    origin["workflow_ref"],
-                    origin["step"],
-                    failure["kind"],
-                    failure["code"]
-                ]),
+                json!([workflow, origin["step"], failure["kind"], failure["code"]]),
             )
         };
         // A policy update cannot turn a previously consumed event into fresh authority.
