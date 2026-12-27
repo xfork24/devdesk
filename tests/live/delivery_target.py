@@ -140,6 +140,14 @@ def verify_target(connection, revision, directory, resume):
         policy = directory / 'data/core/github-publication-policy.json'
         require(not policy.is_symlink(), 'Publication policy must be local')
         targets = json.loads(policy.read_text())['targets']
+        # The Host accepts wildcard feature branches only in local_unprotected mode.
+        for target in targets:
+            mode = target.get('policy')
+            require(isinstance(mode, dict) and mode.get('mode') in ('local_unprotected', 'protected'),
+                    'Every publication target needs an explicit Host policy mode')
+            if target.get('branch') == branch + '-features/*':
+                require(mode == {'mode': 'local_unprotected'},
+                        'Feature branch wildcards require a local_unprotected policy')
         require(len(targets) == 2 and len({t['actor_id'] for t in targets}) == 1 and
                 all(t['repository'] == connection['repository'] and type(t['actor_id']) is int and
                     t['actor_id'] > 0 for t in targets) and

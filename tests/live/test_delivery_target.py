@@ -213,6 +213,13 @@ class DeliveryTargetTests(unittest.TestCase):
             path.parent.mkdir(parents=True)
             targets = [dict(repository=repo, actor_id=42, branch=b) for b in (branch, branch + '-features/*')]
             path.write_text(json.dumps(dict(targets=targets)))
+            with self.assertRaisesRegex(ValueError, 'explicit Host policy mode'):
+                verify_target(connection, sha, directory, False)
+            targets = [dict(t, policy={'mode': 'local_unprotected'}) for t in targets]
+            path.write_text(json.dumps(dict(targets=[targets[0], dict(targets[1], policy={'mode': 'protected'})])))
+            with self.assertRaisesRegex(ValueError, 'wildcards'):
+                verify_target(connection, sha, directory, False)
+            path.write_text(json.dumps(dict(targets=targets)))
             verify_target(connection, sha, directory, False)
             (directory / 'context.json').write_text(json.dumps(dict(github_repo=repo, mainline=branch,
                                                                     initial_sha=sha, branch_namespace=branch)))
