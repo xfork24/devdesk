@@ -35,7 +35,8 @@ fn advance(c: &Cluster, client: &outbound_http::Client) -> Outcome<bool> {
     let target = &c.cfg["webhook"];
     let url = text(target, "url")?;
     let secret = text(target, "secret")?;
-    let claim = c.db.write(|t| {
+    let claim = c.db.shared(|t| {
+        t.turn("webhook")?;
         let Some(mut job) = t.ready("webhook")?.into_iter().next() else {
             return Ok(None);
         };
@@ -79,7 +80,8 @@ fn advance(c: &Cluster, client: &outbound_http::Client) -> Outcome<bool> {
         ),
     ];
     let result = client.post(url, &headers, &body);
-    c.db.write(|t| {
+    c.db.shared(|t| {
+        t.turn("webhook")?;
         let original = t.get("webhook", &key)?;
         checked(original["lease"] == job["lease"], "stale")?;
         let attempt = job["attempt"].as_u64().ok_or("invalid_attempt")? as u32;
@@ -104,14 +106,13 @@ pub(super) fn start(c: Arc<Cluster>) -> Outcome<()> {
     checked(text(target, "secret")?.len() >= 32, "invalid_webhook")?;
     let client = outbound_http::Client::strict().map_err(|e| e.code)?;
     std::thread::spawn(move || {
-        while !lease::leaving() {
-            match advance(&c, &client) {
-                Ok(true) => continue,
-                Ok(false) => (),
-                Err(code) => eprintln!("webhook: {code}"),
-            }
-            std::thread::sleep(Duration::from_millis(500))
-        }
+        background::serve(
+            &c,
+            "webhook",
+            &["webhook"],
+            Duration::from_millis(500),
+            || advance(&c, &client),
+        );
     });
     Ok(())
 }

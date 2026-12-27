@@ -1,4 +1,7 @@
-//! Short per-conflict-domain transactions. Handlers and object I/O run outside these locks.
+//! Short transactions in one scope. Handlers and object I/O run outside of them. What each one
+//! locks is written down in `service_cluster/locks.rs`.
+#[path = "service_cluster/bells.rs"]
+mod bells;
 #[path = "service_cluster/connections.rs"]
 mod connections;
 #[path = "service_cluster/coordination.rs"]
@@ -7,17 +10,31 @@ mod coordination;
 mod durability;
 #[path = "service_cluster/ledger.rs"]
 mod ledger;
+#[path = "service_cluster/link.rs"]
+mod link;
+#[path = "service_cluster/locks.rs"]
+mod locks;
 #[path = "service_cluster/versions.rs"]
 mod versions;
+pub use bells::{Rest, SCAN, Watch, stir};
 use connections::Connections;
-use postgres::{Client, NoTls, Transaction};
+use link::Link;
+use locks::{Held, Mode, TOO_NARROW};
+use postgres::{Client, NoTls};
 use serde_json::{Value, json};
-use std::time::Duration;
-pub use versions::migrate;
+use std::{
+    collections::BTreeSet,
+    sync::atomic::{AtomicBool, Ordering::Relaxed},
+    time::Duration,
+};
+pub use versions::{drift, migrate};
 
 pub type Outcome<T> = Result<T, String>;
 /// Without a number from the deployment.
 pub const CONNECTIONS: usize = 8;
+const WRITING: &str =
+    "SET lock_timeout='2s';SET statement_timeout='4s';SET idle_in_transaction_session_timeout='5s'";
+const PROBING: &str = "SET statement_timeout='600ms';SET lock_timeout='150ms'";
 pub struct Store {
     database: String,
     scope: String,
@@ -28,12 +45,20 @@ pub struct Store {
     renewals: Connections,
     probes: Connections,
     guard: Option<durability::Guard>,
+    /// The ledger was seen in layout 1. Only an offline script changes that.
+    single: AtomicBool,
 }
 pub struct Tx<'a> {
-    db: Transaction<'a>,
+    db: Link<'a>,
     scope: &'a str,
     pub now: u64,
+    mode: Mode,
     ledger: Option<ledger::Window>,
+    held: Held,
+    /// Written and numbered by the last statement before the commit.
+    events: Vec<Value>,
+    /// Who has to learn about this transaction once it is committed.
+    told: BTreeSet<String>,
 }
 fn error(e: postgres::Error) -> String {
     if let Some(d) = e.as_db_error() {
@@ -78,13 +103,13 @@ impl Store {
             database,
             scope,
             generation,
-            whole: Connections::new(1),
-            work: Connections::new(CONNECTIONS),
-            renewals: Connections::new(1),
-            probes: Connections::new(2),
+            whole: Connections::new(1, WRITING),
+            work: Connections::new(CONNECTIONS, WRITING),
+            renewals: Connections::new(1, WRITING),
+            probes: Connections::new(2, PROBING),
             guard,
+            single: Default::default(),
         };
-        store.whole.add(c);
         store.write(|_| Ok(()))?;
         Ok(store)
     }
@@ -95,37 +120,65 @@ impl Store {
         self.renewals.resize(renewals);
     }
 
+    /// The process has started. A Runtime never needs the whole scope again, a Control seldom.
+    pub fn started(&self) {
+        self.whole.close_idle();
+    }
+
+    /// Has the whole scope for itself.
     pub fn write<T>(&self, action: impl FnOnce(&mut Tx<'_>) -> Outcome<T>) -> Outcome<T> {
-        self.transact(&self.whole, None, action)
+        self.transact(&self.whole, Mode::Alone, None, action)
     }
-    pub fn renewal<T>(
-        &self,
-        key: &str,
-        action: impl FnOnce(&mut Tx<'_>) -> Outcome<T>,
-    ) -> Outcome<T> {
-        self.transact(
-            &self.renewals,
-            Some(ledger::Selection::heartbeat(key)),
-            action,
-        )
+    /// Runs together with others and locks what it decides about.
+    pub fn shared<T>(&self, action: impl FnOnce(&mut Tx<'_>) -> Outcome<T>) -> Outcome<T> {
+        self.transact(&self.work, Mode::Shared, None, action)
     }
+    /// Like `shared`, for transactions that take one of a limited number of places. Close to the
+    /// limit the action runs a second time.
+    pub fn limited<T>(&self, action: impl Fn(&mut Tx<'_>) -> Outcome<T>) -> Outcome<T> {
+        match self.shared(&action) {
+            Err(code) if code == TOO_NARROW => self.shared(|t| {
+                t.held.strict = true;
+                action(t)
+            }),
+            done => done,
+        }
+    }
+    /// Reads one snapshot and locks nothing. If the action finds something to write after all, it
+    /// runs again with locks.
+    pub fn read<T>(&self, action: impl Fn(&mut Tx<'_>) -> Outcome<T>) -> Outcome<T> {
+        match self.transact(&self.work, Mode::Look, None, &action) {
+            Err(code) if code == TOO_NARROW => self.shared(action),
+            done => done,
+        }
+    }
+    /// Keeps the lease of one request.
+    pub fn renewal<T>(&self, action: impl FnOnce(&mut Tx<'_>) -> Outcome<T>) -> Outcome<T> {
+        self.transact(&self.renewals, Mode::Shared, None, action)
+    }
+    /// A command on the ledger. In layout 2 it locks its request and the keys it names. Without
+    /// such a list, and in layout 1, it has the scope for itself.
     pub fn transaction<T>(
         &self,
         key: &str,
         actor: &Value,
         body: &Value,
-        action: impl FnOnce(&mut Tx<'_>) -> Outcome<T>,
+        action: impl Fn(&mut Tx<'_>) -> Outcome<T>,
     ) -> Outcome<T> {
-        if body["op"] == "renew" {
-            return self.renewal(key, action);
+        if !self.single.load(Relaxed)
+            && let Some(named) = ledger::Selection::command(key, actor, body)
+        {
+            let connections = if body["op"] == "renew" {
+                &self.renewals
+            } else {
+                &self.work
+            };
+            match self.transact(connections, Mode::Shared, Some(named), &action) {
+                Err(code) if code == TOO_NARROW => self.single.store(true, Relaxed),
+                done => return done,
+            }
         }
-        let footprint = ledger::Selection::command(key, actor, body);
-        let connections = if footprint.is_some() {
-            &self.work
-        } else {
-            &self.whole
-        };
-        self.transact(connections, footprint, action)
+        self.write(action)
     }
     /// Separate, bounded admission probes. Long synchronous WAL waits fail
     /// readiness even if the primary itself still responds to SELECT.
@@ -137,10 +190,7 @@ impl Store {
                 "writer_unavailable" => "probe_busy".into(),
                 _ => code,
             })?;
-        let client = probe.client()?;
-        client
-            .batch_execute("SET statement_timeout='600ms';SET lock_timeout='150ms'")
-            .map_err(error)?;
+        let client = probe.session()?.client();
         if let Some(strict) = &self.guard {
             strict.check(client)?;
         }
@@ -164,100 +214,120 @@ impl Store {
         }
         Ok(())
     }
+    /// A backend can remain inside COMMIT while waiting for synchronous replication. Never queue
+    /// unbounded callers behind that connection.
+    fn lend<'a>(&self, connections: &'a Connections) -> Outcome<connections::Lent<'a>> {
+        let patience = self.guard.as_ref().map(|_| Duration::from_millis(750));
+        connections.lend(&self.database, patience)
+    }
     fn transact<T>(
         &self,
         connections: &Connections,
-        mut subset: Option<ledger::Selection>,
+        mode: Mode,
+        named: Option<ledger::Selection>,
         action: impl FnOnce(&mut Tx<'_>) -> Outcome<T>,
     ) -> Outcome<T> {
-        // A backend can remain inside COMMIT while waiting for synchronous
-        // replication. Never queue unbounded callers behind that connection.
-        let patience = self.guard.as_ref().map(|_| Duration::from_millis(750));
-        let mut lent = connections.lend(&self.database, patience)?;
-        let client = lent.client()?;
+        let mut lent = self.lend(connections)?;
+        let session = lent.session()?;
         let out = {
-            let mut db = client.transaction().map_err(error)?;
-            db.batch_execute("SET LOCAL lock_timeout='2s';SET LOCAL statement_timeout='4s';SET LOCAL idle_in_transaction_session_timeout='5s'").map_err(error)?;
-            if let Some(strict) = &self.guard {
-                strict.check(&mut db)?;
-            }
-            let shared = if subset.is_some() {
-                db.query_opt("SELECT 1 FROM runtime_authority a WHERE scope=$1 AND generation=$2 AND enabled
-              AND to_jsonb(a)->>'ledger_format'='2'
-              AND EXISTS (SELECT 1 FROM pg_index WHERE indexrelid=to_regclass('runtime_writer_key') AND indisvalid AND indisunique)
-              FOR KEY SHARE OF a", &[&self.scope,&self.generation]).map_err(error)?.is_some()
-            } else {
-                false
-            };
-            let format = if shared {
-                // KEY SHARE fences generation changes only with the exact
-                // non-partial composite key. Its name alone proves nothing.
-                if !db
-                    .query_one("SELECT runtime_valid_writer()", &[])
-                    .map_err(error)?
-                    .get::<_, bool>(0)
-                {
-                    return Err("invalid_writer_index".into());
-                }
-                if let Some(p) = &mut subset {
-                    p.lock(&mut db, &self.scope)?;
-                }
-                2
-            } else {
-                subset = None;
-                db.query_opt(
-                    "SELECT coalesce((to_jsonb(a)->>'ledger_format')::int,1) FROM runtime_authority a
-                     WHERE scope=$1 AND generation=$2 AND enabled FOR UPDATE",
-                    &[&self.scope, &self.generation],
-                )
-                .map_err(error)?
-                .ok_or("authority_closed")?
-                .get::<_, i32>(0)
-            };
-            if !(1..=2).contains(&format) {
-                return Err("unknown_ledger_format".into());
-            }
-            if let Some(strict) = &self.guard {
-                // Clear the transaction's cached pg_stat snapshot after waiting for locks.
-                db.batch_execute("SELECT pg_stat_clear_snapshot()")
-                    .map_err(error)?;
-                strict.check(&mut db)?;
-            }
-            let now = db
-                .query_one(
-                    "SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint",
-                    &[],
-                )
-                .map_err(error)?
-                .get::<_, i64>(0) as u64;
-            let mut tx = Tx::locked(db, &self.scope, now, format);
-            if let Some(window) = &mut tx.ledger {
-                window.subset = subset;
+            let db = session.begin(mode == Mode::Look).map_err(error)?;
+            let mut tx = self.enter(db, mode)?;
+            if let Some(named) = named {
+                tx.narrow(named)?;
             }
             let out = action(&mut tx)?;
-            tx.db.commit().map_err(|e| {
-                if e.as_db_error().is_none() {
-                    String::from("commit_unknown")
-                } else {
-                    error(e)
-                }
-            })?;
+            let told = std::mem::take(&mut tx.told);
+            let ended = tx.commit();
+            if ended.is_ok() || ended == Err("commit_unknown".into()) {
+                self.ring(told);
+            }
+            ended?;
             out
         };
         if let Some(strict) = &self.guard {
-            strict.confirm(client)?;
+            strict.confirm(session.client())?;
         }
         Ok(out)
     }
-}
-impl<'a> Tx<'a> {
-    fn locked(db: Transaction<'a>, scope: &'a str, now: u64, format: i32) -> Self {
-        Self {
+    /// The gate and the fence of the writer come before every other lock.
+    fn enter<'a>(&'a self, mut db: Link<'a>, mode: Mode) -> Outcome<Tx<'a>> {
+        if let Some(strict) = &self.guard {
+            strict.check(&mut db.db)?;
+        }
+        let (scope, generation) = (&self.scope, &self.generation);
+        let row = if mode == Mode::Look {
+            db.query_opt(
+                "SELECT ledger_format::int,runtime_clock() FROM runtime_authority
+                 WHERE scope=$1 AND generation=$2 AND enabled",
+                &[scope, generation],
+            )
+        } else {
+            db.query_opt(
+                "SELECT format,clock FROM runtime_enter($1,$2,$3)",
+                &[scope, generation, &(mode == Mode::Alone)],
+            )
+        }
+        .map_err(error)?
+        .ok_or("authority_closed")?;
+        let format: i32 = row.get(0);
+        if format == 0 {
+            return Err("invalid_writer_index".into());
+        }
+        if !(1..=2).contains(&format) {
+            return Err("unknown_ledger_format".into());
+        }
+        if mode != Mode::Look
+            && let Some(strict) = &self.guard
+        {
+            // Clear the transaction's cached pg_stat snapshot after waiting for locks.
+            db.batch_execute("SELECT pg_stat_clear_snapshot()")
+                .map_err(error)?;
+            strict.check(&mut db.db)?;
+        }
+        Ok(Tx {
             db,
             scope,
-            now,
+            now: row.get::<_, i64>(1) as u64,
+            mode,
             ledger: (format == 2).then(ledger::Window::default),
+            held: Held::default(),
+            events: vec![],
+            told: BTreeSet::new(),
+        })
+    }
+}
+impl<'a> Tx<'a> {
+    fn narrow(&mut self, mut named: ledger::Selection) -> Outcome<()> {
+        if self.ledger.is_none() {
+            return Err(TOO_NARROW.into());
         }
+        self.take("request", named.request())?;
+        self.lock_ledger(true)?;
+        named.lock(&mut self.db, self.scope)?;
+        if let Some(window) = &mut self.ledger {
+            window.subset = Some(named);
+        }
+        Ok(())
+    }
+    fn publish(&mut self) -> Outcome<()> {
+        if self.events.is_empty() {
+            return Ok(());
+        }
+        let events = Value::Array(std::mem::take(&mut self.events));
+        self.db
+            .query_one("SELECT runtime_publish($1,$2)", &[&self.scope, &events])
+            .map_err(error)
+            .map(drop)
+    }
+    fn commit(mut self) -> Outcome<()> {
+        self.publish()?;
+        self.db.db.commit().map_err(|e| {
+            if e.as_db_error().is_none() {
+                String::from("commit_unknown")
+            } else {
+                error(e)
+            }
+        })
     }
 
     /// Discard a rejected handler step before persisting its failure. A
@@ -269,8 +339,11 @@ impl<'a> Tx<'a> {
         self.db
             .batch_execute("SAVEPOINT runtime_step")
             .map_err(error)?;
+        let (held, events) = (self.held.mark(), self.events.len());
         let result = action(self);
         if result.is_err() {
+            self.held.back(held);
+            self.events.truncate(events);
             if let Some(window) = &mut self.ledger {
                 window.loaded = None;
             }
@@ -284,13 +357,25 @@ impl<'a> Tx<'a> {
         Ok(result)
     }
 
+    /// Reads a record. A shared transaction locks it first, unless it holds it already or the
+    /// record needs no lock of its own.
     pub fn get(&mut self, kind: &str, key: &str) -> Outcome<Value> {
-        if kind == "meta"
-            && key == "transactions"
-            && let Some(w) = &mut self.ledger
-        {
-            return w.load(&mut self.db, self.scope);
+        let open = self.open(kind, key);
+        if kind == "meta" && key == "transactions" && self.ledger.is_some() {
+            if open {
+                self.lock_ledger(false)?;
+            }
+            let window = self.ledger.as_mut().ok_or("missing_ledger_read")?;
+            return window.load(&mut self.db, self.scope);
         }
+        if open {
+            self.take(kind, key)
+        } else {
+            self.peek(kind, key)
+        }
+    }
+    /// Reads a record as it was last committed, without a lock.
+    pub fn peek(&mut self, kind: &str, key: &str) -> Outcome<Value> {
         Ok(self
             .db
             .query_opt(
@@ -301,35 +386,69 @@ impl<'a> Tx<'a> {
             .map_or(Value::Null, |r| r.get(0)))
     }
     pub fn put(&mut self, kind: &str, key: &str, value: &Value, due: Option<u64>) -> Outcome<()> {
+        if self.mode == Mode::Look {
+            return Err(TOO_NARROW.into());
+        }
         if kind == "meta"
             && key == "transactions"
             && let Some(w) = &mut self.ledger
         {
             return w.save(&mut self.db, self.scope, value);
         }
-        self.db
+        let soon = self.now + SCAN.as_millis() as u64;
+        if due.is_some_and(|due| due <= soon) {
+            self.tell(kind);
+        }
+        if kind == "access" {
+            // Whoever lost a right stops reading events.
+            self.tell("event");
+        }
+        let new = self.open(kind, key);
+        let conflict = if new {
+            // Nobody read it, so it has to be a new one.
+            "NOTHING"
+        } else {
+            "UPDATE SET body=excluded.body,due=excluded.due"
+        };
+        let written = self
+            .db
             .execute(
-                "INSERT INTO runtime_record(scope,kind,key,body,due) VALUES ($1,$2,$3,$4,$5)
-        ON CONFLICT(scope,kind,key) DO UPDATE SET body=excluded.body,due=excluded.due",
+                &format!(
+                    "INSERT INTO runtime_record(scope,kind,key,body,due) VALUES ($1,$2,$3,$4,$5)
+                     ON CONFLICT(scope,kind,key) DO {conflict}"
+                ),
                 &[&self.scope, &kind, &key, &value, &due.map(|n| n as i64)],
             )
             .map_err(error)?;
+        if new {
+            debug_assert!(written == 1, "{kind}/{key} is written without its lock");
+            if written == 0 {
+                return Err("transaction_rolled_back".into());
+            }
+            self.created(kind, key);
+        }
         Ok(())
+    }
+    fn tell(&mut self, kind: &str) {
+        self.told.insert(bells::name(self.scope, kind));
     }
     pub fn count(&mut self, kind: &str) -> Outcome<i64> {
         Ok(self.db.query_one("SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind=$2 AND due IS NOT NULL",&[&self.scope,&kind]).map_err(error)?.get(0))
     }
+    /// Like every query of the health report and of a claim, reads only what is still open: an
+    /// index or a counter stands between it and the history.
     pub fn health(&mut self) -> Outcome<Value> {
         self.db.query_one(
             "SELECT jsonb_build_object(
-             'queued',count(*) FILTER (WHERE kind='request' AND body->>'status'='queued'),
-             'running',count(*) FILTER (WHERE kind='request' AND body->>'status'='running'),
-             'expired',count(*) FILTER (WHERE kind='request' AND body->>'status'='running' AND (body->>'until')::bigint <= $2),
-             'blocked',count(*) FILTER (WHERE kind='request' AND body->>'status'='blocked'),
-             'pending_archive',count(*) FILTER (WHERE kind='archive' AND due IS NOT NULL),
-             'oldest_archive_ms',COALESCE($2-min(due) FILTER (WHERE kind='archive' AND due <= $2),0),
-             'gc',count(*) FILTER (WHERE kind='object.gc' AND due IS NOT NULL))
-             FROM runtime_record WHERE scope=$1 AND (due IS NOT NULL OR (kind='request' AND body->>'status'='blocked'))",
+             'queued',count(*) FILTER (WHERE due IS NOT NULL AND body->>'status'='queued'),
+             'running',count(*) FILTER (WHERE due IS NOT NULL AND body->>'status'='running'),
+             'expired',count(*) FILTER (WHERE due IS NOT NULL AND body->>'status'='running' AND (body->>'until')::bigint <= $2),
+             'blocked',count(*) FILTER (WHERE body->>'status'='blocked'),
+             'pending_archive',(SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind='archive' AND due IS NOT NULL),
+             'oldest_archive_ms',(SELECT coalesce($2-min(due),0) FROM runtime_record WHERE scope=$1 AND kind='archive' AND due <= $2),
+             'gc',(SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind='object.gc' AND due IS NOT NULL))
+             FROM runtime_record WHERE scope=$1 AND kind='request'
+             AND body->>'status' NOT IN ('cancelled','completed','failed')",
             &[&self.scope, &(self.now as i64)]
         ).map_err(error).map(|r| r.get(0))
     }
@@ -344,14 +463,15 @@ impl<'a> Tx<'a> {
             .map(|r| r.get(0))
     }
     /// Repair the index only; never synthesize a wake for a suspended request.
-    /// Only a trusted runtime checkpoint contains scheduled_for.
+    /// Only a trusted runtime checkpoint contains scheduled_for. Has its own transaction,
+    /// because the row locks it takes have no place in the order of the others.
     pub fn repair_ready(&mut self) -> Outcome<()> {
         self.db
             .execute(
                 "WITH missing AS (
           SELECT key, (body->>'scheduled_for')::bigint expected FROM runtime_record
           WHERE scope=$1 AND kind='request' AND due IS NULL AND body->>'scheduled_for' IS NOT NULL
-          AND body->>'status' IN ('running','queued') ORDER BY key LIMIT 32)
+          AND body->>'status' IN ('running','queued') ORDER BY key LIMIT 32 FOR UPDATE SKIP LOCKED)
           UPDATE runtime_record r SET due=m.expected FROM missing m
           WHERE r.scope=$1 AND r.kind='request' AND r.key=m.key AND r.due IS NULL",
                 &[&self.scope],
@@ -359,66 +479,72 @@ impl<'a> Tx<'a> {
             .map_err(error)?;
         Ok(())
     }
+    /// Whether one more request may run. The place is kept until the commit.
     pub fn has_slot(&mut self, maximum: i64) -> Outcome<bool> {
-        self.db
-            .query_one(
-                "SELECT count(*) < $3 FROM runtime_record WHERE scope=$1 AND kind='request'
-            AND body->>'status'='running' AND (body->>'until')::bigint>$2",
-                &[&self.scope, &(self.now as i64), &maximum],
-            )
-            .map_err(error)
-            .map(|r| r.get(0))
+        self.room("claim", maximum, |t| {
+            t.db.query_one("SELECT runtime_busy($1)", &[&t.scope])
+                .map_err(error)
+                .map(|r| r.get(0))
+        })
     }
-    // Filter before LIMIT so incompatible pools cannot starve each other.
-    pub fn claimable(&mut self, releases: Option<&[String]>) -> Outcome<Option<Value>> {
-        Ok(self
+    /// Whether one more request may be accepted.
+    pub fn has_queue(&mut self, maximum: i64) -> Outcome<bool> {
+        self.room("accept", maximum, Self::active_requests)
+    }
+    /// The first request that is due and that nobody else decides about right now. Filters by
+    /// release, so that incompatible pools cannot starve each other. `grace` leaves a request to
+    /// its last node for a while. Also says whether a wake has to be repaired.
+    pub fn claimable(
+        &mut self,
+        releases: Option<&[String]>,
+        node: &str,
+        host: &str,
+        grace: i64,
+    ) -> Outcome<(Option<Value>, bool)> {
+        let row = self
             .db
-            .query_opt(
-                "SELECT body FROM runtime_record WHERE scope=$1 AND kind='request'
-             AND due <= $2 AND (body->>'status'='queued'
-                   OR (body->>'status'='running' AND (body->>'until')::bigint<=$2))
-             AND ($3::text[] IS NULL OR body->>'release_id' = ANY($3))
-             ORDER BY due,key LIMIT 1",
-                &[&self.scope, &(self.now as i64), &releases],
+            .query_one(
+                "SELECT body,clock,missing FROM runtime_claimable($1,$2,$3,$4,$5)",
+                &[&self.scope, &releases, &node, &host, &grace],
             )
-            .map_err(error)?
-            .map(|row| row.get(0)))
+            .map_err(error)?;
+        self.now = row.get::<_, i64>(1) as u64;
+        let found: Option<Value> = row.get(0);
+        if let Some(id) = found.as_ref().and_then(|r| r["id"].as_str()) {
+            self.hold("request", id);
+        }
+        Ok((found, row.get(2)))
     }
     pub fn ready(&mut self, kind: &str) -> Outcome<Vec<Value>> {
         Ok(self.db.query("SELECT body FROM runtime_record WHERE scope=$1 AND kind=$2 AND due <= $3 ORDER BY due,key LIMIT 32",&[&self.scope,&kind,&(self.now as i64)]).map_err(error)?.into_iter().map(|r|r.get(0)).collect())
     }
     /// The oldest job that does not need one of the `busy` lanes, so that a slow target only
-    /// holds up its own.
+    /// holds up its own. Its key is a request, which this transaction holds from now on.
     pub fn ready_outside(&mut self, kind: &str, busy: &[String]) -> Outcome<Option<Value>> {
-        let found = self
+        let row = self
             .db
             .query_opt(
-                "SELECT body FROM runtime_record WHERE scope=$1 AND kind=$2 AND due <= $3
-             AND NOT (coalesce(body->>'lane','') = ANY($4)) ORDER BY due,key LIMIT 1",
-                &[&self.scope, &kind, &(self.now as i64), &busy],
+                "SELECT body,clock FROM runtime_job($1,$2,$3)",
+                &[&self.scope, &kind, &busy],
             )
             .map_err(error)?;
-        Ok(found.map(|row| row.get(0)))
+        let Some(row) = row else { return Ok(None) };
+        let job: Value = row.get(0);
+        self.now = row.get::<_, i64>(1) as u64;
+        self.hold("request", job["id"].as_str().ok_or("missing_request")?);
+        Ok(Some(job))
     }
+    /// The event gets its cursor when the transaction commits.
     pub fn event(&mut self, r: &mut Value, kind: &str) -> Outcome<Value> {
+        if self.mode == Mode::Look {
+            return Err(TOO_NARROW.into());
+        }
         let id = r["id"].as_str().ok_or("missing_request")?.to_owned();
         let revision = r["revision"].as_i64().unwrap_or_default() + 1;
         r["revision"] = json!(revision);
-        let cursor: i64 = self
-            .db
-            .query_one(
-                "UPDATE runtime_authority SET cursor=cursor+1 WHERE scope=$1 RETURNING cursor",
-                &[&self.scope],
-            )
-            .map_err(error)?
-            .get(0);
-        let event = json!({"request_id":id,"cursor":cursor,"revision":revision,"seq":revision,"time_ms":self.now,"type":kind,"status":r["status"],"role":r["round"]["role"],"release_id":r["release_id"],"step":r["step"],"node":r["node"],"epoch":r["epoch"],"code":r["error"]["code"]});
-        self.db
-            .execute(
-                "INSERT INTO runtime_events VALUES ($1,$2,$3,$4,$5,$6)",
-                &[&self.scope, &cursor, &id, &revision, &event, &*r],
-            )
-            .map_err(error)?;
+        let event = json!({"request_id":id,"cursor":null,"revision":revision,"seq":revision,"time_ms":self.now,"type":kind,"status":r["status"],"role":r["round"]["role"],"release_id":r["release_id"],"step":r["step"],"node":r["node"],"epoch":r["epoch"],"code":r["error"]["code"]});
+        self.tell("event");
+        self.events.push(json!({"event":event,"checkpoint":r}));
         Ok(event)
     }
     /// With their checkpoints events are large, so a full page holds few.

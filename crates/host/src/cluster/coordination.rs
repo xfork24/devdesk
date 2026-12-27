@@ -35,7 +35,7 @@ pub(super) fn initialize(t: &mut Tx, cfg: &Value, control: bool) -> Outcome<()> 
     if existing.is_null() && control {
         // Opting an existing scope into arbitration without its historical keys
         // must fail closed. An offline import supplies this attestation.
-        if !shared.is_null() && t.count_records("request")? > 0 {
+        if !shared.is_null() && t.has_records("request")? {
             checked(
                 t.get("meta", "imported_space")? == shared["space"],
                 "arbitration_backfill_required",
@@ -199,22 +199,43 @@ pub(super) fn occupy(
     Ok(())
 }
 
-pub(super) fn take(c: &Cluster, t: &mut Tx, prepared: Option<&[String]>) -> Outcome<Option<Value>> {
+/// The next request for this node, held by the transaction, and whether a lost wake was seen.
+pub(super) fn take(
+    c: &Cluster,
+    t: &mut Tx,
+    prepared: Option<&[String]>,
+) -> Outcome<(Option<Value>, bool)> {
     let w = c.cfg["locality_ms"].as_u64().unwrap_or(0).min(2000);
-    if let Err(e) = capacity(t, &c.cfg, "running", 1) {
-        if e == "group_limit" {
-            return Ok(None);
-        }
-        return Err(e);
+    let host = c.cfg["host_id"].as_str().unwrap_or(&c.node);
+    let (r, missing) = t.claimable(prepared, &c.node, host, w as i64)?;
+    if w > 0 && r.is_some() {
+        t.put("idle", &c.node, &json!({"host":host,"until":0}), None)?;
     }
-    if w == 0 {
-        return t.claimable(prepared);
+    Ok((r, missing))
+}
+/// How long the word of a node that it waits for work counts. If the node dies meanwhile, its
+/// requests go to others after `locality_ms`.
+pub(super) const WAITS: Duration = Duration::from_secs(60);
+pub(super) fn waits(c: &Cluster, waits: bool) -> Outcome<()> {
+    if c.cfg["locality_ms"].as_u64().unwrap_or(0) == 0 {
+        return Ok(());
     }
     let host = c.cfg["host_id"].as_str().unwrap_or(&c.node);
-    let r = t.local_candidate(prepared, &c.node, host, w as i64)?;
-    let until = if r.is_some() { 0 } else { t.now + 350 };
-    t.put("idle", &c.node, &json!({"host":host,"until":until}), None)?;
-    Ok(r)
+    c.db.shared(|t| {
+        let until = if waits {
+            t.now + WAITS.as_millis() as u64
+        } else {
+            0
+        };
+        t.put("idle", &c.node, &json!({"host":host,"until":until}), None)
+    })
+}
+/// Whether the declared groups allow one more running request.
+pub(super) fn admits(c: &Cluster, t: &mut Tx) -> Outcome<bool> {
+    match capacity(t, &c.cfg, "running", 1) {
+        Err(code) if code == "group_limit" => Ok(false),
+        done => done.map(|()| true),
+    }
 }
 /// A background job that failed keeps its reason and waits longer each time, so that the jobs
 /// behind it go on. Returns whether the reason is new.
@@ -226,6 +247,10 @@ pub(super) fn postpone(
     first: u64,
     cap: u64,
 ) -> Outcome<bool> {
+    if kind != "delegation" {
+        // The key of these jobs is their request. A delegation comes with its parent held.
+        t.get("request", key)?;
+    }
     let mut job = t.get(kind, key)?;
     if job["settled"].is_object() || job["sha256"].is_string() {
         return Ok(false);

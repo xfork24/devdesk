@@ -1,99 +1,132 @@
 //! A worker never opens a project's SQLite store or runs dataset recovery.
 use super::*;
 use lease::{Lease, unanswered};
-use std::{
-    sync::{atomic::Ordering, mpsc},
-    thread,
-    time::Instant,
-};
+use std::{sync::mpsc, thread, time::Instant};
 
+/// Takes the next request for this node. A claim whose answer was lost may have landed: until its
+/// lease is over, this worker first looks for it.
 pub(super) fn claim(c: &Cluster) -> Outcome<Option<Value>> {
-    let unsure = c.unsure.load(Ordering::Relaxed);
+    if c.unsure()
+        && let Some(mine) = unseen(c)?
+    {
+        return Ok(Some(mine));
+    }
+    let mut claimed = c.db.limited(|t| next(c, t));
+    if let Ok((found, true)) = &claimed {
+        let found = found.is_some();
+        if let Err(code) = c.db.shared(|t| t.repair_ready()) {
+            eprintln!("repair of lost wakes: {code}");
+        } else if !found {
+            claimed = c.db.limited(|t| next(c, t));
+        }
+    }
+    if claimed.as_ref().is_err_and(|code| unanswered(code)) {
+        c.doubt();
+    }
+    claimed.map(|(found, _)| found)
+}
+
+/// A request the store gave to this worker, which does not run it.
+fn unseen(c: &Cluster) -> Outcome<Option<Value>> {
     let running = c.running();
-    let claimed = c.db.write(|t| {
-        if unsure && let Some(mut mine) = t.held_by(&c.node, &running)? {
-            let lease = Lease::new(c, &mine, Instant::now())?;
-            if lease.renew(t, c.ttl).is_ok() {
-                mine["until"] = json!(t.now + c.ttl);
-                return Ok(Some(mine));
-            }
-        }
-        let limits = scheduling::policy(t)?;
-        t.repair_ready()?;
-        if !t.has_slot(limits.concurrency)? {
-            return Ok(None);
-        }
-        let registry = if c.cfg["managed_release"] == true {
-            t.get("meta", "release")?
-        } else {
-            Value::Null
-        };
-        let node = &registry["nodes"][&c.node];
-        let prepared = node["packages"]
-            .as_object()
-            .map(|items| items.keys().cloned().collect::<Vec<_>>())
-            .or_else(|| {
-                node["prepared"].as_array().map(|items| {
-                    items
-                        .iter()
-                        .filter_map(|i| i.as_str().map(str::to_owned))
-                        .collect::<Vec<_>>()
-                })
-            });
-        let Some(mut r) = coordination::take(c, t, prepared.as_deref())? else {
+    c.db.shared(|t| {
+        let Some(mine) = t.held_by(&c.node, &running)? else {
             return Ok(None);
         };
-        if c.bundle(text(&r, "digest")?).is_none() {
-            without_package(c, t, &mut r)?;
+        let lease = Lease::new(c, &mine, Instant::now())?;
+        if lease.renew(t, c.ttl).is_err() {
             return Ok(None);
         }
-        if c.cfg["managed_release"] == true
-            && !release::eligible(&registry, &c.node, text(&r, "id")?, t.now)
-        {
-            return Ok(None);
-        }
-        if park_disputed(c, t, &mut r)? {
-            return Ok(None);
-        }
-        if r["status"] == "running" {
-            let attempts = r["lease_losses"].as_u64().unwrap_or(0).saturating_add(1);
-            r["lease_losses"] = json!(attempts);
-            r["lease_losses_total"] = json!(
-                r["lease_losses_total"]
-                    .as_u64()
-                    .unwrap_or(0)
-                    .saturating_add(1)
-            );
-            if attempts > limits.retry_limit {
-                r["status"] = json!("blocked");
-                r["error"] = json!({"code":"lease_losses_exhausted"});
-                c.save(t, &mut r, "request.blocked", None)?;
-                return Ok(None);
-            }
-        }
-        if let Some(previous) = r["node"].as_str() {
-            r["resumed_local"] = json!(previous == c.node);
-            r["resume_queue_ms"] = json!(
-                t.now
-                    .saturating_sub(r["scheduled_for"].as_u64().unwrap_or(t.now))
-            );
-        }
-        r["node"] = json!(c.node);
-        r["epoch"] = json!(
-            r["epoch"]
-                .as_u64()
-                .unwrap_or(0)
-                .checked_add(1)
-                .ok_or("epoch_exhausted")?
+        t.get("request", &lease.id).map(Some)
+    })
+}
+
+/// The releases this node has prepared. `None`: it takes every request.
+fn prepared(registry: &Value, node: &str) -> Option<Vec<String>> {
+    let row = &registry["nodes"][node];
+    let packages = row["packages"].as_object();
+    packages
+        .map(|items| items.keys().cloned().collect())
+        .or_else(|| {
+            let items = row["prepared"].as_array()?.iter();
+            Some(
+                items
+                    .filter_map(|i| i.as_str().map(str::to_owned))
+                    .collect(),
+            )
+        })
+}
+
+fn next(c: &Cluster, t: &mut Tx) -> Outcome<(Option<Value>, bool)> {
+    let limits = scheduling::policy(t)?;
+    if !t.has_slot(limits.concurrency)? {
+        return Ok((None, false));
+    }
+    let managed = c.cfg["managed_release"] == true;
+    // Promotion and draining have the scope for themselves, so this is the registry in force.
+    let registry = if managed {
+        t.peek("meta", "release")?
+    } else {
+        Value::Null
+    };
+    let (found, missing) = coordination::take(c, t, prepared(&registry, &c.node).as_deref())?;
+    let Some(mut r) = found else {
+        return Ok((None, missing));
+    };
+    if c.bundle(text(&r, "digest")?).is_none() {
+        without_package(c, t, &mut r)?;
+        return Ok((None, missing));
+    }
+    if managed && !release::eligible(&registry, &c.node, text(&r, "id")?, t.now) {
+        return Ok((None, missing));
+    }
+    if park_disputed(c, t, &mut r)? || !again(c, t, &mut r, limits.retry_limit)? {
+        return Ok((None, missing));
+    }
+    if !coordination::admits(c, t)? {
+        return Ok((None, missing));
+    }
+    begin(c, t, &mut r)?;
+    Ok((Some(r), missing))
+}
+
+/// A request that is still marked as running lost its worker. Too many losses stop it.
+fn again(c: &Cluster, t: &mut Tx, r: &mut Value, limit: u64) -> Outcome<bool> {
+    if r["status"] != "running" {
+        return Ok(true);
+    }
+    let one_more = |n: &Value| n.as_u64().unwrap_or(0).saturating_add(1);
+    let attempts = one_more(&r["lease_losses"]);
+    r["lease_losses"] = json!(attempts);
+    r["lease_losses_total"] = json!(one_more(&r["lease_losses_total"]));
+    if attempts <= limit {
+        return Ok(true);
+    }
+    r["status"] = json!("blocked");
+    r["error"] = json!({"code":"lease_losses_exhausted"});
+    c.save(t, r, "request.blocked", None)?;
+    Ok(false)
+}
+
+fn begin(c: &Cluster, t: &mut Tx, r: &mut Value) -> Outcome<()> {
+    if let Some(previous) = r["node"].as_str() {
+        r["resumed_local"] = json!(previous == c.node);
+        r["resume_queue_ms"] = json!(
+            t.now
+                .saturating_sub(r["scheduled_for"].as_u64().unwrap_or(t.now))
         );
-        r["until"] = json!(t.now + c.ttl);
-        r["status"] = json!("running");
-        c.save(t, &mut r, "request.started", Some(t.now + c.ttl))?;
-        Ok(Some(r))
-    });
-    let lost = claimed.as_ref().is_err_and(|code| unanswered(code));
-    c.unsure.store(lost, Ordering::Relaxed);
-    claimed
+    }
+    r["node"] = json!(c.node);
+    r["epoch"] = json!(
+        r["epoch"]
+            .as_u64()
+            .unwrap_or(0)
+            .checked_add(1)
+            .ok_or("epoch_exhausted")?
+    );
+    r["until"] = json!(t.now + c.ttl);
+    r["status"] = json!("running");
+    c.save(t, r, "request.started", Some(t.now + c.ttl))
 }
 /// Another Runtime may hold the package. The request steps back with its reason, so that the
 /// requests behind it go on.
@@ -223,7 +256,7 @@ fn perform(
     }
     if r["intent"].is_null() {
         *r =
-            c.db.write(|t| {
+            c.db.shared(|t| {
                 let mut active = current(t, r)?;
                 active["intent"] = step.next.clone();
                 let due = active["until"].as_u64();
@@ -280,7 +313,7 @@ fn step(c: &Cluster, lease: &Lease, bundle: &ServiceBundle, r: &mut Value) -> Ou
     {
         return Err(error.code.clone());
     }
-    *r = c.db.write(|t| {
+    *r = c.db.shared(|t| {
         let mut active = current(t, r)?;
         if park_disputed(c, t, &mut active)? {
             return Ok(active);
@@ -374,7 +407,7 @@ fn local_scheduler_locks_and_gc() {
         threads.spawn(|| {
             same_name
                 .db
-                .write(|t| {
+                .shared(|t| {
                     let mut r = t.get("request", key)?;
                     assert!(r["until"].as_u64().unwrap() > t.now);
                     r["until"] = json!(t.now + 350);
@@ -387,7 +420,7 @@ fn local_scheduler_locks_and_gc() {
                 .unwrap()
         });
         rx.recv_timeout(Duration::from_secs(5)).unwrap();
-        assert_eq!(c.db.write(|t| lease.renew(t, c.ttl)).unwrap_err(), "stale");
+        assert_eq!(c.db.shared(|t| lease.renew(t, c.ttl)).unwrap_err(), "stale");
     });
     let takeover = claim(&same_name).unwrap().unwrap();
     assert_ne!(takeover["epoch"], first["epoch"]);

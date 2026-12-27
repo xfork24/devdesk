@@ -12,5 +12,7 @@ GRANT SELECT ON runtime_f_operations, runtime_f_commands, runtime_f_inventory, r
  runtime_f_postings, runtime_f_aliases, runtime_f_parents, runtime_f_inbox, runtime_f_stopped,
  runtime_f_stops, runtime_f_child_receipts, runtime_f_remote, runtime_f_attempts, runtime_f_permits,
  runtime_f_disputes, runtime_f_outbox TO :"application";
+GRANT SELECT, INSERT, UPDATE ON runtime_tally TO :"application";
+GRANT SELECT ON runtime_recount, runtime_drift TO :"application";
 GRANT INSERT ON runtime_change TO :"application";
 GRANT USAGE ON SEQUENCE runtime_change_seq_seq TO :"application";

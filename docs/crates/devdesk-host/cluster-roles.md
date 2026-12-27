@@ -22,14 +22,16 @@
 | [api.rs](../../../crates/host/src/cluster/api.rs) | 路由、令牌鉴权、`service.*` 与 `agent.*` 方法。`/catalog` 与 `/services/{alias}` 让一个入口承载多个服务 |
 | [accept.rs](../../../crates/host/src/cluster/accept.rs) | 受理新请求，冻结契约、文件与提交人信息 |
 | [resolve.rs](../../../crates/host/src/cluster/resolve.rs) | 管理员恢复或取消停住的请求 |
-| [archive.rs](../../../crates/host/src/cluster/archive.rs) | 终态历史按 8 MiB 分段归档与读取，失败的任务推迟重试 |
+| [archive.rs](../../../crates/host/src/cluster/archive.rs) | 终态历史按 8 MiB 分段归档与读取。一个 Control 先取得任务再写，失败的任务推迟重试 |
 | [transport.rs](../../../crates/host/src/cluster/transport.rs) | 分块上传、下载、单请求事件和作用域变更流 |
 | [transactions.rs](../../../crates/host/src/cluster/transactions.rs) | `/transactions/{request}` 命令：核对角色与租约后在账本上执行，并生成 OpenAPI 描述 |
 | [admission.rs](../../../crates/host/src/cluster/admission.rs) | 核对包的授权摘要或签名、撤回清单与能力快照。`run_external` 记录外部事实 |
 | [web.rs](../../../crates/host/src/cluster/web.rs) | 提供集群工作台页面和构建后的资源 |
 | [webhook.rs](../../../crates/host/src/cluster/webhook.rs) | 从发件箱投递公开事件，失败后重试 |
 
-`/health` 会执行一次存储事务，`/live` 只表示进程存活。
+没有到期任务时，领取、归档、Webhook、委托、对象清理和 Saga 发件箱都不写数据库。[background.rs](../../../crates/host/src/cluster/background.rs) 的 `serve` 先只读查询最近的到期时间，再等待通知或到期。节点心跳仍按固定间隔写入。
+
+`/health` 核对数据库可写和写入世代，不等待业务事务，`/live` 只表示进程存活。查询类接口读一个快照，不加锁。
 
 所有状态变更都经过 `Cluster::save`。它在同一事务里完成事务结清门禁、Saga 排队、事件追加、Webhook 入队，并在请求首次进入终态时登记归档任务。
 
@@ -38,7 +40,7 @@
 | 模块 | 职责 |
 |---|---|
 | [scheduling.rs](../../../crates/host/src/cluster/scheduling.rs) | 并发、队列和重试上限来自 `Policy`，另负责信号与等待条件 |
-| [dispatch.rs](../../../crates/host/src/cluster/dispatch.rs) | 一个线程在租户、项目、服务之间轮转领取，空闲时每 150 毫秒查询一次。领到的请求交给 `parallel_requests` 个执行线程，没有空位时不领取 |
+| [dispatch.rs](../../../crates/host/src/cluster/dispatch.rs) | 一个线程在租户、项目、服务之间轮转领取，没有到期的请求时等待通知。领到的请求交给 `parallel_requests` 个执行线程，没有空位时不领取 |
 | [worker.rs](../../../crates/host/src/cluster/worker.rs) | `claim` 领取、`execute` 与 `drive` 推进步骤，按 core 的裁定提交失败 |
 | [effects.rs](../../../crates/host/src/cluster/effects.rs) | `advance` 调用 `reduce`，写入实体与文件效果 |
 | [lease.rs](../../../crates/host/src/cluster/lease.rs) | 续租、失去执行权时终止处理器、停机时交还请求 |

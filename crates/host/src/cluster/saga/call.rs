@@ -49,7 +49,7 @@ impl Call {
             return;
         };
         eprintln!("saga adapter: {} {}: {code}", self.target, self.key);
-        if let Err(error) = c.authorized(actor, |t| self.failed(t, &code)) {
+        if let Err(error) = c.together(actor, |t| self.failed(t, &code)) {
             eprintln!("saga adapter: {error}");
         }
     }
@@ -59,13 +59,13 @@ impl Call {
             Some(body) => body.clone(),
             None => {
                 barrier(c, "permit");
-                let sent = c.authorized(actor, |t| self.consume(c, t))?;
+                let sent = c.together(actor, |t| self.consume(c, t))?;
                 barrier(c, "dispatch");
                 match sent.release(c, actor) {
                     Ok(body) => body,
                     Err(code) => {
                         // Only this thread had the payload, and it gives it up here.
-                        if let Err(error) = c.authorized(actor, |t| self.never_sent(c, t, &sent)) {
+                        if let Err(error) = c.together(actor, |t| self.never_sent(c, t, &sent)) {
                             eprintln!("saga adapter: {} {}: {error}", self.target, self.key);
                         }
                         return Err(code);
@@ -75,16 +75,16 @@ impl Call {
         };
         let answer = wire::exchange(c, &body)?;
         barrier(c, "receipt");
-        c.authorized(actor, |t| {
-            lane::leave(t, &self.target, &self.id)?;
-            ingest(c, t, &self.request, &answer, None).map(drop)
+        c.together(actor, |t| {
+            ingest(c, t, &self.request, &answer, None)?;
+            lane::leave(t, &self.target, &self.id)
         })
     }
 
     /// The request keeps why its target gave no usable answer, until there is one.
     fn failed(&self, t: &mut Tx, code: &str) -> Outcome<()> {
-        lane::leave(t, &self.target, &self.id)?;
         let mut r = t.get("request", &self.request)?;
+        lane::leave(t, &self.target, &self.id)?;
         if r["saga_next"]["op"] != "probe" || r["saga_next"]["key"] != self.key {
             return Ok(());
         }
@@ -115,8 +115,8 @@ impl Call {
     }
 
     fn consume(&self, c: &Cluster, t: &mut Tx) -> Outcome<Dispatch> {
-        let job = t.get("saga_outbox", &self.request)?;
         let mut r = t.get("request", &self.request)?;
+        let job = t.get("saga_outbox", &self.request)?;
         checked(
             job["lease"] == hash(&self.id)
                 && job["revision"] == r["revision"]
@@ -169,7 +169,7 @@ impl Dispatch {
     /// reissue the payload.
     fn release(&self, c: &Cluster, actor: &Value) -> Outcome<Value> {
         let asked = Instant::now();
-        let limits = c.authorized(actor, |t| self.recheck(c, t))?;
+        let limits = c.together(actor, |t| self.recheck(c, t))?;
         // The synchronous commit wait itself can outlive the lease. Only elapsed time counts:
         // the clock of this machine may differ from the store's.
         let left = limits.send_by.saturating_sub(limits.now);

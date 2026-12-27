@@ -99,7 +99,7 @@ pub(super) fn upload(c: &Cluster, a: &Value, method: &str, p: &Value) -> Outcome
         )?;
         let key = hash(&(owner, text(p, "command_id")?));
         let signature = hash(&(name, size, digest, &p["media_type"]));
-        return c.authorized(a,|t|{
+        return c.together(a,|t|{
             let mut s=t.get(SESSION,&key)?;
             if s.is_null(){
                 let media=p["media_type"].as_str().map(str::to_owned).unwrap_or_else(||mime_guess::from_path(name).first_or_octet_stream().to_string());
@@ -115,7 +115,7 @@ pub(super) fn upload(c: &Cluster, a: &Value, method: &str, p: &Value) -> Outcome
     }
     checked(method == "service.upload.commit", "unsupported")?;
     let key = text(p, "upload_id")?;
-    let snapshot = c.authorized(a, |t| session(t, key, owner))?;
+    let snapshot = c.viewed(a, |t| session(t, key, owner))?;
     if let Some(file) = snapshot["file_id"].as_str() {
         return Ok(json!({"file_id":file}));
     }
@@ -132,7 +132,7 @@ pub(super) fn upload(c: &Cluster, a: &Value, method: &str, p: &Value) -> Outcome
     let digest = &stage.digest;
     let file = hash(&(owner, &snapshot["name"], &digest, &snapshot["media_type"]));
     let reference = json!({"name":snapshot["name"],"filename":snapshot["name"],"media_type":snapshot["media_type"],"sha256":digest,"size":data.len(),"revision":1});
-    c.authorized(a, |t| {
+    c.together(a, |t| {
         let mut s = session(t, key, owner)?;
         if s["file_id"] != file {
             checked(s == snapshot, "stale")?;
@@ -180,7 +180,7 @@ async fn chunk(
         let digest = MaterialRef::digest(&data);
         checked(q.sha256.as_ref() == Some(&digest), "digest_mismatch")?;
         let part = json!({"offset":offset,"sha256":digest,"size":data.len()});
-        let before = c.authorized(actor, |t| session(t, key, owner))?;
+        let before = c.viewed(actor, |t| session(t, key, owner))?;
         if replay(&before, &part)? {
             return Ok(json!({"offset":before["offset"]}));
         }
@@ -193,7 +193,7 @@ async fn chunk(
             "invalid_chunk_size",
         )?;
         let stage = c.stage(&data)?;
-        c.authorized(actor, |t| {
+        c.together(actor, |t| {
             let mut s = session(t, key, owner)?;
             if !replay(&s, &part)? {
                 stage.pin(t)?;
@@ -289,12 +289,21 @@ async fn events(State(c): State<Arc<Cluster>>, h: HeaderMap, Query(q): Query<Arg
         Ok(v) => v,
         Err(e) => return respond(Err(e)).into_response(),
     };
+    let reader = Arc::new(background::Reader::new(&c));
     crate::services::request_stream(batch, cursor, permit, move |position| {
-        let (c, h, q) = (c.clone(), h.clone(), q.clone());
+        let (c, h, q, reader) = (c.clone(), h.clone(), q.clone(), reader.clone());
         tokio::task::spawn_blocking(move || {
             // The client resumes from its position on another Control.
             checked(!lease::leaving(), "stopping").map_err(coded)?;
-            page(&c, &h, &q, position).map_err(|e| devdesk_domain::err(&e, "无法继续读取事件"))
+            if !reader.rang() {
+                return Ok(vec![]);
+            }
+            let found = page(&c, &h, &q, position)
+                .map_err(|e| devdesk_domain::err(&e, "无法继续读取事件"))?;
+            if !found.is_empty() {
+                reader.more();
+            }
+            Ok(found)
         })
     })
 }
@@ -309,7 +318,13 @@ async fn feed(State(c): State<Arc<Cluster>>, h: HeaderMap, Query(q): Query<Args>
     }
     let until = tokio::time::Instant::now() + Duration::from_secs(q.wait);
     let q = Arc::new(q);
+    let reader = background::Reader::new(&c);
     loop {
+        let last = tokio::time::Instant::now() >= until || lease::leaving();
+        if !last && !reader.rang() {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            continue;
+        }
         let (shared, headers, args) = (c.clone(), h.clone(), q.clone());
         let result = tokio::task::spawn_blocking(move || {
             let a = args.actor(&shared, &headers)?;
@@ -318,16 +333,16 @@ async fn feed(State(c): State<Arc<Cluster>>, h: HeaderMap, Query(q): Query<Args>
                 "admin" => None,
                 _ => return Err("denied".into()),
             };
-            shared.authorized(a, |t| t.feed(args.cursor, owner))
+            shared.viewed(a, |t| t.feed(args.cursor, owner))
         })
         .await
         .unwrap_or_else(|_| Err("request_failed".into()));
         match result{
             Err(e)=>return respond(Err(e)).into_response(),
-            Ok((next,item)) if next!=q.cursor || tokio::time::Instant::now()>=until || lease::leaving()=>{
+            Ok((next,item)) if next!=q.cursor || last=>{
                 return ([(header::CACHE_CONTROL,"private, no-store")],Json(json!({"items":item.as_ref().map(exposed).into_iter().collect::<Vec<_>>(),"next_cursor":next}))).into_response()
             }
-            _=>tokio::time::sleep(Duration::from_millis(250)).await,
+            _=>(),
         }
     }
 }

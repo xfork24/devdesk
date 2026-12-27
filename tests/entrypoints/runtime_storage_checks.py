@@ -167,12 +167,12 @@ def fixture(pool, name, conn, evidence):
         c.command("worker", "permit", key=k, expected_error="needs_reconciliation")
         is None
     )
-    conn.execute("DROP INDEX runtime_writer_key")
-    conn.execute("CREATE UNIQUE INDEX runtime_writer_key ON runtime_authority(scope)")
+    conn.execute("DROP INDEX runtime_writer_fence")
+    conn.execute("CREATE UNIQUE INDEX runtime_writer_fence ON runtime_authority(scope)")
     c.command("worker", "permit", key=k, expected_error="invalid_writer_index")
-    conn.execute("DROP INDEX runtime_writer_key")
+    conn.execute("DROP INDEX runtime_writer_fence")
     conn.execute(
-        "CREATE UNIQUE INDEX runtime_writer_key ON runtime_authority(scope,generation,enabled,ledger_format)"
+        "CREATE UNIQUE INDEX runtime_writer_fence ON runtime_authority(scope,generation,enabled,ledger_format)"
     )
     assert attempt == 1
     evidence["shadow"] = {
@@ -206,18 +206,20 @@ def deadlock(url):
 
 
 def health(pool, conn, scope, scene):
+    """Writers wait for whoever has the scope or their family. Probes and queries do not."""
     url = pool.url
     with ThreadPoolExecutor(4) as workers:
         with conn.transaction():
             conn.execute("SELECT 1 FROM runtime_authority FOR UPDATE")
-            locked = workers.submit(pool.rpc, "health", "admin")
+            locked = workers.submit(scene.post, "worker", {"op": "renew"})
             time.sleep(0.10)
             assert not locked.done()
             start = time.monotonic()
             assert status(url + "/health") == status(url + "/live") == 200
             elapsed = (time.monotonic() - start) * 1000
+            assert pool.rpc("health", "admin")["at"] > 0
             assert not locked.done()
-        locked.result(timeout=4)
+        assert locked.result(timeout=4)["until"] > 0
         with conn.transaction():
             conn.execute(
                 "SELECT pg_advisory_xact_lock(hashtextextended(%s,1753))",
@@ -251,7 +253,7 @@ def ordered_feed(pool, conn, peer):
         def plan(c):
             return c.command("worker", "plan", spec=c.specification(uid(), "charge"))
 
-        with ThreadPoolExecutor(3) as workers:
+        with ThreadPoolExecutor(2) as workers:
             conn.execute("SELECT pg_advisory_lock(424221)")
             try:
                 one = workers.submit(plan, a)
@@ -262,9 +264,11 @@ def ordered_feed(pool, conn, peer):
                     4,
                 )[0]
                 two = workers.submit(plan, b)
-                page = workers.submit(feed, pool, marker)
                 time.sleep(0.1)
-                assert not one.done() and not two.done() and not page.done()
+                # The feed stops before the event that is on its way.
+                early = feed(pool, marker)
+                assert early == {"items": [], "next_cursor": marker}, early
+                assert not one.done() and not two.done()
                 if abort:
                     assert select(conn, "SELECT pg_cancel_backend(%s)", pid)
                     try:
@@ -278,7 +282,7 @@ def ordered_feed(pool, conn, peer):
             if not abort:
                 assert one.result(6)["digest"]
             assert two.result(6)["digest"]
-            result = page.result(6)
+            result = feed(pool, marker)
         conn.execute("DROP TRIGGER e4_wait ON runtime_events")
         assert result["next_cursor"] == marker + 1
         assert result["items"][0]["request_id"] == (b.id if abort else a.id)

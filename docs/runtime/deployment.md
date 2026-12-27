@@ -8,7 +8,7 @@
 
 | 依赖 | 要求 |
 |---|---|
-| PostgreSQL | 一个可写端点。已验证版本为 17。客户端使用 `NoTls`，跨机连接须走受保护的隧道或代理 |
+| PostgreSQL | 一个可写端点。已验证版本为 17。客户端使用 `NoTls`，跨机连接须走受保护的隧道或代理。`LISTEN/NOTIFY` 和预备语句需要会话级连接，连接池代理不能用事务模式 |
 | 对象存储 | S3 兼容，区域固定为 `us-east-1`。HTTP 端点只允许 `127.0.0.1`，其余须用 HTTPS |
 | 容器运行时 | Runtime 执行 ESM 处理器时需要。Linux 部署使用专用账户的 rootless Podman，由[安装脚本](#在-linux-上安装)配置。处理器在固定摘要的 Node 镜像中运行，Host 不会自动拉取。只运行 WASM 包时不需要 |
 | 领域 SDK 与 Python | 使用材料处理时，用 `DEVDESK_SDK` 指向 `sdk/domain`，用 `DEVDESK_PYTHON` 指定装好依赖的解释器 |
@@ -53,8 +53,8 @@
 | `durability` | 可选的严格主备校验，见[数据库换主](storage-and-recovery.md#数据库换主) |
 | `stop_drain_ms`、`stop_grace_ms` | 停机时限，默认 5000 和 30000。Control 先报告未就绪并等待前者，再用后者处理完已有请求。Runtime 用后者等待当前步骤 |
 | `stall_ms`、`agent_stall_ms`、`approval_warning_ms` | 步骤停滞、Agent 等待和审批等待的告警门槛 |
-| `limits` | 按 `tenant`、`project`、`service` 设置 `queue`、`running`、`micros`、`bytes` 上限 |
-| `connections` | 每个存储作用域同时使用的业务事务连接数，默认 8，用到时才打开。续租、健康探测和独占作用域的写入另有连接。各进程的总数不要超过数据库的 `max_connections` |
+| `limits` | 按 `tenant`、`project`、`service` 设置 `queue`、`running`、`micros`、`bytes` 上限。`bytes` 计已预留和已固定的对象，对象回收后立即释放 |
+| `connections` | 每个存储作用域同时使用的业务事务连接数，默认 8，用到时才打开。续租、健康探测和独占作用域的写入另有连接，每个进程对每个数据库还有两个连接：一个收通知，一个发通知并检查待办。各进程的总数不要超过数据库的 `max_connections` |
 
 ### Runtime 专用字段
 
@@ -196,7 +196,7 @@ DEVDESK_CLUSTER_CONFIG=/etc/devdesk/runtime.json ./devdesk-host --role runtime
 
 Runtime 启动时实际运行一个处理器容器，并从容器内部读回内存、CPU、进程数上限和能力、网络、文件系统的限制。没有落实时本节点以 `sandbox_unconfined` 停止领取 ESM 请求，说明中列出每一项。rootless 运行时放在系统单元里、使用 cgroupfs 时会静默忽略资源上限，命令照常成功，所以以容器内读到的为准。
 
-一个 Runtime 进程缺省一次执行一个请求，`parallel_requests` 可以调高。每个请求有自己的线程、租约和处理器，一个请求失去执行权不影响其他请求，停机和节点故障时每个请求都会完成当前步骤或交还。处理步骤耗时较长时，调高并发或增加进程都能提高吞吐。轻量步骤的瓶颈在数据库写入，[本机测量](../plans/domain-service-runtime/HIGH_AVAILABILITY.md)中由 1 个进程增加到 4 个，吞吐反而略有下降。
+一个 Runtime 进程缺省一次执行一个请求，`parallel_requests` 可以调高。每个请求有自己的线程、租约和处理器，一个请求失去执行权不影响其他请求，停机和节点故障时每个请求都会完成当前步骤或交还。处理步骤耗时较长时，调高并发或增加进程都能提高吞吐。轻量步骤的瓶颈在数据库写入，提高得有限，见[本机测量](../plans/domain-service-runtime/HARDENING.md#m3扩容与数据保留)，独占机器上的曲线尚未测得。
 
 用一次提交确认链路可用：
 

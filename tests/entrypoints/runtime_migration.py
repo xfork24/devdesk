@@ -13,12 +13,22 @@ from runtime_pool import stop
 from runtime_scenes import main, scene
 
 
-CURRENT = 3
+ALL = [1, 2, 3, 4, 5]
+CURRENT = ALL[-1]
+LISTED = ",".join(map(str, ALL))
 VERSIONS = "SELECT string_agg(version::text,',' ORDER BY version) FROM runtime_schema"
 TABLES = "SELECT count(*) FROM pg_class WHERE relname IN ('runtime_layout','runtime_handover')"
 # What the releases before the version table left behind: their tables without the later ones.
 OLDER = """
+DROP VIEW runtime_drift, runtime_recount;
+DROP TABLE runtime_tally;
+DROP FUNCTION runtime_count CASCADE;
+DROP FUNCTION runtime_bytes, runtime_losses;
+DROP INDEX runtime_disputed, runtime_degraded;
 DROP TABLE runtime_schema, runtime_handover, runtime_handover_renewal, runtime_handover_audit;
+ALTER INDEX runtime_writer_fence RENAME TO runtime_writer_key;
+DROP FUNCTION runtime_gate, runtime_close, runtime_clock, runtime_enter, runtime_key, runtime_take,
+ runtime_claimable, runtime_job, runtime_place, runtime_places, runtime_busy, runtime_publish;
 """
 OLDEST = (
     OLDER
@@ -76,7 +86,7 @@ def steps(args):
     with scene(args) as pool:
         pool.start("control")
         pool.start("runtime")
-        assert pool.sql(VERSIONS) == "1,2,3"
+        assert pool.sql(VERSIONS) == LISTED
         kept = pool.submit("plain before")
         before = pool.settled(kept)
         for shape in (OLDEST, OLDER):
@@ -91,7 +101,7 @@ def steps(args):
             pool.fresh = False
             assert pool.migrate("--status") == {"version": 0, "supported": CURRENT}
             report = pool.migrate()
-            assert (report["from"], report["steps"]) == (0, [1, 2, 3]), report
+            assert (report["from"], report["steps"]) == (0, ALL), report
             assert pool.migrate()["steps"] == []
             pool.start("control")
             pool.start("runtime")
@@ -134,8 +144,8 @@ def interrupted(args):
         out, err = second.communicate(timeout=60)
         assert second.returncode == 0, err
         report = json.loads(out)
-        assert (report["from"], report["steps"]) == (1, [2, 3]), report
-        assert pool.sql(VERSIONS) == "1,2,3"
+        assert (report["from"], report["steps"]) == (1, ALL[1:]), report
+        assert pool.sql(VERSIONS) == LISTED
         pool.start("control")
         pool.start("runtime")
         assert pool.settled(pool.submit("plain after"))["status"] == "completed"
@@ -155,7 +165,7 @@ def broken(args):
         assert "invalid writer index" in err, err
         assert pool.sql(VERSIONS) == "1" and pool.sql(TABLES) == "0"
         pool.sql("DROP INDEX runtime_writer_key")
-        assert pool.migrate()["steps"] == [2, 3]
+        assert pool.migrate()["steps"] == ALL[1:]
 
 
 def accounts(args):
@@ -198,7 +208,7 @@ def newer(args):
         late = migrator(pool)
         _, err = late.communicate(timeout=30)
         assert late.returncode != 0 and "schema_newer" in err, err
-        assert pool.sql(VERSIONS) == "1,2,3,99"
+        assert pool.sql(VERSIONS) == LISTED + ",99"
         pool.sql("DELETE FROM runtime_schema WHERE version=99")
         pool.start("control")
 

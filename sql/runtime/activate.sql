@@ -4,6 +4,7 @@ BEGIN;
 SET LOCAL lock_timeout='4s';
 SET LOCAL devdesk.format_change='v2';
 SELECT set_config('devdesk.scope',:'scope',true);
+SELECT runtime_gate(:'scope',true);
 DO $$
 DECLARE s text:=current_setting('devdesk.scope'); v jsonb; old_doc jsonb; mark bigint;
 BEGIN

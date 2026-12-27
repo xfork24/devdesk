@@ -24,6 +24,16 @@ const VERSIONS: &[(i32, &str, &str)] = &[
         "generation handover",
         include_str!("../../../../../sql/runtime/003.sql"),
     ),
+    (
+        4,
+        "locks per request",
+        include_str!("../../../../../sql/runtime/004.sql"),
+    ),
+    (
+        5,
+        "counters and indexes",
+        include_str!("../../../../../sql/runtime/005.sql"),
+    ),
 ];
 const CURRENT: i32 = VERSIONS[VERSIONS.len() - 1].0;
 const GRANTS: &str = include_str!("../../../../../sql/runtime/application.sql");
@@ -197,4 +207,16 @@ pub fn migrate(database: &str, applications: &[String], only_status: bool) -> Ou
         return Ok(json!({"version":from,"supported":CURRENT}));
     }
     upgrade(&mut db, applications, false)
+}
+
+/// The counters that differ from what the records say. Empty in every committed state.
+pub fn drift(database: &str) -> Outcome<Value> {
+    let mut db = Client::connect(database, NoTls).map_err(error)?;
+    check(&mut db)?;
+    db.query_one(
+        "SELECT jsonb_build_object('drift',coalesce(jsonb_agg(d),'[]')) FROM runtime_drift d",
+        &[],
+    )
+    .map_err(error)
+    .map(|row| row.get(0))
 }

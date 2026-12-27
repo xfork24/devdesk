@@ -1,6 +1,6 @@
 //! Arbitration happens in the same transaction as the domain transition.
 //! Cross-scope readers see aggregate consumption and opaque owner keys only.
-use super::{Outcome, Tx, Value, error};
+use super::{Mode, Outcome, Tx, Value, error};
 use serde_json::json;
 
 impl Tx<'_> {
@@ -15,6 +15,7 @@ impl Tx<'_> {
         }
     }
     pub fn occupy(&mut self, key: &str, owner: &str) -> Outcome<()> {
+        self.follow(50, key);
         let count = self
             .db
             .execute(
@@ -32,6 +33,7 @@ impl Tx<'_> {
         }
     }
     pub fn quota_group(&mut self, key: &str, limits: &Value, register: bool) -> Outcome<()> {
+        self.follow(80, key);
         self.db
             .query_one(
                 "SELECT pg_advisory_xact_lock(hashtextextended($1,1752))",
@@ -58,48 +60,39 @@ impl Tx<'_> {
         Ok(())
     }
     pub fn quota_usage(&mut self, key: &str, meter: &str) -> Outcome<u64> {
-        let expr = match meter {
-            "queue" => {
-                "count(*) FILTER (WHERE kind='request' AND body->>'status' NOT IN ('completed','cancelled','failed'))"
-            }
-            "running" => {
-                "count(*) FILTER (WHERE kind='request' AND body->>'status'='running' AND (body->>'until')::bigint > floor(extract(epoch FROM clock_timestamp())*1000))"
-            }
-            "bytes" => {
-                "coalesce(sum((body->>'size')::bigint) FILTER (WHERE kind='object' AND body->>'state' IN ('pinned','reserved')),0)"
-            }
-            "micros" => {
-                "coalesce(sum(CASE WHEN kind='agent_budget' THEN (body->>'charged')::bigint WHEN kind='meta' AND key='ocr.quota' THEN (body->>'reserved_micros')::bigint ELSE 0 END),0)"
-            }
+        if meter == "running" {
+            let n: i64 = self
+                .db
+                .query_one(
+                    "SELECT coalesce(sum(runtime_busy(scope)),0)::bigint FROM runtime_record
+                     WHERE kind='quota_membership' AND key=$1",
+                    &[&key],
+                )
+                .map_err(error)?
+                .get(0);
+            return n.try_into().map_err(|_| "invalid_meter".into());
+        }
+        const MEMBERS: &str =
+            "(SELECT scope FROM runtime_record WHERE kind='quota_membership' AND key=$1)";
+        let sql = match meter {
+            "queue" => format!(
+                "SELECT count(*) FROM runtime_record WHERE scope IN {MEMBERS} AND kind='request'
+                 AND body->>'status' NOT IN ('cancelled','completed','failed')"
+            ),
+            "bytes" => format!(
+                "SELECT coalesce(sum(bytes),0)::bigint FROM runtime_tally WHERE scope IN {MEMBERS}"
+            ),
+            // One account for each role, and one for recognition.
+            "micros" => format!(
+                "SELECT ((SELECT coalesce(sum((body->>'charged')::bigint),0) FROM runtime_record
+                   WHERE scope IN {MEMBERS} AND kind='agent_budget')
+                 +(SELECT coalesce(sum((body->>'reserved_micros')::bigint),0) FROM runtime_record
+                   WHERE scope IN {MEMBERS} AND kind='meta' AND key='ocr.quota'))::bigint"
+            ),
             _ => return Err("invalid_meter".into()),
         };
-        let sql = format!(
-            "SELECT ({expr})::bigint FROM runtime_record WHERE scope IN
-              (SELECT scope FROM runtime_record WHERE kind='quota_membership' AND key=$1)"
-        );
         let n: i64 = self.db.query_one(&sql, &[&key]).map_err(error)?.get(0);
         n.try_into().map_err(|_| "invalid_meter".into())
-    }
-    pub fn local_candidate(
-        &mut self,
-        releases: Option<&[String]>,
-        node: &str,
-        host: &str,
-        window: i64,
-    ) -> Outcome<Option<Value>> {
-        // Never delay expired lease recovery. Prefer a *recently idle* holder,
-        // skip the item during the bounded grace rather than blocking the head.
-        Ok(self.db.query_opt("SELECT r.body FROM runtime_record r
-            LEFT JOIN runtime_record n ON n.scope=r.scope AND n.kind='idle' AND n.key=r.body->>'node'
-            WHERE r.scope=$1 AND r.kind='request' AND r.due<=$2 AND
-            (r.body->>'status'='running' AND (r.body->>'until')::bigint<=$2 OR
-             r.body->>'status'='queued' AND (r.due+$6<=$2 OR r.body->>'node'=$4 OR
-               n.body IS NULL OR (n.body->>'until')::bigint<=$2 OR
-               (n.body->>'host'=$5 AND r.due+($6/2)<=$2) OR
-               EXISTS (SELECT 1 FROM runtime_record m WHERE m.scope=r.scope AND m.kind='meta'
-                 AND m.key='release' AND m.body->'draining'->(r.body->>'node')='true'::jsonb)))
-            AND ($3::text[] IS NULL OR r.body->>'release_id'=ANY($3))
-            ORDER BY r.due,r.key LIMIT 1",&[&self.scope,&(self.now as i64),&releases,&node,&host,&window]).map_err(error)?.map(|row|row.get(0)))
     }
     /// Requests that stopped until somebody decides, oldest first. One that is being undone waits
     /// only at some of its steps.
@@ -108,6 +101,7 @@ impl Tx<'_> {
             .db
             .query(
                 "SELECT body FROM runtime_record WHERE scope=$1 AND kind='request'
+                 AND body->>'status' NOT IN ('cancelled','completed','failed')
                  AND (body->>'status'='blocked' OR (body->>'status'='cancelling'
                   AND (body#>>'{saga_next,op}' IN ('review','approve') OR body#>>'{saga_next,escalated}'='true'
                    OR (body->>'has_transactions'='true' AND NOT body?'saga_order'))))
@@ -139,8 +133,9 @@ impl Tx<'_> {
            AND (body->>'until')::bigint>$2 AND coalesce((body->>'progress_deadline')::bigint,(body->>'progress_at')::bigint+$3::bigint)<=$2),
            'approval_overdue',count(*) FILTER (WHERE body->>'status'='waiting_interaction' AND (body->>'wait_warning_at')::bigint<=$2),
            'model_overdue',count(*) FILTER (WHERE body->>'status'='waiting_agent' AND (body->>'wait_warning_at')::bigint<=$2),
-           'lease_losses',coalesce(sum((body->>'lease_losses_total')::bigint),0),
-           'disputed',count(*) FILTER (WHERE body?'posting_conflict' OR body->>'tx_discrepancy'='true'),
+           'lease_losses',(SELECT coalesce(sum(lease_losses),0) FROM runtime_tally WHERE scope=$1),
+           'disputed',(SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind='request'
+             AND (body?'posting_conflict' OR body->>'tx_discrepancy'='true')),
            'retrying',count(*) FILTER (WHERE body->>'status'='queued' AND
              greatest((body->>'deferrals')::bigint,(body->>'step_errors')::bigint)>2),
            'compensation_failed',count(*) FILTER (WHERE body->>'status'='cancelling' AND body#>>'{saga_next,op}'='review'),
@@ -152,7 +147,8 @@ impl Tx<'_> {
            'oldest_transaction_ms',coalesce(max($2-(body->>'progress_at')::bigint)
              FILTER (WHERE body->>'status' IN ('cancelling','blocked') AND body->>'has_transactions'='true'),0),
            'compensating',count(*) FILTER (WHERE body->>'status'='cancelling'))
-            FROM runtime_record WHERE scope=$1 AND kind='request'",
+            FROM runtime_record WHERE scope=$1 AND kind='request'
+            AND body->>'status' NOT IN ('cancelled','completed','failed')",
           &[&self.scope,&(self.now as i64),&threshold]).map_err(error).map(|r|r.get(0))
     }
 }
@@ -169,11 +165,11 @@ impl Tx<'_> {
             .map_err(error)?
             .map(|row| row.get(0)))
     }
-    pub fn count_records(&mut self, kind: &str) -> Outcome<i64> {
+    pub fn has_records(&mut self, kind: &str) -> Outcome<bool> {
         Ok(self
             .db
             .query_one(
-                "SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind=$2",
+                "SELECT EXISTS(SELECT 1 FROM runtime_record WHERE scope=$1 AND kind=$2)",
                 &[&self.scope, &kind],
             )
             .map_err(error)?
@@ -188,32 +184,12 @@ impl Tx<'_> {
         target: &super::Store,
         run: impl FnOnce(&mut Tx<'_>) -> Outcome<T>,
     ) -> Outcome<T> {
-        let mut db = self.db.transaction().map_err(error)?;
-        if let Some(strict) = &target.guard {
-            strict.check(&mut db)?;
-        }
-        let version: i32 = db
-            .query_opt(
-                "SELECT coalesce((to_jsonb(a)->>'ledger_format')::int,1)
-            FROM runtime_authority a WHERE scope=$1 AND generation=$2 AND enabled FOR UPDATE",
-                &[&target.scope, &target.generation],
-            )
-            .map_err(error)?
-            .ok_or("authority_closed")?
-            .get(0);
-        if !(1..=2).contains(&version) {
-            return Err("unknown_ledger_format".into());
-        }
-        let now = db
-            .query_one(
-                "SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint",
-                &[],
-            )
-            .map_err(error)?
-            .get::<_, i64>(0) as u64;
-        let mut tx = Tx::locked(db, &target.scope, now, version);
-        let out = run(&mut tx)?;
-        tx.db.commit().map_err(error)?;
+        let mut inner = target.enter(self.db.nested().map_err(error)?, Mode::Shared)?;
+        inner.held.strict = true;
+        let out = run(&mut inner)?;
+        let told = std::mem::take(&mut inner.told);
+        inner.commit()?;
+        self.told.extend(told);
         Ok(out)
     }
 }

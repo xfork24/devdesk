@@ -69,7 +69,7 @@ pub(super) fn recheck() {
 }
 
 fn report(c: &Cluster, leaving: bool) -> Outcome<()> {
-    c.db.write(|t| {
+    c.db.shared(|t| {
         let now = t.now;
         let mut nodes = t.get("meta", "nodes")?;
         let rows = match nodes.as_object_mut() {

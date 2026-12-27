@@ -6,6 +6,7 @@ mod agent;
 mod agent_provider;
 mod api;
 mod archive;
+mod background;
 mod binding;
 mod coordination;
 mod delegation;
@@ -115,8 +116,8 @@ struct Cluster {
     dynamic: std::sync::RwLock<BTreeMap<String, Arc<ServiceBundle>>>,
     node: String,
     ttl: u64,
-    /// The answer to the last claim was lost, so the store may hold one this worker never saw.
-    unsure: std::sync::atomic::AtomicBool,
+    /// Until then the store may hold a claim of this worker whose answer was lost.
+    unsure: std::sync::Mutex<Option<std::time::Instant>>,
     /// The requests this process executes right now, each with the epoch of its claim.
     running: std::sync::Mutex<std::collections::BTreeSet<dispatch::Turn>>,
 }
@@ -129,6 +130,20 @@ impl Cluster {
         action: impl FnOnce(&mut Tx) -> Outcome<T>,
     ) -> Outcome<T> {
         self.db.write(|t| {
+            authorize(t, actor)?;
+            action(t)
+        })
+    }
+    /// The same check for work that goes on beside others. A revocation has the scope for itself,
+    /// so it is seen by every transaction that begins after it.
+    fn together<T>(&self, actor: &Value, action: impl FnOnce(&mut Tx) -> Outcome<T>) -> Outcome<T> {
+        self.db.shared(|t| {
+            authorize(t, actor)?;
+            action(t)
+        })
+    }
+    fn viewed<T>(&self, actor: &Value, action: impl Fn(&mut Tx) -> Outcome<T>) -> Outcome<T> {
+        self.db.read(|t| {
             authorize(t, actor)?;
             action(t)
         })
@@ -219,6 +234,7 @@ impl Cluster {
                 checked(v == identity, "scope_mismatch")
             }
         })?;
+        db.started();
         let objects = Objects::new(
             text(&cfg, "bucket")?,
             text(&cfg, "access")?,
@@ -300,7 +316,7 @@ impl Cluster {
     fn warm(&self) -> Outcome<()> {
         let staged = self
             .db
-            .write(|t| Ok(release::staged(&t.get("meta", "release")?)))?;
+            .read(|t| Ok(release::staged(&t.get("meta", "release")?)))?;
         for m in staged {
             if let Err(code) = release::distribution::ensure(self, text(&m, "package_digest")?) {
                 eprintln!("release not loaded: {code}");
@@ -321,7 +337,7 @@ impl Cluster {
     }
     fn report(&self) -> Outcome<()> {
         let build = release::distribution::build()?;
-        self.db.write(|t| {
+        self.db.shared(|t| {
             let mut registry = t.get("meta", "release")?;
             let ids = release::staged(&registry)
                 .iter()
@@ -361,6 +377,9 @@ impl Cluster {
             r["status"].as_str(),
             Some("cancelling" | "cancelled" | "failed")
         ) {
+            if r["has_transactions"] == true {
+                t.hold_ledger()?;
+            }
             kernel::clear_wait(r);
             nested::cancel(r);
             if r["round"].is_object() {
@@ -496,43 +515,4 @@ pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
     };
     devdesk_adapters::domain_packages::worker::shutdown_pool();
     result
-}
-
-fn start_background(c: Arc<Cluster>) -> Outcome<()> {
-    if c.cfg["recovery_only"] == true {
-        return Ok(());
-    }
-    webhook::start(c.clone())?;
-    delegation::start(c.clone());
-    let gc = c.clone();
-    std::thread::spawn(move || {
-        while !lease::leaving() {
-            if let Err(e) = gc.collect() {
-                eprintln!("object gc: {e}")
-            }
-            std::thread::sleep(Duration::from_secs(5));
-        }
-    });
-    let a = c.clone();
-    std::thread::spawn(move || {
-        while !lease::leaving() {
-            if let Err(e) = archive::poll(&a) {
-                eprintln!("archive: {e}")
-            }
-            std::thread::sleep(Duration::from_millis(300));
-        }
-    });
-
-    if c.cfg["managed_release"] == true {
-        let refresh = c.clone();
-        std::thread::spawn(move || {
-            loop {
-                if let Err(e) = refresh.warm() {
-                    eprintln!("refresh: {e}")
-                }
-                std::thread::sleep(Duration::from_secs(3));
-            }
-        });
-    }
-    Ok(())
 }

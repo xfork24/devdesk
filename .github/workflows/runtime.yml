@@ -93,7 +93,7 @@ jobs:
           - group: boundaries
             suites: J N R
           - group: recovery
-            suites: failures continuity backlog semantics migration parallel
+            suites: failures continuity backlog semantics migration parallel idle
     steps: &steps
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -179,7 +179,7 @@ jobs:
           - group: saga-recovery
             suites: saga-full saga-tls saga-promotion-v1 saga-promotion-v2 occupations
           - group: storage
-            suites: L storage-checks directory
+            suites: L storage-checks directory races history
           - group: release-and-events
             suites: F H
     steps: *steps

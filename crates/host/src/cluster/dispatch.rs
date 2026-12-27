@@ -2,6 +2,7 @@
 //! rotation between tenants, projects and services stays fair. Each request then has its own
 //! thread, lease and handler: what ends one of them does not touch the others.
 use super::*;
+use devdesk_adapters::service_cluster::{Rest, SCAN, Watch};
 use std::{
     collections::{BTreeSet, VecDeque},
     sync::{MutexGuard, mpsc},
@@ -9,38 +10,97 @@ use std::{
     time::Instant,
 };
 
-const IDLE: Duration = Duration::from_millis(150);
+/// Until the next look when a due request could not be claimed here.
+const BUSY: Duration = Duration::from_millis(150);
 
 type Service = Arc<Cluster>;
-type Project = VecDeque<Service>;
+type Project = VecDeque<Member>;
 type Tenant = VecDeque<Project>;
 type Pool = VecDeque<Tenant>;
 
+type Claimed = (Service, Value, Instant);
+
+/// One service of the pool, and what this process knows about its queue.
+struct Member {
+    service: Service,
+    watch: Watch,
+    /// When this node last said that it waits for requests it has worked on before.
+    waits: Option<Instant>,
+}
+impl Member {
+    fn new(service: Service) -> Self {
+        Self {
+            watch: service.db.watch(&["request"]),
+            service,
+            waits: None,
+        }
+    }
+    /// A request, or when to look again.
+    fn claim(&mut self) -> Result<Claimed, Instant> {
+        let c = &self.service;
+        if !node::usable(c) || c.crowded() {
+            return Err(Instant::now() + BUSY);
+        }
+        let stirs = c.db.stirs(&mut self.watch);
+        if stirs == Ok(false) && !c.unsure() {
+            self.wait();
+            return Err(self.watch.again());
+        }
+        let asked = Instant::now();
+        match stirs.and_then(|_| worker::claim(c)) {
+            Ok(Some(r)) => {
+                self.waits = None;
+                return Ok((c.clone(), r, asked));
+            }
+            Err(e) => eprintln!("claim: {e}"),
+            Ok(None) => (),
+        }
+        self.watch.pause(BUSY);
+        self.wait();
+        Err(self.watch.again())
+    }
+    /// Keeps the word that this node is free, so that others leave it the requests it knows.
+    fn wait(&mut self) {
+        if self
+            .waits
+            .is_some_and(|at| at.elapsed() < coordination::WAITS / 2)
+        {
+            return;
+        }
+        match coordination::waits(&self.service, true) {
+            Ok(()) => self.waits = Some(Instant::now()),
+            Err(e) => eprintln!("idle: {e}"),
+        }
+    }
+}
+
 // Move only the selected prefix, not the entire partition, to the tail.
 // An empty or temporarily unavailable service never monopolizes the worker.
-fn take(pool: &mut Pool) -> Option<(Service, Value, Instant)> {
+fn take(pool: &mut Pool) -> Result<Claimed, Instant> {
+    let mut again = Instant::now() + SCAN;
     for _ in 0..pool.len() {
         pool.rotate_left(1);
-        let tenant = pool.back_mut()?;
+        let Some(tenant) = pool.back_mut() else {
+            break;
+        };
         for _ in 0..tenant.len() {
             tenant.rotate_left(1);
-            let project = tenant.back_mut()?;
+            let Some(project) = tenant.back_mut() else {
+                break;
+            };
             for _ in 0..project.len() {
                 project.rotate_left(1);
-                let service = project.back()?;
-                if !node::usable(service) || service.crowded() {
-                    continue;
-                }
-                let asked = Instant::now();
-                match worker::claim(service) {
-                    Ok(Some(r)) => return Some((service.clone(), r, asked)),
-                    Err(e) => eprintln!("claim: {e}"),
-                    Ok(None) => (),
+                let Some(member) = project.back_mut() else {
+                    break;
+                };
+                match member.claim() {
+                    Ok(claimed) => return Ok(claimed),
+                    Err(next) => again = again.min(next),
                 }
             }
         }
     }
-    None
+    Err(again)
 }
 
 pub(super) fn run(first: Service) -> Outcome<()> {
@@ -106,7 +166,7 @@ pub(super) fn run(first: Service) -> Outcome<()> {
             .or_default()
             .entry(project)
             .or_default()
-            .push_back(c);
+            .push_back(Member::new(c));
     }
     let mut pool: Pool = grouped
         .into_values()
@@ -114,7 +174,12 @@ pub(super) fn run(first: Service) -> Outcome<()> {
         .collect();
     startup::tell("READY=1");
     let done = execute(&mut pool, limit);
-    members.iter().for_each(|c| node::left(c));
+    for c in &members {
+        node::left(c);
+        if let Err(e) = coordination::waits(c, false) {
+            eprintln!("idle: {e}");
+        }
+    }
     done
 }
 
@@ -127,43 +192,46 @@ struct Place(mpsc::Sender<bool>);
 impl Drop for Place {
     fn drop(&mut self) {
         let _ = self.0.send(!thread::panicking());
+        background::wake();
     }
 }
 
 /// Claims while a place is free. A process that was asked to stop claims nothing more and ends
 /// when its requests have committed their step or were given back.
 fn execute(pool: &mut Pool, limit: usize) -> Outcome<()> {
-    let (ended, ends) = mpsc::channel();
+    let (ended, ends) = mpsc::channel::<bool>();
     thread::scope(|threads| {
-        let mut busy = 0;
+        let (mut busy, mut rest) = (0, Rest::default());
         while !lease::leaving() {
             node::recheck();
-            if busy < limit
-                && let Some((c, r, asked)) = take(pool)
-            {
-                busy += 1;
-                let place = Place(ended.clone());
-                let mine = c.start(&r)?;
-                threads.spawn(move || {
-                    let _place = place;
-                    if let Err(e) = worker::execute(&c, r, asked) {
-                        eprintln!("request interrupted: {e}")
-                    }
-                    c.end(&mine);
-                });
-                if busy < limit {
-                    continue;
-                }
-            }
-            let mut end = ends.recv_timeout(IDLE).ok();
-            while let Some(sound) = end {
+            while let Ok(sound) = ends.try_recv() {
                 busy -= 1;
                 if !sound {
                     lease::leave();
                     return Err("worker_exit".into());
                 }
-                end = ends.try_recv().ok();
             }
+            // With every place taken only the end of a request matters.
+            let mut again = Instant::now() + SCAN;
+            if busy < limit {
+                match take(pool) {
+                    Ok((c, r, asked)) => {
+                        busy += 1;
+                        let place = Place(ended.clone());
+                        let mine = c.start(&r)?;
+                        threads.spawn(move || {
+                            let _place = place;
+                            if let Err(e) = worker::execute(&c, r, asked) {
+                                eprintln!("request interrupted: {e}")
+                            }
+                            c.end(&mine);
+                        });
+                        continue;
+                    }
+                    Err(next) => again = next,
+                }
+            }
+            rest.until(again);
         }
         Ok(())
     })
@@ -172,6 +240,15 @@ fn execute(pool: &mut Pool, limit: usize) -> Outcome<()> {
 impl Cluster {
     fn local(&self) -> MutexGuard<'_, BTreeSet<Turn>> {
         self.running.lock().unwrap_or_else(|p| p.into_inner())
+    }
+    /// The answer to a claim was lost.
+    pub(super) fn doubt(&self) {
+        let until = Instant::now() + Duration::from_millis(self.ttl);
+        *self.unsure.lock().unwrap_or_else(|p| p.into_inner()) = Some(until);
+    }
+    pub(super) fn unsure(&self) -> bool {
+        let until = *self.unsure.lock().unwrap_or_else(|p| p.into_inner());
+        until.is_some_and(|until| Instant::now() < until)
     }
     pub(super) fn running(&self) -> Vec<String> {
         self.local().iter().map(|turn| turn.0.clone()).collect()

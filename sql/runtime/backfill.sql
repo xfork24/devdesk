@@ -1,13 +1,18 @@
 -- The running aggregate stays authoritative. A failed copy is restartable.
 \set ON_ERROR_STOP on
 BEGIN;
+SELECT runtime_gate(:'scope',true);
 SELECT scope FROM runtime_authority WHERE scope=:'scope' AND ledger_format=1 FOR UPDATE;
 INSERT INTO runtime_layout(scope,phase)
  SELECT scope,'copying' FROM runtime_authority WHERE scope=:'scope' AND ledger_format=1
  ON CONFLICT (scope) DO NOTHING;
 COMMIT;
+-- The snapshot begins while nobody writes. Otherwise a change with a lower number could commit
+-- later than one it already contains.
+SELECT pg_advisory_lock(hashtextextended(:'scope',1754));
 BEGIN ISOLATION LEVEL REPEATABLE READ;
 SELECT set_config('devdesk.scope',:'scope',true);
+SELECT pg_advisory_unlock(hashtextextended(:'scope',1754));
 DO $$
 DECLARE s text:=current_setting('devdesk.scope'); v jsonb;
 BEGIN

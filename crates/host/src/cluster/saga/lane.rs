@@ -49,7 +49,7 @@ pub(super) fn busy(c: &Cluster, t: &mut Tx) -> Outcome<Vec<String>> {
         let Ok(traffic) = wire::certificate(route).and_then(|cert| traffic(&cert)) else {
             continue;
         };
-        if full(&t.get(LANE, name)?, &traffic, t.now) {
+        if full(&t.peek(LANE, name)?, &traffic, t.now) {
             names.push(name.clone());
         }
     }

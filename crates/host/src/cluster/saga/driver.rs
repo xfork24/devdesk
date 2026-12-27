@@ -310,20 +310,24 @@ pub(in crate::cluster) fn run(c: Arc<Cluster>) -> Outcome<()> {
         "invalid_adapter_role",
     )?;
     let mut calls: Vec<std::thread::JoinHandle<()>> = vec![];
-    while !lease::leaving() {
-        calls.retain(|call| !call.is_finished());
-        match c.authorized(actor, |t| take(&c, t)) {
-            Ok(Turn::Stepped) => continue,
-            Ok(Turn::Call(call)) => {
-                let c = c.clone();
-                calls.push(std::thread::spawn(move || call.run(&c)));
-                continue;
+    background::serve(
+        &c,
+        "saga adapter",
+        &["saga_outbox"],
+        Duration::from_millis(100),
+        || {
+            calls.retain(|call| !call.is_finished());
+            match c.together(actor, |t| take(&c, t))? {
+                Turn::Idle => return Ok(false),
+                Turn::Stepped => {}
+                Turn::Call(call) => {
+                    let c = c.clone();
+                    calls.push(std::thread::spawn(move || call.run(&c)));
+                }
             }
-            Ok(Turn::Idle) => {}
-            Err(error) => eprintln!("saga adapter: {error}"),
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
+            Ok(true)
+        },
+    );
     // A dispatch and its receipt finish before the process ends.
     for call in calls {
         let _ = call.join();

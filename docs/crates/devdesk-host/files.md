@@ -18,6 +18,7 @@
 | [src/cluster/agent_provider.rs](../../../crates/host/src/cluster/agent_provider.rs) | Independent model reservations. A claim may have dispatched a paid inference and remains charged until a recorded turn or explicit review. |
 | [src/cluster/api.rs](../../../crates/host/src/cluster/api.rs) | `serve`、`health`、`Response` |
 | [src/cluster/archive.rs](../../../crates/host/src/cluster/archive.rs) | The finished history of a request, kept as one JSON document in the object store and cut into segments, so a long history has no limit. |
+| [src/cluster/background.rs](../../../crates/host/src/cluster/background.rs) | Loops that wait for due records. While nothing is due they sleep and write nothing. |
 | [src/cluster/binding.rs](../../../crates/host/src/cluster/binding.rs) | A signed L2 request owns its operations. The worker never receives an egress credential. It persists plans, then yields to the trusted target. |
 | [src/cluster/bridge.rs](../../../crates/host/src/cluster/bridge.rs) | The harness receives an opaque grant, never a transaction credential. A tool name resolves only to the current round's frozen input or an exact operator-defined atomic adjustment. Input, addresses, files and commands supplied by the model cannot become a write template. |
 | [src/cluster/coordination.rs](../../../crates/host/src/cluster/coordination.rs) | Stable merchant claims, deployment limits and bounded locality. |
