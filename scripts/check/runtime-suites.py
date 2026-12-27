@@ -36,6 +36,8 @@ SCRIPTS = {
     'saga-payment': ('commit', ['runtime_saga_payment.py'], False),
     'saga-isolation': ('commit', ['runtime_saga_isolation.py'], False),
     'saga-orders': ('commit', ['runtime_saga_orders.py'], False),
+    # Its other cases drive the page, see MANUAL.
+    'desk': ('commit', ['runtime_desk.py', 'lists', 'split'], False),
     'execution': ('commit', ['runtime_execution.py'], False),
     'failures': ('commit', ['runtime_failures.py'], False),
     'continuity': ('commit', ['runtime_continuity.py'], False),
@@ -67,6 +69,7 @@ MANUAL = {
     'I': 'the same, and an older Host in DEVDESK_BASE_HOST',
     'U': 'an older Host in DEVDESK_BASE_HOST',
     'W': 'Chromium and a built Web Core',
+    'runtime_desk.py': 'Chromium and a built Web Core, for the cases approver, operator, decisions and dropped',
     'runtime_deployment.py': 'root on a Linux that may be thrown away; the deployment job of runtime.yml runs it',
     'runtime_inspection.py': 'inspection package and a local GLM-OCR model',
     'runtime_inspection_providers.py': 'a local GLM-OCR model',

@@ -16,6 +16,20 @@ pub(in crate::cluster) fn replace_undo(
     r: &mut Value,
     p: &Value,
 ) -> Outcome<Value> {
+    let mut ledger = t.get("meta", "transactions")?;
+    let planned = plan_undo(c, t, r, &mut ledger, p)?;
+    t.put("meta", "transactions", &ledger, None)?;
+    Ok(planned)
+}
+
+/// The same decision on a ledger that the caller stores, or only asks.
+pub(in crate::cluster) fn plan_undo(
+    c: &Cluster,
+    t: &mut Tx,
+    r: &mut Value,
+    ledger: &mut Value,
+    p: &Value,
+) -> Outcome<Value> {
     stopped(r)?;
     let key = text(p, "key")?;
     checked(r["saga_ops"][key].is_object(), "not_found")?;
@@ -23,12 +37,9 @@ pub(in crate::cluster) fn replace_undo(
         None | Some(Value::Null) => None,
         Some(value) => Some(value.as_u64().ok_or("invalid_units")?),
     };
-    let mut ledger = t.get("meta", "transactions")?;
-    let row = tx::planned(&ledger, text(r, "id")?, key).map_err(|e| e.code)?;
+    let row = tx::planned(ledger, text(r, "id")?, key).map_err(|e| e.code)?;
     checked(row["remaining"].as_u64().unwrap_or(0) > 0, "no_residual")?;
-    let planned = driver::inverse(c, t, r, &mut ledger, key, &row, units)?;
-    t.put("meta", "transactions", &ledger, None)?;
-    Ok(planned)
+    driver::inverse(c, t, r, ledger, key, &row, units)
 }
 
 /// Leaves the named amounts outside. Every item states what the ledger holds, so nobody signs
@@ -40,35 +51,48 @@ pub(in crate::cluster) fn accept_residual(
     reason: &str,
     p: &Value,
 ) -> Outcome<Value> {
+    let mut ledger = t.get("meta", "transactions")?;
+    let left = waive(&mut ledger, r, t.now, actor, reason, p)?;
+    t.put("meta", "transactions", &ledger, None)?;
+    Ok(left)
+}
+
+/// The same decision on a ledger that the caller stores, or only asks.
+pub(in crate::cluster) fn waive(
+    ledger: &mut Value,
+    r: &Value,
+    now: u64,
+    actor: &str,
+    reason: &str,
+    p: &Value,
+) -> Outcome<Value> {
     stopped(r)?;
-    let id = text(r, "id")?.to_owned();
+    let id = text(r, "id")?;
     let responsible = text(p, "responsible")?;
     let items = p["items"]
         .as_array()
         .filter(|items| !items.is_empty())
         .ok_or("invalid_items")?;
-    let mut ledger = t.get("meta", "transactions")?;
     for item in items {
         let key = text(item, "key")?;
-        let row = tx::planned(&ledger, &id, key).map_err(|e| e.code)?;
+        let row = tx::planned(ledger, id, key).map_err(|e| e.code)?;
         let auth = tx::Authority {
-            request_id: &id,
+            request_id: id,
             principal: actor,
             permission: tx::Permission::Admin,
             lease: "",
-            now_ms: t.now,
+            now_ms: now,
         };
         let command = json!({"kind":"waive","key":key,"revision":row["revision"],
             "units":item["units"],"responsible":responsible,"reason":reason});
         tx::apply(
-            &mut ledger,
+            ledger,
             &auth,
             &hash(&("waive", key, &row["revision"])),
             &command,
         )
         .map_err(|e| e.code)?;
     }
-    t.put("meta", "transactions", &ledger, None)?;
     Ok(json!({"items":items,"responsible":responsible}))
 }
 

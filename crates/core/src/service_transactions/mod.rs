@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod children;
 pub use children::{link_remote, remote_proof, seal_child};
 mod effects;
-pub use effects::disputed;
+pub use effects::{Book, disputed};
 pub mod outlook;
 mod resources;
 pub mod saga;

@@ -4,9 +4,11 @@
 use super::*;
 mod balance;
 mod closing;
+mod desk;
 mod probing;
 mod reconciliation;
 use closing::Waiver;
+pub use desk::Book;
 pub(super) use reconciliation::Envelope;
 use reconciliation::Review;
 
@@ -451,6 +453,18 @@ impl Ledger {
             "holds_clear":self.holds_settled(a.request_id,false)})
     }
 
+    /// The operation, if it waits for an approval that would count now.
+    fn approvable(&self, a: &Authority<'_>, key: &str) -> Result<&Operation> {
+        let op = self.operation(a, key)?;
+        self.eligible(a, &op.spec)?;
+        ensure(
+            matches!(op.stage, Stage::Pending | Stage::Retryable)
+                && op.approval.as_ref().is_none_or(|p| p.until <= a.now_ms),
+            "revision_conflict",
+        )?;
+        Ok(op)
+    }
+
     pub(super) fn approve(
         &mut self,
         a: &Authority<'_>,
@@ -459,20 +473,12 @@ impl Ledger {
         until: u64,
     ) -> Result<Value> {
         a.allow(Permission::Approver)?;
-        let op = self.operation(a, key)?;
-        self.eligible(a, &op.spec)?;
+        let op = self.approvable(a, key)?;
         ensure(
-            matches!(op.stage, Stage::Pending | Stage::Retryable)
-                && op.digest == digest
-                && a.now_ms < until
-                && until <= op.spec.expires_at,
+            op.digest == digest && a.now_ms < until && until <= op.spec.expires_at,
             "revision_conflict",
         )?;
         let op = self.change(key)?;
-        ensure(
-            op.approval.as_ref().is_none_or(|p| p.until <= a.now_ms),
-            "revision_conflict",
-        )?;
         op.review.note(a, "approved", json!({"until":until}))?;
         op.approval = Some(Approval {
             principal: a.principal.into(),

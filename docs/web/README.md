@@ -5,7 +5,7 @@
 | 产物 | 说明 |
 | --- | --- |
 | `index.html` | 工作台，连接开发 Host。领域、配置、工作流和讨论都在这里 |
-| `cluster.html` | [集群管理页](core-workbench.md#集群管理页)，连接集群 Control，只处理单个领域服务的调用与待办 |
+| `cluster.html` | [集群管理页](core-workbench.md#集群管理页)，连接集群 Control，审批、处置和查看单个领域服务的调用 |
 | `/assets/devdesk-ui.mjs`、`/assets/devdesk-kit.mjs` | Web SDK 与 Web Kit，供领域页面在运行时共用 |
 
 自带 L3 领域页面可在 `plugins/*/web/` 独立构建，也可由包脚本生成。外部 L3 独立发布。平台层级 L0/L1/L2/L3 的职责见[领域平台架构](../design/domain-platform.md#四层职责与源码)。

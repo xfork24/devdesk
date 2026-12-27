@@ -331,7 +331,7 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 | `POST /service/chunk` | `requester` | 续传一块，查询参数为 `project_id`、`service`、`version`、`upload_id`、`offset`、`sha256`。除最后一块外必须是 1 MiB |
 | `GET /service/file` | `requester` | 下载自己请求的 `final` 文件，须带 `request_id`、`file_id`、`revision` |
 | `GET /service/events` | 能读该请求的角色 | 单个请求的 SSE，用 `Last-Event-ID` 或 `cursor` 续接。每个进程最多 64 条，超出返回 429 |
-| `GET /service/feed` | `requester`、`admin` | 长轮询。`requester` 只见自己的请求，`admin` 见全部。每次最多返回一条，`wait` 大于 30 会被拒绝，最多 64 个并发 |
+| `GET /service/feed` | `requester`、`admin`、`approver`、`reviewer` | 长轮询。`requester` 只见自己的请求，`admin` 见全部。`approver` 与 `reviewer` 只得到前进的游标，没有事件内容，用来得知该重新读取待办。每次最多返回一条，`wait` 大于 30 会被拒绝，最多 64 个并发 |
 | `GET /catalog` | `admin`、`requester` | 列出该令牌能发现的服务：`tenant`、`project_id`、`service`、`version`、`base`、`digest`、`release_id`、`paused`。暂时不可用的服务仍列出，用 `unavailable` 给出原因，此时没有 `digest`、`release_id` 和 `paused` |
 
 `GET /catalog` 和 `GET /ready` 只在根路径。主配置的 `catalog` 登记了其他服务时，其余 12 条路由在 `/services/<别名>` 下各有一份，令牌按各成员自己的配置核对。请求体上限 24 MiB。
@@ -343,6 +343,7 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 - 不支持 `service.describe`、`service.list`、`service.list_requests`、`service.files`、`service.query`、`service.command`、`service.upload.cancel`、`service.interaction_link`、`service.acknowledge`、`service.feedback`，也没有 `/v1` REST 路由。发布、授权、绑定和 Webhook 由部署配置决定，没有对应方法。不接受身份提供方断言。
 - `/rpc` 的失败返回非 200 状态，响应体是 `{"error":{"data":{"code":"…"}}}`，没有 `jsonrpc` 和 `id`。
 - `service.submit` 的回执多出 `release_id`。通过 `/services/<别名>/rpc` 提交时，`events` 路径带同样的前缀。
+- 用 `service.requests` 检索请求，`service.list_requests` 只在开发 Host 上可用。
 - `service.cancel` 只接受请求的所有者。交互过期后，下一次 `service.get` 生成新的 `interaction_id` 和修订。
 - 上传有 64 MiB 上限，会话一小时后过期。`service.upload.begin` 要求 `purpose: "input"` 和小写十六进制 `sha256`。
 - SSE 与 feed 只发固定的事件类型，未列入的内部事件显示为 `request.progress`。`service.events` 方法返回原始类型，包括 `saga.*`、`effect.*` 和 `agent.*`。
@@ -357,13 +358,16 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 | `service.upload.begin`、`service.upload.commit` | requester | 分块上传，块经 `/service/chunk` 发送 |
 | `service.upload` | requester | 一次上传小文件：`name`、`content_base64`、`media_type` |
 | `service.get`、`service.events` | requester（自己的）、admin、当前交互指派的 reviewer 或 approver | 快照与事件。只有 admin 能看到事件中的节点、代次和步骤 |
+| `service.approvals` | 能调用 `/rpc` 的任何角色 | 当前身份现在可以决定的事项，最早受理的在前：待批准的业务操作（`transaction`）、待答复的问题（`question`）、待批准的 Agent 写入（`tool`）。每项给出 `version`、`decisions`，不能决定时给出原因 `blocked`。可用 `request_id` 只读一个请求，`cursor` 与 `limit`（1 到 100）分页。另返回 `actor` 与 `feed_cursor` |
+| `service.requests` | admin、requester（自己的） | 按 `request_id`、`request_key`、`owner`、`status`、`responsible`、`since`、`until` 检索，最近受理的在前。`status` 与 `responsible` 可以是一个值或一组值。`limit` 为 1 到 100。一页可能少于 `limit`，`next_cursor` 为空才是读完 |
+| `service.review` | admin、requester（自己的） | 一个请求的快照、业务操作与证据，以及现在会被接受的动作 `actions`，每个动作列出要填的内容。`elsewhere` 是要由别人或别的接口完成的动作。requester 得不到节点、代次和证据 |
 | `service.respond` | 当前交互指派的角色 | `interaction_id`、`revision`、`action`、`answer`、`command_id`。会签时 approver 不能是请求所有者 |
 | `service.cancel` | requester（自己的） | 有未结清的外部操作时停在 `cancelling` |
 | `service.resolve` | admin | 处置停住、持续重试的请求：`action`、`reason`、`revision`、`command_id`。`resume` 与 `cancel` 恢复或取消，`replace_undo`（`key`、可选 `units`）重新登记被拒的逆向，`accept_residual`（`items`、`responsible`）按残留金额结案。允许的动作见快照的 `handling`，处置记录保留在 `resolutions`。开发 Host 只接受本机会话 |
 | `service.download` | requester（自己的） | 取一个 `final` 文件，`metadata_only: true` 时只返回元数据 |
 | `service.archive` | admin | 读取终态归档，尚未写成时返回 `pending: true`。超过 8 MiB 的归档返回 `segments`，用 `segment` 参数从 0 起逐段读取，按序拼接后核对 `sha256` |
 | `service.diagnostics`、`service.health` | admin | 单个请求的诊断，部署的计数和告警 |
-| `service.admission` | admin | 暂停或恢复受理：`paused`、`expected_revision`、`command_id` |
+| `service.admission` | admin | 暂停或恢复受理：`paused`、`expected_revision`、`command_id`，可选 `reason`，随受理状态保存 |
 | `service.access.revoke` | admin | 把某主体与角色的授权代次加一：`principal`、`role`、`expected_epoch`、`command_id`。不能撤销自己 |
 | `service.providers`、`service.providers.update`、`service.providers.reconcile` | admin | 读取、按修订更新能力策略，提交签名证明核对费用 |
 | `service.signal` | signal | 向等待中的步骤提交事实：`request_id`、`step`、`fact`（不超过 16 KiB） |
@@ -373,9 +377,11 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 | `service.agent.review_rollback`、`service.agent.rollback` | compensator | 撤销该轮已提交的库内写入，不能是请求所有者或执行主体 |
 | `service.transaction` | 按命令 | 参数恰为 `request_id` 和 `action`，`action` 等同 `/transactions/{request}` 的请求体 |
 
-配置 `recovery_only: true` 后，只保留 `service.get`、`service.events`、`service.archive`、`service.diagnostics`、`service.download`、`service.cancel`、`service.health`、`service.access.revoke`、`service.agent.review_rollback` 和 `service.agent.rollback`，`/release` 被拒绝，事务端点只接受收尾所需的命令。
+配置 `recovery_only: true` 后，只保留 `service.get`、`service.events`、`service.archive`、`service.diagnostics`、`service.download`、`service.cancel`、`service.resolve`、`service.health`、`service.approvals`、`service.requests`、`service.review`、`service.access.revoke`、`service.agent.review_rollback` 和 `service.agent.rollback`，`/release` 被拒绝，事务端点只接受收尾所需的命令。
 
 服务契约里的 `developer_authorizer` 和 `release_approver` 交互在集群中不受支持。
+
+`service.approvals` 与 `service.review` 列出的决定和动作，是把相应命令的检查在副本上做一遍得到的，不写入任何内容。提交时服务器仍会重新检查。
 
 ### 发布操作
 

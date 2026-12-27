@@ -9,8 +9,10 @@ mod archive;
 mod background;
 mod binding;
 mod coordination;
+mod decision;
 mod delegation;
 mod deployment;
+mod desk;
 mod dispatch;
 mod effects;
 #[cfg(test)]

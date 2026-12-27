@@ -3716,6 +3716,16 @@
       ]
     },
     {
+      "method": "service.approvals",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/cluster/api.rs",
+        "crates/host/src/cluster/desk.rs"
+      ]
+    },
+    {
       "method": "service.archive",
       "access": "read",
       "scope": "explicit",
@@ -3785,6 +3795,26 @@
       "precondition": "expected_revision",
       "sites": [
         "crates/host/src/cluster/material.rs"
+      ]
+    },
+    {
+      "method": "service.requests",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/cluster/api.rs",
+        "crates/host/src/cluster/desk.rs"
+      ]
+    },
+    {
+      "method": "service.review",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/cluster/api.rs",
+        "crates/host/src/cluster/desk.rs"
       ]
     },
     {

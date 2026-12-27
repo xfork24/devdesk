@@ -34,16 +34,18 @@ try {
     await page.getByLabel("服务",{exact:true}).fill(scope.service);
     await page.getByLabel("服务版本").fill(String(scope.version));
     await page.getByLabel("访问令牌").fill(token);
-    await page.getByLabel("视图").selectOption("admin");
     await page.getByText("进入工作台").click();
+    await page.getByRole("button",{name:"调用查询"}).click();
     await page.getByLabel("调用编号").fill(rid);
-    await page.getByText("查看调用").click();
+    await page.getByRole("button",{name:"查找",exact:true}).click();
+    await page.getByRole("button",{name:rid}).click();
     await page.getByText(count+" 条记录").waitFor();
     await page.getByText(node,{exact:false}).first().waitFor();
+    await page.getByRole("button",{name:"OCR 部署策略"}).click();
     await page.getByText("读取部署策略").click();
     await page.getByLabel("项目并发").fill("2");
     await page.getByText("保存策略").click();
-    await page.waitForResponse(r=>r.url().endsWith("/rpc")&&r.status()===200,{timeout:1000}).catch(()=>{});
+    await page.getByRole("status").filter({hasText:"策略版本 2"}).waitFor();
     await page.getByText("断开连接").click();
     if (await page.getByLabel("访问令牌").inputValue()) throw Error("token not cleared");
 } finally { await b.close() }

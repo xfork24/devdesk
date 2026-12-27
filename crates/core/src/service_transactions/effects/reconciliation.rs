@@ -16,7 +16,7 @@ pub(in crate::service_transactions) struct Envelope {
 pub(super) struct Review {
     planner: String,
     revision: u64,
-    history: Vec<Value>,
+    pub(super) history: Vec<Value>,
     attempts: BTreeMap<u64, Value>,
     pub(super) pending: BTreeSet<String>,
     pub(super) result_digest: Option<String>,
