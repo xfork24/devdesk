@@ -432,9 +432,8 @@ impl Engine {
             "assess" => work["origin"] = data["origin"].clone(),
             "build" => {
                 work["release"]["delivery_digest"] = release["delivery_digest"].clone();
-                let result = &data["delivery_receipt"]["result"];
-                work["delivery_receipt"] = json!({"result":{"revision":result["revision"],
-                    "pull_request":result["pull_request"],"sync":result["sync"],"synchronized":result["synchronized"]}});
+                // Only the delegated executor knows the domain's result contract.
+                work["delivery_receipt"] = json!({"result":data["delivery_receipt"]["result"]});
             }
             "verify" => {
                 work["policy"]["evaluation"] =
