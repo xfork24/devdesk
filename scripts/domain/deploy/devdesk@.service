@@ -1,39 +1,71 @@
+# One role of the production cluster: control, runtime or adapter. The drop-ins in
+# devdesk@ROLE.service.d hold what only that role needs. See docs/runtime/deployment.md.
 [Unit]
 Description=DevDesk service role %i
-After=network-online.target
+Wants=network-online.target
+After=network-online.target devdesk-migrate.service
+# A database or an object store that is away for an hour must not end the role for good.
+StartLimitIntervalSec=0
 
 [Service]
-Type=exec
+Type=notify
+NotifyAccess=main
 User=devdesk-%i
 Group=devdesk-%i
 StateDirectory=devdesk-%i
+StateDirectoryMode=0700
 WorkingDirectory=/var/lib/devdesk-%i
 UMask=0077
+# The file belongs to root. The service gets a copy that nobody else can read.
 LoadCredential=cluster:/etc/devdesk/%i.json
 Environment=DEVDESK_CLUSTER_CONFIG=%d/cluster
-Environment=DEVDESK_SDK=/opt/devdesk/sdk/domain
+Environment=HOME=/var/lib/devdesk-%i
 EnvironmentFile=-/etc/devdesk/%i.env
 ExecStart=/opt/devdesk/devdesk-host --role %i --port 9071
-Restart=on-failure
+Restart=always
 RestartSec=3
-TimeoutStopSec=45
+# Longer than `stop_drain_ms` + `stop_grace_ms` and the commit after them.
+TimeoutStopSec=90
 # Only the Host receives SIGTERM. It ends or finishes its own handler processes.
 KillMode=mixed
+
 NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
 PrivateDevices=yes
 PrivateTmp=yes
+PrivateIPC=yes
 ProtectSystem=strict
 ProtectHome=yes
+ProtectProc=invisible
 ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
 ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
 RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
-CapabilityBoundingSet=
+LockPersonality=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+# Sockets of root in /run, such as the one of the system Docker, do not exist for the service.
+TemporaryFileSystem=/run:ro
+BindReadOnlyPaths=/run/systemd/notify
+BindReadOnlyPaths=-/run/systemd/resolve
+
+# Everything else is unreachable until a drop-in allows its address.
 IPAddressDeny=any
 IPAddressAllow=localhost
 MemoryMax=2G
-TasksMax=128
-CPUQuota=200%
+TasksMax=1024
+LimitNOFILE=65536
+LimitCORE=0
 
 [Install]
 WantedBy=multi-user.target

@@ -1,0 +1,51 @@
+# Creates or upgrades the runtime schema with the credentials of the database owner. It is never
+# started by itself. Starting it stops the roles first; start them again afterwards.
+[Unit]
+Description=DevDesk runtime schema migration
+Wants=network-online.target
+After=network-online.target
+Conflicts=devdesk@control.service devdesk@runtime.service devdesk@adapter.service
+
+[Service]
+Type=oneshot
+User=devdesk-migrate
+Group=devdesk-migrate
+UMask=0077
+LoadCredential=cluster:/etc/devdesk/migrate.json
+Environment=DEVDESK_CLUSTER_CONFIG=%d/cluster
+# DEVDESK_MIGRATE_ARGS="--application ROLE" names the account of the services.
+EnvironmentFile=-/etc/devdesk/migrate.env
+ExecStart=/opt/devdesk/devdesk-host --role migrate $DEVDESK_MIGRATE_ARGS
+# Half an upgrade is safe, but a large table takes its time.
+TimeoutStartSec=infinity
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateDevices=yes
+PrivateTmp=yes
+PrivateIPC=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+TemporaryFileSystem=/run:ro
+BindReadOnlyPaths=-/run/systemd/resolve
+InaccessiblePaths=-/var/lib/devdesk-handlers
+IPAddressDeny=any
+IPAddressAllow=localhost
+LimitCORE=0

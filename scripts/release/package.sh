@@ -117,14 +117,19 @@ package_target() {
         export DEVDESK_BUILTIN_EXTENSION_KEYS="[{\"key_id\":\"$DEVDESK_BUILTIN_EXTENSION_KEY_ID\",\"publisher\":\"DevDesk\",\"public_key\":\"$extension_public_key\"}]"
         bundled_extensions=true
       fi
-      cargo build --profile "$profile" --locked -p devdesk-host
-      binary="${CARGO_TARGET_DIR:-target}/$profile/devdesk-host"
-      ./scripts/platform/macos/sign-macos.sh "$binary"
+      if [[ -n "${DEVDESK_HOST_BINARY:-}" ]]; then
+        # Already built for this platform, such as by an earlier CI job. It is packed as it is.
+        binary="$DEVDESK_HOST_BINARY"
+      else
+        cargo build --profile "$profile" --locked -p devdesk-host
+        binary="${CARGO_TARGET_DIR:-target}/$profile/devdesk-host"
+        ./scripts/platform/macos/sign-macos.sh "$binary"
+      fi
       sdk_host="${sdk_host:-$binary}"
       version=$("$binary" --version)
       name="devdesk-core-host-${version##* }-$(rustc -vV | sed -n 's/^host: //p')${profile#release}"
       mkdir "$stage/$name"
-      cp "$binary" "$stage/$name/"
+      cp "$binary" "$stage/$name/devdesk-host"
       cp permissions/backends/docker/upstream/LICENSE.moby "$stage/$name/"
       # What an operator needs for `--role control|runtime|adapter`: the ledger scripts, the
       # operation tools and the service templates. The paths match the repository, because
