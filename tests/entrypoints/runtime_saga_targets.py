@@ -5,11 +5,12 @@ The order follows the target's signed receipts. Its own ledger judges every case
 
 import json
 import signal
+import time
 
 from domain_runtime import until
 from runtime_pool import stop
 from runtime_saga import Order, adapter, db, fault, pool_sql
-from runtime_saga_scenes import cancel, main, refunds
+from runtime_saga_scenes import cancel, main, owned, refunds
 
 
 def options(pool, target, **values):
@@ -21,7 +22,7 @@ def reissue(pool, target, **values):
     binding = pool.root / target / "binding.json"
     before = binding.read_text()
     options(pool, target, **values)
-    pool.targets[target].send_signal(signal.SIGHUP)
+    pool.targets[target].process.send_signal(signal.SIGHUP)
     until(lambda: binding.read_text() != before)
     return json.loads(binding.read_text())
 
@@ -132,7 +133,48 @@ def unreadable(pool):
     return {"kept": kept}
 
 
+def outage(pool, seconds=10):
+    """AT-19: the bank charges, the answer is lost and the bank stays away longer than the
+    quick questions last. Somebody is told, nobody has to act, and nothing is charged twice."""
+    order = Order(pool)
+    order.approve("reserve")
+    order.wait()
+    fault(pool, "charge", lose=True, once=True)
+    key = order.approve("charge")
+    until(lambda: charges(order))
+    pool.targets["bank"].crash()
+    step = order.wait(escalated=True)
+    assert (step["op"], step["reason"]) == ("probe", "outcome_unconfirmed"), step
+    handling = owned(order, "submit_evidence", "extend_probes", "cancel")
+    assert "outcome_unconfirmed" in pool.rpc("health", "admin")["alerts"]
+    events = len(pool.rpc("events", "admin", request_id=order.actor.id))
+    time.sleep(seconds)
+    assert order.snapshot()["status"] == "blocked"
+    quiet = len(pool.rpc("events", "admin", request_id=order.actor.id))
+    assert quiet == events, "every question of a long outage is on the timeline"
+    pool.targets["bank"].start()
+    # The hold of the stock has run out meanwhile, so the order is undone as the contract says.
+    result = finish(order)
+    assert charges(order) == [(10000,)]
+    assert result["arrivals"][key][0] == ("execute", 1)
+    assert all(op == "query" for op, _ in result["arrivals"][key][1:])
+    return {
+        "handling": handling,
+        "arrivals": result["arrivals"][key],
+        "status": result["status"],
+    }
+
+
+def finish(order):
+    """Approves whatever comes next, in either direction, until the order has ended."""
+    while (step := order.wait())["op"] == "approve":
+        view = order.actor.command("approver", "audit", key=step["key"])["audit"]
+        order.approve(view["payload"]["action"])
+    return order.result(step["op"])
+
+
 CASES = {
+    "outage": outage,
     "renewal": renewal,
     "renewed_refund": renewed_refund,
     "unreadable": unreadable,

@@ -47,6 +47,12 @@ pub(in crate::cluster) fn ingest(
     let r = t.get("request", id)?;
     checked(active(&r), "not_saga")?;
     let receipt = open(c, &r, signed)?;
+    let ledger = t.get("meta", "transactions")?;
+    if tx::saga::nothing_new(&ledger, id, &receipt.key, &receipt.proof["evidence"])
+        .map_err(|e| e.code)?
+    {
+        return Ok(json!({"stage":"sent","unchanged":true}));
+    }
     let mut row = json!({"request":id,"key":receipt.key,"received_at":t.now,"proof":signed,"operator":operator});
     t.put("saga_inbox", &receipt.envelope, &row, None)?;
     match t.attempt(|t| judge(c, t, r, &receipt))? {

@@ -108,13 +108,17 @@ fn unproven(rows: &[Entry], now: u64) -> Option<Value> {
             return Some(e.step("review", "disputed_evidence", None));
         }
         if e.stage() == "sent" || (e.stage() == "applied" && row["result_ready"] != true) {
-            if row["probe_exhausted"] == true
-                || row["probe_deadline"].as_u64().is_none_or(|v| v <= now)
-            {
-                return Some(e.step("review", "probe_limit", None));
-            }
+            // Asking goes on. After the quick series somebody else has to know about it.
+            let escalated = row["probe_exhausted"] == true;
+            let reason = match (e.stage(), escalated) {
+                ("applied", _) => "result_missing",
+                (_, true) => "outcome_unconfirmed",
+                _ => "outcome_unknown",
+            };
             let due = row["next_probe"].as_u64().unwrap_or(now).max(now);
-            return Some(e.step("probe", "outcome_unknown", Some(due)));
+            let mut step = e.step("probe", reason, Some(due));
+            step["escalated"] = json!(escalated);
+            return Some(step);
         }
     }
     None
@@ -218,6 +222,36 @@ pub fn decision(state: &Value, r: &Value, now: u64) -> Result<Value> {
         .rev()
         .find_map(|e| unwind(e, now))
         .unwrap_or_else(|| json!({"op":"settle","due":now})))
+}
+
+/// The schedule of questions the target declared for the attempt that is leaving now.
+pub fn declare_probes(
+    state: &mut Value,
+    auth: &Authority<'_>,
+    key: &str,
+    first: u64,
+    pauses: &[u64],
+    idle: u64,
+) -> Result<()> {
+    let mut ledger = Ledger::read(state)?;
+    ledger.declare_probes(auth, key, first, pauses, idle)?;
+    ledger.write(state)
+}
+
+/// One question to the target. The revision makes it unique, so no command is remembered.
+pub fn probe(state: &mut Value, auth: &Authority<'_>, key: &str, revision: u64) -> Result<Value> {
+    let mut ledger = Ledger::read(state)?;
+    let asked = ledger.probe(auth, key, revision)?;
+    ledger.write(state)?;
+    Ok(asked)
+}
+
+/// An answer that says as little as the one before it. It is no fact to keep.
+pub fn nothing_new(state: &Value, id: &str, key: &str, evidence: &Value) -> Result<bool> {
+    let Ok(evidence) = serde_json::from_value(evidence.clone()) else {
+        return Ok(false);
+    };
+    Ok(Ledger::read(state)?.nothing_new(id, key, &evidence))
 }
 
 /// The trusted store, under the same transaction as receive, detected a

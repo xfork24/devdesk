@@ -52,6 +52,21 @@ fn same_target(meta: &Value, route: &Value) -> Outcome<()> {
     )
 }
 
+fn authority<'a>(id: &'a str, now: u64, role: tx::Permission, lease: &'a str) -> tx::Authority<'a> {
+    tx::Authority {
+        request_id: id,
+        now_ms: now,
+        permission: role,
+        principal: match role {
+            tx::Permission::Admin => "saga.resource",
+            tx::Permission::Observer => "saga.observer",
+            tx::Permission::Compensator => "saga.reverse",
+            _ => "saga.worker",
+        },
+        lease,
+    }
+}
+
 fn apply(
     ledger: &mut Value,
     id: &str,
@@ -61,19 +76,7 @@ fn apply(
     token: &str,
     cmd: Value,
 ) -> Outcome<Value> {
-    let principal = match role {
-        tx::Permission::Admin => "saga.resource",
-        tx::Permission::Observer => "saga.observer",
-        tx::Permission::Compensator => "saga.reverse",
-        _ => "saga.worker",
-    };
-    let auth = tx::Authority {
-        request_id: id,
-        now_ms: now,
-        permission: role,
-        principal,
-        lease,
-    };
+    let auth = authority(id, now, role, lease);
     tx::apply(ledger, &auth, token, &cmd).map_err(|e| e.code)
 }
 

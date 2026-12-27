@@ -109,7 +109,7 @@ impl Tx<'_> {
             .query(
                 "SELECT body FROM runtime_record WHERE scope=$1 AND kind='request'
                  AND (body->>'status'='blocked' OR (body->>'status'='cancelling'
-                  AND body#>>'{saga_next,op}' IN ('review','approve')))
+                  AND (body#>>'{saga_next,op}' IN ('review','approve') OR body#>>'{saga_next,escalated}'='true')))
                  ORDER BY (body->>'progress_at')::bigint,key LIMIT 32",
                 &[&self.scope],
             )
@@ -144,6 +144,7 @@ impl Tx<'_> {
              greatest((body->>'deferrals')::bigint,(body->>'step_errors')::bigint)>2),
            'compensation_failed',count(*) FILTER (WHERE body->>'status'='cancelling' AND body#>>'{saga_next,op}'='review'),
            'transaction_blocked',count(*) FILTER (WHERE body->>'status'='blocked' AND body#>>'{saga_next,op}'='review'),
+           'outcome_unconfirmed',count(*) FILTER (WHERE body->>'status' IN ('blocked','cancelling') AND body#>>'{saga_next,escalated}'='true'),
            'delegation_errors',(SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind='delegation' AND (body->>'errors')::int>2 AND due IS NOT NULL),
            'archive_errors',(SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind='archive' AND (body->>'errors')::int>2 AND due IS NOT NULL),
            'missing_replicas',(SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind='object_degraded' AND body->>'missing'='true'),

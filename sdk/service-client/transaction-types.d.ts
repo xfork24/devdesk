@@ -230,6 +230,9 @@ export type TransactionResponse = {
   stage: "conflict";
   proof: TxDigest;
 } | {
+  stage: "sent";
+  unchanged: true;
+} | {
   stored: true;
   proof: TxDigest;
   error: TxIdentifier;

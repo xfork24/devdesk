@@ -41,6 +41,10 @@ pub enum Move {
     ReplaceUndo,
     /// End the request although a named amount stays with the target.
     AcceptResidual,
+    /// Bring the target's signed receipt instead of waiting for the next question.
+    SubmitEvidence,
+    /// Ask quickly again for a while.
+    ExtendProbes,
 }
 
 const MOVES: &[(Move, &str, &str, &str)] = &[
@@ -70,6 +74,18 @@ const MOVES: &[(Move, &str, &str, &str)] = &[
         Move::AcceptResidual,
         "accept_residual",
         "service.resolve",
+        "admin",
+    ),
+    (
+        Move::SubmitEvidence,
+        "submit_evidence",
+        "service.transaction",
+        "observer",
+    ),
+    (
+        Move::ExtendProbes,
+        "extend_probes",
+        "service.transaction",
         "admin",
     ),
 ];

@@ -22,7 +22,9 @@
 | `expired_lease` | 有请求的租约过期，尚未被接管 |
 | `blocked_request` | 有请求停在 `blocked` |
 | `stalled`、`model_overdue`、`approval_overdue` | 步骤、Agent 或审批超过告警门槛 |
-| `transaction_overdue`、`settlement_review`、`compensation_failed` | 交易长时间未结、存在争议、补偿失败 |
+| `transaction_overdue`、`settlement_review` | 交易长时间未结、存在争议 |
+| `outcome_unconfirmed` | 目标迟迟不确认一笔操作，平台在低频查单 |
+| `transaction_blocked`、`compensation_failed` | 业务操作或补偿停在需要人工决定的地方，原因见请求的 `handling` |
 | `peer_unreachable` | 跨包委托的投递失败 |
 | `object_degraded` | 对象缺少一份副本 |
 | `archive_failing` | 有归档已连续失败 3 次以上 |

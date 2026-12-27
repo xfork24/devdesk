@@ -108,6 +108,23 @@ handlers["intake-register.register"] = ({input,state,receipt}) => {
 """)
 
 
+class Target:
+    """An independent party with its own process and ledger."""
+
+    def __init__(self, pool, directory, name, number, endpoint):
+        self.command = ["node", TARGET, directory, name, str(number), endpoint]
+        self.pool, self.directory = pool, directory
+        self.start()
+
+    def start(self):
+        self.process = subprocess.Popen(self.command, cwd=self.directory)
+        self.pool.callback(stop, self.process)
+
+    def crash(self):
+        self.process.kill()
+        self.process.wait(timeout=10)
+
+
 def fixture(pool, change=package):
     path = pool.root / "saga.zip"
     runpy.run_path(str(ROOT / "tests/fixtures/intake/build.py"))["build"](
@@ -126,11 +143,7 @@ def fixture(pool, change=package):
         (directory / "secret.json").write_text(json.dumps(tokens[name]))
         p = port()
         endpoint = f"http://127.0.0.1:{p}/v2"
-        proc = subprocess.Popen(
-            ["node", TARGET, directory, name, str(p), endpoint], cwd=directory
-        )
-        pool.callback(stop, proc)
-        pool.targets[name] = proc
+        pool.targets[name] = Target(pool, directory, name, p, endpoint)
         path = directory / "binding.json"
         until(path.exists)
         routes[name] = json.loads(path.read_text())
@@ -209,13 +222,17 @@ class Order:
     def snapshot(self):
         return self.pool.rpc("get", request_id=self.actor.id)
 
-    def wait(self, wanted=None):
+    def wait(self, wanted=None, escalated=False):
+        """The next question to a person. `escalated`: also an outcome nobody confirms."""
+
         def poll():
             r = self.snapshot()
             step = r.get("saga_next") or {}
             if r["status"] in ["completed", "cancelled", "failed"]:
                 return {"op": r["status"], "error": r["error"]}
             if step.get("op") == "review" or step.get("op") == (wanted or "approve"):
+                return step
+            if escalated and step.get("escalated"):
                 return step
             return None
 

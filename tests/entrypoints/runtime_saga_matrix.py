@@ -49,6 +49,28 @@ def matrix(pool, gate, order, adapter, db, fault, recovery_only=False):
             key,
         )
 
+    def extend(o, key):
+        def grant():
+            state = audit(o, key)
+            args = {
+                "key": key,
+                "revision": state["revision"],
+                "limit": state["probes"] + 5,
+                "until": o.data["deadline"],
+                "reason": "target-restored",
+            }
+            try:
+                return o.actor.command("admin", "extend_probes", **args)
+            except AssertionError as error:
+                # Another question went out in between, or it already brought the answer.
+                if not any(
+                    code in str(error) for code in ("revision_conflict", "blocked")
+                ):
+                    raise
+                return not audit(o, key)["requires_reconciliation"]
+
+        until(grant)
+
     def settle(o):
         for action in ("refund", "refund", "release"):
             o.approve(action)
@@ -212,8 +234,8 @@ def matrix(pool, gate, order, adapter, db, fault, recovery_only=False):
         pending.approve("reserve")
         f = fault(pool, "charge", processing=True, no_close=True)
         bank = pending.approve("charge")
-        blocked = pending.wait()
-        assert blocked["reason"] == "probe_limit", blocked
+        blocked = pending.wait(escalated=True)
+        assert blocked["reason"] == "outcome_unconfirmed", blocked
         # Nobody can write off an outcome the target has not proven.
         assert pending.snapshot()["status"] == "blocked"
         resolve(
@@ -225,30 +247,12 @@ def matrix(pool, gate, order, adapter, db, fault, recovery_only=False):
         )
         cancel(pending)
         f.unlink()
-        pending.actor.command(
-            "admin",
-            "extend_probes",
-            key=bank,
-            revision=audit(pending, bank)["revision"],
-            limit=5,
-            until=pending.data["deadline"],
-            reason="review-complete",
-        )
+        # Asking goes on by itself. An administrator only makes it quicker.
+        extend(pending, bank)
         pending.approve("release")
         out["unknown"] = pending.result("cancelled")
         assert sum(op == "execute" for op, n in hits(bank)) == 1
         print("manual reconciliation verified", flush=True)
-
-    def extend(o, key):
-        o.actor.command(
-            "admin",
-            "extend_probes",
-            key=key,
-            revision=audit(o, key)["revision"],
-            limit=8,
-            until=o.data["deadline"],
-            reason="target-restored",
-        )
 
     pool.reset()
     expired = order(pool)
@@ -256,8 +260,8 @@ def matrix(pool, gate, order, adapter, db, fault, recovery_only=False):
     expired.wait()
     f = fault(pool, "charge", withhold_body=True)
     bank = expired.approve("charge")
-    stalled = expired.wait()
-    assert stalled["reason"] == "probe_limit", stalled
+    stalled = expired.wait(escalated=True)
+    assert stalled["reason"] == "result_missing", stalled
     check = audit(expired, bank)
     assert not check["result_ready"] and check["confirmed"] == 10000
     proof = json.loads((pool.root / "bank" / (bank + ".json")).read_text())
@@ -274,7 +278,6 @@ def matrix(pool, gate, order, adapter, db, fault, recovery_only=False):
     )[0][0]
     time.sleep(max(0, deadline / 1000 - time.time() + 0.1))
     f.unlink()
-    extend(expired, bank)
     for name in ("refund", "refund", "release"):
         expired.approve(name)
     out["expired_paid"] = expired.result("failed")
@@ -310,14 +313,13 @@ def matrix(pool, gate, order, adapter, db, fault, recovery_only=False):
     partial.wait()
     arm("receipt")
     f = fault(pool, "refund", partial=2000, unsealed=True)
-    refund = partial.approve("refund")
+    partial.approve("refund")
     old = trapped("receipt")
     kill(old)
     release("receipt")
-    blocked = partial.wait()
-    assert blocked["reason"] == "probe_limit" and blocked["pending_units"] == 6000, (
-        blocked
-    )
+    blocked = partial.wait(escalated=True)
+    assert blocked["reason"] == "outcome_unconfirmed", blocked
+    assert blocked["pending_units"] == 6000, blocked
     bank = partial.approvals["charge"][0]
     assert audit(partial, bank)["remaining"] == 0
     assert db(
@@ -327,7 +329,6 @@ def matrix(pool, gate, order, adapter, db, fault, recovery_only=False):
         partial.order,
     ) == [(6000,)]
     f.unlink()
-    extend(partial, refund)
     partial.approve("refund")
     partial.approve("release")
     out["partial_unsealed"] = partial.result("cancelled")

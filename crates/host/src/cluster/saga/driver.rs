@@ -164,7 +164,16 @@ fn take(c: &Cluster, t: &mut Tx) -> Outcome<Option<Ticket>> {
                 if op == "inverse" {
                     return inverse(c, t, &mut r, &mut state, key, &row, None).map(drop);
                 }
-                let role = permission(&row);
+                if op == "probe" {
+                    // Asking sends no money. It needs the same target, not a valid certificate.
+                    let m = &r["saga_ops"][key];
+                    same_target(m, &c.cfg["saga_targets"][text(m, "target")?])?;
+                    let revision = row["revision"].as_u64().ok_or("invalid_revision")?;
+                    let observer = authority(request_id, t.now, tx::Permission::Observer, &lease);
+                    tx::saga::probe(&mut state, &observer, key, revision).map_err(|e| e.code)?;
+                    ticket = Some(Ticket::Wire(request(&r, key, &row, Value::Null)));
+                    return Ok(());
+                }
                 let cmd = match op {
                     "permit" => {
                         check(c, t, &r, key, true)?;
@@ -176,23 +185,13 @@ fn take(c: &Cluster, t: &mut Tx) -> Outcome<Option<Ticket>> {
                     "close_unsent" => {
                         json!({"kind":"close_unsent","key":key,"revision":row["revision"],"reason":"expired"})
                     }
-                    "probe" => {
-                        // Asking sends no money. It needs the same target, not a valid certificate.
-                        let m = &r["saga_ops"][key];
-                        same_target(m, &c.cfg["saga_targets"][text(m, "target")?])?;
-                        json!({"kind":"probe","key":key,"revision":row["revision"]})
-                    }
                     _ => return Err("invalid_next_action".into()),
                 };
-                let receipt = apply(
+                apply(
                     &mut state,
                     request_id,
                     t.now,
-                    if op == "probe" {
-                        tx::Permission::Observer
-                    } else {
-                        role
-                    },
+                    permission(&row),
                     &lease,
                     &hash(&(key, op, &row["revision"])),
                     cmd,
@@ -202,8 +201,6 @@ fn take(c: &Cluster, t: &mut Tx) -> Outcome<Option<Ticket>> {
                         request: request_id.into(),
                         lease: lease.clone(),
                     });
-                } else if op == "probe" && receipt["probe"].is_object() {
-                    ticket = Some(Ticket::Wire(request(&r, key, &row, Value::Null)));
                 }
                 Ok(())
             }
@@ -222,6 +219,13 @@ fn take(c: &Cluster, t: &mut Tx) -> Outcome<Option<Ticket>> {
         }
     }
     r["saga_actor"] = json!({"node":c.node,"principal":c.cfg["adapter_identity"]["principal"],"op":op,"key":key,"at":t.now});
+    if decision["escalated"] == true && r["saga_next"]["escalated"] == true {
+        // The timeline says once that the outcome stays open, not at every question.
+        t.put("meta", "transactions", &state, None)?;
+        schedule(t, &mut r)?;
+        t.put("request", request_id, &r, None)?;
+        return Ok(ticket);
+    }
     commit(c, t, &mut r, &state, &format!("saga.{op}"))?;
     if let Some(Ticket::Permit { .. }) = ticket {
         let until = t.now + 2500;
@@ -318,17 +322,20 @@ fn discharge(c: &Cluster, t: &mut Tx, request_id: &str, lease: &str) -> Outcome<
         json!({"kind":"dispatch","key":key,"attempt":row["attempt"]}),
     )?;
     checked(result["dispatch"].is_object(), "dispatch_consumed")?;
+    let target = text(&r["saga_ops"][key], "target")?;
+    let schedule = wire::probes(&wire::certificate(&c.cfg["saga_targets"][target])?)?;
+    let sender = authority(request_id, t.now, permission(&row), lease);
+    tx::saga::declare_probes(
+        &mut state,
+        &sender,
+        key,
+        schedule.after_ms,
+        &schedule.pauses_ms,
+        schedule.idle_ms,
+    )
+    .map_err(|e| e.code)?;
     commit(c, t, &mut r, &state, "saga.dispatched")?;
-    let mut queued = t.get("saga_outbox", request_id)?;
-    checked(queued["action"] == "probe", "missing_probe")?;
-    let query_at = t.now
-        + if c.cfg["saga_fixture"] == true {
-            600
-        } else {
-            5500
-        };
-    queued["due"] = json!(query_at);
-    t.put("saga_outbox", request_id, &queued, Some(query_at))?;
+    let query_at = t.now.saturating_add(schedule.after_ms);
     Ok(Dispatch {
         body: request(&r, key, &row, result["dispatch"].clone()),
         revision: r["revision"].clone(),

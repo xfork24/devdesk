@@ -83,6 +83,8 @@ export type ServiceSnapshot = {
     attempt?: number;
     expires_at?: number;
     due?: number | null;
+    /** The declared quick questions brought no answer. The platform goes on asking slowly. */
+    escalated?: boolean;
   };
   pending_transactions?: Array<ServiceTransactionRef>;
   branches?: unknown;

@@ -128,6 +128,37 @@ fn endpoint(cfg: &Value, route: &Value) -> Outcome<String> {
     Ok(address.to_owned())
 }
 
+/// When to ask about an operation whose answer did not arrive. The target knows how long it
+/// takes; one that declares nothing is asked by the default below.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Probes {
+    pub(super) after_ms: u64,
+    pub(super) pauses_ms: Vec<u64>,
+    pub(super) idle_ms: u64,
+}
+
+pub(super) fn probes(cert: &Value) -> Outcome<Probes> {
+    let declared = &cert["capabilities"]["probe"];
+    if declared.is_null() {
+        return Ok(Probes {
+            after_ms: 5_500,
+            pauses_ms: vec![500, 1_000, 2_000, 5_000, 10_000, 30_000],
+            idle_ms: 60_000,
+        });
+    }
+    let schedule: Probes =
+        serde_json::from_value(declared.clone()).map_err(|_| "invalid_probe_schedule")?;
+    checked(
+        schedule.after_ms > 0
+            && schedule.idle_ms > 0
+            && !schedule.pauses_ms.is_empty()
+            && !schedule.pauses_ms.contains(&0),
+        "invalid_probe_schedule",
+    )?;
+    Ok(schedule)
+}
+
 pub(super) fn validate(
     cfg: &Value,
     rule: &binding::TransactionDeclaration,
@@ -137,6 +168,7 @@ pub(super) fn validate(
     endpoint(cfg, route)?;
     let cert = certificate(route)?;
     let caps = &cert["capabilities"];
+    probes(&cert)?;
     checked(
         cert["target"] == rule.target && cert["valid_until"].as_u64().is_some_and(|d| d > now),
         "unproven_target",

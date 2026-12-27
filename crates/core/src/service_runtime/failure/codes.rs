@@ -195,6 +195,7 @@ pub(super) const TABLE: &[(Class, &[&str])] = &[
             "invalid_operation",
             "invalid_package_digest",
             "invalid_params",
+            "invalid_probe_schedule",
             "invalid_proof",
             "invalid_reference",
             "invalid_request_id",

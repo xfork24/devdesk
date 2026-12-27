@@ -1,7 +1,7 @@
 //! A callback is a durable fact, not a grant to perform another write.
 //! The attempt trail survives lease loss. A reviewer can request a bounded
 //! read-only query, but cannot turn unsealed negative evidence into a retry.
-use super::*;
+use super::{probing::Probing, *};
 
 #[derive(Serialize, Deserialize)]
 pub(in crate::service_transactions) struct Envelope {
@@ -20,10 +20,8 @@ pub(super) struct Review {
     attempts: BTreeMap<u64, Value>,
     pub(super) pending: BTreeSet<String>,
     pub(super) result_digest: Option<String>,
-    probes: u64,
-    limit: u64,
-    next_probe: u64,
-    deadline: u64,
+    #[serde(flatten)]
+    pub(super) probing: Probing,
     correction: Option<Value>,
 }
 
@@ -32,7 +30,6 @@ impl Review {
         Self {
             planner: a.principal.to_owned(),
             revision: 1,
-            limit: 3,
             ..Self::default()
         }
     }
@@ -43,6 +40,20 @@ impl Review {
             .ok_or_else(|| err("revision_conflict", "修订已耗尽"))?;
         self.history.push(json!({"revision":self.revision,"at":a.now_ms,"actor":a.principal,"role":a.permission,"kind":kind,"detail":detail}));
         Ok(())
+    }
+    pub(super) fn revision(&self) -> u64 {
+        self.revision
+    }
+    /// The latest note of a kind that repeats without anything new in between.
+    pub(super) fn repeat(&mut self, a: &Authority<'_>, kind: &str, detail: Value) -> Result<()> {
+        if self
+            .history
+            .last()
+            .is_some_and(|n| n["kind"] == kind && n["detail"]["attempt"] == detail["attempt"])
+        {
+            self.history.pop();
+        }
+        self.note(a, kind, detail)
     }
     pub(super) fn grant(&mut self, a: &Authority<'_>, attempt: u64) -> Result<()> {
         self.note(a, "granted", json!({"attempt":attempt}))?;
@@ -61,12 +72,7 @@ impl Review {
             .or_insert_with(|| json!({"attempt":attempt}));
         record["consumed"] = json!(a.now_ms);
         record["state"] = json!("sent");
-        if self.deadline == 0 {
-            self.deadline = a.now_ms.saturating_add(86_400_000);
-        }
-        if self.limit == 0 {
-            self.limit = 3;
-        }
+        self.probing.restart();
         Ok(())
     }
     pub(super) fn close(&mut self, attempt: u64, stage: &str) {
@@ -81,7 +87,7 @@ impl Operation {
         self.stage == Stage::Applied
             && (!self.spec.result_required || self.review.result_digest.is_some())
     }
-    fn unresolved(&self) -> bool {
+    pub(super) fn unresolved(&self) -> bool {
         !self.review.pending.is_empty()
             || matches!(self.stage, Stage::Conflict | Stage::Sent)
             || (self.stage == Stage::Applied && !self.result_ready())
@@ -161,9 +167,8 @@ impl Ledger {
         out["residual"] = json!(self.residual(op));
         out["undo_refused"] = json!(self.undo_refused(op));
         out["waived"] = json!(self.waived(op));
-        out["next_probe"] = json!(op.review.next_probe);
-        out["probe_deadline"] = json!(op.review.deadline);
-        out["probe_exhausted"] = json!(op.review.probes >= op.review.limit);
+        op.review.probing.describe(&mut out);
+        out["probe_exhausted"] = json!(op.review.probing.exhausted());
         out["pending"] = json!(op.review.pending);
         out["revision"] = json!(op.review.revision);
         out["planner"] = json!(op.review.planner);
@@ -184,12 +189,12 @@ impl Ledger {
             "attempts":r.attempts.values().collect::<Vec<_>>(),"attempt":op.attempt,"history":r.history,
             "evidence":op.evidence,"pending":r.pending,"result_digest":r.result_digest,
             "result_ready":op.result_ready(),"requires_reconciliation":op.unresolved() || self.clear_to_act(&op.owner).is_err(),
-            "probes":r.probes,"limit":r.limit,"next_probe":r.next_probe,"deadline":r.deadline,
-            "manual":op.unresolved() && (r.probes>=r.limit || a.now_ms>=r.deadline || op.stage==Stage::Conflict),
+            "manual":op.unresolved() && (r.probing.exhausted() || op.stage==Stage::Conflict),
             "correction":r.correction,"approval":op.approval,"rejection":op.rejection,"waiver":op.waiver,
             "digest":op.digest,"target":op.spec.target,"units":op.spec.units,"currency":op.spec.currency,
             "reverse":op.spec.reverse,"consumes":op.spec.consumes,"depends_on":op.spec.depends_on,"confirmed":op.applied,
             "remaining":self.unallocated(op).ok(),"decision":self.stops.get(self.root(a.request_id))});
+        r.probing.describe(&mut audit);
         if a.permission == Permission::Approver {
             audit["payload"] = op.spec.payload.clone();
         }
@@ -322,67 +327,6 @@ impl Ledger {
             json!({"ticket":ticket,"proof":hash(&evidence)}),
         )?;
         self.adjudicate(a, key, evidence)
-    }
-    pub(in crate::service_transactions) fn probe(
-        &mut self,
-        a: &Authority<'_>,
-        key: &str,
-        revision: u64,
-    ) -> Result<Value> {
-        a.allow(Permission::Observer)?;
-        let op = self.operation(a, key)?;
-        op.at(revision)?;
-        ensure(op.unresolved() && op.review.pending.is_empty(), "blocked")?;
-        let op = self.change(key)?;
-        let review = &mut op.review;
-        ensure(
-            a.now_ms >= review.next_probe
-                && review.probes < review.limit
-                && a.now_ms < review.deadline,
-            "retry_limit",
-        )?;
-        review.probes += 1;
-        review.next_probe = a.now_ms.saturating_add(250u64 << review.probes.min(10));
-        review.note(
-            a,
-            "query",
-            json!({"attempt":op.attempt,"number":review.probes}),
-        )?;
-        Ok(
-            json!({"query_number":review.probes,"next_probe":review.next_probe,"revision":review.revision,
-            "probe":{"key":key,"target":op.spec.target,"attempt":op.attempt,"digest":op.digest,"receipt":op.receipt}}),
-        )
-    }
-    pub(in crate::service_transactions) fn extend_probes(
-        &mut self,
-        a: &Authority<'_>,
-        key: &str,
-        revision: u64,
-        limit: u64,
-        until: u64,
-        reason: &str,
-    ) -> Result<Value> {
-        a.allow(Permission::Admin)?;
-        identifier(reason)?;
-        let op = self.operation(a, key)?;
-        op.at(revision)?;
-        ensure(
-            op.unresolved()
-                && until > a.now_ms
-                && limit > op.review.probes
-                && limit - op.review.probes <= 32
-                && (op.review.probes >= op.review.limit || a.now_ms >= op.review.deadline),
-            "blocked",
-        )?;
-        let op = self.change(key)?;
-        op.review.note(
-            a,
-            "extend",
-            json!({"limit":limit,"until":until,"reason":reason}),
-        )?;
-        op.review.limit = limit;
-        op.review.deadline = until;
-        Ok(op.summary())
     }
     pub(in crate::service_transactions) fn correction(
         &mut self,

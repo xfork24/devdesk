@@ -77,31 +77,50 @@ fn applied_without_required_body_can_only_be_recovered_by_receipt() {
 }
 
 #[test]
-fn reconciliation_has_separate_deadline_budget_and_authorization() {
+fn asking_goes_on_slowly_after_the_quick_series_and_needs_no_permission() {
     let mut f = Fixture::new();
     f.approved(Worker, spec("one", 10));
     f.send(Worker, "one");
-    let probe =
-        |f: &mut Fixture| json!({"kind":"probe","key":"one","revision":view(f,"one")["revision"]});
-    for i in 1..=3 {
-        let q = probe(&mut f);
-        let id = format!("q{i}");
-        let first = f.submit(Observer, &id, q.clone()).unwrap();
-        assert_eq!(first["probe"]["attempt"], 1);
-        assert!(f.submit(Observer, &id, q).unwrap().get("probe").is_none());
-        let early = probe(&mut f);
-        f.denied(Observer, early, "retry_limit");
-        f.now = first["next_probe"].as_u64().unwrap();
+    let auth = Authority {
+        permission: Worker,
+        now_ms: f.now,
+        principal: "Worker",
+        request_id: f.owner,
+        lease: f.lease,
+    };
+    saga::declare_probes(&mut f.value, &auth, "one", 700, &[500, 1000], 9000).unwrap();
+    let ask = |f: &mut Fixture| {
+        let q = json!({"kind":"probe","key":"one","revision":view(f, "one")["revision"]});
+        f.denied(Observer, q.clone(), "retry_limit");
+        f.now = view(f, "one")["next_probe"].as_u64().unwrap();
+        let before = f.now;
+        let answer = f.ok(Observer, q);
+        assert_eq!(answer["probe"]["attempt"], 1);
+        (
+            answer["next_probe"].as_u64().unwrap() - before,
+            view(f, "one")["manual"] == true,
+        )
+    };
+    assert_eq!(ask(&mut f), (500, false));
+    assert_eq!(ask(&mut f), (1000, false));
+    let notes = |f: &mut Fixture| view(f, "one")["history"].as_array().unwrap().len();
+    assert_eq!(ask(&mut f), (9000, true));
+    let quiet = notes(&mut f);
+    for _ in 0..50 {
+        assert_eq!(ask(&mut f), (9000, true));
     }
-    assert_eq!(view(&mut f, "one")["manual"], true);
-    f.lease = "new";
-    let q = probe(&mut f);
-    f.denied(Observer, q.clone(), "retry_limit");
-    let grant = json!({"kind":"extend_probes","key":"one","limit":4,"until":50000,"reason":"case-T17","revision":q["revision"]});
+    assert_eq!(notes(&mut f), quiet, "silence does not fill the ledger");
+    // An administrator can ask for another quick series, but never for an end.
+    let state = view(&mut f, "one");
+    let grant = json!({"kind":"extend_probes","key":"one","limit":state["probes"].as_u64().unwrap()+2,
+        "until":f.now+60_000,"reason":"case-T17","revision":state["revision"]});
     f.denied(Observer, grant.clone(), "denied");
     f.ok(Admin, grant);
-    let q = probe(&mut f);
-    assert_eq!(f.ok(Observer, q)["query_number"], 4);
+    let q = json!({"kind":"probe","key":"one","revision":view(&mut f, "one")["revision"]});
+    f.ok(Observer, q);
+    assert_eq!(ask(&mut f), (1000, false));
+    assert_eq!(ask(&mut f), (9000, true));
+    // Never settled by silence.
     assert!(!f.settle("failed"));
 }
 

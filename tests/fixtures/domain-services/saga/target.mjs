@@ -383,6 +383,7 @@ function issue() {
       conflict: "reject",
       retention_ms: 7200000,
       reversible_ms: 3600000,
+      probe: { after_ms: 600, pauses_ms: [500, 1000, 2000], idle_ms: 1500 },
       ...capabilities,
     },
   };

@@ -297,6 +297,7 @@ pub(super) fn progress(c: &Cluster, t: &mut Tx) -> Outcome<Value> {
         ("missing_replicas", "object_degraded", 1),
         ("compensation_failed", "compensation_failed", 1),
         ("transaction_blocked", "transaction_blocked", 1),
+        ("outcome_unconfirmed", "outcome_unconfirmed", 1),
     ] {
         if health["progress"][counter].as_i64().unwrap_or(0) >= min {
             health["alerts"]

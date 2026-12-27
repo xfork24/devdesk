@@ -4,6 +4,7 @@
 use super::*;
 mod balance;
 mod closing;
+mod probing;
 mod reconciliation;
 use closing::Waiver;
 pub(super) use reconciliation::Envelope;

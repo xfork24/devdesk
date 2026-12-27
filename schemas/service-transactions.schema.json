@@ -330,6 +330,11 @@
           "properties":{"stage":{"const":"conflict"},"proof":{"$ref":"#/$defs/TxDigest"}}
         },
         {
+          "description": "The target still has no answer. Nothing changed.",
+          "type":"object","required":["stage","unchanged"],"additionalProperties":false,
+          "properties":{"stage":{"const":"sent"},"unchanged":{"const":true}}
+        },
+        {
           "description": "The signed receipt is kept, but `error` says why it changes nothing.",
           "type":"object","required":["stored","proof","error"],"additionalProperties":false,
           "properties":{"stored":{"const":true},"proof":{"$ref":"#/$defs/TxDigest"},"error":{"$ref":"#/$defs/TxIdentifier"}}

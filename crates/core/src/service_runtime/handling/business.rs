@@ -75,6 +75,21 @@ fn found(next: &Value, closing: bool) -> Option<Found> {
                 message: None,
             },
         }),
+        // The platform keeps asking. An observer may bring the target's receipt first.
+        "probe" if next["escalated"] == true => Some(Found {
+            party: Party::Counterparty,
+            moves: if closing {
+                &[Move::SubmitEvidence, Move::ExtendProbes]
+            } else {
+                &[Move::SubmitEvidence, Move::ExtendProbes, Move::Cancel]
+            },
+            retrying: true,
+            message: Some(if reason == "result_missing" {
+                "操作已在目标方生效，仍缺少回执正文，平台按较低频率继续查询"
+            } else {
+                "目标方没有给出明确结果，平台按较低频率继续查询，不会重发"
+            }),
+        }),
         _ => None,
     }
 }
@@ -123,6 +138,13 @@ mod tests {
             assert_eq!(seen["actions"][0]["action"], "resume");
             assert!(handling(&request(status, "permit", "authorized")).is_none());
         }
+        let mut open = request("blocked", "probe", "outcome_unconfirmed");
+        assert!(handling(&open).is_none());
+        open["saga_next"]["escalated"] = json!(true);
+        let seen = shown(&open, false);
+        assert_eq!(seen["responsible"], "counterparty");
+        assert_eq!(seen["retrying"], true);
+        assert_eq!(seen["actions"][0]["action"], "submit_evidence");
         let seen = shown(&request("cancelling", "review", "undo_refused"), false);
         let names: Vec<_> = seen["actions"].as_array().unwrap().iter().collect();
         assert_eq!(names[0]["action"], "replace_undo");
