@@ -123,16 +123,26 @@ export function worktreeBranch({ kind, owner }) {
   return { owner, kind, branch: `devdesk/${directory}/${owner}` };
 }
 
-export function connectProject(input) {
-  let repository = input.repository.trim();
-  if (repository.startsWith("https://github.com/")) {
-    repository = repository.slice("https://github.com/".length);
-  }
-  repository = repository.replace(/\/$/, "").replace(/[.]git$/, "");
+function validateRepositoryPath(repository) {
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)
       || repository.split("/").some((part) => part === "." || part === "..")) {
     throw refuse("repository_invalid", "Expected a GitHub owner/repository");
   }
+}
+
+export function connectProject(input) {
+  let repository = input.repository.trim();
+  if (repository.startsWith("ssh://") || repository.includes("@")) {
+    repository = repository.replace(/^(?:git@github\.com:|ssh:\/\/git@github\.com\/)/, "");
+    validateRepositoryPath(repository);
+  } else {
+    if (repository.startsWith("https://github.com/")) {
+      repository = repository.slice("https://github.com/".length);
+    }
+    repository = repository.replace(/\/$/, "");
+  }
+  repository = repository.replace(/[.]git$/, "");
+  validateRepositoryPath(repository);
   const mainline = (input.mainline ?? "main").trim();
   if (!mainline || mainline.startsWith("-") || /\s/.test(mainline)) {
     throw refuse("branch_invalid", "Invalid target branch");
