@@ -17,9 +17,9 @@
 | [provider.rs](../../../crates/core/src/service_runtime/provider.rs) | 在授权候选中选择 OCR 或模型，按质量、延迟或成本排序，并记录每个候选的排除原因 |
 | [service_binding.rs](../../../crates/core/src/service_binding.rs)、[service_binding/saga.rs](../../../crates/core/src/service_binding/saga.rs) | 解析事务声明，核对目标能力，把效果展开成整批计划。Saga 子模块校验依赖图与逆向动作，生成业务键 |
 | [service_transactions/mod.rs](../../../crates/core/src/service_transactions/mod.rs) | 事务账本的命令入口 `apply`、`apply_late`，按 `Permission` 区分管理员、执行者、审批人、观察者、补偿者和请求人 |
-| [effects.rs](../../../crates/core/src/service_transactions/effects.rs)、[reconciliation.rs](../../../crates/core/src/service_transactions/effects/reconciliation.rs) | 外部操作的计划、批准、许可、派发与核对，以及尝试记录和证据收件箱 |
+| [effects.rs](../../../crates/core/src/service_transactions/effects.rs)、[reconciliation.rs](../../../crates/core/src/service_transactions/effects/reconciliation.rs) | 外部操作的计划、批准、许可、派发与核对，以及尝试记录和证据收件箱。同目录的 `balance.rs`、`closing.rs`、`probing.rs` 负责可退余额、残留结案和查单节奏 |
 | [resources.rs](../../../crates/core/src/service_transactions/resources.rs) | 库存修订、带期限的预留、原子调整组 |
-| [children.rs](../../../crates/core/src/service_transactions/children.rs) | 父子调用与跨部署委托的结清证明 |
+| [children.rs](../../../crates/core/src/service_transactions/children.rs) | 父子调用与跨部署委托的结清证明。只有规则与单测，目前没有宿主调用 |
 | [service_transactions/saga.rs](../../../crates/core/src/service_transactions/saga.rs) | `decision` 根据账本算出唯一的下一动作 |
 
 ## 步骤推进：`reduce`
@@ -72,7 +72,7 @@
 账本是单一可串行化冲突域上的纯状态机。宿主负责持锁、取数据库时钟、核对身份和提交，`Authority` 的全部字段都由宿主给出。
 
 - 每次外部派发要先取得许可，消费许可后才能发送。已消费但没有结论的许可按“可能已生效”处理。
-- `saga::decision` 的动作有 `permit`、`close_permit`、`probe`、`inverse`、`approve`、`review`、`abort`、`settle` 和 `resume`。结果不明时先查单，证据冲突或查单次数用尽转人工。
+- `saga::decision` 的动作有 `permit`、`close_permit`、`probe`、`inverse`、`approve`、`review`、`abort`、`settle` 和 `resume`。`close_unsent` 结束没有发出的操作。结果不明时持续查单，快速查询用完后转为低频并通知责任人。证据冲突转人工。账本不由 Saga 推进的情形（处理器停住、等待回答等）由 `outlook` 给出下一动作和责任人。
 - 调用失败或取消后按登记的逆序逐项给出逆向动作。不可逆或超过可逆期限的操作转为人工处理。
 
 操作员看到的状态与处理方法见[业务事务](../../runtime/transactions.md)。

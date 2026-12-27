@@ -74,9 +74,9 @@
 
 1. **登记（Runtime）**：处理器返回 `transaction` 效果。[cluster/binding.rs](../../crates/host/src/cluster/binding.rs) 的 `transaction_effect` 用 [`service_binding::plans`](../../crates/core/src/service_binding.rs) 按签名声明解析出整批计划，[cluster/saga.rs](../../crates/host/src/cluster/saga.rs) 的 `bind` 把操作写进事务账本。请求转为 `blocked`，执行名额释放。
 2. **排队**：每次 `Cluster::save` 都调用 `saga::schedule`，由 [`service_transactions::saga::decision`](../../crates/core/src/service_transactions/saga.rs) 算出下一动作并写入 `saga_outbox`。
-3. **许可与派发（Adapter）**：[saga/driver.rs](../../crates/host/src/cluster/saga/driver.rs) 的 `run` 循环取出到期任务。动作为 `permit` 时先提交一张短时许可，再由 `discharge` 消费许可、把操作记为已派发并排好查单任务。发送前 `Dispatch::recheck` 再核对一次请求修订、目标证书和截止时间。
+3. **许可与派发（Adapter）**：[saga/driver.rs](../../crates/host/src/cluster/saga/driver.rs) 的 `run` 循环取出到期任务。动作为 `permit` 时先在目标通道（[saga/lane.rs](../../crates/host/src/cluster/saga/lane.rs)）占一个位置并提交一张短时许可。随后 [saga/call.rs](../../crates/host/src/cluster/saga/call.rs) 在独立线程中由 `consume` 消费许可、把操作记为已派发并排好查单任务，发送前 `recheck` 再核对一次请求修订、授权和截止时间。
 4. **发送**：[saga/wire.rs](../../crates/host/src/cluster/saga/wire.rs) 的 `exchange` 发出一次 POST，不跟随重定向，也不重试。
-5. **收证（Adapter）**：`ingest` 用目标公钥核对 Ed25519 回执，经 `apply_late` 写入账本，原始回执存入 `saga_inbox`。没收到回执时，已排好的查单任务按原业务键查询。
+5. **收证（Adapter）**：[saga/inbox.rs](../../crates/host/src/cluster/saga/inbox.rs) 的 `ingest` 用目标密钥链核对 Ed25519 回执，先存入 `saga_inbox`，再由 `judge` 判断并经 `apply_late` 写入账本。没收到回执时，已排好的查单任务按原业务键查询。
 6. **继续**：[`binding::next`](../../crates/host/src/cluster/binding.rs) 确认整批足额生效后合成可信回执，请求重新排队，回到链路 5。失败或取消时，`decision` 给出逆向动作，由同一循环执行补偿。
 
 审批、人工核对与补偿的操作方法见[业务事务](../runtime/transactions.md)。开发 Host 没有出站角色，外部操作停在待授权状态，见[领域包目录与服务](devdesk-host/domains-and-templates.md)。

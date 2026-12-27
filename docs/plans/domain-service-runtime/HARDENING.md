@@ -130,15 +130,35 @@
 
 ### M2　Saga 结案路径
 
-- [ ] M2.1　**退款被拒或过期后可以继续。** [saga.rs:136](../../../crates/core/src/service_transactions/saga.rs) 之后没有可执行动作，请求永久占用队列名额，也不触发告警。增加经授权的替代冲正，以及注明残留金额的结案状态。[runtime_saga_matrix.py:433](../../../tests/entrypoints/runtime_saga_matrix.py) 把停滞当作预期结果，同步改写。*验收：拒绝一次后重新授权，原流水只退一次，名额释放。*
-- [ ] M2.2　**目标证书可以续期。** 冻结策略包含整份路由与签名，续期后 [driver.rs:472](../../../crates/host/src/cluster/saga/driver.rs) 会在写入收件箱之前拒绝有效回执。改为只冻结稳定身份，接受同一身份的续期链，回执先入库再判断。*验收：在途扣款期间续期，迟到回执入账，原单结案。*
-- [ ] M2.3　**查单预算由目标声明。** 目前写死 3 次，间隔 0.5、1、2 秒，见 [reconciliation.rs:35](../../../crates/core/src/service_transactions/effects/reconciliation.rs)。预算用完后转为低频后台查询并通知责任人。*验收：目标停机 10 分钟后恢复，无人工介入即核清原单。*
-- [ ] M2.4　**以目标签名回执认定 `confirm`。** 回执晚于预留到期或暂缺正文时，[driver.rs:544](../../../crates/host/src/cluster/saga/driver.rs) 会停止请求并开始逆向一笔已付、已确认的订单。改为先认定生效，缺正文时等待补齐。*验收：两种顺序下订单都正常完成，没有产生逆向操作。*
-- [ ] M2.5　**完成后的退款。** 新请求引用原流水，与原单共用可退余额并单独授权。*验收：原单完成后分两次退款，合计不超过原额，并发申请只放行余额内的部分。*
-- [ ] M2.6　**每个未结操作都有责任人和下一动作。** 覆盖租约耗尽、包被撤销后 `saga_next` 为空的情况。审批人失去权限后，新审批可以替换旧审批。*验收：扫描全部未结操作，动作或责任人为空的数量为零。*
-- [ ] M2.7　**放开契约表达。** 同一动作可声明多次，如两种支付方式。批次成员被拒时按声明决定继续或整单停止。业务代次按订单批准，能放行新尝试。*验收：双支付方式订单与部分拒绝批次各跑通一单。*
-- [ ] M2.8　**适配器按目标隔离。** 现为单循环，逐笔处理，慢目标会拖住全部目标。改为每目标独立队列、并发和限速，失败写回请求并带目标与操作编号。先证明再处理两项疑似问题：节点与目标时钟偏差烧掉尝试，防重期满后的否定回执被接受。*验收：一个目标挂起时其他目标延迟不变。*
-- [ ] M2.9　**补齐入口级测试。** 原契约 C1–C19 的缺口见[验收方案](E2E-ACCEPTANCE.md#主线二业务事务契约)。Saga 用例目前全部使用 `saga_fixture=true`，补 HTTPS 与真实查单间隔。`link_child`、`link_remote`、`remote_proof` 没有宿主调用，接入或从 [EFFECTS.md](EFFECTS.md) 删除相应说明。*验收：AT-05 至 AT-07、AT-12 至 AT-16、AT-27。*
+**已实施，未跑全量测试。** 只运行了被修改模块的单测和 M2 自己的场景，另加受影响的 `C`、`T` 套件与 `failures` 的 `blocked` 场景。`saga-promotion`、其余套件、完整 gate 和 GitHub Actions 没有运行，合并前需要补跑。
+
+- [x] M2.1　**退款被拒或过期后可以继续。** [saga.rs:136](../../../crates/core/src/service_transactions/saga.rs) 之后没有可执行动作，请求永久占用队列名额，也不触发告警。增加经授权的替代冲正，以及注明残留金额的结案状态。[runtime_saga_matrix.py:433](../../../tests/entrypoints/runtime_saga_matrix.py) 把停滞当作预期结果，同步改写。*验收：拒绝一次后重新授权，原流水只退一次，名额释放。*
+
+  已完成 `1518f1c52`，由 [runtime_saga_settlement.py](../../../tests/entrypoints/runtime_saga_settlement.py) 的 `refused_refund`、`late_approval`、`residual` 验证。替代冲正（`replace_undo`）与残留结案（`accept_residual`）都由管理员经 `service.resolve` 提交，残留金额必须等于账本中尚未收回的数量，结束状态为 `failed` 加 `closed_with_residual`。结果未知的操作不能按残留结案。冲正被拒一次后，平台不再自动登记这笔原流水的冲正。
+- [x] M2.2　**目标证书可以续期。** 冻结策略包含整份路由与签名，续期后 [driver.rs:472](../../../crates/host/src/cluster/saga/driver.rs) 会在写入收件箱之前拒绝有效回执。改为只冻结稳定身份，接受同一身份的续期链，回执先入库再判断。*验收：在途扣款期间续期，迟到回执入账，原单结案。*
+
+  已完成 `bb9362dd2`，由 [runtime_saga_targets.py](../../../tests/entrypoints/runtime_saga_targets.py) 的 `renewal`、`renewed_refund`、`unreadable`、`expired_certificate` 验证。冻结内容是目标身份与签名密钥链，换钥时在 `lineage` 中附旧密钥的签名。证书过期时节点仍可启动，新业务和新许可仍要求有效证书。早期版本写入、只记录整份路由的请求以 `unsupported_ledger_revision` 拒绝。
+- [x] M2.3　**查单预算由目标声明。** 目前写死 3 次，间隔 0.5、1、2 秒，见 [reconciliation.rs:35](../../../crates/core/src/service_transactions/effects/reconciliation.rs)。预算用完后转为低频后台查询并通知责任人。*验收：目标停机 10 分钟后恢复，无人工介入即核清原单。*
+
+  已完成 `bdf963c15`，由 [runtime_saga_targets.py](../../../tests/entrypoints/runtime_saga_targets.py) 的 `outage` 验证，提交组把停机缩短为 10 秒。另用同一场景经 HTTPS、默认查单节奏实跑停机 600 秒：恢复后无人工介入查清扣款，只扣一次。停机期间预留已到期，原单因此按契约退款结束。 节奏由证书的 `capabilities.probe` 声明，没有声明时使用文档中的默认值，两种情况都以低频查单收尾，不会停止。
+- [x] M2.4　**以目标签名回执认定 `confirm`。** 回执晚于预留到期或暂缺正文时，[driver.rs:544](../../../crates/host/src/cluster/saga/driver.rs) 会停止请求并开始逆向一笔已付、已确认的订单。改为先认定生效，缺正文时等待补齐。*验收：两种顺序下订单都正常完成，没有产生逆向操作。*
+
+  已完成 `d66b6531a`，由 [runtime_saga_targets.py](../../../tests/entrypoints/runtime_saga_targets.py) 的 `late_confirmation`、`confirmation_without_body` 验证。
+- [x] M2.5　**完成后的退款。** 新请求引用原流水，与原单共用可退余额并单独授权。*验收：原单完成后分两次退款，合计不超过原额，并发申请只放行余额内的部分。*
+
+  已完成 `b90668300`，由 [runtime_saga_contract.py](../../../tests/entrypoints/runtime_saga_contract.py) 的 `later_refunds`、`refused_later_refund` 验证，目标端每笔流水都核对原流水号。契约需要声明动作为 `refund` 的操作。只在集群可用，开发 Host 没有生产出口。
+- [x] M2.6　**每个未结操作都有责任人和下一动作。** 覆盖租约耗尽、包被撤销后 `saga_next` 为空的情况。审批人失去权限后，新审批可以替换旧审批。*验收：扫描全部未结操作，动作或责任人为空的数量为零。*
+
+  已完成 `3cb9d4789`，由 [runtime_saga_settlement.py](../../../tests/entrypoints/runtime_saga_settlement.py) 的 `second_approver`、`revoked_package`，[runtime_saga_contract.py](../../../tests/entrypoints/runtime_saga_contract.py) 的 `lost_nodes` 和 [runtime_saga_manual.py](../../../tests/entrypoints/runtime_saga_manual.py) 的 `disputed` 验证。全部 Saga 场景运行时持续扫描未结请求，动作、原因或责任人为空即失败。`revoked_package` 在修改前已通过，`lost_nodes` 没有修改前的失败记录。没有使用 Saga 的操作由自建执行程序推进，只提供责任人与处置入口。
+- [x] M2.7　**放开契约表达。** 同一动作可声明多次，如两种支付方式。批次成员被拒时按声明决定继续或整单停止。业务代次按订单批准，能放行新尝试。*验收：双支付方式订单与部分拒绝批次各跑通一单。*
+
+  已完成 `520de3065`，由 [runtime_saga_payment.py](../../../tests/entrypoints/runtime_saga_payment.py) 的 `split_payment`、`partly_refused`、`stopped_and_tried_again` 验证。`saga.leg`、`on_refused`、`business_attempts` 都是可选声明，缺省保持原行为。`continue` 只用于没有前序操作的 `independent` 批次。给已有操作补 `leg` 等于换业务身份。
+- [x] M2.8　**适配器按目标隔离。** 现为单循环，逐笔处理，慢目标会拖住全部目标。改为每目标独立队列、并发和限速，失败写回请求并带目标与操作编号。先证明再处理两项疑似问题：节点与目标时钟偏差烧掉尝试，防重期满后的否定回执被接受。*验收：一个目标挂起时其他目标延迟不变。*
+
+  已完成 `bd3f4e442`，由 [runtime_saga_isolation.py](../../../tests/entrypoints/runtime_saga_isolation.py) 验证。两项疑似问题都已复现：目标时钟快 3 秒时三次尝试在许可阶段耗尽，订单失败；防重期满后的否定回执使已扣款的订单按未发生结案。现在未使用的许可不计入尝试，期满后的否定回执只有带 `history_complete: true` 签名才算证明。`hanging_target` 中正常目标的派发延迟在挂起前为 0.16–0.28 秒，挂起期间为 0.23–0.34 秒。通道按部署计数，两个部署共用一个目标时各自计数。
+- [x] M2.9　**补齐入口级测试。** 原契约 C1–C19 的缺口见[验收方案](E2E-ACCEPTANCE.md#主线二业务事务契约)。Saga 用例目前全部使用 `saga_fixture=true`，补 HTTPS 与真实查单间隔。`link_child`、`link_remote`、`remote_proof` 没有宿主调用，接入或从 [EFFECTS.md](EFFECTS.md) 删除相应说明。*验收：AT-05 至 AT-07、AT-12 至 AT-16、AT-27。*
+
+  已完成 `f5e4df2a3`。[runtime_saga_orders.py](../../../tests/entrypoints/runtime_saga_orders.py) 覆盖 AT-06、AT-07、AT-12 至 AT-16，[runtime_saga_tls.py](../../../tests/entrypoints/runtime_saga_tls.py) 覆盖 AT-27，测试 CA 与证书在运行时生成。AT-05 随 M2.8 完成。随机模型测试（AT-28）在 [model_tests.rs](../../../crates/core/src/service_transactions/model_tests.rs)。子请求目前不能拥有业务事务，`link_child`、`link_remote`、`remote_proof` 没有接入，[EFFECTS.md](EFFECTS.md) 已改为记录缺少的三项。内部服务返回事务时的拒绝有端到端测试，跨服务委托的拒绝只核对过代码。
 
 ### M3　扩容与数据保留
 

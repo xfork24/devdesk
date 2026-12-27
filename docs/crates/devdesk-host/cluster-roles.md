@@ -66,7 +66,10 @@ Runtime 不启动模型。工作流效果把请求转为 `waiting_agent`，由�
 |---|---|
 | [binding.rs](../../../crates/host/src/cluster/binding.rs) | 核对事务声明与目标授权，登记整批计划，结清后恢复调用 |
 | [saga.rs](../../../crates/host/src/cluster/saga.rs) | 把计划绑定到签名的 Saga 契约，维护 `saga_outbox`，处理人工审查 |
-| [saga/driver.rs](../../../crates/host/src/cluster/saga/driver.rs) | 取任务、许可、派发、查单、登记回执和逆向操作 |
+| [saga/driver.rs](../../../crates/host/src/cluster/saga/driver.rs) | 取任务，提交许可、查单和逆向操作的登记 |
+| [saga/call.rs](../../../crates/host/src/cluster/saga/call.rs)、[saga/lane.rs](../../../crates/host/src/cluster/saga/lane.rs) | 每次出站调用一个线程，每个目标一条通道 |
+| [saga/inbox.rs](../../../crates/host/src/cluster/saga/inbox.rs) | 回执先入库再判断 |
+| [saga/settle.rs](../../../crates/host/src/cluster/saga/settle.rs)、[saga/refund.rs](../../../crates/host/src/cluster/saga/refund.rs)、[saga/attempts.rs](../../../crates/host/src/cluster/saga/attempts.rs) | 管理员的结案决定，完成后的退款，再次尝试 |
 | [saga/wire.rs](../../../crates/host/src/cluster/saga/wire.rs) | 唯一接触目标凭据的模块。发送一次请求，核对目标证书与签名回执 |
 
 Adapter 的配置必须带 `adapter_identity` 和目标密钥，不能带访问令牌。目标密钥只配置给 Adapter。派发次序见[跨 Crate 调用链](../execution-flows.md)链路 6，声明与操作方法见[业务事务](../../runtime/transactions.md)。

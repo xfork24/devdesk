@@ -129,37 +129,37 @@
 |---|---|---|---|---|
 | AT-01 | C1 | 同一笔付款更换包版本后用原键与新键重试 | 扩展 T、[runtime_transactions_http](../../../tests/entrypoints/runtime_transactions_http.py) | 通过 |
 | AT-02 | C2 | 两单在目标端竞争最后一件库存 | 扩展 [runtime_saga](../../../tests/entrypoints/runtime_saga.py) | 通过 |
-| AT-03 | C3 | Saga 的 `reject`、审批过期后重批、审批人撤权后由他人重批 | 扩展 [runtime_saga_matrix](../../../tests/entrypoints/runtime_saga_matrix.py) | 失败（M2.1、M2.6） |
+| AT-03 | C3 | Saga 的 `reject`、审批过期后重批、审批人撤权后由他人重批 | [runtime_saga_settlement.py](../../../tests/entrypoints/runtime_saga_settlement.py) | 通过（M2.1、M2.6） |
 | AT-04 | C4、C5、C6 | 三处崩溃与迟到回执组合成一条完整订单 | 现有 runtime_saga_matrix、[晋升](../../../tests/entrypoints/runtime_saga_promotion.py) | 通过 |
-| AT-05 | C7 | 目标只读副本滞后，防重期届满后收到否定回执，尝试更换收款方 | 新增 | 待证，期满否定回执疑似被接受（M2.8） |
-| AT-06 | C8 | 父子请求同时撤销，另一单已合法改动库存 | 新增 | 失败，子事务未接线（M2.9） |
-| AT-07 | C9 | 不可逆发货前后各取消一次，目标缺少回滚能力时经显式授权以人工模式受理 | 扩展 runtime_saga | 未知，仅有 core 测试 |
+| AT-05 | C7 | 目标只读副本滞后，防重期届满后收到否定回执，尝试更换收款方 | [runtime_saga_isolation.py](../../../tests/entrypoints/runtime_saga_isolation.py) | 通过（M2.8） |
+| AT-06 | C8 | 父子请求同时撤销，另一单已合法改动库存 | [runtime_saga_orders.py](../../../tests/entrypoints/runtime_saga_orders.py) | 子请求不能拥有事务，登记前即拒绝，另一单的库存不受影响（M2.9） |
+| AT-07 | C9 | 不可逆发货前后各取消一次，目标缺少回滚能力时经显式授权以人工模式受理 | [runtime_saga_orders.py](../../../tests/entrypoints/runtime_saga_orders.py) | 通过（M2.9） |
 | AT-08 | C10 | 备份后新增交易，恢复旧库再重放 | 现有 [runtime_cutover](../../../tests/entrypoints/runtime_cutover.py) | 通过 |
 | AT-09 | C11、C12 | 双 Control 同键提交，不同项目操作同一商户订单 | 现有 runtime_transactions_http、[runtime_directory](../../../tests/entrypoints/runtime_directory.py) | 通过 |
 | AT-10 | C13 | 100 元订单并发申请两笔 70 元退款，另测 40 元已退、60 元未知时再退 | 扩展 [runtime_binding_batch](../../../tests/entrypoints/runtime_binding_batch.py) | 通过 |
 | AT-11 | C14 | 出口代理重投同一请求，许可事务响应丢失 | 扩展 runtime_saga_matrix | 通过 |
-| AT-12 | C15 | 预留前先到取消，确认、取消、到期三方同时到达 | 新增 | 部分失败（M2.4） |
-| AT-13 | C16 | 并行子请求先后结束，父撤销指令先于委托到达 | 新增 | 失败，子事务未接线（M2.9） |
-| AT-14 | C17 | 发货许可前、许可后未回包、发货成功丢回执时取消 | 新增 | 未知，仅有 core 测试 |
-| AT-15 | C18 | 第二次尝试可能已发出时，送达第一次的未执行证明 | 扩展 runtime_saga_matrix | 通过 |
-| AT-16 | C19 | 外部预留成功但回执丢失，三项批次分别成功、未生效、未知 | 扩展 runtime_binding_batch | 未知 |
+| AT-12 | C15 | 预留前先到取消，确认、取消、到期三方同时到达 | [runtime_saga_orders.py](../../../tests/entrypoints/runtime_saga_orders.py) | 通过，三方竞争 6 次，未按每序 20 次执行（M2.9） |
+| AT-13 | C16 | 并行子请求先后结束，父撤销指令先于委托到达 | [runtime_saga_orders.py](../../../tests/entrypoints/runtime_saga_orders.py) | 子请求不能拥有事务，登记前即拒绝，父子顺序无从发生（M2.9） |
+| AT-14 | C17 | 发货许可前、许可后未回包、发货成功丢回执时取消 | [runtime_saga_orders.py](../../../tests/entrypoints/runtime_saga_orders.py) | 通过（M2.9） |
+| AT-15 | C18 | 第二次尝试可能已发出时，送达第一次的未执行证明 | [runtime_saga_orders.py](../../../tests/entrypoints/runtime_saga_orders.py) | 通过（M2.9） |
+| AT-16 | C19 | 外部预留成功但回执丢失，三项批次分别成功、未生效、未知 | [runtime_saga_orders.py](../../../tests/entrypoints/runtime_saga_orders.py) | 通过（M2.9） |
 
 **结案与运维路径**　来自本次审计，此前没有覆盖。
 
 | 编号 | 场景与注入 | 通过条件 | 入口 | 预判 |
 |---|---|---|---|---|
-| AT-17 | 退款被目标拒绝一次，或审批过期 | 有责任人和告警，重新授权后按原流水只退一次 | 改写现有断言 | 失败（M2.1） |
-| AT-18 | 扣款在途时目标证书续期，随后送达旧回执 | 回执入账，原单结案 | 新增 | 失败（M2.2） |
-| AT-19 | 目标停机 10 分钟，其间丢失扣款回执 | 恢复后自动核清，不重扣 | 新增 | 失败，三次查单后停住（M2.3） |
-| AT-20 | `confirm` 在目标生效，回执晚于预留到期，另测先到无正文回执 | 订单完成，没有逆向操作 | 新增 | 失败（M2.4） |
-| AT-21 | 订单完成后分两次退款，其中一次并发重复申请 | 共用原单余额，合计不超原额 | 新增 | 失败，无此能力（M2.5） |
-| AT-22 | 扣款后包被撤销，或执行者租约耗尽 | 请求有下一动作，管理员可处置 | 新增 | 失败（M2.6） |
-| AT-23 | 一单两种支付方式，批次中一项被拒 | 各自防重，按契约继续或整单停止 | 新增 | 失败（M2.7） |
-| AT-24 | 两个目标，其中一个挂起 | 正常目标的派发延迟不受影响 | 新增 | 失败（M2.8） |
+| AT-17 | 退款被目标拒绝一次，或审批过期 | 有责任人和告警，重新授权后按原流水只退一次 | [runtime_saga_settlement.py](../../../tests/entrypoints/runtime_saga_settlement.py) | 通过（M2.1） |
+| AT-18 | 扣款在途时目标证书续期，随后送达旧回执 | 回执入账，原单结案 | [runtime_saga_targets.py](../../../tests/entrypoints/runtime_saga_targets.py) | 通过（M2.2） |
+| AT-19 | 目标停机 10 分钟，其间丢失扣款回执 | 恢复后自动核清，不重扣 | [runtime_saga_targets.py](../../../tests/entrypoints/runtime_saga_targets.py) | 通过，提交组停机 10 秒，另有一次 600 秒实跑（M2.3） |
+| AT-20 | `confirm` 在目标生效，回执晚于预留到期，另测先到无正文回执 | 订单完成，没有逆向操作 | [runtime_saga_targets.py](../../../tests/entrypoints/runtime_saga_targets.py) | 通过（M2.4） |
+| AT-21 | 订单完成后分两次退款，其中一次并发重复申请 | 共用原单余额，合计不超原额 | [runtime_saga_contract.py](../../../tests/entrypoints/runtime_saga_contract.py) | 通过（M2.5） |
+| AT-22 | 扣款后包被撤销，或执行者租约耗尽 | 请求有下一动作，管理员可处置 | [runtime_saga_settlement.py](../../../tests/entrypoints/runtime_saga_settlement.py)、[runtime_saga_contract.py](../../../tests/entrypoints/runtime_saga_contract.py) | 通过（M2.6） |
+| AT-23 | 一单两种支付方式，批次中一项被拒 | 各自防重，按契约继续或整单停止 | [runtime_saga_payment.py](../../../tests/entrypoints/runtime_saga_payment.py) | 通过（M2.7） |
+| AT-24 | 两个目标，其中一个挂起 | 正常目标的派发延迟不受影响 | [runtime_saga_isolation.py](../../../tests/entrypoints/runtime_saga_isolation.py) | 通过（M2.8） |
 | AT-25 | 占用、许可、核销、撤权四处提交后断连 | 以原身份重查，目标至多生效一次 | 现有 runtime_saga_matrix | 通过 |
-| AT-26 | 执行节点与目标时钟相差 3 秒 | 不耗尽尝试次数，不重复生效 | 新增，需 T3 | 疑似失败（M2.8） |
-| AT-27 | AT-04、AT-10 与 AT-17 至 AT-20 改用 HTTPS 与真实查单间隔 | 结论与夹具模式一致 | 扩展 runtime_saga | 未知 |
-| AT-28 | 200 个随机种子，订单、退款、撤权、崩溃、丢包随机组合 | I4、I5、I7、I11 全部成立，失败种子可重放 | 新增 | 未知 |
+| AT-26 | 执行节点与目标时钟相差 3 秒 | 不耗尽尝试次数，不重复生效 | [runtime_saga_isolation.py](../../../tests/entrypoints/runtime_saga_isolation.py)，正式验收仍需 T3 | 单机移动目标与数据库时钟时通过（M2.8） |
+| AT-27 | AT-04、AT-10 与 AT-17 至 AT-20 改用 HTTPS 与真实查单间隔 | 结论与夹具模式一致 | [runtime_saga_tls.py](../../../tests/entrypoints/runtime_saga_tls.py) | 通过，AT-10 以完成后的并发退款代替 |
+| AT-28 | 200 个随机种子，订单、退款、撤权、崩溃、丢包随机组合 | I4、I5、I7、I11 全部成立，失败种子可重放 | [model_tests.rs](../../../crates/core/src/service_transactions/model_tests.rs) | 内核模型通过，200 个种子，不含进程与网络 |
 
 ### 主线三：分布式一致性
 
