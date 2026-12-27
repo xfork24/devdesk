@@ -101,6 +101,33 @@ def receipts(args):
             assert pool.calls() == count, "the processor ran twice"
 
 
+DISPLACE = """
+CREATE FUNCTION displace() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+  UPDATE runtime_record SET body=body||'{"node":"other","until":0}',due=0
+  WHERE scope=NEW.scope AND kind='request' AND body->>'status'='running';
+  RETURN NULL;
+END $$;
+CREATE TRIGGER displace AFTER INSERT OR UPDATE ON runtime_record FOR EACH ROW
+WHEN (NEW.kind='ocr.binding' AND NEW.body ? 'receipt') EXECUTE FUNCTION displace()"""
+
+
+def successor(args):
+    """The right is lost after the external work. The next owner uses its result."""
+    with scene(args) as pool:
+        pool.start("control")
+        pool.sql(DISPLACE)
+        pool.start("runtime")
+        rid = pool.submit("read", files=[pool.upload()])
+        row = pool.settled(rid)
+        assert row["status"] == "completed", row
+        assert row["result"]["text"] == "读数 42", row
+        assert pool.row(rid)["epoch"] == 2 and pool.calls() == 1, pool.row(rid)
+        fact = json.loads(
+            pool.sql("SELECT body FROM runtime_record WHERE kind='external_fact'")
+        )
+        assert (fact["epoch"], fact["reverified"]["epoch"]) == (1, 2), fact
+
+
 def restart(args):
     """AH-02: SIGTERM gives back what a Runtime holds; a Control leaves without a failed call."""
     with scene(args, lease_ms=60000, stop_drain_ms=2000) as pool:
@@ -234,6 +261,7 @@ CASES = {
     "takeover": takeover,
     "disconnected": disconnected,
     "receipts": receipts,
+    "successor": successor,
     "restart": restart,
     "answers": answers,
 }
