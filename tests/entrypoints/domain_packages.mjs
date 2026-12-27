@@ -631,18 +631,20 @@ try {
       .filter((id) => privateIdentities.includes(id.split(":")[0])),
   );
   assert.equal(automation.size, privateIdentities.length);
-  // The old Feature and its validation skill are retained for in-flight
-  // executions. Both must remain readable by ID, but only the new pair is
-  // offered for new work. Check revisions, not just their shared identities.
+  // In-flight work retains historical revisions by ID. New work uses the
+  // current Feature, Task and validation skill from the active catalog.
   const unlisted = new Set([
     ...automation,
     "software-development.workflow-feature-development:28",
+    "software-development.workflow-feature-development:29",
+    "software-development.workflow-task-development:23",
     "software-development.skill-deliverable-validation:2",
   ]);
   const packaged = new Set(active.sources.map(({ id }) => id));
   for (const id of unlisted) assert(packaged.has(id), id);
   const indexed = new Set(index.records.map((row) => row.id));
   assert(indexed.has(active.defaults.workflow_ref));
+  assert(indexed.has(active.defaults.task_workflow_ref));
   assert(indexed.has("software-development.skill-deliverable-validation:3"));
   assert.equal(
     index.records.filter((row) => row.id.startsWith("software-development."))
