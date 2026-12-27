@@ -14,6 +14,10 @@ impl DomainPackages {
     pub fn validate_service(schema: &Value, input: &Value) -> Result<()> {
         validate_exchange(Some(schema), input)
     }
+    /// Whether `validate_service` can work with this schema.
+    pub fn usable_schema(schema: &Value) -> bool {
+        exchange_validator(schema).is_ok()
+    }
     pub fn service_step(
         &self,
         project: &str,

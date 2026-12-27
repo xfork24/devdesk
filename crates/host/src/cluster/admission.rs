@@ -210,7 +210,9 @@ pub(super) fn preflight(args: &[String]) -> Outcome<()> {
         b.inventory().map_err(|e| e.message)?
     } else {
         binding::preflight(b.contract(), &cfg)?;
-        validate(&cfg, &b, clock())?
+        let found = validate(&cfg, &b, clock())?;
+        bridge::definitions(&cfg)?;
+        found
     };
     println!(
         "{}",

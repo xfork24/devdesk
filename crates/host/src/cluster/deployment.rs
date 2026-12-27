@@ -130,6 +130,7 @@ impl Plan {
         }
         text(cfg, "database")?;
         text(cfg, "generation")?;
+        bridge::definitions(cfg)?;
         retention::Policy::of(cfg)?;
         stores(cfg, &scope)?;
         let idle = transaction_only || recovery;

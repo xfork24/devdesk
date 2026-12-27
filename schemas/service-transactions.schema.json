@@ -222,7 +222,15 @@
         {
           "type": "object", "required": ["kind", "key", "digest", "until"], "additionalProperties": false,
           "properties": {
-            "kind": { "enum": ["approve", "revoke"] }, "key": { "$ref": "#/$defs/TxIdentifier" },
+            "kind": { "const": "approve" }, "key": { "$ref": "#/$defs/TxIdentifier" },
+            "digest": { "$ref": "#/$defs/TxDigest" }, "until": { "$ref": "#/$defs/TxPositive" },
+            "revision": { "$ref": "#/$defs/TxUnsigned", "description": "The revision of the question that is answered, as service.approvals and audit give it. An answer to an earlier question is refused, also when the content is the same." }
+          }
+        },
+        {
+          "type": "object", "required": ["kind", "key", "digest", "until"], "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "revoke" }, "key": { "$ref": "#/$defs/TxIdentifier" },
             "digest": { "$ref": "#/$defs/TxDigest" }, "until": { "$ref": "#/$defs/TxPositive" }
           }
         },

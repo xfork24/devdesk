@@ -77,11 +77,11 @@ python3 -B tests/entrypoints/domain_runtime.py --topology machines --suite E,R,F
 
 ## Agent 工具及撤销
 
-业务包在 workflow 操作上声明 workflow.step.dispatch 及固定 role 和 spec。部署通过 agents 配置把角色映射到受控 principal、model 和命名工具。当前支持读取单轮输入及批准后按固定模板做同库原子调整。工具和审批不能传入任意地址、SQL 或文件路径。敏感的模型连接和密钥留在独立执行端，禁止把密钥写入会被归档的角色绑定。
+业务包在 workflow 操作上声明 workflow.step.dispatch 及固定 role 和 spec。部署通过 agents 配置把角色映射到受控 principal、model 和命名工具。当前支持读取单轮输入，以及批准后按[工具定义](../../runtime/capabilities.md#工具)做同库原子调整。Agent 只提供定义中的参数，工具和审批不能传入任意地址、SQL 或文件路径。敏感的模型连接和密钥留在独立执行端，禁止把密钥写入会被归档的角色绑定。
 
-通过 service.agent.claim 取得短期授权。service.agent.review_tool 展示冻结的操作，独立 approver 提交摘要给 service.agent.approve_tool。受控执行器调用 service.agent.tool，然后以 service.agent.deliver 交付。退出、撤权、已接纳或已经过期的授权无法再取得工具执行权。丢失模型响应后不自动开启新的计费轮。
+通过 service.agent.claim 取得短期授权。受控执行器以参数调用 service.agent.tool 提出写入，service.agent.review_tool 展示改动前后的数量，独立 approver 提交摘要给 service.agent.approve_tool 或 service.agent.reject_tool。执行器用同样的参数再次调用后写入，然后以 service.agent.deliver 交付。退出、撤权、已接纳或已经过期的授权无法再取得工具执行权。丢失模型响应后不自动开启新的计费轮。
 
-已写入工具状态的请求取消或失败时会暂停结案。compensator 使用 service.agent.review_rollback 核对原资源、逆向调整量及版本，service.agent.rollback 提交核对后的摘要。只接受已批准并实际提交的写入所对应的逆操作，任何资源发生其他变化时拒绝覆盖。具体字段与一次性角色配置见[验收场景](../../../tests/entrypoints/runtime_agent.py)。
+已写入工具状态的请求取消或失败时会暂停结案。compensator 使用 service.agent.review_rollback 核对资源、逆向调整量和前后数量，service.agent.rollback 提交核对后的摘要。只退回本请求实际写入的数量，其他请求后来的写入保留，核对后资源又有变化时要重新核对。具体字段与一次性角色配置见[验收场景](../../../tests/entrypoints/runtime_agent.py)。
 
 ## 事务与事故恢复
 

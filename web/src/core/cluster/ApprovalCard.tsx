@@ -38,9 +38,48 @@ export function Earlier({ item }: { item: Row }) {
   );
 }
 
+/** What a write of an agent does to each resource. */
+export function Changes({ item }: { item: Row }) {
+  if (item.kind !== "tool") return null;
+  const count = (value: number) => value.toLocaleString("zh-CN");
+  return (
+    <table className="cluster-changes">
+      <caption>写入的内容</caption>
+      <thead>
+        <tr>
+          <th scope="col">资源</th>
+          <th scope="col">现在</th>
+          <th scope="col">改动</th>
+          <th scope="col">写入后</th>
+        </tr>
+      </thead>
+      <tbody>
+        {item.changes.map((row: Row) => (
+          <tr key={row.resource}>
+            <th scope="row">{row.resource}</th>
+            <td>{count(row.before)}</td>
+            <td>{(row.delta > 0 ? "+" : "") + count(row.delta)}</td>
+            <td>{count(row.after)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 export function ApprovalFacts({ item, now }: { item: Row; now: unknown }) {
-  const { target = {}, original } = item;
+  const { target = {}, original, parameters = [] } = item;
   const items: Fact[] = [
+    ["工具用途", item.description],
+    ...parameters.map(({ name, title, value }: Row): Fact => [
+      title ? `参数：${title}` : `参数：${name}`,
+      String(value),
+    ]),
+    ["Agent 的理由", item.kind === "tool" ? item.reason : undefined],
+    [
+      "提出的 Agent",
+      item.agent && `${item.agent_principal}（岗位 ${item.agent}）`,
+    ],
     ["目标", target.name],
     ["商户", target.merchant],
     ["账户", target.account],
@@ -70,7 +109,19 @@ export function ApprovalFacts({ item, now }: { item: Row; now: unknown }) {
       </>,
     ],
     ["负责团队", item.team],
-    ["批准有效期至", <Moment at={item.valid_until} />],
+    [
+      "批准有效期至",
+      item.kind !== "tool" ? (
+        <Moment at={item.valid_until} />
+      ) : item.valid_until ? (
+        <>
+          <Moment at={item.valid_until} />
+          ，或 Agent 提前移交
+        </>
+      ) : (
+        "Agent 下一次移交"
+      ),
+    ],
     ["调用编号", <code>{item.request_id}</code>],
   ];
   return <Facts items={items} />;
@@ -122,13 +173,14 @@ export function ApprovalCard({
     body = (
       <>
         <p className="cluster-consequence">{consequence(item)}</p>
+        <Changes item={item} />
         <Earlier item={item} />
         <ApprovalFacts item={item} now={now} />
         <p className="cluster-scope">
           批准只对这一份内容有效，内容改变后要重新批准。内容摘要{" "}
           <code title={item.digest}>{String(item.digest).slice(0, 12)}</code>
         </p>
-        <Json title="发给目标的完整内容" value={item.payload ?? item.changes} />
+        <Json title="发给目标的完整内容" value={item.payload} />
         {item.decisions.length > 0 && (
           <div className="actions">
             {item.decisions.includes("reject") && (

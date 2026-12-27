@@ -29,7 +29,7 @@ def declare(manifest):
         "roles": ["registrar"],
         "agents": ["test-registrar"],
         "models": ["oci/" + image if image else "zai-coding-cn/glm-5.3-flash"],
-        "tools": ["round.input", "register", "subsequent", "stale-snapshot"],
+        "tools": ["round.input", "register"],
         "capabilities": ["agent/1"],
         "provider_requirements": {
             "agent": {
@@ -78,6 +78,7 @@ def configure(pool, model):
             "version",
             "agents",
             "agent_providers",
+            "agent_inventory",
             "internal_services",
         ]
     }

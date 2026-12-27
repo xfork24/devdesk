@@ -222,7 +222,7 @@ impl Cluster {
             if r["round"].is_object() {
                 // Release the execution slot but retain the charge and evidence.
                 agent_provider::account(t, r, "stopped_unconfirmed")?;
-                agent::revoke(&mut r["round"]);
+                agent::revoke(&mut r["round"], t.now);
             }
         }
         r["scheduled_for"] = json!(due);
@@ -238,7 +238,9 @@ impl Cluster {
                 Some("waiting_agent" | "waiting_interaction")
             )
         {
-            let (k, default) = if r["status"] == "waiting_agent" {
+            // An agent whose write waits for a person is not late.
+            let asked = kernel::tool::calls::waiting(&r["round"]);
+            let (k, default) = if r["status"] == "waiting_agent" && !asked {
                 ("agent_stall_ms", 1800000)
             } else {
                 ("approval_warning_ms", 86400000)

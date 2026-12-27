@@ -8,6 +8,11 @@ pub(super) struct Inventory {
     revision: u64,
 }
 
+/// `{name: {available, revision}}`, for a reader that needs no more of the ledger than this.
+pub fn stock(state: &Value) -> &Value {
+    &state["inventory"]
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Revision {

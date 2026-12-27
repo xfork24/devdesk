@@ -108,7 +108,7 @@ DEVDESK_CLUSTER_CONFIG=/etc/devdesk/adapter.json ./devdesk-host --role adapter
 
 使用 `POST /transactions/{request_id}`，或在 `/rpc` 上调用 `service.transaction`。请求格式见[事务 Schema](../../schemas/service-transactions.schema.json) 和 `GET /transactions/openapi.json`，JavaScript 客户端见 [`transactions.mjs`](../../sdk/service-client/transactions.mjs)。
 
-- **审批**：`approver` 先用 `audit` 查看冻结的载荷，再按摘要批准。审批人不能是请求的所有者或适配器主体。每一笔正向和逆向操作都要单独批准。审批人失去权限或凭据过期后，尚未发出的批准自动失效，请求重新等待审批，由其他审批人批准同一笔操作。
+- **审批**：`approver` 先用 `audit` 查看冻结的载荷，再按摘要批准。摘要只代表内容，批准失效后同样的内容会再次等待批准，所以 `approve` 应带上 `service.approvals` 或 `audit` 给出的 `revision`，这样旧页面不能回答新的询问。审批人不能是请求的所有者或适配器主体。每一笔正向和逆向操作都要单独批准。审批人失去权限或凭据过期后，尚未发出的批准自动失效，请求重新等待审批，由其他审批人批准同一笔操作。
 - **提交证据**：`observer` 用 `submit_evidence` 补交目标签名的凭证。
 - **取消**：停止正向派发，未决操作先查单，已生效的部分按原流水补偿。结清前请求保持 `cancelling`。
 - **退款被拒或过期**：该笔逆向以「未生效」结束，请求停在 `undo_refused`，由 `admin` 决定。`service.resolve` 的 `replace_undo` 为同一原流水登记一笔新的逆向，可指定金额，仍需单独批准。此后平台不再自动登记这笔原流水的逆向，每一笔都由人决定。

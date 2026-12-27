@@ -3671,6 +3671,15 @@
       ]
     },
     {
+      "method": "service.agent.reject_tool",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "approval_digest_and_round",
+      "sites": [
+        "crates/host/src/cluster/bridge.rs"
+      ]
+    },
+    {
       "method": "service.agent.review_rollback",
       "access": "read",
       "scope": "explicit",

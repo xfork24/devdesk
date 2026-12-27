@@ -15,6 +15,7 @@ mod effects;
 pub use effects::{Book, disputed};
 pub mod outlook;
 mod resources;
+pub use resources::stock;
 pub mod saga;
 #[cfg(test)]
 mod tests;
@@ -80,6 +81,10 @@ enum Command {
         key: String,
         digest: String,
         until: u64,
+        /// Which question is answered. The digest alone names the content, and the same content
+        /// is asked for again when an approval has ended.
+        #[serde(default)]
+        revision: Option<u64>,
     },
     Assessment,
     Delegations,
@@ -345,7 +350,12 @@ impl Ledger {
                 attempt,
                 reason,
             } => self.reject(a, &key, &digest, attempt, &reason),
-            Command::Approve { key, digest, until } => self.approve(a, &key, &digest, until),
+            Command::Approve {
+                key,
+                digest,
+                until,
+                revision,
+            } => self.approve(a, &key, &digest, until, revision),
             Command::Revoke { key, digest, until } => self.revoke(a, &key, &digest, until),
             Command::Permit { key } => self.permit(a, &key),
             Command::Dispatch { key, attempt } => self.dispatch(a, &key, attempt),

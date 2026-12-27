@@ -84,11 +84,22 @@ def exercise(pool, name):
     agent = "test-registrar"
     image = os.environ.get("DEVDESK_AGENT_OCI")
     model = "oci/" + image if image else "zai-coding-cn/glm-5.3-flash"
-    changes = [
-        {"resource": "intake", "expected": 1, "delta": -1},
-        {"resource": "registered", "expected": 1, "delta": 1},
-    ]
-    bad_changes = [changes[0], {**changes[1], "expected": 99}]
+    # Without parameters the classification of the model chooses the tool, and nothing else.
+    register = {
+        "kind": "atomic",
+        "description": "Move one item from intake to registered.",
+        "parameters": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {},
+        },
+        "resources": ["intake", "registered"],
+        "changes": [
+            {"resource": "intake", "delta": -1},
+            {"resource": "registered", "delta": 1},
+        ],
+        "max_calls": 1,
+    }
     pool.cfg.update(
         internal_services={
             "intake-register.verify": {"version": 1, "relay": ["reviewer"]}
@@ -97,15 +108,7 @@ def exercise(pool, name):
             "registrar": {
                 "principal": agent,
                 "model": model,
-                "tools": {
-                    "round.input": {"kind": "input"},
-                    "register": {"kind": "atomic", "changes": changes},
-                    "subsequent": {
-                        "kind": "atomic",
-                        "changes": [{**v, "expected": 2} for v in changes],
-                    },
-                    "stale-snapshot": {"kind": "atomic", "changes": bad_changes},
-                },
+                "tools": {"round.input": {"kind": "input"}, "register": register},
             }
         },
         agent_inventory={"intake": 2, "registered": 0},
@@ -218,13 +221,17 @@ def exercise(pool, name):
         "registered": {"available": 0, "revision": 1},
     }
 
-    def approve(tool, expected):
-        args = {**scope, "tool": tool}
+    def approve(asked, stock):
+        """`stock`: what the approver has to see as the present amounts."""
+        args = {**scope, "call": asked["call"]}
         plan = pool.rpc("agent.review_tool", "approver", **args)
-        assert (
-            plan["subject"]["changes"] == expected
-            and plan["subject"]["principal"] == agent
-        )
+        changes = plan["subject"]["changes"]
+        assert {c["resource"]: c["before"] for c in changes} == stock
+        assert {c["resource"]: c["delta"] for c in changes} == {
+            "intake": -1,
+            "registered": 1,
+        }
+        assert plan["subject"]["principal"] == agent
         denied(
             pool,
             "agent.approve_tool",
@@ -249,18 +256,10 @@ def exercise(pool, name):
         )
         return approval
 
-    denied(pool, "agent.tool", "worker", "approval_required", **write)
-    approve("stale-snapshot", bad_changes)
-    denied(
-        pool,
-        "agent.tool",
-        "worker",
-        "revision_conflict",
-        **request(rid, claim, "stale-snapshot"),
-    )
-    assert inventory() == original
-    approval = approve("register", changes)
-    denied(pool, "agent.tool", "worker", "invalid_params", **write, changes=bad_changes)
+    asked = pool.rpc("agent.tool", "worker", **write)
+    assert asked["status"] == "awaiting_approval" and inventory() == original
+    approval = approve(asked, {"intake": 2, "registered": 0})
+    denied(pool, "agent.tool", "worker", "invalid_params", **write, changes=[])
     receipt = pool.rpc("agent.tool", "worker", **write)
     pool.start("control")
     b = pool.start("runtime")
@@ -317,10 +316,8 @@ def exercise(pool, name):
         for e in reversed(events)
         if e["type"] == "tool.committed"
     )
-    assert (
-        committed["tool_receipts"]["register"] == receipt
-        and committed["approvals"]["register"] == approval
-    )
+    [call] = committed["calls"].values()
+    assert call["receipt"] == receipt and call["approval"] == approval
 
     rejected, bad = submit("Reject malformed Delivery")
     bad_ack = pool.rpc(
@@ -337,8 +334,9 @@ def exercise(pool, name):
     attempt = request(other, new, "round.input")
     pool.rpc("agent.tool", "worker", **attempt)
     scope = {"request_id": other, "round_id": new["round_id"]}
-    approve("subsequent", [{**v, "expected": 2} for v in changes])
-    pool.rpc("agent.tool", "worker", **request(other, new, "subsequent"))
+    asked = pool.rpc("agent.tool", "worker", **request(other, new, "register"))
+    approve(asked, {"intake": 1, "registered": 1})
+    pool.rpc("agent.tool", "worker", **request(other, new, "register"))
     assert inventory()["intake"]["available"] == 0
     pool.rpc("cancel", request_id=other, command_id=uuid.uuid4().hex)
     assert pool.rpc("get", request_id=other)["status"] == "cancelling"

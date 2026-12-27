@@ -102,6 +102,45 @@ def lists(pool):
     return {"item": item}
 
 
+def asked_again(pool):
+    """An approval was taken back. The same content is asked for again, and a page that still
+    shows the first question cannot answer the second one."""
+    order = paid(pool)
+    order.wait()
+    # Nothing leaves in the meantime, so the approval can be taken back.
+    for process in pool.adapters:
+        stop(process)
+
+    def approve(item):
+        fields = {key: item[key] for key in ("key", "digest", "revision")}
+        until_ = item["valid_until"]
+        return order.actor.command("approver", "approve", until=until_, **fields)
+
+    [first] = approvals(pool)
+    approve(first)
+    assert approvals(pool) == []
+    order.actor.command(
+        "approver",
+        "revoke",
+        key=first["key"],
+        digest=first["digest"],
+        until=first["valid_until"],
+    )
+    [second] = approvals(pool)
+    assert second["digest"] == first["digest"] and second["payload"] == first["payload"]
+    assert second["version"] != first["version"]
+    refused("revision_conflict", lambda: approve(first))
+    assert approvals(pool) == [second]
+    approve(second)
+    pool.adapters = [adapter(pool), adapter(pool)]
+    until(lambda: refunds(order) == [(4000, entry(order))])
+    # A caller that names no revision goes on as before.
+    order.approve("refund")
+    order.approve("release")
+    order.result("cancelled")
+    return {"revisions": [first["revision"], second["revision"]]}
+
+
 def split(pool):
     """The ledger may also be stored in parts. Both layouts show the same."""
     waiting, refusing = Order(pool), paid(pool)
@@ -359,6 +398,7 @@ def dropped(pool):
 
 CASES = {
     "lists": lists,
+    "asked_again": asked_again,
     "split": split,
     "approver": approver,
     "operator": operator,

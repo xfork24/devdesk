@@ -3,8 +3,8 @@
 //! There are three kinds of transactions in a scope:
 //!
 //! - **alone** (`Store::write`) closes the gate of the scope and needs no other lock. Revocation,
-//!   admission, promotion and every other release command, a new generation, the start of a
-//!   process and the work of agents use it. The next transaction of anybody sees what it changed.
+//!   admission, promotion and every other release command, a new generation and the start of a
+//!   process use it. The next transaction of anybody sees what it changed.
 //! - **shared** (`Store::shared`) passes the gate together with others and locks each record it
 //!   decides about when it first reads it.
 //! - **look** (`Store::read`) reads one snapshot and locks nothing.
@@ -17,10 +17,10 @@
 //! | 0 | the gate, then the row of the authority | everybody |
 //! | 10 | `delegate_in`, `upload_session`, `submission`, the turn of a background job | acceptance, uploads, collector, webhooks, retention |
 //! | 20 | a place among the claims, or among the acceptances | claim, acceptance |
-//! | 30 | `request` | claim (skips what is held), step, renewal, answer, adapter, archive, delegation, retention |
-//! | 40 | the ledger. Layout 1: all of it. Layout 2: shared, then the family and the keys that the command names | steps, answers, commands with transactions, and the adapter: permit, answer, and an attempt that never left. Retention, for a request with a ledger |
+//! | 30 | `request` | claim (skips what is held), step, renewal, answer, adapter, archive, delegation, retention, a call of an agent and the decision about its write |
+//! | 40 | the ledger. Layout 1: all of it. Layout 2: shared, then the family and the keys that the command names | steps, answers, commands with transactions, and the adapter: permit, answer, and an attempt that never left. Writes of an agent and their rollback. Retention, for a request with a ledger |
 //! | 50 | business identities (`occupy`, `business_attempt`) | the same |
-//! | 60 | `entity`, `saga_lane`, `agent_budget`, OCR quota, `node` | steps, adapter, node report |
+//! | 60 | `entity`, `saga_lane`, `agent_budget`, OCR quota, `node` | steps, adapter, node report, a turn of an agent |
 //! | 70 | `object` | reservation and publication of a file |
 //! | 80 | the groups with a declared limit | claim, acceptance, reservations |
 //! | 100 | the event cursor, from the last statement to the commit | everybody who writes an event |

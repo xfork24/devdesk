@@ -471,11 +471,15 @@ impl Ledger {
         key: &str,
         digest: &str,
         until: u64,
+        revision: Option<u64>,
     ) -> Result<Value> {
         a.allow(Permission::Approver)?;
         let op = self.approvable(a, key)?;
         ensure(
-            op.digest == digest && a.now_ms < until && until <= op.spec.expires_at,
+            op.digest == digest
+                && revision.is_none_or(|asked| asked == op.review.revision())
+                && a.now_ms < until
+                && until <= op.spec.expires_at,
             "revision_conflict",
         )?;
         let op = self.change(key)?;

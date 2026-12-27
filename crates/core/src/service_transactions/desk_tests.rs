@@ -82,6 +82,35 @@ fn a_repeated_approval_says_why_the_first_one_is_over() {
     assert!(awaiting(&f).is_empty());
 }
 
+/// The digest names the content only. After an approval was taken back the same content is asked
+/// for again, and an answer to the first question must not count for the second.
+#[test]
+fn an_approval_with_the_revision_of_an_earlier_question_is_refused() {
+    let mut f = Fixture::new();
+    let digest = plan(&mut f, Worker, spec("one", 10));
+    let command = |revision: &Value| json!({"kind":"approve","key":"one","digest":digest,"until":90000,"revision":revision});
+    let first = awaiting(&f)[0]["revision"].clone();
+    f.ok(Approver, command(&first));
+    f.ok(
+        Approver,
+        json!({"kind":"revoke","key":"one","digest":digest,"until":90000}),
+    );
+    let second = awaiting(&f)[0]["revision"].clone();
+    assert_ne!(first, second);
+    assert_eq!(
+        f.run(Approver, command(&first)).unwrap_err().code,
+        "revision_conflict"
+    );
+    assert_eq!(awaiting(&f).len(), 1);
+    f.ok(Approver, command(&second));
+    // A caller that names no revision is bound to the content, as before.
+    let other = plan(&mut f, Worker, spec("two", 10));
+    f.ok(
+        Approver,
+        json!({"kind":"approve","key":"two","digest":other,"until":90000}),
+    );
+}
+
 #[test]
 fn a_replacement_names_the_entry_and_the_refund_it_replaces() {
     let mut f = charged();
