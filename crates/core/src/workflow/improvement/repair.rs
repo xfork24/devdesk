@@ -49,7 +49,7 @@ pub(super) struct Acceptance {
 }
 
 /// What every repair of this kind has to respect. The platform says it, not the issue.
-fn requirements(category: Category) -> Vec<&'static str> {
+pub(super) fn requirements(category: Category) -> Vec<&'static str> {
     let mut all = vec![
         "复现使用合成数据，不引用客户原件",
         "先写出在当前源码上失败的测试或检查，再修改",
@@ -73,6 +73,10 @@ pub(super) fn repairable(data: &Value) -> bool {
         && matches!(data["category"].as_str(), Some("platform" | "process"))
 }
 
+pub(super) fn identity(project: &str, finding: &str, round: u64) -> String {
+    configuration_hash(&("finding-repair/v1", project, finding, round))
+}
+
 pub(super) fn round(data: &Value) -> u64 {
     data["repairs"].as_array().map_or(0, Vec::len) as u64 + 1
 }
@@ -87,6 +91,9 @@ pub(super) fn recurred(data: &mut Value, at: u64) {
             .is_none_or(|since| at < since)
     {
         return;
+    }
+    if let Some(claim) = data.as_object_mut().and_then(|v| v.remove("failure_claim")) {
+        data["repair"]["failure_claim"] = claim;
     }
     data["repair"]["recurred_at"] = json!(at);
     set_aside(data);
@@ -241,12 +248,7 @@ impl Engine {
             "所选策略没有启用，或没有授权接收问题",
         )?;
         let source = &issue.source;
-        let identity = configuration_hash(&(
-            "finding-repair/v1",
-            &source.project_id,
-            &source.finding_id,
-            source.round,
-        ));
+        let identity = identity(&source.project_id, &source.finding_id, source.round);
         let id = format!("{REQUEST}:{identity}");
         let existing = one(self.store.as_ref(), "governance", &id)?;
         let provenance = context.prepare_record("workflow.improvement.experience", command);

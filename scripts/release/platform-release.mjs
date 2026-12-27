@@ -89,6 +89,7 @@ function client(r, request) {
     return body.result;
   }
   return {
+    queue:after=>rpc('query.workflow_improvement',{view:'release_queue',after}),
     query:()=>rpc('query.workflow_improvement',{id:request}),
     submit:params=>rpc('workflow.improvement.release',params),
     async capabilities(){
@@ -205,7 +206,7 @@ async function observe(r,api,row,dir,intent,reconcile,key) {
 }
 
 // Perform one operation. Only a fresh claim can cause a side effect; a lost reply goes through inspection.
-export async function step(raw,key,request,journal,api) {
+export async function step(raw,key,request,journal,api,expected) {
   const r=JSON.parse(raw), assigned=grant(raw,key);
   api??=client(r,request);
   const row=await api.query();
@@ -218,6 +219,23 @@ export async function step(raw,key,request,journal,api) {
     Object.entries(assigned.limits).every(([name,v])=>authority.limits[name]===v) &&
     assigned.publisher_key===authority.publisher_key && assigned.baseline.sha256===authority.baseline.sha256 &&
     assigned.baseline.source===authority.baseline.source && assigned.source_pointer===authority.source_pointer,'Release grant changed');
+  if(expected) {
+    // A finished request may have acquired a restore intent since discovery.
+    // The service must never treat it as permission to roll back.
+    const intent=row.data.release?.intent;
+    need(!row.restore && row.data.status==='awaiting_release' && row.revision===expected.revision &&
+      intent?.operation_id===expected.operation_id && intent.action===expected.action &&
+      row.data.policy.require_human_decision===true &&
+      ['assess','build','verify','adopt','rerun'].includes(intent.action),'Stale release queue entry');
+    if(intent.action==='adopt'){
+      const approval=row.data.adoption_decision, preview=row.data.adoption_preview;
+      need(approval?.decision==='accept' && approval.request_id===request &&
+        approval.candidate_digest===row.data.release.candidate.sha256 &&
+        approval.preview_digest && approval.preview_digest===preview?.preview_digest &&
+        preview.recipe_digest===assigned.recipe_digest && preview.dataset_digest===assigned.dataset_digest &&
+        preview.port===assigned.port && preview.to_ref===approval.candidate_digest,'Deployment approval mismatch');
+    }
+  }
   const record=row.restore??row;
   const intent=record.data.release.intent;
   if(!intent)return row.data.status;
@@ -263,6 +281,48 @@ export async function step(raw,key,request,journal,api) {
   return action;
 }
 
+// One project and one frozen release environment per service. Process at most one
+// operation per pass. A competing instance must still win the Host's claim.
+export async function servicePass(raw,key,journal,after,connect=client){
+  const r=JSON.parse(raw), recipe=hash(raw);
+  const page=await connect(r).queue(after);
+  need(Array.isArray(page?.items),'Invalid release queue');
+  const eligible=page.items.filter(item=>item.recipe_digest===recipe);
+  const item=eligible.find(i=>['claimed','unknown'].includes(i.state))??eligible[0];
+  if(!item)return {after:page.next_after??undefined};
+  need(typeof item.id==='string' && item.id.startsWith('workflow_improvement_request:') &&
+    Number.isSafeInteger(item.revision) && item.revision>0 &&
+    ['ready','claimed','unknown'].includes(item.state),'Invalid queue entry');
+  const action=await step(raw,key,item.id,journal,connect(r,item.id),item);
+  return {action,after:page.next_after??undefined};
+}
+
+async function serve(raw,key,journal){
+  grant(raw,key);
+  need(isAbsolute(journal) && realpathSync(journal)===journal && statSync(journal).isDirectory() &&
+    !(statSync(journal).mode & 0o077),'Use a private service journal');
+  let after,failures=0,stopping=false;
+  const stop=()=>{ stopping=true; };
+  process.once('SIGTERM',stop);
+  process.once('SIGINT',stop);
+  while(!stopping){
+    let delay=5000;
+    try{
+      const pass=await servicePass(raw,key,journal,after);
+      after=pass.after;
+      failures=0;
+      if(pass.action) console.log('Observed release operation',pass.action);
+      if(after || pass.action) delay=500;
+    }catch(error){
+      // The next pass reads the actual claim state, never replays a prior command.
+      after=undefined;
+      delay=Math.min(60000,1000*2**Math.min(++failures,6));
+      if(failures===1 || failures%10===0) console.error('Release service waiting',error.message.split('\n')[0].slice(0,160));
+    }
+    if(!stopping)await new Promise(resolve=>setTimeout(resolve,delay));
+  }
+}
+
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   process.umask(0o077);
   const [mode,file,keyFile,ref,journal]=process.argv.slice(2);
@@ -271,7 +331,8 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
     if(mode==='attest')console.log(JSON.stringify({publisher_key:publicKey(key),identity:proof(file,ref,key)}));
     else if(mode==='grant')console.log(JSON.stringify(grant(readFileSync(file),key)));
     else if(mode==='step')console.log(await step(readFileSync(file),key,ref,journal));
-    else throw new Error('Select attest, grant or step');
+    else if(mode==='serve')await serve(readFileSync(file),key,ref);
+    else throw new Error('Select attest, grant, serve or step');
   } catch(error) {
     console.error('Release halted.',error.message.split('\n')[0].slice(0,180));
     process.exitCode=1;

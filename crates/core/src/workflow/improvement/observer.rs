@@ -629,6 +629,27 @@ impl Engine {
             data["first"] = json!(data["first"].as_u64().unwrap_or(signal.at).min(signal.at));
             data["last"] = json!(data["last"].as_u64().unwrap_or(signal.at).max(signal.at));
             repair::recurred(data, signal.at);
+            if matches!(
+                signal.kind,
+                SignalKind::StepFailed | SignalKind::DeliveryRejected
+            ) && let Some(execution) = signal.evidence.strip_suffix(":failed")
+            {
+                let claim = one(
+                    self.store.as_ref(),
+                    "governance",
+                    &routing::failure_key(execution),
+                )?;
+                if claim.value.is_some() {
+                    let record = restored(self, &claim)?;
+                    require(
+                        record.r#type == routing::CLAIM
+                            && record.scope == Scope::project(project)
+                            && record.data["execution_id"] == execution,
+                        "失败策略与执行记录不符",
+                    )?;
+                    data["failure_claim"] = record.data;
+                }
+            }
             if data["judged"].is_null()
                 && data["status"]
                     .as_str()

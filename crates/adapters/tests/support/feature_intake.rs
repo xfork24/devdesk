@@ -859,3 +859,82 @@ fn a_project_that_delivers_source_can_receive_findings_without_a_hand_written_po
     assert!(off["reason"].as_str().unwrap().contains("已停用"), "{off}");
     assert!(off["policy"].is_null());
 }
+
+#[test]
+fn new_local_faults_are_routed_once_under_an_explicit_receiver_grant() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    e.domain_reader = Some(Arc::new(Catalog));
+    let project = cmd(&e, "project.create", None, json!({"title":"source"})).unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let defaults = runtime::software_package_sources().1.clone();
+    cmd(&e,"project.configuration.update",Some(&project),json!({
+        "workflow_ref":default_delivery(),"role_agent_bindings":defaults["role_agent_bindings"],
+        "harness_permission_ref":defaults["harness_permission_ref"],"sandbox_permission_ref":defaults["sandbox_permission_ref"],
+        "orchestration":{"mode":"agent_auto"},"test_configuration":runtime::fixture_test_configuration()
+    })).unwrap();
+    let view = |params: Value| e.query("query.workflow_improvement", &params, 0).unwrap();
+    let held = || view(json!({"view":"findings","status":"classified","project_id":project}));
+    let routed = || view(json!({"view":"findings","status":"repairing","project_id":project}));
+    let fault = |place: &str| {
+        e.note_platform_fault(place, &err("internal", "scheduler fault"))
+            .unwrap();
+        for _ in 0..3 {
+            e.improve_while_idle();
+        }
+    };
+    fault("before");
+    assert_eq!(held()["items"].as_array().unwrap().len(), 1);
+    let operator = InvocationContext::project_principal(
+        "operator".into(),
+        ProjectGrant {
+            project_id: project.clone(),
+            role: ProjectRole::Operator,
+            version: 1,
+        },
+    )
+    .unwrap();
+    let authorize = |enabled: bool| {
+        let offer = view(json!({"project_id":project,"view":"receiver"}));
+        let mut payload = offer["policy"].clone();
+        payload["matching"]["auto_route"] = json!(enabled);
+        payload["selection_ref"] = offer["selection_ref"].clone();
+        e.execute_in_context(
+            "workflow.improvement.configure",
+            Command {
+                command_id: id(),
+                target: Some(project.clone()),
+                expected_revision: offer["revision"].as_u64(),
+                payload,
+            },
+            &operator,
+        )
+        .unwrap();
+    };
+    authorize(true);
+    std::thread::sleep(std::time::Duration::from_millis(3));
+    fault("after");
+    let first = routed();
+    assert_eq!(
+        first["items"].as_array().unwrap().len(),
+        1,
+        "{first} {}",
+        held()
+    );
+    let repair = &first["items"][0]["data"]["repair"];
+    let request = view(json!({"project_id":project,"id":repair["request_id"]}));
+    assert_eq!(request["data"]["origin"]["automatic"], true, "{request}");
+    assert_eq!(request["data"]["origin"]["digest"], repair["digest"]);
+    assert_eq!(
+        request["data"]["origin"]["issue"]["source"]["finding_id"],
+        first["items"][0]["id"]
+    );
+    fault("after");
+    assert_eq!(routed()["items"][0]["data"]["repair"], *repair);
+    authorize(false);
+    fault("revoked");
+    assert_eq!(routed()["items"].as_array().unwrap().len(), 1);
+    assert_eq!(held()["items"].as_array().unwrap().len(), 2);
+}

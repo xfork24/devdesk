@@ -445,9 +445,20 @@ impl Iteration<'_> {
                     && facts["evaluation_report"] == json!(report),
                 "独立批准未绑定原请求、候选或所有配对证据",
             )?;
-            if self.policy.release().is_some() {
+            if let Some(grant) = self.policy.release() {
                 self.verify_delegation()?;
                 let mut next = facts.clone();
+                if self.policy.requires_human_decision() {
+                    let preview = grant.preview(&self.request)?;
+                    if next["adoption_preview"] != preview {
+                        next["adoption_preview"] = preview;
+                        next.as_object_mut()
+                            .expect("request")
+                            .remove("adoption_decision");
+                        return self.save(Event::DecisionRequested, next, ReadSet::default());
+                    }
+                    grant.approved(&self.request)?;
+                }
                 release::arm(&mut next, &self.request.id, "adopt");
                 return self.save(Event::ReleaseApproved, next, ReadSet::default());
             }

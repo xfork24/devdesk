@@ -51,6 +51,9 @@ pub(super) struct Rule {
     sources: Vec<Source>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(super) accept_handoff: bool,
+    /// Explicit permission to open development work from this project's own judgements.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(super) auto_route: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     failure_kind: Option<ExecutionFailureKind>,
     priority: u16,
@@ -66,6 +69,7 @@ impl Default for Rule {
             role_ref: None,
             sources: vec![Source::WorkflowFailure, Source::Discussion],
             accept_handoff: false,
+            auto_route: false,
             failure_kind: None,
             priority: 0,
             threshold: 1,
@@ -90,6 +94,16 @@ impl Rule {
         self.expires_at.is_some_and(|deadline| at >= deadline)
     }
     pub(super) fn validate(&self, role: Option<&str>) -> Result<()> {
+        require(
+            !self.auto_route
+                || (self.only_findings()
+                    && self.scope == Specificity::Team
+                    && self.failure_kind.is_none()
+                    && self.threshold == 1
+                    && self.cooldown_ms == 0
+                    && !self.accept_handoff),
+            "自动转交只允许按本项目已归类事项逐项立项",
+        )?;
         require(
             !self.sources.is_empty()
                 && self.sources.len() <= 2

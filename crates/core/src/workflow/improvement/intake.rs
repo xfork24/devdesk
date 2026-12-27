@@ -31,6 +31,7 @@ mod receiver;
 mod release;
 mod repair;
 mod replay;
+mod routing;
 mod sharing;
 mod signals;
 #[path = "skill.rs"]
@@ -162,10 +163,10 @@ impl ImprovementPolicy {
     }
 
     /// Whether adoption waits for an explicit decision instead of publishing as soon as
-    /// the evaluation is eligible. A platform release has its own signed executor and no
-    /// operator decision state, so the flag never applies to it.
+    /// the evaluation is eligible. New release grants always require a separate
+    /// operator decision; older frozen requests keep their original contract.
     fn requires_human_decision(&self) -> bool {
-        self.platform.is_none()
+        (self.platform.is_none() || self.release().is_some())
             && (self.require_human_decision
                 || self.adoption_mode == AdoptionMode::Human
                 || self.personal().is_some_and(|v| !v.auto_adopt))
@@ -586,6 +587,7 @@ fn same_delivery_grant(old: &Value, new: &Value) -> bool {
                 "command_context",
                 "request_digest",
                 "delivery_grant_since",
+                "route_since",
             ] {
                 d.remove(k);
             }
@@ -723,6 +725,20 @@ impl Engine {
         let mut publication = None;
         if policy.enabled {
             let current = adoption::current(&snapshot.state, &project)?;
+            if policy.release().is_some() {
+                policy.require_human_decision = true;
+            }
+            if policy.matching.auto_route {
+                require(
+                    policy.policy_id == receiver::RECEIVER
+                        && policy.platform.is_some()
+                        && policy.diagnosis.is_none()
+                        && policy.selection_ref.as_deref() == Some(&current.id)
+                        && current.data["orchestration"]["mode"] == "agent_auto",
+                    "自动转交须确认当前全自动调度项目的源码接收策略",
+                )?;
+                policy.delegation.as_mut().expect("operator grant")["route_since"] = json!(now());
+            }
             if policy.platform.is_some()
                 && policy
                     .selection_ref
@@ -935,6 +951,9 @@ impl Engine {
             Some("sources" | "source" | "decisions")
         ) {
             return self.source_view(&project, params);
+        }
+        if params["view"] == "release_queue" {
+            return self.release_queue(&project, params["after"].as_str());
         }
         if params["view"] == "team" {
             return self.team_page(params);
@@ -1244,6 +1263,8 @@ impl Engine {
                 code: failure.code.clone(),
                 role_ref,
             };
+            let source_start = batch.response.sources.len();
+            let request_start = batch.response.requests.len();
             for group in groups(&policies, &trigger) {
                 let diagnostic = group.diagnostic;
                 if !diagnostic
@@ -1298,6 +1319,7 @@ impl Engine {
                 }
                 batch.observe(self, project, group, origin)?;
             }
+            batch.index_failure(self, project, &step.id, source_start, request_start)?;
         }
         commit.witness(batch.reads.versions().iter().cloned())?;
         for change in batch.changes {

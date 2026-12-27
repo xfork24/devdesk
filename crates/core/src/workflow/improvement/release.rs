@@ -33,6 +33,52 @@ fn digest(value: &str) -> bool {
 }
 
 impl ReleaseGrant {
+    /// All evidence here belongs to the same, already verified request.
+    pub(super) fn preview(&self, request: &ConfigurationRecord) -> Result<Value> {
+        let facts = &request.data;
+        let project = request
+            .scope
+            .project_id()
+            .ok_or_else(|| err("storage", "发布请求缺少项目"))?;
+        let mut preview = json!({
+            "action":"adopt","asset":"platform","project_id":project,"request_id":request.id,
+            "selection_id":facts["policy"]["selection_ref"],"policy_id":facts["policy_id"],
+            "policy_revision":facts["policy_revision"],"candidate_digest":facts["candidate_digest"],
+            "from_ref":self.baseline.sha256,"to_ref":facts["release"]["candidate"]["sha256"],
+            "source": facts["release"]["candidate"]["source"],"previous_source":self.baseline.source,
+            "port":self.port,"dataset_digest":self.dataset_digest,"recipe_digest":self.recipe_digest,
+            "delivery_digest":facts["release"]["delivery_digest"],
+            "verification_digest":facts["release"]["verification_digest"],
+            "review_digest":configuration_hash(&facts["independent_review"]),
+            "evidence_digest":facts["independent_review"]["receipt"]["evidence_digest"]
+        });
+        require(
+            preview["candidate_digest"] == preview["to_ref"]
+                && preview["to_ref"].is_string()
+                && facts["independent_review"]["receipt"]["approve"] == true
+                && facts["evaluation_report"]["decision"] == "eligible",
+            "切换 Host 前必须独立核验正式候选",
+        )?;
+        preview["preview_digest"] = json!(configuration_hash(&preview));
+        Ok(preview)
+    }
+
+    pub(super) fn approved(&self, request: &ConfigurationRecord) -> Result<()> {
+        let preview = self.preview(request)?;
+        let decision = &request.data["adoption_decision"];
+        require(
+            request.data["adoption_preview"] == preview
+                && decision["decision"] == "accept"
+                && decision["request_id"] == request.id
+                && decision["actor"].is_object()
+                && decision["command_context"].is_string()
+                && ["preview_digest", "candidate_digest", "policy_revision"]
+                    .iter()
+                    .all(|field| decision[*field] == preview[*field]),
+            "未取得当前制品、项目和环境的切换批准",
+        )
+    }
+
     pub(super) fn validate(&self, engine: &Engine) -> Result<()> {
         require(
             self.executor_key.len() == 44
@@ -334,6 +380,33 @@ pub(super) fn restore_record(request: &ConfigurationRecord) -> Result<Configurat
 }
 
 impl Engine {
+    /// Project-local discovery. A queue item is never authority for a side effect.
+    pub(super) fn release_queue(&self, project: &str, after: Option<&str>) -> Result<Value> {
+        let page = self
+            .store
+            .runtime_record_page(REQUEST, "awaiting_release", after)?;
+        let mut items = vec![];
+        for id in page.ids {
+            let row = one(self.store.as_ref(), "governance", &id)?;
+            let request = restored(self, &row)?;
+            let data = &request.data;
+            let intent = &data["release"]["intent"];
+            if request.scope == Scope::project(project)
+                && request.r#type == REQUEST
+                && data["status"] == "awaiting_release"
+                && data["policy"]["require_human_decision"] == true
+                && intent.is_object()
+            {
+                items.push(
+                    json!({"id":id,"revision":row.revision,"operation_id":intent["operation_id"],
+                    "recipe_digest":data["policy"]["platform"]["release"]["recipe_digest"],
+                    "state":intent["state"],"action":intent["action"]}),
+                );
+            }
+        }
+        Ok(json!({"items":items,"next_after":page.next_after}))
+    }
+
     pub(crate) fn observe_platform_release(
         &self,
         c: &Command,
@@ -430,6 +503,9 @@ impl Engine {
         )?;
         let catalog = self.store.configuration_snapshot()?;
         if proof.status == "claim" {
+            if proof.action == "adopt" && policy.requires_human_decision() {
+                grant.approved(&current)?;
+            }
             require(
                 policy.selection_ref.as_deref()
                     == Some(adoption::current(&catalog.state, &project)?.id.as_str()),

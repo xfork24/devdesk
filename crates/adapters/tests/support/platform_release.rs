@@ -69,7 +69,10 @@ impl Trial {
             .as_str()
             .unwrap()
             .to_owned();
-        let (proposal, feedback, rule) = approval_flows(&e, ROLE);
+        let (proposal, feedback, mut rule) = approval_flows(&e, ROLE);
+        if mode == "agent_auto" {
+            rule["review_workflow_ref"] = json!("@kernel");
+        }
         let publish = |name: &str, doc: Value| {
             let draft = cmd(
                 &e,
@@ -202,7 +205,12 @@ impl Trial {
         }
     }
     fn read(&self) -> Value {
-        let args = json!({"project_id":self.project,"id":self.request});
+        self.query(json!({"project_id":self.project,"id":self.request}))
+    }
+    fn queue(&self) -> Value {
+        self.query(json!({"project_id":self.project,"view":"release_queue"}))["items"].clone()
+    }
+    fn query(&self, args: Value) -> Value {
         let _scope = devdesk_adapters::feature_read_scope(
             self.dir.path(),
             "query.workflow_improvement",
@@ -412,6 +420,26 @@ fn v09_budget_stop_and_foreign_ack_leave_authority_unspent() {
 }
 
 #[test]
+fn rejected_platform_candidate_never_enters_switch_or_restore() {
+    let t = evaluated(false);
+    let pending = t.advance("awaiting_decision");
+    let decision = Command {
+        command_id: id(),
+        target: Some(t.request.clone()),
+        expected_revision: pending["revision"].as_u64(),
+        payload: json!({"decision":"reject",
+        "preview_digest":pending["data"]["adoption_preview"]["preview_digest"]}),
+    };
+    t.engine
+        .execute_in_context("workflow.improvement.decide", decision, &t.operator)
+        .unwrap();
+    let ack = t.restart().advance("finished");
+    assert_eq!(ack["data"]["outcome"], "rejected");
+    assert_eq!(ack["data"]["feedback_output"]["agent_revision_id"], MANAGER);
+    assert!(ack["data"]["release"]["adoption"].is_null() && ack["restore"].is_null());
+}
+
+#[test]
 fn v08_v16_one_request_to_review_adoption_rerun_acknowledgement_and_restore() {
     verify_release_cycle(evaluated(false));
 }
@@ -443,6 +471,35 @@ fn rsi_auto_plan_settles_planner_and_reaches_feedback_in_the_original_request() 
 }
 
 fn verify_release_cycle(mut t: Trial) {
+    let pending = t.advance("awaiting_decision");
+    assert_eq!(t.queue(), json!([]));
+    let preview = &pending["data"]["adoption_preview"];
+    assert_eq!(preview["port"], 8123);
+    assert_eq!(preview["to_ref"], artifact("merged")["sha256"]);
+    assert_eq!(preview["dataset_digest"], configuration_hash(&t.project));
+    assert!(pending["data"]["release"]["intent"].is_null());
+    t = t.restart();
+    let mut decision = Command {
+        command_id: id(),
+        target: Some(t.request.clone()),
+        expected_revision: pending["revision"].as_u64(),
+        payload: json!({"decision":"accept","preview_digest":"wrong"}),
+    };
+    assert!(
+        t.engine
+            .execute_in_context("workflow.improvement.decide", decision.clone(), &t.operator)
+            .is_err()
+    );
+    assert_eq!(t.read(), pending);
+    decision.payload["preview_digest"] = preview["preview_digest"].clone();
+    let submit = || {
+        t.engine
+            .execute_in_context("workflow.improvement.decide", decision.clone(), &t.operator)
+            .unwrap()
+    };
+    let receipt = submit();
+    assert_eq!(receipt, submit());
+    assert_eq!(receipt["candidate_digest"], preview["to_ref"]);
     let approved = t.advance("awaiting_release");
     let data = &approved["data"];
     assert_eq!(data["evaluation_report"]["decision"], "eligible");
@@ -454,6 +511,16 @@ fn verify_release_cycle(mut t: Trial) {
         let state = row.get("restore").unwrap_or(&row);
         let intent = &state["data"]["release"]["intent"];
         assert_eq!(intent["action"], action);
+        if restore {
+            assert_eq!(t.queue(), json!([]));
+        } else {
+            assert_eq!(
+                t.queue(),
+                json!([{"id":t.request,"revision":row["revision"],
+              "recipe_digest":configuration_hash(&"plan"),"state":"ready","action":action,
+              "operation_id":intent["operation_id"]}])
+            );
+        }
         let mut fact = json!({"subject":artifact(if restore{"previous"}else{"merged"})["sha256"],
             "dataset_digest":configuration_hash(&t.project),"port":8123,"pid":901,"project_id":t.project,
             "request_id":t.request,"challenge":intent["operation_id"],"probe_digest":configuration_hash(&5),

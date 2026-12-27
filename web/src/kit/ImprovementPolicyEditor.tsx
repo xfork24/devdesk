@@ -428,7 +428,10 @@ export function ImprovementPolicyEditor({
                             field.value = value;
                         };
                         choose("proposer_ref", role.agent_ref);
-                        choose("baseline_ref", coverage.value!.workflow_ref);
+                        choose(
+                          "baseline_ref",
+                          step.workflow_ref ?? coverage.value!.workflow_ref,
+                        );
                         fill("failure_step", step.step);
                         fill(
                           "target",
@@ -459,7 +462,9 @@ export function ImprovementPolicyEditor({
                             role.retired || role.rsi.mode === "disabled"
                           }
                         >
-                          {role.role} · {role.agent} · {step.name} / {step.port}
+                          {role.role} · {role.agent} ·{" "}
+                          {step.workflow_ref ?? coverage.value!.workflow_ref} ·{" "}
+                          {step.name} / {step.port}
                           {role.retired
                             ? "（已停用）"
                             : role.rsi.mode === "disabled"

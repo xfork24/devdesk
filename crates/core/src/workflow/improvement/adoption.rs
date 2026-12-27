@@ -38,24 +38,30 @@ pub(super) fn effective(
     selection: &ConfigurationRecord,
     baseline: &str,
 ) -> Result<ProjectState> {
-    let mut catalog = state.clone();
-    if let Some(project) = resolve(state, selection)? {
-        require(
-            project
-                .snapshot
-                .root_workflow_refs
-                .iter()
-                .any(|r| r == baseline),
-            "改进基线不属于当前项目规范的有效入口",
-        )?;
-        catalog.governance.extend(project.sources);
-    } else {
-        require(
-            selection.data["workflow_ref"] == baseline,
-            "改进基线不是当前项目所选版本",
-        )?;
-    }
+    let (catalog, roots) = effective_roots(state, selection)?;
+    require(
+        roots.iter().any(|r| r == baseline),
+        if selection.data["standard_ref"].is_string() {
+            "改进基线不属于当前项目规范的有效入口"
+        } else {
+            "改进基线不是当前项目所选版本"
+        },
+    )?;
     Ok(catalog)
+}
+
+pub(super) fn effective_roots(
+    state: &ProjectState,
+    selection: &ConfigurationRecord,
+) -> Result<(ProjectState, Vec<Id>)> {
+    let mut catalog = state.clone();
+    let roots = if let Some(project) = resolve(state, selection)? {
+        catalog.governance.extend(project.sources);
+        project.snapshot.root_workflow_refs
+    } else {
+        vec![text(&selection.data, "workflow_ref")?]
+    };
+    Ok((catalog, roots))
 }
 
 // The saved selection is immutable. Rebase a proposal only when its exact root,

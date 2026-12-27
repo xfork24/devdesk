@@ -7,7 +7,7 @@
 use super::*;
 
 /// One such policy per project. An operator may write others under other names.
-const RECEIVER: &str = "finding-repairs";
+pub(super) const RECEIVER: &str = "finding-repairs";
 const REPAIR_ROLE: &str = "builtin-devdesk-role-administrator:2";
 
 /// The one candidate there is. Choosing between several is not for the platform to guess.
@@ -87,7 +87,18 @@ impl Engine {
         let saved = match &stored.value {
             Some(_) => {
                 let mut saved: ImprovementPolicy = restored(self, &stored)?.decode()?;
+                view["auto_route"] = json!(saved.enabled && saved.matching.auto_route);
+                view["release_configured"] = json!(saved.release().is_some());
                 saved.delegation = None;
+                if saved.enabled && saved.matching.auto_route {
+                    let mut stop = json!(saved);
+                    stop["enabled"] = json!(false);
+                    stop["matching"]["auto_route"] = json!(false);
+                    if let Some(target) = stop["platform"].as_object_mut() {
+                        target.remove("package_digest");
+                    }
+                    view["disable_policy"] = stop;
+                }
                 Some(saved)
             }
             None => None,
@@ -96,7 +107,7 @@ impl Engine {
             view["reason"] = json!("该项目已停用接收问题的策略，请先在它的改进策略里启用");
             return Ok(view);
         }
-        let derived = match self.receiving_policy(project) {
+        let (derived, mode) = match self.receiving_policy(project) {
             Ok(policy) => policy,
             Err(error) if error.retryable_conflict() || error.code.starts_with("storage") => {
                 return Err(error);
@@ -107,6 +118,7 @@ impl Engine {
             }
         };
         view["selection_ref"] = json!(derived.selection_ref);
+        view["orchestration"] = mode;
         view["authorized_selection_ref"] =
             json!(saved.as_ref().and_then(|p| p.selection_ref.as_ref()));
         let policy = match saved {
@@ -131,7 +143,7 @@ impl Engine {
         Ok(view)
     }
 
-    fn receiving_policy(&self, project: &str) -> Result<ImprovementPolicy> {
+    fn receiving_policy(&self, project: &str) -> Result<(ImprovementPolicy, Value)> {
         let snapshot = self.store.configuration_snapshot()?;
         let state = &snapshot.state;
         let current = adoption::current(state, project)?;
@@ -226,6 +238,6 @@ impl Engine {
         .map_err(|e| err("internal", e.to_string()))?;
         policy.validate(self, &effective, &Scope::project(project))?;
         policy.require_improvement_capability(state, &policy.proposer_ref)?;
-        Ok(policy)
+        Ok((policy, current.data["orchestration"]["mode"].clone()))
     }
 }

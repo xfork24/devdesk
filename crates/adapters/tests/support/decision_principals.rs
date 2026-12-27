@@ -1974,6 +1974,12 @@ fn run_method_cycle(
     assert_eq!(actual["harness_ref"], runtime[role]["harness_ref"]);
     assert_eq!(actual["rsi"]["mode"], "inherit");
     assert_eq!(actual["steps"][0]["port"], "receipt");
+    assert_eq!(coverage["root_workflow_refs"], json!([baseline]));
+    assert_eq!(actual["steps"][0]["workflow_ref"], baseline);
+    assert_eq!(
+        actual["steps"][0]["delivery_ref"],
+        "fixture-delivery-object:1"
+    );
     let mut cases = approval_cases();
     for c in &mut cases {
         c["checks"] = json!([{"step":"assess","port":"receipt","pointer":"/valid","equals":true}]);
@@ -2656,56 +2662,35 @@ fn v06_default_standard_keeps_agent_scheduling_and_updates_task_skill_in_both_ro
     let base = &defaults["task_workflow_ref"];
     let role = "software-development.role-tester:2";
     let tester = &defaults["role_agent_bindings"][role];
-    let original = e
-        .store
-        .snapshot()
-        .unwrap()
-        .configuration(base.as_str().unwrap())
-        .unwrap()
-        .data
-        .clone();
-    // The catalog expands phases into stages and evidence-bearing operations.
-    // Isolate the test probe; shipping all phase members would publish code.
-    let steps = original["steps"].as_array().unwrap();
-    assert!(
-        original["stages"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|stage| stage["key"] == "phase_tdd" && stage["dispatch"].is_object())
-    );
-    let selected_ops: Vec<_> = ["workspace", "tests", "tests_snapshot", "green"]
-        .into_iter()
-        .map(|key| {
-            let mut step = steps.iter().find(|s| s["key"] == key).unwrap().clone();
-            step["stage"] = json!("tests");
-            step
-        })
-        .collect();
-    let mut doc = json!({"schema_version":6,"stages":[{"key":"tests","name":"独立测试","description":"验证测试设计"}],"inputs":original["inputs"],"steps":selected_ops});
-    let workspace = &mut doc["steps"][0]["executor"];
-    workspace["tool_ref"] = json!("engineering-tool-trial-snapshot:1");
-    workspace["arguments"] = json!({"trial_owner_id":workspace["arguments"]["owner_id"]});
-    doc["steps"][1]["required_skill_refs"] = json!([]);
-    let verifier = &mut doc["steps"][3];
-    assert_eq!(verifier["key"], "green");
-    verifier["stage"] = json!("tests");
-    verifier["dependencies"] = json!(["tests_snapshot"]);
-    verifier["executor"]["arguments"]["workspace"]["source"]["step"] = json!("tests_snapshot");
-    verifier.as_object_mut().unwrap().remove("completion");
-    let draft = cmd(
-        &e,
-        "workflow.create",
-        None,
-        json!({"name":"Isolated test design","document":doc}),
-    )
-    .unwrap();
-    let evaluation = cmd(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
+    let evaluation =
+        crate::runtime::shipped("software-development.workflow-test-method-evaluation");
     let (_, _, rule) = approval_flows(&e, role);
     let selected=cmd(&e,"project.configuration.update",Some(&project),json!({"standard_ref":defaults["standard_ref"],
         "role_agent_bindings":defaults["role_agent_bindings"],"orchestration":{"mode":"agent"},
         "harness_permission_ref":defaults["harness_permission_ref"],"sandbox_permission_ref":defaults["sandbox_permission_ref"],
         "test_configuration":runtime::fixture_test_configuration()})).unwrap();
+    let coverage = e
+        .query(
+            "query.workflow_improvement",
+            &json!({"project_id":project,"view":"coverage"}),
+            0,
+        )
+        .unwrap();
+    let roots = coverage["root_workflow_refs"].as_array().unwrap();
+    assert!(roots.contains(base) && roots.contains(&coverage["workflow_ref"]) && roots.len() == 2);
+    let tester_steps = coverage["roles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["agent_ref"] == *tester)
+        .unwrap()["steps"]
+        .as_array()
+        .unwrap();
+    assert!(
+        tester_steps
+            .iter()
+            .any(|s| s["workflow_ref"] == *base && s["step"] == "tests" && s["port"] == "result")
+    );
     let principal = InvocationContext::project_principal(
         "operator".into(),
         ProjectGrant {
@@ -2747,7 +2732,7 @@ fn v06_default_standard_keeps_agent_scheduling_and_updates_task_skill_in_both_ro
             .message
             .contains("外部交付")
     );
-    settings["skill"]["evaluation_workflow_ref"] = evaluation["id"].clone();
+    settings["skill"]["evaluation_workflow_ref"] = json!(evaluation);
     let grant = configure(settings).unwrap();
     seed_skill_discussion(&e, &project, &key, &grant);
     let read = || {
@@ -2777,7 +2762,7 @@ fn v06_default_standard_keeps_agent_scheduling_and_updates_task_skill_in_both_ro
         .as_str()
         .expect("actual probe started");
     let probe = runtime(&e, run)["runtime"].clone();
-    assert_eq!(probe["workflow_ref"], evaluation["id"]);
+    assert_eq!(probe["workflow_ref"], evaluation);
     assert_eq!(probe["role_agent_bindings"][role], *tester);
     assert_eq!(
         probe["plan"]["document"]["steps"].as_array().unwrap().len(),

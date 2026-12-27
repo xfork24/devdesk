@@ -351,9 +351,9 @@ impl ImprovementRequest {
                 | CaseChecked
                 | AdoptionPrepared,
             ) if !platform => Verifying,
-            (Verifying, DecisionRequested) if !platform => AwaitingDecision,
-            (AwaitingDecision, DecisionAccepted) if !platform => Verifying,
-            (AwaitingDecision, DecisionRejected) if !platform => Notifying,
+            (Verifying, DecisionRequested) => AwaitingDecision,
+            (AwaitingDecision, DecisionAccepted) => Verifying,
+            (AwaitingDecision, DecisionRejected) => Notifying,
             (Verifying, EvaluationClosed) => {
                 self.reason_code = Some(Reason::EvaluationStopped);
                 Notifying

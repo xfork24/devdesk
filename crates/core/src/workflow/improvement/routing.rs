@@ -1,0 +1,269 @@
+//! A standing local grant is independent of the diagnosis. The source finding and
+//! the receiver share one project transaction. No background operator is impersonated.
+use super::*;
+
+pub(super) const CLAIM: &str = "improvement_failure_claim";
+pub(super) fn failure_key(id: &str) -> String {
+    format!("{CLAIM}:{id}")
+}
+
+fn applied(data: &Value) -> Option<&str> {
+    if data["status"] != "finished"
+        || !data["feedback_output"]["output_id"].is_string()
+        || !data["use_receipt"].is_object()
+    {
+        return None;
+    }
+    let candidate = data["candidate_ref"].as_str().filter(|v| !v.is_empty())?;
+    match data["outcome"].as_str()? {
+        "rerun_confirmed"
+            if data["use_receipt"]["passed"] == true
+                && data["release"]["adoption"]["subject"] == candidate
+                && data["release"]["rerun"]["subject"] == candidate
+                && data["release"]["candidate"]["sha256"] == candidate =>
+        {
+            data["release"]["candidate"]["source"].as_str()
+        }
+        "accepted" => {
+            let receipt = &data["use_receipt"];
+            let field = if data["adoption"]["skill_ref"].is_string() {
+                "skill_ref"
+            } else {
+                "workflow_ref"
+            };
+            let matched = receipt["passed"] == true
+                || (receipt.get("passed").is_none()
+                    && receipt["decision_id"].is_string()
+                    && receipt["decision_id"] == data["use_decision_id"]);
+            (matched
+                && receipt["run_id"].is_string()
+                && receipt[field] == candidate
+                && data["adoption"][field] == candidate)
+                .then_some(candidate)
+        }
+        _ => None,
+    }
+}
+
+impl Engine {
+    pub(super) fn route_local_findings(&self) -> Result<()> {
+        let Some(project) = self.store.project_id() else {
+            return Ok(());
+        };
+        let grant = one(
+            self.store.as_ref(),
+            "governance",
+            &policy_key(&project, receiver::RECEIVER),
+        )?;
+        if grant.value.is_none() {
+            return Ok(());
+        }
+        let policy: ImprovementPolicy = restored(self, &grant)?.decode()?;
+        if !policy.enabled || !policy.matching.auto_route || policy.matching.expired(now()) {
+            return Ok(());
+        }
+        let prefs = one(
+            self.store.as_ref(),
+            "governance",
+            &format!("rsi_preferences:{project}"),
+        )?;
+        let settings: RsiPreferences = if prefs.value.is_some() {
+            restored(self, &prefs)?.decode()?
+        } else {
+            RsiPreferences::default()
+        };
+        if !settings.observe
+            || !settings.diagnose
+            || settings
+                .repair_project
+                .as_ref()
+                .is_some_and(|id| id != &project)
+        {
+            return Ok(());
+        }
+        let authorized = (grant, policy);
+        for status in ["repairing", "classified"] {
+            let cursor = format!("improvement-route:{status}");
+            let after = self.runtime_callback_cursors.lock().remove(&cursor);
+            let page =
+                self.store
+                    .runtime_record_page(observer::FINDING, status, after.as_deref())?;
+            if let Some(next) = page.next_after {
+                self.runtime_callback_cursors.lock().insert(cursor, next);
+            }
+            for id in page.ids {
+                let row = one(self.store.as_ref(), "governance", &id)?;
+                let data = restored(self, &row)?.data;
+                if data["status"] != status {
+                    continue;
+                }
+                let progress = if status == "repairing" {
+                    self.observe_applied_request(&project, &row, data)
+                } else {
+                    self.route_one(&project, &authorized, &prefs, &row, data)
+                };
+                if let Err(e) = progress
+                    && !e.retryable_conflict()
+                {
+                    eprintln!("improvement route {id}: {}", e.code);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn route_one(
+        &self,
+        project: &str,
+        grant: &matching::Policy,
+        prefs: &ResourceSnapshot,
+        row: &ResourceSnapshot,
+        mut data: Value,
+    ) -> Result<()> {
+        let (stored, policy) = grant;
+        let delegation = policy
+            .delegation
+            .as_ref()
+            .ok_or_else(|| err("storage", "自动转交缺少授权"))?;
+        if data["disposition"] != "repair"
+            || data["first"].as_u64().unwrap_or(0)
+                <= delegation["route_since"].as_u64().unwrap_or(u64::MAX)
+            || data["signal"] == "result_unknown"
+            || data["signal"] == "operator_stepped_in"
+            || !matches!(
+                data["category"].as_str(),
+                Some("platform" | "process" | "agent")
+            )
+        {
+            return Ok(());
+        }
+        let mut reads = vec![version(stored), version(prefs)];
+        let mut changes = vec![];
+        let finding = &row.resource.id;
+        let (request_id, digest, source) = if data["failure_claim"].is_object() {
+            let claim = &data["failure_claim"];
+            // No fallback when a more specific grant is waiting for a decision or cooldown.
+            let Some([request]) = claim["requests"].as_array().map(Vec::as_slice) else {
+                return Ok(());
+            };
+            let Some(id) = request.as_str() else {
+                return Ok(());
+            };
+            (id.to_owned(), configuration_hash(claim), "failure_policy")
+        } else {
+            if !repair::repairable(&data) {
+                return Ok(());
+            }
+            let snapshot = self.store.configuration_snapshot()?;
+            let selected = adoption::current(&snapshot.state, project)?;
+            if policy.selection_ref.as_ref() != Some(&selected.id)
+                || selected.data["orchestration"]["mode"] != "agent_auto"
+            {
+                return Ok(());
+            }
+            let target = policy
+                .platform
+                .as_ref()
+                .ok_or_else(|| err("storage", "缺少源码交付目标"))?;
+            target.binding(self, project)?;
+            let bundle = self.finding_evidence(project, &data)?;
+            let Some(offer) = self.finding_issue(project, finding, &data, &bundle)? else {
+                return Ok(());
+            };
+            let digest = text(&offer, "digest")?;
+            let identity = repair::identity(project, finding, repair::round(&data));
+            let category = serde_json::from_value(data["category"].clone())
+                .map_err(|_| err("storage", "未知修复类型"))?;
+            let origin = json!({"kind":"finding_repair","issue":offer["issue"],"digest":digest,
+                "requirements":repair::requirements(category),"automatic":true,
+                "command_context":delegation["command_context"]});
+            let (change, guards) =
+                self.improvement_request(grant, &identity, &origin, finding, finding)?;
+            if one(self.store.as_ref(), "governance", &change.resource.id)?
+                .value
+                .is_some()
+            {
+                return Ok(());
+            }
+            reads.push(ResourceVersion {
+                resource: ResourceKey::new("catalog_clock", "configuration"),
+                revision: snapshot.revision,
+            });
+            let [_policy, new_request] = guards;
+            reads.push(new_request);
+            let id = change.resource.id.clone();
+            changes.push(change);
+            (id, digest, "source_repair")
+        };
+        data["repair"] = json!({"round":repair::round(&data),"project_id":project,"request_id":request_id,
+            "digest":digest,"at":now(),"by":{"kind":"project_policy","policy_revision":stored.revision,
+            "command_context":delegation["command_context"]},"route":source});
+        data["status"] = json!("repairing");
+        self.save_finding(project, row, data, reads, changes)
+    }
+
+    fn observe_applied_request(
+        &self,
+        project: &str,
+        row: &ResourceSnapshot,
+        mut data: Value,
+    ) -> Result<()> {
+        let repair = &data["repair"];
+        if repair["project_id"] != project || repair["by"]["kind"] != "project_policy" {
+            return Ok(());
+        }
+        let id = text(repair, "request_id")?;
+        let stored = one(self.store.as_ref(), "governance", &id)?;
+        if stored.value.is_none() {
+            return Ok(());
+        }
+        let request = restored(self, &stored)?;
+        if request.scope != Scope::project(project) || request.r#type != REQUEST {
+            return Ok(());
+        }
+        let Some(revision) = applied(&request.data) else {
+            return Ok(());
+        };
+        let actor = json!({"kind":"verified_use","request_id":id,"request_revision":request.revision,
+            "feedback":request.data["feedback_output"]["output_id"]});
+        repair::decided(
+            &mut data,
+            triage::RepairStep::Deployed {
+                version: revision.into(),
+            },
+            &actor,
+        )?;
+        data["repair"]["proof"] = actor;
+        self.save_finding(project, row, data, vec![version(&stored)], vec![])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_confirmed_actual_use_and_feedback_start_observation() {
+        let mut data = json!({"status":"finished","candidate_ref":"new:1","feedback_output":{"output_id":"ack"},
+            "adoption":{"workflow_ref":"new:1"},"outcome":"accepted",
+            "use_receipt":{"run_id":"work","workflow_ref":"new:1","passed":true}});
+        assert_eq!(applied(&data), Some("new:1"));
+        data["adoption"] = json!({"skill_ref":"new:1"});
+        assert_eq!(applied(&data), None);
+        data["use_receipt"] =
+            json!({"run_id":"new-business","skill_ref":"new:1","decision_id":"current"});
+        assert_eq!(applied(&data), None);
+        data["use_decision_id"] = json!("current");
+        assert_eq!(applied(&data), Some("new:1"));
+        data["use_receipt"]["passed"] = json!(false);
+        assert_eq!(applied(&data), None);
+        data["outcome"] = json!("delivered");
+        data["use_receipt"]["passed"] = json!(true);
+        data["release"] = json!({"candidate":{"sha256":"new:1","source":"revision"},
+            "adoption":{"subject":"new:1"},"rerun":{"subject":"new:1"}});
+        assert_eq!(applied(&data), None);
+        data["outcome"] = json!("rerun_confirmed");
+        assert_eq!(applied(&data), Some("revision"));
+        data["feedback_output"] = Value::Null;
+        assert_eq!(applied(&data), None);
+    }
+}

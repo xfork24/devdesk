@@ -1,6 +1,6 @@
 # 平台制品发布执行器
 
-`platform-release.mjs` 在 Host 进程外领取[平台改进请求](../../docs/design/reference/rpc.md#平台制品委托)。每次执行一个已授权动作，退出后可由项目的服务管理器再次调用。它不接收 Agent 提供的命令行。项目必须事先提供可执行的构建和服务管理适配器，以及独立的只读核对适配器。仅具备 Host 和领域包时请保留交付模式，不填写 `platform.release`。
+`platform-release.mjs` 在 Host 进程外领取[平台改进请求](../../docs/design/reference/rpc.md#平台制品委托)。支持单次动作和服务管理器常驻运行两种方式。它不接收 Agent 提供的命令行。项目必须事先提供可执行的构建和服务管理适配器，以及独立的只读核对适配器。仅具备 Host 和领域包时请保留交付模式，不填写 `platform.release`。
 
 ## 准备与授权
 
@@ -24,6 +24,12 @@ node scripts/release/platform-release.mjs step "$RECIPE" "$EXECUTOR_PEM" "$REQUE
 | `driver`、`inspector` | 两个独立对象，各含 `file` 和 `sha256`。正式执行和核对必须使用不同程序 |
 
 项目操作员通过 `workflow.improvement.configure` 保存配方委托、正式交付流程和评价计划。第三条命令读取 `DEVDESK_ACCESS_TOKEN` 访问本机 Host。日志目录使用私有规范绝对路径，执行器按操作 ID 分目录保存带签名的观测。进程外凭据、服务启停和系统签名由授权环境提供。
+
+## 后台服务
+
+Host 归档包含 `platform-release.mjs`。服务管理器以 `node platform-release.mjs serve "$RECIPE" "$EXECUTOR_PEM" "$JOURNAL"` 启动，沿用单次执行的凭据和权限隔离。每个实例绑定一套环境。每次从项目队列取至多一个匹配配方的动作，重新读取原记录核对操作和修订，领取前核对正式批准。遇到已领取或结果不明的操作先核对。断线时退避后重读，退出后从原日志恢复。独立恢复请求不进入自动执行队列。
+
+目前仍需由受信环境配置服务、配方、驱动与独立核对器。归档包含程序不代表已经安装、受托或完成真实切换。
 
 ## 适配器边界
 

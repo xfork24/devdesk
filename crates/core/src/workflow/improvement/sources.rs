@@ -10,8 +10,8 @@ const DISCUSSION: &str = "workflow_improvement_feedback";
 pub(crate) struct Feedback {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) handoff: Option<ImprovementAsset>,
-    requests: Vec<Id>,
-    sources: Vec<Id>,
+    pub(super) requests: Vec<Id>,
+    pub(super) sources: Vec<Id>,
 }
 impl Feedback {
     pub(crate) fn add_to(&self, response: &mut Value) {
@@ -69,6 +69,31 @@ impl Admission {
             value: engine.store.encode_runtime_record(&row)?,
         });
         Ok(())
+    }
+    // The observer sees this claim in the very same commit as the failed execution.
+    // Even a tie or cooldown is a policy decision, never authority for a second repair.
+    pub(super) fn index_failure(
+        &mut self,
+        engine: &Engine,
+        project: &str,
+        execution: &str,
+        source_start: usize,
+        request_start: usize,
+    ) -> Result<()> {
+        let sources = &self.response.sources[source_start..];
+        if sources.is_empty() {
+            return Ok(());
+        }
+        let id = routing::failure_key(execution);
+        if one(engine.store.as_ref(), "governance", &id)?
+            .value
+            .is_some()
+        {
+            return Ok(());
+        }
+        let data = json!({"execution_id":execution,"sources":sources,
+            "requests":&self.response.requests[request_start..]});
+        self.insert(engine, project, routing::CLAIM, id, data)
     }
     pub(super) fn feedback(&mut self, engine: &Engine, project: &str, turn: &str) -> Result<()> {
         self.insert(

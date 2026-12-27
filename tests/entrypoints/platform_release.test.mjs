@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
-import { grant,proof,step,verifyListener } from '../../scripts/release/platform-release.mjs';
+import { grant,proof,step,servicePass,verifyListener } from '../../scripts/release/platform-release.mjs';
 
 const digest=x=>createHash('sha256').update(x).digest('hex');
 
@@ -71,7 +71,12 @@ function fixture(t,action){
       else data.release.intent=null;
       return {revision:++row.revision,operation_id};
     }};
-  return {root,data,api,events,recipe,run:()=>step(raw,key,request,root,api),calls:()=>readFileSync(join(root,'calls'),'utf8').trim().split('\n')};
+  const queued=()=>({id:request,revision:row.revision,recipe_digest:authorized.recipe_digest,...intent});
+  api.queue=()=>({items:[queued()]});
+  row.data.status='awaiting_release';
+  row.data.policy.require_human_decision=true;
+  const serve=()=>servicePass(raw,key,root,undefined,()=>api);
+  return {root,data,api,events,recipe,serve,queued,run:()=>step(raw,key,request,root,api),calls:()=>readFileSync(join(root,'calls'),'utf8').trim().split('\n')};
 }
 
 test('release binds the core dataset below the Host --data parent before claiming',async t=>{
@@ -144,4 +149,30 @@ test('release verifies the real loopback listener by PID on macOS and Linux',asy
   const {port}=server.address();
   verifyListener(process.pid,port);
   assert.throws(()=>verifyListener(process.ppid,port));
+});
+
+test('service selects only its own queued intent and never runs a stale or implicit rollback', async t=>{
+  const f=fixture(t,'assess');
+  f.api.queue=()=>({items:[{...f.queued(),recipe_digest:digest('other')}],next_after:'next'});
+  assert.deepEqual(await f.serve(),{after:'next'});
+  f.api.queue=()=>({items:[{...f.queued(),revision:42}]});
+  await assert.rejects(f.serve(),/Stale/);
+  assert.equal(f.events.length,0);
+  f.api.queue=()=>({items:[f.queued()]});
+  assert.equal((await f.serve()).action,'assess');
+  assert.deepEqual(f.events.map(e=>e.status),['claim','observed']);
+  const undo=fixture(t,'rollback');
+  await assert.rejects(undo.serve(),/Stale/);
+  assert.equal(undo.events.length,0);
+});
+
+test('service will not claim a switch without the operator decision for this exact environment',async t=>{
+  const f=fixture(t,'adopt');
+  await assert.rejects(f.serve(),/approval mismatch/);
+  f.data.adoption_decision={decision:'accept',request_id:f.queued().id,
+    candidate_digest:f.data.release.candidate.sha256,preview_digest:digest('preview')};
+  f.data.adoption_preview={preview_digest:digest('preview'),recipe_digest:f.queued().recipe_digest,
+    dataset_digest:digest('foreign'),port:f.recipe.port,to_ref:f.data.release.candidate.sha256};
+  await assert.rejects(f.serve(),/approval mismatch/);
+  assert.equal(f.events.length,0);
 });

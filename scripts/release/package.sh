@@ -125,6 +125,7 @@ package_target() {
       name="devdesk-core-host-${version##* }-$(rustc -vV | sed -n 's/^host: //p')${profile#release}"
       mkdir "$stage/$name"
       cp "$binary" "$stage/$name/"
+      cp scripts/release/platform-release.mjs "$stage/$name/"
       cp permissions/backends/docker/upstream/LICENSE.moby "$stage/$name/"
       if [[ "$bundled_extensions" == true ]]; then
         # poppler's tools, Tesseract and its language data are packed into the bundle. These

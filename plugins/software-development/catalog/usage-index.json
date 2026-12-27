@@ -15368,6 +15368,23 @@
           "key": "implementation_snapshot",
           "name": "保存实现检查点与差异"
         }
+      },
+      {
+        "reference": "software-development.workflow-test-method-evaluation:1",
+        "name": "隔离验证测试设计方法",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/2/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "tests_snapshot",
+          "name": "保存测试检查点"
+        }
       }
     ],
     "engineering-tool-delivery-merge:2": [
@@ -16025,6 +16042,42 @@
         "step": {
           "key": "green",
           "name": "运行独立 Green 测试"
+        }
+      },
+      {
+        "reference": "software-development.workflow-test-method-evaluation:1",
+        "name": "隔离验证测试设计方法",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/3/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "green",
+          "name": "运行独立 Green 测试"
+        }
+      }
+    ],
+    "engineering-tool-trial-snapshot:1": [
+      {
+        "reference": "software-development.workflow-test-method-evaluation:1",
+        "name": "隔离验证测试设计方法",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "准备 Task 基线"
         }
       }
     ],
@@ -17065,6 +17118,42 @@
           "name": "提交并推送 Task 分支"
         },
         "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-test-method-evaluation:1",
+        "name": "隔离验证测试设计方法",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/2/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "tests_snapshot",
+          "name": "保存测试检查点"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-test-method-evaluation:1",
+        "name": "隔离验证测试设计方法",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/3/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "green",
+          "name": "运行独立 Green 测试"
+        },
+        "port": "workspace"
       }
     ],
     "software-development.delivery-design-document:4": [
@@ -17517,6 +17606,34 @@
         "step": {
           "key": "review",
           "name": "独立评审 Task 改动"
+        },
+        "port": "design"
+      },
+      {
+        "reference": "software-development.workflow-test-method-evaluation:1",
+        "name": "隔离验证测试设计方法",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/inputs/design/delivery_ref",
+        "kind": "workflow_input",
+        "port": "design"
+      },
+      {
+        "reference": "software-development.workflow-test-method-evaluation:1",
+        "name": "隔离验证测试设计方法",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/design",
+        "kind": "step_input",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "tests",
+          "name": "设计独立行为测试"
         },
         "port": "design"
       }
@@ -18201,6 +18318,34 @@
           "name": "独立评审 Task 改动"
         },
         "port": "feature"
+      },
+      {
+        "reference": "software-development.workflow-test-method-evaluation:1",
+        "name": "隔离验证测试设计方法",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/inputs/feature/delivery_ref",
+        "kind": "workflow_input",
+        "port": "feature"
+      },
+      {
+        "reference": "software-development.workflow-test-method-evaluation:1",
+        "name": "隔离验证测试设计方法",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/feature",
+        "kind": "step_input",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "tests",
+          "name": "设计独立行为测试"
+        },
+        "port": "feature"
       }
     ],
     "software-development.delivery-git-diff:2": [
@@ -18543,6 +18688,24 @@
         "step": {
           "key": "review",
           "name": "独立评审 Task 改动"
+        },
+        "port": "diff"
+      },
+      {
+        "reference": "software-development.workflow-test-method-evaluation:1",
+        "name": "隔离验证测试设计方法",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/2/outputs/diff/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "tests_snapshot",
+          "name": "保存测试检查点"
         },
         "port": "diff"
       }
@@ -18893,6 +19056,24 @@
           "name": "独立评审 Task 改动"
         },
         "port": "red"
+      },
+      {
+        "reference": "software-development.workflow-test-method-evaluation:1",
+        "name": "隔离验证测试设计方法",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/3/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "green",
+          "name": "运行独立 Green 测试"
+        },
+        "port": "result"
       }
     ],
     "software-development.delivery-merge-approval-packet:2": [
@@ -19775,6 +19956,34 @@
           "name": "独立评审 Task 改动"
         },
         "port": "requirements"
+      },
+      {
+        "reference": "software-development.workflow-test-method-evaluation:1",
+        "name": "隔离验证测试设计方法",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/inputs/requirements/delivery_ref",
+        "kind": "workflow_input",
+        "port": "requirements"
+      },
+      {
+        "reference": "software-development.workflow-test-method-evaluation:1",
+        "name": "隔离验证测试设计方法",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/requirements",
+        "kind": "step_input",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "tests",
+          "name": "设计独立行为测试"
+        },
+        "port": "requirements"
       }
     ],
     "software-development.delivery-product-acceptance-opinion:1": [
@@ -20341,6 +20550,34 @@
         "step": {
           "key": "implementation",
           "name": "实现并自测 Task"
+        },
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-test-method-evaluation:1",
+        "name": "隔离验证测试设计方法",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/inputs/test_configuration/delivery_ref",
+        "kind": "workflow_input",
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-test-method-evaluation:1",
+        "name": "隔离验证测试设计方法",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/test_configuration",
+        "kind": "step_input",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "tests",
+          "name": "设计独立行为测试"
         },
         "port": "test_configuration"
       }
@@ -22938,6 +23175,52 @@
           "name": "独立评审 Task 改动"
         },
         "port": "task"
+      },
+      {
+        "reference": "software-development.workflow-test-method-evaluation:1",
+        "name": "隔离验证测试设计方法",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/inputs/item/delivery_ref",
+        "kind": "workflow_input",
+        "port": "item"
+      },
+      {
+        "reference": "software-development.workflow-test-method-evaluation:1",
+        "name": "隔离验证测试设计方法",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/executor/arguments/trial_owner_id",
+        "kind": "step_argument",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "准备 Task 基线"
+        },
+        "port": "trial_owner_id"
+      },
+      {
+        "reference": "software-development.workflow-test-method-evaluation:1",
+        "name": "隔离验证测试设计方法",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/task",
+        "kind": "step_input",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "tests",
+          "name": "设计独立行为测试"
+        },
+        "port": "task"
       }
     ],
     "software-development.delivery-task-review-receipts:1": [
@@ -23334,6 +23617,60 @@
         "stage": {
           "key": "phase_tdd",
           "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "green",
+          "name": "运行独立 Green 测试"
+        },
+        "port": "recipe"
+      },
+      {
+        "reference": "software-development.workflow-test-method-evaluation:1",
+        "name": "隔离验证测试设计方法",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "tests",
+          "name": "设计独立行为测试"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-test-method-evaluation:1",
+        "name": "隔离验证测试设计方法",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/2/executor/arguments/interfaces",
+        "kind": "step_argument",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "tests_snapshot",
+          "name": "保存测试检查点"
+        },
+        "port": "interfaces"
+      },
+      {
+        "reference": "software-development.workflow-test-method-evaluation:1",
+        "name": "隔离验证测试设计方法",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/3/executor/arguments/recipe",
+        "kind": "step_argument",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
         },
         "step": {
           "key": "green",
@@ -24304,6 +24641,60 @@
           "name": "保存实现检查点与差异"
         },
         "port": "diff_base"
+      },
+      {
+        "reference": "software-development.workflow-test-method-evaluation:1",
+        "name": "隔离验证测试设计方法",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "准备 Task 基线"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-test-method-evaluation:1",
+        "name": "隔离验证测试设计方法",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/workspace",
+        "kind": "step_input",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "tests",
+          "name": "设计独立行为测试"
+        },
+        "port": "workspace"
+      },
+      {
+        "reference": "software-development.workflow-test-method-evaluation:1",
+        "name": "隔离验证测试设计方法",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/2/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
+        },
+        "step": {
+          "key": "tests_snapshot",
+          "name": "保存测试检查点"
+        },
+        "port": "workspace"
       }
     ],
     "software-development.detect-test-entry:2": [
@@ -34033,6 +34424,23 @@
         "stage": {
           "key": "phase_tdd",
           "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "tests",
+          "name": "设计独立行为测试"
+        }
+      },
+      {
+        "reference": "software-development.workflow-test-method-evaluation:1",
+        "name": "隔离验证测试设计方法",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "tests",
+          "name": "独立测试"
         },
         "step": {
           "key": "tests",

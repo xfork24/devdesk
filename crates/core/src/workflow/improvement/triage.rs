@@ -330,6 +330,11 @@ impl Engine {
         {
             eprintln!("improvement triage: {} {}", error.code, error.message);
         }
+        if let Err(error) = self.route_local_findings()
+            && !error.retryable_conflict()
+        {
+            eprintln!("improvement routing: {} {}", error.code, error.message);
+        }
     }
 
     fn triage(&self) -> Result<()> {
@@ -431,7 +436,7 @@ impl Engine {
         page.ids.iter().map(|id| self.found(id)).collect()
     }
 
-    fn save_finding(
+    pub(super) fn save_finding(
         &self,
         project: &str,
         stored: &ResourceSnapshot,

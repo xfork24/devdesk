@@ -181,6 +181,7 @@
 | [src/workflow/improvement/release.rs](../../../crates/core/src/workflow/improvement/release.rs) | A project-authorized executor observes a precommitted action. No process runs inside the Host. |
 | [src/workflow/improvement/repair.rs](../../../crates/core/src/workflow/improvement/repair.rs) | From a judged finding to a repair, and from the repair back to the runs. |
 | [src/workflow/improvement/replay.rs](../../../crates/core/src/workflow/improvement/replay.rs) | One step, taken out of its run, as a workflow of its own and a first case for it. |
+| [src/workflow/improvement/routing.rs](../../../crates/core/src/workflow/improvement/routing.rs) | A standing local grant is independent of the diagnosis. The source finding and the receiver share one project transaction. No background operator is impersonated. |
 | [src/workflow/improvement/sharing.rs](../../../crates/core/src/workflow/improvement/sharing.rs) | An operator publishes one independently reviewed version. Receiving projects run their own paired tests and decisions. No source snapshot is transferred. |
 | [src/workflow/improvement/signals.rs](../../../crates/core/src/workflow/improvement/signals.rs) | What one committed fact says went wrong. |
 | [src/workflow/improvement/skill.rs](../../../crates/core/src/workflow/improvement/skill.rs) | A method candidate can replace one Skill body while preserving the Agent's execution authority. |

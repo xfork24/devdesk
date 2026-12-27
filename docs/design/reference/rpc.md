@@ -137,7 +137,7 @@
 - `query.workflow_improvement` 的 `view=work_counts` 返回当前项目的执行次数 `executions`、待人工事项 `waiting`、修复中 `repairing` 和已关闭 `closed`。在 `view=findings` 使用 `status=human`、`agent`、`in_progress` 可查看人工、自动诊断、修复与观察事项。旧 `waiting` 仍包含修复中事项。用 `view=team` 加 `exclude_diagnoses=true` 隐藏已有执行记录的内置诊断。
 - `view=executions` 按根实例列出系统改进，按 `finding_id`、`origin_root_id`、`improvement_kind`、`result_status` 筛选。每页最多 25 项，续页传回 `next_offset` 作为 `offset` 及同页 `snapshot`。快照失效后回首页。用 `view=execution` 和 `root_instance_id` 读取步骤。分别查看工作流 `status`、当次结果 `result_status`、当前问题 `finding_status`，用返回的 `improvement_request_id` 作为 `id` 单独读取当次回执。
 - `view=experience` 的 `diagnosis.agents` 给出可用的只读诊断修订，`agent_ref` 是生效值。保存 `preferences.diagnosis_agent_ref` 时移除旧 `diagnosis_runtime`。显式传 `null` 且省略旧组合恢复跟随主管。省略新字段保留原有绑定，其他偏好按读取值一并提交并提供原修订。
-- `query.workflow_improvement` 的 `view=coverage` 读取项目已保存的入口、岗位、有效 Model 与 Harness、覆盖状态、方法、可选的步骤产物和评审人目录。视图用于配置前选取修订，保存及采用时仍会校验真实权限、评价条件和版本。
+- `query.workflow_improvement` 的 `view=coverage` 按已保存 Standard 的全部有效入口返回 `root_workflow_refs`，每个岗位产物带实际 `workflow_ref` 和 `delivery_ref`。查询还返回岗位、有效 Model 与 Harness、覆盖状态、方法、可选的步骤产物和评审人目录。视图用于配置前选取修订，保存及采用时仍会校验真实权限、评价条件和版本。
 - `query.session` 在已经确认派发的轮次上返回 `turns[].general_experience`。每条只含 `read_only`、内核生成的 `summary` 和 `rsi_reference`（`observation`、`revision`、`digest`）。无参考时省略该字段。撤回不改历史回执。会话使用过通用参考后，新轮次以新的供应商线程开始，原始 Session 身份保持不变。核对用量和工具调用时使用本轮打开回执中的实际线程。
 - 操作员用 `workflow.improvement.configure` 配置 `proposer_ref` 为目标业务 Agent，`skill.personal.method_id` 指定一条方法，首次 `skill.skill_ref="@new"`。个人提案、签收和 `evaluation.review_workflow_ref="@kernel"` 的评审由内核生成。`skill.evaluation_workflow_ref="@baseline"` 可沿用满足只读岗位试跑要求的业务流程。`evaluation_step` 和 `evaluation_port` 必须对应目标岗位。独立评审人和配对用例在提案前指定。评审及试验禁用历史上下文协议。
 - `auto_reflect` 允许匹配的失败触发反思。可选 `periodic_tasks` 为 1 至 1000 个已完成的岗位任务，留空关闭周期反思。`auto_adopt` 允许在本地独立验收通过后自动采用。未授权自动采用的个人请求停在 `awaiting_decision`，用 `query.workflow_improvement` 的 `view=adoption_preview` 核对，再由项目操作员以 `workflow.improvement.decide` 提交请求 ID、当前请求修订、`payload.decision`（`accept` 或 `reject`）和 `payload.preview_digest`。聊天通过 `conversation.send` 携带 `workflow_improvement=true` 和本项目本人经验引用，显式转交主管或平台时传 `improvement_handoff`，接收策略须允许相应转交。`view=match` 预演转交要提供 `source=handoff`、`asset` 和 `role_ref`。正式提交从会话解析源岗位。周期预演传 `source=periodic`、`workflow_ref`、`step` 和 `agent_ref`。预演不会计入完成次数。
@@ -163,9 +163,17 @@
 - 读者的报告包含 `evidence_digest`、`reason` 和 `action`。按 `action.type` 选择 `transfer`（附 `agent_ref`）、`method`、`handoff`、`capability`（附 `operation` 和 `reproduction`）、`clarify` 或 `unknown`。拒绝越权、循环和超限转交。请求保留 `rounds` 和最终的 `diagnosis`，升级记录只登记一次。已登记的能力仍要核对实际调用，目录中没有该操作时转平台复核。角色方法、流程与平台的正式修订仍各自需要操作授权和独立验收。
 - 业务决定使用 `needs_input`，按 `input_kind=business_decision` 提问。`summary` 是包含 `question` 和 2 至 5 个 `options` 的 JSON 文本，逐项写明 `answer` 和 `impact`。通过原有 `workflow.decision.request` 和 `workflow.decision.resolve` 批准精确的 `workflow.step.input` 参数，再原样附上 `decision_ref` 继续同一执行。未签署、变更选项或以平台材料代替回答均不放行。
 
+### 当前项目自动立项
+
+`view=receiver` 返回项目接收能力、当前配置和已授权版本。仅操作员保存 `finding-repairs` 时显式设置 `matching.auto_route=true` 才允许后台按诊断立项。需要 `agent_auto` 和匹配的 `selection_ref`，仅接受来源 `finding`。委托的 `route_since` 由 Host 记录，旧策略和过往事项不追溯。相同业务步骤已有精确失败匹配时保留原请求，不绕过匹配门槛。当前授权不能跨项目传递。配置失配时可用 `disable_policy` 和原策略修订停用整个接收策略。
+
 ### 平台制品委托
 
 项目操作员可在 `workflow.improvement.configure` 中同时指定 `platform.release`、`verification_cases` 和 `evaluation`。未配置发布时，平台请求仅提供交付和签收。发布委托固定执行器与发布者的不同 Ed25519 公钥、签名基线、配方和数据集摘要、服务端口、正式交付结果中的来源指针和各项测量上限。
+
+保存启用的发布策略时，Host 强制启用切换审批。可用 `evaluation.review_workflow_ref=@kernel` 固化只读独立评审，沿用包的立项和反馈。批准 `workflow.improvement.decide` 必须匹配原请求修订和 `adoption_preview.preview_digest`。拒绝不产生切换意图。已保存的旧委托不自动加入后台服务。
+
+`query.workflow_improvement` 的 `view=release_queue` 按项目分页，传 `after` 续读 `next_after`。只返回启用审批的请求正在等待的操作标识、动作、状态、修订和配方摘要。无样本、凭据或独立恢复请求。读取队列不领取动作。
 
 授权执行器读取 `query.workflow_improvement` 中的 `data.release.intent`，用项目操作员身份向 `workflow.improvement.release` 提交 `project_id`、`command_id`、`target` 请求 ID 和 `expected_revision`。载荷包含 JSON 文本 `statement` 和 Base64 签名 `signature`。签名消息为 UTF-8 的 `devdesk-release-v1`、换行符和未经改写的原文。原文包括 `project_id`、`request_id`、`operation_id`、`action`、`revision`、`recipe_digest`、`status` 和 `observation`。操作之前提交 `claim`，以新版本提交 `observed`。结果不明时转为 `unknown`，仅接受同一操作核对后的 `reconciled`。提交 `claim` 或 `unknown` 时观测值必须为 null。
 
@@ -183,7 +191,7 @@ Skill 策略可用 `skill.agent_ref` 指定与提案者同角色的项目日常 
 
 - 已认证的项目操作员和审计员可以用 `query.workflow_improvement` 传入 `project_id`、请求 `id` 与 `view`。选择 `adoption_preview` 查验收完成后的冻结预演，选择 `rollback_preview` 按当前配置重新计算回退影响。预演返回 `selection_id`、`policy_id`、`policy_revision`、`preview_digest`、`from_ref`、`to_ref`、`entry_before`、`entry_after`、`roots_before`、`roots_after`、闭包差异、运行绑定与权限差异。
 - 自动采用先写入 `data.adoption_preview`。`evaluation_digest` 绑定候选执行数组，`approval_digest` 绑定独立评审回执及其来源。评审中的 `evidence_digest` 同时覆盖基线、候选、任务与配对报告。配置、授权和预演复核一致后，在同一事务中提交新选择、策略基线、项目采用凭证和 `data.adoption`。提交前中断可以从预演继续。新启动工作读取最近保存的选择，工作级显式覆盖和在途计划分别保持原有优先级与冻结版本。
-- `adoption_mode` 默认为 `auto`，评价合格后直接采用。`human` 与 `require_human_decision=true` 等效，对 Workflow 和 Skill 都先停在 `awaiting_decision`，平台策略不适用。`canary` 自动采用后由 Host 复跑原例，断言未通过时自动回退到之前的选择，并在同一次提交中记录 `adopted_use_failed` 与使用回执，随后照常反馈给责任 Agent。等待正常工作接纳的采用只登记使用回执，不触发自动回退。
+- `adoption_mode` 默认为 `auto`，评价合格后直接采用。`human` 与 `require_human_decision=true` 等效，对 Workflow 和 Skill 都先停在 `awaiting_decision`，平台制品切换另按发布委托审批。`canary` 自动采用后由 Host 复跑原例，断言未通过时自动回退到之前的选择，并在同一次提交中记录 `adopted_use_failed` 与使用回执，随后照常反馈给责任 Agent。等待正常工作接纳的采用只登记使用回执，不触发自动回退。
 - 已认证项目操作员用 `workflow.improvement.rollback` 提交 `project_id`、新 `command_id`、`target` 为原请求 ID、`expected_revision` 为回退预演的 `policy_revision`，并在 `payload.preview_digest` 传入本次回退摘要。项目变化后须重新预演。原采用回执绑定请求与策略 ID。只复核该策略的当前委托和修订。策略撤销或到期、目标被其他版本替换或重复回退均拒绝。原命令同一主体可重放，回执中的 `selection_id` 指向回退后的新项目选择。
 - 按请求 ID 查询仍可读取原始 `data.adoption`、`data.use_receipt` 和反馈。回退后顶层另有 `rollback`，记录操作员、之前与之后的选择、原采用版本和摘要。工作包可归档原请求，项目采用凭证随项目保留。
 

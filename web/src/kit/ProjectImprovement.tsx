@@ -15,6 +15,7 @@ import {
   type ImprovementPreferences,
 } from "./improvement-preferences";
 import { useImprovementPolicies, useReading } from "./reading-state";
+import { SourceRepairGrant } from "./SourceRepairGrant";
 import "./improvement.css";
 
 interface PageProps {
@@ -107,7 +108,7 @@ function RepairProject({
         <p role="alert">该项目还不能接收：{receiver.value.reason}</p>
       )}
       <p className="muted">
-        选择存放平台源码的项目。接收所需的设置由平台自动填写，每次转交仍由您确认。
+        选择存放平台源码的项目。接收所需的设置由平台自动填写，跨项目转交仍由您确认。
       </p>
     </div>
   );
@@ -259,6 +260,14 @@ function ProjectView({ request, projectId, settingsOnly }: PageProps) {
       {preferences.error && <p role="alert">{preferences.error}</p>}
       {!settingsOnly && <WaitingFindings {...findings} />}
       {chooser}
+      <SourceRepairGrant
+        key={projectId}
+        request={request}
+        projectId={projectId}
+        preferences={preferences}
+        revision={revision}
+        reload={reload}
+      />
       {!settingsOnly && (
         <AgentLessons
           request={request}

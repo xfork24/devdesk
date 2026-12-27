@@ -1,6 +1,6 @@
 # RSI 产品化改进计划
 
-**2026-12-27 · 待审查，未实施，未验收。** 基线为 `main` 的 `f3d8d8c24` 和正式软件开发包 `0.6.103`。本文中的新增行为、界面、权限及交付条件均为提议。[验收方案](ACCEPTANCE.md) · [上轮实测](../workflow-scheduling-wait/ACCEPTANCE-2026-12-27.md) · [闭环计划](../rsi-closed-loop/PLAN.md)
+**2026-12-27 · 已授权实施，尚未通过验收。** 基线为 `main` 的 `f3d8d8c24` 和正式软件开发包 `0.6.103`。阶段进展与门槛见[实施记录](EXECUTION.md)。[验收方案](ACCEPTANCE.md) · [上轮实测](../workflow-scheduling-wait/ACCEPTANCE-2026-12-27.md) · [闭环计划](../rsi-closed-loop/PLAN.md)
 
 ## 1. 用户应当能做到什么
 
