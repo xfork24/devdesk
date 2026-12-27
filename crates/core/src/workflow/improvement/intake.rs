@@ -680,7 +680,15 @@ impl Engine {
         if let Some(receipt) = self.store.replay_commit(&command.command_id, fingerprint)? {
             return Ok(receipt.result);
         }
-        let mut payload = command.payload.clone();
+        let mut payload = if command.payload.get("preset").is_some() {
+            require(
+                command.expected_revision == Some(0),
+                "首次业务改进授权不能覆盖现有策略",
+            )?;
+            self.business_approval(&project, &command.payload)?
+        } else {
+            command.payload.clone()
+        };
         let suggestion = payload
             .as_object_mut()
             .and_then(|v| v.remove("peer_suggestion"));
@@ -700,6 +708,18 @@ impl Engine {
                     .entry(flag)
                     .or_insert_with(|| prefs["data"][flag].clone());
             }
+        }
+        let handoff = payload["structure"] == "@handoff";
+        if handoff {
+            require(
+                payload["enabled"] == true
+                    && payload["proposal_workflow_ref"] == "@kernel"
+                    && payload["skill"].is_null()
+                    && payload["platform"].is_null()
+                    && payload["selection_ref"].is_string(),
+                "交接授权须确认当前项目入口及内核独立评审",
+            )?;
+            payload["structure"] = Value::Null;
         }
         let sample = payload["verification_cases"] == "@business";
         if sample {
@@ -754,8 +774,22 @@ impl Engine {
         let mut publication = None;
         if policy.enabled {
             let current = adoption::current(&snapshot.state, &project)?;
-            if policy.release().is_some() {
+            if sample && policy.selection_ref.is_some() {
+                require(
+                    policy.selection_ref.as_ref() == Some(&current.id),
+                    "当前项目岗位选择已改变，请重新核对",
+                )?;
+            }
+            if policy.release().is_some() || handoff {
                 policy.require_human_decision = true;
+            }
+            if handoff {
+                require(
+                    policy.selection_ref.as_deref() == Some(&current.id),
+                    "交接授权的项目选择已改变",
+                )?;
+                policy.delegation.as_mut().expect("operator grant")["recheck_original"] =
+                    json!(true);
             }
             if policy.matching.auto_route {
                 require(
@@ -792,6 +826,11 @@ impl Engine {
             policy.selection_ref = Some(current.id.clone());
             let mut effective =
                 adoption::effective(&snapshot.state, current, &policy.baseline_ref)?;
+            if handoff {
+                let base = effective.configuration(&policy.baseline_ref)?;
+                let doc: WorkflowDefinition = base.decode()?;
+                policy.structure = Some(StructuralGrant::handoff(&doc, &policy.failure_step)?);
+            }
             if let Some(target) = &policy.skill
                 && target.personal.is_none()
                 && target.evaluation_workflow_ref.as_deref() == Some("@package")

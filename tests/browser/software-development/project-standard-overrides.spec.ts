@@ -411,7 +411,7 @@ test("Standard 决定入口，项目覆盖保存来源与差异并在重载后�
   });
 });
 
-test("RSI 预设只填入草稿，保存后七个岗位和选定调度保持不变", async ({
+test("RSI 预设只填入草稿，保存后平台主管、七个岗位和选定调度保持不变", async ({
   page,
 }) => {
   await page.goto("/?domain=software-development");
@@ -456,6 +456,9 @@ test("RSI 预设只填入草稿，保存后七个岗位和选定调度保持不�
   ])
     expect(agents).toContain(shipped("software-development.agent-" + identity));
   expect(agents).toContain(astra);
+  expect(data.role_agent_bindings["builtin-devdesk-role-administrator:2"]).toBe(
+    "builtin-devdesk-agent-administrator-codex-gpt-6-3-astra:1",
+  );
   await page.reload();
   await expect(manager).toHaveValue(astra);
   await expect(mode).toHaveValue("agent_auto");

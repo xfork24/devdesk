@@ -263,6 +263,8 @@ function ProjectView({ request, projectId, settingsOnly }: PageProps) {
       {chooser}
       <ImprovementCoverage
         key={projectId}
+        allowed={Boolean(preferences.allowed)}
+        reload={reload}
         request={request}
         projectId={projectId}
         revision={revision}

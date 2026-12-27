@@ -127,7 +127,69 @@ fn pool_id(row: &ResourceSnapshot) -> Id {
     )
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BusinessApproval {
+    preset: String,
+    selection_ref: Id,
+    agent_ref: Id,
+    reviewer_ref: Id,
+    max_tokens: u64,
+    max_elapsed_ms: u64,
+}
+
 impl Engine {
+    // Resolve on the server again at approval time. The caller supplies
+    // authority, cost ceilings and identities, never a case or verdict.
+    pub(super) fn business_approval(&self, project: &str, payload: &Value) -> Result<Value> {
+        let approval = BusinessApproval::deserialize(payload)
+            .map_err(|e| err("invalid_params", e.to_string()))?;
+        let view = self.personal_coverage(project)?;
+        require(
+            approval.preset == "business"
+                && view["selection_ref"] == approval.selection_ref
+                && approval.agent_ref != approval.reviewer_ref
+                && approval.max_tokens > 0
+                && approval.max_elapsed_ms > 0,
+            "请确认当前项目选择、独立评审人与预算",
+        )?;
+        let roles = view["roles"]
+            .as_array()
+            .ok_or_else(|| err("configuration_required", "未配置项目岗位"))?;
+        require(
+            roles
+                .iter()
+                .any(|r| r["agent_ref"] == approval.reviewer_ref && r["retired"] == false),
+            "请选择当前项目中另一位有效岗位评审",
+        )?;
+        let mut targets = roles
+            .iter()
+            .filter(|r| r["agent_ref"] == approval.agent_ref && r["retired"] == false)
+            .flat_map(|r| r["steps"].as_array().into_iter().flatten())
+            .filter(|s| s["package_trial"].is_object());
+        let step = targets
+            .next()
+            .ok_or_else(|| err("configuration_required", "当前岗位缺少可信的包内独立验证"))?;
+        require(
+            targets.next().is_none(),
+            "当前岗位存在多个不同的独立验证范围",
+        )?;
+        let method = format!(
+            "business-{}",
+            &configuration_hash(&(&approval.agent_ref, &step["workflow_ref"], &step["step"]))[..24]
+        );
+        Ok(json!({
+            "enabled":true,"policy_id":method,"selection_ref":approval.selection_ref,"baseline_ref":step["workflow_ref"],
+            "proposer_ref":approval.agent_ref,"max_attempts":1,"require_human_decision":true,
+            "evaluation":{"repetitions":3,"reviewer_ref":approval.reviewer_ref,"review_workflow_ref":"@kernel",
+                 "max_tokens":approval.max_tokens,"max_elapsed_ms":approval.max_elapsed_ms},
+            "verification_cases":"@business",
+            "skill":{"skill_ref":personal::EMPTY,"personal":{"method_id":method,"auto_reflect":true,"auto_adopt":false},
+                "evaluation_workflow_ref":"@package","evaluation_step":step["step"],"evaluation_port":step["port"],
+                "failure_evidence_step":step["package_trial"]["step"],"failure_evidence_port":step["package_trial"]["port"]}
+        }))
+    }
+
     pub(super) fn sampling_progress(&self, policy: &ResourceSnapshot) -> Result<Value> {
         let row = one(self.store.as_ref(), "governance", &pool_id(policy))?;
         let data = if row.value.is_some() {

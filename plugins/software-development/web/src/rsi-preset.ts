@@ -39,6 +39,13 @@ export function rsiPreset(
       );
     bindings[role] = selected.id;
   }
+  // The kernel's administrator is pinned by the package defaults but
+  // deliberately hidden from the domain's editable Agent catalog.
+  const administrator = "builtin-devdesk-role-administrator:2";
+  if (!Object.hasOwn(defaults.role_agent_bindings, administrator))
+    throw new Error("当前项目缺少平台改进岗位，无法使用 RSI 预设。");
+  bindings[administrator] =
+    "builtin-devdesk-agent-administrator-codex-gpt-6-3-astra:1";
   return {
     ...defaults,
     orchestration: { mode: "agent_auto" },

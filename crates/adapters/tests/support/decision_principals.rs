@@ -2723,6 +2723,18 @@ fn v06_default_standard_keeps_agent_scheduling_and_updates_task_skill_in_both_ro
         .unwrap();
     let roots = coverage["root_workflow_refs"].as_array().unwrap();
     assert!(roots.contains(base) && roots.contains(&coverage["workflow_ref"]) && roots.len() == 2);
+    let handoffs = coverage["handoffs"]
+        .as_array()
+        .expect("published consumers");
+    for root in roots {
+        assert!(
+            handoffs.iter().any(|h| h["workflow_ref"] == *root
+                && h["dependencies"]
+                    .as_array()
+                    .is_some_and(|steps| !steps.is_empty())),
+            "missing eligible handoffs for {root}"
+        );
+    }
     let tester_steps = coverage["roles"]
         .as_array()
         .unwrap()
@@ -2778,6 +2790,26 @@ fn v06_default_standard_keeps_agent_scheduling_and_updates_task_skill_in_both_ro
             .contains("外部交付")
     );
     settings["skill"]["evaluation_workflow_ref"] = json!("@package");
+    let preset = json!({"preset":"business","selection_ref":selected["id"],"agent_ref":tester,
+        "reviewer_ref":defaults["role_agent_bindings"]["software-development.role-reviewer:2"],
+        "max_tokens":1500000,"max_elapsed_ms":14400000});
+    for field in [
+        "selection_ref",
+        "reviewer_ref",
+        "agent_ref",
+        "verification_cases",
+    ] {
+        let mut changed = preset.clone();
+        changed[field] = json!("invalid");
+        assert!(configure(changed).is_err());
+    }
+    let automatic = configure(preset).unwrap();
+    assert_eq!(automatic["policy"]["failure_step"], "red");
+    assert_eq!(
+        automatic["policy"]["skill"]["personal"]["auto_adopt"],
+        false
+    );
+    assert_eq!(automatic["policy"]["delegation"]["recheck_original"], true);
     let mut sampled = settings.clone();
     sampled["policy_id"] = json!("business-sampling");
     sampled["verification_cases"] = json!("@business");

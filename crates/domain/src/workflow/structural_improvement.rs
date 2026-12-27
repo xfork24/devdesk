@@ -87,6 +87,28 @@ fn by_key(doc: &WorkflowDefinition) -> BTreeMap<&str, &StepDefinition> {
 }
 
 impl StructuralGrant {
+    /// Minimal authority for one existing automatic consumer. No new role,
+    /// removed node, permission change or replacement of frozen arguments.
+    pub fn handoff(doc: &WorkflowDefinition, consumer: &str) -> Result<Self> {
+        let step = doc
+            .steps
+            .iter()
+            .find(|s| s.key == consumer)
+            .ok_or_else(|| err("invalid_params", "授权的交接步骤不在当前流程"))?;
+        require(
+            amendable_tool(step) && !step.dependencies.is_empty(),
+            "只允许已有上游交付且没有人审或额外权限的工具交接",
+        )?;
+        let grant = Self {
+            editable_steps: BTreeSet::from([consumer.into()]),
+            optional_steps: BTreeSet::new(),
+            alternative_roles: BTreeMap::new(),
+            max_added_steps: 0,
+        };
+        grant.validate(doc)?;
+        Ok(grant)
+    }
+
     pub fn validate(&self, doc: &WorkflowDefinition) -> Result<()> {
         let steps = by_key(doc);
         require(!self.editable_steps.is_empty()
