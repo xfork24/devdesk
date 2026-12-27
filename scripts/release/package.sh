@@ -126,6 +126,13 @@ package_target() {
       mkdir "$stage/$name"
       cp "$binary" "$stage/$name/"
       cp permissions/backends/docker/upstream/LICENSE.moby "$stage/$name/"
+      # What an operator needs for `--role control|runtime|adapter`: the ledger scripts, the
+      # operation tools and the service templates. The paths match the repository, because
+      # the tools find the SQL files relative to themselves.
+      mkdir -p "$stage/$name/sql" "$stage/$name/scripts"
+      cp -R sql/runtime "$stage/$name/sql/"
+      cp -R scripts/domain "$stage/$name/scripts/"
+      find "$stage/$name/scripts" -type d -name __pycache__ -prune -exec rm -rf -- {} +
       if [[ "$bundled_extensions" == true ]]; then
         # poppler's tools, Tesseract and its language data are packed into the bundle. These
         # pick builds other than the ones on PATH (they must match the runtime's platform).
@@ -174,14 +181,16 @@ package_target() {
       # @devdesk/service-client: the bearer client for external platforms.
       mkdir -p "$stage/$name/service-client"
       cp sdk/service-client/package.json sdk/service-client/index.mjs sdk/service-client/index.d.ts \
-         sdk/service-client/types.d.ts "$stage/$name/service-client/"
+         sdk/service-client/types.d.ts sdk/service-client/transactions.mjs \
+         sdk/service-client/transactions.d.ts sdk/service-client/transaction-types.d.ts \
+         "$stage/$name/service-client/"
       cp schemas/domain-package.schema.json schemas/domain-service.schema.json \
          schemas/service-acceptance-rules.json \
          schemas/domain-contributions.schema.json \
          schemas/domain-entity-types.schema.json schemas/domain-integration-templates.schema.json \
          schemas/domain-capability-discovery.schema.json schemas/domain-model-v1.schema.json \
          schemas/workflow.schema.json schemas/rpc.schema.json schemas/service-api.schema.json \
-         schemas/orchestration.schema.json schemas/source-reference.schema.json \
+         schemas/service-transactions.schema.json schemas/orchestration.schema.json schemas/source-reference.schema.json \
          schemas/template-manifest.schema.json \
          schemas/source-definition.schema.json "$stage/$name/schemas/"
       # Bootstrapping a service build needs schema validation only, no OCR or document libraries.
