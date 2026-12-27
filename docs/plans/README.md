@@ -6,7 +6,7 @@
 
 | 计划 | 报告与证据 | 状态与范围 |
 |---|---|---|
-| [RSI 产品化改进](rsi-productization/PLAN.md) | [三类正式包验收方案](rsi-productization/ACCEPTANCE.md) | 2026-12-27 待审查，未实施。直接使用正式软件开发包，仅保留人工审批，覆盖平台发布与 Host 重启、流程修订、Agent 技能热升级及用后反馈 |
+| [RSI 产品化改进](rsi-productization/PLAN.md) | [实施记录](rsi-productization/EXECUTION.md) · [三类正式包验收方案](rsi-productization/ACCEPTANCE.md) | 2026-12-27 独立工作树部分实施，正式验收尚未开始。直接使用正式软件开发包，仅保留人工审批，覆盖平台发布与 Host 重启、流程修订、Agent 技能热升级及用后反馈 |
 | [配置目录、工作流派发与前台读写延迟](catalog-and-workflow-latency/PLAN.md) | [连接压测与分项诊断](../benchmarks/sqlite-connections-2026-12-26/README.md) | 2026-12-27 [独立分支功能验收](catalog-and-workflow-latency/EXECUTION.md)。P0–P5 目录读取、驱动接续与连接回收已实施，压测待通知 |
 | [DevDesk 领域服务运行时](domain-service-runtime/PLAN.md) | [检查点与业务事务契约](domain-service-runtime/TRANSACTIONS.md) · [故障验收与上线](domain-service-runtime/ACCEPTANCE.md) | 2026-12-26 方向已确认，方案待评审，未实施。开发和生产共享内核，生产按领域调用分配，支持跨机恢复、业务补偿、能力绑定、滚动发布和 RSI 回流 |
 | [RSI 项目调度与工作流长等待](workflow-scheduling-wait/PLAN.md) | [现场调查与同快照对照](workflow-scheduling-wait/INVESTIGATION.md) | 2026-12-27 [调度与等待修复](workflow-scheduling-wait/EXECUTION.md)已合入 main。[三类 RSI 隔离实测通过](workflow-scheduling-wait/ACCEPTANCE-2026-12-27.md)，覆盖 Agent 自动调度、同一请求跨 Host 重启反馈、流程采用和技能热升级。未复验历史 11 项及并发上界 |

@@ -2,7 +2,7 @@
 
 **2026-12-27 · 调度修复已合入 main，三类 RSI 隔离实测通过。** [验收报告与未覆盖项](ACCEPTANCE-2026-12-27.md) · [执行记录](EXECUTION.md) · [调查报告](INVESTIGATION.md) · [先前 11 个 Feature 与暂停记录](../project-improvement-follow-up/EXECUTION.md) · [项目配置原则](../project-configuration-defaults/PLAN.md)
 
-后续提案见 [RSI 产品化改进计划](../rsi-productization/PLAN.md)和[正式包验收方案](../rsi-productization/ACCEPTANCE.md)。提案待审查，原计划的执行记录和验收结论保持不变。
+后续提案见 [RSI 产品化改进计划](../rsi-productization/PLAN.md)和[正式包验收方案](../rsi-productization/ACCEPTANCE.md)。进展见[产品化实施记录](../rsi-productization/EXECUTION.md)。原计划的执行记录和验收结论保持不变。
 
 ## 一、交付范围与顺序
 
