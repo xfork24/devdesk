@@ -7,6 +7,7 @@ import os
 import runpy
 import shlex
 import shutil
+import signal
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -18,7 +19,7 @@ from urllib.request import Request, urlopen
 from domain_runtime import ROOT, infrastructure, until
 from runtime_binding import package
 from runtime_cutover import db
-from runtime_pool import Pool, post, stop
+from runtime_pool import Pool, crash, post, stop
 from runtime_release import _sign
 
 build = runpy.run_path(str(ROOT / "tests/fixtures/intake/build.py"))["build"]
@@ -429,9 +430,22 @@ def progress(stack, home, cfg, args, source):
     p.wait(stay, "completed")
     warm = row(stay)
     assert warm["resumed_local"] is True
-    travel = wait_request("cache-miss")
-    until(lambda: row(travel)["status"] == "queued" and row(travel).get("node"))
-    stop(fresh)
+    def caught(key):
+        record = row(key)
+        return record["status"] == "queued" and record.get("node")
+
+    # The node goes on at once, so it is frozen before anybody can say where the request stands.
+    for attempt in range(50):
+        travel = wait_request(f"cache-miss-{attempt}")
+        until(lambda: caught(travel) or row(travel)["status"] == "completed")
+        fresh.send_signal(signal.SIGSTOP)
+        if caught(travel):
+            break
+        fresh.send_signal(signal.SIGCONT)
+        p.wait(travel, "completed")
+    else:
+        raise AssertionError("the node was never caught between two steps")
+    crash(fresh)
     p.cfg.update(host_id="elsewhere")
     p.start("runtime")
     p.wait(travel, "completed")
