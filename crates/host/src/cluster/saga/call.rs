@@ -61,16 +61,16 @@ impl Call {
                 barrier(c, "permit");
                 let sent = c.together(actor, |t| self.consume(c, t))?;
                 barrier(c, "dispatch");
-                // Losing this race leaves Sent + probe intact. Never reissue the payload.
-                let asked = Instant::now();
-                let limits = c.together(actor, |t| sent.recheck(c, t))?;
-                // The synchronous commit wait itself can outlive the lease. Only elapsed time
-                // counts: the clock of this machine may differ from the store's.
-                let left = limits.send_by.saturating_sub(limits.now);
-                checked(asked.elapsed() < Duration::from_millis(left), "stale_lease")?;
-                let mut body = sent.body;
-                body["expires_at"] = json!(limits.expires);
-                body
+                match sent.release(c, actor) {
+                    Ok(body) => body,
+                    Err(code) => {
+                        // Only this thread had the payload, and it gives it up here.
+                        if let Err(error) = c.together(actor, |t| self.never_sent(c, t, &sent)) {
+                            eprintln!("saga adapter: {} {}: {error}", self.target, self.key);
+                        }
+                        return Err(code);
+                    }
+                }
             }
         };
         let answer = wire::exchange(c, &body)?;
@@ -92,6 +92,26 @@ impl Call {
         r["saga_ops"][&self.key]["trouble"] = trouble.clone();
         r["saga_next"]["trouble"] = trouble;
         t.put("request", &self.request, &r, None)
+    }
+
+    /// Notes that this attempt never left. Its target still has to prove it.
+    fn never_sent(&self, c: &Cluster, t: &mut Tx, sent: &Dispatch) -> Outcome<()> {
+        let mut r = t.get("request", &self.request)?;
+        let mut ledger = t.get("meta", "transactions")?;
+        let row = tx::planned(&ledger, &self.request, &self.key).map_err(|e| e.code)?;
+        let sender = authority(&self.request, t.now, permission(&row), &self.id);
+        tx::saga::never_sent(&mut ledger, &sender, &self.key, sent.attempt()?)
+            .map_err(|e| e.code)?;
+        t.put("meta", "transactions", &ledger, None)?;
+        let after = tx::planned(&ledger, &self.request, &self.key).map_err(|e| e.code)?;
+        if after["stage"] != "conflict" {
+            return Ok(());
+        }
+        r["tx_discrepancy"] = json!(true);
+        if terminal(&r) {
+            return t.put("request", &self.request, &r, None);
+        }
+        commit(c, t, &mut r, &ledger, "saga.observed")
     }
 
     fn consume(&self, c: &Cluster, t: &mut Tx) -> Outcome<Dispatch> {
@@ -141,6 +161,24 @@ impl Call {
 }
 
 impl Dispatch {
+    fn attempt(&self) -> Outcome<u64> {
+        Ok(self.body["attempt"].as_u64().ok_or("invalid_attempt")?)
+    }
+
+    /// The payload, if it may still leave. Losing this race leaves Sent + probe intact. Never
+    /// reissue the payload.
+    fn release(&self, c: &Cluster, actor: &Value) -> Outcome<Value> {
+        let asked = Instant::now();
+        let limits = c.together(actor, |t| self.recheck(c, t))?;
+        // The synchronous commit wait itself can outlive the lease. Only elapsed time counts:
+        // the clock of this machine may differ from the store's.
+        let left = limits.send_by.saturating_sub(limits.now);
+        checked(asked.elapsed() < Duration::from_millis(left), "stale_lease")?;
+        let mut body = self.body.clone();
+        body["expires_at"] = json!(limits.expires);
+        Ok(body)
+    }
+
     fn recheck(&self, c: &Cluster, t: &mut Tx) -> Outcome<Limits> {
         let request_id = text(&self.body, "request")?;
         let key = text(&self.body, "key")?;
@@ -161,7 +199,7 @@ impl Dispatch {
             tx::Permission::Worker
         };
         let ledger = t.get("meta", "transactions")?;
-        let attempt = self.body["attempt"].as_u64().ok_or("invalid_attempt")?;
+        let attempt = self.attempt()?;
         let sender = authority(request_id, t.now, role, "");
         let mut expires =
             tx::saga::egress_deadline(&ledger, &sender, key, attempt).map_err(|e| e.code)?;

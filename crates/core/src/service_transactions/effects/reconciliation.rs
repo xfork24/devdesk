@@ -75,6 +75,30 @@ impl Review {
         self.probing.restart();
         Ok(())
     }
+    /// Only the holder of the consumed permit can say that nothing has left. `false`: it has
+    /// said so before.
+    fn mark_unsent(&mut self, a: &Authority<'_>, attempt: u64) -> Result<bool> {
+        let record = self
+            .attempts
+            .get_mut(&attempt)
+            .filter(|r| {
+                r["consumed"].is_u64()
+                    && r["holder"] == a.principal
+                    && r["lease_hash"] == hash(&a.lease)
+            })
+            .ok_or_else(|| err("stale_lease", "不是这次尝试的发送者"))?;
+        if record["unsent"].is_u64() {
+            return Ok(false);
+        }
+        record["unsent"] = json!(a.now_ms);
+        self.note(a, "never_sent", json!({"attempt":attempt}))?;
+        Ok(true)
+    }
+    pub(super) fn unsent(&self, attempt: u64) -> bool {
+        self.attempts
+            .get(&attempt)
+            .is_some_and(|r| r["unsent"].is_u64())
+    }
     pub(super) fn close(&mut self, attempt: u64, stage: &str) {
         if let Some(record) = self.attempts.get_mut(&attempt) {
             record["state"] = json!(stage);
@@ -137,6 +161,33 @@ impl Operation {
 }
 
 impl Ledger {
+    /// A consumed permit stays consumed. The attempt is free once its target proves it closed,
+    /// which may have happened already. A decision that has ended the operation stands.
+    pub(in crate::service_transactions) fn never_sent(
+        &mut self,
+        a: &Authority<'_>,
+        key: &str,
+        attempt: u64,
+    ) -> Result<()> {
+        let op = self.operation(a, key)?;
+        op.authorize(a)?;
+        let took_effect = op
+            .evidence
+            .iter()
+            .any(|e| e.attempt == attempt && e.verdict == Verdict::Applied);
+        let op = self.change(key)?;
+        if !op.review.mark_unsent(a, attempt)? {
+            return Ok(());
+        }
+        if took_effect {
+            return op.dispute(a, "unsent_applied", hash(&(key, attempt)));
+        }
+        if op.review.attempts[&attempt]["state"] == "not_applied" {
+            op.unused += 1;
+        }
+        Ok(())
+    }
+
     fn root<'a>(&'a self, mut id: &'a str) -> &'a str {
         while let Some(parent) = self.parents.get(id) {
             id = parent;

@@ -6,6 +6,8 @@ use devdesk_core::{service_binding as binding, service_transactions as tx};
 mod approval;
 mod attempts;
 mod call;
+#[cfg(test)]
+mod contract_tests;
 mod driver;
 mod inbox;
 mod lane;

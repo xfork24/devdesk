@@ -15,6 +15,8 @@
 //   devdesk-domain keygen [--out-private F] [--out-public F]  generate Ed25519 publisher keypair
 //   devdesk-domain sign <ZIP> --key <PEM> [--out F]   attach offline Ed25519 signature (domain.sig.json)
 //   devdesk-domain preflight <ZIP> --target PROFILE.json --host HOST [--inventory]  offline check against a cluster deployment
+//   devdesk-domain target init DIR [--name N]         an external system the Adapter can call, from the template
+//   devdesk-domain target check --route FILE --credential FILE [...]  test any target system against the protocol
 //   devdesk-domain dev [DIR] [--url HOST] [--watch]   check + test + build (+ hot-reload to Host)
 //   devdesk-domain verify [DIR|ZIP] [--url HOST] [--public-key B64]  verify signature and/or Host capabilities
 //   devdesk-domain discover [--url HOST | --catalog FILE]  emit the public capability catalog as JSON
@@ -71,7 +73,7 @@ import { blockIsCurrent, readRules, syncBlock } from "../lib/rules.mjs";
 import { digestReport, packageOf, runCi } from "../lib/ci.mjs";
 
 const USAGE =
-  "用法：devdesk-domain joint-start|joint-report FILE --url HOST | joint-compare LEFT RIGHT | init <id> [DIR] [--layout v2|v3] [--runtime mjs|wasm] | add-service <名称> [DIR] | add-shared <库> [DIR] | template upgrade [DIR] | rules [--check|--write FILE] | ci [DIR] [--baseline ZIP|DIR] [--changed a,b] | digests [DIR|ZIP] [--baseline ZIP|DIR] | migrate --to v3 [DIR] | compile-rules SESSION (--global | --project ID) --digest HASH --url HOST --out DIR | check [DIR] [--write] | service-page [DIR] [--service ID] | test [DIR] | build [DIR] [--out FILE] | keygen [--out-private FILE] [--out-public FILE] | sign <ZIP> --key <PEM> | preflight <ZIP> --target PROFILE.json --host HOST [--inventory] | dev [DIR] [--url <host>] [--watch] | verify [DIR|ZIP] --url <host> | discover [--url <host> | --catalog FILE] | compile-model MODEL --out DIR [--definition FILE] | check-team FILE [--package DIR|ZIP]";
+  "用法：devdesk-domain joint-start|joint-report FILE --url HOST | joint-compare LEFT RIGHT | init <id> [DIR] [--layout v2|v3] [--runtime mjs|wasm] | add-service <名称> [DIR] | add-shared <库> [DIR] | template upgrade [DIR] | rules [--check|--write FILE] | ci [DIR] [--baseline ZIP|DIR] [--changed a,b] | digests [DIR|ZIP] [--baseline ZIP|DIR] | migrate --to v3 [DIR] | compile-rules SESSION (--global | --project ID) --digest HASH --url HOST --out DIR | check [DIR] [--write] | service-page [DIR] [--service ID] | test [DIR] | build [DIR] [--out FILE] | keygen [--out-private FILE] [--out-public FILE] | sign <ZIP> --key <PEM> | preflight <ZIP> --target PROFILE.json --host HOST [--inventory] | target init <目录> | target check --route FILE --credential FILE | dev [DIR] [--url <host>] [--watch] | verify [DIR|ZIP] --url <host> | discover [--url <host> | --catalog FILE] | compile-model MODEL --out DIR [--definition FILE] | check-team FILE [--package DIR|ZIP]";
 
 const fail = (message) => {
   console.error(`devdesk-domain: ${message}`);
@@ -691,7 +693,7 @@ async function hotPushToHost(url, archive, domainId) {
 }
 
 try {
-  if (flag("--help") || flag("-h")) {
+  if ((flag("--help") || flag("-h")) && command !== "target") {
     console.log(USAGE);
   } else if (command === "init") {
     const id = positional();
@@ -1246,6 +1248,12 @@ try {
     ], { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 });
     if (result.error || result.status !== 0) throw new Error(result.error?.message || result.stderr);
     process.stdout.write(result.stdout);
+  } else if (command === "target") {
+    // The SDK inside a domain repository only builds that package and leaves the kit out.
+    const kit = new URL("../target/cli.mjs", import.meta.url);
+    if (!existsSync(kit)) throw new Failure("这份 SDK 只用于构建领域包，不含目标适配器开发包，请使用完整的 SDK 发行包");
+    const { run } = await import(kit.href);
+    await run(rest);
   } else if (command === "verify") {
     const target = path.resolve(positional() ?? ".");
     const url = option("--url");

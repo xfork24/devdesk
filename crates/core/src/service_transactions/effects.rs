@@ -133,7 +133,8 @@ pub(super) struct Operation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     waiver: Option<Waiver>,
     attempt: u64,
-    /// Attempts whose permit lapsed or was taken back before anything could leave.
+    /// Attempts that never left: the permit lapsed or was taken back, or its sender gave up
+    /// before the call and the target has proven that nothing came.
     #[serde(default, skip_serializing_if = "never")]
     unused: u64,
     permit: Option<Permit>,
@@ -680,6 +681,7 @@ impl Ledger {
                 });
                 conflict = evidence.units > op.spec.units
                     || !same_attempt
+                    || op.review.unsent(evidence.attempt)
                     || inconsistent
                     || op
                         .review
@@ -735,6 +737,7 @@ impl Ledger {
                 }
                 Verdict::Rejected => op.stage = Stage::Closed,
                 Verdict::NotApplied => {
+                    op.unused += u64::from(op.review.unsent(op.attempt));
                     if cancelled || op.spent() {
                         op.stage = Stage::Closed
                     } else {

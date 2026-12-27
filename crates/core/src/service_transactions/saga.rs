@@ -240,6 +240,14 @@ pub fn decision(state: &Value, r: &Value, now: u64) -> Result<Value> {
         ))
 }
 
+/// The sender of a consumed permit returned before it called the target. Only the process that
+/// consumed it can say so, and only the target's evidence settles the operation.
+pub fn never_sent(state: &mut Value, auth: &Authority<'_>, key: &str, attempt: u64) -> Result<()> {
+    let mut ledger = Ledger::read(state)?;
+    ledger.never_sent(auth, key, attempt)?;
+    ledger.write(state)
+}
+
 /// The schedule of questions the target declared for the attempt that is leaving now.
 pub fn declare_probes(
     state: &mut Value,

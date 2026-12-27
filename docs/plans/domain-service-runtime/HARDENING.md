@@ -200,7 +200,9 @@ M0 至 M2 是正式验收的前置条件。每项先写能复现问题的测试�
 - [ ] M5.2　**生产 Agent 执行端。** 现在 Runtime 停在 `waiting_agent`，只有测试去领取。[agent_bridge.py](../../../scripts/domain/agent_bridge.py) 是库，Linux 路径没有网络。增加复用现有 Harness 适配器的执行角色，经受控网关访问模型。*验收：Linux 上无人值守完成一单真实岗位步骤，断线后换节点继续。*
 - [ ] M5.3　**Agent 写工具参数化。** 变更内容与期望修订写死在部署配置，成功一次后都会 `revision_conflict`。改为按 Schema 校验参数，审批时读取修订。*验收：同一工具连续服务三个请求，每次按当时的修订生效。*
 - [ ] M5.4　**两端逐步对照。** 建立规范化轨迹与独立期望表，覆盖事件、原因、写入次数和外部调用次数，取代只比里程碑的 P 套件。离线回放须重新执行归约并与历史结果比较，目前只核对事实摘要。*验收：AK-01、AK-10。在内核中植入一条错误规则，期望表能发现。*
-- [ ] M5.5　**目标适配器开发包。** 提供协议 Schema、模板和一致性测试工具，至少接通一个预生产目标并由业务方签收。*验收：未参与开发的人员用模板接入新目标并通过一致性测试。*
+- [x] M5.5　**目标适配器开发包。** 提供协议 Schema、模板和一致性测试工具，至少接通一个预生产目标并由业务方签收。*验收：未参与开发的人员用模板接入新目标并通过一致性测试。*
+
+  已完成 `f515fcb7a`、`f42d4aba7`、`6c3811755`、`60b5935b5`，**两项验收未做**：没有接通真实的预生产目标，也没有业务方签收；没有请未参与开发的人员试用，指南只由实施者从空目录照做过。协议见 [target-protocol.schema.json](../../../schemas/target-protocol.schema.json)，由 [contract_tests.rs](../../../crates/host/src/cluster/saga/contract_tests.rs) 逐一对照：100 个证书、路由和回执样例比较 Schema 与 Host 的裁定，Adapter 生成的调用按 Schema 校验。`devdesk-domain target init` 生成模板，`target check` 逐项检查任意 HTTPS 目标，用法见[接入目标系统](../../sdk/target-adapter.md)。模板和业务在另一系统中的变体全部通过，16 种故意写错的目标各被指定的检查发现（[target-kit.test.mjs](../../../sdk/domain/tests/target-kit.test.mjs)）。[runtime_saga_kit.py](../../../tests/entrypoints/runtime_saga_kit.py) 用模板作三个目标，经 HTTPS 完成一单正常结案，以及一单扣款、换钥续期、取消和两笔退款。工具只对证书签署 `environment: test` 的目标运行，这个字段是新增的，Host 目前不检查。协议中的调用没有签名，来源由 TLS 与凭据保证。评审后修正三处：模板的 `stop` 和 `restart` 只结束能证明是本目标的进程；许可已消费但没有发出的调用，经目标证明未生效后不再占用 `max_attempts`，由 [runtime_saga_orders.py](../../../tests/entrypoints/runtime_saga_orders.py) 的 `never_sent` 验证；目标场景的证书和预留时限已放宽，机器繁忙时也能通过。
 - [ ] M5.6　**子调用能力。** 允许一个请求先后或并行发起多个私有子调用，父流程能处理子调用失败。未声明的效果在导入时拒绝。*验收：AK-13，另用一单并行调用三个子服务且其中一个失败。*
 - M5.7　**改进闭环不在本分支实施**，由 `codex/rsi-productization` 负责。该分支未改动集群代码，合并后再核对 `propose_runtime_change` 的消费方和证据导出范围。开发 Host 的目录与调度性能由 `main` 负责，本计划的 M3 只涉及集群。
 

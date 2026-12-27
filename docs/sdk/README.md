@@ -17,6 +17,7 @@
 | `worker/bootstrap.mjs` | 处理器引导模块，与 Host 内嵌的 `crates/adapters/runtime/domain-worker.mjs` 逐字节相同 |
 | `worker/wasm-runner.mjs`、`lib/wasm*.mjs` | 检查和调用 WASM ABI v1 模块，提供 Rust 骨架 |
 | `templates/`、`rules/` | 包结构 v3 模板与编写规则，供 `init`、`template upgrade`、`rules` 使用 |
+| `target/` | 目标系统的适配器模板与一致性测试，供 `target init`、`target check` 使用，见[接入目标系统](target-adapter.md) |
 | `vite.mjs`、`eslint.mjs`、`tsconfig.web.json` | 自带页面的构建、边界检查和类型基线，见 [Web 工具链](web-tooling.md) |
 | `catalog.json` | Host 能力快照，记录格式与协议版本、平台处理器、扩展和 RPC |
 
@@ -52,7 +53,7 @@
 | Web 类型 | `$DEVDESK_SDK/web/sdk/domain-sdk.d.ts` 与 `web/kit/kit-main.d.ts` | 未生成声明时，`paths` 回退到 `web/src/sdk/domain-sdk.ts` 与 `web/src/kit/kit-main.ts` |
 | 额外依赖 | 无 | 刷新能力快照或重新打包时需要 Rust 工具链 |
 
-`init` 生成的 v3 仓库自带一份构建 SDK（`.devdesk/ci/sdk.tar.gz`），未设置 `DEVDESK_SDK` 时由 `build.sh` 使用。它只随 `sdk-template` 更新，更新方式见 [CLI 与打包](cli-and-packaging.md#20-包结构-v3基础模板与托管文件)。
+`init` 生成的 v3 仓库自带一份构建 SDK（`.devdesk/ci/sdk.tar.gz`），未设置 `DEVDESK_SDK` 时由 `build.sh` 使用，不含 `target/`。它只随 `sdk-template` 更新，更新方式见 [CLI 与打包](cli-and-packaging.md#20-包结构-v3基础模板与托管文件)。
 
 ## 4. 外部调用方使用的服务客户端
 
@@ -71,6 +72,7 @@
 - [内核 SDK 契约](kernel-sdk.md)：分层、包格式、服务契约、能力协商、内核输入、领域工具与证据门禁
 - [CLI 与打包参考](cli-and-packaging.md)：全部子命令、校验阶段、构建规则、环境变量和退出码
 - [Worker 运行时与沙箱](worker-runtime.md)：入口规范、JSON-RPC 协议、错误分类、隔离参数、WASM ABI
+- [接入目标系统](target-adapter.md)：银行、库存等外部系统的适配器模板、一致性测试和部署配置
 - [Web 工具链](web-tooling.md)：`ui` 声明、W1–W11 规则、Vite、ESLint、设计令牌
 - 材料处理：[文档、图像与 Excel](office-materials.md) · [表单定位、校准与多表报表](material-v4.md) · [OCR 引擎](ocr.md) · [双表日报示例](grouped-reports.md)
 - 相关：[Web SDK 参考](../web/sdk.md) · [Web Kit 参考](../web/kit.md) · [内置领域包](../plugins/README.md) · [内核配置目录](../kernel/README.md)

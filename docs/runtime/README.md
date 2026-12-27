@@ -44,6 +44,7 @@ DevDesk 只有一个可执行文件 `devdesk-host`。不带 `--role` 时启动�
 | 预检、签名、分发、灰度、回退和协议升级 | [发布与升级](releases.md) |
 | 绑定 OCR、模型、Agent 岗位和工具，设置配额 | [能力绑定](capabilities.md) |
 | 接入扣款、库存等外部操作，审批、核对和补偿 | [业务事务](transactions.md) |
+| 为银行、库存等外部系统开发适配器并做一致性测试 | [接入目标系统](../sdk/target-adapter.md) |
 | 理解检查点、租约和节点接管，做备份、表结构升级和数据库换主 | [存储与恢复](storage-and-recovery.md) |
 | 健康检查、告警、诊断、停止受理、证据回流 | [日常运维](operations.md) |
 | 安装、启动和维护开发 Host | [开发 Host 运行指南](../design/run-binary.md) |

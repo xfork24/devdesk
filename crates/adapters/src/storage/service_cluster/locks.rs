@@ -18,7 +18,7 @@
 //! | 10 | `delegate_in`, `upload_session`, `submission`, the turn of a background job | acceptance, uploads, collector, webhooks |
 //! | 20 | a place among the claims, or among the acceptances | claim, acceptance |
 //! | 30 | `request` | claim (skips what is held), step, renewal, answer, adapter, archive, delegation |
-//! | 40 | the ledger. Layout 1: all of it. Layout 2: shared, then the family and the keys that the command names | steps, answers and commands with transactions |
+//! | 40 | the ledger. Layout 1: all of it. Layout 2: shared, then the family and the keys that the command names | steps, answers, commands with transactions, and the adapter: permit, answer, and an attempt that never left |
 //! | 50 | business identities (`occupy`, `business_attempt`) | the same |
 //! | 60 | `entity`, `saga_lane`, `agent_budget`, OCR quota, node list | steps, adapter, node report |
 //! | 70 | `object` | reservation and publication of a file |

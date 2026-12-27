@@ -10,8 +10,9 @@ import time
 import runtime_saga_contract as contract
 import runtime_saga_payment as payment
 from domain_runtime import until
-from runtime_saga import Order, db, declarations, fault
+from runtime_saga import Order, adapter, db, declarations, fault
 from runtime_saga_scenes import cancel, entry, main, owned, refunds, resolve
+from runtime_saga_targets import adopt, reissue
 from runtime_transactions_http import uid
 
 CHILD = "intake-register.settle"
@@ -35,6 +36,9 @@ def declared():
     plain = declarations()
     del plain["charge"]["saga"]["hold"], plain["charge"]["saga"]["undo_parts"]
     rules["pay"] = payment.variant(plain["charge"], "pay", depends_on=[])
+    # Nothing is left for a second attempt that counts.
+    rules["once"] = payment.variant(rules["pay"], "once")
+    rules["once"]["max_attempts"] = 1
     ship = payment.variant(plain["record"], "ship", action="ship", depends_on=["pay"])
     ship.update(mode="irreversible", key_namespace="sales.ship")
     ship["payload_schema"]["properties"]["action"] = {"const": "ship"}
@@ -156,7 +160,9 @@ def reservation_races(pool):
     ends = []
     # When the rivals start, before the reservation runs out, and how much later the
     # cancellation is than the approval of the confirmation. All in seconds.
+    # The first round leaves a busy machine enough time to finish before the cancellation.
     for offset, lag in (
+        (-8, 7),
         (-1.5, 0.6),
         (-1, 0),
         (-0.5, 0.2),
@@ -249,6 +255,34 @@ def late_negative(pool):
     return {"arrivals": arrivals(pool, "bank", key)}
 
 
+def never_sent(pool):
+    """The Adapter is held up between the permit and the call until it may not send any more. The
+    contract allows one attempt. Its target proves that nothing came, so there is another one."""
+    probe = {"after_ms": 10_000, "pauses_ms": [500], "idle_ms": 1000}
+    adopt(pool, "bank", reissue(pool, "bank", capabilities={"probe": probe}))
+    pool.adapters = [adapter(pool), adapter(pool)]
+    order = Order(pool, plan=[contract.step("once", 10000, action="charge")])
+    order.wait()
+    for process in pool.adapters:
+        (process.home / "dispatch").touch()
+    key = order.approve("charge")
+    until(lambda: any((p.home / "dispatch.ready").exists() for p in pool.adapters))
+    # The right to send ends 2.5 s after the permit, the first question comes after ten.
+    time.sleep(2.6)
+    for process in pool.adapters:
+        (process.home / "dispatch").unlink()
+    trouble = until(lambda: order.snapshot()["saga_next"].get("trouble"))
+    assert trouble["code"] == "stale_lease", trouble
+    assert arrivals(pool, "bank", key) == []
+    assert contract.ended(order) == ("completed", None)
+    assert arrivals(pool, "bank", key) == [("query", 1), ("execute", 2)]
+    audit = order.actor.command("approver", "audit", key=key)["audit"]
+    first, second = audit["attempts"]
+    assert (first["state"], second["state"]) == ("not_applied", "applied"), audit
+    assert first["unsent"] and "unsent" not in second, audit
+    return {"arrivals": arrivals(pool, "bank", key)}
+
+
 def mixed_batch(pool):
     """AT-16: the reservation took effect and its receipt is lost. Then a batch of three: one
     succeeds, one does not take effect at first, of one nobody knows."""
@@ -331,6 +365,7 @@ CASES = {
     "stopped_after_delivery": stopped_after_delivery,
     "reservation_races": reservation_races,
     "late_negative": late_negative,
+    "never_sent": never_sent,
     "mixed_batch": mixed_batch,
     "nested_order": nested_order,
 }

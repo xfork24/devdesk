@@ -1,0 +1,31 @@
+{
+  "target": "bank",
+  "scope": "orders",
+  "merchant": "my-company",
+  "account": "main",
+  "recipient": "settlement",
+  "binding": "bank-adapter",
+  "generation": 1,
+  "environment": "test",
+  "url": "https://127.0.0.1:8443/v2",
+  "listen": { "host": "127.0.0.1", "port": 8443 },
+  "tls": { "key": "data/tls/server.key", "cert": "data/tls/server.pem" },
+  "data": "data",
+  "certificate_days": 90,
+  "history_complete": true,
+  "capabilities": {
+    "strong_lookup": true,
+    "close_attempt": true,
+    "idempotent": true,
+    "conflict": "reject",
+    "retention_ms": 604800000,
+    "compensate": true,
+    "reversible_ms": 2592000000,
+    "partial": true,
+    "reservation": true,
+    "atomic": true,
+    "result_lookup": true,
+    "probe": { "after_ms": 5500, "pauses_ms": [500, 1000, 2000, 5000, 10000, 30000], "idle_ms": 60000 },
+    "traffic": { "concurrency": 4, "interval_ms": 0 }
+  }
+}

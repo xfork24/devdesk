@@ -1,0 +1,3 @@
+# Keys, credential, certificates, ledger and log of this target.
+data/
+report*.json

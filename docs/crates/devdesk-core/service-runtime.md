@@ -72,7 +72,7 @@
 账本是单一可串行化冲突域上的纯状态机。宿主负责持锁、取数据库时钟、核对身份和提交，`Authority` 的全部字段都由宿主给出。
 
 - 每次外部派发要先取得许可，消费许可后才能发送。已消费但没有结论的许可按“可能已生效”处理。
-- `saga::decision` 的动作有 `permit`、`close_permit`、`probe`、`inverse`、`approve`、`review`、`abort`、`settle` 和 `resume`。`close_unsent` 结束没有发出的操作。结果不明时持续查单，快速查询用完后转为低频并通知责任人。证据冲突转人工。账本不由 Saga 推进的情形（处理器停住、等待回答等）由 `outlook` 给出下一动作和责任人。
+- `saga::decision` 的动作有 `permit`、`close_permit`、`probe`、`inverse`、`approve`、`review`、`abort`、`settle` 和 `resume`。`close_unsent` 结束没有发出的操作。`saga::never_sent` 记下已消费许可的进程在发送前放弃的尝试，目标证明其未生效后不计入 `max_attempts`。结果不明时持续查单，快速查询用完后转为低频并通知责任人。证据冲突转人工。账本不由 Saga 推进的情形（处理器停住、等待回答等）由 `outlook` 给出下一动作和责任人。
 - 调用失败或取消后按登记的逆序逐项给出逆向动作。不可逆或超过可逆期限的操作转为人工处理。
 
 操作员看到的状态与处理方法见[业务事务](../../runtime/transactions.md)。
