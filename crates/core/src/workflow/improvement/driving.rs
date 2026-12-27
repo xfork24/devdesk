@@ -114,7 +114,12 @@ fn recheck_matches(data: &Value, receipt: &Value, rule: &EvaluationPlan) -> bool
     };
     observed["passed"] == true
         && observed["interventions"] == 0
-        && observed["subject"] == data["adoption"]["skill_ref"]
+        && observed["subject"]
+            == *if data["adoption"]["skill_ref"].is_string() {
+                &data["adoption"]["skill_ref"]
+            } else {
+                &data["adoption"]["workflow_ref"]
+            }
         && observed["run_id"] == data["recheck_execution_id"]
         && observed["run_id"] != prior["run_id"]
         && [
@@ -484,12 +489,34 @@ impl Iteration<'_> {
     ) -> Result<(WorkflowDefinition, Value)> {
         let proposal: StructuralProposal = serde_json::from_value(content.clone())
             .map_err(|e| err("invalid_output", e.to_string()))?;
-        grant.preview(
-            &base.decode()?,
+        let mut before: WorkflowDefinition = base.decode()?;
+        let (after, summary) = grant.preview(
+            &before,
             &base.id,
             &configuration_hash(&self.request.data["origin"]),
             &proposal,
-        )
+        )?;
+        if self.policy.handoff_sampling() {
+            let (old, _, _) = self.policy.consumer(&before)?;
+            let (new, _, _) = self.policy.consumer(&after)?;
+            let allowed = &self.request.data["origin"]["contract"]["schema"]["properties"];
+            require(
+                devdesk_domain::appended_arguments(&old.executor, &new.executor).is_some_and(
+                    |extra| {
+                        !extra.is_empty() && extra.iter().all(|(k, _)| allowed.get(*k).is_some())
+                    },
+                ),
+                "交接改进仅可补充现有工具声明的引用参数",
+            )?;
+            before
+                .steps
+                .iter_mut()
+                .find(|s| s.key == self.policy.failure_step)
+                .expect("validated consumer")
+                .executor = new.executor.clone();
+            require(before == after, "交接改进不得修改其他步骤、依赖或权限")?;
+        }
+        Ok((after, summary))
     }
 
     fn verify_proposer(&self, output: &Value) -> Result<()> {
@@ -850,6 +877,92 @@ impl Iteration<'_> {
         target.workflow(base, &role, candidate, &self.request.scope)
     }
 
+    fn handoff_trial(
+        &self,
+        case: &ImprovementVerificationCase,
+        subject: &str,
+        ordinal: usize,
+        slot: Run,
+    ) -> Result<()> {
+        let field = slot.field();
+        let mut next = self.request.data.clone();
+        let rule = self
+            .policy
+            .evaluation
+            .as_ref()
+            .ok_or_else(|| err("configuration_required", "交接验证缺少配对评价"))?;
+        if next[field].is_null() {
+            let (receipt, mut reads) = handoff::replay(
+                self.engine,
+                &self.request,
+                &self.policy,
+                case,
+                subject,
+                ordinal,
+            )?;
+            let mut changes = vec![];
+            if slot != Run::Recheck && ordinal.is_multiple_of(2 * rule.repetitions) {
+                let key = exposure_key(&self.request.scope, case);
+                let stored = one(self.engine.store.as_ref(), "governance", &key)?;
+                reads = reads.merge([version(&stored)])?;
+                if stored.revision == 0 && stored.value.is_none() {
+                    let mut marker = record(
+                        "improvement_exposed",
+                        self.request.id.clone(),
+                        self.request.scope.clone(),
+                        "已评价交接输入".into(),
+                        1,
+                        None,
+                        json!({"input_digest":configuration_hash(&case.inputs),"case_digest":configuration_hash(case),"run_id":receipt["run_id"]}),
+                        true,
+                    );
+                    marker.id = key;
+                    changes.push(ResourceChange {
+                        resource: stored.resource,
+                        value: self.engine.store.encode_runtime_record(&marker)?,
+                    });
+                } else {
+                    require(
+                        case.class != Some(EvaluationClass::Holdout),
+                        "交接留出输入已暴露",
+                    )?;
+                }
+            }
+            next[field] = receipt["run_id"].clone();
+            next["handoff_trial"] = receipt;
+            return self.commit(Event::Launch(slot), next, reads, changes);
+        }
+        let mut receipt = next["handoff_trial"].take();
+        require(
+            receipt["run_id"] == next[field]
+                && receipt["workflow_ref"] == subject
+                && receipt["measurement"]["ordinal"] == ordinal
+                && receipt["measurement"]["task_digest"] == configuration_hash(case),
+            "交接评价缺少本次隔离验证记录",
+        )?;
+        if slot == Run::Recheck {
+            let passed = recheck_matches(&next, &receipt, rule);
+            receipt["passed"] = json!(passed);
+            receipt["selection_id"] = next["adoption"]["selection_id"].clone();
+            next["recheck_receipt"] = receipt;
+            if !passed {
+                next["outcome"] = json!("adopted_use_failed");
+                return self.save(Event::Used, next, ReadSet::default());
+            }
+            return self.save(Event::Rechecked, next, ReadSet::default());
+        }
+        next[if slot == Run::Baseline {
+            "baseline_verification"
+        } else {
+            "verification"
+        }]
+        .as_array_mut()
+        .ok_or_else(|| err("storage", "缺少交接评价记录"))?
+        .push(receipt);
+        next[field] = Value::Null;
+        self.save(Event::CaseChecked, next, ReadSet::default())
+    }
+
     fn verify_candidate(&self, adopted_use: bool) -> Result<()> {
         let candidate = text(&self.request.data, "candidate_ref")?;
         let skill = self.policy.skill.as_ref();
@@ -897,7 +1010,8 @@ impl Iteration<'_> {
         };
         let slot = if recheck {
             require(
-                probe.is_some() && self.policy.evaluation.is_some(),
+                (probe.is_some() || self.policy.handoff_sampling())
+                    && self.policy.evaluation.is_some(),
                 "原例复验缺少隔离流程或评价计划",
             )?;
             Run::Recheck
@@ -908,6 +1022,9 @@ impl Iteration<'_> {
         } else {
             Run::Verification
         };
+        if self.policy.handoff_sampling() && slot != Run::Use {
+            return self.handoff_trial(case, workflow, ordinal, slot);
+        }
         let field = slot.field();
         let Some(run) = self.run(slot)? else {
             if ordinary_use {

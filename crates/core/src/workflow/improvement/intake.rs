@@ -21,6 +21,7 @@ mod coverage;
 mod discovery;
 mod evidence;
 pub(crate) mod experience;
+mod handoff;
 mod learn;
 #[path = "matching.rs"]
 mod matching;
@@ -406,6 +407,14 @@ impl ImprovementPolicy {
 }
 
 fn exposure_key(scope: &Scope, case: &ImprovementVerificationCase) -> Id {
+    if case.inputs.contains_key("snapshot")
+        && let Some(digest) = case.inputs.get("arguments_digest").and_then(Value::as_str)
+    {
+        return format!(
+            "improvement_exposed:{}",
+            configuration_hash(&(scope, "handoff", digest))
+        );
+    }
     format!(
         "improvement_exposed:{}",
         configuration_hash(&(scope, &case.inputs))
@@ -689,7 +698,9 @@ impl Engine {
                 command.expected_revision == Some(0),
                 "首次业务改进授权不能覆盖现有策略",
             )?;
-            if command.payload["preset"] == "source" {
+            if command.payload["preset"] == "handoff" {
+                self.handoff_approval(&project, &command.payload)?
+            } else if command.payload["preset"] == "source" {
                 self.source_approval(&project, &command.payload)?
             } else {
                 self.business_approval(&project, &command.payload)?
@@ -720,7 +731,8 @@ impl Engine {
         let handoff = payload["structure"] == "@handoff";
         if handoff {
             require(
-                payload["enabled"] == true
+                command.payload["preset"] == "handoff"
+                    && payload["enabled"] == true
                     && payload["proposal_workflow_ref"] == "@kernel"
                     && payload["skill"].is_null()
                     && payload["platform"].is_null()
@@ -767,6 +779,11 @@ impl Engine {
         if command.payload["preset"] == "source" {
             policy.delegation.as_mut().expect("operator grant")["source_scope"] =
                 json!("handler_discovery");
+        }
+        if command.payload["preset"] == "handoff" {
+            let d = policy.delegation.as_mut().expect("operator grant");
+            d["handoff_sampling"] = json!(true);
+            d["business_sampling"] = json!(true);
         }
         let mut suggestion_reads = preference_reads;
         if let Some(link) = suggestion {
@@ -1364,6 +1381,18 @@ impl Engine {
             let Some(failure) = &step.failure else {
                 continue;
             };
+            if !reconciling
+                && failure.code == "schema_validation"
+                && failure.effect == ExecutionFailureEffect::NotApplied
+                && policies.iter().any(|(_, p)| {
+                    p.enabled
+                        && p.handoff_sampling()
+                        && p.failure_step == step.step
+                        && p.baseline_ref == root.instance.workflow_ref
+                })
+            {
+                self.observe_business(root, None, Some(&step), commit)?;
+            }
             let doc = &root.instance.plan.document;
             let role_ref = doc
                 .steps

@@ -2688,6 +2688,76 @@ fn handoff_review(unrelated: bool) {
 // V06. Separate from actual role sampling above, exercise real default Task
 // publication and adoption using V02's fixed paired observations. No delivery.
 #[test]
+fn standing_handoff_uses_bound_manager_and_tool_contract_in_auto_mode() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let project = cmd(
+        &e,
+        "project.create",
+        None,
+        json!({"title":"Default package"}),
+    )
+    .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let defaults = e.configuration_defaults(Some(&project)).unwrap();
+    let base = &defaults["task_workflow_ref"];
+    let agents = json!({"builtin-devdesk-role-administrator:2":"builtin-devdesk-agent-administrator-codex-gpt-6-3-astra:1","software-development.role-analyst:2":"software-development.agent-gpt-6-2-sol-analyst:11","software-development.role-architect:2":"software-development.agent-gpt-6-2-sol-architect:13","software-development.role-developer:2":"software-development.agent-gpt-6-2-sol-developer:13","software-development.role-product-project-manager:1":"software-development.agent-product-project-manager-codex-gpt-6-2-sol-high:3","software-development.role-reviewer:2":"software-development.agent-gpt-6-2-sol-reviewer:12","software-development.role-team-manager:2":"software-development.agent-team-manager-codex-gpt-6-3-astra-high:2","software-development.role-tester:2":"software-development.agent-gpt-6-2-sol-tester:10"});
+    let _selected=cmd(&e,"project.configuration.update",Some(&project),json!({"standard_ref":defaults["standard_ref"],
+        "role_agent_bindings":agents,"orchestration":{"mode":"agent_auto"},
+        "harness_permission_ref":defaults["harness_permission_ref"],"sandbox_permission_ref":defaults["sandbox_permission_ref"],
+        "test_configuration":runtime::fixture_test_configuration()})).unwrap();
+    let coverage = e
+        .query(
+            "query.workflow_improvement",
+            &json!({"project_id":project,"view":"coverage"}),
+            0,
+        )
+        .unwrap();
+    let roots = coverage["root_workflow_refs"].as_array().unwrap();
+    assert!(roots.contains(base) && roots.contains(&coverage["workflow_ref"]) && roots.len() == 2);
+    let principal = InvocationContext::project_principal(
+        "operator".into(),
+        ProjectGrant {
+            project_id: project.clone(),
+            role: ProjectRole::Operator,
+            version: 1,
+        },
+    )
+    .unwrap();
+    let configure = |payload| {
+        e.execute_in_context(
+            "workflow.improvement.configure",
+            Command {
+                command_id: id(),
+                target: Some(project.clone()),
+                expected_revision: Some(0),
+                payload,
+            },
+            &principal,
+        )
+    };
+    let handoffs = coverage["handoffs"].as_array().unwrap();
+    for root in coverage["root_workflow_refs"].as_array().unwrap() {
+        let h = handoffs
+            .iter()
+            .find(|h| h["workflow_ref"] == *root && h["contract_trial"] == true)
+            .unwrap_or_else(|| panic!("missing {root} in {handoffs:?}"));
+        let saved=configure(json!({"preset":"handoff","workflow_ref":root,"step":h["step"],
+            "reviewer_ref":agents["software-development.role-reviewer:2"],"selection_ref":coverage["selection_ref"],
+            "max_tokens":1500000,"max_elapsed_ms":14400000})).unwrap();
+        assert_eq!(saved["policy"]["delegation"]["handoff_sampling"], true);
+        assert_eq!(saved["policy"]["require_human_decision"], true);
+        assert_eq!(saved["policy"]["verification_cases"], json!([]));
+        assert_eq!(
+            saved["policy"]["delegation"]["manager"]["agent_ref"],
+            agents["software-development.role-team-manager:2"]
+        );
+    }
+}
+
+#[test]
 fn v06_default_standard_keeps_agent_scheduling_and_updates_task_skill_in_both_roots() {
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());

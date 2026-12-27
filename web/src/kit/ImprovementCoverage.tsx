@@ -62,6 +62,48 @@ export function ImprovementCoverage({
                           reload={reload}
                         />
                       )}
+                    {key === "workflow" &&
+                      canConfigure &&
+                      (value.handoffs as Row[] | undefined)
+                        ?.filter(
+                          (h) =>
+                            h.contract_trial &&
+                            !rows.some(
+                              (r) =>
+                                r.root === h.workflow_ref && r.step === h.step,
+                            ),
+                        )
+                        .map((h) => (
+                          <details
+                            key={JSON.stringify([
+                              value.selection_ref,
+                              h.workflow_ref,
+                              h.step,
+                            ])}
+                          >
+                            <summary>
+                              授权验证交接 · {h.name}（{h.step}）
+                            </summary>
+                            <p>
+                              {h.workflow_ref} · 上游{" "}
+                              {h.dependencies.join("、")}
+                            </p>
+                            <p>
+                              仅检查实际发生的参数校验失败。主管可为此工具补充上游或流程输入引用。使用首个失败和四个独立通过任务配对复验，不执行工具。独立评审和人工批准后，仅对新任务启用。
+                            </p>
+                            <GrantForm
+                              request={request}
+                              coverage={value}
+                              project={projectId}
+                              reload={reload}
+                              grant={{
+                                preset: "handoff",
+                                workflow_ref: h.workflow_ref,
+                                step: h.step,
+                              }}
+                            />
+                          </details>
+                        ))}
                     {key === "skill" &&
                       canConfigure &&
                       !rows.some((r) => r.sampling) && (

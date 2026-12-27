@@ -37,7 +37,15 @@ impl Pool {
     fn suite(&self, exposed: &BTreeSet<Id>) -> Option<Vec<ImprovementVerificationCase>> {
         let original = self.first.as_ref()?;
         let mut owners = BTreeSet::from([&original.owner]);
-        let mut inputs = BTreeSet::from([configuration_hash(&original.case.inputs)]);
+        let input_key = |case: &ImprovementVerificationCase| {
+            case.inputs
+                .get("arguments_digest")
+                .and_then(Value::as_str)
+                .filter(|_| case.inputs.contains_key("snapshot"))
+                .map(str::to_owned)
+                .unwrap_or_else(|| configuration_hash(&case.inputs))
+        };
+        let mut inputs = BTreeSet::from([input_key(&original.case)]);
         let mut selected = vec![original.case.clone()];
         selected[0].class = Some(EvaluationClass::Original);
         // Prefer recent, never disclosed examples for the blind checks.
@@ -50,7 +58,7 @@ impl Pool {
         {
             if (selected.len() < 3 && exposed.contains(&sample.case.key))
                 || !owners.insert(&sample.owner)
-                || !inputs.insert(configuration_hash(&sample.case.inputs))
+                || !inputs.insert(input_key(&sample.case))
             {
                 continue;
             }
@@ -94,6 +102,20 @@ impl ImprovementPolicy {
                 .is_some_and(|e| e.validate(&self.verification_cases).is_ok())
     }
     pub(super) fn validate_sampling(&self, state: &ProjectState) -> Result<()> {
+        if self.handoff_sampling() {
+            let doc = state.resolve_workflow_source(state.configuration(&self.baseline_ref)?)?;
+            let (_, tool, bindings) = self.consumer(&doc)?;
+            let definition: ToolDefinition = state.configuration(tool)?.decode()?;
+            return require(
+                self.requires_human_decision()
+                    && self.structure.is_some()
+                    && definition.kernel_executed()
+                    && definition.input_schema["properties"]
+                        .as_object()
+                        .is_some_and(|props| props.keys().any(|k| !bindings.contains_key(k))),
+                "此交接不存在可补充的工具参数，或缺少独立审批",
+            );
+        }
         let target = self
             .skill
             .as_ref()
@@ -210,6 +232,15 @@ impl Engine {
         recovering: Option<&str>,
         commit: &mut WorkflowCommit<'_>,
     ) -> Result<()> {
+        self.observe_business(root, recovering, None, commit)
+    }
+    pub(super) fn observe_business(
+        &self,
+        root: &WorkflowHeaderFacts,
+        recovering: Option<&str>,
+        failed: Option<&StepExecution>,
+        commit: &mut WorkflowCommit<'_>,
+    ) -> Result<()> {
         let task = &root.instance;
         if root.record.refs.contains_key("improvement_request")
             || root.record.refs.contains_key("improvement_evaluation")
@@ -234,20 +265,16 @@ impl Engine {
             {
                 continue;
             }
-            let target = p.skill.as_ref().expect("sampling grant");
-            let Some(author) = task.steps.iter().find(|step| {
-                step.step == target.evaluation_step
-                    && step.status == StepExecutionStatus::Completed
-                    && step.agent_revision_id.as_deref() == Some(p.skill_agent())
-            }) else {
-                continue;
-            };
+            let author_step = p
+                .skill
+                .as_ref()
+                .map_or(&p.failure_step, |t| &t.evaluation_step);
             let role = task
                 .plan
                 .document
                 .steps
                 .iter()
-                .find(|s| s.key == author.step)
+                .find(|s| s.key == *author_step)
                 .and_then(|s| task.plan.document.responsible_role(s))
                 .map(str::to_owned);
             let trigger = Trigger::WorkflowFailure {
@@ -263,76 +290,103 @@ impl Engine {
             else {
                 continue;
             };
-            let Some((proof, witness, assessment)) = (match target
-                .observed_call(self, root, recovering)
-            {
-                Ok(value) => value,
-                Err(e) if e.retryable_conflict() || e.code.starts_with("storage") => return Err(e),
-                Err(_) => None,
-            }) else {
-                continue;
-            };
-            let passed = match assessment.outcome {
-                EvaluationOutcome::Failed if recovering.is_some() => false,
-                EvaluationOutcome::Passed if recovering.is_none() => true,
-                _ => continue,
-            };
-            let Some((pointer, equals)) = proof["handler"]
-                .as_str()
-                .and_then(crate::handler_semantics)
-                .and_then(|s| s.verifier)
-                .and_then(|v| v.sample_predicate())
-            else {
-                continue;
-            };
-            if assessment.observation["owner_id"] != task.owner_id
-                || assessment
-                    .observation
-                    .pointer(pointer)
-                    .is_none_or(|v| (*v == equals) != passed)
-            {
-                continue;
-            }
-            let state = self.store.configuration_snapshot()?;
-            let current = adoption::current(&state.state, project)?;
-            if !adoption::unchanged_inputs(&state.state, p, current)? {
-                continue;
-            }
-            let inputs = task
-                .inputs
-                .iter()
-                .filter(|(key, _)| {
-                    task.plan
-                        .document
-                        .inputs
-                        .get(*key)
-                        .is_some_and(|v| v.provided_by.is_none())
-                })
-                .map(|(key, value)| (key.clone(), value.clone()))
-                .collect::<BTreeMap<_, _>>();
-            if inputs.is_empty() {
-                continue;
-            }
-            let case = ImprovementVerificationCase {
-                key: configuration_hash(&(&task.owner_id, &proof["call_id"])),
-                inputs,
-                baseline_passes: Some(passed),
-                class: None,
-                checks: vec![ImprovementOutputCheck {
-                    step: p.failure_step.clone(),
-                    port: target.failure_evidence_port.clone(),
-                    pointer: pointer.into(),
-                    equals,
-                    op: CheckOp::Equals,
-                }],
-            };
-            let origin = json!({"kind":"workflow_failure","workflow_ref":task.workflow_ref,
+            let (origin, case) = if p.handoff_sampling() {
+                if recovering.is_some() {
+                    continue;
+                }
+                match handoff::observe(self, root, p, failed, commit) {
+                    Ok(Some(sample)) => sample,
+                    Err(e) if e.retryable_conflict() || e.code.starts_with("storage") => {
+                        return Err(e);
+                    }
+                    _ => continue,
+                }
+            } else {
+                if failed.is_some() {
+                    continue;
+                }
+                let target = p.skill.as_ref().expect("sampling grant");
+                let Some(author) = task.steps.iter().find(|step| {
+                    step.step == target.evaluation_step
+                        && step.status == StepExecutionStatus::Completed
+                        && step.agent_revision_id.as_deref() == Some(p.skill_agent())
+                }) else {
+                    continue;
+                };
+                let Some((proof, witness, assessment)) =
+                    (match target.observed_call(self, root, recovering) {
+                        Ok(value) => value,
+                        Err(e) if e.retryable_conflict() || e.code.starts_with("storage") => {
+                            return Err(e);
+                        }
+                        Err(_) => None,
+                    })
+                else {
+                    continue;
+                };
+                let passed = match assessment.outcome {
+                    EvaluationOutcome::Failed if recovering.is_some() => false,
+                    EvaluationOutcome::Passed if recovering.is_none() => true,
+                    _ => continue,
+                };
+                let Some((pointer, equals)) = proof["handler"]
+                    .as_str()
+                    .and_then(crate::handler_semantics)
+                    .and_then(|s| s.verifier)
+                    .and_then(|v| v.sample_predicate())
+                else {
+                    continue;
+                };
+                if assessment.observation["owner_id"] != task.owner_id
+                    || assessment
+                        .observation
+                        .pointer(pointer)
+                        .is_none_or(|v| (*v == equals) != passed)
+                {
+                    continue;
+                }
+                let state = self.store.configuration_snapshot()?;
+                let current = adoption::current(&state.state, project)?;
+                if !adoption::unchanged_inputs(&state.state, p, current)? {
+                    continue;
+                }
+                let inputs = task
+                    .inputs
+                    .iter()
+                    .filter(|(key, _)| {
+                        task.plan
+                            .document
+                            .inputs
+                            .get(*key)
+                            .is_some_and(|v| v.provided_by.is_none())
+                    })
+                    .map(|(key, value)| (key.clone(), value.clone()))
+                    .collect::<BTreeMap<_, _>>();
+                if inputs.is_empty() {
+                    continue;
+                }
+                let case = ImprovementVerificationCase {
+                    key: configuration_hash(&(&task.owner_id, &proof["call_id"])),
+                    inputs,
+                    baseline_passes: Some(passed),
+                    class: None,
+                    checks: vec![ImprovementOutputCheck {
+                        step: p.failure_step.clone(),
+                        port: target.failure_evidence_port.clone(),
+                        pointer: pointer.into(),
+                        equals,
+                        op: CheckOp::Equals,
+                    }],
+                };
+                let origin = json!({"kind":"workflow_failure","workflow_ref":task.workflow_ref,
                 "step":p.failure_step,"execution_id":proof["execution_id"],"input_digest":proof["input_digest"],
                 "observed_at":now(),"instance_id":root.record.id,"agent_ref":p.skill_agent(),"owner_id":task.owner_id,
                 "work_configuration_ref":task.plan.work_configuration_ref,"plan_revision_id":author.plan_revision_id,
                 "failure":{"kind":"business","code":FAILURE,"source_ref":proof["call_id"],"message":assessment.reason},
                 "test_evidence":proof});
-            batch.reads = batch.reads.merge(witness.versions().iter().cloned())?;
+                batch.reads = batch.reads.merge(witness.versions().iter().cloned())?;
+                (origin, case)
+            };
             let key = pool_id(row);
             let saved = one(self.store.as_ref(), "governance", &key)?;
             let mut ledger = if saved.value.is_some() {

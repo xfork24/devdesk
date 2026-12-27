@@ -106,9 +106,13 @@ impl Admission {
         if let Some(origin) = sample {
             require(
                 origin["execution_id"] == execution
-                    && origin["failure"]["code"] == sampling::FAILURE
-                    && origin["test_evidence"]["call_id"] == origin["failure"]["source_ref"]
-                    && origin["failure"]["source_ref"].is_string(),
+                    && ((origin["failure"]["code"] == sampling::FAILURE
+                        && origin["test_evidence"]["call_id"] == origin["failure"]["source_ref"]
+                        && origin["failure"]["source_ref"].is_string())
+                        || (origin["failure"]["code"] == "schema_validation"
+                            && origin["failure"]["effect"] == "not_applied"
+                            && origin["contract"]["tool_ref"].is_string()
+                            && origin["arguments_digest"].is_string())),
                 "独立校验与原始调用不匹配",
             )?;
             data["independent_check"] = json!({"instance_id":origin["instance_id"],"step":origin["step"],

@@ -217,7 +217,26 @@ impl Engine {
             let doc: WorkflowDefinition = effective.configuration(root)?.decode()?;
             for step in &doc.steps {
                 if StructuralGrant::handoff(&doc, &step.key).is_ok() {
-                    handoffs.push(json!({"workflow_ref":root,"step":step.key,"name":step.name,
+                    let available = if let StepExecutor::Tool {
+                        tool_ref,
+                        arguments,
+                        ..
+                    } = &step.executor
+                    {
+                        let tool: ToolDefinition = effective.configuration(tool_ref)?.decode()?;
+                        tool.kernel_executed()
+                            && !arguments
+                                .values()
+                                .any(|b| matches!(b, InputBinding::Material { .. }))
+                            && tool.input_schema["properties"]
+                                .as_object()
+                                .is_some_and(|props| {
+                                    props.keys().any(|k| !arguments.contains_key(k))
+                                })
+                    } else {
+                        false
+                    };
+                    handoffs.push(json!({"workflow_ref":root,"step":step.key,"name":step.name,"contract_trial":available,
                         "dependencies":step.dependencies}));
                 }
             }

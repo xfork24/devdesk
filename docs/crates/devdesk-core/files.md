@@ -173,6 +173,7 @@
 | [src/workflow/improvement/evaluation.rs](../../../crates/core/src/workflow/improvement/evaluation.rs) | Only completed, sealed workflow outputs and Host session bindings can authorize adoption. |
 | [src/workflow/improvement/evidence.rs](../../../crates/core/src/workflow/improvement/evidence.rs) | What a read-only diagnosis is given about one finding, and whether what it cites is there. |
 | [src/workflow/improvement/experience.rs](../../../crates/core/src/workflow/improvement/experience.rs) | Local classification and revocation. Only an observation code has a portable rendering. |
+| [src/workflow/improvement/handoff.rs](../../../crates/core/src/workflow/improvement/handoff.rs) | Replay only argument construction and validation. A trial cannot invoke the consumer, start a project workflow, or repeat an external effect. |
 | [src/workflow/improvement/intake.rs](../../../crates/core/src/workflow/improvement/intake.rs) | Admission of project-scoped workflow improvement requests from committed evidence. |
 | [src/workflow/improvement/learn.rs](../../../crates/core/src/workflow/improvement/learn.rs) | Personal lessons from findings, and what became of the lessons that were offered. |
 | [src/workflow/improvement/matching.rs](../../../crates/core/src/workflow/improvement/matching.rs) | Project-local policy membership and deterministic, read-only trigger matching. |

@@ -37,7 +37,11 @@ fn applied(data: &Value) -> Option<&str> {
             let receipt = &data["use_receipt"];
             if data["adoption"]["recheck_original"] == true
                 && (data["recheck_receipt"]["passed"] != true
-                    || data["recheck_receipt"]["skill_ref"] != candidate
+                    || data["recheck_receipt"][if data["adoption"]["skill_ref"].is_string() {
+                        "skill_ref"
+                    } else {
+                        "workflow_ref"
+                    }] != candidate
                     || data["recheck_receipt"]["run_id"] == receipt["run_id"])
             {
                 return None;

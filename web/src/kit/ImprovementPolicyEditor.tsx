@@ -96,7 +96,6 @@ export function ImprovementPolicyEditor({
   );
   const [pairedChoice, setPaired] = useState(Boolean(rule));
   const [kernelWorkflow, setKernelWorkflow] = useState(false);
-  const [consumer, setConsumer] = useState("");
   const [target, setTarget] = useState(
     saved?.platform ? "platform" : saved?.skill ? "skill" : "workflow",
   );
@@ -137,16 +136,8 @@ export function ImprovementPolicyEditor({
     request,
     "query.workflow_improvement",
     { project_id: projectId, view: "coverage" },
-    (target === "skill" && personal) ||
-      (target === "workflow" && kernelWorkflow),
+    target === "skill" && personal,
   );
-  const handoffs: Row[] = coverage.value?.handoffs || [];
-  const handoff =
-    target === "workflow" &&
-    kernelWorkflow &&
-    handoffs.find(
-      (row) => JSON.stringify([row.workflow_ref, row.step]) === consumer,
-    );
   const roles: Row[] = coverage.value?.roles || [];
   const probes = roles.flatMap((role) =>
     (role.steps as Row[]).map((step) => ({ role, step })),
@@ -300,17 +291,8 @@ export function ImprovementPolicyEditor({
                 }
                 for (const key of ["skill", "platform", "editable_fields"])
                   delete payload[key];
-                if (handoff) {
-                  payload.enabled = true;
-                  payload.structure = "@handoff";
-                  payload.selection_ref = coverage.value?.selection_ref;
-                  payload.failure_step = handoff.step;
-                  payload.baseline_ref = handoff.workflow_ref;
-                  payload.require_human_decision = true;
-                } else {
-                  payload[target === "workflow" ? "editable_fields" : target] =
-                    JSON.parse(source("target"));
-                }
+                payload[target === "workflow" ? "editable_fields" : target] =
+                  JSON.parse(source("target"));
                 if (target === "skill" && personal) {
                   delete payload.proposal_workflow_ref;
                   delete payload.feedback_workflow_ref;
@@ -441,35 +423,10 @@ export function ImprovementPolicyEditor({
                     if (e.target.checked) setPaired(true);
                   }}
                 />
-                使用内核的流程提案、独立评审和反馈流程
+                使用内核的流程参数提案、独立评审和反馈流程
                 <small>
-                  限定参数值或指定交接步骤。采用交接修订须通过配对验收、独立评审和人工审批。
+                  只允许在已列出的参数值中选择。配对验收和独立评审通过后，按本次授权采用，可在改进回执中回退。
                 </small>
-              </label>
-            )}
-            {target === "workflow" && kernelWorkflow && (
-              <label>
-                允许改进的交接
-                <ActionSelect
-                  value={consumer}
-                  onChange={(e) => setConsumer(e.target.value)}
-                >
-                  <option value="">仅允许指定参数值</option>
-                  {handoffs.map((row) => {
-                    const id = JSON.stringify([row.workflow_ref, row.step]);
-                    return (
-                      <option key={id} value={id}>
-                        {row.workflow_ref} · {row.name}（{row.step}）
-                      </option>
-                    );
-                  })}
-                </ActionSelect>
-                {handoff && (
-                  <small>
-                    上游为 {handoff.dependencies.join("、")}
-                    。本次将启用该入口，只允许补充现有步骤的交接，不得新增、删除步骤或更换岗位。
-                  </small>
-                )}
               </label>
             )}
             {target === "skill" && (
@@ -689,9 +646,6 @@ export function ImprovementPolicyEditor({
             {Object.entries(fields)
               .filter(
                 ([name]) =>
-                  !(
-                    handoff && ["baseline_ref", "failure_step"].includes(name)
-                  ) &&
                   !(byFindings && name.startsWith("failure_")) &&
                   !(
                     requiresPairs &&
@@ -774,25 +728,22 @@ export function ImprovementPolicyEditor({
                 defaultValue={saved?.max_attempts ?? 1}
               />
             </label>
-            {!handoff && (
-              <label>
-                {target === "workflow" ? "允许修改的路径与选项" : "目标配置"}
-                （JSON）
-                <textarea
-                  name="target"
-                  key={target}
-                  rows={4}
-                  required
-                  defaultValue={JSON.stringify(
-                    saved?.[
-                      target === "workflow" ? "editable_fields" : target
-                    ] ?? {},
-                    null,
-                    2,
-                  )}
-                />
-              </label>
-            )}
+            <label>
+              {target === "workflow" ? "允许修改的路径与选项" : "目标配置"}
+              （JSON）
+              <textarea
+                name="target"
+                key={target}
+                rows={4}
+                required
+                defaultValue={JSON.stringify(
+                  saved?.[target === "workflow" ? "editable_fields" : target] ??
+                    {},
+                  null,
+                  2,
+                )}
+              />
+            </label>
             {target === "skill" && personal && (
               <p>
                 目标配置中填写评测步骤 evaluation_step、产物端口
