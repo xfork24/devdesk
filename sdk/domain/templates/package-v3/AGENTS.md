@@ -4,7 +4,7 @@
 
 下面的编写规则由 SDK 生成，与 `devdesk-domain rules` 的输出相同；SDK 升级后运行 `devdesk-domain template upgrade` 刷新。
 
-<!-- devdesk-rules sha256=82f1f5be2fc7 -->
+<!-- devdesk-rules sha256=d4029e4bd7e3 -->
 # 领域包编写规则
 
 本文是领域包编写规则的唯一来源，随 SDK 版本发布。`devdesk-domain rules` 输出它；仓库里的 `AGENTS.md` 和软件开发包的编写技能都由它生成或引用，不另写一份。和本文冲突时，以 SDK 的 `check` 结论为准。
@@ -69,7 +69,7 @@ runtime/worker.mjs              可选：没有服务契约的扩展钩子；所
   - `pdf_read`：`pages[]`（`page`、`text`、`partial`）、`page_count`、`next_page`（读完为 null）。`pdf_render`、`pdf_merge` 有 `page_count`。
   - `sheet_read`：`rows[行][列]` 含 `address` 和 `data`（`type`、`value`），未读完时 `next_row` 为下一行。`word_read`：`blocks`、`next_offset`。`sheet_write`、`word_write` 只需读 `output.file_id`。
   - `state_get`：`{ key, revision, data }`，没有记录时 `revision` 为 0、`data` 为 null。`state_put`：`{ key, revision }`，用了 `on_conflict: "receipt"` 且冲突时为 `{ key, conflict: true }`。
-  - `transaction`：`items` 与提交的各项一一对应、顺序相同，单笔操作取 `items[0]`。每项含 `key`、`units`、`receipt`、`result_digest`（可为 null）。这里的 `key` 是平台计算的标识，需要业务键时按顺序取提交时的值。每一项都足额生效后处理器才会收到回执。`target` 为 `local.inventory` 的原子操作没有 `items`，回执是 `changes`，按资源给出 `available` 和 `revision`。
+  - `transaction`：`items` 与提交的各项一一对应、顺序相同，单笔操作取 `items[0]`。每项含 `key`、`units`、`receipt`、`result_digest`（可为 null）。这里的 `key` 是平台计算的标识，需要业务键时按顺序取提交时的值。每一项都足额生效后处理器才会收到回执。契约的 `saga.on_refused` 为 `continue` 时，被拒的项带 `refused: true`，`units` 为 0，`receipt` 为 null，后续批次只提交其余各项；没有声明或全部被拒时整单停止。`target` 为 `local.inventory` 的原子操作没有 `items`，回执是 `changes`，按资源给出 `available` 和 `revision`。
   - 其他材料操作的字段见 SDK 的 `lib/material-receipts.mjs`。
 - 拒绝时抛出带 `code` 的 Error：`Object.assign(new Error(message), { code })`。
 
