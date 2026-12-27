@@ -1,6 +1,6 @@
 # RSI 产品化验收方案
 
-**2026-12-27 · 已授权，正式盲测尚未执行。** [产品化计划](PLAN.md) · [上轮隔离验收](../workflow-scheduling-wait/ACCEPTANCE-2026-12-27.md)
+**2026-12-27 · 已进入独立分支源码包验收，见[实施记录](EXECUTION.md)。** [产品化计划](PLAN.md) · [上轮隔离验收](../workflow-scheduling-wait/ACCEPTANCE-2026-12-27.md)
 
 ## 本轮适用范围
 
