@@ -56,7 +56,7 @@ pub(super) fn transaction_effect(
         binding::authorize(contract, &c.cfg["transaction_targets"], name).map_err(|e| e.code)?;
     let policy = saga::policy(&c.cfg, &rule, &cap, t.now)?;
     if let Some(policies) = r.get("transaction_policies") {
-        checked(policies[name] == policy, "binding_changed")?;
+        saga::unchanged(&policies[name], &policy)?;
     }
     let items = binding::plans(contract, &r["input"], effect).map_err(|e| e.code)?;
     let mut ledger = t.get("meta", "transactions")?;
@@ -231,10 +231,7 @@ pub(super) fn guard(
         .map_err(|_| "target_revoked")?;
         let rule =
             binding::declaration(&r["contract"], text(entry, "operation")?).map_err(|e| e.code)?;
-        checked(
-            entry["policy"] == saga::policy(&c.cfg, &rule, &cap, now)?,
-            "binding_changed",
-        )?;
+        saga::unchanged(&entry["policy"], &saga::policy(&c.cfg, &rule, &cap, now)?)?;
     }
     if closing && matches!(kind, "plan" | "permit" | "dispatch" | "approve") {
         // Both the original operation and its compensation must use the
@@ -261,10 +258,8 @@ pub(super) fn guard(
         let cap = binding::authorize(&r["contract"], &c.cfg["transaction_targets"], name)
             .map_err(|_| "target_revoked")?;
         let bound = binding::declaration(&r["contract"], name).map_err(|e| e.code)?;
-        checked(
-            cap.compensate && entry["policy"] == saga::policy(&c.cfg, &bound, &cap, now)?,
-            "binding_changed",
-        )?;
+        checked(cap.compensate, "binding_changed")?;
+        saga::unchanged(&entry["policy"], &saga::policy(&c.cfg, &bound, &cap, now)?)?;
         let parent = tx::planned(ledger, text(r, "id")?, original).map_err(|e| e.code)?;
         checked(
             parent["digest"] == entry["digest"]

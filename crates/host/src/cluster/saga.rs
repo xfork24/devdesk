@@ -4,10 +4,13 @@
 use super::*;
 use devdesk_core::{service_binding as binding, service_transactions as tx};
 mod driver;
+mod inbox;
 mod settle;
 mod wire;
-pub(super) use driver::{ingest, run};
+pub(super) use driver::run;
+pub(super) use inbox::ingest;
 pub(super) use settle::{accept_residual, replace_undo};
+pub(super) use wire::identity;
 
 pub(super) fn policy(
     cfg: &Value,
@@ -24,7 +27,29 @@ pub(super) fn policy(
             .is_some_and(|n| n <= proof["capabilities"]["retention_ms"].as_u64().unwrap_or(0)),
         "invalid_retention",
     )?;
-    Ok(hash(&(cap, &cfg["saga_targets"][&rule.target])))
+    let target = identity(&cfg["saga_targets"][&rule.target])?;
+    Ok(format!("{POLICY}{}", hash(&(cap, target))))
+}
+
+/// Marks a frozen policy that names the target's identity. Older ones named its whole route.
+const POLICY: &str = "target/v3:";
+
+/// A request keeps the policy it was accepted with. A renewed certificate changes nothing in it.
+pub(super) fn unchanged(frozen: &Value, current: &str) -> Outcome<()> {
+    checked(
+        !current.starts_with(POLICY) || frozen.as_str().is_some_and(|v| v.starts_with(POLICY)),
+        "unsupported_ledger_revision",
+    )?;
+    checked(frozen == current, "binding_changed")
+}
+
+/// Whether `route` still leads to the target this operation was planned for.
+fn same_target(meta: &Value, route: &Value) -> Outcome<()> {
+    checked(meta["identity"].is_string(), "unsupported_ledger_revision")?;
+    checked(
+        meta["identity"] == hash(&identity(route)?),
+        "binding_changed",
+    )
 }
 
 fn apply(
@@ -179,7 +204,7 @@ pub(super) fn bind(
         r,
         &key,
         json!({"name":name,"action":saga.action,"owner":saga.owner,"subject":subject,"target":rule.target,
-        "policy":policy,"failure":saga.failure,"resource":resource,"wait":wait,"reversible_until":reversible_until}),
+        "policy":policy,"identity":hash(&identity(route)?),"failure":saga.failure,"resource":resource,"wait":wait,"reversible_until":reversible_until}),
     )
 }
 

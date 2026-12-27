@@ -66,7 +66,7 @@
 | `queue_limit`、`concurrency`、`retry_limit` | 调度策略，默认 1000、64、8。[首次启动后固定](#首次启动后固定的配置) |
 | `web_root` | Web Core 构建目录的绝对路径。设置后可打开管理页 `/cluster.html` |
 | `webhook` | 整个部署的单一回调目标，字段为 `url` 和 `secret` |
-| `control_policy` | 首次启动时登记敏感配置的摘要，此后配置不一致的 Control 拒绝启动。更换摘要要走换代交接 |
+| `control_policy` | 首次启动时登记敏感配置的摘要，此后配置不一致的 Control 拒绝启动。目标路由只计入身份，续发证书不算变化。更换摘要要走换代交接 |
 | `paused` | 部署时就停止受理，之后不能改。日常暂停和恢复用[运维工具](operations.md#运维工具) |
 
 ### 首次启动后固定的配置

@@ -118,6 +118,7 @@ def fixture(pool, change=package):
     _sign(pool)
     routes = {}
     tokens = {}
+    pool.targets = {}
     for name in sorted({v[0] for v in OPS.values()}):
         directory = pool.root / name
         directory.mkdir()
@@ -129,6 +130,7 @@ def fixture(pool, change=package):
             ["node", TARGET, directory, name, str(p), endpoint], cwd=directory
         )
         pool.callback(stop, proc)
+        pool.targets[name] = proc
         path = directory / "binding.json"
         until(path.exists)
         routes[name] = json.loads(path.read_text())
@@ -433,7 +435,7 @@ def deployment(args, change=package):
 def pool_sql(pool, text):
     return subprocess.run(
         ["docker", "exec", "-i", pool.database]
-        + "psql -X -U postgres -Atq -v ON_ERROR_STOP=1".split(),
+        + ["psql", "-X", "-U", "postgres", "-Atq", "-v", "ON_ERROR_STOP=1"],
         input=text,
         text=True,
         check=True,

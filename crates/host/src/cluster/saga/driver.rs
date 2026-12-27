@@ -11,7 +11,13 @@ fn permission(row: &Value) -> tx::Permission {
         tx::Permission::Worker
     }
 }
-fn commit(c: &Cluster, t: &mut Tx, r: &mut Value, ledger: &Value, event: &str) -> Outcome<()> {
+pub(super) fn commit(
+    c: &Cluster,
+    t: &mut Tx,
+    r: &mut Value,
+    ledger: &Value,
+    event: &str,
+) -> Outcome<()> {
     t.put("meta", "transactions", ledger, None)?;
     let due = match r["status"].as_str() {
         Some("queued") => r["scheduled_for"].as_u64().or(Some(t.now)),
@@ -20,7 +26,7 @@ fn commit(c: &Cluster, t: &mut Tx, r: &mut Value, ledger: &Value, event: &str) -
     };
     c.save(t, r, event, due)
 }
-fn stop(r: &mut Value, ledger: &mut Value, reason: &str) -> Outcome<()> {
+pub(super) fn stop(r: &mut Value, ledger: &mut Value, reason: &str) -> Outcome<()> {
     transactions::cancel(ledger, r)?;
     r["tx_abort"] = json!(true);
     r["error"] = json!({"code":reason});
@@ -38,10 +44,7 @@ fn check(
     let rule = binding::declaration(&r["contract"], name).map_err(|e| e.code)?;
     let cap = binding::authorize(&r["contract"], &c.cfg["transaction_targets"], name)
         .map_err(|e| e.code)?;
-    checked(
-        m["policy"] == policy(&c.cfg, &rule, &cap, t.now)?,
-        "binding_changed",
-    )?;
+    unchanged(&m["policy"], &policy(&c.cfg, &rule, &cap, t.now)?)?;
     if grant {
         if m["reverse"].is_null() {
             checked(c.cfg["recovery_only"] != true, "recovery_only")?;
@@ -174,7 +177,9 @@ fn take(c: &Cluster, t: &mut Tx) -> Outcome<Option<Ticket>> {
                         json!({"kind":"close_unsent","key":key,"revision":row["revision"],"reason":"expired"})
                     }
                     "probe" => {
-                        check(c, t, &r, key, false)?;
+                        // Asking sends no money. It needs the same target, not a valid certificate.
+                        let m = &r["saga_ops"][key];
+                        same_target(m, &c.cfg["saga_targets"][text(m, "target")?])?;
                         json!({"kind":"probe","key":key,"revision":row["revision"]})
                     }
                     _ => return Err("invalid_next_action".into()),
@@ -246,10 +251,7 @@ impl Dispatch {
             "stale_lease",
         )?;
         let rule = check(c, t, &r, key, true)?;
-        let cert = wire::verify(
-            &c.cfg["saga_targets"][&rule.target],
-            &c.cfg["saga_targets"][&rule.target],
-        )?;
+        let cert = wire::certificate(&c.cfg["saga_targets"][&rule.target])?;
         let expires = cert["valid_until"].as_u64().ok_or("unproven_target")?.min(
             c.cfg["adapter_identity"]["expires_at"]
                 .as_u64()
@@ -388,142 +390,4 @@ fn barrier(c: &Cluster, phase: &str) {
             std::thread::sleep(Duration::from_millis(20));
         }
     }
-}
-
-fn project(ledger: &mut Value, r: &mut Value, key: &str, now: u64) -> Outcome<()> {
-    let meta = &r["saga_ops"][key];
-    let action = text(meta, "action")?;
-    if !matches!(action, "confirm" | "renew") || r["status"] == "cancelling" || terminal(r) {
-        return Ok(());
-    }
-    let hold = &meta["resource"];
-    let resource = text(hold, "key")?.to_owned();
-    let mut command = json!({"kind":action,"key":resource,"revision":hold["revision"]});
-    if action == "renew" {
-        command["until"] = hold["until"].clone();
-    }
-    let mut receipt = apply(
-        ledger,
-        text(r, "id")?,
-        now,
-        tx::Permission::Worker,
-        "project",
-        &hash(&("hold", key)),
-        command,
-    )?;
-    receipt["key"] = json!(resource);
-    r["saga_holds"][&resource] = receipt;
-    Ok(())
-}
-
-pub(in crate::cluster) fn ingest(
-    c: &Cluster,
-    t: &mut Tx,
-    id: &str,
-    signed: &Value,
-    operator: Option<&str>,
-) -> Outcome<Value> {
-    let mut r = t.get("request", id)?;
-    checked(active(&r), "not_saga")?;
-    let bytes = base64::Engine::decode(
-        &base64::engine::general_purpose::STANDARD,
-        signed["proof"].as_str().unwrap_or(""),
-    )
-    .map_err(|_| "invalid_envelope")?;
-    checked(bytes.len() <= 131072, "invalid_envelope")?;
-    let hint: Value = serde_json::from_slice(&bytes).map_err(|_| "invalid_envelope")?;
-    let key = text(&hint, "key")?;
-    let meta = &r["saga_ops"][key];
-    let target = text(meta, "target")?;
-    let proof = wire::verify(&c.cfg["saga_targets"][target], signed)?;
-    checked(
-        proof["request"] == id && proof["target"] == target,
-        "wrong_target",
-    )?;
-    let name = text(meta, "name")?;
-    let cap = binding::authorize(&r["contract"], &c.cfg["transaction_targets"], name)
-        .map_err(|e| e.code)?;
-    checked(
-        meta["policy"] == hash(&(&cap, &c.cfg["saga_targets"][target])),
-        "binding_changed",
-    )?;
-    let mut evidence = proof["evidence"].clone();
-    if let Some(digest) = evidence.get("result_digest") {
-        if let Some(body) = proof["body"].as_str() {
-            checked(
-                devdesk_domain::MaterialRef::digest(body.as_bytes()) == *digest,
-                "body_mismatch",
-            )?;
-        } else if let Some(fields) = evidence.as_object_mut() {
-            fields.remove("result_digest");
-        }
-    }
-    let cmd = json!({"kind":"receive","target":target,"key":key,"message_id":text(&proof,"message_id")?,"evidence":evidence});
-    let mut ledger = t.get("meta", "transactions")?;
-    let before = tx::planned(&ledger, id, key).map_err(|e| e.code)?;
-    let auth = tx::Authority {
-        request_id: id,
-        principal: "saga.observer",
-        permission: tx::Permission::Observer,
-        lease: "",
-        now_ms: t.now,
-    };
-    let mut result = tx::apply_late(&mut ledger, &auth, &hash(&cmd), &cmd).map_err(|e| e.code)?;
-    if result["replay"] == true {
-        return Ok(result);
-    }
-    let envelope = hash(signed);
-    if let Some(space) = c.cfg["arbitration"]["space"].as_str()
-        && proof["evidence"]["verdict"] == "applied"
-    {
-        let receipt = text(&proof["evidence"], "receipt")?;
-        if let Err(e) = t.occupy(
-            &hash(&("posting/v1", space, target, receipt)),
-            &hash(&(id, key)),
-        ) {
-            if e != "business_key_reserved" {
-                return Err(e);
-            }
-            // Never carry over the amounts calculated from the disputed proof.
-            ledger = t.get("meta", "transactions")?;
-            tx::saga::shared_dispute(&mut ledger, &auth, key, envelope.clone())
-                .map_err(|e| e.code)?;
-            result = json!({"stage":"conflict","proof":envelope});
-        }
-    }
-    let updated = tx::planned(&ledger, id, key).map_err(|e| e.code)?;
-    t.put(
-        "saga_inbox",
-        &envelope,
-        &json!({"request":id,"key":key,"received_at":t.now,"proof":signed,"operator":operator}),
-        None,
-    )?;
-    t.put("meta", "transactions", &ledger, None)?;
-    // A duplicate success with another message ID must not invalidate the
-    // already resumed execution or write a new terminal lifecycle event.
-    if before["stage"] == "applied"
-        && updated["stage"] == "applied"
-        && before["result_ready"] == updated["result_ready"]
-    {
-        return Ok(result);
-    }
-    if updated["stage"] == "conflict" {
-        r["tx_discrepancy"] = json!(true)
-    }
-    r["saga_ops"][key]["last_evidence"] = json!(envelope);
-    if terminal(&r) {
-        t.put("request", id, &r, None)?;
-        return Ok(result);
-    }
-    if updated["stage"] == "applied"
-        && before["stage"] != "applied"
-        && let Err(code) = project(&mut ledger, &mut r, key, t.now)
-    {
-        stop(&mut r, &mut ledger, &code)?;
-    }
-    // Supplying evidence gives an observer no authority to clear an
-    // administrative stop. A review or a new approval owns that transition.
-    super::super::binding::next(&mut r, &ledger, t.now)?;
-    commit(c, t, &mut r, &ledger, "saga.observed")?;
-    Ok(result)
 }

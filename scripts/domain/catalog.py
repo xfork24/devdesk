@@ -21,6 +21,26 @@ def private(path):
         return json.load(stream)
 
 
+def target_identities(routes):
+    """Whom each target settles for, and the first key of its lineage. See saga/wire.rs."""
+    if not isinstance(routes, dict):
+        return None
+    fields = (
+        "target",
+        "scope",
+        "merchant",
+        "account",
+        "recipient",
+        "binding",
+        "generation",
+    )
+    return {
+        name: [route.get(field) for field in fields]
+        + [(route.get("lineage") or [route])[0]["public_key"]]
+        for name, route in routes.items()
+    }
+
+
 def policy_digest(config):
     fields = (
         "tokens",
@@ -48,6 +68,7 @@ def policy_digest(config):
         fields += extra
     if not isinstance(config.get("control_policy"), dict):
         raise TypeError("control policy required")
+    config = dict(config, saga_targets=target_identities(config.get("saga_targets")))
     raw = json.dumps(
         [config.get(field) for field in fields],
         separators=(",", ":"),

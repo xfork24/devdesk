@@ -1,0 +1,173 @@
+//! A signed receipt is stored first and judged second. The target's signature decides what
+//! happened; a renewed certificate, an expired reservation or a missing body does not.
+//! A receipt this node cannot judge stays in the inbox with the reason, for a person to see.
+use super::*;
+
+/// A receipt whose signer and target are proven.
+struct Receipt {
+    proof: Value,
+    key: String,
+    target: String,
+    envelope: String,
+}
+
+fn open(c: &Cluster, r: &Value, signed: &Value) -> Outcome<Receipt> {
+    let bytes = base64::Engine::decode(
+        &base64::engine::general_purpose::STANDARD,
+        signed["proof"].as_str().unwrap_or(""),
+    )
+    .map_err(|_| "invalid_envelope")?;
+    checked(bytes.len() <= 131072, "invalid_envelope")?;
+    let hint: Value = serde_json::from_slice(&bytes).map_err(|_| "invalid_envelope")?;
+    let key = text(&hint, "key")?;
+    let meta = &r["saga_ops"][key];
+    let target = text(meta, "target")?;
+    let route = &c.cfg["saga_targets"][target];
+    same_target(meta, route)?;
+    let proof = wire::receipt(route, signed)?;
+    checked(
+        proof["request"] == r["id"] && proof["target"] == target,
+        "wrong_target",
+    )?;
+    Ok(Receipt {
+        key: key.to_owned(),
+        target: target.to_owned(),
+        envelope: hash(signed),
+        proof,
+    })
+}
+
+pub(in crate::cluster) fn ingest(
+    c: &Cluster,
+    t: &mut Tx,
+    id: &str,
+    signed: &Value,
+    operator: Option<&str>,
+) -> Outcome<Value> {
+    let r = t.get("request", id)?;
+    checked(active(&r), "not_saga")?;
+    let receipt = open(c, &r, signed)?;
+    let mut row = json!({"request":id,"key":receipt.key,"received_at":t.now,"proof":signed,"operator":operator});
+    t.put("saga_inbox", &receipt.envelope, &row, None)?;
+    match t.attempt(|t| judge(c, t, r, &receipt))? {
+        Err(code) if !matches!(code.as_str(), "runtime_storage" | "authority_closed") => {
+            row["error"] = json!(code);
+            t.put("saga_inbox", &receipt.envelope, &row, None)?;
+            Ok(json!({"stored":true,"proof":receipt.envelope,"error":code}))
+        }
+        judged => judged,
+    }
+}
+
+/// The facts of the receipt. Without its body the entry is still known, only its content waits.
+fn evidence(proof: &Value) -> Outcome<Value> {
+    let mut evidence = proof["evidence"].clone();
+    if let Some(digest) = evidence.get("result_digest") {
+        if let Some(body) = proof["body"].as_str() {
+            checked(
+                devdesk_domain::MaterialRef::digest(body.as_bytes()) == *digest,
+                "body_mismatch",
+            )?;
+        } else if let Some(fields) = evidence.as_object_mut() {
+            fields.remove("result_digest");
+        }
+    }
+    Ok(evidence)
+}
+
+/// One entry of the target belongs to one operation, whichever deployment planned it.
+fn claimed(c: &Cluster, t: &mut Tx, id: &str, receipt: &Receipt) -> Outcome<bool> {
+    let Some(space) = c.cfg["arbitration"]["space"].as_str() else {
+        return Ok(true);
+    };
+    if receipt.proof["evidence"]["verdict"] != "applied" {
+        return Ok(true);
+    }
+    let number = text(&receipt.proof["evidence"], "receipt")?;
+    let posting = hash(&("posting/v1", space, &receipt.target, number));
+    match t.occupy(&posting, &hash(&(id, &receipt.key))) {
+        Err(e) if e == "business_key_reserved" => Ok(false),
+        other => other.map(|()| true),
+    }
+}
+
+fn judge(c: &Cluster, t: &mut Tx, mut r: Value, receipt: &Receipt) -> Outcome<Value> {
+    let id = text(&r, "id")?.to_owned();
+    let (key, envelope) = (receipt.key.as_str(), &receipt.envelope);
+    let cmd = json!({"kind":"receive","target":receipt.target,"key":key,
+        "message_id":text(&receipt.proof,"message_id")?,"evidence":evidence(&receipt.proof)?});
+    let mut ledger = t.get("meta", "transactions")?;
+    let before = tx::planned(&ledger, &id, key).map_err(|e| e.code)?;
+    let auth = tx::Authority {
+        request_id: &id,
+        principal: "saga.observer",
+        permission: tx::Permission::Observer,
+        lease: "",
+        now_ms: t.now,
+    };
+    let mut result = tx::apply_late(&mut ledger, &auth, &hash(&cmd), &cmd).map_err(|e| e.code)?;
+    if result["replay"] == true {
+        return Ok(result);
+    }
+    if !claimed(c, t, &id, receipt)? {
+        // Never carry over the amounts calculated from the disputed proof.
+        ledger = t.get("meta", "transactions")?;
+        tx::saga::shared_dispute(&mut ledger, &auth, key, envelope.clone()).map_err(|e| e.code)?;
+        result = json!({"stage":"conflict","proof":envelope});
+    }
+    let updated = tx::planned(&ledger, &id, key).map_err(|e| e.code)?;
+    t.put("meta", "transactions", &ledger, None)?;
+    // A duplicate success with another message ID must not invalidate the
+    // already resumed execution or write a new terminal lifecycle event.
+    if before["stage"] == "applied"
+        && updated["stage"] == "applied"
+        && before["result_ready"] == updated["result_ready"]
+    {
+        return Ok(result);
+    }
+    if updated["stage"] == "conflict" {
+        r["tx_discrepancy"] = json!(true)
+    }
+    r["saga_ops"][key]["last_evidence"] = json!(envelope);
+    if terminal(&r) {
+        t.put("request", &id, &r, None)?;
+        return Ok(result);
+    }
+    if updated["stage"] == "applied"
+        && before["stage"] != "applied"
+        && let Err(code) = project(&mut ledger, &mut r, key, t.now)
+    {
+        driver::stop(&mut r, &mut ledger, &code)?;
+    }
+    // Supplying evidence gives an observer no authority to clear an
+    // administrative stop. A review or a new approval owns that transition.
+    super::super::binding::next(&mut r, &ledger, t.now)?;
+    driver::commit(c, t, &mut r, &ledger, "saga.observed")?;
+    Ok(result)
+}
+
+fn project(ledger: &mut Value, r: &mut Value, key: &str, now: u64) -> Outcome<()> {
+    let meta = &r["saga_ops"][key];
+    let action = text(meta, "action")?;
+    if !matches!(action, "confirm" | "renew") || r["status"] == "cancelling" || terminal(r) {
+        return Ok(());
+    }
+    let hold = &meta["resource"];
+    let resource = text(hold, "key")?.to_owned();
+    let mut command = json!({"kind":action,"key":resource,"revision":hold["revision"]});
+    if action == "renew" {
+        command["until"] = hold["until"].clone();
+    }
+    let mut receipt = apply(
+        ledger,
+        text(r, "id")?,
+        now,
+        tx::Permission::Worker,
+        "project",
+        &hash(&("hold", key)),
+        command,
+    )?;
+    receipt["key"] = json!(resource);
+    r["saga_holds"][&resource] = receipt;
+    Ok(())
+}

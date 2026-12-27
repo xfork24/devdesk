@@ -30,6 +30,7 @@ LETTERS = {
 SCRIPTS = {
     'saga': ('commit', ['runtime_saga.py', '--quick'], False),
     'saga-settlement': ('commit', ['runtime_saga_settlement.py'], False),
+    'saga-targets': ('commit', ['runtime_saga_targets.py'], False),
     'execution': ('commit', ['runtime_execution.py'], False),
     'failures': ('commit', ['runtime_failures.py'], False),
     'continuity': ('commit', ['runtime_continuity.py'], False),

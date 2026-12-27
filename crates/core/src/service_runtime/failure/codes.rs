@@ -300,6 +300,7 @@ pub(super) const TABLE: &[(Class, &[&str])] = &[
             "unsupported_cluster_effect",
             "unsupported_effect",
             "unsupported_gate",
+            "unsupported_ledger_revision",
             "unsupported_material",
             "unsupported_ocr_provider",
             "unsupported_operation",

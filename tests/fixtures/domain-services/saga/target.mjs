@@ -331,7 +331,11 @@ async function answer(req, res) {
       request: q.request,
       evidence,
       message_id: randomUUID(),
-      body: fault.withhold_body ? undefined : result?.result,
+      body: fault.withhold_body
+        ? undefined
+        : fault.garble
+          ? "garbled"
+          : result?.result,
     });
     save(q.key + ".json", reply);
     if (fault.missing) delete reply.proof;

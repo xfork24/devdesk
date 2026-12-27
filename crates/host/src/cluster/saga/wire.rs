@@ -8,19 +8,23 @@ use std::{
     process::{Command, Stdio},
 };
 
-pub(super) fn verify(route: &Value, envelope: &Value) -> Outcome<Value> {
+fn signer(encoded: &Value) -> Outcome<[u8; 32]> {
+    decode_public_key(encoded.as_str().unwrap_or("")).map_err(|_| "invalid_signer".into())
+}
+
+/// The statement of `envelope`, if one of `keys` signed it for the target of `route`.
+fn verify(route: &Value, keys: &[[u8; 32]], envelope: &Value) -> Outcome<Value> {
     let raw = |name: &str| {
         STANDARD
             .decode(envelope[name].as_str().unwrap_or(""))
             .map_err(|_| "invalid_envelope")
     };
-    let key = decode_public_key(text(route, "public_key")?).map_err(|_| "invalid_signer")?;
     let sig: [u8; 64] = raw("signature")?
         .try_into()
         .map_err(|_| "invalid_signature")?;
     let bytes = raw("proof")?;
     checked(
-        bytes.len() <= 131072 && ed25519_verify(&key, &bytes, &sig),
+        bytes.len() <= 131072 && keys.iter().any(|key| ed25519_verify(key, &bytes, &sig)),
         "invalid_signature",
     )?;
     let value: Value = serde_json::from_slice(&bytes).map_err(|_| "invalid_envelope")?;
@@ -30,15 +34,86 @@ pub(super) fn verify(route: &Value, envelope: &Value) -> Outcome<Value> {
     )?;
     Ok(value)
 }
-pub(super) fn validate(
-    cfg: &Value,
-    rule: &binding::TransactionDeclaration,
-    now: u64,
-) -> Outcome<Value> {
-    let route = &cfg["saga_targets"][&rule.target];
-    let cert = verify(route, route)?;
-    let caps = &cert["capabilities"];
-    let url = url::Url::parse(text(route, "url")?).map_err(|_| "invalid_target")?;
+
+/// Every signing key the target has had. Each one is named by a statement of the key before
+/// it, so the first key is what identifies the target. `revoked` marks a key whose receipts
+/// are no longer believed.
+fn lineage(route: &Value) -> Outcome<Vec<([u8; 32], bool)>> {
+    let mut keys = Vec::new();
+    let mut expected: Option<Value> = None;
+    for link in route["lineage"].as_array().into_iter().flatten() {
+        checked(
+            expected
+                .as_ref()
+                .is_none_or(|key| *key == link["public_key"]),
+            "invalid_lineage",
+        )?;
+        let key = signer(&link["public_key"])?;
+        let handover = verify(route, &[key], link).map_err(|_| "invalid_lineage")?;
+        expected = Some(handover["next"].clone());
+        keys.push((key, link["revoked"] != true));
+    }
+    checked(
+        expected.is_none_or(|key| key == route["public_key"]),
+        "invalid_lineage",
+    )?;
+    keys.push((signer(&route["public_key"])?, true));
+    Ok(keys)
+}
+
+/// What stays the same for the life of a target: whom it settles for, and the first key of its
+/// lineage. Its address, abilities and the validity of its certificate may change.
+pub(in crate::cluster) fn identity(route: &Value) -> Outcome<Value> {
+    let root = lineage(route)?[0].0;
+    let mut fields = [
+        "target",
+        "scope",
+        "merchant",
+        "account",
+        "recipient",
+        "binding",
+        "generation",
+    ]
+    .map(|name| route[name].clone())
+    .to_vec();
+    fields.push(json!(STANDARD.encode(root)));
+    Ok(json!(fields))
+}
+
+pub(super) fn receipt(route: &Value, envelope: &Value) -> Outcome<Value> {
+    let trusted: Vec<_> = lineage(route)?
+        .into_iter()
+        .filter_map(|(key, trusted)| trusted.then_some(key))
+        .collect();
+    verify(route, &trusted, envelope)
+}
+
+/// The statement of the target about itself, signed by its current key.
+pub(super) fn certificate(route: &Value) -> Outcome<Value> {
+    let cert = verify(route, &[signer(&route["public_key"])?], route)?;
+    checked(
+        [
+            "binding",
+            "url",
+            "merchant",
+            "scope",
+            "recipient",
+            "account",
+        ]
+        .iter()
+        .all(|k| text(route, k).is_ok() && route[*k] == cert[*k])
+            && cert["generation"] == route["generation"]
+            && cert["generation"].as_u64().unwrap_or(0) > 0,
+        "unproven_target",
+    )?;
+    Ok(cert)
+}
+
+/// The certified address. Only a test on this machine may use plain HTTP.
+fn endpoint(cfg: &Value, route: &Value) -> Outcome<String> {
+    let cert = certificate(route)?;
+    let address = text(&cert, "url")?;
+    let url = url::Url::parse(address).map_err(|_| "invalid_target")?;
     let test = cfg["saga_fixture"] == true
         && url.scheme() == "http"
         && url.host_str() == Some("127.0.0.1");
@@ -50,21 +125,20 @@ pub(super) fn validate(
             && url.fragment().is_none(),
         "invalid_target",
     )?;
+    Ok(address.to_owned())
+}
+
+pub(super) fn validate(
+    cfg: &Value,
+    rule: &binding::TransactionDeclaration,
+    now: u64,
+) -> Outcome<Value> {
+    let route = &cfg["saga_targets"][&rule.target];
+    endpoint(cfg, route)?;
+    let cert = certificate(route)?;
+    let caps = &cert["capabilities"];
     checked(
-        cert["target"] == rule.target
-            && [
-                "binding",
-                "url",
-                "merchant",
-                "scope",
-                "recipient",
-                "account",
-            ]
-            .iter()
-            .all(|k| text(route, k).is_ok() && route[*k] == cert[*k])
-            && cert["generation"] == route["generation"]
-            && cert["generation"].as_u64().unwrap_or(0) > 0
-            && cert["valid_until"].as_u64().is_some_and(|d| d > now),
+        cert["target"] == rule.target && cert["valid_until"].as_u64().is_some_and(|d| d > now),
         "unproven_target",
     )?;
     let saga = rule.saga.as_ref().ok_or("missing_saga")?;
@@ -87,6 +161,7 @@ pub(super) fn validate(
 pub(super) fn exchange(c: &Cluster, request: &Value) -> Outcome<Value> {
     let name = text(request, "target")?;
     let route = &c.cfg["saga_targets"][name];
+    let address = endpoint(&c.cfg, route)?;
     let token = c.cfg["adapter_keys"][name]
         .as_str()
         .filter(|t| t.len() >= 32 && t.len() <= 512 && t.bytes().all(|b| b.is_ascii_graphic()))
@@ -117,7 +192,7 @@ pub(super) fn exchange(c: &Cluster, request: &Value) -> Outcome<Value> {
             "--data-binary",
             "@-",
             "--url",
-            text(route, "url")?,
+            &address,
         ])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -132,4 +207,70 @@ pub(super) fn exchange(c: &Cluster, request: &Value) -> Outcome<Value> {
     let reply = child.wait_with_output().map_err(|_| "target_io")?;
     checked(sent.is_ok() && reply.status.success(), "target_io")?;
     serde_json::from_slice(&reply.stdout).map_err(|_| "invalid_envelope".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ed25519_dalek::{Signer, SigningKey};
+
+    fn key(seed: u8) -> (SigningKey, String) {
+        let key = SigningKey::from_bytes(&[seed; 32]);
+        let public = STANDARD.encode(key.verifying_key().to_bytes());
+        (key, public)
+    }
+    fn signed(key: &SigningKey, statement: &Value) -> Value {
+        let bytes = statement.to_string();
+        json!({"proof":STANDARD.encode(&bytes),"signature":STANDARD.encode(key.sign(bytes.as_bytes()).to_bytes())})
+    }
+    fn route(public: &str) -> Value {
+        json!({"target":"bank","scope":"orders","merchant":"acme","account":"main","recipient":"till",
+            "binding":"device","generation":1,"public_key":public})
+    }
+    fn handover(from: u8, to: u8) -> Value {
+        let (old, public) = key(from);
+        let mut link = signed(&old, &json!({"version":2,"target":"bank","next":key(to).1}));
+        link["public_key"] = json!(public);
+        link
+    }
+
+    #[test]
+    fn a_renewed_target_is_the_same_target_only_through_its_own_keys() {
+        let first = route(&key(1).1);
+        let mut renewed = route(&key(3).1);
+        renewed["url"] = json!("https://bank.example/v3");
+        renewed["lineage"] = json!([handover(1, 2), handover(2, 3)]);
+        assert_eq!(identity(&renewed).unwrap(), identity(&first).unwrap());
+        // Another key without a handover, or another account, is another target.
+        assert_ne!(
+            identity(&route(&key(3).1)).unwrap(),
+            identity(&first).unwrap()
+        );
+        let mut moved = renewed.clone();
+        moved["account"] = json!("other");
+        assert_ne!(identity(&moved).unwrap(), identity(&first).unwrap());
+        // A gap, or a handover signed by somebody else, proves nothing.
+        for broken in [
+            json!([handover(1, 2)]),
+            json!([handover(1, 2), handover(4, 3)]),
+        ] {
+            let mut forged = renewed.clone();
+            forged["lineage"] = broken;
+            assert_eq!(identity(&forged).unwrap_err(), "invalid_lineage");
+        }
+        let mut forged = renewed.clone();
+        forged["lineage"][0]["signature"] = handover(9, 2)["signature"].clone();
+        assert_eq!(identity(&forged).unwrap_err(), "invalid_lineage");
+    }
+
+    #[test]
+    fn a_receipt_of_an_earlier_key_counts_unless_that_key_was_withdrawn() {
+        let late = signed(&key(1).0, &json!({"version":2,"target":"bank","key":"one"}));
+        let mut renewed = route(&key(2).1);
+        assert_eq!(receipt(&renewed, &late).unwrap_err(), "invalid_signature");
+        renewed["lineage"] = json!([handover(1, 2)]);
+        assert_eq!(receipt(&renewed, &late).unwrap()["key"], "one");
+        renewed["lineage"][0]["revoked"] = json!(true);
+        assert_eq!(receipt(&renewed, &late).unwrap_err(), "invalid_signature");
+    }
 }

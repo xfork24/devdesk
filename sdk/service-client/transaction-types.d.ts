@@ -230,6 +230,10 @@ export type TransactionResponse = {
   stage: "conflict";
   proof: TxDigest;
 } | {
+  stored: true;
+  proof: TxDigest;
+  error: TxIdentifier;
+} | {
   audit: TransactionAudit;
 } | {
   delegations: Array<Record<string, unknown>>;

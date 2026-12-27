@@ -67,7 +67,7 @@ pub(super) fn initialize(t: &mut Tx, cfg: &Value, control: bool) -> Outcome<()> 
             cfg["tokens"],
             &cfg["webhook"],
             &cfg["transaction_targets"],
-            &cfg["saga_targets"],
+            target_identities(cfg)?,
             &cfg["agents"],
             &cfg["control_policy"],
             &cfg["trusted_keys"],
@@ -104,6 +104,18 @@ pub(super) fn initialize(t: &mut Tx, cfg: &Value, control: bool) -> Outcome<()> 
         )?;
     }
     Ok(())
+}
+
+/// The pin holds who the targets are, so that a renewed certificate is no new policy.
+fn target_identities(cfg: &Value) -> Outcome<Value> {
+    let Some(routes) = cfg["saga_targets"].as_object() else {
+        return Ok(Value::Null);
+    };
+    let identities = routes
+        .iter()
+        .map(|(name, route)| Ok((name.clone(), saga::identity(route)?)))
+        .collect::<Outcome<serde_json::Map<_, _>>>()?;
+    Ok(Value::Object(identities))
 }
 
 fn groups(cfg: &Value) -> Outcome<BTreeMap<String, &Value>> {
