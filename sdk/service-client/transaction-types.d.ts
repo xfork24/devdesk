@@ -161,7 +161,14 @@ export type TransactionCommand = {
   kind: "plan";
   spec: TransactionSpec;
 } | {
-  kind: "approve" | "revoke";
+  kind: "approve";
+  key: TxIdentifier;
+  digest: TxDigest;
+  until: TxPositive;
+  /** The revision of the question that is answered, as service.approvals and audit give it. An answer to an earlier question is refused, also when the content is the same. */
+  revision?: TxUnsigned;
+} | {
+  kind: "revoke";
   key: TxIdentifier;
   digest: TxDigest;
   until: TxPositive;

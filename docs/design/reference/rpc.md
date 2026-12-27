@@ -406,7 +406,7 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 | 角色 | 命令 |
 |---|---|
 | requester | `cancel` |
-| approver | `approve`、`reject`、`revoke`、`audit`。审批人不能是请求所有者，有效期不能超过令牌的有效期 |
+| approver | `approve`、`reject`、`revoke`、`audit`。审批人不能是请求所有者，有效期不能超过令牌的有效期。`approve` 可带 `revision`，与该操作当前的审批修订不同时返回 `revision_conflict` |
 | admin | `define`、`atomic`、`alias`、`expire`、`extend_probes`、`correction`、`waive` |
 | worker | 请求未取消时可用。租约操作 `claim`、`renew`、`yield`、`finish`。命令 `plan`、`permit`、`dispatch`、`close_permit`、`consume`、`acknowledge`、`abort`，以及预留的 `reserve`、`renew`、`confirm`、`release` |
 | compensator | 请求为 `cancelling` 时可用。租约操作同上。命令为逆向操作的 `plan`、`permit`、`dispatch`、`close_permit`、`close_unsent`，以及 `consume`、`acknowledge`、`release`、`reverse_hold` |

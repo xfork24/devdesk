@@ -66,7 +66,7 @@ export function attempt(
   { item, action }: Asked,
   reason: string,
 ): Attempt {
-  const { request_id, key, digest } = item;
+  const { request_id, key, digest, revision } = item;
   if (item.kind === "tool")
     return {
       label: `批准 ${headline(item)}`,
@@ -81,7 +81,7 @@ export function attempt(
     };
   const command =
     action === "approve"
-      ? { kind: "approve", key, digest, until: item.valid_until }
+      ? { kind: "approve", key, digest, until: item.valid_until, revision }
       : { kind: "reject", key, digest, attempt: item.attempt, reason };
   const word = action === "approve" ? "批准" : "拒绝";
   return {

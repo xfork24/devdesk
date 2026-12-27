@@ -37,7 +37,7 @@ SCRIPTS = {
     'saga-isolation': ('commit', ['runtime_saga_isolation.py'], False),
     'saga-orders': ('commit', ['runtime_saga_orders.py'], False),
     # Its other cases drive the page, see MANUAL.
-    'desk': ('commit', ['runtime_desk.py', 'lists', 'split'], False),
+    'desk': ('commit', ['runtime_desk.py', 'lists', 'asked_again', 'split'], False),
     'execution': ('commit', ['runtime_execution.py'], False),
     'failures': ('commit', ['runtime_failures.py'], False),
     'continuity': ('commit', ['runtime_continuity.py'], False),
