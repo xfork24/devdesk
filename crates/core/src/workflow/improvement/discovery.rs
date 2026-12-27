@@ -146,6 +146,10 @@ impl Engine {
         seed: &str,
     ) -> Result<Option<ImprovementPolicy>> {
         policy.check_source_scope(self)?;
+        policy
+            .release()
+            .ok_or_else(|| err("configuration_required", "缺少源码发布授权"))?
+            .require_source_profile(self, project)?;
         let scope = Scope::project(project);
         let pool = cases(finding, crate::platform_handlers(), seed);
         if pool.len() < 5 {

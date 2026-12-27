@@ -16,16 +16,7 @@ pub(super) struct ReleaseGrant {
     port: u16,
     source_pointer: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    source_profile: Option<SourceProfile>,
-}
-
-#[derive(Clone, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-struct SourceProfile {
-    project_id: Id,
-    repository: String,
-    branch: String,
-    signature: String,
+    source_profile: Option<Value>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -48,16 +39,29 @@ impl ReleaseGrant {
         let scope = self.source_profile.as_ref().ok_or_else(|| {
             err(
                 "configuration_required",
-                "请从本机源码服务取得绑定项目和分支的授权",
+                "请从本机源码服务取得绑定当前项目和目标的授权",
             )
         })?;
+        let actual = engine.store.project_metadata()?;
         require(
-            scope.project_id == project
-                && !matches!(scope.branch.as_str(), "main" | "master")
-                && [&scope.project_id, &scope.repository, &scope.branch]
-                    .iter()
-                    .all(|s| !s.is_empty() && !s.contains(['\r', '\n'])),
-            "发布授权必须属于当前项目和独立分支",
+            actual.id == project && scope["project_id"] == project,
+            "源码授权项目不符",
+        )?;
+        let bindings: Vec<_> = crate::registered_engine_extensions()
+            .into_iter()
+            .filter_map(|ext| ext.source_release_binding(&actual, scope).transpose())
+            .collect::<Result<_>>()?;
+        let [[origin, target]] = bindings.as_slice() else {
+            return Err(err(
+                "configuration_required",
+                "当前连接没有唯一的源码发布目标",
+            ));
+        };
+        require(
+            [project, origin.as_str(), target.as_str()]
+                .iter()
+                .all(|s| !s.is_empty() && !s.contains(['\r', '\n'])),
+            "源码授权标识无效",
         )?;
         let message = format!(
             "devdesk-source-profile-v1\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
@@ -65,13 +69,15 @@ impl ReleaseGrant {
             self.dataset_digest,
             self.baseline.sha256,
             self.port,
-            scope.project_id,
-            scope.repository,
-            scope.branch
+            project,
+            origin,
+            target
         );
-        engine
-            .artifacts
-            .verify_signature(&self.executor_key, message.as_bytes(), &scope.signature)
+        engine.artifacts.verify_signature(
+            &self.executor_key,
+            message.as_bytes(),
+            &text(scope, "signature")?,
+        )
     }
 
     /// All evidence here belongs to the same, already verified request.
