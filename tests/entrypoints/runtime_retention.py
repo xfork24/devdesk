@@ -19,6 +19,7 @@ from runtime_idle import question
 from runtime_saga import pool_sql
 from runtime_scenes import main, scene
 from runtime_semantics import stateful
+from runtime_tools_kit import STOCK, Round, balances, deployment, provisioned
 
 AUDIT = runpy.run_path(str(ROOT / "scripts/domain/retention.py"))
 WINDOW = 3000
@@ -240,6 +241,40 @@ def agents(args):
             kinds = records(pool, rid)
             assert {"tool_command", "agent_command", "agent_delivery", "agent_cost"} <= set(kinds)
             assert one(pool, f"SELECT count(*) FROM runtime_record WHERE key LIKE '%-{rid}'") == 0
+        audited(pool)
+
+
+def written(args):
+    """The same with an agent that really wrote. What was taken back, or never written, is over."""
+    with deployment(args, retention=policy()) as pool:
+        provisioned(pool)
+        idle, back, kept = (Round(pool, name) for name in ("idle", "back", "kept"))
+        for work in (back, kept):
+            work.issue("stock.bolt", 1)
+            work.approve()
+            assert work.issue("stock.bolt", 1)["status"] == "committed"
+        idle.deliver()
+        kept.deliver()
+        about = {"request_id": back.id, "command_id": uuid.uuid4().hex}
+        pool.rpc("cancel", **about)
+        plan = pool.rpc("agent.review_rollback", "compensator", **about)
+        undo = {"digest": plan["digest"], **about}
+        done = pool.rpc("agent.rollback", "compensator", **undo)
+        gone(pool, idle.id, back.id)
+        assert {"agent_command", "agent_delivery"} <= set(records(pool, idle.id))
+        # The receipts went together with their request, and nothing can be taken back twice.
+        filed = records(pool, back.id)
+        assert {"request", "tool_command", "agent_command", "rollback"} <= set(filed), filed.keys()
+        assert filed["rollback"]["result"] == done
+        refused("stale", lambda: pool.rpc("agent.rollback", "compensator", **undo))
+        assert balances(pool) == {**STOCK, "stock.bolt": STOCK["stock.bolt"] - 1, "issued": 1}
+
+        def held():
+            found = pool.rpc("health", "admin")["retention"]["oldest_held"]
+            return {h["request_id"]: h["code"] for h in found} == {kept.id: "agent_open"}
+
+        until(held, 60)
+        assert reduced(pool, kept.id) is None
         audited(pool)
 
 
@@ -562,6 +597,7 @@ CASES = {
     "growth": growth,
     "delegated": delegated,
     "agents": agents,
+    "written": written,
     "rotated": rotated,
     "interrupted": interrupted,
     "files": files,
