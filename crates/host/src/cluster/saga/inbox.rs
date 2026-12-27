@@ -94,6 +94,12 @@ fn evidence(proof: &Value) -> Outcome<Value> {
     Ok(evidence)
 }
 
+/// What the ledger is told about a receipt.
+pub(super) fn received(target: &str, key: &str, proof: &Value) -> Outcome<Value> {
+    Ok(json!({"kind":"receive","target":target,"key":key,
+        "message_id":text(proof, "message_id")?,"evidence":evidence(proof)?}))
+}
+
 /// One entry of the target belongs to one operation, whichever deployment planned it.
 fn claimed(c: &Cluster, t: &mut Tx, id: &str, receipt: &Receipt) -> Outcome<bool> {
     let Some(space) = c.cfg["arbitration"]["space"].as_str() else {
@@ -126,8 +132,7 @@ pub(in crate::cluster) fn dispute(
 fn judge(c: &Cluster, t: &mut Tx, mut r: Value, receipt: &Receipt) -> Outcome<Value> {
     let id = text(&r, "id")?.to_owned();
     let (key, envelope) = (receipt.key.as_str(), &receipt.envelope);
-    let cmd = json!({"kind":"receive","target":receipt.target,"key":key,
-        "message_id":text(&receipt.proof,"message_id")?,"evidence":evidence(&receipt.proof)?});
+    let cmd = received(&receipt.target, key, &receipt.proof)?;
     let mut ledger = t.get("meta", "transactions")?;
     let before = tx::planned(&ledger, &id, key).map_err(|e| e.code)?;
     let auth = tx::Authority {
