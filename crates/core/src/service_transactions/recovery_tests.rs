@@ -324,3 +324,104 @@ fn a_target_that_may_have_forgotten_the_key_proves_nothing_with_a_negative_answe
     // The target may instead sign that nothing is missing from its books.
     assert_eq!(f.ok(Observer, no("complete", true))["stage"], "retryable");
 }
+
+/// The process that consumed the permit of `attempt` under `lease` says that nothing has left.
+fn never_sent(f: &mut Fixture, principal: &str, lease: &str, attempt: u64) -> Result<()> {
+    let auth = Authority {
+        permission: Worker,
+        now_ms: f.now,
+        principal,
+        request_id: f.owner,
+        lease,
+    };
+    saga::never_sent(&mut f.value, &auth, "one", attempt)
+}
+
+fn not_applied(attempt: u64) -> Value {
+    json!({"kind":"observe","key":"one","evidence":{"verdict":"not_applied",
+        "receipt":format!("closed-{attempt}"),"attempt":attempt,"closed":true}})
+}
+
+/// An operation with one attempt, whose permit has been consumed.
+fn consumed() -> Fixture {
+    let mut f = Fixture::new();
+    let mut only = spec("one", 10);
+    only["max_attempts"] = json!(1);
+    f.approved(Worker, only);
+    f.send(Worker, "one");
+    f
+}
+
+#[test]
+fn a_consumed_attempt_that_never_left_costs_nothing_once_the_target_has_proven_it() {
+    let mut f = consumed();
+    for (principal, lease, attempt) in [
+        ("Worker", "another-process", 1),
+        ("another-principal", f.lease, 1),
+        ("Worker", f.lease, 2),
+    ] {
+        let denied = never_sent(&mut f, principal, lease, attempt).unwrap_err();
+        assert_eq!(denied.code, "stale_lease");
+    }
+    let lease = f.lease;
+    never_sent(&mut f, "Worker", lease, 1).unwrap();
+    // The word of the sender settles nothing. Only the target does.
+    assert_eq!(view(&mut f, "one")["stage"], "sent");
+    let again = json!({"kind":"permit","key":"one"});
+    f.denied(Worker, again, "needs_reconciliation");
+    let closed = f.ok(Observer, not_applied(1));
+    assert_eq!(closed["stage"], "retryable");
+    // Said twice, counted once: the second attempt does leave and is the last one.
+    never_sent(&mut f, "Worker", lease, 1).unwrap();
+    f.now = closed["retry_after"].as_u64().unwrap();
+    f.send(Worker, "one");
+    assert_eq!(f.ok(Observer, not_applied(2))["stage"], "closed");
+}
+
+#[test]
+fn a_process_that_is_lost_or_speaks_after_the_end_leaves_its_attempt_counted() {
+    let mut f = consumed();
+    assert_eq!(f.ok(Observer, not_applied(1))["stage"], "closed");
+    let lease = f.lease;
+    never_sent(&mut f, "Worker", lease, 1).unwrap();
+    assert_eq!(view(&mut f, "one")["stage"], "closed");
+}
+
+#[test]
+fn the_word_of_the_sender_may_come_after_the_proof_of_the_target() {
+    let mut f = Fixture::new();
+    let mut two = spec("one", 10);
+    two["max_attempts"] = json!(2);
+    f.approved(Worker, two);
+    let lease = f.lease;
+    for attempt in 1..=4 {
+        f.send(Worker, "one");
+        let closed = f.ok(Observer, not_applied(attempt));
+        assert_eq!(closed["stage"], "retryable", "attempt {attempt}");
+        never_sent(&mut f, "Worker", lease, attempt).unwrap();
+        f.now = closed["retry_after"].as_u64().unwrap();
+    }
+}
+
+#[test]
+fn an_attempt_that_never_left_and_took_effect_is_a_contradiction() {
+    let lease = consumed().lease;
+    for said_first in [true, false] {
+        let mut f = consumed();
+        if said_first {
+            never_sent(&mut f, "Worker", lease, 1).unwrap();
+        }
+        f.ok(Observer, proof("one", 10));
+        if !said_first {
+            assert_eq!(view(&mut f, "one")["stage"], "applied");
+            never_sent(&mut f, "Worker", lease, 1).unwrap();
+        }
+        let state = view(&mut f, "one");
+        assert_eq!(
+            (&state["stage"], &state["manual"]),
+            (&json!("conflict"), &json!(true))
+        );
+        assert!(disputed(&f.value, f.owner).unwrap());
+        assert!(!f.settle("completed"));
+    }
+}
