@@ -123,7 +123,7 @@ DEVDESK_CLUSTER_CONFIG=/etc/devdesk/runtime.json ./devdesk-host --role runtime
 docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f
 ```
 
-一个 Runtime 进程缺省一次执行一个请求，`parallel_requests` 可以调高。每个请求有自己的线程、租约和处理器，一个请求失去执行权不影响其他请求，停机和节点故障时每个请求都会完成当前步骤或交还。处理步骤耗时较长时，调高并发或增加进程都能提高吞吐。轻量步骤的瓶颈在数据库写入，[本机测量](../plans/domain-service-runtime/HIGH_AVAILABILITY.md)中由 1 个进程增加到 4 个，吞吐反而略有下降。
+一个 Runtime 进程缺省一次执行一个请求，`parallel_requests` 可以调高。每个请求有自己的线程、租约和处理器，一个请求失去执行权不影响其他请求，停机和节点故障时每个请求都会完成当前步骤或交还。处理步骤耗时较长时，调高并发或增加进程都能提高吞吐。轻量步骤的瓶颈在数据库写入，提高得有限，见[本机测量](../plans/domain-service-runtime/HARDENING.md#m3扩容与数据保留)，独占机器上的曲线尚未测得。
 
 Control 只监听 `127.0.0.1`。`GET /live` 表示进程存活，`GET /health` 返回 200 表示能在当前世代写数据库。健康检查不覆盖对象存储和包。Runtime 节点的状态见 `service.health` 的 `runtimes`。
 
