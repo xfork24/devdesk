@@ -160,7 +160,9 @@ def reservation_races(pool):
     ends = []
     # When the rivals start, before the reservation runs out, and how much later the
     # cancellation is than the approval of the confirmation. All in seconds.
+    # The first round leaves a busy machine enough time to finish before the cancellation.
     for offset, lag in (
+        (-8, 7),
         (-1.5, 0.6),
         (-1, 0),
         (-0.5, 0.2),
