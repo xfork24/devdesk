@@ -14,7 +14,7 @@
 | `domain/` | `sync_evidence.py` | 生产集群：按游标增量同步获准的改进证据 |
 | `domain/` | `recovery_inventory.py`、`handover.py` | 数据库换主：核对对象与包，执行五阶段交接 |
 | `domain/` | `agent_bridge.py` | 生产 Agent 岗位的执行端示例 |
-| `domain/deploy/` | `devdesk@.service`、`devdesk-evidence.service`、`haproxy.cfg` | systemd 与负载均衡模板。用法见[运行时手册](../docs/runtime/README.md) |
+| `domain/deploy/` | `install.sh`、`check-node.py`、systemd 单元、`image/Dockerfile`、`haproxy.cfg` | 在 Linux 上安装生产角色、检查本机缺项、构建容器镜像。用法见[部署](../docs/runtime/deployment.md#在-linux-上安装) |
 | `quality/` | `run.py` 等 | 变更影响、依赖、覆盖率和实现规模的度量脚本 |
 | `storage/` | `export-legacy.py` | [旧版数据只读导出](../docs/design/data-and-recovery.md#旧版只读导出) |
 | `check/` | `check.sh` | 默认回归：权限资产、Web、Rust、HTTP、运行环境准备、debug/release Chromium |
@@ -62,7 +62,7 @@ CI 的 Rust 测试经 `python3 scripts/check/cargo-test.py [cargo test 参数]` 
 
 ## 全量打包
 
-`./scripts/release/package.sh all` 依次构建 Host、Web Core、SDK 和本仓的软件开发、领域接入两个领域包。打桩日报须显式执行 `./scripts/release/package.sh pile-driving-report`。独立日报仓库的本地根目录直接配置在[清单](release/domains.json)的 `path` 字段中（支持绝对路径或相对本仓根目录的路径，也可通过 `DEVDESK_REPORT_SOURCE` 临时覆盖）。SDK 默认使用本次构建的 Host 导出能力目录，显式设置的 `DEVDESK_SDK_HOST` 优先。
+`./scripts/release/package.sh all` 依次构建 Host、Web Core、SDK 和本仓的软件开发、领域接入两个领域包。打桩日报须显式执行 `./scripts/release/package.sh pile-driving-report`。独立日报仓库的本地根目录直接配置在[清单](release/domains.json)的 `path` 字段中（支持绝对路径或相对本仓根目录的路径，也可通过 `DEVDESK_REPORT_SOURCE` 临时覆盖）。SDK 默认使用本次构建的 Host 导出能力目录，显式设置的 `DEVDESK_SDK_HOST` 优先。`DEVDESK_HOST_BINARY` 指向已经为本平台构建好的 Host 时，`host` 目标不再编译，直接打包该文件。
 
 制品、`.sha256` 及领域包的 `.zip.source.json` 来源回执默认写入 `dist/`。可用 `DEVDESK_RELEASE_OUT` 指定空目录，避免混入旧包。联合构建会核对完整清单，也可以单独执行 `python3 scripts/release/domains.py verify dist`。
 

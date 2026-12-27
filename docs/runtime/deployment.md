@@ -10,7 +10,7 @@
 |---|---|
 | PostgreSQL | 一个可写端点。已验证版本为 17。客户端使用 `NoTls`，跨机连接须走受保护的隧道或代理 |
 | 对象存储 | S3 兼容，区域固定为 `us-east-1`。HTTP 端点只允许 `127.0.0.1`，其余须用 HTTPS |
-| Docker | Runtime 执行 ESM 处理器时需要。处理器在固定摘要的 Node 镜像中运行，Host 不会自动拉取，要[提前准备](#启动) |
+| 容器运行时 | Runtime 执行 ESM 处理器时需要。Linux 部署使用专用账户的 rootless Podman，由[安装脚本](#在-linux-上安装)配置。处理器在固定摘要的 Node 镜像中运行，Host 不会自动拉取。只运行 WASM 包时不需要 |
 | 领域 SDK 与 Python | 使用材料处理时，用 `DEVDESK_SDK` 指向 `sdk/domain`，用 `DEVDESK_PYTHON` 指定装好依赖的解释器 |
 | curl | Adapter 出站与对象存储访问使用系统 `curl` |
 
@@ -56,6 +56,15 @@
 | `limits` | 按 `tenant`、`project`、`service` 设置 `queue`、`running`、`micros`、`bytes` 上限 |
 | `connections` | 每个存储作用域同时使用的业务事务连接数，默认 8，用到时才打开。续租、健康探测和独占作用域的写入另有连接。各进程的总数不要超过数据库的 `max_connections` |
 
+### Runtime 专用字段
+
+| 字段 | 说明 |
+|---|---|
+| `containers` | 本节点的容器运行时，字段为 `socket` 和 `directory`，都是绝对路径。`directory` 存放交给容器挂载的处理器文件，必须属于运行 Runtime 的账户，其他用户不能访问，属组不能写入。只能写在 Runtime 主配置中。不设置时使用本机的 `docker` 命令和系统临时目录，适合开发环境 |
+| `runtime_pool` | 见[多服务部署](#多服务部署) |
+
+启动时检查目录与账户。每个 Runtime 进程在目录下使用自己的子目录，启动时清除已退出进程留下的文件和容器。
+
 Runtime 主配置的 `parallel_requests` 是一个进程同时执行的请求数，默认 1，由 `runtime_pool` 中的全部服务共用。包声明了 `limits.concurrency` 的服务，在一个进程内不超过该数。
 
 包信任、发布、能力和事务相关字段分别见[发布与升级](releases.md)、[能力绑定](capabilities.md)和[业务事务](transactions.md)。
@@ -67,6 +76,7 @@ Runtime 主配置的 `parallel_requests` 是一个进程同时执行的请求数
 | `tokens` | 令牌到主体与角色的映射。可加 `expires_at`（毫秒时间戳） |
 | `bootstrap` | 设为 `true` 时建立运行时表并登记作用域，需要数据库所有者的连接。只在空库的首个 Control 上使用一次。已有的库要先[升级表结构](storage-and-recovery.md#升级表结构) |
 | `queue_limit`、`concurrency`、`retry_limit` | 调度策略，默认 1000、64、8。[首次启动后固定](#首次启动后固定的配置) |
+| `listen` | 监听的 IP 地址，默认 `127.0.0.1`。不接受主机名。无效或不属于本机时拒绝启动，见[对外提供服务](#对外提供服务) |
 | `web_root` | Web Core 构建目录的绝对路径。设置后可打开管理页 `/cluster.html` |
 | `webhook` | 整个部署的单一回调目标，字段为 `url` 和 `secret` |
 | `control_policy` | 首次启动时登记敏感配置的摘要，此后配置不一致的 Control 拒绝启动。目标路由只计入身份，续发证书不算变化。更换摘要要走换代交接 |
@@ -103,49 +113,162 @@ Runtime 和 Adapter 的配置也要写上前三行中用到的字段，取值与
 
 撤权使用 `service.access.revoke`，它把该主体的授权代次加一，旧令牌在所有副本上立即失效。新令牌的 `auth_epoch` 填返回的新代次。
 
-## 启动
+## 在 Linux 上安装
+
+发布包自带账户、目录、systemd 单元和检查命令。以下步骤在 Ubuntu 24.04（arm64，systemd 255，Podman 4.9.3）的全新虚拟机上逐条执行过，重启后服务自动恢复。x86_64、物理机和云主机没有验证过。全部以 root 执行。
+
+### 前提
+
+| 项目 | 要求 |
+|---|---|
+| 内核与 systemd | 内核 5.13 以上，cgroup v2，systemd 250 以上 |
+| 软件包 | `podman`（4.3 以上）、`uidmap`（或 `shadow-utils`）、`dbus-user-session`、`curl`（7.75 以上）、`python3` |
+| 数据库与对象存储 | 见[准备依赖](#准备依赖)。单元默认只能访问本机地址，见[单元与隔离](#单元与隔离) |
+| 网络 | 能访问 PostgreSQL 与对象存储。拉取处理器镜像时能访问镜像仓库 |
+
+不需要也不要安装系统级 Docker。机器上已有 Docker 时互不影响，服务账户不加入 `docker` 组，服务的 `/run` 中也没有它的套接字。
+
+### 步骤
+
+1. 安装依赖，解包并运行安装脚本。脚本创建五个账户、目录和单元，把 `/opt/devdesk` 指向本次发布，启动容器运行时，不启动任何角色。可以重复执行，不改动已有配置。
 
 ```sh
-DEVDESK_CLUSTER_CONFIG=/etc/devdesk/control.json ./devdesk-host --role control --port 4318
+apt-get update && apt-get install -y --no-install-recommends podman uidmap dbus-user-session curl python3
+tar -xzf devdesk-core-host-<版本>-<平台>.tar.gz -C /opt
+/opt/devdesk-core-host-<版本>-<平台>/scripts/domain/deploy/install.sh
 ```
 
+2. 为容器运行时拉取处理器镜像：
+
 ```sh
+podman --url unix:///run/devdesk-containers/engine.sock pull "$(cat /opt/devdesk/scripts/domain/deploy/worker-image)"
+```
+
+3. 放置领域包，权限为 `644`，例如 `/opt/devdesk-packages/service.zip`。
+
+4. 在数据库中建一个应用账户，例如 `CREATE ROLE devdesk_app LOGIN PASSWORD ...`，不需要其他权限。然后写配置，每个文件都属于 root，权限 `600`：
+
+| 文件 | 内容 |
+|---|---|
+| `/etc/devdesk/migrate.json` | 只有 `database`，使用数据库所有者 |
+| `/etc/devdesk/migrate.env` | `DEVDESK_MIGRATE_ARGS="--application <应用账户>"` |
+| `/etc/devdesk/control.json` | 上面的通用字段和 Control 字段，使用应用账户 |
+| `/etc/devdesk/runtime.json` | 通用字段，去掉 `tokens`、`webhook`、`web_root`，加上下面的 `containers` |
+| `/etc/devdesk/adapter.json` | 使用 Saga 时才需要，见[业务事务](transactions.md#运行适配器)。目标系统的凭据只写在这里 |
+
+```json
+{ "containers": { "socket": "/run/devdesk-containers/engine.sock", "directory": "/var/lib/devdesk-handlers" } }
+```
+
+`catalog`、`runtime_pool`、`delegate_files` 引用的其他配置，要放在对应账户自己的目录中，例如 `/var/lib/devdesk-control/`，属于该账户，权限 `600`。
+
+5. 建表并授权，再初始化作用域。初始化需要数据库所有者，只做一次：先在 `control.json` 中使用所有者的 `database`，加上 `"bootstrap": true`，启动后停止，再改回应用账户并去掉 `bootstrap`。
+
+```sh
+systemctl start devdesk-migrate
+systemctl start devdesk@control && systemctl stop devdesk@control
+```
+
+6. 检查本机还缺什么。命令只读取，一次列出全部缺项和处理方法，缺项时退出码为 1：
+
+```sh
+/opt/devdesk/scripts/domain/deploy/check-node.py
+```
+
+7. 启动并设为开机启动，没有 Saga 时去掉 Adapter：
+
+```sh
+systemctl enable --now devdesk@control devdesk@runtime devdesk@adapter
+```
+
+单元在角色能够工作后才报告启动完成。启动失败的原因用 `journalctl -u devdesk@runtime` 查看。
+
+## 启动与检查
+
+不用 systemd 时，每个角色都是同一个程序加不同的参数和配置文件：
+
+```sh
+DEVDESK_CLUSTER_CONFIG=/etc/devdesk/control.json ./devdesk-host --role control --port 9071
 DEVDESK_CLUSTER_CONFIG=/etc/devdesk/runtime.json ./devdesk-host --role runtime
 ```
 
-1. 首个 Control 用 `bootstrap: true` 初始化空库，健康后去掉该字段再启动其他副本。
-2. 在每个 Runtime 节点拉取处理器镜像，确认 Docker 可用后再启动 Runtime。它使用相同的作用域和世代，去掉 `tokens`、`webhook`、`web_root`。
-3. 使用 Saga 时再启动 `--role adapter`，配置见[业务事务](transactions.md#运行适配器)。
+`GET /live` 表示进程存活，`GET /health` 返回 200 表示能在当前世代写数据库。健康检查不覆盖对象存储和包。Runtime 节点的状态见 `service.health` 的 `runtimes`。
 
-处理器镜像的固定摘要写在 [`worker.rs`](../../crates/adapters/src/domain_packages/worker.rs) 的 `IMAGE_REFERENCE`，也可以从开发 Host 的 `GET /capabilities` 读取 `worker.image`：
-
-```sh
-docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f
-```
+Runtime 启动时实际运行一个处理器容器，并从容器内部读回内存、CPU、进程数上限和能力、网络、文件系统的限制。没有落实时本节点以 `sandbox_unconfined` 停止领取 ESM 请求，说明中列出每一项。rootless 运行时放在系统单元里、使用 cgroupfs 时会静默忽略资源上限，命令照常成功，所以以容器内读到的为准。
 
 一个 Runtime 进程缺省一次执行一个请求，`parallel_requests` 可以调高。每个请求有自己的线程、租约和处理器，一个请求失去执行权不影响其他请求，停机和节点故障时每个请求都会完成当前步骤或交还。处理步骤耗时较长时，调高并发或增加进程都能提高吞吐。轻量步骤的瓶颈在数据库写入，[本机测量](../plans/domain-service-runtime/HIGH_AVAILABILITY.md)中由 1 个进程增加到 4 个，吞吐反而略有下降。
-
-Control 只监听 `127.0.0.1`。`GET /live` 表示进程存活，`GET /health` 返回 200 表示能在当前世代写数据库。健康检查不覆盖对象存储和包。Runtime 节点的状态见 `service.health` 的 `runtimes`。
 
 用一次提交确认链路可用：
 
 ```sh
-curl -fsS http://127.0.0.1:4318/rpc \
+curl -fsS http://127.0.0.1:9071/rpc \
   -H "Authorization: Bearer $REQUESTER_TOKEN" -H 'Content-Type: application/json' \
   --data '{"jsonrpc":"2.0","id":1,"method":"service.submit","params":{"project_id":"<项目>","service":"<服务>","version":1,"request_key":"smoke-1","interaction_mode":"none","input":{}}}'
 ```
 
-`input` 须符合该服务的 `input_schema`。提交成功表示已受理。网络中断后用相同的 `request_key` 和输入重发，会取回原回执。接口清单见 [HTTP、RPC 与事件参考](../design/reference/rpc.md)，客户端见 [`sdk/service-client`](../../sdk/service-client/index.mjs)。
+`$REQUESTER_TOKEN` 是 `control.json` 中角色为 `requester` 的令牌。端口默认为 9071，由单元指定。`input` 须符合该服务的 `input_schema`。提交成功表示已受理。网络中断后用相同的 `request_key` 和输入重发，会取回原回执。接口清单见 [HTTP、RPC 与事件参考](../design/reference/rpc.md)，客户端见 [`sdk/service-client`](../../sdk/service-client/index.mjs)。
 
-## 网关与进程管理
+## 单元与隔离
 
-[`scripts/domain/deploy/`](../../scripts/domain/deploy/) 提供三份模板：
+[`scripts/domain/deploy/`](../../scripts/domain/deploy/) 中的文件由安装脚本复制到系统目录。改动写在 `systemctl edit` 的覆盖文件里，升级时不会丢失。
 
-- [`devdesk@.service`](../../scripts/domain/deploy/devdesk@.service)：按角色实例化的 systemd 单元，用 `LoadCredential` 注入配置，默认只放行本机网络。停止时只向 Host 发送 `SIGTERM`，由它结束自己的处理器。模板没有给服务账户 Docker 权限，并且启用了 `PrivateTmp`。Runtime 把处理器文件从临时目录挂进容器，所以要授予 Docker 访问权限，并用 `TMPDIR` 指向 Docker 守护进程能看到的目录。
-- [`devdesk-evidence.service`](../../scripts/domain/deploy/devdesk-evidence.service)：改进证据的增量同步。
-- [`haproxy.cfg`](../../scripts/domain/deploy/haproxy.cfg)：两台 Control 的负载均衡示例，关闭自动重试，以 `/health` 摘除故障节点。
+| 单元 | 账户 | 说明 |
+|---|---|---|
+| [`devdesk@control`、`devdesk@runtime`、`devdesk@adapter`](../../scripts/domain/deploy/devdesk@.service) | 与角色同名，如 `devdesk-control` | 每个角色一个账户。配置由 `LoadCredential` 注入，其他账户读不到 |
+| [`devdesk-migrate`](../../scripts/domain/deploy/devdesk-migrate.service) | `devdesk-migrate` | 离线[升级表结构](storage-and-recovery.md#升级表结构)。启动时先停止三个角色，完成后需要重新启动它们 |
+| [`devdesk-containers.socket`](../../scripts/domain/deploy/devdesk-containers.service) | `devdesk-containers` | rootless Podman，由该账户的用户管理器运行，开机自动启动。该账户不持有任何凭据 |
 
-TLS 终结、限流、跨机隧道和出口白名单由部署方提供。网关不要自动重试写请求。
+- **只有 Runtime 能使用容器运行时。** 它和 Podman 之间通过 `/run/devdesk-containers/engine.sock` 连接。处理器在容器内的用户映射为一个没有账户的从属编号。处理器的输出不写入日志。
+- **处理器文件**在 `/var/lib/devdesk-handlers`，由 Runtime 写入，Podman 只能按路径读取。不使用临时目录，因为单元的 `PrivateTmp` 使 Podman 看不到它。
+- **停止**只向 Host 发送 `SIGTERM`。单元时限 90 秒，要长于 `stop_drain_ms` 加 `stop_grace_ms`，Adapter 还要长于目标声明的应答时间。`check-node.py` 会核对前者。
+- **网络**默认只放行本机地址。数据库、对象存储、代理或目标系统在其他机器时，用覆盖文件放行：
+
+```ini
+# systemctl edit devdesk@adapter
+[Service]
+IPAddressAllow=203.0.113.0/24
+```
+
+容器运行时的管理命令在它的用户管理器中执行：
+
+```sh
+systemctl --user -M devdesk-containers@.host status devdesk-containers.service
+```
+
+升级时解包新版本，运行新目录中的 `install.sh`，再按需执行 `devdesk-migrate`，最后重启各角色。处理器镜像的摘要变化时先拉取新镜像。
+
+另有两份模板：[`devdesk-evidence.service`](../../scripts/domain/deploy/devdesk-evidence.service) 用于改进证据的增量同步，[`haproxy.cfg`](../../scripts/domain/deploy/haproxy.cfg) 是两台 Control 的负载均衡示例，关闭自动重试，以 `/health` 摘除故障节点。
+
+## 对外提供服务
+
+Control 不提供 TLS，也不限流。默认只监听本机，由同一台机器上的反向代理或隧道对外。用 `listen` 改为其他地址时，前面必须有：
+
+- 终结 TLS 的代理。令牌以明文经过代理与 Control 之间的网络，这一段必须是受信任的私有网络或隧道。
+- 限流和请求大小限制。
+- 防火墙规则，只允许代理访问该端口。单元默认只放行本机，要用 `IPAddressAllow` 加上代理的地址。
+
+跨机隧道和出口白名单由部署方提供。网关不要自动重试写请求。
+
+## 容器镜像
+
+[`image/Dockerfile`](../../scripts/domain/deploy/image/Dockerfile) 从解包的发布包构建一个镜像，包含 Host、`curl` 和 CA 证书，以用户 65532 运行，没有凭据：
+
+```sh
+docker build -f <发布目录>/scripts/domain/deploy/image/Dockerfile -t devdesk-host:<版本> <发布目录>
+docker run -d --read-only --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /tmp:mode=1777 --stop-timeout 90 \
+  -v <配置目录>:/run/devdesk:ro -v <领域包目录>:<领域包目录>:ro -p 127.0.0.1:9071:9071 \
+  devdesk-host:<版本> --role control --port 9071
+```
+
+配置目录中的 `cluster.json` 属于用户 65532，权限 `600`。容器内的 Control 要设置 `"listen": "0.0.0.0"`，对外范围由端口映射决定。
+
+| 角色 | 容器部署 |
+|---|---|
+| Control、Adapter | 支持 |
+| Runtime，只有 WASM 包 | 支持，处理器在进程内解释执行 |
+| Runtime，有 ESM 包 | **不支持**，使用上面的 systemd 部署。镜像中没有容器运行时，这样的节点报告 `node_unusable`，不领取 ESM 请求 |
+
+ESM 处理器需要容器运行时。把宿主机的套接字挂进容器，等于让该容器控制宿主机上的所有处理器，还要求两侧的处理器目录路径一致。在容器里再运行容器则需要放宽能力和命名空间限制。两种做法都会削弱隔离。
 
 ## 多服务部署
 

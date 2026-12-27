@@ -10,14 +10,14 @@
 | `POST /release` 的 `status` | 各版本的就绪节点，以及仍被在途请求引用的版本 |
 | `/cluster.html` | 请求、时间线、归档和能力策略的管理页，需要配置 `web_root` |
 
-负载均衡用 `/health` 摘除 Control。Runtime 与 Adapter 没有 HTTP 端口，靠进程管理器和 `service.health` 观察。
+负载均衡用 `/health` 摘除 Control。Runtime 与 Adapter 没有 HTTP 端口，靠进程管理器和 `service.health` 观察。节点缺少什么，用 [`check-node.py`](../../scripts/domain/deploy/check-node.py) 一次查清，它只读取，不修改。
 
 `service.health` 的 `alerts` 取值：
 
 | 告警 | 含义 |
 |---|---|
 | `queue_full` | 未结束的请求达到 `queue_limit` |
-| `node_unusable`、`no_usable_node` | 有节点的 Docker 或处理器镜像不可用，或全部节点都不可用 |
+| `node_unusable`、`no_usable_node` | 有节点不能运行处理器，或全部节点都不能。`runtimes` 中的 `code` 说明原因：`docker_daemon_unavailable`（容器运行时没有应答）、`worker_image_missing`、`container_engine_privileged`（以 root 运行）、`sandbox_unconfined`（没有落实隔离限制） |
 | `step_retrying` | 有步骤已连续重试 3 次以上 |
 | `expired_lease` | 有请求的租约过期，尚未被接管 |
 | `blocked_request` | 有请求停在 `blocked` |
@@ -51,7 +51,7 @@ python3 scripts/domain/ops.py /etc/devdesk/ops.json --change pause --revision 0 
 
 | 状态 | 下一步 |
 |---|---|
-| `queued` | 检查 Runtime 是否在运行，是否达到并发或配额上限。有 `last_step_error` 时先处理其中的原因，步骤会自动重试 |
+| `queued` | 检查 Runtime 是否在运行，`service.health` 的 `runtimes` 是否可用，是否达到并发或配额上限。有 `last_step_error` 时先处理其中的原因，步骤会自动重试 |
 | `waiting_interaction` | 等待对应角色答复。问题过期后，调用 `service.get` 会生成新的问题编号 |
 | `waiting_agent` | 检查 Agent 执行端。授权过期且结果不明时，用 `service.agent.reconcile` 处理 |
 | `waiting_signals` | 等待声明的外部来源调用 `service.signal` |

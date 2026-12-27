@@ -61,4 +61,6 @@ python3 -B tests/entrypoints/domain_runtime.py --topology machines --suite P,J,T
 
 运行需要 Docker、Node、Python 3、MinIO 和支持 AWS SigV4 的 curl。`machines` 用不同进程、端口、目录和 ZIP 副本模拟多台机器。这些场景需要手动运行，不在 `check.sh` 与 CI 中，修改运行时代码后要自行执行。
 
-独立物理机部署、真实商户或 ERP 的事务语义、跨机房切换和生产容量没有验证过，上线前需要在目标环境复验。历次验收记录见[计划归档](../plans/README.md)。
+Linux 部署用 [`runtime_deployment.py`](../../tests/entrypoints/runtime_deployment.py) 在一台 Ubuntu 24.04 arm64 虚拟机上验证过，包括发布包安装、三个角色、ESM 与 WASM 请求和系统重启。它会安装账户和单元，只能在可以丢弃的机器上运行。CI 中的对应作业尚未在 GitHub 上运行过。
+
+x86_64、独立物理机部署、真实商户或 ERP 的事务语义、跨机房切换和生产容量没有验证过，上线前需要在目标环境复验。历次验收记录见[计划归档](../plans/README.md)。

@@ -42,7 +42,8 @@
 | [worker.rs](../../../crates/host/src/cluster/worker.rs) | `claim` 领取、`execute` 与 `drive` 推进步骤，按 core 的裁定提交失败 |
 | [effects.rs](../../../crates/host/src/cluster/effects.rs) | `advance` 调用 `reduce`，写入实体与文件效果 |
 | [lease.rs](../../../crates/host/src/cluster/lease.rs) | 续租、失去执行权时终止处理器、停机时交还请求 |
-| [node.rs](../../../crates/host/src/cluster/node.rs) | 检查 Docker 与处理器镜像，不可用时停止领取并上报 |
+| [node.rs](../../../crates/host/src/cluster/node.rs) | 检查容器运行时、处理器镜像和隔离限制，不可用时停止领取并上报 |
+| [startup.rs](../../../crates/host/src/cluster/startup.rs) | Control 的监听地址、Runtime 的 `containers` 配置、识别 systemd 注入的凭据文件，以及向 systemd 报告启动完成 |
 | [coordination.rs](../../../crates/host/src/cluster/coordination.rs) | 业务键占用、部署配额、进度超时，以及在有限时间内优先交给原节点 |
 | [nested.rs](../../../crates/host/src/cluster/nested.rs) | 同包私有子调用。子状态保存在父请求的检查点里，共用一个租约 |
 | [delegation.rs](../../../crates/host/src/cluster/delegation.rs) | 把只读计算委托给另一个部署的服务，业务写入仍归调用方 |

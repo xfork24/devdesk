@@ -32,7 +32,7 @@ Control、Runtime 和 Adapter 都不在内存或本机磁盘上保存业务状�
 |---|---|
 | Runtime 收到 `SIGTERM` | 停止领取，等当前步骤提交或主动交还请求后退出，其他实例立即接手。超过 `stop_grace_ms`（默认 30 秒）时终止处理器，已发出的付费识别除外 |
 | Runtime 崩溃或断网 | 租约到期（默认 30 秒）后，其他实例从最近的检查点继续 |
-| Runtime 节点的 Docker 或处理器镜像不可用 | 该节点停止领取并退出就绪，请求由其他节点执行。执行中遇到时步骤推迟重试。`service.health` 的 `runtimes` 给出节点和原因，恢复后自动领取 |
+| Runtime 节点的容器运行时或处理器镜像不可用，或没有落实隔离限制 | 该节点停止领取并退出就绪，请求由其他节点执行。执行中遇到时步骤推迟重试。`service.health` 的 `runtimes` 给出节点和原因，恢复后自动领取 |
 | 处理器单次运行超过 15 秒 | 终止处理器，步骤按递增间隔重试，没有次数上限。原因为 `domain_worker_timeout`，保留在 `last_step_error` |
 | 处理步骤卡住，进程仍在 | 超过 `stall_ms`（默认 5 分钟）后续租失败，迟到的提交被拒绝 |
 | 同一请求反复丢失租约 | 超过 `retry_limit`（默认 8）后转为 `blocked`，错误为 `lease_losses_exhausted` |

@@ -16,7 +16,8 @@
 
 ## 2. 处理器沙箱
 
-- **[domain_packages/worker.rs](../../../crates/adapters/src/domain_packages/worker.rs)**：维护常驻的 Docker worker 池，容器只读、无网络。
+- **[domain_packages/worker.rs](../../../crates/adapters/src/domain_packages/worker.rs)**：维护常驻的容器 worker 池，容器只读、无网络。`check_node` 供生产节点判断能否执行处理器。
+- **[domain_packages/sandbox.rs](../../../crates/adapters/src/domain_packages/sandbox.rs)**：决定容器在哪里运行。默认用本机 `docker` 和临时目录；生产节点调用 `deploy(...)` 后改用指定套接字的 rootless Podman 和部署目录。启动时清除已退出进程留下的文件与容器，`confined(...)` 核对 [node-check.mjs](../../../crates/adapters/runtime/node-check.mjs) 从容器内读回的限制。
   - 固定基础镜像摘要（`IMAGE = "sha256:..."`、`RUNTIME = "node-24"`、`API = 2`），调用超时 15 秒，握手超时 45 秒。`limits()` 把资源限制提供给 `/capabilities`；
   - `describe(package, runtime)` 核对每个模块导出的处理器与清单一致；
   - `invoke(...)` 从池中取一个 worker 执行一次调用。业务拒绝返回 `domain_handler_rejected`，容器、协议和超时异常返回 `domain_worker_failed`。
