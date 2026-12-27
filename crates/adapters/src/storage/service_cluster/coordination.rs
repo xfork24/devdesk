@@ -157,14 +157,14 @@ impl Tx<'_> {
     }
 }
 impl Tx<'_> {
-    /// The request this worker holds according to the store.
-    pub fn held_by(&mut self, node: &str) -> Outcome<Option<Value>> {
+    /// A request this worker holds according to the store, but not among the ones it runs.
+    pub fn held_by(&mut self, node: &str, running: &[String]) -> Outcome<Option<Value>> {
         Ok(self
             .db
             .query_opt(
                 "SELECT body FROM runtime_record WHERE scope=$1 AND kind='request'
-                 AND body->>'status'='running' AND body->>'node'=$2 LIMIT 1",
-                &[&self.scope, &node],
+                 AND body->>'status'='running' AND body->>'node'=$2 AND key<>ALL($3) LIMIT 1",
+                &[&self.scope, &node, &running],
             )
             .map_err(error)?
             .map(|row| row.get(0)))

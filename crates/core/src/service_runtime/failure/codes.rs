@@ -444,6 +444,7 @@ pub(super) const TABLE: &[(Class, &[&str])] = &[
             "shared_authority_unavailable",
             "unknown_application",
             "unknown_ledger_format",
+            "worker_exit",
             "writer_pin_changed",
             "wrong_database",
         ],

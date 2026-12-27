@@ -43,7 +43,8 @@
 
 | 模块 | 职责 |
 |---|---|
-| [service_cluster.rs](../../../crates/adapters/src/storage/service_cluster.rs) | `Store` 按主事务、探测、命令和心跳分开使用连接。`Tx` 提供记录读写、事件、历史、变更流、到期查询和局部回滚。`Objects` 经 `curl` 以 SigV4 访问对象存储，写入带条件，读取核对摘要，单对象上限 64 MiB |
+| [service_cluster.rs](../../../crates/adapters/src/storage/service_cluster.rs) | `Store` 按独占写入、业务事务、探测和续租分开使用连接。`Tx` 提供记录读写、事件、历史、变更流、到期查询和局部回滚。`Objects` 经 `curl` 以 SigV4 访问对象存储，写入带条件，读取核对摘要，单对象上限 64 MiB |
+| [connections.rs](../../../crates/adapters/src/storage/service_cluster/connections.rs) | 有上限的连接池，用到时才打开，断开的连接不再借出 |
 | [coordination.rs](../../../crates/adapters/src/storage/service_cluster/coordination.rs) | 核对数据库身份，业务键占用，部署组配额，优先原节点的领取，停滞统计 |
 | [durability.rs](../../../crates/adapters/src/storage/service_cluster/durability.rs) | 可选的严格同步备库核对：系统标识、时间线、备库名称和时钟偏差 |
 | [ledger.rs](../../../crates/adapters/src/storage/service_cluster/ledger.rs) | v2 账本布局：把事务账本拆成行，按命令只锁相关行 |

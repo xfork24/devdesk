@@ -76,7 +76,7 @@ jobs:
           - group: boundaries
             suites: J N R
           - group: recovery
-            suites: failures continuity backlog semantics migration
+            suites: failures continuity backlog semantics migration parallel
     steps: &steps
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:

@@ -42,6 +42,7 @@ SCRIPTS = {
     'backlog': ('commit', ['runtime_backlog.py'], False),
     'semantics': ('commit', ['runtime_semantics.py'], False),
     'migration': ('commit', ['runtime_migration.py'], False),
+    'parallel': ('commit', ['runtime_parallel.py'], False),
     'saga-full': ('nightly', ['runtime_saga.py'], False),
     'saga-tls': ('nightly', ['runtime_saga_tls.py'], False),
     'saga-promotion-v1': ('nightly', ['runtime_saga_promotion.py', '--layout', '1'], False),

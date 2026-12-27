@@ -1,0 +1,109 @@
+//! The connections of one store for one purpose. They open when they are needed, up to a limit,
+//! so that a slow transaction holds up only itself.
+use super::{Outcome, error};
+use postgres::{Client, NoTls};
+use std::{
+    sync::{Condvar, Mutex, MutexGuard},
+    time::{Duration, Instant},
+};
+
+pub(super) struct Connections {
+    limit: usize,
+    state: Mutex<State>,
+    returned: Condvar,
+}
+#[derive(Default)]
+struct State {
+    idle: Vec<Client>,
+    lent: usize,
+}
+
+/// A connection in use. It goes back when this is dropped, unless it broke.
+pub(super) struct Lent<'a> {
+    from: &'a Connections,
+    client: Option<Client>,
+}
+
+impl Connections {
+    pub fn new(limit: usize) -> Self {
+        Self {
+            limit: limit.max(1),
+            state: Mutex::default(),
+            returned: Condvar::new(),
+        }
+    }
+    pub fn resize(&mut self, limit: usize) {
+        self.limit = limit.max(1);
+    }
+    /// Starts with a connection that is already open.
+    pub fn add(&self, client: Client) {
+        self.state().idle.push(client);
+    }
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// `patience`: how long to wait while all of them are in use. `None`: as long as it takes.
+    pub fn lend(&self, database: &str, patience: Option<Duration>) -> Outcome<Lent<'_>> {
+        let start = Instant::now();
+        let mut state = self.state();
+        while state.lent >= self.limit {
+            let left = match patience {
+                None => Duration::from_secs(60),
+                Some(limit) => limit
+                    .checked_sub(start.elapsed())
+                    .filter(|left| !left.is_zero())
+                    .ok_or("writer_unavailable")?,
+            };
+            state = self
+                .returned
+                .wait_timeout(state, left)
+                .unwrap_or_else(|p| p.into_inner())
+                .0;
+        }
+        state.lent += 1;
+        let open = state.idle.pop().filter(|client| !client.is_closed());
+        drop(state);
+        let mut lent = Lent {
+            from: self,
+            client: open,
+        };
+        if lent.client.is_none() {
+            lent.client = Some(connect(database)?);
+        }
+        Ok(lent)
+    }
+}
+
+fn connect(database: &str) -> Outcome<Client> {
+    let mut cfg = database.parse::<postgres::Config>().map_err(error)?;
+    cfg.connect_timeout(Duration::from_secs(2));
+    cfg.connect(NoTls).map_err(error)
+}
+
+impl Lent<'_> {
+    pub fn client(&mut self) -> Outcome<&mut Client> {
+        self.client.as_mut().ok_or_else(|| "no_connection".into())
+    }
+}
+impl Drop for Lent<'_> {
+    fn drop(&mut self) {
+        let client = self.client.take();
+        let mut state = self.from.state();
+        state.lent -= 1;
+        match client {
+            Some(client) if !client.is_closed() => state.idle.push(client),
+            // The server went away. The connections that are as old would fail one by one.
+            Some(_) => {
+                let gone = std::mem::take(&mut state.idle);
+                drop(state);
+                drop(gone);
+                self.from.returned.notify_one();
+                return;
+            }
+            None => {}
+        }
+        drop(state);
+        self.from.returned.notify_one();
+    }
+}

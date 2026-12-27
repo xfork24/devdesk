@@ -1,7 +1,6 @@
 //! Scheduling across explicit deployment grants. A scope owns one service;
 //! tenant, project, and finally service rotate independently on each worker.
 use super::*;
-use std::{collections::VecDeque, thread, time::Instant};
 
 #[derive(serde::Deserialize, serde::Serialize)]
 pub(super) struct Policy {
@@ -45,116 +44,6 @@ pub(super) fn initialize(t: &mut Tx, cfg: &Value, control: bool) -> Outcome<()> 
 pub(super) fn policy(t: &mut Tx) -> Outcome<Policy> {
     serde_json::from_value(t.get("meta", "scheduler")?)
         .map_err(|_| "invalid_scheduler_policy".into())
-}
-
-type Service = Arc<Cluster>;
-type Project = VecDeque<Service>;
-type Tenant = VecDeque<Project>;
-type Pool = VecDeque<Tenant>;
-
-// Move only the selected prefix, not the entire partition, to the tail.
-// An empty or temporarily unavailable service never monopolizes the worker.
-fn take(pool: &mut Pool) -> Option<(Service, Value, Instant)> {
-    for _ in 0..pool.len() {
-        pool.rotate_left(1);
-        let tenant = pool.back_mut()?;
-        for _ in 0..tenant.len() {
-            tenant.rotate_left(1);
-            let project = tenant.back_mut()?;
-            for _ in 0..project.len() {
-                project.rotate_left(1);
-                let service = project.back()?;
-                if !node::usable(service) {
-                    continue;
-                }
-                let asked = Instant::now();
-                match worker::claim(service) {
-                    Ok(Some(r)) => return Some((service.clone(), r, asked)),
-                    Err(e) => eprintln!("claim: {e}"),
-                    Ok(None) => (),
-                }
-            }
-        }
-    }
-    None
-}
-
-pub(super) fn run(first: Service) -> Outcome<()> {
-    let mut all = vec![first.clone()];
-    if let Some(entries) = first.cfg.get("runtime_pool") {
-        let entries = entries
-            .as_array()
-            .filter(|v| v.len() <= 63)
-            .ok_or("invalid_runtime_pool")?;
-        for file in entries {
-            let path = file
-                .as_str()
-                .filter(|p| std::path::Path::new(p).is_absolute())
-                .ok_or("invalid_pool_path")?;
-            let c = Cluster::open_path(false, path)?;
-            checked(
-                c.cfg.get("runtime_pool").is_none() && c.cfg.get("tokens").is_none(),
-                "invalid_pool_member",
-            )?;
-            all.push(Arc::new(c));
-        }
-    }
-    node::watch(&all);
-    let members = all.clone();
-    let mut grouped = BTreeMap::<String, BTreeMap<String, Project>>::new();
-    let mut seen = std::collections::BTreeSet::new();
-    for c in all {
-        let tenant = text(&c.cfg, "tenant")?.to_owned();
-        let project = text(&c.cfg, "project_id")?.to_owned();
-        checked(
-            seen.insert((tenant.clone(), text(&c.cfg, "namespace")?.to_owned())),
-            "duplicate_scope",
-        )?;
-        if c.cfg["managed_release"] == true {
-            let member = c.clone();
-            thread::spawn(move || {
-                loop {
-                    if let Err(e) = member.report() {
-                        eprintln!("release report: {e}")
-                    }
-                    thread::sleep(Duration::from_secs(3))
-                }
-            });
-            if !Arc::ptr_eq(&c, &first) {
-                let extra = c.clone();
-                thread::spawn(move || {
-                    loop {
-                        if let Err(e) = extra.warm() {
-                            eprintln!("package refresh: {e}")
-                        }
-                        thread::sleep(Duration::from_secs(3))
-                    }
-                });
-            }
-        }
-        grouped
-            .entry(tenant)
-            .or_default()
-            .entry(project)
-            .or_default()
-            .push_back(c);
-    }
-    let mut pool: Pool = grouped
-        .into_values()
-        .map(|g| g.into_values().collect())
-        .collect();
-    while !lease::leaving() {
-        if let Some((c, r, asked)) = take(&mut pool) {
-            if let Err(e) = worker::execute(&c, r, asked) {
-                eprintln!("request interrupted: {e}")
-            }
-            node::recheck();
-        } else {
-            thread::sleep(Duration::from_millis(150))
-        }
-    }
-    members.iter().for_each(|c| node::left(c));
-    Ok(())
 }
 
 fn signal_key(request: &str, step: u64, source: &str) -> String {

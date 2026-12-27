@@ -37,7 +37,8 @@
 
 | 模块 | 职责 |
 |---|---|
-| [scheduling.rs](../../../crates/host/src/cluster/scheduling.rs) | 在租户、项目、服务之间轮转领取，空闲时每 150 毫秒查询一次。并发、队列和重试上限来自 `Policy`，另负责信号与等待条件 |
+| [scheduling.rs](../../../crates/host/src/cluster/scheduling.rs) | 并发、队列和重试上限来自 `Policy`，另负责信号与等待条件 |
+| [dispatch.rs](../../../crates/host/src/cluster/dispatch.rs) | 一个线程在租户、项目、服务之间轮转领取，空闲时每 150 毫秒查询一次。领到的请求交给 `parallel_requests` 个执行线程，没有空位时不领取 |
 | [worker.rs](../../../crates/host/src/cluster/worker.rs) | `claim` 领取、`execute` 与 `drive` 推进步骤，按 core 的裁定提交失败 |
 | [effects.rs](../../../crates/host/src/cluster/effects.rs) | `advance` 调用 `reduce`，写入实体与文件效果 |
 | [lease.rs](../../../crates/host/src/cluster/lease.rs) | 续租、失去执行权时终止处理器、停机时交还请求 |
