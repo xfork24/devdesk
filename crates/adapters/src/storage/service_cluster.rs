@@ -16,6 +16,8 @@ mod ledger;
 mod link;
 #[path = "service_cluster/locks.rs"]
 mod locks;
+#[path = "service_cluster/rounds.rs"]
+mod rounds;
 #[path = "service_cluster/versions.rs"]
 mod versions;
 pub use bells::{Rest, SCAN, Watch, stir};
@@ -24,6 +26,7 @@ pub use desk::{Asked, Position, Search};
 use link::Link;
 use locks::{Held, Mode, TOO_NARROW};
 use postgres::{Client, NoTls};
+pub use rounds::Caller;
 use serde_json::{Value, json};
 use std::{
     collections::BTreeSet,

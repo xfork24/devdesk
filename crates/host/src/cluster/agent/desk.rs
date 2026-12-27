@@ -1,36 +1,11 @@
 //! What an executor asks before it works and while it works, and what an operator sees of it.
 //! Nothing here writes, and nothing shows the input of a request.
 use super::*;
-use devdesk_adapters::service_cluster::Search;
+use devdesk_adapters::service_cluster::Caller;
 use kernel::turn::{self, Standing};
 
-const PAGE: i64 = 200;
-
-/// Every request that waits for an agent, the oldest first.
-fn each(t: &mut Tx, mut seen: impl FnMut(&Value)) -> Outcome<()> {
-    let statuses = ["waiting_agent".to_owned()];
-    let by = Search {
-        statuses: Some(&statuses),
-        open: true,
-        ..Default::default()
-    };
-    let mut rows = vec![];
-    let mut last: Option<(i64, String)> = None;
-    loop {
-        let from = last.as_ref().map(|(at, id)| (*at, id.as_str()));
-        let page = t.search(&by, from, PAGE)?;
-        let full = page.len() as i64 == PAGE;
-        last = page
-            .last()
-            .and_then(|r| Some((r["created_at"].as_i64()?, r["id"].as_str()?.to_owned())));
-        rows.extend(page);
-        if !full || last.is_none() {
-            break;
-        }
-    }
-    rows.iter().rev().for_each(&mut seen);
-    Ok(())
-}
+/// As many rounds as `service.health` names. It counts the rest.
+const NAMED: usize = 32;
 
 /// The models a turn of this role may be given.
 fn models(c: &Cluster, round: &Value) -> Value {
@@ -53,14 +28,12 @@ fn waiting(c: &Cluster, t: &mut Tx, a: &Value, p: &Value) -> Outcome<Value> {
     let now = t.now;
     let mut items = vec![];
     let mut next: Option<u64> = None;
-    each(t, |r| {
+    let caller = Caller {
+        principal: text(a, "principal")?,
+        bindings: &c.cfg["agents"],
+    };
+    for r in t.rounds(Some(caller))? {
         let round = &r["round"];
-        let bound = round["role"]
-            .as_str()
-            .is_some_and(|role| c.cfg["agents"][role] == round["binding"]);
-        if !bound || round["binding"]["principal"] != a["principal"] {
-            return;
-        }
         match turn::standing(round, now) {
             Standing::Open if items.len() < limit => items.push(json!({
                 "request_id":r["id"],"round_id":round["id"],"role":round["role"],
@@ -68,7 +41,7 @@ fn waiting(c: &Cluster, t: &mut Tx, a: &Value, p: &Value) -> Outcome<Value> {
             Standing::Until(at) => next = Some(next.map_or(at, |n| n.min(at))),
             _ => (),
         }
-    })?;
+    }
     Ok(json!({"items":items,"next_at":next,"at":now,"feed_cursor":t.feed_position()?}))
 }
 
@@ -100,7 +73,7 @@ pub(in crate::cluster) fn health(t: &mut Tx, health: &mut Value) -> Outcome<()> 
     let now = t.now;
     let (mut held, mut open, mut asking, mut oldest) = (0, 0, 0, 0);
     let (mut unresolved, mut set_back) = (vec![], vec![]);
-    each(t, |r| {
+    for r in t.rounds(None)? {
         let round = &r["round"];
         let about = |code: &Value| json!({"request_id":r["id"],"role":round["role"],"code":code});
         let back = &round["setback"];
@@ -127,15 +100,22 @@ pub(in crate::cluster) fn health(t: &mut Tx, health: &mut Value) -> Outcome<()> 
             }
             Standing::Person => asking += 1,
         }
-    })?;
+    }
+    // The rounds that have met an obstacle most often come first.
+    let times = |row: &Value| row["times"].as_u64().unwrap_or(0);
+    set_back.sort_by_key(|row| std::cmp::Reverse(times(row)));
     let alerts = health["alerts"].as_array_mut().ok_or("invalid_health")?;
     if !unresolved.is_empty() {
         alerts.push(json!("agent_turn_unresolved"));
     }
-    if set_back.iter().any(|row| row["times"].as_u64() > Some(2)) {
+    if set_back.first().is_some_and(|row| times(row) > 2) {
         alerts.push(json!("agent_model_failing"));
     }
+    let counts = (unresolved.len(), set_back.len());
+    unresolved.truncate(NAMED);
+    set_back.truncate(NAMED);
     health["agents"] = json!({"held":held,"waiting":open,"oldest_waiting_ms":oldest,
-        "waiting_for_approval":asking,"unresolved":unresolved,"set_back":set_back});
+        "waiting_for_approval":asking,"unresolved":unresolved,"unresolved_total":counts.0,
+        "set_back":set_back,"set_back_total":counts.1});
     Ok(())
 }

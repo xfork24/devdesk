@@ -58,7 +58,16 @@ class Turn(Round):
 
     def lapse(self):
         """The executor is gone: nothing is heard of it until its grant has run out."""
-        time.sleep(max(0, (self.grant["until"] - self.grant["at"]) / 1000) + 0.3)
+        lapse(self.pool, self.id)
+
+
+def lapse(pool, rid):
+    """Lets the time of a grant pass at once. A short grant would run out under a busy test."""
+    pool.edit(
+        "UPDATE runtime_record SET body=jsonb_set(body,'{round,until}',"
+        "to_jsonb((extract(epoch FROM clock_timestamp())*1000)::bigint-1)) "
+        f"WHERE kind='request' AND key='{rid}' AND body->>'status'='waiting_agent'"
+    )
 
 
 def look(pool, token=None):
@@ -99,7 +108,9 @@ def found(args):
         seen = {"next_cursor": first["feed_cursor"]}
         while not listed(pool):
             seen = feed(pool, seen["next_cursor"])
-            assert seen["items"] == [], "the feed tells an agent nothing about a request"
+            assert seen["items"] == [], (
+                "the feed tells an agent nothing about a request"
+            )
         assert time.monotonic() - began < 15
         [item] = look(pool)["items"]
         assert item["request_id"] == rid and item["models"] == ["none"], item
@@ -111,7 +122,9 @@ def found(args):
         work.pool, work.id = pool, rid
         work.claim()
         assert work.grant["input"] == {"title": secret}
-        assert work.grant["spec"]["required"] == ["note"], "the agent knows what to deliver"
+        assert work.grant["spec"]["required"] == ["note"], (
+            "the agent knows what to deliver"
+        )
         held = look(pool)
         assert held["items"] == [] and held["next_at"] == work.grant["until"]
         assert work.agent("status")["live"]
@@ -183,7 +196,9 @@ def execution_v1(package, manifest):
 @contextlib.contextmanager
 def governed(args, providers, **settings):
     """The same service, with its model chosen by the deployment and paid from a budget."""
-    with deployment(args, change=execution_v1, agent_providers=providers, **settings) as pool:
+    with deployment(
+        args, change=execution_v1, agent_providers=providers, **settings
+    ) as pool:
         keys = ("service", "version", "agents", "agent_providers", "agent_inventory")
         public = {key: pool.cfg[key] for key in keys}
         path = pool.root / "public-profile"
@@ -239,10 +254,6 @@ def provider(budget, available=4, cost=4):
     }
 
 
-def quick(pool, grant_ms=1500):
-    pool.cfg["agents"]["clerk"]["grant_ms"] = grant_ms
-
-
 def unresolved(pool, rid):
     health = pool.rpc("health", "admin")
     rows = [r for r in health["agents"]["unresolved"] if r["request_id"] == rid]
@@ -253,7 +264,6 @@ def unresolved(pool, rid):
 def lost(args):
     """Every state in which an executor can disappear, and who may go on."""
     with deployment(args) as pool:
-        quick(pool)
         provisioned(pool).deliver()
 
         def disappears(title, act=lambda work: None):
@@ -272,7 +282,7 @@ def lost(args):
             assert round_["resolution"]["proof"] == proof
             assert "agent.resumed" in [e["type"] for e in pool.timeline(work.id)]
             # Whoever was slow, and not gone, can neither send, write nor deliver any more.
-            late = dict(grant=old["grant"])
+            late = {"grant": old["grant"]}
             for call in (
                 lambda: work.agent("send", call="late", **late),
                 lambda: work.agent("deliver", delivery={"note": "late"}, **late),
@@ -340,7 +350,7 @@ def lost(args):
         assert not unresolved(pool, work.id)
         # An executor that does not report its calls proves nothing by its silence.
         old = Round(pool, "an executor of the old kind")
-        time.sleep(1.8)
+        lapse(pool, old.id)
         assert listed(pool) == []
         refused("needs_reconciliation", lambda: Turn.claim(old))
 
@@ -409,7 +419,9 @@ def budget(args):
     with governed(args, provider(budget=26, cost=4)) as pool:
         provisioned(pool).deliver()
         charged = lambda: account(pool)["charged"]
-        assert charged() == 4, "an executor that reports nothing is charged with the estimate"
+        assert charged() == 4, (
+            "an executor that reports nothing is charged with the estimate"
+        )
         work = Turn(pool, "costs more than it was thought to")
         assert charged() == 8
         work.answered(work.send(), {"said": 1}, micros=3)
@@ -417,7 +429,9 @@ def budget(args):
         assert charged() == 8, "still within the reservation"
         work.answered(first, {"said": 2}, micros=9)
         second = work.send()
-        assert charged() == 20, "12 counted: the reservation follows, and 4 for the next"
+        assert charged() == 20, (
+            "12 counted: the reservation follows, and 4 for the next"
+        )
         work.answered(second, {"said": 3}, micros=1)
         third = work.send()
         assert charged() == 20
@@ -431,7 +445,85 @@ def budget(args):
         assert account(pool)["slots"] == {}
 
 
-CASES = {"found": found, "waits": waits, "lost": lost, "obstacles": obstacles, "budget": budget}
+# Copies of one waiting request in every state a round can wait in.
+MANY = """
+INSERT INTO runtime_record(scope,kind,key,body)
+ SELECT r.scope,r.kind,k,r.body||jsonb_build_object('id',k,'created_at',
+   (r.body->>'created_at')::bigint+1+n,'input',large,'round',(r.body->'round')
+   ||jsonb_build_object('input',large)||CASE n%10
+   WHEN 0 THEN jsonb_build_object('grant','gone','until',1,'recorded',true,
+    'model_calls','{{"a":{{"state":"open"}}}}'::jsonb)
+   WHEN 1 THEN jsonb_build_object('setback',jsonb_build_object('code','model_unavailable',
+    'times',1+n%50/10,'retry_at',{later}::bigint+n))
+   WHEN 2 THEN '{{"calls":{{"a":{{"state":"pending"}}}}}}'
+   WHEN 3 THEN jsonb_build_object('binding',(r.body#>'{{round,binding}}')||'{{"principal":"agent-8"}}')
+   WHEN 4 THEN jsonb_build_object('binding',(r.body#>'{{round,binding}}')||'{{"max_turns":31}}')
+   ELSE '{{}}' END)
+ FROM (SELECT * FROM runtime_record WHERE kind='request' AND key='{rid}') r,
+  LATERAL (SELECT n,encode(sha256((r.key||n)::bytea),'hex') k,
+   (SELECT jsonb_build_object('title',string_agg(md5(n||'/'||m),'')) FROM generate_series(1,256) m) large
+   FROM generate_series(0,999) n) g;
+ANALYZE runtime_record;
+"""
+
+
+def sent(pool):
+    """How many bytes the database has sent so far."""
+    command = ["docker", "exec", pool.database, "cat", "/proc/net/dev"]
+    rows = subprocess.check_output(command, text=True).splitlines()
+    [eth0] = [row.split() for row in rows if row.strip().startswith("eth0:")]
+    return int(eth0[9])
+
+
+def measured(pool, ask_, times=10):
+    before, began = sent(pool), time.monotonic()
+    for _ in range(times):
+        answer = ask_()
+    took = 1000 * (time.monotonic() - began) / times
+    return answer, {
+        "ms": round(took, 1),
+        "database_bytes": (sent(pool) - before) // times,
+    }
+
+
+def backlog(args):
+    """Looking for work and the health report stay small with a thousand rounds waiting."""
+    with deployment(args) as pool:
+        tokens(pool)
+        open_pool(pool)
+        rid = pool.submit("the first of many")
+        pool.wait(rid, "waiting_agent")
+        later = int(time.time() * 1000) + 3_600_000
+        pool.sql(MANY.format(rid=rid, later=later))
+        found_, looking = measured(pool, lambda: look(pool))
+        health, reporting = measured(pool, lambda: pool.rpc("health", "admin"))
+        result = {"rounds": 1001, "waiting": looking, "health": reporting}
+        (args.out / "backlog.json").write_text(json.dumps(result))
+        print(json.dumps(result))
+        # The five states that can be claimed, and nobody else's round and no older binding.
+        assert len(found_["items"]) == 50 and found_["items"][0]["request_id"] == rid
+        assert found_["next_at"] == later + 1
+        everything = ask(pool, pool.tokens["worker"], "agent.waiting", limit=200)
+        assert len(everything["items"]) == 200
+        assert len(look(pool, pool.stranger)["items"]) == 0
+        agents = health["agents"]
+        assert (agents["waiting"], agents["waiting_for_approval"]) == (701, 100)
+        for name in ("unresolved", "set_back"):
+            assert len(agents[name]) == 32 and agents[name + "_total"] == 100, name
+        assert agents["set_back"][0]["times"] == 5
+        assert {"agent_turn_unresolved", "agent_model_failing"} <= set(health["alerts"])
+        for part in (looking, reporting):
+            assert part["database_bytes"] < 1024 * 1001, part
+
+
+CASES = {
+    "found": found,
+    "waits": waits,
+    "lost": lost,
+    "obstacles": obstacles,
+    "budget": budget,
+    "backlog": backlog,
+}
 
 if __name__ == "__main__":
     main(__doc__, CASES)
