@@ -49,6 +49,11 @@ const VERSIONS: &[(i32, &str, &str)] = &[
         "rules that change",
         include_str!("../../../../../sql/runtime/008.sql"),
     ),
+    (
+        9,
+        "terms of the writer",
+        include_str!("../../../../../sql/runtime/009.sql"),
+    ),
 ];
 const CURRENT: i32 = VERSIONS[VERSIONS.len() - 1].0;
 const GRANTS: &str = include_str!("../../../../../sql/runtime/application.sql");

@@ -551,6 +551,7 @@ impl Cluster {
                 // The deployment file stops new requests as well, and only a restart changes it.
                 health["paused_by_deployment"] = json!(self.cfg["paused"] == true);
                 agent::desk::health(t, &mut health)?;
+                durability::health(self, &mut health)?;
                 Ok(health)
             });
         }

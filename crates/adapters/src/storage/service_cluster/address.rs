@@ -69,6 +69,38 @@ impl Address {
             .iter()
             .any(|host| !matches!(host, Host::Tcp(_)))
     }
+    /// One configuration for each server the address names. The driver would take the first one
+    /// that answers, whatever has become of it.
+    pub fn servers(&self) -> Vec<Config> {
+        let (hosts, addresses) = (self.config.get_hosts(), self.config.get_hostaddrs());
+        if hosts.len() < 2 {
+            return vec![self.config.clone()];
+        }
+        let ports = self.config.get_ports();
+        let one = |at: usize| {
+            let mut one = Config::new();
+            match &hosts[at] {
+                Host::Tcp(name) => one.host(name),
+                #[cfg(unix)]
+                Host::Unix(path) => one.host_path(path),
+            };
+            addresses.get(at).map(|ip| one.hostaddr(*ip));
+            ports.get(at).or(ports.first()).map(|port| one.port(*port));
+            self.config.get_user().map(|user| one.user(user));
+            self.config.get_password().map(|word| one.password(word));
+            self.config.get_dbname().map(|name| one.dbname(name));
+            self.config
+                .get_options()
+                .map(|options| one.options(options));
+            self.config
+                .get_application_name()
+                .map(|name| one.application_name(name));
+            one.target_session_attrs(self.config.get_target_session_attrs());
+            one.channel_binding(self.config.get_channel_binding());
+            one
+        };
+        (0..hosts.len()).map(one).collect()
+    }
     /// The password and the data leave this machine readable, and nobody said that they may.
     pub fn exposed(&self) -> bool {
         self.protection == Protection::Unsaid && !self.local()
@@ -221,6 +253,34 @@ mod tests {
         ] {
             assert_eq!(read(text).exposed(), exposed, "{text}");
         }
+    }
+
+    #[test]
+    fn every_server_of_an_address_is_asked_for_itself() {
+        let address = read(
+            "postgresql://u:p%40@a,b:7000,c/d?sslmode=disable&target_session_attrs=read-write\
+             &application_name=x&options=-cwork_mem%3D1MB",
+        );
+        let servers = address.servers();
+        let ports: Vec<_> = servers.iter().map(|one| one.get_ports()[0]).collect();
+        assert_eq!(ports, [5432, 7000, 5432]);
+        for (one, name) in servers.iter().zip(["a", "b", "c"]) {
+            assert_eq!(one.get_hosts(), [Host::Tcp(name.into())]);
+            assert_eq!(one.get_user(), Some("u"));
+            assert_eq!(one.get_password(), Some(&b"p@"[..]));
+            assert_eq!(one.get_dbname(), Some("d"));
+            assert_eq!(one.get_application_name(), Some("x"));
+            assert_eq!(one.get_options(), Some("-cwork_mem=1MB"));
+        }
+        let shared = read("host=a,b hostaddr=10.0.0.1,10.0.0.2 port=6000 user=u");
+        for (one, ip) in shared.servers().iter().zip(["10.0.0.1", "10.0.0.2"]) {
+            assert_eq!(
+                one.get_hostaddrs(),
+                [ip.parse::<std::net::IpAddr>().unwrap()]
+            );
+            assert_eq!(one.get_ports(), [6000]);
+        }
+        assert_eq!(read("postgresql://u@a/d").servers().len(), 1);
     }
 
     #[test]

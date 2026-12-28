@@ -460,7 +460,7 @@ def exercise(args):
             edge = Balancer(pool, env_port(left), env_port(right))
             h = edge.rpc("health", "admin")
             assert h["limits"]["queue_limit"] == 32
-            assert not h["alerts"]
+            assert set(h["alerts"]) <= {"durability_off"}
             assert (
                 edge.rpc(
                     "access.revoke",

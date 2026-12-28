@@ -186,6 +186,10 @@ pub(super) fn jobs(c: &Arc<Cluster>, role: Role) -> Outcome<Vec<Job>> {
     jobs.push(Job::every(c, "configuration", policy::LOOK, policy::look).always());
     let changed = Job::every(c, "rules", Duration::from_secs(60), policy::refresh);
     jobs.push(changed.told(c, &["policy"]).always());
+    if c.cfg["durability"]["manager"].is_object() {
+        let look = Job::every(c, "database", durability::LOOK, durability::supervise);
+        jobs.push(look.always());
+    }
     if c.cfg["recovery_only"] == true {
         return Ok(jobs);
     }

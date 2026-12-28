@@ -331,6 +331,9 @@ pub(super) fn read(role: Role) -> Outcome<Members> {
     }
     let _ = main.others.set(members.clone());
     let all: Members = std::iter::once(Arc::new(main)).chain(members).collect();
+    for slot in all.iter().filter(|slot| slot.plan().is_some()) {
+        durability::warn(&slot.title(), &slot.cfg);
+    }
     distinct(role, &all)?;
     Ok(all)
 }
@@ -352,8 +355,7 @@ fn attend(all: &Members, mut waiting: Members, tried: mpsc::Sender<()>) {
     let mut tried = Some(tried);
     let _known = waiting
         .first()
-        .and_then(|slot| slot.cfg["database"].as_str())
-        .map(hold);
+        .and_then(|slot| hold(slot.cfg["database"].as_str()?, &slot.cfg["durability"]).ok());
     loop {
         let before = waiting.len();
         waiting.retain(|slot| !lease::leaving() && slot.open());
@@ -485,6 +487,8 @@ mod tests {
             "runtime_storage",
             "authority_closed",
             "durability_unavailable",
+            "standby_unavailable",
+            "failover_unproven",
             "schema_missing",
             "writer_unavailable",
             "configuration_differs trusted_keys, limits",

@@ -223,7 +223,8 @@ pub(super) fn preflight(args: &[String]) -> Outcome<()> {
     };
     println!(
         "{}",
-        json!({"digest":digest,"inventory":inventory,"checked":!args.iter().any(|x|x=="--inventory")})
+        json!({"digest":digest,"inventory":inventory,"checked":!args.iter().any(|x|x=="--inventory"),
+            "warnings":durability::warnings(&cfg)})
     );
     Ok(())
 }

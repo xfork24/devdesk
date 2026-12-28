@@ -17,10 +17,20 @@ pub(super) struct Session {
     /// When it was opened or last given back.
     pub used: Instant,
     pub backend: i32,
+    /// The timeline of the server when the connection was opened.
+    pub timeline: u32,
+    /// The server is not the one to talk to any more.
+    pub unfit: bool,
 }
 impl Session {
     /// `silent`: how long to wait without hearing anything, see `line.rs`.
-    pub fn new(client: Client, patience: Patience, silent: Duration, backend: i32) -> Self {
+    pub fn new(
+        client: Client,
+        patience: Patience,
+        silent: Duration,
+        backend: i32,
+        timeline: u32,
+    ) -> Self {
         patience.set(Some(silent));
         Self {
             client,
@@ -29,6 +39,8 @@ impl Session {
             silent,
             used: Instant::now(),
             backend,
+            timeline,
+            unfit: false,
         }
     }
     /// It was given up although nobody said that it is closed.
@@ -36,7 +48,7 @@ impl Session {
         self.patience.ended()
     }
     pub fn is_closed(&self) -> bool {
-        self.client.is_closed()
+        self.unfit || self.client.is_closed()
     }
     /// For statements that run once.
     pub fn client(&mut self) -> &mut Client {

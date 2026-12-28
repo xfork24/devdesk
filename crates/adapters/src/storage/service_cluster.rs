@@ -20,6 +20,8 @@ mod line;
 mod link;
 #[path = "service_cluster/locks.rs"]
 mod locks;
+#[path = "service_cluster/manager.rs"]
+mod manager;
 #[path = "service_cluster/objects.rs"]
 mod objects;
 #[path = "service_cluster/policy.rs"]
@@ -30,11 +32,14 @@ mod registry;
 mod retention;
 #[path = "service_cluster/rounds.rs"]
 mod rounds;
+#[path = "service_cluster/term.rs"]
+mod term;
 #[path = "service_cluster/versions.rs"]
 mod versions;
 pub use bells::{Rest, SCAN, Watch, stir};
 use connections::{Connections, Shared};
 pub use desk::{Asked, Position, Search};
+use durability::Guard;
 use link::{Link, Session};
 use locks::{Held, Mode, TOO_NARROW};
 pub use objects::{Fault, Objects};
@@ -61,14 +66,12 @@ const WRITING: &str =
 const PROBE: Duration = Duration::from_millis(300);
 const PROBING: &str = "SET statement_timeout='600ms';SET lock_timeout='150ms'";
 pub struct Store {
-    database: String,
     scope: String,
     generation: String,
     /// Transactions that lock the whole scope borrow under this name, one at a time. They wait for
     /// each other here, not in the database.
     alone: String,
     pool: Arc<Shared>,
-    guard: Option<durability::Guard>,
     /// The ledger was seen in layout 1. Only an offline script changes that.
     single: AtomicBool,
     policy: RwLock<Arc<InForce>>,
@@ -78,10 +81,9 @@ pub struct Store {
 pub struct Hold {
     _shared: Arc<Shared>,
 }
-pub fn hold(database: &str) -> Hold {
-    Hold {
-        _shared: connections::shared(database),
-    }
+pub fn hold(database: &str, durability: &Value) -> Outcome<Hold> {
+    let _shared = connections::shared(database, durability)?;
+    Ok(Hold { _shared })
 }
 impl Drop for Store {
     fn drop(&mut self) {
@@ -135,16 +137,13 @@ impl Store {
         initialize: bool,
         policy: &Value,
     ) -> Outcome<Self> {
-        let guard = durability::Guard::parse(policy)?;
-        let pool = connections::shared(&database);
+        let pool = connections::shared(&database, policy)?;
         pool.work.join();
         let store = Self {
             alone: format!("{scope} alone"),
-            database,
             scope,
             generation,
             pool,
-            guard,
             single: Default::default(),
             policy: Default::default(),
         };
@@ -152,15 +151,30 @@ impl Store {
         store.write(|_| Ok(()))?;
         Ok(store)
     }
+    fn guard(&self) -> Option<&Guard> {
+        self.pool.place.guard.as_ref()
+    }
+    /// The server is alive and may not confirm, now or ever again. Another one of its address may.
+    fn lost(&self, code: &str) -> bool {
+        self.guard().is_some_and(|guard| guard.term().is_some())
+            && matches!(
+                code,
+                "database_standby"
+                    | "database_superseded"
+                    | "durability_unavailable"
+                    | "failover_unproven"
+                    | "standby_unavailable"
+            )
+    }
     fn prepare(&self, initialize: bool) -> Outcome<()> {
         let mut lent = self.lend(&self.pool.work, &self.alone, 1)?;
         let db = lent.session()?.client();
-        if let Some(strict) = &self.guard {
+        if let Some(strict) = self.guard() {
             strict.check(db)?;
         }
         if initialize {
             // A service that runs already is only warned.
-            if address::Address::parse(&self.database)?.exposed() && !self.known(db)? {
+            if address::Address::parse(&self.pool.place.address)?.exposed() && !self.known(db)? {
                 return Err("plain_database".into());
             }
             versions::upgrade(db, &[], true)?;
@@ -172,6 +186,9 @@ impl Store {
             .map_err(error)?;
         }
         versions::check(db)?;
+        if let Some(term) = self.guard().and_then(Guard::term) {
+            term.record(db)?;
+        }
         let known = db
             .query_opt(
                 "SELECT generation=$2 FROM runtime_authority WHERE scope=$1",
@@ -260,13 +277,19 @@ impl Store {
         let mut probe = self
             .pool
             .probes
-            .lend(&self.database, &self.scope, usize::MAX, Some(PROBE))
+            .lend(&self.pool.place, &self.scope, usize::MAX, Some(PROBE))
             .map_err(|code| match code.as_str() {
                 "writer_unavailable" => "probe_busy".into(),
                 _ => code,
             })?;
-        let client = probe.session()?.client();
-        if let Some(strict) = &self.guard {
+        let answer = self.probed(probe.session()?.client());
+        if answer.as_ref().is_err_and(|code| self.lost(code)) {
+            probe.reject();
+        }
+        answer
+    }
+    fn probed(&self, client: &mut postgres::Client) -> Outcome<()> {
+        if let Some(strict) = self.guard() {
             strict.check(client)?;
         }
         let ok: bool = client
@@ -284,7 +307,7 @@ impl Store {
         if !ok {
             return Err("authority_closed".into());
         }
-        if let Some(strict) = &self.guard {
+        if let Some(strict) = self.guard() {
             strict.confirm(client)?;
         }
         Ok(())
@@ -297,12 +320,33 @@ impl Store {
         borrower: &str,
         most: usize,
     ) -> Outcome<connections::Lent<'a>> {
-        let patience = match &self.guard {
+        let patience = match self.guard() {
             Some(_) => Some(Duration::from_millis(750)),
             None if self.pool.work.several() => Some(Duration::from_secs(5)),
             None => None,
         };
-        connections.lend(&self.database, borrower, most, patience)
+        connections.lend(&self.pool.place, borrower, most, patience)
+    }
+    /// What is known about the server and what proves it, for the health report.
+    pub fn durability(&self) -> Value {
+        match self.guard() {
+            None => json!({"mode":"none"}),
+            Some(Guard::Pinned(_)) => json!({"mode":"pinned"}),
+            Some(Guard::Managed(term)) => {
+                let mut report = term.report();
+                report["mode"] = json!("managed");
+                report
+            }
+        }
+    }
+    /// Looks at the server and at its manager without waiting for a caller, so that a new primary
+    /// is found and an old one left behind by a process that has nothing to do.
+    pub fn supervise(&self) -> Outcome<()> {
+        if let Some(term) = self.guard().and_then(Guard::term) {
+            term.watch();
+            return self.read(|_| Ok(()));
+        }
+        Ok(())
     }
     /// A connection that broke while it was at rest is replaced by another one. That is safe for
     /// as long as the transaction has only passed the gate, which writes nothing.
@@ -321,6 +365,9 @@ impl Store {
                 self.lend(connections, &self.scope, usize::MAX)?
             };
             let done = self.run(lent.session()?, mode, &mut work);
+            if done.as_ref().is_err_and(|code| self.lost(code)) {
+                lent.reject();
+            }
             if done.is_ok() || work.is_none() || !lent.stale() {
                 return done;
             }
@@ -352,14 +399,14 @@ impl Store {
             ended?;
             out
         };
-        if let Some(strict) = &self.guard {
+        if let Some(strict) = self.guard() {
             strict.confirm(session.client())?;
         }
         Ok(out)
     }
     /// The gate and the fence of the writer come before every other lock.
     fn enter<'a>(&'a self, mut db: Link<'a>, mode: Mode) -> Outcome<Tx<'a>> {
-        if let Some(strict) = &self.guard {
+        if let Some(strict) = self.guard() {
             strict.check(&mut db.db)?;
         }
         let (scope, generation) = (&self.scope, &self.generation);
@@ -385,7 +432,7 @@ impl Store {
             return Err("unknown_ledger_format".into());
         }
         if mode != Mode::Look
-            && let Some(strict) = &self.guard
+            && let Some(strict) = self.guard()
         {
             // Clear the transaction's cached pg_stat snapshot after waiting for locks.
             db.batch_execute("SELECT pg_stat_clear_snapshot()")

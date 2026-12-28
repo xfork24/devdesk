@@ -104,6 +104,10 @@ pub fn repeat(code: &str) -> Option<Repeat> {
         "commit_unknown"
         | "durability_unavailable"
         | "durability_unconfirmed"
+        | "database_standby"
+        | "database_superseded"
+        | "failover_unproven"
+        | "standby_unavailable"
         | "runtime_storage"
         | "storage" => Some(Repeat::Unknown),
         "object_io" | "object_unavailable" => Some(Repeat::Undone),
@@ -250,6 +254,7 @@ mod tests {
             ("transaction_rolled_back", Some(Repeat::Undone)),
             ("commit_unknown", Some(Repeat::Unknown)),
             ("durability_unconfirmed", Some(Repeat::Unknown)),
+            ("standby_unavailable", Some(Repeat::Unknown)),
             ("stale", None),
             ("invalid_mode", None),
             ("a_code_nobody_listed", None),

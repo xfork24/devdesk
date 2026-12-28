@@ -19,7 +19,7 @@ from runtime_registry import OPEN, managed
 from runtime_scenes import main, scene
 from runtime_semantics import stateful
 
-ALL = [1, 2, 3, 4, 5, 6, 7, 8]
+ALL = [1, 2, 3, 4, 5, 6, 7, 8, 9]
 CURRENT = ALL[-1]
 LISTED = ",".join(map(str, ALL))
 VERSIONS = "SELECT string_agg(version::text,',' ORDER BY version) FROM runtime_schema"
@@ -38,10 +38,19 @@ def former(version, name):
     return "CREATE OR REPLACE " + found[1] + "\n"
 
 
+# Version 9 taken back: nothing else refers to the terms of the writer.
+BEFORE_9 = """
+DROP TABLE runtime_term;
+DROP FUNCTION runtime_timeline, runtime_ended, runtime_last_term, runtime_open_term, runtime_refuse_term;
+ALTER TABLE runtime_handover DROP COLUMN seal;
+DROP FUNCTION runtime_sealed, runtime_seal, runtime_rows;
+DELETE FROM runtime_schema WHERE version=9;
+"""
 # Version 8 taken back: the rules are gone, and the pins of the file with them. A file may then
 # say anything, because the digests of version 7 are not made up again here.
 BEFORE_8 = (
-    """
+    BEFORE_9
+    + """
 DROP TABLE runtime_policy;
 ALTER TABLE runtime_authority DROP COLUMN policy;
 DROP FUNCTION runtime_set_policy, runtime_never_in_force, runtime_enter;
