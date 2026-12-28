@@ -41,7 +41,7 @@ devdesk-domain preflight service.zip --target target.json --host ./devdesk-host
 
 - 每次发布都递增 `domain.json` 的 `version`。同一 `id` 和 `version` 允许存在不同构建，只能靠摘要区分。
 - 私钥只留在构建端。记录签名后 ZIP 的 SHA-256，后续授权和回退都按它核对。
-- 预检应使用目标环境的真实配置。服务要声明 `execution_v1`，否则预检只核对信任和事务目标。
+- 预检应使用目标环境的真实配置。包需要而目标不提供的能力以 `package_unsupported` 一次全部列出。服务声明 `execution_v1` 后，预检还会核对部署的能力授权。
 - 契约或业务含义变化时递增服务的整数 `version`，集群把它部署为新的服务版本。业务键空间保持不变。
 
 ## 3. 本地试装
@@ -84,6 +84,7 @@ devdesk-domain preflight service.zip --target target.json --host ./devdesk-host
 | `test` 报“未知的 effect.kind：transaction” | 使用的 SDK 不支持事务回放，设置 `DEVDESK_SDK` 指向新版 |
 | `check` 报引用越界 | 服务只能引用自己的 `src/` 和 `uses.shared` 声明的共享库，不能引用 npm 包和 `node:` 模块 |
 | `preflight` 返回 `digest_not_authorized` | 目标配置没有匹配的公钥，也没有授权该摘要 |
+| `preflight` 返回 `package_unsupported` | 每行一种缺少的能力，含服务、原因码和名称。`missing_extension` 的包只能在开发 Host 运行，其余改部署配置或契约 |
 | `preflight` 返回 `invalid_capability_snapshot` | 服务声明了 `execution_v1`，目标配置缺少能力快照 |
 | 安装返回 `capability_denied` | 开发 Host 没有设置 `DEVDESK_EXECUTION_PROFILE`，或配置中的摘要、授权与包不符 |
 | 提示未找到本机 Host 连接密钥 | 设置 `DEVDESK_VERIFY_BOOTSTRAP_FILE`。远程 Host 设置 `DEVDESK_VERIFY_ACCESS_TOKEN` |

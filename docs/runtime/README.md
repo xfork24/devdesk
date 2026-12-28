@@ -31,7 +31,7 @@ DevDesk 只有一个可执行文件 `devdesk-host`。不带 `--role` 时启动�
 | 业务实体 | `state_get`、`state_put` 按修订检查写入集群自己的实体记录，并按实体 Schema 校验。处理器能读到 `requester_id` 与 `created_at` |
 | Agent 步骤 | 工作流效果转为受控的 Agent 轮次，由 [Agent 执行端](agent-executor.md)领取和交付 |
 | 外部业务操作 | 按 `transactions` 声明登记，由受信适配器执行。需要审批与查单 |
-| 同包私有依赖 | 支持多层。子服务只能使用交互、等待、完成和嵌套调用类效果 |
+| 同包私有依赖 | 支持多层，可以同时发起几个，子服务失败由父服务处理。子服务只能使用交互、等待、完成和嵌套调用类效果 |
 | 跨包依赖 | 支持一层只读计算，需要双方部署互相授权 |
 | Git、工程容器和其他宿主扩展 | 不支持。`domain-onboarding` 与 `software-development` 声明了工程扩展，只在开发 Host 运行 |
 
