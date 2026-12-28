@@ -6,6 +6,8 @@ edition.workspace = true
 workspace = true
 [features]
 default = ["builtin-engineering"]
+# See devdesk-core.
+planted-rules = ["devdesk-core/planted-rules"]
 builtin-engineering = ["dep:devdesk-engineering", "dep:devdesk-engineering-adapters"]
 
 [dependencies]

@@ -13,7 +13,7 @@ DevDesk 只有一个可执行文件 `devdesk-host`。不带 `--role` 时启动�
 | `--role runtime` | 生产执行：领取调用，运行包内处理器，提交步骤。可多实例 | 同上，进程不保留业务状态 |
 | `--role adapter` | 受信出站：按账本派发 Saga 操作，查单，收取签名回执，执行补偿 | 同上，另持有目标凭据 |
 | `--role agent` | Agent 执行端：领取 Agent 轮次，在无网容器里运行 Pi，经自己的网关访问模型 | 不保留业务状态，另持有模型凭据 |
-| `--role preflight` | 离线[检查一份配置](configuration.md)，预检签名包能否部署到目标，或回放一个检查点 | 不写状态 |
+| `--role preflight` | 离线[检查一份配置](configuration.md)，预检签名包能否部署到目标，或重算一个请求的历史 | 不写状态 |
 | `--role migrate` | 由数据库所有者离线升级运行时表结构，见[升级表结构](storage-and-recovery.md#升级表结构) | PostgreSQL |
 | `--role import-rsi` | 把生产侧授权证据导入开发数据集，完成后退出 | 开发数据集 |
 
@@ -59,7 +59,7 @@ DevDesk 只有一个可执行文件 `devdesk-host`。不带 `--role` 时启动�
 ```sh
 export DEVDESK_SDK="$PWD/sdk/domain"
 cargo build --locked -p devdesk-host
-python3 -B tests/entrypoints/domain_runtime.py --topology machines --suite P,J,T,E --out "$(mktemp -d)"
+python3 -B tests/entrypoints/domain_runtime.py --topology machines --suite J,T,E --out "$(mktemp -d)"
 ```
 
 运行需要 Docker、Node、Python 3、MinIO 和支持 AWS SigV4 的 curl。`machines` 用不同进程、端口、目录和 ZIP 副本模拟多台机器。这些场景需要手动运行，不在 `check.sh` 与 CI 中，修改运行时代码后要自行执行。

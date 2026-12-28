@@ -91,7 +91,11 @@ fn descend(
     authorize(c, r, private::at(r, *slot))?;
     let child = private::at_mut(r, *slot).ok_or_else(|| coded("missing_child"))?;
     let done = match (below, answer) {
-        ([], Ok(next)) => step(c, t, child, next),
+        ([], Ok(next)) => {
+            // A step that is refused leaves nothing of itself on the child.
+            let mut tried = child.clone();
+            step(c, t, &mut tried, next).inspect(|_| *child = tried)
+        }
         ([], Err(error)) => Err(error.clone()),
         _ => descend(c, t, child, below, answer),
     };

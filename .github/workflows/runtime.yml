@@ -67,6 +67,11 @@ jobs:
           ./scripts/release/package.sh host
           rustup target add wasm32-unknown-unknown
           python3 tests/fixtures/deployment/build.py tools/deployment
+      # After everything that takes the Host from `target`: the rules of this one can be wrong on
+      # purpose. Only the proof of the parity suite starts it.
+      - run: |
+          cargo build --locked -p devdesk-host --features planted-rules
+          cp target/debug/devdesk-host tools/planted-host
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: runtime-tools
@@ -83,7 +88,7 @@ jobs:
       matrix:
         include:
           - group: execution
-            suites: A B E P S execution
+            suites: A B E S parity replay execution
           - group: transactions
             suites: C T saga
           - group: saga
@@ -135,6 +140,8 @@ jobs:
           cache-bin: false
       - if: contains(matrix.suites, 'HA')
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends haproxy
+      - if: matrix.group == 'execution'
+        run: python3 -B tests/entrypoints/runtime_parity.py planted --host "$RUNNER_TEMP/tools/planted-host" --out "$RUNNER_TEMP/evidence/planted"
       - run: python3 scripts/check/runtime-suites.py ${{ matrix.suites }} --host "$RUNNER_TEMP/tools/devdesk-host" --out "$RUNNER_TEMP/evidence"
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

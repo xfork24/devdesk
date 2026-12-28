@@ -8,12 +8,15 @@ pub mod decision;
 pub mod events;
 pub mod failure;
 pub mod handling;
+#[cfg(feature = "planted-rules")]
+pub mod planted;
 pub mod policy;
 pub mod provider;
+pub mod replay;
 pub mod tool;
 pub mod transition;
 pub mod turn;
-pub use continuation::{ExecutionScope, Facts, Next, clear_wait, reduce};
+pub use continuation::{ExecutionScope, Facts, Next, clear_wait, reduce, stands};
 use devdesk_domain::{
     InvocationStep, ServiceFileReceipt, ServiceOperation, ServiceStepPlan, ServiceWait, require,
 };
@@ -142,6 +145,16 @@ pub fn stamp_question(prompt: &mut Value, now: u64) {
     {
         prompt["expires_at"] = json!(now.saturating_add(ttl.clamp(1, 2592000) * 1000));
     }
+}
+
+/// The request waits for the answer to this question. The host names the question.
+pub fn ask(r: &mut Value, prompt: &Value, id: &str, revision: u64, now: u64) {
+    let mut prompt = prompt.clone();
+    stamp_question(&mut prompt, now);
+    prompt["interaction_id"] = json!(id);
+    prompt["revision"] = json!(revision);
+    r["status"] = json!("waiting_interaction");
+    r["interaction"] = prompt;
 }
 
 pub fn question(contract: &Value, mode: &Value, effect: &Value) -> Result<Value> {
