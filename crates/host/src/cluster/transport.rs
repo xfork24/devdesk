@@ -331,7 +331,7 @@ async fn feed(Open(c): Open, h: HeaderMap, Query(q): Query<Args>) -> Response {
                 "requester" => Some(text(a, "principal")?),
                 "admin" => None,
                 // They only learn that something changed, and then ask what they may see.
-                "approver" | "reviewer" => Some(""),
+                "approver" | "reviewer" | "agent" => Some(""),
                 _ => return Err("denied".into()),
             };
             shared.viewed(a, |t| {

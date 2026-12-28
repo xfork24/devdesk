@@ -104,24 +104,8 @@ impl Worker {
                 .and_then(|task| task.task["budget"]["timeout_seconds"].as_u64())
                 .unwrap_or(900),
         );
-        self.activity = Some(Activity {
-            last_output: std::time::Instant::now(),
-            dsh: Default::default(),
-            limits: provider_limit::ProviderWatch::begin(r.session.runtime_binding.as_ref()),
-            budget,
-            deadline: std::time::Instant::now() + budget,
-            turn: r.turn.id.clone(),
-            request: 0,
-            external: None,
-            consumed: false,
-            terminal: None,
-            refused: None,
-            wait: None,
-            done: false,
-            buffered: vec![],
-            serial: 0,
-            assistant_item: 0,
-        });
+        let limits = provider_limit::ProviderWatch::begin(r.session.runtime_binding.as_ref());
+        self.activity = Some(Activity::begin(r.turn.id.clone(), budget, limits));
         let (method, params) = match self.provider {
             HarnessProvider::Codex => ("turn/start", {
                 let mut args = json!({"threadId":self.session,"input":[{"type":"text","text":provider_turn_text(r)?}]});

@@ -7,12 +7,14 @@ import os
 import runpy
 import shlex
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
 import urllib.error
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
+from itertools import pairwise
 from pathlib import Path
 from unittest.mock import patch
 from urllib.request import Request, urlopen
@@ -20,7 +22,7 @@ from urllib.request import Request, urlopen
 from domain_runtime import ROOT, infrastructure, port, until
 from runtime_binding import package
 from runtime_cutover import db
-from runtime_pool import Pool, post, stop
+from runtime_pool import Pool, crash, post, stop
 from runtime_release import _sign
 
 build = runpy.run_path(str(ROOT / "tests/fixtures/intake/build.py"))["build"]
@@ -393,18 +395,22 @@ def progress(stack, home, cfg, args, source):
     p.start("control")
     tools = home / "delay"
     tools.mkdir()
-    mark = tools / "started"
+    mark, armed = tools / "started", tools / "armed"
     wrapper = tools / "curl"
     wrapper.write_text(
-        "#!/bin/sh\ntouch "
+        f"#!/bin/sh\nif [ -e {shlex.quote(str(armed))} ]; then\n  touch "
         + shlex.quote(str(mark))
-        + "\nsleep 7\nexec "
+        + "\n  sleep 7\nfi\nexec "
         + shlex.quote(shutil.which("curl"))
         + ' "$@"\n'
     )
     wrapper.chmod(0o700)
     with patch.dict(os.environ, PATH=str(tools) + ":" + os.environ["PATH"]):
         old = p.start("runtime")
+    # The handlers take longer to come up than a step may stand still here.
+    first = p.rpc("submit", input={"title": "file-parity"}, request_key="first")
+    p.wait(first["request_id"], "completed")
+    armed.touch()
     rid = p.rpc("submit", input={"title": "file-parity"}, request_key="stall")[
         "request_id"
     ]
@@ -447,14 +453,35 @@ def progress(stack, home, cfg, args, source):
     p.wait(stay, "completed")
     warm = row(stay)
     assert warm["resumed_local"] is True
-    travel = wait_request("cache-miss")
-    until(lambda: row(travel)["status"] == "queued" and row(travel).get("node"))
-    stop(fresh)
+    def caught(key):
+        record = row(key)
+        return record["status"] == "queued" and record.get("node")
+
+    # The node goes on at once, so it is frozen before anybody can say where the request stands.
+    for attempt in range(50):
+        travel = wait_request(f"cache-miss-{attempt}")
+        until(lambda: caught(travel) or row(travel)["status"] == "completed")
+        fresh.send_signal(signal.SIGSTOP)
+        if caught(travel):
+            break
+        fresh.send_signal(signal.SIGCONT)
+        p.wait(travel, "completed")
+    else:
+        raise AssertionError("the node was never caught between two steps")
+    crash(fresh)
     p.cfg.update(host_id="elsewhere")
     p.start("runtime")
     p.wait(travel, "completed")
-    cold = row(travel)
+    # Later steps go on where the request has moved to, so every start is looked at.
+    starts = [
+        e["checkpoint"]
+        for e in p.archive(travel)["events"]
+        if e["type"] == "request.started"
+    ]
+    moves = [(a, b) for a, b in pairwise(starts) if a["node"] != b["node"]]
+    [(_, cold)] = moves
     assert cold["resumed_local"] is False
+    assert all(b["resumed_local"] for a, b in pairwise(starts) if a["node"] == b["node"])
     return {
         "alerts": result["alerts"],
         "lease_losses": moved["epoch"] - record["epoch"],

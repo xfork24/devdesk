@@ -7,6 +7,7 @@
 | `control` | [api.rs](../../../crates/host/src/cluster/api.rs) `serve` | 监听 `127.0.0.1:<--port>`，鉴权、受理、交互、事务命令、发布命令，以及归档、Webhook、对象清理和跨包委托后台任务 |
 | `runtime` | [scheduling.rs](../../../crates/host/src/cluster/scheduling.rs) `run` | 领取调用、运行包内处理器、提交步骤 |
 | `adapter` | [saga/driver.rs](../../../crates/host/src/cluster/saga/driver.rs) `run` | 派发 Saga 操作、查单、收取签名回执、推进补偿 |
+| `agent` | [executor.rs](../../../crates/host/src/cluster/executor.rs) `run` | 执行 Agent 轮次。不打开数据库与对象存储，只使用 Control 的公开接口 |
 | `preflight` | [admission.rs](../../../crates/host/src/cluster/admission.rs) `preflight` | 离线核对包与目标的能力，或回放检查点 |
 | `migrate` | [schema.rs](../../../crates/host/src/cluster/schema.rs) `migrate` | 数据库所有者离线升级运行时表结构后退出 |
 | `import-rsi` | [release/feedback.rs](../../../crates/host/src/cluster/release/feedback.rs) `import` | 把生产证据页导入开发数据集后退出 |
@@ -57,14 +58,26 @@
 
 ## Agent 步骤
 
-Runtime 不启动模型。工作流效果把请求转为 `waiting_agent`，由持有令牌的外部执行端通过 `agent.*` 方法领取和交付。
+Runtime 不启动模型。工作流效果把请求转为 `waiting_agent`，由持有令牌的执行端通过 `service.agent.*` 方法领取和交付。平台自带的执行端是角色 `agent`，用法见[Agent 执行端](../../runtime/agent-executor.md)。模型调用怎样登记、丢失的一轮由谁继续，规则在 [turn.rs](../../../crates/core/src/service_runtime/turn.rs)。
 
 | 模块 | 职责 |
 |---|---|
 | [agent.rs](../../../crates/host/src/cluster/agent.rs) | 轮次的创建、领取、检查点、交还、交付与核对 |
-| [agent_provider.rs](../../../crates/host/src/cluster/agent_provider.rs) | 选择模型候选，预留预算与并发 |
+| [agent/calls.rs](../../../crates/host/src/cluster/agent/calls.rs) | 登记模型调用与结果，退回没有花费的一轮，按证明接续丢失的一轮 |
+| [agent/desk.rs](../../../crates/host/src/cluster/agent/desk.rs) | 列出可领取的轮次，回答一轮是否仍有效，汇总健康信息 |
+| [agent_provider.rs](../../../crates/host/src/cluster/agent_provider.rs) | 选择模型候选，预留预算与并发，与网关的计数核对 |
 | [bridge.rs](../../../crates/host/src/cluster/bridge.rs) | 把冻结的工具名映射到读取或经审批的原子调整 |
 | [rollback.rs](../../../crates/host/src/cluster/rollback.rs) | 撤销已提交的本地调整，发现后续修订时拒绝覆盖 |
+
+执行端自己的模块在 `executor/` 下：
+
+| 模块 | 职责 |
+|---|---|
+| [config.rs](../../../crates/host/src/cluster/executor/config.rs) | 私有配置：Control 地址、令牌、模型的地址、凭据与价格 |
+| [control.rs](../../../crates/host/src/cluster/executor/control.rs) | 用 `curl` 调用 Control，在多个地址之间切换，长轮询变更流 |
+| [turn.rs](../../../crates/host/src/cluster/executor/turn.rs) | 一轮从领取到交付或移交。每次调用前登记，失去轮次时删除容器 |
+| [gateway.rs](../../../crates/host/src/cluster/executor/gateway.rs)、[answer.rs](../../../crates/host/src/cluster/executor/answer.rs) | 核对并发送模型请求，按传输结果判断是否可能计费，读取用量 |
+| [brief.rs](../../../crates/host/src/cluster/executor/brief.rs) | 交给模型的说明和工具，以及留给下一轮的进展 |
 
 ## 外部业务操作（Adapter）
 

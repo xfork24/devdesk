@@ -17,6 +17,7 @@ mod dispatch;
 mod effects;
 #[cfg(test)]
 mod event_tests;
+mod executor;
 #[cfg(test)]
 mod failure_tests;
 use binding::transaction_effect;
@@ -263,6 +264,28 @@ impl Cluster {
     }
 }
 
+/// The first signal ends the process in order.
+fn stoppable() -> Outcome<()> {
+    let asked = crate::termination_signal().map_err(|_| "signal_handler")?;
+    tokio::spawn(async move {
+        eprintln!("stopping after {}", asked.await);
+        startup::tell("STOPPING=1");
+        lease::leave();
+    });
+    Ok(())
+}
+
+/// The executor of agents has neither the database nor a service of its own.
+async fn agent(args: &[String]) -> Outcome<()> {
+    stoppable()?;
+    let params = args.to_owned();
+    let result = tokio::task::spawn_blocking(move || executor::run(&params))
+        .await
+        .map_err(|_| "executor_exit")?;
+    devdesk_adapters::domain_packages::worker::shutdown_pool();
+    result
+}
+
 pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
     devdesk_adapters::register_core_extensions();
     if role == "preflight" {
@@ -284,14 +307,10 @@ pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
         "control" => Role::Control,
         "runtime" => Role::Runtime,
         "adapter" => Role::Adapter,
+        "agent" => return agent(args).await,
         _ => return Err("invalid_role".into()),
     };
-    let asked = crate::termination_signal().map_err(|_| "signal_handler")?;
-    tokio::spawn(async move {
-        eprintln!("stopping after {}", asked.await);
-        startup::tell("STOPPING=1");
-        lease::leave();
-    });
+    stoppable()?;
     let port = match role {
         Role::Control => args
             .windows(2)

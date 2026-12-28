@@ -28,7 +28,7 @@
 
 ## Agent 岗位
 
-集群不直接启动模型进程。工作流效果把请求转为 `waiting_agent`，外部执行端以 `agent` 角色领取一轮，执行后交付。
+Runtime 不启动模型进程。工作流效果把请求转为 `waiting_agent`，由[执行端](agent-executor.md)以 `agent` 角色领取一轮，执行后交付。执行端是单独的角色 `devdesk-host --role agent`，也可以按下面的方法自己实现。
 
 ```json
 {
@@ -43,24 +43,28 @@
 }
 ```
 
-`max_turns` 默认 8，上限 32。`grant_ms` 是一轮授权的时长，默认和上限都是 120000。需要工具时，在岗位绑定的 `tools` 中逐个定义，见[工具](#工具)。
+`max_turns` 默认 8，上限 32，等待审批和没有花费的轮次不计入。`instructions` 是可选的岗位说明，随领取交给执行端。`grant_ms` 是一轮授权的时长，默认和上限都是 120000。需要工具时，在岗位绑定的 `tools` 中逐个定义，见[工具](#工具)。
 
 | 方法 | 角色 | 作用 |
 |---|---|---|
-| `service.agent.claim` | agent | 领取一轮，得到冻结输入、模型、短期授权、可用工具及其参数格式（`tool_definitions`），以及本轮已提出的写入（`tool_calls`）。`tools` 是已经用过的工具名 |
+| `service.agent.waiting` | agent | 列出自己现在能领取的轮次，以及没有新事件时下一次查询的时间 `next_at`。不包含输入 |
+| `service.agent.claim` | agent | 领取一轮，得到冻结输入、岗位说明、交付的 `spec`、模型、短期授权、可用工具及其参数格式（`tool_definitions`），以及本轮已提出的写入（`tool_calls`）。`tools` 是已经用过的工具名。带 `recorded: true` 表示会逐次登记模型调用 |
+| `service.agent.send`、`settle` | agent | 每次模型调用之前取得许可，之后登记结果 `answered`、`refused`、`unsent` 或 `unknown`，附用量和要保存的进展 |
+| `service.agent.release` | agent | 退回没有花费的一轮，附原因。不计入 `max_turns` |
+| `service.agent.status` | agent | 手中的一轮是否仍然有效 |
 | `service.agent.tool` | agent | 使用工具：`tool`、`parameters`、`command_id` |
 | `service.agent.review_tool`、`approve_tool`、`reject_tool` | approver | 按 `call` 查看一次写入，按 `digest` 批准或拒绝，拒绝时附 `reason` |
 | `service.agent.provision` | admin | 按 `agent_inventory` 建立资源，每个部署执行一次 |
-| `service.agent.checkpoint`、`yield` | agent | 保存上下文，把下一轮交给其他执行者 |
+| `service.agent.checkpoint`、`yield` | agent | 保存上下文，把下一轮交给其他执行者。`yield` 可附原因 `code` |
 | `service.agent.deliver` | agent | 交付结果，按步骤冻结的 Spec 校验 |
-| `service.agent.reconcile` | admin | 处理授权过期、结果不明的轮次 |
+| `service.agent.reconcile` | admin | 处理授权过期、结果不明的轮次，见[执行端丢失之后](agent-executor.md#执行端丢失之后) |
 | `service.agent.review_rollback`、`rollback` | compensator | 撤销该轮已经提交的库内写入 |
 
-执行者丢失响应后，系统不会自动开始新的计费轮次，需要管理员核对。交付不符合 Spec 时请求失败，错误为 `delivery_rejected`。
+执行者丢失后，只有登记证明没有花费或回答已经保存时，其他执行者才能自动继续，见[执行端丢失之后](agent-executor.md#执行端丢失之后)。没有登记或结果不明的轮次需要管理员核对，不会自动开始新的计费。交付不符合 Spec 时请求失败，错误为 `delivery_rejected`。
 
-契约在 `resources.execution_v1.provider_requirements.agent` 中声明 `agent/1` 时，模型由 `agent_providers.<岗位>` 的 `candidates` 与 `budget_micros` 选出，领取时预留费用。
+契约在 `resources.execution_v1.provider_requirements.agent` 中声明 `agent/1` 时，模型由 `agent_providers.<岗位>` 的 `candidates` 与 `budget_micros` 选出，领取时预留费用，之后与执行端计到的费用核对。
 
-[`agent_bridge.py`](../../scripts/domain/agent_bridge.py) 是执行端示例。macOS 上用系统沙箱运行 Pi；设置 `DEVDESK_AGENT_OCI=sha256:<镜像摘要>` 后，在 Linux 上改用固定摘要的无网容器。`Turn.ask(…, tools=[…])` 把所列工具的参数格式交给模型，`Turn.use` 提交模型选择的工具和参数。开发 Host 的六种 Harness 不会自动成为生产执行端。
+[`agent_bridge.py`](../../scripts/domain/agent_bridge.py) 是验收用的脚本化执行端，不逐次登记模型调用，生产中使用上面的角色。macOS 上用系统沙箱运行 Pi；设置 `DEVDESK_AGENT_OCI=sha256:<镜像摘要>` 后，在 Linux 上改用固定摘要的无网容器。`Turn.ask(…, tools=[…])` 把所列工具的参数格式交给模型，`Turn.use` 提交模型选择的工具和参数。开发 Host 的六种 Harness 不会自动成为生产执行端。
 
 ### 工具
 
@@ -120,7 +124,7 @@
 资源的修订在提出、展示和批准时各读一次，批准时以当时的修订为准，旧页面上的批准返回 `approval_mismatch`。批准到写入之间修订又变了，就什么都不写，批准作废，同一项写入带着最新数量和原因 `resource_changed` 重新等待批准。资源只会因为已批准的写入或撤销而变化，平台自己不重试，所以每次重新询问都对应一笔已经完成的其他写入，争用不会无限循环，也不会写入没有人看过的内容。审批人失去权限时原因为 `approval_revoked`，本轮移交后尚未使用的批准以 `turn_ended` 作废。
 
 - 参数相同就是同一次写入，与 `command_id`、执行实例和轮次无关，理由的措辞也不影响。丢失答复或换节点后重复调用只会得到原来的回执。同一 `command_id` 换参数返回 `idempotency_conflict`。确实要重复同样的改动时，在参数中加入区分的字段。
-- 等待审批没有期限。Agent 可以保存检查点并移交，审批人在没有人持有这一轮时也能决定，下一次领取时从 `tool_calls` 看到结果。授权过期而没有移交的轮次先由管理员核对。
+- 等待审批没有期限，也不计入 `max_turns`。Agent 可以保存检查点并移交，审批人在没有人持有这一轮时也能决定，下一次领取时从 `tool_calls` 看到结果。授权过期而没有移交的轮次按[登记](agent-executor.md#执行端丢失之后)处理。
 - 请求取消或失败时，`service.agent.rollback` 把它写入的全部数量一次退回，其他请求在同一资源上的写入保留。`review_rollback` 给出当时的前后数量，核对后资源又有变化时要重新核对。
 
 ## 内部服务与技能

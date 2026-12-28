@@ -22,6 +22,8 @@ mod policy;
 mod registry;
 #[path = "service_cluster/retention.rs"]
 mod retention;
+#[path = "service_cluster/rounds.rs"]
+mod rounds;
 #[path = "service_cluster/versions.rs"]
 mod versions;
 pub use bells::{Rest, SCAN, Watch, stir};
@@ -31,6 +33,7 @@ use link::{Link, Session};
 use locks::{Held, Mode, TOO_NARROW};
 pub use policy::{InForce, schema_owner};
 pub use retention::Seal;
+pub use rounds::Caller;
 use serde_json::{Value, json};
 use std::{
     collections::BTreeSet,

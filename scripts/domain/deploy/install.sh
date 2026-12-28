@@ -6,7 +6,8 @@ set -euo pipefail
 
 here="$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 release="$(cd -P -- "$here/../../.." && pwd)"
-engine=devdesk-containers
+# One engine runs the handlers of packages, the other one the agents.
+engines=(devdesk-containers devdesk-agent-containers)
 
 fail() {
   printf '%s\n' "$1" >&2
@@ -28,33 +29,39 @@ systemd-sysusers /etc/sysusers.d/devdesk.conf
 systemd-tmpfiles --create /etc/tmpfiles.d/devdesk.conf
 
 # Every id inside a container is one of these ids of the machine, and no real account.
-for kind in uid gid; do
-  if ! grep -q "^$engine:" "/etc/sub$kind"; then
-    first="$(awk -F: 'BEGIN { n = 524288 } $2 + $3 > n { n = $2 + $3 } END { print n }' "/etc/sub$kind")"
-    usermod "--add-sub${kind}s" "$first-$((first + 65535))" "$engine"
-  fi
+for engine in "${engines[@]}"; do
+  for kind in uid gid; do
+    if ! grep -q "^$engine:" "/etc/sub$kind"; then
+      first="$(awk -F: 'BEGIN { n = 524288 } $2 + $3 > n { n = $2 + $3 } END { print n }' "/etc/sub$kind")"
+      usermod "--add-sub${kind}s" "$first-$((first + 65535))" "$engine"
+    fi
+  done
 done
 
 for unit in devdesk@.service devdesk-migrate.service; do
   install -Dm644 "$here/$unit" "/etc/systemd/system/$unit"
 done
-for role in control runtime adapter; do
+for role in control runtime adapter agent; do
   install -Dm644 "$here/devdesk@$role.service.d/role.conf" "/etc/systemd/system/devdesk@$role.service.d/role.conf"
 done
-for unit in "$engine.socket" "$engine.service"; do
-  install -Dm644 "$here/$unit" "/etc/systemd/user/$unit"
+for engine in "${engines[@]}"; do
+  for unit in "$engine.socket" "$engine.service"; do
+    install -Dm644 "$here/$unit" "/etc/systemd/user/$unit"
+  done
 done
 ln -sfn "$release" /opt/devdesk
 systemctl daemon-reload
 
-# The user manager of the engine starts at boot, without anybody logging in.
-loginctl enable-linger "$engine"
-manager=(systemctl --user --machine="$engine@.host")
-for _ in $(seq 50); do
-  "${manager[@]}" daemon-reload 2>/dev/null && break
-  sleep 0.2
+# The user manager of an engine starts at boot, without anybody logging in.
+for engine in "${engines[@]}"; do
+  loginctl enable-linger "$engine"
+  manager=(systemctl --user --machine="$engine@.host")
+  for _ in $(seq 50); do
+    "${manager[@]}" daemon-reload 2>/dev/null && break
+    sleep 0.2
+  done
+  "${manager[@]}" enable --now --quiet "$engine.socket"
 done
-"${manager[@]}" enable --now --quiet "$engine.socket"
 
 printf '已安装 %s\n下一步：写 /etc/devdesk/*.json，拉取处理器镜像，再运行 %s\n' \
   "$("$release/devdesk-host" --version)" /opt/devdesk/scripts/domain/deploy/check-node.py

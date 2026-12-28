@@ -142,7 +142,7 @@ Runtime 主配置的 `parallel_requests` 是一个进程同时执行的请求数
 
 ### 步骤
 
-1. 安装依赖，解包并运行安装脚本。脚本创建五个账户、目录和单元，把 `/opt/devdesk` 指向本次发布，启动容器运行时，不启动任何角色。可以重复执行，不改动已有配置。
+1. 安装依赖，解包并运行安装脚本。脚本创建七个账户、目录和单元，把 `/opt/devdesk` 指向本次发布，启动两个容器运行时，不启动任何角色。可以重复执行，不改动已有配置。
 
 ```sh
 apt-get update && apt-get install -y --no-install-recommends podman uidmap dbus-user-session curl python3
@@ -167,6 +167,7 @@ podman --url unix:///run/devdesk-containers/engine.sock pull "$(cat /opt/devdesk
 | `/etc/devdesk/control.json` | 上面的通用字段和 Control 字段，使用应用账户 |
 | `/etc/devdesk/runtime.json` | 通用字段，去掉 `tokens`、`webhook`、`web_root`，加上下面的 `containers` |
 | `/etc/devdesk/adapter.json` | 使用 Saga 时才需要，见[业务事务](transactions.md#运行适配器)。目标系统的凭据只写在这里 |
+| `/etc/devdesk/agent.json` | 有 Agent 岗位时才需要，格式不同，见 [Agent 执行端](agent-executor.md#配置)。模型的凭据只写在这里 |
 
 ```json
 { "containers": { "socket": "/run/devdesk-containers/engine.sock", "directory": "/var/lib/devdesk-handlers" } }
@@ -187,7 +188,7 @@ systemctl start devdesk@control && systemctl stop devdesk@control
 /opt/devdesk/scripts/domain/deploy/check-node.py
 ```
 
-7. 启动并设为开机启动，没有 Saga 时去掉 Adapter：
+7. 启动并设为开机启动，没有 Saga 时去掉 Adapter，有 Agent 岗位时加上 `devdesk@agent`：
 
 ```sh
 systemctl enable --now devdesk@control devdesk@runtime devdesk@adapter
@@ -227,8 +228,10 @@ curl -fsS http://127.0.0.1:9071/rpc \
 | 单元 | 账户 | 说明 |
 |---|---|---|
 | [`devdesk@control`、`devdesk@runtime`、`devdesk@adapter`](../../scripts/domain/deploy/devdesk@.service) | 与角色同名，如 `devdesk-control` | 每个角色一个账户。配置由 `LoadCredential` 注入，其他账户读不到 |
+| [`devdesk@agent`](../../scripts/domain/deploy/devdesk@agent.service.d/role.conf) | `devdesk-agent` | [Agent 执行端](agent-executor.md)，可以装在另外的机器上，不需要数据库与对象存储 |
 | [`devdesk-migrate`](../../scripts/domain/deploy/devdesk-migrate.service) | `devdesk-migrate` | 离线[升级表结构](storage-and-recovery.md#升级表结构)。启动时先停止三个角色，完成后需要重新启动它们 |
 | [`devdesk-containers.socket`](../../scripts/domain/deploy/devdesk-containers.service) | `devdesk-containers` | rootless Podman，由该账户的用户管理器运行，开机自动启动。该账户不持有任何凭据 |
+| [`devdesk-agent-containers.socket`](../../scripts/domain/deploy/devdesk-agent-containers.service) | `devdesk-agent-containers` | 同上，只给 Agent 执行端使用 |
 
 - **只有 Runtime 能使用容器运行时。** 它和 Podman 之间通过 `/run/devdesk-containers/engine.sock` 连接。处理器在容器内的用户映射为一个没有账户的从属编号。处理器的输出不写入日志。
 - **处理器文件**在 `/var/lib/devdesk-handlers`，由 Runtime 写入，Podman 只能按路径读取。不使用临时目录，因为单元的 `PrivateTmp` 使 Podman 看不到它。

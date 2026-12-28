@@ -21,10 +21,13 @@ import subprocess
 import sys
 from urllib.parse import urlsplit
 
-ROLES = ('control', 'runtime', 'adapter')
-ENGINE = 'devdesk-containers'
-SOCKET = '/run/devdesk-containers/engine.sock'
-HANDLERS = '/var/lib/devdesk-handlers'
+ROLES = ('control', 'runtime', 'adapter', 'agent')
+# By the role that uses it: the account of the engine, the directory of `containers`, and who else
+# may pass through that directory. Agents get no files from their node.
+ENGINES = {
+    'runtime': ('devdesk-containers', '/var/lib/devdesk-handlers', 'devdesk-containers', 0o2710),
+    'agent': ('devdesk-agent-containers', '/var/lib/devdesk-agent/turns', 'devdesk-agent', 0o700),
+}
 HOST = Path('/opt/devdesk/devdesk-host')
 CONTROLLERS = {'cpu', 'memory', 'pids'}
 missing = []
@@ -37,12 +40,12 @@ def say(ok, name, found, fix=''):
     return ok
 
 
-def run(*command, account=None):
+def run(*command, account=None, limit=20):
     """Exit code and output of a command that only reads."""
     if account:
         command = ('runuser', '-u', account, '--', *command)
     try:
-        done = subprocess.run(command, capture_output=True, text=True, timeout=20, cwd='/')
+        done = subprocess.run(command, capture_output=True, text=True, timeout=limit, cwd='/')
     except (OSError, subprocess.TimeoutExpired) as error:
         return 127, str(error)
     return done.returncode, (done.stdout if done.returncode == 0 else done.stderr).strip()
@@ -136,9 +139,12 @@ def role(name, port):
     cfg = settings(name)
     if name == 'control':
         listen((cfg or {}).get('listen', '127.0.0.1'), port, shown.get('ActiveState') == 'active')
-    if name == 'runtime':
-        engine(cfg and (cfg.get('containers') or {}))
+    if name in ENGINES:
+        engine(name, cfg and (cfg.get('containers') or {}))
     if cfg is None:
+        return
+    if name == 'agent':
+        agent(cfg)
         return
     stop_limit(shown.get('TimeoutStopUSec', ''), cfg)
     reach('数据库', cfg.get('database'), 5432)
@@ -153,10 +159,32 @@ def role(name, port):
         '已配置' if 'adapter_keys' in cfg else '未配置', '只有 Adapter 的配置带 adapter_keys')
 
 
+def agent(cfg):
+    """The executor checks the rest by itself: its image, Control, and whether the providers can be
+    reached. It asks no model."""
+    for name in ('database', 'bucket', 'secret', 'tokens', 'adapter_keys'):
+        if name in cfg:
+            say(False, '最小权限', f'配置带有 {name}', '执行端只访问 Control，不要写数据库和对象存储的凭据')
+    limits = [m.get('call_ms', 90000) for m in (cfg.get('models') or {}).values() if isinstance(m, dict)]
+    shown = unit('devdesk@agent.service', 'TimeoutStopUSec').get('TimeoutStopUSec', '')
+    stop_time(shown, max(limits, default=90000) / 1000 + 30)
+    code, out = run('systemd-run', '--quiet', '--pipe', '--wait', '--collect',
+                    '--property=User=devdesk-agent', '--property=PrivateTmp=yes',
+                    '--property=LoadCredential=cluster:/etc/devdesk/agent.json',
+                    '--property=Environment=HOME=/var/lib/devdesk-agent',
+                    # `systemd-run` does not know the `%d` of a unit file.
+                    '/bin/sh', '-c', 'DEVDESK_CLUSTER_CONFIG=${CREDENTIALS_DIRECTORY}/cluster '
+                    f'exec {HOST} --role agent --check', limit=120)
+    say(code == 0, '执行端自检', '；'.join(out.splitlines()), '按说明修改 /etc/devdesk/agent.json 或拉取镜像')
+
+
 def stop_limit(shown, cfg):
+    stop_time(shown, (cfg.get('stop_drain_ms', 5000) + cfg.get('stop_grace_ms', 30000)) / 1000 + 10)
+
+
+def stop_time(shown, need):
     units = {'min': 60, 's': 1}
     limit = sum(int(n) * units[u] for n, u in re.findall(r'(\d+)(min|s)\b', shown))
-    need = (cfg.get('stop_drain_ms', 5000) + cfg.get('stop_grace_ms', 30000)) / 1000 + 10
     say(shown == 'infinity' or limit >= need, '停止时限', shown, f'TimeoutStopSec 至少 {need:.0f} 秒')
 
 
@@ -173,9 +201,11 @@ def listen(address, port, active):
             '换用本机地址或空闲端口')
 
 
-def engine(chosen):
-    """The rootless engine: what the kernel, the account and the engine itself have to offer.
-    `chosen` is `containers` of the configuration, or None without one."""
+def engine(role, chosen):
+    """The rootless engine of a role: what the kernel, the account and the engine itself have to
+    offer. `chosen` is `containers` of the configuration, or None without one."""
+    name, directory, group, mode = ENGINES[role]
+    endpoint = f'/run/{name}/engine.sock'
     code, out = run('podman', '--version')
     say(code == 0 and version(out) >= (4, 3), 'Podman', out, '安装 4.3 或更高版本')
     spaces = read('/proc/sys/user/max_user_namespaces')
@@ -189,24 +219,24 @@ def engine(chosen):
         raised = path and (path.stat().st_mode & stat.S_ISUID or 'security.capability' in os.listxattr(path))
         say(bool(raised), tool, str(path or '未安装'), '安装 uidmap（或 shadow-utils）')
     for file in ('/etc/subuid', '/etc/subgid'):
-        rows = [line.split(':') for line in (read(file) or '').splitlines() if line.startswith(ENGINE + ':')]
+        rows = [line.split(':') for line in (read(file) or '').splitlines() if line.startswith(name + ':')]
         count = sum(int(row[2]) for row in rows)
-        say(count >= 65536, file, f'{ENGINE} 有 {count} 个从属编号', '运行 install.sh')
-    known = owner(ENGINE)
-    lingering = Path('/var/lib/systemd/linger', ENGINE).exists()
-    say(lingering, '开机启动容器运行时', '是' if lingering else '否', f'loginctl enable-linger {ENGINE}')
+        say(count >= 65536, file, f'{name} 有 {count} 个从属编号', '运行 install.sh')
+    known = owner(name)
+    lingering = Path('/var/lib/systemd/linger', name).exists()
+    say(lingering, '开机启动容器运行时', '是' if lingering else '否', f'loginctl enable-linger {name}')
     if not known:
         return
-    uid = account(ENGINE).pw_uid
+    uid = account(name).pw_uid
     given = read(f'/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/cgroup.controllers') or ''
     say(CONTROLLERS <= set(given.split()), 'cgroup 委派', given or '用户管理器没有运行',
         '为 user@.service 配置 Delegate=cpu memory pids。缺少时处理器无法启动，或没有资源上限')
     if chosen is not None:
-        wanted = {'socket': SOCKET, 'directory': HANDLERS}
+        wanted = {'socket': endpoint, 'directory': directory}
         say(chosen == wanted, '配置的 containers', json.dumps(chosen), json.dumps(wanted))
-    place(HANDLERS, 'devdesk-runtime', ENGINE, 0o2710)
-    place(str(Path(SOCKET).parent), ENGINE, 'devdesk-runtime', 0o2750)
-    answer()
+    place(directory, f'devdesk-{role}', group, mode)
+    place(f'/run/{name}', name, f'devdesk-{role}', 0o2750)
+    answer(role, name, endpoint)
 
 
 def place(path, user, group, mode):
@@ -220,11 +250,11 @@ def place(path, user, group, mode):
     say(ok, f'目录 {path}', shown, f'应为 {user}:{group} {mode:o}，运行 install.sh')
 
 
-def answer():
-    ask = ('podman', '--url', f'unix://{SOCKET}')
-    code, out = run(*ask, 'info', '--format', '{{.Host.Security.Rootless}} {{.Host.CgroupManager}}', account='devdesk-runtime')
+def answer(role, name, endpoint):
+    ask = ('podman', '--url', f'unix://{endpoint}')
+    code, out = run(*ask, 'info', '--format', '{{.Host.Security.Rootless}} {{.Host.CgroupManager}}', account=f'devdesk-{role}')
     if not say(code == 0 and out == 'true systemd', '容器运行时', out.split('\n')[0],
-               f'systemctl --user -M {ENGINE}@.host status {ENGINE}.socket'):
+               f'systemctl --user -M {name}@.host status {name}.socket') or role == 'agent':
         return
     source = read(Path(__file__).with_name('worker-image'))
     code, out = run(*ask, 'image', 'exists', source, account='devdesk-runtime')

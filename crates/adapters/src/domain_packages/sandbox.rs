@@ -20,7 +20,7 @@ const RUN: &str = "devdesk.run";
 const NODE: &str = "devdesk.node";
 /// Neither the engine's account nor the image's root, but one of the account's subordinate ids.
 const NOBODY: &str = "65534:65534";
-pub(super) const CHECK: &[u8] = include_bytes!("../../runtime/node-check.mjs");
+pub(crate) const CHECK: &[u8] = include_bytes!("../../runtime/node-check.mjs");
 pub(super) const CHECK_HANDLER: &str = "node.check";
 
 struct Node {
@@ -141,12 +141,12 @@ fn client(node: Option<&Node>) -> Command {
     command
 }
 
-pub(super) fn engine() -> Command {
+pub(crate) fn engine() -> Command {
     client(DEPLOYED.get())
 }
 
 /// What Podman does differently from Docker unless it is told otherwise.
-pub(super) fn options() -> Vec<String> {
+pub(crate) fn options() -> Vec<String> {
     DEPLOYED.get().map(podman_options).unwrap_or_default()
 }
 
@@ -163,13 +163,13 @@ fn podman_options(node: &Node) -> Vec<String> {
     ]
 }
 
-fn ask(args: &[&str]) -> Result<process::Output> {
+pub(crate) fn ask(args: &[&str]) -> Result<process::Output> {
     let mut command = engine();
     command.args(args);
     process::capture_command_split(command, LIMIT, None)
 }
 
-pub(super) fn remove(container: &str) {
+pub(crate) fn remove(container: &str) {
     let _ = match DEPLOYED.get() {
         // Without a time Podman first waits ten seconds for a process that ignores SIGTERM.
         Some(_) => ask(&["rm", "--force", "--time=0", "--ignore", container]),
@@ -178,7 +178,7 @@ pub(super) fn remove(container: &str) {
 }
 
 /// Whether the engine answers. A deployed one must not run as root.
-pub(super) fn answering() -> Result<()> {
+pub(crate) fn answering() -> Result<()> {
     let Some(node) = DEPLOYED.get() else {
         return match docker::daemon_info("{{.ServerVersion}}", LIMIT) {
             Err(error) if error.code == "provider_unavailable" => Err(err(
@@ -239,7 +239,7 @@ pub(super) fn image(reference: &str) -> Result<()> {
 }
 
 /// Ends containers of processes that are gone. A handler in an endless loop outlives its host.
-pub(super) fn sweep() {
+pub(crate) fn sweep() {
     let Some(node) = DEPLOYED.get() else {
         return;
     };
@@ -260,7 +260,7 @@ pub(super) fn sweep() {
 }
 
 /// Compares what the worker found inside its sandbox with what the engine was asked for.
-pub(super) fn confined(found: &Value, memory: u64, cpus: u64, pids: u64) -> Result<()> {
+pub(crate) fn confined(found: &Value, memory: u64, cpus: u64, pids: u64) -> Result<()> {
     let number = |key: &str| found[key].as_str().and_then(|v| v.parse::<u64>().ok());
     let mut missing = vec![];
     let mut need = |held: bool, name: &str, shown: &Value| {

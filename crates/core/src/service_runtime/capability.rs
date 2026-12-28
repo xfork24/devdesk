@@ -408,12 +408,14 @@ pub fn delivery(
     value: &Value,
     validate: impl FnOnce(&Value, &Value) -> Result<()>,
 ) -> Result<Value> {
-    if !round["spec"].is_object()
-        || value.to_string().len() > 65536
-        || validate(&round["spec"], value).is_err()
-    {
-        return Err(err("delivery_rejected", "未满足岗位交付契约"));
+    let refused = |why: String| err("delivery_rejected", format!("未满足岗位交付契约：{why}"));
+    if !round["spec"].is_object() {
+        return Err(refused("岗位没有交付规则".into()));
     }
+    if value.to_string().len() > 65536 {
+        return Err(refused("交付超过 65536 字节".into()));
+    }
+    validate(&round["spec"], value).map_err(|error| refused(error.message))?;
     Ok(json!({"round_id":round["id"],"delivery":value}))
 }
 

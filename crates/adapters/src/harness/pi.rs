@@ -528,12 +528,16 @@ pub(super) fn answer_tool(
     request: &Value,
     receipt: &ToolReceipt,
 ) -> Result<()> {
+    answer_value(worker, request, &json!(receipt))
+}
+
+pub(super) fn answer_value(worker: &mut Worker, request: &Value, receipt: &Value) -> Result<()> {
     require(request["kind"] == "dialog", "pi 工具回执缺少原始对话请求")?;
     reply(
         worker,
         &string(request, "id")?,
         "pi-tool",
-        Some(serde_json::to_string(receipt).map_err(storage)?),
+        Some(receipt.to_string()),
     )
 }
 

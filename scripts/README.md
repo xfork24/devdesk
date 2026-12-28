@@ -16,7 +16,7 @@
 | `domain/` | `recovery_inventory.py`、`handover.py` | 数据库换主：核对对象与包，执行五阶段交接 |
 | `domain/` | `retention.py` | 生产集群：只读审计已清理的历史，核对声明链、签名和归档 |
 | `domain/` | `agent_bridge.py` | 生产 Agent 岗位的执行端示例 |
-| `domain/deploy/` | `install.sh`、`check-node.py`、systemd 单元、`image/Dockerfile`、`haproxy.cfg` | 在 Linux 上安装生产角色、检查本机缺项、构建容器镜像。用法见[部署](../docs/runtime/deployment.md#在-linux-上安装) |
+| `domain/deploy/` | `install.sh`、`check-node.py`、systemd 单元、`image/Dockerfile`、`agent-image/Dockerfile`、`haproxy.cfg` | 在 Linux 上安装生产角色、检查本机缺项、构建容器镜像。用法见[部署](../docs/runtime/deployment.md#在-linux-上安装) |
 | `quality/` | `run.py` 等 | 变更影响、依赖、覆盖率和实现规模的度量脚本 |
 | `storage/` | `export-legacy.py` | [旧版数据只读导出](../docs/design/data-and-recovery.md#旧版只读导出) |
 | `check/` | `check.sh` | 默认回归：权限资产、Web、Rust、HTTP、运行环境准备、debug/release Chromium |
