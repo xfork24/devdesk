@@ -108,6 +108,85 @@ async fn x06_x07_two_seats_one_proxy_revoke_and_exact_result() {
     personal_decision(true).await;
 }
 
+fn confirmation_run(w: &Workspace, tags: &[String]) -> (String, Value) {
+    let draft=w.dispatch("workflow.create",json!({"command_id":id(),"payload":{"name":"Personal approvals","document":{"schema_version":6,"stages":[{"key":"work","name":"Work"}],"steps":[{"key":"confirm","name":"Confirm","stage":"work","executor":{"type":"control"},"confirmation":"human","tags":tags}]}}})).unwrap();
+    let workflow=w.dispatch("workflow.publish",json!({"command_id":id(),"target":draft["id"],"expected_revision":draft["revision"],"payload":{}})).unwrap();
+    let project = w
+        .dispatch(
+            "project.create",
+            json!({"command_id":id(),"payload":{"title":"D13"}}),
+        )
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let run=w.dispatch("workflow.start",json!({"project_id":project,"command_id":id(),"target":project,"expected_revision":1,"payload":{"orchestration":{"mode":"manual"},"workflow_ref":workflow["id"],"role_agent_bindings":{}}})).unwrap();
+    (project, run)
+}
+
+#[test]
+fn workflow_preview_aliases_bind_the_same_reviewer() {
+    use crate::workspace::RequestOrigin;
+    let root = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
+    let (project, run) = confirmation_run(&w, &[]);
+    let engine = w.project_engine(Some(&project)).unwrap();
+    let snapshot = || {
+        engine
+            .store
+            .snapshot()
+            .unwrap()
+            .configuration(run["id"].as_str().unwrap())
+            .unwrap()
+            .clone()
+    };
+    let row = snapshot();
+    let instance = w
+        .dispatch(
+            "query.workflow_instance",
+            json!({"project_id":project,"id":run["id"]}),
+        )
+        .unwrap();
+    let mut step = instance["runtime"]["plan"]["document"]["steps"][0].clone();
+    step["budget"]["timeout_seconds"] = json!(420);
+    let changes = json!({"plan_revision_id":row.data["active_plan_revision_id"],
+        "reason":"Adjust the pending confirmation timeout",
+        "operations":[{"type":"upsert_step","step":step}]});
+    let params = json!({"project_id":project,"id":run["id"],"changeset":changes});
+    let principal = |name: &str| Principal {
+        subject: name.into(),
+        source: "configured_token",
+        operator: true,
+        grant: None,
+        membership: None,
+        reviewers: None,
+        channel: None,
+    };
+    let alice = principal("alice");
+    let bob = principal("bob");
+    let preview = |method, user| {
+        w.dispatch_http_rpc(method, params.clone(), RequestOrigin::Operator(user))
+            .unwrap()
+            .value["preview_hash"]
+            .clone()
+    };
+    let hash = preview("query.workflow_change_preview", &alice);
+    assert!(hash.is_string());
+    assert_eq!(hash, preview("workflow.change.preview", &alice));
+    assert_ne!(hash, preview("query.workflow_change_preview", &bob));
+    let apply = |user| {
+        w.dispatch_http_rpc("workflow.change.apply",
+        json!({"project_id":project,"command_id":id(),"target":run["id"],"expected_revision":row.revision,
+            "payload":{"changeset":changes,"preview_hash":hash}}),RequestOrigin::Operator(user))
+    };
+    let denied = apply(&bob)
+        .err()
+        .expect("another operator cannot reuse the preview");
+    assert!(denied.message.contains("预演已过期"), "{denied:?}");
+    assert_eq!(snapshot().revision, row.revision);
+    apply(&alice).unwrap();
+}
+
 async fn personal_decision(multi: bool) {
     let dir = tempfile::tempdir().unwrap();
     let root = tempfile::tempdir().unwrap();
@@ -121,18 +200,7 @@ async fn personal_decision(multi: bool) {
     } else {
         vec![]
     };
-    let draft=w.dispatch("workflow.create",json!({"command_id":id(),"payload":{"name":"Personal approvals","document":{"schema_version":6,"stages":[{"key":"work","name":"Work"}],"steps":[{"key":"confirm","name":"Confirm","stage":"work","executor":{"type":"control"},"confirmation":"human","tags":tags}]}}})).unwrap();
-    let workflow=w.dispatch("workflow.publish",json!({"command_id":id(),"target":draft["id"],"expected_revision":draft["revision"],"payload":{}})).unwrap();
-    let project = w
-        .dispatch(
-            "project.create",
-            json!({"command_id":id(),"payload":{"title":"D13"}}),
-        )
-        .unwrap()["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let run=w.dispatch("workflow.start",json!({"project_id":project,"command_id":id(),"target":project,"expected_revision":1,"payload":{"orchestration":{"mode":"manual"},"workflow_ref":workflow["id"],"role_agent_bindings":{}}})).unwrap();
+    let (project, run) = confirmation_run(&w, &tags);
     let engine = w.project_engine(Some(&project)).unwrap();
     let snapshot = || {
         engine

@@ -189,6 +189,12 @@ impl Workspace {
         domain_epoch: Option<u64>,
         origin: RequestOrigin<'_>,
     ) -> Option<Result<Value>> {
+        // Both public names must bind the same reviewer and project before
+        // returning the preview. A generic query only returns the raw plan hash.
+        let method = match method {
+            "query.workflow_change_preview" => "workflow.change.preview",
+            other => other,
+        };
         if method.starts_with("configuration.transfer.") {
             return Some((|| {
                 let project = self.project_engine(params["project_id"].as_str())?;
