@@ -47,8 +47,10 @@ for (const file of request.files) await client.download(request_id, file);
 | `feed({ cursor })` | 跟踪该令牌可见的全部事件 |
 
 - 两种环境只差 `baseUrl` 和令牌。开发 Host 的令牌由操作员用 `service.grant` 签发，集群的令牌写在 Control 配置里。一个 Control 提供多个服务时，`baseUrl` 带上 `/services/<别名>`。
-- `request_key` 由调用方按业务生成并保存。重复提交同一个键得到原请求，内容不同时报错。
-- 429、503 和网络错误自动重试，默认共 4 次。其他错误抛出 `ServiceError`，按 `code` 处理。
+- `request_key` 由调用方按业务生成并保存。同一范围内所有服务永久防重。相同输入可重取在线回执，输入不一致或提交回执已清理时返回 `idempotency_conflict`。新业务必须使用新键。
+- 查询及带稳定标识的受支持操作遇到 429、503 和网络错误自动重试，默认每项共 4 次。分块按偏移量和摘要重放，确认丢失时可额外查询一次已保存的位置。明确拒绝不重发。未知写操作只发一次，遇到 `result_unknown` 先核对回执。
+- 处理完一条事件才保存 SDK 返回的 `cursor`。旧 Host 可能重放未消费完的一页，按请求编号和事件序号去重。集群历史清理后，`feed` 在交付事件前抛出 `resync_required`，首次读取的清理位置见 `error.data.compacted_through`。重新列出请求，用快照的 `feed_cursor` 继续。需要完整历史时另查归档。
+- 请求事件流已在终态末尾时直接结束。无进展断流重连受 `retry.attempts` 限制，收到 `stream_interrupted` 后核对快照。
 - 令牌只放在服务端。浏览器页面通过自己的后端转发。
 - 接收 Webhook 时用同一模块的 `verifyWebhook` 校验签名和时间戳。
 

@@ -3,8 +3,8 @@ import type {
   ServiceFileMeta,
   ServiceSnapshot,
   ServiceReceipt,
-} from "./types";
-export * from "./types";
+} from "./types.js";
+export * from "./types.js";
 
 export class ServiceError extends Error {
   code: string;

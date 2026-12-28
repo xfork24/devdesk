@@ -44,7 +44,7 @@ Control、Runtime 和 Adapter 都不在内存或本机磁盘上保存业务状�
 |---|---|
 | `revision` | 策略修订。修改任何字段都要加一。持有旧修订的 Control 停止清理，同一修订内容不同时也停止，并告警 `retention_policy_mismatch` |
 | `finished_ms` | 请求的最后一个事件之后，完整历史在线保留多久 |
-| `repeat_ms` | 重复提交在多长时间内仍返回原回执。实际窗口取它与 `finished_ms` 中较大者 |
+| `repeat_ms` | 原回执最短在线保留期，过期不释放请求键。实际窗口取它与 `finished_ms` 中较大者 |
 | `objects_ms` | 可选。从未被引用的上传经过这么久后停用，再经过同样时间删除字节。缺省不清理文件 |
 | `signing_key` | 清理声明的签名私钥。公钥随策略登记到数据库 |
 
@@ -69,7 +69,7 @@ Control、Runtime 和 Adapter 都不在内存或本机磁盘上保存业务状�
 | `history_incomplete`、`archive_differs`、`archive_unreadable` | 历史不全，或归档与数据库不一致、读不回来。需要人工检查 |
 | `layout_changing` | 正在切换账本布局 |
 
-**已清理的请求。** 所有者和管理员查询时得到 `request_archived`（HTTP 410），管理员用 `service.archive` 读取历史，加 `"document": "records"` 读取一起归档的记录。变更流的游标早于清理位置时返回 `resync_required`：重新列出请求，再从返回的 `feed_cursor` 继续。窗口过后，再次使用同一个 `request_key` 会建立新请求。
+**已清理的请求。** 所有者和管理员查询时得到 `request_archived`（HTTP 410），管理员用 `service.archive` 读取历史，加 `"document": "records"` 读取一起归档的记录。变更流的游标早于清理位置时返回 `resync_required`：重新列出请求，再从返回的 `feed_cursor` 继续。所有服务的 `request_key` 在原服务与调用主体范围内永久防重。清理提交回执时，同一事务保留键摘要和占用标记。同键重提返回 `idempotency_conflict`，新业务必须用新键。此前版本已清理且没有可追溯记录的键无法自动补回。切换前核对离线队列、外部业务账本及历史归档，未核清的请求不要换键重发。升级所有受理和清理节点后再启用清理，回退到不识别防重记录的版本前必须停止写入。
 
 **审计。** 每份声明写明请求、事件游标、归档摘要和上一份声明的摘要，末端的签名覆盖整条链。[`retention.py`](../../scripts/domain/retention.py) 核对链、签名和游标的完整覆盖，加 `--store` 时逐份读取归档。它只读取，使用 `PG*` 环境变量连接数据库：
 

@@ -1,8 +1,8 @@
 import type {
   TransactionRequest,
   TransactionResponse,
-} from "./transaction-types";
-export * from "./transaction-types";
+} from "./transaction-types.js";
+export * from "./transaction-types.js";
 
 export interface TransactionClient {
   /** Send exactly once. If the result is unknown, inspect and reconcile. */

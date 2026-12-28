@@ -137,6 +137,10 @@ export interface ServiceEvent {
 export interface ServiceFeedPage {
   items: Array<ServiceEvent>;
   next_cursor: number;
+  /** Global positions aligned with items when the server supports X-DevDesk-Feed-Version 2. */
+  item_cursors?: Array<number>;
+  /** History was compacted. Rebuild from a fresh snapshot before resuming. */
+  compacted_through?: number;
 }
 
 /** The open question of a request that is blocked or keeps retrying a step. */

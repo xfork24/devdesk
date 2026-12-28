@@ -10,11 +10,12 @@ import subprocess
 import tempfile
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from pathlib import Path
 
 from domain_runtime import ROOT, infrastructure, until
-from runtime_pool import crash, stop
+from runtime_pool import crash, post, stop
 from runtime_idle import question
 from runtime_saga import pool_sql
 from runtime_scenes import main, scene
@@ -154,6 +155,7 @@ def basic(args):
         pool.cfg["retention"] = policy()
         # Two of them want to do the same work.
         pool.start("control")
+        original = pool.url
         control = pool.start("control")
         gone(pool, plain, steps, read, lost)
         for rid, document in before.items():
@@ -178,17 +180,27 @@ def basic(args):
         assert [i["request_id"] for i in listed["items"]] == [waiting]
         assert "items" in feed(pool, listed["feed_cursor"])
 
-        # What was open goes on, and the key of a removed request may be used again.
+        # What was open goes on, but a removed request still owns its key.
         confirm(pool, waiting)
         assert pool.settled(waiting)["status"] == "completed"
         gone(pool, waiting)
         assert "command" in records(pool, waiting)
         key = uuid.uuid4().hex
         ask = {"input": {"title": "plain"}, "request_key": key}
-        first = pool.rpc("submit", **ask)["request_id"]
-        assert pool.rpc("submit", **ask)["request_id"] == first
-        gone(pool, first)
-        assert pool.rpc("submit", **ask)["request_id"] != first
+        def submit_at(url):
+            payload = {"method": "service.submit", "params": dict(pool.scope, **ask)}
+            return post(url, pool.tokens["requester"], "/rpc", payload)["result"]["request_id"]
+
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            first, repeated = workers.map(submit_at, (original, pool.url))
+            assert repeated == first == pool.rpc("submit", **ask)["request_id"]
+            gone(pool, first)
+            # Replaying through either Control after the receipt expired must not create an order.
+            list(workers.map(lambda url: refused("idempotency_conflict", lambda: submit_at(url)),
+                             (original, pool.url)))
+        refused("idempotency_conflict",
+                lambda: pool.rpc("submit", request_key=key, input={"title": "different"}))
+        assert pool.rpc("submit", **dict(ask, request_key=uuid.uuid4().hex))["request_id"] != first
 
         health = pool.rpc("health", "admin")
         assert health["progress"]["lease_losses"] >= losses

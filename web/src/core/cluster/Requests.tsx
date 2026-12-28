@@ -1,7 +1,7 @@
 // Finds requests by what a person has in hand, and opens one of them.
 import { useCallback, useState, type FormEvent } from "react";
 import type { Row } from "../../sdk/rpc-types";
-import { pages, useSnapshot } from "./live";
+import { usePages } from "./live";
 import { Moment, Reading, type Session } from "./parts";
 import { RequestDetail } from "./RequestDetail";
 import {
@@ -169,26 +169,16 @@ export function Requests({
   attention?: boolean;
 }) {
   const { transport, live, actor } = session;
-  const { seen } = live;
   const [by, setBy] = useState<Row>(
     attention ? { responsible: ATTENTION } : {},
   );
-  const [wanted, setWanted] = useState(PAGE);
   const [chosen, setChosen] = useState<string>();
-  const load = useCallback(
-    async (signal: AbortSignal) => {
-      const answer = await pages(
-        (cursor) =>
-          transport.call("requests", { ...by, cursor, limit: PAGE }, signal),
-        wanted,
-        5,
-      );
-      seen(answer);
-      return answer;
-    },
-    [transport, by, wanted, seen],
+  const read = useCallback(
+    (cursor: string | null, signal: AbortSignal) =>
+      transport.call("requests", { ...by, cursor, limit: PAGE }, signal),
+    [transport, by],
   );
-  const list = useSnapshot(load, live.tick);
+  const list = usePages(read, live, PAGE, 5);
   if (chosen)
     return (
       <RequestDetail
@@ -200,16 +190,7 @@ export function Requests({
   return (
     <section aria-labelledby="requests">
       <h2 id="requests">{attention ? "需要处置的调用" : "调用查询"}</h2>
-      {!attention && (
-        <Filters
-          admin={actor.role === "admin"}
-          apply={(next) => {
-            setWanted(PAGE);
-            setBy(next);
-            list.reload();
-          }}
-        />
-      )}
+      {!attention && <Filters admin={actor.role === "admin"} apply={setBy} />}
       <Reading
         snapshot={list}
         empty={
@@ -236,11 +217,7 @@ export function Requests({
               ))}
             </ul>
             {data.next_cursor && (
-              <button
-                type="button"
-                disabled={list.loading}
-                onClick={() => setWanted(data.items.length + PAGE)}
-              >
+              <button type="button" disabled={list.loading} onClick={list.more}>
                 继续查找更早的调用
               </button>
             )}

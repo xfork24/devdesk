@@ -383,7 +383,7 @@ fn the_ledger_migrates_to_the_outbox_schema() {
         .0
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(v, 4);
+    assert_eq!(v, 5);
     let structures: u32 = db
         .read()
         .0
@@ -395,4 +395,73 @@ fn the_ledger_migrates_to_the_outbox_schema() {
         )
         .unwrap();
     assert_eq!(structures, 4);
+}
+
+#[test]
+fn revoke_during_first_send_stops_the_whole_batch_and_audits_late_results() {
+    struct Revoke<'a> {
+        other: RefCell<Ledger>,
+        hook: &'a Value,
+        success: bool,
+    }
+    impl Sender for Revoke<'_> {
+        fn send(
+            &self,
+            _: &str,
+            _: &[(String, String)],
+            _: &[u8],
+        ) -> std::result::Result<u16, SendError> {
+            let mut db = self.other.borrow_mut();
+            assert_eq!(states(&db), vec![("sending".into(), 1); 16]);
+            db.write(|tx| revoke(tx, "svc", self.hook)).unwrap();
+            if self.success {
+                Ok(202)
+            } else {
+                Err(SendError::Status(503))
+            }
+        }
+    }
+    for success in [true, false] {
+        let (dir, mut db) = ledger();
+        let hook = one_pending(&mut db);
+        for i in 1..16 {
+            let mut r = request(&format!("r{i}"), "web");
+            r["status"] = json!("completed");
+            db.write(|tx| tx.save(&mut r, "request.completed", json!({})))
+                .unwrap();
+        }
+        let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+        let sender = Revoke {
+            other: RefCell::new(Ledger::open(&w).unwrap()),
+            hook: &hook,
+            success,
+        };
+        assert_eq!(deliver_due(&mut db, &sender).unwrap(), 1);
+        assert_eq!(states(&db), vec![("dead".into(), 1); 16]);
+        let late = db
+            .read()
+            .get("webhook_late_receipt", "1:1")
+            .unwrap()
+            .unwrap();
+        assert_eq!(late["status"] == 202, success);
+        assert_eq!(late["error"].is_string(), !success);
+        let old = db
+            .read()
+            .get("webhook", hook["webhook_id"].as_str().unwrap())
+            .unwrap()
+            .unwrap();
+        assert!(old.get("secret").is_none());
+    }
+}
+
+#[test]
+fn old_claim_cannot_finish_a_newer_attempt() {
+    let (_dir, mut db) = ledger();
+    one_pending(&mut db);
+    let first = db.write(|tx| tx.outbox_claim(now(), 1, 1)).unwrap();
+    db.write(|tx| tx.outbox_claim(now() + 2, 60_000, 1))
+        .unwrap();
+    db.write(|tx| tx.finish_delivery(&first[0], &Ok(200)))
+        .unwrap();
+    assert_eq!(states(&db), vec![("sending".into(), 2)]);
 }

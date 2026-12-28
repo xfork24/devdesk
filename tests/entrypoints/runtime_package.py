@@ -47,6 +47,24 @@ console.log(typeof createServiceClient, typeof createTransactionClient);
     )
     assert out.split() == ["function", "function"], out
     declared = json.loads((sdk / "service-client/package.json").read_text())
+    for name in declared["files"]:
+        assert (sdk / "service-client" / name).is_file(), name
+    assert not declared.get("scripts"), "maintainer commands leaked into the consumer package"
+    source = scope.parent.parent / "consumer.mts"
+    source.write_text(
+        'import {createServiceClient} from "@devdesk/service-client";\n'
+        'import {createTransactionClient} from "@devdesk/service-client/transactions";\n'
+        'const options = {baseUrl:"http://localhost",token:"test",scope:{project_id:"p",service:"s",version:1}};\n'
+        'const feed = createServiceClient(options).feed();\n'
+        'const transaction = createTransactionClient(options);\n'
+    )
+    tsc = Path(__file__).resolve().parents[2] / "web/node_modules/.bin/tsc"
+    for mode, resolver in [("NodeNext", "NodeNext"), ("ESNext", "bundler")]:
+        subprocess.run(
+            [tsc, "--noEmit", "--strict", "--target", "ES2022", "--module", mode,
+             "--moduleResolution", resolver, "--skipLibCheck", "false", source],
+            cwd=source.parent, check=True,
+        )
     for entry in declared["exports"].values():
         for path in entry.values():
             assert (sdk / "service-client" / path).is_file(), path

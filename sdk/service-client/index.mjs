@@ -21,15 +21,16 @@ export const sha256Hex = async (bytes) =>
   hex(await globalThis.crypto.subtle.digest("SHA-256", bytes));
 const defaultSleep = (ms, signal) =>
   new Promise((resolve, reject) => {
-    const timer = setTimeout(resolve, ms);
-    signal?.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(timer);
-        reject(signal.reason ?? new Error("aborted"));
-      },
-      { once: true },
-    );
+    signal?.throwIfAborted();
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", abort);
+      resolve();
+    }, ms);
+    function abort() {
+      clearTimeout(timer);
+      reject(signal.reason);
+    }
+    signal?.addEventListener("abort", abort, { once: true });
   });
 
 /**
@@ -62,18 +63,19 @@ export function createServiceClient({
       Math.min(policy.maxDelayMs, policy.baseDelayMs * 2 ** attempt),
     );
 
-  // Retry what the Host marks as retryable (429, 503) and network failures, also when it cannot
-  // tell whether the call was applied. Every service method carries a request key or command
-  // id, so a repeat of a call that did land is answered with the original result rather than
-  // applied twice.
+  if (!Number.isSafeInteger(policy.attempts) || policy.attempts < 1)
+    throw new TypeError("retry.attempts must be a positive integer");
   async function withRetry(operation, signal) {
     for (let attempt = 0; ; attempt++) {
+      signal?.throwIfAborted();
       try {
         return await operation();
       } catch (error) {
+        signal?.throwIfAborted();
         const transient =
           error instanceof ServiceError
-            ? RETRIED_STATUS.has(error.status) || error.data?.retryable === true
+            ? RETRIED_STATUS.has(error.status) ||
+              (error.status === 200 && error.data?.retryable === true)
             : !(error?.name === "AbortError");
         if (!transient || attempt + 1 >= policy.attempts) throw error;
         await sleep(backoff(attempt, error), signal);
@@ -103,41 +105,78 @@ export function createServiceClient({
 
   /** Calls service.<operation>. Resolves with the result; rejects with ServiceError. */
   function call(operation, params = {}, { signal } = {}) {
-    return withRetry(async () => {
-      const response = await fetchImpl(`${origin}/rpc`, {
-        method: "POST",
-        headers: headers({ "content-type": "application/json" }),
-        body: JSON.stringify({
-          jsonrpc: "2.0",
-          id: globalThis.crypto.randomUUID(),
-          method: `service.${operation}`,
-          params: { ...params, ...scope },
-        }),
-        signal,
+    return rpc(operation, params, signal, true);
+  }
+
+  async function rpc(operation, params, signal, retryAllowed) {
+    const id = globalThis.crypto.randomUUID();
+    const input = { ...params, ...scope };
+    let body;
+    try {
+      body = JSON.stringify({
+        jsonrpc: "2.0",
+        id,
+        method: "service." + operation,
+        params: input,
       });
+    } catch {
+      throw new ServiceError("invalid_params", "请求无法编码");
+    }
+    const safe =
+      ["get", "events", "requests", "approvals", "files"].includes(operation) ||
+      (operation === "submit" && !!input.request_key) ||
+      (operation === "upload.commit" && !!input.upload_id) ||
+      (["upload.begin", "cancel", "answer", "respond"].includes(operation) &&
+        !!input.command_id);
+    const send = async () => {
+      signal?.throwIfAborted();
+      let response;
+      try {
+        response = await fetchImpl(origin + "/rpc", {
+          method: "POST",
+          headers: headers({ "content-type": "application/json" }),
+          body,
+          signal,
+        });
+      } catch (error) {
+        signal?.throwIfAborted();
+        if (safe || error?.name === "AbortError") throw error;
+        throw new ServiceError("result_unknown", "结果未知，请先核对回执");
+      }
       if (!response.ok) throw await failure(response);
-      const body = await response.json();
-      if (body.error) {
+      const reply = await response.json().catch(() => null);
+      if (
+        reply?.jsonrpc !== "2.0" ||
+        reply.id !== id ||
+        ("error" in reply
+          ? "result" in reply || typeof reply.error?.message !== "string"
+          : reply.result == null)
+      ) {
         throw new ServiceError(
-          body.error.data?.code ?? "rpc_error",
-          body.error.message,
-          {
-            status: response.status,
-            data: body.error.data,
-          },
+          safe ? "invalid_response" : "result_unknown",
+          "应答格式或身份不符，请核对回执",
         );
       }
-      return body.result;
-    }, signal);
+      if (reply.error)
+        throw new ServiceError(
+          reply.error.data?.code ?? "rpc_error",
+          reply.error.message,
+          {
+            status: response.status,
+            data: reply.error.data,
+          },
+        );
+      return reply.result;
+    };
+    return safe && retryAllowed ? withRetry(send, signal) : send();
   }
 
   const query = (extra) =>
     new URLSearchParams({ ...scope, ...extra }).toString();
 
   /**
-   * Uploads one file in chunks and returns its file_id. A broken connection resumes from the
-   * offset the Host holds (upload.begin with the same command id returns it), so no byte is
-   * sent twice after a drop and nothing is committed until the whole file arrived.
+   * Chunks are keyed by upload id, offset and digest. A replay returns the
+   * offset already stored by the Host. There is only one retry budget per chunk.
    */
   async function upload({
     name,
@@ -146,8 +185,8 @@ export function createServiceClient({
     signal,
   }) {
     const sha256 = await sha256Hex(bytes);
-    const begin = () =>
-      call(
+    const begin = (retryAllowed = true) =>
+      rpc(
         "upload.begin",
         {
           name,
@@ -156,46 +195,61 @@ export function createServiceClient({
           command_id: commandId,
           purpose: "input",
         },
-        { signal },
+        signal,
+        retryAllowed,
       );
     let session = await begin();
-    let stalls = 0;
+
     while (session.offset < bytes.byteLength) {
       const part = bytes.subarray(
         session.offset,
         session.offset + session.chunk_size,
       );
-      try {
-        const receipt = await withRetry(async () => {
-          const response = await fetchImpl(
-            `${origin}/service/chunk?${query({
-              upload_id: session.upload_id,
-              offset: String(session.offset),
-              sha256: await sha256Hex(part),
-            })}`,
-            {
-              method: "POST",
-              headers: headers({ "content-type": "application/octet-stream" }),
-              body: part,
-              signal,
-            },
-          );
-          if (!response.ok) throw await failure(response);
-          return response.json();
-        }, signal);
-        // The Host answers with how much it holds. A replayed chunk it already has returns
-        // the larger figure, and the upload continues from there.
-        if (!(receipt.offset >= session.offset + part.byteLength)) {
-          throw new ServiceError("chunk_mismatch", "上传分块位置不符");
-        }
-        session = { ...session, offset: receipt.offset };
-        stalls = 0;
-      } catch (error) {
-        if (error?.name === "AbortError" || ++stalls >= policy.attempts)
+      if (!part.byteLength)
+        throw new ServiceError("chunk_mismatch", "上传会话的分块大小无效");
+      const receipt = await withRetry(async () => {
+        const response = await fetchImpl(
+          `${origin}/service/chunk?${query({
+            upload_id: session.upload_id,
+            offset: String(session.offset),
+            sha256: await sha256Hex(part),
+          })}`,
+          {
+            method: "POST",
+            headers: headers({ "content-type": "application/octet-stream" }),
+            body: part,
+            signal,
+          },
+        );
+        if (!response.ok) throw await failure(response);
+        return response.json();
+      }, signal).catch(async (error) => {
+        // A lost final acknowledgement permits one read of the stored offset,
+        // never another round of chunk retries.
+        if (
+          signal?.aborted ||
+          error instanceof ServiceError ||
+          error?.name === "AbortError"
+        )
           throw error;
-        // Ask the Host where the file really ends, then continue from there.
-        session = await begin();
+        const stored = await begin(false);
+        if (
+          stored.upload_id !== session.upload_id ||
+          stored.offset <= session.offset
+        )
+          throw error;
+        return stored;
+      });
+      // The Host answers with how much it holds. A replayed chunk it already has returns
+      // the larger figure, and the upload continues from there.
+      if (
+        !Number.isSafeInteger(receipt?.offset) ||
+        receipt.offset < session.offset + part.byteLength ||
+        receipt.offset > bytes.byteLength
+      ) {
+        throw new ServiceError("chunk_mismatch", "上传分块位置不符");
       }
+      session = { ...session, offset: receipt.offset };
     }
     return (
       await call("upload.commit", { upload_id: session.upload_id }, { signal })
@@ -229,6 +283,7 @@ export function createServiceClient({
     let last = cursor;
     let reconnects = 0;
     for (;;) {
+      if (signal?.aborted) return;
       let terminal = false;
       try {
         const response = await fetchImpl(
@@ -242,12 +297,22 @@ export function createServiceClient({
           },
         );
         if (!response.ok) throw await failure(response);
+        if (response.status === 204) return;
         for await (const event of parseSse(response.body)) {
-          reconnects = 0;
+          if (signal?.aborted) return;
           const seq = Number(event.id);
-          if (!(seq > last)) continue;
-          last = seq;
+          if (!Number.isSafeInteger(seq) || seq < 1)
+            throw new Error("invalid event id");
+          if (seq <= last) continue;
           const data = JSON.parse(event.data);
+          if (
+            data?.seq !== seq ||
+            data.request_id !== request_id ||
+            typeof data.type !== "string"
+          )
+            throw new Error("invalid event");
+          last = seq;
+          reconnects = 0;
           yield data;
           if (
             [
@@ -261,13 +326,22 @@ export function createServiceClient({
           }
         }
       } catch (error) {
-        if (error?.name === "AbortError") return;
+        if (signal?.aborted || error?.name === "AbortError") return;
         const retryable =
           !(error instanceof ServiceError) || RETRIED_STATUS.has(error.status);
-        if (!retryable || ++reconnects >= policy.attempts) throw error;
+        if (!retryable || reconnects + 1 >= policy.attempts) throw error;
       }
       if (terminal) return;
-      await sleep(backoff(reconnects, null), signal);
+      if (++reconnects >= policy.attempts)
+        throw new ServiceError("stream_interrupted", "事件流在终态前断开", {
+          data: { cursor: last },
+        });
+      try {
+        await sleep(backoff(reconnects - 1, null), signal);
+      } catch (error) {
+        if (signal?.aborted) return;
+        throw error;
+      }
     }
   }
 
@@ -281,13 +355,44 @@ export function createServiceClient({
       const page = await withRetry(async () => {
         const response = await fetchImpl(
           `${origin}/service/feed?${query({ cursor: String(next), wait: String(waitSeconds) })}`,
-          { headers: headers(), signal },
+          { headers: headers({ "x-devdesk-feed-version": "2" }), signal },
         );
         if (!response.ok) throw await failure(response);
         return response.json();
       }, signal);
-      for (const item of page.items)
-        yield { event: item, cursor: page.next_cursor };
+      if (page.compacted_through > next)
+        throw new ServiceError(
+          "resync_required",
+          "历史已清理，请重新读取请求列表并从快照游标继续",
+          { data: { compacted_through: page.compacted_through } },
+        );
+      const positions = page.item_cursors;
+      if (
+        !Array.isArray(page.items) ||
+        !Number.isSafeInteger(page.next_cursor) ||
+        page.next_cursor < next ||
+        (page.items.length && page.next_cursor === next) ||
+        (positions !== undefined &&
+          (!Array.isArray(positions) ||
+            positions.length !== page.items.length ||
+            positions.some(
+              (pos, i) =>
+                !Number.isSafeInteger(pos) ||
+                pos <= (i ? positions[i - 1] : next) ||
+                pos > page.next_cursor,
+            )))
+      )
+        throw new ServiceError("invalid_response", "事件页游标无效");
+      for (const [i, item] of page.items.entries()) {
+        if (signal?.aborted) return;
+        // Old multi-item pages have no per-item position. Replay a prefix rather than skip a suffix.
+        yield {
+          event: item,
+          cursor:
+            positions?.[i] ??
+            (i === page.items.length - 1 ? page.next_cursor : next),
+        };
+      }
       next = page.next_cursor;
     }
   }

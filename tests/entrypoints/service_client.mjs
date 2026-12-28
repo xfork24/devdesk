@@ -102,7 +102,8 @@ test("a 503 and a 429 are retried with the server's wait, a 403 is not", async (
         { code: -32000, message: "slow", data: { code: "rate_limited" } },
         { "retry-after": "60" },
       );
-    if (n === 3) return json(res, 200, { id, result: { ok: true } });
+    if (n === 3)
+      return json(res, 200, { jsonrpc: "2.0", id, result: { ok: true } });
     json(res, 403, {
       code: -32000,
       message: "no",
@@ -170,6 +171,7 @@ test("an upload resumes from the offset the Host holds after a dropped chunk", a
     if (rpc.method === "service.upload.begin") {
       assert.equal(rpc.params.sha256, sha(content));
       return json(res, 200, {
+        jsonrpc: "2.0",
         id: rpc.id,
         result: { upload_id: "u1", offset: stored.length, chunk_size: 6 },
       });
@@ -180,7 +182,7 @@ test("an upload resumes from the offset the Host holds after a dropped chunk", a
       content.toString(),
       "everything arrived before commit",
     );
-    json(res, 200, { id: rpc.id, result: { file_id: "f1" } });
+    json(res, 200, { jsonrpc: "2.0", id: rpc.id, result: { file_id: "f1" } });
   });
   const id = await h
     .client({ retry: { attempts: 3 } })
@@ -263,7 +265,7 @@ test("the feed pages by the global cursor and sends wait", async () => {
     if (got.length === 3) controller.abort();
   }
   assert.deepEqual(got, [
-    [1, 9],
+    [1, 4],
     [2, 9],
     [3, 12],
   ]);
@@ -309,4 +311,148 @@ test("a webhook verifies with the Host's signature and fails on a tampered body,
       ServiceError,
     );
   }
+});
+
+function fake(fetch, extra = {}) {
+  return createServiceClient({
+    baseUrl: "http://test",
+    token: "ds_test",
+    scope,
+    fetch,
+    retry: { attempts: 2, baseDelayMs: 0 },
+    ...extra,
+  });
+}
+
+test("resume after each visible feed event, including equal seq and hidden rows", async () => {
+  const rows = [
+    [5, "a"],
+    [8, "b"],
+    [12, "c"],
+  ];
+  const client = fake(async (url) => {
+    const from = Number(new URL(url).searchParams.get("cursor"));
+    const visible = rows.filter(([pos]) => pos > from).slice(0, 2);
+    return Response.json({
+      items: visible.map(([, request_id]) => ({ request_id, seq: 1 })),
+      item_cursors: visible.map(([pos]) => pos),
+      next_cursor: visible.at(-1)[0],
+    });
+  });
+  let cursor = 4;
+  for (const [position, id] of rows) {
+    const it = client.feed({ cursor });
+    const { value } = await it.next();
+    await it.return();
+    assert.equal(value.event.request_id, id);
+    cursor = value.cursor;
+    assert.equal(cursor, position);
+  }
+});
+
+test("an empty compacted page still reports the gap before polling again", async () => {
+  const client = fake(async () =>
+    Response.json({ items: [], next_cursor: 9, compacted_through: 9 }),
+  );
+  await assert.rejects(
+    client.feed().next(),
+    (e) => e.code === "resync_required" && e.data.compacted_through === 9,
+  );
+});
+
+test("bad frames resume from the last parsed id and no-progress EOF is bounded", async () => {
+  const from = [];
+  const client = fake(async (_, init) => {
+    from.push(init.headers["last-event-id"]);
+    return new Response(
+      from.length === 1
+        ? event(1, "progress") + "id: 2\ndata: {\n\n"
+        : event(2, "request.completed"),
+    );
+  });
+  assert.deepEqual(
+    (await Array.fromAsync(client.events("r1"))).map((e) => e.seq),
+    [1, 2],
+  );
+  assert.deepEqual(from, ["0", "1"]);
+  let calls = 0;
+  const empty = fake(async () => {
+    if (++calls > 3) throw new Error("too many");
+    return new Response("");
+  });
+  await assert.rejects(empty.events("r1").next(), {
+    code: "stream_interrupted",
+  });
+  assert.equal(calls, 2);
+  const ended = fake(async () => new Response(null, { status: 204 }));
+  assert.deepEqual(await Array.fromAsync(ended.events("r1")), []);
+});
+
+test("chunks share one retry budget and permanent errors are final", async () => {
+  for (const status of [400, 503]) {
+    let calls = 0;
+    const client = fake(async (url, init) => {
+      if (url.endsWith("/rpc"))
+        return Response.json({
+          jsonrpc: "2.0",
+          id: JSON.parse(init.body).id,
+          result: { offset: 0, chunk_size: 2, upload_id: "u" },
+        });
+      calls++;
+      return new Response(null, { status });
+    });
+    await assert.rejects(
+      client.upload({ name: "a", bytes: new Uint8Array([1]) }),
+      { status },
+    );
+    assert.equal(calls, status === 400 ? 1 : 2);
+  }
+});
+
+test("unknown RPC is sent once, invalid replies cannot confirm a write", async () => {
+  let calls = 0;
+  const client = fake(async () => {
+    calls++;
+    throw new Error("disconnected");
+  });
+  await assert.rejects(client.call("custom.write"), { code: "result_unknown" });
+  assert.equal(calls, 1);
+  await assert.rejects(client.call("custom.write", { input: 1n }), {
+    code: "invalid_params",
+  });
+  assert.equal(calls, 1);
+  for (const invalid of [
+    { id: "wrong", result: {} },
+    { jsonrpc: "1.0", result: {} },
+    {},
+    { result: null },
+    { result: {}, error: {} },
+  ]) {
+    const malformed = fake(async (_, init) =>
+      Response.json({
+        jsonrpc: "2.0",
+        id: JSON.parse(init.body).id,
+        ...invalid,
+      }),
+    );
+    await assert.rejects(malformed.call("get"), { code: "invalid_response" });
+  }
+});
+
+test("backoff removes listeners and cancellation prevents subsequent attempts", async () => {
+  const { getEventListeners } = await import("node:events");
+  const stop = new AbortController();
+  const signal = stop.signal;
+  let calls = 0;
+  const client = fake(async () => {
+    calls++;
+    return new Response(null, { status: 503 });
+  });
+  await assert.rejects(client.call("get", {}, { signal }));
+  assert.equal(getEventListeners(signal, "abort").length, 0);
+  stop.abort();
+  await assert.rejects(client.call("get", {}, { signal }), {
+    name: "AbortError",
+  });
+  assert.equal(calls, 2);
 });

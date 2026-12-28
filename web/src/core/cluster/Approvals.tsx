@@ -13,7 +13,7 @@ import {
 } from "./approval";
 import { ApprovalCard, ApprovalFacts, Changes, Earlier } from "./ApprovalCard";
 import { useCommand } from "./command";
-import { pages, useSnapshot } from "./live";
+import { usePages } from "./live";
 import {
   Confirm,
   Moment,
@@ -27,26 +27,20 @@ const PAGE = 20;
 
 export function Approvals({ session }: { session: Session }) {
   const { transport, live, actor } = session;
-  const [wanted, setWanted] = useState(PAGE);
   const [asked, setAsked] = useState<Asked>();
   const [notice, setNotice] = useState("");
-  const { seen, refresh } = live;
-
-  const load = useCallback(
-    async (signal: AbortSignal) => {
-      const read = () =>
-        pages(
-          (cursor) =>
-            transport.call("approvals", { cursor, limit: PAGE }, signal),
-          wanted,
-        );
-      const answer = await reissued(transport, await read(), signal, read);
-      seen(answer);
-      return answer;
-    },
-    [transport, wanted, seen],
+  const { refresh } = live;
+  const read = useCallback(
+    (cursor: string | null, signal: AbortSignal) =>
+      transport.call("approvals", { cursor, limit: PAGE }, signal),
+    [transport],
   );
-  const list = useSnapshot(load, live.tick);
+  const check = useCallback(
+    (answer: Row, signal: AbortSignal, reread: () => Promise<Row>) =>
+      reissued(transport, answer, signal, reread),
+    [transport],
+  );
+  const list = usePages(read, live, PAGE, 10, check);
   const command = useCommand(refresh);
 
   /** The item as it is now, or nothing if it no longer waits for this person. */
@@ -147,11 +141,7 @@ export function Approvals({ session }: { session: Session }) {
               />
             ))}
             {data.next_cursor && (
-              <button
-                type="button"
-                disabled={list.loading}
-                onClick={() => setWanted(data.items.length + PAGE)}
-              >
+              <button type="button" disabled={list.loading} onClick={list.more}>
                 继续加载
               </button>
             )}

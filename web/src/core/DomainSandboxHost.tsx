@@ -428,7 +428,16 @@ export function DomainSandboxHost({
         } else if (type === "cancel") {
           inFlight.get(id)?.abort();
         } else if (type === "events" && Number.isSafeInteger(id)) {
-          if (streams.has(id) || streams.size >= 4) return;
+          if (streams.has(id)) return;
+          if (streams.size >= 4) {
+            post({
+              type: "source",
+              id,
+              event: "stream-rejected",
+              data: "busy",
+            });
+            return;
+          }
           const project = data.projectId;
           if (
             project !== undefined &&

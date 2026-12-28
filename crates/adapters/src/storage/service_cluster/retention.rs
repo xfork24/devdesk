@@ -110,6 +110,19 @@ impl Tx<'_> {
     }
     /// Reduces the request to its archive. This cannot be undone.
     pub fn compact(&mut self, id: &str, statement: &str, signature: &str) -> Outcome<()> {
+        // Keep only the scoped owner/key hash when the signed archive
+        // replaces a submission. The marker and deletion commit together.
+        for row in self
+            .db
+            .query(
+                "SELECT key FROM runtime_going($1,$2) WHERE kind='submission'",
+                &[&self.scope, &id],
+            )
+            .map_err(error)?
+        {
+            let key: String = row.get(0);
+            self.put("retired_submission", &key, &Value::Bool(true), None)?;
+        }
         self.db
             .query_one(
                 "SELECT runtime_compact($1,$2,$3,$4)",

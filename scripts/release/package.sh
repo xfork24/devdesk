@@ -196,6 +196,15 @@ package_target() {
          sdk/service-client/types.d.ts sdk/service-client/transactions.mjs \
          sdk/service-client/transactions.d.ts sdk/service-client/transaction-types.d.ts \
          "$stage/$name/service-client/"
+      # The generator and its repository-local schema inputs are maintainer tools.
+      python3 - "$stage/$name/service-client/package.json" <<'PYTHON'
+import json, pathlib, sys
+path = pathlib.Path(sys.argv[1])
+manifest = json.loads(path.read_text())
+manifest.pop("scripts", None)
+manifest["files"].remove("generate-types.mjs")
+path.write_text(json.dumps(manifest, indent=2) + "\n")
+PYTHON
       cp schemas/domain-package.schema.json schemas/domain-service.schema.json \
          schemas/service-acceptance-rules.json \
          schemas/domain-contributions.schema.json \

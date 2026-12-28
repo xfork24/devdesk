@@ -269,8 +269,7 @@ fn delete_tree(tx: &Tx<'_>, project: &str, id: &str) -> Result<(Value, Value)> {
         // An old business request key cannot become a fresh order just
         // because the operator removed its visible history.
         "INSERT OR IGNORE INTO entries(kind,k,v) SELECT 'retired_submission',k,'true' FROM entries WHERE kind='submission' AND v->>'$.receipt.request_id' IN (
-           SELECT id FROM requests WHERE id IN (SELECT value FROM json_each(?1)) AND
-               (json_type(body,'$.local_group')='object' OR json_type(body,'$.transaction_scope')='text' OR json_type(body,'$.state_writes')='object'))",
+           SELECT value FROM json_each(?1))",
         "DELETE FROM entries WHERE kind IN ('command','submission') AND v->>'$.receipt.request_id' IN (SELECT value FROM json_each(?1))",
         "DELETE FROM entries WHERE kind IN ('feedback','pilot_received') AND v->>'$.request_id' IN (SELECT value FROM json_each(?1))",
         "DELETE FROM entries WHERE kind='ticket' AND v->>'$.child' IN (SELECT value FROM json_each(?1))",
@@ -431,6 +430,7 @@ mod tests {
         assert!(rollback.is_err());
         ledger.write(|tx| {
             assert!(request(tx, "this")?.is_some());
+            assert!(tx.get("retired_submission", "key")?.is_none());
             assert!(tx.get("upload", "one")?.is_some());
             let (files, retained) = delete_tree(tx, "p", "this")?;
             assert_eq!(files, json!(["exclusive"]));
@@ -441,6 +441,7 @@ mod tests {
             assert!(tx.get("upload", "one")?.is_none());
             assert!(tx.get("upload", "two")?.is_some());
             assert!(tx.get("submission", "key")?.is_none());
+            assert_eq!(tx.get("retired_submission", "key")?, Some(json!(true)));
             assert!(tx.get("pilot_received", "receipt")?.is_none());
             assert_eq!(tx.get("latest", "daily")?, Some(json!({"revision":7})));
             assert_eq!(tx.feed_head()?, before);

@@ -44,7 +44,7 @@ SCRIPTS = {
     'turns': ('commit', ['runtime_turns.py'], False),
     'executor': ('commit', ['runtime_executor.py'], False),
     # `planted` needs its own build, see MANUAL.
-    'parity': ('commit', ['runtime_parity.py', 'same', 'tool', 'order'], False),
+    'parity': ('commit', ['runtime_parity.py', 'same', 'tool', 'order', 'reliability'], False),
     'replay': ('commit', ['runtime_replay.py'], False),
     'execution': ('commit', ['runtime_execution.py'], False),
     'failures': ('commit', ['runtime_failures.py'], False),
@@ -92,7 +92,7 @@ MANUAL = {
     'I': 'the same, and an older Host in DEVDESK_BASE_HOST',
     'U': 'an older Host in DEVDESK_BASE_HOST',
     'W': 'Chromium and a built Web Core',
-    'runtime_desk.py': 'Chromium and a built Web Core, for the cases approver, operator, decisions and dropped',
+    'runtime_desk.py': 'Chromium and a built Web Core, for the cases pagination, approver, operator, decisions and dropped',
     'runtime_tools.py': 'Chromium and a built Web Core, for the case card',
     'runtime_executor_nodes.py': 'cgroup v2 in Docker, and in DEVDESK_NODE_HOST the Host built for its Linux',
     'runtime_children.py': 'an older Host in DEVDESK_BASE_HOST for the case upgraded, and `npm ci` in web for builtin',

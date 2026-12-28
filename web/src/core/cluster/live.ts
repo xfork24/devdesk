@@ -19,11 +19,14 @@ const PAUSES_MS = [1_000, 2_000, 4_000, 8_000, 15_000];
 
 function sleep(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener("abort", () => {
+    if (signal.aborted) return resolve();
+    function finish() {
       clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
       resolve();
-    });
+    }
+    const timer = setTimeout(finish, ms);
+    signal.addEventListener("abort", finish, { once: true });
   });
 }
 
@@ -45,6 +48,7 @@ export function useLive(transport: Transport): Live {
     async function turn() {
       if (cursor.current === undefined) {
         const now = await transport.call("approvals", { limit: 1 }, signal);
+        if (signal.aborted) return;
         cursor.current = now.feed_cursor as number;
         refresh();
       }
@@ -156,18 +160,85 @@ export function useSnapshot<T>(
   return { ...shown, loading, reload: useCallback(() => kick.current(), []) };
 }
 
-/** Reads pages until `wanted` items are there. A page may come back short although more follows,
- * so the reader may still have to go on by hand. */
-export async function pages(
-  read: (cursor: string | null) => Promise<Row>,
-  wanted: number,
-  calls = 10,
-): Promise<Row> {
-  let answer = await read(null);
-  const items: Row[] = [...answer.items];
-  while (answer.next_cursor && items.length < wanted && --calls > 0) {
-    answer = await read(answer.next_cursor);
-    items.push(...answer.items);
-  }
-  return { ...answer, items };
+type ReadPage = (cursor: string | null, signal: AbortSignal) => Promise<Row>;
+type Check = (
+  answer: Row,
+  signal: AbortSignal,
+  reread: () => Promise<Row>,
+) => Promise<Row>;
+
+// Each click extends the current snapshot. On a tick rebuild the whole visible
+// prefix, including empty filtered pages. A new filter creates a fresh reader.
+export function usePages(
+  read: ReadPage,
+  live: Live,
+  size: number,
+  calls: number,
+  check?: Check,
+) {
+  const { seen } = live;
+  const pager = useMemo(() => {
+    let previous: Row | undefined;
+    let depth = 0;
+    let more = false;
+    async function load(signal: AbortSignal) {
+      const append = more && previous?.next_cursor;
+      more = false;
+      const prefix = append ? previous : undefined;
+      let loaded = 0;
+      async function scan(start?: Row): Promise<Row> {
+        let cursor = start?.next_cursor ?? null;
+        const map = new Map<string, Row>();
+        const insert = (item: Row) =>
+          map.set(JSON.stringify([item.request_id, item.kind, item.key]), item);
+        start?.items.forEach(insert);
+        const wanted = map.size + size;
+        let through = start?.feed_cursor;
+        let answer: Row;
+        loaded = start ? depth : 0;
+        const limit = (start ? depth : 0) + calls;
+        do {
+          answer = await read(cursor, signal);
+          signal.throwIfAborted();
+          through = Math.min(through ?? Infinity, answer.feed_cursor);
+          answer.items.forEach(insert);
+          if (answer.next_cursor && cursor === answer.next_cursor)
+            throw new CallError("invalid_cursor", "refused");
+          cursor = answer.next_cursor;
+          loaded++;
+        } while (
+          cursor &&
+          (loaded < depth || (loaded < limit && map.size < wanted))
+        );
+        return {
+          ...answer,
+          items: Array.from(map.values()),
+          feed_cursor: through,
+        };
+      }
+      const initial = await scan(prefix);
+      const answer = check
+        ? await check(initial, signal, () => scan())
+        : initial;
+      signal.throwIfAborted();
+      depth = loaded;
+      previous = answer;
+      if (Number.isFinite(answer.feed_cursor)) seen(answer);
+      return answer;
+    }
+    return {
+      load,
+      extend: () => {
+        more = true;
+      },
+    };
+  }, [read, size, calls, check, seen]);
+  const list = useSnapshot(pager.load, live.tick);
+  return {
+    ...list,
+    more: () => {
+      pager.extend();
+      list.reload();
+    },
+  };
 }

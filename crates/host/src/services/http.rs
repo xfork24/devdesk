@@ -201,7 +201,12 @@ pub(super) fn download(app: &App, auth: &Credential, p: &Value) -> Result<Respon
 }
 /// Subscriptions (per-request and per-scope streams) one Host serves at once.
 pub(crate) static STREAMS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(64);
-fn page(app: &App, h: &HeaderMap, q: HashMap<String, String>, cursor: u64) -> Result<Vec<Value>> {
+fn page(
+    app: &App,
+    h: &HeaderMap,
+    q: HashMap<String, String>,
+    cursor: u64,
+) -> Result<Option<Vec<Value>>> {
     if app.stopping.load(std::sync::atomic::Ordering::Acquire) {
         return Err(denied());
     }
@@ -215,7 +220,7 @@ pub(super) fn request_page(
     auth: &Credential,
     p: &Value,
     cursor: u64,
-) -> Result<Vec<Value>> {
+) -> Result<Option<Vec<Value>>> {
     if app.stopping.load(std::sync::atomic::Ordering::Acquire) {
         return Err(denied());
     }
@@ -230,7 +235,10 @@ pub(super) fn request_page(
         cursor <= r["revision"].as_u64().unwrap_or_default(),
         "游标无效，请重新查询快照",
     )?;
-    tx.events(id, cursor)
+    if terminal(&r) && r["revision"] == cursor {
+        return Ok(None);
+    }
+    tx.events(id, cursor).map(Some)
 }
 /// `GET /service/feed?project_id&service&version&cursor=N&wait=S`: every visible event of the
 /// scope after one global cursor. With `wait`, the call holds until there is news or the wait
@@ -242,6 +250,7 @@ pub(crate) async fn feed(
 ) -> Response {
     static LIMIT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(64);
     let v2 = error_version_two(&h);
+    let positions = h.get("x-devdesk-feed-version").is_some_and(|v| v == "2");
     let wait = match super::feed::wait_seconds(&q) {
         Ok(w) => w,
         Err(e) => return failure_response(e, v2),
@@ -260,7 +269,7 @@ pub(crate) async fn feed(
     let deadline = tokio::time::Instant::now() + Duration::from_secs(wait);
     loop {
         let (app, h, q) = (app.clone(), h.clone(), q.clone());
-        let out = tokio::task::spawn_blocking(move || -> Result<(Vec<Value>, u64)> {
+        let out = tokio::task::spawn_blocking(move || -> Result<super::feed::Page> {
             if app.stopping.load(std::sync::atomic::Ordering::Acquire) {
                 return Err(denied());
             }
@@ -269,19 +278,22 @@ pub(crate) async fn feed(
             let db = Ledger::open(&w)?;
             let tx = db.read();
             let a = Access::authorize(&tx, &auth, &p)?;
-            let page = super::feed::page(&tx, &a, cursor)?;
-            Ok((page.items, page.next_cursor))
+            super::feed::page(&tx, &a, cursor)
         })
         .await;
-        let (items, next) = match out {
+        let page = match out {
             Ok(Ok(page)) => page,
             Ok(Err(e)) => return failure_response(e, v2),
             Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
         };
-        let more = next > cursor;
-        cursor = next;
-        if !items.is_empty() || tokio::time::Instant::now() >= deadline {
-            return Json(json!({"items":items,"next_cursor":cursor})).into_response();
+        let more = page.next_cursor > cursor;
+        cursor = page.next_cursor;
+        if !page.items.is_empty() || tokio::time::Instant::now() >= deadline {
+            let mut body = json!({"items":page.items,"next_cursor":cursor});
+            if positions {
+                body["item_cursors"] = json!(page.item_cursors);
+            }
+            return Json(body).into_response();
         }
         if !more {
             tokio::time::sleep(Duration::from_millis(250)).await;
@@ -320,7 +332,7 @@ pub(crate) async fn events(
 /// An SSE stream of one request's events from a first `batch`. It polls for more until a
 /// terminal event, an error (revoked token, Host stopping) or the client leaves.
 pub(crate) fn request_stream<P, F>(
-    batch: Vec<Value>,
+    batch: Option<Vec<Value>>,
     cursor: u64,
     permit: impl Send + 'static,
     poll: P,
@@ -328,10 +340,13 @@ pub(crate) fn request_stream<P, F>(
 where
     P: Fn(u64) -> F + Clone + Send + 'static,
     F: std::future::Future<
-            Output = std::result::Result<Result<Vec<Value>>, tokio::task::JoinError>,
+            Output = std::result::Result<Result<Option<Vec<Value>>>, tokio::task::JoinError>,
         > + Send
         + 'static,
 {
+    let Some(batch) = batch else {
+        return StatusCode::NO_CONTENT.into_response();
+    };
     let events = stream::unfold(
         (batch.into_iter(), cursor, permit, false),
         move |(mut batch, mut cursor, permit, done)| {
@@ -351,7 +366,7 @@ where
                         return Some((Ok::<_, Infallible>(event), (batch, cursor, permit, done)));
                     }
                     tokio::time::sleep(Duration::from_millis(250)).await;
-                    batch = poll(cursor).await.ok()?.ok()?.into_iter();
+                    batch = poll(cursor).await.ok()?.ok()??.into_iter();
                 }
             }
         },

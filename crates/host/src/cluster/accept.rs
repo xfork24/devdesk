@@ -21,6 +21,11 @@ impl Cluster {
             checked(old["signature"] == sig, "idempotency_conflict")?;
             return Ok(old["receipt"].clone());
         }
+        // The normal submission lock serializes concurrent accepts of this key.
+        checked(
+            t.peek("retired_submission", &key)?.is_null(),
+            "idempotency_conflict",
+        )?;
         let limit = scheduling::policy(t)?.queue_limit;
         checked(t.has_queue(limit)?, "queue_full")?;
         coordination::capacity(t, &self.cfg, "queue", 1)?;

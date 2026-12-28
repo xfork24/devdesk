@@ -10,6 +10,7 @@ import json
 import os
 import shlex
 import struct
+import subprocess
 import time
 import uuid
 import zlib
@@ -566,7 +567,91 @@ def alone(pool, name, rid, **counted):
     replays.file(pool, name, rid)
 
 
-CASES = {"same": same, "tool": tool, "order": order, "planted": planted}
+def reliability(args):
+    """A real development Host, with the SDK started afresh after every event."""
+    with deployed(args) as pool, development(pool) as side:
+        admin, target = side.orders.admin, side.orders.target
+        alice, editor, _ = side.people
+        file = alice.upload("meter.png", picture(), str(uuid.uuid4()))["file_id"]
+        rid, params = submit(alice, "full meter", files=[file])
+        wait(alice, rid, ["waiting_interaction"])
+        from urllib.parse import urlencode
+
+        # Persist just the first delivery, then lose the consumer before the decision.
+        with alice.fetch("/service/feed?" + urlencode(target),
+                         headers={"X-DevDesk-Feed-Version": "2"}) as stream:
+            page = json.load(stream)
+        assert len(page["items"]) > 1
+        assert page["items"][0]["request_id"] == rid and page["items"][0]["seq"] == 1
+        position = page["item_cursors"][0]
+        later, _ = submit(alice, "decide")
+        wait(alice, later, ["waiting_interaction"])
+        newest = alice.rpc("list_requests", limit=1)
+        assert newest["items"][0]["request_id"] == later
+        waiting = alice.rpc("list_requests", limit=1, cursor=newest["next_cursor"])
+        assert waiting["items"][0]["request_id"] == rid
+        assert waiting["items"][0]["status"] == "waiting_interaction"
+        answer(editor, later, "reject")
+        wait(alice, later, ENDED)
+        hook = admin.call(
+            "service.webhook_create", **target, source="site",
+            url="https://hooks.example.invalid/rehearsal", events=["request.completed"],
+        )
+        admin.call("service.webhook_revoke", **target, webhook_id=hook["webhook_id"])
+        answer(editor, rid)
+        final = wait(alice, rid, ENDED)
+        assert final["status"] == "completed", final["status"]
+        probe = r"""
+import {createServiceClient} from "./sdk/service-client/index.mjs";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const {baseUrl,token,scope,id,position}=JSON.parse(readFileSync(0,"utf8"));
+const c=createServiceClient({baseUrl,token,scope});
+const signal=AbortSignal.timeout(15000);
+const snap=await c.call("get",{request_id:id},{signal});
+const url=new URL("/service/feed",baseUrl);
+url.search=new URLSearchParams({...scope,cursor:0,wait:0});
+const legacy=await (await fetch(url,{headers:{authorization:"Bearer "+token}})).json();
+assert.ok(legacy.items.length>1 && !("item_cursors" in legacy));
+const received=[1];
+let cursor=position;
+while(received.length<snap.revision) {
+  const it=c.feed({cursor,signal,waitSeconds:1});
+  const {value}=await it.next();
+  await it.return();
+  assert.ok(value.cursor>cursor);
+  cursor=value.cursor;
+  if(value.event.request_id===id) received.push(value.event.seq);
+}
+assert.deepEqual(received,Array.from({length:snap.revision},(_,i)=>i+1));
+for(let n=0;n<66;n++)
+  assert.equal((await c.events(id,{cursor:snap.revision,signal}).next()).done,true);
+console.log("feed restart, terminal streams:",received.length,66);
+"""
+        subprocess.run(
+            ["node", "--input-type=module", "-e", probe], cwd=ROOT, check=True,
+            input=json.dumps({"baseUrl": alice.origin, "token": alice.token,
+                              "scope": target, "id": rid, "position": position}), text=True, timeout=40,
+        )
+        domain = target["service"].rsplit(".", 1)[0]
+        epoch = admin.call("query.domain.active", domain_id=domain)["epoch"]
+        admin.call("service.history.purge", **target, domain_id=domain, domain_epoch=epoch,
+                   request_id=rid, expected_revision=final["revision"])
+        for title in ("full meter", "other"):
+            try:
+                alice.rpc("submit", **dict(params, input={"title": title}))
+            except ValueError as exc:
+                assert "idempotency_conflict" in str(exc), exc
+            else:
+                raise AssertionError("a purged submission was accepted again")
+        second, _ = submit(alice, "decide")
+        assert second != rid
+        wait(alice, second, ["waiting_interaction"])
+        answer(editor, second, "reject")
+        wait(alice, second, ENDED)
+
+
+CASES = {"reliability": reliability, "same": same, "tool": tool, "order": order, "planted": planted}
 
 if __name__ == "__main__":
     main(__doc__, CASES)

@@ -391,9 +391,64 @@ pub fn restore(backup: &Path, data: &Path) -> Result<Value> {
     }
     drop(global);
     let result = json!({"state":"quarantined","manifest":seal["manifest"],"cut_ms":m.cut_ms,
-        "pending":m.pending,"copy":digest(&managed_files(inventory(&data)?))?});
+        "pending":m.pending,"active_webhooks":active_webhooks(&services)?,"copy":digest(&managed_files(inventory(&data)?))?});
     assets::json_file(&data.join(HOLD), &result)?;
     Ok(result)
+}
+
+// Re-read the actual restored ledger, including old backups whose manifest
+// only lists hooks with pending deliveries. Never export the signing secret.
+fn active_webhooks(path: &Path) -> Result<Vec<String>> {
+    if !path.try_exists().map_err(storage)? {
+        return Ok(Vec::new());
+    }
+    let db = read_only(path)?;
+    if !db.table_exists(None, "entries").map_err(storage)? {
+        return Ok(Vec::new());
+    }
+    let mut q=db.prepare("SELECT k FROM entries WHERE kind='webhook' AND json_extract(v,'$.active')=1 ORDER BY k").map_err(storage)?;
+    q.query_map([], |r| r.get(0))
+        .map_err(storage)?
+        .collect::<rusqlite::Result<_>>()
+        .map_err(storage)
+}
+
+fn reconcile_webhooks(path: &Path, decision: &Value) -> Result<()> {
+    let hooks = active_webhooks(path)?;
+    let choices = decision["webhooks"].as_object();
+    require(
+        hooks.len() == choices.map_or(0, |v| v.len()),
+        "请逐项核对恢复副本中的活跃 Webhook",
+    )?;
+    if hooks.is_empty() {
+        return Ok(());
+    }
+    let mut db = Connection::open(path).map_err(storage)?;
+    let tx = db.transaction().map_err(storage)?;
+    for id in hooks {
+        let choice = &decision["webhooks"][&id];
+        require(
+            choice["evidence"]
+                .as_str()
+                .is_some_and(|s| !s.trim().is_empty()),
+            "缺少 Webhook 核对依据",
+        )?;
+        match choice["action"].as_str() {
+            Some("keep") => continue,
+            Some("revoke") => {
+                tx.execute("UPDATE entries SET v=json_remove(json_set(v,'$.active',json('false')),'$.secret')
+                    WHERE kind='webhook' AND k=?1",[&id]).map_err(storage)?;
+                tx.execute(
+                    "UPDATE outbox SET state='dead',last_error='webhook revoked at recovery'
+                    WHERE webhook=?1 AND state IN ('pending','sending')",
+                    [&id],
+                )
+                .map_err(storage)?;
+            }
+            _ => return Err(err("storage", "Webhook 核对结果须为 keep 或 revoke")),
+        }
+    }
+    tx.commit().map_err(storage)
 }
 
 pub fn admit(data: &Path, receipt: &Path) -> Result<Value> {
@@ -434,6 +489,7 @@ pub fn admit(data: &Path, receipt: &Path) -> Result<Value> {
             }),
         "仍有待核对的在途动作",
     )?;
+    reconcile_webhooks(&data.join("core").join(SERVICES), &decision)?;
     assets::json_file(
         &data.join(".devdesk-recovery-receipt"),
         &json!({"snapshot":current,"reconciliation":decision}),
@@ -544,6 +600,54 @@ mod tests {
             copy.query_row("SELECT count(*) FROM requests", [], |r| r.get::<_, u64>(0))
                 .unwrap(),
             5
+        );
+    }
+
+    #[test]
+    fn recovery_requires_an_explicit_decision_even_for_idle_webhooks() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = tmp.path().join("live");
+        let _source = live(&base);
+        let ledger = Connection::open(base.join("core").join(SERVICES)).unwrap();
+        ledger
+            .execute_batch(
+                r#"CREATE TABLE entries(kind TEXT,k TEXT,v TEXT);
+            CREATE TABLE outbox(webhook TEXT,state TEXT,last_error TEXT);
+            INSERT INTO entries VALUES ('webhook','idle','{"active":true,"secret":"test1"}'),
+              ('webhook','queued','{"active":true,"secret":"test2"}');
+            INSERT INTO outbox VALUES('queued','sending',NULL);"#,
+            )
+            .unwrap();
+        let backup_dir = tmp.path().join("backup");
+        backup(&base, &backup_dir).unwrap();
+        let data = tmp.path().join("copy");
+        let copy = restore(&backup_dir, &data).unwrap();
+        assert_eq!(copy["active_webhooks"], json!(["idle", "queued"]));
+        let receipt = tmp.path().join("receipt");
+        let mut decision = json!({"manifest":copy["manifest"],"copy":copy["copy"],"operator":"tester","evidence":"journal",
+            "old_writer_stopped":true,"journal_checked":true,"reauthorized":true,
+            "resolutions":{"services/webhook/queued":"withdrawn"},
+            "webhooks":{"queued":{"action":"revoke","evidence":"revocation"}}});
+        assets::json_file(&receipt, &decision).unwrap();
+        assert!(admit(&data, &receipt).is_err());
+        decision["webhooks"]["idle"] = json!({"action":"keep","evidence":"owner confirmed"});
+        fs::write(&receipt, decision.to_string()).unwrap();
+        admit(&data, &receipt).unwrap();
+        let path = data.join("core").join(SERVICES);
+        assert_eq!(active_webhooks(&path).unwrap(), ["idle"]);
+        let db = read_only(&path).unwrap();
+        assert!(
+            db.query_row(
+                "SELECT json_extract(v,'$.secret') IS NULL FROM entries WHERE k='queued'",
+                [],
+                |r| r.get::<_, bool>(0)
+            )
+            .unwrap()
+        );
+        assert_eq!(
+            db.query_row("SELECT state FROM outbox", [], |r| r.get::<_, String>(0))
+                .unwrap(),
+            "dead"
         );
     }
 

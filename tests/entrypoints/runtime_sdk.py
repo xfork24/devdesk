@@ -67,6 +67,7 @@ for await(const event of distributed.events(id,{cursor:seen.at(-1).seq,signal}))
 }
 assert.deepEqual(seen.map(e=>e.seq),Array.from({length:seen.length},(_,i)=>i+1));
 assert.equal(seen.at(-1).type,"request.completed");
+assert.equal((await client.events(id,{cursor:seen.at(-1).seq,signal}).next()).done,true);
 assert.equal(seen[0].type,"request.accepted");
 assert.ok(seen.every(e=>!("node" in e)&&!("epoch" in e)&&!("cursor" in e)&&e.request_id===id));
 await assert.rejects(client.download(id,{file_id:fileId,revision:1},{signal}),{code:"denied"});

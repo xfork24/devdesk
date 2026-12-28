@@ -1,6 +1,7 @@
 // The scenes of runtime_desk.py on the built cluster page. The page is only used the way a person
 // uses it. What others do meanwhile goes through the public interface, in `others`.
 import fs from "node:fs";
+import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
 const { scene, url, scope, tokens, requests, out } = JSON.parse(
@@ -102,7 +103,107 @@ async function approve(page, name) {
   await says(page, "已批准 " + name);
 }
 
+// Use one real waiting approval as the row contract. Only page boundaries and
+// the long poll are scripted, so the browser can deterministically hit sparse
+// pages, repeated rows, a mid-scan change and the former 125/200 caps.
+async function deepPages(approval) {
+  const token = approval ? tokens.approver : tokens.admin;
+  const method = approval ? "service.approvals" : "service.requests";
+  const first = await rpc(token, method, { ...scope, limit: 1 });
+  const sample = first.items[0];
+  assert.ok(sample);
+  const context = await browser.newContext();
+  let shifted = false;
+  let release;
+  const changed = new Promise((resolve) => {
+    release = resolve;
+  });
+  const size = approval ? 20 : 25;
+  const rows = Array.from({ length: 301 }, (_, i) => ({
+    ...sample,
+    request_id: "page-" + i,
+    key: "key-" + i,
+  }));
+  if (approval) rows[1].request_id = rows[0].request_id;
+  const calls = [];
+  await context.route("**/rpc", async (route) => {
+    const { method: op, id, params } = route.request().postDataJSON();
+    if (op !== "service.approvals" && op !== method) return route.continue();
+    const cursor = Number(params.cursor ?? 0);
+    const result = {
+      actor: first.actor,
+      items: [],
+      feed_cursor: shifted ? 11 : 10,
+      next_cursor: null,
+      at: Date.now(),
+    };
+    if (op === method && params.limit === size) {
+      calls.push(cursor);
+      if (!cursor) result.next_cursor = "1";
+      else {
+        const offset = cursor - 1;
+        result.items = rows.slice(offset, offset + size);
+        if (offset > 0) result.items.unshift(rows[offset - 1]);
+        if (offset + size < rows.length)
+          result.next_cursor = String(cursor + size);
+        if (!shifted && offset === size) {
+          shifted = true;
+          rows[0] = { ...rows[0], request_id: "page-updated" };
+          result.feed_cursor = 11;
+          release();
+        }
+      }
+    }
+    return route.fulfill({ json: { jsonrpc: "2.0", id, result } });
+  });
+  await context.route("**/service/feed?*", async (route) => {
+    const from = Number(
+      new URL(route.request().url()).searchParams.get("cursor"),
+    );
+    if (from === 10) await changed;
+    else await new Promise((resolve) => setTimeout(resolve, 500));
+    await route
+      .fulfill({ json: { items: [], next_cursor: 11 } })
+      .catch(() => {});
+  });
+  const page = await open(token, context);
+  const more = page.getByRole("button", {
+    name: approval ? "继续加载" : "继续查找更早的调用",
+  });
+  const elements = page.locator(
+    approval ? "article.cluster-card" : ".cluster-row",
+  );
+  await elements.nth(size - 1).waitFor();
+  await more.click();
+  await page.getByText("page-updated", { exact: true }).first().waitFor();
+  for (let i = 0; i < 25 && (await more.count()); i++) {
+    const count = await elements.count();
+    await more.click();
+    await elements.nth(count).waitFor();
+  }
+  assert.equal(await elements.count(), 301);
+  const ids = await elements.evaluateAll((list) =>
+    list.map((el) => el.innerText.match(/page-(?:updated|[0-9]+)/)?.[0]),
+  );
+  assert.deepEqual(
+    ids,
+    rows.map((r) => r.request_id),
+  );
+  assert.ok(
+    calls.length < 30,
+    "a click must resume rather than rescan the prefix",
+  );
+  await context.close();
+  return calls.length;
+}
+
 const scenes = {
+  async pagination() {
+    return {
+      requests: await deepPages(false),
+      approvals: await deepPages(true),
+    };
+  },
   async approver() {
     const page = await open(tokens.approver);
     await card(page, "退款 4,000 CNY").waitFor();
@@ -262,6 +363,7 @@ try {
   if (broken.length) throw Error("the page complained: " + broken.join("; "));
   console.log(JSON.stringify(seen));
 } catch (error) {
+  if (broken.length) console.error(broken);
   for (const [n, context] of browser.contexts().entries())
     for (const page of context.pages())
       await page.screenshot({

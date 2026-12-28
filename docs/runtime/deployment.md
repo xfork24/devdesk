@@ -272,7 +272,7 @@ curl -fsS http://127.0.0.1:9071/rpc \
   --data '{"jsonrpc":"2.0","id":1,"method":"service.submit","params":{"project_id":"<项目>","service":"<服务>","version":1,"request_key":"smoke-1","interaction_mode":"none","input":{}}}'
 ```
 
-`$REQUESTER_TOKEN` 是 `control.json` 中角色为 `requester` 的令牌。端口默认为 9071，由单元指定。`input` 须符合该服务的 `input_schema`。提交成功表示已受理。网络中断后用相同的 `request_key` 和输入重发，会取回原回执。接口清单见 [HTTP、RPC 与事件参考](../design/reference/rpc.md)，客户端见 [`sdk/service-client`](../../sdk/service-client/index.mjs)。
+`$REQUESTER_TOKEN` 是 `control.json` 中角色为 `requester` 的令牌。端口默认为 9071，由单元指定。`input` 须符合该服务的 `input_schema`。提交成功表示已受理。网络中断后用相同的 `request_key` 和输入重发。回执仍在线时会取回原结果，回执已清理时会返回 `idempotency_conflict`。先查归档与目标流水，新业务必须另用新键。接口清单见 [HTTP、RPC 与事件参考](../design/reference/rpc.md)，客户端见 [`sdk/service-client`](../../sdk/service-client/index.mjs)。
 
 ## 单元与隔离
 

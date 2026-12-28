@@ -396,7 +396,20 @@ def dropped(pool):
     return seen
 
 
+@paged
+def pagination(pool):
+    order = paid(pool)
+    order.wait()
+    seen = browse(pool, "pagination", order)
+    seen["actual"] = browse(pool, "approver", order)
+    order.wait()
+    assert refunds(order) == [(4000, entry(order)), (6000, entry(order))]
+    order.result("cancelled")
+    return seen
+
+
 CASES = {
+    "pagination": pagination,
     "lists": lists,
     "asked_again": asked_again,
     "split": split,

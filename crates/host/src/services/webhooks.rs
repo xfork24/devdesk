@@ -137,6 +137,8 @@ pub(super) fn revoke(tx: &Tx<'_>, scope: &str, p: &Value) -> Result<Value> {
         .filter(|h| h["scope"] == scope)
         .ok_or_else(denied)?;
     hook["active"] = json!(false);
+    hook["revoked_at"] = json!(now());
+    hook.as_object_mut().ok_or_else(invalid)?.remove("secret");
     tx.put("webhook", id, &hook)?;
     let cancelled = tx.outbox_close(id, "webhook revoked")?;
     Ok(json!({"revoked":true,"dropped":cancelled}))
@@ -209,7 +211,7 @@ pub(super) fn deliver_due(db: &mut Ledger, sender: &dyn Sender) -> Result<usize>
         return Ok(0);
     }
     let claims = db.write(|tx| tx.outbox_claim(at, LEASE_MS, BATCH))?;
-    let sent = claims.len();
+    let mut sent = 0;
     for claim in claims {
         let seconds = now() / 1000;
         let body = claim.body.as_bytes();
@@ -223,16 +225,13 @@ pub(super) fn deliver_due(db: &mut Ledger, sender: &dyn Sender) -> Result<usize>
                 signature(&claim.secret, seconds, body),
             ),
         ];
+        // Dispatch starts at this final check. Never keep a writer across network I/O.
+        if !db.read().dispatchable(&claim, now())? {
+            continue;
+        }
+        sent += 1;
         let outcome = sender.send(&claim.url, &headers, body);
-        db.write(|tx| match &outcome {
-            Ok(_) => tx.outbox_done(claim.id, now()),
-            Err(error) if error.retryable() && claim.attempts < MAX_ATTEMPTS => tx.outbox_retry(
-                claim.id,
-                now() + backoff_ms(claim.attempts),
-                &error.describe(),
-            ),
-            Err(error) => tx.outbox_dead(claim.id, &error.describe()),
-        })?;
+        db.write(|tx| tx.finish_delivery(&claim, &outcome))?;
     }
     Ok(sent)
 }
@@ -350,22 +349,52 @@ impl Tx<'_> {
         }
         Ok(claims)
     }
-    pub(super) fn outbox_done(&self, id: i64, at: u64) -> Result<()> {
-        self.0
-            .execute(
-                "UPDATE outbox SET state='delivered', delivered_at=?2, last_error=NULL WHERE id=?1",
-                params![id, at],
-            )
-            .map_err(store::db_error)?;
-        Ok(())
+    fn dispatchable(&self, claim: &Claim, at: u64) -> Result<bool> {
+        self.0.query_row(
+            "SELECT EXISTS(SELECT 1 FROM outbox o JOIN entries w ON w.kind='webhook' AND w.k=o.webhook
+              WHERE o.id=?1 AND o.state='sending' AND o.attempts=?2 AND o.next_at>?3
+                AND json_extract(w.v,'$.active')=1)",
+            params![claim.id,claim.attempts,at], |r| r.get(0)).map_err(store::db_error)
     }
-    pub(super) fn outbox_retry(&self, id: i64, next: u64, why: &str) -> Result<()> {
-        self.0
+
+    pub(super) fn finish_delivery(
+        &self,
+        claim: &Claim,
+        outcome: &std::result::Result<u16, SendError>,
+    ) -> Result<()> {
+        let at = now();
+        let (state, next) = match outcome {
+            Ok(_) => ("delivered", at),
+            Err(e) if e.retryable() && claim.attempts < MAX_ATTEMPTS => {
+                ("pending", at + backoff_ms(claim.attempts))
+            }
+            Err(_) => ("dead", at),
+        };
+        let why = outcome.as_ref().err().map(SendError::describe);
+        let changed = self
+            .0
             .execute(
-                "UPDATE outbox SET state='pending', next_at=?2, last_error=?3 WHERE id=?1",
-                params![id, next, why],
+                "UPDATE outbox SET state=?3,next_at=?4,delivered_at=?5,last_error=?6
+             WHERE id=?1 AND attempts=?2 AND state='sending'",
+                params![
+                    claim.id,
+                    claim.attempts,
+                    state,
+                    next,
+                    outcome.is_ok().then_some(at),
+                    why
+                ],
             )
             .map_err(store::db_error)?;
+        if changed == 0 {
+            // Revocation, purge or a newer claim won. Audit the actual response separately.
+            self.put(
+                "webhook_late_receipt",
+                &format!("{}:{}", claim.id, claim.attempts),
+                &json!({"delivery":claim.delivery,"attempt":claim.attempts,"at":at,
+                    "status":outcome.as_ref().ok(),"error":why}),
+            )?;
+        }
         Ok(())
     }
     pub(super) fn outbox_dead(&self, id: i64, why: &str) -> Result<()> {

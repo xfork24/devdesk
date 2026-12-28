@@ -74,7 +74,10 @@ impl Ledger {
         };
         // Avoid repeated PRAGMAs on every status poll after migration.
         let version = schema_version()?;
-        if version >= 4 {
+        if version > 5 {
+            return Err(err("storage", "服务账本版本过高，请升级 Host"));
+        }
+        if version == 5 {
             return Ok(Self(db));
         }
         if version == 0 {
@@ -131,6 +134,16 @@ impl Ledger {
                     coalesce(json_extract(body,'$.digest'),''),updated)
                     WHERE status IN ('queued','running','cancelling','waiting_interaction');
                 PRAGMA user_version=4;
+                COMMIT;",
+            )
+            .map_err(db_error)?;
+        }
+        if schema_version()? < 5 {
+            db.execute_batch(
+                "BEGIN IMMEDIATE;
+                UPDATE entries SET v=json_remove(v,'$.secret')
+                  WHERE kind='webhook' AND json_extract(v,'$.active')=0;
+                PRAGMA user_version=5;
                 COMMIT;",
             )
             .map_err(db_error)?;
@@ -631,6 +644,41 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn old_inactive_hooks_lose_secrets_and_future_ledgers_are_not_migrated() {
+        let (_dir, w) = workspace();
+        let mut db = Ledger::open(&w).unwrap();
+        db.write(|tx| {
+            tx.put("webhook", "old", &json!({"active":false,"secret":"old"}))?;
+            tx.put(
+                "webhook",
+                "current",
+                &json!({"active":true,"secret":"live"}),
+            )
+        })
+        .unwrap();
+        db.0.execute_batch("PRAGMA user_version=4").unwrap();
+        drop(db);
+        let db = Ledger::open(&w).unwrap();
+        assert_eq!(
+            db.read().get("webhook", "old").unwrap(),
+            Some(json!({"active":false}))
+        );
+        assert_eq!(
+            db.read().get("webhook", "current").unwrap().unwrap()["secret"],
+            "live"
+        );
+        db.0.execute_batch("PRAGMA user_version=6").unwrap();
+        let before: i64 =
+            db.0.query_row("PRAGMA data_version", [], |r| r.get(0))
+                .unwrap();
+        assert!(Ledger::open(&w).is_err());
+        let after: i64 =
+            db.0.query_row("PRAGMA data_version", [], |r| r.get(0))
+                .unwrap();
+        assert_eq!(before, after);
     }
 
     #[test]

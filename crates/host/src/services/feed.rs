@@ -9,6 +9,7 @@ pub(super) const MAX_WAIT_SECONDS: u64 = 30;
 
 pub(super) struct Page {
     pub(super) items: Vec<Value>,
+    pub(super) item_cursors: Vec<u64>,
     /// Resume from here. It advances past events the caller may not see, so a page of
     /// invisible events never stalls the feed.
     pub(super) next_cursor: u64,
@@ -17,8 +18,10 @@ pub(super) struct Page {
 /// One page of events after `cursor` that `access` may see.
 pub(super) fn page(tx: &Tx<'_>, access: &Access, cursor: u64) -> Result<Page> {
     let (entries, next_cursor) = entries(tx, access, cursor)?;
+    let (item_cursors, items) = entries.into_iter().unzip();
     Ok(Page {
-        items: entries.into_iter().map(|(_, event)| event).collect(),
+        items,
+        item_cursors,
         next_cursor,
     })
 }
@@ -90,6 +93,10 @@ mod tests {
         let me = caller("s", "o", false);
         let first = page(&db.read(), &me, 0)?;
         assert_eq!(first.items.len(), 3);
+        assert_eq!(first.item_cursors.len(), 3);
+        for (i, &cursor) in first.item_cursors.iter().enumerate() {
+            assert_eq!(page(&db.read(), &me, cursor)?.items, first.items[i + 1..]);
+        }
         let order: Vec<_> = first
             .items
             .iter()

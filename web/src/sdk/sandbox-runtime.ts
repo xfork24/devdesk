@@ -239,6 +239,13 @@ class DomainEventSource extends EventTarget {
 
   receive(kind: string, data?: string, lastEventId?: string) {
     if (this.readyState === this.CLOSED) return;
+    if (kind === "stream-rejected") {
+      this.close();
+      const error = new MessageEvent("error", { data });
+      this.onerror?.(error);
+      this.dispatchEvent(error);
+      return;
+    }
     if (kind === "message" || kind === "stream-deferred") {
       const event = new MessageEvent(kind, { data, lastEventId });
       if (kind === "message") this.onmessage?.(event);

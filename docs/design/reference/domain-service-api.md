@@ -68,7 +68,7 @@ H1、H2、H3 默认由人在 Host 会话中签署（`service.interaction_link`�
 
 不想轮询 `/service/feed` 的平台可以注册 webhook，由 Host 主动推送事件。
 
-- `service.webhook_create`（仅 Host 操作员）：传三项范围、`url`、`source`，可选 `organization` 和 `events`（默认 `request.completed`、`request.failed`、`request.cancelled`、`interaction.required`、`file.available`）。返回 `webhook_id` 和 `secret`，只在此时返回明文。每个服务范围最多 8 个。`service.webhooks` 列出（不含密钥，带积压计数），`service.webhook_revoke` 停用并放弃未投递的载荷。
+- `service.webhook_create`（仅 Host 操作员）：传三项范围、`url`、`source`，可选 `organization` 和 `events`（默认 `request.completed`、`request.failed`、`request.cancelled`、`interaction.required`、`file.available`）。返回 `webhook_id` 和 `secret`，只在此时返回明文。每个服务范围最多 8 个。`service.webhooks` 列出（不含密钥，带积压计数），`service.webhook_revoke` 停用并清除登记中的密钥，已领取但尚未取得发送资格的载荷停止投递。在途请求可能到达，迟到结果单独记录，不会复活队列。旧备份的订阅须[逐项核对](../data-and-recovery.md)后才可恢复。
 - 只推送 `source`（和 `organization`）相同的请求的事件，不含嵌套调用的子请求。
 - 地址必须是 `https` 加域名，不能带用户名口令，不接受 IP 地址和 `localhost`、`.local`、`.internal`。每次投递前解析域名，任一结果落在回环、私网、链路本地（含 `169.254.169.254`）、CGNAT、保留、文档或组播地址（含映射到这些地址的 IPv6）都拒绝，且只连接已核实的地址，不再二次解析。不跟随重定向，3xx 视为失败。
 - 载荷 `{id, type, request_id, seq, time_ms, data}`，`id` 即 `X-DevDesk-Delivery`。头：`X-DevDesk-Event`、`X-DevDesk-Timestamp`（秒）、`X-DevDesk-Signature: v1=<hex>`，其值是用 webhook 密钥对 `"<时间戳>.<原始正文>"` 做 HMAC-SHA256。接收方应核对签名并拒绝过旧的时间戳。
@@ -78,8 +78,8 @@ H1、H2、H3 默认由人在 Host 会话中签署（`service.interaction_link`�
 
 1. `service.upload.begin` 传 `name`、`size`、`sha256`、`command_id`，得到 `upload_id`、`offset`、`chunk_size`、`expires_at`。每块用 `POST /service/chunk`，查询参数含三项范围、上传编号、偏移量、该块 SHA-256，正文是原始字节。按回执中的新偏移量续传。单文件不设上限，每块最多 1 MiB。
 2. `service.upload.commit` 或 `service.upload.cancel` 传 `upload_id`。提交核对完整文件后返回 `file_id`。在 `service.submit` 中传字符串数组 `files`，不用本机路径。
-3. `GET /service/events` 带三项范围与 `request_id`。事件 ID 是从 1 开始的请求内 `seq`。重连可用 `Last-Event-ID` 或 `cursor`。到达终态事件再关闭流。客户端以请求和序号防重，遇到无效游标用快照重新定位。单 Host 当前最多 64 个服务订阅。请求查询、答复和取消使用不同通道。
-4. `GET /service/feed` 带三项范围，可选 `cursor`（默认 0）和 `wait`（秒，上限 30）。返回 `{items, next_cursor}`：范围内调用方可见的全部请求的事件，按写入顺序，共用一个全局游标，一页最多 128 条。游标会越过调用方看不到的事件，所以整页不可见也不会卡住。带 `wait` 时，有事件即返回，否则到时返回空页和原游标。游标超过当前末尾返回 `invalid_params`。等待中的请求全局最多 64 个。
+3. `GET /service/events` 带三项范围与 `request_id`。事件 ID 是从 1 开始的请求内 `seq`。重连可用 `Last-Event-ID` 或 `cursor`。到达终态事件后关闭流，游标已在终态末尾时返回 HTTP 204。客户端以请求和序号防重，遇到无效游标用快照重新定位。单 Host 当前最多 64 个服务订阅。请求查询、答复和取消使用不同通道。
+4. `GET /service/feed` 带三项范围，可选 `cursor`（默认 0）和 `wait`（秒，上限 30）。返回 `{items, next_cursor}`：范围内调用方可见的全部请求的事件，按写入顺序，共用一个全局游标，一页最多 128 条。游标会越过调用方看不到的事件，所以整页不可见也不会卡住。带 `wait` 时，有事件即返回，否则到时返回空页和原游标。游标超过当前末尾返回 `invalid_params`。等待中的请求全局最多 64 个。开发 Host 收到 `X-DevDesk-Feed-Version: 2` 时另返回与 `items` 对齐的 `item_cursors`。逐条处理后保存各自位置，整页处理完才能提交页尾。兼容旧服务时用页首位置重读未完成页，按 `request_id` 与 `seq` 防重。
 5. `service.respond` 传 `request_id`、`interaction_id`、待办的 `revision`、`command_id`、`action` 和符合 `interaction.schema` 的 `answer`。待办允许 `attachments` 时，原申请人可附自己上传的 `files` 编号数组。送审还必须传 `sha256`。过期或已关闭的待办、错误版本或错误摘要均不得生效。选择退回要重新审阅新版。服务可为待办声明 `ttl_seconds`，到期后以新的 `interaction_id` 和修订重新发出；签署角色的待办不会到期。`quorum` 声明审批所需的不同主体数量，只用于 `approver`。
 6. `service.files` 以 `request_id` 及可选分页返回 `input`、`intermediate`、`final`。使用 `GET /service/file`，传同一范围、请求、`file_id`、`revision`，核对响应 ETag 与文件 SHA-256。下载后另调 `service.acknowledge`，传请求、文件、修订、摘要及命令键。签收不代替审批。
 7. `service.cancel` 只需请求编号和命令键，可附 `reason`。所有未终结请求均可申请取消，包括因错误停住的请求，终态是 `cancelled`，停住的原因保留在 `error`。先存入 `cancelling`、关闭待办，再核对在途的子进程、工作流和已发生费用。终态为 `cancelled`、`completed` 或 `failed`。终态后取消只返回已有结论。
@@ -105,7 +105,7 @@ Worker 的 `state` 只属于一个请求，进程回收后内存也会丢失。�
 
 读取时返回效果 `{"kind":"business","operation":"sequence_get","key":"2026-10-27"}`，下一步的 `receipt` 为 `{key, revision, data}`，没有记录时 `revision` 为 0、`data` 为 null。写入时返回 `{"kind":"business","operation":"sequence_put","key":"2026-10-27","expected_revision":<读到的 revision>,"data":{...}}`，回执给出新的 `revision`。修订不符时写入被拒。需要在当前请求内重算时，写入效果带上 `on_conflict: "receipt"`，此时版本冲突返回 `{key, conflict:true}`，处理器应重新读取并在有限次数内重算。权限拒绝和状态未知等错误仍由 Host 处理。对象按领域、服务和 `key` 区分，不同服务互不可见。`operations` 只能调用 `requires.rpc` 中声明的平台能力，签署契约、SDK 构建和安装都按这一条检查。
 
-请求账本位于数据集的 `core/domain-services.sqlite3`。事件、决定、重放索引、交付版本和请求状态使用同一事务。材料及原工作流签署仍由项目库保存。备份或回退必须连同领域注册表、项目库和文件一起处理。在途请求使用受理时的服务处理器，原包不可取时报告阻塞。先停新单并排空或核清副作用，再切换运行版本。
+请求账本位于数据集的 `core/domain-services.sqlite3`。账本升级到版本 5 时清除已撤销 Webhook 登记中的密钥，打开更高版本时拒绝写入。清理服务请求会永久保留其提交键摘要，不能把同一键用于新请求。事件、决定、重放索引、交付版本和请求状态使用同一事务。材料及原工作流签署仍由项目库保存。备份或回退必须连同领域注册表、项目库和文件一起处理。在途请求使用受理时的服务处理器，原包不可取时报告阻塞。先停新单并排空或核清副作用，再切换运行版本。
 
 当 `pending=receipt_unknown` 时不得重发计费操作。受管 OCR 配置可指定私有 `receipt_directory` 和各引擎的 Ed25519 公钥 `receipt_public_key`。经可信通道导入原幂等键对应的签名凭证，核对来源、模型、版本、额度与全部可能计费的尝试。凭证缺失或不匹配则继续待核对。格式及反例见[提供方模拟](../../../tests/entrypoints/service_ocr.py)。
 
@@ -257,7 +257,7 @@ node --test tests/entrypoints/controller_services.mjs
 - 项目在路径里。令牌限定在（项目、服务、版本）上，所以服务级路由写成 `/v1/projects/{project}/services/{service}/versions/{version}/...`。按请求编号访问的路由（`/v1/requests/{request}/...`）先核对令牌有效，再从请求本身取得项目、服务和版本，然后按同样规则授权。
 - 请求体是 JSON 对象，可以为空。路径已经给出的参数（`project_id`、`service`、`version`、`request_id`、`interaction_id`、`resource`、`upload_id`、`file_id`）不能再出现在请求体里，否则 400。签收路径只含请求编号，须在请求体传入 `file_id`、`revision` 和 `sha256`。只有 Host 能设的参数（如 `subject`、`role`、`organization`）与 `/rpc` 一样被拒绝。
 - `Idempotency-Key` 请求头：提交请求时等于 `request_key`，其他写操作时等于 `command_id`。请求体里也可以直接写这两个字段；两处都写时必须相同。
-- 成功返回 200 和与 JSON-RPC `result` 相同的 JSON。提交请求、开始上传和提交反馈返回 201，提交请求另带 `Location: /v1/requests/{id}`；用同一个键重试返回原回执。
+- 成功返回 200 和与 JSON-RPC `result` 相同的 JSON。提交请求、开始上传和提交反馈返回 201，提交请求另带 `Location: /v1/requests/{id}`；用同一个键重试可取回在线回执。提交回执清理后原键仍被占用，重提返回 `idempotency_conflict`。
 - 失败返回 RFC 9457 `application/problem+json`：`type`（`urn:devdesk:problem:<code>`）、`title`、`status`、`detail`、`code`、`instance`（请求路径，不含查询串）。`code` 与 `/rpc` 的 `data.code` 相同；领域处理器附带的错误数据作为额外字段出现。HTTP 状态见[错误状态码](#错误状态码)，401 带 `WWW-Authenticate: Bearer`，429 和 503 带 `Retry-After`。形状见 `service-api.schema.json` 的 `ServiceProblem`。
 - 不存在与无权访问不区分。未知的请求编号和别人的请求都返回 403 `permission_denied`，不泄露请求是否存在；先认证令牌，再查请求，所以无效令牌拿到的总是 401。
 

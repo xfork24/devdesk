@@ -246,16 +246,16 @@ export function RequestDetail({
   close: () => void;
 }) {
   const { transport, live } = session;
-  const { seen, refresh } = live;
+  const { refresh } = live;
   const back = useRef<HTMLButtonElement>(null);
   useEffect(() => back.current?.focus(), []);
   const load = useCallback(
     async (signal: AbortSignal) => {
       const review = await transport.call("review", { request_id: id }, signal);
-      seen(review);
+      // A single detail cannot acknowledge changes on the underlying list.
       return review;
     },
-    [transport, id, seen],
+    [transport, id],
   );
   const review = useSnapshot(load, live.tick);
   const command = useCommand(refresh);

@@ -290,7 +290,10 @@ async fn events(who: Caller, h: HeaderMap, Query(q): Query<Args>) -> Response {
                     snapshot["revision"].as_u64().is_some_and(|v| cursor <= v),
                     "invalid_cursor",
                 )?;
-                page(&c, &h, &q, cursor)
+                if terminal(&snapshot) && snapshot["revision"] == cursor {
+                    return Ok(None);
+                }
+                page(&c, &h, &q, cursor).map(Some)
             })
         })
         .await
@@ -308,14 +311,14 @@ async fn events(who: Caller, h: HeaderMap, Query(q): Query<Args>) -> Response {
             checked(!lease::leaving(), "stopping").map_err(coded)?;
             checked(c.differs().is_none(), "service_unavailable").map_err(coded)?;
             if !reader.rang() {
-                return Ok(vec![]);
+                return Ok(Some(vec![]));
             }
             let found = page(&c, &h, &q, position)
                 .map_err(|e| devdesk_domain::err(&e, "无法继续读取事件"))?;
             if !found.is_empty() {
                 reader.more();
             }
-            Ok(found)
+            Ok(Some(found))
         })
     })
 }

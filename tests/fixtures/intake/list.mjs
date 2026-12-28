@@ -13,6 +13,25 @@ export function Letters() {
   const [selected, select] = useState("");
   const [error, fail] = useState("");
   const [generation, update] = useState(0);
+  const [streamResult, setStreamResult] = useState("");
+  function checkLimit() {
+    const streams = Array.from({ length: 5 }, () => events());
+    const excess = streams[4];
+    excess.onerror = (error) => {
+      if (excess.readyState !== excess.CLOSED || error.data !== "busy") {
+        setStreamResult("未正确拒绝");
+        streams.forEach((s) => s.close());
+        return;
+      }
+      streams[0].close();
+      const next = events();
+      next.onopen = () => {
+        streams.forEach((s) => s.close());
+        next.close();
+        setStreamResult("第 5 条已拒绝，释放后可订阅");
+      };
+    };
+  }
   const scope = { project_id: project.id, epoch };
   const type = "intake-register.letter:1";
   useEffect(() => {
@@ -95,6 +114,8 @@ export function Letters() {
     "section",
     {},
     h("h1", {}, "来件登记"),
+    !project.id && button("检查订阅上限", checkLimit),
+    streamResult && h("p", {}, streamResult),
     error && h("p", { role: "alert" }, error),
     button("打开内核设置", () => navigate({ view: "settings" })),
     route.params.create === "yes" && form("登记项目名称", create, "创建"),
