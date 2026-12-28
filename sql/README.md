@@ -53,11 +53,12 @@ Session、Turn、RuntimeExecution、仓库操作及 Artifact 保存不可由配�
 | `runtime/006.sql` | 版本 6，发布登记、证据与节点各自成行，移除节点所用的函数 | 同上 |
 | `runtime/007.sql` | 版本 7，检查点存为差异，保留策略，清理历史与文件的函数 | 同上 |
 | `runtime/008.sql` | 版本 8，在线修改的规则及其修订和审计 | 同上 |
+| `runtime/009.sql` | 版本 9，主库的任期及其依据，交接时封存候选库的函数 | 同上 |
 | `runtime/application.sql` | 应用账户的最小权限 | 同上，每次迁移后重复执行 |
 | `runtime/backfill.sql`、`activate.sql`、`rollback.sql` | v2 布局的回填、切换和退回 | 数据库所有者 |
 | `runtime/import_occupations.sql` | 补录历史业务键与目标流水 | 数据库所有者 |
 | `runtime/continuity.sql`、`witness.sql` 及 `_v2` 版本 | 在线或停写后计算状态摘要，保存到库外 | 恢复操作员 |
-| `runtime/handover.sql` | 由 `scripts/domain/handover.py` 调用，执行一个交接阶段 | 恢复操作员 |
+| `runtime/handover.sql` | 由 `scripts/domain/handover.py` 调用，执行一个交接阶段。只有第二阶段读取全部内容 | 恢复操作员 |
 | `runtime/rotate.sql`、`rotate_v2.sql` | 停写并核对后切换写入世代 | 恢复操作员 |
 
 带版本号的脚本由 `devdesk-host --role migrate` 按顺序执行，每个版本一个事务，并登记到 `runtime_schema`。已发布的版本不再修改，新的变更写成下一个编号，登记到 [`versions.rs`](../crates/adapters/src/storage/service_cluster/versions.rs)。

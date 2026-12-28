@@ -12,7 +12,7 @@
 | 对象存储 | S3 兼容，见[连接对象存储](#连接对象存储)。HTTP 端点只允许 `127.0.0.1`，其余须用 HTTPS |
 | 容器运行时 | Runtime 执行 ESM 处理器时需要。Linux 部署使用专用账户的 rootless Podman，由[安装脚本](#在-linux-上安装)配置。处理器在固定摘要的 Node 镜像中运行，Host 不会自动拉取。只运行 WASM 包时不需要 |
 | 领域 SDK 与 Python | 使用材料处理时，用 `DEVDESK_SDK` 指向 `sdk/domain`，用 `DEVDESK_PYTHON` 指定装好依赖的解释器 |
-| curl | Adapter 出站与对象存储访问使用系统 `curl` |
+| curl | Adapter 出站、对象存储访问和询问高可用管理器都使用系统 `curl` |
 
 承接已有业务时，先停止旧入口受理，结清在途调用和外部流水，再导入业务数据。项目没有提供把开发数据集转换成生产检查点的工具，领域包也不携带开发数据。
 
@@ -51,7 +51,7 @@
 | `object_store` | 对象存储的区域、证书、临时凭据和时限，见[连接对象存储](#连接对象存储) |
 | `lease_ms` | 调用租约时长，默认 30000，取值限制在 1000 到 120000 |
 | `node`、`host_id` | 进程标签和稳定主机标识。进程身份会附加启动时生成的 UUID |
-| `durability` | 可选的严格主备校验，见[数据库换主](storage-and-recovery.md#数据库换主) |
+| `durability` | 何时算“已确认”，以及数据库由谁换主，见[数据库高可用](storage-and-recovery.md#数据库高可用)。不写时启动和健康检查都给出 `durability_off` |
 | `stop_drain_ms`、`stop_grace_ms` | 停机时限，默认 5000 和 30000。Control 先报告未就绪并等待前者，再用后者处理完已有请求。Runtime 用后者等待当前步骤 |
 | `stall_ms`、`agent_stall_ms`、`approval_warning_ms` | 步骤停滞、Agent 等待和审批等待的告警门槛 |
 | `limits` | 按 `tenant`、`project`、`service` 设置 `queue`、`running`、`micros`、`bytes` 上限。`bytes` 计已预留和已固定的对象，对象回收后立即释放 |
@@ -66,6 +66,8 @@
 | `sslmode=verify-full` | 使用 TLS 1.3，校验证书与主机名。`sslrootcert` 指定自有 CA 的 PEM 文件，缺省使用公共 CA。文件在每次建立连接时读取，更换后不用重启。`require` 的含义相同，不提供不校验的加密 |
 | `sslmode=disable` | 明确使用明文连接，用于已有保护的网络 |
 | 不写 | 只适合本机地址。连接其他机器时，新建的部署会被拒绝（`plain_database`），已有的部署照常运行，在日志中给出警告 |
+
+有备库时写出全部服务器：`postgresql://用户:口令@db1:5432,db2:5432,db3:5432/devdesk?sslmode=verify-full`。进程依次尝试，跳过只读的备库，断开后重新寻找主库。也可以写只指向主库的代理地址。
 
 经过隧道时，主机名写证书上的名称，再用 `hostaddr` 指定实际地址，例如 `postgresql://…@db.example:6432/devdesk?hostaddr=127.0.0.1&sslmode=verify-full`。证书不被接受或服务端没有启用 TLS 时，错误为 `database_untrusted`，修好后自动恢复。CA 文件无法读取时为 `database_authority`。
 
@@ -136,7 +138,7 @@ Runtime 主配置的 `parallel_requests` 是一个进程同时执行的请求数
 | `release_routing`、`release_builds`、`transaction_targets` | 受管发布的 Control |
 | `control_policy` 覆盖的 Webhook、目标、岗位、依赖、能力和授权摘要 | 设置了该字段的 Control |
 
-除 `scope_mismatch` 外，不一致的进程不退出，也不工作，见[配置不一致](operations.md#配置不一致)。Runtime 和 Adapter 的配置也要写上第二行中用到的字段，取值与 Control 相同。需要更换只由文件决定的字段时，用新的作用域重新部署。`control_policy` 覆盖的字段可以在[换代交接](storage-and-recovery.md#数据库换主)的第三阶段更换。
+除 `scope_mismatch` 外，不一致的进程不退出，也不工作，见[配置不一致](operations.md#配置不一致)。Runtime 和 Adapter 的配置也要写上第二行中用到的字段，取值与 Control 相同。需要更换只由文件决定的字段时，用新的作用域重新部署。`control_policy` 覆盖的字段可以在[换代交接](storage-and-recovery.md#五阶段交接)的第三阶段更换。
 
 其余字段（地址、连接数、路径等）每个进程各自决定，重启后生效，不核对。
 

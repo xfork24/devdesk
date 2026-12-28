@@ -104,36 +104,119 @@ python3 scripts/domain/retention.py "$SCOPE" --public-key "$KEY" --store /etc/de
 
 ## 数据库高可用
 
-一个作用域只能有一个可写主库，可以使用一主多备。应用不负责选主，也不能自行判断旧主是否已经停写。
+一个作用域只能有一个可写主库，可以使用一主多备。应用不选主，也不自行判断旧主是否已经停写。`durability` 决定何时算“已确认”：
 
-普通配置只检查世代和启停开关。需要防止“主库已确认、备库未收到”的写入被当作成功时，设置 `durability`：
+| 配置 | 主库崩溃时 | 适用 |
+|---|---|---|
+| 不写 | 已确认的请求可能丢失。启动日志、预检的 `warnings` 和 `service.health` 都给出 `durability_off` | 开发，或可以接受丢失的服务 |
+| `timeline` 和 `standby` | 已确认的记录不丢失。换主后停止受理，按[五阶段交接](#五阶段交接)恢复 | 没有高可用管理器，或只做计划内切换 |
+| `manager` | 已确认的记录不丢失。进程自己找到新主库并继续，不需要签名 | Patroni |
 
 ```json
 { "durability": { "system_id": "<数据库系统标识>", "timeline": "00000001", "standby": "<同步备库名>" } }
+{ "durability": { "system_id": "<数据库系统标识>", "manager": {
+    "kind": "patroni", "cluster": "<scope 名称>",
+    "members": ["https://db1:8008", "https://db2:8008", "https://db3:8008"],
+    "authority": "/etc/devdesk/patroni-ca.pem" } } }
 ```
 
-启用后，每次关键事务都检查主库可写、`fsync`、同步提交、系统标识、时间线、指定的同步备库，以及不超过 2 秒的时钟偏差，并等待备库持久化到对应位置。条件不满足时拒绝确认。它需要 PostgreSQL 的控制信息和复制状态读取权限，并且 `synchronous_standby_names` 必须恰好是配置的名称。
+启用后，每次关键事务都检查主库可写、`fsync`、同步提交、系统标识、时间线和同步备库，并等待备库持久化到对应位置。条件不满足时拒绝确认，恢复后自动继续。
+
+### 支持的拓扑
+
+| 拓扑 | 非计划切换 | 验证情况 |
+|---|---|---|
+| Patroni 4、etcd 3、三个 PostgreSQL 17，`synchronous_mode: true` | 自动 | [runtime_failover.py](../../tests/entrypoints/runtime_failover.py) |
+| 两个 PostgreSQL 加 Patroni | 自动，但换主后在旧主回来之前不能确认 | 与上面相同的机制，未单独验证 |
+| 主库加一个指名的同步备库 | 停写，五阶段交接 | [runtime_takeover.py](../../tests/entrypoints/runtime_takeover.py) |
+| 托管数据库 | 不支持。只承诺计划内切换 | 未验证 |
+| `synchronous_mode: quorum`、其他管理器 | 不支持，保持停写 | 无 |
+
+Patroni 的要求：
+
+- `synchronous_mode_strict: true`。不设时，失去全部备库后 Patroni 会关闭同步复制。Host 能发现并停止确认，但主库此时再崩溃，恢复的数据可能包含未确认的内容。告警为 `manager_not_strict`。
+- `ttl` 减 `loop_wait` 大于 15 秒，默认的 30 和 10 满足。失去锁的旧主库最迟在备库静默 15 秒后不再被任何进程采信，必须早于锁过期。
+- 不要修改 `wal_receiver_status_interval`（默认 10 秒），它决定备库多久应答一次。
+- `database` 写出全部服务器，或写只指向主库的代理地址，见[连接数据库](deployment.md#连接数据库)。
+- Patroni 的 REST 端口要能从每个进程访问，用 `https` 时以 `authority` 指定 CA。端口只读，不需要口令。
+- 应用账户需要 `pg_monitor`。`sql/runtime/application.sql` 授予其余权限。
+
+### 自动换主
+
+换主保留写入世代 `generation`，请求、授权、现行规则和租约都继续有效。进程连接到新主库后逐项核对，全部成立才使用它：
+
+| 事实 | 谁来证明 |
+|---|---|
+| 没有丢失已确认的记录 | 记录到达同步备库才算确认，Patroni 只提升同步备库。每个进程记住自己见过的、备库已持久化的最后位置，与新主库历史文件中旧时间线的终点比较 |
+| 其他人不能再确认 | 旧主库等待的备库就是新主库，或已改随新主库。旧主库上的写入和读取都得不到确认 |
+| 新主库持有任期 | Patroni 的 `/leader` 对这台服务器回答 200，并且系统标识、时间线、启动时间与进程连接的服务器相同 |
+| 不会退回 | 进程不使用时间线更早的服务器 |
+
+首个完成核对的进程把任期写入 `runtime_term`，附上依据。此后启动的进程在管理器不可用时可以依据这条登记继续。
+
+旧的 Control、Runtime 和 Adapter 恢复后同样安全：连着旧主库的得不到确认，连到新主库的先核对任期，再受世代、租约和修订约束。已发出而结果不明的外部操作保持 `sent`，先向目标查单，不会直接重发。
+
+核对不成立时保持停写，`/health` 给出原因：
+
+| 原因 | 含义与处理 |
+|---|---|
+| `standby_unavailable` | 没有同步备库，或它超过 15 秒没有应答。恢复备库后自动继续 |
+| `database_standby` | 地址中的服务器都是只读备库，通常是正在换主 |
+| `failover_unproven` | 新时间线没有管理器证明。检查 `members`、`cluster` 和 REST 端口。日志写明缺少哪一项 |
+| `database_superseded` | 连到了时间线更早的服务器，即旧主库。Patroni 会把它改为备库 |
+| `confirmed_records_lost` | 新主库缺少已确认的记录。整个库的作用域都被关闭，按下面的手册处理 |
+
+换主后才启动的进程没有自己的记录，它只依据管理器登记任期并开始确认。如果此后某个见过更新位置的进程发现缺少记录，整个库在那一刻关闭。这段时间里已经确认的请求留在新时间线上，仍然有效，清单中要与缺少的部分分开。
+
+剩余风险：同步模式被人关闭，随后落后的服务器被提升，并且所有见过更新位置的进程都已退出，此时没有进程能发现丢失。`manager_not_synchronous` 告警出现时不要重启全部进程。
 
 ### 数据库换主
 
-换主改变整个写入世代，与节点接管是两回事。只修改连接地址不能证明旧库已经停写。
+计划内切换：用 `patronictl switchover`，不需要改配置。
+
+主库崩溃：不需要操作。确认 `service.health` 的 `database.timeline` 已更新，再修复旧主库。旧主库由 Patroni 用 `pg_rewind` 重新加入。
+
+`confirmed_records_lost`：
+
+1. 不要删除旧主库和旧备库的数据目录，缺少的记录可能还在上面。日志和 `runtime_term.refused` 给出确认到的位置与新主库的终点。
+2. 分清两部分：旧时间线上丢失的，以及新时间线从 `runtime_term.at` 到关闭之间又确认的。后者在当前库中。
+3. 新时间线上没有确认过请求，并且能让有完整数据的服务器重新成为主库时，优先这样做，再以 `replica` 方式交接。
+4. 不能时，列出缺少的请求和外部流水，与调用方和目标系统结清，再以 `reduced` 方式交接。
+
+### 五阶段交接
+
+恢复备份、没有管理器的换主、以及任何证明不完整的情况，都用五个独立签名换成新的 `generation`。只修改连接地址不能证明旧库已经停写。
 
 1. 隔离旧主、旧连接和业务出口，关闭原写入权威。有负载时用 `SELECT runtime_close('<作用域>')`，它先排队取得作用域，直接更新 `runtime_authority` 可能长时间等不到行锁。
-2. 计算并在库外保存状态摘要。源库在线时用 [`continuity.sql`](../../sql/runtime/continuity.sql)，关闭写入后用 [`witness.sql`](../../sql/runtime/witness.sql)。v2 布局使用带 `_v2` 的脚本。
-3. 提升备库或恢复备份，核对请求、撤权、账本、事件和对象。
-4. 用 [`recovery_inventory.py`](../../scripts/domain/recovery_inventory.py) 逐份核对对象与包。
-5. 清理过历史的库，先运行[清理审计](#保留与清理)。SQL 只核对声明覆盖了全部事件，不验证签名。
-6. 用 [`handover.py`](../../scripts/domain/handover.py) 执行五阶段交接，换成新的 `generation`。
-7. 用新世代启动应用，核对未结交易后再放行流量。
+2. 提升备库或恢复备份，核对请求、撤权、账本、事件和对象。用 [`witness.sql`](../../sql/runtime/witness.sql) 计算候选库的摘要，填入 `digest` 和 `cursor`。v2 布局使用带 `_v2` 的脚本。
+3. 用 [`recovery_inventory.py`](../../scripts/domain/recovery_inventory.py) 逐份核对对象与包。
+4. 清理过历史的库，先运行[清理审计](#保留与清理)。SQL 只核对声明覆盖了全部事件，不验证签名。
+5. 用 [`handover.py`](../../scripts/domain/handover.py) 执行五个阶段。
+6. 用新世代启动应用，核对未结交易后再放行流量。
 
-五个阶段依次由 `fencing`、`storage`、`security`、`settlement`、`release` 五个外部角色核实并签发 Ed25519 票据。工具验证签名、时效和必需事实，再调用 [`handover.sql`](../../sql/runtime/handover.sql)。签发时间与执行时间相差不能超过 30 秒，票据有效期不超过 5 分钟。
+身份中的 `mode` 说明候选库与旧库的关系：
+
+| `mode` | 数据库核对什么 |
+|---|---|
+| `planned` | 候选库在关闭后没有再变化 |
+| `replica` | 另要求候选库的历史中，`source_timeline` 的终点不早于 `confirmed_lsn`。两者来自主库在线时最后一次运行的 [`continuity.sql`](../../sql/runtime/continuity.sql)。快照之后又写入的记录已在候选库中，不妨碍交接 |
+| `reduced` | 已知缺少确认过的记录。`storage` 角色签署缺少的清单（`missing_records_listed`），`settlement` 角色签署它们已结清（`missing_records_settled`） |
+
+五个阶段依次由 `fencing`、`storage`、`security`、`settlement`、`release` 五个外部角色核实并签发 Ed25519 票据。工具验证签名、时效和必需事实，再调用 [`handover.sql`](../../sql/runtime/handover.sql)。签发时间与执行时间相差不能超过 30 秒，票据有效期不超过 5 分钟。第五张票据的 `final_digest` 取自 `runtime_handover.rotated_digest`。
+
+只有第二阶段读取全部内容，耗时随历史增长，没有客户端时限。它同时封存候选库，之后的阶段只核对封存后没有任何行变化。
+
+有 Patroni 时，第一张票据的事实由 [`fencing.py`](../../scripts/domain/fencing.py) 从管理器和服务器读取，缺少任何一项都不生成票据。没有应答的成员要由人关机后用 `--switched-off` 写明。`fencing` 角色核对打印的依据后签名：
 
 ```sh
+python3 scripts/domain/fencing.py control.json identity.json --adapters-stopped > step1.json
 python3 scripts/domain/recovery_inventory.py "$SCOPE" /etc/devdesk/recovery.json
 python3 scripts/domain/handover.py step1.json --trust /etc/devdesk/recovery-trust
 ```
 
 无法证明数据连续时保持停写。没有启用五阶段交接的小规模部署，可在完全停写并取得库外摘要后使用 [`rotate.sql`](../../sql/runtime/rotate.sql) 或 [`rotate_v2.sql`](../../sql/runtime/rotate_v2.sql)。
+
+把指名备库的部署改为 `manager`：停止全部进程，修改配置，先启动 Control。世代不变。反向修改需要新世代。
 
 ### 无包恢复
 

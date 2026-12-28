@@ -64,7 +64,9 @@ def exercise(args):
         assert db(
             pool, "stock", "select state from holds where subject=?", business.order
         ) == [("held",)]
-        print("charge checked, COMMIT ACK dropped", flush=True)
+        wire = "select op,attempt,at from arrival where key=? order by rowid"
+        asked = db(pool, "bank", wire, payment)
+        print(f"charge checked, COMMIT ACK dropped, the bank was asked {asked}", flush=True)
         scope, cursor = sql(
             source, "-c", "SELECT scope,cursor FROM runtime_authority"
         ).split("|")
@@ -138,7 +140,11 @@ def exercise(args):
         for action in ("refund", "refund", "release"):
             business.approve(action)
         result = business.result("cancelled")
-        assert result["arrivals"][payment] == [("execute", 1)]
+        # An adapter that lost the answer of its commit may ask the bank. It charges only once.
+        first, *more = result["arrivals"][payment]
+        assert first == ("execute", 1), first
+        assert all(op == "query" for op, _ in more), more
+        print(f"the bank was asked {db(pool, 'bank', wire, payment)}", flush=True)
         assert result["postings"].count(("charge", 10000)) == 1
         result.update(
             ack_lost=gate.seen,

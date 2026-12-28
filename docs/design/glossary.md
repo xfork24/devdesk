@@ -44,7 +44,7 @@
 | **Effect（效果）** | 处理器在一步结束时提出的下一个动作，由宿主决定是否执行 | [运行时架构](domain-service-runtime.md#效果) |
 | **Checkpoint（检查点）** | 最近一次提交后，继续执行所需的全部事实 | [存储与恢复](../runtime/storage-and-recovery.md#检查点) |
 | **Scope（作用域）** | `namespace` 加 `tenant`，对应一个项目的一项公开服务，是生产集群的写入边界 | [部署](../runtime/deployment.md) |
-| **Generation（写入世代）** | 作用域的写权标识，数据库换主或恢复后换新，旧世代拒写 | [运行时架构](domain-service-runtime.md#执行权与并发) |
+| **Generation（写入世代）** | 作用域的写权标识，恢复备份或人工交接数据库后换新，旧世代拒写 | [运行时架构](domain-service-runtime.md#执行权与并发) |
 | **Lease / Epoch（租约与执行代次）** | 一个请求当前的执行权及其序号。接管时代次加一 | [存储与恢复](../runtime/storage-and-recovery.md#租约与接管) |
 | **Business Key（业务键）** | 一笔外部业务操作的唯一身份，由领域包从输入中取值 | [业务事务](../runtime/transactions.md#声明一个操作) |
 | **Saga** | 多个外部操作的依赖、预留和逆向关系，由 Adapter 按内核裁定推进 | [业务事务](../runtime/transactions.md#saga) |

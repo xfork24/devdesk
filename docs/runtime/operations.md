@@ -5,9 +5,9 @@
 | 检查 | 含义 |
 |---|---|
 | `GET /live` | 进程存活 |
-| `GET /health` | 该服务能在当前世代写主库。失败时正文给出 `reason`。超时 1.4 秒，每个服务最多 16 个并发探测 |
+| `GET /health` | 该服务能在当前世代写主库。失败时正文给出 `reason`，数据库方面的取值见[自动换主](storage-and-recovery.md#自动换主)。超时 1.4 秒，每个服务最多 16 个并发探测 |
 | `GET /ready` | 该进程至少有一个服务可用，正文为服务总数和可用数。有服务因配置不一致停用时，`differs` 列出服务和字段 |
-| `service.health`（admin） | 请求计数、停滞、租约过期、归档积压、未结交易、节点与构建摘要。`runtimes` 列出各节点能否执行，`blocked_requests` 与 `failing_jobs` 列出停住的请求和持续失败的后台任务。`retention` 给出[清理](storage-and-recovery.md#保留与清理)的进度和暂不清理的请求 |
+| `service.health`（admin） | 请求计数、停滞、租约过期、归档积压、未结交易、节点与构建摘要。`runtimes` 列出各节点能否执行，`blocked_requests` 与 `failing_jobs` 列出停住的请求和持续失败的后台任务。`database` 给出主库的时间线和高可用管理器的状态。`retention` 给出[清理](storage-and-recovery.md#保留与清理)的进度和暂不清理的请求 |
 | `POST /release` 的 `status` | 各版本的就绪节点，以及仍被在途请求引用的版本 |
 | `/cluster.html` | [审批与运维页面](#审批与运维页面)，需要配置 `web_root` |
 
@@ -17,6 +17,10 @@
 
 | 告警 | 含义 |
 |---|---|
+| `durability_off` | 没有配置 `durability`，数据库崩溃会丢失已确认的请求，见[数据库高可用](storage-and-recovery.md#数据库高可用) |
+| `manager_unreachable`、`manager_without_leader` | 高可用管理器没有应答，或没有成员持有任期。现有主库继续使用，但换主后不能自动继续 |
+| `manager_not_synchronous`、`manager_not_strict` | 管理器的同步复制已关闭，或允许在失去备库时关闭 |
+| `manager_paused` | 管理器被暂停，主库崩溃时不会自动换主 |
 | `queue_full` | 未结束的请求达到 `queue_limit` |
 | `node_unusable`、`no_usable_node` | 有节点不能运行处理器，或全部节点都不能。`runtimes` 中的 `code` 说明原因：`docker_daemon_unavailable`（容器运行时没有应答）、`worker_image_missing`、`container_engine_privileged`（以 root 运行）、`sandbox_unconfined`（没有落实隔离限制） |
 | `step_retrying` | 有步骤已连续重试 3 次以上 |
@@ -131,7 +135,7 @@ python3 scripts/domain/policy.py /etc/devdesk/ops.json withdraw-token --token-fi
 DEVDESK_CLUSTER_CONFIG=/etc/devdesk/adopt.json ./devdesk-host --role migrate --adopt-policy --reason "增加管理员"
 ```
 
-- `control_policy`：首次启动时登记目标、岗位、依赖等敏感配置的摘要，更换它们仍要走[换代交接](storage-and-recovery.md#数据库换主)。令牌和发布公钥不再需要。启用它的部署不能用 `--adopt-policy` 接受令牌和公钥。换代交接后，令牌和发布公钥以签署的配置为准：其中没有的被撤销，此前已撤销的不会恢复。计算摘要：
+- `control_policy`：首次启动时登记目标、岗位、依赖等敏感配置的摘要，更换它们仍要走[换代交接](storage-and-recovery.md#五阶段交接)。令牌和发布公钥不再需要。启用它的部署不能用 `--adopt-policy` 接受令牌和公钥。换代交接后，令牌和发布公钥以签署的配置为准：其中没有的被撤销，此前已撤销的不会恢复。计算摘要：
 
 ```sh
 python3 scripts/domain/catalog.py /etc/devdesk/control.json --policy-digest
