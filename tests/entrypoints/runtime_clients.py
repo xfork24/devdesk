@@ -322,22 +322,10 @@ def standby(args):
         once(pool, rid)
 
 
-def unhurried():
-    """The reservation is not what is tested, so it outlasts every lost answer."""
-    rules = saga.declarations()
-    rules["reserve"]["saga"]["reservation_ms"] = 300000
-    return rules
-
-
-def package(directory, manifest):
-    saga.package(directory, manifest)
-    manifest["services"][0]["transactions"] = unhurried()
-
-
 def adapters(args):
     """The adapter loses the answers to its commits, and a target takes a call and says nothing.
     The money moves once, and what is not known is asked for."""
-    with saga.deployment(args, package, unhurried()) as pool:
+    with saga.deployment(args, saga.patient, saga.unhurried()) as pool:
         pool.reset()
         for process in pool.adapters:
             stop(process)

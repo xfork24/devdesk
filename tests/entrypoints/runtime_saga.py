@@ -451,6 +451,18 @@ def cases(pool):
     return result
 
 
+def unhurried():
+    """For scenarios that hold an order up on purpose: the reservation outlasts them."""
+    rules = declarations()
+    rules["reserve"]["saga"]["reservation_ms"] = 300000
+    return rules
+
+
+def patient(directory, manifest):
+    package(directory, manifest)
+    manifest["services"][0]["transactions"] = unhurried()
+
+
 @contextlib.contextmanager
 def deployment(args, change=package, declared=None, tls=False):
     """The signed service, its private adapters and three targets on disposable storage.
