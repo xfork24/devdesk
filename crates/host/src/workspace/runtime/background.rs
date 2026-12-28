@@ -310,14 +310,17 @@ impl Background {
             if stop() {
                 self.stopped.store(true, Ordering::Release);
             }
-            self.poll()?;
+            // A fixture tick observes a whole scheduling pass. Returning on
+            // the first error can leave another project's poll occupying its
+            // stage key when the next pass offers that project a free slot.
             if self
                 .jobs
                 .lock()
                 .map_err(|e| err("scheduler", e.to_string()))?
-                .is_empty()
+                .values()
+                .all(|job| job.handle.is_finished())
             {
-                return Ok(());
+                return self.poll();
             }
             if began.elapsed() > std::time::Duration::from_secs(10) {
                 return Err(err("fixture_timeout", "后台阶段未在夹具期限内完成"));
@@ -523,6 +526,41 @@ mod recovery_tests {
             assert!(std::time::Instant::now() < deadline);
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
+    }
+    #[test]
+    fn fixture_drain_collects_the_other_project_even_after_a_stage_error() {
+        let background = Background::default();
+        assert!(
+            background
+                .spawn("a:stage:0".into(), "a".into(), Some(1), || {
+                    Err(err("blocked", "first project failed"))
+                })
+                .unwrap()
+        );
+        wait_finished(&background);
+        let (release, wait) = std::sync::mpsc::channel();
+        assert!(
+            background
+                .spawn("b:stage:0".into(), "b".into(), Some(0), move || {
+                    wait.recv_timeout(std::time::Duration::from_secs(3))
+                        .unwrap();
+                    Err(err("blocked", "second project failed"))
+                })
+                .unwrap()
+        );
+        let first = std::cell::Cell::new(true);
+        let failure = background
+            .drain(|| {
+                if !first.replace(false) {
+                    let _ = release.send(());
+                }
+                false
+            })
+            .unwrap_err();
+        assert!(background.jobs.lock().unwrap().is_empty());
+        let details = format!("{failure:?}");
+        assert!(details.contains("first project failed"), "{details}");
+        assert!(details.contains("second project failed"), "{details}");
     }
     #[test]
     fn busy_stage_rechecks_on_completion_without_waiting_for_periodic_poll() {
