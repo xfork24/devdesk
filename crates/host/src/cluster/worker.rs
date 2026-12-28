@@ -1,8 +1,10 @@
 //! A worker never opens a project's SQLite store or runs dataset recovery.
 use super::*;
-use kernel::transition;
+use kernel::{children::private, transition};
 use lease::{Lease, unanswered};
 use std::{sync::mpsc, thread, time::Instant};
+
+pub(super) mod children;
 
 /// Takes the next request for this node. A claim whose answer was lost may have landed: until its
 /// lease is over, this worker first looks for it.
@@ -188,10 +190,7 @@ struct Step {
     stage: Option<object_generation::Stage>,
 }
 
-fn asked(c: &Cluster, bundle: &ServiceBundle, r: &Value) -> devdesk_domain::Result<Value> {
-    if nested::active(r) {
-        return nested::dispatch(c, bundle, r);
-    }
+fn asked(bundle: &ServiceBundle, r: &Value) -> devdesk_domain::Result<Value> {
     let next = if r["intent"].is_object() {
         r["intent"].clone()
     } else {
@@ -223,14 +222,14 @@ fn perform(
     bundle: &ServiceBundle,
     r: &mut Value,
 ) -> devdesk_domain::Result<Step> {
-    let next = asked(c, bundle, r)?;
+    let next = asked(bundle, r)?;
     let mut step = Step {
         next,
         receipt: Value::Null,
         stage: None,
     };
     let e = &step.next["effect"];
-    if nested::active(r) || !matches!(e["kind"].as_str(), Some("material" | "file")) {
+    if !matches!(e["kind"].as_str(), Some("material" | "file")) {
         return Ok(step);
     }
     if r["intent"].is_null() {
@@ -256,14 +255,12 @@ fn perform(
 }
 
 fn record(c: &Cluster, t: &mut Tx, r: &mut Value, step: &Step) -> devdesk_domain::Result<()> {
-    let nested = nested::active(r);
     let (mut event, mut due) = effects::advance(c, t, r, &step.next, &step.receipt)?;
     if let Some(stage) = &step.stage {
         stage.pin(t).map_err(coded)?;
     }
     let effect = &step.next["effect"];
-    if !nested
-        && effect["kind"] == "wait"
+    if effect["kind"] == "wait"
         && let Some(sources) = effect.get("sources")
     {
         (event, due) = scheduling::barrier(t, r, sources).map_err(coded)?;
@@ -273,12 +270,30 @@ fn record(c: &Cluster, t: &mut Tx, r: &mut Value, step: &Step) -> devdesk_domain
     c.save(t, r, event, due).map_err(coded)
 }
 
-/// One step: ask the handler, do the external part, commit. The commit holds either the step or
-/// what its error means. `Err` is only an answer the store did not give.
+/// One step: ask the handler, do the external part, commit.
 fn step(c: &Cluster, lease: &Lease, bundle: &ServiceBundle, r: &mut Value) -> Outcome<()> {
     let began = Instant::now();
-    let mut failure = None;
     let made = admitted(c, r, admission::clock()).and_then(|()| perform(c, lease, bundle, r));
+    let failed = made.as_ref().err();
+    conclude(c, lease, r, (failed, began), |t, active| match &made {
+        Err(error) => Ok(Err(error.clone())),
+        Ok(step) => match admitted(c, active, t.now) {
+            Err(error) => Ok(Err(error)),
+            Ok(()) => t.attempt(|t| record(c, t, active, step)),
+        },
+    })
+}
+
+/// The commit holds either the step or what its error means. `failed`: what went wrong outside
+/// the store, and when the step began. `Err` is only an answer the store did not give.
+fn conclude(
+    c: &Cluster,
+    lease: &Lease,
+    r: &mut Value,
+    (failed, began): (Option<&devdesk_domain::Error>, Instant),
+    mut record: impl FnMut(&mut Tx, &mut Value) -> Outcome<devdesk_domain::Result<()>>,
+) -> Outcome<()> {
+    let mut failure = None;
     if lease.stopped() {
         return Err("stale".into());
     }
@@ -286,34 +301,25 @@ fn step(c: &Cluster, lease: &Lease, bundle: &ServiceBundle, r: &mut Value) -> Ou
     let interrupted = |error| {
         lease::leaving() && kernel::failure::class(error) == kernel::failure::Class::Interrupted
     };
-    if let Err(error) = &made {
+    if let Some(error) = failed {
         node::suspect(error);
-    }
-    if let Err(error) = &made
-        && (unanswered(&error.code) || interrupted(error))
-    {
-        return Err(error.code.clone());
+        if unanswered(&error.code) || interrupted(error) {
+            return Err(error.code.clone());
+        }
     }
     *r = c.db.shared(|t| {
         let mut active = current(t, r)?;
         if park_disputed(c, t, &mut active)? {
             return Ok(active);
         }
-        let done = match &made {
-            Err(error) => Err(error.clone()),
-            Ok(step) => match admitted(c, &active, t.now) {
-                Err(error) => Err(error),
-                Ok(()) => t.attempt(|t| record(c, t, &mut active, step))?,
-            },
-        };
-        failure = done.err();
+        failure = record(t, &mut active)?.err();
         if let Some(error) = &failure {
             active = r.clone();
             refuse(c, t, &mut active, error)?;
         }
         Ok(active)
     })?;
-    tell(r, failure.as_ref(), began);
+    tell(r, failure.as_ref().or(failed), began);
     Ok(())
 }
 
@@ -328,16 +334,23 @@ fn tell(r: &Value, failure: Option<&devdesk_domain::Error>, began: Instant) {
     journal::write(level, "request.step_failed", fields);
 }
 
+/// A process that has to stop gives back what it holds after the step it was in.
+fn stops(c: &Cluster) -> bool {
+    lease::leaving() || c.differs().is_some()
+}
+
 /// Runs the request until it waits, ends, or this worker may not continue. A write without an
 /// answer costs neither the request nor its lease: the row tells whether the step landed.
 fn drive(c: &Cluster, lease: &Lease, mut r: Value) -> Outcome<()> {
     let bundle = c.bundle(text(&r, "digest")?).ok_or("missing_package")?;
     let mut pause = Duration::from_millis(100);
     loop {
-        let result = step(c, lease, &bundle, &mut r);
-        // A process that has to stop gives back what it holds after the step it was in.
-        let stops = lease::leaving() || c.differs().is_some();
-        if stops && (result.is_err() || r["status"] == "running") {
+        let result = if private::active(&r) {
+            children::step(c, lease, &bundle, &mut r)
+        } else {
+            step(c, lease, &bundle, &mut r)
+        };
+        if stops(c) && (result.is_err() || r["status"] == "running") {
             return lease.release(c);
         }
         match result {
