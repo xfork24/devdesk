@@ -67,7 +67,7 @@ fn next(c: &Cluster, t: &mut Tx, seat: &dispatch::Seat) -> Outcome<(Option<Value
     {
         return Ok((None, missing));
     }
-    if park_disputed(c, t, &mut r)? || !again(c, t, &mut r, limits.retry_limit)? {
+    if park_disputed(c, t, &mut r)? || !again(c, t, &mut r)? {
         return Ok((None, missing));
     }
     if !coordination::admits(c, t)? {
@@ -80,7 +80,7 @@ fn next(c: &Cluster, t: &mut Tx, seat: &dispatch::Seat) -> Outcome<(Option<Value
 }
 
 /// A request that is still marked as running lost its worker. Too many losses stop it.
-fn again(c: &Cluster, t: &mut Tx, r: &mut Value, limit: u64) -> Outcome<bool> {
+fn again(c: &Cluster, t: &mut Tx, r: &mut Value) -> Outcome<bool> {
     if r["status"] != "running" {
         return Ok(true);
     }
@@ -88,7 +88,8 @@ fn again(c: &Cluster, t: &mut Tx, r: &mut Value, limit: u64) -> Outcome<bool> {
     let attempts = one_more(&r["lease_losses"]);
     r["lease_losses"] = json!(attempts);
     r["lease_losses_total"] = json!(one_more(&r["lease_losses_total"]));
-    if attempts <= limit {
+    let limit = coordination::allowance(&t.policy.rules, r)["retry_limit"].as_u64();
+    if attempts <= limit.ok_or("invalid_scheduler_policy")? {
         return Ok(true);
     }
     r["status"] = json!("blocked");
@@ -333,7 +334,9 @@ fn drive(c: &Cluster, lease: &Lease, mut r: Value) -> Outcome<()> {
     let mut pause = Duration::from_millis(100);
     loop {
         let result = step(c, lease, &bundle, &mut r);
-        if lease::leaving() && (result.is_err() || r["status"] == "running") {
+        // A process that has to stop gives back what it holds after the step it was in.
+        let stops = lease::leaving() || c.differs().is_some();
+        if stops && (result.is_err() || r["status"] == "running") {
             return lease.release(c);
         }
         match result {

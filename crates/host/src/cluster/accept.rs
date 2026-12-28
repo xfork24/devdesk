@@ -84,9 +84,10 @@ impl Cluster {
         }
         if !transactional {
             let bundle = self.bundle(digest).ok_or("missing_package")?;
-            let inventory = admission::validate(&self.cfg, &bundle, t.now)?;
+            let inventory = admission::validate(&self.rules(), &bundle, t.now)?;
             r["dependencies_digest"] = json!(hash(&inventory));
         }
+        r["allowance"] = kernel::policy::allowance(&t.policy.rules);
         if let Some(job) = delegated {
             r["delegated"] = job["key"].clone();
             r["parent_request_id"] = job["parent"].clone();

@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import runpy
 import secrets
 import signal
 import subprocess
@@ -18,7 +19,7 @@ from runtime_registry import OPEN, managed
 from runtime_scenes import main, scene
 from runtime_semantics import stateful
 
-ALL = [1, 2, 3, 4, 5, 6, 7]
+ALL = [1, 2, 3, 4, 5, 6, 7, 8]
 CURRENT = ALL[-1]
 LISTED = ",".join(map(str, ALL))
 VERSIONS = "SELECT string_agg(version::text,',' ORDER BY version) FROM runtime_schema"
@@ -37,9 +38,24 @@ def former(version, name):
     return "CREATE OR REPLACE " + found[1] + "\n"
 
 
+# Version 8 taken back: the rules are gone, and the pins of the file with them. A file may then
+# say anything, because the digests of version 7 are not made up again here.
+BEFORE_8 = (
+    """
+DROP TABLE runtime_policy;
+ALTER TABLE runtime_authority DROP COLUMN policy;
+DROP FUNCTION runtime_set_policy, runtime_never_in_force, runtime_enter;
+DELETE FROM runtime_record WHERE kind='replica' OR kind='meta'
+ AND key IN ('coordination','release_policy','control_policy','control_basis');
+DELETE FROM runtime_schema WHERE version=8;
+"""
+    + former(4, "runtime_enter")
+    + former(6, "runtime_forget_nodes")
+)
 # Version 7 taken back: every event has its whole checkpoint, as versions 1 to 6 kept it.
 BEFORE_7 = (
-    """
+    BEFORE_8
+    + """
 CREATE TABLE whole AS SELECT scope,cursor,checkpoint FROM runtime_history;
 DROP VIEW runtime_history;
 UPDATE runtime_events e SET checkpoint=w.checkpoint FROM whole w
@@ -306,7 +322,7 @@ def registry(args):
             pool.sql(BEFORE_7 + BEFORE_6)
         assert "pins" in pool.sql("SELECT body FROM runtime_record WHERE key='release'")
         report = pool.migrate(host=host)
-        assert (report["from"], report["steps"]) == (5, [6, 7]), report
+        assert (report["from"], report["steps"]) == (5, [6, 7, 8]), report
         pool.host = host
         pool.start("control")
         pool.start("runtime")
@@ -366,7 +382,7 @@ def bounded(args):
             if not old_host:
                 pool.sql(BEFORE_7)
             report = pool.migrate(host=host)
-            assert (report["from"], report["steps"]) == (6, [7]), report
+            assert (report["from"], report["steps"]) == (6, [7, 8]), report
             pool.host = host
             pool.cfg["retention"] = retention.policy()
             pool.start("control")
@@ -379,6 +395,65 @@ def bounded(args):
             for rid, document in documents.items():
                 assert pool.archive(rid) == document
             assert retention.audited(pool)["requests"] == len(documents)
+
+
+def rules(args):
+    """Version 8 takes over the values the deployment works with, and only from a file that has
+    them. `DEVDESK_SCHEMA7_HOST`: a Host that still writes version 7."""
+    old_host = os.environ.get("DEVDESK_SCHEMA7_HOST")
+    settings = {"concurrency": 5, "limits": {"tenant": {"queue": 20}}}
+    with managed(args, control_policy={"version": 1}, **settings) as (pool, releases):
+        host = pool.host
+        pool.host = Path(old_host) if old_host else host
+        pool.start("control")
+        pool.start("runtime")
+        old = releases.first()
+        rid = pool.submit("plain")
+        assert pool.settled(rid)["status"] == "completed"
+        halted(pool)
+        path = pool.root / "signed-policy.json"
+        path.touch(mode=0o600)
+        path.write_text(json.dumps(pool.cfg))
+        catalog = runpy.run_path(str(ROOT / "scripts/domain/catalog.py"))
+        if not old_host:
+            scheduler = {"concurrency": 5, "queue_limit": 1000, "retry_limit": 8}
+            pins = {
+                "scheduler": scheduler,
+                "control_policy": catalog["policy_digest"](pool.cfg),
+            }
+            for key, body in pins.items():
+                pool.sql(
+                    f"""{BEFORE_8 if key == "scheduler" else ""}
+                    INSERT INTO runtime_record(scope,kind,key,body)
+                     SELECT scope,'meta','{key}','{json.dumps(body)}' FROM runtime_authority"""
+                )
+        report = pool.migrate(host=host)
+        assert (report["from"], report["steps"]) == (7, [8]), report
+        pool.host = host
+        # A Runtime waits for the first Control, and a file with other values is refused.
+        waiting = pool.start("runtime")
+        for code, field, wrong in (
+            ("scheduler_policy_mismatch", "concurrency", 6),
+            ("control_policy_drift", "agents", {"clerk": {}}),
+        ):
+            before = pool.cfg.pop(field, None)
+            pool.cfg[field] = wrong
+            refused(pool, "control", code, code)
+            del pool.cfg[field]
+            if before is not None:
+                pool.cfg[field] = before
+        assert waiting.poll() is None
+        assert pool.sql("SELECT policy FROM runtime_authority") == "0"
+        pool.start("control")
+        shown = pool.rpc("policy", "admin")
+        assert shown["revision"] == 1 and shown["credentials_from"] == "store"
+        assert shown["values"]["concurrency"] == 5
+        assert shown["values"]["limits"] == settings["limits"]
+        assert len(shown["credentials"]) == len(pool.tokens)
+        # The releases of before still count, and so do the requests.
+        releases.ready(old)
+        assert pool.rpc("get", request_id=rid)["status"] == "completed"
+        assert pool.settled(pool.submit("plain"))["status"] == "completed"
 
 
 def newer(args):
@@ -408,5 +483,6 @@ if __name__ == "__main__":
             "newer": newer,
             "registry": registry,
             "bounded": bounded,
+            "rules": rules,
         },
     )

@@ -3,8 +3,9 @@
 //! There are three kinds of transactions in a scope:
 //!
 //! - **alone** (`Store::write`) closes the gate of the scope and needs no other lock. Revocation,
-//!   admission, promotion and every other release command, a new generation and the start of a
-//!   process use it. The next transaction of anybody sees what it changed.
+//!   admission, promotion and every other release command, a change of the rules, a new generation
+//!   and the start of a process use it. The next transaction of anybody sees what it changed. The
+//!   row of the authority names the revision of the rules, so everybody learns it with the gate.
 //! - **shared** (`Store::shared`) passes the gate together with others and locks each record it
 //!   decides about when it first reads it.
 //! - **look** (`Store::read`) reads one snapshot and locks nothing.
@@ -26,8 +27,9 @@
 //! | 100 | the event cursor, from the last statement to the commit | everybody who writes an event |
 //! | 110 | the counters of the scope, by a trigger during the commit | who reserves or releases a file, or takes over a lost lease |
 //!
-//! A record without a rank is either constant, written alone (the release registry), written only by
-//! whoever has the turn for it (the feeds of evidence), or belongs to a request and is read only by
+//! A record without a rank is either constant, written alone (the release registry, the rules and
+//! their proposals), written only by one process (`replica`) or by whoever has the turn for it (the
+//! feeds of evidence), or belongs to a request and is read only by
 //! those who hold that request. A transaction never holds two requests: it only looks at
 //! the second one with `peek`. A child in another scope of the same database is locked after its
 //! parent, and a child has no children there. Of one rank a transaction takes one record. Only the

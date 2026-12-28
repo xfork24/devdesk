@@ -99,7 +99,7 @@ jobs:
           - group: clients
             suites: clients objects
           - group: retention
-            suites: retention retention-ledger
+            suites: retention retention-ledger policy
     steps: &steps
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:

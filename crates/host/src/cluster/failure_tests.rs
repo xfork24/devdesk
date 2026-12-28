@@ -61,6 +61,8 @@ const NOT_A_STEP: &[&str] = &[
     "schema.rs",
     "startup.rs",
     "deployment.rs",
+    "policy.rs",
+    "policy",
     "members.rs",
     "retention.rs",
     "background.rs",

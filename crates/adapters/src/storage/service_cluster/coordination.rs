@@ -45,7 +45,7 @@ impl Tx<'_> {
                 .db
                 .query_one(
                     "SELECT EXISTS (SELECT 1 FROM runtime_record
-               WHERE kind='quota_membership' AND key=$1 AND body<>$2)",
+               WHERE kind='quota_membership' AND key=$1 AND body<>$2 AND body<>'{}')",
                     &[&key, &limits],
                 )
                 .map_err(error)?
@@ -65,15 +65,16 @@ impl Tx<'_> {
                 .db
                 .query_one(
                     "SELECT coalesce(sum(runtime_busy(scope)),0)::bigint FROM runtime_record
-                     WHERE kind='quota_membership' AND key=$1",
+                     WHERE kind='quota_membership' AND key=$1 AND body<>'{}'",
                     &[&key],
                 )
                 .map_err(error)?
                 .get(0);
             return n.try_into().map_err(|_| "invalid_meter".into());
         }
-        const MEMBERS: &str =
-            "(SELECT scope FROM runtime_record WHERE kind='quota_membership' AND key=$1)";
+        // One that declares no limit any more has left the group.
+        const MEMBERS: &str = "(SELECT scope FROM runtime_record
+             WHERE kind='quota_membership' AND key=$1 AND body<>'{}')";
         let sql = match meter {
             "queue" => format!(
                 "SELECT count(*) FROM runtime_record WHERE scope IN {MEMBERS} AND kind='request'

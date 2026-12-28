@@ -16,6 +16,14 @@ impl Role {
     fn control(self) -> bool {
         self == Self::Control
     }
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Control => "control",
+            Self::Runtime => "runtime",
+            Self::Adapter => "adapter",
+            Self::Peer => "peer",
+        }
+    }
 }
 
 pub(super) struct Plan {
@@ -26,8 +34,20 @@ pub(super) struct Plan {
     identity: Value,
     peers: delegation::Peers,
     bundles: BTreeMap<String, Arc<ServiceBundle>>,
+    /// The file does not trust the publisher of a package it names. It may only lag behind.
+    strange: bool,
     connections: usize,
     renewals: usize,
+    /// Where the configuration came from, so that a later change of it is seen.
+    path: Option<String>,
+}
+/// Everybody but the keys, which come and go: `[.., managed, hash of the first trusted keys]`.
+fn same(known: &Value, mine: &Value, first: bool) -> bool {
+    let (Some(known), Some(mine)) = (known.as_array(), mine.as_array()) else {
+        return false;
+    };
+    let fixed = if first { mine.len() } else { mine.len() - 1 };
+    known.len() == mine.len() && known[..fixed] == mine[..fixed]
 }
 
 fn stores(cfg: &Value, scope: &str) -> Outcome<(Objects, Option<Objects>)> {
@@ -48,14 +68,20 @@ fn stores(cfg: &Value, scope: &str) -> Outcome<(Objects, Option<Objects>)> {
     Ok((main, Some(place(second)?)))
 }
 
-fn packages(cfg: &Value, managed: bool) -> Outcome<BTreeMap<String, Arc<ServiceBundle>>> {
+type Packages = BTreeMap<String, Arc<ServiceBundle>>;
+/// The packages of the file, and whether one of them has a publisher the file does not trust.
+fn packages(cfg: &Value, managed: bool) -> Outcome<(Packages, bool)> {
+    let mut strange = false;
     let version = cfg["version"].as_u64().ok_or("missing_version")?;
-    let mut bundles: BTreeMap<String, Arc<ServiceBundle>> = BTreeMap::new();
+    let mut bundles = Packages::new();
     for (digest, file) in cfg["packages"].as_object().ok_or("missing_packages")? {
         let data = std::fs::read(file.as_str().ok_or("invalid_path")?).map_err(|_| "package_io")?;
         let bundle = ServiceBundle::open(&data, digest, text(cfg, "service")?, version)
             .map_err(|e| format!("{} {}", e.code, e.message))?;
-        admission::validate(cfg, &bundle, admission::clock())?;
+        match admission::validate(cfg, &bundle, admission::clock()) {
+            Err(code) if code == "untrusted_release" => strange = true,
+            known => drop(known?),
+        }
         if managed {
             checked(
                 bundles.values().all(|b| b.contract() == bundle.contract()),
@@ -71,7 +97,7 @@ fn packages(cfg: &Value, managed: bool) -> Outcome<BTreeMap<String, Arc<ServiceB
         bundles.contains_key(text(cfg, "digest")?),
         "unknown_package",
     )?;
-    Ok(bundles)
+    Ok((bundles, strange))
 }
 
 impl Plan {
@@ -131,7 +157,11 @@ impl Plan {
         bridge::definitions(cfg)?;
         retention::Policy::of(cfg)?;
         stores(cfg, &scope)?;
-        let idle = transaction_only || recovery;
+        let (bundles, strange) = if transaction_only || recovery {
+            Default::default()
+        } else {
+            packages(cfg, managed)?
+        };
         Ok(Self {
             role,
             scope,
@@ -141,54 +171,52 @@ impl Plan {
             } else {
                 delegation::peers(cfg)?
             },
-            bundles: if idle {
-                Default::default()
-            } else {
-                packages(cfg, managed)?
-            },
+            bundles,
+            strange,
+            path: None,
             connections: number(cfg, "connections", CONNECTIONS)?,
             renewals,
             cfg: cfg.clone(),
         })
     }
+    pub fn from(self, path: &str) -> Self {
+        Self {
+            path: Some(path.to_owned()),
+            ..self
+        }
+    }
     pub fn cfg(&self) -> &Value {
         &self.cfg
+    }
+    pub fn scope(&self) -> &str {
+        &self.scope
     }
     /// Whether a configured package runs its handlers in containers.
     pub fn contained(&self) -> bool {
         self.bundles.values().any(|bundle| bundle.contained())
     }
 
-    pub fn open(&self) -> Outcome<Cluster> {
-        let (cfg, control) = (&self.cfg, self.role.control());
-        let initialize = control && cfg["bootstrap"] == true;
-        let db = Store::open_guarded(
+    pub fn store(&self, initialize: bool) -> Outcome<Store> {
+        let cfg = &self.cfg;
+        Store::open_guarded(
             text(cfg, "database")?.into(),
             self.scope.clone(),
             text(cfg, "generation")?.into(),
             initialize,
             &cfg["durability"],
-        )?;
+        )
+    }
+    pub fn open(&self) -> Outcome<Cluster> {
+        let (cfg, control) = (&self.cfg, self.role.control());
+        let initialize = control && cfg["bootstrap"] == true;
+        let db = self.store(initialize)?;
         db.allow_connections(self.connections, self.renewals);
-        db.write(|t| {
-            let known = t.get("meta", "deployment")?;
-            // The first Control is still at work.
-            checked(!known.is_null() || initialize, "authority_closed")?;
-            checked(known.is_null() || known == self.identity, "scope_mismatch")?;
-            material::initialize(t, cfg, control)?;
-            scheduling::initialize(t, cfg, control)?;
-            coordination::initialize(t, cfg, control)?;
-            if control {
-                retention::initialize(t, cfg)?;
-            }
-            if control && cfg["managed_release"] == true {
-                release::distribution::initialize(t, cfg)?;
-            }
-            if known.is_null() {
-                t.put("meta", "deployment", &self.identity, None)?;
-            }
-            Ok(())
-        })?;
+        let settled = self.settle(&db, initialize);
+        let fields = settled.as_ref().err().and_then(|code| policy::named(code));
+        if settled.is_ok() || fields.is_some() {
+            policy::tell(&db, cfg, self.role, &fields.unwrap_or_default())?;
+        }
+        let trust = settled?;
         delegation::connect(cfg, &self.peers)?;
         let (objects, mirror) = stores(cfg, &self.scope)?;
         let ttl = cfg["lease_ms"]
@@ -201,6 +229,10 @@ impl Plan {
             objects,
             mirror,
             cfg: cfg.clone(),
+            role: self.role,
+            path: self.path.clone(),
+            trust,
+            local: Default::default(),
             bundles: self.bundles.clone(),
             dynamic: Default::default(),
             node: format!("{}-{}", cfg["node"].as_str().unwrap_or("runtime"), id()),
@@ -208,6 +240,37 @@ impl Plan {
             unsure: Default::default(),
             running: Default::default(),
             word: Default::default(),
+        })
+    }
+    /// What the scope and this process have to agree on before it works. Returns the digest of the
+    /// first publisher keys.
+    fn settle(&self, db: &Store, initialize: bool) -> Outcome<Value> {
+        let (cfg, control) = (&self.cfg, self.role.control());
+        db.write(|t| {
+            let known = t.get("meta", "deployment")?;
+            // The first Control is still at work.
+            checked(!known.is_null() || initialize, "authority_closed")?;
+            let first = t.policy.revision == 0;
+            checked(
+                known.is_null() || same(&known, &self.identity, first),
+                "scope_mismatch",
+            )?;
+            coordination::arbitrate(t, cfg, control)?;
+            policy::settle(t, cfg, self.role, self.strange)?;
+            if self.strange {
+                policy::trusted(t, cfg, &self.bundles)?;
+            }
+            material::initialize(t, cfg, control)?;
+            scheduling::initialize(t, cfg, control)?;
+            coordination::initialize(t, cfg, control)?;
+            if control {
+                retention::initialize(t, cfg)?;
+            }
+            if known.is_null() {
+                t.put("meta", "deployment", &self.identity, None)?;
+                return Ok(policy::trust_root(&self.identity));
+            }
+            Ok(policy::trust_root(&known))
         })
     }
 }

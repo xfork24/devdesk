@@ -464,7 +464,8 @@ def tls(args):
         refusal(named + checked + stranger, "database not trusted")
         refusal(plain + checked + root, "database not trusted")
         pool.cfg["database"] = named + checked + root
-        assert pool.migrate("--status")["version"] == 7
+        found = pool.migrate("--status")
+        assert found["version"] == found["supported"]
         pool.start("control")
         pool.start("runtime")
         assert pool.settled(pool.submit("steps 3"))["status"] == "completed"

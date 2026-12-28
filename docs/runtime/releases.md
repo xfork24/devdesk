@@ -51,7 +51,11 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" preflight service.zip --host ./devdes
 | 签名 | `trusted_keys` | 每项含 `key_id`、`publisher`、`public_key`、`added_at`，包内 Ed25519 签名必须匹配 |
 | 实时撤销 | `withdrawals_file` | 指向 `0600` 的 JSON，`version` 为 1，可列 `digests`、`grants`、`key_ids`。运行中的进程每次检查都会重读 |
 
-`revoked_digests` 是写在配置里的摘要黑名单。`trusted_keys` 在首次启动后固定，初始化时要把备用公钥一并写入。轮换时改用备用私钥签名，等旧签名的版本不再被在途请求引用，再把旧公钥的 `key_id` 写进 `withdrawals_file`。
+`revoked_digests` 是写在配置里的摘要黑名单。
+
+`trusted_keys` 只给出首批公钥，之后[在线增减](operations.md#配置变更)。增加公钥要两名管理员，撤销由一名完成。更换发布密钥时，先增加新公钥，用新私钥签名并发布新版本，等旧签名的版本不再被在途请求引用，再撤销旧公钥。
+
+撤销公钥后，只由它签名的包以 `release_revoked` 拒绝，与列入 `revoked_digests` 相同：不再受理和分发，仍在使用它的请求在下一步停住。各进程配置中的基准包也由它签名时，要先把基准包换成新公钥签名的。
 
 ## 受管发布
 
@@ -82,7 +86,7 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" preflight service.zip --host ./devdes
 - `release_approvers`：按操作列出可批准的主体。设置后，未列出的操作默认拒绝。
 - `release_builds`：按协议版本列出允许的 `devdesk-host` 摘要，用于 `raise_minimum`。
 
-这三项和 `transaction_targets` [在首次启动后固定](deployment.md#首次启动后固定的配置)。
+这三项和 `transaction_targets` 在首次启动后固定，`release_approvers` 除外，见[配置文件与现行规则](deployment.md#配置文件与现行规则)。
 
 完整的请求示例见 [`runtime_release.py`](../../tests/entrypoints/runtime_release.py)。
 

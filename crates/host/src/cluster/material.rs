@@ -465,7 +465,7 @@ fn before_batch(
     live(t, r)?;
     admission::recheck(c, r, t.now)?;
     let limit = timeout.as_millis() as u64 + 5000;
-    coordination::advanced(c, t, r, limit)?;
+    coordination::advanced(t, r, limit)?;
     let auth = t.get("meta", AUTH)?;
     checked(
         auth["revision"] == binding["revision_id"] && auth["policy"]["enabled"] == true,

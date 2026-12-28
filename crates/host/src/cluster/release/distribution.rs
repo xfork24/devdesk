@@ -27,7 +27,7 @@ fn validate(c: &Cluster, id: &str, bytes: &[u8]) -> Outcome<Arc<ServiceBundle>> 
     let version = c.cfg["version"].as_u64().ok_or("missing_version")?;
     let bundle =
         ServiceBundle::open(bytes, id, text(&c.cfg, "service")?, version).map_err(|e| e.code)?;
-    admission::validate(&c.cfg, &bundle, admission::clock())?;
+    admission::validate(&c.rules(), &bundle, admission::clock())?;
     checked(
         baseline.contract() == bundle.contract(),
         "incompatible_contract",
@@ -77,7 +77,7 @@ pub(in crate::cluster) fn publish(c: &Cluster, actor: &Value, cmd: &Value) -> Ou
 /// both the deployment's distribution receipt and the original trust policy.
 pub(in crate::cluster) fn ensure(c: &Cluster, id: &str) -> Outcome<()> {
     if let Some(bundle) = c.bundle(id) {
-        admission::validate(&c.cfg, &bundle, admission::clock())?;
+        admission::validate(&c.rules(), &bundle, admission::clock())?;
         return Ok(());
     }
     checked(digest(&json!(id)), "invalid_digest")?;
@@ -104,7 +104,7 @@ fn compatibility(c: &Cluster, m: &Value) -> Outcome<Value> {
     let bundle = c
         .bundle(text(m, "package_digest")?)
         .ok_or("missing_package")?;
-    admission::validate(&c.cfg, &bundle, admission::clock())?;
+    admission::validate(&c.rules(), &bundle, admission::clock())?;
     let contract = bundle.contract();
     crate::cluster::binding::preflight(contract, &c.cfg)?;
     let route = &c.cfg["release_routing"];
@@ -122,7 +122,7 @@ fn compatibility(c: &Cluster, m: &Value) -> Outcome<Value> {
         "effects":hash(&(&contract["transactions"],&c.cfg["transaction_targets"])),
         "routing":hash(route),
         "dependencies":hash(&(&contract["materials"],&contract["capabilities"],&contract["dependencies"])),
-        "trust":hash(&c.cfg["trusted_keys"])
+        "trust":c.trust
     }))
 }
 
@@ -154,6 +154,15 @@ pub(in crate::cluster) fn routing(c: &Cluster, p: &Value, fallback: &str) -> Out
     }
 }
 
+/// Whether this administrator is one of those who decide on this operation.
+pub(in crate::cluster) fn entitled(c: &Cluster, principal: &Value, op: &str) -> Outcome<()> {
+    let rules = c.rules();
+    let allowed = rules
+        .get("release_approvers")
+        .is_none_or(|roles| roles[op].as_array().is_some_and(|v| v.contains(principal)));
+    checked(allowed, "approval_scope_denied")
+}
+
 /// Caller authenticates the administrator, then rechecks its live authorization
 /// under the same database lock as manage(). No command may spoof the signer.
 pub(in crate::cluster) fn prepare(c: &Cluster, actor: &Value, command: &Value) -> Outcome<Value> {
@@ -169,14 +178,7 @@ pub(in crate::cluster) fn prepare(c: &Cluster, actor: &Value, command: &Value) -
         "promote" | "rollback" | "reject" | "raise_minimum" | "migrate" | "contract_storage"
     ) {
         let principal = text(actor, "principal")?;
-        if let Some(policy) = c.cfg.get("release_approvers") {
-            checked(
-                policy[op]
-                    .as_array()
-                    .is_some_and(|allowed| allowed.iter().any(|v| v == principal)),
-                "approval_scope_denied",
-            )?;
-        }
+        entitled(c, &actor["principal"], op)?;
         if op == "raise_minimum" {
             // A deployment may restrict the floor change to a tested list
             // of actual executable digests. Never trust a client override.
@@ -213,22 +215,6 @@ pub(in crate::cluster) fn build() -> Outcome<&'static str> {
         })
         .as_deref()
         .ok_or_else(|| "binary_identity".into())
-}
-
-/// A new replica cannot redirect an existing cohort or relax approval policy.
-pub(in crate::cluster) fn initialize(t: &mut crate::cluster::Tx, cfg: &Value) -> Outcome<()> {
-    let policy = json!(super::hash(&(
-        &cfg["release_routing"],
-        &cfg["release_approvers"],
-        &cfg["release_builds"],
-        &cfg["transaction_targets"]
-    )));
-    let saved = t.get("meta", "release_policy")?;
-    if saved.is_null() {
-        t.put("meta", "release_policy", &policy, None)
-    } else {
-        checked(saved == policy, "release_policy_mismatch")
-    }
 }
 
 /// Legacy releases have immutable IDs without a verified section. Certify

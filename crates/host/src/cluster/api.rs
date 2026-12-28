@@ -35,20 +35,18 @@ pub(super) async fn serve(all: Members, port: u16) -> Outcome<()> {
 /// The service behind a route. While it cannot be used every call gets the same answer, and
 /// nothing has happened.
 pub(super) struct Open(pub Arc<Cluster>);
+/// What an administrator may ask a Control that takes no work because its file differs.
+const STILL: [&str; 2] = ["service.health", "service.policy"];
 impl FromRequestParts<Arc<Slot>> for Open {
     type Rejection = Response;
     async fn from_request_parts(_: &mut Parts, slot: &Arc<Slot>) -> Result<Self, Response> {
-        match slot.reason() {
-            None => slot
-                .cluster()
-                .map(Self)
-                .ok_or_else(|| respond(Err("service_unavailable".into()))),
-            Some(why) => Err(respond(Err(if why.refused {
-                "service_misconfigured".into()
-            } else {
-                "service_unavailable".into()
-            }))),
-        }
+        usable(slot).map(Self).map_err(|code| respond(Err(code)))
+    }
+}
+fn usable(slot: &Slot) -> Outcome<Arc<Cluster>> {
+    match slot.reason() {
+        Some(why) if why.refused => Err("service_misconfigured".into()),
+        _ => slot.cluster().ok_or_else(|| "service_unavailable".into()),
     }
 }
 fn cluster_routes(c: Arc<Slot>) -> Router {
@@ -85,7 +83,10 @@ type Directory = Arc<Members>;
 /// in the list, so that nobody takes it for removed.
 fn entry(slot: &Slot, h: &HeaderMap) -> Outcome<Value> {
     let cfg = &slot.cfg;
-    let actor = auth(cfg, h)?;
+    let actor = match slot.opened() {
+        Some(c) => auth(&c, h)?,
+        None => cfg["tokens"].get(bearer(h)?).ok_or("denied")?.clone(),
+    };
     checked(
         matches!(actor["role"].as_str(), Some("admin" | "requester")),
         "denied",
@@ -97,7 +98,7 @@ fn entry(slot: &Slot, h: &HeaderMap) -> Outcome<Value> {
     let mut entry = json!({"tenant":cfg["tenant"],"project_id":cfg["project_id"],
         "service":cfg["service"],"version":cfg["version"],"base":base});
     let found = match (slot.cluster(), slot.reason()) {
-        (Some(c), _) => c.viewed(actor, |t| {
+        (Some(c), _) => c.viewed(&actor, |t| {
             let (release, offered) = release::offered(t)?;
             let digest = if release.is_string() {
                 &offered
@@ -143,7 +144,11 @@ async fn ready(State(all): State<Directory>) -> Response {
     } else {
         StatusCode::SERVICE_UNAVAILABLE
     };
-    let body = json!({"services":found.len(),"available":usable});
+    let mut body = json!({"services":found.len(),"available":usable});
+    let differing = members::differing(&found);
+    if !differing.is_empty() {
+        body["differs"] = json!(differing);
+    }
     (status, Json(body)).into_response()
 }
 async fn health(State(slot): State<Arc<Slot>>) -> Response {
@@ -167,27 +172,6 @@ async fn health(State(slot): State<Arc<Slot>>) -> Response {
         _ => "no_answer".into(),
     };
     away(json!({"status":"waiting","reason":why}))
-}
-/// The other services of this Control that cannot be used now.
-fn neighbours(slot: &Slot, health: &mut Value) {
-    if slot.others().is_empty() {
-        return;
-    }
-    let away: Vec<_> = members::look(slot.others())
-        .into_iter()
-        .filter_map(|(other, why)| {
-            let mut row = why?.shown();
-            row["alias"] = json!(other.name);
-            row["service"] = other.cfg["service"].clone();
-            Some(row)
-        })
-        .collect();
-    if !away.is_empty()
-        && let Some(alerts) = health["alerts"].as_array_mut()
-    {
-        alerts.push(json!("service_unavailable"));
-    }
-    health["unavailable_services"] = json!(away);
 }
 /// Every answer that did not succeed. A caller has to know whether the same call may be repeated
 /// and whether it may already have worked.
@@ -235,25 +219,34 @@ fn respond(result: Outcome<Value>) -> Response {
     }
     response
 }
-fn auth<'a>(cfg: &'a Value, h: &HeaderMap) -> Outcome<&'a Value> {
-    let token = h
-        .get("authorization")
+fn bearer(h: &HeaderMap) -> Outcome<&str> {
+    h.get("authorization")
         .and_then(|x| x.to_str().ok())
         .and_then(|x| x.strip_prefix("Bearer "))
         .filter(|t| t.len() >= 32)
-        .ok_or("denied")?;
-    cfg["tokens"].get(token).ok_or_else(|| "denied".into())
+        .ok_or_else(|| "denied".into())
+}
+fn auth(c: &Cluster, h: &HeaderMap) -> Outcome<Value> {
+    c.caller(bearer(h)?)
 }
 async fn handle(
     State(slot): State<Arc<Slot>>,
-    Open(c): Open,
     axum::extract::OriginalUri(uri): axum::extract::OriginalUri,
     h: HeaderMap,
     Json(req): Json<Value>,
 ) -> Response {
+    let still = req["method"].as_str().is_some_and(|m| STILL.contains(&m));
+    let c = match slot
+        .opened()
+        .filter(|_| still)
+        .map_or_else(|| usable(&slot), Ok)
+    {
+        Ok(c) => c,
+        Err(code) => return respond(Err(code)),
+    };
     respond(
         tokio::task::spawn_blocking(move || {
-            let a = auth(&c.cfg, &h)?;
+            let a = &auth(&c, &h)?;
             let method = text(&req, "method")?;
             if method == "service.transaction" {
                 let params = &req["params"];
@@ -279,7 +272,7 @@ async fn handle(
                 first?
             };
             if method == "service.health" {
-                neighbours(&slot, &mut v);
+                members::away(&slot, &mut v);
             }
             if method == "service.submit"
                 && let Some(path) = v["events"].as_str()
@@ -297,13 +290,13 @@ async fn handle(
     )
 }
 async fn manage(Open(c): Open, h: HeaderMap, Json(cmd): Json<Value>) -> Response {
-    let done = tokio::task::spawn_blocking(move || release::command(&c, auth(&c.cfg, &h)?, &cmd));
+    let done = tokio::task::spawn_blocking(move || release::command(&c, &auth(&c, &h)?, &cmd));
     respond(done.await.unwrap_or_else(|_| Err("release_error".into())))
 }
 async fn transaction_schema(Open(c): Open, h: HeaderMap) -> Response {
     respond(
         tokio::task::spawn_blocking(move || {
-            let actor = auth(&c.cfg, &h)?;
+            let actor = &auth(&c, &h)?;
             checked(
                 c.cfg["transaction_only"] == true || c.cfg["transaction_targets"].is_object(),
                 "denied",
@@ -325,7 +318,7 @@ async fn transaction(
 }
 
 fn apply_transaction(c: &Cluster, h: &HeaderMap, key: &str, body: &Value) -> Outcome<Value> {
-    let actor = auth(&c.cfg, h)?;
+    let actor = &auth(c, h)?;
     checked(
         c.cfg["transaction_only"] == true || c.cfg["transaction_targets"].is_object(),
         "denied",
@@ -494,6 +487,8 @@ impl Cluster {
                         | "service.agent.review_rollback"
                         | "service.agent.rollback"
                         | "service.access.revoke"
+                        | "service.policy"
+                        | "service.policy.update"
                 ),
                 "recovery_only",
             )?;
@@ -558,6 +553,9 @@ impl Cluster {
                 agent::desk::health(t, &mut health)?;
                 Ok(health)
             });
+        }
+        if policy::METHODS.contains(&method) {
+            return policy::handle(self, a, method, p);
         }
         if desk::METHODS.contains(&method) {
             return desk::handle(self, a, method, p);

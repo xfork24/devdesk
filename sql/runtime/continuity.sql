@@ -19,6 +19,9 @@ WITH facts AS (
  UNION ALL
  SELECT encode(sha256(convert_to(jsonb_build_array('policy',revision,policy)::text,'UTF8')),'hex')
    FROM runtime_retention_policy WHERE scope=:'scope'
+ UNION ALL
+ SELECT encode(sha256(convert_to(jsonb_build_array('rules',revision,policy,change,at)::text,'UTF8')),'hex')
+   FROM runtime_policy WHERE scope=:'scope'
 )
 SELECT jsonb_build_object('digest',encode(sha256(convert_to(string_agg(fact,'' ORDER BY fact COLLATE "C"),'UTF8')),'hex'),
     'scope',:'scope','prior',a.generation,'cursor',a.cursor,'system',(SELECT system_identifier::text FROM pg_control_system()),

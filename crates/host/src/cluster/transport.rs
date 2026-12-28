@@ -53,8 +53,8 @@ struct Args {
     wait: u64,
 }
 impl Args {
-    fn actor<'a>(&self, c: &'a Cluster, h: &HeaderMap) -> Outcome<&'a Value> {
-        let actor = auth(&c.cfg, h)?;
+    fn actor(&self, c: &Cluster, h: &HeaderMap) -> Outcome<Value> {
+        let actor = auth(c, h)?;
         checked(
             c.cfg["project_id"] == self.project_id
                 && c.cfg["service"] == self.service
@@ -166,7 +166,7 @@ fn replay(s: &Value, part: &Value) -> Outcome<bool> {
 
 async fn chunk(Open(c): Open, h: HeaderMap, Query(q): Query<Args>, data: Bytes) -> Response {
     let result = tokio::task::spawn_blocking(move || {
-        let actor = q.actor(&c, &h)?;
+        let actor = &q.actor(&c, &h)?;
         checked(c.cfg["recovery_only"] != true, "recovery_only")?;
         checked(actor["role"] == "requester", "denied")?;
         let owner = text(actor, "principal")?;
@@ -206,7 +206,7 @@ async fn chunk(Open(c): Open, h: HeaderMap, Query(q): Query<Args>, data: Bytes) 
 
 async fn file(Open(c): Open, h: HeaderMap, Query(q): Query<Args>) -> Response {
     let result = tokio::task::spawn_blocking(move || {
-        let actor = q.actor(&c, &h)?;
+        let actor = &q.actor(&c, &h)?;
         let meta = c.rpc(actor, "service.download", &q.params())?;
         checked(
             q.revision.is_some() && q.revision == meta["revision"].as_u64(),
@@ -243,7 +243,7 @@ pub(in crate::cluster) fn exposed(event: &Value) -> Value {
 }
 
 fn page(c: &Cluster, h: &HeaderMap, q: &Args, cursor: u64) -> Outcome<Vec<Value>> {
-    let actor = q.actor(c, h)?;
+    let actor = &q.actor(c, h)?;
     let mut params = q.params();
     params["cursor"] = json!(cursor);
     let result = c.rpc(actor, "service.events", &params)?;
@@ -270,7 +270,7 @@ async fn events(Open(c): Open, h: HeaderMap, Query(q): Query<Args>) -> Response 
     let initial = {
         let (c, h, q) = (c.clone(), h.clone(), q.clone());
         tokio::task::spawn_blocking(move || {
-            let snapshot = c.rpc(q.actor(&c, &h)?, "service.get", &q.params())?;
+            let snapshot = c.rpc(&q.actor(&c, &h)?, "service.get", &q.params())?;
             checked(
                 snapshot["revision"].as_u64().is_some_and(|v| cursor <= v),
                 "invalid_cursor",
@@ -290,6 +290,7 @@ async fn events(Open(c): Open, h: HeaderMap, Query(q): Query<Args>) -> Response 
         tokio::task::spawn_blocking(move || {
             // The client resumes from its position on another Control.
             checked(!lease::leaving(), "stopping").map_err(coded)?;
+            checked(c.differs().is_none(), "service_unavailable").map_err(coded)?;
             if !reader.rang() {
                 return Ok(vec![]);
             }
@@ -315,6 +316,9 @@ async fn feed(Open(c): Open, h: HeaderMap, Query(q): Query<Args>) -> Response {
     let q = Arc::new(q);
     let reader = background::Reader::new(&c);
     loop {
+        if c.differs().is_some() {
+            return respond(Err("service_unavailable".into())).into_response();
+        }
         let last = tokio::time::Instant::now() >= until || lease::leaving();
         if !last && !reader.rang() {
             tokio::time::sleep(Duration::from_millis(100)).await;
@@ -322,7 +326,7 @@ async fn feed(Open(c): Open, h: HeaderMap, Query(q): Query<Args>) -> Response {
         }
         let (shared, headers, args) = (c.clone(), h.clone(), q.clone());
         let result = tokio::task::spawn_blocking(move || {
-            let a = args.actor(&shared, &headers)?;
+            let a = &args.actor(&shared, &headers)?;
             let owner = match text(a, "role")? {
                 "requester" => Some(text(a, "principal")?),
                 "admin" => None,

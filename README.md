@@ -252,7 +252,7 @@ sdk preflight ./work-requests.zip --host ./devdesk-host --target ./target.json -
 sdk preflight ./work-requests.zip --host ./devdesk-host --target ./target.json
 ```
 
-**2. Start the roles.** Each role has its own private configuration file with mode `0600`. Quotas, signing public keys, stall thresholds and several other settings are [fixed at first start](docs/runtime/deployment.md#首次启动后固定的配置), so decide them before you initialize the database. Nodes that run ESM handlers need a container engine and the handler image pulled in advance. On Linux, [install the shipped systemd units](docs/runtime/deployment.md#在-linux-上安装).
+**2. Start the roles.** Each role has its own private configuration file with mode `0600`. Concurrency, quotas, tokens, publisher keys and stall thresholds are only the first values: [change them while the service runs](docs/runtime/operations.md#配置变更). Routing, targets, dependencies and several other settings [are fixed at first start](docs/runtime/deployment.md#配置文件与现行规则), so decide them before you initialize the database. Nodes that run ESM handlers need a container engine and the handler image pulled in advance. On Linux, [install the shipped systemd units](docs/runtime/deployment.md#在-linux-上安装).
 
 ```bash
 DEVDESK_CLUSTER_CONFIG=/etc/devdesk/control.json ./devdesk-host --role control --port 4318

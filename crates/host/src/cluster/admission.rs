@@ -53,16 +53,23 @@ fn trust(cfg: &Value, b: &ServiceBundle, policy: &Value) -> Outcome<()> {
     )?;
     let signed = cfg["managed_release"] == true || cfg["trusted_keys"].is_array();
     if signed {
+        let mut authority = json!({"trusted_keys":cfg["trusted_keys"]});
         if let Some(keys) = policy["key_ids"].as_array() {
-            let mut authority = json!({"trusted_keys":cfg["trusted_keys"]});
             authority["trusted_keys"]
                 .as_array_mut()
                 .ok_or("invalid_release_trust")?
                 .retain(|k| !keys.contains(&k["key_id"]));
-            release::verify(&authority, b)?;
-        } else {
-            release::verify(cfg, b)?;
         }
+        let verdict = release::verify(&authority, b);
+        if verdict.as_ref().is_err_and(|e| e == "untrusted_release") {
+            // Signed by a publisher whose key was withdrawn while the service ran.
+            let gone = json!({"trusted_keys":cfg["withdrawn_keys"]});
+            checked(
+                !gone["trusted_keys"].is_array() || release::verify(&gone, b).is_err(),
+                "release_revoked",
+            )?;
+        }
+        verdict?;
     }
     if cfg.get("authorized_digests").is_some() || (!signed && cfg["strict_trust"] == true) {
         checked(
@@ -166,7 +173,7 @@ pub(super) fn validate(cfg: &Value, b: &ServiceBundle, at: u64) -> Outcome<Value
 }
 pub(super) fn recheck(c: &Cluster, r: &Value, at: u64) -> Outcome<()> {
     let bundle = c.bundle(text(r, "digest")?).ok_or("missing_package")?;
-    let inventory = validate(&c.cfg, &bundle, at)?;
+    let inventory = validate(&c.rules(), &bundle, at)?;
     if let Some(pin) = r.get("dependencies_digest") {
         checked(pin == &hash(&inventory), "incompatible_dependencies")?;
     }

@@ -10,6 +10,7 @@
 | `dev/` | `start-devdesk.sh`、`start-devdesk.command` | 启动已构建的 Host，可在启动时解压 Web Core 压缩包。`.command` 供 macOS Finder 双击使用 |
 | `domain/` | `list-services.py` | 只读列出运行中 Host 每个已启用领域的服务：包版本、内部/外部、模式、依赖（`--deps`）、委托入口、操作和绑定项目（标出试点与仍在旧包的项目）；`--port`、`--domain`、`--internal`/`--external`、`--json` |
 | `domain/` | `ops.py` | 生产集群：读取健康和请求摘要，暂停或恢复受理 |
+| `domain/` | `policy.py` | 生产集群：查看和在线修改并发、配额、令牌、发布公钥和审批人 |
 | `domain/` | `catalog.py` | 生产集群：切换前只读比较两份 Control 配置 |
 | `domain/` | `sync_evidence.py` | 生产集群：按游标增量同步获准的改进证据 |
 | `domain/` | `recovery_inventory.py`、`handover.py` | 数据库换主：核对对象与包，执行五阶段交接 |

@@ -177,7 +177,7 @@
 | AC-08 | 两个服务争用同一商户占用，同时迁移账本 | 只有一个所有者，败者得到明确冲突 | 现有 runtime_directory、[runtime_occupations](../../../tests/entrypoints/runtime_occupations.py) | 通过 |
 | AC-09 | 上传后引用前崩溃，清理与引用同时提交，对象内容损坏 | I9 成立，损坏对象不交付 | 扩展 E | 通过 |
 | AC-10 | 一个请求归档持续失败，同作用域另有 20 单待归档 | 其余 20 单正常归档，失败项告警 | 新增，复用探针 | 回归已通过（`backlog`） |
-| AC-11 | 两个 Control 配置不同，同时发布两个版本 | 发布只成功一个，配置不同的副本停止写入 | registry 的 `publish_race`，配置部分待扩展 R | 部分通过：同时发布只成功一个，漂移只在启动时检查（M4.1） |
+| AC-11 | 两个 Control 配置不同，同时发布两个版本 | 发布只成功一个，配置不同的副本停止写入 | registry 的 `publish_race`，[runtime_policy](../../../tests/entrypoints/runtime_policy.py) 的 `drift` | 通过 |
 | AC-12 | 重复导入同一证据，换代后使用旧游标 | 同一信号一份，旧游标要求重新同步 | 现有 F，清理后的游标见 `retention` | 通过 |
 | AC-13 | v1 迁移到 v2，在每个批次边界中断，再回退 | 迁移前后由独立 SQL 计算的净额、占用、事件集合相同 | 扩展 [runtime_storage](../../../tests/entrypoints/runtime_storage.py) | 通过 |
 | AC-14 | 1、2、4、8 个 Runtime，轻量与 500 毫秒步骤，v1 与 v2 | 结果正确，且达到阈值。机器独占，记录瓶颈 | 扩展 L | 轻量步骤不达标（M3.1、M3.2） |
@@ -203,7 +203,7 @@
 | AH-11 | 带在途扣款与退款滚动升级，再回退二进制 | 旧单按原版本完成，I4、I5 成立 | T1，现有 [U](../../../tests/entrypoints/runtime_upgrade.py)、[R](../../../tests/entrypoints/runtime_release.py) 组合 | 通过 |
 | AH-12 | 一个节点永久下线后提升最低协议 | 失联节点可移除，升级完成 | T1，registry 的 `lost_node` | 通过 |
 | AH-13 | 目录中一个服务的数据库停机，随后重启 Control 与 Runtime | 其他服务正常启动和受理 | T1，members 的 `down`、`main_down`、`adapter` | 通过 |
-| AH-14 | 运行中调整并发、增加公钥、轮换令牌 | 无停写，变更有修订和审计 | T1，新增 | 失败，探针已复现（M4.1） |
+| AH-14 | 运行中调整并发、增加公钥、轮换令牌 | 无停写，变更有修订和审计 | [runtime_policy](../../../tests/entrypoints/runtime_policy.py) 的 `online`、`rights`、`limits` | 通过 |
 | AH-15 | 业务卡死但仍续租，适配器许可后失联 | 停滞告警，替代节点接管，未决项先查单 | T1，现有 S 与 Saga 组合 | 通过 |
 | AH-16 | 用随附部署单元在 Linux 安装三个角色并运行 ESM 包，重启主机 | 服务自动恢复，处理器正常运行 | T3，新增 | 单台 arm64 虚拟机通过，含重启与强制断电（M4.2）。物理机、x86_64 与 CI 未验证 |
 | AH-17 | 在独立主机上复跑 AH-01、03、04、07、08，断电一台主机 | 与 T2 结论一致，时限另记 | T3，新增 | 未验证，尚无环境 |

@@ -36,9 +36,17 @@ impl Reason {
     pub fn short(&self) -> &str {
         self.code.split(' ').next().unwrap_or_default()
     }
+    /// The fields in which the configuration contradicts the rules in force.
+    pub fn fields(&self) -> Option<Vec<&str>> {
+        policy::named(&self.code)
+    }
     pub fn shown(&self) -> Value {
-        json!({"status":if self.refused {"refused"} else {"waiting"},"reason":self.short(),
-            "since":self.since})
+        let mut shown = json!({"status":if self.refused {"refused"} else {"waiting"},
+            "reason":self.short(),"since":self.since});
+        if let Some(fields) = self.fields() {
+            shown["fields"] = json!(fields);
+        }
+        shown
     }
 }
 
@@ -47,7 +55,11 @@ pub(super) struct Slot {
     pub name: String,
     pub cfg: Value,
     role: Role,
-    plan: Option<Plan>,
+    path: String,
+    /// `None`: the process itself says how many.
+    renewals: Option<usize>,
+    /// Read again only while the file contradicts the rules.
+    plan: RwLock<Option<Arc<Plan>>>,
     state: RwLock<State>,
     /// Only one member may use up its health checks.
     pub probes: tokio::sync::Semaphore,
@@ -57,9 +69,10 @@ pub(super) struct Slot {
 pub(super) type Members = Vec<Arc<Slot>>;
 
 /// Whether the reason may pass by itself. A database that answers and says no does not change
-/// its mind, and neither does a file.
+/// its mind, and neither does a file, except one that is not yet what the others agreed on.
 fn passes(code: &str) -> bool {
     use kernel::failure::{Class, registered};
+    let code = code.split(' ').next().unwrap_or_default();
     match code {
         "database_refused" | "generation_replaced" => false,
         // The first Control creates the tables.
@@ -71,22 +84,29 @@ fn passes(code: &str) -> bool {
     }
 }
 
+/// What the file of a member says, and what follows from it.
+fn planned(
+    role: Role,
+    member: bool,
+    path: &str,
+    renewals: Option<usize>,
+) -> (Value, Outcome<Plan>) {
+    let cfg = match private_config(path) {
+        Ok(cfg) => cfg,
+        Err(code) => return (Value::Null, Err(code)),
+    };
+    let plan = alone(role, member, &cfg)
+        .and_then(|()| match renewals {
+            Some(renewals) => Ok(renewals),
+            None => number(&cfg, "parallel_requests", 1),
+        })
+        .and_then(|renewals| Plan::new(role, &cfg, renewals));
+    (cfg, plan.map(|plan| plan.from(path)))
+}
+
 impl Slot {
     fn read(role: Role, name: String, path: &str, renewals: Option<usize>) -> Self {
-        let (cfg, unread) = match private_config(path) {
-            Ok(cfg) => (cfg, None),
-            Err(code) => (Value::Null, Some(code)),
-        };
-        let member = !name.is_empty();
-        let plan = match unread {
-            Some(code) => Err(code),
-            None => alone(role, member, &cfg)
-                .and_then(|()| match renewals {
-                    Some(renewals) => Ok(renewals),
-                    None => number(&cfg, "parallel_requests", 1),
-                })
-                .and_then(|renewals| Plan::new(role, &cfg, renewals)),
-        };
+        let (cfg, plan) = planned(role, !name.is_empty(), path, renewals);
         let reason = |code: &str, refused| Reason {
             code: code.into(),
             since: admission::clock(),
@@ -100,13 +120,20 @@ impl Slot {
             name,
             cfg,
             role,
-            plan: plan.ok(),
+            path: path.to_owned(),
+            renewals,
+            plan: RwLock::new(plan.ok().map(Arc::new)),
             state: RwLock::new(state),
             probes: tokio::sync::Semaphore::new(16),
             others: OnceLock::new(),
         }
     }
+    /// The service, if this process may work for it.
     pub fn cluster(&self) -> Option<Arc<Cluster>> {
+        self.opened().filter(|cluster| cluster.differs().is_none())
+    }
+    /// The same although the file of this process may contradict the rules in force.
+    pub fn opened(&self) -> Option<Arc<Cluster>> {
         match &*self.state.read().unwrap_or_else(|p| p.into_inner()) {
             State::Open(cluster) => Some(cluster.clone()),
             _ => None,
@@ -115,7 +142,11 @@ impl Slot {
     pub fn reason(&self) -> Option<Reason> {
         match &*self.state.read().unwrap_or_else(|p| p.into_inner()) {
             State::Waiting(reason) | State::Refused(reason) => Some(reason.clone()),
-            State::Open(_) => None,
+            State::Open(cluster) => cluster.differs().map(|why| Reason {
+                code: why.code(),
+                since: why.since,
+                refused: false,
+            }),
         }
     }
     pub fn refused(&self) -> Option<String> {
@@ -128,10 +159,23 @@ impl Slot {
     }
     /// Whether a package of this member runs its handlers in containers.
     pub fn contained(&self) -> bool {
-        match self.cluster() {
+        match self.opened() {
             Some(cluster) => cluster.contained(),
-            None => self.plan.as_ref().is_some_and(Plan::contained),
+            None => self.plan().is_some_and(|plan| plan.contained()),
         }
+    }
+    fn plan(&self) -> Option<Arc<Plan>> {
+        self.plan.read().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+    /// The file as it is now, unless it cannot be used or names another scope.
+    fn reread(&self, before: Arc<Plan>) -> Arc<Plan> {
+        let (_, read) = planned(self.role, !self.name.is_empty(), &self.path, self.renewals);
+        let Some(new) = read.ok().filter(|new| new.scope() == before.scope()) else {
+            return before;
+        };
+        let new = Arc::new(new);
+        *self.plan.write().unwrap_or_else(|p| p.into_inner()) = Some(new.clone());
+        new
     }
     fn title(&self) -> String {
         let part = |key: &str| self.cfg[key].as_str();
@@ -143,9 +187,12 @@ impl Slot {
 
     /// Returns whether somebody has to try again.
     fn open(&self) -> bool {
-        let Some(plan) = &self.plan else {
+        let Some(mut plan) = self.plan() else {
             return false;
         };
+        if self.reason().is_some_and(|why| why.fields().is_some()) {
+            plan = self.reread(plan);
+        }
         let opened = plan.open().and_then(|cluster| {
             let cluster = Arc::new(cluster);
             // Database clients cannot be closed on an async thread, where the process ends.
@@ -334,7 +381,7 @@ pub(super) fn open(all: &Members) -> Outcome<()> {
     let (tried, done) = mpsc::channel::<()>();
     for members in neighbours(all) {
         let tried = tried.clone();
-        let members = members.into_iter().filter(|m| m.plan.is_some()).collect();
+        let members = members.into_iter().filter(|m| m.plan().is_some()).collect();
         let all = all.clone();
         thread::spawn(move || attend(&all, members, tried));
     }
@@ -398,6 +445,36 @@ pub(super) fn look(all: &[Arc<Slot>]) -> Vec<(Arc<Slot>, Option<Reason>)> {
     found
 }
 
+/// The other services of this Control that cannot be used now.
+pub(super) fn away(slot: &Slot, health: &mut Value) {
+    if slot.others().is_empty() {
+        return;
+    }
+    let missing: Vec<_> = look(slot.others())
+        .into_iter()
+        .filter_map(|(other, why)| {
+            let mut row = why?.shown();
+            row["alias"] = json!(other.name);
+            row["service"] = other.cfg["service"].clone();
+            Some(row)
+        })
+        .collect();
+    if !missing.is_empty()
+        && let Some(alerts) = health["alerts"].as_array_mut()
+    {
+        alerts.push(json!("service_unavailable"));
+    }
+    health["unavailable_services"] = json!(missing);
+}
+/// Those whose configuration contradicts the rules in force, with the fields.
+pub(super) fn differing(found: &[(Arc<Slot>, Option<Reason>)]) -> Vec<Value> {
+    let named = |(slot, why): &(Arc<Slot>, Option<Reason>)| {
+        let fields = why.as_ref()?.fields()?;
+        Some(json!({"service":slot.cfg["service"],"fields":fields}))
+    };
+    found.iter().filter_map(named).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -410,6 +487,7 @@ mod tests {
             "durability_unavailable",
             "schema_missing",
             "writer_unavailable",
+            "configuration_differs trusted_keys, limits",
         ] {
             assert!(passes(code), "{code}");
         }

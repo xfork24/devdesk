@@ -356,7 +356,7 @@ pub(super) fn run(all: &members::Members) -> Outcome<()> {
     thread::scope(|threads| {
         for members in members::neighbours(all) {
             threads.spawn(move || {
-                for c in members.iter().filter_map(|slot| slot.cluster()) {
+                for c in members.iter().filter_map(|slot| slot.opened()) {
                     node::left(&c);
                     if let Err(e) = coordination::waits(&c, false) {
                         eprintln!("idle: {e}");
