@@ -57,6 +57,7 @@ SCRIPTS = {
     'objects': ('commit', ['runtime_objects.py'], False),
     'policy': ('commit', ['runtime_policy.py'], False),
     'operators': ('commit', ['runtime_operators.py'], False),
+    'tenants': ('commit', ['runtime_tenants.py'], False),
     'retention': ('commit', ['runtime_retention.py', 'basic', 'delegated', 'agents', 'written'],
                   False),
     'retention-ledger': ('commit', ['runtime_retention_ledger.py'], False),

@@ -19,7 +19,7 @@ from runtime_registry import OPEN, managed
 from runtime_scenes import main, scene
 from runtime_semantics import stateful
 
-ALL = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+ALL = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 CURRENT = ALL[-1]
 LISTED = ",".join(map(str, ALL))
 VERSIONS = "SELECT string_agg(version::text,',' ORDER BY version) FROM runtime_schema"
@@ -38,14 +38,48 @@ def former(version, name):
     return "CREATE OR REPLACE " + found[1] + "\n"
 
 
+# Version 10 taken back: every account reads every scope, and functions with the rights of the owner
+# do not ask who calls.
+BEFORE_10 = """
+DO $$
+DECLARE r record;
+BEGIN
+ FOR r IN SELECT schemaname,tablename,policyname FROM pg_policies WHERE tablename LIKE 'runtime\\_%' LOOP
+  EXECUTE format('DROP POLICY %I ON %I',r.policyname,r.tablename);
+ END LOOP;
+ FOR r IN SELECT oid::regclass name FROM pg_class WHERE relrowsecurity AND relname LIKE 'runtime\\_%' LOOP
+  EXECUTE format('ALTER TABLE %s DISABLE ROW LEVEL SECURITY',r.name);
+ END LOOP;
+ FOR r IN SELECT p.oid::regprocedure name,replace(p.proname,'_do_','_') was,
+  pg_get_function_identity_arguments(p.oid) args FROM pg_proc p WHERE p.proname LIKE 'runtime\\_do\\_%' LOOP
+  EXECUTE format('DROP FUNCTION %I(%s)',r.was,r.args);
+  EXECUTE format('ALTER FUNCTION %s SECURITY DEFINER',r.name);
+  EXECUTE format('ALTER FUNCTION %s RENAME TO %I',r.name,r.was);
+ END LOOP;
+END $$;
+ALTER VIEW runtime_logical RESET (security_invoker);
+ALTER VIEW runtime_history RESET (security_invoker);
+ALTER VIEW runtime_recount RESET (security_invoker);
+ALTER VIEW runtime_drift RESET (security_invoker);
+ALTER TABLE runtime_authority DROP COLUMN bell;
+DROP FUNCTION runtime_aged, runtime_evidence_page, runtime_messages_of, runtime_audits, runtime_search,
+ runtime_rules, runtime_occupy, runtime_group_differs, runtime_usage, runtime_members, runtime_private,
+ runtime_settled_by_control, runtime_standing, runtime_require, runtime_mine, runtime_declared, runtime_owner,
+ runtime_caller;
+DROP TABLE runtime_account;
+DELETE FROM runtime_schema WHERE version=10;
+"""
 # Version 9 taken back: nobody can look up who decided what.
-BEFORE_9 = """
+BEFORE_9 = (
+    BEFORE_10
+    + """
 DELETE FROM runtime_record WHERE kind IN ('audit','alert','alert_notice');
 DROP INDEX runtime_audit, runtime_audit_kind, runtime_audit_actor, runtime_audit_request,
  runtime_dead;
 DROP FUNCTION runtime_forget_notes;
 DELETE FROM runtime_schema WHERE version=9;
 """
+)
 # Version 8 taken back: the rules are gone, and the pins of the file with them. A file may then
 # say anything, because the digests of version 7 are not made up again here.
 BEFORE_8 = (
