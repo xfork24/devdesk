@@ -1,6 +1,23 @@
 use super::*;
 
 #[test]
+fn a_client_without_server_info_does_not_prove_the_daemon_is_up() {
+    let probe = |code, text: &str| {
+        daemon_answered(&Output {
+            code,
+            stdout: text.as_bytes().to_vec(),
+            stderr: vec![],
+            truncated: false,
+        })
+    };
+    assert!(!probe(0, "\n"));
+    assert!(!probe(0, "<no value>\n"));
+    assert!(!probe(1, "linux\n"));
+    assert!(probe(0, "linux\n"));
+    assert!(probe(0, "28.2.1\n"));
+}
+
+#[test]
 fn storage_maintenance_requires_an_authoritative_empty_container_list() {
     let list = |code, stdout: &str, stderr: &str, truncated| {
         classify_dataset_container_list(Ok(Output {

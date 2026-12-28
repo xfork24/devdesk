@@ -223,6 +223,15 @@ pub(super) fn image(reference: &str) -> Result<()> {
     if found.code == 0 {
         return Ok(());
     }
+    // The daemon may have gone away since the last probe. A failed inspect
+    // alone cannot distinguish a missing image from a disconnected node.
+    if DEPLOYED.get().is_none() && docker::disconnected(&found.stderr) {
+        return Err(err(
+            docker::DAEMON_UNAVAILABLE,
+            docker::DAEMON_UNAVAILABLE_MESSAGE,
+        ));
+    }
+    answering()?;
     let pull = DEPLOYED.get().map_or_else(
         || format!("docker pull {reference}"),
         |node| {

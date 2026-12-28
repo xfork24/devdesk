@@ -155,6 +155,12 @@ fn failed_desktop_bind<'a>(
     })
 }
 
+fn daemon_answered(output: &Output) -> bool {
+    // Formatted info can print an empty server field even when the client exits
+    // successfully. Every probe here requests a required field of the server.
+    output.code == 0 && !matches!(output.stdout.trim_ascii(), b"" | b"<no value>" | b"<nil>")
+}
+
 pub(crate) fn daemon_info(format: &str, timeout: Duration) -> Result<Output> {
     let unavailable = |detail: Option<String>| match detail {
         Some(d) => err(
@@ -175,7 +181,7 @@ pub(crate) fn daemon_info(format: &str, timeout: Duration) -> Result<Output> {
             error
         }
     })?;
-    if output.code != 0 {
+    if !daemon_answered(&output) {
         return Err(unavailable(safe_docker_stderr(&output.stderr)));
     }
     Ok(output)
@@ -1844,6 +1850,15 @@ done"#;
     }
 }
 
+pub(crate) fn disconnected(stderr: &[u8]) -> bool {
+    let stderr = String::from_utf8_lossy(stderr).to_ascii_lowercase();
+    stderr.contains("cannot connect to the docker daemon")
+        || ((stderr.contains("failed to connect to the docker api")
+            || stderr.contains("error during connect"))
+            && (stderr.contains("no such file or directory")
+                || stderr.contains("connection refused")))
+}
+
 fn classify_dataset_container_list(result: Result<Output>) -> Result<bool> {
     let output = match result {
         Ok(output) => output,
@@ -1853,13 +1868,7 @@ fn classify_dataset_container_list(result: Result<Output>) -> Result<bool> {
     if output.code == 0 {
         return Ok(output.stdout.trim_ascii().is_empty());
     }
-    let stderr = String::from_utf8_lossy(&output.stderr).to_ascii_lowercase();
-    let disconnected = stderr.contains("cannot connect to the docker daemon")
-        || ((stderr.contains("failed to connect to the docker api")
-            || stderr.contains("error during connect"))
-            && (stderr.contains("no such file or directory")
-                || stderr.contains("connection refused")));
-    if disconnected {
+    if disconnected(&output.stderr) {
         return Ok(false);
     }
     Err(err(

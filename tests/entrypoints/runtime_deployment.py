@@ -118,17 +118,23 @@ def sql(state, text, check=True):
               '-Atqc', text, check=check, quiet=True)
 
 
+def release_member(member, destination):
+    # The data filter drops directory modes. An inherited default ACL can
+    # still grant group write even with umask 022. Restore only canonical
+    # release modes, after applying tarfile's path and ownership checks.
+    safe = tarfile.data_filter(member, destination)
+    if safe.isdir() and member.mode == 0o755:
+        return safe.replace(mode=0o755)
+    if safe.isfile() and member.mode in (0o644, 0o755):
+        return safe
+    raise ValueError(f'Unexpected release member or mode: {member.name}')
+
+
 def install(args, state):
     """The guide: unpack, install.sh, configure, pull, check."""
     with tarfile.open(args.archive) as archive:
         root = archive.getnames()[0].split('/')[0]
-        # The data filter ignores directory modes. A runner umask of 002
-        # creates group-writable directories, which install.sh rightly rejects.
-        previous = os.umask(0o022)
-        try:
-            archive.extractall('/opt', filter='data')
-        finally:
-            os.umask(previous)
+        archive.extractall('/opt', filter=release_member)
     sh(Path('/opt') / root / 'scripts/domain/deploy/install.sh')
     code, text = node_check('--role', 'runtime')
     (args.out / 'check-before.txt').write_text(text)
