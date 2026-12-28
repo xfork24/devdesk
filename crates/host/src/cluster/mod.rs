@@ -46,6 +46,8 @@ mod scheduling;
 mod schema;
 mod scrape;
 mod startup;
+#[cfg(test)]
+mod state_tests;
 mod transactions;
 mod web;
 mod webhook;
