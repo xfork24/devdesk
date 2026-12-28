@@ -6,7 +6,7 @@
 
 | 计划 | 报告与证据 | 状态与范围 |
 |---|---|---|
-| [DevDesk 四轮改进计划](devdesk-improvement-1228/PLAN.md) | [发现明细](devdesk-improvement-1228/FINDINGS.md) · [评审依据](devdesk-improvement-1228/BASELINE.md) · [决策与进度](devdesk-improvement-1228/EXECUTION.md) | 2026-12-29 前两轮定向验收通过，第三、四轮当前成果转 main 综合验收 |
+| [DevDesk 四轮改进计划](devdesk-improvement-1228/PLAN.md) | [发现明细](devdesk-improvement-1228/FINDINGS.md) · [评审依据](devdesk-improvement-1228/BASELINE.md) · [决策与进度](devdesk-improvement-1228/EXECUTION.md) | 2026-12-29 四轮实现已提交，[49 条处置](devdesk-improvement-1228/DISPOSITION.md)转 main 综合验收 |
 | [RSI 产品化改进](rsi-productization/PLAN.md) | [实施记录](rsi-productization/EXECUTION.md) · [三类正式包验收方案](rsi-productization/ACCEPTANCE.md) | 2026-12-27 独立工作树部分实施，正式验收尚未开始。直接使用正式软件开发包，仅保留人工审批，覆盖平台发布与 Host 重启、流程修订、Agent 技能热升级及用后反馈 |
 | [配置目录、工作流派发与前台读写延迟](catalog-and-workflow-latency/PLAN.md) | [连接压测与分项诊断](../benchmarks/sqlite-connections-2026-12-26/README.md) | 2026-12-27 [独立分支功能验收](catalog-and-workflow-latency/EXECUTION.md)。P0–P5 目录读取、驱动接续与连接回收已实施，压测待通知 |
 | [领域服务运行时增强](domain-service-runtime-enhancement/PLAN.md) | [当前架构与用法](../design/domain-service-runtime.md) · [分支复审](domain-service-runtime/REVIEW.md) | 2026-12-27 E0–E5 共 57 项已完成分支开发与定向初验。三个产品单元保持单一二进制，增强共享执行、业务适配与 Saga、多领域部署、账本容量和生产运维 |

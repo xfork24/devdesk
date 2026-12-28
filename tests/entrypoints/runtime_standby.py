@@ -34,7 +34,7 @@ def docker(*args, data=b"", password=None, check=True):
     )
 
 
-def replicate(cleanup, primary, name, database, *, promoted=False):
+def replicate(cleanup, primary, name, database, *, promoted=False, lifetime=1800):
     network = name + "-net"
     docker("network", "create", network)
     cleanup.callback(docker, "network", "rm", network, check=False)
@@ -57,7 +57,7 @@ def replicate(cleanup, primary, name, database, *, promoted=False):
         "PGPASSWORD",
         "postgres:17-alpine",
         "sleep",
-        "1800",
+        str(lifetime),
         password=password,
     )
     cleanup.callback(docker, "rm", "-f", "-v", name, check=False)

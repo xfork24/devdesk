@@ -205,6 +205,8 @@ def main():
         "--topology", choices=["local", "processes", "machines"], required=True
     )
     p.add_argument("--suite", required=True)
+    p.add_argument("--ha-soak-seconds", type=int, default=0,
+                   help="HA only: sustained probes with synchronous standby and alternating faults (14400 for AH-18)")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--host", type=Path, default=ROOT / "target/debug/devdesk-host")
     p.add_argument("--report", type=Path)
@@ -222,6 +224,8 @@ def main():
         "--report-trust", type=Path, help="isolated runtime_candidate.json record"
     )
     args = p.parse_args()
+    if args.ha_soak_seconds and (args.suite != "HA" or args.ha_soak_seconds < 133):
+        p.error("--ha-soak-seconds requires HA and at least 133 seconds")
     args.out = args.out.resolve()
     args.out.mkdir(parents=True, exist_ok=True)
     if "," in args.suite:

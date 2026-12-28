@@ -336,13 +336,42 @@ def summary(values):
     }
 
 
-def soak(pool, nodes, left, right, old, peer, edge):
+def measure(pool, name, second, nodes, recent):
+    rss = []
+    for proc in nodes:
+        assert proc.poll() is None
+        rss.append(int(subprocess.check_output(["ps", "-o", "rss=", "-p", str(proc.pid)])))
+    values = db(name, "-c", """
+        SELECT pg_database_size(current_database()),
+            (SELECT count(*) FROM pg_stat_activity WHERE datname=current_database()),
+            (SELECT count(*) FROM runtime_record WHERE kind='request'),
+            (SELECT count(*) FROM pg_stat_replication WHERE sync_state='sync')
+    """)
+    size, connections, requests, sync = map(int, values.split("|"))
+    assert sync == 1, values
+    row = dict(second=second, rss_kib=rss, database_bytes=size, connections=connections,
+               requests=requests, synchronous=sync)
+    if recent:
+        row["end_to_end_ms"] = summary([f.result()[2] for f in recent])
+    with (pool.out / "ha-samples.jsonl").open("a") as report:
+        print(json.dumps(row), file=report)
+    return row
+
+
+def soak(pool, nodes, left, right, old, peer, edge, name, duration):
     # Issue one probe per second, independent of the duration of any one probe.
     def probe(i):
         before = time.monotonic()
         payload = {"input": {"title": f"probe-{i}"}, "request_key": f"probe-{i}"}
         accepted = edge.rpc("submit", **payload)
         latency = time.monotonic() - before
+        if duration:
+            # Keep each first acknowledgment outside both databases, even if
+            # the repeat call or a subsequent fault interrupts this probe.
+            with (pool.out / "ha-acknowledged.jsonl").open("a") as f:
+                f.write(json.dumps({"id": accepted["request_id"], "index": i,
+                                    "title": payload["input"]["title"],
+                                    "elapsed": time.monotonic() - start}) + "\n")
         assert edge.rpc("submit", **payload) == accepted
         key = accepted["request_id"]
 
@@ -358,6 +387,11 @@ def soak(pool, nodes, left, right, old, peer, edge):
         h = edge.rpc("health", "admin")
         return (key, latency * 1000, elapsed * 1000, h["active"])
 
+    if duration:
+        for filename in ["ha-acknowledged.jsonl", "ha-samples.jsonl"]:
+            (pool.out / filename).touch(exist_ok=False)
+    faults = []
+    samples = []
     schedule = []
     delivered = set()
 
@@ -369,18 +403,36 @@ def soak(pool, nodes, left, right, old, peer, edge):
 
     start = time.monotonic()
     with ThreadPoolExecutor(8) as executor:
-        for i in range(133):
+        for i in range(duration + 1 if duration else 133):
             time.sleep(max(0, start + i - time.monotonic()))
-            if i == 60:
+            if duration:
+                # Start after a minute of baseline. Keep both failure domains
+                # present throughout. Rotate the affected process every 10 min.
+                if i % 600 == 60:
+                    target = "control" if (i // 600) % 2 == 0 else "runtime"
+                    victim = left if target == "control" else old
+                    assert victim.poll() is None
+                    victim.kill()
+                    victim.wait(timeout=10)
+                    faults.append({"role": target, "second": time.monotonic() - start})
+                if i % 600 == 63:
+                    if faults[-1]["role"] == "control":
+                        left = restart(pool, left)
+                    else:
+                        pool.cfg.update(database=nodes["nodea"]["url"])
+                        old = pool.start("runtime")
+                if i % 60 == 0 and i % 600 != 60:
+                    samples.append(measure(pool, name, i, [left, right, old, peer], schedule[-65:-5]))
+            elif i == 60:
                 stop(left)
-            if i == 63:
+            elif i == 63:
                 left = restart(pool, left)
-            if i == 66:
+            elif i == 66:
                 stop(old)
-            if i == 68:
+            elif i == 68:
                 pool.cfg.update(database=nodes["nodea"]["url"])
                 old = pool.start("runtime")
-            if i == 71:
+            elif i == 71:
                 assert left.poll() is None and old.poll() is None
                 stop(right)
                 stop(peer)
@@ -390,7 +442,7 @@ def soak(pool, nodes, left, right, old, peer, edge):
             schedule.append(executor.submit(probe, i))
             feed()
             if i % 15 == 0:
-                for f in schedule[:-2]:
+                for f in schedule[-17:-2]:
                     f.result()
                 print("HA probes", i, flush=True)
         jobs, latency, elapsed, backlog = zip(*(f.result() for f in schedule))
@@ -401,13 +453,42 @@ def soak(pool, nodes, left, right, old, peer, edge):
             break
         feed()
     assert delivered.issuperset(jobs)
+    extra = {}
+    affected = elapsed[60:73]
+    if duration:
+        affected = [value for i, value in enumerate(elapsed) if 60 <= i % 600 < 73]
+        confirmed = [json.loads(line) for line in (pool.out / "ha-acknowledged.jsonl").read_text().splitlines()]
+        assert len(confirmed) == len(jobs)
+        assert all(jobs[r["index"]] == r["id"] for r in confirmed)
+        # Compare the client's confirmed IDs and content to the standby, independently
+        # of the Control snapshots and of any event-feed projection.
+        def seen():
+            rows = json.loads(db(pool.standby, "-c", """
+                SELECT coalesce(jsonb_object_agg(r.key, r.body#>>'{input,title}'), '{}')
+                FROM runtime_record r
+                JOIN (SELECT scope, request_id FROM runtime_events
+                      WHERE event->>'type' = 'request.completed'
+                      GROUP BY scope, request_id HAVING count(*) = 1) c
+                ON r.scope=c.scope AND r.key=c.request_id
+                WHERE r.kind='request' AND r.body->>'status'='completed'
+            """))
+            return all(rows.get(r["id"]) == r["title"] for r in confirmed)
+
+        until(seen, 35)
+        assert len(faults) == len(range(60, duration + 1, 600))
+        samples.append(measure(pool, name, duration, [left, right, old, peer], schedule[-60:]))
+        extra = dict(faults=faults, duration_seconds=time.monotonic() - start,
+                     confirmed_on_standby=len(jobs), samples=len(samples),
+                     database_growth_per_probe=(samples[-1]["database_bytes"] -
+                                                samples[0]["database_bytes"]) / len(jobs))
     return {
+        **extra,
         "probes": len(jobs),
         "failures": 0,
         "retries": edge.retries,
         "submit_ms": summary(latency),
         "end_to_end_ms": summary(elapsed),
-        "fault_ms": summary(elapsed[60:73]),
+        "fault_ms": summary(affected),
         "highest_active": max(backlog),
         "controls": sorted(edge.nodes),
         "feed_cursor": edge.cursor,
@@ -436,8 +517,18 @@ def exercise(args):
                 "role": "reviewer",
                 "auth_epoch": 2,
             }
+            duration = args.ha_soak_seconds
+            if duration:
+                from runtime_standby import replicate
+                from runtime_takeover import pin
+
+                pool.standby = "soak-" + uuid.uuid4().hex
+                replicate(pool, name, pool.standby, cfg["database"], lifetime=duration + 1800)
+                pool.cfg["durability"] = pin(name)
             stop(pool.start("control"))
             nodes = tunnels(pool, name)
+            if duration:
+                db(name, "-c", "GRANT pg_monitor TO nodea, nodeb")
             pool.cfg["database"] = nodes["nodea"]["url"]
             left = pool.start("control")
             pool.cfg["database"] = nodes["nodeb"]["url"]
@@ -499,7 +590,7 @@ def exercise(args):
             edge.rpc("respond", "reviewer", **reply)
             pool.wait(rid, "completed")
             print("partition, mirror read, mTLS, epoch rotation verified", flush=True)
-            evidence = soak(pool, nodes, left, right, old, peer, edge)
+            evidence = soak(pool, nodes, left, right, old, peer, edge, name, duration)
             evidence.update(
                 takeover_seconds=elapsed,
                 mirror_read=True,

@@ -1,6 +1,6 @@
 # DevDesk 改进计划 · 2026-12-28
 
-**状态　第一、二轮已提交。第三轮已开展[本地分支验收](03-production-acceptance/RESULTS.md)，[第四轮并行实施](04-developer-experience/RESULTS.md)，合入后在 main 开展全量验收。** 评审基线为 main 的 `c6e8f450d0e15e7a21cc6bffa5972dac5f48363b`。本轮结果与上线限制见[第一轮验收记录](01-reliability/RESULTS.md)。变更基线、阶段结论与待决策项统一记在[执行记录](EXECUTION.md)。
+**状态　四轮实现已提交。见[49 条处置索引](DISPOSITION.md)、[第三轮分支验收](03-production-acceptance/RESULTS.md)与[第四轮结果](04-developer-experience/RESULTS.md)。合入后在 main 开展全量验收。** 评审基线为 main 的 `c6e8f450d0e15e7a21cc6bffa5972dac5f48363b`。本轮结果与上线限制见[第一轮验收记录](01-reliability/RESULTS.md)。变更基线、阶段结论与待决策项统一记在[执行记录](EXECUTION.md)。
 
 ## 目标与优先级
 
