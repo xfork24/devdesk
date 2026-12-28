@@ -5,14 +5,6 @@
 use super::*;
 use kernel::tool::calls;
 
-pub(super) fn defer(r: &mut Value) -> bool {
-    if r["undo"].is_object() && matches!(r["status"].as_str(), Some("cancelled" | "failed")) {
-        r["close_as"] = r["status"].clone();
-        r["status"] = json!("cancelling");
-        return true;
-    }
-    false
-}
 pub(super) fn resolve(
     c: &Cluster,
     t: &mut Tx,
@@ -73,14 +65,8 @@ pub(super) fn resolve(
         done
     };
     r["rollback"] = json!({"digest":digest,"principal":actor,"result":result});
-    r["undo"] = Value::Null;
-    r["status"] = r["close_as"].clone();
-    let event = if r["status"] == "failed" {
-        "request.failed"
-    } else {
-        "request.cancelled"
-    };
-    c.save(t, r, event, None)?;
+    let end = kernel::transition::undone(r);
+    c.save(t, r, &end.event, None)?;
     let about = json!({"request_id":r["id"],"detail":{"digest":digest}});
     audit::note(t, audit::Kind::Decision, "rollback", a, about)?;
     t.put(

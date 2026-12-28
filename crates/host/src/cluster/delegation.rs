@@ -2,6 +2,7 @@
 //! The caller alone owns business writes. The child is confined to pure steps.
 //! A stop arriving before delivery leaves a tombstone at the target.
 use super::*;
+use kernel::transition;
 /// A deployment this one may delegate to. A database of its own may be away without harm to the
 /// caller: only the delegations wait.
 pub(super) struct Peer {
@@ -151,22 +152,21 @@ fn deliver(peer: &Cluster, t: &mut Tx, job: &Value) -> Outcome<Value> {
     };
     let mut r = t.get("request", rid)?;
     checked(r["delegated"] == key, "delegation_conflict")?;
-    if inbox["stopped"] == true && !terminal(&r) {
-        r["status"] = json!("cancelled");
-        peer.save(t, &mut r, "request.cancelled", None)?;
+    if inbox["stopped"] == true {
+        resolve::stop(peer, t, &mut r, transition::HOST)?;
     }
     Ok(
         json!({"request_id":rid,"status":r["status"],"result":r["result"],
         "error":r["error"],"revision":r["revision"]}),
     )
 }
-pub(super) fn stopping(t: &mut Tx, r: &mut Value) -> Outcome<()> {
+/// A stopping request asks the service that works for it to stop as well.
+pub(super) fn stopping(t: &mut Tx, r: &Value) -> Outcome<()> {
     if let Some(k) = r["delegating"].as_str() {
         let mut job = t.get("delegation", k)?;
         checked(job["parent"] == r["id"], "missing_child")?;
         job["stop"] = json!(true);
         t.put("delegation", k, &job, Some(t.now))?;
-        r["status"] = json!("cancelling");
     }
     Ok(())
 }
@@ -185,9 +185,8 @@ fn sendable(c: &Cluster, t: &mut Tx, job: &Value) -> Outcome<Option<Value>> {
     if job["stop"] != true
         && let Err(reason) = admission::recheck(c, &parent, t.now)
     {
-        parent["status"] = json!("cancelling");
-        parent["error"] = json!({"code":reason});
-        c.save(t, &mut parent, "delegation.withdrawn", None)?;
+        let verdict = transition::withdrawn(&mut parent, &reason, t.now);
+        c.save(t, &mut parent, &verdict.event, None)?;
         let stopped = t.get("delegation", key)?;
         checked(stopped["stop"] == true, "missing_stop")?;
         return Ok(Some(stopped));
@@ -208,15 +207,14 @@ fn settle(c: &Cluster, t: &mut Tx, job: &Value, done: &Value) -> Outcome<()> {
     parent["delegating"] = Value::Null;
     parent["delegations"][k] = json!({"child":done["request_id"],"revision":done["revision"],
         "effects":[],"owner":parent["id"],"receipt":hash(done)});
-    if job["stop"] == true {
-        parent["status"] = json!("cancelled");
-        return c.save(t, &mut parent, "request.cancelled", None);
-    }
-    if done["status"] != "completed" {
-        parent["status"] = json!("failed");
-        parent["error"] = json!({"code":"delegate_not_completed","service":job["service"],
-            "status":done["status"],"cause":done["error"],"message":"委托的服务没有完成本请求"});
-        return c.save(t, &mut parent, "request.failed", None);
+    let end = transition::Delegate {
+        stopped: job["stop"] == true,
+        service: &job["service"],
+        status: &done["status"],
+        cause: &done["error"],
+    };
+    if let Some(verdict) = transition::delegate_ended(&mut parent, &end, t.now) {
+        return c.save(t, &mut parent, &verdict.event, None);
     }
     parent["receipt"] = json!({"status":"completed","call_key":job["call_key"],"call_revision":1,
         "result":done["result"]});

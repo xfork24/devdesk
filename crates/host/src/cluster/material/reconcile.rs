@@ -81,9 +81,9 @@ pub(in crate::cluster) fn reconcile(c: &Cluster, actor: &Value, p: &Value) -> Ou
         let about=json!({"request_id":rid,"detail":{"digest":digest,"charged_micros":charged}});
         audit::note(t,audit::Kind::Provider,"reconcile",actor,about)?;
         if missing{
-            r["status"]=json!("failed");
-            r["error"]=json!({"code":"ocr_body_unavailable","receipt_digest":digest});
-            c.save(t,&mut r,"request.failed",None)?;
+            let end=kernel::transition::given_up(&mut r,&coded("ocr_body_unavailable"),"request.failed",t.now);
+            r["error"]["receipt_digest"]=json!(digest);
+            c.save(t,&mut r,&end.event,None)?;
         }
         Ok(receipt)
     })

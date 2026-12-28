@@ -1,6 +1,7 @@
 //! Invocation adapter for a dedicated transactional service. The control
 //! handler locks the conflict domain *and* the request for this entire call.
 //! Roll back both values on error. Never return a dispatch before commit.
+use devdesk_core::service_runtime::transition;
 use devdesk_core::service_transactions::{self as tx, Authority, Permission};
 use devdesk_domain::configuration_hash as hash;
 use serde_json::{Value, json};
@@ -75,35 +76,21 @@ fn revoke(r: &mut Value) {
 
 /// Also used by service.cancel/timeout. Cancellation does not mean the
 /// external effects were reversed. Only a successful finish can attest that.
-pub(super) fn cancel(shared: &mut Value, r: &mut Value) -> Result<(), String> {
-    if !terminal(r) && r["status"] != "cancelling" {
+/// Returns whether the request was not stopping yet.
+pub(super) fn cancel(shared: &mut Value, r: &mut Value, actor: &str) -> Result<bool, String> {
+    let begun = transition::cancel(r, actor).map_err(|e| e.code)?.is_some();
+    if begun {
         tx::cancel(shared, field(r, "id")?).map_err(|e| e.code)?;
         revoke(r);
         r["saga_blocker"] = Value::Null;
-        r["status"] = json!("cancelling");
     }
-    Ok(())
+    Ok(begun)
 }
 
-/// How a stopped request ends. Only one that left nothing behind counts as cancelled.
+/// How a stopped request would end now.
 pub(super) fn undone_as(ledger: &Value, r: &Value) -> Result<&'static str, String> {
     let left = tx::residuals(ledger, field(r, "id")?).map_err(|e| e.code)?;
-    Ok(if r["tx_abort"] == true || !left.is_empty() {
-        "failed"
-    } else {
-        "cancelled"
-    })
-}
-
-/// The end of a request names every amount that a person decided to leave with its target.
-pub(super) fn close_with_residual(r: &mut Value, left: Vec<Value>) {
-    if left.is_empty() {
-        return;
-    }
-    let cause = r["error"]["code"].take();
-    r["error"] = json!({"code":"closed_with_residual","cause":cause,
-        "message":"请求已结案，部分数量留在目标方，责任人与数量见 settlement"});
-    r["settlement"] = json!({"outcome":"residual","items":left});
+    Ok(transition::undone_as(r, &left))
 }
 
 fn active(r: &Value, now: u64, generation: &str) -> bool {
@@ -128,7 +115,8 @@ fn claim(r: &mut Value, actor: &Value, now: u64, generation: &str) -> Result<Val
     r["tx_epoch"] = json!(counter);
     r["tx_lease"] = json!({"generation":generation,"epoch":counter,"authority":super::credential(actor),"principal":actor["principal"],
         "role":actor["role"],"until":until,"digest":hash(&lease)});
-    if r["status"] != "cancelling" {
+    // An order that its package has planned waits for its operations, whoever carries them out.
+    if r["status"] != "cancelling" && r["has_transactions"] != true {
         r["status"] = json!("running");
     }
     Ok(json!({"lease":lease,"epoch":counter,"until":until}))
@@ -149,7 +137,7 @@ pub(super) fn execute(
         && r["status"] != "cancelling"
         && tx::is_stopped(shared, field(r, "id")?).map_err(|e| e.code)?;
     if inherited_stop {
-        cancel(shared, r)?;
+        cancel(shared, r, transition::HOST)?;
     }
     let permission = match role {
         "admin" => Permission::Admin,
@@ -225,9 +213,8 @@ pub(super) fn execute(
                 return Err("needs_reconciliation".into());
             }
             tx::seal_child(shared, id, status).map_err(|e| e.code)?;
-            close_with_residual(r, left);
+            transition::finish(r, status, left).map_err(|e| e.code)?;
             revoke(r);
-            r["status"] = json!(status);
             Ok(json!({"status":status}))
         }
         "command" => {
@@ -283,7 +270,7 @@ pub(super) fn execute(
                 if kind == "abort" {
                     r["tx_abort"] = json!(true);
                 }
-                cancel(shared, r)?;
+                cancel(shared, r, principal)?;
             }
             if terminal(r)
                 && matches!(kind, "observe" | "receive" | "reconcile")

@@ -339,12 +339,3 @@ pub(super) fn finish(r: &Value) -> Outcome<()> {
         "child_unsettled",
     )
 }
-
-pub(super) fn cancel(r: &mut Value) {
-    if r["child"].is_object() && !terminal(&r["child"]) {
-        cancel(&mut r["child"]);
-        r["child"]["status"] = json!("cancelled");
-        r["child"]["interaction"] = Value::Null;
-        r["relay"] = Value::Null;
-    }
-}

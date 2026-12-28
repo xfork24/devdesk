@@ -12,39 +12,51 @@ pub const SEMANTICS: &str = "devdesk.service/1";
 pub enum Action {
     Continue,
     Wait,
+    /// The same step runs again at `wake_at`.
     Defer,
-    Reconcile,
+    /// The request stands still until somebody acts.
+    #[serde(alias = "reconcile")]
     Stop,
+    /// The host stops what the request owns outside. The request ends when that is settled.
     Compensate,
     Close,
 }
+/// The states that only the core writes, see `transition`.
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    Blocked,
+    Cancelling,
+    Cancelled,
+    Failed,
+}
+/// Stored in checkpoints. Older ones carry two more fields, which nobody read.
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Verdict {
     pub action: Action,
     pub event: String,
     pub reason: String,
-    pub required: Vec<String>,
     pub wake_at: Option<u64>,
-    pub retry_delta: u64,
+    /// The state the request is in from now on, where the verdict changes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<Status>,
 }
-fn verdict(action: Action, event: &str, reason: &str) -> Verdict {
+pub(super) fn verdict(action: Action, event: &str, reason: &str) -> Verdict {
     Verdict {
         action,
         event: event.into(),
         reason: reason.into(),
-        required: vec![],
         wake_at: None,
-        retry_delta: 0,
+        status: None,
     }
 }
 impl Verdict {
-    fn requiring(mut self, fact: &str) -> Self {
-        self.required.push(fact.into());
+    pub(super) fn after(mut self, wake_at: u64) -> Self {
+        self.wake_at = Some(wake_at);
         self
     }
-    fn after(mut self, wake_at: u64, retry_delta: u64) -> Self {
-        self.wake_at = Some(wake_at);
-        self.retry_delta = retry_delta;
+    pub(super) fn to(mut self, status: Status) -> Self {
+        self.status = Some(status);
         self
     }
 }
@@ -57,7 +69,7 @@ fn onward(r: &Value) -> Verdict {
         return verdict(Close, "request.completed", "");
     }
     if r["wake_at"].is_u64() || status.starts_with("waiting_") {
-        let mut waiting = verdict(Wait, "request.waiting", "").requiring("wake_fact");
+        let mut waiting = verdict(Wait, "request.waiting", "");
         waiting.wake_at = r["wake_at"].as_u64();
         return waiting;
     }
@@ -70,29 +82,20 @@ pub fn decide(r: &Value, error: &Error, now: u64) -> Verdict {
     use Action::*;
     let class = failure::class(error);
     let count = |key: &str| r[key].as_u64().unwrap_or(0);
-    let deferred = |event: &str, fact: &str, delta: u64| {
+    let deferred = |event: &str| {
         let pause = failure::pause(class, count("deferrals"));
-        verdict(Defer, event, &error.code)
-            .requiring(fact)
-            .after(now.saturating_add(pause), delta)
+        verdict(Defer, event, &error.code).after(now.saturating_add(pause))
     };
-    let blocked =
-        |action, fact: &str| verdict(action, "request.blocked", &error.code).requiring(fact);
+    let failed = |event: &str| verdict(Close, event, &error.code).to(Status::Failed);
     match class {
-        Class::Store => deferred("storage.retry", "authoritative_revision", 0),
-        Class::Busy => deferred("effect.deferred", "capacity", 1),
-        Class::Unavailable => deferred("effect.deferred", "dependency", 1),
-        Class::Interrupted => deferred("effect.deferred", "executor", 1),
-        Class::Unsettled => blocked(Reconcile, "authoritative_receipt"),
-        Class::Unauthorized => blocked(Stop, "compatible_authorized_executor"),
-        Class::Delivery => {
-            verdict(Stop, "delivery.rejected", &error.code).requiring("qualified_delivery")
-        }
+        Class::Store => deferred("storage.retry"),
+        Class::Busy | Class::Unavailable | Class::Interrupted => deferred("effect.deferred"),
+        Class::Delivery => failed("delivery.rejected"),
         Class::Refused | Class::Invalid | Class::Fault if failure::outstanding(r) => {
             match failure::step_pause(class, count("step_errors")) {
-                Some(pause) => verdict(Defer, "effect.deferred", &error.code)
-                    .requiring("resolution")
-                    .after(now.saturating_add(pause), 0),
+                Some(pause) => {
+                    verdict(Defer, "effect.deferred", &error.code).after(now.saturating_add(pause))
+                }
                 None => compensated(error),
             }
         }
@@ -103,17 +106,20 @@ pub fn decide(r: &Value, error: &Error, now: u64) -> Verdict {
         {
             compensated(error)
         }
-        Class::Refused | Class::Invalid => verdict(Stop, "request.failed", &error.code),
-        Class::Fault => blocked(Stop, "review"),
+        Class::Refused | Class::Invalid => failed("request.failed"),
+        Class::Unsettled | Class::Unauthorized | Class::Fault => {
+            verdict(Stop, "request.blocked", &error.code).to(Status::Blocked)
+        }
     }
 }
 
 fn compensated(error: &Error) -> Verdict {
-    verdict(Action::Compensate, "request.cancelling", &error.code).requiring("settlement")
+    verdict(Action::Compensate, "request.cancelling", &error.code).to(Status::Cancelling)
 }
 
-/// Records the verdict and why the step did not go through. A deferred step keeps its reason
-/// where the caller reads it until the step goes through; any other verdict puts it in `error`.
+/// Carries the verdict into the request, with why the step did not go through. A deferred step
+/// keeps its state, and its reason where the caller reads it until the step goes through; any
+/// other verdict puts the reason in `error`.
 pub fn record_failure(r: &mut Value, error: &Error, now: u64, trial: bool) -> Verdict {
     let v = decide(r, error, now);
     let detail = failure::describe(error, &r["step"], trial);
@@ -130,8 +136,13 @@ pub fn record_failure(r: &mut Value, error: &Error, now: u64, trial: bool) -> Ve
     } else {
         r["error"] = detail;
     }
-    r["decision"] = json!({"verdict":v,"at":now,"revision":r["revision"],"step":r["step"],"intent_digest":hash(&r["intent"])});
+    remember(r, &v, now);
+    transition::apply(r, &v);
     v
+}
+
+pub(super) fn remember(r: &mut Value, v: &Verdict, now: u64) {
+    r["decision"] = json!({"verdict":v,"at":now,"revision":r["revision"],"step":r["step"],"intent_digest":hash(&r["intent"])});
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -563,28 +574,45 @@ mod checks {
     #[test]
     fn every_class_has_one_verdict() {
         use Action::*;
-        for (code, action, event, delta) in [
-            ("commit_unknown", Defer, "storage.retry", 0),
-            ("writer_unavailable", Defer, "storage.retry", 0),
-            ("transaction_rolled_back", Defer, "storage.retry", 0),
-            ("ocr_busy", Defer, "effect.deferred", 1),
-            ("docker_daemon_unavailable", Defer, "effect.deferred", 1),
-            ("domain_worker_timeout", Defer, "effect.deferred", 1),
-            ("domain_worker_failed", Defer, "effect.deferred", 1),
-            ("receipt_unknown", Reconcile, "request.blocked", 0),
-            ("missing_package", Stop, "request.blocked", 0),
-            ("a_code_nobody_listed", Stop, "request.blocked", 0),
-            ("delivery_rejected", Stop, "delivery.rejected", 0),
-            ("domain_service_rejected", Stop, "request.failed", 0),
+        let blocked = Some(Status::Blocked);
+        let failed = Some(Status::Failed);
+        for (code, action, event, status) in [
+            ("commit_unknown", Defer, "storage.retry", None),
+            ("writer_unavailable", Defer, "storage.retry", None),
+            ("transaction_rolled_back", Defer, "storage.retry", None),
+            ("ocr_busy", Defer, "effect.deferred", None),
+            ("docker_daemon_unavailable", Defer, "effect.deferred", None),
+            ("domain_worker_timeout", Defer, "effect.deferred", None),
+            ("domain_worker_failed", Defer, "effect.deferred", None),
+            ("receipt_unknown", Stop, "request.blocked", blocked),
+            ("missing_package", Stop, "request.blocked", blocked),
+            ("a_code_nobody_listed", Stop, "request.blocked", blocked),
+            ("delivery_rejected", Close, "delivery.rejected", failed),
+            ("domain_service_rejected", Close, "request.failed", failed),
         ] {
-            let v = decide(&row(), &failure::coded(code), 1);
+            let mut r = row();
+            let v = record_failure(&mut r, &failure::coded(code), 1, false);
             assert_eq!(
-                (v.action, v.event.as_str(), v.retry_delta),
-                (action, event, delta),
+                (v.action, v.event.as_str(), v.status),
+                (action, event, status),
                 "{code}"
             );
             assert_eq!(v.wake_at.is_some(), action == Defer, "{code}");
+            let now = status.map_or(json!("running"), |status| json!(status));
+            assert_eq!(r["status"], now, "{code}");
+            assert_eq!(r["decision"]["verdict"], json!(v), "{code}");
         }
+    }
+    #[test]
+    fn a_verdict_of_an_older_checkpoint_is_still_read() {
+        let old = json!({"action":"wait","event":"request.waiting","reason":"",
+            "required":["wake_fact"],"wake_at":7,"retry_delta":0});
+        let read: Verdict = serde_json::from_value(old).unwrap();
+        assert_eq!(read, onward(&json!({"status":"queued","wake_at":7})));
+        let old = json!({"action":"reconcile","event":"request.blocked","reason":"receipt_unknown",
+            "required":["authoritative_receipt"],"wake_at":null,"retry_delta":0});
+        let read: Verdict = serde_json::from_value(old).unwrap();
+        assert_eq!((read.action, read.status), (Action::Stop, None));
     }
     #[test]
     fn waiting_for_capacity_or_a_dependency_never_runs_out() {
@@ -618,7 +646,7 @@ mod checks {
             (json!({"has_transactions":true}), Compensate),
             (json!({"calls":[{}],"step_errors":4}), Defer),
             (json!({"calls":[{}],"step_errors":5}), Compensate),
-            (json!({"calls":[]}), Stop),
+            (json!({"calls":[]}), Close),
         ] {
             assert_eq!(decide(&r, &refused, 1).action, action, "{r}");
         }

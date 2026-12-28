@@ -398,15 +398,14 @@ fn apply_transaction(c: &Cluster, h: &HeaderMap, key: &str, body: &Value) -> Out
                 if let Err(error)=t.occupy(&entry,&hash(&(key,op))) {
                     checked(error=="business_key_reserved",&error)?;
                     let mut frozen=previous;
-                    frozen["posting_conflict"]=json!(entry);
+                    let verdict=kernel::transition::disputed(&mut frozen,&entry);
                     // The amounts of the disputed receipt are not taken over.
                     let mut ledger=t.get("meta","transactions")?;
                     saga::dispute(&mut ledger,key,t.now,op,&hash(body))?;
                     t.put("meta","transactions",&ledger,None)?;
                     t.put("posting_dispute",&hash(&(key,op)),&json!({"at":t.now,
                        "actor":actor["principal"],"command":body,"subject":entry}),None)?;
-                    if !terminal(&frozen){frozen["status"]=json!("blocked");}
-                    c.save(t,&mut frozen,"transaction.disputed",None)?;
+                    c.save(t,&mut frozen,&verdict.event,None)?;
                     return Ok(json!({"stage":"conflict","pending":true}));
                 }
             }
@@ -426,9 +425,6 @@ fn apply_transaction(c: &Cluster, h: &HeaderMap, key: &str, body: &Value) -> Out
                 });
                 let mounted=request["has_transactions"]==true;
                 if mounted {
-                    if body["op"]=="claim" && request["status"]=="running" {
-                        request["status"]=json!("blocked");
-                    }
                     binding::next(&mut request,&shared,t.now)?;
                 }
                 audit::transaction(t,actor,key,body,&result)?;

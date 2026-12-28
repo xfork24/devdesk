@@ -122,8 +122,7 @@ pub(super) fn settle(t: &mut Tx, r: &mut Value, state: &mut Value) -> Outcome<()
         "unsettled_children",
     )?;
     tx::seal_child(state, &request, status).map_err(|e| e.code)?;
-    transactions::close_with_residual(r, left);
-    r["status"] = json!(status);
+    kernel::transition::finish(r, status, left).map_err(|e| e.code)?;
     r["pending_transactions"] = Value::Null;
     r["result"] = Value::Null;
     Ok(())

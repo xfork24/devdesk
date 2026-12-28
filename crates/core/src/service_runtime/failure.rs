@@ -174,7 +174,7 @@ pub(super) fn statement(class: Class) -> &'static str {
 fn public(error: &Error) -> String {
     let told = matches!(
         error.code.as_str(),
-        "dependency_unavailable" | "extension_unavailable"
+        "dependency_unavailable" | "extension_unavailable" | "lease_losses_exhausted"
     );
     match class(error) {
         Class::Refused => error.message.clone(),

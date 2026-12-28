@@ -2,24 +2,45 @@
 //! is allowed; the decision and its reason stay with the request.
 use super::*;
 use kernel::handling::{self, Move};
+use kernel::transition;
 
-/// Ends a request that may still have work outside: its transactions are settled first.
+/// What a person or the caller asks for. An open charge has to be cleared up first.
 pub(super) fn cancel(c: &Cluster, t: &mut Tx, r: &mut Value, actor: &str) -> Outcome<()> {
     checked(!material::uncertain(t, r)?, "ocr_needs_reconciliation")?;
-    if terminal(r) || r["status"] == "cancelling" {
-        return Ok(());
-    }
+    stop(c, t, r, actor)
+}
+
+/// Stops a request and everything below it.
+pub(super) fn stop(c: &Cluster, t: &mut Tx, r: &mut Value, actor: &str) -> Outcome<()> {
     if c.cfg["transaction_only"] == true || r["has_transactions"] == true {
         let mut shared = t.get("meta", "transactions")?;
-        transactions::cancel(&mut shared, r)?;
-        t.put("meta", "transactions", &shared, None)?;
-        return c.save(t, r, "request.cancelling", None);
+        if transactions::cancel(&mut shared, r, actor)? {
+            t.put("meta", "transactions", &shared, None)?;
+            // Only the ledger knows when everything is settled.
+            c.save(t, r, "request.cancelling", None)?;
+        }
+        return Ok(());
     }
-    kernel::begin_cancel(r, actor).map_err(|e| e.code)?;
-    r["status"] = json!("cancelled");
-    nested::cancel(r);
-    r["interaction"] = Value::Null;
-    c.save(t, r, "request.cancelled", None)
+    match transition::cancel(r, actor).map_err(|e| e.code)? {
+        Some(_) => wind_down(c, t, r),
+        None => Ok(()),
+    }
+}
+
+/// Stops what a stopping request still does outside. It ends at once when nothing is open.
+pub(super) fn wind_down(c: &Cluster, t: &mut Tx, r: &mut Value) -> Outcome<()> {
+    let open = transition::Open {
+        delegate: r["delegating"].is_string(),
+        ledger: binding::unsettled(t, r, "failed")?,
+    };
+    if open.ledger {
+        binding::stop(t, r)?;
+    }
+    c.save(t, r, "request.cancelling", None)?;
+    match transition::settled(r, &open) {
+        Some(end) => c.save(t, r, &end.event, None),
+        None => Ok(()),
+    }
 }
 
 /// The answer of `allow_attempt`. The ended request stays as it is: the decision is kept with

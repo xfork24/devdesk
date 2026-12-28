@@ -143,23 +143,6 @@ pub fn reduce(
     Ok(result)
 }
 
-/// Cancel only the target tree. Old waiters lose their current question and
-/// timer immediately. Undecided writes and active rounds deliberately survive.
-pub fn begin_cancel(r: &mut Value, actor: &str) -> Result<Option<Value>> {
-    require(!actor.is_empty(), "缺少取消人")?;
-    if matches!(
-        r["status"].as_str(),
-        Some("completed" | "failed" | "cancelled" | "cancelling")
-    ) {
-        return Ok(None);
-    }
-    let pending = clear_wait(r);
-    r["status"] = json!("cancelling");
-    r["pending"] = json!("stopping");
-    r["cancelled_by"] = json!(actor);
-    Ok(Some(pending))
-}
-
 pub fn clear_wait(r: &mut Value) -> Value {
     let pending = r["interaction"].take();
     for key in ["route", "watch", "wake_at", "person_wait"] {
@@ -261,12 +244,12 @@ mod tests {
         assert_eq!(until, Next::Wake(2001));
         let frozen = serde_json::to_vec(&a).unwrap();
         let mut b = request("b");
-        begin_cancel(&mut b, "operator").unwrap();
+        transition::begin_cancel(&mut b, "operator").unwrap();
         assert_eq!(frozen, serde_json::to_vec(&a).unwrap());
         let mut resumed: Value = serde_json::from_slice(&frozen).unwrap();
         let fresh = ExecutionScope::bind(&resumed).unwrap();
         assert_eq!(resumed["round"]["session"], "s");
-        begin_cancel(&mut resumed, "operator").unwrap();
+        transition::begin_cancel(&mut resumed, "operator").unwrap();
         assert!(resumed["wake_at"].is_null());
         assert!(
             reduce(

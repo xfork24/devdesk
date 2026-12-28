@@ -97,6 +97,15 @@ pub const TIMELINE: &[&str] = &[
     "saga.abort",
 ];
 
+/// The name under which the development ledger records what the core calls `kind`.
+pub fn recorded(kind: &str) -> &str {
+    if PUBLIC.contains(&kind) {
+        kind
+    } else {
+        "message"
+    }
+}
+
 /// The public name of a timeline event. Sequence numbers stay continuous because an
 /// internal type is renamed, never dropped.
 pub fn exposed<'a>(status: Option<&str>, kind: Option<&'a str>) -> &'a str {

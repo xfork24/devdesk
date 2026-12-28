@@ -19,8 +19,7 @@ pub(super) fn stage(r: &mut Value, plan: &Value, cmd: &str) -> Result<Value> {
     )?;
     let digest = hash(&(&r["id"], &r["digest"], cmd, plan));
     r["local_group"] = json!({"digest":digest,"command":cmd,"spec":spec});
-    r["status"] = json!("blocked");
-    r["pending"] = json!("atomic_approval_required");
+    transition::awaits_authority(r, "atomic_approval_required");
     Ok(json!({"digest":digest,"pending":true}))
 }
 

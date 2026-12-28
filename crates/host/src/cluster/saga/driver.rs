@@ -32,9 +32,8 @@ pub(super) fn commit(
     c.save(t, r, event, due)
 }
 pub(super) fn stop(r: &mut Value, ledger: &mut Value, reason: &str) -> Outcome<()> {
-    transactions::cancel(ledger, r)?;
-    r["tx_abort"] = json!(true);
-    r["error"] = json!({"code":reason});
+    transactions::cancel(ledger, r, kernel::transition::HOST)?;
+    kernel::transition::abandoned(r, reason);
     Ok(())
 }
 pub(super) fn check(

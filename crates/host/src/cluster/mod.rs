@@ -227,28 +227,25 @@ impl Cluster {
                 .is_some_and(|k| self.bundle(k).is_some())
     }
     fn save(&self, t: &mut Tx, r: &mut Value, kind: &str, due: Option<u64>) -> Outcome<()> {
-        if matches!(
-            r["status"].as_str(),
-            Some("cancelling" | "failed" | "cancelled")
-        ) {
-            delegation::stopping(t, r)?;
-        }
-        let was_terminal = terminal(r);
-        binding::terminal_gate(t, r)?;
-        let kind = if rollback::defer(r) || (was_terminal && !terminal(r)) {
-            "request.cancelling"
-        } else {
-            kind
+        let open = kernel::transition::Open {
+            delegate: r["delegating"].is_string(),
+            ledger: terminal(r) && binding::unsettled(t, r, text(r, "status")?)?,
         };
+        let held = kernel::transition::hold(r, &open);
+        if held.is_some() && open.ledger {
+            binding::stop(t, r)?;
+        }
+        let kind = held.as_ref().map_or(kind, |verdict| verdict.event.as_str());
         if matches!(
             r["status"].as_str(),
             Some("cancelling" | "cancelled" | "failed")
         ) {
+            delegation::stopping(t, r)?;
             if r["has_transactions"] == true {
                 t.hold_ledger()?;
             }
             kernel::clear_wait(r);
-            nested::cancel(r);
+            kernel::transition::stop_private(r);
             if r["round"].is_object() {
                 // Release the execution slot but retain the charge and evidence.
                 agent_provider::account(t, r, "stopped_unconfirmed")?;

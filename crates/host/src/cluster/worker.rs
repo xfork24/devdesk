@@ -1,5 +1,6 @@
 //! A worker never opens a project's SQLite store or runs dataset recovery.
 use super::*;
+use kernel::transition;
 use lease::{Lease, unanswered};
 use std::{sync::mpsc, thread, time::Instant};
 
@@ -84,17 +85,12 @@ fn again(c: &Cluster, t: &mut Tx, r: &mut Value) -> Outcome<bool> {
     if r["status"] != "running" {
         return Ok(true);
     }
-    let one_more = |n: &Value| n.as_u64().unwrap_or(0).saturating_add(1);
-    let attempts = one_more(&r["lease_losses"]);
-    r["lease_losses"] = json!(attempts);
-    r["lease_losses_total"] = json!(one_more(&r["lease_losses_total"]));
     let limit = coordination::allowance(&t.policy.rules, r)["retry_limit"].as_u64();
-    if attempts <= limit.ok_or("invalid_scheduler_policy")? {
+    let limit = limit.ok_or("invalid_scheduler_policy")?;
+    let Some(verdict) = transition::lease_lost(r, limit, t.now) else {
         return Ok(true);
-    }
-    r["status"] = json!("blocked");
-    r["error"] = json!({"code":"lease_losses_exhausted"});
-    c.save(t, r, "request.blocked", None)?;
+    };
+    c.save(t, r, &verdict.event, None)?;
     Ok(false)
 }
 
@@ -121,25 +117,18 @@ fn begin(c: &Cluster, t: &mut Tx, r: &mut Value) -> Outcome<()> {
     r["status"] = json!("running");
     c.save(t, r, "request.started", Some(t.now + c.ttl))
 }
-/// Another Runtime may hold the package. The request steps back with its reason, so that the
-/// requests behind it go on.
+/// Another Runtime may hold the package.
 fn without_package(c: &Cluster, t: &mut Tx, r: &mut Value) -> Outcome<()> {
-    let prior = r["deferrals"].as_u64().unwrap_or(0);
-    let mut reason = kernel::failure::describe(&coded("missing_package"), &r["step"], false);
-    reason["retryable"] = json!(true);
-    r["last_step_error"] = reason;
-    r["deferrals"] = json!(prior.saturating_add(1));
+    let verdict = transition::elsewhere(r, t.now);
     r["status"] = json!("queued");
-    let due = t.now + (1_000 << prior.min(6)).min(60_000);
-    c.save(t, r, "effect.deferred", Some(due))
+    c.save(t, r, &verdict.event, verdict.wake_at)
 }
+/// The business operations of the request no longer say what its step was built on.
 fn park_disputed(c: &Cluster, t: &mut Tx, r: &mut Value) -> Outcome<bool> {
     match binding::forward(t, r) {
         Ok(()) => Ok(false),
         Err(code) if code == "needs_reconciliation" => {
-            r["status"] = json!("blocked");
-            r["error"] = json!({"code":code});
-            c.save(t, r, "request.blocked", None)?;
+            refuse(c, t, r, &coded(&code))?;
             Ok(true)
         }
         Err(code) => Err(code),
@@ -183,16 +172,13 @@ fn refuse(c: &Cluster, t: &mut Tx, r: &mut Value, error: &devdesk_domain::Error)
     if verdict.event == "storage.retry" {
         return Err(error.code.clone());
     }
-    let (status, event) = match verdict.action {
-        Action::Defer => ("queued", "effect.deferred"),
-        _ if verdict.event == "request.blocked" => ("blocked", "request.blocked"),
-        _ => {
-            nested::cancel(r);
-            ("failed", "request.failed")
-        }
-    };
-    r["status"] = json!(status);
-    c.save(t, r, event, verdict.wake_at)
+    match verdict.action {
+        // The lease goes back while the step waits.
+        Action::Defer => r["status"] = json!("queued"),
+        Action::Compensate => return resolve::wind_down(c, t, r),
+        _ => (),
+    }
+    c.save(t, r, &verdict.event, verdict.wake_at)
 }
 
 /// What a step asks for, and the receipt and object that already exist for it.

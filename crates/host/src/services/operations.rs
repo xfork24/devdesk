@@ -3,7 +3,9 @@
 //! A missing project receipt is never replaced with a guessed success.
 use super::*;
 pub(super) mod atomic;
-use devdesk_core::{service_binding, service_transactions as business};
+use devdesk_core::{
+    service_binding, service_runtime::transition, service_transactions as business,
+};
 
 const STATE: &str = "local_transactions.v1";
 const JOURNAL: &str = "service_operation.v1";
@@ -52,8 +54,7 @@ pub(super) fn stage(tx: &Tx<'_>, r: &mut Value, effect: &Value, cmd: &str) -> Re
     // Local development has no production dispatch credentials. Keep the
     // planned operation open. In particular never synthesize an acknowledgement.
     r["transaction_scope"] = json!(ns);
-    r["status"] = json!("blocked");
-    r["pending"] = json!("transaction_authorization_required");
+    transition::awaits_authority(r, "transaction_authorization_required");
     Ok(receipt)
 }
 fn ledger(tx: &Tx<'_>, r: &Value) -> Result<Option<(String, Value)>> {

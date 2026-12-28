@@ -124,7 +124,7 @@ pub(super) fn transaction_effect(
     }
     r["pending_transactions"] = json!(pending);
     r["has_transactions"] = json!(true);
-    r["status"] = json!("blocked");
+    kernel::transition::awaits_authority(r, "transaction_authorization_required");
     r["receipt"] = Value::Null;
     next(r, &ledger, t.now)?;
     t.put("meta", "transactions", &ledger, None)?;
@@ -352,6 +352,7 @@ pub(super) fn next(r: &mut Value, ledger: &Value, now: u64) -> Outcome<()> {
     r["receipt"] = json!({"kind":"transaction","items":receipts});
     r["pending_transactions"] = Value::Null;
     r["tx_lease"] = Value::Null;
+    r["pending"] = Value::Null;
     r["status"] = json!("queued");
     Ok(())
 }
@@ -368,25 +369,21 @@ pub(super) fn forward(t: &mut Tx, r: &Value) -> Outcome<()> {
     Ok(())
 }
 
-pub(super) fn terminal_gate(t: &mut Tx, r: &mut Value) -> Outcome<()> {
-    if r["has_transactions"] != true || !terminal(r) {
-        return Ok(());
+/// Whether the ledger still holds something open that forbids this end.
+pub(super) fn unsettled(t: &mut Tx, r: &Value, status: &str) -> Outcome<bool> {
+    if r["has_transactions"] != true {
+        return Ok(false);
     }
-    let mut ledger = t.get("meta", "transactions")?;
+    let ledger = t.get("meta", "transactions")?;
     let id = text(r, "id")?;
     // A late conflict annotates the live audit trail. Never reopen a sealed invocation.
-    if terminal(&t.get("request", id)?)
-        || tx::can_finish(&ledger, id, text(r, "status")?).map_err(|e| e.code)?
-    {
-        return Ok(());
-    }
-    tx::cancel(&mut ledger, id).map_err(|e| e.code)?;
-    if r["status"] == "failed" {
-        r["tx_abort"] = json!(true);
-    }
-    t.put("meta", "transactions", &ledger, None)?;
-    r["status"] = json!("cancelling");
-    r["tx_lease"] = Value::Null;
-    r["result"] = Value::Null;
-    Ok(())
+    Ok(!terminal(&t.get("request", id)?)
+        && !tx::can_finish(&ledger, id, status).map_err(|e| e.code)?)
+}
+
+/// Nothing new is sent for the request. What is out is settled operation by operation.
+pub(super) fn stop(t: &mut Tx, r: &Value) -> Outcome<()> {
+    let mut ledger = t.get("meta", "transactions")?;
+    tx::cancel(&mut ledger, text(r, "id")?).map_err(|e| e.code)?;
+    t.put("meta", "transactions", &ledger, None)
 }

@@ -2,6 +2,7 @@
 use super::*;
 use devdesk_core::service_runtime as kernel;
 use devdesk_domain::ServiceOperation as Op;
+use kernel::transition;
 mod failure;
 mod local;
 use devdesk_adapters::domain_packages::worker::service_concurrency;
@@ -240,11 +241,14 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
             return db.write(|tx| {
                 let mut r = tx.load(id)?;
                 port.scope.check(&r)?;
-                if terminal(&r) || r["status"] == "cancelling" || !deadline::expired(tx, &r)? {
+                if !deadline::expired(tx, &r)? {
                     return Ok(());
                 }
-                r["error"] = json!({"code":"deadline_exceeded","message":"请求期限已到"});
-                calls::cancel(tx, &mut r, "host", &json!("deadline_exceeded"))
+                let Some(question) = transition::expire(&mut r) else {
+                    return Ok(());
+                };
+                let reason = r["error"]["code"].clone();
+                calls::wind_down(tx, &mut r, transition::HOST, &question, &reason)
             });
         }
         if r["status"] == "waiting_interaction" {
@@ -312,23 +316,11 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
                 if r["local_group"].is_object() {
                     r["local_group"]["settled"] = json!(true);
                 }
-                let failed = r["error"].is_object();
-                r["status"] = if failed {
-                    json!("failed")
-                } else {
-                    json!("cancelled")
-                };
-                r["pending"] = Value::Null;
+                // The cleanup has seen everything end.
+                let end = transition::settled(&mut r, &transition::Open::default());
+                let end = end.ok_or_else(invalid)?;
                 r["intent"] = Value::Null;
-                tx.save(
-                    &mut r,
-                    if failed {
-                        "request.failed"
-                    } else {
-                        "request.cancelled"
-                    },
-                    json!({}),
-                )
+                tx.save(&mut r, &end.event, json!({}))
             });
         }
         if r["status"] == "queued" {

@@ -141,9 +141,9 @@ pub(super) fn handle(c: &Cluster, a: &Value, method: &str, p: &Value) -> Outcome
             checked(p["decision"] == "close_without_retry", "invalid_decision")?;
             revoke(&mut r["round"], t.now);
             r["round"]["resolution"] = json!({"principal":principal,"evidence":proof});
-            r["status"] = json!("failed");
-            r["error"] = json!({"code":"agent_turn_unresolved"});
-            c.save(t, &mut r, "agent.closed", None)?;
+            let error = coded("agent_turn_unresolved");
+            let end = kernel::transition::given_up(&mut r, &error, "agent.closed", t.now);
+            c.save(t, &mut r, &end.event, None)?;
             return Ok(json!({"closed":true}));
         }
         checked(a["role"] == "agent", "denied")?;
@@ -285,9 +285,8 @@ pub(super) fn handle(c: &Cluster, a: &Value, method: &str, p: &Value) -> Outcome
                 c.save(t, &mut r, "delivery.accepted", Some(t.now))?;
             }
             Err(error) => {
-                r["status"] = json!("failed");
-                kernel::decision::record_failure(&mut r, &error, t.now, false);
-                c.save(t, &mut r, "delivery.rejected", None)?;
+                let end = kernel::decision::record_failure(&mut r, &error, t.now, false);
+                c.save(t, &mut r, &end.event, None)?;
             }
         }
         t.put(

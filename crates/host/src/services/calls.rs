@@ -2,6 +2,7 @@
 //! Only the logical dependency is supplied by a reducer.
 use super::*;
 use crate::domains::delegation;
+use devdesk_core::service_runtime::transition;
 
 /// Marks an error of the call that hands a delegation to its recipient's service.
 const HANDOVER: &str = "service.handover";
@@ -385,9 +386,19 @@ pub(super) fn settled(tx: &Tx<'_>, r: &Value, complete: bool) -> Result<bool> {
     Ok(true)
 }
 pub(super) fn cancel(tx: &Tx<'_>, r: &mut Value, subject: &str, reason: &Value) -> Result<()> {
-    let Some(pending) = devdesk_core::service_runtime::begin_cancel(r, subject)? else {
-        return Ok(());
-    };
+    match transition::begin_cancel(r, subject)? {
+        Some(question) => wind_down(tx, r, subject, &question, reason),
+        None => Ok(()),
+    }
+}
+/// Stops everything below a request that is stopping. `question` is what it was waiting for.
+pub(super) fn wind_down(
+    tx: &Tx<'_>,
+    r: &mut Value,
+    subject: &str,
+    question: &Value,
+    reason: &Value,
+) -> Result<()> {
     operations::cancel(tx, r)?;
     if r["local_group"].is_object() {
         r["local_group"]["settled"] = json!(false);
@@ -398,7 +409,7 @@ pub(super) fn cancel(tx: &Tx<'_>, r: &mut Value, subject: &str, reason: &Value) 
     tx.save(
         r,
         "request.cancelling",
-        json!({"interaction_id":pending["interaction_id"],"reason":reason}),
+        json!({"interaction_id":question["interaction_id"],"reason":reason}),
     )
 }
 pub(super) fn stop(w: &Workspace, r: &Value) -> Result<bool> {

@@ -79,6 +79,7 @@ pub(super) const TABLE: &[(Class, &[&str])] = &[
     (
         Unsettled,
         &[
+            "agent_turn_unresolved",
             "conflicting_evidence",
             "discrepancy",
             "external_fact_stale",
@@ -110,6 +111,7 @@ pub(super) const TABLE: &[(Class, &[&str])] = &[
     (
         Refused,
         &[
+            "delegate_not_completed",
             "domain_handler_rejected",
             "domain_service_protocol",
             "domain_service_rejected",

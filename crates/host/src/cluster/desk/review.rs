@@ -139,7 +139,7 @@ impl Offers<'_> {
         }
         if r["has_transactions"] == true || self.c.cfg["transaction_only"] == true {
             let (mut ledger, mut copy) = (self.ledger.clone(), r.clone());
-            if verdict(transactions::cancel(&mut ledger, &mut copy))?.is_err() {
+            if verdict(transactions::cancel(&mut ledger, &mut copy, self.principal))?.is_err() {
                 return Ok(vec![]);
             }
         }
