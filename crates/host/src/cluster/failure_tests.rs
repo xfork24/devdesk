@@ -48,9 +48,11 @@ const STEP_PATH: &[&str] = &[
 const NOT_A_STEP: &[&str] = &[
     "api.rs",
     "bridge.rs",
+    "caller.rs",
     "decision.rs",
     "desk.rs",
     "desk",
+    "places.rs",
     "transport.rs",
     "executor.rs",
     "executor",

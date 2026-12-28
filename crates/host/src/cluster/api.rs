@@ -1,4 +1,5 @@
 use super::*;
+use caller::Caller;
 use members::{Members, Slot};
 #[path = "transport.rs"]
 pub(super) mod transport;
@@ -43,7 +44,7 @@ impl FromRequestParts<Arc<Slot>> for Open {
         usable(slot).map(Self).map_err(|code| respond(Err(code)))
     }
 }
-fn usable(slot: &Slot) -> Outcome<Arc<Cluster>> {
+pub(super) fn usable(slot: &Slot) -> Outcome<Arc<Cluster>> {
     match slot.reason() {
         Some(why) if why.refused => Err("service_misconfigured".into()),
         _ => slot.cluster().ok_or_else(|| "service_unavailable".into()),
@@ -175,7 +176,7 @@ async fn health(State(slot): State<Arc<Slot>>) -> Response {
 }
 /// Every answer that did not succeed. A caller has to know whether the same call may be repeated
 /// and whether it may already have worked.
-fn respond(result: Outcome<Value>) -> Response {
+pub(super) fn respond(result: Outcome<Value>) -> Response {
     let code = match result {
         Ok(value) => return (StatusCode::OK, Json(value)).into_response(),
         Err(code) => code,
@@ -231,16 +232,13 @@ fn auth(c: &Cluster, h: &HeaderMap) -> Outcome<Value> {
 }
 async fn handle(
     State(slot): State<Arc<Slot>>,
+    who: Caller,
     axum::extract::OriginalUri(uri): axum::extract::OriginalUri,
     h: HeaderMap,
     Json(req): Json<Value>,
 ) -> Response {
     let still = req["method"].as_str().is_some_and(|m| STILL.contains(&m));
-    let c = match slot
-        .opened()
-        .filter(|_| still)
-        .map_or_else(|| usable(&slot), Ok)
-    {
+    let c = match who.asks(still) {
         Ok(c) => c,
         Err(code) => return respond(Err(code)),
     };
@@ -293,7 +291,11 @@ async fn handle(
         .unwrap_or_else(|_| Err("request_failed".into())),
     )
 }
-async fn manage(Open(c): Open, h: HeaderMap, Json(cmd): Json<Value>) -> Response {
+async fn manage(who: Caller, h: HeaderMap, Json(cmd): Json<Value>) -> Response {
+    let c = match who.service() {
+        Ok(c) => c,
+        Err(code) => return respond(Err(code)),
+    };
     let done = tokio::task::spawn_blocking(move || {
         refusals::call(&c, &h, "release", None, || {
             release::command(&c, &auth(&c, &h)?, &cmd)
@@ -318,11 +320,15 @@ async fn transaction_schema(Open(c): Open, h: HeaderMap) -> Response {
     )
 }
 async fn transaction(
-    Open(c): Open,
+    who: Caller,
     axum::extract::Path(key): axum::extract::Path<String>,
     h: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
+    let c = match who.service() {
+        Ok(c) => c,
+        Err(code) => return respond(Err(code)),
+    };
     let result = tokio::task::spawn_blocking(move || {
         refusals::call(&c, &h, "transaction", Some(&key), || {
             apply_transaction(&c, &h, &key, &body)

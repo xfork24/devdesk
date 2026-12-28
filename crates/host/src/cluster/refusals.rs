@@ -40,6 +40,7 @@ fn name(method: &str) -> &'static str {
     static NAMES: OnceLock<BTreeSet<&'static str>> = OnceLock::new();
     let names = NAMES.get_or_init(|| {
         let places = [
+            "rpc",
             "release",
             "transaction",
             "transactions.schema",
@@ -106,6 +107,20 @@ pub(super) fn call<T>(
         }
     }
     done
+}
+
+/// Who calls, before anything of what is sent is read. Only a refusal is a call of its own here.
+/// `place`: what is known by then about the purpose.
+pub(super) fn known(c: &Cluster, h: &HeaderMap, place: &str, heavy: bool) -> Outcome<Value> {
+    let found = api::bearer(h).and_then(|token| c.caller(token));
+    let found = found.and_then(|actor| {
+        if heavy {
+            // Somebody who lost his rights sends nothing large either.
+            c.viewed(&actor, |_| Ok(()))?;
+        }
+        Ok(actor)
+    });
+    found.or_else(|code| call(c, h, place, None, || Err(code)))
 }
 
 /// Who called: a principal, the digest of a token nobody knows, or nobody.

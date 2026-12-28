@@ -156,6 +156,7 @@ impl Plan {
         text(cfg, "generation")?;
         bridge::definitions(cfg)?;
         retention::Policy::of(cfg)?;
+        places::most(cfg)?;
         stores(cfg, &scope)?;
         let (bundles, strange) = if transaction_only || recovery {
             Default::default()

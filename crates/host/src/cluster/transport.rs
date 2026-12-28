@@ -1,6 +1,7 @@
 //! Browser/SDK transport for Control. Session manifests live in the same
 //! generation-fenced store as requests. Never hold that lock over object I/O.
 use super::*;
+use crate::cluster::{caller::Caller, places};
 use axum::{
     body::Bytes,
     extract::Query,
@@ -164,7 +165,11 @@ fn replay(s: &Value, part: &Value) -> Outcome<bool> {
     Ok(true)
 }
 
-async fn chunk(Open(c): Open, h: HeaderMap, Query(q): Query<Args>, data: Bytes) -> Response {
+async fn chunk(who: Caller, h: HeaderMap, Query(q): Query<Args>, data: Bytes) -> Response {
+    let c = match who.service() {
+        Ok(c) => c,
+        Err(code) => return respond(Err(code)),
+    };
     let result = tokio::task::spawn_blocking(move || {
         refusals::call(&c, &h, "upload.chunk", None, || {
             put_chunk(&c, &h, &q, &data)
@@ -263,9 +268,10 @@ fn page(c: &Cluster, h: &HeaderMap, q: &Args, cursor: u64) -> Outcome<Vec<Value>
         .collect())
 }
 
-async fn events(Open(c): Open, h: HeaderMap, Query(q): Query<Args>) -> Response {
-    let Ok(permit) = crate::services::STREAMS.try_acquire() else {
-        return StatusCode::TOO_MANY_REQUESTS.into_response();
+async fn events(who: Caller, h: HeaderMap, Query(q): Query<Args>) -> Response {
+    let (c, permit) = match who.follows(places::Follow::Request) {
+        Ok(both) => both,
+        Err(code) => return respond(Err(code)),
     };
     let cursor = match h.get("last-event-id") {
         Some(v) => v.to_str().ok().and_then(|s| s.parse::<i64>().ok()),
@@ -314,10 +320,10 @@ async fn events(Open(c): Open, h: HeaderMap, Query(q): Query<Args>) -> Response 
     })
 }
 
-async fn feed(Open(c): Open, h: HeaderMap, Query(q): Query<Args>) -> Response {
-    static LIMIT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(64);
-    let Ok(_permit) = LIMIT.try_acquire() else {
-        return StatusCode::TOO_MANY_REQUESTS.into_response();
+async fn feed(who: Caller, h: HeaderMap, Query(q): Query<Args>) -> Response {
+    let (c, _permit) = match who.follows(places::Follow::Feed) {
+        Ok(both) => both,
+        Err(code) => return respond(Err(code)),
     };
     if q.cursor < 0 || q.wait > 30 {
         return respond(Err("invalid_cursor".into())).into_response();

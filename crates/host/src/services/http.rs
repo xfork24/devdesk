@@ -322,7 +322,7 @@ pub(crate) async fn events(
 pub(crate) fn request_stream<P, F>(
     batch: Vec<Value>,
     cursor: u64,
-    permit: tokio::sync::SemaphorePermit<'static>,
+    permit: impl Send + 'static,
     poll: P,
 ) -> Response
 where
