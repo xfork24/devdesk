@@ -28,7 +28,7 @@ pub(super) fn initialize(t: &mut Tx, cfg: &Value, control: bool) -> Outcome<()> 
     Ok(())
 }
 
-fn validate(policy: &Value) -> Outcome<()> {
+pub(super) fn validate(policy: &Value) -> Outcome<()> {
     checked(
         policy.as_object().is_some_and(|o| {
             o.keys().all(|k| {

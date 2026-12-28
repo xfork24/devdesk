@@ -10,7 +10,7 @@ use std::{
 };
 mod answer;
 mod brief;
-mod config;
+pub(super) mod config;
 mod control;
 mod gateway;
 mod turn;

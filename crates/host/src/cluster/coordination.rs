@@ -1,6 +1,9 @@
 //! Stable merchant claims, deployment limits and bounded locality.
 use super::*;
 
+/// The largest `locality_ms`.
+pub(super) const LOCALITY_MS: u64 = 2_000;
+
 /// Who owns the business identities. It is settled before anything else is written.
 pub(super) fn arbitrate(t: &mut Tx, cfg: &Value, control: bool) -> Outcome<()> {
     let shared = &cfg["arbitration"];
@@ -167,7 +170,8 @@ pub(super) fn take(
     t: &mut Tx,
     prepared: Option<&[String]>,
 ) -> Outcome<(Option<Value>, bool)> {
-    let w = c.cfg["locality_ms"].as_u64().unwrap_or(0).min(2000);
+    let w = c.cfg["locality_ms"].as_u64().unwrap_or(0);
+    let w = w.min(LOCALITY_MS);
     let host = c.cfg["host_id"].as_str().unwrap_or(&c.node);
     let (r, missing) = t.claimable(prepared, &c.node, host, w as i64)?;
     if w > 0 && r.is_some() {

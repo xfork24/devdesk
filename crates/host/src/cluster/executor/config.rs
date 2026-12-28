@@ -103,7 +103,7 @@ fn secret(value: &str) -> bool {
 }
 
 /// Only a server of this machine may be asked without TLS.
-fn address(value: &str, name: &str) -> Outcome<url::Url> {
+pub(in crate::cluster) fn address(value: &str, name: &str) -> Outcome<url::Url> {
     let url = url::Url::parse(value).map_err(|_| format!("invalid_{name} {value}"))?;
     let here = matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
     let plain = url.query().is_none()

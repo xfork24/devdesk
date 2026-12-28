@@ -164,6 +164,17 @@ pub(super) fn patience(cert: &Value) -> Outcome<Duration> {
     Ok(Duration::from_millis(probes(cert)?.after_ms.max(5_000)))
 }
 
+/// Whether something may be sent to this target now, whatever it is.
+pub(in crate::cluster) fn usable(cfg: &Value, route: &Value, now: u64) -> Outcome<()> {
+    identity(route)?;
+    endpoint(cfg, route)?;
+    let cert = certificate(route)?;
+    probes(&cert)?;
+    lane::traffic(&cert)?;
+    let lasts = cert["valid_until"].as_u64().is_some_and(|end| end > now);
+    checked(lasts, "unproven_target: the certificate has run out")
+}
+
 pub(super) fn validate(
     cfg: &Value,
     rule: &binding::TransactionDeclaration,

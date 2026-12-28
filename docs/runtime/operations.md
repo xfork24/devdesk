@@ -80,7 +80,7 @@ Control 配置 `web_root` 后，在 `/cluster.html` 提供页面。审批人看�
 | 级别 | 事件 |
 |---|---|
 | `error`：工作因此结束 | `process.failed`、`node.unusable`、`request.step_failed`、`webhook.dead`、`agent.turn_failed`、`service.refused`、`schema.step_failed`、`database.unconfirmed`（数据库停止确认，`code` 为原因）、`database.term_refused`（新主库没有通过核对） |
-| `warn`：会自动重试，或需要有人看 | `job.failed`、`archive.failed`、`delegation.failed`、`claim.failed`、`lease.lost`、`request.interrupted`、`configuration.differs`、`database.error`、`database.durability_off`、`control.refused`、`alert.started`、`alert.not_delivered`、`node.removed`、`tenants.not_separated` 等 |
+| `warn`：会自动重试，或需要有人看 | `job.failed`、`archive.failed`、`delegation.failed`、`claim.failed`、`lease.lost`、`request.interrupted`、`configuration.differs`、`configuration.finding`（[配置中的问题](configuration.md#启动时的检查)，每处一行）、`database.error`、`database.durability_off`、`control.refused`、`alert.started`、`alert.not_delivered`、`node.removed`、`tenants.not_separated` 等 |
 | `info` | `service.available`、`node.usable`、`configuration.agrees`、`process.stopping`、`schema.upgraded`、`database.term`（开始使用一个主库，`proof` 为依据）、`database.confirmed`（恢复确认，`seconds` 为中断时长）、`alert.ended`、`agent.ready` 等 |
 
 `alert.started` 和 `alert.ended` 只在配置了告警推送时出现。

@@ -49,6 +49,8 @@ const NOT_A_STEP: &[&str] = &[
     "api.rs",
     "bridge.rs",
     "caller.rs",
+    "check.rs",
+    "check",
     "decision.rs",
     "desk.rs",
     "desk",
