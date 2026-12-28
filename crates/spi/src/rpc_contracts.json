@@ -3976,6 +3976,7 @@
     "alert.not_delivered",
     "alert.started",
     "approval.grant",
+    "approval.mode",
     "approval.revoke",
     "archive.failed",
     "archive.sha256",
