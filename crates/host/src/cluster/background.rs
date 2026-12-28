@@ -49,6 +49,8 @@ pub(super) struct Job {
     pause: Duration,
     work: Work,
     busy: bool,
+    /// Goes on although the process has to agree with the rules first.
+    always: bool,
     /// The failure that was last written to the log.
     said: Option<String>,
 }
@@ -69,7 +71,21 @@ impl Job {
             pause,
             work: Arc::new(move || work(&service)),
             busy: false,
+            always: false,
             said: None,
+        }
+    }
+    /// On time, and whenever somebody rings for one of the kinds.
+    fn told(self, c: &Cluster, kinds: &'static [&'static str]) -> Self {
+        Self {
+            watch: c.db.watch(kinds),
+            ..self
+        }
+    }
+    fn always(self) -> Self {
+        Self {
+            always: true,
+            ..self
         }
     }
     pub fn every(
@@ -129,7 +145,7 @@ impl Crew {
             }
             let mut again = Instant::now() + SCAN;
             for (n, (c, job)) in jobs.iter_mut().enumerate() {
-                if job.busy {
+                if job.busy || !job.always && c.differs().is_some() {
                     continue;
                 }
                 let due = if job.due {
@@ -165,10 +181,11 @@ const REFRESH: Duration = Duration::from_secs(3);
 pub(super) fn jobs(c: &Arc<Cluster>, role: Role) -> Outcome<Vec<Job>> {
     let mut jobs = vec![];
     if role == Role::Runtime {
-        jobs.push(Job::every(c, "node report", node::LOOK, |c| {
-            node::report(c)
-        }));
+        jobs.push(Job::every(c, "node report", node::LOOK, |c| node::report(c)).always());
     }
+    jobs.push(Job::every(c, "configuration", policy::LOOK, policy::look).always());
+    let changed = Job::every(c, "rules", Duration::from_secs(60), policy::refresh);
+    jobs.push(changed.told(c, &["policy"]).always());
     if c.cfg["recovery_only"] == true {
         return Ok(jobs);
     }

@@ -44,6 +44,7 @@ pub(super) const TABLE: &[(Class, &[&str])] = &[
         Unavailable,
         &[
             "checkpoint_io",
+            "configuration_differs",
             "dependency_unavailable",
             "docker_daemon_unavailable",
             "docker_inventory_failed",

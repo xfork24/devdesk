@@ -1,7 +1,8 @@
 //! Stable merchant claims, deployment limits and bounded locality.
 use super::*;
 
-pub(super) fn initialize(t: &mut Tx, cfg: &Value, control: bool) -> Outcome<()> {
+/// Who owns the business identities. It is settled before anything else is written.
+pub(super) fn arbitrate(t: &mut Tx, cfg: &Value, control: bool) -> Outcome<()> {
     let shared = &cfg["arbitration"];
     let imported = t.get("meta", "imported_space")?;
     checked(
@@ -19,38 +20,26 @@ pub(super) fn initialize(t: &mut Tx, cfg: &Value, control: bool) -> Outcome<()> 
             "missing_target_grants",
         )?;
     }
-    let identity = hash(&(
-        shared,
-        &cfg["limits"],
-        &cfg["dependencies"],
-        &cfg["delegators"],
-        &cfg["durability"]["system_id"],
-        &cfg["locality_ms"],
-        &cfg["stall_ms"],
-        &cfg["agent_stall_ms"],
-        &cfg["approval_warning_ms"],
-        &cfg["paused"],
-    ));
-    let existing = t.get("meta", "coordination")?;
-    if existing.is_null() && control {
-        // Opting an existing scope into arbitration without its historical keys
-        // must fail closed. An offline import supplies this attestation.
-        if !shared.is_null() && t.has_records("request")? {
-            checked(
-                t.get("meta", "imported_space")? == shared["space"],
-                "arbitration_backfill_required",
-            )?;
-        }
-        t.put("meta", "coordination", &json!(identity), None)?;
-    } else {
-        checked(existing == identity, "coordination_mismatch")?;
+    // Opting an existing scope into arbitration without its historical keys must fail closed. An
+    // offline import supplies this attestation.
+    let new = t.get("meta", "coordination")?.is_null();
+    if new && control && !shared.is_null() && t.has_records("request")? {
+        checked(
+            t.get("meta", "imported_space")? == shared["space"],
+            "arbitration_backfill_required",
+        )?;
     }
-    if cfg["limits"].is_object() {
-        for (group, limits) in groups(cfg)? {
+    Ok(())
+}
+
+/// The groups of the scope, and who writes for this generation.
+pub(super) fn initialize(t: &mut Tx, cfg: &Value, control: bool) -> Outcome<()> {
+    let policy = t.policy.clone();
+    for (group, limits) in groups(cfg, &policy.rules["limits"])? {
+        // A group agrees on its limits when a scope joins it. Afterwards each has its own rules.
+        if t.get("quota_membership", &group)? != *limits {
             t.quota_group(&group, limits, control)?;
         }
-    } else {
-        checked(cfg.get("limits").is_none(), "invalid_limits")?;
     }
     if !cfg["durability"].is_null() {
         let generation = text(cfg, "generation")?;
@@ -62,92 +51,43 @@ pub(super) fn initialize(t: &mut Tx, cfg: &Value, control: bool) -> Outcome<()> 
             checked(pin == actual, "writer_pin_changed")?;
         }
     }
-    if control && cfg["control_policy"].is_object() {
-        let mut policy = json!([
-            cfg["tokens"],
-            &cfg["webhook"],
-            &cfg["transaction_targets"],
-            target_identities(cfg)?,
-            &cfg["agents"],
-            &cfg["control_policy"],
-            &cfg["trusted_keys"],
-            &cfg["authorized_digests"],
-            &cfg["dependencies"],
-            &cfg["digest"],
-            cfg["revoked_digests"]
-        ]);
-        // Preserve the legacy pin only if none of the new inputs are set.
-        let extra = [
-            "capability_snapshot",
-            "internal_services",
-            "agent_providers",
-            "require_execution_v1",
-            "strict_trust",
-            "managed_release",
-            "recovery_only",
-        ];
-        if extra.iter().any(|k| cfg.get(*k).is_some()) {
-            let values = policy.as_array_mut().ok_or("invalid_control_policy")?;
-            values.extend(extra.map(|k| cfg[k].clone()));
-        }
-        let actual = hash(&policy);
-        let pinned = t.get("meta", "control_policy")?;
-        if pinned.is_null() {
-            t.put("meta", "control_policy", &json!(actual), None)?;
-        } else {
-            checked(pinned == actual, "control_policy_drift")?;
-        }
-    } else if control {
-        checked(
-            t.get("meta", "control_policy")?.is_null(),
-            "control_policy_required",
-        )?;
-    }
     Ok(())
 }
 
-/// The pin holds who the targets are, so that a renewed certificate is no new policy.
-fn target_identities(cfg: &Value) -> Outcome<Value> {
-    let Some(routes) = cfg["saga_targets"].as_object() else {
-        return Ok(Value::Null);
-    };
-    let identities = routes
-        .iter()
-        .map(|(name, route)| Ok((name.clone(), saga::identity(route)?)))
-        .collect::<Outcome<serde_json::Map<_, _>>>()?;
-    Ok(Value::Object(identities))
-}
-
-fn groups(cfg: &Value) -> Outcome<BTreeMap<String, &Value>> {
+/// The groups in which the scope has limits.
+fn groups<'a>(cfg: &Value, limits: &'a Value) -> Outcome<BTreeMap<String, &'a Value>> {
     let mut result = BTreeMap::new();
+    if limits.is_null() {
+        return Ok(result);
+    }
+    kernel::policy::limits(limits).map_err(|e| e.code)?;
     let tenant = text(cfg, "tenant")?;
     let project = text(cfg, "project_id")?;
-    for (level, limits) in cfg["limits"].as_object().ok_or("invalid_limits")? {
+    for (level, limits) in limits.as_object().ok_or("invalid_limits")? {
         let group = match level.as_str() {
             "tenant" => hash(&("tenant", tenant)),
             "project" => hash(&("project", tenant, project)),
-            "service" => hash(&("service", tenant, project, text(cfg, "service")?)),
-            _ => return Err("invalid_limits".into()),
+            _ => hash(&("service", tenant, project, text(cfg, "service")?)),
         };
-        checked(
-            limits.as_object().is_some_and(|l| {
-                !l.is_empty()
-                    && l.iter().all(|(k, v)| {
-                        matches!(k.as_str(), "queue" | "bytes" | "running" | "micros")
-                            && v.as_u64().is_some()
-                    })
-            }),
-            "invalid_limits",
-        )?;
         result.insert(group, limits);
     }
     Ok(result)
 }
-pub(super) fn capacity(t: &mut Tx, cfg: &Value, meter: &str, delta: u64) -> Outcome<()> {
-    if cfg["limits"].is_null() {
-        return Ok(());
+/// Declares new limits for the groups of the scope and leaves those it has none for any more.
+pub(super) fn regroup(t: &mut Tx, cfg: &Value, limits: &Value) -> Outcome<()> {
+    let policy = t.policy.clone();
+    let none = json!({});
+    let mut changed = groups(cfg, &policy.rules["limits"])?;
+    changed.values_mut().for_each(|limits| *limits = &none);
+    changed.extend(groups(cfg, limits)?);
+    for (group, limits) in changed {
+        t.quota_change(&group, limits)?;
     }
-    for (group, limits) in groups(cfg)? {
+    Ok(())
+}
+pub(super) fn capacity(t: &mut Tx, cfg: &Value, meter: &str, delta: u64) -> Outcome<()> {
+    let policy = t.policy.clone();
+    for (group, limits) in groups(cfg, &policy.rules["limits"])? {
         if let Some(limit) = limits[meter].as_u64() {
             t.quota_group(&group, limits, false)?;
             checked(
@@ -263,32 +203,49 @@ pub(super) fn postpone(
     t.put(kind, key, &job, Some(t.now + pause))?;
     Ok(!known)
 }
-pub(super) fn stall(cfg: &Value, r: &Value) -> u64 {
-    let key = if r["round"].is_object() {
+/// What a request was accepted with. The later rules are for later requests.
+pub(super) fn allowance<'a>(rules: &'a Value, r: &'a Value) -> &'a Value {
+    if r["allowance"].is_object() {
+        &r["allowance"]
+    } else {
+        &rules["accepted_before"]
+    }
+}
+pub(super) fn stall(rules: &Value, r: &Value) -> u64 {
+    let field = if r["round"].is_object() {
         "agent_stall_ms"
     } else {
         "stall_ms"
     };
-    cfg[key]
+    kernel::policy::time(allowance(rules, r), field)
+}
+/// When somebody is told that nobody has answered yet.
+pub(super) fn warning(rules: &Value, r: &Value) -> u64 {
+    // An agent whose write waits for a person is not late.
+    let asked = kernel::tool::calls::waiting(&r["round"]);
+    let given = if r["status"] == "waiting_agent" && !asked {
+        &allowance(rules, r)["agent_stall_ms"]
+    } else {
+        return kernel::policy::time(rules, "approval_warning_ms");
+    };
+    given
         .as_u64()
-        .unwrap_or(if key == "stall_ms" { 300000 } else { 1800000 })
-        .clamp(100, 86400000)
+        .unwrap_or(1_800_000)
+        .clamp(100, 2_592_000_000)
 }
 /// A running step got further. What comes next may take `limit`, its own time limit, even where
 /// that is longer than a silent step may take.
-pub(super) fn advanced(c: &Cluster, t: &mut Tx, r: &Value, limit: u64) -> Outcome<()> {
+pub(super) fn advanced(t: &mut Tx, r: &Value, limit: u64) -> Outcome<()> {
     let id = text(r, "id")?;
     let mut live = t.get("request", id)?;
     live["progress_at"] = json!(t.now);
-    live["progress_deadline"] = json!(t.now + stall(&c.cfg, &live).max(limit));
+    live["progress_deadline"] = json!(t.now + stall(&t.policy.rules, &live).max(limit));
     let due = live["until"].as_u64();
     t.put("request", id, &live, due)
 }
 pub(super) fn progress(c: &Cluster, t: &mut Tx) -> Outcome<Value> {
-    let threshold = c.cfg["stall_ms"]
-        .as_i64()
-        .unwrap_or(300000)
-        .clamp(100, 86400000);
+    let policy = t.policy.clone();
+    let threshold = kernel::policy::time(&policy.rules, "stall_ms") as i64;
     let mut health = scheduling::health(t, &c.node)?;
     health["progress"] = t.stale_progress(threshold)?;
     health["failing_jobs"] = t.failing_jobs()?;
@@ -331,6 +288,24 @@ pub(super) fn progress(c: &Cluster, t: &mut Tx) -> Outcome<Value> {
                 .push(json!(alert));
         }
     }
+    let mut noticed = vec![];
+    let differing = policy::differing(t)?;
+    if !differing.is_empty() {
+        noticed.push("configuration_differs");
+    }
+    health["differing"] = json!(differing);
+    let groups: Vec<_> = groups(&c.cfg, &policy.rules["limits"])?
+        .into_keys()
+        .collect();
+    if !groups.is_empty() && t.quota_differs(&groups)? {
+        // Every scope of the group applies its own limits to what all of them use.
+        noticed.push("group_limits_differ");
+    }
+    health["alerts"]
+        .as_array_mut()
+        .ok_or("invalid_health")?
+        .extend(noticed.into_iter().map(Value::from));
+    health["policy"] = json!({"revision":policy.revision});
     let retention = t.retention()?;
     if !retention::Policy::is_active(&c.cfg, &retention)? {
         // This Control was given another policy than the scope has.

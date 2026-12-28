@@ -44,6 +44,11 @@ const VERSIONS: &[(i32, &str, &str)] = &[
         "bounded history",
         include_str!("../../../../../sql/runtime/007.sql"),
     ),
+    (
+        8,
+        "rules that change",
+        include_str!("../../../../../sql/runtime/008.sql"),
+    ),
 ];
 const CURRENT: i32 = VERSIONS[VERSIONS.len() - 1].0;
 const GRANTS: &str = include_str!("../../../../../sql/runtime/application.sql");
@@ -127,7 +132,7 @@ fn grant(db: &mut Client, wanted: &[String]) -> Outcome<Vec<String>> {
     Ok(all)
 }
 
-fn owner(db: &mut Client) -> Outcome<()> {
+pub(super) fn owner(db: &mut Client) -> Outcome<()> {
     let may: bool = db
         .query_one(
             "SELECT coalesce(has_schema_privilege(current_schema(),'CREATE'),false) AND NOT EXISTS (

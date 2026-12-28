@@ -16,6 +16,8 @@ mod ledger;
 mod link;
 #[path = "service_cluster/locks.rs"]
 mod locks;
+#[path = "service_cluster/policy.rs"]
+mod policy;
 #[path = "service_cluster/registry.rs"]
 mod registry;
 #[path = "service_cluster/retention.rs"]
@@ -27,12 +29,13 @@ use connections::{Connections, Shared};
 pub use desk::{Asked, Position, Search};
 use link::{Link, Session};
 use locks::{Held, Mode, TOO_NARROW};
+pub use policy::{InForce, schema_owner};
 pub use retention::Seal;
 use serde_json::{Value, json};
 use std::{
     collections::BTreeSet,
     sync::{
-        Arc,
+        Arc, RwLock,
         atomic::{AtomicBool, Ordering::Relaxed},
     },
     time::Duration,
@@ -58,6 +61,7 @@ pub struct Store {
     guard: Option<durability::Guard>,
     /// The ledger was seen in layout 1. Only an offline script changes that.
     single: AtomicBool,
+    policy: RwLock<Arc<InForce>>,
 }
 /// Keeps what is known about a database while none of its services is open yet: a pass over many of
 /// them asks a server that does not answer only once.
@@ -78,6 +82,8 @@ pub struct Tx<'a> {
     db: Link<'a>,
     scope: &'a str,
     pub now: u64,
+    /// The rules this transaction works under. Nobody changes them before it ends.
+    pub policy: Arc<InForce>,
     mode: Mode,
     ledger: Option<ledger::Window>,
     held: Held,
@@ -130,6 +136,7 @@ impl Store {
             pool,
             guard,
             single: Default::default(),
+            policy: Default::default(),
         };
         store.prepare(initialize)?;
         store.write(|_| Ok(()))?;
@@ -336,13 +343,13 @@ impl Store {
         let (scope, generation) = (&self.scope, &self.generation);
         let row = if mode == Mode::Look {
             db.query_opt(
-                "SELECT ledger_format::int,runtime_clock() FROM runtime_authority
+                "SELECT ledger_format::int,runtime_clock(),policy FROM runtime_authority
                  WHERE scope=$1 AND generation=$2 AND enabled",
                 &[scope, generation],
             )
         } else {
             db.query_opt(
-                "SELECT format,clock FROM runtime_enter($1,$2,$3)",
+                "SELECT format,clock,rules FROM runtime_enter($1,$2,$3)",
                 &[scope, generation, &(mode == Mode::Alone)],
             )
         }
@@ -363,10 +370,12 @@ impl Store {
                 .map_err(error)?;
             strict.check(&mut db.db)?;
         }
+        let policy = self.rules(&mut db, row.get(2))?;
         Ok(Tx {
             db,
             scope,
             now: row.get::<_, i64>(1) as u64,
+            policy,
             mode,
             ledger: (format == 2).then(ledger::Window::default),
             held: Held::default(),

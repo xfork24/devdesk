@@ -370,6 +370,8 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 | `service.diagnostics`、`service.health` | admin | 单个请求的诊断，部署的计数和告警 |
 | `service.admission` | admin | 暂停或恢复受理：`paused`、`expected_revision`、`command_id`，可选 `reason`，随受理状态保存 |
 | `service.access.revoke` | admin | 把某主体与角色的授权代次加一：`principal`、`role`、`expected_epoch`、`command_id`。不能撤销自己 |
+| `service.policy` | admin | 现行规则：`revision`、数值 `values`、发布公钥、审批人、令牌摘要、待确认的提议 `proposals`、配置不一致的进程 `differing`，以及变更历史 `history`。历史用 `limit`（默认 50）和 `before_revision` 往前读 |
+| `service.policy.update` | admin | 修改现行规则：`expected_revision`、`command_id`、`reason`，加上 `change`、`confirm`、`withdraw` 之一。内容见[在线变更](#在线变更) |
 | `service.providers`、`service.providers.update`、`service.providers.reconcile` | admin | 读取、按修订更新能力策略，提交签名证明核对费用 |
 | `service.signal` | signal | 向等待中的步骤提交事实：`request_id`、`step`、`fact`（不超过 16 KiB） |
 | `service.agent.claim`、`service.agent.checkpoint`、`service.agent.yield`、`service.agent.deliver`、`service.agent.tool` | agent | 领取和交付一轮 Agent 工作 |
@@ -378,11 +380,28 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 | `service.agent.review_rollback`、`service.agent.rollback` | compensator | 撤销该轮已提交的库内写入，不能是请求所有者或执行主体 |
 | `service.transaction` | 按命令 | 参数恰为 `request_id` 和 `action`，`action` 等同 `/transactions/{request}` 的请求体 |
 
-配置 `recovery_only: true` 后，只保留 `service.get`、`service.events`、`service.archive`、`service.diagnostics`、`service.download`、`service.cancel`、`service.resolve`、`service.health`、`service.approvals`、`service.requests`、`service.review`、`service.access.revoke`、`service.agent.review_rollback` 和 `service.agent.rollback`，`/release` 被拒绝，事务端点只接受收尾所需的命令。
+配置 `recovery_only: true` 后，只保留 `service.get`、`service.events`、`service.archive`、`service.diagnostics`、`service.download`、`service.cancel`、`service.resolve`、`service.health`、`service.approvals`、`service.requests`、`service.review`、`service.access.revoke`、`service.policy`、`service.policy.update`、`service.agent.review_rollback` 和 `service.agent.rollback`，`/release` 被拒绝，事务端点只接受收尾所需的命令。
 
 服务契约里的 `developer_authorizer` 和 `release_approver` 交互在集群中不受支持。
 
 `service.approvals` 与 `service.review` 列出的决定和动作，是把相应命令的检查在副本上做一遍得到的，不写入任何内容。提交时服务器仍会重新检查。
+
+### 在线变更
+
+`service.policy.update` 的 `change` 可以同时含多个部分，要么全部生效，要么都不生效：
+
+| 部分 | 内容 |
+|---|---|
+| `set` | `concurrency`、`queue_limit`、`retry_limit`、`limits`、`stall_ms`、`agent_stall_ms`、`approval_warning_ms` 的新值。后四项可以为 `null` |
+| `credentials` | `add` 为令牌列表：`digest`（令牌的 SHA-256）、`principal`、`role`，可选 `expires_at` 和 `evidence_reader` 的范围字段。`withdraw` 为摘要列表 |
+| `publisher_keys` | `add` 为公钥列表，字段同 `trusted_keys`。`withdraw` 为 `key_id` 列表 |
+| `release_approvers` | 完整的新名单，`null` 表示每个管理员都可以决定 |
+
+- 只要有人因此得到新的权限，变更就只登记为提议，回执为 `status: "proposed"` 和编号 `proposal`。另一名管理员用 `confirm` 提交该编号后才生效，`withdraw` 放弃它。为同一主体和角色换发令牌、撤销、收窄名单和修改数值由一名管理员完成，但不能独自为另一名管理员换发令牌。
+- 修订已变时返回 `stale`（HTTP 409），重新读取后再决定。同一 `command_id` 重复提交返回第一次的回执。
+- 其他拒绝：`second_administrator_required`、`last_administrator`、`credential_known`（用过的令牌不能再登记）、`key_withdrawn`、`nothing_to_change`、`proposal_void`（提议人已不是管理员）、`handover_required`。
+
+配置与现行规则矛盾的 Control 对业务调用返回可重试的 503 `service_unavailable`，只回答 `service.health` 和 `service.policy`。
 
 ### 发布操作
 

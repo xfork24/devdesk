@@ -27,6 +27,7 @@ mod members;
 mod nested;
 mod node;
 mod object_generation;
+mod policy;
 mod release;
 mod resolve;
 mod retention;
@@ -46,6 +47,7 @@ use devdesk_adapters::{
 };
 use devdesk_core::service_runtime as kernel;
 use devdesk_domain::configuration_hash as hash;
+use policy::authorize;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 use uuid::Uuid;
@@ -73,17 +75,6 @@ fn coded(code: impl AsRef<str>) -> devdesk_domain::Error {
 }
 fn credential(actor: &Value) -> Value {
     json!({"principal":actor["principal"],"role":actor["role"],"auth_epoch":actor["auth_epoch"].as_u64().unwrap_or(1),"expires_at":actor["expires_at"]})
-}
-fn authorize(t: &mut Tx, actor: &Value) -> Outcome<()> {
-    let principal = text(actor, "principal")?;
-    let role = text(actor, "role")?;
-    let auth = t.get("access", &hash(&(principal, role)))?;
-    checked(
-        actor["auth_epoch"].as_u64().unwrap_or(1) == auth["epoch"].as_u64().unwrap_or(1)
-            && (actor["expires_at"].is_null()
-                || actor["expires_at"].as_u64().is_some_and(|u| u > t.now)),
-        "denied",
-    )
 }
 /// A deployment file holds credentials, so nobody else may read it.
 fn private_config(path: &str) -> Outcome<Value> {
@@ -117,7 +108,13 @@ struct Cluster {
     peers: delegation::Peers,
     objects: Objects,
     mirror: Option<Objects>,
+    /// The deployment file. What changes while the service runs is in `rules()`.
     cfg: Value,
+    role: Role,
+    path: Option<String>,
+    /// The digest of the first publisher keys, which every release carries.
+    trust: Value,
+    local: policy::Local,
     bundles: BTreeMap<String, Arc<ServiceBundle>>,
     dynamic: std::sync::RwLock<BTreeMap<String, Arc<ServiceBundle>>>,
     node: String,
@@ -229,7 +226,7 @@ impl Cluster {
         if r["progress_at"].is_null() || kind != "transaction.changed" {
             r["progress_at"] = json!(t.now);
             if r["status"] == "running" {
-                r["progress_deadline"] = json!(t.now + coordination::stall(&self.cfg, r));
+                r["progress_deadline"] = json!(t.now + coordination::stall(&t.policy.rules, r));
             }
         }
         if kind != "transaction.changed"
@@ -238,20 +235,7 @@ impl Cluster {
                 Some("waiting_agent" | "waiting_interaction")
             )
         {
-            // An agent whose write waits for a person is not late.
-            let asked = kernel::tool::calls::waiting(&r["round"]);
-            let (k, default) = if r["status"] == "waiting_agent" && !asked {
-                ("agent_stall_ms", 1800000)
-            } else {
-                ("approval_warning_ms", 86400000)
-            };
-            r["wait_warning_at"] = json!(
-                t.now
-                    + self.cfg[k]
-                        .as_u64()
-                        .unwrap_or(default)
-                        .clamp(100, 2592000000)
-            );
+            r["wait_warning_at"] = json!(t.now + coordination::warning(&t.policy.rules, r));
         }
         debug_assert!(
             kernel::events::TIMELINE.contains(&kind),

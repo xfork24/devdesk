@@ -155,7 +155,7 @@ fn change(c: &Cluster, t: &mut Tx, a: &Value, cmd: &Value) -> Outcome<Value> {
         let candidate = &s["manifests"][text(cmd, "release_id")?];
         if let Some(digest) = candidate["package_digest"].as_str() {
             let bundle = c.bundle(digest).ok_or("missing_package")?;
-            crate::cluster::admission::validate(&c.cfg, &bundle, t.now)?;
+            crate::cluster::admission::validate(&c.rules(), &bundle, t.now)?;
         }
     }
     let now = t.now;
@@ -207,6 +207,10 @@ pub(in crate::cluster) fn command(c: &Cluster, a: &Value, cmd: &Value) -> Outcom
     let cmd = distribution::prepare(c, a, cmd)?;
     c.db.write(|t| {
         authorize(t, a)?;
+        if !cmd["approved_by"].is_null() {
+            // The approvers may have changed since the command was prepared.
+            distribution::entitled(c, &a["principal"], op)?;
+        }
         change(c, t, a, &cmd)
     })
 }

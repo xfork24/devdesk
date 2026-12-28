@@ -12,6 +12,7 @@ WITH facts AS (
  UNION ALL SELECT 'event',to_jsonb(t) FROM runtime_events t WHERE scope=:'scope'
  UNION ALL SELECT 'retention',to_jsonb(t) FROM runtime_retention t WHERE scope=:'scope'
  UNION ALL SELECT 'policy',jsonb_build_array(revision,policy) FROM runtime_retention_policy WHERE scope=:'scope'
+ UNION ALL SELECT 'rules',to_jsonb(t) FROM runtime_policy t WHERE scope=:'scope'
  UNION ALL SELECT 'layout',to_jsonb(t) FROM runtime_layout t WHERE scope=:'scope'
  UNION ALL SELECT 'fact',to_jsonb(t) FROM runtime_fact t WHERE scope=:'scope'
  UNION ALL SELECT 'change',to_jsonb(t)-'at'||jsonb_build_object('utc',extract(epoch FROM t.at)) FROM runtime_change t WHERE scope=:'scope'

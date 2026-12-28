@@ -21,13 +21,10 @@ pub(super) const REPORT_MS: u64 = 10_000;
 /// Without a report for this long a node counts as gone.
 pub(super) const SILENT_MS: u64 = 3 * REPORT_MS;
 
-/// The public keys come from the protected deployment configuration. Never
-/// authorize a key supplied with the candidate or its management request.
-/// Both Control and Runtime check the same bytes as ServiceBundle::open.
-pub(super) fn verify(
+/// The public keys of a configuration, each with a name of its own.
+pub(super) fn keys(
     cfg: &Value,
-    bundle: &devdesk_adapters::domain_packages::ServiceBundle,
-) -> Result<()> {
+) -> Result<Vec<devdesk_adapters::domain_packages::signature::TrustedKey>> {
     use devdesk_adapters::domain_packages::signature::{TrustedKey, decode_public_key};
     let keys: Vec<TrustedKey> =
         serde_json::from_value(cfg["trusted_keys"].clone()).map_err(|_| "invalid_release_trust")?;
@@ -43,7 +40,17 @@ pub(super) fn verify(
             return Err("invalid_release_trust".into());
         }
     }
-    if !bundle.trusted(&keys) {
+    Ok(keys)
+}
+
+/// The public keys come from the protected deployment configuration. Never
+/// authorize a key supplied with the candidate or its management request.
+/// Both Control and Runtime check the same bytes as ServiceBundle::open.
+pub(super) fn verify(
+    cfg: &Value,
+    bundle: &devdesk_adapters::domain_packages::ServiceBundle,
+) -> Result<()> {
+    if !bundle.trusted(&keys(cfg)?) {
         return Err("untrusted_release".into());
     }
     Ok(())

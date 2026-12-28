@@ -99,7 +99,14 @@ fn named(c: &Cluster, t: &mut Tx, p: &Value, owner: Option<&str>) -> Outcome<Opt
     let Some(key) = optional(p, "request_key")? else {
         return Ok(id.map(|id| vec![id.to_owned()]));
     };
-    let known = c.cfg["tokens"].as_object().into_iter().flatten();
+    let policy = t.policy.clone();
+    // Whoever lost a token still has requests.
+    let kept = ["access", "withdrawn"].map(|part| &policy.rules[part]);
+    let lists = match kept {
+        [Value::Null, _] => vec![&c.cfg["tokens"]],
+        _ => kept.to_vec(),
+    };
+    let known = lists.into_iter().filter_map(Value::as_object).flatten();
     let requesters: std::collections::BTreeSet<_> = match owner {
         Some(owner) => [owner].into(),
         None => known

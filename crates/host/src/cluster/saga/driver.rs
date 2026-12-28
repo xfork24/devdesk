@@ -333,6 +333,9 @@ pub(in crate::cluster) fn run(slot: &members::Slot) -> Outcome<()> {
         Duration::from_millis(100),
         || {
             calls.retain(|call| !call.is_finished());
+            if c.differs().is_some() {
+                return Ok(false);
+            }
             match c.together(actor, |t| take(&c, t))? {
                 Turn::Idle => return Ok(false),
                 Turn::Stepped => {}

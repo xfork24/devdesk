@@ -35,9 +35,10 @@ pub(super) fn suspect(error: &devdesk_domain::Error) {
     }
 }
 
-/// WebAssembly handlers run inside this process and need no container.
+/// Whether this process may run requests of the deployment. WebAssembly handlers run inside the
+/// process and need no container.
 pub(super) fn usable(c: &Cluster) -> bool {
-    fault().is_null() || !c.contained()
+    c.differs().is_none() && (fault().is_null() || !c.contained())
 }
 
 /// Returns whether the node changed between working and broken.
@@ -81,7 +82,12 @@ pub(super) struct Word {
 
 /// Everything about this node but the time. A change of it is worth a write.
 fn describe(c: &Cluster, t: &mut Tx) -> Outcome<Value> {
-    let fault = if c.contained() { fault() } else { Value::Null };
+    let fault = match c.differs() {
+        Some(why) => json!({"code":"configuration_differs","message":why.fields.join(", "),
+            "since":why.since}),
+        None if c.contained() => fault(),
+        None => Value::Null,
+    };
     if c.cfg["managed_release"] != true {
         return Ok(json!({"fault":fault}));
     }

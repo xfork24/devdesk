@@ -9,6 +9,7 @@ pub(super) struct Policy {
     pub retry_limit: u64,
 }
 
+/// Whether files have a second copy. Every process has to know.
 pub(super) fn initialize(t: &mut Tx, cfg: &Value, control: bool) -> Outcome<()> {
     let redundant = cfg.get("mirror").is_some();
     let prior = t.get("meta", "redundant")?;
@@ -17,33 +18,10 @@ pub(super) fn initialize(t: &mut Tx, cfg: &Value, control: bool) -> Outcome<()> 
     } else {
         checked(prior == redundant, "mirror_policy_mismatch")?;
     }
-    if !control {
-        return Ok(());
-    }
-    let mut p = json!({"concurrency":64,"queue_limit":1000,"retry_limit":8});
-    for key in ["queue_limit", "concurrency", "retry_limit"] {
-        if let Some(value) = cfg.get(key) {
-            p[key] = value.clone();
-        }
-    }
-    let chosen: Policy =
-        serde_json::from_value(p.clone()).map_err(|_| "invalid_scheduler_policy")?;
-    checked(
-        (1..=65536).contains(&chosen.concurrency)
-            && (1..=1_000_000).contains(&chosen.queue_limit)
-            && chosen.retry_limit <= 100,
-        "invalid_scheduler_policy",
-    )?;
-    let prior = t.get("meta", "scheduler")?;
-    if prior.is_null() {
-        t.put("meta", "scheduler", &p, None)
-    } else {
-        checked(p == prior, "scheduler_policy_mismatch")
-    }
+    Ok(())
 }
-pub(super) fn policy(t: &mut Tx) -> Outcome<Policy> {
-    serde_json::from_value(t.get("meta", "scheduler")?)
-        .map_err(|_| "invalid_scheduler_policy".into())
+pub(super) fn policy(t: &Tx) -> Outcome<Policy> {
+    serde_json::from_value(t.policy.rules.clone()).map_err(|_| "invalid_scheduler_policy".into())
 }
 
 fn signal_key(request: &str, step: u64, source: &str) -> String {

@@ -7,15 +7,17 @@ import os
 import runpy
 import shlex
 import shutil
+import subprocess
 import tempfile
 import time
+import urllib.error
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import patch
 from urllib.request import Request, urlopen
 
-from domain_runtime import ROOT, infrastructure, until
+from domain_runtime import ROOT, infrastructure, port, until
 from runtime_binding import package
 from runtime_cutover import db
 from runtime_pool import Pool, post, stop
@@ -344,21 +346,37 @@ def directory(stack, home, cfg, args):
         raise AssertionError("pause bypass")
     assert not ops(profile, None, "resume", 1, "start")["receipt"]["paused"]
     assert two.rpc("health", "admin")["admission"]["revision"] == 2
+
+    def waits(field):
+        """A Control with another file takes no calls and names the field."""
+        settings = dict(two.cfg, node="other", bootstrap=False)
+        number = port()
+        env = {**os.environ, "DEVDESK_CLUSTER_CONFIG": private(home / field, settings)}
+        with (two.out / f"differs-{field}.log").open("wb") as log:
+            process = subprocess.Popen(
+                [two.host, "--role", "control", "--port", str(number)],
+                env=env,
+                stderr=subprocess.STDOUT,
+                stdout=log,
+            )
+        two.callback(stop, process)
+
+        def named():
+            try:
+                urlopen(f"http://127.0.0.1:{number}/health", timeout=2)
+            except urllib.error.HTTPError as error:
+                found = json.load(error)
+                return found.get("reason") == "configuration_differs" and found
+            raise AssertionError(f"a Control works with another {field}")
+
+        assert until(named)["fields"] == [field]
+        stop(process)
+
     two.cfg["internal_services"] = {"undeclared": {"version": 1}}
-    try:
-        two.start("control")
-    except AssertionError as exc:
-        assert "startup failed" in str(exc)
-    else:
-        raise AssertionError("unapproved dependency policy")
+    waits("internal_services")
     del two.cfg["internal_services"]
     two.cfg["control_policy"]["version"] = 2
-    try:
-        two.start("control")
-    except AssertionError as exc:
-        assert "startup failed" in str(exc)
-    else:
-        raise AssertionError("Control drift")
+    waits("control_policy")
     two.url = old
     assert (
         two.rpc("submit", input={"title": "file-parity"}, request_key="local")[

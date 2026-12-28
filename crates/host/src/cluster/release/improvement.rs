@@ -115,15 +115,10 @@ pub(in crate::cluster) fn authorize(
     let change = &m["improvement"];
     let who = text(actor, "principal")?;
     checked(
-        actor["role"] == "admin"
-            && matches!(op, "build" | "restart")
-            && c.cfg.get("release_approvers").is_none_or(|roles| {
-                roles[op]
-                    .as_array()
-                    .is_some_and(|v| v.contains(&actor["principal"]))
-            }),
+        actor["role"] == "admin" && matches!(op, "build" | "restart"),
         "approval_scope_denied",
     )?;
+    super::distribution::entitled(c, &actor["principal"], op)?;
     checked(
         c.matches_manifest(m)
             && m.get("verified").is_none()

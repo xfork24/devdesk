@@ -3780,6 +3780,26 @@
       ]
     },
     {
+      "method": "service.policy",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/cluster/api.rs",
+        "crates/host/src/cluster/policy.rs"
+      ]
+    },
+    {
+      "method": "service.policy.update",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "command_id_and_expected_revision",
+      "sites": [
+        "crates/host/src/cluster/api.rs",
+        "crates/host/src/cluster/policy.rs"
+      ]
+    },
+    {
       "method": "service.providers",
       "access": "read",
       "scope": "explicit",
@@ -4377,6 +4397,12 @@
     {
       "method": "GET",
       "path": "/health",
+      "access": "read",
+      "precondition": "none"
+    },
+    {
+      "method": "GET",
+      "path": "/ready",
       "access": "read",
       "precondition": "none"
     },
