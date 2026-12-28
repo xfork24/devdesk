@@ -29,7 +29,7 @@ from domain_runtime import ROOT, until
 from runtime_clients import ask, refused, said
 from runtime_members import get
 from runtime_pool import crash as gone
-from runtime_pool import post, stop
+from runtime_pool import stop
 from runtime_receipts import Signers
 from runtime_scenes import Scene
 
@@ -107,7 +107,7 @@ class Callers:
             while True:
                 mine.url = self.urls[turn % len(self.urls)]
                 try:
-                    status, _, body = ask(
+                    status, headers, body = ask(
                         mine, "submit", input={"title": title}, request_key=key
                     )
                 except OSError as error:
@@ -125,7 +125,12 @@ class Callers:
                     self.unsure.add(key)
                     self.codes.add(body["error"]["data"]["code"])
                 turn += 1
-                if self.done.wait(0.25):
+                # Do not crowd out the next administrative probe while the
+                # queue drains. Keep the original request key across retries.
+                backoff = 0.25
+                if status in (429, 503) and "Retry-After" in headers:
+                    backoff = max(backoff, int(headers["Retry-After"]))
+                if self.done.wait(backoff):
                     return
             self.done.wait(0.4)
 
@@ -160,19 +165,28 @@ def kept(pool, confirmed):
 def finished(pool, confirmed):
     """All of them end, each step and each event exactly once. However many there are: only
     a minute without any progress is too long."""
-    ids = ",".join(f"'{rid}'" for _, rid, _ in confirmed.values())
-    open_ = (
-        f"SELECT count(*) FROM runtime_record WHERE kind='request' AND key IN ({ids})"
-        " AND body->>'status'<>'completed'"
-    )
-    left = int(pool.sql(open_))
+    ids = {rid for _, rid, _ in confirmed.values()}
+    assert len(ids) == len(confirmed) > 0
+
+    def remaining():
+        rows = pool.sql(
+            "SELECT coalesce(json_agg(key),'[]') FROM runtime_record"
+            " WHERE kind='request' AND body->>'status'<>'completed'"
+        )
+        return len(ids.intersection(json.loads(rows)))
+
+    left = remaining()
     while left:
-        left = until(lambda left=left: (n := int(pool.sql(open_))) < left and [n], 60)[0]
-    twice = pool.sql(
-        "SELECT count(*) FROM (SELECT request_id FROM runtime_events"
-        " WHERE event->>'type'='request.completed' GROUP BY 1 HAVING count(*)<>1) t"
+        left = until(lambda left=left: (n := remaining()) < left and [n], 60)[0]
+    completed = json.loads(
+        pool.sql(
+            "SELECT coalesce(json_agg(request_id),'[]') FROM runtime_events"
+            " WHERE event->>'type'='request.completed'"
+        )
     )
-    assert twice == "0", twice
+    assert len(set(completed)) == len(completed), "duplicate completion events"
+    assert ids.issubset(completed), "missing completion events"
+    kept(pool, confirmed)
     scope = pool.sql("SELECT scope FROM runtime_authority")
     assert pool.sql(f"SELECT runtime_continuous('{scope}')") == "t"
     assert pool.sql("SELECT count(*) FROM runtime_drift") == "0"
@@ -225,16 +239,36 @@ def asks(pool, name, url):
         name,
         input={"title": "steps 2 " + name},
         request_key="of-" + name,
-    )[0]
+    )
+
+
+def acknowledged(call, stage):
+    """Outside the fault window, retry only explicit backpressure with the same key."""
+    deadline = time.monotonic() + 60
+    while True:
+        answer = call()
+        if answer[0] == 200:
+            return answer[2]["result"]
+        if answer[0] == 429:
+            data = answer[2]["error"]["data"]
+            assert data["code"] == "queue_full" and data["retryable"] is True, data
+            assert data["outcome"] == "not_applied", data
+        else:
+            data = refused(answer)
+        delay = int(answer[1]["Retry-After"])
+        print("retry", stage, data["code"], delay, flush=True)
+        assert 0 < delay and time.monotonic() + delay < deadline, (stage, data)
+        time.sleep(delay)
 
 
 def withdraw(pool, name, url):
     """A right that is taken away right before the crash stays away."""
-    assert asks(pool, name, url) == 200
+    acknowledged(lambda: asks(pool, name, url), name)
     more = dict(principal=name, expected_epoch=1, command_id=uuid.uuid4().hex)
-    params = dict(pool.scope, role="requester", **more)
-    body = {"method": "service.access.revoke", "params": params}
-    assert post(url, pool.tokens["admin"], "/rpc", body)["result"]["epoch"] == 2
+    admin = copy.copy(pool)
+    admin.scope = dict(pool.scope, role="requester", **more)
+    result = acknowledged(lambda: ask(admin, "access.revoke", "admin"), "revoke")
+    assert result["epoch"] == 2, result
 
 
 def crash(args):
@@ -271,16 +305,30 @@ def crash(args):
                 print(json.dumps(row), flush=True)
                 report.append(row)
                 assert took < AGREED, row
-                refusals = [asks(pool, leavers[number], url) for url in urls]
+                refusals = [asks(pool, leavers[number], url)[0] for url in urls]
                 assert refusals == [403, 403], refusals
                 if lost:
                     lost.back()
                     until(lambda lost=lost: lost.state().get("role") == "replica", 120)
-        total = kept(pool, callers.confirmed)
-        # What was never confirmed is asked for again with its key and is there once.
+        # Check the original confirmations before any recovery submission.
+        before_drain = kept(pool, callers.confirmed)
+        assert before_drain + len(callers.unsure) == callers.asked
         pool.url = urls[0]
+        for key in sorted(callers.unsure):
+            title = "steps 2 " + key
+            receipt = acknowledged(
+                lambda key=key, title=title: ask(
+                    pool, "submit", input={"title": title}, request_key=key
+                ),
+                "drain",
+            )
+            callers.confirmed[key] = (time.monotonic(), receipt["request_id"], title)
+            callers.unsure.remove(key)
+        total = kept(pool, callers.confirmed)
+        assert total == callers.asked == len({r[1] for r in callers.confirmed.values()})
+        # Each revocation probe submitted exactly one additional request.
         rows = "SELECT count(*) FROM runtime_record WHERE kind='request'"
-        assert total <= int(pool.sql(rows)) <= callers.asked + args.rounds
+        assert int(pool.sql(rows)) == total + args.rounds
         finished(pool, callers.confirmed)
         assert pool.sql("SELECT generation FROM runtime_authority") == generation
         terms = pool.sql(
@@ -295,6 +343,8 @@ def crash(args):
         told(pool, terms.split(","))
         summary = {
             "rounds": report,
+            "confirmed_before_drain": before_drain,
+            "reconciled": total - before_drain,
             "confirmed": total,
             "lost": 0,
             "asked": callers.asked,
@@ -391,7 +441,10 @@ def standby(args):
     on by itself. The same when the manager is allowed to stop waiting for one."""
     with deployment(args) as pool:
         pool.start("control")
-        pool.start("runtime")
+        runtime = pool.start("runtime")
+        # A successful submit proves Control is ready, even if Runtime hasn't
+        # opened this service yet. Observe a completed job before the outage.
+        assert pool.settled(pool.submit("plain"))["status"] == "completed"
         with Callers(pool, [pool.url]) as callers:
             for strict in (True, False):
                 pool.servers.change(synchronous_mode_strict=strict)
@@ -436,7 +489,6 @@ def standby(args):
                     assert "manager_not_strict" not in alerts, alerts
         kept(pool, callers.confirmed)
         finished(pool, callers.confirmed)
-        runtime = next(p for p in pool.processes if p.role == "runtime")
         assert events(pool, runtime, "database.unconfirmed", "standby_unavailable")
         assert events(pool, runtime, "database.confirmed")
 

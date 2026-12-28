@@ -346,11 +346,21 @@ def drift(args):
             until(lambda: named(rules, good) == {("runtime", "limits")}, 10)
             waiting = pool.submit("plain")
             time.sleep(2)
-            assert pool.rpc("get", request_id=waiting)["status"] == "queued"
-            health = rules.call("health")
-            [node] = health["runtimes"]
-            assert (node["usable"], node["code"]) == (False, "configuration_differs")
-            assert "no_usable_node" in health["alerts"], health["alerts"]
+
+            # The policy check and the node report have independent 3 s clocks.
+            # Neither request may run while the node report catches up.
+            def isolated():
+                for key in (rid, waiting):
+                    assert pool.rpc("get", request_id=key)["status"] == "queued"
+                health = rules.call("health")
+                [node] = health["runtimes"]
+                if node["usable"]:
+                    return False
+                assert node["code"] == "configuration_differs", node
+                assert "no_usable_node" in health["alerts"], health["alerts"]
+                return True
+
+            until(isolated, 10)
             pool.start("runtime")
             assert pool.settled(rid)["status"] == "completed"
             assert pool.settled(waiting)["status"] == "completed"

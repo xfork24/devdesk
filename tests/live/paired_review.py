@@ -33,8 +33,12 @@ def configure_review(client, *, max_tokens=0):
         "inputs": {"feedback": {"delivery_ref": delivery()}},
         "steps": [{
             "key": "review", "stage": "work", "name": "复核配对证据",
-            "task_instructions": "复核 feedback 的基线和候选配对结果，据实决定 approve 并说明 reason。"
-                                 "逐字复制 request_id、candidate_digest 和 evidence_digest，输出 receipt。",
+            "task_instructions": "复核 feedback 的基线和候选配对结果，独立决定是否批准并说明理由。"
+                                 "在 outputs.receipt 对象内依次填写全部五个必填字段。"
+                                 "第一项 request_id 必须完整复制 feedback.request_id（含前缀），"
+                                 "第二项 candidate_digest 和第三项 evidence_digest 也从 feedback 同名字段逐字复制。"
+                                 "第四项 approve 是你的布尔决定，第五项 reason 写具体依据。"
+                                 "交付前核对 receipt 内有全部五项。只在 summary 中提及请求编号无效。",
             "harness_permission_ref": "builtin-permission-harness-read-only:2",
             "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
             "inputs": {"feedback": {"type": "source", "source": {"step": "$input", "port": "feedback"}}},
