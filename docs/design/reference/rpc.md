@@ -330,11 +330,11 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 | `GET /transactions/openapi.json` | 任一有效令牌 | 事务端点的 OpenAPI 3.1。未配置 `transaction_only` 或 `transaction_targets` 时拒绝 |
 | `POST /service/chunk` | `requester` | 续传一块，查询参数为 `project_id`、`service`、`version`、`upload_id`、`offset`、`sha256`。除最后一块外必须是 1 MiB |
 | `GET /service/file` | `requester` | 下载自己请求的 `final` 文件，须带 `request_id`、`file_id`、`revision` |
-| `GET /service/events` | 能读该请求的角色 | 单个请求的 SSE，用 `Last-Event-ID` 或 `cursor` 续接。每个进程最多 64 条，超出返回 429 |
-| `GET /service/feed` | `requester`、`admin`、`approver`、`reviewer` | 长轮询。`requester` 只见自己的请求，`admin` 见全部。`approver` 与 `reviewer` 只得到前进的游标，没有事件内容，用来得知该重新读取待办。每次最多返回一条，`wait` 大于 30 会被拒绝，最多 64 个并发。清理过历史时，游标为 0 的响应带 `compacted_through`，更早的游标返回 `resync_required`，此时重新列出请求再从 `feed_cursor` 继续 |
+| `GET /service/events` | 能读该请求的角色 | 单个请求的 SSE，用 `Last-Event-ID` 或 `cursor` 续接。每个租户在一个进程中最多 64 条，可用 `subscriptions` 调整，超出返回 429 |
+| `GET /service/feed` | `requester`、`admin`、`approver`、`reviewer` | 长轮询。`requester` 只见自己的请求，`admin` 见全部。`approver` 与 `reviewer` 只得到前进的游标，没有事件内容，用来得知该重新读取待办。每次最多返回一条，`wait` 大于 30 会被拒绝，并发上限与事件流相同，分别计数。清理过历史时，游标为 0 的响应带 `compacted_through`，更早的游标返回 `resync_required`，此时重新列出请求再从 `feed_cursor` 继续 |
 | `GET /catalog` | `admin`、`requester` | 列出该令牌能发现的服务：`tenant`、`project_id`、`service`、`version`、`base`、`digest`、`release_id`、`paused`。暂时不可用的服务仍列出，用 `unavailable` 给出原因，此时没有 `digest`、`release_id` 和 `paused` |
 
-`GET /catalog` 和 `GET /ready` 只在根路径。主配置的 `catalog` 登记了其他服务时，其余 12 条路由在 `/services/<别名>` 下各有一份，令牌按各成员自己的配置核对。请求体上限 24 MiB。
+`GET /catalog` 和 `GET /ready` 只在根路径。主配置的 `catalog` 登记了其他服务时，其余 12 条路由在 `/services/<别名>` 下各有一份，令牌按各成员自己的配置核对。请求体上限 24 MiB。令牌无效的调用在读取请求体之前就被拒绝，超过 64 KiB 或没有长度的请求体还要先核对令牌是否已撤销。
 
 除 `/live`、`/health`、`/ready` 和静态文件外，都要带 `Authorization: Bearer <令牌>`。令牌至少 32 个字符，对应配置 `tokens` 中的一项 `principal` 与 `role`。
 
@@ -453,7 +453,7 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 | 403 | `denied`。令牌无效、角色不符、范围不符和请求不存在都用它 |
 | 409 | `idempotency_conflict`、`stale` |
 | 503 | 存储暂时没有给出结果，例如 `commit_unknown`、`writer_unavailable`、`transaction_rolled_back`、`durability_unconfirmed`、`runtime_storage`、`object_unavailable` |
-| 429 | 容量不足，例如 `queue_full`、`group_limit`、`service_paused`。事件流或 feed 达到并发上限时没有响应体 |
+| 429 | 容量不足，例如 `queue_full`、`group_limit`、`service_paused`。事件流或 feed 达到并发上限时为 `rate_limited` |
 | 400 | 其余错误，`code` 写明原因，例如 `invalid_files`、`recovery_only` |
 
 可以重试的错误带 `Retry-After`、`error.data.retryable: true` 和 `error.data.outcome`。`not_applied` 表示没有生效，`unknown` 表示可能已经生效。两种情况都用原来的键重发，已生效时返回原结果。

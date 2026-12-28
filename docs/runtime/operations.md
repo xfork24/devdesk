@@ -7,7 +7,7 @@
 | `GET /live` | 进程存活 |
 | `GET /health` | 该服务能在当前世代写主库。失败时正文给出 `reason`。超时 1.4 秒，每个服务最多 16 个并发探测 |
 | `GET /ready` | 该进程至少有一个服务可用，正文为服务总数和可用数。有服务因配置不一致停用时，`differs` 列出服务和字段 |
-| `service.health`（admin） | 请求计数、停滞、租约过期、归档积压、未结交易、节点与构建摘要。`runtimes` 列出各节点能否执行，`blocked_requests` 与 `failing_jobs` 列出停住的请求和持续失败的后台任务。`retention` 给出[清理](storage-and-recovery.md#保留与清理)的进度和暂不清理的请求 |
+| `service.health`（admin） | 请求计数、停滞、租约过期、归档积压、未结交易、节点与构建摘要。`runtimes` 列出各节点能否执行，`blocked_requests` 与 `failing_jobs` 列出停住的请求和持续失败的后台任务。`retention` 给出[清理](storage-and-recovery.md#保留与清理)的进度和暂不清理的请求。`separation` 说明[租户是否由数据库隔离](storage-and-recovery.md#数据库账户与租户隔离) |
 | `POST /release` 的 `status` | 各版本的就绪节点，以及仍被在途请求引用的版本 |
 | `/cluster.html` | [审批与运维页面](#审批与运维页面)，需要配置 `web_root` |
 
@@ -76,7 +76,7 @@ Control 配置 `web_root` 后，在 `/cluster.html` 提供页面。审批人看�
 | 级别 | 事件 |
 |---|---|
 | `error`：工作因此结束 | `process.failed`、`node.unusable`、`request.step_failed`、`webhook.dead`、`agent.turn_failed`、`service.refused`、`schema.step_failed` |
-| `warn`：会自动重试，或需要有人看 | `job.failed`、`archive.failed`、`delegation.failed`、`claim.failed`、`lease.lost`、`request.interrupted`、`configuration.differs`、`database.error`、`control.refused`、`alert.started`、`alert.not_delivered`、`node.removed` 等 |
+| `warn`：会自动重试，或需要有人看 | `job.failed`、`archive.failed`、`delegation.failed`、`claim.failed`、`lease.lost`、`request.interrupted`、`configuration.differs`、`database.error`、`control.refused`、`alert.started`、`alert.not_delivered`、`node.removed`、`tenants.not_separated` 等 |
 | `info` | `service.available`、`node.usable`、`configuration.agrees`、`process.stopping`、`schema.upgraded`、`alert.ended`、`agent.ready` 等 |
 
 `alert.started` 和 `alert.ended` 只在配置了告警推送时出现。
@@ -129,7 +129,7 @@ Control 配置 `web_root` 后，在 `/cluster.html` 提供页面。审批人看�
 
 每条有 `at`、`kind`、`action`、`actor`、`role`，以及可能有的 `request_id`、`reason` 和 `detail`。升级前的受理、发布、撤权和规则变更已经复制过来。升级前的审批只保留在请求的事件里。
 
-被拒绝的调用按调用者、方法、原因和小时合并成一条，`count` 为次数，`at` 与 `last_at` 为首末时间，约 5 秒后可见。令牌无效时 `actor` 为 `token:<令牌的 SHA-256>`，没有令牌时为 `nobody`。一个 Control 每小时最多分别记录 32 个陌生令牌，其余合并到 `others`。这类记录保留 90 天，其他审计不删除。
+被拒绝的调用按调用者、方法、原因和小时合并成一条，`count` 为次数，`at` 与 `last_at` 为首末时间，约 5 秒后可见。令牌无效时 `actor` 为 `token:<令牌的 SHA-256>`，没有令牌时为 `nobody`。这样的调用在读取请求体之前就被拒绝，`/rpc` 上的 `action` 因此记为 `rpc`，不含方法名。一个 Control 每小时最多分别记录 32 个陌生令牌，其余合并到 `others`。这类记录保留 90 天，其他审计不删除。
 
 ## 运维工具
 

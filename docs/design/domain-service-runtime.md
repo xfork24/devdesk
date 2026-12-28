@@ -165,7 +165,7 @@ sequenceDiagram
 
 `domain-onboarding` 与 `software-development` 声明了工程扩展，只在开发 Host 运行，用来生产能部署到集群的业务包。逐项支持范围见[哪些包能在生产运行](../runtime/README.md#哪些包能在生产运行)。
 
-作用域是逻辑隔离，应用账户能访问同一数据库内的全部作用域。不同客户的生产数据应使用独立的数据库、存储桶和密钥。平台还没有组织级的统一隔离，见[组织归属](organization-boundaries.md)。
+为每个租户声明数据库账户后，数据库按账户隔离作用域，见[数据库账户与租户隔离](../runtime/storage-and-recovery.md#数据库账户与租户隔离)。只用单一账户时是逻辑隔离，该账户能访问库内的全部作用域。对象存储不做这层隔离。不同客户的生产数据应使用独立的数据库、存储桶和密钥。平台还没有组织级的统一隔离，见[组织归属](organization-boundaries.md)。
 
 <a id="九验收证据"></a>
 

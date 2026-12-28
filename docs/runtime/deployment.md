@@ -113,6 +113,7 @@ Runtime 主配置的 `parallel_requests` 是一个进程同时执行的请求数
 | `webhook` | 整个部署的单一回调目标，字段为 `url` 和 `secret` |
 | `retention` | 历史保留多久。缺省不删除任何内容，见[保留与清理](storage-and-recovery.md#保留与清理) |
 | `control_policy` | 首次启动时登记敏感配置的摘要，此后配置不一致的 Control 不工作。目标路由只计入身份，续发证书不算变化。更换摘要要走换代交接 |
+| `subscriptions` | 该租户在一个 Control 进程中最多同时保持多少条事件流，feed 另计同样的数量。默认 64。同一租户的多个服务共用，取其中最大的值 |
 | `paused` | 部署时就停止受理，之后不能改。日常暂停和恢复用[运维工具](operations.md#运维工具) |
 
 ### 配置文件与现行规则
@@ -200,12 +201,12 @@ podman --url unix:///run/devdesk-containers/engine.sock pull "$(cat /opt/devdesk
 
 3. 放置领域包，权限为 `644`，例如 `/opt/devdesk-packages/service.zip`。
 
-4. 在数据库中建一个应用账户，例如 `CREATE ROLE devdesk_app LOGIN PASSWORD ...`，不需要其他权限。然后写配置，每个文件都属于 root，权限 `600`：
+4. 在数据库中建一个应用账户，例如 `CREATE ROLE devdesk_app LOGIN PASSWORD ...`，不需要其他权限。多个租户共用一个库时，给每个租户的每个角色各建一个，见[数据库账户与租户隔离](storage-and-recovery.md#数据库账户与租户隔离)。然后写配置，每个文件都属于 root，权限 `600`：
 
 | 文件 | 内容 |
 |---|---|
 | `/etc/devdesk/migrate.json` | 只有 `database`，使用数据库所有者 |
-| `/etc/devdesk/migrate.env` | `DEVDESK_MIGRATE_ARGS="--application <应用账户>"` |
+| `/etc/devdesk/migrate.env` | `DEVDESK_MIGRATE_ARGS="--application <应用账户>"`，分别建了账户时为 `--accounts <声明文件>` |
 | `/etc/devdesk/control.json` | 上面的通用字段和 Control 字段，使用应用账户 |
 | `/etc/devdesk/runtime.json` | 通用字段，去掉 `tokens`、`webhook`、`alerts`、`web_root`，加上下面的 `containers` |
 | `/etc/devdesk/adapter.json` | 使用 Saga 时才需要，见[业务事务](transactions.md#运行适配器)。目标系统的凭据只写在这里 |

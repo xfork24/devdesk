@@ -161,7 +161,66 @@ DEVDESK_CLUSTER_CONFIG=/etc/devdesk/owner.json devdesk-host --role migrate --app
 - `--check` 只读：用全部记录重算 `runtime_tally` 并比较，不一致时以 `counters_differ` 结束。恢复备份后执行一次。停写后用视图 `runtime_recount` 的值改写该表即可修正。
 - 某张表被长事务占用超过 10 秒时，以 `schema_in_use` 结束，稍后重跑即可。
 - 从版本 7 或更早升级后，先用升级前的配置启动 Control。它核对旧登记，把配置中的值登记为现行规则的第一次修订，其他进程等它完成。配置与旧登记不同时以 `scope_mismatch`、`coordination_mismatch`、`scheduler_policy_mismatch`、`release_policy_mismatch` 或 `control_policy_drift` 拒绝。全部进程换成新程序后再在线修改，见[配置变更](operations.md#配置变更)。
-- 已有写入权的账户在每次迁移后自动补齐新表的权限。`--application` 用来加入新账户，可以重复。
+- 已有写入权的账户在每次迁移后自动补齐新表的权限。`--application` 用来加入新账户，可以重复。这样的账户能读写库内全部租户，见[数据库账户与租户隔离](#数据库账户与租户隔离)。
+
+## 数据库账户与租户隔离
+
+多个租户共用一个库时，给每个服务目录、每个角色各建一个数据库账户，并声明它负责的作用域。行级策略按账户过滤全部 `runtime_*` 表、分区和视图，查询漏写作用域条件，或者账户的口令泄露，都读不到其他租户的数据。
+
+| 账户的角色 | 在自己的作用域内能做什么 |
+|---|---|
+| `control` | 全部应用操作 |
+| `runtime` | 执行请求。读不到令牌、规则、审计、告警和发布决定。发布登记、受理开关和配额归属只读 |
+| `adapter` | 与 `runtime` 相同，另可读取审批人名单和撤权记录，看不到令牌摘要 |
+| `service` | 用 `--application` 登记的单一账户，拥有全部作用域和全部角色的权限 |
+
+账户能做什么由 [`application.sql`](../../sql/runtime/application.sql) 授权，能看到谁的数据由 `runtime_account` 表决定，该表只有数据库所有者能写。以所有者权限执行的函数都先核对调用账户的作用域。每个作用域的唤醒通知使用各自的频道，频道名只有它的账户能读到。
+
+### 声明账户
+
+账户由数据库管理员创建，不能是超级用户，也不能有 `BYPASSRLS`、`CREATEROLE`、`REPLICATION`、schema 的 `CREATE` 权限，或者属于所有者和其他已声明账户的角色。不符时以 `account_unbounded` 拒绝。声明文件不含口令：
+
+```json
+{ "accounts": {
+  "north_control": { "role": "control", "scopes": [{ "namespace": "prod", "tenant": "north" }] },
+  "north_runtime": { "role": "runtime", "scopes": [{ "namespace": "prod", "tenant": "north" }] }
+} }
+```
+
+```sh
+DEVDESK_CLUSTER_CONFIG=/etc/devdesk/owner.json devdesk-host --role migrate --accounts /etc/devdesk/accounts.json
+```
+
+`namespace` 和 `tenant` 与部署配置一致。重复执行时，文件中列出的账户以文件为准，没有列出的账户不变。登录角色也可以不声明，而是加入一个已声明的角色，这样更换口令时能新旧两个登录并存。委派的父子服务在同一个库中时，两边都写进同一账户的 `scopes`。作用域可以先声明后初始化，初始化仍由所有者执行。
+
+### 从单一账户切换
+
+切换不改动业务数据。有多个 Control 和 Runtime 时逐个重启，受理不中断。每一步之后都可以停下来，旧账户在最后一步之前一直有效。
+
+1. 用所有者执行 `--role migrate`，升级表结构。
+2. 创建新账户，写声明文件，执行 `--accounts`。报告中每个账户的 `started` 应等于 `scopes`，不等说明有作用域名写错或还没初始化。
+3. 把各配置文件的 `database` 换成新账户，逐个重启 Control、Runtime 和 Adapter。
+4. 确认没有进程和工具还在用旧账户：`SELECT usename, count(*) FROM pg_stat_activity GROUP BY 1`。
+5. 收回旧账户的全部权限：`--role migrate --withdraw runtime_application`，并从 `migrate.env` 去掉它的 `--application`。
+6. `service.health` 的 `separation` 应为 `{"account": "control", "separated": true, "reason": null}`。
+
+没有隔离时，`service.health` 的 `separation.reason` 给出原因，每个进程启动时记录一次 `tenants.not_separated`：
+
+| `reason` | 含义 |
+|---|---|
+| `account_is_owner` | 进程使用数据库所有者或超级用户 |
+| `account_has_every_scope` | 进程使用 `--application` 登记的账户 |
+| `another_account_has_every_scope` | 本进程的账户已隔离，库里还有能读写全部租户的账户 |
+
+部署前的 `--role preflight` 加上 `--database`，会用目标配置的账户做同样的检查。账户没有声明所需作用域时，进程以 `account_not_declared` 拒绝启动，角色不符时以 `account_role_mismatch` 拒绝。
+
+### 隔离之外的部分
+
+- 数据库所有者、超级用户，以及用它们连接的离线工具和备份。
+- 数据库的公共目录：账户名、连接数、表的总大小和总行数，以及咨询锁。知道其他作用域摘要的人能占住它的咨询锁，影响的是可用性。
+- 对象存储。文件按作用域分目录，但各服务共用配置中的桶凭据。需要在存储侧也隔离时，给每个租户配置自己的桶和凭据。
+- 共享仲裁空间中的业务键：其他作用域只能得知某个键已被占用。
+- 配额组只在同一租户内生效，不同租户写同一个组名时各算各的。
 
 ## v2 账本布局
 
