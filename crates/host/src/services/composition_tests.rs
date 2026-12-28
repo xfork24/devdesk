@@ -598,6 +598,48 @@ fn a_busy_package_cannot_hide_a_later_package_and_spare_slots_are_used() -> Resu
 }
 
 #[test]
+fn a_parent_that_waits_for_several_looks_again_when_one_comes_to_rest() -> Result<()> {
+    let dir = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
+    let mut db = Ledger::open(&w)?;
+    let (mut parent, mut one, mut other) = (request("a"), request("b"), request("c"));
+    for child in [&mut one, &mut other] {
+        child["parent_request_id"] = json!("a");
+        child["status"] = json!("queued");
+    }
+    parent["join"] = json!({"until":"first","calls":[]});
+    let due = |db: &Ledger| -> Result<bool> {
+        let rows = db.read().runnable(9, "", |_| false)?;
+        Ok(rows.iter().any(|(_, id)| id == "a"))
+    };
+    let later = |tx: &Tx<'_>| tx.defer("a", now() + 600_000);
+    db.write(|tx| {
+        tx.save(&mut parent, "request.started", json!({}))?;
+        later(tx)?;
+        one["status"] = json!("running");
+        tx.save(&mut one, "request.started", json!({}))
+    })?;
+    assert!(!due(&db)?, "a child that goes on is no news");
+    for status in ["completed", "waiting_interaction"] {
+        db.write(|tx| {
+            later(tx)?;
+            other["status"] = json!(status);
+            tx.save(&mut other, "request.progress", json!({}))
+        })?;
+        assert!(due(&db)?, "{status}");
+    }
+    db.write(|tx| {
+        parent["join"] = Value::Null;
+        tx.save(&mut parent, "progress", json!({}))?;
+        later(tx)?;
+        one["status"] = json!("failed");
+        tx.save(&mut one, "request.failed", json!({}))
+    })?;
+    assert!(!due(&db)?, "a parent that waits for nobody is left alone");
+    Ok(())
+}
+
+#[test]
 fn service_scheduler_resumes_due_interaction_and_stops_cleanly() -> Result<()> {
     use std::time::{Duration, Instant};
     let dir = tempfile::tempdir().unwrap();

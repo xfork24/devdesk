@@ -1246,6 +1246,10 @@ try {
       "--role", "preflight", "--zip", path.resolve(rest[0]), "--target", path.resolve(target),
       ...(flag("--inventory") ? ["--inventory"] : []),
     ], { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 });
+    const missing = result.status ? JSON.parse(result.stdout || "{}").missing : null;
+    if (missing)
+      throw new Failure([`package_unsupported：目标部署不提供 ${path.basename(rest[0])} 需要的能力`, ...missing.map(
+        ({ service, code, names, reason }) => `  ${service} ${code} ${names.join("、")}（${reason}）`)].join("\n"));
     if (result.error || result.status !== 0) throw new Error(result.error?.message || result.stderr);
     process.stdout.write(result.stdout);
   } else if (command === "target") {

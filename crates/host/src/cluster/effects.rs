@@ -46,19 +46,14 @@ pub(super) fn advance(
 ) -> devdesk_domain::Result<(&'static str, Option<u64>)> {
     use devdesk_domain::ServiceOperation as Op;
     use kernel::{ExecutionScope, Facts, Next};
-    if nested::active(r) {
-        return nested::settle(c, t, r, next);
-    }
     let scope = ExecutionScope::bind(r)?;
     let facts = Facts::of(receipt.clone());
     let decision = kernel::reduce(&scope, r, next, facts, t.now, |row, op, effect| {
         let mut apply = || -> devdesk_domain::Result<Next> {
             let suspended = |(event, due)| Next::Suspended(event, due);
             match op {
-                Op::Call | Op::Observe | Op::Forward | Op::Adopt => {
-                    nested::apply(c, t, row, effect)
-                        .map(suspended)
-                        .map_err(coded)
+                Op::Call | Op::Observe | Op::Forward | Op::Adopt | Op::CancelCall => {
+                    nested::apply(c, t, row, effect).map(suspended)
                 }
                 Op::Workflow => {
                     agent::prepare(c, row, effect).map_err(coded)?;
@@ -89,7 +84,7 @@ pub(super) fn advance(
                     Ok(Next::Suspended("interaction.required", None))
                 }
                 Op::Complete => {
-                    nested::finish(row).map_err(coded)?;
+                    nested::finish(row)?;
                     checked(effect.get("publish_key").is_none(), "unsupported_gate")
                         .map_err(coded)?;
                     if let Some(schema) = row["contract"].get("output_schema") {

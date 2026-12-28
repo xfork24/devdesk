@@ -3,6 +3,7 @@
 //! has to save, release and schedule. Neither host writes `blocked`, `cancelling`, `cancelled` or
 //! `failed` itself.
 use super::*;
+use children::private;
 use decision::{Action, Status, Verdict, verdict};
 use devdesk_domain::Error;
 use failure::{Class, coded};
@@ -64,6 +65,9 @@ fn stop(r: &mut Value, actor: &str) -> Option<Value> {
         return None;
     }
     let question = clear_wait(r);
+    if r["join"].is_object() {
+        r["join"] = Value::Null;
+    }
     enter(r, Status::Cancelling);
     r["pending"] = json!(STOPPING);
     r["cancelled_by"] = json!(actor);
@@ -118,13 +122,27 @@ pub fn cancel(r: &mut Value, actor: &str) -> Result<Option<Value>> {
     Ok(stopped)
 }
 
-/// A private child lives inside its parent and has nothing outside: it ends with it.
+/// Private children live inside their parent and have nothing outside: they end with it.
 pub fn stop_private(r: &mut Value) {
-    if r["child"].is_object() && !terminal(&r["child"]) {
-        stop_private(&mut r["child"]);
-        enter(&mut r["child"], Status::Cancelled);
-        r["child"]["interaction"] = Value::Null;
+    let running = |(slot, child): (usize, &Value)| (!terminal(child)).then_some(slot);
+    let open: Vec<_> = private::slots(r).filter_map(running).collect();
+    for slot in open {
+        if let Some(child) = private::at_mut(r, slot) {
+            withdraw(child);
+        }
         r["relay"] = Value::Null;
+    }
+    if r["join"].is_object() {
+        r["join"] = Value::Null;
+    }
+}
+
+/// Ends one private child, for example because its parent no longer needs it.
+pub fn withdraw(child: &mut Value) {
+    if !terminal(child) {
+        stop_private(child);
+        enter(child, Status::Cancelled);
+        child["interaction"] = Value::Null;
     }
 }
 

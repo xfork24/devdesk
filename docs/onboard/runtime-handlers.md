@@ -52,8 +52,9 @@
 | `business` | `operation`、`key` 等 | 读取为 `{ key, revision, data }`，写入为 `{ key, revision }` |
 | `interaction` | `role`、`actions`、`data`、`schema` | `action`、`answer`、`role`、`interaction_id` |
 | `workflow` | `operation`、`input` | 工作流状态，或 Agent 一轮的交付 |
-| `call`、`observe`、`adopt`、`forward` | `call_key`、`call_revision` 等 | 子请求的 `status`、`interaction`，采纳后含 `result` |
-| `cancel_call`、`answer` | 同上 | 仅开发 Host |
+| `call`、`observe`、`adopt`、`forward`、`cancel_call` | `call_key`、`call_revision` 等 | 子请求的 `status`、`interaction`，出错时有 `error_code`，采纳后含 `result` |
+| `call`、`observe` 带 `calls` | `calls`（每项的字段与单个相同）、`until`（`all` 或 `first`） | `{ calls: [...] }`，按提交的顺序逐项给出 |
+| `answer` | 同单个调用 | 仅开发 Host |
 | `transaction` | `operation`、`key`、`units`、`payload`、`expires_at` | `{ kind: "transaction", items: [...] }` |
 
 `material`、`business`、`workflow` 和 `transaction` 的 `operation` 必须先在契约中声明，见[业务建模与服务契约](modeling-and-catalog.md)。材料操作的参数和回执字段见[文档、图像与 Excel](../sdk/office-materials.md)。
@@ -65,8 +66,9 @@
 - 文件回执只读 `receipt.file_id`。开发 Host 的名称和摘要在回执顶层，集群放在 `receipt.output` 里。
 - `file.content` 只写文本。JSON 先 `JSON.stringify`，二进制用 `content_base64`，单个不超过 16 MiB。
 - 材料操作只用 `recognize` 和 `sheet_write`。
-- `call` 固定写 `budget: 1`、`call_revision: 1`，不带文件，并写明 `interaction_mode`。
-- 不使用 `cancel_call`、`answer` 和 `complete.publish_key`。
+- `call` 固定写 `budget: 1`，不带文件，并写明 `interaction_mode`。
+- 要处理子请求失败的，用 `calls` 列出子请求，或写 `required: false`。单独发起的必要调用失败时，集群直接以它的错误结束父请求。
+- 不使用 `answer` 和 `complete.publish_key`。
 - 写入实体的 `data` 要符合实体 Schema。两端的 `state_put` 都会校验，不符时步骤失败。
 - 调用方必须看到的拒绝原因写进 `result`。带 `code` 的错误在两端都保留消息和 `handler_code`，没有 `code` 的异常只显示通用说明。
 
@@ -163,8 +165,24 @@ export const handlers = { "desk-demo.apply.process": process };
 - `call` 登记子请求，`observe` 查看进展，`adopt` 采纳结果。必要的调用没有采纳时，父请求不能完成。
 - 子服务提问时，带 `relay: true` 的待办可用 `forward` 转交给父请求的调用方，字段为子待办的 `interaction_id` 和 `revision`。
 - 开发 Host 上，操作员用 `service.bind` 把依赖绑定到另一个项目中的内部服务。
+- 一步可以同时发起几个子请求，见下面。
 - 集群里，同包的内部服务由部署配置授权。子服务只能返回 `interaction`、`complete`、`continue`、`wait`、`call`、`observe`、`forward`、`adopt`。
 - 集群里的跨包调用只支持一层只读计算，子服务只能返回 `wait`、`continue`、`complete`、`fail`。完成后回执直接带 `result`，父服务不再 `adopt`。
+
+### 同时发起几个子请求
+
+```js
+const one = (name) => ({ call_key: name, call_revision: 1, service: `desk-demo.${name}`, version: 1,
+  interaction_mode: "none", budget: 1, input: {} });
+return { state, effect: { kind: "call", calls: ["stock", "price", "credit"].map(one), until: "all" } };
+```
+
+- 子请求完成、失败、取消或在等人，就算有了结果。`until: "all"` 等全部，`"first"` 等第一个。处理器不必用 `wait` 轮询。
+- 每一项给出 `status`、`error_code`、`handler_code` 和 `error_message`，怎样处理失败由父服务决定：用别的结果、把 `call_revision` 加 1 再做一次，或返回 `fail`。
+- 不再需要的子请求用 `cancel_call` 停止。全部子请求都结束，必要的都已采纳，父请求才能完成。
+- 集群里这些子请求由持有父请求租约的节点执行，处理器同时运行，占用 [`parallel_children`](../runtime/deployment.md) 的位置，没有空位时轮流执行。父请求没有在等的子请求暂停，再次等待时继续。开发 Host 上每个子请求各自执行，不受父请求影响。
+
+完整示例见[订单核对包](../../tests/fixtures/order-check/services/decide/src/handler.mjs)。
 
 ## 6. Agent 与识别
 

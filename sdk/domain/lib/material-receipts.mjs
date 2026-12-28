@@ -45,6 +45,7 @@ function compare(shape, value, at) {
 function expected(effect, contract) {
   const { kind } = effect;
   if (kind === "material") return [effect.operation, MATERIAL_RECEIPTS[effect.operation]];
+  if (effect.calls && (kind === "call" || kind === "observe")) return [`${kind} calls`, RECEIPT_SHAPES.effects.calls];
   if (CALLS.has(kind)) return [kind, RECEIPT_SHAPES.effects.call];
   if (kind === "transaction") {
     // 开发 Host 的本地库存原子组在审批后返回库存结果，其他事务返回每一项的生效证据。
@@ -82,6 +83,19 @@ function settledProblems(effect, receipt, contract) {
     : units === undefined || units === planned[i].units ? [] : [`第 ${i + 1} 项的 units 应为 ${planned[i].units}`]);
 }
 
+// 列出几个子请求的一步，回执按同样的顺序逐项给出，而且等的条件已经满足。
+const RESTS = new Set(["completed", "failed", "cancelled", "waiting_interaction"]);
+function gatheredProblems(effect, receipt) {
+  const rows = receipt.calls ?? [];
+  const same = (one, i) => one.call_key === effect.calls[i]?.call_key && one.call_revision === effect.calls[i]?.call_revision;
+  if (rows.length !== effect.calls.length || !rows.every(same))
+    return ["calls 须与这一步列出的子请求逐项对应，顺序相同"];
+  const rested = rows.filter((one) => RESTS.has(one.status)).length;
+  return effect.until === "first"
+    ? rested ? [] : ["until 为 first 时，至少一个子请求已结束或在等人"]
+    : rested === rows.length ? [] : ["每个子请求都结束或在等人之后，处理器才收到回执"];
+}
+
 // 夹具可以只写处理器用到的字段；写出的字段必须是平台真会返回的，类型也要一致。
 // previous 是上一步的回执：等待不产生新回执，处理器看到的仍是它。
 export function receiptProblems(effect, receipt, contract = null, previous = null) {
@@ -91,6 +105,7 @@ export function receiptProblems(effect, receipt, contract = null, previous = nul
   const [name, shape] = expected(effect, contract);
   if (!shape) return [];
   const problems = compare(shape, receipt, "receipt");
+  if (effect.calls && !problems.length) problems.push(...gatheredProblems(effect, receipt));
   if (name === "state_put" && receipt?.conflict !== undefined && effect.on_conflict !== "receipt")
     problems.push('只有写操作附带 on_conflict: "receipt" 时才返回冲突回执，否则平台直接结束本步骤');
   if (name === "transaction" && !problems.length) problems.push(...settledProblems(effect, receipt, contract));

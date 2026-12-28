@@ -34,6 +34,7 @@ mod members;
 mod nested;
 mod node;
 mod object_generation;
+mod offer;
 mod places;
 mod policy;
 mod refusals;

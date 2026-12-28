@@ -11,7 +11,8 @@
     "transaction local.inventory": {"changes": "object"},
     "continue": "null",
     "interaction": {"interaction_id": "text", "revision": "number", "action": "text", "subject": "text", "role": "text", "sha256": "text?", "file_id": "text?", "at": "number", "prompt_digest": "text", "answer_digest": "text", "assurance": "text", "issuer": "text", "evidence_digest": "text", "downstream_digest": "text", "answer": "any", "files": ["#file"], "question_id": "any", "closed": "boolean", "status": "text"},
-    "call": {"call_key": "text", "call_revision": "number", "status": "text", "revision": "number", "report_digest": "text?", "progress": "any", "interaction": "any", "result": "any", "error_code": "text?", "files": ["#delivered"]}
+    "call": {"call_key": "text", "call_revision": "number", "status": "text", "revision": "number", "report_digest": "text?", "progress": "any", "interaction": "any", "result": "any", "error_code": "text?", "error_message": "text", "handler_code": "text", "files": ["#delivered"]},
+    "calls": {"calls": [{"call_key": "text", "call_revision": "number", "status": "text", "interaction": "any", "error_code": "text?", "error_message": "text", "handler_code": "text", "files": ["#delivered"]}]}
   },
   "business": {
     "intake": {"entity_id": "text", "revision": "number"},

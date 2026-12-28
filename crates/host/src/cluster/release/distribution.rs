@@ -2,8 +2,8 @@
 //! Publishing bytes grants no traffic. Staging, readiness and a separate
 //! approval still have to succeed before any new request can select them.
 use super::{digest, text};
-use crate::cluster::admission;
 use crate::cluster::{Cluster, checked};
+use crate::cluster::{admission, offer};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use devdesk_adapters::{domain_packages::ServiceBundle, service_cluster::Outcome};
 use serde_json::{Value, json};
@@ -11,7 +11,8 @@ use std::sync::Arc;
 
 const MAX_ARCHIVE: usize = 16 * 1024 * 1024;
 
-fn validate(c: &Cluster, id: &str, bytes: &[u8]) -> Outcome<Arc<ServiceBundle>> {
+/// `new`: nobody runs these bytes yet, so everything they need has to be there.
+fn validate(c: &Cluster, id: &str, bytes: &[u8], new: bool) -> Outcome<Arc<ServiceBundle>> {
     checked(
         !bytes.is_empty() && bytes.len() <= MAX_ARCHIVE,
         "invalid_package_size",
@@ -25,6 +26,9 @@ fn validate(c: &Cluster, id: &str, bytes: &[u8]) -> Outcome<Arc<ServiceBundle>> 
         .get(text(&c.cfg, "digest")?)
         .ok_or("unknown_package")?;
     let version = c.cfg["version"].as_u64().ok_or("missing_version")?;
+    if new {
+        offer::complete(&c.rules(), bytes)?;
+    }
     let bundle =
         ServiceBundle::open(bytes, id, text(&c.cfg, "service")?, version).map_err(|e| e.code)?;
     admission::validate(&c.rules(), &bundle, admission::clock())?;
@@ -54,7 +58,7 @@ pub(in crate::cluster) fn publish(c: &Cluster, actor: &Value, cmd: &Value) -> Ou
     let bytes = STANDARD
         .decode(encoded)
         .map_err(|_| "invalid_package_encoding")?;
-    let bundle = validate(c, id, &bytes)?;
+    let bundle = validate(c, id, &bytes, true)?;
     let stage = c.stage(&bytes)?;
     checked(stage.digest == id, "package_digest_mismatch")?;
     let receipt = c.authorized(actor,|t| {
@@ -94,7 +98,7 @@ pub(in crate::cluster) fn ensure(c: &Cluster, id: &str) -> Outcome<()> {
         receipt["bytes"].as_u64() == Some(bytes.len() as u64),
         "invalid_package_size",
     )?;
-    cache(c, id, validate(c, id, &bytes)?)
+    cache(c, id, validate(c, id, &bytes, false)?)
 }
 
 /// Derive these bindings from the actual verified ZIP and the protected

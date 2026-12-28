@@ -52,6 +52,11 @@ runtime/worker.mjs              可选：没有服务契约的扩展钩子；所
   - 契约的 `batch` 为 `independent` 时，除 `kind` 外只写 `operation` 和 `items`。`items` 有 1 到 128 项，每项含 `key`、`units`、`payload`、`expires_at`，`key` 互不相同。
   - `payload` 须符合契约的 `payload_schema`。契约声明了 `compensation` 时，`copy_fields` 列出的字段都要写，`units_field` 指定的字段等于 `units`。
   - 契约声明了 `saga` 时，`payload.action` 等于声明的 `action`，写了 `payload.amount` 就须等于 `units`。批次须覆盖输入中的全部业务键，声明了 `total_pointer` 时 `units` 合计等于它指向的总量。
+- 调用别的服务用 `call`：写 `service`、`version`（须在契约 `dependencies` 里）、`call_key`、从 1 递增的 `call_revision`、`input`、`interaction_mode`。同一份调用重复提交不会再次执行。
+  - 几项互不依赖的工作用一步同时发起：`{ kind: "call", calls: [{ call_key, call_revision, service, version, input, … }], until }`，`observe` 同样可以带 `calls`。`until` 为 `all`（默认）时等全部，为 `first` 时等第一个。子请求完成、失败、取消或在等人，就算有了结果。处理器不要自己用 `wait` 轮询。
+  - 子请求失败时怎么办由父处理器决定：用别的结果、把 `call_revision` 加 1 再做一次，或返回 `fail`。用 `calls` 列出或写了 `required: false` 的子请求，失败时把 `status`、`error_code`、`handler_code`、`error_message` 交给处理器。单独发起又没有写 `required: false` 的，生产运行时直接以子请求的错误结束父请求。
+  - 完成前每个子请求都须结束，不再需要的用 `cancel_call` 停止。除 `required: false` 的以外，每个 `call_key` 的最后一次都须 `adopt`。结果从 `adopt` 的回执读取，一步采纳一个。
+  - 子请求要问人时，父处理器用 `forward` 转交，带上问题的 `interaction_id` 和 `revision`，一次转交一个。
 - 使用 `state_get` 或 `state_put` 时，Host 在顶层提供服务范围内稳定的 `requester_id` 与受理时间 `created_at`（Unix 毫秒值）。校验跨请求操作人时比较原记录和当前请求的 `requester_id`。业务输入不能证明身份。测试夹具也可在顶层指定这两个字段。
 - `complete.files` 接收本请求已生成的文件 id 数组。用 `material` 效果生成的文件取 `receipt.output.file_id`。例如 `sheet_write` 传 `filename` 和 `document.sheets`，已有回执即可交付。处理器自产的文件先返回 `file` 效果，再取 `receipt.file_id`。
 - 识别区域按版面上的整个单元格或填写框划定，四边留出余量，不按样例文字的长短和位置划定。同一格的内容在别的材料上可能更长、更短或偏到一侧，按样例文字裁紧的区域会切掉字符。字段的校验（如枚举、数字格式、范围）不通过时按契约转人工或标记，不当作已确认的值。
@@ -63,6 +68,7 @@ runtime/worker.mjs              可选：没有服务契约的扩展钩子；所
   - `sheet_read`：`rows[行][列]` 含 `address` 和 `data`（`type`、`value`），未读完时 `next_row` 为下一行。`word_read`：`blocks`、`next_offset`。`sheet_write`、`word_write` 只需读 `output.file_id`。
   - `state_get`：`{ key, revision, data }`，没有记录时 `revision` 为 0、`data` 为 null。`state_put`：`{ key, revision }`，用了 `on_conflict: "receipt"` 且冲突时为 `{ key, conflict: true }`。
   - `transaction`：`items` 与提交的各项一一对应、顺序相同，单笔操作取 `items[0]`。每项含 `key`、`units`、`receipt`、`result_digest`（可为 null）。这里的 `key` 是平台计算的标识，需要业务键时按顺序取提交时的值。每一项都足额生效后处理器才会收到回执。契约的 `saga.on_refused` 为 `continue` 时，被拒的项带 `refused: true`，`units` 为 0，`receipt` 为 null，后续批次只提交其余各项；没有声明或全部被拒时整单停止。`target` 为 `local.inventory` 的原子操作没有 `items`，回执是 `changes`，按资源给出 `available` 和 `revision`。
+  - `call`、`observe`：`status`、`interaction`、`error_code` 等。带 `calls` 的一步返回 `calls`，按提交的顺序逐项给出 `call_key`、`call_revision`、`status`、`interaction`、`error_code`（没有出错为 null）。`adopt` 另有 `result`。
   - 其他材料操作的字段见 SDK 的 `lib/material-receipts.mjs`。
 - 拒绝时抛出带 `code` 的 Error：`Object.assign(new Error(message), { code })`。
 

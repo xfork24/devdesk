@@ -147,6 +147,30 @@ function sagaProblems({ items, units }, contract, input, operation, refused) {
   return problems;
 }
 
+// 子调用。一步可以写一个，也可以用 calls 列出几个，until 决定等到全部还是第一个
+// （与 crates/core/src/service_runtime/children.rs 的 group 相同）。
+function childProblems({ kind, calls, until, ...own }, contract) {
+  const edge = (one) => typeof one?.call_key === "string" && one.call_key.length > 0 && positive(one.call_revision);
+  const known = ({ service, version }) => !contract?.dependencies
+    || contract.dependencies.some((item) => item.service === service && item.version === version);
+  const listed = calls !== undefined && (kind === "call" || kind === "observe");
+  const problems = [];
+  if (listed) {
+    if (!Array.isArray(calls) || !calls.length) return ["calls 须为非空数组"];
+    if (until !== undefined && until !== "all" && until !== "first") problems.push("until 只能是 all 或 first");
+    for (const name of Object.keys(own)) problems.push(`带 calls 列表时，${name} 写在列表的每一项里`);
+    if (new Set(calls.map((one) => one?.call_key)).size !== calls.length) problems.push("calls 的 call_key 须互不相同");
+  }
+  for (const one of listed ? calls : [own]) {
+    if (!edge(one)) problems.push(`${kind} 需要 call_key 和从 1 开始的 call_revision`);
+    else if (kind === "call" && !(typeof one.service === "string" && positive(one.version)))
+      problems.push(`call ${one.call_key} 需要 service 和 version`);
+    else if (kind === "call" && !known(one))
+      problems.push(`服务契约的 dependencies 没有声明 ${one.service}@${one.version}`);
+  }
+  return problems;
+}
+
 // 一步 effect 是否是 Host 会接受的形状。返回问题列表，空表示通过。
 export function effectProblems(effect, contract = null, mode = "none", input = {}, refused = []) {
   const problems = [];
@@ -154,6 +178,9 @@ export function effectProblems(effect, contract = null, mode = "none", input = {
   if (!effect || typeof effect !== "object") return ["effect 必须是对象"];
   need(EFFECT_KINDS.includes(effect.kind), `未知的 effect.kind：${effect.kind}`);
   const text = (value) => typeof value === "string" && value.trim().length > 0;
+  // 契约声明 execution_v1 时，平台拒绝没有列在 effects 里的效果。
+  const allowed = contract?.resources?.execution_v1?.effects;
+  need(!Array.isArray(allowed) || allowed.includes(effect.kind), `契约的 execution_v1.effects 没有声明 ${effect.kind}`);
   switch (effect.kind) {
     case "complete":
       need(Array.isArray(effect.files) && effect.files.every((id) => typeof id === "string"),
@@ -215,7 +242,11 @@ export function effectProblems(effect, contract = null, mode = "none", input = {
       break;
     }
     case "call":
-      need(text(effect.service) && text(effect.call_key), "call 需要 service 和 call_key");
+    case "observe":
+    case "adopt":
+    case "cancel_call":
+    case "forward":
+      problems.push(...childProblems(effect, contract));
       break;
     default:
   }

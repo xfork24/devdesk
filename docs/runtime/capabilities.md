@@ -129,7 +129,7 @@ Runtime 不启动模型进程。工作流效果把请求转为 `waiting_agent`�
 
 ## 内部服务与技能
 
-- `internal_services.<服务>.version` 授权同包的私有依赖。没有授权时，声明了 `execution_v1` 的包在预检时就被拒绝，其他包要到发起调用时才以 `nested_denied` 失败。
+- `internal_services.<服务>.version` 授权同包的私有依赖。没有授权的，预检和上传新包时就拒绝。
 - `role_skills` 保存部署批准的岗位技能，按内容摘要索引。发布清单的 `bindings.skill` 指向其中一项。
 
 ## 配额

@@ -1,0 +1,101 @@
+{
+  "id": "order-check.decide",
+  "version": 1,
+  "title": "订单核对",
+  "handler": "order-check.decide",
+  "modes": [
+    "none",
+    "interactive"
+  ],
+  "dependencies": [
+    {
+      "service": "order-check.stock",
+      "version": 1
+    },
+    {
+      "service": "order-check.price",
+      "version": 1
+    },
+    {
+      "service": "order-check.credit",
+      "version": 1
+    }
+  ],
+  "input_schema": {
+    "type": "object",
+    "required": [
+      "order",
+      "plan"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "order": {
+        "type": "string",
+        "minLength": 1
+      },
+      "plan": {
+        "enum": [
+          "together",
+          "first",
+          "in_turn"
+        ]
+      },
+      "work_ms": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "stock": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "price": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "credit": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "wait_seconds": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "stock": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "price": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "credit": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "refuse": {
+        "type": "array",
+        "items": {
+          "enum": [
+            "stock",
+            "price",
+            "credit"
+          ]
+        }
+      },
+      "ask": {
+        "type": "array",
+        "items": {
+          "enum": [
+            "stock",
+            "price",
+            "credit"
+          ]
+        }
+      }
+    }
+  }
+}

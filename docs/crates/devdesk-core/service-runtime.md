@@ -14,6 +14,7 @@
 | [replay.rs](../../../crates/core/src/service_runtime/replay.rs) | 用当前规则重算一段历史，逐个事件与记录比较 |
 | [failure.rs](../../../crates/core/src/service_runtime/failure.rs)、[failure/codes.rs](../../../crates/core/src/service_runtime/failure/codes.rs) | 错误码分类表、重试间隔、可公开的原因，以及调用方能否重试 |
 | [handling.rs](../../../crates/core/src/service_runtime/handling.rs) | 停住的请求由谁处理、允许哪些动作，恢复与处置记录 |
+| [children.rs](../../../crates/core/src/service_runtime/children.rs)、[children/private.rs](../../../crates/core/src/service_runtime/children/private.rs) | 一步列出几个子请求、何时算有了结果、父请求何时能完成。`private` 管理保存在父请求记录里的子请求 |
 | [capability.rs](../../../crates/core/src/service_runtime/capability.rs) | 从签名契约的 `resources.execution_v1` 算出能力清单，与目标环境的授权比对 |
 | [provider.rs](../../../crates/core/src/service_runtime/provider.rs) | 在授权候选中选择 OCR 或模型，按质量、延迟或成本排序，并记录每个候选的排除原因 |
 | [service_binding.rs](../../../crates/core/src/service_binding.rs)、[service_binding/saga.rs](../../../crates/core/src/service_binding/saga.rs) | 解析事务声明，核对目标能力，把效果展开成整批计划。Saga 子模块校验依赖图与逆向动作，生成业务键 |

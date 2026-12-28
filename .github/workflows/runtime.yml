@@ -100,7 +100,7 @@ jobs:
           - group: agents
             suites: turns executor
           - group: recovery
-            suites: failures states continuity backlog semantics migration parallel idle
+            suites: failures states children continuity backlog semantics migration parallel idle
           - group: clients
             suites: clients objects
           - group: retention

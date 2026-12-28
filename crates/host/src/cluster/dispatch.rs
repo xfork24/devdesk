@@ -337,6 +337,7 @@ impl<'scope> Desk<'scope, '_> {
 pub(super) fn run(all: &members::Members) -> Outcome<()> {
     let limit = number(&all[0].cfg, "parallel_requests", 1)?;
     metrics::level("devdesk_places", &[], limit as f64);
+    worker::children::allow(worker::children::most(&all[0].cfg)?);
     let mut grouped = BTreeMap::<String, BTreeMap<String, Project>>::new();
     for slot in all.iter().filter(|slot| !slot.cfg.is_null()) {
         let part = |key: &str| slot.cfg[key].as_str().unwrap_or_default().to_owned();
