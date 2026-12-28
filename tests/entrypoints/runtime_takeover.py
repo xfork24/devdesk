@@ -17,9 +17,8 @@ from urllib.request import urlopen
 from domain_runtime import ROOT, infrastructure, until
 from runtime_cutover import db
 from runtime_pool import Pool, post, stop
+from runtime_receipts import Signers
 from runtime_standby import docker, replicate
-
-manager = runpy.run_path(str(ROOT / "scripts/domain/handover.py"))
 
 
 def pin(container):
@@ -92,38 +91,13 @@ def storage_proof(standby, cfg, scope):
 
 def cycle(home, standby, identity, config=None):
     storage = None
-    for role, _ in manager["STEPS"].values():
-        subprocess.run(
-            ["openssl", "genpkey", "-algorithm", "ED25519", "-out", home / role],
-            check=True,
-        )
-        subprocess.run(
-            [
-                "openssl",
-                "pkey",
-                "-in",
-                home / role,
-                "-pubout",
-                "-out",
-                home / (role + ".pem"),
-            ],
-            check=True,
-        )
+    signers = Signers(home, ["docker", "exec", "-i", standby, "psql", "-U", "postgres"])
 
-    def step(i, *, skip=None, age=0, alternate=False, bad=False, ttl=90000):
-        role, keys = manager["STEPS"][i]
-        now = int(time.time() * 1000) - age
-        facts = {k: True for k in keys if k != skip}
-        receipt = {
-            "identity": dict(identity),
-            "step": i,
-            "time_ms": now,
-            "valid_until": now + ttl,
-            "facts": facts,
-            "evidence_digest": hashlib.sha256(
-                json.dumps([identity, facts]).encode()
-            ).hexdigest(),
-        }
+    def step(i, *, alternate=False, bad=False, **how):
+        receipt = signers.receipt(identity, i, **how)
+        receipt["evidence_digest"] = hashlib.sha256(
+            json.dumps([identity, receipt["facts"]]).encode()
+        ).hexdigest()
         if i == 2 and storage:
             receipt["evidence_digest"] = storage
         if alternate:
@@ -134,38 +108,13 @@ def cycle(home, standby, identity, config=None):
             receipt["control_policy_digest"] = runpy.run_path(
                 str(ROOT / "scripts/domain/catalog.py")
             )["policy_digest"](config)
-        if i == 4:
-            receipt["settlements"] = []
         if i == 5:
-            receipt["final_digest"] = proof(
-                standby, identity["scope"], identity["layout"]
+            receipt["final_digest"] = db(
+                standby,
+                "-c",
+                f"SELECT rotated_digest FROM runtime_handover WHERE ticket='{identity['ticket']}'",
             )
-        path = home / "proof.json"
-        path.write_text(json.dumps(receipt))
-        subprocess.run(
-            [
-                "openssl",
-                "pkeyutl",
-                "-sign",
-                "-rawin",
-                "-inkey",
-                home / role,
-                "-in",
-                path,
-                "-out",
-                str(path) + ".sig",
-            ],
-            check=True,
-        )
-        if bad:
-            path.write_text(path.read_text() + " ")
-        for _ in range(2):
-            manager["apply"](
-                path,
-                home,
-                "/tmp/runtime/handover.sql",
-                ["docker", "exec", "-i", standby, "psql", "-U", "postgres"],
-            )
+        signers.apply(receipt, damaged=bad, times=2)
 
     rejection(lambda: step(1, skip="quorum"))
     rejection(lambda: step(1, age=100000))
@@ -340,8 +289,10 @@ def exercise(args):
         history = json.loads(
             db(source, "-v", f"scope={scope}", "-f", "/tmp/runtime/continuity.sql")
         )
-        digest = history["digest"]
         lsn = history["confirmed_lsn"]
+        # What is confirmed after the last snapshot belongs to the history as well.
+        late = {"input": {"title": "late"}, "request_key": uuid.uuid4().hex}
+        late_id = pool.rpc("submit", **late)["request_id"]
         until(
             lambda: (
                 db(standby, "-c", f"SELECT pg_last_wal_replay_lsn()>='{lsn}'::pg_lsn")
@@ -356,6 +307,11 @@ def exercise(args):
             cleanup, standby, "replacement-" + uuid.uuid4().hex, database, promoted=True
         )
         new = pin(standby)
+        db(standby, "-c", f"SELECT runtime_close('{scope}')")
+        digest = proof(standby, scope)
+        assert digest != history["digest"]
+        cursor = int(db(standby, "-c", "SELECT cursor FROM runtime_authority"))
+        assert cursor > int(marker)
         redundancy = time.monotonic() - before
         identity = {
             "scope": scope,
@@ -370,7 +326,8 @@ def exercise(args):
             "source_timeline": old["timeline"],
             "digest": digest,
             "layout": 1,
-            "cursor": int(marker),
+            "cursor": cursor,
+            "snapshot_cursor": int(marker),
             "mode": "replica",
             "replica": standby,
             "confirmed_lsn": lsn,
@@ -392,6 +349,8 @@ def exercise(args):
         rejection(lambda: post(pool.url, revoked, "/rpc", query))
         pool.start("runtime")
         assert pool.rpc("submit", **payload)["request_id"] == rid
+        assert pool.rpc("submit", **late)["request_id"] == late_id
+        pool.wait(late_id, "completed")
         pool.wait(rid, "completed")
         pool.archive(rid)
         assert pool.archive(archived) == original
