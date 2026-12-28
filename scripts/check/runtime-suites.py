@@ -3,7 +3,7 @@
 
   python3 scripts/check/runtime-suites.py commit            what CI runs for every change
   python3 scripts/check/runtime-suites.py nightly           failover, capacity and storage
-  python3 scripts/check/runtime-suites.py P saga --jobs 2   named suites
+  python3 scripts/check/runtime-suites.py parity saga --jobs 2   named suites
   python3 scripts/check/runtime-suites.py --list
 
 Needs Docker, MinIO, Node, curl with SigV4 and a built devdesk-host. `store` builds its own
@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ENTRY = ROOT / 'tests/entrypoints'
 # `domain_runtime.py --suite NAME`. The value is the group.
 LETTERS = {
-    **dict.fromkeys('ABCEJNPRST', 'commit'),
+    **dict.fromkeys('ABCEJNRST', 'commit'),
     **dict.fromkeys(['F', 'H', 'HA', 'K', 'L', 'WAL'], 'nightly'),
 }
 # Scripts with their own command line: (group, arguments, needs psycopg).
@@ -43,6 +43,9 @@ SCRIPTS = {
                          'repeats', 'undone', 'beside', 'together', 'split', 'definitions', 'harness'], False),
     'turns': ('commit', ['runtime_turns.py'], False),
     'executor': ('commit', ['runtime_executor.py'], False),
+    # `planted` needs its own build, see MANUAL.
+    'parity': ('commit', ['runtime_parity.py', 'same', 'tool', 'order'], False),
+    'replay': ('commit', ['runtime_replay.py'], False),
     'execution': ('commit', ['runtime_execution.py'], False),
     'failures': ('commit', ['runtime_failures.py'], False),
     # `upgraded` needs an older Host, see MANUAL.
@@ -93,6 +96,7 @@ MANUAL = {
     'runtime_inspection.py': 'inspection package and a local GLM-OCR model',
     'runtime_inspection_providers.py': 'a local GLM-OCR model',
     'runtime_package.py': 'release archives from scripts/release/package.sh host sdk',
+    'runtime_parity.py': 'a debug Host built with --features planted-rules, for the case planted',
     'runtime_states.py': 'an older Host in DEVDESK_BASE_HOST, for the case upgraded',
     'runtime_storage.py': 'an idle machine: it measures latency',
     'runtime_throughput.py': 'an idle machine: it measures throughput',

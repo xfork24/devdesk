@@ -32,9 +32,8 @@ handlers["intake-register.register"] = (args) => {
 DONE = ("completed", "failed", "cancelled")
 
 
-def package(directory, manifest):
-    customize(directory, manifest)
-    service = manifest["services"][0]
+def declare(service):
+    """A service that may ask a reviewer and place an order that can be taken back."""
     service["input_schema"]["properties"].update(
         order={"type": "string"}, deadline={"type": "integer"}
     )
@@ -56,6 +55,11 @@ def package(directory, manifest):
             "payload_schema": {"type": "object"},
         }
     }
+
+
+def package(directory, manifest):
+    customize(directory, manifest)
+    declare(manifest["services"][0])
     with (directory / "runtime/worker.mjs").open("a") as worker:
         worker.write(HANDLER)
 

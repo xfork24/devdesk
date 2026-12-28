@@ -1,0 +1,109 @@
+// One package for the comparison of both hosts. The first word of the title says what happens.
+const parity = handlers["intake-register.register"];
+// `progress` tells both hosts where the handler is, so their records name the same steps.
+const at = (phase, effect, kept = {}) => ({
+  state: { ...kept, phase },
+  progress: { phase },
+  effect,
+});
+const edge = { call_key: "check", call_revision: 1 };
+
+handlers["intake-register.checker"] = ({ input }) =>
+  at("done", { kind: "complete", files: [], result: { checked: input.title.length } });
+
+// Computing, a recognition, a read and a write of state, a private child, a person and a file.
+const full = ({ input, state, receipt, files }) => {
+  const key = input.title.split(" ")[1];
+  const ask = { ...edge, service: "intake-register.checker", version: 1, input: { title: key } };
+  switch (state?.phase) {
+    case undefined:
+      return at("computed", { kind: "continue" }, { sum: [...key].length * 6 });
+    case "computed":
+      return at(
+        "read",
+        { kind: "material", operation: "recognize", materials: files.map((f) => f.file_id) },
+        { sum: state.sum },
+      );
+    case "read": {
+      const seen = receipt.materials[0].regions[0].text;
+      return at("loaded", { kind: "business", operation: "load", key }, { sum: state.sum, seen });
+    }
+    case "loaded":
+      return at(
+        "saved",
+        {
+          kind: "business",
+          operation: "save",
+          key,
+          expected_revision: receipt.revision,
+          data: { amount: state.sum },
+        },
+        { sum: state.sum, seen: state.seen },
+      );
+    case "saved":
+      return at(
+        "called",
+        { ...ask, kind: "call", files: [], interaction_mode: "none", budget: 1 },
+        { ...state, saved: receipt.revision },
+      );
+    case "called":
+      if (receipt.status !== "completed")
+        return at("looking", { kind: "wait", seconds: 1 }, state);
+      return at("adopted", { ...edge, kind: "adopt", files: [] }, state);
+    case "looking":
+      return at("called", { ...edge, kind: "observe" }, state);
+    case "adopted":
+      return at("asked", question(["confirm"]), { ...state, checked: receipt.result.checked });
+    case "asked":
+      return at(
+        "written",
+        { kind: "file", name: "reading.txt", content: `${state.seen} ${state.sum}` },
+        { ...state, answered: receipt.action },
+      );
+    default: {
+      const { phase, ...found } = state;
+      return at("done", { kind: "complete", files: [receipt.file_id], result: found });
+    }
+  }
+};
+
+const question = (actions) => ({
+  kind: "interaction",
+  role: "reviewer",
+  actions,
+  schema: { type: "object" },
+  data: {},
+});
+
+// An order at a target outside, then a person.
+const order = ({ input, state }) => {
+  if (state?.phase === "ordered") return at("asked", question(["confirm"]));
+  if (state) return at("done", { kind: "complete", files: [], result: { title: "order" } });
+  return at("ordered", {
+    kind: "transaction",
+    operation: "sell",
+    key: input.order,
+    units: 1,
+    expires_at: input.deadline,
+    payload: {
+      order: input.order,
+      amount: 1,
+      changes: [{ resource: input.order, expected: 1, delta: -1 }],
+    },
+  });
+};
+
+handlers["intake-register.register"] = (args) => {
+  const [verb] = args.input.title.split(" ");
+  if (verb === "full") return full(args);
+  if (verb === "order") return order(args);
+  if (verb === "decide") {
+    if (!args.state)
+      return at("asked", question(["confirm", "reject"]));
+    if (args.receipt.action === "reject")
+      return at("refused", { kind: "fail", message: "复核人拒绝了来件" });
+  }
+  if (verb === "undeclared")
+    return at("done", { kind: "business", operation: "burn", key: "k" });
+  return parity(args);
+};

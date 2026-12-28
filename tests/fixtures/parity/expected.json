@@ -1,0 +1,396 @@
+{
+  "about": "由人按契约和文档写成，不由运行结果生成。轨迹的一行是 [事件, 处理器所在阶段, 状态, 原因]，queued 与 running 合并为 working，原因是请求停住或结束时保留的 error 代码。only 只写该宿主与其余部分不同的内容。",
+  "cases": {
+    "complete": {
+      "says": "AK-01：计算、识别、读写状态、私有子调用、人工确认、文件，各发生一次",
+      "source": [
+        "docs/design/domain-service-runtime.md#一个步骤怎样执行",
+        "docs/runtime/capabilities.md"
+      ],
+      "trace": [
+        ["accepted", null, "queued", null],
+        ["started", null, "working", null],
+        ["step", "computed", "working", null],
+        ["step", "read", "working", null],
+        ["step", "loaded", "working", null],
+        ["step", "saved", "working", null],
+        ["step", "called", "working", null],
+        ["step", "adopted", "working", null],
+        ["question", "asked", "waiting_interaction", null],
+        ["answer", "asked", "working", null],
+        ["file", "written", "working", null],
+        ["completed", "done", "completed", null]
+      ],
+      "child": [["accepted", "queued"], ["completed", "completed"]],
+      "status": "completed",
+      "phase": "done",
+      "result": { "sum": 30, "seen": "读数 42", "saved": 1, "checked": 5, "answered": "confirm" },
+      "error": null,
+      "files": { "reading.txt": "读数 42 30" },
+      "writes": 1,
+      "calls": 1
+    },
+    "refused": {
+      "says": "人拒绝后领域用 fail 结束请求",
+      "source": ["docs/onboard/runtime-handlers.md"],
+      "trace": [
+        ["accepted", null, "queued", null],
+        ["started", null, "working", null],
+        ["question", "asked", "waiting_interaction", null],
+        ["answer", "asked", "working", null],
+        ["failed", "asked", "failed", "domain_service_rejected"]
+      ],
+      "child": [],
+      "status": "failed",
+      "phase": "asked",
+      "result": null,
+      "error": "domain_service_rejected",
+      "files": {},
+      "writes": 0,
+      "calls": 0,
+      "only": {
+        "development": { "difference": "refused_progress", "phase": "refused" }
+      }
+    },
+    "person": {
+      "says": "AK-06：等人时取消",
+      "source": ["docs/design/domain-service-runtime.md#共享执行内核"],
+      "trace": [
+        ["accepted", null, "queued", null],
+        ["started", null, "working", null],
+        ["question", null, "waiting_interaction", null],
+        ["cancelling", null, "cancelling", null],
+        ["cancelled", null, "cancelled", null]
+      ],
+      "child": [],
+      "status": "cancelled",
+      "phase": null,
+      "result": null,
+      "error": null,
+      "files": {},
+      "writes": 0,
+      "calls": 0
+    },
+    "computing": {
+      "says": "AK-06：计算时取消，迟到的结果不生效",
+      "source": ["docs/design/domain-service-runtime.md#共享执行内核"],
+      "trace": [
+        ["accepted", null, "queued", null],
+        ["started", null, "working", null],
+        ["cancelling", null, "cancelling", null],
+        ["cancelled", null, "cancelled", null]
+      ],
+      "child": [],
+      "status": "cancelled",
+      "phase": null,
+      "result": null,
+      "error": null,
+      "files": {},
+      "writes": 0,
+      "calls": 0
+    },
+    "dispatched": {
+      "says": "AK-06：订单已生效时取消，撤销之前停在 cancelling",
+      "source": [
+        "docs/design/domain-service-runtime.md#共享执行内核",
+        "docs/runtime/transactions.md#审批核对与补偿"
+      ],
+      "trace": [
+        ["accepted", null, "queued", null],
+        ["started", null, "working", null],
+        ["step", "ordered", "blocked", null],
+        ["question", "asked", "waiting_interaction", null],
+        ["cancelling", "asked", "cancelling", null],
+        ["cancelled", "asked", "cancelled", null]
+      ],
+      "child": [],
+      "status": "cancelled",
+      "phase": "asked",
+      "result": null,
+      "error": null,
+      "files": {},
+      "writes": 0,
+      "calls": 0,
+      "postings": [1, 1]
+    },
+    "recovered": {
+      "says": "处理器超过 15 秒被终止，步骤重试后完成",
+      "source": ["docs/runtime/storage-and-recovery.md", "docs/sdk/worker-runtime.md"],
+      "trace": [
+        ["accepted", null, "queued", null],
+        ["started", null, "working", null],
+        ["deferred", null, "working", "domain_worker_timeout"],
+        ["completed", null, "completed", null]
+      ],
+      "child": [],
+      "status": "completed",
+      "phase": null,
+      "error": null,
+      "files": {},
+      "writes": 0,
+      "calls": 0
+    },
+    "undeclared": {
+      "says": "处理器用了契约没有声明的业务操作，什么都没有写入",
+      "source": ["docs/onboard/runtime-handlers.md", "docs/runtime/operations.md#排查请求"],
+      "trace": [
+        ["accepted", null, "queued", null],
+        ["started", null, "working", null],
+        ["blocked", null, "blocked", "invalid_type_ref"],
+        ["cancelling", null, "cancelling", null],
+        ["cancelled", null, "cancelled", "invalid_type_ref"]
+      ],
+      "child": [],
+      "status": "cancelled",
+      "phase": null,
+      "result": null,
+      "error": "invalid_type_ref",
+      "files": {},
+      "writes": 0,
+      "calls": 0,
+      "only": {
+        "development": {
+          "difference": "undeclared_operation",
+          "trace": [
+            ["accepted", null, "queued", null],
+            ["started", null, "working", null],
+            ["failed", null, "failed", "permission_denied"]
+          ],
+          "status": "failed",
+          "phase": "done",
+          "error": "permission_denied"
+        }
+      }
+    },
+    "confirmed": {
+      "says": "严格包：复核人确认后完成",
+      "source": ["docs/onboard/runtime-handlers.md"],
+      "trace": [
+        ["accepted", null, "queued", null],
+        ["started", null, "working", null],
+        ["question", null, "waiting_interaction", null],
+        ["answer", null, "working", null],
+        ["completed", null, "completed", null]
+      ],
+      "child": [],
+      "status": "completed",
+      "phase": null,
+      "result": { "title": "handoff", "confirmed": true },
+      "error": null,
+      "files": {},
+      "writes": 0
+    },
+    "withdrawn": {
+      "says": "严格包：等复核人时取消",
+      "source": ["docs/design/domain-service-runtime.md#共享执行内核"],
+      "trace": [
+        ["accepted", null, "queued", null],
+        ["started", null, "working", null],
+        ["question", null, "waiting_interaction", null],
+        ["cancelling", null, "cancelling", null],
+        ["cancelled", null, "cancelled", null]
+      ],
+      "child": [],
+      "status": "cancelled",
+      "phase": null,
+      "result": null,
+      "error": null,
+      "files": {},
+      "writes": 0
+    },
+    "silent": {
+      "says": "严格包：不需要人，一步完成",
+      "source": ["docs/onboard/runtime-handlers.md"],
+      "trace": [
+        ["accepted", null, "queued", null],
+        ["started", null, "working", null],
+        ["completed", null, "completed", null]
+      ],
+      "child": [],
+      "status": "completed",
+      "phase": null,
+      "result": { "title": "handoff", "confirmed": false },
+      "error": null,
+      "files": {},
+      "writes": 0
+    },
+    "file": {
+      "says": "严格包：等待一秒后写出文件",
+      "source": ["docs/onboard/runtime-handlers.md"],
+      "trace": [
+        ["accepted", null, "queued", null],
+        ["started", null, "working", null],
+        ["step", null, "working", null],
+        ["file", null, "working", null],
+        ["completed", null, "completed", null]
+      ],
+      "child": [],
+      "status": "completed",
+      "phase": null,
+      "result": { "title": "file-parity", "confirmed": false },
+      "error": null,
+      "files": { "title.txt": "来件登记" },
+      "writes": 0
+    },
+    "denied": {
+      "says": "契约没有声明的效果使请求停住，由人取消",
+      "source": ["docs/design/domain-service-runtime.md", "docs/runtime/operations.md#排查请求"],
+      "trace": [
+        ["accepted", null, "queued", null],
+        ["started", null, "working", null],
+        ["blocked", null, "blocked", "capability_denied"],
+        ["cancelling", null, "cancelling", null],
+        ["cancelled", null, "cancelled", "capability_denied"]
+      ],
+      "child": [],
+      "status": "cancelled",
+      "phase": null,
+      "result": null,
+      "error": "capability_denied",
+      "files": {},
+      "writes": 0,
+      "only": {
+        "development": {
+          "difference": "stopped_then_cancelled",
+          "trace": [
+            ["accepted", null, "queued", null],
+            ["started", null, "working", null],
+            ["blocked", null, "blocked", "capability_denied"],
+            ["cancelling", null, "cancelling", null],
+            ["failed", null, "failed", "capability_denied"]
+          ],
+          "status": "failed"
+        }
+      }
+    }
+  },
+  "cluster_only": {
+    "tool": {
+      "says": "Agent 的写入先由审批人批准，再生效一次。开发态没有这类 Agent 轮次，只与本表核对",
+      "source": ["docs/runtime/agent-executor.md", "docs/runtime/capabilities.md"],
+      "trace": [
+        ["request.accepted", "queued"],
+        ["request.started", "working"],
+        ["agent.required", "waiting_agent"],
+        ["agent.claimed", "waiting_agent"],
+        ["tool.proposed", "waiting_agent"],
+        ["tool.approved", "waiting_agent"],
+        ["tool.committed", "waiting_agent"],
+        ["delivery.accepted", "queued"],
+        ["request.completed", "completed"]
+      ],
+      "status": "completed",
+      "result": { "title": "tool", "confirmed": false, "note": "two bolts" },
+      "error": null,
+      "moved": { "stock.bolt": -2, "issued": 2 }
+    },
+    "order": {
+      "says": "收款已生效，发货前取消，款项按原流水退回一次。只有集群派发 Saga，只与本表核对",
+      "source": ["docs/runtime/transactions.md#运行适配器", "docs/runtime/transactions.md#审批核对与补偿"],
+      "trace": [
+        ["request.accepted", "queued"],
+        ["request.started", "working"],
+        ["transaction.required", "blocked"],
+        ["transaction.changed", "blocked"],
+        ["saga.permit", "blocked"],
+        ["saga.dispatched", "blocked"],
+        ["saga.observed", "queued"],
+        ["transaction.required", "blocked"],
+        ["request.cancelling", "cancelling"],
+        ["saga.inverse", "cancelling"],
+        ["transaction.changed", "cancelling"],
+        ["saga.permit", "cancelling"],
+        ["saga.dispatched", "cancelling"],
+        ["saga.observed", "cancelling"],
+        ["saga.settle", "cancelled"]
+      ],
+      "status": "cancelled",
+      "result": null,
+      "error": null,
+      "moved": { "bank": [["charge", 10000], ["refund", 10000]], "sales": [], "stock": [] },
+      "calls": { "bank": { "charge": 1, "refund": 1 }, "sales": {}, "stock": {} }
+    }
+  },
+  "planted": {
+    "state": {
+      "says": "取消的请求以 failed 结束",
+      "case": "person",
+      "found_by": ["trace", "status"]
+    },
+    "reason": {
+      "says": "被拒绝的步骤写成另一个原因",
+      "case": "refused",
+      "found_by": ["trace", "error"]
+    },
+    "write": {
+      "says": "第一次写入后丢掉处理器的新状态，状态多写一次",
+      "case": "complete",
+      "found_by": ["trace", "result", "writes"]
+    }
+  },
+  "differences": {
+    "stopped_then_cancelled": {
+      "says": "因错误停住的请求被人取消后，开发态以 failed 结束，生产以 cancelled 结束",
+      "case": "denied",
+      "reason": "开发态保留停住的原因作为结论，生产把人的决定作为结论。原因在两端都留在 error"
+    },
+    "refused_progress": {
+      "says": "步骤以 fail 结束后，开发态的 progress 停在这一步，生产停在上一步",
+      "case": "refused",
+      "reason": "开发态随意图先保存 progress，生产只在步骤生效时保存",
+      "proposal": "开发态在步骤失败时退回意图之前的 progress"
+    },
+    "undeclared_operation": {
+      "says": "契约没有声明的业务操作：开发态以 permission_denied 结束，生产以 invalid_type_ref 停住",
+      "case": "undeclared",
+      "reason": "两端各自解析契约中的 operations，错误码和分类不同",
+      "proposal": "由内核解析一次并给出同一错误码，两端都停住等待修正处理器"
+    },
+    "unsettled_cost": {
+      "says": "识别费用没有核清时取消：生产以 ocr_needs_reconciliation 拒绝，开发态进入 cancelling",
+      "case": null,
+      "reason": "生产的费用由管理员核清，开发态由 Host 自己核清后再结束取消"
+    },
+    "disputed_cancel": {
+      "says": "取消途中出现争议：生产回到 blocked，开发态没有争议",
+      "case": null,
+      "reason": "争议来自生产的事务账本和目标回执，须由管理员决定"
+    }
+  },
+  "open": {
+    "failed_child": {
+      "says": "私有子请求失败，父请求按契约继续或停止",
+      "waits_for": "M5.6"
+    }
+  },
+  "left_out": {
+    "claims": {
+      "reason": "生产每次重新领取都记一次 request.started，开发态只在开始时记一次。领取次数随节点变化，不是裁定。",
+      "met_by": ["same", "strict"]
+    },
+    "looks": {
+      "reason": "两端查看子请求的次数取决于它多久结束。生产由调度器唤醒，不经过处理器。",
+      "met_by": ["same"]
+    },
+    "intents": {
+      "reason": "开发态每一步先记意图，生产只对外部动作记 effect.prepared。意图里的阶段在步骤失败时不生效。",
+      "met_by": ["same", "strict"]
+    },
+    "children": {
+      "reason": "子请求的进展在开发态是父请求的 call.progress，在生产是 child.*。对照改为比较子请求自己的受理与结束。",
+      "met_by": ["same"]
+    },
+    "ledger": {
+      "reason": "生产把审批、派发、回执和撤销记入请求的时间线，开发态的撤销由操作者一次完成。生效与撤销的次数另从账本核对。",
+      "met_by": ["same"]
+    },
+    "notes": {
+      "reason": "开发态另记费用和消息，它们不改变请求。",
+      "met_by": ["same"]
+    },
+    "stops": {
+      "reason": "步骤因错误停住时，开发态记为 message，生产记为 request.blocked。状态和原因相同。",
+      "met_by": ["strict"]
+    }
+  }
+}
