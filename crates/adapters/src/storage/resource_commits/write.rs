@@ -9,6 +9,32 @@ pub(super) struct SqlWrite {
     pub(super) instance: Option<String>,
 }
 
+/// A collision can also be a harmless import of the same immutable source.
+/// Compare decoded JSON (older catalogs may use a different field order).
+pub(super) fn check_source_replay(conn: &Connection, value: &Value) -> Result<()> {
+    let source: SourceDefinition = serde_json::from_value(value.clone()).map_err(storage)?;
+    let stored=conn.query_row(
+        "SELECT type,name,scope,refs,data FROM source_definitions WHERE identity=? AND revision=?",
+        rusqlite::params![source.identity,source.revision],
+        |row|Ok([row.get::<_,String>(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?])
+    ).map_err(storage)?;
+    if stored[0] != source.r#type
+        || stored[1] != source.name
+        || serde_json::from_str::<Value>(&stored[2]).map_err(storage)? != json!(source.scope)
+        || serde_json::from_str::<Value>(&stored[3]).map_err(storage)? != json!(source.refs)
+        || serde_json::from_str::<Value>(&stored[4]).map_err(storage)? != source.data
+    {
+        return Err(err(
+            "source_revision_conflict",
+            format!(
+                "{}:{} 内容已冻结，请发布新修订",
+                source.identity, source.revision
+            ),
+        ));
+    }
+    Ok(())
+}
+
 /// A patch of one workflow instance: the SQL expression for its new `data` and the
 /// condition under which the patch applies.
 fn instance_patch(
@@ -194,7 +220,7 @@ pub(super) fn prepare_write(
             "源身份与提交目标不一致",
         )?;
         return Ok(Some(SqlWrite {
-            sql: "INSERT INTO source_definitions(identity,revision,type,name,scope,refs,data) VALUES(?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(identity,revision) DO UPDATE SET type=excluded.type,name=excluded.name,scope=excluded.scope,refs=excluded.refs,data=excluded.data".into(),
+            sql: "INSERT INTO source_definitions(identity,revision,type,name,scope,refs,data) VALUES(?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(identity,revision) DO NOTHING".into(),
             values: vec![
                 SqlValue::Text(source.identity), SqlValue::Integer(source.revision as i64),
                 SqlValue::Text(source.r#type), SqlValue::Text(source.name),
@@ -582,4 +608,41 @@ pub(super) fn verify_with(
         }
     }
     Ok(())
+}
+
+#[test]
+fn source_collision_is_equal_or_an_error_without_overwriting_the_first_row() {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch("CREATE TABLE source_definitions(identity TEXT, revision INTEGER, type TEXT, name TEXT, scope TEXT, refs TEXT, data TEXT, PRIMARY KEY(identity, revision));").unwrap();
+    let insert = |name: &str| -> Result<()> {
+        let value = json!({"type":"spec","identity":"terms","revision":1,"name":name,"scope":"global","data":{"body":"existing"}});
+        let key = ResourceKey::new("source", "terms:1");
+        let w = prepare_write(
+            &ResourceChange {
+                resource: key,
+                value: value.clone(),
+            },
+            &ColumnSpecs::new(),
+        )?
+        .unwrap();
+        let count = conn
+            .execute(&w.sql, rusqlite::params_from_iter(&w.values))
+            .unwrap();
+        if count == 0 {
+            check_source_replay(&conn, &value)?;
+        }
+        Ok(())
+    };
+    insert("initial").unwrap();
+    insert("initial").unwrap();
+    assert_eq!(
+        insert("replacement").unwrap_err().code,
+        "source_revision_conflict"
+    );
+    assert_eq!(
+        conn.query_row("SELECT name FROM source_definitions", [], |r| r
+            .get::<_, String>(0))
+            .unwrap(),
+        "initial"
+    );
 }

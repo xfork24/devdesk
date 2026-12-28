@@ -61,7 +61,7 @@
 
 ## 配置与执行
 
-- 配置源按 `identity:revision` 引用，行为变化必须发布新修订。存储层只禁止删除源修订，不拦截原地更新，旧修订不变靠发布流程保证。包清单的逐文件摘要、`domain.install` 传入的审阅摘要也不核对，这是维护者为便于开发和测试作出的决定（见[代码瘦身审计](docs/cleanup-audit.md)），恢复前先确认。领域包签名、计划变更的 `preview_hash` 与改进采用的 `preview_digest` 仍会核对。`source_definitions` 是唯一配置存储，不维护展开投影表。启动时冻结源闭包、模型配置摘要与包绑定，历史恢复继续读取原修订。
+- 配置源按 `identity:revision` 引用，行为变化必须发布新修订。普通写入同修订只接受相同内容。历史维护走独立迁移。开发直装不强制逐文件摘要或必填审阅摘要，收紧前先确认。`domain.install` 收到 `approved_review_digest` 时必须比对。记录实际安装与启用依据，生产独立准入。领域包签名、计划变更的 `preview_hash` 与改进采用的 `preview_digest` 仍会核对。`source_definitions` 是唯一配置存储，不维护展开投影表。启动时冻结源闭包、模型配置摘要与包绑定，历史恢复继续读取原修订。
 - Role 声明职责，Skill 记录方法，Step 指定任务与端口，Spec 校验内容，Delivery 约定产物结构与来源，Standard 固定规范闭包。
 - Agent 组合 Role 与 Capability；Permission Profile 与 Binding 分别约束 Harness 和 Sandbox 两层边界，任一层无法落实即返回 `permission_unsupported` 并阻止启动。配方组合器生成 Dockerfile，按镜像、驱动与权限资产核验安装。
 - `manual`、`rust`、`agent`、`agent_auto` 四种驱动共享派发、接纳与完成规则。简单且固定的业务采用 `rust`，需要动态规划和反复修订的业务采用 `agent_auto`。人工决定须核验真实人工来源，所有业务写入口以冻结输入校验操作与证明。

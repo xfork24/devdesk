@@ -16,14 +16,17 @@ fn with(status: &str, extra: Value) -> Value {
 const NOTHING: Open = Open {
     delegate: false,
     ledger: false,
+    recognition: false,
 };
 const ORDERED: Open = Open {
     delegate: false,
     ledger: true,
+    recognition: false,
 };
 const DELEGATED: Open = Open {
     delegate: true,
     ledger: false,
+    recognition: false,
 };
 
 #[test]
@@ -309,4 +312,26 @@ fn a_residual_is_named_and_a_private_child_ends_with_its_parent() {
     assert_eq!(r["child"]["status"], "cancelled");
     assert_eq!(r["child"]["child"]["status"], "completed");
     assert!(r["relay"].is_null());
+}
+
+#[test]
+fn pending_cost_keeps_the_stop_and_never_publishes_a_premature_end() {
+    let pending = Open {
+        recognition: true,
+        ..NOTHING
+    };
+    let mut r = request("blocked");
+    cancel(&mut r, "alice").unwrap();
+    assert!(hold(&mut r, &pending).is_none());
+    assert_eq!(r["pending"], "ocr_needs_reconciliation");
+    assert!(settled(&mut r, &pending).is_none());
+    // Another obligation can finish before the cost proof arrives.
+    undone(&mut r);
+    assert_eq!(hold(&mut r, &pending).unwrap().event, "request.cancelling");
+    assert_eq!(r["status"], "cancelling");
+    assert_eq!(r["cancelled_by"], "alice");
+    assert_eq!(
+        settled(&mut r, &NOTHING).unwrap().event,
+        "request.cancelled"
+    );
 }

@@ -91,7 +91,9 @@ pub fn decide(r: &Value, error: &Error, now: u64) -> Verdict {
         Class::Store => deferred("storage.retry"),
         Class::Busy | Class::Unavailable | Class::Interrupted => deferred("effect.deferred"),
         Class::Delivery => failed("delivery.rejected"),
-        Class::Refused | Class::Invalid | Class::Fault if failure::outstanding(r, class) => {
+        Class::Refused | Class::Invalid | Class::Fault
+            if error.code != "undeclared_operation" && failure::outstanding(r, class) =>
+        {
             match failure::step_pause(class, count("step_errors")) {
                 Some(pause) => {
                     verdict(Defer, "effect.deferred", &error.code).after(now.saturating_add(pause))

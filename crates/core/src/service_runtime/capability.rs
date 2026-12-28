@@ -162,14 +162,7 @@ fn own(contract: &Value, path: &[String], faults: &mut Vec<Value>) -> Result<BTr
                 out.insert(format!("{field}:{resource}"));
             }
         }
-        if !d.is_null()
-            && !matches!(
-                (target, kind),
-                ("workflow.step.dispatch", "workflow")
-                    | ("domain.entity.put", "state_put")
-                    | ("query.domain.entity", "state_get")
-            )
-        {
+        if !d.is_null() && !production_operation(op) {
             faults.push(lacks(name, "host_operation_forbidden"));
         }
     }
@@ -280,7 +273,71 @@ pub fn authorize(manifest: &Value, snapshot: &Value, now: u64) -> Result<()> {
     }
 }
 
+/// Capabilities of a production service, independent of installation grants.
+pub fn production_operation(op: &Value) -> bool {
+    matches!(
+        (op["target"].as_str(), op["effect"].as_str()),
+        (Some("workflow.step.dispatch"), Some("workflow"))
+            | (Some("domain.entity.put"), Some("state_put"))
+            | (Some("query.domain.entity"), Some("state_get"))
+    )
+}
+
+pub fn production_role(contract: &Value, role: &str) -> bool {
+    matches!(role, "requester" | "reviewer")
+        || (role == "approver" && !declaration(contract).is_null())
+}
+
+/// Handler choices that cannot be known from the manifest. Check before preparing work.
+pub fn production_effect(contract: &Value, e: &Value) -> Result<()> {
+    match e["kind"].as_str() {
+        Some("workflow" | "business") => {
+            let op = &contract["operations"][e["operation"].as_str().unwrap_or("")];
+            if !production_operation(op)
+                || (e["kind"] == "workflow") != (op["effect"] == "workflow")
+            {
+                return Err(err(
+                    "unsupported_operation",
+                    "请按生产契约选择岗位轮次或状态读写",
+                ));
+            }
+        }
+        Some("interaction") => {
+            let role = e["role"].as_str().unwrap_or("");
+            let valid = if role == "approver" {
+                e["quorum"].as_u64().is_some_and(|v| (1..=25).contains(&v))
+            } else {
+                e.get("quorum").is_none()
+            };
+            if !valid || !production_role(contract, role) || e.get("publish_key").is_some() {
+                return Err(err(
+                    "unsupported_gate",
+                    "生产审批角色、会签数或发布条件不受支持",
+                ));
+            }
+        }
+        Some("complete") if e.get("publish_key").is_some() => {
+            return Err(err("unsupported_gate", "生产不接受项目发布签署"));
+        }
+        Some("wait") if e["until"] == "workflow" => {
+            return Err(err("unsupported_effect", "项目工作流等待仅适用于开发 Host"));
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 pub fn effect(contract: &Value, e: &Value) -> Result<()> {
+    if e["kind"] == "business"
+        && !e["operation"]
+            .as_str()
+            .is_some_and(|name| !name.is_empty() && contract["operations"][name].is_object())
+    {
+        return Err(err(
+            "undeclared_operation",
+            "服务未声明该业务操作，请由包作者修正契约",
+        ));
+    }
     let d = declaration(contract);
     if d.is_null() {
         return Ok(());
@@ -521,5 +578,30 @@ mod tests {
                 .message
                 .contains("private@1")
         );
+    }
+
+    #[test]
+    fn production_gate_is_checked_before_any_work_is_staged() {
+        let s = json!({"resources":{"execution_v1":{"version":1}},"operations":{
+        "project":{"target":"domain.workflow.start","effect":"workflow"},
+        "read":{"target":"query.domain.entity","effect":"state_get"}}});
+        for e in [
+            json!({"kind":"workflow","operation":"project"}),
+            json!({"kind":"workflow","operation":"read"}),
+            json!({"kind":"wait","until":"workflow"}),
+            json!({"kind":"complete","publish_key":"x"}),
+            json!({"kind":"interaction","role":"reviewer","quorum":1}),
+            json!({"kind":"interaction","role":"approver","quorum":26}),
+            json!({"kind":"interaction","role":"release_approver"}),
+        ] {
+            assert!(production_effect(&s, &e).is_err(), "{e}");
+        }
+        for e in [
+            json!({"kind":"business","operation":"read"}),
+            json!({"kind":"interaction","role":"reviewer"}),
+            json!({"kind":"interaction","role":"approver","quorum":25}),
+        ] {
+            production_effect(&s, &e).unwrap();
+        }
     }
 }

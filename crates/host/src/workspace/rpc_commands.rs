@@ -55,7 +55,21 @@ impl Workspace {
                     .runtime_reads
                     .read(&key, || engine.query(method, &params, 0));
             }
-            return engine.query(method, &params, 0);
+            let mut result = engine.query(method, &params, 0)?;
+            if method == "query.workflow_improvement"
+                && matches!(
+                    params["view"].as_str(),
+                    Some("adoption_preview" | "rollback_preview")
+                )
+                && let Some(digest) = result["preview_digest"].as_str()
+            {
+                result["preview_digest"] = json!(
+                    origin
+                        .context(engine.store.project_id())?
+                        .review_hash(digest)
+                );
+            }
+            return Ok(result);
         }
         if let Some(result) = self.configuration_read(method, &params, domain_epoch) {
             return result;
@@ -607,7 +621,17 @@ impl Workspace {
                 e.adopt_domain_sources(&sources.records)?;
             }
         }
-        let result = e.execute_in_context(method, c, &origin.context(e.store.project_id())?)?;
+        let context = origin
+            .context(e.store.project_id())?
+            .with_personal_preview();
+        let mut result = e.execute_in_context(method, c, &context)?;
+        if matches!(
+            method,
+            "workflow.improvement.decide" | "workflow.improvement.rollback"
+        ) && let Some(digest) = result["preview_digest"].as_str()
+        {
+            result["preview_digest"] = json!(context.review_hash(digest));
+        }
         self.global.publish_project(&e.store.project_metadata()?)?;
         Ok(result)
     }

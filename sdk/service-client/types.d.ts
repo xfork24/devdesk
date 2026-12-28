@@ -6,7 +6,7 @@ export type Sha256 = string;
 
 export type InteractionMode = "none" | "interactive";
 
-export type RequestStatus = "queued" | "running" | "waiting_interaction" | "blocked" | "cancelling" | "completed" | "failed" | "cancelled" | "expired";
+export type RequestStatus = "queued" | "running" | "waiting_interaction" | "waiting_agent" | "waiting_child" | "waiting_signals" | "blocked" | "cancelling" | "completed" | "failed" | "cancelled" | "expired";
 
 export interface ServiceFileMeta {
   file_id: Identifier;

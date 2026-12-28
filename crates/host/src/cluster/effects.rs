@@ -46,6 +46,7 @@ pub(super) fn advance(
 ) -> devdesk_domain::Result<(&'static str, Option<u64>)> {
     use devdesk_domain::ServiceOperation as Op;
     use kernel::{ExecutionScope, Facts, Next};
+    kernel::capability::production_effect(&r["contract"], &next["effect"])?;
     let scope = ExecutionScope::bind(r)?;
     let facts = Facts::of(receipt.clone());
     let decision = kernel::reduce(&scope, r, next, facts, t.now, |row, op, effect| {
@@ -67,26 +68,12 @@ pub(super) fn advance(
                     .map(suspended)
                     .map_err(coded),
                 Op::Interaction => {
-                    checked(
-                        (matches!(effect["role"].as_str(), Some("requester" | "reviewer"))
-                            && effect.get("quorum").is_none()
-                            || effect["role"] == "approver"
-                                && effect["quorum"]
-                                    .as_u64()
-                                    .is_some_and(|n| (1..=25).contains(&n))
-                                && !kernel::capability::declaration(&row["contract"]).is_null())
-                            && effect.get("publish_key").is_none(),
-                        "unsupported_gate",
-                    )
-                    .map_err(coded)?;
                     let revision = row["revision"].as_u64().unwrap_or(0) + 1;
                     kernel::ask(row, effect, &id(), revision, t.now);
                     Ok(Next::Suspended("interaction.required", None))
                 }
                 Op::Complete => {
                     nested::finish(row)?;
-                    checked(effect.get("publish_key").is_none(), "unsupported_gate")
-                        .map_err(coded)?;
                     if let Some(schema) = row["contract"].get("output_schema") {
                         DomainPackages::validate_service(schema, &effect["result"])?;
                     }

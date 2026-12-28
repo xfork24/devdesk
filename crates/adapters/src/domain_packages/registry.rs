@@ -190,6 +190,10 @@ impl DomainPackages {
              CREATE TABLE IF NOT EXISTS domain_packages(
                 digest TEXT PRIMARY KEY, id TEXT NOT NULL, version TEXT NOT NULL,
                 zip BLOB NOT NULL);
+             CREATE TABLE IF NOT EXISTS domain_package_history(
+                seq INTEGER PRIMARY KEY, digest TEXT NOT NULL, action TEXT NOT NULL,
+                receipt TEXT NOT NULL, recorded_at INTEGER NOT NULL DEFAULT(unixepoch()));
+             CREATE INDEX IF NOT EXISTS domain_package_history_digest ON domain_package_history(digest,action,seq);
              CREATE TABLE IF NOT EXISTS domain_package_archives(
                 digest TEXT PRIMARY KEY REFERENCES domain_packages(digest) ON DELETE CASCADE,
                 location TEXT NOT NULL);
@@ -387,7 +391,9 @@ impl DomainPackages {
         let db = self.registry_connection()?;
         let mut query = db
             .prepare(
-                "SELECT p.digest,p.id,p.version,json_extract(m.summary,'$.runtime')
+                "SELECT p.digest,p.id,p.version,json_extract(m.summary,'$.runtime'),
+                 (SELECT receipt FROM domain_package_history WHERE digest=p.digest AND action='install' ORDER BY seq DESC LIMIT 1),
+                 (SELECT receipt FROM domain_package_history WHERE digest=p.digest AND action='activate' ORDER BY seq DESC LIMIT 1)
                  FROM domain_packages p LEFT JOIN domain_package_metadata m ON m.digest=p.digest
                  ORDER BY p.id,p.version,p.digest",
             )
@@ -399,6 +405,8 @@ impl DomainPackages {
                     r.get::<_, String>(1)?,
                     r.get::<_, String>(2)?,
                     r.get::<_, Option<String>>(3)?,
+                    r.get::<_, Option<String>>(4)?,
+                    r.get::<_, Option<String>>(5)?,
                 ))
             })
             .map_err(storage)?
@@ -406,14 +414,19 @@ impl DomainPackages {
             .map_err(storage)?;
         Ok(json!(
             rows.into_iter()
-                .map(|(digest, id, version, runtime)| {
+                .map(|(digest, id, version, runtime, install, activation)| {
                     let mut item = json!({"digest":digest,"id":id,"version":version});
                     if let Some(runtime) = runtime {
                         item["runtime"] = json!(runtime);
                     }
-                    item
+                    for (key, raw) in [("installation", install), ("activation", activation)] {
+                        if let Some(encoded) = raw {
+                            item[key] = serde_json::from_str(&encoded).map_err(storage)?;
+                        }
+                    }
+                    Ok(item)
                 })
-                .collect::<Vec<_>>()
+                .collect::<Result<Vec<_>>>()?
         ))
     }
 
@@ -607,6 +620,15 @@ impl DomainPackages {
                 "领域包权限审阅摘要与已确认摘要不符，请重新审阅包内容和信任状态",
             ));
         }
+        let mut evidence = package.summary();
+        evidence["source"] = json!(if managed.is_some() {
+            "managed_material"
+        } else {
+            "archive"
+        });
+        evidence["signature"] = review["signature"]["status"].clone();
+        evidence["review_digest"] = review["review_digest"].clone();
+        evidence["review_verified"] = json!(approved_review_digest.is_some());
         let (location, inline) = if let Some(location) = managed {
             (location, &[][..])
         } else {
@@ -657,8 +679,14 @@ impl DomainPackages {
             params![package.digest, package.manifest.id],
         )
         .map_err(storage)?;
+        tx.execute(
+            "INSERT INTO domain_package_history(digest,action,receipt) VALUES(?,'install',?)",
+            params![package.digest, evidence.to_string()],
+        )
+        .map_err(storage)?;
         tx.commit().map_err(storage)?;
         let mut summary = package.summary();
+        summary["installation"] = evidence;
         summary["signature"] = review["signature"].clone();
         summary["review_digest"] = review["review_digest"].clone();
         summary["review"] = review;

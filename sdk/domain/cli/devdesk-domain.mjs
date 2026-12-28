@@ -14,6 +14,7 @@
 //   devdesk-domain build [DIR] [--out FILE]           check and write deterministic ZIP (optional --sign-key)
 //   devdesk-domain keygen [--out-private F] [--out-public F]  generate Ed25519 publisher keypair
 //   devdesk-domain sign <ZIP> --key <PEM> [--out F]   attach offline Ed25519 signature (domain.sig.json)
+//   compile-model, check, build: add --target PROFILE.json --host HOST to require production preflight
 //   devdesk-domain preflight <ZIP> --target PROFILE.json --host HOST [--inventory]  offline check against a cluster deployment
 //   devdesk-domain target init DIR [--name N]         an external system the Adapter can call, from the template
 //   devdesk-domain target check --route FILE --credential FILE [...]  test any target system against the protocol
@@ -73,7 +74,7 @@ import { blockIsCurrent, readRules, syncBlock } from "../lib/rules.mjs";
 import { digestReport, packageOf, runCi } from "../lib/ci.mjs";
 
 const USAGE =
-  "用法：devdesk-domain joint-start|joint-report FILE --url HOST | joint-compare LEFT RIGHT | init <id> [DIR] [--layout v2|v3] [--runtime mjs|wasm] | add-service <名称> [DIR] | add-shared <库> [DIR] | template upgrade [DIR] | rules [--check|--write FILE] | ci [DIR] [--baseline ZIP|DIR] [--changed a,b] | digests [DIR|ZIP] [--baseline ZIP|DIR] | migrate --to v3 [DIR] | compile-rules SESSION (--global | --project ID) --digest HASH --url HOST --out DIR | check [DIR] [--write] | service-page [DIR] [--service ID] | test [DIR] | build [DIR] [--out FILE] | keygen [--out-private FILE] [--out-public FILE] | sign <ZIP> --key <PEM> | preflight <ZIP> --target PROFILE.json --host HOST [--inventory] | target init <目录> | target check --route FILE --credential FILE | dev [DIR] [--url <host>] [--watch] | verify [DIR|ZIP] --url <host> | discover [--url <host> | --catalog FILE] | compile-model MODEL --out DIR [--definition FILE] | check-team FILE [--package DIR|ZIP]";
+  "用法：devdesk-domain joint-start|joint-report FILE --url HOST | joint-compare LEFT RIGHT | init <id> [DIR] [--layout v2|v3] [--runtime mjs|wasm] | add-service <名称> [DIR] | add-shared <库> [DIR] | template upgrade [DIR] | rules [--check|--write FILE] | ci [DIR] [--baseline ZIP|DIR] [--changed a,b] | digests [DIR|ZIP] [--baseline ZIP|DIR] | migrate --to v3 [DIR] | compile-rules SESSION (--global | --project ID) --digest HASH --url HOST --out DIR | check [DIR] [--write] [--target PROFILE.json --host HOST] | service-page [DIR] [--service ID] | test [DIR] | build [DIR] [--out FILE] [--target PROFILE.json --host HOST] | keygen [--out-private FILE] [--out-public FILE] | sign <ZIP> --key <PEM> | preflight <ZIP> --target PROFILE.json --host HOST [--inventory] | target init <目录> | target check --route FILE --credential FILE | dev [DIR] [--url <host>] [--watch] | verify [DIR|ZIP] --url <host> | discover [--url <host> | --catalog FILE] | compile-model MODEL --out DIR [--definition FILE] [--target PROFILE.json --host HOST] | check-team FILE [--package DIR|ZIP]";
 
 const fail = (message) => {
   console.error(`devdesk-domain: ${message}`);
@@ -582,6 +583,47 @@ function testPackage(directory, sdk) {
   return assembled;
 }
 
+// Ask the same Host about the exact bytes that will be published. In particular,
+// never infer production authorization from a successful development install.
+function preflight(file) {
+  const host = option("--host") || process.env.DEVDESK_SDK_HOST;
+  const target = option("--target");
+  if (!host || !target || !file?.endsWith(".zip")) {
+    throw new Failure("用法：devdesk-domain preflight <ZIP> --target PROFILE.json --host HOST [--inventory]");
+  }
+  const result = spawnSync(path.resolve(host), [
+    "--role", "preflight", "--zip", path.resolve(file), "--target", path.resolve(target),
+    ...(command === "preflight" && flag("--inventory") ? ["--inventory"] : []),
+  ], { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 });
+  const missing = result.status ? JSON.parse(result.stdout || "{}").missing : null;
+  if (missing)
+    throw new Failure([`package_unsupported：目标部署不提供 ${path.basename(file)} 需要的能力`, ...missing.map(
+      ({ service, code, names, reason }) => `  ${service} ${code} ${names.join("、")}（${reason}）`)].join("\n"));
+  if (result.error) throw new Failure(result.error.message);
+  if (result.status !== 0) {
+    const reason = result.stderr.trim();
+    if (reason.includes("未找到公开服务")) {
+      const { service, version } = readJson(target);
+      throw new Failure(`未找到公开服务 ${service}@${version}，请补齐服务声明与处理器，或改用匹配该包的目标配置`);
+    }
+    throw new Failure(reason || "目标 Host 预检失败");
+  }
+  return result.stdout;
+}
+
+function checkTarget(archive) {
+  if (!flag("--target")) return;
+  const dir = mkdtempSync(path.join(os.tmpdir(), "devdesk-preflight-"));
+  try {
+    const file = path.join(dir, "candidate.zip");
+    writeFileSync(file, archive, { flag: "wx", mode: 0o600 });
+    const report = preflight(file);
+    console.log("目标预检通过", report.trim());
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 function buildArchive(directory, sdk, { outFile, signKey, keyId, publisher }) {
   const assembled = checkPackage(directory, sdk);
   let entries = Object.fromEntries(assembled.files);
@@ -599,6 +641,7 @@ function buildArchive(directory, sdk, { outFile, signKey, keyId, publisher }) {
   const target = outFile
     ? path.resolve(outFile)
     : defaultArchive(directory, assembled.manifest);
+  if (command === "build") checkTarget(archive);
   writeFileSync(target, archive);
   console.log(
     `devdesk-domain: ${target} — ${Object.keys(entries).length} 个文件，${archive.length} 字节${signature ? `（已签名 key_id=${signature.key_id}）` : ""}`,
@@ -767,6 +810,7 @@ try {
     const assembled = checkPackage(directory, sdk, {
       writeUsage: flag("--write"),
     });
+    if (flag("--target")) checkTarget(zip(Object.fromEntries(assembled.files)));
     const { requires, runtime, ui } = assembled.manifest;
     const handlers = Object.keys(runtime?.handlers ?? {}).length;
     const targets = ui?.targets?.length ?? 0;
@@ -1180,7 +1224,9 @@ try {
         writeFileSync(destination, contents, { flag: "wx", mode: 0o600 });
       }
       writeBuildFiles(temporary);
-      checkPackage(temporary, sdk);
+      const checked = checkPackage(temporary, sdk);
+      if (command === "compile-model" && flag("--target"))
+        checkTarget(zip(Object.fromEntries(checked.files)));
       if (command === "compile-model" && flag("--definition")) {
         const definition = readJson(option("--definition"));
         const approved = definitionOf(definition);
@@ -1237,21 +1283,7 @@ try {
     const source = url ? new URL(url).origin : file ? "catalog" : "sdk";
     console.log(JSON.stringify(discoverCapabilities(sdk, catalog, source), null, 2));
   } else if (command === "preflight") {
-    const host = option("--host") || process.env.DEVDESK_SDK_HOST;
-    const target = option("--target");
-    if (!host || !target || !rest[0]?.endsWith(".zip")) {
-      throw new Failure("用法：devdesk-domain preflight <ZIP> --target PROFILE.json --host HOST [--inventory]");
-    }
-    const result = spawnSync(path.resolve(host), [
-      "--role", "preflight", "--zip", path.resolve(rest[0]), "--target", path.resolve(target),
-      ...(flag("--inventory") ? ["--inventory"] : []),
-    ], { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 });
-    const missing = result.status ? JSON.parse(result.stdout || "{}").missing : null;
-    if (missing)
-      throw new Failure([`package_unsupported：目标部署不提供 ${path.basename(rest[0])} 需要的能力`, ...missing.map(
-        ({ service, code, names, reason }) => `  ${service} ${code} ${names.join("、")}（${reason}）`)].join("\n"));
-    if (result.error || result.status !== 0) throw new Error(result.error?.message || result.stderr);
-    process.stdout.write(result.stdout);
+    process.stdout.write(preflight(rest[0]));
   } else if (command === "target") {
     // The SDK inside a domain repository only builds that package and leaves the kit out.
     const kit = new URL("../target/cli.mjs", import.meta.url);

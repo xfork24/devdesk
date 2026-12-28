@@ -134,7 +134,7 @@ fn invalid_candidate_and_stale_preview_do_not_partially_commit() {
         expected_revision: None,
         payload: json!({"changeset":change,"preview_hash":preview["preview_hash"]}),
     };
-    // preview_hash is no longer compared, so a stale preview still applies.
+    // An unrelated source is outside this review, even though the catalog changed.
     assert!(e.execute("configuration.change.apply", command).is_ok());
     assert!(e.store.snapshot().unwrap().configuration("stale:1").is_ok());
 }
@@ -526,5 +526,119 @@ fn agent_capability_skill_chain_can_be_published_in_reverse_order_without_rebind
     assert_eq!(
         next.resolve_agent(original).unwrap().capability_ref,
         old.capability_ref
+    );
+}
+
+#[test]
+fn review_tracks_consumers_candidate_and_authenticated_operator() {
+    let temp = tempfile::tempdir().unwrap();
+    let e = engine(Arc::new(GlobalStore::open(temp.path()).unwrap()));
+    e.bootstrap().unwrap();
+    let create = |source| ConfigurationChangeSet {
+        operations: vec![ConfigurationOperation::Create { source }],
+    };
+    apply(&e, &create(spec("original")), "initial").unwrap();
+    let mut next = spec("original");
+    next.revision = 2;
+    let revision = e
+        .store
+        .snapshot()
+        .unwrap()
+        .configuration("original:1")
+        .unwrap()
+        .revision;
+    let change = ConfigurationChangeSet {
+        operations: vec![ConfigurationOperation::Revise {
+            base_ref: "original:1".into(),
+            expected_revision: revision,
+            source: next,
+        }],
+    };
+    let preview = e.preview_configuration_change(&change).unwrap();
+    let alice = InvocationContext::operator(None, "alice".into(), "test");
+    let bob = InvocationContext::operator(None, "bob".into(), "test");
+    let hash = alice.review_hash(preview["preview_hash"].as_str().unwrap());
+    let command = |id: &str| Command {
+        command_id: id.into(),
+        target: None,
+        expected_revision: None,
+        payload: json!({"changeset":change,"preview_hash":hash}),
+    };
+    let method = "configuration.change.apply";
+    let mut missing = command("missing-review");
+    missing.payload = json!({"mode":"reviewed", "changeset":change});
+    assert_eq!(
+        e.execute_in_context(method, missing, &alice)
+            .unwrap_err()
+            .code,
+        "preview_stale"
+    );
+    let mut immediate = command("unrelated-immediate");
+    immediate.payload = json!({"changeset":create(spec("unrelated"))});
+    assert_eq!(
+        e.execute_in_context(method, immediate, &alice).unwrap()["review"]["mode"],
+        "immediate"
+    );
+    assert_eq!(
+        e.execute_in_context(method, command("other-user"), &bob)
+            .unwrap_err()
+            .code,
+        "preview_stale"
+    );
+    let mut tampered = command("other-payload");
+    tampered.payload["changeset"]["operations"][0]["source"]["name"] = json!("modified");
+    assert_eq!(
+        e.execute_in_context(method, tampered, &alice)
+            .unwrap_err()
+            .code,
+        "preview_stale"
+    );
+    let mut delivery = source(
+        "delivery_type",
+        "consumer",
+        Scope::global(),
+        json!({"format":"markdown"}),
+    );
+    delivery
+        .refs
+        .insert("spec_refs".into(), json!(["original:1"]));
+    apply(&e, &create(delivery), "new-consumer").unwrap();
+    assert_eq!(
+        e.execute_in_context(method, command("stale"), &alice)
+            .unwrap_err()
+            .code,
+        "preview_stale"
+    );
+    let refreshed = e.preview_configuration_change(&change).unwrap();
+    assert_eq!(refreshed["affected"][0]["users"][0]["id"], "consumer:1");
+    let mut approved = command("approved");
+    approved.payload["preview_hash"] =
+        json!(alice.review_hash(refreshed["preview_hash"].as_str().unwrap()));
+    assert_eq!(
+        e.execute_in_context(method, approved, &alice).unwrap()["review"]["mode"],
+        "reviewed"
+    );
+    let old = e
+        .store
+        .snapshot()
+        .unwrap()
+        .configuration("original:1")
+        .unwrap()
+        .clone();
+    e.adopt_domain_sources(std::slice::from_ref(&old)).unwrap();
+    let mut other = old.clone();
+    other.name = "tampered".into();
+    assert_eq!(
+        e.adopt_domain_sources(&[other]).unwrap_err().code,
+        "source_revision_conflict"
+    );
+    assert_eq!(
+        e.store
+            .snapshot()
+            .unwrap()
+            .configuration("original:1")
+            .unwrap()
+            .name,
+        old.name
     );
 }

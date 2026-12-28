@@ -342,7 +342,7 @@ def strict(pool):
     finally:
         stop(host)
     fixed = submit("frozen")
-    pool.wait(fixed, "waiting_agent")
+    pool.public_wait(fixed, "waiting_agent")
     claim = pool.rpc("agent.claim", "worker", request_id=fixed, command_id=uid())
     delivery = pool.rpc(
         "agent.deliver",

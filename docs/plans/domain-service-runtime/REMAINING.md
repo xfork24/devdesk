@@ -10,16 +10,7 @@
 - 因错误停住的请求由人取消后，开发 Host 也以 `cancelled` 结束，原因保留在 `error`。
 - 处理器拒绝时，开发 Host 只为还没有结束的子请求重试。子请求都已结束的，请求立即失败。启动过工作流或承接委托的请求不变。
 
-还有四处不同，没有改动，理由登记在[期望表](../../../tests/fixtures/parity/expected.json)的 `differences` 中，由维护者决定：
-
-| 情形 | 开发 Host | 生产集群 | 建议 |
-|---|---|---|---|
-| 识别费用还没有核清时取消 | 进入 `cancelling`，核清后结束 | 拒绝，返回 `ocr_needs_reconciliation` | 统一为 `cancelling`，不必让人再取消一次 |
-| 取消途中出现入账争议 | 没有对应场景 | 回到 `blocked`，等人处理 | 保留，写入手册 |
-| 步骤失败时附带的 `progress` | 停在这一步 | 停在上一步 | 以生产为准 |
-| 处理器使用契约没有声明的业务操作 | 以 `permission_denied` 失败 | 以 `invalid_type_ref` 停住 | 由内核判断，给出同一错误码 |
-
-前两处没有实际运行过，依据是代码。
+后续四项已由维护者在[改进第二轮](../devdesk-improvement-1228/02-runtime-and-trust/RESULTS.md)确认并在独立工作树实施。取消保留 OCR 核对，生产争议等待责任人，进度只反映已生效步骤，未声明业务操作统一终止。回归入口为 `parity`、`saga-manual` 和开发 OCR c5。合入前仍需按目标分支核对版本。
 
 ## 已知的失败
 

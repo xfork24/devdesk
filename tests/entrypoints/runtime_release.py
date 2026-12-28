@@ -547,6 +547,9 @@ def rollout(pool, feedback=True):
     )
     distributed = manage("distribute", **request)
     assert distributed["package_digest"] == repaired
+    assert distributed["signature"] == "trusted"
+    assert distributed["package"]["digest"] == repaired
+    assert distributed["compatibility"]["baseline"] == pool.cfg["digest"]
     assert manage("distribute", **request) == distributed
     (pool.out / "release-distributed.json").write_text(
         json.dumps(distributed, indent=2)

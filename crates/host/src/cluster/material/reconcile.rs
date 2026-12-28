@@ -67,7 +67,9 @@ pub(in crate::cluster) fn reconcile(c: &Cluster, actor: &Value, p: &Value) -> Ou
         let mut r=t.get("request",rid)?;
         let missing=binding["state"]=="awaiting_receipt";
         if missing {
-            checked(r["status"]=="blocked" && r["step"]==p["step"] && r["error"]["code"]=="ocr_needs_reconciliation","not_blocked")?;
+            let stopped=r["status"]=="cancelling" && r["pending"]=="ocr_needs_reconciliation";
+            let blocked=r["status"]=="blocked" && r["error"]["code"]=="ocr_needs_reconciliation";
+            checked((stopped||blocked) && r["step"]==p["step"],"not_blocked")?;
         }
         let mut quota=t.get("meta",QUOTA)?;
         let unused=binding["estimated_micros"].as_u64().and_then(|v|v.checked_sub(charged)).ok_or("invalid_charge")?;
@@ -80,7 +82,20 @@ pub(in crate::cluster) fn reconcile(c: &Cluster, actor: &Value, p: &Value) -> Ou
         t.put("meta",QUOTA,&quota,None)?;
         let about=json!({"request_id":rid,"detail":{"digest":digest,"charged_micros":charged}});
         audit::note(t,audit::Kind::Provider,"reconcile",actor,about)?;
-        if missing{
+        if missing && r["status"]=="cancelling" {
+            r["pending"]=json!("stopping");
+            r["ocr_settlement"]=json!(digest);
+            let open=kernel::transition::Open{
+                delegate:r["delegating"].is_string(),
+                ledger:binding::unsettled(t,&r,"cancelled")?,
+                recognition:false,
+            };
+            if let Some(end)=kernel::transition::settled(&mut r,&open) {
+                c.save(t,&mut r,&end.event,None)?;
+            } else {
+                c.save(t,&mut r,"request.cancelling",None)?;
+            }
+        } else if missing{
             let end=kernel::transition::given_up(&mut r,&coded("ocr_body_unavailable"),"request.failed",t.now);
             r["error"]["receipt_digest"]=json!(digest);
             c.save(t,&mut r,&end.event,None)?;

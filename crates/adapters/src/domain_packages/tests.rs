@@ -1421,3 +1421,68 @@ fn service_digests_agree_with_the_sdk_case_table() {
         );
     }
 }
+
+#[test]
+fn an_install_racing_a_managed_switch_cannot_change_the_reviewed_digest() {
+    let dir = tempfile::tempdir().unwrap();
+    let packs = DomainPackages::open(dir.path(), dir.path()).unwrap();
+    let bytes = |title: &str| {
+        archive(
+            json!({"format":2,"id":"cuts","title":title,
+        "version":"1.0.0","domain_protocol":3,"requires":{}}),
+            &[],
+        )
+    };
+    let install = |title: &str| {
+        packs.install(&bytes(title)).unwrap()["digest"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let old = install("first");
+    let next = install("second");
+    let initial = packs.epoch().unwrap();
+    let epoch = packs
+        .activate(&old, initial, |_| Ok(()), |_| Ok(()))
+        .unwrap();
+    // Insert a managed fence after the direct path's optimistic epoch check.
+    let race = packs.activate(
+        &next,
+        epoch,
+        |_| packs.release_gate("cuts", "cut-1", None),
+        |_| Ok(()),
+    );
+    assert_eq!(race.unwrap_err().code, "domain_busy");
+    let used = packs
+        .activate_for_release(&next, epoch, Some("cut-1"), |_| Ok(()), |_| Ok(()))
+        .unwrap();
+    packs.finish_release("cuts", "cut-1").unwrap();
+    assert!(packs.activate(&old, epoch, |_| Ok(()), |_| Ok(())).is_err());
+    let rollback = packs.activate(&old, used, |_| Ok(()), |_| Ok(())).unwrap();
+    drop(packs);
+    let packs = DomainPackages::open(dir.path(), dir.path()).unwrap();
+    let rows = packs.installed().unwrap();
+    let row = |key: &str| {
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["digest"] == key)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(row(&old)["activation"]["epoch"], rollback);
+    assert_eq!(row(&old)["activation"]["previous_digest"], next);
+    assert_eq!(row(&next)["activation"]["release"], "cut-1");
+    assert_eq!(row(&next)["activation"]["source"], "managed");
+    assert_eq!(row(&next)["installation"]["review_verified"], false);
+    let count: i64 = packs
+        .registry_connection()
+        .unwrap()
+        .query_row(
+            "SELECT count(*) FROM domain_package_history WHERE action='activate'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(count, 3);
+}

@@ -242,6 +242,7 @@ impl Engine {
         fingerprint: &str,
         context: &InvocationContext,
         root: &WorkflowHeaderFacts,
+        change: &WorkflowChangeSet,
         reference: &str,
     ) -> Result<Value> {
         let owner = one(
@@ -263,6 +264,11 @@ impl Engine {
         commit.require_no_change(&root.record.id)?;
         let configuration = self.named_configuration(&catalog.state, root, reference)?;
         let (saved, view) = self.project_runtime_view(&catalog.state, root, None, configuration)?;
+        let hash = configuration_hash(&(change, &saved, root.record.revision));
+        require(
+            c.payload["preview_hash"] == context.review_hash(&hash),
+            "预演已过期，请保留草稿并重新预演",
+        )?;
         require(view.changed(), "运行环境已相同")?;
         if !view.refusals.is_empty() {
             return Err(refusal_error(&view.refusals));

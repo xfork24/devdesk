@@ -4,9 +4,8 @@ use super::*;
 use kernel::handling::{self, Move};
 use kernel::transition;
 
-/// What a person or the caller asks for. An open charge has to be cleared up first.
+/// Remember the stop immediately. Only settlement waits for signed cost evidence.
 pub(super) fn cancel(c: &Cluster, t: &mut Tx, r: &mut Value, actor: &str) -> Outcome<()> {
-    checked(!material::uncertain(t, r)?, "ocr_needs_reconciliation")?;
     stop(c, t, r, actor)
 }
 
@@ -32,6 +31,7 @@ pub(super) fn wind_down(c: &Cluster, t: &mut Tx, r: &mut Value) -> Outcome<()> {
     let open = transition::Open {
         delegate: r["delegating"].is_string(),
         ledger: binding::unsettled(t, r, "failed")?,
+        recognition: material::uncertain(t, r)?,
     };
     if open.ledger {
         binding::stop(t, r)?;

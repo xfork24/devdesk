@@ -1,6 +1,6 @@
 # DevDesk 改进计划 · 2026-12-28
 
-**状态　第一轮已在独立工作树实施并通过定向验收，第二至四轮待实施。** 评审基线为 main 的 `c6e8f450d0e15e7a21cc6bffa5972dac5f48363b`。本轮结果与上线限制见[第一轮验收记录](01-reliability/RESULTS.md)。变更基线、阶段结论与待决策项统一记在[执行记录](EXECUTION.md)。
+**状态　第一轮已提交，第二轮定向验收通过，详见[第二轮结果](02-runtime-and-trust/RESULTS.md)，第三、四轮未开始。** 评审基线为 main 的 `c6e8f450d0e15e7a21cc6bffa5972dac5f48363b`。本轮结果与上线限制见[第一轮验收记录](01-reliability/RESULTS.md)。变更基线、阶段结论与待决策项统一记在[执行记录](EXECUTION.md)。
 
 ## 目标与优先级
 

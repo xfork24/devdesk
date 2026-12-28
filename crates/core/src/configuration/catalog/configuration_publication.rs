@@ -524,10 +524,11 @@ impl Engine {
             work = self.configuration_work_facts(&change)?;
             let preview =
                 self.configuration_preview_with(&before.state, &change, context.actor(), &work)?;
+            let reviewed = context.checked_configuration_review(c, &preview)?;
             next = self
                 .configuration_candidate_with(&before.state, &change, context.actor(), &work)?
                 .0;
-            json!({"id":c.command_id,"accepted":true,"published_refs":preview["published_refs"],"selections":preview["selections"]})
+            json!({"id":c.command_id,"accepted":true,"review":reviewed,"published_refs":preview["published_refs"],"selections":preview["selections"]})
         } else {
             self.apply_command(method, c, &mut next, context.actor(), Some(context))?
         };
@@ -722,12 +723,11 @@ impl Engine {
         let mut candidate = before.state.as_ref().clone();
         for source in sources {
             if let Some(existing) = candidate.governance.iter_mut().find(|r| r.id == source.id) {
-                // The reference is the identity: equal content keeps the stored record
-                // (with its derived history link), different content replaces it.
                 if existing.source() != source.source() {
-                    let mut next = source.clone();
-                    next.supersedes = existing.supersedes.clone();
-                    *existing = next;
+                    return Err(err(
+                        "source_revision_conflict",
+                        format!("{} 内容已冻结，请发布新修订", source.id),
+                    ));
                 }
             } else {
                 candidate.governance.push(source.clone());

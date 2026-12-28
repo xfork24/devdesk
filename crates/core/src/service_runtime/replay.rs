@@ -451,6 +451,8 @@ fn compare(mut row: Value, event: &Value, name: &str) -> Found {
         let open = Open {
             delegate: row["delegating"].is_string(),
             ledger: row["has_transactions"] == true,
+            recognition: after["pending"] == "ocr_needs_reconciliation"
+                && row["intent"]["effect"]["operation"] == "recognize",
         };
         if let Some(verdict) = transition::hold(&mut row, &open) {
             name = verdict.event;

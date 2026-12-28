@@ -3,9 +3,10 @@
 Such an order also always has somebody who can end it, even after its proof was disputed.
 """
 
+import json
 import time
 
-from domain_runtime import until
+from domain_runtime import ROOT, until
 from runtime_binding import package
 from runtime_saga import pool_sql
 from runtime_saga_scenes import main
@@ -83,8 +84,13 @@ def disputed(pool):
     pool.wait(first.actor.id, "completed")
     pool.reset()
     second = Transfer(pool)
+    second.resolve("cancel")
+    stopping = second.snapshot()
+    assert stopping["status"] == "cancelling"
     assert second.observe(number)["stage"] == "conflict"
-    seen = second.snapshot()["handling"]
+    dispute = second.snapshot()
+    assert dispute["status"] == "blocked"
+    seen = dispute["handling"]
     assert seen["code"] == "posting_disputed" and seen["actions"], seen
     second.resolve("cancel")
     seen = until(lambda: second.snapshot().get("handling"))
@@ -113,7 +119,11 @@ def disputed(pool):
         f"AND key='{first.actor.id}'",
     )
     assert owner == "1"
-    return {"settlement": end["settlement"]}
+    expected = json.loads((ROOT / "tests/fixtures/parity/expected.json").read_text())
+    rule = expected["external_cases"]["disputed_cancel"]
+    statuses = [stopping["status"], dispute["status"], end["status"]]
+    assert statuses == rule["status"] and left["responsible"] == rule["responsible"]
+    return {"statuses": statuses, "settlement": end["settlement"]}
 
 
 if __name__ == "__main__":

@@ -192,6 +192,10 @@ pub fn describe(error: &Error, step: &Value, trial: bool) -> Value {
         message = format!("{message}：{}", error.message);
     }
     let mut detail = json!({"code":error.code,"message":message,"step":step});
+    if error.code == "undeclared_operation" {
+        detail["responsible"] = json!("package_author");
+        detail["retryable"] = json!(false);
+    }
     if let Some(code) = handler_code(error) {
         detail["handler_code"] = json!(code);
     }

@@ -221,11 +221,18 @@ impl Engine {
         if let [WorkflowChangeOperation::AdoptProjectRuntime { configuration_ref }] =
             changes.operations.as_slice()
         {
-            return self.apply_project_runtime(c, fingerprint, context, &root, configuration_ref);
+            return self.apply_project_runtime(
+                c,
+                fingerprint,
+                context,
+                &root,
+                &changes,
+                configuration_ref,
+            );
         }
         let (preview, facts) = self.prepare_native_change_preview(&root, &changes)?;
         require(
-            c.payload["preview_hash"] == preview.preview_hash,
+            c.payload["preview_hash"] == context.review_hash(&preview.preview_hash),
             "预演已过期，请保留草稿并重新预演",
         )?;
         let mut commit = WorkflowCommit::new(self, "workflow.change.apply", c, context)?;

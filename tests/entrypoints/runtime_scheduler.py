@@ -80,7 +80,7 @@ def signals(pool, name):
     reject("idempotency_conflict", lambda: send("child", 2))
     assert before == send("child")
     worker = pool.start("runtime")
-    pool.wait(rid, "waiting_signals")
+    pool.public_wait(rid, "waiting_signals")
     assert before == send("child")
     assert pool.rpc("get", request_id=rid)["status"] == "waiting_signals"
     reject("queue_full", lambda: submit(pool, "next"))

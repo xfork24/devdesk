@@ -10,7 +10,7 @@ struct Book {
 impl Book {
     fn new() -> Self {
         let row = json!({"id":"r","project_id":"p","owner":"o","digest":"d","service":"s","version":1,
-            "contract":{},"input":{"title":"t"},"files":[],"interaction_mode":"interactive",
+            "contract":{"operations":{"read":{"kind":"query","effect":"state_get","target":"query.domain.entity"}}},"input":{"title":"t"},"files":[],"interaction_mode":"interactive",
             "status":"queued","step":0,"epoch":0});
         let mut book = Self {
             row,
@@ -175,7 +175,7 @@ fn whole() -> Book {
     book.save("interaction.resolved");
     book.start();
     book.step(
-        json!({"state":{"n":5},"effect":{"kind":"business","key":"k"}}),
+        json!({"state":{"n":5},"effect":{"kind":"business","operation":"read","key":"k"}}),
         Value::Null,
     );
     book.step(

@@ -13,6 +13,17 @@ export type Package = {
   version: string;
   digest: string;
   runtime?: string;
+  installation?: {
+    source: string;
+    signature: string;
+    review_verified: boolean;
+  };
+  activation?: {
+    source: string;
+    signature: string;
+    epoch: number;
+    steady_services: string[];
+  };
 };
 export type Contribution = {
   id: string;

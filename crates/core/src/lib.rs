@@ -707,6 +707,15 @@ impl Engine {
         let fingerprint = original_fingerprint
             .map(str::to_owned)
             .unwrap_or_else(|| command_fingerprint(method, &c));
+        let fingerprint = if matches!(
+            method,
+            "configuration.change.apply" | "workflow.change.apply"
+        ) && c.payload.get("preview_hash").is_some()
+        {
+            context.review_hash(&fingerprint)
+        } else {
+            fingerprint
+        };
         // Resolve the actor before accepting an idempotent decision receipt.
         let fingerprint = if matches!(
             method,

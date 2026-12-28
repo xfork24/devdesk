@@ -22,7 +22,7 @@
 - 提供 `receipt_public_key`，用来核对对方签发的计费回执。
 - 默认只能发送 `allowed_rects` 列出的裁剪区域，设置 `allow_full_image: true` 才能发送整图。`allowed_sha256` 可进一步限定图片。
 
-费用在发送前预留，回执核对后结清。发出后没有收到结果时，请求转为 `ocr_needs_reconciliation`，不会改用另一个模型重发。管理员用 `service.providers` 查看绑定，用 `service.providers.reconcile` 提交签名证明。证明已收费但正文丢失时，请求以 `ocr_body_unavailable` 失败。
+费用在发送前预留，回执核对后结清。发出后没有收到结果时，请求转为 `ocr_needs_reconciliation`，不会改用另一个模型重发。管理员用 `service.providers` 查看绑定，用 `service.providers.reconcile` 提交签名证明。未取消时，证明已收费但正文丢失的请求以 `ocr_body_unavailable` 失败。核清前可以取消，进入 `cancelling` 并保留 `pending=ocr_needs_reconciliation`。此后不再派发新业务动作，已发出的费用仍须核对。有效证明到达且其余义务结清后自动完成取消，不必再次提交取消。
 
 运行中调整策略使用 `service.providers.update` 并带 `expected_revision`，也可以在管理页 `/cluster.html` 操作。
 

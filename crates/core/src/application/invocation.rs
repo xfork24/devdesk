@@ -156,6 +156,10 @@ pub struct InvocationContext {
     pub(crate) reviewers: Option<Vec<Value>>,
     #[serde(skip)]
     domain_frame: Option<Id>,
+    // Host review views are personal. The internal improvement ledger still
+    // stores a common candidate digest for automation and audit.
+    #[serde(skip)]
+    personal_preview: bool,
     // Only session assembly can designate an implicit instance. Include it
     // in replay hashes while preserving all pre-existing command hashes.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -314,6 +318,7 @@ impl InvocationContext {
             operator: None,
             reviewers: None,
             domain_frame: None,
+            personal_preview: false,
             managed_instance: false,
             project_id: project_id.filter(|id| id != GLOBAL_DISCUSSION_NAMESPACE),
             original_authority: Default::default(),
@@ -378,6 +383,55 @@ impl InvocationContext {
         self.reviewers = reviewers;
         self
     }
+    /// Hash the authority established by the Host, never a caller-supplied signer.
+    /// The local Engine has no separate authenticated user.
+    pub fn review_hash(&self, hash: &str) -> String {
+        if let Some(op) = self
+            .operator_identity()
+            .filter(|op| op.source != "local_engine")
+        {
+            let mut who = json!(op);
+            if let Some(fields) = who.as_object_mut() {
+                fields.remove("channel");
+            }
+            return configuration_hash(&("review/v1", hash, who, &self.project_id));
+        }
+        if let Some(frame) = &self.domain_frame {
+            return configuration_hash(&("frame/v1", hash, frame, &self.project_id));
+        }
+        hash.into()
+    }
+
+    pub(crate) fn checked_configuration_review(
+        &self,
+        c: &Command,
+        preview: &Value,
+    ) -> Result<Value> {
+        if c.payload.get("preview_hash").is_none() && c.payload["mode"] != "reviewed" {
+            return Ok(json!({"mode":"immediate"}));
+        }
+        let expected = self.review_hash(preview["preview_hash"].as_str().unwrap_or_default());
+        if c.payload["preview_hash"] != expected {
+            return Err(err(
+                "preview_stale",
+                "审阅人、候选或影响范围已变化，请保留草稿并重新预览",
+            ));
+        }
+        Ok(json!({"mode":"reviewed","preview_hash":expected,"affected":preview["affected"]}))
+    }
+
+    pub fn with_personal_preview(mut self) -> Self {
+        self.personal_preview = true;
+        self
+    }
+    pub(crate) fn approval_digest(&self, digest: &str) -> String {
+        if self.personal_preview {
+            self.review_hash(digest)
+        } else {
+            digest.into()
+        }
+    }
+
     pub fn operator_identity(&self) -> Option<&OperatorIdentity> {
         self.operator.as_ref()
     }
@@ -504,6 +558,7 @@ impl InvocationContext {
             operator: None,
             reviewers: None,
             domain_frame: None,
+            personal_preview: false,
             managed_instance: false,
             project_id,
             original_authority: Default::default(),

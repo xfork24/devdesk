@@ -206,6 +206,7 @@ fn asked(bundle: &ServiceBundle, r: &Value) -> devdesk_domain::Result<Value> {
         return Err(coded("delegate_effect_denied"));
     }
     kernel::prepare(r, effect)?;
+    kernel::capability::production_effect(&r["contract"], effect)?;
     if effect["kind"] == "wait"
         && let Some(sources) = effect.get("sources")
     {
@@ -451,7 +452,10 @@ fn local_scheduler_locks_and_gc() {
                 .unwrap()
         });
         rx.recv_timeout(Duration::from_secs(5)).unwrap();
-        assert_eq!(c.db.write(|_| Ok(())).unwrap_err(), "runtime_storage");
+        // Two writes in one process queue in the same pool before reaching
+        // PostgreSQL. A lease renewal has its own connection and must hit
+        // the database timeout behind the exclusive writer.
+        assert_eq!(c.db.renewal(|_| Ok(())).unwrap_err(), "runtime_storage");
     });
     c.db.write(|t| {
         let mut row = t.get("request", key)?;

@@ -528,6 +528,9 @@ pub struct ServiceBundle {
 }
 
 impl ServiceBundle {
+    pub fn package_identity(&self) -> Value {
+        self.package.summary()
+    }
     pub fn inventory(&self) -> Result<Value> {
         devdesk_core::service_runtime::capability::inventory(
             &self.package.manifest.services,

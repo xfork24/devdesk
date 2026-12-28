@@ -8,7 +8,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from domain_runtime import ROOT, until
+from domain_runtime import until
 from runtime_pool import post, stop
 from runtime_release import _sign
 from runtime_transactions import balances, target, verify_reversed
@@ -111,13 +111,14 @@ def _digest(path):
 
 
 def upgrade(pool, name):
-    old = Path(
-        os.getenv("DEVDESK_BASE_HOST", ROOT.parent / "verification/v2/base-host")
-    ).resolve()
+    if not os.getenv("DEVDESK_BASE_HOST"):
+        raise SystemExit(
+            "U requires DEVDESK_BASE_HOST (previous release). See RUNBOOK.md."
+        )
+    old = Path(os.environ["DEVDESK_BASE_HOST"]).resolve()
     current = pool.host
-    original = _digest(old)
-    build = _digest(current)
-    assert original != build, "use two distinct builds"
+    original, build = map(_digest, (old, current))
+    assert original != build, "use distinct builds"
     pool.cfg.update(
         managed_release=True,
         protocol=1,
@@ -154,17 +155,7 @@ def upgrade(pool, name):
             text=True,
         ).strip()
 
-    # Tables of an older release. The schema owner upgrades them before the first new process.
-    pool.host = old
-    legacy = pool.start("control")
-    v1_url = pool.url
-    runtime = pool.start("runtime")
     indexes = "select count(*) from pg_indexes where indexname in ('runtime_missing_wake','runtime_running','runtime_active')"
-    assert sql(indexes) == "0"
-    pool.host = current
-    pool.migrate()
-    pool.start("control")
-    assert sql(indexes) == "3"
 
     def manage(op, **kw):
         return post(pool.url, pool.tokens["admin"], "/release", dict(op=op, **kw))
@@ -196,9 +187,59 @@ def upgrade(pool, name):
             **kw,
         )
 
+    # Schema 6 split the release registry. Exercise a real queued request
+    # across that boundary with the old writers stopped before migration.
+    offline = None
+    if legacy := os.getenv("DEVDESK_LEGACY_HOST"):
+        early_host = Path(legacy).resolve()
+        prior = _digest(early_host)
+        assert prior not in (original, build), "use a separate pre-split build"
+        pool.host = early_host
+        early = pool.start("control")
+        worker = pool.start("runtime")
+        first = stage(1)
+        until(lambda: manage("status")["ready"][first])
+        decision("promote", first, 0)
+        stop(worker)
+        queued = submit("before registry split")
+        assert pool.rpc("get", request_id=queued["request_id"])["status"] == "queued"
+        stop(early)
+        assert sql(indexes) == "0"
+        pool.migrate(host=current)
+        assert sql(indexes) == "3"
+        pool.host = current
+        control = pool.start("control")
+        worker = pool.start("runtime")
+        settled = pool.wait(queued["request_id"], "completed")
+        assert settled["release_id"] == first
+        offline = {
+            "binary": prior,
+            "release": first,
+            "request_id": queued["request_id"],
+            "status": settled["status"],
+        }
+        stop(worker)
+        stop(control)
+        pool.cfg["namespace"] = uid()
+        pool.fresh = True
+
+    else:
+        # Begin at the actual previous release's schema, without requiring
+        # any development-era database or assuming an index count.
+        pool.migrate(host=old)
+
+    # Adjacent binaries run together on a compatible schema.
+    pool.host = old
+    legacy = pool.start("control")
+    v1_url = pool.url
+    runtime = pool.start("runtime")
+    pool.host = current
+    pool.migrate()
+    pool.start("control")
     baseline = stage(1)
     target_id = stage(2)
     v1_node = until(lambda: manage("status")["ready"][baseline])[0]
+    assert manage("status")["nodes"][v1_node]["build_digest"] == original
     decision("promote", baseline, 0)
     # A queued v1 submission must be visible via the new Control.
     legacy_request = post(
@@ -327,11 +368,12 @@ def upgrade(pool, name):
     ]
     assert moves == [target_id, baseline]
     result = {
+        "offline": offline,
         "old_binary": original,
         "new_binary": build,
         "migration": moves,
         "one_way": move["release_id"],
-        "indexes_added": 3,
+        "indexes_added": 3 if offline else None,
         "ready": status["ready"],
         "target": finish_transfer(),
     }

@@ -579,13 +579,64 @@ impl Engine {
         let (candidate, changed, selections) =
             self.configuration_candidate_with(before, change, actor, work)?;
         let base = configuration_fingerprint(before);
-        let affected: Vec<_> = changed
+        let mut affected: Vec<_> = changed
             .iter()
             .filter_map(|r| r.supersedes.as_deref())
             .map(|id| {
                 configuration_usage(before, id).map(|users| json!({"reference":id,"users":users}))
             })
             .collect::<Result<_>>()?;
+        for entry in &mut affected {
+            if let Some(users) = entry["users"].as_array_mut() {
+                users.sort_by_key(Value::to_string);
+            }
+        }
+        // Retain the catalog fingerprint as diagnostic context only. Pin the actual
+        // inputs of this candidate, including indirect source edges and work owners.
+        let mut reads = std::collections::BTreeMap::new();
+        let mut stack = Vec::new();
+        let prior: std::collections::BTreeMap<_, _> =
+            before.governance.iter().map(|r| (&r.id, r)).collect();
+        for row in &candidate.governance {
+            if !is_authority(row) {
+                continue;
+            }
+            if prior.get(&row.id).copied() != Some(row) {
+                stack.push(row);
+            }
+        }
+        for op in &change.operations {
+            if let ConfigurationOperation::Revise {
+                base_ref: reference,
+                ..
+            }
+            | ConfigurationOperation::Retire { reference, .. } = op
+            {
+                stack.push(before.configuration(reference)?);
+            }
+        }
+        while let Some(row) = stack.pop() {
+            if reads.contains_key(&row.id) {
+                continue;
+            }
+            reads.insert(
+                row.id.clone(),
+                configuration_hash(&(
+                    &row.r#type,
+                    &row.scope,
+                    &row.name,
+                    &row.refs,
+                    &row.data,
+                    row.revision,
+                    row.version,
+                )),
+            );
+            for edge in configuration_edges(row)? {
+                if let Ok(target) = resolve_configuration_edge(&candidate, &edge) {
+                    stack.push(target)
+                }
+            }
+        }
         // Preview authority survives another turn in the same frozen session. The
         // actual apply receipt still records its exact turn/tool invocation.
         let mut principal = json!(actor);
@@ -593,7 +644,7 @@ impl Engine {
             object.remove("turn_id");
         }
         let hash = configuration_hash(
-            &json!({"base":base,"changeset":change,"result":configuration_fingerprint(&candidate),"actor":principal}),
+            &json!({"changeset":change,"read_set":reads,"work":work,"affected":affected,"actor":principal}),
         );
         Ok(
             json!({"valid":true,"structure_valid":true,"composition_valid":true,"runtime_readiness":"not_probed","base_fingerprint":base,"preview_hash":hash,"published_refs":changed.iter().map(|r|&r.id).collect::<Vec<_>>(),"affected":affected,"selections":selections,"changeset":change}),
@@ -612,10 +663,12 @@ impl Engine {
         let change: ConfigurationChangeSet = serde_json::from_value(c.payload["changeset"].clone())
             .map_err(|e| err("invalid_params", e.to_string()))?;
         let preview = self.configuration_preview_in(s, &change, actor)?;
+        let review = InvocationContext::workflow(actor.clone(), self.store.project_id())
+            .checked_configuration_review(c, &preview)?;
         let (candidate, _, _) = self.configuration_candidate(s, &change, actor)?;
         *s = candidate;
         Ok(Some(
-            json!({"id":c.command_id,"accepted":true,"published_refs":preview["published_refs"],"selections":preview["selections"]}),
+            json!({"id":c.command_id,"accepted":true,"review":review,"published_refs":preview["published_refs"],"selections":preview["selections"]}),
         ))
     }
     pub(crate) fn configuration_change_query(

@@ -234,6 +234,7 @@ impl Cluster {
     fn save(&self, t: &mut Tx, r: &mut Value, kind: &str, due: Option<u64>) -> Outcome<()> {
         let open = kernel::transition::Open {
             delegate: r["delegating"].is_string(),
+            recognition: (terminal(r) || r["status"] == "cancelling") && material::uncertain(t, r)?,
             ledger: terminal(r) && binding::unsettled(t, r, text(r, "status")?)?,
         };
         let held = kernel::transition::hold(r, &open);

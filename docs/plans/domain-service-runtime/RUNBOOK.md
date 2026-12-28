@@ -26,7 +26,8 @@ python3 -B tests/entrypoints/domain_runtime.py --topology machines --suite E,R,F
 | T | 打包服务扣款、独立批次、丢失回执和部分冲正 | [目标与批次示例](../../../tests/entrypoints/runtime_binding_batch.py) |
 | V | 远端识别、签名核对和结果丢失 | 同 D 的 ZIP 和 Python，使用本地 HTTPS 测试服务，需 OpenSSL |
 | HA、WAL | 双入口、隔离主机、同步备机与恢复 | [HAProxy、容器与证书](HIGH_AVAILABILITY.md) |
-| U、I | 版本迁移、受托研发、构建和 Skill 再发布 | 指定 DEVDESK_BASE_HOST 为 36d4076b0 构建的旧 Host 绝对路径。I 需要 G 的模型与 Python jsonschema |
+| U | 旧库迁移与相邻版本滚动演练 | `DEVDESK_BASE_HOST` 指向上一正式版本的独立构建，本次用 fe82a5437 演练。可选 `DEVDESK_LEGACY_HOST` 指向 36d4076b0，额外运行一次上线前旧库停写迁移。跨注册表拆分的旧进程不能据心跳判为可运行，见[结果与限制](../devdesk-improvement-1228/02-runtime-and-trust/RESULTS.md) |
+| I | 受托研发、构建和 Skill 再发布 | 指定 DEVDESK_BASE_HOST 为 36d4076b0 构建的旧 Host 绝对路径。需要 G 的模型与 Python jsonschema |
 | J | 等待期间迟到回调、审批重放、交互换题、终态归档及跨请求冲突 | 两个 Control 和[带事务的交互包](../../../tests/entrypoints/runtime_boundary.py) |
 | C | 双 Control、预留、审批、派发、核对、补偿及撤权 | 独立本地账本 |
 | D、Q | 点检日报、并发与预算 | `--report` 指向点检日报 ZIP，用安装材料依赖和 Pillow、openpyxl 的 Python，设置绝对路径 DEVDESK_PYTHON，启动本地 GLM-OCR |

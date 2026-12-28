@@ -519,7 +519,7 @@ def delegated(args):
         parent.start("runtime")
         rid = parent.rpc("submit", input={"title": "transfer"}, request_key="one")
         rid = rid["request_id"]
-        parent.wait(rid, "waiting_child")
+        parent.public_wait(rid, "waiting_child")
         until(lambda: child.rpc("health", "admin")["active"] == 1)
         stop(control)
         child.start("runtime")

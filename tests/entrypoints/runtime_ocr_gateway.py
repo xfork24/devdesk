@@ -43,7 +43,7 @@ class Gateway(BaseHTTPRequestHandler):
         )
 
 
-def gateway(pool):
+def gateway(pool, *, neutral=False):
     cert = pool.root / "ca.pem"
     key = pool.root / "key.pem"
     conf = pool.root / "ca.cnf"
@@ -163,7 +163,12 @@ def gateway(pool):
     pool.start("control")
     pool.cfg["ocr_connections"] = {"synthetic": grant}
     node = pool.start("runtime")
-    image, _, _ = sample(pool.out, seed=2604)
+    if neutral:
+        from runtime_parity import picture
+        image = pool.root / "reading.png"
+        image.write_bytes(picture())
+    else:
+        image, _, _ = sample(pool.out, seed=2604)
     upload = pool.rpc(
         "upload",
         name=image.name,
@@ -175,7 +180,7 @@ def gateway(pool):
         return pool.rpc(
             "submit",
             request_key=uid(),
-            input={"inspection_date": DATE},
+            input={"title": "meter"} if neutral else {"inspection_date": DATE},
             files=[upload["file_id"]],
             interaction_mode="interactive",
         )["request_id"]
@@ -211,10 +216,10 @@ def gateway(pool):
     )
     from runtime_upgrade import _refused
 
-    _refused(
-        "ocr_needs_reconciliation",
-        lambda: pool.rpc("cancel", request_id=other, command_id=uid()),
-    )
+    pool.rpc("cancel", request_id=other, command_id=uid())
+    stopping = pool.wait(other, "cancelling")
+    assert stopping["pending"] == "ocr_needs_reconciliation", stopping
+    count = len(service.calls)
 
     def proofs(info):
         batch = info["binding"]["batch_id"]
@@ -264,6 +269,7 @@ def gateway(pool):
 
     _refused("incomplete_proof", lambda: reconcile(other, missing[:-1]))
     _refused("invalid_proof", lambda: reconcile(other, first))
+    assert pool.rpc("get", request_id=other)["status"] == "cancelling"
     paid = reconcile(rid, first)
     assert paid == reconcile(rid, first) and paid["body_available"]
     lost = reconcile(other, missing)
@@ -272,11 +278,14 @@ def gateway(pool):
         and lost["released_micros"] == 8
         and not lost["body_available"]
     )
-    assert pool.rpc("get", request_id=other)["error"]["code"] == "ocr_body_unavailable"
+    assert reconcile(other, missing) == lost
+    final = pool.wait(other, "cancelled")
+    assert not final["result"] and len(service.calls) == count, final
     assert pool.rpc("providers", "admin")["reserved_micros"] == 16
     report = {
         "reconciled": 16,
         "missing_body": lost,
+        "statuses": [state["status"], stopping["status"], final["status"]],
         "success": rid,
         "uncertain": other,
         "reserved": 32,
@@ -286,3 +295,4 @@ def gateway(pool):
     }
     (pool.out / "gateway.json").write_text(json.dumps(report, indent=2))
     print(report)
+    return report

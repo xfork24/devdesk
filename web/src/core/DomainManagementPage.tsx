@@ -567,6 +567,34 @@ export function DomainManagementPage({
                       <code title={item.digest}>
                         构建 {item.digest.slice(0, 12)}
                       </code>
+                      {item.installation && (
+                        <small className="muted">
+                          {item.installation.source === "managed_material"
+                            ? "受管材料"
+                            : "安装包"}
+                          {item.installation.review_verified
+                            ? " · 已核对审阅摘要"
+                            : " · 未核对审阅摘要"}
+                          {item.installation.signature === "trusted"
+                            ? " · 安装时签名可信"
+                            : " · 安装时无可信签名"}
+                        </small>
+                      )}
+                      {item.activation && (
+                        <small className="muted">
+                          上次激活于第 {item.activation.epoch} 代
+                          {item.activation.source === "managed"
+                            ? "（受管发布）"
+                            : item.activation.source === "builtin"
+                              ? "（内置）"
+                              : "（直装，仅核对领域 ID）"}
+                          {item.activation.signature === "trusted"
+                            ? " · 激活时签名可信"
+                            : " · 激活时无可信签名"}
+                          {" · 服务摘要相同且无外调 "}
+                          {item.activation.steady_services.length} 项
+                        </small>
+                      )}
                       {active && (
                         <ActionButton onClick={() => onEnter(active)}>
                           打开

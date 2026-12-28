@@ -92,6 +92,14 @@ Worker 以 `request_id/mode/input/files/state/receipt` 为输入，每次返回�
 
 声明 `state_get` 或 `state_put` 的服务在新请求受理时额外冻结两个 Worker 顶层字段。`requester_id` 是由 Host 根据服务范围和认证身份生成的匿名标识，同一范围、来源、组织和提交人续签后保持一致，可用于校验跨请求操作是否由原提交人发起。`created_at` 是原请求受理时的 Unix 毫秒时间戳。业务输入中的同名字段不会覆盖它们。升级前已受理的请求沿用原输入。需要校验身份的操作遇到历史记录缺少身份时应拒绝。
 
+### 可迁移能力与进度
+
+开发专用的工作流、项目操作与签署条件见[目标能力矩阵](../../plans/devdesk-improvement-1228/02-runtime-and-trust/CAPABILITIES.md)。对生产候选在 SDK 的 `compile-model`、`check`、`build` 增加 `--target PROFILE.json --host HOST`，并对最终 ZIP 运行同参数的 `preflight`。目标预检不授予执行权。
+
+`progress` 只表示生效的步骤。开发事件中的 `detail.attempt` 记录尝试。未声明的业务操作以 `undeclared_operation` 失败，不可重试，由包作者处理。识别费用待核清时，取消进入 `cancelling`，停止新动作，保留核对待办。有效证明到达且其他义务结清后自动完成。生产入账争议会阻断取消，须由获权责任人处理。
+
+快照、feed 和 SSE 均允许 `waiting_agent`、`waiting_child`、`waiting_signals`，分别等待岗位执行、子请求或信号。它们都不是终态。封闭枚举的旧客户端先更新 Schema 和类型。遇到未知状态的客户端保留原值并重新读取快照，不推断失败或自动重提。
+
 ### 跨请求的服务状态
 
 Worker 的 `state` 只属于一个请求，进程回收后内存也会丢失。需要跨请求保存的业务状态（例如同日批次序号、已登记的批次）存为本包自己的对象类型，在服务的 `operations` 中声明两个操作，并把对应 RPC 写进 `requires.rpc`：

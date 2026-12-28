@@ -600,10 +600,8 @@ fn advance(port: &Local<'_>, db: &mut Ledger, r: &Value) -> Result<()> {
             return Ok(Some(current));
         }
         current["intent"] = intent;
-        if next["progress"].is_object() {
-            current["progress"] = next["progress"].clone()
-        }
-        let detail = current["progress"].clone();
+        // Intent is evidence of an attempt. Only reduce() commits progress.
+        let detail = json!({"attempt":next["progress"],"step":step,"kind":kind});
         tx.save(&mut current, "progress", detail)?;
         Ok(Some(current))
     })?;

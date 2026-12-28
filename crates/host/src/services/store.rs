@@ -8,6 +8,8 @@ use std::{
 };
 
 pub(super) struct Ledger(Connection);
+// Older ledgers migrate on open. Only this version admits business writes.
+const WRITABLE_VERSION: u32 = 5;
 
 /// A write transaction longer than this is worth a line in the log.
 const SLOW_WRITE: std::time::Duration = std::time::Duration::from_secs(1);
@@ -74,10 +76,10 @@ impl Ledger {
         };
         // Avoid repeated PRAGMAs on every status poll after migration.
         let version = schema_version()?;
-        if version > 5 {
+        if version > WRITABLE_VERSION {
             return Err(err("storage", "服务账本版本过高，请升级 Host"));
         }
-        if version == 5 {
+        if version == WRITABLE_VERSION {
             return Ok(Self(db));
         }
         if version == 0 {
@@ -160,6 +162,15 @@ impl Ledger {
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
         drop(waiting);
+        let version: u32 = tx
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .map_err(db_error)?;
+        if version != WRITABLE_VERSION {
+            return Err(err(
+                "storage",
+                "服务账本版本已变化，请停止写入并核对 Host 版本",
+            ));
+        }
         let held = std::time::Instant::now();
         let result = action(&Tx(&tx));
         let result = match result {
@@ -670,7 +681,14 @@ mod tests {
             db.read().get("webhook", "current").unwrap().unwrap()["secret"],
             "live"
         );
+        let mut prior = Ledger::open(&w).unwrap();
         db.0.execute_batch("PRAGMA user_version=6").unwrap();
+        assert!(
+            prior
+                .write(|tx| tx.put("webhook", "new", &json!({"active":true})))
+                .is_err()
+        );
+        assert!(db.read().get("webhook", "new").unwrap().is_none());
         let before: i64 =
             db.0.query_row("PRAGMA data_version", [], |r| r.get(0))
                 .unwrap();

@@ -128,9 +128,10 @@ def development(rows, request, children):
             continue
         news = kind == "call.progress"
         if kind == "progress" and not open_intent:
-            # Every step is recorded before it is carried out, with the phase it leads to.
+            # Intent is not committed progress. A successful step may carry its
+            # own detail (e.g. an interaction id) instead of a phase.
             open_intent, before = True, phase
-            phase = detail.get("phase", phase)
+            phase = (detail.get("attempt") or {}).get("phase", phase)
             trace.met_with("intents")
             continue
         if kind == "call.progress":

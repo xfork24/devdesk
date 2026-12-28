@@ -539,6 +539,17 @@ impl DomainPackages {
         } else {
             check_epoch(expected, clock_epoch)?;
         }
+        let previous = slot_guard.as_ref().map(|item| &item.package);
+        let steady = previous
+            .map(|old| service_upgrade::steady(old, &package))
+            .unwrap_or_default();
+        let source = if release.is_some() {
+            "managed"
+        } else if keep_primary {
+            "builtin"
+        } else {
+            "direct"
+        };
         let mut clock_guard = self.write_clock()?;
         let epoch = next_epoch(clock_guard.epoch)?;
         let primary = match &clock_guard.primary_domain {
@@ -547,6 +558,17 @@ impl DomainPackages {
         };
         let mut db = self.registry_connection()?;
         let tx = db.transaction().map_err(storage)?;
+        let trusted = Self::trusted_keys_locked(&tx)?;
+        let signature = package.signature_report(self.release_trust.keys(&domain_id, &trusted));
+        let receipt = json!({"id":domain_id,"version":package.manifest.version,"digest":digest,
+            "epoch":epoch,"source":source,"release":release,"signature":signature.status,
+            "previous_digest":previous.map(|old|&old.digest),"steady_services":steady,
+            "compatibility":if release.is_some(){"managed_release"}else{"domain_id_only"}});
+        tx.execute(
+            "INSERT INTO domain_package_history(digest,action,receipt) VALUES(?,'activate',?)",
+            params![digest, receipt.to_string()],
+        )
+        .map_err(storage)?;
         tx.execute(
             "INSERT INTO enabled_domains(domain_id, digest, epoch) VALUES(?1, ?2, ?3)
              ON CONFLICT(domain_id) DO UPDATE SET digest=excluded.digest, epoch=excluded.epoch",

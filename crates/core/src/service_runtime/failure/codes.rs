@@ -114,6 +114,7 @@ pub(super) const TABLE: &[(Class, &[&str])] = &[
             "delegate_not_completed",
             "domain_handler_rejected",
             "domain_service_protocol",
+            "undeclared_operation",
             "domain_service_rejected",
         ],
     ),

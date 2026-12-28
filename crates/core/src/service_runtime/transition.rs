@@ -24,6 +24,8 @@ pub struct Open {
     pub delegate: bool,
     /// Business operations that nobody has settled.
     pub ledger: bool,
+    /// An external OCR request was sent and its cost has not been proved.
+    pub recognition: bool,
 }
 
 fn terminal(r: &Value) -> bool {
@@ -143,6 +145,10 @@ pub fn withdraw(child: &mut Value) {
 /// Called before a request is saved. One that wants to end but still owns something outside
 /// stops first.
 pub fn hold(r: &mut Value, open: &Open) -> Option<Verdict> {
+    if open.recognition && r["status"] == "cancelling" {
+        r["pending"] = json!("ocr_needs_reconciliation");
+        return None;
+    }
     let end = match r["status"].as_str()? {
         "failed" => Some(Status::Failed),
         "cancelled" => Some(Status::Cancelled),
@@ -155,13 +161,18 @@ pub fn hold(r: &mut Value, open: &Open) -> Option<Verdict> {
         }
         r["tx_lease"] = Value::Null;
         r["result"] = Value::Null;
-    } else if open.delegate || (r["undo"].is_object() && end.is_some()) {
+    } else if open.recognition || open.delegate || (r["undo"].is_object() && end.is_some()) {
         r["close_as"] = json!(end.unwrap_or(Status::Cancelled));
     } else {
         return None;
     }
     enter(r, Status::Cancelling);
-    r["pending"] = json!(STOPPING);
+    r["pending"] = if open.recognition {
+        r["result"] = Value::Null;
+        json!("ocr_needs_reconciliation")
+    } else {
+        json!(STOPPING)
+    };
     Some(verdict(Action::Compensate, event(Status::Cancelling), "").to(Status::Cancelling))
 }
 
@@ -170,6 +181,7 @@ pub fn hold(r: &mut Value, open: &Open) -> Option<Verdict> {
 pub fn settled(r: &mut Value, open: &Open) -> Option<Verdict> {
     if r["status"] != "cancelling"
         || open.delegate
+        || open.recognition
         || open.ledger
         || (r["undo"].is_object() && r["has_transactions"] != true)
     {

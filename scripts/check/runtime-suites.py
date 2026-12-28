@@ -44,7 +44,7 @@ SCRIPTS = {
     'turns': ('commit', ['runtime_turns.py'], False),
     'executor': ('commit', ['runtime_executor.py'], False),
     # `planted` needs its own build, see MANUAL.
-    'parity': ('commit', ['runtime_parity.py', 'same', 'tool', 'order', 'reliability'], False),
+    'parity': ('commit', ['runtime_parity.py', 'same', 'tool', 'order', 'reliability', 'ocr'], False),
     'replay': ('commit', ['runtime_replay.py'], False),
     'execution': ('commit', ['runtime_execution.py'], False),
     'failures': ('commit', ['runtime_failures.py'], False),
@@ -90,7 +90,7 @@ MANUAL = {
     'V': 'inspection package',
     'G': 'a signed-in Pi or DEVDESK_AGENT_OCI',
     'I': 'the same, and an older Host in DEVDESK_BASE_HOST',
-    'U': 'an older Host in DEVDESK_BASE_HOST',
+    'U': 'DEVDESK_BASE_HOST (previous release), optional DEVDESK_LEGACY_HOST for the pre-launch offline migration',
     'W': 'Chromium and a built Web Core',
     'runtime_desk.py': 'Chromium and a built Web Core, for the cases pagination, approver, operator, decisions and dropped',
     'runtime_tools.py': 'Chromium and a built Web Core, for the case card',

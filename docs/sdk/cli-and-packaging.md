@@ -144,6 +144,8 @@ devdesk-domain test .
 
 ### 2.5 `preflight`
 
+`compile-model`、`check`、`build` 均可追加 `--target target.json --host ./devdesk-host`。生成或检查的候选会先按该目标预检，失败不发布新目录或 ZIP。纯项目模型没有公开服务时先按开发流程生成并补齐处理器，再对最终包做目标检查。要求签名或固定摘要的部署可能拒绝未签名的中间产物，交付前应始终核对实际签名 ZIP。参见[操作与授权矩阵](../plans/devdesk-improvement-1228/02-runtime-and-trust/CAPABILITIES.md)。
+
 预检判断签名包能否在给定的集群部署上执行。它调用 `devdesk-host --role preflight`，与 Control、Runtime 使用同一套校验，不启动服务，也不写状态。
 
 ```bash

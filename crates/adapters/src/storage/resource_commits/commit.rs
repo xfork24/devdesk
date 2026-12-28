@@ -173,11 +173,14 @@ pub(super) fn commit_once(
                         write_instance(&transaction, instance, write)?;
                     }
                 } else if delivery.is_none() || change.resource.kind != "event_entry" {
-                    transaction
+                    let inserted = transaction
                         .prepare_cached(&write.sql)
                         .map_err(sqlite_error)?
                         .execute(rusqlite::params_from_iter(&write.values))
                         .map_err(sqlite_error)?;
+                    if inserted == 0 && change.resource.kind == "source" {
+                        check_source_replay(&transaction, &change.value)?;
+                    }
                 }
             }
             if change.resource.kind == "governance" && change.value["type"] == "domain_entity" {

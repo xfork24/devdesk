@@ -9,6 +9,11 @@ impl DomainPackages {
         let rows = installed.as_array_mut().expect("installed package list");
         rows.retain(|item| item["id"] != caller);
         for item in rows.iter_mut() {
+            // The public package inventory does not expose operator review history.
+            if let Some(fields) = item.as_object_mut() {
+                fields.remove("installation");
+                fields.remove("activation");
+            }
             let current = enabled
                 .iter()
                 .find(|(_, e)| item["digest"] == e.package.digest)

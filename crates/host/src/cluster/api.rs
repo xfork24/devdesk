@@ -457,6 +457,7 @@ pub(super) fn view(r: &Value) -> Value {
         "result",
         "error",
         "last_step_error",
+        "pending",
         "digest",
         "progress",
         "tx_discrepancy",

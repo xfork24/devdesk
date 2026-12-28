@@ -660,7 +660,16 @@ impl Workspace {
                         json!({"records":records.iter().skip(offset).take(limit).collect::<Vec<_>>(),"total":records.len()}),
                     );
                 }
-                engine.query(method, params, self.global.concurrency()?)
+                let mut result = engine.query(method, params, self.global.concurrency()?)?;
+                if matches!(
+                    method,
+                    "configuration.change.preview" | "workflow.change.preview"
+                ) && let Some(hash) = result["preview_hash"].as_str()
+                {
+                    let context = origin.context(engine.store.project_id())?;
+                    result["preview_hash"] = json!(context.review_hash(hash));
+                }
+                Ok(result)
             } else {
                 let context = origin.context(engine.store.project_id())?;
                 let c = serde_json::from_value(params.clone())

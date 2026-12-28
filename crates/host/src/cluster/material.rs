@@ -515,6 +515,11 @@ fn after_batches(
         Err(code) => return Ok(Err(code.clone())),
         Ok(receipt) => receipt.clone(),
     };
+    // A late body cannot authorize another step or replace the signed
+    // reconciliation the operator now owes the cancelling request.
+    if metered && owner.is_err() && t.get("request", text(r, "id")?)?["status"] == "cancelling" {
+        return Ok(owner.map(|()| Value::Null));
+    }
     let mut done = binding.clone();
     if metered {
         done["sent"] = json!(true);

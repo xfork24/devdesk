@@ -178,7 +178,7 @@ fn own(cfg: &Value, s: &Value, private: bool, found: &mut Vec<Lack>) {
         declared.is_null() || names(&declared["effects"]).any(|allowed| allowed == effect)
     };
     let mut undeclared = std::collections::BTreeSet::new();
-    let mut unknown = std::collections::BTreeSet::new();
+    let mut unknown = std::collections::BTreeMap::<&str, Vec<&str>>::new();
     let mut needs = |effect: &'static str| {
         if !allows(effect) {
             undeclared.insert(effect);
@@ -204,16 +204,11 @@ fn own(cfg: &Value, s: &Value, private: bool, found: &mut Vec<Lack>) {
         } else {
             "business"
         });
-        let known = matches!(
-            (target, effect),
-            ("workflow.step.dispatch", "workflow")
-                | ("domain.entity.put", "state_put")
-                | ("query.domain.entity", "state_get")
-        );
+        let known = kernel::capability::production_operation(op);
         if private {
             add("nested_effect_denied", name, INSIDE);
         } else if !known {
-            unknown.insert(target);
+            unknown.entry(target).or_default().push(name);
         } else if effect == "workflow" {
             let role = op["fixed"]["role"].as_str().unwrap_or_default();
             if !cfg["agents"][role].is_object() {
@@ -222,11 +217,11 @@ fn own(cfg: &Value, s: &Value, private: bool, found: &mut Vec<Lack>) {
         }
     }
     // Many operations of a workbench share one target.
-    for target in unknown {
+    for (target, operations) in unknown {
         add(
             "unsupported_operation",
-            target,
-            "生产运行时只提供 state_get、state_put 和 workflow.step.dispatch",
+            &format!("{} [{}]", target, operations.join(", ")),
+            "请改用 state_get、state_put 或 workflow.step.dispatch，项目操作保留在开发 Host",
         );
     }
     let roles: Vec<_> = names(&s["interactions"])
@@ -243,10 +238,7 @@ fn own(cfg: &Value, s: &Value, private: bool, found: &mut Vec<Lack>) {
                 role,
                 "部署的 internal_services 没有允许把这个角色的问题转交出去",
             );
-        } else if !private
-            && !matches!(role, "requester" | "reviewer")
-            && (role != "approver" || declared.is_null())
-        {
+        } else if !private && !kernel::capability::production_role(s, role) {
             add(
                 "unsupported_gate",
                 role,
@@ -326,7 +318,7 @@ mod tests {
                 "p.open missing_extension engineering.git/1",
                 "p.open missing_extension engineering.tests/1",
                 "p.open unsupported_material pdf_merge",
-                "p.open unsupported_operation domain.workflow.start",
+                "p.open unsupported_operation domain.workflow.start [again, start]",
                 "p.open unsupported_gate approver",
                 "p.open unsupported_gate release_approver",
                 "p.open nested_denied p.inner",

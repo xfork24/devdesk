@@ -66,7 +66,12 @@ pub(in crate::cluster) fn publish(c: &Cluster, actor: &Value, cmd: &Value) -> Ou
         if !saved.is_null() {
             return Ok(saved);
         }
-        let receipt = json!({"package_digest":id,"bytes":bytes.len(),"principal":actor["principal"],"at_ms":t.now,
+        let rules=c.rules();
+        let signed=rules["managed_release"]==true || rules["trusted_keys"].is_array();
+        let receipt = json!({"package_digest":id,"package":bundle.package_identity(),
+            "source":"distribution","signature":if signed{"trusted"}else{"not_required"},
+            "compatibility":{"baseline":c.cfg["digest"],"contract_digest":crate::cluster::hash(&bundle.contract())},
+            "bytes":bytes.len(),"principal":actor["principal"],"at_ms":t.now,
             "project_id":c.cfg["project_id"],"service":c.cfg["service"],"version":c.cfg["version"]});
         stage.pin(t)?;
         t.put("release_package",id,&receipt,None)?;

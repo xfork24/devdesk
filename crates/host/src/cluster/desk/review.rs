@@ -132,9 +132,9 @@ impl Offers<'_> {
 
     /// Ends the request. `leaves`: what the target has done or may still do, which the end of
     /// the request does not take back by itself.
-    fn cancel(&self, t: &mut Tx, method: &str, operations: &[Value]) -> Outcome<Vec<Value>> {
+    fn cancel(&self, _t: &mut Tx, method: &str, operations: &[Value]) -> Outcome<Vec<Value>> {
         let r = self.r;
-        if terminal(r) || r["status"] == "cancelling" || material::uncertain(t, r)? {
+        if terminal(r) || r["status"] == "cancelling" {
             return Ok(vec![]);
         }
         if r["has_transactions"] == true || self.c.cfg["transaction_only"] == true {

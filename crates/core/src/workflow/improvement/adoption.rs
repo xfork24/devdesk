@@ -501,7 +501,8 @@ impl Engine {
             .ok_or_else(|| err("invalid_params", "回退缺少改进请求"))?;
         let basis = self.rollback_basis(&project, id)?;
         if command.expected_revision != Some(basis.policy_row.revision)
-            || command.payload != json!({"preview_digest":basis.plan.preview["preview_digest"]})
+            || command.payload
+                != json!({"preview_digest":context.approval_digest(&text(&basis.plan.preview,"preview_digest")?)})
         {
             return Err(err("revision_conflict", "回退预演或策略已变化，请重新核对"));
         }
@@ -651,7 +652,8 @@ impl Engine {
         let digest = text(preview, "preview_digest")?;
         require(
             matches!(decision.as_str(), "accept" | "reject")
-                && command.payload == json!({"decision":decision,"preview_digest":digest})
+                && command.payload
+                    == json!({"decision":decision,"preview_digest":context.approval_digest(&digest)})
                 && state.status == ImprovementStatus::AwaitingDecision
                 && command.expected_revision == Some(selected.revision)
                 && config.enabled

@@ -309,6 +309,61 @@ def turned_away(pool):
     raise AssertionError("the package was taken in")
 
 
+def project_only(pool):
+    """Read another enabled package's project baseline. Production has no such catalog."""
+    import shutil
+
+    source = pool.root / "project-only"
+    shutil.copytree(ROOT / "tests/fixtures/order-check", source)
+    method = "query.domain.extension_targets"
+    domain = source / "domain.json"
+    domain.write_text(
+        json.dumps({**json.loads(domain.read_text()), "requires": {"rpc": [method]}})
+    )
+    path = source / "services/decide/service.json"
+    service = json.loads(path.read_text())
+    service["operations"] = {
+        "baseline": {"target": method, "kind": "query", "effect": "status"}
+    }
+    service["input_schema"]["properties"]["target_digest"] = {"type": "string"}
+    path.write_text(json.dumps(service))
+    handler = source / "services/decide/src/handler.mjs"
+    handler.write_text("""
+export const handlers = {"order-check.decide": ({state,receipt}) => !state
+  ? {state:{read:true},effect:{kind:"business",operation:"baseline"}}
+  : {state:{done:true},effect:{kind:"complete",files:[],result:{digest:receipt.digest}}}};
+""")
+    archive = pool.root / "project-only.zip"
+    subprocess.run([*CLI, "build", source, "--out", archive], check=True)
+    refusal = refused(pool, archive)
+    assert "unsupported_operation" in refusal and method in refusal, refusal
+    host, origin = start(pool.host, pool.root / "project-host", None, pool.out)
+    try:
+        admin = Client(origin, timeout=90)
+        target = pool.root / "intake.zip"
+        activate(admin, target, "intake-register.register")
+        digest = hashlib.sha256(target.read_bytes()).hexdigest()
+        scope = activate(admin, archive, PARENT)
+        grant = admin.call(
+            "service.grant",
+            **scope,
+            source="site",
+            subject="alice",
+            role="requester",
+            organization="company-one",
+        )
+        client = External(origin, scope, grant["token"])
+        actual = after(client, submit(client, "first", target_digest=digest))
+        assert actual["digest"] == digest, actual
+        return {
+            "refused": refusal,
+            "sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
+            "read_on_host": actual["digest"],
+        }
+    finally:
+        stop(host)
+
+
 def offered(args):
     """AK-13: one answer before anything runs, and it names everything that is missing."""
     with scene(args) as pool:
@@ -316,6 +371,58 @@ def offered(args):
         archive = deploy(pool)
         found["order-check"] = refused(pool, archive)
         assert found["order-check"] == "", found
+        profile = pool.root / "profile.json"
+        model = ROOT / "tests/fixtures/domain-models/intake-register.json"
+        output = pool.root / "model-without-target-service"
+        missing = subprocess.run(
+            [
+                *CLI,
+                "compile-model",
+                model,
+                "--out",
+                output,
+                "--target",
+                profile,
+                "--host",
+                pool.host,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert missing.returncode and not output.exists()
+        assert "未找到公开服务" in missing.stderr and PARENT in missing.stderr, (
+            missing.stderr
+        )
+
+        def targeted(command, source, error=None):
+            accepted = error is None
+            out = pool.root / ("candidate-" + source.name + ".zip")
+            proc = subprocess.run(
+                [
+                    *CLI,
+                    command,
+                    source,
+                    "--target",
+                    profile,
+                    "--host",
+                    pool.host,
+                    *(["--out", out] if command == "build" else []),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            assert (proc.returncode == 0) == accepted, (proc.stdout, proc.stderr)
+            if command == "build":
+                assert out.exists() == accepted
+                if accepted:
+                    assert out.read_bytes() == archive.read_bytes()
+            if not accepted:
+                assert error in proc.stderr, proc.stderr
+
+        for cmd in ("check", "build"):
+            targeted(cmd, ROOT / "tests/fixtures/order-check")
         found["not granted"] = refused(pool, archive, internal_services={})
         assert "nested_denied" in found["not granted"], found
         for name in CHECKS:
@@ -327,8 +434,14 @@ def offered(args):
         reads = {name: {"materials": ["recognize"]} for name in CHECKS}
         lacking = changed(pool.root, "lacking", **reads)
         found["lacking"] = refused(pool, lacking)
+        for cmd in ("check", "build"):
+            targeted(cmd, pool.root / "lacking", "nested_effect_denied")
         for name in CHECKS:
             assert f"{DOMAIN}.{name} nested_effect_denied" in found["lacking"], found
+        found["project_only"] = project_only(pool)
+        for cmd in ("check", "build"):
+            targeted(cmd, pool.root / "project-only", "unsupported_operation")
+        found["portable_sha256"] = hashlib.sha256(archive.read_bytes()).hexdigest()
         keep(pool, "offered", found)
 
 

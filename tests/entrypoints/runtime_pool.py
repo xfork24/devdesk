@@ -167,6 +167,58 @@ class Pool(ExitStack):
 
         return until(poll, 60)
 
+    def public_wait(self, rid, status):
+        """Compare the same persisted wait via public snapshot, feed and SSE."""
+        from urllib.parse import urlencode
+
+        from jsonschema import Draft202012Validator
+
+        schema = json.loads((ROOT / "schemas/service-api.schema.json").read_text())
+
+        def check(name, data):
+            Draft202012Validator({**schema, "$ref": "#/$defs/" + name}).validate(data)
+
+        def get(route, **query):
+            url = (
+                self.url
+                + "/service/"
+                + route
+                + "?"
+                + urlencode({**self.scope, **query})
+            )
+            headers = {"Authorization": "Bearer " + self.tokens["requester"]}
+            return urllib.request.urlopen(
+                urllib.request.Request(url, headers=headers), timeout=10
+            )
+
+        snapshot = self.wait(rid, status)
+        check("ServiceSnapshot", snapshot)
+        cursor = 0
+        while True:
+            with get("feed", cursor=cursor, wait=0) as response:
+                page = json.load(response)
+            check("ServiceFeedPage", page)
+            match = next(
+                (
+                    e
+                    for e in page["items"]
+                    if e["request_id"] == rid and e["status"] == status
+                ),
+                None,
+            )
+            if match:
+                break
+            assert page["next_cursor"] > cursor, (snapshot, page)
+            cursor = page["next_cursor"]
+        with get("events", cursor=match["seq"] - 1, request_id=rid) as response:
+            event = next(
+                json.loads(line[5:]) for line in response if line.startswith(b"data:")
+            )
+        check("ServiceEvent", event)
+        assert event == match, (event, match)
+        evidence = {"status": snapshot["status"], "event": event, "feed": match}
+        (self.out / f"{status}.json").write_text(json.dumps(evidence, indent=2))
+
     def archive(self, rid):
         entry = until(
             lambda: (e := self.rpc("archive", "admin", request_id=rid)).get("sha256")

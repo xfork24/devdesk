@@ -24,7 +24,6 @@ import runtime_tools_kit as tools
 import runtime_traces as traces
 from domain_runtime import ROOT
 from domain_services import Client, External, activate, grants, rejected, start, stop, wait
-from runtime_release import _sign
 from runtime_scenes import PROCESSOR, main, scene
 from runtime_semantics import stateful
 
@@ -246,9 +245,10 @@ def undeclared(side):
     """An operation of the state that the contract does not have."""
     alice = side.people[0]
     rid, _ = submit(alice, "undeclared", "none")
-    if wait(alice, rid, ["blocked", *ENDED])["status"] == "blocked":
-        states.take_back(alice, rid)
-        wait(alice, rid, ENDED)
+    result = wait(alice, rid, ["blocked", *ENDED])
+    assert result["status"] == "failed" and result["error"]["code"] == "undeclared_operation", result
+    assert result["error"]["responsible"] == "package_author", result
+    assert result["error"]["retryable"] is False, result
     return rid
 
 
@@ -345,21 +345,18 @@ def observed(side, calls, names):
     return found, met, raw
 
 
-def expected(name, host):
-    """The row of the table, with what it says about this host alone."""
+def expected(name):
+    """One contract for both hosts."""
     row = TABLE["cases"][name]
     fields = ("trace", "child", "status", "phase", "result", "error", "files", "writes", "calls", "postings")
-    own = dict(row.get("only", {}).get(host, {}))
-    if own:
-        assert name in TABLE["differences"][own.pop("difference")]["cases"], name
-    return {**{key: row[key] for key in fields if key in row}, **own}
+    return {key: row[key] for key in fields if key in row}
 
 
 def differences(found, host):
     """Every field in which a host is not what the table says."""
     wrong = []
     for name, seen in found.items():
-        for key, wanted in expected(name, host).items():
+        for key, wanted in expected(name).items():
             if seen.get(key) != wanted:
                 wrong.append({"case": name, "host": host, "field": key, "expected": wanted,
                               "found": seen.get(key)})
@@ -500,9 +497,7 @@ def planted(args):
             fields[item["host"]].add(item["field"])
         assert fields["development"] == fields["cluster"] == set(row["found_by"]), told(wrong)
         local, remote = (found[host][name] for host in ("development", "cluster"))
-        mine, theirs = (expected(name, host) for host in ("development", "cluster"))
-        # A field in which the hosts are known to differ cannot show that they agree.
-        for key in (key for key in mine if mine[key] == theirs[key]):
+        for key in expected(name):
             assert local[key] == remote[key], (key, local, remote)
         print(f"planted {rule}: both hosts agree, the table finds {sorted(row['found_by'])}")
 
@@ -651,7 +646,29 @@ console.log("feed restart, terminal streams:",received.length,66);
         wait(alice, second, ENDED)
 
 
-CASES = {"reliability": reliability, "same": same, "tool": tool, "order": order, "planted": planted}
+def ocr(args):
+    """No inspection package or external model: eight metered crops via loopback TLS."""
+    from runtime_ocr_gateway import gateway
+    from runtime_scenes import customize
+
+    def metered(directory, manifest):
+        customize(directory, manifest)
+        with (directory / "runtime/worker.mjs").open("a") as worker:
+            worker.write("""
+handlers["intake-register.register"] = ({files, state}) =>
+  !state ? {state:{stage:"ask"},effect:{kind:"material",operation:"recognize",
+    materials:files.map(f=>f.file_id),
+    regions:Array.from({length:8},(_,i)=>({key:"r"+i,rect:[0,0,1,1]}))}}
+  : {state:{stage:"wait"},effect:{kind:"interaction",role:"reviewer",schema:{type:"object"},actions:["confirm"]}};
+""")
+
+    with scene(args, change=metered) as pool:
+        pool.sdk = ROOT / "sdk/domain"
+        result = gateway(pool, neutral=True)
+        assert result["statuses"] == TABLE["external_cases"]["unsettled_cost"]["status"]
+
+
+CASES = {"ocr": ocr, "reliability": reliability, "same": same, "tool": tool, "order": order, "planted": planted}
 
 if __name__ == "__main__":
     main(__doc__, CASES)
