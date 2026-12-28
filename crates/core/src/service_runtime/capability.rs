@@ -10,20 +10,28 @@ pub fn declaration(contract: &Value) -> &Value {
     &contract["resources"]["execution_v1"]
 }
 fn failure(service: &Value, path: &[String], operation: &str, reason: &str) -> Error {
-    err(
-        "capability_denied",
-        json!({"contract_version":1,"service":service["id"],"version":service["version"],
+    denied(vec![fault(service, path, operation, reason)])
+}
+fn fault(service: &Value, path: &[String], operation: &str, reason: &str) -> Value {
+    json!({"contract_version":1,"service":service["id"],"version":service["version"],
         "path":path,"operation":operation,"reason":reason})
-        .to_string(),
-    )
+}
+/// One answer for everything that is missing: the first fault, and the others beside it.
+fn denied(mut faults: Vec<Value>) -> Error {
+    let mut first = faults.remove(0);
+    if !faults.is_empty() {
+        first["also"] = json!(faults);
+    }
+    err("capability_denied", first.to_string())
 }
 fn includes(list: &Value, name: &str) -> bool {
     list.as_array().is_some_and(|a| a.iter().any(|v| v == name))
 }
-fn own(contract: &Value, path: &[String]) -> Result<BTreeSet<String>> {
+fn own(contract: &Value, path: &[String], faults: &mut Vec<Value>) -> Result<BTreeSet<String>> {
     let mut out = BTreeSet::new();
     let d = declaration(contract);
     let fail = |op: &str, reason: &str| failure(contract, path, op, reason);
+    let lacks = |op: &str, reason: &str| fault(contract, path, op, reason);
     let handler = contract["handler"]
         .as_str()
         .ok_or_else(|| fail("handler", "missing_handler"))?;
@@ -48,7 +56,7 @@ fn own(contract: &Value, path: &[String]) -> Result<BTreeSet<String>> {
                     | "provider_requirements"
                     | "external_services"
             ) {
-                return Err(fail(k, "unknown_requirement"));
+                faults.push(lacks(k, "unknown_requirement"));
             }
         }
         for key in [
@@ -75,7 +83,7 @@ fn own(contract: &Value, path: &[String]) -> Result<BTreeSet<String>> {
                     if key == "effects"
                         && serde_json::from_value::<ServiceOperation>(item.clone()).is_err()
                     {
-                        return Err(fail(name, "unknown_effect"));
+                        faults.push(lacks(name, "unknown_effect"));
                     }
                     out.insert(format!("{key}:{name}"));
                 }
@@ -97,7 +105,7 @@ fn own(contract: &Value, path: &[String]) -> Result<BTreeSet<String>> {
                     .as_str()
                     .ok_or_else(|| fail(op, "missing_provider_contract"))?;
                 if !includes(&d["capabilities"], cap) {
-                    return Err(fail(op, "undeclared_provider_contract"));
+                    faults.push(lacks(op, "undeclared_provider_contract"));
                 }
                 out.insert(format!("provider:{op}:{cap}"));
             }
@@ -111,7 +119,7 @@ fn own(contract: &Value, path: &[String]) -> Result<BTreeSet<String>> {
                     .as_array()
                     .is_some_and(|a| !a.is_empty() && a.iter().all(Value::is_string))
             {
-                return Err(fail(role, "missing_allowed_actions"));
+                faults.push(lacks(role, "missing_allowed_actions"));
             }
             for action in gate["actions"].as_array().into_iter().flatten() {
                 if let Some(name) = action.as_str() {
@@ -138,7 +146,8 @@ fn own(contract: &Value, path: &[String]) -> Result<BTreeSet<String>> {
                     .iter()
                     .any(|key| !d[*key].as_array().is_some_and(|a| !a.is_empty()))
             {
-                return Err(fail(name, "missing_workflow_requirements"));
+                faults.push(lacks(name, "missing_workflow_requirements"));
+                continue;
             }
             for field in ["role", "spec"] {
                 let resource = op["fixed"][field]
@@ -148,7 +157,7 @@ fn own(contract: &Value, path: &[String]) -> Result<BTreeSet<String>> {
                     && ((field == "role" && !includes(&d["roles"], resource))
                         || (field == "spec" && !contract["resources"][resource].is_object()))
                 {
-                    return Err(fail(name, "undeclared_workflow_binding"));
+                    faults.push(lacks(name, "undeclared_workflow_binding"));
                 }
                 out.insert(format!("{field}:{resource}"));
             }
@@ -161,13 +170,12 @@ fn own(contract: &Value, path: &[String]) -> Result<BTreeSet<String>> {
                     | ("query.domain.entity", "state_get")
             )
         {
-            return Err(fail(name, "host_operation_forbidden"));
+            faults.push(lacks(name, "host_operation_forbidden"));
         }
     }
     for (name, op) in contract["transactions"].as_object().into_iter().flatten() {
-        if !d.is_null() {
-            crate::service_binding::declaration(contract, name)
-                .map_err(|_| fail(name, "invalid_transaction"))?;
+        if !d.is_null() && crate::service_binding::declaration(contract, name).is_err() {
+            faults.push(lacks(name, "invalid_transaction"));
         }
         out.insert(format!(
             "transaction:{name}:{}",
@@ -184,6 +192,7 @@ pub fn inventory(services: &[Value], root: &Value) -> Result<Value> {
     let strict = !declaration(root).is_null();
     let mut pending = vec![(root, Vec::<String>::new())];
     let mut rows = BTreeMap::new();
+    let mut faults = vec![];
     while let Some((s, mut path)) = pending.pop() {
         let id = s["id"].as_str().ok_or_else(invalid)?;
         let key = format!("{id}@{}", s["version"]);
@@ -192,30 +201,16 @@ pub fn inventory(services: &[Value], root: &Value) -> Result<Value> {
         }
         path.push(key.clone());
         if strict && declaration(s).is_null() {
-            return Err(failure(s, &path, id, "unsigned_dynamic_dependency"));
+            faults.push(fault(s, &path, id, "unsigned_dynamic_dependency"));
         }
-        let mut permissions = own(s, &path)?;
+        let mut permissions = own(s, &path, &mut faults)?;
         if strict
             && path.len() > 1
-            && declaration(s)["effects"].as_array().is_some_and(|a| {
-                a.iter().any(|v| {
-                    !matches!(
-                        v.as_str(),
-                        Some(
-                            "interaction"
-                                | "complete"
-                                | "continue"
-                                | "wait"
-                                | "call"
-                                | "observe"
-                                | "forward"
-                                | "adopt"
-                        )
-                    )
-                })
-            })
+            && declaration(s)["effects"]
+                .as_array()
+                .is_some_and(|a| !a.iter().all(children::private::may))
         {
-            return Err(failure(s, &path, "effects", "unsupported_nested_effect"));
+            faults.push(fault(s, &path, "effects", "unsupported_nested_effect"));
         }
         for dep in s["dependencies"].as_array().into_iter().flatten() {
             let name = dep["service"]
@@ -228,12 +223,16 @@ pub fn inventory(services: &[Value], root: &Value) -> Result<Value> {
                 pending.push((child, path.clone()))
             } else if strict {
                 if path.len() != 1 || declaration(s)["external_services"][name] != dep["version"] {
-                    return Err(failure(s, &path, name, "not_private_or_cross_package"));
+                    faults.push(fault(s, &path, name, "not_private_or_cross_package"));
+                    continue;
                 }
                 permissions.insert(format!("external:{name}@{}", dep["version"]));
             }
         }
         rows.insert(path.join("/"),json!({"service":s["id"],"version":s["version"],"path":path,"digest":hash(s),"needs":permissions}));
+    }
+    if !faults.is_empty() {
+        return Err(denied(faults));
     }
     Ok(
         json!({"version":1,"service":root["id"],"contract_version":root["version"],"explicit":strict,"services":rows}),
@@ -258,6 +257,7 @@ pub fn authorize(manifest: &Value, snapshot: &Value, now: u64) -> Result<()> {
         return Err(err("capability_denied",json!({"service":manifest["service"],"contract_version":manifest["contract_version"],
             "path":[manifest["service"]],"operation":"preflight","reason":"expired_or_missing_snapshot_or_declaration"}).to_string()));
     }
+    let mut faults = vec![];
     for row in manifest["services"]
         .as_object()
         .ok_or_else(invalid)?
@@ -266,16 +266,18 @@ pub fn authorize(manifest: &Value, snapshot: &Value, now: u64) -> Result<()> {
         for name in row["needs"].as_array().ok_or_else(invalid)? {
             let name = name.as_str().ok_or_else(invalid)?;
             if !includes(&snapshot["grants"], name) || includes(&snapshot["deny"], name) {
-                return Err(err(
-                    "capability_denied",
+                faults.push(
                     json!({"service":row["service"],"version":row["version"],"contract_version":1,
-                    "path":row["path"],"operation":name,"reason":"missing_or_revoked_grant"})
-                    .to_string(),
-                ));
+                    "path":row["path"],"operation":name,"reason":"missing_or_revoked_grant"}),
+                );
             }
         }
     }
-    Ok(())
+    if faults.is_empty() {
+        Ok(())
+    } else {
+        Err(denied(faults))
+    }
 }
 
 pub fn effect(contract: &Value, e: &Value) -> Result<()> {
@@ -293,10 +295,18 @@ pub fn effect(contract: &Value, e: &Value) -> Result<()> {
         "workflow" => contract["operations"][op]["effect"] == "workflow",
         "transaction" => contract["transactions"][op].is_object(),
         "material" => includes(&contract["materials"], op),
-        "call" => contract["dependencies"].as_array().is_some_and(|a| {
-            a.iter()
-                .any(|v| v["service"] == e["service"] && v["version"] == e["version"])
-        }),
+        "call" => {
+            let known = |call: &Value| {
+                contract["dependencies"].as_array().is_some_and(|a| {
+                    a.iter()
+                        .any(|v| v["service"] == call["service"] && v["version"] == call["version"])
+                })
+            };
+            match e["calls"].as_array() {
+                Some(calls) => calls.iter().all(known),
+                None => known(e),
+            }
+        }
         "interaction" => {
             contract["interactions"].as_array().is_some_and(|a| {
                 a.iter().any(|v| {
@@ -426,6 +436,11 @@ mod tests {
     fn approval_limits_and_scope_can_only_narrow() {
         let mut contract = json!({"id":"one","version":1,"handler":"h","interactions":[{"role":"approver","actions":["approve","veto"]}],
             "resources":{"execution_v1":{"version":1,"effects":["interaction"],"max_quorum":2}}});
+        let several = json!({"id":"p","version":1,"dependencies":[{"service":"a","version":1}],
+            "resources":{"execution_v1":{"version":1,"effects":["call"]}}});
+        let list = |service: &str| json!({"kind":"call","calls":[{"service":"a","version":1},{"service":service,"version":1}]});
+        effect(&several, &list("a")).unwrap();
+        assert!(effect(&several, &list("b")).is_err());
         let mut e =
             json!({"kind":"interaction","role":"approver","actions":["approve"],"quorum":2});
         effect(&contract, &e).unwrap();
@@ -445,6 +460,28 @@ mod tests {
         );
     }
     #[test]
+    fn every_missing_ability_is_in_one_answer() {
+        let contract = json!({"id":"one","version":1,"handler":"h",
+            "dependencies":[{"service":"remote","version":1}],
+            "operations":{"start":{"target":"project.create"},"send":{"target":"conversation.send"}},
+            "resources":{"execution_v1":{"version":1,"effects":["business","teleport"]}}});
+        let said = inventory(&[], &contract).unwrap_err().message;
+        let said: Value = serde_json::from_str(&said).unwrap();
+        assert_eq!(said["reason"], "unknown_effect");
+        let also: Vec<_> = said["also"].as_array().unwrap().iter().collect();
+        let named = |op: &str| also.iter().any(|fault| fault["operation"] == op);
+        assert!(also.len() == 3 && named("start") && named("send") && named("remote"));
+        let manifest = json!({"explicit":true,"services":{"one@1":{"service":"one","version":1,
+            "path":["one@1"],"needs":["a","b","c"]}}});
+        let snapshot = json!({"version":1,"source":"s","expires_at":9,"grants":["b"]});
+        let said = authorize(&manifest, &snapshot, 1).unwrap_err().message;
+        let said: Value = serde_json::from_str(&said).unwrap();
+        assert_eq!(
+            (&said["operation"], &said["also"][0]["operation"]),
+            (&json!("a"), &json!("c"))
+        );
+    }
+    #[test]
     fn unsupported_private_egress_and_cross_package_denied_before_start() {
         let root = json!({"id":"outer","version":1,"handler":"start","dependencies":[{"service":"private","version":1}],"resources":{"execution_v1":{"version":1,"effects":["call"]}}});
         let mut child = json!({"id":"private","handler":"hidden","version":1,"internal":true,"resources":{"execution_v1":{"version":1,"effects":["material"]}}});
@@ -460,6 +497,8 @@ mod tests {
                 && fail.message.contains("outer@1")
                 && fail.message.contains("private@1")
         );
+        child["resources"]["execution_v1"]["effects"] = json!(["fail", "cancel_call"]);
+        inventory(std::slice::from_ref(&child), &root).unwrap();
         child["resources"]["execution_v1"]["effects"] = json!(["complete"]);
         let mut escape = child.clone();
         escape["dependencies"] = json!([{"service":"remote","version":1}]);

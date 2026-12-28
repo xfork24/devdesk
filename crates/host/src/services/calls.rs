@@ -2,7 +2,7 @@
 //! Only the logical dependency is supplied by a reducer.
 use super::*;
 use crate::domains::delegation;
-use devdesk_core::service_runtime::transition;
+use devdesk_core::service_runtime::{children, transition};
 
 /// Marks an error of the call that hands a delegation to its recipient's service.
 const HANDOVER: &str = "service.handover";
@@ -167,28 +167,19 @@ fn start(tx: &Tx<'_>, w: &Workspace, r: &mut Value, e: &Value) -> Result<()> {
     let target = &b["target"];
     let project = text(target, "project_id")?;
     let signature = hash(e);
-    if let Some(old) = edges(r).filter(|c| c["call_key"] == key).last() {
-        if old["call_revision"] == rev {
-            runner::allowed(old["signature"] == signature, "同一调用修订的输入不一致")?;
-            return authorize(tx, w, r, old);
-        }
-        runner::allowed(
-            rev == old["call_revision"].as_u64().unwrap() + 1 && terminal(&child(tx, r, old)?),
-            "须在上一修订结束后递增",
-        )?;
-    } else {
-        runner::allowed(rev == 1, "调用须从第一版开始")?;
+    let old = edges(r).filter(|c| c["call_key"] == key).last();
+    if let Some(old) = old.filter(|old| old["call_revision"] == rev) {
+        runner::allowed(old["signature"] == signature, "同一调用修订的输入不一致")?;
+        return authorize(tx, w, r, old);
     }
+    let prior = match old {
+        Some(old) => Some((old, terminal(&child(tx, r, old)?))),
+        None => None,
+    };
+    children::revises(prior, &e["call_revision"])?;
     let (budget, deadline) = limits(r, e, target)?;
     let remaining = r["remaining_budget"].as_u64().ok_or_else(denied)?;
     let mut chain = r["chain"].as_array().ok_or_else(denied)?.clone();
-    let mut pending = 0;
-    for c in edges(r) {
-        if !terminal(&child(tx, r, c)?) {
-            pending += 1
-        }
-    }
-    require(pending < 8, "并发调用超限")?;
     chain.push(target["project_id"].clone());
     let call = uid();
     let access = Access {
@@ -257,16 +248,55 @@ fn start(tx: &Tx<'_>, w: &Workspace, r: &mut Value, e: &Value) -> Result<()> {
     Ok(())
 }
 
+/// Accepts one child, or finds it when it has already been accepted.
+fn accept(tx: &Tx<'_>, w: &Workspace, r: &mut Value, e: &Value) -> Result<()> {
+    start(tx, w, r, e).map_err(|error| match e["delegation_id"].as_str() {
+        Some(id) => error.with_context(
+            HANDOVER,
+            json!({"workflow_id":e["workflow_id"],"delegation_id":id}),
+        ),
+        None => error,
+    })
+}
+
+/// What a parent learns about a child without taking its result.
+fn view(edge: &Value, c: &Value) -> Value {
+    let mut view = json!({"call_key":edge["call_key"],"call_revision":edge["call_revision"],"status":c["status"],"revision":c["revision"],"report_digest":c["report_digest"],
+        "progress":c["progress"],"interaction":c["interaction"],"result":c["result"],"error_code":c["error"]["code"],
+        "files":c["files"].as_array().into_iter().flatten().filter(|f|f["kind"]=="final").map(requests::metadata).collect::<Vec<_>>()});
+    children::reason(&mut view, &c["error"]);
+    view
+}
+
+/// The receipt of a request that waits for several children, once what it waits for has
+/// happened. It takes no step of its own before.
+pub(super) fn joined(tx: &Tx<'_>, w: &Workspace, r: &mut Value) -> Result<Option<Value>> {
+    let mut views = vec![];
+    for call in r["join"]["calls"].as_array().ok_or_else(invalid)? {
+        let edge = &r["calls"][current(r, call)?];
+        authorize(tx, w, r, edge)?;
+        views.push(view(edge, &child(tx, r, edge)?));
+    }
+    let statuses: Vec<_> = views.iter().map(|v| v["status"].clone()).collect();
+    let done = children::satisfied(&r["join"], &statuses);
+    if done {
+        r["join"] = Value::Null;
+    }
+    project(tx, r)?;
+    Ok(done.then(|| json!({"calls":views.iter().map(children::listed).collect::<Vec<_>>()})))
+}
+
 pub(super) fn execute(tx: &Tx<'_>, w: &Workspace, r: &mut Value, e: &Value) -> Result<Value> {
     let kind = text(e, "kind")?;
+    if let Some(group) = children::group(e)? {
+        for one in group.calls.iter().filter(|_| kind == "call") {
+            accept(tx, w, r, one)?;
+        }
+        r["join"] = children::waits(&group.calls, group.until, false);
+        return Ok(joined(tx, w, r)?.unwrap_or(Value::Null));
+    }
     if kind == "call" {
-        start(tx, w, r, e).map_err(|error| match e["delegation_id"].as_str() {
-            Some(id) => error.with_context(
-                HANDOVER,
-                json!({"workflow_id":e["workflow_id"],"delegation_id":id}),
-            ),
-            None => error,
-        })?
+        accept(tx, w, r, e)?
     }
     let index = current(r, e)?;
     let edge = &r["calls"][index].clone();
@@ -303,9 +333,7 @@ pub(super) fn execute(tx: &Tx<'_>, w: &Workspace, r: &mut Value, e: &Value) -> R
         "observe" | "call" => (),
         _ => return Err(invalid()),
     }
-    let mut view = json!({"call_key":edge["call_key"],"call_revision":edge["call_revision"],"status":c["status"],"revision":c["revision"],"report_digest":c["report_digest"],
-        "progress":c["progress"],"interaction":c["interaction"],"result":c["result"],"error_code":c["error"]["code"],
-        "files":c["files"].as_array().unwrap().iter().filter(|f|f["kind"]=="final").map(requests::metadata).collect::<Vec<_>>()});
+    let mut view = view(edge, &c);
     if kind == "adopt" {
         view["files"] = json!(copied);
         r["calls"][index]["receipt"] = view.clone();
@@ -367,23 +395,15 @@ pub(super) fn project(tx: &Tx<'_>, r: &mut Value) -> Result<()> {
 }
 
 pub(super) fn settled(tx: &Tx<'_>, r: &Value, complete: bool) -> Result<bool> {
+    let mut calls = vec![];
     for edge in edges(r) {
-        if !terminal(&child(tx, r, edge)?) {
-            return Ok(false);
-        }
-        if complete
-            && edge["required"] == true
-            && edge["adopted"] != true
-            && !edges(r).any(|later| {
-                later["call_key"] == edge["call_key"]
-                    && later["call_revision"].as_u64() > edge["call_revision"].as_u64()
-                    && later["adopted"] == true
-            })
-        {
-            return Ok(false);
-        }
+        calls.push((edge, terminal(&child(tx, r, edge)?)));
     }
-    Ok(true)
+    Ok(if complete {
+        children::concluded(&calls)
+    } else {
+        calls.iter().all(|(_, ended)| *ended)
+    })
 }
 pub(super) fn cancel(tx: &Tx<'_>, r: &mut Value, subject: &str, reason: &Value) -> Result<()> {
     match transition::begin_cancel(r, subject)? {

@@ -100,6 +100,8 @@
 
 Runtime 主配置的 `parallel_requests` 是一个进程同时执行的请求数，默认 1，由 `runtime_pool` 中的全部服务共用。包声明了 `limits.concurrency` 的服务，在一个进程内不超过该数。
 
+`parallel_children` 是一个进程中，除了请求自己的位置以外，可以同时运行多少个私有子请求的处理器，默认等于 CPU 核数。填 0 时，一个请求的子请求轮流执行。
+
 包信任、发布、能力和事务相关字段分别见[发布与升级](releases.md)、[能力绑定](capabilities.md)和[业务事务](transactions.md)。
 
 ### Control 专用字段

@@ -63,7 +63,7 @@ L0 工具清单见[通用内核目录](../kernel/core-catalog.md)，L1 工具清
 - 声明后，每个私有依赖服务也必须有自己的声明，`interactions` 的每一项必须列出允许的 `actions`。
 - 声明后，处理器的 `operations` 只能指向 `workflow.step.dispatch`、`domain.entity.put`（效果 `state_put`）和 `query.domain.entity`（效果 `state_get`）。
 - approver 会签必须声明 `max_quorum`（1 到 25），处理器返回的人数与它相同。
-- 输出须符合 `output_schema`。集群不支持 `cancel_call`、`answer` 效果和 `publish_key`。
+- 输出须符合 `output_schema`。集群不支持 `answer` 效果和 `publish_key`。
 
 开发 Host 安装或调用带该声明的包时，需要用 `DEVDESK_EXECUTION_PROFILE` 指向授权文件。
 

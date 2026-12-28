@@ -345,6 +345,13 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
             }
             r["wake_at"] = Value::Null;
         }
+        if r["join"].is_object() {
+            match gathered(&port, &mut db, &r) {
+                Ok(true) => continue,
+                Ok(false) => break,
+                Err(e) => return failure::settle(&port, &mut db, &r, &e),
+            }
+        }
         let attempt = kernel::decision::restore(&r).and_then(|()| advance(&port, &mut db, &r));
         match attempt {
             Ok(()) => failure::resolved(&mut db, &r)?,
@@ -353,6 +360,28 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
     }
     Ok(())
 }
+
+/// Whether a request that waits for its children may take its next step. The end of a child
+/// wakes it; the pause is for one whose word was lost.
+fn gathered(port: &Local<'_>, db: &mut Ledger, r: &Value) -> Result<bool> {
+    db.write(|tx| {
+        let id = text(r, "id")?;
+        let mut r = tx.load(id)?;
+        port.active(tx, &r)?;
+        if r["status"] != "running" || r["join"].is_null() {
+            return Ok(true);
+        }
+        let Some(receipt) = port.joined(tx, &mut r)? else {
+            tx.defer(id, watching::next_look(&Value::Null))?;
+            return Ok(false);
+        };
+        r["receipt"] = receipt;
+        let detail = r["progress"].clone();
+        tx.save(&mut r, "progress", detail)?;
+        Ok(true)
+    })
+}
+
 fn uncertain(w: &Workspace, r: &Value) -> Result<bool> {
     let Some(cmd) = r["intent"]["command_id"].as_str() else {
         return Ok(false);

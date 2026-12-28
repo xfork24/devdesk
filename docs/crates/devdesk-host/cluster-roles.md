@@ -28,6 +28,7 @@
 | [transport.rs](../../../crates/host/src/cluster/transport.rs) | 分块上传、下载、单请求事件和作用域变更流 |
 | [transactions.rs](../../../crates/host/src/cluster/transactions.rs) | `/transactions/{request}` 命令：核对角色与租约后在账本上执行，并生成 OpenAPI 描述 |
 | [admission.rs](../../../crates/host/src/cluster/admission.rs) | 核对包的授权摘要或签名、撤回清单与能力快照。`run_external` 记录外部事实 |
+| [offer.rs](../../../crates/host/src/cluster/offer.rs) | 比较包声明的需要与部署提供的能力，把缺少的一次全部列出。预检和上传新包时使用 |
 | [web.rs](../../../crates/host/src/cluster/web.rs) | 提供集群工作台页面和构建后的资源 |
 | [webhook.rs](../../../crates/host/src/cluster/webhook.rs) | 从发件箱投递公开事件，失败后重试 |
 
@@ -50,6 +51,7 @@
 | [startup.rs](../../../crates/host/src/cluster/startup.rs) | Control 的监听地址、Runtime 的 `containers` 配置、识别 systemd 注入的凭据文件，以及向 systemd 报告启动完成 |
 | [coordination.rs](../../../crates/host/src/cluster/coordination.rs) | 业务键占用、部署配额、进度超时，以及在有限时间内优先交给原节点 |
 | [nested.rs](../../../crates/host/src/cluster/nested.rs) | 同包私有子调用。子状态保存在父请求的检查点里，共用一个租约 |
+| [worker/children.rs](../../../crates/host/src/cluster/worker/children.rs) | 父请求等待期间，让几个子请求的处理器同时运行，各自提交 |
 | [delegation.rs](../../../crates/host/src/cluster/delegation.rs) | 把只读计算委托给另一个部署的服务，业务写入仍归调用方 |
 | [material.rs](../../../crates/host/src/cluster/material.rs)、[material/gateway.rs](../../../crates/host/src/cluster/material/gateway.rs)、[material/reconcile.rs](../../../crates/host/src/cluster/material/reconcile.rs) | OCR 与表格效果、识别引擎授权与配额、付费识别的回执核对 |
 | [object_generation.rs](../../../crates/host/src/cluster/object_generation.rs) | 对象先登记、再写入，引用提交时固定。未固定的对象由 Control 清理 |

@@ -513,6 +513,13 @@ impl DomainPackages {
     }
 }
 
+/// The host extensions a package was written for.
+pub fn required_extensions(manifest: &Value) -> Vec<String> {
+    let names = manifest["requires"]["extensions"].as_array();
+    let names = names.into_iter().flatten().filter_map(Value::as_str);
+    names.map(str::to_owned).collect()
+}
+
 /// A content-pinned service entry for an execution node without a project directory.
 /// Run through the same package validator and isolated worker as the local Host.
 pub struct ServiceBundle {
@@ -538,6 +545,13 @@ impl ServiceBundle {
         if digest(bytes) != expected {
             return Err(invalid("发布摘要不一致"));
         }
+        let missing = required_extensions(&Self::manifest(bytes)?);
+        if !missing.is_empty() {
+            return Err(invalid(format!(
+                "当前运行池不提供请求的扩展：{}",
+                missing.join("、")
+            )));
+        }
         let package = Package::read(bytes, None)?;
         let contract = package
             .manifest
@@ -546,12 +560,24 @@ impl ServiceBundle {
             .find(|s| s["id"] == service && s["version"] == version && s["internal"] != true)
             .ok_or_else(|| invalid("未找到公开服务"))?
             .clone();
-        if contract["handler"].as_str().is_none()
-            || !package.manifest.requires.extensions.is_empty()
-        {
-            return Err(invalid("当前运行池不提供请求的扩展"));
+        if contract["handler"].as_str().is_none() {
+            return Err(invalid("服务没有处理器"));
         }
         Ok(Self { package, contract })
+    }
+    /// What the package says about itself, unchecked. A package written for extensions that
+    /// this process does not have can only be read this far.
+    pub fn manifest(bytes: &[u8]) -> Result<Value> {
+        use std::io::Read;
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes))
+            .map_err(|_| invalid("无效的领域 ZIP"))?;
+        let mut file = zip
+            .by_name("manifest.json")
+            .map_err(|_| invalid("缺少领域清单"))?;
+        let mut data = vec![];
+        file.read_to_end(&mut data)
+            .map_err(|_| invalid("ZIP 解压失败"))?;
+        serde_json::from_slice(&data).map_err(|_| invalid("领域清单不是有效 JSON"))
     }
     pub fn contract(&self) -> &Value {
         &self.contract

@@ -154,18 +154,19 @@ devdesk-domain preflight service.zip --target target.json --host ./devdesk-host
 - ZIP 必须是第一个参数。`--host` 是 `devdesk-host` 可执行文件，可用环境变量 `DEVDESK_SDK_HOST` 代替。
 - `target.json` 使用部署配置的字段，至少包含 `service` 与整数 `version`。
 - `--inventory` 只打开包并列出能力清单，输出 `checked: false`。
-- 不带 `--inventory` 时继续核对，全部通过后输出 `checked: true`。信任和事务目标总会核对。能力快照、私有依赖、材料、技能、外部服务和岗位只对声明了 `resources.execution_v1` 的服务核对，没有声明的服务通过预检后仍可能在执行时因不支持的效果失败。
+- 不带 `--inventory` 时继续核对，全部通过后输出 `checked: true`。契约写出的需要先与部署比较：扩展、材料操作、业务操作、交互角色、内部服务授权、外部依赖、岗位和事务目标，缺少的一次全部列出。随后核对信任。能力快照和技能只对声明了 `resources.execution_v1` 的服务核对。处理器返回了契约没有声明的效果，要到执行时才会发现。
 
 输出为 `{ digest, inventory, checked }`。`inventory.services` 按调用路径列出每个服务的 `needs`，形如 `handler:<处理器>`、`effects:complete`、`transaction:<操作>:<目标>`，部署方据此填写能力快照的 `grants`。
 
 | 错误 | 原因 |
 |---|---|
+| `package_unsupported` | 部署不提供包需要的能力。每行给出服务、原因码和全部名称，Host 的标准输出同时给出 `missing` 列表 |
 | `digest_not_authorized` | `target.json` 既没有固定该摘要，也没有匹配的公钥 |
 | `transaction_target_incompatible` | 缺少事务目标，或目标的能力、币种、键空间不符 |
 | `capability_denied`，`reason: missing_or_revoked_grant` | 快照没有授予 `operation` 指出的能力 |
 | `invalid_capability_snapshot` | 服务声明了 `execution_v1`，但部署没有能力快照 |
 | `capability_denied`，`reason: expired_or_missing_snapshot_or_declaration` | 快照过期、被撤销或格式不对 |
-| `unsupported_cluster_effect` | 声明了集群不支持的 `cancel_call` 或 `answer` |
+| `unsupported_cluster_effect` | 声明了集群不支持的 `answer` |
 | `explicit_allowlist_required` | 服务没有声明 `execution_v1`，而部署提供了能力快照、设置了 `require_execution_v1` 或配置了跨包 `dependencies` |
 
 离线回放检查点由 Host 直接提供：`devdesk-host --role preflight --replay CHECKPOINT.json` 读取保存的请求记录，输出 `verdict`、`step` 和 `request_id`，不调用处理器、模型或工具。CLI 不转发该参数。

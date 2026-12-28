@@ -15,7 +15,7 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" build "$DOMAIN_SRC" --out service.zip
 
 ## 预检
 
-预检使用与 Control、Runtime 相同的校验代码，不启动服务，也不写状态。
+预检使用与 Control、Runtime 相同的校验代码，不启动服务，也不写状态。包需要而部署不提供的扩展、材料操作、业务操作、交互角色、内部服务授权和事务目标，以 `package_unsupported` 一次全部列出，上传新包时同样检查。处理器返回了契约没有声明的效果，这类错误只有运行时才能发现。
 
 ```sh
 node "$DEVDESK_SDK/cli/devdesk-domain.mjs" preflight service.zip --host ./devdesk-host --target target.json --inventory
