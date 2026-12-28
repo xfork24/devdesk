@@ -56,11 +56,17 @@ class Trace:
         return self.lines.append([event, phase, state, reason])
 
 
+def name(call):
+    """A later call under the same key is another child."""
+    again = call["call_revision"]
+    return call["call_key"] if again == 1 else f"{call['call_key']}:{again}"
+
+
 def family(trace, request):
     """The private children of a cluster live inside the request."""
     for child in (request.get("child"), *(request.get("children") or [])):
         if child:
-            lines = trace.children.setdefault(child["call_key"], [["accepted", None]])
+            lines = trace.children.setdefault(name(child), [["accepted", None]])
             if child["status"] in OVER and len(lines) == 1:
                 lines.append([child["status"], (child.get("error") or {}).get("code")])
 
@@ -112,9 +118,15 @@ def development(rows, request, children):
     """From the ledger of a development Host: its events, the request as it is stored now, and the
     histories of its private children by their keys."""
     trace = Trace()
-    phase, before, open_intent = None, None, False
+    phase, before, open_intent, news = None, None, False, False
     for event in rows:
         kind, status, detail = event["type"], event["status"], event.get("detail") or {}
+        if kind == "progress" and not open_intent and news and detail.get("phase", phase) == phase:
+            # The children it waited for have come to rest. The step itself is recorded already.
+            trace.met_with("wakes")
+            news = False
+            continue
+        news = kind == "call.progress"
         if kind == "progress" and not open_intent:
             # Every step is recorded before it is carried out, with the phase it leads to.
             open_intent, before = True, phase
@@ -178,7 +190,7 @@ class Ledger:
     def children(self, rid):
         """By the key that the parent gave them."""
         return {
-            call["call_key"]: {
+            name(call): {
                 "events": self.events(call["child"]),
                 "request": self.request(call["child"]),
             }

@@ -58,13 +58,28 @@ const several = ({ state, receipt }) => {
   }
 };
 
-// One child that is needed is refused.
+// One child that is needed is refused. A parent that is told asks once more with other words.
 const alone = ({ state, receipt }) => {
-  if (!state) return at("called", { ...check("check", "refuse"), kind: "call", files: [] });
-  if (state.phase === "looking") return at("called", { ...edge, kind: "observe" });
+  const call = (call_revision, title) => ({
+    ...check("check", title),
+    call_revision,
+    kind: "call",
+    files: [],
+  });
+  if (!state) return at("called", call(1, "refuse"), { back: "called", revision: 1 });
+  const child = { call_key: "check", call_revision: state.revision };
+  if (state.phase === "looking") return at(state.back, { ...child, kind: "observe" }, state);
+  if (state.phase === "adopted")
+    return at("done", {
+      kind: "complete",
+      files: [],
+      result: { checked: receipt.result.checked },
+    });
   if (receipt.status === "failed")
-    return at("refused", { kind: "fail", message: "核对没有完成" });
-  return at("looking", { kind: "wait", seconds: 1 });
+    return at("again", call(2, "fine"), { back: "again", revision: 2 });
+  if (receipt.status === "completed")
+    return at("adopted", { ...child, kind: "adopt", files: [] }, state);
+  return at("looking", { kind: "wait", seconds: 1 }, state);
 };
 
 // Computing, a recognition, a read and a write of state, a private child, a person and a file.

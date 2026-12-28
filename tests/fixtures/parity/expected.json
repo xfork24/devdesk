@@ -224,11 +224,18 @@
             ["accepted", null, "queued", null],
             ["started", null, "working", null],
             ["step", "called", "working", null],
-            ["failed", "called", "failed", "domain_service_rejected"]
+            ["step", "again", "working", null],
+            ["step", "adopted", "working", null],
+            ["completed", "done", "completed", null]
           ],
-          "child": { "check": [["accepted", null], ["failed", "domain_handler_rejected"]] },
-          "phase": "refused",
-          "error": "domain_service_rejected"
+          "child": {
+            "check": [["accepted", null], ["failed", "domain_handler_rejected"]],
+            "check:2": [["accepted", null], ["completed", null]]
+          },
+          "status": "completed",
+          "phase": "done",
+          "result": { "checked": 4 },
+          "error": null
         }
       }
     },
@@ -421,6 +428,12 @@
       "reason": "两端各自解析契约中的 operations，错误码和分类不同",
       "proposal": "由内核解析一次并给出同一错误码，两端都停住等待修正处理器"
     },
+    "refusal_after_children": {
+      "says": "父请求发起过子请求后返回 fail：生产立即结束，开发态把这一步重试五次，约 15 分钟后才结束",
+      "case": null,
+      "reason": "开发态只看请求是否发起过子请求，不看它们是否已经结束",
+      "proposal": "内核的 outstanding 只计算尚未结束的子请求"
+    },
     "unsettled_cost": {
       "says": "识别费用没有核清时取消：生产以 ocr_needs_reconciliation 拒绝，开发态进入 cancelling",
       "case": null,
@@ -447,6 +460,10 @@
     },
     "children": {
       "reason": "子请求的进展在开发态是父请求的 call.progress，在生产是 child.*。对照改为比较子请求自己的受理与结束。",
+      "met_by": ["same"]
+    },
+    "wakes": {
+      "reason": "开发态的父请求停着等几个子请求，条件满足时多记一次 progress。生产由同一个节点接着执行，不记录。",
       "met_by": ["same"]
     },
     "ledger": {
