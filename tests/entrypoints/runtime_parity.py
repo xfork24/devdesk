@@ -31,7 +31,10 @@ FIXTURE = ROOT / "tests/fixtures/parity"
 TABLE = json.loads((FIXTURE / "expected.json").read_text())
 CHILD = "intake-register.checker"
 ENDED = ("completed", "failed", "cancelled")
-SAME = ("complete", "refused", "person", "computing", "dispatched", "recovered", "undeclared")
+SAME = (
+    *("complete", "refused", "person", "computing", "dispatched", "recovered", "undeclared"),
+    *("one_of_three_fails", "needed_child_fails"),
+)
 STRICT = ("confirmed", "withdrawn", "silent", "file", "denied")
 
 
@@ -228,6 +231,16 @@ def recovered(side):
     return rid
 
 
+def plain(title):
+    def work(side):
+        alice = side.people[0]
+        rid, _ = submit(alice, title, "none")
+        wait(alice, rid, ENDED)
+        return rid
+
+    return work
+
+
 def undeclared(side):
     """An operation of the state that the contract does not have."""
     alice = side.people[0]
@@ -246,6 +259,8 @@ WORK = {
     "dispatched": dispatched,
     "recovered": recovered,
     "undeclared": undeclared,
+    "one_of_three_fails": plain("several"),
+    "needed_child_fails": plain("alone"),
 }
 
 
@@ -457,8 +472,6 @@ def same(args):
         assert not wrong, told(wrong)
         accounted(met, "same")
     replays.again(args, SAME)
-    for name, row in TABLE["open"].items():
-        print(f"open: {name} waits for {row['waits_for']}")
 
 
 def planted(args):

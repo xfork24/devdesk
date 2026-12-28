@@ -39,7 +39,7 @@ class Trace:
     """Collects the lines, and which differences between the hosts it met."""
 
     def __init__(self):
-        self.lines, self.children, self.met = [], [], set()
+        self.lines, self.children, self.met = [], {}, set()
         self.looked = False
 
     def met_with(self, name):
@@ -56,21 +56,28 @@ class Trace:
         return self.lines.append([event, phase, state, reason])
 
 
+def family(trace, request):
+    """The private children of a cluster live inside the request."""
+    for child in (request.get("child"), *(request.get("children") or [])):
+        if child:
+            lines = trace.children.setdefault(child["call_key"], [["accepted", None]])
+            if child["status"] in OVER and len(lines) == 1:
+                lines.append([child["status"], (child.get("error") or {}).get("code")])
+
+
 def cluster(rows):
     """From `runtime_history`: each event with the whole request after it."""
     trace = Trace()
     for event, request in rows:
+        family(trace, request)
         kind, status = event["type"], event["status"]
         phase = (request.get("progress") or {}).get("phase")
         if kind == "effect.prepared":
             trace.met_with("intents")
             continue
-        if kind == "child.completed":
-            trace.children.append(["completed", request["child"]["status"]])
-            continue
-        if kind == "child.accepted":
-            trace.children.append(["accepted", "queued"])
+        if kind in ("child.progress", "child.waiting", "child.question", "child.completed"):
             trace.met_with("children")
+            continue
         if kind.startswith(("transaction.", "saga.", "agent.", "tool.", "delivery.")):
             if kind != "transaction.required":
                 if status == "cancelling" and trace.lines[-1][2] != "cancelling":
@@ -101,9 +108,9 @@ def timeline(rows):
     return lines
 
 
-def development(rows, request, children=()):
+def development(rows, request, children):
     """From the ledger of a development Host: its events, the request as it is stored now, and the
-    events of its private children."""
+    histories of its private children by their keys."""
     trace = Trace()
     phase, before, open_intent = None, None, False
     for event in rows:
@@ -140,11 +147,13 @@ def development(rows, request, children=()):
             # The error of an earlier stop stays on the request, the last event does not repeat it.
             reason = (request.get("error") or {}).get("code")
         trace.add(name, phase, status, reason)
-    for child in children:
-        for event in child:
-            name = NAMES.get(event["type"])
-            if name in ("accepted", *OVER):
-                trace.children.append([name, event["status"]])
+    for key, child in children.items():
+        # A child of its own is accepted like every request, and ends with its own error.
+        names = [NAMES.get(event["type"]) for event in child["events"]]
+        code = (child["request"].get("error") or {}).get("code")
+        trace.children[key] = [
+            [name, code if name in OVER else None] for name in names if name in ("accepted", *OVER)
+        ]
     return trace
 
 
@@ -167,5 +176,11 @@ class Ledger:
         return [json.loads(body) for (body,) in rows]
 
     def children(self, rid):
-        query = "SELECT id FROM requests WHERE body->>'$.parent_request_id'=? ORDER BY rowid"
-        return [self.events(child) for (child,) in self.query(query, rid)]
+        """By the key that the parent gave them."""
+        return {
+            call["call_key"]: {
+                "events": self.events(call["child"]),
+                "request": self.request(call["child"]),
+            }
+            for call in self.request(rid).get("calls") or []
+        }

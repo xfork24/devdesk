@@ -21,7 +21,7 @@
         ["file", "written", "working", null],
         ["completed", "done", "completed", null]
       ],
-      "child": [["accepted", "queued"], ["completed", "completed"]],
+      "child": { "check": [["accepted", null], ["completed", null]] },
       "status": "completed",
       "phase": "done",
       "result": { "sum": 30, "seen": "读数 42", "saved": 1, "checked": 5, "answered": "confirm" },
@@ -40,7 +40,7 @@
         ["answer", "asked", "working", null],
         ["failed", "asked", "failed", "domain_service_rejected"]
       ],
-      "child": [],
+      "child": {},
       "status": "failed",
       "phase": "asked",
       "result": null,
@@ -62,7 +62,7 @@
         ["cancelling", null, "cancelling", null],
         ["cancelled", null, "cancelled", null]
       ],
-      "child": [],
+      "child": {},
       "status": "cancelled",
       "phase": null,
       "result": null,
@@ -80,7 +80,7 @@
         ["cancelling", null, "cancelling", null],
         ["cancelled", null, "cancelled", null]
       ],
-      "child": [],
+      "child": {},
       "status": "cancelled",
       "phase": null,
       "result": null,
@@ -103,7 +103,7 @@
         ["cancelling", "asked", "cancelling", null],
         ["cancelled", "asked", "cancelled", null]
       ],
-      "child": [],
+      "child": {},
       "status": "cancelled",
       "phase": "asked",
       "result": null,
@@ -122,7 +122,7 @@
         ["deferred", null, "working", "domain_worker_timeout"],
         ["completed", null, "completed", null]
       ],
-      "child": [],
+      "child": {},
       "status": "completed",
       "phase": null,
       "error": null,
@@ -140,7 +140,7 @@
         ["cancelling", null, "cancelling", null],
         ["cancelled", null, "cancelled", "invalid_type_ref"]
       ],
-      "child": [],
+      "child": {},
       "status": "cancelled",
       "phase": null,
       "result": null,
@@ -162,6 +162,76 @@
         }
       }
     },
+    "one_of_three_fails": {
+      "says": "同时发起三个子请求，一个被处理器拒绝且不是必要的，父请求采纳另外两个后完成",
+      "source": ["docs/onboard/runtime-handlers.md#同时发起几个子请求"],
+      "trace": [
+        ["accepted", null, "queued", null],
+        ["started", null, "working", null],
+        ["step", "called", "working", null],
+        ["step", "first", "working", null],
+        ["step", "second", "working", null],
+        ["completed", "done", "completed", null]
+      ],
+      "child": {
+        "long": [["accepted", null], ["completed", null]],
+        "bad": [["accepted", null], ["failed", "domain_handler_rejected"]],
+        "short": [["accepted", null], ["completed", null]]
+      },
+      "status": "completed",
+      "phase": "done",
+      "result": {
+        "told": [
+          { "key": "long", "revision": 1, "status": "completed", "code": null, "handler": null, "why": null },
+          {
+            "key": "bad",
+            "revision": 1,
+            "status": "failed",
+            "code": "domain_handler_rejected",
+            "handler": "title_refused",
+            "why": "标题没有通过核对"
+          },
+          { "key": "short", "revision": 1, "status": "completed", "code": null, "handler": null, "why": null }
+        ],
+        "sum": 4
+      },
+      "error": null,
+      "files": {},
+      "writes": 0,
+      "calls": 0
+    },
+    "needed_child_fails": {
+      "says": "单独发起的必要调用失败：生产直接以它的错误结束父请求",
+      "source": ["docs/onboard/runtime-handlers.md#在两种环境里都能运行"],
+      "trace": [
+        ["accepted", null, "queued", null],
+        ["started", null, "working", null],
+        ["step", "called", "working", null],
+        ["failed", "called", "failed", "domain_handler_rejected"]
+      ],
+      "child": { "check": [["accepted", null], ["cancelled", null]] },
+      "status": "failed",
+      "phase": "called",
+      "result": null,
+      "error": "domain_handler_rejected",
+      "files": {},
+      "writes": 0,
+      "calls": 0,
+      "only": {
+        "development": {
+          "difference": "needed_child",
+          "trace": [
+            ["accepted", null, "queued", null],
+            ["started", null, "working", null],
+            ["step", "called", "working", null],
+            ["failed", "called", "failed", "domain_service_rejected"]
+          ],
+          "child": { "check": [["accepted", null], ["failed", "domain_handler_rejected"]] },
+          "phase": "refused",
+          "error": "domain_service_rejected"
+        }
+      }
+    },
     "confirmed": {
       "says": "严格包：复核人确认后完成",
       "source": ["docs/onboard/runtime-handlers.md"],
@@ -172,7 +242,7 @@
         ["answer", null, "working", null],
         ["completed", null, "completed", null]
       ],
-      "child": [],
+      "child": {},
       "status": "completed",
       "phase": null,
       "result": { "title": "handoff", "confirmed": true },
@@ -190,7 +260,7 @@
         ["cancelling", null, "cancelling", null],
         ["cancelled", null, "cancelled", null]
       ],
-      "child": [],
+      "child": {},
       "status": "cancelled",
       "phase": null,
       "result": null,
@@ -206,7 +276,7 @@
         ["started", null, "working", null],
         ["completed", null, "completed", null]
       ],
-      "child": [],
+      "child": {},
       "status": "completed",
       "phase": null,
       "result": { "title": "handoff", "confirmed": false },
@@ -224,7 +294,7 @@
         ["file", null, "working", null],
         ["completed", null, "completed", null]
       ],
-      "child": [],
+      "child": {},
       "status": "completed",
       "phase": null,
       "result": { "title": "file-parity", "confirmed": false },
@@ -242,7 +312,7 @@
         ["cancelling", null, "cancelling", null],
         ["cancelled", null, "cancelled", "capability_denied"]
       ],
-      "child": [],
+      "child": {},
       "status": "cancelled",
       "phase": null,
       "result": null,
@@ -329,6 +399,11 @@
     }
   },
   "differences": {
+    "needed_child": {
+      "says": "单独发起的必要调用失败时，生产以子请求的错误结束父请求，开发态把失败告诉父请求的处理器",
+      "case": "needed_child_fails",
+      "reason": "生产沿用原有行为，在途请求不变。要处理失败的写 calls 或 required: false，两端一致"
+    },
     "stopped_then_cancelled": {
       "says": "因错误停住的请求被人取消后，开发态以 failed 结束，生产以 cancelled 结束",
       "case": "denied",
@@ -355,12 +430,6 @@
       "says": "取消途中出现争议：生产回到 blocked，开发态没有争议",
       "case": null,
       "reason": "争议来自生产的事务账本和目标回执，须由管理员决定"
-    }
-  },
-  "open": {
-    "failed_child": {
-      "says": "私有子请求失败，父请求按契约继续或停止",
-      "waits_for": "M5.6"
     }
   },
   "left_out": {

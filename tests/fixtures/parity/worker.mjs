@@ -8,13 +8,68 @@ const at = (phase, effect, kept = {}) => ({
 });
 const edge = { call_key: "check", call_revision: 1 };
 
-handlers["intake-register.checker"] = ({ input }) =>
-  at("done", { kind: "complete", files: [], result: { checked: input.title.length } });
+const check = (call_key, title) => ({
+  call_key,
+  call_revision: 1,
+  service: "intake-register.checker",
+  version: 1,
+  input: { title },
+  interaction_mode: "none",
+  budget: 1,
+});
+
+handlers["intake-register.checker"] = ({ input }) => {
+  if (input.title === "refuse")
+    throw Object.assign(new Error("标题没有通过核对"), { code: "title_refused" });
+  return at("done", { kind: "complete", files: [], result: { checked: input.title.length } });
+};
+
+// Three children at once. One is refused, and the parent completes with the others.
+const several = ({ state, receipt }) => {
+  const adopt = (call_key) => ({ kind: "adopt", call_key, call_revision: 1, files: [] });
+  switch (state?.phase) {
+    case undefined:
+      return at("called", {
+        kind: "call",
+        until: "all",
+        calls: [
+          check("long", "abc"),
+          { ...check("bad", "refuse"), required: false },
+          check("short", "d"),
+        ],
+      });
+    case "called": {
+      const told = receipt.calls.map((one) => ({
+        key: one.call_key,
+        revision: one.call_revision,
+        status: one.status,
+        code: one.error_code,
+        handler: one.handler_code ?? null,
+        why: one.error_message ?? null,
+      }));
+      return at("first", adopt("long"), { told });
+    }
+    case "first":
+      return at("second", adopt("short"), { told: state.told, sum: receipt.result.checked });
+    default: {
+      const sum = state.sum + receipt.result.checked;
+      return at("done", { kind: "complete", files: [], result: { told: state.told, sum } });
+    }
+  }
+};
+
+// One child that is needed is refused.
+const alone = ({ state, receipt }) => {
+  if (!state) return at("called", { ...check("check", "refuse"), kind: "call", files: [] });
+  if (state.phase === "looking") return at("called", { ...edge, kind: "observe" });
+  if (receipt.status === "failed")
+    return at("refused", { kind: "fail", message: "核对没有完成" });
+  return at("looking", { kind: "wait", seconds: 1 });
+};
 
 // Computing, a recognition, a read and a write of state, a private child, a person and a file.
 const full = ({ input, state, receipt, files }) => {
   const key = input.title.split(" ")[1];
-  const ask = { ...edge, service: "intake-register.checker", version: 1, input: { title: key } };
   switch (state?.phase) {
     case undefined:
       return at("computed", { kind: "continue" }, { sum: [...key].length * 6 });
@@ -43,7 +98,7 @@ const full = ({ input, state, receipt, files }) => {
     case "saved":
       return at(
         "called",
-        { ...ask, kind: "call", files: [], interaction_mode: "none", budget: 1 },
+        { ...check("check", key), kind: "call", files: [] },
         { ...state, saved: receipt.revision },
       );
     case "called":
@@ -97,6 +152,8 @@ handlers["intake-register.register"] = (args) => {
   const [verb] = args.input.title.split(" ");
   if (verb === "full") return full(args);
   if (verb === "order") return order(args);
+  if (verb === "several") return several(args);
+  if (verb === "alone") return alone(args);
   if (verb === "decide") {
     if (!args.state)
       return at("asked", question(["confirm", "reject"]));
