@@ -44,6 +44,7 @@ mod resource_read_scope;
 mod runtime_queries;
 #[path = "workflow/scheduling_read.rs"]
 mod scheduling_read;
+pub mod schema_report;
 #[path = "configuration/standard_reads.rs"]
 mod standard_reads;
 #[path = "workflow/step_facts.rs"]

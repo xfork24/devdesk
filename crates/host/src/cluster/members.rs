@@ -298,9 +298,9 @@ fn listed(role: Role, cfg: &Value) -> Outcome<Vec<(String, String)>> {
 
 /// Two members with one scope would both write it, and a catalog finds a service by its identity.
 /// Nobody can tell which of the two is meant.
-fn distinct(role: Role, all: &Members) -> Outcome<()> {
+pub(super) fn distinct(role: Role, all: &mut dyn Iterator<Item = &Value>) -> Outcome<()> {
     let (mut scopes, mut services) = (BTreeSet::new(), BTreeSet::new());
-    for cfg in all.iter().map(|slot| &slot.cfg).filter(|v| !v.is_null()) {
+    for cfg in all.filter(|cfg| !cfg.is_null()) {
         checked(
             scopes.insert(hash(&(&cfg["tenant"], &cfg["namespace"])))
                 && (role != Role::Control
@@ -323,6 +323,7 @@ pub(super) fn read(role: Role) -> Outcome<Members> {
     let main = Slot::read(role, String::new(), &path, None);
     let node = main.cfg["node"].as_str().map(str::to_owned);
     journal::begin(role.name(), &node.unwrap_or_else(machine));
+    check::tell(role, false, &main.cfg);
     if let Some(code) = main.refused() {
         return Err(code);
     }
@@ -332,8 +333,9 @@ pub(super) fn read(role: Role) -> Outcome<Members> {
         .map(|(name, path)| Arc::new(Slot::read(role, name, &path, Some(renewals))))
         .collect::<Members>();
     for slot in &members {
+        let _about = journal::about(&slot.title(), None);
+        check::tell(role, true, &slot.cfg);
         if let Some(code) = slot.refused() {
-            let _about = journal::about(&slot.title(), None);
             journal::failed(Error, "service.refused", &code, json!({}));
         }
     }
@@ -342,7 +344,7 @@ pub(super) fn read(role: Role) -> Outcome<Members> {
     for slot in all.iter().filter(|slot| slot.plan().is_some()) {
         durability::warn(&slot.title(), &slot.cfg);
     }
-    distinct(role, &all)?;
+    distinct(role, &mut all.iter().map(|slot| &slot.cfg))?;
     Ok(all)
 }
 
@@ -537,9 +539,10 @@ mod tests {
                 "service":"s","version":1});
             Arc::new(slot)
         };
-        assert!(distinct(Role::Control, &vec![slot("a"), slot("b")]).is_ok());
+        let alike = |role, all: &[Arc<Slot>]| distinct(role, &mut all.iter().map(|one| &one.cfg));
+        assert!(alike(Role::Control, &[slot("a"), slot("b")]).is_ok());
         assert_eq!(
-            distinct(Role::Runtime, &vec![slot("a"), slot("a")]).unwrap_err(),
+            alike(Role::Runtime, &[slot("a"), slot("a")]).unwrap_err(),
             "duplicate_service"
         );
     }

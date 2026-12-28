@@ -13,7 +13,7 @@ DevDesk 只有一个可执行文件 `devdesk-host`。不带 `--role` 时启动�
 | `--role runtime` | 生产执行：领取调用，运行包内处理器，提交步骤。可多实例 | 同上，进程不保留业务状态 |
 | `--role adapter` | 受信出站：按账本派发 Saga 操作，查单，收取签名回执，执行补偿 | 同上，另持有目标凭据 |
 | `--role agent` | Agent 执行端：领取 Agent 轮次，在无网容器里运行 Pi，经自己的网关访问模型 | 不保留业务状态，另持有模型凭据 |
-| `--role preflight` | 离线预检签名包能否部署到目标，或回放一个检查点 | 不写状态 |
+| `--role preflight` | 离线[检查一份配置](configuration.md)，预检签名包能否部署到目标，或回放一个检查点 | 不写状态 |
 | `--role migrate` | 由数据库所有者离线升级运行时表结构，见[升级表结构](storage-and-recovery.md#升级表结构) | PostgreSQL |
 | `--role import-rsi` | 把生产侧授权证据导入开发数据集，完成后退出 | 开发数据集 |
 
@@ -42,6 +42,7 @@ DevDesk 只有一个可执行文件 `devdesk-host`。不带 `--role` 时启动�
 | 要做的事 | 页面 |
 |---|---|
 | 准备数据库、对象存储和配置，启动各角色，接入网关 | [部署](deployment.md) |
+| 查字段，一次找出配置中的全部错误 | [配置检查与字段表](configuration.md) |
 | 预检、签名、分发、灰度、回退和协议升级 | [发布与升级](releases.md) |
 | 绑定 OCR、模型、Agent 岗位和工具，设置配额 | [能力绑定](capabilities.md) |
 | 安装 Agent 执行端，配置模型，处理丢失的轮次 | [Agent 执行端](agent-executor.md) |

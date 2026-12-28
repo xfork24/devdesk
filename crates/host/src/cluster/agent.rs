@@ -4,6 +4,9 @@ use super::*;
 mod calls;
 pub(super) mod desk;
 
+/// `grant_ms` of a position: the first value, the smallest and the largest.
+pub(super) const GRANT_MS: (u64, u64, u64) = (120_000, 1_000, 120_000);
+
 pub(super) fn prepare(c: &Cluster, r: &mut Value, e: &Value) -> Outcome<()> {
     let op = &r["contract"]["operations"][text(e, "operation")?];
     let role = text(&op["fixed"], "role")?;
@@ -184,10 +187,9 @@ pub(super) fn handle(c: &Cluster, a: &Value, method: &str, p: &Value) -> Outcome
                 .get("model")
                 .unwrap_or(&round["binding"]["model"]);
             let grant = id();
-            let duration = round["binding"]["grant_ms"]
-                .as_u64()
-                .unwrap_or(120000)
-                .clamp(1000, 120000);
+            let (first, low, high) = GRANT_MS;
+            let duration = round["binding"]["grant_ms"].as_u64();
+            let duration = duration.unwrap_or(first).clamp(low, high);
             let mut response = json!({"skill":round["skill"],"grant":grant,"role":round["role"],"input":round["input"],"round_id":round["id"],"model":model,
                 "turn":turn,"at":t.now,"until":t.now+duration,"spec":round["spec"],
                 "instructions":round["binding"]["instructions"],"context":round["checkpoint"]["context"]});

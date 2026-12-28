@@ -60,7 +60,7 @@ macOS 首次配置见 [Host 签名与钥匙串](../docs/crates/devdesk-adapters/
 
 CI 的 Rust 测试经 `python3 scripts/check/cargo-test.py [cargo test 参数]` 执行：跑完全部套件，并把失败的测试名和断言写成 GitHub 注解，不登录也能看到失败原因。
 
-文档检查：`python3 scripts/check/check-docs.py` 验证当前说明的本地链接和各 crate 的 `files.md` 索引；新增、删除或移动 crate 文件后运行 `python3 scripts/check/check-docs.py --write`。检查器回归为 `python3 tests/entrypoints/test_docs_checker.py`，已纳入 check.sh。原生配方导出由 `cargo run --quiet --locked -p devdesk-adapters --example export_runtime_recipes` 调用领域组合器，不复制另一份 Python 配方编译逻辑。
+文档检查：`python3 scripts/check/check-docs.py` 验证当前说明的本地链接和各 crate 的 `files.md` 索引，并核对配置字段表与 `runtime-deployment.schema.json`；修改该 Schema，或新增、删除、移动 crate 文件后运行 `python3 scripts/check/check-docs.py --write`。检查器回归为 `python3 tests/entrypoints/test_docs_checker.py`，已纳入 check.sh。原生配方导出由 `cargo run --quiet --locked -p devdesk-adapters --example export_runtime_recipes` 调用领域组合器，不复制另一份 Python 配方编译逻辑。
 
 ## 全量打包
 

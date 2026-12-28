@@ -28,6 +28,7 @@ mod failure_tests;
 use binding::transaction_effect;
 mod bridge;
 mod caller;
+mod check;
 mod lease;
 mod material;
 mod members;
@@ -327,6 +328,7 @@ fn stoppable() -> Outcome<()> {
 /// The executor of agents has neither the database nor a service of its own.
 async fn agent(args: &[String]) -> Outcome<()> {
     stoppable()?;
+    blocking(check::executor).await?;
     if !args.iter().any(|arg| arg == "--check") {
         let place = blocking(executor::metrics).await?;
         scrape::start(place, "agent", vec![]).await?;

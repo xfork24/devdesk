@@ -19,7 +19,7 @@ pub(super) use attempts::{allow, grants};
 pub(super) use driver::{configured, run};
 pub(super) use inbox::{dispute, ingest};
 pub(super) use settle::{accept_residual, plan_undo, replace_undo, waive};
-pub(super) use wire::identity;
+pub(super) use wire::{identity, usable};
 
 pub(super) fn policy(
     cfg: &Value,

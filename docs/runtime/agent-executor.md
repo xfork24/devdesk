@@ -46,6 +46,8 @@
 }
 ```
 
+全部字段见[字段表](configuration.md#executor)。用 `--role preflight --config 文件 --for agent` 一次找出这份配置的全部错误。
+
 | 字段 | 说明 |
 |---|---|
 | `controls` | 同一个 Control 集群的地址，连不上时换下一个。成员服务写到 `/services/<别名>`。除本机地址外必须是 HTTPS |

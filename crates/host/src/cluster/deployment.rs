@@ -3,6 +3,9 @@
 use super::*;
 use devdesk_adapters::service_cluster::CONNECTIONS;
 
+/// `lease_ms`: the first value, the smallest and the largest.
+pub(super) const LEASE_MS: (u64, u64, u64) = (30_000, 1_000, 120_000);
+
 /// What a process needs of a deployment.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Role {
@@ -221,10 +224,8 @@ impl Plan {
         let trust = settled?;
         delegation::connect(cfg, &self.peers)?;
         let (objects, mirror) = stores(cfg, &self.scope)?;
-        let ttl = cfg["lease_ms"]
-            .as_u64()
-            .unwrap_or(30000)
-            .clamp(1000, 120000);
+        let (first, low, high) = LEASE_MS;
+        let ttl = cfg["lease_ms"].as_u64().unwrap_or(first).clamp(low, high);
         Ok(Cluster {
             db,
             title: title(cfg).unwrap_or_default(),

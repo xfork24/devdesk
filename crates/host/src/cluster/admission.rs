@@ -12,7 +12,7 @@ fn member(list: &Value, id: &str) -> bool {
         .is_some_and(|values| values.iter().any(|v| v == id))
 }
 
-fn live_policy(cfg: &Value) -> Outcome<Value> {
+pub(super) fn live_policy(cfg: &Value) -> Outcome<Value> {
     let Some(path) = cfg.get("withdrawals_file") else {
         return Ok(Value::Null);
     };
@@ -41,7 +41,7 @@ fn live_policy(cfg: &Value) -> Outcome<Value> {
     Ok(policy)
 }
 
-fn trust(cfg: &Value, b: &ServiceBundle, policy: &Value) -> Outcome<()> {
+pub(super) fn trust(cfg: &Value, b: &ServiceBundle, policy: &Value) -> Outcome<()> {
     let digest = b.digest();
     checked(
         !member(&policy["digests"], digest) && !member(&cfg["revoked_digests"], digest),
@@ -188,6 +188,9 @@ pub(super) fn preflight(args: &[String]) -> Outcome<()> {
             .map(|w| w[1].as_str())
             .ok_or("missing_preflight_argument")
     };
+    if args.iter().any(|x| x == "--config") {
+        return check::command(args);
+    }
     if args.iter().any(|x| x == "--replay") {
         let raw = std::fs::read(arg("--replay")?).map_err(|_| "checkpoint_io")?;
         let row: Value = serde_json::from_slice(&raw).map_err(|_| "invalid_checkpoint")?;
@@ -221,7 +224,7 @@ pub(super) fn preflight(args: &[String]) -> Outcome<()> {
         found
     };
     let mut report = json!({"digest":digest,"inventory":inventory,"checked":!args.iter().any(|x|x=="--inventory"),
-        "warnings":durability::warnings(&cfg)});
+        "warnings":durability::warnings(&cfg),"configuration":check::target(&cfg)});
     if args.iter().any(|x| x == "--database") {
         // With the account the target names, as the process will use it.
         let said = devdesk_adapters::service_cluster::separation(text(&cfg, "database")?)?;

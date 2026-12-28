@@ -261,7 +261,8 @@ M0 至 M2 是正式验收的前置条件。每项先写能复现问题的测试�
   - `deliveries`、`audit`、`refusals`：停止投递的回调能查询并以原编号重发，决定按时间、类别、主体和请求查询，被拒绝的调用按调用者、方法、原因和小时计数。
   - `agents`：等人批准的写入单独告警为 `tool_approval_overdue`，等待撤销时给出责任人 `compensator`。
   - 数据库升级到版本 9。升级前的审批只留在请求的事件里，没有补进审计。告警推送和死信处理没有做运维页面，用接口操作。向公网接收方的投递没有验证。
-- [ ] M4.7　**配置 Schema 与校验命令。** 约 64 个字段目前没有 Schema。启动前一次报出全部问题。*验收：含多处错误的样例配置，一次运行列出每处字段与期望值。*
+- [x] M4.7　**配置 Schema 与校验命令。** 约 64 个字段目前没有 Schema。启动前一次报出全部问题。*验收：含多处错误的样例配置，一次运行列出每处字段与期望值。*
+  已完成 `2128f353d`、`20e7db796`、`850756d53`、`092ce289b`。[Schema](../../../schemas/runtime-deployment.schema.json) 描述生产进程读取的全部字段，`--role preflight --config 文件 --for 角色` 按它一次列出全部错误，给出路径、期望和现状，不连接任何地址，也不显示文本值，见[配置检查与字段表](../../runtime/configuration.md)。启动时做同样的检查，每处写一行 `configuration.finding`。是否拒绝启动仍由原来的代码决定，所以现有部署不受影响。取值范围与代码的常量由单元测试比对，代码读取 Schema 没有的字段时测试失败。[runtime_configuration.py](../../../tests/entrypoints/runtime_configuration.py) 验证一份含 8 处错误的配置，以及带多余字段的 Runtime 仍能完成请求。名单中的字段名（`cfg[*key]`）扫描不到，要由新增的人登记。配置与现行规则的矛盾、`containers` 目录的归属，离线检查不能发现，后者由 `check-node.py` 检查。
 - [x] M4.8　**审批与运维界面。** 待审批列表、Saga 处置、请求检索、暂停与取消。修复审批人答复成功后页面仍报错的问题，见 [ClusterWorkbench.tsx:251](../../../web/src/core/ClusterWorkbench.tsx)。*验收：审批人与运维人员只用页面完成一次退款审批和一次停滞处置。*
   已完成 `f0b6ac5b1`、`ced3b39be`、`64c4e1f9c`、`dfde11481`、`b1360a55e`，由 [runtime_desk.py](../../../tests/entrypoints/runtime_desk.py) 验证，数据库账本和目标自己的流水分别核对。浏览器场景为手动运行，提交时只跑 `lists` 与 `split`。历史很长时，不带条件的检索还缺一个索引；提交签名回执和对账识别费用仍用接口。
 

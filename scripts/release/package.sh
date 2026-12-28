@@ -137,6 +137,8 @@ package_target() {
       # the tools find the SQL files relative to themselves.
       mkdir -p "$stage/$name/sql" "$stage/$name/scripts"
       cp -R sql/runtime "$stage/$name/sql/"
+      mkdir -p "$stage/$name/schemas"
+      cp schemas/runtime-deployment.schema.json "$stage/$name/schemas/"
       cp -R scripts/domain "$stage/$name/scripts/"
       find "$stage/$name/scripts" -type d -name __pycache__ -prune -exec rm -rf -- {} +
       if [[ "$bundled_extensions" == true ]]; then
