@@ -1,0 +1,22 @@
+{
+  "name": "问过复核人后通过",
+  "mode": "interactive",
+  "input": {
+    "order": "A-1",
+    "work_ms": 0,
+    "wait_seconds": 0,
+    "refuse": false,
+    "ask": true
+  },
+  "receipts": [
+    {
+      "action": "confirm",
+      "answer": {
+        "by": "editor"
+      }
+    }
+  ],
+  "expect": {
+    "kind": "complete"
+  }
+}

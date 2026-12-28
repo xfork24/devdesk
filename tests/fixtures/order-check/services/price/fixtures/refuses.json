@@ -1,0 +1,14 @@
+{
+  "name": "超过限额时拒绝",
+  "input": {
+    "order": "A-1",
+    "work_ms": 0,
+    "wait_seconds": 0,
+    "refuse": true,
+    "ask": false
+  },
+  "expect": {
+    "kind": "error",
+    "code": "over_limit"
+  }
+}

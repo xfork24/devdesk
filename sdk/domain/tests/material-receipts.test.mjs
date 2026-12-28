@@ -138,7 +138,7 @@ const CASES = [
   ["流程查询", { ...call, kind: "workflow" }, operation("workflow", "query.workflow_instance"),
     [{ runtime: {} }], ["done"], /应为对象/],
   ...["call", "observe", "adopt", "cancel_call", "answer", "forward"].map((kind) => [
-    kind, { kind, service: "s", call_key: "k" }, {},
+    kind, { kind, service: "s", version: 1, call_key: "k", call_revision: 1 }, {},
     [{ call_key: "k", status: "completed", result: { n: 1 }, files: [{ file_id: "f", name: "a.txt" }] }],
     [{ status: "completed", output: { n: 1 } }, { status: "completed", files: ["f"] }], new RegExp(kind)]),
   ["file", { kind: "file", name: "a.txt", content: "a" }, {}, [{ file_id: "f1", sha256: "0" }], [{ id: "f1" }], /file/],

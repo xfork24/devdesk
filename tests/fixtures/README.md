@@ -3,6 +3,7 @@
 本目录保存测试使用的固定数据，不作为产品运行时配置。
 
 - [intake/build.py](intake/build.py) 用公开 SDK 动态生成不依赖工程扩展的来件登记测试包。`python3 tests/fixtures/intake/build.py target/web/intake-service.zip` 用于无界面服务，`python3 tests/fixtures/intake/build.py target/web/intake-register.zip --ui` 用于隔离页面、角色讨论和项目事件容量。两者均不进入产品发行清单。
+- [order-check/](order-check/services/decide/src/handler.mjs)：一张订单由三个内部服务核对，展示同时发起几个子请求、取第一个和依次重试。用 `devdesk-domain build tests/fixtures/order-check` 构建，[runtime_children.py](../entrypoints/runtime_children.py) 在两端运行它。
 - `protocols/`：脱敏后的真实协议样本，由 Rust 协议回归测试读取；样本来源和对应测试见该目录的 README。
 - [project-runtime/Dockerfile](project-runtime/Dockerfile) 构建隔离的 Node/Python 项目测试镜像。由 [prepare_project_test_runtime.py](../entrypoints/prepare_project_test_runtime.py) 调用。只供 Docker 用例使用；`native_acceptance.py --prepare` 和 `scripts/quality/run.py` 用完即删，手动准备的用 `--remove` 删除。
 - [replay/arch-utilities/](replay/arch-utilities/README.md)：一次真实试点中失败步骤的脱敏原始回复、稿件、回执和拒绝记录，逐项注明复现哪一行历史失败和期望处理。

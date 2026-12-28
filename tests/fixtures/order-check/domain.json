@@ -1,0 +1,21 @@
+{
+  "id": "order-check",
+  "version": "0.1.0",
+  "runtime": {
+    "entry": "runtime/worker.mjs",
+    "handlers": {
+      "order-check.decide": {
+        "entry": "services/decide/handler.mjs"
+      },
+      "order-check.stock": {
+        "entry": "services/stock/handler.mjs"
+      },
+      "order-check.price": {
+        "entry": "services/price/handler.mjs"
+      },
+      "order-check.credit": {
+        "entry": "services/credit/handler.mjs"
+      }
+    }
+  }
+}
