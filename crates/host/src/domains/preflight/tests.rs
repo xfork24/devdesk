@@ -14,6 +14,7 @@ const PACKAGE: &[u8] = include_bytes!(
 const DOMAIN: &str = "software-development";
 
 struct Bench {
+    rehearsal: bool,
     docker: Cell<bool>,
     sdk: Cell<bool>,
     browser: Cell<bool>,
@@ -25,6 +26,7 @@ struct Bench {
 impl Default for Bench {
     fn default() -> Self {
         Self {
+            rehearsal: true,
             docker: Cell::new(true),
             sdk: Cell::new(true),
             browser: Cell::new(true),
@@ -39,6 +41,10 @@ fn answer(ok: bool, reason: &str) -> std::result::Result<String, String> {
     ok.then(|| "ready".into()).ok_or_else(|| reason.into())
 }
 impl Machine for Bench {
+    fn approval_rehearsal(&self) -> bool {
+        self.rehearsal
+    }
+
     fn docker(&self) -> std::result::Result<String, String> {
         self.calls.set(self.calls.get() + 1);
         answer(self.docker.get(), "无法连接")
@@ -288,6 +294,28 @@ fn status<'a>(receipt: &'a Value, id: &str) -> Vec<&'a str> {
         .filter(|item| item["id"] == id)
         .map(|item| item["status"].as_str().unwrap())
         .collect()
+}
+
+#[test]
+fn silent_approval_is_a_preflight_gap_outside_rehearsal() {
+    let site = Site::open();
+    site.prepare_images();
+    let bench = Bench {
+        rehearsal: false,
+        ..Bench::default()
+    };
+    for mode in ["interactive", "silent"] {
+        let input = json!({"approval_mode":mode});
+        let receipt = run(&site.workspace, &bench, &site.request(mode, mode, &input)).unwrap();
+        site.valid(&receipt);
+        if mode == "silent" {
+            assert_eq!(receipt["passed"], false);
+            assert_eq!(status(&receipt, "approval.mode"), ["missing"]);
+        } else {
+            assert_eq!(receipt["passed"], true, "{}", receipt["message"]);
+            assert!(status(&receipt, "approval.mode").is_empty());
+        }
+    }
 }
 
 #[test]

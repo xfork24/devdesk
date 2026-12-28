@@ -209,6 +209,16 @@ fn check(
     declaration: &Value,
 ) -> Result<Vec<Value>> {
     let mut items = materials(engine, request);
+    if let Err(reason) =
+        crate::services::approval::check_mode(request.input, machine.approval_rehearsal())
+    {
+        items.push(missing(
+            "approval.mode",
+            "审批方式",
+            reason.message,
+            "选择交互审批并由独立授权人签署",
+        ));
+    }
     items.extend(baseline(workspace, request, declaration)?);
     let (delegates, found) = delegates(workspace, request, declaration)?;
     items.extend(found);

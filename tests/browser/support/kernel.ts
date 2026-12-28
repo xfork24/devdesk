@@ -82,6 +82,7 @@ type Fixtures = {
    * delegated work. Local stand-ins; see operator_site.py.
    */
   operatorSite: boolean;
+  approvalRehearsal: boolean;
 };
 
 async function inlineSigner(
@@ -149,6 +150,7 @@ export const test = base.extend<Fixtures>({
   forceDomainIframe: [false, { option: true }],
   offlineDocker: [false, { option: true }],
   operatorSite: [false, { option: true }],
+  approvalRehearsal: [false, { option: true }],
   kernel: async (
     {
       domainPackages,
@@ -157,12 +159,15 @@ export const test = base.extend<Fixtures>({
       forceDomainIframe,
       offlineDocker,
       operatorSite,
+      approvalRehearsal,
     },
     use,
     info,
   ) => {
     const directory = mkdtempSync(join(tmpdir(), "devdesk-browser-kernel-"));
     const kernelEnv = { ...process.env };
+    delete kernelEnv.DEVDESK_APPROVAL_REHEARSAL;
+    if (approvalRehearsal) kernelEnv.DEVDESK_APPROVAL_REHEARSAL = "1";
     const accessToken = randomUUID() + randomUUID();
     kernelEnv.DEVDESK_ACCESS_TOKEN = accessToken;
     // The release Host has no build-tree SDK lookup. Provision the same

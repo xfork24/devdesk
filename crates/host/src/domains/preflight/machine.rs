@@ -4,6 +4,7 @@ use devdesk_adapters::process::capture_command;
 use std::{path::Path, process::Command, time::Duration};
 
 pub(crate) trait Machine {
+    fn approval_rehearsal(&self) -> bool;
     /// The reachable local Docker, or why there is none.
     fn docker(&self) -> std::result::Result<String, String>;
     fn image(&self, reference: &str) -> bool;
@@ -27,6 +28,10 @@ fn docker(args: &[&str]) -> Result<Option<String>> {
 }
 
 impl Machine for Local {
+    fn approval_rehearsal(&self) -> bool {
+        crate::services::approval::rehearsal()
+    }
+
     fn docker(&self) -> std::result::Result<String, String> {
         let endpoint = crate::material_processor::docker_endpoint()
             .ok_or("当前 Docker 上下文不是本机的 Unix 套接字，或没有安装 Docker")?;

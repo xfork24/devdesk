@@ -33,16 +33,21 @@ pub(super) fn admit(a: &Access, input: &Value) -> Result<()> {
 }
 
 fn admit_in(a: &Access, input: &Value, trial: bool) -> Result<()> {
-    if !silent(input) {
-        return Ok(());
+    check_mode(input, trial)?;
+    if silent(input) {
+        human(a)?;
     }
-    if !trial {
+    Ok(())
+}
+
+pub(crate) fn check_mode(input: &Value, trial: bool) -> Result<()> {
+    if silent(input) && !trial {
         return Err(err(
             "permission_denied",
             "静默审批仅限隔离演练，正式申请请选择 interactive 并由授权人逐项签署",
         ));
     }
-    human(a)
+    Ok(())
 }
 
 fn human(a: &Access) -> Result<()> {

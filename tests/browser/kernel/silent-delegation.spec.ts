@@ -90,39 +90,66 @@ async function openApplication(kernel: Kernel, page: Page, title: string) {
   };
 }
 
-test("静默申请在申请页一次授权两个新项目，受理前检查全部通过", async ({
+test("普通 Host 在受理前指出静默审批仅适用于隔离演练", async ({
   kernel,
   page,
 }) => {
-  const { frame, preflight, authorize, submit } = await openApplication(
+  const { preflight, frame, authorize } = await openApplication(
     kernel,
     page,
-    "静默接入",
+    "正式接入",
+  );
+  const receipt = await preflight("silent");
+  expect(receipt.passed).toBe(false);
+  expect(receipt.items).toContainEqual(
+    expect.objectContaining({ id: "approval.mode", status: "missing" }),
   );
   await frame.getByLabel("审批方式").selectOption("silent");
   await authorize.click();
-
-  // The prompt belongs to the main workbench, outside the domain page.
-  const prompt = page.getByRole("dialog", { name: "静默申请的研发授权" });
-  const needed = prompt.getByRole("region", { name: "需要授权" });
-  await expect(needed).toContainText("研发受托入口");
-  await expect(prompt.getByLabel("研发项目")).toHaveText("承接研发");
-  await expect(prompt.getByRole("region", { name: "其他缺项" })).toHaveCount(0);
-  await prompt.getByRole("button", { name: "授权并重新检查" }).click();
-  await expect(prompt.getByText("受理前检查全部通过。")).toBeVisible();
-  await expect(needed).toHaveCount(0);
-  await prompt.getByRole("button", { name: "完成" }).click();
-  await expect(
-    frame.getByText("研发项目已授权，受理前检查全部通过。"),
-  ).toBeVisible();
-
-  await submit();
-  await expect(prompt).toHaveCount(0);
-  const receipt = await preflight("silent");
-  expect(receipt.passed).toBe(true);
-  expect(receipt.items.filter(({ status }) => status === "missing")).toEqual(
-    [],
+  await expect(page.getByRole("region", { name: "其他缺项" })).toContainText(
+    "静默审批仅限隔离演练",
   );
+});
+
+test.describe("隔离演练", () => {
+  test.use({ approvalRehearsal: true });
+
+  test("静默申请在申请页一次授权两个新项目，受理前检查全部通过", async ({
+    kernel,
+    page,
+  }) => {
+    const { frame, preflight, authorize, submit } = await openApplication(
+      kernel,
+      page,
+      "静默接入",
+    );
+    await frame.getByLabel("审批方式").selectOption("silent");
+    await authorize.click();
+
+    // The prompt belongs to the main workbench, outside the domain page.
+    const prompt = page.getByRole("dialog", { name: "静默申请的研发授权" });
+    const needed = prompt.getByRole("region", { name: "需要授权" });
+    await expect(needed).toContainText("研发受托入口");
+    await expect(prompt.getByLabel("研发项目")).toHaveText("承接研发");
+    await expect(prompt.getByRole("region", { name: "其他缺项" })).toHaveCount(
+      0,
+    );
+    await prompt.getByRole("button", { name: "授权并重新检查" }).click();
+    await expect(prompt.getByText("受理前检查全部通过。")).toBeVisible();
+    await expect(needed).toHaveCount(0);
+    await prompt.getByRole("button", { name: "完成" }).click();
+    await expect(
+      frame.getByText("研发项目已授权，受理前检查全部通过。"),
+    ).toBeVisible();
+
+    await submit();
+    await expect(prompt).toHaveCount(0);
+    const receipt = await preflight("silent");
+    expect(receipt.passed).toBe(true);
+    expect(receipt.items.filter(({ status }) => status === "missing")).toEqual(
+      [],
+    );
+  });
 });
 
 test("交互申请在提交前就能授权研发项目，授权不受后续修改表单影响", async ({
