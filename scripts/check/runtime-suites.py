@@ -47,6 +47,7 @@ SCRIPTS = {
     'failures': ('commit', ['runtime_failures.py'], False),
     # `upgraded` needs an older Host, see MANUAL.
     'states': ('commit', ['runtime_states.py', 'cancel', 'stops'], False),
+    'configuration': ('commit', ['runtime_configuration.py'], False),
     'continuity': ('commit', ['runtime_continuity.py'], False),
     'backlog': ('commit', ['runtime_backlog.py'], False),
     'semantics': ('commit', ['runtime_semantics.py'], False),
