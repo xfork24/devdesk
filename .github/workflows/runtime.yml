@@ -52,6 +52,7 @@ jobs:
           cache: pip
           cache-dependency-path: scripts/check/requirements.txt
       - run: python3 -m pip install -r scripts/check/requirements.txt
+      - run: python3 scripts/check/check-tool-definitions.py
       - run: cargo build --locked -p devdesk-host
       - run: python3 scripts/check/runtime-suites.py $suites
       - name: Build the object store
@@ -72,6 +73,12 @@ jobs:
       - run: |
           cargo build --locked -p devdesk-host --features planted-rules
           cp target/debug/devdesk-host tools/planted-host
+      - name: Bind the runtime and deployment archives to this checkout
+        working-directory: tools
+        run: |
+          git rev-parse HEAD > source-revision
+          test "$(cat source-revision)" = "$GITHUB_SHA"
+          sha256sum devdesk-host planted-host deployment/devdesk-core-host-*.tar.gz > SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: runtime-tools
@@ -126,6 +133,17 @@ jobs:
         with:
           name: runtime-tools
           path: ${{ runner.temp }}/tools
+      - name: Check the build and record the tested revision
+        working-directory: ${{ runner.temp }}/tools
+        run: |
+          test "$(cat source-revision)" = "$GITHUB_SHA"
+          sha256sum -c SHA256SUMS
+          {
+            echo "Revision $GITHUB_SHA · $GITHUB_JOB · $GITHUB_EVENT_NAME · run $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+            echo '~~~'
+            cat SHA256SUMS
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
       - run: |
           chmod +x "$RUNNER_TEMP"/tools/*
           echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
@@ -164,6 +182,17 @@ jobs:
         with:
           name: runtime-tools
           path: ${{ runner.temp }}/tools
+      - name: Check the build and record the tested revision
+        working-directory: ${{ runner.temp }}/tools
+        run: |
+          test "$(cat source-revision)" = "$GITHUB_SHA"
+          sha256sum -c SHA256SUMS
+          {
+            echo "Revision $GITHUB_SHA · $GITHUB_JOB · $GITHUB_EVENT_NAME · run $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+            echo '~~~'
+            cat SHA256SUMS
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends podman uidmap dbus-user-session curl python3
       - run: |
           chmod +x "$RUNNER_TEMP/tools/minio"

@@ -208,6 +208,19 @@ def main():
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--host", type=Path, default=ROOT / "target/debug/devdesk-host")
     p.add_argument("--report", type=Path)
+    p.add_argument(
+        "--inspection-browser",
+        action="store_true",
+        help="D: review the corrected field in Chromium",
+    )
+    p.add_argument(
+        "--recovery-target",
+        action="store_true",
+        help="E with 30 second lease and 35 second takeover gate",
+    )
+    p.add_argument(
+        "--report-trust", type=Path, help="isolated runtime_candidate.json record"
+    )
     args = p.parse_args()
     args.out = args.out.resolve()
     args.out.mkdir(parents=True, exist_ok=True)
@@ -264,9 +277,44 @@ def main():
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             with (
-                infrastructure(root) as (_, cfg),
+                infrastructure(root) as (database, cfg),
                 Pool(root, cfg, args, SERVICE) as pool,
             ):
+                if args.report_trust:
+                    candidate = json.loads(args.report_trust.read_text())
+                    assert candidate["signed"] == pool.cfg["digest"]
+                    pool.cfg["trusted_keys"] = [candidate["trust"]]
+                    pool.path.write_text(json.dumps(pool.cfg))
+                    profile = root / "inspection-target.json"
+                    profile.write_text(
+                        json.dumps(
+                            {
+                                k: pool.cfg[k]
+                                for k in ("service", "version", "trusted_keys")
+                            }
+                        )
+                    )
+                    with (pool.out / "preflight.json").open("w") as log:
+                        subprocess.run(
+                            [
+                                "node",
+                                ROOT / "sdk/domain/cli/devdesk-domain.mjs",
+                                "preflight",
+                                args.report.resolve(),
+                                "--target",
+                                profile,
+                                "--host",
+                                pool.host,
+                            ],
+                            cwd=ROOT,
+                            stdout=log,
+                            check=True,
+                        )
+                    assert json.loads((pool.out / "preflight.json").read_text())[
+                        "checked"
+                    ]
+                if args.inspection_browser:
+                    pool.cfg["web_root"] = str(ROOT / "web/dist/core")
                 if args.suite == "V":
                     from runtime_ocr_gateway import gateway
 
@@ -277,15 +325,58 @@ def main():
 
                     quotas(pool)
                     return
-                pool.start("control")
+                control = pool.start("control")
                 a = pool.start("runtime")
                 token = pool.tokens["requester"]
                 state = begin(pool.url, token, pool.scope, pool.out)
                 stop(a)
+                stop(control)
                 pool.start("runtime")
                 pool.start("control")
-                result = resume(pool.url, token, pool.scope, pool.out, state)
-                pool.archive(state["request_id"])
+                result = resume(
+                    pool.url,
+                    token,
+                    pool.scope,
+                    pool.out,
+                    state,
+                    browser=pool if args.inspection_browser else None,
+                )
+                archive = pool.archive(state["request_id"])
+                from runtime_cutover import db
+
+                # The disposable DB contains only this inspection and its files.
+                stats = {
+                    "request_id": state["request_id"],
+                    "package": pool.cfg["digest"],
+                    "postgres": db(database, "-c", "SHOW server_version"),
+                    "stored_checkpoint_bytes": int(
+                        db(
+                            database,
+                            "-c",
+                            "SELECT sum(pg_column_size(checkpoint)) FROM runtime_events",
+                        )
+                    ),
+                    "history": db(
+                        database,
+                        "-c",
+                        "SELECT count(*), sum(pg_column_size(checkpoint)) FROM runtime_history",
+                    ),
+                    "records": db(
+                        database,
+                        "-c",
+                        "SELECT kind, count(*), sum(pg_column_size(body)) FROM runtime_record GROUP BY kind ORDER BY kind",
+                    ).splitlines(),
+                    "archive_events": len(archive["events"]),
+                    "objects_bytes_on_disk": sum(
+                        f.stat().st_size
+                        for f in (root / "minio" / "runtime").rglob("*")
+                        if f.is_file()
+                    ),
+                }
+                assert int(stats["history"].split("|")[0]) == len(archive["events"])
+                (pool.out / "inspection-storage.json").write_text(
+                    json.dumps(stats, indent=2) + "\n"
+                )
                 from runtime_sdk import download
 
                 download(pool, state["request_id"])
@@ -373,7 +464,13 @@ def main():
             root, controls = Path(tmp), {}
             with (
                 infrastructure(root, controls) as (name, cfg),
-                Scene(root, name, cfg, args) as pool,
+                Scene(
+                    root,
+                    name,
+                    cfg,
+                    args,
+                    lease_ms=30000 if args.recovery_target else 3000,
+                ) as pool,
             ):
                 recover(pool, name, controls)
         return

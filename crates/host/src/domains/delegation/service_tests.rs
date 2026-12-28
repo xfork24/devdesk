@@ -31,12 +31,18 @@ fn exact_receipt_cannot_be_rebound_to_another_service_or_revision() {
 fn public_question_excludes_private_summary_and_matches_only_one_exact_fact() {
     let fact = json!({"question":"Time zone?","answer":"UTC+8","reference":"clause-2"});
     let mut t = json!({"request":{"entry":handoff::SERVICE_ENTRY},
-        "source_basis":{"contract":{"facts":[fact]}},
+        "source_basis":{"confirmation_id":"h1","contract":{"facts":[fact]}},
         "question":{"id":"question-one","text":"Time zone?"}});
-    let signed = json!({"id":"question-one","text":"Time zone?","allow_supervisor":true});
-    assert_eq!(service_question(&t), Some(signed.clone()));
-    t["question"]["text"] = json!(r#"@question {"question":"Time zone?"}"#);
-    assert_eq!(service_question(&t), Some(signed));
+    let manual = json!({"id":"question-one","text":"Time zone?","allow_supervisor":false});
+    assert_eq!(service_question(&t), Some(manual.clone()));
+    t["question"]["text"] = json!(r#"@question {"question":"Time zone?","reference":"other"}"#);
+    assert_eq!(service_question(&t), Some(manual));
+    t["question"]["text"] = json!(r#"@question {"question":"Time zone?","reference":"clause-2"}"#);
+    assert_eq!(
+        service_question(&t),
+        Some(json!({"id":"question-one","text":"Time zone?",
+        "reference":"clause-2","definition":"h1","allow_supervisor":true}))
+    );
     t["source_basis"]["contract"]["facts"] = json!([fact, fact]);
     assert_eq!(service_question(&t).unwrap()["allow_supervisor"], false);
     t["question"]["text"] = json!(r#"@question {"question":"Which unit?"}"#);

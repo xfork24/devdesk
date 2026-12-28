@@ -337,7 +337,11 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
             break;
         }
         if r["wake_at"].as_u64().is_some_and(|v| v > now()) {
-            if !port.changed(&r)? {
+            let changed = match port.changed(&r) {
+                Ok(changed) => changed,
+                Err(e) => return failure::settle(&port, &mut db, &r, &e),
+            };
+            if !changed {
                 if r["watch"].is_string() {
                     db.write(|tx| tx.defer(id, watching::next_look(&r)))?;
                 }
@@ -474,9 +478,14 @@ fn trial_material(effect: &Value, receipt: &Value) -> Option<Value> {
                 json!({"operation":"recognize","command_id":receipt["command_id"],"engines":engines}),
             )
         }
-        "sheet_write" => {
+        op @ ("sheet_write" | "workbook") => {
+            let spec = if op == "workbook" {
+                "workbook"
+            } else {
+                "document"
+            };
             let mut headers = Vec::new();
-            for sheet in effect["document"]["sheets"].as_array()? {
+            for sheet in effect[spec]["sheets"].as_array()? {
                 for area in sheet["ranges"]
                     .as_array()
                     .map(Vec::as_slice)
@@ -491,9 +500,7 @@ fn trial_material(effect: &Value, receipt: &Value) -> Option<Value> {
             if headers.is_empty() {
                 return None;
             }
-            Some(
-                json!({"operation":"sheet_write","sha256":receipt["output"]["sha256"],"headers":headers}),
-            )
+            Some(json!({"operation":op,"sha256":receipt["output"]["sha256"],"headers":headers}))
         }
         _ => None,
     }
@@ -562,6 +569,10 @@ fn advance(port: &Local<'_>, db: &mut Ledger, r: &Value) -> Result<()> {
         let input = devdesk_core::service_runtime::input(r, &ticket)?;
         let next = port.handler(r, input)?;
         let mut next = next;
+        if next["effect"]["kind"] == "wait" && next["effect"]["until"] == "delegation" {
+            require(ticket["delegation_id"].is_string(), "缺少受托调用")?;
+            next["delegation_watch"] = json!(watching::delegation(&ticket));
+        }
         if ticket["target_root"].is_string() {
             next["report_digest"] = ticket["report_digest"].clone();
             next["target_root"] = ticket["target_root"].clone()
@@ -672,6 +683,8 @@ fn advance(port: &Local<'_>, db: &mut Ledger, r: &Value) -> Result<()> {
         let before = started.clone();
         receipt = port.workflow(&mut started, effect)?;
         changed = differences(&before, started);
+    } else if kind == "wait" && effect["until"] == "delegation" {
+        watch = Some(text(&next, "delegation_watch")?.to_owned());
     } else if kind == "wait" && effect["until"] == "workflow" {
         // What changes after this look differs from it, so the next look sees it.
         watch = Some(port.watch(&started)?);

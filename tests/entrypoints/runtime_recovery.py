@@ -7,6 +7,7 @@ import subprocess
 import time
 import uuid
 
+from domain_runtime import until
 from runtime_pool import post
 
 
@@ -27,9 +28,9 @@ def recover(pool, name, controls):
         return subprocess.check_output(cmd, input=statement, text=True).strip()
 
     def submit(title="recover"):
-        return pool.rpc(
-            "submit", input={"title": title}, request_key=uuid.uuid4().hex
-        )["request_id"]
+        return pool.rpc("submit", input={"title": title}, request_key=uuid.uuid4().hex)[
+            "request_id"
+        ]
 
     def denied(url):
         try:
@@ -71,16 +72,27 @@ def recover(pool, name, controls):
             if state != "queued":
                 break
         if state == "running":
+            start = time.monotonic()
             os.kill(a.pid, signal.SIGSTOP)
             if frozen(rid):
                 break
             os.kill(a.pid, signal.SIGCONT)
     else:
         raise AssertionError("could not isolate running worker")
-    start = time.monotonic()
     try:
         pool.start("control")
         pool.start("runtime")
+        until(
+            lambda: (
+                sum(
+                    event["type"] == "request.started"
+                    for event in pool.rpc("events", "admin", request_id=rid)
+                )
+                >= 2
+            ),
+            45,
+        )
+        takeover = time.monotonic() - start
         pool.wait(rid, "completed")
     finally:
         os.kill(a.pid, signal.SIGCONT)
@@ -156,6 +168,8 @@ def recover(pool, name, controls):
     report = {
         "request_id": rid,
         "elapsed_seconds": elapsed,
+        "lease_ms": pool.cfg["lease_ms"],
+        "takeover_seconds": takeover,
         "events": [e["type"] for e in history],
         "fenced": True,
         "object_recovery": True,
@@ -164,3 +178,5 @@ def recover(pool, name, controls):
     }
     print(report)
     (pool.out / "recovery.json").write_text(json.dumps(report, indent=2))
+    if pool.cfg["lease_ms"] == 30000:
+        assert takeover <= 35, report

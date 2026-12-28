@@ -40,12 +40,28 @@ def sample(out, seed):
     return image, fields, expected
 
 
+def pending_cells(review, expected):
+    data = review["data"]
+    (row,) = data["rows"]
+    assert row["values"] == expected, row
+    cells = data["cells"]
+    assert sorted(c["field"] for c in cells) == sorted(expected)
+    pending = {
+        c["field"] for c in cells if c["confidence"] is None or c["confidence"] <= 0.9
+    }
+    keys = [c["key"] for c in data["keys"]]
+    assert pending and sorted(row["pending"]) == sorted(pending)
+    assert sorted(keys) == sorted(f"0:{field}" for field in pending)
+    assert data["prefill"]["values"] == {f"0:{k}": expected[k] for k in pending}
+    return keys
+
+
 def check(out, client, snapshot, seq, status, fields, expected):
     result = snapshot["result"]
     assert (result["sequence"], result["status"]) == (seq, status)
     assert result["rows"] == [{"file": 0, "row": 0, "values": expected}], result["rows"]
-    assert sorted(cell["field"] for cell in result["confidence"]) == sorted(expected)
-    file_id = result["report_file"]
+    assert sorted(cell["field"] for cell in result["cells"]) == sorted(expected)
+    file_id = result["report"]
     item = next(item for item in snapshot["files"] if item["file_id"] == file_id)
     assert item["name"] == f"inspection-{DATE}-{seq:02}.xlsx"
     with client.stream(
@@ -118,11 +134,7 @@ def run(args):
             ]
             assert review["role"] == "requester" and "confirm" in review["actions"]
             # Review actual values before confirming; never seed expected data in the reply.
-            assert review["data"]["rows"][0]["values"] == expected, review["data"][
-                "rows"
-            ]
-            records["pending"] = len(review["data"]["confidence"])
-            assert records["pending"] > 0
+            records["pending"] = len(pending_cells(review, expected))
             reply = {
                 "command_id": uid(),
                 "request_id": rid,
@@ -138,7 +150,13 @@ def run(args):
                 out, client, first, 1, "formal", fields, expected
             )
             rejected = wait(client, submit("none", "2026-02-30"), ["failed"])
-            assert "点检日期不是有效日期" in str(rejected["error"]), rejected["error"]
+            assert rejected["error"]["code"] == "domain_handler_rejected"
+            assert rejected["error"]["step"] == 0
+            # The public failure is redacted. Check the specific reason on the Host.
+            assert any(
+                rejected["request_id"] in line and "点检日期不是有效日期" in line
+                for line in (out / "host.log").read_text().splitlines()
+            )
             records["rejected"] = rejected["request_id"]
             stop(process)
             (out / "host.log").replace(out / "before-restart.log")

@@ -84,7 +84,7 @@ macOS 使用已签名的 `devdesk-host` 才能直接访问 Keychain，签名与�
 
 ## 领域工作台独立发行
 
-Host、Web Core、领域 SDK 和各领域包独立发行。从仓库根目录运行 `./scripts/release/package.sh all`，会构建 Host、Web Core、SDK、软件开发和领域接入包，每份归档附 SHA-256 校验文件。Host 归档不含上面的启动脚本。CI 只验证本仓源码。打桩日报由独立仓库维护，需要时配置[源码路径](../../scripts/release/domains.json)或 `DEVDESK_REPORT_SOURCE`，再显式运行 `./scripts/release/package.sh pile-driving-report`。
+Host、Web Core、领域 SDK 和各领域包独立发行。从仓库根目录运行 `./scripts/release/package.sh all`，会构建 Host、Web Core、SDK、软件开发和领域接入包，每份归档附 SHA-256 校验文件。Host 归档不含上面的启动脚本。CI 只验证本仓源码。打桩日报由独立仓库维护，需要时将 `DEVDESK_REPORT_SOURCE` 指向[构建清单](../../scripts/release/domains.json)指定仓库的已授权本地检出，再显式运行 `./scripts/release/package.sh pile-driving-report`。
 
 | 发行制品 | 版本 / 文件名 | 合同与用途 |
 |---|---|---|

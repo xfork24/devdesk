@@ -51,6 +51,39 @@ impl Usage {
     }
 }
 
+// scope_totals already covers every page. Never sum it per page, or present
+// a partial participant list as complete when a later read fails.
+fn read_usage(
+    mut query: Value,
+    mut load: impl FnMut(&Value) -> Result<Value>,
+    mut visit: impl FnMut(&Value),
+) -> std::result::Result<Value, (&'static str, usize)> {
+    let mut cursors = BTreeSet::new();
+    let mut totals = None;
+    loop {
+        let page = cursors.len() + 1;
+        let data = load(&query).map_err(|_| ("usage_read_failed", page))?;
+        let current = &data["scope_totals"];
+        if !current["turn_count"].is_u64() || !data["turns"].is_array() {
+            return Err(("usage_incomplete", page));
+        }
+        if totals.as_ref().is_some_and(|previous| previous != current) {
+            return Err(("usage_changed", page));
+        }
+        for row in data["turns"].as_array().unwrap() {
+            visit(row);
+        }
+        if data["next_cursor"].is_null() {
+            return Ok(current.clone());
+        }
+        if !cursors.insert(data["next_cursor"].to_string()) {
+            return Err(("usage_cursor_repeated", page));
+        }
+        totals = Some(current.clone());
+        query["cursor"] = data["next_cursor"].clone();
+    }
+}
+
 fn walk(
     tx: &Tx<'_>,
     w: &Workspace,
@@ -59,6 +92,7 @@ fn walk(
 ) -> Result<(Value, Usage)> {
     let project = text(r, "project_id")?;
     let mut own = Usage::default();
+    let mut gaps = vec![];
     let mut participants = BTreeMap::new();
     let mut improvements = BTreeSet::new();
     for root in r["workflows"]
@@ -68,14 +102,15 @@ fn walk(
         .chain(r.get("target_root"))
         .filter(|v| v.is_string())
     {
-        let mut query =
+        let query =
             json!({"project_id":project,"view":"usage","limit":100,"root_instance_id":root});
-        let details = loop {
-            let data = w
-                .project_engine(Some(project))
-                .and_then(|engine| engine.query("query.sessions", &query, 100))
-                .unwrap_or_default();
-            for row in data["turns"].as_array().into_iter().flatten() {
+        let read = read_usage(
+            query,
+            |q| {
+                w.project_engine(Some(project))
+                    .and_then(|engine| engine.query("query.sessions", q, 100))
+            },
+            |row| {
                 let key = hash(&(
                     project,
                     root,
@@ -92,26 +127,39 @@ fn walk(
                 {
                     improvements.insert(id.to_owned());
                 }
-            }
-            if data["next_cursor"].is_null() {
-                break data;
-            }
-            query["cursor"] = data["next_cursor"].clone();
-        };
-        let totals = &details["scope_totals"];
-        own.observe(
-            seen,
-            hash(&("workflow", project, root)),
-            if totals["turn_count"] == 0 {
-                &Value::Null
-            } else {
-                totals
             },
-        )?;
+        );
+        let totals = match read {
+            Err((code, page)) => {
+                gaps.push(
+                    json!({"root":root,"reason":code,"page":page,"responsible":"host_operator"}),
+                );
+                Value::Null
+            }
+            Ok(v) if v["turn_count"] == 0 => {
+                gaps.push(
+                    json!({"root":root,"reason":"no_turns","responsible":"project_operator"}),
+                );
+                Value::Null
+            }
+            Ok(v) => {
+                for (field, reason) in [
+                    ("unknown_usage_turns", "usage_missing"),
+                    ("unknown_cost_turns", "cost_missing"),
+                ] {
+                    if v[field].as_u64() != Some(0) {
+                        gaps.push(json!({"root":root,"reason":reason,"turns":v[field],"responsible":"model_operator"}));
+                    }
+                }
+                v
+            }
+        };
+        own.observe(seen, hash(&("workflow", project, root)), &totals)?;
     }
     for e in r["effects"].as_array().into_iter().flatten() {
         let usage = &e["usage"];
         let tokens = usage["total_tokens"].as_u64();
+        gaps.push(json!({"command_id":e["command_id"],"reason":if tokens.is_none() {"material_usage_and_cost_missing"} else {"material_cost_missing"},"responsible":"material_operator"}));
         own.observe(
             seen,
             hash(&("material", project, &e["command_id"])),
@@ -119,6 +167,7 @@ fn walk(
         )?;
     }
     if r["ticket"].is_object() && r["target_root"].is_null() {
+        gaps.push(json!({"reason":"delegation_unbound","responsible":"project_operator"}));
         own.unknown_usage += 1;
         own.unknown_cost += 1
     }
@@ -135,7 +184,7 @@ fn walk(
     Ok((
         json!({"request_id":r["id"],"service":r["service"],"version":r["version"],"digest":r["digest"],"organization":r["organization"],
         "project_id":project,"status":r["status"],"ticket":r["ticket"],"workflows":r["workflows"],"target_root":r["target_root"],
-        "decisions":r["decisions"],"participants":participants,"improvement_requests":improvements,"feedback":r["feedback"],"direct":own,"subtree":total,"payer":"unassigned","children":children}),
+        "decisions":r["decisions"],"participants":participants,"improvement_requests":improvements,"feedback":r["feedback"],"direct":own,"subtree":total,"usage_gaps":gaps,"accounting":"diagnostic","payer":"unassigned","children":children}),
         total,
     ))
 }
@@ -171,4 +220,41 @@ fn rerouting_retry_cancellation_and_unknowns() {
         (total.known_tokens, total.unknown_usage, total.unknown_cost),
         (156, 1, 5)
     );
+}
+
+#[test]
+fn partial_usage_never_becomes_verified_zero() {
+    let first =
+        json!({"scope_totals":{"turn_count":2,"known_tokens":42},"turns":[1],"next_cursor":"two"});
+    let mut rows = vec![];
+    let result = read_usage(
+        json!({}),
+        |q| {
+            if q["cursor"].is_null() {
+                Ok(first.clone())
+            } else {
+                Err(invalid())
+            }
+        },
+        |row| rows.push(row.clone()),
+    );
+    assert_eq!(rows, vec![json!(1)]);
+    assert_eq!(result, Err(("usage_read_failed", 2)));
+    assert_eq!(
+        read_usage(json!({}), |_| Ok(first.clone()), |_| {}),
+        Err(("usage_cursor_repeated", 2))
+    );
+    let total = read_usage(
+        json!({}),
+        |q| {
+            let mut page = first.clone();
+            if q["cursor"] == "two" {
+                page["next_cursor"] = Value::Null;
+            }
+            Ok(page)
+        },
+        |_| {},
+    )
+    .unwrap();
+    assert_eq!(total["known_tokens"], 42);
 }

@@ -7,7 +7,7 @@ from io import BytesIO
 from pathlib import Path
 from urllib import request
 
-from runtime_inspection import DATE, SERVICE, check, sample, uid, wait
+from runtime_inspection import DATE, SERVICE, check, pending_cells, sample, uid, wait
 
 
 class Cluster:
@@ -58,8 +58,7 @@ def begin(url, token, scope, out: Path):
     assert client.rpc("submit", **args)["request_id"] == rid
     review = wait(client, rid, ["waiting_interaction"], timeout=180)["interaction"]
     assert review["role"] == "requester" and "confirm" in review["actions"]
-    assert review["data"]["rows"][0]["values"] == expected, review["data"]["rows"]
-    assert review["data"]["confidence"]
+    pending_cells(review, expected)
     return {
         "request_id": rid,
         "interaction": review,
@@ -69,15 +68,15 @@ def begin(url, token, scope, out: Path):
     }
 
 
-def resume(url, token, scope, out: Path, state):
+def resume(url, token, scope, out: Path, state, browser=None):
     client = Cluster(url, token, scope)
     rid = state["request_id"]
     review = client.rpc("get", request_id=rid)["interaction"]
     assert review == state["interaction"]
     # Exercise an explicit requester correction on one flagged cell. No
     # expected values for any of the other cells are supplied to the worker.
-    flagged = review["data"]["confidence"]
-    key = flagged[0]["field"]
+    flagged = pending_cells(review, state["expected"])
+    key = flagged[0].split(":", 1)[1]
     expected = dict(state["expected"])
     expected[key] = expected[key] + "-R"
     reply = {
@@ -88,11 +87,32 @@ def resume(url, token, scope, out: Path, state):
         "action": "confirm",
         "answer": {"values": {f"0:{key}": expected[key]}},
     }
-    client.rpc("respond", **reply)
+    if browser:
+        from runtime_desk import run_page
+
+        posted = run_page(
+            browser,
+            "inspection",
+            [rid],
+            {"requester": token},
+            correction={
+                "key": flagged[0],
+                "before": state["expected"][key],
+                "after": expected[key],
+                "count": len(flagged),
+            },
+        )
+        reply = posted["params"]
+        assert reply["interaction_id"] == review["interaction_id"]
+        assert reply["answer"]["values"][flagged[0]] == expected[key]
+    else:
+        client.rpc("respond", **reply)
     client.rpc("respond", **reply)
     snapshot = wait(client, rid, ["completed"])
     summary = check(out, client, snapshot, 1, "formal", state["fields"], expected)
-    summary.update(corrected=key, pending=len(flagged), image=state["image"])
+    summary.update(
+        browser=bool(browser), corrected=key, pending=len(flagged), image=state["image"]
+    )
     (out / "inspection-cluster.json").write_text(json.dumps(summary, indent=2) + "\n")
     return summary
 

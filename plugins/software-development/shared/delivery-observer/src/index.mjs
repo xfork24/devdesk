@@ -33,7 +33,19 @@ export function observeDelivery(service) {
           allow_supervisor: question.allow_supervisor === true,
           role: "requester",
           actions: ["answer"],
-          data: { question_id: question.id, question: question.text },
+          data: {
+            question_id: question.id,
+            question: question.text,
+            ...(question.allow_supervisor === true && question.reference
+              ? { signed_fact: {
+                  reference: question.reference,
+                  definition: question.definition,
+                  delegation_id,
+                  request_key: delegation.request_key,
+                  request_revision: delegation.request_revision,
+                } }
+              : {}),
+          },
           schema: {
             type: "object",
             additionalProperties: false,
@@ -58,7 +70,7 @@ export function observeDelivery(service) {
       return {
         state,
         progress: { stage: "等待主管核对并签收", status, report_digest },
-        effect: { kind: "wait", seconds: 5 },
+        effect: { kind: "wait", until: "delegation", seconds: 300 },
       };
     if (status !== "accepted")
       return {
@@ -76,7 +88,7 @@ export function observeDelivery(service) {
                     ? "研发执行中"
                     : "等待研发受理",
         },
-        effect: { kind: "wait", seconds: 5 },
+        effect: { kind: "wait", until: "delegation", seconds: 300 },
       };
     const pkg = report?.package;
     if (

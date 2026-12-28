@@ -127,13 +127,17 @@ fn live(t: &mut Tx, r: &Value) -> Outcome<()> {
     )
 }
 
+pub(super) fn writes_sheet(op: &str) -> bool {
+    matches!(op, "sheet_write" | "workbook")
+}
+
 /// Declared material operations must be portable and satisfiable by the
 /// deployment. Runtime reservations recheck the live policy and budget.
 pub(super) fn preflight(cfg: &Value, b: &ServiceBundle) -> Outcome<()> {
     let contract = b.contract();
     for op in contract["materials"].as_array().into_iter().flatten() {
         match op.as_str() {
-            Some("sheet_write") => {}
+            Some(op) if writes_sheet(op) => {}
             Some("recognize") => {
                 let default = json!({"enabled":true,"concurrency":1,"budget_micros":0});
                 let policy = cfg.get("ocr").unwrap_or(&default);
@@ -424,7 +428,7 @@ pub(super) fn perform(
             && effect.get("ocr").is_none(),
         "denied",
     )?;
-    if op == "sheet_write" {
+    if writes_sheet(op) {
         return output(c, r, effect, pending);
     }
     checked(op == "recognize", "unsupported_operation")?;

@@ -64,11 +64,12 @@ pub(super) fn bound(
             && manifest.data["execution_id"] == decision.id,
         "签署缺少原执行的冻结输入",
     )?;
+    let preparations = devdesk_core::tool_selection("package.prepare.holdout")?;
     let mut matched = None;
     for step in &h.instance.steps {
         if step.status != StepExecutionStatus::Completed
             || !h.instance.plan.document.steps.iter().any(|s| s.key == step.step && matches!(
-                &s.executor, devdesk_domain::StepExecutor::Tool{tool_ref,..} if matches!(tool_ref.as_str(),"builtin-tool-package-prepare:1"|"builtin-tool-package-prepare:2")
+                &s.executor, devdesk_domain::StepExecutor::Tool{tool_ref,..} if preparations.contains(tool_ref)
             ))
         {
             continue;

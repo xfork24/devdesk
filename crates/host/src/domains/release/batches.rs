@@ -327,7 +327,11 @@ fn managed_report_batch_evidence() {
                 instance_id: id(),
                 execution_id: id(),
                 project_id: project.into(),
-                definition_ref: Some("builtin-tool-material-process:4".into()),
+                definition_ref: Some(format!(
+                    "{}:{}",
+                    tool["identity"].as_str().unwrap(),
+                    tool["revision"]
+                )),
                 definition: serde_json::from_value(tool["data"].clone()).unwrap(),
                 arguments: json!({"operation":"inspect","materials":materials}),
                 caller: None,

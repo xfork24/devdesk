@@ -3,7 +3,6 @@
   "domain-onboarding": {"builder":"plugins/domain-onboarding/build.py"},
   "pile-driving-report": {
     "repository":"xfork24/chec-integration-test",
-    "path":"/Users/hengliu/workspace/chec-integration-test",
     "builder":"build.sh"
   }
 }

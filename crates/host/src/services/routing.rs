@@ -58,6 +58,7 @@ pub(super) fn route(
     // let a child replace a workflow binding in the parent.
     if let Some(data) = prompt["data"].as_object_mut() {
         data.remove("question_id");
+        data.remove("signed_fact");
     }
     for k in ["publish_key", "binding", "workflow_id"] {
         prompt.as_object_mut().unwrap().remove(k);

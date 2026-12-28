@@ -543,6 +543,11 @@ pub trait DomainReader: Send + Sync {
         Ok(None)
     }
 
+    /// Deployment policy, checked again when consuming existing grants.
+    fn allows_silent_approval(&self) -> bool {
+        true
+    }
+
     /// The approval grant of the run that delegated work from another project, read there
     /// each time so that a revocation reaches all delegated work at once.
     fn approval_grant_origin(

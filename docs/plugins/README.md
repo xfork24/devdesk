@@ -26,7 +26,7 @@
 
 ## 构建与打包
 
-本仓两个包各有 `build.py`，可用 `DEVDESK_SDK` 指定已解压的 SDK。日报包从[构建清单](../../scripts/release/domains.json)配置的 `path`（或 `DEVDESK_REPORT_SOURCE`）的 Git HEAD 导出受版本控制文件，在临时目录内运行 `build.sh`，并记录实际提交与内容摘要。构建其他目标不需要日报源码。
+本仓两个包各有 `build.py`，可用 `DEVDESK_SDK` 指定已解压的 SDK。打桩日报不随仓内包交付。显式构建时，用 `DEVDESK_REPORT_SOURCE` 指向[构建清单](../../scripts/release/domains.json)对应的已授权本地仓库，从其 Git HEAD 导出受版本控制文件，在临时目录内运行 `build.sh`，并记录实际提交与内容摘要。构建其他目标不需要日报源码。
 
 ### 发布打包
 

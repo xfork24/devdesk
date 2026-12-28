@@ -23,6 +23,9 @@ export const MODULE_RULES = [
 
 const posix = (file) => file.split(path.sep).join("/");
 export const moduleDigest = (text) => createHash("sha256").update(text).digest("hex").slice(0, 16);
+// The closing parenthesis of a control head introduces a statement. A
+// parenthesized expression or a call (including obj.if()) does not.
+const CONTROL_HEADS = new Set(["if", "while", "for", "with"]);
 const KEYWORDS_BEFORE_REGEX = new Set([
   "return", "typeof", "instanceof", "in", "of", "new", "delete", "void", "throw",
   "case", "do", "else", "yield", "await",
@@ -46,6 +49,7 @@ export function tokenize(text, file) {
   let depth = 0;
   // 模板字符串里的 ${ 表达式：记录进入时的括号深度，回到这个深度的 } 时继续模板。
   const templates = [];
+  const controlHeads = new Set();
   let i = 0;
   let newline = true;
   const n = text.length;
@@ -56,9 +60,10 @@ export function tokenize(text, file) {
   };
   const regexAllowed = () => {
     const token = last();
-    return !token ||
+    return !token || token.endsControlHead ||
+      (token.type === "template" && token.value.endsWith("${")) ||
       (token.type === "punct" && !")]}".includes(token.value)) ||
-      (token.type === "ident" && KEYWORDS_BEFORE_REGEX.has(token.value));
+      (token.type === "ident" && !token.member && KEYWORDS_BEFORE_REGEX.has(token.value));
   };
   const skipTemplate = (start) => {
     // i 指向模板内容的开头（反引号之后或 } 之后）
@@ -122,6 +127,7 @@ export function tokenize(text, file) {
         else if (d === "/") break;
         j += 1;
       }
+      if (j >= n) fail(i, "正则表达式没有结束");
       j += 1;
       while (j < n && identPart(text[j])) j += 1;
       i = j;
@@ -151,11 +157,19 @@ export function tokenize(text, file) {
       skipTemplate(start);
       continue;
     }
+    if (c === "(") {
+      const keyword = last();
+      if (keyword?.type === "ident" && !keyword.member && (
+        CONTROL_HEADS.has(keyword.value) ||
+        (keyword.value === "await" && tokens.at(-2)?.value === "for" && !tokens.at(-2).member)
+      )) controlHeads.add(depth);
+    }
     if (")]}".includes(c)) depth -= 1;
     if (depth < 0) fail(i, "括号不配对");
     const punct = c === "?" && text[i + 1] === "." ? "?." : c;
     i += punct.length;
-    push("punct", start, i);
+    const endsControlHead = c === ")" && controlHeads.delete(depth);
+    push("punct", start, i, endsControlHead ? { endsControlHead } : {});
     if ("([{".includes(c)) depth += 1;
   }
   if (depth !== 0 || templates.length) fail(n, "括号不配对");

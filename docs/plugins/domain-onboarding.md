@@ -67,7 +67,7 @@
 | `files` | 封存输入，原件、样例和依据一并进入接入事项 |
 | `input.frontend` | 可选 `external`、`internal`、`workbench`、`headless`，分别表示外部前端、内部验证、生产工作台和纯后台 |
 | `input.delivery_modes` | 计划支持的 `none` 或 `interactive` 模式。接入申请自身仍用 `interaction_mode=interactive` |
-| `input.approval_mode` | 可选 `interactive`（默认）或 `silent`。静默时由主管按验收意见受托决定，提交人即授权人 |
+| `input.approval_mode` | 可选 `interactive`（默认）或 `silent`。仅在[隔离演练](../design/security.md)中可选静默，由主管按验收意见受托决定，提交人即授权人 |
 | `input.target_digest`、`input.business` | 扩展已启用包时一起提交，分别指定原包摘要和待增加的业务标识 |
 | `input.repository_request` | 可选，开发仓库的新建或复用选择 |
 
@@ -158,7 +158,7 @@ DEVDESK_RELEASE_OUT="$PWD/target/domain-onboarding" ./scripts/release/package.sh
 | 委托失败 | 受托工作在原根等待恢复，明确取消后停止。过早终结的票据可在同一根恢复后选择“续接原委托” |
 | 委托追问 | 事实补充按原问题编号送回原执行。业务变更留在原事项，停止旧委托，重新访谈和签署，保留接收方、入口与请求键并递增修订号。迟到的旧结果只能查阅 |
 | 撤回签署 | 在原签署卡撤回并填理由。`workflow.release.withdraw` 保留历史原件和操作人，拒绝沿用原签署继续委托或发布。已激活的试点需另行核对和回退 |
-| 构建与发布 | `package.prepare`、`package.release` 由正式工作流调用。审批决定由有权的人作出，或由主管在静默授权内受托作出，并与当前输入和完整输出绑定 |
+| 构建与发布 | `package.prepare`、`package.release` 由正式工作流调用。审批决定由有权的人作出，隔离演练允许主管在静默授权内受托作出，并与当前输入和完整输出绑定 |
 | 发布恢复 | `query.workflow_release` 返回候选、签署材料、发布任务和历史。先核对原效果，再用 `workflow.release.reconcile` 指定原任务版本、归档摘要、理由和操作：resume 重新检查原决定，rollback 需要确认原活动版本。首次上线的回退会停用该领域，保留项目和文件 |
 
 ## 上线后的问题处理

@@ -22,6 +22,13 @@ handlers["intake-register.settle"] = alone;
 handlers["intake-register.register"] = (args) => {
   const { child, ...input } = args.input;
   if (!child) return alone(args);
+  // Private child failures are delivered to the parent. Re-emitting "call"
+  // here would observe the same failed child forever.
+  if (args.state?.asked) {
+    if (args.receipt?.status !== "failed" || !args.receipt.error_code)
+      throw new Error("expected a refused private operation");
+    throw Object.assign(new Error("private operation refused"), {code: args.receipt.error_code});
+  }
   return { state: { asked: true }, effect: { kind: "call", call_key: "pay", call_revision: 1,
     service: "intake-register.settle", version: 1, input,
     interaction_mode: "none", budget: 1 } };
@@ -357,7 +364,11 @@ def refusal(order):
     view = order.snapshot()
     if view["status"] == "cancelled":
         return "cancelled"
-    return (view["error"] or view["last_step_error"] or {}).get("code")
+    error = view["error"] or view["last_step_error"] or {}
+    if error.get("code") == "domain_handler_rejected":
+        assert view["status"] == "failed" and error.get("handler_code"), view
+        return error["handler_code"]
+    return error.get("code")
 
 
 CASES = {

@@ -155,7 +155,7 @@
           "silent"
         ],
         "default": "interactive",
-        "description": "审批方式。interactive 由人接纳每个必要审批；silent 授权主管按验收意见决定，提交人即授权人，可随时撤销"
+        "description": "正式申请选 interactive，H1 需求、H2 验收、H3 上线和首单签收由独立授权人决定，研发授权与合入须有明确委托。silent 仅限隔离演练，由主管代理全部关卡及委托，可随时撤销，不能作为正式签署"
       }
     },
     "required": [

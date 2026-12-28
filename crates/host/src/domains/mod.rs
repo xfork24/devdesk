@@ -216,6 +216,10 @@ impl DomainReader for ProjectReader {
         crate::services::approval::caller(&workspace, &root.instance.owner_id)
     }
 
+    fn allows_silent_approval(&self) -> bool {
+        crate::services::approval::rehearsal()
+    }
+
     fn approval_grant_origin(
         &self,
         _engine: &devdesk_core::Engine,

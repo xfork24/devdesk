@@ -12,6 +12,9 @@
     }
   },
   "tool_selections": {
+    "material.process.assistant": [
+      "builtin-tool-material-process:5"
+    ],
     "material.process.local_render": [
       "builtin-tool-material-process:1"
     ],

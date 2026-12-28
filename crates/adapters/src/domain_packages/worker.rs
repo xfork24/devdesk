@@ -660,10 +660,17 @@ impl DomainWorkerPool {
                 .map_err(storage)?;
 
         // If a warm pooled worker died while idle (e.g., Docker daemon restart), retry once on a fresh worker.
+        let retry = |reused: bool, attempt, error: &Error| {
+            reused
+                && attempt == 0
+                && error.code != TIMED_OUT
+                && error.code != STOPPED
+                && error.code != crate::docker::DAEMON_UNAVAILABLE
+        };
         for attempt in 0..2 {
             let (mut worker, was_reused) = self.checkout(key, entry_bytes)?;
-            if !was_reused && method == "invoke" {
-                // A long-running Agent can outlive the pool's idle TTL. Reserve
+            if method == "invoke" {
+                // Every invocation gets a fresh JS module graph. Reserve
                 // the same cold-start budget as activation without sending any
                 // handler input until the isolated worker actually responds.
                 let hello = Uuid::new_v4().to_string();
@@ -686,6 +693,9 @@ impl DomainWorkerPool {
                     });
                 if let Err(error) = ready {
                     self.checkin(key, worker, false);
+                    if retry(was_reused, attempt, &error) {
+                        continue;
+                    }
                     return Err(handshake_error(error).technical_not_applied());
                 }
             }
@@ -695,7 +705,7 @@ impl DomainWorkerPool {
                     worker.calls_served += 1;
                     self.calls_served.fetch_add(1, Ordering::Relaxed);
                     let decoded = answer(response, &id, params["handler"].as_str());
-                    // Business handler refusals leave the JS runtime healthy; worker failures taint it.
+                    // The transport can be reused after a business refusal.
                     let healthy = match &decoded {
                         Ok(_) => true,
                         Err(e) => e.code == "domain_handler_rejected",
@@ -706,12 +716,7 @@ impl DomainWorkerPool {
                 Err(error) => {
                     // Always discard a worker that failed transport or timed out.
                     self.checkin(key, worker, false);
-                    if was_reused
-                        && attempt == 0
-                        && error.code != TIMED_OUT
-                        && error.code != STOPPED
-                        && error.code != crate::docker::DAEMON_UNAVAILABLE
-                    {
+                    if retry(was_reused, attempt, &error) {
                         continue;
                     }
                     return Err(error);
@@ -1051,7 +1056,7 @@ export const handlers = { "pkg.report.process": () => ({ calls: ++calls }) };
         let second = call("services/report/handler.mjs", report, "pkg.report.process").unwrap();
         assert_eq!(
             (first["calls"].clone(), second["calls"].clone()),
-            (json!(1), json!(2))
+            (json!(1), json!(1))
         );
         let runtime = Runtime {
             entry: "runtime/worker.mjs".into(),
@@ -1109,7 +1114,7 @@ export const handlers = {
             entry: "w.mjs".into(),
         });
 
-        // Same worker is reused across multiple calls (calls counter increments in warm worker).
+        // Same container, fresh JS state for every invocation.
         let r1 = pool
             .request_raw(
                 &key_a,
@@ -1129,7 +1134,7 @@ export const handlers = {
             )
             .unwrap();
         assert_eq!(r1["calls"], 1);
-        assert_eq!(r2["calls"], 2);
+        assert_eq!(r2["calls"], 1);
         assert_eq!(pool.stats()["spawns"], 1);
         assert_eq!(pool.stats()["reuses"], 1);
 
@@ -1153,7 +1158,7 @@ export const handlers = {
                 Duration::from_secs(5),
             )
             .unwrap();
-        assert_eq!(r3["calls"], 3);
+        assert_eq!(r3["calls"], 1);
         assert_eq!(pool.stats()["spawns"], 1);
 
         // Timeout kills and discards the hung worker; next call spawns a fresh clean worker (calls resets to 1).
@@ -1253,7 +1258,7 @@ export const handlers = {
             )
         };
         assert_eq!(invoke("trial.next").unwrap(), 1);
-        assert_eq!(invoke("trial.next").unwrap(), 2);
+        assert_eq!(invoke("trial.next").unwrap(), 1);
         assert_eq!(pool.stats()["spawns"], 1);
         assert_eq!(pool.stats()["calls_served"], 2);
         assert_eq!(pool.stats()["idle_workers"], 0);

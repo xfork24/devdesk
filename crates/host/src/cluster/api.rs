@@ -443,6 +443,36 @@ fn metadata(f: &Value) -> Value {
     result["kind"] = f["kind"].clone();
     result
 }
+// An approver sees only the explicit question and routing information. Apply the
+// same projection to command receipts (including older cached responses).
+pub(super) fn visible(mut snapshot: Value, role: &str) -> Value {
+    if role == "approver" {
+        if let Some(fields) = snapshot.as_object_mut() {
+            fields.retain(|k, _| {
+                matches!(
+                    k.as_str(),
+                    "request_id"
+                        | "cursor"
+                        | "status"
+                        | "revision"
+                        | "project_id"
+                        | "interaction_mode"
+                        | "interaction"
+                        | "service"
+                        | "version"
+                        | "digest"
+                        | "release_id"
+                        | "release_revision"
+                        | "created_at"
+                )
+            });
+            snapshot["input"] = Value::Null;
+            snapshot["files"] = json!([]);
+        }
+    }
+    snapshot
+}
+
 pub(super) fn view(r: &Value) -> Value {
     let mut result = json!({"request_id":r["id"],"cursor":r["revision"],"files":r["files"].as_array().into_iter().flatten().map(metadata).collect::<Vec<_>>()});
     for k in [
@@ -596,8 +626,9 @@ impl Cluster {
                 return Ok(entry);
             }
             let owned = r["owner"] == owner && role == "requester";
-            let reviewer =
-                matches!(role, "reviewer" | "approver") && r["interaction"]["role"] == role;
+            let reviewer = matches!(role, "reviewer" | "approver")
+                && r["interaction"]["role"] == role
+                && (role != "approver" || r["owner"] != owner);
             checked(
                 !r.is_null()
                     && (owned
@@ -640,7 +671,7 @@ impl Cluster {
                     {
                         snapshot["tx_discrepancy"] = json!(true);
                     }
-                    return Ok(snapshot);
+                    return Ok(visible(snapshot, role));
                 }
                 "service.events" => {
                     let mut page = t.history(id, p["cursor"].as_i64().unwrap_or(0), false)?;
@@ -681,7 +712,7 @@ impl Cluster {
             let old = t.get("command", &key)?;
             if !old.is_null() {
                 checked(old["signature"] == sig, "idempotency_conflict")?;
-                return Ok(old["result"].clone());
+                return Ok(visible(old["result"].clone(), role));
             }
             if method == "service.resolve"
                 && let Some(result) = resolve::attempt(self, t, &r, owner, p)?
@@ -704,6 +735,7 @@ impl Cluster {
                 checked(
                     r["status"] == "waiting_interaction"
                         && q["role"] == role
+                        && (role != "approver" || r["owner"] != owner)
                         && q["expires_at"].as_u64().is_none_or(|until| until > t.now)
                         && q["interaction_id"] == p["interaction_id"]
                         && q["revision"] == p["revision"]
@@ -736,7 +768,7 @@ impl Cluster {
                     if remaining > 0 && p["action"] == "approve" {
                         r["interaction"]["remaining"] = json!(remaining);
                         self.save(t, &mut r, "interaction.vote", None)?;
-                        let result = view(&r);
+                        let result = visible(view(&r), role);
                         t.put(
                             "command",
                             &key,
@@ -752,7 +784,7 @@ impl Cluster {
                 r["status"] = json!("queued");
                 self.save(t, &mut r, "interaction.resolved", Some(t.now))?;
             }
-            let result = view(&r);
+            let result = visible(view(&r), role);
             t.put(
                 "command",
                 &key,

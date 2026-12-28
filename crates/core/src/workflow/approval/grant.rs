@@ -23,6 +23,13 @@ impl Engine {
     /// The grant that covers this root, revoked or not: its own, or the one of the run
     /// that delegated the work to it.
     pub(crate) fn grant_facts(&self, root: &WorkflowHeaderFacts) -> Result<Option<GrantFacts>> {
+        if self
+            .domain_reader
+            .as_ref()
+            .is_some_and(|reader| !reader.allows_silent_approval())
+        {
+            return Ok(None);
+        }
         if let Some(grant) = &root.instance.approval_grant {
             return Ok(Some(GrantFacts {
                 grant: grant.clone(),

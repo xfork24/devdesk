@@ -134,7 +134,6 @@ pub(super) fn validate(cfg: &Value, b: &ServiceBundle, at: u64) -> Outcome<Value
                 _ => return Err("unsupported_provider".into()),
             }
         }
-        material::preflight(cfg, b)?;
         for skill in d["skills"].as_array().into_iter().flatten() {
             let key = skill.as_str().ok_or("invalid_skill")?;
             let item = release::improvement::skill(cfg, &json!({"bindings":{"skill":key}}))?
@@ -168,6 +167,8 @@ pub(super) fn validate(cfg: &Value, b: &ServiceBundle, at: u64) -> Outcome<Value
             "explicit_allowlist_required",
         )?;
     }
+    // A fixed digest without execution_v1 still has to run in this pool.
+    material::preflight(cfg, b)?;
     Ok(manifest)
 }
 pub(super) fn recheck(c: &Cluster, r: &Value, at: u64) -> Outcome<()> {

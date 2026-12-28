@@ -4,7 +4,7 @@ import fs from "node:fs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
-const { scene, url, scope, tokens, requests, out } = JSON.parse(
+const { scene, url, scope, tokens, requests, out, correction } = JSON.parse(
   fs.readFileSync(0, "utf8"),
 );
 const browser = await chromium.launch();
@@ -198,6 +198,21 @@ async function deepPages(approval) {
 }
 
 const scenes = {
+  async inspection() {
+    const page = await open(tokens.requester);
+    const field = page.getByLabel(correction.key, { exact: true });
+    assert.equal(await field.inputValue(), correction.before);
+    assert.equal(await page.locator("fieldset input").count(), correction.count);
+    await field.fill(correction.after);
+    const sent = page.waitForRequest((request) =>
+      request.method() === "POST" && request.url().endsWith("/rpc") &&
+      request.postDataJSON()?.method === "service.respond");
+    await page.getByRole("button", { name: "确认", exact: true }).click();
+    const { params } = (await sent).postDataJSON();
+    assert.equal(params.request_id, requests[0]);
+    await says(page, "答复已生效");
+    return { params };
+  },
   async pagination() {
     return {
       requests: await deepPages(false),

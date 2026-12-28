@@ -591,3 +591,50 @@ test("global revisions and domain-less source changes still drop every domain", 
   await read("alpha");
   assert.equal(calls.get("alpha"), 3);
 });
+
+test("a full foreground cache queues and coalesces readers until a slot opens", async () => {
+  const cache = new QueryCache(1);
+  let finish, loads = 0;
+  const first = cache.read("full", () => new Promise((resolve) => { finish = resolve; }));
+  const load = async () => ++loads;
+  const a = new AbortController();
+  const dropped = cache.read("b", load, a.signal);
+  const second = cache.read("b", load);
+  const duplicate = cache.read("b", load);
+  const third = cache.read("c", load);
+  await tick();
+  assert.equal(loads, 0);
+  a.abort();
+  await assert.rejects(dropped, {name:"AbortError"});
+  finish(0);
+  assert.deepEqual(await Promise.all([first,second,duplicate,third]),[0,1,1,2]);
+});
+
+test("clear cancels queued work and an active rejection admits the next key", async () => {
+  const cache = new QueryCache(1);
+  const failed = cache.read("k", async () => {throw Error("offline");});
+  const retry = cache.read("other", async () => 2);
+  await assert.rejects(failed, /offline/);
+  assert.equal(await retry,2);
+  let finish, called=false;
+  const held = cache.read("held", () => new Promise((resolve)=>{finish=resolve;}));
+  const waiting = cache.read("old", async () => {called=true;});
+  await tick();
+  cache.clear();
+  finish(0);
+  await Promise.all([held,waiting].map((p)=>assert.rejects(p,{name:"AbortError"})));
+  assert.equal(called,false);
+});
+
+test("empty responses release slots and a cancelled last waiter never starts", async () => {
+  const cache = new QueryCache(1);
+  const first = cache.read("empty", async () => undefined);
+  const cancel = new AbortController();
+  let called = false;
+  const skipped = cache.read("cancelled", async () => { called = true; }, cancel.signal);
+  const next = cache.read("new", async () => 1);
+  cancel.abort();
+  await assert.rejects(skipped, { name: "AbortError" });
+  assert.deepEqual(await Promise.all([first, next]), [undefined, 1]);
+  assert.equal(called, false);
+});

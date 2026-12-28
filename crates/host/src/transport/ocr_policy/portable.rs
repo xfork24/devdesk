@@ -12,7 +12,7 @@ pub(crate) fn portable(
     require(args.get("ocr").is_none(), "识别引擎必须来自冻结服务契约")?;
     match args["operation"].as_str() {
         Some("recognize") => recognize(args, engines, files, check),
-        Some("sheet_write") => {
+        Some("sheet_write" | "workbook") => {
             check(Duration::from_secs(90))?;
             sheet(args)
         }
@@ -97,10 +97,20 @@ fn sheet(args: &Value) -> Result<Value> {
                 && !s.chars().any(char::is_control)
         })
         .ok_or_else(|| err("invalid_params", "需要不含路径的 .xlsx 文件名"))?;
-    let mut result = run_with_context(
-        &json!({"operation":"sheet_write","materials":[],"document":args["document"],"filename":name}),
-        None,
+    require(
+        args.get("materials")
+            .is_none_or(|v| v.as_array().is_some_and(Vec::is_empty)),
+        "生成工作簿不接受输入文件",
     )?;
+    let mut request = json!({"operation":args["operation"],"materials":[],"filename":name});
+    let field = if args["operation"] == "workbook" {
+        "workbook"
+    } else {
+        "document"
+    };
+    require(args[field].is_object(), "缺少工作簿定义")?;
+    request[field] = args[field].clone();
+    let mut result = run_with_context(&request, None)?;
     let encoded = result
         .as_object_mut()
         .and_then(|r| r.remove("output_base64"))
@@ -132,6 +142,9 @@ fn portable_rejects_undeclared_materials_overrides_and_paths() {
         json!({"operation":"recognize","materials":["other"]}),
         json!({"operation":"recognize","materials":["mine"],"ocr":{"profile":"paid"}}),
         json!({"operation":"sheet_write","filename":"../x.xlsx"}),
+        json!({"operation":"workbook","filename":"../x.xlsx","workbook":{}}),
+        json!({"operation":"workbook","filename":"x.xlsx","document":{}}),
+        json!({"operation":"workbook","filename":"x.xlsx","workbook":{},"materials":["other"]}),
         json!({"operation":"document_capabilities"}),
     ] {
         assert!(portable(&args, &engines, &files, |_| Ok(())).is_err());

@@ -17,7 +17,7 @@
 | developer_authorizer、release_approver、interaction 或 complete 的 publish_key | 项目签署仅开发可用。生产不接受项目发布条件 | 保留原项目批准证据，生产须改走独立发布审批 | production_gate、offer |
 | transaction 声明与本地许可 | 开发 Host 在许可范围记录计划、执行和撤销。两端均按声明校验操作 | 未知结果先核对，不用新键盲重发。对照可观察的执行和撤销次数 | parity order、service_transactions |
 | transaction 的真实目标和入账争议 | 生产专用，transaction_targets 须满足声明，授权审批、Adapter 和对账人分工 | 未知时核对原流水，争议阻断取消。获权人可处理残余并留下金额、理由和责任人 | saga-manual disputed、U |
-| 材料与 OCR | 生产预检允许 sheet_write、recognize，仍需对应授权与供应商配置。开发扩展不自动迁移 | 费用未知记住取消，原证明核清前不发新动作。重启后沿用原请求和摘要 | parity ocr、service_ocr c5 |
+| 材料与 OCR | 第二轮生产预检允许 sheet_write、recognize，第三轮按维护者决定新增 workbook，仍需对应授权与供应商配置。开发扩展不自动迁移 | 费用未知记住取消，原证明核清前不发新动作。重启后沿用原请求和摘要 | parity ocr、service_ocr c5 |
 | 包内子服务、信号等待 | 显式服务版本和转交授权。内部服务限计算、交互、等待与内部调用，不能借父请求越权 | waiting_child、waiting_signals 按原调用键、信号来源恢复，迟到结果不能改变已生效决定 | children、delegated、S |
 | 错配的 effect 和 target、动态越权或未知依赖 | 不支持。声明可见时预检拒绝，只有处理器运行时才确定的组合在准备动作前拦截 | 根据错误修正声明或绑定，重新预检。未声明业务操作由包作者修复，不自动重试 | offer、production_gate、parity same |
 

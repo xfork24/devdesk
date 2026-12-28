@@ -225,7 +225,7 @@ class ServiceClient:
 
     def verify_downloads(self, request_id, row, stage, checks):
         for fact in row.get("trial_materials", []):
-            if fact["operation"] != "sheet_write":
+            if fact["operation"] not in ("sheet_write", "workbook"):
                 continue
             for file in row["files"]:
                 if file["kind"] == "input" or file["sha256"] != fact["sha256"]:

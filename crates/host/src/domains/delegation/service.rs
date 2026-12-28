@@ -124,7 +124,7 @@ pub(crate) fn service_binding(
         p.bind_service_call(source, &row, &published, key)?;
     }
     let mut snapshot = json!({
-        "delegation_id":id,"status":t["status"],"revision":row.revision,"request_key":req["request_key"],
+        "delegation_id":id,"status":t["status"],"revision":row.revision,"request_key":req["request_key"],"request_revision":req["revision"],
         "target_owner":t["target_owner"],"target_root":t["target_root"],"report_digest":t["report_digest"],
         "question":null,"report":null,"service":service
     });

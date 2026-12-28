@@ -69,10 +69,14 @@ pub(super) fn rows(app: &App, operator: &str) -> Result<Vec<Value>> {
     for group in items(&l1["extensions"]) {
         rows.push(json!({"reference":format!("extension:{}",group["reference"].as_str().unwrap_or_default()),"layer":"L1","title":group["id"],"route":"inspect_only","contract":group}));
     }
+    let material_tools = devdesk_core::tool_selection("material.process.assistant")?;
+    let [material_tool] = material_tools.as_slice() else {
+        return Err(err("invalid_template", "助手必须选定一个材料处理工具"));
+    };
     for service in items(&l1["materials"]["services"]) {
         for op in items(&service["operations"]).filter_map(Value::as_str) {
             let contract = material_operations::operation(op);
-            rows.push(json!({"reference":format!("material:{op}"),"layer":"L1","title":service["name"],"description":service["description"],"operation":op,"route":if contract["produces"].is_null() {"material"} else {"workflow_only"},"contract":contract,"tool":"builtin-tool-material-process:5","input":"prepare 只传 reference 和 input，省略 project_id 与 mode。无参数请传空对象。自动绑定本轮附件，不传 operation 或 command_id。识别前执行 material:ocr_options 查询可用方案，显式选择时传 ocr.profile 和 ocr.policy_revision。"}));
+            rows.push(json!({"reference":format!("material:{op}"),"layer":"L1","title":service["name"],"description":service["description"],"operation":op,"route":if contract["produces"].is_null() {"material"} else {"workflow_only"},"contract":contract,"tool":material_tool,"input":"prepare 只传 reference 和 input，省略 project_id 与 mode。无参数请传空对象。自动绑定本轮附件，不传 operation 或 command_id。识别前执行 material:ocr_options 查询可用方案，显式选择时传 ocr.profile 和 ocr.policy_revision。"}));
         }
     }
     let models = devdesk_core::registered_text_recognition();

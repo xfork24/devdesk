@@ -64,6 +64,32 @@ export function tickets(c) {
   return produce("delivery", next.effect, "原委托已发出，核对研发受理");
 }
 
+// 签署稿、委托和签署条款都须与本次补问一致。文本只作复核。
+function signedFact(s, data) {
+  const { ticket, definition } = s;
+  const fact = data?.signed_fact;
+  if (
+    !data?.question_id || !fact?.reference || !definition?.proof ||
+    !ticket.delegation_id || !ticket.definition || !ticket.request_key ||
+    !Number.isInteger(ticket.request_revision) ||
+    fact.delegation_id !== ticket.delegation_id ||
+    fact.request_key !== ticket.request_key ||
+    fact.request_revision !== ticket.request_revision ||
+    fact.definition !== ticket.definition ||
+    ticket.definition !== definition.confirmation_id ||
+    ticket.request_key !== definition.domain ||
+    !Number.isInteger(s.model_revision) ||
+    definition.model_revision !== s.model_revision
+  ) return null;
+  const matches = definition.contract.facts?.filter(
+    (row) => row.question === data.question || row.reference === fact.reference,
+  );
+  if (matches?.length !== 1) return null;
+  const [row] = matches;
+  return row.question === data.question && row.reference === fact.reference && row.answer
+    ? row : null;
+}
+
 // 阶段 delivery：跟踪受托工作，转发补问。
 export function delivery(c) {
   const { input, receipt, s, produce, stop, wait, transition, mark, same } = c;
@@ -72,16 +98,16 @@ export function delivery(c) {
   if (receipt.interaction?.relay) {
     const { interaction_id, revision, data, allow_supervisor } =
       receipt.interaction;
-    const answer =
-      allow_supervisor &&
-      s.definition.contract.facts?.find(
-        (row) => row.question === data.question,
-      );
+    const answer = allow_supervisor === true && signedFact(s, data);
     const effect = answer
       ? {
           action: "answer",
           answer: { input: answer.answer },
-          evidence: s.definition.proof + ":" + answer.reference,
+          evidence: JSON.stringify([
+            s.definition.proof, s.model_revision, s.ticket.delegation_id,
+            s.ticket.request_key, s.ticket.request_revision, data.question_id,
+            answer.reference,
+          ]),
         }
       : {};
     return produce(

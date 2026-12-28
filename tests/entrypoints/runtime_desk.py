@@ -212,12 +212,19 @@ def search(pool, first, order):
 
 def browse(pool, scene, *orders, **more):
     """Runs one scene of the page. It gets the logins over stdin, never in an argument."""
+    return run_page(
+        pool, scene, [order.actor.id for order in orders], {**pool.tokens, **more}
+    )
+
+
+def run_page(pool, scene, requests, tokens, **details):
     given = {
+        **details,
         "scene": scene,
         "url": pool.url,
         "scope": pool.scope,
-        "tokens": {**pool.tokens, **more},
-        "requests": [order.actor.id for order in orders],
+        "tokens": tokens,
+        "requests": requests,
         "out": str(pool.out),
     }
     done = subprocess.run(

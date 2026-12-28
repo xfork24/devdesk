@@ -1,7 +1,7 @@
 // Exercise the dependency gate with API responses; never call GitHub from tests.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import test from 'node:test';
 import gate from '../../.github/scripts/e2e-gate.cjs';
 
@@ -124,4 +124,16 @@ test('only a successful native, debug and release matrix authorizes the E2E rece
   assert.ok(receipt.includes('RESULT: ${{ needs.acceptance.result }}'));
   assert.ok(receipt.includes('run: test "$RESULT" = success'));
   assert.ok(receipt.includes('ref: ${{ github.event.workflow_run.head_sha }}'));
+});
+
+test('external packages require an explicit authorized checkout', () => {
+  const domains = new URL('../../scripts/release/domains.py', import.meta.url);
+  const env = { ...process.env };
+  delete env.DEVDESK_REPORT_SOURCE;
+  for (const source of [env, { ...env, DEVDESK_REPORT_SOURCE: '/missing-external-checkout' }]) {
+    const result = spawnSync('python3', [domains.pathname, 'version', '--name', 'pile-driving-report'],
+      { env: source, encoding: 'utf8' });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /DEVDESK_REPORT_SOURCE.*xfork24\/chec-integration-test/);
+  }
 });

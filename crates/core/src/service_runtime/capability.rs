@@ -319,7 +319,7 @@ pub fn production_effect(contract: &Value, e: &Value) -> Result<()> {
         Some("complete") if e.get("publish_key").is_some() => {
             return Err(err("unsupported_gate", "生产不接受项目发布签署"));
         }
-        Some("wait") if e["until"] == "workflow" => {
+        Some("wait") if matches!(e["until"].as_str(), Some("workflow" | "delegation")) => {
             return Err(err("unsupported_effect", "项目工作流等待仅适用于开发 Host"));
         }
         _ => {}

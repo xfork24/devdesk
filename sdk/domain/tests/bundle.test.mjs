@@ -88,3 +88,35 @@ test("uses.shared 的版本约束", () => {
   }));
   assert.throws(() => build(root), /要求共享库 util@\^2\.0\.0，包里是 1\.0\.0/);
 });
+
+test("控制语句后的正则与普通除法按 Node 语义链接", async () => {
+  for (const statement of [
+    'if (flag) /abc/.test(flag) && hits++;',
+    'if (flag) /a"b/.test(flag) && hits++;',
+    'if (Boolean((flag))) /* branch */ /a["]b/.test(flag) && hits++;',
+    'for (let i = 0; i < 1; i++) /a"b/.test(flag) && hits++;',
+    'while (hits === 0 && flag) /a"b/.test(flag) ? hits++ : hits--;',
+    'if (flag) /import[(]"x"[)]/.test(flag) && hits++;',
+    'if (flag) hits = `x${/a"b/.test(flag)}`.length;',
+    'const obj = { if: () => 8 }; hits = obj.if() / (2 + 2) / 2;',
+  ]) {
+    const handler = `function check(flag) { let hits = 0; ${statement} return hits; }`;
+    const entry = "services/a/src/handler.mjs";
+    const root = writePackage(base({ [entry]: `${handler}\nexport const handlers = { "p.a.process": check };\n` }));
+    const original = (await import(path.join(root, entry))).handlers["p.a.process"];
+    const code = build(root).get("services/a/handler.mjs");
+    assert.deepEqual(code, build(root).get("services/a/handler.mjs"));
+    const output = path.join(root, "bundle.mjs");
+    writeFileSync(output, code);
+    const linked = (await import(output)).handlers["p.a.process"];
+    assert.equal(String(linked), String(original));
+    for (const flag of ['a"b', "abc", ""]) assert.equal(linked(flag), original(flag));
+  }
+});
+
+test("控制语句后的动态导入仍定位到原文件", () => {
+  const root = writePackage(base({
+    "services/a/src/handler.mjs": 'function check(x) { if (x) /a"b/.test(x);\n return import("node:fs"); }\nexport const handlers = { "p.a.process": check };',
+  }));
+  assert.throws(() => build(root), /handler\.mjs:2: .*动态 import/);
+});

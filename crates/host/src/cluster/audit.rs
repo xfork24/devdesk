@@ -77,7 +77,8 @@ pub(super) fn answer(t: &mut Tx, a: &Value, r: &Value, p: &Value) -> Outcome<()>
         return Ok(());
     }
     let about = json!({"request_id":r["id"],"detail":{"interaction_id":p["interaction_id"],
-        "answer_digest":hash(&p["answer"])}});
+        "answer_digest":hash(&p["answer"]), "question_digest": hash(&r["interaction"]),
+        "revision": r["revision"], "release_digest":r["digest"]}});
     note(t, Kind::Decision, text(p, "action")?, a, about)
 }
 

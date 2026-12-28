@@ -188,11 +188,11 @@ fn own(cfg: &Value, s: &Value, private: bool, found: &mut Vec<Lack>) {
         needs("material");
         if private {
             add("nested_effect_denied", op, INSIDE);
-        } else if !matches!(op, "sheet_write" | "recognize") {
+        } else if op != "recognize" && !material::writes_sheet(op) {
             add(
                 "unsupported_material",
                 op,
-                "生产运行时只提供 recognize 和 sheet_write",
+                "生产运行时只提供 recognize、sheet_write 和 workbook",
             );
         }
     }
@@ -298,7 +298,7 @@ mod tests {
 
     #[test]
     fn everything_a_package_lacks_is_in_one_answer() {
-        let root = json!({"id":"p.open","version":1,"handler":"h","materials":["sheet_write","pdf_merge"],
+        let root = json!({"id":"p.open","version":1,"handler":"h","materials":["workbook","sheet_write","pdf_merge"],
             "operations":{"save":{"target":"domain.entity.put","effect":"state_put"},
                 "start":{"target":"domain.workflow.start","effect":"start"},
                 "again":{"target":"domain.workflow.start","effect":"start"}},

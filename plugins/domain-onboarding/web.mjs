@@ -764,7 +764,7 @@ function NewMatter({
               },
             },
             h("option", { value: "interactive" }, "由我接纳每个必要审批"),
-            h("option", { value: "silent" }, "静默 · 授权主管按验收意见决定"),
+            h("option", { value: "silent" }, "静默 · 仅限隔离演练，授权主管按验收意见决定"),
           ),
         ),
       report && input("day", "示例业务日（可选）", "date"),

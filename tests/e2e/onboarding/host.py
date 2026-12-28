@@ -51,6 +51,9 @@ def command(run):
     env = {**os.environ, "CARGO_PROFILE_DEV_OPT_LEVEL": "2", "DEVDESK_SDK": str(frozen / "sdk/domain"),
            "DEVDESK_TRIAL_WEB_ROOT": str(frozen / "web"), "DEVDESK_TRIAL_BROWSER_BIN": browser(ROOT / "web"),
            "DEVDESK_PYTHON": str(ROOT / ".venv/bin/python"), "DEVDESK_DOMAIN_SIGN_KEY": f"{KEYS}/publisher.ed25519.pem"}
+    env.pop("DEVDESK_APPROVAL_REHEARSAL", None)
+    if run.approval_mode == "silent":
+        env["DEVDESK_APPROVAL_REHEARSAL"] = "1"
     env.setdefault("DEVDESK_LOCAL_OCR_MODEL", "glm-ocr:latest")
     return [str(ROOT / "scripts/dev/dev.sh"), "--data", str(run.data), "--port", str(run.port)], env
 

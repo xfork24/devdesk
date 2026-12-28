@@ -29,15 +29,11 @@ def run(*args):
 
 def external_checkout(name):
     item = DOMAINS[name]
-    override = os.environ.get('DEVDESK_REPORT_SOURCE')
-    if override:
-        checkout = Path(override).resolve()
-    else:
-        raw = item.get('path')
-        check(raw, f'Configure path for {name} in scripts/release/domains.json')
-        path = Path(raw)
-        checkout = (path if path.is_absolute() else ROOT / path).resolve()
-    check(checkout.is_dir(), f'Missing external domain repository for {name}: {checkout}')
+    raw = os.environ.get('DEVDESK_REPORT_SOURCE')
+    hint = f"Set DEVDESK_REPORT_SOURCE to an authorized Git checkout of {item['repository']} for {name}"
+    check(raw and raw.strip(), hint)
+    checkout = Path(raw).expanduser().resolve()
+    check(checkout.is_dir(), f'Missing external domain repository for {name}: {checkout}. {hint}')
     return checkout
 
 
@@ -91,10 +87,11 @@ def payload(path, name, expected_version=None):
     return digest.hexdigest()
 
 
-def build_external(name, output):
+def build_external(name, output, expected_version=None):
     item = DOMAINS[name]
     checkout = external_checkout(name)
     ref, ver = external_head(checkout, name)
+    check(not expected_version or ver == expected_version, 'Source version changed before export')
     # Never package ignored build results, local edits or an untracked ZIP from the supplied directory.
     with tempfile.TemporaryDirectory(prefix='devdesk-release-source-') as directory:
         project = Path(directory) / 'source'
@@ -108,8 +105,12 @@ def build_external(name, output):
         env = {**os.environ, 'DEVDESK_SDK': str(sdk), 'DEVDESK_PYTHON': sys.executable}
         subprocess.run(['bash', project / item['builder']], env=env, cwd=project, check=True)
         built = project / 'dist' / archive_name(name, ver)
-        payload(built, name, ver)
+        digest = payload(built, name, ver)
         shutil.copyfile(built, output)
+        # Keep the exact revision exported above, even when HEAD moves during the build.
+        record = dict(repository=item['repository'], builder=item['builder'], version=ver,
+                      commit=ref, payload_sha256=digest)
+        output.with_suffix('.zip.source.json').write_text(json.dumps(record, indent=2) + '\n')
 
 
 def verify(directory, include_external=False):
@@ -155,6 +156,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['list', 'version', 'build', 'record', 'verify'])
     parser.add_argument('path', nargs='?', type=Path)
+    parser.add_argument('--expected-version')
     parser.add_argument('--name', choices=DOMAINS)
     parser.add_argument('--include-external', action='store_true',
                         help='include separately maintained domains when listing or verifying')
@@ -166,8 +168,9 @@ def main():
     elif args.action == 'verify':
         print(json.dumps(verify(args.path, args.include_external), indent=2))
     elif args.action == 'build':
-        build_external(args.name, args.path)
+        build_external(args.name, args.path, args.expected_version)
     else:
+        check(args.name in RELEASE_DOMAINS, 'External source receipts must be created by the build')
         record = dict(source(args.name), payload_sha256=payload(args.path, args.name))
         args.path.with_suffix('.zip.source.json').write_text(json.dumps(record, indent=2) + '\n')
 

@@ -151,3 +151,30 @@ test("研发委托缺少服务授权时写明缺哪项，并等人处理", () =>
   assert.equal(stale.effect.person, true);
   assert.match(stale.progress.waiting_for, /重新授权/);
 });
+
+test("补问必须同时引用已签条款、当前 H1 和委托修订，歧义交人", () => {
+  const fact = { question: "时区？", reference: "clause-2", answer: "UTC+8" };
+  const ticket = { definition: "h1", delegation_id: "d1", request_key: "demo", request_revision: 2 };
+  const request = {
+    ...base(), phase: "delivery", model_revision: 3,
+    history: [{ key: "call", revision: 1 }],
+    ticket: { ...ticket, call_key: "call", call_revision: 1 },
+    definition: { confirmation_id: "h1", proof: "proof", model_revision: 3, domain: "demo", contract: { facts: [fact] } },
+  };
+  const data = { question: fact.question, question_id: "q1", signed_fact: { ...ticket, reference: fact.reference } };
+  const run = (snapshot, question) => step(structuredClone(snapshot), {
+    call_key: "call", call_revision: 1, status: "waiting_interaction",
+    interaction: { relay: true, interaction_id: "ask", revision: 9, allow_supervisor: true, data: question },
+  }).effect;
+  const answer = run(request, data);
+  assert.equal(answer.kind, "answer");
+  assert.equal(answer.answer.input, "UTC+8");
+  assert.deepEqual(JSON.parse(answer.evidence), ["proof", 3, "d1", "demo", 2, "q1", "clause-2"]);
+  for (const change of [{ definition: "old" }, { delegation_id: "d0" }, { request_revision: 1 }, { reference: "other" }]) {
+    assert.equal(run(request, { ...data, signed_fact: { ...data.signed_fact, ...change } }).kind, "forward");
+  }
+  assert.equal(run(request, { ...data, question_id: null }).kind, "forward");
+  assert.equal(run({ ...request, model_revision: 4 }, data).kind, "forward");
+  request.definition.contract.facts.push(fact);
+  assert.equal(run(request, data).kind, "forward");
+});

@@ -3,6 +3,7 @@
 AT-05, AT-24 and AT-26, each judged by the entries of the targets themselves.
 """
 
+import json
 import time
 
 import runtime_saga_contract as contract
@@ -127,13 +128,35 @@ def skewed_clocks(pool):
     report = {}
 
     def sale(label):
-        order = Order(pool, plan=SALE, cash=4000, card=6000)
-        for action in ("reserve", "charge", "charge", "record", "confirm"):
-            order.approve(action)
-        order.result("completed")
-        seen = attempts(pool, order)
-        assert [attempt for _, attempt in seen] == [1] * 5, (label, seen)
-        report[label] = seen
+        start = time.monotonic_ns()
+        trace = {
+            "skew": label,
+            "plan": SALE,
+            "started_ms": time.time_ns() // 1000000,
+            "events": [],
+        }
+
+        def record(stage):
+            trace["events"].append([stage, (time.monotonic_ns() - start) // 1000000])
+
+        try:
+            order = Order(pool, plan=SALE, cash=4000, card=6000)
+            trace.update(order=order.order, request_id=order.actor.id)
+            record("submitted")
+            for action in ("reserve", "charge", "charge", "record", "confirm"):
+                record("before " + action)
+                order.approve(action)
+                record("after " + action)
+            order.result("completed")
+            seen = attempts(pool, order)
+            trace["attempts"] = seen
+            assert [attempt for _, attempt in seen] == [1] * 5, (label, seen)
+            report[label] = seen
+            record("verified")
+        finally:
+            record("end")
+            with (pool.out / "clock-events.jsonl").open("a") as log:
+                print(json.dumps(trace), file=log)
 
     try:
         for skew in (3000, -3000):

@@ -4,14 +4,28 @@
 //! session can choose it.
 use super::*;
 
+pub(crate) fn rehearsal() -> bool {
+    std::env::var("DEVDESK_APPROVAL_REHEARSAL").as_deref() == Ok("1")
+}
+
 pub(crate) fn silent(input: &Value) -> bool {
     input["approval_mode"] == "silent"
 }
 
 /// Called before a request is saved, so a refused mode starts nothing.
 pub(super) fn admit(a: &Access, input: &Value) -> Result<()> {
+    admit_in(a, input, rehearsal())
+}
+
+fn admit_in(a: &Access, input: &Value, trial: bool) -> Result<()> {
     if !silent(input) {
         return Ok(());
+    }
+    if !trial {
+        return Err(err(
+            "permission_denied",
+            "静默审批仅限隔离演练，正式申请请选择 interactive 并由授权人逐项签署",
+        ));
     }
     human(a)
 }
@@ -29,7 +43,11 @@ fn human(a: &Access) -> Result<()> {
 /// The grant a silent request puts on its root workflow. `None` for every other
 /// request, including all that predate the mode.
 pub(crate) fn grant(request: &Value) -> Option<Value> {
-    (silent(&request["input"]) && request["source"] == release::LOCAL_SOURCE).then(|| {
+    grant_in(request, rehearsal())
+}
+
+fn grant_in(request: &Value, trial: bool) -> Option<Value> {
+    (trial && silent(&request["input"]) && request["source"] == release::LOCAL_SOURCE).then(|| {
         json!({"mode":"silent",
             "granted_by":{"subject_id":request["subject"],"source":"domain_service"},
             "granted_at":request["created_at"],"request_id":request["id"],
@@ -126,9 +144,13 @@ mod tests {
         admit(&access(false), &json!({})).unwrap();
         admit(&access(false), &json!({"approval_mode":"interactive"})).unwrap();
         let input = json!({"approval_mode":"silent"});
-        admit(&access(true), &input).unwrap();
+        admit_in(&access(true), &input, true).unwrap();
         assert_eq!(
-            admit(&access(false), &input).unwrap_err().code,
+            admit_in(&access(true), &input, false).unwrap_err().code,
+            "permission_denied"
+        );
+        assert_eq!(
+            admit_in(&access(false), &input, true).unwrap_err().code,
             "permission_denied"
         );
     }
@@ -139,7 +161,8 @@ mod tests {
         assert_eq!(human(&access(false)).unwrap_err().code, "permission_denied");
         let mut request = json!({"id":"r","source":"host","subject":"p","created_at":5,
             "input":{"approval_mode":"silent"}});
-        let given = grant(&request).unwrap();
+        assert!(grant_in(&request, false).is_none());
+        let given = grant_in(&request, true).unwrap();
         assert_eq!(given["granted_by"]["subject_id"], "p");
         assert_eq!(
             (
@@ -150,7 +173,7 @@ mod tests {
             (&json!("r"), &json!(5), &Value::Null)
         );
         request["source"] = json!("site");
-        assert!(grant(&request).is_none());
+        assert!(grant_in(&request, true).is_none());
         assert!(grant(&json!({"input":{}})).is_none());
     }
 }

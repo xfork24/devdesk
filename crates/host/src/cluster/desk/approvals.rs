@@ -77,7 +77,9 @@ impl Desk<'_> {
     }
 
     fn question(&self, t: &mut Tx, r: &Value) -> Outcome<Option<Value>> {
-        if self.role == "requester" && r["owner"] != self.principal {
+        if (self.role == "requester" && r["owner"] != self.principal)
+            || (self.role == "approver" && r["owner"] == self.principal)
+        {
             return Ok(None);
         }
         let q = &r["interaction"];
@@ -105,7 +107,7 @@ impl Desk<'_> {
         }
         Ok(Some(json!({"kind":"question","request_id":r["id"],
             "key":q["interaction_id"],"version":hash(&(&q["interaction_id"],&q["revision"])),
-            "asked_by":r["owner"],"since":r["progress_at"],"request":api::view(r),
+            "asked_by":r["owner"],"since":r["progress_at"],"request":api::visible(api::view(r), self.role),
             "expired":q["expires_at"].as_u64().is_some_and(|until| until <= t.now),
             "valid_until":q["expires_at"],"blocked":blocked,
             "decisions":if blocked.is_none() {q["actions"].clone()} else {json!([])}})))

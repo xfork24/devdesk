@@ -2288,22 +2288,33 @@ fn run_method_cycle(
         assert_eq!(periodic.len(), 1, "only the new business task should count");
         assert_eq!(periodic[0].data["status"], "collecting");
         assert_eq!(periodic[0].data["origin"]["result"]["valid"], true);
-        let publish = |action: &str, revision: u64, digest: &Value| {
+        let issue = |action: &str, revision: u64, digest: &Value, export: &Value| {
             e.execute_in_context(
                 "workflow.improvement.experience",
                 Command {
                     command_id: id(),
                     target: Some(key.clone()),
                     expected_revision: Some(revision),
-                    payload: json!({"publication":action,"candidate_digest":digest}),
+                    payload: json!({"publication":action,"candidate_digest":digest,"export_digest":export}),
                 },
                 &principal,
             )
         };
         let digest = &row["candidate_digest"];
+        let preview = issue("preview", 0, digest, &Value::Null).unwrap();
+        let exported = &preview["export"];
+        assert_eq!(exported.as_object().unwrap().len(), 3);
+        assert_eq!(exported["body"], row["candidate"]["body"]);
+        assert_eq!(exported["applies_when"], row["candidate"]["applies_when"]);
+        assert!(issue("publish", 0, digest, &Value::Null).is_err());
+        assert!(issue("publish", 0, digest, &json!("stale")).is_err());
+        let publish = |action: &str, revision: u64, digest: &Value| {
+            issue(action, revision, digest, &exported["digest"])
+        };
         assert!(publish("publish", 0, &json!("wrong")).is_err());
         let issued = publish("publish", 0, digest).unwrap();
         assert_eq!(issued["data"]["status"], "published");
+        assert_eq!(issued["data"]["digest"], exported["digest"]);
         run_method_cycle(
             dir,
             global,

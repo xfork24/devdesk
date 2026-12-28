@@ -241,7 +241,7 @@ PYTHON
     pile-driving-report)
       version=$("$plugin_python" scripts/release/domains.py version --name "$target")
       artifact="$target-$version.zip"
-      "$plugin_python" scripts/release/domains.py build --name "$target" "$stage/$artifact"
+      "$plugin_python" scripts/release/domains.py build --name "$target" --expected-version "$version" "$stage/$artifact"
       ;;
     *)
       if [[ -L "plugins/$target/web/node_modules" ]]; then
@@ -257,7 +257,9 @@ PYTHON
       ;;
   esac
   if [[ "$artifact" == *.zip ]]; then
-    "$plugin_python" scripts/release/domains.py record --name "$target" "$stage/$artifact"
+    if [[ "$target" != pile-driving-report ]]; then
+      "$plugin_python" scripts/release/domains.py record --name "$target" "$stage/$artifact"
+    fi
     mv "$stage/$artifact.source.json" "$output/"
   fi
   (

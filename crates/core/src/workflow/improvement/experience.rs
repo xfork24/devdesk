@@ -102,6 +102,7 @@ enum Operation {
     Method {
         publication: String,
         candidate_digest: String,
+        export_digest: Option<String>,
     },
     Withdraw {
         withdraw: bool,
@@ -401,13 +402,37 @@ impl Engine {
             Operation::Method {
                 publication,
                 candidate_digest,
-            } => self.publication_change(
-                &project,
-                target,
-                (&publication, &candidate_digest),
-                &selected,
-                &mut versions,
-            )?,
+                export_digest,
+            } => {
+                let preview = publication == "preview";
+                let action = if preview {
+                    "publish"
+                } else {
+                    publication.as_str()
+                };
+                let publication = self.publication_change(
+                    &project,
+                    target,
+                    (action, &candidate_digest),
+                    &selected,
+                    &mut versions,
+                )?;
+                if preview {
+                    // Exactly the allowlist read by the receiver. No source
+                    // identifiers, observations or internal approval receipts.
+                    return Ok(json!({"revision":selected.revision, "export":{
+                        "digest":publication["digest"], "body":publication["body"],
+                        "applies_when":publication["applies_when"]}}));
+                }
+                if action == "publish" {
+                    require(
+                        export_digest.as_deref() == publication["digest"].as_str()
+                            && export_digest.is_some(),
+                        "请预览并核对本次共享的实际内容与适用范围",
+                    )?;
+                }
+                publication
+            }
             Operation::Finding { .. } | Operation::Repair { .. } | Operation::Lesson { .. } => {
                 unreachable!("decided above")
             }

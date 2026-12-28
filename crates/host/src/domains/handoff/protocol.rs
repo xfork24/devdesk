@@ -47,16 +47,18 @@ fn strict_question(t: &Value) -> Option<Value> {
     let q = &t["question"];
     let raw = q["text"].as_str()?;
     let public = raw.strip_prefix("@question ");
-    let question = match public {
+    let (question, reference) = match public {
         Some(body) => {
             #[derive(serde::Deserialize)]
             #[serde(deny_unknown_fields)]
             struct PublicQuestion {
                 question: String,
+                reference: Option<String>,
             }
-            serde_json::from_str::<PublicQuestion>(body).ok()?.question
+            let message = serde_json::from_str::<PublicQuestion>(body).ok()?;
+            (message.question, message.reference)
         }
-        None => raw.to_owned(),
+        None => (raw.to_owned(), None),
     };
     let question = question.trim();
     let lower = question.to_ascii_lowercase();
@@ -93,12 +95,27 @@ fn strict_question(t: &Value) -> Option<Value> {
         .into_iter()
         .flatten()
         .filter(|f| f["question"] == question);
-    let signed = matching
+    let fact = matching
         .next()
-        .is_some_and(|f| field(f, "answer").is_ok() && field(f, "reference").is_ok())
-        && matching.next().is_none();
-    (signed || public.is_some())
-        .then(|| json!({"id":q["id"],"text":question,"allow_supervisor":signed}))
+        .filter(|f| field(f, "answer").is_ok() && field(f, "reference").is_ok())
+        .filter(|_| matching.next().is_none());
+    if public.is_none() && fact.is_none() {
+        return None;
+    }
+    // A public question without a signed clause remains answerable by a person.
+    let mut question = json!({"id":q["id"],"text":question,"allow_supervisor":false});
+    if let Some(fact) = fact
+        && reference
+            .as_deref()
+            .is_some_and(|id| fact["reference"] == id)
+        && field(q, "id").is_ok()
+        && field(&t["source_basis"], "confirmation_id").is_ok()
+    {
+        question["allow_supervisor"] = json!(true);
+        question["reference"] = fact["reference"].clone();
+        question["definition"] = t["source_basis"]["confirmation_id"].clone();
+    }
+    Some(question)
 }
 
 impl DeliveryProtocol for DomainPackage {

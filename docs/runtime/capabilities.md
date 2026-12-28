@@ -6,7 +6,7 @@
 
 ## 材料与 OCR
 
-生产运行时支持两种材料操作：`recognize`（识别）和 `sheet_write`（写表格）。处理器需要的识别能力写在契约的 `recognition` 中，`contract` 固定为 `ocr/1`。没有该声明的旧包按原引擎列表执行。
+生产运行时支持 `recognize`（识别）、`sheet_write`（用 `document` 写表格）和 `workbook`（用 `workbook.sheets` 创建工作簿）。两种生成操作分别声明，只接受无路径的 .xlsx 文件名，使用 SDK 回读校验并核对摘要后交付，不授予读取已有工作簿的权限。处理器需要的识别能力写在契约的 `recognition` 中，`contract` 固定为 `ocr/1`。没有该声明的旧包按原引擎列表执行。
 
 | 配置 | 位置 | 说明 |
 |---|---|---|

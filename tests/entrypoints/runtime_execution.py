@@ -381,7 +381,26 @@ def strict(pool):
     assert child["adopted"] and child["child"]["adopted"]
     rid = submit("quorum")
     q = pool.wait(rid, "waiting_interaction")["interaction"]
-    first = pool.rpc("respond", "approver", **args(rid, q, "approve"))
+
+    def signing_view(snapshot):
+        assert snapshot["input"] is None and snapshot["files"] == [], snapshot
+        assert (
+            not {"progress", "handling", "pending", "result", "error"} & snapshot.keys()
+        )
+        assert snapshot["interaction"]["interaction_id"] == q["interaction_id"]
+
+    signing_view(pool.rpc("get", "approver", request_id=rid))
+    inbox = pool.rpc("approvals", "approver")["items"]
+    signing_view(next(item["request"] for item in inbox if item["request_id"] == rid))
+    for event in pool.rpc("events", "approver", request_id=rid):
+        assert (
+            not {"input", "files", "checkpoint", "step", "node", "epoch"} & event.keys()
+        )
+    rejected(pool, "download", "approver", "denied", request_id=rid, file_id="original")
+    vote = args(rid, q, "approve")
+    first = pool.rpc("respond", "approver", **vote)
+    signing_view(first)
+    assert pool.rpc("respond", "approver", **vote) == first
     assert (
         first["status"] == "waiting_interaction"
         and first["interaction"]["remaining"] == 1
@@ -391,6 +410,8 @@ def strict(pool):
     )
     pool.rpc("respond", "second", **args(rid, q, "approve"))
     assert pool.wait(rid, "completed")["result"]["confirmed"]
+    rejected(pool, "get", "approver", "denied", request_id=rid)
+    assert pool.rpc("respond", "approver", **vote) == first
     denied = submit("unregistered")
     assert until(lambda: pool.rpc("get", request_id=denied)["status"] == "blocked")
     existing = submit("revoke")

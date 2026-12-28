@@ -20,21 +20,67 @@ pub(super) fn state(w: &Workspace, r: &Value) -> Result<String> {
     Ok(hash(&seen))
 }
 
+// Bind to the ticket the observer actually saw, not a later read at commit.
+// Routine ledger revision bumps do not change the handler's decision.
+pub(super) fn delegation(ticket: &Value) -> String {
+    format!(
+        "delegation:{}",
+        hash(&(
+            &ticket["delegation_id"],
+            &ticket["request_key"],
+            &ticket["request_revision"],
+            &ticket["status"],
+            &ticket["question"],
+            &ticket["progress"],
+            &ticket["target_root"],
+            &ticket["report_digest"]
+        ))
+    )
+}
+
 pub(super) fn changed(w: &Workspace, r: &Value) -> Result<bool> {
     let Some(before) = r["watch"].as_str() else {
         return Ok(false);
     };
+    if before.starts_with("delegation:") {
+        return Ok(calls::ticket(w, r)?
+            .as_ref()
+            .is_some_and(|current| delegation(current) != before));
+    }
     Ok(state(w, r)? != before)
 }
 
 pub(super) fn next_look(r: &Value) -> u64 {
-    let look = now() + LOOK_MS;
+    let interval = if r["watch"]
+        .as_str()
+        .is_some_and(|key| key.starts_with("delegation:"))
+    {
+        5_000
+    } else {
+        LOOK_MS
+    };
+    let look = now() + interval;
     r["wake_at"].as_u64().map_or(look, |until| until.min(look))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn delegation_watch_ignores_bookkeeping_but_not_new_questions() {
+        let mut ticket = json!({"delegation_id":"D","request_revision":1,"status":"running"});
+        let first = delegation(&ticket);
+        for revision in 1..=720 {
+            ticket["revision"] = json!(revision);
+            assert_eq!(delegation(&ticket), first);
+        }
+        ticket["question"] = json!({"id":"q1"});
+        assert_ne!(delegation(&ticket), first);
+        let second = delegation(&ticket);
+        ticket["question"]["id"] = json!("q2");
+        assert_ne!(delegation(&ticket), second);
+    }
 
     #[test]
     fn a_waiting_request_looks_often_but_never_past_its_own_time() {

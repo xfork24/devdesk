@@ -1,7 +1,7 @@
 // Kernel-owned bootstrap of a domain worker. It runs inside the read-only, network-isolated
 // sandbox. In default single-shot mode it reads one JSON-RPC request from stdin and writes one
-// reply. When invoked with `--serve`, it loads the package entry once and serves newline-delimited
-// JSON-RPC requests over stdin/stdout for the persistent worker pool.
+// reply. The pool reuses only the sandbox and transport. A fresh JS isolate owns
+// the complete module graph for each invocation, including its globals and timers.
 //
 // A package entry only exports its handlers and does no I/O of its own:
 //
@@ -11,6 +11,7 @@
 // answers the caller with that code and message as `domain_handler_rejected`. Anything else
 // that goes wrong here is a worker failure, which the Host reports as `domain_worker_failed`.
 import { readFileSync } from "node:fs";
+import { isMainThread, parentPort, Worker } from "node:worker_threads";
 import { createInterface } from "node:readline";
 
 const args = process.argv.slice(2);
@@ -75,7 +76,52 @@ async function handleRequest(request, handlers) {
   throw new Error(`unknown method ${request.method}`);
 }
 
-if (!serve) {
+async function processRequest(request, handlers) {
+  try {
+    return await handleRequest(request, handlers);
+  } catch (error) {
+    return failure(request?.id, "worker_failed", describe(error));
+  }
+}
+
+// Describe and invoke share the same isolate. The package is never imported by
+// the long-lived process. Stop the isolate before admitting the next input.
+function isolate() {
+  const worker = new Worker(new URL(import.meta.url), {
+    argv: [entry], stdout: true, stderr: true,
+  });
+  worker.stdout.resume();
+  worker.stderr.resume();
+  let pending, stopped;
+  const fail = (error) => {
+    stopped = error;
+    pending?.reject(error);
+    pending = undefined;
+  };
+  worker.on("error", fail);
+  worker.on("exit", () => fail(new Error("handler exited without a reply")));
+  worker.on("message", (output) => {
+    pending?.resolve(output);
+    pending = undefined;
+  });
+  return {
+    ask(request) {
+      if (stopped) throw stopped;
+      return new Promise((resolve, reject) => {
+        pending = { resolve, reject };
+        worker.postMessage(request);
+      });
+    },
+    close: () => worker.terminate(),
+  };
+}
+
+if (!isMainThread) {
+  const handlers = await loadHandlers();
+  parentPort.on("message", async (request) => {
+    parentPort.postMessage(await processRequest(request, handlers));
+  });
+} else if (!serve) {
   let request = null;
   let output;
   try {
@@ -87,26 +133,23 @@ if (!serve) {
   }
   process.stdout.write(output);
 } else {
-  let handlers = null;
-  let loadError = null;
-  try {
-    handlers = await loadHandlers();
-  } catch (error) {
-    loadError = error;
-  }
+  let current;
   const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
   for await (const line of rl) {
     if (!line.trim()) continue;
-    let request = null;
-    let output;
+    let request, output;
     try {
       request = JSON.parse(line);
-      if (loadError) throw loadError;
-      output = await handleRequest(request, handlers);
+      current ??= isolate();
+      output = await current.ask(request);
     } catch (error) {
       output = failure(request?.id, "worker_failed", describe(error));
     }
+    if (request?.method !== "describe" || !output) {
+      await current?.close();
+      current = undefined;
+    }
     process.stdout.write(`${output}\n`);
-    if (loadError) break;
   }
+  await current?.close();
 }
