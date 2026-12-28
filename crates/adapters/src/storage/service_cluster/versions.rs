@@ -1,9 +1,9 @@
 //! The versions of the runtime schema. `migrate` is the only code that changes it: it runs as the
 //! schema owner, one transaction per version, so an interrupted run goes on where it stopped.
 //! Every other process only checks that it knows the version it finds.
-use super::{Outcome, Value, Warn, error, journal, json};
+use super::{Outcome, Value, Warn, address::Address, error, journal, json, line};
 use journal::Level::{Error, Info};
-use postgres::{Client, NoTls};
+use postgres::Client;
 
 /// One migration at a time. Hosts from before the version table take the same lock at bootstrap.
 const LOCK: i64 = 46475228;
@@ -66,7 +66,7 @@ fn exists(db: &mut Client, table: &str) -> Outcome<bool> {
 }
 
 /// `None`: there are no tables. 0: they are older than the version table.
-fn found(db: &mut Client) -> Outcome<Option<i32>> {
+pub(super) fn found(db: &mut Client) -> Outcome<Option<i32>> {
     if !exists(db, "runtime_schema")? {
         return Ok(exists(db, "runtime_authority")?.then_some(0));
     }
@@ -226,17 +226,21 @@ fn locked(db: &mut Client, applications: &[String], only_empty: bool) -> Outcome
 
 /// The offline command. `only_status` changes nothing.
 pub fn migrate(database: &str, applications: &[String], only_status: bool) -> Outcome<Value> {
-    let mut db = Client::connect(database, NoTls).map_err(error)?;
+    let address = Address::parse(database)?;
+    let mut db = line::patient(&address)?;
     if only_status {
         let from = found(&mut db)?;
         return Ok(json!({"version":from,"supported":CURRENT}));
+    }
+    if address.exposed() && found(&mut db)?.is_none() {
+        return Err("plain_database".into());
     }
     upgrade(&mut db, applications, false)
 }
 
 /// The counters that differ from what the records say. Empty in every committed state.
 pub fn drift(database: &str) -> Outcome<Value> {
-    let mut db = Client::connect(database, NoTls).map_err(error)?;
+    let mut db = line::patient(&Address::parse(database)?)?;
     check(&mut db)?;
     db.query_one(
         "SELECT jsonb_build_object('drift',coalesce(jsonb_agg(d),'[]')) FROM runtime_drift d",

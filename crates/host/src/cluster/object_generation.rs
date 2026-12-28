@@ -2,9 +2,22 @@
 //! reference commit. Pinned content may still back a checkpoint, backup or
 //! compensator, so this collector only reclaims never-published generations.
 use super::*;
+use devdesk_adapters::service_cluster::Fault;
 
 const RESERVATION_MS: u64 = 300_000;
 const RETRY_MS: u64 = 90_000;
+/// Until an object that is not in both places is looked at again.
+const REPAIR_MS: u64 = 15_000;
+pub(super) const DEGRADED: &str = "object_degraded";
+
+fn place_of<'a>(row: &'a Value, digest: &'a str) -> Outcome<&'a str> {
+    // Legacy archives live under the digest itself and are never swept.
+    if row["state"] == "pinned" {
+        text(row, "physical")
+    } else {
+        Ok(digest)
+    }
+}
 
 pub(super) struct Stage {
     pub(super) digest: String,
@@ -71,35 +84,104 @@ impl Cluster {
         Ok(stage)
     }
 
+    /// Asks one place. The other one is asked when the first does not have it right, and gives
+    /// back what is missing there.
     pub(super) fn read_object(&self, digest: &str) -> Outcome<Vec<u8>> {
-        let (v, marked) = self.db.read(|t| {
-            let marked = !t.get("object_degraded", digest)?.is_null();
-            Ok((t.get("object", digest)?, marked))
-        })?;
-        // Legacy archives live under the digest itself and are never swept.
-        let address = if v["state"] == "pinned" {
-            text(&v, "physical")?
-        } else {
-            digest
-        };
-        let primary = self.objects.read(address, digest);
+        let (row, mark) = self
+            .db
+            .read(|t| Ok((t.get("object", digest)?, t.get(DEGRADED, digest)?)))?;
+        let address = place_of(&row, digest)?;
         let Some(mirror) = &self.mirror else {
-            return primary;
+            return self.objects.read(address, digest);
         };
-        let other = mirror.read(address, digest);
-        let degraded = match (&primary, &other) {
-            (Ok(_), Ok(_)) => false,
-            (Ok(data), Err(_)) => mirror.seal(address, data).is_err(),
-            (Err(_), Ok(data)) => self.objects.seal(address, data).is_err(),
-            _ => true,
+        // A place that did not answer a moment ago would only be waited for once more.
+        let turned = self.objects.rests() && !mirror.rests();
+        let (first, second) = if turned {
+            (mirror, &self.objects)
+        } else {
+            (&self.objects, mirror)
         };
-        if degraded || marked {
+        let fault = match first.look(address, digest) {
+            Ok(data) => {
+                // Also hands over a note of a program that did not repair by itself.
+                if turned || mark["missing"] == true {
+                    self.degraded(digest, &mark);
+                }
+                return Ok(data);
+            }
+            Err(fault) => fault,
+        };
+        let data = second.look(address, digest).map_err(|other| {
+            // The place that is silent may well have it.
+            if other == Fault::Away { other } else { fault }
+        })?;
+        if fault == Fault::Away || first.mend(address, &data).is_err() {
+            self.degraded(digest, &mark);
+        }
+        Ok(data)
+    }
+
+    /// `mark`: what was known before. The reader has its file, so a failure costs only the note.
+    fn degraded(&self, digest: &str, mark: &Value) {
+        if mark["missing"] == true && mark["digest"].is_string() {
+            return;
+        }
+        let noted = self.db.shared(|t| {
+            let state = json!({"at":t.now,"missing":true,"digest":digest,"node":self.node});
+            t.put(DEGRADED, digest, &state, Some(t.now + REPAIR_MS))
+        });
+        if let Err(code) = noted {
+            journal::failed(Warn, "objects.note_failed", &code, json!({"digest":digest}));
+        }
+    }
+
+    /// Compares the copies of a few objects that were not right somewhere, and writes what is
+    /// missing. Says whether there may be more.
+    pub(super) fn repair(&self) -> Outcome<bool> {
+        let Some(mirror) = &self.mirror else {
+            return Ok(false);
+        };
+        if self.objects.rests() || mirror.rests() {
+            return Ok(false);
+        }
+        let batch = self.db.shared(|t| {
+            t.turn("repair")?;
+            let mut marks = t.ready(DEGRADED)?;
+            marks.truncate(4);
+            for mark in &marks {
+                t.put(
+                    DEGRADED,
+                    text(mark, "digest")?,
+                    mark,
+                    Some(t.now + REPAIR_MS),
+                )?;
+            }
+            Ok(marks)
+        })?;
+        for mark in &batch {
+            let digest = text(mark, "digest")?;
+            let row = self.db.read(|t| t.get("object", digest))?;
+            // Nobody reads a file any more that was given up.
+            if row["state"] != "retired" {
+                let address = place_of(&row, digest)?;
+                let places = [&self.objects, mirror];
+                let held = places.map(|place| place.look(address, digest));
+                let good = held.iter().find_map(|copy| copy.as_ref().ok());
+                let whole = places.iter().zip(&held).all(|(place, copy)| match copy {
+                    Ok(_) => true,
+                    Err(Fault::Away | Fault::Local) => false,
+                    Err(_) => good.is_some_and(|data| place.mend(address, data).is_ok()),
+                });
+                if !whole {
+                    continue;
+                }
+            }
             self.db.shared(|t| {
-                let state = json!({"at":t.now,"missing":degraded,"node":self.node});
-                t.put("object_degraded", digest, &state, None)
+                let state = json!({"at":t.now,"missing":false,"digest":digest,"node":self.node});
+                t.put(DEGRADED, digest, &state, None)
             })?;
         }
-        primary.or(other)
+        Ok(!batch.is_empty())
     }
 
     /// What each place holds of a published object. All of them have to hold it.

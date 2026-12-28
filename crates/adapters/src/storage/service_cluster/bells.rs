@@ -4,8 +4,13 @@
 //!
 //! A notice leaves after the commit it speaks of, in a transaction of its own: PostgreSQL lets
 //! only one transaction with a notice commit at a time. What waits to be sent is sent once.
-use super::{Outcome, Store, Warn, connections::Connections, error, journal, json};
-use postgres::{NoTls, fallible_iterator::FallibleIterator};
+use super::{
+    Outcome, Store, Warn,
+    address::Address,
+    connections::{Connections, SILENT},
+    error, journal, json, line,
+};
+use postgres::fallible_iterator::FallibleIterator;
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::{
@@ -209,7 +214,7 @@ fn wire(database: &str) -> Arc<Wire> {
         return known.clone();
     }
     let new = Arc::new(Wire {
-        looks: Connections::new(1, NAMED, Arc::default()),
+        looks: Connections::new(1, NAMED, SILENT, Arc::default()),
         listening: AtomicBool::default(),
         waiting: Mutex::default(),
         more: Condvar::new(),
@@ -278,12 +283,12 @@ impl Wire {
         keep("in", move || wire.hear(&database));
     }
     fn hear(&self, database: &str) -> Outcome<()> {
-        let mut cfg = database.parse::<postgres::Config>().map_err(error)?;
-        cfg.connect_timeout(Duration::from_secs(2));
-        let mut db = cfg.connect(NoTls).map_err(error)?;
+        let (mut db, patience) = line::open(&Address::parse(database)?)?;
         db.batch_execute("SET application_name='devdesk notices'")
             .map_err(error)?;
         db.batch_execute("LISTEN devdesk_runtime").map_err(error)?;
+        // Silence is normal from here on. `ALIVE` finds out whether it means anything.
+        patience.set(None);
         // Nobody knows what was said before.
         hear(|heard| heard.lost += 1);
         loop {

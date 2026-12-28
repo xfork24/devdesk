@@ -206,6 +206,19 @@ pub fn asked(round: &Value) -> bool {
     calls.any(|(_, call)| call["state"] == "pending" && number(&call["asked_at"]) >= since)
 }
 
+/// The same for an agent that hands over for this one reason: the decision may have come while it
+/// was still putting its things away.
+pub fn awaited(round: &Value) -> bool {
+    let since = number(&round["claimed_at"]);
+    let mut calls = round["calls"].as_object().into_iter().flatten();
+    calls.any(|(_, call)| {
+        matches!(
+            call["state"].as_str(),
+            Some("pending" | "approved" | "rejected")
+        ) && number(&call["asked_at"]) >= since
+    })
+}
+
 /// What is proven about a turn whose grant has run out.
 pub fn lost(round: &Value) -> Result<Proof> {
     if round["recorded"] != true {

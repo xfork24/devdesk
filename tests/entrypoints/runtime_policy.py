@@ -591,7 +591,7 @@ def offline(args):
 
 def adapter(args):
     """An Adapter that differs sends nothing. The order goes on when its file is right again."""
-    with saga.deployment(args) as pool:
+    with saga.deployment(args, saga.patient, saga.unhurried()) as pool:
         pool.reset()
         proc = pool.adapters.pop()
         stop(proc)

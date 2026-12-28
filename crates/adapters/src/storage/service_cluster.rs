@@ -1,5 +1,7 @@
 //! Short transactions in one scope. Handlers and object I/O run outside of them. What each one
 //! locks is written down in `service_cluster/locks.rs`.
+#[path = "service_cluster/address.rs"]
+mod address;
 #[path = "service_cluster/audit.rs"]
 mod audit;
 #[path = "service_cluster/bells.rs"]
@@ -16,12 +18,16 @@ mod durability;
 mod findings;
 #[path = "service_cluster/ledger.rs"]
 mod ledger;
+#[path = "service_cluster/line.rs"]
+mod line;
 #[path = "service_cluster/link.rs"]
 mod link;
 #[path = "service_cluster/locks.rs"]
 mod locks;
 #[path = "service_cluster/meter.rs"]
 mod meter;
+#[path = "service_cluster/objects.rs"]
+mod objects;
 #[path = "service_cluster/policy.rs"]
 mod policy;
 #[path = "service_cluster/registry.rs"]
@@ -41,6 +47,7 @@ pub use desk::{Asked, Position, Search};
 use link::{Link, Session};
 use locks::{Held, Mode, TOO_NARROW};
 use meter::error;
+pub use objects::{Fault, Objects};
 pub use policy::{InForce, schema_owner};
 pub use retention::Seal;
 pub use rounds::Caller;
@@ -51,7 +58,7 @@ use std::{
         Arc, RwLock,
         atomic::{AtomicBool, Ordering::Relaxed},
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
 pub use versions::{drift, migrate};
 
@@ -149,6 +156,10 @@ impl Store {
             strict.check(db)?;
         }
         if initialize {
+            // A service that runs already is only warned.
+            if address::Address::parse(&self.database)?.exposed() && !self.known(db)? {
+                return Err("plain_database".into());
+            }
             versions::upgrade(db, &[], true)?;
             db.execute(
                 "INSERT INTO runtime_authority(scope,generation) VALUES ($1,$2)
@@ -168,6 +179,14 @@ impl Store {
             return Err("generation_replaced".into());
         }
         Ok(())
+    }
+    fn known(&self, db: &mut postgres::Client) -> Outcome<bool> {
+        if versions::found(db)?.is_none() {
+            return Ok(false);
+        }
+        let sql = "SELECT EXISTS(SELECT 1 FROM runtime_authority WHERE scope=$1)";
+        let row = db.query_one(sql, &[&self.scope]).map_err(error)?;
+        Ok(row.get(0))
     }
     /// `work`: how many transactions may be open at once. `renewals`: how many leases are kept
     /// at once. Each has a connection, so that a slow renewal costs no other request its lease.
@@ -697,103 +716,5 @@ impl<'a> Tx<'a> {
             }
         }
         Ok((offset + next, None))
-    }
-}
-
-/// Content-addressed S3 objects. Credentials travel over stdin,
-/// never in arguments, named files or logs. Loopback or HTTPS only.
-pub struct Objects {
-    prefix: String,
-    credentials: String,
-}
-impl Objects {
-    pub fn new(bucket: &str, access: &str, secret: &str, scope: &str) -> Outcome<Self> {
-        let url = url::Url::parse(bucket).map_err(|_| "invalid_bucket")?;
-        if !(url.scheme() == "https"
-            || (url.scheme() == "http" && url.host_str() == Some("127.0.0.1")))
-            || !url.username().is_empty()
-            || url.password().is_some()
-            || url.query().is_some()
-            || url.fragment().is_some()
-            || [access, secret].iter().any(|s| {
-                s.is_empty()
-                    || s.bytes()
-                        .any(|b| !b.is_ascii_graphic() || matches!(b, b'"' | b'\\' | b':'))
-            })
-        {
-            return Err("invalid_object_config".into());
-        }
-        let credentials = format!("user = \"{access}:{secret}\"\n");
-        Ok(Self {
-            prefix: format!("{}/{}", bucket.trim_end_matches('/'), scope),
-            credentials,
-        })
-    }
-    fn call(&self, key: &str, put: Option<&[u8]>, delete: bool) -> Outcome<Vec<u8>> {
-        use std::io::Write;
-        if key.len() != 64 || !key.bytes().all(|x| x.is_ascii_hexdigit()) {
-            return Err("invalid_digest".into());
-        }
-        let since = Instant::now();
-        let mut cmd = std::process::Command::new("curl");
-        cmd.args([
-            "-q",
-            "-fs",
-            "--max-time",
-            "30",
-            "--max-filesize",
-            "67108864",
-            "--config",
-        ])
-        .arg("-")
-        .args(["--aws-sigv4", "aws:amz:us-east-1:s3"]);
-        let mut config = tempfile::tempfile().map_err(|_| "object_io")?;
-        config
-            .write_all(self.credentials.as_bytes())
-            .map_err(|_| "object_io")?;
-        std::io::Seek::rewind(&mut config).map_err(|_| "object_io")?;
-        cmd.stdin(config).arg("--globoff");
-        let mut file = tempfile::NamedTempFile::new().map_err(|_| "object_io")?;
-        if delete {
-            cmd.args(["--request", "DELETE"]);
-        } else if let Some(data) = put {
-            file.write_all(data).map_err(|_| "object_io")?;
-            cmd.args(["--header", "If-None-Match: *", "--upload-file"])
-                .arg(file.path());
-        }
-        let result = cmd
-            .arg(format!("{}/{key}", self.prefix))
-            .output()
-            .map_err(|_| "object_io")?;
-        meter::object(put.is_some(), delete, since, result.status.success());
-        if result.status.success() {
-            Ok(result.stdout)
-        } else {
-            Err("object_unavailable".into())
-        }
-    }
-    /// The address identifies the exact generation; the digest verifies its contents.
-    pub fn seal(&self, address: &str, data: &[u8]) -> Outcome<()> {
-        let digest = devdesk_domain::MaterialRef::digest(data);
-        if data.len() > 67108864 {
-            return Err("object_limit".into());
-        }
-        // Conditional PUT may fail on replay or the acknowledgement can be
-        // lost. Only a verified read of the exact object proves success.
-        let attempt = self.call(address, Some(data), false);
-        if let Err(read) = self.read(address, &digest) {
-            return Err(attempt.err().unwrap_or(read));
-        }
-        Ok(())
-    }
-    pub fn delete_generation(&self, address: &str) -> Outcome<()> {
-        self.call(address, None, true).map(|_| ())
-    }
-    pub fn read(&self, address: &str, key: &str) -> Outcome<Vec<u8>> {
-        let data = self.call(address, None, false)?;
-        if devdesk_domain::MaterialRef::digest(&data) != key {
-            return Err("object_corrupt".into());
-        }
-        Ok(data)
     }
 }

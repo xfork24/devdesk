@@ -373,6 +373,20 @@ def repeats(args):
         assert work.issue("stock.bolt", 2)["status"] == "committed"
         assert balances(pool) == {**STOCK, "stock.bolt": 8, "issued": 2}
         assert writes(pool, work.id) == 1
+        # The approver is faster than an agent that leaves in order to wait for him.
+        quick = Round(pool, "quick")
+        quick.issue("stock.bolt", 1)
+        quick.approve()
+        quick.hand_over(awaiting=True)
+        assert [c["status"] for c in quick.claim()["tool_calls"]] == ["approved"]
+        assert quick.issue("stock.bolt", 1)["status"] == "committed"
+        quick.issue("stock.nut", 1)
+        [item] = quick.waiting()
+        quick.decide("reject", item, reason="nein")
+        quick.hand_over(awaiting=True)
+        assert quick.claim()["turn"] == 3
+        assert quick.issue("stock.nut", 1)["status"] == "rejected"
+        assert writes(pool, quick.id) == 1
 
 
 def undone(args):

@@ -3,6 +3,7 @@
 use super::{Outcome, Tx, Value, Warn, error, journal, json};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signer, SigningKey};
+use std::time::Duration;
 
 /// Records that belong to a request without saying so in their body.
 pub(super) const LINKED: [&str; 5] = [
@@ -13,9 +14,10 @@ pub(super) const LINKED: [&str; 5] = [
     "rollback",
 ];
 /// A long history may take longer than the statements of a step.
-const LONG: &str = "SET LOCAL statement_timeout='30s'";
-/// Looking for the use of a file reads every record. The snapshot locks nothing.
-const SCANNING: &str = "SET LOCAL statement_timeout=0";
+const LONG: Duration = Duration::from_secs(30);
+/// Looking for the use of a file reads every record. The snapshot locks nothing. The limit only
+/// ends the wait for a server that is gone.
+const SCANNING: Duration = Duration::from_secs(1800);
 
 /// The key a deployment signs its statements about removed history with.
 pub struct Seal(SigningKey);
@@ -75,7 +77,7 @@ impl Tx<'_> {
     }
     /// Why the request has to stay whole. `None`: nothing speaks against its removal.
     pub fn held(&mut self, id: &str) -> Outcome<Option<String>> {
-        self.db.batch_execute(LONG).map_err(error)?;
+        self.db.allow(LONG).map_err(error)?;
         self.db
             .query_one("SELECT runtime_held($1,$2)", &[&self.scope, &id])
             .map_err(error)
@@ -94,7 +96,7 @@ impl Tx<'_> {
     }
     /// The records that would be removed together with the events of the request, as JSON.
     pub fn records_of(&mut self, id: &str) -> Outcome<String> {
-        self.db.batch_execute(LONG).map_err(error)?;
+        self.db.allow(LONG).map_err(error)?;
         self.db
             .query_one("SELECT runtime_records($1,$2)", &[&self.scope, &id])
             .map_err(error)
@@ -102,7 +104,7 @@ impl Tx<'_> {
     }
     /// What the next signed statement has to say about this request.
     pub fn statement(&mut self, id: &str) -> Outcome<Value> {
-        self.db.batch_execute(LONG).map_err(error)?;
+        self.db.allow(LONG).map_err(error)?;
         self.db
             .query_one("SELECT runtime_statement($1,$2)", &[&self.scope, &id])
             .map_err(error)?
@@ -151,7 +153,7 @@ impl Tx<'_> {
 
     /// Of the files published before that time: which are used, and which nothing names.
     pub fn unreferenced(&mut self, before: u64) -> Outcome<Value> {
-        self.db.batch_execute(SCANNING).map_err(error)?;
+        self.db.allow(SCANNING).map_err(error)?;
         self.db
             .query_one(
                 "SELECT runtime_unreferenced($1,$2)",

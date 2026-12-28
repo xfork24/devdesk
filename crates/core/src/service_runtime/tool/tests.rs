@@ -243,9 +243,26 @@ fn an_approval_ends_with_the_right_of_its_approver_and_with_the_turn() {
         "approval_mismatch"
     );
     approve(&mut r, &id, "b").unwrap();
-    end_turn(&mut r["round"], 40);
+    end_turn(&mut r["round"], false, 40);
     assert!(waiting(&r["round"]));
     assert_eq!(call(&mut r, &id)["earlier"][1]["reason"], TURN_ENDED);
+}
+
+#[test]
+fn an_agent_that_leaves_to_wait_keeps_the_answer_that_came_meanwhile() {
+    let mut r = round();
+    let id = ask(&mut r, json!({"item":"bolt","count":1}), &stock()).unwrap();
+    let asked = call(&mut r, &id)["asked_at"].as_u64().unwrap();
+    r["round"]["claimed_at"] = json!(asked);
+    approve(&mut r, &id, "a").unwrap();
+    assert!(crate::service_runtime::turn::awaited(&r["round"]));
+    end_turn(&mut r["round"], true, 40);
+    assert_eq!(call(&mut r, &id)["state"], "approved");
+    // The next turn knew of the approval and leaves without having used it.
+    r["round"]["claimed_at"] = json!(asked + 1);
+    assert!(!crate::service_runtime::turn::awaited(&r["round"]));
+    end_turn(&mut r["round"], true, 50);
+    assert!(waiting(&r["round"]));
 }
 
 #[test]

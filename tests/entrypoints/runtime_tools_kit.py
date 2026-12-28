@@ -214,14 +214,14 @@ class Round:
         self.decide("approve", item, token)
         return item
 
-    def hand_over(self):
+    def hand_over(self, **params):
         saved = self.agent(
             "checkpoint",
             turn=self.grant["turn"],
             message="saved",
             context={"at": "asked"},
         )
-        return self.agent("yield", **saved)
+        return self.agent("yield", **saved, **params)
 
     def deliver(self, note="done"):
         assert self.agent("deliver", delivery={"note": note})["accepted"]

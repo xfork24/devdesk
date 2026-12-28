@@ -35,7 +35,7 @@
 | `outcome_unconfirmed` | 目标迟迟不确认一笔操作，平台在低频查单 |
 | `transaction_blocked`、`compensation_failed` | 业务操作或补偿停在需要人工决定的地方，原因见请求的 `handling` |
 | `peer_unreachable` | 跨包委托的投递失败 |
-| `object_degraded` | 对象缺少一份副本 |
+| `object_degraded` | 有对象没有在两份存储中都核对无误，或一份存储没有应答。恢复后自动补写并解除，日志给出原因 |
 | `archive_failing` | 有归档已连续失败 3 次以上 |
 | `archive_lag` | 归档积压超过 30 秒 |
 | `webhook_dead` | 有回调已停止投递，处理见[投递失败的回调](#投递失败的回调) |

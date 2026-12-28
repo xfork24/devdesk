@@ -31,12 +31,14 @@ HOOK = {
 
 
 def lines(pool):
-    """Every line of every process of the scene. Each of them is one event."""
-    found = []
-    for path in sorted(pool.out.glob("*-*.log")):
-        for line in path.read_text().splitlines():
-            found.append(json.loads(line))
-    return found
+    """Every line of every process of this scene. Each of them is one event. Other cases leave their
+    logs in the same directory."""
+    names = {f"{process.role}-{process.args[-1]}.log" for process in pool.processes}
+    return [
+        json.loads(line)
+        for name in sorted(names)
+        for line in (pool.out / name).read_text().splitlines()
+    ]
 
 
 def events(pool, name, **fields):
@@ -262,7 +264,9 @@ def alerts(args):
             assert told["service"] == pool.scope["service"], told
         health = pool.rpc("health", "admin")
         assert set(expected) <= {d["alert"] for d in health["alert_details"]}, health
-        assert health["alert_delivery"] == {"pending": 0, "failing": 0}, health
+        # The receiver has a message a moment before the store knows that it has arrived.
+        quiet = {"pending": 0, "failing": 0}
+        until(lambda: pool.rpc("health", "admin")["alert_delivery"] == quiet, 20)
         # The receiver is away while everything is repaired. Nothing is lost.
         receiver.away = True
         door.open()

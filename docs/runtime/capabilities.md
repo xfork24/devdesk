@@ -55,7 +55,7 @@ Runtime 不启动模型进程。工作流效果把请求转为 `waiting_agent`�
 | `service.agent.tool` | agent | 使用工具：`tool`、`parameters`、`command_id` |
 | `service.agent.review_tool`、`approve_tool`、`reject_tool` | approver | 按 `call` 查看一次写入，按 `digest` 批准或拒绝，拒绝时附 `reason` |
 | `service.agent.provision` | admin | 按 `agent_inventory` 建立资源，每个部署执行一次 |
-| `service.agent.checkpoint`、`yield` | agent | 保存上下文，把下一轮交给其他执行者。`yield` 可附原因 `code` |
+| `service.agent.checkpoint`、`yield` | agent | 保存上下文，把下一轮交给其他执行者。`yield` 可附原因 `code`。为等待审批而移交时带 `awaiting: true`，移交期间到达的决定保留给下一轮，也不计入 `max_turns` |
 | `service.agent.deliver` | agent | 交付结果，按步骤冻结的 Spec 校验 |
 | `service.agent.reconcile` | admin | 处理授权过期、结果不明的轮次，见[执行端丢失之后](agent-executor.md#执行端丢失之后) |
 | `service.agent.review_rollback`、`rollback` | compensator | 撤销该轮已经提交的库内写入 |
@@ -121,7 +121,7 @@ Runtime 不启动模型进程。工作流效果把请求转为 `waiting_agent`�
 2. **决定**。审批人看到工具、参数、理由、每项资源的前后数量和发起人。批准或拒绝的摘要包含这些内容和当时的修订。
 3. **写入**。Agent 用同样的参数再次调用，得到 `committed` 和回执，或 `rejected` 和审批人写的原因。被拒绝的写入在本轮不能再提出，可以换参数再提。
 
-资源的修订在提出、展示和批准时各读一次，批准时以当时的修订为准，旧页面上的批准返回 `approval_mismatch`。批准到写入之间修订又变了，就什么都不写，批准作废，同一项写入带着最新数量和原因 `resource_changed` 重新等待批准。资源只会因为已批准的写入或撤销而变化，平台自己不重试，所以每次重新询问都对应一笔已经完成的其他写入，争用不会无限循环，也不会写入没有人看过的内容。审批人失去权限时原因为 `approval_revoked`，本轮移交后尚未使用的批准以 `turn_ended` 作废。
+资源的修订在提出、展示和批准时各读一次，批准时以当时的修订为准，旧页面上的批准返回 `approval_mismatch`。批准到写入之间修订又变了，就什么都不写，批准作废，同一项写入带着最新数量和原因 `resource_changed` 重新等待批准。资源只会因为已批准的写入或撤销而变化，平台自己不重试，所以每次重新询问都对应一笔已经完成的其他写入，争用不会无限循环，也不会写入没有人看过的内容。审批人失去权限时原因为 `approval_revoked`，本轮移交后尚未使用的批准以 `turn_ended` 作废，只有带 `awaiting` 移交时，本轮刚提出的写入得到的批准保留。
 
 - 参数相同就是同一次写入，与 `command_id`、执行实例和轮次无关，理由的措辞也不影响。丢失答复或换节点后重复调用只会得到原来的回执。同一 `command_id` 换参数返回 `idempotency_conflict`。确实要重复同样的改动时，在参数中加入区分的字段。
 - 等待审批没有期限，也不计入 `max_turns`。Agent 可以保存检查点并移交，审批人在没有人持有这一轮时也能决定，下一次领取时从 `tool_calls` 看到结果。授权过期而没有移交的轮次按[登记](agent-executor.md#执行端丢失之后)处理。

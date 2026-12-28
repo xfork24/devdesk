@@ -1,6 +1,10 @@
 //! One connection with the statements it has prepared, so that a query costs one round trip.
+use super::line::Patience;
 use postgres::{Client, Error, Row, Statement, Transaction, types::ToSql};
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant},
+};
 
 type Params<'p> = &'p [&'p (dyn ToSql + Sync)];
 type Prepared = HashMap<String, Statement>;
@@ -8,19 +12,35 @@ type Prepared = HashMap<String, Statement>;
 pub(super) struct Session {
     client: Client,
     prepared: Prepared,
+    patience: Patience,
+    silent: Duration,
+    /// When it was opened or last given back.
+    pub used: Instant,
+    pub backend: i32,
 }
 impl Session {
-    pub fn new(client: Client) -> Self {
+    /// `silent`: how long to wait without hearing anything, see `line.rs`.
+    pub fn new(client: Client, patience: Patience, silent: Duration, backend: i32) -> Self {
+        patience.set(Some(silent));
         Self {
             client,
             prepared: Prepared::new(),
+            patience,
+            silent,
+            used: Instant::now(),
+            backend,
         }
+    }
+    /// It was given up although nobody said that it is closed.
+    pub fn silent(&self) -> bool {
+        self.patience.ended()
     }
     pub fn is_closed(&self) -> bool {
         self.client.is_closed()
     }
     /// For statements that run once.
     pub fn client(&mut self) -> &mut Client {
+        self.patience.set(Some(self.silent));
         &mut self.client
     }
     /// One query without a transaction around it.
@@ -36,6 +56,7 @@ impl Session {
         self.client.query_one(&statement, params)
     }
     pub fn begin(&mut self, look: bool) -> Result<Link<'_>, Error> {
+        self.patience.set(Some(self.silent));
         let mut open = self.client.build_transaction();
         if look {
             // Not read-only: that is how the durability check tells a server that takes no writes.
@@ -44,6 +65,7 @@ impl Session {
         Ok(Link {
             db: open.start()?,
             prepared: &mut self.prepared,
+            patience: &self.patience,
         })
     }
 }
@@ -52,12 +74,21 @@ impl Session {
 pub(super) struct Link<'a> {
     pub db: Transaction<'a>,
     prepared: &'a mut Prepared,
+    patience: &'a Patience,
 }
 impl Link<'_> {
+    /// The statements of this transaction may take this long. This side waits twice as long.
+    pub fn allow(&mut self, limit: Duration) -> Result<(), Error> {
+        self.patience.set(Some(limit * 2));
+        let limit = limit.as_millis();
+        self.db
+            .batch_execute(&format!("SET LOCAL statement_timeout={limit}"))
+    }
     pub fn nested(&mut self) -> Result<Link<'_>, Error> {
         Ok(Link {
             db: self.db.transaction()?,
             prepared: self.prepared,
+            patience: self.patience,
         })
     }
     fn statement(&mut self, sql: &str) -> Result<Statement, Error> {

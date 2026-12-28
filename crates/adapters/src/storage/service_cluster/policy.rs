@@ -1,8 +1,9 @@
 //! The rules of a scope that change while it runs. Every transaction learns their revision with the
 //! gate and reads them only if this process does not know that revision yet, so a change counts for
 //! whoever begins after it, in every process, and costs the others nothing.
-use super::{Arc, Link, Mode, Outcome, Store, TOO_NARROW, Tx, Value, error};
-use postgres::{Client, NoTls};
+use super::{
+    Arc, Link, Mode, Outcome, Store, TOO_NARROW, Tx, Value, address::Address, error, line,
+};
 use serde_json::json;
 
 /// Revision 0 has no rules: no Control has taken over the scope yet.
@@ -132,7 +133,7 @@ impl Tx<'_> {
 /// The database role behind this connection, if it owns the tables. Only the owner may take over
 /// values from a file without a second administrator.
 pub fn schema_owner(database: &str) -> Outcome<Value> {
-    let mut db = Client::connect(database, NoTls).map_err(error)?;
+    let mut db = line::patient(&Address::parse(database)?)?;
     super::versions::check(&mut db)?;
     super::versions::owner(&mut db)?;
     db.query_one("SELECT current_user::text", &[])

@@ -375,6 +375,7 @@ impl Turn<'_> {
             json!({"turn":self.grant["turn"],"message":"交接","context":self.talk.context()}),
         )?;
         more["checkpoint"] = saved["checkpoint"].clone();
+        more["awaiting"] = json!(matches!(end, End::Asked));
         self.call("yield", more).map(drop)
     }
 }

@@ -129,7 +129,7 @@ class Target:
         self.process.wait(timeout=10)
 
 
-def certificates(directory):
+def certificates(directory, names="IP:127.0.0.1"):
     """A private authority and a server certificate for this machine, made for this run only."""
     directory.mkdir()
 
@@ -142,7 +142,7 @@ def certificates(directory):
     config.write_text(
         "[req]\ndistinguished_name=name\n[name]\n"
         "[ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=keyCertSign\n"
-        "[server]\nbasicConstraints=CA:FALSE\nsubjectAltName=IP:127.0.0.1\n"
+        "[server]\nbasicConstraints=CA:FALSE\nsubjectAltName=" + names + "\n"
     )
     request = ["req", "-config", config, *curve]
     issue = ["-subj", "/CN=test authority", "-x509", "-extensions", "ca", "-days", "2"]
@@ -449,6 +449,18 @@ def cases(pool):
     result["atomic"] = atomic.result("failed")
     assert db(pool, "stock", "select qty from slots order by item") == [(10,), (10,)]
     return result
+
+
+def unhurried():
+    """For scenarios that hold an order up on purpose: the reservation outlasts them."""
+    rules = declarations()
+    rules["reserve"]["saga"]["reservation_ms"] = 300000
+    return rules
+
+
+def patient(directory, manifest):
+    package(directory, manifest)
+    manifest["services"][0]["transactions"] = unhurried()
 
 
 @contextlib.contextmanager

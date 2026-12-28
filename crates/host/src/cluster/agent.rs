@@ -19,10 +19,13 @@ pub(super) fn prepare(c: &Cluster, r: &mut Value, e: &Value) -> Outcome<()> {
     Ok(())
 }
 pub(super) fn revoke(round: &mut Value, now: u64) {
+    end_turn(round, false, now);
+}
+fn end_turn(round: &mut Value, awaiting: bool, now: u64) {
     for key in ["grant", "actor", "generation", "until"] {
         round[key] = Value::Null;
     }
-    kernel::tool::calls::end_turn(round, now);
+    kernel::tool::calls::end_turn(round, awaiting, now);
 }
 
 fn checkpoint(r: &mut Value, p: &Value, principal: &str, at: u64) -> Outcome<Value> {
@@ -50,10 +53,13 @@ fn checkpoint(r: &mut Value, p: &Value, principal: &str, at: u64) -> Outcome<Val
 
 /// A voluntary handoff or explicit reconciliation of an expired turn may
 /// preserve completed tool receipts and open questions, but never a grant or unused approval.
+/// `awaiting`: the agent hands over because it waits for a person. What that person has decided
+/// meanwhile is what it waits for, so it stays.
 fn handoff(round: &mut Value, p: &Value, now: u64) -> Outcome<Value> {
     let turn = round["turn"].as_u64().unwrap_or(1);
     // Whoever hands over because a person has to decide has not used up a turn.
-    let waiting = kernel::turn::asked(round);
+    let awaiting = p["awaiting"] == true;
+    let waiting = kernel::turn::asked(round) || (awaiting && kernel::turn::awaited(round));
     checked(waiting || kernel::turn::another(round), "turn_limit")?;
     checked(
         round["id"] == p["round_id"]
@@ -63,7 +69,7 @@ fn handoff(round: &mut Value, p: &Value, now: u64) -> Outcome<Value> {
             && round["checkpoint"]["digest"] == p["checkpoint"],
         "needs_reconciliation",
     )?;
-    revoke(round, now);
+    end_turn(round, awaiting, now);
     round["turn"] = json!(turn + 1);
     if waiting {
         kernel::turn::exempt(round);

@@ -139,11 +139,15 @@ pub fn refresh(
     Ok(over)
 }
 
-/// An approval belongs to one turn. What was written or refused stays.
-pub fn end_turn(round: &mut Value, now: u64) {
+/// An approval belongs to one turn. What was written or refused stays. `awaiting`: the agent left
+/// because it waits for a person, so what it asked in this turn may have been approved meanwhile.
+/// The next turn is there to use exactly that.
+pub fn end_turn(round: &mut Value, awaiting: bool, now: u64) {
+    let since = round["claimed_at"].as_u64().unwrap_or(0);
     let calls = round["calls"].as_object_mut();
     for call in calls.into_iter().flat_map(|calls| calls.values_mut()) {
-        if call["state"] == "approved" {
+        let awaited = awaiting && call["asked_at"].as_u64().unwrap_or(0) >= since;
+        if call["state"] == "approved" && !awaited {
             void(call, TURN_ENDED, now);
         }
     }
