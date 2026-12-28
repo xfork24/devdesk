@@ -4,7 +4,7 @@
 
 ## JSON Schema 地图
 
-[`schemas/`](../../../schemas/README.md) 有 43 个 `.schema.json` 契约文件，另有两份 JSON 数据：服务验收规则登记表 [`service-acceptance-rules.json`](../../../schemas/service-acceptance-rules.json) 和结果主表选取用例 [`result-layout-cases.json`](../../../schemas/result-layout-cases.json)。
+[`schemas/`](../../../schemas/README.md) 有 45 个 `.schema.json` 契约文件，另有两份 JSON 数据：服务验收规则登记表 [`service-acceptance-rules.json`](../../../schemas/service-acceptance-rules.json) 和结果主表选取用例 [`result-layout-cases.json`](../../../schemas/result-layout-cases.json)。
 
 | 类别 | Schema 文件 | 运行时补充校验 |
 |---|---|---|
@@ -17,7 +17,7 @@
 | 领域包扩展（7） | [`domain-package`](../../../schemas/domain-package.schema.json)、[`domain-entity-types`](../../../schemas/domain-entity-types.schema.json)、[`domain-contributions`](../../../schemas/domain-contributions.schema.json)、[`domain-integration-templates`](../../../schemas/domain-integration-templates.schema.json)、[`domain-service`](../../../schemas/domain-service.schema.json)、[`domain-model-v1`](../../../schemas/domain-model-v1.schema.json)、[`domain-capability-discovery`](../../../schemas/domain-capability-discovery.schema.json) | 清单格式 2 / 协议 3 协商、实体关系基数、集成模板与前端 SDK/Kit 兼容 |
 | 服务验收与受理（4） | [`acceptance-opinion`](../../../schemas/acceptance-opinion.schema.json)、[`delegation-acceptance-criteria`](../../../schemas/delegation-acceptance-criteria.schema.json)、[`delegation-acceptance-receipt`](../../../schemas/delegation-acceptance-receipt.schema.json)、[`preflight-receipt`](../../../schemas/preflight-receipt.schema.json) | 意见绑定被决定的确切输出，回执由 Host 签发，受理前检查未通过时不启动 |
 | Host 协议与生命周期（3） | [`rpc`](../../../schemas/rpc.schema.json)、[`service-api`](../../../schemas/service-api.schema.json)、[`host-lifecycle`](../../../schemas/host-lifecycle.schema.json) | 会话认证、显式 `project_id`/`domain_epoch`、CAS 版本与 `command_id` 幂等 |
-| 集群事务（1） | [`service-transactions`](../../../schemas/service-transactions.schema.json) | 角色、租约、审批摘要、尝试次数与证据签名由 Control 在同一数据库事务中核对 |
+| 集群部署与事务（3） | [`runtime-deployment`](../../../schemas/runtime-deployment.schema.json)、[`target-protocol`](../../../schemas/target-protocol.schema.json)、[`service-transactions`](../../../schemas/service-transactions.schema.json) | 生产部署配置跨字段规则、目标适配器能力证书与签名协议，以及角色、租约、审批摘要与尝试次数校验 |
 
 `service-api` 描述领域服务的结果、事件和错误，开发 Host 与 Control 共用。其中 `pending_transactions` 和 `saga_next` 只由声明了外部操作的服务产生。对外事件流只使用公开的事件类型，集群时间线的内部类型见[领域服务 API](domain-service-api.md#结果事件和错误的机器契约)。`service-transactions` 只用于 Control 的 [`/transactions` 接口](rpc.md#事务命令)，OpenAPI 文档和 SDK 类型都由它生成。
 

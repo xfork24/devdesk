@@ -15,7 +15,9 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" build "$DOMAIN_SRC" --out service.zip
 
 ## 预检
 
-预检使用与 Control、Runtime 相同的校验代码，不启动服务，也不写状态。包需要而部署不提供的扩展、材料操作、业务操作、交互角色、内部服务授权和事务目标，以 `package_unsupported` 一次全部列出，上传新包时同样检查。处理器返回了契约没有声明的效果，这类错误只有运行时才能发现。
+预检复用 Control 与 Runtime 的同一套校验逻辑，不启动服务也不写状态。包依赖但部署未提供的扩展、材料操作、业务操作、交互角色、内部服务授权和事务目标，会以 `package_unsupported` 一次性全部列出（上传新包时同样执行该检查）。处理器返回了契约未声明的效果这类错误则需在运行时触发。
+
+> 离线检查单个配置文件语法与字段请见[配置检查与字段表](configuration.md)；检查租户数据库账号隔离请使用 `--role preflight --database`（见[数据库账户与租户隔离](storage-and-recovery.md#数据库账户与租户隔离)）；离线重放历史请求请使用 `--role preflight --replay`（见[排查请求](operations.md#排查请求)）。
 
 ```sh
 node "$DEVDESK_SDK/cli/devdesk-domain.mjs" preflight service.zip --host ./devdesk-host --target target.json --inventory
@@ -55,7 +57,7 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" preflight service.zip --host ./devdes
 
 `trusted_keys` 只给出首批公钥，之后[在线增减](operations.md#配置变更)。增加公钥要两名管理员，撤销由一名完成。更换发布密钥时，先增加新公钥，用新私钥签名并发布新版本，等旧签名的版本不再被在途请求引用，再撤销旧公钥。
 
-撤销公钥后，只由它签名的包以 `release_revoked` 拒绝，与列入 `revoked_digests` 相同：不再受理和分发，仍在使用它的请求在下一步停住。各进程配置中的基准包也由它签名时，要先把基准包换成新公钥签名的。
+撤销公钥后，仅由该公钥签名的领域包将以 `release_revoked` 被拒绝，效果等同于加入 `revoked_digests`：停止受理和分发，正在使用它的在途请求会在下一步暂停。若各进程配置中的基准包也由该公钥签名，须先将基准包替换为新公钥签名的版本。
 
 ## 受管发布
 

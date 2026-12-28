@@ -6,7 +6,7 @@
 
 | 专题 | 核心模块与实现 |
 |---|---|
-| [出厂配置嵌入与全局目录](factory-and-configuration.md) | `build.rs` 嵌入 `kernel/core/`。`configuration/factory_bundle.rs` 装载出厂源，`configuration/catalog.rs` 提供 `GlobalStore` |
+| [出厂配置嵌入与全局目录](factory-and-configuration.md) | `build.rs` 嵌入 `kernel/core/` 与 `kernel/core-workspace/`。`configuration/factory_bundle.rs` 装载出厂源，`configuration/catalog.rs` 提供 `GlobalStore` |
 | [SQLite、资源提交、产物与集群存储](storage-and-source-codecs.md) | `storage/` 负责连接池、资源提交与产物存储，`configuration/source_*.rs` 管理配置源，`workflow/` 提供有界读模型。SQLite 基线为全局 25、项目 66。`storage/service_cluster.rs` 是集群存储 |
 | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md) | `lifecycle/feature_pack/` 保存终态工作包，`lifecycle/` 还承载归档、投影、缓存、项目搬迁与清理，`storage/schema_migration/` 提供离线升级、备份与恢复。性能观测位于 `performance/` |
 | [领域包管理与跨项目经验索引](domain-packages-and-experience.md) | `domain_packages/` 负责登记、作用域、Worker 和集群使用的 `ServiceBundle`，`experience/` 提供经验索引 |
@@ -20,6 +20,6 @@
 
 - 本 crate 不推进业务状态，生产代码不调用工作流编译或任务正文渲染，由 `check-architecture.sh` 检查。
 - `crates/adapters/tests/` 用真实 SQLite 与受控端口夹具同时覆盖 `devdesk-core` 的应用逻辑和本 crate 的存储、协议实现。
-- 集群存储没有 crate 内测试，由 `tests/entrypoints/runtime_*.py` 覆盖。
+- 集群存储的单元规则测试位于 `storage/service_cluster/` 内（`cargo test -p devdesk-adapters --locked --lib service_cluster`），跨进程持久化、故障切换与对象存储场景由 `tests/entrypoints/runtime_*.py` 覆盖。
 
 入口：[lib.rs](../../../crates/adapters/src/lib.rs) · 全量文件索引：[files.md](files.md) · 架构背景：[分层设计](../../design/layers.md) / [数据与恢复设计](../../design/data-and-recovery.md)。

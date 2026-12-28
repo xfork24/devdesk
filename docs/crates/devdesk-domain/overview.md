@@ -8,7 +8,7 @@
 
 | 专题 | 覆盖模块与核心内容 |
 |---|---|
-| [工作归属、产物与工程契约](work-and-materials.md) | `records/` 保存工作归属与项目状态类型，`delivery/` 保存产物、交付物和 Spec，`error/` 保存跨层错误契约 |
+| [工作归属、产物与交付契约](work-and-materials.md) | `records/` 保存工作归属与项目状态类型，`delivery/` 保存产物、交付物和 Spec，`error/` 保存跨层错误契约 |
 | [配置源、引用图与规范](configuration-and-sources.md) | `configuration/` 保存源、引用图、作用域、标准、用量和模板目录 |
 | [工作流结构、规则与编排](workflows-and-checks.md) | `workflow/` 保存工作流定义、驱动、时限、失败、变更、编排、代批授权和改进合同 |
 | [运行环境、会话、权限与接入](runtime-and-permissions.md) | `agents/`、`execution/` 和 `permissions/` 保存会话、运行、领域服务步骤及权限合同；`agent_task.rs`、`agent_context.rs`、`model_provider.rs`、`model_usage.rs` 和 `permission_profile.rs` 位于 `src/` 根 |

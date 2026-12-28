@@ -52,7 +52,7 @@ flowchart LR
 | `./scripts/check/check-defaults.sh` | `kernel/core`、`kernel/engineering` 及两个内置领域包目录的标识归属、修订唯一性、引用闭合与未登记文件 |
 | `./scripts/check/check-permissions.sh` | `permissions/backends/manifest.json` 登记的资产摘要，内置权限预设与后端清单的 JSON Schema。需要先安装 `scripts/check/requirements.txt` |
 | `python3 scripts/check/configuration_usage.py` | 同样四个目录的引用索引是否最新，传 `--write` 可刷新 |
-| `cargo test -p devdesk-adapters --test schema_contracts --locked` | Rust 侧的内嵌配置、工具、权限与 Schema 契约 |
+| `cargo test -p devdesk-adapters --features test-fixtures --test schema_contracts --locked` | Rust 侧的内嵌配置、工具、权限与 Schema 契约 |
 | `python3 scripts/check/check-tool-definitions.py` | 生产代码中写死的工具修订与按 `qualified_name` 分发的 `match` 只减不增（基线 `scripts/check/tool-definition-ratchet.json`），`categories` 格式，`tool_selections` 指向的工具存在 |
 | `cargo test -p devdesk-engineering-adapters --lib tool_definition_consistency --locked` | 实现注册表、内核工具定义与内置扩展清单三方一致，无白名单 |
 
@@ -67,7 +67,7 @@ L0/L1 的每个平台工具分两半：定义在 `kernel/` 的 JSON 里，实现
 | `qualified_name`、`description`、输入输出 schema | 处理函数 |
 | `handler`：绑定的实现 id。旧修订没有该字段时按 `qualified_name` 绑定 | 副作用上限 `SideEffect`：`pure` / `workspace_write` / `project_write` / `external` |
 | `categories`：`control` / `manager` / `data_plane` / `agent` / `workflow_step` / `internal`，第一个为主分类 | 是否可能联网 |
-| `semantics`：只读、联网、运行时租约、快照、核验报告、按输入字段跳过、只读操作等 | 回执核对器（`verifier`，按扩展组引用）与恢复类别（`reconciliation`） |
+| `semantics`：只读、联网、运行时租约、快照、核验报告、按输入字段跳过、只读操作等 | 回执核对器（`verifier`，按扩展组引用）与核对类别（`reconciliation`） |
 | 扩展身份、所需能力与环境变量：`kernel/<扩展>/extension.json` | 处理器在实现旁用 `handler_registrations!` 登记（`HandlerContract`） |
 
 JSON 只能比实现契约更严格。安装时（`governance.rs` 调用 `validate_platform_definition`）和测试中都会拒绝：给 `pure` 以外的实现声明 `read_only`；实现可能联网却没有声明 `requires_network`；`verifier`、`reconciliation` 与实现不相等；`read_only_operations` 既不为空也不等于实现允许的集合。错误信息指出字段与实现契约。即使绕过校验，运行时也取两者中更严格的一方（`tool_binding::resolve`）。

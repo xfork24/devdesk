@@ -18,7 +18,7 @@ DevDesk 有三种调用面：面向客户端的外部协议、面向 Agent 的�
 - 两边执行同一份领域包契约，处理器收到的都是冻结输入、已提交状态和回执。
 - 凭据不通用。开发 Host 签发的令牌不能访问 Control，反过来也一样。把包从开发环境带到生产环境要重新预检、签名和授权，见[发布与升级](../runtime/releases.md)。
 - Control 只有 `service.*` 方法，没有配置、工作流、会话和查询接口。外部 Agent 执行端经 `service.agent.*` 领取和交付轮次。逐条对照见[HTTP、RPC 与事件参考](reference/rpc.md)。
-- `--role runtime` 和 `--role adapter` 没有 HTTP 端口，不是客户端入口。
+- `--role runtime`、`--role adapter` 和 `--role agent` 不提供业务 HTTP 入口（仅在配置 `metrics` 时监听独立指标端口）。
 
 [领域服务协议](reference/domain-service-api.md)属于客户端协议。自带或外部的 L3，以及获授权的无界面系统，都使用同一 L2 业务契约。HTTP、OpenAPI 和 MCP 外部接入工具用于 DevDesk 主动调用外部服务，方向相反，单独授权。
 

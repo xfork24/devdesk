@@ -43,21 +43,20 @@
 
 | 模块 | 职责 |
 |---|---|
-| [service_cluster.rs](../../../crates/adapters/src/storage/service_cluster.rs) | `Store` 按独占写入、业务事务、探测和续租分开使用连接。`Tx` 提供记录读写、事件、历史、变更流、到期查询和局部回滚。`Objects` 经 `curl` 以 SigV4 访问对象存储，写入带条件，读取核对摘要，单对象上限 64 MiB |
-| [bells.rs](../../../crates/adapters/src/storage/service_cluster/bells.rs) | 提交后用 `NOTIFY` 通知其他进程有到期记录或新事件，等待方每 3 秒兜底查询一次 |
-| [connections.rs](../../../crates/adapters/src/storage/service_cluster/connections.rs) | 有上限的连接池，用到时才打开，断开的连接和旧主库的连接不再借出 |
-| [coordination.rs](../../../crates/adapters/src/storage/service_cluster/coordination.rs) | 核对数据库身份，业务键占用，部署组配额，优先原节点的领取，停滞统计 |
-| [durability.rs](../../../crates/adapters/src/storage/service_cluster/durability.rs) | 何时算“已确认”：不核对、核对指名的时间线与备库，或核对由管理器更换的主库 |
-| [ledger.rs](../../../crates/adapters/src/storage/service_cluster/ledger.rs) | v2 账本布局：把事务账本拆成行，按命令只锁相关行 |
-| [link.rs](../../../crates/adapters/src/storage/service_cluster/link.rs) | 一个连接与它已准备的语句 |
-| [locks.rs](../../../crates/adapters/src/storage/service_cluster/locks.rs) | 三类事务各锁哪些记录，以及全局唯一的加锁顺序 |
-| [manager.rs](../../../crates/adapters/src/storage/service_cluster/manager.rs) | 询问 Patroni：谁持有任期，旧时间线在哪里结束，规则是否安全 |
-| [retention.rs](../../../crates/adapters/src/storage/service_cluster/retention.rs) | 保留策略、清理声明的签名，以及删除历史与文件的数据库函数的调用 |
-| [term.rs](../../../crates/adapters/src/storage/service_cluster/term.rs) | 主库的任期：新主库要证明没有丢失已确认的记录才能使用，否则关闭整个库。文件开头写明为什么世代可以不变 |
+| [service_cluster.rs](../../../crates/adapters/src/storage/service_cluster.rs) | `Store` 按独占写入、业务事务、探测和续租分开使用连接，`Tx` 提供记录读写、事件、历史、变更流、到期查询与局部回滚 |
+| [objects.rs](../../../crates/adapters/src/storage/service_cluster/objects.rs) | `Objects`（含 `objects/keys.rs`、`objects/parts.rs`）经 `curl` 以 SigV4 访问对象存储，支持条件写入、分段上传、双写镜像与摘要校验，单对象上限 64 MiB |
+| [accounts.rs](../../../crates/adapters/src/storage/service_cluster/accounts.rs)、[address.rs](../../../crates/adapters/src/storage/service_cluster/address.rs)、[settings.rs](../../../crates/adapters/src/storage/service_cluster/settings.rs) | 数据库租户角色与行级策略（`011.sql`）、PostgreSQL 连接串与 TLS 证书校验、连接前配置检查 |
+| [bells.rs](../../../crates/adapters/src/storage/service_cluster/bells.rs) | 提交后通过 `NOTIFY` 唤醒等待进程，等待方另每 3 秒兜底轮询一次 |
+| [connections.rs](../../../crates/adapters/src/storage/service_cluster/connections.rs)、[link.rs](../../../crates/adapters/src/storage/service_cluster/link.rs)、[line.rs](../../../crates/adapters/src/storage/service_cluster/line.rs) | 有上限连接池、单连接预备语句与客户端侧连接活跃超时检测（断开或旧主库连接不再借出） |
+| [coordination.rs](../../../crates/adapters/src/storage/service_cluster/coordination.rs)、[policy.rs](../../../crates/adapters/src/storage/service_cluster/policy.rs)、[registry.rs](../../../crates/adapters/src/storage/service_cluster/registry.rs) | 数据库身份核对、业务键占用与组配额、带修订缓存的现行规则、受管发布与节点登记 |
+| [audit.rs](../../../crates/adapters/src/storage/service_cluster/audit.rs)、[desk.rs](../../../crates/adapters/src/storage/service_cluster/desk.rs)、[findings.rs](../../../crates/adapters/src/storage/service_cluster/findings.rs)、[meter.rs](../../../crates/adapters/src/storage/service_cluster/meter.rs)、[rounds.rs](../../../crates/adapters/src/storage/service_cluster/rounds.rs) | 统一审计与回调查询、无锁审批/运维台列表、告警状态行、拒绝计量以及轻量可领取 Agent 轮次查询 |
+| [durability.rs](../../../crates/adapters/src/storage/service_cluster/durability.rs)、[manager.rs](../../../crates/adapters/src/storage/service_cluster/manager.rs)、[term.rs](../../../crates/adapters/src/storage/service_cluster/term.rs) | 数据持久化确认条件、Patroni 高可用状态查询，以及主库任期核验（新主库须证明未丢失已确认记录，否则关闭全库） |
+| [ledger.rs](../../../crates/adapters/src/storage/service_cluster/ledger.rs)、[locks.rs](../../../crates/adapters/src/storage/service_cluster/locks.rs) | v2 事务账本行级拆分布局，以及三类事务的锁定范围与全局加锁顺序 |
+| [retention.rs](../../../crates/adapters/src/storage/service_cluster/retention.rs) | 保留策略、清理声明签名以及历史与孤立对象的数据库函数调用 |
 
-- 写事务先通过作用域的闸门（咨询锁），再核对 `runtime_authority` 的世代并取数据库时钟。世代变化后，旧进程的提交会失败。
-- `Store::shared` 与其他事务同时通过闸门，读到哪条记录就锁哪条，顺序见 [locks.rs](../../../crates/adapters/src/storage/service_cluster/locks.rs) 的表格，违反顺序的代码在调试构建中直接报错。`Store::write` 独占闸门，用于撤权、发布、换代、启动和 Agent 轮次。闸门按先后排队，持续的共享负载不会挤占独占者。`Store::read` 读一个快照，不加锁。
-- 事件先缓存在事务里，提交前的最后一条语句统一编号。游标行只在这条语句到提交之间被占用，因此读者看到的编号没有空洞。
+- 写事务先获取作用域咨询锁，再核对 `runtime_authority` 的写入世代（`generation`）并取数据库时钟；世代变更后，旧进程的提交会被拒绝。
+- `Store::shared` 允许并发持有共享咨询锁，按 [locks.rs](../../../crates/adapters/src/storage/service_cluster/locks.rs) 规定的全局顺序逐行加锁（违反顺序在调试构建中直接触发断言失败）。`Store::write` 独占咨询锁，用于撤权、发布、换代、启动和 Agent 轮次；锁等待队列按先来先服务排队，持续共享负载不会饿死独占写入。`Store::read` 读取一致性快照，不加锁。
+- 事件先在事务内缓存，提交前由最后一条语句统一分配序号；游标行仅在该语句到事务提交期间短暂占用，保证读者看到的事件序号连续无跳号。
 - 通知在业务事务提交之后，由单独的连接合并发送，因为 PostgreSQL 会让带通知的事务逐个提交。丢失通知或监听断开只增加最多 3 秒延迟，监听恢复后所有等待方重新查询。
 - 名额有限的检查用 `Store::limited`：离上限较远时并行，接近上限时逐个进行，结果始终精确。
 - 领取、配额和健康报告只读未结记录、部分索引和 `runtime_tally` 的计数，耗时不随历史增长。计数由约束触发器在提交时更新，因此计数行总是最后一把锁。视图 `runtime_drift` 用全部记录重算并列出差异，为空才正确。

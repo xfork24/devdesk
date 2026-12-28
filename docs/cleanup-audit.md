@@ -1,5 +1,7 @@
 # 代码瘦身审计报告（`before-code-cleanup` → `main`）
 
+> **历史快照说明：** 本文记录的是 2026-12-18 的审计与恢复现场，**不代表当前代码行为**。例如文中所称被移除的部分守卫（如 `domain.install` 审阅摘要校验、签名校验、预览摘要校验等）后续已按需恢复或调整，现行守卫状态以 [`CLAUDE.md`](../CLAUDE.md) 与当前源码为准。
+
 审计日期 2026-12-18。比较对象：`before-code-cleanup`（瘦身前，提交 `690b8ceb`）与 `main`（瘦身后，`ac2d7245`，领先 48 个提交）。
 
 ## 恢复结果（分支 `restore/cleanup-regressions`，已合并到 `main`）

@@ -6,20 +6,18 @@
 
 ## 模块职责
 
-| 模块 | 职责 |
-|---|---|
-| [service_runtime.rs](../../../crates/core/src/service_runtime.rs) | `prepare` 校验效果并算出步骤身份与命令号，另有定时、文件回执、提问、完成和结果的公共处理 |
-| [continuation.rs](../../../crates/core/src/service_runtime/continuation.rs) | `ExecutionScope` 绑定一次调用的不可变字段，`reduce` 应用一个效果，取消见 `transition::cancel` |
-| [decision.rs](../../../crates/core/src/service_runtime/decision.rs) | 失败裁定、检查点的写入与核对、外部事实的过期判断 |
-| [replay.rs](../../../crates/core/src/service_runtime/replay.rs) | 用当前规则重算一段历史，逐个事件与记录比较 |
+| [continuation.rs](../../../crates/core/src/service_runtime/continuation.rs)、[transition.rs](../../../crates/core/src/service_runtime/transition.rs) | `ExecutionScope` 绑定调用不可变字段，`reduce` 应用效果推进检查点；`transition` 集中处理 `blocked`/`cancelling`/`cancelled`/`failed` 状态迁移 |
+| [decision.rs](../../../crates/core/src/service_runtime/decision.rs)、[deadline.rs](../../../crates/core/src/service_runtime/deadline.rs) | 失败裁定、检查点封存与核对、外部事实过期判断，以及扣除人工等待后的请求期限计算 |
+| [replay.rs](../../../crates/core/src/service_runtime/replay.rs) | 用当前规则重算一段历史，逐个事件与记录比较（含 `family.rs`/`rules.rs`） |
 | [failure.rs](../../../crates/core/src/service_runtime/failure.rs)、[failure/codes.rs](../../../crates/core/src/service_runtime/failure/codes.rs) | 错误码分类表、重试间隔、可公开的原因，以及调用方能否重试 |
-| [handling.rs](../../../crates/core/src/service_runtime/handling.rs) | 停住的请求由谁处理、允许哪些动作，恢复与处置记录 |
-| [children.rs](../../../crates/core/src/service_runtime/children.rs)、[children/private.rs](../../../crates/core/src/service_runtime/children/private.rs) | 一步列出几个子请求、何时算有了结果、父请求何时能完成。`private` 管理保存在父请求记录里的子请求 |
-| [capability.rs](../../../crates/core/src/service_runtime/capability.rs) | 从签名契约的 `resources.execution_v1` 算出能力清单，与目标环境的授权比对 |
-| [provider.rs](../../../crates/core/src/service_runtime/provider.rs) | 在授权候选中选择 OCR 或模型，按质量、延迟或成本排序，并记录每个候选的排除原因 |
+| [handling.rs](../../../crates/core/src/service_runtime/handling.rs)、[alerts.rs](../../../crates/core/src/service_runtime/alerts.rs)、[events.rs](../../../crates/core/src/service_runtime/events.rs)、[policy.rs](../../../crates/core/src/service_runtime/policy.rs) | 停滞/阻断请求的责任方与处置记录（含 `business.rs`/`turn.rs`）、跨 Control 告警状态机、标准事件名表以及运行时现行规则 |
+| [tool.rs](../../../crates/core/src/service_runtime/tool.rs)、[turn.rs](../../../crates/core/src/service_runtime/turn.rs) | 运维方定义的受控 Agent 写工具及审批生命周期（含 `tool/calls.rs`）、Agent 轮次模型调用登记与丢失轮次续接裁定 |
+| [children.rs](../../../crates/core/src/service_runtime/children.rs)、[children/private.rs](../../../crates/core/src/service_runtime/children/private.rs) | 一步并发发起多个子请求、聚合条件与完成规则；`private` 管理保存在父请求记录中的同包私有子请求 |
+| [capability.rs](../../../crates/core/src/service_runtime/capability.rs)、[provider.rs](../../../crates/core/src/service_runtime/provider.rs) | 从签名契约的 `resources.execution_v1` 推导能力清单并与目标环境比对；按质量、延迟或成本在授权候选中择优选择 OCR 或模型 |
+| [planted.rs](../../../crates/core/src/service_runtime/planted.rs) | 仅调试构建（`planted-rules` 特性）启用的反例错误规则，用于验证 `runtime_parity.py` 期望表能检出差异 |
 | [service_binding.rs](../../../crates/core/src/service_binding.rs)、[service_binding/saga.rs](../../../crates/core/src/service_binding/saga.rs) | 解析事务声明，核对目标能力，把效果展开成整批计划。Saga 子模块校验依赖图与逆向动作，生成业务键 |
-| [service_transactions/mod.rs](../../../crates/core/src/service_transactions/mod.rs) | 事务账本的命令入口 `apply`、`apply_late`，按 `Permission` 区分管理员、执行者、审批人、观察者、补偿者和请求人 |
-| [effects.rs](../../../crates/core/src/service_transactions/effects.rs)、[reconciliation.rs](../../../crates/core/src/service_transactions/effects/reconciliation.rs) | 外部操作的计划、批准、许可、派发与核对，以及尝试记录和证据收件箱。同目录的 `balance.rs`、`closing.rs`、`probing.rs` 负责可退余额、残留结案和查单节奏 |
+| [service_transactions/mod.rs](../../../crates/core/src/service_transactions/mod.rs)、[outlook.rs](../../../crates/core/src/service_transactions/outlook.rs) | 事务账本命令入口 `apply`/`apply_late`（按 `Permission` 区分角色），以及非 Saga 推进情形的 `outlook` 下一动作视图 |
+| [effects.rs](../../../crates/core/src/service_transactions/effects.rs)、[reconciliation.rs](../../../crates/core/src/service_transactions/effects/reconciliation.rs) | 外部操作的计划、批准、许可、派发与核对，以及尝试记录、证据收件箱与审批台视图（同目录含 `balance.rs`/`closing.rs`/`probing.rs`/`desk.rs`） |
 | [resources.rs](../../../crates/core/src/service_transactions/resources.rs) | 库存修订、带期限的预留、原子调整组 |
 | [children.rs](../../../crates/core/src/service_transactions/children.rs) | 父子调用与跨部署委托的结清证明。只有规则与单测，目前没有宿主调用 |
 | [service_transactions/saga.rs](../../../crates/core/src/service_transactions/saga.rs) | `decision` 根据账本算出唯一的下一动作 |

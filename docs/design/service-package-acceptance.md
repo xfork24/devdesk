@@ -33,13 +33,13 @@
 |---|---|---|---|---|---|
 | R1 | 包标识 | id | 交付包的 id 与 package_id 不同 | 研发 implementation | 把 domain.json 顶层 id 改成 package_id，处理器键沿用同一前缀 |
 | R2 | 服务存在且可调用 | services[] | 没有已签 id 和版本的服务，handler 不是字符串，或 internal 为 true | 研发 implementation | 登记已签的 id 与 version，handler 填运行时处理器名，不写 internal: true |
-| R3 | 交付模式 | services[].modes | 模式集合与已签 delivery_modes 不同 | 研发 implementation | modes 逐项照抄 acceptance_criteria.service.modes |
+| R3 | 交付模式 | services[].modes | 模式集合与已签 delivery_modes 不同 | 研发 implementation | modes 逐项沿用 acceptance_criteria.service.modes |
 | R4 | 业务列出服务 | businesses[] | 已签业务没有列出该服务和版本，或业务写了页面 entry | 研发 implementation | businesses[].services 写 {id, version}，省略业务 entry |
-| R5 | 输入输出结构 | services[].input_schema、output_schema | 结构与已签不同（忽略 description、title、$comment、examples 和 required 的顺序） | 研发 implementation | 两份 Schema 照抄 acceptance_criteria.service，说明文字可以另写 |
-| R6 | 资源与文件数 | services[].materials、ocr、dependencies、operations、resources、ui、min_files、max_files | 授权范围、识别引擎及其顺序、已签的页面提示，或文件数范围与已签不同（ocr 缺省为 ocr.local/1，文件数缺省按 0） | 研发 implementation | 出现的字段照抄，没有出现的字段不写，不写空列表。ui 照抄已签的提示，可以再补充其他提示 |
-| R7 | 平台 RPC 与扩展 | requires.rpc、requires.extensions | 与已签 requires_rpc 或 requires_extensions 的集合不同 | 研发 implementation | requires.rpc 照抄 acceptance_criteria.requires_rpc，requires.extensions 照抄 requires_extensions，没有签署扩展时不写 |
+| R5 | 输入输出结构 | services[].input_schema、output_schema | 结构与已签不同（忽略 description、title、$comment、examples 和 required 的顺序） | 研发 implementation | 两份 Schema 的结构与 acceptance_criteria.service 保持一致，说明文字可自行补充 |
+| R6 | 资源与文件数 | services[].materials、ocr、dependencies、operations、resources、ui、min_files、max_files | 授权操作、识别引擎及顺序、已签页面提示或文件数范围与已签契约不符（ocr 默认 ocr.local/1，文件数默认 0） | 研发 implementation | 契约已声明的字段原样保留，未声明的字段省略且不填空列表；ui 原样保留已签提示，可额外补充其他提示 |
+| R7 | 平台 RPC 与扩展 | requires.rpc、requires.extensions | 与已签 requires_rpc 或 requires_extensions 的集合不同 | 研发 implementation | requires.rpc 原样沿用 acceptance_criteria.requires_rpc，requires.extensions 原样沿用 requires_extensions，未签署扩展时不写 |
 | R8 | 首次交付范围 | businesses、services、ui | 首次交付有别的业务或服务，或带了页面 | 研发 implementation | 只留一个业务和已签服务，删除顶层 ui 与 ui/ 文件 |
-| R9 | 公开用例 | verification.cases、verification.first | 正例 expected 字段不逐字相等，代表文件的字段填的不是该文件的 file_id，或反例没有失败、错误信息不含 reason 原文 | 研发 implementation | 把每条公开用例写成测试，在本地全部通过后再提交。预期写成 $workbook 或 $sha256 的字段填该文件的 file_id（与 complete.files 中的相同），不填文件名 |
+| R9 | 公开用例 | verification.cases、verification.first | 正例 expected 字段未逐字匹配、文件输出字段未填写对应文件的 file_id，或反例未报错/报错信息未包含 reason 原文 | 研发 implementation | 将每条公开用例写成自动化测试并在本地全部通过后再提交；预期为 $workbook 或 $sha256 的字段应填对应文件的 file_id（与 complete.files 一致），不要填文件名 |
 | R10 | 未改动的服务 | unchanged_services | 基线包里除 changed 以外的服务缺失，契约变化，或独立模块的路径、字节变化 | 研发 implementation | 从基线提交开始修改，只动 changed 列出的服务 |
 | R11 | 显示名称 | naming | 申请人指定的包名或服务名没有原样写进清单 | 研发 implementation | naming.package_title 写成 domain.json 顶层 title，naming.service_title 写成该服务的 title |
 <!-- rules-delivery:end -->
@@ -73,22 +73,22 @@ Host 写入和读取验收标准时都按 `delegation-acceptance-criteria.schema
 | S2 | 蓝图 | blueprint | 编号、必填项、引用或关联不完整，或留有 open 条目 | 接入 outline | 每组至少一项，method=reference 的条目写出 refs，关联指向存在的条目 |
 | S3 | 交付路线 | delivery_route、blueprint.items[].method | 有 method=platform 的条目，或路线与是否需要领域开发不符 | 接入 outline | 复用平台能力改为 method=reference 并写 refs，需要写代码的条目用 method=domain 且路线为 delegated |
 | S4 | 服务命名空间 | contract.service | 服务标识没有以领域标识加点号开头 | 接入 outline | 领域标识为 demo 时写 demo.<服务名> |
-| S5 | 服务身份一致 | contract 与 verification 的 business_id、service、version | 两处取值不同 | 接入 outline | verification 的三个字段逐字照抄 contract |
-| S6 | 与申请一致 | contract.frontend、delivery_modes、extension.intent | 与接入申请的形态、模式或意图不符 | 接入 outline | frontend 和 delivery_modes 照抄申请，新建不写 extension，增设写 extend，修改写 modify |
+| S5 | 服务身份一致 | contract 与 verification 的 business_id、service、version | 两处取值不同 | 接入 outline | verification 的这三个字段与 contract 保持逐字一致 |
+| S6 | 与申请一致 | contract.frontend、delivery_modes、extension.intent | 与接入申请的形态、模式或意图不符 | 接入 outline | frontend 和 delivery_modes 与申请保持一致；新建业务省略 extension，增设填 extend，修改填 modify |
 | S7 | 增量范围 | extension | 变更清单不完整，或与原包基线不符 | 接入 outline | added、changed、retained 合起来恰好覆盖 blueprint.items 的每个 id 各一次 |
-| S8 | 基线提交 | contract.baseline_commit | 增设或修改时缺少基线提交，与 extension.commit 不同，或不是 40 位哈希 | 接入 outline | 增设和修改时照抄 extension.commit，新建且没有基线时省略 |
+| S8 | 基线提交 | contract.baseline_commit | 增设或修改时缺少基线提交，与 extension.commit 不同，或不是 40 位哈希 | 接入 outline | 增设或修改时原样沿用 extension.commit；新建且无基线时省略 |
 | S9 | 交互协议与答复 | service_schema.interactions、cases[].responses、interaction_mode | 交互服务没有写协议，或用例的角色、动作、答复不在协议里 | 接入 outline | interactions 写 [{role, actions, answer_schema}]，用例的 responses 按它作答 |
 | S10 | 用例的文件 | cases[].files、first.files | 文件数超出已签范围，或没有写成封存材料引用 | 接入 outline | files 写 [{material_id, name, sha256}]，数量在 min_files 与 max_files 之间，反例也一样 |
 | S11 | 用例矩阵 | verification.cases、result_fields、first | 缺少正例、反例、留验或回归，用例重复，或预期没有覆盖核验字段 | 接入 outline | 每类至少一条，正例的 expected 写全 result_fields，反例的 expected 为 {} |
-| S12 | 公开的拒绝原因 | cases[].reason | 反例的 reason 不是 contract.exceptions 里的原文 | 接入 outline | 先在 exceptions 写出对外的错误码或短语，再逐字抄进 reason |
+| S12 | 公开的拒绝原因 | cases[].reason | 反例的 reason 不是 contract.exceptions 里的原文 | 接入 outline | 先在 contract.exceptions 中定义对外错误码或拒绝短语，再逐字填入 reason |
 | S13 | 留验独立材料 | cases[kind=holdout].files | 需要文件的留验没有自己的封存文件，或用了公开样本的文件 | 接入 outline | 向申请人索取另一份真实材料并封存，把引用写进留验的 files，不能调低 min_files 代替 |
-| S14 | 答复不带真值 | cases[].responses、first.responses | 交互答复写入了应由服务识别的值 | 接入 outline | 按原值确认时提交空的更正，真值只写在 expected，更正另用独立用例 |
-| S15 | 能写成清单 | contract、service_schema | 已签内容写不成合法的领域包清单或验收标准 | 接入 outline | 按 domain-package.schema.json 改正所指字段，状态操作的 fixed.type_ref 写完整类型，例如 demo.batch:1 |
+| S14 | 答复不带真值 | cases[].responses、first.responses | 交互答复中直接填入了本应由服务识别得出的真值 | 接入 outline | 人工原值确认用例应提交空的更正项，真值仅写在 expected 中；人工更正场景须单独建用例 |
+| S15 | 可生成合法清单 | contract、service_schema | 已签内容无法生成合法的领域包清单或验收标准 | 接入 outline | 按 domain-package.schema.json 改正所指字段，状态操作的 fixed.type_ref 写完整类型，例如 demo.batch:1 |
 | S16 | 状态读写成对 | service_schema.operations、requires_rpc | 声明了平台 RPC 却没有对应的命名操作，或读取与写入指向不同的实体类型 | 接入 outline | 读取和写入各写一个操作，两者的 fixed.type_ref 取同一个值 |
 | S17 | 签署稿与复核稿一致 | blueprint、contract、verification、extension、model_revision、changes、delivery_route | 签署稿改动了已通过独立复核的内容 | 接入 definition | 用 $reviewed_draft 引用原稿，只补 coverage、resolutions、complete、open |
-| S18 | 质量政策 | verification.quality_policy | 服务会得到不确定的结果却没有签质量政策，或政策不完整、永远达不到 | 接入 outline，取值由业务方确认 | 向业务方问清三项取值：至少核对几条留验 min_samples、字段准确率下限 min_field_accuracy、允许几处未提示的错误 max_unflagged_errors |
-| S19 | 签署的工作簿 | cases[].expected.<字段>.$workbook | 工作簿的预期写在 first 里，写在与首单同输入且不带附件的正例里，或 sheets 的 name、columns、rows 不完整 | 接入 outline | 写成 {"$workbook":{"sheets":[{"name","columns","rows"}]}}，放在带文件的正例或回归里，每行的格数与 columns 相同。output_schema 中该字段的说明写明它的值是文件的 file_id，文件名格式另写。首单的文件由平台按公开正例的取件摘要核对 |
-| S20 | 写明结果主表 | service_schema.ui.result.table | output_schema 除置信度列表外有多个对象数组，没有写明哪一个是主表，或写的名称不是其中之一 | 接入 outline | 在 service_schema.ui.result.table 写给人看的那个数组的字段名。平台页面和留验判定都按它取表 |
+| S18 | 质量政策 | verification.quality_policy | 服务会调用结果不确定的能力（如 OCR）却未签署质量政策，或政策字段不完整、阈值无法达成 | 接入 outline，取值由业务方确认 | 向业务方确认三项指标：最少核对留验样本数 min_samples、字段准确率下限 min_field_accuracy、允许未提示错误数上限 max_unflagged_errors |
+| S19 | 签署的工作簿 | cases[].expected.<字段>.$workbook | 工作簿预期错写在 first 或与首单同输入且无附件的正例中，或 sheets 的 name、columns、rows 不完整 | 接入 outline | 按 {"$workbook":{"sheets":[{"name","columns","rows"}]}} 填写，放入带文件的正例或回归用例，每行列数与 columns 一致；output_schema 须说明该字段值为文件 file_id 并另写文件名格式；首单文件由平台按公开正例的交付摘要核对 |
+| S20 | 写明结果主表 | service_schema.ui.result.table | output_schema 除置信度列表外存在多个对象数组，但未指定主表或指定的字段名不存在 | 接入 outline | 在 service_schema.ui.result.table 中指定面向用户展示的主表字段名，平台页面与留验核对均据此取表 |
 <!-- rules-design:end -->
 
 S13 判断留验是否需要文件的方法：公开的成功用例里，与留验输入字段相同、枚举取值也相同的那些都带了文件，留验就必须带自己的文件。S16 只在读和写都声明时比较两者的实体类型。
@@ -181,18 +181,18 @@ S13 判断留验是否需要文件的方法：公开的成功用例里，与留�
 <!-- rules-evidence:begin -->
 | 编号 | 规则 | 字段 | 不通过的情形 | 负责步骤 | 怎样改 |
 |---|---|---|---|---|---|
-| E1 | 采信验收回执 | report.package.acceptance_receipt | 回执与所存标准、交付包、源码树或平台不一致 | 接入 build | 不用人处理，build 会完整重跑公开用例 |
-| E2 | 试装证据同源 | candidate.trial | 试装记录没有绑定本次归档、签署、输入和操作序列 | 接入 build | 重新执行 build，不能沿用其他候选的试装记录 |
+| E1 | 复用验收回执 | report.package.acceptance_receipt | 验收回执与当前标准、交付包、源码树或试装器版本不一致 | 接入 build | 无需人工处理，build 会自动完整重跑公开用例 |
+| E2 | 试装证据绑定一致 | candidate.trial | 试装记录未绑定本次归档、签署、输入及操作序列 | 接入 build | 重新执行 build，不能沿用其他候选的试装记录 |
 | E3 | 留验达到质量政策 | candidate.holdout_cases | 留验没有达到已签质量政策，没有政策时为逐字段不一致 | 接入 implement | 由主管退回 implement，工程岗发修复委托，按判据附录里的脱敏场景说明缺陷。不重做试装，不重签 H1 |
-| E4 | 首单文件 | trial.first_files | 首单的动态文件没有来自同输入的公开正例取件 | 接入 build | 在 cases 中保留一条与 first.input 相同且不带附件的公开正例 |
-| E5 | 签署引用当前候选 | build_id、archive_sha256、sample_sha256 | H2 或 H3 引用了其他构建或摘要 | 接入 acceptance、release | 逐字复制 inputs.candidate 的 build_id、archive.sha256、sample.sha256 |
+| E4 | 首单文件 | trial.first_files | 首单动态生成的文件并非来自同输入公开正例的交付文件 | 接入 build | 在 cases 中保留一条与 first.input 相同且不带附件的公开正例 |
+| E5 | 签署引用当前候选 | build_id、archive_sha256、sample_sha256 | H2 或 H3 引用了其他构建或摘要 | 接入 acceptance、release | 逐字沿用 inputs.candidate 中的 build_id、archive.sha256、sample.sha256 |
 | E6 | 评审逐条结论 | delivery_review.criteria | 没有对每条验收标准给出结论和依据 | 独立评审岗 | criteria 逐条写 {id, verdict, evidence}，verdict 取 passed、failed、not_reviewed，未审也要写明原因 |
 | E7 | 验收标准的格式 | source_basis.acceptance_criteria | 写入或读取的验收标准不符合 delegation-acceptance-criteria.schema.json | 平台 | 委托方重新发起委托，由 Host 按当前格式写入 |
-| E8 | 试装凭据齐全 | candidate.evidence | 已签契约需要的试装凭据有缺项 | 接入 build | 按每个缺项写明的责任方处理。平台的由负责人补好配置或直接重试 build，研发交付的由主管退回 implement，委托方的退回 outline 补公开用例。同时有几方时，研发交付的先退回，平台的不算交付缺陷 |
-| E9 | 交接凭据齐全 | runtime_context.service_status | 首单、取件、目录发现或已签 H2 的凭据还没有到齐 | 试点人员、平台 | 等待拒绝信息列出的事件。凭据到齐后平台唤醒主管，再派发 handover |
-| E10 | 验收意见的范围 | trial_acceptance.receipts、trial_acceptance.opinions | 没有列出所依据的 Host 回执，或没有对留给人判断的事项逐项给出意见 | 接入 acceptance | receipts 照抄 candidate.evidence.receipts 的全部 id，opinions 对 candidate.evidence.open 的每个 id 各写一次 {id, verdict, evidence}，看不到的事项写 not_reviewed 并注明由谁核对，有 failed 才不提交 |
-| E11 | 检查点凭据齐全 | acceptance_report.public_tests | 公开用例都通过，但试装没有留下已签契约需要的凭据，例如没有一条公开用例真实调用识别引擎，或没有写入完成后重启再核对的记录 | 研发 implementation | 识别只经已获准的平台操作调用引擎，不返回预置结果，至少一条公开用例要真实调用到。跨请求状态只用 state_get、state_put 保存。写入完成后平台会再重启一次，核对原请求的结果和后面的用例。缺项写明责任方，平台的重试本步骤，委托方的用 needs_input 提出，都不改代码 |
-| E12 | 未核实项有人收口 | first_review.resolved | H2 时未核实的事项，或首单里与签署不同的答复，没有逐项写明结论和依据 | 接入 handover | 对 service_status.acceptance.accepted_open 和 first.differences 的每个 id 各写一条 {id, conclusion, evidence}，不多写也不漏写。有反证的事项不提交通过，用 needs_manager 报告。两处都为空时平台直接给出结论，不派岗位 |
+| E8 | 试装凭据齐全 | candidate.evidence | 已签契约需要的试装凭据有缺项 | 接入 build | 按各缺项标注的责任方处理：平台问题由负责人补齐配置或直接重试 build，研发交付问题由主管退回 implement，委托方问题退回 outline 补充公开用例；同时涉及多方时优先退回研发交付问题，平台问题不计为交付缺陷 |
+| E9 | 交接凭据齐全 | runtime_context.service_status | 首单执行、交付文件下载、目录发现或已签 H2 等交接凭据尚未齐备 | 试点人员、平台 | 等待拒绝信息列出的事件发生，凭据齐备后平台会自动唤醒主管，再派发 handover |
+| E10 | 验收意见的范围 | trial_acceptance.receipts、trial_acceptance.opinions | 没有列出所依据的 Host 回执，或没有对留给人判断的事项逐项给出意见 | 接入 acceptance | receipts 原样列出 candidate.evidence.receipts 的全部 id；opinions 对 candidate.evidence.open 的每个 id 各写一条 {id, verdict, evidence}（当前阶段无法观察的事项写 not_reviewed 并注明核对人）；存在 failed 时不得提交 |
+| E11 | 检查点凭据齐全 | acceptance_report.public_tests | 公开用例虽全部通过，但试装未产生已签契约要求的凭据（例如没有用例真实调用识别引擎，或未记录跨请求写入后的重启核对） | 研发 implementation | 识别必须通过已获准的平台操作调用引擎（不得返回写死结果），且至少一条公开用例真实触发；跨请求状态须使用 state_get/state_put 保存（平台会在写入后重启并复核结果与后续用例）。若报告缺项，按标注责任方处理：平台问题重试本步骤，委托方问题用 needs_input 提出，均无需修改代码 |
+| E12 | 未核实项完成闭环 | first_review.resolved | H2 遗留的未核实事项，或首单中与签署不一致的答复，未逐项给出核对结论与依据 | 接入 handover | 对 service_status.acceptance.accepted_open 和 first.differences 的每个 id 各写一条 {id, conclusion, evidence}，不遗漏也不多写；存在反证时不得提交通过，改用 needs_manager 报告；两项均为空时由平台直接给出结论，无需派发岗位 |
 <!-- rules-evidence:end -->
 
 ## 派发前证据清单
@@ -227,8 +227,8 @@ S13 判断留验是否需要文件的方法：公开的成功用例里，与留�
 | 凭据 | 规则 | 内容 | 适用 | 责任方 | 来源 | 什么事件解除阻塞 |
 |---|---|---|---|---|---|---|
 | `handover.released` | E9 | 发布已交接 | 全部发布 | 平台 | 平台的发布记录 | 同一发布的状态到达 handed_over，首单答复与签署不同时到达 awaiting_review |
-| `handover.first_order` | E9 | 首单办结并取回结果 | 全部发布 | 试点人员 | 试点人员在投产项目办理的约定首单 | 试点人员提交约定首单并取回结果 |
-| `handover.downloads` | E9 | 首单文件取件 | 已签首单含文件 | 试点人员 | 试点人员下载正式文件时的平台回执 | 试点人员下载首单的全部正式文件 |
+| `handover.first_order` | E9 | 首单完成并取回结果 | 全部发布 | 试点人员 | 试点人员在投产项目办理的约定首单 | 试点人员提交约定首单并获取执行结果 |
+| `handover.downloads` | E9 | 首单交付文件下载 | 已签首单含文件 | 试点人员 | 试点人员下载正式交付文件时的平台回执 | 试点人员下载首单的全部正式交付文件 |
 | `handover.discovery` | E9 | 正式目录发现 | 服务交付 | 试点人员 | 原试点账号查询正式服务目录时的平台回执 | 原试点账号从正式服务目录重新发现本版本 |
 | `handover.acceptance` | E9 | 已签 H2 | 服务交付 | 委托方 | 绑定同一构建、归档和试装的 H2 签署 | H2 签署仍然有效且与发布版本一致。已撤回的须重新验收 |
 <!-- step-evidence-handover:end -->

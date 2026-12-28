@@ -71,15 +71,17 @@ flowchart TD
 ## 编译期嵌入与运行时脚本资产
 
 1. **出厂配置**：两个构建入口共用[目录校验与嵌入实现](../../scripts/rust/catalog_build.rs)，按 `schemas/` 中的 JSON Schema 校验各自的目录。每个入口只读取自己的配置。
-   - `kernel/core/` 由 `adapters` 生成 `OUT_DIR/template_files.rs`（`TEMPLATE_FILES`），内核出厂目录由 `factory_bundle::initialize()` 装载。 [通用构建脚本](../../crates/adapters/build.rs) · [配置装载](../../crates/adapters/src/configuration/factory_bundle.rs)
+   - `kernel/core/` 与 `kernel/core-workspace/` 由 `adapters` 分别生成 `OUT_DIR/template_files.rs`（`TEMPLATE_FILES`）与 `OUT_DIR/core_workspace_files.rs`（`CORE_WORKSPACE_FILES`），内核出厂目录由 `factory_bundle::initialize()` 装载。 [通用构建脚本](../../crates/adapters/build.rs) · [配置装载](../../crates/adapters/src/configuration/factory_bundle.rs)
    - `kernel/engineering/` 由 `engineering` 生成 `OUT_DIR/engineering_files.rs`（`ENGINEERING_FILES`），随工程扩展注册。领域包声明相应扩展组后才装配该组工具。 [工程构建脚本](../../crates/engineering/build.rs) · [工程注册](../../crates/engineering/src/lib.rs)
 2. **数据库基线**：[sql/global/schema.sql](../../sql/global/schema.sql)、[sql/project/schema.sql](../../sql/project/schema.sql) 用于开发 Host，`sql/runtime/` 下带版本号的脚本用于集群，都编译进 `devdesk-adapters`。`sql/runtime/` 的其余脚本由运维工具执行，见[存储与恢复](../runtime/storage-and-recovery.md)。
-3. **适配器运行时脚本**（[crates/adapters/runtime](../../crates/adapters/runtime)）共 5 份 Node 脚本：
+3. **适配器运行时脚本**（[crates/adapters/runtime](../../crates/adapters/runtime)）共 7 份 Node 脚本：
    - [domain-worker.mjs](../../crates/adapters/runtime/domain-worker.mjs)：领域包沙箱的引导进程，加载包入口并按名称执行处理器。
    - [tool-worker.mjs](../../crates/adapters/runtime/tool-worker.mjs)：HTTP、OpenAPI 与 MCP 集成工具的执行器，运行在调用方的 Docker 沙箱内。
    - [dsh-model-catalog.mjs](../../crates/adapters/runtime/dsh-model-catalog.mjs)：DSH 的模型目录查询插件，最多 256 条。
    - [mcode-tool-transport.mjs](../../crates/adapters/runtime/mcode-tool-transport.mjs)：MiniMax Code 的工具权限检查与只读 Skill 目录映射。
    - [egress-relay.cjs](../../crates/adapters/runtime/egress-relay.cjs)：限定目的地的出网代理，由 `harness/egress.rs` 内嵌并在独立容器中启动。
+   - [node-check.mjs](../../crates/adapters/runtime/node-check.mjs)：容器隔离限制自检脚本，由 `domain_packages/sandbox.rs` 在容器内回读核验。
+   - [turn-supervisor.mjs](../../crates/adapters/runtime/turn-supervisor.mjs)：生产集群 Agent 执行端容器内的轮次守护脚本，由 `harness/turn.rs` 内嵌。
 
 ## Workspace 构建 Profile 与 Lint 基线
 

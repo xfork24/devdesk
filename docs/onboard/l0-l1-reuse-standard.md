@@ -59,7 +59,7 @@ L0 工具清单见[通用内核目录](../kernel/core-catalog.md)，L1 工具清
 ### 3.1 包与契约
 
 - 目标服务是公开服务并声明 `handler`，包的 `requires.extensions` 为空。需要 Git、工程测试或工作区扩展的功能放到另一个只在开发 Host 运行的包。
-- 契约中声明 `resources.execution_v1`，列出服务用到的全部能力。未列出的效果在执行时以 `capability_denied` 拒绝。部署方可以用 `require_execution_v1` 拒绝没有声明的包。字段和格式见 [Kernel SDK](../sdk/kernel-sdk.md)。
+- 契约中声明 `resources.execution_v1`，列出服务用到的全部能力。未列出的效果在执行时以 `capability_denied`（`reason: undeclared_effect`）拒绝。部署方可以用 `require_execution_v1` 拒绝没有声明的包。字段和格式见 [Kernel SDK](../sdk/kernel-sdk.md)。
 - 声明后，每个私有依赖服务也必须有自己的声明，`interactions` 的每一项必须列出允许的 `actions`。
 - 声明后，处理器的 `operations` 只能指向 `workflow.step.dispatch`、`domain.entity.put`（效果 `state_put`）和 `query.domain.entity`（效果 `state_get`）。
 - approver 会签必须声明 `max_quorum`（1 到 25），处理器返回的人数与它相同。
@@ -86,7 +86,7 @@ L0 工具清单见[通用内核目录](../kernel/core-catalog.md)，L1 工具清
 
 - 材料操作只有 `recognize` 和 `sheet_write`。识别要求写在契约的 `recognition` 中，`contract` 为 `ocr/1`。声明了 `provider_requirements.ocr` 时，两处内容必须相同。
 - Agent 步骤用 `workflow.step.dispatch`，操作的 `kind` 为 `command`，写明 `input_schema`，并在 `fixed` 中固定 `role` 与 `spec`。`spec` 指向契约 `resources` 中的对象。
-- 同包依赖须标为 `internal: true`，最多 8 层，不能成环。子服务只能使用 `interaction`、`complete`、`continue`、`wait`、`call`、`observe`、`forward`、`adopt` 效果，不能发布文件。
+- 同包依赖须标为 `internal: true`，最多 8 层，不能成环。子服务只能使用 `interaction`、`complete`、`fail`、`continue`、`wait`、`call`、`observe`、`forward`、`adopt`、`cancel_call` 效果，不能发布文件或调用 `answer`。
 - 跨包依赖只允许由公开服务直接发起一层，并列入 `external_services`。
 
 提供方配置见[能力绑定](../runtime/capabilities.md)。
@@ -101,6 +101,8 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" preflight service.zip --host ./devdes
 第一条列出包需要的能力，第二条按目标部署核对授权。预检与 Control、Runtime 使用同一套校验代码，见[发布与升级](../runtime/releases.md)。
 
 ## 4. 受托研发的传递要求
+
+> 本节面向平台内置的「领域接入」与「软件开发」受托协作团队；独立编写领域包的开发者可跳过。
 
 领域接入包通过 `sdk.domain-package.v2` 委托软件开发包时，双方按以下方式传递复用边界：
 

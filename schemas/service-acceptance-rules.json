@@ -29,7 +29,7 @@
       "field": "services[].modes",
       "reason": "模式集合与已签 delivery_modes 不同",
       "owner": "研发 implementation",
-      "fix": "modes 逐项照抄 acceptance_criteria.service.modes",
+      "fix": "modes 逐项沿用 acceptance_criteria.service.modes",
       "checked_by": "handoff/acceptance.rs、release/service_trial.rs"
     },
     {
@@ -49,7 +49,7 @@
       "field": "services[].input_schema、output_schema",
       "reason": "结构与已签不同（忽略 description、title、$comment、examples 和 required 的顺序）",
       "owner": "研发 implementation",
-      "fix": "两份 Schema 照抄 acceptance_criteria.service，说明文字可以另写",
+      "fix": "两份 Schema 的结构与 acceptance_criteria.service 保持一致，说明文字可自行补充",
       "checked_by": "handoff/acceptance.rs、release/service_trial.rs"
     },
     {
@@ -57,9 +57,9 @@
       "group": "delivery",
       "title": "资源与文件数",
       "field": "services[].materials、ocr、dependencies、operations、resources、ui、min_files、max_files",
-      "reason": "授权范围、识别引擎及其顺序、已签的页面提示，或文件数范围与已签不同（ocr 缺省为 ocr.local/1，文件数缺省按 0）",
+      "reason": "授权操作、识别引擎及顺序、已签页面提示或文件数范围与已签契约不符（ocr 默认 ocr.local/1，文件数默认 0）",
       "owner": "研发 implementation",
-      "fix": "出现的字段照抄，没有出现的字段不写，不写空列表。ui 照抄已签的提示，可以再补充其他提示",
+      "fix": "契约已声明的字段原样保留，未声明的字段省略且不填空列表；ui 原样保留已签提示，可额外补充其他提示",
       "checked_by": "handoff/acceptance.rs、release/service_trial.rs"
     },
     {
@@ -69,7 +69,7 @@
       "field": "requires.rpc、requires.extensions",
       "reason": "与已签 requires_rpc 或 requires_extensions 的集合不同",
       "owner": "研发 implementation",
-      "fix": "requires.rpc 照抄 acceptance_criteria.requires_rpc，requires.extensions 照抄 requires_extensions，没有签署扩展时不写",
+      "fix": "requires.rpc 原样沿用 acceptance_criteria.requires_rpc，requires.extensions 原样沿用 requires_extensions，未签署扩展时不写",
       "checked_by": "handoff/acceptance.rs、release/service_trial.rs"
     },
     {
@@ -87,9 +87,9 @@
       "group": "delivery",
       "title": "公开用例",
       "field": "verification.cases、verification.first",
-      "reason": "正例 expected 字段不逐字相等，代表文件的字段填的不是该文件的 file_id，或反例没有失败、错误信息不含 reason 原文",
+      "reason": "正例 expected 字段未逐字匹配、文件输出字段未填写对应文件的 file_id，或反例未报错/报错信息未包含 reason 原文",
       "owner": "研发 implementation",
-      "fix": "把每条公开用例写成测试，在本地全部通过后再提交。预期写成 $workbook 或 $sha256 的字段填该文件的 file_id（与 complete.files 中的相同），不填文件名",
+      "fix": "将每条公开用例写成自动化测试并在本地全部通过后再提交；预期为 $workbook 或 $sha256 的字段应填对应文件的 file_id（与 complete.files 一致），不要填文件名",
       "checked_by": "handoff/acceptance.rs、release/service_trial.rs（SDK 试装器）"
     },
     {
@@ -159,7 +159,7 @@
       "field": "contract 与 verification 的 business_id、service、version",
       "reason": "两处取值不同",
       "owner": "接入 outline",
-      "fix": "verification 的三个字段逐字照抄 contract",
+      "fix": "verification 的这三个字段与 contract 保持逐字一致",
       "checked_by": "release/lifecycle/definition_check.rs"
     },
     {
@@ -169,7 +169,7 @@
       "field": "contract.frontend、delivery_modes、extension.intent",
       "reason": "与接入申请的形态、模式或意图不符",
       "owner": "接入 outline",
-      "fix": "frontend 和 delivery_modes 照抄申请，新建不写 extension，增设写 extend，修改写 modify",
+      "fix": "frontend 和 delivery_modes 与申请保持一致；新建业务省略 extension，增设填 extend，修改填 modify",
       "checked_by": "release/lifecycle/definition_check.rs"
     },
     {
@@ -189,7 +189,7 @@
       "field": "contract.baseline_commit",
       "reason": "增设或修改时缺少基线提交，与 extension.commit 不同，或不是 40 位哈希",
       "owner": "接入 outline",
-      "fix": "增设和修改时照抄 extension.commit，新建且没有基线时省略",
+      "fix": "增设或修改时原样沿用 extension.commit；新建且无基线时省略",
       "checked_by": "release/lifecycle/definition_check.rs"
     },
     {
@@ -229,7 +229,7 @@
       "field": "cases[].reason",
       "reason": "反例的 reason 不是 contract.exceptions 里的原文",
       "owner": "接入 outline",
-      "fix": "先在 exceptions 写出对外的错误码或短语，再逐字抄进 reason",
+      "fix": "先在 contract.exceptions 中定义对外错误码或拒绝短语，再逐字填入 reason",
       "checked_by": "release/lifecycle/definition_check.rs"
     },
     {
@@ -247,17 +247,17 @@
       "group": "design",
       "title": "答复不带真值",
       "field": "cases[].responses、first.responses",
-      "reason": "交互答复写入了应由服务识别的值",
+      "reason": "交互答复中直接填入了本应由服务识别得出的真值",
       "owner": "接入 outline",
-      "fix": "按原值确认时提交空的更正，真值只写在 expected，更正另用独立用例",
+      "fix": "人工原值确认用例应提交空的更正项，真值仅写在 expected 中；人工更正场景须单独建用例",
       "checked_by": "release/lifecycle/draft_lint.rs"
     },
     {
       "id": "S15",
       "group": "design",
-      "title": "能写成清单",
+      "title": "可生成合法清单",
       "field": "contract、service_schema",
-      "reason": "已签内容写不成合法的领域包清单或验收标准",
+      "reason": "已签内容无法生成合法的领域包清单或验收标准",
       "owner": "接入 outline",
       "fix": "按 domain-package.schema.json 改正所指字段，状态操作的 fixed.type_ref 写完整类型，例如 demo.batch:1",
       "checked_by": "release/acceptance_criteria.rs"
@@ -287,9 +287,9 @@
       "group": "design",
       "title": "质量政策",
       "field": "verification.quality_policy",
-      "reason": "服务会得到不确定的结果却没有签质量政策，或政策不完整、永远达不到",
+      "reason": "服务会调用结果不确定的能力（如 OCR）却未签署质量政策，或政策字段不完整、阈值无法达成",
       "owner": "接入 outline，取值由业务方确认",
-      "fix": "向业务方问清三项取值：至少核对几条留验 min_samples、字段准确率下限 min_field_accuracy、允许几处未提示的错误 max_unflagged_errors",
+      "fix": "向业务方确认三项指标：最少核对留验样本数 min_samples、字段准确率下限 min_field_accuracy、允许未提示错误数上限 max_unflagged_errors",
       "checked_by": "release/quality.rs"
     },
     {
@@ -297,9 +297,9 @@
       "group": "design",
       "title": "签署的工作簿",
       "field": "cases[].expected.<字段>.$workbook",
-      "reason": "工作簿的预期写在 first 里，写在与首单同输入且不带附件的正例里，或 sheets 的 name、columns、rows 不完整",
+      "reason": "工作簿预期错写在 first 或与首单同输入且无附件的正例中，或 sheets 的 name、columns、rows 不完整",
       "owner": "接入 outline",
-      "fix": "写成 {\"$workbook\":{\"sheets\":[{\"name\",\"columns\",\"rows\"}]}}，放在带文件的正例或回归里，每行的格数与 columns 相同。output_schema 中该字段的说明写明它的值是文件的 file_id，文件名格式另写。首单的文件由平台按公开正例的取件摘要核对",
+      "fix": "按 {\"$workbook\":{\"sheets\":[{\"name\",\"columns\",\"rows\"}]}} 填写，放入带文件的正例或回归用例，每行列数与 columns 一致；output_schema 须说明该字段值为文件 file_id 并另写文件名格式；首单文件由平台按公开正例的交付摘要核对",
       "checked_by": "release/lifecycle/signed_workbook.rs"
     },
     {
@@ -307,9 +307,9 @@
       "group": "design",
       "title": "写明结果主表",
       "field": "service_schema.ui.result.table",
-      "reason": "output_schema 除置信度列表外有多个对象数组，没有写明哪一个是主表，或写的名称不是其中之一",
+      "reason": "output_schema 除置信度列表外存在多个对象数组，但未指定主表或指定的字段名不存在",
       "owner": "接入 outline",
-      "fix": "在 service_schema.ui.result.table 写给人看的那个数组的字段名。平台页面和留验判定都按它取表",
+      "fix": "在 service_schema.ui.result.table 中指定面向用户展示的主表字段名，平台页面与留验核对均据此取表",
       "checked_by": "release/lifecycle/main_table.rs"
     },
     {
@@ -345,19 +345,19 @@
     {
       "id": "E1",
       "group": "evidence",
-      "title": "采信验收回执",
+      "title": "复用验收回执",
       "field": "report.package.acceptance_receipt",
-      "reason": "回执与所存标准、交付包、源码树或平台不一致",
+      "reason": "验收回执与当前标准、交付包、源码树或试装器版本不一致",
       "owner": "接入 build",
-      "fix": "不用人处理，build 会完整重跑公开用例",
+      "fix": "无需人工处理，build 会自动完整重跑公开用例",
       "checked_by": "release/receipt.rs、release/lifecycle.rs"
     },
     {
       "id": "E2",
       "group": "evidence",
-      "title": "试装证据同源",
+      "title": "试装证据绑定一致",
       "field": "candidate.trial",
-      "reason": "试装记录没有绑定本次归档、签署、输入和操作序列",
+      "reason": "试装记录未绑定本次归档、签署、输入及操作序列",
       "owner": "接入 build",
       "fix": "重新执行 build，不能沿用其他候选的试装记录",
       "checked_by": "release/lifecycle.rs、release/service_trial.rs"
@@ -377,7 +377,7 @@
       "group": "evidence",
       "title": "首单文件",
       "field": "trial.first_files",
-      "reason": "首单的动态文件没有来自同输入的公开正例取件",
+      "reason": "首单动态生成的文件并非来自同输入公开正例的交付文件",
       "owner": "接入 build",
       "fix": "在 cases 中保留一条与 first.input 相同且不带附件的公开正例",
       "checked_by": "release/service_trial.rs"
@@ -389,7 +389,7 @@
       "field": "build_id、archive_sha256、sample_sha256",
       "reason": "H2 或 H3 引用了其他构建或摘要",
       "owner": "接入 acceptance、release",
-      "fix": "逐字复制 inputs.candidate 的 build_id、archive.sha256、sample.sha256",
+      "fix": "逐字沿用 inputs.candidate 中的 build_id、archive.sha256、sample.sha256",
       "checked_by": "release/lifecycle.rs"
     },
     {
@@ -419,7 +419,7 @@
       "field": "candidate.evidence",
       "reason": "已签契约需要的试装凭据有缺项",
       "owner": "接入 build",
-      "fix": "按每个缺项写明的责任方处理。平台的由负责人补好配置或直接重试 build，研发交付的由主管退回 implement，委托方的退回 outline 补公开用例。同时有几方时，研发交付的先退回，平台的不算交付缺陷",
+      "fix": "按各缺项标注的责任方处理：平台问题由负责人补齐配置或直接重试 build，研发交付问题由主管退回 implement，委托方问题退回 outline 补充公开用例；同时涉及多方时优先退回研发交付问题，平台问题不计为交付缺陷",
       "checked_by": "release/gaps.rs、release/evidence.rs、release/dispatch.rs"
     },
     {
@@ -427,9 +427,9 @@
       "group": "evidence",
       "title": "交接凭据齐全",
       "field": "runtime_context.service_status",
-      "reason": "首单、取件、目录发现或已签 H2 的凭据还没有到齐",
+      "reason": "首单执行、交付文件下载、目录发现或已签 H2 等交接凭据尚未齐备",
       "owner": "试点人员、平台",
-      "fix": "等待拒绝信息列出的事件。凭据到齐后平台唤醒主管，再派发 handover",
+      "fix": "等待拒绝信息列出的事件发生，凭据齐备后平台会自动唤醒主管，再派发 handover",
       "checked_by": "release/evidence.rs、release/dispatch.rs"
     },
     {
@@ -439,7 +439,7 @@
       "field": "trial_acceptance.receipts、trial_acceptance.opinions",
       "reason": "没有列出所依据的 Host 回执，或没有对留给人判断的事项逐项给出意见",
       "owner": "接入 acceptance",
-      "fix": "receipts 照抄 candidate.evidence.receipts 的全部 id，opinions 对 candidate.evidence.open 的每个 id 各写一次 {id, verdict, evidence}，看不到的事项写 not_reviewed 并注明由谁核对，有 failed 才不提交",
+      "fix": "receipts 原样列出 candidate.evidence.receipts 的全部 id；opinions 对 candidate.evidence.open 的每个 id 各写一条 {id, verdict, evidence}（当前阶段无法观察的事项写 not_reviewed 并注明核对人）；存在 failed 时不得提交",
       "checked_by": "release/evidence.rs"
     },
     {
@@ -447,19 +447,19 @@
       "group": "evidence",
       "title": "检查点凭据齐全",
       "field": "acceptance_report.public_tests",
-      "reason": "公开用例都通过，但试装没有留下已签契约需要的凭据，例如没有一条公开用例真实调用识别引擎，或没有写入完成后重启再核对的记录",
+      "reason": "公开用例虽全部通过，但试装未产生已签契约要求的凭据（例如没有用例真实调用识别引擎，或未记录跨请求写入后的重启核对）",
       "owner": "研发 implementation",
-      "fix": "识别只经已获准的平台操作调用引擎，不返回预置结果，至少一条公开用例要真实调用到。跨请求状态只用 state_get、state_put 保存。写入完成后平台会再重启一次，核对原请求的结果和后面的用例。缺项写明责任方，平台的重试本步骤，委托方的用 needs_input 提出，都不改代码",
+      "fix": "识别必须通过已获准的平台操作调用引擎（不得返回写死结果），且至少一条公开用例真实触发；跨请求状态须使用 state_get/state_put 保存（平台会在写入后重启并复核结果与后续用例）。若报告缺项，按标注责任方处理：平台问题重试本步骤，委托方问题用 needs_input 提出，均无需修改代码",
       "checked_by": "handoff/candidate.rs、release/gaps.rs"
     },
     {
       "id": "E12",
       "group": "evidence",
-      "title": "未核实项有人收口",
+      "title": "未核实项完成闭环",
       "field": "first_review.resolved",
-      "reason": "H2 时未核实的事项，或首单里与签署不同的答复，没有逐项写明结论和依据",
+      "reason": "H2 遗留的未核实事项，或首单中与签署不一致的答复，未逐项给出核对结论与依据",
       "owner": "接入 handover",
-      "fix": "对 service_status.acceptance.accepted_open 和 first.differences 的每个 id 各写一条 {id, conclusion, evidence}，不多写也不漏写。有反证的事项不提交通过，用 needs_manager 报告。两处都为空时平台直接给出结论，不派岗位",
+      "fix": "对 service_status.acceptance.accepted_open 和 first.differences 的每个 id 各写一条 {id, conclusion, evidence}，不遗漏也不多写；存在反证时不得提交通过，改用 needs_manager 报告；两项均为空时由平台直接给出结论，无需派发岗位",
       "checked_by": "release/handover.rs"
     }
   ],
@@ -906,24 +906,24 @@
       {
         "id": "handover.first_order",
         "rule": "E9",
-        "title": "首单办结并取回结果",
+        "title": "首单完成并取回结果",
         "when": "always",
         "applies": "全部发布",
         "owner": "pilot",
         "field": "service_status.first",
         "source": "试点人员在投产项目办理的约定首单",
-        "unblocked_by": "试点人员提交约定首单并取回结果"
+        "unblocked_by": "试点人员提交约定首单并获取执行结果"
       },
       {
         "id": "handover.downloads",
         "rule": "E9",
-        "title": "首单文件取件",
+        "title": "首单交付文件下载",
         "when": "files",
         "applies": "已签首单含文件",
         "owner": "pilot",
         "field": "service_status.first.downloads",
-        "source": "试点人员下载正式文件时的平台回执",
-        "unblocked_by": "试点人员下载首单的全部正式文件"
+        "source": "试点人员下载正式交付文件时的平台回执",
+        "unblocked_by": "试点人员下载首单的全部正式交付文件"
       },
       {
         "id": "handover.discovery",

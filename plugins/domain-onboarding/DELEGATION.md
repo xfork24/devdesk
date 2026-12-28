@@ -65,11 +65,19 @@ H1 通过后按已签的 `delivery_route` 走。`direct` 直接装配，不需�
 
 ## 复用早先已完整交付的成果
 
-同一事项的前一个根因自身缺陷失败，而受托侧早已合入、构建并回报完成时，不要重新委托研发。先用 `query.workflow_delegation`（不带参数）查看结果里的 `reusable`：平台只列出已通过无外部依赖判定的旧委托（同目标项目、入口、请求键，回报完成，原发件根已终止，且本根已签的契约与旧委托所依据的一致），每项含 `delegation_id`、`report_digest`、`revision`、合入提交和制品摘要（操作员可用 `query.workflow_delegation` 的 `view:"reusable"` 加 `root` 取同一份列表）。有候选时仍调用 `workflow.delegation.offer`，入口、请求键、`revision` 取候选的值，`data` 只写 `materials: []` 与 `reuse_of`：
+当同一事项的前一次根流程因自身缺陷失败，但受托研发侧此前已经合入代码、构建完成并回报交付时，**不要重新向研发团队发新委托**，应复用已有成果：
+
+1. **查询可复用候选**：先调用 `query.workflow_delegation`（不传参数），查看返回的 `reusable` 列表（操作员可用 `view: "reusable"` 加 `root` 读取同一列表）。平台只列出满足基本条件的旧委托：同一目标项目、入口与请求键，已回报完成，原发件根流程已终止，且本根已签契约与旧委托依据一致。每条候选包含 `delegation_id`、`report_digest`、`revision`、合入提交与制品摘要。
+2. **提交复用请求**：存在合适候选时，仍调用 `workflow.delegation.offer`，入口、请求键、`revision` 沿用候选值，`data` 仅填 `materials: []` 与 `reuse_of`：
 
 ```json
 {"destination":"目标项目 ID","entry":"sdk.domain-package.v2","request_key":"同候选",
  "revision":2,"data":{"materials":[],"reuse_of":{"delegation_id":"候选编号","report_digest":"候选回报摘要"}}}
 ```
 
-平台不会向软件团队再发件，而是在本根建一张已回报的委托，请求和回报沿用旧票；随后由 `verify_delivery` 按原流程核对并 `workflow.delegation.adopt`。平台会逐项核验：回报摘要、旧票状态、同一业务、未被后继修订取代、已签契约一致、原根已终止且未被另一存活根占用、受管归档重算摘要、合入提交仍在目标项目远端主干上。任一项不符会以 `reuse_refused` 拒绝并说明原因，此时按原路径正常委托，不要改写旧票。复用不授予也不转移 H1、H2、H3 或研发授权，本根自己的签署照旧必需。
+3. **平台核验与续接**：平台不会再次向研发团队派单，而是在本根直接建立一条沿用旧票的已回报委托，随后由 `verify_delivery` 按原流程核对并执行 `workflow.delegation.adopt`。建立前平台会逐项核验：
+   - 回报摘要、旧票状态、归属同一业务且未被后续修订取代；
+   - 本根已签契约与旧委托依据一致；
+   - 原发件根已终止且未被其他存活根占用；
+   - 受管归档重算摘要一致，且合入提交仍位于目标项目远端主干上。
+4. **拒绝处理与签署边界**：任一项核验不符时，平台以 `reuse_refused` 拒绝并给出原因，此时改走常规研发委托，不要改写旧票。复用仅免除重复开发，**不授予也不转移 H1、H2、H3 或研发授权**，本根仍须完成自身全部签署。

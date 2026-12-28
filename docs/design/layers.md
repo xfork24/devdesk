@@ -12,7 +12,7 @@ DevDesk 的 Rust Workspace 有 7 个 crate。本页说明它们的编译边界�
 | `devdesk-adapters` | 通用适配器层 | 实现 SQLite、PostgreSQL 与对象存储、Docker、Harness、权限、凭据与外部集成。承载 L0 外部扩展桥、扩展账本及内置 L1 通用工作区 | `RoutingHarness`、`SqliteStore`、`CoreWorkspaceExtension`、`storage/service_cluster` |
 | `devdesk-engineering` | L1 工程扩展应用层 | 注册 `engineering.git/1` 与 `engineering.tests/1`，定义工程端口、工具语义、操作计划、回执校验及恢复 | 工程扩展声明、仓库操作、测试配置提供者、重试和核对 |
 | `devdesk-engineering-adapters` | 工程适配器层 | 实现 Git 工作树、仓库同步、GitHub PR 交付与独立/回归测试容器端口 | `Git`、`Tests`、`PullRequests` 端口的具体实现 |
-| `devdesk-host` | 宿主服务层 | 唯一二进制。默认入口提供开发 Host 的路由、认证、领域管理、页面授权与后台调度，`--role` 进入生产集群的 Control、Runtime、Adapter | `main.rs`、`workspace/`、`domains/`、`services/`、`transport/`、`cluster/` |
+| `devdesk-host` | 宿主服务层 | 唯一二进制。默认入口提供开发 Host 的路由、认证、领域管理、页面授权与后台调度，`--role` 进入生产集群的 Control、Runtime、Adapter、Agent 执行端及离线运维命令（`preflight`、`migrate`、`import-rsi`） | `main.rs`、`workspace/`、`domains/`、`services/`、`transport/`、`cluster/` |
 
 ## 编译期依赖 DAG
 

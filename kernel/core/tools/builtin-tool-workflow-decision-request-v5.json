@@ -6,7 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "workflow.decision.request",
-    "description": "向人类请求一项决定（批准、选择、补充事实等），并把决定与其后续操作绑定。",
+    "description": "向操作员发起人工决策请求（如批准、方案选择或补充业务事实），并将决策结果与后续操作绑定。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",

@@ -1,5 +1,7 @@
 # 架构目标差距与系统性改进计划（第二版）
 
+> **历史规划说明：** 本文形成于 2026-12-19，记录当时的架构差距分析与分阶段规划，**不代表当前仓库现状**（例如生产多角色集群与 PostgreSQL 按租户账号行级隔离等能力均已落地）。当前架构与运行时能力请查阅 [`docs/design/`](design/README.md) 与 [`docs/runtime/`](runtime/README.md)。
+
 审查日期 2026-12-19，分支 `restore/cleanup-regressions`（`445dd51c`）。只读审查：源码、`schemas/`、`sql/`、`plugins/*/domain.json` 与目录。没有运行 Docker、浏览器和真实模型验收。行号为审查时的记录，标 (U) 的是未核实项。
 
 > **实施状态：** 分支 `feat/arch-l0-l1-collab` 已按本计划完成第一批低风险步骤，进度、验证结果和偏差见 [architecture-gap-progress.md](architecture-gap-progress.md)。

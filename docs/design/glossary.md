@@ -40,7 +40,7 @@
 | 术语 | 含义 | 详见 |
 |---|---|---|
 | **共享执行内核** | `devdesk-core` 中判断步骤、检查点、能力和事务的规则，开发 Host 与生产集群共用 | [运行时架构](domain-service-runtime.md#共享执行内核) |
-| **Control / Runtime / Adapter** | 生产集群的三个角色，分别负责受理与管理、执行步骤、派发外部业务操作 | [运行时手册](../runtime/README.md) |
+| **Control / Runtime / Adapter / Agent** | 生产集群的四个常驻角色，分别负责请求受理与运维、步骤执行、外部事务出站派发、无网容器内的受控 Agent 轮次执行 | [运行时手册](../runtime/README.md) |
 | **Effect（效果）** | 处理器在一步结束时提出的下一个动作，由宿主决定是否执行 | [运行时架构](domain-service-runtime.md#效果) |
 | **Checkpoint（检查点）** | 最近一次提交后，继续执行所需的全部事实 | [存储与恢复](../runtime/storage-and-recovery.md#检查点) |
 | **Scope（作用域）** | `namespace` 加 `tenant`，对应一个项目的一项公开服务，是生产集群的写入边界 | [部署](../runtime/deployment.md) |

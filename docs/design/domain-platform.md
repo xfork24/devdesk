@@ -112,7 +112,7 @@ DevDesk 分别构建 Host、Web Core、领域 SDK 和各领域 ZIP。开发 Host
 
 | 发行制品 | 源码位置 | 核心职责 |
 |---|---|---|
-| **Core Host** (`0.6.0`) | `crates/host/` 及 Workspace Crate | 开发 Host 持有数据与执行状态，安装、激活并运行领域包，暴露 HTTP / JSON-RPC / SSE，可不带前端。`--role control`、`runtime`、`adapter` 用于生产集群 |
+| **Core Host** (`0.6.0`) | `crates/host/` 及 Workspace Crate | 开发 Host 持有数据与执行状态，安装、激活并运行领域包，暴露 HTTP / JSON-RPC / SSE，可不带前端。`--role control`、`runtime`、`adapter`、`agent` 用于生产集群，另有离线入口 `preflight`、`migrate`、`import-rsi` |
 | **Web Core** (`0.6.0`) | `web/` | 浏览器外壳及 `@devdesk/web-sdk`、`@devdesk/web-kit` 共享运行时，由 Host 通过 `--web-dir` 提供静态资源 |
 | **Domain SDK** (`0.6.0`) | `sdk/domain/` | `@devdesk/domain-sdk` 开发工具集，内置 CLI、JSON Schema、Host 能力快照（`catalog.json`）、Worker 引导模块与 Web `.d.ts` 类型声明 |
 | **software-development ZIP** | `plugins/software-development/` | 软件开发领域的实体、配置、证据验证器与页面，声明依赖 `engineering.git/1` 与 `engineering.tests/1` |
@@ -208,7 +208,7 @@ WASM Worker 使用 ABI v1，受到线性内存与执行燃料限制，模块没�
 
 以下是开发 Host 的管理操作。生产集群的分发、就绪、切换和回退见[受管发布](../runtime/releases.md#受管发布)。
 
-1. **审阅与安装（`domain.review`、`domain.install`）**。领域管理页展示包的签名、权限和风险，由操作员确认安装。Host 校验 Schema、能力依赖和引用，不核对清单中的逐文件 SHA-256，也不比对审阅摘要。包内带签名时校验 Ed25519 签名，不符报 `domain_signature_invalid`；请求、`DEVDESK_REQUIRE_SIGNED_DOMAINS` 或发行信任配置要求可信签名时，缺签名或签名不受信任分别报 `domain_signature_required`、`domain_signature_untrusted`。包按内容摘要识别，相同内容重复安装保持幂等。
+1. **审阅与安装（`domain.review`、`domain.install`）**。领域管理页展示包的签名、权限和风险，由操作员确认安装。Host 校验 Schema、能力依赖和引用，并在 `domain.install` 传入 `approved_review_digest` 时强制与当前 ZIP 的审阅摘要比对（不符返回 `domain_review_mismatch`）；当前不核对清单中的逐文件 SHA-256。包内带签名时校验 Ed25519 签名，不符报 `domain_signature_invalid`；请求、`DEVDESK_REQUIRE_SIGNED_DOMAINS` 或发行信任配置要求可信签名时，缺签名或签名不受信任分别报 `domain_signature_required`、`domain_signature_untrusted`。包按内容摘要识别，相同内容重复安装保持幂等。
 2. **激活与代次切换（`domain.activate`）**：同一 Host 可以同时启用多个领域，每个领域同一时刻启用一个版本。激活或停用更新目录时钟和目标领域代次，通过 `/domain-events` 通知客户端。目标领域上一代的项目 SSE 流终止，其他领域可以继续运行。
 3. **停用（`domain.deactivate`）与删除（`domain.uninstall`）**：停用停止当前领域但保留安装包与项目数据；删除移除包记录与 ZIP 但仍保留项目数据。默认状态下，停用会检查在途工作流与待核对仓库操作（已确认取消且仅剩待核对历史记录的流程允许停用，重新激活后仍可核对），删除活动包检查正在执行的工作流，删除任何版本都检查依赖该版本的在途服务请求；受阻时返回包含项目名称的 `domain_busy`。
 4. **强制模式（`force: true`）**：跳过项目活动阻塞检查（仍核对 `epoch` 与包校验），保留所有项目数据、工作流修订与仓库操作记录，原工作流状态不变，重新激活同一领域包后可继续打开原项目。

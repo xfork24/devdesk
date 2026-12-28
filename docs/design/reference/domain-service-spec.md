@@ -31,7 +31,7 @@ ui/                                   业务页面
 ```
 
 - 契约写在 `services/<服务短名>/service.json`，SDK 的 `check/test/build` 把它合并进清单的 `services[]`。ZIP 里的清单与 v2 形状相同，Host 不需要知道源码是哪种结构。`domain.json` 里内联的 `services[]` 仍然有效，但一个服务只能写在一处。
-- `service.json` 可以多写三项只在源码里的字段：`uses`（`shared` 用到的共享库及 semver 约束，`services` 调用的服务）、`owns`（拥有的实体类型和资源）、`limits`（内存、超时、并发）。本期 SDK 只用 `uses` 做构建，三项都不写进清单，所以不影响契约摘要；`owns`、`limits` 由后续 Host 阶段（隔离计划 S4）启用。
+- `service.json` 可以多写三项只在源码里的字段：`uses`（`shared` 用到的共享库及 semver 约束，`services` 调用的服务）、`owns`（拥有的实体类型和资源）、`limits`（内存、超时、并发）。当前 v3 包构建器只使用 `uses` 做构建并会在合并清单时剥离这三项源码字段，不影响契约摘要；集群 Runtime 已支持读取清单中保留的 `limits.concurrency`（见[部署](../../runtime/deployment.md#runtime-专用字段)），`owns` 与完整 `limits` 透传由后续隔离阶段启用。
 - `domain.json` 的 `runtime.handlers.<处理器>.entry` 写 `services/<服务短名>/handler.mjs`。这个文件由 SDK 构建生成：入口连同它的私有模块和声明过的共享库链接成一个文件，Host 的 worker 仍只挂载一个文件，协议不变。链接器逐字保留各模块源码（只去掉 import 语句和 export 关键字），所以函数源码、行为都不变。
 - 导入边界在构建时检查：服务只能 import 自己的 `src/` 和 `uses.shared` 声明过的库（`#shared/<库名>`）；不能 import 其他服务、未声明的库、库的内部文件、包外文件、`node:` 模块或 npm 包。违规构建失败，并指出文件和行号。
 - 每个模块在自己的 worker 里运行（worker 按包摘要和模块路径区分）。一个服务的模块加载失败或卡死，不影响同包的其他服务；模块之间不共享内存状态。

@@ -50,11 +50,13 @@
 | W6 样式 | 前缀与令牌隔离 | 所有类选择器必须携带 `ui.style_prefix`；仅使用文档化的 `--devdesk-*` 设计令牌，不得覆写核心类名 |
 | W7 生命周期 | 切换即卸载重挂 | 切换 `view`、活动 `epoch` 变化或停用领域时，核心通过 `key` 卸载并重新挂载页面；页面负责清理自有计时器与订阅，在途请求自动中止 |
 | W8 失败隔离 | 错误边界限定页面区 | 页面渲染异常仅影响主内容区，不得影响认证、数据集与领域管理操作 |
-| W9 数据一致 | 统一接口与作用域 | 页面使用统一的 `request` 接口、版本冲突和失效规则。隔离页面经消息桥访问 Host，查询缓存在各自运行上下文中维护 |
+| W9 数据一致 | 统一接口与作用域 | 页面通过统一的 `request` 接口访问 Host，遵循版本冲突与缓存失效规则；隔离 iframe 与主工作台各自维护独立查询缓存，经消息桥通信 |
 | W10 构建独立 | 配置来自 SDK | 领域 UI 在各自 `web/` 目录独立构建，使用 SDK 提供的配置与类型，不依赖仓库根目录 `web/` 的构建脚本 |
-| W11 信任边界 | 默认隔离 iframe | 页面通过消息桥访问 Host 获授的能力。Host 校验 `requires.rpc`、领域代次及项目归属。当前受信签名的包可显式声明内联 |
+| W11 信任边界 | 默认隔离 iframe | 领域页面默认运行在沙箱 iframe 中，通过消息桥调用受限能力，由 Host 校验 `requires.rpc`、领域代次与项目归属；仅受信任签名的包可申请内联模式（`isolation: "inline"`） |
 
 ### `DomainContext` 成员（`web/src/sdk/context.ts`）
+
+以下为常用核心成员；其余扩展字段（`isolated?`、`canRequest?`、`intakeServices?`、`sidebar?`、`receivers?`、`openReceiver?`、`authorizeDelegation?`）详见 [Web SDK 参考](../web/sdk.md)。
 
 | 成员 | 类型 | 说明 |
 |---|---|---|

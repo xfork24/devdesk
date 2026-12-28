@@ -1,6 +1,6 @@
 # 领域服务运行时架构
 
-同一个领域包 ZIP 可以在两种环境执行：本地的开发 Host，以及由 Control、Runtime、Adapter 组成的生产集群。本页说明两种环境共用什么、各自负责什么，以及由此产生的限制。部署、发布和排障步骤见[运行时手册](../runtime/README.md)。
+同一个领域包 ZIP 可以在两种环境执行：本地的开发 Host，以及由 Control、Runtime、Adapter 与 Agent 执行端组成的生产集群。本页说明两种环境共用什么、各自负责什么，以及由此产生的限制。部署、发布和排障步骤见[运行时手册](../runtime/README.md)。
 
 ## 为什么分成两种环境
 
@@ -49,7 +49,7 @@ flowchart TB
 | [`service_runtime/continuation.rs`](../../crates/core/src/service_runtime/continuation.rs) | `reduce`：核对执行范围，应用一个效果，推进步号，写出检查点 |
 | [`service_runtime/decision.rs`](../../crates/core/src/service_runtime/decision.rs) | 把结果和错误归类为继续、等待、退避、停止、补偿或结案。检查点格式与语义标识 `devdesk.service/1` |
 | [`service_runtime/transition.rs`](../../crates/core/src/service_runtime/transition.rs) | 请求怎样停住、停止和结束：取消、期限、丢失租约、失去许可、委托失败。`blocked`、`cancelling`、`cancelled`、`failed` 只在这里写入 |
-| [`service_runtime/deadline.rs`](../../crates/core/src/service_runtime/deadline.rs) | 期限是否已到。等人的时间不计入 |
+| [`service_runtime/deadline.rs`](../../crates/core/src/service_runtime/deadline.rs) | 判断请求是否超期（等待人工响应的时长不计入期限） |
 | [`service_runtime/capability.rs`](../../crates/core/src/service_runtime/capability.rs) | 从服务契约算出能力清单，与目标环境的授权逐项比对 |
 | [`service_runtime/provider.rs`](../../crates/core/src/service_runtime/provider.rs) | 在授权范围内选择 OCR、模型等候选 |
 | [`service_binding.rs`](../../crates/core/src/service_binding.rs) | 解析事务声明和业务键，生成整批计划 |
@@ -175,12 +175,12 @@ sequenceDiagram
 
 ## 验收证据
 
-自动化用例用本机的独立进程、容器化 PostgreSQL 17、MinIO 和模拟业务目标运行，运行方法见[已验证的范围](../runtime/README.md#已验证的范围)。它们不在 CI 中，需要手动执行。
+自动化用例在本机的独立进程、容器化 PostgreSQL 17、MinIO 和模拟业务目标中运行（详见[已验证的范围](../runtime/README.md#已验证的范围)）。这些套件已接入 [`.github/workflows/runtime.yml`](../../.github/workflows/runtime.yml) CI 流水线自动执行，不在本地 `check.sh` 中，修改运行时代码后建议本地主动运行。
 
 | 场景 | 验证内容 |
 |---|---|
-| [取消与停止](../../tests/entrypoints/runtime_states.py) | 同一 ZIP 在两种环境中于等人、计算和操作已派发时取消，状态序列相同。集群中拒绝、撤权和节点失联后的状态与原因 |
-| [parity · 逐步对照](../../tests/entrypoints/runtime_parity.py) | 同一 ZIP 在两种环境中的逐步轨迹、原因、写入与外部调用次数，分别与人写的[期望表](../../tests/fixtures/parity/expected.json)核对。`planted` 在内核中植入错误规则，证明期望表能发现 |
+| [取消与停止](../../tests/entrypoints/runtime_states.py) | 同一 ZIP 在两种环境中于等待人工交互、执行计算及外部操作已派发时取消，状态序列一致；验证集群中拒绝、撤权与节点失联后的状态及原因 |
+| [parity · 逐步对照](../../tests/entrypoints/runtime_parity.py) | 同一 ZIP 在两种环境中的逐步轨迹、原因、写入与外部调用次数，分别与人工编写的[期望表](../../tests/fixtures/parity/expected.json)逐项核对；`planted` 为反例自测模式，刻意启用错误内核规则以验证对照表能够检出差异 |
 | [replay · 离线回放](../../tests/entrypoints/runtime_replay.py) | 环境销毁后重算历史，核对清理后的签名归档，解释器不符时停住并保留原单 |
 | [J · 边界](../../tests/entrypoints/runtime_boundary.py) | 定时与迟到回调、旧答复、跨请求冲突、终态归档 |
 | [T · 事务](../../tests/entrypoints/runtime_binding.py)与[批次](../../tests/entrypoints/runtime_binding_batch.py) | 丢失响应后只扣款一次，批次部分失败，取消后冲正 |

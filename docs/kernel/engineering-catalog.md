@@ -14,16 +14,16 @@
 
 | 源标识与修订 | `qualified_name` | 名称 | 语义（`ToolSemantics`） |
 |---|---|---|---|
-| `engineering-tool-workspace-current:2` | `workspace.current` | Inspect Current Workspace | 只读（`read_only`） |
-| `engineering-tool-checkpoint:2` | `workspace.checkpoint` | Create Workspace Checkpoint | 产出工作区快照并保留工作区续接（`produces_workspace_snapshot`、`preserves_workspace_continuation`） |
+| `engineering-tool-workspace-current:2` | `workspace.current` | Inspect Current Workspace | `read_only_agent_call`（只读） |
+| `engineering-tool-checkpoint:2` | `workspace.checkpoint` | Create Workspace Checkpoint | `produces_workspace_snapshot`、`preserves_workspace_continuation`（产出快照并保留工作区续接） |
 | `engineering-tool-target:2` | `workspace.target` | Inspect and Sync Target Branch | 标准 |
-| `engineering-tool-source-publish:2` | `git.source.publish` | Publish Source Branch | 对账类型 `source_publication` |
-| `engineering-tool-delivery-open:3` | `git.delivery.open` | Open or Update Pull Request | 对账类型 `delivery_open` |
-| `engineering-tool-delivery-merge:2` | `git.delivery.merge` | Merge Pull Request and Sync Workspace | 对账类型 `delivery_merge` |
-| `engineering-tool-trial-snapshot:1` | `workspace.snapshot` | Fork an Isolated Evaluation Snapshot | 产出工作区快照（`produces_workspace_snapshot`） |
-| `engineering-tool-repository-prepare:1` | `github.repository.prepare` | Prepare Selected GitHub Repository | 需要联网（`requires_network`） |
+| `engineering-tool-source-publish:2` | `git.source.publish` | Publish Source Branch | 核对类别 `source_publication` |
+| `engineering-tool-delivery-open:3` | `git.delivery.open` | Open or Update Pull Request | 核对类别 `delivery_open` |
+| `engineering-tool-delivery-merge:2` | `git.delivery.merge` | Merge Pull Request and Sync Workspace | 核对类别 `delivery_merge` |
+| `engineering-tool-trial-snapshot:1` | `workspace.snapshot` | Fork an Isolated Evaluation Snapshot | `produces_workspace_snapshot`（产出工作区快照） |
+| `engineering-tool-repository-prepare:1` | `github.repository.prepare` | Prepare Selected GitHub Repository | `requires_network`（需要联网） |
 
-内部定义 `git.candidate`、`git.advance` 和 `git.publish` 标为 `categories: ["internal"]`，只由引擎使用，不并入领域包。`git.publish` 需要联网，对账类型为 `remote_publish`。
+内部定义 `git.candidate`、`git.advance` 和 `git.publish` 标为 `categories: ["internal"]`，只由引擎使用，不并入领域包。`git.publish` 需要联网，核对类别为 `remote_publish`。
 
 该组还提供：
 

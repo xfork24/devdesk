@@ -38,7 +38,7 @@
 | [release.rs](../../../crates/host/src/services/release.rs)、[pilot_run.rs](../../../crates/host/src/services/pilot_run.rs) | 试用、发布映射和首单 |
 | [webhooks.rs](../../../crates/host/src/services/webhooks.rs)、[feed.rs](../../../crates/host/src/services/feed.rs) | 事件外发与作用域变更流 |
 
-`start_scheduler` 启动名为 `devdesk-service-scheduler` 的线程，使用独立的 tokio 运行时。每个请求同时只有一个执行者，每次最多推进 16 步。步骤通过 [`service_runtime::reduce`](../../../crates/core/src/service_runtime/continuation.rs) 提交，失败由 `decision::decide` 归类，延迟重试上限为 8 次。调用次序见[跨 Crate 调用链](../execution-flows.md)链路 5。
+`start_scheduler` 启动名为 `devdesk-service-scheduler` 的线程，使用独立的 tokio 运行时。每个请求同时只有一个执行者，每次最多推进 16 步。步骤通过 [`service_runtime::reduce`](../../../crates/core/src/service_runtime/continuation.rs) 提交，失败由 `decision::decide` 归类，其中技术与容量类的延迟重试（`Defer`）不设重试次数上限（按次数退避拉长间隔）。调用次序见[跨 Crate 调用链](../execution-flows.md)链路 5。
 
 开发 Host 不派发外部业务操作：
 

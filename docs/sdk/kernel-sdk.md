@@ -205,7 +205,7 @@ SDK 的 `check` 和 `build` 用随包的[工作流 Schema](../../schemas/workflo
 
 ### `resources.execution_v1`
 
-这份声明列出服务会用到的全部执行能力。声明后，预检和每一步执行都逐项核对，未声明的效果以 `undeclared_effect` 拒绝。
+这份声明列出服务会用到的全部执行能力。声明后，预检和每一步执行都逐项核对，未声明的效果在执行时以 `capability_denied`（`reason: undeclared_effect`）拒绝。
 
 | 字段 | 内容 |
 |---|---|
@@ -220,7 +220,7 @@ SDK 的 `check` 和 `build` 用随包的[工作流 Schema](../../schemas/workflo
 - 各列表最多 128 项，每项不超过 180 个字符，不能含通配符。出现未知字段时返回 `unknown_requirement`。
 - 声明后，`operations` 只能绑定 `workflow.step.dispatch`、`domain.entity.put`（`state_put`）和 `query.domain.entity`（`state_get`）。
 - `workflow.step.dispatch` 必须是 `command`，带 `input_schema`，用 `fixed.role` 指定已声明的岗位，用 `fixed.spec` 指向 `resources` 中的交付 Schema，并且 `roles`、`agents`、`models` 都非空。
-- 同包的每个内部依赖都要声明 `execution_v1`，且只能使用 `interaction`、`complete`、`continue`、`wait`、`call`、`observe`、`forward`、`adopt`。
+- 同包的每个内部依赖都要声明 `execution_v1`，且只能使用 `interaction`、`complete`、`fail`、`continue`、`wait`、`call`、`observe`、`forward`、`adopt`、`cancel_call`（不支持 `answer`、文件产出或外部事务）。
 - 状态、效果和回执中不能出现凭据字段、Bearer 令牌、临时目录路径或进程句柄，否则返回 `incompatible_checkpoint`。
 
 没有这份声明的服务仍可安装，也可部署到没有启用能力快照、没有配置跨包依赖的集群。新服务建议一开始就声明，`preflight --inventory` 会列出需要授予的能力。

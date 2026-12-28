@@ -1,7 +1,7 @@
-- 最终答复只有一个完整的 JSON 封套，顶层同级写 `status`、`summary`（非空，写实际做了什么）和 `outputs`。封套前后不附加说明、示例或代码围栏。交付对象自己也有 `summary` 时，两处都写。
-- 声明 text_submissions 的长文本用 spec.lint 保存一次，最终端口直接提交校验成功返回的 output_reference，不重复正文。无引用能力时按原合同提交。
-- 条目写短句，引用编号和字段路径，不整段复制蓝图、契约、日志或用例，避免答复过长被截断。
-- `completed`：交齐全部输出端口。提交前用 `spec.lint` 校验，传 `delivery_ref`（本步骤的完整交付引用）和 `value`（交付对象本身，不是字符串或封套）。已经检查过一次后，改正只传 `edits`（`[{"path":"/字段/序号","value":…}]`，删除写 `"remove":true`），平台在上次的草稿上改，不要整份重传。
-- `needs_input`：只用于缺业务事实或业务决定，填写 `input_kind`。
-- `needs_manager`：只用于自己解决不了的技术故障或上游问题，附 `recovery`：非空 `diagnosis` 和 1–8 条实际已试的 `attempted_actions`。协议允许 `self_repair` 时，再写一条没试过的 `proposed_action`。不编造尝试、证据或结果。
-- 平台要求补正格式时，只回 `{"repairs":[{"path","value"}]}`，`path` 以整个封套为根。已完成的工作有效，不重做。
+- 最终回复仅输出一个完整的顶层 JSON 包装对象（封套），同级包含 `status`、`summary`（非空，简述实际完成的工作）和 `outputs`。JSON 前后不得附加额外说明、示例或 Markdown 代码块围栏。若交付对象自身也定义了 `summary` 字段，两处均须填写。
+- 对于声明了 `text_submissions` 的长文本端口，先通过 `spec.lint` 保存一次正文，最终在对应端口直接提交校验通过后返回的 `output_reference`，不要重复粘贴正文。未启用引用提交时，按原输出合同直接提交正文。
+- 列表条目尽量简洁，优先引用编号和字段路径，不要整段复制蓝图、契约、日志或用例，避免回复超长被截断。
+- `completed`：交齐全部输出端口。提交前使用 `spec.lint` 校验，传入 `delivery_ref`（本步骤完整的交付类型修订）和 `value`（交付对象本身，不要转成字符串或外包一层封套）。首次校验后如需修改，仅传 `edits`（`[{"path":"/字段/序号","value":…}]`，删除写 `"remove":true`），平台会在已保存草稿上增量更新，无需整份重传。
+- `needs_input`：仅在缺少业务事实或业务决策时使用，并填写 `input_kind`。
+- `needs_manager`：仅在遇到自身无法解决的技术故障或上游问题时使用，须附带 `recovery`（非空 `diagnosis` 以及 1–8 条实际执行过的 `attempted_actions`）；若协议允许 `self_repair`，再补充一条尚未尝试的 `proposed_action`。严禁编造尝试记录、证据或结果。
+- 当平台要求补正输出格式时，仅返回 `{"repairs":[{"path","value"}]}`（`path` 以整个顶层 JSON 对象为根）。此前已完成的工作仍然有效，无需重做。

@@ -2,7 +2,7 @@
 
 本页说明开发 Host 的安装、启动、配置和排查，对应 DevDesk 0.6.0。开发 Host 是 `devdesk-host` 的默认启动方式：一个进程独占一份 SQLite 数据集，运行工作台、工作流、Agent、领域接入、试装和验收。
 
-生产环境的领域服务由同一个二进制的 `--role control|runtime|adapter` 承担，状态放在 PostgreSQL 与对象存储，见[领域服务运行时手册](../runtime/README.md)。本页的数据目录、会话、监听和环境变量说明不适用于这些角色。把开发 Host 监听到远程地址，得到的仍是单数据集的开发 Host。
+生产环境的领域服务由同一个二进制的 `--role control|runtime|adapter|agent`（以及离线命令 `preflight|migrate|import-rsi`）承担，状态放在 PostgreSQL 与对象存储，见[领域服务运行时手册](../runtime/README.md)。本页的数据目录、会话、监听和环境变量说明不适用于这些角色。把开发 Host 监听到远程地址，得到的仍是单数据集的开发 Host。
 
 运行打包好的二进制和前端制品，宿主机不需要安装 Rust、Python、Node.js 或数据库服务。运行 Agent、测试和领域处理器需要 Docker Engine。
 

@@ -5,7 +5,7 @@
 | 角色 | 入口 | 职责 |
 |---|---|---|
 | `control` | [api.rs](../../../crates/host/src/cluster/api.rs) `serve` | 监听 `127.0.0.1:<--port>`，鉴权、受理、交互、事务命令、发布命令，以及归档、Webhook、对象清理和跨包委托后台任务 |
-| `runtime` | [scheduling.rs](../../../crates/host/src/cluster/scheduling.rs) `run` | 领取调用、运行包内处理器、提交步骤 |
+| `runtime` | [dispatch.rs](../../../crates/host/src/cluster/dispatch.rs) `run` | 领取调用、运行包内处理器、提交步骤 |
 | `adapter` | [saga/driver.rs](../../../crates/host/src/cluster/saga/driver.rs) `run` | 派发 Saga 操作、查单、收取签名回执、推进补偿 |
 | `agent` | [executor.rs](../../../crates/host/src/cluster/executor.rs) `run` | 执行 Agent 轮次。不打开数据库与对象存储，只使用 Control 的公开接口 |
 | `preflight` | [admission.rs](../../../crates/host/src/cluster/admission.rs) `preflight` | 离线核对包与目标的能力，或用 [replay.rs](../../../crates/host/src/cluster/replay.rs) 重算一个请求的历史。带 `--config` 时由 [check.rs](../../../crates/host/src/cluster/check.rs) 列出一份配置的全部问题，各角色启动时做同样的检查 |
@@ -14,7 +14,7 @@
 
 配置里 `recovery_only` 为真时只有 `control` 和 `adapter` 能启动，且不运行后台任务。
 
-一个 `Cluster` 对应一个作用域，即一个环境、项目和服务。它持有 PostgreSQL 存储、对象存储、已校验的服务包和节点身份。存储实现见[存储层](../devdesk-adapters/storage-and-source-codecs.md)，步骤内核见[领域服务执行内核](../devdesk-core/service-runtime.md)。
+一个 `Cluster` 对应一个作用域（环境、租户、项目与公开服务），持有 PostgreSQL 存储、对象存储、已校验的服务包与节点身份；当主配置通过 `catalog` 或 `runtime_pool` 承载多个服务时，由 [members.rs](../../../crates/host/src/cluster/members.rs) 与 [deployment.rs](../../../crates/host/src/cluster/deployment.rs) 在同一进程内管理多个 `Cluster` 实例。存储实现见[存储层](../devdesk-adapters/storage-and-source-codecs.md)，步骤内核见[领域服务执行内核](../devdesk-core/service-runtime.md)。
 
 ## 受理与接口（Control）
 
@@ -30,7 +30,11 @@
 | [admission.rs](../../../crates/host/src/cluster/admission.rs) | 核对包的授权摘要或签名、撤回清单与能力快照。`run_external` 记录外部事实 |
 | [offer.rs](../../../crates/host/src/cluster/offer.rs) | 比较包声明的需要与部署提供的能力，把缺少的一次全部列出。预检和上传新包时使用 |
 | [web.rs](../../../crates/host/src/cluster/web.rs) | 提供集群工作台页面和构建后的资源 |
-| [webhook.rs](../../../crates/host/src/cluster/webhook.rs) | 从发件箱投递公开事件，失败后重试 |
+| [webhook.rs](../../../crates/host/src/cluster/webhook.rs)、[deliveries.rs](../../../crates/host/src/cluster/deliveries.rs) | 从发件箱投递公开事件、失败重试，以及死信回调的查询、重发与放弃 |
+| [desk.rs](../../../crates/host/src/cluster/desk.rs)、[decision.rs](../../../crates/host/src/cluster/decision.rs) | 审批与运维台的只读查询视图（`approvals`/`requests`/`review`）及共享的账本前置动作检查 |
+| [policy.rs](../../../crates/host/src/cluster/policy.rs)、[access.rs](../../../crates/host/src/cluster/access.rs)、[caller.rs](../../../crates/host/src/cluster/caller.rs)、[places.rs](../../../crates/host/src/cluster/places.rs) | 在线现行规则与配置漂移处置、撤权与受理暂停、读请求体前鉴权以及按租户分配的事件流槽位 |
+| [alerts.rs](../../../crates/host/src/cluster/alerts.rs)、[audit.rs](../../../crates/host/src/cluster/audit.rs)、[durability.rs](../../../crates/host/src/cluster/durability.rs)、[refusals.rs](../../../crates/host/src/cluster/refusals.rs)、[scrape.rs](../../../crates/host/src/cluster/scrape.rs) | 阈值告警与推送、统一审计日志、主库持久化/Patroni 状态、外部拒绝聚合计量以及各角色共用的 `/metrics` 指标端点 |
+| [check.rs](../../../crates/host/src/cluster/check.rs) | 离线 `--role preflight --config` 与各角色启动自检（子模块 `shape`/`reads`/`files`/`packages`/`together`） |
 
 没有到期任务时，领取、归档、Webhook、委托、对象清理和 Saga 发件箱都不写数据库。[background.rs](../../../crates/host/src/cluster/background.rs) 的 `serve` 先只读查询最近的到期时间，再等待通知或到期。节点心跳仍按固定间隔写入。
 
@@ -111,5 +115,5 @@ Adapter 的配置必须带 `adapter_identity` 和目标密钥，不能带访问�
 
 ## 测试
 
-- 单元测试：`cargo test -p devdesk-host --locked cluster::`。发布用例在 [release/tests.rs](../../../crates/host/src/cluster/release/tests.rs)，其余与源码同文件。`worker.rs` 与 `webhook.rs` 各有一个 `#[ignore]` 用例，分别需要 `runtime_scheduler.py` 准备的数据库和对象存储、本地 PostgreSQL 与回调夹具。
-- 进程级场景：`tests/entrypoints/domain_runtime.py` 与 `tests/entrypoints/runtime_*.py`，需要 Docker、PostgreSQL 和 MinIO，不在 `check.sh` 与 CI 中。
+- 单元测试：`cargo test -p devdesk-host --locked cluster::`。除内联测试外，还包括 [release/tests.rs](../../../crates/host/src/cluster/release/tests.rs)、[check/tests.rs](../../../crates/host/src/cluster/check/tests.rs)、[executor/gateway/tests.rs](../../../crates/host/src/cluster/executor/gateway/tests.rs)、[saga/contract_tests.rs](../../../crates/host/src/cluster/saga/contract_tests.rs)、[event_tests.rs](../../../crates/host/src/cluster/event_tests.rs)、[failure_tests.rs](../../../crates/host/src/cluster/failure_tests.rs) 与 [state_tests.rs](../../../crates/host/src/cluster/state_tests.rs)。`worker.rs` 与 `webhook.rs` 各有一个 `#[ignore]` 用例，分别需要 `runtime_scheduler.py` 准备的数据库和对象存储、本地 PostgreSQL 与回调夹具。
+- 进程级场景：统一入口为 `scripts/check/runtime-suites.py`（底层调用 `tests/entrypoints/domain_runtime.py` 与各 `runtime_*.py`），需要 Docker、PostgreSQL 和 MinIO；已接入 `.github/workflows/runtime.yml` CI 自动执行，不在本地 `check.sh` 中。

@@ -35,7 +35,7 @@ DevDesk 分两层控制权限：应用层决定谁有权请求某项操作，运
 
 ## 集群运行时的信任边界
 
-`--role control|runtime|adapter` 的授权全部来自部署方的私有配置和数据库中的授权记录。
+`--role control|runtime|adapter|agent` 的授权全部来自部署方的私有配置和数据库中的授权记录。
 
 | 边界 | 校验方式 |
 |---|---|
@@ -98,7 +98,7 @@ API Key 与访问令牌保存在系统凭据库中，数据库配置只记录不
 
 - ZIP 带签名时，Host 总是验证 Ed25519 签名，签名无效则拒绝。
 - 没有签名的包默认可以安装。设置 `DEVDESK_REQUIRE_SIGNED_DOMAINS=1`、在 `core/domain-release-trust.json` 登记该领域，或经受管发布安装时，要求可信签名。
-- 清单中的逐文件 SHA-256 和 `domain.install` 携带的审阅摘要不作为拦截条件。未签名的包没有防篡改保证。
+- `domain.install` 传入 `approved_review_digest` 时，Host 会强制与当前 ZIP 的审阅摘要比对，不匹配返回 `domain_review_mismatch`；清单中的逐文件 SHA-256 当前不作为安装拦截条件，未签名的包不提供防篡改保证。
 
 信任策略的格式与密钥轮换见[发布与合入门禁](release-integrity.md#正式发布验证与领域信任)。
 

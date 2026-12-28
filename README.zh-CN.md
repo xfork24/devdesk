@@ -125,6 +125,7 @@ flowchart TB
     R --> S3
     AD["Adapter<br/>派发与查单"] --> PG
     AD --> Ext["支付、库存等外部系统"]
+    AG["Agent 执行端<br/>受控模型轮次"] --> C
   end
   K["共享执行内核 · crates/core"]
   DH -.-> K
@@ -132,6 +133,8 @@ flowchart TB
   R -.-> K
   AD -.-> K
 ```
+
+除常驻服务角色（`control`、`runtime`、`adapter`、`agent`）外，还提供离线运维入口 `--role preflight`（配置校验、部署预检与离线回放）、`--role migrate`（PostgreSQL 表结构升级与租户账号管理）和 `--role import-rsi`（生产证据回流）。
 
 | | 开发 Host | 生产集群 |
 |---|---|---|
@@ -143,9 +146,9 @@ flowchart TB
 
 **同一个包，同一套判断。** 步骤推进、能力校验、错误分类和事务裁定都在 `crates/core` 中，开发 Host 和集群调用同样的代码，差异只在存储和执行权。
 
-**执行权由数据库裁定。** 集群没有选主。每个请求的执行者持有租约，提交时核对代次、步号和写入世代，旧节点的结果会被拒绝。
+**执行权由数据库裁定。** 集群不引入选主协议。每个请求的执行者持有数据库租约，提交时核对执行代次、步号和写入世代（`generation`，用于防止旧节点或脑裂节点继续写入），旧节点的提交会被直接拒绝。
 
-**外部业务操作有自己的账本。** 每笔操作以业务键为唯一身份，经过审批、许可、派发和取证。需要多个系统配合时，用 Saga 声明依赖和逆向操作。目标系统要支持幂等、查单和封闭尝试。
+**外部业务操作有独立账本。** 每笔操作以业务键为唯一身份，依次经过审批、签发许可、派发和取证。需要多个系统协同时，通过 Saga 声明依赖与逆向补偿。外部目标系统需支持幂等防重、结果查询（查单）以及终止未决尝试（防止迟到请求再被执行）。
 
 详见[运行时架构](docs/design/domain-service-runtime.md)。
 
@@ -245,14 +248,15 @@ sdk build ./work-requests --out ./work-requests.zip --sign-key ./publisher.pem -
 
 生产环境需要 PostgreSQL、S3 兼容对象存储和提供 TLS 的网关。每个部署作用域对应一个环境、一个租户、一个项目和一个公开服务版本，多个服务可以共用进程。
 
-**1. 预检。** 先列出包需要的能力，再用目标配置核对信任、授权和依赖。
+**1. 校验配置与预检。** 启动前先离线检查部署配置文件，再用目标配置核对领域包的能力、信任与依赖。
 
 ```bash
+./devdesk-host --role preflight --config /etc/devdesk/runtime.json --for runtime
 sdk preflight ./work-requests.zip --host ./devdesk-host --target ./target.json --inventory
 sdk preflight ./work-requests.zip --host ./devdesk-host --target ./target.json
 ```
 
-**2. 启动角色。** 每个角色使用自己的私有配置文件，权限为 `0600`。文件中的并发、配额、令牌、发布公钥和停滞门槛只是初始值，运行后[在线修改](docs/runtime/operations.md#配置变更)。路由、目标和依赖等配置[在首次启动后固定](docs/runtime/deployment.md#配置文件与现行规则)，要提前定好。执行 ESM 处理器的节点需要容器运行时和预先拉取的处理器镜像。在 Linux 上按[安装步骤](docs/runtime/deployment.md#在-linux-上安装)使用随附的 systemd 单元。
+**2. 启动角色。** 每个角色使用独立的私有配置文件（权限 `0600`）。文件中的并发、配额、令牌、发布公钥和停滞门槛仅为初始值，运行后可[在线修改](docs/runtime/operations.md#配置变更)；路由、目标和依赖等规则[在首次启动后固定](docs/runtime/deployment.md#配置文件与现行规则)，需提前确认。执行 ESM 处理器的节点需要容器运行时和预先拉取的处理器镜像。在 Linux 上可按[安装步骤](docs/runtime/deployment.md#在-linux-上安装)使用随附的 systemd 单元。
 
 ```bash
 DEVDESK_CLUSTER_CONFIG=/etc/devdesk/control.json ./devdesk-host --role control --port 4318
@@ -262,7 +266,7 @@ DEVDESK_CLUSTER_CONFIG=/etc/devdesk/control.json ./devdesk-host --role control -
 DEVDESK_CLUSTER_CONFIG=/etc/devdesk/runtime.json ./devdesk-host --role runtime
 ```
 
-服务使用 Saga 时，再启动持有外部系统凭据的 `--role adapter`。
+服务使用 Saga 外部事务时，另行启动持有外部系统凭据的 `--role adapter`；包含受控 Agent 步骤时，另行启动 `--role agent` 执行端。
 
 **3. 提交请求。** 调用方用稳定的 `request_key` 提交，断线后用同一个键取回原结果。
 
@@ -277,20 +281,22 @@ curl -fsS http://127.0.0.1:4318/rpc \
 | 要做的事 | 手册 |
 |---|---|
 | 编写配置、接入网关、部署多个服务 | [部署](docs/runtime/deployment.md) |
+| 离线校验配置与查询全部字段 | [配置检查与字段表](docs/runtime/configuration.md) |
 | 预检、信任方式、灰度、回退、平台升级 | [发布与升级](docs/runtime/releases.md) |
 | 绑定 OCR、模型、Agent 岗位和配额 | [能力绑定](docs/runtime/capabilities.md) |
+| 部署 Agent 执行端与模型网关 | [Agent 执行端](docs/runtime/agent-executor.md) |
 | 接入扣款、库存等外部系统 | [业务事务](docs/runtime/transactions.md) |
-| 节点接管、数据库换主、备份 | [存储与恢复](docs/runtime/storage-and-recovery.md) |
-| 健康检查、告警、排查、证据回流 | [日常运维](docs/runtime/operations.md) |
+| 节点接管、数据库主备切换、备份与租户账号隔离 | [存储与恢复](docs/runtime/storage-and-recovery.md) |
+| 健康检查、告警、排查、离线回放、证据回流 | [日常运维](docs/runtime/operations.md) |
 
 ## 当前状态
 
 版本 0.6.0。
 
-- 生产集群在本机用多个隔离进程、容器化 PostgreSQL 17、MinIO 和模拟业务目标验证过。独立物理机、真实商户或 ERP、跨机房切换和生产容量没有验证，上线前要在目标环境复验。
-- 领域接入和软件开发两个内置包声明了工程扩展，只在开发 Host 运行。
-- 作用域是逻辑隔离，平台没有组织级的统一隔离。不同客户要使用独立的数据集，或独立的数据库与存储桶。
-- 开发 Host 的数据不会自动转换成生产数据，已有业务上线需要单独的导入方案。
+- 生产集群已在本机多隔离进程、容器化 PostgreSQL 17、MinIO 与模拟业务目标环境中验证，并在 Ubuntu 24.04 arm64 虚拟机上验证了 systemd 部署与重启恢复；x86_64、独立物理机、真实商户或 ERP、跨机房切换和生产容量尚未验证，上线前须在目标环境复验。
+- 领域接入和软件开发两个内置包声明了工程扩展，仅在开发 Host 运行。
+- 生产集群支持通过[按租户声明独立数据库账户](docs/runtime/storage-and-recovery.md#数据库账户与租户隔离)实施行级隔离；使用单一数据库账户时仅为逻辑隔离，且对象存储及开发 Host 尚无组织级统一隔离。不同客户的生产数据建议使用独立的数据库、存储桶和密钥。
+- 开发 Host 的数据不会自动转换为生产数据，已有业务上线需制定单独的数据导入方案。
 
 ## 仓库与文档
 

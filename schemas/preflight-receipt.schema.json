@@ -2,19 +2,19 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://devdesk.dev/schemas/preflight-receipt.schema.json",
   "title": "PreflightReceipt",
-  "description": "domain.preflight 的结果，随申请保存。passed 为 false 时申请不启动，message 逐项写明缺什么和怎样补。",
+  "description": "`domain.preflight` 的受理前检查回执，随申请一并保存。`passed` 为 `false` 时不会启动申请，`message` 逐项说明缺项及补齐方式。",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "id", "command_id", "project_id", "service", "service_version",
     "submitted_sha256", "checked_at", "passed", "message", "items"],
   "properties": {
     "schema_version": { "const": 1 },
-    "id": { "type": "string", "minLength": 1, "description": "申请编号，也是接入事项的编号。" },
+    "id": { "type": "string", "minLength": 1, "description": "申请编号，同时作为接入事项的唯一标识。" },
     "command_id": { "type": "string", "minLength": 1 },
     "project_id": { "type": "string", "minLength": 1 },
     "service": { "type": "string", "minLength": 1 },
     "service_version": { "type": "integer", "minimum": 1 },
-    "submitted_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$", "description": "被检查的表单与文件引用。" },
+    "submitted_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$", "description": "本次受检表单及文件引用的 SHA-256 摘要。" },
     "checked_at": { "type": "integer", "minimum": 0 },
     "passed": { "type": "boolean" },
     "message": { "type": "string" },
@@ -38,7 +38,7 @@
           "entry_workflow_ref": { "type": "string" },
           "entry_conflict": {
             "type": ["object", "null"],
-            "description": "该项目选用的工作流与入口的不一致时写明两者，接单会被拒绝。renewable 表示用选用的工作流重新发布入口即可。",
+            "description": "当项目当前选用的工作流与委托入口不一致时记录两者差异（接单将被拒绝）。`renewable` 为 `true` 表示用当前选用的工作流重新发布入口即可解决。",
             "additionalProperties": false,
             "required": ["entry", "selected", "renewable"],
             "properties": {
@@ -56,7 +56,7 @@
       "required": ["kind", "project_id", "service", "version", "bindings", "projects"],
       "properties": {
         "kind": { "const": "service.bind" },
-        "project_id": { "type": "string", "minLength": 1, "description": "发起调用的项目。" },
+        "project_id": { "type": "string", "minLength": 1, "description": "发起服务调用的项目 ID。" },
         "service": { "type": "string", "minLength": 1 },
         "version": { "type": "integer", "minimum": 1 },
         "bindings": {
@@ -70,8 +70,8 @@
               "target_service": { "type": "string", "minLength": 1 },
               "target_version": { "type": "integer", "minimum": 1 },
               "status": { "enum": ["missing", "stale"] },
-              "target_project_id": { "type": ["string", "null"], "description": "原绑定的承接项目，没有绑定过时为 null。" },
-              "expected_binding_id": { "type": ["string", "null"], "description": "重新授权时要核对的原绑定编号。" }
+              "target_project_id": { "type": ["string", "null"], "description": "此前绑定的承接项目 ID；未绑定过时为 null。" },
+              "expected_binding_id": { "type": ["string", "null"], "description": "重新授权时用于防并发冲突的原绑定编号。" }
             }
           }
         },
@@ -85,8 +85,8 @@
       "properties": {
         "kind": { "const": "workflow.delegation.publish" },
         "entry": { "type": "string", "minLength": 1 },
-        "source_project_id": { "type": "string", "minLength": 1, "description": "要加入入口来源的项目。" },
-        "target_project_id": { "type": ["string", "null"], "description": "已经确定的研发项目。为 null 时由提交人从 projects 中选定。" },
+        "source_project_id": { "type": "string", "minLength": 1, "description": "待加入委托入口来源的项目 ID。" },
+        "target_project_id": { "type": ["string", "null"], "description": "已确定的承接研发项目 ID；为 null 时由提交人从 `projects` 中选择。" },
         "projects": { "$ref": "#/$defs/projects" }
       }
     },
@@ -99,14 +99,14 @@
         "title": { "type": "string", "minLength": 1 },
         "status": {
           "enum": ["passed", "missing", "deferred", "unchecked", "not_applicable"],
-          "description": "missing 是缺项。deferred 在受理时无法知道，when 写明在哪一步检查。unchecked 因另一个缺项而无法核对。"
+          "description": "检查项状态：`passed` 通过；`missing` 缺失（须补齐）；`deferred` 受理时无法确定（由 `when` 说明后续检查步骤）；`unchecked` 因前置缺项未能核对；`not_applicable` 本次不适用。"
         },
         "detail": { "type": "string" },
         "fix": { "type": "string", "minLength": 1 },
         "when": { "type": "string", "minLength": 1 },
-        "project": { "type": "string", "description": "这一项属于哪个项目。" },
+        "project": { "type": "string", "description": "该检查项所属的项目 ID。" },
         "action": {
-          "description": "补齐这一项要发出的授权。申请页据此一次授权，操作员也可以照此执行。",
+          "description": "用于补齐该缺项的授权操作定义。申请页可据此一键授权，操作员亦可按此参数执行。",
           "oneOf": [{ "$ref": "#/$defs/bind" }, { "$ref": "#/$defs/publish" }]
         }
       },

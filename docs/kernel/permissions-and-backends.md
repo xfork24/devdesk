@@ -41,7 +41,7 @@ Worker 接在隔离的 Docker 网络上，出站只放行模型服务、宿主�
 
 清单锁定 12 个文件的 SHA-256：上表引用的 10 个运行资产，以及 `docker/upstream/LICENSE.moby` 与 `docker/upstream/moby-default.json` 两个上游基线文件。
 
-改动检查文件、后端能力说明或 `manifest.json` 时，在 `releases.json` 最前面加一条新记录，并保留旧记录。已冻结旧合同的流程按登记的摘要核对，不用当前文字重算。修改 seccomp 或 AppArmor 策略内容时，还要发布新的后端版本。
+改动策略资产文件、后端能力说明或 `manifest.json` 时，在 `releases.json` 最前面加一条新记录，并保留旧记录。已冻结旧合同的流程按登记的摘要核对，不按当前定义文本重算。修改 seccomp 或 AppArmor 策略内容时，还要发布新的后端版本。
 
 ## 3. 编译期嵌入与运行时防漂移
 

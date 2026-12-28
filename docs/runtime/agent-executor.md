@@ -120,7 +120,7 @@ systemctl enable --now devdesk@agent
 | `budget_exceeded` | 岗位预算用完 | 调整 `budget_micros` |
 | `executor_failed` | 容器没有启动、意外退出，或客户端的请求被网关拒绝 | 看 `journalctl -u devdesk@agent` |
 
-模型已经作答但交付不符合 Spec 时，请求以 `delivery_rejected` 结束，`detail` 说明哪里不符，`note` 说明模型停止的原因，例如 `max_tokens`。已经计费的回答不会自动再要一次。
+模型已经作答但交付不符合 Spec 时，请求以 `delivery_rejected` 结束，`detail` 说明不符之处，`note` 说明模型停止原因（例如 `max_tokens`）。已产生计费的模型回复不会自动重新请求。
 
 ## 费用
 
@@ -132,11 +132,11 @@ systemctl enable --now devdesk@agent
 
 | 字段 | 含义 |
 |---|---|
-| `held`、`waiting` | 正在执行、可以领取的轮次 |
-| `oldest_waiting_ms` | 等得最久的可领取轮次。持续增长说明没有执行端在工作 |
-| `waiting_for_approval` | 等人审批的轮次 |
-| `unresolved`、`unresolved_total` | 等管理员核对的轮次与原因，最早的 32 条，以及总数，对应告警 `agent_turn_unresolved` |
-| `set_back`、`set_back_total` | 退回的轮次、原因、次数和重试时间，次数最多的 32 条，以及总数。连续三次以上触发告警 `agent_model_failing` |
+| `held`、`waiting` | 正在执行中与等待领取的轮次数 |
+| `oldest_waiting_ms` | 等待最久的可领取轮次耗时（毫秒）；持续增长通常说明无可用执行端 |
+| `waiting_for_approval` | 正在等待人工审批写入的轮次数 |
+| `unresolved`、`unresolved_total` | 等待管理员核对的轮次明细（最早 32 条）与总数，对应告警 `agent_turn_unresolved` |
+| `set_back`、`set_back_total` | 因故障退回待重试的轮次明细（退回次数最多的 32 条）与总数；连续退回 3 次以上触发告警 `agent_model_failing` |
 
 时间线里的相关事件：`agent.model_call`、`agent.model_answered`、`agent.released`、`agent.resumed`。
 

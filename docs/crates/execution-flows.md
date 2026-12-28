@@ -50,7 +50,7 @@
 
 1. **受理（Control）**：`POST /rpc` 进入 [cluster/api.rs](../../crates/host/src/cluster/api.rs) 的 `handle`，按令牌找到调用者后进入 `Cluster::rpc`。`service.submit` 调用 `admit`：先按调用者和 `request_key` 查重放回执，再检查队列上限、配额和暂停状态，用 `DomainPackages::validate_service` 校验输入，核对交互模式和已上传文件，由 [admission.rs](../../crates/host/src/cluster/admission.rs) 核对能力授权。受管发布模式下还会为请求固定发布版本。
 2. **落库（Control）**：`Cluster::save` 在一个 [`service_cluster`](../../crates/adapters/src/storage/service_cluster.rs) 事务里写入请求、`request.accepted` 事件、待投递的 Webhook 和提交回执。事务与同一作用域的其他事务并行，核对写入世代后，只锁住自己的提交回执、请求和有上限的名额。
-3. **领取（Runtime）**：[scheduling.rs](../../crates/host/src/cluster/scheduling.rs) 的循环调用 [worker.rs](../../crates/host/src/cluster/worker.rs) 的 `claim`。它检查并发名额和包是否就绪，选出到期的请求，给 `epoch` 加一，写入节点身份和租约截止时间。
+3. **领取（Runtime）**：[dispatch.rs](../../crates/host/src/cluster/dispatch.rs) 的调度循环调用 [worker.rs](../../crates/host/src/cluster/worker.rs) 的 `claim`。它检查并发名额和包是否就绪，选出到期的请求，给 `epoch` 加一，写入节点身份和租约截止时间。
 4. **执行（Runtime）**：`execute` 启动续租线程，`drive` 循环推进步骤：
    - `decision::restore` 核对检查点，`admission::recheck` 重查授权。
    - `ServiceBundle::advance`（[invocation.rs](../../crates/adapters/src/domain_packages/invocation.rs)）在沙箱里运行包内处理器，得到下一个效果，`service_runtime::prepare` 校验它。

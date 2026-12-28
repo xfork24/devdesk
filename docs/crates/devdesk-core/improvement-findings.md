@@ -10,8 +10,8 @@
 | [`observer.rs`](../../../crates/core/src/workflow/improvement/observer.rs) | 按事件编号推进，把同一原因的信号合并成一个事项 |
 | [`evidence.rs`](../../../crates/core/src/workflow/improvement/evidence.rs) | 整理诊断能看到的事实，核对诊断引用的原文 |
 | [`triage.rs`](../../../crates/core/src/workflow/improvement/triage.rs) | 规则归类、发起诊断、接收结论、执行操作员的判断 |
-| [`repair.rs`](../../../crates/core/src/workflow/improvement/repair.rs) | 把平台类和流程类问题转交给持有源码的项目，修复上线后观察 |
-| [`receiver.rs`](../../../crates/core/src/workflow/improvement/receiver.rs) | 从源码项目采用的流程推出它接收问题的策略，供操作员确认后保存 |
+| [`repair.rs`](../../../crates/core/src/workflow/improvement/repair.rs)、[`handoff.rs`](../../../crates/core/src/workflow/improvement/handoff.rs)、[`routing.rs`](../../../crates/core/src/workflow/improvement/routing.rs) | 把平台类与流程类问题转交给持有源码的项目，无副作用重演转交参数校验，以及在单事务内按常驻授权路由问题；修复上线后持续观察 |
+| [`receiver.rs`](../../../crates/core/src/workflow/improvement/receiver.rs)、[`discovery.rs`](../../../crates/core/src/workflow/improvement/discovery.rs)、[`coverage.rs`](../../../crates/core/src/workflow/improvement/coverage.rs)、[`sampling.rs`](../../../crates/core/src/workflow/improvement/sampling.rs) | 从源码项目推导接收策略、受预算约束地发现已注册平台调用、计算项目级预检覆盖视图，以及对独立观测任务抽样 |
 | [`learn.rs`](../../../crates/core/src/workflow/improvement/learn.rs) | 把智能体类问题变成经人确认的经验教训，并按用后的结果评判 |
 | [`replay.rs`](../../../crates/core/src/workflow/improvement/replay.rs) | 把出问题的那一步还原成单步流程和一个用例 |
 | [`runtime_evidence.rs`](../../../crates/core/src/workflow/improvement/runtime_evidence.rs) | 把领域服务集群导出的脱敏运行证据导入当前项目 |
@@ -35,6 +35,7 @@
 | `delivery_rejected` | 步骤以 `upstream_defect` 失败，即上游交付不达标 |
 | `result_unknown` | 步骤停在 `needs_reconciliation`，或核对被拒 |
 | `rework` | 主管退回重做。引用了规则编号时，按编号分别成项 |
+| `independent_check_failed` | 独立校验在返工前记录了未满足的验收条件 |
 | `call_refused` | 岗位在会话里调用平台工具被拒 |
 | `tool_failed` | 岗位读写文件失败。同一工具、同一错误累计三次才立项 |
 | `redone` | 返工后的交付与返工前逐字节相同 |

@@ -2,14 +2,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://devdesk.dev/schemas/acceptance-opinion.schema.json",
   "title": "AcceptanceOpinion",
-  "description": "一个决策点在任何人决定之前的验收意见，由 Host 的检查和独立评审的结论组成，绑定被决定的确切输出。结论为 reject 时不向人发出待办。",
+  "description": "决策点在人工或受托方决定前的统一验收意见，汇总 Host 自动化检查与独立评审结论，并绑定到被决定的确切输出。结论为 `reject` 时不会向人工发出待办。",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "decision_point", "subject", "criteria", "blocking", "deferred",
     "conclusion", "reasons", "reviewers", "computed_at"],
   "properties": {
     "schema_version": { "const": 1 },
-    "decision_point": { "type": "string", "minLength": 1, "description": "流程自己的 required-decision 标签取值；没有标签的步骤用步骤 key。" },
+    "decision_point": { "type": "string", "minLength": 1, "description": "工作流定义的 `required-decision` 标签值；未标注标签的步骤使用其步骤 key。" },
     "subject": {
       "type": "object",
       "additionalProperties": false,
@@ -28,7 +28,7 @@
         "additionalProperties": false,
         "required": ["id", "verdict", "evidence"],
         "properties": {
-          "id": { "type": "string", "minLength": 1, "description": "service-acceptance-rules.json 的规则或凭据编号，或评审自己的编号。" },
+          "id": { "type": "string", "minLength": 1, "description": "来自 `service-acceptance-rules.json` 的规则/凭据编号，或独立评审自定义的检查项编号。" },
           "title": { "type": "string", "minLength": 1 },
           "verdict": { "enum": ["passed", "failed", "not_reviewed"] },
           "evidence": { "type": "array", "items": { "type": "string" } }
@@ -44,13 +44,13 @@
         "properties": {
           "id": { "type": "string", "minLength": 1 },
           "reason": { "type": "string", "minLength": 1 },
-          "responsible_step": { "type": "string", "description": "负责重新交付的步骤 key。为空表示没有步骤需要返工，条件满足后自动继续。" }
+          "responsible_step": { "type": "string", "description": "负责返工重交的步骤 key；为空表示无需返工，待前置条件满足后自动继续。" }
         }
       }
     },
     "deferred": {
       "type": "array",
-      "description": "只能在后续环节验证的事项，是对应步骤的硬条件。",
+      "description": "只能在后续环节核验的事项列表，构成对应下游步骤的前置硬条件。",
       "items": {
         "type": "object",
         "additionalProperties": false,

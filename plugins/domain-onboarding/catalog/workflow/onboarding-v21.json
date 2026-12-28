@@ -240,7 +240,7 @@
             }
           }
         },
-        "task_instructions": "按已绑定复核岗 Skill 与复核规范独立审查 draft 的 blueprint、contract、verification、正反例与留验预期，反查 negative.reason 与 contract.exceptions 一致性。核对完成用 completed 交付复核报告；存在缺口据实列入 outputs.result.missing 退回修订，交付复核结果不代表批准草稿。 本修订以 Delivery :7 为准。本人确认用 requester，独立复核用 reviewer。双模式下有 responses 默认 interactive，无答复默认 none，也可显式写 interaction_mode。按真实交互需要作答，不预填识别真值。expected 和 result_fields 直接比对结果顶层字段，不解释点路径。留验件须有独立的真实材料，未取得须向委托方询问。通过 spec.lint 后可用本次 output_reference 交付。 预检使用输入草案自身的引用 domain-onboarding.onboarding_outline:7。 findings.checks 对六个主题逐个给出 verdict（passed、failed、not_reviewed）和依据，一次列全缺口。failed 与 not_reviewed 的主题须在 missing 有对应条目。",
+        "task_instructions": "按已绑定独立评审岗 Skill 与复核规范，独立审查 draft 的 blueprint、contract、verification、正反例及留验预期，反查 negative.reason 与 contract.exceptions 的一致性。核对完成后用 completed 交付复核报告；存在缺口则据实列入 outputs.result.missing 退回修订（交付复核结果不代表批准草稿）。本修订以输入草案引用 domain-onboarding.onboarding_outline:7 为准：本人确认用 requester，独立复核用 reviewer；双模式下含 responses 默认 interactive、无答复默认 none，也可显式指定 interaction_mode；按真实交互需要作答，不得预填识别真值；expected 与 result_fields 直接比对结果顶层字段，不解析点路径；留验用例须提供独立真实材料，缺失时须向委托方索取；通过 spec.lint 后可使用本次 output_reference 交付。findings.checks 须对六个主题逐项给出 verdict（passed、failed、not_reviewed）与依据并一次列全缺口，所有 failed 与 not_reviewed 主题均须在 missing 中列出对应条目。",
         "budget": {
           "max_turns": 30,
           "retry_limit": 5,

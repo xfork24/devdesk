@@ -125,6 +125,7 @@ flowchart TB
     R --> S3
     AD["Adapter<br/>dispatch and look up"] --> PG
     AD --> Ext["Payment, inventory and other systems"]
+    AG["Agent executor<br/>sandboxed model turns"] --> C
   end
   K["Shared execution kernel · crates/core"]
   DH -.-> K
@@ -132,6 +133,8 @@ flowchart TB
   R -.-> K
   AD -.-> K
 ```
+
+Besides the long-running service roles (`control`, `runtime`, `adapter`, `agent`), offline operational commands are provided via `--role preflight` (configuration check, deployment preflight, and offline replay), `--role migrate` (PostgreSQL schema upgrades and tenant DB account isolation), and `--role import-rsi` (importing approved production evidence into a development dataset).
 
 | | Development Host | Production cluster |
 |---|---|---|
@@ -245,14 +248,15 @@ Keep the private key on the build machine and out of the repository. Import the 
 
 Production needs PostgreSQL, S3-compatible object storage and a gateway that terminates TLS. A deployment scope is one environment, one tenant, one project and one version of one public service. Several services can share a process.
 
-**1. Preflight.** List what the package needs, then check trust, grants and dependencies against the target configuration.
+**1. Validate configuration and preflight.** Check each deployment file offline first, then verify trust, grants and dependencies for the signed package against the target configuration.
 
 ```bash
+./devdesk-host --role preflight --config /etc/devdesk/runtime.json --for runtime
 sdk preflight ./work-requests.zip --host ./devdesk-host --target ./target.json --inventory
 sdk preflight ./work-requests.zip --host ./devdesk-host --target ./target.json
 ```
 
-**2. Start the roles.** Each role has its own private configuration file with mode `0600`. Concurrency, quotas, tokens, publisher keys and stall thresholds are only the first values: [change them while the service runs](docs/runtime/operations.md#配置变更). Routing, targets, dependencies and several other settings [are fixed at first start](docs/runtime/deployment.md#配置文件与现行规则), so decide them before you initialize the database. Nodes that run ESM handlers need a container engine and the handler image pulled in advance. On Linux, [install the shipped systemd units](docs/runtime/deployment.md#在-linux-上安装).
+**2. Start the roles.** Each role has its own private configuration file with mode `0600`. Concurrency, quotas, tokens, publisher keys and stall thresholds are only the initial values: [change them while the service runs](docs/runtime/operations.md#配置变更). Routing, targets, dependencies and several other settings [are fixed at first start](docs/runtime/deployment.md#配置文件与现行规则), so decide them before initializing the database. Nodes that run ESM handlers need a container engine and the handler image pulled in advance. On Linux, [install the shipped systemd units](docs/runtime/deployment.md#在-linux-上安装).
 
 ```bash
 DEVDESK_CLUSTER_CONFIG=/etc/devdesk/control.json ./devdesk-host --role control --port 4318
@@ -262,7 +266,7 @@ DEVDESK_CLUSTER_CONFIG=/etc/devdesk/control.json ./devdesk-host --role control -
 DEVDESK_CLUSTER_CONFIG=/etc/devdesk/runtime.json ./devdesk-host --role runtime
 ```
 
-If a service uses a Saga, also start `--role adapter`, which holds the credentials for external systems.
+If a service uses a Saga, also start `--role adapter`, which holds the credentials for external systems. If it runs managed agent turns, also start `--role agent`.
 
 **3. Submit a request.** Callers use a stable `request_key`. After a lost connection, the same key returns the original result.
 
@@ -277,19 +281,21 @@ curl -fsS http://127.0.0.1:4318/rpc \
 | Task | Manual |
 |---|---|
 | Write configuration, set up a gateway, deploy several services | [Deployment](docs/runtime/deployment.md) |
+| Validate deployment files offline and browse the schema field table | [Configuration check & fields](docs/runtime/configuration.md) |
 | Preflight, trust, rollout, rollback, platform upgrades | [Releases](docs/runtime/releases.md) |
 | Bind OCR, models, agent roles and quotas | [Capabilities](docs/runtime/capabilities.md) |
+| Deploy the Agent executor and model gateway | [Agent executor](docs/runtime/agent-executor.md) |
 | Connect payment, inventory and other systems | [Business transactions](docs/runtime/transactions.md) |
-| Node takeover, database failover, backups | [Storage and recovery](docs/runtime/storage-and-recovery.md) |
-| Health checks, alerts, diagnosis, evidence export | [Operations](docs/runtime/operations.md) |
+| Node takeover, database failover, backups and tenant DB accounts | [Storage and recovery](docs/runtime/storage-and-recovery.md) |
+| Health checks, alerts, diagnosis, offline replay, evidence export | [Operations](docs/runtime/operations.md) |
 
 ## Current status
 
 Version 0.6.0.
 
-- The production cluster has been verified on one machine with isolated processes, containerized PostgreSQL 17, MinIO and simulated business targets. Separate physical machines, real merchants or ERPs, cross-site failover and production capacity have not been verified. Test them in the target environment before going live.
+- The production cluster has been verified locally with isolated processes, containerized PostgreSQL 17, MinIO and simulated business targets, and on an Ubuntu 24.04 arm64 VM for Linux systemd deployment and reboot recovery. x86_64 hosts, separate physical machines, real merchants or ERPs, cross-site failover and production capacity have not been verified — test them in the target environment before going live.
 - The two built-in packages declare engineering extensions and run only on the development Host.
-- A deployment scope is a logical boundary. There is no organization-level isolation. Use separate datasets, or separate databases and buckets, for different customers.
+- PostgreSQL row-level isolation can be enforced by declaring [per-tenant database accounts](docs/runtime/storage-and-recovery.md#数据库账户与租户隔离); with a single shared database account, scopes are logically isolated only, and object storage and the development Host have no organization-level isolation. Use separate datasets, or separate databases, buckets and keys, for different customers.
 - Development data is not converted into production data automatically. Moving an existing business over needs its own import plan.
 
 ## Repository and documentation

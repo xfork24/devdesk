@@ -6,7 +6,7 @@
 |---|---|---|
 | 用途 | 工作台、领域接入、软件开发、配置、工作流，以及本机上的领域服务 | 生产环境的领域服务受理、发布、事务和运维 |
 | 路由 | 44 条 HTTP/SSE | 每个服务 12 条，另有根路径的 `GET /catalog` 和 `GET /ready` |
-| RPC 方法 | L0 370 个，内置工程 L1 23 个，外部扩展另行登记 | 30 个，全部为 `service.*` |
+| RPC 方法 | L0 371 个，内置工程 L1 23 个，外部扩展另行登记 | 45 个，全部为 `service.*` |
 | 凭据 | 会话 Cookie。领域服务另可用 `ds_` 服务令牌 | 部署配置中的 Bearer 令牌，每个令牌绑定一个主体和角色 |
 | 项目与版本 | 请求显式指定，一个 Host 有多个项目 | 每个部署固定一个项目、服务和版本，参数必须与之相同 |
 | 失败时 | `/rpc` 返回 HTTP 200，错误在 `error` 里 | `/rpc` 同样返回 4xx 或 503 |
@@ -71,7 +71,7 @@
 
 | 方法 | 职责与关键约束 |
 |---|---|
-| `domain.review` | 预览待安装 ZIP 的签名、风险、申报权限和审阅摘要。领域管理页在确认安装时附带该摘要，Host 目前不核对 |
+| `domain.review` | 预览待安装 ZIP 的签名、风险、申报权限和审阅摘要。领域管理页在确认安装时附带 `approved_review_digest`，Host 会强制比对，不符返回 `domain_review_mismatch` |
 | `domain.install` | 提交 Base64 编码 ZIP `archive`，校验格式 2/协议 3 与依赖协商，包内有签名时验证 Ed25519，返回 ZIP 摘要；同内容幂等重放。`require_trusted_signature: true` 时只接受受信签名。不核对清单里的逐文件 SHA-256 |
 | `domain.activate` / `domain.deactivate` / `domain.uninstall` | 提交 `digest`、原 `epoch` 及可选 `force`（默认 `false`）。切换与停用检查在途工作流与待核对仓库操作（已确认取消且仅剩待核对记录允许切换）；删除活动包检查正在执行的工作流；受阻返回含项目名的 `domain_busy`。`force: true` 跳过活动检查但保留全部项目数据与修订 |
 | `domain.trust.add` / `domain.trust.list` / `domain.trust.remove` | 维护受信发布者公钥（`key_id`、`publisher`、`public_key`） |
@@ -338,7 +338,7 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 |---|---|---|
 | `GET /live` | 无 | 进程存活，恒为 200 |
 | `GET /health` | 无 | 能写当前世代的主库时为 200，没有响应体。否则 503，正文为 `status`（`waiting`、`refused`、`stopping`）、`reason` 和可选的 `since`。超时 1.4 秒，每个服务最多 16 个并发探测 |
-| `GET /ready` | 无 | 本进程至少有一个服务可用时为 200，否则 503。正文只有 `services` 和 `available` 两个数量 |
+| `GET /ready` | 无 | 本进程至少有一个服务可用时为 200，否则 503。正文包含 `services` 和 `available` 两个数量；若有服务因配置与现行规则不一致而停用，另返回 `differs` 列出服务与冲突字段 |
 | `GET /cluster.html`、`GET /assets/{file}` | 无 | [集群管理页](../../web/core-workbench.md#集群管理页)的静态文件，未配置 `web_root` 时为 404 |
 | `POST /rpc` | 按方法 | JSON-RPC 2.0，见[方法与角色](#control-的-rpc-方法与角色) |
 | `POST /release` | `admin`，或 `evidence_reader` 只读证据 | 受管发布，见[发布操作](#发布操作) |
@@ -347,7 +347,7 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 | `POST /service/chunk` | `requester` | 续传一块，查询参数为 `project_id`、`service`、`version`、`upload_id`、`offset`、`sha256`。除最后一块外必须是 1 MiB |
 | `GET /service/file` | `requester` | 下载自己请求的 `final` 文件，须带 `request_id`、`file_id`、`revision` |
 | `GET /service/events` | 能读该请求的角色 | 单个请求的 SSE，用 `Last-Event-ID` 或 `cursor` 续接。每个租户在一个进程中最多 64 条，可用 `subscriptions` 调整，超出返回 429 |
-| `GET /service/feed` | `requester`、`admin`、`approver`、`reviewer` | 长轮询。`requester` 只见自己的请求，`admin` 见全部。`approver` 与 `reviewer` 只得到前进的游标，没有事件内容，用来得知该重新读取待办。每次最多返回一条，`wait` 大于 30 会被拒绝，并发上限与事件流相同，分别计数。清理过历史时，游标为 0 的响应带 `compacted_through`，更早的游标返回 `resync_required`，此时重新列出请求再从 `feed_cursor` 继续 |
+| `GET /service/feed` | `requester`、`admin`、`approver`、`reviewer`、`agent` | 长轮询。`requester` 只见自己的请求，`admin` 见全部。`approver`、`reviewer` 与 `agent` 只得到前进的游标，不含事件正文，用于获知应重新拉取待办或可领取轮次。每次最多返回一条，`wait` 大于 30 会被拒绝，并发上限与事件流相同且分别计数。清理过历史时，游标为 0 的响应带 `compacted_through`，更早的游标返回 `resync_required`，此时重新列出请求再从 `feed_cursor` 继续 |
 | `GET /catalog` | `admin`、`requester` | 列出该令牌能发现的服务：`tenant`、`project_id`、`service`、`version`、`base`、`digest`、`release_id`、`paused`。暂时不可用的服务仍列出，用 `unavailable` 给出原因，此时没有 `digest`、`release_id` 和 `paused` |
 
 `GET /catalog` 和 `GET /ready` 只在根路径。主配置的 `catalog` 登记了其他服务时，其余 12 条路由在 `/services/<别名>` 下各有一份，令牌按各成员自己的配置核对。请求体上限 24 MiB。令牌无效的调用在读取请求体之前就被拒绝，超过 64 KiB 或没有长度的请求体还要先核对令牌是否已撤销。
@@ -380,7 +380,7 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 | `service.review` | admin、requester（自己的） | 一个请求的快照、业务操作与证据，以及现在会被接受的动作 `actions`，每个动作列出要填的内容。`elsewhere` 是要由别人或别的接口完成的动作。requester 得不到节点、代次和证据 |
 | `service.respond` | 当前交互指派的角色 | `interaction_id`、`revision`、`action`、`answer`、`command_id`。会签时 approver 不能是请求所有者 |
 | `service.cancel` | requester（自己的） | 先进入 `cancelling`，没有未结清的外部操作时随即成为 `cancelled` |
-| `service.resolve` | admin | 处置停住、持续重试的请求：`action`、`reason`、`revision`、`command_id`。`resume` 与 `cancel` 恢复或取消，`replace_undo`（`key`、可选 `units`）重新登记被拒的逆向，`accept_residual`（`items`、`responsible`）按残留金额结案。允许的动作见快照的 `handling`，处置记录保留在 `resolutions`。开发 Host 只接受本机会话 |
+| `service.resolve` | admin | 处置停住、持续重试的请求：`action`、`reason`、`revision`、`command_id`。`resume` 与 `cancel` 恢复或取消，`replace_undo`（`key`、可选 `units`）重新登记被拒的逆向，`accept_residual`（`items`、`responsible`）按残留金额结案，`allow_attempt`（`key`）在满足条件时允许对已失败/已取消的业务键再次尝试。允许的动作见快照的 `handling`，处置记录保留在 `resolutions`。开发 Host 只接受本机会话 |
 | `service.download` | requester（自己的） | 取一个 `final` 文件，`metadata_only: true` 时只返回元数据 |
 | `service.archive` | admin | 读取终态归档，尚未写成时返回 `pending: true`。超过 8 MiB 的归档返回 `segments`，用 `segment` 参数从 0 起逐段读取，按序拼接后核对 `sha256`。请求已被清理时，`document: "records"` 读取一起归档的记录，未清理时返回 `not_archived` |
 | `service.diagnostics`、`service.health` | admin | 单个请求的诊断，部署的计数和告警 |
@@ -468,9 +468,11 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 |---|---|
 | 403 | `denied`。令牌无效、角色不符、范围不符和请求不存在都用它 |
 | 409 | `idempotency_conflict`、`stale` |
-| 503 | 存储暂时没有给出结果，例如 `commit_unknown`、`writer_unavailable`、`transaction_rolled_back`、`durability_unconfirmed`、`standby_unavailable`、`failover_unproven`、`confirmed_records_lost`、`runtime_storage`、`object_unavailable` |
+| 410 | `request_archived`（请求已按保留策略清理归档） |
 | 429 | 容量不足，例如 `queue_full`、`group_limit`、`service_paused`。事件流或 feed 达到并发上限时为 `rate_limited` |
-| 400 | 其余错误，`code` 写明原因，例如 `invalid_files`、`recovery_only` |
+| 400 | 其余客户端错误，`code` 写明原因，例如 `invalid_files`、`recovery_only` |
+| 500 | 服务端或发布/契约内部错误，例如 `request_failed`、`release_error`、`schema_error` |
+| 503 | 存储或服务暂时不可用，例如 `commit_unknown`、`writer_unavailable`、`transaction_rolled_back`、`durability_unconfirmed`、`standby_unavailable`、`failover_unproven`、`confirmed_records_lost`、`runtime_storage`、`object_unavailable`、`service_unavailable`、`service_misconfigured` |
 
 可以重试的错误带 `Retry-After`、`error.data.retryable: true` 和 `error.data.outcome`。`not_applied` 表示没有生效，`unknown` 表示可能已经生效。两种情况都用原来的键重发，已生效时返回原结果。
 

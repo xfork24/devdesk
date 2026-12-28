@@ -47,13 +47,13 @@
 | 字段 | 说明 |
 |---|---|
 | `namespace`、`tenant` | 共同确定存储作用域。同一作用域的所有角色必须一致 |
-| `generation` | 写入世代。数据库中的世代不同或已关闭时，所有写入被拒绝 |
+| `generation` | 写入世代（唯一随机标识，用于防止旧节点或脑裂节点继续写入）。若数据库当前世代不匹配或已关闭，将拒绝所有写入 |
 | `digest`、`packages` | 基准包摘要，以及摘要到本机绝对路径的映射。各机器路径可以不同，字节必须一致 |
 | `mirror` | 第二份对象存储，字段为 `bucket`、`access`、`secret` 和可选的 `object_store`。写入要求两份都成功。读取只访问一份，它没有应答、缺少对象或内容不符时改读另一份，再补写缺少的一份 |
 | `object_store` | 对象存储的区域、证书、临时凭据和时限，见[连接对象存储](#连接对象存储) |
 | `lease_ms` | 调用租约时长，默认 30000，取值限制在 1000 到 120000 |
 | `node`、`host_id` | 进程标签和稳定主机标识。进程身份会附加启动时生成的 UUID |
-| `durability` | 何时算“已确认”，以及数据库由谁换主，见[数据库高可用](storage-and-recovery.md#数据库高可用)。不写时启动和健康检查都给出 `durability_off` |
+| `durability` | 数据持久化确认策略及主备切换方式（手动交接或由 Patroni 自动切换），见[数据库高可用](storage-and-recovery.md#数据库高可用)。未配置时启动和健康检查均提示 `durability_off` |
 | `stop_drain_ms`、`stop_grace_ms` | 停机时限，默认 5000 和 30000。Control 先报告未就绪并等待前者，再用后者处理完已有请求。Runtime 用后者等待当前步骤 |
 | `stall_ms`、`agent_stall_ms`、`approval_warning_ms` | 步骤停滞、Agent 等待和审批等待的告警门槛 |
 | `limits` | 按 `tenant`、`project`、`service` 设置 `queue`、`running`、`micros`、`bytes` 上限。`bytes` 计已预留和已固定的对象，对象回收后立即释放 |
@@ -100,9 +100,9 @@
 
 启动时检查目录与账户。每个 Runtime 进程在目录下使用自己的子目录，启动时清除已退出进程留下的文件和容器。
 
-Runtime 主配置的 `parallel_requests` 是一个进程同时执行的请求数，默认 1，由 `runtime_pool` 中的全部服务共用。包声明了 `limits.concurrency` 的服务，在一个进程内不超过该数。
+Runtime 主配置的 `parallel_requests` 决定单个进程同时执行的请求数上限，默认 1，由 `runtime_pool` 中的全部服务共享。若领域包清单保留了 `limits.concurrency`，单个进程内该服务的并发不会超过该值（注：当前 v3 包构建器默认会剥离 `service.json` 中的 `limits` 源码字段，详见[领域服务契约](../design/reference/domain-service-spec.md)）。
 
-`parallel_children` 是一个进程中，除了请求自己的位置以外，可以同时运行多少个私有子请求的处理器，默认等于 CPU 核数。填 0 时，一个请求的子请求轮流执行。
+`parallel_children` 决定单个 Runtime 进程内，除主请求自身执行槽位外，额外允许并发执行的私有子请求处理器数量，默认等于 CPU 核数；设为 0 表示同一请求的子请求串行执行。
 
 包信任、发布、能力和事务相关字段分别见[发布与升级](releases.md)、[能力绑定](capabilities.md)和[业务事务](transactions.md)。
 
@@ -207,7 +207,7 @@ podman --url unix:///run/devdesk-containers/engine.sock pull "$(cat /opt/devdesk
 
 3. 放置领域包，权限为 `644`，例如 `/opt/devdesk-packages/service.zip`。
 
-4. 在数据库中建一个应用账户，例如 `CREATE ROLE devdesk_app LOGIN PASSWORD ...`，不需要其他权限。多个租户共用一个库时，给每个租户的每个角色各建一个，见[数据库账户与租户隔离](storage-and-recovery.md#数据库账户与租户隔离)。然后写配置，每个文件都属于 root，权限 `600`：
+4. 在数据库中创建一个应用账户（例如 `CREATE ROLE devdesk_app LOGIN PASSWORD ...`），无需额外权限（若启用 Patroni 高可用管理器，须额外授予 `pg_monitor`，见[数据库高可用](storage-and-recovery.md#数据库高可用)）。多租户共用一个库时，可为每个租户和角色分别建账户，见[数据库账户与租户隔离](storage-and-recovery.md#数据库账户与租户隔离)。随后编写配置，各文件属主为 root、权限 `0600`：
 
 | 文件 | 内容 |
 |---|---|

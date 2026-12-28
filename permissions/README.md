@@ -4,7 +4,7 @@ Permission 是不可变修订的文件、网络和工具访问策略，分别绑
 
 ## 版本化 profile 与运行时绑定
 
-基础组件中的 Permission使用 v2 JSON。Harness profile 必须声明 filesystem、network、tools、approval；Sandbox profile 只接受 filesystem、network。示例见 `../kernel/core/permissions/profiles/builtin-permission-harness-read-only-v2.json`；Schema 为 `schemas/permission-profile.schema.json`。文件和 UI 使用同一规范化与校验入口。
+基础组件中的 Permission 使用 v2 JSON。Harness profile 必须声明 `filesystem`、`network`、`tools`、`approval`；Sandbox profile 只接受 `filesystem`、`network`。示例见 `../kernel/core/permissions/profiles/builtin-permission-harness-read-only-v2.json`，Schema 为 `schemas/permission-profile.schema.json`。文件导入与 UI 编辑共用同一规范化与校验入口。
 
 UI 保存追加权限修订，原绑定保持不变。“应用到该目标版本”将确切 Harness/Sandbox 资源修订绑定到所选 profile。绑定也保存不可变修订和执行合同，并以 CAS 更新活动分配；可再次选择旧 profile 实现回退。新目标没有自动全权限绑定，需要显式配置。目标的配置修订、供应商版本、镜像身份和平台分别核验。
 
@@ -12,7 +12,7 @@ UI 保存追加权限修订，原绑定保持不变。“应用到该目标版�
 
 核心预设从 Host 二进制直接读取，RPC 用 `builtin://permission-presets` 标识该来源。`permission.source.browse` 与 `permission.source.select` 指定自定义来源，选择在重启后保留。`permission.profile.reload` 重新读取预设。Permission 页面支持导入、导出权限文件，并显示当前与历史来源。导入只追加新的权限修订，同一修订内容冲突、同版本不同 ID、缺少前序或非法字段均整批拒绝。活动绑定可通过“应用到该目标版本”修改。
 
-绑定预检检查目标兼容；实际范围预览直接从两层 Profile 推导。正式执行核验真实挂载并冻结，客户端预览不构成写入权限。规则无法由目标执行合同落实时返回 `permission_unsupported`；v2 受限 profile 的 `on_request` 在无法维持最大授权范围时拒绝。
+绑定预检检查目标兼容性，实际生效范围直接从两层 Profile 推导。正式执行会核验真实挂载并冻结策略，客户端预览不构成写入权限。规则无法由目标执行后端落实时返回 `permission_unsupported`；若 v2 受限 Profile 的 `on_request` 策略无法确保权限不超出声明上限，将在启动前拒绝。
 
 ## 当前默认与授权范围
 
@@ -20,7 +20,7 @@ UI 保存追加权限修订，原绑定保持不变。“应用到该目标版�
 
 全权限允许供应商原生工具在容器内运行，无需审批。Docker 提供普通用户、非特权、独立命名空间和授权挂载；宿主 HOME、Docker socket 与未授权目录不挂载。工程阶段的工作树、测试目录与只读 Review 视图由 Profile 推导的冻结范围限制。
 
-所有执行直接从 Profile 或目标默认绑定解析两层权限。完整策略只在内存中生成，不保存展开闭包。Profile 使用源定义封套，身份与修订只在外层声明一次；Harness policy 可含平台操作权限与宿主管理工具的确切 tool_refs。
+所有执行均直接从所选 Profile 或目标默认绑定解析两层权限，完整策略仅在内存中实时合成，不持久化展开结果。Profile 采用统一的配置源包装格式，身份与修订仅在外层声明一次；Harness 策略可包含平台操作权限及宿主管理工具的精确 `tool_refs`。
 
 工具网络与模型连接分别处理：Sandbox 禁网会影响模型连接；需要模型联网而工具禁网时，在 Harness profile 上设置禁网并选择支持该限制的执行器。
 
@@ -48,7 +48,7 @@ sudo ./scripts/platform/linux/install-linux-sandbox-policy.sh --install
 
 v2 只在 Bubblewrap 切换根目录的两步之间允许将容器原有的 `/oldroot/proc/` 递归绑定到临时根的 `/proc/`，供文件描述符寻址。工具仍使用独立的空 `/proc`。旧版 v1 的文件和历史授权继续保留。
 
-安装器核对并加载 `devdesk-harness-v2`，保留 Docker 默认策略。Moby 基线和许可证位于 `docker/upstream/`。修改内核策略内容必须发布新后端版本，不能覆盖旧运行引用的资产。改动检查文件、能力说明或 `manifest.json` 时，在 `backends/releases.json` 最前面加一条记录，并保留旧记录。
+安装器核对并加载 `devdesk-harness-v2`，同时保留 Docker 默认策略。Moby 上游基线与许可证位于 `docker/upstream/`。修改内核安全策略（seccomp/AppArmor）时必须发布新的后端版本，严禁覆盖既有运行引用的资产；每次改动策略资产文件、后端能力说明或 `manifest.json`，都须按上节规则在 `backends/releases.json` 头部追加一条新记录并保留历史条目。
 
 ## 构建与校验
 

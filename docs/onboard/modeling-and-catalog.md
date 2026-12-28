@@ -250,7 +250,7 @@ ZIP 只含 `manifest.json`、链接后的处理器、`configurations/` 和 `ui/`
 }
 ```
 
-只写用得到的字段。`effects` 必须覆盖处理器会返回的全部 `effect.kind`，漏写会在执行时返回 `undeclared_effect`。`provider_requirements.ocr` 与 `recognition` 保持一致。字段规则见[内核 SDK 契约](../sdk/kernel-sdk.md)。
+只写用得到的字段。`effects` 必须覆盖处理器会返回的全部 `effect.kind`，漏写会在执行时返回 `capability_denied`（`reason: undeclared_effect`）。`provider_requirements.ocr` 与 `recognition` 保持一致。字段规则见[内核 SDK 契约](../sdk/kernel-sdk.md)。
 
 ### 集群能运行的条件
 

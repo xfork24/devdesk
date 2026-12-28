@@ -166,7 +166,7 @@ export const handlers = { "desk-demo.apply.process": process };
 - 子服务提问时，带 `relay: true` 的待办可用 `forward` 转交给父请求的调用方，字段为子待办的 `interaction_id` 和 `revision`。
 - 开发 Host 上，操作员用 `service.bind` 把依赖绑定到另一个项目中的内部服务。
 - 一步可以同时发起几个子请求，见下面。
-- 集群里，同包的内部服务由部署配置授权。子服务只能返回 `interaction`、`complete`、`continue`、`wait`、`call`、`observe`、`forward`、`adopt`。
+- 集群里，同包的内部服务由部署配置授权。子服务只能返回 `interaction`、`complete`、`fail`、`continue`、`wait`、`call`、`observe`、`forward`、`adopt`、`cancel_call`（不支持 `answer`、文件产出或外部事务）。
 - 集群里的跨包调用只支持一层只读计算，子服务只能返回 `wait`、`continue`、`complete`、`fail`。完成后回执直接带 `result`，父服务不再 `adopt`。
 
 ### 同时发起几个子请求
@@ -177,10 +177,10 @@ const one = (name) => ({ call_key: name, call_revision: 1, service: `desk-demo.$
 return { state, effect: { kind: "call", calls: ["stock", "price", "credit"].map(one), until: "all" } };
 ```
 
-- 子请求完成、失败、取消或在等人，就算有了结果。`until: "all"` 等全部，`"first"` 等第一个。处理器不必用 `wait` 轮询。
-- 每一项给出 `status`、`error_code`、`handler_code` 和 `error_message`，怎样处理失败由父服务决定：用别的结果、把 `call_revision` 加 1 再做一次，或返回 `fail`。
-- 不再需要的子请求用 `cancel_call` 停止。取消时它可能刚好已经完成，取消过的不能再采纳。全部子请求都结束，必要的都已采纳，父请求才能完成。
-- 集群里这些子请求由持有父请求租约的节点执行，处理器同时运行，占用 [`parallel_children`](../runtime/deployment.md) 的位置，没有空位时轮流执行。父请求没有在等的子请求暂停，再次等待时继续。开发 Host 上每个子请求各自执行，不受父请求影响。
+- 子请求完成、失败、取消或等待人工交互，即视为产生结果。`until: "all"` 等待全部子请求，`"first"` 等待首个结果，处理器无需通过 `wait` 轮询。
+- 每一项结果给出 `status`、`error_code`、`handler_code` 和 `error_message`，失败后的应对策略由父服务决定：使用其他结果、递增 `call_revision` 重试，或返回 `fail`。
+- 不再需要的子请求用 `cancel_call` 终止（取消时若恰好已完成，已取消的条目不可再 `adopt`）。所有子请求均已终结且必要子请求全部采纳后，父请求方可完成。
+- 集群里这些子请求由持有父请求租约的节点执行，处理器并发运行并占用 [`parallel_children`](../runtime/deployment.md) 槽位，无空闲槽位时串行执行。未被父请求等待的子请求会暂停，待父请求再次等待时继续。开发 Host 上各子请求独立推进，不受父请求状态阻塞。
 
 完整示例见[订单核对包](../../tests/fixtures/order-check/services/decide/src/handler.mjs)。
 

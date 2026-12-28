@@ -6,7 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "material.process",
-    "description": "对已授权的项目材料执行处理操作（读取、识别、转换、生成文件等），具体操作由 operation 指定；使用前须声明接口并具有材料访问权限。核对原件用 inspect，图片尺寸用 image_info；preview 和 render 按 plan 与 day 计算报表，不用来查看图片。只读步骤可用各种读取操作和不带 ocr 参数的 recognize；带 ocr 参数的 recognize、render 和各种写文件操作须有写权限。recognize 可一次传入任意数量的图片和区域，平台自动分批，结果按传入顺序返回；其他操作的材料数量由平台按操作核对。 工作流优先使用 available_materials 短引用，例如 {\"materials\":[{\"ref\":\"<ref>\"}],\"operation\":\"inspect\"}。",
+    "description": "对已授权的项目材料执行处理操作（读取、识别、转换、生成文件等），由 `operation` 指定具体动作；调用前须已声明接口并具备材料权限。核对原件用 `inspect`，读取图片尺寸用 `image_info`；`preview` 与 `render` 按 `plan` 和 `day` 试算或生成报表，不能用于查看图片。只读步骤可执行读取类操作及不带 `ocr` 参数的 `recognize`；带 `ocr` 参数的 `recognize`、`render` 及写文件类操作须具备写权限。`recognize` 支持一次传入任意数量图片与区域（平台自动分批并按原序返回），其余操作的文件数由平台校验。工作流中优先使用 `available_materials` 短引用，例如 `{\"materials\":[{\"ref\":\"<ref>\"}],\"operation\":\"inspect\"}`。",
     "implementation": "platform",
     "input_schema": {
       "type": "object",
@@ -39,7 +39,7 @@
           "type": "array",
           "items": {
             "type": "object",
-            "description": "工作流优先只传当前步骤的 ref，不能与其他字段混用。无短引用时传 material_id 和 sha256。render 要求完整引用。regions 仅放在 recognize 顶层。",
+            "description": "工作流中优先仅传当前步骤的 `ref`（不可与其他字段混用）；无短引用时传 `material_id` 和 `sha256`。`render` 需传完整引用；`regions` 仅放在 `recognize` 顶层。",
             "properties": {
               "ref": {
                 "type": "string"

@@ -120,7 +120,7 @@ flowchart TD
 
 ### 生产集群
 
-生产环境用同一个二进制启动不同角色。Control 受理请求，Runtime 执行步骤，Adapter 派发外部业务操作。状态放在 PostgreSQL 和对象存储中，进程可以随时替换。
+生产环境用同一个二进制启动不同角色：Control 受理请求与运维，Runtime 执行处理器步骤，Adapter 派发外部业务操作，Agent 执行端（`--role agent`）在无网容器中执行受控 Agent 轮次；另有离线入口 `preflight`、`migrate`、`import-rsi`。状态放在 PostgreSQL 和对象存储中，进程可以随时替换。
 
 集群只运行符合条件的领域服务。声明了宿主扩展的包，包括内置的领域接入和软件开发，只能在开发 Host 运行。设计依据见[领域服务运行时架构](domain-service-runtime.md)，部署方法见[运行时手册](../runtime/README.md)。
 

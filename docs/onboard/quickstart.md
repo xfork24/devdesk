@@ -226,7 +226,7 @@ async function rpc(method, params) {
 const { active, epoch } = await rpc("query.domain.active", {});
 if (active?.id !== "onboard-demo") throw new Error("请先激活 onboard-demo");
 const { id: project_id } = await rpc("domain.project.create", {
-  domain: "onboard-demo",
+  domain_id: "onboard-demo",
   epoch,
   title: "试装",
   command_id: "create-1",

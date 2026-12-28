@@ -4,7 +4,7 @@
 
 ## 1. 编译期出厂资产嵌入（[build.rs](../../../crates/adapters/build.rs)）
 
-`crates/adapters/build.rs` 从 `kernel/core/` 读取领域无关的内核出厂配置，用 `schemas/` 中的 JSON Schema 校验清单和每条源定义，并收集 `*_file` 正文，生成 `OUT_DIR/template_files.rs`（`TEMPLATE_FILES`）。模型、Harness、Sandbox、权限预设与内核平台工具均从这张表读取。
+`crates/adapters/build.rs` 从 `kernel/core/` 与 `kernel/core-workspace/` 读取领域无关的内核出厂配置，用 `schemas/` 中的 JSON Schema 校验清单和每条源定义，并收集 `*_file` 正文，分别生成 `OUT_DIR/template_files.rs`（`TEMPLATE_FILES`）和 `OUT_DIR/core_workspace_files.rs`（`CORE_WORKSPACE_FILES`）。模型、Harness、Sandbox、权限预设、内核平台工具与通用工作区工具均从这两张表读取。
 
 `kernel/engineering/` 由工程扩展自己的构建脚本嵌入，并随扩展注册。其工具在领域包声明 `engineering.git/1` 或 `engineering.tests/1` 后按扩展组装配。 [工程构建脚本](../../../crates/engineering/build.rs) · [工程扩展目录](../../kernel/engineering-catalog.md)
 

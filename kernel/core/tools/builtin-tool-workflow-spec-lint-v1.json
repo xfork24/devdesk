@@ -6,7 +6,7 @@
   "scope": "global",
   "data": {
     "qualified_name": "spec.lint",
-    "description": "spec.lint 只传 delivery_ref，加上 value 或 edits 之一。delivery_ref 用本步骤输入或输出的完整 Delivery 类型修订（输出见 definition.id），不能用端口名或执行编号。value 按交付 Schema 直接传完整草稿，JSON 对象不要转成字符串。平台保存最近一次检查的草稿：改正时用 edits 只写要改的字段，其余内容保持不变；内容较长时也可以从空草稿起，用 edits 按顶层字段分几次提交。",
+    "description": "校验步骤交付草稿：仅传 `delivery_ref` 并搭配 `value` 或 `edits` 之一。`delivery_ref` 须填写本步骤输入或输出完整的 Delivery 类型修订（见 `definition.id`），不可填端口名或执行编号。`value` 按交付 Schema 直接传完整草稿（JSON 对象勿转字符串）。平台会保留最近一次校验草稿：后续修正可用 `edits` 增量修改指定字段；正文较长时也可从空草稿开始，通过 `edits` 按顶层字段分批提交。",
     "implementation": "platform",
     "handler": "spec.lint",
     "categories": [
@@ -56,7 +56,7 @@
         "delivery_ref"
       ],
       "additionalProperties": false,
-      "description": "spec.lint 只传 delivery_ref，加上 value 或 edits 之一。delivery_ref 用本步骤输入或输出的完整 Delivery 类型修订（输出见 definition.id），不能用端口名或执行编号。value 按交付 Schema 直接传完整草稿，JSON 对象不要转成字符串。平台保存最近一次检查的草稿：改正时用 edits 只写要改的字段，其余内容保持不变；内容较长时也可以从空草稿起，用 edits 按顶层字段分几次提交。"
+      "description": "校验步骤交付草稿：仅传 `delivery_ref` 并搭配 `value` 或 `edits` 之一。`delivery_ref` 须填写本步骤输入或输出完整的 Delivery 类型修订（见 `definition.id`），不可填端口名或执行编号。`value` 按交付 Schema 直接传完整草稿（JSON 对象勿转字符串）。平台会保留最近一次校验草稿：后续修正可用 `edits` 增量修改指定字段；正文较长时也可从空草稿开始，通过 `edits` 按顶层字段分批提交。"
     },
     "output_schema": {
       "type": "object"

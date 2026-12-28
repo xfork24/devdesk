@@ -30,7 +30,7 @@
 | `expired_lease` | 有请求的租约过期，尚未被接管 |
 | `blocked_request` | 有请求停在 `blocked` |
 | `stalled`、`approval_overdue` | 步骤没有进展，或审批没有人答复，超过告警门槛 |
-| `model_overdue` | Agent 轮次一直没有交付。正在等人批准写入的轮次不算在内 |
+| `model_overdue` | Agent 轮次长时间未交付（等待人工审批写入的轮次不计入超时） |
 | `tool_approval_overdue` | Agent 的一次写入等待批准，超过 `approval_warning_ms`。由 `approver` 在「待审批」中决定 |
 | `rollback_overdue` | 请求取消后，Agent 已提交的写入等待撤销，超过停滞门槛。由 `compensator` 执行 `service.agent.review_rollback` 和 `service.agent.rollback` |
 | `agent_turn_unresolved` | 有 Agent 轮次的执行端丢失，而且可能已经计费。`agents.unresolved` 列出请求和原因，核对后用 `service.agent.reconcile` 处理 |
@@ -183,7 +183,7 @@ python3 scripts/domain/ops.py /etc/devdesk/ops.json --change pause --revision 0 
 
 | `result` | 含义 | 退出 |
 |---|---|---|
-| `equal` | 每个可重算的事件都与历史一致。`decided` 是重算的数目，`told` 是来自外部、只核对状态的数目 | 0 |
+| `equal` | 每个可重算的事件均与历史一致。`decided` 为内核重新推演并比对的步骤数，`told` 为外部输入驱动、仅核对状态的步骤数 | 0 |
 | `not_comparable` | 较早的 Host 没有记下重算需要的字段，`steps[].missing` 写明是哪一个。这不表示一致 | `replay_not_comparable` |
 | `different` | `steps[]` 给出事件、字段、当前结果 `now` 和历史 `recorded` | `replay_differs` |
 
@@ -247,7 +247,7 @@ python3 scripts/domain/catalog.py /etc/devdesk/control.json --policy-digest
 
 每个进程每 3 秒重读自己的配置文件，并在规则变化时重新核对。文件里有从未生效过的值，或者只由文件决定的字段与登记不同，这个进程就停止工作：Control 不再接受调用和执行后台任务，Runtime 做完当前步骤后交回请求并停止领取，Adapter 不再发出新的操作。其他进程照常运行。
 
-它在 `/health`、`/ready` 和日志中写出字段名，其他 Control 用 `configuration_differs` 告警。改正文件或在线采用该值后，它在几秒内自动恢复，不需要重启。启动时就不一致的进程同样等待。文件读不出来或不是有效的 JSON 时，按上一次读到的内容运行。
+它在 `/health`、`/ready` 和日志中列出冲突字段名，其他 Control 会触发 `configuration_differs` 告警。修正配置文件或在线采用该值后，进程会在几秒内自动恢复，无需重启；启动时即发现不一致的进程同样保持等待。配置文件无法读取或 JSON 格式无效时，继续沿用上一次生效的配置。
 
 ## 证据回流
 

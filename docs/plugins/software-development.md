@@ -2,7 +2,7 @@
 
 `plugins/software-development` 是面向软件工程交付的内置领域包：需求分析、架构设计、任务拆解、独立 Red/Green 测试、评审、项目回归、GitHub Pull Request 合并和工作区同步。L2 负责研发规则、流程和交付，L3 是自带的研发工作台。
 
-版本、服务和扩展以 [`domain.json`](../../plugins/software-development/domain.json) 为准，默认工作流、Standard、模型和岗位绑定以 [`catalog/defaults.json`](../../plugins/software-development/catalog/defaults.json) 为准。编写本页时包版本为 `0.6.104`，目录版本为 `software-development-29`。
+版本、服务和扩展以 [`domain.json`](../../plugins/software-development/domain.json) 为准，默认工作流、Standard、模型和岗位绑定以 [`catalog/defaults.json`](../../plugins/software-development/catalog/defaults.json) 为准。编写本页时包版本为 `0.6.108`，目录版本为 `software-development-31`。
 
 本包使用 L1 扩展 `engineering.git/1` 和 `engineering.tests/1`，只由开发 Host 执行，见[内置领域插件总览](README.md#运行位置)。领域功能对应的平台接口与 Rust 实现见[能力与实现入口](../design/domain-platform.md#能力与实现入口)。
 
@@ -10,7 +10,7 @@
 
 ### RSI 研发项目的调度设置
 
-新建项目时勾选「用于 DevDesk RSI 研发」，首次设置会在当前浏览器标签页预填 Agent 全自动调度、30 分钟主管超时、Codex GPT‑6.3 Astra High 主管和六个 Codex GPT‑6.2 Sol High 岗位。未填名称时使用 DevDesk RSI，填写同名项目不会触发预设。现有项目可以点击「填入 RSI 调度和岗位」预览。目录缺少所需岗位时先补齐配置。管理员、Harness 和沙箱权限仍需核对。
+新建项目时勾选「用于 DevDesk RSI 研发」，首次设置会在当前浏览器标签页预填 Agent 全自动调度、30 分钟主管超时、Codex GPT‑6.3 Astra High 主管与管理员（`builtin-devdesk-role-administrator:2`），以及六个 Codex GPT‑6.2 Sol High 岗位。未填名称时默认使用 DevDesk RSI，手动填写同名项目不会触发预设。现有项目可点击「填入 RSI 调度和岗位」预览。目录缺少所需岗位时须先补齐配置；保存前仍需核对管理员、Harness 与沙箱权限。
 
 点击「保存项目配置」后，核对接收策略是否授权了这一版。新交付读取该项目版本，已启动的实例不会重绑。
 

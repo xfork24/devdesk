@@ -1,6 +1,6 @@
 # 两个独立领域的接入演练
 
-本页用两个公开样本演练两个领域如何各自接入、只交换必要字段：[场地预订](../../tests/fixtures/domain-models/venue-booking.json)（甲方）和[宣传素材审核](../../tests/fixtures/domain-models/campaign-review.json)（乙方）。两边各用一台开发 Host，各自选择团队、审批岗位、材料和预算。集群运行时的跨包调用是另一套机制，见[能力绑定](../runtime/capabilities.md)与[多服务部署](../runtime/deployment.md)。
+本页用两个公开样本演练两个独立组织/领域如何各自在独立开发 Host 上运行、彼此不共享内部底稿，只交换约定的公开字段（活动号 `campaign`、版本 `version`、时段 `slot`）：[场地预订](../../tests/fixtures/domain-models/venue-booking.json)（甲方，负责锁位预订）和[宣传素材审核](../../tests/fixtures/domain-models/campaign-review.json)（乙方，负责版权与素材审核）。两边各自选择团队、审批岗位、材料和预算。生产集群运行时的跨包调用是另一套机制，见[能力绑定](../runtime/capabilities.md)与[多服务部署](../runtime/deployment.md)。
 
 ## 快速检查
 

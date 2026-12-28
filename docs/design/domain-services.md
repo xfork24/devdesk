@@ -14,7 +14,7 @@
 | 发布与授权 | `service.publish`、`service.grant`、`service.bind`，保存在服务账本 | 部署配置与受管发布，见[发布与升级](../runtime/releases.md) |
 | 发现 | `service.list`、`service.describe` | `GET /catalog` |
 | 请求 | `service.submit`、`get`、`respond`、`cancel`、`files`、`acknowledge` | `service.submit`、`get`、`respond`、`cancel`、`download`、`archive` |
-| 事件 | 请求级与服务级 SSE，可配 Webhook | `service.events` 按游标读取，可配 Webhook |
+| 事件 | 请求级与服务级 SSE，可配 Webhook | 请求级 SSE（`GET /service/events`）、作用域长轮询（`GET /service/feed`）、游标读取（`service.events`），可配 Webhook |
 | 外部业务操作 | 停在待授权。另有本地库存的原子调整 | `service.transaction` 与 `/transactions/{request_id}` |
 | 嵌套调用 | 同一 Host 内的已绑定服务 | 同包私有服务多层，跨包一层只读计算 |
 

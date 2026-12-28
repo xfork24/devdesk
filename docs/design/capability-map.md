@@ -76,7 +76,7 @@ flowchart LR
 | 包 | 业务对象、规则及交付 | 与平台的接口 |
 |---|---|---|
 | [领域接入](../../plugins/domain-onboarding/domain.json) | 新建和增量扩展共用主流程。岗位协同产出定义、差异、试装与验收依据、发布和首单记录 | [附件检查](../../plugins/domain-onboarding/attachments.mjs)调用 `inspect`。旧双表路径另有试算。研发请求沿 L0 跨项目委托交给软件开发包。声明 `engineering.git/1` |
-| [软件开发](../../plugins/software-development/domain.json) | 仓库、测试配置、Feature、Task。维护需求、设计、任务依赖、分支和 PR 规则、测试发现及交付门禁 | 声明两组工程扩展。[Feature 流程](../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v29.json)在有公开附件且获授权时可用材料工具。审批、交接和证据提交由 L0 执行 |
+| [软件开发](../../plugins/software-development/domain.json) | 仓库、测试配置、Feature、Task。维护需求、设计、任务依赖、分支和 PR 规则、测试发现及交付门禁 | 声明两组工程扩展。[Feature 流程](../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v30.json)在有公开附件且获授权时可用材料工具。审批、交接和证据提交由 L0 执行 |
 | `pile-driving-report`，独立仓库 | 三个桩号和四项测量值。两种表式、分值标注、异常分析、反馈改进、送审稿、发布修订和按秒显示的历史记录 | L2 服务 `pile-driving-report.generate` v1 声明使用 `ocr_options`、`recognize`、`layout`、`extract` 与 `workbook`。L2 校验单位和决定复核，L0 核对人工批准。外部包内入口为 `ui/web/workbench.mjs` 和 `runtime/worker.mjs` |
 
 ## 同一 Host 的跨领域互操作
