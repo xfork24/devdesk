@@ -110,6 +110,10 @@ impl<'a> Local<'a> {
         self.scope.check(r)?;
         calls::execute(tx, self.w, r, effect)
     }
+    pub fn joined(&self, tx: &Tx<'_>, r: &mut Value) -> Result<Option<Value>> {
+        self.scope.check(r)?;
+        calls::joined(tx, self.w, r)
+    }
     pub fn validate_response(&self, r: &Value, asked: &Value) -> Result<()> {
         self.scope.check(r)?;
         workflow::validate_response(self.w, r, asked)

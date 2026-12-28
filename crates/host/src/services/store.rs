@@ -519,6 +519,21 @@ impl Tx<'_> {
         webhooks::enqueue(self, r, &ev, self.0.last_insert_rowid())?;
         self.0.execute("INSERT INTO requests VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status,updated=excluded.updated,body=excluded.body",
         params![id,text(r,"scope")?,text(r,"owner")?,text(r,"status")?,ready,r.to_string()]).map_err(db_error)?;
+        self.tell_parent(r, ts)
+    }
+    /// A parent that waits for several children looks again when one of them has come to rest.
+    fn tell_parent(&self, r: &Value, now: u64) -> Result<()> {
+        if let Some(parent) = r["parent_request_id"].as_str()
+            && devdesk_core::service_runtime::children::rests(&r["status"])
+        {
+            self.0
+                .execute(
+                    "UPDATE requests SET updated=min(updated,?1) WHERE id=?2 AND status='running'
+                     AND json_extract(body,'$.join') IS NOT NULL",
+                    params![now, parent],
+                )
+                .map_err(db_error)?;
+        }
         Ok(())
     }
 }
