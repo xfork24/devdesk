@@ -49,7 +49,7 @@ function several({ input, state, receipt }) {
       const [name, ...rest] = state.rest;
       return name
         ? step("dropping", { kind: "cancel_call", ...edge(name), reason: "已有一项通过" }, { rest })
-        : wait(NAMES, "all", { dropped: true });
+        : wait(NAMES, "all");
     }
   }
   const asking = receipt.calls.find((one) => one.status === "waiting_interaction");
@@ -59,11 +59,15 @@ function several({ input, state, receipt }) {
   }
   const all = { ...checks };
   for (const one of receipt.calls) all[one.call_key] = told(one);
-  const passed = receipt.calls.filter((one) => one.status === "completed").map((one) => one.call_key);
+  // 取消时可能刚好已经完成。取消过的不能再采纳。
+  const passed = receipt.calls
+    .filter((one) => one.status === "completed" && !state.dropped?.includes(one.call_key))
+    .map((one) => one.call_key);
   if (input.plan === "first" && !state.dropped) {
     const left = receipt.calls.filter((one) => !["completed", "failed", "cancelled"].includes(one.status));
     if (!passed.length && left.length) return wait(left.map((one) => one.call_key), "first", { checks: all });
-    return { ...step("dropping", { kind: "continue" }), state: { ...state, phase: "dropping", rest: left.map((one) => one.call_key) } };
+    const dropped = left.map((one) => one.call_key);
+    return step("dropping", { kind: "continue" }, { rest: dropped, dropped });
   }
   return adopt(passed, all);
 }

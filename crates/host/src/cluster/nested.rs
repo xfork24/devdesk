@@ -45,19 +45,7 @@ pub(super) fn dispatch(
     }
     let next = bundle.advance_internal_from(&r["contract"], child)?;
     checked(
-        matches!(
-            next["effect"]["kind"].as_str(),
-            Some(
-                "interaction"
-                    | "complete"
-                    | "continue"
-                    | "wait"
-                    | "call"
-                    | "observe"
-                    | "forward"
-                    | "adopt"
-            )
-        ),
+        private::may(&next["effect"]["kind"]),
         "nested_effect_denied",
     )?;
     Ok(next)
@@ -159,7 +147,7 @@ fn step(c: &Cluster, t: &mut Tx, child: &mut Value, next: &Value) -> Result<&'st
                     row["status"] = json!("waiting_interaction");
                     Ok(Next::Suspended("child.question", None))
                 }
-                Op::Call | Op::Observe | Op::Adopt | Op::Forward => {
+                Op::Call | Op::Observe | Op::Adopt | Op::Forward | Op::CancelCall => {
                     let (event, _) = apply(c, t, row, e)?;
                     if row["status"] == "waiting_interaction" {
                         Ok(Next::Suspended(event, None))

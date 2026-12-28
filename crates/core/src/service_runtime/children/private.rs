@@ -5,6 +5,26 @@ use super::*;
 use decision::Action;
 use devdesk_domain::Error;
 
+/// What a child may ask for. It has nothing outside its parent: it computes, waits, asks a
+/// person through its parent and calls other private services.
+pub fn may(effect: &Value) -> bool {
+    matches!(
+        effect.as_str(),
+        Some(
+            "interaction"
+                | "complete"
+                | "fail"
+                | "continue"
+                | "wait"
+                | "call"
+                | "observe"
+                | "forward"
+                | "adopt"
+                | "cancel_call"
+        )
+    )
+}
+
 /// From a request down to one of the children below it.
 pub type Path = Vec<usize>;
 
