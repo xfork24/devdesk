@@ -8,7 +8,7 @@
 
 | 依赖 | 要求 |
 |---|---|
-| PostgreSQL | 一个可写端点。已验证版本为 17。客户端使用 `NoTls`，跨机连接须走受保护的隧道或代理。`LISTEN/NOTIFY` 和预备语句需要会话级连接，连接池代理不能用事务模式 |
+| PostgreSQL | 一个可写端点。已验证版本为 17。跨机连接要加密，见[连接数据库](#连接数据库)。`LISTEN/NOTIFY` 和预备语句需要会话级连接，连接池代理不能用事务模式 |
 | 对象存储 | S3 兼容，区域固定为 `us-east-1`。HTTP 端点只允许 `127.0.0.1`，其余须用 HTTPS |
 | 容器运行时 | Runtime 执行 ESM 处理器时需要。Linux 部署使用专用账户的 rootless Podman，由[安装脚本](#在-linux-上安装)配置。处理器在固定摘要的 Node 镜像中运行，Host 不会自动拉取。只运行 WASM 包时不需要 |
 | 领域 SDK 与 Python | 使用材料处理时，用 `DEVDESK_SDK` 指向 `sdk/domain`，用 `DEVDESK_PYTHON` 指定装好依赖的解释器 |
@@ -55,6 +55,20 @@
 | `stall_ms`、`agent_stall_ms`、`approval_warning_ms` | 步骤停滞、Agent 等待和审批等待的告警门槛 |
 | `limits` | 按 `tenant`、`project`、`service` 设置 `queue`、`running`、`micros`、`bytes` 上限。`bytes` 计已预留和已固定的对象，对象回收后立即释放 |
 | `connections` | 每个进程对每个数据库同时使用的业务事务连接数，默认 8，用到时才打开。续租和健康探测另有连接，每个进程对每个数据库还有两个连接：一个收通知，一个发通知并检查待办。各进程的总数不要超过数据库的 `max_connections` |
+
+### 连接数据库
+
+`database` 使用 PostgreSQL 的地址写法，加密方式由其中的 `sslmode` 决定：
+
+| 写法 | 行为 |
+|---|---|
+| `sslmode=verify-full` | 使用 TLS 1.3，校验证书与主机名。`sslrootcert` 指定自有 CA 的 PEM 文件，缺省使用公共 CA。文件在每次建立连接时读取，更换后不用重启。`require` 的含义相同，不提供不校验的加密 |
+| `sslmode=disable` | 明确使用明文连接，用于已有保护的网络 |
+| 不写 | 只适合本机地址。连接其他机器时，新建的部署会被拒绝（`plain_database`），已有的部署照常运行，在日志中给出警告 |
+
+经过隧道时，主机名写证书上的名称，再用 `hostaddr` 指定实际地址，例如 `postgresql://…@db.example:6432/devdesk?hostaddr=127.0.0.1&sslmode=verify-full`。证书不被接受或服务端没有启用 TLS 时，错误为 `database_untrusted`，修好后自动恢复。CA 文件无法读取时为 `database_authority`。
+
+客户端自己也计时，不依赖数据库或系统判断连接是否中断：连接 2 秒，建立会话时每次应答 4 秒，业务语句和提交 8 秒没有收到任何数据就放弃该连接，换新连接继续。没有收到应答的提交按结果未知处理，用原来的键重新查询。同步备库断开时，已放弃的提交在数据库中仍可能处于等待状态，它们计入 `connections`，不会越积越多。`migrate` 的语句没有这项时限。
 
 ### Runtime 专用字段
 

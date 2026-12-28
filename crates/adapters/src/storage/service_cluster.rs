@@ -1,5 +1,7 @@
 //! Short transactions in one scope. Handlers and object I/O run outside of them. What each one
 //! locks is written down in `service_cluster/locks.rs`.
+#[path = "service_cluster/address.rs"]
+mod address;
 #[path = "service_cluster/bells.rs"]
 mod bells;
 #[path = "service_cluster/connections.rs"]
@@ -12,6 +14,8 @@ mod desk;
 mod durability;
 #[path = "service_cluster/ledger.rs"]
 mod ledger;
+#[path = "service_cluster/line.rs"]
+mod line;
 #[path = "service_cluster/link.rs"]
 mod link;
 #[path = "service_cluster/locks.rs"]
@@ -145,6 +149,10 @@ impl Store {
             strict.check(db)?;
         }
         if initialize {
+            // A service that runs already is only warned.
+            if address::Address::parse(&self.database)?.exposed() && !self.known(db)? {
+                return Err("plain_database".into());
+            }
             versions::upgrade(db, &[], true)?;
             db.execute(
                 "INSERT INTO runtime_authority(scope,generation) VALUES ($1,$2)
@@ -164,6 +172,14 @@ impl Store {
             return Err("generation_replaced".into());
         }
         Ok(())
+    }
+    fn known(&self, db: &mut postgres::Client) -> Outcome<bool> {
+        if versions::found(db)?.is_none() {
+            return Ok(false);
+        }
+        let sql = "SELECT EXISTS(SELECT 1 FROM runtime_authority WHERE scope=$1)";
+        let row = db.query_one(sql, &[&self.scope]).map_err(error)?;
+        Ok(row.get(0))
     }
     /// `work`: how many transactions may be open at once. `renewals`: how many leases are kept
     /// at once. Each has a connection, so that a slow renewal costs no other request its lease.

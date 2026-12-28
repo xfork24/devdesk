@@ -53,6 +53,7 @@ SCRIPTS = {
     'idle': ('commit', ['runtime_idle.py'], False),
     'registry': ('commit', ['runtime_registry.py'], False),
     'members': ('commit', ['runtime_members.py'], False),
+    'clients': ('commit', ['runtime_clients.py'], False),
     'retention': ('commit', ['runtime_retention.py', 'basic', 'delegated', 'agents', 'written'],
                   False),
     'retention-ledger': ('commit', ['runtime_retention_ledger.py'], False),

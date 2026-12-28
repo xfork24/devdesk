@@ -50,7 +50,7 @@ DevDesk 分两层控制权限：应用层决定谁有权请求某项操作，运
 
 以下几项由部署方负责：
 
-- 数据库客户端不启用 TLS，跨机连接须走受保护的隧道或代理。
+- 数据库连接支持 TLS，启用后始终校验证书与主机名。新部署不能以明文连接其他机器上的数据库，除非在地址中明确写出，见[连接数据库](../runtime/deployment.md#连接数据库)。
 - `adapter_keys` 只写进 Adapter 的配置。Control 和 Runtime 不使用该字段，也不会因为配置里有它而拒绝启动。
 - Runtime 持有外部识别服务的凭据，变量名须以 `DEVDESK_OCR_KEY_` 开头。Control 持有 Webhook 签名密钥。
 - 多个 Control 副本用 `control_policy` 固定配置摘要，更换摘要要走[换代交接](../runtime/storage-and-recovery.md#数据库换主)。未设置时，系统不检查副本之间的令牌和目标配置是否一致。

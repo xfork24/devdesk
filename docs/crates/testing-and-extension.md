@@ -40,6 +40,7 @@
 | 事务账本与 Saga | `cargo test -p devdesk-core --locked service_transactions`、`tests/entrypoints/runtime_transactions.py`、`tests/entrypoints/runtime_binding.py`、`tests/entrypoints/runtime_saga.py`、`tests/entrypoints/runtime_saga_faults.py`、`tests/entrypoints/runtime_saga_matrix.py`、`tests/entrypoints/runtime_saga_{settlement,targets,manual,contract,payment,isolation,orders,tls}.py`。随机模型测试失败时打印种子，用 `DEVDESK_SEED=<种子>` 重放 |
 | 集群领取、租约、归档与发布 | `cargo test -p devdesk-host --locked cluster::`、`tests/entrypoints/runtime_scheduler.py`、`tests/entrypoints/runtime_pool.py`、`tests/entrypoints/runtime_recovery.py`、`tests/entrypoints/runtime_release.py` |
 | 集群存储布局、换主与协议升级 | `tests/entrypoints/runtime_storage_checks.py`、`tests/entrypoints/runtime_standby.py`、`tests/entrypoints/runtime_cutover.py`、`tests/entrypoints/runtime_upgrade.py` |
+| 集群的数据库、对象存储与目标连接 | `cargo test -p devdesk-adapters --locked --lib service_cluster`、`tests/entrypoints/runtime_clients.py`（静默断连、应答丢失、TLS） |
 | 离线迁移、备份与恢复 | `cargo test -p devdesk-adapters --locked schema_migration`、`tests/entrypoints/dataset_protocol.py` |
 | HTTP / SSE / 生命周期 | `tests/entrypoints/http_contract.py`、`tests/entrypoints/event_tail_contract.py`、`tests/entrypoints/lifecycle_contract.py` |
 

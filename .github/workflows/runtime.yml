@@ -96,6 +96,8 @@ jobs:
             suites: turns executor
           - group: recovery
             suites: failures continuity backlog semantics migration parallel idle
+          - group: clients
+            suites: clients
           - group: retention
             suites: retention retention-ledger
     steps: &steps

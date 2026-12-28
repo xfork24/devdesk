@@ -19,7 +19,7 @@ import socket
 import stat
 import subprocess
 import sys
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 ROLES = ('control', 'runtime', 'adapter', 'agent')
 # By the role that uses it: the account of the engine, the directory of `containers`, and who else
@@ -122,7 +122,9 @@ def settings(name):
 def reach(name, url, default):
     try:
         parts = urlsplit(url or '')
-        address = (parts.hostname, parts.port or default)
+        # The name may only be the one on the certificate. The packets go to `hostaddr`.
+        target = parse_qs(parts.query).get('hostaddr', [parts.hostname])[0]
+        address = (target, parts.port or default)
         with socket.create_connection(address, timeout=3):
             pass
         say(True, name, f'{address[0]}:{address[1]} 可以连接')

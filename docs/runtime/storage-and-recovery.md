@@ -93,6 +93,7 @@ python3 scripts/domain/retention.py "$SCOPE" --public-key "$KEY" --store /etc/de
 | 同一请求反复丢失租约 | 超过 `retry_limit`（默认 8）后转为 `blocked`，错误为 `lease_losses_exhausted` |
 | Control 退出 | 其他 Control 继续服务。客户端用原提交键重试，事件按游标续读 |
 | PostgreSQL 不可写 | 该库上服务的 `/health` 失败，Runtime 停止领取它们的请求。同一进程中其他库上的服务不受影响。启动时库已停机，进程照常启动并持续重试。续租在租约到期前持续重试，期间恢复则继续原步骤，否则由其他实例接管 |
+| 连接未断开但不再有应答 | 数据库连接在 8 秒内放弃并重建，`/health` 随即变为失败。对象存储按 `stall_ms`、外部目标按它声明的时限放弃。需要核对的提交按原键重新查询 |
 | 对象存储不可用 | 读写推迟并退避，直到恢复。配置 `mirror` 时可从另一份读取 |
 | Adapter 在发送后退出 | 操作保持 `sent`，由下一个适配器按原键查单 |
 

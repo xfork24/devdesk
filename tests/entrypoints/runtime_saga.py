@@ -129,7 +129,7 @@ class Target:
         self.process.wait(timeout=10)
 
 
-def certificates(directory):
+def certificates(directory, names="IP:127.0.0.1"):
     """A private authority and a server certificate for this machine, made for this run only."""
     directory.mkdir()
 
@@ -142,7 +142,7 @@ def certificates(directory):
     config.write_text(
         "[req]\ndistinguished_name=name\n[name]\n"
         "[ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=keyCertSign\n"
-        "[server]\nbasicConstraints=CA:FALSE\nsubjectAltName=IP:127.0.0.1\n"
+        "[server]\nbasicConstraints=CA:FALSE\nsubjectAltName=" + names + "\n"
     )
     request = ["req", "-config", config, *curve]
     issue = ["-subj", "/CN=test authority", "-x509", "-extensions", "ca", "-days", "2"]
