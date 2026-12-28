@@ -15,12 +15,13 @@ import {
 
 const PAGE = 25;
 /** Whoever runs the deployment sees first what does not go on without a person here. */
-const ATTENTION = ["operator", "developer", "counterparty"];
+const ATTENTION = ["operator", "developer", "counterparty", "compensator"];
 const TURNS = [
   "operator",
   "developer",
   "counterparty",
   "approver",
+  "compensator",
   "reviewer",
   "requester",
   "agent",
