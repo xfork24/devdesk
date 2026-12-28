@@ -50,7 +50,7 @@ class DelayedExperienceClient:
 class SkillImprovementExperienceSource(unittest.TestCase):
     def discuss(self, client, output):
         context = {'project': 'project', 'commit': 'frozen-commit'}
-        accepted = {'candidate_agent_ref': 'real-first-agent:1', 'candidate_ref': 'real-first-skill:1'}
+        accepted = {'policy': {'evaluation': {}}, 'candidate_agent_ref': 'real-first-agent:1', 'candidate_ref': 'real-first-skill:1'}
         with patch.object(trial, 'configure', return_value={'policy': 'frozen'}), patch.object(trial, 'verify_request', return_value={'outcome': 'accepted'}):
             return trial.discuss(client, context, accepted, output)
 

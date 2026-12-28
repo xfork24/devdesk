@@ -14,6 +14,7 @@ import time
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
+from paired_review import completed_discussion, configure_review, verify_review
 from p5a_repository_delivery import Client, DOMAIN, REPOSITORY, ROOT, boot, digest, github_token, read, save, source
 
 
@@ -21,7 +22,18 @@ NAMESPACE = "software-development.p5a-improvement-trial"
 WORKFLOW = NAMESPACE + ".workflow:1"
 ENTITY = NAMESPACE + ".probe:1"
 ROLE = "software-development.role-team-manager:2"
-PROPOSER = "software-development.agent-workflow-improvement-gpt-6-3-astra-codex:1"
+
+
+def improvement_agent():
+    catalog = read(DOMAIN / "catalog/manifest.json")
+    identity = "software-development.agent-workflow-improvement-gpt-6-3-astra-codex"
+    revision = max(row["revision"] for path in catalog["types"]["agent"]
+                   if (row := read(DOMAIN / "catalog" / path))["identity"] == identity
+                   and row["role_ref"] == ROLE)
+    return f"{identity}:{revision}"
+
+
+PROPOSER = improvement_agent()
 PATCH = "/steps/2/executor/arguments/expected/source/pointer"
 
 
@@ -133,7 +145,21 @@ def checks(commit):
     ]
 
 
-def configure(client, project, baseline, fields, cases):
+def verification(probe, commit, stale_field):
+    def case(key, kind, **changes):
+        return {"key": key, "class": kind, "inputs": {"probe": {**probe, **changes}},
+                "checks": checks(commit), "baseline_passes": kind == "retained"}
+
+    return [
+        case("original", "original"),
+        case("empty", "holdout", **{stale_field: ""}),
+        case("short", "holdout", **{stale_field: commit[:12]}),
+        case("fresh", "retained", **{stale_field: commit}),
+        case("strict", "retained", mode="enforce", **{stale_field: commit}),
+    ]
+
+
+def configure(client, project, baseline, fields, cases, evaluation):
     existing = client.rpc("query.workflow_improvement")
     return client.command("workflow.improvement.configure", project, existing["revision"], {
         "enabled": True, "baseline_ref": baseline, "proposer_ref": PROPOSER,
@@ -141,21 +167,31 @@ def configure(client, project, baseline, fields, cases):
         "required_skill_refs": ["builtin-skill-agent-improvement:1", "software-development.skill-workflow-improvement:1"],
         "feedback_workflow_ref": "software-development.workflow-improvement-feedback:3",
         "failure_step": "compare", "failure_code": "domain_handler_rejected", "editable_fields": {PATCH: fields},
-        "verification_cases": cases, "max_attempts": 2,
+        "verification_cases": cases, "max_attempts": 2, "evaluation": evaluation,
     })
 
 
 def verify_request(client, output, key):
+    # Bound time without a new receipt. Only the Host decides the execution
+    # budget, including when a run should be rejected for exceeding it.
+    revision = None
     deadline = time.monotonic() + 720
     while time.monotonic() < deadline:
         observation = client.rpc("query.workflow_improvement", {"id": key})
-        if observation.get("data"):
+        if observation.get("data") and observation["revision"] != revision:
+            assert observation["id"] == key
+            revision = observation["revision"]
+            deadline = time.monotonic() + 720
             save(output, observation)
             status = observation["data"]["status"]
             if status in ("finished", "blocked"):
-                assert status == "finished" and observation["data"]["outcome"] == "accepted", observation
-                return observation["data"]
-        time.sleep(2)
+                data = observation["data"]
+                assert status == "finished" and data["outcome"] == "accepted", (
+                    key, status, data.get("outcome"), data.get("reason_code"), output
+                )
+                verify_review(data, key)
+                return data
+        time.sleep(5)
     raise TimeoutError((key, output))
 
 
@@ -173,27 +209,30 @@ def capture_run(client, directory, key):
 def capture_iteration(client, directory, receipt):
     for name, key in [("proposal", receipt["proposal_execution_id"]), ("actual-use", receipt["use_execution_id"]),
                       ("feedback", receipt["feedback_execution_id"]),
-                      *[("verify-" + proof["case"], proof["run_id"]) for proof in receipt["verification"]]]:
+                      ("review", receipt["independent_review"]["run_id"]),
+                      *[(f"{side}-{i}-{proof['case']}", proof["run_id"])
+                        for side in ("baseline_verification", "verification") for i, proof in enumerate(receipt[side])]]:
         capture_run(client, directory / name, key)
     definitions = client.rpc("query.configuration_records", {"refs": [receipt["policy"]["baseline_ref"], receipt["candidate_ref"]]})
     save(directory / "workflow-versions.json", definitions)
     for round in receipt["rounds"]:
         rejected = directory / f"rejected-{round['attempt']}"
         capture_run(client, rejected / "proposal", round["proposal_execution_id"])
-        for proof in [*round["verification"], round["rejection"]]:
-            if proof.get("run_id"):
-                capture_run(client, rejected / f"verify-{proof['case']}", proof["run_id"])
+        for phase in ("baseline_verification", "verification"):
+            for i, proof in enumerate(round.get(phase) or []):
+                if proof.get("run_id"):
+                    capture_run(client, rejected / f"{phase}-{i}-{proof['case']}", proof["run_id"])
+        if (round.get("rejection") or {}).get("run_id"):
+            capture_run(client, rejected / "rejection", round["rejection"]["run_id"])
         if round["candidate_ref"]:
             records = client.rpc("query.configuration_records", {"refs": [round["candidate_ref"]]})
             save(rejected / "candidate.json", records)
 
 
-def discuss(client, project, baseline, probe, commit, output):
+def discuss(client, project, baseline, probe, commit, output, evaluation):
     report = {**probe, "current": "cached-project-discovery", "mode": "report"}
-    cases = [{"key": "original", "inputs": {"probe": report}, "checks": checks(commit)},
-             {"key": "holdout", "inputs": {"probe": {**report, "current": "different-stale-record"}},
-              "checks": checks(commit)}]
-    save(output / "discussion-policy.json", configure(client, project, baseline, ["/authoritative"], cases))
+    cases = verification(report, commit, "current")
+    save(output / "discussion-policy.json", configure(client, project, baseline, ["/authoritative"], cases, evaluation))
     project_row = client.rpc("query.workspace")["active_project"]
     session = client.command("session.open", project, project_row["revision"], {"agent": PROPOSER, "force_new": True})
     detail = lambda: client.rpc("query.session", {"id": session["id"]})
@@ -204,10 +243,8 @@ def discuss(client, project, baseline, probe, commit, output):
     completed = client.wait(detail, lambda row: any(turn["id"] == first["id"] and turn["status"] == "completed"
                                                       for turn in row["turns"]), 240)
     save(output / "discussion-source.json", completed)
-    experience = client.rpc("query.role_experience", {"role_id": ROLE.rsplit(":", 1)[0], "limit": 20})
+    experience, entry = completed_discussion(client, ROLE, session["id"], first["id"])
     save(output / "discussion-experience.json", experience)
-    entries = experience["records"]
-    entry = next(row for row in entries if row["session_id"] == session["id"])
     references = [{"source_project_id": entry["project_id"], "snapshot_id": entry["snapshot_id"]}]
     sent = client.command("conversation.send", session["id"], detail()["session"]["revision"], {
         "client_message_id": uuid4().hex, "workflow_improvement": True, "experience_refs": references,
@@ -223,13 +260,14 @@ def main():
     parser.add_argument("--host", type=Path, default=ROOT / "target/release/devdesk-host")
     parser.add_argument("--branch", default="codex/p5a-delivery-20261211")
     parser.add_argument("--codex-auth-source", type=Path, default=Path.home() / ".codex/auth.json")
+    parser.add_argument("--reviewer-env", type=Path, help="Private GLM Coding Plan dotenv for a debug Host")
     args = parser.parse_args()
     args.output = args.output.resolve()
     args.output.mkdir(parents=True, exist_ok=False)
     zip_path = archive(args.output)
     commit, cached = revision(args.branch), revision("main")
     assert cached != commit
-    url, pid = boot(args.output, args.host.resolve(), args.codex_auth_source)
+    url, pid = boot(args.output, args.host.resolve(), args.codex_auth_source, reviewer_env=args.reviewer_env)
     context = {"url": url, "pid": pid, "repository": REPOSITORY, "branch": args.branch, "commit": commit,
                "host_sha256": digest(args.host), "package_sha256": digest(zip_path)}
     save(args.output / "context.json", context)
@@ -252,9 +290,9 @@ def main():
                            "role_agent_bindings": {ROLE: PROPOSER}, "orchestration": {"mode": "rust"}})
     assert saved["data"]["test_configuration"]["regression"], "No actual configured repository test recipe"
     probe = {"cached": cached, "current": commit, "authoritative": commit, "mode": "report"}
-    cases = [{"key": "original", "inputs": {"probe": probe}, "checks": checks(commit)},
-             {"key": "holdout", "inputs": {"probe": {**probe, "cached": "earlier-review-commit"}}, "checks": checks(commit)}]
-    save(args.output / "policy.json", configure(client, project, WORKFLOW, ["/current"], cases))
+    evaluation = configure_review(client)
+    cases = verification(probe, commit, "cached")
+    save(args.output / "policy.json", configure(client, project, WORKFLOW, ["/current"], cases, evaluation))
     scope = {"project_id": project, "epoch": activated["epoch"]}
     entity = client.rpc("domain.entity.put", {**scope, "entity_id": str(uuid4()), "type_ref": ENTITY, "expected_revision": 0,
                         "command_id": uuid4().hex, "data": {**probe, "mode": "enforce"}})
@@ -267,7 +305,7 @@ def main():
     step = next(step for step in failed["record"]["data"]["steps"] if step["step"] == "compare" and step.get("failure"))
     from_failure = verify_request(client, args.output / "failure-round.json", f"workflow_improvement_request:{step['id']}")
     capture_iteration(client, args.output / "failure-round", from_failure)
-    from_discussion = discuss(client, project, from_failure["candidate_ref"], probe, commit, args.output)
+    from_discussion = discuss(client, project, from_failure["candidate_ref"], probe, commit, args.output, evaluation)
     capture_iteration(client, args.output / "discussion-round", from_discussion)
     final = client.rpc("query.project_configuration")
     assert final["configuration"]["data"]["workflow_ref"] == from_discussion["candidate_ref"]

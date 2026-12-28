@@ -120,6 +120,9 @@ def build(output):
 
 
 def github_token():
+    explicit = os.environ.get("DEVDESK_LIVE_GITHUB_TOKEN")
+    if explicit:
+        return explicit
     credential = subprocess.run(
         ["git", "credential", "fill"], input="protocol=https\nhost=github.com\n\n",
         text=True, capture_output=True, check=True,
@@ -128,11 +131,13 @@ def github_token():
     return dict(line.split("=", 1) for line in credential.stdout.splitlines())["password"]
 
 
-def boot(output, binary, auth):
+def boot(output, binary, auth, *, reviewer_env=None):
     env = {key: value for key, value in os.environ.items()
            if not key.startswith(("GH_", "GITHUB_", "DEVDESK_"))
            and not key.endswith(("_TOKEN", "_API_KEY"))}
     env.update(GH_TOKEN=github_token(), GH_PROMPT_DISABLED="1", DEVDESK_GITHUB_LOCAL_AUTH="environment")
+    if reviewer_env:
+        env["DEVDESK_ENV_FILE"] = str(reviewer_env.resolve(strict=True))
     dataset = output / "data"
     log = output / "host.log"
     with log.open("w") as stream:
