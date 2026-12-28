@@ -91,7 +91,7 @@ pub fn decide(r: &Value, error: &Error, now: u64) -> Verdict {
         Class::Store => deferred("storage.retry"),
         Class::Busy | Class::Unavailable | Class::Interrupted => deferred("effect.deferred"),
         Class::Delivery => failed("delivery.rejected"),
-        Class::Refused | Class::Invalid | Class::Fault if failure::outstanding(r) => {
+        Class::Refused | Class::Invalid | Class::Fault if failure::outstanding(r, class) => {
             match failure::step_pause(class, count("step_errors")) {
                 Some(pause) => {
                     verdict(Defer, "effect.deferred", &error.code).after(now.saturating_add(pause))
@@ -406,11 +406,19 @@ pub fn remaining(prompt: &Value, prior: &[Value], subject: &str) -> Result<u64> 
     }
     Ok(q.saturating_sub(seen.len() as u64 + 1))
 }
+/// Whether the parent may take the result. One that takes a refused child for a completed one
+/// ends with the reason of that child.
 pub fn adoptable(child: &Value, edge: &Value) -> Result<()> {
-    require(
-        child["status"] == "completed" && edge["withdrawn"] != true,
-        "调用没有可采纳的结果",
-    )
+    let withdrawn = edge["withdrawn"] == true;
+    if child["status"] == "completed" && !withdrawn {
+        return Ok(());
+    }
+    let cause = failure::kept(&child["error"]);
+    let refused = matches!(failure::class(&cause), Class::Refused | Class::Invalid);
+    if child["status"] == "failed" && !withdrawn && refused {
+        return Err(cause);
+    }
+    Err(err("adoption_denied", "调用没有可采纳的结果"))
 }
 
 #[cfg(test)]
@@ -650,6 +658,28 @@ mod checks {
         }
     }
     #[test]
+    fn only_a_completed_child_is_adopted_and_a_refused_one_says_why() {
+        let code = |child: Value| adoptable(&child, &child).unwrap_err().code;
+        let done = json!({"status":"completed"});
+        adoptable(&done, &done).unwrap();
+        let error = json!({"code":"domain_handler_rejected","message":"m","handler_code":"h"});
+        let failed = json!({"status":"failed","error":error});
+        let told = failure::describe(&adoptable(&failed, &failed).unwrap_err(), &json!(1), false);
+        assert_eq!(
+            (&told["message"], &told["handler_code"]),
+            (&json!("m"), &json!("h"))
+        );
+        for child in [
+            json!({"status":"completed","withdrawn":true}),
+            json!({"status":"failed","withdrawn":true,"error":error}),
+            json!({"status":"cancelled","error":error}),
+            json!({"status":"running"}),
+            json!({"status":"failed","error":{"code":"receipt_unknown"}}),
+        ] {
+            assert_eq!(code(child), "adoption_denied");
+        }
+    }
+    #[test]
     fn a_failure_settles_what_the_request_owns() {
         use Action::*;
         let refused = failure::coded("domain_service_rejected");
@@ -659,13 +689,25 @@ mod checks {
             (json!({"calls":[{}],"step_errors":4}), Defer),
             (json!({"calls":[{}],"step_errors":5}), Compensate),
             (json!({"calls":[]}), Close),
+            (
+                json!({"calls":[{"status":"completed"},{"status":"running"}]}),
+                Defer,
+            ),
+            (
+                json!({"calls":[{"status":"completed"},{"status":"failed"}]}),
+                Close,
+            ),
         ] {
             assert_eq!(decide(&r, &refused, 1).action, action, "{r}");
         }
         // The platform's own error never stops work that is still running elsewhere.
         for code in ["blocked", "a_code_nobody_listed"] {
-            let r = json!({"ticket":{},"step_errors":900});
-            assert_eq!(decide(&r, &failure::coded(code), 1).action, Defer);
+            for r in [
+                json!({"ticket":{},"step_errors":900}),
+                json!({"calls":[{"status":"completed"}]}),
+            ] {
+                assert_eq!(decide(&r, &failure::coded(code), 1).action, Defer);
+            }
         }
         assert_eq!(onward(&json!({"status":"waiting_agent"})).action, Wait);
         assert_eq!(onward(&json!({"status":"completed"})).action, Close);

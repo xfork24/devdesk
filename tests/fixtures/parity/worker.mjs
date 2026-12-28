@@ -82,6 +82,16 @@ const alone = ({ state, receipt }) => {
   return at("looking", { kind: "wait", seconds: 1 }, state);
 };
 
+// The child has ended. The parent refuses its order, or takes a refused child for a good one.
+const settled = (verb) => ({ state, receipt }) => {
+  if (!state) return at("called", { ...check("check", verb === "naive" ? "refuse" : "fine"), kind: "call", files: [] });
+  if (state.phase === "adopted") return at("refused", { kind: "fail", message: "核对之后仍不受理" });
+  if (state.phase === "looking") return at("called", { ...edge, kind: "observe" });
+  if (!["completed", "failed"].includes(receipt.status))
+    return at("looking", { kind: "wait", seconds: 1 });
+  return at("adopted", { ...edge, kind: "adopt", files: [] });
+};
+
 // Computing, a recognition, a read and a write of state, a private child, a person and a file.
 const full = ({ input, state, receipt, files }) => {
   const key = input.title.split(" ")[1];
@@ -169,6 +179,7 @@ handlers["intake-register.register"] = (args) => {
   if (verb === "order") return order(args);
   if (verb === "several") return several(args);
   if (verb === "alone") return alone(args);
+  if (verb === "late" || verb === "naive") return settled(verb)(args);
   if (verb === "decide") {
     if (!args.state)
       return at("asked", question(["confirm", "reject"]));

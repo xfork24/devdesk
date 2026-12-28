@@ -106,16 +106,10 @@ fn wanted(r: &Value) -> Option<Status> {
 
 /// Cancel only the target tree. Old waiters lose their current question and
 /// timer immediately. Undecided writes and active rounds deliberately survive.
-/// A request that had already failed for a reason ends with it.
-pub fn begin_cancel(r: &mut Value, actor: &str) -> Result<Option<Value>> {
-    require(!actor.is_empty(), "缺少取消人")?;
-    Ok(stop(r, actor))
-}
-
-/// The same request to stop in a cluster, where it ends as cancelled also when it stood still
-/// because of an error.
+/// It ends as cancelled, also when it stood still because of an error: that stays in `error`.
 pub fn cancel(r: &mut Value, actor: &str) -> Result<Option<Value>> {
-    let stopped = begin_cancel(r, actor)?;
+    require(!actor.is_empty(), "缺少取消人")?;
+    let stopped = stop(r, actor);
     if stopped.is_some() {
         close_as(r, Status::Cancelled);
     }
@@ -315,7 +309,7 @@ fn note(r: &mut Value, error: &Error, v: &Verdict, now: u64, entry: &str) {
     decision::remember(r, v, now, entry);
 }
 
-/// The time of the request is over. The question it was waiting for, as [`begin_cancel`].
+/// The time of the request is over. The question it was waiting for, as [`cancel`].
 pub fn expire(r: &mut Value) -> Option<Value> {
     if terminal(r) || r["status"] == "cancelling" {
         return None;

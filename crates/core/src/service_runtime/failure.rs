@@ -205,6 +205,20 @@ pub fn describe(error: &Error, step: &Value, trial: bool) -> Value {
     detail
 }
 
+/// The error that a request or a child has kept, as far as a rule looks at it.
+pub(super) fn kept(detail: &Value) -> Error {
+    let text = |key: &str| detail[key].as_str().unwrap_or_default();
+    let mut error = err(text("code"), text("message"));
+    if detail["handler_code"].is_string() {
+        let refused = json!({"handler_code":detail["handler_code"]});
+        error = error.with_context("domain handler", refused);
+    }
+    if !detail["reason"].is_null() {
+        error = error.with_context("admission", json!({"reason":detail["reason"]}));
+    }
+    error
+}
+
 /// Pause before the next attempt after `prior` unsuccessful ones. There is no last attempt:
 /// the reason stays visible, and a person or the deadline of the request may end it.
 pub(super) fn pause(class: Class, prior: u64) -> u64 {
@@ -241,10 +255,14 @@ pub fn held_back(code: &str) -> u64 {
     }
 }
 
-/// Work this request started, or was started for, is still open elsewhere.
-pub(super) fn outstanding(r: &Value) -> bool {
+/// Work this request started, or was started for, that an error of this class may not end at
+/// once. A refusal of the service needs no second attempt for children that have all come to
+/// their end.
+pub(super) fn outstanding(r: &Value, class: Class) -> bool {
     let some = |key: &str| r[key].as_array().is_some_and(|items| !items.is_empty());
-    some("calls") || some("workflows") || r["ticket"].is_object()
+    let mut calls = r["calls"].as_array().into_iter().flatten();
+    let open = calls.any(|call| class != Class::Refused || !children::ended(&call["status"]));
+    open || some("workflows") || r["ticket"].is_object()
 }
 
 /// While such work is open a failed step runs again first. Only a step the service keeps

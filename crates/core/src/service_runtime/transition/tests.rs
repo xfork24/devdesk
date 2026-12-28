@@ -29,52 +29,42 @@ const DELEGATED: Open = Open {
 #[test]
 fn a_cancelled_request_is_cancelling_before_it_has_ended() {
     for status in ["queued", "running", "waiting_interaction", "blocked"] {
-        for clustered in [true, false] {
-            let mut r = request(status);
-            let begin = if clustered { cancel } else { begin_cancel };
-            assert!(begin(&mut r, "").is_err());
-            let question = begin(&mut r, "alice").unwrap().unwrap();
-            assert_eq!(question["interaction_id"], "q");
-            assert_eq!(
-                (&r["status"], &r["pending"]),
-                (&json!("cancelling"), &json!("stopping"))
-            );
-            assert_eq!(r["cancelled_by"], "alice");
-            for key in ["interaction", "wake_at", "person_wait", "watch"] {
-                assert!(r[key].is_null(), "{key}");
-            }
-            assert!(begin(&mut r, "bob").unwrap().is_none());
-            assert!(settled(&mut r, &DELEGATED).is_none());
-            assert!(settled(&mut r, &ORDERED).is_none());
-            assert_eq!(r["status"], "cancelling");
-            let v = settled(&mut r, &NOTHING).unwrap();
-            assert_eq!(
-                (v.action, v.event.as_str()),
-                (Action::Close, "request.cancelled")
-            );
-            assert_eq!(
-                (&r["status"], &r["pending"]),
-                (&json!("cancelled"), &Value::Null)
-            );
-            assert!(begin(&mut r, "bob").unwrap().is_none());
+        let mut r = request(status);
+        assert!(cancel(&mut r, "").is_err());
+        let question = cancel(&mut r, "alice").unwrap().unwrap();
+        assert_eq!(question["interaction_id"], "q");
+        assert_eq!(
+            (&r["status"], &r["pending"]),
+            (&json!("cancelling"), &json!("stopping"))
+        );
+        assert_eq!(r["cancelled_by"], "alice");
+        for key in ["interaction", "wake_at", "person_wait", "watch"] {
+            assert!(r[key].is_null(), "{key}");
         }
+        assert!(cancel(&mut r, "bob").unwrap().is_none());
+        assert!(settled(&mut r, &DELEGATED).is_none());
+        assert!(settled(&mut r, &ORDERED).is_none());
+        assert_eq!(r["status"], "cancelling");
+        let v = settled(&mut r, &NOTHING).unwrap();
+        assert_eq!(
+            (v.action, v.event.as_str()),
+            (Action::Close, "request.cancelled")
+        );
+        assert_eq!(
+            (&r["status"], &r["pending"]),
+            (&json!("cancelled"), &Value::Null)
+        );
+        assert!(cancel(&mut r, "bob").unwrap().is_none());
     }
 }
 
-/// The hosts have always differed here, and callers see it.
 #[test]
-fn a_request_that_stood_still_for_an_error_ends_as_each_host_has_ended_it() {
-    let stood = with("blocked", json!({"error":{"code":"execution_denied"}}));
-    let mut local = stood.clone();
-    begin_cancel(&mut local, "ops").unwrap();
-    assert_eq!(
-        settled(&mut local, &NOTHING).unwrap().status,
-        Some(Status::Failed)
-    );
-    let mut clustered = stood;
-    cancel(&mut clustered, "ops").unwrap();
-    let v = settled(&mut clustered, &NOTHING).unwrap();
+fn a_request_that_stood_still_for_an_error_ends_as_cancelled_and_keeps_the_reason() {
+    let mut r = with("blocked", json!({"error":{"code":"execution_denied"}}));
+    cancel(&mut r, "ops").unwrap();
+    let v = settled(&mut r, &NOTHING).unwrap();
     assert_eq!(v.status, Some(Status::Cancelled));
+    assert_eq!(r["error"]["code"], "execution_denied");
 }
 
 #[test]

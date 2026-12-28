@@ -9,7 +9,7 @@
 | 模块 | 职责 |
 |---|---|
 | [service_runtime.rs](../../../crates/core/src/service_runtime.rs) | `prepare` 校验效果并算出步骤身份与命令号，另有定时、文件回执、提问、完成和结果的公共处理 |
-| [continuation.rs](../../../crates/core/src/service_runtime/continuation.rs) | `ExecutionScope` 绑定一次调用的不可变字段，`reduce` 应用一个效果，`begin_cancel` 开始取消 |
+| [continuation.rs](../../../crates/core/src/service_runtime/continuation.rs) | `ExecutionScope` 绑定一次调用的不可变字段，`reduce` 应用一个效果，取消见 `transition::cancel` |
 | [decision.rs](../../../crates/core/src/service_runtime/decision.rs) | 失败裁定、检查点的写入与核对、外部事实的过期判断 |
 | [replay.rs](../../../crates/core/src/service_runtime/replay.rs) | 用当前规则重算一段历史，逐个事件与记录比较 |
 | [failure.rs](../../../crates/core/src/service_runtime/failure.rs)、[failure/codes.rs](../../../crates/core/src/service_runtime/failure/codes.rs) | 错误码分类表、重试间隔、可公开的原因，以及调用方能否重试 |

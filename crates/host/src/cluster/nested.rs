@@ -255,13 +255,9 @@ fn start(c: &Cluster, r: &mut Value, e: &Value, alone: bool) -> Result<bool> {
     let mut child = json!({"id":id,"parent_request_id":r["id"],"project_id":r["project_id"],"depth":depth+1,"dependencies_digest":r["dependencies_digest"],
         "call_key":key,"call_revision":e["call_revision"],"signature":signature,"grant":hash(grant),
         "service":service,"version":version,"digest":r["digest"],"contract":contract,
-        "interaction_mode":mode,"input":e["input"],"files":[],"status":"running","step":0});
-    let spare = e["required"] == false;
-    if spare {
+        "interaction_mode":mode,"input":e["input"],"files":[],"status":"running","step":0,"told":true});
+    if e["required"] == false {
         child["required"] = json!(false);
-    }
-    if spare || !alone {
-        child["told"] = json!(true);
     }
     private::add(r, child, alone)?;
     Ok(true)
@@ -344,11 +340,9 @@ pub(super) fn apply(c: &Cluster, t: &mut Tx, r: &mut Value, e: &Value) -> Settle
         }
         "forward" => forward(r, slot, e),
         "adopt" => {
-            checked(
-                kernel::decision::adoptable(child, child).is_ok()
-                    && e["files"].as_array().is_some_and(Vec::is_empty),
-                "adoption_denied",
-            )?;
+            kernel::decision::adoptable(child, child)?;
+            let none = e["files"].as_array().is_some_and(Vec::is_empty);
+            checked(none, "adoption_denied")?;
             let mut receipt = private::seen(child);
             receipt["result"] = child["result"].clone();
             r["receipt"] = receipt;

@@ -268,12 +268,12 @@ mod tests {
         assert_eq!(until, Next::Wake(2001));
         let frozen = serde_json::to_vec(&a).unwrap();
         let mut b = request("b");
-        transition::begin_cancel(&mut b, "operator").unwrap();
+        transition::cancel(&mut b, "operator").unwrap();
         assert_eq!(frozen, serde_json::to_vec(&a).unwrap());
         let mut resumed: Value = serde_json::from_slice(&frozen).unwrap();
         let fresh = ExecutionScope::bind(&resumed).unwrap();
         assert_eq!(resumed["round"]["session"], "s");
-        transition::begin_cancel(&mut resumed, "operator").unwrap();
+        transition::cancel(&mut resumed, "operator").unwrap();
         assert!(resumed["wake_at"].is_null());
         assert!(
             reduce(

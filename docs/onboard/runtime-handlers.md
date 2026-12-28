@@ -67,7 +67,7 @@
 - `file.content` 只写文本。JSON 先 `JSON.stringify`，二进制用 `content_base64`，单个不超过 16 MiB。
 - 材料操作只用 `recognize` 和 `sheet_write`。
 - `call` 固定写 `budget: 1`，不带文件，并写明 `interaction_mode`。
-- 要处理子请求失败的，用 `calls` 列出子请求，或写 `required: false`。单独发起的必要调用失败时，集群直接以它的错误结束父请求。
+- 子请求失败时，父处理器收到 `status: "failed"` 和错误，由它决定改用别的结果、把 `call_revision` 加 1 再做一次，还是返回 `fail`。直接 `adopt` 失败的子请求，父请求以子请求的错误结束。
 - 不使用 `answer` 和 `complete.publish_key`。
 - 写入实体的 `data` 要符合实体 Schema。两端的 `state_put` 都会校验，不符时步骤失败。
 - 调用方必须看到的拒绝原因写进 `result`。带 `code` 的错误在两端都保留消息和 `handler_code`，没有 `code` 的异常只显示通用说明。

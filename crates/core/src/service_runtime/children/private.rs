@@ -159,8 +159,8 @@ pub fn resume(r: &mut Value, slot: usize) {
     r["join"] = Value::Null;
 }
 
-/// Keeps the error of a child with the child, when its parent asked to be told. `false`: it is
-/// the error of the whole request.
+/// Keeps the error of a child with the child, for its parent to deal with. `false`: it is the
+/// error of the whole request. A child that an older version started alone is not `told`.
 pub fn absorb(child: &mut Value, error: &Error, now: u64) -> bool {
     if child["told"] != true || error.code.is_empty() {
         return false;

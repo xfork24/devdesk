@@ -337,15 +337,10 @@ fn told_error(after: &Value, code: &str) -> Error {
         .into_iter()
         .find(|detail| detail["code"] == code)
         .unwrap_or(&Value::Null);
-    let mut error = err(code, told["message"].as_str().unwrap_or_default());
-    if told["handler_code"].is_string() {
-        let refused = json!({"handler_code":told["handler_code"]});
-        error = error.with_context("domain handler", refused);
+    Error {
+        code: code.into(),
+        ..failure::kept(told)
     }
-    if !told["reason"].is_null() {
-        error = error.with_context("admission", json!({"reason":told["reason"]}));
-    }
-    error
 }
 
 fn resumed(before: &Value, event: &Value) -> Result<Found> {

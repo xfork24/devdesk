@@ -406,7 +406,7 @@ pub(super) fn settled(tx: &Tx<'_>, r: &Value, complete: bool) -> Result<bool> {
     })
 }
 pub(super) fn cancel(tx: &Tx<'_>, r: &mut Value, subject: &str, reason: &Value) -> Result<()> {
-    match transition::begin_cancel(r, subject)? {
+    match transition::cancel(r, subject)? {
         Some(question) => wind_down(tx, r, subject, &question, reason),
         None => Ok(()),
     }

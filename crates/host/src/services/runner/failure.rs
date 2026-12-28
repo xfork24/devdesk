@@ -25,6 +25,10 @@ pub(super) fn settle(port: &Local<'_>, db: &mut Ledger, r: &Value, e: &Error) ->
             return tx.defer(id, verdict.wake_at.ok_or_else(invalid)?);
         }
         let e = &weigh(e, || port.uncertain(&current))?;
+        if !quiet {
+            // Whether its children have ended decides what the error means.
+            calls::project(tx, &mut current)?;
+        }
         let verdict = record_failure(&mut current, e, now(), trial);
         let deferred = verdict.action == Action::Defer;
         let told = if deferred { "last_step_error" } else { "error" };

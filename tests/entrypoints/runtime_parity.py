@@ -33,7 +33,7 @@ CHILD = "intake-register.checker"
 ENDED = ("completed", "failed", "cancelled")
 SAME = (
     *("complete", "refused", "person", "computing", "dispatched", "recovered", "undeclared"),
-    *("one_of_three_fails", "needed_child_fails"),
+    *("one_of_three_fails", "needed_child_fails", "refused_after_child", "failed_child_adopted"),
 )
 STRICT = ("confirmed", "withdrawn", "silent", "file", "denied")
 
@@ -261,6 +261,8 @@ WORK = {
     "undeclared": undeclared,
     "one_of_three_fails": plain("several"),
     "needed_child_fails": plain("alone"),
+    "refused_after_child": plain("late"),
+    "failed_child_adopted": plain("naive"),
 }
 
 
@@ -348,7 +350,7 @@ def expected(name, host):
     fields = ("trace", "child", "status", "phase", "result", "error", "files", "writes", "calls", "postings")
     own = dict(row.get("only", {}).get(host, {}))
     if own:
-        assert TABLE["differences"][own.pop("difference")]["case"] == name, name
+        assert name in TABLE["differences"][own.pop("difference")]["cases"], name
     return {**{key: row[key] for key in fields if key in row}, **own}
 
 
