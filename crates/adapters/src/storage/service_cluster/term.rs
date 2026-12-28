@@ -82,10 +82,13 @@ impl View {
 
 /// How many standbys a commit waits for. `None`: for nobody in particular.
 fn awaited(names: &str) -> Option<i64> {
-    // A quoted name may contain anything.
-    let plain: String = names.split('"').step_by(2).collect::<Vec<_>>().join("x");
+    // Every second part is a quoted name, which may contain anything. A star alone means everybody,
+    // with quotes or without.
+    let parts: Vec<_> = names.split('"').collect();
+    let everybody = parts.iter().skip(1).step_by(2).any(|name| *name == "*");
+    let plain = parts.into_iter().step_by(2).collect::<Vec<_>>().join("x");
     let plain = plain.trim().to_lowercase();
-    if plain.is_empty() || plain.contains('*') {
+    if everybody || plain.is_empty() || plain.contains('*') {
         return None;
     }
     let Some((head, _)) = plain.split_once('(') else {
@@ -351,7 +354,10 @@ mod tests {
             ("*", None),
             ("\"pg-2\"", Some(1)),
             ("pg2", Some(1)),
-            ("\"*\"", Some(1)),
+            // PostgreSQL drops the quotes before it compares, so this is everybody as well.
+            ("\"*\"", None),
+            ("1 (a, \"*\")", None),
+            ("\"a*b\"", Some(1)),
             ("2 (a,\"b*(\")", Some(2)),
             ("FIRST 1 (a, b)", Some(1)),
             ("1 (*)", None),
