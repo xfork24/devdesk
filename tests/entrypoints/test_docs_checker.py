@@ -1,5 +1,6 @@
 """Offline regression tests for documentation links and standalone inventories."""
 import importlib.util
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -98,6 +99,16 @@ class DocumentationChecks(unittest.TestCase):
         self.assertTrue(any('missing heading' in error for error in errors))
         self.assertTrue(any('missing link target' in error for error in errors))
         self.assertTrue(any('missing document' in error for error in errors))
+
+    def test_a_field_that_only_one_side_knows_is_reported(self):
+        document = json.loads(docs.FIELDS['SCHEMA'].read_text())
+        self.assertEqual(docs.FIELDS['described'](document), [])
+        fields = document['$defs']['Deployment']['properties']
+        before = docs.FIELDS['table'](document)
+        self.assertIn('`lease_ms`', before)
+        del fields['lease_ms']
+        self.assertEqual(len(docs.FIELDS['described'](document)), 1)
+        self.assertNotEqual(docs.FIELDS['table'](document), before)
 
 
 if __name__ == '__main__':

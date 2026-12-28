@@ -40,6 +40,8 @@
 }
 ```
 
+启动前[检查这份配置](configuration.md#检查一份配置)，一次列出全部错误。下面说明常用字段，全部字段见[字段表](configuration.md#字段表)。
+
 ### 通用字段
 
 | 字段 | 说明 |
@@ -210,7 +212,7 @@ podman --url unix:///run/devdesk-containers/engine.sock pull "$(cat /opt/devdesk
 | `/etc/devdesk/migrate.json` | 只有 `database`，使用数据库所有者 |
 | `/etc/devdesk/migrate.env` | `DEVDESK_MIGRATE_ARGS="--application <应用账户>"`，分别建了账户时为 `--accounts <声明文件>` |
 | `/etc/devdesk/control.json` | 上面的通用字段和 Control 字段，使用应用账户 |
-| `/etc/devdesk/runtime.json` | 通用字段，去掉 `tokens`、`webhook`、`alerts`、`web_root`，加上下面的 `containers` |
+| `/etc/devdesk/runtime.json` | 上面的通用字段，加上下面的 `containers`。去掉[字段表](configuration.md#字段表)中角色只有 Control 的字段，例如 `tokens`、`webhook`、`alerts`、`web_root` |
 | `/etc/devdesk/adapter.json` | 使用 Saga 时才需要，见[业务事务](transactions.md#运行适配器)。目标系统的凭据只写在这里 |
 | `/etc/devdesk/agent.json` | 有 Agent 岗位时才需要，格式不同，见 [Agent 执行端](agent-executor.md#配置)。模型的凭据只写在这里 |
 
@@ -227,9 +229,13 @@ systemctl start devdesk-migrate
 systemctl start devdesk@control && systemctl stop devdesk@control
 ```
 
-6. 检查本机还缺什么。命令只读取，一次列出全部缺项和处理方法，缺项时退出码为 1：
+6. 检查[每份配置](configuration.md#检查一份配置)，再检查本机还缺什么。两个命令都只读取，一次列出全部问题，有问题时退出码为 1：
 
 ```sh
+for role in control runtime adapter agent; do
+  file=/etc/devdesk/$role.json
+  [ ! -e "$file" ] || /opt/devdesk/devdesk-host --role preflight --config "$file" --for "$role"
+done
 /opt/devdesk/scripts/domain/deploy/check-node.py
 ```
 

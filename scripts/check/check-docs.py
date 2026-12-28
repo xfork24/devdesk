@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Check current documentation links and regenerate crate file inventories."""
+"""Check current documentation links, and regenerate crate file inventories and the field table."""
 import argparse
 import json
 from collections import Counter
 import re
+import runpy
 import subprocess
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -11,6 +12,7 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parents[2]
 START = '<!-- crate-files:start -->'
 END = '<!-- crate-files:end -->'
+FIELDS = runpy.run_path(str(Path(__file__).with_name('deployment_fields.py')))
 
 
 def source_files(crate: Path) -> list[Path]:
@@ -164,12 +166,13 @@ def contract_facts() -> list[str]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--write', action='store_true', help='regenerate crate inventory blocks')
+    parser.add_argument('--write', action='store_true', help='regenerate crate inventories and the table of deployment fields')
     args = parser.parse_args()
     errors = []
     for crate in sorted((ROOT / 'crates').iterdir()):
         if (crate / 'Cargo.toml').is_file():
             errors.extend(check_inventory(crate, args.write))
+    errors.extend(FIELDS['check'](args.write))
     errors.extend(check_links(current_documents()))
     errors.extend(contract_facts())
     if errors:
