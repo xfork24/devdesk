@@ -10,7 +10,8 @@ from urllib.request import Request, build_opener
 helpers = runpy.run_path(str(Path(__file__).with_name("sync_evidence.py")))
 
 
-def inspect(config, request_id=None, change=None, revision=None, command=None):
+def connect(config):
+    """The address of a Control, its RPC, and a client that follows no redirect."""
     profile = helpers["read"](config)
     url = profile["endpoint"].rstrip("/")
     parsed = urlsplit(url)
@@ -43,6 +44,11 @@ def inspect(config, request_id=None, change=None, revision=None, command=None):
         with http.open(req, timeout=8) as res:
             return json.load(res)["result"]
 
+    return url, call, http
+
+
+def inspect(config, request_id=None, change=None, revision=None, command=None):
+    url, call, http = connect(config)
     out = {}
     for probe in ("live", "health"):
         with http.open(url + "/" + probe, timeout=4) as response:
