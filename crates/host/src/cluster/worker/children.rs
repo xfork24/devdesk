@@ -41,9 +41,12 @@ fn place(first: bool) -> Option<Option<OwnedSemaphorePermit>> {
 }
 
 type Answer = (Path, devdesk_domain::Result<Value>);
+/// With the number of the flight. The answer of one that was cut off comes too late.
+type Heard = (u64, Answer);
 
 /// A handler that computes. Dropping it ends the handler.
 struct Flight<'scope> {
+    number: u64,
     path: Path,
     began: Instant,
     stop: Arc<AtomicBool>,
@@ -61,8 +64,9 @@ struct Family<'scope, 'env> {
     bundle: &'scope ServiceBundle,
     threads: &'scope thread::Scope<'scope, 'env>,
     flights: Vec<Flight<'scope>>,
-    say: mpsc::Sender<Answer>,
-    hear: mpsc::Receiver<Answer>,
+    launched: u64,
+    say: mpsc::Sender<Heard>,
+    hear: mpsc::Receiver<Heard>,
 }
 
 /// The time of the store, never later than it is.
@@ -92,6 +96,7 @@ pub(super) fn step(
             bundle,
             threads,
             flights: vec![],
+            launched: 0,
             say,
             hear,
         };
@@ -110,6 +115,9 @@ impl Family<'_, '_> {
         let clock = Clock::of(self.c, r);
         loop {
             let due = private::due(r, clock.now());
+            // A child that went on with the first of its own no longer waits for the others.
+            let awaited = private::due(r, u64::MAX).now;
+            self.flights.retain(|f| awaited.contains(&f.path));
             for path in due.now {
                 self.launch(r, path);
             }
@@ -129,8 +137,11 @@ impl Family<'_, '_> {
             if self.lease.stopped() {
                 return Err("stale".into());
             }
-            if let Some(answer) = answer {
-                return self.commit(r, &answer);
+            if let Some((number, answer)) = answer
+                && let Some(place) = self.flights.iter().position(|f| f.number == number)
+            {
+                let began = self.flights.swap_remove(place).began;
+                return self.commit(r, &answer, began);
             }
         }
     }
@@ -145,6 +156,8 @@ impl Family<'_, '_> {
         let stop = Arc::new(AtomicBool::new(false));
         let (c, bundle, row, say) = (self.c, self.bundle, r.clone(), self.say.clone());
         let (at, ended) = (path.clone(), stop.clone());
+        self.launched += 1;
+        let number = self.launched;
         let thread = self.threads.spawn(move || {
             let _place = place;
             let _about = c.about(row["id"].as_str());
@@ -152,9 +165,10 @@ impl Family<'_, '_> {
                 admitted(c, &row, admission::clock())?;
                 nested::dispatch(c, bundle, &row, &at)
             });
-            let _ = say.send((at, made));
+            let _ = say.send((number, (at, made)));
         });
         self.flights.push(Flight {
+            number,
             path,
             began: Instant::now(),
             stop,
@@ -162,13 +176,8 @@ impl Family<'_, '_> {
         });
     }
 
-    fn commit(&mut self, r: &mut Value, answer: &Answer) -> Outcome<()> {
+    fn commit(&mut self, r: &mut Value, answer: &Answer, began: Instant) -> Outcome<()> {
         let c = self.c;
-        let place = self.flights.iter().position(|f| f.path == answer.0);
-        let began = self
-            .flights
-            .swap_remove(place.ok_or("missing_child")?)
-            .began;
         let lone = self.flights.is_empty();
         let failed = answer.1.as_ref().err();
         conclude(c, self.lease, r, (failed, began), |t, active| {

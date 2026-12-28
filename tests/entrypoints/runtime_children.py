@@ -371,6 +371,70 @@ def changed(root, label, **change):
     return built
 
 
+OUTER = f"{DOMAIN}.outer"
+HANDLER = """
+const decide = { call_key: "decide", call_revision: 1 };
+const outer = ({ input, state, receipt }) => {
+  if (!state)
+    return { state: { phase: "called" }, effect: { kind: "call", ...decide, service: "order-check.decide",
+      version: 1, budget: 1, interaction_mode: "none", input } };
+  if (state.phase === "called")
+    return { state: { phase: "adopted" }, effect: { kind: "adopt", ...decide, files: [] } };
+  return { state: { phase: "done" }, effect: { kind: "complete", files: [], result: receipt.result } };
+};
+export const handlers = { "order-check.outer": outer };
+"""
+
+
+def outer(root):
+    """The package with a service around the one that calls the three checks."""
+    source = root / "outer"
+    changed(root, source.name, decide={"internal": True})
+    contract = json.loads((source / "services/decide/service.json").read_text())
+    del contract["internal"]
+    contract.update(
+        id=OUTER, handler=OUTER, dependencies=[{"service": PARENT, "version": 1}]
+    )
+    service = source / "services/outer"
+    (service / "src").mkdir(parents=True)
+    (service / "service.json").write_text(json.dumps(contract))
+    (service / "src/handler.mjs").write_text(HANDLER)
+    domain = json.loads((source / "domain.json").read_text())
+    domain["runtime"]["handlers"][OUTER] = {"entry": "services/outer/handler.mjs"}
+    (source / "domain.json").write_text(json.dumps(domain))
+    built = root / "with-outer.zip"
+    subprocess.run([*CLI, "build", source, "--out", built], check=True)
+    return built
+
+
+def within(args):
+    """A child goes on with the first of its own children and cancels the others while they
+    compute. What they would have said comes too late and changes nothing."""
+    with scene(args, lease_ms=15000) as pool:
+        grants = {**GRANTS, PARENT: {"version": 1, "relay": ["reviewer"]}}
+        deploy(pool, outer(pool.root), OUTER, grants)
+        pool.start("control")
+        pool.start("runtime")
+        client = caller(pool)
+        found = {}
+        for later in (50, 150, 300, 450, 700):
+            work = {"stock": 600, "price": 600 + later, "credit": 660 + later}
+            rid = submit(client, "first", work_ms=work)
+            seen = wait(client, rid, ["completed", "failed", "blocked"])
+            found[later] = {
+                "status": seen["status"],
+                "error": seen.get("error"),
+                "checks": plain(seen["result"])["checks"] if seen["result"] else None,
+            }
+        keep(pool, "within", found)
+        for seen in found.values():
+            assert seen["status"] == "completed", found
+            ended = {name: one["status"] for name, one in seen["checks"].items()}
+            assert ended["stock"] == "completed", found
+            # One that was done before it was cancelled counts as well.
+            assert set(ended.values()) <= {"completed", "cancelled"}, found
+
+
 def upgraded(args):
     """A request that an older Host left at the question of its only child goes on."""
     with scene(args, lease_ms=4000) as pool:
@@ -412,6 +476,7 @@ def upgraded(args):
 CASES = {
     "both": both,
     "moved": moved,
+    "within": within,
     "offered": offered,
     "builtin": builtin,
     "upgraded": upgraded,
