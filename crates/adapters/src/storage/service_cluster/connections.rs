@@ -325,6 +325,14 @@ mod tests {
     }
 
     #[test]
+    fn two_accounts_at_one_server_never_share_a_connection() {
+        let [one, again, other] = ["a", "a", "b"]
+            .map(|who| shared(&format!("postgresql://{who}:x@shared.test:5432/runtime")));
+        assert!(Arc::ptr_eq(&one, &again));
+        assert!(!Arc::ptr_eq(&one, &other));
+    }
+
+    #[test]
     fn a_service_alone_may_use_every_connection() {
         assert!(with(1, &[("a", 7)]).allows("a", 8));
         assert!(!with(1, &[("a", 8)]).allows("a", 9));

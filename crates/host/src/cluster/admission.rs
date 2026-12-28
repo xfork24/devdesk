@@ -221,10 +221,20 @@ pub(super) fn preflight(args: &[String]) -> Outcome<()> {
         bridge::definitions(&cfg)?;
         found
     };
-    println!(
-        "{}",
-        json!({"digest":digest,"inventory":inventory,"checked":!args.iter().any(|x|x=="--inventory")})
-    );
+    let mut report = json!({"digest":digest,"inventory":inventory,"checked":!args.iter().any(|x|x=="--inventory")});
+    if args.iter().any(|x| x == "--database") {
+        // With the account the target names, as the process will use it.
+        let said = devdesk_adapters::service_cluster::separation(text(&cfg, "database")?)?;
+        if said["separated"] != true {
+            journal::write(
+                Warn,
+                "tenants.not_separated",
+                json!({"code":said["reason"]}),
+            );
+        }
+        report["separation"] = said;
+    }
+    println!("{report}");
     Ok(())
 }
 

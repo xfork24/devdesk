@@ -352,6 +352,9 @@ pub(super) const TABLE: &[(Class, &[&str])] = &[
     (
         Fault,
         &[
+            "account_not_declared",
+            "account_role_mismatch",
+            "account_unbounded",
             "arbitration_backfill_required",
             "arbitration_required",
             "archive_changed",

@@ -32,21 +32,13 @@ impl Tx<'_> {
     }
     /// The entries of a feed from `first` on, in their order. `None`: the feed of all positions.
     pub fn evidence(&mut self, position: Option<&str>, first: i64) -> Outcome<Vec<Value>> {
-        let rows = match position {
-            None => self.db.query(
-                "SELECT body FROM runtime_record WHERE scope=$1 AND kind='release_evidence'
-                 AND (body->>'pos')::bigint BETWEEN $2 AND $2::bigint+64
-                 ORDER BY (body->>'pos')::bigint",
-                &[&self.scope, &first],
-            ),
-            Some(position) => self.db.query(
-                "SELECT body FROM runtime_record WHERE scope=$1 AND kind='release_evidence'
-                 AND body->>'position'=$3 AND (body->>'position_pos')::bigint BETWEEN $2 AND $2::bigint+64
-                 ORDER BY (body->>'position_pos')::bigint",
-                &[&self.scope, &first, &position],
-            ),
-        };
-        let rows = rows.map_err(error)?;
+        let rows = self
+            .db
+            .query(
+                "SELECT runtime_evidence_page($1,$2,$3)",
+                &[&self.scope, &position, &first],
+            )
+            .map_err(error)?;
         Ok(rows.iter().map(|row| row.get(0)).collect())
     }
     /// The oldest records of a kind that are due, with their keys.

@@ -2,7 +2,6 @@
 //! about: `at`, `kind`, `action`, `actor`, `role`, and `request_id`, `reason` and `detail` where
 //! there is one. Beside it: the messages to a webhook, which an administrator lists and repeats.
 use super::{Outcome, Tx, Value, error};
-use postgres::types::ToSql;
 use serde_json::json;
 use std::collections::BTreeMap;
 
@@ -19,46 +18,26 @@ pub struct Audits<'a> {
     pub limit: i64,
 }
 
-const AT: &str = "(body->>'at')::bigint";
-
 impl Tx<'_> {
     pub fn audits(&mut self, asked: &Audits<'_>) -> Outcome<Vec<(String, Value)>> {
-        let mut sql =
-            "SELECT key,body FROM runtime_record WHERE scope=$1 AND kind='audit'".to_owned();
-        let mut given: Vec<&(dyn ToSql + Sync)> = vec![&self.scope];
-        let (from, to) = (format!("{AT}>="), format!("{AT}<"));
-        // Only what was asked for gets into the text, so that each question finds its index.
-        let numbers = [(&from, &asked.since), (&to, &asked.until)];
-        for (condition, value) in numbers {
-            if let Some(value) = value {
-                given.push(value);
-                sql.push_str(&format!(" AND {condition}${}", given.len()));
-            }
-        }
-        let names = [
-            ("kind", &asked.kind),
-            ("actor", &asked.actor),
-            ("request_id", &asked.request),
-        ];
-        for (field, value) in names {
-            if let Some(value) = value {
-                given.push(value);
-                sql.push_str(&format!(" AND body->>'{field}'=${}", given.len()));
-            }
-        }
-        if asked.request.is_some() {
-            sql.push_str(" AND body?'request_id'");
-        }
-        if let Some((at, key)) = &asked.before {
-            given.push(at);
-            given.push(key);
-            let n = given.len();
-            sql.push_str(&format!(" AND ({AT},key)<(${},${n})", n - 1));
-        }
-        given.push(&asked.limit);
-        let n = given.len();
-        sql.push_str(&format!(" ORDER BY {AT} DESC,key DESC LIMIT ${n}"));
-        let rows = self.db.query(&sql, &given).map_err(error)?;
+        let (at, key) = asked.before.unzip();
+        let rows = self
+            .db
+            .query(
+                "SELECT key,body FROM runtime_audits($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+                &[
+                    &self.scope,
+                    &asked.since,
+                    &asked.until,
+                    &asked.kind,
+                    &asked.actor,
+                    &asked.request,
+                    &at,
+                    &key,
+                    &asked.limit,
+                ],
+            )
+            .map_err(error)?;
         Ok(rows.iter().map(|row| (row.get(0), row.get(1))).collect())
     }
 
@@ -107,7 +86,7 @@ impl Tx<'_> {
             Some(_) => return Err("invalid_state".into()),
         };
         let of = match request {
-            Some(_) => " AND runtime_link(kind,key,request,body)=$4",
+            Some(_) => " AND key IN (SELECT runtime_messages_of($1,$4))",
             None => " AND $4::text IS NULL",
         };
         let sql = format!(

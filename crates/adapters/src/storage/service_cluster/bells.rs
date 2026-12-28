@@ -21,6 +21,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// How often the connection that listens looks whether another service of this process has opened.
+const NEW: Duration = Duration::from_secs(1);
 /// Without a notice every loop looks again after this time.
 pub const SCAN: Duration = Duration::from_secs(3);
 /// How often a silent connection has to prove that it is still there.
@@ -139,7 +141,7 @@ impl Store {
                 heard.named.entry(name.clone()).or_default();
             }
         }
-        wire(&self.database).listen(&self.database);
+        wire(&self.database).listen(&self.database, &self.scope);
         Watch {
             kinds,
             names,
@@ -202,6 +204,8 @@ pub(super) fn name(scope: &str, kind: &str) -> String {
 struct Wire {
     looks: Connections,
     listening: AtomicBool,
+    /// The scopes whose notices this process wants to hear.
+    scopes: Mutex<BTreeSet<String>>,
     waiting: Mutex<BTreeSet<String>>,
     more: Condvar,
     /// The backend that sends for this process, which has already heard its own notices.
@@ -216,6 +220,7 @@ fn wire(database: &str) -> Arc<Wire> {
     let new = Arc::new(Wire {
         looks: Connections::new(1, NAMED, SILENT, Arc::default()),
         listening: AtomicBool::default(),
+        scopes: Mutex::default(),
         waiting: Mutex::default(),
         more: Condvar::new(),
         own: AtomicI32::default(),
@@ -269,13 +274,15 @@ impl Wire {
             self.own.store(own.get(0), Relaxed);
             client
                 .execute(
-                    "SELECT pg_notify('devdesk_runtime',name) FROM unnest($1::text[]) name",
+                    "SELECT pg_notify(bell,name) FROM unnest($1::text[]) name
+                     JOIN runtime_authority ON scope=split_part(name,' ',1)",
                     &[&names],
                 )
                 .map_err(error)?;
         }
     }
-    fn listen(self: &Arc<Self>, database: &str) {
+    fn listen(self: &Arc<Self>, database: &str, scope: &str) {
+        lock(&self.scopes).insert(scope.to_owned());
         if self.listening.swap(true, Relaxed) {
             return;
         }
@@ -286,19 +293,45 @@ impl Wire {
         let (mut db, patience) = line::open(&Address::parse(database)?)?;
         db.batch_execute("SET application_name='devdesk notices'")
             .map_err(error)?;
-        db.batch_execute("LISTEN devdesk_runtime").map_err(error)?;
-        // Silence is normal from here on. `ALIVE` finds out whether it means anything.
-        patience.set(None);
-        // Nobody knows what was said before.
-        hear(|heard| heard.lost += 1);
+        let (mut joined, mut heard) = (BTreeSet::new(), Instant::now());
         loop {
-            let next = db.notifications().timeout_iter(ALIVE).next();
+            self.join(&mut db, &mut joined)?;
+            // Silence is normal from here on. `ALIVE` finds out whether it means anything.
+            patience.set(None);
+            let next = db.notifications().timeout_iter(NEW).next();
             match next.map_err(error)? {
                 Some(notice) if notice.process_id() == self.own.load(Relaxed) => {}
                 Some(notice) => hear_name(notice.payload()),
+                None if heard.elapsed() < ALIVE => {
+                    patience.set(Some(SILENT));
+                    continue;
+                }
                 None => db.is_valid(Duration::from_secs(2)).map_err(error)?,
             }
+            heard = Instant::now();
+            patience.set(Some(SILENT));
         }
+    }
+    /// Listens to the channels of scopes that are new here. The name of a channel is a secret of
+    /// its scope: whoever has the database can listen, but only to what he can name.
+    fn join(&self, db: &mut postgres::Client, joined: &mut BTreeSet<String>) -> Outcome<()> {
+        let new: Vec<_> = lock(&self.scopes).difference(joined).cloned().collect();
+        if new.is_empty() {
+            return Ok(());
+        }
+        let channels = db
+            .query(
+                "SELECT scope,format('LISTEN %I',bell) FROM runtime_authority WHERE scope=ANY($1)",
+                &[&new],
+            )
+            .map_err(error)?;
+        for row in &channels {
+            db.batch_execute(row.get(1)).map_err(error)?;
+            joined.insert(row.get(0));
+        }
+        // Nobody knows what was said there before.
+        hear(|heard| heard.lost += 1);
+        Ok(())
     }
 }
 

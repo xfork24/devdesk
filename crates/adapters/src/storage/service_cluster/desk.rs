@@ -67,56 +67,26 @@ impl Tx<'_> {
         )
     }
 
-    /// Requests without their large parts, the latest first. The text of the query is made of the
-    /// constants below; every value is a parameter.
+    /// Requests without their large parts, the latest first.
     pub fn search(&mut self, by: &Search, before: Position, limit: i64) -> Outcome<Vec<Value>> {
         let unshown: &[&str] = &UNSHOWN;
-        let mut wanted = String::new();
-        let mut values: Vec<&(dyn ToSql + Sync)> = vec![&self.scope, &unshown, &limit];
-        let (at, id) = before.unwrap_or((i64::MAX, ""));
-        if let Some(ids) = &by.ids {
-            values.push(ids);
-            wanted += &format!(" AND key=ANY(${})", values.len());
-        }
-        if let Some(owner) = &by.owner {
-            values.push(owner);
-            wanted += &format!(" AND body->>'owner'=${}", values.len());
-        }
-        if let Some(statuses) = &by.statuses {
-            values.push(statuses);
-            wanted += &format!(" AND body->>'status'=ANY(${})", values.len());
-        }
-        if by.open {
-            // Two short lists with an index each, however long the history is.
-            wanted += &format!(
-                " AND key IN (SELECT key FROM runtime_record WHERE scope=$1 AND kind='request' AND {OPEN}
-                  UNION SELECT key FROM runtime_record WHERE scope=$1 AND kind='request'
-                  AND (body?'posting_conflict' OR body->>'tx_discrepancy'='true'))"
-            );
-        }
-        if let Some(since) = &by.since {
-            values.push(since);
-            wanted += &format!(" AND {ACCEPTED}>=${}", values.len());
-        }
-        if let Some(until) = &by.until {
-            values.push(until);
-            wanted += &format!(" AND {ACCEPTED}<${}", values.len());
-        }
-        if before.is_some() {
-            values.extend([&at as &(dyn ToSql + Sync), &id]);
-            wanted += &format!(
-                " AND ({ACCEPTED},key)<(${},${})",
-                values.len() - 1,
-                values.len()
-            );
-        }
+        let (at, id) = before.unzip();
         found(
             &mut self.db,
-            &format!(
-                "SELECT body-$2::text[] FROM runtime_record WHERE scope=$1 AND kind='request'{wanted}
-                 ORDER BY {ACCEPTED} DESC,key DESC LIMIT $3"
-            ),
-            &values,
+            "SELECT runtime_search($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
+            &[
+                &self.scope,
+                &unshown,
+                &by.ids,
+                &by.owner,
+                &by.statuses,
+                &by.open,
+                &by.since,
+                &by.until,
+                &at,
+                &id,
+                &limit,
+            ],
         )
     }
 

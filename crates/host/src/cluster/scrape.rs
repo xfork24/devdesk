@@ -179,6 +179,8 @@ pub(super) fn standing(c: &Cluster, t: &mut Tx) -> Outcome<Value> {
     let mut health = coordination::progress(c, t)?;
     // The deployment file stops new requests as well, and only a restart changes it.
     health["paused_by_deployment"] = json!(c.cfg["paused"] == true);
+    // Whether the database keeps the tenants apart, or only the program does.
+    health["separation"] = t.separation()?;
     agent::desk::health(t, &mut health)?;
     alerts::outgoing(t, &mut health)?;
     alerts::explain(c, t, &mut health)?;

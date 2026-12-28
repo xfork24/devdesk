@@ -250,6 +250,13 @@ impl Plan {
     fn settle(&self, db: &Store, initialize: bool) -> Outcome<Value> {
         let (cfg, control) = (&self.cfg, self.role.control());
         db.write(|t| {
+            let account = t.separation()?["account"].take();
+            let enough = match self.role {
+                Role::Control => account != "runtime" && account != "adapter",
+                Role::Adapter => account != "runtime",
+                Role::Runtime | Role::Peer => true,
+            };
+            checked(enough, "account_role_mismatch")?;
             let known = t.get("meta", "deployment")?;
             // The first Control is still at work.
             checked(!known.is_null() || initialize, "authority_closed")?;

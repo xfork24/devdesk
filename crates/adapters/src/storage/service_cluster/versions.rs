@@ -1,7 +1,9 @@
 //! The versions of the runtime schema. `migrate` is the only code that changes it: it runs as the
 //! schema owner, one transaction per version, so an interrupted run goes on where it stopped.
 //! Every other process only checks that it knows the version it finds.
-use super::{Outcome, Value, Warn, address::Address, error, journal, json, line};
+use super::{
+    Accounts, Outcome, Value, Warn, accounts, address::Address, error, journal, json, line,
+};
 use journal::Level::{Error, Info};
 use postgres::Client;
 
@@ -55,9 +57,13 @@ const VERSIONS: &[(i32, &str, &str)] = &[
         "what operators see",
         include_str!("../../../../../sql/runtime/009.sql"),
     ),
+    (
+        10,
+        "separation of tenants",
+        include_str!("../../../../../sql/runtime/010.sql"),
+    ),
 ];
 const CURRENT: i32 = VERSIONS[VERSIONS.len() - 1].0;
-const GRANTS: &str = include_str!("../../../../../sql/runtime/application.sql");
 
 fn exists(db: &mut Client, table: &str) -> Outcome<bool> {
     db.query_one("SELECT to_regclass($1) IS NOT NULL", &[&table])
@@ -71,7 +77,11 @@ pub(super) fn found(db: &mut Client) -> Outcome<Option<i32>> {
         return Ok(exists(db, "runtime_authority")?.then_some(0));
     }
     db.query_one("SELECT coalesce(max(version),0) FROM runtime_schema", &[])
-        .map_err(error)
+        .map_err(|e| match e.code().map(|state| state.code()) {
+            // Never declared, or withdrawn. No later attempt finds anything else.
+            Some("42501") => "account_not_declared".into(),
+            _ => error(e),
+        })
         .map(|row| Some(row.get(0)))
 }
 
@@ -102,42 +112,6 @@ pub(super) fn check(db: &mut Client) -> Outcome<()> {
     );
     journal::write(Warn, "schema.refused", json!({"code":code,"message":said}));
     Err(code.into())
-}
-
-/// The accounts that already write here keep working after every upgrade.
-fn accounts(db: &mut Client) -> Outcome<Vec<String>> {
-    Ok(db
-        .query(
-            "SELECT DISTINCT r.rolname::text FROM pg_class c CROSS JOIN LATERAL aclexplode(c.relacl) a
-             JOIN pg_roles r ON r.oid=a.grantee
-             WHERE c.oid=to_regclass('runtime_record') AND a.privilege_type='INSERT'
-             AND a.grantee<>c.relowner ORDER BY 1",
-            &[],
-        )
-        .map_err(error)?
-        .iter()
-        .map(|row| row.get(0))
-        .collect())
-}
-
-fn grant(db: &mut Client, wanted: &[String]) -> Outcome<Vec<String>> {
-    let mut all = accounts(db)?;
-    all.extend(wanted.iter().cloned());
-    all.sort();
-    all.dedup();
-    for role in &all {
-        let name = format!("\"{}\"", role.replace('"', "\"\""));
-        db.batch_execute(&GRANTS.replace(":\"application\"", &name))
-            .map_err(|e| {
-                let why = json!({"account":role,"message":e.to_string()});
-                journal::write(Error, "schema.rights_failed", why);
-                match e.code().map(|c| c.code()) {
-                    Some("42704") => "unknown_application".into(),
-                    _ => error(e),
-                }
-            })?;
-    }
-    Ok(all)
 }
 
 pub(super) fn owner(db: &mut Client) -> Outcome<()> {
@@ -185,21 +159,17 @@ fn step(db: &mut Client, version: i32, name: &str, script: &str) -> Outcome<()> 
 
 /// Upgrades version by version under the migration lock and renews the rights of the application
 /// accounts. `only_empty`: a Control that bootstraps creates tables, but never upgrades them.
-pub(super) fn upgrade(
-    db: &mut Client,
-    applications: &[String],
-    only_empty: bool,
-) -> Outcome<Value> {
+pub(super) fn upgrade(db: &mut Client, wanted: &Accounts, only_empty: bool) -> Outcome<Value> {
     owner(db)?;
     db.query_one("SELECT pg_advisory_lock($1)", &[&LOCK])
         .map_err(error)?;
-    let done = locked(db, applications, only_empty);
+    let done = locked(db, wanted, only_empty);
     db.query_one("SELECT pg_advisory_unlock($1)", &[&LOCK])
         .map_err(error)?;
     done
 }
 
-fn locked(db: &mut Client, applications: &[String], only_empty: bool) -> Outcome<Value> {
+fn locked(db: &mut Client, wanted: &Accounts, only_empty: bool) -> Outcome<Value> {
     let from = found(db)?;
     if from.is_some_and(|version| only_empty || version > CURRENT) {
         check(db)?;
@@ -220,12 +190,15 @@ fn locked(db: &mut Client, applications: &[String], only_empty: bool) -> Outcome
         journal::write(Info, "schema.upgraded", what);
         steps.push(*version);
     }
-    let applications = grant(db, applications)?;
-    Ok(json!({"from":from,"to":CURRENT,"steps":steps,"applications":applications}))
+    let mut report = accounts::settle(db, wanted)?;
+    report["from"] = json!(from);
+    report["to"] = json!(CURRENT);
+    report["steps"] = json!(steps);
+    Ok(report)
 }
 
 /// The offline command. `only_status` changes nothing.
-pub fn migrate(database: &str, applications: &[String], only_status: bool) -> Outcome<Value> {
+pub fn migrate(database: &str, wanted: &Accounts, only_status: bool) -> Outcome<Value> {
     let address = Address::parse(database)?;
     let mut db = line::patient(&address)?;
     if only_status {
@@ -235,7 +208,7 @@ pub fn migrate(database: &str, applications: &[String], only_status: bool) -> Ou
     if address.exposed() && found(&mut db)?.is_none() {
         return Err("plain_database".into());
     }
-    upgrade(&mut db, applications, false)
+    upgrade(&mut db, wanted, false)
 }
 
 /// The counters that differ from what the records say. Empty in every committed state.

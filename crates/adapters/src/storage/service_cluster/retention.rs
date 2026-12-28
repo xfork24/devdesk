@@ -64,10 +64,7 @@ impl Tx<'_> {
         Ok(self
             .db
             .query(
-                "SELECT key FROM runtime_record WHERE scope=$1 AND kind='archive' AND body?'sha256'
-                 AND NOT body?'compacted' AND coalesce((body->>'ended_at')::bigint,0)<=$2
-                 AND coalesce((body->>'review_at')::bigint,0)<=$3
-                 ORDER BY coalesce((body->>'ended_at')::bigint,0),key LIMIT $4",
+                "SELECT runtime_aged($1,$2,$3,$4)",
                 &[&self.scope, &(before as i64), &(self.now as i64), &limit],
             )
             .map_err(error)?

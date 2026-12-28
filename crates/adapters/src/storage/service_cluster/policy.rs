@@ -27,12 +27,9 @@ impl Store {
             return Ok(known);
         }
         let found = db
-            .query_opt(
-                "SELECT policy FROM runtime_policy WHERE scope=$1 AND revision=$2",
-                &[&self.scope, &revision],
-            )
+            .query_one("SELECT runtime_rules($1,$2)", &[&self.scope, &revision])
             .map_err(error)?;
-        let rules = found.ok_or("corrupt_layout")?.get(0);
+        let rules = found.get::<_, Option<Value>>(0).ok_or("corrupt_layout")?;
         let read = Arc::new(InForce { revision, rules });
         let mut newest = self.policy.write().unwrap_or_else(|p| p.into_inner());
         // A slow reader may come back with a revision that is over already.
@@ -109,9 +106,8 @@ impl Tx<'_> {
     pub fn quota_differs(&mut self, keys: &[String]) -> Outcome<bool> {
         self.db
             .query_one(
-                "SELECT EXISTS(SELECT 1 FROM runtime_record mine JOIN runtime_record other USING(key)
-                 WHERE mine.scope=$1 AND mine.kind='quota_membership' AND mine.key=ANY($2)
-                 AND other.kind='quota_membership' AND other.body<>'{}' AND other.body<>mine.body)",
+                "SELECT coalesce(bool_or(runtime_group_differs($1,key,body)),false) FROM runtime_record
+                 WHERE scope=$1 AND kind='quota_membership' AND key=ANY($2)",
                 &[&self.scope, &keys],
             )
             .map_err(error)

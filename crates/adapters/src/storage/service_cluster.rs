@@ -1,5 +1,7 @@
 //! Short transactions in one scope. Handlers and object I/O run outside of them. What each one
 //! locks is written down in `service_cluster/locks.rs`.
+#[path = "service_cluster/accounts.rs"]
+mod accounts;
 #[path = "service_cluster/address.rs"]
 mod address;
 #[path = "service_cluster/audit.rs"]
@@ -39,6 +41,7 @@ mod rounds;
 #[path = "service_cluster/versions.rs"]
 mod versions;
 use crate::telemetry::journal::{self, Level::Warn};
+pub use accounts::{Account, Accounts, separation};
 pub use audit::Audits;
 pub use bells::{Rest, SCAN, Watch, stir};
 pub use connections::count as count_connections;
@@ -160,7 +163,7 @@ impl Store {
             if address::Address::parse(&self.database)?.exposed() && !self.known(db)? {
                 return Err("plain_database".into());
             }
-            versions::upgrade(db, &[], true)?;
+            versions::upgrade(db, &Accounts::default(), true)?;
             db.execute(
                 "INSERT INTO runtime_authority(scope,generation) VALUES ($1,$2)
                  ON CONFLICT DO NOTHING",
@@ -169,6 +172,7 @@ impl Store {
             .map_err(error)?;
         }
         versions::check(db)?;
+        self.declared(db)?;
         let known = db
             .query_opt(
                 "SELECT generation=$2 FROM runtime_authority WHERE scope=$1",

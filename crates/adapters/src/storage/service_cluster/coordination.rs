@@ -16,17 +16,15 @@ impl Tx<'_> {
     }
     pub fn occupy(&mut self, key: &str, owner: &str) -> Outcome<()> {
         self.follow(50, key);
-        let count = self
+        let mine: bool = self
             .db
-            .execute(
-                "INSERT INTO runtime_record AS current(scope,kind,key,body)
-          VALUES($1,'shared_occupation',$2,$3)
-          ON CONFLICT (key) WHERE kind='shared_occupation' DO UPDATE SET body=excluded.body
-          WHERE current.scope=excluded.scope AND current.body=excluded.body",
+            .query_one(
+                "SELECT runtime_occupy($1,$2,$3)",
                 &[&self.scope, &key, &json!(owner)],
             )
-            .map_err(error)?;
-        if count == 1 {
+            .map_err(error)?
+            .get(0);
+        if mine {
             Ok(())
         } else {
             Err("business_key_reserved".into())
@@ -44,9 +42,8 @@ impl Tx<'_> {
             let mismatch: bool = self
                 .db
                 .query_one(
-                    "SELECT EXISTS (SELECT 1 FROM runtime_record
-               WHERE kind='quota_membership' AND key=$1 AND body<>$2 AND body<>'{}')",
-                    &[&key, &limits],
+                    "SELECT runtime_group_differs($1,$2,$3)",
+                    &[&self.scope, &key, &limits],
                 )
                 .map_err(error)?
                 .get(0);
@@ -60,39 +57,17 @@ impl Tx<'_> {
         Ok(())
     }
     pub fn quota_usage(&mut self, key: &str, meter: &str) -> Outcome<u64> {
-        if meter == "running" {
-            let n: i64 = self
-                .db
-                .query_one(
-                    "SELECT coalesce(sum(runtime_busy(scope)),0)::bigint FROM runtime_record
-                     WHERE kind='quota_membership' AND key=$1 AND body<>'{}'",
-                    &[&key],
-                )
-                .map_err(error)?
-                .get(0);
-            return n.try_into().map_err(|_| "invalid_meter".into());
+        if !["running", "queue", "bytes", "micros"].contains(&meter) {
+            return Err("invalid_meter".into());
         }
-        // One that declares no limit any more has left the group.
-        const MEMBERS: &str = "(SELECT scope FROM runtime_record
-             WHERE kind='quota_membership' AND key=$1 AND body<>'{}')";
-        let sql = match meter {
-            "queue" => format!(
-                "SELECT count(*) FROM runtime_record WHERE scope IN {MEMBERS} AND kind='request'
-                 AND body->>'status' NOT IN ('cancelled','completed','failed')"
-            ),
-            "bytes" => format!(
-                "SELECT coalesce(sum(bytes),0)::bigint FROM runtime_tally WHERE scope IN {MEMBERS}"
-            ),
-            // One account for each role, and one for recognition.
-            "micros" => format!(
-                "SELECT ((SELECT coalesce(sum((body->>'charged')::bigint),0) FROM runtime_record
-                   WHERE scope IN {MEMBERS} AND kind='agent_budget')
-                 +(SELECT coalesce(sum((body->>'reserved_micros')::bigint),0) FROM runtime_record
-                   WHERE scope IN {MEMBERS} AND kind='meta' AND key='ocr.quota'))::bigint"
-            ),
-            _ => return Err("invalid_meter".into()),
-        };
-        let n: i64 = self.db.query_one(&sql, &[&key]).map_err(error)?.get(0);
+        let n: i64 = self
+            .db
+            .query_one(
+                "SELECT runtime_usage($1,$2,$3)",
+                &[&self.scope, &key, &meter],
+            )
+            .map_err(error)?
+            .get(0);
         n.try_into().map_err(|_| "invalid_meter".into())
     }
     /// Requests that stopped until somebody decides, oldest first. One that is being undone waits
