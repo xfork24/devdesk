@@ -134,21 +134,38 @@ def run(args):
             ]
             assert review["role"] == "requester" and "confirm" in review["actions"]
             # Review actual values before confirming; never seed expected data in the reply.
-            records["pending"] = len(pending_cells(review, expected))
+            flagged = pending_cells(review, expected)
+            records["pending"] = len(flagged)
+            confirmed = dict(expected)
+            corrections = {}
+            if args.compare_cluster:
+                previous = json.loads((args.compare_cluster / "inspection-cluster.json").read_text())
+                storage = json.loads((args.compare_cluster / "inspection-storage.json").read_text())
+                assert previous["image"] == records["image"]
+                assert previous["request"] == storage["request_id"]
+                assert storage["package"] == records["package"]
+                assert previous["pending"] == len(flagged)
+                field = previous["corrected"]
+                assert f"0:{field}" in flagged
+                confirmed[field] += "-R"
+                corrections[f"0:{field}"] = confirmed[field]
             reply = {
                 "command_id": uid(),
                 "request_id": rid,
                 "interaction_id": review["interaction_id"],
                 "revision": review["revision"],
                 "action": "confirm",
-                "answer": {"values": {}},
+                "answer": {"values": corrections},
             }
             decision = client.rpc("respond", **reply)
             assert client.rpc("respond", **reply) == decision
             first = wait(client, rid, ["completed"])
             records["interactive"] = check(
-                out, client, first, 1, "formal", fields, expected
+                out, client, first, 1, "formal", fields, confirmed
             )
+            if args.compare_cluster:
+                assert records["interactive"]["sha256"] == previous["sha256"]
+                records["identical_to_cluster"] = previous["request"]
             rejected = wait(client, submit("none", "2026-02-30"), ["failed"])
             assert rejected["error"]["code"] == "domain_handler_rejected"
             assert rejected["error"]["step"] == 0
@@ -177,4 +194,6 @@ if __name__ == "__main__":
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=2604)
+    parser.add_argument("--compare-cluster", type=Path,
+                        help="Repeat suite D's correction and compare the exact workbook digest")
     run(parser.parse_args())

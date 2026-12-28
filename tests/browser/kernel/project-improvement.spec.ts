@@ -939,3 +939,88 @@ test("经验教训：草稿由人改写后才启用，列表显示用后的好�
     payload: { lesson: "suspend" },
   });
 });
+
+test("跨项目发布只确认服务器预览的正文、适用条件和摘要", async ({
+  page,
+  kernel,
+}) => {
+  const project = await create(kernel, "方法导出");
+  const id = "workflow_improvement_request:" + crypto.randomUUID();
+  const candidate = "a".repeat(64);
+  const exported = {
+    body: "验证重试后的回执",
+    applies_when: "网络间歇中断",
+    digest: "b".repeat(64),
+  };
+  let published = false;
+  const actions: string[] = [];
+  await page.route("**/rpc", async (route) => {
+    const call = route.request().postDataJSON();
+    const p = call.params || {};
+    const reply = (result: object) =>
+      route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
+    if (p.project_id !== project) return route.fallback();
+    if (call.method === "query.workflow_improvement" && p.id === id) {
+      if (p.view === "experience")
+        return reply(
+          published
+            ? { revision: 1, data: { status: "published", ...exported } }
+            : { revision: 0, data: { status: "unpublished" } },
+        );
+      return reply({
+        id,
+        revision: 7,
+        data: {
+          status: "finished",
+          attempt: 1,
+          asset: "skill",
+          origin: { kind: "discussion" },
+          policy: { skill: { personal: { method_id: "method" } } },
+          candidate_digest: candidate,
+          candidate: {
+            classification: "general",
+            body: "本地项目说明",
+            applies_when: "本地适用条件",
+          },
+          adoption: { skill_ref: "revision:2", agent_ref: "daily:2" },
+          independent_review: { receipt: { approve: true, portable: true } },
+        },
+      });
+    }
+    if (call.method === "workflow.improvement.experience" && p.target === id) {
+      expect(p.expected_revision).toBe(0);
+      expect(p.payload.candidate_digest).toBe(candidate);
+      actions.push(p.payload.publication);
+      if (p.payload.publication === "preview")
+        return reply({ revision: actions.length === 1 ? 1 : 0, export: exported });
+      expect(p.payload).toEqual({
+        publication: "publish",
+        candidate_digest: candidate,
+        export_digest: exported.digest,
+      });
+      published = true;
+      return reply({ revision: 1, data: { status: "published", ...exported } });
+    }
+    return route.fallback();
+  });
+  const panel = await settings(page, project);
+  await advanced(panel);
+  await panel.getByLabel("改进请求 ID").fill(id);
+  await panel.getByRole("button", { name: "打开请求" }).click();
+  await panel.getByText("跨项目发布 · 未发布").click();
+  const confirm = panel.getByRole("button", { name: "确认发布此版本" });
+  await expect(confirm).toHaveCount(0);
+  const requestPreview = panel.getByRole("button", { name: "预览共享内容" });
+  await requestPreview.click();
+  await expect(panel.getByText(/预览无效，请重新核对版本/)).toBeVisible();
+  await expect(confirm).toHaveCount(0);
+  await requestPreview.click();
+  const preview = panel.getByRole("region", { name: "共享内容预览" });
+  for (const value of Object.values(exported))
+    await expect(preview).toContainText(value);
+  await expect(preview).not.toContainText("本地项目说明");
+  expect(actions).toEqual(["preview", "preview"]);
+  await confirm.click();
+  await expect(panel.getByText("跨项目发布 · 已发布")).toBeVisible();
+  expect(actions).toEqual(["preview", "preview", "publish"]);
+});

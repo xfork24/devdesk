@@ -437,3 +437,184 @@ fn a_claim_passes_over_what_somebody_else_decides_about() {
     holder.join().unwrap();
     assert_eq!(claim().as_deref(), Some("a"));
 }
+
+#[test]
+#[ignore = "needs PostgreSQL"]
+fn one_narrow_command_cannot_disable_other_requests_or_renewals() {
+    use std::cell::Cell;
+
+    let name = scope();
+    drop(open(&name));
+    admin()
+        .execute(
+            "UPDATE runtime_authority SET ledger_format=2 WHERE scope=$1",
+            &[&name],
+        )
+        .unwrap();
+    let store = Arc::new(open(&name));
+    let tries = Cell::new(0);
+    let before = Instant::now();
+    store
+        .transaction("wide", &json!({}), &json!({"op":"claim"}), |t| {
+            tries.set(tries.get() + 1);
+            if tries.get() == 1 {
+                t.put("probe", "rolled-back", &json!(true), None)?;
+                return Err("too_narrow".into());
+            }
+            assert!(t.peek("probe", "rolled-back")?.is_null());
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(tries.get(), 2);
+    eprintln!("exclusive retry {:?}", before.elapsed());
+    let (entered, wait) = mpsc::channel();
+    let (release, held) = mpsc::channel();
+    let keep = store.clone();
+    let blocker = thread::spawn(move || {
+        keep.transaction("other", &json!({}), &json!({"op":"claim"}), |_| {
+            entered.send(()).unwrap();
+            let _ = held.recv_timeout(Duration::from_secs(2));
+            Ok(())
+        })
+        .unwrap();
+    });
+    wait.recv().unwrap();
+    let before = Instant::now();
+    for op in ["claim", "renew"] {
+        store
+            .transaction("free", &json!({}), &json!({"op":op}), |_| Ok(()))
+            .unwrap();
+    }
+    eprintln!("unrelated claim + renewal {:?}", before.elapsed());
+    let parallel = release.send(()).is_ok();
+    blocker.join().unwrap();
+    assert!(
+        parallel,
+        "an unrelated request blocked on the previous command's fallback"
+    );
+    admin()
+        .execute(
+            "UPDATE runtime_authority SET enabled=false WHERE scope=$1",
+            &[&name],
+        )
+        .unwrap();
+    for op in ["renew", "claim", "unknown"] {
+        let denied = store.transaction("free", &json!({}), &json!({"op":op}), |_| {
+            panic!("expired owner entered action")
+        });
+        assert_eq!(denied, Err::<(), _>("authority_closed".to_string()));
+    }
+}
+
+#[test]
+#[ignore = "needs PostgreSQL"]
+fn round_backlog_respects_binding_and_stable_order() {
+    use devdesk_adapters::service_cluster::Caller;
+    let name = scope();
+    let store = open(&name);
+    let bindings = json!({"author":{"principal":"mine","model":"m","max_turns":3}});
+    let caller = || Caller {
+        principal: "mine",
+        bindings: &bindings,
+    };
+    store.write(|t| {
+        for i in 0..=401 {
+            let id=format!("q-{i:03}");
+            let mut round=json!({"id":id,"role":"author","turn":1,"binding":bindings["author"]});
+            if i % 2 == 0 { round["binding"]["model"]=json!("retired"); }
+            t.put("request",&id,&json!({"created_at":42,"progress_at":43,"status":"waiting_agent","round":round,"input":{"hidden":"secret"}}),None)?;
+        }
+        Ok(())
+    }).unwrap();
+    store
+        .read(|t| {
+            let start = Instant::now();
+            let all = t.rounds(Some(caller()))?;
+            eprintln!(
+                "baseline {:?} rows={} eligible_after_local_backoff={}",
+                start.elapsed(),
+                all.len(),
+                all.iter().take(200).filter(|r| r["id"] == "q-401").count()
+            );
+            assert_eq!(all.len(), 201);
+            let start = Instant::now();
+            let first = t.round_page(caller(), None, 200)?;
+            let second = t.round_page(
+                caller(),
+                Some((42, first[199]["id"].as_str().unwrap())),
+                200,
+            )?;
+            eprintln!(
+                "two pages {:?}, {}, {}",
+                start.elapsed(),
+                first.len(),
+                second.len()
+            );
+            assert_eq!(first, all[..200]);
+            assert_eq!(second, all[200..]);
+            assert_eq!(second[0]["id"], "q-401");
+            assert!(all.iter().all(|r| r.get("input").is_none()));
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+#[ignore = "needs PostgreSQL"]
+fn a_store_observes_an_offline_layout_change_and_still_fences_the_old_generation() {
+    let name = scope();
+    let store = open(&name);
+    let mut db = admin();
+    // Check the PostgreSQL lock from a different session, not the cache.
+    let check = |exclusive: bool| {
+        store
+            .transaction("key", &json!({}), &json!({"op":"claim"}), |_| {
+                let lock = admin().query_one(
+                    "SELECT 1 FROM runtime_authority WHERE scope=$1 FOR KEY SHARE NOWAIT",
+                    &[&name],
+                );
+                if exclusive {
+                    assert_eq!(
+                        lock.unwrap_err().code(),
+                        Some(&postgres::error::SqlState::LOCK_NOT_AVAILABLE)
+                    );
+                } else {
+                    lock.unwrap();
+                }
+                Ok(())
+            })
+            .unwrap();
+    };
+    check(true);
+    // Empty scope, no writer. The first command may still take the
+    // previous layout's conservative lock while it reads the new fence.
+    db.execute(
+        "UPDATE runtime_authority SET ledger_format=2 WHERE scope=$1",
+        &[&name],
+    )
+    .unwrap();
+    check(true);
+    check(false);
+    // A stale operator cannot downgrade or rotate the generation without
+    // the recovery proof. A rejected change leaves layout 2 in force.
+    for sql in [
+        "UPDATE runtime_authority SET ledger_format=1 WHERE scope=$1",
+        "UPDATE runtime_authority SET generation='g2' WHERE scope=$1",
+    ] {
+        let refusal = db.execute(sql, &[&name]).unwrap_err();
+        assert_eq!(
+            refusal.as_db_error().unwrap().message(),
+            "v2 recovery proof required"
+        );
+    }
+    check(false);
+    db.execute(
+        "UPDATE runtime_authority SET enabled=false WHERE scope=$1",
+        &[&name],
+    )
+    .unwrap();
+    let refused = store.transaction("key", &json!({}), &json!({"op":"claim"}), |_| {
+        panic!("superseded generation invoked command")
+    });
+    assert_eq!(refused, Err::<(), _>("authority_closed".to_owned()));
+}

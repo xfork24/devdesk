@@ -110,6 +110,16 @@ const FAMILIES: &[(&str, Kind, &str)] = &[
         "Requests this process lost while it executed them",
     ),
     (
+        "devdesk_ledger_exclusive_seconds",
+        Time,
+        "Time in exclusive ledger operations including admission",
+    ),
+    (
+        "devdesk_ledger_exclusive_total",
+        Counter,
+        "Exclusive ledger operations by reason and outcome",
+    ),
+    (
         "devdesk_log_lines_total",
         Counter,
         "Lines of the log by level",

@@ -51,6 +51,7 @@
 | [src/extension_spi/extension_spi.rs](../../../crates/core/src/extension_spi/extension_spi.rs) | Executable L1 Platform Extension SPI. |
 | [src/extension_spi/extensions.rs](../../../crates/core/src/extension_spi/extensions.rs) | Core extension helpers built on top of `devdesk_spi::extensions`. |
 | [src/extension_spi/kernel_handlers.rs](../../../crates/core/src/extension_spi/kernel_handlers.rs) | The kernel's handler registry, assembled from the modules that implement the handlers. |
+| [src/extension_spi/maintenance.rs](../../../crates/core/src/extension_spi/maintenance.rs) | 按项目和扩展所有者调度后台任务。独立执行清理与停止，并返回首个错误。 |
 | [src/integration/effect_reconciliation.rs](../../../crates/core/src/integration/effect_reconciliation.rs) | Unified Intent-First effect reconciliation engine shared by L1 platform extensions (`platform_runtime`) and L2 external integration calls (`tool_calls`). |
 | [src/integration/integration_operations.rs](../../../crates/core/src/integration/integration_operations.rs) | Only a newly applied intent authorizes its discovery/import attempt; observations are immutable and completion never refreshes its original guards. |
 | [src/integration/integrations.rs](../../../crates/core/src/integration/integrations.rs) | Integration resource commands and durable tool invocation coordination. |

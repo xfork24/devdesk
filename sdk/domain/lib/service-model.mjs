@@ -2,6 +2,7 @@
 // a JSON receipt. No model string is evaluated as code or used as a source path.
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { reviewPlan, reviewFiles } from "./review-model.mjs";
 import { Failure } from "./sdk.mjs";
 import { isV3, mergeServices } from "./layout.mjs";
 import { TEMPLATE_ID, TEMPLATE_VERSION } from "./template.mjs";
@@ -60,6 +61,7 @@ export function compileService(model) {
       "file",
       "example",
       "frontend",
+      "review",
     ],
     [
       "schema_version",
@@ -91,11 +93,11 @@ export function compileService(model) {
       /^[a-z][a-z0-9-]*$/.test(domain.id) &&
       service.id.startsWith(domain.id + ".") &&
       service.modes?.length === 1 &&
-      service.modes[0] === "none" &&
+      service.modes[0] === (model.review === undefined ? "none" : "interactive") &&
       ["external", "headless", "internal", "workbench"].includes(
         model.frontend ?? "external",
       ),
-    "仅声明装配支持直接交付，交互式处理器请通过领域研发交付",
+    "直接交付须选 none，声明 review 须选 interactive。其他交互请使用自定义处理器",
   );
   const input = service.input_schema,
     output = service.output_schema;
@@ -148,7 +150,7 @@ export function compileService(model) {
             input.properties[key]?.type,
           ) &&
           input.properties[key].type === output.properties[out]?.type &&
-          (!output.required.includes(out) || input.required.includes(key)) &&
+          (!output.required.includes(out) || input.required.includes(key) || model.review?.field === key) &&
           Object.hasOwn(example, key),
       ) &&
       (output.required ?? []).every((name) => Object.hasOwn(mapping, name)) &&
@@ -168,7 +170,8 @@ export function compileService(model) {
         /^[a-zA-Z0-9_-]+\.json$/.test(model.file)),
     "交付文件请使用安全的 JSON 名称",
   );
-  const context = { mapping, nonempty, file: model.file };
+  const review = model.review === undefined ? undefined : reviewPlan(model);
+  const context = { mapping, nonempty, file: model.file, review };
   const handler = service.id + ".process";
   // 包结构 v3：服务契约、处理器源码、测试和变更记录都在 services/<服务短名>/。
   const short = service.id.slice(domain.id.length + 1);
@@ -188,11 +191,18 @@ export function compileService(model) {
     },
   };
   const files = new Map([["domain.json", declaration]]);
-  files.set(`${directory}/service.json`, { ...service, handler });
+  files.set(`${directory}/service.json`, {
+    ...service, handler,
+    ...(review && { interactions: review.interactions, resources: { execution_v1: review.execution_v1 } }),
+  });
   files.set(
     `${directory}/CHANGELOG.md`,
     `# ${service.id}\n\n## v${service.version}\n\n- 由声明模型生成。\n`,
   );
+  if (review) {
+    reviewFiles(files, directory, handler, context, example);
+    return files;
+  }
   files.set(
     `${directory}/src/handler.mjs`,
     [

@@ -195,6 +195,14 @@ python3 tests/entrypoints/pi_harness.py --provider opencode \
   --binary /path/to/release/devdesk-host --reports /tmp/devdesk-opencode-product
 ```
 
+托管 Codex 镜像可独立验证 app-server 动态工具、长正文、重启恢复和中断。先由隔离 Host 的 `runtime.prepare` 获取该版本 Codex 的 `artifact.image_id`，将此值赋给 `CODEX_IMAGE_ID`。使用容器内部回环模型，无凭据，不执行原生命令。这项检查不覆盖 Host 的账号绑定、沙箱命令执行和真实订阅验收。
+
+```bash
+docker run --rm -i --network none --tmpfs /state:mode=1777 --tmpfs /work:mode=1777 \
+  -w /work --entrypoint node "${CODEX_IMAGE_ID:?}" --input-type=module - \
+  < tests/entrypoints/codex_offline.mjs
+```
+
 批次 B 的 `harness_g0.py` 在真实容器中运行固定版本的 OpenCode、mcode 或 ZCode，使用宿主回环上的测试模型和 MCP 服务。它在全新的报告目录保留协议与 HTTP 审计供 P0 核对。`--image` 接受预先准备的镜像。磁盘空间有限时，OpenCode 可选 `--executable` 挂载已校验的 Linux 二进制，mcode 和 ZCode 可选 `--installation` 挂载容器内安装后的 npm prefix。相关版本和结果见 [Harness 实施记录](../docs/plans/harness-shared-foundation/EXECUTION.md#macos-验证结果)。
 
 ```bash

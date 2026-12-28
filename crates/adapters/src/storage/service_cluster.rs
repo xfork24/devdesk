@@ -259,20 +259,35 @@ impl Store {
         body: &Value,
         action: impl Fn(&mut Tx<'_>) -> Outcome<T>,
     ) -> Outcome<T> {
-        if !self.single.load(Relaxed)
-            && let Some(named) = ledger::Selection::command(key, actor, body)
-        {
+        let reason = if self.single.load(Relaxed) {
+            "layout_1"
+        } else if let Some(named) = ledger::Selection::command(key, actor, body) {
             let connections = if body["op"] == "renew" {
                 &self.pool.renewals
             } else {
                 &self.pool.work
             };
             match self.transact(connections, Mode::Shared, Some(named), &action) {
-                Err(code) if code == TOO_NARROW => self.single.store(true, Relaxed),
+                // The first transaction has rolled back. Only this command
+                // needs a wider lock. It did not change the ledger format.
+                Err(code) if code == TOO_NARROW => "selection",
                 done => return done,
             }
-        }
-        self.write(action)
+        } else {
+            "aggregate"
+        };
+        let since = std::time::Instant::now();
+        let result = self.write(action);
+        crate::telemetry::metrics::attempt(
+            (
+                "devdesk_ledger_exclusive_total",
+                "devdesk_ledger_exclusive_seconds",
+            ),
+            &[("reason", reason)],
+            if result.is_ok() { "ok" } else { "failed" },
+            since,
+        );
+        result
     }
     /// Separate, bounded admission probes. Long synchronous WAL waits fail
     /// readiness even if the primary itself still responds to SELECT.
@@ -442,6 +457,9 @@ impl Store {
                 .map_err(error)?;
             strict.check(&mut db.db)?;
         }
+        // Cache only what the generation fence attests. The offline
+        // transition to layout 2 will be observed at the next entry.
+        self.single.store(format == 1, Relaxed);
         let policy = self.rules(&mut db, row.get(2))?;
         Ok(Tx {
             db,

@@ -25,7 +25,7 @@ test("模板配套 SDK 与当前服务、模板及编写规则一致", () => {
   const version = JSON.parse(readFileSync(path.join(root, "package.json"))).version;
   const archive = path.join(TEMPLATE_DIR, ".devdesk/ci/sdk.tar.gz");
   for (const file of [
-    "cli/devdesk-domain.mjs", "lib/service-model.mjs", "lib/template.mjs",
+    "cli/devdesk-domain.mjs", "lib/service-model.mjs", "lib/review-model.mjs", "lib/template.mjs",
     "rules/authoring.md", "templates/package-v3/build.sh", "templates/package-v3/AGENTS.md",
   ]) {
     const bytes = execFileSync("tar", ["-xOzf", archive, `devdesk-domain-sdk-${version}/${file}`]);

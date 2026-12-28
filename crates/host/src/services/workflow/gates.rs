@@ -752,6 +752,14 @@ pub(super) fn execute(
             "decide"
         },
     )?;
+    if binding == "decide" {
+        // A resumed execution must apply the same check to its stored receipt.
+        approval::independent(
+            r,
+            text(&approval, "subject")?,
+            &approval["asserted_subject"],
+        )?;
+    }
     if approval["role"] != signer
         || !matches_review(r, &view, gate, signer, &approval["sha256"])
         || r["signed"] == approval["interaction_id"]

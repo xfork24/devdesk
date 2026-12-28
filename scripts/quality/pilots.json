@@ -285,6 +285,7 @@
         "crates/adapters/src/storage",
         "sql",
         "crates/adapters/src/lifecycle",
+        "crates/adapters/src/telemetry",
         "crates/adapters/src/performance"
       ],
       "entry": [
@@ -312,6 +313,12 @@
       "paths": [
         "crates/host/src/domains",
         "crates/core/src/extension_spi",
+        "crates/core/src/service_binding",
+        "crates/core/src/service_binding.rs",
+        "crates/core/src/service_runtime",
+        "crates/core/src/service_runtime.rs",
+        "crates/core/src/service_transactions",
+        "crates/adapters/src/schema_report.rs",
         "crates/adapters/src/domain_packages",
         "crates/spi/src/",
         "sdk/domain",

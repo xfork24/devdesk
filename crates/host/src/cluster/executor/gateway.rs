@@ -230,6 +230,11 @@ pub(super) fn exchange(
     mut stopped: impl FnMut() -> bool,
 ) -> Reply {
     let nothing = || Reply::without_answer(Outcome::Unsent, 0);
+    // curl treats zero as no deadline. Return an explicit unsent result so
+    // Control releases the reservation even if admission used the whole grant.
+    if patience < Duration::from_secs(1) {
+        return nothing();
+    }
     let Ok(headers) = header_file(model) else {
         return nothing();
     };

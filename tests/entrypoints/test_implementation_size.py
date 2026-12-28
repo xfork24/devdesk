@@ -49,6 +49,13 @@ class SizeContract(unittest.TestCase):
         self.assertEqual(retirement['eligible_net_reduction'], 0)
         self.assertEqual(retirement['excluded_deletions'], 7)
 
+    def test_runtime_sources_are_counted(self):
+        for name in ('scripts/domain/deploy/install.sh', 'scripts/domain/agent_bridge.py',
+                     'scripts/release/source-client.mjs', 'crates/adapters/runtime/turn-supervisor.mjs',
+                     'scripts/release/runtime-evidence.py'):
+            self.assertTrue(product(Path(name)), name)
+        check_scope(set(), {Path('sdk/domain/target/template/_gitignore')})
+
     def test_behavior_comparison_rejects_unapproved_differences(self):
         before = {'failure': 'stale_revision', 'signers': ['reviewer'], 'effects': ['publish'],
                   'recovered': {'revision': 2, 'step': 'waiting_confirmation'}}

@@ -12,6 +12,21 @@ pub(crate) fn silent(input: &Value) -> bool {
     input["approval_mode"] == "silent"
 }
 
+/// The applicant must not sign their own definition, acceptance or release.
+/// Compare the canonical identity and the external subject when one is supplied.
+/// A separate development authorization is intentionally not a formal gate.
+pub(super) fn independent(r: &Value, subject: &str, asserted: &Value) -> Result<()> {
+    if grant(r).is_none()
+        && (r["subject"] == subject || asserted.as_str().is_some_and(|s| r["subject"] == s))
+    {
+        return Err(err(
+            "permission_denied",
+            "申请人不能签署自己的正式关卡，请由独立授权人通过 Host 会话或登记的身份提供方签署",
+        ));
+    }
+    Ok(())
+}
+
 /// Called before a request is saved, so a refused mode starts nothing.
 pub(super) fn admit(a: &Access, input: &Value) -> Result<()> {
     admit_in(a, input, rehearsal())

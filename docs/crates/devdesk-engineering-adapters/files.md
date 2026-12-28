@@ -19,6 +19,7 @@
 | [src/git/workspace_continuation.rs](../../../crates/engineering-adapters/src/git/workspace_continuation.rs) | A native writer may continue only the exact quiescent work recorded by the kernel for that execution, frozen input and permission scope. A stopped author needs a kernel-verified checkpoint to hand its work to a successor. |
 | [src/github/actions.rs](../../../crates/engineering-adapters/src/github/actions.rs) | The SDK owns this workflow. Commit statuses (including our own regression status) and successful checks from other workflows cannot satisfy it. |
 | [src/github/auth.rs](../../../crates/engineering-adapters/src/github/auth.rs) | `SavedCredential`、`GitHubAuthStatus`、`CheckedAuth` |
+| [src/github/candidate.rs](../../../crates/engineering-adapters/src/github/candidate.rs) | 只读核对候选提交、双亲与已测目录树，外部交付和回执核对仍由交付客户端执行。 |
 | [src/github/delivery.rs](../../../crates/engineering-adapters/src/github/delivery.rs) | PR publication observes existing repository rules without installing policy. Unprotected targets use an exact remote CAS; protected targets use PR gates. |
 | [src/github/mod.rs](../../../crates/engineering-adapters/src/github/mod.rs) | GitHub PR publication and observed merges; existing rules are never changed or bypassed. |
 | [src/github/preflight.rs](../../../crates/engineering-adapters/src/github/preflight.rs) | Read-only checks of the GitHub side before a request is accepted. They ask the questions `repositories::prepare` asks later, so a request that would stop there is refused with a reason while nothing has been started yet. |

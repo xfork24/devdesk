@@ -10,6 +10,7 @@ const labels: Record<string, string> = {
   supplement: "补充已确定的事实",
   change_requirements: "改变已签需求，停止旧修订",
   approve: "确认并签署",
+  reject: "拒绝",
   return: "退回修改",
   answer: "提交答复",
   confirm: "确认",
@@ -315,7 +316,7 @@ function InteractionForm({ item, request, scope, busy, submit }: Props) {
           </label>
         ) : (
           <label key={k}>
-            {labels[k] ?? k}
+            {labels[k] ?? properties[k].description ?? k}
             {properties[k].enum ? (
               <select name={k}>
                 {properties[k].enum.map((v: string) => (

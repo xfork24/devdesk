@@ -36,7 +36,7 @@
 
 ### 签署角色不能作为服务令牌签发
 
-`service.grant` 只接受 `requester` 与 `reviewer`，其余角色被拒绝并提示改走 Host 会话；`respond` 路径对非本地会话的签署角色同样拒绝，因此此前签发的同类令牌也不能签署。签署人在 Host 页面完成时，决定的 `assurance` 为 `host_session`；经已登记 IdP 签署的见下文。网站后端用 `service.interaction_link`（请求方角色，读）取得待签请求的 Host 路径，字段 `request_id`、`interaction_id`、`revision`、`role`、`path`、`needs`（固定 `host_session`），再把用户带到该页面；请求不在 `waiting_interaction` 或当前待办不是签署角色时报错，路径只含标识符且不含令牌。
+`service.grant` 只接受 `requester` 与 `reviewer`，其余角色被拒绝并提示改走 Host 会话；此前签发的签署角色令牌也不能继续读取请求或作决定。签署人在 Host 页面完成时，决定的 `assurance` 为 `host_session`；经已登记 IdP 签署的见下文。网站后端用 `service.interaction_link`（请求方角色，读）取得待签请求的 Host 路径，字段 `request_id`、`interaction_id`、`revision`、`role`、`path`、`needs`（固定 `host_session`），再把用户带到该页面；请求不在 `waiting_interaction` 或当前待办不是签署角色时报错，路径只含标识符且不含令牌。
 
 以下是网站后端代表已认证人员调用的模式，适用于 `requester` 与 `reviewer`。测试站点的具名账号和自动点击是模拟人员决定。部署方负责核实网站登录身份及角色归属。配置专用项目签署策略时，服务签署路径拒绝使用普通网站授权代替更严格的人员策略。
 
@@ -57,12 +57,14 @@
 
 ## 身份提供方断言（人签署的第二条通道）
 
-H1、H2、H3 默认由人在 Host 会话中签署（`service.interaction_link`）。网站也可以让自己的身份提供方（IdP）担保签署人，不必跳转：
+H1、H2、H3 要求独立授权人签署。申请人和该申请的复核人不能自签。网站申请可由独立操作员在 Host 会话中签署（`service.interaction_link`）。本机提交的申请应转交另一位授权人的断言。部署方需保证账号与人员的对应关系，统一网站、Host 和 IdP 的主体标识，避免同一人使用不同别名。
+
+已登记的身份提供方（IdP）可以担保签署人的身份。
 
 1. 操作员用 `service.idp_register` 登记 `issuer`、Ed25519 公钥 `public_key`（32 字节的 base64）和允许签署的 `roles`（只能是签署角色）。`enabled:false` 停用。
-2. 签署时，请求所属的网站（`requester` 令牌）调用 `service.respond`，除常规参数外带 `assertion` 和 `signature`。`assertion` 含 `issuer`、`subject`、`request_id`、`interaction_id`、`revision`、`sha256`、`action`、`iat`、`exp`、`nonce`，毫秒时间戳。`signature` 是 IdP 对下列文本的 Ed25519 签名（base64）：`devdesk-assertion-v1`，之后依上面顺序每个字段各占一行（`\n` 连接），字段不得含控制字符。
-3. Host 核对：签名、`request_id`/`interaction_id`/`revision`/`sha256`/`action` 与待签内容完全一致、`exp` 未过期且 `exp - iat` 不超过 5 分钟、`iat` 不晚于现在 30 秒、该 IdP 获准签此角色、`nonce` 未用过（一次性）。通过后以 `idp:<issuer>:<subject>` 记入决定，`assurance` 为 `idp_assertion`，并带 `issuer`。
-4. 只有请求所属的网站可以转交断言。只带令牌、没有断言的签署仍然被拒；调用方自带的内部标记会被丢弃。
+2. 签署时，原请求所属的网站（`requester` 令牌）或本机申请所属的会话调用 `service.respond`，除常规参数外带 `assertion` 和 `signature`。`assertion` 含 `issuer`、`subject`、`request_id`、`interaction_id`、`revision`、`sha256`、`action`、`iat`、`exp`、`nonce`，毫秒时间戳。`signature` 是 IdP 对下列文本的 Ed25519 签名（base64）：`devdesk-assertion-v1`，之后依上面顺序每个字段各占一行（`\n` 连接），字段不得含控制字符。
+3. Host 核对：签名、`request_id`/`interaction_id`/`revision`/`sha256`/`action` 与待签内容完全一致、`exp` 未过期且 `exp - iat` 不超过 5 分钟、`iat` 不晚于现在 30 秒、该 IdP 获准签此角色、`nonce` 未用过（一次性）。通过后以 `idp:<issuer>:<subject>` 记入决定，`assurance` 为 `idp_assertion`，并带 `issuer` 和 `asserted_subject`。
+4. 转交断言仅限原申请身份。Host 对照签署人的完整身份及 IdP 原始主体标识核对申请人。仅提供服务令牌不能签署，调用方自带的内部标记会被丢弃。
 
 ## Webhook
 
@@ -76,7 +78,7 @@ H1、H2、H3 默认由人在 Host 会话中签署（`service.interaction_link`�
 
 ## 文件、事件和决定
 
-1. `service.upload.begin` 传 `name`、`size`、`sha256`、`command_id`，得到 `upload_id`、`offset`、`chunk_size`、`expires_at`。每块用 `POST /service/chunk`，查询参数含三项范围、上传编号、偏移量、该块 SHA-256，正文是原始字节。按回执中的新偏移量续传。单文件不设上限，每块最多 1 MiB。
+1. `service.upload.begin` 传 `name`、`size`、`sha256`、`command_id`，得到 `upload_id`、`offset`、`chunk_size`、`expires_at`。每块用 `POST /service/chunk`，查询参数含三项范围、上传编号、偏移量、该块 SHA-256，正文是原始字节。按回执中的新偏移量续传。开发端封存和生产对象存储均限制单文件 64 MiB，每块最多 1 MiB。会话开始前校验大小，单个进程并行合并上传的缓冲区总计最多 128 MiB。繁忙时沿用原会话重试提交。
 2. `service.upload.commit` 或 `service.upload.cancel` 传 `upload_id`。提交核对完整文件后返回 `file_id`。在 `service.submit` 中传字符串数组 `files`，不用本机路径。
 3. `GET /service/events` 带三项范围与 `request_id`。事件 ID 是从 1 开始的请求内 `seq`。重连可用 `Last-Event-ID` 或 `cursor`。到达终态事件后关闭流，游标已在终态末尾时返回 HTTP 204。客户端以请求和序号防重，遇到无效游标用快照重新定位。单 Host 当前最多 64 个服务订阅。请求查询、答复和取消使用不同通道。
 4. `GET /service/feed` 带三项范围，可选 `cursor`（默认 0）和 `wait`（秒，上限 30）。返回 `{items, next_cursor}`：范围内调用方可见的全部请求的事件，按写入顺序，共用一个全局游标，一页最多 128 条。游标会越过调用方看不到的事件，所以整页不可见也不会卡住。带 `wait` 时，有事件即返回，否则到时返回空页和原游标。游标超过当前末尾返回 `invalid_params`。等待中的请求全局最多 64 个。开发 Host 收到 `X-DevDesk-Feed-Version: 2` 时另返回与 `items` 对齐的 `item_cursors`。逐条处理后保存各自位置，整页处理完才能提交页尾。兼容旧服务时用页首位置重读未完成页，按 `request_id` 与 `seq` 防重。

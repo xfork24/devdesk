@@ -71,7 +71,11 @@ def gateway(pool, *, neutral=False):
         check=True,
         stderr=subprocess.DEVNULL,
     )
-    os.environ["DEVDESK_OCR_KEY_TEST"] = "temporary-test-key"
+    previous = {key: os.environ[key] for key in ("DEVDESK_OCR_KEY_TEST", "DEVDESK_OCR_CA_FILE") if key in os.environ}
+    pool.callback(os.environ.update, previous)
+    pool.callback(os.environ.pop, "DEVDESK_OCR_CA_FILE", None)
+    pool.callback(os.environ.pop, "DEVDESK_OCR_KEY_TEST", None)
+    os.environ.pop("DEVDESK_OCR_KEY_TEST", None)
     os.environ["DEVDESK_OCR_CA_FILE"] = str(cert)
     service = ThreadingHTTPServer(("127.0.0.1", 0), Gateway)
     service.calls = []
@@ -99,9 +103,10 @@ def gateway(pool, *, neutral=False):
     m.services[0].recognition=JSON.parse(process.argv[3]);
     entries['manifest.json']=Buffer.from(JSON.stringify(m));
     const keys=generateKeyPair();
+    process.stdout.write(keys.publicKeyBase64);
     fs.writeFileSync(process.argv[2],signZip(zip(entries),{privateKeyPem:keys.privateKeyPem,keyId:'fixture',publisher:'isolated'}).archive);
     """
-    subprocess.run(
+    content_key = subprocess.check_output(
         [
             "node",
             "--input-type=module",
@@ -112,7 +117,7 @@ def gateway(pool, *, neutral=False):
             json.dumps(req),
         ],
         cwd=ROOT,
-        check=True,
+        text=True,
     )
     digest = hashlib.sha256(package.read_bytes()).hexdigest()
     row = {
@@ -159,9 +164,17 @@ def gateway(pool, *, neutral=False):
         "allow_external": True,
         "credential_env": "DEVDESK_OCR_KEY_TEST",
     }
+    # This opt-in variant was re-signed above. Trust only its ephemeral fixture
+    # key, without inheriting the original report's signing identity.
+    pool.cfg["trusted_keys"] = [
+        {"publisher": "isolated", "key_id": "fixture", "added_at": 1, "public_key": content_key}
+    ]
     pool.cfg.update(digest=digest, packages={digest: str(package)}, ocr=policy)
-    pool.start("control")
+    # Control preflights the signed routing policy too. Only the Runtime
+    # that submits a call needs the credential value.
     pool.cfg["ocr_connections"] = {"synthetic": grant}
+    pool.start("control")
+    os.environ["DEVDESK_OCR_KEY_TEST"] = "temporary-test-key"
     node = pool.start("runtime")
     if neutral:
         from runtime_parity import picture

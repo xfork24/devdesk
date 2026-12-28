@@ -20,6 +20,7 @@ import {
 } from "../sdk/context";
 import type { Request } from "../sdk/rpc-types";
 import { createRequest, standaloneRequest } from "../sdk/workbench-request";
+import { pageExport, pageLoadProblem } from "./web-target";
 import { PageBoundary } from "./PageBoundary";
 import { DomainSandboxHost } from "./DomainSandboxHost";
 import { useDelegationReadiness } from "./use-delegation-readiness";
@@ -28,6 +29,7 @@ import {
   reactTargets,
   rpc,
   supportedTarget,
+  targetProblems,
   type Contribution,
   type Directory,
 } from "./workbench-domain";
@@ -40,6 +42,12 @@ export function DomainPageHost({
 }) {
   const target = supportedTarget(page.directory);
   const active = page.directory.active;
+  const generation = JSON.stringify([
+    page.shell.project,
+    active?.digest,
+    page.directory.epoch,
+    page.contribution.id,
+  ]);
   if (
     active &&
     target &&
@@ -49,7 +57,7 @@ export function DomainPageHost({
     )
   ) {
     return (
-      <PageBoundary key={page.shell.project} onManagement={onManagement}>
+      <PageBoundary key={generation} onManagement={onManagement}>
         {(retry) => (
           <DomainSandboxHost
             key={`${active.digest}:${page.directory.epoch}:${page.contribution.id}:${retry}`}
@@ -69,7 +77,7 @@ export function DomainPageHost({
     );
   }
   return (
-    <PageBoundary key={page.shell.project} onManagement={onManagement}>
+    <PageBoundary key={generation} onManagement={onManagement}>
       {(retry) => <DomainPage {...page} retry={retry} />}
     </PageBoundary>
   );
@@ -87,9 +95,7 @@ async function loadDomainPage(entry: string, exportName: string) {
         );
       }),
     ]);
-    const page: unknown = module[exportName];
-    if (typeof page !== "function") throw new Error("领域页面入口无效");
-    return page as ComponentType;
+    return pageExport(module, exportName) as ComponentType;
   } finally {
     clearTimeout(timer);
   }
@@ -180,7 +186,8 @@ function DomainPage({
         if (active) setLoaded({ entry, exportName, page });
       },
       (failure: unknown) => {
-        if (active) setLoaded({ entry, exportName, error: message(failure) });
+        if (active)
+          setLoaded({ entry, exportName, error: pageLoadProblem(failure) });
       },
     );
     return () => {
@@ -293,7 +300,9 @@ function DomainPage({
   if (reactTargets(directory).length > 0 && !target)
     return (
       <main>
-        <p role="alert">领域包与 Web Core 版本不兼容。</p>
+        <p role="alert">
+          领域包与 Web Core 版本不兼容。{targetProblems(directory)}
+        </p>
       </main>
     );
   if (current?.error) throw new Error(current.error);

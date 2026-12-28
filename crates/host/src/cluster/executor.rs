@@ -60,15 +60,19 @@ impl Desk {
     }
 
     /// Which of the listed rounds may be tried now, and when to look again for the others.
-    fn ready(&self, items: &[Value]) -> (Vec<Value>, Option<Duration>) {
+    fn ready(&self, items: &[Value], partial: bool) -> (Vec<Value>, Option<Duration>) {
         let now = Instant::now();
         let mut rows = self.refused.lock().unwrap_or_else(|p| p.into_inner());
         let listed: BTreeSet<_> = items
             .iter()
             .filter_map(|item| item["request_id"].as_str())
             .collect();
-        // A round that is not listed has gone on, so its refusals are of no interest any more.
-        rows.retain(|request, _| listed.contains(request.as_str()));
+        // A missing request may be on another page. Keep its backoff
+        // through one more maximum retry interval, even on a busy queue.
+        rows.retain(|request, (_, at)| {
+            listed.contains(request.as_str())
+                || (partial && now.saturating_duration_since(*at) < Duration::from_secs(64))
+        });
         let held = |item: &&Value| {
             let row = item["request_id"].as_str().and_then(|id| rows.get(id));
             row.is_some_and(|(_, at)| *at > now)
@@ -99,7 +103,7 @@ fn listen(desk: &Desk, mut cursor: i64) {
                 desk.bell.ring();
                 // The position is from before a new generation, or its events are archived.
                 if refusal.code == "resync_required"
-                    && let Ok((_, _, now)) = look(desk)
+                    && let Ok((_, _, now)) = Scan::default().look(desk)
                 {
                     cursor = now;
                     continue;
@@ -115,27 +119,63 @@ fn unheard(refusal: &Refusal) {
     journal::write(Warn, "control.refused", why);
 }
 
-fn look(desk: &Desk) -> Result<(Vec<Value>, Option<Duration>, i64), Refusal> {
-    let until = Instant::now() + Duration::from_secs(10);
-    let answer = desk.control.call("waiting", &json!({"limit":200}), until)?;
-    let items = answer["items"].as_array().cloned().unwrap_or_default();
-    let next = answer["next_at"]
-        .as_u64()
-        .zip(answer["at"].as_u64())
-        .map(|(next, at)| Duration::from_millis(next.saturating_sub(at) + 50));
-    Ok((items, next, answer["feed_cursor"].as_i64().unwrap_or(0)))
+/// The next page is examined as soon as a slot is available. In
+/// particular a full first page of local refusals cannot hide later work.
+/// The earliest timer across all pages only matters at the end of a pass.
+#[derive(Default)]
+struct Scan {
+    after: Value,
+    wake: Option<Instant>,
+}
+
+impl Scan {
+    fn accept(&mut self, desk: &Desk, answer: Value) -> (Vec<Value>, Option<Duration>, i64) {
+        let now = Instant::now();
+        let partial = !self.after.is_null() || !answer["after"].is_null();
+        self.after = answer["after"].clone();
+        let (items, again) = desk.ready(
+            answer["items"].as_array().map_or(&[], Vec::as_slice),
+            partial,
+        );
+        let next = answer["next_at"]
+            .as_u64()
+            .zip(answer["at"].as_u64())
+            .and_then(|(next, at)| {
+                now.checked_add(Duration::from_millis(
+                    next.saturating_sub(at).saturating_add(50),
+                ))
+            });
+        self.wake = [self.wake, next, again.map(|d| now + d)]
+            .into_iter()
+            .flatten()
+            .min();
+        let wait = if self.after.is_null() {
+            self.wake.take().map(|at| at.saturating_duration_since(now))
+        } else {
+            Some(Duration::ZERO)
+        };
+        (items, wait, answer["feed_cursor"].as_i64().unwrap_or(0))
+    }
+
+    fn look(&mut self, desk: &Desk) -> Result<(Vec<Value>, Option<Duration>, i64), Refusal> {
+        let until = Instant::now() + Duration::from_secs(10);
+        let query = json!({"limit":200,"paged":true,"after":self.after});
+        let answer = desk.control.call("waiting", &query, until)?;
+        Ok(self.accept(desk, answer))
+    }
 }
 
 /// Takes turns until the process is asked to stop, and then waits for those that are under way.
 fn work(desk: Arc<Desk>) -> Outcome<()> {
     let busy: Arc<Mutex<BTreeSet<String>>> = Default::default();
     let mut listening = false;
+    let mut scan = Scan::default();
     while !lease::leaving() {
         let seen = desk.bell.count();
         let mut pause = Duration::from_secs(60);
         let taken = busy.lock().unwrap_or_else(|p| p.into_inner()).len();
         // Without room there is nothing to look for. The end of a turn rings.
-        let found = (taken < desk.cfg.parallel_turns).then(|| look(&desk));
+        let found = (taken < desk.cfg.parallel_turns).then(|| scan.look(&desk));
         match found {
             None => (),
             Some(Err(refusal)) => {
@@ -148,8 +188,7 @@ fn work(desk: Arc<Desk>) -> Outcome<()> {
                     let desk = desk.clone();
                     std::thread::spawn(move || listen(&desk, cursor));
                 }
-                let (items, again) = desk.ready(&items);
-                pause = pause.min(next.unwrap_or(pause)).min(again.unwrap_or(pause));
+                pause = pause.min(next.unwrap_or(pause));
                 for item in items {
                     begin(&desk, &busy, item);
                 }
@@ -198,7 +237,9 @@ fn begin(desk: &Arc<Desk>, busy: &Arc<Mutex<BTreeSet<String>>>, item: Value) {
 fn check(desk: &Desk) -> Outcome<()> {
     config::machine(&desk.cfg)?;
     println!("container: ok");
-    let (items, ..) = look(desk).map_err(|refusal| format!("control: {refusal}"))?;
+    let (items, ..) = Scan::default()
+        .look(desk)
+        .map_err(|refusal| format!("control: {refusal}"))?;
     println!("control: ok, {} waiting", items.len());
     for (name, model) in &desk.cfg.models {
         model
@@ -262,12 +303,40 @@ mod tests {
             message: String::new(),
         };
         desk.not_now("one", &refusal);
-        let (open, first) = desk.ready(&items);
+        let (open, first) = desk.ready(&items, false);
         assert_eq!(open, [items[1].clone()]);
         desk.not_now("one", &refusal);
-        assert!(desk.ready(&items).1 > first);
-        assert!(desk.ready(&items[1..]).1.is_none());
-        assert_eq!(desk.ready(&items).0.len(), 2);
+        assert!(desk.ready(&items, false).1 > first);
+        assert!(desk.ready(&items[1..], false).1.is_none());
+        assert_eq!(desk.ready(&items, false).0.len(), 2);
+    }
+
+    #[test]
+    fn local_backoff_on_a_full_page_does_not_hide_the_next_round() {
+        let desk = desk();
+        let mut scan = Scan::default();
+        let first = (0..200)
+            .map(|i| json!({"request_id":i.to_string()}))
+            .collect::<Vec<_>>();
+        let mut refused = desk.refused.lock().unwrap();
+        for i in 0..200 {
+            refused.insert(i.to_string(), (1, Instant::now() + Duration::from_secs(10)));
+        }
+        drop(refused);
+        let (items, wait, _) = scan.accept(
+            &desk,
+            json!({"items":first,"after":{"at":1,"id":"199"},"at":1,"next_at":5000}),
+        );
+        assert!(items.is_empty());
+        assert_eq!(wait, Some(Duration::ZERO));
+        let (items, wait, _) = scan.accept(
+            &desk,
+            json!({"items":[{"request_id":"tail"}],"at":2,"next_at":9000}),
+        );
+        assert_eq!(items, [json!({"request_id":"tail"})]);
+        assert!(wait.unwrap() < Duration::from_secs(6));
+        assert!(scan.after.is_null());
+        assert!(desk.ready(&first, true).0.is_empty());
     }
 
     #[test]

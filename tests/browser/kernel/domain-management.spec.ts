@@ -512,3 +512,75 @@ test("Core Pages 渲染异常可在当前页面返回领域管理", async ({ pag
     "same",
   );
 });
+
+test("Web Kit 较旧程序集可运行，缺少导出和过新版本拒绝后可热更新", async ({
+  page,
+  kernel,
+}) => {
+  const id = "kit-probe";
+  const contribution = id + ".home";
+  const build = (version: string, kit: string, missing = false) =>
+    domainArchive(
+      id,
+      {
+        "ui/contributions.json": JSON.stringify([
+          {
+            id: contribution,
+            context: "project",
+            kind: "collection",
+            title: "兼容性验证",
+            fields: [],
+            query: "query.workspace",
+            projection: true,
+          },
+        ]),
+        "ui/web/page.mjs": `import { createElement } from "/assets/devdesk-ui.mjs";
+        import { ${missing ? "MissingPageForTest" : "ManagerSummary"} } from "/assets/devdesk-kit.mjs";
+        export function DomainPage() { return createElement("h1", null, "业务页面 ${version}"); }`,
+      },
+      {
+        version,
+        ui: {
+          contributions: "ui/contributions.json",
+          style_prefix: "probe-",
+          targets: [
+            {
+              renderer: "web.react",
+              sdk: 1,
+              kit,
+              isolation: "inline",
+              bindings: [
+                {
+                  contribution,
+                  entry: "ui/web/page.mjs",
+                  export: "DomainPage",
+                  home: true,
+                },
+              ],
+            },
+          ],
+        },
+      },
+    );
+  await activate(kernel, await build("1.0.0", "0.5"));
+  const route = `/?domain=${id}&view=${contribution}`;
+  await page.goto(route);
+  // Unsigned packages remain sandboxed despite requesting inline.
+  const frame = page.frameLocator("iframe.domain-sandbox-frame");
+  await expect(
+    frame.getByRole("heading", { name: "业务页面 1.0.0" }),
+  ).toBeVisible();
+  await activate(kernel, await build("1.1.0", "0.6", true));
+  await expect(
+    page.getByRole("alert").filter({ hasText: "MissingPageForTest" }),
+  ).toBeVisible();
+  await activate(kernel, await build("1.2.0", "0.999"));
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Web Kit 0.999" }),
+  ).toBeVisible();
+  await expect(page.locator("iframe.domain-sandbox-frame")).toHaveCount(0);
+  await activate(kernel, await build("1.3.0", "0.6"));
+  await expect(
+    frame.getByRole("heading", { name: "业务页面 1.3.0" }),
+  ).toBeVisible();
+});

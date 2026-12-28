@@ -1,6 +1,7 @@
 // One request: why it stands where it stands, who has to act, what can be done, and what has
 // happened inside and outside.
 import { useCallback, useEffect, useRef } from "react";
+import { serviceState } from "../../sdk/service-state";
 import type { Row } from "../../sdk/rpc-types";
 import {
   ManagerSection,
@@ -121,7 +122,7 @@ function Shown({
 }) {
   const { request, operations, elsewhere, at } = review;
   const admin = session.actor.role === "admin";
-  const ended = ["completed", "failed", "cancelled"].includes(request.status);
+  const ended = serviceState(request.status).finished;
   return (
     <>
       <ManagerSummary

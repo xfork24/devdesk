@@ -210,3 +210,12 @@ test("一步发起几个子调用：形状、依赖、已声明的效果和回�
   assert.match(told([row("b", "failed"), row("a", "completed")]), /顺序相同/);
   assert.match(told([{ ...row("a", "completed"), result: {} }, row("b", "completed")]), /没有 result 字段/);
 });
+
+test("execution_v1 交互回放按内核核对签署人数", () => {
+  const contract = { modes:["interactive"], resources:{execution_v1:{max_quorum:1}} };
+  const vote = {kind:"interaction", role:"approver", actions:["approve"], schema:{type:"object"}, data:{}};
+  for (const quorum of [undefined, 2, 0, "1"])
+    assert.match(effectProblems({...vote,quorum},contract).join(), /max_quorum/);
+  assert.deepEqual(effectProblems({...vote, quorum:1},contract),[]);
+  assert.match(effectProblems({...vote,role:"requester",quorum:1},contract).join(),/quorum/);
+});

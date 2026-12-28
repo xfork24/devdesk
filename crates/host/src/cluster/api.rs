@@ -446,29 +446,29 @@ fn metadata(f: &Value) -> Value {
 // An approver sees only the explicit question and routing information. Apply the
 // same projection to command receipts (including older cached responses).
 pub(super) fn visible(mut snapshot: Value, role: &str) -> Value {
-    if role == "approver" {
-        if let Some(fields) = snapshot.as_object_mut() {
-            fields.retain(|k, _| {
-                matches!(
-                    k.as_str(),
-                    "request_id"
-                        | "cursor"
-                        | "status"
-                        | "revision"
-                        | "project_id"
-                        | "interaction_mode"
-                        | "interaction"
-                        | "service"
-                        | "version"
-                        | "digest"
-                        | "release_id"
-                        | "release_revision"
-                        | "created_at"
-                )
-            });
-            snapshot["input"] = Value::Null;
-            snapshot["files"] = json!([]);
-        }
+    if role == "approver"
+        && let Some(fields) = snapshot.as_object_mut()
+    {
+        fields.retain(|k, _| {
+            matches!(
+                k.as_str(),
+                "request_id"
+                    | "cursor"
+                    | "status"
+                    | "revision"
+                    | "project_id"
+                    | "interaction_mode"
+                    | "interaction"
+                    | "service"
+                    | "version"
+                    | "digest"
+                    | "release_id"
+                    | "release_revision"
+                    | "created_at"
+            )
+        });
+        snapshot["input"] = Value::Null;
+        snapshot["files"] = json!([]);
     }
     snapshot
 }

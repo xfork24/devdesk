@@ -40,6 +40,10 @@ flowchart TD
 
 领域页面默认在隔离 iframe 内运行。在各自的页面上下文内，领域组件与 Web Kit 使用同一份 React 和 SDK 构建产物。iframe 经 `MessageChannel` 取得领域上下文、授权 RPC 和项目事件。受信任签名的包可请求 `isolation: "inline"`，此时页面和外壳共享 React 树与请求缓存。
 
+页面声明中的 `sdk` 是协议代号，当前为 1。`kit` 是依赖的最低主、次版本。例如声明 `"0.6"` 要求 Web Kit 主版本为 0，次版本至少为 6。旧包未声明时保留加载路径。开发者应以实际依赖的导出确定最低版本，同时用部署机器上的 Web Core 验证。旧版加载器可能只检查主版本，应先更新 Web Core 再升级依赖新组件的领域包。
+
+宿主先检查声明，再加载模块。缺少静态共享导出时，浏览器在执行模块前拒绝链接并给出缺项。动态访问组件的包仍需自行检查导出。未签名、签名不受信任或启动时设置 `DEVDESK_FORCE_DOMAIN_IFRAME=1` 时，Host 将请求内联的包改为隔离方式。只对可与工作台共享页面权限的签名来源授信。项目、制品摘要、装载代次或贡献入口改变时，页面重新建立加载边界，旧错误可以随升级恢复。
+
 1. Web Core 固定路径导出：`web/vite.core.config.ts` 将 `src/sdk/domain-sdk.ts` 与 `src/kit/kit-main.ts` 以 `preserveEntrySignatures: "exports-only"` 分别构建为固定文件名 `/assets/devdesk-ui.mjs` 与 `/assets/devdesk-kit.mjs`。其中 `domain-sdk.ts` 显式重新导出 `react`、`react-dom`（`createPortal`）与 `react/jsx-runtime`（`jsx`/`jsxs`）。
 2. 领域构建期路径重写：领域插件通过 `sdk/domain/vite.mjs` 的 `createDomainConfig` 构建。Rollup 将 `react`、`react/jsx-runtime`、`react-dom`、`@devdesk/web-sdk` 与 `@devdesk/web-kit` 标记为 `external`（`makeAbsoluteExternalsRelative: false`），并通过 `output.paths` 在打包输出阶段重写为绝对模块路径：
    - `@devdesk/web-kit` → `/assets/devdesk-kit.mjs`

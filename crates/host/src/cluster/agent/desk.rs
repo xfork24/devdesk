@@ -32,7 +32,30 @@ fn waiting(c: &Cluster, t: &mut Tx, a: &Value, p: &Value) -> Outcome<Value> {
         principal: text(a, "principal")?,
         bindings: &c.cfg["agents"],
     };
-    for r in t.rounds(Some(caller))? {
+    // Existing callers keep their previous full-queue wake time. An
+    // executor pages by *examined* rounds, including those it cannot take.
+    let paged = p["paged"] == true;
+    let rows = if paged {
+        let after = if p["after"].is_null() {
+            None
+        } else {
+            Some((
+                p["after"]["at"].as_i64().ok_or("invalid_cursor")?,
+                text(&p["after"], "id")?,
+            ))
+        };
+        t.round_page(caller, after, limit)?
+    } else {
+        t.rounds(Some(caller))?
+    };
+    let mut page = Value::Null;
+    if paged
+        && rows.len() == limit
+        && let Some(last) = rows.last()
+    {
+        page = json!({"at":last["created_at"],"id":last["id"]});
+    }
+    for r in rows {
         let round = &r["round"];
         match turn::standing(round, now) {
             Standing::Open if items.len() < limit => items.push(json!({
@@ -42,7 +65,12 @@ fn waiting(c: &Cluster, t: &mut Tx, a: &Value, p: &Value) -> Outcome<Value> {
             _ => (),
         }
     }
-    Ok(json!({"items":items,"next_at":next,"at":now,"feed_cursor":t.feed_position()?}))
+    let mut response =
+        json!({"items":items,"next_at":next,"at":now,"feed_cursor":t.feed_position()?});
+    if paged {
+        response["after"] = page;
+    }
+    Ok(response)
 }
 
 /// `service.agent.status`: whether a turn may go on.

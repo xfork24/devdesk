@@ -200,6 +200,12 @@ export function effectProblems(effect, contract = null, mode = "none", input = {
       "interaction 需要 schema（答复的 JSON Schema 对象）。省略时取契约 interactions 里同一角色的 answer_schema，契约也没有声明");
       need(mode === "interactive" || !contract || (contract.modes ?? []).includes("interactive"),
         "服务没有声明 interactive 模式，不能发起交互");
+      if (contract?.resources?.execution_v1) {
+        const limit = contract.resources.execution_v1.max_quorum;
+        need(effect.role === "approver"
+          ? Number.isInteger(effect.quorum) && effect.quorum >= 1 && effect.quorum <= 25 && effect.quorum === limit
+          : effect.quorum === undefined, "签署人数须匹配 execution_v1.max_quorum，其他角色不能声明 quorum");
+      }
       problems.push(...pendingCellProblems(effect.data, contract?.ui?.interaction));
       break;
     case "file":

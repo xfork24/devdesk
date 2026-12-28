@@ -505,6 +505,48 @@ def backlog(args):
         assert found_["next_at"] == later + 1
         everything = ask(pool, pool.tokens["worker"], "agent.waiting", limit=200)
         assert len(everything["items"]) == 200
+        # Current bindings leave 801 records to inspect, 501 open.
+        # A page of refusals is not evidence of an empty queue.
+        after, ids, wakes, counts = None, [], [], []
+        scan_ms = []
+        for _ in range(5):
+            began = time.monotonic()
+            page = ask(
+                pool,
+                pool.tokens["worker"],
+                "agent.waiting",
+                limit=200,
+                paged=True,
+                after=after,
+            )
+            scan_ms.append(round((time.monotonic() - began) * 1000, 1))
+            assert "input" not in json.dumps(page)
+            ids.extend(item["request_id"] for item in page["items"])
+            counts.append(len(page["items"]))
+            if page["next_at"] is not None:
+                wakes.append(page["next_at"])
+            after = page["after"]
+            if after is None:
+                break
+            outsider = ask(
+                pool, pool.stranger, "agent.waiting", paged=True, after=after
+            )
+            assert not outsider["items"] and outsider["after"] is None
+        assert after is None and len(ids) == len(set(ids)) == 501, counts
+        assert ids[:200] == [item["request_id"] for item in everything["items"]]
+        assert min(wakes) == found_["next_at"]
+        tail = Turn.__new__(Turn)
+        tail.pool, tail.id = pool, ids[-1]
+        began = time.monotonic()
+        tail.claim()
+        claim_ms = round((time.monotonic() - began) * 1000, 1)
+        print(
+            "open rows by page", counts, "scan ms", scan_ms, "tail claim ms", claim_ms
+        )
+        result.update(open_by_page=counts, scan_ms=scan_ms, tail_claim_ms=claim_ms)
+        (args.out / "backlog.json").write_text(json.dumps(result))
+        assert tail.agent("status")["live"]
+        refused("needs_reconciliation", tail.claim)
         assert len(look(pool, pool.stranger)["items"]) == 0
         agents = health["agents"]
         assert (agents["waiting"], agents["waiting_for_approval"]) == (701, 100)

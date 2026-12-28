@@ -2,6 +2,7 @@
 """Product Host and packaged Harnesses with a deterministic local model."""
 import argparse
 import base64
+import hashlib
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -22,6 +23,9 @@ ROLE_MARKER = "FROZEN_PI_ROLE_1"
 EXPERIENCE = "devdesk_agent_experience_list"
 WRITE = "pi-policy-write-marker.txt"
 CAPTURED = "batch-b-captured-material"
+LONG_REF = "builtin-devdesk-delivery-text:1"
+LONG_TEXT = '点检记录 "quoted" 🛠\n' * 640 + '\n~~~js\nconsole.log("done")\n~~~'
+LONG_DIGEST = hashlib.sha256(json.dumps(LONG_TEXT, ensure_ascii=False).encode()).hexdigest()
 
 
 class Model(BaseHTTPRequestHandler):
@@ -48,7 +52,7 @@ class Model(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         messages = body["messages"]
         scenarios = ("PI_CONTEXT", "PI_READ_ONLY", "PI_PRIVATE_PATH", "PI_CANCEL", "PI_RESUME",
-                     "PI_STEP", "PI_CONFIRM", "PI_EXTERNAL")
+                     "PI_LONG", "PI_STEP", "PI_CONFIRM", "PI_EXTERNAL")
         users = [i for i, message in enumerate(messages) if message["role"] == "user"]
         # DSH may append a separate context message after the actual user input.
         matched = [i for i in users if any(key in json.dumps(messages[i]) for key in scenarios)]
@@ -57,6 +61,11 @@ class Model(BaseHTTPRequestHandler):
         results = [row for row in messages[index + 1:] if row["role"] == "tool"]
         names = [row["function"]["name"] for row in body.get("tools", [])]
         scenario = next((key for key in scenarios if key in user), None)
+        # A repair must see the previously checked reference in the same conversation.
+        if self.server.truncate_long and any(
+            row["role"] == "tool" and LONG_DIGEST in json.dumps(row) for row in messages[:index]
+        ):
+            scenario = "PI_RECOVER"
         compaction = self.server.harness_provider == "opencode" and "<template>" in user
         with self.server.audit_lock:
             self.server.audit.append({
@@ -101,6 +110,7 @@ class Model(BaseHTTPRequestHandler):
                 "PI_EXTERNAL": ("pi_fixture_external", {}),
                 "PI_READ_ONLY": ("write", {"path": WRITE, "content": "unexpected write"}),
                 "PI_PRIVATE_PATH": ("read", {"path": "file:///run/devdesk/profile"}),
+                "PI_LONG": ("devdesk_spec_lint", {"delivery_ref": LONG_REF, "port": "result", "value": LONG_TEXT}),
                 "PI_STEP": ("devdesk_materials_capture", {"note": "fixture"}),
                 "PI_CONFIRM": ("devdesk_materials_capture", {"note": CAPTURED if CAPTURED in user else "missing"}),
             }
@@ -118,11 +128,21 @@ class Model(BaseHTTPRequestHandler):
                 elif self.server.harness_provider != "pi" and scenario == "PI_PRIVATE_PATH":
                     tool = next((name for name in names if name.lower() == "read"), tool)
                     arguments = {"path": "/run/devdesk/permission"}
-                if tool not in names and scenario in ("PI_CONTEXT", "PI_EXTERNAL", "PI_STEP", "PI_CONFIRM"):
+                if tool not in names and scenario in ("PI_CONTEXT", "PI_EXTERNAL", "PI_LONG", "PI_STEP", "PI_CONFIRM"):
                     tool = next((name for name in names if name.endswith("_" + tool)), tool)
                 chunk({"tool_calls": [{"index": 0, "id": "call_" + uuid.uuid4().hex,
                                        "type": "function", "function": {"name": tool, "arguments": json.dumps(arguments)}}]})
                 chunk({}, "tool_calls")
+            elif scenario in ("PI_LONG", "PI_RECOVER"):
+                history = results if scenario == "PI_LONG" else messages[:index]
+                receipt = next(row for row in history if row["role"] == "tool" and LONG_DIGEST in json.dumps(row))
+                reference = json.loads(receipt["content"])["output_reference"]
+                assert reference == {"spec_lint_digest": LONG_DIGEST}, reference
+                reply = json.dumps({"status": "completed", "summary": "Checked text reference",
+                                    "outputs": {"result": reference}})
+                truncate = self.server.truncate_long and scenario == "PI_LONG"
+                chunk({"content": reply[:reply.index(LONG_DIGEST) + 5] if truncate else reply})
+                chunk({}, "stop")
             elif scenario in ("PI_STEP", "PI_CONFIRM"):
                 note = CAPTURED if scenario == "PI_STEP" and self.server.harness_provider != "pi" else "fixture"
                 chunk({"content": json.dumps({"status": "completed", "summary": "Harness step fixture",
@@ -320,10 +340,12 @@ def discussion(c, server, reports, restart, runtime):
         if turn["status"] in ("completed", "failed", "cancelled", "needs_reconciliation"):
             (reports / "discussion.json").write_text(json.dumps(current, ensure_ascii=False, indent=2) + "\n")
             raise AssertionError(("Cancel canary settled before its stream marker", turn))
-        if provider == "dsh":
-            # The DSH SDK projects complete assistant messages. The fixture's
-            # request signal plus the Host's consumption receipt proves a live turn.
-            if not (server.cancel_started.is_set() and turn["consumed"]):
+        if provider in ("dsh", "opencode", "mcode"):
+            # DSH projects whole messages. ACP clients and the redaction window
+            # can buffer or split the marker. Require both the exact model
+            # request and Host consumption before interrupting this live turn.
+            if not (server.cancel_started.is_set() and turn["consumed"]
+                    and any(row["scenario"] == "PI_CANCEL" for row in server.audit)):
                 return None
         elif not any(event["turn_id"] == cancelling and event["kind"] == "assistant"
                      and event["content"].rstrip(".") == "PI_CANCEL_IN_PROGRESS"
@@ -432,7 +454,8 @@ def workflow(client, server, reports, role, model, runtime):
     })["id"]
     capability = command(c, "capability.create", {
         "name": "Pi step capability", "model_ref": model, "harness_ref": harness,
-        "tools": [native, capture], "skills": [], "data": {},
+        "tools": [native, capture] + (["builtin-tool-spec-lint:3"] if server.long_delivery else []),
+        "skills": [], "data": {},
     })["id"]
     agent = command(c, "agent.create", {"name": "Pi step Agent", "role_ref": role,
                     "capability_ref": capability, "data": {}})["id"]
@@ -454,6 +477,12 @@ def workflow(client, server, reports, role, model, runtime):
                                   "task_instructions": "PI_CONFIRM",
                                   "inputs": {"captured": {"type": "source",
                                              "source": {"step": "capture", "port": "result", "pointer": ""}}}})
+    if server.long_delivery:
+        document["steps"].append({
+            **document["steps"][0], "key": "long_text", "name": "Checked long text",
+            "dependencies": [document["steps"][-1]["key"]], "task_instructions": "PI_LONG",
+            "outputs": {"result": {"delivery_ref": LONG_REF}},
+        })
     draft = command(c, "workflow.create", {"name": f"{provider} native tool workflow", "document": document})
     definition = command(c, "workflow.publish", {}, target=draft["id"], revision=draft["revision"])
     owner = c.rpc("query.execution_workspace")["active_project"]
@@ -481,18 +510,41 @@ def workflow(client, server, reports, role, model, runtime):
     expected_notes = ["fixture"] if provider == "pi" else ["fixture", CAPTURED]
     actual_notes = []
     for step in steps:
-        calls = c.rpc("query.tool_calls", {"turn_id": step["turn_id"]})["records"]
+        turns = [step["turn_id"]]
+        if step["step"] == "long_text" and server.truncate_long:
+            session = c.rpc("query.session", {"id": step["session_id"]})
+            turns = [item["id"] for item in session["turns"] if item["status"] == "completed"]
+            assert len(turns) == 2 and step["turn_id"] in turns, turns
+            assert sum(row["scenario"] == "PI_RECOVER" for row in server.audit) == 1
+        calls = [call for turn in turns for call in c.rpc("query.tool_calls", {"turn_id": turn})["records"]]
         all_calls.extend(calls)
         matched = [call for call in calls if call["type"] == "platform_call" and call["data"]["status"] == "succeeded"]
         assert len(matched) == 1, calls
+        if step["step"] == "long_text":
+            out = result["outputs"][step["outputs"]["result"]]
+            assert out["value"] == LONG_TEXT and out["delivery"]["status"] == "sealed"
+            assert len([row for row in server.audit if row["scenario"] == "PI_LONG" and row["results"]]) == 1
+            print(f"PASS {provider} long text via spec.lint, {len(LONG_TEXT.encode())} bytes, {LONG_DIGEST}", flush=True)
+            continue
         actual_notes.append(matched[0]["data"]["platform_receipt"]["inputs"]["note"])
         session = c.rpc("query.session", {"id": step["session_id"]})
         assert any(event["kind"] == "tool" and "devdesk_materials_capture" in event["content"] for event in session["events"])
     (reports / "step-tool-calls.json").write_text(json.dumps(all_calls, ensure_ascii=False, indent=2) + "\n")
     assert sorted(actual_notes) == sorted(expected_notes), all_calls
-    assert sum(bool(row["results"]) for row in server.audit if row["scenario"] in ("PI_STEP", "PI_CONFIRM")) == len(steps)
+    assert sum(bool(row["results"]) for row in server.audit if row["scenario"] in ("PI_LONG", "PI_STEP", "PI_CONFIRM")) == len(steps)
     if provider != "pi":
         assert any(row["scenario"] == "PI_CONFIRM" and row["has_captured_material"] and row["results"] for row in server.audit)
+    if server.long_delivery:
+        from delivery_evidence import snapshot
+        # This fixture has at most four workflow turns. Reject extra pages or partial evidence.
+        usage = c.rpc("query.sessions", {"view": "usage", "root_instance_id": run, "limit": 100})
+        db = reports / "data" / "git-probe" / "projects" / project / "project.sqlite3"
+        evidence = snapshot(db, project, run, [usage])
+        (reports / "delivery-evidence.json").write_text(json.dumps(evidence, indent=2) + "\n")
+        counts = evidence["counts"]
+        assert counts["accepted"] == len(steps) and counts["business_rework"] == 0, counts
+        assert counts["first_pass"] == len(steps) - int(server.truncate_long), counts
+        assert counts["format_resubmissions_requested"] == int(server.truncate_long), counts
     print(f"PASS {provider} completed {len(steps)} workflow steps with model, platform and conversation receipts", flush=True)
     bound_external_tool(c, server, reports, project, role, model, runtime)
 
@@ -591,17 +643,25 @@ def main():
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--reports", type=Path, required=True)
     parser.add_argument("--phase", choices=("all", "discussion", "project"), default="all")
+    parser.add_argument("--long-delivery", action="store_true", help="seal a multibyte text through a digest-only reply")
+    parser.add_argument("--truncate-long", action="store_true", help="truncate the first Pi long text reference and require one correction")
     parser.add_argument("--wait-seconds", type=int, default=90)
     previous = parser.add_mutually_exclusive_group()
     previous.add_argument("--v24-binary", type=Path, help="first rehearse an isolated v24 upgrade")
     previous.add_argument("--v25-binary", type=Path, help="first rehearse the batch A v25 catalog and permission drift")
     args = parser.parse_args()
+    if args.truncate_long and args.provider != "pi":
+        parser.error("--truncate-long requires Pi")
+    if (args.truncate_long or args.long_delivery) and args.phase == "discussion":
+        parser.error("long deliveries require a project phase")
     reports = args.reports.resolve()
     reports.mkdir(parents=True, exist_ok=True)
     assert not (reports / "data").exists(), "use a fresh evidence directory"
     host = None
     server = ThreadingHTTPServer(("0.0.0.0", 0), Model)
     server.harness_provider = args.provider
+    server.long_delivery = args.long_delivery or args.truncate_long
+    server.truncate_long = args.truncate_long
     server.docker_host = "127.0.0.1"
     if sys.platform.startswith("linux"):
         gateway = subprocess.check_output(
@@ -652,7 +712,13 @@ def main():
 
     try:
         client = rehearse_upgrade(args, server, reports, start, stop) if args.v24_binary or args.v25_binary else start()
-        prepared = client.rpc("runtime.prepare", {"provider": args.provider})
+        # A cold container image build can outlast an ordinary RPC deadline.
+        normal_timeout = client.timeout
+        try:
+            client.timeout = max(normal_timeout, 600)
+            prepared = client.rpc("runtime.prepare", {"provider": args.provider})
+        finally:
+            client.timeout = normal_timeout
         (reports / "runtime.json").write_text(json.dumps(prepared, ensure_ascii=False, indent=2) + "\n")
         print(f"PASS {args.provider} runtime.prepare", flush=True)
         runtime = fixture_runtime(client, args.provider)

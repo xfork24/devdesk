@@ -84,6 +84,17 @@ fn state_candidates(domain: &str, r: &Value) -> Value {
     json!(candidates)
 }
 
+fn processor_keys(project: &str, id: &str, step: u64) -> Result<Value> {
+    let mut keys = Vec::new();
+    for n in 0..=step.min(20_000) {
+        let cmd = runner::command(&json!({"id":id,"step":n}), "material")?;
+        keys.push(Value::String(crate::material_processor::receipt_key(
+            project, &cmd,
+        )));
+    }
+    Ok(Value::Array(keys))
+}
+
 fn purge_inner(
     w: &Workspace,
     p: &Value,
@@ -134,11 +145,27 @@ fn purge_inner(
     } else {
         receipt
     };
+    // This pure expansion can involve 20,001 hashes. Do it outside the
+    // dataset-wide writer. A history deletion never advances a running
+    // request; recheck scope, revision and step under the writer below.
+    let mut prepared = None;
+    if let Some(access) = history
+        && db.read().get("request_purge", &receipt)?.is_none()
+        && let Some(r) = request(&db.read(), id)?
+    {
+        validate(&r, p, true)?;
+        access.check(&r)?;
+        if terminal(&r) && r["revision"] == revision {
+            let step = r["step"].as_u64().unwrap_or(0);
+            prepared = Some((step, processor_keys(project, id, step)?));
+        }
+    }
     let mut stopping = false;
     let start = std::time::Instant::now();
     loop {
         let result = packages.with_work_purge(project, epoch, None, |optional| {
             db.write(|tx| {
+                let _span = devdesk_adapters::performance::Span::new("service.purge_locked");
                 tx.0.execute_batch("PRAGMA secure_delete=ON")
                     .map_err(db_error)?;
                 if tx.get("request_purge", &receipt)?.is_some() {
@@ -182,12 +209,16 @@ fn purge_inner(
                         );
                         // Processing can finish before the ledger links its output.
                         // Include the last intent and operations without file outputs.
-                        let mut keys = Vec::new();
-                        for step in 0..=r["step"].as_u64().unwrap_or(0).min(20_000) {
-                            let cmd = runner::command(&json!({"id":id,"step":step}), "material")?;
-                            keys.push(crate::material_processor::receipt_key(project, &cmd));
-                        }
-                        plan["processor_keys"] = json!(keys);
+                        plan["processor_keys"] = prepared
+                            .take()
+                            .filter(|(step, _)| {
+                                *step == r["step"].as_u64().unwrap_or(0)
+                                    && r["revision"] == revision
+                            })
+                            .map(|(_, keys)| keys)
+                            .ok_or_else(|| {
+                                err("revision_conflict", "请求状态已变化，请刷新列表后重试")
+                            })?;
                         plan["state_candidates"] = state_candidates(&domain, &r);
                     }
                     if !stopping && r["revision"] != revision {
@@ -385,6 +416,122 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "measures real SQLite ledger contention"]
+    fn compare_purge_writer() -> Result<()> {
+        use std::time::Instant;
+        for round in 0..4 {
+            for outside in [false, true] {
+                let dir = tempfile::tempdir().unwrap();
+                let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
+                let mut a = Ledger::open(&w)?;
+                let mut b = Ledger::open(&w)?;
+                let (send, recv) = std::sync::mpsc::channel();
+                a.write(|tx|{
+                    for n in 0..=256 {
+                        let mut r=json!({"id":n.to_string(),"root_request_id":"0","scope":"a","owner":"alice","status":"completed"});
+                        tx.save(&mut r,"request.completed",json!({}))?;
+                    }
+                    Ok(())
+                })?;
+                let other = std::thread::spawn(move || -> Result<_> {
+                    recv.recv().unwrap();
+                    let start = Instant::now();
+                    assert!(request(&b.read(), "0")?.is_some());
+                    let read = start.elapsed();
+                    let mut r = json!({"id":"other","root_request_id":"other","scope":"b","owner":"bob","status":"queued"});
+                    b.write(|tx| tx.save(&mut r, "request.accepted", json!({})))?;
+                    let accepted = start.elapsed();
+                    r["status"] = json!("cancelled");
+                    b.write(|tx| tx.save(&mut r, "request.cancelled", json!({})))?;
+                    Ok((read, accepted, start.elapsed()))
+                });
+                let keys = outside
+                    .then(|| processor_keys("p", "0", 20_000))
+                    .transpose()?;
+                let start = Instant::now();
+                a.write(|tx| {
+                    send.send(()).unwrap();
+                    let keys = match keys {
+                        Some(v) => v,
+                        None => processor_keys("p", "0", 20_000)?,
+                    };
+                    assert_eq!(keys.as_array().unwrap().len(), 20001);
+                    delete_tree(tx, "a", "0")?;
+                    Ok(())
+                })?;
+                let held = start.elapsed();
+                let timing = other.join().unwrap()?;
+                eprintln!(
+                    "round={round} outside={outside} held={held:?} read/submit/cancel={timing:?}"
+                );
+                assert!(request(&a.read(), "0")?.is_none());
+                assert_eq!(request(&a.read(), "other")?.unwrap()["status"], "cancelled");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn project_commit_before_service_rollback_reopens_without_duplicate_cleanup() -> Result<()> {
+        use std::cell::Cell;
+        let dir = tempfile::tempdir().unwrap();
+        let open = || Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters());
+        let id = devdesk_core::id();
+        let project;
+        let plan = json!({"id":id,"by_request":true,"service_request":true,"revision":1,
+            "materials":[],"shared":[],"processor_keys":[],"optional_relations":{}});
+        let calls = Cell::new(0);
+        let cleanup = |_: &Value| {
+            calls.set(calls.get() + 1);
+            Ok(())
+        };
+        {
+            let w = open()?;
+            project = w.dispatch(
+                "project.create",
+                json!({"command_id":devdesk_core::id(),"payload":{"title":"recover"}}),
+            )?["id"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            let engine = w.project_engine(Some(&project))?;
+            let mut ledger = Ledger::open(&w)?;
+            ledger.write(|tx| {
+                let mut r=json!({"id":id,"scope":"a","owner":"alice","root_request_id":id,"status":"completed"});
+                tx.save(&mut r,"request.completed",json!({}))?;
+                tx.put("submission","submitted",&json!({"receipt":{"request_id":id}}))
+            })?;
+            let interrupted: Result<()> = ledger.write(|tx| {
+                delete_tree(tx, &project, &id)?;
+                engine.store.purge_domain_work(&plan, &cleanup)?;
+                Err(err("storage", "interrupted before service commit"))
+            });
+            assert_eq!(
+                interrupted.unwrap_err().message,
+                "interrupted before service commit"
+            );
+            assert_eq!(calls.get(), 1);
+        }
+        let w = open()?;
+        let engine = w.project_engine(Some(&project))?;
+        let mut ledger = Ledger::open(&w)?;
+        ledger.write(|tx| {
+            assert!(request(tx, &id)?.is_some());
+            delete_tree(tx, &project, &id)?;
+            let receipt = engine.store.purge_domain_work(&plan, &cleanup)?;
+            assert_eq!(receipt["deleted"], true);
+            tx.put("request_purge", "done", &json!(true))
+        })?;
+        assert!(request(&ledger.read(), &id)?.is_none());
+        assert_eq!(
+            ledger.read().get("retired_submission", "submitted")?,
+            Some(json!(true))
+        );
+        assert_eq!(calls.get(), 1);
+        Ok(())
+    }
+
+    #[test]
     fn purges_only_stopped_tree_and_preserves_feed_cursor() -> Result<()> {
         let dir = tempfile::tempdir().unwrap();
         let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
@@ -428,6 +575,8 @@ mod tests {
             Err(err("storage", "project deletion failed"))
         });
         assert!(rollback.is_err());
+        drop(ledger);
+        let mut ledger = Ledger::open(&w)?;
         ledger.write(|tx| {
             assert!(request(tx, "this")?.is_some());
             assert!(tx.get("retired_submission", "key")?.is_none());

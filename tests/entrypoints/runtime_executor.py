@@ -45,14 +45,21 @@ def halt(proc):
         proc.wait(timeout=150)
 
 
-def containers():
-    named = ["docker", "ps", "--quiet", "--filter", "name=devdesk-agent-"]
-    return subprocess.check_output(named, text=True).split()
+def containers(pool):
+    """Include all executors of this scene, including stopped or crashed predecessors."""
+    named = ["docker", "ps", "--filter", "name=devdesk-agent-"]
+    owners = pool.agent_pids
+    assert owners
+    # Docker combines filters on separate label values using AND on some engines.
+    # One listing also avoids a race between checking two successive owners.
+    named.extend(["--format", '{{.ID}} {{.Label "devdesk.agent.pid"}}'])
+    rows = subprocess.check_output(named, text=True).splitlines()
+    return [row.split()[0] for row in rows if row.partition(" ")[2] in owners]
 
 
-def nothing_left():
+def nothing_left(pool):
     """A turn delivers first and takes its container away afterwards."""
-    until(lambda: containers() == [], 20)
+    until(lambda: containers(pool) == [], 20)
 
 
 class Executor:
@@ -103,6 +110,9 @@ class Executor:
         command, env = self.command()
         with self.log.open("ab") as log:
             self.proc = subprocess.Popen(command, env=env, stderr=log, stdout=log)
+        if not hasattr(self.pool, "agent_pids"):
+            self.pool.agent_pids = set()
+        self.pool.agent_pids.add(str(self.proc.pid))
         self.pool.callback(halt, self.proc)
         until(self.ready, 60)
         return self
@@ -153,6 +163,19 @@ def completes(args):
         }.items():
             rid = pool.submit(title)
             assert note(pool, rid) == expected, title
+            if title == "look around":
+                def observations():
+                    rows = [json.loads(line) for line in executor.said().splitlines()
+                            if line.startswith("{") and line.endswith("}")]
+                    return [r for r in rows if r.get("request_id") == rid and
+                            r["event"] in ("agent.container_started", "agent.call_budget")]
+                budget_rows = observations()
+                calls_seen = [r for r in budget_rows if r["event"] == "agent.call_budget"]
+                assert len(calls_seen) == 2 and all(r["settled"] for r in calls_seen), budget_rows
+                for row in calls_seen:
+                    assert 0 < row["allowed_ms"] <= row["available_ms"] - 8000, row
+                assert any("startup_ms" in r for r in budget_rows)
+                (pool.out / "turn-budget.json").write_text(json.dumps(budget_rows, indent=2))
         calls = provider.of("look around")
         assert len(calls) == 2
         [row] = costs(pool, rid)
@@ -167,7 +190,7 @@ def completes(args):
             assert call["body"]["max_tokens"] <= 2000
             names = [t["function"]["name"] for t in call["body"]["tools"]]
             assert sorted(names) == ["deliver", "issue", "round_input"], names
-        nothing_left()
+        nothing_left(pool)
         private(pool, executor, provider)
 
 
@@ -189,7 +212,7 @@ def sealed(args):
         executor = Executor(pool, provider).start()
         rid = pool.submit("plain")
         until(lambda: provider.calls, 90)
-        [container] = containers()
+        [container] = containers(pool)
         about = json.loads(subprocess.check_output(["docker", "inspect", container]))[0]
         assert about["HostConfig"]["NetworkMode"] == "none"
         assert about["HostConfig"]["ReadonlyRootfs"] and about["Mounts"] == []
@@ -217,7 +240,7 @@ def sealed(args):
         provider.hold.set()
         until(lambda: "网关" in executor.said(), 60)
         denied.wait(timeout=60)
-        nothing_left()
+        nothing_left(pool)
         # The answer was paid for and kept, so the next turn needs no model.
         assert note(pool, rid) == "done"
         assert len(provider.calls) == 1
@@ -242,7 +265,7 @@ def asks(args):
             return ask(pool, token, "approvals", request_id=rid)["items"]
 
         [item] = until(asked, 90)
-        until(lambda: containers() == [] and pool.row(rid)["round"]["grant"] is None)
+        until(lambda: containers(pool) == [] and pool.row(rid)["round"]["grant"] is None)
         spent = len(provider.of("issue 3"))
         assert spent == 1
         # The only slot of the executor is free while the person thinks.
@@ -392,7 +415,7 @@ def survives(args):
         time.sleep(3)
         assert len(provider.of("plain late")) == 1, "no automatic second paid call"
         assert pool.rpc("get", request_id=unknown)["status"] == "waiting_agent"
-        until(lambda: containers() == [], 40)
+        until(lambda: containers(pool) == [], 40)
         halt(fifth.proc)
 
 
@@ -463,11 +486,11 @@ def stops(args):
             provider.hold.clear()
             rid = pool.submit(title)
             until(lambda: provider.of(title), 90)
-            assert len(containers()) == 1
+            assert len(containers(pool)) == 1
             return rid
 
         def quiet(rid):
-            until(lambda: containers() == [], 20)
+            until(lambda: containers(pool) == [], 20)
             before = pool.row(rid)["revision"]
             provider.hold.set()
             time.sleep(2)
@@ -548,7 +571,7 @@ def drains(args):
         assert note(pool, rid) == "in two calls"
         assert len(provider.of("twice")) == 2, "each call was made once"
         assert "agent.yielded" in [e["type"] for e in pool.timeline(rid)]
-        nothing_left()
+        nothing_left(pool)
         halt(second.proc)
 
 

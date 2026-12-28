@@ -1,3 +1,4 @@
+import { digestUpload } from "./upload-digest";
 import { RpcError, type Request, type Row } from "./rpc-types";
 import { standaloneRequest } from "./workbench-request";
 
@@ -140,7 +141,7 @@ export async function transferMaterial(
       parent: params.parent,
       name: file.name,
       size: file.size,
-      sha256: await sha(await file.arrayBuffer()),
+      sha256: await digestUpload(file, signal),
     };
     const { upload_id, offset, chunk_size } = await request(
       prefix + "begin",

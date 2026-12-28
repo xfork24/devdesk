@@ -244,13 +244,18 @@ impl Objects {
         config.rewind().map_err(io)?;
         let headers = tempfile::NamedTempFile::new().map_err(io)?;
         command.arg("--dump-header").arg(headers.path());
-        let mut file = tempfile::NamedTempFile::new().map_err(io)?;
-        if let Some(body) = request.body {
+        // A GET or DELETE has no upload body. Only keep a named file
+        // alive while curl sends a request that actually needs one.
+        let _upload = if let Some(body) = request.body {
+            let mut file = tempfile::NamedTempFile::new().map_err(io)?;
             file.write_all(body).map_err(io)?;
             command.arg("--upload-file").arg(file.path());
             // An answer that never comes would otherwise be waited for before the body is sent.
             command.args(["--header", "Expect:"]);
-        }
+            Some(file)
+        } else {
+            None
+        };
         if request.method != "GET" {
             command.args(["--request", request.method]);
         }

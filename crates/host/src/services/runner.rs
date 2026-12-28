@@ -392,13 +392,7 @@ fn uncertain(w: &Workspace, r: &Value) -> Result<bool> {
     };
     let project = text(r, "project_id")?;
     let e = w.project_engine(Some(project))?;
-    let key = hash(&(project, cmd));
-    Ok(e.store
-        .extension_state_get("devdesk.ocr.intent.v1", &key)?
-        .is_some()
-        && e.store
-            .extension_state_get("devdesk.material.process.v1", &key)?
-            .is_none())
+    crate::material_processor::awaiting_receipt(&e, project, cmd)
 }
 /// A handler broke the step protocol. The message names what it must return
 /// instead, so it is shown to the caller (unlike internal errors).
@@ -693,15 +687,35 @@ fn advance(port: &Local<'_>, db: &mut Ledger, r: &Value) -> Result<()> {
         receipt = exposed(&f);
         output = Some(f)
     }
+    let workflow = kind == "workflow";
+    let since = std::time::Instant::now();
+    let _span =
+        workflow.then(|| devdesk_adapters::performance::Span::new("service.workflow_receipt"));
+    // A workflow may have decided already. Retain the answer while waiting
+    // to persist the external fact as well as the resulting step. Retrying
+    // only the latter would lose the answer on the very first busy writer.
+    let remember = |db: &mut Ledger, write: &dyn Fn(&Tx<'_>) -> Result<()>| loop {
+        match db.write(write) {
+            Err(e) if workflow && e.code == "storage_busy" && !port.stopping() => {
+                eprintln!(
+                    "service ledger: workflow receipt pending for {} ms",
+                    since.elapsed().as_millis()
+                );
+            }
+            recorded => return recorded,
+        }
+    };
     if external && known.is_none() {
-        db.write(|tx|{
-            let live=tx.load(id)?;
-            let waiting=deadline::waits(tx,&live)?;
-            let stale=kernel::decision::revalidate(&bound,&live,&plan,effect,now(),waiting).is_err() || port.active(tx,&live).is_err();
-            let fact=json!({"request":id,"effect":hash(effect),"receipt":receipt,"business":business,"output":output,
+        remember(db, &|tx| {
+            let live = tx.load(id)?;
+            let waiting = deadline::waits(tx, &live)?;
+            let stale = kernel::decision::revalidate(&bound, &live, &plan, effect, now(), waiting)
+                .is_err()
+                || port.active(tx, &live).is_err();
+            let fact = json!({"request":id,"effect":hash(effect),"receipt":receipt,"business":business,"output":output,
                 "changed":changed,"stale":stale,"basis":kernel::decision::basis(&bound,&plan,effect),
                 "revision":bound["revision"],"at":now()});
-            tx.put("external_fact.v1",cmd,&fact)
+            tx.put("external_fact.v1", cmd, &fact)
         })?;
     }
     let record = |tx: &Tx<'_>| {
@@ -820,14 +834,7 @@ fn advance(port: &Local<'_>, db: &mut Ledger, r: &Value) -> Result<()> {
         }
         Ok(())
     };
-    loop {
-        match db.write(record) {
-            // Decided once, a workflow refuses the same decision again. Its receipt has to be
-            // recorded, not the step repeated.
-            Err(e) if kind == "workflow" && e.code == "storage_busy" && !port.stopping() => {}
-            recorded => return recorded,
-        }
-    }
+    remember(db, &record)
 }
 
 /// Takes the answer of the handler: its state, and no trace of the last wait.

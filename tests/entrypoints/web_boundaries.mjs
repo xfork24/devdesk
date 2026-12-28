@@ -116,3 +116,16 @@ test("shared Web source forbids engineering vocabulary without restricting plugi
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("Kit minimum is compared numerically, missing exports stop before page invocation", async () => {
+  const {webTargetProblem, pageExport, pageLoadProblem} = await import("../../web/src/core/web-target.ts");
+  for(const kit of [undefined,"0.4","0.6"]) assert.equal(webTargetProblem({sdk:1,kit},"0.6.0"),"");
+  assert.equal(webTargetProblem({sdk:1,kit:"0.9"},"0.10.0"),"");
+  for(const kit of ["1.0","0.7","0.10","0.6.3","0.x"]) assert.match(webTargetProblem({sdk:1,kit},"0.6.0"),/Web Kit/);
+  assert.match(webTargetProblem({sdk:2},"0.6.0"),/Web SDK 2/);
+  for(const name of ["constructor","toString","Missing"]) assert.throws(()=>pageExport({},name),new RegExp(name));
+  const page = () => "loaded";
+  assert.equal(pageExport({page},"page"),page);
+  assert.match(pageLoadProblem(new SyntaxError("devdesk-kit.mjs does not provide an export named 'missing'")), /缺少导出.*missing/);
+  assert.equal(pageLoadProblem(new Error("offline")), "offline");
+});

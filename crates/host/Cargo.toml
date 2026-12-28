@@ -20,6 +20,7 @@ devdesk-engineering-adapters = { path = "../engineering-adapters", optional = tr
 serde_json.workspace = true
 serde.workspace = true
 axum = "0.8"
+hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
 tokio = { version = "1", features = ["full"] }
 futures-util = "0.3"
 mime_guess = "2"

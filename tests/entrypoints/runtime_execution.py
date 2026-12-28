@@ -16,7 +16,7 @@ from domain_runtime import ROOT, infrastructure, until
 from domain_services import Client, activate, grants, start, stop, wait
 from runtime_nested import rejected
 from runtime_parity import STRICT, parity
-from runtime_pool import Pool
+from runtime_pool import Pool, post
 from runtime_release import _sign
 from runtime_replay import again, offline
 
@@ -296,6 +296,11 @@ def strict(pool):
     }
     pool.tokens["second"] = token
     pool.cfg["tokens"][token] = {"principal": "approver-b", "role": "approver"}
+    pool.tokens["same_owner"] = secrets.token_hex(24)
+    pool.cfg["tokens"][pool.tokens["same_owner"]] = {
+        "principal": "requester",
+        "role": "approver",
+    }
     binary = pool.root / "host"
     binary.write_text(
         "#!/bin/sh\nexport DEVDESK_EXECUTION_PROFILE="
@@ -389,6 +394,9 @@ def strict(pool):
         )
         assert snapshot["interaction"]["interaction_id"] == q["interaction_id"]
 
+    rejected(pool, "get", "same_owner", "denied", request_id=rid)
+    assert pool.rpc("approvals", "same_owner", request_id=rid)["items"] == []
+    rejected(pool, "respond", "same_owner", "stale", **args(rid, q, "approve"))
     signing_view(pool.rpc("get", "approver", request_id=rid))
     inbox = pool.rpc("approvals", "approver")["items"]
     signing_view(next(item["request"] for item in inbox if item["request_id"] == rid))
@@ -412,6 +420,43 @@ def strict(pool):
     assert pool.wait(rid, "completed")["result"]["confirmed"]
     rejected(pool, "get", "approver", "denied", request_id=rid)
     assert pool.rpc("respond", "approver", **vote) == first
+    # Revoking the first voter rejects the stale session, even for an exact
+    # replay. A fresh voter cannot use that invalidated partial quorum.
+    withdrawn = submit("quorum")
+    task = pool.wait(withdrawn, "waiting_interaction")["interaction"]
+    partial = args(withdrawn, task, "approve")
+    pool.rpc("respond", "approver", **partial)
+    post(
+        pool.url,
+        pool.tokens["admin"],
+        "/rpc",
+        {
+            "method": "service.access.revoke",
+            "params": dict(
+                pool.scope,
+                principal="approver",
+                role="approver",
+                expected_epoch=1,
+                command_id=uid(),
+            ),
+        },
+    )
+    pool.start("control")
+    for method in ("get", "events", "approvals"):
+        rejected(pool, method, "approver", "denied", request_id=withdrawn)
+    rejected(pool, "respond", "approver", "denied", **partial)
+    rejected(pool, "respond", "approver", "denied", **vote)
+    [blocked] = pool.rpc("approvals", "second", request_id=withdrawn)["items"]
+    assert blocked["blocked"] == "approval_revoked" and not blocked["decisions"]
+    rejected(
+        pool,
+        "respond",
+        "second",
+        "approval_revoked",
+        **args(withdrawn, task, "approve"),
+    )
+    assert pool.rpc("get", request_id=withdrawn)["status"] == "waiting_interaction"
+    pool.rpc("cancel", request_id=withdrawn, command_id=uid())
     denied = submit("unregistered")
     assert until(lambda: pool.rpc("get", request_id=denied)["status"] == "blocked")
     existing = submit("revoke")
@@ -454,6 +499,7 @@ def strict(pool):
                 "recovery_only": True,
                 "deep": deep,
                 "quorum": rid,
+                "revoked_vote": withdrawn,
                 "inventory": inventory,
                 "revoked": existing,
                 "denied": denied,

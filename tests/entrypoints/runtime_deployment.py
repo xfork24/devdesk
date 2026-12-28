@@ -122,8 +122,13 @@ def install(args, state):
     """The guide: unpack, install.sh, configure, pull, check."""
     with tarfile.open(args.archive) as archive:
         root = archive.getnames()[0].split('/')[0]
-        archive.extractall('/opt', filter='data')
-    # `tar` as root keeps the archive's owner, which is root. Python's data filter does the same.
+        # The data filter ignores directory modes. A runner umask of 002
+        # creates group-writable directories, which install.sh rightly rejects.
+        previous = os.umask(0o022)
+        try:
+            archive.extractall('/opt', filter='data')
+        finally:
+            os.umask(previous)
     sh(Path('/opt') / root / 'scripts/domain/deploy/install.sh')
     code, text = node_check('--role', 'runtime')
     (args.out / 'check-before.txt').write_text(text)

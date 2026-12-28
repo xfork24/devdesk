@@ -72,6 +72,7 @@ export type Kernel = {
 type Fixtures = {
   kernel: Kernel;
   domainPackages: string[];
+  executionProfile: string;
   trustedInlinePackages: boolean;
   forceDomainIframe: boolean;
   offlineDocker: boolean;
@@ -143,6 +144,7 @@ async function inlineSigner(
 // and activated before the case starts.
 export const test = base.extend<Fixtures>({
   domainPackages: [[], { option: true }],
+  executionProfile: ["", { option: true }],
   trustedInlinePackages: [false, { option: true }],
   forceDomainIframe: [false, { option: true }],
   offlineDocker: [false, { option: true }],
@@ -151,6 +153,7 @@ export const test = base.extend<Fixtures>({
     {
       domainPackages,
       trustedInlinePackages,
+      executionProfile,
       forceDomainIframe,
       offlineDocker,
       operatorSite,
@@ -165,6 +168,8 @@ export const test = base.extend<Fixtures>({
     // The release Host has no build-tree SDK lookup. Provision the same
     // processing dependency that the archive builder uses.
     kernelEnv.DEVDESK_SDK = domainSdk;
+    if (executionProfile)
+      kernelEnv.DEVDESK_EXECUTION_PROFILE = executionProfile;
     if (forceDomainIframe) kernelEnv.DEVDESK_FORCE_DOMAIN_IFRAME = "1";
     if (operatorSite)
       Object.assign(

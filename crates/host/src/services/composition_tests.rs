@@ -667,3 +667,34 @@ fn service_scheduler_resumes_due_interaction_and_stops_cleanly() -> Result<()> {
     assert!(resumed["interaction"]["expires_at"].as_u64().unwrap() > now());
     Ok(())
 }
+
+#[test]
+fn formal_gate_cannot_be_signed_by_its_own_local_applicant() -> Result<()> {
+    let dir = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
+    let mut db = Ledger::open(&w)?;
+    for role in ["approver", "release_approver"] {
+        let mut r = signing_request();
+        r["interaction"]["role"] = json!(role);
+        r["interaction"]["data"]["binding"] = json!("decide");
+        let error = db
+            .write(|tx| routing::respond(tx, &w, &mut r, &signer_named("user"), &approval()))
+            .unwrap_err();
+        assert!(error.message.contains("独立授权人"));
+        assert_eq!(r["decisions"], json!([]));
+    }
+    Ok(())
+}
+
+#[test]
+fn former_signing_tokens_are_not_read_capabilities() -> Result<()> {
+    let dir = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
+    let mut db = Ledger::open(&w)?;
+    let p = json!({"project_id":"p","service":"example.test","version":1});
+    let token = uid();
+    let v = json!({"scope":scope(&p)?,"subject":"former","source":"portal","role":"approver","expires_at":now()+60_000});
+    db.write(|tx| tx.put("grant", &token, &v))?;
+    assert!(Access::authorize(&db.read(), &Credential::Bearer(token), &p).is_err());
+    Ok(())
+}

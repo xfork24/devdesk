@@ -5,6 +5,7 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
+import { pageExport, pageLoadProblem } from "./web-target";
 import { createRoot } from "react-dom/client";
 import { DomainProvider } from "../sdk/context";
 import { connectSandbox, type SandboxState } from "../sdk/sandbox-runtime";
@@ -76,13 +77,12 @@ function start(event: MessageEvent) {
 
   void loading
     .then((module) => {
-      const Page: unknown = module[exportName];
-      if (typeof Page !== "function") throw new Error("领域页面入口无效");
+      const Page = pageExport(module, exportName);
       root.render(<SandboxPage Page={Page as ComponentType} />);
       port.postMessage({ type: "ready" });
     })
     .catch((error: unknown) =>
-      port.postMessage({ type: "page-error", reason: String(error) }),
+      port.postMessage({ type: "page-error", reason: pageLoadProblem(error) }),
     );
 }
 

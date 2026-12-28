@@ -59,6 +59,7 @@ pub(crate) use http::{
 pub(crate) use runner::start_scheduler;
 use store::{Ledger, Tx};
 use uuid::Uuid;
+pub(crate) use watching::delegation_updated;
 pub(crate) use workflow::delegated_service;
 
 pub(crate) fn digest_in_use(w: &Workspace, digest: &str) -> Result<Option<String>> {
@@ -170,7 +171,8 @@ impl Access {
             ),
             Credential::Bearer(secret) => {
                 let v = Self::grant(tx, secret)?;
-                if !covers(&v, &key) {
+                // A role removed from issuance must not keep reading via old grants.
+                if requests::signer(text(&v, "role")?) || !covers(&v, &key) {
                     throttle::global().fail(secret, now());
                     return Err(denied());
                 }

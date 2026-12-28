@@ -1,6 +1,14 @@
 //! The public interface of Control, as an executor uses it. Every command has its own identity, so
 //! that a lost answer can be asked for again, at another Control as well.
 use super::*;
+use axum::{
+    body::{Body, to_bytes},
+    http::{HeaderValue, Method, Request, Uri, header},
+};
+use hyper_util::{
+    client::legacy::{Client, connect::HttpConnector},
+    rt::{TokioExecutor, TokioTimer},
+};
 use std::{
     io::Write,
     process::{Command, Stdio},
@@ -35,7 +43,68 @@ impl std::fmt::Display for Refusal {
 }
 pub(super) type Reply = Result<Value, Refusal>;
 
+const REPLY_LIMIT: usize = 64 << 20;
+
+struct Local {
+    runtime: tokio::runtime::Handle,
+    client: Client<HttpConnector, Body>,
+}
+
+impl Local {
+    fn open() -> Option<Self> {
+        let runtime = tokio::runtime::Handle::try_current().ok()?;
+        let mut connector = HttpConnector::new();
+        connector.set_connect_timeout(Some(Duration::from_secs(3)));
+        let client = Client::builder(TokioExecutor::new())
+            .pool_timer(TokioTimer::new())
+            .pool_idle_timeout(Duration::from_secs(30))
+            .pool_max_idle_per_host(8)
+            // Only insist() may retry, with the original command identity.
+            .retry_canceled_requests(false)
+            .build(connector);
+        Some(Self { runtime, client })
+    }
+
+    fn exchange(
+        &self,
+        uri: Uri,
+        token: &str,
+        body: Option<&str>,
+        patience: Duration,
+    ) -> Option<Reply> {
+        let mut auth = HeaderValue::from_str(&format!("Bearer {token}")).ok()?;
+        auth.set_sensitive(true);
+        let mut req = Request::builder()
+            .uri(uri)
+            .header(header::AUTHORIZATION, auth);
+        if body.is_some() {
+            req = req
+                .method(Method::POST)
+                .header(header::CONTENT_TYPE, "application/json");
+        }
+        let req = req
+            .body(Body::from(body.unwrap_or_default().to_owned()))
+            .ok()?;
+        // Called only from the blocking executor and its OS threads. There
+        // is no redirect handler, proxy, or second transport after sending.
+        self.runtime.block_on(async {
+            tokio::time::timeout(patience, async {
+                let reply = self.client.request(req).await.ok()?;
+                let status = reply.status().as_u16();
+                let bytes = to_bytes(Body::new(reply.into_body()), REPLY_LIMIT)
+                    .await
+                    .ok()?;
+                Control::reply(status, &bytes)
+            })
+            .await
+            .ok()
+            .flatten()
+        })
+    }
+}
+
 pub(super) struct Control {
+    local: Option<Local>,
     cfg: Arc<Config>,
     /// The one that answered last.
     preferred: AtomicUsize,
@@ -50,11 +119,19 @@ impl Control {
         Ok(Self {
             cfg,
             preferred: AtomicUsize::new(0),
+            local: Local::open(),
             header,
         })
     }
 
-    fn curl(&self, patience: Duration) -> Command {
+    fn ask(&self, url: &str, patience: Duration, body: Option<&str>) -> Option<Reply> {
+        if let Some(local) = &self.local
+            && let Ok(uri) = url.parse::<Uri>()
+            && uri.scheme_str() == Some("http")
+            && matches!(uri.host(), Some("127.0.0.1" | "[::1]"))
+        {
+            return local.exchange(uri, &self.cfg.token, body, patience);
+        }
         let mut command = Command::new("curl");
         command
             .args(["-q", "--silent", "--max-redirs", "0", "--noproxy", "*"])
@@ -66,11 +143,15 @@ impl Control {
         if let Some(authority) = &self.cfg.control_ca {
             command.arg("--cacert").arg(authority);
         }
-        command
-    }
-
-    /// One attempt. `None`: nobody can say whether the request has arrived.
-    fn ask(&self, mut command: Command, body: Option<&str>) -> Option<Reply> {
+        if body.is_some() {
+            command.args([
+                "--header",
+                "Content-Type: application/json",
+                "--data-binary",
+                "@-",
+            ]);
+        }
+        command.args(["--max-filesize", &REPLY_LIMIT.to_string(), "--url", url]);
         command.stdin(Stdio::piped()).stdout(Stdio::piped());
         let mut child = command.stderr(Stdio::null()).spawn().ok()?;
         let mut input = child.stdin.take()?;
@@ -82,8 +163,12 @@ impl Control {
         if !done.status.success() || status == "000" {
             return None;
         }
-        let value: Value = serde_json::from_str(text).ok()?;
-        if status == "200" {
+        Self::reply(status.parse().ok()?, text.as_bytes())
+    }
+
+    fn reply(status: u16, text: &[u8]) -> Option<Reply> {
+        let value: Value = serde_json::from_slice(text).ok()?;
+        if status == 200 {
             return Some(Ok(value));
         }
         let error = &value["error"];
@@ -128,12 +213,7 @@ impl Control {
             "params":params})
         .to_string();
         self.insist(until, |base, patience| {
-            let mut command = self.curl(patience);
-            command
-                .args(["--header", "Content-Type: application/json"])
-                .args(["--data-binary", "@-"])
-                .args(["--url", &format!("{base}/rpc")]);
-            self.ask(command, Some(&body))
+            self.ask(&format!("{base}/rpc"), patience, Some(&body))
         })
         .map(|answer| answer["result"].clone())
     }
@@ -149,12 +229,106 @@ impl Control {
             .finish();
         let patience = Duration::from_secs(wait + 10);
         let answer = self.insist(Instant::now() + patience, |base, _| {
-            let mut command = self.curl(patience);
-            command.args(["--url", &format!("{base}/service/feed?{query}")]);
-            self.ask(command, None)
+            self.ask(&format!("{base}/service/feed?{query}"), patience, None)
         })?;
         answer["next_cursor"]
             .as_i64()
             .ok_or_else(|| Refusal::new("invalid_feed", ""))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{Json, Router, extract::ConnectInfo, http::HeaderMap, routing::post};
+    use std::net::SocketAddr;
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn local_control_reuses_the_socket_and_does_not_follow_redirects() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let server = Router::new()
+            .route(
+                "/rpc",
+                post(
+                    |ConnectInfo(peer): ConnectInfo<SocketAddr>,
+                     headers: HeaderMap,
+                     Json(p): Json<Value>| async move {
+                        assert_eq!(headers[header::AUTHORIZATION], "Bearer isolated");
+                        assert_eq!(p["method"], "service.agent.waiting");
+                        Json(json!({"result":peer.port()}))
+                    },
+                ),
+            )
+            .route(
+                "/moved",
+                post(|| async { axum::response::Redirect::temporary("/rpc") }),
+            )
+            .route(
+                "/slow",
+                post(|| async {
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                    Json(json!({"result":true}))
+                }),
+            );
+        let task = tokio::spawn(async move {
+            axum::serve(
+                listener,
+                server.into_make_service_with_connect_info::<SocketAddr>(),
+            )
+            .await
+            .unwrap();
+        });
+        let cfg=serde_json::from_value(json!({"controls":[base],"token":"isolated","project_id":"p","service":"s","version":1,"image":"i","models":{}})).unwrap();
+        let mut control = Control::new(Arc::new(cfg)).unwrap();
+        tokio::task::spawn_blocking(move || {
+            let mut pool = control.local.take();
+            assert!(pool.is_some());
+            for pooled in [false, true] {
+                if pooled {
+                    control.local = pool.take();
+                }
+                let mut peers = BTreeSet::new();
+                let mut samples = vec![];
+                for _ in 0..8 {
+                    let start = Instant::now();
+                    let result = control
+                        .call("waiting", &json!({}), start + Duration::from_secs(5))
+                        .unwrap();
+                    peers.insert(result.as_u64().unwrap());
+                    samples.push(start.elapsed());
+                }
+                eprintln!(
+                    "pooled={pooled} connections={} times={samples:?}",
+                    peers.len()
+                );
+                assert_eq!(peers.len(), if pooled { 1 } else { 8 });
+            }
+            let body = Some(r#"{"method":"service.agent.waiting"}"#);
+            assert!(
+                control
+                    .ask(&format!("{base}/moved"), Duration::from_secs(2), body)
+                    .is_none()
+            );
+            for _ in 0..3 {
+                assert!(
+                    control
+                        .ask(&format!("{base}/slow"), Duration::from_millis(50), body)
+                        .is_none()
+                );
+            }
+            assert!(
+                control
+                    .call(
+                        "waiting",
+                        &json!({}),
+                        Instant::now() + Duration::from_secs(5)
+                    )
+                    .is_ok()
+            );
+        })
+        .await
+        .unwrap();
+        task.abort();
     }
 }

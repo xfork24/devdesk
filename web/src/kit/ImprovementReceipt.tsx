@@ -315,6 +315,13 @@ function Publication({
     !domain?.isolated ||
     !!domain.canRequest?.("workflow.improvement.experience");
   const [busy, setBusy] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [preview, setPreview] = useState<{
+    revision: number;
+    body: string;
+    applies_when: string;
+    digest: string;
+  }>();
   const [error, setError] = useState("");
   const read = useReading(
     request,
@@ -346,27 +353,59 @@ function Publication({
       </div>
     );
   }
-  async function apply(publication: string) {
+  const reviewed = preview?.revision === current.revision ? preview : undefined;
+  async function apply(
+    publication: "preview" | "publish" | "withdraw" | "revoke",
+  ) {
+    if (publication === "publish" && !reviewed) return;
     if (busy || !current) return;
     setBusy(true);
     setError("");
     try {
-      await request("workflow.improvement.experience", {
+      const receipt = await request("workflow.improvement.experience", {
         command_id: crypto.randomUUID(),
         project_id: projectId,
         target: id,
         expected_revision: current.revision,
-        payload: { publication, candidate_digest: data.candidate_digest },
+        payload: {
+          publication,
+          candidate_digest: data.candidate_digest,
+          ...(publication === "publish" && { export_digest: reviewed?.digest }),
+        },
       });
+      if (publication === "preview") {
+        const item = receipt?.export;
+        if (
+          receipt?.revision !== current.revision ||
+          typeof item?.digest !== "string" ||
+          !item.digest ||
+          typeof item.body !== "string" ||
+          typeof item.applies_when !== "string"
+        )
+          throw new Error("预览无效，请重新核对版本");
+        setPreview({
+          revision: current.revision,
+          digest: item.digest,
+          body: item.body,
+          applies_when: item.applies_when,
+        });
+        return;
+      }
+      setPreview(undefined);
       read.retry();
     } catch (e) {
+      setPreview(undefined);
+      read.retry();
       setError(String(e));
     } finally {
       setBusy(false);
     }
   }
   return (
-    <details>
+    <details
+      open={expanded}
+      onToggle={(event) => setExpanded(event.currentTarget.open)}
+    >
       <summary>
         跨项目发布 ·{" "}
         {
@@ -380,19 +419,41 @@ function Publication({
           )[status]
         }
       </summary>
-      <p>
-        仅共享以下方法正文与适用条件。请核实无项目专用信息，接收方需独立验收。
-      </p>
-      <p>{data.candidate.applies_when}</p>
-      <pre>{data.candidate.body}</pre>
-      {status === "unpublished" && !rolledBack && (
-        <ActionButton
-          type="button"
-          disabled={busy}
-          onClick={() => apply("publish")}
-        >
-          确认发布此版本
-        </ActionButton>
+      {status === "unpublished" &&
+        !rolledBack &&
+        (reviewed ? (
+          <section aria-label="共享内容预览">
+            <p>请核实正文与适用条件中没有项目专用信息。接收方需独立验收。</p>
+            <p>{reviewed.applies_when}</p>
+            <pre>{reviewed.body}</pre>
+            <p>
+              版本摘要 <code>{reviewed.digest}</code>
+            </p>
+            <ActionButton
+              type="button"
+              disabled={busy}
+              onClick={() => apply("publish")}
+            >
+              确认发布此版本
+            </ActionButton>
+          </section>
+        ) : (
+          <ActionButton
+            type="button"
+            disabled={busy}
+            onClick={() => apply("preview")}
+          >
+            预览共享内容
+          </ActionButton>
+        ))}
+      {status !== "unpublished" && (
+        <>
+          <p>{current.data.applies_when}</p>
+          <pre>{current.data.body}</pre>
+          <p>
+            版本摘要 <code>{current.data.digest}</code>
+          </p>
+        </>
       )}
       {status === "published" && (
         <ActionButton
@@ -649,6 +710,7 @@ export function ImprovementReceipt({
                     data.independent_review?.receipt?.portable === true &&
                     data.candidate?.classification === "general")) && (
                   <Publication
+                    key={JSON.stringify([projectId, id, data.candidate_digest])}
                     request={request}
                     projectId={projectId}
                     id={id}

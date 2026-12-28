@@ -192,3 +192,39 @@ test("修改业务时可移除旧版生成的首页，保留定制首页和其�
   directory.contribution = "acme.custom";
   assert.throws(() => auditSuccessor(before, candidate), /未保留原入口/);
 });
+
+test("交互模型先检查每个等待出口，再从同一份规则导出交付与预检依据", async () => {
+  const { compileService } = await import("../lib/service-model.mjs");
+  const model = JSON.parse(readFileSync(new URL("../../../tests/fixtures/domain-models/dispatch-review.json", import.meta.url)));
+  const files = compileService(model);
+  const root = "services/prepare";
+  const contract = files.get(root + "/service.json");
+  const sample = files.get(root + "/fixtures/review.json");
+  assert.deepEqual(contract.resources.execution_v1, sample.execution_v1);
+  for (const gate of contract.interactions) {
+    const wait = sample.states.find((state) => state.role === gate.role);
+    assert.deepEqual(new Set(gate.actions), new Set(Object.keys(wait.next)));
+    assert.equal(wait.cancel, "cancelling");
+  }
+  assert.deepEqual(sample.retry, {after:["cancelled","failed"],request_key:"new"});
+  const { handlers } = await import("data:text/javascript," + encodeURIComponent(files.get(root + "/src/handler.mjs")));
+  const run = handlers[contract.handler];
+  const draft = run({input:model.example});
+  assert.equal(draft.effect.kind,"file");
+  const ready = run({input:model.example,state:draft.state,receipt:sample.receipts[1]});
+  assert.equal(ready.effect.role, "approver");
+  assert.equal(ready.effect.quorum, contract.resources.execution_v1.max_quorum);
+  assert.equal(ready.effect.kind, "interaction");
+  assert.deepEqual(ready.effect.data.proposal, sample.expect.result);
+  assert.equal(run({input:model.example,state:{step:"old-stage"}}).effect.code,"unknown_step");
+  for (const id of ["supplement","signoff"]) {
+    const invalid = structuredClone(model);
+    invalid.review.exits[id].pop();
+    assert.throws(()=>compileService(invalid),new RegExp("exits."+id));
+  }
+  assert.throws(()=>compileService({...model,file:undefined}),/file 指定交付文件/);
+  assert.throws(()=>compileService({...model,service:{...model.service,modes:["none"]}}), /interactive/);
+  const rigid = structuredClone(model);
+  rigid.service.input_schema.required.push("site");
+  assert.throws(()=>compileService(rigid),/review.field/);
+});

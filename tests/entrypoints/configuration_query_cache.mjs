@@ -638,3 +638,58 @@ test("empty responses release slots and a cancelled last waiter never starts", a
   assert.deepEqual(await Promise.all([first, next]), [undefined, 1]);
   assert.equal(called, false);
 });
+
+test("service state projection accepts frozen terminal outcomes and denies unknown actions", async () => {
+  const {serviceState} = await import("../../web/src/sdk/service-state.ts");
+  for (const [status,outcome] of [["completed","success"],["failed","failure"],["cancelled","cancelled"]]) {
+    assert.deepEqual(serviceState(status),{ known:true, finished:true, outcome, canCancel:false, canReply:false });
+  }
+  assert.equal(serviceState("waiting_interaction").canReply,true);
+  assert.equal(serviceState("blocked").canCancel,true);
+  assert.equal(serviceState("cancelling").canCancel,false);
+  for (const status of [undefined, "future_state", "constructor", "__proto__"]) {
+    assert.deepEqual(serviceState(status), {known:false,finished:false,outcome:null,canCancel:false,canReply:false});
+  }
+});
+
+test("clear releases coalesced readers even if the transport ignores cancellation", async () => {
+  const cache = new QueryCache(1);
+  let queued = false;
+  const ignoresAbort = () => new Promise(() => {});
+  const a = cache.read("a", ignoresAbort);
+  const b = cache.read("a", ignoresAbort);
+  const c = cache.read("c", async () => { queued = true; });
+  await tick();
+  cache.clear();
+  await Promise.all([a,b,c].map((read) => assert.rejects(read, {name:"AbortError"})));
+  assert.equal(queued, false);
+  assert.equal(await cache.read("a", async () => 42),42);
+});
+
+test("aborting before admission never starts cancelled work, including the next microtask", async () => {
+  const cache = new QueryCache(1);
+  const called = [];
+  const controller = new AbortController();
+  const aborted = cache.read("a", async () => called.push("old"), controller.signal);
+  const live = cache.read("b", async () => called.push("new"));
+  controller.abort();
+  await assert.rejects(aborted, {name:"AbortError"});
+  await live;
+  assert.deepEqual(called, ["new"]);
+});
+
+test("an abort handler can start a replacement while the previous generation clears", async () => {
+  const cache = new QueryCache(1);
+  let next;
+  const first = cache.read("same", (signal) => new Promise((resolve) => {
+    signal.addEventListener("abort", () => {
+      next = cache.read("same", async () => "replacement");
+      resolve("stale");
+    });
+  }));
+  await tick();
+  cache.clear();
+  await assert.rejects(first, { name: "AbortError" });
+  assert.equal(await next, "replacement");
+  assert.equal(cache.peek("same"), "replacement");
+});

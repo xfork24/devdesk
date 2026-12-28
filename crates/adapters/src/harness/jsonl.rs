@@ -23,6 +23,9 @@ fn decode_frame(bytes: &[u8], resumes: &Mutex<HashSet<u64>>) -> Option<(Value, b
     Some((frame, resume))
 }
 
+#[path = "acp_tail.rs"]
+mod acp_tail;
+
 struct Journal {
     file: Mutex<File>,
     timing: Option<performance::NativeProtocolTiming>,
@@ -256,18 +259,6 @@ impl Journal {
                 .map_err(storage)?;
                 tails.remove(&key);
             }
-        }
-        if frame.get("method").is_none()
-            || (method == "session/update"
-                && matches!(
-                    frame["params"]["update"]["sessionUpdate"].as_str(),
-                    Some("tool_call" | "tool_call_update")
-                ))
-        {
-            self.stream_tails
-                .lock()
-                .map_err(storage)?
-                .retain(|k, _| !k.starts_with("acp:"));
         }
         let mut clean = self.sanitize(&frame, "");
         if let Some(outputs) = &self.command_outputs {
@@ -656,6 +647,17 @@ impl JsonlProcess {
                     break;
                 }
                 let mut frame = if let Some(log) = &log {
+                    let Ok(tails) = log.finish_acp_streams(&frame) else {
+                        signal.store(true, Ordering::Release);
+                        break;
+                    };
+                    for tail in tails {
+                        for ready in batch.push(tail) {
+                            if !enqueue(ready) {
+                                return;
+                            }
+                        }
+                    }
                     match log.inbound(frame) {
                         Ok(Some(frame)) => frame,
                         Ok(None) => continue,

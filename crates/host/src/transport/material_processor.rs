@@ -632,6 +632,17 @@ pub(crate) fn workflow_process(
 
 const RECEIPTS: &str = "devdesk.material.process.v1";
 
+/// The processor owns the intent/receipt pair. Its callers only need to
+/// know whether they can safely settle a cancellation or retry.
+pub(crate) fn awaiting_receipt(engine: &Engine, project: &str, command: &str) -> Result<bool> {
+    let key = receipt_key(project, command);
+    Ok(engine
+        .store
+        .extension_state_get(ocr_policy::INTENTS, &key)?
+        .is_some()
+        && engine.store.extension_state_get(RECEIPTS, &key)?.is_none())
+}
+
 fn command_of(request: &devdesk_core::PlatformToolRequest) -> String {
     configuration_hash(&(&request.execution_id, &request.arguments))
 }

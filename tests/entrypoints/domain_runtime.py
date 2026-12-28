@@ -342,6 +342,21 @@ def main():
                     browser=pool if args.inspection_browser else None,
                 )
                 archive = pool.archive(state["request_id"])
+                # Independent preflight with an empty PATH and no connection
+                # settings. Keep only the replay verdict in the public report.
+                from runtime_replay import offline
+
+                replay_file = root / "inspection-archive.json"
+                replay_file.write_text(json.dumps(archive))
+                replay, error = offline(pool.host, replay_file)
+                assert replay and replay["result"] == "equal", (error, replay)
+                assert replay["events"] == len(archive["events"]) and replay["decided"] > 0
+                checkpoint = archive["events"][-1]["checkpoint"]
+                assert checkpoint["status"] == "completed"
+                archived_files = {(f["kind"], f["reference"]["sha256"]) for f in checkpoint["files"]}
+                assert ("final", result["sha256"]) in archived_files, archived_files
+                assert ("input", result["image"]) in archived_files, archived_files
+                replay_file.unlink()
                 from runtime_cutover import db
 
                 # The disposable DB contains only this inspection and its files.
@@ -366,13 +381,34 @@ def main():
                         "-c",
                         "SELECT kind, count(*), sum(pg_column_size(body)) FROM runtime_record GROUP BY kind ORDER BY kind",
                     ).splitlines(),
+                    # Count logical bytes once per content digest. A freshly
+                    # pinned object can still be waiting for a reference scan.
+                    # Report that separately from an uncommitted reservation.
+                    "objects_by_state": db(
+                        database,
+                        "-c",
+                        """SELECT body->>'state',
+                                  coalesce(body->>'referenced', 'false'),
+                                  count(*), sum((body->>'size')::bigint)
+                           FROM runtime_record WHERE kind='object'
+                           GROUP BY 1,2 ORDER BY 1,2""",
+                    ).splitlines(),
+                    "upload_metadata_bytes": int(db(
+                        database, "-c",
+                        """SELECT coalesce(sum(pg_column_size(body)), 0)
+                           FROM runtime_record WHERE kind='upload'""",
+                    )),
                     "archive_events": len(archive["events"]),
+                    "archive_decisions": replay["decided"],
+                    "archive_replay": replay["result"],
+                    "archive_bytes": len(json.dumps(archive, separators=(",", ":"), ensure_ascii=False).encode()),
                     "objects_bytes_on_disk": sum(
                         f.stat().st_size
                         for f in (root / "minio" / "runtime").rglob("*")
                         if f.is_file()
                     ),
                 }
+                assert stats["objects_by_state"]
                 assert int(stats["history"].split("|")[0]) == len(archive["events"])
                 (pool.out / "inspection-storage.json").write_text(
                     json.dumps(stats, indent=2) + "\n"
@@ -380,6 +416,8 @@ def main():
                 from runtime_sdk import download
 
                 download(pool, state["request_id"])
+                receipt = json.loads((pool.out / "sdk-download.json").read_text())
+                assert receipt["sha256"] == result["sha256"]
                 print("D: inspection handoff and archive OK", result)
         return
     if args.suite == "C":

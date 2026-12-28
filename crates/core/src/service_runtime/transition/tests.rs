@@ -335,3 +335,33 @@ fn pending_cost_keeps_the_stop_and_never_publishes_a_premature_end() {
         "request.cancelled"
     );
 }
+
+#[test]
+fn cancellation_projection_matches_the_wire_and_preserves_frozen_errors() {
+    let rules: Value = serde_json::from_str(include_str!(
+        "../../../../../web/src/sdk/service-states.json"
+    ))
+    .unwrap();
+    for (status, rule) in rules.as_object().unwrap() {
+        let mut r = with(status, json!({"error":{"code":"prior"},"input":{"id":42}}));
+        let before = r.clone();
+        assert_eq!(terminal(&r), !rule["end"].is_null(), "{status}");
+        let changed = cancel(&mut r, "alice").unwrap().is_some();
+        assert_eq!(changed, !rule["cancel"].is_null(), "{status}");
+        if changed {
+            assert_eq!(r["status"], rule["cancel"]);
+            assert_eq!(r["status"], json!(Status::Cancelling));
+            assert!(r["interaction"].is_null());
+            assert_eq!(r["input"], before["input"]);
+            assert_eq!(r["error"], before["error"]);
+            assert!(cancel(&mut r, "other").unwrap().is_none());
+            assert!(settled(&mut r, &DELEGATED).is_none());
+            let verdict = settled(&mut r, &NOTHING).unwrap();
+            assert_eq!(verdict.status, Some(Status::Cancelled));
+            assert_eq!(rules[r["status"].as_str().unwrap()]["end"], "cancelled");
+            assert_eq!(r["error"], before["error"]);
+        } else {
+            assert_eq!(r, before);
+        }
+    }
+}

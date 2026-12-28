@@ -183,8 +183,8 @@ def get(url, token=None):
         return error.code, error.headers, json.loads(raw) if raw else None
 
 
-def call(pool, method="get", role="requester", request_id="x"):
-    params = dict(pool.scope, request_id=request_id)
+def call(pool, method="get", role="requester", request_id="x", **extra):
+    params = dict(pool.scope, request_id=request_id, **extra)
     body = {"method": "service." + method, "params": params}
     asked = Request(
         pool.url + "/rpc",

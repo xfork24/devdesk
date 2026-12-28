@@ -60,24 +60,51 @@ fn read_usage(
 ) -> std::result::Result<Value, (&'static str, usize)> {
     let mut cursors = BTreeSet::new();
     let mut totals = None;
+    let mut turns = BTreeSet::new();
     loop {
         let page = cursors.len() + 1;
-        let data = load(&query).map_err(|_| ("usage_read_failed", page))?;
+        let data = load(&query).map_err(|e| {
+            let reason = if e.code == "usage_snapshot_changed" {
+                "usage_changed"
+            } else {
+                "usage_read_failed"
+            };
+            (reason, page)
+        })?;
         let current = &data["scope_totals"];
-        if !current["turn_count"].is_u64() || !data["turns"].is_array() {
+        let (Some(expected), Some(rows)) =
+            (current["turn_count"].as_u64(), data["turns"].as_array())
+        else {
             return Err(("usage_incomplete", page));
-        }
+        };
         if totals.as_ref().is_some_and(|previous| previous != current) {
             return Err(("usage_changed", page));
         }
-        for row in data["turns"].as_array().unwrap() {
+        let more = !data["next_cursor"].is_null();
+        if more && !cursors.insert(data["next_cursor"].to_string()) {
+            return Err(("usage_cursor_repeated", page));
+        }
+        for row in rows {
+            let (Some(session), Some(turn)) = (row["session_id"].as_str(), row["turn_id"].as_str())
+            else {
+                return Err(("usage_incomplete", page));
+            };
+            if !turns.insert((session.to_owned(), turn.to_owned())) {
+                return Err(("usage_turn_repeated", page));
+            }
+        }
+        let observed = turns.len() as u64;
+        if observed > expected
+            || (more && (rows.is_empty() || observed == expected))
+            || (!more && observed != expected)
+        {
+            return Err(("usage_incomplete", page));
+        }
+        for row in rows {
             visit(row);
         }
-        if data["next_cursor"].is_null() {
+        if !more {
             return Ok(current.clone());
-        }
-        if !cursors.insert(data["next_cursor"].to_string()) {
-            return Err(("usage_cursor_repeated", page));
         }
         totals = Some(current.clone());
         query["cursor"] = data["next_cursor"].clone();
@@ -132,13 +159,13 @@ fn walk(
         let totals = match read {
             Err((code, page)) => {
                 gaps.push(
-                    json!({"root":root,"reason":code,"page":page,"responsible":"host_operator"}),
+                    json!({"root":root,"reason":code,"project_id":project,"page":page,"responsible":"host_operator"}),
                 );
                 Value::Null
             }
             Ok(v) if v["turn_count"] == 0 => {
                 gaps.push(
-                    json!({"root":root,"reason":"no_turns","responsible":"project_operator"}),
+                    json!({"root":root,"project_id":project,"reason":"no_turns","responsible":"project_operator"}),
                 );
                 Value::Null
             }
@@ -148,7 +175,7 @@ fn walk(
                     ("unknown_cost_turns", "cost_missing"),
                 ] {
                     if v[field].as_u64() != Some(0) {
-                        gaps.push(json!({"root":root,"reason":reason,"turns":v[field],"responsible":"model_operator"}));
+                        gaps.push(json!({"root":root,"project_id":project,"reason":reason,"turns":v[field],"responsible":"model_operator"}));
                     }
                 }
                 v
@@ -167,7 +194,7 @@ fn walk(
         )?;
     }
     if r["ticket"].is_object() && r["target_root"].is_null() {
-        gaps.push(json!({"reason":"delegation_unbound","responsible":"project_operator"}));
+        gaps.push(json!({"project_id":project,"reason":"delegation_unbound","responsible":"project_operator"}));
         own.unknown_usage += 1;
         own.unknown_cost += 1
     }
@@ -184,7 +211,7 @@ fn walk(
     Ok((
         json!({"request_id":r["id"],"service":r["service"],"version":r["version"],"digest":r["digest"],"organization":r["organization"],
         "project_id":project,"status":r["status"],"ticket":r["ticket"],"workflows":r["workflows"],"target_root":r["target_root"],
-        "decisions":r["decisions"],"participants":participants,"improvement_requests":improvements,"feedback":r["feedback"],"direct":own,"subtree":total,"usage_gaps":gaps,"accounting":"diagnostic","payer":"unassigned","children":children}),
+        "decisions":r["decisions"],"participants":participants,"improvement_requests":improvements,"feedback":r["feedback"],"direct":own,"subtree":total,"usage_gaps":gaps,"accounting":"diagnostic","payer":"unassigned","billable":false,"children":children}),
         total,
     ))
 }
@@ -224,8 +251,7 @@ fn rerouting_retry_cancellation_and_unknowns() {
 
 #[test]
 fn partial_usage_never_becomes_verified_zero() {
-    let first =
-        json!({"scope_totals":{"turn_count":2,"known_tokens":42},"turns":[1],"next_cursor":"two"});
+    let first = json!({"scope_totals":{"turn_count":2,"known_tokens":42},"turns":[{"session_id":"s","turn_id":"first"}],"next_cursor":"two"});
     let mut rows = vec![];
     let result = read_usage(
         json!({}),
@@ -238,7 +264,7 @@ fn partial_usage_never_becomes_verified_zero() {
         },
         |row| rows.push(row.clone()),
     );
-    assert_eq!(rows, vec![json!(1)]);
+    assert_eq!(rows, vec![first["turns"][0].clone()]);
     assert_eq!(result, Err(("usage_read_failed", 2)));
     assert_eq!(
         read_usage(json!({}), |_| Ok(first.clone()), |_| {}),
@@ -250,6 +276,7 @@ fn partial_usage_never_becomes_verified_zero() {
             let mut page = first.clone();
             if q["cursor"] == "two" {
                 page["next_cursor"] = Value::Null;
+                page["turns"][0]["turn_id"] = json!("second");
             }
             Ok(page)
         },
@@ -257,4 +284,48 @@ fn partial_usage_never_becomes_verified_zero() {
     )
     .unwrap();
     assert_eq!(total["known_tokens"], 42);
+}
+
+#[test]
+fn a_missing_page_and_a_snapshot_change_are_distinguishable() {
+    let first = json!({"scope_totals":{"turn_count":2},"turns":[{"session_id":"s","turn_id":"first"}],"next_cursor":"next"});
+    for (turns, reason) in [
+        (json!([]), "usage_incomplete"),
+        (
+            json!([{"session_id":"s","turn_id":"second"},{"session_id":"s","turn_id":"third"}]),
+            "usage_incomplete",
+        ),
+        (first["turns"].clone(), "usage_turn_repeated"),
+    ] {
+        let last = json!({"scope_totals":{"turn_count":2},"turns":turns,"next_cursor":null});
+        assert_eq!(
+            read_usage(
+                json!({}),
+                |q| Ok(if q["cursor"].is_null() {
+                    first.clone()
+                } else {
+                    last.clone()
+                }),
+                |_| {}
+            ),
+            Err((reason, 2))
+        );
+    }
+    assert_eq!(
+        read_usage(
+            json!({}),
+            |_| Err(err("usage_snapshot_changed", "fresh cursor required")),
+            |_| {}
+        ),
+        Err(("usage_changed", 1))
+    );
+    assert_eq!(
+        read_usage(
+            json!({}),
+            |_| Ok(json!({"scope_totals":{"turn_count":0},"turns":[]})),
+            |_| {}
+        )
+        .unwrap()["turn_count"],
+        0
+    );
 }

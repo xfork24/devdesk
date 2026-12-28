@@ -16,6 +16,31 @@ use std::{
 use uuid::Uuid;
 
 const CHUNK: usize = 1024 * 1024;
+pub(crate) const MAX_FILE: u64 = 64 << 20;
+static ASSEMBLING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Reservation for the buffer used by one upload commit. Applying it
+/// before allocation also bounds parallel commits of different projects.
+pub(crate) struct Assembly(u64);
+impl Assembly {
+    pub(crate) fn reserve(size: u64) -> Option<Self> {
+        use std::sync::atomic::Ordering::Relaxed;
+        if size > MAX_FILE {
+            return None;
+        }
+        ASSEMBLING
+            .try_update(Relaxed, Relaxed, |held| {
+                (held + size <= 2 * MAX_FILE).then_some(held + size)
+            })
+            .ok()
+            .map(|_| Self(size))
+    }
+}
+impl Drop for Assembly {
+    fn drop(&mut self) {
+        ASSEMBLING.fetch_sub(self.0, std::sync::atomic::Ordering::Relaxed);
+    }
+}
 const TTL: u64 = 60 * 60 * 1000;
 fn staging_lock(project: &str) -> Result<std::sync::MutexGuard<'static, ()>> {
     // Isolate concurrent projects without retaining an unbounded lock map.
@@ -254,6 +279,7 @@ pub(crate) fn begin(engine: &Engine, project: &str, owner: &str, p: &Value) -> R
     verify_discussion(p, purpose)?;
     MaterialRef::validate_name(name, purpose)?;
     let size = p["size"].as_u64().ok_or_else(invalid)?;
+    require(size <= MAX_FILE, "单个文件最多 64 MiB")?;
     let sha256 = text(p, "sha256")?;
     require(
         sha256.len() == 64 && sha256.bytes().all(|b| b.is_ascii_hexdigit()),
@@ -383,21 +409,20 @@ pub(crate) fn finish(
     }
     let path = dir.join(format!("{id}.part"));
     validate_file(&path)?;
-    let body = File::open(&path).map_err(storage)?;
+    let mut body = File::open(&path).map_err(storage)?;
     require(
         body.metadata().map_err(storage)?.len() == upload.reference.size,
         "文件尚未上传完整",
     )?;
-    let mut bytes = Vec::new();
-    body.take(upload.reference.size + 1)
-        .read_to_end(&mut bytes)
-        .map_err(storage)?;
-    let material = match engine.upload_material(
+    require(upload.reference.size <= MAX_FILE, "单个文件最多 64 MiB")?;
+    let _reservation = Assembly::reserve(upload.reference.size.min(CHUNK as u64))
+        .ok_or_else(|| err("storage_busy", "同时封存的文件过多，请重试"))?;
+    let material = match engine.upload_material_stream(
         id,
         owner,
         &upload.reference,
         upload.parent.as_ref(),
-        &bytes,
+        &mut body,
     ) {
         Ok(pin) => pin,
         Err(error)
@@ -651,14 +676,7 @@ pub(super) async fn content(
                     if let Some(range) = params.get("range") {
                         let offset = range["offset"].as_u64().ok_or_else(invalid)?;
                         let length = range["length"].as_u64().ok_or_else(invalid)?;
-                        require(
-                            length > 0
-                                && length <= CHUNK as u64
-                                && offset.saturating_add(length) <= reference.size,
-                            "单次读取最多 1 MiB，范围不能超过材料大小",
-                        )?;
-                        let bytes = e.read_material(&reference)?;
-                        let part = &bytes[offset as usize..(offset + length) as usize];
+                        let part = e.read_material_range(&reference, offset, length)?;
                         return Ok((
                             StatusCode::PARTIAL_CONTENT,
                             [
@@ -676,10 +694,10 @@ pub(super) async fn content(
                                 (header::ETAG, format!("\"{}\"", reference.sha256)),
                                 (
                                     axum::http::HeaderName::from_static("x-devdesk-slice-sha256"),
-                                    MaterialRef::digest(part),
+                                    MaterialRef::digest(&part),
                                 ),
                             ],
-                            part.to_vec(),
+                            part,
                         )
                             .into_response());
                     }
@@ -884,7 +902,11 @@ mod tests {
         let b = create(&w, "second");
         let e = w.project_engine(Some(&a)).unwrap();
         let dest = w.project_engine(Some(&b)).unwrap();
-        let data = vec![b'x'; CHUNK + 34];
+        let mut excessive = request(b"");
+        excessive["size"] = json!(MAX_FILE + 1);
+        assert!(begin(&e, &a, "alice", &excessive).is_err());
+        let mut data = vec![b'x'; CHUNK + 34];
+        data[CHUNK] = b'y';
         let p = request(&data);
         let lease = begin(&e, &a, "alice", &p).unwrap();
         let first = block(&lease, 0, &data[..CHUNK]);
@@ -928,10 +950,21 @@ mod tests {
                 .unwrap()
         );
         assert_eq!(dest.read_material(&shared).unwrap(), data);
+        assert_eq!(
+            dest.read_material_range(&shared, CHUNK as u64 - 1, 3)
+                .unwrap(),
+            b"xyx"
+        );
+        assert!(dest.read_material_range(&shared, u64::MAX, 2).is_err());
+        assert!(
+            dest.read_material_range(&shared, 0, CHUNK as u64 + 1)
+                .is_err()
+        );
         assert!(dest.share_material(&e, &shared, "onward", "alice").is_err());
         dest.revoke_material(&shared, &a, "revoke", "alice")
             .unwrap();
         assert!(dest.read_material(&shared).is_err());
+        assert!(dest.read_material_range(&shared, 0, 1).is_err());
         assert!(
             e.share_material(&dest, &reference, "transfer", "alice")
                 .is_err()
@@ -1060,5 +1093,132 @@ mod tests {
         assert_eq!(a, b);
         assert_eq!(a.media_type, "text/markdown");
         assert_eq!(e.read_material(&a).unwrap(), data);
+    }
+}
+
+#[cfg(test)]
+mod range_probe {
+    use super::*;
+    use sha2::{Digest, Sha256};
+    use std::time::Instant;
+
+    #[test]
+    #[ignore = "reserves the whole process upload budget, run separately"]
+    fn assembly_reservations_are_released_after_an_error() {
+        assert!(Assembly::reserve(MAX_FILE + 1).is_none());
+        let first = Assembly::reserve(MAX_FILE).unwrap();
+        let second = Assembly::reserve(MAX_FILE).unwrap();
+        assert!(
+            std::thread::spawn(|| Assembly::reserve(1).is_none())
+                .join()
+                .unwrap()
+        );
+        drop(first);
+        let attempt = || -> Result<()> {
+            let _pending = Assembly::reserve(MAX_FILE).unwrap();
+            Err(err("storage", "interrupted"))
+        };
+        assert!(attempt().is_err());
+        assert!(Assembly::reserve(MAX_FILE).is_some());
+        drop(second);
+        assert_eq!(ASSEMBLING.load(std::sync::atomic::Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn corrupted_material_cannot_supply_a_slice() {
+        let root = tempfile::tempdir().unwrap();
+        let w =
+            Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
+        let project = w
+            .dispatch(
+                "project.create",
+                json!({"command_id":devdesk_core::id(),"payload":{"title":"corrupt"}}),
+            )
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let e = w.project_engine(Some(&project)).unwrap();
+        let data = vec![b'a'; CHUNK + 3];
+        let pin = e
+            .seal_material(&project, "example.txt", "example", &data)
+            .unwrap();
+        let root = PathBuf::from(e.store.root());
+        let db = rusqlite::Connection::open_with_flags(
+            root.join("project.sqlite3"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .unwrap();
+        let path: String = db
+            .query_row(
+                "SELECT relative_path FROM artifacts WHERE relative_path LIKE '%/materials/%.bin'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let mut body = OpenOptions::new()
+            .write(true)
+            .open(root.join(path))
+            .unwrap();
+        body.seek(SeekFrom::Start(CHUNK as u64)).unwrap();
+        body.write_all(b"b").unwrap();
+        assert_eq!(e.read_material_range(&pin, 0, 1).unwrap(), b"a");
+        assert!(e.read_material_range(&pin, CHUNK as u64 - 1, 2).is_err());
+        assert!(e.read_material(&pin).is_err());
+    }
+
+    #[test]
+    #[ignore = "64 MiB real files, compare with DEVDESK_PROBE_FULL_READ=1"]
+    fn measure_material_windows() {
+        let dir = tempfile::tempdir().unwrap();
+        let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+        let project = w
+            .dispatch(
+                "project.create",
+                json!({"command_id":devdesk_core::id(),"payload":{"title":"windows"}}),
+            )
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let engine = w.project_engine(Some(&project)).unwrap();
+        let full = std::env::var_os("DEVDESK_PROBE_FULL_READ").is_some();
+        let small = engine
+            .seal_material(&project, "small.txt", "example", b"short")
+            .unwrap();
+        let block = vec![b'a'; CHUNK];
+        let digest = MaterialRef::digest(&block);
+        for count in [1, 8, 64] {
+            let mut hash = Sha256::new();
+            for _ in 0..count {
+                hash.update(&block);
+            }
+            let req = json!({"command_id":devdesk_core::id(),"size":count*CHUNK,"sha256":format!("{:x}",hash.finalize()),"name":"large.csv","purpose":"example"});
+            let lease = begin(&engine, &project, "reader", &req).unwrap();
+            for n in 0..count {
+                let part = json!({"upload_id":lease["upload_id"],"offset":n*CHUNK,"sha256":digest});
+                append(&engine, "reader", &project, &part, &block).unwrap();
+            }
+            let start = Instant::now();
+            let pin: MaterialRef =
+                serde_json::from_value(finish(&engine, &project, "reader", &lease, false).unwrap())
+                    .unwrap();
+            let seal = start.elapsed();
+            let mut times = vec![];
+            for _ in 0..4 {
+                let start = Instant::now();
+                let bytes = if full {
+                    engine.read_material(&pin).unwrap()[..CHUNK].to_vec()
+                } else {
+                    engine.read_material_range(&pin, 0, CHUNK as u64).unwrap()
+                };
+                let window = start.elapsed();
+                assert_eq!(bytes, block);
+                let start = Instant::now();
+                assert_eq!(engine.read_material(&small).unwrap(), b"short");
+                times.push((window, start.elapsed()));
+            }
+            eprintln!("full={full} size={count} seal={seal:?} range/small={times:?}");
+        }
     }
 }

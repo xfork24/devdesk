@@ -8,7 +8,9 @@ import {
   serviceFileLabel,
   type ServiceUi,
 } from "./service-view-data";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { serviceState, type ServiceStatus } from "../sdk/service-state";
+import { useServiceRequests } from "./use-service-requests";
 import {
   ManagerSection,
   ManagerSummary,
@@ -17,10 +19,13 @@ import {
 } from "./ManagerPage";
 import type { Request, Row } from "../sdk/rpc-types";
 
-const stages: Record<string, string> = {
+const stages: Record<ServiceStatus, string> = {
   queued: "已受理",
   running: "办理中",
   waiting_interaction: "待补充",
+  waiting_agent: "等待 Agent 交付",
+  waiting_signals: "等待外部信号",
+  waiting_child: "等待下级服务",
   blocked: "办理中断",
   cancelling: "正在停止",
   cancelled: "已取消",
@@ -28,7 +33,7 @@ const stages: Record<string, string> = {
   failed: "未完成",
 };
 
-const tones: Record<string, ManagerTone> = {
+const tones: Partial<Record<ServiceStatus, ManagerTone>> = {
   waiting_interaction: "attention",
   blocked: "stopped",
   failed: "stopped",
@@ -36,6 +41,12 @@ const tones: Record<string, ManagerTone> = {
   cancelled: "stopped",
   completed: "done",
 };
+
+function stage(status: string) {
+  return Object.hasOwn(stages, status)
+    ? stages[status as ServiceStatus]
+    : status;
+}
 
 type Props = {
   request: Request;
@@ -64,7 +75,18 @@ type Props = {
 
 /** A compact, opt-in inbox. A project switch remounts the component. Drafts
  * are keyed by the immutable prompt so a refresh cannot apply a stale reply. */
-export function ServiceRequests({
+export function ServiceRequests(props: Props) {
+  // Also clear unsubmitted replies on in-place navigation, before the next paint.
+  const key = JSON.stringify([
+    props.projectId,
+    props.service,
+    props.version,
+    props.selectedRequest,
+  ]);
+  return <ServiceRequestList key={key} {...props} />;
+}
+
+function ServiceRequestList({
   request,
   projectId,
   service,
@@ -85,73 +107,19 @@ export function ServiceRequests({
       ? ui.slots[name].contribution
       : undefined;
   const [open, setOpen] = useState(!!selectedRequest || !!initiallyOpen);
-  const [items, setItems] = useState<Row[]>([]);
-  const [cursor, setCursor] = useState<number>();
-  const [history, setHistory] = useState<(number | undefined)[]>([]);
-  const [next, setNext] = useState<number>();
-  const [refresh, setRefresh] = useState(0);
+  const { items, offline, remove, refresh, previous, next } =
+    useServiceRequests(
+      open,
+      request,
+      projectId,
+      service,
+      version,
+      selectedRequest,
+    );
   const [failure, setFailure] = useState("");
-  const [offline, setOffline] = useState("");
   const [busy, setBusy] = useState(false);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [cancel, setCancel] = useState("");
-  useEffect(() => {
-    if (!open) return;
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    const load = async () => {
-      try {
-        const page = selectedRequest
-          ? {
-              items: [
-                await request(
-                  "service.get",
-                  {
-                    project_id: projectId,
-                    service,
-                    version,
-                    request_id: selectedRequest,
-                  },
-                  { fresh: true, signal: controller.signal },
-                ),
-              ],
-            }
-          : await request(
-              "service.list_requests",
-              { project_id: projectId, service, version, cursor, limit: 10 },
-              { fresh: true, signal: controller.signal },
-            );
-        if (controller.signal.aborted) return;
-        if (!page.items.length && history.length) {
-          setCursor(history.at(-1));
-          setHistory(history.slice(0, -1));
-          return;
-        }
-        setItems(page.items);
-        setNext(page.next_cursor ?? undefined);
-        setOffline("");
-      } catch (error) {
-        if (!controller.signal.aborted) setOffline(String(error));
-      }
-      if (!controller.signal.aborted) timer = setTimeout(load, 5000);
-    };
-    void load();
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, [
-    open,
-    request,
-    projectId,
-    service,
-    version,
-    refresh,
-    cursor,
-    history,
-    selectedRequest,
-  ]);
-
   async function act(method: string, id: string, payload: Row) {
     if (busy) return;
     setBusy(true);
@@ -168,11 +136,11 @@ export function ServiceRequests({
         if (receipt?.cancelled) return;
         if (!receipt?.deleted || receipt.request_id !== id)
           throw new Error("未收到删除回执，请刷新服务请求。");
-        setItems((current) => current.filter((item) => item.request_id !== id));
+        remove(id);
         onHistoryDeleted?.(id);
       }
       setCancel("");
-      setRefresh((n) => n + 1);
+      refresh();
     } catch (error) {
       setFailure(String(error));
     } finally {
@@ -202,9 +170,12 @@ export function ServiceRequests({
   /** What one request shows, shared by the list and by the page of one request. */
   function parts(item: Row) {
     const id: string = item.request_id;
-    const prompt = item.interaction;
-    const finished = ["completed", "cancelled", "failed"].includes(item.status);
-    const active = !finished && item.status !== "cancelling";
+    const {
+      finished,
+      canCancel: active,
+      canReply: canInteract,
+    } = serviceState(item.status);
+    const prompt = canInteract ? item.interaction : undefined;
     const fields = Object.keys(prompt?.schema?.properties ?? {});
     const field = fields[0];
     const canReply =
@@ -370,8 +341,12 @@ export function ServiceRequests({
           <ManagerSummary
             label="办理状态"
             title={item.progress?.title ?? item.input?.title ?? "服务请求"}
-            status={stages[item.status] ?? item.status}
-            tone={tones[item.status]}
+            status={stage(item.status)}
+            tone={
+              Object.hasOwn(tones, item.status)
+                ? tones[item.status as ServiceStatus]
+                : undefined
+            }
             note={
               <span role="status">
                 {item.input?.title && `已提交 ${item.input.title}`}
@@ -488,7 +463,7 @@ export function ServiceRequests({
                     item.progress?.title ??
                     id.slice(0, 8)}
                 </strong>{" "}
-                · {stages[item.status] ?? item.status} {item.progress?.stage}
+                · {stage(item.status)} {item.progress?.stage}
               </p>
               {finished && !selectedRequest && onHistoryDeleted && (
                 <button
@@ -575,29 +550,17 @@ export function ServiceRequests({
         );
       })}
       <div className="actions">
-        {history.length > 0 && (
-          <button
-            type="button"
-            onClick={() => {
-              setCursor(history.at(-1));
-              setHistory(history.slice(0, -1));
-            }}
-          >
+        {previous && (
+          <button type="button" onClick={previous}>
             上一页
           </button>
         )}
-        {next !== undefined && (
-          <button
-            type="button"
-            onClick={() => {
-              setHistory([...history, cursor]);
-              setCursor(next);
-            }}
-          >
+        {next && (
+          <button type="button" onClick={next}>
             下一页
           </button>
         )}
-        <button type="button" onClick={() => setRefresh((n) => n + 1)}>
+        <button type="button" onClick={refresh}>
           刷新服务请求
         </button>
       </div>

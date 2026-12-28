@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "kind": "service",
+  "domain": { "id": "dispatch", "version": "1.0.0", "revision": 1 },
+  "business": { "id": "dispatch", "title": "样品寄送" },
+  "service": {
+    "id": "dispatch.prepare", "version": 1, "title": "样品寄送单",
+    "modes": ["interactive"],
+    "input_schema": {
+      "type": "object", "additionalProperties": false,
+      "required": ["sample"],
+      "properties": { "sample": { "type": "string" }, "site": { "type": "string", "description": "收件站点" } }
+    },
+    "output_schema": {
+      "type": "object", "additionalProperties": false,
+      "required": ["sample", "site"],
+      "properties": { "sample": { "type": "string" }, "site": { "type": "string" } }
+    }
+  },
+  "mapping": { "sample": "sample", "site": "site" },
+  "nonempty": ["sample"],
+  "review": {
+    "field": "site", "question": "请补充收件站点", "signoff": "核对寄送单后决定是否批准",
+    "exits": { "supplement": ["confirm"], "signoff": ["approve", "reject"] }
+  },
+  "file": "dispatch.json",
+  "example": { "sample": "S-12", "site": "A-2" }
+}

@@ -20,6 +20,11 @@ fn fits(first: Duration, call: Duration, left: Duration) -> bool {
     left >= wanted + MARGIN
 }
 
+/// Recheck after admission: the round trip to Control also used the grant.
+fn remaining_call(authorized: Duration, left: Duration) -> Duration {
+    authorized.min(left.saturating_sub(MARGIN))
+}
+
 /// Why a turn ended without a delivery.
 enum End {
     /// Something else goes on from here, now or later.
@@ -193,7 +198,10 @@ impl Turn<'_> {
             Err(refusal) => return Err(leave("send", &refusal.code)),
         }
         let since = Instant::now();
+        let remaining = self.until.saturating_duration_since(since);
+        let patience = remaining_call(patience, remaining);
         let reply = exchange(model, &body, patience, || self.gone());
+        let elapsed = since.elapsed();
         let names = ("devdesk_model_calls_total", "devdesk_model_call_seconds");
         metrics::attempt(names, &[], reply.outcome.name(), since);
         let mut end = json!({"call":call,"outcome":reply.outcome.name(),
@@ -211,7 +219,19 @@ impl Turn<'_> {
             end["usage"] = said.usage(model);
             end["context"] = self.talk.context();
         }
-        self.need("settle", end)?;
+        let settle = Instant::now();
+        let result = self.need("settle", end);
+        journal::write(
+            Info,
+            "agent.call_budget",
+            json!({
+                "outcome":reply.outcome.name(), "available_ms":remaining.as_millis(),
+                "allowed_ms":patience.as_millis(), "model_ms":elapsed.as_millis(),
+                "settlement_ms":settle.elapsed().as_millis(), "settled":result.is_ok(),
+                "remaining_ms":self.until.saturating_duration_since(Instant::now()).as_millis()
+            }),
+        );
+        result?;
         match reply.outcome {
             Fate::Answered => {
                 self.paid = true;
@@ -295,6 +315,7 @@ impl Turn<'_> {
         }
         let brief =
             Brief::new(&self.grant, &finished).map_err(|code| pause("executor_failed", code))?;
+        let start = Instant::now();
         let mut agent = AgentTurn::start(&TurnSetup {
             image: &self.desk.cfg.image,
             model: &model.name,
@@ -312,7 +333,13 @@ impl Turn<'_> {
                 format!("{}: {}", error.code, error.message),
             )
         })?;
-        journal::write(Info, "agent.container_started", json!({"model":name}));
+        journal::write(
+            Info,
+            "agent.container_started",
+            json!({"model":name,
+            "startup_ms":start.elapsed().as_millis(),
+            "remaining_ms":self.until.saturating_duration_since(Instant::now()).as_millis()}),
+        );
         loop {
             if self.gone() {
                 return Err(leave("work", "turn_over"));
@@ -466,5 +493,8 @@ mod tests {
         // A grant of forty seconds never has ninety.
         assert!(fits(s(30), s(90), s(35)));
         assert!(!fits(s(30), s(90), s(20)));
+        assert_eq!(remaining_call(s(90), s(120)), s(90));
+        assert_eq!(remaining_call(s(90), s(28)), s(20));
+        assert_eq!(remaining_call(s(90), s(7)), Duration::ZERO);
     }
 }

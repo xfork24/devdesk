@@ -1,4 +1,5 @@
 use super::*;
+use devdesk_core::ports::MaterialReader;
 
 pub(super) static ARTIFACT_DIRECTORIES: std::sync::RwLock<()> = std::sync::RwLock::new(());
 
@@ -173,6 +174,46 @@ impl ArtifactStore for FileArtifacts {
     fn material_type(&self, name: &str, bytes: &[u8]) -> Result<String> {
         identify_material(name, bytes).map(str::to_owned)
     }
+    fn verify_upload(
+        &self,
+        pin: &devdesk_domain::MaterialRef,
+        source: &mut dyn MaterialReader,
+    ) -> Result<Vec<String>> {
+        source.rewind().map_err(storage)?;
+        require(pin.size <= 64 << 20, "单个文件最多 64 MiB")?;
+        let mut left = pin.size as usize;
+        let mut block = vec![0; left.min(1 << 20)];
+        let mut hash = Sha256::new();
+        let mut blocks = Vec::new();
+        while left > 0 {
+            let len = block.len().min(left);
+            source.read_exact(&mut block[..len]).map_err(storage)?;
+            hash.update(&block[..len]);
+            if pin.size > 1 << 20 {
+                blocks.push(devdesk_domain::MaterialRef::digest(&block[..len]));
+            }
+            left -= len;
+        }
+        require(
+            source.read(&mut [0]).map_err(storage)? == 0
+                && format!("{:x}", hash.finalize()) == pin.sha256,
+            "封存材料的大小或摘要不匹配",
+        )?;
+        Ok(blocks)
+    }
+    fn upload_type(&self, name: &str, source: &mut dyn MaterialReader) -> Result<String> {
+        source.rewind().map_err(storage)?;
+        identify_reader(name, source).map(str::to_owned)
+    }
+    fn seal_upload(
+        &self,
+        seal: &ArtifactSeal,
+        source: &mut dyn MaterialReader,
+    ) -> Result<Artifact> {
+        source.rewind().map_err(storage)?;
+        let _directory_guard = ARTIFACT_DIRECTORIES.read().map_err(storage)?;
+        named_artifacts::publish_reader(&self.root, seal, source)
+    }
     fn seal_binary(&self, seal: &ArtifactSeal, bytes: &[u8]) -> Result<Artifact> {
         let _directory_guard = ARTIFACT_DIRECTORIES.read().map_err(storage)?;
         named_artifacts::publish(&self.root, seal, bytes)
@@ -259,6 +300,35 @@ impl ArtifactStore for FileArtifacts {
         require(artifact.relative_path.ends_with(".bin"), "不是文件材料")?;
         self.read_checked(artifact)
     }
+    fn read_binary_blocks(
+        &self,
+        artifact: &Artifact,
+        size: u64,
+        offset: u64,
+        length: usize,
+    ) -> Result<Option<Vec<u8>>> {
+        use std::io::{Read, Seek, SeekFrom};
+
+        require(
+            artifact.relative_path.ends_with(".bin")
+                && length <= 2 << 20
+                && offset
+                    .checked_add(length as u64)
+                    .is_some_and(|end| end <= size),
+            "文件材料范围无效",
+        )?;
+        let mut file = match fs::File::open(self.checked_path(&artifact.relative_path)?) {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(storage(e)),
+        };
+        let meta = file.metadata().map_err(storage)?;
+        require(meta.is_file() && meta.len() == size, "材料原件长度不符")?;
+        file.seek(SeekFrom::Start(offset)).map_err(storage)?;
+        let mut bytes = vec![0; length];
+        file.read_exact(&mut bytes).map_err(storage)?;
+        Ok(Some(bytes))
+    }
     fn retire_protocol_copy(
         &self,
         execution: &RuntimeExecution,
@@ -281,6 +351,17 @@ impl ArtifactStore for FileArtifacts {
 /// Recognize the container here. Parsing, expression evaluation and previews
 /// belong to a separate processor. Never execute embedded content.
 fn identify_material(name: &str, bytes: &[u8]) -> Result<&'static str> {
+    identify_reader(name, &mut std::io::Cursor::new(bytes))
+}
+
+fn identify_reader(name: &str, source: &mut dyn MaterialReader) -> Result<&'static str> {
+    use std::io::Read;
+    let mut bytes = Vec::with_capacity(8);
+    (&mut *source)
+        .take(8)
+        .read_to_end(&mut bytes)
+        .map_err(storage)?;
+    source.rewind().map_err(storage)?;
     let suffix = name
         .rsplit_once('.')
         .map(|(_, ext)| ext.to_ascii_lowercase())
@@ -291,8 +372,7 @@ fn identify_material(name: &str, bytes: &[u8]) -> Result<&'static str> {
         "jpg" | "jpeg" if bytes.starts_with(&[0xff, 0xd8, 0xff]) => Ok("image/jpeg"),
         "pdf" if bytes.starts_with(b"%PDF-") => Ok("application/pdf"),
         "xlsx" | "docx" | "zip" if bytes.starts_with(b"PK") => {
-            let mut archive =
-                zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|_| invalid())?;
+            let mut archive = zip::ZipArchive::new(&mut *source).map_err(|_| invalid())?;
             let mut total = 0u64;
             for index in 0..archive.len() {
                 let item = archive.by_index_raw(index).map_err(|_| invalid())?;
@@ -319,9 +399,7 @@ fn identify_material(name: &str, bytes: &[u8]) -> Result<&'static str> {
                 _ => Err(invalid()),
             }
         }
-        "txt" | "md" | "markdown" | "csv" | "json"
-            if std::str::from_utf8(bytes).is_ok() && !bytes.contains(&0) =>
-        {
+        "txt" | "md" | "markdown" | "csv" | "json" if valid_text(source)? => {
             Ok(match suffix.as_str() {
                 "csv" => "text/csv",
                 "md" | "markdown" => "text/markdown",
@@ -334,5 +412,45 @@ fn identify_material(name: &str, bytes: &[u8]) -> Result<&'static str> {
         "png" | "jpg" | "jpeg" | "pdf" | "xlsx" | "docx" | "zip" | "txt" | "md" | "markdown"
         | "csv" | "json" => Err(invalid()),
         _ => Ok("application/octet-stream"),
+    }
+}
+
+// Keep up to three bytes of a character split across two reads.
+fn valid_text(source: &mut dyn MaterialReader) -> Result<bool> {
+    let mut buf = vec![0u8; 64 * 1024];
+    let mut carry = 0;
+    loop {
+        let n = source.read(&mut buf[carry..]).map_err(storage)?;
+        if n == 0 {
+            return Ok(carry == 0);
+        }
+        let length = carry + n;
+        if buf[..length].contains(&0) {
+            return Ok(false);
+        }
+        carry = match std::str::from_utf8(&buf[..length]) {
+            Ok(_) => 0,
+            Err(e) if e.error_len().is_none() => {
+                buf.copy_within(e.valid_up_to()..length, 0);
+                length - e.valid_up_to()
+            }
+            Err(_) => return Ok(false),
+        }
+    }
+}
+
+#[cfg(test)]
+mod material_tests {
+    use super::*;
+
+    #[test]
+    fn streaming_text_checks_characters_split_at_the_buffer_boundary() {
+        let mut bytes = vec![b'a'; 64 * 1024 - 1];
+        bytes.extend("边界".as_bytes());
+        assert_eq!(identify_material("data.csv", &bytes).unwrap(), "text/csv");
+        bytes.pop();
+        assert!(identify_material("data.csv", &bytes).is_err());
+        bytes.push(0);
+        assert!(identify_material("data.csv", &bytes).is_err());
     }
 }

@@ -441,6 +441,7 @@ export function MaterialPicker({
         );
       }}
     >
+      <small>单个文件最多 64 MiB</small>
       <label>
         {label}
         {paged && (

@@ -5,6 +5,7 @@ import {
   type HostVersion,
   type OrchestrationMode,
 } from "../sdk/rpc-types";
+import { webTargetProblem } from "./web-target";
 import { version } from "../../package.json";
 
 export type Lifecycle = HostVersion & { status?: string };
@@ -104,18 +105,14 @@ export type Directory = {
   entity_types?: Record<string, { workflows?: Record<string, unknown> }> | null;
 };
 type CoreRecord = { id: string; name: string; type: string };
-// SDK and kit compatibility follow their public API major versions.
-const WEB_SDK_MAJOR = 1;
-const WEB_KIT_MAJOR = version.split(".")[0];
 export const reactTargets = (directory?: Directory) =>
   directory?.targets?.filter(({ renderer }) => renderer === "web.react") ?? [];
-// Minor kit releases can share the same public interface.
 export const supportedTarget = (directory?: Directory) =>
-  reactTargets(directory).find(
-    ({ sdk, kit }) =>
-      sdk === WEB_SDK_MAJOR &&
-      (kit === undefined || kit.split(".")[0] === WEB_KIT_MAJOR),
-  );
+  reactTargets(directory).find((target) => !webTargetProblem(target, version));
+export const targetProblems = (directory?: Directory) =>
+  reactTargets(directory)
+    .map((target) => webTargetProblem(target, version))
+    .join(" ");
 // Whether the page of a contribution is one the package binds: such a page carries its
 // own navigation, where a contribution without a binding gets the core's form.
 export const hasBinding = (directory: Directory | undefined, id?: string) =>

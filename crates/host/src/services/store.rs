@@ -171,6 +171,7 @@ impl Ledger {
                 "服务账本版本已变化，请停止写入并核对 Host 版本",
             ));
         }
+        let _write = Span::new("service.ledger_held");
         let held = std::time::Instant::now();
         let result = action(&Tx(&tx));
         let result = match result {

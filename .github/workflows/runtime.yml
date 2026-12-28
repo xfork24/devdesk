@@ -60,6 +60,7 @@ jobs:
           mkdir tools
           GOBIN="$PWD/tools" GOTOOLCHAIN=auto go install "$MINIO"
           cp target/debug/devdesk-host tools/
+      - run: python3 tests/entrypoints/test_runtime_evidence.py
       - name: Pack what the deployment job installs
         env:
           DEVDESK_HOST_BINARY: target/debug/devdesk-host
@@ -109,7 +110,7 @@ jobs:
           - group: recovery
             suites: failures states children configuration continuity backlog semantics migration parallel idle
           - group: clients
-            suites: clients objects
+            suites: clients objects review-model
           - group: retention
             suites: retention retention-ledger policy operators tenants
     steps: &steps

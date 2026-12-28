@@ -1,0 +1,13 @@
+{
+  "queued": { "cancel": "cancelling", "end": null },
+  "running": { "cancel": "cancelling", "end": null },
+  "waiting_interaction": { "cancel": "cancelling", "end": null },
+  "waiting_agent": { "cancel": "cancelling", "end": null },
+  "waiting_signals": { "cancel": "cancelling", "end": null },
+  "waiting_child": { "cancel": "cancelling", "end": null },
+  "blocked": { "cancel": "cancelling", "end": null },
+  "cancelling": { "cancel": null, "end": null },
+  "completed": { "cancel": null, "end": "success" },
+  "failed": { "cancel": null, "end": "failure" },
+  "cancelled": { "cancel": null, "end": "cancelled" }
+}

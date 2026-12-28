@@ -93,13 +93,10 @@ pub(super) fn inspect(root: &Path, seal: &ArtifactSeal) -> Result<Option<Artifac
         metadata.is_file() && metadata.len() == seal.bytes,
         "原 Artifact 文件长度或类型不符",
     )?;
-    let mut bytes = Vec::with_capacity(seal.bytes as usize);
-    file.take(seal.bytes + 1)
-        .read_to_end(&mut bytes)
-        .map_err(storage)?;
+    let mut hash = Sha256::new();
+    let size = std::io::copy(&mut file.take(seal.bytes + 1), &mut hash).map_err(storage)?;
     require(
-        bytes.len() as u64 == seal.bytes
-            && format!("{:x}", Sha256::digest(&bytes)) == seal.artifact.sha256,
+        size == seal.bytes && format!("{:x}", hash.finalize()) == seal.artifact.sha256,
         "原 Artifact 文件哈希不符",
     )?;
     Ok(Some(seal.artifact.clone()))
@@ -115,6 +112,14 @@ pub(super) fn publish(root: &Path, seal: &ArtifactSeal, body: &[u8]) -> Result<A
             && devdesk_domain::MaterialRef::digest(body) == seal.artifact.sha256,
         "文件内容和原身份不一致",
     )?;
+    publish_reader(root, seal, &mut std::io::Cursor::new(body))
+}
+
+pub(super) fn publish_reader(
+    root: &Path,
+    seal: &ArtifactSeal,
+    reader: &mut dyn Read,
+) -> Result<Artifact> {
     if let Some(existing) = inspect(root, seal)? {
         return Ok(existing);
     }
@@ -141,7 +146,25 @@ pub(super) fn publish(root: &Path, seal: &ArtifactSeal, body: &[u8]) -> Result<A
             options.mode(0o600);
         }
         let mut file = options.open(&temporary).map_err(storage)?;
-        file.write_all(body).map_err(storage)?;
+        // Nothing is linked until both the stream and its expected
+        // digest have been checked. A changed source never poisons a pin.
+        let mut hash = Sha256::new();
+        let mut block = vec![0; 64 * 1024];
+        let mut size = 0u64;
+        loop {
+            let n = reader.read(&mut block).map_err(storage)?;
+            if n == 0 {
+                break;
+            }
+            size += n as u64;
+            require(size <= seal.bytes, "封存材料过长")?;
+            hash.update(&block[..n]);
+            file.write_all(&block[..n]).map_err(storage)?;
+        }
+        require(
+            size == seal.bytes && format!("{:x}", hash.finalize()) == seal.artifact.sha256,
+            "材料内容已变化",
+        )?;
         file.sync_all().map_err(storage)?;
         drop(file);
         match fs::hard_link(&temporary, &destination) {

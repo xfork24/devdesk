@@ -33,12 +33,21 @@ def product(path):
     if path.suffix == '.sql':
         return path.parts[0] == 'sql' or crate_source
     if path in {
+        Path('scripts/release/source-client.mjs'), Path('scripts/release/source-host.mjs'),
+        Path('scripts/release/source-inspect.mjs'), Path('scripts/release/runtime-evidence.py'),
         Path('scripts/release/assistant_delivery.py'),
         Path('scripts/release/platform-release.mjs'), Path('scripts/release/domains.py'),
         Path('scripts/release/catalog-cascade.py'), Path('scripts/release/skill-blocks.py'),
         Path('scripts/domain/list-services.py'),
     }:
         return True
+    # Existing adapter helpers predate the frozen scope. Include the new
+    # runtime entry points explicitly without moving the historical baseline.
+    if path in {Path('crates/adapters/runtime/node-check.mjs'),
+                Path('crates/adapters/runtime/turn-supervisor.mjs')}:
+        return True
+    if path.parts[:2] == ('scripts', 'domain'):
+        return path.suffix in CODE | {'.sh'}
     if path.parts[:2] == ('extensions', 'material-document'):
         return path.suffix in CODE | {'.sh'}
     if path.parts[0] == 'sdk' and path.suffix in {'.swift', '.sh'}:
@@ -64,6 +73,8 @@ def check_scope(base, candidate, moves=()):
                 and path.suffix in {'.py', '.mjs', '.sh'}):
             continue
         if len(path.parts) == 3 and path.parts[0] == 'plugins' and path.name == 'build.py':
+            continue
+        if path == Path('sdk/domain/target/template/_gitignore'):
             continue
         if (path.parts[:4] == ('sdk', 'domain', 'templates', 'package-v3')
                 and Path(*path.parts[4:]).as_posix() in TEMPLATE_ASSETS):
@@ -116,7 +127,7 @@ def measure(rev, parser):
                 path.write_text(sources.text(path))
         expected = {p.as_posix() for p in chosen}
         raw = json.loads(subprocess.check_output([
-            'cloc', '--json', '--by-file', '--skip-uniqueness',
+            'cloc', '--json', '--by-file', '--skip-uniqueness', '--timeout=120',
             '--force-lang=JavaScript,mjs', '--force-lang=TypeScript,tsx', *sorted(expected),
         ], cwd=root))
         return paths, counted(expected, raw)
@@ -170,7 +181,7 @@ def main():
         spec.loader.exec_module(module)
         base_paths, before = measure(BASE, module.ProductionSources)
         if (len(before), sum(before.values())) != (502, 193519):
-            raise ValueError('baseline differs from 502 files / 193519 lines')
+            raise ValueError(f'baseline differs from 502 files / 193519 lines: {len(before)} / {sum(before.values())}')
         paths, after = measure(rev, module.ProductionSources)
     check_scope(base_paths, paths, moved_paths(rev))
     removed_tests = [str(p) for p in sorted(base_paths - paths) if 'tests' in p.parts]

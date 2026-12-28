@@ -410,3 +410,49 @@ fn the_operator_resumes_or_ends_a_stopped_request_and_nobody_else_does() -> Resu
     assert_eq!(scene.load()?["resolutions"][1]["reason"], "客户撤回");
     Ok(())
 }
+
+#[test]
+#[ignore = "waits for a real service ledger busy timeout"]
+fn a_workflow_fact_outlives_a_busy_service_ledger() -> Result<()> {
+    use std::sync::mpsc;
+    let scene = scene()?;
+    let r = scene.request(note())?;
+    let command = text(&r["intent"], "command_id")?;
+    let mut other = Ledger::open(&scene.w)?;
+    let (begin, wait) = mpsc::channel();
+    let (locked, entered) = mpsc::channel();
+    let blocker = std::thread::spawn(move || -> Result<()> {
+        if wait.recv_timeout(Duration::from_secs(15)).is_err() {
+            return Ok(());
+        }
+        other.write(|tx| {
+            locked.send(()).unwrap();
+            std::thread::sleep(Duration::from_secs(7));
+            tx.put("probe", "b", &json!(true))
+        })
+    });
+    let hits = Rc::new(Cell::new(0));
+    let calls = hits.clone();
+    workflow::probe::set(move || {
+        calls.set(calls.get() + 1);
+        begin.send(()).unwrap();
+        entered.recv_timeout(Duration::from_secs(15)).unwrap();
+    });
+    let trace = devdesk_adapters::performance::Trace::start();
+    let result = scene.advance(&r);
+    let measurements = trace.finish();
+    blocker.join().unwrap()?;
+    let done = result?;
+    let timing = &measurements["spans"]["service.workflow_receipt"];
+    eprintln!("workflow receipt {timing}");
+    assert_eq!(timing["calls"], 1);
+    assert!(timing["total_ms"].as_f64().unwrap() >= 5000.0);
+    assert_eq!(hits.get(), 1);
+    assert_eq!(done["step"], 4);
+    assert_eq!(done["jobs"], json!([NOTE]));
+    assert!(done["intent"].is_null());
+    let db = Ledger::open(&scene.w)?;
+    assert!(db.read().get("external_fact.v1", command)?.is_some());
+    assert_eq!(db.read().get("probe", "b")?, Some(json!(true)));
+    Ok(())
+}

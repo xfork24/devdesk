@@ -203,6 +203,28 @@ devdesk-domain build editorial --out editorial.zip
 
 [制版校核示例](../../tests/fixtures/domain-models/production.json)包含岗位、Skill、人工审核和纯 Worker。
 
+### 交互服务的补问、送审和交付
+
+从[寄送单模型](../../tests/fixtures/domain-models/dispatch-review.json)开始。它只收集样品编号和站点。漏填站点时由申请人补充，服务生成待签 JSON 文件，签署人按同一份稿件作决定。批准后交付原文件，拒绝后该单终止。已取消或拒绝的请求必须用新业务键重提。
+
+在仓库根目录执行下列命令。使用发行归档时将 `cli` 指向解包后的 `cli/devdesk-domain.mjs`，把模型参数改为本地文件。
+
+```sh
+d=$(mktemp -d)
+cli=sdk/domain/cli/devdesk-domain.mjs
+node "$cli" compile-model tests/fixtures/domain-models/dispatch-review.json --out "$d/source"
+node "$cli" test "$d/source"
+node "$cli" build "$d/source" --out "$d/dispatch.zip"
+node "$cli" service-page "$d/source"
+```
+
+`kind: "service"` 的直接交付仍使用 `modes: ["none"]`。需要上述流程时选择 `["interactive"]`，配置 `file` 和 `review`。只支持以下明确的约定。
+
+- `field` 是可省略、映射到结果的文本字段。`example` 包含它的有效值。处理器只在缺值时显示 `question`，签署时显示 `signoff` 与送审稿的映射结果。只把允许向签署人提供的字段放入 `mapping`。
+- `exits.supplement` 为 `["confirm"]`，`exits.signoff` 为 `["approve", "reject"]`。取消走平台的 `service.cancel`。需要额外阶段、多个签署人、外部副作用或自定义拒绝路径时使用 v3 服务处理器和独立判例。
+- 编译输出中的 `services/prepare/fixtures/review.json` 列出阶段、出口和样例回执。测试分别回放源码与链接后处理器。回执是本地示例，不能用来替代正式签署。
+- 实际安装前按[目标预检](#25-preflight)在最终制品上核对摘要、执行权限、`quorum:1` 与角色动作。开发 Host 从部署方指定的 `DEVDESK_EXECUTION_PROFILE` 读取授权。清单仅描述需求，授权须独立核定。部署后通过 `service-page` 输出的工作台地址选择项目并提交。
+
 ### 采用、更新与切回
 
 先按签名和安装流程激活生成包并建立项目。以下命令面向没有预置流程的目标团队，已采用 Standard 的项目使用规范采用预演。

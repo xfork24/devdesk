@@ -1,12 +1,13 @@
 // The Chinese wording of what the server names by a code. It explains, it never decides: which
 // action is possible and who has to act always comes from the server.
+import type { ServiceStatus } from "../../sdk/service-state";
 import type { Row } from "../../sdk/rpc-types";
 import type { ManagerTone } from "../../kit/ManagerPage";
 
 const text = (table: Record<string, string>) => (code: unknown) =>
   table[String(code)] ?? String(code ?? "");
 
-const statuses: Record<string, [string, ManagerTone]> = {
+const statuses: Record<ServiceStatus, [string, ManagerTone]> = {
   queued: ["等待执行", "active"],
   running: ["执行中", "active"],
   waiting_interaction: ["等待答复", "attention"],
@@ -20,9 +21,11 @@ const statuses: Record<string, [string, ManagerTone]> = {
   cancelled: ["已取消", "stopped"],
 };
 export const STATUSES = Object.keys(statuses);
-export const statusText = (code: string) => statuses[code]?.[0] ?? code;
+const statusEntry = (code: string) =>
+  Object.hasOwn(statuses, code) ? statuses[code as ServiceStatus] : undefined;
+export const statusText = (code: string) => statusEntry(code)?.[0] ?? code;
 export const statusTone = (code: string): ManagerTone =>
-  statuses[code]?.[1] ?? "active";
+  statusEntry(code)?.[1] ?? "active";
 
 export const roleText = text({
   requester: "请求方",

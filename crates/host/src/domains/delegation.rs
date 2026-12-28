@@ -1450,7 +1450,12 @@ pub(crate) fn advance(w: &Workspace, source: &Engine, id: &str) -> Result<()> {
             };
             let summary = json!({"target_root":root,"target_owner":value["target_owner"],"target_domain":value["target_domain"],"selection":value["selection"],
                 "question":report["question"],"diagnostic":(status=="blocked").then_some("target_failed"),"planning":false,"report_digest":configuration_hash(&report),"report":report});
-            ledger::update(source, &out, status, note(summary))?;
+            let next = ledger::update(source, &out, status, note(summary))?;
+            // The ticket is already durable. The service observes its own projection
+            // again before acting, including after a lost notification or a restart.
+            if next.revision != out.revision {
+                let _ = crate::services::delegation_updated(w, &next.value);
+            }
         }
         _ => {}
     }

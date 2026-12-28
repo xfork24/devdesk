@@ -139,8 +139,13 @@ pub(super) fn respond(
     let p = &mut p;
     if p["assertion"].is_object() {
         require(
-            !a.local && a.role == "requester" && a.owner == r["owner"],
-            "身份断言只能由请求所属的网站提交",
+            a.owner == r["owner"]
+                && if a.local {
+                    r["source"] == release::LOCAL_SOURCE
+                } else {
+                    a.role == "requester"
+                },
+            "身份断言只能由原请求所属的网站或本机申请会话提交",
         )?;
         let role = text(&r["interaction"], "role")?.to_owned();
         require(signer(&role), "只有签署待办接受身份断言")?;
@@ -186,12 +191,16 @@ fn apply(
             "签署须由人在 Host 中完成，服务令牌不能代签",
         ));
     }
-    if !a.local
-        && (role != a.role
-            || (signer(role)
-                && decisions
-                    .iter()
-                    .any(|d| d["role"] == "reviewer" && d["subject"] == a.subject)))
+    if signer(role) && i["data"]["binding"] == "decide" {
+        approval::independent(r, &a.subject, &p["_verified"]["subject"])?;
+    }
+    if (!a.local && role != a.role)
+        || (signer(role)
+            && decisions.iter().any(|d| {
+                d["role"] == "reviewer"
+                    && (d["subject"] == a.subject
+                        || (asserted && d["subject"] == p["_verified"]["subject"]))
+            }))
     {
         return Err(denied());
     }
@@ -222,6 +231,7 @@ fn apply(
         "assurance":if a.local { "host_session" } else if asserted { "idp_assertion" } else { "bearer_grant" }});
     if asserted {
         decision["issuer"] = p["_verified"]["issuer"].clone();
+        decision["asserted_subject"] = p["_verified"]["subject"].clone();
     }
     if let Some(text) = p["answer"]["suggestion"]
         .as_str()

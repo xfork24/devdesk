@@ -247,10 +247,15 @@ pub(crate) fn pilot_refusal(
     } else {
         Value::Null
     };
-    Ok(pilot_mismatch(
-        &submitted,
-        &definition["verification"]["pilot"],
-    ))
+    let pilot = &definition["verification"]["pilot"];
+    if submitted["source"].is_string()
+        && pilot["source"] == submitted["source"]
+        && pilot["organization"] == submitted["organization"]
+        && approval::independent(&submitted, text(pilot, "subject")?, &Value::Null).is_err()
+    {
+        return Ok(Some("[S5] 正式首单须指定独立试点人员。网站申请可指定同组织另一账号，本机申请请指定已授权的外部试点账号".to_owned()));
+    }
+    Ok(pilot_mismatch(&submitted, pilot))
 }
 
 fn pilot_mismatch(request: &Value, pilot: &Value) -> Option<String> {

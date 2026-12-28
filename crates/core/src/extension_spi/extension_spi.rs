@@ -871,11 +871,10 @@ pub fn has_periodic_extension_tick() -> bool {
 /// Runs one background tick across all registered L1 extensions.
 pub fn tick_registered_extensions(ctx: &ExtensionContext<'_>) -> Result<bool> {
     let mut progressed = false;
-    for ext in registered_platform_extensions() {
-        if ext.tick_stage(ctx)? {
-            progressed = true;
-        }
-    }
+    maintenance::visit_all(registered_platform_extensions(), |ext| {
+        progressed |= ext.tick_stage(ctx)?;
+        Ok(())
+    })?;
     Ok(progressed)
 }
 
@@ -931,6 +930,17 @@ pub struct WorkspaceRecoveryAuthority<'a> {
 #[allow(clippy::too_many_arguments)]
 pub trait EngineExtension: Send + Sync {
     fn id(&self) -> &str;
+
+    /// Eligibility for new background work only. Reconciliation, teardown and
+    /// cleanup must remain possible after a package is unbound. This check
+    /// grants no permission to execute a command or apply an effect.
+    fn background_enabled(&self, engine: &crate::Engine) -> Result<bool> {
+        match (engine.store.project_id(), engine.domain_reader.as_deref()) {
+            (Some(project), Some(reader)) => reader.extension_enabled(&project, self.id()),
+            // A standalone engine without package bindings owns its registered adapters.
+            _ => Ok(true),
+        }
+    }
 
     fn execute_command(
         &self,
@@ -1498,33 +1508,12 @@ pub(crate) fn workspace_revision(
     Ok(selected)
 }
 
-pub fn tick_engine_extensions(engine: &crate::Engine) -> Result<()> {
-    for ext in registered_engine_extensions() {
-        ext.tick_resources(engine)?;
-    }
-    Ok(())
-}
-
-pub fn prepare_engine_extensions(engine: &crate::Engine) -> Result<()> {
-    for ext in registered_engine_extensions() {
-        ext.prepare_resources(engine)?;
-    }
-    Ok(())
-}
-
-pub fn stop_engine_extensions(engine: &crate::Engine) -> Result<()> {
-    for ext in registered_engine_extensions() {
-        ext.stop_owned_resources(engine)?;
-    }
-    Ok(())
-}
-
-pub fn drive_engine_platform_cleanup(engine: &crate::Engine) -> Result<()> {
-    for ext in registered_engine_extensions() {
-        ext.drive_platform_cleanup(engine)?;
-    }
-    Ok(())
-}
+#[path = "maintenance.rs"]
+mod maintenance;
+pub use maintenance::{
+    drive_engine_platform_cleanup, prepare_engine_extensions, stop_engine_extensions,
+    tick_engine_extensions,
+};
 
 pub fn validate_extension_project_state(
     before: &devdesk_domain::ProjectState,

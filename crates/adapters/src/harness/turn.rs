@@ -115,6 +115,9 @@ fn boot(image: &str) -> Result<(JsonlProcess, String)> {
         .arg(format!("--memory-swap={MEMORY_MB}m"))
         .arg(format!("--cpus={CPUS}"))
         .arg(format!("--pids-limit={PIDS}"))
+        // Operators and parallel drills must be able to attribute a leaked
+        // container without exposing a request id, a credential or a grant.
+        .arg(format!("--label=devdesk.agent.pid={}", std::process::id()))
         .args(["--workdir", "/work", "--name", &container])
         .args(["--entrypoint", "node", image])
         .args(["--input-type=module", "--eval", &script]);

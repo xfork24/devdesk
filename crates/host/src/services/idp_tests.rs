@@ -257,3 +257,42 @@ fn registration_rejects_bad_keys_and_non_signing_roles() {
         );
     }
 }
+
+#[test]
+fn the_applicant_may_relay_a_different_persons_assertion_but_cannot_sign_their_own_gate() {
+    let mut f = fixture();
+    let mut r = request();
+    r["interaction"]["data"]["binding"] = json!("decide");
+    let own = signed(&f.key, &assertion("submitter", "own"));
+    assert_eq!(
+        respond(&mut f, &mut r, &own).unwrap_err().code,
+        "permission_denied"
+    );
+    assert_eq!(r["decisions"], json!([]));
+    // Isolate the local assertion transport from the workflow gate used above.
+    r["interaction"]["data"]
+        .as_object_mut()
+        .unwrap()
+        .remove("binding");
+    let p = signed(&f.key, &assertion("independent", "other"));
+    let mut local = site();
+    local.local = true;
+    local.role = "operator".into();
+    local.owner = "unrelated".into();
+    let w = &f.w;
+    assert!(
+        f.db.write(|tx| routing::respond(tx, w, &mut r, &local, &p))
+            .is_err()
+    );
+    local.owner = "owner".into();
+    assert!(
+        f.db.write(|tx| routing::respond(tx, w, &mut r, &local, &p))
+            .is_err()
+    );
+    r["source"] = json!("host");
+    local.source = "host".into();
+    f.db.write(|tx| routing::respond(tx, w, &mut r, &local, &p))
+        .unwrap();
+    assert_eq!(r["decisions"][0]["subject"], "idp:corp-sso:independent");
+    assert_eq!(r["decisions"][0]["assurance"], "idp_assertion");
+}

@@ -358,3 +358,24 @@ fn each_answer_of_the_first_order_is_compared_with_the_signed_one() {
     assert!(!skipped.to_string().contains("level"), "no values");
     assert_eq!(super::answers(&json!({}), &Value::Null), json!([]));
 }
+
+#[test]
+fn formal_pilot_must_be_independent_within_the_authorized_scope() -> Result<()> {
+    let dir = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
+    let mut app = json!({"id":"req","status":"running","scope":"test","owner":"owner",
+        "source":"client","organization":"org","subject":"applicant"});
+    Ledger::open(&w)?.write(|tx| tx.save(&mut app, "request.started", json!({})))?;
+    let refusal = |subject: &str, org: &str| {
+        pilot_refusal(
+            &w,
+            "req",
+            &json!({
+        "verification":{"pilot":{"source":"client","organization":org,"subject":subject}}}),
+        )
+    };
+    assert!(refusal("applicant", "org")?.unwrap().contains("独立"));
+    assert!(refusal("pilot", "other")?.is_some());
+    assert!(refusal("pilot", "org")?.is_none());
+    Ok(())
+}

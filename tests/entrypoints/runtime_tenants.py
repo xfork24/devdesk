@@ -1,6 +1,7 @@
 """M4.5: tenants that share a database and processes. What one of them does, or somebody with its
 password, tells nothing about another one and takes nothing away from it (AC-15)."""
 
+import base64
 import contextlib
 import json
 import re
@@ -56,8 +57,16 @@ def goods(package, manifest):
     with (package / "runtime/worker.mjs").open("a") as worker:
         worker.write("""
 const pay = handlers["intake-register.register"];
-handlers["intake-register.register"] = (call) => call.input.order ? pay(call)
-  : { state: {}, effect: { kind: "complete", files: [], result: { confirmed: true } } };
+handlers["intake-register.register"] = (call) => {
+  if (!call.input.order)
+    return { state: {}, effect: { kind: "complete", files: [], result: { confirmed: true } } };
+  if (call.state?.writing)
+    return { state: {}, effect: { kind: "complete", files: [call.receipt.file_id], result: call.state.writing } };
+  const step = pay(call);
+  if (call.input.title && step.effect.kind === "complete")
+    return { state: { writing: step.effect.result }, effect: { kind: "file", name: "receipt.txt", content: call.input.title } };
+  return step;
+};
 """)
 
 
@@ -181,7 +190,7 @@ def ends(both, role, code, account):
 class Order:
     """An order that waits for its approval, and the account of the provider it pays."""
 
-    def __init__(self, pool, number, key):
+    def __init__(self, pool, number, key, receipt=None):
         self.pool = pool
         self.ledger = pool.root / f"target-{uid()}.sqlite"
         self.actor = Scene(pool.url, pool.cfg)
@@ -194,6 +203,8 @@ class Order:
             "request_key": key,
             "files": [self.file],
         }
+        if receipt:
+            self.payload["input"]["title"] = receipt
         self.receipt = pool.rpc("submit", **self.payload)
         self.id = self.actor.id = self.receipt["request_id"]
         waiting = pool.wait(self.id, "blocked")["pending_transactions"][0]
@@ -215,7 +226,12 @@ class Order:
         target(self.ledger, out["key"], out["payload"], "committed")
         actor.post("worker", {"op": "yield"})
         actor.observe(self.ledger, key)
-        result = self.pool.wait(self.id, "completed")["result"]
+        item = self.pool.wait(self.id, "completed")
+        result = item["result"]
+        if "title" in self.payload["input"]:
+            self.output = next(
+                f["file_id"] for f in item["files"] if f["kind"] == "final"
+            )
         assert result == {"confirmed": True, "order": actor.prefix}, result
         assert balances(self.ledger)["transfers"] == [(10000,)]
 
@@ -287,7 +303,9 @@ def single(args):
 def same_names(both):
     """The same key, file name and order number in both, and each gets its own."""
     key = uid()
-    orders = {t: Order(pool, "PO-4711", key) for t, pool in both.each.items()}
+    orders = {
+        t: Order(pool, "PO-4711", key, receipt=uid()) for t, pool in both.each.items()
+    }
     alpha, beta = orders.values()
     assert alpha.key == beta.key and alpha.id != beta.id
     # Even an equal number of a file means two files.
@@ -296,8 +314,20 @@ def same_names(both):
     for order in orders.values():
         order.pay()
     for order, other in ((alpha, beta), (beta, alpha)):
-        for method, role in (("get", "requester"), ("archive", "admin")):
-            answer = call(order.pool, method, role, request_id=other.id)
+        receipt = order.pool.rpc("download", request_id=order.id, file_id=order.output)
+        assert (
+            base64.b64decode(receipt["content_base64"]).decode()
+            == order.payload["input"]["title"]
+        )
+        for method, role in (
+            ("get", "requester"),
+            ("events", "requester"),
+            ("archive", "admin"),
+            ("diagnostics", "admin"),
+            ("download", "requester"),
+        ):
+            params = {"file_id": other.output} if method == "download" else {}
+            answer = call(order.pool, method, role, request_id=other.id, **params)
             assert "error" in answer[2] and answer[0] in (403, 404), answer
     return orders
 
@@ -462,7 +492,9 @@ def apart(args):
 def roles(args):
     """An order that reserves, charges, records and confirms, on the second layout of the ledger.
     Each role works with an account of its own that has no other right."""
-    with saga.deployment(args) as pool:
+    # Measure database role isolation, not the short reservation expiry exercised by
+    # the saga suites. Under parallel builds, four round trips can exceed 10.5 s.
+    with saga.deployment(args, saga.patient, saga.unhurried()) as pool:
         pool.reset()
         for process in pool.peers + pool.adapters:
             stop(process)

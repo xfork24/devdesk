@@ -12,7 +12,7 @@ use devdesk_domain::MaterialRef;
 use serde::Deserialize;
 
 const CHUNK: usize = 1024 * 1024;
-const MAX_FILE: u64 = 64 * 1024 * 1024;
+use crate::materials::{Assembly, MAX_FILE};
 const SESSION_MS: u64 = 3_600_000;
 const SESSION: &str = "upload_session";
 
@@ -121,9 +121,22 @@ pub(super) fn upload(c: &Cluster, a: &Value, method: &str, p: &Value) -> Outcome
         return Ok(json!({"file_id":file}));
     }
     checked(snapshot["offset"] == snapshot["size"], "upload_incomplete")?;
-    let mut data = Vec::new();
+    let size = snapshot["size"]
+        .as_u64()
+        .filter(|n| *n <= MAX_FILE)
+        .ok_or("invalid_size")?;
+    let _reservation = Assembly::reserve(size).ok_or("storage_busy")?;
+    let mut data = Vec::with_capacity(size as usize);
     for part in snapshot["parts"].as_array().ok_or("invalid_parts")? {
-        data.extend(c.read_object(text(part, "sha256")?)?);
+        let bytes = c.read_object(text(part, "sha256")?)?;
+        checked(
+            part["offset"] == data.len()
+                && part["size"] == bytes.len()
+                && bytes.len() <= CHUNK
+                && data.len() + bytes.len() <= size as usize,
+            "invalid_parts",
+        )?;
+        data.extend(bytes);
     }
     checked(
         snapshot["size"] == data.len() && snapshot["sha256"] == MaterialRef::digest(&data),

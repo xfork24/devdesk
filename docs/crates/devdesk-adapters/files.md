@@ -75,6 +75,7 @@
 | [src/extensions/workspace_read.rs](../../../crates/adapters/src/extensions/workspace_read.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（有界工作区视图读取） |
 | [src/harness/acp.rs](../../../crates/adapters/src/harness/acp.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（共享 ACP v1 客户端） |
 | [src/harness/acp_setup.rs](../../../crates/adapters/src/harness/acp_setup.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（OpenCode/mcode/ZCode ACP 会话配置） |
+| [src/harness/acp_tail.rs](../../../crates/adapters/src/harness/acp_tail.rs) | 在工具边界与正常结束前送出经脱敏的 ACP 剩余文本，失败和取消时丢弃暂存。 |
 | [src/harness/acp_usage.rs](../../../crates/adapters/src/harness/acp_usage.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（OpenCode 终态用量、ZCode 当前轮次的原生用量记录及完整性检查） |
 | [src/harness/bridge.rs](../../../crates/adapters/src/harness/bridge.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（单轮认证宿主 MCP 工具桥） |
 | [src/harness/contract.rs](../../../crates/adapters/src/harness/contract.rs) | `managed_adapter_contract`、`managed_adapter_identity`、`validate_managed_adapter` |
@@ -248,6 +249,7 @@
 | [tests/entities_create.rs](../../../crates/adapters/tests/entities_create.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（内核平台工具 `entities.create` 集成测试） |
 | [tests/experience_directory.rs](../../../crates/adapters/tests/experience_directory.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md) |
 | [tests/experience_imports.rs](../../../crates/adapters/tests/experience_imports.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（只增历史经验导入测试） |
+| [tests/extension_maintenance.rs](../../../crates/adapters/tests/extension_maintenance.rs) | Separate integration binary: the registry is process scoped. |
 | [tests/extension_spi.rs](../../../crates/adapters/tests/extension_spi.rs) | End-to-end verification of the executable L1 Platform Extension SPI. Exercises `PlatformExtension`, `WorkspaceLeaseProvider`, `ExtensionStateStore`, `CoreInputProvider`, `HookDispatcher`, `ProvidedInput`, and `core_adapters` without modifying `devdesk-core`. |
 | [tests/frozen_history_performance.rs](../../../crates/adapters/tests/frozen_history_performance.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（只读冷历史编解码基准） |
 | [tests/governance.rs](../../../crates/adapters/tests/governance.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（配置治理集成测试） |

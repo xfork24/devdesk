@@ -25,6 +25,20 @@ struct Intake<'a> {
     origin: Origin,
 }
 
+const BLOCK: usize = 1 << 20;
+
+#[derive(Clone, Copy)]
+enum Read {
+    Metadata,
+    Full,
+    Range { start: u64, end: u64 },
+}
+
+enum Body<'a> {
+    Bytes(&'a [u8]),
+    Upload(&'a MaterialRef, &'a mut dyn ports::MaterialReader),
+}
+
 struct ResolvedMaterial {
     witness: ResourceVersion,
     delivery: Option<FileDelivery>,
@@ -198,10 +212,12 @@ impl Engine {
         self.material_witness(reference).map(|_| ())
     }
     pub(crate) fn material_witness(&self, reference: &MaterialRef) -> Result<ResourceVersion> {
-        Ok(self.resolve_material(reference, false, 0)?.witness)
+        Ok(self.resolve_material(reference, Read::Metadata, 0)?.witness)
     }
     pub fn material_delivery(&self, reference: &MaterialRef) -> Result<Option<FileDelivery>> {
-        Ok(self.resolve_material(reference, false, 0)?.delivery)
+        Ok(self
+            .resolve_material(reference, Read::Metadata, 0)?
+            .delivery)
     }
     pub fn describe_material(&self, project: &str, material_id: &str) -> Result<MaterialRef> {
         Ok(self.linked_material(project, material_id)?.0)
@@ -219,13 +235,69 @@ impl Engine {
             reference.material_id == material_id && reference.project_id == project,
             "材料标识错误",
         )?;
-        let resolved = self.resolve_material(&reference, false, 0)?;
+        let resolved = self.resolve_material(&reference, Read::Metadata, 0)?;
         Ok((reference, resolved.witness, resolved.delivery))
     }
     pub fn read_material(&self, reference: &MaterialRef) -> Result<Vec<u8>> {
-        self.resolve_material(reference, true, 0)?
+        self.resolve_material(reference, Read::Full, 0)?
             .bytes
             .ok_or_else(|| err("storage", "材料原件缺失"))
+    }
+
+    pub fn read_material_range(
+        &self,
+        reference: &MaterialRef,
+        start: u64,
+        length: u64,
+    ) -> Result<Vec<u8>> {
+        let end = start
+            .checked_add(length)
+            .filter(|end| length > 0 && length <= BLOCK as u64 && *end <= reference.size)
+            .ok_or_else(|| err("invalid_params", "单次读取最多 1 MiB，范围不能超过材料大小"))?;
+        self.resolve_material(reference, Read::Range { start, end }, 0)?
+            .bytes
+            .ok_or_else(|| err("storage", "材料原件缺失"))
+    }
+
+    fn material_slice(
+        &self,
+        artifact: &Artifact,
+        pin: &MaterialRef,
+        start: u64,
+        end: u64,
+        hashes: &Value,
+    ) -> Result<Vec<u8>> {
+        let first = start / BLOCK as u64;
+        let left = first * BLOCK as u64;
+        let right = end
+            .div_ceil(BLOCK as u64)
+            .saturating_mul(BLOCK as u64)
+            .min(pin.size);
+        if let Some(digests) = hashes.as_array()
+            && let Some(mut bytes) = self.artifacts.read_binary_blocks(
+                artifact,
+                pin.size,
+                left,
+                (right - left) as usize,
+            )?
+        {
+            require(bytes.len() as u64 == right - left, "材料分块长度不符")?;
+            for (index, chunk) in bytes.chunks(BLOCK).enumerate() {
+                require(
+                    digests.get(first as usize + index).and_then(Value::as_str)
+                        == Some(MaterialRef::digest(chunk).as_str()),
+                    "材料分块摘要不符",
+                )?;
+            }
+            let offset = (start - left) as usize;
+            bytes.copy_within(offset..(end - left) as usize, 0);
+            bytes.truncate((end - start) as usize);
+            return Ok(bytes);
+        }
+        // Pre-index pins and archived payloads retain full digest verification.
+        let bytes = self.artifacts.read_binary(artifact)?;
+        pin.verify(&bytes)?;
+        Ok(bytes[start as usize..end as usize].to_vec())
     }
 
     /// Resolve the exact pin at each hop. A downstream loan never outlives
@@ -233,7 +305,7 @@ impl Engine {
     fn resolve_material(
         &self,
         reference: &MaterialRef,
-        read: bool,
+        read: Read,
         depth: usize,
     ) -> Result<ResolvedMaterial> {
         require(depth < 32, "材料授权链过长")?;
@@ -296,7 +368,7 @@ impl Engine {
                 }
                 _ => return Err(err("storage", "材料位置无效")),
             };
-            if read {
+            if !matches!(read, Read::Metadata) {
                 let artifact: Artifact = decode(
                     one(self.store.as_ref(), "artifact", id)?
                         .value
@@ -309,13 +381,24 @@ impl Engine {
                         && artifact.media_type == reference.media_type,
                     "材料引用与封存文件不符",
                 )?;
-                Some(self.artifacts.read_binary(&artifact)?)
+                Some(match read {
+                    Read::Range { start, end } => self.material_slice(
+                        &artifact,
+                        reference,
+                        start,
+                        end,
+                        &data["block_digests"],
+                    )?,
+                    _ => self.artifacts.read_binary(&artifact)?,
+                })
             } else {
                 None
             }
         };
         if let Some(body) = &bytes {
-            reference.verify(body)?;
+            if matches!(read, Read::Full) {
+                reference.verify(body)?;
+            }
             if !record.immutable {
                 let (after, active) = self.material_record(reference)?;
                 require(
@@ -359,7 +442,7 @@ impl Engine {
         }
         self.publish_material(
             project,
-            bytes,
+            Body::Bytes(bytes),
             Intake {
                 request: &request,
                 author: isolation,
@@ -382,7 +465,29 @@ impl Engine {
         reference.verify(bytes)?;
         self.publish_material(
             &reference.project_id,
-            bytes,
+            Body::Bytes(bytes),
+            Intake {
+                request,
+                author,
+                name: &reference.name,
+                purpose: &reference.purpose,
+                parent,
+                origin: Origin::Human,
+            },
+        )
+    }
+
+    pub fn upload_material_stream(
+        &self,
+        request: &str,
+        author: &str,
+        reference: &MaterialRef,
+        parent: Option<&MaterialRef>,
+        source: &mut dyn ports::MaterialReader,
+    ) -> Result<MaterialRef> {
+        self.publish_material(
+            &reference.project_id,
+            Body::Upload(reference, source),
             Intake {
                 request,
                 author,
@@ -479,7 +584,7 @@ impl Engine {
             .project_id()
             .ok_or_else(|| err("project_required", "缺少目标项目"))?;
         require(project != reference.project_id, "不可向本项目重复授权")?;
-        let resolved = self.resolve_material(reference, true, 0)?;
+        let resolved = self.resolve_material(reference, Read::Full, 0)?;
         let command_id = format!("material-seal:{request_id}");
         // Preserve old operation fingerprints, including the old archive purpose.
         let fingerprint = configuration_hash(&(
@@ -577,7 +682,7 @@ impl Engine {
     fn publish_material(
         &self,
         project: &str,
-        bytes: &[u8],
+        mut body: Body<'_>,
         intake: Intake<'_>,
     ) -> Result<MaterialRef> {
         let Intake {
@@ -597,7 +702,21 @@ impl Engine {
                 && author.len() <= 256,
             "材料大小或操作标识不合法",
         )?;
-        let digest = MaterialRef::digest(bytes);
+        let (digest, size, blocks) = match &mut body {
+            Body::Bytes(bytes) => (
+                MaterialRef::digest(bytes),
+                bytes.len() as u64,
+                bytes
+                    .chunks(BLOCK)
+                    .map(MaterialRef::digest)
+                    .collect::<Vec<_>>(),
+            ),
+            Body::Upload(pin, source) => (
+                pin.sha256.clone(),
+                pin.size,
+                self.artifacts.verify_upload(pin, *source)?,
+            ),
+        };
         let fingerprint = configuration_hash(&(
             project,
             author,
@@ -631,7 +750,11 @@ impl Engine {
         } else {
             1
         };
-        let (media_type, rejection) = match self.artifacts.material_type(name, bytes) {
+        let identified = match &mut body {
+            Body::Bytes(bytes) => self.artifacts.material_type(name, bytes),
+            Body::Upload(_, source) => self.artifacts.upload_type(name, *source),
+        };
+        let (media_type, rejection) = match identified {
             Ok(mime) => (mime, None),
             Err(error) if error.code == "invalid_material" || error.code == "invalid_params" => {
                 ("application/octet-stream".to_owned(), Some(error))
@@ -677,7 +800,7 @@ impl Engine {
             revision,
             sha256: digest,
             name: name.into(),
-            size: bytes.len() as u64,
+            size,
             media_type,
             purpose: purpose.into(),
         };
@@ -710,14 +833,19 @@ impl Engine {
             d
         } else {
             let delivery = FileDelivery::new(&reference, domain, role, rejection.is_some())?;
-            let seal = ArtifactSeal::binary(
+            let mut seal = ArtifactSeal::binary(
                 material_id.clone(),
                 &material_owner(self.store.project_id().as_deref())?,
                 &reference.media_type,
-                bytes,
+                &[],
                 origin,
             )?;
-            let sealed = self.artifacts.seal_binary(&seal, bytes)?;
+            seal.artifact.sha256 = reference.sha256.clone();
+            seal.bytes = size;
+            let sealed = match body {
+                Body::Bytes(bytes) => self.artifacts.seal_binary(&seal, bytes)?,
+                Body::Upload(_, source) => self.artifacts.seal_upload(&seal, source)?,
+            };
             require(
                 json!(sealed) == json!(seal.artifact),
                 "封存回执与原身份不符",
@@ -746,6 +874,11 @@ impl Engine {
                 "rejection":rejection.as_ref().map(|e|json!({"code":e.code,"reason":e.message}))}),
             true,
         );
+        // The immutable pin, never an upload claim or sidecar, vouches
+        // for every complete block needed to verify a range read.
+        if size > BLOCK as u64 && rejection.is_none() {
+            row.data["block_digests"] = json!(blocks);
+        }
         row.id = key(&material_id);
         changes.push(ResourceChange {
             resource: ResourceKey::new("governance", &row.id),

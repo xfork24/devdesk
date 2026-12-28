@@ -1440,6 +1440,9 @@ impl<T> ProjectStore for T where
 /// Synchronous query scope supplied by an outer diagnostics adapter.
 pub trait QueryObservation {}
 impl QueryObservation for () {}
+pub trait MaterialReader: std::io::Read + std::io::Seek {}
+impl<T: std::io::Read + std::io::Seek> MaterialReader for T {}
+
 pub trait ArtifactStore: Send + Sync {
     /// Digest and earliest observation time of this process image. Without this
     /// witness a successful call alone cannot prove the running Host revision.
@@ -1457,6 +1460,36 @@ pub trait ArtifactStore: Send + Sync {
     /// Only Engine::read_material may call this after checking the current grant.
     fn read_binary(&self, _artifact: &Artifact) -> Result<Vec<u8>> {
         Err(err("unsupported", "存储未提供二进制材料读取"))
+    }
+    /// Read a bounded interval of a resident binary. The caller verifies
+    /// the sealed block digests. None requests verified full-body fallback.
+    fn read_binary_blocks(
+        &self,
+        _artifact: &Artifact,
+        _size: u64,
+        _offset: u64,
+        _length: usize,
+    ) -> Result<Option<Vec<u8>>> {
+        Ok(None)
+    }
+    /// Verify the complete size and digest before deduplication or replay.
+    /// Returns digests for the independently verifiable 1 MiB intervals.
+    fn verify_upload(
+        &self,
+        _pin: &devdesk_domain::MaterialRef,
+        _source: &mut dyn MaterialReader,
+    ) -> Result<Vec<String>> {
+        Err(err("unsupported", "存储未提供流式校验"))
+    }
+    fn upload_type(&self, _name: &str, _source: &mut dyn MaterialReader) -> Result<String> {
+        Err(err("unsupported", "存储未提供流式类型检查"))
+    }
+    fn seal_upload(
+        &self,
+        _seal: &devdesk_domain::ArtifactSeal,
+        _source: &mut dyn MaterialReader,
+    ) -> Result<Artifact> {
+        Err(err("unsupported", "存储未提供流式封存"))
     }
     fn seal_binary(&self, _seal: &devdesk_domain::ArtifactSeal, _bytes: &[u8]) -> Result<Artifact> {
         Err(err("unsupported", "存储未提供二进制封存"))

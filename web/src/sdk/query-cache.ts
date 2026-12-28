@@ -1,3 +1,22 @@
+// Reject a discarded generation even when a loader cannot observe AbortSignal.
+// There is one cancellation listener per transport, not one per reader.
+function loadUntilAborted<T>(
+  signal: AbortSignal,
+  load: (signal: AbortSignal) => Promise<T>,
+) {
+  return new Promise<T>((resolve, reject) => {
+    const aborted = () => reject(new DOMException("Aborted", "AbortError"));
+    signal.addEventListener("abort", aborted, { once: true });
+    Promise.resolve()
+      .then(() => {
+        signal.throwIfAborted();
+        return load(signal);
+      })
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener("abort", aborted));
+  });
+}
+
 // Bounded, consumer-owned requests. Cancelling a consumer does not cancel another consumer's work.
 export class QueryCache {
   private entries = new Map<
@@ -46,9 +65,11 @@ export class QueryCache {
     for (const group of this.waiting.values())
       for (const start of group) start(true);
     this.waiting.clear();
-    for (const entry of this.entries.values()) entry.controller.abort();
-    this.entries.clear();
+    // An abort handler may immediately launch a replacement read.
+    const discarded = this.entries;
+    this.entries = new Map();
     this.bytes = 0;
+    for (const entry of discarded.values()) entry.controller.abort();
   }
   read<T>(
     key: string,
@@ -86,8 +107,7 @@ export class QueryCache {
         bytes: 0,
       };
       const current = entry;
-      current.promise = Promise.resolve()
-        .then(() => load(controller.signal))
+      current.promise = loadUntilAborted(controller.signal, load)
         .then((value) => {
           if (controller.signal.aborted || this.entries.get(key) !== current)
             throw new DOMException("Aborted", "AbortError");
