@@ -50,6 +50,11 @@ def containers():
     return subprocess.check_output(named, text=True).split()
 
 
+def nothing_left():
+    """A turn delivers first and takes its container away afterwards."""
+    until(lambda: containers() == [], 20)
+
+
 class Executor:
     """One executing process and its private configuration."""
 
@@ -162,7 +167,7 @@ def completes(args):
             assert call["body"]["max_tokens"] <= 2000
             names = [t["function"]["name"] for t in call["body"]["tools"]]
             assert sorted(names) == ["deliver", "issue", "round_input"], names
-        assert containers() == []
+        nothing_left()
         private(pool, executor, provider)
 
 
@@ -212,7 +217,7 @@ def sealed(args):
         provider.hold.set()
         until(lambda: "网关" in executor.said(), 60)
         denied.wait(timeout=60)
-        assert containers() == []
+        nothing_left()
         # The answer was paid for and kept, so the next turn needs no model.
         assert note(pool, rid) == "done"
         assert len(provider.calls) == 1
@@ -530,7 +535,7 @@ def drains(args):
         assert note(pool, rid) == "in two calls"
         assert len(provider.of("twice")) == 2, "each call was made once"
         assert "agent.yielded" in [e["type"] for e in pool.timeline(rid)]
-        assert containers() == []
+        nothing_left()
         halt(second.proc)
 
 
