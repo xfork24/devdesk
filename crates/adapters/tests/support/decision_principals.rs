@@ -2714,7 +2714,7 @@ fn standing_handoff_uses_bound_manager_and_tool_contract_in_auto_mode() {
         .to_owned();
     let defaults = e.configuration_defaults(Some(&project)).unwrap();
     let base = &defaults["task_workflow_ref"];
-    let agents = json!({"builtin-devdesk-role-administrator:2":"builtin-devdesk-agent-administrator-codex-gpt-6-3-astra:1","software-development.role-analyst:2":"software-development.agent-gpt-6-2-sol-analyst:11","software-development.role-architect:2":"software-development.agent-gpt-6-2-sol-architect:13","software-development.role-developer:2":"software-development.agent-gpt-6-2-sol-developer:13","software-development.role-product-project-manager:1":"software-development.agent-product-project-manager-codex-gpt-6-2-sol-high:3","software-development.role-reviewer:2":"software-development.agent-gpt-6-2-sol-reviewer:12","software-development.role-team-manager:2":"software-development.agent-team-manager-codex-gpt-6-3-astra-high:2","software-development.role-tester:2":"software-development.agent-gpt-6-2-sol-tester:10"});
+    let agents = &defaults["role_agent_bindings"];
     let _selected=cmd(&e,"project.configuration.update",Some(&project),json!({"standard_ref":defaults["standard_ref"],
         "role_agent_bindings":agents,"orchestration":{"mode":"agent_auto"},
         "harness_permission_ref":defaults["harness_permission_ref"],"sandbox_permission_ref":defaults["sandbox_permission_ref"],
