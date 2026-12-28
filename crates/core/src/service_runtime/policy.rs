@@ -46,8 +46,8 @@ pub const ONLINE: [&str; 9] = [
     "trusted_keys",
     "release_approvers",
 ];
-const METERS: [&str; 4] = ["queue", "running", "bytes", "micros"];
-const ROLES: [&str; 10] = [
+pub const METERS: [&str; 4] = ["queue", "running", "bytes", "micros"];
+pub const ROLES: [&str; 10] = [
     "requester",
     "reviewer",
     "approver",
@@ -72,6 +72,14 @@ fn list(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()
 }
 
+/// The first value of a number, and the smallest and largest a deployment may choose.
+pub fn range(field: &str) -> Option<(u64, u64, u64)> {
+    let known = SCHEDULING.iter().chain(&TIMES);
+    let mut known = known.filter(|(name, ..)| *name == field);
+    known
+        .next()
+        .map(|(_, first, low, high)| (*first, *low, *high))
+}
 /// One of the times, in milliseconds.
 pub fn time(rules: &Value, field: &str) -> u64 {
     TIMES

@@ -40,6 +40,8 @@ mod registry;
 mod retention;
 #[path = "service_cluster/rounds.rs"]
 mod rounds;
+#[path = "service_cluster/settings.rs"]
+pub mod settings;
 #[path = "service_cluster/term.rs"]
 mod term;
 #[path = "service_cluster/versions.rs"]

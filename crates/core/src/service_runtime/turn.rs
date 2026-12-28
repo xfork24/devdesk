@@ -183,12 +183,13 @@ pub fn unspent(round: &Value) -> bool {
     round["recorded"] == true && count(round, &["open", "unknown", "answered"]) == 0
 }
 
+/// `max_turns` of a position: the first value, the smallest and the largest.
+pub const TURNS: (u64, u64, u64) = (8, 1, 32);
 /// Whether another turn may follow. Turns that waited for a person or cost nothing do not count.
 pub fn another(round: &Value) -> bool {
-    let limit = round["binding"]["max_turns"]
-        .as_u64()
-        .unwrap_or(8)
-        .clamp(1, 32);
+    let (first, low, high) = TURNS;
+    let limit = round["binding"]["max_turns"].as_u64();
+    let limit = limit.unwrap_or(first).clamp(low, high);
     number(&round["turn"])
         .max(1)
         .saturating_sub(number(&round["exempt"]))

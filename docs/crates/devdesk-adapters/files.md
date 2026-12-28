@@ -138,6 +138,7 @@
 | [src/runtime/runtime_recipe.rs](../../../crates/adapters/src/runtime/runtime_recipe.rs) | Adapter-level Dockerfile & container image recipe synthesis from pure domain specs. |
 | [src/runtime/runtime_registry.rs](../../../crates/adapters/src/runtime/runtime_registry.rs) | [运行环境准备与验证](runtime-preparation.md) |
 | [src/runtime/runtime_verification.rs](../../../crates/adapters/src/runtime/runtime_verification.rs) | [运行环境准备与验证](runtime-preparation.md) |
+| [src/schema_report.rs](../../../crates/adapters/src/schema_report.rs) | What is wrong with a value under a published schema: every violation with its place and the keyword behind it, but never with the value itself, which may be a secret. |
 | [src/security/credentials.rs](../../../crates/adapters/src/security/credentials.rs) | [凭据与权限后端](credentials-and-permissions.md) |
 | [src/security/credentials_macos.rs](../../../crates/adapters/src/security/credentials_macos.rs) | [凭据与权限后端](credentials-and-permissions.md)、[macOS Host 签名与钥匙串](signing-and-keychain.md) |
 | [src/security/permission_profiles.rs](../../../crates/adapters/src/security/permission_profiles.rs) | [凭据与权限后端](credentials-and-permissions.md) |
@@ -198,6 +199,7 @@
 | [src/storage/service_cluster/registry.rs](../../../crates/adapters/src/storage/service_cluster/registry.rs) | What only the release registry and the nodes ask of the store. |
 | [src/storage/service_cluster/retention.rs](../../../crates/adapters/src/storage/service_cluster/retention.rs) | What leaves the store after its time. The application may delete nothing itself: the functions of the schema do it, and each of them checks the conditions again. |
 | [src/storage/service_cluster/rounds.rs](../../../crates/adapters/src/storage/service_cluster/rounds.rs) | The rounds that wait for an agent, reduced to what tells whether one can be claimed. Looking for work happens at every wake-up of every executor and at every health report, so nothing here hands out an input, a specification, a context or a delivery, however many rounds are waiting. |
+| [src/storage/service_cluster/settings.rs](../../../crates/adapters/src/storage/service_cluster/settings.rs) | What can be said about the database of a deployment file before anybody connects to it. |
 | [src/storage/service_cluster/term.rs](../../../crates/adapters/src/storage/service_cluster/term.rs) | The term of a primary that a high-availability manager may replace while the service runs. |
 | [src/storage/service_cluster/versions.rs](../../../crates/adapters/src/storage/service_cluster/versions.rs) | The versions of the runtime schema. `migrate` is the only code that changes it: it runs as the schema owner, one transaction per version, so an interrupted run goes on where it stopped. Every other process only checks that it knows the version it finds. |
 | [src/storage/service_cluster.rs](../../../crates/adapters/src/storage/service_cluster.rs) | Short per-conflict-domain transactions. Handlers and object I/O run outside these locks. |

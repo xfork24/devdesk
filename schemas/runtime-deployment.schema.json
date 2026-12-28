@@ -1,0 +1,2059 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://devdesk.local/schemas/runtime-deployment.schema.json",
+  "title": "DevDesk production deployment file",
+  "description": "`DEVDESK_CLUSTER_CONFIG` 指向的 JSON 文件。Control、Runtime 与 Adapter 使用 `Deployment`，Agent 执行端使用 `Executor`，`--role migrate` 使用 `Owner`。`devdesk-host --role preflight --config 文件 --for 角色` 按它检查一份配置，字段之间的规则在 `crates/host/src/cluster/check/`。`x-roles` 是使用该字段的角色，`x-expected` 是报告给出的期望值，`writeOnly` 标明不能显示的值。",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Deployment"
+    },
+    {
+      "$ref": "#/$defs/Executor"
+    }
+  ],
+  "$defs": {
+    "Name": {
+      "description": "非空文本，最多 512 字节。",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "pattern": "\\S",
+      "x-expected": "非空文本，最多 512 字节"
+    },
+    "Path": {
+      "description": "本机文件或目录的绝对路径。",
+      "type": "string",
+      "pattern": "^/",
+      "x-expected": "以 / 开头的绝对路径"
+    },
+    "Sha256": {
+      "description": "SHA-256。",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "x-expected": "64 位小写十六进制的 SHA-256"
+    },
+    "Key32": {
+      "description": "32 字节的 Base64。",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]{43}=$",
+      "x-expected": "32 字节的 Base64，共 44 个字符"
+    },
+    "Moment": {
+      "description": "毫秒时间戳。",
+      "type": "integer",
+      "minimum": 0
+    },
+    "Secret": {
+      "description": "至少 32 个字符的密钥。",
+      "type": "string",
+      "minLength": 32,
+      "writeOnly": true,
+      "x-expected": "至少 32 个字符的密钥"
+    },
+    "Database": {
+      "description": "PostgreSQL 地址，含口令。",
+      "type": "string",
+      "minLength": 1,
+      "writeOnly": true,
+      "x-expected": "PostgreSQL 地址，例如 postgresql://用户:口令@主机:5432/库?sslmode=verify-full"
+    },
+    "Text": {
+      "type": "string",
+      "minLength": 1,
+      "x-expected": "非空文本",
+      "description": "非空文本。"
+    },
+    "Deployment": {
+      "description": "Control、Runtime 与 Adapter 的配置。`x-roles` 写明哪个角色使用这个字段，没有该标记的字段三个角色都使用。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "namespace",
+        "tenant",
+        "project_id",
+        "service",
+        "version",
+        "generation",
+        "database",
+        "bucket"
+      ],
+      "properties": {
+        "namespace": {
+          "$ref": "#/$defs/Name",
+          "description": "环境。与 `tenant` 共同确定存储作用域，同一作用域的所有进程必须一致"
+        },
+        "tenant": {
+          "$ref": "#/$defs/Name",
+          "description": "租户"
+        },
+        "project_id": {
+          "$ref": "#/$defs/Name",
+          "description": "项目"
+        },
+        "service": {
+          "$ref": "#/$defs/Name",
+          "description": "公开服务的 ID"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "公开服务的契约版本"
+        },
+        "generation": {
+          "$ref": "#/$defs/Name",
+          "description": "写入世代，唯一的随机串。数据库中的世代不同或已关闭时，所有写入被拒绝"
+        },
+        "node": {
+          "type": "string",
+          "minLength": 1,
+          "x-expected": "非空文本",
+          "description": "进程在日志和节点列表中的名称。缺省使用角色名"
+        },
+        "host_id": {
+          "type": "string",
+          "minLength": 1,
+          "x-expected": "非空文本",
+          "description": "稳定的主机标识，用于 `locality_ms`"
+        },
+        "database": {
+          "$ref": "#/$defs/Database",
+          "description": "PostgreSQL 地址，加密方式由其中的 `sslmode` 与 `sslrootcert` 决定"
+        },
+        "connections": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 8,
+          "description": "每个数据库的工作连接数。同一进程中取各配置的最大值"
+        },
+        "durability": {
+          "$ref": "#/$defs/Durability",
+          "description": "何时算“已确认”，以及数据库由谁换主。不写时启动、检查和健康检查都给出 `durability_off`"
+        },
+        "bucket": {
+          "$ref": "#/$defs/Bucket",
+          "description": "对象存储的桶地址"
+        },
+        "access": {
+          "type": "string",
+          "minLength": 1,
+          "x-expected": "非空文本",
+          "description": "对象存储的访问 ID。凭据来自 `object_store` 时不写"
+        },
+        "secret": {
+          "type": "string",
+          "minLength": 1,
+          "writeOnly": true,
+          "x-expected": "非空文本",
+          "description": "对象存储的访问密钥。凭据来自 `object_store` 时不写"
+        },
+        "object_store": {
+          "$ref": "#/$defs/ObjectStore",
+          "description": "对象存储的区域、证书、临时凭据、时限和分段大小"
+        },
+        "mirror": {
+          "$ref": "#/$defs/Mirror",
+          "description": "第二份对象存储。写入要求两份都成功"
+        },
+        "digest": {
+          "$ref": "#/$defs/Sha256",
+          "description": "基准包的摘要，必须是 `packages` 中的一项"
+        },
+        "packages": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Path"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Sha256"
+          },
+          "minProperties": 0,
+          "description": "包的摘要到本机绝对路径的映射"
+        },
+        "lease_ms": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 120000,
+          "default": 30000,
+          "description": "调用租约的时长"
+        },
+        "stop_grace_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 30000,
+          "x-roles": [
+            "control",
+            "runtime"
+          ],
+          "description": "停止时，执行中的请求最多还有多久完成当前步骤"
+        },
+        "stop_drain_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 5000,
+          "x-roles": [
+            "control"
+          ],
+          "description": "停止时，先保持监听多久，让负载均衡摘除本节点"
+        },
+        "metrics": {
+          "$ref": "#/$defs/Metrics",
+          "description": "在单独的地址提供指标。只写在主配置中"
+        },
+        "trusted_keys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PublisherKey"
+          },
+          "description": "首批发布公钥。设置后，包必须带有其中一把公钥的签名"
+        },
+        "authorized_digests": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Sha256"
+          },
+          "description": "显式授权的包摘要。设置后，不在其中的包被拒绝"
+        },
+        "revoked_digests": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Sha256"
+          },
+          "description": "已撤销的包摘要"
+        },
+        "strict_trust": {
+          "type": "boolean",
+          "default": false,
+          "description": "没有发布公钥时，摘要必须出现在 `authorized_digests` 中"
+        },
+        "withdrawals_file": {
+          "$ref": "#/$defs/Path",
+          "description": "实时撤销名单，权限 `600` 的 JSON 文件，每次检查都重读"
+        },
+        "require_execution_v1": {
+          "type": "boolean",
+          "default": false,
+          "description": "拒绝没有声明 `execution_v1` 的旧包"
+        },
+        "capability_snapshot": {
+          "$ref": "#/$defs/CapabilitySnapshot",
+          "description": "本部署提供的能力。包声明了 `execution_v1` 时必须有"
+        },
+        "managed_release": {
+          "type": "boolean",
+          "default": false,
+          "description": "使用受管发布"
+        },
+        "protocol": {
+          "enum": [
+            1,
+            2
+          ],
+          "description": "受管发布的协议版本，使用 `managed_release` 时必填"
+        },
+        "release_routing": {
+          "type": "string",
+          "pattern": "^/.",
+          "maxLength": 256,
+          "x-expected": "以 / 开头的 JSON 指针，最多 256 个字符",
+          "description": "灰度分组所用的输入字段，写成 JSON 指针"
+        },
+        "release_builds": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Sha256"
+            },
+            "minItems": 1
+          },
+          "x-roles": [
+            "control"
+          ],
+          "description": "提高协议下限时允许的 Host 程序摘要，按协议版本列出"
+        },
+        "release_approvers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Name"
+            }
+          },
+          "x-roles": [
+            "control"
+          ],
+          "description": "各发布操作由哪些主体决定，按操作名列出。缺省时每个管理员都可以决定"
+        },
+        "node_expiry_ms": {
+          "type": "integer",
+          "minimum": 30000,
+          "x-roles": [
+            "control"
+          ],
+          "description": "受管发布中，节点失联多久后视为已移除。缺省不自动移除"
+        },
+        "transaction_only": {
+          "type": "boolean",
+          "default": false,
+          "x-roles": [
+            "control"
+          ],
+          "description": "只提供事务端点，没有领域包"
+        },
+        "transaction_targets": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/TransactionTarget"
+          },
+          "description": "目标系统对每个事务操作的能力，按操作名列出"
+        },
+        "arbitration": {
+          "$ref": "#/$defs/Arbitration",
+          "description": "共享同一商户或库存的部署共同使用的裁定空间"
+        },
+        "saga_targets": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/SagaTarget"
+          },
+          "description": "Saga 目标的地址、身份和能力证书，按目标名列出"
+        },
+        "adapter_identity": {
+          "$ref": "#/$defs/AdapterIdentity",
+          "x-roles": [
+            "adapter"
+          ],
+          "description": "适配器的主体。Adapter 必填"
+        },
+        "adapter_keys": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 32,
+            "maxLength": 512,
+            "pattern": "^[!-~]+$",
+            "writeOnly": true,
+            "x-expected": "32 到 512 个可见 ASCII 字符"
+          },
+          "x-roles": [
+            "adapter"
+          ],
+          "description": "每个目标的出站凭据，按目标名列出。Adapter 必填"
+        },
+        "adapter_ca": {
+          "$ref": "#/$defs/Path",
+          "x-roles": [
+            "adapter"
+          ],
+          "description": "目标系统证书的自有 CA，PEM 文件"
+        },
+        "dependencies": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Dependency"
+          },
+          "maxProperties": 16,
+          "description": "可以委托的其他部署，按服务列出"
+        },
+        "delegate_files": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Path"
+          },
+          "description": "被委托部署的私有配置，按服务列出绝对路径"
+        },
+        "delegators": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Delegator"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Sha256"
+          },
+          "description": "允许哪些作用域委托到本部署，按 `[namespace, tenant]` 的摘要列出"
+        },
+        "internal_services": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/InternalService"
+          },
+          "description": "授权同一个包内的私有服务，按服务列出"
+        },
+        "agents": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/AgentBinding"
+          },
+          "description": "Agent 岗位的执行主体、模型和工具，按岗位列出"
+        },
+        "agent_providers": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/AgentProvider"
+          },
+          "description": "岗位可选的模型和费用上限，按岗位列出"
+        },
+        "agent_inventory": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "maxProperties": 256,
+          "description": "Agent 工具可以改动的资源及其初始数量"
+        },
+        "role_skills": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/RoleSkill"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Sha256"
+          },
+          "description": "批准的岗位技能，按内容摘要列出"
+        },
+        "ocr": {
+          "$ref": "#/$defs/Ocr",
+          "description": "识别的开关、并发、费用上限和候选"
+        },
+        "ocr_connections": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/OcrConnection"
+          },
+          "description": "远程识别服务的私有连接，按提供方列出"
+        },
+        "limits": {
+          "$ref": "#/$defs/Limits",
+          "description": "按租户、项目、服务汇总的配额"
+        },
+        "concurrency": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536,
+          "default": 64,
+          "x-roles": [
+            "control"
+          ],
+          "description": "整个服务同时执行的请求数"
+        },
+        "queue_limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000,
+          "default": 1000,
+          "x-roles": [
+            "control"
+          ],
+          "description": "未结束的请求数上限"
+        },
+        "retry_limit": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 8,
+          "x-roles": [
+            "control"
+          ],
+          "description": "一个步骤最多重试几次"
+        },
+        "stall_ms": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 86400000,
+          "default": 300000,
+          "description": "一个步骤多久没有进展算停滞"
+        },
+        "agent_stall_ms": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 86400000,
+          "default": 1800000,
+          "description": "一个 Agent 岗位多久没有交付算停滞"
+        },
+        "approval_warning_ms": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 2592000000,
+          "default": 86400000,
+          "description": "审批多久没有人答复时告警"
+        },
+        "locality_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2000,
+          "default": 0,
+          "description": "请求优先留给原主机多久"
+        },
+        "paused": {
+          "type": "boolean",
+          "default": false,
+          "description": "部署时就停止受理，之后不能改"
+        },
+        "recovery_only": {
+          "type": "boolean",
+          "default": false,
+          "x-roles": [
+            "control",
+            "adapter"
+          ],
+          "description": "只结清已有的请求，不加载领域包。Runtime 不能使用"
+        },
+        "retention": {
+          "$ref": "#/$defs/Retention",
+          "x-roles": [
+            "control"
+          ],
+          "description": "历史保留多久。缺省不删除任何内容"
+        },
+        "tokens": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Token"
+          },
+          "propertyNames": {
+            "minLength": 32,
+            "writeOnly": true,
+            "x-expected": "至少 32 个字符的令牌"
+          },
+          "minProperties": 1,
+          "x-roles": [
+            "control"
+          ],
+          "description": "令牌到主体与角色的映射。Control 必填"
+        },
+        "bootstrap": {
+          "type": "boolean",
+          "default": false,
+          "x-roles": [
+            "control"
+          ],
+          "description": "建立运行时表并登记作用域。只在空库的首个 Control 上使用一次"
+        },
+        "listen": {
+          "type": "string",
+          "default": "127.0.0.1",
+          "x-roles": [
+            "control"
+          ],
+          "x-expected": "本机的 IP 地址，不接受主机名",
+          "description": "监听的地址"
+        },
+        "web_root": {
+          "$ref": "#/$defs/Path",
+          "x-roles": [
+            "control"
+          ],
+          "description": "Web Core 构建目录，设置后提供管理页 `/cluster.html`"
+        },
+        "subscriptions": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2305843009213693951,
+          "default": 64,
+          "x-roles": [
+            "control"
+          ],
+          "description": "该租户在一个 Control 进程中最多同时保持多少条事件流"
+        },
+        "webhook": {
+          "$ref": "#/$defs/Webhook",
+          "x-roles": [
+            "control"
+          ],
+          "description": "整个部署的单一回调目标"
+        },
+        "alerts": {
+          "$ref": "#/$defs/Alerts",
+          "x-roles": [
+            "control"
+          ],
+          "description": "告警推送的接收方"
+        },
+        "control_policy": {
+          "type": "object",
+          "x-roles": [
+            "control"
+          ],
+          "description": "首次启动时登记敏感配置的摘要，此后配置不一致的 Control 不工作。内容由部署方定义，例如 `{\"version\": 1}`"
+        },
+        "catalog": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Path"
+          },
+          "propertyNames": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "x-expected": "别名由字母、数字、下划线和连字符组成，最多 64 个字符"
+          },
+          "x-roles": [
+            "control"
+          ],
+          "description": "同一端口上的其他服务，别名到 Control 配置的绝对路径。只写在主配置中"
+        },
+        "parallel_requests": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "x-roles": [
+            "runtime"
+          ],
+          "description": "一个 Runtime 进程同时执行的请求数，由它的全部服务共用。只有主配置中的值有效"
+        },
+        "runtime_pool": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Path"
+          },
+          "x-roles": [
+            "runtime"
+          ],
+          "description": "同一进程执行的其他服务，列出 Runtime 配置的绝对路径。只写在主配置中"
+        },
+        "containers": {
+          "$ref": "#/$defs/Containers",
+          "x-roles": [
+            "runtime"
+          ],
+          "description": "本节点的容器运行时。只写在主配置中"
+        },
+        "saga_fixture": {
+          "type": "boolean",
+          "default": false,
+          "description": "只用于测试：允许目标使用本机的 HTTP 地址"
+        },
+        "scheduler_fixture": {
+          "type": "boolean",
+          "default": false,
+          "description": "只用于测试：标明这是调度测试的数据库"
+        }
+      }
+    },
+    "Owner": {
+      "description": "`--role migrate` 的配置：只读取 `database`。`--adopt-policy` 另外使用整份 Control 配置。",
+      "type": "object",
+      "required": [
+        "database"
+      ],
+      "properties": {
+        "database": {
+          "$ref": "#/$defs/Database",
+          "description": "数据库所有者的地址"
+        }
+      }
+    },
+    "Durability": {
+      "description": "由指名的时间线与备库，或由高可用管理器保证已确认的记录不丢失。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "system_id"
+      ],
+      "properties": {
+        "system_id": {
+          "$ref": "#/$defs/Text",
+          "description": "数据库系统标识"
+        },
+        "timeline": {
+          "type": "string",
+          "pattern": "^[0-9A-Fa-f]{8}$",
+          "x-expected": "8 位十六进制的时间线，例如 00000001",
+          "description": "主库的时间线。没有管理器时必填"
+        },
+        "standby": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_]+$",
+          "x-expected": "由字母、数字和下划线组成的备库名",
+          "description": "同步备库的名称。没有管理器时必填"
+        },
+        "manager": {
+          "$ref": "#/$defs/Manager",
+          "description": "高可用管理器。设置后不写 `timeline` 和 `standby`"
+        }
+      },
+      "if": {
+        "not": {
+          "required": [
+            "manager"
+          ]
+        }
+      },
+      "then": {
+        "required": [
+          "timeline",
+          "standby"
+        ]
+      }
+    },
+    "Manager": {
+      "description": "替换主库的管理器。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "cluster",
+        "members"
+      ],
+      "properties": {
+        "kind": {
+          "const": "patroni",
+          "description": "管理器的种类"
+        },
+        "cluster": {
+          "$ref": "#/$defs/Text",
+          "description": "Patroni 的 `scope`"
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^https?://[^/?#@\\s]+/?$",
+            "x-expected": "成员的 REST 地址，例如 https://db1:8008，不带路径和凭据"
+          },
+          "minItems": 1,
+          "description": "全部成员的 REST 地址"
+        },
+        "authority": {
+          "$ref": "#/$defs/Path",
+          "description": "成员证书的自有 CA，PEM 文件"
+        }
+      }
+    },
+    "Bucket": {
+      "type": "string",
+      "pattern": "^(https://[^/?#@\\s]+|http://127\\.0\\.0\\.1(:[0-9]+)?)(/[^?#\\s]*)?$",
+      "description": "桶地址。HTTP 只允许 `127.0.0.1`。",
+      "x-expected": "https://<主机>/<桶>，或本机的 http://127.0.0.1:<端口>/<桶>，不带凭据和参数"
+    },
+    "ObjectStore": {
+      "description": "一份对象存储除地址和固定密钥以外的设置。",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "region": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9-]+$",
+          "default": "us-east-1",
+          "x-expected": "由字母、数字和连字符组成的区域名",
+          "description": "签名使用的区域"
+        },
+        "authority": {
+          "$ref": "#/$defs/Path",
+          "description": "自有 CA 的 PEM 文件。缺省使用系统 `curl` 信任的 CA"
+        },
+        "session_token": {
+          "type": "string",
+          "minLength": 1,
+          "writeOnly": true,
+          "x-expected": "非空文本",
+          "description": "与 `access`、`secret` 配套的会话令牌"
+        },
+        "credentials_file": {
+          "$ref": "#/$defs/Path",
+          "description": "会过期的凭据所在的 JSON 文件，权限 `600`，每次请求前读取"
+        },
+        "credentials_command": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "输出同样 JSON 的程序及其参数"
+        },
+        "stall_ms": {
+          "type": "integer",
+          "minimum": 1000,
+          "default": 30000,
+          "description": "多久没有任何数据往来就放弃"
+        },
+        "part_bytes": {
+          "type": "integer",
+          "minimum": 5242880,
+          "description": "超过这个大小的文件分段上传，每段为这个大小。缺省整体上传"
+        }
+      }
+    },
+    "Mirror": {
+      "description": "第二份对象存储。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bucket"
+      ],
+      "properties": {
+        "bucket": {
+          "$ref": "#/$defs/Bucket",
+          "description": "桶地址，不能与主存储相同"
+        },
+        "access": {
+          "type": "string",
+          "minLength": 1,
+          "x-expected": "非空文本",
+          "description": "访问 ID"
+        },
+        "secret": {
+          "type": "string",
+          "minLength": 1,
+          "writeOnly": true,
+          "x-expected": "非空文本",
+          "description": "访问密钥"
+        },
+        "object_store": {
+          "$ref": "#/$defs/ObjectStore",
+          "description": "这一份的区域、证书、临时凭据、时限和分段大小"
+        }
+      }
+    },
+    "Metrics": {
+      "description": "一个进程的指标地址。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "port"
+      ],
+      "properties": {
+        "port": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "端口。同一台机器上的每个进程要用不同的端口"
+        },
+        "listen": {
+          "type": "string",
+          "default": "127.0.0.1",
+          "x-expected": "本机的 IP 地址，不接受主机名",
+          "description": "监听的地址。不是本机地址时必须设置 `token`"
+        },
+        "token": {
+          "$ref": "#/$defs/Secret",
+          "description": "抓取时用 `Authorization: Bearer` 携带，至少 32 个字符"
+        }
+      }
+    },
+    "PublisherKey": {
+      "description": "一把发布公钥。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key_id",
+        "publisher",
+        "public_key",
+        "added_at"
+      ],
+      "properties": {
+        "key_id": {
+          "$ref": "#/$defs/Text",
+          "description": "公钥的名称，不能重复"
+        },
+        "publisher": {
+          "$ref": "#/$defs/Text",
+          "description": "发布者"
+        },
+        "public_key": {
+          "$ref": "#/$defs/Key32",
+          "description": "Ed25519 公钥"
+        },
+        "added_at": {
+          "$ref": "#/$defs/Moment",
+          "description": "登记的时间，毫秒时间戳"
+        }
+      }
+    },
+    "CapabilitySnapshot": {
+      "description": "部署提供的能力快照。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "source",
+        "expires_at"
+      ],
+      "properties": {
+        "version": {
+          "const": 1,
+          "description": "格式版本"
+        },
+        "source": {
+          "$ref": "#/$defs/Text",
+          "description": "快照来源"
+        },
+        "expires_at": {
+          "$ref": "#/$defs/Moment",
+          "description": "到期时间，毫秒时间戳"
+        },
+        "grants": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "提供的能力，逐项列出"
+        },
+        "deny": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "从中排除的能力"
+        },
+        "revoked": {
+          "type": "boolean",
+          "default": false,
+          "description": "整份快照已撤销"
+        }
+      }
+    },
+    "TransactionTarget": {
+      "description": "目标系统执行一个事务操作的能力。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "target",
+        "currency",
+        "key_namespace",
+        "idempotent",
+        "lookup",
+        "close_attempt",
+        "compensate",
+        "atomic",
+        "result_lookup",
+        "max_units"
+      ],
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/Name",
+          "description": "逻辑目标"
+        },
+        "currency": {
+          "$ref": "#/$defs/Name",
+          "description": "计量单位"
+        },
+        "key_namespace": {
+          "$ref": "#/$defs/Name",
+          "description": "业务键空间"
+        },
+        "idempotent": {
+          "type": "boolean",
+          "description": "相同的键只生效一次"
+        },
+        "lookup": {
+          "type": "boolean",
+          "description": "可以按键查单"
+        },
+        "close_attempt": {
+          "type": "boolean",
+          "description": "可以封闭一次尝试"
+        },
+        "compensate": {
+          "type": "boolean",
+          "description": "支持补偿"
+        },
+        "atomic": {
+          "type": "boolean",
+          "description": "支持目标内的原子组"
+        },
+        "result_lookup": {
+          "type": "boolean",
+          "description": "可以取回结果正文"
+        },
+        "max_units": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "一次操作的金额或数量上限"
+        },
+        "idempotency_window_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "目标保留键多久。缺省表示一直保留"
+        }
+      }
+    },
+    "Arbitration": {
+      "description": "业务键与目标流水的共同裁定空间。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "space",
+        "system_id",
+        "database",
+        "targets"
+      ],
+      "properties": {
+        "space": {
+          "$ref": "#/$defs/Name",
+          "description": "裁定空间的名称"
+        },
+        "system_id": {
+          "$ref": "#/$defs/Name",
+          "description": "所在数据库的系统标识"
+        },
+        "database": {
+          "$ref": "#/$defs/Name",
+          "description": "所在数据库的库名"
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "本部署可以使用的目标"
+        }
+      }
+    },
+    "SagaTarget": {
+      "description": "目标的路由和它签名的能力证书，由目标方给出。完整格式见 `target-protocol.schema.json` 的 `Route`。",
+      "type": "object",
+      "required": [
+        "target",
+        "scope",
+        "merchant",
+        "account",
+        "recipient",
+        "binding",
+        "generation",
+        "url",
+        "public_key",
+        "proof",
+        "signature"
+      ],
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/Name",
+          "description": "目标，与它在 `saga_targets` 中的名称相同"
+        },
+        "scope": {
+          "$ref": "#/$defs/Name",
+          "description": "归属"
+        },
+        "merchant": {
+          "$ref": "#/$defs/Name",
+          "description": "商户"
+        },
+        "account": {
+          "$ref": "#/$defs/Name",
+          "description": "账户"
+        },
+        "recipient": {
+          "$ref": "#/$defs/Name",
+          "description": "收款方"
+        },
+        "binding": {
+          "$ref": "#/$defs/Name",
+          "description": "绑定"
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "业务代次"
+        },
+        "url": {
+          "$ref": "#/$defs/Name",
+          "description": "目标的地址，生产中必须使用 HTTPS"
+        },
+        "public_key": {
+          "$ref": "#/$defs/Key32",
+          "description": "目标当前的签名公钥"
+        },
+        "proof": {
+          "$ref": "#/$defs/Text",
+          "description": "证书的 Base64"
+        },
+        "signature": {
+          "$ref": "#/$defs/Text",
+          "description": "对证书的签名，Base64"
+        },
+        "lineage": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "更换过的签名公钥，按先后列出"
+        }
+      }
+    },
+    "AdapterIdentity": {
+      "description": "适配器在账本中的主体。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "principal",
+        "role"
+      ],
+      "properties": {
+        "principal": {
+          "$ref": "#/$defs/Name",
+          "description": "主体"
+        },
+        "role": {
+          "const": "adapter",
+          "description": "固定为 `adapter`"
+        },
+        "auth_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "授权代次"
+        },
+        "expires_at": {
+          "$ref": "#/$defs/Moment",
+          "description": "到期时间，毫秒时间戳"
+        }
+      }
+    },
+    "Dependency": {
+      "description": "被委托的部署。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "digest",
+        "project_id",
+        "namespace",
+        "transport"
+      ],
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "契约版本"
+        },
+        "digest": {
+          "$ref": "#/$defs/Sha256",
+          "description": "基准包的摘要"
+        },
+        "project_id": {
+          "$ref": "#/$defs/Name",
+          "description": "项目"
+        },
+        "namespace": {
+          "$ref": "#/$defs/Name",
+          "description": "环境"
+        },
+        "transport": {
+          "enum": [
+            "local",
+            "outbox"
+          ],
+          "description": "`local`：同一数据库，与父步骤一起提交。`outbox`：投递到另一个数据库"
+        }
+      }
+    },
+    "Delegator": {
+      "description": "一个可以委托到这里的作用域。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "service",
+        "project_id",
+        "compute"
+      ],
+      "properties": {
+        "service": {
+          "$ref": "#/$defs/Name",
+          "description": "委托方的服务"
+        },
+        "project_id": {
+          "$ref": "#/$defs/Name",
+          "description": "委托方的项目"
+        },
+        "compute": {
+          "const": true,
+          "description": "固定为 `true`，子请求只能做计算"
+        }
+      }
+    },
+    "InternalService": {
+      "description": "对一个私有服务的授权。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version"
+      ],
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "契约版本"
+        },
+        "relay": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "它的哪些角色的问题可以转交给调用方"
+        }
+      }
+    },
+    "AgentBinding": {
+      "description": "一个岗位由谁执行。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "principal",
+        "model"
+      ],
+      "properties": {
+        "principal": {
+          "$ref": "#/$defs/Name",
+          "description": "执行主体，与 `tokens` 中角色为 `agent` 的主体相同"
+        },
+        "model": {
+          "$ref": "#/$defs/Name",
+          "description": "模型标识"
+        },
+        "max_turns": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32,
+          "default": 8,
+          "description": "最多多少轮。等待审批和没有花费的轮次不计入"
+        },
+        "grant_ms": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 120000,
+          "default": 120000,
+          "description": "一轮授权的时长"
+        },
+        "instructions": {
+          "type": "string",
+          "description": "岗位说明，随领取交给执行端"
+        },
+        "tools": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "input",
+                  "atomic"
+                ]
+              }
+            }
+          },
+          "description": "岗位可以使用的工具，按名称定义"
+        }
+      }
+    },
+    "Quality": {
+      "description": "一次质量评测的摘要。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "samples",
+        "passed",
+        "measured_at",
+        "expires_at",
+        "evidence_sha256"
+      ],
+      "properties": {
+        "samples": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "样本数"
+        },
+        "passed": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "通过数"
+        },
+        "measured_at": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "评测时间，秒"
+        },
+        "expires_at": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "有效期，秒"
+        },
+        "evidence_sha256": {
+          "$ref": "#/$defs/Sha256",
+          "description": "评测报告的摘要"
+        }
+      }
+    },
+    "AgentCandidate": {
+      "description": "一个可选的模型。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "capabilities",
+        "deployment",
+        "provider",
+        "model",
+        "revision",
+        "region",
+        "healthy",
+        "available",
+        "cost_micros",
+        "latency_ms"
+      ],
+      "properties": {
+        "contract": {
+          "$ref": "#/$defs/Name",
+          "description": "能力契约"
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "能力"
+        },
+        "deployment": {
+          "enum": [
+            "external",
+            "local",
+            "process"
+          ],
+          "description": "部署位置"
+        },
+        "provider": {
+          "$ref": "#/$defs/Name",
+          "description": "提供方"
+        },
+        "model": {
+          "$ref": "#/$defs/Name",
+          "description": "模型"
+        },
+        "revision": {
+          "$ref": "#/$defs/Name",
+          "description": "修订"
+        },
+        "region": {
+          "$ref": "#/$defs/Name",
+          "description": "区域"
+        },
+        "healthy": {
+          "type": "boolean",
+          "description": "当前是否可用"
+        },
+        "available": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "可同时使用的数量"
+        },
+        "cost_micros": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "单价，百万分之一货币单位"
+        },
+        "latency_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "延迟"
+        },
+        "authorized": {
+          "type": "boolean",
+          "default": false,
+          "description": "部署方已批准。不为 `true` 的候选不会被选用"
+        },
+        "idempotency_secs": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0,
+          "description": "防重期限，秒"
+        },
+        "reconcilable": {
+          "type": "boolean",
+          "default": false,
+          "description": "可以事后核对"
+        },
+        "quality": {
+          "$ref": "#/$defs/Quality",
+          "description": "质量评测"
+        }
+      }
+    },
+    "AgentProvider": {
+      "description": "一个岗位的模型候选。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "budget_micros",
+        "candidates"
+      ],
+      "properties": {
+        "budget_micros": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "岗位的费用上限，百万分之一货币单位"
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AgentCandidate"
+          },
+          "maxItems": 64,
+          "description": "候选，最多 64 个"
+        }
+      }
+    },
+    "RoleSkill": {
+      "description": "一项岗位技能。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "instructions"
+      ],
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/Name",
+          "description": "岗位，须在 `agents` 中"
+        },
+        "instructions": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "x-expected": "非空文本，最多 8192 字节",
+          "description": "技能正文"
+        }
+      }
+    },
+    "Ocr": {
+      "description": "识别策略的初始值，运行后在线修改。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "concurrency",
+        "budget_micros"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "是否允许识别"
+        },
+        "concurrency": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64,
+          "description": "同时进行的识别数"
+        },
+        "budget_micros": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "费用上限，百万分之一货币单位"
+        },
+        "selection": {
+          "type": "object",
+          "description": "选择条件，只能在包声明的范围内收窄"
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OcrCandidate"
+          },
+          "minItems": 1,
+          "maxItems": 4,
+          "description": "候选，最多 4 个"
+        }
+      }
+    },
+    "OcrCandidate": {
+      "description": "一个识别候选的公开信息。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "capabilities",
+        "deployment",
+        "provider",
+        "model",
+        "revision",
+        "region",
+        "healthy",
+        "available",
+        "cost_micros",
+        "latency_ms",
+        "kind"
+      ],
+      "properties": {
+        "contract": {
+          "$ref": "#/$defs/Name",
+          "description": "能力契约"
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "能力"
+        },
+        "deployment": {
+          "enum": [
+            "external",
+            "local"
+          ],
+          "description": "部署位置"
+        },
+        "provider": {
+          "$ref": "#/$defs/Name",
+          "description": "提供方"
+        },
+        "model": {
+          "$ref": "#/$defs/Name",
+          "description": "模型"
+        },
+        "revision": {
+          "$ref": "#/$defs/Name",
+          "description": "修订"
+        },
+        "region": {
+          "$ref": "#/$defs/Name",
+          "description": "区域"
+        },
+        "healthy": {
+          "type": "boolean",
+          "description": "当前是否可用"
+        },
+        "available": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "可同时使用的数量"
+        },
+        "cost_micros": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "单价，百万分之一货币单位"
+        },
+        "latency_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "延迟"
+        },
+        "kind": {
+          "enum": [
+            "local_model",
+            "ocr_model",
+            "vision_llm"
+          ],
+          "description": "种类"
+        },
+        "quality": {
+          "$ref": "#/$defs/Quality",
+          "description": "质量评测"
+        }
+      }
+    },
+    "OcrConnection": {
+      "description": "一个远程识别服务的连接。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "model",
+        "revision",
+        "region",
+        "deployment",
+        "capabilities",
+        "cost_micros",
+        "package_digest",
+        "endpoint",
+        "receipt_public_key"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "ocr_model",
+            "vision_llm"
+          ],
+          "description": "种类"
+        },
+        "model": {
+          "$ref": "#/$defs/Name",
+          "description": "模型"
+        },
+        "revision": {
+          "$ref": "#/$defs/Name",
+          "description": "修订"
+        },
+        "region": {
+          "$ref": "#/$defs/Name",
+          "description": "区域"
+        },
+        "deployment": {
+          "enum": [
+            "external",
+            "local"
+          ],
+          "description": "部署位置"
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "能力"
+        },
+        "cost_micros": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "单价，百万分之一货币单位"
+        },
+        "package_digest": {
+          "$ref": "#/$defs/Sha256",
+          "description": "可以使用这个连接的包"
+        },
+        "endpoint": {
+          "type": "string",
+          "pattern": "^https?://[^/?#@\\s]+(/[^?#\\s]*)?$",
+          "x-expected": "https:// 地址，本机可用 http://，不带凭据和参数",
+          "description": "服务地址。远程必须使用 HTTPS"
+        },
+        "receipt_public_key": {
+          "$ref": "#/$defs/Key32",
+          "description": "核对计费回执的公钥"
+        },
+        "credential_env": {
+          "type": "string",
+          "pattern": "^DEVDESK_OCR_KEY_[A-Z0-9_]*$",
+          "x-expected": "以 DEVDESK_OCR_KEY_ 开头的变量名",
+          "description": "保存凭据的环境变量名"
+        },
+        "allow_external": {
+          "type": "boolean",
+          "default": false,
+          "description": "允许发送到外部服务"
+        },
+        "allow_full_image": {
+          "type": "boolean",
+          "default": false,
+          "description": "允许发送整图"
+        },
+        "allowed_rects": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "description": "允许发送的裁剪区域"
+        },
+        "allowed_sha256": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Sha256"
+          },
+          "description": "只允许发送这些图片"
+        },
+        "contract": {
+          "$ref": "#/$defs/Name",
+          "description": "能力契约"
+        },
+        "provider": {
+          "$ref": "#/$defs/Name",
+          "description": "提供方"
+        },
+        "healthy": {
+          "type": "boolean",
+          "description": "当前是否可用"
+        },
+        "available": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "可同时使用的数量"
+        },
+        "latency_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "延迟"
+        }
+      }
+    },
+    "Meters": {
+      "description": "一级配额，至少一项。",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "queue": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "未结束的请求数"
+        },
+        "running": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "持有有效租约的请求数"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "已固定对象的总大小"
+        },
+        "micros": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "OCR 与 Agent 的预留费用"
+        }
+      },
+      "minProperties": 1
+    },
+    "Limits": {
+      "description": "各级配额。同一组的部署应填写相同的值。",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tenant": {
+          "$ref": "#/$defs/Meters",
+          "description": "整个租户"
+        },
+        "project": {
+          "$ref": "#/$defs/Meters",
+          "description": "整个项目"
+        },
+        "service": {
+          "$ref": "#/$defs/Meters",
+          "description": "这个服务"
+        }
+      }
+    },
+    "Retention": {
+      "description": "已结束的请求保留多久。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "revision",
+        "finished_ms",
+        "repeat_ms",
+        "signing_key"
+      ],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "策略修订，修改任何字段都要加一"
+        },
+        "finished_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "完整历史在线保留多久"
+        },
+        "repeat_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "重复提交在多长时间内仍返回原回执"
+        },
+        "objects_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "从未被引用的上传多久后清理。缺省不清理"
+        },
+        "signing_key": {
+          "$ref": "#/$defs/Key32",
+          "writeOnly": true,
+          "description": "清理声明的签名私钥，32 字节 Ed25519 种子的 Base64"
+        }
+      }
+    },
+    "Token": {
+      "description": "一个令牌代表谁。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "principal",
+        "role"
+      ],
+      "properties": {
+        "principal": {
+          "$ref": "#/$defs/Name",
+          "description": "主体"
+        },
+        "role": {
+          "enum": [
+            "requester",
+            "reviewer",
+            "approver",
+            "agent",
+            "signal",
+            "worker",
+            "observer",
+            "compensator",
+            "admin",
+            "evidence_reader"
+          ],
+          "description": "角色"
+        },
+        "auth_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "授权代次。撤权后填返回的新代次"
+        },
+        "expires_at": {
+          "$ref": "#/$defs/Moment",
+          "description": "到期时间，毫秒时间戳"
+        },
+        "position": {
+          "$ref": "#/$defs/Name",
+          "description": "`evidence_reader` 可以读取的岗位"
+        },
+        "namespace": {
+          "$ref": "#/$defs/Name",
+          "description": "`evidence_reader` 的环境"
+        },
+        "tenant": {
+          "$ref": "#/$defs/Name",
+          "description": "`evidence_reader` 的租户"
+        },
+        "project_id": {
+          "$ref": "#/$defs/Name",
+          "description": "`evidence_reader` 的项目"
+        },
+        "service": {
+          "$ref": "#/$defs/Name",
+          "description": "`evidence_reader` 的服务"
+        }
+      }
+    },
+    "Webhook": {
+      "description": "回调目标。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url",
+        "secret"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "pattern": "^https://",
+          "x-expected": "https:// 开头、使用公网域名的地址",
+          "description": "公网的 HTTPS 地址，使用域名"
+        },
+        "secret": {
+          "$ref": "#/$defs/Secret",
+          "description": "签名密钥，至少 32 个字符"
+        }
+      }
+    },
+    "Alerts": {
+      "description": "告警的接收方。",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "type": "string",
+          "pattern": "^https?://",
+          "x-expected": "https:// 地址",
+          "description": "接收地址。与 `secret` 都不写时使用 `webhook` 的地址和密钥"
+        },
+        "secret": {
+          "$ref": "#/$defs/Secret",
+          "description": "签名密钥，至少 32 个字符"
+        },
+        "private": {
+          "type": "boolean",
+          "default": false,
+          "description": "接收方在内网"
+        },
+        "ca": {
+          "$ref": "#/$defs/Path",
+          "description": "内网接收方的自有 CA，PEM 文件"
+        }
+      }
+    },
+    "Containers": {
+      "description": "本节点的 rootless 容器运行时。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "socket",
+        "directory"
+      ],
+      "properties": {
+        "socket": {
+          "$ref": "#/$defs/Path",
+          "description": "容器运行时的套接字"
+        },
+        "directory": {
+          "$ref": "#/$defs/Path",
+          "description": "交给容器挂载的文件所在的目录，属于运行本进程的账户"
+        }
+      }
+    },
+    "Executor": {
+      "description": "Agent 执行端 `--role agent` 的配置。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "controls",
+        "token",
+        "project_id",
+        "service",
+        "version",
+        "image",
+        "models"
+      ],
+      "properties": {
+        "controls": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "x-expected": "至少一个 Control 地址",
+          "description": "同一个 Control 集群的地址，连不上时换下一个"
+        },
+        "control_ca": {
+          "$ref": "#/$defs/Path",
+          "description": "Control 证书的自有 CA，PEM 文件"
+        },
+        "token": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 4096,
+          "pattern": "^[!-~]+$",
+          "writeOnly": true,
+          "x-expected": "32 到 4096 个可见 ASCII 字符",
+          "description": "角色为 `agent` 的令牌"
+        },
+        "project_id": {
+          "$ref": "#/$defs/Name",
+          "description": "项目"
+        },
+        "service": {
+          "$ref": "#/$defs/Name",
+          "description": "公开服务的 ID"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "公开服务的契约版本"
+        },
+        "node": {
+          "type": "string",
+          "description": "进程在日志中的名称。缺省使用主机名"
+        },
+        "image": {
+          "type": "string",
+          "pattern": "^([^@\\s]+@)?sha256:[0-9a-fA-F]{64}$",
+          "x-expected": "sha256:<64 位十六进制>，或 名称@sha256:<64 位十六进制>",
+          "description": "Agent 容器的镜像，按内容指定"
+        },
+        "containers": {
+          "$ref": "#/$defs/Containers",
+          "description": "执行端自己的容器运行时"
+        },
+        "models": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Model"
+          },
+          "minProperties": 1,
+          "description": "可以使用的模型，按岗位绑定或候选里的模型标识列出"
+        },
+        "parallel_turns": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "同时执行的轮次"
+        },
+        "metrics": {
+          "$ref": "#/$defs/Metrics",
+          "description": "在单独的地址提供指标"
+        }
+      }
+    },
+    "Model": {
+      "description": "一个模型服务。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "endpoint",
+        "protocol",
+        "name",
+        "context_window",
+        "max_output_tokens"
+      ],
+      "properties": {
+        "endpoint": {
+          "$ref": "#/$defs/Text",
+          "description": "服务商的地址，到方法路径之前"
+        },
+        "protocol": {
+          "enum": [
+            "openai-completions",
+            "anthropic-messages"
+          ],
+          "description": "接口协议"
+        },
+        "name": {
+          "$ref": "#/$defs/Text",
+          "description": "服务商的模型名"
+        },
+        "credential": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "^[!-~]+$",
+          "writeOnly": true,
+          "x-expected": "最多 4096 个可见 ASCII 字符",
+          "description": "密钥。只有本机不需要凭据的服务可以省略"
+        },
+        "ca": {
+          "$ref": "#/$defs/Path",
+          "description": "服务商证书的自有 CA，PEM 文件"
+        },
+        "context_window": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "上下文长度，token"
+        },
+        "max_output_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "一次回答的上限，token，不超过 `context_window`"
+        },
+        "call_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 90000,
+          "description": "一次模型调用的时限"
+        },
+        "prices": {
+          "$ref": "#/$defs/Prices",
+          "description": "价格。不写就只记 token，不核对费用"
+        }
+      }
+    },
+    "Prices": {
+      "description": "每百万 token 的价格，百万分之一货币单位。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "input",
+        "cached",
+        "output"
+      ],
+      "properties": {
+        "input": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "输入"
+        },
+        "cached": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "命中缓存的输入"
+        },
+        "output": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "输出"
+        }
+      }
+    }
+  }
+}
