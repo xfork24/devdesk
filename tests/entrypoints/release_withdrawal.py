@@ -1,5 +1,6 @@
 """Withdrawal assertions used only with disposable release_smoke projects."""
 
+import time
 from urllib.parse import urlencode
 from uuid import uuid4
 
@@ -84,40 +85,60 @@ def duplicate_request(client, scope, root, target, approval):
     client.call(
         "workflow.step.confirm", **target, command_id=uuid4().hex, payload=approval
     )
-    current = client.call(
-        "query.domain.workflow",
-        project_id=scope["project_id"],
-        epoch=scope["domain_epoch"],
-        execution_id=root,
-    )["record"]
-    plan_id = current["data"]["active_plan_revision_id"]
-    gates = client.call("query.workflow_release", **scope, root=root)["decisions"]
-    gate, = (g for g in gates if g["kind"] == "requirements")
-    assert gate["signed"] and gate["status"] == "waiting_confirmation", {
-        k: gate.get(k) for k in ("kind", "signed", "status", "accept_result", "invalidated")
-    }
-    denied(
-        client,
-        "workflow.decision.request",
-        {
-            **scope,
-            "target": root,
-            "expected_revision": current["revision"],
-            "command_id": uuid4().hex,
-            "payload": {
-                "operation": "workflow.step.confirm",
-                "plan_revision_id": plan_id,
-                "reason": "Verify a new command cannot request an already signed output",
-                "arguments": {
-                    **approval,
-                    "instance_id": root,
+    # The scheduler can still publish progress after signing. A revision conflict
+    # alone does not prove that the duplicate-signature guard actually ran.
+    original = None
+    for attempt in range(5):
+        gates = client.call("query.workflow_release", **scope, root=root)["decisions"]
+        gate, = (g for g in gates if g["kind"] == "requirements")
+        assert gate["signed"] and gate["status"] in ("waiting_confirmation", "completed"), {
+            k: gate.get(k) for k in ("kind", "signed", "status", "accept_result", "invalidated")
+        }
+        current = client.call(
+            "query.domain.workflow",
+            project_id=scope["project_id"],
+            epoch=scope["domain_epoch"],
+            execution_id=root,
+        )["record"]
+        plan_id = current["data"]["active_plan_revision_id"]
+        identity = (plan_id, gate["confirmation_id"], gate["output"])
+        if original is None:
+            original = identity
+        assert identity == original, "The signed decision changed during the probe"
+        try:
+            client.call(
+                "workflow.decision.request",
+                **scope,
+                target=root,
+                expected_revision=current["revision"],
+                command_id=uuid4().hex,
+                payload={
+                    "operation": "workflow.step.confirm",
                     "plan_revision_id": plan_id,
+                    "reason": "Verify a new command cannot request an already signed output",
+                    "arguments": {
+                        **approval,
+                        "instance_id": root,
+                        "plan_revision_id": plan_id,
+                    },
                 },
-            },
-        },
-        "已有确认",
-    )
-    print("PASS duplicate approval request denied before acceptance", root, flush=True)
+            )
+        except Invalid as exc:
+            if exc.details.get("code") == "revision_conflict" and attempt < 4:
+                time.sleep(0.2)
+                continue
+            # The Rust driver can accept the signed step between the two reads.
+            # A completed step is rejected earlier, by the output eligibility check.
+            assert exc.details["code"] == "blocked", exc.details
+            if "已有确认" not in str(exc):
+                assert "决定必须绑定当前可接纳的原产物" in str(exc), exc.details
+                gates = client.call("query.workflow_release", **scope, root=root)["decisions"]
+                gate, = (g for g in gates if g["kind"] == "requirements")
+                assert gate["signed"] and gate["status"] == "completed", gate["status"]
+                assert (gate["confirmation_id"], gate["output"]) == original[1:]
+            break
+        raise AssertionError("Duplicate approval request was allowed")
+    print("PASS duplicate approval request denied", root, gate["status"], flush=True)
     withdraw(client, scope, root, "requirements")
 
 

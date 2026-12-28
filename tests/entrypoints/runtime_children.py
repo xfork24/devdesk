@@ -249,7 +249,15 @@ def moved(args):
         waiting = submit(
             client, "together", work_ms={"stock": 3000}, wait_seconds={"credit": 3600}
         )
-        until(lambda: pool.row(waiting)["status"] == "running")
+        # The parent enters running before its first handler creates any children.
+        def dispatched():
+            row = pool.row(waiting)
+            children = row.get("children") or []
+            if row["status"] == "running" and len(children) == len(CHECKS):
+                return {child["id"] for child in children}
+
+        dispatched_ids = until(dispatched, 60)
+        assert len(dispatched_ids) == len(CHECKS)
         client.rpc("cancel", request_id=waiting, command_id=uuid.uuid4().hex)
         wait(client, waiting, ["cancelled"])
         entry = until(
@@ -258,6 +266,7 @@ def moved(args):
             )
         )
         last = json.loads(base64.b64decode(entry))["events"][-1]["checkpoint"]
+        assert {one["id"] for one in last["children"]} == dispatched_ids, last
         assert {one["status"] for one in last["children"]} == {"cancelled"}, last
         keep(pool, "moved", {"events": [e["type"] for e in events], "cancelled": last})
 

@@ -51,6 +51,7 @@ test("one approval says what it does, is sent once and is not followed by an err
           kind: "approve",
           key: "key-1",
           digest: "1".repeat(64),
+          revision: refund(1).revision,
           until: refund(1).valid_until,
         },
       },

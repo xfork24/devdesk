@@ -118,7 +118,15 @@ test("忙碌的领域仍可与其他领域共存，强制操作只针对该领�
   const error = page.getByRole("alert");
   await expect(forceIntake).not.toBeChecked();
   await expect(deleteIntake).toBeDisabled();
+  const activating = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/rpc") &&
+      response.request().postDataJSON()?.method === "domain.activate",
+    { timeout: 60_000 },
+  );
   await activateSoftware.click();
+  const activated = await (await activating).json();
+  expect(activated.error).toBeUndefined();
   await expect(page.getByRole("heading", { name: "功能开发" })).toBeVisible();
 
   await openPackages();

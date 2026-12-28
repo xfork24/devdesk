@@ -126,6 +126,7 @@ test("an administrator closes a residue with exactly the amount of the ledger", 
     "operator",
     "developer",
     "counterparty",
+    "compensator",
   ]);
   await expect(page.getByText("业务方核对")).toBeVisible();
   await expect(page.getByText("node-1").first()).toBeVisible();
