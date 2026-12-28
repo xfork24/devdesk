@@ -3,7 +3,10 @@
 //! the service ledger. Only the original project outbox may drive this receipt.
 use super::*;
 use devdesk_core::{
-    Engine, ExtensionRecord, extension_runtime::WorkflowHeaderFacts, workflow_delegation as ledger,
+    Engine, ExtensionRecord,
+    extension_runtime::WorkflowHeaderFacts,
+    service_runtime::{decision, transition},
+    workflow_delegation as ledger,
 };
 use devdesk_domain::StepExecutionStatus;
 
@@ -305,6 +308,17 @@ pub(crate) fn drive(w: &Workspace, source: &Engine, row: &ExtensionRecord) -> Re
     Ok(())
 }
 
+/// Ends the anchor of a ticket because its child has ended without a delivery.
+fn ended(parent: &mut Value, child: &Value, stopped: bool) -> Option<decision::Verdict> {
+    let end = transition::Delegate {
+        stopped,
+        service: &child["service"],
+        status: &child["status"],
+        cause: &child["error"],
+    };
+    transition::delegate_ended(parent, &end, now())
+}
+
 fn project_ticket(
     tx: &Tx<'_>,
     w: &Workspace,
@@ -342,8 +356,9 @@ fn project_ticket(
                 "revision":child["revision"],"result_digest":hash(&child["result"])});
         if !terminal(&parent) {
             calls::project(tx, &mut parent)?;
-            parent["status"] = json!("cancelled");
-            tx.save(&mut parent, "controller.cancelled", proof.clone())?;
+            if let Some(end) = ended(&mut parent, &child, true) {
+                tx.save(&mut parent, &end.event, proof.clone())?;
+            }
         }
         return Ok(("cancelled", proof));
     }
@@ -408,13 +423,11 @@ fn project_ticket(
             "reported"
         }
         Some("cancelled" | "failed") => {
-            if !terminal(&parent) {
-                parent["status"] = json!("failed");
-                tx.save(
-                    &mut parent,
-                    "controller.failed",
-                    json!({"ticket":id,"status":child["status"]}),
-                )?;
+            if !terminal(&parent)
+                && let Some(end) = ended(&mut parent, &child, false)
+            {
+                let detail = json!({"ticket":id,"status":child["status"]});
+                tx.save(&mut parent, &end.event, detail)?;
             }
             "failed"
         }

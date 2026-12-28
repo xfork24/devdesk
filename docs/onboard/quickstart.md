@@ -1,395 +1,328 @@
-# 15 分钟快速上手：从零构建并运行第一个领域包
+# 快速上手：从空目录到本地试装
 
-本教程带你用独立的 **DevDesk 0.6.0 领域 SDK** 在空白目录中完成两轮迭代：
+本教程新建领域包 `onboard-demo`，声明一个公开服务，写处理器、测试、签名构建、预检，再装进本机开发 Host 调用一次。最后说明怎样把同一个包交给集群。
 
-1. **阶段 A（`0.1.0`）**：生成 `onboard-demo` 骨架 → 校验并构建 ZIP → 本地直测 Worker → 在本地 `devdesk-host` 上准备 Worker 镜像、导入、激活并通过 RPC 调用处理器。
-2. **阶段 B（`0.1.1`）**：为同一个包加入声明式贡献、React 页面、TypeScript、ESLint 边界检查与 Vite 生产构建 → 打包升级并激活，在浏览器中完成交互调用。
+过程中不需要模型密钥、GitHub 账号或 DevDesk 源码。需要准备：
 
-> 全程使用独立临时数据目录，不需要大模型凭据、GitHub 账号或源码仓库。如需从源码仓库生成 SDK 与 Web Core 制品，可参考 [`scripts/release/package.sh`](../../scripts/release/package.sh) 与 [领域工作台独立发行](../design/run-binary.md#领域工作台独立发行)。
+- Node.js 24 或更高版本、Python 3.12 或更高版本、Docker。
+- DevDesk 0.6.0 的三份发行制品：`devdesk-domain-sdk-0.6.0.tar.gz`、`devdesk-host`、`devdesk-core-web-0.6.0`。在源码仓库里可用 [`scripts/release/package.sh`](../../scripts/release/package.sh) 生成。
 
----
-
-## 第一步：解压 SDK 并准备 Python 校验环境
-
-新建一个干净的工作目录（例如 `~/devdesk-plugin-lab`），解压 `devdesk-domain-sdk-0.6.0.tar.gz`，并创建安装了 `jsonschema==4.26.0` 的 Python 虚拟环境。后续所有**构建终端**命令均在此工作目录执行：
+## 1. 准备 SDK
 
 ```bash
-mkdir -p ~/devdesk-plugin-lab && cd ~/devdesk-plugin-lab
-mkdir -p sdk/domain plugins
-
-# 将路径替换为实际的 SDK 压缩包位置
-tar -xzf /path/to/devdesk-domain-sdk-0.6.0.tar.gz \
-  -C sdk/domain --strip-components 1
+mkdir -p ~/devdesk-lab/sdk/domain && cd ~/devdesk-lab
+tar -xzf /path/to/devdesk-domain-sdk-0.6.0.tar.gz -C sdk/domain --strip-components 1
 export DEVDESK_SDK="$PWD/sdk/domain"
 
-# 创建校验专用 Python 虚拟环境
 python3 -m venv .venv
-. .venv/bin/activate
-python3 -m pip install 'jsonschema==4.26.0'
+.venv/bin/python -m pip install 'jsonschema==4.26.0'
 export DEVDESK_PYTHON="$PWD/.venv/bin/python"
 
-# 定义便捷函数调用 CLI
 domain_cli() { node "$DEVDESK_SDK/cli/devdesk-domain.mjs" "$@"; }
 ```
 
-> `devdesk-domain` 通过环境变量 `DEVDESK_PYTHON`（未设置时回退到 `python3`）执行 Schema 校验。请始终使用 `"$DEVDESK_PYTHON"` 或 `python3`，避免部分系统缺少裸 `python` 命令。
+CLI 用 `DEVDESK_PYTHON` 执行 Schema 校验，没有设置时使用 `python3`。在 DevDesk 源码仓库里开发时，把 `DEVDESK_SDK` 指向仓库的 `sdk/domain`。
 
----
-
-## 第二步：初始化 `onboard-demo`、静态检查与打包
+## 2. 初始化并声明服务
 
 ```bash
-export DEMO_DOMAIN="$PWD/plugins/onboard-demo"
-
-domain_cli init onboard-demo "$DEMO_DOMAIN" --layout v2
-domain_cli check "$DEMO_DOMAIN"
-"$DEMO_DOMAIN/build.sh"
+domain_cli init onboard-demo
+domain_cli add-service receipt onboard-demo --title "登记回执"
 ```
 
-本教程用 `--layout v2` 生成带示例处理器的单文件骨架。`init` 默认生成的包结构 v3 不含示例服务，正式的新包请用默认结构并通过 `add-service` 添加服务，见[包结构 v3](../sdk/cli-and-packaging.md#20-包结构-v3基础模板与托管文件)。
+`init` 生成包结构 v3 的仓库，`add-service` 生成 `services/receipt/`，并在 `domain.json` 登记处理器 `onboard-demo.receipt.process` 和同名业务。把契约改成下面的内容：
 
-在新建的示例目录下，输出文件为 `dist/onboard-demo-0.1.0.zip`。`init` 会生成以下文件。
+`onboard-demo/services/receipt/service.json`
 
-- `domain.json`：声明包 ID `onboard-demo`、版本 `0.1.0`、入口 `runtime/worker.mjs` 以及处理器 `onboard-demo.ping`（接收空对象 `{}`，返回 `{"pong": "onboard-demo.ping"}`）。
-- `runtime/worker.mjs`：纯 ES 模块，只导出 `handlers` 表。
-- `tests/handlers.test.mjs` 用于检查处理器。`build.sh`、`BUILD.md` 和 `.gitignore` 供源码构建使用。
-
-`check` 校验包格式（`format: 2`）、协议（`domain_protocol: 3`）、JSON Schema、工具与样式规则；`build` 会重新执行检查并生成 ZIP，自动写入 `manifest.json`、逐文件 SHA-256 摘要以及从引用推导出的 `requires.handlers`。CLI 实现详见 [`sdk/domain/cli/devdesk-domain.mjs`](../../sdk/domain/cli/devdesk-domain.mjs)。
-
-### 不依赖 Docker 的本地处理器冒烟
-
-在连接 Host 前，可直接用 SDK 内置的同一份引导模块 `worker/bootstrap.mjs` 验证入口导出、握手和单次调用：
-
-```bash
-# 1) 验证 describe 握手
-printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"describe","params":{}}' |
-  node "$DEVDESK_SDK/worker/bootstrap.mjs" "$DEMO_DOMAIN/runtime/worker.mjs"
-
-# 2) 验证 invoke 调用
-printf '%s\n' '{"jsonrpc":"2.0","id":2,"method":"invoke","params":{"handler":"onboard-demo.ping","input":{}}}' |
-  node "$DEVDESK_SDK/worker/bootstrap.mjs" "$DEMO_DOMAIN/runtime/worker.mjs"
+```json
+{
+  "id": "onboard-demo.receipt",
+  "version": 1,
+  "title": "登记回执",
+  "handler": "onboard-demo.receipt.process",
+  "modes": ["none"],
+  "input_schema": {
+    "type": "object",
+    "required": ["text"],
+    "additionalProperties": false,
+    "properties": { "text": { "type": "string", "title": "登记内容", "minLength": 1 } }
+  },
+  "output_schema": {
+    "type": "object",
+    "required": ["text", "file"],
+    "additionalProperties": false,
+    "properties": {
+      "text": { "type": "string", "title": "登记内容" },
+      "file": { "type": "string", "title": "回执文件" }
+    }
+  },
+  "examples": [{ "title": "普通登记", "input": { "text": "3 号门送货" } }]
+}
 ```
 
-预期分别输出：
-- `{"jsonrpc":"2.0","id":1,"result":{"api":2,"handlers":["onboard-demo.ping"]}}`
-- `{"jsonrpc":"2.0","id":2,"result":{"pong":"onboard-demo.ping"}}`
+字段含义和更多声明见[业务建模与服务契约](modeling-and-catalog.md)。
 
----
+## 3. 写处理器
 
-## 第三步：启动本地 Host 并准备 Docker Worker 镜像
+处理器每次只推进一步：返回新的 `state` 和一个 `effect`。平台执行这个 effect，把结果作为 `receipt` 传给下一步。
 
-**新开一个终端（Host 终端）**，使用独立数据目录启动 `devdesk-host`（将二进制与 Web Core 路径替换为实际解压路径）：
+`onboard-demo/services/receipt/src/handler.mjs`
 
-```bash
-cd ~/devdesk-plugin-lab
-/path/to/devdesk-host \
-  --data "$PWD/dev-data" \
-  --web-dir /path/to/devdesk-core-web-0.6.0 \
-  --port 4317
+```js
+const refuse = (code, message) => Object.assign(new Error(message), { code });
+
+function process({ input, state, receipt }) {
+  if (!state) {
+    const text = input.text.trim();
+    if (!text) throw refuse("missing_text", "登记内容不能为空");
+    return {
+      state: { phase: "writing", text },
+      effect: { kind: "file", name: "回执.txt", content: `${text}\n` },
+    };
+  }
+  return {
+    state,
+    effect: {
+      kind: "complete",
+      files: [receipt.file_id],
+      result: { text: state.text, file: receipt.file_id },
+    },
+  };
+}
+
+export const handlers = { "onboard-demo.receipt.process": process };
 ```
 
-Host 启动时会打印「本机连接密钥文件」的路径，默认是 `~/.devdesk-host-auth/<端口>.token`。浏览器和脚本都用其中的密钥建立会话，不要把内容写进日志或提交到仓库。
+两步之间进程可能被回收，请求也可能换到另一台机器继续，所以进度只放在 `state` 里。规则见[处理器指南](runtime-handlers.md)。
 
-其中 `dev-data` 是数据父目录：Core 数据放在 `dev-data/core`，激活 `onboard-demo` 后，它的项目数据自动归入 `dev-data/onboard-demo`。
+## 4. 测试
 
-**回到构建终端**，先用 `verify` 核对目标 Host 是否具备本包声明的能力，再读取 Host 要求的固定 Worker 镜像摘要并预拉取镜像：
+`fixtures/` 里的样例按步骤协议回放，`receipts` 依次给出每一步的回执。
 
-```bash
-export DEMO_HOST_URL="http://127.0.0.1:4317"
-domain_cli verify "$DEMO_DOMAIN" --url "$DEMO_HOST_URL"
+`onboard-demo/services/receipt/fixtures/ok.json`
 
-# 本机连接密钥文件，路径以 Host 启动时打印的为准
-export DEMO_TOKEN_FILE="$HOME/.devdesk-host-auth/4317.token"
-
-cookie_file="$(mktemp)"
-"$DEVDESK_PYTHON" -c 'import json, sys; print(json.dumps({"access_token": open(sys.argv[1]).read().strip()}))' \
-  "$DEMO_TOKEN_FILE" |
-  curl -fsS -c "$cookie_file" -H 'Content-Type: application/json' \
-    -d @- "$DEMO_HOST_URL/session" >/dev/null
-worker_image="$(curl -fsS -b "$cookie_file" "$DEMO_HOST_URL/capabilities" |
-  "$DEVDESK_PYTHON" -c 'import json, sys; print(json.load(sys.stdin)["worker"]["image"])')"
-rm -f "$cookie_file"
-
-# 关键：GET /capabilities 返回的是裸 digest（sha256:...），必须带上 node@ 前缀拉取！
-docker image inspect "node@$worker_image" >/dev/null 2>&1 || docker pull "node@$worker_image"
+```json
+{
+  "name": "正例",
+  "input": { "text": " 3 号门送货 " },
+  "receipts": [{ "file_id": "f1" }],
+  "expect": { "kind": "complete", "files": ["f1"], "result": { "text": "3 号门送货" } }
+}
 ```
 
-> **重要避坑（Docker 镜像拉取格式）**：`GET /capabilities` 返回的 `worker.image` 是不含仓库名的裸摘要（例如 `sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f`）。直接执行 `docker pull "$worker_image"` 会报 `invalid reference format`。必须执行 `docker pull "node@$worker_image"`；Host 以 `node@<摘要>` 和 `--pull=never` 启动沙箱容器，不会代为拉取。
->
-> `verify` 连接本机回环地址时会自动读取默认的密钥文件，路径不同时设置 `DEVDESK_VERIFY_BOOTSTRAP_FILE`。目标是远程 Host 时设置 `DEVDESK_VERIFY_ACCESS_TOKEN`。详见 [远程连接](../design/run-binary.md#远程连接)。
+`onboard-demo/services/receipt/tests/handler.test.mjs`
 
----
+```js
+import assert from "node:assert/strict";
+import test from "node:test";
+import { handlers } from "../src/handler.mjs";
 
-## 第四步：导入、激活并通过 RPC 验证 `0.1.0`
+const run = handlers["onboard-demo.receipt.process"];
 
-1. 在浏览器打开 `http://127.0.0.1:4317`，在「连接密钥」中填入密钥文件的内容，点击**「验证并连接」**。
-2. 在左侧进入**「领域管理」**，选择 `onboard-demo-0.1.0.zip`，点击**「审阅权限」**，核对后点击**「确认安装」**。
-3. 在「已安装的领域包」列表中找到 `onboard-demo 0.1.0`，点击**「激活」**。
+test("同样的输入得到同样的步骤", () => {
+  const step = { input: { text: " a " }, state: null, receipt: null };
+  assert.deepEqual(run(step), run(step));
+  assert.equal(run(step).effect.content, "a\n");
+});
+```
 
-`0.1.0` 还没有 Web 页面，回到**构建终端**执行下面的 Node 脚本，端到端验证会话认证、活动代次 `epoch`、Docker Worker 沙箱与 Schema 校验：
+生成的反例 `fixtures/empty.json` 不用改。运行：
 
 ```bash
-node --input-type=module <<'JS'
-import { readFileSync } from "node:fs";
+domain_cli ci onboard-demo
+```
+
+`ci` 依次执行 `check`、`test`、`build`，输出契约摘要、代码摘要，并写出 `onboard-demo/dist/onboard-demo-0.1.0.zip`。测试不需要 Host 和 Docker。
+
+## 5. 签名构建
+
+```bash
+domain_cli keygen --out-private publisher.pem --out-public publisher.pub
+domain_cli build onboard-demo --out service.zip \
+  --sign-key publisher.pem --key-id demo-1 --publisher demo
+domain_cli verify service.zip
+```
+
+私钥只留在构建端，不要提交到仓库。签名写在包内，签名后的 ZIP 摘要与未签名时不同。
+
+## 6. 预检
+
+预检回答“这个包能不能在集群部署上执行”。它只读取 ZIP 和目标配置，不启动服务。
+
+```bash
+export DEVDESK_SDK_HOST=/path/to/devdesk-host
+
+node -e '
+const { readFileSync, writeFileSync } = require("node:fs");
+writeFileSync("target.json", JSON.stringify({
+  service: "onboard-demo.receipt",
+  version: 1,
+  trusted_keys: [{ key_id: "demo-1", publisher: "demo", added_at: 0,
+    public_key: readFileSync("publisher.pub", "utf8").trim() }],
+}, null, 2));
+'
+domain_cli preflight service.zip --target target.json --inventory
+domain_cli preflight service.zip --target target.json
+```
+
+第一条命令列出包需要的能力，输出 `checked: false`。第二条核对签名和部署条件，全部通过时输出 `checked: true`。错误含义见 [CLI 参考](../sdk/cli-and-packaging.md)。
+
+## 7. 本地试装
+
+拉取处理器沙箱镜像。Host 不会代为拉取：
+
+```bash
+docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f
+```
+
+另开一个终端启动开发 Host，使用独立的数据目录：
+
+```bash
+cd ~/devdesk-lab
+/path/to/devdesk-host --data "$PWD/dev-data" --web-dir /path/to/devdesk-core-web-0.6.0 --port 4317
+```
+
+启动时打印的“本机连接密钥文件”默认是 `~/.devdesk-host-auth/4317.token`。脚本和浏览器都用它建立会话，不要写进日志或仓库。
+
+回到原终端，测试、构建、安装并激活：
+
+```bash
+export DEMO_HOST_URL=http://127.0.0.1:4317
+export DEVDESK_VERIFY_BOOTSTRAP_FILE="$HOME/.devdesk-host-auth/4317.token"
+domain_cli dev onboard-demo --url "$DEMO_HOST_URL"
+```
+
+命令最后输出包摘要和新的代次 `epoch`。也可以在浏览器打开 Host 地址，在“领域管理”里选择 ZIP、审阅权限、安装并激活。
+
+激活后服务还不能被外部调用。先建项目，再启用服务并签发令牌。下面的脚本以操作员身份依次调用 `domain.project.create`、`service.publish` 和 `service.grant`，把项目编号和令牌写入 `grant.json`：
+
+`prepare.mjs`
+
+```js
+import { readFileSync, writeFileSync } from "node:fs";
 
 const base = process.env.DEMO_HOST_URL;
-const access_token = readFileSync(process.env.DEMO_TOKEN_FILE, "utf8").trim();
+const access_token = readFileSync(process.env.DEVDESK_VERIFY_BOOTSTRAP_FILE, "utf8").trim();
+const json = { "content-type": "application/json" };
 const session = await fetch(new URL("/session", base), {
   method: "POST",
-  headers: { "content-type": "application/json" },
+  headers: json,
   body: JSON.stringify({ access_token }),
 });
-if (!session.ok) throw new Error(`Session failed: ${session.status}`);
+if (!session.ok) throw new Error(`会话建立失败：${session.status}`);
 const cookie = session.headers.get("set-cookie").split(";", 1)[0];
 
-async function rpc(method, params = {}) {
+async function rpc(method, params) {
   const response = await fetch(new URL("/rpc", base), {
     method: "POST",
-    headers: { "content-type": "application/json", cookie },
+    headers: { ...json, cookie },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
   });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const reply = await response.json();
   if (reply.error) throw new Error(JSON.stringify(reply.error));
   return reply.result;
 }
 
-const { active, epoch } = await rpc("query.domain.active");
-if (active?.id !== "onboard-demo") {
-  throw new Error("请先在领域管理中激活 onboard-demo");
-}
-const reply = await rpc("query.domain.invoke", {
+const { active, epoch } = await rpc("query.domain.active", {});
+if (active?.id !== "onboard-demo") throw new Error("请先激活 onboard-demo");
+const { id: project_id } = await rpc("domain.project.create", {
+  domain: "onboard-demo",
   epoch,
-  handler: "onboard-demo.ping",
-  input: {},
+  title: "试装",
+  command_id: "create-1",
 });
-if (reply.pong !== "onboard-demo.ping") {
-  throw new Error(JSON.stringify(reply));
-}
-console.log("RPC 调用成功：", reply);
-JS
+const scope = { project_id, service: "onboard-demo.receipt", version: 1 };
+await rpc("service.publish", { ...scope, enabled: true });
+const { token } = await rpc("service.grant", {
+  ...scope,
+  source: "demo-site",
+  subject: "tester",
+  role: "requester",
+});
+writeFileSync("grant.json", JSON.stringify({ scope, token }), { mode: 0o600 });
 ```
 
-终端输出 `RPC 调用成功： { pong: 'onboard-demo.ping' }` 即表示内核、Docker 沙箱、入口握手与处理器调用链路全部通畅。更多 RPC 细节见 [领域包接口](../design/reference/rpc.md#领域包接口)。
+用服务客户端提交请求并取回文件：
 
----
-
-## 第五步：升级至 `0.1.1`，为同一个包加上第一个 Web 页面
-
-现在保留已有处理器，把版本升到 `0.1.1`（Host 允许同一 ID 与版本的不同构建并存，仅以构建摘要区分，因此每次升级都应递增版本号），并添加最小 Web 界面、类型检查、ESLint 边界检查与样式表。
-
-### 1. 更新 `$DEMO_DOMAIN/domain.json`
-
-在顶层把 `version` 改为 `"0.1.1"`，加入 `exclude` 与 `ui` 字段。由于本例仅使用 `@devdesk/web-sdk`（未使用 `@devdesk/web-kit`），目标中的 `"kit"` 字段可省略；若后续引入 Kit 组件（如 `RoleConversation`、`ConfigurationPage`），再加上 `"kit": "0.6"`。
-
-```json
-{
-  "id": "onboard-demo",
-  "version": "0.1.1",
-  "exclude": ["web"],
-  "runtime": {
-    "entry": "runtime/worker.mjs",
-    "handlers": {
-      "onboard-demo.ping": {
-        "input_schema": { "type": "object", "additionalProperties": false },
-        "output_schema": {
-          "type": "object",
-          "required": ["pong"],
-          "additionalProperties": false,
-          "properties": { "pong": { "const": "onboard-demo.ping" } }
-        }
-      }
-    }
-  },
-  "ui": {
-    "contributions": "ui/contributions.json",
-    "style_prefix": "od-",
-    "targets": [
-      {
-        "renderer": "web.react",
-        "sdk": 1,
-        "styles": ["ui/web/demo.css"],
-        "bindings": [
-          {
-            "contribution": "onboard-demo.home",
-            "entry": "ui/web/workbench.mjs",
-            "export": "Home",
-            "home": true
-          }
-        ]
-      }
-    ]
-  }
-}
-```
-
-### 2. 创建贡献清单与带前缀的样式表
-
-**`$DEMO_DOMAIN/ui/contributions.json`**（声明与渲染器无关的页面元数据）：
-
-```json
-[
-  {
-    "id": "onboard-demo.home",
-    "kind": "page",
-    "context": "global",
-    "title": "Onboard Demo",
-    "query": "onboard-demo.ping",
-    "fields": [{ "key": "pong", "label": "处理器回执" }]
-  }
-]
-```
-
-**`$DEMO_DOMAIN/ui/web/demo.css`**（所有选择器必须带有清单声明的 `od-` 前缀）：
-
-```css
-.od-main {
-  display: grid;
-  gap: 1rem;
-  max-width: 42rem;
-}
-
-.od-status {
-  font-family: ui-monospace, SFMono-Regular, monospace;
-}
-```
-
-### 3. 创建 Web 源码与工程配置
-
-**`$DEMO_DOMAIN/web/entry.tsx`**（入口文件只导出 React 组件，满足 W1 契约）：
-
-```tsx
-import { useState } from "react";
-import { ActionButton, DomainLayout, useDomain } from "@devdesk/web-sdk";
-
-export function Home() {
-  const { invoke } = useDomain();
-  const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function runPing() {
-    setBusy(true);
-    try {
-      const reply = await invoke("onboard-demo.ping", {});
-      setMessage(JSON.stringify(reply));
-    } catch (error) {
-      setMessage(String(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <DomainLayout navigation={null}>
-      <main className="od-main">
-        <h1>Onboard Demo</h1>
-        <ActionButton type="button" disabled={busy} onClick={() => void runPing()}>
-          调用处理器
-        </ActionButton>
-        {message && (
-          <p className="od-status" role="status">
-            {message}
-          </p>
-        )}
-      </main>
-    </DomainLayout>
-  );
-}
-```
-
-**`$DEMO_DOMAIN/web/vite.config.mjs`**（输出到独立的 `dist/` 目录，避免 `emptyOutDir: true` 清空手写的 `ui/web/demo.css`）：
+`call.mjs`
 
 ```js
-import { resolve } from "node:path";
+import { readFileSync } from "node:fs";
 
-const sdkDir =
-  process.env.DEVDESK_SDK ?? resolve(import.meta.dirname, "../../../sdk/domain");
-const { createDomainConfig } = await import(resolve(sdkDir, "vite.mjs"));
+const { createServiceClient } = await import(`${process.env.SERVICE_CLIENT}/index.mjs`);
+const { scope, token } = JSON.parse(readFileSync("grant.json", "utf8"));
+const client = createServiceClient({ baseUrl: process.env.DEMO_HOST_URL, token, scope });
 
-export default createDomainConfig({
-  entry: resolve(import.meta.dirname, "entry.tsx"),
-  outDir: resolve(import.meta.dirname, "dist"),
+const { request_id } = await client.call("submit", {
+  request_key: "demo-1",
+  input: { text: " 3 号门送货 " },
+  files: [],
 });
-```
-
-**`$DEMO_DOMAIN/web/tsconfig.json`**（继承 SDK 的 `tsconfig.web.json` 并映射 Web SDK / Kit 声明文件）：
-
-```json
-{
-  "extends": "../../../sdk/domain/tsconfig.web.json",
-  "compilerOptions": {
-    "baseUrl": ".",
-    "paths": {
-      "@devdesk/web-sdk": ["../../../sdk/domain/web/sdk/domain-sdk.d.ts"],
-      "@devdesk/web-kit": ["../../../sdk/domain/web/kit/kit-main.d.ts"],
-      "react": ["./node_modules/@types/react"],
-      "react/*": ["./node_modules/@types/react/*"],
-      "react-dom/*": ["./node_modules/@types/react-dom/*"]
-    },
-    "typeRoots": ["./node_modules/@types"]
-  },
-  "include": ["entry.tsx"]
+for await (const event of client.events(request_id)) {
+  console.log(event.type);
+  if (["request.completed", "request.failed", "request.cancelled"].includes(event.type)) break;
 }
+const request = await client.call("get", { request_id });
+const [file] = request.files;
+console.log(request.status, request.result.text, file.name);
+console.log(new TextDecoder().decode(await client.download(request_id, file)));
 ```
-
-**`$DEMO_DOMAIN/web/eslint.config.js`**（启用 SDK 边界检查，禁止直接调用 `fetch` / `EventSource` / `location` / `history`）：
-
-```js
-import { resolve } from "node:path";
-
-const sdkDir =
-  process.env.DEVDESK_SDK ?? resolve(import.meta.dirname, "../../../sdk/domain");
-const { createDomainEslintConfig } = await import(resolve(sdkDir, "eslint.mjs"));
-
-export default await createDomainEslintConfig({
-  packageDir: import.meta.dirname,
-  entry: "entry.tsx",
-});
-```
-
-### 4. 安装前端依赖、执行检查、构建并用 `--asset` 打包
 
 ```bash
-(
-  cd "$DEMO_DOMAIN/web"
-  npm init -y
-  npm pkg set type=module \
-    scripts.build="vite build" \
-    scripts.lint="eslint --config eslint.config.js . --max-warnings 0" \
-    scripts.typecheck="tsc --noEmit -p tsconfig.json"
-  npm install 'react@^19' 'react-dom@^19'
-  npm install -D \
-    'vite@^7' 'typescript@~5.9' '@types/react@^19' '@types/react-dom@^19' \
-    'eslint@^10' '@eslint/js@^10' 'globals@^17' \
-    'typescript-eslint@^8' 'eslint-plugin-react-hooks@^7' \
-    'eslint-plugin-react-refresh@^0.5' 'eslint-config-prettier@^10'
-  npm run lint
-  npm run typecheck
-  npm run build
-)
-
-# 通过 --asset 将 Vite 输出的 dist/ 合并到包内 ui/web/，同时保留源码中的 ui/web/demo.css
-domain_cli check "$DEMO_DOMAIN" --asset "$DEMO_DOMAIN/web/dist:ui/web"
-domain_cli build "$DEMO_DOMAIN" \
-  --asset "$DEMO_DOMAIN/web/dist:ui/web" \
-  --out "$PWD/onboard-demo-0.1.1.zip"
+export SERVICE_CLIENT="$DEVDESK_SDK/service-client"   # 源码仓库里是 sdk/service-client
+node prepare.mjs
+node call.mjs
 ```
 
-> `verify <目录>` 不接受 `--asset`，对页面放在 `web/dist` 的包会报告首页模块不存在。本次没有新增 `requires`，沿用第三步对 `0.1.0` 的核对结果即可。
+用同一个 `request_key` 再次提交会得到原请求，不会重复执行。
 
-### 5. 导入并激活 `0.1.1`
+## 8. 声明执行能力
 
-回到浏览器中的**「领域管理」**，按同样步骤审阅并安装 `onboard-demo-0.1.1.zip`，然后点击 `0.1.1` 行上的**「激活」**。
+没有声明执行能力的包，预检只核对信任和事务目标，用了集群不支持的效果要到执行时才报错。上集群前在 `service.json` 列出处理器会返回的全部效果，部署方据此逐项授权：
 
-激活后进入 SDK 自动装配的**「业务总览」**，`home: true` 绑定的页面是其中名为 **Onboard Demo** 的业务。点击**「进入业务」**打开页面，再点击**「调用处理器」**，页面应显示 `{"pong":"onboard-demo.ping"}`。
+```json
+{
+  "resources": {
+    "execution_v1": { "version": 1, "effects": ["file", "complete"] }
+  }
+}
+```
 
-> 为什么把 Vite 输出写到 `web/dist` 再用 `--asset "$DEMO_DOMAIN/web/dist:ui/web"` 装包？因为 [`sdk/domain/vite.mjs`](../../sdk/domain/vite.mjs) 默认开启 `emptyOutDir: true`，直接输出到 `ui/web` 会把你手写的 `ui/web/demo.css` 清空。用独立构建目录 + `--asset` 既干净又安全，也是两个内置插件的标准做法。
+重新签名构建后，`preflight --inventory` 的 `needs` 就是部署方要写进能力快照 `grants` 的清单。目标配置没有快照时，预检返回 `invalid_capability_snapshot`。
 
----
+开发 Host 对带声明的服务同样核对。再次试装前，准备一份能力配置，把环境变量 `DEVDESK_EXECUTION_PROFILE` 设为它的路径，然后重启 Host：
+
+```json
+{
+  "services": {
+    "onboard-demo.receipt": {
+      "service": "onboard-demo.receipt",
+      "version": 1,
+      "authorized_digests": ["<ZIP 的 SHA-256>"],
+      "capability_snapshot": {
+        "version": 1,
+        "source": "local",
+        "expires_at": 1893456000000,
+        "grants": ["handler:onboard-demo.receipt.process", "effects:file", "effects:complete"]
+      }
+    }
+  }
+}
+```
+
+`authorized_digests` 填 `dev` 生成的 `onboard-demo/dist/onboard-demo-0.1.0.zip` 的摘要，可用 `shasum -a 256` 计算。包内容变化后要更新，Host 每次核对都会重读这个文件。没有这份配置时，安装返回 `capability_denied`。
+
+## 9. 发布到集群
+
+把签名后的 `service.zip` 和公钥交给部署方。Control 和 Runtime 直接执行这个 ZIP，不需要重新打包，包里也不写任何地址或凭据。
+
+- 部署和配置各角色：[运行时手册](../runtime/README.md)
+- 信任方式、分发、灰度和回退：[发布与升级](../runtime/releases.md)
+
+外部系统的接入代码只改 `baseUrl` 和令牌，见[领域界面与外部客户端](web-and-clients.md)。
 
 ## 下一步
 
-你已经跑通了「处理器 + Web 页面 + CLI 检查与打包 + Host 激活」的完整闭环。接下来进入真实业务设计：
-
-- 前往 **[业务建模与配置目录](./modeling-and-catalog.md)**，为你的领域建立业务对象类型、关系、配置目录与多步骤工作流。
-- 或查看 [CLI 与打包参考](../sdk/cli-and-packaging.md) 与 [Web 工具链参考](../sdk/web-tooling.md)。
+- [业务建模与服务契约](modeling-and-catalog.md)：输入输出、人工交互、跨请求状态、依赖和工作流。
+- [运行时处理器](runtime-handlers.md)：步骤协议、effect 与回执、外部业务事务。
+- [测试与发布](testing-and-release.md)：试装检查、症状排查和版本升级。

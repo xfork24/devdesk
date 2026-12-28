@@ -14,6 +14,9 @@
 //   devdesk-domain build [DIR] [--out FILE]           check and write deterministic ZIP (optional --sign-key)
 //   devdesk-domain keygen [--out-private F] [--out-public F]  generate Ed25519 publisher keypair
 //   devdesk-domain sign <ZIP> --key <PEM> [--out F]   attach offline Ed25519 signature (domain.sig.json)
+//   devdesk-domain preflight <ZIP> --target PROFILE.json --host HOST [--inventory]  offline check against a cluster deployment
+//   devdesk-domain target init DIR [--name N]         an external system the Adapter can call, from the template
+//   devdesk-domain target check --route FILE --credential FILE [...]  test any target system against the protocol
 //   devdesk-domain dev [DIR] [--url HOST] [--watch]   check + test + build (+ hot-reload to Host)
 //   devdesk-domain verify [DIR|ZIP] [--url HOST] [--public-key B64]  verify signature and/or Host capabilities
 //   devdesk-domain discover [--url HOST | --catalog FILE]  emit the public capability catalog as JSON
@@ -68,6 +71,9 @@ import { zip } from "../lib/zip.mjs";
 import { addService, addShared, initPackage, managedProblems, refreshSdkRecord, upgradeTemplate } from "../lib/template.mjs";
 import { blockIsCurrent, readRules, syncBlock } from "../lib/rules.mjs";
 import { digestReport, packageOf, runCi } from "../lib/ci.mjs";
+
+const USAGE =
+  "用法：devdesk-domain joint-start|joint-report FILE --url HOST | joint-compare LEFT RIGHT | init <id> [DIR] [--layout v2|v3] [--runtime mjs|wasm] | add-service <名称> [DIR] | add-shared <库> [DIR] | template upgrade [DIR] | rules [--check|--write FILE] | ci [DIR] [--baseline ZIP|DIR] [--changed a,b] | digests [DIR|ZIP] [--baseline ZIP|DIR] | migrate --to v3 [DIR] | compile-rules SESSION (--global | --project ID) --digest HASH --url HOST --out DIR | check [DIR] [--write] | service-page [DIR] [--service ID] | test [DIR] | build [DIR] [--out FILE] | keygen [--out-private FILE] [--out-public FILE] | sign <ZIP> --key <PEM> | preflight <ZIP> --target PROFILE.json --host HOST [--inventory] | target init <目录> | target check --route FILE --credential FILE | dev [DIR] [--url <host>] [--watch] | verify [DIR|ZIP] --url <host> | discover [--url <host> | --catalog FILE] | compile-model MODEL --out DIR [--definition FILE] | check-team FILE [--package DIR|ZIP]";
 
 const fail = (message) => {
   console.error(`devdesk-domain: ${message}`);
@@ -687,7 +693,9 @@ async function hotPushToHost(url, archive, domainId) {
 }
 
 try {
-  if (command === "init") {
+  if ((flag("--help") || flag("-h")) && command !== "target") {
+    console.log(USAGE);
+  } else if (command === "init") {
     const id = positional();
     if (!id || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,139}$/.test(id))
       throw new Failure("init 需要一个包 ID（字母数字与 . _ -）");
@@ -789,9 +797,13 @@ try {
     const outPublic = path.resolve(
       option("--out-public") ?? "publisher.ed25519.pub",
     );
+    const taken = [outPrivate, outPublic].filter((file) => existsSync(file));
+    if (taken.length)
+      throw new Failure(`${taken.join("、")} 已存在。请换一个文件名，或先自行移走旧密钥`);
     const { privateKeyPem, publicKeyBase64 } = generateKeyPair();
-    writeFileSync(outPrivate, privateKeyPem, { mode: 0o600 });
-    writeFileSync(outPublic, `${publicKeyBase64}\n`);
+    // wx：检查之后才出现的同名文件也不覆盖。
+    writeFileSync(outPrivate, privateKeyPem, { mode: 0o600, flag: "wx" });
+    writeFileSync(outPublic, `${publicKeyBase64}\n`, { flag: "wx" });
     console.log(
       `devdesk-domain: 已生成 Ed25519 密钥对\n  private: ${outPrivate}\n  public:  ${outPublic}\n  base64:  ${publicKeyBase64}`,
     );
@@ -1224,6 +1236,24 @@ try {
     }
     const source = url ? new URL(url).origin : file ? "catalog" : "sdk";
     console.log(JSON.stringify(discoverCapabilities(sdk, catalog, source), null, 2));
+  } else if (command === "preflight") {
+    const host = option("--host") || process.env.DEVDESK_SDK_HOST;
+    const target = option("--target");
+    if (!host || !target || !rest[0]?.endsWith(".zip")) {
+      throw new Failure("用法：devdesk-domain preflight <ZIP> --target PROFILE.json --host HOST [--inventory]");
+    }
+    const result = spawnSync(path.resolve(host), [
+      "--role", "preflight", "--zip", path.resolve(rest[0]), "--target", path.resolve(target),
+      ...(flag("--inventory") ? ["--inventory"] : []),
+    ], { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 });
+    if (result.error || result.status !== 0) throw new Error(result.error?.message || result.stderr);
+    process.stdout.write(result.stdout);
+  } else if (command === "target") {
+    // The SDK inside a domain repository only builds that package and leaves the kit out.
+    const kit = new URL("../target/cli.mjs", import.meta.url);
+    if (!existsSync(kit)) throw new Failure("这份 SDK 只用于构建领域包，不含目标适配器开发包，请使用完整的 SDK 发行包");
+    const { run } = await import(kit.href);
+    await run(rest);
   } else if (command === "verify") {
     const target = path.resolve(positional() ?? ".");
     const url = option("--url");
@@ -1260,9 +1290,7 @@ try {
       console.log(`devdesk-domain: ${url} 提供此包需要的全部能力`);
     }
   } else {
-    throw new Failure(
-      "用法：devdesk-domain joint-start|joint-report FILE --url HOST | joint-compare LEFT RIGHT | init <id> [DIR] [--layout v2|v3] [--runtime mjs|wasm] | add-service <名称> [DIR] | add-shared <库> [DIR] | template upgrade [DIR] | rules [--check|--write FILE] | ci [DIR] [--baseline ZIP|DIR] [--changed a,b] | digests [DIR|ZIP] [--baseline ZIP|DIR] | migrate --to v3 [DIR] | compile-rules SESSION (--global | --project ID) --digest HASH --url HOST --out DIR | check [DIR] [--write] | service-page [DIR] [--service ID] | test [DIR] | build [DIR] [--out FILE] | keygen | sign <ZIP> --key <PEM> | dev [DIR] [--url <host>] [--watch] | verify [DIR|ZIP] --url <host> | discover [--url <host> | --catalog FILE] | compile-model MODEL --out DIR [--definition FILE] | check-team FILE [--package DIR|ZIP]",
-    );
+    throw new Failure(USAGE);
   }
 } catch (error) {
   fail(

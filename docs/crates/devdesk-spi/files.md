@@ -16,6 +16,7 @@
 | [src/lib.rs](../../../crates/spi/src/lib.rs) | Domain-agnostic SPI contracts, concurrency primitives, extension registries, RPC contract inventory, and Domain Protocol v3 capability negotiation. |
 | [src/protocol/domain_protocol.rs](../../../crates/spi/src/protocol/domain_protocol.rs) | What a domain package asks of the kernel, and what this Host answers. |
 | [src/protocol/rpc_contracts.rs](../../../crates/spi/src/protocol/rpc_contracts.rs) | Explicit ingress inventory shared by admission and regression checks. |
+| [src/protocol/service_binding.rs](../../../crates/spi/src/protocol/service_binding.rs) | Signed service declarations contain logical names, never dispatch credentials. |
 | [src/resources/concurrency.rs](../../../crates/spi/src/resources/concurrency.rs) | Storage-independent, resource-level optimistic commit contracts. |
 | [src/rpc_contracts.json](../../../crates/spi/src/rpc_contracts.json) | src/rpc_contracts.json |
 

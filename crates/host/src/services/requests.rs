@@ -1,4 +1,5 @@
 use super::*;
+use devdesk_core::service_runtime as kernel;
 
 pub(super) fn file(reference: Value, kind: &str) -> Result<Value> {
     Ok(json!({"file_id":text(&reference,"material_id")?,"kind":kind,"reference":reference}))
@@ -44,6 +45,7 @@ fn snapshot(r: &Value, a: &Access) -> Value {
     ] {
         value[k] = r[k].clone();
     }
+    value["handling"] = kernel::handling::shown(r, true);
     if a.role == "requester"
         && r["trial_materials"].is_array()
         && std::env::var_os("DEVDESK_ISOLATED_TRIAL").is_some()
@@ -74,6 +76,12 @@ pub(super) fn submit(
         .unwrap_or_else(|| json!("none"));
     let ids = p.get("files").cloned().unwrap_or_else(|| json!([]));
     let signature = hash(&(&p["input"], &mode, &ids));
+    if tx.get("retired_submission", &key)?.is_some() {
+        return Err(err(
+            "idempotency_conflict",
+            "已归档的业务请求键不可重复使用",
+        ));
+    }
     if let Some(saved) = tx.get("submission", &key)? {
         if saved["signature"] != signature {
             return Err(err("idempotency_conflict", "请求键已用于不同输入"));
@@ -120,8 +128,13 @@ pub(super) fn submit(
         "deadline":now()+7*86400*1000,"revision":0,"step":0,"interaction_mode":mode,"input":p["input"],"files":files,"decisions":[],"effects":[],"jobs":[],"workflows":[]});
     // Freeze the context on admission. Replaying an older request must not
     // change its worker input (including a pending effect's digest).
-    if let Some(context) = stateful_context(&r) {
+    if let Some(context) = kernel::requester_context(&r, text(&r, "scope")?) {
         r["worker_context"] = context;
+    }
+    if !devdesk_core::service_runtime::capability::declaration(def).is_null() {
+        let (current, _, all) = w.domain_packages()?.service_catalog(project)?;
+        require(current == digest, "受理时领域包已改变")?;
+        r["dependencies_digest"] = operations::admit(&r, &all)?;
     }
     release::bind_request(tx, a, &mut r)?;
     tx.save(&mut r, "request.accepted", json!({"interaction_mode":mode}))?;
@@ -135,36 +148,22 @@ pub(super) fn submit(
     Ok(receipt)
 }
 
-fn stateful_context(r: &Value) -> Option<Value> {
-    let operations = r["contract"]["operations"].as_object()?;
-    operations
-        .values()
-        .any(|op| matches!(op["effect"].as_str(), Some("state_get" | "state_put")))
-        .then(|| {
-            // The authenticated owner already includes the service scope,
-            // source, subject and organization. Never forward its raw identity.
-            json!({
-                "requester_id": hash(&("service-requester", &r["scope"], &r["owner"])),
-                "created_at": r["created_at"]
-            })
-        })
-}
-
 #[test]
-fn stateful_context_binds_owner_and_submission_time_only() {
+fn a_requester_context_binds_owner_and_submission_time_only() {
+    let context = |r: &Value| kernel::requester_context(r, r["scope"].as_str().unwrap());
     let mut request = json!({
         "scope":"a", "owner":"user1", "created_at":42,
         "input":{"requester_id":"forged", "created_at":99}
     });
-    assert_eq!(stateful_context(&request), None);
+    assert_eq!(context(&request), None);
     request["contract"] = json!({"operations":{"read":{"effect":"state_get"}}});
-    let original = stateful_context(&request).unwrap();
+    let original = context(&request).unwrap();
     assert_eq!(original["created_at"], 42);
     assert_eq!(original.as_object().unwrap().len(), 2);
     assert_eq!(original["requester_id"].as_str().unwrap().len(), 64);
     request["created_at"] = json!(43);
     request["input"] = Value::Null;
-    let identity = |r: &Value| stateful_context(r).unwrap()["requester_id"].clone();
+    let identity = |r: &Value| context(r).unwrap()["requester_id"].clone();
     assert_eq!(identity(&request), original["requester_id"]);
     request["scope"] = json!("b");
     assert_ne!(identity(&request), original["requester_id"]);
@@ -302,7 +301,7 @@ pub(super) fn dispatch(
             );
         }
         "service.interaction_link" => return interaction_link(w, a, &r),
-        "service.cancel" | "service.respond" | "service.acknowledge" => (),
+        "service.cancel" | "service.respond" | "service.acknowledge" | "service.resolve" => (),
         _ => return Err(err("method_not_found", "未知服务操作")),
     }
     let key = hash(&(id, &a.owner, &a.role, text(p, "command_id")?));
@@ -320,6 +319,7 @@ pub(super) fn dispatch(
                 calls::cancel(tx, &mut r, &a.subject, &p["reason"])?;
             }
         }
+        "service.resolve" => resolve(tx, a, &mut r, p)?,
         "service.respond" => routing::respond(tx, w, &mut r, a, p)?,
         _ => {
             a.requester()?;
@@ -351,6 +351,34 @@ pub(super) fn dispatch(
         &json!({"signature":signature,"receipt":receipt}),
     )?;
     Ok(receipt)
+}
+
+/// The operator of this Host ends or resumes a request that does not go on by itself.
+fn resolve(tx: &Tx<'_>, a: &Access, r: &mut Value, p: &Value) -> Result<()> {
+    use kernel::handling::{self, Move};
+    if !a.local {
+        return Err(denied());
+    }
+    if terminal(r) || p["revision"] != r["revision"] {
+        return Err(err(
+            "revision_conflict",
+            "请求在此期间已改变，请刷新后再处置",
+        ));
+    }
+    let reason = p["reason"].as_str().unwrap_or_default();
+    match p["action"].as_str().and_then(Move::parse) {
+        Some(Move::Resume) => {
+            handling::resume(r, &a.subject, reason, now())?;
+            let id = text(r, "id")?.to_owned();
+            tx.save(r, "message", json!({"resolved":"resume"}))?;
+            tx.defer(&id, now())
+        }
+        Some(Move::Cancel) => {
+            handling::note(r, Move::Cancel, &a.subject, reason, Value::Null, now())?;
+            calls::cancel(tx, r, &a.subject, &json!(reason))
+        }
+        _ => Err(invalid()),
+    }
 }
 
 /// Short, owner-scoped resources (e.g. drafts). No RPC target is supplied by the caller.

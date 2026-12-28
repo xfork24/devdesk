@@ -1,0 +1,13 @@
+# A unit of the user manager of `devdesk-agent-containers`, installed in /etc/systemd/user. The group of
+# the directory (devdesk.tmpfiles.conf) lets the executor connect, and nobody else.
+[Unit]
+Description=Rootless container engine for DevDesk agents
+ConditionUser=devdesk-agent-containers
+
+[Socket]
+ListenStream=/run/devdesk-agent-containers/engine.sock
+SocketMode=0660
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

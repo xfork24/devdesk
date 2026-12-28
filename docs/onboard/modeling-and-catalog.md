@@ -1,97 +1,285 @@
-# 业务建模与配置目录
+# 业务建模与服务契约
 
-完成最小骨架后，真正的领域插件需要回答两个核心问题：**业务数据结构是什么**（对象类型与关系），以及**业务如何运转**（配置目录、角色、工具、规范与工作流）。
+建模回答三个问题：对外提供什么服务，需要保存什么数据，过程由谁按什么步骤完成。多数领域包只需要第一项，按需再加后两项。
 
-从来件登记夹具开始练习通用工作流，再用软件开发包学习扩展接入。
+| 需要 | 使用 | 能否上集群 |
+|---|---|---|
+| 接收输入，返回结果或文件，中间可以等人 | 服务契约与处理器，第 2 节 | 能 |
+| 按编号保存和读取数据 | `state_get`、`state_put`，第 2 节 | 能 |
+| 在工作台浏览对象、关系和历史 | 领域对象，第 3 节 | 对象类型可随包发布，对象浏览只在开发 Host |
+| 多角色、多步骤、带返工和签核的流程 | 配置目录与工作流，第 4、5 节 | 不能，工作流引擎只在开发 Host |
 
-| 参考插件 | 依赖层级 | 核心特征 | 适合对照的场景 |
-|---|---|---|---|
-| [来件登记测试包](../../tests/fixtures/intake/build.py) | L2 服务只需 L0 通用能力 | 来件与回执、条件分支、人工确认 | 无界面服务与最小工作台 |
-| **[软件开发 `software-development`](../plugins/software-development.md)** | L2 服务使用 L1 `engineering.git/1`、`engineering.tests/1` | 绑定分支、PR 与测试入口钩子，定义 `project_connection`、子流程和 `rework_policies` | 接入代码仓库、分支/PR 与自动化测试的工程流程 |
-
-建议优先研读 [来件模型](../../tests/fixtures/domain-models/intake-register.json)与[测试包构建脚本](../../tests/fixtures/intake/build.py)。需要工程扩展时再对照 [`plugins/software-development/domain.json`](../../plugins/software-development/domain.json)。
-
----
-
-## 1. 领域包目录结构与源 → ZIP 映射
-
-一个完整业务领域包的目录布局如下。单文件 Worker 写在 `runtime/`，包结构 v3 则把每个服务放在 `services/<服务>/`、共享库放在 `shared/<库>/`，见[包结构 v3](../sdk/cli-and-packaging.md#20-包结构-v3基础模板与托管文件)，其余目录相同。
+## 1. 包的目录
 
 ```text
 my-domain/
-├── domain.json                # 声明包标识、版本、依赖、处理器、UI、assets、exclude
-├── entity-types/              # 领域对象类型与工作流绑定（经 assets 映射进包）
-│   └── core.json
-├── catalog/                   # 源定义目录（构建时编译为包内 configurations/）
-│   ├── manifest.json          # 收录全部源定义清单
-│   ├── defaults.json          # 领域默认绑定（含 role_agent_bindings）
-│   ├── usage-index.json       # 可选：提交进仓库的引用索引（用 --write 刷新）
-│   ├── roles/
-│   ├── skills/                # 可含配套 .md 文件，由 body_file 内联
-│   ├── capabilities/
-│   ├── agents/
-│   ├── tools/
-│   ├── permissions/profiles/
-│   ├── specs/
-│   ├── deliveries/
-│   ├── workflows/
-│   └── standards/
-├── runtime/
-│   └── worker.mjs             # 纯 ESM 处理器入口
-├── schemas/                   # 可选：供 domain.json 通过 {"$file": "..."} 引用的 Schema
-├── ui/
-│   ├── contributions.json     # 与渲染器无关的页面/投影声明
-│   └── web/
-│       └── my-domain.css      # 手写样式（全部选择器带 style_prefix）
-├── web/                       # Web 源码（放入 exclude，不直接打入 ZIP）
-└── build.py                   # 可选：一键构建前端 + 打包 ZIP 脚本
+├── domain.json                          # 包标识、版本、处理器、业务、依赖
+├── services/<服务短名>/                  # 契约、源码、测试和样例
+├── shared/<库名>/                        # 多个服务共用的代码
+├── configurations/entity-types/*.json   # 可选：领域对象类型
+├── catalog/                             # 可选：角色、工具、工作流等配置源
+├── schemas/                             # 可选：供 {"$file": "..."} 引用
+├── ui/、web/                             # 可选：自带页面
+└── build.sh、tests/、.devdesk/           # 托管文件
 ```
 
-| 源目录维护内容 | 构建进 ZIP 后的位置与处理 |
-|---|---|
-| `domain.json` | 补全 `format`、`domain_protocol`、`requires.handlers`、`$file` 展开与逐文件 SHA-256，写出为根目录 `manifest.json` |
-| `catalog/` | 编译为 `configurations/`（含内联后的各源修订、`manifest.json`、`defaults.json` 与 `usage.json`）；原始 `catalog/` 不直接拷贝 |
-| `entity-types/` | 通过 `domain.json` 中的 `assets` 映射到 `configurations/entity-types/` |
-| `schemas/` | 仅在打包时被 `{"$file": "..."}` 读取并内联到 `manifest.json`，不原样进入 ZIP |
-| `web/`、`build.py` | 列入 `exclude`，跳过打包；Vite 构建产物通过 `--asset <dir>:ui/web` 合并到包内 `ui/web/` |
+ZIP 只含 `manifest.json`、链接后的处理器、`configurations/` 和 `ui/`。源码到 ZIP 的映射见 [CLI 与打包参考](../sdk/cli-and-packaging.md)。
 
----
+## 2. 声明服务
 
-## 2. 设计领域对象（`entity-types/`）
+`services/<服务短名>/service.json` 是对外的唯一契约，字段以 [`domain-service.schema.json`](../../schemas/domain-service.schema.json) 为准。`id` 为 `<包 id>.<服务短名>`，`version` 是整数，改变输入、输出或业务含义时递增。
 
-### 路径约束与 `assets` 映射
+### 输入、输出和文件
 
-`domain-package.schema.json` 规定 `manifest.entity_types` 必须匹配正则 `^configurations/entity-types/.+[.]json$`。
+- `input_schema` 在受理时校验，`output_schema` 在完成时校验 `result`。字段写 `title`，平台页面用它作标签。
+- 接收文件时声明 `max_files`，必须带文件时再写 `min_files`。产出文件不需要声明。
+- `examples` 给出可直接提交的输入，`check` 会按 `input_schema` 校验。
+- 对外的服务登记到 `domain.json` 的 `businesses[].services`。只供其他服务调用的写 `"internal": true`，不登记业务。
 
-因此有两种写法，**推荐第二种**（与两个内置插件一致，保持源目录清晰）：
+### 等人答复
 
-1. 直接在源码中创建 `configurations/entity-types/my-domain.json`。
-2. 在源码中放到 `entity-types/my-domain.json`，同时在 `domain.json` 中声明 `assets` 映射：
+`modes` 列出支持的模式：`none` 不等人，`interactive` 允许往返。调用方在提交时选择。可能发起的待办写在 `interactions`：
 
 ```json
 {
-  "entity_types": "configurations/entity-types/my-domain.json",
-  "assets": [
+  "modes": ["none", "interactive"],
+  "interactions": [
     {
-      "directory": "entity-types",
-      "prefix": "configurations/entity-types"
+      "role": "requester",
+      "actions": ["overwrite", "stop"],
+      "answer_schema": {
+        "type": "object",
+        "required": ["note"],
+        "additionalProperties": false,
+        "properties": { "note": { "type": "string", "title": "说明", "minLength": 1 } }
+      }
     }
   ]
 }
 ```
 
-> 若只写了 `"entity_types": "entity-types/my-domain.json"`，`devdesk-domain check` 会直接报 Schema 路径不匹配错误。
+`requester` 是提交人，`reviewer` 是复核人。需要多人会签时用 `approver`，并在 `execution_v1.max_quorum` 写明人数。开发 Host 另有 `developer_authorizer` 和 `release_approver` 两种签署角色。
 
-### 对象 Schema、关系与 `owner_relations`
+### 跨请求的数据
 
-对象类型文件顶层以 `<domain-id>.<type>:<revision>` 为键（数量不设上限），每个类型包含以下部分：
+先在对象类型文件里定义数据，再声明读写操作：
 
-- **`name`**：中文或业务可读名称。
-- **`schema`**：`type: "object"` 的 JSON Schema，由 Host 在 `domain.entity.put` 与工作流交付提交时强制校验。
-- **`relations`**（可选）：声明指向本项目内其他对象的关系（键名、目标类型 `target`、`min_items`、`max_items`）。Host 强制校验类型、基数与**全图无环**；被引用的对象受删除保护。
-- **`workflows`**（可选）：声明该对象可启动的**确切 Workflow 修订**、对象数据喂给哪个 `input` 端口、工作流完成时哪些 `outputs` 端口自动提交为新的领域对象，以及 `owner_relations`。
+`configurations/entity-types/desk-demo.json`
 
-来件登记测试包在生成的实体声明中绑定回执和原件。以下示例省略两个对象的字段 Schema。
+```json
+{
+  "desk-demo.card:1": {
+    "name": "台账卡片",
+    "schema": {
+      "type": "object",
+      "required": ["title", "by"],
+      "additionalProperties": false,
+      "properties": { "title": { "type": "string" }, "by": { "type": "string" } }
+    }
+  }
+}
+```
+
+`service.json` 中：
+
+```json
+{
+  "operations": {
+    "load": {
+      "kind": "query",
+      "target": "query.domain.entity",
+      "effect": "state_get",
+      "fixed": { "type_ref": "desk-demo.card:1" }
+    },
+    "save": {
+      "kind": "command",
+      "target": "domain.entity.put",
+      "effect": "state_put",
+      "fixed": { "type_ref": "desk-demo.card:1" }
+    }
+  }
+}
+```
+
+`domain.json` 中：
+
+```json
+{
+  "entity_types": "configurations/entity-types/desk-demo.json",
+  "requires": { "rpc": ["query.domain.entity", "domain.entity.put"] }
+}
+```
+
+`type_ref` 必须写带包名和修订的完整键。对应的处理器见[运行时处理器](runtime-handlers.md)。
+
+### 材料与识别
+
+`materials` 列出可用的材料操作。集群只支持 `recognize` 和 `sheet_write`，完整清单见[文档、图像与 Excel](../sdk/office-materials.md)。识别引擎写在 `ocr`，集群选择提供方的条件写在 `recognition`：
+
+```json
+{
+  "max_files": 4,
+  "materials": ["recognize"],
+  "ocr": ["ocr.local/1"],
+  "recognition": {
+    "contract": "ocr/1",
+    "capabilities": ["image-input"],
+    "regions": ["local"],
+    "allow_external": false
+  }
+}
+```
+
+### 调用其他服务
+
+`dependencies` 列出会调用的服务和版本。开发 Host 由操作员用 `service.bind` 绑定。集群区分两种：
+
+- 同包的内部服务：部署配置用 `internal_services` 授权。
+- 其他包的公开服务：另在 `execution_v1.external_services` 写明版本，只支持只读计算。
+
+### 外部业务操作
+
+扣款、库存、发货等操作写在 `transactions`，每个操作一项：
+
+```json
+{
+  "transactions": {
+    "charge": {
+      "target": "bank",
+      "currency": "CNY",
+      "key_namespace": "pay-demo.charge",
+      "mode": "compensatable",
+      "batch": "single",
+      "max_attempts": 3,
+      "business_key": { "input_pointer": "/order", "payload_pointer": "/order" },
+      "payload_schema": {
+        "type": "object",
+        "required": ["action", "order", "amount"],
+        "additionalProperties": false,
+        "properties": {
+          "action": { "const": "charge" },
+          "order": { "type": "string" },
+          "amount": { "type": "integer", "minimum": 1 }
+        }
+      },
+      "compensation": {
+        "payload_schema": {
+          "type": "object",
+          "required": ["action", "order", "amount"],
+          "additionalProperties": false,
+          "properties": {
+            "action": { "const": "refund" },
+            "order": { "type": "string" },
+            "amount": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "copy_fields": ["order"],
+        "units_field": "amount"
+      }
+    }
+  }
+}
+```
+
+- `target` 是逻辑名称。真实地址和凭据由部署方配置，不写进包。
+- `business_key` 指出业务键在输入和载荷中的位置，平台据此防重。`key_namespace` 跨包版本保持不变，否则同一笔业务会被当成两笔。
+- `mode` 为 `compensatable` 时必须写 `compensation`：退回时照抄哪些字段，金额放在哪个字段。不可逆的操作写 `irreversible`。
+- `batch` 选择单笔、互相独立的多笔或整组提交。多个目标之间有先后和补偿关系时使用 `saga`。
+
+各字段的取值、审批和补偿过程见[业务事务](../runtime/transactions.md)。
+
+### Agent 岗位
+
+让 Agent 完成一步工作时，声明一个 `effect: "workflow"` 的操作，并用 Spec 约束交付：
+
+```json
+{
+  "operations": {
+    "check": {
+      "kind": "command",
+      "target": "workflow.step.dispatch",
+      "effect": "workflow",
+      "input_schema": {
+        "type": "object",
+        "required": ["text"],
+        "additionalProperties": false,
+        "properties": { "text": { "type": "string" } }
+      },
+      "fixed": { "role": "reviewer", "spec": "opinion" }
+    }
+  },
+  "resources": {
+    "opinion": {
+      "type": "object",
+      "required": ["approve"],
+      "additionalProperties": false,
+      "properties": { "approve": { "type": "boolean" } }
+    }
+  }
+}
+```
+
+同时在 `requires.rpc` 写 `workflow.step.dispatch`，在 `execution_v1` 列出 `roles`、`agents` 和 `models`。执行主体、模型和工具由部署方绑定，见[能力绑定](../runtime/capabilities.md)。
+
+### 执行能力
+
+`resources.execution_v1` 汇总这个服务会用到的全部能力，部署方逐项授权：
+
+```json
+{
+  "resources": {
+    "execution_v1": {
+      "version": 1,
+      "effects": ["material", "workflow", "interaction", "call", "complete"],
+      "roles": ["reviewer"],
+      "agents": ["review-bot"],
+      "models": ["review-model"],
+      "capabilities": ["ocr/1"],
+      "provider_requirements": {
+        "ocr": {
+          "contract": "ocr/1",
+          "capabilities": ["image-input"],
+          "regions": ["local"],
+          "allow_external": false
+        }
+      },
+      "max_quorum": 2,
+      "external_services": { "price-demo.quote": 1 }
+    }
+  }
+}
+```
+
+只写用得到的字段。`effects` 必须覆盖处理器会返回的全部 `effect.kind`，漏写会在执行时返回 `undeclared_effect`。`provider_requirements.ocr` 与 `recognition` 保持一致。字段规则见[内核 SDK 契约](../sdk/kernel-sdk.md)。
+
+### 集群能运行的条件
+
+- 服务是公开的，声明了 `handler`。
+- 包的 `requires.extensions` 为空。依赖 Git、测试等工程扩展的包只能在开发 Host 运行。
+- 处理器只使用集群支持的 effect 和材料操作，见[运行时处理器](runtime-handlers.md)。
+
+用 `devdesk-domain preflight` 核对。同一个包里既有服务又有工作流时，集群只执行服务。
+
+## 3. 领域对象
+
+对象类型文件以 `<包 id>.<类型>:<修订>` 为键。路径必须匹配 `^configurations/entity-types/.+[.]json$`。源码想放在 `entity-types/` 时，用 `assets` 映射：
+
+```json
+{
+  "entity_types": "configurations/entity-types/my-domain.json",
+  "assets": [{ "directory": "entity-types", "prefix": "configurations/entity-types" }]
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `name` | 显示名称 |
+| `schema` | 顶层 `type: "object"` 的 JSON Schema，写入和流程交付时校验 |
+| `indexes` | 可筛选的字段 |
+| `relations` | 指向本项目其他对象的关系：`target`、`min_items`、`max_items`。关系图不能有环，被引用的对象不能删除 |
+| `workflows` | 该对象可启动的工作流修订：`input` 端口、`outputs` 端口对应的对象类型和 `owner_relations` |
+
+[来件登记测试包](../../tests/fixtures/domain-models/intake-register.json)的流程完成后，把回执关联到原来件：
 
 ```json
 {
@@ -101,79 +289,44 @@ my-domain/
     "workflows": {
       "intake-register.register:1": {
         "input": "letter",
-        "outputs": {
-          "result": "intake-register.receipt:1"
-        },
-        "owner_relations": {
-          "result": [
-            "original"
-          ]
-        }
+        "outputs": { "result": "intake-register.receipt:1" },
+        "owner_relations": { "result": ["original"] }
       }
     }
   },
   "intake-register.receipt:1": {
     "name": "登记记录",
     "relations": {
-      "original": {
-        "target": "intake-register.letter:1",
-        "min_items": 1,
-        "max_items": 1
-      }
+      "original": { "target": "intake-register.letter:1", "min_items": 1, "max_items": 1 }
     },
     "workflows": {}
   }
 }
 ```
 
-流程 `intake-register.register:1` 完成时，Host 在同一事务内用已接纳的 `result` 创建 `intake-register.receipt:1`，并把回执的 `original` 关系指向原来件。安装时检查以下约束。
+示例省略了字段 Schema。`owner_relations` 的键必须出现在 `outputs`，关系的 `target` 必须是当前对象类型，并且目标类型没有其他必填关系。工作流提交的对象不能被 `domain.entity.put` 覆盖，也不能直接删除。
 
-- `owner_relations` 的每个键必须存在于 `outputs` 中；
-- 声明的每个关系名必须在目标对象类型的 `relations` 中存在，且其 `target` 等于当前归属对象类型、`min_items <= 1`、`max_items >= 1`；目标类型的其他关系不能有必填项（`min_items` 为 0）。
+## 4. 配置目录
 
-工作流提交产出的对象受内核保护，不能被人工调用 `domain.entity.put` 覆盖或直接 `domain.entity.delete`，确保审计链完整。
+`catalog/` 保存角色、技能、工具、工作流等配置源，构建时转换为 `configurations/`。引用一律写 `identity:revision`。改变行为时发布新修订，不改写已发布的修订。存储层只禁止删除，这条约定由发布者遵守。流程启动时冻结全部引用，见[配置与冻结](../design/configuration.md)。
 
----
+| 源类型 | 内容 |
+|---|---|
+| `role`、`skill` | 岗位职责、作业指导。正文常用 `body_file` 放在 `.md` 中 |
+| `tool` | 平台工具的采用关系，或 `implementation: "domain"` 的本包工具 |
+| `permission_profile` | Agent 或步骤的读写与工具权限 |
+| `capability`、`agent` | 模型、Harness、沙箱、技能和工具的组合，以及它与角色的绑定 |
+| `spec`、`delivery_type` | 产物格式与检查规则，工作流端口的产物类型 |
+| `workflow`、`standard` | 流程定义，入口流程的集合及其规范基线 |
+| `model`、`harness`、`sandbox` 等 | 运行环境，通常直接采用内核的 `builtin-` 源 |
 
-## 3. 组织配置目录（`catalog/`）
+`catalog/manifest.json` 的规则：
 
-配置源体系采用**按修订发布 + 显式引用**模型，改变行为时发布新修订，不改写已发布的修订。存储层只禁止删除源修订，不拦截改写，这条约定由发布者遵守。所有引用均写作 `identity:revision`（如 `my-domain.role-reviewer:1`），工作流启动时冻结整棵配置依赖树。概念详述见 [配置与冻结](../design/configuration.md)。
+1. 目录里的每个文件都要被收录：写在 `types.*`、`defaults`、`usage_index` 里，或被某个源用 `*_file` 引用。多余的文件会让 `check` 失败。
+2. `*_file` 的路径相对该源文件。正文以 `{` 开头时按 JSON 对象内联，其他按字符串内联。
+3. 声明了 `usage_index` 时，改动引用后运行 `devdesk-domain check <包目录> --write` 刷新。
 
-### 源类型全景与命名空间规则
-
-| 源类型 | 职责 | 推荐来源 |
-|---|---|---|
-| `role` | 声明岗位职责与行为准则 | 领域包以 `{id}.` 命名空间发布 |
-| `skill` | 沉淀岗位作业指导书与约束清单（常用 `body_file` 外置 `.md`） | 领域包发布 |
-| `tool` | 声明平台工具采用关系或本包 `implementation: "domain"` 工具 | 内核 `builtin-` / 工程 `engineering-` 直接采用；自有工具由领域包发布 |
-| `permission_profile` | 约束 Agent/步骤的读写与工具权限范围 | 领域包发布（如只读、起草、审核）或采用 `builtin-` |
-| `capability` | 组合 Model、Harness、Sandbox、Skills 与允许采用的 Tools | 领域包发布 |
-| `agent` | 把确切 Role 修订与确切 Capability 修订绑定 | 领域包发布 |
-| `spec` | 定义产物格式与内容检查规则（支持 `spec.lint`） | 领域包发布 |
-| `delivery_type` | 定义工作流输入/输出端口的产物类型、允许来源与绑定的 `spec_refs` | 领域包发布 |
-| `workflow` | 编排阶段、步骤、端口连线、条件、人工确认、返工与证据门禁 | 领域包发布 |
-| `standard` | 固定入口工作流集合（`root_workflow_refs`）及其规范基线 | 领域包发布 |
-| `model` / `harness` / `sandbox` / `model_provider` / `model_catalog` | 模型与运行环境基础设施 | 通常留空 `[]`，直接采用内核 `builtin-*` 源 |
-
-> **软约定**：建议每个业务领域都在包内提供自己的 Role、Capability、Agent、Delivery、Spec、Workflow 和 Standard，并在前端提供角色讨论与配置页。
-
-### `catalog/manifest.json` 的三条硬规则
-
-1. **禁止未收录文件**：`catalog/` 目录下**不能有任何未登记的孤儿文件**。目录内每个文件都必须是 `manifest.json` 自身、`defaults`、`usage_index`、`types.*` 列出的源 JSON，或某个源 JSON 通过 `*_file` 引用的正文文件。哪怕多放一个临时 `.md` 或 `.bak`，`devdesk-domain check` 都会报 `catalog/<path> 没有被 manifest.json 收录`。
-2. **`*_file` 正文自动内联**：在任意源定义的 `data` 中，凡是以 `_file` 结尾的字段（如 `"body_file": "order-review.md"` 或 `"schema_file": "order-schema.json"`），SDK 打包时会按**相对该源 JSON 文件的路径**读取正文，删除 `*_file` 键并写回去掉后缀的字段名（`body` / `schema`）。若正文去空白后以 `{` 开头，会自动 `JSON.parse` 为对象，否则以纯字符串内联。
-3. **`usage_index` 保持同步**：若在 `catalog/manifest.json` 中声明了 `"usage_index": "usage-index.json"`，每次增删改配置引用后都需执行：
-
-```bash
-node "$DEVDESK_SDK/cli/devdesk-domain.mjs" check "$DEMO_DOMAIN" --write
-```
-
-该命令会按统一算法重新计算引用索引并写回源文件，确保 `check` 和 CI 校验一致。
-
-### `catalog/defaults.json` 与 `role_agent_bindings`
-
-`catalog/defaults.json` 为项目提供开箱即用的默认绑定（项目或单次工作配置优先，包默认值补齐）：
-
-下例取自带界面的测试包，略去生成工具的溯源字段。
+`catalog/defaults.json` 给项目提供默认绑定：
 
 ```json
 {
@@ -181,96 +334,72 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" check "$DEMO_DOMAIN" --write
     "intake-register.plan.coordinator:1": "intake-register.agent.plan.coordinator:1",
     "intake-register.role.registrar:1": "intake-register.agent.role.registrar:1"
   },
-  "orchestration": {
-    "mode": "rust"
-  },
+  "orchestration": { "mode": "rust" },
   "orchestrator_role_ref": "intake-register.plan.coordinator:1",
   "standard_ref": "intake-register.standard:1",
   "workflow_ref": "intake-register.register:1"
 }
 ```
 
-**调度模式选择**：
-- **`rust` 调度**：纯确定性推进，不依赖经理 Agent；适合前期联调、无模型环境或完全固定的流程。
-- **`agent` 调度**：需要工作流声明 `orchestrator_role_ref`、`role_agent_bindings` 绑定到具体 Agent，且所选 Harness 支持原生编排工具。
+`rust` 按依赖确定性推进，不需要模型，适合固定流程和联调。`agent` 由经理岗位调度，要求工作流声明 `orchestrator_role_ref` 并绑定具体 Agent。固定流程不想手写这些文件时，可以用 [`compile-model`](../sdk/cli-and-packaging.md) 从领域模型生成。
 
----
+## 5. 工作流
 
-## 4. 编排工作流（`workflow`）
+工作流使用 `schema_version: 6`：`stages` 分组，`steps` 组成有向无环图，`inputs` 与 `outputs` 用 `delivery_ref` 标明类型，`completion` 定义完成条件。执行语义见[工作流与确认](../design/workflow.md)。
 
-DevDesk 工作流采用 `schema_version: 6`，通过 `stages` 分组、`steps` 声明有向无环图（DAG）、`inputs`/`outputs` 强类型绑定 `delivery_ref`，并以 `completion` 定义完成条件。完整执行语义见 [工作流与确认](../design/workflow.md)。
+| 步骤类型 | 用途 |
+|---|---|
+| `tool` | 调用平台工具或本包工具。`arguments` 绑定上游端口，`output_mapping` 用 JSON Pointer 取返回值，空串表示整个返回值 |
+| `agent` | 由绑定的岗位执行，声明技能、Spec、说明和 `budget`。缺少事实时返回 `needs_input`，流程等待人工补充 |
+| `workflow` | 嵌套子流程 |
+| `control` | 汇合与控制流 |
 
-### 四类步骤执行器与常见模式
-
-1. **`tool` 步骤**：调用平台工具或本包 `implementation: "domain"` 领域工具，通过 `arguments` 绑定上游端口，通过 `output_mapping`（JSON Pointer，空串 `""` 表示整个返回值）映射到输出端口。适合确定性校验、计算、数据组装与状态产出。
-2. **`agent` 步骤**：绑定 `role_ref`、`harness_permission_ref`、`required_skill_refs`、`spec_refs`、`task_instructions` 与 `budget`（`max_turns`、`timeout_seconds`、`retry_limit`）。
-   - **向人工请求补充信息（`needs_input`）**：在 `task_instructions` 中约定当缺少人工事实（例如修正地址或录入物流扫描事件）时返回 `needs_input`，流程会暂停在等待输入状态，人工提交后再续跑。
-   - **人工确认门（`"confirmation": "human"`）**：加在步骤上（`agent` 或 `tool` 步骤均可），步骤产出后必须经人工确认签署才会放行下游步骤，且签署记录会进入 `operation_evidence` 供验证器查验。
-3. **条件步骤（`condition`）**：例如物流配送流程中的异常处置步骤，仅在 `track` 输出的 `/has_exception` 等于 `true` 时执行，否则合法进入 `skipped`：
+步骤加 `"confirmation": "human"` 时，产出须经人工确认才放行下游。步骤加 `condition` 时，条件不成立即跳过：
 
 ```json
-"condition": {
-  "op": "equals",
-  "source": {
-    "step": "track",
-    "port": "tracking_timeline",
-    "pointer": "/has_exception"
+{
+  "condition": {
+    "op": "equals",
+    "source": { "step": "track", "port": "tracking_timeline", "pointer": "/has_exception" },
+    "value": true
+  }
+}
+```
+
+需要“实施、独立评审、不通过退回”的闭环时，声明返工与评审策略。操作者用 `workflow.rework.preview` 预览影响范围后再执行，次数受 `max_reworks` 限制：
+
+```json
+{
+  "rework_policies": {
+    "task_implementation": {
+      "entry_step": "implementation",
+      "allowed_targets": ["producer_step", "after_confirmed_checkpoint", "child_workflow"],
+      "max_reworks": 5
+    }
   },
-  "value": true
-}
-```
-
-4. **`workflow`（子流程）与 `control` 步骤**：复杂分层任务（如软件开发中的 Feature 拆分多个 Task）可通过子流程执行器嵌套；控制步骤用于汇合与控制流。
-
-### 返工策略（`rework_policies` & `review_policies`）
-
-当你的流程包含“实施 → 独立评审 → 不通过打回重写”闭环时，可在工作流顶层声明 `rework_policies` 与 `review_policies`（参考 `software-development` 的任务开发流程）：
-
-```json
-"rework_policies": {
-  "task_implementation": {
-    "entry_step": "implementation",
-    "allowed_targets": [
-      "producer_step",
-      "after_confirmed_checkpoint",
-      "child_workflow"
-    ],
-    "max_reworks": 5
-  }
-},
-"review_policies": {
-  "review": {
-    "review_step": "review",
-    "rejected_when": {
-      "op": "equals",
-      "source": { "step": "review", "port": "result", "pointer": "/approve" },
-      "value": false
-    },
-    "rework_policy": "task_implementation",
-    "allow_human_approval": true
+  "review_policies": {
+    "review": {
+      "review_step": "review",
+      "rejected_when": {
+        "op": "equals",
+        "source": { "step": "review", "port": "result", "pointer": "/approve" },
+        "value": false
+      },
+      "rework_policy": "task_implementation",
+      "allow_human_approval": true
+    }
   }
 }
 ```
 
-- 声明策略后，带结构化评审结果的驳回可经 `workflow.rework.preview` 预览影响范围再执行返工，并受 `max_reworks` 上限保护。
-- 未声明评审策略的简单流程，操作者仍可通过 `workflow.step.rework` 手动打回指定步骤。
+关键工具步骤和流程完成前的门禁用 `operation_evidence`，见[运行时处理器](runtime-handlers.md)。依赖 `engineering.tests/1` 的包可在输入端口声明 `"provided_by": "engineering.tests/1"`，由 Host 按扩展配置填充。完整例子见[软件开发包](../plugins/software-development.md)。
 
-### 证据门禁（`operation_evidence`）
+## 自检
 
-任何关键写入工具步骤或工作流 `$completion` 之前，都可以声明 `operation_evidence` 合同，将内核封存的上游步骤产物与人工确认记录交给本包 `verifier` 处理器裁决。详细写法与约束见下一篇 **[处理器、工具与证据门禁](./runtime-handlers.md)**。
+- 每个公开服务都登记到业务，输入输出字段都有 `title`。
+- `effects` 与处理器实际返回的种类一致。
+- `type_ref` 使用完整键，读取和写入引用同一个键。
+- 事务的 `key_namespace` 和业务键不随包版本变化。
+- `catalog/` 没有未收录的文件，`role_agent_bindings` 覆盖流程用到的全部角色。
 
-### 由 L1 扩展提供工作流输入（`provided_by`）
-
-若领域包依赖 `engineering.tests/1`，可在工作流输入端口声明 `"provided_by": "engineering.tests/1"`（例如 `test_configuration`）。Host 在启动时按扩展配置填充该输入。相关项目和工作配置存放在通用 `extension_configurations` 槽位，详情见[内核 SDK 契约](../sdk/kernel-sdk.md)。
-
----
-
-## 建模自检清单
-
-- [ ] `entity_types` 包内路径是否符合 `configurations/entity-types/*.json`（已通过 `assets` 映射或直接放置）？
-- [ ] 每个对象类型的名称、关系和 `owner_relations` 是否完整无环？
-- [ ] `catalog/` 下是否无任何未收录文件？所有 `*_file` 路径是否相对各自源 JSON 正确？
-- [ ] 修改引用后是否已运行 `devdesk-domain check <dir> --write` 刷新 `usage_index`？
-- [ ] `defaults.json` 的 `role_agent_bindings` 是否覆盖了流程中用到的全部 Role 修订？
-
-接下来进入 **[处理器、工具与证据门禁](./runtime-handlers.md)**，编写并测试你的领域逻辑代码。
+下一步：[运行时处理器](runtime-handlers.md)。

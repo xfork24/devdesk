@@ -1,0 +1,25 @@
+[Unit]
+Description=DevDesk authorized evidence importer
+After=network-online.target
+
+[Service]
+User=devdesk-evidence
+StateDirectory=devdesk-evidence
+WorkingDirectory=/var/lib/devdesk-evidence
+UMask=0077
+ExecStart=/usr/bin/python3 -B /opt/devdesk/scripts/domain/sync_evidence.py /etc/devdesk/evidence.json --poll-seconds 30
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+CapabilityBoundingSet=
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=1G
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

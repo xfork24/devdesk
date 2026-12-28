@@ -1,31 +1,31 @@
 # 运行环境准备与验证
 
-本专题负责将配置选定的 Harness / Sandbox 配方转化为已验证的本地 Docker 安装、共享依赖缓存与模型服务连接。运行准备发生在会话执行前；普通“读取安装列表”绝不隐式下载、登录或构建镜像。
+本页说明如何把选定的 Harness 与 Sandbox 配方变成已验证的本地镜像、依赖缓存与模型服务连接。准备在会话执行前显式触发，读取安装列表不会下载、登录或构建镜像。
 
 ## 1. 模块职责划分
 
 | 模块 | 核心职责 |
 |---|---|
 | [runtime_preparation.rs](../../../crates/adapters/src/runtime/runtime_preparation.rs) | `default_execution_recipe` 与 `prepare_execution_recipe`：验证配方摘要、持久化准备进度、检查 Linux Docker Engine 并复用或构建镜像 |
-| [runtime_images.rs](../../../crates/adapters/src/runtime/runtime_images.rs) | 按精确配方摘要协调镜像拉取、受管构建与复用；不同来源即使显示版本相同也不允许跳过摘要校验 |
+| [runtime_images.rs](../../../crates/adapters/src/runtime/runtime_images.rs) | 按精确配方摘要协调镜像拉取、受管构建与复用。显示版本相同的不同来源也要校验摘要 |
 | [runtime_registry.rs](../../../crates/adapters/src/runtime/runtime_registry.rs) | 登记实际安装记录及其协议验证状态 |
 | [runtime_verification.rs](../../../crates/adapters/src/runtime/runtime_verification.rs) | 对已构建镜像执行离线、无模型凭据的协议探针（Pi `get_state`、OpenCode/mcode/ZCode ACP v1 握手等） |
 | [session_resources.rs](../../../crates/adapters/src/conversation/session_resources.rs) | `SessionResourceAdapter`（实现 `ports::SessionResources`）与 `RuntimePreparation`，在会话装配期核对安装、权限与凭据引用 |
 | [model_providers.rs](../../../crates/adapters/src/integrations/model_providers.rs) | 解析模型服务连接、路由与凭据引用并生成供应商运行 Profile |
-| [runtime/dsh-model-catalog.mjs](../../../crates/adapters/runtime/dsh-model-catalog.mjs) | DSH 运行时模型目录拉取插件（注入 `llm`、`loader`，通过 `DEVDESK_CATALOG_ROUTE` 查询并限制目录上限 256 条） |
+| [runtime/dsh-model-catalog.mjs](../../../crates/adapters/runtime/dsh-model-catalog.mjs) | DSH 运行时模型目录拉取插件，通过 `DEVDESK_CATALOG_ROUTE` 查询，上限 256 条 |
 
 ## 2. 6 种 Harness 配方准备要点
 
 - **Codex / DSH**：DSH 在受限 Profile 下通过宿主机准备的包装器（`permissions/backends/dsh/bwrap-runner.sh`）落实文件系统与状态目录边界；Codex 本机认证由 [codex_auth.rs](../../../crates/adapters/src/runtime/codex_auth.rs) 管理。
 - **Pi**：登记所选 Harness 修订的物化回执，并用无凭据断网 `get_state` 探针核对 RPC 会话身份。
-- **OpenCode / mcode**：OpenCode 按目标架构校验固定版本 Linux 归档；mcode 固定 npm 工具链版本且仅允许白名单安装脚本；两者均经离线 ACP v1 探针验收。
-- **ZCode**：固定源码提交与归档 SHA-256，在受管 Docker 中调用构建脚本，构建完成后经容器内协议桥通过断网探针。构建超时后先核对原准备记录再以相同配方重试。
+- **OpenCode / mcode**：OpenCode 按目标架构校验固定版本的 Linux 归档。mcode 固定 npm 工具链版本，只允许白名单中的安装脚本。两者都经离线 ACP v1 探针验收。
+- **ZCode**：固定源码提交与归档 SHA-256，在受管 Docker 中构建，完成后经容器内协议桥执行断网探针。构建超时后先核对原准备记录再以相同配方重试。
 
 ## 3. 运行时依赖缓存与目录布局
 
-- **容器内工作目录与运行时目录**：源码仅挂载于 `/work`；运行时依赖通过 Docker bind volume 挂载到 `/tmp/devdesk-runtime`（环境变量 `DEVDESK_RUNTIME_DIR`），规避普通 `/tmp` 容量小与 `noexec` 限制。
-- **依赖缓存**：Harness 的可写依赖缓存按数据集、项目或全局讨论、用途及固定镜像隔离。每次 Tests 使用可回收的运行级目录。Host 在确认执行根没有存活容器后清理超过 30 天未使用的 Harness 缓存；测试清理随操作回执回收目录。
-- **制备共享对象**：由受信准备流程生成目录及 `manifest.json`（每个对象包含 `path`、`sha256`，可选 `executable`）。通过独立可信渠道取得清单的 SHA-256，为 Host 设置 `DEVDESK_PREPARED_DEPENDENCY_CACHE` 与 `DEVDESK_PREPARED_DEPENDENCY_CACHE_SHA256`。Host 验证并原子导入清单对象，在容器内通过 `DEVDESK_PREPARED_CACHE_DIR` 提供只读目录。旧 `shared-cache/runtime` 目录保留为旧资产，验证并显式纳入清单后才能作为新缓存来源。
-- **会话私有状态与回收**：会话私有依赖、线程、权限与日志位于各自的 `state/runtime`；worker 释放并完成原始日志封存（校验 SHA-256）后回收临时目录与只读工作区导出，历史日志从封存产物读取。
+- **容器内工作目录与运行时目录**：源码挂载于 `/work`。运行时依赖通过 Docker bind volume 挂载到 `/tmp/devdesk-runtime`（环境变量 `DEVDESK_RUNTIME_DIR`），避开普通 `/tmp` 的容量与 `noexec` 限制。
+- **依赖缓存**：Harness 的可写依赖缓存按数据集、项目或全局讨论、用途及固定镜像隔离。每次 Tests 使用可回收的运行级目录。Host 在确认执行根没有存活容器后清理超过 30 天未使用的 Harness 缓存。测试清理随操作回执回收目录。
+- **预制共享缓存**：由受信流程生成目录及 `manifest.json`（每个对象包含 `path`、`sha256`，可选 `executable`）。通过独立可信渠道取得清单的 SHA-256，为 Host 设置 `DEVDESK_PREPARED_DEPENDENCY_CACHE` 与 `DEVDESK_PREPARED_DEPENDENCY_CACHE_SHA256`。Host 验证并原子导入清单对象，在容器内通过 `DEVDESK_PREPARED_CACHE_DIR` 提供只读目录。旧 `shared-cache/runtime` 目录保留为旧资产，验证并显式纳入清单后才能作为新缓存来源。
+- **会话私有状态与回收**：会话私有依赖、线程、权限与日志位于各自的 `state/runtime`。worker 释放并完成原始日志封存（校验 SHA-256）后回收临时目录与只读工作区导出，历史日志从封存产物读取。
 
 相关验证：[runtime_resources.rs](../../../crates/adapters/tests/runtime_resources.rs)、[runtime_registry.rs](../../../crates/adapters/tests/runtime_registry.rs)、[model_providers.rs](../../../crates/adapters/tests/model_providers.rs) 与 `tests/entrypoints/runtime_preparation.py`。

@@ -11,6 +11,10 @@
       "types": "./index.d.ts",
       "default": "./index.mjs"
     },
+    "./transactions": {
+      "types": "./transactions.d.ts",
+      "default": "./transactions.mjs"
+    },
     "./types": {
       "types": "./types.d.ts"
     }
@@ -26,6 +30,9 @@
     "index.mjs",
     "index.d.ts",
     "types.d.ts",
+    "transaction-types.d.ts",
+    "transactions.d.ts",
+    "transactions.mjs",
     "generate-types.mjs"
   ]
 }

@@ -1,0 +1,246 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://devdesk.local/schemas/target-protocol.schema.json",
+  "title": "DevDesk target protocol v2",
+  "description": "What the Adapter role sends to a target system over HTTPS, what the target answers, and how a target describes itself. A call is one POST to the certified address with `Authorization: Bearer <credential>`. A usable answer is HTTP 200 with a SignedStatement whose proof is a Receipt. Every other status, body or silence leaves the outcome open and the Adapter asks again.",
+  "$ref": "#/$defs/Call",
+  "$defs": {
+    "Identifier": {
+      "description": "At most 256 bytes in UTF-8, no control characters, no white space at either end.",
+      "type": "string",
+      "maxLength": 256,
+      "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f]([^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f])?$"
+    },
+    "Name": {
+      "description": "At most 512 bytes in UTF-8, not blank.",
+      "type": "string",
+      "maxLength": 512,
+      "pattern": "\\S"
+    },
+    "Digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "PublicKey": {
+      "description": "The 32 bytes of an Ed25519 public key.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]{43}=$"
+    },
+    "Moment": {
+      "description": "Unix time in milliseconds.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 18446744073709551615
+    },
+    "Count": { "type": "integer", "minimum": 1, "maximum": 18446744073709551615 },
+    "Action": {
+      "enum": ["charge", "refund", "reserve", "renew", "confirm", "release", "return", "record", "void", "adjust", "restore", "ship"]
+    },
+    "Call": {
+      "description": "`execute` is sent once per attempt. `query` asks what became of an attempt and never carries `args`. A query for an attempt the target has never seen closes it: a late `execute` of it must have no effect.",
+      "type": "object",
+      "required": ["version", "op", "target", "action", "request", "attempt", "key", "digest", "args", "subject", "original", "resource", "expires_at"],
+      "properties": {
+        "version": { "const": 2 },
+        "op": { "enum": ["execute", "query"] },
+        "target": { "$ref": "#/$defs/Identifier" },
+        "action": { "$ref": "#/$defs/Action" },
+        "request": { "$ref": "#/$defs/Name", "description": "The request of the platform. The receipt repeats it." },
+        "attempt": { "$ref": "#/$defs/Count", "description": "Grows only after the attempt before it is proven closed." },
+        "key": { "$ref": "#/$defs/Identifier", "description": "The business identity: the same for every attempt. One key takes effect at most once." },
+        "digest": { "$ref": "#/$defs/Digest", "description": "Names the content behind the key. The receipt repeats it. How it is calculated is up to the platform." },
+        "args": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/Arguments" }] },
+        "subject": { "$ref": "#/$defs/Name", "description": "The business object, for example the order number. An inverse and a later refund name the original one." },
+        "original": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/Identifier" }], "description": "Of an inverse and of a refund: the receipt number of the entry it returns." },
+        "resource": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/Reservation" }] },
+        "expires_at": { "$ref": "#/$defs/Moment", "description": "From this time on the target must not act on the call any more." }
+      },
+      "additionalProperties": false,
+      "if": { "properties": { "op": { "const": "execute" } } },
+      "then": { "properties": { "args": { "$ref": "#/$defs/Arguments" } } },
+      "else": { "properties": { "args": { "type": "null" } } }
+    },
+    "Arguments": {
+      "type": "object",
+      "required": ["key", "target", "payload", "units", "currency", "digest", "reverse"],
+      "properties": {
+        "key": { "$ref": "#/$defs/Identifier" },
+        "target": { "$ref": "#/$defs/Identifier" },
+        "payload": { "type": "object", "description": "The business facts, in the shape the service contract declares for this operation." },
+        "units": { "$ref": "#/$defs/Count", "description": "The amount or quantity, in the smallest unit of `currency`." },
+        "currency": { "$ref": "#/$defs/Identifier" },
+        "digest": { "$ref": "#/$defs/Digest" },
+        "reverse": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/Identifier" }], "description": "The key of the operation this one takes back." }
+      },
+      "additionalProperties": false
+    },
+    "Reservation": {
+      "type": "object",
+      "required": ["key", "revision", "until", "state"],
+      "properties": {
+        "key": { "$ref": "#/$defs/Identifier", "description": "The key of the `reserve` operation." },
+        "revision": { "$ref": "#/$defs/Count", "description": "1 after `reserve`, one more after every change." },
+        "until": { "$ref": "#/$defs/Moment", "description": "Of `reserve` and `renew`: how long to hold. Of the others: how long it is held." },
+        "state": { "enum": ["held", "confirmed", "released", "reversed"] },
+        "units": { "$ref": "#/$defs/Count" }
+      },
+      "additionalProperties": false
+    },
+    "SignedStatement": {
+      "description": "`proof` is the base64 of the exact JSON bytes that were signed, at most 131072 bytes of them. `signature` is the base64 of the Ed25519 signature over these bytes.",
+      "type": "object",
+      "required": ["proof", "signature"],
+      "properties": {
+        "proof": { "type": "string", "pattern": "^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$", "minLength": 4 },
+        "signature": { "type": "string", "pattern": "^[A-Za-z0-9+/]{86}==$" }
+      }
+    },
+    "Receipt": {
+      "description": "What the proof of an answer says.",
+      "type": "object",
+      "required": ["version", "target", "key", "request", "message_id", "evidence"],
+      "properties": {
+        "version": { "const": 2 },
+        "target": { "$ref": "#/$defs/Identifier" },
+        "key": { "$ref": "#/$defs/Identifier" },
+        "request": { "$ref": "#/$defs/Name" },
+        "message_id": { "$ref": "#/$defs/Identifier", "description": "Never used twice for different evidence." },
+        "evidence": { "$ref": "#/$defs/Evidence" },
+        "body": { "type": "string", "description": "The result as text. Its SHA-256 is `evidence.result_digest`." }
+      }
+    },
+    "Evidence": {
+      "description": "`applied`: it took effect, once, with this receipt number. `rejected`: the business refused it for good. `not_applied`: it had no effect and this attempt never will. `processing`, `unknown`: ask again.",
+      "type": "object",
+      "required": ["digest", "attempt", "verdict", "receipt"],
+      "properties": {
+        "digest": { "$ref": "#/$defs/Digest" },
+        "attempt": { "$ref": "#/$defs/Count" },
+        "verdict": { "enum": ["applied", "not_applied", "rejected", "processing", "unknown"] },
+        "receipt": { "$ref": "#/$defs/Identifier", "description": "Of `applied`: the number of the entry in the books of the target, unique in the target and the same in every answer." },
+        "units": { "type": "integer", "minimum": 0, "maximum": 18446744073709551615, "default": 0 },
+        "closed": { "type": "boolean", "default": false, "description": "Nothing more will happen under this attempt. Of `applied` with fewer units than asked: no more will follow." },
+        "result_digest": { "$ref": "#/$defs/Digest" },
+        "history_complete": { "type": "boolean", "default": false, "description": "The target still knows every key it has ever seen. Without it a negative answer proves nothing once the idempotency window has passed." }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "properties": { "verdict": { "const": "applied" } }, "required": ["verdict"] },
+          "then": { "required": ["units"], "properties": { "units": { "minimum": 1 } } },
+          "else": { "not": { "required": ["result_digest"] }, "properties": { "units": { "const": 0 } } }
+        },
+        {
+          "if": { "properties": { "verdict": { "enum": ["not_applied", "rejected"] } }, "required": ["verdict"] },
+          "then": { "required": ["closed"], "properties": { "closed": { "const": true } } }
+        },
+        {
+          "if": { "properties": { "verdict": { "enum": ["processing", "unknown"] } }, "required": ["verdict"] },
+          "then": { "properties": { "closed": { "const": false } } }
+        }
+      ]
+    },
+    "Route": {
+      "description": "The entry `saga_targets.<target>` of the cluster configuration: the address and identity of the target, its current key, and its Certificate as a signed statement. `target`, `scope`, `merchant`, `account`, `recipient`, `binding`, `generation` and the first key of the lineage identify the target and never change. The rest may be renewed.",
+      "allOf": [{ "$ref": "#/$defs/SignedStatement" }],
+      "type": "object",
+      "required": ["target", "scope", "merchant", "account", "recipient", "binding", "generation", "url", "public_key"],
+      "properties": {
+        "target": { "$ref": "#/$defs/Identifier" },
+        "scope": { "$ref": "#/$defs/Name" },
+        "merchant": { "$ref": "#/$defs/Name" },
+        "account": { "$ref": "#/$defs/Name" },
+        "recipient": { "$ref": "#/$defs/Name" },
+        "binding": { "$ref": "#/$defs/Name" },
+        "generation": { "$ref": "#/$defs/Count" },
+        "url": { "$ref": "#/$defs/Address" },
+        "public_key": { "$ref": "#/$defs/PublicKey" },
+        "lineage": { "type": "array", "items": { "$ref": "#/$defs/Predecessor" }, "description": "Every earlier key, oldest first. The last handover names `public_key`." }
+      }
+    },
+    "Predecessor": {
+      "description": "An earlier key and its Handover to the next one, signed with that earlier key.",
+      "allOf": [{ "$ref": "#/$defs/SignedStatement" }],
+      "type": "object",
+      "required": ["public_key"],
+      "properties": {
+        "public_key": { "$ref": "#/$defs/PublicKey" },
+        "revoked": { "type": "boolean", "default": false, "description": "The key has leaked: its receipts are no longer believed." }
+      }
+    },
+    "Handover": {
+      "type": "object",
+      "required": ["version", "target", "next"],
+      "properties": {
+        "version": { "const": 2 },
+        "target": { "$ref": "#/$defs/Identifier" },
+        "next": { "$ref": "#/$defs/PublicKey" }
+      }
+    },
+    "Address": {
+      "description": "Without user, query or fragment. Redirects are not followed.",
+      "type": "string",
+      "maxLength": 512,
+      "pattern": "^https://[^/?#@\\s]+(/[^?#\\s]*)?$"
+    },
+    "Certificate": {
+      "description": "What the proof of a Route says: the statement of the target about itself, signed with its current key.",
+      "type": "object",
+      "required": ["version", "target", "scope", "merchant", "account", "recipient", "binding", "generation", "url", "valid_until", "capabilities"],
+      "properties": {
+        "version": { "const": 2 },
+        "target": { "$ref": "#/$defs/Identifier" },
+        "scope": { "$ref": "#/$defs/Name" },
+        "merchant": { "$ref": "#/$defs/Name" },
+        "account": { "$ref": "#/$defs/Name" },
+        "recipient": { "$ref": "#/$defs/Name" },
+        "binding": { "$ref": "#/$defs/Name" },
+        "generation": { "$ref": "#/$defs/Count" },
+        "url": { "$ref": "#/$defs/Address" },
+        "valid_until": { "$ref": "#/$defs/Moment", "description": "No new business and no permit after this time. Receipts and questions still count." },
+        "environment": { "enum": ["test", "production"], "description": "`test`: nothing here moves real money or goods. The conformance tool runs only against such a target and takes a missing value for `production`. The Host does not read it." },
+        "capabilities": { "$ref": "#/$defs/Capabilities" }
+      }
+    },
+    "Capabilities": {
+      "description": "What the target promises. The first five and `retention_ms` are required of every target. The others are required by the operations that use them.",
+      "type": "object",
+      "required": ["strong_lookup", "close_attempt", "idempotent", "conflict", "retention_ms"],
+      "properties": {
+        "strong_lookup": { "const": true, "description": "A query sees everything that has taken effect, never a lagging copy." },
+        "close_attempt": { "const": true, "description": "A signed `not_applied` is final for its attempt." },
+        "idempotent": { "const": true, "description": "One key takes effect at most once." },
+        "conflict": { "const": "reject", "description": "The same key with other content is refused with a 4xx status and changes nothing." },
+        "retention_ms": { "$ref": "#/$defs/Count", "description": "How long a key is remembered. `idempotency_window_ms` of a deployment may not be longer." },
+        "compensate": { "type": "boolean", "description": "Offers the inverse of its actions." },
+        "reversible_ms": { "$ref": "#/$defs/Count", "description": "How long after planning an operation can still be taken back." },
+        "partial": { "type": "boolean", "description": "Takes back one entry in several parts, never more than the entry." },
+        "reservation": { "type": "boolean", "description": "Offers `reserve`, `confirm` and `release`, and lets a reservation lapse by its own clock." },
+        "atomic": { "type": "boolean", "description": "Applies a group of changes completely or not at all." },
+        "result_lookup": { "type": "boolean", "description": "Answers `applied` with a body and its digest, also to every later query." },
+        "probe": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/ProbeSchedule" }] },
+        "traffic": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/Traffic" }] }
+      },
+      "if": { "properties": { "compensate": { "const": true } }, "required": ["compensate"] },
+      "then": { "required": ["reversible_ms"] }
+    },
+    "ProbeSchedule": {
+      "description": "When to ask about an operation whose answer did not arrive. An answer is awaited for `after_ms`, at least five seconds. The default is 5500, [500, 1000, 2000, 5000, 10000, 30000] and 60000.",
+      "type": "object",
+      "required": ["after_ms", "pauses_ms", "idle_ms"],
+      "properties": {
+        "after_ms": { "$ref": "#/$defs/Count" },
+        "pauses_ms": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Count" } },
+        "idle_ms": { "$ref": "#/$defs/Count" }
+      },
+      "additionalProperties": false
+    },
+    "Traffic": {
+      "description": "How many calls at once and how close together. The default is 4 and 0. Every deployment counts for itself.",
+      "type": "object",
+      "required": ["concurrency"],
+      "properties": {
+        "concurrency": { "$ref": "#/$defs/Count" },
+        "interval_ms": { "type": "integer", "minimum": 0, "maximum": 18446744073709551615, "default": 0 }
+      },
+      "additionalProperties": false
+    }
+  }
+}

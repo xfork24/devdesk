@@ -2,6 +2,7 @@
 //! Only the logical dependency is supplied by a reducer.
 use super::*;
 use crate::domains::delegation;
+use devdesk_core::service_runtime::transition;
 
 /// Marks an error of the call that hands a delegation to its recipient's service.
 const HANDOVER: &str = "service.handover";
@@ -280,10 +281,7 @@ pub(super) fn execute(tx: &Tx<'_>, w: &Workspace, r: &mut Value, e: &Value) -> R
             r["calls"][index]["withdrawn"] = json!(true);
         }
         "adopt" => {
-            require(
-                c["status"] == "completed" && edge["withdrawn"] != true,
-                "调用没有可采纳的结果",
-            )?;
+            devdesk_core::service_runtime::decision::adoptable(&c, edge)?;
             offers::review(tx, w, r, &c, edge, e)?;
             if edge["adopted"] == true {
                 require(edge["adoption"] == hash(e), "采纳命令不一致")?;
@@ -388,21 +386,30 @@ pub(super) fn settled(tx: &Tx<'_>, r: &Value, complete: bool) -> Result<bool> {
     Ok(true)
 }
 pub(super) fn cancel(tx: &Tx<'_>, r: &mut Value, subject: &str, reason: &Value) -> Result<()> {
-    if terminal(r) || r["status"] == "cancelling" {
-        return Ok(());
+    match transition::begin_cancel(r, subject)? {
+        Some(question) => wind_down(tx, r, subject, &question, reason),
+        None => Ok(()),
     }
-    let pending = r["interaction"].take();
-    r["route"] = Value::Null;
-    r["status"] = json!("cancelling");
-    r["pending"] = json!("stopping");
-    r["cancelled_by"] = json!(subject);
+}
+/// Stops everything below a request that is stopping. `question` is what it was waiting for.
+pub(super) fn wind_down(
+    tx: &Tx<'_>,
+    r: &mut Value,
+    subject: &str,
+    question: &Value,
+    reason: &Value,
+) -> Result<()> {
+    operations::cancel(tx, r)?;
+    if r["local_group"].is_object() {
+        r["local_group"]["settled"] = json!(false);
+    }
     for edge in edges(r) {
         cancel(tx, &mut child(tx, r, edge)?, subject, reason)?;
     }
     tx.save(
         r,
         "request.cancelling",
-        json!({"interaction_id":pending["interaction_id"],"reason":reason}),
+        json!({"interaction_id":question["interaction_id"],"reason":reason}),
     )
 }
 pub(super) fn stop(w: &Workspace, r: &Value) -> Result<bool> {

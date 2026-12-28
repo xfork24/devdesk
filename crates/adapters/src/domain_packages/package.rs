@@ -630,6 +630,13 @@ impl Package {
                 }
             }
         }
+        for service in &manifest.services {
+            if service["internal"] != true
+                && !devdesk_core::service_runtime::capability::declaration(service).is_null()
+            {
+                devdesk_core::service_runtime::capability::inventory(&manifest.services, service)?;
+            }
+        }
         let capabilities = devdesk_core::domain_protocol::Capabilities::current();
         capabilities.negotiate(&manifest.requires)?;
         gate_extensions(&manifest, &sources)?;

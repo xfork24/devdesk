@@ -109,6 +109,31 @@ test("声明式工作台与 API 使用同一份服务包", async () => {
 });
 
 
+// 集群只接受文本或 content_base64，对象会以 invalid_file 拒绝。开发 Host 收到对象时按键排序写出，
+// 已签样例核对文件摘要，所以文本也用同样的顺序。
+test("声明模型生成的 JSON 文件以文本交付，两种环境都接受", async () => {
+  const { compileService } = await import("../lib/service-model.mjs");
+  const schema = {
+    type: "object", additionalProperties: false, required: ["title", "count"],
+    properties: { title: { type: "string" }, count: { type: "integer" } },
+  };
+  const files = compileService({
+    schema_version: 1, kind: "service",
+    domain: { id: "acme", version: "0.1.0", revision: 1 },
+    business: { id: "daily", title: "日报" },
+    service: {
+      id: "acme.daily", version: 1, title: "日报", modes: ["none"],
+      input_schema: schema, output_schema: schema,
+    },
+    mapping: { title: "title", count: "count" }, file: "daily.json", example: { title: "示例", count: 2 }, frontend: "headless",
+  });
+  const source = files.get("services/daily/src/handler.mjs");
+  const { handlers } = await import(`data:text/javascript,${encodeURIComponent(source)}`);
+  const { effect } = handlers["acme.daily.process"]({ input: { title: "示例", count: 2 } });
+  assert.equal(effect.kind, "file");
+  assert.equal(effect.content, '{"count":2,"title":"示例"}');
+});
+
 test("已有服务首页不会被包装成第二个包内业务目录", async () => {
   const { assemble } = await import("../lib/package.mjs");
   const { loadSdk } = await import("../lib/sdk.mjs");

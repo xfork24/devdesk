@@ -117,16 +117,28 @@ package_target() {
         export DEVDESK_BUILTIN_EXTENSION_KEYS="[{\"key_id\":\"$DEVDESK_BUILTIN_EXTENSION_KEY_ID\",\"publisher\":\"DevDesk\",\"public_key\":\"$extension_public_key\"}]"
         bundled_extensions=true
       fi
-      cargo build --profile "$profile" --locked -p devdesk-host
-      binary="${CARGO_TARGET_DIR:-target}/$profile/devdesk-host"
-      ./scripts/platform/macos/sign-macos.sh "$binary"
+      if [[ -n "${DEVDESK_HOST_BINARY:-}" ]]; then
+        # Already built for this platform, such as by an earlier CI job. It is packed as it is.
+        binary="$DEVDESK_HOST_BINARY"
+      else
+        cargo build --profile "$profile" --locked -p devdesk-host
+        binary="${CARGO_TARGET_DIR:-target}/$profile/devdesk-host"
+        ./scripts/platform/macos/sign-macos.sh "$binary"
+      fi
       sdk_host="${sdk_host:-$binary}"
       version=$("$binary" --version)
       name="devdesk-core-host-${version##* }-$(rustc -vV | sed -n 's/^host: //p')${profile#release}"
       mkdir "$stage/$name"
-      cp "$binary" "$stage/$name/"
+      cp "$binary" "$stage/$name/devdesk-host"
       cp scripts/release/{platform-release,source-client,source-inspect,source-host}.mjs "$stage/$name/"
       cp permissions/backends/docker/upstream/LICENSE.moby "$stage/$name/"
+      # What an operator needs for `--role control|runtime|adapter`: the ledger scripts, the
+      # operation tools and the service templates. The paths match the repository, because
+      # the tools find the SQL files relative to themselves.
+      mkdir -p "$stage/$name/sql" "$stage/$name/scripts"
+      cp -R sql/runtime "$stage/$name/sql/"
+      cp -R scripts/domain "$stage/$name/scripts/"
+      find "$stage/$name/scripts" -type d -name __pycache__ -prune -exec rm -rf -- {} +
       if [[ "$bundled_extensions" == true ]]; then
         # poppler's tools, Tesseract and its language data are packed into the bundle. These
         # pick builds other than the ones on PATH (they must match the runtime's platform).
@@ -171,18 +183,24 @@ package_target() {
       if [[ "$target" == sdk ]]; then
         prepare_web_dependencies
         web/node_modules/.bin/tsc -p web/tsconfig.sdk.json --outDir "$stage/$name/web"
+        # The kit for target systems. A domain repository never needs it, so the SDK pinned in
+        # the package template goes without.
+        cp -R sdk/domain/target "$stage/$name/"
+        cp schemas/target-protocol.schema.json "$stage/$name/schemas/"
       fi
       # @devdesk/service-client: the bearer client for external platforms.
       mkdir -p "$stage/$name/service-client"
       cp sdk/service-client/package.json sdk/service-client/index.mjs sdk/service-client/index.d.ts \
-         sdk/service-client/types.d.ts "$stage/$name/service-client/"
+         sdk/service-client/types.d.ts sdk/service-client/transactions.mjs \
+         sdk/service-client/transactions.d.ts sdk/service-client/transaction-types.d.ts \
+         "$stage/$name/service-client/"
       cp schemas/domain-package.schema.json schemas/domain-service.schema.json \
          schemas/service-acceptance-rules.json \
          schemas/domain-contributions.schema.json \
          schemas/domain-entity-types.schema.json schemas/domain-integration-templates.schema.json \
          schemas/domain-capability-discovery.schema.json schemas/domain-model-v1.schema.json \
          schemas/workflow.schema.json schemas/rpc.schema.json schemas/service-api.schema.json \
-         schemas/orchestration.schema.json schemas/source-reference.schema.json \
+         schemas/service-transactions.schema.json schemas/orchestration.schema.json schemas/source-reference.schema.json \
          schemas/template-manifest.schema.json \
          schemas/source-definition.schema.json "$stage/$name/schemas/"
       # Bootstrapping a service build needs schema validation only, no OCR or document libraries.

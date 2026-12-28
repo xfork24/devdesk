@@ -1,0 +1,161 @@
+//! Scheduling across explicit deployment grants. A scope owns one service;
+//! tenant, project, and finally service rotate independently on each worker.
+use super::*;
+
+#[derive(serde::Deserialize, serde::Serialize)]
+pub(super) struct Policy {
+    pub queue_limit: i64,
+    pub concurrency: i64,
+    pub retry_limit: u64,
+}
+
+/// Whether files have a second copy. Every process has to know.
+pub(super) fn initialize(t: &mut Tx, cfg: &Value, control: bool) -> Outcome<()> {
+    let redundant = cfg.get("mirror").is_some();
+    let prior = t.get("meta", "redundant")?;
+    if prior.is_null() && control {
+        t.put("meta", "redundant", &json!(redundant), None)?;
+    } else {
+        checked(prior == redundant, "mirror_policy_mismatch")?;
+    }
+    Ok(())
+}
+pub(super) fn policy(t: &Tx) -> Outcome<Policy> {
+    serde_json::from_value(t.policy.rules.clone()).map_err(|_| "invalid_scheduler_policy".into())
+}
+
+fn signal_key(request: &str, step: u64, source: &str) -> String {
+    hash(&("signal-v1", request, step, source))
+}
+
+/// The only source of a condition is its dedicated authenticated principal.
+/// A callback cannot select a different participant, step or payload on replay.
+pub(super) fn signal(c: &Cluster, a: &Value, p: &Value) -> Outcome<Value> {
+    checked(
+        a["role"] == "signal" && c.cfg["transaction_only"] != true,
+        "denied",
+    )?;
+    let source = text(a, "principal")?;
+    let rid = text(p, "request_id")?;
+    let step = p["step"].as_u64().ok_or("invalid_step")?;
+    let payload = p
+        .get("fact")
+        .filter(|v| v.is_object() && v.to_string().len() <= 16384)
+        .ok_or("invalid_fact")?;
+    c.together(a, |t| {
+        let mut r = t.get("request", rid)?;
+        let key = signal_key(rid, step, source);
+        let existing = t.get("signal", &key)?;
+        if !existing.is_null() {
+            checked(existing["fact"] == *payload, "idempotency_conflict")?;
+            return Ok(existing["receipt"].clone());
+        }
+        let waiting = r["status"] == "waiting_signals";
+        if waiting {
+            checked(
+                r["barrier"]["step"] == step
+                    && r["barrier"]["sources"]
+                        .as_array()
+                        .is_some_and(|v| v.contains(&a["principal"])),
+                "stale",
+            )?;
+        } else {
+            checked(
+                matches!(r["status"].as_str(), Some("running" | "queued")) && r["step"] == step,
+                "stale",
+            )?;
+        }
+        let receipt = json!({"signal_id":key,"at":t.now});
+        t.put(
+            "signal",
+            &key,
+            &json!({"receipt":receipt,"fact":payload,"actor":credential(a)}),
+            None,
+        )?;
+        if waiting && satisfied(t, &mut r)? {
+            c.save(t, &mut r, "signals.resolved", Some(t.now))?;
+        }
+        Ok(receipt)
+    })
+}
+
+fn satisfied(t: &mut Tx, r: &mut Value) -> Outcome<bool> {
+    let b = &r["barrier"];
+    let request = text(r, "id")?;
+    let step = b["step"].as_u64().ok_or("invalid_step")?;
+    let mut facts = vec![];
+    for source in b["sources"].as_array().ok_or("invalid_barrier")? {
+        let source = source.as_str().ok_or("invalid_source")?;
+        let fact = t.get("signal", &signal_key(request, step, source))?;
+        if fact.is_null() {
+            return Ok(false);
+        }
+        facts.push(
+            json!({"source":source,"fact":fact["fact"],"signal_id":fact["receipt"]["signal_id"]}),
+        );
+    }
+    r["receipt"] = json!({"signals":facts});
+    r["barrier"] = Value::Null;
+    r["status"] = json!("queued");
+    Ok(true)
+}
+
+pub(super) fn validate_sources(sources: &Value) -> Outcome<()> {
+    let list = sources
+        .as_array()
+        .filter(|v| (1..=32).contains(&v.len()))
+        .ok_or("invalid_barrier")?;
+    let mut names = std::collections::BTreeSet::new();
+    for name in list {
+        let name = name
+            .as_str()
+            .filter(|v| !v.trim().is_empty() && v.len() <= 512)
+            .ok_or("invalid_source")?;
+        checked(names.insert(name), "duplicate_source")?;
+    }
+    Ok(())
+}
+
+pub(super) fn barrier(
+    t: &mut Tx,
+    r: &mut Value,
+    sources: &Value,
+) -> Outcome<(&'static str, Option<u64>)> {
+    let step = r["step"]
+        .as_u64()
+        .and_then(|n| n.checked_sub(1))
+        .ok_or("invalid_step")?;
+    r["barrier"] = json!({"step":step,"sources":sources});
+    r["wake_at"] = Value::Null;
+    if satisfied(t, r)? {
+        Ok(("signals.resolved", Some(t.now)))
+    } else {
+        r["status"] = json!("waiting_signals");
+        Ok(("signals.required", None))
+    }
+}
+
+pub(super) fn health(t: &mut Tx, node: &str) -> Outcome<Value> {
+    let policy = policy(t)?;
+    let active = t.active_requests()?;
+    let counters = t.health()?;
+    let mut alerts = vec![];
+    if active >= policy.queue_limit {
+        alerts.push("queue_full");
+    }
+    if counters["expired"].as_i64().unwrap_or_default() > 0 {
+        alerts.push("expired_lease");
+    }
+    if counters["blocked"].as_i64().unwrap_or_default() > 0 {
+        alerts.push("blocked_request");
+    }
+    if counters["oldest_archive_ms"].as_i64().unwrap_or_default() >= 30000 {
+        alerts.push("archive_lag");
+    }
+    let (nodes, runtimes, faults) = node::health(t)?;
+    alerts.extend(faults);
+    Ok(
+        json!({"node":node,"at":t.now,"limits":policy,"active":active,"counters":counters,"alerts":alerts,
+            "runtimes":runtimes,"nodes":nodes}),
+    )
+}

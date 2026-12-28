@@ -1,15 +1,15 @@
 # 术语表
 
-本页汇总 DevDesk 架构、领域平台、存储与运行时中的高频术语。代码中保留英文命名，文档按具体语义统一使用下表口径。
+本页汇总 DevDesk 文档中的高频术语。代码保留英文命名，文档按下表的含义使用。
 
 ## 核心架构与工作流
 
 | 术语 | 含义 | 详见 |
 |---|---|---|
-| **Host** | 管理数据集、暴露协议接口并驱动后台调度的单机控制进程（`devdesk-host`） | [系统总览](overview.md) |
+| **Host** | 可执行文件 `devdesk-host`。单独使用时指开发 Host：独占一个数据集、暴露协议接口并驱动后台调度的进程 | [系统总览](overview.md) |
 | **Engine** | `devdesk-core` 中承载应用用例与状态机、持有外部端口 trait 的核心对象 | [分层与依赖](layers.md) |
 | **Port / Adapter** | `core` 声明的外部能力 trait（Port）及其在 `adapters` / `engineering-adapters` 中的具体实现（Adapter） | [分层与依赖](layers.md) |
-| **Source Revision** | 15 类配置源的已发布修订，以 `identity:revision` 精确引用 | [配置生命周期](configuration.md) |
+| **Source Revision（源修订）** | 15 类配置源的已发布修订，以 `identity:revision` 精确引用 | [配置生命周期](configuration.md) |
 | **Freeze（冻结）** | 执行或会话启动时，将解析后的配置、权限、输入与凭据引用固化到运行记录的过程 | [配置生命周期](configuration.md) |
 | **Delivery / Spec** | 输出端口的结构与来源要求（Delivery）以及内容质量检查规则（Spec） | [领域中立数据模型](domain-model.md) |
 | **Standard** | 将一组工作流、交付、规范与角色配置打包为固定基线的配置源 | [配置生命周期](configuration.md) |
@@ -31,9 +31,24 @@
 | **Interaction（交互请求）** | 服务执行中需要答复的具体待办，例如补件、复核或审批。直接交付无需等待答复 | [领域服务](domain-services.md#交互模式与审批要求) |
 | **Domain Entity（领域实体）** | 领域包通过 `entity_types` 声明的业务对象（如 Feature、Task、订单），由内核按 Schema 持久化 | [领域中立数据模型](domain-model.md) |
 | **Extension Group（扩展组）** | Host 提供的可选平台能力集合（如 `engineering.git/1`、`engineering.tests/1`），由领域包按需声明启用 | [领域平台架构](domain-platform.md) |
-| **Epoch（活动代次）** | 已启用领域的运行版本标识，用于约束项目、SSE 与页面资源访问。`/domain-events` 同时报告目录时钟和各领域代次 | [领域平台架构](domain-platform.md) |
+| **Domain Epoch（领域代次）** | 开发 Host 上已启用领域的运行版本标识，用于约束项目、SSE 与页面资源访问。`/domain-events` 同时报告目录时钟和各领域代次 | [领域平台架构](domain-platform.md) |
 | **Operation Evidence** | 绑定在受守护工具或 `$completion` 上的领域验证器门禁，基于封存事实返回允许或拒绝 | [领域平台架构](domain-platform.md) |
 | **Web Core** | 独立发行的浏览器核心外壳，负责认证、核心页面及按 `epoch` 动态加载活动领域前端模块 | [分层与依赖](layers.md) |
+
+## 领域服务运行时
+
+| 术语 | 含义 | 详见 |
+|---|---|---|
+| **共享执行内核** | `devdesk-core` 中判断步骤、检查点、能力和事务的规则，开发 Host 与生产集群共用 | [运行时架构](domain-service-runtime.md#共享执行内核) |
+| **Control / Runtime / Adapter** | 生产集群的三个角色，分别负责受理与管理、执行步骤、派发外部业务操作 | [运行时手册](../runtime/README.md) |
+| **Effect（效果）** | 处理器在一步结束时提出的下一个动作，由宿主决定是否执行 | [运行时架构](domain-service-runtime.md#效果) |
+| **Checkpoint（检查点）** | 最近一次提交后，继续执行所需的全部事实 | [存储与恢复](../runtime/storage-and-recovery.md#检查点) |
+| **Scope（作用域）** | `namespace` 加 `tenant`，对应一个项目的一项公开服务，是生产集群的写入边界 | [部署](../runtime/deployment.md) |
+| **Generation（写入世代）** | 作用域的写权标识，恢复备份或人工交接数据库后换新，旧世代拒写 | [运行时架构](domain-service-runtime.md#执行权与并发) |
+| **Lease / Epoch（租约与执行代次）** | 一个请求当前的执行权及其序号。接管时代次加一 | [存储与恢复](../runtime/storage-and-recovery.md#租约与接管) |
+| **Business Key（业务键）** | 一笔外部业务操作的唯一身份，由领域包从输入中取值 | [业务事务](../runtime/transactions.md#声明一个操作) |
+| **Saga** | 多个外部操作的依赖、预留和逆向关系，由 Adapter 按内核裁定推进 | [业务事务](../runtime/transactions.md#saga) |
+| **Preflight（预检）** | 用目标环境的能力快照核对签名包能否部署 | [发布与升级](../runtime/releases.md#预检) |
 
 ## Agent 运行时与安全
 

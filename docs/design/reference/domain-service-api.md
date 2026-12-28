@@ -1,6 +1,8 @@
 # 领域服务接入参考
 
-本页对应单 Host 的 [服务实现](../../../crates/host/src/services/mod.rs)、[包清单](../../../schemas/domain-package.schema.json)和[独立网站示例](../../../tests/fixtures/domain-services/site/server.py)。整体职责见[领域平台](../domain-platform.md)。协议号、包版本与服务版本各自独立。以下按 JSON-RPC 2.0（`POST /rpc`，请求带 `id`）写。对外应用也可以只用 HTTP，见[REST 绑定](#rest-绑定)；两种绑定走同一个处理入口，结果一样。
+本页说明怎样通过开发 Host 调用领域服务，对应的实现是[服务模块](../../../crates/host/src/services/mod.rs)，示例见[独立网站](../../../tests/fixtures/domain-services/site/server.py)。整体职责见[领域平台](../domain-platform.md)。协议号、包版本与服务版本各自独立。以下按 JSON-RPC 2.0（`POST /rpc`，请求带 `id`）写。对外应用也可以只用 HTTP，见[REST 绑定](#rest-绑定)，两种绑定走同一个处理入口，结果一样。
+
+生产环境由集群 Control 提供同一服务。提交、查询、答复、取消和取件的方法名相同，但令牌、错误格式、上传上限不同，也没有 REST 路由、反馈、短操作和 Webhook 登记方法。差异逐条列在[集群 Control](rpc.md#集群-control)，部署见[运行时手册](../../runtime/README.md)。
 
 服务包在独立仓库实现服务及契约，用 `businesses[].services` 声明业务与版本。Host 可在未加载 Web 资源时独立受理 API 请求。平台的[通用服务页面](service-page.md)也使用这套契约。仅调整页面无需重发服务包。
 
@@ -8,12 +10,18 @@
 
 1. 管理员安装并激活经过审查的领域 ZIP，创建或选择属于该领域的项目。核对受管 SDK、项目的 L1 配置与授权。正式 Host 默认使用可执行文件旁的 `sdk/`，不在该位置时用 `DEVDESK_SDK` 指到解压的 SDK 根目录。用 `DEVDESK_PYTHON` 指定装好材料依赖的 Python，缺省用 `python3`。
 2. 可信操作员使用 Host 会话调用 `service.publish`。参数为 `project_id`、`service`、整数 `version` 和布尔 `enabled`。发布绑定包摘要。激活新包后显式发布新摘要。停止受理时设为 `false`，保留既有请求的查看、答复、取消和下载。
-3. 操作员用 `service.grant` 为网站后端签发限定项目、服务和版本的凭据。除三项范围外还需 `source`、`subject`、`role`，可选 `organization` 和 `ttl_seconds`。前者由操作员从已核实的客户归属填写，后者默认一天，最多 30 天。返回 `grant_id`、`token`、`expires_at`。只在签发响应中返回明文。可选 `services`（`[{service, version}]`，最多 64 项）让一个凭据同时覆盖同一业务下的其他服务，见下文“按业务的调用方凭据”。撤销用 `service.revoke` 和相同范围、`grant_id`。轮换用 `service.rotate`（相同范围、`grant_id`，可选 `overlap_seconds`，默认 3600、上限 86400，和 `ttl_seconds`）：签发同主体、来源、角色、组织的新令牌，旧令牌缩短到重叠期结束，两者在重叠期内都有效，一个令牌只能轮换一次。`service.grants` 列出范围内有效凭据（不含明文），含 `created_at`、`last_used_at`（最多滞后 60 秒）、`rotated_to`、`rotated_from`，用来确认旧令牌已无人使用。同一令牌认证失败 10 次、或所有令牌合计 200 次（每 60 秒窗口）后，对失败令牌返回 `rate_limited`（带 `X-DevDesk-Error-Version: 2` 时为 429 并附 `Retry-After: 60`）；有效令牌不受影响。
+3. 操作员用 `service.grant` 为网站后端签发限定项目、服务和版本的凭据。除三项范围外还需 `source`、`subject`、`role`，可选 `organization` 和 `ttl_seconds`。前者由操作员从已核实的客户归属填写，后者默认一天，最多 30 天。返回 `grant_id`、`token`、`expires_at`。只在签发响应中返回明文。可选 `services`（`[{service, version}]`，最多 64 项）让一个凭据同时覆盖同一业务下的其他服务，见[按业务的调用方凭据](#按业务的调用方凭据)。撤销用 `service.revoke` 和相同范围、`grant_id`。轮换用 `service.rotate`（相同范围、`grant_id`，可选 `overlap_seconds`，默认 3600、上限 86400，和 `ttl_seconds`）：签发同主体、来源、角色、组织的新令牌，旧令牌缩短到重叠期结束，两者在重叠期内都有效，一个令牌只能轮换一次。`service.grants` 列出范围内有效凭据（不含明文），含 `created_at`、`last_used_at`（最多滞后 60 秒）、`rotated_to`、`rotated_from`，用来确认旧令牌已无人使用。同一令牌认证失败 10 次、或所有令牌合计 200 次（每 60 秒窗口）后，对失败令牌返回 `rate_limited`（带 `X-DevDesk-Error-Version: 2` 时为 429 并附 `Retry-After: 60`）；有效令牌不受影响。
 4. 网站后端为每个用户选择与已认证身份匹配的凭据，设置 HTTP 头 `Authorization: Bearer <token>`。凭据不得转交浏览器或放入 URL。服务凭据不能用于管理操作或通用 Host RPC。浏览器只连接自己的同源网站后端。跨网络部署需为后端与 Host 配置受保护的传输和可信反向代理。
 
-**凭据错误。** 没带令牌或令牌不存在，返回 `unauthenticated`；令牌已撤销、已过期，或轮换后重叠期已结束，返回 `grant_expired`；令牌有效但不覆盖所调用的服务版本，返回 `permission_denied`。三者都计入上面的失败限流。`/rpc` 和 `/service/*` 同样返回这三个码；收到 `grant_expired` 时向操作员换新令牌，不要重试。
+### 凭据错误
 
-**按业务的调用方凭据。** `service.grant` 带 `services` 时，所列每个服务必须与本服务在同一项目、属于包清单 `businesses` 中的同一个业务，是对外服务，且已发布当前包。签发后同一个令牌可以调用本服务和所列服务，其他服务仍是 `permission_denied`。主体、来源、角色、组织和有效期对所有服务相同；每个服务仍各自记账，请求、幂等键和可见范围按服务版本分开。`service.grants` 在本服务和所列每个服务下都会列出这条凭据；用其中任一服务的范围都可以撤销或轮换，轮换后的新令牌覆盖同样的服务。签发响应多一个 `services`，是去重后的服务清单。
+没带令牌或令牌不存在，返回 `unauthenticated`；令牌已撤销、已过期，或轮换后重叠期已结束，返回 `grant_expired`；令牌有效但不覆盖所调用的服务版本，返回 `permission_denied`。三者都计入上面的失败限流。`/rpc` 和 `/service/*` 同样返回这三个码；收到 `grant_expired` 时向操作员换新令牌，不要重试。
+
+### 按业务的调用方凭据
+
+`service.grant` 带 `services` 时，所列每个服务必须与本服务在同一项目、属于包清单 `businesses` 中的同一个业务，是对外服务，且已发布当前包。签发后同一个令牌可以调用本服务和所列服务，其他服务仍是 `permission_denied`。主体、来源、角色、组织和有效期对所有服务相同；每个服务仍各自记账，请求、幂等键和可见范围按服务版本分开。`service.grants` 在本服务和所列每个服务下都会列出这条凭据；用其中任一服务的范围都可以撤销或轮换，轮换后的新令牌覆盖同样的服务。签发响应多一个 `services`，是去重后的服务清单。
+
+### 组织范围与角色
 
 同一项目下，带 `organization` 的授权将用户、幂等键、文件、待办和业务发布序列限定到该组织。例如两家公司对同一日报日期分别完成首次发布，各得到修订 1。省略组织沿用原作用域及历史版本。账号不应自行指定组织。这里的记录访问控制不覆盖共享数据库、Agent 上下文及备份，客户环境的使用边界见[组织与存储](../organization-boundaries.md)。
 
@@ -26,7 +34,9 @@
 | `release_approver` | 仅 Host 会话或 IdP 断言。审阅上线范围、版本和回退依据并作出发布决定 |
 | 自带工作台 | 通过现有 Host 会话、项目、包和页面租约校验。业务操作再核对声明的目标、版本、读写类别、受限字段和已有权限 |
 
-**签署角色不能作为服务令牌签发。** `service.grant` 只接受 `requester` 与 `reviewer`，其余角色被拒绝并提示改走 Host 会话；`respond` 路径对非本地会话的签署角色同样拒绝，因此此前签发的同类令牌也不能签署。签署人在 Host 页面完成时，决定的 `assurance` 为 `host_session`；经已登记 IdP 签署的见下文。网站后端用 `service.interaction_link`（请求方角色，读）取得待签请求的 Host 路径，字段 `request_id`、`interaction_id`、`revision`、`role`、`path`、`needs`（固定 `host_session`），再把用户带到该页面；请求不在 `waiting_interaction` 或当前待办不是签署角色时报错，路径只含标识符且不含令牌。
+### 签署角色不能作为服务令牌签发
+
+`service.grant` 只接受 `requester` 与 `reviewer`，其余角色被拒绝并提示改走 Host 会话；`respond` 路径对非本地会话的签署角色同样拒绝，因此此前签发的同类令牌也不能签署。签署人在 Host 页面完成时，决定的 `assurance` 为 `host_session`；经已登记 IdP 签署的见下文。网站后端用 `service.interaction_link`（请求方角色，读）取得待签请求的 Host 路径，字段 `request_id`、`interaction_id`、`revision`、`role`、`path`、`needs`（固定 `host_session`），再把用户带到该页面；请求不在 `waiting_interaction` 或当前待办不是签署角色时报错，路径只含标识符且不含令牌。
 
 以下是网站后端代表已认证人员调用的模式，适用于 `requester` 与 `reviewer`。测试站点的具名账号和自动点击是模拟人员决定。部署方负责核实网站登录身份及角色归属。配置专用项目签署策略时，服务签署路径拒绝使用普通网站授权代替更严格的人员策略。
 
@@ -58,31 +68,33 @@ H1、H2、H3 默认由人在 Host 会话中签署（`service.interaction_link`�
 
 不想轮询 `/service/feed` 的平台可以注册 webhook，由 Host 主动推送事件。
 
-- `service.webhook_create`（仅 Host 操作员）：传三项范围、`url`、`source`，可选 `organization` 和 `events`（默认 `request.completed`、`request.failed`、`request.cancelled`、`interaction.required`、`file.available`）。返回 `webhook_id` 和 `secret`，**只在此时返回明文**。每个服务范围最多 8 个。`service.webhooks` 列出（不含密钥，带积压计数），`service.webhook_revoke` 停用并放弃未投递的载荷。
+- `service.webhook_create`（仅 Host 操作员）：传三项范围、`url`、`source`，可选 `organization` 和 `events`（默认 `request.completed`、`request.failed`、`request.cancelled`、`interaction.required`、`file.available`）。返回 `webhook_id` 和 `secret`，只在此时返回明文。每个服务范围最多 8 个。`service.webhooks` 列出（不含密钥，带积压计数），`service.webhook_revoke` 停用并放弃未投递的载荷。
 - 只推送 `source`（和 `organization`）相同的请求的事件，不含嵌套调用的子请求。
-- 地址必须是 `https` 加域名，不能带用户名口令，不接受 IP 地址和 `localhost`、`.local`、`.internal`。每次投递前解析域名，**任一结果**落在回环、私网、链路本地（含 `169.254.169.254`）、CGNAT、保留、文档或组播地址（含映射到这些地址的 IPv6）都拒绝，且只连接已核实的地址，不再二次解析。不跟随重定向，3xx 视为失败。
+- 地址必须是 `https` 加域名，不能带用户名口令，不接受 IP 地址和 `localhost`、`.local`、`.internal`。每次投递前解析域名，任一结果落在回环、私网、链路本地（含 `169.254.169.254`）、CGNAT、保留、文档或组播地址（含映射到这些地址的 IPv6）都拒绝，且只连接已核实的地址，不再二次解析。不跟随重定向，3xx 视为失败。
 - 载荷 `{id, type, request_id, seq, time_ms, data}`，`id` 即 `X-DevDesk-Delivery`。头：`X-DevDesk-Event`、`X-DevDesk-Timestamp`（秒）、`X-DevDesk-Signature: v1=<hex>`，其值是用 webhook 密钥对 `"<时间戳>.<原始正文>"` 做 HMAC-SHA256。接收方应核对签名并拒绝过旧的时间戳。
 - 事件和待投递记录在同一事务写入（先落意图，后执行）。投递在事务外进行，成功回执为 2xx。5xx、408、425、429 和网络错误按 30 秒起指数退避重试，最多 8 次；其他 4xx、被拒绝的目标直接标为 `dead`。投递中途宕机的载荷在 60 秒租约到期后用同一个 `X-DevDesk-Delivery` 重发，所以是至少一次，接收方按该编号去重。
 
 ## 文件、事件和决定
 
-1. `service.upload.begin` 传 `name`、`size`、`sha256`、`command_id`，得到 `upload_id`、`offset`、`chunk_size`、`expires_at`。每块用 `POST /service/chunk`，查询参数含三项范围、上传编号、偏移量、该块 SHA-256，正文是原始字节。按回执中的新偏移量续传。单文件不设上限。
+1. `service.upload.begin` 传 `name`、`size`、`sha256`、`command_id`，得到 `upload_id`、`offset`、`chunk_size`、`expires_at`。每块用 `POST /service/chunk`，查询参数含三项范围、上传编号、偏移量、该块 SHA-256，正文是原始字节。按回执中的新偏移量续传。单文件不设上限，每块最多 1 MiB。
 2. `service.upload.commit` 或 `service.upload.cancel` 传 `upload_id`。提交核对完整文件后返回 `file_id`。在 `service.submit` 中传字符串数组 `files`，不用本机路径。
 3. `GET /service/events` 带三项范围与 `request_id`。事件 ID 是从 1 开始的请求内 `seq`。重连可用 `Last-Event-ID` 或 `cursor`。到达终态事件再关闭流。客户端以请求和序号防重，遇到无效游标用快照重新定位。单 Host 当前最多 64 个服务订阅。请求查询、答复和取消使用不同通道。
-3a. `GET /service/feed` 带三项范围，可选 `cursor`（默认 0）和 `wait`（秒，上限 30）。返回 `{items, next_cursor}`：范围内调用方可见的全部请求的事件，按写入顺序，共用一个全局游标，一页最多 128 条。游标会越过调用方看不到的事件，所以整页不可见也不会卡住。带 `wait` 时，有事件即返回，否则到时返回空页和原游标。游标超过当前末尾返回 `invalid_params`。等待中的请求全局最多 64 个。
-4. `service.respond` 传 `request_id`、`interaction_id`、待办的 `revision`、`command_id`、`action` 和符合 `interaction.schema` 的 `answer`。待办允许 `attachments` 时，原申请人可附自己上传的 `files` 编号数组。送审还必须传 `sha256`。过期或已关闭的待办、错误版本或错误摘要均不得生效。选择退回要重新审阅新版。服务可为待办声明 `ttl_seconds`，到期后以新的 `interaction_id` 和修订重新发出；签署角色的待办不会到期。`quorum` 声明审批所需的不同主体数量，只用于 `approver`。
-5. `service.files` 以 `request_id` 及可选分页返回 `input`、`intermediate`、`final`。使用 `GET /service/file`，传同一范围、请求、`file_id`、`revision`，核对响应 ETag 与文件 SHA-256。下载后另调 `service.acknowledge`，传请求、文件、修订、摘要及命令键。签收不代替审批。
-6. `service.cancel` 只需请求编号和命令键，可附 `reason`。所有未终结请求均可申请取消。先存入 `cancelling`、关闭待办，再核对在途的子进程、工作流和已发生费用。终态为 `cancelled`、`completed` 或 `failed`。终态后取消只返回已有结论。
+4. `GET /service/feed` 带三项范围，可选 `cursor`（默认 0）和 `wait`（秒，上限 30）。返回 `{items, next_cursor}`：范围内调用方可见的全部请求的事件，按写入顺序，共用一个全局游标，一页最多 128 条。游标会越过调用方看不到的事件，所以整页不可见也不会卡住。带 `wait` 时，有事件即返回，否则到时返回空页和原游标。游标超过当前末尾返回 `invalid_params`。等待中的请求全局最多 64 个。
+5. `service.respond` 传 `request_id`、`interaction_id`、待办的 `revision`、`command_id`、`action` 和符合 `interaction.schema` 的 `answer`。待办允许 `attachments` 时，原申请人可附自己上传的 `files` 编号数组。送审还必须传 `sha256`。过期或已关闭的待办、错误版本或错误摘要均不得生效。选择退回要重新审阅新版。服务可为待办声明 `ttl_seconds`，到期后以新的 `interaction_id` 和修订重新发出；签署角色的待办不会到期。`quorum` 声明审批所需的不同主体数量，只用于 `approver`。
+6. `service.files` 以 `request_id` 及可选分页返回 `input`、`intermediate`、`final`。使用 `GET /service/file`，传同一范围、请求、`file_id`、`revision`，核对响应 ETag 与文件 SHA-256。下载后另调 `service.acknowledge`，传请求、文件、修订、摘要及命令键。签收不代替审批。
+7. `service.cancel` 只需请求编号和命令键，可附 `reason`。所有未终结请求均可申请取消。先存入 `cancelling`、关闭待办，再核对在途的子进程、工作流和已发生费用。终态为 `cancelled`、`completed` 或 `failed`。终态后取消只返回已有结论。
 
 ## 领域实现和恢复
 
 在 `domain.json` 顶层声明 `services`。无界面服务可参考[来件登记](../../../tests/fixtures/intake/build.py)与[处理器](../../../tests/fixtures/intake/service.mjs)。一个服务包含本包命名空间内的 `id`、正整数版本、标题、允许模式、输入 Schema 和注册的 Worker 处理器。可另列材料能力、短操作及结果 Schema。
 
-Worker 以 `request_id/mode/input/files/state/receipt` 为输入，每次返回新状态、进度和一个效果。Host 负责授权、执行与保存回执。可用效果包括 `material`、`file`、`interaction`、`workflow`、`business`、`wait`、`continue`、`complete` 和 `fail`。新领域的字段、文档模板、质量判定、签署前置条件和呈现逻辑留在包内。通用内核不识别具体领域 ID。
+Worker 以 `request_id/mode/input/files/state/receipt` 为输入，每次返回新状态、进度和一个效果。Host 负责授权、执行与保存回执。可用效果包括 `material`、`file`、`interaction`、`workflow`、`business`、`transaction`、`wait`、`continue`、`complete` 和 `fail`，以及[服务之间的调用](#服务之间的调用)所列的效果。新领域的字段、文档模板、质量判定、签署前置条件和呈现逻辑留在包内。通用内核不识别具体领域 ID。
 
 声明 `state_get` 或 `state_put` 的服务在新请求受理时额外冻结两个 Worker 顶层字段。`requester_id` 是由 Host 根据服务范围和认证身份生成的匿名标识，同一范围、来源、组织和提交人续签后保持一致，可用于校验跨请求操作是否由原提交人发起。`created_at` 是原请求受理时的 Unix 毫秒时间戳。业务输入中的同名字段不会覆盖它们。升级前已受理的请求沿用原输入。需要校验身份的操作遇到历史记录缺少身份时应拒绝。
 
-**跨请求的服务状态。** Worker 的 `state` 只属于一个请求，进程回收后内存也会丢失。需要跨请求保存的业务状态（例如同日批次序号、已登记的批次）存为本包自己的对象类型，在服务的 `operations` 中声明两个操作，并把对应 RPC 写进 `requires.rpc`：
+### 跨请求的服务状态
+
+Worker 的 `state` 只属于一个请求，进程回收后内存也会丢失。需要跨请求保存的业务状态（例如同日批次序号、已登记的批次）存为本包自己的对象类型，在服务的 `operations` 中声明两个操作，并把对应 RPC 写进 `requires.rpc`：
 
 ```json
 "operations": {
@@ -96,6 +108,22 @@ Worker 以 `request_id/mode/input/files/state/receipt` 为输入，每次返回�
 请求账本位于数据集的 `core/domain-services.sqlite3`。事件、决定、重放索引、交付版本和请求状态使用同一事务。材料及原工作流签署仍由项目库保存。备份或回退必须连同领域注册表、项目库和文件一起处理。在途请求使用受理时的服务处理器，原包不可取时报告阻塞。先停新单并排空或核清副作用，再切换运行版本。
 
 当 `pending=receipt_unknown` 时不得重发计费操作。受管 OCR 配置可指定私有 `receipt_directory` 和各引擎的 Ed25519 公钥 `receipt_public_key`。经可信通道导入原幂等键对应的签名凭证，核对来源、模型、版本、额度与全部可能计费的尝试。凭证缺失或不匹配则继续待核对。格式及反例见[提供方模拟](../../../tests/entrypoints/service_ocr.py)。
+
+### 外部业务操作
+
+处理器返回 `transaction` 效果时，Host 按契约 `transactions` 中的声明登记计划，请求进入 `blocked`。开发 Host 没有生产出口凭据，只有一种操作能在本地走完：声明了 `mode: atomic`、`target: local.inventory` 且没有 `saga` 的操作，由操作员批准后在项目库内一次提交。其他操作停在 `pending=transaction_authorization_required`，不会伪造回执。生产环境的执行方式见[业务事务](../../runtime/transactions.md)。
+
+`service.transaction.local` 处理本地原子操作，只接受 Host 操作员会话。参数为 `project_id`、`service`、`version`、`request_id` 和 `action`：
+
+| `action` | 其他参数 | 作用 |
+|---|---|---|
+| `review` | 无 | 返回冻结的计划和摘要，已执行时附回执 |
+| `define` | `digest`、`resource`、`capacity` | 执行前登记计划涉及的一种资源的初始数量 |
+| `approve` | `digest` | 核对摘要与期限，提交整组变更，请求继续。重复批准返回原回执 |
+| `rollback` | `digest` | 请求为 `cancelling` 时撤销已提交的变更 |
+
+等待批准时 `pending=atomic_approval_required`。
+
 ## 领域接入与交接
 
 旧 `domain-onboarding.intake` v1 在 H1 返回定义。以下流程使用 `domain-onboarding.lifecycle` v1，在接入项目单独发布和授权。接入本身需要交互。交付的新业务可以支持静默模式。
@@ -170,7 +198,9 @@ H2 和 H3 的新审批稿通过制品摘要绑定实际候选。Host 按构建�
 | `adopt` | 核对已完成的当前调用。需要转交时显式列出 `files`，仅复制正式文件，在本级形成可校验的过程件。原委托由主管按摘要签收。通用声明式委托仅在操作员另授 `review=true` 时允许对自己创建的原票按 `report_digest` 签收 |
 | `cancel_call` | 只停止指定修订及后代。整树停止由根 `service.cancel` 发起。必需分支未采纳时禁止父成功 |
 
-**步骤出错时。** 请求已启动的下级调用或工作流不会因一次错误被停掉，请求保持 `running`，`last_step_error` 写明原因，之后重跑这一步。处理分两种：
+### 步骤出错时
+
+请求已启动的下级调用或工作流不会因一次错误被停掉，请求保持 `running`，`last_step_error` 写明原因，之后重跑这一步。处理分两种：
 
 - 处理器或服务自己的拒绝：返回 `fail`、返回不合规的效果，或违反上表的规则（重放时换了参数、超出预算或期限、在 `none` 模式里转交问题）。间隔从 30 秒起逐次加倍，第 6 次仍被拒时停止下级工作，请求以该原因失败。前后约 15 分钟。
 - 平台或运行环境的错误：最长每 8 分钟重试一次，直到恢复或请求到期，不会因此停掉已启动的工作。
@@ -223,13 +253,13 @@ node --test tests/entrypoints/controller_services.mjs
 
 对外应用（独立网站后端、脚本）可以不用 JSON-RPC，只用普通 HTTP。REST 路由只是一层转换：把路径、查询参数、请求体和 `Idempotency-Key` 换成对应 `service.*` 方法的参数，交给与 `/rpc` 相同的处理入口。所以授权、幂等、校验和结果与 JSON-RPC 完全一致，同一个幂等键在两种绑定下指向同一笔请求。
 
-- **只接受服务令牌。** 每个请求带 `Authorization: Bearer <ds_ 令牌>`，不需要 Host 会话。没有令牌是 401。和其他 Host 路由一样，带 `Origin` 头时必须与 Host 同源，浏览器不能直接跨域调用（CORS 未开放），令牌只放在网站后端。
-- **项目在路径里。** 令牌限定在（项目、服务、版本）上，所以服务级路由写成 `/v1/projects/{project}/services/{service}/versions/{version}/...`。按请求编号访问的路由（`/v1/requests/{request}/...`）先核对令牌有效，再从请求本身取得项目、服务和版本，然后按同样规则授权。
-- **请求体**是 JSON 对象，可以为空。路径已经给出的参数（`project_id`、`service`、`version`、`request_id`、`interaction_id`、`resource`、`upload_id`、`file_id`）不能再出现在请求体里，否则 400。签收路径只含请求编号，须在请求体传入 `file_id`、`revision` 和 `sha256`。只有 Host 能设的参数（如 `subject`、`role`、`organization`）与 `/rpc` 一样被拒绝。
-- **`Idempotency-Key` 请求头**：提交请求时等于 `request_key`，其他写操作时等于 `command_id`。请求体里也可以直接写这两个字段；两处都写时必须相同。
-- **成功**返回 200 和与 JSON-RPC `result` 相同的 JSON。提交请求、开始上传和提交反馈返回 201，提交请求另带 `Location: /v1/requests/{id}`；用同一个键重试返回原回执。
-- **失败**返回 RFC 9457 `application/problem+json`：`type`（`urn:devdesk:problem:<code>`）、`title`、`status`、`detail`、`code`、`instance`（请求路径，不含查询串）。`code` 与 `/rpc` 的 `data.code` 相同；领域处理器附带的错误数据作为额外字段出现。HTTP 状态见下文错误状态码表，401 带 `WWW-Authenticate: Bearer`，429 和 503 带 `Retry-After`。形状见 `service-api.schema.json` 的 `ServiceProblem`。
-- **不存在与无权访问不区分。** 未知的请求编号和别人的请求都返回 403 `permission_denied`，不泄露请求是否存在；先认证令牌，再查请求，所以无效令牌拿到的总是 401。
+- 只接受服务令牌。每个请求带 `Authorization: Bearer <ds_ 令牌>`，不需要 Host 会话。没有令牌是 401。和其他 Host 路由一样，带 `Origin` 头时必须与 Host 同源，浏览器不能直接跨域调用（CORS 未开放），令牌只放在网站后端。
+- 项目在路径里。令牌限定在（项目、服务、版本）上，所以服务级路由写成 `/v1/projects/{project}/services/{service}/versions/{version}/...`。按请求编号访问的路由（`/v1/requests/{request}/...`）先核对令牌有效，再从请求本身取得项目、服务和版本，然后按同样规则授权。
+- 请求体是 JSON 对象，可以为空。路径已经给出的参数（`project_id`、`service`、`version`、`request_id`、`interaction_id`、`resource`、`upload_id`、`file_id`）不能再出现在请求体里，否则 400。签收路径只含请求编号，须在请求体传入 `file_id`、`revision` 和 `sha256`。只有 Host 能设的参数（如 `subject`、`role`、`organization`）与 `/rpc` 一样被拒绝。
+- `Idempotency-Key` 请求头：提交请求时等于 `request_key`，其他写操作时等于 `command_id`。请求体里也可以直接写这两个字段；两处都写时必须相同。
+- 成功返回 200 和与 JSON-RPC `result` 相同的 JSON。提交请求、开始上传和提交反馈返回 201，提交请求另带 `Location: /v1/requests/{id}`；用同一个键重试返回原回执。
+- 失败返回 RFC 9457 `application/problem+json`：`type`（`urn:devdesk:problem:<code>`）、`title`、`status`、`detail`、`code`、`instance`（请求路径，不含查询串）。`code` 与 `/rpc` 的 `data.code` 相同；领域处理器附带的错误数据作为额外字段出现。HTTP 状态见[错误状态码](#错误状态码)，401 带 `WWW-Authenticate: Bearer`，429 和 503 带 `Retry-After`。形状见 `service-api.schema.json` 的 `ServiceProblem`。
+- 不存在与无权访问不区分。未知的请求编号和别人的请求都返回 403 `permission_denied`，不泄露请求是否存在；先认证令牌，再查请求，所以无效令牌拿到的总是 401。
 
 | 方法与路径（`S` = `/v1/projects/{project}/services/{service}/versions/{version}`） | 对应方法 | 说明 |
 |---|---|---|
@@ -253,15 +283,21 @@ node --test tests/entrypoints/controller_services.mjs
 | `POST /v1/requests/{request}/feedback` | `service.feedback` | 体：`category`、`description`，可选 `expected` |
 | `POST /v1/requests/{request}/interactions/{interaction}/respond` | `service.respond` | 体：`revision`、`action`、`answer` 等 |
 
-**事件流。** 两条 SSE 都用 `Last-Event-ID`（或查询参数 `cursor`）续接。单个请求的流，事件 ID 是请求内 `seq`，到终态结束。服务级的流 `GET S/events` 推送本服务版本下调用方可见的全部事件，事件 ID 是 `/service/feed` 的全局游标，不会自己结束，令牌失效或 Host 停止时断开。两种流和 `/service/events` 共用每个 Host 最多 64 个订阅的上限，超出返回 429。
+### 事件流
 
-**OpenAPI。** `GET S/openapi` 按服务契约生成 OpenAPI 3.1：路径里直接写好项目、服务和版本；请求与响应体用契约的 `input_schema`、`output_schema`、交互的 `answer_schema` 和资源 Schema，共用的回执、快照、事件和问题详情来自 `service-api.schema.json`；安全方案是 bearer。只有契约声明了资源才有 `queries`/`commands` 路径，`max_files` 大于 0 才有上传路径。拿得到文档的前提与 `service.describe` 相同：令牌有效且服务已发布。
+两条 SSE 都用 `Last-Event-ID`（或查询参数 `cursor`）续接。单个请求的流，事件 ID 是请求内 `seq`，到终态结束。服务级的流 `GET S/events` 推送本服务版本下调用方可见的全部事件，事件 ID 是 `/service/feed` 的全局游标，不会自己结束，令牌失效或 Host 停止时断开。两种流和 `/service/events` 共用每个 Host 最多 64 个订阅的上限，超出返回 429。
+
+### OpenAPI
+
+`GET S/openapi` 按服务契约生成 OpenAPI 3.1：路径里直接写好项目、服务和版本；请求与响应体用契约的 `input_schema`、`output_schema`、交互的 `answer_schema` 和资源 Schema，共用的回执、快照、事件和问题详情来自 `service-api.schema.json`；安全方案是 bearer。只有契约声明了资源才有 `queries`/`commands` 路径，`max_files` 大于 0 才有上传路径。拿得到文档的前提与 `service.describe` 相同：令牌有效且服务已发布。
 
 ## 结果、事件和错误的机器契约
 
-结果、事件和错误的 JSON Schema 在 [`schemas/service-api.schema.json`](../../../schemas/service-api.schema.json)，请求参数仍在 `schemas/rpc.schema.json`。事件类型清单与 `crates/host/src/services/store.rs` 的 `EVENT_TYPES` 必须一致，Host 单测会核对。
+结果、事件和错误的 JSON Schema 在 [`schemas/service-api.schema.json`](../../../schemas/service-api.schema.json)，请求参数仍在 `schemas/rpc.schema.json`。`/service/events`、feed 和 Webhook 只使用其中 `ServiceEventType` 列出的公开类型，开发 Host 的账本也只记录这些类型。集群 Control 的请求时间线还有 `saga.*`、`effect.*`、`agent.*` 等内部类型，由 RPC 方法 `service.events` 原样返回，在对外事件流中显示为 `request.progress`。
 
-**错误状态码。** `/v1/...` REST 路由总是按下表返回，响应体是 `application/problem+json`（见上文 REST 绑定）。`/service/*` 路由默认对所有失败返回 403，保持既有集成不变；请求带 `X-DevDesk-Error-Version: 2` 时按下表返回，响应体仍是同一个错误对象，`data.code` 是稳定的错误码。`/rpc` 总是 HTTP 200，错误在 JSON-RPC 的 `error` 里。表中没有的码一律 403。
+### 错误状态码
+
+`/v1/...` REST 路由总是按下表返回，响应体是 `application/problem+json`（见上文 REST 绑定）。`/service/*` 路由默认对所有失败返回 403，保持既有集成不变；请求带 `X-DevDesk-Error-Version: 2` 时按下表返回，响应体仍是同一个错误对象，`data.code` 是稳定的错误码。`/rpc` 总是 HTTP 200，错误在 JSON-RPC 的 `error` 里。表中没有的码一律 403。
 
 | `data.code` | HTTP | 含义 |
 |---|---|---|
@@ -276,4 +312,6 @@ node --test tests/entrypoints/controller_services.mjs
 | `storage_busy` | 503 | 带 `Retry-After`，可重试 |
 | `internal` | 500 | 只出现在 REST 绑定：Host 处理线程意外中断，可以重试 |
 
-**决定的 `assurance`。** 每条决定记录签署人如何被识别：`host_session` 表示本地 Host 会话，对应一个真人；`idp_assertion` 表示已登记 IdP 签名的断言，另带 `issuer`；`bearer_grant` 表示由运维为某主体签发的令牌，只能证明令牌发给了谁。签署角色的新决定只会是前两种；`bearer_grant` 用于发起人和复核人经令牌作出的答复，签署角色上只见于旧决定。旧决定可能没有该字段。
+### 决定的 `assurance`
+
+每条决定记录签署人如何被识别：`host_session` 表示本地 Host 会话，对应一个真人；`idp_assertion` 表示已登记 IdP 签名的断言，另带 `issuer`；`bearer_grant` 表示由运维为某主体签发的令牌，只能证明令牌发给了谁。签署角色的新决定只会是前两种；`bearer_grant` 用于发起人和复核人经令牌作出的答复，签署角色上只见于旧决定。旧决定可能没有该字段。

@@ -1,0 +1,205 @@
+# The production roles (control, runtime, adapter) against real PostgreSQL and object storage.
+# scripts/check/runtime-suites.py defines the groups and runs the same suites locally.
+name: runtime
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  merge_group:
+    types: [checks_requested]
+  schedule:
+    - cron: '0 18 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: runtime-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_PROFILE_DEV_OPT_LEVEL: "1"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_INCREMENTAL: "0"
+  # MinIO no longer publishes binaries. The Go checksum database verifies this commit.
+  MINIO: github.com/minio/minio@v0.0.0-20251015172955-9e49d5e7a648
+
+jobs:
+  build:
+    name: Host and store
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      suites: store
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
+        with:
+          cache: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-bin: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24.22.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13.11"
+          cache: pip
+          cache-dependency-path: scripts/check/requirements.txt
+      - run: python3 -m pip install -r scripts/check/requirements.txt
+      - run: cargo build --locked -p devdesk-host
+      - run: python3 scripts/check/runtime-suites.py $suites
+      - name: Build the object store
+        run: |
+          mkdir tools
+          GOBIN="$PWD/tools" GOTOOLCHAIN=auto go install "$MINIO"
+          cp target/debug/devdesk-host tools/
+      - name: Pack what the deployment job installs
+        env:
+          DEVDESK_HOST_BINARY: target/debug/devdesk-host
+          DEVDESK_RELEASE_OUT: tools/deployment
+        run: |
+          ./scripts/release/package.sh host
+          rustup target add wasm32-unknown-unknown
+          python3 tests/fixtures/deployment/build.py tools/deployment
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: runtime-tools
+          path: tools
+          retention-days: 3
+
+  suites:
+    name: ${{ matrix.group }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: execution
+            suites: A B E P S execution
+          - group: transactions
+            suites: C T saga
+          - group: saga
+            suites: saga-settlement saga-manual saga-contract saga-payment
+          - group: saga-targets
+            suites: saga-targets saga-isolation saga-orders saga-kit
+          - group: boundaries
+            suites: J N R registry members desk tools
+          - group: agents
+            suites: turns executor
+          - group: recovery
+            suites: failures states continuity backlog semantics migration parallel idle
+          - group: clients
+            suites: clients objects
+          - group: retention
+            suites: retention retention-ledger policy operators tenants
+    steps: &steps
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24.22.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13.11"
+          cache: pip
+          cache-dependency-path: |
+            scripts/check/requirements.txt
+            tests/entrypoints/runtime-requirements.txt
+      - run: python3 -m pip install -r scripts/check/requirements.txt -r tests/entrypoints/runtime-requirements.txt
+      - run: python3 tests/entrypoints/prepare_domain_worker_runtime.py
+      - run: docker pull --quiet postgres:17-alpine
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: runtime-tools
+          path: ${{ runner.temp }}/tools
+      - run: |
+          chmod +x "$RUNNER_TEMP"/tools/*
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+      # The webhook suite drives two Host test processes, so it builds the test binary.
+      - if: matrix.group == 'release-and-events'
+        uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
+        with:
+          cache: false
+      - if: matrix.group == 'release-and-events'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-bin: false
+      - if: contains(matrix.suites, 'HA')
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends haproxy
+      - run: python3 scripts/check/runtime-suites.py ${{ matrix.suites }} --host "$RUNNER_TEMP/tools/devdesk-host" --out "$RUNNER_TEMP/evidence"
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: runtime-evidence-${{ matrix.group }}
+          path: ${{ runner.temp }}/evidence
+          retention-days: 7
+
+  # The shipped units, installed as root from the release archive on this very runner.
+  deployment:
+    name: Linux deployment
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: runtime-tools
+          path: ${{ runner.temp }}/tools
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends podman uidmap dbus-user-session curl python3
+      - run: |
+          chmod +x "$RUNNER_TEMP/tools/minio"
+          sudo env PATH="$RUNNER_TEMP/tools:$PATH" /usr/bin/python3 -B tests/entrypoints/runtime_deployment.py \
+            --archive "$RUNNER_TEMP"/tools/deployment/devdesk-core-host-*.tar.gz \
+            --packages "$RUNNER_TEMP/tools/deployment" --out "$RUNNER_TEMP/evidence"
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: runtime-evidence-deployment
+          path: ${{ runner.temp }}/evidence
+          retention-days: 7
+
+  nightly:
+    name: ${{ matrix.group }}
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: failover
+            suites: HA WAL K takeover
+          - group: patroni
+            suites: failover
+          - group: saga-recovery
+            suites: saga-full saga-tls saga-promotion-v1 saga-promotion-v2 occupations
+          - group: storage
+            suites: L storage-checks directory races history retention-full
+          - group: release-and-events
+            suites: F H
+    steps: *steps
+
+  required:
+    name: Required runtime suites
+    if: ${{ always() }}
+    needs: [build, suites, deployment]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          BUILD: ${{ needs.build.result }}
+          SUITES: ${{ needs.suites.result }}
+          DEPLOYMENT: ${{ needs.deployment.result }}
+        run: test "$BUILD" = success && test "$SUITES" = success && test "$DEPLOYMENT" = success

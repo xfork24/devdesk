@@ -19,6 +19,7 @@ mod idp;
 mod idp_tests;
 mod offers;
 mod openapi;
+mod operations;
 pub(crate) mod page_data;
 pub(crate) mod pilot_run;
 mod problem;
@@ -42,7 +43,7 @@ mod throttle;
 mod watching;
 #[cfg(test)]
 mod webhook_tests;
-mod webhooks;
+pub(crate) mod webhooks;
 pub(crate) mod workbench;
 mod workflow;
 use super::{
@@ -52,7 +53,9 @@ pub(crate) use calls::ticket_inputs;
 use devdesk_adapters::domain_packages::DomainPackages;
 use devdesk_core::extension_runtime::now;
 use devdesk_domain::{MaterialRef, Result, configuration_hash as hash, require};
-pub(crate) use http::{chunk, credential, events, external_rpc, feed, file};
+pub(crate) use http::{
+    chunk, credential, events, external_rpc, feed, file, repeat_status, request_stream,
+};
 pub(crate) use runner::start_scheduler;
 use store::{Ledger, Tx};
 use uuid::Uuid;
@@ -371,7 +374,11 @@ fn dispatch(
     // New or resumed work does not wait for the next scheduler tick.
     if matches!(
         method,
-        "service.submit" | "service.respond" | "service.cancel"
+        "service.submit"
+            | "service.respond"
+            | "service.cancel"
+            | "service.resolve"
+            | "service.transaction.local"
     ) {
         app.service_wake.notify_one();
     }
@@ -420,6 +427,13 @@ fn perform(
         credentials::touch(&mut db, secret)?;
     }
     match method {
+        "service.transaction.local" => {
+            if !matches!(auth, Credential::Local(_, true)) {
+                return Err(denied());
+            }
+            db.write(|tx| operations::atomic::dispatch(&w, tx, &a, p))
+        }
+        "service.resolve" if !matches!(auth, Credential::Local(_, true)) => Err(denied()),
         "service.history.purge" => purge::service_history(&w, p, &a),
         "service.bind" | "service.target" | "service.trace" => {
             if !matches!(auth, Credential::Local(_, true)) {

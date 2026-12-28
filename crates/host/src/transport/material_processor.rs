@@ -428,6 +428,12 @@ fn run_with_context(input: &Value, context: Option<&Value>) -> Result<Value> {
         // The managed SDK consumes this before starting any subprocess.
         // Never forward credentials in the tool request, audit or response.
         cmd.env("DEVDESK_OCR_CONTEXT", context.to_string());
+        // Private CA bundle for an enterprise OCR gateway. The Host operator
+        // supplies it independently of the package, request, and policy API.
+        if let Some(path) = std::env::var_os("DEVDESK_OCR_CA_FILE").map(PathBuf::from) {
+            require(path.is_absolute() && path.is_file(), "OCR 信任根配置无效")?;
+            cmd.env("SSL_CERT_FILE", path);
+        }
     }
     let recognizing = input["operation"] == "recognize";
     let timeout = if recognizing {
@@ -553,13 +559,11 @@ pub(crate) fn catalog(include_runtime: bool) -> Value {
 thread_local! {
     static STOP: std::cell::RefCell<Option<std::sync::Arc<std::sync::atomic::AtomicBool>>> = const { std::cell::RefCell::new(None) };
 }
-pub(crate) fn interruptible(
-    engine: &Engine,
-    project: &str,
-    params: &Value,
-    request_id: &str,
+/// Runs `work` on this thread so that raising `stop` ends the managed process it is waiting for.
+pub(crate) fn stoppable<T>(
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
-) -> Result<Value> {
+    work: impl FnOnce() -> T,
+) -> T {
     struct Reset;
     impl Drop for Reset {
         fn drop(&mut self) {
@@ -568,7 +572,18 @@ pub(crate) fn interruptible(
     }
     let _reset = Reset;
     STOP.replace(Some(stop));
-    process_scoped(engine, project, params, None, request_id)
+    work()
+}
+pub(crate) fn interruptible(
+    engine: &Engine,
+    project: &str,
+    params: &Value,
+    request_id: &str,
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> Result<Value> {
+    stoppable(stop, || {
+        process_scoped(engine, project, params, None, request_id)
+    })
 }
 pub(crate) fn process(engine: &Engine, project: &str, params: &Value) -> Result<Value> {
     process_scoped(engine, project, params, None, "tool")
@@ -957,7 +972,7 @@ fn process_from(
                 ocr_policy::INTENTS,
                 &key,
                 Some(0),
-                &json!({"digest":digest,"ocr":params["ocr"],"project":project,"images":refs.len(),"regions":params["regions"].as_array().map_or(1,Vec::len)}),
+                &json!({"digest":digest,"ocr":params["ocr"],"project":project,"binding":context.as_ref().and_then(|ctx|ctx.get("binding")),"images":refs.len(),"regions":params["regions"].as_array().map_or(1,Vec::len)}),
             )
             .map_err(|e| {
                 if e.retryable_conflict() {
@@ -974,6 +989,14 @@ fn process_from(
     // input cannot have produced a project artifact. Do not extend this
     // classification past seal_material or to an unknown storage failure.
     let call = |input: Value| {
+        // Each SDK batch can disclose another set of crops. Recheck before
+        // dispatch. A later revocation cannot retract already-sent batches.
+        if metered {
+            ocr_policy::validate_revision(project, &params["ocr"]).map_err(|_| {
+                err(DEPENDENCY_UNAVAILABLE, "OCR 授权已变更，本批次未派发")
+                    .with_context("material.process", json!({"sent":false}))
+            })?;
+        }
         serve(
             engine,
             project,
@@ -1023,6 +1046,9 @@ fn process_from(
                 params["document"].get("rect").is_none()
                     && params["document"].get("quad").is_none()
             );
+        }
+        if let Some(binding) = context.as_ref().and_then(|ctx| ctx.get("binding")) {
+            record["binding"] = binding.clone();
         }
         if let Some(selector) = params.get("ocr") {
             record["ocr"] = selector.clone();

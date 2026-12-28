@@ -1,11 +1,16 @@
 # 领域服务规范 v1
 
-本文规定一个领域服务对外和对内的约定：契约写在哪里、代码放在哪里、外部应用怎么调用、改动怎么验收、新版本怎么上线、用户怎么反馈。调用细节（每个方法和路由的参数、结果、事件）见[领域服务接入参考](domain-service-api.md)；委托开发时两侧怎么验收见[委托的验收标准](../service-package-acceptance.md)。
+本文规定一个领域服务对外和对内的约定：契约写在哪里、代码放在哪里、外部应用怎么调用、改动怎么验收、新版本怎么上线、用户怎么反馈。调用细节见[领域服务接入参考](domain-service-api.md)，委托开发时两侧怎么验收见[委托的验收标准](../service-package-acceptance.md)。第 1、2 节对开发 Host 和集群运行时都适用，第 3 至 6 节讲开发 Host，生产环境的调用与上线见[运行时手册](../../runtime/README.md)。
 
 ## 1. 服务契约：只定义一次
 
 - 一个服务的契约是 `domain.json` 里 `services[]` 的一项，格式是 `schemas/domain-service.schema.json`。它和 `domain-package.schema.json` 的服务项完全相同，由契约测试保证。
 - 契约写明：`id`、`version`（整数）、`title`、调用方式 `modes`（`none` 静默、`interactive` 交互）、`input_schema`、`output_schema`、交互协议 `interactions`（角色、动作、`answer_schema`）、文件范围 `min_files`/`max_files`/`materials`、查询和命令 `operations`/`resources`、对其他服务的调用 `dependencies`。
+- 涉及外部能力的声明：
+  - `transactions`：外部业务操作，每项写明逻辑目标、载荷格式、业务键、可否补偿、重试上限和可选的 `saga`。字段说明见[业务事务](../../runtime/transactions.md)。
+  - `recognition`：识别要求，`contract` 固定为 `ocr/1`，必填 `regions` 和 `capabilities`，可选 `strategy`（`quality`、`cost`、`latency`）、`lock`（固定提供方、模型或修订）、`allow_external`、`min_quality_bps`、`min_idempotency_secs`、`reconcilable`。集群按它在部署绑定的提供方中选择。开发 Host 读取的是另一个字段 `ocr`，即按顺序尝试的本地识别引擎。
+  - `resources.execution_v1`：执行时需要的效果、岗位、Skill、模型、工具、内部服务和审批人数，部署前由[预检](../../runtime/releases.md)与目标环境的授权逐项比对。
+- 契约只写逻辑名和业务要求。服务地址、凭据和具体提供方由运行环境配置。
 - 可选的说明字段：`description`（服务做什么、何时用）、`slo`（承诺的 `completion_p50`、`completion_p95`，单位秒，以及 `success_rate`，取值 0–1）和 `examples`（示例输入，SDK 检查时按 `input_schema` 校验）。它们显示在[领域服务页](service-page.md#领域服务页)，不属于接口：只改这些字段不影响已有的服务绑定，也不参与委托验收。承诺值没有依据时不要写。
 - 下面这些都从这一份契约读，不另写一份：JSON-RPC 和 REST 两种绑定的参数校验、`service.describe` 的输出、按服务版本生成的 OpenAPI、委托的验收标准（R2–R7 就是"交付的契约等于已签契约"）、Host 运行时对输入输出的校验。
 
@@ -27,7 +32,7 @@ ui/                                   业务页面
 
 - 契约写在 `services/<服务短名>/service.json`，SDK 的 `check/test/build` 把它合并进清单的 `services[]`。ZIP 里的清单与 v2 形状相同，Host 不需要知道源码是哪种结构。`domain.json` 里内联的 `services[]` 仍然有效，但一个服务只能写在一处。
 - `service.json` 可以多写三项只在源码里的字段：`uses`（`shared` 用到的共享库及 semver 约束，`services` 调用的服务）、`owns`（拥有的实体类型和资源）、`limits`（内存、超时、并发）。本期 SDK 只用 `uses` 做构建，三项都不写进清单，所以不影响契约摘要；`owns`、`limits` 由后续 Host 阶段（隔离计划 S4）启用。
-- `domain.json` 的 `runtime.handlers.<处理器>.entry` 写 `services/<服务短名>/handler.mjs`。这个文件由 SDK 构建生成：入口连同它的私有模块和声明过的共享库链接成**一个文件**，Host 的 worker 仍只挂载一个文件，协议不变。链接器逐字保留各模块源码（只去掉 import 语句和 export 关键字），所以函数源码、行为都不变。
+- `domain.json` 的 `runtime.handlers.<处理器>.entry` 写 `services/<服务短名>/handler.mjs`。这个文件由 SDK 构建生成：入口连同它的私有模块和声明过的共享库链接成一个文件，Host 的 worker 仍只挂载一个文件，协议不变。链接器逐字保留各模块源码（只去掉 import 语句和 export 关键字），所以函数源码、行为都不变。
 - 导入边界在构建时检查：服务只能 import 自己的 `src/` 和 `uses.shared` 声明过的库（`#shared/<库名>`）；不能 import 其他服务、未声明的库、库的内部文件、包外文件、`node:` 模块或 npm 包。违规构建失败，并指出文件和行号。
 - 每个模块在自己的 worker 里运行（worker 按包摘要和模块路径区分）。一个服务的模块加载失败或卡死，不影响同包的其他服务；模块之间不共享内存状态。
 - Host 和 SDK 都要求模块是 `services/` 下的 `.mjs` 文件且在包内；SDK `test` 逐个模块握手（用链接后的单文件，与 Host 运行的字节相同），核对它导出的处理器正好是清单里归它的那些。
@@ -37,8 +42,8 @@ ui/                                   业务页面
 ## 3. 外部应用怎么调用
 
 - 两种等价绑定，落到同一个处理入口：
-  - **REST**（对外推荐）：`/v1/projects/{project}/services/{service}/versions/{version}/...` 和 `/v1/requests/{id}/...`，标准 HTTP 状态码，错误是 RFC 9457 `application/problem+json`，`Idempotency-Key` 请求头做幂等。每个服务版本提供生成的 OpenAPI 3.1 文档。路由表见接入参考的"REST 绑定"一节。
-  - **JSON-RPC**：`POST /rpc` 的 `service.*` 方法，保持兼容。
+  - REST（对外推荐）：`/v1/projects/{project}/services/{service}/versions/{version}/...` 和 `/v1/requests/{id}/...`，标准 HTTP 状态码，错误是 RFC 9457 `application/problem+json`，`Idempotency-Key` 请求头做幂等。每个服务版本提供生成的 OpenAPI 3.1 文档。路由表见接入参考的"REST 绑定"一节。
+  - JSON-RPC：`POST /rpc` 的 `service.*` 方法，保持兼容。
 - 事件：单个请求的 SSE、按服务版本（且只含调用方能看到的请求）的 SSE，以及 Webhook（HMAC-SHA256 签名，至少投递一次）。三者用同一份事件目录。
 - 凭据：`Bearer ds_…`。令牌可以只覆盖一个服务版本，也可以覆盖同一业务的一组服务版本。令牌不存在时报 `unauthenticated`，过期、吊销或已轮换报 `grant_expired`，范围不符报 `permission_denied`。
 - 不在本版范围：公开服务名寻址（仍按项目 id）、Host 内置 TLS、OAuth2/PKCE、调用方自助注册、生成各语言客户端。

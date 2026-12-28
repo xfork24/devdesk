@@ -20,9 +20,15 @@
 | `acceptance-opinion.schema.json` | 决策点的验收意见：判据与依据、阻断项及责任步骤、留到后续核对的事项和结论。人和受托主管看同一份。 |
 | `preflight-receipt.schema.json` | 受理前检查的回执：逐项状态、缺项的补法，以及受理时还无法知道的事项在哪一步检查。 |
 | `delegation-acceptance-receipt.schema.json` / `service-acceptance-rules.json` | Host 对受托交付签发的验收回执，以及各条验收规则的登记表。 |
-| `domain-service.schema.json` / `service-api.schema.json` | 单个领域服务的契约，以及 `service.*` 与 `/service/*` 的结果、事件和错误形状。 |
+| `domain-service.schema.json` / `service-api.schema.json` | 单个领域服务的契约，以及 `service.*` 与 `/service/*` 的结果、事件和错误形状。`saga.*` 等内部事件只由生产集群的 Control 记录，经 RPC 方法 `service.events` 返回。 |
+| `service-transactions.schema.json` | 独立事务端点的请求、命令、结果及错误。仅用于配置了 `transaction_only` 或 `transaction_targets` 的 Control，发布的 OpenAPI 3.1 和 SDK 类型由此投影。 |
+| `target-protocol.schema.json` | Adapter 与目标系统之间的协议：调用、签名回执、路由、证书与能力。目标开发包据此校验，与 Host 的一致性由 `cluster/saga/contract_tests.rs` 检查。 |
+| `source-definition.schema.json` / `source-reference.schema.json` / `template-manifest.schema.json` | 配置源的统一包络、`identity:revision` 引用，以及内置目录和领域包目录的清单。 |
+| `delivery-type.schema.json` / `standard-snapshot.schema.json` | 交付类型的结构，以及项目冻结的 Standard 快照。 |
 | `domain-model-v1.schema.json` / `domain-capability-discovery.schema.json` | SDK 的领域模型与 Host 能力清单导出格式。 |
 | `domain-integration-templates.schema.json` | 领域包声明的 HTTP、OpenAPI 与 MCP 集成模板。 |
+| `model.schema.json` | 模型配置源的参数与能力。 |
+| `result-layout-cases.json` | 标准服务页面排版结果时的样例，供 Web 实现与浏览器测试核对，不是 Schema。 |
 | `permission*.schema.json` / `sandbox.schema.json` | 完整权限 profile、确切绑定、冻结权限闭包及执行后端。 |
 
 Schema 校验数据形状。跨修订引用、作用域、依赖 DAG、Role→Agent 兼容、真实来源、权限落实与人工确认摘要由领域层和执行器核验。通过 Schema 不等于业务内容通过。

@@ -1,6 +1,6 @@
 # 外部集成、凭据与仓库调度
 
-本专题说明 `devdesk-core` 如何编排外部 HTTP/MCP 工具接入、凭据候选更新、运行环境安装登记以及仓库异步操作。
+本页说明 `devdesk-core` 如何编排外部 HTTP/MCP 工具接入、凭据候选更新、运行环境安装登记以及仓库异步操作。
 
 通用工具调用与凭据更新使用 `core` 的 `ToolExecutor`、`CredentialCandidates` 等端口。工程扩展在自己的 crate 声明 `Git`、`Tests`、`PullRequests`，并经 L0 扩展机制参加调度。 [通用外部接入](../devdesk-adapters/external-integrations.md) · [工程端口](../../../crates/engineering/src/extension/ports.rs) · [工程执行适配器](../devdesk-engineering-adapters/overview.md)
 
@@ -11,7 +11,7 @@
 | [integrations.rs](../../../crates/core/src/integration/integrations.rs) | 固定讨论或执行采用的外部来源、项目账户绑定与授权作用域；定义存在不代表当前项目已授权 |
 | [integration_operations.rs](../../../crates/core/src/integration/integration_operations.rs) | 编排外部服务目录发现（OpenAPI/MCP）、Skill 包导入与状态核对操作 |
 | [tool_creation.rs](../../../crates/core/src/integration/tool_creation.rs) | 构造已校验的 `PreparedConfiguredTool`，冻结输入映射、Schema 约束与认证绑定 |
-| [tool_calls.rs](../../../crates/core/src/integration/tool_calls.rs) | 管理外部工具调用生命周期（派发、轮询、核对、取消）与回执记录；写请求超时后强制保留 `Unknown` 进入只读核对，不假定远端自动回滚 |
+| [tool_calls.rs](../../../crates/core/src/integration/tool_calls.rs) | 管理外部工具调用生命周期（派发、轮询、核对、取消）与回执记录；写请求超时后记为 `Unknown` 并进入只读核对 |
 
 ## 2. 凭据更新与运行安装登记
 

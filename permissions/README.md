@@ -48,7 +48,7 @@ sudo ./scripts/platform/linux/install-linux-sandbox-policy.sh --install
 
 v2 只在 Bubblewrap 切换根目录的两步之间允许将容器原有的 `/oldroot/proc/` 递归绑定到临时根的 `/proc/`，供文件描述符寻址。工具仍使用独立的空 `/proc`。旧版 v1 的文件和历史授权继续保留。
 
-安装器核对并加载 `devdesk-harness-v2`，保留 Docker 默认策略。Moby 基线和许可证位于 `docker/upstream/`。修改内核策略内容必须发布新后端版本，不能覆盖旧运行引用的资产。
+安装器核对并加载 `devdesk-harness-v2`，保留 Docker 默认策略。Moby 基线和许可证位于 `docker/upstream/`。修改内核策略内容必须发布新后端版本，不能覆盖旧运行引用的资产。改动检查文件、能力说明或 `manifest.json` 时，在 `backends/releases.json` 最前面加一条记录，并保留旧记录。
 
 ## 构建与校验
 

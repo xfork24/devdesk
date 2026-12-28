@@ -415,6 +415,353 @@
         "type": "object"
       }
     },
+    "recognition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "regions",
+        "capabilities"
+      ],
+      "properties": {
+        "contract": {
+          "const": "ocr/1"
+        },
+        "capabilities": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "uniqueItems": true,
+          "contains": {
+            "const": "image-input"
+          }
+        },
+        "regions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "uniqueItems": true
+        },
+        "allow_external": {
+          "type": "boolean"
+        },
+        "lock": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "provider": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "revision": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        },
+        "strategy": {
+          "enum": [
+            "quality",
+            "cost",
+            "latency"
+          ]
+        },
+        "min_quality_bps": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "min_idempotency_secs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reconcilable": {
+          "type": "boolean"
+        }
+      }
+    },
+    "transactions": {
+      "description": "Frozen target requirements by operation. Only the operator binds a provider. An atomic batch is one target command. Independent items own distinct stable keys.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 128,
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9._-]{1,128}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "target",
+          "currency",
+          "key_namespace",
+          "payload_schema",
+          "mode",
+          "max_attempts"
+        ],
+        "properties": {
+          "saga": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "version",
+              "action",
+              "owner",
+              "failure",
+              "depends_on"
+            ],
+            "properties": {
+              "version": {
+                "const": 2
+              },
+              "action": {
+                "enum": [
+                  "reserve",
+                  "renew",
+                  "confirm",
+                  "charge",
+                  "record",
+                  "adjust",
+                  "ship",
+                  "refund"
+                ]
+              },
+              "owner": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "failure": {
+                "enum": [
+                  "reverse",
+                  "manual"
+                ]
+              },
+              "depends_on": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "uniqueItems": true,
+                "maxItems": 64
+              },
+              "hold": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "consumes": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "undo": {
+                "enum": [
+                  "refund",
+                  "void",
+                  "return",
+                  "release",
+                  "restore"
+                ]
+              },
+              "undo_parts": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "maxItems": 32
+              },
+              "reservation_ms": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 86400000
+              },
+              "total_pointer": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "accepts_residual": {
+                "type": "boolean"
+              },
+              "original_pointer": {
+                "description": "Only for a later refund: where the input names the target's number of the entry it pays back.",
+                "type": "string",
+                "pattern": "^/",
+                "maxLength": 512
+              },
+              "leg": {
+                "description": "Tells apart several operations with the same action, such as two ways to pay. Part of the business identity.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "on_refused": {
+                "description": "Whether a refused item of an independent batch stops the request, which is the default, or only itself. `continue` needs an empty depends_on.",
+                "enum": [
+                  "stop",
+                  "continue"
+                ]
+              },
+              "business_attempts": {
+                "description": "How often the same business may be attempted. A further attempt needs `allow_attempt` after the one before it ended without a trace. The default is 1.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4294967295
+              }
+            }
+          },
+          "target": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9._-]{1,128}$"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9._-]{1,128}$"
+          },
+          "key_namespace": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9._-]{1,128}$"
+          },
+          "business_key": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "input_pointer",
+              "payload_pointer"
+            ],
+            "properties": {
+              "input_pointer": {
+                "type": "string",
+                "pattern": "^/",
+                "maxLength": 512
+              },
+              "payload_pointer": {
+                "type": "string",
+                "pattern": "^/",
+                "maxLength": 512
+              }
+            }
+          },
+          "compensation": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "payload_schema",
+              "copy_fields",
+              "units_field"
+            ],
+            "properties": {
+              "payload_schema": {
+                "type": "object"
+              },
+              "copy_fields": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "units_field": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "payload_schema": {
+            "type": "object"
+          },
+          "mode": {
+            "enum": [
+              "compensatable",
+              "irreversible",
+              "atomic"
+            ]
+          },
+          "max_attempts": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 32
+          },
+          "batch": {
+            "enum": [
+              "single",
+              "independent",
+              "atomic"
+            ]
+          },
+          "result_required": {
+            "type": "boolean"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "batch"
+              ],
+              "properties": {
+                "batch": {
+                  "const": "atomic"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "mode": {
+                  "const": "atomic"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "batch"
+              ],
+              "properties": {
+                "batch": {
+                  "const": "independent"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "mode": {
+                  "enum": [
+                    "compensatable",
+                    "irreversible"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
     "operations": {
       "type": "object",
       "minProperties": 1,

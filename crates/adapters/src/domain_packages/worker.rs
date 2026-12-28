@@ -6,14 +6,14 @@
 //! Workers are keyed by package digest and entry path, recycled after a call ceiling or idle TTL,
 //! evicted LRU when the pool reaches its retention threshold, and removed on timeout or
 //! protocol/worker failure so a tainted container is never reused.
-use super::*;
+use super::{sandbox, *};
 use std::{
     collections::{BTreeMap, VecDeque},
     io::{BufRead, BufReader, Read, Write},
     process::{Child, ChildStdin, Command, Stdio},
     sync::{
         Arc, LazyLock, Mutex,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc,
     },
     time::{Duration, Instant},
@@ -31,12 +31,39 @@ pub const RUNTIME: &str = "node-24";
 pub const TIMEOUT: Duration = Duration::from_secs(15);
 /// Activation and cold workers load the module and check its handlers first.
 const DESCRIBE_TIMEOUT: Duration = Duration::from_secs(45);
+/// A call cut off at its time limit. The worker has no network, so nothing happened outside.
+const TIMED_OUT: &str = "domain_worker_timeout";
+/// A call its caller gave up, because it may no longer use the answer.
+const STOPPED: &str = "domain_worker_stopped";
+/// How soon a waiting call notices that it was given up.
+const STOP_POLL: Duration = Duration::from_millis(50);
 /// The protocol the bootstrap speaks; a handshake names it.
 pub const API: u64 = 2;
 const MEMORY_MB: u64 = 128;
 const CPUS: u64 = 1;
 const PIDS: u64 = 48;
 const MAX_STDERR_BYTES: usize = 16 * 1024;
+
+thread_local! {
+    static STOP: std::cell::RefCell<Option<Arc<AtomicBool>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `work` on this thread so that raising `stop` ends the handler call it is waiting for.
+pub fn stoppable<T>(stop: Arc<AtomicBool>, work: impl FnOnce() -> T) -> T {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            STOP.replace(None);
+        }
+    }
+    let _reset = Reset;
+    STOP.replace(Some(stop));
+    work()
+}
+
+fn stopped() -> bool {
+    STOP.with_borrow(|stop| stop.as_ref().is_some_and(|s| s.load(Ordering::Acquire)))
+}
 
 const BOOTSTRAP: &str = include_str!("../../runtime/domain-worker.mjs");
 
@@ -126,11 +153,7 @@ impl Drop for PooledWorker {
         let _ = self.child.kill();
         let _ = self.child.wait();
         if let Some(container) = self.container_id() {
-            let _ = crate::process::capture(
-                "docker",
-                &["rm".into(), "-f".into(), container],
-                Duration::from_secs(5),
-            );
+            sandbox::remove(&container);
         }
     }
 }
@@ -182,10 +205,11 @@ impl PooledWorker {
                     "/entry.mjs".into(),
                     "--serve".into(),
                 ];
-                let mut cmd = Command::new("docker");
+                let mut cmd = sandbox::engine();
                 cmd.arg("run")
                     .arg("--cidfile")
                     .arg(container_id_dir.path().join("cid"))
+                    .args(sandbox::options())
                     .args(args);
                 (cmd, Some(container_id_dir))
             }
@@ -287,7 +311,7 @@ impl PooledWorker {
         {
             return Err(self.transport_error(backend, format!("写入领域 worker 失败：{error}")));
         }
-        match self.responses.recv_timeout(timeout) {
+        match self.reply(timeout)? {
             Ok(Ok(line)) => {
                 self.last_used = Instant::now();
                 serde_json::from_str(&line)
@@ -297,7 +321,7 @@ impl PooledWorker {
                 Err(self.transport_error(backend, format!("读取领域 worker 响应失败：{error}")))
             }
             Err(mpsc::RecvTimeoutError::Timeout) => Err(err(
-                "needs_reconciliation",
+                TIMED_OUT,
                 format!(
                     "领域 worker 调用超时（>{}s），已终止并回收实例",
                     timeout.as_secs()
@@ -310,10 +334,28 @@ impl PooledWorker {
         }
     }
 
+    fn reply(
+        &self,
+        timeout: Duration,
+    ) -> Result<std::result::Result<std::io::Result<String>, mpsc::RecvTimeoutError>> {
+        let until = Instant::now() + timeout;
+        loop {
+            if stopped() {
+                return Err(
+                    err(STOPPED, "执行权已收回，领域 worker 调用已终止").technical_not_applied()
+                );
+            }
+            let left = until.saturating_duration_since(Instant::now());
+            match self.responses.recv_timeout(left.min(STOP_POLL)) {
+                Err(mpsc::RecvTimeoutError::Timeout) if left > STOP_POLL => {}
+                answer => return Ok(answer),
+            }
+        }
+    }
+
     fn transport_error(&self, backend: WorkerBackend, fallback: String) -> Error {
         if backend == WorkerBackend::Docker
-            && let Err(error) =
-                crate::docker::daemon_info("{{.ServerVersion}}", Duration::from_secs(5))
+            && let Err(error) = sandbox::answering()
             && error.code == crate::docker::DAEMON_UNAVAILABLE
         {
             // The domain container has no network or writable project mount. No
@@ -666,7 +708,8 @@ impl DomainWorkerPool {
                     self.checkin(key, worker, false);
                     if was_reused
                         && attempt == 0
-                        && error.code != "needs_reconciliation"
+                        && error.code != TIMED_OUT
+                        && error.code != STOPPED
                         && error.code != crate::docker::DAEMON_UNAVAILABLE
                     {
                         continue;
@@ -712,6 +755,7 @@ pub fn reap_idle_workers() {
 pub fn shutdown_pool() {
     GLOBAL_POOL.shutdown();
     super::wasm_worker::shutdown_pool();
+    sandbox::leave();
 }
 
 /// Snapshot of global worker pool counters for diagnostics and observability.
@@ -719,9 +763,37 @@ pub fn pool_stats() -> Value {
     GLOBAL_POOL.stats()
 }
 
+/// Whether this node can run a handler now. Without `start` only the engine and the pinned image
+/// are asked for; with it a worker really starts and reports the limits that hold inside it.
+pub fn check_node(start: bool) -> Result<()> {
+    sandbox::answering()?;
+    sandbox::image(IMAGE_REFERENCE)?;
+    if !start {
+        return Ok(());
+    }
+    sandbox::sweep();
+    let mut worker = PooledWorker::spawn(WorkerBackend::Docker, "node-check", sandbox::CHECK)?;
+    let mut ask = |method: &str, params: Value| {
+        let id = Uuid::new_v4().to_string();
+        let request = json!({"jsonrpc":"2.0","id":id,"method":method,"params":params});
+        worker
+            .call(
+                request.to_string().as_bytes(),
+                DESCRIBE_TIMEOUT,
+                WorkerBackend::Docker,
+            )
+            .and_then(|reply| answer(reply, &id, None))
+            .map_err(handshake_error)
+    };
+    let hello = ask("describe", json!({}))?;
+    require(hello["api"] == API, "领域 worker 握手版本不符")?;
+    let found = ask("invoke", json!({"handler":sandbox::CHECK_HANDLER}))?;
+    sandbox::confined(&found, MEMORY_MB << 20, CPUS, PIDS)
+}
+
 /// A file of the package or of the kernel, readable in the sandbox only.
 fn mounted(body: &[u8]) -> Result<tempfile::NamedTempFile> {
-    let mut file = tempfile::NamedTempFile::new().map_err(storage)?;
+    let mut file = sandbox::file().map_err(storage)?;
     file.write_all(body).map_err(storage)?;
     #[cfg(unix)]
     {
@@ -810,10 +882,10 @@ fn is_handler_code(code: &str) -> bool {
 }
 
 fn handshake_error(error: Error) -> Error {
-    if error.code == "needs_reconciliation" {
+    if error.code == TIMED_OUT {
         err(
             "domain_worker_unavailable",
-            "领域 worker 启动握手超时，请检查 Docker 是否就绪",
+            "领域 worker 启动握手超时，请检查 Docker 或本节点的容器运行时是否就绪",
         )
         .technical_not_applied()
     } else {
@@ -861,6 +933,11 @@ mod tests {
     #[test]
     fn docker_is_asked_for_the_pinned_image_by_its_repository() {
         assert_eq!(IMAGE_REFERENCE, format!("node@{IMAGE}"));
+        let deployed = include_str!("../../../../scripts/domain/deploy/worker-image");
+        assert_eq!(
+            deployed.trim(),
+            format!("docker.io/library/{IMAGE_REFERENCE}")
+        );
     }
 
     #[test]
@@ -1089,7 +1166,7 @@ export const handlers = {
                 Duration::from_millis(150),
             )
             .unwrap_err();
-        assert_eq!(timed_out.code, "needs_reconciliation");
+        assert_eq!(timed_out.code, TIMED_OUT);
         let r4 = pool
             .request_raw(
                 &key_a,
@@ -1101,6 +1178,29 @@ export const handlers = {
             .unwrap();
         assert_eq!(r4["calls"], 1);
         assert_eq!(pool.stats()["spawns"], 2);
+
+        // A caller that gives up does not wait for the time limit, and nobody reuses the worker.
+        let stop = Arc::new(AtomicBool::new(false));
+        let raise = stop.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            raise.store(true, Ordering::Release);
+        });
+        let began = Instant::now();
+        let given_up = stoppable(stop, || {
+            pool.request_raw(
+                &key_a,
+                entry_a,
+                "invoke",
+                json!({"handler":"a.hang","input":{}}),
+                Duration::from_secs(60),
+            )
+        })
+        .unwrap_err();
+        assert_eq!(given_up.code, STOPPED);
+        assert!(began.elapsed() < Duration::from_secs(20));
+        assert!(!stopped());
+        assert_eq!(pool.stats()["idle_workers"], 0);
 
         // Global max_total = 2 evicts LRU idle worker when a 3rd domain arrives.
         pool.request_raw(
@@ -1157,10 +1257,7 @@ export const handlers = {
         assert_eq!(pool.stats()["spawns"], 1);
         assert_eq!(pool.stats()["calls_served"], 2);
         assert_eq!(pool.stats()["idle_workers"], 0);
-        assert_eq!(
-            invoke("trial.slow").unwrap_err().code,
-            "needs_reconciliation"
-        );
+        assert_eq!(invoke("trial.slow").unwrap_err().code, TIMED_OUT);
         assert_eq!(pool.stats()["active_workers"], 0);
         assert_eq!(pool.stats()["idle_workers"], 0);
     }

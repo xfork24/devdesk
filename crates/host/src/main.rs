@@ -1,6 +1,7 @@
 //! HTTP assembly root: routing, auth and port wiring. No unsafe.
 #![forbid(unsafe_code)]
 mod assistant;
+mod cluster;
 mod composition;
 #[cfg(test)]
 #[path = "../../../tests/support/defaults.rs"]
@@ -1154,6 +1155,15 @@ fn scheduler_error_event(error: &Error) -> Option<Value> {
 
 #[tokio::main]
 async fn main() {
+    let args = std::env::args().skip(1).collect::<Vec<_>>();
+    if let Some(i) = args.iter().position(|s| s == "--role") {
+        if let Err(code) = cluster::run(&args, args.get(i + 1).map_or("", String::as_str)).await {
+            cluster::failed(&code);
+            std::process::exit(1);
+        }
+        // A call that never returns must not hold up a host that was asked to stop.
+        std::process::exit(0);
+    }
     composition::register_builtin_extensions();
     if let Err(e) = run().await {
         eprintln!("DevDesk: {e}");

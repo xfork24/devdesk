@@ -7,6 +7,28 @@ handlers["intake-register.save"] = (input, core) => {
 };
 handlers["intake-register.register"] = ({ mode, input, state, receipt }) => {
   const { title } = input;
+  if (mode === "none" && title === "file-parity") {
+    if (!state) {
+      return {
+        state: { stage: "write" },
+        effect: { kind: "wait", seconds: 1 },
+      };
+    }
+    if (state.stage === "write") {
+      return {
+        state: { stage: "deliver" },
+        effect: { kind: "file", name: "title.txt", content: "来件登记" },
+      };
+    }
+    return {
+      state: { stage: "done" },
+      effect: {
+        kind: "complete",
+        files: [receipt.file_id],
+        result: { title, confirmed: false },
+      },
+    };
+  }
   if (!state && mode === "interactive")
     return {
       state: { stage: "verify" },

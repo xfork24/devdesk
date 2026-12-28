@@ -30,6 +30,7 @@ mod runtime_workers;
 mod startup;
 mod stop_fence;
 mod tool_visibility;
+pub mod turn;
 mod worker;
 mod workspace;
 
@@ -73,6 +74,29 @@ struct Activity {
     buffered: Vec<Value>,
     serial: u64,
     assistant_item: u64,
+}
+impl Activity {
+    fn begin(turn: Id, budget: std::time::Duration, limits: provider_limit::ProviderWatch) -> Self {
+        let now = std::time::Instant::now();
+        Self {
+            dsh: Default::default(),
+            limits,
+            budget,
+            deadline: now + budget,
+            last_output: now,
+            turn,
+            request: 0,
+            external: None,
+            consumed: false,
+            terminal: None,
+            refused: None,
+            wait: None,
+            done: false,
+            buffered: vec![],
+            serial: 0,
+            assistant_item: 0,
+        }
+    }
 }
 struct Request {
     id: Value,

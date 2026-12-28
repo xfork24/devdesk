@@ -200,7 +200,7 @@ export function compileService(model) {
       "function process({input, state, receipt}) {",
       "  for (const key of spec.nonempty) if (!input[key]?.trim()) return {state:null,effect:{kind:'fail',code:'missing_text',message:key+' 不能为空'}};",
       "  const result = Object.fromEntries(Object.entries(spec.mapping).filter(([,key]) => Object.hasOwn(input,key)).map(([out,key]) => [out,input[key]]));",
-      "  if (spec.file && !state) return {state:{saved:true},effect:{kind:'file',name:spec.file,content:result}};",
+      "  if (spec.file && !state) return {state:{saved:true},effect:{kind:'file',name:spec.file,content:JSON.stringify(result,Object.keys(result).sort())}};",
       "  return {state:null,effect:{kind:'complete',result,files:spec.file?[receipt.file_id]:[]}};",
       "}",
       "export const handlers = {" + JSON.stringify(handler) + ": process};",

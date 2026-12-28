@@ -1,8 +1,8 @@
 # 项目 OCR 引擎与调用回执
 
-新版请参阅[材料处理修订 4](material-v4.md)，包括表单定位、校准分、结构化明细和命名多表报表。原版本调用仍有效。
+`material.process` 提供两个识别操作：`ocr_options` 查询可用引擎，`recognize` 执行识别。工作流绑定工具 `builtin-tool-material-process:5`，工作台通过项目授权的 RPC 调用，领域服务通过 `material` effect 调用。岗位 Agent 的模型和 OCR 模型各自配置。业务字段、可接受的候选、复核与发布条件留在领域包。
 
-`builtin-tool-material-process:4` 提供两个与业务无关的操作。工作流按精确版本绑定工具，工作台通过项目授权的 `material.process` 调用。岗位 Agent 的模型和 OCR 模型各自配置。业务字段、可接受的候选、复核与发布条件留在领域包。
+本页描述开发 Host 上的引擎、配置和回执。集群由 Control 统一选择识别提供方，见[在集群里运行](#在集群里运行)。表单定位、校准分和结构化明细见[表单、明细与核算](material-v4.md)。
 
 ## 先查询，再选择
 
@@ -10,7 +10,7 @@
 {"operation":"ocr_options","materials":[],"command_id":"discover-1"}
 ```
 
-RPC 同时传当前 `project_id` 和领域的 `domain_epoch`。工具调用由 Host 补齐项目及命令身份。发现操作重新探测本机依赖，校验配置和凭据，零图片、零模型调用。返回 `policy_revision`、`default_profile` 和 `profiles`。每个选项有稳定的 `id`、显示名 `label`、有序的 `engines`、`available`、`status` 和 `reason`。
+RPC 同时传当前 `project_id` 和领域的 `domain_epoch`。工具调用由 Host 补齐项目及命令身份。发现操作重新探测本机依赖，校验配置和凭据，不发送图片，也不调用模型。返回 `policy_revision`、`default_profile` 和 `profiles`。每个选项有稳定的 `id`、显示名 `label`、有序的 `engines`、`available`、`status` 和 `reason`。
 
 - `ready` 表示本机依赖探测通过。Apple Vision 需要 macOS、Swift 与 Vision。Tesseract 需要英文语言包，安装了简体中文时同时使用。
 - `configured` 表示可选择的模型配置通过本地检查，服务连通、识别效果与费用仍需用获准样本实测。
@@ -36,7 +36,7 @@ RPC 同时传当前 `project_id` 和领域的 `domain_epoch`。工具调用由 H
 
 ## 引擎没有返回时
 
-连不上、超时、引擎不可用或返回 HTTP 错误，都不是“识别为空”。任何一个区域没有得到任何引擎的回答，或整页只得到无法解析的内容时，整次识别失败，不产生回执：
+连不上、超时、引擎不可用或返回 HTTP 错误时，结果不会记为“识别为空”。任何一个区域没有得到任何引擎的回答，或整页只得到无法解析的内容时，整次识别失败，不产生回执：
 
 | 项目 | 取值 |
 |---|---|
@@ -53,7 +53,7 @@ RPC 同时传当前 `project_id` 和领域的 `domain_epoch`。工具调用由 H
 
 ## 本地 OCR 模型（L1 扩展 `ocr.local/1`、`ocr.lighton/1`）
 
-Host 启动后始终提供这两个内置 L1 扩展，不需要开关变量。用哪个引擎由领域包在服务契约里选择。两者都对接回环地址上的 Ollama `/api/chat`：
+Host 启动后始终提供这两个内置 L1 扩展。用哪个引擎由领域包在服务契约里选择。两者都对接回环地址上的 Ollama `/api/chat`：
 
 | 扩展 | 模型 | 提示词 |
 |---|---|---|
@@ -96,12 +96,36 @@ ollama pull maternion/LightOnOCR-3:4b
 ### 调用行为
 
 - 每个扩展另提供一个同名、只用它的选项（`ocr.local`、`ocr.lighton`），可在 `recognize` 的 `ocr.profile` 中显式选择。`ocr_options` 实时探测模型服务，并以模型摘要作为 `revision`。
-- 每次调用首次用到某个模型时，先发一次不带图片的加载请求（最长 40 秒，并为后续引擎留出 15 秒），再逐区域识别。冷启动的 3.4 GB 模型加载需要十几到二十几秒，超过单区域的时限，因此不能让第一个区域去承担加载。加载失败时，该模型在本次调用中视为不可用，区域交给方案里的下一个引擎。所有引擎都没有回答时整次识别失败。
-- 每个区域单独请求，温度为 0，并请求逐词概率。置信度取识别文本中最低的单词概率，`confidence_source` 为 `token_min`。一个存疑字符就让整格存疑，避免错读的字段凭较高的平均值被自动接受。空白区域返回空文本，交给下一个引擎。
-- 输出会规整成页面上的字符：去掉 Markdown 代码围栏；数学排版的读数（LightOnOCR 常见，如 `300 \times 300`、`\mathrm{TT} \mathrm{F} 3-21940`）会去掉 `$…$`、`\mathrm{}`、`\frac{}{}` 等标记，并删除数学模式里的空格，得到 `300×300`、`TTF3-21940`。HTML 表格按单元格展开为文字。模型返回的 `<figure>` 图片描述不算读数，按空结果处理。LightOnOCR 用空提示词（整页模式）时，常把“横线上一个手写数值”描述成插图，所以这里用显式的转写提示词。
+- 每次调用首次用到某个模型时，先发一次不带图片的加载请求（最长 40 秒，并为后续引擎留出 15 秒），再逐区域识别。加载失败时，该模型在本次调用中视为不可用，区域交给方案里的下一个引擎。所有引擎都没有回答时整次识别失败。
+- 每个区域单独请求，温度为 0，并请求逐词概率。置信度取识别文本中最低的单词概率，`confidence_source` 为 `token_min`。一个存疑字符就让整格存疑。空白区域返回空文本，交给下一个引擎。
+- 输出会规整成页面上的字符：去掉 Markdown 代码围栏；数学排版的读数（LightOnOCR 常见，如 `300 \times 300`、`\mathrm{TT} \mathrm{F} 3-21940`）会去掉 `$…$`、`\mathrm{}`、`\frac{}{}` 等标记，并删除数学模式里的空格，得到 `300×300`、`TTF3-21940`。HTML 表格按单元格展开为文字。模型返回的 `<figure>` 图片描述不算读数，按空结果处理。
 - 回执记录 `engine: "local_model"`、扩展引用（`ocr.local/1` 或 `ocr.lighton/1`）、模型名与摘要，以及提示和生成的 token 数。不产生费用，裁剪图不离开本机。
 - 领域包声明 `requires.extensions: ["ocr.local/1"]` 表示激活时必须有该扩展。接入委托交付的包也可以声明，集合须与已签的 `requires_extensions` 一致（R7）。只为选择 OCR 引擎不需要声明它，写 `ocr` 即可。
 - 实机验收与三引擎对比：`python tests/entrypoints/ocr_local_models.py --host <devdesk-host>`。它启动一次性 Host，经 `material.process` 分别用 `ocr.local`、`ocr.lighton`、`tesseract` 识别打桩记录上标注好的字段，输出准确率、字符错误率与耗时。
+
+## 在集群里运行
+
+集群的 `material` effect 支持 `recognize` 和 `sheet_write`，没有 `ocr_options`、`layout`、`extract` 等操作。需要这些操作的服务只能在开发 Host 上运行。
+
+识别由谁执行分两种情况：
+
+- 契约写了 `recognition`：按声明的能力、区域、质量、费用和锁定条件，从部署登记的候选中选一个。`contract` 固定为 `ocr/1`，`capabilities` 必须包含 `image-input`，是否允许外部服务由 `allow_external` 决定。
+- 契约没有 `recognition`，部署也没有配置候选：沿用 `ocr` 列出的引擎顺序。
+
+```json
+{
+  "materials": ["recognize"],
+  "ocr": ["ocr.local/1"],
+  "recognition": {
+    "contract": "ocr/1",
+    "capabilities": ["image-input"],
+    "regions": ["local"],
+    "allow_external": false
+  }
+}
+```
+
+候选、连接和费用上限由部署方配置，见[能力绑定](../runtime/capabilities.md)。下一节的 `DEVDESK_OCR_CONFIG` 只用于开发 Host。
 
 ## Host 私有配置
 

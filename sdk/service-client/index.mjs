@@ -62,9 +62,10 @@ export function createServiceClient({
       Math.min(policy.maxDelayMs, policy.baseDelayMs * 2 ** attempt),
     );
 
-  // Retry what the Host marks as not applied (429, 503) and network failures. Every service
-  // method carries a request key or command id, so a repeat of a call that did land is
-  // answered with the original result rather than applied twice.
+  // Retry what the Host marks as retryable (429, 503) and network failures, also when it cannot
+  // tell whether the call was applied. Every service method carries a request key or command
+  // id, so a repeat of a call that did land is answered with the original result rather than
+  // applied twice.
   async function withRetry(operation, signal) {
     for (let attempt = 0; ; attempt++) {
       try {
@@ -72,7 +73,7 @@ export function createServiceClient({
       } catch (error) {
         const transient =
           error instanceof ServiceError
-            ? RETRIED_STATUS.has(error.status)
+            ? RETRIED_STATUS.has(error.status) || error.data?.retryable === true
             : !(error?.name === "AbortError");
         if (!transient || attempt + 1 >= policy.attempts) throw error;
         await sleep(backoff(attempt, error), signal);

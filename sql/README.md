@@ -1,11 +1,15 @@
-# 当前 SQLite 结构
+# 数据库结构
+
+`global/` 与 `project/` 是开发 Host 的 SQLite 基线，`runtime/` 是[生产集群](../docs/runtime/README.md)的 PostgreSQL 结构与运维脚本。
+
+## SQLite 基线
 
 | 文件 | 数据库 | user_version |
 |---|---|---:|
 | `global/schema.sql` | `<data>/core/global.sqlite3`，共享源配置、安装与项目索引 | 25 |
 | `project/schema.sql` | `<storage>/projects/<id>/project.sqlite3` 或全局讨论库，项目源选择、材料与执行事实 | 66 |
 
-数据集标记为 `devdesk-profile-runtime-v2`。空库在事务中创建当前结构；清空后仅剩标记、锁及 Finder 元数据的目录可重新初始化。Host 启动时按当前版本检查已初始化的全局库。
+数据集标记文件 `core/.devdesk-dataset` 的内容为 `devdesk-profile-runtime-v2`。空库在事务中创建当前结构；清空后仅剩标记、锁及 Finder 元数据的目录可重新初始化。Host 启动时按当前版本检查已初始化的全局库。
 
 | 源版本 | 当前写入版本 | 固定源码与恢复路径 |
 |---|---|---|
@@ -36,3 +40,29 @@ Session、Turn、RuntimeExecution、仓库操作及 Artifact 保存不可由配�
 模板目录使用独立的代次选择记录；恢复出厂选择复用同一源引用。运行引用的源修订永久保留。凭据只保存不透明引用，不进入源正文或运行日志。
 
 有限资源提交通过 `resource_versions(kind, resource_id, revision)` 保护资源前置条件。回执与业务事件在同一事务提交，新回执的 `operations.versions` 通过 `operations.cursor` 引用 `resource.changed` 事件中的版本列表。新 Host 同时支持旧回执的内联列表。业务入口和回调以原资源读集合校验版本，原生工作流事件随资源变化在同一事务追加。global 18 / project 48 不自动转换为当前基线。
+
+## PostgreSQL 运行时
+
+| 文件 | 用途 | 执行者 |
+|---|---|---|
+| `runtime/001.sql` | 版本 1，基础表：写入权威、当前记录、事件 | `devdesk-host --role migrate`，首个 Control 初始化空库时也会执行 |
+| `runtime/002.sql` | 版本 2，v2 账本布局的表，不切换写入方 | 同上 |
+| `runtime/003.sql` | 版本 3，换代交接的记录表 | 同上 |
+| `runtime/004.sql` | 版本 4，按请求加锁所用的函数，写入权索引改名 | 同上 |
+| `runtime/005.sql` | 版本 5，计数行、核对视图和只覆盖未结记录的索引 | 同上 |
+| `runtime/006.sql` | 版本 6，发布登记、证据与节点各自成行，移除节点所用的函数 | 同上 |
+| `runtime/007.sql` | 版本 7，检查点存为差异，保留策略，清理历史与文件的函数 | 同上 |
+| `runtime/008.sql` | 版本 8，在线修改的规则及其修订和审计 | 同上 |
+| `runtime/009.sql` | 版本 9，统一的审计记录及其索引，查找停止投递的回调，清理过期的拒绝记录和已结束的告警 | 同上 |
+| `runtime/010.sql` | 版本 10，主库的任期及其依据，交接时封存候选库的函数 | 同上 |
+| `runtime/011.sql` | 版本 11，按账户过滤租户的行级策略，核对作用域的函数，每个作用域自己的通知频道 | 同上 |
+| `runtime/application.sql` | 应用账户的最小权限，分为全部账户、Control 和单一账户三部分 | 同上，每次迁移后重复执行 |
+| `runtime/backfill.sql`、`activate.sql`、`rollback.sql` | v2 布局的回填、切换和退回 | 数据库所有者 |
+| `runtime/import_occupations.sql` | 补录历史业务键与目标流水 | 数据库所有者 |
+| `runtime/continuity.sql`、`witness.sql` 及 `_v2` 版本 | 在线或停写后计算状态摘要，保存到库外 | 恢复操作员 |
+| `runtime/handover.sql` | 由 `scripts/domain/handover.py` 调用，执行一个交接阶段。只有第二阶段读取全部内容 | 恢复操作员 |
+| `runtime/rotate.sql`、`rotate_v2.sql` | 停写并核对后切换写入世代 | 恢复操作员 |
+
+带版本号的脚本由 `devdesk-host --role migrate` 按顺序执行，每个版本一个事务，并登记到 `runtime_schema`。已发布的版本不再修改，新的变更写成下一个编号，登记到 [`versions.rs`](../crates/adapters/src/storage/service_cluster/versions.rs)。
+
+执行顺序和前提见[存储与恢复](../docs/runtime/storage-and-recovery.md)。

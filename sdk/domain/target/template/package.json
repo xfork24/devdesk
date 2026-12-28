@@ -1,0 +1,11 @@
+{
+  "name": "devdesk-target",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "node target.mjs setup",
+    "start": "node target.mjs start"
+  },
+  "engines": { "node": ">=24" }
+}

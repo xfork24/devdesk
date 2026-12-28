@@ -4,16 +4,25 @@
 
 ## 专题阅读地图
 
-| 专题 | 覆盖模块与核心内容 |
+| 专题 | 内容 |
 |---|---|
 | [Git、工作树与 GitHub 交付](git-and-github.md) | `src/git/` 执行本地 Git、差异和工作树操作，`src/github/` 处理认证、发布与交付核对 |
 | [受管 Docker 测试执行器](test-runner.md) | `src/execution/command_tests.rs` 中由 `CommandTests` 实现 `ports::Tests`，含无凭据容器隔离、轮询、停止、清理和核对语义 |
 
+其他模块：
+
+| 模块 | 职责 |
+|---|---|
+| [handoff.rs](../../../crates/engineering-adapters/src/handoff.rs) | 核对终态交付的来源后，为 SDK 导出干净的源码树 |
+| [preflight.rs](../../../crates/engineering-adapters/src/preflight.rs) | Host 接纳请求前的工程部分预检，按参与项目各调用一次 |
+| [environment.rs](../../../crates/engineering-adapters/src/environment.rs) | 告诉 Agent 容器内版本控制是否可用，以及本地测试与受管测试的差别 |
+| [storage/migration.rs](../../../crates/engineering-adapters/src/storage/migration.rs) | v64 工程数据行与 v65 工程扩展之间的转换 |
+
 ## 扩展注册与 `execution_adapters(root)` 工厂（[src/lib.rs](../../../crates/engineering-adapters/src/lib.rs)）
 
-### 1. `register()`（进程级幂等注册）
+### 1. `register()`
 
-注册通过 `OnceLock` 保证进程内幂等。
+`OnceLock` 保证进程内只注册一次。
 
 1. 调用 `devdesk_engineering::register()` 登记工程扩展组、配置包、RPC 和运行编排，再注册 `EngineeringPlatformExtension`。
 2. 注册 `engineering.git.head` 和 `engineering.git.snapshot` 的 `CoreInputProvider`。快照提供者校验 `GitSnapshotSelection`，再调用 Git 适配器读取声明范围。
@@ -22,7 +31,7 @@
 
 ### 2. `execution_adapters(root: &Path) -> Result<ports::ExecutionAdapters>`
 
-Host 启用 `builtin-engineering` 时使用该工厂。它构造通用的 `ExecutionAdapters`，将 `EngineeringServices` 注入 `extension_services`，实际外部调用发生在执行阶段。 [Host 装配](../../../crates/host/src/composition.rs) · [工厂实现](../../../crates/engineering-adapters/src/lib.rs)
+Host 启用 `builtin-engineering` 时使用该工厂。它构造通用的 `ExecutionAdapters`，将 `EngineeringServices` 注入 `extension_services`。构造时不发起外部调用。 [Host 装配](../../../crates/host/src/composition.rs) · [工厂实现](../../../crates/engineering-adapters/src/lib.rs)
 
 | 装配位置 | 具体实现 | 来源 Crate |
 |---|---|---|

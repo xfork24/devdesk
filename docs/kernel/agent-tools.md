@@ -1,6 +1,8 @@
 # L0/L1 Agent 工具：位置、注册、暴露与调用
 
-本页说明 L0（内核）和 L1（Host 扩展）提供给 Agent 的平台工具放在哪里、如何注册、Agent 如何看到它们，以及一次调用如何执行。逐条工具的说明见[通用内核目录清单](core-catalog.md)、[工程扩展目录清单](engineering-catalog.md)和[工具与原语参考](../design/reference/tools-and-primitives.md)。领域包自己的工具（`implementation: "domain"`）不在本页范围内，它们使用同一条暴露和调用链路，只是由包内处理器执行。
+本页说明 L0（内核）和 L1（Host 扩展）提供给 Agent 的平台工具放在哪里、如何注册、Agent 如何看到它们，以及一次调用如何执行。内容只适用于开发 Host。集群运行时不启动 Harness，Agent 步骤由外部执行端领取，可用工具由部署配置绑定，见[能力绑定](../runtime/capabilities.md)。
+
+逐条工具的说明见[通用内核目录清单](core-catalog.md)、[工程扩展目录清单](engineering-catalog.md)和[工具与原语参考](../design/reference/tools-and-primitives.md)。领域包自己的工具（`implementation: "domain"`）使用同一条暴露和调用链路，由包内处理器执行，本页不展开。
 
 ## 1. 一个工具由两半组成
 
@@ -9,7 +11,7 @@
 | 定义（JSON 源记录） | `qualified_name`、`description`、`input_schema`、`output_schema`、`implementation: "platform"`，以及可选的 `handler`、`categories`、`semantics` | `kernel/` 下的目录，按 `identity:revision` 发布 |
 | 实现（Rust 处理器） | 处理函数和实现契约 `HandlerContract`：副作用上限、是否联网、只读操作、回执核对器、恢复类别 | 各 crate 里实现它的模块 |
 
-两者通过 `handler` 名对应。定义没有写 `handler` 时，按 `qualified_name` 绑定。同一个处理器可以被多个定义绑定，例如 `spec.lint` 和它在工作流步骤中的变体 `builtin-tool-workflow-spec-lint:1`。字段的分工和"JSON 只能比实现更严格"的规则见[内核目录说明第 4 节](README.md#4-工具定义与实现的分界)。
+两者通过 `handler` 名对应。定义没有写 `handler` 时，按 `qualified_name` 绑定。同一个处理器可以被多个定义绑定，例如 `spec.lint` 和它在工作流步骤中的变体 `builtin-tool-workflow-spec-lint:1`。字段分工和“JSON 只能比实现契约更严格”的规则见[内核目录说明第 4 节](README.md#4-工具定义与实现的分界)。
 
 ## 2. 代码在哪里
 
@@ -19,8 +21,8 @@
 | L1 | `core.workspace/1` | [`kernel/core-workspace/`](../../kernel/core-workspace/)：清单 `extension.json` 和 `tools/` | [`crates/adapters/src/extensions/core_workspace.rs`](../../crates/adapters/src/extensions/core_workspace.rs) |
 | L1 | `engineering.git/1` | 清单 [`kernel/engineering-git/extension.json`](../../kernel/engineering-git/extension.json)，工具在 [`kernel/engineering/tools/`](../../kernel/engineering/tools/) | [`crates/engineering/src/platform/platform_plan.rs`](../../crates/engineering/src/platform/platform_plan.rs)，端口实现在 `crates/engineering-adapters` |
 | L1 | `engineering.tests/1` | 清单 [`kernel/engineering-tests/extension.json`](../../kernel/engineering-tests/extension.json)，工具在 [`kernel/engineering/tools/`](../../kernel/engineering/tools/) | [`crates/engineering/src/testing/mod.rs`](../../crates/engineering/src/testing/mod.rs) |
-| L1 | `ocr.local/1` | 清单 [`kernel/local-ocr/extension.json`](../../kernel/local-ocr/extension.json)，**不提供工具** | [`crates/adapters/src/extensions/local_ocr.rs`](../../crates/adapters/src/extensions/local_ocr.rs)，只作为 `material.process` 的 `recognize` 后端（见 [OCR 说明](../sdk/ocr.md)） |
-| L1 | `ocr.lighton/1` | 清单 [`kernel/lighton-ocr/extension.json`](../../kernel/lighton-ocr/extension.json)，**不提供工具** | 同上，LightOnOCR-3 模型，只作为 `material.process` 的 `recognize` 后端（见 [OCR 说明](../sdk/ocr.md)） |
+| L1 | `ocr.local/1` | 清单 [`kernel/local-ocr/extension.json`](../../kernel/local-ocr/extension.json)，不提供工具 | [`crates/adapters/src/extensions/local_ocr.rs`](../../crates/adapters/src/extensions/local_ocr.rs)，只作为 `material.process` 的 `recognize` 后端（见 [OCR 说明](../sdk/ocr.md)） |
+| L1 | `ocr.lighton/1` | 清单 [`kernel/lighton-ocr/extension.json`](../../kernel/lighton-ocr/extension.json)，不提供工具 | 同上，使用 LightOnOCR-3 模型 |
 | L1 | 外部扩展 | 签名清单中的 `tools[]` | 独立进程，见[外部 L1 扩展](../crates/devdesk-core/domain-protocol-and-extensions.md#5-外部-l1-扩展) |
 
 ### L1 工具清单
@@ -105,17 +107,26 @@ Harness 自带的 `read`、`bash`、`edit`、`write` 不走这条链路。`built
 | `Extension` | 处理器所属的 `PlatformExtension`，核对扩展版本与计划时一致 | `core.workspace.*`、外部扩展 |
 | `EngineExtension` | 处理器所属的 `EngineExtension` | `tests.run`、`git.delivery.open` |
 
-讨论中的 `agent.experience.list`、`agent.experience.read` 和 `capability.*` 等已注册的上下文操作记为 `agent_context_call`，由会话层的 `drive_agent_context_calls` 处理。可用处理器见 [上下文分派](../../crates/core/src/session/agent_context.rs)。
-
-在「角色讨论」选择 `DevDesk Assistant` 角色与全局 Agent。自定义组合时为 `builtin-devdesk-role-assistant` 创建 Capability，保留默认助手的工具、Skill 与 Spec 引用，选择兼容的 Harness 和 Model，再创建引用该 Capability 的 Agent。新组合用新会话。实际绑定看 `query.session` 的 `current_runtime_binding.agent_configuration`。
-
-对于已冻结目录工具、直接由操作员发起的全局助手讨论，普通轮次派发时带上目录快照摘要和各层调用方式计数。摘要只作发现提示，不能据此执行或推断未返回条目的状态。派发记录保留当时的摘要，接续核对沿用原值。原始用户输入、审批轮次和正式工作流输入保持不变。
-
-助手通过 `capability.search` 分页查询现场目录，`capability.describe` 读取当前契约，`capability.prepare` 校验操作并生成操作号，`capability.execute` 执行，`capability.result` 跟踪。需要批准时先核对 Host 从原记录生成的参数预览，点击「填入批准指令」后由操作员发送。操作号只对原操作员、会话及 Agent 实例有效。准备后 15 分钟过期，目标修订或绑定变更时须重新准备。执行前发现目录目标已消失或内容变化时，原操作以 `stale` 结束，不再显示待批准卡。目录临时读取故障不等于撤权。出现 `needs_reconciliation` 时先查原服务或发布日志，禁止以新操作号重放结果不明的写入。
-
-[动态目录](../../crates/host/src/assistant/catalog.rs) 使用当前注册表。签名可信、无特权、声明只读且无需网络、额外授权或运行租约的外部 L1 平台工具可以通过 SPI 调用。材料操作沿用 Host 入口。公开 L2 服务经原项目契约和服务账本受理，内部服务由绑定上游委托。需要上传项目文件的服务、人工裁决和正式工作流请在对应工作台办理。助手通过[软件开发项目授权](../plans/host-assistant/DELIVERY.md)登记有前置依赖的 Feature 草稿（`work:drafts`），或在取得正式研发授权后启动单项工作（`work:delivery`）。两者都要批准原操作。助手不能直接修改源码或切换 Host，发布由独立操作员核准。
+讨论中的 `agent.experience.list`、`agent.experience.read` 和 `capability.*` 等已注册的上下文操作记为 `agent_context_call`，由会话层的 `drive_agent_context_calls` 处理，见[上下文分派](../../crates/core/src/session/agent_context.rs)。
 
 5. **回执和回复。** 回执按定义的 `output_schema` 和对应的 `ReceiptVerifier` 校验后入库，再通过 `answer_tool_call` 回到 Harness。MCP 桥把它作为 `tools/call` 的响应返回给 Agent。
+
+### 平台助手的调用
+
+全局讨论中的平台助手通过五个 `capability.*` 工具发现并调用平台能力：`capability.search` 分页查询现场目录，`capability.describe` 读取当前契约，`capability.prepare` 校验操作并生成操作号，`capability.execute` 执行，`capability.result` 跟踪结果。
+
+- 操作号只对原操作员、会话及 Agent 实例有效，15 分钟后过期。目标修订或绑定变化时须重新准备。
+- 需要批准时，界面显示 Host 从原记录生成的参数预览，操作员点击「填入批准指令」后发送。
+- 执行前发现目标已消失或内容变化，操作以 `stale` 结束。目录临时读取失败不等于撤权。
+- 出现 `needs_reconciliation` 时先查原服务或发布日志，不要用新操作号重放结果不明的写入。
+
+[动态目录](../../crates/host/src/assistant/catalog.rs)取自当前注册表。签名可信、无特权、只读，且不需要联网、额外授权或运行租约的外部 L1 工具可以直接调用。公开 L2 服务经原项目契约和服务账本受理，内部服务由绑定的上游委托发起。需要上传项目文件的服务、人工裁决和正式工作流在对应工作台办理。
+
+助手可通过[软件开发项目授权](../plans/host-assistant/DELIVERY.md)登记 Feature 草稿（`work:drafts`），或在取得研发授权后启动单项工作（`work:delivery`），两者都要批准具体操作。助手不能直接修改源码或切换 Host。
+
+普通轮次派发时会附上目录快照摘要和各层调用方式计数，作为发现提示。派发记录保留当时的摘要。
+
+自定义助手组合时，为 `builtin-devdesk-role-assistant` 创建 Capability，保留默认助手的工具、Skill 与 Spec 引用，选择兼容的 Harness 和 Model，再创建引用它的 Agent 并开始新会话。实际绑定见 `query.session` 的 `current_runtime_binding.agent_configuration`。
 
 ## 6. 新增一个 L0/L1 工具
 

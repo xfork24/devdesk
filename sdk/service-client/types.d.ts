@@ -48,8 +48,14 @@ export type ServiceDecision = {
   assurance?: "host_session" | "bearer_grant" | "idp_assertion";
 };
 
+export interface ServiceTransactionRef {
+  key: Sha256;
+  operation: Identifier;
+  digest: Sha256;
+}
+
 /** Result of service.get and each element of service.list_requests items. Signer roles receive input = null and no input files. */
-export interface ServiceSnapshot {
+export type ServiceSnapshot = {
   request_id: Identifier;
   cursor: number;
   files: Array<ServiceFileMeta>;
@@ -60,6 +66,34 @@ export interface ServiceSnapshot {
   status?: RequestStatus;
   interaction_mode?: InteractionMode;
   progress?: unknown;
+  saga_next?: null | {
+    op: "continue" | "respond" | "approve" | "abort" | "close_permit" | "close_unsent" | "permit" | "probe" | "resume" | "review" | "inverse" | "settle";
+    key?: string;
+    digest?: string;
+    revision?: number;
+    reason?: string;
+    last_evidence?: string | null;
+    resource?: Record<string, unknown> | null;
+    target?: string;
+    /** Why the target of this operation could not be asked last time. */
+    trouble?: null | {
+      code: string;
+      target: string;
+      at: number;
+    };
+    owner?: string;
+    direction?: "forward" | "reverse";
+    active_units?: number;
+    remaining?: number | null;
+    residual?: number;
+    pending_units?: number;
+    attempt?: number;
+    expires_at?: number;
+    due?: number | null;
+    /** The declared quick questions brought no answer. The platform goes on asking slowly. */
+    escalated?: boolean;
+  };
+  pending_transactions?: Array<ServiceTransactionRef>;
   branches?: unknown;
   revision?: number;
   interaction?: unknown;
@@ -67,15 +101,25 @@ export interface ServiceSnapshot {
   error?: unknown;
   /** Why the current step last failed while the platform keeps retrying it: {code, message, step}. Null once the step went through. */
   last_step_error?: unknown;
+  /** Why the request does not go on by itself, who has to act and which actions the platform accepts. Null while it works, waits for an answer it asked for, or has ended. */
+  handling?: ServiceHandling | null;
+  /** How a request ended that left something with a target. Each item names operation key, target, currency, units left, units returned, the responsible person, the reason and who decided. */
+  settlement?: null | {
+    outcome: "residual";
+    items: Array<Record<string, unknown>>;
+  };
   acknowledged?: unknown;
   digest?: string;
   created_at?: number;
   decisions?: Array<ServiceDecision>;
   pending?: unknown;
   effects?: unknown;
-}
+};
 
 export type ServiceEventType = "request.accepted" | "request.started" | "request.progress" | "request.completed" | "request.failed" | "request.cancelling" | "request.cancelled" | "request.feedback" | "progress" | "message" | "file.available" | "interaction.required" | "interaction.closed" | "interaction.resolved" | "delivery.acknowledged" | "call.accepted" | "call.progress" | "controller.accepted" | "controller.answered" | "controller.delivered" | "controller.failed" | "controller.cancelled";
+
+/** Event types a cluster Control records for a request. Only the service.events RPC returns them; /service/events, the feed and webhooks report the types missing from ServiceEventType as request.progress. */
+export type ServiceTimelineEventType = "request.accepted" | "request.started" | "request.progress" | "request.completed" | "request.failed" | "request.cancelling" | "request.cancelled" | "request.blocked" | "request.migrated" | "request.released" | "request.resumed" | "file.available" | "interaction.required" | "interaction.resolved" | "interaction.vote" | "effect.prepared" | "effect.deferred" | "signals.required" | "signals.resolved" | "transaction.required" | "transaction.changed" | "transaction.disputed" | "transaction.resolved" | "agent.required" | "agent.claimed" | "agent.checkpoint" | "agent.yielded" | "agent.reconciled" | "agent.closed" | "agent.model_call" | "agent.model_answered" | "agent.released" | "agent.resumed" | "tool.proposed" | "tool.approved" | "tool.rejected" | "tool.approval_void" | "tool.committed" | "delivery.accepted" | "delivery.rejected" | "child.accepted" | "child.waiting" | "child.progress" | "child.question" | "child.observed" | "child.completed" | "child.adopted" | "delegation.required" | "delegation.accepted" | "delegation.withdrawn" | "saga.approve" | "saga.approval_void" | "saga.permit" | "saga.dispatched" | "saga.probe" | "saga.observed" | "saga.inverse" | "saga.resume" | "saga.settle" | "saga.close_permit" | "saga.close_unsent" | "saga.review" | "saga.reviewed" | "saga.abort";
 
 /** One element of GET /service/events. seq is the per-request cursor; the SSE id is the same number. */
 export interface ServiceEvent {
@@ -95,16 +139,37 @@ export interface ServiceFeedPage {
   next_cursor: number;
 }
 
-export type ServiceErrorCode = "unauthenticated" | "grant_expired" | "permission_denied" | "not_found" | "invalid_params" | "idempotency_conflict" | "revision_conflict" | "interaction_closed" | "interaction_expired" | "storage_busy" | "rate_limited" | "method_not_found" | "domain_service_rejected" | "storage";
+/** The open question of a request that is blocked or keeps retrying a step. */
+export type ServiceHandling = {
+  code: string;
+  message: string;
+  responsible: "operator" | "developer" | "counterparty";
+  /** The platform keeps trying meanwhile. */
+  retrying: boolean;
+  /** The business operation in question: its key, the team its contract names, the time the platform goes on by itself and the units still with the target. */
+  operation?: Record<string, unknown>;
+  actions: Array<{
+    /** resume, cancel, reconcile_charge, transaction, approve, reject, replace_undo, accept_residual or allow_attempt. Ignore unknown actions. */
+    action: string;
+    method: string;
+    role: string;
+  }>;
+};
+
+export type ServiceErrorCode = "unauthenticated" | "grant_expired" | "permission_denied" | "not_found" | "invalid_params" | "idempotency_conflict" | "revision_conflict" | "interaction_closed" | "interaction_expired" | "storage_busy" | "rate_limited" | "queue_full" | "group_limit" | "writer_unavailable" | "transaction_rolled_back" | "commit_unknown" | "method_not_found" | "domain_service_rejected" | "storage";
 
 /** JSON-RPC error object. data.code carries the stable code. /service/* HTTP routes return it as the body; with X-DevDesk-Error-Version: 2 the status follows ServiceHttpErrorStatus, otherwise every failure is 403. The /v1 REST routes answer with ServiceProblem instead. */
-export interface ServiceError {
+export type ServiceError = {
   code: number;
   message: string;
   data?: {
     code: ServiceErrorCode;
+    /** Present when the same call with the same request_key or command_id may be repeated. */
+    retryable?: true;
+    /** With retryable: whether the call changed nothing or may have been applied. A repeat of an applied call returns its original result. */
+    outcome?: "not_applied" | "unknown";
   };
-}
+};
 
 /** HTTP status per error code: always on the /v1 REST routes, and on /service/* when X-DevDesk-Error-Version: 2 is sent. Codes not listed are 403. */
 export interface ServiceHttpErrorStatus {
@@ -119,6 +184,12 @@ export interface ServiceHttpErrorStatus {
   interaction_expired?: 410;
   storage_busy?: 503;
   rate_limited?: 429;
+  queue_full?: 429;
+  group_limit?: 429;
+  writer_unavailable?: 503;
+  transaction_rolled_back?: 503;
+  commit_unknown?: 503;
+  storage?: 503;
 }
 
 /** RFC 9457 problem details (application/problem+json), the body of every failed /v1 REST call. status follows ServiceHttpErrorStatus; code is the same stable code as data.code on /rpc. Error data of a domain handler appears as extra members; callers must ignore unknown members. */

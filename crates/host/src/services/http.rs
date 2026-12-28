@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
-    Event, HeaderMap, IntoResponse, Json, KeepAlive, Query, Response, Sse, State, StatusCode,
-    domain_sandbox, header, stream,
+    Event, HeaderMap, HeaderValue, IntoResponse, Json, KeepAlive, Query, Response, Sse, State,
+    StatusCode, domain_sandbox, header, stream,
 };
 use std::{collections::HashMap, convert::Infallible, time::Duration};
 
@@ -26,9 +26,7 @@ pub(crate) async fn external_rpc(
     .await;
     match out {
         Ok(Ok(v)) => Json(json!({"jsonrpc":"2.0","id":id,"result":v})).into_response(),
-        Ok(Err(e)) => {
-            Json(json!({"jsonrpc":"2.0","id":id,"error":crate::failure(e)})).into_response()
-        }
+        Ok(Err(e)) => Json(json!({"jsonrpc":"2.0","id":id,"error":failure(e)})).into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }
@@ -78,27 +76,41 @@ pub(super) fn error_status(code: &str) -> StatusCode {
         "not_found" => StatusCode::NOT_FOUND,
         "idempotency_conflict" | "revision_conflict" | "interaction_closed" => StatusCode::CONFLICT,
         "interaction_expired" => StatusCode::GONE,
-        "storage_busy" => StatusCode::SERVICE_UNAVAILABLE,
-        "rate_limited" => StatusCode::TOO_MANY_REQUESTS,
-        _ => StatusCode::FORBIDDEN,
+        _ => repeat_status(code).unwrap_or(StatusCode::FORBIDDEN),
     }
 }
+/// The status of an error that a caller may answer with the same call. Both hosts use it.
+pub(crate) fn repeat_status(code: &str) -> Option<StatusCode> {
+    use devdesk_core::service_runtime::failure::{Repeat, repeat};
+    Some(match repeat(code)? {
+        Repeat::Full => StatusCode::TOO_MANY_REQUESTS,
+        Repeat::Undone | Repeat::Unknown => StatusCode::SERVICE_UNAVAILABLE,
+    })
+}
+/// The window of the ingress limit is a minute; other resources free themselves sooner.
+pub(super) fn repeat_after(code: &str) -> HeaderValue {
+    HeaderValue::from_static(if code == "rate_limited" { "60" } else { "1" })
+}
+/// The error body, with what a caller may do about it.
+fn failure(e: Error) -> Value {
+    let repeat = devdesk_core::service_runtime::failure::repeat(&e.code);
+    let mut body = crate::failure(e);
+    if let Some(repeat) = repeat {
+        body["data"]["retryable"] = json!(true);
+        body["data"]["outcome"] = json!(repeat.outcome());
+    }
+    body
+}
 fn failure_response(e: Error, v2: bool) -> Response {
+    let pause = repeat_after(&e.code);
     let status = if v2 {
         error_status(&e.code)
     } else {
         StatusCode::FORBIDDEN
     };
-    let mut response = (status, Json(crate::failure(e))).into_response();
-    if v2 && status == StatusCode::SERVICE_UNAVAILABLE {
-        response
-            .headers_mut()
-            .insert(header::RETRY_AFTER, "1".parse().expect("static header"));
-    }
-    if v2 && status == StatusCode::TOO_MANY_REQUESTS {
-        response
-            .headers_mut()
-            .insert(header::RETRY_AFTER, "60".parse().expect("static header"));
+    let mut response = (status, Json(failure(e))).into_response();
+    if status == StatusCode::SERVICE_UNAVAILABLE || status == StatusCode::TOO_MANY_REQUESTS {
+        response.headers_mut().insert(header::RETRY_AFTER, pause);
     }
     response
 }
@@ -188,7 +200,7 @@ pub(super) fn download(app: &App, auth: &Credential, p: &Value) -> Result<Respon
         .into_response())
 }
 /// Subscriptions (per-request and per-scope streams) one Host serves at once.
-pub(super) static STREAMS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(64);
+pub(crate) static STREAMS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(64);
 fn page(app: &App, h: &HeaderMap, q: HashMap<String, String>, cursor: u64) -> Result<Vec<Value>> {
     if app.stopping.load(std::sync::atomic::Ordering::Acquire) {
         return Err(denied());
@@ -307,10 +319,10 @@ pub(crate) async fn events(
 }
 /// An SSE stream of one request's events from a first `batch`. It polls for more until a
 /// terminal event, an error (revoked token, Host stopping) or the client leaves.
-pub(super) fn request_stream<P, F>(
+pub(crate) fn request_stream<P, F>(
     batch: Vec<Value>,
     cursor: u64,
-    permit: tokio::sync::SemaphorePermit<'static>,
+    permit: impl Send + 'static,
     poll: P,
 ) -> Response
 where
@@ -366,6 +378,10 @@ mod tests {
             ("interaction_expired", StatusCode::GONE),
             ("storage_busy", StatusCode::SERVICE_UNAVAILABLE),
             ("rate_limited", StatusCode::TOO_MANY_REQUESTS),
+            ("queue_full", StatusCode::TOO_MANY_REQUESTS),
+            ("commit_unknown", StatusCode::SERVICE_UNAVAILABLE),
+            ("writer_unavailable", StatusCode::SERVICE_UNAVAILABLE),
+            ("transaction_rolled_back", StatusCode::SERVICE_UNAVAILABLE),
             ("permission_denied", StatusCode::FORBIDDEN),
             ("anything_else", StatusCode::FORBIDDEN),
         ] {
@@ -389,18 +405,24 @@ mod tests {
     }
 
     #[test]
-    fn the_published_event_types_match_what_the_ledger_may_record() {
+    fn the_published_event_types_match_what_the_ledgers_may_record() {
+        use devdesk_core::service_runtime::events;
         let schema = schema();
-        let mut published: Vec<&str> = schema["$defs"]["ServiceEventType"]["enum"]
-            .as_array()
-            .expect("event type enum")
-            .iter()
-            .filter_map(Value::as_str)
-            .collect();
-        let mut recorded = store::EVENT_TYPES.to_vec();
-        published.sort_unstable();
-        recorded.sort_unstable();
-        assert_eq!(published, recorded);
+        for (name, recorded) in [
+            ("ServiceEventType", events::PUBLIC),
+            ("ServiceTimelineEventType", events::TIMELINE),
+        ] {
+            let mut published: Vec<&str> = schema["$defs"][name]["enum"]
+                .as_array()
+                .expect("event type enum")
+                .iter()
+                .filter_map(Value::as_str)
+                .collect();
+            let mut recorded = recorded.to_vec();
+            published.sort_unstable();
+            recorded.sort_unstable();
+            assert_eq!(published, recorded, "{name}");
+        }
     }
 
     #[test]

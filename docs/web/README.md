@@ -1,12 +1,18 @@
 # Web 前端架构总览（`web/`）
 
-`web/` 构建 L0 浏览器外壳和共享前端库。自带 L3 领域页面可在 `plugins/*/web/` 独立构建，也可由包脚本生成。外部 L3 独立发布。下图展示 Web Core、Kit 与 SDK 的源码依赖。平台层级 L0/L1/L2/L3 的职责见[领域平台架构](../design/domain-platform.md#四层职责与源码)。
+`web/` 构建两个浏览器入口和两个共享前端库：
 
----
+| 产物 | 说明 |
+| --- | --- |
+| `index.html` | 工作台，连接开发 Host。领域、配置、工作流和讨论都在这里 |
+| `cluster.html` | [集群管理页](core-workbench.md#集群管理页)，连接集群 Control，审批、处置和查看单个领域服务的调用 |
+| `/assets/devdesk-ui.mjs`、`/assets/devdesk-kit.mjs` | Web SDK 与 Web Kit，供领域页面在运行时共用 |
 
-[领域服务设计](../design/domain-services.md)要求自带和外部 L3 通过同一 L2 业务契约提交、查询和恢复。现有 iframe 与父桥承担自带页面的传输和隔离。旧页面直调底层业务 RPC 的迁移见[三包计划](../plans/domain-services/PACKAGES.md)。下文的三层目录仅指共享 Web 代码的依赖关系。
+自带 L3 领域页面可在 `plugins/*/web/` 独立构建，也可由包脚本生成。外部 L3 独立发布。平台层级 L0/L1/L2/L3 的职责见[领域平台架构](../design/domain-platform.md#四层职责与源码)。
 
-## 三层目录与单向依赖 DAG
+自带和外部 L3 都通过同一 L2 业务契约提交、查询和恢复，见[领域服务设计](../design/domain-services.md)。
+
+## 三层目录与单向依赖
 
 ```mermaid
 flowchart TD
@@ -22,45 +28,39 @@ flowchart TD
   Domain -. "Rollup external + output.paths" .-> Kit
 ```
 
-三层单向依赖由 `web/eslint.config.js` 的 `no-restricted-imports` 规则作为**编译级错误（error）**强制执行，零反向导入：
+依赖只能向下。SDK 不得导入 Kit 与 Core、Kit 不得导入 Core，由 `web/eslint.config.js` 的 `no-restricted-imports` 检查。三者都不得导入 `plugins/`，由 `scripts/check/check-web-boundaries.mjs` 和 Vite 构建守卫检查。
 
 | 源码目录 | 产物入口 | 允许依赖 | 禁止依赖 |
 | --- | --- | --- | --- |
 | `web/src/sdk/` | `assets/devdesk-ui.mjs` | SDK 与第三方运行时 | `kit/`、`core/`、`plugins/` |
 | `web/src/kit/` | `assets/devdesk-kit.mjs` | Kit、SDK 与第三方运行时 | `core/`、`plugins/` |
-| `web/src/core/` | `index.html` 与应用及沙箱入口 | Core、Kit、SDK | `plugins/` |
-
----
+| `web/src/core/` | `index.html`、`cluster.html` 与沙箱入口 | Core、Kit、SDK | `plugins/` |
 
 ## 隔离页面与共享模块
 
 领域页面默认在隔离 iframe 内运行。在各自的页面上下文内，领域组件与 Web Kit 使用同一份 React 和 SDK 构建产物。iframe 经 `MessageChannel` 取得领域上下文、授权 RPC 和项目事件。受信任签名的包可请求 `isolation: "inline"`，此时页面和外壳共享 React 树与请求缓存。
 
-1. **Web Core 固定路径导出**：`web/vite.core.config.ts` 将 `src/sdk/domain-sdk.ts` 与 `src/kit/kit-main.ts` 以 `preserveEntrySignatures: "exports-only"` 分别构建为固定文件名 `/assets/devdesk-ui.mjs` 与 `/assets/devdesk-kit.mjs`。其中 `domain-sdk.ts` 显式重新导出 `react`、`react-dom`（`createPortal`）与 `react/jsx-runtime`（`jsx`/`jsxs`）。
-2. **领域构建期路径重写**：领域插件通过 `sdk/domain/vite.mjs` 的 `createDomainConfig` 构建。Rollup 将 `react`、`react/jsx-runtime`、`react-dom`、`@devdesk/web-sdk` 与 `@devdesk/web-kit` 标记为 `external`（`makeAbsoluteExternalsRelative: false`），并通过 **`output.paths`** 在打包输出阶段直接重写为绝对模块路径：
+1. Web Core 固定路径导出：`web/vite.core.config.ts` 将 `src/sdk/domain-sdk.ts` 与 `src/kit/kit-main.ts` 以 `preserveEntrySignatures: "exports-only"` 分别构建为固定文件名 `/assets/devdesk-ui.mjs` 与 `/assets/devdesk-kit.mjs`。其中 `domain-sdk.ts` 显式重新导出 `react`、`react-dom`（`createPortal`）与 `react/jsx-runtime`（`jsx`/`jsxs`）。
+2. 领域构建期路径重写：领域插件通过 `sdk/domain/vite.mjs` 的 `createDomainConfig` 构建。Rollup 将 `react`、`react/jsx-runtime`、`react-dom`、`@devdesk/web-sdk` 与 `@devdesk/web-kit` 标记为 `external`（`makeAbsoluteExternalsRelative: false`），并通过 `output.paths` 在打包输出阶段重写为绝对模块路径：
    - `@devdesk/web-kit` → `/assets/devdesk-kit.mjs`
    - `react`、`react/jsx-runtime`、`react-dom`、`@devdesk/web-sdk` → `/assets/devdesk-ui.mjs`
-3. **运行时按隔离模式解析**。同源内联直接使用固定的 `/assets/` 模块 URL。隔离 iframe 的引导文档提供自己的 import map，把这些 URL 映射到受令牌保护的 `/sandbox-assets/`，主外壳入口继续使用静态模块路径。
-
----
+3. 运行时按隔离模式解析：同源内联直接使用固定的 `/assets/` 模块 URL。隔离 iframe 的引导文档提供自己的 import map，把这些 URL 映射到受令牌保护的 `/sandbox-assets/`，主外壳入口继续使用静态模块路径。
 
 ## 阅读导航
 
 | 文档 | 内容摘要 |
 | --- | --- |
-| [Web Core 工作台外壳](core-workbench.md) | `web/src/core/` 启动认证、数据集初始化、Host 重启检测、`/domain-events` SSE、URL 路由、动态领域装载、空领域冒烟与领域管理 |
+| [Web Core 工作台外壳](core-workbench.md) | `web/src/core/` 启动认证、数据集初始化、Host 重启检测、SSE、URL 路由、动态领域装载、领域管理，以及集群管理页 |
 | [Web SDK 参考（`@devdesk/web-sdk`）](sdk.md) | `web/src/sdk/` 全部公开导出、`DomainContext`、布局插槽、`ActionFeedback`、统一请求边界、`QueryCache` 与运行态事件订阅 |
 | [Web Kit 组件参考（`@devdesk/web-kit`）](kit.md) | `web/src/kit/` 的主要模块（公开导出见 `kit-main.ts`），覆盖配置管理、工作流编排/执行、角色讨论与经验、设置/运行环境/权限与阅读器 |
 | [构建、规范、样式与测试](build-and-standards.md) | Vite/TypeScript 构建、边界守卫、ESLint/Prettier 规范、状态/异步/草稿约定、`--devdesk-*` CSS Design Tokens 与 Playwright E2E |
-
----
 
 ## 常用 npm 脚本
 
 以下命令均在仓库根目录通过 `npm --prefix web run <script>` 执行：
 
 ```bash
-# 类型检查并构建正式 Web Core 静态产物（输出到 web/dist/core/）
+# 类型检查并构建工作台与集群管理页（输出到 web/dist/core/）
 npm --prefix web run build:core        # 等价于 npm --prefix web run build
 
 # 全量 ESLint 静态检查（零警告门禁 --max-warnings 0，覆盖 web/ 与 tests/browser/）

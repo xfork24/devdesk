@@ -9,6 +9,8 @@ mod configuration_reset;
 #[path = "storage/connection_pool.rs"]
 mod connection_pool;
 pub mod host_tuning;
+#[path = "storage/service_cluster.rs"]
+pub mod service_cluster;
 pub use connection_pool::{with_busy_limit, with_workspace_read_budget};
 #[path = "workflow/domain_entity_page.rs"]
 mod domain_entity_page;
@@ -50,6 +52,7 @@ mod step_facts;
 pub mod storage_maintenance;
 #[path = "performance/store_changes.rs"]
 mod store_changes;
+pub mod telemetry;
 #[path = "conversation/tool_calls.rs"]
 mod tool_calls;
 #[path = "workflow/workflow_details.rs"]

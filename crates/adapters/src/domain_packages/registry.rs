@@ -573,6 +573,22 @@ impl DomainPackages {
         managed: Option<ArchiveLocation>,
     ) -> Result<Value> {
         let package = Package::read(bytes, None)?;
+        for contract in &package.manifest.services {
+            use devdesk_core::service_runtime::capability;
+            if contract["internal"] != true && !capability::declaration(contract).is_null() {
+                let inventory = capability::inventory(&package.manifest.services, contract)?;
+                let row = json!({"service":contract["id"],"version":contract["version"],"contract":contract,"digest":package.digest});
+                Self::preflight_service(&row, &inventory)?;
+                let profile = Self::development_profile(&row)?;
+                if let Some(keys) = profile.get("trusted_keys") {
+                    let trust: Vec<signature::TrustedKey> = serde_json::from_value(keys.clone())
+                        .map_err(|_| invalid("无效的发布者配置"))?;
+                    if package.signature_report(&trust).status != "trusted" {
+                        return Err(err("untrusted_release", "发布者未授权"));
+                    }
+                }
+            }
+        }
         let mut db = self.registry_connection()?;
         let trusted = Self::trusted_keys_locked(&db)?;
         let review =
@@ -679,4 +695,78 @@ pub(super) fn insert_package_metadata(db: &Connection, package: &Package) -> Res
     )
     .map_err(storage)?;
     Ok(())
+}
+
+impl DomainPackages {
+    /// The deployment operator supplies this profile outside of the signed ZIP.
+    pub fn development_profile(r: &Value) -> Result<Value> {
+        let path = std::env::var_os("DEVDESK_EXECUTION_PROFILE")
+            .ok_or_else(|| err("capability_denied", "开发态缺少受信能力配置"))?;
+        let bytes =
+            std::fs::read(path).map_err(|_| err("capability_denied", "无法读取能力配置"))?;
+        let profiles: Value = serde_json::from_slice(&bytes)
+            .map_err(|_| err("capability_denied", "无效的能力配置"))?;
+        let profile = if profiles["services"].is_object() {
+            profiles["services"][r["service"].as_str().ok_or_else(|| invalid("服务缺失"))?].clone()
+        } else {
+            profiles
+        };
+        if profile["service"] != r["service"]
+            || profile["version"] != r["version"]
+            || profile["project_id"]
+                .as_str()
+                .is_some_and(|p| r["project_id"].is_string() && r["project_id"] != p)
+            || !profile["authorized_digests"]
+                .as_array()
+                .is_some_and(|a| a.contains(&r["digest"]))
+        {
+            return Err(err("capability_denied", "制品摘要或调用范围未经授权"));
+        }
+        if let Some(path) = profile.get("withdrawals_file") {
+            let bytes = std::fs::read(path.as_str().ok_or_else(|| invalid("缺少撤权策略"))?)
+                .map_err(|_| err("capability_denied", "无法读取撤权清单"))?;
+            let revoked: Value =
+                serde_json::from_slice(&bytes).map_err(|_| invalid("无效的撤权策略"))?;
+            if revoked["version"] != 1
+                || revoked["digests"]
+                    .as_array()
+                    .is_some_and(|a| a.contains(&r["digest"]))
+                || revoked["grants"].as_array().is_some_and(|a| {
+                    a.iter().any(|item| {
+                        profile["capability_snapshot"]["grants"]
+                            .as_array()
+                            .is_some_and(|all| all.contains(item))
+                    })
+                })
+                || revoked["key_ids"].as_array().is_some_and(|a| {
+                    profile["trusted_keys"]
+                        .as_array()
+                        .is_some_and(|keys| keys.iter().any(|k| a.contains(&k["key_id"])))
+                })
+            {
+                return Err(err("capability_denied", "已撤销执行权限"));
+            }
+        }
+        Ok(profile)
+    }
+
+    pub fn preflight_service(r: &Value, inventory: &Value) -> Result<()> {
+        use devdesk_core::service_runtime::capability;
+        let contract = &r["contract"];
+        let profile = Self::development_profile(r)?;
+        capability::authorize(
+            inventory,
+            &profile["capability_snapshot"],
+            devdesk_core::extension_runtime::now(),
+        )?;
+        let d = capability::declaration(contract);
+        for role in d["roles"].as_array().into_iter().flatten() {
+            let role = role.as_str().ok_or_else(|| invalid("岗位无效"))?;
+            capability::agent(contract, role, &profile["agents"][role])?;
+            if !profile["development_receipts"][role].is_array() {
+                return Err(err("capability_denied", "开发态缺少已冻结的模型回执"));
+            }
+        }
+        Ok(())
+    }
 }

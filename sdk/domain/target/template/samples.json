@@ -1,0 +1,29 @@
+{
+  "currency": "CNY",
+  "actions": {
+    "charge": { "units": 10000, "payload": { "action": "charge", "order": "{subject}", "amount": "{units}" } },
+    "refund": { "payload": { "action": "refund", "order": "{subject}", "amount": "{units}" } },
+    "reserve": { "units": 1, "payload": { "action": "reserve", "order": "{subject}", "amount": "{units}" } },
+    "renew": { "units": 1, "payload": { "action": "renew", "order": "{subject}", "amount": "{units}" } },
+    "confirm": { "units": 1, "payload": { "action": "confirm", "order": "{subject}", "amount": "{units}" } },
+    "release": { "units": 1, "payload": { "action": "release", "order": "{subject}", "amount": "{units}" } },
+    "return": { "units": 1, "payload": { "action": "return", "order": "{subject}", "amount": "{units}" } },
+    "record": { "units": 1, "payload": { "action": "record", "order": "{subject}", "amount": "{units}" } },
+    "void": { "units": 1, "payload": { "action": "void", "order": "{subject}", "amount": "{units}" } },
+    "adjust": {
+      "units": 1,
+      "payload": { "action": "adjust", "order": "{subject}", "amount": "{units}", "changes": [{ "item": "A", "delta": -1 }, { "item": "B", "delta": -1 }] }
+    },
+    "restore": {
+      "units": 1,
+      "payload": { "action": "restore", "order": "{subject}", "amount": "{units}", "changes": [{ "item": "A", "delta": -1 }, { "item": "B", "delta": -1 }] }
+    }
+  },
+  "refused": {
+    "charge": { "units": 1000001, "payload": { "action": "charge", "order": "{subject}", "amount": "{units}" } },
+    "adjust": {
+      "units": 1,
+      "payload": { "action": "adjust", "order": "{subject}", "amount": "{units}", "changes": [{ "item": "A", "delta": -1 }, { "item": "B", "delta": -1000000 }] }
+    }
+  }
+}

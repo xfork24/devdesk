@@ -1,51 +1,54 @@
 # 通用内核目录清单（`kernel/core/`）
 
-`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v24"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、278 条源定义**，包含 4 条兼容归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。
+`kernel/core/` 是内核的出厂配置目录，当前为 `schema_version: 1`、`bundle_version: "core-v24"`，共 15 个源分类、278 条源定义，其中 4 条是归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。条目以 [`manifest.json`](../../kernel/core/manifest.json) 为准，配套文件是 [`defaults.json`](../../kernel/core/defaults.json) 与反向引用索引 `reference-usage.json`。
 
 ## 1. 出厂默认选择（`defaults.json`）
 
-`kernel/core/defaults.json` 规定未显式覆写时的默认运行栈与编排预算：
+未显式覆写时采用以下默认值：
 
 | 配置项 | 默认值 | 说明 |
 |---|---|---|
 | `model_ref` | `builtin-model-gpt-6-2-sol-high:1` | 默认模型 |
 | `harness_ref` | `builtin-harness-codex-managed:2` | 默认 Harness |
-| `role_agent_bindings` | `builtin-devdesk-agent-administrator-pi-glm-5-3-flash:1` | 全局管理员使用 Pi 与 GLM 5.3 Flash |
+| `role_agent_bindings`（管理员） | `builtin-devdesk-role-administrator:2` → `builtin-devdesk-agent-administrator-pi-glm-5-3-flash:1` | Pi 与 GLM 5.3 Flash |
+| `role_agent_bindings`（平台助手） | `builtin-devdesk-role-assistant:1` → `builtin-devdesk-agent-assistant-pi-glm-5-3-flash:1` | Pi 与 GLM 5.3 Flash |
 | `sandbox_ref` | `builtin-sandbox-docker:4` | 默认容器沙箱 |
 | `harness_permission_ref` | `builtin-permission-harness-full-access:2` | 默认 Harness 权限预设 |
 | `sandbox_permission_ref` | `builtin-permission-sandbox-full-access:2` | 默认 Sandbox 权限预设 |
 | `authoring.execution_budget` | `{ "max_turns": 8, "timeout_seconds": 300, "retry_limit": 5 }` | 默认执行轮次、单次超时（秒）与重试上限 |
+
+`tool_selections` 列出各内核行为接受的工具修订，见[内核目录说明第 4 节](README.md#4-工具定义与实现的分界)。
 
 ## 2. 分类总览（15 类 / 278 条）
 
 | 源分类（`type`） | 数量 | 用途概述 |
 |---|---:|---|
 | `role` | 2 | 管理员与平台助手 |
-| `skill` | 5 | 平台发现、执行与恢复、 Agent 自我改进、平台改进与问题诊断 Skill |
-| `spec` | 7 | 平台操作、 基础测试回执、问题诊断、目标交付文档、文件、归档及源码规范 |
+| `skill` | 5 | 平台发现、执行与恢复、Agent 自我改进、平台改进、问题诊断 |
+| `spec` | 7 | 平台操作、基础测试回执、问题诊断、目标交付文档、文件、归档及源码规范 |
 | `standard` | 1 | 旧基础维护标准归档 |
 | `workflow` | 2 | 问题诊断流程，旧基础测试流程归档 |
 | `delivery_type` | 7 | 问题证据与诊断结论、基础测试回执、目标交付文档、文件、归档及源码 |
 | `capability` | 73 | 平台助手、管理员、Agent 自我改进和问题诊断的能力装配 |
 | `agent` | 72 | 平台助手、管理员和只读问题诊断各有 24 种 Harness 和模型组合 |
 | `model` | 8 | 内置预置模型定义 |
-| `harness` | 6 | 六种受管 Harness（最新修订） |
-| `sandbox` | 1 | 受管 Docker 沙箱镜像配方（最新修订） |
+| `harness` | 6 | 六种受管 Harness |
+| `sandbox` | 1 | 受管 Docker 沙箱镜像配方 |
 | `model_provider` | 15 | 按 Harness 归属的模型服务路由 |
 | `model_catalog` | 5 | 非 Codex Harness 的固定模型目录 |
 | `permission_profile` | 4 | v2 不可变权限预设（Harness 2 条 + Sandbox 2 条，Full Access / Read-Only） |
 | `tool` | 70 | 6 条 `harness.native` 原生工具 + 64 条通用 `platform` 平台工具 |
 | **合计** | **278** | |
 
-`builtin-devdesk-role-assistant:1` 通过两个 Skill、一份 Spec 和五个全局平台工具发现并调用能力。默认绑定 Pi 与 GLM 5.3 Flash。管理员和平台助手的角色、工具范围与默认绑定相互独立。
+平台助手 `builtin-devdesk-role-assistant:1` 的 Capability 引用两个 Skill、一份 Spec 和五个 `capability.*` 工具，另带配置读取与规范预检工具。管理员和平台助手的角色、工具范围与默认绑定相互独立。
 
 `builtin-capability-agent-improvement:2` 预置 Codex Harness、GPT‑6.3 Astra High、通用改进 Skill 及证据读取工具，声明支持 Workflow 和 Skill 改进。项目可给指定 Agent 绑定此定义或派生配置，再显式启用改进策略。 [自我改进 Capability 配置](../design/configuration.md#agent-自我改进-capability)
 
-`builtin-devdesk-workflow-finding-diagnosis:1` 是[问题诊断](../crates/devdesk-core/improvement-findings.md)使用的单步只读流程，按项目显式选择或主管的有效组合匹配独立诊断 Agent。该组合只有配置读取工具，不能读取业务交付和会话。
+`builtin-devdesk-workflow-finding-diagnosis:1` 是[问题诊断](../crates/devdesk-core/improvement-findings.md)使用的单步只读流程，按项目显式选择或主管的有效组合匹配独立诊断 Agent。诊断 Agent 只有原生工具和配置读取工具，不能读取业务交付和会话。
 
 ## 3. 空领域管理员与交付配置（5 类）
 
-Host 在未激活任何领域 ZIP 时仍可使用 DevDesk Manager。全局讨论与软件开发包默认选择 Pi 与 GLM 5.3 Flash。内核通过 `defaults.json` 的 `role_agent_bindings` 指定管理员。管理员可选 Codex 2 种、DSH、Pi、OpenCode 各 6 种以及 mcode、ZCode 各 2 种模型组合。各组合保留相同的管理技能与平台工具，原生工具随 Harness 选择。下表列出当前管理员及其交付配置。
+没有激活领域 ZIP 时，仍可使用管理员 DevDesk Manager。它可选 24 种组合：Codex 2 种，DSH、Pi、OpenCode 各 6 种，mcode、ZCode 各 2 种。各组合的管理技能与平台工具相同，原生工具随 Harness 选择。下表列出默认管理员及其交付配置。
 
 | 分类 | 源标识与修订 | 名称 | 核心定义 |
 |---|---|---|---|
@@ -55,7 +58,7 @@ Host 在未激活任何领域 ZIP 时仍可使用 DevDesk Manager。全局讨论
 | `capability` | `builtin-devdesk-capability-administrator-pi-glm-5-3-flash:1` | DevDesk Manager · Platform Improvement · Pi · GLM 5.3 Flash | 管理员的模型、Harness、技能和工具 |
 | `agent` | `builtin-devdesk-agent-administrator-pi-glm-5-3-flash:1` | DevDesk Manager · Platform Improvement · Pi · GLM 5.3 Flash | 绑定当前 Role 与 Capability |
 
-旧基础测试流程及其 Skill、Delivery、Spec、Standard 已退出目录。随包归档的精确修订用于读取历史执行和支持绑定旧版管理员的领域包。
+4 条归档源（`builtin-devdesk-workflow-smoke:1`、`builtin-devdesk-standard-maintenance:1` 及其 Spec 与 Delivery）只用于读取历史执行，不提供给新配置选择。
 
 领域业务分析师的 Role、Capability、Agent 和访谈 Skill 随[领域接入包](../plugins/domain-onboarding.md)提供。旧数据集中的同名出厂修订仅供历史会话和签署追溯。
 
@@ -87,27 +90,27 @@ Host 在未激活任何领域 ZIP 时仍可使用 DevDesk Manager。全局讨论
 | `builtin-harness-opencode-managed:2` | OpenCode Harness | `opencode` | `2.4.1` | `["opencode", "acp"]` | Linux arm64/amd64 容器二进制 release SHA-256（MIT） | 上述 4 项 + `dynamic-tools`, `external-tools`, `platform-tools`, `orchestration` |
 | `builtin-harness-pi-managed:2` | Pi Harness | `pi` | `1.6.0` | `["pi", "--mode", "rpc"]` | `@earendil-works/pi-coding-agent`（MIT），`PI_CODING_AGENT_DIR=/state/pi`、`PI_OFFLINE=1` | 上述 4 项 + `dynamic-tools`, `external-tools`, `platform-tools`, `orchestration` |
 
-DSH v3 配方引用受版本控制的资产，执行用只读挂载中的规范策略与 runner。Runner 前缀的 `--allow-network` 由冻结的 DevDesk 权限提供，其余参数由 DSH 负责。
+DSH v3 配方引用受版本控制的资产，执行时使用只读挂载中的策略与 runner。Runner 前缀的 `--allow-network` 由冻结的 DevDesk 权限提供，其余参数由 DSH 负责。
 
-## 6. Sandbox 定义（`sandbox`，3 个修订）
+## 6. Sandbox 定义（`sandbox`，1 条）
 
 | 字段 | 取值 |
 |---|---|
-| 源标识与修订 | `builtin-sandbox-docker:4`（Docker Sandbox，保留修订 2、3） |
+| 源标识与修订 | `builtin-sandbox-docker:4`（Docker Sandbox） |
 | `provider` / `runtime_version` | `docker` / `"1"` |
 | `enforcement` | `docker-worker/v1` |
 | `platforms` | `["linux/aarch64", "linux/x86_64"]` |
 | `build.base_image` | `node:24.13.0-bookworm-slim@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f` |
 | `build.packages` | `["ca-certificates", "bubblewrap", "python3", "git", "ripgrep"]` |
-| `build.python_packages` | 固定版本的 `jsonschema`、`defusedxml` 及其依赖，修订 3 起提供 |
+| `build.python_packages` | 固定版本的 `jsonschema`、`defusedxml` 及其依赖 |
 
-容器镜像构建时由选定的 Harness 与 Sandbox 源定义组合生成 Dockerfile，并在独立临时构建目录中执行，不复制仓库根目录上下文。
+构建镜像时，由选定的 Harness 与 Sandbox 源定义生成 Dockerfile，在独立临时目录中执行，不复制仓库根目录。
 
 ## 7. 模型服务（`model_provider`，15 条）与模型目录（`model_catalog`，5 条）
 
 ### 7.1 `model_provider`（15 条）
 
-模型服务按所属 Harness 分组登记认证类型、协议、端点与凭据账户前缀：
+模型服务按所属 Harness 分组，登记认证类型、协议、端点与凭据变量：
 
 | 源标识与修订 | `harness` | `id` | `kind` | `protocol` | 端点（`endpoint`） | API Key 环境变量 / 要求 |
 |---|---|---|---|---|---|---|
@@ -129,7 +132,7 @@ DSH v3 配方引用受版本控制的资产，执行用只读挂载中的规范�
 
 ### 7.2 `model_catalog`（5 条）
 
-每条 `model_catalog` 通过 `recipe_digest` 锚定固定运行时配方，并列出其覆盖的 `provider_ref` 及已验证模型的上下文/输出窗口（Codex 使用其原生 OAuth 模型目录，无需静态 `model_catalog`）：
+每条 `model_catalog` 用 `recipe_digest` 绑定固定运行时配方，列出覆盖的 `provider_ref` 及模型的上下文与输出窗口。Codex 使用原生 OAuth 模型目录，没有静态 `model_catalog`。
 
 | 源标识与修订 | 名称 | 涵盖服务与固定模型 |
 |---|---|---|
@@ -141,7 +144,7 @@ DSH v3 配方引用受版本控制的资产，执行用只读挂载中的规范�
 
 ## 8. 权限预设（`permission_profile`，4 条）
 
-全部内置权限预设均使用 `schema_version: 2`，仅保留 Full Access 与 Read-Only，详见[权限预设与执行后端](permissions-and-backends.md)：
+内置权限预设都使用 `schema_version: 2`，只有 Full Access 与 Read-Only 两类，见[权限预设与执行后端](permissions-and-backends.md)：
 
 | 源标识与修订 | 名称 | `target_kind` | 核心策略 |
 |---|---|---|---|
@@ -152,7 +155,7 @@ DSH v3 配方引用受版本控制的资产，执行用只读挂载中的规范�
 
 ## 9. 工具定义（`tool`，70 条）
 
-`kernel/core/tools/` 发布 6 条 `harness.native` 占位工具和 64 条通用 `platform` 平台工具。各平台工具的输入参数与详细语义请参见[工具与原语参考](../design/reference/tools-and-primitives.md)。
+`kernel/core/tools/` 发布 6 条 `harness.native` 占位工具和 64 条通用 `platform` 平台工具。输入参数与语义见[工具与原语参考](../design/reference/tools-and-primitives.md)。
 
 ### 9.1 Harness 原生工具（`implementation: "harness.native"`，6 条）
 
@@ -211,24 +214,24 @@ DSH v3 配方引用受版本控制的资产，执行用只读挂载中的规范�
 | `entities.create` | `builtin-tool-entities-create:1` | Create Entities |
 | `entities.patch` | `builtin-tool-entities-patch:1` | Patch Entities |
 | `materials.capture` | `builtin-tool-materials-capture:2` | Capture Input Artifacts |
-| `spec.lint` | `builtin-tool-spec-lint:2、builtin-tool-spec-lint:3` | Validate Specification |
+| `spec.lint` | `builtin-tool-spec-lint:2`、`builtin-tool-spec-lint:3` | Validate Specification |
 | `spec.lint` | `builtin-tool-workflow-spec-lint:1` | Validate Step Delivery |
 
 #### 材料处理、工作流委托与领域发布（11 条）
 
 | `qualified_name` | 源标识与修订 | 能力边界 |
 |---|---|---|
-| `material.process` | `builtin-tool-material-inspect:1、builtin-tool-material-inspect:2` | 只允许分析，最多 8 项已授权材料 |
-| `material.process` | `builtin-tool-material-process:4、builtin-tool-material-process:5` | 分析、试算和生成制品，项目 OCR 方案、PDF、DOCX、XLSX 和场景图片处理（见[材料接口](../sdk/office-materials.md)），固定表单定位、回执关联、分数校准、结构化提取与[命名多表报表](../sdk/material-v4.md) |
+| `material.process` | `builtin-tool-material-inspect:1`、`builtin-tool-material-inspect:2` | 只允许分析，最多 8 项已授权材料 |
+| `material.process` | `builtin-tool-material-process:4`、`builtin-tool-material-process:5` | 分析、试算和生成制品：OCR、PDF、DOCX、XLSX 与图片处理见[材料接口](../sdk/office-materials.md)，固定表单、结构化提取与命名多表报表见 [`material-v4.md`](../sdk/material-v4.md) |
 | `workflow.service` | `builtin-tool-workflow-service:1` | 主管在获准工作范围内发现、调用、答复或取消服务 |
 | `workflow.delegation.offer` | `builtin-tool-workflow-delegation-offer:1` | 从正在运行的步骤向同一 Host 的另一项目发起委托 |
 | `query.workflow_delegation` | `builtin-tool-workflow-delegation-inspect:1` | 读取本次根工作所属的委托、追问和结果摘要 |
-| `workflow.delegation.adopt` | `builtin-tool-workflow-delegation-adopt:1` | 仅已授权的当前主管核对本根回报后使用。须匹配 `delegation_id`、`expected_revision` 和 `report_digest`，不授予业务签署权限 |
+| `workflow.delegation.adopt` | `builtin-tool-workflow-delegation-adopt:1` | 由已授权的当前主管在核对本根回报后使用。须匹配 `delegation_id`、`expected_revision` 和 `report_digest`，不授予业务签署权限 |
 | `workflow.delegation.withdraw` | `builtin-tool-workflow-delegation-withdraw:1` | 撤回本根工作发出、尚在受理/等待中的委托；重复调用按原撤回幂等 |
 | `package.prepare` | `builtin-tool-package-prepare:2` | 在同一接入事项中核实签署、候选来源和实际隔离试装结果，支持记录及文件交付，兼容旧双表制表输入 |
 | `package.release` | `builtin-tool-package-release:1` | 核对三份人工签署、可信签名和候选身份，提交发布意图 |
 
-各材料工具修订共享处理器，授权取决于冻结的 Tool 引用及其输入契约。仅授权分析时使用 `builtin-tool-material-inspect:1、builtin-tool-material-inspect:2`。发布工具只接受具名工作流操作。详细约束见[OCR 与 Excel](../sdk/office-materials.md)及[双表日报接入指南](../sdk/grouped-reports.md)。
+各材料工具修订共用一个处理器，权限取决于冻结的工具引用及其输入契约。只授权分析时使用 `builtin-tool-material-inspect`。发布工具只接受具名工作流操作。
 
 #### 工作流执行与编排控制（25 条）
 

@@ -1,17 +1,17 @@
 # 返工、计划变更与故障恢复
 
-本专题覆盖工作流启动后的全部演进、人工例外处理、返工重试、计划变更与异常核对路径。贯穿始终的铁律是：**保留原冻结输入、原拒绝与原物理操作身份**，绝不把新尝试与历史执行混为一谈，也绝不在外部结果未知时盲目重发副作用。
+本页说明工作流启动后的评审例外、返工重试、计划变更与异常核对。各路径都保留原冻结输入、原拒绝与原物理操作身份：新尝试另建记录，外部结果未知时先核对再重发。
 
 ## 1. 评审例外、返工与重试
 
 | 场景 | 模块 | 核心机制与不变量 |
 |---|---|---|
-| 人工评审与例外签署 | [workflow_review.rs](../../../crates/core/src/workflow/planning/workflow_review.rs) | 针对精确产物的确认、拒绝与例外签署；经理仅可发起提议/请求，只有真实 `Human` 可签署批准 |
+| 人工评审与例外签署 | [workflow_review.rs](../../../crates/core/src/workflow/planning/workflow_review.rs) | 针对精确产物的确认、拒绝与例外签署；经理可以提议和请求，由 `Human` 签署批准 |
 | 拒绝后的受控返工 | [workflow_rework.rs](../../../crates/core/src/workflow/planning/workflow_rework.rs) | 计算返工影响范围、消费原拒绝记录并检查共享返工额度，保持新旧执行谱系清晰可追溯 |
 | 技术失败重试 | [workflow/recovery/retries.rs](../../../crates/core/src/workflow/recovery/retries.rs) | 仅在允许重试且预算充足时按原冻结条件发起新尝试；等待核对的步骤须先核验原执行停止证明与已落盘工作区 |
 | 前驱草稿继承 | [workflow/recovery/retry_drafts.rs](../../../crates/core/src/workflow/recovery/retry_drafts.rs) | 允许重试读取前驱尝试留下的精确草稿；草稿不具备正式 `workflow_output` 溯源，也不能单独满足任何完成规则 |
 | 修复尝试去重与升级 | [workflow/recovery/repair_attempts.rs](../../../crates/core/src/workflow/recovery/repair_attempts.rs) | 通过 `repair_attempt_id`、`action_digest` 防止重复修复环路，必要时触发 `workflow_notice_escalation` 升级提醒 |
-| 独立测试失败自动回溯 | [workflow/recovery/check_recovery.rs](../../../crates/core/src/workflow/recovery/check_recovery.rs) | 允许经理在原冻结计划内重新打开“经独立测试执行器观测失败”的生产步骤；模型自然语言陈述绝不充当测试回执 |
+| 独立测试失败自动回溯 | [workflow/recovery/check_recovery.rs](../../../crates/core/src/workflow/recovery/check_recovery.rs) | 允许经理在原冻结计划内重新打开“经独立测试执行器观测失败”的生产步骤；模型的自然语言陈述不作为测试回执 |
 | 服务商限流等待 | [workflow/recovery/provider_waits.rs](../../../crates/core/src/workflow/recovery/provider_waits.rs) | 服务商拒绝服务时由 Host 挂起原执行并在恢复后继续，不计失败，也不消耗重试、返工或时间预算；暂停、取消和接管始终优先 |
 | 回复格式修复 | [workflow/recovery/output_repair.rs](../../../crates/core/src/workflow/recovery/output_repair.rs) | 工作已完成但回复外层格式有缺陷时，把诊断和位置发回原会话，只要求补交缺陷部分 |
 | 同因重试与矛盾证据 | [workflow/recovery/same_cause.rs](../../../crates/core/src/workflow/recovery/same_cause.rs)、[workflow/recovery/contradiction.rs](../../../crates/core/src/workflow/recovery/contradiction.rs) | 已报告缺口的步骤没有新依据时不再重跑；机器执行失败或其他岗位的否定结论可推翻已通过的评审，在返工额度内退回生产步骤 |
@@ -26,8 +26,8 @@
 
 ## 3. 核对、重启恢复与交付迁移
 
-- **[reconciliation/mod.rs](../../../crates/core/src/workflow/recovery/reconciliation/mod.rs)**：当步骤进入 `needs_reconciliation` 时，依据原 `operation_id` 与适配器只读检查核对外部副作用的真实终态（`Applied` / `NotApplied` / `Unknown`）。
-- **[bootstrap_recovery.rs](../../../crates/core/src/runtime/bootstrap_recovery.rs)** 与 **[runtime_callbacks.rs](../../../crates/core/src/runtime/runtime_callbacks.rs)**：Host 重启后的有界恢复——允许重新接纳已经持久化的观察记录，但“缺少观察记录”绝不自动重新授权外部 I/O。
+- **[reconciliation/mod.rs](../../../crates/core/src/workflow/recovery/reconciliation/mod.rs)**：当步骤进入 `needs_reconciliation` 时，依据原 `operation_id` 与适配器只读检查核对外部副作用的终态（`Applied` / `NotApplied` / `Unknown`）。
+- **[bootstrap_recovery.rs](../../../crates/core/src/runtime/bootstrap_recovery.rs)** 与 **[runtime_callbacks.rs](../../../crates/core/src/runtime/runtime_callbacks.rs)**：Host 重启后的有界恢复——可以重新接纳已持久化的观察记录，缺少观察记录时不自动重新授权外部 I/O。
 - **[delivery_recovery/recovery.rs](../../../crates/engineering/src/delivery_recovery/recovery.rs)** 与 **[publication_retry.rs](../../../crates/engineering/src/delivery_recovery/publication_retry.rs)**：处理工程交付与发布的断线恢复；显式重试可沿同一精确谱系采纳已完成的物理发布结果，同时完整保留历史取消与物理操作身份。
 - **[platform/delivery/migration.rs](../../../crates/engineering/src/platform/delivery/migration.rs)**：人工发起的交付传输迁移——保留逻辑工作项与全部上游源证据，仅替换发布载体及其下游确认决策。
 - **[workflow/execution/workflow_evaluation.rs](../../../crates/core/src/workflow/execution/workflow_evaluation.rs)**：从原始观察值提取有界失败消息。

@@ -511,6 +511,12 @@ impl JsonlProcess {
     pub fn spawn(command: Command) -> Result<Self> {
         Self::spawn_inner(command, None, vec![], None, false)
     }
+    /// For a turn whose content nobody may keep. The frames of its startup are kept all the same.
+    pub fn unlogged(command: Command) -> Result<Self> {
+        let mut wire = Self::spawn(command)?;
+        wire.capture = true;
+        Ok(wire)
+    }
     #[cfg(test)]
     pub fn managed(command: Command, journal: &Path, secrets: Vec<String>) -> Result<Self> {
         Self::spawn_inner(command, Some(journal), secrets, None, true)

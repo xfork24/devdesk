@@ -44,6 +44,24 @@ pub fn kernel_inventory() -> &'static BTreeMap<String, MethodContract> {
     })
 }
 
+/// The methods a production Control answers: its own, and those it shares with the development Host.
+pub fn cluster_methods() -> &'static [String] {
+    #[derive(Deserialize)]
+    struct Methods {
+        cluster_entries: Vec<MethodContract>,
+    }
+    static METHODS: OnceLock<Vec<String>> = OnceLock::new();
+    METHODS.get_or_init(|| {
+        let own: Methods = serde_json::from_str(include_str!("../rpc_contracts.json"))
+            .expect("validated cluster RPC contract inventory");
+        let shared = kernel_inventory()
+            .keys()
+            .filter(|m| m.starts_with("service."));
+        let own = own.cluster_entries.into_iter().map(|entry| entry.method);
+        own.chain(shared.cloned()).collect()
+    })
+}
+
 fn extension_inventory() -> &'static RwLock<BTreeMap<String, MethodContract>> {
     static EXTENSIONS: OnceLock<RwLock<BTreeMap<String, MethodContract>>> = OnceLock::new();
     EXTENSIONS.get_or_init(|| RwLock::new(BTreeMap::new()))

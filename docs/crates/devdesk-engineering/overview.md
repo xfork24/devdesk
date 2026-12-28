@@ -4,7 +4,7 @@
 
 ## 两组内置工程扩展
 
-入口位于 [src/lib.rs](../../../crates/engineering/src/lib.rs)，导出两个扩展组常量与对应描述符构造函数。扩展的身份、输入、Hook 与资源来自 [engineering-git/extension.json](../../../kernel/engineering-git/extension.json) 和 [engineering-tests/extension.json](../../../kernel/engineering-tests/extension.json)，处理器语义来自代码中的 `HANDLERS`：
+[src/lib.rs](../../../crates/engineering/src/lib.rs) 导出两个扩展组常量与对应描述符构造函数。扩展的身份、输入、Hook 与资源来自 [engineering-git/extension.json](../../../kernel/engineering-git/extension.json) 和 [engineering-tests/extension.json](../../../kernel/engineering-tests/extension.json)，处理器语义来自代码中的 `HANDLERS`：
 
 ### 1. `ENGINEERING_GIT = "engineering.git/1"`（`git_extension()`）
 
@@ -35,16 +35,16 @@
 | Handler | 关键 `ToolSemantics` |
 |---|---|
 | `tests.run` | `read_only_agent_call: true`、`requires_runtime_lease: true`、`emits_verification_report: true`、`supports_independent_check_authoring: true` |
-| `tests.project` | `reports_external_verification_failure: true`、`optional_when_input_field_null: Some(("test_configuration", "regression"))`（当项目未配置回归测试条目时自动视为可选跳过） |
+| `tests.project` | `reports_external_verification_failure: true`、`optional_when_input_field_null: Some(("test_configuration", "regression"))`（项目未配置回归测试条目时跳过） |
 
 - **扩展 Hook（`hooks`）**：`test_discovery`（声明需要内核输入 `core: Some("engineering.git.snapshot")`）。
 - **扩展资源集合（`resources`）**：`reporters`（各测试框架报告器脚本）、`authoring_guidance`（独立 Red 测试自检说明）。
-- **工作流提供输入（`provided_inputs`）**。`test_configuration` 的提供者键为 `verification_configuration`，由工程扩展解析项目的测试配置。
+- **工作流提供输入（`provided_inputs`）**：`test_configuration` 的提供者键为 `verification_configuration`，由工程扩展解析项目的测试配置。
 
 ## 注册与连接解析入口
 
 - **`descriptors()`**：返回 `[git_extension(), tests_extension()]`。
-- **`register()`**。由工程适配器在装配时调用，幂等登记两组描述符、工程 RPC、配置包及 `EngineeringEngineExtension`。配置包来自本 crate 编译嵌入的 `kernel/engineering/`。 [构建脚本](../../../crates/engineering/build.rs) · [注册入口](../../../crates/engineering/src/lib.rs)
+- **`register()`**：由工程适配器在装配时调用，幂等登记两组描述符、工程 RPC、配置包及 `EngineeringEngineExtension`。配置包来自本 crate 编译嵌入的 `kernel/engineering/`。 [构建脚本](../../../crates/engineering/build.rs) · [注册入口](../../../crates/engineering/src/lib.rs)
 - **`git_connection(connection: &Value)`**：解析领域包写入 `Project.connection` 的不透明 JSON，提取非空的 `(repository, mainline)` 并校验交付分支命名空间；缺少任一字段返回 `domain_contract` 错误。
 
 ## 工程操作实现入口
@@ -53,6 +53,7 @@
 |---|---|
 | 仓库连接、同步、工作副本和异步意图 | [repository_runtime.rs](../../../crates/engineering/src/repository/repository_runtime.rs) · [repository_ledger.rs](../../../crates/engineering/src/repository/repository_ledger.rs) |
 | 工具计划、执行委托及回执核对 | [platform_plan.rs](../../../crates/engineering/src/platform/platform_plan.rs) · [platform/delivery/mod.rs](../../../crates/engineering/src/platform/delivery/mod.rs) |
+| 工作区视图、续跑与改进试验的工作区 | [workspace_views.rs](../../../crates/engineering/src/workspace/workspace_views.rs) · [workspace_continuation.rs](../../../crates/engineering/src/workspace/workspace_continuation.rs) · [trial_workspaces.rs](../../../crates/engineering/src/workspace/trial_workspaces.rs) |
 | 提示词贡献 | [prompt_contribution.rs](../../../crates/engineering/src/prompt_contribution.rs) |
 | 测试配置、候选回归证据、交付与工作区恢复 | [testing/mod.rs](../../../crates/engineering/src/testing/mod.rs) · [candidate_test_evidence.rs](../../../crates/engineering/src/testing/candidate_test_evidence.rs) · [delivery_recovery/recovery.rs](../../../crates/engineering/src/delivery_recovery/recovery.rs) |
 

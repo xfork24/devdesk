@@ -14,6 +14,10 @@ impl DomainPackages {
     pub fn validate_service(schema: &Value, input: &Value) -> Result<()> {
         validate_exchange(Some(schema), input)
     }
+    /// Whether `validate_service` can work with this schema.
+    pub fn usable_schema(schema: &Value) -> bool {
+        exchange_validator(schema).is_ok()
+    }
     pub fn service_step(
         &self,
         project: &str,
@@ -506,5 +510,159 @@ impl DomainPackages {
             return None;
         }
         entry.package.files.get(path).cloned()
+    }
+}
+
+/// A content-pinned service entry for an execution node without a project directory.
+/// Run through the same package validator and isolated worker as the local Host.
+pub struct ServiceBundle {
+    package: Package,
+    contract: Value,
+}
+
+impl ServiceBundle {
+    pub fn inventory(&self) -> Result<Value> {
+        devdesk_core::service_runtime::capability::inventory(
+            &self.package.manifest.services,
+            &self.contract,
+        )
+    }
+    pub fn digest(&self) -> &str {
+        &self.package.digest
+    }
+
+    pub fn trusted(&self, keys: &[signature::TrustedKey]) -> bool {
+        self.package.signature_report(keys).status == "trusted"
+    }
+    pub fn open(bytes: &[u8], expected: &str, service: &str, version: u64) -> Result<Self> {
+        if digest(bytes) != expected {
+            return Err(invalid("发布摘要不一致"));
+        }
+        let package = Package::read(bytes, None)?;
+        let contract = package
+            .manifest
+            .services
+            .iter()
+            .find(|s| s["id"] == service && s["version"] == version && s["internal"] != true)
+            .ok_or_else(|| invalid("未找到公开服务"))?
+            .clone();
+        if contract["handler"].as_str().is_none()
+            || !package.manifest.requires.extensions.is_empty()
+        {
+            return Err(invalid("当前运行池不提供请求的扩展"));
+        }
+        Ok(Self { package, contract })
+    }
+    pub fn contract(&self) -> &Value {
+        &self.contract
+    }
+    /// Whether its handlers need a container. WebAssembly runs inside the Host.
+    pub fn contained(&self) -> bool {
+        let runtime = &self.package.manifest.runtime;
+        runtime
+            .as_ref()
+            .is_some_and(|r| !r.entry.ends_with(".wasm"))
+    }
+    /// Checks data a service wants to keep under one of the package's entity types.
+    pub fn validate_state(&self, type_ref: &str, data: &Value) -> Result<()> {
+        let entity = self
+            .package
+            .entity_types
+            .get(type_ref)
+            .ok_or_else(|| err("not_found", "活动包未声明此领域对象类型"))?;
+        validate_exchange(Some(&entity.schema), data)?;
+        devdesk_core::index_entries(&entity.indexes, data)?;
+        if entity.relations.values().any(|link| link.min_items > 0) {
+            return Err(err("domain_contract", "服务状态不能满足对象声明的必需关系"));
+        }
+        Ok(())
+    }
+    pub fn advance(&self, request: &Value) -> Result<Value> {
+        if request["digest"] != self.package.digest || request["contract"] != self.contract {
+            return Err(invalid("请求与冻结服务不符"));
+        }
+        let input = devdesk_core::service_runtime::input(request, &Value::Null)?;
+        DomainPackages::run_handler(
+            &self.package,
+            self.contract["handler"]
+                .as_str()
+                .ok_or_else(|| invalid("服务处理器缺失"))?,
+            input,
+            None,
+            0,
+        )
+    }
+
+    /// Resolve one private, direct dependency in this exact validated package.
+    /// The caller cannot name a handler or another public service.
+    pub fn internal_contract(&self, name: &str, version: u64) -> Result<&Value> {
+        self.internal_contract_from(&self.contract, name, version)
+    }
+    pub fn internal_contract_from(
+        &self,
+        parent: &Value,
+        name: &str,
+        version: u64,
+    ) -> Result<&Value> {
+        if parent != &self.contract
+            && !self
+                .package
+                .manifest
+                .services
+                .iter()
+                .any(|s| s == parent && s["internal"] == true)
+        {
+            return Err(invalid("父服务与冻结制品不一致"));
+        }
+        let declared = parent["dependencies"].as_array().is_some_and(|deps| {
+            deps.iter()
+                .any(|d| d["service"] == name && d["version"] == version)
+        });
+        if !declared || parent["id"] == name {
+            return Err(invalid("未声明的内部服务"));
+        }
+        self.package
+            .manifest
+            .services
+            .iter()
+            .find(|s| {
+                s["internal"] == true
+                    && s["id"] == name
+                    && s["version"] == version
+                    && s["handler"].is_string()
+            })
+            .ok_or_else(|| invalid("未找到已声明的内部处理器"))
+    }
+
+    pub fn advance_internal(&self, child: &Value) -> Result<Value> {
+        self.advance_internal_from(&self.contract, child)
+    }
+    pub fn advance_internal_from(&self, parent: &Value, child: &Value) -> Result<Value> {
+        let contract = self.internal_contract_from(
+            parent,
+            child["service"]
+                .as_str()
+                .ok_or_else(|| invalid("缺少内部服务"))?,
+            child["version"]
+                .as_u64()
+                .ok_or_else(|| invalid("缺少内部服务版本"))?,
+        )?;
+        if child["digest"] != self.package.digest
+            || child["contract"] != *contract
+            || child["files"].as_array().is_none_or(|f| !f.is_empty())
+            || child.get("worker_context").is_some()
+        {
+            return Err(invalid("内部调用不属于当前部署"));
+        }
+        let input = devdesk_core::service_runtime::input(child, &Value::Null)?;
+        DomainPackages::run_handler(
+            &self.package,
+            contract["handler"]
+                .as_str()
+                .ok_or_else(|| invalid("服务处理器缺失"))?,
+            input,
+            None,
+            0,
+        )
     }
 }

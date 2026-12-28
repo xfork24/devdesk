@@ -2,17 +2,17 @@
 
 工具定义和处理器的位置、注册方式、Agent 如何看到工具和一次调用的执行过程，见 [L0/L1 Agent 工具](../../kernel/agent-tools.md)。
 
-本页区分两类能力：**Agent 在授权范围内可调用的业务与上下文工具**，以及 **Host 与 Engine 内部使用的 Rust 端口和 Docker 调度原语**。前者需要工具定义、Capability 采纳与每轮会话授权；后者属于宿主内部实现，永不直接暴露给模型任意调用。
+本页列出两类能力：Agent 在授权范围内可调用的工具，以及 Host 内部使用的 Rust 端口和 Docker 原语。前者需要工具定义、Capability 采纳与每轮会话授权，后者不向模型暴露。两者都属于开发 Host。集群不运行这些工具，它的 Agent 轮次、工具模板和材料能力见[能力绑定](../../runtime/capabilities.md)。
 
 ## 发布目录与授权层次
 
-- **内核目录**（[`kernel/core/manifest.json`](../../../kernel/core/manifest.json)）：发布 70 个 `builtin-` 工具定义，其中 **64 个**由内核平台处理器执行，**6 个**声明 6 种受管 Harness 的原生能力（`harness.native`）。
-- **工程扩展目录**（[`kernel/engineering/manifest.json`](../../../kernel/engineering/manifest.json)）：发布 **13 个** `engineering-` 工具定义（其中 `git.candidate`、`git.advance`、`git.publish` 为 `internal`，不进入领域包），仅向在 `requires.extensions` 中声明 `engineering.git/1` 或 `engineering.tests/1` 的领域项目开放。
-- **通用工作区扩展**。内置 `core.workspace/1` 另提供文件工作区的准备、写入、快照和导出。四个工具定义随扩展注册。 [工作区描述符与工具定义](../../../crates/adapters/src/extensions/core_workspace.rs#L174)
-- **已注册平台处理器**。默认 Host 的处理器来自 L0、L1 通用工作区、工程 Git 和工程测试，一个处理器可以绑定多个工具定义，例如材料检查与处理共用 `material.process`。Git 组的 `git.candidate`、`git.advance`、`git.publish` 是内部处理器。注册情况可由 `capabilities --print` 核对，实际工具调用仍按项目、Capability 与冻结授权检查。
-- **领域工具**：由领域包发布（`implementation: "domain"`），名称位于包命名空间下，`handler` 指向包内注册的处理器，参数由处理器输入 Schema 定义（示例：[`software-development.detect-test-entry-v2.json`](../../../plugins/software-development/catalog/tools/software-development.detect-test-entry-v2.json)）。
+- 内核目录（[`kernel/core/manifest.json`](../../../kernel/core/manifest.json)）：发布 70 个 `builtin-` 工具定义，其中 64 个由内核平台处理器执行，6 个声明 6 种受管 Harness 的原生能力（`harness.native`）。同一工具的新旧修订分别计数。`spec.lint` 与 `material.process` 两代并存，内置领域包使用新修订。
+- 工程扩展目录（[`kernel/engineering/manifest.json`](../../../kernel/engineering/manifest.json)）：发布 13 个 `engineering-` 工具定义（其中 `git.candidate`、`git.advance`、`git.publish` 为 `internal`，不进入领域包），仅向在 `requires.extensions` 中声明 `engineering.git/1` 或 `engineering.tests/1` 的领域项目开放。
+- 通用工作区扩展：内置 `core.workspace/1` 另提供文件工作区的准备、写入、快照和导出，四个工具定义在 [`kernel/core-workspace/tools`](../../../kernel/core-workspace/tools)，处理器见 [`core_workspace.rs`](../../../crates/adapters/src/extensions/core_workspace.rs)。
+- 已注册平台处理器：默认 Host 的处理器来自 L0、L1 通用工作区、工程 Git 和工程测试，一个处理器可以绑定多个工具定义，例如材料检查与处理共用 `material.process`。Git 组的 `git.candidate`、`git.advance`、`git.publish` 是内部处理器。注册情况可由 `capabilities --print` 核对，实际工具调用仍按项目、Capability 与冻结授权检查。
+- 领域工具：由领域包发布（`implementation: "domain"`），名称位于包命名空间下，`handler` 指向包内注册的处理器，参数由处理器输入 Schema 定义（示例：[`software-development.detect-test-entry-v2.json`](../../../plugins/software-development/catalog/tools/software-development.detect-test-entry-v2.json)）。
 
-平台与领域工具暴露给模型的调用名为 `devdesk_` 前缀加点号转下划线后的 `qualified_name`（本文以 `qualified_name` 展示）。下表“Schema 必需字段”仅列出 JSON Schema 的 `required`，运行时还会强制核对项目作用域、会话/轮次身份、版本前置条件与权限锁。
+平台与领域工具给模型的调用名为 `devdesk_` 前缀加点号转下划线后的 `qualified_name`（本文以 `qualified_name` 展示）。下表“Schema 必需字段”仅列出 JSON Schema 的 `required`，运行时还会强制核对项目作用域、会话/轮次身份、版本前置条件与权限锁。
 
 ## 1. 内核平台工具（64 个）
 
@@ -83,7 +83,7 @@
 
 `outbox` 的 `pending` 表示投递未确认。重连先按原 ID 和摘要查 `inbox`，无需重新发起业务。撤销后即停止新增授权，`withdraw` 标明对端是否已确认。原授权人按本地条件核验结果后，可在最新修订上调用同一配置命令，提交 `result_review` 中的结果回执 `message_id`、`digest`、`accepted` 和 `reason`。每份结果只能核验一次，记录保留在本端，不授予对方工作流审批权。
 
-### 项目读取与内容检查（7 个）
+### 项目读取与内容检查（8 个）
 
 > 副作用：纯只读或校验，不改变工作流终态。授权重点：`project.read`；`spec.lint` 属于 `configuration.preview`。
 
@@ -94,7 +94,8 @@
 | `project.record.read` | [Read Project Record](../../../kernel/core/tools/builtin-tool-project-record-read-v2.json) | `kind`、`id` |
 | `project.artifact.read` | [Read Project Artifact](../../../kernel/core/tools/builtin-tool-project-artifact-read-v2.json) | `id` |
 | `project.resources` | [Inspect Project Resources](../../../kernel/core/tools/builtin-tool-project-resources-v2.json) | 无（仍需运行上下文） |
-| `spec.lint` | [Validate Specification](../../../kernel/core/tools/builtin-tool-spec-lint-v2.json) | `value` 配 `delivery_ref`、`delivery` 或 `specification` 之一，或 `edits` 配 `delivery_ref` |
+| `spec.lint` | [Validate Specification v2](../../../kernel/core/tools/builtin-tool-spec-lint-v2.json) | `value` 配 `delivery_ref`、`delivery` 或 `specification` 之一，或 `edits` 配 `delivery_ref` |
+| `spec.lint` | [Validate Specification v3](../../../kernel/core/tools/builtin-tool-spec-lint-v3.json) | 同 v2，另可用 `text_edit` 配 `delivery_ref` 分段写文本（`read`、`append`、`replace`），多个文本端口时用 `port` 指明 |
 | `spec.lint` | [Validate Step Delivery](../../../kernel/core/tools/builtin-tool-workflow-spec-lint-v1.json) | `delivery_ref`，另附 `value` 或 `edits`。工作流步骤中使用的变体，同一处理器 |
 
 `spec.lint` 预检评审草稿时可接受完整 JSON 字符串，行号与字符偏移兼容十进制字符串；但正式输出交付时仍须按冻结的 Delivery/Spec 契约提交规范 JSON 对象、整数坐标、字符串 JSON Pointer 及匹配的来源与摘要（见 [`platform_reads.rs`](../../../crates/core/src/platform/platform_reads.rs)）。
@@ -119,7 +120,7 @@
 
 ### 工作流与编排控制（25 个）
 
-> 副作用：检视状态/输出，或执行派发、控制、返工与计划变更（写操作可触发后台执行）。授权重点：工作流控制权、`plan_revision_id` 与 `control_version`；绝不能伪造 Human 决定。
+> 副作用：检视状态/输出，或执行派发、控制、返工与计划变更（写操作可触发后台执行）。授权重点：工作流控制权、`plan_revision_id` 与 `control_version`。不能伪造人工决定。
 
 | 工具 | 完整定义 | Schema 必需字段 |
 |---|---|---|
@@ -149,15 +150,15 @@
 | `workflow.decision.request` | [Request Human Decision](../../../kernel/core/tools/builtin-tool-workflow-decision-request-v5.json) | `plan_revision_id`、`reason`、`operation`、`arguments`、`interaction`、`expected_revision`、`control_version` |
 | `workflow.rework.preview` | [Preview Workflow Rework](../../../kernel/core/tools/builtin-tool-workflow-rework-preview-v2.json) | `instance_id`、`plan_revision_id`、`rework` |
 
-### 领域对象与材料（5 个）
+### 领域对象与材料（7 个）
 
 | 工具 | 完整定义 | Schema 必需字段 |
 |---|---|---|
 | `entities.create` | [Create Entities](../../../kernel/core/tools/builtin-tool-entities-create-v1.json) | `items`（单次 1–64 条；关系中 `$owner` 指向当前归属对象，重放保持确定性 ID） |
 | `entities.patch` | [Patch Entities](../../../kernel/core/tools/builtin-tool-entities-patch-v1.json) | `items`（每项含 `id`、`expected_revision`、`set`） |
 | `materials.capture` | [Capture Input Artifacts](../../../kernel/core/tools/builtin-tool-materials-capture-v2.json) | 无（仍需运行上下文） |
-| `material.process` | [Inspect Authorized Materials](../../../kernel/core/tools/builtin-tool-material-inspect-v1.json) | `operation=inspect`、`materials`，最多 8 项 |
-| `material.process` | [Process Project Materials](../../../kernel/core/tools/builtin-tool-material-process-v4.json) | `operation`、`materials`，支持试算与制表、`recognize`/`workbook`/`workbook_read` 及 [layout、extract、可选校准与报表规则 v2](../../sdk/material-v4.md) |
+| `material.process` | [Inspect Authorized Materials v1](../../../kernel/core/tools/builtin-tool-material-inspect-v1.json)、[v2](../../../kernel/core/tools/builtin-tool-material-inspect-v2.json) | `operation=inspect`、`materials`，最多 8 项。v2 支持工作流步骤的材料短引用 `ref` |
+| `material.process` | [Process Project Materials v4](../../../kernel/core/tools/builtin-tool-material-process-v4.json)、[v5](../../../kernel/core/tools/builtin-tool-material-process-v5.json) | `operation`、`materials`，v5 支持材料短引用 `ref`。操作包括试算与制表、`recognize`/`workbook`/`workbook_read` 及 [layout、extract、可选校准与报表规则 v2](../../sdk/material-v4.md) |
 
 材料以项目范围内带修订和 SHA-256 的引用传递。Host 负责收件、校验、授权与封存，SDK 中的独立处理进程只接收授权字节。分析返回位置和是否截断。制表核对原件后回读成品，返回材料引用。参见[双表日报接入指南](../../sdk/grouped-reports.md)。
 
@@ -196,15 +197,15 @@
 
 ## 授权分组与其余工具类别
 
-- **`control_tools()` 与 `manager_tools()`**：两者是不同的内核授权分组，由处理器登记的 `categories` 派生，分别见 [`controllers.rs`](../../../crates/core/src/workflow/controller/controllers.rs) 与 [`manager_workspace.rs`](../../../crates/core/src/workflow/controller/manager_workspace.rs)。平台工具统一经 [`platform_tools.rs`](../../../crates/core/src/platform/platform_tools.rs) 进入准备、执行、核对与回复流程；经理项目读取自动核对摘要并脱敏已知凭据字段。
-- **其余四类工具**：
+- `control_tools()` 与 `manager_tools()`：两者是不同的内核授权分组，由处理器登记的 `categories` 派生，分别见 [`controllers.rs`](../../../crates/core/src/workflow/controller/controllers.rs) 与 [`manager_workspace.rs`](../../../crates/core/src/workflow/controller/manager_workspace.rs)。平台工具统一经 [`platform_tools.rs`](../../../crates/core/src/platform/platform_tools.rs) 进入准备、执行、核对与回复流程；经理项目读取自动核对摘要并脱敏已知凭据字段。
+- 其余四类工具：
 
 | 类别 | 入口与来源 | 执行位置与边界 |
 |---|---|---|
-| **领域工具** | 领域包发布的 `implementation: "domain"` 定义 | 受限 Docker 领域 Worker（禁网、只读、128 MiB、15s），在冻结工具锁中独立成类 |
-| **Harness 原生工具** | 6 个内置 `builtin-tool-*-native-v2.json`（`harness.native`） | 容器内模型程序原生执行，受 Harness 与 Sandbox 双层权限后端拦截 |
-| **外部 HTTP / MCP 工具** | 已发现的 `ToolDefinition` + 项目 `IntegrationBinding` | 独立受管 Docker 工具 Worker，受项目绑定凭据与出站白名单限制 |
-| **经验上下文接口** | `agent.experience.list` / `agent.experience.read` | 由 [`agent_context.rs`](../../../crates/core/src/session/agent_context.rs) 处理，定义由 `tool_selections` 的 `agent_context.v1` 选定，使用上下文协议时自动附加，提供跨项目只读检索 |
+| 领域工具 | 领域包发布的 `implementation: "domain"` 定义 | 受限 Docker 领域 Worker（禁网、只读、128 MiB、15s），在冻结工具锁中独立成类 |
+| Harness 原生工具 | 6 个内置 `builtin-tool-*-native-v2.json`（`harness.native`） | 容器内模型程序原生执行，受 Harness 与 Sandbox 双层权限后端拦截 |
+| 外部 HTTP / MCP 工具 | 已发现的 `ToolDefinition` + 项目 `IntegrationBinding` | 独立受管 Docker 工具 Worker，受项目绑定凭据与出站白名单限制 |
+| 经验上下文接口 | `agent.experience.list` / `agent.experience.read` | 由 [`agent_context.rs`](../../../crates/core/src/session/agent_context.rs) 处理，定义由 `tool_selections` 的 `agent_context.v1` 选定，使用上下文协议时自动附加，提供跨项目只读检索 |
 
 ## 3. Host 内部 Rust 端口与 Docker 原语
 
@@ -212,14 +213,14 @@
 
 | 端口 / 原语类别 | 核心方法 | 职责与实现入口 |
 |---|---|---|
-| **Harness 会话生命周期** | `open_session`、`begin_session`、`poll_session_start` | 异步启动/恢复会话并返回 `SessionReceipt` 或待续状态（[`ports.rs`](../../../crates/core/src/application/ports.rs)、[`harness.rs`](../../../crates/adapters/src/harness/mod.rs)） |
-| **Harness 轮次与交互** | `dispatch_turn`、`poll_session`、`answer_tool_call`、`answer_interaction`、`session_log` | 派发轮次、轮询 `ConversationObservation`、回复工具/交互与读取日志（同上） |
-| **Worker 停止与清理** | `stop_session`、`inspect_worker_stop`、`cleanup_worker`、`inspect_worker_cleanup` | 区分进程停止与容器清理，返回可核对的停止/移除证明（同上） |
-| **Docker 容器原语** | `create`、`inspect`、`start`、`attach_command`、`logs`、`logs_split`、`stop`、`remove` | 底层容器管理与 stdio 附着，不删除共享镜像（[`docker.rs`](../../../crates/adapters/src/harness/docker.rs)） |
-| **安装与权限准备** | `prepare_harness`、`ensure_runtime`、`validate_installation`、`verify_permissions`、`compile_permissions` | 镜像配方构建、协议探针与双层权限编译（[`session_resources.rs`](../../../crates/adapters/src/conversation/session_resources.rs)） |
-| **外部接入执行器** | `ToolExecutor`：`start`、`poll`、`inspect`、`cancel`、`discover` | 驱动外部 HTTP/MCP 工具发现、执行与状态核对（[`integrations.rs`](../../../crates/adapters/src/integrations/integrations.rs)） |
-| **工程资源端口** | `Git`、`Tests`、`PullRequests` 及其核对方法 | 仓库同步、工作树、独立/回归测试与 PR 交付。 [工程端口](../../../crates/engineering/src/extension/ports.rs) · [工程适配器](../../crates/devdesk-engineering-adapters/overview.md) |
-| **存储与产物端口** | `ProjectStore`（版本化读/提交）、`ArtifactStore`（`seal`/`inspect`/`read`） | 短事务 CAS 提交、内容寻址与产物摘要核验（[存储与编解码](../../crates/devdesk-adapters/storage-and-source-codecs.md)） |
+| Harness 会话生命周期 | `open_session`、`begin_session`、`poll_session_start` | 异步启动/恢复会话并返回 `SessionReceipt` 或待续状态（[`ports.rs`](../../../crates/core/src/application/ports.rs)、[`harness.rs`](../../../crates/adapters/src/harness/mod.rs)） |
+| Harness 轮次与交互 | `dispatch_turn`、`poll_session`、`answer_tool_call`、`answer_interaction`、`session_log` | 派发轮次、轮询 `ConversationObservation`、回复工具/交互与读取日志（同上） |
+| Worker 停止与清理 | `stop_session`、`inspect_worker_stop`、`cleanup_worker`、`inspect_worker_cleanup` | 区分进程停止与容器清理，返回可核对的停止/移除证明（同上） |
+| Docker 容器原语 | `create`、`inspect`、`start`、`attach_command`、`logs`、`logs_split`、`stop`、`remove` | 底层容器管理与 stdio 附着，不删除共享镜像（[`docker.rs`](../../../crates/adapters/src/harness/docker.rs)） |
+| 安装与权限准备 | `prepare_harness`、`ensure_runtime`、`validate_installation`、`verify_permissions`、`compile_permissions` | 镜像配方构建、协议探针与双层权限编译（[`session_resources.rs`](../../../crates/adapters/src/conversation/session_resources.rs)） |
+| 外部接入执行器 | `ToolExecutor`：`start`、`poll`、`inspect`、`cancel`、`discover` | 驱动外部 HTTP/MCP 工具发现、执行与状态核对（[`integrations.rs`](../../../crates/adapters/src/integrations/integrations.rs)） |
+| 工程资源端口 | `Git`、`Tests`、`PullRequests` 及其核对方法 | 仓库同步、工作树、独立/回归测试与 PR 交付。 [工程端口](../../../crates/engineering/src/extension/ports.rs) · [工程适配器](../../crates/devdesk-engineering-adapters/overview.md) |
+| 存储与产物端口 | `ProjectStore`（版本化读/提交）、`ArtifactStore`（`seal`/`inspect`/`read`） | 短事务 CAS 提交、内容寻址与产物摘要核验（[存储与编解码](../../crates/devdesk-adapters/storage-and-source-codecs.md)） |
 
 异步的 `start`/`poll` 用于推进已知运行，`inspect`/`reconcile` 用于在中断或超时后查证真实外部状态；完整跨模块调用链见[平台工具手册](../../crates/devdesk-core/manager-and-platform-tools.md)与[跨模块调用链](../../crates/execution-flows.md)。
 

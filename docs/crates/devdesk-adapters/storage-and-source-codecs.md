@@ -1,37 +1,70 @@
-# SQLite、资源提交与产物文件
+# SQLite、资源提交、产物与集群存储
 
-存储层实现了 `devdesk-core` 的 `ProjectStore` 与 `ArtifactStore` 端口，负责把应用层经过验证的有限读写请求落盘为原子 SQLite 短事务与校验过的产物/Payload 文件，绝不在数据库长事务内执行外部 I/O。
+第 1 至 4 节说明开发 Host 的存储：实现 `devdesk-core` 的 `ProjectStore` 与 `ArtifactStore` 端口，把有限读写请求落成 SQLite 短事务和校验过的文件。第 5 节说明集群角色使用的 PostgreSQL 与对象存储。两者都不在事务内执行外部 I/O。
 
 ## 1. 分库布局与 Schema 版本
 
-- **项目与讨论库（`SqliteStore`，[sqlite_store.rs](../../../crates/adapters/src/storage/sqlite_store.rs)）** 使用 Schema v66。每个项目拥有独立的 SQLite 数据库与文件目录，全局讨论使用独立命名空间。开库时校验数据集锁、布局标记与 `user_version`。
-- **全局配置库（`GlobalStore`，[catalog.rs](../../../crates/adapters/src/configuration/catalog.rs)）**：当前 Schema 版本 **`GLOBAL_SCHEMA_VERSION = 25`**。
-- **连接池与读取作用域**：[connection_pool.rs](../../../crates/adapters/src/storage/connection_pool.rs) 管理并发读连接池，[resource_read_scope.rs](../../../crates/adapters/src/storage/resource_read_scope.rs) 维护单次读事务快照范围，避免大事务阻塞写入。
-- **开库裁剪与紧凑存储（[project_storage.rs](../../../crates/adapters/src/lifecycle/project_storage.rs)）**：打开项目库时检查已提交旧记录，仅在核对回执与终态 Turn 匹配后在同一事务内裁剪已完成交接的运行载荷。
+- **项目与讨论库（`SqliteStore`，[sqlite_store.rs](../../../crates/adapters/src/storage/sqlite_store.rs)）**：Schema v66。每个项目有独立的 SQLite 数据库与文件目录，全局讨论使用独立命名空间。开库时校验布局标记与 `user_version`。
+- **全局配置库（`GlobalStore`，[catalog.rs](../../../crates/adapters/src/configuration/catalog.rs)）**：`GLOBAL_SCHEMA_VERSION = 25`，打开时取得数据集独占锁。
+- **按对象分库的写入布局（[owners/mod.rs](../../../crates/adapters/src/storage/resource_commits/owners/mod.rs)）**：默认关闭。以 `DEVDESK_SQLITE_OWNER_WAL=1` 启动时，新建项目使用 v68，工作流和上下文先写入各自的 `owners-v1/` 日志库，再按序合并回项目库。已有的 v66 项目不转换，v68 项目在关闭变量后仍可打开。
+- **连接池与读取缓存**：[connection_pool.rs](../../../crates/adapters/src/storage/connection_pool.rs) 限制并管理连接。[resource_read_scope.rs](../../../crates/adapters/src/storage/resource_read_scope.rs) 在一次只读处理内按线程缓存已读资源，不持有连接或事务，提交后失效，命令路径不使用它。
+- **开库裁剪与紧凑存储（[project_storage.rs](../../../crates/adapters/src/lifecycle/project_storage.rs)）**：打开项目库时检查旧记录，核对回执与终态 Turn 匹配后，在同一事务内裁剪已完成交接的运行载荷。
 
 ## 2. OCC 原子资源提交与源编解码
 
 | 模块 | 核心职责 |
 |---|---|
 | [resource_commits/mod.rs](../../../crates/adapters/src/storage/resource_commits/mod.rs) | 将 `core` 的 `PreparedChangeSet` 映射到受控 SQL 表：短事务内逐条比对 `ReadSet` 原版本与集合版本令牌，校验 `command_id` 幂等重放（长指纹用 SHA-256 核对），写入变更、事件与回执 |
-| [store_changes.rs](../../../crates/adapters/src/performance/store_changes.rs) | 在事务成功提交后发出进程内变更提示，驱动 `EventHub` 失效尾流（仅作提示，不替代事务持久化） |
+| [store_changes.rs](../../../crates/adapters/src/performance/store_changes.rs) | 在事务成功提交后发出进程内变更提示，驱动 `EventHub` 失效尾流，只作提示 |
 | [source_store.rs](../../../crates/adapters/src/configuration/source_store.rs)、[source_views.rs](../../../crates/adapters/src/configuration/source_views.rs)、[source_dependencies.rs](../../../crates/adapters/src/configuration/source_dependencies.rs) | 源定义持久化、只读视图解码以及治理正文所消费精确源修订的依赖见证 |
 
 资源提交模块将表与列的映射、资源值读取、修订校验和提交事务分别放在独立文件。`SqliteStore` 按所实现的存储端口组织实现文件。 [资源提交目录](../../../crates/adapters/src/storage/resource_commits) · [存储端口实现](../../../crates/adapters/src/storage/store_impls)
 
 ## 3. 产物文件与 Payload 对象存储
 
-- **`FileArtifacts`（[file_artifacts.rs](../../../crates/adapters/src/storage/file_artifacts.rs)）与 [named_artifacts.rs](../../../crates/adapters/src/storage/named_artifacts.rs)**：实现 `ArtifactStore`。`core` 先准备 `ArtifactSeal`，在 SQL 事务外安全落盘并验证 SHA-256，再提交引用记录；读取时按产物身份与摘要核验，绝不接受客户端传入的任意宿主路径。当快照正文与已封存文件逐字节一致时，SQLite 仅保存 Artifact 引用与有界摘要。
-- **[payload_store.rs](../../../crates/adapters/src/storage/payload_store.rs)**：将长正文以项目内 SHA-256 内容寻址对象存放在 `payloads/` 目录（先落盘再短事务提交引用），精确读取时校验字节长度与摘要；调度与列表查询仅使用内联索引字段，不展开大正文。备份项目时必须同时保留数据库、`artifacts/` 与 `payloads/`。
+- **`FileArtifacts`（[file_artifacts.rs](../../../crates/adapters/src/storage/file_artifacts.rs)）与 [named_artifacts.rs](../../../crates/adapters/src/storage/named_artifacts.rs)**：实现 `ArtifactStore`。`core` 先准备 `ArtifactSeal`，在 SQL 事务外安全落盘并验证 SHA-256，再提交引用记录。读取时按产物身份与摘要核验，不接受客户端传入的宿主路径。快照正文与已封存文件逐字节一致时，SQLite 只保存引用与有界摘要。
+- **[payload_store.rs](../../../crates/adapters/src/storage/payload_store.rs)**：将长正文以项目内 SHA-256 内容寻址对象存放在 `payloads/` 目录（先落盘再短事务提交引用），精确读取时校验长度与摘要。调度与列表查询只用内联索引字段。备份项目时要同时保留数据库、`artifacts/` 与 `payloads/`。
 
-## 4. 有界专用读模型（避免恢复完整 `ProjectState`）
+## 4. 有界读模型
+
+这些查询直接读取所需的行，不恢复完整 `ProjectState`。
 
 | 查询域 | 实现模块 | 说明 |
 |---|---|---|
 | 领域实体分页 | [domain_entity_page.rs](../../../crates/adapters/src/workflow/domain_entity_page.rs) | 在 SQL 层完成筛选、排序与分页，并附带各实体所有者的工作流状态 |
-| 工作流摘要/详情/意图/事件 | [workflow_readers.rs](../../../crates/adapters/src/workflow/workflow_readers.rs)、[workflow_details.rs](../../../crates/adapters/src/workflow/workflow_details.rs)、[workflow_intents.rs](../../../crates/adapters/src/workflow/workflow_intents.rs)、[workflow_events.rs](../../../crates/adapters/src/workflow/workflow_events.rs)、[workflow_observations.rs](../../../crates/adapters/src/workflow/workflow_observations.rs)、[workflow_projection.rs](../../../crates/adapters/src/workflow/workflow_projection.rs)、[workflow_stop_events.rs](../../../crates/adapters/src/workflow/workflow_stop_events.rs) | 面向展示与调度的有界读取；投影元数据绝不替代权威资源授权 |
-| 对话与运行态查询 | [conversation_queries.rs](../../../crates/adapters/src/conversation/conversation_queries.rs)、[conversation_reads.rs](../../../crates/adapters/src/conversation/conversation_reads.rs)、[conversation_sources.rs](../../../crates/adapters/src/conversation/conversation_sources.rs)、[conversation_captures.rs](../../../crates/adapters/src/conversation/conversation_captures.rs)、[context_calls.rs](../../../crates/adapters/src/conversation/context_calls.rs)、[tool_calls.rs](../../../crates/adapters/src/conversation/tool_calls.rs) | 仅加载单轮/单次调用所需冻结事实，不重建无关历史 |
+| 工作流摘要/详情/意图/事件 | [workflow_readers.rs](../../../crates/adapters/src/workflow/workflow_readers.rs)、[workflow_details.rs](../../../crates/adapters/src/workflow/workflow_details.rs)、[workflow_intents.rs](../../../crates/adapters/src/workflow/workflow_intents.rs)、[workflow_events.rs](../../../crates/adapters/src/workflow/workflow_events.rs)、[workflow_observations.rs](../../../crates/adapters/src/workflow/workflow_observations.rs)、[workflow_projection.rs](../../../crates/adapters/src/workflow/workflow_projection.rs)、[workflow_stop_events.rs](../../../crates/adapters/src/workflow/workflow_stop_events.rs) | 面向展示与调度的有界读取。投影元数据不作为授权依据 |
+| 对话与运行态查询 | [conversation_queries.rs](../../../crates/adapters/src/conversation/conversation_queries.rs)、[conversation_reads.rs](../../../crates/adapters/src/conversation/conversation_reads.rs)、[conversation_sources.rs](../../../crates/adapters/src/conversation/conversation_sources.rs)、[conversation_captures.rs](../../../crates/adapters/src/conversation/conversation_captures.rs)、[context_calls.rs](../../../crates/adapters/src/conversation/context_calls.rs)、[tool_calls.rs](../../../crates/adapters/src/conversation/tool_calls.rs) | 只加载单轮或单次调用所需的冻结事实 |
 | 执行页、项目记录与工作区 | [read_models.rs](../../../crates/adapters/src/workflow/read_models.rs)、[execution_read.rs](../../../crates/adapters/src/workflow/execution_read.rs)、[project_records.rs](../../../crates/adapters/src/configuration/project_records.rs)、[workspace_read.rs](../../../crates/adapters/src/extensions/workspace_read.rs)、[standard_reads.rs](../../../crates/adapters/src/configuration/standard_reads.rs) | 项目资料列表支持 `snapshot_digest="seek"` + `next_cursor` 游标分页 |
 | 运维与调度读取 | [operational_reads.rs](../../../crates/adapters/src/workflow/operational_reads.rs)、[scheduling_read.rs](../../../crates/adapters/src/workflow/scheduling_read.rs)、[runtime_queries.rs](../../../crates/adapters/src/runtime/runtime_queries.rs) | 通过读连接池提供高并发调度提示与运行观测 |
 
-相关验证：[resource_commits.rs](../../../crates/adapters/tests/resource_commits.rs)、[materialization_receipts.rs](../../../crates/adapters/tests/materialization_receipts.rs)、[advisory_read_bounds.rs](../../../crates/adapters/tests/advisory_read_bounds.rs)、[read_models.rs](../../../crates/adapters/tests/read_models.rs)、[workflow_storage_scaling.rs](../../../crates/adapters/tests/workflow_storage_scaling.rs)。
+## 5. 集群存储（[service_cluster.rs](../../../crates/adapters/src/storage/service_cluster.rs)）
+
+集群角色通过 `Store` 读写 PostgreSQL，通过 `Objects` 读写 S3 兼容对象存储，不使用 SQLite。
+
+| 模块 | 职责 |
+|---|---|
+| [service_cluster.rs](../../../crates/adapters/src/storage/service_cluster.rs) | `Store` 按独占写入、业务事务、探测和续租分开使用连接。`Tx` 提供记录读写、事件、历史、变更流、到期查询和局部回滚。`Objects` 经 `curl` 以 SigV4 访问对象存储，写入带条件，读取核对摘要，单对象上限 64 MiB |
+| [bells.rs](../../../crates/adapters/src/storage/service_cluster/bells.rs) | 提交后用 `NOTIFY` 通知其他进程有到期记录或新事件，等待方每 3 秒兜底查询一次 |
+| [connections.rs](../../../crates/adapters/src/storage/service_cluster/connections.rs) | 有上限的连接池，用到时才打开，断开的连接和旧主库的连接不再借出 |
+| [coordination.rs](../../../crates/adapters/src/storage/service_cluster/coordination.rs) | 核对数据库身份，业务键占用，部署组配额，优先原节点的领取，停滞统计 |
+| [durability.rs](../../../crates/adapters/src/storage/service_cluster/durability.rs) | 何时算“已确认”：不核对、核对指名的时间线与备库，或核对由管理器更换的主库 |
+| [ledger.rs](../../../crates/adapters/src/storage/service_cluster/ledger.rs) | v2 账本布局：把事务账本拆成行，按命令只锁相关行 |
+| [link.rs](../../../crates/adapters/src/storage/service_cluster/link.rs) | 一个连接与它已准备的语句 |
+| [locks.rs](../../../crates/adapters/src/storage/service_cluster/locks.rs) | 三类事务各锁哪些记录，以及全局唯一的加锁顺序 |
+| [manager.rs](../../../crates/adapters/src/storage/service_cluster/manager.rs) | 询问 Patroni：谁持有任期，旧时间线在哪里结束，规则是否安全 |
+| [retention.rs](../../../crates/adapters/src/storage/service_cluster/retention.rs) | 保留策略、清理声明的签名，以及删除历史与文件的数据库函数的调用 |
+| [term.rs](../../../crates/adapters/src/storage/service_cluster/term.rs) | 主库的任期：新主库要证明没有丢失已确认的记录才能使用，否则关闭整个库。文件开头写明为什么世代可以不变 |
+
+- 写事务先通过作用域的闸门（咨询锁），再核对 `runtime_authority` 的世代并取数据库时钟。世代变化后，旧进程的提交会失败。
+- `Store::shared` 与其他事务同时通过闸门，读到哪条记录就锁哪条，顺序见 [locks.rs](../../../crates/adapters/src/storage/service_cluster/locks.rs) 的表格，违反顺序的代码在调试构建中直接报错。`Store::write` 独占闸门，用于撤权、发布、换代、启动和 Agent 轮次。闸门按先后排队，持续的共享负载不会挤占独占者。`Store::read` 读一个快照，不加锁。
+- 事件先缓存在事务里，提交前的最后一条语句统一编号。游标行只在这条语句到提交之间被占用，因此读者看到的编号没有空洞。
+- 通知在业务事务提交之后，由单独的连接合并发送，因为 PostgreSQL 会让带通知的事务逐个提交。丢失通知或监听断开只增加最多 3 秒延迟，监听恢复后所有等待方重新查询。
+- 名额有限的检查用 `Store::limited`：离上限较远时并行，接近上限时逐个进行，结果始终精确。
+- 领取、配额和健康报告只读未结记录、部分索引和 `runtime_tally` 的计数，耗时不随历史增长。计数由约束触发器在提交时更新，因此计数行总是最后一把锁。视图 `runtime_drift` 用全部记录重算并列出差异，为空才正确。
+- 事件的检查点存为差异，由 `runtime_publish` 写入，`runtime_history` 还原。删除只能经过数据库函数 `runtime_compact`、`runtime_retire` 和 `runtime_sweep`，它们在事务内重新核对条件，应用账户自己没有删除权限。
+- 基线有三张表：`runtime_authority` 存世代与事件游标，`runtime_record` 存请求、账本和队列，`runtime_events` 存事件。
+- 带版本号的脚本内嵌在二进制中，由 [versions.rs](../../../crates/adapters/src/storage/service_cluster/versions.rs) 逐个执行：`--role migrate` 升级，Control 的 `bootstrap` 只为空库建表。打开存储时核对版本，不同就拒绝启动。其余脚本由运维执行。
+
+检查点、租约、备份和换主见[存储与恢复](../../runtime/storage-and-recovery.md)，调用方见[集群角色](../devdesk-host/cluster-roles.md)。验证入口是 `tests/entrypoints/runtime_storage.py`、`tests/entrypoints/runtime_storage_checks.py` 、`tests/entrypoints/runtime_standby.py` 和 `tests/entrypoints/runtime_failover.py`。
+
+第 1 至 4 节的相关验证：[resource_commits.rs](../../../crates/adapters/tests/resource_commits.rs)、[materialization_receipts.rs](../../../crates/adapters/tests/materialization_receipts.rs)、[advisory_read_bounds.rs](../../../crates/adapters/tests/advisory_read_bounds.rs)、[read_models.rs](../../../crates/adapters/tests/read_models.rs)、[workflow_storage_scaling.rs](../../../crates/adapters/tests/workflow_storage_scaling.rs)。

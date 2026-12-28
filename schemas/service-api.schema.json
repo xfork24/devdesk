@@ -70,6 +70,15 @@
         }
       }
     },
+    "ServiceTransactionRef": {
+      "type": "object",
+      "required": ["key", "operation", "digest"],
+      "properties": {
+        "key": { "$ref": "#/$defs/Sha256" },
+        "operation": { "$ref": "#/$defs/Identifier" },
+        "digest": { "$ref": "#/$defs/Sha256" }
+      }
+    },
     "ServiceSnapshot": {
       "description": "Result of service.get and each element of service.list_requests items. Signer roles receive input = null and no input files.",
       "type": "object",
@@ -85,12 +94,32 @@
         "status": { "$ref": "#/$defs/RequestStatus" },
         "interaction_mode": { "$ref": "#/$defs/InteractionMode" },
         "progress": {},
+        "saga_next": {"oneOf":[{"type":"null"},{"type":"object","required":["op"],"properties":{
+          "op":{"enum":["continue","respond","approve","abort","close_permit","close_unsent","permit","probe","resume","review","inverse","settle"]},
+          "key":{"type":"string"},"digest":{"type":"string"},"revision":{"type":"integer"},"reason":{"type":"string"},
+          "last_evidence":{"oneOf":[{"type":"string"},{"type":"null"}]},"resource":{"oneOf":[{"type":"object"},{"type":"null"}]},
+          "target":{"type":"string"},
+          "trouble":{"description":"Why the target of this operation could not be asked last time.","oneOf":[{"type":"null"},{"type":"object","required":["code","target","at"],"properties":{"code":{"type":"string"},"target":{"type":"string"},"at":{"type":"integer"}}}]},
+          "owner":{"type":"string"},"direction":{"enum":["forward","reverse"]},"active_units":{"type":"integer"},
+          "remaining":{"oneOf":[{"type":"integer"},{"type":"null"}]},"residual":{"type":"integer"},"pending_units":{"type":"integer"},"attempt":{"type":"integer"},
+          "expires_at":{"type":"integer"},"due":{"oneOf":[{"type":"integer"},{"type":"null"}]},
+          "escalated":{"type":"boolean","description":"The declared quick questions brought no answer. The platform goes on asking slowly."}}}]},
+        "pending_transactions": { "type": "array", "items": { "$ref": "#/$defs/ServiceTransactionRef" } },
         "branches": {},
         "revision": { "type": "integer", "minimum": 0 },
         "interaction": {},
         "result": {},
         "error": {},
         "last_step_error": { "description": "Why the current step last failed while the platform keeps retrying it: {code, message, step}. Null once the step went through." },
+        "handling": {
+          "description": "Why the request does not go on by itself, who has to act and which actions the platform accepts. Null while it works, waits for an answer it asked for, or has ended.",
+          "oneOf": [{ "$ref": "#/$defs/ServiceHandling" }, { "type": "null" }]
+        },
+        "settlement": {
+          "description": "How a request ended that left something with a target. Each item names operation key, target, currency, units left, units returned, the responsible person, the reason and who decided.",
+          "oneOf": [{ "type": "null" }, { "type": "object", "required": ["outcome", "items"], "properties": {
+            "outcome": { "const": "residual" }, "items": { "type": "array", "items": { "type": "object" } } } }]
+        },
         "acknowledged": {},
         "digest": { "type": "string" },
         "created_at": { "type": "integer" },
@@ -125,6 +154,75 @@
         "controller.cancelled"
       ]
     },
+    "ServiceTimelineEventType": {
+      "description": "Event types a cluster Control records for a request. Only the service.events RPC returns them; /service/events, the feed and webhooks report the types missing from ServiceEventType as request.progress.",
+      "enum": [
+        "request.accepted",
+        "request.started",
+        "request.progress",
+        "request.completed",
+        "request.failed",
+        "request.cancelling",
+        "request.cancelled",
+        "request.blocked",
+        "request.migrated",
+        "request.released",
+        "request.resumed",
+        "file.available",
+        "interaction.required",
+        "interaction.resolved",
+        "interaction.vote",
+        "effect.prepared",
+        "effect.deferred",
+        "signals.required",
+        "signals.resolved",
+        "transaction.required",
+        "transaction.changed",
+        "transaction.disputed",
+        "transaction.resolved",
+        "agent.required",
+        "agent.claimed",
+        "agent.checkpoint",
+        "agent.yielded",
+        "agent.reconciled",
+        "agent.closed",
+        "agent.model_call",
+        "agent.model_answered",
+        "agent.released",
+        "agent.resumed",
+        "tool.proposed",
+        "tool.approved",
+        "tool.rejected",
+        "tool.approval_void",
+        "tool.committed",
+        "delivery.accepted",
+        "delivery.rejected",
+        "child.accepted",
+        "child.waiting",
+        "child.progress",
+        "child.question",
+        "child.observed",
+        "child.completed",
+        "child.adopted",
+        "delegation.required",
+        "delegation.accepted",
+        "delegation.withdrawn",
+        "saga.approve",
+        "saga.approval_void",
+        "saga.permit",
+        "saga.dispatched",
+        "saga.probe",
+        "saga.observed",
+        "saga.inverse",
+        "saga.resume",
+        "saga.settle",
+        "saga.close_permit",
+        "saga.close_unsent",
+        "saga.review",
+        "saga.reviewed",
+        "saga.abort"
+      ]
+    },
     "ServiceEvent": {
       "description": "One element of GET /service/events. seq is the per-request cursor; the SSE id is the same number.",
       "type": "object",
@@ -150,6 +248,33 @@
         "next_cursor": { "type": "integer", "minimum": 0 }
       }
     },
+    "ServiceHandling": {
+      "description": "The open question of a request that is blocked or keeps retrying a step.",
+      "type": "object",
+      "required": ["code", "message", "responsible", "retrying", "actions"],
+      "properties": {
+        "code": { "type": "string" },
+        "message": { "type": "string" },
+        "responsible": { "enum": ["operator", "developer", "counterparty"] },
+        "retrying": { "type": "boolean", "description": "The platform keeps trying meanwhile." },
+        "operation": {
+          "description": "The business operation in question: its key, the team its contract names, the time the platform goes on by itself and the units still with the target.",
+          "type": "object"
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["action", "method", "role"],
+            "properties": {
+              "action": { "type": "string", "description": "resume, cancel, reconcile_charge, transaction, approve, reject, replace_undo, accept_residual or allow_attempt. Ignore unknown actions." },
+              "method": { "type": "string" },
+              "role": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
     "ServiceErrorCode": {
       "enum": [
         "unauthenticated",
@@ -163,6 +288,11 @@
         "interaction_expired",
         "storage_busy",
         "rate_limited",
+        "queue_full",
+        "group_limit",
+        "writer_unavailable",
+        "transaction_rolled_back",
+        "commit_unknown",
         "method_not_found",
         "domain_service_rejected",
         "storage"
@@ -178,7 +308,17 @@
         "data": {
           "type": "object",
           "required": ["code"],
-          "properties": { "code": { "$ref": "#/$defs/ServiceErrorCode" } }
+          "properties": {
+            "code": { "$ref": "#/$defs/ServiceErrorCode" },
+            "retryable": {
+              "const": true,
+              "description": "Present when the same call with the same request_key or command_id may be repeated."
+            },
+            "outcome": {
+              "enum": ["not_applied", "unknown"],
+              "description": "With retryable: whether the call changed nothing or may have been applied. A repeat of an applied call returns its original result."
+            }
+          }
         }
       }
     },
@@ -196,7 +336,13 @@
         "interaction_closed": { "const": 409 },
         "interaction_expired": { "const": 410 },
         "storage_busy": { "const": 503 },
-        "rate_limited": { "const": 429 }
+        "rate_limited": { "const": 429 },
+        "queue_full": { "const": 429 },
+        "group_limit": { "const": 429 },
+        "writer_unavailable": { "const": 503 },
+        "transaction_rolled_back": { "const": 503 },
+        "commit_unknown": { "const": 503 },
+        "storage": { "const": 503 }
       }
     },
     "ServiceProblem": {

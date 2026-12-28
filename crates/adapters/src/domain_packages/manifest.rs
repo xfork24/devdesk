@@ -496,6 +496,13 @@ fn exchange_detail(schema: &Value, error: &jsonschema::ValidationError<'_>) -> O
             }
             format!("，{location} 的类型必须为 {expected}")
         }
+        ValidationErrorKind::Enum { options } => {
+            let options = options.as_array()?.iter().map(Value::to_string);
+            format!(
+                "，{location} 只能是 {}",
+                options.collect::<Vec<_>>().join("、")
+            )
+        }
         // A field that allows several forms (e.g. text or an object): name it,
         // since the inner reason (length, undeclared field) is not reported.
         ValidationErrorKind::OneOfNotValid { .. } | ValidationErrorKind::AnyOf { .. } => {
@@ -506,13 +513,17 @@ fn exchange_detail(schema: &Value, error: &jsonschema::ValidationError<'_>) -> O
     Some(detail)
 }
 
+pub(super) fn exchange_validator(schema: &Value) -> Result<jsonschema::Validator> {
+    jsonschema::options()
+        .should_validate_formats(schema["x-devdesk-formats"] == true)
+        .offline()
+        .build(schema)
+        .map_err(|_| invalid("领域处理器 Schema 不可用"))
+}
+
 pub(super) fn validate_exchange(schema: Option<&Value>, value: &Value) -> Result<()> {
     if let Some(schema) = schema {
-        let validator = jsonschema::options()
-            .should_validate_formats(schema["x-devdesk-formats"] == true)
-            .offline()
-            .build(schema)
-            .map_err(|_| invalid("领域处理器 Schema 不可用"))?;
+        let validator = exchange_validator(schema)?;
         if let Err(error) = validator.validate(value) {
             let detail = exchange_detail(schema, &error).unwrap_or_default();
             return Err(err(
@@ -554,6 +565,12 @@ mod tests {
         );
         assert!(validate_exchange(Some(&schema), &json!({"model_ref":"合".repeat(512)})).is_ok());
         assert!(message(json!({"materials":[1,2,3]})).contains("$.materials 最多 2 项"));
+        let listed = json!({"properties":{"item":{"enum":["bolt","nut"]}}});
+        let other = validate_exchange(Some(&listed), &json!({"item":"customer-private"}));
+        let other = other.unwrap_err().message;
+        assert!(other.contains("$.item 只能是 \"bolt\"、\"nut\""));
+        assert!(!other.contains("customer-private"));
+        assert!(exchange_validator(&json!({"type":"strng"})).is_err());
     }
 
     #[test]

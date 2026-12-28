@@ -132,7 +132,7 @@ fn permits(def: &Value, e: &Value) -> bool {
     })
 }
 /// A binding whose target package was reinstalled: recoverable by re-authorizing.
-pub(super) const BINDING_STALE: &str = "service_binding_stale";
+pub(super) use devdesk_core::service_runtime::transition::BINDING_STALE;
 
 pub(super) fn binding(tx: &Tx<'_>, w: &Workspace, r: &Value, e: &Value) -> Result<(Value, Value)> {
     let scope = text(r, "scope")?;

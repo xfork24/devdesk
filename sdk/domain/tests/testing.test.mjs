@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { effectProblems, loadService, runService } from "../testing.mjs";
 import { PLATFORM_OPERATIONS } from "../lib/material-operations.mjs";
+import { transaction } from "../lib/transaction.mjs";
 import { contract, declaration, writePackage } from "./helpers.mjs";
 
 test("recognize 接受任意数量的图片和区域，区域表在每张图复用且 key 不重复", () => {
@@ -83,4 +84,99 @@ test("跨请求状态夹具按 Host 的顶层身份和受理时间回放材料�
   });
   assert.deepEqual(observed, [["author", 42], ["author", 42]]);
   assert.deepEqual(run.last.effect.files, ["f1"]);
+});
+
+// 与 Host 的 service_binding::plans 同一套规则：本地通过的事务，登记时不应再被拒绝。
+const expires_at = 1893456000000;
+const fact = (key, more = {}) => ({ key, units: 5, expires_at, payload: { order: key, amount: 5 }, ...more });
+const pays = (rule = {}) => ({ transactions: { pay: { target: "bank", mode: "irreversible", ...rule } } });
+const problemsOf = (effect, contract, input) => effectProblems(effect, contract, "none", input).join("；");
+
+test("事务只能使用契约声明的操作，字段须与平台登记的一致", () => {
+  assert.equal(problemsOf(transaction("pay", fact("o-1")), pays()), "");
+  assert.match(problemsOf(transaction("refund", fact("o-1")), pays()), /没有声明事务操作 refund/);
+  assert.match(problemsOf(transaction("refund", fact("o-1")), {}), /没有声明事务操作 refund/);
+  const raw = (more) => problemsOf({ kind: "transaction", operation: "pay", ...fact("o-1", more) }, pays());
+  assert.match(raw({ target: "other" }), /target/);
+  assert.match(raw({ units: 0 }), /units/);
+  assert.match(raw({ units: 1.5 }), /units/);
+  assert.match(raw({ expires_at: "明天" }), /expires_at/);
+  assert.match(raw({ payload: [] }), /payload/);
+  for (const key of ["", " o-1", "o\n1", "单".repeat(86)]) assert.match(raw({ key }), /key/);
+});
+
+test("批次形式由契约的 batch 决定，业务键不能重复", () => {
+  const batch = pays({ batch: "independent" });
+  assert.equal(problemsOf(transaction("pay", [fact("a"), fact("b")]), batch), "");
+  assert.match(problemsOf(transaction("pay", fact("a")), batch), /items/);
+  assert.match(problemsOf(transaction("pay", [fact("a")]), pays()), /batch/);
+  const items = (...list) => problemsOf({ kind: "transaction", operation: "pay", items: list }, batch);
+  assert.match(items(), /1 到 128/);
+  assert.match(items(...Array.from({ length: 129 }, (_, i) => fact(`k${i}`))), /1 到 128/);
+  assert.match(items(fact("a"), fact("a")), /互不相同/);
+  assert.match(items(fact("a"), fact("b", { units: 0 })), /第 2 项.*units/);
+});
+
+test("业务键须与冻结输入和载荷一致，补偿字段须写进载荷", () => {
+  const keyed = { business_key: { input_pointer: "/id", payload_pointer: "/order" } };
+  assert.equal(problemsOf(transaction("pay", fact("o-1")), pays(keyed), { id: "o-1" }), "");
+  assert.match(problemsOf(transaction("pay", fact("o-1")), pays(keyed), { id: "o-2" }), /\/id/);
+  assert.match(problemsOf(transaction("pay", fact("o-1", { payload: { order: "x" } })), pays(keyed), { id: "o-1" }), /\/order/);
+  const many = { batch: "independent", ...keyed };
+  assert.equal(problemsOf(transaction("pay", [fact("a")]), pays(many), { id: ["a", "b"] }), "");
+  assert.match(problemsOf(transaction("pay", [fact("c")]), pays(many), { id: ["a", "b"] }), /\/id/);
+  const undo = { mode: "compensatable", compensation: { copy_fields: ["order"], units_field: "amount" } };
+  assert.equal(problemsOf(transaction("pay", fact("o-1")), pays(undo)), "");
+  assert.match(problemsOf(transaction("pay", fact("o-1", { payload: { amount: 5 } })), pays(undo)), /order/);
+  assert.match(problemsOf(transaction("pay", fact("o-1", { payload: { order: "o-1", amount: 4 } })), pays(undo)), /amount/);
+});
+
+test("Saga 操作的动作、总量和批次范围须与声明和输入一致", () => {
+  const rule = (more = {}) => ({
+    batch: "independent", business_key: { input_pointer: "/orders", payload_pointer: "/order" },
+    saga: { version: 2, action: "charge", total_pointer: "/total" }, ...more,
+  });
+  const line = (key, more = {}) => fact(key, { payload: { order: key, amount: 5, action: "charge", ...more } });
+  const input = { orders: ["a", "b"], total: 10 };
+  const check = (facts, given = input) => problemsOf(transaction("pay", facts), pays(rule()), given);
+  assert.equal(check([line("a"), line("b")]), "");
+  assert.match(check([line("a")]), /全部/);
+  assert.match(check([line("a"), line("b")], { ...input, total: 9 }), /\/total/);
+  assert.match(check([line("a"), line("b", { action: "ship" })]), /action/);
+  assert.match(check([line("a"), line("b", { amount: 6 })]), /amount/);
+  const refund = pays({ business_key: { input_pointer: "/id", payload_pointer: "/refund" },
+    saga: { version: 2, action: "refund", original_pointer: "/receipt" } });
+  const back = fact("r-1", { payload: { action: "refund", refund: "r-1", amount: 5 } });
+  assert.equal(problemsOf(transaction("pay", back), refund, { id: "r-1", receipt: "bank-7" }), "");
+  assert.match(problemsOf(transaction("pay", back), refund, { id: "r-1" }), /原流水号/);
+  // 前一批被拒的项不再提交，也从总量中减去。
+  const later = { transactions: { ...pays(rule()).transactions, note: rule() } };
+  const left = [{ operation: "pay", key: "b", units: 5 }];
+  const after = (facts) => effectProblems(transaction("note", facts), later, "none", input, left).join("；");
+  assert.equal(after([line("a")]), "");
+  assert.match(after([line("a"), line("b")]), /被拒的除外/);
+  assert.match(after([line("a", { amount: 6 })].map((item) => ({ ...item, units: 6 }))), /\/total/);
+  const unkeyed = pays(rule({ business_key: undefined }));
+  assert.match(problemsOf(transaction("pay", [line("a")]), unkeyed, input), /business_key/);
+});
+
+test("声明了事务的服务可以用 fixture 从登记回放到完成", async () => {
+  const root = writePackage({
+    "domain.json": declaration("p", ["pay"]),
+    "services/pay/service.json": contract("p", "pay", pays({
+      business_key: { input_pointer: "/order", payload_pointer: "/order" },
+    })),
+    "services/pay/src/handler.mjs": [
+      "export const handlers = { \"p.pay.process\": ({ input, state, receipt }) => state",
+      "  ? { state, effect: { kind: \"complete\", files: [], result: { paid: receipt.items[0].units } } }",
+      "  : { state: { waiting: true }, effect: { kind: \"transaction\", operation: \"pay\", key: input.key ?? input.order,",
+      "    units: 5, expires_at: 1893456000000, payload: { order: input.order } } } };",
+      "",
+    ].join("\n"),
+  });
+  const service = await loadService(root, "pay");
+  const receipts = [{ kind: "transaction", items: [{ units: 5, receipt: "r-1" }] }];
+  const run = await runService(service, { input: { order: "o-1" }, receipts });
+  assert.deepEqual(run.last.effect.result, { paid: 5 });
+  await assert.rejects(runService(service, { input: { order: "o-1", key: "other" }, receipts }), /业务键/);
 });

@@ -1,0 +1,19 @@
+# Podman under an account of its own. It runs in the user manager, because only there a rootless
+# engine has a delegated cgroup in which it can apply the limits of a container.
+[Unit]
+Description=Rootless container engine for DevDesk agents
+ConditionUser=devdesk-agent-containers
+Requires=devdesk-agent-containers.socket
+After=devdesk-agent-containers.socket
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+Delegate=yes
+UMask=0077
+# Nothing but agents runs here. What an ended engine left over has lost its executor.
+ExecStartPre=-/usr/bin/podman rm --all --force --time 0
+ExecStart=/usr/bin/podman system service --time=0
+Restart=on-failure
+RestartSec=3
+LimitCORE=0

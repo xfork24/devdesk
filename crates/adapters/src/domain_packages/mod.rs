@@ -10,6 +10,7 @@ use std::{
 };
 use uuid::Uuid;
 
+pub mod sandbox;
 pub mod signature;
 mod storage;
 pub mod wasm_worker;
@@ -24,6 +25,7 @@ pub const DOMAIN_STORAGE_UNAVAILABLE: &str = "domain_storage_unavailable";
 mod builtin;
 mod extension;
 mod invocation;
+pub use invocation::ServiceBundle;
 mod lifecycle;
 mod manifest;
 mod package;

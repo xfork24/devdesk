@@ -12,32 +12,7 @@ pub(super) struct Ledger(Connection);
 /// A write transaction longer than this is worth a line in the log.
 const SLOW_WRITE: std::time::Duration = std::time::Duration::from_secs(1);
 
-/// Every event type the ledger may record. External platforms receive these names, so a
-/// new one must be added here, to `schemas/service-api.schema.json` and to the API doc.
-pub(super) const EVENT_TYPES: &[&str] = &[
-    "request.accepted",
-    "request.started",
-    "request.progress",
-    "request.completed",
-    "request.failed",
-    "request.cancelling",
-    "request.cancelled",
-    "request.feedback",
-    "progress",
-    "message",
-    "file.available",
-    "interaction.required",
-    "interaction.closed",
-    "interaction.resolved",
-    "delivery.acknowledged",
-    "call.accepted",
-    "call.progress",
-    "controller.accepted",
-    "controller.answered",
-    "controller.delivered",
-    "controller.failed",
-    "controller.cancelled",
-];
+pub(super) use devdesk_core::service_runtime::events::PUBLIC as EVENT_TYPES;
 
 /// How long one lock request may wait before it fails as `storage_busy`.
 const BUSY_LIMIT: Duration = Duration::from_secs(5);
@@ -319,7 +294,28 @@ impl Tx<'_> {
              ORDER BY updated,rowid LIMIT ?3",
             )
             .map_err(db_error)?;
+        // A blocked transaction has no runnable handler. Wake it only to
+        // expire the business intent or the enclosing request, whichever is first.
         let mut result = Vec::new();
+        let mut expired=self.0.prepare_cached(
+            "SELECT coalesce(body->>'$.digest',''),id FROM requests
+             WHERE status='blocked' AND updated<=?1 AND json_type(body,'$.transaction_expires')='integer'
+             ORDER BY updated LIMIT ?2"
+        ).map_err(db_error)?;
+        for item in expired
+            .query_map(params![at, slots], |row| {
+                Ok((row.get(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(db_error)?
+        {
+            let item = item.map_err(db_error)?;
+            if !occupied(&item.1) {
+                result.push(item);
+                if result.len() == slots {
+                    return Ok(result);
+                }
+            }
+        }
         let mut queues = VecDeque::new();
         for digest in packages {
             let mut ids = select
@@ -485,12 +481,19 @@ impl Tx<'_> {
             EVENT_TYPES.contains(&kind),
             "unregistered service event type: {kind}"
         );
+        operations::check_terminal(self, r)?;
         deadline::track(self, r)?;
         let n = r["revision"].as_u64().unwrap_or_default() + 1;
         r["revision"] = json!(n);
         let id = text(r, "id")?;
         let ts = now();
-        let ready = if r["status"] == "waiting_interaction" {
+        let ready = if r["status"] == "blocked" && r["transaction_expires"].is_u64() {
+            r["transaction_expires"]
+                .as_u64()
+                .unwrap_or(ts)
+                .min(r["deadline"].as_u64().unwrap_or(i64::MAX as u64))
+                .min(i64::MAX as u64)
+        } else if r["status"] == "waiting_interaction" {
             r["interaction"]["expires_at"]
                 .as_u64()
                 .unwrap_or(i64::MAX as u64)
