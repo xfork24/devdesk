@@ -15,12 +15,16 @@ pub(super) struct Config {
     pub project_id: String,
     pub service: String,
     pub version: u64,
+    /// The name of this node in the log. Without it the name of the machine.
+    pub node: Option<String>,
     /// The container image of the agent, by its content.
     pub image: String,
     /// By the name that the role binding or the provider policy uses.
     pub models: BTreeMap<String, Model>,
     #[serde(default = "one")]
     pub parallel_turns: usize,
+    /// Where this process tells its metrics.
+    pub metrics: Option<scrape::Place>,
     /// Checked and used by `startup::containers`.
     #[serde(default, rename = "containers")]
     _containers: Value,
@@ -74,6 +78,16 @@ impl Protocol {
             Self::OpenAi => "/chat/completions",
             Self::Anthropic => "/v1/messages",
         }
+    }
+}
+
+impl Config {
+    /// The service as the log names it. The executor does not know the tenant.
+    pub fn title(&self) -> String {
+        format!("{}/{}", self.project_id, self.service)
+    }
+    pub fn about(&self, request: &str) -> journal::Subject {
+        journal::about(&self.title(), Some(request))
     }
 }
 
@@ -161,6 +175,11 @@ pub(super) fn read(path: &str) -> Outcome<Config> {
         // The message of the parser names the field. It never repeats a text it did not expect.
         .map_err(|error| format!("invalid_config: {}", told(&error.to_string())))?;
     startup::containers(&value, "agent")?;
+    if let Some(place) = &cfg.metrics {
+        place
+            .check()
+            .map_err(|why| format!("invalid_metrics: {why}"))?;
+    }
     checked(!cfg.controls.is_empty(), "missing_controls")?;
     for control in &cfg.controls {
         address(control, "control")?;

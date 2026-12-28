@@ -2,6 +2,8 @@
 //! locks is written down in `service_cluster/locks.rs`.
 #[path = "service_cluster/address.rs"]
 mod address;
+#[path = "service_cluster/audit.rs"]
+mod audit;
 #[path = "service_cluster/bells.rs"]
 mod bells;
 #[path = "service_cluster/connections.rs"]
@@ -12,6 +14,8 @@ mod coordination;
 mod desk;
 #[path = "service_cluster/durability.rs"]
 mod durability;
+#[path = "service_cluster/findings.rs"]
+mod findings;
 #[path = "service_cluster/ledger.rs"]
 mod ledger;
 #[path = "service_cluster/line.rs"]
@@ -22,6 +26,8 @@ mod link;
 mod locks;
 #[path = "service_cluster/manager.rs"]
 mod manager;
+#[path = "service_cluster/meter.rs"]
+mod meter;
 #[path = "service_cluster/objects.rs"]
 mod objects;
 #[path = "service_cluster/policy.rs"]
@@ -36,12 +42,16 @@ mod rounds;
 mod term;
 #[path = "service_cluster/versions.rs"]
 mod versions;
+use crate::telemetry::journal::{self, Level::Warn};
+pub use audit::Audits;
 pub use bells::{Rest, SCAN, Watch, stir};
+pub use connections::count as count_connections;
 use connections::{Connections, Shared};
 pub use desk::{Asked, Position, Search};
 use durability::Guard;
 use link::{Link, Session};
 use locks::{Held, Mode, TOO_NARROW};
+use meter::error;
 pub use objects::{Fault, Objects};
 pub use policy::{InForce, schema_owner};
 pub use retention::Seal;
@@ -106,19 +116,6 @@ pub struct Tx<'a> {
     /// Who has to learn about this transaction once it is committed.
     told: BTreeSet<String>,
 }
-fn error(e: postgres::Error) -> String {
-    if let Some(d) = e.as_db_error() {
-        eprintln!("runtime SQL {}", d.code().code())
-    }
-    match e.code().map(|c| c.code()) {
-        Some("40001" | "40P01") => "transaction_rolled_back",
-        // The value itself cannot be stored, for example a NUL character.
-        Some(state) if state.starts_with("22") => "invalid_data",
-        _ => "runtime_storage",
-    }
-    .into()
-}
-
 impl Store {
     pub fn open(
         database: String,
@@ -350,7 +347,7 @@ impl Store {
     }
     /// A connection that broke while it was at rest is replaced by another one. That is safe for
     /// as long as the transaction has only passed the gate, which writes nothing.
-    fn transact<T>(
+    fn repeated<T>(
         &self,
         connections: &Connections,
         mode: Mode,

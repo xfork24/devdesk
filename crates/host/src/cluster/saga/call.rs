@@ -44,14 +44,20 @@ impl Call {
     }
 
     pub(super) fn run(self, c: &Cluster) {
+        let _about = c.about(Some(&self.request));
         let actor = &c.cfg["adapter_identity"];
         let Err(code) = self.carry(c, actor) else {
             return;
         };
-        eprintln!("saga adapter: {} {}: {code}", self.target, self.key);
+        self.note("target.call_failed", &code);
         if let Err(error) = c.together(actor, |t| self.failed(t, &code)) {
-            eprintln!("saga adapter: {error}");
+            self.note("target.failure_not_recorded", &error);
         }
+    }
+
+    fn note(&self, event: &'static str, code: &str) {
+        let what = json!({"target":self.target,"key":self.key});
+        journal::failed(Warn, event, code, what);
     }
 
     fn carry(&self, c: &Cluster, actor: &Value) -> Outcome<()> {
@@ -66,14 +72,25 @@ impl Call {
                     Err(code) => {
                         // Only this thread had the payload, and it gives it up here.
                         if let Err(error) = c.together(actor, |t| self.never_sent(c, t, &sent)) {
-                            eprintln!("saga adapter: {} {}: {error}", self.target, self.key);
+                            self.note("target.unsent_not_recorded", &error);
                         }
                         return Err(code);
                     }
                 }
             }
         };
-        let answer = wire::exchange(c, &body)?;
+        let began = Instant::now();
+        let answer = wire::exchange(c, &body);
+        let kind = if self.query.is_some() { "ask" } else { "send" };
+        let outcome = if answer.is_ok() { "answered" } else { "failed" };
+        let names = ("devdesk_target_calls_total", "devdesk_target_call_seconds");
+        metrics::attempt(
+            names,
+            &[("target", &self.target), ("kind", kind)],
+            outcome,
+            began,
+        );
+        let answer = answer?;
         barrier(c, "receipt");
         c.together(actor, |t| {
             ingest(c, t, &self.request, &answer, None)?;

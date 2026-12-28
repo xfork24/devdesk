@@ -449,8 +449,8 @@ def tls(args):
         checked = "?sslmode=verify-full&sslrootcert="
         refusal(named + checked + root, "the server offers no TLS")
         secured(pool, ours)
-        refusal(named + checked + stranger, "database not trusted")
-        refusal(plain + checked + root, "database not trusted")
+        refusal(named + checked + stranger, "database.untrusted")
+        refusal(plain + checked + root, "database.untrusted")
         pool.cfg["database"] = named + checked + root
         found = pool.migrate("--status")
         assert found["version"] == found["supported"]

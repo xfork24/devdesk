@@ -1,4 +1,5 @@
 //! Portable service continuation. No workspace, credentials or process handles.
+pub mod alerts;
 pub mod capability;
 mod continuation;
 pub mod decision;

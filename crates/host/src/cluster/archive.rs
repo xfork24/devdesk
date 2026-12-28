@@ -165,10 +165,11 @@ fn take(c: &Cluster) -> Outcome<Option<Value>> {
         };
         let key = text(&due, "id")?;
         t.get("request", key)?;
-        let job = t.get("archive", key)?;
+        let mut job = t.get("archive", key)?;
         if job["sha256"].is_string() {
             return Ok(None);
         }
+        job["node"] = json!(c.node);
         t.put("archive", key, &job, Some(t.now + c.ttl))?;
         Ok(Some(job))
     })
@@ -181,9 +182,10 @@ pub(super) fn poll(c: &Cluster) -> Outcome<bool> {
     };
     if let Err(code) = file(c, &job) {
         let key = text(&job, "id")?;
-        eprintln!("archive of {key}: {code}");
+        let _about = c.about(Some(key));
+        journal::failed(Warn, "archive.failed", &code, json!({}));
         c.db.shared(|t| {
-            coordination::postpone(t, "archive", key, &code, 1_000, 300_000).map(|_| ())
+            coordination::postpone(c, t, "archive", key, &code, 1_000, 300_000).map(|_| ())
         })?;
     }
     Ok(true)

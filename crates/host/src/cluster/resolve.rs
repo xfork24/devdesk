@@ -37,13 +37,22 @@ pub(super) fn attempt(
     checked(p["revision"] == r["revision"], "stale")?;
     checked(r["owner"] != actor, "denied")?;
     let reason = p["reason"].as_str().unwrap_or_default();
-    saga::allow(c, t, r, actor, reason, text(p, "key")?).map(Some)
+    let done = saga::allow(c, t, r, actor, reason, text(p, "key")?)?;
+    decided(t, r, actor, p)?;
+    Ok(Some(done))
+}
+
+fn decided(t: &mut Tx, r: &Value, actor: &str, p: &Value) -> Outcome<()> {
+    let by = json!({"principal":actor,"role":"admin"});
+    let about = json!({"request_id":r["id"],"reason":p["reason"],"detail":{"key":p["key"]}});
+    audit::note(t, audit::Kind::Decision, text(p, "action")?, &by, about)
 }
 
 pub(super) fn apply(c: &Cluster, t: &mut Tx, r: &mut Value, actor: &str, p: &Value) -> Outcome<()> {
     checked(!r.is_null() && !terminal(r), "stale")?;
     checked(p["revision"] == r["revision"], "stale")?;
     let reason = p["reason"].as_str().unwrap_or_default();
+    decided(t, r, actor, p)?;
     match p["action"].as_str().and_then(Move::parse) {
         Some(Move::Resume) => {
             handling::resume(r, actor, reason, t.now).map_err(|e| e.code)?;

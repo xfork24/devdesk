@@ -13,7 +13,9 @@
 
 负载均衡用 `/health` 摘除 Control。一个端口提供多个服务时改用 `/ready`，否则主服务的数据库停机会让其他服务一起被摘除。各服务的状态用 `/services/<别名>/health` 单独检查。Runtime 与 Adapter 没有 HTTP 端口，靠进程管理器和 `service.health` 观察。节点缺少什么，用 [`check-node.py`](../../scripts/domain/deploy/check-node.py) 一次查清，它只读取，不修改。
 
-`service.health` 的 `alerts` 取值：
+`service.health` 的 `alerts` 列出告警名，`alert_details` 逐项说明：`node`（在哪个节点）、`reason`（原因代码）、`count` 和 `requests`（最早的 5 个请求，每个带自己的节点、原因和开始时间）。没有节点记录时 `node` 是给出健康信息的 Control。要主动得到通知，配置[告警推送](#告警推送)。
+
+`alerts` 取值：
 
 | 告警 | 含义 |
 |---|---|
@@ -27,7 +29,10 @@
 | `service_unavailable` | 同一 Control 的其他服务不可用，`unavailable_services` 列出别名、原因和开始时间 |
 | `expired_lease` | 有请求的租约过期，尚未被接管 |
 | `blocked_request` | 有请求停在 `blocked` |
-| `stalled`、`model_overdue`、`approval_overdue` | 步骤、Agent 或审批超过告警门槛 |
+| `stalled`、`approval_overdue` | 步骤没有进展，或审批没有人答复，超过告警门槛 |
+| `model_overdue` | Agent 轮次一直没有交付。正在等人批准写入的轮次不算在内 |
+| `tool_approval_overdue` | Agent 的一次写入等待批准，超过 `approval_warning_ms`。由 `approver` 在「待审批」中决定 |
+| `rollback_overdue` | 请求取消后，Agent 已提交的写入等待撤销，超过停滞门槛。由 `compensator` 执行 `service.agent.review_rollback` 和 `service.agent.rollback` |
 | `agent_turn_unresolved` | 有 Agent 轮次的执行端丢失，而且可能已经计费。`agents.unresolved` 列出请求和原因，核对后用 `service.agent.reconcile` 处理 |
 | `agent_model_failing` | 有轮次因模型服务的故障退回 3 次以上，原因见 `agents.set_back` 和[模型服务的故障](agent-executor.md#模型服务的故障) |
 | `transaction_overdue`、`settlement_review` | 交易长时间未结、存在争议 |
@@ -37,6 +42,8 @@
 | `object_degraded` | 有对象没有在两份存储中都核对无误，或一份存储没有应答。恢复后自动补写并解除，日志给出原因 |
 | `archive_failing` | 有归档已连续失败 3 次以上 |
 | `archive_lag` | 归档积压超过 30 秒 |
+| `webhook_dead` | 有回调已停止投递，处理见[投递失败的回调](#投递失败的回调) |
+| `alert_undelivered` | 告警推送连续失败 3 次以上，`message` 给出最近的错误。这一项不推送，只在这里和指标中可见 |
 | `configuration_differs` | 有进程的配置与现行规则矛盾，它已停止工作。`differing` 列出节点、角色和字段名，处理见[配置不一致](#配置不一致) |
 | `group_limits_differ` | 同一租户或项目的另一个部署声明了不同的 `limits`。各部署按自己的数值核对整组用量，不影响运行 |
 | `retention_policy_mismatch` | 本 Control 的 `retention` 配置与数据库登记的不同，它已停止清理。统一各 Control 的配置，修改时把 `revision` 加一 |
@@ -59,6 +66,74 @@ Control 配置 `web_root` 后，在 `/cluster.html` 提供页面。审批人看�
 - 提交了这笔业务的人不能批准它，也不能处置它的退回和残留。
 - 权限被收回后，打开着的页面在 3 秒左右清除内容。
 - 登录、分工和限制见[集群管理页](../web/core-workbench.md#集群管理页)。
+
+## 日志
+
+每个进程向标准错误写日志，一个事件一行。输出到终端时是文字，其他情况是 JSON，`DEVDESK_LOG_FORMAT=json|text` 可以指定。systemd 下用 `journalctl -u devdesk@control -o cat` 读取。
+
+```json
+{"time":"2026-12-28T01:02:03.456Z","level":"warn","event":"archive.failed","role":"control","node":"control-7f…","service":"demo/test/intake-register.register","request_id":"…","code":"object_io","message":"…"}
+```
+
+`time`、`level`、`event` 总是存在，`role`、`node` 除离线命令外总是存在，`service`、`request_id`、`code`、`message` 在有值时出现，其余字段随事件不同。`service` 是 `租户/项目/服务`。日志不含输入、输出、模型内容、令牌和连接串。
+
+| 级别 | 事件 |
+|---|---|
+| `error`：工作因此结束 | `process.failed`、`node.unusable`、`request.step_failed`、`webhook.dead`、`agent.turn_failed`、`service.refused`、`schema.step_failed`、`database.unconfirmed`（数据库停止确认，`code` 为原因）、`database.term_refused`（新主库没有通过核对） |
+| `warn`：会自动重试，或需要有人看 | `job.failed`、`archive.failed`、`delegation.failed`、`claim.failed`、`lease.lost`、`request.interrupted`、`configuration.differs`、`database.error`、`database.durability_off`、`control.refused`、`alert.started`、`alert.not_delivered`、`node.removed` 等 |
+| `info` | `service.available`、`node.usable`、`configuration.agrees`、`process.stopping`、`schema.upgraded`、`database.term`（开始使用一个主库，`proof` 为依据）、`database.confirmed`（恢复确认，`seconds` 为中断时长）、`alert.ended`、`agent.ready` 等 |
+
+`alert.started` 和 `alert.ended` 只在配置了告警推送时出现。
+
+## 指标
+
+配置 [`metrics`](deployment.md#监控与告警字段) 后，进程在单独的地址提供 `GET /metrics`，格式是 Prometheus 文本。每个进程只报告自己的计数，要分别抓取。服务整体的状态由 Control 报告，多个 Control 的数值相同，汇总时取 `max`，不要相加。
+
+| 指标 | 含义 |
+|---|---|
+| `devdesk_store_up`、`devdesk_node_usable` | 数据库是否应答，本节点能否运行处理器 |
+| `devdesk_requests`、`devdesk_request_limit`、`devdesk_leases_expired`、`devdesk_nodes` | 排队、运行、阻断和未结束的请求，并发与队列上限，过期租约，可用与不可用的节点（Control） |
+| `devdesk_condition`、`devdesk_alert_active` | `service.health` 的各项计数和当前告警（Control） |
+| `devdesk_archive_*`、`devdesk_webhooks`、`devdesk_alert_notices`、`devdesk_agents`、`devdesk_retention_*` | 归档积压，未送达的回调与告警，Agent 轮次，保留与清理（Control） |
+| `devdesk_calls_total`、`devdesk_refused_calls_total` | 调用的方法与结果，被拒的原因（Control） |
+| `devdesk_claims_total`、`devdesk_steps_total`、`devdesk_requests_running`、`devdesk_places`、`devdesk_leases_lost_total` | 领取、步骤、执行中的请求、并发位置和丢失的租约（Runtime） |
+| `devdesk_target_calls_total`、`devdesk_target_call_seconds` | 对业务目标的调用（Adapter） |
+| `devdesk_agent_turns_*`、`devdesk_model_calls_total`、`devdesk_model_tokens_total` | 轮次、模型调用和 token（Agent 执行端） |
+| `devdesk_database_*`、`devdesk_objects_total`、`devdesk_object_seconds`、`devdesk_job_failures_total`、`devdesk_log_lines_total` | 数据库连接与事务、对象存储、后台任务和日志行数（全部） |
+
+标签只取程序和部署自己命名的值，没有请求编号、主体和令牌。数据库在 3 秒内没有应答时，`devdesk_store_up` 为 0，该服务的状态指标缺失。数据库停止确认时同样为 0。此时告警无法登记和推送，要在 Prometheus 中对 `devdesk_store_up == 0` 告警，原因见日志的 `database.unconfirmed`。
+
+## 告警推送
+
+配置 [`alerts`](deployment.md#监控与告警字段) 后，Control 每 5 秒核对一次告警，在一个告警开始和结束时各发一条消息。告警持续约 4 秒才算开始，消失约 30 秒才算结束，所以短暂的抖动不发消息。多个 Control 共同负责，每条消息只有一个编号。
+
+消息用 POST 发送，签名和请求头与[回调](#事件与-webhook)相同，`X-DevDesk-Event` 为 `alert.started` 或 `alert.ended`：
+
+```json
+{"id":"…","type":"alert.started","alert":"archive_failing","node":"control-7f…","reported_by":"control-7f…",
+ "reason":"object_io","count":3,"requests":[{"request_id":"…","node":"…","reason":"object_io","since":1798420000000}],
+ "started_at":1798420010000,"tenant":"demo","project_id":"test","service":"intake-register.register","version":1}
+```
+
+- 同名告警可以有多个对象，例如两个节点同时不可用，由 `subject` 区分。
+- 重试时 `id` 不变，接收方用它去重。结束消息在开始消息送达之后才发出，两者的 `started_at` 相同。
+- 接收方不可用时按递增的间隔重试，最长 5 分钟一次，不放弃。`service.health` 的 `alert_delivery` 给出未送达的条数和最近的错误。
+- 全部 Control 停机或数据库不可用时没有推送。这种情况由外部探测 `/health` 和 `devdesk_store_up` 发现。
+
+## 审计
+
+`service.audit`（admin）按时间倒序列出谁在什么时候决定、修改或被拒绝了什么。可以用 `since`、`until`、`kind`、`actor`、`request_id` 筛选，用 `cursor` 和 `limit` 翻页。
+
+| `kind` | 内容 |
+|---|---|
+| `admission`、`policy`、`release`、`access`、`provider` | 暂停与恢复受理，规则变更及提议，发布命令，撤权，能力策略 |
+| `decision` | 交互答复、业务事务的批准与处置、Agent 写入的批准与撤销、结果不明的 Agent 轮次、`service.resolve` |
+| `delivery` | 回调的重发与放弃 |
+| `refused` | 被拒绝的调用 |
+
+每条有 `at`、`kind`、`action`、`actor`、`role`，以及可能有的 `request_id`、`reason` 和 `detail`。升级前的受理、发布、撤权和规则变更已经复制过来。升级前的审批只保留在请求的事件里。
+
+被拒绝的调用按调用者、方法、原因和小时合并成一条，`count` 为次数，`at` 与 `last_at` 为首末时间，约 5 秒后可见。令牌无效时 `actor` 为 `token:<令牌的 SHA-256>`，没有令牌时为 `nobody`。一个 Control 每小时最多分别记录 32 个陌生令牌，其余合并到 `others`。这类记录保留 90 天，其他审计不删除。
 
 ## 运维工具
 
@@ -102,6 +177,16 @@ python3 scripts/domain/ops.py /etc/devdesk/ops.json --change pause --revision 0 
 ## 事件与 Webhook
 
 `service.events` 和 `/service/events` 按请求续读，`/service/feed` 按作用域游标续读。Webhook 只投递需要答复、完成、失败和取消四类事件，最多尝试 8 次。同一事件可能投递多次，接收方用 `X-DevDesk-Delivery` 去重并校验签名。通知不能代替业务目标的回执。
+
+### 投递失败的回调
+
+8 次都失败、接收方明确拒绝，或者回调地址已经更换时，平台停止投递并给出 `webhook_dead`。用 `service.deliveries`（admin）查看，`reason` 为 `attempts_exhausted`、`receiver_refused` 或 `target_changed`，`last_error` 是接收方的应答。接收方修好后重发：
+
+```json
+{"method":"service.deliveries.update","params":{"action":"resend","deliveries":["<delivery_id>"],"reason":"接收方已恢复","command_id":"…"}}
+```
+
+重发使用原来的事件编号，发往现在配置的地址，尝试次数重新计算。确认不再需要时用 `discard`。一次最多 100 条，全部成功或全部不变，两种操作都写入审计。
 
 ## 配置变更
 

@@ -127,11 +127,11 @@ impl Cluster {
             return;
         }
         let noted = self.db.shared(|t| {
-            let state = json!({"at":t.now,"missing":true,"digest":digest});
+            let state = json!({"at":t.now,"missing":true,"digest":digest,"node":self.node});
             t.put(DEGRADED, digest, &state, Some(t.now + REPAIR_MS))
         });
         if let Err(code) = noted {
-            eprintln!("note about {digest}: {code}");
+            journal::failed(Warn, "objects.note_failed", &code, json!({"digest":digest}));
         }
     }
 
@@ -177,7 +177,7 @@ impl Cluster {
                 }
             }
             self.db.shared(|t| {
-                let state = json!({"at":t.now,"missing":false,"digest":digest});
+                let state = json!({"at":t.now,"missing":false,"digest":digest,"node":self.node});
                 t.put(DEGRADED, digest, &state, None)
             })?;
         }

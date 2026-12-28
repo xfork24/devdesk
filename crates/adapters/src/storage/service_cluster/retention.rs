@@ -1,6 +1,6 @@
 //! What leaves the store after its time. The application may delete nothing itself: the functions
 //! of the schema do it, and each of them checks the conditions again.
-use super::{Outcome, Tx, Value, error};
+use super::{Outcome, Tx, Value, Warn, error, journal, json};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signer, SigningKey};
 use std::time::Duration;
@@ -38,7 +38,8 @@ impl Seal {
 /// What the function of the schema refused, which `error` would hide behind a code.
 fn refused(e: postgres::Error) -> String {
     if let Some(said) = e.as_db_error().filter(|d| d.code().code() == "P0001") {
-        eprintln!("retention: {}", said.message());
+        let why = json!({"message":said.message()});
+        journal::write(Warn, "retention.refused", why);
         return "retention_refused".into();
     }
     error(e)

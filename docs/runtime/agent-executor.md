@@ -55,6 +55,7 @@
 | `protocol` | `openai-completions`（`/chat/completions`）或 `anthropic-messages`（`/v1/messages`），路径接在 `endpoint` 后面 |
 | `credential` | 只有本机不需要凭据的模型服务可以省略 |
 | `call_ms` | 一次模型调用的时限，默认 90000。一轮授权最长 120 秒，剩余时间不够再调用一次时，执行端保存进展并交给下一轮。`grant_ms` 应比它长 20 秒以上，否则单次调用的时间会被缩短 |
+| `metrics` | 可选，在单独的地址提供[指标](operations.md#指标)，字段见[监控与告警字段](deployment.md#监控与告警字段) |
 | `prices` | 每百万 token 的价格，单位与 `budget_micros` 相同。不写就不能核对费用，只记 token |
 
 部署配置里的岗位要把 `principal` 指到这个令牌的主体，需要时加 `instructions`（岗位说明，交给模型）。执行端没有配置某个模型时，把该轮退回并报告 `model_missing`，不会换用别的模型。

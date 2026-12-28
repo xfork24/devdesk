@@ -146,7 +146,10 @@ class Node:
 
     def freeze(self, on=True):
         """The Patroni of this server stands still. Its PostgreSQL goes on and knows nothing."""
-        docker("kill", "--signal", "STOP" if on else "CONT", self.container)
+        signal = "STOP" if on else "CONT"
+        # Its first process takes this signal only from outside, the others belong to it.
+        docker("kill", "--signal", signal, self.container)
+        self.exec("sh", "-c", f"kill -{signal} $(pgrep -f '[b]in/patroni' | grep -vx 1)")
 
 
 class Cluster:

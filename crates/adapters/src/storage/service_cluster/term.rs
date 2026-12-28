@@ -16,6 +16,10 @@
 //! What cannot be shown stays closed. If confirmed records are missing, the whole database is closed
 //! until people have decided (`scripts/domain/handover.py`).
 use super::{Outcome, Value, durability::FRESH, error, manager::Manager};
+use crate::telemetry::journal::{
+    self,
+    Level::{Error, Info},
+};
 use postgres::{Client, GenericClient};
 use serde_json::json;
 use std::{
@@ -37,7 +41,7 @@ struct State {
     /// The last attempt to prove a term, if it failed.
     failed: Option<(Instant, String)>,
     /// What was last written to the log about it.
-    said: String,
+    said: Value,
     watched: Value,
 }
 /// The term this process works in. Timeline 0: none yet.
@@ -197,35 +201,38 @@ impl Term {
         };
         let done = self.prove(db, before, view.timeline);
         let mut state = lock(&self.state);
-        let (text, done) = match done {
-            Ok(text) => {
+        let (said, done) = match done {
+            Ok(proof) => {
                 state.known = Known {
                     timeline: view.timeline,
                     ..Known::default()
                 };
                 state.failed = None;
-                (text, Ok(()))
+                (json!({"timeline":view.timeline,"proof":proof}), Ok(()))
             }
             Err((code, why)) => {
                 state.failed = Some((Instant::now(), code.into()));
-                let text = format!("timeline {} is not used, {code}: {why}", view.timeline);
-                (text, Err(code.into()))
+                let said = json!({"timeline":view.timeline,"code":code,"message":why});
+                (said, Err(code.into()))
             }
         };
-        if state.said != text {
-            eprintln!("database: {text}");
-            state.said = text;
+        if state.said != said {
+            match &done {
+                Ok(()) => journal::write(Info, "database.term", said.clone()),
+                Err(_) => journal::write(Error, "database.term_refused", said.clone()),
+            }
+            state.said = said;
         }
         done
     }
 
-    /// Opens a term, or says what is missing. Returns the sentence for the log.
+    /// Opens a term, or says what is missing. Returns the proof for the log.
     fn prove(
         &self,
         db: &mut Client,
         before: Known,
         timeline: u32,
-    ) -> Result<String, (&'static str, String)> {
+    ) -> Result<Value, (&'static str, String)> {
         let sql = |e| ("runtime_storage", error(e));
         let table: bool = db
             .query_one("SELECT to_regclass('runtime_term') IS NOT NULL", &[])
@@ -284,10 +291,10 @@ impl Term {
             .map_err(sql)?;
             return Err(("confirmed_records_lost", why));
         }
+        let ends: BTreeMap<_, _> = ended.iter().map(|(t, end)| (t, shown(*end))).collect();
+        let mut proof = json!({"member":member,"manager":self.manager.cluster,"ended":ends,
+            "held":(before.timeline != 0).then_some(&held)});
         if table {
-            let ends: BTreeMap<_, _> = ended.iter().map(|(t, end)| (t, shown(*end))).collect();
-            let proof = json!({"member":member,"manager":self.manager.cluster,"ended":ends,
-                "held":(before.timeline != 0).then_some(&held)});
             let open: bool = db
                 .query_one("SELECT runtime_open_term($1)", &[&proof])
                 .map_err(sql)?
@@ -299,16 +306,8 @@ impl Term {
                 ));
             }
         }
-        Ok(match (parent, before.timeline) {
-            (0, _) => format!("timeline {timeline}, {member}"),
-            (parent, _) if parent == timeline => format!("timeline {timeline}, {member}"),
-            (parent, 0) => format!("timeline {timeline} follows {parent}, {member}"),
-            (parent, _) => format!(
-                "timeline {timeline} follows {parent}, {member}. It ended at {} and {held} was \
-                 confirmed here",
-                shown(ended[&parent])
-            ),
-        })
+        proof["follows"] = json!((parent != 0 && parent != timeline).then_some(parent));
+        Ok(proof)
     }
     /// The schema came after the first connection of a new deployment.
     pub fn record(&self, db: &mut Client) -> Outcome<()> {

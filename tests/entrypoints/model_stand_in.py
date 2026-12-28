@@ -48,7 +48,8 @@ def behave(verb, value, messages, times):
                 return deliver("corrected")
             return {"calls": [call("deliver", delivery={"remark": "?"})]}
         case "look":
-            if last["role"] == "tool":
+            # On a slow machine the turn ends between the calls, and the next one knows what was seen.
+            if last["role"] == "tool" or '"earlier_turns":' in prompt:
                 return deliver("seen")
             return {"calls": [call("round_input")]}
         case "twice":

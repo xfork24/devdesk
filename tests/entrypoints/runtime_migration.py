@@ -19,7 +19,7 @@ from runtime_registry import OPEN, managed
 from runtime_scenes import main, scene
 from runtime_semantics import stateful
 
-ALL = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+ALL = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 CURRENT = ALL[-1]
 LISTED = ",".join(map(str, ALL))
 VERSIONS = "SELECT string_agg(version::text,',' ORDER BY version) FROM runtime_schema"
@@ -38,14 +38,25 @@ def former(version, name):
     return "CREATE OR REPLACE " + found[1] + "\n"
 
 
-# Version 9 taken back: nothing else refers to the terms of the writer.
-BEFORE_9 = """
+# Version 10 taken back: nothing else refers to the terms of the writer.
+BEFORE_10 = """
 DROP TABLE runtime_term;
 DROP FUNCTION runtime_timeline, runtime_ended, runtime_last_term, runtime_open_term, runtime_refuse_term;
 ALTER TABLE runtime_handover DROP COLUMN seal;
 DROP FUNCTION runtime_sealed, runtime_seal, runtime_rows;
+DELETE FROM runtime_schema WHERE version=10;
+"""
+# Version 9 taken back: nobody can look up who decided what.
+BEFORE_9 = (
+    BEFORE_10
+    + """
+DELETE FROM runtime_record WHERE kind IN ('audit','alert','alert_notice');
+DROP INDEX runtime_audit, runtime_audit_kind, runtime_audit_actor, runtime_audit_request,
+ runtime_dead;
+DROP FUNCTION runtime_forget_notes;
 DELETE FROM runtime_schema WHERE version=9;
 """
+)
 # Version 8 taken back: the rules are gone, and the pins of the file with them. A file may then
 # say anything, because the digests of version 7 are not made up again here.
 BEFORE_8 = (
@@ -331,7 +342,7 @@ def registry(args):
             pool.sql(BEFORE_7 + BEFORE_6)
         assert "pins" in pool.sql("SELECT body FROM runtime_record WHERE key='release'")
         report = pool.migrate(host=host)
-        assert (report["from"], report["steps"]) == (5, [6, 7, 8]), report
+        assert (report["from"], report["steps"]) == (5, ALL[5:]), report
         pool.host = host
         pool.start("control")
         pool.start("runtime")
@@ -391,7 +402,7 @@ def bounded(args):
             if not old_host:
                 pool.sql(BEFORE_7)
             report = pool.migrate(host=host)
-            assert (report["from"], report["steps"]) == (6, [7, 8]), report
+            assert (report["from"], report["steps"]) == (6, ALL[6:]), report
             pool.host = host
             pool.cfg["retention"] = retention.policy()
             pool.start("control")
@@ -436,8 +447,18 @@ def rules(args):
                     INSERT INTO runtime_record(scope,kind,key,body)
                      SELECT scope,'meta','{key}','{json.dumps(body)}' FROM runtime_authority"""
                 )
+        # What was decided before is found where the new decisions are.
+        command = {"op": "promote", "reason": "from before"}
+        for kind, body in {
+            "admission_audit": {"at": 5, "actor": "admin", "paused": True, "revision": 1},
+            "release_audit": {"at": 6, "principal": "admin", "command": command},
+        }.items():
+            pool.sql(
+                f"""INSERT INTO runtime_record(scope,kind,key,body)
+                 SELECT scope,'{kind}','old','{json.dumps(body)}' FROM runtime_authority"""
+            )
         report = pool.migrate(host=host)
-        assert (report["from"], report["steps"]) == (7, [8]), report
+        assert (report["from"], report["steps"]) == (7, ALL[7:]), report
         pool.host = host
         # A Runtime waits for the first Control, and a file with other values is refused.
         waiting = pool.start("runtime")
@@ -459,6 +480,11 @@ def rules(args):
         assert shown["values"]["concurrency"] == 5
         assert shown["values"]["limits"] == settings["limits"]
         assert len(shown["credentials"]) == len(pool.tokens)
+        earlier = pool.rpc("audit", "admin", until=7)["items"]
+        assert [(r["kind"], r["action"], r["actor"], r.get("reason")) for r in earlier] == [
+            ("release", "promote", "admin", "from before"),
+            ("admission", "pause", "admin", None),
+        ], earlier
         # The releases of before still count, and so do the requests.
         releases.ready(old)
         assert pool.rpc("get", request_id=rid)["status"] == "completed"

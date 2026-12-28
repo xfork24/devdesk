@@ -48,8 +48,25 @@ fn quoted(source: &str) -> impl Iterator<Item = &str> {
     })
 }
 
+/// The source without the names of lines in the log. Those are no events of a request.
+fn recorded(source: &str) -> impl Iterator<Item = &str> {
+    let mut parts = source.split("journal::");
+    let first = parts.next().into_iter();
+    first.chain(parts.flat_map(|rest| {
+        let logs = rest.starts_with("write(") || rest.starts_with("failed(");
+        match rest.split('"').nth(1) {
+            Some(name) if logs => {
+                let at = rest.find('"').unwrap();
+                [&rest[..at], &rest[at + name.len() + 2..]]
+            }
+            _ => [rest, ""],
+        }
+    }))
+}
+
 fn unregistered(source: &str) -> BTreeSet<&str> {
-    quoted(source)
+    recorded(source)
+        .flat_map(quoted)
         .filter(|name| {
             name.split_once('.')
                 .is_some_and(|(family, rest)| FAMILIES.contains(&family) && !rest.is_empty())
@@ -77,6 +94,8 @@ fn every_event_the_cluster_records_is_registered() {
         unregistered(r#"c.save(t, r, "request.lost", None)"#),
         BTreeSet::from(["request.lost"])
     );
+    let both = r#"journal::write(Warn, "agent.cut", f); c.save(t, r, "agent.left", None)"#;
+    assert_eq!(unregistered(both), BTreeSet::from(["agent.left"]));
 }
 
 #[test]

@@ -1,7 +1,8 @@
 //! The versions of the runtime schema. `migrate` is the only code that changes it: it runs as the
 //! schema owner, one transaction per version, so an interrupted run goes on where it stopped.
 //! Every other process only checks that it knows the version it finds.
-use super::{Outcome, Value, address::Address, error, json, line};
+use super::{Outcome, Value, Warn, address::Address, error, journal, json, line};
+use journal::Level::{Error, Info};
 use postgres::Client;
 
 /// One migration at a time. Hosts from before the version table take the same lock at bootstrap.
@@ -51,8 +52,13 @@ const VERSIONS: &[(i32, &str, &str)] = &[
     ),
     (
         9,
-        "terms of the writer",
+        "what operators see",
         include_str!("../../../../../sql/runtime/009.sql"),
+    ),
+    (
+        10,
+        "terms of the writer",
+        include_str!("../../../../../sql/runtime/010.sql"),
     ),
 ];
 const CURRENT: i32 = VERSIONS[VERSIONS.len() - 1].0;
@@ -96,9 +102,10 @@ pub(super) fn check(db: &mut Client) -> Outcome<()> {
                 .into(),
         ),
     };
-    eprintln!(
+    let said = format!(
         "this program works with version {CURRENT} of the runtime schema. The database has {advice}"
     );
+    journal::write(Warn, "schema.refused", json!({"code":code,"message":said}));
     Err(code.into())
 }
 
@@ -127,7 +134,8 @@ fn grant(db: &mut Client, wanted: &[String]) -> Outcome<Vec<String>> {
         let name = format!("\"{}\"", role.replace('"', "\"\""));
         db.batch_execute(&GRANTS.replace(":\"application\"", &name))
             .map_err(|e| {
-                eprintln!("rights of {name}: {e}");
+                let why = json!({"account":role,"message":e.to_string()});
+                journal::write(Error, "schema.rights_failed", why);
                 match e.code().map(|c| c.code()) {
                     Some("42704") => "unknown_application".into(),
                     _ => error(e),
@@ -164,7 +172,8 @@ fn step(db: &mut Client, version: i32, name: &str, script: &str) -> Outcome<()> 
             let Some(cause) = e.as_db_error() else {
                 return error(e);
             };
-            eprintln!("runtime schema version {version}: {cause}");
+            let why = json!({"version":version,"message":cause.to_string()});
+            journal::write(Error, "schema.step_failed", why);
             if cause.code().code() == "55P03" {
                 "schema_in_use".into()
             } else {
@@ -212,7 +221,8 @@ fn locked(db: &mut Client, applications: &[String], only_empty: bool) -> Outcome
             continue;
         }
         step(db, *version, name, script)?;
-        eprintln!("runtime schema: version {version}, {name}");
+        let what = json!({"version":version,"name":name});
+        journal::write(Info, "schema.upgraded", what);
         steps.push(*version);
     }
     let applications = grant(db, applications)?;

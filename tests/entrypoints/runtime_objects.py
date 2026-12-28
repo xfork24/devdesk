@@ -331,7 +331,11 @@ def reached(args):
         keys.write_text(json.dumps(temporary(store, region)))
         until(lambda: upload(pool)[1][0] == 200, 15)
         log = (pool.out / f"control-{pool.url.rsplit(':', 1)[1]}.log").read_text()
-        assert f"localhost:{store.port}: HTTP 40" in log and "answers again" in log, log
+        told = [json.loads(line) for line in log.splitlines() if line.startswith("{")]
+        away = [row for row in told if row["event"] == "objects.away"]
+        assert away and away[0]["message"].startswith("HTTP 40"), log
+        assert any(row["event"] == "objects.returned" for row in told), log
+        assert all(row["store"].endswith(f"localhost:{store.port}") for row in away), log
         for secret in (store.secret, json.loads(good)["SecretAccessKey"], "stolen"):
             assert secret not in log
         # A file others may read is refused at the start.

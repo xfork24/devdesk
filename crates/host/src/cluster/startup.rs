@@ -26,7 +26,9 @@ pub(super) async fn bind(cfg: &Value, port: u16) -> Outcome<tokio::net::TcpListe
         .await
         .map_err(|error| format!("bind_failed {address}: {error}"))?;
     if !address.ip().is_loopback() {
-        eprintln!("listening on {address} without TLS: only a trusted proxy may reach this port");
+        let said = "without TLS: only a trusted proxy may reach this port";
+        let place = json!({"address":address.to_string(),"message":said});
+        journal::write(Warn, "listener.unprotected", place);
     }
     Ok(listener)
 }
@@ -83,7 +85,8 @@ pub(super) fn tell(state: &str) {
         let sent = std::os::unix::net::UnixDatagram::unbound()
             .and_then(|out| out.send_to(state.as_bytes(), socket));
         if let Err(error) = sent {
-            eprintln!("service manager not reached: {error}");
+            let why = json!({"message":error.to_string()});
+            journal::write(Warn, "manager.unreached", why);
         }
     }
 }

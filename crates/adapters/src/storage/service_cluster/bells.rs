@@ -5,9 +5,9 @@
 //! A notice leaves after the commit it speaks of, in a transaction of its own: PostgreSQL lets
 //! only one transaction with a notice commit at a time. What waits to be sent is sent once.
 use super::{
-    Outcome, Store,
+    Outcome, Store, Warn,
     connections::{Connections, Place, SILENT},
-    error,
+    error, journal, json,
 };
 use postgres::fallible_iterator::FallibleIterator;
 use std::{
@@ -223,7 +223,7 @@ fn wire(place: &Arc<Place>) -> Arc<Wire> {
     });
     wires.push(new.clone());
     let sender = new.clone();
-    keep("notices out", move || sender.speak());
+    keep("out", move || sender.speak());
     new
 }
 /// Runs until it fails, again and again.
@@ -233,7 +233,12 @@ fn keep(what: &'static str, run: impl Fn() -> Outcome<()> + Send + 'static) {
         loop {
             let start = Instant::now();
             if let Err(code) = run() {
-                eprintln!("{what}: {code}");
+                journal::failed(
+                    Warn,
+                    "notices.interrupted",
+                    &code,
+                    json!({"direction":what}),
+                );
             }
             if start.elapsed() > ALIVE {
                 pause = Duration::from_millis(100);
@@ -276,7 +281,7 @@ impl Wire {
             return;
         }
         let wire = self.clone();
-        keep("notices in", move || wire.hear());
+        keep("in", move || wire.hear());
     }
     fn hear(&self) -> Outcome<()> {
         let named = "SET application_name='devdesk notices'";

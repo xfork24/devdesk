@@ -126,7 +126,9 @@ impl Lease {
                 }
                 Err(code) if unanswered(&code) && self.held() => {}
                 Err(code) => {
-                    eprintln!("lease of {} is lost: {code}", self.id);
+                    let _about = c.about(Some(&self.id));
+                    metrics::add("devdesk_leases_lost_total", &[("service", &c.title)], 1.0);
+                    journal::failed(Warn, "lease.lost", &code, json!({}));
                     self.lost.store(true, Ordering::Release);
                     self.end();
                 }

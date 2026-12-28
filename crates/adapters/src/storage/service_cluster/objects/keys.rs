@@ -2,7 +2,8 @@
 //! from a file or a program, in the form cloud tools give it (`credential_process`). Keys travel
 //! over stdin, never in arguments, named files or logs.
 use super::{Options, Outcome};
-use serde_json::Value;
+use crate::telemetry::journal::{self, Level::Warn};
+use serde_json::{Value, json};
 use std::{
     io::Read,
     process::{Command, Stdio},
@@ -122,7 +123,11 @@ impl Source {
                     // The program has some time left to come round.
                     Err(why) => match known.as_ref().filter(|keys| keys.lasts(0)) {
                         Some(keys) => {
-                            eprintln!("object store: keep the old credentials: {why}");
+                            journal::write(
+                                Warn,
+                                "objects.credentials_kept",
+                                json!({"message":why}),
+                            );
                             Ok(keys.clone())
                         }
                         None => Err(why),

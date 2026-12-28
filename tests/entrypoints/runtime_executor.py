@@ -109,7 +109,7 @@ class Executor:
 
     def ready(self):
         assert self.proc.poll() is None, self.said()
-        return "executor ready" in self.said()
+        return "agent.ready" in self.said()
 
     def check(self):
         command, env = self.command()
@@ -370,7 +370,12 @@ def survives(args):
             proof = pool.row(kept)["round"]["resolution"]["proof"]
             assert proof == "answers_recorded"
             assert len(provider.of(title)) == calls, "no call was made twice"
-            until(lambda: "left:" in cut.said() or "not handed over" in cut.said(), 60)
+            until(
+                lambda: any(
+                    e in cut.said() for e in ('"how":"left"', "agent.not_handed_over")
+                ),
+                60,
+            )
             crash(cut.proc)
             halt(third.proc)
 

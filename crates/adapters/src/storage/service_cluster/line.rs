@@ -1,7 +1,7 @@
 //! The socket to a database. The server limits what a statement may take, but a server whose
 //! packets no longer arrive limits nothing, and the kernel waits for minutes or for ever. So this
 //! side counts too: whoever waits and hears nothing at all for the agreed time gives up.
-use super::{Outcome, address::Address, error};
+use super::{Outcome, Warn, address::Address, error, journal, json};
 use postgres::{
     Client, NoTls,
     config::{Config, SslMode, SslNegotiation},
@@ -335,12 +335,12 @@ fn refused(e: postgres::Error) -> String {
         // The server answered: this account or this database is not the right one.
         && (state.starts_with("28") || matches!(state, "3D000" | "42501"))
     {
-        eprintln!("database refused this account: SQL {state}");
+        journal::write(Warn, "database.refused", json!({"sqlstate":state}));
         return "database_refused".into();
     }
     let trouble = std::error::Error::source(&e).and_then(|e| e.downcast_ref::<Trouble>());
     if let Some(Trouble::Untrusted(why)) = trouble {
-        eprintln!("database not trusted: {why}");
+        journal::write(Warn, "database.untrusted", json!({"message":why}));
         return "database_untrusted".into();
     }
     error(e)

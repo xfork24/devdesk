@@ -41,6 +41,7 @@ impl Places {
 impl Drop for Place {
     fn drop(&mut self) {
         *self.0.count() += 1;
+        metrics::level("devdesk_requests_running", &[], -1.0);
         background::wake();
     }
 }
@@ -57,6 +58,7 @@ impl Seat {
             let mut free = self.places.count();
             if *free > 0 {
                 *free -= 1;
+                metrics::level("devdesk_requests_running", &[], 1.0);
                 *taken = Some(Place(self.places.clone()));
             }
         }
@@ -150,6 +152,7 @@ impl Member {
                 *waits = None;
                 watch.more();
                 if let Some(place) = seat.taken.into_inner() {
+                    metrics::add("devdesk_claims_total", &[("outcome", "taken")], 1.0);
                     return Ok(Claimed {
                         service: c.clone(),
                         request,
@@ -157,17 +160,21 @@ impl Member {
                         place,
                     });
                 }
-                eprintln!("claim: missing_place");
+                claim_failed("missing_place");
             }
             // Another service took the last place meanwhile.
             Err(e) if e == "no_place" => (),
-            Err(e) => eprintln!("claim: {e}"),
+            Err(e) => claim_failed(&e),
             Ok(None) => (),
         }
         watch.pause(BUSY);
         wait(c, waits);
         Err(watch.again())
     }
+}
+fn claim_failed(code: &str) {
+    metrics::add("devdesk_claims_total", &[("outcome", "failed")], 1.0);
+    journal::failed(Warn, "claim.failed", code, json!({}));
 }
 /// Keeps the word that this node is free, so that others leave it the requests it knows.
 fn wait(c: &Cluster, waits: &mut Option<Instant>) {
@@ -176,7 +183,7 @@ fn wait(c: &Cluster, waits: &mut Option<Instant>) {
     }
     match coordination::waits(c, true) {
         Ok(()) => *waits = Some(Instant::now()),
-        Err(e) => eprintln!("idle: {e}"),
+        Err(e) => journal::failed(Warn, "node.word_failed", &e, json!({})),
     }
 }
 
@@ -221,6 +228,7 @@ impl<'scope> Desk<'scope, '_> {
         let (one, places, say) = (member.clone(), self.places.clone(), self.say.clone());
         self.threads.spawn(move || {
             let watched = Watched(say);
+            let _about = c.about(None);
             let start = Instant::now();
             let answer = one.claim(&c, &places);
             one.slow.store(start.elapsed() > PATIENCE, Release);
@@ -264,8 +272,9 @@ impl<'scope> Desk<'scope, '_> {
                 place,
             } = claimed;
             let _place = place;
+            let _about = service.about(request["id"].as_str());
             if let Err(e) = worker::execute(&service, request, asked) {
-                eprintln!("request interrupted: {e}")
+                journal::failed(Warn, "request.interrupted", &e, json!({}));
             }
             service.end(&mine);
         });
@@ -327,6 +336,7 @@ impl<'scope> Desk<'scope, '_> {
 
 pub(super) fn run(all: &members::Members) -> Outcome<()> {
     let limit = number(&all[0].cfg, "parallel_requests", 1)?;
+    metrics::level("devdesk_places", &[], limit as f64);
     let mut grouped = BTreeMap::<String, BTreeMap<String, Project>>::new();
     for slot in all.iter().filter(|slot| !slot.cfg.is_null()) {
         let part = |key: &str| slot.cfg[key].as_str().unwrap_or_default().to_owned();
@@ -359,7 +369,8 @@ pub(super) fn run(all: &members::Members) -> Outcome<()> {
                 for c in members.iter().filter_map(|slot| slot.opened()) {
                     node::left(&c);
                     if let Err(e) = coordination::waits(&c, false) {
-                        eprintln!("idle: {e}");
+                        let _about = c.about(None);
+                        journal::failed(Warn, "node.word_failed", &e, json!({}));
                     }
                 }
             });

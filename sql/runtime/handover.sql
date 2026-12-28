@@ -2,7 +2,7 @@
 -- The second phase compares the whole content once and seals it. The others only have to know that
 -- nothing was touched since, so their time does not grow with the content.
 -- One transaction per resumable step. Its tables come with version 3 of the schema: a database
--- without them, or without the terms of version 9, needs `devdesk-host --role migrate` first.
+-- without them, or without the terms of version 10, needs `devdesk-host --role migrate` first.
 \set ON_ERROR_STOP on
 BEGIN;
 SET LOCAL lock_timeout='4s';

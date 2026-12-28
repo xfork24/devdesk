@@ -36,6 +36,7 @@ from runtime_scenes import Scene
 # What the plan agreed on, from the crash to the next confirmation.
 AGREED = 120
 ACCOUNT = "runtime_application"
+REFUSED = "database.term_refused"
 
 
 @contextlib.contextmanager
@@ -291,6 +292,7 @@ def crash(args):
         health = pool.rpc("health", "admin")
         assert health["database"]["mode"] == "managed", health["database"]
         assert not {"durability_off", "manager_unreachable"} & set(health["alerts"])
+        told(pool, terms.split(","))
         summary = {
             "rounds": report,
             "confirmed": total,
@@ -302,6 +304,26 @@ def crash(args):
         }
         print(json.dumps(summary), flush=True)
         (args.out / "crash.json").write_text(json.dumps(summary, indent=2))
+
+
+def told(pool, terms):
+    """The log has every change with its proof, and an alert says that the manager is paused."""
+    control = pool.processes[0]
+    opened = events(pool, control, "database.term")
+    assert [str(row["timeline"]) for row in opened] == terms, opened
+    assert opened[-1]["proof"]["held"] and opened[-1]["node"], opened[-1]
+    assert events(pool, control, "database.unconfirmed")
+    assert events(pool, control, "database.confirmed")
+    pool.servers.change(pause=True)
+
+    def paused():
+        details = pool.rpc("health", "admin")["alert_details"]
+        return next((d for d in details if d["alert"] == "manager_paused"), None)
+
+    detail = until(paused, 60)
+    pool.servers.change(pause=False)
+    assert detail["reason"] == "pause" and detail["node"], detail
+    print(json.dumps([opened[-1], detail]), flush=True)
 
 
 def stale(args):
@@ -414,9 +436,9 @@ def standby(args):
                     assert "manager_not_strict" not in alerts, alerts
         kept(pool, callers.confirmed)
         finished(pool, callers.confirmed)
-        log = said(pool, next(p for p in pool.processes if p.role == "runtime"))
-        assert log.count("nothing is confirmed now: standby_unavailable") >= 1, log
-        assert log.count("confirms again after") >= 1, log
+        runtime = next(p for p in pool.processes if p.role == "runtime")
+        assert events(pool, runtime, "database.unconfirmed", "standby_unavailable")
+        assert events(pool, runtime, "database.confirmed")
 
 
 def cold(args):
@@ -447,13 +469,13 @@ def cold(args):
         ):
             pool.cfg["durability"] = dict(right, manager=wrong)
             process = closed(pool, "failover_unproven")
-            print(tail(pool, process, "failover_unproven"), flush=True)
+            print(events(pool, process, REFUSED, "failover_unproven")[-1], flush=True)
             stop(process)
         assert pool.sql("SELECT max(timeline) FROM runtime_term") == "1"
         # The scope is pinned to this manager, so another one is no way around the proof.
         pool.cfg["durability"] = right
         control = pool.start("control")
-        print(tail(pool, control, "database: timeline"), flush=True)
+        print(events(pool, control, "database.term")[-1], flush=True)
         # Now the term is known, and the manager may be away for a while.
         pool.cfg["durability"] = dict(right, manager=dict(manager, members=deaf))
         pool.start("runtime")
@@ -472,8 +494,10 @@ def closed(pool, reason):
     return process
 
 
-def tail(pool, process, word):
-    return [line for line in said(pool, process).splitlines() if word in line][-1]
+def events(pool, process, name, code=None):
+    """What a process has logged under this name."""
+    rows = [json.loads(line) for line in said(pool, process).splitlines()]
+    return [r for r in rows if r["event"] == name and code in (None, r.get("code"))]
 
 
 def adopt(args):
@@ -530,8 +554,8 @@ def lost(args):
         pool.servers.change(synchronous_mode=True)
         sync.back()
         pool.servers.settled(150)
-        until(lambda: "confirmed_records_lost" in said(pool, control), 60)
-        print(tail(pool, control, "confirmed_records_lost"), flush=True)
+        gone_ = until(lambda: events(pool, control, REFUSED, "confirmed_records_lost"), 60)
+        print(gone_[-1], flush=True)
         here = int(pool.sql("SELECT count(*) FROM runtime_record WHERE kind='request'"))
         assert here < len(kept_), here
         assert pool.sql("SELECT bool_or(enabled) FROM runtime_authority") == "f"

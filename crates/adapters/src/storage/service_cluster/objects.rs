@@ -5,10 +5,14 @@ mod keys;
 #[path = "objects/parts.rs"]
 mod parts;
 
-use super::Outcome;
+use super::{Outcome, meter};
+use crate::telemetry::journal::{
+    self,
+    Level::{Error, Info, Warn},
+};
 use devdesk_domain::MaterialRef;
 use keys::{Keys, Source};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::{
     io::{Read, Seek, Write},
     process::{Command, Stdio},
@@ -113,7 +117,7 @@ impl Objects {
         let options: Options = match place.get("object_store") {
             None => Options::default(),
             Some(said) => serde_json::from_value(said.clone()).map_err(|e| {
-                eprintln!("object_store: {e}");
+                journal::write(Error, "objects.refused", json!({"message":e.to_string()}));
                 "invalid_object_config"
             })?,
         };
@@ -157,7 +161,7 @@ impl Objects {
     fn answered(&self) {
         let mut health = self.health();
         if health.said.take().is_some() {
-            eprintln!("object store {} answers again", self.name);
+            journal::write(Info, "objects.returned", json!({"store":self.name}));
         }
         health.rests = None;
     }
@@ -165,13 +169,25 @@ impl Objects {
         let mut health = self.health();
         health.rests = Some(Instant::now() + begun.elapsed().max(REST));
         if health.said.as_ref() != Some(&why) {
-            eprintln!("object store {}: {why}", self.name);
+            journal::write(
+                Warn,
+                "objects.away",
+                json!({"store":self.name,"message":why}),
+            );
             health.said = Some(why);
         }
         Fault::Away
     }
 
     fn call(&self, address: &str, request: &Request) -> Result<Answer, Fault> {
+        let since = Instant::now();
+        let done = self.ask(address, request);
+        let answered = !matches!(done, Err(Fault::Away | Fault::Local));
+        let writes = matches!(request.method, "PUT" | "POST");
+        meter::object(writes, request.method == "DELETE", since, answered);
+        done
+    }
+    fn ask(&self, address: &str, request: &Request) -> Result<Answer, Fault> {
         if address.len() != 64 || !address.bytes().all(|x| x.is_ascii_hexdigit()) {
             return Err(Fault::Local);
         }

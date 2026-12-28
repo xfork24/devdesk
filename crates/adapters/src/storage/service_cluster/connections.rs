@@ -1,8 +1,8 @@
 //! The connections of this process to one database, for one purpose. They open when they are
 //! needed, up to a limit, and every service of the process that lives in this database uses them.
 use super::{
-    Outcome, PROBING, Value, WRITING, address::Address, durability::Guard, error, line,
-    line::Patience, link::Session,
+    Outcome, PROBING, Value, WRITING, Warn, address::Address, durability::Guard, error, journal,
+    json, line, line::Patience, link::Session,
 };
 use postgres::{Client, SimpleQueryMessage};
 use std::{
@@ -135,9 +135,29 @@ pub(super) struct Shared {
     pub renewals: Connections,
     pub probes: Connections,
 }
+static KNOWN: Mutex<BTreeMap<usize, Weak<Shared>>> = Mutex::new(BTreeMap::new());
+/// The connections of this process to all of its databases: what for, their state, and how many.
+pub fn count() -> Vec<(&'static str, &'static str, usize)> {
+    let known = KNOWN.lock().unwrap_or_else(|p| p.into_inner());
+    let shared: Vec<_> = known.values().filter_map(Weak::upgrade).collect();
+    drop(known);
+    let mut found = vec![];
+    for one in &shared {
+        for (purpose, of) in [
+            ("work", &one.work),
+            ("renewals", &one.renewals),
+            ("probes", &one.probes),
+        ] {
+            let state = of.state();
+            found.push((purpose, "lent", state.lent.values().sum()));
+            found.push((purpose, "idle", state.idle.len()));
+            found.push((purpose, "limit", state.limit));
+        }
+    }
+    found
+}
 /// It ends with the last store that uses it.
 pub(super) fn shared(database: &str, durability: &Value) -> Outcome<Arc<Shared>> {
-    static KNOWN: Mutex<BTreeMap<usize, Weak<Shared>>> = Mutex::new(BTreeMap::new());
     let place = place(database, durability)?;
     // A place never goes away, so its position in memory names it.
     let key = Arc::as_ptr(&place) as usize;
@@ -149,10 +169,9 @@ pub(super) fn shared(database: &str, durability: &Value) -> Outcome<Arc<Shared>>
     if let Ok(address) = Address::parse(database)
         && address.exposed()
     {
-        eprintln!(
-            "database: passwords and data travel unencrypted to another machine. Set \
-             sslmode=verify-full in its address, or sslmode=disable to say that this is intended"
-        );
+        let text = "passwords and data travel unencrypted to another machine. Set sslmode=verify-full \
+                    in its address, or sslmode=disable to say that this is intended";
+        journal::write(Warn, "database.unprotected", json!({"message":text}));
     }
     let reach = Arc::new(Mutex::new(Reach::default()));
     let new = Arc::new(Shared {

@@ -140,10 +140,10 @@ def exercise(args):
         for action in ("refund", "refund", "release"):
             business.approve(action)
         result = business.result("cancelled")
-        # An adapter that lost the answer of its commit may ask the bank. It charges only once.
-        first, *more = result["arrivals"][payment]
-        assert first == ("execute", 1), first
-        assert all(op == "query" for op, _ in more), more
+        # An adapter that waits too long for the answer asks the bank, and a question closes the
+        # attempt there. So the bank may hear of the payment again, but of no attempt twice.
+        sent = [attempt for op, attempt in result["arrivals"][payment] if op == "execute"]
+        assert sent and len(sent) == len(set(sent)), result["arrivals"][payment]
         print(f"the bank was asked {db(pool, 'bank', wire, payment)}", flush=True)
         assert result["postings"].count(("charge", 10000)) == 1
         result.update(

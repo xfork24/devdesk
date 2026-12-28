@@ -52,6 +52,7 @@ mod step_facts;
 pub mod storage_maintenance;
 #[path = "performance/store_changes.rs"]
 mod store_changes;
+pub mod telemetry;
 #[path = "conversation/tool_calls.rs"]
 mod tool_calls;
 #[path = "workflow/workflow_details.rs"]

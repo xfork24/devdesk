@@ -202,6 +202,7 @@ pub(super) fn admits(c: &Cluster, t: &mut Tx) -> Outcome<bool> {
 /// A background job that failed keeps its reason and waits longer each time, so that the jobs
 /// behind it go on. Returns whether the reason is new.
 pub(super) fn postpone(
+    c: &Cluster,
     t: &mut Tx,
     kind: &str,
     key: &str,
@@ -221,6 +222,7 @@ pub(super) fn postpone(
     let known = job["last_error"] == code;
     job["errors"] = json!(errors.saturating_add(1));
     job["last_error"] = json!(code);
+    job["node"] = json!(c.node);
     let pause = (first << errors.min(20)).min(cap);
     t.put(kind, key, &job, Some(t.now + pause))?;
     Ok(!known)
@@ -283,33 +285,7 @@ pub(super) fn progress(c: &Cluster, t: &mut Tx) -> Outcome<Value> {
         })
         .collect();
     health["blocked_requests"] = json!(blocked);
-    if health["progress"]["stalled"] != 0 {
-        health["alerts"]
-            .as_array_mut()
-            .ok_or("invalid_health")?
-            .push(json!("stalled"));
-    }
-    for (counter, alert, min) in [
-        ("oldest_transaction_ms", "transaction_overdue", threshold),
-        ("disputed", "settlement_review", 1),
-        ("approval_overdue", "approval_overdue", 1),
-        ("model_overdue", "model_overdue", 1),
-        // A step that keeps meeting the same obstacle never ends by itself, so somebody is told.
-        ("retrying", "step_retrying", 1),
-        ("delegation_errors", "peer_unreachable", 1),
-        ("archive_errors", "archive_failing", 1),
-        ("missing_replicas", "object_degraded", 1),
-        ("compensation_failed", "compensation_failed", 1),
-        ("transaction_blocked", "transaction_blocked", 1),
-        ("outcome_unconfirmed", "outcome_unconfirmed", 1),
-    ] {
-        if health["progress"][counter].as_i64().unwrap_or(0) >= min {
-            health["alerts"]
-                .as_array_mut()
-                .ok_or("invalid_health")?
-                .push(json!(alert));
-        }
-    }
+    alerts::raise(&mut health, threshold)?;
     let mut noticed = vec![];
     let differing = policy::differing(t)?;
     if !differing.is_empty() {
@@ -323,19 +299,13 @@ pub(super) fn progress(c: &Cluster, t: &mut Tx) -> Outcome<Value> {
         // Every scope of the group applies its own limits to what all of them use.
         noticed.push("group_limits_differ");
     }
-    health["alerts"]
-        .as_array_mut()
-        .ok_or("invalid_health")?
-        .extend(noticed.into_iter().map(Value::from));
     health["policy"] = json!({"revision":policy.revision});
     let retention = t.retention()?;
     if !retention::Policy::is_active(&c.cfg, &retention)? {
         // This Control was given another policy than the scope has.
-        health["alerts"]
-            .as_array_mut()
-            .ok_or("invalid_health")?
-            .push(json!("retention_policy_mismatch"));
+        noticed.push("retention_policy_mismatch");
     }
+    alerts::add(&mut health, noticed.into_iter().map(Value::from).collect())?;
     health["retention"] = retention;
     health["admission"] = t.get("meta", "admission")?;
     health["digest"] = c.cfg["digest"].clone();

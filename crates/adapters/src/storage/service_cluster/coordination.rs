@@ -141,29 +141,6 @@ impl Tx<'_> {
             .map_err(error)
             .map(|r| r.get(0))
     }
-    pub fn stale_progress(&mut self, threshold: i64) -> Outcome<Value> {
-        self.db.query_one("SELECT jsonb_build_object('stalled',count(*) FILTER (WHERE body->>'status'='running'
-           AND (body->>'until')::bigint>$2 AND coalesce((body->>'progress_deadline')::bigint,(body->>'progress_at')::bigint+$3::bigint)<=$2),
-           'approval_overdue',count(*) FILTER (WHERE body->>'status'='waiting_interaction' AND (body->>'wait_warning_at')::bigint<=$2),
-           'model_overdue',count(*) FILTER (WHERE body->>'status'='waiting_agent' AND (body->>'wait_warning_at')::bigint<=$2),
-           'lease_losses',(SELECT coalesce(sum(lease_losses),0) FROM runtime_tally WHERE scope=$1),
-           'disputed',(SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind='request'
-             AND (body?'posting_conflict' OR body->>'tx_discrepancy'='true')),
-           'retrying',count(*) FILTER (WHERE body->>'status'='queued' AND
-             greatest((body->>'deferrals')::bigint,(body->>'step_errors')::bigint)>2),
-           'compensation_failed',count(*) FILTER (WHERE body->>'status'='cancelling' AND body#>>'{saga_next,op}'='review'),
-           'transaction_blocked',count(*) FILTER (WHERE body->>'status'='blocked' AND body#>>'{saga_next,op}'='review'),
-           'outcome_unconfirmed',count(*) FILTER (WHERE body->>'status' IN ('blocked','cancelling') AND body#>>'{saga_next,escalated}'='true'),
-           'delegation_errors',(SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind='delegation' AND (body->>'errors')::int>2 AND due IS NOT NULL),
-           'archive_errors',(SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind='archive' AND (body->>'errors')::int>2 AND due IS NOT NULL),
-           'missing_replicas',(SELECT count(*) FROM runtime_record WHERE scope=$1 AND kind='object_degraded' AND body->>'missing'='true'),
-           'oldest_transaction_ms',coalesce(max($2-(body->>'progress_at')::bigint)
-             FILTER (WHERE body->>'status' IN ('cancelling','blocked') AND body->>'has_transactions'='true'),0),
-           'compensating',count(*) FILTER (WHERE body->>'status'='cancelling'))
-            FROM runtime_record WHERE scope=$1 AND kind='request'
-            AND body->>'status' NOT IN ('cancelled','completed','failed')",
-          &[&self.scope,&(self.now as i64),&threshold]).map_err(error).map(|r|r.get(0))
-    }
 }
 impl Tx<'_> {
     /// A request this worker holds according to the store, but not among the ones it runs.

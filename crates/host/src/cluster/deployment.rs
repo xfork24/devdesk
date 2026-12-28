@@ -225,6 +225,7 @@ impl Plan {
             .clamp(1000, 120000);
         Ok(Cluster {
             db,
+            title: title(cfg).unwrap_or_default(),
             peers: self.peers.clone(),
             objects,
             mirror,
@@ -240,6 +241,7 @@ impl Plan {
             unsure: Default::default(),
             running: Default::default(),
             word: Default::default(),
+            refusals: Default::default(),
         })
     }
     /// What the scope and this process have to agree on before it works. Returns the digest of the

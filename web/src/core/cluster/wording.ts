@@ -28,6 +28,7 @@ export const roleText = text({
   requester: "请求方",
   reviewer: "复核人",
   approver: "审批人",
+  compensator: "退回责任人",
   admin: "管理员",
   observer: "观察者",
   worker: "执行方",
@@ -38,6 +39,7 @@ export const turnText = text({
   requester: "请求方答复",
   reviewer: "复核人答复",
   approver: "审批人决定",
+  compensator: "退回责任人撤销写入",
   operator: "运维处理",
   developer: "服务开发方处理",
   counterparty: "业务方核对",
@@ -246,6 +248,10 @@ export const alertText = text({
   object_degraded: "对象存储缺少一份副本",
   archive_failing: "归档连续失败",
   archive_lag: "归档积压",
+  tool_approval_overdue: "Agent 的写入等待批准过久",
+  rollback_overdue: "取消的请求等待撤销 Agent 的写入过久",
+  webhook_dead: "有事件没有送达回调地址，已停止重试",
+  alert_undelivered: "告警没有送达接收方，仍在重试",
 });
 
 type Wording = { title: string; effect: string; confirm: string };

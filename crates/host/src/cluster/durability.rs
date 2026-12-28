@@ -6,6 +6,8 @@ use std::sync::{Mutex, PoisonError};
 /// How often a process looks at a managed database although nobody asks it for anything.
 pub(super) const LOOK: Duration = Duration::from_secs(5);
 const OFF: &str = "durability_off";
+const UNNAMED: &str = "No standby is named, so a crash of the database can lose requests that were \
+     confirmed to their callers. Set `durability` in the deployment file";
 
 /// Without `durability` a commit counts as confirmed as soon as one server has it.
 pub(super) fn warnings(cfg: &Value) -> Vec<&'static str> {
@@ -17,9 +19,10 @@ pub(super) fn warnings(cfg: &Value) -> Vec<&'static str> {
 }
 pub(super) fn warn(title: &str, cfg: &Value) {
     if !warnings(cfg).is_empty() {
-        eprintln!(
-            "{title}: {OFF}. No standby is named, so a crash of the database can lose requests that \
-             were confirmed to their callers. Set `durability` in the deployment file"
+        journal::write(
+            Warn,
+            "database.durability_off",
+            json!({"service":title,"message":UNNAMED}),
         );
     }
 }
@@ -36,13 +39,13 @@ pub(super) fn supervise(c: &Arc<Cluster>) -> Outcome<()> {
     match (&before, found) {
         (Some((known, _)), Some(code)) if *known == code => {}
         (_, Some(code)) => {
-            eprintln!("database: nothing is confirmed now: {code}");
+            journal::failed(Error, "database.unconfirmed", &code, json!({}));
             let since = before.map_or_else(std::time::Instant::now, |(_, since)| since);
             stopped.insert(key, (code, since));
         }
         (Some((_, since)), None) => {
-            let time = since.elapsed().as_secs();
-            eprintln!("database: confirms again after {time} s");
+            let seconds = since.elapsed().as_secs();
+            journal::write(Info, "database.confirmed", json!({"seconds":seconds}));
             stopped.remove(&key);
         }
         (None, None) => {}
@@ -50,19 +53,37 @@ pub(super) fn supervise(c: &Arc<Cluster>) -> Outcome<()> {
     Ok(())
 }
 
-/// Adds the state of the database, and an alert for everything that weakens it.
+/// Adds the state of the database, and an alert for everything that weakens it. All of it is known
+/// already, because `supervise` asks the manager outside of every transaction.
 pub(super) fn health(c: &Cluster, health: &mut Value) -> Outcome<()> {
     let report = c.db.durability();
-    let mut alerts = warnings(&c.cfg);
+    let mut found = warnings(&c.cfg);
     if report["mode"] == "managed" {
-        alerts.extend(weak(&report["manager"]));
+        found.extend(weak(&report["manager"]));
     }
-    health["alerts"]
-        .as_array_mut()
-        .ok_or("invalid_health")?
-        .extend(alerts.into_iter().map(Value::from));
+    alerts::add(health, found.into_iter().map(Value::from).collect())?;
     health["database"] = report;
     Ok(())
+}
+/// Reason and message of such an alert.
+pub(super) fn reason(alert: &str, database: &Value) -> Option<(&'static str, String)> {
+    let manager = &database["manager"];
+    let reason = match alert {
+        OFF => return Some(("no_standby_named", UNNAMED.into())),
+        "manager_unreachable" => "no_member_answers",
+        "manager_without_leader" => "leader_lock_free",
+        "manager_not_synchronous" => "synchronous_mode",
+        "manager_not_strict" => "synchronous_mode_strict",
+        "manager_paused" => "pause",
+        _ => return None,
+    };
+    let message = format!(
+        "timeline {}, primary {}, {} members of the manager answer",
+        database["timeline"],
+        manager["leader"].as_str().unwrap_or("unknown"),
+        manager["answering"].as_u64().unwrap_or(0)
+    );
+    Some((reason, message))
 }
 fn weak(manager: &Value) -> Vec<&'static str> {
     if manager.is_null() {
@@ -103,12 +124,20 @@ mod tests {
             let mut seen = good.clone();
             seen[field] = value;
             assert_eq!(weak(&seen), [alert]);
+            let (reason, message) = reason(alert, &json!({"timeline":3,"manager":seen})).unwrap();
+            assert!(
+                !reason.is_empty() && message.starts_with("timeline 3"),
+                "{message}"
+            );
         }
     }
 
     #[test]
     fn only_a_deployment_without_a_standby_is_warned() {
         assert_eq!(warnings(&json!({})), [OFF]);
+        assert!(
+            reason(OFF, &Value::Null).is_some() && reason("queue_full", &Value::Null).is_none()
+        );
         assert!(warnings(&json!({"durability":{"system_id":"7"}})).is_empty());
     }
 }
