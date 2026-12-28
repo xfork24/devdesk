@@ -7,6 +7,8 @@ pub mod decision;
 pub mod events;
 pub mod failure;
 pub mod handling;
+#[cfg(feature = "planted-rules")]
+pub mod planted;
 pub mod policy;
 pub mod provider;
 pub mod replay;

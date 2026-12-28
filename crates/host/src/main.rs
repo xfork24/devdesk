@@ -1121,6 +1121,10 @@ fn scheduler_error_event(error: &Error) -> Option<Value> {
 #[tokio::main]
 async fn main() {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
+    #[cfg(feature = "planted-rules")]
+    if let Ok(rule) = std::env::var("DEVDESK_PLANTED_RULE") {
+        devdesk_core::service_runtime::planted::choose(&rule).expect("a planted rule");
+    }
     if let Some(i) = args.iter().position(|s| s == "--role") {
         if let Err(code) = cluster::run(&args, args.get(i + 1).map_or("", String::as_str)).await {
             cluster::failed(&code);

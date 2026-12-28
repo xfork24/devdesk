@@ -168,6 +168,8 @@ pub fn settled(r: &mut Value, open: &Open) -> Option<Verdict> {
     } else {
         Status::Cancelled
     });
+    #[cfg(feature = "planted-rules")]
+    let status = planted::other_state(status);
     Some(end(r, status, event(status), ""))
 }
 

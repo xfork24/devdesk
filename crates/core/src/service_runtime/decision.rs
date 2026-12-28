@@ -137,6 +137,8 @@ pub fn record_failure(r: &mut Value, error: &Error, now: u64, trial: bool) -> Ve
         r["error"] = detail;
     }
     remember(r, &v, now, STEP);
+    #[cfg(feature = "planted-rules")]
+    planted::other_reason(r);
     transition::apply(r, &v);
     v
 }

@@ -157,6 +157,8 @@ pub fn reduce(
         }
         op => port(row, op, effect)?,
     };
+    #[cfg(feature = "planted-rules")]
+    planted::write_again(r, row, effect);
     scope.check(row)?;
     require(identity(row)? == plan.identity, "服务步骤已变化")?;
     row["step"] = json!(plan.identity.ordinal + 1);

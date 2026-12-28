@@ -13,3 +13,5 @@ uuid.workspace = true
 
 [features]
 test-fixtures = []
+# Wrong rules for the proof in tests/entrypoints/runtime_parity.py. Does not compile in a release.
+planted-rules = []
