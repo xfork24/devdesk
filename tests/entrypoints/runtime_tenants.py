@@ -35,6 +35,8 @@ TRANSFER = {
     "result_lookup": False,
     "max_units": 10000,
 }
+# A busy machine may answer for Docker late, and the node waits for it.
+PATIENCE = 120
 KEPT = """SELECT md5(string_agg(r::text,'|' ORDER BY scope,kind,key)) FROM runtime_record r
     WHERE kind IN ('request','upload','access')"""
 
@@ -232,7 +234,7 @@ def single(args):
         runtime = both.start("runtime", account="service")
         orders = [Order(pool, "PO-7", uid()) for pool in both.each.values()]
         for pool in both.each.values():
-            work(pool)
+            work(pool, seconds=PATIENCE)
             shown = standing(pool)
             assert shown == {
                 "account": "service",
@@ -263,7 +265,7 @@ def single(args):
             "scopes": 1,
             "started": 1,
         }, report
-        work(both.pool)
+        work(both.pool, seconds=PATIENCE)
         for process, role in ((control, "control"), (runtime, "runtime")):
             stop(process)
             both.start(role)
@@ -385,7 +387,7 @@ def silent(both):
     ear.start()
     time.sleep(1)
     for pool in both.each.values():
-        work(pool)
+        work(pool, seconds=PATIENCE)
     ear.join()
     # The names of the channels are all that somebody learns who listens.
     channels = set(re.findall(r'notification "([^"]+)"', heard[0]))
@@ -531,7 +533,7 @@ def full(args):
         both.start("runtime")
         alpha, beta = both.each.values()
         for pool in both.each.values():
-            work(pool)
+            work(pool, seconds=PATIENCE)
         done = threading.Event()
         for _ in range(80):
             threading.Thread(target=follow, args=(alpha, done), daemon=True).start()
