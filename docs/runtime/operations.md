@@ -30,7 +30,7 @@
 | `outcome_unconfirmed` | 目标迟迟不确认一笔操作，平台在低频查单 |
 | `transaction_blocked`、`compensation_failed` | 业务操作或补偿停在需要人工决定的地方，原因见请求的 `handling` |
 | `peer_unreachable` | 跨包委托的投递失败 |
-| `object_degraded` | 对象缺少一份副本 |
+| `object_degraded` | 有对象没有在两份存储中都核对无误，或一份存储没有应答。恢复后自动补写并解除，日志给出原因 |
 | `archive_failing` | 有归档已连续失败 3 次以上 |
 | `archive_lag` | 归档积压超过 30 秒 |
 | `retention_policy_mismatch` | 本 Control 的 `retention` 配置与数据库登记的不同，它已停止清理。统一各 Control 的配置，修改时把 `revision` 加一 |

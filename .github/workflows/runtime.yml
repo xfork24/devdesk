@@ -97,7 +97,7 @@ jobs:
           - group: recovery
             suites: failures continuity backlog semantics migration parallel idle
           - group: clients
-            suites: clients
+            suites: clients objects
           - group: retention
             suites: retention retention-ledger
     steps: &steps

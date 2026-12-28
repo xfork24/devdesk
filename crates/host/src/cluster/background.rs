@@ -193,6 +193,11 @@ pub(super) fn jobs(c: &Arc<Cluster>, role: Role) -> Outcome<Vec<Job>> {
         Duration::from_secs(5),
         |c| c.collect().map(|()| false),
     ));
+    if c.mirror.is_some() {
+        let kinds = &[object_generation::DEGRADED];
+        let pause = Duration::from_secs(5);
+        jobs.push(Job::when(c, "object repair", kinds, pause, |c| c.repair()));
+    }
     let pause = Duration::from_millis(300);
     jobs.push(Job::when(c, "archive", &["archive"], pause, |c| {
         archive::poll(c)
