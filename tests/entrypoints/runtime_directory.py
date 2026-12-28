@@ -512,24 +512,27 @@ def progress(stack, home, cfg, args, source):
 def run(args):
     args.out.mkdir(exist_ok=True, parents=True)
     args.topology = "machines"
-    with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
+    with tempfile.TemporaryDirectory() as tmp, ExitStack() as shared:
         root = Path(tmp)
-        source, cfg = stack.enter_context(infrastructure(root))
+        source, cfg = shared.enter_context(infrastructure(root))
         results = {}
         for part in args.parts.split(","):
-            if part == "directory":
-                results[part] = directory(stack, root, cfg, args)
-            elif part == "progress":
-                results[part] = progress(stack, root, cfg, args, source)
-            elif part == "merchant":
-                results[part] = merchant(stack, root, source, cfg, args)
-            else:
-                secondary = cfg
-                if part == "outbox":
-                    extra = root / "remote"
-                    extra.mkdir()
-                    _, secondary = stack.enter_context(infrastructure(extra))
-                results[part] = delegate(stack, root, cfg, args, part, secondary)
+            # Keep the database and its history across cases. Only the actors
+            # within the current case should be polling it and holding sessions.
+            with ExitStack() as stack:
+                if part == "directory":
+                    results[part] = directory(stack, root, cfg, args)
+                elif part == "progress":
+                    results[part] = progress(stack, root, cfg, args, source)
+                elif part == "merchant":
+                    results[part] = merchant(stack, root, source, cfg, args)
+                else:
+                    secondary = cfg
+                    if part == "outbox":
+                        extra = root / "remote"
+                        extra.mkdir()
+                        _, secondary = stack.enter_context(infrastructure(extra))
+                    results[part] = delegate(stack, root, cfg, args, part, secondary)
             print(part, results[part], flush=True)
         (args.out / "directory.json").write_text(json.dumps(results))
 
