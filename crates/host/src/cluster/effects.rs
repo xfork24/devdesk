@@ -47,13 +47,7 @@ pub(super) fn advance(
     use devdesk_domain::ServiceOperation as Op;
     use kernel::{ExecutionScope, Facts, Next};
     let scope = ExecutionScope::bind(r)?;
-    let file = receipt.get("output").map(
-        |output| json!({"file_id":output["file_id"],"kind":"intermediate","reference":output}),
-    );
-    let facts = Facts {
-        receipt: receipt.clone(),
-        file,
-    };
+    let facts = Facts::of(receipt.clone());
     let decision = kernel::reduce(&scope, r, next, facts, t.now, |row, op, effect| {
         let mut apply = || -> devdesk_domain::Result<Next> {
             let suspended = |(event, due)| Next::Suspended(event, due);
@@ -85,12 +79,8 @@ pub(super) fn advance(
                         "unsupported_gate",
                     )
                     .map_err(coded)?;
-                    let mut prompt = effect.clone();
-                    kernel::stamp_question(&mut prompt, t.now);
-                    prompt["interaction_id"] = json!(id());
-                    prompt["revision"] = json!(row["revision"].as_u64().unwrap_or(0) + 1);
-                    row["status"] = json!("waiting_interaction");
-                    row["interaction"] = prompt;
+                    let revision = row["revision"].as_u64().unwrap_or(0) + 1;
+                    kernel::ask(row, effect, &id(), revision, t.now);
                     Ok(Next::Suspended("interaction.required", None))
                 }
                 Op::Complete => {
@@ -108,22 +98,13 @@ pub(super) fn advance(
         };
         apply()
     })?;
+    let event = kernel::stands(r, &decision);
     match decision {
-        Next::Suspended(event, due) => Ok((event, due)),
-        Next::Wake(wake) => {
-            r["status"] = json!("queued");
-            Ok(("request.progress", Some(wake)))
-        }
+        Next::Suspended(_, due) => Ok((event, due)),
+        Next::Wake(wake) => Ok((event, Some(wake))),
         Next::Progress | Next::File => {
             r["until"] = json!(t.now + c.ttl);
-            Ok((
-                if decision == Next::File {
-                    "file.available"
-                } else {
-                    "request.progress"
-                },
-                Some(t.now + c.ttl),
-            ))
+            Ok((event, Some(t.now + c.ttl)))
         }
     }
 }

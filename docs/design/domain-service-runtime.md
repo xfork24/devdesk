@@ -180,7 +180,8 @@ sequenceDiagram
 | 场景 | 验证内容 |
 |---|---|
 | [取消与停止](../../tests/entrypoints/runtime_states.py) | 同一 ZIP 在两种环境中于等人、计算和操作已派发时取消，状态序列相同。集群中拒绝、撤权和节点失联后的状态与原因 |
-| [P · 双态对照](../../tests/entrypoints/runtime_parity.py) | 同一 ZIP 在两种环境中的确认、拒绝、取消、文件、重放和越权检查 |
+| [parity · 逐步对照](../../tests/entrypoints/runtime_parity.py) | 同一 ZIP 在两种环境中的逐步轨迹、原因、写入与外部调用次数，分别与人写的[期望表](../../tests/fixtures/parity/expected.json)核对。`planted` 在内核中植入错误规则，证明期望表能发现 |
+| [replay · 离线回放](../../tests/entrypoints/runtime_replay.py) | 环境销毁后重算历史，核对清理后的签名归档，解释器不符时停住并保留原单 |
 | [J · 边界](../../tests/entrypoints/runtime_boundary.py) | 定时与迟到回调、旧答复、跨请求冲突、终态归档 |
 | [T · 事务](../../tests/entrypoints/runtime_binding.py)与[批次](../../tests/entrypoints/runtime_binding_batch.py) | 丢失响应后只扣款一次，批次部分失败，取消后冲正 |
 | [E · 恢复](../../tests/entrypoints/runtime_recovery.py) | 节点停顿后由其他实例接管，对象存储中断，旧世代拒写 |

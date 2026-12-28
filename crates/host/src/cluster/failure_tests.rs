@@ -71,6 +71,7 @@ const NOT_A_STEP: &[&str] = &[
     "retention.rs",
     "background.rs",
     "driver.rs",
+    "replay.rs",
     "inbox.rs",
     "wire.rs",
     // What operators see and do.

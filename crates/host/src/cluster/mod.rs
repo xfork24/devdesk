@@ -40,6 +40,7 @@ mod places;
 mod policy;
 mod refusals;
 mod release;
+mod replay;
 mod resolve;
 mod retention;
 mod rollback;

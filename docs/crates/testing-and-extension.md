@@ -36,7 +36,7 @@
 | 外部 HTTP/MCP/OAuth 接入 | [tool_integrations.rs](../../crates/adapters/tests/tool_integrations.rs)、[integration_operations.rs](../../crates/adapters/tests/integration_operations.rs) |
 | 领域包与独立构建 | [intake.rs](../../crates/adapters/tests/intake.rs)、`tests/entrypoints/domain_sdk.mjs`、`tests/entrypoints/domain_packages.mjs` |
 | 领域服务、委托与发布 | `cargo test -p devdesk-host --locked services::`、`cargo test -p devdesk-host --locked domains::`、`tests/entrypoints/domain_services.py`、`tests/entrypoints/service_lifecycle.py` |
-| 服务步骤、检查点或能力核对 | `cargo test -p devdesk-core --locked service_runtime`、[effect_tests.rs](../../crates/host/src/services/effect_tests.rs)、`tests/entrypoints/runtime_boundary.py`、`tests/entrypoints/runtime_parity.py`（同一 ZIP 在两种 Host 上的里程碑对比） |
+| 服务步骤、检查点或能力核对 | `cargo test -p devdesk-core --locked service_runtime`、[effect_tests.rs](../../crates/host/src/services/effect_tests.rs)、`tests/entrypoints/runtime_boundary.py`、`tests/entrypoints/runtime_parity.py`（同一 ZIP 在两种 Host 上的逐步轨迹，分别与期望表核对） |
 | 事务账本与 Saga | `cargo test -p devdesk-core --locked service_transactions`、`tests/entrypoints/runtime_transactions.py`、`tests/entrypoints/runtime_binding.py`、`tests/entrypoints/runtime_saga.py`、`tests/entrypoints/runtime_saga_faults.py`、`tests/entrypoints/runtime_saga_matrix.py`、`tests/entrypoints/runtime_saga_{settlement,targets,manual,contract,payment,isolation,orders,tls}.py`。随机模型测试失败时打印种子，用 `DEVDESK_SEED=<种子>` 重放 |
 | 集群领取、租约、归档与发布 | `cargo test -p devdesk-host --locked cluster::`、`tests/entrypoints/runtime_scheduler.py`、`tests/entrypoints/runtime_pool.py`、`tests/entrypoints/runtime_recovery.py`、`tests/entrypoints/runtime_release.py` |
 | 集群存储布局、换主与协议升级 | `tests/entrypoints/runtime_failover.py`（真实的 Patroni）、`tests/entrypoints/runtime_storage_checks.py`、`tests/entrypoints/runtime_standby.py`、`tests/entrypoints/runtime_cutover.py`、`tests/entrypoints/runtime_upgrade.py` |
@@ -74,7 +74,7 @@
 1. 在 [service_step.rs](../../crates/domain/src/execution/service_step.rs) 的 `ServiceOperation` 增加变体，在 [service_runtime.rs](../../crates/core/src/service_runtime.rs) 的 `prepare` 中校验，并在 [decision.rs](../../crates/core/src/service_runtime/decision.rs) 的 `boundary` 归类为纯计算、同库原子或外部效果。
 2. 声明 `execution_v1` 的服务需要对应的能力项，见 [capability.rs](../../crates/core/src/service_runtime/capability.rs)。
 3. 分别接入两个宿主：开发 Host 的 [runner.rs](../../crates/host/src/services/runner.rs) 和集群的 [worker.rs](../../crates/host/src/cluster/worker.rs)。集群不支持的效果要明确拒绝。
-4. 同步 SDK 与 `schemas/`，用 `runtime_parity.py` 对比两端里程碑。
+4. 同步 SDK 与 `schemas/`，在 `tests/fixtures/parity/expected.json` 中按契约写出期望轨迹，用 `runtime_parity.py` 核对两端。期望表不由运行结果生成。
 
 ## 常用本地校验命令
 

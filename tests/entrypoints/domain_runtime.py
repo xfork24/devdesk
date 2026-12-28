@@ -319,7 +319,7 @@ def main():
                     check=True,
                 )
         return
-    if args.suite in ("J", "I", "U", "T", "G", "N", "L", "F", "R", "W", "P"):
+    if args.suite in ("J", "I", "U", "T", "G", "N", "L", "F", "R", "W"):
         from runtime_pool import Pool
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -344,10 +344,6 @@ def main():
                     from runtime_binding import transfer
 
                     transfer(pool)
-                elif args.suite == "P":
-                    from runtime_parity import parity
-
-                    parity(pool)
                 elif args.suite == "W":
                     from runtime_web import inspect
 

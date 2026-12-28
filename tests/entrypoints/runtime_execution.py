@@ -15,9 +15,10 @@ from pathlib import Path
 from domain_runtime import ROOT, infrastructure, until
 from domain_services import Client, activate, grants, start, stop, wait
 from runtime_nested import rejected
-from runtime_parity import parity
+from runtime_parity import STRICT, parity
 from runtime_pool import Pool
 from runtime_release import _sign
+from runtime_replay import again, offline
 
 
 def uid():
@@ -360,15 +361,22 @@ def strict(pool):
     pool.start("control")
     pool.rpc("respond", "reviewer", **args(deep, question, "confirm"))
     assert pool.wait(deep, "completed")["result"]["confirmed"]
-    checkpoint = pool.archive(deep)["events"][-1]["checkpoint"]
-    replay = pool.root / "checkpoint"
-    replay.write_text(json.dumps(checkpoint))
-    offline = [pool.host, "--role", "preflight", "--replay", replay]
-    assert json.loads(subprocess.check_output(offline))["verdict"]["action"] == "close"
+    document = pool.archive(deep)
+    checkpoint = document["events"][-1]["checkpoint"]
+    replay = pool.root / "checkpoint.json"
+
+    def replayed(given):
+        replay.write_text(json.dumps(given))
+        return offline(pool.host, replay)
+
+    report, error = replayed(document)
+    assert report["result"] == "equal" and report["decided"] > 0, (error, report)
+    report, _ = replayed(checkpoint)
+    assert report["result"] == "facts_only" and report["verdict"]["action"] == "close"
     checkpoint["continuation"]["interpreter"] = "future"
-    replay.write_text(json.dumps(checkpoint))
-    invalid = subprocess.run(offline, capture_output=True, text=True, check=False)
-    assert invalid.returncode != 0 and "incompatible_checkpoint" in invalid.stderr
+    for given in (document, checkpoint):
+        report, error = replayed(given)
+        assert report is None and "incompatible_checkpoint" in error, (error, report)
     child = checkpoint["child"]
     assert child["adopted"] and child["child"]["adopted"]
     rid = submit("quorum")
@@ -444,5 +452,7 @@ if __name__ == "__main__":
     args.out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        with infrastructure(root, {}) as (_, cfg), Pool(root, cfg, args) as pool:
+        with infrastructure(root, {}) as (name, cfg), Pool(root, cfg, args) as pool:
+            pool.database = name
             strict(pool)
+    again(args, STRICT)

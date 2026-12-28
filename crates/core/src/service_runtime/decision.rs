@@ -136,13 +136,18 @@ pub fn record_failure(r: &mut Value, error: &Error, now: u64, trial: bool) -> Ve
     } else {
         r["error"] = detail;
     }
-    remember(r, &v, now);
+    remember(r, &v, now, STEP);
+    #[cfg(feature = "planted-rules")]
+    planted::other_reason(r);
     transition::apply(r, &v);
     v
 }
 
-pub(super) fn remember(r: &mut Value, v: &Verdict, now: u64) {
-    r["decision"] = json!({"verdict":v,"at":now,"revision":r["revision"],"step":r["step"],"intent_digest":hash(&r["intent"])});
+/// The entry of a verdict about a step. The others are in `transition`.
+pub(super) const STEP: &str = "step";
+/// `entry`: which rule was asked, so that replay asks the same one.
+pub(super) fn remember(r: &mut Value, v: &Verdict, now: u64, entry: &str) {
+    r["decision"] = json!({"verdict":v,"at":now,"entry":entry,"revision":r["revision"],"step":r["step"],"intent_digest":hash(&r["intent"])});
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -277,6 +282,13 @@ pub fn checkpoint(
         "facts":hash(&(&after["receipt"],&after["interaction"],&after["round"]["id"],&after["files"])),
         "generated":{"question":after["interaction"]["interaction_id"],"round":after["round"]["id"]},
         "verdict":verdict,"kind":next["effect"]["kind"],"status":after["status"],"wake_at":after["wake_at"]});
+    // The effect of a file or a material is in the intent that was recorded before it.
+    if !matches!(
+        plan.operation,
+        ServiceOperation::File | ServiceOperation::Material
+    ) {
+        cp["asked"] = next["effect"].clone();
+    }
     cp["seal"] = json!(hash(&cp));
     Ok(cp)
 }
@@ -356,8 +368,8 @@ pub fn restore(r: &Value) -> Result<()> {
     Ok(())
 }
 
-/// No port is accepted here. Replay checks the recorded decision and facts
-/// rather than invoking a handler, generator, model or tool.
+/// What one checkpoint alone can tell: whether its facts are the recorded ones and what follows
+/// from its state. How the request got there is decided again by `replay::history`.
 pub fn replay(row: &Value, receipt: &Value, question: &Value, files: &Value) -> Result<Verdict> {
     restore(row)?;
     let cp = &row["continuation"];
