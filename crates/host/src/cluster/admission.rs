@@ -116,8 +116,7 @@ pub(super) fn validate(cfg: &Value, b: &ServiceBundle, at: u64) -> Outcome<Value
         let d = capability::declaration(b.contract());
         if let Some(ops) = d["effects"].as_array() {
             checked(
-                !ops.iter()
-                    .any(|op| matches!(op.as_str(), Some("cancel_call" | "answer"))),
+                !ops.iter().any(|op| op == "answer"),
                 "unsupported_cluster_effect",
             )?;
         }
@@ -209,14 +208,14 @@ pub(super) fn preflight(args: &[String]) -> Outcome<()> {
         serde_json::from_slice(&std::fs::read(arg("--target")?).map_err(|_| "config_io")?)
             .map_err(|_| "invalid_config")?;
     let digest = devdesk_domain::MaterialRef::digest(&bytes);
-    let b = ServiceBundle::open(
-        &bytes,
-        &digest,
-        text(&cfg, "service")?,
-        cfg["version"].as_u64().ok_or("missing_version")?,
-    )
-    .map_err(|e| e.message)?;
-    let inventory = if args.iter().any(|x| x == "--inventory") {
+    let version = cfg["version"].as_u64().ok_or("missing_version")?;
+    let listing = args.iter().any(|x| x == "--inventory");
+    if !listing {
+        offer::report(&cfg, &bytes)?;
+    }
+    let b = ServiceBundle::open(&bytes, &digest, text(&cfg, "service")?, version)
+        .map_err(|e| e.message)?;
+    let inventory = if listing {
         b.inventory().map_err(|e| e.message)?
     } else {
         binding::preflight(b.contract(), &cfg)?;

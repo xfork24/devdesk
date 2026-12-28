@@ -47,6 +47,8 @@ SCRIPTS = {
     'failures': ('commit', ['runtime_failures.py'], False),
     # `upgraded` needs an older Host, see MANUAL.
     'states': ('commit', ['runtime_states.py', 'cancel', 'stops'], False),
+    # `builtin` builds pages and `upgraded` needs an older Host, see MANUAL.
+    'children': ('commit', ['runtime_children.py', 'both', 'moved', 'offered'], False),
     'configuration': ('commit', ['runtime_configuration.py'], False),
     'continuity': ('commit', ['runtime_continuity.py'], False),
     'backlog': ('commit', ['runtime_backlog.py'], False),
@@ -90,6 +92,7 @@ MANUAL = {
     'runtime_desk.py': 'Chromium and a built Web Core, for the cases approver, operator, decisions and dropped',
     'runtime_tools.py': 'Chromium and a built Web Core, for the case card',
     'runtime_executor_nodes.py': 'cgroup v2 in Docker, and in DEVDESK_NODE_HOST the Host built for its Linux',
+    'runtime_children.py': 'an older Host in DEVDESK_BASE_HOST for the case upgraded, and `npm ci` in web for builtin',
     'runtime_deployment.py': 'root on a Linux that may be thrown away; the deployment job of runtime.yml runs it',
     'runtime_inspection.py': 'inspection package and a local GLM-OCR model',
     'runtime_inspection_providers.py': 'a local GLM-OCR model',

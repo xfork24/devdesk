@@ -25,7 +25,7 @@ pub const DOMAIN_STORAGE_UNAVAILABLE: &str = "domain_storage_unavailable";
 mod builtin;
 mod extension;
 mod invocation;
-pub use invocation::ServiceBundle;
+pub use invocation::{ServiceBundle, required_extensions};
 mod lifecycle;
 mod manifest;
 mod package;

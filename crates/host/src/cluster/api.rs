@@ -623,7 +623,9 @@ impl Cluster {
                         if r["relay"].is_object() {
                             r["relay"]["public_question"] =
                                 r["interaction"]["interaction_id"].clone();
-                            kernel::stamp_question(&mut r["child"]["interaction"], t.now);
+                            if let Some(child) = nested::asking(&mut r) {
+                                kernel::stamp_question(&mut child["interaction"], t.now);
+                            }
                         }
                         self.save(t, &mut r, "interaction.required", None)?;
                     }
@@ -744,7 +746,7 @@ impl Cluster {
                     }
                 }
                 r["receipt"] = json!({"action":p["action"],"answer":p["answer"],"role":role,"interaction_id":p["interaction_id"]});
-                nested::respond(&mut r)?;
+                nested::respond(&mut r).map_err(|e| e.code)?;
                 r["interaction"] = Value::Null;
                 r["status"] = json!("queued");
                 self.save(t, &mut r, "interaction.resolved", Some(t.now))?;

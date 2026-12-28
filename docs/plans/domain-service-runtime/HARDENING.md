@@ -261,7 +261,8 @@ M0 至 M2 是正式验收的前置条件。每项先写能复现问题的测试�
   - `deliveries`、`audit`、`refusals`：停止投递的回调能查询并以原编号重发，决定按时间、类别、主体和请求查询，被拒绝的调用按调用者、方法、原因和小时计数。
   - `agents`：等人批准的写入单独告警为 `tool_approval_overdue`，等待撤销时给出责任人 `compensator`。
   - 数据库升级到版本 9。升级前的审批只留在请求的事件里，没有补进审计。告警推送和死信处理没有做运维页面，用接口操作。向公网接收方的投递没有验证。
-- [ ] M4.7　**配置 Schema 与校验命令。** 约 64 个字段目前没有 Schema。启动前一次报出全部问题。*验收：含多处错误的样例配置，一次运行列出每处字段与期望值。*
+- [x] M4.7　**配置 Schema 与校验命令。** 约 64 个字段目前没有 Schema。启动前一次报出全部问题。*验收：含多处错误的样例配置，一次运行列出每处字段与期望值。*
+  已完成 `2128f353d`、`20e7db796`、`850756d53`、`092ce289b`。[Schema](../../../schemas/runtime-deployment.schema.json) 描述生产进程读取的全部字段，`--role preflight --config 文件 --for 角色` 按它一次列出全部错误，给出路径、期望和现状，不连接任何地址，也不显示文本值，见[配置检查与字段表](../../runtime/configuration.md)。启动时做同样的检查，每处写一行 `configuration.finding`。是否拒绝启动仍由原来的代码决定，所以现有部署不受影响。取值范围与代码的常量由单元测试比对，代码读取 Schema 没有的字段时测试失败。[runtime_configuration.py](../../../tests/entrypoints/runtime_configuration.py) 验证一份含 8 处错误的配置，以及带多余字段的 Runtime 仍能完成请求。名单中的字段名（`cfg[*key]`）扫描不到，要由新增的人登记。配置与现行规则的矛盾、`containers` 目录的归属，离线检查不能发现，后者由 `check-node.py` 检查。
 - [x] M4.8　**审批与运维界面。** 待审批列表、Saga 处置、请求检索、暂停与取消。修复审批人答复成功后页面仍报错的问题，见 [ClusterWorkbench.tsx:251](../../../web/src/core/ClusterWorkbench.tsx)。*验收：审批人与运维人员只用页面完成一次退款审批和一次停滞处置。*
   已完成 `f0b6ac5b1`、`ced3b39be`、`64c4e1f9c`、`dfde11481`、`b1360a55e`，由 [runtime_desk.py](../../../tests/entrypoints/runtime_desk.py) 验证，数据库账本和目标自己的流水分别核对。浏览器场景为手动运行，提交时只跑 `lists` 与 `split`。历史很长时，不带条件的检索还缺一个索引；提交签名回执和对账识别费用仍用接口。
 
@@ -277,7 +278,8 @@ M0 至 M2 是正式验收的前置条件。每项先写能复现问题的测试�
 - [x] M5.5　**目标适配器开发包。** 提供协议 Schema、模板和一致性测试工具，至少接通一个预生产目标并由业务方签收。*验收：未参与开发的人员用模板接入新目标并通过一致性测试。*
 
   已完成 `f515fcb7a`、`f42d4aba7`、`6c3811755`、`60b5935b5`，**两项验收未做**：没有接通真实的预生产目标，也没有业务方签收；没有请未参与开发的人员试用，指南只由实施者从空目录照做过。协议见 [target-protocol.schema.json](../../../schemas/target-protocol.schema.json)，由 [contract_tests.rs](../../../crates/host/src/cluster/saga/contract_tests.rs) 逐一对照：100 个证书、路由和回执样例比较 Schema 与 Host 的裁定，Adapter 生成的调用按 Schema 校验。`devdesk-domain target init` 生成模板，`target check` 逐项检查任意 HTTPS 目标，用法见[接入目标系统](../../sdk/target-adapter.md)。模板和业务在另一系统中的变体全部通过，16 种故意写错的目标各被指定的检查发现（[target-kit.test.mjs](../../../sdk/domain/tests/target-kit.test.mjs)）。[runtime_saga_kit.py](../../../tests/entrypoints/runtime_saga_kit.py) 用模板作三个目标，经 HTTPS 完成一单正常结案，以及一单扣款、换钥续期、取消和两笔退款。工具只对证书签署 `environment: test` 的目标运行，这个字段是新增的，Host 目前不检查。协议中的调用没有签名，来源由 TLS 与凭据保证。评审后修正三处：模板的 `stop` 和 `restart` 只结束能证明是本目标的进程；许可已消费但没有发出的调用，经目标证明未生效后不再占用 `max_attempts`，由 [runtime_saga_orders.py](../../../tests/entrypoints/runtime_saga_orders.py) 的 `never_sent` 验证；目标场景的证书和预留时限已放宽，机器繁忙时也能通过。
-- [ ] M5.6　**子调用能力。** 允许一个请求先后或并行发起多个私有子调用，父流程能处理子调用失败。未声明的效果在导入时拒绝。*验收：AK-13，另用一单并行调用三个子服务且其中一个失败。*
+- [x] M5.6　**子调用能力。** 允许一个请求先后或并行发起多个私有子调用，父流程能处理子调用失败。未声明的效果在导入时拒绝。*验收：AK-13，另用一单并行调用三个子服务且其中一个失败。*
+  已完成 `fa39211b6`、`0fdb82477`、`09f66c105`、`19592af47`、`eeede112d`、`a1d6628f1`。`call` 和 `observe` 可以用 `calls` 列出几个子请求，用 `until` 等全部或第一个，规则在 [children.rs](../../../crates/core/src/service_runtime/children.rs)，两端共用。生产把子请求保存在父请求的记录里，由同一个节点同时运行，没有新的数据库版本。[runtime_children.py](../../../tests/entrypoints/runtime_children.py) 用同一 ZIP 在两端运行：三个各计算 2.5 秒的子请求重叠 2.1 秒以上，其中一个被拒时父请求用其余两个的结果完成，另有取第一个、更正后重做、两次转交提问；并验证计算中失去节点和取消。`upgraded` 由旧版 Host 留下停在子请求提问处的请求，新版接着完成，为手动运行。预检和上传新包一次列出缺少的全部能力，两个内置包各指出缺少的扩展。只有运行时才知道的错误不在预检里，例如处理器返回了没有声明的效果。契约写了但处理器从不使用的能力，生产不提供时也会被拒绝。仍有一处不同，没有改动：单独发起的必要子请求失败时，生产直接以它的错误结束父请求，开发侧把失败告诉父请求。
 - M5.7　**改进闭环不在本分支实施**，由 `codex/rsi-productization` 负责。该分支未改动集群代码，合并后再核对 `propose_runtime_change` 的消费方和证据导出范围。开发 Host 的目录与调度性能由 `main` 负责，本计划的 M3 只涉及集群。
 
 ## 四、待定决策

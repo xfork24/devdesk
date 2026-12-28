@@ -600,6 +600,16 @@
           ],
           "description": "一个 Runtime 进程同时执行的请求数，由它的全部服务共用。只有主配置中的值有效"
         },
+        "parallel_children": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2305843009213693951,
+          "x-expected": "整数，不小于 0",
+          "x-roles": [
+            "runtime"
+          ],
+          "description": "一个 Runtime 进程中，除了请求自己的位置以外，同时运行多少个私有子请求的处理器。不写时等于 CPU 核数，0 表示一个请求的子请求轮流执行。只有主配置中的值有效"
+        },
         "runtime_pool": {
           "type": "array",
           "items": {

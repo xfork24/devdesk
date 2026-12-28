@@ -239,7 +239,8 @@ SDK 的 `check` 和 `build` 用随包的[工作流 Schema](../../schemas/workflo
 | `business` | 全部已声明的平台操作 | 只有 `state_get` 与 `state_put` |
 | `file` | `content` 可为文本或 JSON 对象，也可用 `content_base64` | `content` 必须是文本，或用 `content_base64`，单个不超过 16 MiB |
 | `interaction` | 五种角色 | `requester`、`reviewer`，以及声明了 `execution_v1` 并带 `quorum` 的 `approver` |
-| `cancel_call`、`answer` | 支持 | 不支持 |
+| `cancel_call` | 支持 | 只用于同包的内部服务 |
+| `answer` | 支持 | 不支持 |
 | `workflow` | 启动或跟踪项目工作流 | 转为一次受控的 Agent 轮次 |
 | `transaction` | 停在 `transaction_authorization_required`，本地库存原子组除外 | 登记后由受信适配器执行 |
 | 跨包依赖 | 由操作员用 `service.bind` 绑定 | 只读计算一层，双方部署互相授权 |

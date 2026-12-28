@@ -192,8 +192,8 @@ H2 和 H3 的新审批稿通过制品摘要绑定实际候选。Host 按构建�
 
 | 处理器效果 | 约束和回执 |
 |---|---|
-| `call` | 传 `service`、`version`、`call_key`、从 1 递增的 `call_revision`、`input`，可选 `interaction_mode`、`files`、`required`、`budget` 和毫秒时间戳 `deadline`。原票服务还须传持有的 `workflow_id` 和 `delegation_id`。单根初始预算 64，单次默认保留 1，祖先链最多 8 个项目，每级最多同时运行 8 个子请求。期限不得超出上级请求的期限（根请求默认为受理后 7 天，等人期间顺延） |
-| `observe` | 传调用键和修订，恢复原请求状态、阶段、问题、结果及公开文件。父级 `call.progress` 按分支和子事件序号覆盖连续区间，网站按父级 `seq` 续读 |
+| `call` | 传 `service`、`version`、`call_key`、从 1 递增的 `call_revision`、`input`，可选 `interaction_mode`、`files`、`required`、`budget` 和毫秒时间戳 `deadline`。原票服务还须传持有的 `workflow_id` 和 `delegation_id`。单根初始预算 64，单次默认保留 1，祖先链最多 8 个项目。用 `calls` 列表可以一步发起几个，`until` 为 `all` 或 `first` 决定等到全部还是第一个有了结果（完成、失败、取消或在等人），回执的 `calls` 按同样顺序逐项给出状态和错误。期限不得超出上级请求的期限（根请求默认为受理后 7 天，等人期间顺延） |
+| `observe` | 传调用键和修订，也可以用 `calls` 列出几个，恢复原请求状态、阶段、问题、结果及公开文件。父级 `call.progress` 按分支和子事件序号覆盖连续区间，网站按父级 `seq` 续读 |
 | `answer` 和 `forward` | 携带原问题 `interaction_id` 和 `revision`。只在 `allow_supervisor` 明确授权的申请人问题上凭 `evidence` 和 `answer` 代答。转交要求 `relay=true`，每级生成新待办，按原链验证。会签、附件补交和仅原端允许的决定留在原端 |
 | `adopt` | 核对已完成的当前调用。需要转交时显式列出 `files`，仅复制正式文件，在本级形成可校验的过程件。原委托由主管按摘要签收。通用声明式委托仅在操作员另授 `review=true` 时允许对自己创建的原票按 `report_digest` 签收 |
 | `cancel_call` | 只停止指定修订及后代。整树停止由根 `service.cancel` 发起。必需分支未采纳时禁止父成功 |

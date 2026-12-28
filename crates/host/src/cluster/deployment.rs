@@ -160,6 +160,7 @@ impl Plan {
         bridge::definitions(cfg)?;
         retention::Policy::of(cfg)?;
         places::most(cfg)?;
+        worker::children::most(cfg)?;
         stores(cfg, &scope)?;
         let (bundles, strange) = if transaction_only || recovery {
             Default::default()

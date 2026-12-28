@@ -414,6 +414,7 @@ pub(super) const TABLE: &[(Class, &[&str])] = &[
             "invalid_object_generation",
             "invalid_ocr_policy",
             "invalid_output",
+            "invalid_parallel_children",
             "invalid_parent",
             "invalid_path",
             "invalid_physical",

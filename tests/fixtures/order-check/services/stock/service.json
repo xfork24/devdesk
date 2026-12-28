@@ -1,0 +1,67 @@
+{
+  "id": "order-check.stock",
+  "version": 1,
+  "title": "库存核对",
+  "handler": "order-check.stock",
+  "internal": true,
+  "modes": [
+    "none",
+    "interactive"
+  ],
+  "input_schema": {
+    "type": "object",
+    "required": [
+      "order",
+      "work_ms",
+      "wait_seconds",
+      "refuse",
+      "ask"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "order": {
+        "type": "string"
+      },
+      "work_ms": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "wait_seconds": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "refuse": {
+        "type": "boolean"
+      },
+      "ask": {
+        "type": "boolean"
+      }
+    }
+  },
+  "output_schema": {
+    "type": "object",
+    "required": [
+      "from",
+      "to"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "from": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "to": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "by": {
+        "type": "string"
+      }
+    }
+  },
+  "uses": {
+    "shared": {
+      "check": "^1.0.0"
+    }
+  }
+}

@@ -226,6 +226,7 @@ fn whatever_the_start_refuses_the_check_names() {
         json!({"agents":{"r":{"principal":"p","model":"m","tools":{"t":{"kind":"atomic"}}}}}),
         json!({"retention":{"revision":0}}),
         json!({"subscriptions":0}),
+        json!({"parallel_children":-1}),
         json!({"bucket":"http://store.example/b"}),
         json!({"mirror":{"bucket":"https://store.example/runtime/","access":"a","secret":"b"}}),
         json!({"mirror":null}),
@@ -404,6 +405,9 @@ fn ranges_and_names_are_those_of_the_code() {
     );
     assert!(places::most(&json!({"subscriptions":most})).is_ok());
     assert!(places::most(&json!({"subscriptions":most + 1})).is_err());
+    let children = |most: u64| worker::children::most(&json!({"parallel_children":most})).is_ok();
+    let most = top("parallel_children")["maximum"].as_u64().unwrap();
+    assert!(children(0) && children(most) && !children(most + 1));
     for name in ["stall_ms", "part_bytes"] {
         let least = field(&format!("ObjectStore/properties/{name}"))["minimum"].as_u64();
         let least = least.unwrap();

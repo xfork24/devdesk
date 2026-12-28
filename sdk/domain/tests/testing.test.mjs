@@ -180,3 +180,33 @@ test("声明了事务的服务可以用 fixture 从登记回放到完成", async
   assert.deepEqual(run.last.effect.result, { paid: 5 });
   await assert.rejects(runService(service, { input: { order: "o-1", key: "other" }, receipts }), /业务键/);
 });
+
+test("一步发起几个子调用：形状、依赖、已声明的效果和回执都按平台的规则核对", async () => {
+  const dependencies = [{ service: "p.a", version: 1 }, { service: "p.b", version: 1 }];
+  const one = (key, more) => ({ call_key: key, call_revision: 1, service: `p.${key}`, version: 1, ...more });
+  const check = (effect, more) => effectProblems(effect, { dependencies, ...more }).join("；");
+  const both = { kind: "call", calls: [one("a"), one("b")] };
+  assert.equal(check(both), "");
+  assert.equal(check({ ...both, until: "first" }), "");
+  assert.equal(check({ kind: "observe", calls: [{ call_key: "a", call_revision: 2 }] }), "");
+  assert.equal(check({ kind: "call", ...one("a") }), "");
+  assert.match(check({ ...both, until: "any" }), /all 或 first/);
+  assert.match(check({ ...both, budget: 1 }), /budget 写在列表的每一项里/);
+  assert.match(check({ kind: "call", calls: [] }), /非空数组/);
+  assert.match(check({ kind: "call", calls: [one("a"), one("a")] }), /互不相同/);
+  assert.match(check({ kind: "call", ...one("c") }), /dependencies 没有声明 p\.c@1/);
+  assert.match(check({ kind: "cancel_call", call_key: "a" }), /call_revision/);
+  const declared = (effects) => ({ resources: { execution_v1: { version: 1, effects } } });
+  assert.match(check(both, declared(["complete"])), /没有声明 call/);
+  assert.equal(check(both, declared(["complete", "call"])), "");
+
+  const { receiptProblems } = await import("../lib/material-receipts.mjs");
+  const row = (key, status) => ({ call_key: key, call_revision: 1, status, interaction: null, error_code: null });
+  const told = (rows, until) => receiptProblems({ ...both, until }, { calls: rows }).join("；");
+  assert.equal(told([row("a", "completed"), row("b", "failed")]), "");
+  assert.equal(told([row("a", "running"), row("b", "failed")], "first"), "");
+  assert.match(told([row("a", "running"), row("b", "failed")]), /都结束或在等人/);
+  assert.match(told([row("a", "running"), row("b", "queued")], "first"), /至少一个/);
+  assert.match(told([row("b", "failed"), row("a", "completed")]), /顺序相同/);
+  assert.match(told([{ ...row("a", "completed"), result: {} }, row("b", "completed")]), /没有 result 字段/);
+});

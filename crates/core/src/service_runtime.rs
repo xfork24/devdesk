@@ -1,6 +1,7 @@
 //! Portable service continuation. No workspace, credentials or process handles.
 pub mod alerts;
 pub mod capability;
+pub mod children;
 mod continuation;
 pub mod deadline;
 pub mod decision;
@@ -34,6 +35,7 @@ fn identity(r: &Value) -> Result<InvocationStep> {
 /// subsequent check do not consume the handler's computation budget.
 pub fn prepare(r: &Value, effect: &Value) -> Result<ServiceStepPlan> {
     capability::effect(&r["contract"], effect)?;
+    children::group(effect)?;
     if !capability::declaration(&r["contract"]).is_null() && !decision::safe_fact(effect) {
         return Err(err("incompatible_checkpoint", "操作包含临时执行状态"));
     }

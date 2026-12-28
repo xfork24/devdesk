@@ -132,6 +132,7 @@ Control、Runtime 与 Adapter 的配置。`x-roles` 写明哪个角色使用这�
 | `control_policy` | Control | 对象 | 首次启动时登记敏感配置的摘要，此后配置不一致的 Control 不工作。内容由部署方定义，例如 `{"version": 1}` |
 | `catalog` | Control | 映射，每一项为以 / 开头的绝对路径 | 同一端口上的其他服务，别名到 Control 配置的绝对路径。只写在主配置中 |
 | `parallel_requests` | Runtime | 整数，不小于 1 | 一个 Runtime 进程同时执行的请求数，由它的全部服务共用。只有主配置中的值有效。默认 `1` |
+| `parallel_children` | Runtime | 整数，不小于 0 | 一个 Runtime 进程中，除了请求自己的位置以外，同时运行多少个私有子请求的处理器。不写时等于 CPU 核数，0 表示一个请求的子请求轮流执行。只有主配置中的值有效 |
 | `runtime_pool` | Runtime | 数组，每一项为以 / 开头的绝对路径 | 同一进程执行的其他服务，列出 Runtime 配置的绝对路径。只写在主配置中 |
 | `containers` | Runtime | [Containers](#containers) | 本节点的容器运行时。只写在主配置中 |
 | `saga_fixture` | 全部 | 布尔 | 只用于测试：允许目标使用本机的 HTTP 地址 |
