@@ -484,7 +484,10 @@ def planted(args):
             fields[item["host"]].add(item["field"])
         assert fields["development"] == fields["cluster"] == set(row["found_by"]), told(wrong)
         local, remote = (found[host][name] for host in ("development", "cluster"))
-        assert {**local, "looks": 0} == {**remote, "looks": 0}, (local, remote)
+        mine, theirs = (expected(name, host) for host in ("development", "cluster"))
+        # A field in which the hosts are known to differ cannot show that they agree.
+        for key in (key for key in mine if mine[key] == theirs[key]):
+            assert local[key] == remote[key], (key, local, remote)
         print(f"planted {rule}: both hosts agree, the table finds {sorted(row['found_by'])}")
 
 

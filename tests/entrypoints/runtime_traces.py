@@ -40,6 +40,7 @@ class Trace:
 
     def __init__(self):
         self.lines, self.children, self.met = [], [], set()
+        self.looked = False
 
     def met_with(self, name):
         self.met.add(name)
@@ -48,7 +49,9 @@ class Trace:
         state = "working" if status in ("queued", "running") and event != "accepted" else status
         if event == "started" and any(line[0] == "started" for line in self.lines):
             return self.met_with("claims")
-        if phase == LOOKS or (event == "step" and self.lines[-1][1:2] == [phase] and phase):
+        # Only a look may lead back to the phase before it. Any other step that is repeated stays.
+        back, self.looked = self.looked and self.lines[-1][1] == phase, phase == LOOKS
+        if self.looked or (back and event == "step"):
             return self.met_with("looks")
         return self.lines.append([event, phase, state, reason])
 
