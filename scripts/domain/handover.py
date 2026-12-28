@@ -1,6 +1,12 @@
 """Apply one externally authorized recovery phase. Reads only public verification
 keys here. Issuers, old-writer isolation and the synchronous replica are external.
 Each phase is separately signed and persisted by the recovery role.
+
+`digest` and `cursor` of the identity are those of the closed candidate itself (`witness.sql`).
+Mode `replica` ties it to the old primary: the server's own history has to say that the timeline
+`source_timeline` ended at or after `confirmed_lsn`, the position of the last snapshot. Writes after
+that snapshot do no harm. That none of them is missing follows from the candidate being the standby
+the old primary waited for, which the `storage` role signs as `continuous`.
 """
 
 import argparse
@@ -24,6 +30,24 @@ STEPS = {
     4: ("settlement", {"accounts_reconciled", "holds_checked", "no_unresolved"}),
     5: ("release", {"ready", "new_writer_only", "sync_verified", "controls_ready"}),
 }
+# Records that were confirmed are known to be missing, and people decided to go on without them.
+# Nobody can sign that the history is the same. They sign that they know what is missing instead.
+REDUCED = {
+    2: ({"continuous", "same_history"}, {"missing_records_listed"}),
+    4: (set(), {"missing_records_settled"}),
+}
+# Seconds a phase may take. The second one compares the whole content once, so its time grows with
+# it. The database gives up by itself when somebody else holds a lock.
+LIMITS = {2: None}
+LIMIT = 35
+
+
+def required(step, mode):
+    role, checks = STEPS[step]
+    if mode == "reduced":
+        without, instead = REDUCED.get(step, (set(), set()))
+        checks = (checks - without) | instead
+    return role, checks
 
 
 def verify(ticket, trust):
@@ -31,7 +55,7 @@ def verify(ticket, trust):
     if len(raw) > 1024 * 1024:
         raise ValueError("oversized receipt")
     p = json.loads(raw)
-    role, checks = STEPS[p["step"]]
+    role, checks = required(p["step"], p["identity"]["mode"])
     with tempfile.TemporaryDirectory() as folder:
         copy = Path(folder) / "receipt"
         copy.write_bytes(raw)
@@ -77,13 +101,15 @@ def verify(ticket, trust):
         ):
             raise ValueError("invalid identity")
     if (
-        ident["mode"] not in ("planned", "replica")
+        ident["mode"] not in ("planned", "replica", "reduced")
         or ident["layout"] not in (1, 2)
         or not isinstance(ident["cursor"], int)
+        or not isinstance(ident.get("snapshot_cursor", 0), int)
     ):
         raise ValueError("invalid handover")
     if ident["mode"] == "replica" and (
-        not 0 <= now - ident["issued_at"] <= 300000
+        # However old the last snapshot is: its position is what the candidate must have at least.
+        not 0 <= now - ident["issued_at"]
         or not re.fullmatch("[0-9A-F]+/[0-9A-F]+", ident["confirmed_lsn"])
         or not ident["replica"]
         or not ident["source_timeline"]
@@ -116,7 +142,7 @@ def apply(ticket, trust, script, psql):
             str(script),
         ],
         check=True,
-        timeout=35,
+        timeout=LIMITS.get(proof["step"], LIMIT),
     )
 
 

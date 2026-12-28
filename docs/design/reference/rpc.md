@@ -452,7 +452,7 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 |---|---|
 | 403 | `denied`。令牌无效、角色不符、范围不符和请求不存在都用它 |
 | 409 | `idempotency_conflict`、`stale` |
-| 503 | 存储暂时没有给出结果，例如 `commit_unknown`、`writer_unavailable`、`transaction_rolled_back`、`durability_unconfirmed`、`runtime_storage`、`object_unavailable` |
+| 503 | 存储暂时没有给出结果，例如 `commit_unknown`、`writer_unavailable`、`transaction_rolled_back`、`durability_unconfirmed`、`standby_unavailable`、`failover_unproven`、`confirmed_records_lost`、`runtime_storage`、`object_unavailable` |
 | 429 | 容量不足，例如 `queue_full`、`group_limit`、`service_paused`。事件流或 feed 达到并发上限时为 `rate_limited` |
 | 400 | 其余错误，`code` 写明原因，例如 `invalid_files`、`recovery_only` |
 

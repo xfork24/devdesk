@@ -19,7 +19,7 @@ from runtime_registry import OPEN, managed
 from runtime_scenes import main, scene
 from runtime_semantics import stateful
 
-ALL = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+ALL = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
 CURRENT = ALL[-1]
 LISTED = ",".join(map(str, ALL))
 VERSIONS = "SELECT string_agg(version::text,',' ORDER BY version) FROM runtime_schema"
@@ -38,9 +38,9 @@ def former(version, name):
     return "CREATE OR REPLACE " + found[1] + "\n"
 
 
-# Version 10 taken back: every account reads every scope, and functions with the rights of the owner
+# Version 11 taken back: every account reads every scope, and functions with the rights of the owner
 # do not ask who calls.
-BEFORE_10 = """
+BEFORE_11 = """
 DO $$
 DECLARE r record;
 BEGIN
@@ -67,8 +67,19 @@ DROP FUNCTION runtime_aged, runtime_evidence_page, runtime_messages_of, runtime_
  runtime_settled_by_control, runtime_standing, runtime_require, runtime_mine, runtime_declared, runtime_owner,
  runtime_caller;
 DROP TABLE runtime_account;
+DELETE FROM runtime_schema WHERE version=11;
+"""
+# Version 10 taken back: nothing else refers to the terms of the writer.
+BEFORE_10 = (
+    BEFORE_11
+    + """
+DROP TABLE runtime_term;
+DROP FUNCTION runtime_timeline, runtime_ended, runtime_last_term, runtime_open_term, runtime_refuse_term;
+ALTER TABLE runtime_handover DROP COLUMN seal;
+DROP FUNCTION runtime_sealed, runtime_seal, runtime_rows;
 DELETE FROM runtime_schema WHERE version=10;
 """
+)
 # Version 9 taken back: nobody can look up who decided what.
 BEFORE_9 = (
     BEFORE_10

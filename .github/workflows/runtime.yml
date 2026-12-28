@@ -182,6 +182,8 @@ jobs:
         include:
           - group: failover
             suites: HA WAL K takeover
+          - group: patroni
+            suites: failover
           - group: saga-recovery
             suites: saga-full saga-tls saga-promotion-v1 saga-promotion-v2 occupations
           - group: storage

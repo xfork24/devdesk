@@ -72,6 +72,7 @@ SCRIPTS = {
     'directory': ('nightly', ['runtime_directory.py'], False),
     'occupations': ('nightly', ['runtime_occupations.py'], False),
     'takeover': ('nightly', ['runtime_takeover.py'], False),
+    'failover': ('nightly', ['runtime_failover.py'], False),
     'storage-checks': ('nightly', ['runtime_storage_checks.py'], True),
 }
 # These need something a hosted runner does not have. Run them by hand for a release.

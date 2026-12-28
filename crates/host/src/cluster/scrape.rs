@@ -182,6 +182,7 @@ pub(super) fn standing(c: &Cluster, t: &mut Tx) -> Outcome<Value> {
     // Whether the database keeps the tenants apart, or only the program does.
     health["separation"] = t.separation()?;
     agent::desk::health(t, &mut health)?;
+    durability::health(c, &mut health)?;
     alerts::outgoing(t, &mut health)?;
     alerts::explain(c, t, &mut health)?;
     Ok(health)

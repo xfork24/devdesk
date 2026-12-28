@@ -14,6 +14,18 @@ impl Tx<'_> {
             Err("shared_authority_unavailable".into())
         }
     }
+    /// The timeline of the server and the standby it waits for, as a file names them.
+    pub fn writer(&mut self) -> Outcome<(String, String)> {
+        let row = self
+            .db
+            .query_one(
+                "SELECT left(pg_walfile_name(pg_current_wal_insert_lsn()),8),
+                 btrim(current_setting('synchronous_standby_names'),'\"')",
+                &[],
+            )
+            .map_err(error)?;
+        Ok((row.get(0), row.get(1)))
+    }
     pub fn occupy(&mut self, key: &str, owner: &str) -> Outcome<()> {
         self.follow(50, key);
         let mine: bool = self

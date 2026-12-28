@@ -221,7 +221,8 @@ pub(super) fn preflight(args: &[String]) -> Outcome<()> {
         bridge::definitions(&cfg)?;
         found
     };
-    let mut report = json!({"digest":digest,"inventory":inventory,"checked":!args.iter().any(|x|x=="--inventory")});
+    let mut report = json!({"digest":digest,"inventory":inventory,"checked":!args.iter().any(|x|x=="--inventory"),
+        "warnings":durability::warnings(&cfg)});
     if args.iter().any(|x| x == "--database") {
         // With the account the target names, as the process will use it.
         let said = devdesk_adapters::service_cluster::separation(text(&cfg, "database")?)?;

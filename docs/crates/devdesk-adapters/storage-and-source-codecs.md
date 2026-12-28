@@ -45,13 +45,15 @@
 |---|---|
 | [service_cluster.rs](../../../crates/adapters/src/storage/service_cluster.rs) | `Store` 按独占写入、业务事务、探测和续租分开使用连接。`Tx` 提供记录读写、事件、历史、变更流、到期查询和局部回滚。`Objects` 经 `curl` 以 SigV4 访问对象存储，写入带条件，读取核对摘要，单对象上限 64 MiB |
 | [bells.rs](../../../crates/adapters/src/storage/service_cluster/bells.rs) | 提交后用 `NOTIFY` 通知其他进程有到期记录或新事件，等待方每 3 秒兜底查询一次 |
-| [connections.rs](../../../crates/adapters/src/storage/service_cluster/connections.rs) | 有上限的连接池，用到时才打开，断开的连接不再借出 |
+| [connections.rs](../../../crates/adapters/src/storage/service_cluster/connections.rs) | 有上限的连接池，用到时才打开，断开的连接和旧主库的连接不再借出 |
 | [coordination.rs](../../../crates/adapters/src/storage/service_cluster/coordination.rs) | 核对数据库身份，业务键占用，部署组配额，优先原节点的领取，停滞统计 |
-| [durability.rs](../../../crates/adapters/src/storage/service_cluster/durability.rs) | 可选的严格同步备库核对：系统标识、时间线、备库名称和时钟偏差 |
+| [durability.rs](../../../crates/adapters/src/storage/service_cluster/durability.rs) | 何时算“已确认”：不核对、核对指名的时间线与备库，或核对由管理器更换的主库 |
 | [ledger.rs](../../../crates/adapters/src/storage/service_cluster/ledger.rs) | v2 账本布局：把事务账本拆成行，按命令只锁相关行 |
 | [link.rs](../../../crates/adapters/src/storage/service_cluster/link.rs) | 一个连接与它已准备的语句 |
 | [locks.rs](../../../crates/adapters/src/storage/service_cluster/locks.rs) | 三类事务各锁哪些记录，以及全局唯一的加锁顺序 |
+| [manager.rs](../../../crates/adapters/src/storage/service_cluster/manager.rs) | 询问 Patroni：谁持有任期，旧时间线在哪里结束，规则是否安全 |
 | [retention.rs](../../../crates/adapters/src/storage/service_cluster/retention.rs) | 保留策略、清理声明的签名，以及删除历史与文件的数据库函数的调用 |
+| [term.rs](../../../crates/adapters/src/storage/service_cluster/term.rs) | 主库的任期：新主库要证明没有丢失已确认的记录才能使用，否则关闭整个库。文件开头写明为什么世代可以不变 |
 
 - 写事务先通过作用域的闸门（咨询锁），再核对 `runtime_authority` 的世代并取数据库时钟。世代变化后，旧进程的提交会失败。
 - `Store::shared` 与其他事务同时通过闸门，读到哪条记录就锁哪条，顺序见 [locks.rs](../../../crates/adapters/src/storage/service_cluster/locks.rs) 的表格，违反顺序的代码在调试构建中直接报错。`Store::write` 独占闸门，用于撤权、发布、换代、启动和 Agent 轮次。闸门按先后排队，持续的共享负载不会挤占独占者。`Store::read` 读一个快照，不加锁。
@@ -63,6 +65,6 @@
 - 基线有三张表：`runtime_authority` 存世代与事件游标，`runtime_record` 存请求、账本和队列，`runtime_events` 存事件。
 - 带版本号的脚本内嵌在二进制中，由 [versions.rs](../../../crates/adapters/src/storage/service_cluster/versions.rs) 逐个执行：`--role migrate` 升级，Control 的 `bootstrap` 只为空库建表。打开存储时核对版本，不同就拒绝启动。其余脚本由运维执行。
 
-检查点、租约、备份和换主见[存储与恢复](../../runtime/storage-and-recovery.md)，调用方见[集群角色](../devdesk-host/cluster-roles.md)。验证入口是 `tests/entrypoints/runtime_storage.py`、`tests/entrypoints/runtime_storage_checks.py` 和 `tests/entrypoints/runtime_standby.py`。
+检查点、租约、备份和换主见[存储与恢复](../../runtime/storage-and-recovery.md)，调用方见[集群角色](../devdesk-host/cluster-roles.md)。验证入口是 `tests/entrypoints/runtime_storage.py`、`tests/entrypoints/runtime_storage_checks.py` 、`tests/entrypoints/runtime_standby.py` 和 `tests/entrypoints/runtime_failover.py`。
 
 第 1 至 4 节的相关验证：[resource_commits.rs](../../../crates/adapters/tests/resource_commits.rs)、[materialization_receipts.rs](../../../crates/adapters/tests/materialization_receipts.rs)、[advisory_read_bounds.rs](../../../crates/adapters/tests/advisory_read_bounds.rs)、[read_models.rs](../../../crates/adapters/tests/read_models.rs)、[workflow_storage_scaling.rs](../../../crates/adapters/tests/workflow_storage_scaling.rs)。

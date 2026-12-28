@@ -6,9 +6,8 @@
 //! only one transaction with a notice commit at a time. What waits to be sent is sent once.
 use super::{
     Outcome, Store, Warn,
-    address::Address,
-    connections::{Connections, SILENT},
-    error, journal, json, line,
+    connections::{Connections, Place, SILENT},
+    error, journal, json,
 };
 use postgres::fallible_iterator::FallibleIterator;
 use std::{
@@ -141,7 +140,7 @@ impl Store {
                 heard.named.entry(name.clone()).or_default();
             }
         }
-        wire(&self.database).listen(&self.database, &self.scope);
+        wire(&self.pool.place).listen(&self.scope);
         Watch {
             kinds,
             names,
@@ -167,7 +166,7 @@ impl Store {
     }
     /// The time until the next record is due. A request that lost its wake is due now.
     fn due(&self, kinds: &[&str]) -> Outcome<Option<Duration>> {
-        let wire = wire(&self.database);
+        let wire = wire(&self.pool.place);
         let mut lent = self.lend(&wire.looks, &self.scope, usize::MAX)?;
         let row = lent
             .session()?
@@ -192,7 +191,7 @@ impl Store {
             return;
         }
         names.iter().for_each(|name| hear_name(name));
-        wire(&self.database).send(names);
+        wire(&self.pool.place).send(names);
     }
 }
 pub(super) fn name(scope: &str, kind: &str) -> String {
@@ -202,6 +201,7 @@ pub(super) fn name(scope: &str, kind: &str) -> String {
 /// What the loops of this process share for one database, however many services there are: a
 /// connection that listens, and one that looks for due records and sends notices.
 struct Wire {
+    place: Arc<Place>,
     looks: Connections,
     listening: AtomicBool,
     /// The scopes whose notices this process wants to hear.
@@ -211,13 +211,14 @@ struct Wire {
     /// The backend that sends for this process, which has already heard its own notices.
     own: AtomicI32,
 }
-fn wire(database: &str) -> Arc<Wire> {
-    static WIRES: Mutex<BTreeMap<String, Arc<Wire>>> = Mutex::new(BTreeMap::new());
+fn wire(place: &Arc<Place>) -> Arc<Wire> {
+    static WIRES: Mutex<Vec<Arc<Wire>>> = Mutex::new(vec![]);
     let mut wires = lock(&WIRES);
-    if let Some(known) = wires.get(database) {
+    if let Some(known) = wires.iter().find(|wire| Arc::ptr_eq(&wire.place, place)) {
         return known.clone();
     }
     let new = Arc::new(Wire {
+        place: place.clone(),
         looks: Connections::new(1, NAMED, SILENT, Arc::default()),
         listening: AtomicBool::default(),
         scopes: Mutex::default(),
@@ -225,9 +226,9 @@ fn wire(database: &str) -> Arc<Wire> {
         more: Condvar::new(),
         own: AtomicI32::default(),
     });
-    wires.insert(database.to_owned(), new.clone());
-    let (sender, database) = (new.clone(), database.to_owned());
-    keep("out", move || sender.speak(&database));
+    wires.push(new.clone());
+    let sender = new.clone();
+    keep("out", move || sender.speak());
     new
 }
 /// Runs until it fails, again and again.
@@ -257,7 +258,7 @@ impl Wire {
         lock(&self.waiting).extend(names);
         self.more.notify_one();
     }
-    fn speak(&self, database: &str) -> Outcome<()> {
+    fn speak(&self) -> Outcome<()> {
         loop {
             let names: Vec<String> = {
                 let mut waiting = lock(&self.waiting);
@@ -266,7 +267,7 @@ impl Wire {
                 }
                 std::mem::take(&mut *waiting).into_iter().collect()
             };
-            let mut lent = self.looks.lend(database, "", 1, None)?;
+            let mut lent = self.looks.lend(&self.place, "", 1, None)?;
             let client = lent.session()?.client();
             let own = client
                 .query_one("SELECT pg_backend_pid()", &[])
@@ -281,18 +282,17 @@ impl Wire {
                 .map_err(error)?;
         }
     }
-    fn listen(self: &Arc<Self>, database: &str, scope: &str) {
+    fn listen(self: &Arc<Self>, scope: &str) {
         lock(&self.scopes).insert(scope.to_owned());
         if self.listening.swap(true, Relaxed) {
             return;
         }
-        let (wire, database) = (self.clone(), database.to_owned());
-        keep("in", move || wire.hear(&database));
+        let wire = self.clone();
+        keep("in", move || wire.hear());
     }
-    fn hear(&self, database: &str) -> Outcome<()> {
-        let (mut db, patience) = line::open(&Address::parse(database)?)?;
-        db.batch_execute("SET application_name='devdesk notices'")
-            .map_err(error)?;
+    fn hear(&self) -> Outcome<()> {
+        let named = "SET application_name='devdesk notices'";
+        let (mut db, patience, ..) = self.place.open(named, true)?;
         let (mut joined, mut heard) = (BTreeSet::new(), Instant::now());
         loop {
             self.join(&mut db, &mut joined)?;
@@ -306,7 +306,14 @@ impl Wire {
                     patience.set(Some(SILENT));
                     continue;
                 }
-                None => db.is_valid(Duration::from_secs(2)).map_err(error)?,
+                None => {
+                    db.is_valid(Duration::from_secs(2)).map_err(error)?;
+                    // A primary that was replaced may live on and never say anything again.
+                    if let Some(guard) = &self.place.guard {
+                        patience.set(Some(SILENT));
+                        guard.check(&mut db)?;
+                    }
+                }
             }
             heard = Instant::now();
             patience.set(Some(SILENT));

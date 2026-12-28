@@ -1,5 +1,5 @@
 //! The database accounts of the services: whose scopes each of them reaches, and as what. Only the
-//! owner of the schema declares them. The policies of `sql/runtime/010.sql` apply what is said here.
+//! owner of the schema declares them. The policies of `sql/runtime/011.sql` apply what is said here.
 use super::{Outcome, Store, Tx, Value, Warn, address::Address, error, journal, json, line};
 use journal::Level::Error;
 use postgres::{Client, GenericClient, Transaction};
@@ -35,7 +35,7 @@ fn literal(text: &str) -> String {
     format!("'{}'", text.replace('\'', "''"))
 }
 
-/// Everybody who may write, each with his role: none yet if he had his rights before version 10.
+/// Everybody who may write, each with his role: none yet if he had his rights before version 11.
 fn known(db: &mut Transaction) -> Outcome<Vec<(String, Option<String>)>> {
     let rows = db
         .query(
@@ -227,7 +227,7 @@ impl Store {
             return Err("account_not_declared".into());
         }
         let mut said = SAID.lock().unwrap_or_else(|p| p.into_inner());
-        if standing["separated"] != true && said.insert(self.database.clone()) {
+        if standing["separated"] != true && said.insert(self.pool.place.address.clone()) {
             let what = json!({"code":standing["reason"],"message":"an account reaches the data of \
                 every tenant in this database. Declare one for each role and tenant with \
                 `devdesk-host --role migrate --accounts FILE`"});

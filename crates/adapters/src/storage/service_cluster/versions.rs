@@ -59,8 +59,13 @@ const VERSIONS: &[(i32, &str, &str)] = &[
     ),
     (
         10,
-        "separation of tenants",
+        "terms of the writer",
         include_str!("../../../../../sql/runtime/010.sql"),
+    ),
+    (
+        11,
+        "separation of tenants",
+        include_str!("../../../../../sql/runtime/011.sql"),
     ),
 ];
 const CURRENT: i32 = VERSIONS[VERSIONS.len() - 1].0;

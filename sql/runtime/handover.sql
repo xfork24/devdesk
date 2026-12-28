@@ -1,6 +1,8 @@
 -- Run via scripts/domain/handover.py as the isolated recovery operator.
+-- The second phase compares the whole content once and seals it. The others only have to know that
+-- nothing was touched since, so their time does not grow with the content.
 -- One transaction per resumable step. Its tables come with version 3 of the schema: a database
--- without them needs `devdesk-host --role migrate` first.
+-- without them, or without the terms of version 10, needs `devdesk-host --role migrate` first.
 \set ON_ERROR_STOP on
 BEGIN;
 SET LOCAL lock_timeout='4s';
@@ -53,9 +55,8 @@ BEGIN
      AND (ev.evidence->>'valid_until')::bigint>now_ms
      AND (ev.evidence->>'time_ms')::bigint<=now_ms+30000))
  THEN RAISE EXCEPTION 'missing or expired prior evidence'; END IF;
- IF expected>=4 AND (h.rotated_digest IS NULL OR NOT EXISTS (
-    SELECT 1 FROM recovery_proof WHERE runtime_witness=h.rotated_digest))
- THEN RAISE EXCEPTION 'post-rotation image changed'; END IF;
+ IF expected>=3 AND NOT coalesce(runtime_sealed(s,h.seal),false)
+ THEN RAISE EXCEPTION 'the store changed since the last phase'; END IF;
  IF expected<>h.step+1 OR (expected>1 AND a.enabled)
     OR a.generation<>(CASE WHEN expected<=3 THEN h.prior ELSE h.successor END)
  THEN RAISE EXCEPTION 'stale handover phase'; END IF;
@@ -65,11 +66,20 @@ BEGIN
    IF h.successor=h.prior OR length(h.successor)<16
       OR EXISTS(SELECT 1 FROM runtime_record WHERE scope=s AND kind='retired_generation' AND key=h.successor)
       OR a.cursor IS DISTINCT FROM (x->>'cursor')::bigint
-      OR NOT EXISTS(SELECT 1 FROM recovery_proof WHERE runtime_witness=x->>'digest')
+   THEN RAISE EXCEPTION 'incomplete recovery'; END IF;
+   IF expected=2 THEN
+     IF NOT EXISTS(SELECT 1 FROM recovery_proof WHERE runtime_witness=x->>'digest')
       -- Every event is here or was removed under a signed statement, and every request is complete.
       OR NOT runtime_continuous(s)
-   THEN RAISE EXCEPTION 'incomplete recovery'; END IF;
-   IF x->>'mode'='replica' AND (pg_last_wal_replay_lsn() IS NULL OR pg_last_wal_replay_lsn()<(x->>'confirmed_lsn')::pg_lsn)
+     THEN RAISE EXCEPTION 'incomplete recovery'; END IF;
+     UPDATE runtime_handover SET seal=runtime_seal(s) WHERE scope=s AND ticket=k;
+   END IF;
+   -- The log of the old primary goes on in this server at least up to the last confirmed position.
+   -- What was written after the last snapshot is here as well and does no harm.
+   IF x->>'mode'='replica' AND (
+     coalesce((runtime_ended()->>(('x'||(x->>'source_timeline'))::bit(32)::bigint::text))::pg_lsn
+       <(x->>'confirmed_lsn')::pg_lsn,true)
+     OR coalesce((x->>'snapshot_cursor')::bigint,0)>a.cursor)
    THEN RAISE EXCEPTION 'replica behind'; END IF;
    IF expected=3 THEN
      IF EXISTS(SELECT 1 FROM runtime_record WHERE scope=s AND kind='meta' AND key='control_policy') THEN
@@ -85,10 +95,11 @@ BEGIN
      UPDATE runtime_record SET body=body-'tx_lease' WHERE scope=s AND kind='request' AND body?'tx_lease';
      UPDATE runtime_record SET body=body || '{"until":0,"scheduled_for":0}'::jsonb,due=0
         WHERE scope=s AND kind='request' AND body->>'status'='running';
-     -- Bind later phases to exactly the changes made under this lock.
-     SELECT runtime_witness INTO STRICT h.rotated_digest FROM recovery_proof;
-     IF h.rotated_digest IS NULL THEN RAISE EXCEPTION 'missing rotation proof'; END IF;
-     UPDATE runtime_handover SET rotated_digest=h.rotated_digest WHERE scope=s AND ticket=k;
+     -- Bind later phases to exactly the changes made under this lock. The last signer signs the
+     -- digest of the seal.
+     UPDATE runtime_handover SET seal=v.seal,
+       rotated_digest=encode(sha256(convert_to(v.seal::text,'UTF8')),'hex')
+      FROM (SELECT runtime_seal(s) seal) v WHERE scope=s AND ticket=k;
    END IF;
  ELSIF expected=4 THEN
    -- Independent, signed reconciliation and reversal receipts are stored
@@ -98,13 +109,16 @@ BEGIN
  ELSIF expected=5 THEN
    IF current_setting('synchronous_commit') NOT IN ('on','remote_apply')
       OR current_setting('fsync')<>'on'
-      OR current_setting('synchronous_standby_names') IS DISTINCT FROM x->>'standby'
+      OR btrim(current_setting('synchronous_standby_names'),'"') IS DISTINCT FROM x->>'standby'
       OR (SELECT count(*) FROM pg_stat_replication WHERE application_name=x->>'standby')<>1
       OR (SELECT count(*) FROM pg_stat_replication WHERE application_name=x->>'standby'
          AND state='streaming' AND sync_state='sync' AND flush_lsn IS NOT NULL)<>1
-      OR NOT EXISTS(SELECT 1 FROM recovery_proof WHERE runtime_witness=p->>'final_digest')
+      OR h.rotated_digest IS DISTINCT FROM p->>'final_digest'
    THEN RAISE EXCEPTION 'final store changed'; END IF;
    UPDATE runtime_authority SET enabled=true WHERE scope=s;
+   -- Five people have decided about what a process refused.
+   UPDATE runtime_term SET refused=NULL,proof=proof||jsonb_build_object('refused',refused,
+     'ticket',k) WHERE system=x->>'system' AND refused IS NOT NULL;
  ELSE RAISE EXCEPTION 'invalid recovery step'; END IF;
  INSERT INTO runtime_handover_audit(scope,ticket,step,evidence) VALUES(s,k,expected,p);
  UPDATE runtime_handover SET step=expected WHERE scope=s AND ticket=k;

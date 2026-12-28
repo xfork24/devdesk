@@ -178,7 +178,13 @@ fn special<'a>(t: &mut Tx, health: &'a Value, alert: &'a str) -> Outcome<Vec<Det
             message: health["alert_delivery"]["last_error"].clone(),
             ..Detail::new(alert, "receiver_unreachable", nothing())
         }],
-        _ => vec![Detail::new(alert, alert, nothing())],
+        _ => vec![match durability::reason(alert, &health["database"]) {
+            Some((reason, message)) => Detail {
+                message: json!(message),
+                ..Detail::new(alert, reason, nothing())
+            },
+            None => Detail::new(alert, alert, nothing()),
+        }],
     })
 }
 

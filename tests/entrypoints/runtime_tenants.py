@@ -307,10 +307,11 @@ RELATIONS = """SELECT c.relname FROM pg_class c WHERE relnamespace='public'::reg
 # Those with a scope, and whether a policy guards them.
 GUARDED = """SELECT c.relname,relrowsecurity FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid
     AND attname='scope' WHERE relnamespace='public'::regnamespace AND relkind IN ('r','p')"""
+# The terms of the writer belong to the log all scopes share, so those two ask for no scope.
 DEFINERS = """SELECT p.proname||'('||(SELECT string_agg(CASE WHEN n=1 THEN '''{foreign}''' ELSE
       'NULL::'||format_type(t,NULL) END,',' ORDER BY n) FROM unnest(p.proargtypes) WITH ORDINALITY a(t,n))||')'
     FROM pg_proc p WHERE pronamespace='public'::regnamespace AND prosecdef AND pronargs>0
-    AND proname NOT IN ('runtime_mine') ORDER BY 1"""
+    AND proname NOT IN ('runtime_mine','runtime_open_term','runtime_refuse_term') ORDER BY 1"""
 
 
 def closed(both, account, marks, foreign):

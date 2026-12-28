@@ -5,9 +5,9 @@
 | 检查 | 含义 |
 |---|---|
 | `GET /live` | 进程存活 |
-| `GET /health` | 该服务能在当前世代写主库。失败时正文给出 `reason`。超时 1.4 秒，每个服务最多 16 个并发探测 |
+| `GET /health` | 该服务能在当前世代写主库。失败时正文给出 `reason`，数据库方面的取值见[自动换主](storage-and-recovery.md#自动换主)。超时 1.4 秒，每个服务最多 16 个并发探测 |
 | `GET /ready` | 该进程至少有一个服务可用，正文为服务总数和可用数。有服务因配置不一致停用时，`differs` 列出服务和字段 |
-| `service.health`（admin） | 请求计数、停滞、租约过期、归档积压、未结交易、节点与构建摘要。`runtimes` 列出各节点能否执行，`blocked_requests` 与 `failing_jobs` 列出停住的请求和持续失败的后台任务。`retention` 给出[清理](storage-and-recovery.md#保留与清理)的进度和暂不清理的请求。`separation` 说明[租户是否由数据库隔离](storage-and-recovery.md#数据库账户与租户隔离) |
+| `service.health`（admin） | 请求计数、停滞、租约过期、归档积压、未结交易、节点与构建摘要。`runtimes` 列出各节点能否执行，`blocked_requests` 与 `failing_jobs` 列出停住的请求和持续失败的后台任务。`database` 给出主库的时间线和高可用管理器的状态。`retention` 给出[清理](storage-and-recovery.md#保留与清理)的进度和暂不清理的请求。`separation` 说明[租户是否由数据库隔离](storage-and-recovery.md#数据库账户与租户隔离) |
 | `POST /release` 的 `status` | 各版本的就绪节点，以及仍被在途请求引用的版本 |
 | `/cluster.html` | [审批与运维页面](#审批与运维页面)，需要配置 `web_root` |
 
@@ -19,6 +19,10 @@
 
 | 告警 | 含义 |
 |---|---|
+| `durability_off` | 没有配置 `durability`，数据库崩溃会丢失已确认的请求，见[数据库高可用](storage-and-recovery.md#数据库高可用) |
+| `manager_unreachable`、`manager_without_leader` | 高可用管理器没有应答，或没有成员持有任期。现有主库继续使用，但换主后不能自动继续 |
+| `manager_not_synchronous`、`manager_not_strict` | 管理器的同步复制已关闭，或允许在失去备库时关闭 |
+| `manager_paused` | 管理器被暂停，主库崩溃时不会自动换主 |
 | `queue_full` | 未结束的请求达到 `queue_limit` |
 | `node_unusable`、`no_usable_node` | 有节点不能运行处理器，或全部节点都不能。`runtimes` 中的 `code` 说明原因：`docker_daemon_unavailable`（容器运行时没有应答）、`worker_image_missing`、`container_engine_privileged`（以 root 运行）、`sandbox_unconfined`（没有落实隔离限制） |
 | `step_retrying` | 有步骤已连续重试 3 次以上 |
@@ -75,9 +79,9 @@ Control 配置 `web_root` 后，在 `/cluster.html` 提供页面。审批人看�
 
 | 级别 | 事件 |
 |---|---|
-| `error`：工作因此结束 | `process.failed`、`node.unusable`、`request.step_failed`、`webhook.dead`、`agent.turn_failed`、`service.refused`、`schema.step_failed` |
-| `warn`：会自动重试，或需要有人看 | `job.failed`、`archive.failed`、`delegation.failed`、`claim.failed`、`lease.lost`、`request.interrupted`、`configuration.differs`、`database.error`、`control.refused`、`alert.started`、`alert.not_delivered`、`node.removed`、`tenants.not_separated` 等 |
-| `info` | `service.available`、`node.usable`、`configuration.agrees`、`process.stopping`、`schema.upgraded`、`alert.ended`、`agent.ready` 等 |
+| `error`：工作因此结束 | `process.failed`、`node.unusable`、`request.step_failed`、`webhook.dead`、`agent.turn_failed`、`service.refused`、`schema.step_failed`、`database.unconfirmed`（数据库停止确认，`code` 为原因）、`database.term_refused`（新主库没有通过核对） |
+| `warn`：会自动重试，或需要有人看 | `job.failed`、`archive.failed`、`delegation.failed`、`claim.failed`、`lease.lost`、`request.interrupted`、`configuration.differs`、`database.error`、`database.durability_off`、`control.refused`、`alert.started`、`alert.not_delivered`、`node.removed`、`tenants.not_separated` 等 |
+| `info` | `service.available`、`node.usable`、`configuration.agrees`、`process.stopping`、`schema.upgraded`、`database.term`（开始使用一个主库，`proof` 为依据）、`database.confirmed`（恢复确认，`seconds` 为中断时长）、`alert.ended`、`agent.ready` 等 |
 
 `alert.started` 和 `alert.ended` 只在配置了告警推送时出现。
 
@@ -97,7 +101,7 @@ Control 配置 `web_root` 后，在 `/cluster.html` 提供页面。审批人看�
 | `devdesk_agent_turns_*`、`devdesk_model_calls_total`、`devdesk_model_tokens_total` | 轮次、模型调用和 token（Agent 执行端） |
 | `devdesk_database_*`、`devdesk_objects_total`、`devdesk_object_seconds`、`devdesk_job_failures_total`、`devdesk_log_lines_total` | 数据库连接与事务、对象存储、后台任务和日志行数（全部） |
 
-标签只取程序和部署自己命名的值，没有请求编号、主体和令牌。数据库在 3 秒内没有应答时，`devdesk_store_up` 为 0，该服务的状态指标缺失。
+标签只取程序和部署自己命名的值，没有请求编号、主体和令牌。数据库在 3 秒内没有应答时，`devdesk_store_up` 为 0，该服务的状态指标缺失。数据库停止确认时同样为 0。此时告警无法登记和推送，要在 Prometheus 中对 `devdesk_store_up == 0` 告警，原因见日志的 `database.unconfirmed`。
 
 ## 告警推送
 
@@ -216,7 +220,7 @@ python3 scripts/domain/policy.py /etc/devdesk/ops.json withdraw-token --token-fi
 DEVDESK_CLUSTER_CONFIG=/etc/devdesk/adopt.json ./devdesk-host --role migrate --adopt-policy --reason "增加管理员"
 ```
 
-- `control_policy`：首次启动时登记目标、岗位、依赖等敏感配置的摘要，更换它们仍要走[换代交接](storage-and-recovery.md#数据库换主)。令牌和发布公钥不再需要。启用它的部署不能用 `--adopt-policy` 接受令牌和公钥。换代交接后，令牌和发布公钥以签署的配置为准：其中没有的被撤销，此前已撤销的不会恢复。计算摘要：
+- `control_policy`：首次启动时登记目标、岗位、依赖等敏感配置的摘要，更换它们仍要走[换代交接](storage-and-recovery.md#五阶段交接)。令牌和发布公钥不再需要。启用它的部署不能用 `--adopt-policy` 接受令牌和公钥。换代交接后，令牌和发布公钥以签署的配置为准：其中没有的被撤销，此前已撤销的不会恢复。计算摘要：
 
 ```sh
 python3 scripts/domain/catalog.py /etc/devdesk/control.json --policy-digest

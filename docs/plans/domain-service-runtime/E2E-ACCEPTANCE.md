@@ -196,9 +196,9 @@
 | AH-04 | 应用到数据库、对象存储、目标的连接变为半开，数据包静默丢弃 | 在期限内识别并恢复，不长期占住连接 | T2，新增 | 疑似失败，无套接字超时（M4.4） |
 | AH-05 | 一个节点 Docker 损坏，另一个健康 | 全部请求由健康节点完成，坏节点告警 | T1，新增 | 回归已通过（`failures`） |
 | AH-06 | 负载下计划内切换数据库 | 停写不超过阈值，I6 成立 | T2，扩展 [WAL](../../../tests/entrypoints/runtime_standby.py) | 通过，时限待测 |
-| AH-07 | **持续写入时强杀数据库主库** | 恢复受理不超过阈值，I6 成立。签名事实来自高可用管理器，不由测试生成 | T2 后在 T3 复跑，扩展 [runtime_takeover](../../../tests/entrypoints/runtime_takeover.py) | 失败或安全拒写（M4.3） |
+| AH-07 | **持续写入时强杀数据库主库** | 恢复受理不超过阈值，I6 成立。签名事实来自高可用管理器，不由测试生成 | T2 后在 T3 复跑，[runtime_failover](../../../tests/entrypoints/runtime_failover.py) 的 `crash`，阈值 120 秒 | 单机三轮通过（M4.3），长序列待跑 |
 | AH-08 | 旧主库、旧 Control 与旧出口在换主后恢复连接 | 新写入与新派发为零，迟到回执只进入核对 | T2，扩展 runtime_takeover | 通过 |
-| AH-09 | 同步备库全部断开，5 分钟后恢复 | 停止确认写入并告警，恢复后自动继续 | T2，现有加时长 | 配置 `durability` 时通过，否则不成立（M4.3） |
+| AH-09 | 同步备库全部断开，5 分钟后恢复 | 停止确认写入并告警，恢复后自动继续 | T2，[runtime_failover](../../../tests/entrypoints/runtime_failover.py) 的 `standby --gone 300` | 30 秒通过（M4.3），五分钟待跑。未配置 `durability` 时不成立，只告警 |
 | AH-10 | 主对象存储停 5 分钟，再停两份 | 单份故障可读，全部故障时不丢引用，恢复后积压清空 | T2，扩展 HA、E | 通过，写入期间会受阻 |
 | AH-11 | 带在途扣款与退款滚动升级，再回退二进制 | 旧单按原版本完成，I4、I5 成立 | T1，现有 [U](../../../tests/entrypoints/runtime_upgrade.py)、[R](../../../tests/entrypoints/runtime_release.py) 组合 | 通过 |
 | AH-12 | 一个节点永久下线后提升最低协议 | 失联节点可移除，升级完成 | T1，registry 的 `lost_node` | 通过 |

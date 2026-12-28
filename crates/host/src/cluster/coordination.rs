@@ -43,15 +43,37 @@ pub(super) fn initialize(t: &mut Tx, cfg: &Value, control: bool) -> Outcome<()> 
     }
     if !cfg["durability"].is_null() {
         let generation = text(cfg, "generation")?;
-        let actual = hash(&cfg["durability"]);
+        let actual = hash(&writer(&cfg["durability"]));
         let pin = t.get("writer_pin", generation)?;
-        if pin.is_null() && control {
+        if (pin.is_null() || taken_over(t, cfg, &pin)?) && control {
             t.put("writer_pin", generation, &json!(actual), None)?;
         } else {
             checked(pin == actual, "writer_pin_changed")?;
         }
     }
     Ok(())
+}
+
+/// What the pin of a generation is made of. With a manager the timeline and the standby change, and
+/// so do the addresses of its members.
+fn writer(durability: &Value) -> Value {
+    let manager = &durability["manager"];
+    if manager.is_null() {
+        return durability.clone();
+    }
+    json!({"system_id":durability["system_id"],
+        "manager":{"kind":manager["kind"],"cluster":manager["cluster"]}})
+}
+/// A deployment that named its timeline and its standby itself is handed to a manager. That needs
+/// no new generation as long as the server is still the one the file named.
+fn taken_over(t: &mut Tx, cfg: &Value, pin: &Value) -> Outcome<bool> {
+    let durability = &cfg["durability"];
+    if durability["manager"].is_null() {
+        return Ok(false);
+    }
+    let (timeline, standby) = t.writer()?;
+    let named = json!({"system_id":durability["system_id"],"timeline":timeline,"standby":standby});
+    Ok(*pin == hash(&named))
 }
 
 /// The groups in which the scope has limits.

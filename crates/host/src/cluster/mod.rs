@@ -18,6 +18,7 @@ mod deliveries;
 mod deployment;
 mod desk;
 mod dispatch;
+mod durability;
 mod effects;
 #[cfg(test)]
 mod event_tests;

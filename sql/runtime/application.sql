@@ -1,5 +1,5 @@
 -- What the accounts of the services may do. Whose data they reach is decided by the policies of
--- 010.sql. `devdesk-host --role migrate --application ROLE` applies this file and repeats it after
+-- 011.sql. `devdesk-host --role migrate --application ROLE` applies this file and repeats it after
 -- every upgrade. By hand, as the owner:
 --   psql -X -v ON_ERROR_STOP=1 -v application=ROLE -f application.sql
 -- Then the account is the one of a deployment that has a single account for everything. Accounts
@@ -20,6 +20,11 @@ GRANT SELECT ON runtime_f_operations, runtime_f_commands, runtime_f_inventory, r
  runtime_f_disputes, runtime_f_outbox TO :"application";
 GRANT SELECT, INSERT, UPDATE ON runtime_tally TO :"application";
 GRANT INSERT ON runtime_change TO :"application";
+-- It may open the term of the writer it has proven, and close everything when confirmed records are
+-- missing. All scopes share the log of the database, so these ask for no scope.
+GRANT SELECT ON runtime_term TO :"application";
+GRANT EXECUTE ON FUNCTION runtime_ended(), runtime_last_term(), runtime_open_term(jsonb),
+ runtime_refuse_term(jsonb) TO :"application";
 -- Each of these functions checks that the account works for the scope.
 GRANT EXECUTE ON FUNCTION runtime_forget_nodes(text,bigint), runtime_rules(text,bigint),
  runtime_never_in_force(text,jsonb), runtime_slice(text,text,text,text,text[]),

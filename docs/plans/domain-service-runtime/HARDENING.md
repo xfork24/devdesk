@@ -243,16 +243,17 @@ M0 至 M2 是正式验收的前置条件。每项先写能复现问题的测试�
   - 数据库升级到版本 8。旧程序升级后不能启动，已在运行的旧进程看不到在线变更，修改规则前要全部换成新程序。没有做运维页面，用 [policy.py](../../../scripts/domain/policy.py) 操作。
 - [x] M4.2　**可运行的 Linux 部署。** [systemd 单元](../../../scripts/domain/deploy/devdesk@.service)启用 `PrivateTmp`，而 ESM 处理器通过 Docker 绑定挂载临时文件，两者冲突，单元也未授予 Docker 权限。按[决策 1](#四待定决策)确定隔离方式，提供单元、容器镜像和前提清单，在 Linux CI 中安装运行。Control 允许配置监听地址。*验收：AH-16。*
   已完成 `db6fefd8f`、`26aa62953`、`3331c93af`，由 [runtime_deployment.py](../../../tests/entrypoints/runtime_deployment.py) 在 Ubuntu 24.04 arm64 虚拟机上验证，含安装指南逐条执行、系统重启和强制断电。处理器由独立账户的 rootless Podman 执行，见[安装说明](../../runtime/deployment.md#在-linux-上安装)。容器镜像中的 Runtime 只支持 WASM 包。CI 作业已编写，尚未在 GitHub 上运行。x86_64、物理机和云主机没有验证过。
-- [ ] M4.3　**非计划数据库切换。** 候选库必须与最后一次快照摘要完全一致，快照后有任何写入都无法完成交接。每阶段还要全量重算，客户端限时 35 秒，见 [handover.py:119](../../../scripts/domain/handover.py)。接入高可用管理器的任期作为围栏，使用增量摘要，公布支持的拓扑。未配置 `durability` 时启动须告警。*验收：持续写入期间杀主，已确认记录零丢失，恢复时间达到约定。*
+- [x] M4.3　**非计划数据库切换。** 候选库必须与最后一次快照摘要完全一致，快照后有任何写入都无法完成交接。每阶段还要全量重算，客户端限时 35 秒，见 [handover.py:119](../../../scripts/domain/handover.py)。接入高可用管理器的任期作为围栏，使用增量摘要，公布支持的拓扑。未配置 `durability` 时启动须告警。*验收：持续写入期间杀主，已确认记录零丢失，恢复时间达到约定。*
+  已完成 `713129a35`、`7b3db0292`、`f5d4c41a3`、`7b421f150`、`e217d506b`，由 [runtime_failover.py](../../../tests/entrypoints/runtime_failover.py) 在 macOS 上用真实的 Patroni 4.1.5、etcd 3.6.18 和三个 PostgreSQL 17 验证。持续写入期间分别杀掉主机、等待备库时的主机和数据库进程，29.2、19.6、20.7 秒后恢复确认，357 条已确认记录零丢失。换主保留写入世代，理由写在 [term.rs](../../../crates/adapters/src/storage/service_cluster/term.rs) 开头。交接只有第二阶段读取全部内容。支持的拓扑与手册见[存储与恢复](../../runtime/storage-and-recovery.md#数据库高可用)。AH-09 的停机缩短为 30 秒，五分钟留待最终验收：`runtime_failover.py standby --gone 300`。与 M4.5 合并后重跑了 `crash`（23.2 秒恢复，132 条零丢失）、`standby`、`cold`、`order` 和 `migration`，没有重跑 `stale`、`adopt`、`lost` 和 `takeover`。没有验证网络分区、Linux、TLS 的 REST 端口和托管数据库。
 - [x] M4.4　**数据库与对象客户端。** 数据库启用 TLS、套接字超时与保活，连接损坏后重建并反映到就绪。对象客户端支持区域、分段上传和会话令牌，正常读取只访问一份。*验收：AH-04、AH-10。*
   已完成 `d63036c42`、`74f536508`、`43af109df`，由 [runtime_clients.py](../../../tests/entrypoints/runtime_clients.py) 与 [runtime_objects.py](../../../tests/entrypoints/runtime_objects.py) 在 macOS 上验证。数据库连接静默后，健康检查 1.2 秒内失败，调用 4 秒内结束，恢复后 0.1 秒就绪；提交的应答丢失时每个事件只记一次；目标不应答时只扣一次款。AH-10 的停机时长缩短为 10 秒，五分钟的完整时长留待最终验收：`runtime_objects.py outage --outage 300`。断连用代理静默和暂停进程模拟，没有在网络层丢包，也没有在 Linux、托管数据库和真实云存储上验证。已有部署的明文远程连接只告警，新部署须写明 `sslmode`。
 - [x] M4.5　**租户隔离落到数据库。** 目前只有应用代码过滤，一个应用角色能读写库内全部作用域。增加行级策略或按租户分角色，Control 与 Runtime 权限分开，订阅名额按租户计算，鉴权先于解析 24 MB 请求体。*验收：用 Runtime 的数据库账号直接查询，读不到其他租户的数据。AC-15 通过。*
-  已完成，由 [runtime_tenants.py](../../../tests/entrypoints/runtime_tenants.py) 的四个场景在 macOS 上验证，说明见[数据库账户与租户隔离](../../runtime/storage-and-recovery.md#数据库账户与租户隔离)。
+  已完成 `6dce48898`、`8c5c95ca2`，由 [runtime_tenants.py](../../../tests/entrypoints/runtime_tenants.py) 的四个场景在 macOS 上验证，说明见[数据库账户与租户隔离](../../runtime/storage-and-recovery.md#数据库账户与租户隔离)。
   - `apart`：两个租户共用一个库和同一组进程，请求键、文件名和订单号相同，各付款一次。用一个租户的 Runtime、Adapter 和 Control 账户直接连库，查询全部表、分区、视图并调用全部所有者函数，都得不到另一租户的内容，也改不了。Runtime 账户不能写令牌、发布、审计和配额归属。常用查询在策略下仍走索引。
   - `roles`：v2 账本上的一笔 Saga 订单由 Control、Runtime 和 Adapter 各用自己的账户完成预留、扣款、记账和确认。
   - `full`（AC-15）：一个租户占满订阅名额时，另一个租户仍能订阅。陌生令牌只发出请求头就得到 403，拒绝留有记录和计数。
   - `single`：单一账户的部署照常工作并告警没有隔离，有未结订单时切换到分开的账户，再收回旧账户，数据没有变化。
-  - 数据库升级到版本 10。数据库所有者、离线工具、公共目录中的总量和对象存储的共用凭据不在隔离范围内。没有做策略前后的吞吐比较，没有用分开的账户运行委派部署、受管发布和五阶段交接，留待最终验收。
+  - 数据库升级到版本 11。数据库所有者、离线工具、公共目录中的总量和对象存储的共用凭据不在隔离范围内。没有做策略前后的吞吐比较，没有用分开的账户运行委派部署、受管发布和五阶段交接，留待最终验收。
 - [x] M4.6　**可观测性。** 结构化日志带请求与节点编号，提供指标端点，告警主动推送。死信 Webhook 可查询、可重投，审计记录可查询，被拒绝的调用留痕。*验收：注入 Docker 故障、归档停滞和死信，告警均包含节点、请求编号与原因。*
   已完成 `49ce9b97f`，由 [runtime_operators.py](../../../tests/entrypoints/runtime_operators.py) 的八个场景验证，说明见[日志](../../runtime/operations.md#日志)、[指标](../../runtime/operations.md#指标)、[告警推送](../../runtime/operations.md#告警推送)和[审计](../../runtime/operations.md#审计)。
   - `alerts`：Docker 故障、归档停滞和死信各推送一次开始和一次结束，都带节点、请求编号和原因。两个 Control 不重复发送，接收方停机期间的消息在恢复后送达。

@@ -4,7 +4,7 @@
 use super::{Outcome, Warn, address::Address, error, journal, json};
 use postgres::{
     Client, NoTls,
-    config::{SslMode, SslNegotiation},
+    config::{Config, SslMode, SslNegotiation},
     tls::{ChannelBinding, MakeTlsConnect, TlsConnect, TlsStream},
 };
 use rustls::{ClientConfig, pki_types::ServerName};
@@ -250,11 +250,46 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> TlsConnect<S> for Fitte
     }
 }
 
-/// Opens a connection. Its patience is that of a new connection until somebody sets another.
-pub(super) fn open(address: &Address) -> Outcome<(Client, Patience)> {
+/// Opens a connection to the first server of the address that `fits`, beginning with the one at
+/// `first`. Returns its place too. Its patience is that of a new connection until somebody sets
+/// another.
+pub(super) fn open(
+    address: &Address,
+    first: usize,
+    mut fits: impl FnMut(&mut Client) -> Outcome<()>,
+) -> Outcome<(Client, Patience, usize)> {
+    let servers = address.servers();
+    let count = servers.len();
+    let mut said: Vec<String> = vec![];
+    for at in (0..count).map(|n| (first + n) % count) {
+        let opened = reach(address, servers[at].clone()).and_then(|(mut client, patience)| {
+            fits(&mut client)?;
+            Ok((client, patience, at))
+        });
+        match opened {
+            Ok(open) => return Ok(open),
+            Err(code) => said.push(code),
+        }
+    }
+    // Of several reasons the one that says most.
+    let place = |code: &String| TELLING.iter().position(|one| one == code);
+    said.sort_by_key(|code| place(code).map_or(5, |n| 2 * n));
+    Err(said.pop().unwrap_or_else(|| "invalid_database".into()))
+}
+/// What is said about one server of several, the least important first. A wrong password or
+/// certificate stands in the middle.
+const TELLING: [&str; 6] = [
+    "runtime_storage",
+    "database_standby",
+    "database_superseded",
+    "standby_unavailable",
+    "failover_unproven",
+    "confirmed_records_lost",
+];
+
+fn reach(address: &Address, mut config: Config) -> Outcome<(Client, Patience)> {
     let patience = Patience::default();
     patience.set(Some(GREETING));
-    let mut config = address.config.clone();
     config
         .connect_timeout(CONNECT)
         // Finds a peer that is gone also where nobody waits for an answer.
@@ -282,7 +317,15 @@ pub(super) fn open(address: &Address) -> Outcome<(Client, Patience)> {
 /// For the offline commands: a statement of theirs takes as long as the data needs. A peer that is
 /// gone is found by the keepalive of the socket.
 pub(super) fn patient(address: &Address) -> Outcome<Client> {
-    let (client, patience) = open(address)?;
+    let several = address.servers().len() > 1;
+    let writes = |client: &mut Client| {
+        let sql = "SELECT pg_is_in_recovery()";
+        if several && client.query_one(sql, &[]).map_err(error)?.get(0) {
+            return Err("database_standby".into());
+        }
+        Ok(())
+    };
+    let (client, patience, _) = open(address, 0, writes)?;
     patience.set(None);
     Ok(client)
 }
@@ -379,7 +422,7 @@ mod tests {
         for protection in ["disable", "verify-full"] {
             let text = format!("postgresql://u:p@localhost:{port}/d?sslmode={protection}");
             let begun = std::time::Instant::now();
-            let refusal = open(&Address::parse(&text).unwrap()).err();
+            let refusal = open(&Address::parse(&text).unwrap(), 0, |_| Ok(())).err();
             assert_eq!(refusal.as_deref(), Some("runtime_storage"));
             assert!(begun.elapsed() < GREETING * 3);
         }
