@@ -4,7 +4,7 @@
 //!
 //! A notice leaves after the commit it speaks of, in a transaction of its own: PostgreSQL lets
 //! only one transaction with a notice commit at a time. What waits to be sent is sent once.
-use super::{Outcome, Store, connections::Connections, error};
+use super::{Outcome, Store, Warn, connections::Connections, error, journal, json};
 use postgres::{NoTls, fallible_iterator::FallibleIterator};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -217,7 +217,7 @@ fn wire(database: &str) -> Arc<Wire> {
     });
     wires.insert(database.to_owned(), new.clone());
     let (sender, database) = (new.clone(), database.to_owned());
-    keep("notices out", move || sender.speak(&database));
+    keep("out", move || sender.speak(&database));
     new
 }
 /// Runs until it fails, again and again.
@@ -227,7 +227,12 @@ fn keep(what: &'static str, run: impl Fn() -> Outcome<()> + Send + 'static) {
         loop {
             let start = Instant::now();
             if let Err(code) = run() {
-                eprintln!("{what}: {code}");
+                journal::failed(
+                    Warn,
+                    "notices.interrupted",
+                    &code,
+                    json!({"direction":what}),
+                );
             }
             if start.elapsed() > ALIVE {
                 pause = Duration::from_millis(100);
@@ -270,7 +275,7 @@ impl Wire {
             return;
         }
         let (wire, database) = (self.clone(), database.to_owned());
-        keep("notices in", move || wire.hear(&database));
+        keep("in", move || wire.hear(&database));
     }
     fn hear(&self, database: &str) -> Outcome<()> {
         let mut cfg = database.parse::<postgres::Config>().map_err(error)?;

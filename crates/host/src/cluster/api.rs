@@ -219,7 +219,7 @@ fn respond(result: Outcome<Value>) -> Response {
     }
     response
 }
-fn bearer(h: &HeaderMap) -> Outcome<&str> {
+pub(super) fn bearer(h: &HeaderMap) -> Outcome<&str> {
     h.get("authorization")
         .and_then(|x| x.to_str().ok())
         .and_then(|x| x.strip_prefix("Bearer "))
@@ -246,62 +246,72 @@ async fn handle(
     };
     respond(
         tokio::task::spawn_blocking(move || {
-            let a = &auth(&c, &h)?;
-            let method = text(&req, "method")?;
-            if method == "service.transaction" {
-                let params = &req["params"];
-                checked(
-                    req["jsonrpc"] == "2.0"
-                        && req.get("id").is_some()
-                        && params.as_object().is_some_and(|p| p.len() == 2)
-                        && params["action"].is_object(),
-                    "invalid_params",
-                )?;
-                let value =
-                    apply_transaction(&c, &h, text(params, "request_id")?, &params["action"])?;
-                return Ok(json!({"jsonrpc":"2.0","id":req["id"],"result":value}));
-            }
-            let first = c.rpc(a, method, &req["params"]);
-            let mut v = if method == "service.submit"
-                && first.as_ref().is_err_and(|e| e == "missing_package")
-                && c.cfg["managed_release"] == true
-            {
-                c.warm()?;
-                c.rpc(a, method, &req["params"])?
-            } else {
-                first?
-            };
-            if method == "service.health" {
-                members::away(&slot, &mut v);
-            }
-            if method == "service.submit"
-                && let Some(path) = v["events"].as_str()
-                && let Some(base) = uri
-                    .path()
-                    .strip_suffix("/rpc")
-                    .filter(|p| p.starts_with("/services/"))
-            {
-                v["events"] = json!(format!("{base}{path}"));
-            }
-            Ok(json!({"jsonrpc":"2.0","id":req["id"],"result":v}))
+            let named = req["method"].as_str().unwrap_or_default();
+            let request = req["params"]["request_id"].as_str();
+            refusals::call(&c, &h, named, request, || {
+                let a = &auth(&c, &h)?;
+                let method = text(&req, "method")?;
+                if method == "service.transaction" {
+                    let params = &req["params"];
+                    checked(
+                        req["jsonrpc"] == "2.0"
+                            && req.get("id").is_some()
+                            && params.as_object().is_some_and(|p| p.len() == 2)
+                            && params["action"].is_object(),
+                        "invalid_params",
+                    )?;
+                    let value =
+                        apply_transaction(&c, &h, text(params, "request_id")?, &params["action"])?;
+                    return Ok(json!({"jsonrpc":"2.0","id":req["id"],"result":value}));
+                }
+                let first = c.rpc(a, method, &req["params"]);
+                let mut v = if method == "service.submit"
+                    && first.as_ref().is_err_and(|e| e == "missing_package")
+                    && c.cfg["managed_release"] == true
+                {
+                    c.warm()?;
+                    c.rpc(a, method, &req["params"])?
+                } else {
+                    first?
+                };
+                if method == "service.health" {
+                    members::away(&c, slot.others(), &mut v);
+                }
+                if method == "service.submit"
+                    && let Some(path) = v["events"].as_str()
+                    && let Some(base) = uri
+                        .path()
+                        .strip_suffix("/rpc")
+                        .filter(|p| p.starts_with("/services/"))
+                {
+                    v["events"] = json!(format!("{base}{path}"));
+                }
+                Ok(json!({"jsonrpc":"2.0","id":req["id"],"result":v}))
+            })
         })
         .await
         .unwrap_or_else(|_| Err("request_failed".into())),
     )
 }
 async fn manage(Open(c): Open, h: HeaderMap, Json(cmd): Json<Value>) -> Response {
-    let done = tokio::task::spawn_blocking(move || release::command(&c, &auth(&c, &h)?, &cmd));
+    let done = tokio::task::spawn_blocking(move || {
+        refusals::call(&c, &h, "release", None, || {
+            release::command(&c, &auth(&c, &h)?, &cmd)
+        })
+    });
     respond(done.await.unwrap_or_else(|_| Err("release_error".into())))
 }
 async fn transaction_schema(Open(c): Open, h: HeaderMap) -> Response {
     respond(
         tokio::task::spawn_blocking(move || {
-            let actor = &auth(&c, &h)?;
-            checked(
-                c.cfg["transaction_only"] == true || c.cfg["transaction_targets"].is_object(),
-                "denied",
-            )?;
-            c.viewed(actor, |_| transactions::openapi())
+            refusals::call(&c, &h, "transactions.schema", None, || {
+                let actor = &auth(&c, &h)?;
+                checked(
+                    c.cfg["transaction_only"] == true || c.cfg["transaction_targets"].is_object(),
+                    "denied",
+                )?;
+                c.viewed(actor, |_| transactions::openapi())
+            })
         })
         .await
         .unwrap_or_else(|_| Err("schema_error".into())),
@@ -313,8 +323,16 @@ async fn transaction(
     h: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
-    let result = tokio::task::spawn_blocking(move || apply_transaction(&c, &h, &key, &body)).await;
-    respond(result.unwrap_or_else(|_| Err("request_failed".into())))
+    let result = tokio::task::spawn_blocking(move || {
+        refusals::call(&c, &h, "transaction", Some(&key), || {
+            apply_transaction(&c, &h, &key, &body)
+        })
+    });
+    respond(
+        result
+            .await
+            .unwrap_or_else(|_| Err("request_failed".into())),
+    )
 }
 
 fn apply_transaction(c: &Cluster, h: &HeaderMap, key: &str, body: &Value) -> Outcome<Value> {
@@ -407,6 +425,7 @@ fn apply_transaction(c: &Cluster, h: &HeaderMap, key: &str, body: &Value) -> Out
                     }
                     binding::next(&mut request,&shared,t.now)?;
                 }
+                audit::transaction(t,actor,key,body,&result)?;
                 let due=if mounted && previous["status"]==request["status"] {
                     request["scheduled_for"].as_u64().or_else(||match request["status"].as_str(){
                         Some("queued")=>request["wake_at"].as_u64().or(Some(t.now)),
@@ -487,6 +506,8 @@ impl Cluster {
                         | "service.agent.review_rollback"
                         | "service.agent.rollback"
                         | "service.access.revoke"
+                        | "service.audit"
+                        | "service.deliveries"
                         | "service.policy"
                         | "service.policy.update"
                 ),
@@ -494,51 +515,17 @@ impl Cluster {
             )?;
         }
         if method == "service.access.revoke" {
-            checked(role == "admin", "denied")?;
-            let principal = text(p, "principal")?;
-            let target = text(p, "role")?;
-            checked(principal != owner, "denied")?;
-            let key = hash(&(principal, target));
-            return self.authorized(a,|t|{
-                let old=t.get("access",&key)?;
-                let epoch=old["epoch"].as_u64().unwrap_or(1);
-                let command=hash(&(owner,text(p,"command_id")?));
-                if old["command"]==command{
-                    checked(old["signature"]==hash(p),"idempotency_conflict")?;
-                    return Ok(old)
-                }
-                checked(p["expected_epoch"]==epoch,"stale")?;
-                let next=epoch.checked_add(1).ok_or("epoch_limit")?;
-                let receipt=json!({"epoch":next,"at":t.now,"revoked_by":owner,"command":command,"signature":hash(p)});
-                t.put("access",&key,&receipt,None)?;
-                Ok(receipt)
-            });
+            return access::revoke(self, a, p);
+        }
+        if method == "service.admission" {
+            return access::admission(self, a, p);
         }
         if matches!(method, "service.providers" | "service.providers.update") {
             checked(role == "admin", "denied")?;
-            return self.authorized(a, |t| material::admin(t, method, p));
+            return self.authorized(a, |t| material::admin(t, a, method, p));
         }
         if method == "service.providers.reconcile" {
             return material::reconcile(self, a, p);
-        }
-        if method == "service.admission" {
-            checked(role == "admin", "denied")?;
-            return self.authorized(a,|t|{
-                let old=t.get("meta","admission")?;
-                let revision=old["revision"].as_u64().unwrap_or(0);
-                let key=hash(&(owner,text(p,"command_id")?));
-                let prior=t.get("admission_audit",&key)?;
-                if !prior.is_null() {
-                    checked(prior["signature"]==hash(p),"idempotency_conflict")?;
-                    return Ok(prior);
-                }
-                checked(p["expected_revision"]==revision && p["paused"].is_boolean(),"stale")?;
-                let mut receipt=json!({"revision":revision+1,"paused":p["paused"],"actor":owner,"at":t.now,"signature":hash(p)});
-                if !p["reason"].is_null() { receipt["reason"]=json!(text(p,"reason")?.trim()); }
-                t.put("admission_audit",&key,&receipt,None)?;
-                t.put("meta","admission",&receipt,None)?;
-                Ok(receipt)
-            });
         }
         if method == "service.diagnostics" {
             checked(role == "admin", "denied")?;
@@ -546,16 +533,16 @@ impl Cluster {
         }
         if method == "service.health" {
             checked(role == "admin", "denied")?;
-            return self.viewed(a, |t| {
-                let mut health = coordination::progress(self, t)?;
-                // The deployment file stops new requests as well, and only a restart changes it.
-                health["paused_by_deployment"] = json!(self.cfg["paused"] == true);
-                agent::desk::health(t, &mut health)?;
-                Ok(health)
-            });
+            return self.viewed(a, |t| scrape::standing(self, t));
         }
         if policy::METHODS.contains(&method) {
             return policy::handle(self, a, method, p);
+        }
+        if method == audit::METHOD {
+            return audit::handle(self, a, p);
+        }
+        if deliveries::METHODS.contains(&method) {
+            return deliveries::handle(self, a, method, p);
         }
         if desk::METHODS.contains(&method) {
             return desk::handle(self, a, method, p);
@@ -723,6 +710,7 @@ impl Cluster {
                 binding::forward(t, &r)?;
                 DomainPackages::validate_service(&q["schema"], &p["answer"]).map_err(|e| e.code)?;
                 admission::recheck(self, &r, t.now)?;
+                audit::answer(t, a, &r, p)?;
                 if q["quorum"].is_number() {
                     checked(role == "approver" && r["owner"] != owner, "denied")?;
                     let prior = r["decisions"]

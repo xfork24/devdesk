@@ -107,6 +107,12 @@ fn decide(c: &Cluster, t: &mut Tx, owner: &str, p: &Value) -> Outcome<Value> {
     proposal["status"] = json!(status);
     proposal["closed"] = json!({"by":owner,"reason":reason,"at":t.now});
     t.put(PROPOSAL, id, &proposal, None)?;
+    let action = if status == "applied" {
+        "confirm"
+    } else {
+        "withdraw"
+    };
+    proposed(t, action, owner, reason, id)?;
     Ok(json!({"status":status,"proposal":id,"revision":t.policy.revision,"at":t.now}))
 }
 
@@ -144,10 +150,18 @@ fn propose(c: &Cluster, t: &mut Tx, owner: &str, reason: &str, p: &Value) -> Out
     let row = json!({"status":"open","change":change,"by":owner,"reason":reason,"at":t.now,
         "before":done.before,"after":done.after});
     t.put(PROPOSAL, &id, &row, None)?;
+    proposed(t, "propose", owner, reason, &id)?;
     Ok(
         json!({"status":"proposed","proposal":id,"revision":t.policy.revision,"at":t.now,
         "before":done.before,"after":done.after}),
     )
+}
+
+/// The change itself stands in the proposal, and once it is in force in the history of the rules.
+fn proposed(t: &mut Tx, action: &str, owner: &str, reason: &str, id: &str) -> Outcome<()> {
+    let by = json!({"principal":owner,"role":"admin"});
+    let about = json!({"reason":reason,"detail":{"proposal":id}});
+    audit::note(t, audit::Kind::Policy, action, &by, about)
 }
 
 fn confirm(c: &Cluster, t: &mut Tx, owner: &str, reason: &str, proposal: &Value) -> Outcome<()> {

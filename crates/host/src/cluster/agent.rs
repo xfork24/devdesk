@@ -115,6 +115,9 @@ pub(super) fn handle(c: &Cluster, a: &Value, method: &str, p: &Value) -> Outcome
             )?;
             let proof = text(p, "evidence")?;
             agent_provider::account(t, &mut r, "reconciled")?;
+            let about =
+                json!({"request_id":rid,"reason":proof,"detail":{"round_id":p["round_id"]}});
+            audit::note(t, audit::Kind::Decision, text(p, "decision")?, a, about)?;
             if p["decision"] == "resume_checkpoint" {
                 // What was kept with the last answer is as good as a checkpoint for a person.
                 let round = &mut r["round"];

@@ -152,7 +152,7 @@ fn take(c: &Cluster, t: &mut Tx) -> Outcome<Turn> {
     match t.attempt(|t| step(c, t, &job))? {
         Err(code) if !matches!(code.as_str(), "runtime_storage" | "authority_closed") => {
             let id = text(&job, "id")?;
-            coordination::postpone(t, "saga_outbox", id, &code, 1_000, 60_000)?;
+            coordination::postpone(c, t, "saga_outbox", id, &code, 1_000, 60_000)?;
             let mut r = t.get("request", id)?;
             if r.is_object() && !terminal(&r) {
                 r["saga_next"] = json!({"op":"review","reason":code,"owner":"operator","due":null});

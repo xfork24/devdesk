@@ -204,6 +204,14 @@ fn decide(
             "tool.approved"
         };
         c.save(t, r, event, None)?;
+        let action = if refusing {
+            "reject_tool"
+        } else {
+            "approve_tool"
+        };
+        let about = json!({"request_id":r["id"],"reason":reason,
+            "detail":{"call":id,"digest":p["digest"]}});
+        audit::note(t, audit::Kind::Decision, action, actor, about)?;
     }
     Ok(made)
 }

@@ -22,7 +22,7 @@ static FAULT: Mutex<Value> = Mutex::new(Value::Null);
 /// A handler could not be reached. The next claim waits for a check.
 static SUSPECT: AtomicBool = AtomicBool::new(false);
 
-fn fault() -> Value {
+pub(super) fn fault() -> Value {
     FAULT.lock().unwrap_or_else(|p| p.into_inner()).clone()
 }
 
@@ -56,8 +56,10 @@ fn check(start: bool) -> bool {
         json!({"code":error.code,"message":error.message,"since":since})
     });
     let changed = before.is_null() != after.is_null();
-    if changed {
-        eprintln!("node check: {after}");
+    if changed && after.is_null() {
+        journal::write(Info, "node.usable", json!({}));
+    } else if changed {
+        journal::write(Error, "node.unusable", after.clone());
     }
     *FAULT.lock().unwrap_or_else(|p| p.into_inner()) = after;
     changed
@@ -159,7 +161,7 @@ pub(super) fn report(c: &Cluster) -> Outcome<()> {
             }
         }
         None => {
-            eprintln!("node {} was removed and registers again", c.node);
+            journal::write(Warn, "node.removed", json!({"node_id":c.node}));
             *word = Word::default();
         }
     }
@@ -195,7 +197,8 @@ pub(super) fn left(c: &Cluster) {
         t.put("node", &c.node, &row, None)
     });
     if let Err(code) = done {
-        eprintln!("node report: {code}");
+        let _about = c.about(None);
+        journal::failed(Warn, "node.report_failed", &code, json!({}));
     }
 }
 

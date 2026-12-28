@@ -1,16 +1,20 @@
 //! Opt-in isolated service deployments. One environment / project / service per
 //! endpoint. No development workspace, ambient user session or startup recovery.
 mod accept;
+mod access;
 mod admission;
 mod agent;
 mod agent_provider;
+mod alerts;
 mod api;
 mod archive;
+mod audit;
 mod background;
 mod binding;
 mod coordination;
 mod decision;
 mod delegation;
+mod deliveries;
 mod deployment;
 mod desk;
 mod dispatch;
@@ -29,6 +33,7 @@ mod nested;
 mod node;
 mod object_generation;
 mod policy;
+mod refusals;
 mod release;
 mod resolve;
 mod retention;
@@ -36,6 +41,7 @@ mod rollback;
 mod saga;
 mod scheduling;
 mod schema;
+mod scrape;
 mod startup;
 mod transactions;
 mod web;
@@ -45,6 +51,10 @@ use deployment::Role;
 use devdesk_adapters::{
     domain_packages::{DomainPackages, ServiceBundle},
     service_cluster::{Objects, Outcome, Store, Tx},
+    telemetry::{
+        journal::{self, Level::*},
+        metrics,
+    },
 };
 use devdesk_core::service_runtime as kernel;
 use devdesk_domain::configuration_hash as hash;
@@ -104,8 +114,15 @@ fn number(cfg: &Value, key: &str, default: usize) -> Outcome<usize> {
             .ok_or_else(|| format!("invalid_{key}")),
     }
 }
+/// The service as the log and the metrics name it.
+fn title(cfg: &Value) -> Option<String> {
+    let part = |key: &str| cfg[key].as_str();
+    let (tenant, project, service) = (part("tenant")?, part("project_id")?, part("service")?);
+    Some(format!("{tenant}/{project}/{service}"))
+}
 struct Cluster {
     db: Store,
+    title: String,
     peers: delegation::Peers,
     objects: Objects,
     mirror: Option<Objects>,
@@ -126,8 +143,19 @@ struct Cluster {
     running: std::sync::Mutex<std::collections::BTreeSet<dispatch::Turn>>,
     /// What this process last said about itself as a node.
     word: std::sync::Mutex<node::Word>,
+    /// Refused calls that are not written yet.
+    refusals: std::sync::Mutex<refusals::Book>,
 }
 impl Cluster {
+    /// What this thread does from now on is about this service, and about this request.
+    fn about(&self, request: Option<&str>) -> journal::Subject {
+        // An id that came from outside is only a name if it looks like one.
+        let named = |id: &&str| {
+            let known = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'_';
+            !id.is_empty() && id.len() <= 64 && id.bytes().all(known)
+        };
+        journal::working(&self.title, Some(&self.node), request.filter(named))
+    }
     // Check the same authority as the command after the cross-replica lock.
     // Tokens never enter the ledger. The next token must carry the new epoch.
     fn authorized<T>(
@@ -178,7 +206,8 @@ impl Cluster {
         let staged = self.db.read(release::staged_now)?;
         for m in staged {
             if let Err(code) = release::distribution::ensure(self, text(&m, "package_digest")?) {
-                eprintln!("release not loaded: {code}");
+                let what = json!({"release_id":m["release_id"]});
+                journal::failed(Warn, "package.not_loaded", &code, what);
             }
         }
         Ok(())
@@ -264,11 +293,28 @@ impl Cluster {
     }
 }
 
+/// The last line of a process that could not do what it was started for.
+pub(super) fn failed(code: &str) {
+    journal::failed(Error, "process.failed", code, json!({}));
+}
+/// The name of this machine, for a process whose file gives it none.
+fn machine() -> String {
+    let told = std::process::Command::new("hostname").output();
+    let told = told.map(|done| done.stdout).unwrap_or_default();
+    let name = String::from_utf8_lossy(&told).trim().to_owned();
+    if name.is_empty() {
+        "unnamed".into()
+    } else {
+        name
+    }
+}
+
 /// The first signal ends the process in order.
 fn stoppable() -> Outcome<()> {
     let asked = crate::termination_signal().map_err(|_| "signal_handler")?;
     tokio::spawn(async move {
-        eprintln!("stopping after {}", asked.await);
+        let signal = asked.await.to_string();
+        journal::write(Info, "process.stopping", json!({"signal":signal}));
         startup::tell("STOPPING=1");
         lease::leave();
     });
@@ -278,6 +324,10 @@ fn stoppable() -> Outcome<()> {
 /// The executor of agents has neither the database nor a service of its own.
 async fn agent(args: &[String]) -> Outcome<()> {
     stoppable()?;
+    if !args.iter().any(|arg| arg == "--check") {
+        let place = blocking(executor::metrics).await?;
+        scrape::start(place, "agent", vec![]).await?;
+    }
     let params = args.to_owned();
     let result = tokio::task::spawn_blocking(move || executor::run(&params))
         .await
@@ -288,6 +338,7 @@ async fn agent(args: &[String]) -> Outcome<()> {
 
 pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
     devdesk_adapters::register_core_extensions();
+    metrics::started();
     if role == "preflight" {
         return admission::preflight(args);
     }
@@ -302,6 +353,7 @@ pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
             .await
             .map_err(|_| "import_error")?;
     }
+    journal::catch_panics();
     let name = role;
     let role = match name {
         "control" => Role::Control,
@@ -329,6 +381,7 @@ pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
     if role == Role::Adapter {
         saga::configured(main)?;
     }
+    scrape::start(scrape::Place::of(main)?, role.name(), all.clone()).await?;
     let opened = all.clone();
     blocking(move || {
         if role == Role::Runtime {
@@ -345,6 +398,17 @@ pub(super) async fn run(args: &[String], role: &str) -> Outcome<()> {
         _ => blocking(move || saga::run(&served[0])).await,
     };
     devdesk_adapters::domain_packages::worker::shutdown_pool();
+    if role == Role::Control {
+        let left = all.clone();
+        blocking(move || {
+            for c in left.iter().filter_map(|slot| slot.opened()) {
+                // Best effort: the store may be the reason for the end.
+                let _ = refusals::write(&c);
+            }
+            Ok(())
+        })
+        .await?;
+    }
     // A process whose only deployment turned out to be the wrong one did not end well.
     result.and(all[0].refused().map_or(Ok(()), Err))
 }

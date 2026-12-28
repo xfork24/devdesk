@@ -83,7 +83,7 @@ fn validate(policy: &Value) -> Outcome<()> {
 
 /// The control endpoint checks the admin role. Replacement is revision-checked
 /// and never clears existing reservations or lifetime project consumption.
-pub(super) fn admin(t: &mut Tx, method: &str, p: &Value) -> Outcome<Value> {
+pub(super) fn admin(t: &mut Tx, a: &Value, method: &str, p: &Value) -> Outcome<Value> {
     let mut current = t.get("meta", AUTH)?;
     if method == "service.providers.update" {
         checked(current["revision"] == p["expected_revision"], "stale")?;
@@ -95,6 +95,8 @@ pub(super) fn admin(t: &mut Tx, method: &str, p: &Value) -> Outcome<Value> {
             .ok_or("revision_limit")?;
         current = json!({"revision":rev,"policy":p["policy"]});
         t.put("meta", AUTH, &current, None)?;
+        let about = json!({"reason":p["reason"],"detail":{"revision":rev,"policy":p["policy"]}});
+        audit::note(t, audit::Kind::Provider, "update", a, about)?;
     }
     let quota = t.get("meta", QUOTA)?;
     current["reserved_micros"] = quota["reserved_micros"].clone();

@@ -5,7 +5,7 @@
 //! request or reports a node meanwhile, and of two commands with the same revision the second one
 //! finds a new revision. Work on requests only reads single rows, and writes none of these.
 use super::*;
-use crate::cluster::{Cluster, Outcome, Tx, authorize, checked, id, number};
+use crate::cluster::{Cluster, Outcome, Tx, audit, authorize, checked, number};
 use std::collections::BTreeMap;
 
 /// The part of the state that is a map by release, and the field of the row `release/ID`.
@@ -112,9 +112,10 @@ fn store(t: &mut Tx, before: &Value, after: &Value) -> Outcome<()> {
 }
 
 /// Every change leaves who asked for it and what came of it.
-fn audit(t: &mut Tx, principal: &Value, command: &Value, receipt: &Value) -> Outcome<()> {
-    let row = json!({"at":t.now,"principal":principal,"command":command,"receipt":receipt});
-    t.put("release_audit", &id(), &row, None)
+fn audited(t: &mut Tx, by: &Value, command: &Value, receipt: &Value) -> Outcome<()> {
+    let action = text(command, "op")?;
+    let about = json!({"reason":command["reason"],"detail":{"command":command,"receipt":receipt}});
+    audit::note(t, audit::Kind::Release, action, by, about)
 }
 
 /// `node_expiry_ms`: how long a node may be silent before it counts as removed. Without it only
@@ -161,9 +162,9 @@ fn change(c: &Cluster, t: &mut Tx, a: &Value, cmd: &Value) -> Outcome<Value> {
     let now = t.now;
     for node in expired(c, &mut s, now)? {
         let command = json!({"op":"expire_node","node":node});
-        audit(
+        audited(
             t,
-            &json!("node_expiry_ms"),
+            &json!({"principal":"node_expiry_ms"}),
             &command,
             &before["nodes"][&node],
         )?;
@@ -171,7 +172,7 @@ fn change(c: &Cluster, t: &mut Tx, a: &Value, cmd: &Value) -> Outcome<Value> {
     distribution::legacy_bindings(c, &mut s, cmd)?;
     let receipt = decide(c, t, a, &mut s, cmd)?;
     store(t, &before, &s)?;
-    audit(t, &a["principal"], cmd, &receipt)?;
+    audited(t, a, cmd, &receipt)?;
     Ok(receipt)
 }
 

@@ -25,7 +25,7 @@ pub(super) fn handle(c: &Cluster, a: &Value, method: &str, p: &Value) -> Outcome
 }
 
 /// How many entries a caller wants on one page.
-fn size(p: &Value) -> Outcome<usize> {
+pub(super) fn size(p: &Value) -> Outcome<usize> {
     match &p["limit"] {
         Value::Null => Ok(50),
         n => n

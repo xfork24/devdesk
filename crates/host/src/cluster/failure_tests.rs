@@ -69,6 +69,15 @@ const NOT_A_STEP: &[&str] = &[
     "driver.rs",
     "inbox.rs",
     "wire.rs",
+    // What operators see and do.
+    "access.rs",
+    "alerts.rs",
+    "alerts",
+    "audit.rs",
+    "deliveries.rs",
+    "findings.rs",
+    "refusals.rs",
+    "scrape.rs",
 ];
 
 /// `docker.rs` also prepares containers for Agents. A handler never runs into these.

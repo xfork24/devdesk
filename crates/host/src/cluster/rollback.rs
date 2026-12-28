@@ -81,6 +81,8 @@ pub(super) fn resolve(
         "request.cancelled"
     };
     c.save(t, r, event, None)?;
+    let about = json!({"request_id":r["id"],"detail":{"digest":digest}});
+    audit::note(t, audit::Kind::Decision, "rollback", a, about)?;
     t.put(
         "rollback",
         &key,

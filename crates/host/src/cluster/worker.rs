@@ -15,7 +15,7 @@ pub(super) fn claim(c: &Cluster, seat: &dispatch::Seat) -> Outcome<Option<Value>
     if let Ok((found, true)) = &claimed {
         let found = found.is_some();
         if let Err(code) = c.db.shared(|t| t.repair_ready()) {
-            eprintln!("repair of lost wakes: {code}");
+            journal::failed(Warn, "wakes.not_repaired", &code, json!({}));
         } else if !found {
             claimed = c.db.limited(|t| next(c, t, seat));
         }
@@ -290,6 +290,8 @@ fn record(c: &Cluster, t: &mut Tx, r: &mut Value, step: &Step) -> devdesk_domain
 /// One step: ask the handler, do the external part, commit. The commit holds either the step or
 /// what its error means. `Err` is only an answer the store did not give.
 fn step(c: &Cluster, lease: &Lease, bundle: &ServiceBundle, r: &mut Value) -> Outcome<()> {
+    let began = Instant::now();
+    let mut failure = None;
     let made = admitted(c, r, admission::clock()).and_then(|()| perform(c, lease, bundle, r));
     if lease.stopped() {
         return Err("stale".into());
@@ -318,13 +320,26 @@ fn step(c: &Cluster, lease: &Lease, bundle: &ServiceBundle, r: &mut Value) -> Ou
                 Ok(()) => t.attempt(|t| record(c, t, &mut active, step))?,
             },
         };
-        if let Err(error) = done {
+        failure = done.err();
+        if let Some(error) = &failure {
             active = r.clone();
-            refuse(c, t, &mut active, &error)?;
+            refuse(c, t, &mut active, error)?;
         }
         Ok(active)
     })?;
+    tell(r, failure.as_ref(), began);
     Ok(())
+}
+
+/// Counts the step and names what it failed with. What a handler says stays in the record.
+fn tell(r: &Value, failure: Option<&devdesk_domain::Error>, began: Instant) {
+    let outcome = failure.map_or("done", |error| kernel::failure::class(error).name());
+    let names = ("devdesk_steps_total", "devdesk_step_seconds");
+    metrics::attempt(names, &[], outcome, began);
+    let Some(error) = failure else { return };
+    let level = if r["status"] == "queued" { Warn } else { Error };
+    let fields = json!({"step":r["step"],"code":error.code,"class":outcome,"status":r["status"]});
+    journal::write(level, "request.step_failed", fields);
 }
 
 /// Runs the request until it waits, ends, or this worker may not continue. A write without an
@@ -342,7 +357,7 @@ fn drive(c: &Cluster, lease: &Lease, mut r: Value) -> Outcome<()> {
         match result {
             Ok(()) => pause = Duration::from_millis(100),
             Err(code) if lease.held() && !lease.stopped() && code != "authority_closed" => {
-                eprintln!("request {} reads again after {code}", lease.id);
+                journal::failed(Warn, "request.reads_again", &code, json!({}));
                 thread::sleep(pause);
                 pause = (pause * 2).min(Duration::from_secs(2));
                 r = lease.reread(c)?;

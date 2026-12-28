@@ -31,11 +31,17 @@ pub(super) fn serve(
         match moved {
             Ok(true) => continue,
             Ok(false) => {}
-            Err(code) => eprintln!("{name}: {code}"),
+            Err(code) => failed(name, &code),
         }
         watch.pause(pause);
         rest.until(watch.again());
     }
+}
+
+/// A turn that failed comes again.
+fn failed(job: &str, code: &str) {
+    metrics::add("devdesk_job_failures_total", &[("job", job)], 1.0);
+    journal::failed(Warn, "job.failed", code, json!({"job":job}));
 }
 
 type Work = Arc<dyn Fn() -> Outcome<bool> + Send + Sync>;
@@ -43,6 +49,7 @@ type Work = Arc<dyn Fn() -> Outcome<bool> + Send + Sync>;
 /// Something one service does in the background, one turn at a time.
 pub(super) struct Job {
     name: &'static str,
+    service: Arc<Cluster>,
     watch: Watch,
     /// Whether it waits for due records. Otherwise only the time counts.
     due: bool,
@@ -66,10 +73,14 @@ impl Job {
         let service = c.clone();
         Self {
             name,
+            service: c.clone(),
             watch: c.db.watch(kinds),
             due: !kinds.is_empty(),
             pause,
-            work: Arc::new(move || work(&service)),
+            work: Arc::new(move || {
+                let _about = service.about(None);
+                work(&service)
+            }),
             busy: false,
             always: false,
             said: None,
@@ -101,13 +112,14 @@ impl Job {
         if turn == Ok(true) {
             return;
         }
-        let failed = turn.err();
-        if let Some(code) = &failed
-            && failed != self.said
+        let said = turn.err();
+        if let Some(code) = &said
+            && said != self.said
         {
-            eprintln!("{}: {code}", self.name);
+            let _about = self.service.about(None);
+            failed(self.name, code);
         }
-        self.said = failed;
+        self.said = said;
         self.watch.pause(self.pause);
     }
 }
@@ -196,6 +208,9 @@ pub(super) fn jobs(c: &Arc<Cluster>, role: Role) -> Outcome<Vec<Job>> {
     if role != Role::Control {
         return Ok(jobs);
     }
+    jobs.push(Job::every(c, "refusals", refusals::SOON, |c| {
+        refusals::write(c)
+    }));
     jobs.extend(webhook::job(c)?);
     if !c.peers.is_empty() {
         let pause = Duration::from_millis(150);

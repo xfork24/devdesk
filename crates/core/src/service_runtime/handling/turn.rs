@@ -6,6 +6,7 @@ pub const TURNS: &[&str] = &[
     "requester",
     "reviewer",
     "approver",
+    "compensator",
     "operator",
     "developer",
     "counterparty",
@@ -32,6 +33,8 @@ pub fn turn(r: &Value) -> Option<&'static str> {
         }
         "waiting_agent" if tool::calls::waiting(&r["round"]) => Some("approver"),
         "waiting_agent" => Some("agent"),
+        // What an agent has written is only taken back by a person who may do that.
+        "cancelling" if r["undo"].is_object() => Some("compensator"),
         // The condition comes from a party outside.
         "waiting_signals" => Some("counterparty"),
         _ => Some("platform"),
@@ -78,6 +81,11 @@ mod tests {
                     "saga_next":{"op":"review","reason":"undo_refused"}}),
                 Some("counterparty"),
             ),
+            (
+                json!({"status":"cancelling","close_as":"cancelled","undo":{"moves":[]}}),
+                Some("compensator"),
+            ),
+            (json!({"status":"cancelling"}), Some("platform")),
         ] {
             assert_eq!(turn(&r), who, "{r}");
             assert!(who.is_none_or(|who| TURNS.contains(&who)));

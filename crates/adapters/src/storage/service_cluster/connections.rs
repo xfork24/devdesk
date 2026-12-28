@@ -1,6 +1,6 @@
 //! The connections of this process to one database, for one purpose. They open when they are
 //! needed, up to a limit, and every service of the process that lives in this database uses them.
-use super::{Outcome, PROBING, WRITING, error, link::Session};
+use super::{Outcome, PROBING, WRITING, Warn, error, journal, json, link::Session};
 use postgres::NoTls;
 use std::{
     collections::BTreeMap,
@@ -42,9 +42,29 @@ pub(super) struct Shared {
     pub renewals: Connections,
     pub probes: Connections,
 }
+static KNOWN: Mutex<BTreeMap<String, Weak<Shared>>> = Mutex::new(BTreeMap::new());
+/// The connections of this process to all of its databases: what for, their state, and how many.
+pub fn count() -> Vec<(&'static str, &'static str, usize)> {
+    let known = KNOWN.lock().unwrap_or_else(|p| p.into_inner());
+    let shared: Vec<_> = known.values().filter_map(Weak::upgrade).collect();
+    drop(known);
+    let mut found = vec![];
+    for one in &shared {
+        for (purpose, of) in [
+            ("work", &one.work),
+            ("renewals", &one.renewals),
+            ("probes", &one.probes),
+        ] {
+            let state = of.state();
+            found.push((purpose, "lent", state.lent.values().sum()));
+            found.push((purpose, "idle", state.idle.len()));
+            found.push((purpose, "limit", state.limit));
+        }
+    }
+    found
+}
 /// It ends with the last store that uses it.
 pub(super) fn shared(database: &str) -> Arc<Shared> {
-    static KNOWN: Mutex<BTreeMap<String, Weak<Shared>>> = Mutex::new(BTreeMap::new());
     let mut known = KNOWN.lock().unwrap_or_else(|p| p.into_inner());
     known.retain(|_, one| one.strong_count() > 0);
     if let Some(one) = known.get(database).and_then(Weak::upgrade) {
@@ -186,7 +206,7 @@ fn connect(database: &str, settings: &str) -> Outcome<Session> {
         match e.code().map(|state| state.code()) {
             // The server answered: this account or this database is not the right one.
             Some(state) if state.starts_with("28") || matches!(state, "3D000" | "42501") => {
-                eprintln!("database refused this account: SQL {state}");
+                journal::write(Warn, "database.refused", json!({"sqlstate":state}));
                 "database_refused".into()
             }
             _ => error(e),

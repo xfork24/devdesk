@@ -262,7 +262,7 @@ fn advance(c: &Cluster, job: &Value) -> Outcome<bool> {
 /// The job keeps its reason and its parent shows it. Nothing else waits for it.
 fn postpone(c: &Cluster, t: &mut Tx, job: &Value, code: &str) -> Outcome<()> {
     let mut parent = t.get("request", text(job, "parent")?)?;
-    if !coordination::postpone(t, "delegation", text(job, "key")?, code, 350, 22_400)? {
+    if !coordination::postpone(c, t, "delegation", text(job, "key")?, code, 350, 22_400)? {
         return Ok(());
     }
     if parent["delegating"] != job["key"] {
@@ -279,7 +279,9 @@ pub(super) fn poll(c: &Cluster) -> Outcome<bool> {
         match advance(c, &job) {
             Ok(done) => moved |= done,
             Err(code) => {
-                eprintln!("delegation {}: {code}", job["key"]);
+                let _about = c.about(job["parent"].as_str());
+                let to = json!({"delegate":job["service"]});
+                journal::failed(Warn, "delegation.failed", &code, to);
                 c.db.shared(|t| postpone(c, t, &job, &code))?;
             }
         }

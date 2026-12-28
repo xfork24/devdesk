@@ -23,5 +23,6 @@ GRANT EXECUTE ON FUNCTION runtime_declare(text,bigint,jsonb), runtime_compact(te
 -- It may add a revision of the rules, and never change or remove one.
 GRANT SELECT ON runtime_policy TO :"application";
 GRANT EXECUTE ON FUNCTION runtime_set_policy(text,bigint,jsonb,jsonb) TO :"application";
+GRANT EXECUTE ON FUNCTION runtime_forget_notes(text,bigint) TO :"application";
 GRANT INSERT ON runtime_change TO :"application";
 GRANT USAGE ON SEQUENCE runtime_change_seq_seq TO :"application";

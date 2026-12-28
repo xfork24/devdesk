@@ -166,37 +166,8 @@ fn replay(s: &Value, part: &Value) -> Outcome<bool> {
 
 async fn chunk(Open(c): Open, h: HeaderMap, Query(q): Query<Args>, data: Bytes) -> Response {
     let result = tokio::task::spawn_blocking(move || {
-        let actor = &q.actor(&c, &h)?;
-        checked(c.cfg["recovery_only"] != true, "recovery_only")?;
-        checked(actor["role"] == "requester", "denied")?;
-        let owner = text(actor, "principal")?;
-        let key = q.upload_id.as_deref().ok_or("invalid_upload")?;
-        let offset = q.offset.ok_or("invalid_offset")?;
-        let digest = MaterialRef::digest(&data);
-        checked(q.sha256.as_ref() == Some(&digest), "digest_mismatch")?;
-        let part = json!({"offset":offset,"sha256":digest,"size":data.len()});
-        let before = c.viewed(actor, |t| session(t, key, owner))?;
-        if replay(&before, &part)? {
-            return Ok(json!({"offset":before["offset"]}));
-        }
-        let remaining = before["size"]
-            .as_u64()
-            .and_then(|n| n.checked_sub(offset))
-            .ok_or("invalid_offset")?;
-        checked(
-            !data.is_empty() && data.len() as u64 == remaining.min(CHUNK as u64),
-            "invalid_chunk_size",
-        )?;
-        let stage = c.stage(&data)?;
-        c.together(actor, |t| {
-            let mut s = session(t, key, owner)?;
-            if !replay(&s, &part)? {
-                stage.pin(t)?;
-                s["parts"].as_array_mut().ok_or("invalid_parts")?.push(part);
-                s["offset"] = json!(offset + data.len() as u64);
-                t.put(SESSION, key, &s, None)?;
-            }
-            Ok(json!({"offset":s["offset"]}))
+        refusals::call(&c, &h, "upload.chunk", None, || {
+            put_chunk(&c, &h, &q, &data)
         })
     })
     .await
@@ -204,15 +175,52 @@ async fn chunk(Open(c): Open, h: HeaderMap, Query(q): Query<Args>, data: Bytes) 
     respond(result).into_response()
 }
 
+fn put_chunk(c: &Cluster, h: &HeaderMap, q: &Args, data: &Bytes) -> Outcome<Value> {
+    let actor = &q.actor(c, h)?;
+    checked(c.cfg["recovery_only"] != true, "recovery_only")?;
+    checked(actor["role"] == "requester", "denied")?;
+    let owner = text(actor, "principal")?;
+    let key = q.upload_id.as_deref().ok_or("invalid_upload")?;
+    let offset = q.offset.ok_or("invalid_offset")?;
+    let digest = MaterialRef::digest(data);
+    checked(q.sha256.as_ref() == Some(&digest), "digest_mismatch")?;
+    let part = json!({"offset":offset,"sha256":digest,"size":data.len()});
+    let before = c.viewed(actor, |t| session(t, key, owner))?;
+    if replay(&before, &part)? {
+        return Ok(json!({"offset":before["offset"]}));
+    }
+    let remaining = before["size"]
+        .as_u64()
+        .and_then(|n| n.checked_sub(offset))
+        .ok_or("invalid_offset")?;
+    checked(
+        !data.is_empty() && data.len() as u64 == remaining.min(CHUNK as u64),
+        "invalid_chunk_size",
+    )?;
+    let stage = c.stage(data)?;
+    c.together(actor, |t| {
+        let mut s = session(t, key, owner)?;
+        if !replay(&s, &part)? {
+            stage.pin(t)?;
+            s["parts"].as_array_mut().ok_or("invalid_parts")?.push(part);
+            s["offset"] = json!(offset + data.len() as u64);
+            t.put(SESSION, key, &s, None)?;
+        }
+        Ok(json!({"offset":s["offset"]}))
+    })
+}
+
 async fn file(Open(c): Open, h: HeaderMap, Query(q): Query<Args>) -> Response {
     let result = tokio::task::spawn_blocking(move || {
-        let actor = &q.actor(&c, &h)?;
-        let meta = c.rpc(actor, "service.download", &q.params())?;
-        checked(
-            q.revision.is_some() && q.revision == meta["revision"].as_u64(),
-            "stale",
-        )?;
-        c.read_object(text(&meta, "sha256")?)
+        refusals::call(&c, &h, "file", q.request_id.as_deref(), || {
+            let actor = &q.actor(&c, &h)?;
+            let meta = c.rpc(actor, "service.download", &q.params())?;
+            checked(
+                q.revision.is_some() && q.revision == meta["revision"].as_u64(),
+                "stale",
+            )?;
+            c.read_object(text(&meta, "sha256")?)
+        })
     })
     .await
     .unwrap_or_else(|_| Err("request_failed".into()));
@@ -270,12 +278,14 @@ async fn events(Open(c): Open, h: HeaderMap, Query(q): Query<Args>) -> Response 
     let initial = {
         let (c, h, q) = (c.clone(), h.clone(), q.clone());
         tokio::task::spawn_blocking(move || {
-            let snapshot = c.rpc(&q.actor(&c, &h)?, "service.get", &q.params())?;
-            checked(
-                snapshot["revision"].as_u64().is_some_and(|v| cursor <= v),
-                "invalid_cursor",
-            )?;
-            page(&c, &h, &q, cursor)
+            refusals::call(&c, &h, "events", q.request_id.as_deref(), || {
+                let snapshot = c.rpc(&q.actor(&c, &h)?, "service.get", &q.params())?;
+                checked(
+                    snapshot["revision"].as_u64().is_some_and(|v| cursor <= v),
+                    "invalid_cursor",
+                )?;
+                page(&c, &h, &q, cursor)
+            })
         })
         .await
         .unwrap_or_else(|_| Err("request_failed".into()))
@@ -326,22 +336,24 @@ async fn feed(Open(c): Open, h: HeaderMap, Query(q): Query<Args>) -> Response {
         }
         let (shared, headers, args) = (c.clone(), h.clone(), q.clone());
         let result = tokio::task::spawn_blocking(move || {
-            let a = &args.actor(&shared, &headers)?;
-            let owner = match text(a, "role")? {
-                "requester" => Some(text(a, "principal")?),
-                "admin" => None,
-                // They only learn that something changed, and then ask what they may see.
-                "approver" | "reviewer" | "agent" => Some(""),
-                _ => return Err("denied".into()),
-            };
-            shared.viewed(a, |t| {
-                // Whoever begins learns that something from before is no longer listed.
-                let through = if args.cursor == 0 {
-                    t.compacted_through()?
-                } else {
-                    0
+            refusals::call(&shared, &headers, "feed", None, || {
+                let a = &args.actor(&shared, &headers)?;
+                let owner = match text(a, "role")? {
+                    "requester" => Some(text(a, "principal")?),
+                    "admin" => None,
+                    // They only learn that something changed, and then ask what they may see.
+                    "approver" | "reviewer" | "agent" => Some(""),
+                    _ => return Err("denied".into()),
                 };
-                Ok((t.feed(args.cursor, owner)?, through))
+                shared.viewed(a, |t| {
+                    // Whoever begins learns that something from before is no longer listed.
+                    let through = if args.cursor == 0 {
+                        t.compacted_through()?
+                    } else {
+                        0
+                    };
+                    Ok((t.feed(args.cursor, owner)?, through))
+                })
             })
         })
         .await

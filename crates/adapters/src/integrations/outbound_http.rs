@@ -108,7 +108,7 @@ impl SendError {
     }
 }
 
-/// A validated destination: https, a DNS name, no credentials in the URL.
+/// Where a URL leads.
 #[derive(Debug, PartialEq)]
 pub struct Target {
     pub host: String,
@@ -116,7 +116,40 @@ pub struct Target {
     pub path: String,
 }
 
+/// A destination on the public network: https, a DNS name, no credentials in the URL.
 pub fn parse_target(url: &str, allow_http: bool) -> std::result::Result<Target, SendError> {
+    let blocked = |why: &str| SendError::Blocked(why.to_owned());
+    let target = split(url, allow_http)?;
+    let host = &target.host;
+    if host.parse::<IpAddr>().is_ok() {
+        return Err(blocked("必须使用域名，不接受 IP 地址"));
+    }
+    if host == "localhost"
+        || host.ends_with(".localhost")
+        || host.ends_with(".local")
+        || host.ends_with(".internal")
+    {
+        return Err(blocked("本地域名"));
+    }
+    Ok(target)
+}
+
+/// A destination that the operator of the deployment names in his own network: any name or IPv4
+/// address, and without TLS only on this machine.
+fn parse_inside(url: &str) -> std::result::Result<Target, SendError> {
+    let target = split(url, true)?;
+    let here = target.host == "localhost"
+        || target
+            .host
+            .parse::<IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback());
+    if url.starts_with("http://") && !here {
+        return Err(SendError::Blocked("只允许 https，本机地址除外".into()));
+    }
+    Ok(target)
+}
+
+fn split(url: &str, allow_http: bool) -> std::result::Result<Target, SendError> {
     let blocked = |why: &str| SendError::Blocked(why.to_owned());
     let (scheme, rest) = url
         .split_once("://")
@@ -145,17 +178,10 @@ pub fn parse_target(url: &str, allow_http: bool) -> std::result::Result<Target, 
     if host.is_empty() || port == 0 {
         return Err(blocked("缺少主机或端口"));
     }
-    if host.parse::<IpAddr>().is_ok() || host.starts_with('[') {
+    if host.starts_with('[') {
         return Err(blocked("必须使用域名，不接受 IP 地址"));
     }
     let host = host.trim_end_matches('.').to_ascii_lowercase();
-    if host == "localhost"
-        || host.ends_with(".localhost")
-        || host.ends_with(".local")
-        || host.ends_with(".internal")
-    {
-        return Err(blocked("本地域名"));
-    }
     Ok(Target {
         host,
         port,
@@ -168,17 +194,59 @@ pub struct Client {
     tls: Arc<rustls::ClientConfig>,
     allow_http: bool,
     allow_private: bool,
+    /// The destination comes from the operator, not from a user of the service.
+    inside: bool,
 }
 
 impl Client {
+    /// For one receiver in the own network of a deployment, which its configuration file names.
+    /// `ca`: a certificate authority in PEM beside the public ones.
+    pub fn inside(ca: Option<&[u8]>) -> Result<Self> {
+        let client = Self::with_roots(Arc::new(SystemResolver), ca)?;
+        Ok(Self {
+            allow_private: true,
+            inside: true,
+            ..client
+        })
+    }
+    /// Whether it may send there at all. Nothing is looked up or sent.
+    pub fn accepts(&self, url: &str) -> std::result::Result<(), SendError> {
+        self.target(url).map(drop)
+    }
+    fn target(&self, url: &str) -> std::result::Result<Target, SendError> {
+        if self.inside {
+            parse_inside(url)
+        } else {
+            parse_target(url, self.allow_http)
+        }
+    }
+
     /// The production client: system DNS, the Mozilla root set, https only, public addresses only.
     pub fn strict() -> Result<Self> {
         Self::with_resolver(Arc::new(SystemResolver))
     }
 
     pub fn with_resolver(resolver: Arc<dyn Resolver>) -> Result<Self> {
+        Self::with_roots(resolver, None)
+    }
+
+    fn with_roots(resolver: Arc<dyn Resolver>, ca: Option<&[u8]>) -> Result<Self> {
+        use rustls::pki_types::{CertificateDer, pem::PemObject};
         let mut roots = rustls::RootCertStore::empty();
         roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        let given = CertificateDer::pem_slice_iter(ca.unwrap_or_default());
+        let mut added = 0;
+        for one in given {
+            let one = one.map_err(|_| err("config", "the certificate authority is no PEM"))?;
+            roots.add(one).map_err(|e| err("config", e.to_string()))?;
+            added += 1;
+        }
+        if ca.is_some() && added == 0 {
+            return Err(err(
+                "config",
+                "the file of the certificate authority has none",
+            ));
+        }
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         let tls = rustls::ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
@@ -190,6 +258,7 @@ impl Client {
             tls: Arc::new(tls),
             allow_http: false,
             allow_private: false,
+            inside: false,
         })
     }
 
@@ -236,7 +305,7 @@ impl Client {
                 return Err(SendError::Blocked("请求头含有非法字符".into()));
             }
         }
-        let target = parse_target(url, self.allow_http)?;
+        let target = self.target(url)?;
         let addr = self.vet(&target)?;
         let transport = |e: std::io::Error| SendError::Transport(e.to_string());
         let tcp = TcpStream::connect_timeout(&addr, TIMEOUT).map_err(transport)?;

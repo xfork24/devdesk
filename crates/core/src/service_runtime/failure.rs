@@ -37,6 +37,21 @@ impl Class {
             Self::Store | Self::Busy | Self::Unavailable | Self::Interrupted
         )
     }
+    /// The class in a log or a metric.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Store => "store",
+            Self::Busy => "busy",
+            Self::Unavailable => "unavailable",
+            Self::Interrupted => "interrupted",
+            Self::Unsettled => "unsettled",
+            Self::Unauthorized => "unauthorized",
+            Self::Delivery => "delivery",
+            Self::Refused => "refused",
+            Self::Invalid => "invalid",
+            Self::Fault => "fault",
+        }
+    }
 }
 
 /// The class of a code, or `None` when nobody classified it.

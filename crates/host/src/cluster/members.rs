@@ -177,12 +177,8 @@ impl Slot {
         *self.plan.write().unwrap_or_else(|p| p.into_inner()) = Some(new.clone());
         new
     }
-    fn title(&self) -> String {
-        let part = |key: &str| self.cfg[key].as_str();
-        match (part("tenant"), part("project_id"), part("service")) {
-            (Some(tenant), Some(project), Some(service)) => format!("{tenant}/{project}/{service}"),
-            _ => self.name.clone(),
-        }
+    pub fn title(&self) -> String {
+        title(&self.cfg).unwrap_or_else(|| self.name.clone())
     }
 
     /// Returns whether somebody has to try again.
@@ -197,7 +193,10 @@ impl Slot {
             let cluster = Arc::new(cluster);
             // Database clients cannot be closed on an async thread, where the process ends.
             std::mem::forget(cluster.clone());
-            let jobs = background::jobs(&cluster, self.role)?;
+            let mut jobs = background::jobs(&cluster, self.role)?;
+            if self.role == Role::Control && cluster.cfg["recovery_only"] != true {
+                jobs.extend(alerts::jobs(&cluster, self.others().to_vec())?);
+            }
             Ok((cluster, jobs))
         });
         let before = self.reason();
@@ -205,7 +204,8 @@ impl Slot {
             Ok((cluster, jobs)) => {
                 background::enlist(&cluster, jobs);
                 if before.is_some_and(|reason| reason.code != "opening") {
-                    eprintln!("{} is available", self.title());
+                    let _about = cluster.about(None);
+                    journal::write(Info, "service.available", json!({}));
                 }
                 State::Open(cluster)
             }
@@ -213,8 +213,13 @@ impl Slot {
                 let refused = !passes(&code);
                 let same = before.filter(|reason| reason.code == code);
                 if same.is_none() {
-                    let state = if refused { "refused" } else { "unavailable" };
-                    eprintln!("{} is {state}: {code}", self.title());
+                    let (level, event) = if refused {
+                        (Error, "service.refused")
+                    } else {
+                        (Warn, "service.unavailable")
+                    };
+                    let _about = journal::about(&self.title(), None);
+                    journal::failed(level, event, &code, json!({}));
                 }
                 let since = same.map_or_else(admission::clock, |reason| reason.since);
                 let reason = Reason {
@@ -240,9 +245,9 @@ impl Slot {
 fn alone(role: Role, member: bool, cfg: &Value) -> Outcome<()> {
     let process: (&[&str], &str) = match role {
         _ if !member => (&[], ""),
-        Role::Control => (&["catalog"], "recursive_catalog"),
+        Role::Control => (&["catalog", "metrics"], "recursive_catalog"),
         _ => (
-            &["runtime_pool", "tokens", "containers"],
+            &["runtime_pool", "tokens", "containers", "metrics"],
             "invalid_pool_member",
         ),
     };
@@ -316,6 +321,8 @@ fn distinct(role: Role, all: &Members) -> Outcome<()> {
 pub(super) fn read(role: Role) -> Outcome<Members> {
     let path = std::env::var("DEVDESK_CLUSTER_CONFIG").map_err(|_| "missing_config")?;
     let main = Slot::read(role, String::new(), &path, None);
+    let node = main.cfg["node"].as_str().map(str::to_owned);
+    journal::begin(role.name(), &node.unwrap_or_else(machine));
     if let Some(code) = main.refused() {
         return Err(code);
     }
@@ -326,7 +333,8 @@ pub(super) fn read(role: Role) -> Outcome<Members> {
         .collect::<Members>();
     for slot in &members {
         if let Some(code) = slot.refused() {
-            eprintln!("{} is refused: {code}", slot.title());
+            let _about = journal::about(&slot.title(), None);
+            journal::failed(Error, "service.refused", &code, json!({}));
         }
     }
     let _ = main.others.set(members.clone());
@@ -446,11 +454,11 @@ pub(super) fn look(all: &[Arc<Slot>]) -> Vec<(Arc<Slot>, Option<Reason>)> {
 }
 
 /// The other services of this Control that cannot be used now.
-pub(super) fn away(slot: &Slot, health: &mut Value) {
-    if slot.others().is_empty() {
+pub(super) fn away(c: &Cluster, others: &[Arc<Slot>], health: &mut Value) {
+    if others.is_empty() {
         return;
     }
-    let missing: Vec<_> = look(slot.others())
+    let missing: Vec<_> = look(others)
         .into_iter()
         .filter_map(|(other, why)| {
             let mut row = why?.shown();
@@ -459,11 +467,7 @@ pub(super) fn away(slot: &Slot, health: &mut Value) {
             Some(row)
         })
         .collect();
-    if !missing.is_empty()
-        && let Some(alerts) = health["alerts"].as_array_mut()
-    {
-        alerts.push(json!("service_unavailable"));
-    }
+    alerts::unavailable(c, &missing, health);
     health["unavailable_services"] = json!(missing);
 }
 /// Those whose configuration contradicts the rules in force, with the fields.

@@ -4,6 +4,9 @@ use super::*;
 use crate::services::webhooks;
 use devdesk_adapters::outbound_http;
 
+/// How often one message is sent before somebody has to look at it.
+const ATTEMPTS: u64 = 8;
+
 pub(super) fn enqueue(t: &mut Tx, r: &Value, event: &Value) -> Outcome<()> {
     let Some(target) = r["webhook"].as_str() else {
         return Ok(());
@@ -31,68 +34,111 @@ fn payload(job: &Value) -> Value {
     json!({"id":job["id"],"type":event["type"],"request_id":event["request_id"],
         "time_ms":event["time_ms"],"seq":event["seq"],"data":event})
 }
+/// The signature covers the time and the body. The identity stays the same in every attempt, so
+/// that a receiver recognizes a message it has already taken.
+pub(super) fn headers(
+    secret: &str,
+    job: &Value,
+    kind: &str,
+    body: &[u8],
+) -> Outcome<Vec<(String, String)>> {
+    let stamp = job["sent_at"].as_u64().ok_or("invalid_time")?;
+    let pairs = [
+        ("Content-Type", "application/json".to_owned()),
+        ("X-DevDesk-Delivery", text(job, "id")?.to_owned()),
+        ("X-DevDesk-Event", kind.to_owned()),
+        ("X-DevDesk-Timestamp", stamp.to_string()),
+        (
+            "X-DevDesk-Signature",
+            webhooks::signature(secret, stamp, body),
+        ),
+    ];
+    let pairs = pairs.into_iter();
+    Ok(pairs
+        .map(|(name, value)| (name.to_owned(), value))
+        .collect())
+}
+
+/// Nobody sends it any more until an administrator says so. The rest of the outbox goes on.
+fn bury(c: &Cluster, t: &Tx, job: &mut Value, reason: &str) {
+    job["state"] = json!("dead");
+    job["reason"] = json!(reason);
+    job["dead_at"] = json!(t.now);
+    job["node"] = json!(c.node);
+    let _about = c.about(job["event"]["request_id"].as_str());
+    let what = json!({"delivery":job["id"],"attempt":job["attempt"],"message":job["last_error"]});
+    journal::failed(Error, "webhook.dead", reason, what);
+}
+
+fn claim(c: &Cluster, t: &mut Tx, url: &str) -> Outcome<Option<Value>> {
+    t.turn("webhook")?;
+    let Some(mut job) = t.ready("webhook")?.into_iter().next() else {
+        return Ok(None);
+    };
+    let key = text(&job, "id")?.to_owned();
+    let previous = job["attempt"].as_u64().ok_or("invalid_attempt")?;
+    let reason = if job["target"] != hash(&url) {
+        // Never deliver an old event to a new target.
+        Some("target_changed")
+    } else if previous >= ATTEMPTS {
+        Some("attempts_exhausted")
+    } else {
+        None
+    };
+    if let Some(reason) = reason {
+        bury(c, t, &mut job, reason);
+        t.put("webhook", &key, &job, None)?;
+        return Ok(None);
+    }
+    job["attempt"] = json!(previous + 1);
+    job["lease"] = json!(id());
+    job["node"] = json!(c.node);
+    job["sent_at"] = json!(t.now / 1000);
+    t.put("webhook", &key, &job, Some(t.now + 60000))?;
+    Ok(Some(job))
+}
+
+/// What the job is after this answer, and when it is due again.
+fn answered(
+    c: &Cluster,
+    t: &Tx,
+    job: &mut Value,
+    answer: &Result<u16, outbound_http::SendError>,
+) -> Outcome<Option<u64>> {
+    let attempt = job["attempt"].as_u64().ok_or("invalid_attempt")?;
+    let Err(why) = answer else {
+        job["state"] = json!("delivered");
+        return Ok(None);
+    };
+    job["last_error"] = json!(why.describe());
+    if !why.retryable() {
+        bury(c, t, job, "receiver_refused");
+        return Ok(None);
+    }
+    if attempt >= ATTEMPTS {
+        bury(c, t, job, "attempts_exhausted");
+        return Ok(None);
+    }
+    job["state"] = json!("retry");
+    Ok(Some(t.now + webhooks::backoff_ms(attempt as u32)))
+}
+
 fn advance(c: &Cluster, client: &outbound_http::Client) -> Outcome<bool> {
     let target = &c.cfg["webhook"];
     let url = text(target, "url")?;
-    let secret = text(target, "secret")?;
-    let claim = c.db.shared(|t| {
-        t.turn("webhook")?;
-        let Some(mut job) = t.ready("webhook")?.into_iter().next() else {
-            return Ok(None);
-        };
-        let previous = job["attempt"].as_u64().ok_or("invalid_attempt")?;
-        if previous >= 8 || job["target"] != hash(&url) {
-            // Never deliver an old event to a new target. Retain a dead
-            // letter for review without blocking the rest of the outbox.
-            job["state"] = json!("dead");
-            job["reason"] = if previous >= 8 {
-                json!("attempts_exhausted")
-            } else {
-                json!("target_changed")
-            };
-            t.put("webhook", text(&job, "id")?, &job, None)?;
-            return Ok(None);
-        }
-        let attempt = previous + 1;
-        job["attempt"] = json!(attempt);
-        job["lease"] = json!(id());
-        job["sent_at"] = json!(t.now / 1000);
-        t.put("webhook", text(&job, "id")?, &job, Some(t.now + 60000))?;
-        Ok(Some(job))
-    })?;
-    let Some(mut job) = claim else {
+    let Some(mut job) = c.db.shared(|t| claim(c, t, url))? else {
         return Ok(false);
     };
     let key = text(&job, "id")?.to_owned();
     let body = serde_json::to_vec(&payload(&job)).map_err(|_| "invalid_payload")?;
-    let stamp = job["sent_at"].as_u64().ok_or("invalid_time")?;
-    let headers = vec![
-        ("Content-Type".to_owned(), "application/json".to_owned()),
-        ("X-DevDesk-Delivery".to_owned(), key.clone()),
-        (
-            "X-DevDesk-Event".to_owned(),
-            text(&job["event"], "type")?.to_owned(),
-        ),
-        ("X-DevDesk-Timestamp".to_owned(), stamp.to_string()),
-        (
-            "X-DevDesk-Signature".to_owned(),
-            webhooks::signature(secret, stamp, &body),
-        ),
-    ];
-    let result = client.post(url, &headers, &body);
+    let kind = text(&job["event"], "type")?;
+    let headers = headers(text(target, "secret")?, &job, kind, &body)?;
+    let answer = client.post(url, &headers, &body);
     c.db.shared(|t| {
         t.turn("webhook")?;
         let original = t.get("webhook", &key)?;
         checked(original["lease"] == job["lease"], "stale")?;
-        let attempt = job["attempt"].as_u64().ok_or("invalid_attempt")? as u32;
-        let (state, due) = match result {
-            Ok(_) => ("delivered", None),
-            Err(e) if e.retryable() && attempt < 8 => {
-                ("retry", Some(t.now + webhooks::backoff_ms(attempt)))
-            }
-            Err(_) => ("dead", None),
-        };
-        job["state"] = json!(state);
+        let due = answered(c, t, &mut job, &answer)?;
         t.put("webhook", &key, &job, due)?;
         Ok(true)
     })

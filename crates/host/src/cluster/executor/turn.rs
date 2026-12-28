@@ -31,7 +31,7 @@ enum End {
     /// A person has to decide about a write.
     Asked,
     /// The turn is not ours any more, or nobody can say what a call has cost.
-    Leave(String),
+    Leave { during: String, code: String },
 }
 type Step<T> = Result<T, End>;
 
@@ -40,6 +40,13 @@ fn pause(code: &'static str, message: impl Into<String>) -> End {
         code,
         message: message.into().chars().take(160).collect(),
         after_ms: 0,
+    }
+}
+/// What Control refused. Its explanation may repeat what a model has said.
+fn leave(during: &str, code: &str) -> End {
+    End::Leave {
+        during: during.into(),
+        code: code.into(),
     }
 }
 fn stopping() -> End {
@@ -76,7 +83,7 @@ impl Turn<'_> {
     /// The same, where any refusal means that nothing may follow.
     fn need(&self, method: &str, more: Value) -> Step<Value> {
         self.call(method, more)
-            .map_err(|refusal| End::Leave(format!("{method}: {refusal}")))
+            .map_err(|refusal| leave(method, &refusal.code))
     }
 
     /// Whether the turn was cancelled, revoked or overtaken.
@@ -118,7 +125,7 @@ impl Turn<'_> {
                 let result = match self.call("tool", more) {
                     Ok(result) => result,
                     Err(refusal) if refusal.over() || refusal.code == control::UNREACHED => {
-                        return Err(End::Leave(refusal.to_string()));
+                        return Err(leave("tool", &refusal.code));
                     }
                     Err(refusal) => told(&refusal),
                 };
@@ -142,12 +149,11 @@ impl Turn<'_> {
         match self.call("deliver", more) {
             Ok(ack) => {
                 // Why it was rejected may quote it. The request keeps that, the log does not.
-                let accepted = ack["accepted"] == true;
-                let shown = if accepted { "accepted" } else { "rejected" };
-                self.desk.note(&self.keys, &format!("delivery {shown}"));
+                let accepted = json!({"accepted":ack["accepted"] == true});
+                journal::write(Info, "agent.delivered", accepted);
                 Ok(())
             }
-            Err(refusal) => Err(End::Leave(format!("deliver: {refusal}"))),
+            Err(refusal) => Err(leave("deliver", &refusal.code)),
         }
     }
 
@@ -184,13 +190,24 @@ impl Turn<'_> {
             Err(refusal) if refusal.code == "budget_exceeded" => {
                 return Err(pause("budget_exceeded", ""));
             }
-            Err(refusal) => return Err(End::Leave(format!("send: {refusal}"))),
+            Err(refusal) => return Err(leave("send", &refusal.code)),
         }
+        let since = Instant::now();
         let reply = exchange(model, &body, patience, || self.gone());
+        let names = ("devdesk_model_calls_total", "devdesk_model_call_seconds");
+        metrics::attempt(names, &[], reply.outcome.name(), since);
         let mut end = json!({"call":call,"outcome":reply.outcome.name(),
             "code":format!("http_{}", reply.status)});
         if let Some(said) = &reply.said {
             self.talk.said(said);
+            for (kind, tokens) in [("input", said.input), ("output", said.output)] {
+                let given = [("kind", kind)];
+                metrics::add(
+                    "devdesk_model_tokens_total",
+                    &given,
+                    tokens.unwrap_or(0) as f64,
+                );
+            }
             end["usage"] = said.usage(model);
             end["context"] = self.talk.context();
         }
@@ -207,10 +224,10 @@ impl Turn<'_> {
                 message: reply.shown(),
                 after_ms: reply.retry_after_ms,
             }),
-            Fate::Unknown => Err(End::Leave(format!(
-                "model outcome unknown ({})",
-                reply.shown()
-            ))),
+            Fate::Unknown => {
+                let during = format!("model {}", reply.shown());
+                Err(leave(&during, "model_outcome_unknown"))
+            }
         }
     }
 
@@ -246,7 +263,7 @@ impl Turn<'_> {
             }
             Ok(result) => (true, result),
             Err(refusal) if refusal.over() || refusal.code == control::UNREACHED => {
-                return Err(End::Leave(format!("tool: {refusal}")));
+                return Err(leave("tool", &refusal.code));
             }
             // The model asked for something that is not possible, and can do better.
             Err(refusal) => (false, told(&refusal)),
@@ -295,11 +312,10 @@ impl Turn<'_> {
                 format!("{}: {}", error.code, error.message),
             )
         })?;
-        self.desk
-            .note(&self.keys, &format!("container started for {name}"));
+        journal::write(Info, "agent.container_started", json!({"model":name}));
         loop {
             if self.gone() {
-                return Err(End::Leave("cancelled, revoked or out of time".into()));
+                return Err(leave("work", "turn_over"));
             }
             if lease::leaving() {
                 return Err(stopping());
@@ -337,7 +353,7 @@ impl Turn<'_> {
     /// Leaves the round in a state in which somebody else can go on.
     fn hand_over(&self, end: &End) -> Result<(), Refusal> {
         let (code, message, after) = match end {
-            End::Leave(_) => return Ok(()),
+            End::Leave { .. } => return Ok(()),
             End::Asked => (Value::Null, "", 0),
             End::Pause {
                 code,
@@ -400,23 +416,40 @@ pub(super) fn run(desk: &Desk, item: &Value) {
         looked: began,
         grant,
     };
-    desk.note(&turn.keys, &format!("turn {} claimed", turn.grant["turn"]));
+    journal::write(
+        Info,
+        "agent.turn_claimed",
+        json!({"turn":turn.grant["turn"]}),
+    );
+    metrics::add("devdesk_claims_total", &[("outcome", "taken")], 1.0);
     let name = turn.grant["model"].as_str().unwrap_or_default().to_owned();
     let result = match desk.cfg.models.get(&name) {
         Some(model) => turn.work(&name, model),
         None => Err(pause("model_missing", format!("缺少模型 {name}"))),
     };
     // The container is gone by now. Only then may anybody else take the round.
-    let Err(end) = result else { return };
-    let shown = match &end {
-        End::Asked => "waits for an approval".into(),
-        End::Pause { code, message, .. } => format!("handed over: {code} {message}"),
-        End::Leave(why) => format!("left: {why}"),
+    let Err(end) = result else {
+        return ended("delivered");
     };
-    desk.note(&turn.keys, &shown);
+    let (how, why) = match &end {
+        End::Asked => ("asked", json!({})),
+        End::Pause { code, message, .. } => ("handed_over", json!({"code":code,"message":message})),
+        End::Leave { during, code } => ("left", json!({"code":code,"during":during})),
+    };
+    let level = if how == "asked" { Info } else { Warn };
+    let mut what = why;
+    what["how"] = json!(how);
+    journal::write(level, "agent.turn_ended", what);
+    ended(how);
     if let Err(refusal) = turn.hand_over(&end) {
-        desk.note(&turn.keys, &format!("not handed over: {refusal}"));
+        let why = json!({"code":refusal.code});
+        journal::write(Warn, "agent.not_handed_over", why);
     }
+}
+
+/// Counts a turn by how it ended.
+pub(super) fn ended(how: &str) {
+    metrics::add("devdesk_agent_turns_total", &[("outcome", how)], 1.0);
 }
 
 #[cfg(test)]

@@ -49,21 +49,14 @@ struct Desk {
     refused: Mutex<BTreeMap<String, (u32, Instant)>>,
 }
 impl Desk {
-    /// One line of the log. Only names and states, never what a request or a model says.
-    fn note(&self, keys: &Value, what: &str) {
-        eprintln!(
-            "agent {}: {what}",
-            keys["request_id"].as_str().unwrap_or_default()
-        );
-    }
-
     /// Somebody else was faster, or the deployment does not allow the turn at the moment.
     fn not_now(&self, request: &str, refusal: &Refusal) {
         let mut rows = self.refused.lock().unwrap_or_else(|p| p.into_inner());
         let times = rows.get(request).map_or(0, |(times, _)| *times).min(6);
         let pause = Duration::from_secs(1 << times);
         rows.insert(request.to_owned(), (times + 1, Instant::now() + pause));
-        eprintln!("agent {request}: not claimed: {refusal}");
+        metrics::add("devdesk_claims_total", &[("outcome", "refused")], 1.0);
+        journal::write(Info, "agent.not_claimed", json!({"code":refusal.code}));
     }
 
     /// Which of the listed rounds may be tried now, and when to look again for the others.
@@ -101,7 +94,7 @@ fn listen(desk: &Desk, mut cursor: i64) {
             }
             Ok(_) => (),
             Err(refusal) => {
-                eprintln!("control: {refusal}");
+                unheard(&refusal);
                 // What happened meanwhile is unknown.
                 desk.bell.ring();
                 // The position is from before a new generation, or its events are archived.
@@ -115,6 +108,11 @@ fn listen(desk: &Desk, mut cursor: i64) {
             }
         }
     }
+}
+
+fn unheard(refusal: &Refusal) {
+    let why = json!({"code":refusal.code});
+    journal::write(Warn, "control.refused", why);
 }
 
 fn look(desk: &Desk) -> Result<(Vec<Value>, Option<Duration>, i64), Refusal> {
@@ -141,7 +139,7 @@ fn work(desk: Arc<Desk>) -> Outcome<()> {
         match found {
             None => (),
             Some(Err(refusal)) => {
-                eprintln!("control: {refusal}");
+                unheard(&refusal);
                 pause = Duration::from_secs(5);
             }
             Some(Ok((items, next, cursor))) => {
@@ -178,12 +176,16 @@ fn begin(desk: &Arc<Desk>, busy: &Arc<Mutex<BTreeSet<String>>>, item: Value) {
         return;
     }
     let (desk, busy) = (desk.clone(), busy.clone());
+    metrics::level("devdesk_agent_turns_running", &[], 1.0);
     std::thread::spawn(move || {
+        let _about = desk.cfg.about(&request);
         let end =
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| turn::run(&desk, &item)));
         if end.is_err() {
-            eprintln!("agent {request}: the turn has failed inside the executor");
+            turn::ended("panicked");
+            journal::failed(Error, "agent.turn_failed", "panicked", json!({}));
         }
+        metrics::level("devdesk_agent_turns_running", &[], -1.0);
         busy.lock()
             .unwrap_or_else(|p| p.into_inner())
             .remove(&request);
@@ -207,9 +209,15 @@ fn check(desk: &Desk) -> Outcome<()> {
     Ok(())
 }
 
+pub(super) fn metrics() -> Outcome<Option<scrape::Place>> {
+    let path = std::env::var("DEVDESK_CLUSTER_CONFIG").map_err(|_| "missing_config")?;
+    Ok(config::read(&path)?.metrics)
+}
 pub(super) fn run(args: &[String]) -> Outcome<()> {
     let path = std::env::var("DEVDESK_CLUSTER_CONFIG").map_err(|_| "missing_config")?;
     let cfg = Arc::new(config::read(&path)?);
+    journal::begin("agent", &cfg.node.clone().unwrap_or_else(machine));
+    metrics::level("devdesk_places", &[], cfg.parallel_turns as f64);
     let desk = Arc::new(Desk {
         control: Control::new(cfg.clone())?,
         cfg,
@@ -223,7 +231,8 @@ pub(super) fn run(args: &[String]) -> Outcome<()> {
     // Containers of a process that was killed end by themselves, but not at once.
     devdesk_adapters::harness::turn::sweep();
     startup::tell("READY=1");
-    eprintln!("agent executor ready for {}", desk.cfg.service);
+    let _about = journal::about(&desk.cfg.title(), None);
+    journal::write(Info, "agent.ready", json!({}));
     work(desk)
 }
 

@@ -53,6 +53,7 @@ Session、Turn、RuntimeExecution、仓库操作及 Artifact 保存不可由配�
 | `runtime/006.sql` | 版本 6，发布登记、证据与节点各自成行，移除节点所用的函数 | 同上 |
 | `runtime/007.sql` | 版本 7，检查点存为差异，保留策略，清理历史与文件的函数 | 同上 |
 | `runtime/008.sql` | 版本 8，在线修改的规则及其修订和审计 | 同上 |
+| `runtime/009.sql` | 版本 9，统一的审计记录及其索引，查找停止投递的回调，清理过期的拒绝记录和已结束的告警 | 同上 |
 | `runtime/application.sql` | 应用账户的最小权限 | 同上，每次迁移后重复执行 |
 | `runtime/backfill.sql`、`activate.sql`、`rollback.sql` | v2 布局的回填、切换和退回 | 数据库所有者 |
 | `runtime/import_occupations.sql` | 补录历史业务键与目标流水 | 数据库所有者 |

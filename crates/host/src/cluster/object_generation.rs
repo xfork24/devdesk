@@ -95,7 +95,7 @@ impl Cluster {
         };
         if degraded || marked {
             self.db.shared(|t| {
-                let state = json!({"at":t.now,"missing":degraded});
+                let state = json!({"at":t.now,"missing":degraded,"node":self.node});
                 t.put("object_degraded", digest, &state, None)
             })?;
         }

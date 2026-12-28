@@ -180,7 +180,8 @@ fn hold(c: &Cluster, policy: &Policy, id: &str, code: &str) -> Outcome<()> {
             return t.put("archive", id, &entry, None);
         }
         if entry["held"]["code"] != code {
-            eprintln!("retention of {id}: {code}");
+            let _about = c.about(Some(id));
+            journal::failed(Warn, "retention.held", code, json!({}));
             entry["held"] = json!({"code":code,"since":t.now});
         }
         entry["review_at"] = json!(t.now + (policy.window / 10).clamp(1000, HOUR));
@@ -298,7 +299,7 @@ fn files(c: &Cluster, policy: &Policy, window: u64) -> Outcome<bool> {
         let given_up =
             c.db.write(|t| t.retire_files(&found["orphans"], seen, t.now + window))?;
         if given_up > 0 {
-            eprintln!("retention: {given_up} files nobody uses");
+            journal::write(Info, "retention.files_given_up", json!({"count":given_up}));
         }
     }
     let swept = c.db.shared(|t| {

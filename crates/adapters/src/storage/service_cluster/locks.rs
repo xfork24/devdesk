@@ -16,7 +16,7 @@
 //! | Rank | Record | Held by |
 //! |---|---|---|
 //! | 0 | the gate, then the row of the authority | everybody |
-//! | 10 | `delegate_in`, `upload_session`, `submission`, the turn of a background job | acceptance, uploads, collector, webhooks, retention |
+//! | 10 | `delegate_in`, `upload_session`, `submission`, the turn of a background job | acceptance, uploads, collector, webhooks and what an administrator does with them, alerts, retention |
 //! | 20 | a place among the claims, or among the acceptances | claim, acceptance |
 //! | 30 | `request` | claim (skips what is held), step, renewal, answer, adapter, archive, delegation, retention, a call of an agent and the decision about its write |
 //! | 40 | the ledger. Layout 1: all of it. Layout 2: shared, then the family and the keys that the command names | steps, answers, commands with transactions, and the adapter: permit, answer, and an attempt that never left. Writes of an agent and their rollback. Retention, for a request with a ledger |
@@ -35,6 +35,10 @@
 //! parent, and a child has no children there. Of one rank a transaction takes one record. Only the
 //! collector takes several objects, and there is one collector at a time.
 //!
+//! What operators see needs no rank. A row of the audit is new and is not changed. Rows that count
+//! refusals are written by several Controls, each time all of one transaction in the order of their
+//! keys. `alert` and `alert_notice` belong to whoever has the turn of the same name.
+//!
 //! Retention removes one request in one transaction: its turn, the request, and the ledger if the
 //! request has one. The end of the chain of statements is a row of its own, which only the holder
 //! of the turn and a policy that is declared for the first time lock, both after the turn.
@@ -49,6 +53,15 @@ pub(super) enum Mode {
     Alone,
     Shared,
     Look,
+}
+impl Mode {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Alone => "alone",
+            Self::Shared => "shared",
+            Self::Look => "look",
+        }
+    }
 }
 
 fn rank(kind: &str, key: &str) -> Option<u8> {

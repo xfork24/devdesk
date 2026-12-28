@@ -106,16 +106,17 @@ impl Cluster {
         *asked = Some(Instant::now());
         self.db.read(|_| Ok(())).is_ok()
     }
+    /// The credential behind a token under the rules this process knows.
+    pub(super) fn credential(&self, token: &str) -> Option<Value> {
+        match &self.db.policy().rules["access"] {
+            Value::Null => self.cfg["tokens"].get(token).cloned(),
+            access => access.get(rules::fingerprint(token)).cloned(),
+        }
+    }
     /// The credential behind a token, with the digest under which it can be withdrawn.
     pub(super) fn caller(&self, token: &str) -> Outcome<Value> {
         let digest = rules::fingerprint(token);
-        let find = || {
-            let policy = self.db.policy();
-            match &policy.rules["access"] {
-                Value::Null => self.cfg["tokens"].get(token).cloned(),
-                access => access.get(&digest).cloned(),
-            }
-        };
+        let find = || self.credential(token);
         let known = find().or_else(|| self.asks_again().then(find).flatten());
         let mut actor = known.ok_or("denied")?;
         actor["credential"] = json!(digest);
@@ -190,7 +191,16 @@ pub(super) fn settle(t: &mut Tx, cfg: &Value, role: Role, strange: bool) -> Outc
 }
 
 fn put(t: &mut Tx, rules: &Value, change: &Value) -> Outcome<()> {
-    checked(t.set_policy(rules, change)?, "stale")
+    checked(t.set_policy(rules, change)?, "stale")?;
+    let mut detail = change.clone();
+    if let Some(fields) = detail.as_object_mut() {
+        fields.remove("by");
+        fields.remove("reason");
+        fields.insert("revision".into(), json!(t.policy.revision));
+    }
+    let by = json!({"principal":change["by"],"role":"admin"});
+    let about = json!({"reason":change["reason"],"detail":detail});
+    audit::note(t, audit::Kind::Policy, "apply", &by, about)
 }
 
 /// The packages of the file under the rules in force.
@@ -285,10 +295,15 @@ pub(super) fn look(c: &Arc<Cluster>) -> Outcome<()> {
         fields,
     });
     if before.as_ref().map(Differs::code) != after.as_ref().map(Differs::code) {
-        let what = after
-            .as_ref()
-            .map_or_else(|| "agrees again".into(), Differs::code);
-        eprintln!("{} {what}", process(&c.cfg, c.role).0);
+        match &after {
+            Some(why) => journal::failed(
+                Error,
+                "configuration.differs",
+                DIFFERS,
+                json!({"fields":why.fields}),
+            ),
+            None => journal::write(Info, "configuration.agrees", json!({})),
+        }
     }
     let changed = before != after;
     *c.local.differs.write().unwrap_or_else(|p| p.into_inner()) = after.clone();
