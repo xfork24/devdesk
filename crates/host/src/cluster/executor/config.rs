@@ -104,7 +104,8 @@ fn secret(value: &str) -> bool {
 
 /// Only a server of this machine may be asked without TLS.
 pub(in crate::cluster) fn address(value: &str, name: &str) -> Outcome<url::Url> {
-    let url = url::Url::parse(value).map_err(|_| format!("invalid_{name} {value}"))?;
+    // The text may hold a password, so the answer does not repeat it.
+    let url = url::Url::parse(value).map_err(|why| format!("invalid_{name}: {why}"))?;
     let here = matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
     let plain = url.query().is_none()
         && url.fragment().is_none()
@@ -233,6 +234,12 @@ mod tests {
             "api.example",
         ] {
             assert!(address(bad, "endpoint").is_err(), "{bad}");
+        }
+        for bad in [
+            "http//user:hidden@host/v1",
+            "https://user:hidden@host:port/v1",
+        ] {
+            assert!(!address(bad, "endpoint").unwrap_err().contains("hidden"));
         }
     }
 
