@@ -75,29 +75,39 @@ Runtime 主配置的 `parallel_requests` 是一个进程同时执行的请求数
 |---|---|
 | `tokens` | 令牌到主体与角色的映射。可加 `expires_at`（毫秒时间戳） |
 | `bootstrap` | 设为 `true` 时建立运行时表并登记作用域，需要数据库所有者的连接。只在空库的首个 Control 上使用一次。已有的库要先[升级表结构](storage-and-recovery.md#升级表结构) |
-| `queue_limit`、`concurrency`、`retry_limit` | 调度策略，默认 1000、64、8。[首次启动后固定](#首次启动后固定的配置) |
+| `queue_limit`、`concurrency`、`retry_limit` | 调度策略的初始值，默认 1000、64、8。运行后[在线修改](#配置文件与现行规则) |
 | `listen` | 监听的 IP 地址，默认 `127.0.0.1`。不接受主机名。无效或不属于本机时拒绝启动，见[对外提供服务](#对外提供服务) |
 | `web_root` | Web Core 构建目录的绝对路径。设置后可打开管理页 `/cluster.html` |
 | `node_expiry_ms` | 受管发布中，Runtime 失联多久后视为已移除。缺省不自动移除，见[失联节点](releases.md#失联节点) |
 | `webhook` | 整个部署的单一回调目标，字段为 `url` 和 `secret` |
 | `retention` | 历史保留多久。缺省不删除任何内容，见[保留与清理](storage-and-recovery.md#保留与清理) |
-| `control_policy` | 首次启动时登记敏感配置的摘要，此后配置不一致的 Control 拒绝启动。目标路由只计入身份，续发证书不算变化。更换摘要要走换代交接 |
+| `control_policy` | 首次启动时登记敏感配置的摘要，此后配置不一致的 Control 不工作。目标路由只计入身份，续发证书不算变化。更换摘要要走换代交接 |
 | `paused` | 部署时就停止受理，之后不能改。日常暂停和恢复用[运维工具](operations.md#运维工具) |
 
-### 首次启动后固定的配置
+### 配置文件与现行规则
 
-首个 Control 把下列配置登记到数据库，之后任何进程的配置与登记值不同都会拒绝启动。目前没有在线修改的方法，要在初始化前定好。
+首个 Control 把配置登记到数据库。之后有些字段以数据库中的现行规则为准，文件只给出初始值，有些始终由文件决定。
 
-| 配置 | 核对的角色 | 不一致时的错误 |
-|---|---|---|
-| `project_id`、`service`、`version`、`transaction_only`、`managed_release`、`trusted_keys`，以及非受管部署的 `digest` | 全部 | `scope_mismatch` |
-| `limits`、`arbitration`、`dependencies`、`delegators`、`durability.system_id`、`locality_ms`、`stall_ms`、`agent_stall_ms`、`approval_warning_ms`、`paused` | 全部 | `coordination_mismatch` |
-| 是否配置 `mirror` | 全部 | `mirror_policy_mismatch` |
-| `queue_limit`、`concurrency`、`retry_limit` | Control | `scheduler_policy_mismatch` |
-| `release_routing`、`release_approvers`、`release_builds`、`transaction_targets` | 受管发布的 Control | `release_policy_mismatch` |
-| `control_policy` 覆盖的令牌、Webhook、目标、岗位、依赖和信任配置 | 设置了该字段的 Control | `control_policy_drift` |
+**文件只给初始值的字段**，运行后用[在线变更](operations.md#配置变更)修改，立即对全部进程生效：
 
-Runtime 和 Adapter 的配置也要写上前三行中用到的字段，取值与 Control 相同。需要更换这些配置时，用新的作用域重新部署。`control_policy` 的摘要可以在[换代交接](storage-and-recovery.md#数据库换主)的第三阶段更换。
+| 配置 | 文件中的值 |
+|---|---|
+| `queue_limit`、`concurrency`、`retry_limit`、`limits`、`stall_ms`、`agent_stall_ms`、`approval_warning_ms`、`release_approvers` | 可以是现行值或任何曾经生效的值，也可以不写 |
+| `trusted_keys` | 可以缺少在线增加的公钥，也可以留着已撤销的公钥，它们不会因此恢复 |
+| `tokens` | 设置了 `control_policy`，或在线增减过令牌之后，与 `trusted_keys` 相同。在此之前每个 Control 按自己的文件接受令牌，互不核对 |
+
+**只由文件决定的字段**，全部进程必须一致，首次启动后固定，要在初始化前定好：
+
+| 配置 | 核对的角色 |
+|---|---|
+| `project_id`、`service`、`version`、`transaction_only`、`managed_release`，以及非受管部署的 `digest`。启动时不同以 `scope_mismatch` 拒绝 | 全部 |
+| `arbitration`、`dependencies`、`delegators`、`durability.system_id`、`locality_ms`、`paused`，以及是否配置 `mirror` | 全部 |
+| `release_routing`、`release_builds`、`transaction_targets` | 受管发布的 Control |
+| `control_policy` 覆盖的 Webhook、目标、岗位、依赖、能力和授权摘要 | 设置了该字段的 Control |
+
+除 `scope_mismatch` 外，不一致的进程不退出，也不工作，见[配置不一致](operations.md#配置不一致)。Runtime 和 Adapter 的配置也要写上第二行中用到的字段，取值与 Control 相同。需要更换只由文件决定的字段时，用新的作用域重新部署。`control_policy` 覆盖的字段可以在[换代交接](storage-and-recovery.md#数据库换主)的第三阶段更换。
+
+其余字段（地址、连接数、路径等）每个进程各自决定，重启后生效，不核对。
 
 ### 角色
 
@@ -113,7 +123,7 @@ Runtime 和 Adapter 的配置也要写上前三行中用到的字段，取值与
 | `admin` | 发布、策略、诊断、撤权和差异处置 |
 | `evidence_reader` | 只能从 `/release` 读取指定岗位的改进证据 |
 
-撤权使用 `service.access.revoke`，它把该主体的授权代次加一，旧令牌在所有副本上立即失效。新令牌的 `auth_epoch` 填返回的新代次。
+撤销一个令牌见[在线变更](operations.md#配置变更)。撤销一个主体在某角色下的全部权限用 `service.access.revoke`，它把授权代次加一，旧令牌在所有副本上立即失效。之后在线登记的令牌自动使用新代次，写在文件中的令牌把 `auth_epoch` 填成返回的新代次。
 
 ## 在 Linux 上安装
 

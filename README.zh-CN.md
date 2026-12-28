@@ -252,7 +252,7 @@ sdk preflight ./work-requests.zip --host ./devdesk-host --target ./target.json -
 sdk preflight ./work-requests.zip --host ./devdesk-host --target ./target.json
 ```
 
-**2. 启动角色。** 每个角色使用自己的私有配置文件，权限为 `0600`。配额、签名公钥和停滞门槛等配置[在首次启动后固定](docs/runtime/deployment.md#首次启动后固定的配置)，要提前定好。执行 ESM 处理器的节点需要容器运行时和预先拉取的处理器镜像。在 Linux 上按[安装步骤](docs/runtime/deployment.md#在-linux-上安装)使用随附的 systemd 单元。
+**2. 启动角色。** 每个角色使用自己的私有配置文件，权限为 `0600`。文件中的并发、配额、令牌、发布公钥和停滞门槛只是初始值，运行后[在线修改](docs/runtime/operations.md#配置变更)。路由、目标和依赖等配置[在首次启动后固定](docs/runtime/deployment.md#配置文件与现行规则)，要提前定好。执行 ESM 处理器的节点需要容器运行时和预先拉取的处理器镜像。在 Linux 上按[安装步骤](docs/runtime/deployment.md#在-linux-上安装)使用随附的 systemd 单元。
 
 ```bash
 DEVDESK_CLUSTER_CONFIG=/etc/devdesk/control.json ./devdesk-host --role control --port 4318

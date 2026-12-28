@@ -6,7 +6,7 @@
 |---|---|
 | `GET /live` | 进程存活 |
 | `GET /health` | 该服务能在当前世代写主库。失败时正文给出 `reason`。超时 1.4 秒，每个服务最多 16 个并发探测 |
-| `GET /ready` | 该进程至少有一个服务可用，正文为服务总数和可用数 |
+| `GET /ready` | 该进程至少有一个服务可用，正文为服务总数和可用数。有服务因配置不一致停用时，`differs` 列出服务和字段 |
 | `service.health`（admin） | 请求计数、停滞、租约过期、归档积压、未结交易、节点与构建摘要。`runtimes` 列出各节点能否执行，`blocked_requests` 与 `failing_jobs` 列出停住的请求和持续失败的后台任务。`retention` 给出[清理](storage-and-recovery.md#保留与清理)的进度和暂不清理的请求 |
 | `POST /release` 的 `status` | 各版本的就绪节点，以及仍被在途请求引用的版本 |
 | `/cluster.html` | [审批与运维页面](#审批与运维页面)，需要配置 `web_root` |
@@ -31,6 +31,8 @@
 | `object_degraded` | 对象缺少一份副本 |
 | `archive_failing` | 有归档已连续失败 3 次以上 |
 | `archive_lag` | 归档积压超过 30 秒 |
+| `configuration_differs` | 有进程的配置与现行规则矛盾，它已停止工作。`differing` 列出节点、角色和字段名，处理见[配置不一致](#配置不一致) |
+| `group_limits_differ` | 同一租户或项目的另一个部署声明了不同的 `limits`。各部署按自己的数值核对整组用量，不影响运行 |
 | `retention_policy_mismatch` | 本 Control 的 `retention` 配置与数据库登记的不同，它已停止清理。统一各 Control 的配置，修改时把 `revision` 加一 |
 
 ## 审批与运维页面
@@ -97,17 +99,49 @@ python3 scripts/domain/ops.py /etc/devdesk/ops.json --change pause --revision 0 
 
 ## 配置变更
 
-改配置前先查[首次启动后固定的配置](deployment.md#首次启动后固定的配置)，其中的字段改动后进程无法启动。
+哪些字段能在线改，见[配置文件与现行规则](deployment.md#配置文件与现行规则)。并发、配额、时限、令牌、发布公钥和发布审批人都在运行中修改，立即对全部进程生效，不需要重启。
 
-- 令牌：写入新令牌并重启 Control，再用 `service.access.revoke` 撤销旧代次。
-- `control_policy`：启用后令牌也被固定，每次轮换都要走[换代交接](storage-and-recovery.md#数据库换主)。不启用时，系统不核对各副本的令牌和目标配置，由部署工具保证一致。计算摘要：
+[`policy.py`](../../scripts/domain/policy.py) 使用与 `ops.py` 相同的配置文件。`--revision` 填 `show` 给出的当前修订，没有收到回答时用同一个 `--command` 重试：
+
+```sh
+python3 scripts/domain/policy.py /etc/devdesk/ops.json show
+python3 scripts/domain/policy.py /etc/devdesk/ops.json set concurrency=32 'limits={"tenant":{"queue":500}}' \
+  --revision 4 --reason "月末扩容"
+```
+
+- 次序：**先在线改，再改配置文件**。文件里留着旧值不影响运行和重启，提前写上从未生效过的值会让读到它的进程停下。
+- 调低 `concurrency` 不中断正在执行的请求。已受理的请求沿用受理时的重试次数和停滞时限。
+- 轮换令牌：`issue` 生成新令牌并写入新文件，只把摘要发给 Control。调用方全部换用后，再用 `withdraw-token` 撤销旧令牌。它立即失效，打开着的事件流在 3 秒内结束。撤销过的令牌不能再启用，至少要保留一个有效的管理员令牌。
+
+```sh
+python3 scripts/domain/policy.py /etc/devdesk/ops.json issue --principal gateway --role requester \
+  --token-file /root/gateway.token --revision 5 --reason "季度轮换"
+python3 scripts/domain/policy.py /etc/devdesk/ops.json withdraw-token --token-file /root/gateway-old.token \
+  --revision 6 --reason "季度轮换"
+```
+
+- 新主体、新角色、新的发布公钥、新的发布审批人，以及为另一名管理员换发令牌，要两名管理员：一人提交后得到提议编号，另一人用自己的令牌执行 `confirm <编号>`。
+- 发布公钥：用 `trust` 增加，`distrust` 撤销，影响见[信任方式](releases.md#信任方式)。
+- 每次变更都保存修订、时间、提交人、确认人、理由和前后值，`show` 从最近一次开始列出。令牌只保存摘要。
+- 只有一名管理员的部署不能在线给出新的权限。在 Control 的配置文件中写好令牌或公钥，再用表所有者的账户接受它，运行中的进程随即采用。配置文件要完整，只把 `database` 换成所有者的连接：
+
+```sh
+DEVDESK_CLUSTER_CONFIG=/etc/devdesk/adopt.json ./devdesk-host --role migrate --adopt-policy --reason "增加管理员"
+```
+
+- `control_policy`：首次启动时登记目标、岗位、依赖等敏感配置的摘要，更换它们仍要走[换代交接](storage-and-recovery.md#数据库换主)。令牌和发布公钥不再需要。启用它的部署不能用 `--adopt-policy` 接受令牌和公钥。换代交接后，令牌和发布公钥以签署的配置为准：其中没有的被撤销，此前已撤销的不会恢复。计算摘要：
 
 ```sh
 python3 scripts/domain/catalog.py /etc/devdesk/control.json --policy-digest
 ```
 
 - OCR 策略：用 `service.providers.update` 在线修改。
-- 签名公钥：用 `withdrawals_file` 的 `key_ids` 撤销，不需要重启。新增公钥见[信任方式](releases.md#信任方式)。
+
+### 配置不一致
+
+每个进程每 3 秒重读自己的配置文件，并在规则变化时重新核对。文件里有从未生效过的值，或者只由文件决定的字段与登记不同，这个进程就停止工作：Control 不再接受调用和执行后台任务，Runtime 做完当前步骤后交回请求并停止领取，Adapter 不再发出新的操作。其他进程照常运行。
+
+它在 `/health`、`/ready` 和日志中写出字段名，其他 Control 用 `configuration_differs` 告警。改正文件或在线采用该值后，它在几秒内自动恢复，不需要重启。启动时就不一致的进程同样等待。文件读不出来或不是有效的 JSON 时，按上一次读到的内容运行。
 
 ## 证据回流
 

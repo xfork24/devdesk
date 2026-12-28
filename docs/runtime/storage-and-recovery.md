@@ -158,6 +158,7 @@ DEVDESK_CLUSTER_CONFIG=/etc/devdesk/owner.json devdesk-host --role migrate --app
 - 没有版本表的旧库也用同一条命令接管，版本 1 和 2 的语句都可以重复执行。
 - `--check` 只读：用全部记录重算 `runtime_tally` 并比较，不一致时以 `counters_differ` 结束。恢复备份后执行一次。停写后用视图 `runtime_recount` 的值改写该表即可修正。
 - 某张表被长事务占用超过 10 秒时，以 `schema_in_use` 结束，稍后重跑即可。
+- 从版本 7 或更早升级后，先用升级前的配置启动 Control。它核对旧登记，把配置中的值登记为现行规则的第一次修订，其他进程等它完成。配置与旧登记不同时以 `scope_mismatch`、`coordination_mismatch`、`scheduler_policy_mismatch`、`release_policy_mismatch` 或 `control_policy_drift` 拒绝。全部进程换成新程序后再在线修改，见[配置变更](operations.md#配置变更)。
 - 已有写入权的账户在每次迁移后自动补齐新表的权限。`--application` 用来加入新账户，可以重复。
 
 ## v2 账本布局
