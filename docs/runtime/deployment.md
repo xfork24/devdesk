@@ -107,7 +107,7 @@ Runtime 主配置的 `parallel_requests` 是一个进程同时执行的请求数
 
 除 `scope_mismatch` 外，不一致的进程不退出，也不工作，见[配置不一致](operations.md#配置不一致)。Runtime 和 Adapter 的配置也要写上第二行中用到的字段，取值与 Control 相同。需要更换只由文件决定的字段时，用新的作用域重新部署。`control_policy` 覆盖的字段可以在[换代交接](storage-and-recovery.md#数据库换主)的第三阶段更换。
 
-其余字段（地址、连接数、路径等）每个进程各自决定，重启后生效，不核对。
+其余字段（地址、连接数、路径、`metrics`、`alerts` 等）每个进程各自决定，重启后生效，不核对。
 
 ### 角色
 
@@ -124,6 +124,17 @@ Runtime 主配置的 `parallel_requests` 是一个进程同时执行的请求数
 | `evidence_reader` | 只能从 `/release` 读取指定岗位的改进证据 |
 
 撤销一个令牌见[在线变更](operations.md#配置变更)。撤销一个主体在某角色下的全部权限用 `service.access.revoke`，它把授权代次加一，旧令牌在所有副本上立即失效。之后在线登记的令牌自动使用新代次，写在文件中的令牌把 `auth_epoch` 填成返回的新代次。
+
+### 监控与告警字段
+
+两个字段都可以不写，不写时没有对应的功能。
+
+| 字段 | 角色 | 说明 |
+|---|---|---|
+| `metrics` | 全部，包括 [Agent 执行端](agent-executor.md#配置) | `port` 必填，`listen` 默认 `127.0.0.1`，可选 `token`。监听其他地址时必须设置 `token`，至少 32 个字符，抓取时用 `Authorization: Bearer` 携带。不提供 TLS。同一台机器上的每个进程要用不同的端口。只写在主配置中，成员配置不能写 |
+| `alerts` | Control | [告警推送](operations.md#告警推送)的接收方：`url` 和 `secret`（至少 32 个字符）。两者都不写时使用 `webhook` 的地址和密钥。接收方在内网时设置 `private: true`，地址为 `https://`，或本机的 `http://`，私有证书机构的 PEM 文件用 `ca` 给出 |
+
+`alerts` 按服务配置，成员服务要写在自己的配置中。一个服务的各个 Control 应写相同的内容，否则由哪个 Control 发送就用哪一份。
 
 ## 在 Linux 上安装
 
@@ -165,7 +176,7 @@ podman --url unix:///run/devdesk-containers/engine.sock pull "$(cat /opt/devdesk
 | `/etc/devdesk/migrate.json` | 只有 `database`，使用数据库所有者 |
 | `/etc/devdesk/migrate.env` | `DEVDESK_MIGRATE_ARGS="--application <应用账户>"` |
 | `/etc/devdesk/control.json` | 上面的通用字段和 Control 字段，使用应用账户 |
-| `/etc/devdesk/runtime.json` | 通用字段，去掉 `tokens`、`webhook`、`web_root`，加上下面的 `containers` |
+| `/etc/devdesk/runtime.json` | 通用字段，去掉 `tokens`、`webhook`、`alerts`、`web_root`，加上下面的 `containers` |
 | `/etc/devdesk/adapter.json` | 使用 Saga 时才需要，见[业务事务](transactions.md#运行适配器)。目标系统的凭据只写在这里 |
 | `/etc/devdesk/agent.json` | 有 Agent 岗位时才需要，格式不同，见 [Agent 执行端](agent-executor.md#配置)。模型的凭据只写在这里 |
 

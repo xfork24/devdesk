@@ -360,7 +360,7 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 | `service.upload` | requester | 一次上传小文件：`name`、`content_base64`、`media_type` |
 | `service.get`、`service.events` | requester（自己的）、admin、当前交互指派的 reviewer 或 approver | 快照与事件。只有 admin 能看到事件中的节点、代次和步骤 |
 | `service.approvals` | 能调用 `/rpc` 的任何角色 | 当前身份现在可以决定的事项，最早受理的在前：待批准的业务操作（`transaction`）、待答复的问题（`question`）、待批准的 Agent 写入（`tool`）。每项给出 `version`、`decisions`，不能决定时给出原因 `blocked`。可用 `request_id` 只读一个请求，`cursor` 与 `limit`（1 到 100）分页。另返回 `actor` 与 `feed_cursor` |
-| `service.requests` | admin、requester（自己的） | 按 `request_id`、`request_key`、`owner`、`status`、`responsible`、`since`、`until` 检索，最近受理的在前。`status` 与 `responsible` 可以是一个值或一组值。`limit` 为 1 到 100。一页可能少于 `limit`，`next_cursor` 为空才是读完 |
+| `service.requests` | admin、requester（自己的） | 按 `request_id`、`request_key`、`owner`、`status`、`responsible`、`since`、`until` 检索，最近受理的在前。`status` 与 `responsible` 可以是一个值或一组值。`limit` 为 1 到 100。`responsible` 除了 `handling` 的取值，还有 `compensator`：等待撤销 Agent 写入的请求。一页可能少于 `limit`，`next_cursor` 为空才是读完 |
 | `service.review` | admin、requester（自己的） | 一个请求的快照、业务操作与证据，以及现在会被接受的动作 `actions`，每个动作列出要填的内容。`elsewhere` 是要由别人或别的接口完成的动作。requester 得不到节点、代次和证据 |
 | `service.respond` | 当前交互指派的角色 | `interaction_id`、`revision`、`action`、`answer`、`command_id`。会签时 approver 不能是请求所有者 |
 | `service.cancel` | requester（自己的） | 有未结清的外部操作时停在 `cancelling` |
@@ -369,6 +369,9 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 | `service.archive` | admin | 读取终态归档，尚未写成时返回 `pending: true`。超过 8 MiB 的归档返回 `segments`，用 `segment` 参数从 0 起逐段读取，按序拼接后核对 `sha256`。请求已被清理时，`document: "records"` 读取一起归档的记录，未清理时返回 `not_archived` |
 | `service.diagnostics`、`service.health` | admin | 单个请求的诊断，部署的计数和告警 |
 | `service.admission` | admin | 暂停或恢复受理：`paused`、`expected_revision`、`command_id`，可选 `reason`，随受理状态保存 |
+| `service.audit` | admin | 谁决定、修改或被拒绝了什么，最近的在前。可用 `since`、`until`、`kind`、`actor`、`request_id` 筛选，`cursor` 与 `limit`（1 到 100）分页，未知的参数被拒绝。内容见[审计](../../runtime/operations.md#审计) |
+| `service.deliveries` | admin | 回调及其投递情况。可用 `state`（`pending`、`dead`、`delivered`、`discarded`）和 `request_id` 筛选，`cursor` 与 `limit` 分页 |
+| `service.deliveries.update` | admin | `action` 为 `resend` 或 `discard`，另有 `deliveries`（最多 100 个编号）、`reason`、`command_id`。含有不处于停止投递状态的编号时以 `not_dead` 拒绝，全部不变 |
 | `service.access.revoke` | admin | 把某主体与角色的授权代次加一：`principal`、`role`、`expected_epoch`、`command_id`。不能撤销自己 |
 | `service.policy` | admin | 现行规则：`revision`、数值 `values`、发布公钥、审批人、令牌摘要、待确认的提议 `proposals`、配置不一致的进程 `differing`，以及变更历史 `history`。历史用 `limit`（默认 50）和 `before_revision` 往前读 |
 | `service.policy.update` | admin | 修改现行规则：`expected_revision`、`command_id`、`reason`，加上 `change`、`confirm`、`withdraw` 之一。内容见[在线变更](#在线变更) |
@@ -382,7 +385,7 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 | `service.agent.review_rollback`、`service.agent.rollback` | compensator | 撤销该轮已提交的库内写入，不能是请求所有者或执行主体 |
 | `service.transaction` | 按命令 | 参数恰为 `request_id` 和 `action`，`action` 等同 `/transactions/{request}` 的请求体 |
 
-配置 `recovery_only: true` 后，只保留 `service.get`、`service.events`、`service.archive`、`service.diagnostics`、`service.download`、`service.cancel`、`service.resolve`、`service.health`、`service.approvals`、`service.requests`、`service.review`、`service.access.revoke`、`service.policy`、`service.policy.update`、`service.agent.review_rollback` 和 `service.agent.rollback`，`/release` 被拒绝，事务端点只接受收尾所需的命令。
+配置 `recovery_only: true` 后，只保留 `service.get`、`service.events`、`service.archive`、`service.diagnostics`、`service.download`、`service.cancel`、`service.resolve`、`service.health`、`service.approvals`、`service.requests`、`service.review`、`service.audit`、`service.deliveries`、`service.access.revoke`、`service.policy`、`service.policy.update`、`service.agent.review_rollback` 和 `service.agent.rollback`，`/release` 被拒绝，事务端点只接受收尾所需的命令。
 
 服务契约里的 `developer_authorizer` 和 `release_approver` 交互在集群中不受支持。
 
