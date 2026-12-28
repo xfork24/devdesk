@@ -71,7 +71,7 @@ Control 配置 `web_root` 后，在 `/cluster.html` 提供页面。审批人看�
 {"time":"2026-12-28T01:02:03.456Z","level":"warn","event":"archive.failed","role":"control","node":"control-7f…","service":"demo/test/intake-register.register","request_id":"…","code":"object_io","message":"…"}
 ```
 
-`time`、`level`、`event`、`role`、`node` 总是存在，`service`、`request_id`、`code`、`message` 在有值时出现，其余字段随事件不同。`service` 是 `租户/项目/服务`。日志不含输入、输出、模型内容、令牌和连接串。
+`time`、`level`、`event` 总是存在，`role`、`node` 除离线命令外总是存在，`service`、`request_id`、`code`、`message` 在有值时出现，其余字段随事件不同。`service` 是 `租户/项目/服务`。日志不含输入、输出、模型内容、令牌和连接串。
 
 | 级别 | 事件 |
 |---|---|
@@ -123,7 +123,7 @@ Control 配置 `web_root` 后，在 `/cluster.html` 提供页面。审批人看�
 | `kind` | 内容 |
 |---|---|
 | `admission`、`policy`、`release`、`access`、`provider` | 暂停与恢复受理，规则变更及提议，发布命令，撤权，能力策略 |
-| `decision` | 交互答复、业务事务的批准与处置、Agent 写入的批准与撤销、`service.resolve` |
+| `decision` | 交互答复、业务事务的批准与处置、Agent 写入的批准与撤销、结果不明的 Agent 轮次、`service.resolve` |
 | `delivery` | 回调的重发与放弃 |
 | `refused` | 被拒绝的调用 |
 
