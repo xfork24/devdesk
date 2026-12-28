@@ -179,7 +179,7 @@ return { state, effect: { kind: "call", calls: ["stock", "price", "credit"].map(
 
 - 子请求完成、失败、取消或在等人，就算有了结果。`until: "all"` 等全部，`"first"` 等第一个。处理器不必用 `wait` 轮询。
 - 每一项给出 `status`、`error_code`、`handler_code` 和 `error_message`，怎样处理失败由父服务决定：用别的结果、把 `call_revision` 加 1 再做一次，或返回 `fail`。
-- 不再需要的子请求用 `cancel_call` 停止。全部子请求都结束，必要的都已采纳，父请求才能完成。
+- 不再需要的子请求用 `cancel_call` 停止。取消时它可能刚好已经完成，取消过的不能再采纳。全部子请求都结束，必要的都已采纳，父请求才能完成。
 - 集群里这些子请求由持有父请求租约的节点执行，处理器同时运行，占用 [`parallel_children`](../runtime/deployment.md) 的位置，没有空位时轮流执行。父请求没有在等的子请求暂停，再次等待时继续。开发 Host 上每个子请求各自执行，不受父请求影响。
 
 完整示例见[订单核对包](../../tests/fixtures/order-check/services/decide/src/handler.mjs)。

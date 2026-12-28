@@ -1,0 +1,92 @@
+{
+  "name": "取消时刚好已经完成的一项不再采纳",
+  "input": {
+    "order": "A-1",
+    "plan": "first"
+  },
+  "receipts": [
+    {
+      "calls": [
+        {
+          "call_key": "stock",
+          "call_revision": 1,
+          "status": "running",
+          "interaction": null,
+          "error_code": null
+        },
+        {
+          "call_key": "price",
+          "call_revision": 1,
+          "status": "completed",
+          "interaction": null,
+          "error_code": null
+        },
+        {
+          "call_key": "credit",
+          "call_revision": 1,
+          "status": "running",
+          "interaction": null,
+          "error_code": null
+        }
+      ]
+    },
+    null,
+    {
+      "call_key": "stock",
+      "call_revision": 1,
+      "status": "completed",
+      "interaction": null,
+      "error_code": null
+    },
+    {
+      "call_key": "credit",
+      "call_revision": 1,
+      "status": "cancelled",
+      "interaction": null,
+      "error_code": null
+    },
+    {
+      "calls": [
+        {
+          "call_key": "stock",
+          "call_revision": 1,
+          "status": "completed",
+          "interaction": null,
+          "error_code": null
+        },
+        {
+          "call_key": "price",
+          "call_revision": 1,
+          "status": "completed",
+          "interaction": null,
+          "error_code": null
+        },
+        {
+          "call_key": "credit",
+          "call_revision": 1,
+          "status": "cancelled",
+          "interaction": null,
+          "error_code": null
+        }
+      ]
+    },
+    {
+      "call_key": "price",
+      "call_revision": 1,
+      "status": "completed",
+      "result": {
+        "from": 1,
+        "to": 2
+      }
+    }
+  ],
+  "expect": {
+    "kind": "complete",
+    "result": {
+      "accepted": false,
+      "passed": [
+        "price"
+      ]
+    }
+  }
+}

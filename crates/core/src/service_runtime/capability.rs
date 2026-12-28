@@ -206,23 +206,9 @@ pub fn inventory(services: &[Value], root: &Value) -> Result<Value> {
         let mut permissions = own(s, &path, &mut faults)?;
         if strict
             && path.len() > 1
-            && declaration(s)["effects"].as_array().is_some_and(|a| {
-                a.iter().any(|v| {
-                    !matches!(
-                        v.as_str(),
-                        Some(
-                            "interaction"
-                                | "complete"
-                                | "continue"
-                                | "wait"
-                                | "call"
-                                | "observe"
-                                | "forward"
-                                | "adopt"
-                        )
-                    )
-                })
-            })
+            && declaration(s)["effects"]
+                .as_array()
+                .is_some_and(|a| !a.iter().all(children::private::may))
         {
             faults.push(fault(s, &path, "effects", "unsupported_nested_effect"));
         }
@@ -511,6 +497,8 @@ mod tests {
                 && fail.message.contains("outer@1")
                 && fail.message.contains("private@1")
         );
+        child["resources"]["execution_v1"]["effects"] = json!(["fail", "cancel_call"]);
+        inventory(std::slice::from_ref(&child), &root).unwrap();
         child["resources"]["execution_v1"]["effects"] = json!(["complete"]);
         let mut escape = child.clone();
         escape["dependencies"] = json!([{"service":"remote","version":1}]);
