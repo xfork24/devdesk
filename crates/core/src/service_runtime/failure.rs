@@ -218,6 +218,29 @@ pub(super) fn pause(class: Class, prior: u64) -> u64 {
     (first << prior.min(16)).min(cap)
 }
 
+/// An external operation whose receipt is missing outweighs the error that hid it. An error of
+/// the first group says that nothing was sent, or already asks for a decision.
+pub fn weigh(error: &Error, uncertain: impl FnOnce() -> Result<bool>) -> Result<Error> {
+    let certain = matches!(
+        class(error),
+        Class::Store | Class::Busy | Class::Unsettled | Class::Unauthorized
+    );
+    if !certain && uncertain()? {
+        return Ok(coded("receipt_unknown").with_context("cause", json!({"code":error.code})));
+    }
+    Ok(error.clone())
+}
+
+/// How long a request stays out of the runnable set after an error that is not the one of a
+/// step, for example a cancel that has to wait until an unknown effect is reconciled. Without
+/// it the scheduler repeats the same refusal at every tick.
+pub fn held_back(code: &str) -> u64 {
+    match code {
+        "storage_busy" | "revision_conflict" | "ocr_busy" => 1_000,
+        _ => 15_000,
+    }
+}
+
 /// Work this request started, or was started for, is still open elsewhere.
 pub(super) fn outstanding(r: &Value) -> bool {
     let some = |key: &str| r[key].as_array().is_some_and(|items| !items.is_empty());
@@ -340,6 +363,30 @@ mod tests {
         for class in [Class::Invalid, Class::Fault] {
             assert_eq!(step_pause(class, 500), Some(480_000));
         }
+    }
+
+    #[test]
+    fn a_missing_receipt_outweighs_an_error_that_does_not_exclude_it() {
+        for (code, expected) in [
+            ("domain_worker_timeout", "receipt_unknown"),
+            ("invalid_effect", "receipt_unknown"),
+            ("storage_busy", "storage_busy"),
+            ("ocr_busy", "ocr_busy"),
+            ("execution_denied", "execution_denied"),
+        ] {
+            let told = weigh(&coded(code), || Ok(true)).unwrap();
+            assert_eq!(told.code, expected);
+            assert_eq!(weigh(&coded(code), || Ok(false)).unwrap().code, code);
+        }
+    }
+
+    /// The scheduler looks every 100 ms.
+    #[test]
+    fn a_refused_request_waits_longer_than_a_contended_one() {
+        for code in ["storage_busy", "revision_conflict", "ocr_busy"] {
+            assert_eq!(held_back(code), 1_000);
+        }
+        assert_eq!(held_back("blocked"), 15_000);
     }
 
     #[test]

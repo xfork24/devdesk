@@ -160,17 +160,6 @@ async fn schedule(app: Arc<App>) {
         let _ = handle.await;
     }
 }
-/// How long a request whose last attempt failed stays out of the runnable set. Without
-/// it the 100 ms scheduler tick retried the same refusal (for example a cancel the
-/// platform rightly blocks until an unknown effect is reconciled) hundreds of
-/// thousands of times, holding a database connection and a CPU the whole time.
-fn retry_delay_ms(code: &str) -> u64 {
-    match code {
-        "storage_busy" | "revision_conflict" | material_processor::ocr_policy::BUSY => 1_000,
-        _ => 15_000,
-    }
-}
-
 /// A lock the platform waited for in vain is its own fault, and only the Host log would know.
 fn note_fault(app: &App, id: &str, error: &Error) {
     if !matches!(error.code.as_str(), "storage_busy" | "storage") {
@@ -190,7 +179,7 @@ fn note_fault(app: &App, id: &str, error: &Error) {
 fn retry_later(app: &App, id: &str, code: &str) {
     let Ok(w) = app.workspace() else { return };
     let Ok(mut db) = Ledger::open(&w) else { return };
-    let until = now() + retry_delay_ms(code);
+    let until = now() + kernel::failure::held_back(code);
     if let Err(e) = db.write(|tx| tx.defer(id, until)) {
         eprintln!("service scheduler: cannot back off {id}: {}", e.code);
     }
@@ -945,7 +934,7 @@ mod effect_tests;
 
 #[cfg(test)]
 mod backoff_tests {
-    use super::{kernel::failure, material_processor::ocr_policy, retry_delay_ms};
+    use super::{kernel::failure, material_processor::ocr_policy};
     use serde_json::json;
 
     /// More requests run at once than a project's OCR limit allows. The one refused a
@@ -961,18 +950,7 @@ mod backoff_tests {
             "{}",
             refused.code
         );
-        assert_eq!(retry_delay_ms(&refused.code), 1_000);
-    }
-
-    #[test]
-    fn a_refused_request_waits_longer_than_a_contended_one() {
-        assert_eq!(retry_delay_ms("storage_busy"), 1_000);
-        assert_eq!(retry_delay_ms("revision_conflict"), 1_000);
-        assert_eq!(retry_delay_ms("blocked"), 15_000);
-        assert!(
-            retry_delay_ms("blocked") > 300,
-            "must outlast the 100 ms scheduler tick"
-        );
+        assert_eq!(failure::held_back(&refused.code), 1_000);
     }
 }
 

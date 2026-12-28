@@ -2,6 +2,7 @@
 pub mod alerts;
 pub mod capability;
 mod continuation;
+pub mod deadline;
 pub mod decision;
 pub mod events;
 pub mod failure;
