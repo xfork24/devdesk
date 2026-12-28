@@ -47,16 +47,21 @@ impl Store {
         named: Option<Selection>,
         action: impl FnOnce(&mut Tx<'_>) -> Outcome<T>,
     ) -> Outcome<T> {
-        let since = Instant::now();
-        let done = self.repeated(connections, mode, named, action);
-        let names = (
-            "devdesk_database_transactions_total",
-            "devdesk_database_transaction_seconds",
-        );
-        let ended = outcome(done.as_ref().err());
-        metrics::attempt(names, &[("kind", mode.name())], ended, since);
-        done
+        measured(mode, || {
+            self.repeated(connections, mode, named, false, action)
+        })
     }
+}
+pub(super) fn measured<T>(mode: Mode, perform: impl FnOnce() -> Outcome<T>) -> Outcome<T> {
+    let since = Instant::now();
+    let done = perform();
+    let names = (
+        "devdesk_database_transactions_total",
+        "devdesk_database_transaction_seconds",
+    );
+    let ended = outcome(done.as_ref().err());
+    metrics::attempt(names, &[("kind", mode.name())], ended, since);
+    done
 }
 pub(super) fn object(put: bool, delete: bool, since: Instant, done: bool) {
     let kind = match (delete, put) {

@@ -794,7 +794,7 @@ impl Cluster {
             Ok(result)
         };
         let mut out = match method {
-            "service.submit" => self.db.limited(|t| {
+            "service.submit" => self.db.submission(|t| {
                 authorize(t, a)?;
                 act(t)
             }),

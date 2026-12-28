@@ -230,7 +230,22 @@ impl Store {
     /// Like `shared`, for transactions that take one of a limited number of places. Close to the
     /// limit the action runs a second time.
     pub fn limited<T>(&self, action: impl Fn(&mut Tx<'_>) -> Outcome<T>) -> Outcome<T> {
-        match self.shared(&action) {
+        self.with_limit(false, action)
+    }
+    /// A release or a policy change may briefly exclude new submissions.
+    /// Allow one more attempt at the entry lock, before any action runs.
+    pub fn submission<T>(&self, action: impl Fn(&mut Tx<'_>) -> Outcome<T>) -> Outcome<T> {
+        self.with_limit(true, action)
+    }
+    fn with_limit<T>(
+        &self,
+        retry_gate: bool,
+        action: impl Fn(&mut Tx<'_>) -> Outcome<T>,
+    ) -> Outcome<T> {
+        let first = meter::measured(Mode::Shared, || {
+            self.repeated(&self.pool.work, Mode::Shared, None, retry_gate, &action)
+        });
+        match first {
             Err(code) if code == TOO_NARROW => self.shared(|t| {
                 t.held.strict = true;
                 action(t)
@@ -373,6 +388,7 @@ impl Store {
         connections: &Connections,
         mode: Mode,
         named: Option<ledger::Selection>,
+        mut retry_gate: bool,
         action: impl FnOnce(&mut Tx<'_>) -> Outcome<T>,
     ) -> Outcome<T> {
         let mut work = Some((named, action));
@@ -382,7 +398,14 @@ impl Store {
             } else {
                 self.lend(connections, &self.scope, usize::MAX)?
             };
-            let done = self.run(lent.session()?, mode, &mut work);
+            let mut gate_timeout = false;
+            let done = self.run(lent.session()?, mode, &mut work, &mut gate_timeout);
+            if retry_gate && gate_timeout && work.is_some() {
+                // The aborted transaction has dropped. Reacquire a connection and
+                // check the generation, durability, current policy and caller anew.
+                retry_gate = false;
+                continue;
+            }
             if done.as_ref().is_err_and(|code| self.lost(code)) {
                 lent.reject();
             }
@@ -400,10 +423,14 @@ impl Store {
             Option<ledger::Selection>,
             impl FnOnce(&mut Tx<'_>) -> Outcome<T>,
         )>,
+        gate_timeout: &mut bool,
     ) -> Outcome<T> {
         let out = {
             let db = session.begin(mode == Mode::Look).map_err(error)?;
-            let mut tx = self.enter(db, mode)?;
+            let mut tx = self.enter(db, mode, |e| {
+                *gate_timeout = e.code() == Some(&postgres::error::SqlState::LOCK_NOT_AVAILABLE);
+                error(e)
+            })?;
             let (named, action) = work.take().ok_or("no_connection")?;
             if let Some(named) = named {
                 tx.narrow(named)?;
@@ -423,7 +450,12 @@ impl Store {
         Ok(out)
     }
     /// The gate and the fence of the writer come before every other lock.
-    fn enter<'a>(&'a self, mut db: Link<'a>, mode: Mode) -> Outcome<Tx<'a>> {
+    fn enter<'a>(
+        &'a self,
+        mut db: Link<'a>,
+        mode: Mode,
+        gate_error: impl FnOnce(postgres::Error) -> String,
+    ) -> Outcome<Tx<'a>> {
         if let Some(strict) = self.guard() {
             strict.check(&mut db.db)?;
         }
@@ -440,7 +472,7 @@ impl Store {
                 &[scope, generation, &(mode == Mode::Alone)],
             )
         }
-        .map_err(error)?
+        .map_err(gate_error)?
         .ok_or("authority_closed")?;
         let format: i32 = row.get(0);
         if format == 0 {

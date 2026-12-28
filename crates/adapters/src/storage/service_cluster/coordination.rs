@@ -149,7 +149,7 @@ impl Tx<'_> {
         target: &super::Store,
         run: impl FnOnce(&mut Tx<'_>) -> Outcome<T>,
     ) -> Outcome<T> {
-        let mut inner = target.enter(self.db.nested().map_err(error)?, Mode::Shared)?;
+        let mut inner = target.enter(self.db.nested().map_err(error)?, Mode::Shared, error)?;
         inner.held.strict = true;
         let out = run(&mut inner)?;
         let told = std::mem::take(&mut inner.told);

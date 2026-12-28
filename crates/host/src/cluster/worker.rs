@@ -438,7 +438,8 @@ fn local_scheduler_locks_and_gc() {
     assert_ne!(takeover["epoch"], first["epoch"]);
     assert!(c.db.write(|t| current(t, &first)).is_err());
     assert!(c.db.write(|t| lease.renew(t, c.ttl)).is_err());
-    // A lock holder that exceeds lock_timeout cannot grant expired authority.
+    // Only a new submission may re-enter after the lock timeout.
+    let calls = std::sync::atomic::AtomicUsize::new(0);
     let (tx, rx) = mpsc::channel();
     thread::scope(|threads| {
         threads.spawn(|| {
@@ -455,7 +456,15 @@ fn local_scheduler_locks_and_gc() {
         // Two writes in one process queue in the same pool before reaching
         // PostgreSQL. A lease renewal has its own connection and must hit
         // the database timeout behind the exclusive writer.
+        let submit = threads.spawn(|| {
+            c.db.submission(|_| {
+                calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                Ok(())
+            })
+        });
         assert_eq!(c.db.renewal(|_| Ok(())).unwrap_err(), "runtime_storage");
+        submit.join().unwrap().unwrap();
+        assert_eq!(calls.load(std::sync::atomic::Ordering::Relaxed), 1);
     });
     c.db.write(|t| {
         let mut row = t.get("request", key)?;
