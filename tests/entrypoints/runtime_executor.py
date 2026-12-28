@@ -261,6 +261,14 @@ def asks(args):
         ask(pool, token, "agent.reject_tool", **where, **decide, reason="库存留给别人")
         assert note(pool, rid) == "not issued"
         assert writes(pool, rid) == 0 and balances(pool)["stock.bolt"] == 7
+        # The decision comes while the executor still puts its container away.
+        rid = pool.submit("issue 1")
+        [item] = until(asked, 90)
+        decide = {k: item[k] for k in ("call", "digest")}
+        where = {"request_id": rid, "round_id": pool.row(rid)["round"]["id"]}
+        ask(pool, token, "agent.approve_tool", **where, **decide)
+        assert note(pool, rid) == "issued"
+        assert writes(pool, rid) == 1 and balances(pool)["stock.bolt"] == 6
 
 
 class Door:
