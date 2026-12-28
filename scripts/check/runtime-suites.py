@@ -45,6 +45,8 @@ SCRIPTS = {
     'executor': ('commit', ['runtime_executor.py'], False),
     'execution': ('commit', ['runtime_execution.py'], False),
     'failures': ('commit', ['runtime_failures.py'], False),
+    # `upgraded` needs an older Host, see MANUAL.
+    'states': ('commit', ['runtime_states.py', 'cancel', 'stops'], False),
     'continuity': ('commit', ['runtime_continuity.py'], False),
     'backlog': ('commit', ['runtime_backlog.py'], False),
     'semantics': ('commit', ['runtime_semantics.py'], False),
@@ -91,6 +93,7 @@ MANUAL = {
     'runtime_inspection.py': 'inspection package and a local GLM-OCR model',
     'runtime_inspection_providers.py': 'a local GLM-OCR model',
     'runtime_package.py': 'release archives from scripts/release/package.sh host sdk',
+    'runtime_states.py': 'an older Host in DEVDESK_BASE_HOST, for the case upgraded',
     'runtime_storage.py': 'an idle machine: it measures latency',
     'runtime_throughput.py': 'an idle machine: it measures throughput',
     'runtime_storage_probe.py': 'two Host builds to compare',

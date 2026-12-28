@@ -138,6 +138,16 @@ handlers["intake-register.register"]=({input,state,receipt})=>{
 """)
 
 
+def refusing(directory, _):
+    """The called service does not accept the title `refuse`."""
+    with (directory / "runtime/worker.mjs").open("a") as f:
+        f.write("""
+const accepting=handlers["peer-register.register"];
+handlers["peer-register.register"]=(args)=>args.input.title==="refuse"
+ ? {state:{},effect:{kind:"fail",message:"供应商已停用"}} : accepting(args);
+""")
+
+
 def peers(stack, root, cfg, args, mode, secondary):
     """A deployment that calls another one. Only the control of the child runs yet."""
     parent = create(stack, root, cfg, args, mode + "parent")
@@ -146,7 +156,7 @@ def peers(stack, root, cfg, args, mode, secondary):
     parent_path = root / (mode + "-parent.zip")
     child_path = root / (mode + "-child.zip")
     build(parent_path, customize=caller)
-    build(child_path, domain="peer-register")
+    build(child_path, domain="peer-register", customize=refusing)
     service(parent, parent_path, mode + "parent")
     service(child, child_path, mode + "child")
     _sign(parent)
@@ -225,6 +235,14 @@ def delegate(stack, root, cfg, args, mode, secondary):
     assert parent.wait(rid, "completed")["result"]["title"] == "transfer"
     history = parent.archive(rid)["events"]
     assert sum(e["type"] == "delegation.accepted" for e in history) == 1
+    refused = parent.rpc("submit", input={"title": "refuse"}, request_key="refuse")
+    ended = until(
+        lambda: (r := parent.rpc("get", request_id=refused["request_id"]))["status"]
+        == "failed"
+        and r
+    )
+    assert ended["error"]["code"] == "delegate_not_completed", ended
+    assert ended["error"]["cause"]["code"] == "domain_service_rejected", ended
     return [e["type"] for e in history]
 
 
