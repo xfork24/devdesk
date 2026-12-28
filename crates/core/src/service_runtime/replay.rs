@@ -2,9 +2,11 @@
 //! compares what comes out with what was recorded. Nothing outside is asked: what a handler, a
 //! target, the ledger or a person answered stands in the record.
 use super::*;
+use children::{self, private};
 use decision::{Action, FORMAT, SEMANTICS, STEP, Verdict};
 use devdesk_domain::Error;
 use transition::{GIVEN_UP, LEASE_LOST, Open, WITHDRAWN};
+mod family;
 mod rules;
 use rules::*;
 
@@ -53,10 +55,7 @@ fn compatible(r: &Value) -> Result<()> {
     if cp.is_object() && (cp["version"] != FORMAT || cp["interpreter"] != SEMANTICS) {
         return Err(err("incompatible_checkpoint", "解释器语义不符"));
     }
-    if r["child"].is_object() {
-        compatible(&r["child"])?;
-    }
-    Ok(())
+    private::slots(r).try_for_each(|(_, child)| compatible(child))
 }
 
 /// The events belong to one request and follow each other, and each says the same as its
@@ -144,8 +143,8 @@ fn again(before: &Value, event: &Value) -> Result<Found> {
     if after["continuation"] != before["continuation"] && kind(event) != "request.migrated" {
         return step(before, event);
     }
-    if stepped(&before["child"], &after["child"]) {
-        return child(before, event);
+    if let Some(moved) = family::moved(before, after) {
+        return family::child(before, event, &moved);
     }
     if after["decision"] != before["decision"] {
         return refused(before, event);
@@ -163,12 +162,6 @@ fn again(before: &Value, event: &Value) -> Result<Found> {
             stopped(before, event)
         }
         _ => Ok(outside(before, event)),
-    }
-}
-
-fn stepped(before: &Value, after: &Value) -> bool {
-    after["continuation"] != before["continuation"] || {
-        after["child"].is_object() && stepped(&before["child"], &after["child"])
     }
 }
 
@@ -240,6 +233,7 @@ fn answered(
             ))
         }
         Op::Complete => {
+            require(private::settled(row), "子请求尚未核清")?;
             complete(row, effect)?;
             Ok(Next::Suspended(
                 if private {
@@ -259,6 +253,11 @@ fn answered(
                 if !OWN.contains(&key.as_str()) && row[key] != *value {
                     row[key] = value.clone();
                 }
+            }
+            if let Some(group) = children::group(effect)? {
+                row["receipt"] = Value::Null;
+                row["join"] = children::waits(&group.calls, group.until, false);
+                private::resume(row, 0);
             }
             Ok(Next::Suspended(ANSWERED, None))
         }
@@ -292,37 +291,6 @@ fn step(before: &Value, event: &Value) -> Result<Found> {
     row["lease_losses"] = json!(0);
     failure::resolved(&mut row);
     Ok(compare(row, event, &name))
-}
-
-/// A private child works inside its parent, which stays where it is.
-fn child(before: &Value, event: &Value) -> Result<Found> {
-    let after = &event["checkpoint"];
-    let (mut old, mut new) = (&before["child"], &after["child"]);
-    while old["continuation"] == new["continuation"] {
-        (old, new) = (&old["child"], &new["child"]);
-    }
-    let mut row = old.clone();
-    let next = match reduced(&mut row, new, true)? {
-        Ok(next) => next,
-        Err(found) => return Ok(found),
-    };
-    let (name, status) = match next {
-        Next::Wake(_) => ("child.waiting", "queued"),
-        Next::Progress | Next::File => ("child.progress", "running"),
-        Next::Suspended(ANSWERED, _) => (kind(event), "running"),
-        Next::Suspended(name, _) => (name, "running"),
-    };
-    let mut parent = json!({"status":status});
-    for key in ["step", "state", "result"] {
-        parent[key] = before[key].clone();
-    }
-    let found = [
-        equal(&row, new, CHILD),
-        checkpoints(&row, new),
-        equal(&parent, after, &["status", "step", "state", "result"]),
-        equal(&json!({"type":name}), event, &["type"]),
-    ];
-    Ok(first_of(found))
 }
 
 /// The error of a step, or of something that ended the request, with the verdict of its rule.
@@ -460,6 +428,10 @@ fn outside(before: &Value, event: &Value) -> Found {
         "effect.deferred" if after["last_step_error"]["code"] == "missing_package" => {
             let _ = transition::elsewhere(&mut row, 0);
         }
+        // Nobody below it has anything to do now. The clock is not recorded with this event.
+        "child.waiting" if private::active(before) && after["status"] == "queued" => {
+            row["status"] = json!("queued");
+        }
         _ => (),
     }
     let state = STATES.iter().find(|(name, _)| *name == kind(event));
@@ -498,14 +470,14 @@ fn compare(mut row: Value, event: &Value, name: &str) -> Found {
     }
     let code = |r: &Value| {
         json!({"error":r["error"]["code"],"last_step_error":r["last_step_error"]["code"],
-            "verdict":r["decision"]["verdict"],"child":r["child"]["status"]})
+            "verdict":r["decision"]["verdict"]})
     };
     first_of([
         equal(&row, after, DECIDED),
         equal(
             &code(&row),
             &code(after),
-            &["error", "last_step_error", "verdict", "child"],
+            &["error", "last_step_error", "verdict"],
         ),
         checkpoints(&row, after),
         equal(&json!({"type":name}), event, &["type"]),

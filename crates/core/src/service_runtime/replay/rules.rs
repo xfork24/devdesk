@@ -40,6 +40,9 @@ pub(super) const DECIDED: &[&str] = &[
     "lease_losses",
     "lease_losses_total",
     "intent",
+    "child",
+    "children",
+    "join",
 ];
 
 /// The same of a private child.
@@ -52,6 +55,11 @@ pub(super) const CHILD: &[&str] = &[
     "idle_steps",
     "interaction",
     "receipt",
+    "deferrals",
+    "step_errors",
+    "child",
+    "children",
+    "join",
 ];
 
 /// Unchanged by an event that nobody decides.
@@ -67,6 +75,7 @@ pub(super) const KEPT: &[&str] = &[
     "step_errors",
     "lease_losses",
     "lease_losses_total",
+    "join",
 ];
 
 /// Written by the core or by nobody: never taken from the record in place of a port's answer.

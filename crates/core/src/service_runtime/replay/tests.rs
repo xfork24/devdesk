@@ -64,6 +64,20 @@ impl Book {
                     row["status"] = json!("waiting_agent");
                     Ok(Next::Suspended("agent.required", None))
                 }
+                ServiceOperation::Call => {
+                    let group = children::group(effect)?.unwrap();
+                    for one in &group.calls {
+                        let mut child = json!({"id":one["call_key"],"parent_request_id":"r","project_id":"p",
+                            "digest":"d","version":1,"contract":{},"interaction_mode":"none","input":{},
+                            "files":[],"status":"running","step":0,"told":true,"required":false});
+                        for key in ["call_key", "call_revision", "service"] {
+                            child[key] = one[key].clone();
+                        }
+                        private::add(row, child, false)?;
+                    }
+                    row["join"] = children::waits(&group.calls, group.until, false);
+                    Ok(Next::Suspended("child.accepted", None))
+                }
                 ServiceOperation::Complete => {
                     complete(row, effect)?;
                     Ok(Next::Suspended("request.completed", None))
@@ -74,6 +88,42 @@ impl Book {
         let kind = stands(&mut self.row, &made.unwrap());
         self.row["lease_losses"] = json!(0);
         failure::resolved(&mut self.row);
+        self.save(kind);
+    }
+    /// A child takes a step, or fails with this code.
+    fn child(&mut self, slot: usize, answer: std::result::Result<Value, &str>) {
+        let now = self.now;
+        let child = private::at_mut(&mut self.row, slot).unwrap();
+        let kind = match answer {
+            Ok(effect) => {
+                let scope = ExecutionScope::bind(child).unwrap();
+                let next = json!({"state":{},"effect":effect});
+                let made = reduce(&scope, child, &next, Facts::default(), now, |row, _, e| {
+                    complete(row, e)?;
+                    Ok(Next::Suspended("child.completed", None))
+                });
+                failure::resolved(child);
+                match made.unwrap() {
+                    Next::Suspended(kind, _) => kind,
+                    Next::Wake(_) => "child.waiting",
+                    _ => "child.progress",
+                }
+            }
+            Err(code) => {
+                assert!(private::absorb(child, &failure::coded(code), now));
+                match child["status"] == "running" {
+                    true => "child.waiting",
+                    false => "child.completed",
+                }
+            }
+        };
+        if child["status"] != "running" {
+            private::resume(&mut self.row, slot);
+        }
+        failure::resolved(&mut self.row);
+        if let Some(why) = private::held_up(&self.row).cloned() {
+            self.row["last_step_error"] = why;
+        }
         self.save(kind);
     }
     fn refuse(&mut self, code: &str) {
@@ -190,6 +240,55 @@ fn every_way_to_stop_or_end_comes_out_the_same() {
     book.save("request.failed");
     let found = history(&book.events).unwrap();
     assert_eq!(found["result"], "equal", "{found:#}");
+}
+
+/// Two children of three complete, one of them after a pause, and one is refused.
+fn family() -> Book {
+    let mut book = Book::new();
+    book.start();
+    let one = |key: &str| json!({"call_key":key,"call_revision":1,"service":"c"});
+    book.step(
+        json!({"state":{},"effect":{"kind":"call","calls":[one("a"),one("b"),one("c")]}}),
+        Value::Null,
+    );
+    let end = || json!({"kind":"complete","files":[],"result":{"a":1}});
+    book.child(1, Ok(json!({"kind":"continue"})));
+    book.child(2, Err("domain_service_rejected"));
+    book.child(3, Err("docker_daemon_unavailable"));
+    book.child(1, Ok(end()));
+    book.child(3, Ok(end()));
+    book
+}
+
+#[test]
+fn the_steps_and_failures_of_children_come_out_the_same() {
+    let book = family();
+    let receipt = book.row["receipt"]["calls"].clone();
+    let ends: Vec<_> = receipt.as_array().unwrap().iter().collect();
+    let ends: Vec<_> = ends.iter().map(|one| &one["status"]).collect();
+    assert_eq!(json!(ends), json!(["completed", "failed", "completed"]));
+    let found = history(&book.events).unwrap();
+    assert_eq!(found["result"], "equal", "{found:#}");
+    assert_eq!(found["decided"], 7);
+
+    let changed = |revision: usize, path: &str, value: Value| {
+        let mut events = book.events.clone();
+        let row = &mut events[revision - 1]["checkpoint"];
+        *row.pointer_mut(path).unwrap() = value;
+        let found = history(&events).unwrap();
+        found["steps"][revision - 1]["field"].clone()
+    };
+    // A child that failed is recorded as cancelled.
+    let state = changed(5, "/children/1/status", json!("cancelled"));
+    assert_eq!(state, "status");
+    let verdict = changed(6, "/children/2/decision/verdict/action", json!("close"));
+    assert_eq!(verdict, "verdict");
+    // The parent goes on before everybody has come to rest.
+    let early = changed(7, "/join", Value::Null);
+    assert_eq!(early, "join");
+    // A sibling of the child that took a step.
+    let other = changed(8, "/children/1/status", json!("completed"));
+    assert_eq!(other, "children");
 }
 
 /// Changes one recorded event, and everything that was derived from it.
