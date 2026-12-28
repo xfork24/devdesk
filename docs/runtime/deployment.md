@@ -9,7 +9,7 @@
 | 依赖 | 要求 |
 |---|---|
 | PostgreSQL | 一个可写端点。已验证版本为 17。跨机连接要加密，见[连接数据库](#连接数据库)。`LISTEN/NOTIFY` 和预备语句需要会话级连接，连接池代理不能用事务模式 |
-| 对象存储 | S3 兼容，区域固定为 `us-east-1`。HTTP 端点只允许 `127.0.0.1`，其余须用 HTTPS |
+| 对象存储 | S3 兼容，见[连接对象存储](#连接对象存储)。HTTP 端点只允许 `127.0.0.1`，其余须用 HTTPS |
 | 容器运行时 | Runtime 执行 ESM 处理器时需要。Linux 部署使用专用账户的 rootless Podman，由[安装脚本](#在-linux-上安装)配置。处理器在固定摘要的 Node 镜像中运行，Host 不会自动拉取。只运行 WASM 包时不需要 |
 | 领域 SDK 与 Python | 使用材料处理时，用 `DEVDESK_SDK` 指向 `sdk/domain`，用 `DEVDESK_PYTHON` 指定装好依赖的解释器 |
 | curl | Adapter 出站与对象存储访问使用系统 `curl` |
@@ -48,6 +48,7 @@
 | `generation` | 写入世代。数据库中的世代不同或已关闭时，所有写入被拒绝 |
 | `digest`、`packages` | 基准包摘要，以及摘要到本机绝对路径的映射。各机器路径可以不同，字节必须一致 |
 | `mirror` | 第二份对象存储，字段为 `bucket`、`access`、`secret`。写入要求两份都成功，读取时可从另一份补写 |
+| `object_store` | 对象存储的区域、证书、临时凭据和时限，见[连接对象存储](#连接对象存储) |
 | `lease_ms` | 调用租约时长，默认 30000，取值限制在 1000 到 120000 |
 | `node`、`host_id` | 进程标签和稳定主机标识。进程身份会附加启动时生成的 UUID |
 | `durability` | 可选的严格主备校验，见[数据库换主](storage-and-recovery.md#数据库换主) |
@@ -69,6 +70,22 @@
 经过隧道时，主机名写证书上的名称，再用 `hostaddr` 指定实际地址，例如 `postgresql://…@db.example:6432/devdesk?hostaddr=127.0.0.1&sslmode=verify-full`。证书不被接受或服务端没有启用 TLS 时，错误为 `database_untrusted`，修好后自动恢复。CA 文件无法读取时为 `database_authority`。
 
 客户端自己也计时，不依赖数据库或系统判断连接是否中断：连接 2 秒，建立会话时每次应答 4 秒，业务语句和提交 8 秒没有收到任何数据就放弃该连接，换新连接继续。没有收到应答的提交按结果未知处理，用原来的键重新查询。同步备库断开时，已放弃的提交在数据库中仍可能处于等待状态，它们计入 `connections`，不会越积越多。`migrate` 的语句没有这项时限。
+
+### 连接对象存储
+
+凭据和区域之外的情况写在 `object_store` 中，`mirror` 内也可以有自己的一份：
+
+| 字段 | 说明 |
+|---|---|
+| `region` | 签名使用的区域，默认 `us-east-1` |
+| `authority` | 自有 CA 的 PEM 文件。缺省使用系统 `curl` 信任的 CA |
+| `session_token` | 与 `access`、`secret` 配套的会话令牌 |
+| `credentials_file` | 会过期的凭据所在的 JSON 文件，字段为 `AccessKeyId`、`SecretAccessKey`，可加 `SessionToken` 和 `Expiration`。权限同配置文件。每次请求前读取，更换时先写好新文件再改名覆盖。服务单元看不到 `/run`，放在 `/etc/devdesk` 或状态目录下 |
+| `credentials_command` | 输出同样 JSON 的程序及其参数，与云厂商工具的 `credential_process` 相同。到期前 5 分钟或凭据被拒绝时重新运行，时限 30 秒 |
+| `stall_ms` | 多久没有任何数据往来就放弃，默认 30000，识别可能再晚几秒。它不限制传输总时长 |
+| `part_bytes` | 超过这个大小的文件分段上传，每段为这个大小，不小于 5242880。缺省整体上传。进程在上传中途退出会留下未完成的分段，请在存储桶上设置清理规则 |
+
+使用后两种凭据时不写 `access` 和 `secret`。存储桶名在主机名中的服务，直接把 `bucket` 写成 `https://<桶>.<S3 主机>`。单个对象不超过 64 MiB。
 
 ### Runtime 专用字段
 

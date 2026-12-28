@@ -20,6 +20,8 @@ mod line;
 mod link;
 #[path = "service_cluster/locks.rs"]
 mod locks;
+#[path = "service_cluster/objects.rs"]
+mod objects;
 #[path = "service_cluster/registry.rs"]
 mod registry;
 #[path = "service_cluster/retention.rs"]
@@ -33,6 +35,7 @@ use connections::{Connections, Shared};
 pub use desk::{Asked, Position, Search};
 use link::{Link, Session};
 use locks::{Held, Mode, TOO_NARROW};
+pub use objects::{Fault, Objects};
 pub use retention::Seal;
 pub use rounds::Caller;
 use serde_json::{Value, json};
@@ -707,101 +710,5 @@ impl<'a> Tx<'a> {
             }
         }
         Ok((offset + next, None))
-    }
-}
-
-/// Content-addressed S3 objects. Credentials travel over stdin,
-/// never in arguments, named files or logs. Loopback or HTTPS only.
-pub struct Objects {
-    prefix: String,
-    credentials: String,
-}
-impl Objects {
-    pub fn new(bucket: &str, access: &str, secret: &str, scope: &str) -> Outcome<Self> {
-        let url = url::Url::parse(bucket).map_err(|_| "invalid_bucket")?;
-        if !(url.scheme() == "https"
-            || (url.scheme() == "http" && url.host_str() == Some("127.0.0.1")))
-            || !url.username().is_empty()
-            || url.password().is_some()
-            || url.query().is_some()
-            || url.fragment().is_some()
-            || [access, secret].iter().any(|s| {
-                s.is_empty()
-                    || s.bytes()
-                        .any(|b| !b.is_ascii_graphic() || matches!(b, b'"' | b'\\' | b':'))
-            })
-        {
-            return Err("invalid_object_config".into());
-        }
-        let credentials = format!("user = \"{access}:{secret}\"\n");
-        Ok(Self {
-            prefix: format!("{}/{}", bucket.trim_end_matches('/'), scope),
-            credentials,
-        })
-    }
-    fn call(&self, key: &str, put: Option<&[u8]>, delete: bool) -> Outcome<Vec<u8>> {
-        use std::io::Write;
-        if key.len() != 64 || !key.bytes().all(|x| x.is_ascii_hexdigit()) {
-            return Err("invalid_digest".into());
-        }
-        let mut cmd = std::process::Command::new("curl");
-        cmd.args([
-            "-q",
-            "-fs",
-            "--max-time",
-            "30",
-            "--max-filesize",
-            "67108864",
-            "--config",
-        ])
-        .arg("-")
-        .args(["--aws-sigv4", "aws:amz:us-east-1:s3"]);
-        let mut config = tempfile::tempfile().map_err(|_| "object_io")?;
-        config
-            .write_all(self.credentials.as_bytes())
-            .map_err(|_| "object_io")?;
-        std::io::Seek::rewind(&mut config).map_err(|_| "object_io")?;
-        cmd.stdin(config).arg("--globoff");
-        let mut file = tempfile::NamedTempFile::new().map_err(|_| "object_io")?;
-        if delete {
-            cmd.args(["--request", "DELETE"]);
-        } else if let Some(data) = put {
-            file.write_all(data).map_err(|_| "object_io")?;
-            cmd.args(["--header", "If-None-Match: *", "--upload-file"])
-                .arg(file.path());
-        }
-        let result = cmd
-            .arg(format!("{}/{key}", self.prefix))
-            .output()
-            .map_err(|_| "object_io")?;
-        if result.status.success() {
-            Ok(result.stdout)
-        } else {
-            Err("object_unavailable".into())
-        }
-    }
-    /// The address identifies the exact generation; the digest verifies its contents.
-    pub fn seal(&self, address: &str, data: &[u8]) -> Outcome<()> {
-        let digest = devdesk_domain::MaterialRef::digest(data);
-        if data.len() > 67108864 {
-            return Err("object_limit".into());
-        }
-        // Conditional PUT may fail on replay or the acknowledgement can be
-        // lost. Only a verified read of the exact object proves success.
-        let attempt = self.call(address, Some(data), false);
-        if let Err(read) = self.read(address, &digest) {
-            return Err(attempt.err().unwrap_or(read));
-        }
-        Ok(())
-    }
-    pub fn delete_generation(&self, address: &str) -> Outcome<()> {
-        self.call(address, None, true).map(|_| ())
-    }
-    pub fn read(&self, address: &str, key: &str) -> Outcome<Vec<u8>> {
-        let data = self.call(address, None, false)?;
-        if devdesk_domain::MaterialRef::digest(&data) != key {
-            return Err("object_corrupt".into());
-        }
-        Ok(data)
     }
 }

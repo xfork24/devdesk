@@ -32,12 +32,10 @@ pub(super) struct Plan {
 
 fn stores(cfg: &Value, scope: &str) -> Outcome<(Objects, Option<Objects>)> {
     let place = |v: &Value| {
-        Objects::new(
-            text(v, "bucket")?,
-            text(v, "access")?,
-            text(v, "secret")?,
-            scope,
-        )
+        if let Some(file) = v["object_store"]["credentials_file"].as_str() {
+            private_config(file)?;
+        }
+        Objects::open(v, scope)
     };
     let main = place(cfg)?;
     let Some(second) = cfg.get("mirror") else {

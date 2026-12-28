@@ -52,6 +52,18 @@ def inventory(scope, psql):
     )
 
 
+def credentials(store, options):
+    """The key of a store as the services find it, see docs/runtime/deployment.md."""
+    if options.get("credentials_file"):
+        raw = Path(options["credentials_file"]).read_bytes()
+    elif options.get("credentials_command"):
+        raw = subprocess.check_output(options["credentials_command"], timeout=30)
+    else:
+        return store["access"], store["secret"], options.get("session_token")
+    found = json.loads(raw)
+    return found["AccessKeyId"], found["SecretAccessKey"], found.get("SessionToken")
+
+
 def download(store, scope, address):
     url = store["bucket"].rstrip("/")
     parsed = urlsplit(url)
@@ -67,11 +79,20 @@ def download(store, scope, address):
         )
     ):
         raise ValueError("protected object endpoint required")
+    options = store.get("object_store") or {}
+    access, secret, token = credentials(store, options)
     if not all(
-        re.fullmatch(r"[A-Za-z0-9+=/._-]+", store[k]) for k in ("access", "secret")
+        re.fullmatch(r"[A-Za-z0-9+=/._-]+", text) for text in (access, secret, token or "-")
     ):
         raise ValueError("invalid credentials")
-    auth = f'user = "{store["access"]}:{store["secret"]}"\n'
+    auth = f'user = "{access}:{secret}"\n'
+    if token:
+        auth += f'header = "x-amz-security-token: {token}"\n'
+    region = options.get("region", "us-east-1")
+    if not re.fullmatch("[A-Za-z0-9-]+", region):
+        raise ValueError("invalid region")
+    authority = options.get("authority")
+    trusted = ["--cacert", authority] if authority else []
     return subprocess.check_output(
         [
             "curl",
@@ -85,7 +106,8 @@ def download(store, scope, address):
             "-",
             "--globoff",
             "--aws-sigv4",
-            "aws:amz:us-east-1:s3",
+            f"aws:amz:{region}:s3",
+            *trusted,
             url + "/" + scope + "/" + address,
         ],
         input=auth.encode(),
