@@ -2406,7 +2406,7 @@ fn handoff_review(unrelated: bool) {
         .publish_project(&e.store.snapshot().unwrap().projects[0])
         .unwrap();
     e.context_reader = Some(Arc::new(experience::Reader::new(dir.path().into())));
-    let role = "software-development.role-team-manager:2";
+    let role = "software-development.role-team-manager:3";
     let manager = crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager");
     let proposer = crate::runtime::shipped(
         "software-development.agent-workflow-improvement-gpt-6-3-astra-codex",
@@ -2763,7 +2763,7 @@ fn standing_handoff_uses_bound_manager_and_tool_contract_in_auto_mode() {
         assert_eq!(saved["policy"]["verification_cases"], json!([]));
         assert_eq!(
             saved["policy"]["delegation"]["manager"]["agent_ref"],
-            agents["software-development.role-team-manager:2"]
+            agents["software-development.role-team-manager:3"]
         );
     }
     // A normal owner in agent_auto must preserve the operations the grants

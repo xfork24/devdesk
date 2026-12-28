@@ -1,7 +1,7 @@
 # 领域包源码编写（domain-package-authoring）
 
 <!-- shared:delegated-package -->
-受托交付领域包时，设计、实现和独立评审共同对照同一份 `facts.acceptance_criteria`：包含交付规则 R1–R11、公开用例以及编号附录 `addenda`。附录仅用于解释已签条款，不新增要求，引用时原样保留编号。校验失败时按报错原因定点修正（拒绝信息以 `[编号]` 开头）。`dependency_unavailable` 属于外部依赖故障，应汇报主管待恢复后重试，不作为交付缺陷返工。未通过检查的内容不得标注为已通过。
+受托交付领域包时，设计、实现和独立评审对照同一份 `facts.acceptance_criteria`：交付规则 R1–R11、公开用例和编号附录 `addenda`。附录解释已签条款，不新增要求，引用时照抄编号。失败按原因定点修正，拒绝信息以 `[编号]` 开头。`dependency_unavailable` 是外部依赖故障，报主管在恢复后重试，不当作交付缺陷返工。没有通过的内容不得写成已通过。
 <!-- /shared:delegated-package -->
 
 实现先做 SDK `check` 和 `ci`，再核对下文的规则和公开用例。
@@ -53,16 +53,16 @@
 |---|---|---|---|---|
 | R1 | 包标识 | id | 交付包的 id 与 package_id 不同 | 把 domain.json 顶层 id 改成 package_id，处理器键沿用同一前缀 |
 | R2 | 服务存在且可调用 | services[] | 没有已签 id 和版本的服务，handler 不是字符串，或 internal 为 true | 登记已签的 id 与 version，handler 填运行时处理器名，不写 internal: true |
-| R3 | 交付模式 | services[].modes | 模式集合与已签 delivery_modes 不同 | modes 逐项沿用 acceptance_criteria.service.modes |
+| R3 | 交付模式 | services[].modes | 模式集合与已签 delivery_modes 不同 | modes 逐项照抄 acceptance_criteria.service.modes |
 | R4 | 业务列出服务 | businesses[] | 已签业务没有列出该服务和版本，或业务写了页面 entry | businesses[].services 写 {id, version}，省略业务 entry |
-| R5 | 输入输出结构 | services[].input_schema、output_schema | 结构与已签不同（忽略 description、title、$comment、examples 和 required 的顺序） | 两份 Schema 的结构与 acceptance_criteria.service 保持一致，说明文字可自行补充 |
-| R6 | 资源与文件数 | services[].materials、ocr、dependencies、operations、resources、ui、min_files、max_files | 授权操作、识别引擎及顺序、已签页面提示或文件数范围与已签契约不符（ocr 默认 ocr.local/1，文件数默认 0） | 契约已声明的字段原样保留，未声明的字段省略且不填空列表；ui 原样保留已签提示，可额外补充其他提示 |
-| R7 | 平台 RPC 与扩展 | requires.rpc、requires.extensions | 与已签 requires_rpc 或 requires_extensions 的集合不同 | requires.rpc 原样沿用 acceptance_criteria.requires_rpc，requires.extensions 原样沿用 requires_extensions，未签署扩展时不写 |
+| R5 | 输入输出结构 | services[].input_schema、output_schema | 结构与已签不同（忽略 description、title、$comment、examples 和 required 的顺序） | 两份 Schema 照抄 acceptance_criteria.service，说明文字可以另写 |
+| R6 | 资源与文件数 | services[].materials、ocr、dependencies、operations、resources、ui、min_files、max_files | 授权范围、识别引擎及其顺序、已签的页面提示，或文件数范围与已签不同（ocr 缺省为 ocr.local/1，文件数缺省按 0） | 出现的字段照抄，没有出现的字段不写，不写空列表。ui 照抄已签的提示，可以再补充其他提示 |
+| R7 | 平台 RPC 与扩展 | requires.rpc、requires.extensions | 与已签 requires_rpc 或 requires_extensions 的集合不同 | requires.rpc 照抄 acceptance_criteria.requires_rpc，requires.extensions 照抄 requires_extensions，没有签署扩展时不写 |
 | R8 | 首次交付范围 | businesses、services、ui | 首次交付有别的业务或服务，或带了页面 | 只留一个业务和已签服务，删除顶层 ui 与 ui/ 文件 |
-| R9 | 公开用例 | verification.cases、verification.first | 正例 expected 字段未逐字匹配、文件输出字段未填写对应文件的 file_id，或反例未报错/报错信息未包含 reason 原文 | 将每条公开用例写成自动化测试并在本地全部通过后再提交；预期为 $workbook 或 $sha256 的字段应填对应文件的 file_id（与 complete.files 一致），不要填文件名 |
+| R9 | 公开用例 | verification.cases、verification.first | 正例 expected 字段不逐字相等，代表文件的字段填的不是该文件的 file_id，或反例没有失败、错误信息不含 reason 原文 | 把每条公开用例写成测试，在本地全部通过后再提交。预期写成 $workbook 或 $sha256 的字段填该文件的 file_id（与 complete.files 中的相同），不填文件名 |
 | R10 | 未改动的服务 | unchanged_services | 基线包里除 changed 以外的服务缺失，契约变化，或独立模块的路径、字节变化 | 从基线提交开始修改，只动 changed 列出的服务 |
 | R11 | 显示名称 | naming | 申请人指定的包名或服务名没有原样写进清单 | naming.package_title 写成 domain.json 顶层 title，naming.service_title 写成该服务的 title |
-| E11 | 检查点凭据齐全 | acceptance_report.public_tests | 公开用例虽全部通过，但试装未产生已签契约要求的凭据（例如没有用例真实调用识别引擎，或未记录跨请求写入后的重启核对） | 识别必须通过已获准的平台操作调用引擎（不得返回写死结果），且至少一条公开用例真实触发；跨请求状态须使用 state_get/state_put 保存（平台会在写入后重启并复核结果与后续用例）。若报告缺项，按标注责任方处理：平台问题重试本步骤，委托方问题用 needs_input 提出，均无需修改代码 |
+| E11 | 检查点凭据齐全 | acceptance_report.public_tests | 公开用例都通过，但试装没有留下已签契约需要的凭据，例如没有一条公开用例真实调用识别引擎，或没有写入完成后重启再核对的记录 | 识别只经已获准的平台操作调用引擎，不返回预置结果，至少一条公开用例要真实调用到。跨请求状态只用 state_get、state_put 保存。写入完成后平台会再重启一次，核对原请求的结果和后面的用例。缺项写明责任方，平台的重试本步骤，委托方的用 needs_input 提出，都不改代码 |
 
 提交前自检 R1、R2、R3、R4、R5、R6、R7、R8、R9、R10、R11、E11：逐条确认满足，有一条不满足就先改正，不提交。
 <!-- /shared:rules -->

@@ -2,7 +2,7 @@
 
 `plugins/software-development` 是面向软件工程交付的内置领域包：需求分析、架构设计、任务拆解、独立 Red/Green 测试、评审、项目回归、GitHub Pull Request 合并和工作区同步。L2 负责研发规则、流程和交付，L3 是自带的研发工作台。
 
-版本、服务和扩展以 [`domain.json`](../../plugins/software-development/domain.json) 为准，默认工作流、Standard、模型和岗位绑定以 [`catalog/defaults.json`](../../plugins/software-development/catalog/defaults.json) 为准。编写本页时包版本为 `0.6.108`，目录版本为 `software-development-31`。
+版本、服务和扩展以 [`domain.json`](../../plugins/software-development/domain.json) 为准，默认工作流、Standard、模型和岗位绑定以 [`catalog/defaults.json`](../../plugins/software-development/catalog/defaults.json) 为准。编写本页时包版本为 `0.6.109`，目录版本为 `software-development-31`。
 
 本包使用 L1 扩展 `engineering.git/1` 和 `engineering.tests/1`，只由开发 Host 执行，见[内置领域插件总览](README.md#运行位置)。领域功能对应的平台接口与 Rust 实现见[能力与实现入口](../design/domain-platform.md#能力与实现入口)。
 
@@ -135,7 +135,7 @@ SDK 把 `executor.type = phase` 编译为阶段派发契约和可核对的内部
 | --- | --- | --- |
 | `phase_requirements` 需求 | 分析师检查 Feature Request v3 与公开材料，必要时通过 `needs_input` 补件并提交 PRD | 独立评审 `requirements_review` 后人工确认 |
 | `phase_design` 设计与计划 | 取得只读基线，架构师结合 PRD 与测试配置提交设计和无环任务计划 | `design_review` 和 `plan_review` 各自独立评审与人工确认 |
-| `phase_integration` 实施与汇合 | 注册任务，按依赖并行运行 Task v24，汇合后封存工作区与差异，按子流程顺序汇总合入、红绿测试、代码评审、源和候选回归、交付评审原件 | `review` 独立评审并执行源分支回归 |
+| `phase_integration` 实施与汇合 | 注册任务，按依赖并行运行 Task v25，汇合后封存工作区与差异，按子流程顺序汇总合入、红绿测试、代码评审、源和候选回归、交付评审原件 | `review` 独立评审并执行源分支回归 |
 | `phase_delivery` PR 合入 | 发布源分支、核对目标、剔除临时验证目录、开 PR 并运行候选回归 | 产品经理出具 `product_acceptance`，人工确认当前候选一次，平台合入并同步 |
 
 需求、设计和计划由软件团队分别签署。最终 PR 同一候选只需一次人工确认。新候选必须重新提交回归与确认。工程审批独立于业务方的需求、业务验收和上线确认。

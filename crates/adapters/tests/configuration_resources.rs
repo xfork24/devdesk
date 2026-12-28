@@ -887,7 +887,7 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
     let defaults = e.configuration_defaults(None).unwrap();
     let codex_manager = state
         .resolve_agent(
-            defaults["role_agent_bindings"]["software-development.role-team-manager:2"]
+            defaults["role_agent_bindings"]["software-development.role-team-manager:3"]
                 .as_str()
                 .unwrap(),
         )
@@ -1524,7 +1524,7 @@ fn dsh_agents_can_be_bound_to_the_factory_manager_and_worker_roles() {
     let defaults = e.configuration_defaults(Some(project_id)).unwrap();
     let bindings = defaults["role_agent_bindings"].clone();
     let runtime_bindings = json!({
-        "software-development.role-team-manager:2": {
+        "software-development.role-team-manager:3": {
             "harness_ref": "builtin-harness-dsh-multi-provider:3",
             "model_ref": "builtin-model-glm-5-3:1"
         },
@@ -1541,7 +1541,7 @@ fn dsh_agents_can_be_bound_to_the_factory_manager_and_worker_roles() {
             "workflow_ref": defaults["workflow_ref"],
             "role_agent_bindings": bindings,
             "role_runtime_bindings": runtime_bindings,
-            "orchestrator_role_ref": "software-development.role-team-manager:2",
+            "orchestrator_role_ref": "software-development.role-team-manager:3",
             "orchestration": {"mode": "agent"},
             "harness_permission_ref": defaults["harness_permission_ref"],
             "sandbox_permission_ref": defaults["sandbox_permission_ref"],
@@ -1552,7 +1552,7 @@ fn dsh_agents_can_be_bound_to_the_factory_manager_and_worker_roles() {
     assert_eq!(saved["data"]["role_runtime_bindings"], runtime_bindings);
     assert_eq!(
         saved["data"]["orchestrator_role_ref"],
-        "software-development.role-team-manager:2"
+        "software-development.role-team-manager:3"
     );
 }
 

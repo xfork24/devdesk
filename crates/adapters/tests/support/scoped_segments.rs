@@ -46,7 +46,7 @@ fn start_mode(e: &Engine, planning: Option<&Peers>) -> Id {
     doc.as_object_mut().unwrap().remove("orchestrator_role_ref");
     let mut payload = json!({"role_agent_bindings":{},"orchestration":{"mode":"manual"}});
     if let Some(agent) = planning {
-        let role = "software-development.role-team-manager:2";
+        let role = "software-development.role-team-manager:3";
         doc["orchestrator_role_ref"] = json!(role);
         payload = json!({"orchestration":{"mode":"agent_auto"},"user_request":"Obtain all four reviewed receipts",
            "orchestrator_role_ref":role,"role_agent_bindings":{role:crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager")}});

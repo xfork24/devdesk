@@ -24,7 +24,7 @@ FEATURE_TITLE = "性能基准：已完成的需求交付"
 # The package's own role and deliveries, so the material and experience views are its pages.
 ROLE_ID = f"{DOMAIN}.role-developer"
 ROLE = f"{ROLE_ID}:2"
-MANAGER_ROLE = f"{DOMAIN}.role-team-manager:2"
+MANAGER_ROLE = f"{DOMAIN}.role-team-manager:3"
 REQUEST_DELIVERY = f"{DOMAIN}.delivery-feature-request:3"
 MATERIAL_DELIVERY = f"{DOMAIN}.delivery-benchmark-note"
 # A workflow the benchmark adds to its copy of the package: agent steps only, so it needs

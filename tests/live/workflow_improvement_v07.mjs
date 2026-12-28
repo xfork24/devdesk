@@ -115,7 +115,7 @@ async function rpc(method, params = {}, scope = true, refusal = false) {
 const command = (method, payload, target, expected_revision) =>
   rpc(method, { command_id: randomUUID(), target, expected_revision, payload });
 const team = "software-development.role-team-manager";
-const proposer = "software-development.agent-workflow-improvement-gpt-6-3-astra-codex:1";
+const proposer = "software-development.agent-workflow-improvement-gpt-6-3-astra-codex:3";
 const panel = () => page.frameLocator("iframe").first();
 const button = (root, name) => root.getByRole("button", { name, exact: true });
 const tasks = [
@@ -278,7 +278,7 @@ async function setup() {
       workflow_ref: base,
       role_agent_bindings: {
         ...defaults.role_agent_bindings,
-        [team + ":2"]: proposer,
+        [team + ":3"]: proposer,
       },
       harness_permission_ref: defaults.harness_permission_ref,
       sandbox_permission_ref: defaults.sandbox_permission_ref,
@@ -293,12 +293,12 @@ async function setup() {
       enabled: true,
       baseline_ref: base,
       proposer_ref: proposer,
-      proposal_workflow_ref: "software-development.workflow-improvement-proposal:2",
+      proposal_workflow_ref: "software-development.workflow-improvement-proposal:3",
       required_skill_refs: [
         "builtin-skill-agent-improvement:1",
         "software-development.skill-workflow-improvement:1",
       ],
-      feedback_workflow_ref: "software-development.workflow-improvement-feedback:3",
+      feedback_workflow_ref: "software-development.workflow-improvement-feedback:4",
       failure_code: "invalid_output",
       failure_step: "capture",
       editable_fields: {

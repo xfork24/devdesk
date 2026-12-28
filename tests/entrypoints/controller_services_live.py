@@ -65,7 +65,7 @@ def start(client, scope, service, owner, requirement):
     ]["data"]
     assert config["orchestration"]["mode"] in {"agent_auto", "agent"}
     assert (
-        config["role_agent_bindings"]["software-development.role-team-manager:2"]
+        config["role_agent_bindings"]["software-development.role-team-manager:3"]
         in MANAGERS
     )
     target = {

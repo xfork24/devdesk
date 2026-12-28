@@ -433,7 +433,7 @@ test("各原生工具组显示真实 Capability 和项目 Workflow 引用", asyn
 }) => {
   await setup(page);
   const defaults = await domainDefaults(page);
-  const managerRole = "software-development.role-team-manager:2";
+  const managerRole = "software-development.role-team-manager:3";
   const reviewerRole = "software-development.role-reviewer:2";
   const configured = new Map<string, string>();
   for (const [driver, label, harness, model, role] of [
@@ -755,7 +755,7 @@ test("Workflow 通用步骤保存发布并恢复草稿，执行确认绑定确�
   const name = "业务确认 " + crypto.randomUUID().slice(0, 6);
   await editor.getByLabel("流程名称", { exact: true }).fill(name);
   const orchestrator = editor.getByLabel("编排角色", { exact: true });
-  await orchestrator.selectOption("software-development.role-team-manager:2");
+  await orchestrator.selectOption("software-development.role-team-manager:3");
   await expect(
     orchestrator.locator("option[value]:not([value=''])"),
   ).toHaveText([/Team Manager/]);
@@ -790,7 +790,7 @@ test("Workflow 通用步骤保存发布并恢复草稿，执行确认绑定确�
   );
   expect(workflow.data.schema_version).toBe(6);
   expect(workflow.data.orchestrator_role_ref).toBe(
-    "software-development.role-team-manager:2",
+    "software-development.role-team-manager:3",
   );
   expect(workflow.data.steps[0].executor.type).toBe("control");
   const project = await rpc(page, "project.create", {

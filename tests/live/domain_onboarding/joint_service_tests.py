@@ -29,7 +29,7 @@ class IsolatedService(unittest.TestCase):
         ):
             self.assertEqual(harness_for_role(role), DSH)
         for role in (
-            "software-development.role-team-manager:2",
+            "software-development.role-team-manager:3",
             "domain-onboarding.role.tester:1",
             "software-development.role-reviewer:2",
         ):

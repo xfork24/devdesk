@@ -4,7 +4,7 @@ use super::*;
 const CONFIGURE: &str = "workflow.improvement.configure";
 const QUERY: &str = "query.workflow_improvement";
 const ROLES: [&str; 3] = [
-    "software-development.role-team-manager:2",
+    "software-development.role-team-manager:3",
     "software-development.role-analyst:2",
     "software-development.role-developer:2",
 ];

@@ -633,19 +633,31 @@ try {
   assert.equal(automation.size, privateIdentities.length);
   // In-flight work retains historical revisions by ID. New work uses the
   // current Feature, Task and validation skill from the active catalog.
-  const unlisted = new Set([
-    ...automation,
+  const packaged = new Set(active.sources.map(({ id }) => id));
+  for (const id of [
     "software-development.workflow-feature-development:28",
     "software-development.workflow-feature-development:29",
+    "software-development.workflow-feature-development:30",
     "software-development.workflow-task-development:23",
+    "software-development.workflow-task-development:24",
     "software-development.skill-deliverable-validation:2",
-  ]);
-  const packaged = new Set(active.sources.map(({ id }) => id));
-  for (const id of unlisted) assert(packaged.has(id), id);
+    "software-development.skill-deliverable-validation:3",
+    "software-development.role-team-manager:2",
+  ]) assert(packaged.has(id), id);
+  const latest = new Map();
+  for (const id of packaged) {
+    const [identity, revision] = id.split(":");
+    latest.set(identity, Math.max(latest.get(identity) ?? 0, Number(revision)));
+  }
+  const unlisted = new Set(automation);
+  for (const id of packaged) {
+    const [identity, revision] = id.split(":");
+    if (Number(revision) < latest.get(identity)) unlisted.add(id);
+  }
   const indexed = new Set(index.records.map((row) => row.id));
   assert(indexed.has(active.defaults.workflow_ref));
   assert(indexed.has(active.defaults.task_workflow_ref));
-  assert(indexed.has("software-development.skill-deliverable-validation:3"));
+  assert(indexed.has("software-development.skill-deliverable-validation:4"));
   assert.equal(
     index.records.filter((row) => row.id.startsWith("software-development."))
       .length,

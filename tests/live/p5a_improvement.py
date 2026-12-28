@@ -21,7 +21,7 @@ from p5a_repository_delivery import Client, DOMAIN, REPOSITORY, ROOT, boot, dige
 NAMESPACE = "software-development.p5a-improvement-trial"
 WORKFLOW = NAMESPACE + ".workflow:1"
 ENTITY = NAMESPACE + ".probe:1"
-ROLE = "software-development.role-team-manager:2"
+ROLE = "software-development.role-team-manager:3"
 
 
 def improvement_agent():
@@ -163,9 +163,9 @@ def configure(client, project, baseline, fields, cases, evaluation):
     existing = client.rpc("query.workflow_improvement")
     return client.command("workflow.improvement.configure", project, existing["revision"], {
         "enabled": True, "baseline_ref": baseline, "proposer_ref": PROPOSER,
-        "proposal_workflow_ref": "software-development.workflow-improvement-proposal:2",
+        "proposal_workflow_ref": "software-development.workflow-improvement-proposal:3",
         "required_skill_refs": ["builtin-skill-agent-improvement:1", "software-development.skill-workflow-improvement:1"],
-        "feedback_workflow_ref": "software-development.workflow-improvement-feedback:3",
+        "feedback_workflow_ref": "software-development.workflow-improvement-feedback:4",
         "failure_step": "compare", "failure_code": "domain_handler_rejected", "editable_fields": {PATCH: fields},
         "verification_cases": cases, "max_attempts": 2, "evaluation": evaluation,
     })

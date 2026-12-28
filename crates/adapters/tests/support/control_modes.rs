@@ -120,7 +120,7 @@ fn controls(mode: &str, next: &str) {
         call(
             "orchestration.open",
             json!({
-                "role_ref":"software-development.role-team-manager:2",
+                "role_ref":"software-development.role-team-manager:3",
                 "agent_ref":crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager")
             }),
         )

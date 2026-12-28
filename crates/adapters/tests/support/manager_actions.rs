@@ -246,7 +246,7 @@ pub(super) fn managed_by(
         &e,
         "orchestration.open",
         Some(&root),
-        json!({"role_ref":"software-development.role-team-manager:2","agent_ref":agent}),
+        json!({"role_ref":"software-development.role-team-manager:3","agent_ref":agent}),
     )
     .unwrap();
     cmd(

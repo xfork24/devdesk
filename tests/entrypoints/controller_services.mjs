@@ -53,7 +53,7 @@ test("internal services start their own workflows and the new manager can inspec
   }
   const manifest = read(dev, "catalog/manifest.json");
   const sources = (kind) => manifest.types[kind].map((file) => read(dev, "catalog/" + file));
-  const selected = defaults.role_agent_bindings["software-development.role-team-manager:2"];
+  const selected = defaults.role_agent_bindings["software-development.role-team-manager:3"];
   const agent = sources("agent").find((a) => `${a.identity}:${a.revision}` === selected);
   const capability = sources("capability").find((c) => `${c.identity}:${c.revision}` === agent.capability_ref);
   assert.ok(

@@ -82,7 +82,19 @@ async function extract(artifacts, cwd, verify) {
   const host = path.join(hostDir, "devdesk-host");
   if (verify) {
     const release = ["platform-release.mjs", "source-client.mjs", "source-host.mjs", "source-inspect.mjs"];
-    assert.deepEqual((await readdir(hostDir)).sort(), ["LICENSE.moby", "devdesk-host", ...release]);
+    // Operators use these files relative to the extracted Host. Check the
+    // complete tree, including unexpected files and missing migrations.
+    const { stdout: tracked } = await execFile("git", [
+      "ls-files", "-z", "--", "scripts/domain", "sql/runtime", "schemas/runtime-deployment.schema.json",
+    ], { cwd: root });
+    const tools = tracked.split("\0").filter(Boolean);
+    const expected = new Set(["LICENSE.moby", "devdesk-host", ...release, ...tools]);
+    for (const file of tools) {
+      for (let dir = path.dirname(file); dir !== "."; dir = path.dirname(dir)) expected.add(dir);
+      assert.equal(digest(await readFile(path.join(hostDir, file))),
+        digest(await readFile(path.join(root, file))), file);
+    }
+    assert.deepEqual((await readdir(hostDir, { recursive: true })).sort(), [...expected].sort());
     for (const file of release) {
       assert.equal(digest(await readFile(path.join(hostDir, file))),
         digest(await readFile(path.join(root, "scripts/release", file))), file);
@@ -245,24 +257,27 @@ try {
 from zipfile import ZipFile, ZIP_DEFLATED
 import json, sys
 
-def entity_contract(archive, name):
-    entities = json.loads(archive.read(name))
-    for entity in entities.values():
-        # A release may bind a newer revision of the same workflow.
-        entity["workflows"] = sorted(
-            (reference.rsplit(":", 1)[0], json.dumps(binding, sort_keys=True))
-            for reference, binding in entity.get("workflows", {}).items()
-        )
-    return entities
+def check_entities(current, previous):
+    assert current.keys() == previous.keys(), "Entity types changed"
+    for key, entity in current.items():
+        bindings = entity.pop("workflows", {})
+        original = previous[key].pop("workflows", {})
+        assert entity == previous[key], f"Entity schema changed: {key}"
+        for ref, binding in original.items():
+            assert ref in bindings and bindings[ref] == binding, f"Released binding changed: {ref}"
+        for ref in bindings.keys() - original.keys():
+            # New revisions may extend a list only with the same contract.
+            name, revision = ref.rsplit(":", 1)
+            prior = [int(r.rsplit(":", 1)[1]) for r in original if r.rsplit(":", 1)[0] == name]
+            assert prior and int(revision) > max(prior), f"Unexpected workflow: {ref}"
+            assert bindings[ref] == original[f"{name}:{max(prior)}"], f"New binding differs: {ref}"
 
 with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[3]) as fixture:
     manifest = json.loads(original.read("manifest.json"))
     fixture_manifest = json.loads(fixture.read("manifest.json"))
     entity_path = manifest["entity_types"]
     fixture_entity_path = fixture_manifest["entity_types"]
-    assert entity_contract(original, entity_path) == entity_contract(fixture, fixture_entity_path), (
-        "Entity schemas or workflow binding contracts changed"
-    )
+    check_entities(json.loads(original.read(entity_path)), json.loads(fixture.read(fixture_entity_path)))
     def packaged_sources(archive):
         bundle = json.loads(archive.read("configurations/manifest.json"))
         indexed = {}
