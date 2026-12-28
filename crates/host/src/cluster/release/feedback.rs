@@ -25,7 +25,7 @@ fn signal(event: &Value) -> Option<&'static str> {
     }
 }
 
-/// The fact of a request that ended, without a word about who asked for what. `None`: it is no
+/// The fact of a blocked or ended request, without a word about who asked for what. `None`: it is no
 /// evidence, for example because it was cancelled.
 pub(super) fn fact(
     source: &str,
@@ -79,10 +79,9 @@ pub(super) fn link(feed: &mut Value, fact: &Value) -> (u64, String) {
     (at, chain)
 }
 
-/// Called in the transaction that ends a request, while it is still bound to its release. Writes
-/// rows of this request only: which place a fact gets in the feeds is decided later, so requests
-/// that end at the same time do not wait for each other.
-pub(in crate::cluster) fn ended(t: &mut Tx, r: &Value, event: &Value) -> Result<()> {
+/// Capture a block or terminal transition in the same transaction as its event.
+/// Feed order is assigned later so concurrent requests need not wait for each other.
+pub(in crate::cluster) fn observe(t: &mut Tx, r: &Value, event: &Value) -> Result<()> {
     let Some(release) = r["release_id"].as_str() else {
         return Ok(());
     };
@@ -99,6 +98,10 @@ pub(in crate::cluster) fn ended(t: &mut Tx, r: &Value, event: &Value) -> Result<
             return Err("evidence_conflict".into());
         }
     }
+    // A blocked request can still resume. Count usage only at its final outcome.
+    if !super::super::terminal(r) {
+        return Ok(());
+    }
     let change = &t.peek("release", release)?["improvement"];
     if change.is_object() {
         let usage = improvement::usage(change, r)?;
@@ -108,8 +111,8 @@ pub(in crate::cluster) fn ended(t: &mut Tx, r: &Value, event: &Value) -> Result<
     Ok(())
 }
 
-/// Gives the facts of ended requests their places. One transaction at a time does this, in the
-/// order in which the requests ended. Says whether there was something to do.
+/// Gives committed facts their places. One transaction at a time does this, in the
+/// order of the recorded events. Says whether there was something to do.
 pub(in crate::cluster) fn settle(c: &Cluster) -> Outcome<bool> {
     let open = |t: &mut Tx| Ok(t.count("release_evidence")? + t.count("release_use")? > 0);
     if !c.db.read(open)? {

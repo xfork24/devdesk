@@ -992,7 +992,10 @@ test("跨项目发布只确认服务器预览的正文、适用条件和摘要",
       expect(p.payload.candidate_digest).toBe(candidate);
       actions.push(p.payload.publication);
       if (p.payload.publication === "preview")
-        return reply({ revision: actions.length === 1 ? 1 : 0, export: exported });
+        return reply({
+          revision: actions.length === 1 ? 1 : 0,
+          export: exported,
+        });
       expect(p.payload).toEqual({
         publication: "publish",
         candidate_digest: candidate,

@@ -8,7 +8,7 @@ pub(super) mod distribution;
 mod feedback;
 pub(super) mod improvement;
 pub(crate) use feedback::import;
-pub(super) use feedback::{ended, settle};
+pub(super) use feedback::{observe, settle};
 pub(super) mod migration;
 mod registry;
 mod rollout;

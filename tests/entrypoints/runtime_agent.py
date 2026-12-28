@@ -79,11 +79,15 @@ def denied(pool, method, role, expected, **args):
     raise AssertionError(f"unexpected tool access by {role}")
 
 
+def registrar_model():
+    image = os.environ.get("DEVDESK_AGENT_OCI")
+    return "oci/" + image if image else "zai-coding-cn/glm-5.3-flash"
+
+
 def exercise(pool, name):
     package(pool)
     agent = "test-registrar"
-    image = os.environ.get("DEVDESK_AGENT_OCI")
-    model = "oci/" + image if image else "zai-coding-cn/glm-5.3-flash"
+    model = registrar_model()
     # Without parameters the classification of the model chooses the tool, and nothing else.
     register = {
         "kind": "atomic",

@@ -9,7 +9,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from domain_runtime import ROOT, until
-from runtime_agent import Turn
+from runtime_agent import Turn, registrar_model
 from runtime_pool import post, stop
 from runtime_release import _import, _sign, propose
 from runtime_upgrade import _refused
@@ -105,9 +105,7 @@ def campaign(pool):
         "role": "agent",
         "principal": "registrar-agent",
     }
-    agents = {
-        role: {"principal": "registrar-agent", "model": "zai-coding-cn/glm-5.3-flash"}
-    }
+    agents = {role: {"principal": "registrar-agent", "model": registrar_model()}}
     pool.cfg["agents"] = agents
     pool.start("control")
 
@@ -142,17 +140,41 @@ def campaign(pool):
     choose("promote", old)
     bad = submit(pool)
 
-    def failed():
-        state = pool.rpc("get", request_id=bad["request_id"])
-        return state if state["status"] == "failed" else None
+    # A missing binding is an operator fault. It must stay actionable.
+    incident = pool.wait(bad["request_id"], "blocked")
+    assert incident["handling"]["code"] == "invalid_principal", incident
+    assert incident["handling"]["responsible"] == "operator", incident
+    stop(worker)
+    pool.host = current
+    # Old runtimes may not export blocked transitions. Reproduce the same fault
+    # on the upgraded worker before changing either the binding or the protocol.
+    before = manage("evidence")["items"]
+    worker = pool.start("runtime")
 
-    incident = until(failed)
-    assert incident["error"]["code"] == "invalid_principal", incident
+    def resolve(row, action):
+        pool.rpc(
+            "resolve",
+            "admin",
+            request_id=bad["request_id"],
+            revision=row["revision"],
+            action=action,
+            reason="Missing registrar binding",
+            command_id=uid(),
+        )
+
+    resolve(incident, "resume")
+    repeated = pool.wait(bad["request_id"], "blocked")
+    assert repeated["revision"] > incident["revision"]
+    assert repeated["handling"]["code"] == "invalid_principal", repeated
     page = manage("evidence")
+    assert page["items"][:-1] == before and len(page["items"]) == len(before) + 1, page
+    assert page["items"][-1]["kind"] == "step_failed", page
     project, imported = _import(pool, page)
+    resolve(repeated, "cancel")
+    pool.wait(bad["request_id"], "cancelled")
+    assert manage("evidence")["items"] == page["items"]
     stop(worker)
     pool.cfg.update(protocol=2, agents=agents)
-    pool.host = current
     # Replay in a separate ephemeral namespace. There is no production token,
     # external tool, or model session on this replay path.
     trial = copy.copy(pool)

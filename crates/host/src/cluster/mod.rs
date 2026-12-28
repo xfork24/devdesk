@@ -284,10 +284,11 @@ impl Cluster {
         t.put("request", key, r, due)?;
         // Late evidence belongs to the live audit trail. It must neither
         // re-count a completed release nor queue a replacement archive.
-        if terminal(r) && t.get("archive", key)?.is_null() {
-            if self.cfg["managed_release"] == true {
-                release::ended(t, r, &event)?;
-            }
+        let ended = terminal(r) && t.get("archive", key)?.is_null();
+        if self.cfg["managed_release"] == true && (ended || kind == "request.blocked") {
+            release::observe(t, r, &event)?;
+        }
+        if ended {
             t.put(
                 "archive",
                 key,
