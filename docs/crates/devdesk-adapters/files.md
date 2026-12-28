@@ -278,7 +278,7 @@
 | [tests/schema_contracts.rs](../../../crates/adapters/tests/schema_contracts.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（全量 Schema 与定义离线往返校验） |
 | [tests/service_cluster.rs](../../../crates/adapters/tests/service_cluster.rs) | The cluster store against a real PostgreSQL. `DEVDESK_TEST_POSTGRES` names a database this suite may write to; every test uses its own scope. |
 | [tests/settings_concurrency.rs](../../../crates/adapters/tests/settings_concurrency.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（全局设置并发版本控制测试） |
-| [tests/source_revision_identity.rs](../../../crates/adapters/tests/source_revision_identity.rs) | A concept is identified only by `identity:revision`. Re-adopting the same reference must never fail, whatever its content, and later content wins. |
+| [tests/source_revision_identity.rs](../../../crates/adapters/tests/source_revision_identity.rs) | Ordinary imports of an identity and revision are idempotent only for identical content. |
 | [tests/standard_snapshots.rs](../../../crates/adapters/tests/standard_snapshots.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（规范快照与采用合同测试） |
 | [tests/state_bindings.rs](../../../crates/adapters/tests/state_bindings.rs) | The state binding rule has a second implementation in the SDK (`checkStateBindings` in sdk/domain/lib/package.mjs). Both judge the same table; see sdk/domain/tests/state-bindings.test.mjs. |
 | [tests/support/adoption_restart.rs](../../../crates/adapters/tests/support/adoption_restart.rs) | Stop the real SQLite writer after each durable boundary, before the caller can observe success. Only the provider observations come from a fixture. |

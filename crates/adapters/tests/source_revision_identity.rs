@@ -1,5 +1,4 @@
-//! A concept is identified only by `identity:revision`. Re-adopting the same
-//! reference must never fail, whatever its content, and later content wins.
+//! Ordinary imports of an identity and revision are idempotent only for identical content.
 #[path = "../../../tests/support/runtime.rs"]
 mod runtime;
 
@@ -81,29 +80,41 @@ fn readopting_identical_sources_with_several_revisions_succeeds() {
 }
 
 #[test]
-fn readopting_the_same_revision_with_different_content_succeeds() {
+fn readopting_the_same_revision_with_different_content_is_refused() {
     let (_dir, engine) = engine();
+    let original = spec("test-spec", 1, "# original\n");
     engine
-        .adopt_domain_sources(&[spec("test-spec", 1, "# original\n")])
+        .adopt_domain_sources(std::slice::from_ref(&original))
         .unwrap();
-    engine
+    let error = engine
         .adopt_domain_sources(&[spec("test-spec", 1, "# edited without a bump\n")])
+        .unwrap_err();
+    assert_eq!(error.code, "source_revision_conflict");
+    engine
+        .adopt_domain_sources(&[original, spec("test-spec", 2, "# edited\n")])
         .unwrap();
 }
 
 #[test]
-fn changed_content_under_a_multi_revision_identity_succeeds() {
+fn a_collision_on_either_revision_rejects_the_whole_import() {
     let (_dir, engine) = engine();
+    let original = [
+        spec("test-spec", 1, "# one\n"),
+        spec("test-spec", 2, "# two\n"),
+    ];
+    engine.adopt_domain_sources(&original).unwrap();
+    for revision in [1, 2] {
+        let error = engine
+            .adopt_domain_sources(&[
+                spec("test-spec", 3, "# must not leak\n"),
+                spec("test-spec", revision, "# conflicting edit\n"),
+            ])
+            .unwrap_err();
+        assert_eq!(error.code, "source_revision_conflict");
+    }
+    // A partial write would conflict with this distinct body for revision 3.
+    engine.adopt_domain_sources(&original).unwrap();
     engine
-        .adopt_domain_sources(&[
-            spec("test-spec", 1, "# one\n"),
-            spec("test-spec", 2, "# two\n"),
-        ])
-        .unwrap();
-    engine
-        .adopt_domain_sources(&[
-            spec("test-spec", 1, "# one edited\n"),
-            spec("test-spec", 2, "# two edited\n"),
-        ])
+        .adopt_domain_sources(&[spec("test-spec", 3, "# three\n")])
         .unwrap();
 }

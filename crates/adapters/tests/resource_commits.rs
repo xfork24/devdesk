@@ -592,18 +592,25 @@ fn immutable_sources_publish_with_their_exact_head() {
     change.fingerprint = "attempted-source-overwrite".into();
     change.read_set = ReadSet::new(vec![
         ResourceVersion {
-            resource: source_key,
+            resource: source_key.clone(),
             revision: 1,
         },
         ResourceVersion {
-            resource: head_key,
+            resource: head_key.clone(),
             revision: 1,
         },
     ])
     .unwrap();
     change.changes[0].value["data"]["body"] = json!("Changed immutable body");
-    // The source immutability trigger was removed; the overwrite is accepted.
-    assert!(store.commit_changes(&change).is_ok());
+    assert_eq!(
+        store.commit_changes(&change).unwrap_err().code,
+        "source_revision_conflict"
+    );
+    let after = store.read_resources(&[source_key, head_key]).unwrap();
+    for (before, current) in read.iter().zip(after.iter()) {
+        assert_eq!(current.revision, before.revision);
+        assert_eq!(current.value, before.value);
+    }
 }
 
 #[test]
