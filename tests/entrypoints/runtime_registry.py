@@ -19,7 +19,7 @@ SIZE = """SELECT coalesce(max(length(body::text)),0) FROM runtime_record
 OPEN = """SELECT count(*) FROM runtime_record WHERE kind='request'
     AND body->>'status' NOT IN ('completed','failed','cancelled')"""
 AUDIT = """SELECT coalesce(json_agg(body ORDER BY (body->>'at')::bigint),'[]')
-    FROM runtime_record WHERE kind='release_audit' AND body#>>'{command,op}'='remove_node'"""
+    FROM runtime_record WHERE kind='audit' AND body->>'kind'='release' AND body->>'action'='remove_node'"""
 
 
 class Releases:
@@ -157,8 +157,8 @@ def lost_node(args):
             "unknown_node", "remove_node", node=holder, expected_revision=2
         )
         audit = json.loads(pool.sql(AUDIT))
-        assert {row["command"]["node"] for row in audit} == nodes
-        assert {row["principal"] for row in audit} == {"admin"}
+        assert {row["detail"]["command"]["node"] for row in audit} == nodes
+        assert {row["actor"] for row in audit} == {"admin"}
         assert releases.manage("raise_minimum", **raise_minimum)["minimum_protocol"] == 2
         # The sleeper wakes up. It registers again, and has no right from before.
         asleep.send_signal(signal.SIGCONT)

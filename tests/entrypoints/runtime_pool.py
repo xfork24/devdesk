@@ -91,7 +91,8 @@ class Pool(ExitStack):
         self.path.touch(mode=0o600)
         self.path.write_text(json.dumps(self.cfg))
 
-    def start(self, role):
+    def start(self, role, **own):
+        """`own`: what only the file of this process says."""
         number = port()
         label = f"{role}-{number}"
         home = self.root / label
@@ -110,6 +111,7 @@ class Pool(ExitStack):
             }
         if role != "control":
             settings.pop("tokens", None)
+        settings.update(own)
         conf.write_text(json.dumps(settings))
         with (self.out / f"{label}.log").open("wb") as log:
             proc = subprocess.Popen(

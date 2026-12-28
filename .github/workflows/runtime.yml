@@ -97,7 +97,7 @@ jobs:
           - group: recovery
             suites: failures continuity backlog semantics migration parallel idle
           - group: retention
-            suites: retention retention-ledger policy
+            suites: retention retention-ledger policy operators
     steps: &steps
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:

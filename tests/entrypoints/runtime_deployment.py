@@ -273,18 +273,18 @@ def listen(args, state):
     cfg = json.loads(file.read_text())
     sh('systemctl', 'stop', 'devdesk@control')
     try:
-        for address, reason in {'control.example': 'invalid_listen', '203.0.113.9': 'bind_failed 203.0.113.9:9071'}.items():
+        for address, reason in {'control.example': '"code":"invalid_listen"', '203.0.113.9': '"code":"bind_failed"'}.items():
             private(file, {**cfg, 'listen': address})
             assert sh('systemctl', 'start', 'devdesk@control', check=False, quiet=True).returncode
             sh('systemctl', 'stop', 'devdesk@control')
             told = sh('journalctl', '-u', 'devdesk@control', '-n', '30', '-o', 'cat', '--no-pager')
-            assert f'DevDesk: {reason}' in told, told
+            assert '"process.failed"' in told and reason in told, told
         private(file, {**cfg, 'listen': '0.0.0.0'})
         sh('systemctl', 'start', 'devdesk@control')
         open_to = sh('ss', '-Hltn', 'sport = :9071')
         assert '0.0.0.0:9071' in open_to and healthy(), open_to
         told = sh('journalctl', '-u', 'devdesk@control', '-n', '5', '-o', 'cat', '--no-pager')
-        assert 'without TLS' in told, told
+        assert '"listener.unprotected"' in told, told
     finally:
         private(file, cfg)
         sh('systemctl', 'restart', 'devdesk@control')

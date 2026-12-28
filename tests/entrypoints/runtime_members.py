@@ -354,7 +354,9 @@ def wrong(args):
         for process in (control, runtime):
             text = log(where, process)
             for name in names[:4]:
-                assert text.count("is refused: " + reasons[name]) == 1, text
+                told = [json.loads(line) for line in text.splitlines()]
+                told = [r for r in told if r["event"] == "service.refused"]
+                assert sum(r["code"] == reasons[name] for r in told) == 1, text
         # The same fault of the main deployment ends the process.
         own = where.main.cfg["generation"]
         where.main.cfg["generation"] = uuid.uuid4().hex

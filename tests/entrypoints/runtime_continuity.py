@@ -57,7 +57,7 @@ def takeover(args):
         )
         log = pool.out / f"{node.rsplit('-', 5)[0]}.log"
         began = time.monotonic()
-        until(lambda: "request interrupted" in log.read_text(), 10)
+        until(lambda: "request.interrupted" in log.read_text(), 10)
         assert time.monotonic() - began < 5, "the handler ran on without a right"
 
 
