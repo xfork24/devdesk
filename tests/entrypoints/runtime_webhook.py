@@ -94,7 +94,8 @@ def exercise(args):
                     )
         finally:
             server.shutdown()
-    assert len(received) == 2 and received[0] == received[1]
+    # Tried again after an error, and sent again by an administrator.
+    assert len(received) == 3 and len(set(received)) == 1
     result = {
         "posts": len(received),
         "unique": len(set(received)),

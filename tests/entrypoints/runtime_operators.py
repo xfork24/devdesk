@@ -521,6 +521,60 @@ def agents(args):
         assert pool.rpc("requests", "admin", responsible="compensator")["items"] == []
 
 
+def workers(args):
+    """An adapter counts its calls to a target, an executor its turns, model calls and tokens."""
+    import runtime_executor as executing
+    import runtime_saga as saga
+
+    with saga.deployment(args) as pool:
+        pool.reset()
+        for one in pool.adapters:
+            stop(one)
+        number, shared = port(), pool.cfg
+        pool.cfg = {**shared, "metrics": {"port": number}}
+        pool.adapters = [saga.adapter(pool)]
+        pool.cfg = shared
+        order = saga.Order(pool)
+        step = order.wait()
+        view = order.actor.command("approver", "audit", key=step["key"])["audit"]
+        order.approve(view["payload"]["action"])
+        rows = until(
+            lambda: (
+                (r := scrape(number))
+                and any("devdesk_target_calls_total{" in name for name in r)
+                and r
+            ),
+            60,
+        )
+        calls = {n: v for n, v in rows.items() if n.startswith("devdesk_target_calls")}
+        assert any('outcome="answered"' in name for name in calls), calls
+        assert not any(order.receipt["request_id"] in name for name in rows)
+        assert rows['devdesk_build_info{role="adapter",version="0.6.0"}'] == 1
+
+    provider, number = executing.Provider().start(), port()
+    policy = executing.policy(budget=100_000, cost=900)
+    with executing.governed(args, policy) as pool:
+        executing.open_pool(pool)
+        turn = executing.Executor(pool, provider, metrics={"port": number}).start()
+        rid = pool.submit("plain")
+        assert executing.note(pool, rid) == "done"
+        rows = until(
+            lambda: (
+                (r := scrape(number))
+                and r.get('devdesk_agent_turns_total{outcome="delivered"}')
+                and r
+            )
+        )
+        assert rows['devdesk_model_calls_total{outcome="answered"}'] >= 1, rows
+        assert rows['devdesk_model_tokens_total{kind="output"}'] > 0, rows
+        assert not any(rid in name or "stand-in" in name for name in rows)
+        told = [json.loads(line) for line in turn.said().splitlines()]
+        mine = [r for r in told if r.get("request_id") == rid]
+        assert {"agent.turn_claimed", "agent.delivered"} <= {r["event"] for r in mine}
+        assert all(r["role"] == "agent" and r["node"] for r in told), told
+        assert executing.KEY not in turn.said()
+
+
 CASES = {
     "log": log,
     "metrics": metrics,
@@ -529,6 +583,7 @@ CASES = {
     "audit": audit,
     "refusals": refusals,
     "agents": agents,
+    "workers": workers,
 }
 
 if __name__ == "__main__":

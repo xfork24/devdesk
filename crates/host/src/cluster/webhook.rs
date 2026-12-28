@@ -213,4 +213,24 @@ fn local_delivery_replica() {
     })
     .unwrap();
     assert!(!advance(&c, &client).unwrap());
+    if first {
+        return;
+    }
+    // Given up, and sent again by an administrator: the receiver gets the same event.
+    c.db.write(|t| {
+        let mut job = t.get("webhook", &key)?;
+        bury(&c, t, &mut job, "receiver_refused");
+        t.put("webhook", &key, &job, None)
+    })
+    .unwrap();
+    let admin = json!({"principal":"admin","role":"admin"});
+    let order =
+        json!({"action":"resend","reason":"it is back","command_id":"again","deliveries":[key]});
+    deliveries::handle(&c, &admin, deliveries::METHODS[1], &order).unwrap();
+    assert!(advance(&c, &client).unwrap());
+    let job = c.db.read(|t| t.get("webhook", &key)).unwrap();
+    assert_eq!(
+        (&job["state"], &job["resent"]),
+        (&json!("delivered"), &json!(1))
+    );
 }
