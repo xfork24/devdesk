@@ -141,9 +141,26 @@ fn whoever_stops_waiting_does_not_know_the_end() {
     let reply = exchange(&model(port, Protocol::OpenAi), &json!({}), limit, || true);
     assert_eq!(reply.outcome, Outcome::Unknown);
     assert!(began.elapsed() < Duration::from_secs(5));
-    let limit = Duration::from_millis(300);
+    // At the minimum admitted budget the connection can be established
+    // and the body sent, even though the provider never answers.
+    let limit = Duration::from_secs(1);
     let reply = exchange(&model(port, Protocol::OpenAi), &json!({}), limit, || false);
     assert_eq!(reply.outcome, Outcome::Unknown);
+}
+
+#[test]
+fn a_subsecond_grant_never_contacts_the_provider() {
+    let socket = TcpListener::bind("127.0.0.1:0").unwrap();
+    socket.set_nonblocking(true).unwrap();
+    let endpoint = model(socket.local_addr().unwrap().port(), Protocol::OpenAi);
+    for ms in [0, 300, 999] {
+        let reply = exchange(&endpoint, &json!({}), Duration::from_millis(ms), || false);
+        assert_eq!(reply.outcome, Outcome::Unsent);
+    }
+    assert_eq!(
+        socket.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
 }
 
 #[test]
