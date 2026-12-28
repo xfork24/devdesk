@@ -363,7 +363,7 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 | `service.requests` | admin、requester（自己的） | 按 `request_id`、`request_key`、`owner`、`status`、`responsible`、`since`、`until` 检索，最近受理的在前。`status` 与 `responsible` 可以是一个值或一组值。`limit` 为 1 到 100。`responsible` 除了 `handling` 的取值，还有 `compensator`：等待撤销 Agent 写入的请求。一页可能少于 `limit`，`next_cursor` 为空才是读完 |
 | `service.review` | admin、requester（自己的） | 一个请求的快照、业务操作与证据，以及现在会被接受的动作 `actions`，每个动作列出要填的内容。`elsewhere` 是要由别人或别的接口完成的动作。requester 得不到节点、代次和证据 |
 | `service.respond` | 当前交互指派的角色 | `interaction_id`、`revision`、`action`、`answer`、`command_id`。会签时 approver 不能是请求所有者 |
-| `service.cancel` | requester（自己的） | 有未结清的外部操作时停在 `cancelling` |
+| `service.cancel` | requester（自己的） | 先进入 `cancelling`，没有未结清的外部操作时随即成为 `cancelled` |
 | `service.resolve` | admin | 处置停住、持续重试的请求：`action`、`reason`、`revision`、`command_id`。`resume` 与 `cancel` 恢复或取消，`replace_undo`（`key`、可选 `units`）重新登记被拒的逆向，`accept_residual`（`items`、`responsible`）按残留金额结案。允许的动作见快照的 `handling`，处置记录保留在 `resolutions`。开发 Host 只接受本机会话 |
 | `service.download` | requester（自己的） | 取一个 `final` 文件，`metadata_only: true` 时只返回元数据 |
 | `service.archive` | admin | 读取终态归档，尚未写成时返回 `pending: true`。超过 8 MiB 的归档返回 `segments`，用 `segment` 参数从 0 起逐段读取，按序拼接后核对 `sha256`。请求已被清理时，`document: "records"` 读取一起归档的记录，未清理时返回 `not_archived` |

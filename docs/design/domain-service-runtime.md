@@ -47,13 +47,17 @@ flowchart TB
 | 模块 | 负责 |
 |---|---|
 | [`service_runtime/continuation.rs`](../../crates/core/src/service_runtime/continuation.rs) | `reduce`：核对执行范围，应用一个效果，推进步号，写出检查点 |
-| [`service_runtime/decision.rs`](../../crates/core/src/service_runtime/decision.rs) | 把结果和错误归类为继续、等待、退避、核对、停止、补偿或结案。检查点格式与语义标识 `devdesk.service/1` |
+| [`service_runtime/decision.rs`](../../crates/core/src/service_runtime/decision.rs) | 把结果和错误归类为继续、等待、退避、停止、补偿或结案。检查点格式与语义标识 `devdesk.service/1` |
+| [`service_runtime/transition.rs`](../../crates/core/src/service_runtime/transition.rs) | 请求怎样停住、停止和结束：取消、期限、丢失租约、失去许可、委托失败。`blocked`、`cancelling`、`cancelled`、`failed` 只在这里写入 |
+| [`service_runtime/deadline.rs`](../../crates/core/src/service_runtime/deadline.rs) | 期限是否已到。等人的时间不计入 |
 | [`service_runtime/capability.rs`](../../crates/core/src/service_runtime/capability.rs) | 从服务契约算出能力清单，与目标环境的授权逐项比对 |
 | [`service_runtime/provider.rs`](../../crates/core/src/service_runtime/provider.rs) | 在授权范围内选择 OCR、模型等候选 |
 | [`service_binding.rs`](../../crates/core/src/service_binding.rs) | 解析事务声明和业务键，生成整批计划 |
 | [`service_transactions/`](../../crates/core/src/service_transactions/) | 业务事务账本、许可、核对、补偿和 Saga 的下一动作 |
 
-开发 Host 的 [runner](../../crates/host/src/services/runner.rs)、集群的 [worker](../../crates/host/src/cluster/worker.rs) 和[嵌套调用](../../crates/host/src/cluster/nested.rs)都调用同一个 `reduce`。取得事实、验证执行权和原子提交由宿主负责，因此存储和并发模型可以不同。
+开发 Host 的 [runner](../../crates/host/src/services/runner.rs)、集群的 [worker](../../crates/host/src/cluster/worker.rs) 和[嵌套调用](../../crates/host/src/cluster/nested.rs)都调用同一个 `reduce`。取得事实、验证执行权和原子提交由宿主负责，因此存储和并发模型可以不同。宿主把发生的事交给内核，按返回的动作保存、释放和安排唤醒，不自行决定状态。[state_tests.rs](../../crates/host/src/cluster/state_tests.rs) 检查两个宿主的源码。
+
+取消在两种环境中都先进入 `cancelling`，外部没有未结清的内容时随即成为 `cancelled`。
 
 ### 一个步骤怎样执行
 
@@ -175,6 +179,7 @@ sequenceDiagram
 
 | 场景 | 验证内容 |
 |---|---|
+| [取消与停止](../../tests/entrypoints/runtime_states.py) | 同一 ZIP 在两种环境中于等人、计算和操作已派发时取消，状态序列相同。集群中拒绝、撤权和节点失联后的状态与原因 |
 | [P · 双态对照](../../tests/entrypoints/runtime_parity.py) | 同一 ZIP 在两种环境中的确认、拒绝、取消、文件、重放和越权检查 |
 | [J · 边界](../../tests/entrypoints/runtime_boundary.py) | 定时与迟到回调、旧答复、跨请求冲突、终态归档 |
 | [T · 事务](../../tests/entrypoints/runtime_binding.py)与[批次](../../tests/entrypoints/runtime_binding_batch.py) | 丢失响应后只扣款一次，批次部分失败，取消后冲正 |

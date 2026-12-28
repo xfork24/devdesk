@@ -162,7 +162,7 @@ python3 scripts/domain/ops.py /etc/devdesk/ops.json --change pause --revision 0 
 | `waiting_signals` | 等待声明的外部来源调用 `service.signal` |
 | `waiting_child` | 查看被委托的服务 |
 | `blocked` | 查看 `handling`：原因、责任人和允许的动作。原因消除后，管理员用 `service.resolve` 恢复或取消，必须写明理由。请求者也可用 `service.cancel` 取消 |
-| `cancelling` | 有未结清的外部操作，按[业务事务](transactions.md#审批核对与补偿)处理 |
+| `cancelling` | 每次取消都经过这个状态。停留在这里表示外部还有未结清的内容：业务操作按[业务事务](transactions.md#审批核对与补偿)处理，Agent 已提交的写入等 `compensator` 撤销，被委托的服务停止后自动结束 |
 
 不要用重新提交来唤醒请求，也不要直接修改数据库记录。
 
