@@ -68,6 +68,15 @@ pub struct Facts {
     pub receipt: Value,
     pub file: Option<Value>,
 }
+impl Facts {
+    /// The receipt of a cluster, with the file it names.
+    pub fn of(receipt: Value) -> Self {
+        let file = receipt.get("output").map(
+            |output| json!({"file_id":output["file_id"],"kind":"intermediate","reference":output}),
+        );
+        Self { receipt, file }
+    }
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Next {
@@ -75,6 +84,19 @@ pub enum Next {
     File,
     Wake(u64),
     Suspended(&'static str, Option<u64>),
+}
+
+/// Leaves the request of a cluster in the state that a step leads to, and names the event. What a
+/// port answered says both itself.
+pub fn stands(r: &mut Value, next: &Next) -> &'static str {
+    let (event, status) = match next {
+        Next::Progress => ("request.progress", "running"),
+        Next::File => ("file.available", "running"),
+        Next::Wake(_) => ("request.progress", "queued"),
+        Next::Suspended(event, _) => return event,
+    };
+    r["status"] = json!(status);
+    event
 }
 
 /// The port is called synchronously under the host's commit lock. Any writes it

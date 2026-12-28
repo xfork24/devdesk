@@ -166,13 +166,28 @@ python3 scripts/domain/ops.py /etc/devdesk/ops.json --change pause --revision 0 
 
 不要用重新提交来唤醒请求，也不要直接修改数据库记录。
 
-离线核对某一步的裁定时，从归档事件取出检查点：
+离线核对一个请求的全部裁定时，保存它的历史，再用要核对的 Host 回放：
 
 ```sh
-./devdesk-host --role preflight --replay checkpoint.json
+./devdesk-host --role preflight --replay history.json
+./devdesk-host --role preflight --replay history.json --public-key "$RETENTION_KEY"
 ```
 
-它重新计算该步的裁定，不调用处理器、模型或业务目标。
+`history.json` 是以下任意一种：
+
+- `service.archive` 的应答，分段归档时为各段应答组成的数组。已清理的请求只剩这一种，平台核对归档摘要、声明和签名。`--public-key` 指定应当签署的公钥，不符时以 `untrusted_key` 失败，不指定时报告的 `trusted` 为 `false`。
+- 归档的正文，含 `request_id` 和 `events`。
+- `runtime_events` 中该请求的全部行，检查点可以是差异。
+
+回放按当前内核的规则，从每个事件之前的状态重新执行这一步，再比较裁定、状态、事件和业务字段。处理器、模型、目标和人的答复取自记录。它只读这个文件，不连接数据库、网络或容器。
+
+| `result` | 含义 | 退出 |
+|---|---|---|
+| `equal` | 每个可重算的事件都与历史一致。`decided` 是重算的数目，`told` 是来自外部、只核对状态的数目 | 0 |
+| `not_comparable` | 较早的 Host 没有记下重算需要的字段，`steps[].missing` 写明是哪一个。这不表示一致 | `replay_not_comparable` |
+| `different` | `steps[]` 给出事件、字段、当前结果 `now` 和历史 `recorded` | `replay_differs` |
+
+历史不完整时返回 `missing_fact`，由另一解释器写入时返回 `incompatible_checkpoint`，都不给出结论。文件只含一个检查点时，只核对它记录的事实并给出下一步裁定，`result` 为 `facts_only`。
 
 ## 事件与 Webhook
 

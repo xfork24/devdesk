@@ -10,7 +10,8 @@
 |---|---|
 | [service_runtime.rs](../../../crates/core/src/service_runtime.rs) | `prepare` 校验效果并算出步骤身份与命令号，另有定时、文件回执、提问、完成和结果的公共处理 |
 | [continuation.rs](../../../crates/core/src/service_runtime/continuation.rs) | `ExecutionScope` 绑定一次调用的不可变字段，`reduce` 应用一个效果，`begin_cancel` 开始取消 |
-| [decision.rs](../../../crates/core/src/service_runtime/decision.rs) | 失败裁定、检查点的写入与核对、外部事实的过期判断、无副作用回放 |
+| [decision.rs](../../../crates/core/src/service_runtime/decision.rs) | 失败裁定、检查点的写入与核对、外部事实的过期判断 |
+| [replay.rs](../../../crates/core/src/service_runtime/replay.rs) | 用当前规则重算一段历史，逐个事件与记录比较 |
 | [failure.rs](../../../crates/core/src/service_runtime/failure.rs)、[failure/codes.rs](../../../crates/core/src/service_runtime/failure/codes.rs) | 错误码分类表、重试间隔、可公开的原因，以及调用方能否重试 |
 | [handling.rs](../../../crates/core/src/service_runtime/handling.rs) | 停住的请求由谁处理、允许哪些动作，恢复与处置记录 |
 | [capability.rs](../../../crates/core/src/service_runtime/capability.rs) | 从签名契约的 `resources.execution_v1` 算出能力清单，与目标环境的授权比对 |
@@ -53,7 +54,7 @@
 
 `checkpoint` 记录步骤、包与契约摘要、状态与回执摘要、冻结字段、等待时间和判定，并以自身哈希 `seal` 封存。格式版本 `FORMAT = 1`，解释器 `devdesk.service/1`。声明 `execution_v1` 的服务，检查点里出现令牌、口令、进程号或临时目录时拒绝写入。
 
-`restore` 在恢复前核对这些字段，不匹配时返回 `incompatible_checkpoint`。`replay` 只比对已记录的事实和判定，不调用处理器、模型或工具。`repin` 用于经过批准的发布迁移，只接受处于等待交互状态的请求。
+`restore` 在恢复前核对这些字段，不匹配时返回 `incompatible_checkpoint`。`decision::replay` 只核对一个检查点中的事实和判定。[replay.rs](../../../crates/core/src/service_runtime/replay.rs) 的 `history` 从每个事件之前的状态重新归约，比较裁定、状态和事件，供 `preflight --replay` 使用。检查点为此保存 `asked`（处理器给出的效果），`decision` 保存 `entry`（由哪条规则裁定）。没有这些字段的旧记录报告为不可比。`repin` 用于经过批准的发布迁移，只接受处于等待交互状态的请求。
 
 ## 失败判定
 

@@ -168,7 +168,7 @@ devdesk-domain preflight service.zip --target target.json --host ./devdesk-host
 | `unsupported_cluster_effect` | 声明了集群不支持的 `cancel_call` 或 `answer` |
 | `explicit_allowlist_required` | 服务没有声明 `execution_v1`，而部署提供了能力快照、设置了 `require_execution_v1` 或配置了跨包 `dependencies` |
 
-离线回放检查点由 Host 直接提供：`devdesk-host --role preflight --replay CHECKPOINT.json` 读取保存的请求记录，输出 `verdict`、`step` 和 `request_id`，不调用处理器、模型或工具。CLI 不转发该参数。
+离线回放由 Host 直接提供：`devdesk-host --role preflight --replay HISTORY.json` 读取保存的请求历史，用当前规则重算每一步并与历史比较，不调用处理器、模型或工具。用法见[日常运维](../runtime/operations.md#排查请求)。CLI 不转发该参数。
 
 目标配置的完整字段见[发布与升级](../runtime/releases.md)。
 

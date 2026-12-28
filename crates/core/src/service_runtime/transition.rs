@@ -11,6 +11,10 @@ use failure::{Class, coded};
 pub const HOST: &str = "host";
 pub const BINDING_STALE: &str = "service_binding_stale";
 const STOPPING: &str = "stopping";
+/// Which of these rules a stored verdict came from.
+pub(super) const LEASE_LOST: &str = "lease_lost";
+pub(super) const WITHDRAWN: &str = "withdrawn";
+pub(super) const GIVEN_UP: &str = "given_up";
 
 /// What a request still has open outside itself. Only the host can look there.
 #[derive(Debug, Default, Clone, Copy)]
@@ -186,7 +190,8 @@ pub fn lease_lost(r: &mut Value, limit: u64, now: u64) -> Option<Verdict> {
             "执行节点多次在执行中失联，已停止自动接管",
         );
         let v = verdict(Action::Stop, "request.blocked", &error.code).to(Status::Blocked);
-        note(r, &error, &v, now);
+        note(r, &error, &v, now, LEASE_LOST);
+        r["decision"]["limit"] = json!(limit);
         apply(r, &v);
         v
     })
@@ -235,7 +240,7 @@ pub fn disputed(r: &mut Value, entry: &str) -> Verdict {
 pub fn withdrawn(r: &mut Value, reason: &str, now: u64) -> Verdict {
     let error = coded(reason);
     let v = verdict(Action::Compensate, "delegation.withdrawn", reason).to(Status::Cancelling);
-    note(r, &error, &v, now);
+    note(r, &error, &v, now, WITHDRAWN);
     stop(r, HOST);
     close_as(r, Status::Cancelled);
     v
@@ -280,14 +285,14 @@ pub fn delegate_ended(r: &mut Value, done: &Delegate<'_>, now: u64) -> Option<Ve
 /// Somebody decided that the request does not go on, whatever the class of the error.
 pub fn given_up(r: &mut Value, error: &Error, event: &str, now: u64) -> Verdict {
     let v = verdict(Action::Close, event, &error.code).to(Status::Failed);
-    note(r, error, &v, now);
+    note(r, error, &v, now, GIVEN_UP);
     apply(r, &v);
     v
 }
 
-fn note(r: &mut Value, error: &Error, v: &Verdict, now: u64) {
+fn note(r: &mut Value, error: &Error, v: &Verdict, now: u64, entry: &str) {
     r["error"] = failure::describe(error, &r["step"], false);
-    decision::remember(r, v, now);
+    decision::remember(r, v, now, entry);
 }
 
 /// The time of the request is over. The question it was waiting for, as [`begin_cancel`].

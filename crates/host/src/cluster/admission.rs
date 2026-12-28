@@ -190,16 +190,7 @@ pub(super) fn preflight(args: &[String]) -> Outcome<()> {
             .ok_or("missing_preflight_argument")
     };
     if args.iter().any(|x| x == "--replay") {
-        let raw = std::fs::read(arg("--replay")?).map_err(|_| "checkpoint_io")?;
-        let row: Value = serde_json::from_slice(&raw).map_err(|_| "invalid_checkpoint")?;
-        let verdict =
-            kernel::decision::replay(&row, &row["receipt"], &row["interaction"], &row["files"])
-                .map_err(|e| e.code)?;
-        println!(
-            "{}",
-            json!({"verdict":verdict,"step":row["step"],"request_id":row["id"]})
-        );
-        return Ok(());
+        return replay::offline(arg("--replay")?, arg("--public-key").ok());
     }
     let bytes = std::fs::read(arg("--zip")?).map_err(|_| "package_io")?;
     let cfg: Value =
