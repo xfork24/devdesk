@@ -55,7 +55,7 @@ runtime/worker.mjs              可选：没有服务契约的扩展钩子；所
 - 调用别的服务用 `call`：写 `service`、`version`（须在契约 `dependencies` 里）、`call_key`、从 1 递增的 `call_revision`、`input`、`interaction_mode`。同一份调用重复提交不会再次执行。
   - 几项互不依赖的工作用一步同时发起：`{ kind: "call", calls: [{ call_key, call_revision, service, version, input, … }], until }`，`observe` 同样可以带 `calls`。`until` 为 `all`（默认）时等全部，为 `first` 时等第一个。子请求完成、失败、取消或在等人，就算有了结果。处理器不要自己用 `wait` 轮询。
   - 子请求失败时怎么办由父处理器决定：用别的结果、把 `call_revision` 加 1 再做一次，或返回 `fail`。用 `calls` 列出或写了 `required: false` 的子请求，失败时把 `status`、`error_code`、`handler_code`、`error_message` 交给处理器。单独发起又没有写 `required: false` 的，生产运行时直接以子请求的错误结束父请求。
-  - 完成前每个子请求都须结束，不再需要的用 `cancel_call` 停止。除 `required: false` 的以外，每个 `call_key` 的最后一次都须 `adopt`。结果从 `adopt` 的回执读取，一步采纳一个。
+  - 完成前每个子请求都须结束，不再需要的用 `cancel_call` 停止，停止过的不能再采纳。除 `required: false` 的以外，每个 `call_key` 的最后一次都须 `adopt`。结果从 `adopt` 的回执读取，一步采纳一个。
   - 子请求要问人时，父处理器用 `forward` 转交，带上问题的 `interaction_id` 和 `revision`，一次转交一个。
 - 使用 `state_get` 或 `state_put` 时，Host 在顶层提供服务范围内稳定的 `requester_id` 与受理时间 `created_at`（Unix 毫秒值）。校验跨请求操作人时比较原记录和当前请求的 `requester_id`。业务输入不能证明身份。测试夹具也可在顶层指定这两个字段。
 - `complete.files` 接收本请求已生成的文件 id 数组。用 `material` 效果生成的文件取 `receipt.output.file_id`。例如 `sheet_write` 传 `filename` 和 `document.sheets`，已有回执即可交付。处理器自产的文件先返回 `file` 效果，再取 `receipt.file_id`。
