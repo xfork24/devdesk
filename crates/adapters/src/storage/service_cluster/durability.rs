@@ -13,6 +13,24 @@ use postgres::{Client, GenericClient};
 /// before the leader lock has expired, which takes longer than this.
 pub(super) const FRESH: &str = "15 seconds";
 
+/// The sizes of a page and of a segment of the log, for `written`.
+pub(super) const SIZES: &str = "current_setting('wal_block_size')::bigint,
+    pg_size_bytes(current_setting('wal_segment_size'))";
+/// Where the last record ends. When it fills its page, the insert position already counts the
+/// header of the next one, which nobody writes before the next record: a standby that has
+/// everything would never reach it. No record ends right behind a header, so this hides none.
+pub(super) fn written(insert: i64, page: i64, segment: i64) -> i64 {
+    const HEADER: i64 = 24;
+    const FIRST_HEADER: i64 = 40;
+    if insert % segment == FIRST_HEADER {
+        insert - FIRST_HEADER
+    } else if insert % page == HEADER {
+        insert - HEADER
+    } else {
+        insert
+    }
+}
+
 pub(super) enum Guard {
     Pinned(Pin),
     Managed(Box<Term>),
@@ -104,10 +122,13 @@ impl Guard {
     // Includes the observed prefix on read/replay paths, even when a writer
     // has become visible locally while waiting for synchronous replication.
     pub fn confirm(&self, db: &mut Client) -> Outcome<()> {
-        let lsn: i64 = db
-            .query_one("SELECT (pg_current_wal_insert_lsn()-'0/0')::bigint", &[])
-            .map_err(error)?
-            .get(0);
+        let row = db
+            .query_one(
+                &format!("SELECT (pg_current_wal_insert_lsn()-'0/0')::bigint,{SIZES}"),
+                &[],
+            )
+            .map_err(error)?;
+        let lsn = written(row.get(0), row.get(1), row.get(2));
         for _ in 0..50 {
             let view = self.view(db)?;
             let reached = match (self, view) {
@@ -155,6 +176,23 @@ impl Pin {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_header_without_a_record_is_not_waited_for() {
+        const PAGE: i64 = 8192;
+        for segment in [1 << 20, 16 << 20, 1 << 30] {
+            let end = |insert| written(insert, PAGE, segment);
+            let (first, later) = (3 * segment, 3 * segment + 5 * PAGE);
+            assert_eq!(end(first + 40), first);
+            assert_eq!(end(later + 24), later);
+            // The rest of a record that began on the page before is written like any other.
+            for record in [first + 48, first + 64, later + 32, later + 40, later + 48] {
+                assert_eq!(end(record), record);
+            }
+            assert_eq!(end(first), first);
+            assert_eq!(end(later), later);
+        }
+    }
 
     #[test]
     fn a_manager_and_a_pin_exclude_each_other() {

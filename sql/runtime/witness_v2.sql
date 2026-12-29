@@ -33,7 +33,11 @@ HAVING EXISTS (SELECT 1 FROM runtime_authority WHERE scope=:'scope' AND ledger_f
 SELECT jsonb_build_object('digest',d.runtime_witness,
     'scope',a.scope,'prior',a.generation,'cursor',a.cursor,'system',(SELECT system_identifier::text FROM pg_control_system()),
     'database',current_database(),'source_timeline',left(pg_walfile_name(pg_current_wal_insert_lsn()),8),
-    'confirmed_lsn',pg_current_wal_insert_lsn()::text,'issued_at',floor(extract(epoch from clock_timestamp())*1000)::bigint,
+    -- The end of the last record. When it fills its page, the insert position already counts the
+    -- header of the next one (24 bytes, 40 in a new segment), where this timeline would never end.
+    'confirmed_lsn',(SELECT (at-CASE WHEN (at-'0/0')%segment=40 THEN 40 WHEN (at-'0/0')%page=24 THEN 24 ELSE 0 END::numeric)::text
+      FROM (SELECT pg_current_wal_insert_lsn() at,current_setting('wal_block_size')::bigint page,
+        pg_size_bytes(current_setting('wal_segment_size')) segment) w),'issued_at',floor(extract(epoch from clock_timestamp())*1000)::bigint,
     'layout',2)
  FROM digest d CROSS JOIN runtime_authority a
  WHERE a.scope=:'scope' AND a.enabled AND NOT pg_is_in_recovery();

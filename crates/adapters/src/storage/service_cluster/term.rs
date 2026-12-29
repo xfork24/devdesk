@@ -15,7 +15,12 @@
 //!
 //! What cannot be shown stays closed. If confirmed records are missing, the whole database is closed
 //! until people have decided (`scripts/domain/handover.py`).
-use super::{Outcome, Value, durability::FRESH, error, manager::Manager};
+use super::{
+    Outcome, Value,
+    durability::{FRESH, SIZES, written as end},
+    error,
+    manager::Manager,
+};
 use crate::telemetry::journal::{
     self,
     Level::{Error, Info},
@@ -130,7 +135,7 @@ impl Term {
                        THEN ('x'||left(pg_walfile_name(pg_current_wal_insert_lsn()),8))::bit(32)::bigint END,
                       CASE WHEN NOT pg_is_in_recovery()
                        THEN (pg_current_wal_insert_lsn()-'0/0')::bigint END,
-                      s.n,s.flushed,s.fresh
+                      s.n,s.flushed,s.fresh,{SIZES}
                      FROM (SELECT count(*) n,min(flush_lsn-'0/0')::bigint flushed,
                         coalesce(bool_and(flush_lsn IS NOT NULL
                          AND reply_time>clock_timestamp()-interval '{FRESH}'),false) fresh
@@ -151,7 +156,7 @@ impl Term {
         }
         Ok(View {
             timeline: row.get::<_, i64>(3) as u32,
-            written: row.get::<_, i64>(4) as u64,
+            written: end(row.get(4), row.get(8), row.get(9)) as u64,
             flushed: row.get::<_, i64>(6) as u64,
         })
     }

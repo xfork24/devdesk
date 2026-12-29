@@ -56,6 +56,33 @@ def proof(container, scope, layout=1):
     return result
 
 
+def boundary(source, url, scope):
+    """Nothing is missing when the log ends exactly where a page does. The insert position already
+    counts the header of the next page there, which nobody writes before the next record."""
+    for _ in range(5):
+        db(source, "-c", "SELECT pg_switch_wal()")
+        until(
+            lambda: (
+                db(
+                    source,
+                    "-c",
+                    "SELECT flush_lsn=pg_current_wal_flush_lsn() FROM pg_stat_replication",
+                )
+                == "t"
+            )
+        )
+        with urlopen(url + "/health", timeout=5) as response:
+            assert response.status == 200
+    db(source, "-c", "SELECT pg_switch_wal()")
+    lsn = json.loads(
+        db(source, "-v", f"scope={scope}", "-f", "/tmp/runtime/continuity.sql")
+    )["confirmed_lsn"]
+    flushed = db(source, "-c", "SELECT pg_current_wal_flush_lsn()")
+    assert (
+        db(source, "-c", f"SELECT '{lsn}'::pg_lsn<='{flushed}'::pg_lsn") == "t"
+    ), (lsn, flushed)
+
+
 def rejection(f):
     try:
         f()
@@ -168,6 +195,7 @@ def exercise(args):
         pool.wait(archived, "completed")
         original = pool.archive(archived)
         stop(warm)
+        boundary(source, first, db(source, "-c", "SELECT scope FROM runtime_authority"))
         payload = {"input": {"title": "before"}, "request_key": uuid.uuid4().hex}
         # Stop the WAL receiver *after* successful admission, while the source
         # still sees a streaming synchronous peer. A fresh reader can see local
