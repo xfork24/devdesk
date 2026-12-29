@@ -19,7 +19,7 @@ from pathlib import Path
 import runtime_invariants
 import runtime_saga_contract as contract
 from domain_runtime import ROOT, until
-from runtime_clients import SESSIONS, Line, at
+from runtime_clients import SESSIONS, Line, at, spared
 from runtime_invariants_planted import get
 from runtime_pool import crash, post
 from runtime_saga import adapter, db, deployment, pool_sql
@@ -86,13 +86,17 @@ class Fleet:
         while self.going():
             time.sleep(2 + 3 * dice.random())
             role = dice.choice(["control", "runtime", "adapter", "adapter", *TARGETS])
-            self.kills[role] += 1
             if role in TARGETS:
+                self.kills[role] += 1
                 self.pool.targets[role].crash()
                 time.sleep(2 * dice.random())
                 self.pool.targets[role].start()
                 continue
             victim = dice.choice(self.members[role])
+            if spared(self.pool, victim, self.members["runtime"]):
+                self.kills["spared"] += 1
+                continue
+            self.kills[role] += 1
             crash(victim)
             self.members[role].remove(victim)
             self.start(role)
@@ -318,6 +322,7 @@ def chaos(args, layout):
         assert not report["violations"], report["violations"]
         assert did["ended completed"] and did["ended cancelled"] and did["ended failed"], did
         assert did["approve"], did
+        assert all(fleet.kills[role] for role in ("control", "runtime", "adapter")), fleet.kills
         size = report["looked_at"]
         assert size["postings"] and size["calls"] and size["feed"] == size["events"], size
 

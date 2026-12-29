@@ -145,6 +145,18 @@ class Line:
 SESSIONS = "SELECT count(*) FROM pg_stat_activity WHERE backend_type='client backend'"
 
 
+def works(pool, runtime):
+    """A Runtime opens the database after its handlers have run once in a container."""
+    log = pool.out / f"runtime-{runtime.args[-1]}.log"
+    return '"tenants.not_separated"' in log.read_text()
+
+
+def spared(pool, victim, runtimes):
+    """Whether no other Runtime is at work. Docker may need longer to start the replacement than
+    the next kill takes to come, and then nothing would be left to compete."""
+    return victim in runtimes and not any(works(pool, r) for r in runtimes if r is not victim)
+
+
 def at(address):
     return int(address.split("@")[-1].split(":")[-1].split("/")[0])
 

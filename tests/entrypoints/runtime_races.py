@@ -15,7 +15,7 @@ from pathlib import Path
 
 import runtime_invariants
 from domain_runtime import ROOT, until
-from runtime_clients import SESSIONS, Line, at
+from runtime_clients import SESSIONS, Line, at, spared
 from runtime_invariants_planted import get
 from runtime_pool import crash, post
 from runtime_scenes import scene
@@ -48,6 +48,12 @@ def package(directory, manifest):
         worker.write(ADDER)
 
 
+OPEN = """SELECT count(*) FROM runtime_record WHERE kind='request'
+    AND body->>'status' NOT IN ('completed','failed','cancelled')"""
+# More than this need not wait for their turn to race for it, and all of it has to end in time.
+BACKLOG = 100
+
+
 class Load:
     """Callers that send everything twice, to two Controls, and never mind an error."""
 
@@ -59,6 +65,7 @@ class Load:
         self.refused, self.rights = 0, 1
         self.trouble = Counter()
         self.lines, self.sessions = [], 0
+        self.open = 0
         self.lock = threading.Lock()
 
     def start(self, role):
@@ -87,6 +94,9 @@ class Load:
         while self.going():
             if mine and dice.random() < 0.5:
                 self.look(dice.choice(mine))
+            if self.open > BACKLOG:
+                time.sleep(0.2)
+                continue
             key = uuid.uuid4().hex
             add = dice.random() < 0.7
             title = f"add card{dice.randrange(CARDS)}" if add else "steps 4"
@@ -181,6 +191,7 @@ class Load:
             ).split("|")
             if not (low == "1" and high == count == cursor):
                 self.faults.append(f"events {low}..{high}, {count} of {cursor}")
+            self.open = int(self.pool.sql(OPEN))
             time.sleep(0.05)
 
     def killer(self, seed):
@@ -190,6 +201,9 @@ class Load:
             role = dice.choice(["control", "runtime", "runtime"])
             group = self.controls if role == "control" else self.runtimes
             victim = dice.choice(group)
+            if spared(self.pool, victim, self.runtimes):
+                self.kills["spared"] += 1
+                continue
             crash(victim)
             self.kills[role] += 1
             self.start(role)
@@ -386,6 +400,23 @@ def split(pool):
         )
 
 
+def ended(pool):
+    """Everything accepted comes to its end. What does not is shown."""
+    before, begun = int(pool.sql(OPEN)), time.monotonic()
+    try:
+        until(lambda: pool.sql(OPEN) == "0", 240)
+    except AssertionError:
+        left = rows(
+            pool,
+            """SELECT body->>'status' status,body->>'pending' pending,body->'error'->>'code' error,
+                 due IS NULL AS without_a_time,count(*),min(body->>'id') one
+               FROM runtime_record WHERE kind='request'
+               AND body->>'status' NOT IN ('completed','failed','cancelled') GROUP BY 1,2,3,4""",
+        )
+        print(f"{before} were open {time.monotonic() - begun:.0f}s ago, now {left}", flush=True)
+        raise
+
+
 def race(args, layout):
     settings = dict(concurrency=RUNNING, parallel_requests=4, retry_limit=100)
     with scene(args, change=package, **settings) as pool:
@@ -411,9 +442,7 @@ def race(args, layout):
             thread.start()
         for thread in work:
             thread.join()
-        open_requests = """SELECT count(*) FROM runtime_record WHERE kind='request'
-            AND body->>'status' NOT IN ('completed','failed','cancelled')"""
-        until(lambda: pool.sql(open_requests) == "0", 240)
+        ended(pool)
         until(
             lambda: (
                 pool.sql(
@@ -425,6 +454,7 @@ def race(args, layout):
         )
         assert not load.faults, load.faults[:3]
         assert load.waits and max(load.waits) < 10, load.waits
+        assert load.kills["control"] and load.kills["runtime"], load.kills
         assert load.refused and load.rights > 1, (load.refused, load.rights)
         report = invariants(pool, load) | {
             "kills": load.kills,
