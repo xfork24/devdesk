@@ -30,6 +30,9 @@
 | L0-05 | 1 | 1 | 其余流程同样正确 | 同一脚本核对其余 12 条当前流程共 17 个节点 | `5c3b1e66d` | 2026-12-30 | 通过 | 0 个问题。L0/workflows.md |  |
 | L0-01 | 2 | 1 | 现有目录检查能通过 | check-defaults.sh、check-permissions.sh、configuration_usage.py、check-architecture.sh、catalog-audit.py | `5c3b1e66d` | 2026-12-30 | 通过 | 全部退出 0。审计 0 个问题，3 项例外写明理由 | Q3 |
 | L0-03 | 1 | 1 | “未选择”的项目有明确结论 | 逐项查源码、提交历史和读取方 | `5c3b1e66d` | 2026-12-30 | 通过 | Q1、Q5 已修复；Q2 改页面说明；Q3、Q4、Q6 有结论，见问题表 | Q1–Q6 |
+| L1-07 | 1 | 2 | 外部扩展 `material.document/1` · 签名、安装、调用、升级、撤销 · 未签名或被改动的扩展不能加载 | external_extension.py：23 项检查，含未签名、不受信任、篡改、摘要不符、升级、降级、重启、撤销、注销 | `2410163d3` | 2026-12-30 | 通过 | ext/report.json |  |
+| L1-05 | 1 | 2 | 材料处理 19 项操作 · `document_materials.py`、`material_v4.py`，每项操作一例正例一例反例 · 文件能用独立库读回，内容一致 | material_operations.py：19 项操作各一正一反，另在外部扩展下重复一遍 | `2410163d3` | 2026-12-30 | 通过 | entry/material_operations.log |  |
+| L1-06 | 1 | 2 | `ocr.local/1`、`ocr.lighton/1` · `ocr_local_models.py`，另测引擎停掉再恢复 · 停掉时明确报错，恢复后同一请求可重试成功 | ocr_local_models.py --profiles ocr.local 与 --outage：52 个字段中 GLM-OCR 完全正确 41 个；停掉引擎时报 dependency_unavailable，恢复后同一请求成功 | `2410163d3` | 2026-12-30 | 通过 | entry/ocr_local.log |  |
 
 ## 问题
 

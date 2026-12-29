@@ -190,7 +190,11 @@ mod tests {
     #[test]
     fn a_name_no_operation_reads_is_refused_instead_of_ignored() {
         let choice = serde_json::json!({"profile":"ocr.local","policy_revision":"r"});
-        known_parameters("recognize", &serde_json::json!({"ocr":choice,"materials":[]})).unwrap();
+        known_parameters(
+            "recognize",
+            &serde_json::json!({"ocr":choice,"materials":[]}),
+        )
+        .unwrap();
         known_parameters("ocr_options", &serde_json::json!({})).unwrap();
         let error = known_parameters(
             "recognize",
