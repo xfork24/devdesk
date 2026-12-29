@@ -24,6 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import runtime_patroni as patroni
+import runtime_invariants
 import runtime_saga as saga
 from domain_runtime import ROOT, until
 from runtime_clients import ask, refused, said
@@ -190,6 +191,18 @@ def finished(pool, confirmed):
     scope = pool.sql("SELECT scope FROM runtime_authority")
     assert pool.sql(f"SELECT runtime_continuous('{scope}')") == "t"
     assert pool.sql("SELECT count(*) FROM runtime_drift") == "0"
+    # The same from outside, with what the callers wrote down and the bytes in the store.
+    facts = runtime_invariants.load(
+        pool.sql,
+        store={k: pool.cfg[k] for k in ("bucket", "access", "secret")},
+        clients=[
+            {"key": key, "id": rid, "input": {"title": title}}
+            for key, (_, rid, title) in confirmed.items()
+        ],
+    )
+    found = runtime_invariants.violations(facts)
+    print("invariants:", json.dumps(runtime_invariants.counted(facts)), found, flush=True)
+    assert not found, found
 
 
 def machine(pool):

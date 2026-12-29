@@ -48,7 +48,7 @@ SELECT json_build_object(
    (body->>'revision')::bigint revision,(body->>'epoch')::int epoch,body->'input' input,body->'result' result,
    body->'files' files,body->'error' error,body->>'pending' pending,body->'interaction' interaction,
    body->'saga_next' next,body->'saga_ops' names,body ? 'saga_order' saga,body->'child' child,
-   body->'children' children,body->'watch' watch,body->>'parent' parent,(due IS NOT NULL) timed,
+   body->'children' children,body->'round' round,body->'undo' undo,body->>'parent' parent,(due IS NOT NULL) timed,
    body->'pending_transactions' pending_transactions
    FROM runtime_record WHERE kind='request') r),
  'delegated',(SELECT coalesce(json_agg(d),'[]') FROM (SELECT scope,body->>'request_id' id
@@ -438,11 +438,17 @@ def owned(f):
     for r in f["requests"]:
         if r["status"] in ENDED + ("queued", "running"):
             continue
-        if r["status"] == "waiting_interaction":
-            if not (r["interaction"] or {}).get("interaction_id"):
-                yield f"{r['id']} waits for an answer to no question"
+        # Somebody known has the next move: a person, a child, an agent, or who takes back its writes.
+        waits = {
+            "waiting_interaction": (r["interaction"] or {}).get("interaction_id"),
+            "waiting_child": r["child"] or r["children"],
+            "waiting_agent": r["round"],
+        }
+        if r["status"] in waits:
+            if not waits[r["status"]]:
+                yield f"{r['id']} is {r['status']} and nothing says for what"
             continue
-        if r["status"] == "waiting_call":
+        if r["status"] == "cancelling" and r["undo"]:
             continue
         reason = (r["error"] or {}).get("code") or r["pending"]
         if r["saga"]:

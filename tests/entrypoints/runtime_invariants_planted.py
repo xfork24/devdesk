@@ -173,6 +173,7 @@ def databases(work):
         ),
         "I11 no next step": ("I11", request(waits, "body-'saga_next'")),
         "I11 no owner": ("I11", request(waits, "body#-'{saga_next,owner}'")),
+        "I11 a wait for nothing": ("I11", request(waits, "body||'{\"status\":\"waiting_interaction\"}'")),
         "I11 no reason at all": ("I11", request(waits, "(body-'saga_order')||'{\"error\":null,\"pending\":null}'")),
     }
 

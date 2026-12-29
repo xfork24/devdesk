@@ -54,6 +54,7 @@ class Load:
         self.controls, self.runtimes = [], []
         self.sent, self.answers, self.seen = {}, {}, {}
         self.faults, self.kills = [], Counter()
+        self.refused, self.rights = 0, 1
         self.lock = threading.Lock()
 
     def start(self, role):
@@ -96,7 +97,21 @@ class Load:
                         self.call(
                             "cancel", "requester", request_id=rid, command_id=key
                         )
+            if key in self.answers:
+                self.reuse(key)
             time.sleep(dice.random() * 0.2)
+
+    def reuse(self, key):
+        """The same key with another content is somebody's mistake, whoever answers him."""
+        try:
+            answer = self.call("submit", "requester", request_key=key, input={"title": "other"})
+        except AssertionError as error:
+            if "idempotency_conflict" in str(error):
+                self.refused += 1
+        except OSError:
+            pass
+        else:
+            self.faults.append(f"{key} was accepted with another input: {answer}")
 
     def look(self, rid):
         """What a caller saw a request end with is what everybody sees from then on."""
@@ -133,8 +148,24 @@ class Load:
                     )
                     waits.append(time.monotonic() - start)
                 time.sleep(0.2)
+            waits += self.withdraw()
             time.sleep(2)
         self.waits = waits
+
+    def withdraw(self):
+        """AC-06: a right is taken away under the same load. It needs the scope for itself, too."""
+        asked = {
+            "principal": "compensator",
+            "role": "compensator",
+            "expected_epoch": self.rights,
+            "command_id": uuid.uuid4().hex,
+        }
+        start = time.monotonic()
+        while self.going():
+            with contextlib.suppress(AssertionError, OSError):
+                self.rights = self.call("access.revoke", "admin", **asked)["epoch"]
+                return [time.monotonic() - start]
+        return []
 
     def reader(self):
         """In every snapshot the events are 1..n without a gap."""
@@ -366,8 +397,11 @@ def race(args, layout):
         )
         assert not load.faults, load.faults[:3]
         assert load.waits and max(load.waits) < 10, load.waits
+        assert load.refused and load.rights > 1, (load.refused, load.rights)
         report = invariants(pool, load) | {
             "kills": load.kills,
+            "same_key_other_input_refused": load.refused,
+            "rights_withdrawn": load.rights - 1,
             "longest_wait_for_the_scope_s": round(max(load.waits), 2),
             "planted_and_found": prove(pool, load),
             "scan": scanned(pool, load, args, layout),

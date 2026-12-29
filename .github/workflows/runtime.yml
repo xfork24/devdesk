@@ -223,7 +223,7 @@ jobs:
           - group: patroni
             suites: failover
           - group: saga-recovery
-            suites: saga-full saga-tls saga-promotion-v1 saga-promotion-v2 occupations
+            suites: saga-full saga-tls saga-rivals saga-promotion-v1 saga-promotion-v2 occupations
           - group: storage
             suites: L storage-checks directory races history retention-full
           - group: release-and-events

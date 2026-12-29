@@ -78,6 +78,7 @@ SCRIPTS = {
     'saga-full': ('nightly', ['runtime_saga.py'], False),
     'saga-kit': ('commit', ['runtime_saga_kit.py'], False),
     'saga-tls': ('nightly', ['runtime_saga_tls.py'], False),
+    'saga-rivals': ('nightly', ['runtime_saga_rivals.py'], False),
     'saga-promotion-v1': ('nightly', ['runtime_saga_promotion.py', '--layout', '1'], False),
     'saga-promotion-v2': ('nightly', ['runtime_saga_promotion.py', '--layout', '2'], False),
     'races': ('nightly', ['runtime_races.py'], False),
