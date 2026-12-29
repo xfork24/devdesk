@@ -84,6 +84,23 @@ def combinations(records=None, every_role=False, package=PACKAGES[0]):
     return chosen
 
 
+def optional(names, package=PACKAGES[0]):
+    """Named combinations that are not a role's default. A step takes its Agent from its
+    role, so one run covers one Agent per role."""
+    records = catalog(package)
+    chosen = []
+    for name in names:
+        revision = max(r["revision"] for r in records.values() if r["identity"] == name)
+        agent = f"{name}:{revision}"
+        capability = records[records[agent]["capability_ref"]]
+        chosen.append({
+            "role": records[agent]["role_ref"], "agent": agent, "model": capability["model_ref"],
+            "harness": next(h for h in HIDDEN if f"harness-{h}-" in capability["harness_ref"])})
+    if len({item["role"] for item in chosen}) != len(chosen):
+        raise ValueError("name at most one Agent per role")
+    return chosen
+
+
 def workflow(chosen, delivery):
     return {
         "schema_version": 6,
@@ -205,9 +222,13 @@ def main(argv=None):
     parser.add_argument("--package", choices=PACKAGES, default=PACKAGES[0], help="whose default bindings to cover")
     parser.add_argument("--every-role", action="store_true", help="cover every default role, not one per combination")
     parser.add_argument("--harness", action="append", choices=sorted(HIDDEN), help="limit the run to these Harnesses")
+    parser.add_argument("--agent", action="append", metavar="IDENTITY",
+                        help="cover this Agent instead of the default bindings; at most one per role")
     parser.add_argument("--timeout", type=int, default=1200)
     args = parser.parse_args(argv)
-    chosen = [item for item in combinations(every_role=args.every_role, package=args.package)
+    selected = (optional(args.agent, args.package) if args.agent
+                else combinations(every_role=args.every_role, package=args.package))
+    chosen = [item for item in selected
               if not args.harness or item["harness"] in args.harness]
     if not args.run_real_sessions:
         print(json.dumps({"would_run": chosen, "model_calls": 0}, ensure_ascii=False, indent=2))

@@ -13343,7 +13343,7 @@ fn human_source_publication_retry_preserves_prior_results_and_the_frozen_commit(
                 "plan_revision_id":view["runtime"]["active_plan_revision_id"],"control_version":view["runtime"]["control_version"]}),
         )];
         if attempt == 0 {
-            command(&e, "orchestration.open", Some(&root), json!({"role_ref":"software-development.role-team-manager:2","agent_ref":crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager")})).unwrap();
+            command(&e, "orchestration.open", Some(&root), json!({"role_ref":crate::runtime::shipped("software-development.role-team-manager"),"agent_ref":crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager")})).unwrap();
             command(
                 &e,
                 "workflow.driver.select",
