@@ -54,6 +54,7 @@ flowchart LR
 | `python3 scripts/check/configuration_usage.py` | 同样四个目录的引用索引是否最新，传 `--write` 可刷新 |
 | `cargo test -p devdesk-adapters --features test-fixtures --test schema_contracts --locked` | Rust 侧的内嵌配置、工具、权限与 Schema 契约 |
 | `python3 scripts/check/check-tool-definitions.py` | 生产代码中写死的工具修订与按 `qualified_name` 分发的 `match` 只减不增（基线 `scripts/check/tool-definition-ratchet.json`），`categories` 格式，`tool_selections` 指向的工具存在 |
+| `python3 scripts/check/catalog-audit.py` | 列出 `kernel/core` 与两个内置领域包每个默认岗位的完整选择，并报告引用闭合但选得不对的情况：没有 Spec、默认工具修订不存在、原生工具与 Harness 不匹配、默认能力与岗位绑定不一致、旧的工具修订、技能要求调用没有的工具。有意为之的写进 `catalog-audit-exceptions.json` 并说明理由 |
 | `cargo test -p devdesk-engineering-adapters --lib tool_definition_consistency --locked` | 实现注册表、内核工具定义与内置扩展清单三方一致，无白名单 |
 
 `check-defaults.sh` 与 `configuration_usage.py` 不检查 `kernel/core-workspace/`，它由构建脚本和 Rust 测试覆盖。

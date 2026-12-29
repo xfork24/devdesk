@@ -28,7 +28,7 @@
 | `check/` | `check-style.sh` | 风格与构建门禁：rustfmt、clippy `-D warnings`、ESLint、TypeScript、Prettier 与 Web 构建；规范见 [Rust 规范](../docs/crates/standards/rust.md) 与 [Web 构建与规范](../docs/web/build-and-standards.md) |
 | `check/` | `check-permissions.sh` | 校验权限预设、后端 manifest 与不可变文件摘要 |
 | `check/` | `doctor.sh` | 检查宿主环境、Docker、GitHub CLI 和所选权限后端 |
-| `check/` | `check-*.py`、`configuration_usage.py`、`doctor.py` | 检查实现、配置引用索引与宿主诊断 |
+| `check/` | `check-*.py`、`catalog-audit.py`、`configuration_usage.py`、`doctor.py` | 检查实现、默认岗位的选择、配置引用索引与宿主诊断 |
 | `check/` | `measure-project-storage.py` | 测量项目数据库与内容归档 |
 | `release/` | [platform-release.mjs](release/platform-release.md) | 按签名委托领取、核验和恢复平台发布动作 |
 | `release/` | `catalog-cascade.py` | 某条目录记录出了新修订后，为所有引用旧修订的当前记录逐层生成新修订，更新清单和 `--update` 列出的文件；未发布的记录可 `--in-place` 原处更新；先用 `--dry-run` 预览 |
