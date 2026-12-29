@@ -12,14 +12,8 @@ const ADMIN: &str = "builtin-devdesk-agent-administrator:3";
 
 /// The Feature workflow the package ships as its default.
 fn default_delivery() -> &'static str {
-    static REFERENCE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-        let defaults: Value = serde_json::from_str(include_str!(
-            "../../../../plugins/software-development/catalog/defaults.json"
-        ))
-        .unwrap();
-        defaults["workflow_ref"].as_str().unwrap().to_owned()
-    });
-    &REFERENCE
+    let (_, defaults) = crate::runtime::software_package_sources();
+    defaults["workflow_ref"].as_str().unwrap()
 }
 
 struct Catalog;
