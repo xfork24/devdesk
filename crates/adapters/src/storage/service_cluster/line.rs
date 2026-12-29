@@ -14,7 +14,7 @@ use std::{
     io,
     pin::Pin,
     sync::{
-        Arc,
+        Arc, OnceLock,
         atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
     },
     task::{Context, Poll},
@@ -213,7 +213,29 @@ struct Fitter {
     tls: Option<Arc<ClientConfig>>,
     patience: Patience,
     name: String,
+    /// Why an address of this name was not trusted. The driver tells only of the last address it
+    /// tried, and a later one may just have refused the connection.
+    distrust: Arc<OnceLock<String>>,
 }
+impl Fitter {
+    async fn secured<S>(self, tls: Arc<ClientConfig>, mut socket: Guarded<S>) -> Fitted<S>
+    where
+        S: AsyncRead + AsyncWrite + Unpin,
+    {
+        // The request for TLS of the PostgreSQL protocol. One byte answers it.
+        socket.write_all(&[0, 0, 0, 8, 4, 210, 22, 47]).await?;
+        if socket.read_u8().await? != b'S' {
+            return Err(Trouble::Untrusted("the server offers no TLS".into()));
+        }
+        let name = ServerName::try_from(self.name)
+            .map_err(|_| Trouble::Untrusted("no name to check".into()))?;
+        let secure = tokio_rustls::TlsConnector::from(tls)
+            .connect(name, socket)
+            .await?;
+        Ok(Carrier::Secure(Box::new(secure)))
+    }
+}
+type Fitted<S> = Result<Carrier<S>, Trouble>;
 impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> MakeTlsConnect<S> for Fitter {
     type Stream = Carrier<S>;
     type TlsConnect = Self;
@@ -231,21 +253,16 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> TlsConnect<S> for Fitte
     type Future = Pin<Box<dyn Future<Output = Result<Carrier<S>, Trouble>> + Send>>;
     fn connect(self, socket: S) -> Self::Future {
         Box::pin(async move {
-            let mut socket = Guarded::new(socket, self.patience);
-            let Some(tls) = self.tls else {
+            let socket = Guarded::new(socket, self.patience.clone());
+            let Some(tls) = self.tls.clone() else {
                 return Ok(Carrier::Plain(socket));
             };
-            // The request for TLS of the PostgreSQL protocol. One byte answers it.
-            socket.write_all(&[0, 0, 0, 8, 4, 210, 22, 47]).await?;
-            if socket.read_u8().await? != b'S' {
-                return Err(Trouble::Untrusted("the server offers no TLS".into()));
+            let distrust = self.distrust.clone();
+            let fitted = self.secured(tls, socket).await;
+            if let Err(Trouble::Untrusted(why)) = &fitted {
+                let _ = distrust.set(why.clone());
             }
-            let name = ServerName::try_from(self.name)
-                .map_err(|_| Trouble::Untrusted("no name to check".into()))?;
-            let secure = tokio_rustls::TlsConnector::from(tls)
-                .connect(name, socket)
-                .await?;
-            Ok(Carrier::Secure(Box::new(secure)))
+            fitted
         })
     }
 }
@@ -298,6 +315,7 @@ fn reach(address: &Address, mut config: Config) -> Outcome<(Client, Patience)> {
         .keepalives_interval(Duration::from_secs(5))
         .keepalives_retries(3)
         .tcp_user_timeout(Duration::from_secs(15));
+    let distrust = Arc::new(OnceLock::new());
     let client = if address.unix() {
         config.ssl_mode(SslMode::Disable).connect(NoTls)
     } else {
@@ -309,9 +327,11 @@ fn reach(address: &Address, mut config: Config) -> Outcome<(Client, Patience)> {
                 tls: address.tls()?,
                 patience: patience.clone(),
                 name: String::new(),
+                distrust: distrust.clone(),
             })
     };
-    Ok((client.map_err(refused)?, patience))
+    let client = client.map_err(|e| refused(e, distrust.get()))?;
+    Ok((client, patience))
 }
 
 /// For the offline commands: a statement of theirs takes as long as the data needs. A peer that is
@@ -330,7 +350,7 @@ pub(super) fn patient(address: &Address) -> Outcome<Client> {
     Ok(client)
 }
 
-fn refused(e: postgres::Error) -> String {
+fn refused(e: postgres::Error, distrust: Option<&String>) -> String {
     if let Some(state) = e.code().map(|state| state.code())
         // The server answered: this account or this database is not the right one.
         && (state.starts_with("28") || matches!(state, "3D000" | "42501"))
@@ -338,8 +358,7 @@ fn refused(e: postgres::Error) -> String {
         journal::write(Warn, "database.refused", json!({"sqlstate":state}));
         return "database_refused".into();
     }
-    let trouble = std::error::Error::source(&e).and_then(|e| e.downcast_ref::<Trouble>());
-    if let Some(Trouble::Untrusted(why)) = trouble {
+    if let Some(why) = distrust {
         journal::write(Warn, "database.untrusted", json!({"message":why}));
         return "database_untrusted".into();
     }
@@ -426,5 +445,26 @@ mod tests {
             assert_eq!(refusal.as_deref(), Some("runtime_storage"));
             assert!(begun.elapsed() < GREETING * 3);
         }
+    }
+
+    /// A name with two addresses, of which only the first has a server, and that one speaks no TLS.
+    #[test]
+    fn a_refused_second_address_does_not_hide_an_untrusted_first_one() {
+        use std::{
+            io::{Read, Write},
+            net::{TcpListener, ToSocketAddrs},
+        };
+        let first = ("localhost", 0).to_socket_addrs().unwrap().next().unwrap();
+        let server = TcpListener::bind(first).unwrap();
+        let port = server.local_addr().unwrap().port();
+        let asked = std::thread::spawn(move || {
+            let (mut socket, _) = server.accept().unwrap();
+            socket.read_exact(&mut [0; 8]).unwrap();
+            socket.write_all(b"N").unwrap();
+        });
+        let text = format!("postgresql://u:p@localhost:{port}/d?sslmode=verify-full");
+        let refusal = open(&Address::parse(&text).unwrap(), 0, |_| Ok(())).err();
+        asked.join().unwrap();
+        assert_eq!(refusal.as_deref(), Some("database_untrusted"));
     }
 }
