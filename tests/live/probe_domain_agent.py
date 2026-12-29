@@ -205,7 +205,7 @@ def main():
                                     env=env, stdout=output, stderr=subprocess.STDOUT)
             try:
                 client = wait_for_host(host, log)
-                auth = dataset / "credentials/codex/auth.json"
+                auth = dataset / "core/credentials/codex/auth.json"
                 auth.parent.mkdir(parents=True, exist_ok=True)
                 auth.touch(mode=0o600, exist_ok=False)
                 shutil.copyfile(args.codex_auth_source.resolve(), auth)

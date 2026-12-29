@@ -53,7 +53,7 @@ def controller_command(c, method, controller, payload=None):
 
 try:
     c = boot('before')
-    auth = out / 'data/credentials/codex/auth.json'
+    auth = out / 'data/core/credentials/codex/auth.json'
     auth.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(args.codex_auth_source.resolve(), auth)
     auth.chmod(0o600)

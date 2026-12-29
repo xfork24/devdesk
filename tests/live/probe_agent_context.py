@@ -73,7 +73,7 @@ try:
     provider = "codex" if args.model_provider == "codex" else "dsh"
     if provider == "codex":
         assert args.codex_auth_source, "--codex-auth-source is required for Codex"
-        auth = out / "data/credentials/codex/auth.json"
+        auth = out / "data/core/credentials/codex/auth.json"
         auth.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(args.codex_auth_source.resolve(), auth)
         auth.chmod(0o600)

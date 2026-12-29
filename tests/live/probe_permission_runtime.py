@@ -60,7 +60,7 @@ def main():
                 url = child.stdout.readline().strip()
                 assert url.startswith('http://127.0.0.1:'), 'Host did not start'
                 c = Client(url)
-                auth = dataset / 'credentials/codex'
+                auth = dataset / 'core/credentials/codex'
                 shutil.copyfile(args.auth_file, auth / 'auth.json')
                 (auth / 'auth.json').chmod(0o600)
                 project = c.command('project.create', payload={'title': 'Isolated v2 permission probe'})['id']

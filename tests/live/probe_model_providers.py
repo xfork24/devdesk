@@ -72,7 +72,7 @@ def main():
         try:
             c = start()
             if args.codex_auth_source:
-                home = dataset / 'credentials' / 'codex'
+                home = dataset / 'core/credentials/codex'
                 home.mkdir(parents=True, mode=0o700, exist_ok=True)
                 home.parent.chmod(0o700)
                 shutil.copyfile(args.codex_auth_source, home / 'auth.json')

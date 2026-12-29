@@ -22,7 +22,7 @@ mcp=subprocess.Popen(['node',str(REPO/'tests/fixtures/tool-integrations/mcp-serv
 log=open(ROOT.parent/(ROOT.name+'.host.log'),'w');host=subprocess.Popen([str(args.host.resolve()),'--data',str(ROOT),'--port',str(PORT)],stdout=log,stderr=subprocess.STDOUT)
 report={'dataset':str(ROOT),'real_models':['codex/gpt-6.2-sol'],'dsh_calls':0};args.report.parent.mkdir(parents=True,exist_ok=True)
 try:
- c=Client(f'http://127.0.0.1:{PORT}');shutil.copyfile(auth,ROOT/'credentials/codex/auth.json');(ROOT/'credentials/codex/auth.json').chmod(0o600);assert c.rpc('codex.auth.status')['authenticated']
+ c=Client(f'http://127.0.0.1:{PORT}');shutil.copyfile(auth,ROOT/'core/credentials/codex/auth.json');(ROOT/'core/credentials/codex/auth.json').chmod(0o600);assert c.rpc('codex.auth.status')['authenticated']
  pid=c.command('project.create',payload={'title':'External tools and Skill acceptance'})['id'];c.project=pid;scope='project:' + str(pid);defaults=c.rpc('query.configuration_defaults')
  def create(method,name,data):return c.command(method,payload={'name':name,'scope':scope,'data':data})
  resources=c.rpc('query.permission_resources');changes=[]

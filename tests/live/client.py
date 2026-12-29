@@ -13,7 +13,8 @@ class Client:
     endpoint = urllib.request.Request(url+'/session',data=session_body(url),headers={'Content-Type':'application/json'})
     self.http.open(endpoint,timeout=3).close()
     break
-   except urllib.error.URLError:
+   # A Host that is still starting has written neither its session file nor its port.
+   except (urllib.error.URLError,FileNotFoundError):
     if time.monotonic()>=deadline:raise
     time.sleep(.2)
  def rpc(self,method,params=None):

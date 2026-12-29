@@ -57,7 +57,7 @@ def wait_phase(client,run,predicate,timeout=900):
 
 try:
     print("Evidence:",OUT,flush=True)
-    c=boot();auth=OUT/"data/credentials/codex/auth.json";auth.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(args.codex_auth_source.resolve(),auth);auth.chmod(0o600)
+    c=boot();auth=OUT/"data/core/credentials/codex/auth.json";auth.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(args.codex_auth_source.resolve(),auth);auth.chmod(0o600)
     c.rpc("runtime.prepare",{"provider":"codex"})
     defaults=c.rpc("query.configuration_defaults")
     native_tools=next(r["tools"] for r in defaults["records"] if r["id"]==defaults["capability_ref"])

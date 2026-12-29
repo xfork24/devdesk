@@ -81,7 +81,7 @@ class Protocol:
 
 def setup_credentials(provider,dataset,state):
     if provider=='codex':
-        source=dataset/'credentials/codex/auth.json'
+        source=dataset/'core/credentials/codex/auth.json'
         if not source.is_file():raise RuntimeError('managed_oauth_required')
         home=state/'codex';home.mkdir(mode=0o700)
         shutil.copyfile(source,home/'auth.json');(home/'auth.json').chmod(0o600)

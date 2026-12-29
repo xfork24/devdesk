@@ -98,7 +98,7 @@ def publish(c, base, document, name):
 try:
     print('Evidence:', out, flush=True)
     c = boot()
-    auth = out / 'data/credentials/codex/auth.json'
+    auth = out / 'data/core/credentials/codex/auth.json'
     auth.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(args.codex_auth_source.resolve(), auth)
     auth.chmod(0o600)

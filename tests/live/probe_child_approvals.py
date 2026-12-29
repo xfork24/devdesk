@@ -21,7 +21,7 @@ try:
   if child.poll() is not None:raise RuntimeError('Host startup failed')
   time.sleep(.1)
  else:raise TimeoutError('Host startup')
- c=Client(urls[0]);auth=OUT/'data/credentials/codex/auth.json';auth.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(args.codex_auth_source.resolve(),auth);auth.chmod(0o600)
+ c=Client(urls[0]);auth=OUT/'data/core/credentials/codex/auth.json';auth.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(args.codex_auth_source.resolve(),auth);auth.chmod(0o600)
  c.rpc('runtime.prepare',{'provider':'codex'})
  defaults=c.rpc('query.configuration_defaults')
  native_tools=next(record['tools'] for record in defaults['records'] if record['id']==defaults['capability_ref'])
