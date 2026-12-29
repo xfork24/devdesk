@@ -97,9 +97,7 @@ fn definition<'a>(view: &'a Value, d: &'a Value) -> Option<&'a Value> {
 fn pilot_matches(r: &Value, d: &Value) -> bool {
     let plan = &d["data"]["verification"];
     plan["kind"] != "service"
-        || r["source"] == "host"
-        || (plan["pilot"]["source"] == r["source"]
-            && plan["pilot"]["organization"] == r["organization"])
+        || crate::services::release::pilot_mismatch(r, &plan["pilot"]).is_none()
 }
 fn review(view: &Value, d: &Value, role: &str) -> Value {
     let mut doc = document(d, role);
@@ -956,6 +954,24 @@ mod tests {
             &json!({"source":"site","organization":"customer"}),
             &d
         ));
+    }
+
+    /// The gate decides by the rule that was applied before anyone was asked to sign.
+    #[test]
+    fn an_outside_request_may_leave_its_first_order_to_the_local_operator() {
+        let definition = |pilot: Value| json!({"kind":"definition","data":{"verification":{"kind":"service","pilot":pilot}}});
+        let request = json!({"source":"site","subject":"applicant","organization":null});
+        assert!(pilot_matches(
+            &request,
+            &definition(json!({"source":"host","subject":"local-owner"}))
+        ));
+        for pilot in [
+            json!({"source":"host","subject":"somebody"}),
+            json!({"source":"host","subject":"local-owner","organization":"customer"}),
+            json!({"source":"elsewhere","subject":"person"}),
+        ] {
+            assert!(!pilot_matches(&request, &definition(pilot)));
+        }
     }
 
     #[test]

@@ -258,7 +258,9 @@ pub(crate) fn pilot_refusal(
     Ok(pilot_mismatch(&submitted, pilot))
 }
 
-fn pilot_mismatch(request: &Value, pilot: &Value) -> Option<String> {
+/// The one rule on who may place the first order, for the check before a signature and
+/// for the gate that applies it.
+pub(super) fn pilot_mismatch(request: &Value, pilot: &Value) -> Option<String> {
     if pilot["source"] == LOCAL_SOURCE {
         let operator = local_operator(request);
         return (!pilot["organization"].is_null() || pilot["subject"] != operator).then(|| {
