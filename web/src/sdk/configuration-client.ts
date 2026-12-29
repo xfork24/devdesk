@@ -268,7 +268,7 @@ export function configurationMutation(method: string) {
 }
 export function modelMutation(method: string) {
   if (method.endsWith("status")) return false;
-  return /^(credentials\.(configure|authorize)|codex\.auth\.(start|cancel|logout|check)|runtime\.|harness\.|model_provider\.|config\.templates\.)/.test(
+  return /^(credentials\.(configure|authorize)|codex\.auth\.(start|cancel|logout|check)|claude_code\.auth\.(start|submit|cancel)|runtime\.|harness\.|model_provider\.|config\.templates\.)/.test(
     method,
   );
 }

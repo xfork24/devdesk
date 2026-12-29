@@ -53,6 +53,7 @@ export function createRequest(
       "codex.auth.status",
       "codex.auth.cancel",
       "codex.auth.preparation_cancel",
+      "claude_code.auth.start",
     ].includes(method);
     if (preparingRuntime)
       window.dispatchEvent(
@@ -79,11 +80,14 @@ export function createRequest(
                   "session.open",
                   "experience.restore",
                   "runtime.prepare",
+                  // Signing in uses the execution image and prepares it first.
+                  "claude_code.auth.start",
                 ].includes(method)
                   ? 25 * 60 * 1000
                   : method === "domain.entity.purge" ||
                       method === "service.history.purge" ||
                       method === "codex.auth.start" ||
+                      method === "claude_code.auth.submit" ||
                       method === "configuration.templates.reset"
                     ? 5 * 60 * 1000
                     : 30000,

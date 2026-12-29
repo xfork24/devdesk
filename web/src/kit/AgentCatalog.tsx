@@ -23,6 +23,7 @@ import { ConfigurationLink } from "./ConfigurationLink";
 import { ConfigurationUsage } from "./ConfigurationUsage";
 import { configurationHref } from "./configuration-links";
 import {
+  isAccountProvider,
   isOllamaProvider,
   modelProviderLabel,
   normalizeOllamaServiceAddress,
@@ -1306,7 +1307,7 @@ export function ResourceEditor({
                   patch={patch}
                   providers={providers}
                   parameters={
-                    data.provider === "openai" ? (
+                    isAccountProvider(data.provider, providers) ? (
                       <label>
                         推理强度
                         <ActionSelect
@@ -1322,7 +1323,7 @@ export function ResourceEditor({
                         >
                           <option value="">模型默认</option>
                           {[
-                            "minimal",
+                            ...(data.provider === "openai" ? ["minimal"] : []),
                             "low",
                             "medium",
                             "high",
@@ -1425,6 +1426,7 @@ export function ResourceEditor({
                         ["opencode", "OpenCode"],
                         ["mcode", "MCode"],
                         ["zcode", "ZCode"],
+                        ["claude_code", "Claude Code"],
                       ] as const
                     ).map(([id, label]) =>
                       providers.some((item) => item.harness === id) ? (

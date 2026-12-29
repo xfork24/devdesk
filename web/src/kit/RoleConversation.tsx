@@ -1878,7 +1878,9 @@ export function RoleConversation({
                   ? "deepseek"
                   : currentBinding.installation.key.provider === "pi"
                     ? "pi-deepseek"
-                    : "openai"),
+                    : currentBinding.installation.key.provider === "claude_code"
+                      ? "anthropic"
+                      : "openai"),
             )}{" "}
             · {displayText(currentBinding.model)} ·{" "}
             {displayText(detail.session.lifecycle)} · 原生会话{" "}

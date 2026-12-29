@@ -113,9 +113,15 @@ test("MiniMax 默认选择、行左侧反馈、自动模型目录与原生工具
   await page.getByRole("button", { name: "基础组件", exact: true }).click();
   const backend = page.getByLabel("模型后端", { exact: true });
   const model = page.getByRole("combobox", { name: "模型标识", exact: true });
+  // The first model of the list is open.
+  await expect(
+    page.locator(".configuration-list button strong").first(),
+  ).toBeVisible();
   await expect(
     page.locator('.configuration-list button[aria-pressed="true"] strong'),
-  ).toHaveText("DeepSeek Flash");
+  ).toHaveText(
+    await page.locator(".configuration-list button strong").first().innerText(),
+  );
   await page.getByRole("button", { name: "编辑 Model", exact: true }).click();
   await backend.selectOption("openai");
   await expect(model.locator('option[value="gpt-6.2-sol"]')).toHaveCount(1);

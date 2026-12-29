@@ -6,6 +6,12 @@ export const MODEL_HARNESS_LABELS = {
   zcode: "ZCode",
 } as const;
 
+/** Harnesses whose models come with the account signed in on the official web page. */
+export const ACCOUNT_HARNESS_LABELS = {
+  codex: "Codex Harness",
+  claude_code: "Claude Code",
+} as const;
+
 export function ollamaServiceAddress(value: string) {
   return value.trim().replace(/\/+$/, "").replace(/\/v1$/, "");
 }
@@ -37,6 +43,17 @@ export function normalizeOllamaServiceAddress(value: string) {
 export function isOllamaProvider(id: unknown) {
   return ["ollama", "pi-ollama", "opencode-ollama", "mcode-ollama"].some(
     (provider) => provider === id,
+  );
+}
+
+/** A model of a signed-in account takes a reasoning effort; the Harness knows its capacity. */
+export function isAccountProvider(
+  id: unknown,
+  providers: readonly { id: string; auth_kind: string }[],
+) {
+  return (
+    id === "openai" ||
+    providers.some((item) => item.id === id && item.auth_kind === "oauth")
   );
 }
 

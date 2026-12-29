@@ -19,6 +19,7 @@ import {
 import { type Request, type Row, type ResourceVersion } from "../sdk/rpc-types";
 import {
   MODEL_HARNESS_LABELS,
+  isAccountProvider,
   isOllamaProvider,
   modelProviderLabel,
   normalizeOllamaServiceAddress,
@@ -545,12 +546,12 @@ export function ModelFields({
   const consumedRefresh = useRef(0);
   const modelEpoch = useSyncExternalStore(subscribeModels, getModelEpoch);
   const [readAt, setReadAt] = useState(0);
-  const codex = data.provider === "openai";
   const ollama = isOllamaProvider(data.provider);
   const selected =
     providers.find((provider) => provider.id === data.provider) ||
     providers.find((provider) => provider.model_family === data.provider);
   const catalogProvider = selected?.id || data.provider;
+  const account = isAccountProvider(data.provider, providers);
   const liveCatalog = selected?.catalog_authority != null;
   const endpoint = ollama ? data.endpoint || selected?.endpoint : undefined;
 
@@ -568,15 +569,17 @@ export function ModelFields({
       setDirectory({ provider: catalogProvider, models: result.models || [] });
       setReadAt(result.read_at || 0);
       setSource(
-        codex
-          ? "Codex 账号模型目录"
-          : result.source === "dsh_runtime"
-            ? "DSH 实时模型目录"
-            : result.source === "provider_endpoint"
-              ? "服务商账号模型目录"
-              : result.source === "host_endpoint"
-                ? "Ollama 服务模型目录"
-                : "已发布的服务商模型目录",
+        result.source === "installed_cli"
+          ? "Claude Code 内置模型目录"
+          : account
+            ? "Codex 账号模型目录"
+            : result.source === "dsh_runtime"
+              ? "DSH 实时模型目录"
+              : result.source === "provider_endpoint"
+                ? "服务商账号模型目录"
+                : result.source === "host_endpoint"
+                  ? "Ollama 服务模型目录"
+                  : "已发布的服务商模型目录",
       );
     };
     const timer = window.setTimeout(
@@ -629,7 +632,7 @@ export function ModelFields({
     request,
     catalogProvider,
     endpoint,
-    codex,
+    account,
     ollama,
     revision,
     modelEpoch,
@@ -657,7 +660,7 @@ export function ModelFields({
 
   return (
     <div className="full-width model-fields">
-      {!codex && (
+      {!account && (
         <p className="muted">
           {displayText(selected && modelProviderLabel(selected))} ·{" "}
           {displayText(
@@ -692,7 +695,7 @@ export function ModelFields({
               if (candidate)
                 patch({
                   model: candidate.id,
-                  ...(codex
+                  ...(account
                     ? {}
                     : {
                         context_window: candidate.context_window,
@@ -759,7 +762,7 @@ export function ModelFields({
           · 读取目录不会发起推理。
         </p>
       )}
-      {!codex && (
+      {!account && (
         <>
           {[
             { key: "context_window", label: "上下文容量", max: 2000000 },

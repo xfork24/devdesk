@@ -13,6 +13,7 @@ export type AgentGroup = {
 // Short names as factory agents use them; a harness name alone can read like a model.
 const PROVIDERS: Readonly<Record<string, string>> = {
   codex: "Codex",
+  claude_code: "Claude Code",
   dsh: "DSH",
   pi: "Pi",
   opencode: "OpenCode",

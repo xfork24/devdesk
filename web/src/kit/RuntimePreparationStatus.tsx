@@ -1,10 +1,13 @@
 import { displayText } from "../sdk/display-text";
 import { useEffect, useState } from "react";
-import { MODEL_HARNESS_LABELS } from "./ollama-endpoint";
+import {
+  ACCOUNT_HARNESS_LABELS,
+  MODEL_HARNESS_LABELS,
+} from "./ollama-endpoint";
 
 const harnessLabels: Readonly<Record<string, string>> = {
   ...MODEL_HARNESS_LABELS,
-  codex: "Codex Harness",
+  ...ACCOUNT_HARNESS_LABELS,
 };
 type Preparation = { provider: string; status: string; message: string };
 export function RuntimePreparationStatus({

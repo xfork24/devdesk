@@ -8,10 +8,26 @@ import {
   HarnessProviderSettings,
   type ModelProvider,
 } from "./DshProviderSettings";
-import { MODEL_HARNESS_LABELS } from "./ollama-endpoint";
+import {
+  officialAddress,
+  reserveAuthorizationWindow,
+} from "./authorization-window";
+import { ClaudeCodeLogin } from "./ClaudeCodeLogin";
+import {
+  ACCOUNT_HARNESS_LABELS,
+  MODEL_HARNESS_LABELS,
+} from "./ollama-endpoint";
 
-type Provider = "codex" | keyof typeof MODEL_HARNESS_LABELS;
-const additionalHarnesses = ["pi", "opencode", "mcode", "zcode"] as const;
+const HARNESS_LABELS = { ...ACCOUNT_HARNESS_LABELS, ...MODEL_HARNESS_LABELS };
+type Provider = keyof typeof HARNESS_LABELS;
+const additionalHarnesses = [
+  "pi",
+  "opencode",
+  "mcode",
+  "zcode",
+  "claude_code",
+] as const;
+const CODEX_HOSTS = ["auth.openai.com", "auth0.openai.com"];
 type Installation = {
   id: string;
   key: { provider: Provider; version: string; os: string; arch: string };
@@ -118,15 +134,10 @@ export function RuntimeSettings({
     void request("codex.auth.status")
       .then((status) => {
         const pending = status.pending_login;
-        if (!active || !pending?.loginId || !pending.authUrl) return;
-        const url = new URL(pending.authUrl);
-        if (
-          url.protocol === "https:" &&
-          ["auth.openai.com", "auth0.openai.com"].includes(url.hostname)
-        ) {
-          setLogin({ loginId: pending.loginId, authUrl: url.href });
-          setMessage("已恢复待完成的官方授权，可打开下方链接继续");
-        }
+        const authUrl = officialAddress(pending?.authUrl, CODEX_HOSTS);
+        if (!active || !pending?.loginId || !authUrl) return;
+        setLogin({ loginId: pending.loginId, authUrl });
+        setMessage("已恢复待完成的官方授权，可打开下方链接继续");
       })
       .catch(() => {});
     return () => {
@@ -188,7 +199,7 @@ export function RuntimeSettings({
             modelProviders.some((item) => item.harness === id) ||
             provider === id ? (
               <option key={id} value={id}>
-                {MODEL_HARNESS_LABELS[id]}
+                {HARNESS_LABELS[id]}
               </option>
             ) : null,
           )}
@@ -306,14 +317,7 @@ export function RuntimeSettings({
               onClick={async () => {
                 captureFeedback();
 
-                // Open during the click so browsers permit navigation after the asynchronous RPC.
-                let authorizationWindow: Window | null = null;
-                try {
-                  authorizationWindow = window.open("about:blank", "_blank");
-                  if (authorizationWindow) authorizationWindow.opener = null;
-                } catch {
-                  // The official link below also works when popups are blocked.
-                }
+                const authorization = reserveAuthorizationWindow();
                 beginFeedback();
                 setBusy(true);
                 setPreparing(true);
@@ -321,33 +325,21 @@ export function RuntimeSettings({
                 setMessage("");
                 try {
                   const result = await request("codex.auth.start");
-                  const url = new URL(result.authUrl);
-                  if (
-                    url.protocol !== "https:" ||
-                    !["auth.openai.com", "auth0.openai.com"].includes(
-                      url.hostname,
-                    )
-                  )
-                    throw new Error("Invalid login origin");
-                  setLogin({ loginId: result.loginId, authUrl: url.href });
-                  try {
-                    if (authorizationWindow)
-                      authorizationWindow.location.href = url.href;
-                  } catch {
-                    authorizationWindow?.close();
-                    authorizationWindow = null;
-                  }
+                  const authUrl = officialAddress(result.authUrl, CODEX_HOSTS);
+                  if (!authUrl) throw new Error("Invalid login origin");
+                  setLogin({ loginId: result.loginId, authUrl });
+                  const opened = authorization.open(authUrl);
                   void refresh().catch(() => {});
                   window.dispatchEvent(
                     new Event("devdesk:runtime-options-changed"),
                   );
                   setMessage(
-                    authorizationWindow
+                    opened
                       ? "请在官方网页完成授权，然后检查登录状态"
                       : "浏览器未打开新窗口；请点击下方官方授权链接，完成后检查登录状态",
                   );
                 } catch (error) {
-                  authorizationWindow?.close();
+                  authorization.close();
                   setMessage(`无法开始登录，可再次点击重试：${String(error)}`);
                 } finally {
                   setPreparing(false);
@@ -436,6 +428,9 @@ export function RuntimeSettings({
           )}
         </div>
       </div>
+      {modelProviders.some((item) => item.harness === "claude_code") && (
+        <ClaudeCodeLogin request={request} refresh={refresh} />
+      )}
       <HarnessProviderSettings request={request} providers={harnessProviders} />
       {preparing && phase && <p role="status">{displayText(phase)}</p>}
       {message && (
