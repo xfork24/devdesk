@@ -157,15 +157,22 @@ def infrastructure(root, controls=None):
                         == 200
                     )
                 )
-                yield (
-                    name,
-                    {
-                        "database": f"postgresql://postgres:{secret}@127.0.0.1:{pg}/postgres",
-                        "bucket": f"http://{ep}/runtime",
-                        "access": name,
-                        "secret": secret,
-                    },
-                )
+                cfg = {
+                    "database": f"postgresql://postgres:{secret}@127.0.0.1:{pg}/postgres",
+                    "bucket": f"http://{ep}/runtime",
+                    "access": name,
+                    "secret": secret,
+                }
+                store = {k: cfg[k] for k in ("bucket", "access", "secret")}
+                yield name, cfg
+                if out := os.environ.get("DEVDESK_INVARIANTS"):
+                    from runtime_invariants import sweep
+
+                    # What the suite left behind, whichever cases it ran.
+                    try:
+                        sweep(name, root, store, out)
+                    except (AssertionError, OSError, ValueError) as error:
+                        print("invariants: not read:", str(error)[:400], flush=True)
             finally:
                 server.terminate()
                 server.wait(timeout=10)

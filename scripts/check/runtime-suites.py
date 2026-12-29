@@ -56,6 +56,7 @@ SCRIPTS = {
     # `builtin` builds pages and `upgraded` needs an older Host, see MANUAL.
     'children': ('commit', ['runtime_children.py', 'both', 'moved', 'within', 'offered'], False),
     'configuration': ('commit', ['runtime_configuration.py'], False),
+    'invariants': ('commit', ['runtime_invariants_planted.py'], False),
     'continuity': ('commit', ['runtime_continuity.py'], False),
     'backlog': ('commit', ['runtime_backlog.py'], False),
     'semantics': ('commit', ['runtime_semantics.py'], False),

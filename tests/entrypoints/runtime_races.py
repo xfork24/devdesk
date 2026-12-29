@@ -12,8 +12,10 @@ import uuid
 from collections import Counter
 from pathlib import Path
 
+import runtime_invariants
 from domain_runtime import ROOT, until
 from runtime_pool import crash, post
+from runtime_invariants_planted import get
 from runtime_scenes import scene
 from runtime_semantics import stateful
 
@@ -50,7 +52,7 @@ class Load:
     def __init__(self, pool, seconds):
         self.pool, self.end = pool, time.monotonic() + seconds
         self.controls, self.runtimes = [], []
-        self.sent, self.answers = {}, {}
+        self.sent, self.answers, self.seen = {}, {}, {}
         self.faults, self.kills = [], Counter()
         self.lock = threading.Lock()
 
@@ -73,8 +75,10 @@ class Load:
         return post(control.url, self.pool.tokens[role], "/rpc", body)["result"]
 
     def caller(self, seed):
-        dice = random.Random(seed)
+        dice, mine = random.Random(seed), []
         while self.going():
+            if mine and dice.random() < 0.5:
+                self.look(dice.choice(mine))
             key = uuid.uuid4().hex
             add = dice.random() < 0.7
             title = f"add card{dice.randrange(CARDS)}" if add else "steps 4"
@@ -87,11 +91,29 @@ class Load:
                     rid = answer["request_id"]
                     if self.answers.setdefault(key, rid) != rid:
                         self.faults.append(f"{key} was accepted twice")
+                    mine.append(rid)
                     if not add and dice.random() < 0.2:
                         self.call(
                             "cancel", "requester", request_id=rid, command_id=key
                         )
             time.sleep(dice.random() * 0.2)
+
+    def look(self, rid):
+        """What a caller saw a request end with is what everybody sees from then on."""
+        with contextlib.suppress(AssertionError, OSError):
+            r = self.call("get", "requester", request_id=rid)
+            if r["status"] in runtime_invariants.ENDED:
+                now = {"status": r["status"], "result": r["result"]}
+                if self.seen.setdefault(rid, now) != now:
+                    self.faults.append(f"{rid} ended twice: {self.seen[rid]} and {now}")
+
+    def clients(self):
+        """What the callers wrote down, for a scan that trusts nobody else."""
+        return [
+            {"key": key, "id": rid, "input": {"title": self.sent[key]}}
+            | self.seen.get(rid, {})
+            for key, rid in self.answers.items()
+        ]
 
     def gatekeeper(self):
         """Pauses the service for a moment again and again. It needs the scope for itself."""
@@ -231,6 +253,67 @@ def invariants(pool, load):
     return {"requests": accepted, "most_running": most}
 
 
+class Planted:
+    """The deployment as it would be with one more thing wrong. Nothing of it is ever committed."""
+
+    def __init__(self, pool, change):
+        self.pool, self.change = pool, change
+
+    def sql(self, text):
+        return self.pool.sql(f"BEGIN;{self.change};{text};ROLLBACK;")
+
+
+# Each of them has to stop `invariants` with this message.
+PLANTED = {
+    "one request per key": """INSERT INTO runtime_record(scope,kind,key,body) SELECT scope,kind,'twin',body
+      FROM runtime_record WHERE kind='submission' LIMIT 1""",
+    "every request has its key": "DELETE FROM runtime_record WHERE key=(SELECT key FROM runtime_record WHERE kind='submission' LIMIT 1)",
+    "revisions follow each other": "DELETE FROM runtime_events WHERE cursor=(SELECT min(cursor) FROM runtime_events WHERE revision=2)",
+    "the record is its last event": """UPDATE runtime_record SET body=jsonb_set(body,'{revision}','999')
+      WHERE key=(SELECT key FROM runtime_record WHERE kind='request' LIMIT 1)""",
+    "one holder at a time": """UPDATE runtime_events SET event=jsonb_set(event,'{epoch}','77')
+      WHERE cursor=(SELECT max(cursor) FROM runtime_events WHERE event->>'type'='request.completed')""",
+    "each addition counts once": """UPDATE runtime_record SET body=jsonb_set(body,'{data,amount}','0')
+      WHERE kind='entity'""",
+    "additions end well": """INSERT INTO runtime_record(scope,kind,key,body) SELECT scope,kind,'ghost',
+      body||'{"status":"failed"}' FROM runtime_record WHERE kind='request' AND body#>>'{input,title}' LIKE 'add %' LIMIT 1;
+      INSERT INTO runtime_record(scope,kind,key,body) SELECT scope,kind,'ghost','{"receipt":{"request_id":"ghost"}}'
+      FROM runtime_record WHERE kind='submission' LIMIT 1""",
+    "the counters are what the records say": "UPDATE runtime_tally SET bytes=bytes+1",
+}
+
+
+def prove(pool, load):
+    """The checks above say so when it is wrong. Otherwise their silence means nothing."""
+    for name, change in PLANTED.items():
+        try:
+            invariants(Planted(pool, change), load)
+        except AssertionError as error:
+            assert name in str(error), (name, error)
+        else:
+            raise AssertionError(f"nobody noticed: {name}")
+    return len(PLANTED)
+
+
+def scanned(pool, load, args, layout):
+    """I1 to I11 from outside, with what the callers wrote down and the whole feed."""
+    scope = pool.sql("SELECT scope FROM runtime_authority")
+    pool.url = load.controls[0].url
+    facts = runtime_invariants.load(
+        pool.sql,
+        store={k: pool.cfg[k] for k in ("bucket", "access", "secret")},
+        clients=load.clients(),
+        feeds={scope: runtime_invariants.follow(pool, get)},
+    )
+    found = runtime_invariants.violations(facts)
+    size = runtime_invariants.counted(facts)
+    kept = {"seed": args.seed, "seconds": args.seconds, "looked_at": size, "violations": found}
+    (args.out / f"invariants-{layout}.json").write_text(json.dumps(kept, indent=1))
+    assert not found, found
+    assert size["clients"] and size["feed"] == size["events"] and size["objects"], size
+    return size
+
+
 def split(pool):
     """Layout 2 of the ledger."""
     source = f"{pool.database}:/tmp/runtime"
@@ -286,6 +369,8 @@ def race(args, layout):
         report = invariants(pool, load) | {
             "kills": load.kills,
             "longest_wait_for_the_scope_s": round(max(load.waits), 2),
+            "planted_and_found": prove(pool, load),
+            "scan": scanned(pool, load, args, layout),
         }
         print(f"layout {layout}: {report}", flush=True)
 
