@@ -169,8 +169,8 @@ class Trial:
                         continue
                     whole = self.rpc("query.workflow_instance", {"id": identity})
                     values = [whole["outputs"][output]["value"] for output in step["outputs"].values()]
-                    if all(approved(value) for value in values):
-                        self.decide(step["step"], f"评审同意，{sum(len(v.get('criteria', [])) for v in values)} 条判据逐条有依据且全部通过", False)
+                    if all(approved(value, step["step"]) for value in values):
+                        self.decide(step["step"], f"评审同意，{sum(len(v.get('criteria', [])) for v in values)} 条判据逐条有依据，没有未通过项", False)
                     else:
                         left.add(step["id"])
                         self.note(step["step"], "需要人工判断", json.dumps(values, ensure_ascii=False)[:1500])
@@ -191,10 +191,12 @@ class Trial:
         raise SystemExit(f"{name} 现在没有等待确认")
 
 
-def approved(value):
+def approved(value, step):
+    """Before there is code, a review may leave a criterion to the reviews of the code."""
+    fine = ("passed", "not_applicable") + (("not_reviewed",) if step in ("design_review", "plan_review") else ())
     rows = value.get("criteria", []) if isinstance(value, dict) else []
     return bool(rows) and value.get("approve") is True and all(check["passed"] for check in value["checks"]) \
-        and all(row["verdict"] in ("passed", "not_applicable") for row in rows)
+        and all(row["verdict"] in fine for row in rows)
 
 
 def main():
