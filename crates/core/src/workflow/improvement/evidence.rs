@@ -212,6 +212,14 @@ fn excerpt(kind: &str, data: &Value) -> Value {
     }
 }
 
+/// Whether this record of a step is the attempt the signal was raised from. The step goes on in
+/// the same row, so a repaired one no longer says what went wrong; its history does.
+fn tells(signal: &Signal, record: &Value) -> bool {
+    signals::step(record).is_some_and(|told| {
+        (told.kind, &told.evidence, told.at) == (signal.kind, &signal.evidence, signal.at)
+    })
+}
+
 /// Every string of a value, one per line, so a quotation can be looked up in it.
 fn texts(value: &Value, out: &mut String) {
     match value {
@@ -285,7 +293,7 @@ impl Engine {
             let mut item = json!({"source":format!("evidence:{}",evidence.len()+1),
                 "record":signal.evidence,"at":signal.at});
             if let Some(source) = &signal.source {
-                item["facts"] = self.source_excerpt(source)?;
+                item["facts"] = self.source_excerpt(&signal, source)?;
                 if source.kind == "conversation_event" && session.is_null() {
                     session = self.session_excerpt(source)?;
                 }
@@ -400,11 +408,25 @@ impl Engine {
             "tools_used":used}))
     }
 
-    fn source_excerpt(&self, source: &ResourceKey) -> Result<Value> {
+    fn source_excerpt(&self, signal: &Signal, source: &ResourceKey) -> Result<Value> {
         let row = one(self.store.as_ref(), &source.kind, &source.id)?;
         let Some(value) = &row.value else {
             return Ok(Value::Null);
         };
+        if source.kind == "workflow_step" {
+            let current = self.store.restore_runtime_value(value)?;
+            if !tells(signal, &current)
+                && let Some(id) = current["id"].as_str()
+                && let history = one(self.store.as_ref(), "workflow_history_source", id)?
+                && history.value.is_some()
+            {
+                let kept = restored(self, &history)?;
+                if tells(signal, &kept.data) {
+                    return Ok(excerpt(&kept.r#type, &kept.data));
+                }
+            }
+            return Ok(excerpt(&source.kind, &current));
+        }
         if source.kind == "governance" {
             let record = restored(self, &row)?;
             return Ok(excerpt(&record.r#type, &record.data));
@@ -500,6 +522,27 @@ mod tests {
             shown["report"],
             json!({"port":"result","found":"值「…」不符"})
         );
+    }
+
+    #[test]
+    fn a_repaired_step_is_judged_by_the_attempt_that_failed() {
+        let at = |status: &str, finished: u64, failure: Value| {
+            json!({"id":"e1","step":"verify","status":status,"finished":finished,
+                "workflow_instance_id":"w1","failure":failure})
+        };
+        let failed = at(
+            "failed",
+            7,
+            json!({"code":"blocked","message":"多一个字段"}),
+        );
+        let signal = signals::step(&failed).unwrap();
+        assert!(tells(&signal, &failed));
+        // The same row after the repair, and a later failure of the same execution.
+        assert!(!tells(&signal, &at("completed", 9, Value::Null)));
+        assert!(!tells(
+            &signal,
+            &at("failed", 9, json!({"code":"timeout","message":""}))
+        ));
     }
 
     #[test]
