@@ -14,20 +14,29 @@ const defaultAnalyst: string =
   source("defaults.json").role_agent_bindings[
     "software-development.role-analyst:2"
   ];
-const shipped = (kind: string) =>
-  readdirSync(join(catalog, kind)).map((file) => source(join(kind, file)));
-const agents = shipped("agents");
+// The archive preserves revisions for replay. The catalog and new discussions
+// offer the newest revision of each definition, independent of file order.
+function currentDefinitions(kind: "agents" | "capabilities") {
+  const byIdentity = new Map<string, ReturnType<typeof source>>();
+  for (const file of readdirSync(join(catalog, kind))) {
+    if (!file.endsWith(".json")) continue;
+    const row = source(join(kind, file));
+    const previous = byIdentity.get(row.identity);
+    if (!previous || previous.revision < row.revision) {
+      byIdentity.set(row.identity, row);
+    }
+  }
+  return [...byIdentity.values()];
+}
+const agents = currentDefinitions("agents");
 const analysts = agents.filter((agent) =>
   agent.role_ref.startsWith("software-development.role-analyst:"),
 );
 /** The analyst a user can choose instead of the default, at its newest revision. */
-const otherAnalyst = analysts
-  .filter(
-    (agent) =>
-      agent.identity ===
-      "software-development.agent-analyst-zcode-glm-5-3-flash",
-  )
-  .sort((a, b) => b.revision - a.revision)[0];
+const otherAnalyst = analysts.find(
+  (agent) =>
+    agent.identity === "software-development.agent-analyst-zcode-glm-5-3-flash",
+);
 
 test.use({ domainPackages: [softwarePackage, intakePackage] });
 
@@ -376,7 +385,7 @@ test("软件工作台列出全量出厂组合，角色讨论可选非默认 Agen
   const capabilities = page.getByRole("region", { name: "Capability 管理" });
   await expect(
     capabilities.locator(".configuration-list button:has(strong)"),
-  ).toHaveCount(shipped("capabilities").length);
+  ).toHaveCount(currentDefinitions("capabilities").length);
   const capability = "Product Project Management · OpenCode · DeepSeek Pro";
   await capabilities.getByRole("button", { name: capability }).click();
   await expect(capabilities.getByLabel("名称", { exact: true })).toHaveValue(
@@ -410,9 +419,16 @@ test("软件工作台列出全量出厂组合，角色讨论可选非默认 Agen
     .getByLabel("讨论角色", { exact: true })
     .selectOption("software-development.role-analyst");
   const choice = frame.getByLabel("Agent", { exact: true });
-  await expect(
-    choice.locator("option[value^='software-development.agent-']"),
-  ).toHaveCount(analysts.length);
+  const options = choice.locator(
+    "option[value^='software-development.agent-']",
+  );
+  await expect
+    .poll(() =>
+      options.evaluateAll((rows) =>
+        rows.map((row) => row.getAttribute("value")).sort(),
+      ),
+    )
+    .toEqual(analysts.map((row) => `${row.identity}:${row.revision}`).sort());
   await choice.selectOption(
     `${otherAnalyst.identity}:${otherAnalyst.revision}`,
   );
