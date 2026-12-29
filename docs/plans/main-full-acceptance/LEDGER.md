@@ -33,6 +33,10 @@
 | L1-07 | 1 | 2 | 外部扩展 `material.document/1` · 签名、安装、调用、升级、撤销 · 未签名或被改动的扩展不能加载 | external_extension.py：23 项检查，含未签名、不受信任、篡改、摘要不符、升级、降级、重启、撤销、注销 | `2410163d3` | 2026-12-30 | 通过 | ext/report.json |  |
 | L1-05 | 1 | 2 | 材料处理 19 项操作 · `document_materials.py`、`material_v4.py`，每项操作一例正例一例反例 · 文件能用独立库读回，内容一致 | material_operations.py：19 项操作各一正一反，另在外部扩展下重复一遍 | `2410163d3` | 2026-12-30 | 通过 | entry/material_operations.log |  |
 | L1-06 | 1 | 2 | `ocr.local/1`、`ocr.lighton/1` · `ocr_local_models.py`，另测引擎停掉再恢复 · 停掉时明确报错，恢复后同一请求可重试成功 | ocr_local_models.py --profiles ocr.local 与 --outage：52 个字段中 GLM-OCR 完全正确 41 个；停掉引擎时报 dependency_unavailable，恢复后同一请求成功 | `2410163d3` | 2026-12-30 | 通过 | entry/ocr_local.log |  |
+| F-01 | 1 | 3 | 12 个内置服务的定义正确 | service_definitions.py 与 list-services.py：12 个服务的标题、说明、模式、输入输出、依赖和内外属性与 service.json 逐项一致 | `bf972e4df` | 2026-12-30 | 通过 | services/definitions.json |  |
+| L1-01 | 1 | 2 | 能力目录 · 比较 `query.domain.l1_catalog`、扩展清单、SDK 的 `catalog.json` 和页面 · 四处一致 | service_definitions.py：目录查询、/capabilities、SDK 目录三处一致，5 个扩展、19 项材料操作与工具定义相同。页面读取同一查询 | `bf972e4df` | 2026-12-30 | 通过 | services/definitions.json |  |
+| L0-06 | 1 | 1 | Delivery、Spec、Standard 定义并关联正确 | specification_matrix.py：平台 6、软件开发 32、领域接入 32 个 Delivery 各一份合格样本，全部通过；184 份不合格样本全部被拒并指出位置。Standard 流程闭包由 catalog_audit 核对 | `972e5c9c6` | 2026-12-30 | 通过 | L0/specification-matrix-software.json |  |
+| F-03 | 1 | 3 | 内外边界正确 | service_boundary.py：3 个公开服务可发布、授权、外部调用；9 个内部服务不能发布、授权或用外部令牌访问；令牌撤销后立即失效，共 87 项检查 | `972e5c9c6` | 2026-12-30 | 通过 | services/boundary.json |  |
 
 ## 问题
 
@@ -56,6 +60,7 @@ Q1 至 Q11 的事实见[计划第四节](PLAN.md#四已经发现的疑点)。
 | Q16 | 已修复 | 平台内核升级后，已发布软件开发包仍绑定管理员 `:1`，承接平台改进时报“项目平台改进岗位没有等价可用组合” | `57d2a74d0` | 6 个 `feature_intake` 用例先失败 2 个后全部通过 |
 | Q17 | 已修复 | 助手把识别方案写成 `ocr.profile` 这样的整名时，平台静默忽略，操作不进入“等待批准”，会用默认引擎执行。目录提示正是这样写的 | 随本次提交 | 不认识的参数名现在被拒绝并列出可用参数，目录提示改为对象写法；新增 2 个单元用例。首次出现于 `assistant_ocr-3` |
 | Q18 | 已修复（用例） | `service_handoff.py` 让同一个操作员先复核再签署，平台按职责分离拒绝；`service_races.py` 上传 151 份材料只等 20 秒 | 随本次提交 | 前者改为验证拒绝且请求不变，后者按材料数量等待，重跑通过 |
+| Q19 | 已修复 | O-02 签完 H1 后停住并不断重试，报“试点来源或组织与原申请不符”。签署前的检查允许外部申请由本机操作员办首单（设计文档也这样写），签署后的关卡却另有一份旧规则 | `972e5c9c6` | 两处改用同一条规则。新用例先失败后通过；重新部署后原请求从原处继续并完成委托 |
 
 ## 等待你提供
 
