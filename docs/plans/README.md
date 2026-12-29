@@ -6,6 +6,7 @@
 
 | 计划 | 报告与证据 | 状态与范围 |
 |---|---|---|
+| [Claude Code Harness 与新模型接入](claude-code-harness/PLAN.md) | [实施步骤与验收](claude-code-harness/PLAN.md#四实施步骤) | 2026-12-29 待评审，未实施。新增 `claude_code` Harness 与网页登录，每个角色可选 Opus 5.6、Sonnet 5.6、Fable 5.2，思考深度均为 High。另为 ZCode 增加 GLM 5.4、MCode 增加 MiniMax M4、OpenCode 增加两者，默认绑定不变 |
 | [DevDesk 四轮改进计划](devdesk-improvement-1228/PLAN.md) | [发现明细](devdesk-improvement-1228/FINDINGS.md) · [评审依据](devdesk-improvement-1228/BASELINE.md) · [决策与进度](devdesk-improvement-1228/EXECUTION.md) | 2026-12-29 四轮实现已提交，[49 条处置](devdesk-improvement-1228/DISPOSITION.md)转 main 综合验收 |
 | [RSI 产品化改进](rsi-productization/PLAN.md) | [实施记录](rsi-productization/EXECUTION.md) · [三类正式包验收方案](rsi-productization/ACCEPTANCE.md) | 2026-12-27 独立工作树部分实施，正式验收尚未开始。直接使用正式软件开发包，仅保留人工审批，覆盖平台发布与 Host 重启、流程修订、Agent 技能热升级及用后反馈 |
 | [配置目录、工作流派发与前台读写延迟](catalog-and-workflow-latency/PLAN.md) | [连接压测与分项诊断](../benchmarks/sqlite-connections-2026-12-26/README.md) | 2026-12-27 [独立分支功能验收](catalog-and-workflow-latency/EXECUTION.md)。P0–P5 目录读取、驱动接续与连接回收已实施，压测待通知 |
