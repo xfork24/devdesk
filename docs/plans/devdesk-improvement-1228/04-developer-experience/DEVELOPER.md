@@ -58,4 +58,4 @@ npm --prefix web run test:e2e -- domain-sandbox.spec.ts workbench-services.spec.
 
 双端脚本 `review-model` 已加入 runtime 提交组和 GitHub Actions 的 clients 组，本地通过统一入口复跑 1/1，耗时 37 秒。`test_runtime_suites.py` 和 `test_runtime_evidence.py` 各 3 项通过。需要独立授权源码与原版对照的 `runtime_candidate.py` 单列手动执行。
 
-本轮记录的 Playwright 定向测试共 12 项通过，Node 定向测试共 52 项通过，Rust 取消投影 1 项通过。Web typecheck、lint、格式、边界检查和 Vite 构建通过。本地临时证据在 `target/round4/model/` 下，包含 `dual1/review.json`、`dual2/review-model/review.json`、`web5.log`、`webkit1.log`、`webstyles.log`、`webreg.log`、`webshared.log`、`node-final.log` 和 `pressure-final.log`。每次运行产生新的临时软件包签名和请求编号，未签载荷和送审稿用于跨运行比对。
+本轮记录的 Playwright 定向测试共 12 项通过，Node 定向测试共 52 项通过，Rust 取消投影 1 项通过。Web typecheck、lint、格式、边界检查和 Vite 构建通过。每次运行产生新的临时软件包签名和请求编号，未签载荷和送审稿用于跨运行比对。

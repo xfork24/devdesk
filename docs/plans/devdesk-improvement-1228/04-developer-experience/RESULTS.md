@@ -5,7 +5,7 @@
 - D13。复现正则内双引号造成误判，修正链接器词法识别，普通正则、引号、模板、除法、注释、导入边界等定向回归通过。更新模板固定 SDK。用新 SDK 干净重建第三轮点检候选，4 个文件摘要全部一致。
 - D16。用 `node tests/entrypoints/query_cache_pressure.mjs` 在 Node 24 做本机对照。64 个槽，256 次前台读、96 个键。饱和时按键排队合并，底层请求从 128 降到 96，峰值从 128 降到 64。6 MiB ASCII 结果超过预算时跳过额外编码。首次对照预热后五次耗时范围从 12.0–28.0 ms 降到 4.0–5.3 ms。缓存与客户端测试 37 项通过，含空返回、取消、失败、清空和切换。仍需页面长任务、轮询、实际交互与排队压力验证。
 - D20、Q6。仅交付仓内包和现有 SDK。外部示例由使用者显式指定有权使用的本地源码。无默认个人路径，不新增许可或再分发外部内容。打桩日报 0.4.1 源 `fa96557a6f908687e69f3f0b946bed23983fe4c0`，导出提交内容的 ZIP 与本地参考逐字节相同，载荷摘要 `c7e1bf292fc399f4ddfbffb6165eea4f6ae463e3f6d31f7eae4e86fdc2849a0d`。分支临时检出复用调试 Host，打包 Host 与 SDK 0.6.0 后解包，runtime_package 测试账本订单通过。正式归档、签名、独立使用者验收另计。
-- D14、D15、D18、D10、D11、D19 和材料、锁、队列、出站对照仍未完成。未启动暂停的 0/44 性能专项，未签收 100 前端、容量或对外时延承诺。原工作树 target/round4 保留诊断。
+- D14、D15、D18、D10、D11、D19 和材料、锁、队列、出站对照仍未完成。未启动暂停的 0/44 性能专项，未签收 100 前端、容量或对外时延承诺。
 
 ## 2026-12-29 · 补齐实施与分支回归
 
@@ -31,7 +31,7 @@
 | 兼容 MiniMax Code 0.7.9 | 完整隔离驱动链、2 步工作流 | 远端模型 |
 | 兼容 ZCode 3.18.2 | 托管镜像、G0 协议、项目配置隔离、回环模型与 MCP、读路径和命令回执、重启及断网凭据回调 | 完整 Host 业务链及远端模型 |
 
-复跑 `python3 tests/entrypoints/pi_harness.py --provider PROVIDER --binary HOST --reports NEW_DIR --wait-seconds 150`。PROVIDER 取 pi、dsh、opencode、mcode。另按[测试索引](../../../tests/README.md)使用 Codex 镜像 stdin 探针，ZCode 在 `harness_g0.py` 加 `--mask-project-config --zcode-account-probe`。真实订阅专用账号与隔离仓库单独核准，禁止代签。
+复跑 `python3 tests/entrypoints/pi_harness.py --provider PROVIDER --binary HOST --reports NEW_DIR --wait-seconds 150`。PROVIDER 取 pi、dsh、opencode、mcode。另按[测试索引](../../../../tests/README.md)使用 Codex 镜像 stdin 探针，ZCode 在 `harness_g0.py` 加 `--mask-project-config --zcode-account-probe`。真实订阅专用账号与隔离仓库单独核准，禁止代签。
 
 ### D20 · 干净检出、校验及安装
 

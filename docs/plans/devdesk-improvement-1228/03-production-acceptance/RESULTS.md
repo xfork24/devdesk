@@ -30,11 +30,11 @@ python3 tests/entrypoints/runtime_inspection.py --host "$HOST" --report "$OUT/ca
 python3 scripts/check/runtime-suites.py saga-isolation saga-orders --host "$HOST" --out "$OUT/retry"
 ```
 
-分支现场保留在原工作树 target/round3 下的 clean、fixed2、dev4、cluster6、lease 和 rerun。尚未签收多机、付费、真实商户、容量和正式业务关卡。
+尚未签收多机、付费、真实商户、容量和正式业务关卡。
 
 ## 2026-12-29 · 补测及修复
 
-此前结果描述的是中间版本。以下补测在 625398940 后的原工作树运行，采用隔离数据、回环模型、临时公钥和测试账本。授权、费用、委托及交付原始读数见[责任与回执](RESPONSIBILITY.md)。制品可复跑步骤见下文，运行中产生的授权信息和第三方归档不入库。
+此前结果描述的是中间版本。以下补测在提交 `625398940` 之后进行，采用隔离数据、回环模型、临时公钥和测试账本。授权、费用、委托及交付原始读数见[责任与回执](RESPONSIBILITY.md)。制品可复跑步骤见下文，运行中产生的授权信息和第三方归档不入库。
 
 ### 行业首单、恢复与存储
 
