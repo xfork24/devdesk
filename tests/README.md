@@ -236,6 +236,8 @@ Workflow 执行性能的显式组件入口为 `crates/adapters/tests/workflow_pe
 - `python3 tests/performance/workflow_handoffs.py --host /冻结的/devdesk-host --web /Web-Core --output /新的证据目录` 使用正式 Host 调度器连续运行独立的 Rust 控制流程，关联前序接纳和后继派发的持久事件。保存每次交接以及对应的决定 ID 和事件游标，P95 超过 500 ms 时返回失败。
 - `DEVDESK_WORKFLOW_LIVE_OUTPUT=/新的证据目录 cargo test --release -p devdesk-host actual_git_docker_workflow_handoffs -- --ignored --nocapture`：真实 Host 调度、SQLite、Git、Artifact、6 次 Docker Node 测试。初始化场景用实际本地 Git 回执登记工作空间，生产推进使用正常 Rust driver；不模拟 Docker/工具/接纳，不调用模型或 GitHub。
 - `python3 tests/performance/workflow_runtime.py --binary /冻结的/devdesk-host --codex-auth-source /专用认证源/auth.json --output /新的证据目录`：实际 Codex 经理与 Agent 完成独立流程，输出原生收包到写入、经理/Agent 耐久登记、逐调用 native_phase 及启动时间线。需开启对应源码测点；认证只用于显式真实模型验收，退出删除临时副本。`--frontends 16` 或 `--frontends 100` 增加同机 HTTP/SSE 请求和独立 Draft Feature 写入，同时记录计划发送时间和实际响应。真实浏览器及独立负载机使用容量合同中的长跑验收。
+- `python3 tests/performance/step_gaps.py <项目目录>` 只读解析真实项目库，列出每一步从可以执行到派发、从完成到接纳的等待，并归因为等人、等额度、并发已满、主管思考、等委托、Host 停机或原因不明。已打包归档的流程也能读。停机时间不在库里，用 `--record run.jsonl` 或 `--host-log` 提供。
+- `python3 tests/performance/cluster_latency.py --container <PostgreSQL 容器> --after <游标>` 从生产集群的 `runtime_events` 计算受理到开始、步骤之间和完成的 P50、P95、P99。`--slots` 查出有空闲执行位却等待超过 5 秒的请求。有请求没有完成事件时报错。
 - `python3 tests/live/probe_native_shutdown.py --binary /冻结的/devdesk-host --codex-auth-source /专用认证源/auth.json --output /新的证据目录`：实际经理原生请求时发送 SIGTERM，验证 Host 清理、旧 writer 撤权、重启不重发原输入，随后由后继经理自主完成独立技术流程。加 `--during-startup` 在实际容器运行、首条输入尚未消费时停机，另核对 consumed=0。它不是业务 Feature 的恢复入口。
 
 `python3 tests/entrypoints/host_launcher.py` 在 macOS 以一次性 worker 验证独立进程组、SIGTERM/SIGHUP 转发、退出日志、子进程清理，以及同一数据目录的固定运行路径和并行启动互斥。其他系统显式跳过。测试替换签名验证，子进程和信号使用生产启动器。
