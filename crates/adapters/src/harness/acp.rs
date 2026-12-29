@@ -278,12 +278,7 @@ pub(super) fn project(
                     continue;
                 }
                 observe_admission(activity, &mut output);
-                let once = params["options"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .find(|option| option["kind"] == "allow_once")
-                    .and_then(|option| option["optionId"].as_str());
+                let once = allow_once(params);
                 if let Some(once) = once
                     && worker
                         .permissions
@@ -314,7 +309,12 @@ pub(super) fn project(
                         reason: "ACP runtime requests a one-time tool approval".into(),
                     });
                 } else {
-                    worker.wire.respond(request_id, cancelled())?;
+                    let answer = worker
+                        .permissions
+                        .as_ref()
+                        .and_then(|p| frozen_grant(worker.provider, p, params))
+                        .map_or_else(cancelled, selected);
+                    worker.wire.respond(request_id, answer)?;
                 }
             }
             "elicitation/create" if frame.get("id").is_some() => {
@@ -653,6 +653,34 @@ fn cancelled() -> Value {
     json!({"outcome":{"outcome":"cancelled"}})
 }
 
+fn selected(option: &str) -> Value {
+    json!({"outcome":{"outcome":"selected","optionId":option}})
+}
+
+/// MCode asks about commands it does not know, whatever DevDesk froze. With nobody to
+/// ask, the frozen permission is the answer: a session that may use the shell may run
+/// them. One time only, so the CLI keeps no rule of its own.
+pub(super) fn frozen_grant<'a>(
+    provider: HarnessProvider,
+    permissions: &ExecutionPermissions,
+    params: &'a Value,
+) -> Option<&'a str> {
+    (permissions.approval == ApprovalPolicy::Never
+        && params["toolCall"]["kind"] == "execute"
+        && tool_visibility::derive(provider, permissions).allows_shell())
+    .then(|| allow_once(params))
+    .flatten()
+}
+
+fn allow_once(params: &Value) -> Option<&str> {
+    params["options"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|option| option["kind"] == "allow_once")
+        .and_then(|option| option["optionId"].as_str())
+}
+
 pub(super) fn answer(worker: &mut Worker, interaction: &PendingInteraction) -> Result<()> {
     let request = worker
         .requests
@@ -669,9 +697,7 @@ pub(super) fn answer(worker: &mut Worker, interaction: &PendingInteraction) -> R
     let answer = match interaction.answer.as_ref() {
         Some(InteractionAnswer::ToolApproval {
             outcome: ApprovalDecision::AllowedOnce,
-        }) => {
-            json!({"outcome":{"outcome":"selected","optionId":once}})
-        }
+        }) => selected(once),
         Some(InteractionAnswer::ToolApproval { .. }) => cancelled(),
         _ => return Err(err("invalid_params", "ACP 等待确切的权限决定")),
     };

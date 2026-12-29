@@ -559,3 +559,47 @@ fn the_claude_hook_decides_what_the_derivation_shows() {
         (2, String::new())
     );
 }
+
+#[test]
+fn the_frozen_shell_permission_answers_the_provider_when_nobody_is_asked() {
+    let provider = HarnessProvider::Mcode;
+    let freeze = |filesystem, writable: &[&str], tools| {
+        permissions(
+            provider,
+            filesystem,
+            writable,
+            tools,
+            NetworkPermission::Enabled,
+        )
+    };
+    let ask = |kind: &str| {
+        json!({"sessionId":"s","toolCall":{"kind":kind,"toolCallId":"perm_1"},"options":[
+            {"kind":"allow_always","name":"Always allow","optionId":"allow-always"},
+            {"kind":"allow_once","name":"Allow once","optionId":"allow-once"},
+            {"kind":"reject_once","name":"Deny","optionId":"deny"}]})
+    };
+    let grant = |p: &ExecutionPermissions, request: &Value| {
+        acp::frozen_grant(provider, p, request).map(str::to_owned)
+    };
+    let command = ask("execute");
+    let full = freeze(FullAccess, &["."], ToolPermission::AllAvailable);
+    assert_eq!(grant(&full, &command).as_deref(), Some("allow-once"));
+    assert_eq!(grant(&full, &ask("edit")), None);
+    let asked = ExecutionPermissions {
+        approval: ApprovalPolicy::OnRequest,
+        ..full
+    };
+    assert_eq!(grant(&asked, &command), None);
+
+    let named = ToolPermission::Restricted {
+        allow: vec!["read".into()],
+        deny: vec![],
+    };
+    for limited in [
+        freeze(FullAccess, &["."], named),
+        freeze(ReadOnly, &[], ToolPermission::AllAvailable),
+        freeze(scoped(), &["src"], ToolPermission::AllAvailable),
+    ] {
+        assert_eq!(grant(&limited, &command), None);
+    }
+}
