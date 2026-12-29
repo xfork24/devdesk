@@ -55,7 +55,7 @@ local_services exec -T minio sh -ec '
 
 并行验收每次单独创建数据库和测试卷。Agent、领域处理器和探测容器随任务启动。长期 Harness 和项目测试容器由 Host 按操作记录管理。生产 rootless Podman 沿用节点自身的锁和清理逻辑。
 
-进程异常退出后，先运行 `python3 scripts/domain/docker_resources.py list`。找到标为 `unlocked` 的目标，核对用途及运行 ID 后执行 `python3 scripts/domain/docker_resources.py clean <运行ID>`。每次只处理一条登记。工具读取当前账户的 `~/.local/state/devdesk/docker-runs/`，检查运行锁、完整容器 ID、资源标签、卷创建时间及挂载关系。仍在运行的任务、其他容器引用的卷、Compose 的持久卷、缺登记的旧资源和标识冲突的对象均不回收。镜像和构建缓存不在清理范围内。
+Host 被强行结束时，陷入死循环的领域处理器容器不会自行退出，会一直占用 CPU。下一次启动的 Host 按运行登记的锁确认原进程已经结束，然后删除这类容器。其他用途的临时容器仍由人回收：先运行 `python3 scripts/domain/docker_resources.py list`。找到标为 `unlocked` 的目标，核对用途及运行 ID 后执行 `python3 scripts/domain/docker_resources.py clean <运行ID>`。每次只处理一条登记。工具读取当前账户的 `~/.local/state/devdesk/docker-runs/`，检查运行锁、完整容器 ID、资源标签、卷创建时间及挂载关系。仍在运行的任务、其他容器引用的卷、Compose 的持久卷、缺登记的旧资源和标识冲突的对象均不回收。镜像和构建缓存不在清理范围内。
 
 ## 编写配置
 

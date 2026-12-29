@@ -742,6 +742,11 @@ pub fn reap_idle_workers() {
     GLOBAL_POOL.reap_idle_workers();
 }
 
+/// Removes handler containers of Hosts that were killed.
+pub fn remove_abandoned_workers() {
+    sandbox::sweep();
+}
+
 /// Stops all idle pooled containers and clears cached WASM modules (e.g. on Host graceful shutdown).
 pub fn shutdown_pool() {
     GLOBAL_POOL.shutdown();

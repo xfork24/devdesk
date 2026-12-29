@@ -667,9 +667,11 @@ pub fn compose_configuration_directory(
     domain_record: impl Fn(&ConfigurationRecord) -> bool,
 ) -> Result<ConfigurationCatalogSnapshot> {
     let mut state = global.state.as_ref().clone();
-    // Package defaults can pin platform agents. Retain the exact dependency closure for
-    // resolution without adding workbench-only entries to the domain's public index.
-    let pinned: BTreeSet<_> = crate::templates::pinned_template_records(&state, domain_defaults)
+    // Package defaults and sources can pin platform entries. Retain the exact dependency closure
+    // for resolution without adding workbench-only entries to the domain's public index.
+    let used: Vec<_> = domain_sources.iter().map(|r| (&r.refs, &r.data)).collect();
+    let roots = json!([domain_defaults, used]);
+    let pinned: BTreeSet<_> = crate::templates::pinned_template_records(&state, Some(&roots))
         .into_iter()
         .map(|source| source.id)
         .collect();
@@ -964,6 +966,53 @@ mod tests {
         assert!(view.record(&other.id).is_none());
         assert!(!view.is_listed(&pinned));
         assert!(view.is_listed(&package));
+    }
+
+    #[test]
+    fn what_a_package_source_refers_to_resolves_in_its_domain() {
+        let spec = |id: &str| {
+            let data = json!({"schema_version":3,"body":"Text.","checks":[]});
+            record(
+                "spec",
+                id.into(),
+                Scope::global(),
+                id.into(),
+                1,
+                None,
+                data,
+                true,
+            )
+        };
+        let used = spec("builtin-devdesk-spec-text");
+        let other = spec("builtin-devdesk-spec-other");
+        let capability = crate::governance::record_with_refs(
+            "capability",
+            "sample-domain.capability".into(),
+            Scope::global(),
+            "Coordinate".into(),
+            1,
+            None,
+            References::from([("spec_refs".into(), json!([used.id]))]),
+            json!({}),
+            true,
+        );
+        let kernel = ProjectState {
+            governance: vec![used.clone(), other.clone()],
+            ..Default::default()
+        };
+        let global = ConfigurationCatalogSnapshot::new(kernel, 1, false).unwrap();
+        let view = compose_configuration_directory(
+            &global,
+            std::slice::from_ref(&capability),
+            Some(&json!({"capability_ref":capability.id})),
+            &[],
+            |_| true,
+            |_| false,
+        )
+        .unwrap();
+        assert_eq!(view.record(&used.id), Some(&used));
+        assert!(!view.is_listed(&used));
+        assert!(view.record(&other.id).is_none());
     }
 
     #[test]

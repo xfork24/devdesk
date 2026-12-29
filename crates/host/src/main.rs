@@ -1427,6 +1427,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         listener.local_addr()?,
         url::Url::parse(&origin)?,
     )?;
+    // Docker may be slow or absent. The Host does not wait for it.
+    std::thread::spawn(devdesk_adapters::domain_packages::worker::remove_abandoned_workers);
     let router = router(app.clone());
     let service_task = services::start_scheduler(app.clone())?;
     let task = tokio::spawn(scheduler_loop(app.clone()));

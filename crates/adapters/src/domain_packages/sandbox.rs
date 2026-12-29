@@ -250,7 +250,7 @@ pub(super) fn image(reference: &str) -> Result<()> {
 /// Ends containers of processes that are gone. A handler in an endless loop outlives its host.
 pub(crate) fn sweep() {
     let Some(node) = DEPLOYED.get() else {
-        return;
+        return crate::docker_lease::sweep("worker");
     };
     let ours = format!("--filter=label={NODE}={}", node.directory.display());
     let format = format!("--format={{{{.ID}}}} {{{{index .Labels \"{RUN}\"}}}}");
