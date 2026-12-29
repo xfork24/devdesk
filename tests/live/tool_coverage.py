@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CATALOGS = ("kernel", "plugins/software-development/catalog", "plugins/domain-onboarding/catalog")
-NATIVE = {"claude_code.native": "claude_code", "dsh.native": "dsh", "mcode.native": "mcode",
+NATIVE = {"claude_code.native": "claude", "dsh.native": "dsh", "mcode.native": "mcode",
           "opencode.native": "opencode", "pi.native": "pi", "zcode.native": "zcode", "harness.native": "codex"}
 CALLS = {"controller_tool_call": "method", "platform_call": "handler", "tool_call": "handler", "agent_context_call": "method"}
 

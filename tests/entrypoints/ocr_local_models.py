@@ -236,23 +236,25 @@ def ollama_digests():
         return {m["name"]: m["digest"] for m in json.load(response)["models"]}
 
 
-def accept_options(options):
-    """Both extensions are offered as profiles of their own, ready, pinned to the
-    model digest the local service reports; `local` tries them first."""
+def accept_options(options, profiles):
+    """Every tested extension is offered as a profile of its own, ready, pinned to the
+    model digest the local service reports; `local` tries them first. A profile whose
+    model is not pulled must not be offered as ready."""
     digests = ollama_digests()
     listed = {p["id"]: p for p in options["profiles"]}
     for profile, (model, reference) in MODELS.items():
         engines = listed[profile]["engines"]
+        if profile not in profiles:
+            assert model in digests or listed[profile]["status"] != "ready", listed[profile]
+            continue
         assert listed[profile]["status"] == "ready", listed[profile]
         assert [(e["kind"], e["model"], e["extension"]) for e in engines] == [
             ("local_model", model, reference)
         ], engines
         assert engines[0]["revision"] == digests[model], engines
     chain = [(e["kind"], e.get("extension")) for e in listed["local"]["engines"]]
-    assert chain[:2] == [
-        ("local_model", "ocr.local/1"),
-        ("local_model", "ocr.lighton/1"),
-    ], chain
+    offered = [("local_model", ref) for p, (_, ref) in MODELS.items() if p in profiles]
+    assert [c for c in chain if c in offered] == offered, chain
     assert listed["tesseract"]["status"] == "ready", listed["tesseract"]
 
 
@@ -337,7 +339,7 @@ def summarize(rows):
     }
 
 
-def exercise(client, rounds):
+def exercise(client, rounds, profiles):
     project = client.call(
         "project.create",
         command_id=uuid4().hex,
@@ -357,7 +359,7 @@ def exercise(client, rounds):
 
     pin = upload(client, scope, material(IMAGE.name, IMAGE.read_bytes()))
     options = call()
-    accept_options(options)
+    accept_options(options, profiles)
     # Without a selection `recognize` uses `local`, which tries GLM-OCR first.
     default = call("recognize", [pin], regions=regions(FIELDS[1:2]))
     first = default["materials"][0]["attempts"][0]
@@ -368,7 +370,7 @@ def exercise(client, rounds):
     revision = options["policy_revision"]
     batches = [FIELDS[i : i + 12] for i in range(0, len(FIELDS), 12)]
     report = {"fields": len(FIELDS), "rounds": rounds, "profiles": {}}
-    for profile in PROFILES:
+    for profile in profiles:
         # Warm-up: a cold model is loaded once before timing (see load_local_model).
         read_all(call, pin, profile, revision, [FIELDS[:1]])
         runs = [read_all(call, pin, profile, revision, batches) for _ in range(rounds)]
@@ -402,18 +404,19 @@ def exercise(client, rounds):
 
 
 def markdown(report):
+    profiles = list(report["profiles"])
     names = {
         "ocr.local": "GLM-OCR 0.9B",
         "ocr.lighton": "LightOnOCR-3 4B",
         "tesseract": "Tesseract 5",
     }
-    head = "| 指标 | " + " | ".join(f"{names[p]} (`{p}`)" for p in PROFILES) + " |"
-    lines = [head, "|---|" + "---|" * len(PROFILES)]
+    head = "| 指标 | " + " | ".join(f"{names[p]} (`{p}`)" for p in profiles) + " |"
+    lines = [head, "|---|" + "---|" * len(profiles)]
 
     def line(label, fn):
         lines.append(
             f"| {label} | "
-            + " | ".join(fn(report["profiles"][p]) for p in PROFILES)
+            + " | ".join(fn(report["profiles"][p]) for p in profiles)
             + " |"
         )
 
@@ -447,13 +450,13 @@ def markdown(report):
     line("多轮结果一致", lambda r: "是" if r["same_text_every_round"] else "否")
     detail = [
         "",
-        "| 字段 | 标准答案 | " + " | ".join(names[p] for p in PROFILES) + " |",
-        "|---|---|" + "---|" * len(PROFILES),
+        "| 字段 | 标准答案 | " + " | ".join(names[p] for p in profiles) + " |",
+        "|---|---|" + "---|" * len(profiles),
     ]
-    keyed = {p: {r["key"]: r for r in report["profiles"][p]["rows"]} for p in PROFILES}
+    keyed = {p: {r["key"]: r for r in report["profiles"][p]["rows"]} for p in profiles}
     for _, key, _, want in FIELDS:
         cells = []
-        for p in PROFILES:
+        for p in profiles:
             r = keyed[p][key]
             mark = "✅" if r["exact"] else "❌"
             text = r["got"].replace("|", "\\|").replace("\n", " ")[:40] or "（空）"
@@ -468,6 +471,8 @@ def main():
     parser.add_argument("--host", type=Path, required=True)
     parser.add_argument("--rounds", type=int, default=2)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--profiles", nargs="+", choices=PROFILES, default=list(PROFILES),
+                        help="leave out a profile whose model is not on this machine")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="ocr-local-") as tmp:
         output = Path(tmp)
@@ -510,7 +515,7 @@ def main():
                 while host.poll() is None and time.monotonic() < deadline:
                     origin = re.search(r"http://127\.0\.0\.1:[1-9]\d*", log.read_text())
                     if origin:
-                        report = exercise(Client(origin[0], timeout=120), args.rounds)
+                        report = exercise(Client(origin[0], timeout=120), args.rounds, args.profiles)
                         if args.out:
                             args.out.write_text(
                                 json.dumps(report, ensure_ascii=False, indent=2)

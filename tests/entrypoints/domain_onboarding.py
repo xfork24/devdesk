@@ -324,7 +324,8 @@ def check(client, archive):
         )
         assert operations["definition"]["required_skill_refs"]
         assert set(operations["definition"]["required_skill_refs"]) <= set(analyst["skills"])
-        assert analyst["spec_refs"] == ["domain-onboarding.spec.analysis:1"]
+        coverage = json.loads((ROOT / "scripts/check/role-coverage.json").read_text())["roles"]
+        assert analyst["spec_refs"] == coverage["domain-onboarding.role.analyst"]["spec_refs"]
         assert "builtin-tool-material-process:5" in analyst["tools"]
         outline = deliveries["domain-onboarding.definition"]["properties"]
         assert "blueprint" in deliveries["domain-onboarding.definition"]["required"]
