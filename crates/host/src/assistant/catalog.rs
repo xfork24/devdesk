@@ -92,6 +92,7 @@ pub(super) fn rows(app: &App, operator: &str) -> Result<Vec<Value>> {
         );
         row["provider_revision"] = json!(hash(&models));
     }
+    improvement::register(&mut rows);
     delivery::register(app, operator, &mut rows);
     rows.sort_by_key(|r| {
         (
@@ -168,7 +169,7 @@ pub(super) fn describe(mut row: Value) -> Value {
             "project_id":"选择当前绑定的项目",
             "modes":row["service"]["contract"]["modes"]
         }),
-        Some("extension" | "material" | "delivery" | "drafts") => json!({
+        Some("extension" | "material" | "delivery" | "drafts" | "improvement") => json!({
             "required":["reference","input"],
             "omit":["project_id","mode"]
         }),

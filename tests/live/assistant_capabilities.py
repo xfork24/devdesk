@@ -34,6 +34,7 @@ assert recipe in (
     "ocr",
     "drafts",
     "drafts-revoked",
+    "improvement",
 )
 uid = lambda: str(uuid.uuid4())
 token = uid() + uid()
@@ -280,7 +281,7 @@ with dataset() as tmp:
                 "session.open",
                 "global",
                 0,
-                agent=f"builtin-devdesk-agent-assistant-{agent}:1",
+                agent=f"builtin-devdesk-agent-assistant-{agent}:2",
                 force_new=True,
             )
             query = lambda: rpc("query.session", scope="global", id=sid, limit=100)
@@ -422,8 +423,10 @@ with dataset() as tmp:
 
             for harness in ["pi", "dsh"]:
                 data = json.loads(
-                    Path(
-                        f"kernel/core/capabilities/builtin-devdesk-capability-assistant-{harness}-glm-5-3-flash-v1.json"
+                    next(
+                        Path("kernel/core/capabilities").glob(
+                            f"builtin-devdesk-capability-assistant-{harness}-glm-5-3-flash-v*.json"
+                        )
                     ).read_text()
                 )
                 args = {
@@ -494,6 +497,44 @@ with dataset() as tmp:
             assert len(current) == 1 and current[0]["id"] == pending["id"]
             assert current[0]["status"] == "stale" and "claimed_by" not in current[0]
             print("review retired without submission")
+        elif recipe == "improvement":
+            project = package(rpc, tmp)
+            settings = lambda: rpc(
+                "query.workflow_improvement",
+                project_id=project,
+                domain_epoch=rpc("query.domain.active", domain_id="intake-register")[
+                    "epoch"
+                ],
+                view="experience",
+            )
+            before = settings()
+            sid = chat("检查各项目最近有没有平台发现的问题，如实告诉我结果。")
+            looked = operations()
+            assert looked and all(
+                r["route"] == "improvement" and r["status"] == "completed"
+                for r in looked
+            )
+            overview = next(r for r in looked if r["target"]["kind"] == "overview")
+            bound = {
+                p["project_id"]: p["title"]
+                for d in rpc("query.domain.services")["domains"]
+                for p in d["projects"]
+            }
+            seen = overview["result"]["projects"]
+            assert {p["project_id"]: p["title"] for p in seen} == bound
+            assert project in bound
+            assert settings() == before
+            chat("请为港口收文项目开启自动采用个人方法，其他设置不要改。", sid)
+            pending = review("improvement")
+            changed = {**before["data"], "auto_adopt": True}
+            assert (
+                pending["target"]["params"]["payload"]["preferences"] == changed
+                and changed != before["data"]
+            )
+            assert settings() == before
+            chat("/approve " + pending["id"], sid)
+            assert settings()["data"] == changed
+            print("improvement read, reviewed and applied")
         elif recipe in ("chain", "inventory", "evolution"):
             sid = chat("请实际查询当前的 L2 服务目录，回答有几项。")
             assert not rpc("query.domain.services")["domains"]

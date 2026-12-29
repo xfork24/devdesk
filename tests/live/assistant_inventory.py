@@ -49,6 +49,8 @@ def expected(client, delivery, bundles, *, drafts_only=False):
     routes.update(
         {"workbench:" + k: "workbench" for k in ("operations", "packages", "services")}
     )
+    improvement = ("overview", "inspect", "preferences", "decide", "hand_over")
+    routes.update({"improvement:" + k: "improvement" for k in improvement})
     if delivery:
         routes["work:delivery"] = "delivery"
     if delivery or drafts_only:
@@ -64,6 +66,8 @@ def expected(client, delivery, bundles, *, drafts_only=False):
             layers[ref] = "L3"
         elif prefix == "service":
             layers[ref] = "L2"
+        elif prefix == "improvement":
+            layers[ref] = "L0"
         else:
             layers.setdefault(ref, "L1")
     return {ref: (layers[ref], route) for ref, route in routes.items()}

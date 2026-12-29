@@ -168,6 +168,7 @@ pub(super) fn prepare(app: &App, c: &CapabilityCall<'_>, r: &Value, v: &mut Valu
             v["status"] = json!("awaiting_approval");
         }
         "drafts" | "delivery" => delivery::prepare(app, r, v)?,
+        "improvement" => improvement::prepare(app, c, r, v)?,
         _ => {
             return Err(err(
                 "permission_denied",
@@ -192,6 +193,7 @@ pub(super) fn execute(app: &App, c: &CapabilityCall<'_>, r: &Value, v: &Value) -
             Ok(output)
         }
         "drafts" | "delivery" => delivery::execute(app, c, r, v),
+        "improvement" => improvement::execute(app, c, v),
         _ => Err(err("unsupported", "未授权执行")),
     }
 }

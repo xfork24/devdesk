@@ -1675,6 +1675,7 @@ export function RoleConversation({
                         dependencies: item.dependencies ?? undefined,
                         drafts: item.drafts,
                         release: item.release,
+                        improvement: item.improvement,
                       },
                       null,
                       2,

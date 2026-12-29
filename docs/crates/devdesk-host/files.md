@@ -10,6 +10,8 @@
 | [src/assistant/catalog.rs](../../../crates/host/src/assistant/catalog.rs) | A projection of current Host registrations. No persistent second registry. |
 | [src/assistant/delivery.rs](../../../crates/host/src/assistant/delivery.rs) | Start saved domain work. Only an independently operated publisher may adopt the result. |
 | [src/assistant/drafts.rs](../../../crates/host/src/assistant/drafts.rs) | Only the pre-approved, project-bound draft type may receive a new item. This grants no authority to sign, to overwrite a draft or to start a workflow. |
+| [src/assistant/improvement.rs](../../../crates/host/src/assistant/improvement.rs) | Troubles the platform found by itself, and what the operator may decide about them. Discovery, diagnosis and automatic repair stay with the Host. This only reads their records and prepares the same operator commands the improvement pages send. |
+| [src/assistant/improvement_tests.rs](../../../crates/host/src/assistant/improvement_tests.rs) | `Host`、`new`、`answer` |
 | [src/assistant/mod.rs](../../../crates/host/src/assistant/mod.rs) | Operator-scoped discovery and durable invocations from a frozen discussion tool. |
 | [src/assistant/targets.rs](../../../crates/host/src/assistant/targets.rs) | Explicit adapters. Discovery does not authorize arbitrary RPCs, workflow tools or signatures. |
 | [src/cluster/accept.rs](../../../crates/host/src/cluster/accept.rs) | Accepts a request: from a caller, or as the child another deployment delegates here. |

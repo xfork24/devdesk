@@ -123,6 +123,18 @@ Harness 自带的 `read`、`bash`、`edit`、`write` 不走这条链路。`built
 
 [动态目录](../../crates/host/src/assistant/catalog.rs)取自当前注册表。签名可信、无特权、只读，且不需要联网、额外授权或运行租约的外部 L1 工具可以直接调用。公开 L2 服务经原项目契约和服务账本受理，内部服务由绑定的上游委托发起。需要上传项目文件的服务、人工裁决和正式工作流在对应工作台办理。
 
+平台自动发现的问题也由助手查看和推进，入口是目录中的 `improvement:*`：
+
+| 引用 | 作用 | 批准 |
+|---|---|---|
+| `improvement:overview` | 按项目列出等人决定、诊断中和修复中的问题 | 不需要 |
+| `improvement:inspect` | 查看问题证据、诊断结论、修复请求、教训和改进设置 | 不需要 |
+| `improvement:preferences` | 修改项目的自动发现、诊断和采用设置 | 需要 |
+| `improvement:decide` | 判断归类、重新诊断、保存教训、标记修复上线或结束观察 | 需要 |
+| `improvement:hand_over` | 把平台或流程问题交给源码项目修复 | 需要 |
+
+发现、诊断和已授权的自动修复仍由 Host 与诊断岗位完成，不依赖助手会话。[实现](../../crates/host/src/assistant/improvement.rs)
+
 助手可通过[软件开发项目授权](../plans/host-assistant/DELIVERY.md)登记 Feature 草稿（`work:drafts`），或在取得研发授权后启动单项工作（`work:delivery`），两者都要批准具体操作。助手不能直接修改源码或切换 Host。
 
 普通轮次派发时会附上目录快照摘要和各层调用方式计数，作为发现提示。派发记录保留当时的摘要。

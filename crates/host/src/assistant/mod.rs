@@ -2,6 +2,7 @@
 mod catalog;
 mod delivery;
 mod drafts;
+mod improvement;
 mod targets;
 use crate::App;
 use devdesk_core::{extension_runtime::now, ports::CapabilityCall};
@@ -49,6 +50,9 @@ fn receipt(v: &Value) -> Value {
         }
         if v["route"] == "delivery" {
             out["release"] = v["release"].clone();
+        }
+        if v["route"] == "improvement" {
+            out["improvement"] = v["target"].clone();
         }
         out["dependencies"] = v["target"]["assistant_pin"]["bindings"].clone();
         out["materials"] = v["target"]["materials"].clone();
