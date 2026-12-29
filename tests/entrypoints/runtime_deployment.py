@@ -177,14 +177,15 @@ def configure(args, state):
         made[name] = dict(
             namespace='prod', tenant=f'demo-{name}', project_id='test', service='intake-register.register',
             version=1, generation=uuid.uuid4().hex, bucket='http://127.0.0.1:9000/runtime', access='store',
-            secret=state['owner'], digest=digest, packages={digest: str(file)}, lease_ms=10000, stop_drain_ms=500,
+            secret=state['owner'], digest=digest, packages={digest: str(file)}, lease_ms=10000,
             database=f'postgresql://devdesk_app:{state["application"]}@127.0.0.1:5432/postgres')
     # The members of a process are private files of its account.
-    for role, more in {'control': {'tokens': tokens}, 'runtime': {}}.items():
+    control = {'tokens': tokens, 'stop_drain_ms': 500}
+    for role, more in {'control': control, 'runtime': {}}.items():
         home = Path(f'/var/lib/devdesk-{role}')
         private(home / 'wasm.json', {**made['wasm'], **more}, f'devdesk-{role}')
     private(Path('/etc/devdesk/control.json'),
-            {**made['esm'], 'tokens': tokens, 'catalog': {'wasm': '/var/lib/devdesk-control/wasm.json'}})
+            {**made['esm'], **control, 'catalog': {'wasm': '/var/lib/devdesk-control/wasm.json'}})
     private(Path('/etc/devdesk/runtime.json'),
             {**made['esm'], 'runtime_pool': ['/var/lib/devdesk-runtime/wasm.json'], 'parallel_requests': 2,
              'containers': {'socket': SOCKET.removeprefix('unix://'), 'directory': str(HANDLERS)}})
@@ -241,7 +242,10 @@ def requests(args, state):
     until(healthy, 30, 'Control')
     serve(state)
     rows = rpc(state, 'health', 'admin')
-    assert rows['alerts'] == [] and [r['usable'] for r in rows['runtimes']] == [True], rows
+    # supplies() runs a single PostgreSQL instance with no standby. The
+    # missing durability guarantee must be visible even when both jobs work.
+    assert rows['alerts'] == ['durability_off'], rows['alerts']
+    assert [r['usable'] for r in rows['runtimes']] == [True], rows['runtimes']
 
 
 def isolation(args, state):
@@ -298,7 +302,9 @@ def listen(args, state):
         sh('systemctl', 'start', 'devdesk@control')
         open_to = sh('ss', '-Hltn', 'sport = :9071')
         assert '0.0.0.0:9071' in open_to and healthy(), open_to
-        told = sh('journalctl', '-u', 'devdesk@control', '-n', '5', '-o', 'cat', '--no-pager')
+        invocation = show('devdesk@control', 'InvocationID')
+        assert invocation
+        told = sh('journalctl', f'_SYSTEMD_INVOCATION_ID={invocation}', '-o', 'cat', '--no-pager')
         assert '"listener.unprotected"' in told, told
     finally:
         private(file, cfg)
