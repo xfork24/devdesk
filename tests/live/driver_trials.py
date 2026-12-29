@@ -113,7 +113,7 @@ class Trial:
             step = row["execution"]
             if row["actions"]["dispatch"]["allowed"]:
                 yield "workflow.step.dispatch", {"step": step["step"], "execution_id": step["id"]}
-            elif step["status"] == "awaiting_acceptance" and row["actions"]["accept"]["allowed"]:
+            elif step["status"] in ("awaiting_acceptance", "waiting_confirmation") and row["actions"]["accept"]["allowed"]:
                 yield "workflow.step.accept", {"step": step["step"], "execution_id": step["id"], "input_digest": step["input_digest"], "outputs": step["outputs"]}
 
     def note(self, *words):
@@ -172,8 +172,8 @@ class Trial:
                     if all(approved(value, step["step"]) for value in values):
                         self.decide(step["step"], f"评审同意，{sum(len(v.get('criteria', [])) for v in values)} 条判据逐条有依据，没有未通过项", False)
                     else:
-                        left.add(step["id"])
                         self.note(step["step"], "需要人工判断", json.dumps(values, ensure_ascii=False)[:1500])
+                    left.add(step["id"])
             except (OSError, RuntimeError) as error:
                 self.note("读取失败", str(error)[:200])
             time.sleep(4)
@@ -193,7 +193,7 @@ class Trial:
 
 def approved(value, step):
     """Before there is code, a review may leave a criterion to the reviews of the code."""
-    fine = ("passed", "not_applicable") + (("not_reviewed",) if step in ("design_review", "plan_review") else ())
+    fine = ("passed", "not_applicable") + (("not_reviewed",) if step in ("requirements_review", "design_review", "plan_review") else ())
     rows = value.get("criteria", []) if isinstance(value, dict) else []
     return bool(rows) and value.get("approve") is True and all(check["passed"] for check in value["checks"]) \
         and all(row["verdict"] in fine for row in rows)
