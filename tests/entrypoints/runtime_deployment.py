@@ -37,7 +37,9 @@ URL = 'http://127.0.0.1:9071'
 
 def sh(*command, account=None, check=True, quiet=False):
     if account:
-        command = ('runuser', '-u', account, '--', *command)
+        # Check access to the actual socket without the runner's login session.
+        command = ('runuser', '-u', account, '--', 'env', '-u', 'XDG_RUNTIME_DIR',
+                   '-u', 'DBUS_SESSION_BUS_ADDRESS', *command)
     done = subprocess.run([str(c) for c in command], text=True, capture_output=True, cwd='/')
     if check and done.returncode:
         raise AssertionError((command, done.returncode, done.stdout[-2000:], done.stderr[-2000:]))

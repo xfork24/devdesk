@@ -10,18 +10,29 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+_ports = set()
+_port_lock = threading.Lock()
 
 
 def port():
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
+    # The port is also part of the node ID, work directory and evidence name.
+    # A stopped process can leave all three behind after its port is released.
+    with _port_lock:
+        for _ in range(64):
+            with socket.socket() as sock:
+                sock.bind(("127.0.0.1", 0))
+                number = sock.getsockname()[1]
+                if number not in _ports:
+                    _ports.add(number)
+                    return number
+    raise RuntimeError("could not allocate a new port for this test run")
 
 
 def until(fn, seconds=30):

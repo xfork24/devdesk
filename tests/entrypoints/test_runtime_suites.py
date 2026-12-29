@@ -4,9 +4,20 @@ from pathlib import Path
 import re
 import runpy
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 SUITES = runpy.run_path(str(ROOT / 'scripts/check/runtime-suites.py'))
+
+
+class NodeIdentity(unittest.TestCase):
+    def test_recycled_port_does_not_reuse_a_previous_node(self):
+        runtime = runpy.run_path(str(ROOT / 'tests/entrypoints/domain_runtime.py'))
+        with patch('socket.socket') as create:
+            sock = create.return_value.__enter__.return_value
+            sock.getsockname.side_effect = [('127.0.0.1', n) for n in (47749, 47749, 47751)]
+            self.assertEqual(runtime['port'](), 47749)
+            self.assertEqual(runtime['port'](), 47751)
 
 
 class Registration(unittest.TestCase):
