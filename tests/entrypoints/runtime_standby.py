@@ -38,7 +38,13 @@ def replicate(cleanup, primary, name, database, *, promoted=False, lifetime=1800
     network = name + "-net"
     docker("network", "create", network)
     cleanup.callback(docker, "network", "rm", network, check=False)
-    docker("network", "connect", "--alias", "source", network, primary)
+    # Docker publishes the port of a container through the network that is its default gateway. When
+    # another one takes over, a random host port is allocated anew and the address in use goes
+    # nowhere. Names decide between equals, so say that this network never takes over.
+    published = docker("port", primary, "5432/tcp")
+    docker("network", "connect", "--gw-priority", "-1", "--alias", "source", network, primary)
+    moved = docker("port", primary, "5432/tcp")
+    assert moved == published, f"the published port moved from {published} to {moved}"
     cleanup.callback(docker, "network", "disconnect", network, primary, check=False)
     password = urlsplit(database).password
     docker(
