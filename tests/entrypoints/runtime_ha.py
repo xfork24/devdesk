@@ -358,6 +358,21 @@ def measure(pool, name, second, nodes, recent):
     return row
 
 
+def drain_feed(edge, delivered):
+    # One probe produces several events, but a feed page holds at most
+    # one. Catch up each tick, including empty pages that move the cursor.
+    for _ in range(16):
+        before = edge.cursor
+        for event in edge.next():
+            if event["type"] == "request.completed":
+                assert event["request_id"] not in delivered
+                delivered.add(event["request_id"])
+        if edge.cursor == before:
+            return True
+        assert edge.cursor > before
+    return False
+
+
 def soak(pool, nodes, left, right, old, peer, edge, name, duration):
     # Issue one probe per second, independent of the duration of any one probe.
     def probe(i):
@@ -394,12 +409,6 @@ def soak(pool, nodes, left, right, old, peer, edge, name, duration):
     samples = []
     schedule = []
     delivered = set()
-
-    def feed():
-        for event in edge.next():
-            if event["type"] == "request.completed":
-                assert event["request_id"] not in delivered
-                delivered.add(event["request_id"])
 
     start = time.monotonic()
     with ThreadPoolExecutor(8) as executor:
@@ -440,7 +449,7 @@ def soak(pool, nodes, left, right, old, peer, edge, name, duration):
                 for role, proc in [("control", right), ("runtime", peer)]:
                     shutil.rmtree(pool.root / f"{role}-{env_port(proc)}")
             schedule.append(executor.submit(probe, i))
-            feed()
+            drain_feed(edge, delivered)
             if i % 15 == 0:
                 for f in schedule[-17:-2]:
                     f.result()
@@ -448,11 +457,9 @@ def soak(pool, nodes, left, right, old, peer, edge, name, duration):
         jobs, latency, elapsed, backlog = zip(*(f.result() for f in schedule))
     assert len(set(jobs)) == len(schedule)
     assert edge.nodes == {"a", "b"}
-    for _ in range(800):
-        if delivered.issuperset(jobs):
-            break
-        feed()
-    assert delivered.issuperset(jobs)
+    until(lambda: drain_feed(edge, delivered), 35)
+    missing = set(jobs) - delivered
+    assert not missing, (len(missing), edge.cursor, sorted(missing)[:5])
     extra = {}
     affected = elapsed[60:73]
     if duration:
@@ -492,6 +499,7 @@ def soak(pool, nodes, left, right, old, peer, edge, name, duration):
         "highest_active": max(backlog),
         "controls": sorted(edge.nodes),
         "feed_cursor": edge.cursor,
+        "confirmed_in_feed": len(jobs),
     }
 
 

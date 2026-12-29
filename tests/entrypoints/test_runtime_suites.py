@@ -20,6 +20,31 @@ class NodeIdentity(unittest.TestCase):
             self.assertEqual(runtime['port'](), 47751)
 
 
+class EventFeed(unittest.TestCase):
+    def test_each_probe_can_span_several_pages_including_hidden_events(self):
+        from runtime_ha import drain_feed
+
+        class Feed:
+            cursor = 0
+            pages = []
+
+            def next(self):
+                if self.cursor == len(self.pages):
+                    return []
+                self.cursor += 1
+                return self.pages[self.cursor - 1]
+
+        edge, delivered = Feed(), set()
+        for i in range(2401):
+            edge.pages.extend([[{"type": "request.accepted"}], [],
+                               [{"type": "request.completed", "request_id": i}]])
+            self.assertTrue(drain_feed(edge, delivered))
+        self.assertEqual(delivered, set(range(2401)))
+        edge.pages.append(edge.pages[-1])
+        with self.assertRaises(AssertionError):
+            drain_feed(edge, delivered)
+
+
 class Registration(unittest.TestCase):
     def test_every_letter_has_a_group(self):
         source = (ROOT / 'tests/entrypoints/domain_runtime.py').read_text()
