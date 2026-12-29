@@ -24,7 +24,7 @@ def step(key, dependencies=(), kind="agent", tags=(), confirmation="automatic"):
 class Project:
     """A project database with the real schema and only the rows a scheduler leaves behind."""
 
-    def __init__(self, home, *steps, concurrency=4):
+    def __init__(self, home, *steps, concurrency=4, driver="agent"):
         self.home, self.path = home, home / "project.sqlite3"
         self.db = sqlite3.connect(self.path)
         self.db.executescript((ROOT / "sql/project/schema.sql").read_text())
@@ -33,6 +33,8 @@ class Project:
                         ("flow", 1, "workflow", "flow", '"global"', "{}",
                          json.dumps({"scheduling": {"max_concurrency": concurrency}, "steps": list(steps)})))
         self.record("workflow_plan_revision", "plan", 0, plan={"workflow_ref": "flow:1"}, instance_id="root")
+        if driver:
+            self.record("workflow_driver", "root", 0, identity="workflow-driver:root", mode=driver, epoch=1)
         self.change(0, {"kind": "active_plan_revision_id", "value": "plan"}, status="running")
 
     def record(self, kind, definition, at, identity=None, **data):
@@ -103,6 +105,20 @@ class StepGaps(unittest.TestCase):
     def test_a_180_second_wait_without_evidence_is_unknown(self):
         gap = self.second(self.project(), 182_000)
         self.assertEqual((gap.cause, gap.causes), ("unknown", {"unknown": 180_000}))
+
+    def test_a_flow_driven_by_hand_waits_for_its_operator(self):
+        # The platform keeps no driver record for a workflow that was started by hand.
+        for driver in (None, "manual"):
+            with self.subTest(driver=driver), tempfile.TemporaryDirectory() as folder:
+                self.home = Path(folder)
+                project = self.project(driver=driver)
+                self.assertEqual(self.second(project, 62_000).causes, {"operator": 60_000})
+                project.db.close()
+
+    def test_an_operator_cannot_dispatch_into_full_slots(self):
+        project = self.project(step("second", ["first"]), step("other"), concurrency=1, driver="manual")
+        project.run("other", 0, 1500, 30_000, 30_000)
+        self.assertEqual(self.second(project, 32_000).causes, {"capacity": 28_000, "operator": 2000})
 
     def test_waiting_for_a_person(self):
         project = self.project()

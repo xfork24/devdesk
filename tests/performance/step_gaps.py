@@ -25,7 +25,7 @@ from export_evidence import feature_database, packed_artifact, read_payload, rec
 FOREVER = 1 << 62
 # In this order: when two apply at once, the first one alone would have held the step.
 CAUSES = {"host": "Host 停机", "person": "等人", "quota": "等额度", "capacity": "并发已满", "delegation": "等委托",
-          "manager": "主管思考", "unknown": "原因不明"}
+          "manager": "主管思考", "operator": "等操作员推进", "unknown": "原因不明"}
 KINDS = {"dispatch": "派发", "accept": "接纳"}
 RESERVED = {"running", "needs_reconciliation"}  # what the capacity check counts, see read_value.rs
 PRODUCED = {"awaiting_acceptance", "waiting_confirmation"}
@@ -35,7 +35,7 @@ UNDER_WAY = {"offered", "received", "admitted", "starting", "running", "answer_p
 LIMITS = {"rate_limited", "provider_balance", "provider_unavailable", "provider_timeout"}
 TEXT_PAYLOAD = "\x1ddevdesk-payload/v1:"
 RECORDS = ("workflow_plan_revision", "workflow_pending_decision", "workflow_human_decision", "workflow_controller",
-           "controller_session", "workflow_children")
+           "controller_session", "workflow_children", "workflow_driver")
 
 
 @dataclass(frozen=True)
@@ -224,6 +224,8 @@ class Attribution:
                     instance.apply(at, item)
         self.plans = {identity: data["plan"] for identity, _, _, data in facts.records["workflow_plan_revision"]}
         self.decided = {definition: at for _, definition, at, _ in facts.records["workflow_human_decision"]}
+        # A workflow started by hand has no driver record. After a change only the last driver is known.
+        self.driven = {root for _, root, _, data in facts.records["workflow_driver"] if data["mode"] != "manual"}
         self.managers = self.manager_windows()
         self.tickets = defaultdict(list)
         for ticket in facts.tickets():
@@ -304,6 +306,8 @@ class Attribution:
     def gap(self, execution, identity, kind, start, end, until):
         root = execution.instance.root
         found = {"host": self.down, "person": self.person(execution, kind, identity), **self.managers.get(root, {})}
+        if root not in self.driven:
+            found["operator"] = [(start, end or until)]
         if kind == "dispatch":
             found["capacity"] = self.capacity(execution, start, end or until)
             if any(tag.startswith("delegation-") and not tag.startswith("delegation-grant")
