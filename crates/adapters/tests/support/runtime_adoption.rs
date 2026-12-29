@@ -3,7 +3,7 @@
 use super::*;
 
 const ANALYST: &str = "software-development.role-analyst:2";
-const MANAGER: &str = "software-development.role-team-manager:3";
+const MANAGER: &str = "software-development.role-team-manager:2";
 fn manager_agent() -> &'static str {
     crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager")
 }

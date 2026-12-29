@@ -1,7 +1,7 @@
 //! V10–12. Exercise the real start command, native control channel and durable leases.
 use super::*;
 
-const ROLE: &str = "software-development.role-team-manager:3";
+const ROLE: &str = "software-development.role-team-manager:2";
 fn manager_agent() -> &'static str {
     crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager")
 }

@@ -45,9 +45,9 @@ async function writeInlineFixture(file, source = file, versionSuffix = "") {
   const manifest = JSON.parse(entries["manifest.json"].toString("utf8"));
   manifest.version += versionSuffix;
   for (const target of manifest.ui?.targets ?? []) {
+    // Keep the shipped minimum Kit. domain-management.spec.ts exercises
+    // both older supported minors and rejection of future requirements.
     target.isolation = "inline";
-    // Exercise compatibility with a different kit minor release throughout.
-    if (target.kit) target.kit = target.kit.split(".")[0] + ".99";
   }
   entries["manifest.json"] = Buffer.from(JSON.stringify(manifest));
   const signed = signEntries(entries, { privateKeyPem, keyId, publisher });
@@ -603,19 +603,26 @@ try {
     (await rpc(page, "query.project_directory", scope)).total_projects,
     0,
   );
-  const index = { records: [] };
-  let total, version;
-  do {
-    const batch = await rpc(page, "query.configuration_index", {
-      ...scope,
-      include_history: true,
-      offset: index.records.length,
-      ...(version && { index_version: version }),
-    });
-    index.records.push(...batch.records);
-    total = batch.total;
-    version = batch.index_version;
-  } while (index.records.length < total);
+  async function configurationIndex(context, history = false) {
+    const records = [];
+    let total, version;
+    do {
+      const batch = await rpc(page, "query.configuration_index", {
+        ...context,
+        include_history: history,
+        offset: records.length,
+        ...(version && { index_version: version }),
+      });
+      assert(batch.records.length || !batch.total, "Configuration page made no progress");
+      records.push(...batch.records);
+      total = batch.total;
+      version = batch.index_version;
+    } while (records.length < total);
+    assert.equal(records.length, total);
+    return records.map((row) => row.id);
+  }
+  const historyIds = await configurationIndex(scope, true);
+  const currentIds = await configurationIndex(scope);
   // Entity-only preflights and their exclusive dependencies are not listed.
   const privateIdentities = [
     "project-test-preflight",
@@ -634,13 +641,17 @@ try {
   // In-flight work retains historical revisions by ID. New work uses the
   // current Feature, Task and validation skill from the active catalog.
   const packaged = new Set(active.sources.map(({ id }) => id));
-  for (const id of [
+  const privateHistory = new Set([
+    ...automation,
     "software-development.workflow-feature-development:28",
     "software-development.workflow-feature-development:29",
-    "software-development.workflow-feature-development:30",
     "software-development.workflow-task-development:23",
-    "software-development.workflow-task-development:24",
     "software-development.skill-deliverable-validation:2",
+  ]);
+  for (const id of [
+    ...privateHistory,
+    "software-development.workflow-feature-development:30",
+    "software-development.workflow-task-development:24",
     "software-development.skill-deliverable-validation:3",
     "software-development.role-team-manager:2",
   ]) assert(packaged.has(id), id);
@@ -654,17 +665,20 @@ try {
     const [identity, revision] = id.split(":");
     if (Number(revision) < latest.get(identity)) unlisted.add(id);
   }
-  const indexed = new Set(index.records.map((row) => row.id));
-  assert(indexed.has(active.defaults.workflow_ref));
-  assert(indexed.has(active.defaults.task_workflow_ref));
-  assert(indexed.has("software-development.skill-deliverable-validation:4"));
-  assert.equal(
-    index.records.filter((row) => row.id.startsWith("software-development."))
-      .length,
-    active.sources.length - unlisted.size,
-  );
-  for (const source of active.sources)
-    assert.equal(indexed.has(source.id), !unlisted.has(source.id), source.id);
+  // Even when history is requested, entity-only implementation details
+  // remain private. The default index also omits superseded revisions.
+  for (const [ids, hidden] of [
+    [historyIds, privateHistory],
+    [currentIds, unlisted],
+  ]) {
+    assert.deepEqual(
+      ids.filter((id) => id.startsWith("software-development.")).sort(),
+      [...packaged].filter((id) => !hidden.has(id)).sort(),
+    );
+  }
+  assert(currentIds.includes(active.defaults.workflow_ref));
+  assert(currentIds.includes(active.defaults.task_workflow_ref));
+  assert(currentIds.includes("software-development.skill-deliverable-validation:4"));
   assert(
     (await rpc(page, "query.workflows", scope)).records.every(
       (row) => !unlisted.has(row.id),
@@ -748,16 +762,9 @@ try {
       (row) => row.id === project,
     ),
   );
-  assert(
-    (await rpc(page, "query.configuration_index", scopedProject)).records.every(
-      (row) => !unlisted.has(row.id),
-    ),
-  );
-  // The kernel publishes the kernel and engineering tools; a project of a package that
-  // requires the engineering groups is given the engineering ones.
-  const projectIndex = (
-    await rpc(page, "query.configuration_index", scopedProject)
-  ).records.map((row) => row.id);
+  // Read every page: engineering tools need not appear on the first page.
+  const projectIndex = await configurationIndex(scopedProject);
+  assert(projectIndex.every((id) => !unlisted.has(id)));
   assert(
     projectIndex.includes("engineering-tool-workspace-current:2"),
     JSON.stringify(projectIndex.filter((id) => id.startsWith("engineering-"))),

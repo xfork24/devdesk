@@ -111,7 +111,7 @@ impl Trial {
             "executor":{"type":"tool","tool_ref":"builtin-tool-materials-capture:2",
             "arguments":{"revision":{"type":"constant","value":"merged"}}}});
         doc["outputs"] = json!({"result":{"step":"deliver","port":"result"}});
-        let planner = "software-development.role-team-manager:3";
+        let planner = "software-development.role-team-manager:2";
         let planner_agent =
             crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager");
         if mode != "rust" {
@@ -712,7 +712,7 @@ fn rsi_auto_plan_survives_restart_and_uses_the_registered_delivery_once() {
     // A change of project defaults after admission must not replace
     // the active driver, its grant or the registered work.
     let mut policy = data["policy"].clone();
-    let planner = "software-development.role-team-manager:3";
+    let planner = "software-development.role-team-manager:2";
     let planner_agent =
         crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager");
     cmd(&t.engine,"project.configuration.update",Some(&t.project),json!({"workflow_ref":policy["baseline_ref"],
