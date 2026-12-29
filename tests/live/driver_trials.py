@@ -5,8 +5,9 @@
     drive  RUN MODE                             record progress until it ends; under `manual` also dispatch and accept
     waits  RUN MODE                             what a person has to decide, with the proposal
     decide RUN MODE STEP --reason TEXT [--rework]
+    operate RUN MODE                            confirm each review that approves with every check and criterion passed
 
-`drive` never confirms anything for a person. State is kept in data-acceptance/RUN/drivers/MODE.json."""
+`operate` prints any other confirmation and leaves it to a person; `drive` never confirms anything for a person. State is kept in data-acceptance/RUN/drivers/MODE.json."""
 import argparse
 import json
 import sys
@@ -152,10 +153,31 @@ class Trial:
         for identity, instance, step in self.waiting():
             print(step["step"], step["status"], step["id"], identity)
             print(json.dumps(instance["completion_status"].get(step["id"]), ensure_ascii=False)[:1500])
-            print(json.dumps(step.get("outputs"), ensure_ascii=False)[:6000])
+            whole = self.rpc("query.workflow_instance", {"id": identity})
+            for port, output in (step.get("outputs") or {}).items():
+                print(port, json.dumps(whole["outputs"][output]["value"], ensure_ascii=False, indent=1)[:6000])
         for request in self.rpc("query.orchestration", {"root_instance_id": self.state["root"]}).get("decisions", []):
             if request["data"]["status"] == "pending":
                 print("主管请示", json.dumps(request, ensure_ascii=False)[:3000])
+
+    def operate(self):
+        left = set()
+        while self.state.get("status") is None:
+            try:
+                for identity, _, step in self.waiting():
+                    if step["status"] != "waiting_confirmation" or step["id"] in left:
+                        continue
+                    whole = self.rpc("query.workflow_instance", {"id": identity})
+                    values = [whole["outputs"][output]["value"] for output in step["outputs"].values()]
+                    if all(approved(value) for value in values):
+                        self.decide(step["step"], f"评审同意，{sum(len(v.get('criteria', [])) for v in values)} 条判据逐条有依据且全部通过", False)
+                    else:
+                        left.add(step["id"])
+                        self.note(step["step"], "需要人工判断", json.dumps(values, ensure_ascii=False)[:1500])
+            except (OSError, RuntimeError) as error:
+                self.note("读取失败", str(error)[:200])
+            time.sleep(4)
+            self.state = json.loads(self.path.read_text())
 
     def decide(self, name, reason, rework):
         for identity, _, step in self.waiting():
@@ -169,9 +191,15 @@ class Trial:
         raise SystemExit(f"{name} 现在没有等待确认")
 
 
+def approved(value):
+    rows = value.get("criteria", []) if isinstance(value, dict) else []
+    return bool(rows) and value.get("approve") is True and all(check["passed"] for check in value["checks"]) \
+        and all(row["verdict"] in ("passed", "not_applicable") for row in rows)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("action", choices=("start", "drive", "waits", "decide"))
+    parser.add_argument("action", choices=("start", "drive", "waits", "decide", "operate"))
     parser.add_argument("run")
     parser.add_argument("mode", choices=MODES)
     parser.add_argument("name", nargs="?", help="start 时是分支，decide 时是步骤")
@@ -185,6 +213,8 @@ def main():
         return trial.start(args.name, text, text.splitlines()[0].lstrip("# "))
     if args.action == "decide":
         return trial.decide(args.name, args.reason, args.rework)
+    if args.action == "operate":
+        return trial.operate()
     return trial.drive() if args.action == "drive" else trial.waits()
 
 
