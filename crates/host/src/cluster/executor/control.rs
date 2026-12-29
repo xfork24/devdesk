@@ -243,7 +243,7 @@ mod tests {
     use axum::{Json, Router, extract::ConnectInfo, http::HeaderMap, routing::post};
     use std::net::SocketAddr;
 
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[tokio::test(flavor = "current_thread")]
     async fn local_control_reuses_the_socket_and_does_not_follow_redirects() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
@@ -297,6 +297,14 @@ mod tests {
                         .unwrap();
                     peers.insert(result.as_u64().unwrap());
                     samples.push(start.elapsed());
+                    if let Some(local) = &control.local {
+                        // Hyper can return the body before its HTTP/1 driver has
+                        // put the socket back in the pool. Give that driver a
+                        // turn on the single reactor before sampling idle reuse.
+                        // Yielding only on this blocking caller would not do so.
+                        let turn = local.runtime.spawn(tokio::task::yield_now());
+                        local.runtime.block_on(turn).unwrap();
+                    }
                 }
                 eprintln!(
                     "pooled={pooled} connections={} times={samples:?}",
