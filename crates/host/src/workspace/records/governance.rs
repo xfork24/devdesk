@@ -517,6 +517,7 @@ impl Workspace {
                         "workflow.rework.preview",
                         "query.configuration_graph",
                         "query.project_standard_preview",
+                        "query.spec_lint",
                     ]
                     .contains(&method))
                     || (params["project_id"].is_string()

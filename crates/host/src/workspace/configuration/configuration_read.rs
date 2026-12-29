@@ -1127,6 +1127,30 @@ mod tests {
     }
 
     #[test]
+    fn a_sample_check_uses_the_specifications_of_the_open_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+        let project = create(&w, "sample check");
+        let scope = format!("project:{project}");
+        let engine = w.project_engine(Some(&project)).unwrap();
+        let spec = engine.execute("spec.create", Command {
+            command_id: id(), target: None, expected_revision: None,
+            payload: json!({"name":"Project spec","scope":scope,"data":{"schema_version":3,"body":"Report sections","checks":[
+                {"key":"sections","name":"Sections","instructions":"Has a summary","evidence_required":false,
+                 "assertion":{"type":"required_sections","headings":["Summary"]}}]}}),
+        }).unwrap();
+        let check = |value: &str| {
+            w.dispatch("query.spec_lint", json!({"project_id":project,"value":value,"delivery":{
+                "type":"delivery_type","identity":"unpublished-delivery","revision":1,"name":"Draft",
+                "scope":scope,"spec_refs":[spec["id"]],"data":{"format":"markdown"}}}))
+            .unwrap()["structure_valid"]
+                .clone()
+        };
+        assert_eq!(check("## Summary\n\nText"), true);
+        assert_eq!(check("Text"), false);
+    }
+
+    #[test]
     fn pinned_directory_queries_preserve_existing_query_results() {
         let dir = tempfile::tempdir().unwrap();
         let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();

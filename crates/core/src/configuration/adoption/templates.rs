@@ -512,6 +512,41 @@ pub(crate) fn publish_template_members(
         add_member(state, source, generation, None);
     }
 }
+/// Write the factory sources into a state that may already hold some of them.
+fn merge_factory_sources(s: &mut ProjectState, sources: Vec<ConfigurationRecord>) {
+    let mut added: Vec<Id> = Vec::new();
+    for source in sources {
+        if let Some(saved) = s.governance.iter_mut().find(|r| r.id == source.id) {
+            // An existing revision keeps the lineage it was read with.
+            let lineage = saved.supersedes.clone();
+            *saved = source;
+            saved.supersedes = lineage;
+        } else {
+            added.push(source.id.clone());
+            s.governance.push(source);
+        }
+    }
+    // A new revision gets the rule the source store applies when it reads:
+    // it supersedes the highest earlier revision of the same definition.
+    for id in &added {
+        let Some(row) = s.governance.iter().find(|r| &r.id == id) else {
+            continue;
+        };
+        let previous = s
+            .governance
+            .iter()
+            .filter(|r| {
+                r.r#type == row.r#type
+                    && r.definition_id == row.definition_id
+                    && r.version < row.version
+            })
+            .max_by_key(|r| r.version)
+            .map(|r| r.id.clone());
+        if let Some(row) = s.governance.iter_mut().find(|r| &r.id == id) {
+            row.supersedes = previous;
+        }
+    }
+}
 /// Publish the new factory closure and defaults without archiving custom or
 /// project members. A generation is still an append-only complete selection.
 pub fn update_factory_catalog(s: &mut ProjectState, command_id: &str) -> Result<Value> {
@@ -545,38 +580,7 @@ pub fn update_factory_catalog(s: &mut ProjectState, command_id: &str) -> Result<
         })
         .cloned()
         .collect();
-    let mut added: Vec<Id> = Vec::new();
-    for source in next.governance {
-        if let Some(saved) = s.governance.iter_mut().find(|r| r.id == source.id) {
-            // An existing revision keeps the lineage it was read with.
-            let lineage = saved.supersedes.clone();
-            *saved = source;
-            saved.supersedes = lineage;
-        } else {
-            added.push(source.id.clone());
-            s.governance.push(source);
-        }
-    }
-    // A new revision gets the rule the source store applies when it reads:
-    // it supersedes the highest earlier revision of the same definition.
-    for id in &added {
-        let Some(row) = s.governance.iter().find(|r| &r.id == id) else {
-            continue;
-        };
-        let previous = s
-            .governance
-            .iter()
-            .filter(|r| {
-                r.r#type == row.r#type
-                    && r.definition_id == row.definition_id
-                    && r.version < row.version
-            })
-            .max_by_key(|r| r.version)
-            .map(|r| r.id.clone());
-        if let Some(row) = s.governance.iter_mut().find(|r| &r.id == id) {
-            row.supersedes = previous;
-        }
-    }
+    merge_factory_sources(s, next.governance);
     s.refresh_configuration_views()?;
     for row in existing {
         add_member(s, &row, generation, None);
@@ -603,13 +607,7 @@ pub fn restore_template_catalog(s: &mut ProjectState, command_id: &str) -> Resul
         .ok_or_else(|| err("invalid_configuration", "目录代次溢出"))?;
     let (next, defaults, origins) = materialize(Some(generation))?;
     let b = bundle()?;
-    for source in next.governance {
-        if let Some(existing) = s.governance.iter_mut().find(|r| r.id == source.id) {
-            *existing = source;
-        } else {
-            s.governance.push(source);
-        }
-    }
+    merge_factory_sources(s, next.governance);
     s.refresh_configuration_views()?;
     // Reset changes catalog selection, never source identities.
 
