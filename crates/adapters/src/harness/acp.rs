@@ -1,4 +1,5 @@
 //! ACP v1 client. A native process and its bridge serve exactly one DevDesk Turn.
+use super::acp_log::Logged;
 use super::*;
 use std::time::{Duration, Instant};
 
@@ -450,62 +451,13 @@ fn acp_limit(
         .as_str()
         .or_else(|| error["data"]["message"].as_str())
         .unwrap_or_default();
-    let logged = mcode_observability_failure_detail(worker_log).unwrap_or_default();
-    let text = format!("{} {said} {logged}", acp_error_detail(error));
-    watch.limit(&json!({"data":error["data"]}), &text, effect)
-}
-
-fn mcode_observability_failure_detail(worker_log: &Path) -> Option<String> {
-    let session_dir = worker_log.parent()?.parent()?;
-    let log_dir = session_dir.join("state/mcode/v2/observability/logs");
-    let mut files: Vec<_> = fs::read_dir(&log_dir)
-        .ok()?
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|name| name.starts_with("runtime-") && name.ends_with(".log"))
-        })
-        .collect();
-    files.sort();
-    let latest = files.last()?;
-    let content = fs::read_to_string(latest).ok()?;
-    for line in content.lines().rev() {
-        let Some((_, rest)) = line.split_once("llm_request_failed ") else {
-            continue;
-        };
-        let Ok(value) = serde_json::from_str::<Value>(rest.trim()) else {
-            continue;
-        };
-        let mut parts = Vec::new();
-        if let Some(model) = value["model"].as_str().filter(|s| !s.trim().is_empty()) {
-            parts.push(model.to_owned());
-        }
-        if let Some(status) = value["response_status"]
-            .as_u64()
-            .or_else(|| value["status"].as_u64())
-        {
-            parts.push(format!("HTTP {status}"));
-        }
-        if let Some(kind) = value["error"]["kind"]
-            .as_str()
-            .filter(|s| !s.trim().is_empty())
-        {
-            parts.push(format!("kind={kind}"));
-        }
-        if let Some(codes) = value["error"]["codes"].as_array() {
-            for item in codes.iter().filter_map(Value::as_str).take(4) {
-                if !item.trim().is_empty() && !parts.iter().any(|p| p == item) {
-                    parts.push(item.to_owned());
-                }
-            }
-        }
-        if !parts.is_empty() {
-            return Some(parts.join(" · "));
-        }
-    }
-    None
+    let logged = Logged::read(worker_log);
+    let text = format!("{} {said} {}", acp_error_detail(error), logged.detail);
+    watch.limit(
+        &json!({"data":error["data"],"code":logged.code}),
+        &text,
+        effect,
+    )
 }
 
 fn worker_stderr_tail(worker_log: &Path) -> Option<String> {
@@ -529,10 +481,9 @@ fn combined_acp_detail(error: &Value, worker_log: &Path) -> String {
     if !wire.is_empty() {
         parts.push(wire);
     }
-    if let Some(obs) = mcode_observability_failure_detail(worker_log)
-        && !parts.iter().any(|p| p.contains(&obs))
-    {
-        parts.push(obs);
+    let logged = Logged::read(worker_log).detail;
+    if !logged.is_empty() && !parts.iter().any(|p| p.contains(&logged)) {
+        parts.push(logged);
     }
     if parts.is_empty()
         && let Some(stderr) = worker_stderr_tail(worker_log)
@@ -542,7 +493,7 @@ fn combined_acp_detail(error: &Value, worker_log: &Path) -> String {
     parts.join(" | ")
 }
 
-fn prompt_rejection(
+pub(super) fn prompt_rejection(
     error: &Value,
     worker_log: &Path,
     watch: &provider_limit::ProviderWatch,

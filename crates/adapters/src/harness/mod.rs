@@ -12,6 +12,7 @@ use ports::{
 use std::{collections::HashMap, sync::Arc};
 
 pub(crate) mod acp;
+mod acp_log;
 pub(crate) mod acp_setup;
 pub(crate) mod toolchain;
 pub use toolchain::{DomainSdkMount, register_domain_sdk};
