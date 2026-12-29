@@ -631,6 +631,7 @@
         "rust-sessions"
       ],
       "families": [
+        "claude_code",
         "codex",
         "context",
         "conversation",

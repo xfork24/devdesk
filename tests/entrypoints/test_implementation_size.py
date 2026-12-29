@@ -52,6 +52,7 @@ class SizeContract(unittest.TestCase):
     def test_runtime_sources_are_counted(self):
         for name in ('scripts/domain/deploy/install.sh', 'scripts/domain/agent_bridge.py',
                      'scripts/release/source-client.mjs', 'crates/adapters/runtime/turn-supervisor.mjs',
+                     'permissions/backends/claude/hook.mjs',
                      'scripts/release/runtime-evidence.py'):
             self.assertTrue(product(Path(name)), name)
         check_scope(set(), {Path('sdk/domain/target/template/_gitignore')})

@@ -44,7 +44,8 @@ def product(path):
     # Existing adapter helpers predate the frozen scope. Include the new
     # runtime entry points explicitly without moving the historical baseline.
     if path in {Path('crates/adapters/runtime/node-check.mjs'),
-                Path('crates/adapters/runtime/turn-supervisor.mjs')}:
+                Path('crates/adapters/runtime/turn-supervisor.mjs'),
+                Path('permissions/backends/claude/hook.mjs')}:
         return True
     if path.parts[:2] == ('scripts', 'domain'):
         return path.suffix in CODE | {'.sh'}

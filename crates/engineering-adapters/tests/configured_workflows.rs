@@ -11155,13 +11155,28 @@ fn assert_machine_contradiction(engine: &mut Engine, run: &Value, runtime: &Valu
 fn open_autonomous_manager(engine: &mut Engine, root_id: &str) -> (String, Arc<RecordingAgent>) {
     let manager = Arc::new(RecordingAgent::default());
     engine.harness = manager.clone();
+    // The frozen plan names the role that schedules it; only older plans leave it open.
+    let root: ConfiguredWorkflowInstance = engine
+        .store
+        .snapshot()
+        .unwrap()
+        .configuration(root_id)
+        .unwrap()
+        .decode()
+        .unwrap();
+    let role = root
+        .plan
+        .document
+        .orchestrator_role_ref
+        .clone()
+        .unwrap_or_else(|| default_role_id("team-manager"));
     let opened = command(
         engine,
         "orchestration.open",
         Some(root_id),
         json!({
-            "role_ref": "software-development.role-team-manager:2",
-            "agent_ref": runtime::software_package_sources().1["role_agent_bindings"][default_role_id("team-manager")]
+            "role_ref": role,
+            "agent_ref": runtime::software_package_sources().1["role_agent_bindings"][&role]
         }),
     )
     .unwrap();
