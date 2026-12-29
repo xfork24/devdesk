@@ -82,6 +82,7 @@ SCRIPTS = {
     'saga-promotion-v1': ('nightly', ['runtime_saga_promotion.py', '--layout', '1'], False),
     'saga-promotion-v2': ('nightly', ['runtime_saga_promotion.py', '--layout', '2'], False),
     'races': ('nightly', ['runtime_races.py'], False),
+    'kills': ('nightly', ['runtime_kills.py'], False),
     'history': ('nightly', ['runtime_history.py'], False),
     'directory': ('nightly', ['runtime_directory.py'], False),
     'occupations': ('nightly', ['runtime_occupations.py'], False),

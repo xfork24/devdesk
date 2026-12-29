@@ -1,5 +1,6 @@
-"""Several Controls and Runtimes work on the same keys and die at random. Afterwards plain SQL,
-which shares no code with the services, looks for anything that must never happen."""
+"""AC-16: several Controls and Runtimes work on the same keys. At random they die, and their ways to
+the database are cut, silent or slow. Afterwards plain SQL, which shares no code with the services,
+looks for anything that must never happen. `--seed` repeats the same faults, not the same timing."""
 
 import argparse
 import contextlib
@@ -14,8 +15,9 @@ from pathlib import Path
 
 import runtime_invariants
 from domain_runtime import ROOT, until
-from runtime_pool import crash, post
+from runtime_clients import Line, at
 from runtime_invariants_planted import get
+from runtime_pool import crash, post
 from runtime_scenes import scene
 from runtime_semantics import stateful
 
@@ -55,12 +57,15 @@ class Load:
         self.sent, self.answers, self.seen = {}, {}, {}
         self.faults, self.kills = [], Counter()
         self.refused, self.rights = 0, 1
+        self.trouble = Counter()
         self.lock = threading.Lock()
 
     def start(self, role):
+        line = Line(at(self.pool.cfg["database"]))
+        self.pool.callback(line.close)
         with self.lock:
-            process = self.pool.start(role)
-            process.url = self.pool.url
+            process = self.pool.start(role, database=line.through(self.pool.cfg["database"]))
+            process.url, process.line = self.pool.url, line
         (self.controls if role == "control" else self.runtimes).append(process)
         return process
 
@@ -154,16 +159,14 @@ class Load:
 
     def withdraw(self):
         """AC-06: a right is taken away under the same load. It needs the scope for itself, too."""
-        asked = {
-            "principal": "compensator",
-            "role": "compensator",
-            "expected_epoch": self.rights,
-            "command_id": uuid.uuid4().hex,
-        }
+        about = {"principal": "compensator", "role": "compensator", "expected_epoch": self.rights}
+        params = dict(self.pool.scope, **about, command_id=uuid.uuid4().hex)
+        body = {"method": "service.access.revoke", "params": params}
         start = time.monotonic()
         while self.going():
             with contextlib.suppress(AssertionError, OSError):
-                self.rights = self.call("access.revoke", "admin", **asked)["epoch"]
+                url = random.choice(self.controls).url
+                self.rights = post(url, self.pool.tokens["admin"], "/rpc", body)["result"]["epoch"]
                 return [time.monotonic() - start]
         return []
 
@@ -189,6 +192,25 @@ class Load:
             self.kills[role] += 1
             self.start(role)
             group.remove(victim)
+
+    def weather(self, seed):
+        """One process at a time loses its way to the database, or finds it silent or slow."""
+        dice = random.Random(f"weather/{seed}")
+        while self.going():
+            time.sleep(1 + 2 * dice.random())
+            line = dice.choice(self.controls + self.runtimes).line
+            kind = dice.choice(["cut", "silent", "slow"])
+            self.trouble[kind] += 1
+            if kind == "cut":
+                line.cut()
+                continue
+            if kind == "silent":
+                line.freeze()
+            else:
+                line.delay = 0.02 + 0.08 * dice.random()
+            time.sleep(1 + 5 * dice.random())
+            line.thaw()
+            line.delay = 0
 
 
 def rows(pool, query):
@@ -378,6 +400,7 @@ def race(args, layout):
             threading.Thread(target=load.gatekeeper),
             threading.Thread(target=load.reader),
             threading.Thread(target=load.killer, args=(args.seed,)),
+            threading.Thread(target=load.weather, args=(args.seed,)),
         ]
         for thread in work:
             thread.start()
@@ -400,6 +423,7 @@ def race(args, layout):
         assert load.refused and load.rights > 1, (load.refused, load.rights)
         report = invariants(pool, load) | {
             "kills": load.kills,
+            "network": load.trouble,
             "same_key_other_input_refused": load.refused,
             "rights_withdrawn": load.rights - 1,
             "longest_wait_for_the_scope_s": round(max(load.waits), 2),

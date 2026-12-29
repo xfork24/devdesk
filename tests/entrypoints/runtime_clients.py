@@ -35,6 +35,8 @@ class Line:
     def __init__(self, target, host="127.0.0.1"):
         self.target = target
         self.dark = False
+        # Seconds that every packet takes longer.
+        self.delay = 0
         self.dead = set()
         self.pairs = []
         # Lets a transaction that names this text reach the database, but not its answer.
@@ -64,6 +66,13 @@ class Line:
 
     def thaw(self):
         self.dark = False
+
+    def cut(self):
+        """Ends what is open at once. A new connection goes through."""
+        for pair in list(self.pairs):
+            for end in pair:
+                with contextlib.suppress(OSError):
+                    end.shutdown(socket.SHUT_RDWR)
 
     def close(self):
         self.server.shutdown()
@@ -96,6 +105,8 @@ class Line:
             while data := source.recv(65536):
                 if id(pair) in self.dead:
                     continue
+                if self.delay:
+                    time.sleep(self.delay)
                 if asks and self.lose:
                     named = named or self.lose in data
                     if named and b"COMMIT\0" in data:

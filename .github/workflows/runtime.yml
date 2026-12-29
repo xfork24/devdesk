@@ -219,7 +219,7 @@ jobs:
       matrix:
         include:
           - group: failover
-            suites: HA WAL K takeover
+            suites: HA WAL K takeover kills
           - group: patroni
             suites: failover
           - group: saga-recovery
