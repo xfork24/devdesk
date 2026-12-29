@@ -90,10 +90,13 @@ async function drive(c) {
     assert.equal(await p.locator("#interactive").isChecked(), !!c.mandatory);
     if (c.interactive) await p.locator("#interactive").check();
     await p.locator("#submit").click();
+    // The page uploads the files one after another before it gets a request id.
     await p.waitForFunction(
       () =>
         document.querySelector("#id").textContent.length > 12 ||
         document.querySelector("#error").textContent,
+      undefined,
+      { timeout: 20000 + (c.service ? 0 : samples.length * 1000) },
     );
     assert.equal(await p.locator("#error").textContent(), "");
     const id = await p.locator("#id").textContent();
