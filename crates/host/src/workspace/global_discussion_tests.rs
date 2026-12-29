@@ -9,7 +9,7 @@ fn discussion_open_resolves_an_instance_from_the_agent_definition() {
     let engine = workspace.initialize_global_discussion().unwrap();
     let epoch = workspace.domain_packages().unwrap().active_epoch().unwrap();
     let (catalog, _, _) = workspace.configuration_bundle(epoch).unwrap();
-    let agent = default_configured_agent_id("analyst");
+    let agent = packaged_agent_id("analyst");
     engine
         .import_discussion_agent_revision(&catalog, &agent)
         .unwrap();
@@ -152,7 +152,7 @@ fn discussion_materials_are_bound_to_the_original_turn_and_reach_the_provider() 
     let engine = w.initialize_global_discussion().unwrap();
     let epoch = w.domain_packages().unwrap().active_epoch().unwrap();
     let (catalog, _, _) = w.configuration_bundle(epoch).unwrap();
-    let agent = default_configured_agent_id("analyst");
+    let agent = packaged_agent_id("analyst");
     engine
         .import_discussion_agent_revision(&catalog, &agent)
         .unwrap();

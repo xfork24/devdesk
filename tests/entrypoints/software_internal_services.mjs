@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 const services = new URL("../../plugins/software-development/services/", import.meta.url);
-const names = readdirSync(services).sort();
+const names = readdirSync(services, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name)
+  .sort();
 const manifest = {
   services: names.map((name) =>
     JSON.parse(readFileSync(new URL(`${name}/service.json`, services))),

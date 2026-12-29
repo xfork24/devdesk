@@ -157,8 +157,28 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
     page.getByText("默认配置已准备好", { exact: true }),
   ).toBeVisible();
   const defaults = await domainDefaults(page);
-  const { ["builtin-devdesk-role-administrator:2"]: administrator, ...roles } =
-    defaults.role_agent_bindings;
+  const {
+    ["builtin-devdesk-role-administrator:2"]: administrator,
+    ["software-development.role-team-manager:2"]: previousManager,
+    ...roles
+  } = defaults.role_agent_bindings;
+  // The retained workflows still name the previous revision of this role.
+  // Check its exact binding separately from the seven current roles.
+  expect(defaults.orchestrator_role_ref).toBe(
+    "software-development.role-team-manager:3",
+  );
+  expect(previousManager).toBe(
+    "software-development.agent-team-manager-pi-glm-5-3-flash:32",
+  );
+  const previous = await rpc(page, "query.configuration_records", {
+    refs: [previousManager],
+  });
+  expect(previous.records[0].role_ref).toBe(
+    "software-development.role-team-manager:2",
+  );
+  expect(roles[defaults.orchestrator_role_ref]).toBe(
+    shipped("software-development.agent-team-manager-pi-glm-5-3-flash"),
+  );
   // The package shares the platform's own administrator.
   const platform = JSON.parse(
     readFileSync(

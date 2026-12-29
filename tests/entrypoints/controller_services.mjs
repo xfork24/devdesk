@@ -11,7 +11,10 @@ const dir = resolve(root, "plugins/domain-onboarding");
 const dev = resolve(root, "plugins/software-development");
 const read = (base, path) =>
   JSON.parse(readFileSync(resolve(base, path), "utf8"));
-const names = readdirSync(resolve(dir, "services"));
+const names = readdirSync(resolve(dir, "services"), { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name)
+  .sort();
 const pkg = {
   services: names.map((name) => read(dir, `services/${name}/service.json`)),
 };
@@ -26,13 +29,17 @@ const handlers = Object.assign(
 );
 const intake = read(dev, "services/intake/service.json");
 const defaults = read(dev, "catalog/defaults.json");
-// The one source the package ships of an identity; its revision is never named here.
+// Historical workflows remain available for replay. Resolve the exact active binding.
 const reference = (source) => `${source.identity}:${source.revision}`;
-const shipped = (base, kind, identity) => {
+const shipped = (base, kind, identity, ref) => {
   const files = read(base, "catalog/manifest.json").types[kind];
   const found = files
     .map((file) => read(base, "catalog/" + file))
-    .filter((source) => source.identity === identity);
+    .filter(
+      (source) =>
+        source.identity === identity &&
+        (ref === undefined || reference(source) === ref),
+    );
   assert.equal(found.length, 1, identity);
   return found[0];
 };
@@ -99,14 +106,15 @@ for (const [name, key, role] of [
         "snapshot",
       ]);
       const type = "domain-onboarding." + key + ":1";
-      const workflow = shipped(dir, "workflow", "domain-onboarding." + key);
-      assert.equal(
-        s.operations.launch.fixed.workflow_ref,
-        reference(workflow),
-      );
-      assert.equal(
-        s.operations.launch.fixed.standard_ref,
-        reference(shipped(dir, "standard", "domain-onboarding.consultation")),
+      const binding = s.operations.launch.fixed;
+      const standard = shipped(dir, "standard", "domain-onboarding.consultation");
+      assert.equal(binding.standard_ref, reference(standard));
+      assert.ok(standard.root_workflow_refs.includes(binding.workflow_ref));
+      const workflow = shipped(
+        dir,
+        "workflow",
+        "domain-onboarding." + key,
+        binding.workflow_ref,
       );
       assert.equal(s.operations.receive.fixed.type_ref, type);
       const { steps } = workflow.data;

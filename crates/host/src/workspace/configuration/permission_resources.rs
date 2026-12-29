@@ -908,7 +908,7 @@ mod tests {
             w.global
                 .snapshot()
                 .unwrap()
-                .configuration(&default_configured_agent_id("analyst"))
+                .configuration(&packaged_agent_id("analyst"))
                 .unwrap()
                 .refs
         );

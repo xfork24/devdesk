@@ -197,6 +197,16 @@ pub fn software_package_sources() -> &'static (Vec<ConfigurationRecord>, serde_j
     })
 }
 
+/// Select the Agent actually bound by the frozen ZIP, even if the checkout
+/// or the latest Agent in the ZIP has a newer revision.
+pub fn packaged_agent_id(role: &str) -> String {
+    let (_, defaults) = software_package_sources();
+    defaults["role_agent_bindings"][default_role_id(role)]
+        .as_str()
+        .unwrap_or_else(|| panic!("the package has no default Agent for {role}"))
+        .to_owned()
+}
+
 /// `identity:revision` of the newest revision the packaged catalog holds of `identity`.
 /// Tests name what they use this way, so a revision bump needs no edit in them.
 pub fn shipped(identity: &str) -> &'static str {

@@ -360,7 +360,7 @@ fn role_revisions_do_not_change_agents_pinned_to_the_previous_source() {
         command_id: id(),
         target: Some(two.clone()),
         expected_revision: Some(2),
-        payload: json!({"agent":default_configured_agent_id("analyst")}),
+        payload: json!({"agent":packaged_agent_id("analyst")}),
     };
     assert!(
         e.resolve_session_composition(
@@ -372,7 +372,7 @@ fn role_revisions_do_not_change_agents_pinned_to_the_previous_source() {
         .inspect_err(|error| eprintln!("compose failed: {error:?}"))
         .is_ok()
     );
-    let payload = json!({"name":"Continuation instance","scope":format!("project:{two}"),"agent_revision_id":default_configured_agent_id("analyst")});
+    let payload = json!({"name":"Continuation instance","scope":format!("project:{two}"),"agent_revision_id":packaged_agent_id("analyst")});
     assert!(
         e.execute(
             "agent.instance.create",

@@ -23,9 +23,9 @@ fn role_experience_uses_historical_agent_revisions_and_keeps_project_scope() {
         .unwrap();
     let one = create(&w, "First experience project");
     let two = create(&w, "Second experience project");
-    let analyst = default_configured_agent_id("analyst");
+    let analyst = packaged_agent_id("analyst");
     let alternate = alternate_rec["id"].as_str().unwrap();
-    let reviewer = default_configured_agent_id("reviewer");
+    let reviewer = packaged_agent_id("reviewer");
     assert_ne!(analyst, alternate);
     let snapshot = id();
     for (project, agent, instance, capture) in [

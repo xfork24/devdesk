@@ -1,5 +1,7 @@
 #[cfg(test)]
 use crate::default_fixture::*;
+#[cfg(test)]
+use crate::test_runtime::packaged_agent_id;
 #[path = "runtime/background.rs"]
 mod background;
 #[path = "configuration/configuration_read.rs"]

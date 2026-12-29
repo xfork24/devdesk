@@ -1067,7 +1067,7 @@ mod tests {
         let base_role = default_role_id("analyst");
         let role = write(&w, "role.revise", Some(&base_role),
             json!({"name":"Historical role","data":{"instructions":"Pinned instructions","visibility":{"kind":"global"}}}), None).unwrap();
-        let source = default_configured_agent_id("analyst");
+        let source = packaged_agent_id("analyst");
         let catalog = w
             .dispatch("query.configuration_records", json!({"refs":[source]}))
             .unwrap();

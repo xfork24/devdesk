@@ -848,7 +848,7 @@ mod role_discussion_instance_loading {
         w.install_software_domain();
         let pid = create(&w, "Role discussion");
         read_project(&w, &pid);
-        let pinned = default_configured_agent_id("analyst");
+        let pinned = packaged_agent_id("analyst");
         let result = w
             .dispatch(
                 "query.configuration_records",
