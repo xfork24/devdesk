@@ -5,6 +5,7 @@ The order follows the target's signed receipts. Its own ledger judges every case
 
 import base64
 import json
+import os
 import signal
 import time
 
@@ -191,9 +192,12 @@ def expired_certificate(pool):
     return {"handling": handling}
 
 
-def outage(pool, seconds=10):
+def outage(pool, seconds=None):
     """AT-19: the bank charges, the answer is lost and the bank stays away longer than the
-    quick questions last. Somebody is told, nobody has to act, and nothing is charged twice."""
+    quick questions last. Somebody is told, nobody has to act, and nothing is charged twice.
+
+    DEVDESK_OUTAGE_SECONDS=600 is what the acceptance asks for."""
+    seconds = seconds or int(os.environ.get("DEVDESK_OUTAGE_SECONDS", 10))
     deadline = int(time.time() + seconds + 600) * 1000
     order = Order(pool, deadline=deadline)
     order.approve("reserve")
