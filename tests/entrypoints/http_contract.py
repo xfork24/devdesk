@@ -603,7 +603,16 @@ sys.exit(1)
             assert frozen['data']['workflow_ref'] == reference
             adopted = rpc('query.project_configuration', {'project_id':empty_project,'view':'selection'})['configuration']
             assert adopted['data']['standard_ref'] == standard
-            assert adopted['data']['role_agent_bindings'] == defaults['role_agent_bindings']
+            # The package retains the old manager for explicitly selected historical
+            # workflows. Implicit adoption follows the active workflow's role ports.
+            bindings = defaults['role_agent_bindings'].copy()
+            assert bindings.pop('software-development.role-team-manager:2') == (
+                'software-development.agent-team-manager-pi-glm-5-3-flash:32')
+            manager = defaults['orchestrator_role_ref']
+            assert manager == 'software-development.role-team-manager:3'
+            assert manager in bindings
+            assert adopted['data']['role_agent_bindings'] == bindings
+            assert frozen['data']['role_agent_bindings'] == bindings
             assert adopted['data']['orchestration'] == defaults['orchestration']
             configure(empty_project)
             configured_draft = rpc('domain.entity.put', {'epoch':epoch,'project_id':empty_project,'entity_id':str(uuid.uuid4()),

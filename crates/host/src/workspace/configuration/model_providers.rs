@@ -627,7 +627,7 @@ mod tests {
         let engine = w.project_engine(project["id"].as_str()).unwrap();
         let before = engine.store.snapshot().unwrap();
         for method in ["agent.connection.check", "agent.model.verify"] {
-            let params = json!({"project_id":project["id"],"agent_revision_id":packaged_agent_id("analyst")});
+            let params = json!({"project_id":project["id"],"agent_revision_id":default_configured_agent_id("analyst")});
             assert!(w.model_provider_api(method, &params).is_none());
             assert!(w.dispatch(method, params.clone()).is_err());
             let mut command = params;

@@ -69,8 +69,8 @@
 | --- | --- | --- | --- |
 | `software-development.repository:1` | 无 | `path`（仓库路径）、`revision`（40/64 位十六进制 SHA） | `repository-preflight:2`（只读发现）与 `project-test-preflight:3`（执行正式配方） |
 | `software-development.test-configuration:1` | 无 | `revision`、`source`（`repository`/`unconfigured`）、`files`、`notes`、`configuration`（`language`、`independent_runner`、`regression` 配方及 `preparation`） | 无（作为预检产物持久化） |
-| `software-development.feature:1` | `predecessor` → `feature:1`（`0..1`） | `title`（必填）、`initial_requirement`、`summary`、`target_branch`、`repository_ref` | `workflow-feature-development:30`（输入 `feature`），为运行中的工作保留 `:28`、`:29` |
-| `software-development.task:1` | `feature` → `feature:1`（`1..1`） | `key`、`title`、`instructions`、`dependencies`、`scope`、`order`、`dependency_reasons`、`acceptance`、`requires_files`、`creates_files` | `workflow-task-development:24`（输入 `item`），保留 `:23` |
+| `software-development.feature:1` | `predecessor` → `feature:1`（`0..1`） | `title`（必填）、`initial_requirement`、`summary`、`target_branch`、`repository_ref` | `workflow-feature-development:31`（输入 `feature`），为运行中的工作保留 `:28`、`:29`、`:30` |
+| `software-development.task:1` | `feature` → `feature:1`（`1..1`） | `key`、`title`、`instructions`、`dependencies`、`scope`、`order`、`dependency_reasons`、`acceptance`、`requires_files`、`creates_files` | `workflow-task-development:25`（输入 `item`），保留 `:23`、`:24` |
 
 ### Feature Request 与委托接单
 
@@ -98,7 +98,7 @@
 
 ### 岗位与默认绑定
 
-项目按岗位（Role）、Agent、Capability 三级绑定，Capability 引用 Harness、模型、工具与 Spec。新项目默认采用 `software-development.standard-engineering-delivery:30`。工作流启动时冻结本次采用的 Agent 修订和运行时。各岗位的默认 Agent 修订见 `catalog/defaults.json`。
+项目按岗位（Role）、Agent、Capability 三级绑定，Capability 引用 Harness、模型、工具与 Spec。新项目默认采用 `software-development.standard-engineering-delivery:31`。工作流启动时冻结本次采用的 Agent 修订和运行时。各岗位的默认 Agent 修订见 `catalog/defaults.json`。
 
 | 岗位（Role） | 职责 | 默认 Harness 与模型 |
 | --- | --- | --- |
@@ -107,7 +107,7 @@
 | `role-developer:2`（Software Developer） | 按 Red 基线实现代码、维护正式回归测试 | DSH · GLM 5.3 Flash |
 | `role-tester:2`（Test Engineer） | 编写独立行为测试、自检有效 Red | Pi · GLM 5.3 Flash |
 | `role-reviewer:2`（Independent Reviewer） | 需求、设计、计划、Task 与 Feature 的独立只读评审 | OpenCode · GLM 5.3 Flash |
-| `role-team-manager:2`（Team Manager） | 调度根工作流与子工作流（`orchestrator_role_ref`） | Pi · GLM 5.3 Flash |
+| `role-team-manager:3`（Team Manager） | 调度根工作流与子工作流（`orchestrator_role_ref`） | Pi · GLM 5.3 Flash |
 | `role-product-project-manager:1`（Project Manager） | 合并前产品验收与发布意见（`ready` / `needs_attention` / `hold`） | ZCode · GLM 5.3 Flash |
 
 管理员沿用内核的 `builtin-devdesk-agent-administrator-pi-glm-5-3-flash:1`。
@@ -125,7 +125,7 @@ Host 受理申请时按 `scripts/check/role-coverage.json` 中的最低修订检
 
 ## 交付与仓库预检工作流
 
-默认 Standard 将 `workflow-feature-development:30` 与 `workflow-task-development:24` 注册为根工作流，默认启动 Feature。仓库对象另有两个显式入口，分别用于只读识别和实际执行已保存的测试配方。
+默认 Standard 将 `workflow-feature-development:31` 与 `workflow-task-development:25` 注册为根工作流，默认启动 Feature。仓库对象另有两个显式入口，分别用于只读识别和实际执行已保存的测试配方。
 
 ### 1. Feature Development（v30）
 

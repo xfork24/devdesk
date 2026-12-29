@@ -1,6 +1,6 @@
 #[cfg(test)]
 use crate::default_fixture::*;
-#[cfg(test)]
+#[cfg(all(test, feature = "builtin-engineering"))]
 use crate::test_runtime::packaged_agent_id;
 #[path = "runtime/background.rs"]
 mod background;
