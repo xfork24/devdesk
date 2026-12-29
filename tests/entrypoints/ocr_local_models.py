@@ -31,10 +31,12 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unicodedata
 import urllib.parse
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from uuid import uuid4
 
@@ -339,6 +341,71 @@ def summarize(rows):
     }
 
 
+class Relay:
+    """Stands between the Host and the local OCR service, so an outage does not touch the service itself."""
+
+    def __init__(self):
+        self.port, self.server = 0, None
+
+    def open(self):
+        upstream = "http://127.0.0.1:11434"
+
+        class Handler(BaseHTTPRequestHandler):
+            def answer(self):
+                body = self.rfile.read(int(self.headers.get("Content-Length") or 0)) or None
+                request = urllib.request.Request(upstream + self.path, data=body, method=self.command,
+                                                 headers={"Content-Type": "application/json"})
+                with urllib.request.urlopen(request, timeout=120) as reply:
+                    data = reply.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            do_GET = do_POST = answer
+
+            def log_message(self, *_):
+                pass
+
+        ThreadingHTTPServer.allow_reuse_address = True
+        self.server = ThreadingHTTPServer(("127.0.0.1", self.port), Handler)
+        self.port = self.server.server_port
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def outage(client, relay):
+    """The engine stops: the call fails and says so. It returns: the same request succeeds."""
+    scope = {"project_id": client.call("project.create", command_id=uuid4().hex, payload={"title": "OCR outage"})["id"]}
+    pin = upload(client, scope, material(IMAGE.name, IMAGE.read_bytes()))
+    policy = client.call("material.process", **scope, operation="ocr_options", materials=[], command_id=uuid4().hex)
+
+    def read(command):
+        return client.call("material.process", **scope, operation="recognize", materials=[pin], command_id=command,
+                           regions=regions(FIELDS[1:2]), ocr={"profile": "ocr.local", "policy_revision": policy["policy_revision"]})
+
+    before = read(uuid4().hex)["materials"][0]["regions"][0]["text"]
+    assert before, "the engine read nothing before the outage"
+    relay.close()
+    command = uuid4().hex
+    try:
+        reply = read(command)
+    except RuntimeError as error:
+        print("停掉时：", error)
+        assert "dependency_unavailable" in str(error), error
+    else:
+        raise AssertionError(f"an outage must not look like a result: {reply}")
+    relay.open()
+    for attempt in (command, uuid4().hex):
+        after = read(attempt)["materials"][0]["regions"][0]["text"]
+        assert after == before, (attempt, after, before)
+    print("恢复后：同一请求和新请求都读出", after)
+
+
 def exercise(client, rounds, profiles):
     project = client.call(
         "project.create",
@@ -473,6 +540,7 @@ def main():
     parser.add_argument("--out", type=Path)
     parser.add_argument("--profiles", nargs="+", choices=PROFILES, default=list(PROFILES),
                         help="leave out a profile whose model is not on this machine")
+    parser.add_argument("--outage", action="store_true", help="stop and restore the engine instead of comparing models")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="ocr-local-") as tmp:
         output = Path(tmp)
@@ -491,6 +559,10 @@ def main():
             DEVDESK_OCR_CONFIG=str(config),
             DEVDESK_ACCESS_TOKEN=secrets.token_hex(32),
         )
+        relay = Relay()
+        if args.outage:
+            relay.open()
+            env["DEVDESK_LOCAL_OCR_ENDPOINT"] = f"http://127.0.0.1:{relay.port}/api/chat"
         os.environ.pop("DEVDESK_TEST_SESSION_COOKIE", None)
         os.environ["DEVDESK_VERIFY_ACCESS_TOKEN"] = env["DEVDESK_ACCESS_TOKEN"]
         log = output / "host.log"
@@ -514,6 +586,9 @@ def main():
                 deadline = time.monotonic() + 25
                 while host.poll() is None and time.monotonic() < deadline:
                     origin = re.search(r"http://127\.0\.0\.1:[1-9]\d*", log.read_text())
+                    if origin and args.outage:
+                        outage(Client(origin[0], timeout=120), relay)
+                        return
                     if origin:
                         report = exercise(Client(origin[0], timeout=120), args.rounds, args.profiles)
                         if args.out:
