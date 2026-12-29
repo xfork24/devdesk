@@ -1,9 +1,10 @@
 // Exercise the dependency gate with API responses; never call GitHub from tests.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import test from 'node:test';
 import gate from '../../.github/scripts/e2e-gate.cjs';
+import retry from '../../.github/scripts/runner-retry.cjs';
 
 const repository = 'fixture/devdesk';
 const run = (workflow, patch = {}) => ({
@@ -136,4 +137,67 @@ test('external packages require an explicit authorized checkout', () => {
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /DEVDESK_REPORT_SOURCE.*xfork24\/chec-integration-test/);
   }
+});
+
+const unacquired = 'The job was not acquired by Runner of type hosted even after multiple attempts';
+async function retried(trigger, jobs, { runs = [trigger], annotations = {} } = {}) {
+  const calls = [];
+  const actions = {
+    listWorkflowRuns: async (params) => {
+      assert.equal(params.workflow_id, trigger.workflow_id);
+      assert.equal(params.event, trigger.event);
+      assert.equal(params.branch, trigger.head_branch);
+      return { data: { workflow_runs: runs } };
+    },
+    listJobsForWorkflowRun: async (params) => {
+      assert.equal(params.run_id, trigger.id);
+      return { data: { jobs } };
+    },
+    reRunJobForWorkflowRun: async ({ job_id }) => { calls.push(job_id); },
+  };
+  await retry({
+    context: { repo: { owner: 'fixture', repo: 'devdesk' }, payload: {
+      repository: { full_name: repository }, workflow_run: trigger,
+    } },
+    github: { rest: { actions, checks: { listAnnotations: async ({ check_run_id }) => ({
+      data: (annotations[check_run_id] ?? []).map(message => ({ message })),
+    }) } } },
+    core: { info() {} },
+  });
+  return calls;
+}
+const lost = { id: 11, name: 'Rust (macos-latest)', conclusion: 'cancelled', steps: [] };
+const required = { id: 12, name: 'Required Rust matrix', conclusion: 'failure', steps: [{}] };
+const failed = run(1, { conclusion: 'failure', head_branch: 'main' });
+
+test('a job that no hosted runner acquired is run again', async () => {
+  const annotations = { 11: ['Longer queue times.', unacquired] };
+  assert.deepEqual(await retried(failed, [lost, required], { annotations }), [11]);
+  assert.deepEqual(await retried({ ...failed, conclusion: 'cancelled' }, [lost], { annotations }), [11]);
+});
+test('real failures and requested cancellations are never run again', async () => {
+  const started = { ...lost, steps: [{ conclusion: 'cancelled' }] };
+  const broken = { ...lost, conclusion: 'failure', steps: [{ conclusion: 'failure' }] };
+  assert.deepEqual(await retried(failed, [lost, required]), []);
+  for (const job of [started, broken])
+    assert.deepEqual(await retried(failed, [job, required], { annotations: { 11: ['Process failed'] } }), []);
+});
+test('runner retries are bounded and never disturb a newer run or a fork', async () => {
+  const annotations = { 11: [unacquired] };
+  const again = (patch, options) => retried({ ...failed, ...patch }, [lost], { annotations, ...options });
+  assert.deepEqual(await again({ run_attempt: 3 }), [11]);
+  assert.deepEqual(await again({ run_attempt: 4 }), []);
+  assert.deepEqual(await again({ conclusion: 'success' }), []);
+  assert.deepEqual(await again({ head_repository: { full_name: 'fork/devdesk' } }), []);
+  assert.deepEqual(await again({}, { runs: [failed, { ...failed, id: 9, run_number: 2 }] }), []);
+  assert.deepEqual(await again({}, { runs: [{ ...failed, run_attempt: 2 }] }), []);
+});
+test('runner retry covers every workflow that uses hosted macOS', () => {
+  const read = (name) => readFileSync(new URL('../../.github/workflows/' + name, import.meta.url), 'utf8');
+  const workflow = read('runner-retry.yml');
+  const watched = JSON.parse(workflow.match(/^    workflows: (\[.*\])$/m)[1]);
+  const macos = readdirSync(new URL('../../.github/workflows/', import.meta.url))
+    .map(read).filter(source => /os: \[.*macos-/.test(source)).map(source => source.match(/^name: (.+)$/m)[1]);
+  assert.deepEqual(watched.sort(), macos.sort());
+  assert.match(workflow, /ref: \$\{\{ github\.event\.repository\.default_branch \}\}/);
 });
