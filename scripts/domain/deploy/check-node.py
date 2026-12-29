@@ -43,10 +43,15 @@ def say(ok, name, found, fix=''):
 def run(*command, account=None, limit=20):
     """Exit code and output of a command that only reads."""
     if account:
-        # runuser can inherit the caller's session through PAM. Podman
-        # rejects another UID's runtime directory even with an explicit URL.
-        command = ('runuser', '-u', account, '--', 'env', '-u', 'XDG_RUNTIME_DIR',
-                   '-u', 'DBUS_SESSION_BUS_ADDRESS', *command)
+        # Even a remote Podman client reads local user configuration. Strip
+        # the login session after PAM and use only the service's own home.
+        try:
+            home = pwd.getpwnam(account).pw_dir
+        except KeyError:
+            return 127, f'账户不存在：{account}'
+        command = ('runuser', '-u', account, '--', '/usr/bin/env', '-i',
+                   'PATH=/usr/bin:/bin', f'HOME={home}', f'USER={account}',
+                   f'LOGNAME={account}', 'LANG=C.UTF-8', *command)
     try:
         done = subprocess.run(command, capture_output=True, text=True, timeout=limit, cwd='/')
     except (OSError, subprocess.TimeoutExpired) as error:
