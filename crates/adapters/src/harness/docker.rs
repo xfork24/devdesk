@@ -1675,18 +1675,7 @@ done"#;
         // Existing targets also let the inner sandbox mount its protected paths under a read-only work root.
         let default_protected =
             devdesk_core::protected_workspace_paths(&[".codex", ".agents"], None);
-        let allowed_protected = devdesk_core::protected_workspace_paths(
-            &[
-                ".codex",
-                ".agents",
-                ".minimax",
-                ".mcp.json",
-                ".zcode",
-                "zcode.json",
-                ".claude",
-            ],
-            None,
-        );
+        let allowed_protected = crate::harness::workspace::allowed_protected_paths();
         let protected = spec
             .permissions
             .as_ref()

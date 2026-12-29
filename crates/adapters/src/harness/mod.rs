@@ -34,7 +34,7 @@ mod stop_fence;
 mod tool_visibility;
 pub mod turn;
 mod worker;
-mod workspace;
+pub(crate) mod workspace;
 
 use contract::*;
 pub use contract::{managed_adapter_identity, provider_turn_text, validate_managed_adapter};

@@ -65,9 +65,10 @@ pub(super) fn prepare(
     }
 }
 
-/// Only an already acquired workspace lease or worker-owned view may get mountpoints.
-pub(super) fn materialize_protected(root: &Path, permissions: &ExecutionPermissions) -> Result<()> {
-    let allowed = devdesk_core::protected_workspace_paths(
+/// Runtime configuration any Harness may ask to hide. The one list both the mountpoints and
+/// the container mounts are checked against.
+pub(crate) fn allowed_protected_paths() -> Vec<String> {
+    devdesk_core::protected_workspace_paths(
         &[
             ".codex",
             ".agents",
@@ -75,9 +76,15 @@ pub(super) fn materialize_protected(root: &Path, permissions: &ExecutionPermissi
             ".mcp.json",
             ".zcode",
             "zcode.json",
+            ".claude",
         ],
         None,
-    );
+    )
+}
+
+/// Only an already acquired workspace lease or worker-owned view may get mountpoints.
+pub(super) fn materialize_protected(root: &Path, permissions: &ExecutionPermissions) -> Result<()> {
+    let allowed = allowed_protected_paths();
     for leaf in &permissions.isolation.protected_metadata {
         require(allowed.contains(leaf), "受保护元数据路径不合法")?;
         let target = root.join(leaf);
