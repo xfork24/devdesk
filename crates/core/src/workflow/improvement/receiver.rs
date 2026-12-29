@@ -169,17 +169,26 @@ impl Engine {
         let overrides =
             crate::standards::role_runtime_bindings(&current.data["role_runtime_bindings"])?;
         let composition = state.resolve_agent_with_runtime(assigned, overrides.get(REPAIR_ROLE))?;
-        let repairer = usable("agent")
-            .find(|row| {
-                row.refs["role_ref"] == REPAIR_ROLE
-                    && state.resolve_agent(&row.id).is_ok_and(|a| {
-                        a.harness_ref == composition.harness_ref
-                            && a.model_ref == composition.model_ref
-                            && a.skills == composition.skills
-                            && a.spec_refs == composition.spec_refs
-                            && a.tools == composition.tools
-                    })
+        let equivalent = |row: &ConfigurationRecord| {
+            row.refs["role_ref"] == REPAIR_ROLE
+                && state.resolve_agent(&row.id).is_ok_and(|a| {
+                    a.harness_ref == composition.harness_ref
+                        && a.model_ref == composition.model_ref
+                        && a.skills == composition.skills
+                        && a.spec_refs == composition.spec_refs
+                        && a.tools == composition.tools
+                })
+        };
+        // The bound revision does the work, also after the platform ships a newer one.
+        // An override of its runtime makes it another composition, which needs an Agent of its own.
+        let bound = state.configuration(assigned)?;
+        let repairer = Some(bound)
+            .filter(|row| {
+                !configuration_retired(state, row)
+                    && configuration_visible(state, row, Some(project))
+                    && equivalent(row)
             })
+            .or_else(|| usable("agent").find(|row| equivalent(row)))
             .ok_or_else(|| err("configuration_required", "项目平台改进岗位没有等价可用组合"))?;
         let role = composition
             .role_ref

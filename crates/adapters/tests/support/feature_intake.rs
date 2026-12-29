@@ -749,7 +749,8 @@ fn a_project_that_delivers_source_can_receive_findings_without_a_hand_written_po
         other["reason"]
             .as_str()
             .unwrap()
-            .contains("不能承接平台改进")
+            .contains("不能承接平台改进"),
+        "{other}"
     );
 
     select(default_delivery());
