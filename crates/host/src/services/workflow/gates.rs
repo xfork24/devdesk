@@ -252,6 +252,15 @@ fn open<'a>(view: &'a Value, token: &Value) -> Result<&'a Value> {
         .and_then(|ds| ds.iter().find(|d| active(d) && token == &proof(d)))
         .ok_or_else(|| err("interaction_closed", "原始审批依据已变化，请刷新"))
 }
+/// The decision an answer was given for, or nothing once another path has taken it.
+fn undecided<'a>(view: &'a Value, token: &Value, binding: &str) -> Result<Option<&'a Value>> {
+    let gate = match open(view, token) {
+        Err(e) if e.code == "interaction_closed" => return Ok(None),
+        found => found?,
+    };
+    let taken = gate["signed"] == true || gate["status"] != "waiting_confirmation";
+    Ok((binding == "authorize" || !taken).then_some(gate))
+}
 fn question<'a>(view: &'a Value, token: &Value) -> Result<&'a Value> {
     view["questions"]
         .as_array()
@@ -664,7 +673,13 @@ pub(super) fn execute(
         }
         ("respond", "workflow.step.input") => {
             let view = release(&w, r)?;
-            let q = question(&view, &p["proof"])?;
+            let q = match question(&view, &p["proof"]) {
+                // Answered in the workbench meanwhile.
+                Err(e) if e.code == "interaction_closed" => {
+                    return Ok(json!({"closed":true,"applied":false}));
+                }
+                found => found?,
+            };
             let mut body = json!({"plan_revision_id":q["plan_revision_id"],"control_version":q["control_version"],
                 "expected_step_revision":q["step_revision"],"step":q["step"],"execution_id":q["execution_id"],"input":p["input"].as_str().filter(|v|!v.trim().is_empty() && v.len()<=65536).ok_or_else(invalid)?});
             if let Some(files) = p["files"].as_array() {
@@ -730,7 +745,11 @@ pub(super) fn execute(
         _ => return Err(denied()),
     }
     let view = decided(&w, r)?;
-    let gate = open(&view, &p["proof"])?;
+    // Somebody may have decided the same card in the workbench since the answer was taken.
+    // Nothing was dispatched for it, so the package reads the workflow again.
+    let Some(gate) = undecided(&view, &p["proof"], binding)? else {
+        return Ok(json!({"closed":true,"applied":false}));
+    };
     if binding == "authorize" && authority::granted(r, gate) {
         // The person who accepted H1 granted the default scope with it.
         let signer = authority::signer(r, gate)?;
@@ -798,9 +817,6 @@ pub(super) fn execute(
         let subject = text(&approval, "subject")?.to_owned();
         authority::authorize(app, r, target, fixed, p, gate, &subject)?;
     } else {
-        if gate["signed"] == true || gate["status"] != "waiting_confirmation" {
-            return Err(denied());
-        }
         let payload = if binding == "rework" {
             // An answer to the open question of a `needs_decision` opinion goes
             // back to the step that asked, like a return.
@@ -1096,6 +1112,40 @@ mod tests {
         assert_eq!(
             offered(&d, "authorize").unwrap_err().code,
             "interaction_closed"
+        );
+    }
+
+    /// The approver signs on the service page while an operator confirms the same card in the
+    /// workbench. The answer has nothing left to decide, and retrying it could never succeed.
+    #[test]
+    fn an_answer_whose_card_was_decided_elsewhere_has_nothing_left_to_decide() {
+        let card = json!({"kind":"release","instance_id":"i","execution_id":"e","input_digest":"a",
+            "outputs":{"result":"o"},"confirmation_id":null,"signed":false,"status":"waiting_confirmation"});
+        let token = json!(proof(&card));
+        let view = json!({"decisions":[card.clone()]});
+        for binding in ["decide", "rework", "authorize"] {
+            assert_eq!(undecided(&view, &token, binding).unwrap(), Some(&card));
+        }
+        let mut confirmed = card.clone();
+        confirmed["signed"] = json!(true);
+        confirmed["status"] = json!("completed");
+        confirmed["confirmation_id"] = json!("by-the-operator");
+        let view = json!({"decisions":[confirmed]});
+        for binding in ["decide", "rework", "authorize"] {
+            assert_eq!(undecided(&view, &token, binding).unwrap(), None);
+        }
+        // The step left the gate without a new confirmation record.
+        let mut accepted = card;
+        accepted["signed"] = json!(true);
+        let view = json!({"decisions":[accepted.clone()]});
+        assert_eq!(undecided(&view, &token, "decide").unwrap(), None);
+        // The scope of an accepted definition is authorized after it was signed.
+        accepted["confirmation_id"] = json!("mine");
+        let token = json!(proof(&accepted));
+        let view = json!({"decisions":[accepted.clone()]});
+        assert_eq!(
+            undecided(&view, &token, "authorize").unwrap(),
+            Some(&accepted)
         );
     }
 
