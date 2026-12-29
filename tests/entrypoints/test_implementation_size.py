@@ -56,6 +56,14 @@ class SizeContract(unittest.TestCase):
             self.assertTrue(product(Path(name)), name)
         check_scope(set(), {Path('sdk/domain/target/template/_gitignore')})
 
+    def test_workflow_scripts_are_ci_tooling(self):
+        script = Path('.github/scripts/runner-retry.cjs')
+        self.assertFalse(product(script))
+        check_scope(set(), {script})
+        for name in ('.github/scripts/app.ts', '.github/app.cjs', '.github/actions/scripts/app.cjs'):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'outside'):
+                check_scope(set(), {Path(name)})
+
     def test_behavior_comparison_rejects_unapproved_differences(self):
         before = {'failure': 'stale_revision', 'signers': ['reviewer'], 'effects': ['publish'],
                   'recovered': {'revision': 2, 'step': 'waiting_confirmation'}}

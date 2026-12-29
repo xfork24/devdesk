@@ -72,6 +72,8 @@ def check_scope(base, candidate, moves=()):
         if (path.parts[:2] in {('scripts', 'quality'), ('scripts', 'check'), ('scripts', 'dev')}
                 and path.suffix in {'.py', '.mjs', '.sh'}):
             continue
+        if path.parts[:2] == ('.github', 'scripts') and path.suffix == '.cjs':
+            continue
         if len(path.parts) == 3 and path.parts[0] == 'plugins' and path.name == 'build.py':
             continue
         if path == Path('sdk/domain/target/template/_gitignore'):
