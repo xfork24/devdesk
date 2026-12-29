@@ -117,6 +117,16 @@ fn native(provider: HarnessProvider) -> &'static [(&'static str, Need)] {
             ("Skill", Extra),
             ("AskUserQuestion", Extra),
         ],
+        // `--tools` names what the CLI registers, so nothing else can appear.
+        HarnessProvider::ClaudeCode => &[
+            ("Read", Read),
+            ("Glob", Read),
+            ("Grep", Read),
+            ("Edit", Write),
+            ("Write", Write),
+            ("Bash", Shell),
+            ("WebSearch", Extra),
+        ],
     }
 }
 
@@ -177,7 +187,8 @@ fn permits(provider: HarnessProvider, p: &ExecutionPermissions, name: &str, need
         let named = |list: &[String]| {
             list.iter().any(|entry| {
                 entry == name
-                    || (provider.traits().tool_transport == ToolTransport::HostMcp
+                    || ((provider.traits().tool_transport == ToolTransport::HostMcp
+                        || provider == HarnessProvider::ClaudeCode)
                         && entry.eq_ignore_ascii_case(name))
             })
         };
@@ -198,6 +209,8 @@ fn permits(provider: HarnessProvider, p: &ExecutionPermissions, name: &str, need
         Shell if native_sandbox => true,
         Shell => full(p) && p.isolation.credential_boundary == "container-trust",
         Extra if provider == HarnessProvider::Codex => !(offline && name == "web_search"),
+        // Runs on the provider's side of the model connection.
+        Extra if provider == HarnessProvider::ClaudeCode => name == "WebSearch",
         Extra => native_sandbox,
     }
 }
@@ -256,7 +269,7 @@ impl ToolView {
             }
             HarnessProvider::Codex => name == "web_search",
             // The bridge passes the refused names as the session's `toolDenylist`.
-            HarnessProvider::Zcode => true,
+            HarnessProvider::Zcode | HarnessProvider::ClaudeCode => true,
             // The pinned ACP server has no such option.
             HarnessProvider::Mcode => false,
         }
@@ -335,7 +348,7 @@ impl ToolView {
     /// The statement the Agent reads: what it has, and which tools it may still
     /// see but must not call, with the way to do that work instead.
     pub(super) fn describe(&self, p: &ExecutionPermissions, bridged: &[Value]) -> Value {
-        let search = ["read", "Read", "shell", "bash"]
+        let search = ["read", "Read", "shell", "bash", "Bash"]
             .into_iter()
             .find(|name| self.allows(name))
             .unwrap_or("the supplied inputs");

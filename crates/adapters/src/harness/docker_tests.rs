@@ -365,6 +365,7 @@ fn restores_a_replaced_shared_dataset_before_container_creation() {
     let operation_id = uuid::Uuid::new_v4().to_string();
     let receipt = sandbox
         .create(&ContainerSpec {
+            credential_directory: None,
             domain_sdk: None,
             operation_id: operation_id.clone(),
             project_id: uuid::Uuid::new_v4().to_string(),

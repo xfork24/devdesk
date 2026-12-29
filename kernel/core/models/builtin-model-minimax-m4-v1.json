@@ -1,0 +1,18 @@
+{
+  "type": "model",
+  "identity": "builtin-model-minimax-m4",
+  "revision": 1,
+  "name": "MiniMax M4",
+  "scope": "global",
+  "data": {
+    "capabilities": [
+      "structured-output",
+      "tool-calling"
+    ],
+    "context_window": 1000000,
+    "max_output_tokens": 262144,
+    "model": "MiniMax-M4",
+    "parameters": {},
+    "provider": "minimax-cn"
+  }
+}

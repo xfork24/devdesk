@@ -7,3 +7,5 @@
 `dsh-agent-context.mjs` exercises the official DSH SDK, tool registry and Host-facing JSON-RPC callbacks with loopback-only mock inference. The Docker regression selects an immutable image explicitly and uses `--network=none`; it proves two context calls and final output, separately from real supplier inference.
 
 `pi-turn.json` retains the Pi 1.6.0 RPC shapes for prompt admission, tool dialogs, streamed text, the final message and settlement. The adapter fixture also injects unmanaged and unexpected approval dialogs to verify cancellation.
+
+`claude-turns.json` holds three turns of Claude Code 2.1.358 recorded over its stdio protocol in a container: one with a platform tool, two approvals and file work, one interrupted, and one without a login. The first two ran against an Anthropic-compatible endpoint; its model name is replaced by a Claude model, and start-up lists that DevDesk does not read are removed.

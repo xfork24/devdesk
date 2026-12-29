@@ -1,0 +1,18 @@
+{
+  "type": "model",
+  "identity": "builtin-model-claude-sonnet-5-6-high",
+  "revision": 1,
+  "name": "Claude Sonnet 5.6 High",
+  "scope": "global",
+  "data": {
+    "capabilities": [
+      "structured-output",
+      "tool-calling"
+    ],
+    "model": "claude-sonnet-5-6",
+    "parameters": {
+      "reasoning_effort": "high"
+    },
+    "provider": "anthropic"
+  }
+}

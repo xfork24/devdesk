@@ -339,6 +339,10 @@ pub struct ContainerSpec {
     pub command_output_directory: Option<PathBuf>,
     #[serde(default)]
     pub sensitive_output: bool,
+    /// The account Claude Code signs in with. The CLI refreshes it in place, so every
+    /// session of one account shares the directory.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credential_directory: Option<PathBuf>,
     /// The Host's domain SDK, mounted read-only for Agent containers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub domain_sdk: Option<crate::harness::DomainSdkMount>,
@@ -1117,7 +1121,7 @@ impl DockerSandbox {
                 )
             } else if matches!(
                 p.enforcement.harness_backend.as_str(),
-                "opencode-plugin-v1" | "mcode-hooks-v1"
+                "opencode-plugin-v1" | "mcode-hooks-v1" | "claude-code-hooks-v1"
             ) {
                 (
                     permissions::ACP_TOOL_POLICY,
@@ -1638,6 +1642,35 @@ done"#;
                 ]);
             }
         }
+        if let Some(path) = &spec.credential_directory {
+            let backend = spec
+                .permissions
+                .as_ref()
+                .map(|p| p.enforcement.harness_backend.as_str());
+            let accounts = self
+                .dataset_root
+                .as_deref()
+                .unwrap_or(&self.root)
+                .join(crate::claude_auth::ACCOUNTS);
+            reject_symlink(path)?;
+            let path = fs::canonicalize(path).map_err(storage)?;
+            require(
+                spec.purpose == ContainerPurpose::Harness
+                    && backend == Some("claude-code-hooks-v1")
+                    && path.is_dir()
+                    && path.parent()
+                        == Some(fs::canonicalize(accounts).map_err(storage)?.as_path()),
+                "登录凭据目录仅可挂载到固定的 Claude Code Harness",
+            )?;
+            args.extend([
+                "--mount".into(),
+                format!(
+                    "type=bind,source={},target={}",
+                    path.display(),
+                    crate::claude_auth::MOUNT
+                ),
+            ]);
+        }
         // Extension-protected and repository-local runtime config never enter the managed agent view.
         // Existing targets also let the inner sandbox mount its protected paths under a read-only work root.
         let default_protected =
@@ -1650,6 +1683,7 @@ done"#;
                 ".mcp.json",
                 ".zcode",
                 "zcode.json",
+                ".claude",
             ],
             None,
         );

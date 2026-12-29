@@ -441,7 +441,7 @@ impl ProjectState {
                                 && value
                                     .as_str()
                                     .is_some_and(|v| validate_reasoning_effort(v).is_ok()),
-                            "Codex 模型参数无效",
+                            "原生账户模型的参数无效",
                         )?;
                     }
                 } else {

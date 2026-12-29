@@ -125,6 +125,11 @@ pub(crate) fn runtime_routes(
             routes.push(Route::trusted(endpoint, false)?);
         }
     }
+    if provider == HarnessProvider::ClaudeCode {
+        for endpoint in ["https://api.anthropic.com", "https://platform.claude.com"] {
+            routes.push(Route::trusted(endpoint, false)?);
+        }
+    }
     if let Some((mcp, address)) = mcp {
         let mut route = Route::trusted(mcp, true)?;
         // On Linux, use the exact interface where the MCP server is bound.

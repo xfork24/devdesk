@@ -94,6 +94,9 @@ pub fn model_profile_digest(
         HarnessProvider::Codex => {
             return Err(err("invalid_configuration", "Codex 使用自身模型路由"));
         }
+        HarnessProvider::ClaudeCode => {
+            return Err(err("invalid_configuration", "Claude Code 使用自身模型路由"));
+        }
     };
     configuration_digest(&json!(patch))
 }

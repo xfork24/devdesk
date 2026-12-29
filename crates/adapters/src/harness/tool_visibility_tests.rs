@@ -476,3 +476,86 @@ fn the_zcode_bridge_sends_the_denylist_on_create_and_resume() {
         assert!(denied.as_array().unwrap().contains(&json!("Write")));
     }
 }
+
+/// Claude Code's hook, run as the CLI runs it, answers as the derived tool list does.
+#[test]
+fn the_claude_hook_decides_what_the_derivation_shows() {
+    let directory = tempfile::tempdir().unwrap();
+    let policy = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../permissions/backends/acp/tool-policy.mjs");
+    let frozen = directory.path().join("permission");
+    // The mounted paths of a container, at places this test may write.
+    let module = directory.path().join("tool-policy.mjs");
+    fs::write(
+        &module,
+        fs::read_to_string(policy)
+            .unwrap()
+            .replace("/run/devdesk/permission", frozen.to_str().unwrap()),
+    )
+    .unwrap();
+    let hook = std::str::from_utf8(permissions::CLAUDE_HOOK)
+        .unwrap()
+        .replace("/run/devdesk/tool-policy.mjs", module.to_str().unwrap());
+    let marker = directory.path().join("policy-loaded");
+    let run = |event: &Value| {
+        use std::io::Write;
+        let mut child = std::process::Command::new("node")
+            .args(["--input-type=module", "-e", &hook])
+            .arg(&marker)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut input = child.stdin.take().unwrap();
+        input.write_all(event.to_string().as_bytes()).unwrap();
+        drop(input);
+        let output = child.wait_with_output().unwrap();
+        let answer: Value = serde_json::from_slice(&output.stdout).unwrap_or_default();
+        (
+            output.status.code().unwrap(),
+            answer["hookSpecificOutput"]["permissionDecision"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
+        )
+    };
+    let call = |tool: &str, path: &str| {
+        run(&json!({"hook_event_name":"PreToolUse","tool_name":tool,
+            "tool_input":{"file_path":path,"command":"x"}}))
+        .1
+    };
+    for mode in ["read_only", "scoped_write", "full"] {
+        let mut p = plain(HarnessProvider::ClaudeCode, mode);
+        fs::write(&frozen, serde_json::to_vec(&p).unwrap()).unwrap();
+        let view = derive(HarnessProvider::ClaudeCode, &p);
+        for (name, _) in native(HarnessProvider::ClaudeCode) {
+            let expected = if view.allows(name) { "allow" } else { "deny" };
+            assert_eq!(call(name, "/work/src/a"), expected, "{mode} {name}");
+        }
+        for (tool, path) in [
+            ("Read", "/etc/passwd"),
+            ("Read", "/credentials/claude/.credentials.json"),
+            ("Read", "/state/claude/projects/-work/s.jsonl"),
+            ("Agent", "/work/src/a"),
+            ("WebFetch", "/work/src/a"),
+        ] {
+            assert_eq!(call(tool, path), "deny", "{mode} {tool} {path}");
+        }
+        assert_eq!(call("mcp__devdesk__lookup", "/work"), "allow");
+        p.approval = ApprovalPolicy::OnRequest;
+        fs::write(&frozen, serde_json::to_vec(&p).unwrap()).unwrap();
+        let asked = if view.allows("Bash") { "ask" } else { "deny" };
+        assert_eq!(call("Bash", "/work/src/a"), asked, "{mode}");
+        assert_eq!(call("Read", "/work/src/a"), "allow");
+    }
+    assert!(!marker.exists());
+    assert_eq!(run(&json!({"hook_event_name":"SessionStart"})).0, 0);
+    assert_eq!(fs::read(&marker).unwrap(), b"devdesk.claude.policy.v1");
+    // Without the frozen permission nothing runs: exit 2 blocks the call.
+    fs::remove_file(&frozen).unwrap();
+    assert_eq!(
+        run(&json!({"hook_event_name":"PreToolUse","tool_name":"Read"})),
+        (2, String::new())
+    );
+}

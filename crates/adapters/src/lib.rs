@@ -115,6 +115,8 @@ mod source_views;
 #[path = "extensions/workspace_read.rs"]
 mod workspace_read;
 pub use source_views::runtime_digest;
+#[path = "runtime/claude_auth.rs"]
+pub mod claude_auth;
 #[path = "runtime/codex_auth.rs"]
 pub mod codex_auth;
 #[path = "extensions/core_workspace.rs"]

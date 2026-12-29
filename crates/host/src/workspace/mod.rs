@@ -52,6 +52,7 @@ pub struct Workspace {
     pub(super) data_parent: PathBuf,
     domains: std::sync::OnceLock<Result<Arc<domain_packages::DomainPackages>>>,
     codex_auth: codex_auth::CodexAuthentication,
+    claude_auth: claude_auth::ClaudeAuthentication,
     pub(super) configuration: Arc<Engine>,
     reset_publication: Mutex<()>,
     pub(super) domain_project_open: Mutex<()>,
@@ -140,6 +141,7 @@ impl Workspace {
         session_resources::SessionResourceAdapter {
             global: &self.global,
             codex_auth: &self.codex_auth,
+            claude_auth: &self.claude_auth,
             preparation: &self.runtime_setup,
         }
     }
@@ -171,6 +173,7 @@ impl Workspace {
             domain_project_open: Mutex::new(()),
             work_experience_publication: Mutex::new(()),
             codex_auth: devdesk_adapters::codex_auth::CodexAuthentication::new(root)?,
+            claude_auth: devdesk_adapters::claude_auth::ClaudeAuthentication::new(root)?,
             adapters,
             opened: Mutex::new(opened),
             loading: Default::default(),

@@ -1,0 +1,21 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-claude-code-native",
+  "revision": 1,
+  "name": "Claude Code Native Tools",
+  "scope": "global",
+  "data": {
+    "capabilities": [],
+    "harness_provider": "claude_code",
+    "implementation": "harness.native",
+    "input_schema": {
+      "description": "Claude Code native tools constrained by the frozen DevDesk permissions and work scope.",
+      "type": "object"
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "qualified_name": "claude_code.native",
+    "description": "该 Harness 自带的原生工具组（读写文件、执行命令等），由 Harness 在沙箱内直接执行，并非平台工具。"
+  }
+}

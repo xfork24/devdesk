@@ -74,6 +74,15 @@
         "zcode/bridge.mjs",
         "zcode/tool-policy.mjs"
       ]
+    },
+    {
+      "id": "claude-code-hooks-v1",
+      "provider": "claude_code",
+      "version": "2.1.358",
+      "assets": [
+        "acp/tool-policy.mjs",
+        "claude/hook.mjs"
+      ]
     }
   ],
   "upstream": {
@@ -116,6 +125,9 @@
     },
     "zcode/tool-policy.mjs": {
       "sha256": "173331237da1e409ac8fe44121dd8e8a16dfcd5eb67dc0ab3b3c417b4594e3b0"
+    },
+    "claude/hook.mjs": {
+      "sha256": "0b77e1b525c3327465e9cf34d034f83d07eaf6fab9b4fe83a681d08d71f629df"
     }
   }
 }

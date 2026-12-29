@@ -222,7 +222,8 @@ pub(crate) fn page(
             JOIN conversation_events e ON e.turn_id=t.id AND e.session_id=s.id
             WHERE s.project_id=?1 AND s.scope='project' AND t.rowid<=?2
               AND e.kind='usage' AND (e.provider_item GLOB 'pi:usage:*' OR e.provider_item GLOB 'dsh:usage:*'
-                OR e.provider_item GLOB 'opencode:usage:*' OR e.provider_item GLOB 'zcode:usage:*')
+                OR e.provider_item GLOB 'opencode:usage:*' OR e.provider_item GLOB 'zcode:usage:*'
+                OR e.provider_item GLOB 'claude:usage:*')
         ) WHERE occurrence>1"
     ).map_err(storage)?;
     let mut counters = Counters {
@@ -412,6 +413,7 @@ fn project_turn(
             ("dsh", _) => Some("dsh.assistant/message"),
             ("opencode", _) => Some("opencode.session/prompt"),
             ("zcode", _) => Some("zcode.model_io"),
+            ("claude", _) => Some("claude.stream_event"),
             _ => None,
         });
         let delta = delta_source.is_some();

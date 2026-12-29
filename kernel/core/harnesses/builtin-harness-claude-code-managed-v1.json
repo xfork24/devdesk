@@ -1,0 +1,49 @@
+{
+  "type": "harness",
+  "identity": "builtin-harness-claude-code-managed",
+  "revision": 1,
+  "name": "Claude Code Harness",
+  "scope": "global",
+  "model_providers": [
+    "builtin-model-provider-anthropic:1"
+  ],
+  "data": {
+    "capabilities": [
+      "structured-output",
+      "tool-calling",
+      "cancel",
+      "poll",
+      "dynamic-tools",
+      "external-tools",
+      "platform-tools",
+      "orchestration"
+    ],
+    "provider": "claude_code",
+    "runtime_version": "2.1.358",
+    "installation": {
+      "package": "@anthropic-ai/claude-code",
+      "license": "SEE LICENSE IN README.md",
+      "entrypoint": [
+        "claude"
+      ],
+      "npm_options": {
+        "version": "11.16.0",
+        "include_optional": true,
+        "allow_scripts": [
+          "@anthropic-ai/claude-code"
+        ]
+      },
+      "environment": {
+        "CLAUDE_CONFIG_DIR": "/state/claude",
+        "CLAUDE_SECURESTORAGE_CONFIG_DIR": "/credentials/claude",
+        "DISABLE_AUTOUPDATER": "1",
+        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+        "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+        "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+        "ENABLE_TOOL_SEARCH": "false",
+        "BASH_DEFAULT_TIMEOUT_MS": "600000",
+        "BASH_MAX_TIMEOUT_MS": "1140000"
+      }
+    }
+  }
+}

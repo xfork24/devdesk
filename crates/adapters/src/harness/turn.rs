@@ -211,6 +211,7 @@ impl AgentTurn {
             _lease: lease,
             worker: Worker {
                 acp: None,
+                claude: None,
                 workspace_dir: PathBuf::from("/work"),
                 permissions: None,
                 wire,

@@ -146,6 +146,7 @@ provider!(PiHarness, Pi);
 provider!(OpencodeHarness, Opencode);
 provider!(McodeHarness, Mcode);
 provider!(ZcodeHarness, Zcode);
+provider!(ClaudeCodeHarness, ClaudeCode);
 
 /// Route native sessions using their frozen provider binding.
 pub struct RoutingHarness {
@@ -155,6 +156,7 @@ pub struct RoutingHarness {
     opencode: OpencodeHarness,
     mcode: McodeHarness,
     zcode: ZcodeHarness,
+    claude_code: ClaudeCodeHarness,
 }
 impl RoutingHarness {
     pub fn new(root: &Path) -> Result<Self> {
@@ -165,7 +167,8 @@ impl RoutingHarness {
             pi: PiHarness::new(workers.clone()),
             opencode: OpencodeHarness::new(workers.clone()),
             mcode: McodeHarness::new(workers.clone()),
-            zcode: ZcodeHarness::new(workers),
+            zcode: ZcodeHarness::new(workers.clone()),
+            claude_code: ClaudeCodeHarness::new(workers),
         })
     }
     fn route(&self, s: &Session) -> Result<&dyn ports::Harness> {
@@ -180,6 +183,7 @@ impl RoutingHarness {
             Some(HarnessProvider::Opencode) => Ok(&self.opencode),
             Some(HarnessProvider::Mcode) => Ok(&self.mcode),
             Some(HarnessProvider::Zcode) => Ok(&self.zcode),
+            Some(HarnessProvider::ClaudeCode) => Ok(&self.claude_code),
             None => Err(err("blocked", "真实 Session 缺少冻结供应商")),
         }
     }

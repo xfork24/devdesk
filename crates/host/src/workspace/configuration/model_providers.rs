@@ -202,7 +202,13 @@ impl Workspace {
                     (json!(account), account.is_some(), Value::Null)
                 } else {
                     let p = self.selected_provider(params)?;
-                    if p.kind == ProviderKind::LocalServer || official_deepseek_catalog(&p) {
+                    if p.harness == HarnessProvider::ClaudeCode.as_str() {
+                        (
+                            json!(self.claude_auth.catalog_account_identity()?),
+                            true,
+                            json!(p),
+                        )
+                    } else if p.kind == ProviderKind::LocalServer || official_deepseek_catalog(&p) {
                         let status = self.model_catalog_credential(&p)?;
                         (
                             json!(status.reference),
@@ -253,6 +259,11 @@ impl Workspace {
                         params.get("endpoint").is_none(),
                         "云服务商目录不接受自定义端点",
                     )?;
+                    if p.harness == HarnessProvider::ClaudeCode.as_str() {
+                        let mut catalog = self.claude_code_models()?;
+                        catalog["provider"] = json!(p.id);
+                        return Ok(catalog);
+                    }
                     if official_deepseek_catalog(&p) {
                         let status = self.model_catalog_credential(&p)?;
                         if !status.configured || !status.available {

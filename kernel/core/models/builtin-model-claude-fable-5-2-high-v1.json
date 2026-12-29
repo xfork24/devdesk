@@ -1,0 +1,18 @@
+{
+  "type": "model",
+  "identity": "builtin-model-claude-fable-5-2-high",
+  "revision": 1,
+  "name": "Claude Fable 5.2 High",
+  "scope": "global",
+  "data": {
+    "capabilities": [
+      "structured-output",
+      "tool-calling"
+    ],
+    "model": "claude-fable-5-2",
+    "parameters": {
+      "reasoning_effort": "high"
+    },
+    "provider": "anthropic"
+  }
+}

@@ -29,6 +29,7 @@ fn codex_turn_wire_uses_frozen_effort_or_model_default() {
         command.arg("-u");
         let mut worker = Worker {
             acp: None,
+            claude: None,
             workspace_dir: PathBuf::new(),
             permissions: None,
             wire: JsonlProcess::spawn(command).unwrap(),
@@ -66,6 +67,7 @@ fn foreign_tool_requests_are_denied_without_revoking_the_parent_turn() {
         command.arg("-u");
         let mut worker = Worker {
             acp: None,
+            claude: None,
             workspace_dir: PathBuf::new(),
             permissions: None,
             wire: JsonlProcess::spawn(command).unwrap(),
@@ -158,6 +160,7 @@ fn codex_flushes_late_tool_and_usage_evidence_before_terminal() {
     command.arg("-u");
     let mut worker = Worker {
         acp: None,
+        claude: None,
         workspace_dir: PathBuf::new(),
         permissions: None,
         wire: JsonlProcess::spawn(command).unwrap(),
@@ -292,6 +295,7 @@ fn dsh_worker(session: String) -> Worker {
     command.arg("-u");
     Worker {
         acp: None,
+        claude: None,
         workspace_dir: PathBuf::new(),
         permissions: None,
         wire: JsonlProcess::spawn(command).unwrap(),

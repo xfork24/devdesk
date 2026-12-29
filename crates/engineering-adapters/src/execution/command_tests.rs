@@ -245,6 +245,7 @@ impl CommandTests {
                 "测试执行实例身份不符",
             )?;
             let created = sandbox.create(&ContainerSpec {
+                credential_directory: None,
                 domain_sdk: None,
                 host_gateway: false,
                 permissions: Some(isolated_test_permissions()),

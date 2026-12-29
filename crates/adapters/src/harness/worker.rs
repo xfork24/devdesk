@@ -106,6 +106,12 @@ impl Worker {
         );
         let limits = provider_limit::ProviderWatch::begin(r.session.runtime_binding.as_ref());
         self.activity = Some(Activity::begin(r.turn.id.clone(), budget, limits));
+        if let Some(claude) = &mut self.claude {
+            // A finished turn leaves no request that could still be answered.
+            self.requests.clear();
+            let input = claude.begin(&self.session, provider_turn_text(r)?);
+            return self.wire.send(&input);
+        }
         let (method, params) = match self.provider {
             HarnessProvider::Codex => ("turn/start", {
                 let mut args = json!({"threadId":self.session,"input":[{"type":"text","text":provider_turn_text(r)?}]});
@@ -139,6 +145,9 @@ impl Worker {
                     "sessionId":self.session,"prompt":[{"type":"text","text":provider_turn_text(r)?}],
                 }),
             ),
+            HarnessProvider::ClaudeCode => {
+                return Err(err("needs_reconciliation", "Claude Code 会话状态已丢失"));
+            }
         };
         if let Some(acp) = &mut self.acp {
             acp.bridge.arm(&r.turn.id)?;
@@ -183,10 +192,15 @@ impl Worker {
             a.last_output = std::time::Instant::now();
         }
         let Some(mut a) = self.activity.take() else {
+            if self.claude.is_some() {
+                claude::idle(self, &frames)?;
+            }
             return Ok(vec![]);
         };
         let result = if self.acp.is_some() {
             acp::project(self, &mut a, frames)
+        } else if self.claude.is_some() {
+            claude::project(self, &mut a, frames)
         } else if self.provider.traits().tool_transport == ToolTransport::UiDialog {
             pi::project(self, &mut a, frames)
         } else {
@@ -265,7 +279,8 @@ impl Worker {
                     HarnessProvider::Pi
                     | HarnessProvider::Opencode
                     | HarnessProvider::Mcode
-                    | HarnessProvider::Zcode => {
+                    | HarnessProvider::Zcode
+                    | HarnessProvider::ClaudeCode => {
                         unreachable!("separate event projector")
                     }
                 };
@@ -384,7 +399,8 @@ impl Worker {
                 HarnessProvider::Pi
                 | HarnessProvider::Opencode
                 | HarnessProvider::Mcode
-                | HarnessProvider::Zcode => {
+                | HarnessProvider::Zcode
+                | HarnessProvider::ClaudeCode => {
                     unreachable!("separate event projector")
                 }
             };
@@ -405,7 +421,8 @@ impl Worker {
                 HarnessProvider::Pi
                 | HarnessProvider::Opencode
                 | HarnessProvider::Mcode
-                | HarnessProvider::Zcode => {
+                | HarnessProvider::Zcode
+                | HarnessProvider::ClaudeCode => {
                     unreachable!("separate event projector")
                 }
                 HarnessProvider::Codex => {
@@ -870,6 +887,9 @@ impl Worker {
         if self.provider.traits().tool_transport == ToolTransport::UiDialog {
             return pi::answer_tool(self, request, receipt);
         }
+        if self.claude.is_some() {
+            return claude_tools::answer_tool(self, request, receipt);
+        }
         let key = serde_json::to_string(request).map_err(storage)?;
         let entry = self
             .requests
@@ -918,6 +938,13 @@ impl Worker {
         }
         if self.provider.traits().tool_transport == ToolTransport::UiDialog {
             return pi::answer(self, i);
+        }
+        if self.claude.is_some() {
+            claude_tools::answer(self, i)?;
+            if let Some(a) = &mut self.activity {
+                a.deadline = std::time::Instant::now() + a.budget;
+            }
+            return Ok(());
         }
         let req = self
             .requests

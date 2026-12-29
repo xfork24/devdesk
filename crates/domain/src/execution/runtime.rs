@@ -13,6 +13,7 @@ pub enum HarnessProvider {
     Opencode,
     Mcode,
     Zcode,
+    ClaudeCode,
 }
 
 /// Compiled providers. Factory sources and the host driver registry validate availability.
@@ -23,6 +24,7 @@ pub const HARNESS_PROVIDERS: &[HarnessProvider] = &[
     HarnessProvider::Opencode,
     HarnessProvider::Mcode,
     HarnessProvider::Zcode,
+    HarnessProvider::ClaudeCode,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +73,7 @@ impl HarnessProvider {
             Self::Opencode => "opencode",
             Self::Mcode => "mcode",
             Self::Zcode => "zcode",
+            Self::ClaudeCode => "claude_code",
         }
     }
 
@@ -113,6 +116,16 @@ impl HarnessProvider {
                 protocol_interrupt: true,
                 host_model_route: true,
                 tool_transport: ToolTransport::HostMcp,
+                command_output: false,
+                orchestration: true,
+            },
+            Self::ClaudeCode => HarnessTraits {
+                identity: InputIdentity::HostTurn,
+                owns_history: true,
+                streams: true,
+                protocol_interrupt: true,
+                host_model_route: false,
+                tool_transport: ToolTransport::ProtocolRequest,
                 command_output: false,
                 orchestration: true,
             },

@@ -11,6 +11,7 @@ pub struct RuntimePreparation {
     opencode: Mutex<()>,
     mcode: Mutex<()>,
     zcode: Mutex<()>,
+    claude_code: Mutex<()>,
     auth: Mutex<()>,
     auth_cancel: std::sync::atomic::AtomicBool,
     status: RwLock<BTreeMap<String, Value>>,
@@ -24,6 +25,7 @@ impl RuntimePreparation {
             "opencode" => &self.opencode,
             "mcode" => &self.mcode,
             "zcode" => &self.zcode,
+            "claude_code" => &self.claude_code,
             _ => &self.auth,
         }
         .lock()
@@ -54,6 +56,7 @@ impl RuntimePreparation {
 pub struct SessionResourceAdapter<'a> {
     pub global: &'a GlobalStore,
     pub codex_auth: &'a codex_auth::CodexAuthentication,
+    pub claude_auth: &'a claude_auth::ClaudeAuthentication,
     pub preparation: &'a RuntimePreparation,
 }
 impl RuntimePreparation {
@@ -205,6 +208,11 @@ impl ports::SessionResources for SessionResourceAdapter<'_> {
         match provider {
             HarnessProvider::Codex => self
                 .codex_auth
+                .credential_reference()
+                .map(Some)
+                .map_err(Error::technical_not_applied),
+            HarnessProvider::ClaudeCode => self
+                .claude_auth
                 .credential_reference()
                 .map(Some)
                 .map_err(Error::technical_not_applied),

@@ -24,7 +24,8 @@ pub fn permission_contract(s: &ProjectState, target: &PermissionTargetRef) -> Re
                 HarnessProvider::Pi
                 | HarnessProvider::Opencode
                 | HarnessProvider::Mcode
-                | HarnessProvider::Zcode => permissions::harness_backend(provider),
+                | HarnessProvider::Zcode
+                | HarnessProvider::ClaudeCode => permissions::harness_backend(provider),
                 HarnessProvider::Codex => "codex-native-v2",
                 HarnessProvider::Dsh => "dsh-native-v2",
             };
@@ -54,6 +55,7 @@ fn permission_semantics_digest(provider: HarnessProvider) -> &'static str {
     static OPENCODE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     static ZCODE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     static MCODE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    static CLAUDE_CODE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     static PI: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     match provider {
         HarnessProvider::Codex => &CODEX,
@@ -62,6 +64,7 @@ fn permission_semantics_digest(provider: HarnessProvider) -> &'static str {
         HarnessProvider::Opencode => &OPENCODE,
         HarnessProvider::Mcode => &MCODE,
         HarnessProvider::Zcode => &ZCODE,
+        HarnessProvider::ClaudeCode => &CLAUDE_CODE,
     }
     .get_or_init(|| compute_permission_semantics_digest(provider))
 }

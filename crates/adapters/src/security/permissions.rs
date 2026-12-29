@@ -11,6 +11,10 @@ pub const LINUX_APPARMOR_POLICY: &str =
 pub const ACP_TOOL_POLICY: &[u8] =
     include_bytes!("../../../../permissions/backends/acp/tool-policy.mjs");
 
+/// The hook Claude Code runs before every tool; it decides with the shared ACP policy.
+pub(crate) const CLAUDE_HOOK: &[u8] =
+    include_bytes!("../../../../permissions/backends/claude/hook.mjs");
+
 pub(crate) const MCODE_SKILL_ROOT: &str = "/state/mcode/skills";
 
 pub(crate) const ZCODE_BRIDGE: &[u8] =
@@ -26,6 +30,7 @@ pub(crate) fn harness_backend(provider: HarnessProvider) -> &'static str {
         HarnessProvider::Opencode => "opencode-plugin-v1",
         HarnessProvider::Mcode => "mcode-hooks-v1",
         HarnessProvider::Zcode => "zcode-hooks-v1",
+        HarnessProvider::ClaudeCode => "claude-code-hooks-v1",
     }
 }
 
@@ -37,15 +42,15 @@ pub fn capabilities(provider: HarnessProvider) -> PermissionCapabilities {
             HarnessProvider::Codex => runtime_preparation::default_codex_recipe_digest(),
             HarnessProvider::Dsh => runtime_preparation::default_dsh_recipe_digest(),
             HarnessProvider::Pi => runtime_preparation::default_pi_recipe_digest(),
-            HarnessProvider::Opencode | HarnessProvider::Mcode | HarnessProvider::Zcode => runtime_preparation::packaged_recipe(provider).recipe_digest(),
+            HarnessProvider::Opencode | HarnessProvider::Mcode | HarnessProvider::Zcode | HarnessProvider::ClaudeCode => runtime_preparation::packaged_recipe(provider).recipe_digest(),
         },
         filesystem: vec![
             "full_access".into(),
             "read_only".into(),
             "scoped_worktree_writes".into(),
         ],
-        network: if provider == HarnessProvider::Pi || provider.traits().tool_transport == ToolTransport::HostMcp { vec!["enabled".into()] } else { vec!["enabled".into(), "disabled_tools".into()] },
-        tools: if provider.traits().host_model_route {
+        network: if matches!(provider, HarnessProvider::Pi | HarnessProvider::ClaudeCode) || provider.traits().tool_transport == ToolTransport::HostMcp { vec!["enabled".into()] } else { vec!["enabled".into(), "disabled_tools".into()] },
+        tools: if provider != HarnessProvider::Codex {
             vec!["all_available".into(), "restricted".into()]
         } else {
             vec!["all_available".into()]
@@ -58,6 +63,7 @@ pub fn capabilities(provider: HarnessProvider) -> PermissionCapabilities {
                 HarnessProvider::Dsh => "scoped writes must be enforceable by the frozen execution-scope mounts".into(),
                 HarnessProvider::Codex => "scoped writes use the native named permissions profile".into(),
                 HarnessProvider::Opencode | HarnessProvider::Mcode | HarnessProvider::Zcode => "bridge tools require a local Docker daemon; platform tools require the frozen workflow or controller scope".into(),
+                HarnessProvider::ClaudeCode => "shell requires full access and a trusted container, which can read the signed-in account; read-only and scoped modes use file tools and frozen mounts".into(),
                 HarnessProvider::Pi => "shell requires full access and a trusted container; read-only and scoped modes use file tools and frozen mounts".into(),
             },
         ],
@@ -93,6 +99,7 @@ fn embedded_asset_digests() -> BTreeMap<String, String> {
             "opencode/plugin.mjs",
             include_bytes!("../../../../permissions/backends/opencode/plugin.mjs").as_slice(),
         ),
+        ("claude/hook.mjs", CLAUDE_HOOK),
         ("zcode/bridge.mjs", ZCODE_BRIDGE),
         ("zcode/tool-policy.mjs", ZCODE_POLICY),
     ]
@@ -127,9 +134,14 @@ pub fn compile_resolved_permissions(
     if provider == HarnessProvider::Mcode {
         harness_protected.extend([".minimax", ".mcp.json"]);
     }
+    if provider == HarnessProvider::ClaudeCode {
+        harness_protected.extend([".claude", ".mcp.json"]);
+    }
     let protected_metadata = devdesk_core::protected_workspace_paths(&harness_protected, None);
+    // No sandbox of their own: a policy in the CLI and the frozen mounts.
+    let hooked = matches!(provider, HarnessProvider::Pi | HarnessProvider::ClaudeCode);
     let nested = !acp
-        && provider != HarnessProvider::Pi
+        && !hooked
         && (harness.policy.filesystem != FilesystemPermission::FullAccess
             || harness.policy.network != NetworkPermission::Enabled);
     let mut result = ExecutionPermissions {
@@ -178,7 +190,8 @@ pub fn compile_resolved_permissions(
                         HarnessProvider::Pi
                         | HarnessProvider::Opencode
                         | HarnessProvider::Mcode
-                        | HarnessProvider::Zcode,
+                        | HarnessProvider::Zcode
+                        | HarnessProvider::ClaudeCode,
                     ) => "frozen-mounts",
                 }
                 .into(),
@@ -203,6 +216,8 @@ pub fn compile_resolved_permissions(
                     "harness.filesystem".into(),
                     if provider == HarnessProvider::Pi {
                         "pi-extension-and-docker-mounts"
+                    } else if provider == HarnessProvider::ClaudeCode {
+                        "claude-hooks-and-docker-mounts"
                     } else if acp {
                         "acp-policy-and-docker-mounts"
                     } else {
@@ -212,7 +227,7 @@ pub fn compile_resolved_permissions(
                 ),
                 (
                     "harness.network".into(),
-                    if acp || provider == HarnessProvider::Pi {
+                    if acp || hooked {
                         "docker-network"
                     } else {
                         "provider-native-or-confined-runner"
@@ -335,6 +350,7 @@ pub fn validate_execution_permissions(
         | HarnessProvider::Opencode
         | HarnessProvider::Mcode
         | HarnessProvider::Zcode
+        | HarnessProvider::ClaudeCode
             if p.harness.policy.network != NetworkPermission::Enabled =>
         {
             return Err(err(
@@ -344,7 +360,7 @@ pub fn validate_execution_permissions(
         }
         _ => {}
     }
-    if provider.traits().host_model_route
+    if provider != HarnessProvider::Codex
         && let FilesystemPermission::Scoped { rules } = &p.harness.policy.filesystem
     {
         // DSH's immutable session cwd always grants the whole workspace in

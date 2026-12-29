@@ -196,7 +196,12 @@
       "models/builtin-model-glm-5-3-flash-v1.json",
       "models/builtin-model-minimax-m3-v1.json",
       "models/builtin-model-deepseek-pro-v1.json",
-      "models/builtin-model-deepseek-flash-v1.json"
+      "models/builtin-model-deepseek-flash-v1.json",
+      "models/builtin-model-claude-opus-5-6-high-v1.json",
+      "models/builtin-model-claude-sonnet-5-6-high-v1.json",
+      "models/builtin-model-claude-fable-5-2-high-v1.json",
+      "models/builtin-model-glm-5-4-v1.json",
+      "models/builtin-model-minimax-m4-v1.json"
     ],
     "harness": [
       "harnesses/builtin-harness-dsh-multi-provider-v3.json",
@@ -204,13 +209,15 @@
       "harnesses/builtin-harness-zcode-managed-v3.json",
       "harnesses/builtin-harness-mcode-managed-v2.json",
       "harnesses/builtin-harness-opencode-managed-v2.json",
-      "harnesses/builtin-harness-pi-managed-v2.json"
+      "harnesses/builtin-harness-pi-managed-v2.json",
+      "harnesses/builtin-harness-claude-code-managed-v1.json"
     ],
     "sandbox": [
       "sandboxes/builtin-sandbox-docker-v4.json"
     ],
     "tool": [
       "tools/builtin-tool-agent-message-v1.json",
+      "tools/builtin-tool-claude-code-native-v1.json",
       "tools/builtin-tool-codex-native-v2.json",
       "tools/builtin-tool-configuration-catalog-v2.json",
       "tools/builtin-tool-configuration-change-apply-v2.json",
@@ -302,7 +309,8 @@
       "model-providers/builtin-model-provider-opencode-zai-coding-cn-v1.json",
       "model-providers/builtin-model-provider-opencode-minimax-cn-v1.json",
       "model-providers/builtin-model-provider-mcode-minimax-cn-v1.json",
-      "model-providers/builtin-model-provider-zcode-zai-coding-cn-v1.json"
+      "model-providers/builtin-model-provider-zcode-zai-coding-cn-v1.json",
+      "model-providers/builtin-model-provider-anthropic-v1.json"
     ],
     "model_catalog": [
       "harnesses/builtin-model-catalog-dsh-v2.json",

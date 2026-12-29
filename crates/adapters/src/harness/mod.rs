@@ -17,6 +17,8 @@ pub(crate) mod toolchain;
 pub use toolchain::{DomainSdkMount, register_domain_sdk};
 mod acp_usage;
 mod bridge;
+pub(crate) mod claude;
+mod claude_tools;
 mod contract;
 mod dsh;
 pub(crate) mod egress;
@@ -106,6 +108,7 @@ struct Request {
 }
 struct Worker {
     acp: Option<acp::Acp>,
+    claude: Option<claude::Claude>,
     workspace_dir: PathBuf,
     permissions: Option<ExecutionPermissions>,
     wire: JsonlProcess,

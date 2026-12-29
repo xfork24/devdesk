@@ -98,6 +98,9 @@ impl GlobalStore {
                     std::str::from_utf8(permissions::ZCODE_BRIDGE).map_err(storage)?,
                 ]);
             }
+            HarnessProvider::ClaudeCode => {
+                command.args(["-c", "exec claude -p --input-format stream-json --output-format stream-json --verbose --permission-prompt-tool stdio --setting-sources \"\" --strict-mcp-config --disable-slash-commands"]);
+            }
             HarnessProvider::Pi => {
                 command.args(["-c", "export PI_CODING_AGENT_DIR=/state/pi PI_OFFLINE=1 PI_TELEMETRY=0 PI_SKIP_VERSION_CHECK=1; exec pi --mode rpc -ne --no-approve --no-mcp"]);
             }
@@ -156,6 +159,10 @@ impl GlobalStore {
                     "acp-http-mcp-capability",
                     "acp-resume-capability",
                 ]
+            }
+            HarnessProvider::ClaudeCode => {
+                harness::claude::catalog(&mut wire)?;
+                vec!["initialize", "sdk-mcp-registration"]
             }
             HarnessProvider::Pi => {
                 let state = wire.pi_initial_state()?;

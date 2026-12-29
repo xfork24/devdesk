@@ -4,6 +4,29 @@
     {
       "assets": {
         "acp/tool-policy.mjs": "eac474f967f5029fad1c4b0df48bacd95e7cfa5886ce102cbcb0a12bc0e3949d",
+        "claude/hook.mjs": "0b77e1b525c3327465e9cf34d034f83d07eaf6fab9b4fe83a681d08d71f629df",
+        "docker/apparmor/devdesk-harness-v2.apparmor": "22fb68684a15b9c1e612698b0479a8a2ae5047483dfda46084021505e692b60c",
+        "docker/seccomp/nested-v1.json": "59f1355dfae05a77e70c47612c5ff348e73eace00985ade538d87969290f3120",
+        "dsh/bwrap-runner.sh": "35eecd8907df486108828462f85484ceb9e9024113feebc7f94ef6c99e5e87ce",
+        "dsh/tool-policy.mjs": "d0edca1a35b52ed7c7a6b7f46039e61984b9a6b0bd8e2f2d0cea9e2bf7a60526",
+        "opencode/plugin.mjs": "9c37c879d92a3d148256afbaf4f16a1a06e08739ee21fdb21eeb652ff8484fc4",
+        "pi/tool-policy.js": "9f27309d14ec2d29dcca35ee7ea768d867525b66df87acfac525fde173f319cc",
+        "zcode/bridge.mjs": "f24a5511b19b67ca3628c51b93c225425f52485df499c62c7dfc54765b5ded4e",
+        "zcode/tool-policy.mjs": "173331237da1e409ac8fe44121dd8e8a16dfcd5eb67dc0ab3b3c417b4594e3b0"
+      },
+      "semantics": {
+        "claude_code": "a278cda97658c73e0219fe5c2a457227ee3b80e2ade259ac130cd4981db46cbe",
+        "codex": "239f9e3ba606c68cd6d1f85000080e522740d556a4ecb010a184a880423f26dc",
+        "dsh": "c5f9a9485da4fbff011d643e8ffb1af6d9f9e3ed4e21015cf6d2e9f8a6bf7797",
+        "mcode": "27ebd5df7d8ab43478adb324509bbb8aa95519196e5b1f8ab429d4f74f898ba0",
+        "opencode": "18e251b210d63625a22f2fe41cd9372f312872ed1320b9aa29df5a10d41f7bbe",
+        "pi": "94cf5157c27b1be20ee7ddcb81147888076dcc965d71f653866e3ff01ffbc231",
+        "zcode": "271c656b19ff710a8effc3dcbdbf19155d4967872dd74584ed7c840ab1cb134d"
+      }
+    },
+    {
+      "assets": {
+        "acp/tool-policy.mjs": "eac474f967f5029fad1c4b0df48bacd95e7cfa5886ce102cbcb0a12bc0e3949d",
         "docker/apparmor/devdesk-harness-v2.apparmor": "22fb68684a15b9c1e612698b0479a8a2ae5047483dfda46084021505e692b60c",
         "docker/seccomp/nested-v1.json": "59f1355dfae05a77e70c47612c5ff348e73eace00985ade538d87969290f3120",
         "dsh/bwrap-runner.sh": "35eecd8907df486108828462f85484ceb9e9024113feebc7f94ef6c99e5e87ce",

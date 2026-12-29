@@ -10,6 +10,7 @@ pub(super) fn managed_adapter_contract(provider: HarnessProvider) -> &'static st
         HarnessProvider::Opencode => "opencode-acp/v1",
         HarnessProvider::Mcode => "mcode-acp/v1",
         HarnessProvider::Zcode => "zcode-app-server/v1",
+        HarnessProvider::ClaudeCode => "claude-code-stream/v1",
     }
 }
 
@@ -43,6 +44,13 @@ pub fn managed_adapter_identity(provider: HarnessProvider) -> String {
     if provider == HarnessProvider::Zcode {
         hash.update(permissions::ZCODE_BRIDGE);
         hash.update(permissions::ZCODE_POLICY);
+    }
+    if provider == HarnessProvider::ClaudeCode {
+        hash.update(include_bytes!("claude.rs"));
+        hash.update(include_bytes!("claude_tools.rs"));
+        hash.update(include_bytes!("bridge.rs"));
+        hash.update(permissions::ACP_TOOL_POLICY);
+        hash.update(permissions::CLAUDE_HOOK);
     }
     if provider == HarnessProvider::Mcode {
         hash.update(include_bytes!("../../runtime/mcode-tool-transport.mjs"));

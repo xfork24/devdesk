@@ -332,7 +332,8 @@
         "pi",
         "opencode",
         "mcode",
-        "zcode"
+        "zcode",
+        "claude_code"
       ]
     },
     "HostTuning": {
@@ -600,7 +601,8 @@
             "pi",
             "opencode",
             "mcode",
-            "zcode"
+            "zcode",
+            "claude_code"
           ]
         },
         "api_key": {
@@ -1683,6 +1685,7 @@
                   "opencode",
                   "mcode",
                   "zcode",
+                  "claude_code",
                   "codex-auth"
                 ]
               },
@@ -1717,7 +1720,8 @@
             "pi",
             "opencode",
             "mcode",
-            "zcode"
+            "zcode",
+            "claude_code"
           ]
         }
       }
@@ -1739,7 +1743,8 @@
             "pi",
             "opencode",
             "mcode",
-            "zcode"
+            "zcode",
+            "claude_code"
           ]
         },
         "version": {
@@ -4467,7 +4472,8 @@
             "pi",
             "opencode",
             "mcode",
-            "zcode"
+            "zcode",
+            "claude_code"
           ]
         },
         "runtime": {

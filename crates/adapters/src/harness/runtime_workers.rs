@@ -277,8 +277,8 @@ impl RuntimeWorkers {
         } else {
             "/work".into()
         };
-        // Pi and the ACP bridge receive the same filtered roster they serve.
-        let bridged = if provider == HarnessProvider::Pi
+        // Pi, Claude Code and the ACP bridge receive the same filtered roster they serve.
+        let bridged = if matches!(provider, HarnessProvider::Pi | HarnessProvider::ClaudeCode)
             || provider.traits().tool_transport == ToolTransport::HostMcp
         {
             pi::tool_definitions(binding)?
@@ -320,6 +320,8 @@ impl RuntimeWorkers {
         let mut bridge = None;
         let mut acp_setup = None;
         let mut profile_target = None;
+        let mut credential_directory = None;
+        let mut claude = None;
         let session_id = r
             .session
             .external_session
@@ -461,6 +463,37 @@ impl RuntimeWorkers {
                 acp_setup = Some(setup);
                 command
             }
+            HarnessProvider::ClaudeCode => {
+                let reference = binding
+                    .credential_ref
+                    .as_deref()
+                    .ok_or_else(|| err("credentials_required", "Claude Code 缺少专用凭据引用"))?;
+                credential_directory = Some(crate::claude_auth::account_directory(
+                    &self.root, reference,
+                )?);
+                let path = meta.join("profile.txt");
+                write_private(&path, instructions.as_bytes())?;
+                profile = Some(path);
+                claude::forget_policy(&state)?;
+                claude = Some(claude::Claude::new(
+                    bridged,
+                    &tool_view.allowed,
+                    &binding.model,
+                )?);
+                claude::command(
+                    &claude::Launch {
+                        model: &binding.model,
+                        effort: binding
+                            .effective_model_parameters()
+                            .get("reasoning_effort")
+                            .and_then(Value::as_str),
+                        session: session_id,
+                        resume: r.session.external_session.is_some()
+                            && claude::has_history(&state, session_id),
+                    },
+                    &tool_view.allowed,
+                )?
+            }
         };
         let sandbox = DockerSandbox::for_dataset(&root, &self.root)?;
         let specification = ContainerSpec {
@@ -473,7 +506,7 @@ impl RuntimeWorkers {
             operation_id: r.execution.operation_id.clone(),
             image_id: image.clone(),
             workspace_dir: work.clone(),
-            state,
+            state: state.clone(),
             writable: binding.tool_policy == ToolPolicy::WorkspaceWrite
                 && binding.permissions.as_ref().is_none_or(|p| {
                     p.harness.policy.filesystem != FilesystemPermission::ReadOnly
@@ -499,6 +532,7 @@ impl RuntimeWorkers {
             command_output_directory,
             sensitive_output: false,
             profile_target,
+            credential_directory,
         };
         let created = egress::runtime_routes(
             provider,
@@ -695,6 +729,13 @@ impl RuntimeWorkers {
                     }
                     Ok(session)
                 }
+                HarnessProvider::ClaudeCode => {
+                    claude
+                        .as_ref()
+                        .expect("Claude Code setup")
+                        .initialize(&mut wire, &state)?;
+                    Ok(session_id.to_owned())
+                }
             }
         })();
         let sid = match initialized {
@@ -721,6 +762,7 @@ impl RuntimeWorkers {
         }
         let worker = Worker {
             acp: acp_setup.map(|setup| setup.acp),
+            claude,
             workspace_dir: work.clone(),
             permissions: binding.permissions.clone(),
             wire,
@@ -806,6 +848,7 @@ impl RuntimeWorkers {
                     HarnessProvider::Opencode | HarnessProvider::Mcode | HarnessProvider::Zcode => {
                         "acp_quiescent_then_container_stop"
                     }
+                    HarnessProvider::ClaudeCode => "claude_quiescent_then_container_stop",
                 }
                 .into();
                 requires_successor = false;
@@ -834,6 +877,18 @@ impl RuntimeWorkers {
                     .wire
                     .send(&json!({"method":"session/cancel","params":{"sessionId":w.session}}));
                 mode = "acp_cancel_then_container_stop".into();
+            } else if w.claude.is_some() {
+                let acknowledgement = w.wire.control(
+                    json!({"subtype":"interrupt"}),
+                    std::time::Duration::from_secs(2),
+                    &mut |_, _| Ok(false),
+                );
+                mode = if acknowledgement.is_ok() {
+                    "claude_interrupt_acknowledged_then_container_stop"
+                } else {
+                    "claude_interrupt_unconfirmed_then_container_stop"
+                }
+                .into();
             } else if w.provider.traits().protocol_interrupt {
                 let acknowledgement =
                     w.wire

@@ -257,10 +257,12 @@ impl Workspace {
         })?;
         crate::composition::register_builtin_extensions();
         let codex_auth = codex_auth::CodexAuthentication::new(root)?;
+        let claude_auth = claude_auth::ClaudeAuthentication::new(root)?;
         let workspace = Arc::new_cyclic(|this| Self {
             this: this.clone(),
             data_parent: data_parent.to_owned(),
             codex_auth,
+            claude_auth,
             global,
             domains: Default::default(),
             configuration,

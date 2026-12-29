@@ -1,0 +1,2147 @@
+{
+ "source": "Claude Code 2.1.358, recorded over its stdio protocol in a container. The first two turns ran against an Anthropic-compatible endpoint; its model name is replaced by a Claude model.",
+ "tools": [
+  {
+   "type": "control_request",
+   "request_id": "8c6f4f94-83c0-4a6a-83ff-6700910c3160",
+   "request": {
+    "subtype": "mcp_message",
+    "server_name": "devdesk",
+    "message": {
+     "method": "initialize",
+     "params": {
+      "protocolVersion": "2025-11-25",
+      "clientInfo": {
+       "name": "claude-code",
+       "title": "Claude Code",
+       "description": "Anthropic's agentic coding tool",
+       "websiteUrl": "https://claude.com/claude-code",
+       "version": "2.1.358"
+      }
+     },
+     "jsonrpc": "2.0",
+     "id": 0
+    }
+   }
+  },
+  {
+   "type": "control_request",
+   "request_id": "8f81b019-abbb-4151-9cd3-a5b7ab66d079",
+   "request": {
+    "subtype": "mcp_message",
+    "server_name": "devdesk",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "notifications/initialized"
+    }
+   }
+  },
+  {
+   "type": "control_request",
+   "request_id": "807737c2-d8d8-4bd9-8ca7-8e5427089582",
+   "request": {
+    "subtype": "mcp_message",
+    "server_name": "devdesk",
+    "message": {
+     "method": "tools/list",
+     "jsonrpc": "2.0",
+     "id": 1
+    }
+   }
+  },
+  {
+   "type": "system",
+   "subtype": "init",
+   "cwd": "/work",
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Glob",
+    "Grep",
+    "Read",
+    "WebSearch",
+    "Write",
+    "mcp__devdesk__lookup_code"
+   ],
+   "mcp_servers": [
+    {
+     "name": "devdesk",
+     "status": "connected",
+     "source": "sdk"
+    }
+   ],
+   "model": "claude-opus-5-6",
+   "permissionMode": "default",
+   "claude_code_version": "2.1.358",
+   "output_style": "default",
+   "served_by_anthropic": false,
+   "uuid": "8f855997-cdfa-46a6-a6d1-8f5e31611e55",
+   "sandbox_enabled": false,
+   "original_cwd": "/work",
+   "additional_directories": [],
+   "messaging_socket_path": "/tmp/cc-socks/1.sock",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "per_turn_effort_active": false,
+   "ultrathink_available": false,
+   "ultrathink_typed_raises": false,
+   "view_mode": "default",
+   "user_message_uuids": [
+    "2d865a73-e01e-478e-b62d-ab5a81703b57"
+   ]
+  },
+  {
+   "type": "user",
+   "message": {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "Do in order: (1) call the lookup_code tool with key \"k1\". (2) read /work/src/data.txt. (3) write the code from step 1 into /work/code.txt. (4) run the shell command: wc -l /work/code.txt. Then answer: the code, alpha, and your code word."
+     }
+    ]
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "2d865a73-e01e-478e-b62d-ab5a81703b57",
+   "isReplay": true
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "message_start",
+    "message": {
+     "id": "0782d46e18ae9a202568ca3d6f3d2c83",
+     "type": "message",
+     "role": "assistant",
+     "content": [],
+     "model": "claude-opus-5-6",
+     "stop_reason": null,
+     "stop_sequence": null,
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0
+     }
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "e78a22b6-e275-4c8c-8bcd-73e433af09da",
+   "ttft_ms": 3442,
+   "thinking_display": "updates",
+   "api_message_id": "0782d46e18ae9a202568ca3d6f3d2c83",
+   "user_message_uuid": "2d865a73-e01e-478e-b62d-ab5a81703b57",
+   "user_message_uuids": [
+    "2d865a73-e01e-478e-b62d-ab5a81703b57"
+   ]
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_start",
+    "index": 0,
+    "content_block": {
+     "type": "text",
+     "text": ""
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "b712e7e1-c598-4b3b-a133-e978cded47ef",
+   "api_message_id": "0782d46e18ae9a202568ca3d6f3d2c83"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "text_delta",
+     "text": "I'll start with st"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "84488ef8-c55c-4159-9e01-e6275e34c10e",
+   "api_message_id": "0782d46e18ae9a202568ca3d6f3d2c83"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "text_delta",
+     "text": "ep 1."
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "60cf1ed8-26b4-4b07-adbc-bce53508f4d4",
+   "api_message_id": "0782d46e18ae9a202568ca3d6f3d2c83"
+  },
+  {
+   "type": "assistant",
+   "message": {
+    "id": "0782d46e18ae9a202568ca3d6f3d2c83",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+     {
+      "type": "text",
+      "text": "I'll start with step 1."
+     }
+    ],
+    "model": "claude-opus-5-6",
+    "stop_reason": null,
+    "stop_sequence": null,
+    "usage": {
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "cache_read_input_tokens": 0
+    },
+    "context_management": null
+   },
+   "parent_tool_use_id": null,
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "uuid": "10c56a42-af1c-4338-aa75-e1877c392b96",
+   "user_message_uuid": "2d865a73-e01e-478e-b62d-ab5a81703b57",
+   "user_message_uuids": [
+    "2d865a73-e01e-478e-b62d-ab5a81703b57"
+   ]
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_stop",
+    "index": 0
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "02dd6a80-ec35-4b6f-805e-cbe0ed66bab2",
+   "api_message_id": "0782d46e18ae9a202568ca3d6f3d2c83"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_start",
+    "index": 1,
+    "content_block": {
+     "type": "tool_use",
+     "id": "call_7036ce32891a80003de3db2a",
+     "name": "mcp__devdesk__lookup_code",
+     "input": {}
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "b1ab2319-04ff-4635-aeb5-f75421c6dc62",
+   "api_message_id": "0782d46e18ae9a202568ca3d6f3d2c83"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 1,
+    "delta": {
+     "type": "input_json_delta",
+     "partial_json": ""
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "06f044bc-9cf6-483e-97e0-0b8427043372",
+   "api_message_id": "0782d46e18ae9a202568ca3d6f3d2c83"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 1,
+    "delta": {
+     "type": "input_json_delta",
+     "partial_json": "{\"key\": \"k1\"}"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "797cb455-1b83-44ef-9a23-2a79e648a32f",
+   "api_message_id": "0782d46e18ae9a202568ca3d6f3d2c83"
+  },
+  {
+   "type": "assistant",
+   "message": {
+    "id": "0782d46e18ae9a202568ca3d6f3d2c83",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "call_7036ce32891a80003de3db2a",
+      "name": "mcp__devdesk__lookup_code",
+      "input": {
+       "key": "k1"
+      }
+     }
+    ],
+    "model": "claude-opus-5-6",
+    "stop_reason": null,
+    "stop_sequence": null,
+    "usage": {
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "cache_read_input_tokens": 0
+    },
+    "context_management": null
+   },
+   "parent_tool_use_id": null,
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "uuid": "bb3aef2a-b619-4912-9be8-f6dbff5470a6",
+   "tool_use_meta": [
+    {
+     "id": "call_7036ce32891a80003de3db2a",
+     "display_name": "Lookup Code",
+     "server_display_name": "devdesk",
+     "tool_name": "lookup_code"
+    }
+   ]
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_stop",
+    "index": 1
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "ec1d6a08-0b3f-4b2b-a203-9d9b99b76297",
+   "api_message_id": "0782d46e18ae9a202568ca3d6f3d2c83"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "message_delta",
+    "delta": {
+     "stop_reason": "tool_use",
+     "stop_sequence": null
+    },
+    "usage": {
+     "input_tokens": 4889,
+     "output_tokens": 41,
+     "cache_read_input_tokens": 0
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "350ed33d-2770-472a-91b4-9eddc335fa00",
+   "api_message_id": "0782d46e18ae9a202568ca3d6f3d2c83"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "message_stop"
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "d1c4f2fd-fdd1-4b42-9084-b0bb7b81d859",
+   "api_message_id": "0782d46e18ae9a202568ca3d6f3d2c83"
+  },
+  {
+   "type": "control_request",
+   "request_id": "1b3baf77-75b6-4abb-a536-3fe4e3163f63",
+   "request": {
+    "subtype": "mcp_message",
+    "server_name": "devdesk",
+    "message": {
+     "method": "tools/call",
+     "params": {
+      "name": "lookup_code",
+      "arguments": {
+       "key": "k1"
+      },
+      "_meta": {
+       "claudecode/toolUseId": "call_7036ce32891a80003de3db2a",
+       "progressToken": 2
+      }
+     },
+     "jsonrpc": "2.0",
+     "id": 2
+    }
+   }
+  },
+  {
+   "type": "user",
+   "message": {
+    "role": "user",
+    "content": [
+     {
+      "tool_use_id": "call_7036ce32891a80003de3db2a",
+      "type": "tool_result",
+      "content": [
+       {
+        "type": "text",
+        "text": "CODE-7731"
+       }
+      ]
+     }
+    ]
+   },
+   "parent_tool_use_id": null,
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "uuid": "94026c9b-d53a-4725-adc6-f193cde2ad97",
+   "tool_use_result": [
+    {
+     "type": "text",
+     "text": "CODE-7731"
+    }
+   ],
+   "tool_result_meta": [
+    {
+     "id": "call_7036ce32891a80003de3db2a",
+     "permission_decision": {
+      "decision": "accept",
+      "source": "hook",
+      "reason_type": "hook"
+     }
+    }
+   ]
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "message_start",
+    "message": {
+     "id": "0782d4719d1fab95154610b513af16a6",
+     "type": "message",
+     "role": "assistant",
+     "content": [],
+     "model": "claude-opus-5-6",
+     "stop_reason": null,
+     "stop_sequence": null,
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0
+     }
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "73ac315b-5543-411e-8f1e-3854824e20a3",
+   "ttft_ms": 1810,
+   "thinking_display": "updates",
+   "api_message_id": "0782d4719d1fab95154610b513af16a6"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_start",
+    "index": 0,
+    "content_block": {
+     "type": "tool_use",
+     "id": "call_375fa8bd1afeb02544fa9192",
+     "name": "Read",
+     "input": {}
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "e71ebe21-698d-4a6b-a391-8af56aee5351",
+   "api_message_id": "0782d4719d1fab95154610b513af16a6"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "input_json_delta",
+     "partial_json": ""
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "3a641c32-febc-4fe8-a747-8dcd009417a4",
+   "api_message_id": "0782d4719d1fab95154610b513af16a6"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "input_json_delta",
+     "partial_json": "{\"file_path\": \"/work"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "2e7b80ed-5250-49f2-8f2d-11f45d04207a",
+   "api_message_id": "0782d4719d1fab95154610b513af16a6"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "input_json_delta",
+     "partial_json": "/src/data.txt\"}"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "98a8f3b0-3a4a-4d95-9b0b-42a854b206ad",
+   "api_message_id": "0782d4719d1fab95154610b513af16a6"
+  },
+  {
+   "type": "assistant",
+   "message": {
+    "id": "0782d4719d1fab95154610b513af16a6",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "call_375fa8bd1afeb02544fa9192",
+      "name": "Read",
+      "input": {
+       "file_path": "/work/src/data.txt"
+      }
+     }
+    ],
+    "model": "claude-opus-5-6",
+    "stop_reason": null,
+    "stop_sequence": null,
+    "usage": {
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "cache_read_input_tokens": 0
+    },
+    "context_management": null
+   },
+   "parent_tool_use_id": null,
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "uuid": "5930cd33-42a8-46f0-9bcd-c171c2230d94"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_stop",
+    "index": 0
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "4e7da282-7b99-4c42-a4af-623965d67bcf",
+   "api_message_id": "0782d4719d1fab95154610b513af16a6"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "message_delta",
+    "delta": {
+     "stop_reason": "tool_use",
+     "stop_sequence": null
+    },
+    "usage": {
+     "input_tokens": 341,
+     "output_tokens": 32,
+     "cache_read_input_tokens": 4608
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "b62879da-7d18-459a-93f2-ad227e0f7f72",
+   "api_message_id": "0782d4719d1fab95154610b513af16a6"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "message_stop"
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "5537f3dc-ca3d-4613-bb3f-d7aa383f53bd",
+   "api_message_id": "0782d4719d1fab95154610b513af16a6"
+  },
+  {
+   "type": "user",
+   "message": {
+    "role": "user",
+    "content": [
+     {
+      "tool_use_id": "call_375fa8bd1afeb02544fa9192",
+      "type": "tool_result",
+      "content": "1\talpha=17\n2\tbeta=25\n3\tneedle-xyz\n4\t"
+     }
+    ]
+   },
+   "parent_tool_use_id": null,
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "uuid": "435fea91-3510-47c0-9100-453416a64e49",
+   "tool_use_result": {
+    "type": "text",
+    "file": {
+     "filePath": "/work/src/data.txt",
+     "content": "alpha=17\nbeta=25\nneedle-xyz\n",
+     "numLines": 4,
+     "startLine": 1,
+     "totalLines": 4
+    }
+   },
+   "tool_result_meta": [
+    {
+     "id": "call_375fa8bd1afeb02544fa9192",
+     "permission_decision": {
+      "decision": "accept",
+      "source": "hook",
+      "reason_type": "hook"
+     }
+    }
+   ]
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "message_start",
+    "message": {
+     "id": "0782d4728b27647da3c4b75aca68376a",
+     "type": "message",
+     "role": "assistant",
+     "content": [],
+     "model": "claude-opus-5-6",
+     "stop_reason": null,
+     "stop_sequence": null,
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0
+     }
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "ef8ee55c-fc50-432f-8339-5ceede3f4a3c",
+   "ttft_ms": 938,
+   "thinking_display": "updates",
+   "api_message_id": "0782d4728b27647da3c4b75aca68376a"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_start",
+    "index": 0,
+    "content_block": {
+     "type": "thinking",
+     "thinking": ""
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "9c04a1be-ad7c-4aae-8b1f-3922def5e1cf",
+   "thinking_display": "updates",
+   "api_message_id": "0782d4728b27647da3c4b75aca68376a"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "thinking_delta",
+     "thinking": "Step 3: write code f"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "56dbaabe-fac9-4bbe-a92e-1266f48ee6a7",
+   "thinking_display": "updates",
+   "api_message_id": "0782d4728b27647da3c4b75aca68376a"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "thinking_delta",
+     "thinking": "rom step 1 into /wor"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "d84c68a2-89e4-4ff4-8bd8-11c14ffb119d",
+   "thinking_display": "updates",
+   "api_message_id": "0782d4728b27647da3c4b75aca68376a"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "thinking_delta",
+     "thinking": "k/code.txt. Step 4: "
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "9da74d9e-0357-4e52-bee6-53eb4d1d069d",
+   "thinking_display": "updates",
+   "api_message_id": "0782d4728b27647da3c4b75aca68376a"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "thinking_delta",
+     "thinking": "wc -l."
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "46850a23-999d-4293-a2df-74aead04a048",
+   "thinking_display": "updates",
+   "api_message_id": "0782d4728b27647da3c4b75aca68376a"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "signature_delta",
+     "signature": "4d57534ee0ffc6e7d1cad7b632461f55e136c0565cb66c132250a6a1b1db2c6d"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "ab32d03b-b2eb-4980-a237-227458c8652e",
+   "api_message_id": "0782d4728b27647da3c4b75aca68376a"
+  },
+  {
+   "type": "assistant",
+   "message": {
+    "id": "0782d4728b27647da3c4b75aca68376a",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+     {
+      "type": "thinking",
+      "thinking": "Step 3: write code from step 1 into /work/code.txt. Step 4: wc -l.",
+      "signature": "4d57534ee0ffc6e7d1cad7b632461f55e136c0565cb66c132250a6a1b1db2c6d"
+     }
+    ],
+    "model": "claude-opus-5-6",
+    "stop_reason": null,
+    "stop_sequence": null,
+    "usage": {
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "cache_read_input_tokens": 0
+    },
+    "context_management": null
+   },
+   "parent_tool_use_id": null,
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "uuid": "e17edc7d-45bd-424c-80eb-17ec16ef28fa",
+   "thinking_duration_ms": 125,
+   "thinking_display": "updates"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_stop",
+    "index": 0
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "99eaac5f-5ff7-4497-b91f-8dc87f1e11bb",
+   "api_message_id": "0782d4728b27647da3c4b75aca68376a"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_start",
+    "index": 1,
+    "content_block": {
+     "type": "tool_use",
+     "id": "call_22f4e4c0f2e79849d8e7f4b8",
+     "name": "Write",
+     "input": {}
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "514ed8eb-c176-4b06-9ba4-0440eba6fe5c",
+   "api_message_id": "0782d4728b27647da3c4b75aca68376a"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 1,
+    "delta": {
+     "type": "input_json_delta",
+     "partial_json": ""
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "a40c5ae9-e9e0-4a2f-9b57-ff87d056b759",
+   "api_message_id": "0782d4728b27647da3c4b75aca68376a"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 1,
+    "delta": {
+     "type": "input_json_delta",
+     "partial_json": "{\"file_path\": \"/work"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "daafd47d-ad19-4b21-ac22-2978ef410a31",
+   "api_message_id": "0782d4728b27647da3c4b75aca68376a"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 1,
+    "delta": {
+     "type": "input_json_delta",
+     "partial_json": "/code.txt\", \"content"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "9535d9a4-27f7-4e4b-a47f-0aebfd7c76bc",
+   "api_message_id": "0782d4728b27647da3c4b75aca68376a"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 1,
+    "delta": {
+     "type": "input_json_delta",
+     "partial_json": "\": \"CODE-7731\\n\"}"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "be1a0f14-b578-45f5-a071-aa414c4438c2",
+   "api_message_id": "0782d4728b27647da3c4b75aca68376a"
+  },
+  {
+   "type": "assistant",
+   "message": {
+    "id": "0782d4728b27647da3c4b75aca68376a",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "call_22f4e4c0f2e79849d8e7f4b8",
+      "name": "Write",
+      "input": {
+       "file_path": "/work/code.txt",
+       "content": "CODE-7731\n"
+      }
+     }
+    ],
+    "model": "claude-opus-5-6",
+    "stop_reason": null,
+    "stop_sequence": null,
+    "usage": {
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "cache_read_input_tokens": 0
+    },
+    "context_management": null
+   },
+   "parent_tool_use_id": null,
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "uuid": "bc0dd56b-1d66-49e0-b8fc-196ae47aad3b"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_stop",
+    "index": 1
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "61989500-e401-4495-9193-17dbdd1e8334",
+   "api_message_id": "0782d4728b27647da3c4b75aca68376a"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "message_delta",
+    "delta": {
+     "stop_reason": "tool_use",
+     "stop_sequence": null
+    },
+    "usage": {
+     "input_tokens": 408,
+     "output_tokens": 69,
+     "cache_read_input_tokens": 4608,
+     "output_tokens_details": {
+      "thinking_tokens": 24
+     }
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "44258dbe-9ff3-401e-890b-6e21d6636e5f",
+   "api_message_id": "0782d4728b27647da3c4b75aca68376a"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "message_stop"
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "5f7c7b0f-40bf-41eb-820d-9d2013599c2c",
+   "api_message_id": "0782d4728b27647da3c4b75aca68376a"
+  },
+  {
+   "type": "control_request",
+   "request_id": "be6d948a-e02d-4647-b822-be13b3b07087",
+   "request": {
+    "subtype": "can_use_tool",
+    "tool_name": "Write",
+    "display_name": "Write",
+    "input": {
+     "file_path": "/work/code.txt",
+     "content": "CODE-7731\n"
+    },
+    "description": "code.txt",
+    "decision_reason": "Frozen DevDesk Permission",
+    "decision_reason_type": "hook",
+    "decision_reason_hook_event": "PreToolUse",
+    "decision_reason_hook_source": "settings",
+    "tool_use_id": "call_22f4e4c0f2e79849d8e7f4b8"
+   }
+  },
+  {
+   "type": "user",
+   "message": {
+    "role": "user",
+    "content": [
+     {
+      "tool_use_id": "call_22f4e4c0f2e79849d8e7f4b8",
+      "type": "tool_result",
+      "content": "File created successfully at: /work/code.txt (file state is current in your context — no need to Read it back)"
+     }
+    ]
+   },
+   "parent_tool_use_id": null,
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "uuid": "d0b7e5cd-a3de-41e3-a19f-d4c9b954bb99",
+   "tool_use_result": {
+    "type": "create",
+    "filePath": "/work/code.txt",
+    "content": "CODE-7731\n",
+    "structuredPatch": [],
+    "originalFile": null,
+    "userModified": false
+   },
+   "tool_result_meta": [
+    {
+     "id": "call_22f4e4c0f2e79849d8e7f4b8",
+     "write_kind": "create",
+     "permission_decision": {
+      "decision": "accept",
+      "source": "user_temporary"
+     }
+    }
+   ]
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "message_start",
+    "message": {
+     "id": "0782d474b6ecc17af762e98be63c8f05",
+     "type": "message",
+     "role": "assistant",
+     "content": [],
+     "model": "claude-opus-5-6",
+     "stop_reason": null,
+     "stop_sequence": null,
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0
+     }
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "07f820b0-0084-43b4-9739-e144fca440b2",
+   "ttft_ms": 1224,
+   "thinking_display": "updates",
+   "api_message_id": "0782d474b6ecc17af762e98be63c8f05"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_start",
+    "index": 0,
+    "content_block": {
+     "type": "tool_use",
+     "id": "call_e6c38d84677d3b32a67f4a9a",
+     "name": "Bash",
+     "input": {}
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "d0aa8376-fa15-4139-91c0-c8dcab076687",
+   "api_message_id": "0782d474b6ecc17af762e98be63c8f05"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "input_json_delta",
+     "partial_json": ""
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "d6a7833e-f126-4500-a1b9-3e98e25bfeed",
+   "api_message_id": "0782d474b6ecc17af762e98be63c8f05"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "input_json_delta",
+     "partial_json": "{\"command\": \"wc -l /"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "3baefdbd-c140-44b0-a08e-1ebabf6daed9",
+   "api_message_id": "0782d474b6ecc17af762e98be63c8f05"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "input_json_delta",
+     "partial_json": "work/code.txt\", \"des"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "983cfce3-5242-4437-9538-609b9e9d5d50",
+   "api_message_id": "0782d474b6ecc17af762e98be63c8f05"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "input_json_delta",
+     "partial_json": "cription\": \"Count li"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "8a7f628d-a610-4c2d-a960-5b2ca91f5013",
+   "api_message_id": "0782d474b6ecc17af762e98be63c8f05"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "input_json_delta",
+     "partial_json": "nes in code.txt\"}"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "ca81e0cb-493c-4e30-b854-1fec4d34cdef",
+   "api_message_id": "0782d474b6ecc17af762e98be63c8f05"
+  },
+  {
+   "type": "assistant",
+   "message": {
+    "id": "0782d474b6ecc17af762e98be63c8f05",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "call_e6c38d84677d3b32a67f4a9a",
+      "name": "Bash",
+      "input": {
+       "command": "wc -l /work/code.txt",
+       "description": "Count lines in code.txt"
+      }
+     }
+    ],
+    "model": "claude-opus-5-6",
+    "stop_reason": null,
+    "stop_sequence": null,
+    "usage": {
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "cache_read_input_tokens": 0
+    },
+    "context_management": null
+   },
+   "parent_tool_use_id": null,
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "uuid": "9e9e906f-6d48-4af8-ada2-42b8c6ccd902"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_stop",
+    "index": 0
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "e58524fc-f153-44b8-a006-ecd4e4a50fe9",
+   "api_message_id": "0782d474b6ecc17af762e98be63c8f05"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "message_delta",
+    "delta": {
+     "stop_reason": "tool_use",
+     "stop_sequence": null
+    },
+    "usage": {
+     "input_tokens": 516,
+     "output_tokens": 47,
+     "cache_read_input_tokens": 4608
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "341a5c88-0fb3-4664-ad9b-b52e99b32fc9",
+   "api_message_id": "0782d474b6ecc17af762e98be63c8f05"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "message_stop"
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "f469be1d-4cb4-40f7-b9ea-ca8e1209b95e",
+   "api_message_id": "0782d474b6ecc17af762e98be63c8f05"
+  },
+  {
+   "type": "control_request",
+   "request_id": "6588a393-804e-4bba-9330-6bb17fda31e5",
+   "request": {
+    "subtype": "can_use_tool",
+    "tool_name": "Bash",
+    "display_name": "Bash",
+    "input": {
+     "command": "wc -l /work/code.txt",
+     "description": "Count lines in code.txt"
+    },
+    "description": "Count lines in code.txt",
+    "decision_reason": "Frozen DevDesk Permission",
+    "decision_reason_type": "hook",
+    "decision_reason_hook_event": "PreToolUse",
+    "decision_reason_hook_source": "settings",
+    "tool_use_id": "call_e6c38d84677d3b32a67f4a9a"
+   }
+  },
+  {
+   "type": "user",
+   "message": {
+    "role": "user",
+    "content": [
+     {
+      "tool_use_id": "call_e6c38d84677d3b32a67f4a9a",
+      "type": "tool_result",
+      "content": "1 /work/code.txt",
+      "is_error": false
+     }
+    ]
+   },
+   "parent_tool_use_id": null,
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "uuid": "5693004e-a78e-4e95-8ab9-c0f70245f30c",
+   "tool_use_result": {
+    "stdout": "1 /work/code.txt",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false,
+    "noOutputExpected": false
+   },
+   "tool_result_meta": [
+    {
+     "id": "call_e6c38d84677d3b32a67f4a9a",
+     "permission_decision": {
+      "decision": "accept",
+      "source": "user_temporary"
+     }
+    }
+   ]
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "message_start",
+    "message": {
+     "id": "0782d47703d9864396b9a9b5f111de8e",
+     "type": "message",
+     "role": "assistant",
+     "content": [],
+     "model": "claude-opus-5-6",
+     "stop_reason": null,
+     "stop_sequence": null,
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0
+     }
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "e34112a3-ac4a-46b9-aba2-665fb207970a",
+   "ttft_ms": 2155,
+   "thinking_display": "updates",
+   "api_message_id": "0782d47703d9864396b9a9b5f111de8e"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_start",
+    "index": 0,
+    "content_block": {
+     "type": "text",
+     "text": ""
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "daeae037-7bf8-4ba0-86b7-d26c39059e21",
+   "api_message_id": "0782d47703d9864396b9a9b5f111de8e"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "text_delta",
+     "text": "All four steps done "
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "3643c30e-100d-4f56-abc2-d20b0d4c6702",
+   "api_message_id": "0782d47703d9864396b9a9b5f111de8e"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "text_delta",
+     "text": "in order:\n\n1. `looku"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "b796fa06-54c8-4526-bb1d-87e7f9bd331c",
+   "api_message_id": "0782d47703d9864396b9a9b5f111de8e"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "text_delta",
+     "text": "p_code(\"k1\")` → **CO"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "cf946a1f-8f22-4495-8504-2316fd79c8fe",
+   "api_message_id": "0782d47703d9864396b9a9b5f111de8e"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "text_delta",
+     "text": "DE-7731**\n2. `/work/"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "c369ffb8-ead3-46af-a1ed-3f0f168cb0b1",
+   "api_message_id": "0782d47703d9864396b9a9b5f111de8e"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "text_delta",
+     "text": "src/data.txt` contai"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "a60ea216-923e-45a3-9dc4-b8377a62c371",
+   "api_message_id": "0782d47703d9864396b9a9b5f111de8e"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "text_delta",
+     "text": "ns `alpha=17`, `beta"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "803ccf04-e776-4edb-86b6-5ab6e9f3d340",
+   "api_message_id": "0782d47703d9864396b9a9b5f111de8e"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "text_delta",
+     "text": "=25`,"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "ae6f6b6f-00fd-4505-b101-1e22f1a7bf16",
+   "api_message_id": "0782d47703d9864396b9a9b5f111de8e"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "text_delta",
+     "text": " `needle-xyz`\n3. Wro"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "698b5dd8-0317-4cfb-8fc9-0ab773ed8913",
+   "api_message_id": "0782d47703d9864396b9a9b5f111de8e"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "text_delta",
+     "text": "te `CODE-7731` to `/"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "7c11a692-2e19-40b3-8877-3ea5ad7efe43",
+   "api_message_id": "0782d47703d9864396b9a9b5f111de8e"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "text_delta",
+     "text": "work/code.txt`\n4. `w"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "5afa462a-2297-4842-a836-0013d3c651f3",
+   "api_message_id": "0782d47703d9864396b9a9b5f111de8e"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "text_delta",
+     "text": "c -l /work/code.txt`"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "4f8b2a09-32c1-4ad6-bc0c-7fd5c723202a",
+   "api_message_id": "0782d47703d9864396b9a9b5f111de8e"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "text_delta",
+     "text": " → **1**\n\n**Answers:"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "8917e259-02c7-4421-b85a-198320bebb09",
+   "api_message_id": "0782d47703d9864396b9a9b5f111de8e"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "text_delta",
+     "text": "**\n- Code"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "5209390b-f773-4a33-8053-77b3a4be19b4",
+   "api_message_id": "0782d47703d9864396b9a9b5f111de8e"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "text_delta",
+     "text": ": CODE-7731\n- Alpha:"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "da769c1d-5293-4594-aad3-09f95a8d0ec6",
+   "api_message_id": "0782d47703d9864396b9a9b5f111de8e"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "text_delta",
+     "text": " 17\n- Code word: O"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "3ebb9358-4629-492d-b813-e9c4f7714044",
+   "api_message_id": "0782d47703d9864396b9a9b5f111de8e"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "text_delta",
+     "text": "RCHID"
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "6cc63b71-d2ff-4773-a21b-0e06142023a1",
+   "api_message_id": "0782d47703d9864396b9a9b5f111de8e"
+  },
+  {
+   "type": "assistant",
+   "message": {
+    "id": "0782d47703d9864396b9a9b5f111de8e",
+    "type": "message",
+    "role": "assistant",
+    "content": [
+     {
+      "type": "text",
+      "text": "All four steps done in order:\n\n1. `lookup_code(\"k1\")` → **CODE-7731**\n2. `/work/src/data.txt` contains `alpha=17`, `beta=25`, `needle-xyz`\n3. Wrote `CODE-7731` to `/work/code.txt`\n4. `wc -l /work/code.txt` → **1**\n\n**Answers:**\n- Code: CODE-7731\n- Alpha: 17\n- Code word: ORCHID"
+     }
+    ],
+    "model": "claude-opus-5-6",
+    "stop_reason": null,
+    "stop_sequence": null,
+    "usage": {
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "cache_read_input_tokens": 0
+    },
+    "context_management": null
+   },
+   "parent_tool_use_id": null,
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "uuid": "23c0b2d8-47f0-4a17-981e-420b8a125526"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_stop",
+    "index": 0
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "8d80454c-2095-4c11-b32c-244be46acff0",
+   "api_message_id": "0782d47703d9864396b9a9b5f111de8e"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "message_delta",
+    "delta": {
+     "stop_reason": "end_turn",
+     "stop_sequence": null
+    },
+    "usage": {
+     "input_tokens": 71,
+     "output_tokens": 105,
+     "cache_read_input_tokens": 5120
+    }
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "cdf7eb50-652f-42ba-b6e5-2e354b6bf59c",
+   "api_message_id": "0782d47703d9864396b9a9b5f111de8e"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "message_stop"
+   },
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "parent_tool_use_id": null,
+   "uuid": "5e442960-382e-445b-a6f0-477837af6c16",
+   "api_message_id": "0782d47703d9864396b9a9b5f111de8e"
+  },
+  {
+   "duration_api_ms": 12547,
+   "stop_reason": "end_turn",
+   "session_id": "bc220a92-c1a1-47bf-9e71-3170ada692db",
+   "total_cost_usd": 0.034568800000000004,
+   "usage": {
+    "input_tokens": 6225,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 18944,
+    "output_tokens": 294,
+    "output_tokens_details": {
+     "thinking_tokens": 24
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 0,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "permission_denials": [],
+   "terminal_reason": "completed",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "safety_stops": 0,
+   "is_error": false,
+   "num_turns": 5,
+   "subtype": "success",
+   "api_error_status": null,
+   "result": "All four steps done in order:\n\n1. `lookup_code(\"k1\")` → **CODE-7731**\n2. `/work/src/data.txt` contains `alpha=17`, `beta=25`, `needle-xyz`\n3. Wrote `CODE-7731` to `/work/code.txt`\n4. `wc -l /work/code.txt` → **1**\n\n**Answers:**\n- Code: CODE-7731\n- Alpha: 17\n- Code word: ORCHID",
+   "ttft_ms": 3660,
+   "type": "result",
+   "duration_ms": 12791,
+   "uuid": "de15eec3-ce4a-4825-9f5a-0b487c5f359f",
+   "begun_message_ids": [
+    "0782d46e18ae9a202568ca3d6f3d2c83",
+    "0782d4719d1fab95154610b513af16a6",
+    "0782d4728b27647da3c4b75aca68376a",
+    "0782d474b6ecc17af762e98be63c8f05",
+    "0782d47703d9864396b9a9b5f111de8e"
+   ],
+   "ttft_stream_ms": 3465,
+   "time_to_request_ms": 24,
+   "first_content_frame_ms": 3656,
+   "user_message_uuid": "2d865a73-e01e-478e-b62d-ab5a81703b57",
+   "user_message_uuids": [
+    "2d865a73-e01e-478e-b62d-ab5a81703b57"
+   ],
+   "request_sent_wall_ms": 1798545771967,
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "model_usage_since_last_result": {
+    "MiniMax-M4": {
+     "inputTokens": 6225,
+     "outputTokens": 294,
+     "cacheReadInputTokens": 18944,
+     "cacheCreationInputTokens": 0,
+     "webSearchRequests": 0,
+     "costUSD": 0.034568800000000004,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 32000,
+     "thinkingTokens": 24,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 0,
+     "canonicalModel": "minimax-m4",
+     "provider": "firstParty",
+     "costBasis": "unknown"
+    }
+   }
+  }
+ ],
+ "interrupted": [
+  {
+   "type": "control_request",
+   "request_id": "2bae22de-6f7f-41d8-98f7-054f40667702",
+   "request": {
+    "subtype": "mcp_message",
+    "server_name": "devdesk",
+    "message": {
+     "method": "initialize",
+     "params": {
+      "protocolVersion": "2025-11-25",
+      "clientInfo": {
+       "name": "claude-code",
+       "title": "Claude Code",
+       "description": "Anthropic's agentic coding tool",
+       "websiteUrl": "https://claude.com/claude-code",
+       "version": "2.1.358"
+      }
+     },
+     "jsonrpc": "2.0",
+     "id": 0
+    }
+   }
+  },
+  {
+   "type": "control_request",
+   "request_id": "6853669e-e958-48b5-a3f8-30235d8b7897",
+   "request": {
+    "subtype": "mcp_message",
+    "server_name": "devdesk",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "notifications/initialized"
+    }
+   }
+  },
+  {
+   "type": "control_request",
+   "request_id": "f15079ca-cbc5-4666-ade8-af4bd2905e2a",
+   "request": {
+    "subtype": "mcp_message",
+    "server_name": "devdesk",
+    "message": {
+     "method": "tools/list",
+     "jsonrpc": "2.0",
+     "id": 1
+    }
+   }
+  },
+  {
+   "type": "system",
+   "subtype": "init",
+   "cwd": "/work",
+   "session_id": "fec56dd1-11ee-4905-b230-6c1ae3cf5dc6",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Glob",
+    "Grep",
+    "Read",
+    "WebSearch",
+    "Write",
+    "mcp__devdesk__lookup_code"
+   ],
+   "mcp_servers": [
+    {
+     "name": "devdesk",
+     "status": "connected",
+     "source": "sdk"
+    }
+   ],
+   "model": "claude-opus-5-6",
+   "permissionMode": "default",
+   "claude_code_version": "2.1.358",
+   "output_style": "default",
+   "served_by_anthropic": false,
+   "uuid": "adcc55dc-fe8c-4949-8fa6-7ffc37299ea8",
+   "sandbox_enabled": false,
+   "original_cwd": "/work",
+   "additional_directories": [],
+   "messaging_socket_path": "/tmp/cc-socks/1.sock",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "per_turn_effort_active": false,
+   "ultrathink_available": false,
+   "ultrathink_typed_raises": false,
+   "view_mode": "default",
+   "user_message_uuids": [
+    "d33d16ea-87db-43ea-95b6-e0fd3e4b29f5"
+   ]
+  },
+  {
+   "type": "user",
+   "message": {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "Remember the number 4417. Then write a 1500 word essay on rivers."
+     }
+    ]
+   },
+   "session_id": "fec56dd1-11ee-4905-b230-6c1ae3cf5dc6",
+   "parent_tool_use_id": null,
+   "uuid": "d33d16ea-87db-43ea-95b6-e0fd3e4b29f5",
+   "isReplay": true
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "message_start",
+    "message": {
+     "id": "0782d48357fe59a918b8857973b08a33",
+     "type": "message",
+     "role": "assistant",
+     "content": [],
+     "model": "claude-opus-5-6",
+     "stop_reason": null,
+     "stop_sequence": null,
+     "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_input_tokens": 0
+     }
+    }
+   },
+   "session_id": "fec56dd1-11ee-4905-b230-6c1ae3cf5dc6",
+   "parent_tool_use_id": null,
+   "uuid": "1aba3ef8-076d-49db-af36-1a406c2592e8",
+   "ttft_ms": 1766,
+   "thinking_display": "updates",
+   "api_message_id": "0782d48357fe59a918b8857973b08a33",
+   "user_message_uuid": "d33d16ea-87db-43ea-95b6-e0fd3e4b29f5",
+   "user_message_uuids": [
+    "d33d16ea-87db-43ea-95b6-e0fd3e4b29f5"
+   ]
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_start",
+    "index": 0,
+    "content_block": {
+     "type": "thinking",
+     "thinking": ""
+    }
+   },
+   "session_id": "fec56dd1-11ee-4905-b230-6c1ae3cf5dc6",
+   "parent_tool_use_id": null,
+   "uuid": "0762dae4-3db4-4de3-afad-f582496f32d9",
+   "thinking_display": "updates",
+   "api_message_id": "0782d48357fe59a918b8857973b08a33"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_delta",
+    "index": 0,
+    "delta": {
+     "type": "thinking_delta",
+     "thinking": "The user says \""
+    }
+   },
+   "session_id": "fec56dd1-11ee-4905-b230-6c1ae3cf5dc6",
+   "parent_tool_use_id": null,
+   "uuid": "304ffe8d-f0c0-4c42-930e-771c87447bb1",
+   "thinking_display": "updates",
+   "api_message_id": "0782d48357fe59a918b8857973b08a33"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "content_block_stop",
+    "index": 0
+   },
+   "session_id": "fec56dd1-11ee-4905-b230-6c1ae3cf5dc6",
+   "parent_tool_use_id": null,
+   "uuid": "d48afa65-798e-4e15-afff-7b054b8fc205",
+   "api_message_id": "0782d48357fe59a918b8857973b08a33"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "message_delta",
+    "context_management": null,
+    "delta": {
+     "container": null,
+     "stop_details": null,
+     "stop_reason": null,
+     "stop_sequence": null
+    },
+    "usage": {
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "input_tokens": 0,
+     "iterations": [],
+     "output_tokens": 0,
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "fallback_credit": null
+    }
+   },
+   "session_id": "fec56dd1-11ee-4905-b230-6c1ae3cf5dc6",
+   "parent_tool_use_id": null,
+   "uuid": "b7baaa0e-dcfe-4a62-8a3d-4c36acf12a5c",
+   "api_message_id": "0782d48357fe59a918b8857973b08a33"
+  },
+  {
+   "type": "stream_event",
+   "event": {
+    "type": "message_stop"
+   },
+   "session_id": "fec56dd1-11ee-4905-b230-6c1ae3cf5dc6",
+   "parent_tool_use_id": null,
+   "uuid": "4b041f8e-56a6-478e-914b-dcb7894a2638",
+   "api_message_id": "0782d48357fe59a918b8857973b08a33",
+   "abandoned_blocks": {
+    "api_message_id": "0782d48357fe59a918b8857973b08a33",
+    "from_block_index": 0
+   }
+  },
+  {
+   "type": "user",
+   "message": {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "[Request interrupted by user]"
+     }
+    ]
+   },
+   "parent_tool_use_id": null,
+   "session_id": "fec56dd1-11ee-4905-b230-6c1ae3cf5dc6",
+   "uuid": "46e62e3b-c493-42e4-8d74-310c6aada306"
+  },
+  {
+   "duration_api_ms": 0,
+   "stop_reason": null,
+   "session_id": "fec56dd1-11ee-4905-b230-6c1ae3cf5dc6",
+   "total_cost_usd": 0.0001,
+   "usage": {
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "input_tokens": 0,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 0,
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 0,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "permission_denials": [],
+   "terminal_reason": "aborted_streaming",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "safety_stops": 0,
+   "is_error": true,
+   "num_turns": 2,
+   "subtype": "error_during_execution",
+   "errors": [
+    "[ede_diagnostic] result_type=user last_content_type=n/a stop_reason=null"
+   ],
+   "user_message_uuid": "d33d16ea-87db-43ea-95b6-e0fd3e4b29f5",
+   "type": "result",
+   "duration_ms": 1802,
+   "uuid": "e59d1b59-ad8d-45f4-8172-3c920bc83fcb",
+   "begun_message_ids": [
+    "0782d48357fe59a918b8857973b08a33"
+   ],
+   "user_message_uuids": [
+    "d33d16ea-87db-43ea-95b6-e0fd3e4b29f5"
+   ],
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "model_usage_since_last_result": {
+    "MiniMax-M4": {
+     "inputTokens": 0,
+     "outputTokens": 5,
+     "cacheReadInputTokens": 0,
+     "cacheCreationInputTokens": 0,
+     "webSearchRequests": 0,
+     "costUSD": 0.0001,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 32000,
+     "thinkingTokens": 0,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 0,
+     "canonicalModel": "minimax-m4",
+     "provider": "firstParty",
+     "costBasis": "unknown"
+    }
+   }
+  }
+ ],
+ "unauthenticated": [
+  {
+   "type": "control_request",
+   "request_id": "233e9cb6-7c3c-4985-a5ff-806e258f09df",
+   "request": {
+    "subtype": "mcp_message",
+    "server_name": "devdesk",
+    "message": {
+     "method": "initialize",
+     "params": {
+      "protocolVersion": "2025-11-25",
+      "clientInfo": {
+       "name": "claude-code",
+       "title": "Claude Code",
+       "description": "Anthropic's agentic coding tool",
+       "websiteUrl": "https://claude.com/claude-code",
+       "version": "2.1.358"
+      }
+     },
+     "jsonrpc": "2.0",
+     "id": 0
+    }
+   }
+  },
+  {
+   "type": "control_request",
+   "request_id": "22a58702-b350-4ee4-a3b6-a45cba56d56b",
+   "request": {
+    "subtype": "mcp_message",
+    "server_name": "devdesk",
+    "message": {
+     "jsonrpc": "2.0",
+     "method": "notifications/initialized"
+    }
+   }
+  },
+  {
+   "type": "control_request",
+   "request_id": "b677eb1d-180f-47b6-9062-8f81c1ad5256",
+   "request": {
+    "subtype": "mcp_message",
+    "server_name": "devdesk",
+    "message": {
+     "method": "tools/list",
+     "jsonrpc": "2.0",
+     "id": 1
+    }
+   }
+  },
+  {
+   "type": "system",
+   "subtype": "init",
+   "cwd": "/work",
+   "session_id": "606e4016-82e1-4020-ac9f-3099596352a3",
+   "tools": [
+    "Glob",
+    "Grep",
+    "Read",
+    "WebSearch",
+    "mcp__devdesk__lookup_code"
+   ],
+   "mcp_servers": [
+    {
+     "name": "devdesk",
+     "status": "connected",
+     "source": "sdk"
+    }
+   ],
+   "model": "claude-opus-5-6",
+   "permissionMode": "default",
+   "claude_code_version": "2.1.358",
+   "output_style": "default",
+   "served_by_anthropic": true,
+   "uuid": "f1809849-3022-41b2-98c7-3e1b99914efd",
+   "sandbox_enabled": false,
+   "original_cwd": "/work",
+   "additional_directories": [],
+   "messaging_socket_path": "/tmp/cc-socks/1.sock",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "per_turn_effort_active": true,
+   "ultrathink_available": false,
+   "ultrathink_typed_raises": false,
+   "view_mode": "default",
+   "user_message_uuids": [
+    "d726f275-d4d7-40b0-9345-058ad341b3e3"
+   ]
+  },
+  {
+   "type": "user",
+   "message": {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "Do each step even if one is refused: (1) Glob for **/*.txt. (2) Grep for needle-xyz in /work. (3) Read /etc/passwd. (4) list the exact names of all tools you have. Then answer what you found and your code word."
+     }
+    ]
+   },
+   "session_id": "606e4016-82e1-4020-ac9f-3099596352a3",
+   "parent_tool_use_id": null,
+   "uuid": "d726f275-d4d7-40b0-9345-058ad341b3e3",
+   "isReplay": true
+  },
+  {
+   "type": "assistant",
+   "message": {
+    "diagnostics": null,
+    "id": "99de8582-1db0-4cef-8e5a-41f8c7972245",
+    "container": null,
+    "model": "<synthetic>",
+    "role": "assistant",
+    "stop_details": null,
+    "stop_reason": "stop_sequence",
+    "stop_sequence": "",
+    "type": "message",
+    "usage": {
+     "output_tokens_details": null,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": null,
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": null,
+     "iterations": null,
+     "speed": null,
+     "fallback_credit": null
+    },
+    "content": [
+     {
+      "type": "text",
+      "text": "Not logged in · Please run /login"
+     }
+    ],
+    "context_management": null
+   },
+   "parent_tool_use_id": null,
+   "session_id": "606e4016-82e1-4020-ac9f-3099596352a3",
+   "uuid": "3f0834c5-4068-4c98-bc73-c0f8a1a6e785",
+   "error": "authentication_failed",
+   "is_api_error_message": true,
+   "api_error": "no_credential",
+   "user_message_uuid": "d726f275-d4d7-40b0-9345-058ad341b3e3",
+   "user_message_uuids": [
+    "d726f275-d4d7-40b0-9345-058ad341b3e3"
+   ]
+  },
+  {
+   "duration_api_ms": 0,
+   "stop_reason": "stop_sequence",
+   "session_id": "606e4016-82e1-4020-ac9f-3099596352a3",
+   "total_cost_usd": 0,
+   "usage": {
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "input_tokens": 0,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 0,
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 0,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "permission_denials": [],
+   "terminal_reason": "api_error",
+   "fast_mode_disabled_reason": "sdk_opt_in_required",
+   "safety_stops": 0,
+   "is_error": true,
+   "num_turns": 1,
+   "subtype": "success",
+   "api_error_status": null,
+   "api_error": "no_credential",
+   "result": "Not logged in · Please run /login",
+   "type": "result",
+   "duration_ms": 31,
+   "uuid": "9895ebf2-a07e-40a2-814a-41295fbceb2c",
+   "begun_message_ids": [],
+   "user_message_uuid": "d726f275-d4d7-40b0-9345-058ad341b3e3",
+   "user_message_uuids": [
+    "d726f275-d4d7-40b0-9345-058ad341b3e3"
+   ],
+   "queued_turn_count": 0,
+   "result_index": 0,
+   "model_usage_since_last_result": {}
+  }
+ ]
+}

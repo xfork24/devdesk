@@ -14,6 +14,7 @@ fn worker(provider: HarnessProvider) -> Worker {
     command.arg("-u");
     Worker {
         acp: None,
+        claude: None,
         workspace_dir: PathBuf::new(),
         permissions: None,
         wire: JsonlProcess::spawn(command).unwrap(),

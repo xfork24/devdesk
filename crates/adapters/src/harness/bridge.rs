@@ -39,9 +39,9 @@ struct Server {
     timeout: Duration,
 }
 
-struct ExposedTool {
-    name: String,
-    definition: Value,
+pub(super) struct ExposedTool {
+    pub(super) name: String,
+    pub(super) definition: Value,
 }
 
 #[derive(Default)]
@@ -280,7 +280,7 @@ pub(super) fn listen_address() -> Result<IpAddr> {
         })
 }
 
-fn expose_tools(definitions: Vec<Value>) -> Result<BTreeMap<String, ExposedTool>> {
+pub(super) fn expose_tools(definitions: Vec<Value>) -> Result<BTreeMap<String, ExposedTool>> {
     let mut tools = BTreeMap::new();
     for tool in definitions {
         let name = string(&tool, "name")?;
@@ -310,7 +310,7 @@ fn expose_tools(definitions: Vec<Value>) -> Result<BTreeMap<String, ExposedTool>
     Ok(tools)
 }
 
-fn unavailable(handed_off: bool) -> Value {
+pub(super) fn unavailable(handed_off: bool) -> Value {
     let message = if handed_off {
         "needs_reconciliation: tool outcome unknown; do not retry with a new request identity"
     } else {
@@ -319,7 +319,7 @@ fn unavailable(handed_off: bool) -> Value {
     tool_error(message)
 }
 
-fn tool_response(receipt: &ToolReceipt) -> Value {
+pub(super) fn tool_response(receipt: &ToolReceipt) -> Value {
     // MCP text blocks require a string even for structured platform errors.
     // Keep code, location and context for the agent's next recovery turn.
     let text = |value: &Value| json!({"type":"text","text":value.as_str().map_or_else(||value.to_string(),str::to_owned)});

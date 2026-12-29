@@ -1,0 +1,21 @@
+{
+  "type": "model_provider",
+  "identity": "builtin-model-provider-anthropic",
+  "revision": 1,
+  "name": "Anthropic / Claude",
+  "scope": "global",
+  "data": {
+    "id": "anthropic",
+    "label": "Anthropic / Claude",
+    "kind": "oauth_managed",
+    "harness": "claude_code",
+    "endpoint": "",
+    "route": "",
+    "protocol": "",
+    "api_key_env": "",
+    "requires_key": false,
+    "native": true,
+    "capacity_required": false,
+    "credential_account": ""
+  }
+}

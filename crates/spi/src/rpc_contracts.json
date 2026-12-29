@@ -160,6 +160,42 @@
       ]
     },
     {
+      "method": "claude_code.auth.cancel",
+      "access": "mutation",
+      "scope": "global",
+      "precondition": "intent_revision",
+      "sites": [
+        "crates/host/src/workspace/runtime/runtime_setup.rs"
+      ]
+    },
+    {
+      "method": "claude_code.auth.start",
+      "access": "mutation",
+      "scope": "global",
+      "precondition": "intent_revision",
+      "sites": [
+        "crates/host/src/workspace/runtime/runtime_setup.rs"
+      ]
+    },
+    {
+      "method": "claude_code.auth.status",
+      "access": "read",
+      "scope": "global",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/workspace/runtime/runtime_setup.rs"
+      ]
+    },
+    {
+      "method": "claude_code.auth.submit",
+      "access": "mutation",
+      "scope": "global",
+      "precondition": "intent_revision",
+      "sites": [
+        "crates/host/src/workspace/runtime/runtime_setup.rs"
+      ]
+    },
+    {
       "method": "codex.auth.cancel",
       "access": "mutation",
       "scope": "global",

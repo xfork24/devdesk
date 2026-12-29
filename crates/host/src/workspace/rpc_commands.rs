@@ -297,6 +297,7 @@ impl Workspace {
                     | HarnessProvider::Opencode
                     | HarnessProvider::Mcode
                     | HarnessProvider::Zcode
+                    | HarnessProvider::ClaudeCode
             ) {
                 let harness = self.global.default_execution_harness(provider)?;
                 return Ok(json!(
@@ -315,6 +316,9 @@ impl Workspace {
             let provider: HarnessProvider = serde_json::from_value(params["provider"].clone())
                 .map_err(|_| err("invalid_params", "需要 provider"))?;
             return Ok(json!(self.global.discover_docker_runtime(provider)?));
+        }
+        if method.starts_with("claude_code.auth.") {
+            return self.claude_code_auth(method, &params);
         }
         if method == "codex.auth.preparation_status" {
             return Ok(self.runtime_preparation_status());

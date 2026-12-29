@@ -12,6 +12,60 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Claude Code refreshes its own login during a session, so its tokens are recognised by
+/// their public prefix instead of being read and compared.
+const TOKEN_PREFIX: &str = "sk-ant-";
+
+fn token_length(text: &str) -> usize {
+    text.bytes()
+        .take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        .count()
+}
+
+fn redact_tokens(text: &str) -> Option<String> {
+    let mut rest = text;
+    let mut clean = String::new();
+    while let Some(start) = rest.find(TOKEN_PREFIX) {
+        clean.push_str(&rest[..start]);
+        clean.push_str("[redacted]");
+        rest = &rest[start + token_length(&rest[start..])..];
+    }
+    (rest.len() != text.len()).then(|| clean + rest)
+}
+
+/// Where a token that may continue in the next delta starts, if the text ends in one.
+fn open_token(text: &str) -> Option<usize> {
+    text.rfind(TOKEN_PREFIX)
+        .filter(|start| start + token_length(&text[*start..]) == text.len())
+        .or_else(|| {
+            (1..TOKEN_PREFIX.len())
+                .rev()
+                .find(|length| text.ends_with(&TOKEN_PREFIX[..*length]))
+                .map(|length| text.len() - length)
+        })
+}
+
+/// The stream a Claude Code delta belongs to, and the field that carries its text.
+fn claude_delta(frame: &Value) -> Option<&'static str> {
+    if frame["type"] != "stream_event" || frame["event"]["type"] != "content_block_delta" {
+        return None;
+    }
+    match frame["event"]["delta"]["type"].as_str()? {
+        "text_delta" => Some("text"),
+        "thinking_delta" => Some("thinking"),
+        "input_json_delta" => Some("partial_json"),
+        _ => None,
+    }
+}
+
+fn claude_stream(frame: &Value) -> String {
+    format!(
+        "claude:{}:{}:",
+        frame["api_message_id"].as_str().unwrap_or_default(),
+        frame["event"]["index"]
+    )
+}
+
 /// Frames at least this large are not queued whole: a managed Codex command's output is
 /// already journaled and saved immutably, so the queue carries a short reference instead.
 const COMMAND_OUTPUT_REFERENCE_BYTES: usize = 1024 * 1024;
@@ -134,6 +188,9 @@ impl Journal {
                         text = text.replace(secret, "[redacted]");
                     }
                 }
+                if let Some(clean) = redact_tokens(&text) {
+                    text = clean;
+                }
                 Value::String(text)
             }
             other => other.clone(),
@@ -163,6 +220,9 @@ impl Journal {
                     cut = start;
                 }
             }
+        }
+        if let Some(start) = open_token(raw) {
+            cut = cut.min(start);
         }
         if cut == 0 {
             return Ok(None);
@@ -237,6 +297,30 @@ impl Journal {
             clean["params"]["update"]["content"]["text"] = text;
             return Ok(Some(clean));
         }
+        if let Some(field) = claude_delta(&frame) {
+            let mut clean = self.sanitize(&frame, "");
+            let text = if field == "partial_json" {
+                // The complete input follows in the `assistant` frame. The empty delta still
+                // shows that the model is writing.
+                json!("")
+            } else {
+                let key = format!("{}{field}", claude_stream(&frame));
+                let raw = frame["event"]["delta"][field].as_str().unwrap_or("");
+                let Some(text) = self.redact_delta(key, raw)? else {
+                    return Ok(None);
+                };
+                text
+            };
+            clean["event"]["delta"][field] = text;
+            return Ok(Some(clean));
+        }
+        if frame["type"] == "stream_event" && frame["event"]["type"] == "content_block_stop" {
+            let stream = claude_stream(&frame);
+            self.stream_tails
+                .lock()
+                .map_err(storage)?
+                .retain(|key, _| !key.starts_with(&stream));
+        }
         if frame["type"] == "message_end" && frame["message"]["role"] == "assistant" {
             let mut tails = self.stream_tails.lock().map_err(storage)?;
             tails.remove("pi-assistant");
@@ -299,6 +383,39 @@ impl Journal {
             if let Some(object) = frame.as_object_mut() {
                 object.remove("message");
             }
+        }
+        match frame["type"].as_str() {
+            Some("stream_event") if frame["event"]["delta"].is_object() => {
+                let kind = &frame["event"]["delta"]["type"];
+                if kind.is_string() {
+                    frame["event"]["delta"] =
+                        json!({"type":kind,"content":"[stream delta omitted]"});
+                }
+            }
+            // Core keeps the authoritative call and receipt of every platform tool.
+            Some("control_request") => {
+                let request = &mut frame["request"];
+                if request["message"]["params"]["arguments"].is_object() {
+                    request["message"]["params"]["arguments"] = json!("[arguments omitted]");
+                }
+                if request["subtype"] == "can_use_tool" {
+                    request["input"] = json!("[arguments omitted]");
+                }
+            }
+            Some("control_response") => {
+                let response = &mut frame["response"]["response"];
+                if response["mcp_response"]["result"].is_object() {
+                    response["mcp_response"]["result"] = json!("[result omitted]");
+                }
+                if response["updatedInput"].is_object() {
+                    response["updatedInput"] = json!("[arguments omitted]");
+                }
+                // Who is logged in is not part of a session's evidence.
+                if response["account"].is_object() {
+                    response["account"] = json!("[redacted]");
+                }
+            }
+            _ => {}
         }
         if frame["type"] == "extension_ui_request"
             && frame["title"]
@@ -368,6 +485,9 @@ struct AgentMessageBatch {
 }
 impl AgentMessageBatch {
     fn delta_text(frame: &Value) -> Option<&str> {
+        if let Some(field) = claude_delta(frame) {
+            return frame["event"]["delta"][field].as_str();
+        }
         let method = frame["method"].as_str().unwrap_or("");
         if matches!(
             method,
@@ -396,6 +516,12 @@ impl AgentMessageBatch {
         None
     }
     fn delta_text_mut(frame: &mut Value) -> Option<&mut String> {
+        if let Some(field) = claude_delta(frame) {
+            return match &mut frame["event"]["delta"][field] {
+                Value::String(text) => Some(text),
+                _ => None,
+            };
+        }
         let method = frame["method"].as_str().unwrap_or("");
         if matches!(
             method,
@@ -435,6 +561,11 @@ impl AgentMessageBatch {
     fn same_stream(pending: &Value, frame: &Value) -> bool {
         if pending["method"] != frame["method"] || pending["type"] != frame["type"] {
             return false;
+        }
+        if pending["type"] == "stream_event" {
+            return pending["api_message_id"] == frame["api_message_id"]
+                && pending["event"]["index"] == frame["event"]["index"]
+                && pending["event"]["delta"]["type"] == frame["event"]["delta"]["type"];
         }
         if pending["type"] == "message_update" {
             return pending["assistantMessageEvent"]["type"]
@@ -900,6 +1031,47 @@ impl JsonlProcess {
             require(Instant::now() < deadline, "协议调用超时")?;
         }
     }
+    /// Claude Code's control channel. It asks for the Host's own MCP server while it answers,
+    /// so `serve` sees every other frame first and keeps the ones it has dealt with.
+    pub fn control(
+        &mut self,
+        request: Value,
+        timeout: Duration,
+        serve: &mut dyn FnMut(&mut Self, &Value) -> Result<bool>,
+    ) -> Result<Value> {
+        let id = format!("devdesk-{}", self.next);
+        self.next += 1;
+        self.send(&json!({"type":"control_request","request_id":id,"request":request}))?;
+        let deadline = Instant::now() + timeout;
+        loop {
+            require(
+                !self.failed.load(Ordering::Acquire),
+                "协议帧无效、落盘失败或事件缓冲溢出",
+            )?;
+            let (frame, cost) = self
+                .frames
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                .map_err(|_| {
+                    err(
+                        "needs_reconciliation",
+                        "Claude Code 控制请求超时或协议通道关闭；禁止重复派发",
+                    )
+                })?;
+            self.queued.fetch_sub(cost, Ordering::AcqRel);
+            if frame["type"] == "control_response" && frame["response"]["request_id"] == id {
+                if frame["response"]["subtype"] != "success" {
+                    return Err(err(
+                        "provider_failure",
+                        "Claude Code 拒绝控制请求，请核对协议与认证",
+                    ));
+                }
+                return Ok(frame["response"]["response"].clone());
+            }
+            if !serve(self, &frame)? {
+                self.pending.push_back(frame);
+            }
+        }
+    }
     pub fn drain(&mut self) -> Result<Vec<Value>> {
         require(
             !self.failed.load(Ordering::Acquire),
@@ -1350,5 +1522,87 @@ mod tests {
         assert!(!log.contains("HARMLESS_SE"));
         assert!(!log.contains("CRET_CANARY"));
         assert!(journal.stream_tails.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn claude_frames_leave_no_token_account_or_tool_payload_behind() {
+        let temp = tempfile::NamedTempFile::new().unwrap();
+        let journal = Journal {
+            file: Mutex::new(temp.reopen().unwrap()),
+            command_outputs: None,
+            timing: None,
+            secrets: vec![],
+            private_requests: Mutex::new(HashSet::new()),
+            stream_tails: Mutex::new(HashMap::new()),
+        };
+        let delta = |kind: &str, field: &str, text: &str| {
+            json!({"type":"stream_event","api_message_id":"m","event":{"type":"content_block_delta",
+                "index":0,"delta":{"type":kind,field:text}}})
+        };
+        let mut seen = String::new();
+        // No configured secret: a token refreshed mid-session is known by its prefix alone.
+        for chunk in ["token sk-a", "nt-oat01-CAN", "ARY_x end", " of text"] {
+            let frame = delta("text_delta", "text", chunk);
+            journal.append("in", &frame).unwrap();
+            if let Some(clean) = journal.inbound(frame).unwrap() {
+                seen.push_str(clean["event"]["delta"]["text"].as_str().unwrap());
+            }
+        }
+        assert_eq!(seen, "token [redacted] end of text");
+        let input = delta("input_json_delta", "partial_json", "PAYLOAD");
+        journal.append("in", &input).unwrap();
+        assert_eq!(
+            journal.inbound(input).unwrap().unwrap()["event"]["delta"]["partial_json"],
+            ""
+        );
+        let stop = json!({"type":"stream_event","api_message_id":"m",
+            "event":{"type":"content_block_stop","index":0}});
+        journal.inbound(stop).unwrap();
+        assert!(journal.stream_tails.lock().unwrap().is_empty());
+        for (direction, frame) in [
+            (
+                "in",
+                json!({"type":"control_response","response":{"response":{"account":{"email":"PAYLOAD"}}}}),
+            ),
+            (
+                "in",
+                json!({"type":"control_request","request":{"subtype":"mcp_message",
+                    "message":{"method":"tools/call","params":{"name":"t","arguments":{"a":"PAYLOAD"}}}}}),
+            ),
+            (
+                "in",
+                json!({"type":"control_request","request":{"subtype":"can_use_tool","tool_name":"Bash",
+                    "input":{"command":"PAYLOAD"}}}),
+            ),
+            (
+                "out",
+                json!({"type":"control_response","response":{"response":{"mcp_response":{"id":1,
+                    "result":{"content":"PAYLOAD"}}}}}),
+            ),
+            (
+                "out",
+                json!({"type":"control_response","response":{"response":{"behavior":"allow",
+                    "updatedInput":{"command":"PAYLOAD"}}}}),
+            ),
+        ] {
+            journal.append(direction, &frame).unwrap();
+        }
+        let log = fs::read_to_string(temp.path()).unwrap();
+        assert!(!log.contains("PAYLOAD") && !log.contains("CANARY"), "{log}");
+        assert!(log.contains("\"Bash\"") && log.contains("tools/call"));
+    }
+
+    #[test]
+    fn claude_deltas_are_batched_by_message_block_and_kind() {
+        let delta = |message: &str, index: u64, text: &str| {
+            json!({"type":"stream_event","api_message_id":message,"event":{"type":"content_block_delta",
+                "index":index,"delta":{"type":"text_delta","text":text}}})
+        };
+        let mut batch = AgentMessageBatch::default();
+        assert!(batch.push(delta("m", 0, "a")).is_empty());
+        assert!(batch.push(delta("m", 0, "b")).is_empty());
+        assert_eq!(batch.push(delta("m", 1, "c")), vec![delta("m", 0, "ab")]);
+        assert_eq!(batch.push(delta("n", 1, "d")), vec![delta("m", 1, "c")]);
+        assert_eq!(batch.finish(), Some(delta("n", 1, "d")));
     }
 }
