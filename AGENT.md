@@ -23,15 +23,15 @@
 | `crates/spi` | 领域和扩展登记、能力协商、RPC 清单与资源并发契约，供内核和宿主扩展共享 |
 | `crates/core` | 配置编译、命令、查询、会话、调度、OCC 并发与领域/扩展注册表（`#![forbid(unsafe_code)]`），以及开发 Host 与生产集群共用的领域服务内核（`service_runtime`、`service_binding`、`service_transactions`）；通过 `ports.rs` 访问外部能力，裁定并提交权威终态 |
 | `crates/engineering` | 工程扩展组（`engineering.git/1`、`engineering.tests/1`）的描述符、平台处理器语义与 `.git` 保护路径声明，以及仓库、交付和测试的编排与恢复；外部能力经端口访问；`build.rs` 编译嵌入 `kernel/engineering` |
-| `crates/adapters` | SQLite 存储与分层归档、产物封存、Docker、六种 Harness 协议、凭据、权限后端、外部集成、经验投影及领域包运行端；`build.rs` 编译嵌入 `kernel/core` 与 `kernel/core-workspace` |
+| `crates/adapters` | SQLite 存储与分层归档、产物封存、Docker、七种 Harness 协议、凭据、权限后端、外部集成、经验投影及领域包运行端；`build.rs` 编译嵌入 `kernel/core` 与 `kernel/core-workspace` |
 | `crates/engineering-adapters` | 工程扩展实现：`CliGit`、`CommandTests`（生产执行器位于 `src/execution/command_tests.rs`）、`GitHubPullRequests`、`CoreInputProvider`/`WorkspaceViewProvider` 及 `execution_adapters(root)` 装配入口 |
 | `crates/host` | 唯一二进制 `devdesk-host`（`#![forbid(unsafe_code)]`）：44 条 HTTP/SSE 路由（40 个路径，含领域服务事件、领域服务 REST 绑定 `/v1/...`、材料分块上传与取回）、认证、项目作用域、领域代次、后台 9 阶段调度、CLI 子命令与端口装配。`src/cluster/` 是生产集群，由 `--role control`、`runtime`、`adapter`、`preflight`、`migrate`、`import-rsi` 进入 |
 | `web/src/core/` | Web Core 入口、登录/初始化、`/domain-events` 与代次同步、空领域工作台、领域管理及动态领域模块装载 |
 | `web/src/sdk/` | 浏览器运行时 `@devdesk/web-sdk`（编译至 `/assets/devdesk-ui.mjs`，`sdk: 1`）：React 共享实例、`DomainContext`、布局槽位、统一请求与 `QueryCache`；禁止依赖 `kit/` 和 `core/` |
 | `web/src/kit/` | 可复用工作台组件库 `@devdesk/web-kit`（编译至 `/assets/devdesk-kit.mjs`，`kit: "0.6"`）：配置、工作流、角色讨论、运行设置、权限、集成与阅读器；禁止依赖 `core/` |
-| `kernel/core` | 随 Host 编译内嵌的核心目录（`core-v24`，15 类共 278 条源定义，包含默认配置、平台助手、空领域管理员、Agent 自我改进、问题诊断、8 模型、6 Harness、1 Sandbox、15 Provider、5 Catalog、4 权限预设、70 工具） |
+| `kernel/core` | 随 Host 编译内嵌的核心目录（`core-v25`，15 类共 328 条源定义，包含默认配置、平台助手、空领域管理员、Agent 自我改进、问题诊断、13 模型、7 Harness、1 Sandbox、16 Provider、5 Catalog、4 权限预设、71 工具） |
 | `kernel/engineering` | 随 Host 编译内嵌、按需门控的工程扩展工具目录（`engineering-v3`，13 条平台工具），仅向声明对应扩展组的领域包开放 |
-| `permissions/` | 8 个固定执行后端清单与 12 个不可变 SHA-256 资产（Docker seccomp/AppArmor、各 Harness 策略脚本），编译嵌入 Host |
+| `permissions/` | 9 个固定执行后端清单与 13 个不可变 SHA-256 资产（Docker seccomp/AppArmor、各 Harness 策略脚本），编译嵌入 Host |
 | `plugins/software-development` | 软件开发领域包（默认 Standard 与 Feature v31，Task v25，14 个处理器，7 项内部研发服务，3 个 Web 贡献；版本以 `domain.json` 为准），声明 `engineering.git/1`、`engineering.tests/1` 与 `domain.entity.purge` |
 | `plugins/domain-onboarding` | 领域接入包（默认 Standard v27，流程 v21；版本以 `domain.json` 为准），声明 `engineering.git/1`，接入主管和六个专业岗位共用四阶段主流程。新建和扩展复用同一入口，旧修订保持可查。H1、研发授权、H2、H3 和首单交接凭证须分别核实 |
 | `scripts/domain/` | 生产集群的运维脚本与部署模板：健康与暂停、配置比较、证据同步、恢复清单、数据库交接、Agent 执行端示例 |
@@ -39,7 +39,7 @@
 | `sdk/domain` | 领域开发 SDK（`@devdesk/domain-sdk` `0.6.0`）：`devdesk-domain` CLI、`usage-index`、Worker 引导模块、材料解析与报表生成、隔离试装、Vite/ESLint/TS 配置；发版时汇入 Host `capabilities --describe` 快照、SDK 契约 Schema、`kernel/` 与 Web `.d.ts` |
 | `sdk/service-client` | 领域服务接口的 JavaScript 客户端及类型声明，供外部前端在 Node 24 或浏览器使用 |
 | `extensions/material-document` | 签名外部 L1 扩展 `material.document/1`，自带 Python 运行时，承接 `material.process` 的文档读写操作 |
-| `schemas/`、`sql/` | 离线 Draft 2020-12 JSON Schema 契约（清单见 [schemas/README.md](schemas/README.md)），SQLite 全局库（v25）与项目库（v66）结构及全局库 v24→v25 迁移脚本，`sql/runtime/` 是生产集群的 PostgreSQL 结构与运维脚本 |
+| `schemas/`、`sql/` | 离线 Draft 2020-12 JSON Schema 契约（清单见 [schemas/README.md](schemas/README.md)），SQLite 全局库（v26）与项目库（v66）结构及全局库 v24→v25→v26 迁移脚本，`sql/runtime/` 是生产集群的 PostgreSQL 结构与运维脚本 |
 
 内核编译期依赖严格遵循 `domain ← spi ← core ← engineering / adapters ← engineering-adapters ← host`（由 `scripts/check/check-architecture.sh` 守护，内核生产代码零领域包引用、零工程专有词泄漏）。Host 可独立于 Node、Web 产物与领域源码构建，并支持从空领域启动。
 
@@ -74,14 +74,14 @@
 
 ## Harness 与运行准备
 
-- Codex（`0.167.0`）、DSH（`0.2.2-rc.1`）、Pi（`1.6.0`）、OpenCode（`2.4.1`）、MiniMax Code / mcode（`0.7.9`）和 ZCode（`3.18.2`）均支持根经理编排、角色讨论和有授权的步骤执行。软件开发包的默认 Engineering Standard 为 7 个通用岗位提供默认 Agent 绑定，支持按项目或工作覆盖。见 [岗位与 Agent](docs/plugins/software-development.md#岗位与-agent)。
-- 驱动能力、配方、出厂源和权限后端必须保持一致：Pi 使用受管扩展，OpenCode / mcode / ZCode 的宿主 MCP 桥按当前轮次和冻结工具锁准入，ZCode 随 Host 发布固定官方源码的本地构建配方。见 [协议与工具回执](docs/crates/devdesk-adapters/harness-and-protocols.md) · [模型与运行准备](docs/design/run-binary.md#模型与运行准备)。
-- 凭据按数据集、Harness、服务商隔离。macOS 由证书签名的 `devdesk-host` 直接访问钥匙串（无独立助手进程）；Linux 使用 `secret-tool` 与 Secret Service；Codex OAuth 使用数据集内私有认证文件。运行绑定固定凭据引用、安装与权限；修改受管驱动时须核对会话接纳、工具回执、权限、取消和恢复。
+- Codex（`0.167.0`）、DSH（`0.2.2-rc.1`）、Pi（`1.6.0`）、OpenCode（`2.4.1`）、MiniMax Code / mcode（`0.7.9`）、ZCode（`3.18.2`）和 Claude Code（`2.1.358`）均支持根经理编排、角色讨论和有授权的步骤执行。软件开发包的默认 Engineering Standard 为 7 个通用岗位提供默认 Agent 绑定，支持按项目或工作覆盖。见 [岗位与 Agent](docs/plugins/software-development.md#岗位与-agent)。
+- 驱动能力、配方、出厂源和权限后端必须保持一致：Pi 使用受管扩展，OpenCode / mcode / ZCode 的宿主 MCP 桥按当前轮次和冻结工具锁准入，ZCode 随 Host 发布固定官方源码的本地构建配方，Claude Code 的平台工具经同一条标准输入输出应答，权限由冻结钩子执行。见 [协议与工具回执](docs/crates/devdesk-adapters/harness-and-protocols.md) · [模型与运行准备](docs/design/run-binary.md#模型与运行准备)。
+- 凭据按数据集、Harness、服务商隔离。macOS 由证书签名的 `devdesk-host` 直接访问钥匙串（无独立助手进程）；Linux 使用 `secret-tool` 与 Secret Service；Codex OAuth 使用数据集内私有认证文件；Claude Code 的登录由执行镜像内的官方 CLI 完成，同一账户的会话共用一个凭据目录，DevDesk 不解析令牌。运行绑定固定凭据引用、安装与权限；修改受管驱动时须核对会话接纳、工具回执、权限、取消和恢复。
 
 ## 数据、分层存储与并发
 
 - [领域服务运行时架构](docs/design/domain-service-runtime.md)说明开发 Host 与生产 Control、Runtime、Adapter 的分工。步骤、能力和事务规则写在 `crates/core`，两边宿主只适配事实、执行权和提交，改动后用同包对照测试核对。集群按调用领取，旧租约不得写入，外部结果未知先核对。涉及业务写入时核对[业务事务](docs/runtime/transactions.md)，多服务共享商户须统一仲裁，数据库换主按[存储与恢复](docs/runtime/storage-and-recovery.md#数据库换主)操作。实施与验收记录见[运行时计划](docs/plans/domain-service-runtime/PLAN.md)和[增强计划](docs/plans/domain-service-runtime-enhancement/PLAN.md)。
-- 以下各条描述开发 Host。一个数据集由一个 Host 独占锁定，全局库、领域包登记库、项目工程库与全局讨论库严格分库。生产全局布局为 `single-host-domain-packages-v1`，数据标记文件 `core/.devdesk-dataset` 的内容为 `devdesk-profile-runtime-v2`，SQLite 基线为 **global 25 / project 66**。`devdesk-host storage migrate --data PATH` 离线迁移 v64 项目与讨论及 v24 全局库。更早项目库使用只读导出。`DEVDESK_SQLITE_OWNER_WAL=1` 让新建项目使用试点的 v68 布局，这类项目不支持 `storage plan`、`migrate` 和 `backup`。见 [数据、并发与恢复](docs/design/data-and-recovery.md) · [数据与退出](docs/design/run-binary.md#数据与退出)。
+- 以下各条描述开发 Host。一个数据集由一个 Host 独占锁定，全局库、领域包登记库、项目工程库与全局讨论库严格分库。生产全局布局为 `single-host-domain-packages-v1`，数据标记文件 `core/.devdesk-dataset` 的内容为 `devdesk-profile-runtime-v2`，SQLite 基线为 **global 26 / project 66**。`devdesk-host storage migrate --data PATH` 离线迁移 v64 项目与讨论及 v24、v25 全局库。更早项目库使用只读导出。`DEVDESK_SQLITE_OWNER_WAL=1` 让新建项目使用试点的 v68 布局，这类项目不支持 `storage plan`、`migrate` 和 `backup`。见 [数据、并发与恢复](docs/design/data-and-recovery.md) · [数据与退出](docs/design/run-binary.md#数据与退出)。
 - 项目库支持四种布局合同（`single-host-resource-v2`、`-cold-history`、`-feature-packs`、`-feature-projection`）与完整分层存储链路：`payloads/` 内容寻址外置正文、冷历史块归档（`history_archive`）、终态工作包（`feature_pack`）、7 天只读缓存（`feature_cache`）、一次性投影（`feature_projection`）以及永久清除（`domain.entity.purge`）。
 - 同一 Host 可同时启用多个领域。每个标签页独立选择领域与项目，也可打开空领域工作台。客户端按目标领域的 `epoch` / `domain_epoch` 访问，过期代次由 Host 拒绝。项目按领域 ID 归属并支持外部领域数据目录。
 - 普通读使用已提交快照或有界版本视图；业务写携带 `command_id` 与原版本，由 `resource_versions` 短事务原子核对并提交。SQLite 物理竞争允许有界重试，副作用重发必须先核对，编辑冲突保留草稿与原版本。

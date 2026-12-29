@@ -14,7 +14,7 @@
 | `POST /setup` | `setup` | 在 `--setup` 模式下选择数据目录并初始化打开 `Workspace` |
 | `POST /shutdown` | `shutdown` | 经 `Lifecycle` 校验后发起受控停机与 worker 排空 |
 | `POST /drain`、`GET /drain` | `drain::start`、`drain::status` | 排空停机：不再开始新轮次，等运行中的轮次和已接纳的写入结束后退出，不设截止时间。有写入在途时返回 `active_writers` |
-| `GET /capabilities` | `capabilities` | 汇总 `domain_protocol::Capabilities::current()`、worker 限制、6 种 Harness、Docker 沙箱与生命周期状态 |
+| `GET /capabilities` | `capabilities` | 汇总 `domain_protocol::Capabilities::current()`、worker 限制、7 种 Harness、Docker 沙箱与生命周期状态 |
 | `GET /events` | `events` | 按项目或全局作用域订阅有界业务事件失效 SSE 尾流（`HEAD` 供页面桥核对授权） |
 | `GET /domain-events` | `domains::events` | 订阅目录时钟和已启用领域的各自代次 |
 | `GET /domain-assets/{domain_id}/{epoch}/{digest}/{*path}` | `domains::asset` | 按领域、代次、包摘要及安全相对路径读取同源领域资源 |

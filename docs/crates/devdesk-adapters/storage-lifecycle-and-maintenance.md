@@ -15,7 +15,7 @@
 
 ## 2. 离线升级、备份、搬迁与人工对象清除
 
-- **[schema_migration/mod.rs](../../../crates/adapters/src/storage/schema_migration/mod.rs)**：实现 `devdesk-host storage plan|migrate|upgrade-global|rollback`。支持全局库 v24 → v25、项目与讨论库 v64 → v66，其他版本直接拒绝。全部候选校验通过后写入切换清单，再逐库原子替换；工程数据的转换由工程适配器经 `register_project_v64_migration` 登记。
+- **[schema_migration/mod.rs](../../../crates/adapters/src/storage/schema_migration/mod.rs)**：实现 `devdesk-host storage plan|migrate|upgrade-global|rollback`。支持全局库 v24、v25 → v26、项目与讨论库 v64 → v66，其他版本直接拒绝。全部候选校验通过后写入切换清单，再逐库原子替换；工程数据的转换由工程适配器经 `register_project_v64_migration` 登记。
 - **[schema_migration/online.rs](../../../crates/adapters/src/storage/schema_migration/online.rs)**：实现 `storage backup|restore|admit`。备份在短暂的跨库写入屏障内固定各库的读事务，屏障结束后再复制和计算摘要；恢复出的数据集须先提交核对结果（`admit`）才能由 Host 打开。
 
 - **[project_migration.rs](../../../crates/adapters/src/lifecycle/project_migration.rs)**：只提供 `relocate`，在项目目录移动后重新接回，保留项目身份与封存事实，并通过 `WorkspaceLeaseProvider::repair_relocated` 修复工作树路径。由领域外部存储恢复流程调用，没有单独的 CLI 命令。

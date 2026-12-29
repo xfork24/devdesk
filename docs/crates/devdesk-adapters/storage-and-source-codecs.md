@@ -5,7 +5,7 @@
 ## 1. 分库布局与 Schema 版本
 
 - **项目与讨论库（`SqliteStore`，[sqlite_store.rs](../../../crates/adapters/src/storage/sqlite_store.rs)）**：Schema v66。每个项目有独立的 SQLite 数据库与文件目录，全局讨论使用独立命名空间。开库时校验布局标记与 `user_version`。
-- **全局配置库（`GlobalStore`，[catalog.rs](../../../crates/adapters/src/configuration/catalog.rs)）**：`GLOBAL_SCHEMA_VERSION = 25`，打开时取得数据集独占锁。
+- **全局配置库（`GlobalStore`，[catalog.rs](../../../crates/adapters/src/configuration/catalog.rs)）**：`GLOBAL_SCHEMA_VERSION = 26`，打开时取得数据集独占锁。
 - **按对象分库的写入布局（[owners/mod.rs](../../../crates/adapters/src/storage/resource_commits/owners/mod.rs)）**：默认关闭。以 `DEVDESK_SQLITE_OWNER_WAL=1` 启动时，新建项目使用 v68，工作流和上下文先写入各自的 `owners-v1/` 日志库，再按序合并回项目库。已有的 v66 项目不转换，v68 项目在关闭变量后仍可打开。
 - **连接池与读取缓存**：[connection_pool.rs](../../../crates/adapters/src/storage/connection_pool.rs) 限制并管理连接。[resource_read_scope.rs](../../../crates/adapters/src/storage/resource_read_scope.rs) 在一次只读处理内按线程缓存已读资源，不持有连接或事务，提交后失效，命令路径不使用它。
 - **开库裁剪与紧凑存储（[project_storage.rs](../../../crates/adapters/src/lifecycle/project_storage.rs)）**：打开项目库时检查旧记录，核对回执与终态 Turn 匹配后，在同一事务内裁剪已完成交接的运行载荷。

@@ -407,14 +407,19 @@ test("配置目录按名称排序，Workflow 默认停留在列表", async ({ pa
     }
     if (tab === "model") {
       await expect(items.locator("strong")).toHaveText([
+        "Claude Fable 5.2 High",
+        "Claude Opus 5.6 High",
+        "Claude Sonnet 5.6 High",
         "DeepSeek Flash",
         "DeepSeek Pro",
         "GLM 5.3",
         "GLM 5.3 Flash",
+        "GLM 5.4",
         "GPT-6.2 Sol High",
         "GPT-6.3 Astra High",
         "MiniMax M3",
         "MiniMax M3.1 Flash",
+        "MiniMax M4",
       ]);
       await page.screenshot({
         path: info.outputPath("model-default-selection.png"),
@@ -423,6 +428,7 @@ test("配置目录按名称排序，Workflow 默认停留在列表", async ({ pa
     }
     if (tab === "harness") {
       await expect(items.locator("strong")).toHaveText([
+        "Claude Code Harness",
         "Codex Harness",
         "DeepSeek Harness",
         "MiniMax Code Harness",
@@ -726,16 +732,22 @@ test("Agent 与 Capability 列表展示岗位、改进职责和模型，未修�
         await expect(label).toContainText(name);
     }
   }
-  // The platform's own agents and the two dedicated improvement agents also name
-  // the work they improve.
+  // The platform's own agents and the dedicated improvement agents also name the work
+  // they improve.
+  const improvers = [
+    "Claude Code · Claude Fable 5.2 High",
+    "Claude Code · Claude Opus 5.6 High",
+    "Claude Code · Claude Sonnet 5.6 High",
+    "Codex · GPT-6.3 Astra High",
+  ];
   expect(agentNames.some((name) => name.startsWith(platform))).toBe(true);
   expect(
     agentNames.filter(
       (name) => !name.startsWith(platform) && name.split(" · ").length !== 3,
     ),
   ).toEqual([
-    "Team Manager · Workflow Improvement · Codex · GPT-6.3 Astra High",
-    "Test Engineer · Method Improvement · Codex · GPT-6.3 Astra High",
+    ...improvers.map((by) => `Team Manager · Workflow Improvement · ${by}`),
+    ...improvers.map((by) => `Test Engineer · Method Improvement · ${by}`),
   ]);
 
   // Revise the agent once, then seed an unmodified stale localStorage draft

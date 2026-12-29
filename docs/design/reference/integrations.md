@@ -1,10 +1,10 @@
 # Harness、模型与外部接入
 
-本页列出 DevDesk 0.6.0 开发 Host 内置的 6 种受管 Harness、模型服务商与路由、外部 HTTP/OpenAPI/MCP/OAuth 接入和 Skill 包的边界。实际服务商端点以所采用的源修订为准。集群不使用这些 Harness、模型连接和接入绑定，它的 OCR、Agent 和外部系统由部署配置绑定，见[能力绑定](../../runtime/capabilities.md)与[业务事务](../../runtime/transactions.md)。
+本页列出 DevDesk 0.6.0 开发 Host 内置的 7 种受管 Harness、模型服务商与路由、外部 HTTP/OpenAPI/MCP/OAuth 接入和 Skill 包的边界。实际服务商端点以所采用的源修订为准。集群不使用这些 Harness、模型连接和接入绑定，它的 OCR、Agent 和外部系统由部署配置绑定，见[能力绑定](../../runtime/capabilities.md)与[业务事务](../../runtime/transactions.md)。
 
 ## Harness 与模型服务
 
-6 种受管 Harness 全部支持根工作流编排（经理）、工作流步骤执行与独立角色讨论：
+7 种受管 Harness 全部支持根工作流编排（经理）、工作流步骤执行与独立角色讨论：
 
 | Harness | 固定运行时版本 | 会话协议与工具传输 | 出厂模型服务商与凭据路由 |
 |---|---|---|---|
@@ -14,6 +14,7 @@
 | OpenCode | `2.4.1` | 受管 ACP v1；工具经本地 Docker 宿主 MCP 桥 | DeepSeek（OpenAI 兼容）、智谱（OpenAI Chat Completions 兼容）、MiniMax（Anthropic Messages 兼容）、Ollama |
 | MiniMax Code (mcode) | `0.7.9` | 受管 ACP v1；工具经本地 Docker 宿主 MCP 桥 | MiniMax M Plan API Key |
 | ZCode | `3.18.2` | 内置适配转换 ZCode app-server 至公共 ACP；工具经宿主 MCP 桥 | 智谱官方编程订阅。Host 用固定的官方源码归档在本机 Docker 构建镜像 |
+| Claude Code | `2.1.358` | 常驻 `stream-json`；工具经会话内 `mcp_message` 往返 | Anthropic 官方网页登录（Claude 订阅）。登录与刷新由镜像内未修改的 CLI 完成，只供操作者本人使用 |
 
 ### 模型目录与跨 Harness 共享路由
 

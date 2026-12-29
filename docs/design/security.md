@@ -68,12 +68,12 @@ DevDesk 分两层控制权限：应用层决定谁有权请求某项操作，运
 - `core` 在执行启动时冻结所选权限，`adapters` 将其编译为具体后端策略与启动参数。当前后端不能落实的规则会阻止启动。
 - 修改 Profile 或 Binding 不影响仍在运行的容器。新权限通过后继会话或受控切换流程用于新进程。
 
-内置权限资产位于 [`permissions/backends/`](../../permissions/backends/manifest.json)，当前注册 8 个执行后端：
+内置权限资产位于 [`permissions/backends/`](../../permissions/backends/manifest.json)，当前注册 9 个执行后端：
 
 | 层级 | 后端标识 | 目标运行时 |
 |---|---|---|
 | Sandbox 层（2 个） | `docker-default-v1`、`docker-nested-v2` | 标准 Docker 容器隔离与受限嵌套权限（Linux 下配合内置 AppArmor 策略） |
-| Harness 层（6 个） | `codex-native-v1`、`dsh-native-v1`、`pi-extension-v1`、`opencode-plugin-v1`、`mcode-hooks-v1`、`zcode-hooks-v1` | 对应 6 种受管 Harness 的原生权限机制、私有扩展或钩子拦截 |
+| Harness 层（7 个） | `codex-native-v1`、`dsh-native-v1`、`pi-extension-v1`、`opencode-plugin-v1`、`mcode-hooks-v1`、`zcode-hooks-v1`、`claude-code-hooks-v1` | 对应 7 种受管 Harness 的原生权限机制、私有扩展或钩子拦截 |
 
 ### 受保护路径与全权限容器信任范围
 

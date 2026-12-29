@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "builtin-devdesk-agent-assistant-mcode-minimax-m4",
+  "revision": 1,
+  "name": "DevDesk Assistant · mcode · MiniMax M4",
+  "scope": "global",
+  "role_ref": "builtin-devdesk-role-assistant:1",
+  "capability_ref": "builtin-devdesk-capability-assistant-mcode-minimax-m4:1",
+  "data": {}
+}

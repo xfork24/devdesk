@@ -88,7 +88,7 @@ Host、Web Core、领域 SDK 和各领域包独立发行。从仓库根目录运
 
 | 发行制品 | 版本 / 文件名 | 合同与用途 |
 |---|---|---|
-| Core Host | `devdesk-core-host-0.6.0-<target>.tar.gz` | JSON-RPC 2.0、清单格式 2、领域协议 3；SQLite 基线全局 v25、项目 v66；支持 6 种受管 Harness。同一二进制也用于集群角色 |
+| Core Host | `devdesk-core-host-0.6.0-<target>.tar.gz` | JSON-RPC 2.0、清单格式 2、领域协议 3；SQLite 基线全局 v26、项目 v66；支持 7 种受管 Harness。同一二进制也用于集群角色 |
 | Web Core | `devdesk-core-web-0.6.0.tar.gz` | `web.react` 渲染目标、Web SDK 主版本 `1`、Web Kit `0.6`；提供共享前端运行时 `/assets/devdesk-ui.mjs` 与 `/assets/devdesk-kit.mjs` |
 | Domain SDK | `@devdesk/domain-sdk` `0.6.0` | 领域开发 CLI、JSON Schema、Host 能力快照、Worker 引导与 Web `.d.ts`（供开发端构建领域 ZIP） |
 | 软件开发领域包 | `software-development-<版本>.zip` | 清单格式 2，依赖 `engineering.git/1` 与 `engineering.tests/1`，提供 Feature、Task、独立测试与 PR 交付工作台。版本以包内 `domain.json` 为准 |
@@ -143,10 +143,10 @@ docker pull node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced3
 
 ## 模型与运行准备
 
-DevDesk 受管运行 Codex、DSH、Pi、OpenCode、mcode 和 ZCode 六种 Harness，全部支持根经理编排与角色讨论，固定版本见 [Agent 运行与通信](agent-runtime.md#6-种受管-harness-与-docker-sandbox)。首次使用按以下顺序准备：
+DevDesk 受管运行 Codex、DSH、Pi、OpenCode、mcode、ZCode 和 Claude Code 七种 Harness，全部支持根经理编排与角色讨论，固定版本见 [Agent 运行与通信](agent-runtime.md#7-种受管-harness-与-docker-sandbox)。首次使用按以下顺序准备：
 
 1. 准备执行镜像（`runtime.prepare`）。在「设置」中选择默认 Agent Harness，点击「准备所选 Harness 执行镜像」，也可以在基础组件页为某个 Harness 修订单独准备。首次派发步骤或发起讨论时会自动准备。
-2. 配置模型服务商与凭据。按 Harness 配置凭据与服务地址。Codex 使用官方 OAuth（数据集私有认证文件），Ollama 默认免密，ZCode 使用智谱编程订阅，MiniMax Code 使用 MiniMax M Plan。在编辑器选择智谱、MiniMax 或 DeepSeek 时可实时拉取 DSH 模型目录，保存的 Model 按服务商系列在多 Harness 间共享。
+2. 配置模型服务商与凭据。按 Harness 配置凭据与服务地址。Codex 使用官方 OAuth（数据集私有认证文件），Claude Code 使用 Claude 订阅的官方网页登录，授权后把网页显示的授权码粘贴回设置页，Ollama 默认免密，ZCode 使用智谱编程订阅，MiniMax Code 使用 MiniMax M Plan。在编辑器选择智谱、MiniMax 或 DeepSeek 时可实时拉取 DSH 模型目录，保存的 Model 按服务商系列在多 Harness 间共享。
 3. 使用本机 Ollama 时检查容器能否连通。宿主的回环地址在容器连接中转换为 `host.docker.internal`。Linux 的 `host-gateway` 只解决地址解析，只监听 `127.0.0.1` 的 Ollama 仍然连不上，须配置监听地址或可达代理。使用远程 Docker daemon 时，网关不一定指向 Host 本机。DevDesk 不自动拉取模型，Sandbox 禁网时推理请求会被阻止。
 4. 首次准备 ZCode 时，Host 下载固定摘要的官方源码归档，在本机 Docker 内编译 CLI。镜像构建与导出共用 40 分钟时限，完成后复用本地缓存。
 5. 为项目的编排角色和执行角色绑定 Agent，核对 Sandbox 与双层权限绑定。先用一次角色讨论验证模型连通与工具授权，再启动正式工作流。
@@ -161,6 +161,7 @@ DevDesk 受管运行 Codex、DSH、Pi、OpenCode、mcode 和 ZCode 六种 Harnes
 |---|---|---|
 | Codex | 官方 OAuth 与模型源 | 可禁网，外层继续服务模型 |
 | DSH | 冻结模型源 | 受限文件模式且限定原生工具时可禁网 |
+| Claude Code | `api.anthropic.com` 与 `platform.claude.com`，工具走会话通道 | 沿用外层约束 |
 | Pi | 冻结模型源，工具走进程内扩展 | 沿用外层约束 |
 | OpenCode、MiniMax Code、ZCode | 冻结模型源与轮次 MCP 桥 | 沿用外层约束 |
 | Tests | 无网络 | 无网络 |
@@ -204,7 +205,7 @@ Core 数据位于 `<data>/core/`，各领域项目默认位于 `<data>/<domain-i
 ./devdesk-host storage migrate --data /path/to/data
 ```
 
-`migrate` 支持同一数据集混合全局 v24/v25、项目及讨论 v64/v66。项目与讨论 v65 没有迁移路径，只能只读导出。只升级全局 v24 时用 `storage upgrade-global`。支持范围、备份位置、回退与历史只读导出见[离线存储升级与回退](data-and-recovery.md#离线存储升级与回退)。
+`migrate` 支持同一数据集混合全局 v24/v25/v26、项目及讨论 v64/v66。项目与讨论 v65 没有迁移路径，只能只读导出。只升级全局库时用 `storage upgrade-global`。支持范围、备份位置、回退与历史只读导出见[离线存储升级与回退](data-and-recovery.md#离线存储升级与回退)。
 
 ### 退出与排空
 

@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-reviewer-mcode-minimax-m4",
+  "revision": 1,
+  "name": "Independent Reviewer · MCode · MiniMax M4",
+  "scope": "global",
+  "capability_ref": "software-development.capability-reviewer-mcode-minimax-m4:1",
+  "role_ref": "software-development.role-reviewer:2",
+  "data": {}
+}

@@ -1,6 +1,6 @@
 # 通用内核目录清单（`kernel/core/`）
 
-`kernel/core/` 是内核的出厂配置目录，当前为 `schema_version: 1`、`bundle_version: "core-v24"`，共 15 个源分类、278 条源定义，其中 4 条是归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。条目以 [`manifest.json`](../../kernel/core/manifest.json) 为准，配套文件是 [`defaults.json`](../../kernel/core/defaults.json) 与反向引用索引 `reference-usage.json`。
+`kernel/core/` 是内核的出厂配置目录，当前为 `schema_version: 1`、`bundle_version: "core-v25"`，共 15 个源分类、328 条源定义，其中 4 条是归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。条目以 [`manifest.json`](../../kernel/core/manifest.json) 为准，配套文件是 [`defaults.json`](../../kernel/core/defaults.json) 与反向引用索引 `reference-usage.json`。
 
 ## 1. 出厂默认选择（`defaults.json`）
 
@@ -19,7 +19,7 @@
 
 `tool_selections` 列出各内核行为接受的工具修订，见[内核目录说明第 4 节](README.md#4-工具定义与实现的分界)。
 
-## 2. 分类总览（15 类 / 278 条）
+## 2. 分类总览（15 类 / 328 条）
 
 | 源分类（`type`） | 数量 | 用途概述 |
 |---|---:|---|
@@ -29,16 +29,16 @@
 | `standard` | 1 | 旧基础维护标准归档 |
 | `workflow` | 2 | 问题诊断流程，旧基础测试流程归档 |
 | `delivery_type` | 7 | 问题证据与诊断结论、基础测试回执、目标交付文档、文件、归档及源码 |
-| `capability` | 73 | 平台助手、管理员、Agent 自我改进和问题诊断的能力装配 |
-| `agent` | 72 | 平台助手、管理员和只读问题诊断各有 24 种 Harness 和模型组合 |
-| `model` | 8 | 内置预置模型定义 |
-| `harness` | 6 | 六种受管 Harness |
+| `capability` | 94 | 平台助手、管理员、Agent 自我改进和问题诊断的能力装配 |
+| `agent` | 93 | 平台助手、管理员和只读问题诊断各有 31 种 Harness 和模型组合 |
+| `model` | 13 | 内置预置模型定义 |
+| `harness` | 7 | 七种受管 Harness |
 | `sandbox` | 1 | 受管 Docker 沙箱镜像配方 |
-| `model_provider` | 15 | 按 Harness 归属的模型服务路由 |
-| `model_catalog` | 5 | 非 Codex Harness 的固定模型目录 |
+| `model_provider` | 16 | 按 Harness 归属的模型服务路由 |
+| `model_catalog` | 5 | 五种 Harness 的固定模型目录，Codex 与 Claude Code 使用自身目录 |
 | `permission_profile` | 4 | v2 不可变权限预设（Harness 2 条 + Sandbox 2 条，Full Access / Read-Only） |
-| `tool` | 70 | 6 条 `harness.native` 原生工具 + 64 条通用 `platform` 平台工具 |
-| **合计** | **278** | |
+| `tool` | 71 | 7 条 `harness.native` 原生工具 + 64 条通用 `platform` 平台工具 |
+| **合计** | **328** | |
 
 平台助手 `builtin-devdesk-role-assistant:1` 的 Capability 引用两个 Skill、一份 Spec 和五个 `capability.*` 工具，另带配置读取与规范预检工具。管理员和平台助手的角色、工具范围与默认绑定相互独立。
 
@@ -48,7 +48,7 @@
 
 ## 3. 空领域管理员与交付配置（5 类）
 
-没有激活领域 ZIP 时，仍可使用管理员 DevDesk Manager。它可选 24 种组合：Codex 2 种，DSH、Pi、OpenCode 各 6 种，mcode、ZCode 各 2 种。各组合的管理技能与平台工具相同，原生工具随 Harness 选择。下表列出默认管理员及其交付配置。
+没有激活领域 ZIP 时，仍可使用管理员 DevDesk Manager。它可选 31 种组合：Codex 2 种，Claude Code 3 种，DSH、Pi 各 6 种，OpenCode 8 种，mcode、ZCode 各 3 种。各组合的管理技能与平台工具相同，原生工具随 Harness 选择。下表列出默认管理员及其交付配置。
 
 | 分类 | 源标识与修订 | 名称 | 核心定义 |
 |---|---|---|---|
@@ -62,7 +62,7 @@
 
 领域业务分析师的 Role、Capability、Agent 和访谈 Skill 随[领域接入包](../plugins/domain-onboarding.md)提供。旧数据集中的同名出厂修订仅供历史会话和签署追溯。
 
-## 4. 模型定义（`model`，8 条）
+## 4. 模型定义（`model`，13 条）
 
 全部内置模型均声明支持 `["structured-output", "tool-calling"]` 能力：
 
@@ -70,14 +70,21 @@
 |---|---|---|---|---:|---:|---|
 | `builtin-model-gpt-6-3-astra-high:1` | GPT-6.3 Astra High | `openai` | `gpt-6.3-astra` | 未覆写（由服务决定） | 未覆写（由服务决定） | `reasoning_effort: "high"` |
 | `builtin-model-gpt-6-2-sol-high:1` | GPT-6.2 Sol High | `openai` | `gpt-6.2-sol` | 未覆写（由服务决定） | 未覆写（由服务决定） | `reasoning_effort: "high"` |
+| `builtin-model-claude-opus-5-6-high:1` | Claude Opus 5.6 High | `anthropic` | `claude-opus-5-6` | 未覆写（由服务决定） | 未覆写（由服务决定） | `reasoning_effort: "high"` |
+| `builtin-model-claude-sonnet-5-6-high:1` | Claude Sonnet 5.6 High | `anthropic` | `claude-sonnet-5-6` | 未覆写（由服务决定） | 未覆写（由服务决定） | `reasoning_effort: "high"` |
+| `builtin-model-claude-fable-5-2-high:1` | Claude Fable 5.2 High | `anthropic` | `claude-fable-5-2` | 未覆写（由服务决定） | 未覆写（由服务决定） | `reasoning_effort: "high"` |
+| `builtin-model-minimax-m4:1` | MiniMax M4 | `minimax-cn` | `MiniMax-M4` | `1,000,000` | `262,144` | `{}` |
 | `builtin-model-minimax-m3-1-flash:1` | MiniMax M3.1 Flash | `minimax-cn` | `MiniMax-M3.1-Flash` | `1,000,000` | `524,288` | `{}` |
 | `builtin-model-minimax-m3:1` | MiniMax M3 | `minimax-cn` | `MiniMax-M3` | `1,000,000` | `524,288` | `{}` |
+| `builtin-model-glm-5-4:1` | GLM 5.4 | `zai-coding-cn` | `glm-5.4` | `1,000,000` | `131,072` | `{}` |
 | `builtin-model-glm-5-3:1` | GLM 5.3 | `zai-coding-cn` | `glm-5.3` | `1,000,000` | `131,072` | `{}` |
 | `builtin-model-glm-5-3-flash:1` | GLM 5.3 Flash | `zai-coding-cn` | `glm-5.3-flash` | `1,000,000` | `131,072` | `{}` |
 | `builtin-model-deepseek-pro:1` | DeepSeek Pro | `deepseek` | `deepseek-v4-pro` | `1,048,576` | `393,216` | `{}` |
 | `builtin-model-deepseek-flash:1` | DeepSeek Flash | `deepseek` | `deepseek-flash` | `1,048,576` | `393,216` | `{}` |
 
-## 5. Harness 定义（`harness`，6 条）
+GLM 5.4 与 MiniMax M4 始终思考，思考深度取服务商默认值，思考内容计入最大输出。
+
+## 5. Harness 定义（`harness`，7 条）
 
 每个内置 Harness 固定其供应商、运行时版本、入口命令、安装源及支持能力：
 
@@ -89,6 +96,7 @@
 | `builtin-harness-mcode-managed:2` | MiniMax Code Harness | `mcode` | `0.7.9` | `["mcode", "acp"]` | `@minimax-ai/code`（MIT，npm `11.16.0`） | 上述 4 项 + `dynamic-tools`, `external-tools`, `platform-tools`, `orchestration` |
 | `builtin-harness-opencode-managed:2` | OpenCode Harness | `opencode` | `2.4.1` | `["opencode", "acp"]` | Linux arm64/amd64 容器二进制 release SHA-256（MIT） | 上述 4 项 + `dynamic-tools`, `external-tools`, `platform-tools`, `orchestration` |
 | `builtin-harness-pi-managed:2` | Pi Harness | `pi` | `1.6.0` | `["pi", "--mode", "rpc"]` | `@earendil-works/pi-coding-agent`（MIT），`PI_CODING_AGENT_DIR=/state/pi`、`PI_OFFLINE=1` | 上述 4 项 + `dynamic-tools`, `external-tools`, `platform-tools`, `orchestration` |
+| `builtin-harness-claude-code-managed:1` | Claude Code Harness | `claude_code` | `2.1.358` | `["claude"]` | `@anthropic-ai/claude-code`（npm `11.16.0`，专有许可，需登录 Claude 订阅），`CLAUDE_CONFIG_DIR=/state/claude`，关闭自动更新与非必要外联 | 上述 4 项 + `dynamic-tools`, `external-tools`, `platform-tools`, `orchestration` |
 
 DSH v3 配方引用受版本控制的资产，执行时使用只读挂载中的策略与 runner。Runner 前缀的 `--allow-network` 由冻结的 DevDesk 权限提供，其余参数由 DSH 负责。
 
@@ -106,15 +114,16 @@ DSH v3 配方引用受版本控制的资产，执行时使用只读挂载中的�
 
 构建镜像时，由选定的 Harness 与 Sandbox 源定义生成 Dockerfile，在独立临时目录中执行，不复制仓库根目录。
 
-## 7. 模型服务（`model_provider`，15 条）与模型目录（`model_catalog`，5 条）
+## 7. 模型服务（`model_provider`，16 条）与模型目录（`model_catalog`，5 条）
 
-### 7.1 `model_provider`（15 条）
+### 7.1 `model_provider`（16 条）
 
 模型服务按所属 Harness 分组，登记认证类型、协议、端点与凭据变量：
 
 | 源标识与修订 | `harness` | `id` | `kind` | `protocol` | 端点（`endpoint`） | API Key 环境变量 / 要求 |
 |---|---|---|---|---|---|---|
 | `builtin-model-provider-openai:1` | `codex` | `openai` | `oauth_managed` | （原生托管） | （原生托管） | OAuth 托管，`requires_key: false` |
+| `builtin-model-provider-anthropic:1` | `claude_code` | `anthropic` | `oauth_managed` | （原生托管） | （原生托管） | OAuth 托管，`requires_key: false` |
 | `builtin-model-provider-deepseek:1` | `dsh` | `deepseek` | `cloud_subscription` | `deepseek-native` | `https://api.deepseek.com` | `DEEPSEEK_API_KEY`（必需） |
 | `builtin-model-provider-zai-coding-cn:1` | `dsh` | `zai-coding-cn` | `cloud_subscription` | `openai-completions` | `https://open.bigmodel.cn/api/coding/paas/v4` | `ZAI_CODING_CN_API_KEY`（必需） |
 | `builtin-model-provider-minimax-cn:1` | `dsh` | `minimax-cn` | `cloud_subscription` | `anthropic-messages` | `https://api.minimax.cn/anthropic` | `MINIMAX_CN_API_KEY`（必需） |
@@ -132,7 +141,7 @@ DSH v3 配方引用受版本控制的资产，执行时使用只读挂载中的�
 
 ### 7.2 `model_catalog`（5 条）
 
-每条 `model_catalog` 用 `recipe_digest` 绑定固定运行时配方，列出覆盖的 `provider_ref` 及模型的上下文与输出窗口。Codex 使用原生 OAuth 模型目录，没有静态 `model_catalog`。
+每条 `model_catalog` 用 `recipe_digest` 绑定固定运行时配方，列出覆盖的 `provider_ref` 及模型的上下文与输出窗口。Codex 使用原生 OAuth 模型目录，Claude Code 使用所装版本自带的目录，两者没有静态 `model_catalog`。GLM 5.4 与 MiniMax M4 的容量写在模型记录里，不在这些目录中。
 
 | 源标识与修订 | 名称 | 涵盖服务与固定模型 |
 |---|---|---|
@@ -153,11 +162,11 @@ DSH v3 配方引用受版本控制的资产，执行时使用只读挂载中的�
 | `builtin-permission-sandbox-full-access:2` | Sandbox Full Access | `sandbox` | `filesystem: full_access`、`network: enabled` |
 | `builtin-permission-sandbox-read-only:1` | Sandbox Read-Only | `sandbox` | `filesystem: read_only`、`network: enabled` |
 
-## 9. 工具定义（`tool`，70 条）
+## 9. 工具定义（`tool`，71 条）
 
 `kernel/core/tools/` 发布 6 条 `harness.native` 占位工具和 64 条通用 `platform` 平台工具。输入参数与语义见[工具与原语参考](../design/reference/tools-and-primitives.md)。
 
-### 9.1 Harness 原生工具（`implementation: "harness.native"`，6 条）
+### 9.1 Harness 原生工具（`implementation: "harness.native"`，7 条）
 
 | 源标识与修订 | `qualified_name` | 绑定 `harness_provider` |
 |---|---|---|
@@ -167,6 +176,7 @@ DSH v3 配方引用受版本控制的资产，执行时使用只读挂载中的�
 | `builtin-tool-opencode-native:2` | `opencode.native` | `opencode` |
 | `builtin-tool-pi-native:2` | `pi.native` | `pi` |
 | `builtin-tool-zcode-native:2` | `zcode.native` | `zcode` |
+| `builtin-tool-claude-code-native:1` | `claude_code.native` | `claude_code` |
 
 ### 9.2 通用平台工具（`implementation: "platform"`，64 条）
 

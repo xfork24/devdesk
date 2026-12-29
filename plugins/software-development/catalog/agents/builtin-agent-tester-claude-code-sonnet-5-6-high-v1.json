@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-tester-claude-code-sonnet-5-6-high",
+  "revision": 1,
+  "name": "Test Engineer · Claude Code · Claude Sonnet 5.6 High",
+  "scope": "global",
+  "role_ref": "software-development.role-tester:2",
+  "capability_ref": "software-development.capability-tester-claude-code-sonnet-5-6-high:1",
+  "data": {}
+}

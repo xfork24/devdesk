@@ -48,7 +48,7 @@ pub(super) fn command(launch: &Launch, tools: &[&str]) -> Result<Vec<String>> {
         "stdio",
         "--permission-mode",
         "default",
-        // Neither the user's nor the repository's settings, servers and commands.
+        // Neither the user's nor the workspace's own settings, servers and commands.
         "--setting-sources",
         "",
         "--strict-mcp-config",

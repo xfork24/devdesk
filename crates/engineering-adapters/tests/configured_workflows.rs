@@ -11727,7 +11727,9 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
             .unwrap();
         assert_eq!(
             plan.document.orchestrator_role_ref.as_deref(),
-            Some("software-development.role-team-manager:2")
+            Some(crate::runtime::shipped(
+                "software-development.role-team-manager"
+            ))
         );
         assert_eq!(plan.document.planning_units().len(), count);
         let keys = plan.document.stages.iter().map(|s| s.key.clone()).collect();
@@ -11804,7 +11806,9 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
                     .steps
                     .iter()
                     .any(|step| plan.document.role(step)
-                        == Some("software-development.role-team-manager:2"))
+                        == Some(crate::runtime::shipped(
+                            "software-development.role-team-manager"
+                        )))
             );
             let review = plan
                 .document

@@ -17,7 +17,7 @@
 
 | 层 | 扩展组 | 工具定义 | 处理器实现 |
 |---|---|---|---|
-| L0 | 无（随 Host） | [`kernel/core/tools/`](../../kernel/core/tools/)：平台工具和 6 个 Harness 原生工具占位 | `crates/core` 中用 `handler_registrations!` 登记的模块，汇总在 [`kernel_handlers.rs`](../../crates/core/src/extension_spi/kernel_handlers.rs) 的 `KERNEL_HANDLER_GROUPS`：`agent_messages`、`agent_context`、`spec_lint`、`manager_workspace`、`controllers`、`platform_facts`。`material.process` 的执行在 Host 的 [`material_processor.rs`](../../crates/host/src/transport/material_processor.rs) |
+| L0 | 无（随 Host） | [`kernel/core/tools/`](../../kernel/core/tools/)：平台工具和 7 个 Harness 原生工具占位 | `crates/core` 中用 `handler_registrations!` 登记的模块，汇总在 [`kernel_handlers.rs`](../../crates/core/src/extension_spi/kernel_handlers.rs) 的 `KERNEL_HANDLER_GROUPS`：`agent_messages`、`agent_context`、`spec_lint`、`manager_workspace`、`controllers`、`platform_facts`。`material.process` 的执行在 Host 的 [`material_processor.rs`](../../crates/host/src/transport/material_processor.rs) |
 | L1 | `core.workspace/1` | [`kernel/core-workspace/`](../../kernel/core-workspace/)：清单 `extension.json` 和 `tools/` | [`crates/adapters/src/extensions/core_workspace.rs`](../../crates/adapters/src/extensions/core_workspace.rs) |
 | L1 | `engineering.git/1` | 清单 [`kernel/engineering-git/extension.json`](../../kernel/engineering-git/extension.json)，工具在 [`kernel/engineering/tools/`](../../kernel/engineering/tools/) | [`crates/engineering/src/platform/platform_plan.rs`](../../crates/engineering/src/platform/platform_plan.rs)，端口实现在 `crates/engineering-adapters` |
 | L1 | `engineering.tests/1` | 清单 [`kernel/engineering-tests/extension.json`](../../kernel/engineering-tests/extension.json)，工具在 [`kernel/engineering/tools/`](../../kernel/engineering/tools/) | [`crates/engineering/src/testing/mod.rs`](../../crates/engineering/src/testing/mod.rs) |
@@ -45,7 +45,7 @@
 | `engineering.tests/1` | `tests.run` | `engineering-tool-tests-run:3` |
 | | `tests.project` | `engineering-tool-project-tests:3` |
 
-L0 工具按用途分组的清单见[通用内核目录清单第 9 节](core-catalog.md#9-工具定义tool70-条)。
+L0 工具按用途分组的清单见[通用内核目录清单第 9 节](core-catalog.md#9-工具定义tool71-条)。
 
 ## 3. 注册
 
@@ -87,6 +87,7 @@ Agent 不查询全局注册表。它能看到的工具由以下几层逐步收�
 | Codex | `thread/start` 或 `thread/resume` 参数中的 `dynamicTools` |
 | DSH | `profile.yaml` 中 `devdesk-tool-boundary` 的 `dynamicTools` |
 | Pi | 写入 `dynamic-tools.json`，由 Pi 扩展回调 |
+| Claude Code | `initialize` 声明进程内 MCP 服务，工具清单与调用经 `mcp_message` 在同一条标准输入输出上应答 |
 | OpenCode、mcode、ZCode（ACP） | 每轮启动一个本机 MCP 桥（[`bridge.rs`](../../crates/adapters/src/harness/bridge.rs)，路径 `/mcp`，Bearer 令牌绑定到该轮），通过 `tools/list` 提供；提供方可能再加自己的命名空间前缀，例如 mcode 的 `mcp__devdesk__` |
 
 Harness 自带的 `read`、`bash`、`edit`、`write` 不走这条链路。`builtin-tool-*-native` 只在配置中登记这些原生能力，由 Harness 和 Sandbox 两层权限后端约束。

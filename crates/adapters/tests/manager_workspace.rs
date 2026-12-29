@@ -627,7 +627,7 @@ fn non_manager_agents_cannot_open_project_management_controllers() {
     let manager = cmd(&e, "manager.open", Some(&project), json!({}));
     assert_eq!(
         manager["controller"]["role_ref"],
-        "software-development.role-team-manager:2"
+        crate::runtime::shipped("software-development.role-team-manager")
     );
 }
 

@@ -22,7 +22,7 @@
 
 | 目录来源 | 资产位置 | 职责与可见范围 |
 |---|---|---|
-| 内核核心目录 | [`kernel/core/manifest.json`](../../kernel/core/manifest.json) | 发布内置 Model、ModelProvider、ModelCatalog、Harness、Sandbox、PermissionProfile、内核平台工具、6 个 Harness 原生工具组、管理员与助手岗位及其 Agent、问题诊断 Workflow、Agent 改进 Capability，以及通用 Delivery 和 Spec。对所有项目与空领域工作台可用 |
+| 内核核心目录 | [`kernel/core/manifest.json`](../../kernel/core/manifest.json) | 发布内置 Model、ModelProvider、ModelCatalog、Harness、Sandbox、PermissionProfile、内核平台工具、7 个 Harness 原生工具组、管理员与助手岗位及其 Agent、问题诊断 Workflow、Agent 改进 Capability，以及通用 Delivery 和 Spec。对所有项目与空领域工作台可用 |
 | 工程扩展目录 | [`kernel/engineering/manifest.json`](../../kernel/engineering/manifest.json) | 发布 `engineering-` 前缀的工程扩展工具定义。仅当活动领域包在 `requires.extensions` 声明 `engineering.git/1` 或 `engineering.tests/1` 时，才对对应领域项目开放 |
 | 通用工作区扩展 | [`kernel/core-workspace/manifest.json`](../../kernel/core-workspace/manifest.json) | 发布文件工作区工具定义，随 `core.workspace/1` 注册。领域包声明该扩展后可引用工具 |
 | 领域包目录 | 各领域 ZIP `configurations/`（如 [`plugins/software-development/catalog/manifest.json`](../../plugins/software-development/catalog/manifest.json)） | 发布领域专属的 Role、Capability、Agent、Workflow、Delivery、Spec、Standard、领域工具与默认绑定。领域激活后，项目创建前即可从配置目录读取；包内及领域内新建的 Role/配置按领域作用域展示 |

@@ -887,9 +887,10 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
     let defaults = e.configuration_defaults(None).unwrap();
     let codex_manager = state
         .resolve_agent(
-            defaults["role_agent_bindings"]["software-development.role-team-manager:2"]
-                .as_str()
-                .unwrap(),
+            defaults["role_agent_bindings"]
+                [crate::runtime::shipped("software-development.role-team-manager")]
+            .as_str()
+            .unwrap(),
         )
         .unwrap();
     let native_tools = vec![DEFAULT_DSH_NATIVE_TOOL_ID.to_owned()];
@@ -917,8 +918,8 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
             "reviewer",
             "team-manager",
         ] {
-            let role_ref = format!("software-development.role-{role}:2");
-            let agent_id = defaults["role_agent_bindings"][&role_ref].as_str().unwrap();
+            let role_ref = crate::runtime::shipped(&format!("software-development.role-{role}"));
+            let agent_id = defaults["role_agent_bindings"][role_ref].as_str().unwrap();
             let composition = state
                 .resolve_agent_with_runtime(agent_id, Some(&runtime))
                 .unwrap();
@@ -1025,6 +1026,26 @@ fn shared_models_select_exact_subscription_connectors_per_harness() {
             "zcode-zai-coding-cn",
         ),
         ("builtin-harness-pi-managed:2", flash, "pi-zai-coding-cn"),
+        (
+            "builtin-harness-zcode-managed:3",
+            "builtin-model-glm-5-4:1",
+            "zcode-zai-coding-cn",
+        ),
+        (
+            "builtin-harness-opencode-managed:2",
+            "builtin-model-glm-5-4:1",
+            "opencode-zai-coding-cn",
+        ),
+        (
+            "builtin-harness-opencode-managed:2",
+            "builtin-model-minimax-m4:1",
+            "opencode-minimax-cn",
+        ),
+        (
+            "builtin-harness-mcode-managed:2",
+            "builtin-model-minimax-m4:1",
+            "mcode-minimax-cn",
+        ),
     ] {
         let harness = state.configuration(name).unwrap();
         let row = state.configuration(model).unwrap();
@@ -1064,8 +1085,13 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
     let project = project["id"].as_str().unwrap();
     let defaults = engine.configuration_defaults(Some(project)).unwrap();
     let state = engine.store.snapshot().unwrap();
-    let glm = ["glm-5-3", "glm-5-3-flash"];
-    let minimax = ["minimax-m3-1-flash", "minimax-m3"];
+    let glm = ["glm-5-3", "glm-5-3-flash", "glm-5-4"];
+    let minimax = ["minimax-m3-1-flash", "minimax-m3", "minimax-m4"];
+    let claude = [
+        "claude-opus-5-6-high",
+        "claude-sonnet-5-6-high",
+        "claude-fable-5-2-high",
+    ];
     let six = [
         "glm-5-3",
         "glm-5-3-flash",
@@ -1074,6 +1100,7 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
         "deepseek-pro",
         "deepseek-flash",
     ];
+    let opencode = [six.as_slice(), &["glm-5-4", "minimax-m4"]].concat();
     // The current revision of each agent: older revisions stay readable but are not offered.
     let mut latest = std::collections::BTreeMap::<&str, &ConfigurationRecord>::new();
     // `agent-product-project-manager` predates the harness x model matrix; it stays
@@ -1101,14 +1128,22 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
         .iter()
         .map(|agent| agent.capability_ref.as_deref().unwrap())
         .collect::<std::collections::BTreeSet<_>>();
-    assert_eq!(specialists.len(), 2);
+    let variants = [
+        "gpt-6-3-astra-codex",
+        "opus-5-6-claude-code",
+        "sonnet-5-6-claude-code",
+        "fable-5-2-claude-code",
+    ];
+    assert_eq!(specialists.len(), 2 * variants.len());
     for target in ["test-method", "workflow"] {
-        let identity =
-            format!("software-development.capability-{target}-improvement-gpt-6-3-astra-codex:");
-        assert!(
-            specialist_refs.iter().any(|id| id.starts_with(&identity)),
-            "{identity} {specialist_refs:?}"
-        );
+        for variant in variants {
+            let identity =
+                format!("software-development.capability-{target}-improvement-{variant}:");
+            assert!(
+                specialist_refs.iter().any(|id| id.starts_with(&identity)),
+                "{identity} {specialist_refs:?}"
+            );
+        }
     }
     let bindings = defaults["role_agent_bindings"].as_object().unwrap();
     let software_roles = bindings
@@ -1124,12 +1159,17 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
         bindings[administrator],
         shipped["role_agent_bindings"][administrator]
     );
-    assert_eq!(catalog_agents.len(), 24 * software_roles.len());
+    assert_eq!(catalog_agents.len(), 31 * software_roles.len());
     for (driver, harness_ref, models) in [
         (
             "codex",
             "builtin-harness-codex-managed:2",
             ["gpt-6-2-sol-high", "gpt-6-3-astra-high"].as_slice(),
+        ),
+        (
+            "claude_code",
+            "builtin-harness-claude-code-managed:1",
+            claude.as_slice(),
         ),
         ("zcode", "builtin-harness-zcode-managed:3", glm.as_slice()),
         (
@@ -1140,7 +1180,7 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
         (
             "opencode",
             "builtin-harness-opencode-managed:2",
-            six.as_slice(),
+            opencode.as_slice(),
         ),
         ("pi", "builtin-harness-pi-managed:2", six.as_slice()),
         (
@@ -1153,7 +1193,10 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
         for model in models {
             let model_ref = format!("builtin-model-{model}:1");
             let mut runtime_bindings = serde_json::Map::new();
-            let native_tool = format!("builtin-tool-{driver}-native:2");
+            let native_tool = crate::runtime::kernel_shipped(&format!(
+                "builtin-tool-{}-native",
+                driver.replace('_', "-")
+            ));
             for &(role, default_agent) in &software_roles {
                 let matching = catalog_agents
                     .iter()
@@ -1269,6 +1312,10 @@ fn product_manager_matches_the_team_manager_harness_and_model_matrix() {
             "builtin-harness-opencode-managed:2",
             "builtin-model-deepseek-pro:1",
         ),
+        (
+            "builtin-harness-claude-code-managed:1",
+            "builtin-model-claude-sonnet-5-6-high:1",
+        ),
     ];
     for (harness, model) in pairs {
         let provider = state.configuration(harness).unwrap().data["provider"]
@@ -1282,7 +1329,13 @@ fn product_manager_matches_the_team_manager_harness_and_model_matrix() {
             .resolve_agent_with_runtime(product_agent, Some(&override_binding))
             .unwrap();
         // Only the harness's own tool changes; the platform tools stay the role's.
-        let mut tools = vec![format!("builtin-tool-{provider}-native:2")];
+        let mut tools = vec![
+            crate::runtime::kernel_shipped(&format!(
+                "builtin-tool-{}-native",
+                provider.replace('_', "-")
+            ))
+            .to_string(),
+        ];
         tools.extend(
             selected
                 .tools

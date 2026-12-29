@@ -3,6 +3,9 @@
 use super::*;
 const SNAPSHOT: &str = "improvement_handoff_snapshot";
 const SCHEMA: &str = "schema_validation";
+/// The platform's own improvement capability. A package may ship the same specialist for
+/// several runtimes; an approval that names none gets the one on this capability's runtime.
+const DEFAULT_IMPROVER: &str = "builtin-capability-agent-improvement";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -35,26 +38,45 @@ impl Engine {
             "主管已关闭自我改进",
         )?;
         let group = receiver::package(base);
-        let mut candidates = catalog.records("agent").filter(|r| {
-            catalog.is_head(r)
-                && group.is_some()
-                && receiver::package(r) == group
-                && r.refs["role_ref"] == role.id
-                && configuration_visible(&state, r, Some(project))
-                && !configuration_retired(&state, r)
-                && r.refs["capability_ref"]
-                    .as_str()
-                    .and_then(|id| state.configuration(id).ok())
-                    .and_then(|cap| improvement_capability(&cap.data).ok().flatten())
-                    .is_some_and(|c| c.targets.contains(&ImprovementAsset::Workflow))
-        });
+        let capability = |r: &ConfigurationRecord| {
+            r.refs["capability_ref"]
+                .as_str()
+                .and_then(|id| state.configuration(id).ok())
+        };
+        let mut candidates: Vec<_> = catalog
+            .records("agent")
+            .filter(|r| {
+                catalog.is_head(r)
+                    && group.is_some()
+                    && receiver::package(r) == group
+                    && r.refs["role_ref"] == role.id
+                    && configuration_visible(&state, r, Some(project))
+                    && !configuration_retired(&state, r)
+                    && capability(r)
+                        .and_then(|cap| improvement_capability(&cap.data).ok().flatten())
+                        .is_some_and(|c| c.targets.contains(&ImprovementAsset::Workflow))
+            })
+            .collect();
+        if candidates.len() > 1
+            && let Some(default) = catalog
+                .records("capability")
+                .find(|r| r.definition_id == DEFAULT_IMPROVER && catalog.is_head(r))
+        {
+            candidates.retain(|r| {
+                capability(r).is_some_and(|cap| {
+                    ["harness_ref", "model_ref"]
+                        .iter()
+                        .all(|field| cap.refs[*field] == default.refs[*field])
+                })
+            });
+        }
         let proposer = candidates
-            .next()
+            .first()
             .ok_or_else(|| err("configuration_required", "缺少同包同岗位的流程改进能力"))?
             .id
             .clone();
         require(
-            candidates.next().is_none() && a.reviewer_ref != manager,
+            candidates.len() == 1 && a.reviewer_ref != manager,
             "流程提案能力不唯一，或主管与评审相同",
         )?;
         require(

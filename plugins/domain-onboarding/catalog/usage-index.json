@@ -3,6 +3,33 @@
   "references": {
     "builtin-tool-configuration-read:2": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-fable-5-2-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/14",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-opus-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/14",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-sonnet-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/14",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:2",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -84,6 +111,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.mcode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/14",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-deepseek-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -120,6 +156,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/14",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m3-1-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -133,6 +178,15 @@
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/14",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/14",
         "kind": "reference"
@@ -219,6 +273,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.zcode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/14",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator:17",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
@@ -229,6 +292,33 @@
       }
     ],
     "builtin-tool-material-process:5": [
+      {
+        "reference": "domain-onboarding.cap.role.analyst.claude-code-fable-5-2-high:1",
+        "name": "Domain Business Analysis Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst.claude-code-opus-5-6-high:1",
+        "name": "Domain Business Analysis Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst.claude-code-sonnet-5-6-high:1",
+        "name": "Domain Business Analysis Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
       {
         "reference": "domain-onboarding.cap.role.analyst.codex-gpt-6-3-astra-high:2",
         "name": "Domain Business Analysis Capability · Codex · GPT-6.3 Astra High",
@@ -311,6 +401,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.analyst.mcode-minimax-m4:1",
+        "name": "Domain Business Analysis Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst.opencode-deepseek-flash:5",
         "name": "Domain Business Analysis Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -347,6 +446,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.analyst.opencode-glm-5-4:1",
+        "name": "Domain Business Analysis Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst.opencode-minimax-m3-1-flash:5",
         "name": "Domain Business Analysis Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -360,6 +468,15 @@
         "name": "Domain Business Analysis Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 5,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst.opencode-minimax-m4:1",
+        "name": "Domain Business Analysis Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -437,10 +554,46 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.analyst.zcode-glm-5-4:1",
+        "name": "Domain Business Analysis Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst:10",
         "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 10,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.architect.claude-code-fable-5-2-high:1",
+        "name": "Domain Architecture Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.architect.claude-code-opus-5-6-high:1",
+        "name": "Domain Architecture Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.architect.claude-code-sonnet-5-6-high:1",
+        "name": "Domain Architecture Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -527,6 +680,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.architect.mcode-minimax-m4:1",
+        "name": "Domain Architecture Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.architect.opencode-deepseek-flash:7",
         "name": "Domain Architecture Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -563,6 +725,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.architect.opencode-glm-5-4:1",
+        "name": "Domain Architecture Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.architect.opencode-minimax-m3-1-flash:7",
         "name": "Domain Architecture Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -576,6 +747,15 @@
         "name": "Domain Architecture Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.architect.opencode-minimax-m4:1",
+        "name": "Domain Architecture Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -653,10 +833,46 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.architect.zcode-glm-5-4:1",
+        "name": "Domain Architecture Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.architect:13",
         "name": "Domain Architecture Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.claude-code-fable-5-2-high:1",
+        "name": "Domain Package Engineering Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.claude-code-opus-5-6-high:1",
+        "name": "Domain Package Engineering Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.claude-code-sonnet-5-6-high:1",
+        "name": "Domain Package Engineering Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -752,6 +968,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m4:1",
+        "name": "Domain Package Engineering Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-flash:7",
         "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -788,6 +1013,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-4:1",
+        "name": "Domain Package Engineering Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3-1-flash:7",
         "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -801,6 +1035,15 @@
         "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m4:1",
+        "name": "Domain Package Engineering Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -878,10 +1121,46 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-4:1",
+        "name": "Domain Package Engineering Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer:8",
         "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.claude-code-fable-5-2-high:1",
+        "name": "Independent Requirements Review Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.claude-code-opus-5-6-high:1",
+        "name": "Independent Requirements Review Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.claude-code-sonnet-5-6-high:1",
+        "name": "Independent Requirements Review Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -977,6 +1256,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m4:1",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-flash:11",
         "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -1004,6 +1292,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-glm-5-4:1",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3-1-flash:11",
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -1017,6 +1314,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m4:1",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1094,10 +1400,46 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-4:1",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer:13",
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.tester.claude-code-fable-5-2-high:1",
+        "name": "Independent Acceptance Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.tester.claude-code-opus-5-6-high:1",
+        "name": "Independent Acceptance Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.tester.claude-code-sonnet-5-6-high:1",
+        "name": "Independent Acceptance Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1193,6 +1535,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.tester.mcode-minimax-m4:1",
+        "name": "Independent Acceptance Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.tester.opencode-deepseek-flash:7",
         "name": "Independent Acceptance Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -1229,6 +1580,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.tester.opencode-glm-5-4:1",
+        "name": "Independent Acceptance Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.tester.opencode-minimax-m3-1-flash:7",
         "name": "Independent Acceptance Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -1242,6 +1602,15 @@
         "name": "Independent Acceptance Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.tester.opencode-minimax-m4:1",
+        "name": "Independent Acceptance Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1314,6 +1683,15 @@
         "name": "Independent Acceptance Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.tester.zcode-glm-5-4:1",
+        "name": "Independent Acceptance Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -1402,6 +1780,33 @@
     ],
     "builtin-tool-spec-lint:3": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-fable-5-2-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/15",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-opus-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/15",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-sonnet-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/15",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:2",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -1483,6 +1888,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.mcode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/15",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-deepseek-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -1519,6 +1933,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/15",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m3-1-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -1532,6 +1955,15 @@
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/15",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/15",
         "kind": "reference"
@@ -1618,12 +2050,48 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.zcode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/15",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator:17",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 17,
         "scope": "global",
         "path": "/tools/15",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst.claude-code-fable-5-2-high:1",
+        "name": "Domain Business Analysis Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst.claude-code-opus-5-6-high:1",
+        "name": "Domain Business Analysis Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst.claude-code-sonnet-5-6-high:1",
+        "name": "Domain Business Analysis Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
         "kind": "reference"
       },
       {
@@ -1708,6 +2176,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.analyst.mcode-minimax-m4:1",
+        "name": "Domain Business Analysis Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst.opencode-deepseek-flash:5",
         "name": "Domain Business Analysis Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -1744,6 +2221,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.analyst.opencode-glm-5-4:1",
+        "name": "Domain Business Analysis Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst.opencode-minimax-m3-1-flash:5",
         "name": "Domain Business Analysis Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -1757,6 +2243,15 @@
         "name": "Domain Business Analysis Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 5,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst.opencode-minimax-m4:1",
+        "name": "Domain Business Analysis Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -1834,12 +2329,48 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.analyst.zcode-glm-5-4:1",
+        "name": "Domain Business Analysis Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst:10",
         "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 10,
         "scope": "global",
         "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.architect.claude-code-fable-5-2-high:1",
+        "name": "Domain Architecture Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.architect.claude-code-opus-5-6-high:1",
+        "name": "Domain Architecture Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.architect.claude-code-sonnet-5-6-high:1",
+        "name": "Domain Architecture Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
         "kind": "reference"
       },
       {
@@ -1924,6 +2455,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.architect.mcode-minimax-m4:1",
+        "name": "Domain Architecture Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.architect.opencode-deepseek-flash:7",
         "name": "Domain Architecture Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -1960,6 +2500,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.architect.opencode-glm-5-4:1",
+        "name": "Domain Architecture Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.architect.opencode-minimax-m3-1-flash:7",
         "name": "Domain Architecture Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -1973,6 +2522,15 @@
         "name": "Domain Architecture Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.architect.opencode-minimax-m4:1",
+        "name": "Domain Architecture Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -2050,12 +2608,48 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.architect.zcode-glm-5-4:1",
+        "name": "Domain Architecture Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.architect:13",
         "name": "Domain Architecture Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 13,
         "scope": "global",
         "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.claude-code-fable-5-2-high:1",
+        "name": "Domain Package Engineering Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.claude-code-opus-5-6-high:1",
+        "name": "Domain Package Engineering Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.claude-code-sonnet-5-6-high:1",
+        "name": "Domain Package Engineering Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
         "kind": "reference"
       },
       {
@@ -2149,6 +2743,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m4:1",
+        "name": "Domain Package Engineering Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-flash:7",
         "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -2185,6 +2788,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-4:1",
+        "name": "Domain Package Engineering Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3-1-flash:7",
         "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -2198,6 +2810,15 @@
         "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m4:1",
+        "name": "Domain Package Engineering Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/5",
         "kind": "reference"
@@ -2275,12 +2896,48 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-4:1",
+        "name": "Domain Package Engineering Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer:8",
         "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
         "version": 8,
         "scope": "global",
         "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.operations.claude-code-fable-5-2-high:1",
+        "name": "Deployment & Operations Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.operations.claude-code-opus-5-6-high:1",
+        "name": "Deployment & Operations Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.operations.claude-code-sonnet-5-6-high:1",
+        "name": "Deployment & Operations Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
         "kind": "reference"
       },
       {
@@ -2374,6 +3031,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.operations.mcode-minimax-m4:1",
+        "name": "Deployment & Operations Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.operations.opencode-deepseek-flash:5",
         "name": "Deployment & Operations Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -2410,6 +3076,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.operations.opencode-glm-5-4:1",
+        "name": "Deployment & Operations Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.operations.opencode-minimax-m3-1-flash:5",
         "name": "Deployment & Operations Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -2423,6 +3098,15 @@
         "name": "Deployment & Operations Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 5,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.operations.opencode-minimax-m4:1",
+        "name": "Deployment & Operations Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -2491,12 +3175,48 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.operations.zcode-glm-5-4:1",
+        "name": "Deployment & Operations Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.operations:6",
         "name": "Deployment & Operations Capability · ZCode · GLM 5.3 Flash",
         "type": "capability",
         "version": 6,
         "scope": "global",
         "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.claude-code-fable-5-2-high:1",
+        "name": "Independent Requirements Review Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.claude-code-opus-5-6-high:1",
+        "name": "Independent Requirements Review Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.claude-code-sonnet-5-6-high:1",
+        "name": "Independent Requirements Review Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
         "kind": "reference"
       },
       {
@@ -2590,6 +3310,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m4:1",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-flash:11",
         "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -2617,6 +3346,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-glm-5-4:1",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3-1-flash:11",
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -2630,6 +3368,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m4:1",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -2707,10 +3454,46 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-4:1",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer:13",
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.tester.claude-code-fable-5-2-high:1",
+        "name": "Independent Acceptance Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.tester.claude-code-opus-5-6-high:1",
+        "name": "Independent Acceptance Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.tester.claude-code-sonnet-5-6-high:1",
+        "name": "Independent Acceptance Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -2806,6 +3589,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.tester.mcode-minimax-m4:1",
+        "name": "Independent Acceptance Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.tester.opencode-deepseek-flash:7",
         "name": "Independent Acceptance Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -2842,6 +3634,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.tester.opencode-glm-5-4:1",
+        "name": "Independent Acceptance Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.tester.opencode-minimax-m3-1-flash:7",
         "name": "Independent Acceptance Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -2855,6 +3656,15 @@
         "name": "Independent Acceptance Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.tester.opencode-minimax-m4:1",
+        "name": "Independent Acceptance Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -2927,6 +3737,15 @@
         "name": "Independent Acceptance Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.tester.zcode-glm-5-4:1",
+        "name": "Independent Acceptance Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -2943,6 +3762,33 @@
     ],
     "builtin-tool-workflow-change-apply:5": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-fable-5-2-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/12",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-opus-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/12",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-sonnet-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/12",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:2",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -3024,6 +3870,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.mcode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/12",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-deepseek-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -3060,6 +3915,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/12",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m3-1-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -3073,6 +3937,15 @@
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/12",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/12",
         "kind": "reference"
@@ -3154,6 +4027,15 @@
         "name": "Onboarding Coordination Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/12",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.zcode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/12",
         "kind": "reference"
@@ -3170,6 +4052,33 @@
     ],
     "builtin-tool-workflow-change-preview:4": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-fable-5-2-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/11",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-opus-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/11",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-sonnet-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/11",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:2",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -3251,6 +4160,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.mcode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/11",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-deepseek-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -3287,6 +4205,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/11",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m3-1-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -3300,6 +4227,15 @@
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/11",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/11",
         "kind": "reference"
@@ -3381,6 +4317,15 @@
         "name": "Onboarding Coordination Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/11",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.zcode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/11",
         "kind": "reference"
@@ -3397,6 +4342,33 @@
     ],
     "builtin-tool-workflow-complete:3": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-fable-5-2-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/13",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-opus-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/13",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-sonnet-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/13",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:2",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -3478,6 +4450,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.mcode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/13",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-deepseek-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -3514,6 +4495,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/13",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m3-1-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -3527,6 +4517,15 @@
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/13",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/13",
         "kind": "reference"
@@ -3608,6 +4607,15 @@
         "name": "Onboarding Coordination Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/13",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.zcode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/13",
         "kind": "reference"
@@ -3624,6 +4632,33 @@
     ],
     "builtin-tool-workflow-controller-wait:2": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-fable-5-2-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/18",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-opus-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/18",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-sonnet-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/18",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:2",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -3705,6 +4740,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.mcode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/18",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-deepseek-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -3741,6 +4785,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/18",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m3-1-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -3754,6 +4807,15 @@
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/18",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/18",
         "kind": "reference"
@@ -3835,6 +4897,15 @@
         "name": "Onboarding Coordination Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/18",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.zcode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/18",
         "kind": "reference"
@@ -3851,6 +4922,33 @@
     ],
     "builtin-tool-workflow-decision-accept:1": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-fable-5-2-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/8",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-opus-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/8",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-sonnet-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/8",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:2",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -3932,6 +5030,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.mcode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/8",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-deepseek-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -3968,6 +5075,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/8",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m3-1-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -3981,6 +5097,15 @@
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/8",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/8",
         "kind": "reference"
@@ -4062,6 +5187,15 @@
         "name": "Onboarding Coordination Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/8",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.zcode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/8",
         "kind": "reference"
@@ -4078,6 +5212,33 @@
     ],
     "builtin-tool-workflow-decision-request:5": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-fable-5-2-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/7",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-opus-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/7",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-sonnet-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/7",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:2",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -4159,6 +5320,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.mcode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/7",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-deepseek-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -4195,6 +5365,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/7",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m3-1-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -4208,6 +5387,15 @@
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/7",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/7",
         "kind": "reference"
@@ -4289,6 +5477,15 @@
         "name": "Onboarding Coordination Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/7",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.zcode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/7",
         "kind": "reference"
@@ -4305,6 +5502,33 @@
     ],
     "builtin-tool-workflow-delegation-adopt:1": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-fable-5-2-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/17",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-opus-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/17",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-sonnet-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/17",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:2",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -4386,6 +5610,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.mcode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/17",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-deepseek-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -4422,6 +5655,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/17",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m3-1-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -4435,6 +5677,15 @@
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/17",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/17",
         "kind": "reference"
@@ -4516,6 +5767,15 @@
         "name": "Onboarding Coordination Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/17",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.zcode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/17",
         "kind": "reference"
@@ -4532,6 +5792,33 @@
     ],
     "builtin-tool-workflow-delegation-inspect:1": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-fable-5-2-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/16",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-opus-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/16",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-sonnet-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/16",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:2",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -4613,6 +5900,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.mcode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/16",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-deepseek-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -4649,6 +5945,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/16",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m3-1-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -4662,6 +5967,15 @@
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/16",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/16",
         "kind": "reference"
@@ -4748,12 +6062,48 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.zcode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/16",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator:17",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 17,
         "scope": "global",
         "path": "/tools/16",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst.claude-code-fable-5-2-high:1",
+        "name": "Domain Business Analysis Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst.claude-code-opus-5-6-high:1",
+        "name": "Domain Business Analysis Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst.claude-code-sonnet-5-6-high:1",
+        "name": "Domain Business Analysis Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
         "kind": "reference"
       },
       {
@@ -4838,6 +6188,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.analyst.mcode-minimax-m4:1",
+        "name": "Domain Business Analysis Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst.opencode-deepseek-flash:5",
         "name": "Domain Business Analysis Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -4874,6 +6233,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.analyst.opencode-glm-5-4:1",
+        "name": "Domain Business Analysis Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst.opencode-minimax-m3-1-flash:5",
         "name": "Domain Business Analysis Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -4887,6 +6255,15 @@
         "name": "Domain Business Analysis Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 5,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst.opencode-minimax-m4:1",
+        "name": "Domain Business Analysis Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -4964,12 +6341,48 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.analyst.zcode-glm-5-4:1",
+        "name": "Domain Business Analysis Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst:10",
         "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 10,
         "scope": "global",
         "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.claude-code-fable-5-2-high:1",
+        "name": "Domain Package Engineering Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.claude-code-opus-5-6-high:1",
+        "name": "Domain Package Engineering Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.claude-code-sonnet-5-6-high:1",
+        "name": "Domain Package Engineering Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
         "kind": "reference"
       },
       {
@@ -5063,6 +6476,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m4:1",
+        "name": "Domain Package Engineering Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-flash:7",
         "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -5099,6 +6521,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-4:1",
+        "name": "Domain Package Engineering Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3-1-flash:7",
         "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -5112,6 +6543,15 @@
         "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m4:1",
+        "name": "Domain Package Engineering Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -5189,10 +6629,46 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-4:1",
+        "name": "Domain Package Engineering Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer:8",
         "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.claude-code-fable-5-2-high:1",
+        "name": "Independent Requirements Review Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.claude-code-opus-5-6-high:1",
+        "name": "Independent Requirements Review Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.claude-code-sonnet-5-6-high:1",
+        "name": "Independent Requirements Review Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -5288,6 +6764,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m4:1",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-flash:11",
         "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -5315,6 +6800,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-glm-5-4:1",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3-1-flash:11",
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -5328,6 +6822,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m4:1",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -5405,6 +6908,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-4:1",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer:13",
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
@@ -5415,6 +6927,33 @@
       }
     ],
     "builtin-tool-workflow-delegation-offer:1": [
+      {
+        "reference": "domain-onboarding.cap.role.engineer.claude-code-fable-5-2-high:1",
+        "name": "Domain Package Engineering Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.claude-code-opus-5-6-high:1",
+        "name": "Domain Package Engineering Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.claude-code-sonnet-5-6-high:1",
+        "name": "Domain Package Engineering Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
       {
         "reference": "domain-onboarding.cap.role.engineer.codex-gpt-6-2-sol-high:7",
         "name": "Domain Package Engineering Capability · Codex · GPT-6.2 Sol High",
@@ -5506,6 +7045,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m4:1",
+        "name": "Domain Package Engineering Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-flash:7",
         "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -5542,6 +7090,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-4:1",
+        "name": "Domain Package Engineering Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3-1-flash:7",
         "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -5555,6 +7112,15 @@
         "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m4:1",
+        "name": "Domain Package Engineering Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -5627,6 +7193,15 @@
         "name": "Domain Package Engineering Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-4:1",
+        "name": "Domain Package Engineering Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -5643,6 +7218,33 @@
     ],
     "builtin-tool-workflow-delegation-withdraw:1": [
       {
+        "reference": "domain-onboarding.cap.role.engineer.claude-code-fable-5-2-high:1",
+        "name": "Domain Package Engineering Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.claude-code-opus-5-6-high:1",
+        "name": "Domain Package Engineering Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.claude-code-sonnet-5-6-high:1",
+        "name": "Domain Package Engineering Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.codex-gpt-6-2-sol-high:7",
         "name": "Domain Package Engineering Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
@@ -5733,6 +7335,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m4:1",
+        "name": "Domain Package Engineering Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-flash:7",
         "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -5769,6 +7380,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-4:1",
+        "name": "Domain Package Engineering Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3-1-flash:7",
         "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -5782,6 +7402,15 @@
         "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m4:1",
+        "name": "Domain Package Engineering Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -5859,6 +7488,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-4:1",
+        "name": "Domain Package Engineering Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer:8",
         "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
@@ -5869,6 +7507,33 @@
       }
     ],
     "builtin-tool-workflow-events-read:2": [
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-fable-5-2-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/19",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-opus-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/19",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-sonnet-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/19",
+        "kind": "reference"
+      },
       {
         "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:2",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
@@ -5951,6 +7616,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.mcode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/19",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-deepseek-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -5987,6 +7661,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/19",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m3-1-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -6000,6 +7683,15 @@
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/19",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/19",
         "kind": "reference"
@@ -6081,6 +7773,15 @@
         "name": "Onboarding Coordination Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/19",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.zcode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/19",
         "kind": "reference"
@@ -6097,6 +7798,33 @@
     ],
     "builtin-tool-workflow-execution-inspect:2": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-fable-5-2-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-opus-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-sonnet-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:2",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -6178,6 +7906,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.mcode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-deepseek-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -6214,6 +7951,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m3-1-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -6227,6 +7973,15 @@
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -6308,6 +8063,15 @@
         "name": "Onboarding Coordination Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.zcode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -6324,6 +8088,33 @@
     ],
     "builtin-tool-workflow-execution-reconcile:3": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-fable-5-2-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-opus-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-sonnet-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:2",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -6405,6 +8196,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.mcode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-deepseek-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -6441,6 +8241,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m3-1-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -6454,6 +8263,15 @@
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -6535,6 +8353,15 @@
         "name": "Onboarding Coordination Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.zcode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -6551,6 +8378,33 @@
     ],
     "builtin-tool-workflow-execution-stop:3": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-fable-5-2-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/22",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-opus-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/22",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-sonnet-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/22",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:2",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -6632,6 +8486,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.mcode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/22",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-deepseek-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -6668,6 +8531,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/22",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m3-1-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -6681,6 +8553,15 @@
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/22",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/22",
         "kind": "reference"
@@ -6762,6 +8643,15 @@
         "name": "Onboarding Coordination Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/22",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.zcode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/22",
         "kind": "reference"
@@ -6778,6 +8668,33 @@
     ],
     "builtin-tool-workflow-inspect:3": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-fable-5-2-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-opus-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-sonnet-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:2",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -6859,6 +8776,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.mcode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-deepseek-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -6895,6 +8821,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m3-1-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -6908,6 +8843,15 @@
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -6989,6 +8933,15 @@
         "name": "Onboarding Coordination Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.zcode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -7005,6 +8958,33 @@
     ],
     "builtin-tool-workflow-outputs-read:3": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-fable-5-2-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-opus-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-sonnet-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:2",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -7086,6 +9066,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.mcode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-deepseek-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -7122,6 +9111,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m3-1-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -7135,6 +9133,15 @@
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/6",
         "kind": "reference"
@@ -7221,12 +9228,48 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.zcode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator:17",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 17,
         "scope": "global",
         "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst.claude-code-fable-5-2-high:1",
+        "name": "Domain Business Analysis Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst.claude-code-opus-5-6-high:1",
+        "name": "Domain Business Analysis Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst.claude-code-sonnet-5-6-high:1",
+        "name": "Domain Business Analysis Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
         "kind": "reference"
       },
       {
@@ -7311,6 +9354,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.analyst.mcode-minimax-m4:1",
+        "name": "Domain Business Analysis Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst.opencode-deepseek-flash:5",
         "name": "Domain Business Analysis Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -7347,6 +9399,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.analyst.opencode-glm-5-4:1",
+        "name": "Domain Business Analysis Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst.opencode-minimax-m3-1-flash:5",
         "name": "Domain Business Analysis Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -7360,6 +9421,15 @@
         "name": "Domain Business Analysis Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 5,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst.opencode-minimax-m4:1",
+        "name": "Domain Business Analysis Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -7437,12 +9507,48 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.analyst.zcode-glm-5-4:1",
+        "name": "Domain Business Analysis Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst:10",
         "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 10,
         "scope": "global",
         "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.architect.claude-code-fable-5-2-high:1",
+        "name": "Domain Architecture Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.architect.claude-code-opus-5-6-high:1",
+        "name": "Domain Architecture Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.architect.claude-code-sonnet-5-6-high:1",
+        "name": "Domain Architecture Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
         "kind": "reference"
       },
       {
@@ -7527,6 +9633,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.architect.mcode-minimax-m4:1",
+        "name": "Domain Architecture Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.architect.opencode-deepseek-flash:7",
         "name": "Domain Architecture Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -7563,6 +9678,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.architect.opencode-glm-5-4:1",
+        "name": "Domain Architecture Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.architect.opencode-minimax-m3-1-flash:7",
         "name": "Domain Architecture Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -7576,6 +9700,15 @@
         "name": "Domain Architecture Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.architect.opencode-minimax-m4:1",
+        "name": "Domain Architecture Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -7653,12 +9786,48 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.architect.zcode-glm-5-4:1",
+        "name": "Domain Architecture Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.architect:13",
         "name": "Domain Architecture Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 13,
         "scope": "global",
         "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.claude-code-fable-5-2-high:1",
+        "name": "Domain Package Engineering Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.claude-code-opus-5-6-high:1",
+        "name": "Domain Package Engineering Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.claude-code-sonnet-5-6-high:1",
+        "name": "Domain Package Engineering Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
         "kind": "reference"
       },
       {
@@ -7752,6 +9921,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m4:1",
+        "name": "Domain Package Engineering Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-flash:7",
         "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -7788,6 +9966,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-4:1",
+        "name": "Domain Package Engineering Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3-1-flash:7",
         "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -7801,6 +9988,15 @@
         "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m4:1",
+        "name": "Domain Package Engineering Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/4",
         "kind": "reference"
@@ -7878,12 +10074,48 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-4:1",
+        "name": "Domain Package Engineering Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer:8",
         "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
         "version": 8,
         "scope": "global",
         "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.operations.claude-code-fable-5-2-high:1",
+        "name": "Deployment & Operations Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.operations.claude-code-opus-5-6-high:1",
+        "name": "Deployment & Operations Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.operations.claude-code-sonnet-5-6-high:1",
+        "name": "Deployment & Operations Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
         "kind": "reference"
       },
       {
@@ -7977,6 +10209,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.operations.mcode-minimax-m4:1",
+        "name": "Deployment & Operations Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.operations.opencode-deepseek-flash:5",
         "name": "Deployment & Operations Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -8013,6 +10254,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.operations.opencode-glm-5-4:1",
+        "name": "Deployment & Operations Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.operations.opencode-minimax-m3-1-flash:5",
         "name": "Deployment & Operations Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -8026,6 +10276,15 @@
         "name": "Deployment & Operations Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 5,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.operations.opencode-minimax-m4:1",
+        "name": "Deployment & Operations Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -8094,12 +10353,48 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.operations.zcode-glm-5-4:1",
+        "name": "Deployment & Operations Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.operations:6",
         "name": "Deployment & Operations Capability · ZCode · GLM 5.3 Flash",
         "type": "capability",
         "version": 6,
         "scope": "global",
         "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.claude-code-fable-5-2-high:1",
+        "name": "Independent Requirements Review Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.claude-code-opus-5-6-high:1",
+        "name": "Independent Requirements Review Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.claude-code-sonnet-5-6-high:1",
+        "name": "Independent Requirements Review Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
         "kind": "reference"
       },
       {
@@ -8193,6 +10488,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m4:1",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-flash:11",
         "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -8220,6 +10524,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-glm-5-4:1",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3-1-flash:11",
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -8233,6 +10546,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m4:1",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -8310,10 +10632,46 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-4:1",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer:13",
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.tester.claude-code-fable-5-2-high:1",
+        "name": "Independent Acceptance Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.tester.claude-code-opus-5-6-high:1",
+        "name": "Independent Acceptance Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.tester.claude-code-sonnet-5-6-high:1",
+        "name": "Independent Acceptance Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -8409,6 +10767,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.tester.mcode-minimax-m4:1",
+        "name": "Independent Acceptance Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.tester.opencode-deepseek-flash:7",
         "name": "Independent Acceptance Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -8445,6 +10812,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.tester.opencode-glm-5-4:1",
+        "name": "Independent Acceptance Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.tester.opencode-minimax-m3-1-flash:7",
         "name": "Independent Acceptance Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -8458,6 +10834,15 @@
         "name": "Independent Acceptance Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.tester.opencode-minimax-m4:1",
+        "name": "Independent Acceptance Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -8535,6 +10920,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.tester.zcode-glm-5-4:1",
+        "name": "Independent Acceptance Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.tester:8",
         "name": "Independent Acceptance Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -8545,6 +10939,33 @@
       }
     ],
     "builtin-tool-workflow-rework-preview:2": [
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-fable-5-2-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/21",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-opus-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/21",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-sonnet-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/21",
+        "kind": "reference"
+      },
       {
         "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:2",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
@@ -8627,6 +11048,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.mcode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/21",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-deepseek-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -8663,6 +11093,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/21",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m3-1-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -8676,6 +11115,15 @@
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/21",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/21",
         "kind": "reference"
@@ -8757,6 +11205,15 @@
         "name": "Onboarding Coordination Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/21",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.zcode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/21",
         "kind": "reference"
@@ -8773,6 +11230,33 @@
     ],
     "builtin-tool-workflow-start:4": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-fable-5-2-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-opus-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-sonnet-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:2",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -8854,6 +11338,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.mcode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-deepseek-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -8890,6 +11383,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m3-1-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -8903,6 +11405,15 @@
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -8984,6 +11495,15 @@
         "name": "Onboarding Coordination Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.zcode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -9000,6 +11520,33 @@
     ],
     "builtin-tool-workflow-step-accept:3": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-fable-5-2-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-opus-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-sonnet-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:2",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -9081,6 +11628,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.mcode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-deepseek-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -9117,6 +11673,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m3-1-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -9130,6 +11695,15 @@
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/5",
         "kind": "reference"
@@ -9211,6 +11785,15 @@
         "name": "Onboarding Coordination Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.zcode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/5",
         "kind": "reference"
@@ -9227,6 +11810,33 @@
     ],
     "builtin-tool-workflow-step-dispatch:3": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-fable-5-2-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-opus-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-sonnet-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:2",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -9308,6 +11918,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.mcode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-deepseek-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -9344,6 +11963,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m3-1-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -9357,6 +11985,15 @@
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/4",
         "kind": "reference"
@@ -9438,6 +12075,15 @@
         "name": "Onboarding Coordination Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.zcode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/4",
         "kind": "reference"
@@ -9454,6 +12100,33 @@
     ],
     "builtin-tool-workflow-step-input:3": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-fable-5-2-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/9",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-opus-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/9",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-sonnet-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/9",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:2",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -9535,6 +12208,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.mcode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/9",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-deepseek-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -9571,6 +12253,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/9",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m3-1-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -9584,6 +12275,15 @@
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/9",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/9",
         "kind": "reference"
@@ -9665,6 +12365,15 @@
         "name": "Onboarding Coordination Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/9",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.zcode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/9",
         "kind": "reference"
@@ -9681,6 +12390,33 @@
     ],
     "builtin-tool-workflow-step-retry:3": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-fable-5-2-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/10",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-opus-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/10",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-sonnet-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/10",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:2",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -9762,6 +12498,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.mcode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/10",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-deepseek-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -9798,6 +12543,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/10",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m3-1-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -9811,6 +12565,15 @@
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/10",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/10",
         "kind": "reference"
@@ -9892,6 +12655,15 @@
         "name": "Onboarding Coordination Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/10",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.zcode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/10",
         "kind": "reference"
@@ -9908,6 +12680,33 @@
     ],
     "builtin-tool-workflow-step-rework:4": [
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-fable-5-2-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/20",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-opus-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/20",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-sonnet-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/20",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:2",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -9989,6 +12788,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.mcode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/20",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-deepseek-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -10025,6 +12833,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/20",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m3-1-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -10038,6 +12855,15 @@
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/20",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/20",
         "kind": "reference"
@@ -10119,6 +12945,15 @@
         "name": "Onboarding Coordination Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/tools/20",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.zcode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/20",
         "kind": "reference"
@@ -11905,6 +14740,33 @@
     "domain-onboarding.requirements:1": [],
     "domain-onboarding.skill.analyst:10": [
       {
+        "reference": "domain-onboarding.cap.role.analyst.claude-code-fable-5-2-high:1",
+        "name": "Domain Business Analysis Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst.claude-code-opus-5-6-high:1",
+        "name": "Domain Business Analysis Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst.claude-code-sonnet-5-6-high:1",
+        "name": "Domain Business Analysis Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst.codex-gpt-6-3-astra-high:2",
         "name": "Domain Business Analysis Capability · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -11986,6 +14848,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.analyst.mcode-minimax-m4:1",
+        "name": "Domain Business Analysis Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst.opencode-deepseek-flash:5",
         "name": "Domain Business Analysis Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -12022,6 +14893,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.analyst.opencode-glm-5-4:1",
+        "name": "Domain Business Analysis Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst.opencode-minimax-m3-1-flash:5",
         "name": "Domain Business Analysis Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -12035,6 +14915,15 @@
         "name": "Domain Business Analysis Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 5,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst.opencode-minimax-m4:1",
+        "name": "Domain Business Analysis Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -12112,6 +15001,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.analyst.zcode-glm-5-4:1",
+        "name": "Domain Business Analysis Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst:10",
         "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
@@ -12124,6 +15022,33 @@
     "domain-onboarding.skill.analyst:9": [],
     "domain-onboarding.skill.architect:12": [],
     "domain-onboarding.skill.architect:13": [
+      {
+        "reference": "domain-onboarding.cap.role.architect.claude-code-fable-5-2-high:1",
+        "name": "Domain Architecture Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.architect.claude-code-opus-5-6-high:1",
+        "name": "Domain Architecture Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.architect.claude-code-sonnet-5-6-high:1",
+        "name": "Domain Architecture Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
       {
         "reference": "domain-onboarding.cap.role.architect.codex-gpt-6-3-astra-high:2",
         "name": "Domain Architecture Capability · Codex · GPT-6.3 Astra High",
@@ -12206,6 +15131,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.architect.mcode-minimax-m4:1",
+        "name": "Domain Architecture Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.architect.opencode-deepseek-flash:7",
         "name": "Domain Architecture Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -12242,6 +15176,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.architect.opencode-glm-5-4:1",
+        "name": "Domain Architecture Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.architect.opencode-minimax-m3-1-flash:7",
         "name": "Domain Architecture Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -12255,6 +15198,15 @@
         "name": "Domain Architecture Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.architect.opencode-minimax-m4:1",
+        "name": "Domain Architecture Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -12332,6 +15284,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.architect.zcode-glm-5-4:1",
+        "name": "Domain Architecture Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.architect:13",
         "name": "Domain Architecture Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
@@ -12342,6 +15303,33 @@
       }
     ],
     "domain-onboarding.skill.coordinator:25": [
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-fable-5-2-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-opus-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.claude-code-sonnet-5-6-high:1",
+        "name": "Onboarding Coordination Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
       {
         "reference": "domain-onboarding.cap.plan.coordinator.codex-gpt-6-3-astra-high:2",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.3 Astra High",
@@ -12424,6 +15412,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.mcode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-deepseek-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -12460,6 +15457,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m3-1-flash:8",
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -12473,6 +15479,15 @@
         "name": "Onboarding Coordination Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 8,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.plan.coordinator.opencode-minimax-m4:1",
+        "name": "Onboarding Coordination Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -12559,6 +15574,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.plan.coordinator.zcode-glm-5-4:1",
+        "name": "Onboarding Coordination Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.plan.coordinator:17",
         "name": "Onboarding Coordination Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
@@ -12569,6 +15593,33 @@
       }
     ],
     "domain-onboarding.skill.delegation-acceptance:1": [
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.claude-code-fable-5-2-high:1",
+        "name": "Independent Requirements Review Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.claude-code-opus-5-6-high:1",
+        "name": "Independent Requirements Review Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.claude-code-sonnet-5-6-high:1",
+        "name": "Independent Requirements Review Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
       {
         "reference": "domain-onboarding.cap.role.reviewer.codex-gpt-6-2-sol-high:11",
         "name": "Independent Requirements Review Capability · Codex · GPT-6.2 Sol High",
@@ -12660,6 +15711,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m4:1",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-flash:11",
         "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -12687,6 +15747,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-glm-5-4:1",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3-1-flash:11",
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -12700,6 +15769,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m4:1",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/skills/1",
         "kind": "reference"
@@ -12777,6 +15855,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-4:1",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer:13",
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
@@ -12788,6 +15875,33 @@
     ],
     "domain-onboarding.skill.engineer:13": [],
     "domain-onboarding.skill.engineer:14": [
+      {
+        "reference": "domain-onboarding.cap.role.engineer.claude-code-fable-5-2-high:1",
+        "name": "Domain Package Engineering Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.claude-code-opus-5-6-high:1",
+        "name": "Domain Package Engineering Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.claude-code-sonnet-5-6-high:1",
+        "name": "Domain Package Engineering Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
       {
         "reference": "domain-onboarding.cap.role.engineer.codex-gpt-6-2-sol-high:7",
         "name": "Domain Package Engineering Capability · Codex · GPT-6.2 Sol High",
@@ -12879,6 +15993,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m4:1",
+        "name": "Domain Package Engineering Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-flash:7",
         "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -12915,6 +16038,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-4:1",
+        "name": "Domain Package Engineering Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3-1-flash:7",
         "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -12928,6 +16060,15 @@
         "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m4:1",
+        "name": "Domain Package Engineering Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -13005,6 +16146,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-4:1",
+        "name": "Domain Package Engineering Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer:8",
         "name": "Domain Package Engineering Capability · DSH · GLM 5.3 Flash",
         "type": "capability",
@@ -13016,6 +16166,33 @@
     ],
     "domain-onboarding.skill.operations:5": [],
     "domain-onboarding.skill.operations:6": [
+      {
+        "reference": "domain-onboarding.cap.role.operations.claude-code-fable-5-2-high:1",
+        "name": "Deployment & Operations Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.operations.claude-code-opus-5-6-high:1",
+        "name": "Deployment & Operations Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.operations.claude-code-sonnet-5-6-high:1",
+        "name": "Deployment & Operations Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
       {
         "reference": "domain-onboarding.cap.role.operations.codex-gpt-6-2-sol-high:5",
         "name": "Deployment & Operations Capability · Codex · GPT-6.2 Sol High",
@@ -13107,6 +16284,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.operations.mcode-minimax-m4:1",
+        "name": "Deployment & Operations Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.operations.opencode-deepseek-flash:5",
         "name": "Deployment & Operations Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -13143,6 +16329,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.operations.opencode-glm-5-4:1",
+        "name": "Deployment & Operations Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.operations.opencode-minimax-m3-1-flash:5",
         "name": "Deployment & Operations Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -13156,6 +16351,15 @@
         "name": "Deployment & Operations Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 5,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.operations.opencode-minimax-m4:1",
+        "name": "Deployment & Operations Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -13224,6 +16428,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.operations.zcode-glm-5-4:1",
+        "name": "Deployment & Operations Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.operations:6",
         "name": "Deployment & Operations Capability · ZCode · GLM 5.3 Flash",
         "type": "capability",
@@ -13235,6 +16448,33 @@
     ],
     "domain-onboarding.skill.reviewer:10": [],
     "domain-onboarding.skill.reviewer:11": [
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.claude-code-fable-5-2-high:1",
+        "name": "Independent Requirements Review Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.claude-code-opus-5-6-high:1",
+        "name": "Independent Requirements Review Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.claude-code-sonnet-5-6-high:1",
+        "name": "Independent Requirements Review Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
       {
         "reference": "domain-onboarding.cap.role.reviewer.codex-gpt-6-2-sol-high:11",
         "name": "Independent Requirements Review Capability · Codex · GPT-6.2 Sol High",
@@ -13326,6 +16566,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.mcode-minimax-m4:1",
+        "name": "Independent Requirements Review Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-deepseek-flash:11",
         "name": "Independent Requirements Review Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -13353,6 +16602,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-glm-5-4:1",
+        "name": "Independent Requirements Review Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m3-1-flash:11",
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -13366,6 +16624,15 @@
         "name": "Independent Requirements Review Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 11,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.reviewer.opencode-minimax-m4:1",
+        "name": "Independent Requirements Review Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -13443,6 +16710,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.reviewer.zcode-glm-5-4:1",
+        "name": "Independent Requirements Review Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.reviewer:13",
         "name": "Independent Requirements Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
@@ -13454,6 +16730,33 @@
     ],
     "domain-onboarding.skill.tester:7": [],
     "domain-onboarding.skill.tester:8": [
+      {
+        "reference": "domain-onboarding.cap.role.tester.claude-code-fable-5-2-high:1",
+        "name": "Independent Acceptance Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.tester.claude-code-opus-5-6-high:1",
+        "name": "Independent Acceptance Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.tester.claude-code-sonnet-5-6-high:1",
+        "name": "Independent Acceptance Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
       {
         "reference": "domain-onboarding.cap.role.tester.codex-gpt-6-2-sol-high:7",
         "name": "Independent Acceptance Capability · Codex · GPT-6.2 Sol High",
@@ -13545,6 +16848,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.tester.mcode-minimax-m4:1",
+        "name": "Independent Acceptance Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.tester.opencode-deepseek-flash:7",
         "name": "Independent Acceptance Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -13581,6 +16893,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.tester.opencode-glm-5-4:1",
+        "name": "Independent Acceptance Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.tester.opencode-minimax-m3-1-flash:7",
         "name": "Independent Acceptance Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -13594,6 +16915,15 @@
         "name": "Independent Acceptance Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.tester.opencode-minimax-m4:1",
+        "name": "Independent Acceptance Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -13671,6 +17001,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.tester.zcode-glm-5-4:1",
+        "name": "Independent Acceptance Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.tester:8",
         "name": "Independent Acceptance Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -13692,6 +17031,33 @@
       }
     ],
     "domain-onboarding.spec.analysis:1": [
+      {
+        "reference": "domain-onboarding.cap.role.analyst.claude-code-fable-5-2-high:1",
+        "name": "Domain Business Analysis Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst.claude-code-opus-5-6-high:1",
+        "name": "Domain Business Analysis Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst.claude-code-sonnet-5-6-high:1",
+        "name": "Domain Business Analysis Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
       {
         "reference": "domain-onboarding.cap.role.analyst.codex-gpt-6-3-astra-high:2",
         "name": "Domain Business Analysis Capability · Codex · GPT-6.3 Astra High",
@@ -13774,6 +17140,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.analyst.mcode-minimax-m4:1",
+        "name": "Domain Business Analysis Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst.opencode-deepseek-flash:5",
         "name": "Domain Business Analysis Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -13810,6 +17185,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.analyst.opencode-glm-5-4:1",
+        "name": "Domain Business Analysis Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.analyst.opencode-minimax-m3-1-flash:5",
         "name": "Domain Business Analysis Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -13823,6 +17207,15 @@
         "name": "Domain Business Analysis Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 5,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst.opencode-minimax-m4:1",
+        "name": "Domain Business Analysis Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
@@ -13895,6 +17288,15 @@
         "name": "Domain Business Analysis Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 5,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst.zcode-glm-5-4:1",
+        "name": "Domain Business Analysis Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
@@ -14733,6 +18135,33 @@
     "domain-onboarding.understanding:1": [],
     "engineering-tool-repository-prepare:1": [
       {
+        "reference": "domain-onboarding.cap.role.engineer.claude-code-fable-5-2-high:1",
+        "name": "Domain Package Engineering Capability · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.claude-code-opus-5-6-high:1",
+        "name": "Domain Package Engineering Capability · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.claude-code-sonnet-5-6-high:1",
+        "name": "Domain Package Engineering Capability · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.codex-gpt-6-2-sol-high:7",
         "name": "Domain Package Engineering Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
@@ -14823,6 +18252,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.mcode-minimax-m4:1",
+        "name": "Domain Package Engineering Capability · MCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-deepseek-flash:7",
         "name": "Domain Package Engineering Capability · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -14859,6 +18297,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-glm-5-4:1",
+        "name": "Domain Package Engineering Capability · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m3-1-flash:7",
         "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -14872,6 +18319,15 @@
         "name": "Domain Package Engineering Capability · OpenCode · MiniMax M3",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.opencode-minimax-m4:1",
+        "name": "Domain Package Engineering Capability · OpenCode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/6",
         "kind": "reference"
@@ -14944,6 +18400,15 @@
         "name": "Domain Package Engineering Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 7,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.engineer.zcode-glm-5-4:1",
+        "name": "Domain Package Engineering Capability · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/tools/6",
         "kind": "reference"

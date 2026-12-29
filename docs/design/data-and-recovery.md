@@ -11,7 +11,7 @@ Docker 容器、Git 仓库与远端服务不在数据库事务之内。Host 用�
 | 契约项 | 当前值 | 兼容性规则 |
 |---|---|---|
 | 数据集标记 | 文件 `core/.devdesk-dataset`，内容 `devdesk-profile-runtime-v2` | 标记不符时拒绝打开，不改动数据 |
-| 全局库布局与版本 | `single-host-domain-packages-v1`，`user_version = 25` | v24 须停机后用离线命令升级 |
+| 全局库布局与版本 | `single-host-domain-packages-v1`，`user_version = 26` | v24、v25 须停机后用离线命令升级 |
 | 项目库与全局讨论库版本 | `user_version = 66` | v64 可离线迁移到 v66。v65 和 v64 以前的版本没有迁移路径，在写入前拒绝，使用只读归档导出 |
 
 项目库用 `dataset_layout` 表记录布局，当前有 4 种：
@@ -30,7 +30,7 @@ data/
 ├── core/
 │   ├── .devdesk-dataset                         # 数据集标记
 │   ├── .devdesk.lock                            # Host 独占锁
-│   ├── global.sqlite3                           # 全局配置源、默认选择、项目目录与全局设置 (v25)
+│   ├── global.sqlite3                           # 全局配置源、默认选择、项目目录与全局设置 (v26)
 │   ├── domain-packages.sqlite3                  # 领域包安装登记、活动代次与 ZIP 索引
 │   ├── domain-services.sqlite3                  # 服务账本，按需创建，含请求与事件正文
 │   ├── conversations/global/project.sqlite3     # 全局讨论库 (v66，虚拟项目 ID 00000000-0000-4000-8000-000000000000)
@@ -94,8 +94,8 @@ L0 通过 `resource_versions` 核对并发版本。封存终态工作项时，Ho
 | 命令 | 作用 |
 |---|---|
 | `storage plan --data PATH` | 列出源路径、作用域、版本、WAL 和内容摘要。已有切换时返回待处理清单 |
-| `storage migrate --data PATH` | 迁移全局 v24、项目 v64 和全局讨论 v64。已在当前版本的库可混用 |
-| `storage upgrade-global --data PATH` | 单独升级全局 v24，保留安装登记、配置、凭据引用与领域包登记 |
+| `storage migrate --data PATH` | 迁移全局 v24、v25、项目 v64 和全局讨论 v64。已在当前版本的库可混用 |
+| `storage upgrade-global --data PATH` | 单独升级全局 v24 或 v25，保留安装登记、配置、凭据引用与领域包登记 |
 | `storage rollback --data PATH` | 在切换回执持久化前恢复仍处于切换中的全部原库 |
 
 先停机，确认外部领域存储已挂载，且项目路径和归属登记保持原样。命令先取得 Core 数据集锁，再按规范绝对路径的顺序取得各项目锁。外部项目的候选文件写在原目录，替换在同一文件系统内原子完成。旧模型不兼容、项目锁已占用、归属不清楚或正文缺失时，命令给出失败原因。
@@ -174,7 +174,7 @@ flowchart LR
 
 ## 在线备份与隔离恢复
 
-以下三个命令由有权限的运维人员在终端执行，使用同版本的发行 Host，参数顺序固定。项目库须为 v66，全局库须为 v25。每次选择新的目标目录。备份与恢复副本都是受限业务数据，需要独立保存和访问控制。
+以下三个命令由有权限的运维人员在终端执行，使用同版本的发行 Host，参数顺序固定。项目库须为 v66，全局库须为 v26。每次选择新的目标目录。备份与恢复副本都是受限业务数据，需要独立保存和访问控制。
 
 ```sh
 devdesk-host storage backup --data /data/team --out /backup/team-01

@@ -31,9 +31,11 @@ def check_agent_matrix(sources, archived):
     six = {"glm-5-3", "glm-5-3-flash", "minimax-m3", "minimax-m3-1-flash", "deepseek-pro", "deepseek-flash"}
     supported = {
         "codex": {"gpt-6-2-sol-high", "gpt-6-3-astra-high"},
-        "dsh": six, "opencode": six, "pi": six,
-        "mcode": {"minimax-m3", "minimax-m3-1-flash"},
-        "zcode": {"glm-5-3", "glm-5-3-flash"},
+        "claude-code": {"claude-opus-5-6-high", "claude-sonnet-5-6-high", "claude-fable-5-2-high"},
+        "dsh": six, "pi": six,
+        "opencode": six | {"glm-5-4", "minimax-m4"},
+        "mcode": {"minimax-m3", "minimax-m3-1-flash", "minimax-m4"},
+        "zcode": {"glm-5-3", "glm-5-3-flash", "glm-5-4"},
     }
     expected = {(driver, f"builtin-model-{model}") for driver, models in supported.items() for model in models}
     records = {f"{s['identity']}:{s['revision']}": s for s in sources}
@@ -48,7 +50,7 @@ def check_agent_matrix(sources, archived):
         capability = records[agent["capability_ref"]]
         harness = capability["harness_ref"].split(":")[0]
         model = capability["model_ref"].split(":")[0]
-        driver = harness.removeprefix("builtin-harness-").split("-")[0]
+        driver = re.sub("-(managed|multi-provider)$", "", harness.removeprefix("builtin-harness-"))
         if agent["role_ref"] not in capability.get("role_refs", [agent["role_ref"]]):
             raise ValueError(f"{agent['identity']}: capability does not support {agent['role_ref']}")
         roles[agent["role_ref"]].add((driver, model))

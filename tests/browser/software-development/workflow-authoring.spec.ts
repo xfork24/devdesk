@@ -41,6 +41,7 @@ const nativeToolByHarness: Record<string, string> = {
   "builtin-harness-opencode-managed:2": "builtin-tool-opencode-native:2",
   "builtin-harness-pi-managed:2": "builtin-tool-pi-native:2",
   "builtin-harness-zcode-managed:3": "builtin-tool-zcode-native:2",
+  "builtin-harness-claude-code-managed:1": "builtin-tool-claude-code-native:1",
 };
 
 // Only the repository entity's own preflight workflows use these, so the package
@@ -208,16 +209,15 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
     /^software-development\.capability-developer-.+:\d+$/,
   );
   const completeTools = await rpc(page, "query.configuration_records", {
-    refs: ["codex", "dsh", "mcode", "opencode", "pi", "zcode"].map(
-      (driver) => `builtin-tool-${driver}-native:2`,
-    ),
+    refs: Object.values(nativeToolByHarness),
   });
   expect(
     completeTools.records.filter(
       (row: any) => row.data.implementation === "harness.native",
     ),
-  ).toHaveLength(6);
+  ).toHaveLength(7);
   const harnessNames: Record<string, string> = {
+    "builtin-harness-claude-code-managed:1": "Claude Code",
     "builtin-harness-codex-managed:2": "Codex",
     "builtin-harness-dsh-multi-provider:3": "DSH",
     "builtin-harness-mcode-managed:2": "MCode",

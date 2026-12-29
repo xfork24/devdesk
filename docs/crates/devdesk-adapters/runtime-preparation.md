@@ -9,17 +9,18 @@
 | [runtime_preparation.rs](../../../crates/adapters/src/runtime/runtime_preparation.rs) | `default_execution_recipe` 与 `prepare_execution_recipe`：验证配方摘要、持久化准备进度、检查 Linux Docker Engine 并复用或构建镜像 |
 | [runtime_images.rs](../../../crates/adapters/src/runtime/runtime_images.rs) | 按精确配方摘要协调镜像拉取、受管构建与复用。显示版本相同的不同来源也要校验摘要 |
 | [runtime_registry.rs](../../../crates/adapters/src/runtime/runtime_registry.rs) | 登记实际安装记录及其协议验证状态 |
-| [runtime_verification.rs](../../../crates/adapters/src/runtime/runtime_verification.rs) | 对已构建镜像执行离线、无模型凭据的协议探针（Pi `get_state`、OpenCode/mcode/ZCode ACP v1 握手等） |
+| [runtime_verification.rs](../../../crates/adapters/src/runtime/runtime_verification.rs) | 对已构建镜像执行离线、无模型凭据的协议探针（Pi `get_state`、OpenCode/mcode/ZCode ACP v1 握手、Claude Code `initialize` 与模型目录等） |
 | [session_resources.rs](../../../crates/adapters/src/conversation/session_resources.rs) | `SessionResourceAdapter`（实现 `ports::SessionResources`）与 `RuntimePreparation`，在会话装配期核对安装、权限与凭据引用 |
 | [model_providers.rs](../../../crates/adapters/src/integrations/model_providers.rs) | 解析模型服务连接、路由与凭据引用并生成供应商运行 Profile |
 | [runtime/dsh-model-catalog.mjs](../../../crates/adapters/runtime/dsh-model-catalog.mjs) | DSH 运行时模型目录拉取插件，通过 `DEVDESK_CATALOG_ROUTE` 查询，上限 256 条 |
 
-## 2. 6 种 Harness 配方准备要点
+## 2. 7 种 Harness 配方准备要点
 
 - **Codex / DSH**：DSH 在受限 Profile 下通过宿主机准备的包装器（`permissions/backends/dsh/bwrap-runner.sh`）落实文件系统与状态目录边界；Codex 本机认证由 [codex_auth.rs](../../../crates/adapters/src/runtime/codex_auth.rs) 管理。
 - **Pi**：登记所选 Harness 修订的物化回执，并用无凭据断网 `get_state` 探针核对 RPC 会话身份。
 - **OpenCode / mcode**：OpenCode 按目标架构校验固定版本的 Linux 归档。mcode 固定 npm 工具链版本，只允许白名单中的安装脚本。两者都经离线 ACP v1 探针验收。
 - **ZCode**：固定源码提交与归档 SHA-256，在受管 Docker 中构建，完成后经容器内协议桥执行断网探针。构建超时后先核对原准备记录再以相同配方重试。
+- **Claude Code**：固定 npm 工具链与包版本，只允许白名单中的安装脚本。断网探针核对 `initialize` 与自带的模型目录。登录使用同一镜像，由 [claude_auth.rs](../../../crates/adapters/src/runtime/claude_auth.rs) 管理。
 
 ## 3. 运行时依赖缓存与目录布局
 

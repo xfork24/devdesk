@@ -35,6 +35,7 @@ HIDDEN = {
     "zcode": {"write", "edit", "multiedit", "bash", "shell", "agent", "task", "webfetch", "websearch"},
     "mcode": set(),
     "codex": set(),
+    "claude-code": {"write", "edit", "notebookedit", "bash"},
 }
 LIMIT_KINDS = {"quota", "throttled", "balance"}
 FAILED = {"failed", "cancelled", "needs_reconciliation", "budget_exhausted"}

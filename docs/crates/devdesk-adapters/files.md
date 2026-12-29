@@ -78,6 +78,9 @@
 | [src/harness/acp_tail.rs](../../../crates/adapters/src/harness/acp_tail.rs) | 在工具边界与正常结束前送出经脱敏的 ACP 剩余文本，失败和取消时丢弃暂存。 |
 | [src/harness/acp_usage.rs](../../../crates/adapters/src/harness/acp_usage.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（OpenCode 终态用量、ZCode 当前轮次的原生用量记录及完整性检查） |
 | [src/harness/bridge.rs](../../../crates/adapters/src/harness/bridge.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（单轮认证宿主 MCP 工具桥） |
+| [src/harness/claude.rs](../../../crates/adapters/src/harness/claude.rs) | Claude Code's stream-json conversation: launch, handshake and the projection of its frames. |
+| [src/harness/claude_tests.rs](../../../crates/adapters/src/harness/claude_tests.rs) | `MODEL`、`recorded`、`permissions` |
+| [src/harness/claude_tools.rs](../../../crates/adapters/src/harness/claude_tools.rs) | The Host as Claude Code's MCP server, over the same stdio as the conversation: platform tools, and the approval of native tools the frozen permission asks about. |
 | [src/harness/contract.rs](../../../crates/adapters/src/harness/contract.rs) | `managed_adapter_contract`、`managed_adapter_identity`、`validate_managed_adapter` |
 | [src/harness/docker.rs](../../../crates/adapters/src/harness/docker.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md) |
 | [src/harness/docker_lease.rs](../../../crates/adapters/src/harness/docker_lease.rs) | Temporary Docker runs shared with scripts/domain/docker_resources.py. A killed Host releases the flock but leaves the engine's full ID for inspection. |
@@ -131,6 +134,8 @@
 | [src/performance/mod.rs](../../../crates/adapters/src/performance/mod.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（opt-in 有界请求与读池直方图） |
 | [src/performance/store_changes.rs](../../../crates/adapters/src/performance/store_changes.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
 | [src/performance/transactions.rs](../../../crates/adapters/src/performance/transactions.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（opt-in 单事务边界统计） |
+| [src/runtime/claude_auth.rs](../../../crates/adapters/src/runtime/claude_auth.rs) | Claude Code's own browser login, run by the official CLI inside the execution image. The CLI writes and refreshes the credential file; DevDesk places the file and never reads it. |
+| [src/runtime/claude_auth_tests.rs](../../../crates/adapters/src/runtime/claude_auth_tests.rs) | `CLI`、`login`、`opened` |
 | [src/runtime/codex_auth.rs](../../../crates/adapters/src/runtime/codex_auth.rs) | [凭据与权限后端](credentials-and-permissions.md)（Codex 数据集私有 OAuth 材料） |
 | [src/runtime/process.rs](../../../crates/adapters/src/runtime/process.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（协调器有界子进程封装） |
 | [src/runtime/runtime_hint_tests.rs](../../../crates/adapters/src/runtime/runtime_hint_tests.rs) | The workflow scheduling hints read projected headers and step rows instead of parsing each record again. The expressions below read the records alone; both must select the same work. |

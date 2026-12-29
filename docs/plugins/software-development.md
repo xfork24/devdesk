@@ -116,7 +116,7 @@
 
 Host 受理申请时按 `scripts/check/role-coverage.json` 中的最低修订检查项目已绑定的技能。新包的默认组合还必须使用包内每项必需技能的最新未归档修订。`catalog-cascade.py --cover` 按此规则补齐组合。仅更新发布包时保留原有受理下限，确需停用旧技能时再显式提高下限。
 
-每个岗位提供 24 个 Harness 与模型组合，每个组合都有独立的 Agent 和岗位 Capability。目录另提供 24 个通用工程 Capability。同一岗位的全部组合携带相同修订的必需技能和技能所需的平台工具，由 `scripts/check/role-coverage.json` 声明、`check-defaults.sh` 检查。可在「角色与代理」浏览这些条目，在项目岗位绑定或角色讨论中选择对应的 Agent。项目配置接口也支持用 `role_runtime_bindings` 覆盖岗位运行时。Host 在流程启动时冻结所选组合。 [运行时与外部接入](../design/reference/integrations.md)
+每个岗位提供 31 个 Harness 与模型组合，每个组合都有独立的 Agent 和岗位 Capability。目录另提供 24 个通用工程 Capability。同一岗位的全部组合携带相同修订的必需技能和技能所需的平台工具，由 `scripts/check/role-coverage.json` 声明、`check-defaults.sh` 检查。可在「角色与代理」浏览这些条目，在项目岗位绑定或角色讨论中选择对应的 Agent。项目配置接口也支持用 `role_runtime_bindings` 覆盖岗位运行时。Host 在流程启动时冻结所选组合。 [运行时与外部接入](../design/reference/integrations.md)
 
 ### 权限分级与角色讨论/经验
 

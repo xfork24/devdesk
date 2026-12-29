@@ -1,6 +1,3 @@
-#[path = "../../../tests/support/defaults.rs"]
-mod default_fixture;
-use default_fixture::*;
 #[path = "../../../tests/support/permissions.rs"]
 mod permission_fixture;
 use devdesk_adapters::{FileArtifacts, SqliteStore};
@@ -726,7 +723,8 @@ fn configuration_schemas_cover_stage_intent_capability_and_standard_snapshot() {
         "tester",
         "reviewer",
     ] {
-        let selection = &defaults["role_agent_bindings"][default_role_id(role)];
+        let selection = &defaults["role_agent_bindings"]
+            [crate::runtime::shipped(&format!("software-development.role-{role}"))];
         let agent = state.configuration(selection.as_str().unwrap()).unwrap();
         SCHEMAS.assert_valid(
             "agent-composition.schema.json",

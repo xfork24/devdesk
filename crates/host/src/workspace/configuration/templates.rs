@@ -884,11 +884,12 @@ mod tests {
         let bindings = defaults["role_agent_bindings"].as_object().unwrap();
         let roles = bindings
             .keys()
-            .map(String::as_str)
             .filter(|id| id.starts_with("software-development."))
+            .filter_map(|id| id.rsplit_once(':'))
+            .map(|(identity, _)| identity)
+            // A role that running work still names keeps a binding per revision.
             .collect::<std::collections::BTreeSet<_>>();
         assert_eq!(roles.len(), 7);
-        assert_eq!(bindings.len(), roles.len() + 1);
         assert!(bindings.contains_key("builtin-devdesk-role-administrator:2"));
         let engine = w.project_engine(Some(&a)).unwrap();
         let project = engine.store.snapshot().unwrap().projects[0].clone();
@@ -1025,7 +1026,8 @@ mod tests {
             .unwrap();
         assert_eq!(second["total"], roles.len());
         for row in second["records"].as_array().unwrap() {
-            assert!(roles.contains(row["id"].as_str().unwrap()), "{row}");
+            let (identity, _) = row["id"].as_str().unwrap().rsplit_once(':').unwrap();
+            assert!(roles.contains(identity), "{row}");
         }
         assert_eq!(
             w.dispatch("configuration.templates.reset", reset_command(&w))
@@ -1037,7 +1039,8 @@ mod tests {
         let w = workspace(dir.path());
         read_project(&w, &a);
         let global = w.dispatch("query.roles", json!({"limit":100})).unwrap();
-        assert_eq!(global["total"], bindings.len());
+        // One row per role: the software roles and the administrator.
+        assert_eq!(global["total"], roles.len() + 1);
         for row in global["records"].as_array().unwrap() {
             assert!(bindings.contains_key(row["id"].as_str().unwrap()), "{row}");
         }

@@ -1,4 +1,12 @@
 {
+  "agent_improvement": {
+    "schema_version": 1,
+    "targets": [
+      "workflow",
+      "skill",
+      "platform"
+    ]
+  },
   "core_inputs": [
     "domain.entities"
   ],
@@ -28,10 +36,50 @@
         "requires_network": false,
         "requires_runtime_lease": false
       },
-      "configuration.catalog": {
+      "capability.describe": {
+        "extension": null,
+        "layer": "L0",
+        "read_only_agent_call": true,
+        "reconciliation": "none",
+        "requires_network": false,
+        "requires_runtime_lease": false
+      },
+      "capability.execute": {
         "extension": null,
         "layer": "L0",
         "read_only_agent_call": false,
+        "reconciliation": "none",
+        "requires_network": false,
+        "requires_runtime_lease": false
+      },
+      "capability.prepare": {
+        "extension": null,
+        "layer": "L0",
+        "read_only_agent_call": false,
+        "reconciliation": "none",
+        "requires_network": false,
+        "requires_runtime_lease": false
+      },
+      "capability.result": {
+        "extension": null,
+        "layer": "L0",
+        "read_only_agent_call": true,
+        "reconciliation": "none",
+        "requires_network": false,
+        "requires_runtime_lease": false
+      },
+      "capability.search": {
+        "extension": null,
+        "layer": "L0",
+        "read_only_agent_call": true,
+        "reconciliation": "none",
+        "requires_network": false,
+        "requires_runtime_lease": false
+      },
+      "configuration.catalog": {
+        "extension": null,
+        "layer": "L0",
+        "read_only_agent_call": true,
         "reconciliation": "none",
         "requires_network": false,
         "requires_runtime_lease": false
@@ -55,7 +103,7 @@
       "configuration.read": {
         "extension": null,
         "layer": "L0",
-        "read_only_agent_call": false,
+        "read_only_agent_call": true,
         "reconciliation": "none",
         "requires_network": false,
         "requires_runtime_lease": false
@@ -644,12 +692,75 @@
         "precondition": "catalog_and_head",
         "scope": "explicit"
       },
+      "capability.describe": {
+        "access": "platform_read",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "none",
+        "scope": "global"
+      },
+      "capability.execute": {
+        "access": "platform_mutation",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "resource_read_set",
+        "scope": "global"
+      },
+      "capability.prepare": {
+        "access": "platform_mutation",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "resource_read_set",
+        "scope": "global"
+      },
+      "capability.result": {
+        "access": "platform_read",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "none",
+        "scope": "global"
+      },
       "capability.revise": {
         "access": "mutation",
         "extension": null,
         "layer": "L0",
         "precondition": "catalog_and_head",
         "scope": "explicit"
+      },
+      "capability.search": {
+        "access": "platform_read",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "none",
+        "scope": "global"
+      },
+      "claude_code.auth.cancel": {
+        "access": "mutation",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "intent_revision",
+        "scope": "global"
+      },
+      "claude_code.auth.start": {
+        "access": "mutation",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "intent_revision",
+        "scope": "global"
+      },
+      "claude_code.auth.status": {
+        "access": "read",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "none",
+        "scope": "global"
+      },
+      "claude_code.auth.submit": {
+        "access": "mutation",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "intent_revision",
+        "scope": "global"
       },
       "codex.auth.cancel": {
         "access": "mutation",
@@ -2534,6 +2645,13 @@
         "precondition": "none",
         "scope": "explicit"
       },
+      "service.resolve": {
+        "access": "mutation",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "expected_revision",
+        "scope": "explicit"
+      },
       "service.respond": {
         "access": "mutation",
         "extension": null,
@@ -2574,6 +2692,13 @@
         "extension": null,
         "layer": "L0",
         "precondition": "none",
+        "scope": "explicit"
+      },
+      "service.transaction.local": {
+        "access": "mutation",
+        "extension": null,
+        "layer": "L0",
+        "precondition": "resource_read_set",
         "scope": "explicit"
       },
       "service.upload.begin": {
@@ -3370,6 +3495,11 @@
   "package_format": 2,
   "platform_handlers": [
     "agent.message",
+    "capability.search",
+    "capability.describe",
+    "capability.prepare",
+    "capability.execute",
+    "capability.result",
     "agent.experience.list",
     "agent.experience.read",
     "spec.lint",
@@ -3452,7 +3582,16 @@
     "agent.message",
     "agent.revise",
     "capability.create",
+    "capability.describe",
+    "capability.execute",
+    "capability.prepare",
+    "capability.result",
     "capability.revise",
+    "capability.search",
+    "claude_code.auth.cancel",
+    "claude_code.auth.start",
+    "claude_code.auth.status",
+    "claude_code.auth.submit",
     "codex.auth.cancel",
     "codex.auth.models",
     "codex.auth.preparation_cancel",
@@ -3722,12 +3861,14 @@
     "service.list_requests",
     "service.publish",
     "service.query",
+    "service.resolve",
     "service.respond",
     "service.revoke",
     "service.rotate",
     "service.submit",
     "service.target",
     "service.trace",
+    "service.transaction.local",
     "service.upload.begin",
     "service.upload.cancel",
     "service.upload.commit",

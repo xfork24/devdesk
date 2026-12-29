@@ -54,7 +54,7 @@
 
 | 术语 | 含义 | 详见 |
 |---|---|---|
-| **Harness** | 与模型服务通信并驱动原生/动态工具的模型程序及协议适配（Codex、DSH、Pi、OpenCode、mcode、ZCode） | [Agent 运行与通信](agent-runtime.md) |
+| **Harness** | 与模型服务通信并驱动原生/动态工具的模型程序及协议适配（Codex、DSH、Pi、OpenCode、mcode、ZCode、Claude Code） | [Agent 运行与通信](agent-runtime.md) |
 | **Sandbox** | 运行 Harness 或工具 Worker 的容器隔离环境（`builtin-sandbox-docker:4`） | [Agent 运行与通信](agent-runtime.md) |
 | **Recipe（执行配方）** | 将选定 Harness 与 Sandbox 组合后用于镜像构建、校验与协议探针的完整定义 | [Agent 运行与通信](agent-runtime.md) |
 | **Session / Turn** | 一次持续交互会话及其内部的一轮输入、工具调用与响应 | [领域中立数据模型](domain-model.md) |

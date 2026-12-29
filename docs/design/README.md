@@ -46,6 +46,6 @@
 | [领域服务规范 v1](reference/domain-service-spec.md) | 契约字段、代码目录、版本演进和验收约定 |
 | [统一服务页面](reference/service-page.md) | 平台按契约生成的标准页面 |
 | [Agent 工具与调度原语](reference/tools-and-primitives.md) | 平台工具、工程工具、外部工具和内部端口 |
-| [Harness、模型与外部接入](reference/integrations.md) | 六种 Harness、模型矩阵、HTTP / OpenAPI / MCP / OAuth |
+| [Harness、模型与外部接入](reference/integrations.md) | 七种 Harness、模型矩阵、HTTP / OpenAPI / MCP / OAuth |
 | [数据格式与契约](reference/contracts.md) | JSON Schema 索引、引用规则、版本轴 |
 | [软件开发委托的验收标准](service-package-acceptance.md) | 委托双方共用的验收规则 |

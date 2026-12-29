@@ -88,6 +88,33 @@
     ],
     "builtin-devdesk-skill-assistant-execution:1": [
       {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-fable-5-2:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-opus-5-6:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-sonnet-5-6:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-codex-gpt-6-2-sol:1",
         "name": "DevDesk Assistant · Codex · GPT-6.2 Sol High",
         "type": "capability",
@@ -178,6 +205,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-assistant-mcode-minimax-m4:1",
+        "name": "DevDesk Assistant · mcode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-opencode-deepseek-flash:1",
         "name": "DevDesk Assistant · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -214,6 +250,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-assistant-opencode-glm-5-4:1",
+        "name": "DevDesk Assistant · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m3-1-flash:1",
         "name": "DevDesk Assistant · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -225,6 +270,15 @@
       {
         "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m3:1",
         "name": "DevDesk Assistant · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m4:1",
+        "name": "DevDesk Assistant · OpenCode · MiniMax M4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -297,6 +351,15 @@
       {
         "reference": "builtin-devdesk-capability-assistant-zcode-glm-5-3:1",
         "name": "DevDesk Assistant · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-zcode-glm-5-4:1",
+        "name": "DevDesk Assistant · ZCode · GLM 5.4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -306,6 +369,33 @@
     ],
     "builtin-devdesk-skill-assistant:1": [
       {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-fable-5-2:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-opus-5-6:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-sonnet-5-6:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-codex-gpt-6-2-sol:1",
         "name": "DevDesk Assistant · Codex · GPT-6.2 Sol High",
         "type": "capability",
@@ -396,6 +486,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-assistant-mcode-minimax-m4:1",
+        "name": "DevDesk Assistant · mcode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-opencode-deepseek-flash:1",
         "name": "DevDesk Assistant · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -432,6 +531,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-assistant-opencode-glm-5-4:1",
+        "name": "DevDesk Assistant · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m3-1-flash:1",
         "name": "DevDesk Assistant · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -443,6 +551,15 @@
       {
         "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m3:1",
         "name": "DevDesk Assistant · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m4:1",
+        "name": "DevDesk Assistant · OpenCode · MiniMax M4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -520,9 +637,45 @@
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-zcode-glm-5-4:1",
+        "name": "DevDesk Assistant · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
       }
     ],
     "builtin-devdesk-skill-platform-improvement:1": [
+      {
+        "reference": "builtin-devdesk-capability-administrator-claude-code-fable-5-2:1",
+        "name": "DevDesk Manager · Platform Improvement · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-claude-code-opus-5-6:1",
+        "name": "DevDesk Manager · Platform Improvement · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-claude-code-sonnet-5-6:1",
+        "name": "DevDesk Manager · Platform Improvement · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
       {
         "reference": "builtin-devdesk-capability-administrator-codex-gpt-6-3-astra:1",
         "name": "DevDesk Manager · Platform Improvement · Codex · GPT-6.3 Astra High",
@@ -605,6 +758,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-administrator-mcode-minimax-m4:1",
+        "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator-opencode-deepseek-flash:1",
         "name": "DevDesk Manager · Platform Improvement · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -641,6 +803,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-administrator-opencode-glm-5-4:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3-1-flash:1",
         "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -652,6 +823,15 @@
       {
         "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3:1",
         "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m4:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -731,6 +911,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-4:1",
+        "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator:3",
         "name": "DevDesk Manager · Platform Improvement",
         "type": "capability",
@@ -752,6 +941,33 @@
       }
     ],
     "builtin-devdesk-spec-assistant:1": [
+      {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-fable-5-2:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-opus-5-6:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-sonnet-5-6:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
       {
         "reference": "builtin-devdesk-capability-assistant-codex-gpt-6-2-sol:1",
         "name": "DevDesk Assistant · Codex · GPT-6.2 Sol High",
@@ -843,6 +1059,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-assistant-mcode-minimax-m4:1",
+        "name": "DevDesk Assistant · mcode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-opencode-deepseek-flash:1",
         "name": "DevDesk Assistant · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -879,6 +1104,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-assistant-opencode-glm-5-4:1",
+        "name": "DevDesk Assistant · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m3-1-flash:1",
         "name": "DevDesk Assistant · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -890,6 +1124,15 @@
       {
         "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m3:1",
         "name": "DevDesk Assistant · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m4:1",
+        "name": "DevDesk Assistant · OpenCode · MiniMax M4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -962,6 +1205,15 @@
       {
         "reference": "builtin-devdesk-capability-assistant-zcode-glm-5-3:1",
         "name": "DevDesk Assistant · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-zcode-glm-5-4:1",
+        "name": "DevDesk Assistant · ZCode · GLM 5.4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -1052,6 +1304,33 @@
     ],
     "builtin-devdesk-tool-assistant-describe:1": [
       {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-fable-5-2:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-opus-5-6:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-sonnet-5-6:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-codex-gpt-6-2-sol:1",
         "name": "DevDesk Assistant · Codex · GPT-6.2 Sol High",
         "type": "capability",
@@ -1142,6 +1421,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-assistant-mcode-minimax-m4:1",
+        "name": "DevDesk Assistant · mcode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-opencode-deepseek-flash:1",
         "name": "DevDesk Assistant · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -1178,6 +1466,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-assistant-opencode-glm-5-4:1",
+        "name": "DevDesk Assistant · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m3-1-flash:1",
         "name": "DevDesk Assistant · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -1189,6 +1486,15 @@
       {
         "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m3:1",
         "name": "DevDesk Assistant · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m4:1",
+        "name": "DevDesk Assistant · OpenCode · MiniMax M4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -1261,6 +1567,15 @@
       {
         "reference": "builtin-devdesk-capability-assistant-zcode-glm-5-3:1",
         "name": "DevDesk Assistant · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-zcode-glm-5-4:1",
+        "name": "DevDesk Assistant · ZCode · GLM 5.4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -1270,6 +1585,33 @@
     ],
     "builtin-devdesk-tool-assistant-execute:1": [
       {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-fable-5-2:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-opus-5-6:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-sonnet-5-6:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-codex-gpt-6-2-sol:1",
         "name": "DevDesk Assistant · Codex · GPT-6.2 Sol High",
         "type": "capability",
@@ -1360,6 +1702,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-assistant-mcode-minimax-m4:1",
+        "name": "DevDesk Assistant · mcode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-opencode-deepseek-flash:1",
         "name": "DevDesk Assistant · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -1396,6 +1747,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-assistant-opencode-glm-5-4:1",
+        "name": "DevDesk Assistant · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m3-1-flash:1",
         "name": "DevDesk Assistant · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -1407,6 +1767,15 @@
       {
         "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m3:1",
         "name": "DevDesk Assistant · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m4:1",
+        "name": "DevDesk Assistant · OpenCode · MiniMax M4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -1479,6 +1848,15 @@
       {
         "reference": "builtin-devdesk-capability-assistant-zcode-glm-5-3:1",
         "name": "DevDesk Assistant · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-zcode-glm-5-4:1",
+        "name": "DevDesk Assistant · ZCode · GLM 5.4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -1488,6 +1866,33 @@
     ],
     "builtin-devdesk-tool-assistant-prepare:1": [
       {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-fable-5-2:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-opus-5-6:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-sonnet-5-6:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-codex-gpt-6-2-sol:1",
         "name": "DevDesk Assistant · Codex · GPT-6.2 Sol High",
         "type": "capability",
@@ -1578,6 +1983,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-assistant-mcode-minimax-m4:1",
+        "name": "DevDesk Assistant · mcode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-opencode-deepseek-flash:1",
         "name": "DevDesk Assistant · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -1614,6 +2028,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-assistant-opencode-glm-5-4:1",
+        "name": "DevDesk Assistant · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m3-1-flash:1",
         "name": "DevDesk Assistant · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -1625,6 +2048,15 @@
       {
         "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m3:1",
         "name": "DevDesk Assistant · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m4:1",
+        "name": "DevDesk Assistant · OpenCode · MiniMax M4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -1697,6 +2129,15 @@
       {
         "reference": "builtin-devdesk-capability-assistant-zcode-glm-5-3:1",
         "name": "DevDesk Assistant · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-zcode-glm-5-4:1",
+        "name": "DevDesk Assistant · ZCode · GLM 5.4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -1706,6 +2147,33 @@
     ],
     "builtin-devdesk-tool-assistant-result:1": [
       {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-fable-5-2:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-opus-5-6:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-sonnet-5-6:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-codex-gpt-6-2-sol:1",
         "name": "DevDesk Assistant · Codex · GPT-6.2 Sol High",
         "type": "capability",
@@ -1796,6 +2264,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-assistant-mcode-minimax-m4:1",
+        "name": "DevDesk Assistant · mcode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-opencode-deepseek-flash:1",
         "name": "DevDesk Assistant · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -1832,6 +2309,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-assistant-opencode-glm-5-4:1",
+        "name": "DevDesk Assistant · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m3-1-flash:1",
         "name": "DevDesk Assistant · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -1843,6 +2329,15 @@
       {
         "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m3:1",
         "name": "DevDesk Assistant · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m4:1",
+        "name": "DevDesk Assistant · OpenCode · MiniMax M4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -1915,6 +2410,15 @@
       {
         "reference": "builtin-devdesk-capability-assistant-zcode-glm-5-3:1",
         "name": "DevDesk Assistant · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-zcode-glm-5-4:1",
+        "name": "DevDesk Assistant · ZCode · GLM 5.4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -1924,6 +2428,33 @@
     ],
     "builtin-devdesk-tool-assistant-search:1": [
       {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-fable-5-2:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-opus-5-6:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-sonnet-5-6:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-codex-gpt-6-2-sol:1",
         "name": "DevDesk Assistant · Codex · GPT-6.2 Sol High",
         "type": "capability",
@@ -2014,6 +2545,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-assistant-mcode-minimax-m4:1",
+        "name": "DevDesk Assistant · mcode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-opencode-deepseek-flash:1",
         "name": "DevDesk Assistant · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -2050,6 +2590,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-assistant-opencode-glm-5-4:1",
+        "name": "DevDesk Assistant · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m3-1-flash:1",
         "name": "DevDesk Assistant · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -2061,6 +2610,15 @@
       {
         "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m3:1",
         "name": "DevDesk Assistant · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m4:1",
+        "name": "DevDesk Assistant · OpenCode · MiniMax M4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -2133,6 +2691,15 @@
       {
         "reference": "builtin-devdesk-capability-assistant-zcode-glm-5-3:1",
         "name": "DevDesk Assistant · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-zcode-glm-5-4:1",
+        "name": "DevDesk Assistant · ZCode · GLM 5.4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -2146,6 +2713,33 @@
         "name": "Agent Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
         "version": 2,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-claude-code-fable-5-2:1",
+        "name": "DevDesk Manager · Platform Improvement · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-claude-code-opus-5-6:1",
+        "name": "DevDesk Manager · Platform Improvement · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-claude-code-sonnet-5-6:1",
+        "name": "DevDesk Manager · Platform Improvement · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -2232,6 +2826,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-administrator-mcode-minimax-m4:1",
+        "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator-opencode-deepseek-flash:1",
         "name": "DevDesk Manager · Platform Improvement · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -2268,6 +2871,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-administrator-opencode-glm-5-4:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3-1-flash:1",
         "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -2279,6 +2891,15 @@
       {
         "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3:1",
         "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m4:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -2358,6 +2979,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-4:1",
+        "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator:3",
         "name": "DevDesk Manager · Platform Improvement",
         "type": "capability",
@@ -2367,6 +2997,33 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-claude-code-fable-5-2:1",
+        "name": "Finding Diagnosis · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-claude-code-opus-5-6:1",
+        "name": "Finding Diagnosis · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-claude-code-sonnet-5-6:1",
+        "name": "Finding Diagnosis · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-finding-diagnosis-codex-gpt-6-2-sol:1",
         "name": "Finding Diagnosis · Codex · GPT-6.2 Sol High",
         "type": "capability",
@@ -2457,6 +3114,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-mcode-minimax-m4:1",
+        "name": "Finding Diagnosis · mcode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-deepseek-flash:1",
         "name": "Finding Diagnosis · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -2493,6 +3159,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-glm-5-4:1",
+        "name": "Finding Diagnosis · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-minimax-m3-1-flash:1",
         "name": "Finding Diagnosis · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -2504,6 +3179,15 @@
       {
         "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-minimax-m3:1",
         "name": "Finding Diagnosis · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-minimax-m4:1",
+        "name": "Finding Diagnosis · OpenCode · MiniMax M4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -2576,6 +3260,15 @@
       {
         "reference": "builtin-devdesk-capability-finding-diagnosis-zcode-glm-5-3:1",
         "name": "Finding Diagnosis · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-zcode-glm-5-4:1",
+        "name": "Finding Diagnosis · ZCode · GLM 5.4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -2585,6 +3278,33 @@
     ],
     "builtin-skill-finding-diagnosis:1": [
       {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-claude-code-fable-5-2:1",
+        "name": "Finding Diagnosis · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-claude-code-opus-5-6:1",
+        "name": "Finding Diagnosis · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-claude-code-sonnet-5-6:1",
+        "name": "Finding Diagnosis · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-finding-diagnosis-codex-gpt-6-2-sol:1",
         "name": "Finding Diagnosis · Codex · GPT-6.2 Sol High",
         "type": "capability",
@@ -2675,6 +3395,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-mcode-minimax-m4:1",
+        "name": "Finding Diagnosis · mcode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-deepseek-flash:1",
         "name": "Finding Diagnosis · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -2711,6 +3440,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-glm-5-4:1",
+        "name": "Finding Diagnosis · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-minimax-m3-1-flash:1",
         "name": "Finding Diagnosis · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -2722,6 +3460,15 @@
       {
         "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-minimax-m3:1",
         "name": "Finding Diagnosis · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-minimax-m4:1",
+        "name": "Finding Diagnosis · OpenCode · MiniMax M4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -2794,6 +3541,15 @@
       {
         "reference": "builtin-devdesk-capability-finding-diagnosis-zcode-glm-5-3:1",
         "name": "Finding Diagnosis · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-zcode-glm-5-4:1",
+        "name": "Finding Diagnosis · ZCode · GLM 5.4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -2804,6 +3560,62 @@
     "builtin-tool-agent-experience-list:1": [],
     "builtin-tool-agent-experience-read:1": [],
     "builtin-tool-agent-message:1": [],
+    "builtin-tool-claude-code-native:1": [
+      {
+        "reference": "builtin-devdesk-capability-administrator-claude-code-fable-5-2:1",
+        "name": "DevDesk Manager · Platform Improvement · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-claude-code-opus-5-6:1",
+        "name": "DevDesk Manager · Platform Improvement · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-claude-code-sonnet-5-6:1",
+        "name": "DevDesk Manager · Platform Improvement · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-claude-code-fable-5-2:1",
+        "name": "Finding Diagnosis · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-claude-code-opus-5-6:1",
+        "name": "Finding Diagnosis · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-claude-code-sonnet-5-6:1",
+        "name": "Finding Diagnosis · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      }
+    ],
     "builtin-tool-codex-native:2": [
       {
         "reference": "builtin-capability-agent-improvement:2",
@@ -2853,6 +3665,33 @@
     ],
     "builtin-tool-configuration-catalog:2": [
       {
+        "reference": "builtin-devdesk-capability-administrator-claude-code-fable-5-2:1",
+        "name": "DevDesk Manager · Platform Improvement · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-claude-code-opus-5-6:1",
+        "name": "DevDesk Manager · Platform Improvement · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-claude-code-sonnet-5-6:1",
+        "name": "DevDesk Manager · Platform Improvement · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator-codex-gpt-6-3-astra:1",
         "name": "DevDesk Manager · Platform Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -2934,6 +3773,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-administrator-mcode-minimax-m4:1",
+        "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator-opencode-deepseek-flash:1",
         "name": "DevDesk Manager · Platform Improvement · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -2970,6 +3818,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-administrator-opencode-glm-5-4:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3-1-flash:1",
         "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -2981,6 +3838,15 @@
       {
         "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3:1",
         "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m4:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -3060,12 +3926,48 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-4:1",
+        "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator:3",
         "name": "DevDesk Manager · Platform Improvement",
         "type": "capability",
         "version": 3,
         "scope": "global",
         "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-fable-5-2:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-opus-5-6:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-sonnet-5-6:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
         "kind": "reference"
       },
       {
@@ -3159,6 +4061,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-assistant-mcode-minimax-m4:1",
+        "name": "DevDesk Assistant · mcode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-opencode-deepseek-flash:1",
         "name": "DevDesk Assistant · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -3195,6 +4106,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-assistant-opencode-glm-5-4:1",
+        "name": "DevDesk Assistant · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m3-1-flash:1",
         "name": "DevDesk Assistant · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -3206,6 +4126,15 @@
       {
         "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m3:1",
         "name": "DevDesk Assistant · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m4:1",
+        "name": "DevDesk Assistant · OpenCode · MiniMax M4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -3282,6 +4211,42 @@
         "version": 1,
         "scope": "global",
         "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-zcode-glm-5-4:1",
+        "name": "DevDesk Assistant · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-claude-code-fable-5-2:1",
+        "name": "Finding Diagnosis · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-claude-code-opus-5-6:1",
+        "name": "Finding Diagnosis · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-claude-code-sonnet-5-6:1",
+        "name": "Finding Diagnosis · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
         "kind": "reference"
       },
       {
@@ -3375,6 +4340,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-mcode-minimax-m4:1",
+        "name": "Finding Diagnosis · mcode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-deepseek-flash:1",
         "name": "Finding Diagnosis · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -3411,6 +4385,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-glm-5-4:1",
+        "name": "Finding Diagnosis · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-minimax-m3-1-flash:1",
         "name": "Finding Diagnosis · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -3422,6 +4405,15 @@
       {
         "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-minimax-m3:1",
         "name": "Finding Diagnosis · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-minimax-m4:1",
+        "name": "Finding Diagnosis · OpenCode · MiniMax M4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -3494,6 +4486,15 @@
       {
         "reference": "builtin-devdesk-capability-finding-diagnosis-zcode-glm-5-3:1",
         "name": "Finding Diagnosis · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-zcode-glm-5-4:1",
+        "name": "Finding Diagnosis · ZCode · GLM 5.4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -3514,6 +4515,33 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-administrator-claude-code-fable-5-2:1",
+        "name": "DevDesk Manager · Platform Improvement · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-claude-code-opus-5-6:1",
+        "name": "DevDesk Manager · Platform Improvement · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-claude-code-sonnet-5-6:1",
+        "name": "DevDesk Manager · Platform Improvement · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator-codex-gpt-6-3-astra:1",
         "name": "DevDesk Manager · Platform Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -3595,6 +4623,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-administrator-mcode-minimax-m4:1",
+        "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator-opencode-deepseek-flash:1",
         "name": "DevDesk Manager · Platform Improvement · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -3631,6 +4668,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-administrator-opencode-glm-5-4:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3-1-flash:1",
         "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -3642,6 +4688,15 @@
       {
         "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3:1",
         "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m4:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -3721,12 +4776,48 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-4:1",
+        "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator:3",
         "name": "DevDesk Manager · Platform Improvement",
         "type": "capability",
         "version": 3,
         "scope": "global",
         "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-fable-5-2:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-opus-5-6:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-sonnet-5-6:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
         "kind": "reference"
       },
       {
@@ -3820,6 +4911,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-assistant-mcode-minimax-m4:1",
+        "name": "DevDesk Assistant · mcode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-opencode-deepseek-flash:1",
         "name": "DevDesk Assistant · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -3856,6 +4956,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-assistant-opencode-glm-5-4:1",
+        "name": "DevDesk Assistant · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m3-1-flash:1",
         "name": "DevDesk Assistant · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -3867,6 +4976,15 @@
       {
         "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m3:1",
         "name": "DevDesk Assistant · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m4:1",
+        "name": "DevDesk Assistant · OpenCode · MiniMax M4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -3943,6 +5061,42 @@
         "version": 1,
         "scope": "global",
         "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-zcode-glm-5-4:1",
+        "name": "DevDesk Assistant · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-claude-code-fable-5-2:1",
+        "name": "Finding Diagnosis · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-claude-code-opus-5-6:1",
+        "name": "Finding Diagnosis · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-claude-code-sonnet-5-6:1",
+        "name": "Finding Diagnosis · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
         "kind": "reference"
       },
       {
@@ -4036,6 +5190,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-mcode-minimax-m4:1",
+        "name": "Finding Diagnosis · mcode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-deepseek-flash:1",
         "name": "Finding Diagnosis · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -4072,6 +5235,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-glm-5-4:1",
+        "name": "Finding Diagnosis · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-minimax-m3-1-flash:1",
         "name": "Finding Diagnosis · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -4083,6 +5255,15 @@
       {
         "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-minimax-m3:1",
         "name": "Finding Diagnosis · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-minimax-m4:1",
+        "name": "Finding Diagnosis · OpenCode · MiniMax M4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -4155,6 +5336,15 @@
       {
         "reference": "builtin-devdesk-capability-finding-diagnosis-zcode-glm-5-3:1",
         "name": "Finding Diagnosis · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-zcode-glm-5-4:1",
+        "name": "Finding Diagnosis · ZCode · GLM 5.4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -4322,6 +5512,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-administrator-mcode-minimax-m4:1",
+        "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-finding-diagnosis-mcode-minimax-m3-1-flash:1",
         "name": "Finding Diagnosis · mcode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -4333,6 +5532,15 @@
       {
         "reference": "builtin-devdesk-capability-finding-diagnosis-mcode-minimax-m3:1",
         "name": "Finding Diagnosis · mcode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-mcode-minimax-m4:1",
+        "name": "Finding Diagnosis · mcode · MiniMax M4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -4378,6 +5586,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-administrator-opencode-glm-5-4:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3-1-flash:1",
         "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -4389,6 +5606,15 @@
       {
         "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3:1",
         "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m4:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -4432,6 +5658,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-glm-5-4:1",
+        "name": "Finding Diagnosis · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-minimax-m3-1-flash:1",
         "name": "Finding Diagnosis · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -4443,6 +5678,15 @@
       {
         "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-minimax-m3:1",
         "name": "Finding Diagnosis · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-opencode-minimax-m4:1",
+        "name": "Finding Diagnosis · OpenCode · MiniMax M4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -4565,6 +5809,33 @@
     "builtin-tool-project-artifact-read:2": [],
     "builtin-tool-project-overview:2": [
       {
+        "reference": "builtin-devdesk-capability-administrator-claude-code-fable-5-2:1",
+        "name": "DevDesk Manager · Platform Improvement · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-claude-code-opus-5-6:1",
+        "name": "DevDesk Manager · Platform Improvement · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-claude-code-sonnet-5-6:1",
+        "name": "DevDesk Manager · Platform Improvement · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator-codex-gpt-6-3-astra:1",
         "name": "DevDesk Manager · Platform Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -4646,6 +5917,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-administrator-mcode-minimax-m4:1",
+        "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator-opencode-deepseek-flash:1",
         "name": "DevDesk Manager · Platform Improvement · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -4682,6 +5962,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-administrator-opencode-glm-5-4:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3-1-flash:1",
         "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -4693,6 +5982,15 @@
       {
         "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3:1",
         "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m4:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -4765,6 +6063,15 @@
       {
         "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-3:1",
         "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-4:1",
+        "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -4783,6 +6090,33 @@
     ],
     "builtin-tool-project-record-read:2": [
       {
+        "reference": "builtin-devdesk-capability-administrator-claude-code-fable-5-2:1",
+        "name": "DevDesk Manager · Platform Improvement · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-claude-code-opus-5-6:1",
+        "name": "DevDesk Manager · Platform Improvement · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-claude-code-sonnet-5-6:1",
+        "name": "DevDesk Manager · Platform Improvement · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator-codex-gpt-6-3-astra:1",
         "name": "DevDesk Manager · Platform Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -4864,6 +6198,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-administrator-mcode-minimax-m4:1",
+        "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator-opencode-deepseek-flash:1",
         "name": "DevDesk Manager · Platform Improvement · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -4900,6 +6243,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-administrator-opencode-glm-5-4:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3-1-flash:1",
         "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -4911,6 +6263,15 @@
       {
         "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3:1",
         "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m4:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -4983,6 +6344,15 @@
       {
         "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-3:1",
         "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-4:1",
+        "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -5009,6 +6379,33 @@
         "version": 2,
         "scope": "global",
         "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-fable-5-2:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/7",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-opus-5-6:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/7",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-claude-code-sonnet-5-6:1",
+        "name": "DevDesk Assistant · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/7",
         "kind": "reference"
       },
       {
@@ -5102,6 +6499,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-assistant-mcode-minimax-m4:1",
+        "name": "DevDesk Assistant · mcode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/7",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-opencode-deepseek-flash:1",
         "name": "DevDesk Assistant · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -5138,6 +6544,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-assistant-opencode-glm-5-4:1",
+        "name": "DevDesk Assistant · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/7",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m3-1-flash:1",
         "name": "DevDesk Assistant · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -5149,6 +6564,15 @@
       {
         "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m3:1",
         "name": "DevDesk Assistant · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/7",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-opencode-minimax-m4:1",
+        "name": "DevDesk Assistant · OpenCode · MiniMax M4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -5226,6 +6650,15 @@
         "scope": "global",
         "path": "/tools/7",
         "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-zcode-glm-5-4:1",
+        "name": "DevDesk Assistant · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/7",
+        "kind": "reference"
       }
     ],
     "builtin-tool-spec-lint:3": [],
@@ -5246,6 +6679,33 @@
     "builtin-tool-workflow-execution-reconcile:3": [],
     "builtin-tool-workflow-execution-stop:3": [],
     "builtin-tool-workflow-inspect:3": [
+      {
+        "reference": "builtin-devdesk-capability-administrator-claude-code-fable-5-2:1",
+        "name": "DevDesk Manager · Platform Improvement · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-claude-code-opus-5-6:1",
+        "name": "DevDesk Manager · Platform Improvement · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-claude-code-sonnet-5-6:1",
+        "name": "DevDesk Manager · Platform Improvement · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
       {
         "reference": "builtin-devdesk-capability-administrator-codex-gpt-6-3-astra:1",
         "name": "DevDesk Manager · Platform Improvement · Codex · GPT-6.3 Astra High",
@@ -5328,6 +6788,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-administrator-mcode-minimax-m4:1",
+        "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator-opencode-deepseek-flash:1",
         "name": "DevDesk Manager · Platform Improvement · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -5364,6 +6833,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-administrator-opencode-glm-5-4:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3-1-flash:1",
         "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -5375,6 +6853,15 @@
       {
         "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3:1",
         "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m4:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -5447,6 +6934,15 @@
       {
         "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-3:1",
         "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-4:1",
+        "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -5475,6 +6971,33 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-administrator-claude-code-fable-5-2:1",
+        "name": "DevDesk Manager · Platform Improvement · Claude Code · Claude Fable 5.2 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-claude-code-opus-5-6:1",
+        "name": "DevDesk Manager · Platform Improvement · Claude Code · Claude Opus 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-claude-code-sonnet-5-6:1",
+        "name": "DevDesk Manager · Platform Improvement · Claude Code · Claude Sonnet 5.6 High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator-codex-gpt-6-3-astra:1",
         "name": "DevDesk Manager · Platform Improvement · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -5556,6 +7079,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-administrator-mcode-minimax-m4:1",
+        "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator-opencode-deepseek-flash:1",
         "name": "DevDesk Manager · Platform Improvement · OpenCode · DeepSeek Flash",
         "type": "capability",
@@ -5592,6 +7124,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-administrator-opencode-glm-5-4:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3-1-flash:1",
         "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3.1 Flash",
         "type": "capability",
@@ -5603,6 +7144,15 @@
       {
         "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m3:1",
         "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-opencode-minimax-m4:1",
+        "name": "DevDesk Manager · Platform Improvement · OpenCode · MiniMax M4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -5675,6 +7225,15 @@
       {
         "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-3:1",
         "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-4:1",
+        "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.4",
         "type": "capability",
         "version": 1,
         "scope": "global",
@@ -5723,6 +7282,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-administrator-zcode-glm-5-4:1",
+        "name": "DevDesk Manager · Platform Improvement · ZCode · GLM 5.4",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-finding-diagnosis-zcode-glm-5-3-flash:1",
         "name": "Finding Diagnosis · ZCode · GLM 5.3 Flash",
         "type": "capability",
@@ -5734,6 +7302,15 @@
       {
         "reference": "builtin-devdesk-capability-finding-diagnosis-zcode-glm-5-3:1",
         "name": "Finding Diagnosis · ZCode · GLM 5.3",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-finding-diagnosis-zcode-glm-5-4:1",
+        "name": "Finding Diagnosis · ZCode · GLM 5.4",
         "type": "capability",
         "version": 1,
         "scope": "global",

@@ -2,9 +2,9 @@
 
 本页说明 `ports::Harness` 的调用如何变成 Docker 容器与协议帧。阅读顺序为：`RoutingHarness` 路由，各驱动的协议适配（Codex、DSH、Pi、ACP 与 MCP 桥），`DockerSandbox` 容器原语。集群 Runtime 不启动 Harness。集群的 `agent` 角色使用 [turn.rs](../../../crates/adapters/src/harness/turn.rs)，见本页末尾和[集群角色](../devdesk-host/cluster-roles.md)。
 
-## 1. 6 种 Harness 路由与启动链路
+## 1. 7 种 Harness 路由与启动链路
 
-- **[harness/mod.rs](../../../crates/adapters/src/harness/mod.rs)**：汇总本模块，由 [routing.rs](../../../crates/adapters/src/harness/routing.rs) 提供 `RoutingHarness`（实现 `ports::Harness`），覆盖全部 6 种 `HarnessProvider`（`Codex`、`Dsh`、`Pi`、`Opencode`、`Mcode`、`Zcode`）。`factory_bundle.rs` 初始化时用 `driver_capability_registry()` 登记各驱动的运行能力。
+- **[harness/mod.rs](../../../crates/adapters/src/harness/mod.rs)**：汇总本模块，由 [routing.rs](../../../crates/adapters/src/harness/routing.rs) 提供 `RoutingHarness`（实现 `ports::Harness`），覆盖全部 7 种 `HarnessProvider`（`Codex`、`Dsh`、`Pi`、`Opencode`、`Mcode`、`Zcode`、`ClaudeCode`）。`factory_bundle.rs` 初始化时用 `driver_capability_registry()` 登记各驱动的运行能力。
 - **[startup.rs](../../../crates/adapters/src/harness/startup.rs)**：管理容器创建、启动与健康握手。会话恢复按提供方与协议主版本检查兼容性，并要求冻结权限资产完全匹配。[stop_fence.rs](../../../crates/adapters/src/harness/stop_fence.rs) 记录停止栅栏，已授权停止的会话不会再被启动。
 - **[workspace.rs](../../../crates/adapters/src/harness/workspace.rs)**：在构造容器前物化工作区租约（只读视图或独占写工作副本）。项目使用工程仓库时，通过已注册的 `WorkspaceLeaseProvider` 导出固定修订或准备隔离 rebase 材料。
 
@@ -14,6 +14,7 @@
 |---|---|
 | [jsonl.rs](../../../crates/adapters/src/harness/jsonl.rs) | `JsonlProcess`：管理通过 `docker start --attach --interactive` 建立的标准输入输出 JSONL 帧通道、请求 ID 关联与超时等待 |
 | [pi.rs](../../../crates/adapters/src/harness/pi.rs) | Pi 驱动的 RPC 帧协议：启动时核对冻结权限扩展装载确认，把输入接纳、消息增量、工具调用与 `agent_settled` 映射为 `ConversationObservation` |
+| [claude.rs](../../../crates/adapters/src/harness/claude.rs)、[claude_tools.rs](../../../crates/adapters/src/harness/claude_tools.rs) | Claude Code 的 `stream-json` 协议：启动参数与内联钩子、模型核对、按 `message_start` 与 `message_delta` 合并用量、按 `is_error` 与 `terminal_reason` 判定终态；进程内 MCP 工具清单、调用与审批应答 |
 | [acp.rs](../../../crates/adapters/src/harness/acp.rs)、[acp_setup.rs](../../../crates/adapters/src/harness/acp_setup.rs) | 共享 ACP v1 客户端与提供方配置装配（服务 OpenCode、mcode 与经容器内 `permissions/backends/zcode/bridge.mjs` 桥接的 ZCode）：握手、模型核对、`session/new`/`session/load`、`session/prompt`、流式更新与审批 |
 | [acp_usage.rs](../../../crates/adapters/src/harness/acp_usage.rs) | 从 OpenCode 终态用量合并缓存和推理计数。ZCode 只核算派发后由本会话同一原生轮次新增的模型调用，每个请求计一次。缺失或不一致时保留未知用量，RSI 不据此采用 |
 | [bridge.rs](../../../crates/adapters/src/harness/bridge.rs) | 独立于主 HTTP API 的单轮认证 MCP 桥：在轮次派发前将临时令牌绑定到一个进程与一个 Turn，调用入队后唤醒调度器，由 `core` 按冻结工具锁执行并回传回执。换参、迟到或在取消、终态后的调用会被拒绝 |
@@ -36,10 +37,10 @@ ACP 的正文只使用本轮协议帧。脱敏窗口保留可能跨分片的凭�
 
 | `ports::Harness` 操作 | 供应商协议映射 |
 |---|---|
-| 打开/恢复会话 | Codex `thread/start` / `thread/resume`；DSH 会话准备；Pi 固定 ID + `get_state`；OpenCode / mcode / ZCode（经桥）ACP `session/new` / `session/load` |
-| `dispatch_turn` | Codex `turn/start`；DSH 与 ACP `session/prompt`（ZCode 桥转为 `session/send`）；Pi `prompt` |
+| 打开/恢复会话 | Codex `thread/start` / `thread/resume`；DSH 会话准备；Pi 固定 ID + `get_state`；OpenCode / mcode / ZCode（经桥）ACP `session/new` / `session/load`；Claude Code `--session-id` / `--resume` 加 `initialize` |
+| `dispatch_turn` | Codex `turn/start`；DSH 与 ACP `session/prompt`（ZCode 桥转为 `session/send`）；Pi `prompt`；Claude Code 带自定 `uuid` 的 `user` 帧，回显即接纳 |
 | `poll_session` | 将流式通知、工具调用、交互提问与终态统一映射为 `ConversationObservation` |
-| `answer_tool_call` | 回复 Codex / DSH 原生工具请求、Pi 扩展回调或 OpenCode / mcode / ZCode 的 MCP 请求 |
+| `answer_tool_call` | 回复 Codex / DSH 原生工具请求、Pi 扩展回调、Claude Code 的 `mcp_message` 或 OpenCode / mcode / ZCode 的 MCP 请求 |
 
 ## 3. Docker 与宿主机子进程原语
 

@@ -4,9 +4,9 @@ Agent 通过受管 Harness 与模型服务交互，Harness 运行在 Docker Sand
 
 本页说明开发 Host。生产运行时不启动 Harness，由部署方的执行端领取 Agent 轮次并交付结果，见[能力绑定](../runtime/capabilities.md)。
 
-## 6 种受管 Harness 与 Docker Sandbox
+## 7 种受管 Harness 与 Docker Sandbox
 
-内置目录提供 6 种受管 Harness，都支持根工作流编排、工作流步骤与独立角色讨论。它们共用一个 Docker 沙箱，默认修订为 `builtin-sandbox-docker:4`：
+内置目录提供 7 种受管 Harness，都支持根工作流编排、工作流步骤与独立角色讨论。它们共用一个 Docker 沙箱，默认修订为 `builtin-sandbox-docker:4`：
 
 | Harness | 配置标识与修订 | 受管运行时版本 | 会话协议 | 动态工具传输方式 |
 |---|---|---|---|---|
@@ -16,6 +16,7 @@ Agent 通过受管 Harness 与模型服务交互，Harness 运行在 Docker Sand
 | OpenCode | `builtin-harness-opencode-managed:2` | `2.4.1` | 受管 ACP v1（`session/new`、`session/load`、`session/prompt`） | 宿主 MCP 桥 `tools/call`（按 worker 与轮次授权） |
 | MiniMax Code (mcode) | `builtin-harness-mcode-managed:2` | `0.7.9` | 受管 ACP v1（`session/new`、`session/load`、`session/prompt`） | 宿主 MCP 桥 `tools/call`（按 worker 与轮次授权） |
 | ZCode | `builtin-harness-zcode-managed:3` | `3.18.2` | 内置适配将 ACP 转换为原生 `session/create` / `session/resume` / `session/subscribe` / `session/send` | 共用宿主 MCP 桥，原生事件映射回统一观察 |
+| Claude Code | `builtin-harness-claude-code-managed:1` | `2.1.358` | 常驻 `stream-json`（`control_request` / `control_response`，`--session-id`、`--resume`） | 会话内 `mcp_message` 请求与回复 |
 
 适配器将选定的 Harness 与 Sandbox 组合为执行配方（Recipe），按需构建或核验共享镜像并执行协议探针。每个会话拥有独立的状态目录、进程通道与执行身份；共享镜像不会随单个会话结束而销毁。容器内不挂载 Docker daemon socket。
 

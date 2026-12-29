@@ -38,8 +38,9 @@ Worker 接在隔离的 Docker 网络上，出站只放行模型服务、宿主�
 | `opencode-plugin-v1` | `opencode` | `2.4.1` | `acp/tool-policy.mjs`<br>`opencode/plugin.mjs` | 私有插件与共享 ACP 策略模块配合只读挂载执行冻结工具与文件规则，宿主 MCP 工具走 core 会话/轮次授权；不支持工具级禁网 |
 | `mcode-hooks-v1` | `mcode` | `0.7.9` | `acp/tool-policy.mjs` | 通过冻结的 `PreToolUse` Hook 配合共享 ACP 策略模块和只读挂载执行工具与文件边界，宿主 MCP 工具走 core 授权；不支持工具级禁网 |
 | `zcode-hooks-v1` | `zcode` | `3.18.2-48` | `zcode/bridge.mjs`<br>`zcode/tool-policy.mjs` | 通过桥接与策略模块配合冻结挂载及宿主 MCP 授权执行工具与文件边界；不支持工具级禁网 |
+| `claude-code-hooks-v1` | `claude_code` | `2.1.358` | `acp/tool-policy.mjs`<br>`claude/hook.mjs` | 启动参数内联的 `PreToolUse` 钩子复用共享 ACP 策略模块，逐次检查工具与文件边界，未取得装载证据就拒绝启动；平台工具走 core 授权；不支持工具级禁网 |
 
-清单锁定 12 个文件的 SHA-256：上表引用的 10 个运行资产，以及 `docker/upstream/LICENSE.moby` 与 `docker/upstream/moby-default.json` 两个上游基线文件。
+清单锁定 13 个文件的 SHA-256：上表引用的 11 个运行资产，以及 `docker/upstream/LICENSE.moby` 与 `docker/upstream/moby-default.json` 两个上游基线文件。
 
 改动策略资产文件、后端能力说明或 `manifest.json` 时，在 `releases.json` 最前面加一条新记录，并保留旧记录。已冻结旧合同的流程按登记的摘要核对，不按当前定义文本重算。修改 seccomp 或 AppArmor 策略内容时，还要发布新的后端版本。
 
@@ -47,7 +48,7 @@ Worker 接在隔离的 Docker 网络上，出站只放行模型服务、宿主�
 
 `manifest.json` 与运行资产通过 `include_str!` / `include_bytes!` 编入 `devdesk-host`，运行环境不需要源码目录。实现见 [`permissions.rs`](../../crates/adapters/src/security/permissions.rs)。
 
-- 参与摘要核对的资产：`docker/seccomp/nested-v1.json`、`docker/apparmor/devdesk-harness-v2.apparmor`（导出为 `LINUX_APPARMOR_POLICY`）、`dsh/bwrap-runner.sh`、`dsh/tool-policy.mjs`、`pi/tool-policy.js`、`acp/tool-policy.mjs`、`opencode/plugin.mjs`、`zcode/bridge.mjs`、`zcode/tool-policy.mjs`。`dsh/package.json` 随 DSH 镜像配方嵌入，不在此核对列表。
+- 参与摘要核对的资产：`docker/seccomp/nested-v1.json`、`docker/apparmor/devdesk-harness-v2.apparmor`（导出为 `LINUX_APPARMOR_POLICY`）、`dsh/bwrap-runner.sh`、`dsh/tool-policy.mjs`、`pi/tool-policy.js`、`acp/tool-policy.mjs`、`opencode/plugin.mjs`、`zcode/bridge.mjs`、`zcode/tool-policy.mjs`、`claude/hook.mjs`。`dsh/package.json` 随 DSH 镜像配方嵌入，不在此核对列表。
 - 每次编译执行权限（`compile_resolved_permissions()`，`compiler_version: "permission-compiler/v2"`）时核对上述资产与内嵌清单，不一致则返回 `permission_asset_mismatch` 并拒绝执行。
 - Codex 或 DSH 处于受限文件模式或工具禁网时，编译器把沙箱后端从 `docker-default-v1` 换为 `docker-nested-v2`，并开启 `nested_sandbox: true`。
 

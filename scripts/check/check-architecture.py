@@ -545,11 +545,11 @@ def agent_source_errors(location, source):
     parts = list(tokens(source))
     compact = ''.join(word for word, _, _ in parts)
     if '/workflow/' in location or '/background/' in location:
-        fixed = re.compile(r'builtin-(?:model-(?!catalog|provider)|harness-|(?:devdesk-)?(?:agent|capability)-[\w.-]+-(?:codex|pi|dsh|mcode|opencode|zcode)-)[\w.-]+')
+        fixed = re.compile(r'builtin-(?:model-(?!catalog|provider)|harness-|(?:devdesk-)?(?:agent|capability)-[\w.-]+-(?:codex|claude-code|pi|dsh|mcode|opencode|zcode)-)[\w.-]+')
         for word, pos, _ in parts:
             if word.startswith(('"', 'r"','r#')) and fixed.search(word):
                 errors.append(f"A3 {location}:{source.count(chr(10), 0, pos)+1}: concrete runtime ID in scheduling code")
-        if re.search(r'HarnessProvider::(?:Pi|Codex|Dsh|Mcode|Opencode|Zcode)\b', compact):
+        if re.search(r'HarnessProvider::(?:Pi|Codex|ClaudeCode|Dsh|Mcode|Opencode|Zcode)\b', compact):
             errors.append(f"A3 {location}: scheduler chooses a concrete provider")
     if location not in {'crates/core/src/application/ports.rs',
                         'crates/core/src/session/conversation/conversation_start.rs',

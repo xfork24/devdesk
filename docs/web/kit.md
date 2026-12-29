@@ -77,6 +77,7 @@
 | `ProjectImprovement.tsx`、`ImprovementWorkspace.tsx`、`improvement-counts.ts` | 项目改进页、系统改进的执行与问题列表、待办计数 |
 | `KernelConnection.tsx`、`kernel-address.ts`、`kernel-session.ts` | `KernelConnection`（切换/检测内核地址）、`KernelAuthentication`（连接密钥登录，与 `POST /session` 对接）及地址规范化校验 |
 | `RuntimeSettings.tsx` & `runtime-installations.ts` | Harness 与 Sandbox 安装项管理、模型服务凭据授权与可用模型发现 |
+| `ClaudeCodeLogin.tsx` & `authorization-window.ts` | Claude Code 官方网页登录、授权码提交与取消；校验官方授权地址并打开窗口 |
 | `RuntimePreparationStatus.tsx` | 监听 `devdesk.runtime-preparation` 自定义事件与运行准备状态，在页面顶部呈现非阻塞准备进度条 |
 | `DshProviderSettings.tsx` & `ollama-endpoint.ts` | `HarnessProviderSettings`、`ModelFields`：各 Harness 的供应商模型端点配置与本地 Ollama 地址校验 |
 | `TemplateSettings.tsx` | 查看当前出厂模板代际（`query.template_catalog`）并执行受控模板重置（`configuration.templates.reset`） |

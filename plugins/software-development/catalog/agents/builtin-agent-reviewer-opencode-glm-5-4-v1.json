@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-reviewer-opencode-glm-5-4",
+  "revision": 1,
+  "name": "Independent Reviewer · OpenCode · GLM 5.4",
+  "scope": "global",
+  "capability_ref": "software-development.capability-reviewer-opencode-glm-5-4:1",
+  "role_ref": "software-development.role-reviewer:2",
+  "data": {}
+}

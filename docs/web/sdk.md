@@ -68,12 +68,12 @@
 - `createRequest(transport?, services?)` & `standaloneRequest`：所有 RPC 调用的统一入口（`POST /rpc` JSON-RPC 2.0）：
   - 请求头：`X-DevDesk-Trace-Id` 为每次请求生成的去横线 UUID，`X-DevDesk-Client` 固定为 `workbench`。
   - 分级超时：
-    - 25 分钟（`1,500,000 ms`）：`session.open`、`experience.restore`、`runtime.prepare`
-    - 5 分钟（`300,000 ms`）：`codex.auth.start`、`configuration.templates.reset`、`domain.entity.purge`、`service.history.purge`
+    - 25 分钟（`1,500,000 ms`）：`session.open`、`experience.restore`、`runtime.prepare`、`claude_code.auth.start`（登录前先准备执行镜像）
+    - 5 分钟（`300,000 ms`）：`codex.auth.start`、`claude_code.auth.submit`、`configuration.templates.reset`、`domain.entity.purge`、`service.history.purge`
     - 30 秒（`30,000 ms`）：其余全部查询与命令
     - 超时且非调用方主动取消时抛出 `RpcResponseTimeout`（查询提示“读取超时，可重新读取”，写命令提示“内核响应超时，操作结果待确认”并附方法名与 `traceId`）。
   - 模板代际自动注入：识别 `isTemplateMutation(method)` 的全部配置变更命令，若本地尚未获知 `catalog_generation` 则先拉取 `query.template_catalog`，再自动附加 `expected_catalog_generation`。
-  - 运行准备广播：对 `runtime.prepare*`、`session.open`、`experience.restore`、`codex.auth.*` 自动派发 `devdesk.runtime-preparation` 自定义事件驱动顶部状态条。
+  - 运行准备广播：对 `runtime.prepare*`、`session.open`、`experience.restore`、`codex.auth.*`、`claude_code.auth.start` 自动派发 `devdesk.runtime-preparation` 自定义事件驱动顶部状态条。
   - 会话与错误归一化：HTTP `401` 转为 `RpcError("session_expired", "内核会话已失效")`；JSON-RPC 错误转为 `RpcError(code, detail, data)`；若查询响应的 `catalog_version` 已落后于客户端观测到的版本，直接抛出 `AbortError` 防止脏数据覆盖。
   - 自动缓存失效：写命令成功后自动联动 `observeConfigurationResponse`、`observeCatalogGeneration`、`observeRuntimeCommand`、`invalidateConfigurationQueries` 与 `invalidateModelCatalogs`。
 - `useReadRequest(parent)`：为组件作用域创建独立 `AbortController`，组件卸载时自动中止所有非 `shared` 的只读查询（`query.*`、`models.list`、`codex.auth.models`），但不中断写命令。

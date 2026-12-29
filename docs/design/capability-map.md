@@ -197,7 +197,7 @@ flowchart TB
 | L2 | 含 `handler` 的公开服务、同包私有服务、经双方授权的一层跨包计算 | 声明了 `requires.extensions` 的包，包括领域接入与软件开发 |
 | L1 | 材料操作 `recognize` 与 `sheet_write`，按部署授权选择 OCR 实现 | 工作区、Git、测试等宿主扩展，以及其他材料操作 |
 | L0 | 受理、交互与会签、业务实体、检查点、事务与 Saga、受管发布、归档、Webhook、配额 | 通用工作流引擎、角色讨论、配置编辑、领域工作台 |
-| Agent | 工作流效果转成的受控轮次，由外部执行端办理 | 开发 Host 的六种受管 Harness |
+| Agent | 工作流效果转成的受控轮次，由外部执行端办理 | 开发 Host 的七种受管 Harness |
 
 逐项说明见[哪些包能在生产运行](../runtime/README.md#哪些包能在生产运行)和[能力绑定](../runtime/capabilities.md)。上线前用[预检](../runtime/releases.md#预检)核对具体服务。
 

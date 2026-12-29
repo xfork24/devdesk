@@ -12,11 +12,11 @@
 | [lesson.rs](../../../crates/domain/src/agents/lesson.rs)、[experience.rs](../../../crates/domain/src/agents/experience.rs) | 个人经验条目及其排序规则、可跨项目携带的封闭词表观察 |
 | [agent_context.rs](../../../crates/domain/src/agent_context.rs) | Agent 可引用的上下文条目、经验引用与只读知识视图类型。经验引用只授权读取该条目，不授权访问来源项目 |
 
-## 运行环境、6 种 Harness 与执行配方
+## 运行环境、7 种 Harness 与执行配方
 
 - **[execution.rs](../../../crates/domain/src/execution/execution.rs)**：版本化运行定义（`Harness`、`Sandbox`）与执行实例（`ExecutionInstance`）。`RuntimeExecution`、`RuntimeBinding` 与 `FrozenResourceHandle` 定义在 `agents/conversation.rs`。
 - **[runtime.rs](../../../crates/domain/src/execution/runtime.rs)**：
-  - **`HarnessProvider`**：枚举全部 6 种受支持的 Harness 提供方——`Codex`、`Dsh`、`Pi`、`Opencode`、`Mcode`、`Zcode`。
+  - **`HarnessProvider`**：枚举全部 7 种受支持的 Harness 提供方——`Codex`、`Dsh`、`Pi`、`Opencode`、`Mcode`、`Zcode`、`ClaudeCode`。
   - **`HarnessTraits`**：描述每种提供方的静态特征（协议家族、会话历史归属、工具桥传输等），与运行期由适配器上报的 `DriverCapabilities` 共同决定可用能力。
 - **[execution_recipe.rs](../../../crates/domain/src/execution/execution_recipe.rs)**：将 Harness 安装输入与 Sandbox 基础镜像编译为确定性的 `ExecutionRecipe` 与内容摘要，防止同名镜像跳过完整性检查。
 - **[provider_limit.rs](../../../crates/domain/src/execution/provider_limit.rs)**：服务商拒绝（限流、额度等）的统一分类与由此得出的等待，供 Host 挂起并恢复原执行。

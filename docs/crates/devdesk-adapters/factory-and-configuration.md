@@ -12,14 +12,14 @@
 
 - **[factory_bundle.rs](../../../crates/adapters/src/configuration/factory_bundle.rs)**：
   - `initialize()`：解析 `TEMPLATE_FILES` 并初始化进程级核心出厂配置集合；
-  - `packaged_harness`、`packaged_runtime`、`packaged_permission_presets`：读取内嵌的 6 种 Harness 配方与权限预设。
+  - `packaged_harness`、`packaged_runtime`、`packaged_permission_presets`：读取内嵌的 7 种 Harness 配方与权限预设。
 - **[examples/export_runtime_recipes.rs](../../../crates/adapters/examples/export_runtime_recipes.rs)**：用同一套编译器导出当前出厂运行配方，供原生验收脚本使用。
 
 ## 3. `GlobalStore` 与配置目录缓存
 
 | 模块 | 核心职责 |
 |---|---|
-| [catalog.rs](../../../crates/adapters/src/configuration/catalog.rs) | `GlobalStore`：获取数据集独占文件锁、校验布局标记与 `GLOBAL_SCHEMA_VERSION = 25`，管理全局配置库、全局偏好设置与项目预留目录 |
+| [catalog.rs](../../../crates/adapters/src/configuration/catalog.rs) | `GlobalStore`：获取数据集独占文件锁、校验布局标记与 `GLOBAL_SCHEMA_VERSION = 26`，管理全局配置库、全局偏好设置与项目预留目录 |
 | [configuration_backend.rs](../../../crates/adapters/src/configuration/configuration_backend.rs) | 实现 `ports::ConfigurationBackend`，提供底层源定义校验与后端能力检查 |
 | [configuration_cache.rs](../../../crates/adapters/src/configuration/configuration_cache.rs) | 版本化目录缓存，减少重复 JSON 解码。只读，不作为第二套源存储 |
 | [source_views.rs](../../../crates/adapters/src/configuration/source_views.rs) | 精确源修订的只读视图 |

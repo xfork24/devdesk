@@ -325,4 +325,56 @@ mod tests {
         connection.worker_endpoint = "http://host.docker.internal:11434/v1/".into();
         assert_eq!(base(&connection), "http://host.docker.internal:11434/v1/");
     }
+
+    #[test]
+    fn always_thinking_models_get_their_own_capacity_and_the_configuration_of_their_predecessor() {
+        for (harness, protocol, old, new, output) in [
+            (
+                HarnessProvider::Zcode,
+                "openai-completions",
+                "glm-5.3",
+                "glm-5.4",
+                131_072u64,
+            ),
+            (
+                HarnessProvider::Opencode,
+                "openai-completions",
+                "glm-5.3",
+                "glm-5.4",
+                131_072,
+            ),
+            (
+                HarnessProvider::Opencode,
+                "anthropic-messages",
+                "MiniMax-M3",
+                "MiniMax-M4",
+                262_144,
+            ),
+            (
+                HarnessProvider::Mcode,
+                "anthropic-messages",
+                "MiniMax-M3",
+                "MiniMax-M4",
+                262_144,
+            ),
+        ] {
+            let connection: ModelConnection = serde_json::from_value(json!({
+                "provider":"fixture","kind":"cloud_subscription","route":"fixture",
+                "protocol":protocol,"endpoint":"https://model.example/api",
+                "worker_endpoint":"https://model.example/api","host_gateway":false,
+                "api_key_env":"FIXTURE_API_KEY","context_window":1_000_000,"max_output_tokens":output,
+            }))
+            .unwrap();
+            let generated = |model: &str| {
+                let (config, frozen) =
+                    model_config(harness, &connection, model, &connection.worker_endpoint).unwrap();
+                json!({"config":config,"frozen":frozen}).to_string()
+            };
+            let config = generated(new);
+            assert!(config.contains(&output.to_string()), "{config}");
+            // The Harness never turns thinking off for a model that cannot run without it:
+            // ZCode's "disabled" level is its own label and sends nothing to the provider.
+            assert_eq!(config, generated(old).replace(old, new));
+        }
+    }
 }

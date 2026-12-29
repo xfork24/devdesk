@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-workflow-improvement-fable-5-2-claude-code",
+  "revision": 1,
+  "name": "Team Manager · Workflow Improvement · Claude Code · Claude Fable 5.2 High",
+  "scope": "global",
+  "role_ref": "software-development.role-team-manager:3",
+  "capability_ref": "software-development.capability-workflow-improvement-fable-5-2-claude-code:1",
+  "data": {}
+}
