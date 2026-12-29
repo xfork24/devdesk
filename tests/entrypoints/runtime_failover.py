@@ -9,6 +9,7 @@ scenario has a database of its own: three servers under Patroni with its default
 """
 
 import argparse
+import collections
 import contextlib
 import copy
 import json
@@ -354,6 +355,7 @@ def crash(args):
         assert health["database"]["mode"] == "managed", health["database"]
         assert not {"durability_off", "manager_unreachable"} & set(health["alerts"])
         told(pool, terms.split(","))
+        busiest = calm(pool)
         summary = {
             "rounds": report,
             "confirmed_before_drain": before_drain,
@@ -364,6 +366,7 @@ def crash(args):
             "unsure_at_the_end": len(callers.unsure),
             "answers_meanwhile": sorted(callers.codes),
             "terms": terms,
+            "failed_claims_per_second": busiest,
         }
         print(json.dumps(summary), flush=True)
         (args.out / "crash.json").write_text(json.dumps(summary, indent=2))
@@ -546,6 +549,16 @@ def cold(args):
         pool.start("runtime")
         assert pool.settled(rid)["status"] == "completed"
         assert pool.sql("SELECT max(timeline) FROM runtime_term") == "2"
+
+
+def calm(pool):
+    """A Runtime that cannot claim asks again after a pause, not as fast as it is refused."""
+    busiest = 0
+    for process in pool.processes:
+        times = [r["time"][:19] for r in events(pool, process, "claim.failed")]
+        busiest = max(busiest, *collections.Counter(times).values(), 0)
+    assert busiest <= 20, f"{busiest} failed claims of one process in one second"
+    return busiest
 
 
 def closed(pool, reason):
