@@ -446,6 +446,10 @@ def transaction_copy(args):
             second = db(new, "-v", f"scope={scope}", "-f", "/tmp/runtime/witness.sql")
             final = uid()
             assert not switch_writer(old, scope, old_generation, final, after, second)
+            # What the replacement archived goes back with its history.
+            archived = "SELECT body->>'sha256' FROM runtime_record WHERE kind='archive'"
+            for digest in db(new, "-c", archived).split():
+                copy_archive(replica, source, scope, digest, new)
             db(old, "-1", "-f", "-", data=dump(new))
             assert switch_writer(old, scope, generation, final, after, second) == final
             scene.command("observer", "assessment", expected_error="authority_closed")
