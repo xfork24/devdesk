@@ -16,6 +16,7 @@ pub(super) async fn serve(all: Members, port: u16) -> Outcome<()> {
     let cfg = all[0].cfg.clone();
     let listener = startup::bind(&cfg, port).await?;
     let app = router(&all);
+    members::ready(&all);
     // Load balancers first see that this Control is no longer ready, then it takes no more
     // connections and finishes the requests it has.
     let limit = |key: &str, default| Duration::from_millis(cfg[key].as_u64().unwrap_or(default));

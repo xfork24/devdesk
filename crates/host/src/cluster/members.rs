@@ -403,8 +403,16 @@ pub(super) fn open(all: &Members) -> Outcome<()> {
     if let Some(code) = all[0].refused() {
         return Err(code);
     }
-    startup::tell(&format!("READY=1\nSTATUS={}", status(all)));
+    // Control still has to acquire its listening socket. A failed bind
+    // must fail systemctl start, even when every database opened.
+    if all[0].role != Role::Control {
+        ready(all);
+    }
     Ok(())
+}
+
+pub(super) fn ready(all: &Members) {
+    startup::tell(&format!("READY=1\nSTATUS={}", status(all)));
 }
 
 /// For the service manager.

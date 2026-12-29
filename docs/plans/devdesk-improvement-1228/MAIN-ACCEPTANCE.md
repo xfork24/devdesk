@@ -143,3 +143,10 @@ c8a56872000bb4703448de2ffd5b2d26e725d72cf2f6dcfe774e0859663e0a47  domain-onboard
 - [Ubuntu Rust 回归](https://github.com/xfork24/devdesk/actions/runs/52414549664/job/162134659345) 同时复现上述 13 项 Host 失败及 6 项 Feature 受理失败。后者向冻结的行业包请求了源码的新版流程。测试改用所装包的默认流程，A/manual/feature9 的六项全部通过，包括 RSI 自动建单、策略授权、提案附件与接续修复。
 - A/manual/soak9 使用 release9，08 时 39 分 11 秒至 08 时 51 分 36 秒，持续探测 710.83 秒。分别在第 60 秒终止 Control 和第 660 秒终止 Runtime。711 笔全部核对事件流、同键重放、唯一完成记录及同步备用库中的 ID 和正文，丢失 0 笔，失败 0 笔，入口重试 8 次。游标最终为 2,143。端到端 P50、P95、P99、最长分别为 318、567、865、1,665 毫秒。两端入口、镜像读取、双向 TLS、旧凭据拒绝均通过，短租约接管 3.41 秒。以上结果限于本次复测，不外推至上一次 2,401 笔或四小时持续运行。
 - 从容量测量启动到最后一次对账结束共 56 分 37 秒，满足缩短后的一小时预算。未验证独立多机长稳。四节点吞吐测量分两种并发设置报告，保留单并发位未达到预生产目标的结论。
+
+### Linux 和 macOS 主线复跑
+
+- 12 月 29 日 10 时 21 分（UTC+8），A/manual/rust10 全工作区 Rust 复跑结束，84 段汇总共 2,678 通过、0 失败、83 忽略。此批从 `3b7d8f407` 开始，与随后的提交分开记录。关闭默认特性的 Host 复查 A/manual/pure11 另有 640 通过、0 失败、13 忽略。A/manual/http10 使用软件开发包 0.6.109，核对显式保存完整绑定、首次隐式采用当前流程的岗位及冻结结果。
+- `ce1ead4dc` 的[质量检查](https://github.com/xfork24/devdesk/actions/runs/52422343180)及[发行检查](https://github.com/xfork24/devdesk/actions/runs/52422343157)均通过。GitHub 执行器不足取消的 macOS Rust 作业没有计作通过。
+- [Linux 实机日志](https://github.com/xfork24/devdesk/actions/runs/52422343152/job/162170336257)显示服务账号的 Podman 后台进程也继承了执行器用户的目录设置。`5fc0a5dc5` 为两个引擎指定各自的运行目录和总线，A/manual/units11 在 Debian systemd 252 上验证服务和套接字文件。后续远端实际安装成功，ESM 和 WebAssembly 均完成请求。单库演练现在严格要求唯一告警为 `durability_off`。A/manual/health12 用远端响应复核，同时拒绝缺告警、额外告警或节点不可用。
+- [部署复查](https://github.com/xfork24/devdesk/actions/runs/52429453557/job/162194860362) 通过安装、请求及隔离。Control 在监听失败前通知 systemd 就绪。将就绪通知移到监听成功、路由创建之后。A/manual/original12 在端口被占时仍收到一次 READY，A/manual/ready12 复查端口被占时为零次，正常启动为一次。A/manual/cluster12 共 90 项通过，2 项忽略。
