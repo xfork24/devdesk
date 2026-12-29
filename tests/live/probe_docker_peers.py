@@ -66,6 +66,9 @@ def main():
     parser.add_argument("--auth", type=Path, required=True)
     parser.add_argument("--provider", choices=["codex", "pi"], default="codex")
     parser.add_argument("--env-file", type=Path, help="Private debug-Host credential file for the selected real provider")
+    parser.add_argument("--model-ref", help="Model revision for the selected provider")
+    parser.add_argument("--credential", default="DEEPSEEK_API_KEY",
+                        help="Name of the key in --env-file that the Pi model needs")
     parser.add_argument("--container-trust", action="store_true",
                         help="Explicit stock Codex container-trust profile; does not test confined-tool permissions")
     parser.add_argument("--out", type=Path, required=True)
@@ -78,7 +81,7 @@ def main():
     names, sites = [], []
     leases = ExitStack()
     result = {"passed": False, "boundary": "Two containers and independent stores/keys; shared physical Docker VM",
-              "image": args.image, "container_trust": args.container_trust, "checks": []}
+              "image": args.image, "model": args.model_ref, "container_trust": args.container_trust, "checks": []}
     try:
         run("docker", "network", "create", "--subnet", subnet + ".0/24", network)
         ca = out / "ca"
@@ -118,7 +121,7 @@ def main():
             if args.provider == "pi":
                 assert args.env_file
                 selected = [line for line in args.env_file.read_text().splitlines()
-                            if line.split("=", 1)[0].strip().replace("-", "_").upper() == "DEEPSEEK_API_KEY"]
+                            if line.split("=", 1)[0].strip().replace("-", "_").upper() == args.credential]
                 assert len(selected) == 1
                 credentials = private / "provider.env"
                 credentials.write_text(selected[0] + "\n")
@@ -171,7 +174,8 @@ def main():
                 "An ordinary answer/result needs no reply. Follow explicit user send requests exactly. "
                 "For initialization reply READY without tools. Never invent authorizations."}})["id"]
             capability = client.command("capability.create", payload={"name": "Native peer capability",
-                "model_ref": "builtin-model-gpt-6-2-sol-high:1" if args.provider == "codex" else "builtin-model-deepseek-flash:1",
+                "model_ref": args.model_ref or ("builtin-model-gpt-6-2-sol-high:1" if args.provider == "codex"
+                                                else "builtin-model-deepseek-flash:1"),
                 "harness_ref": "builtin-harness-codex-managed:2" if args.provider == "codex" else "builtin-harness-pi-managed:2",
                 "tools": ["builtin-tool-agent-message:1"], "skills": [], "spec_refs": [], "data": {}})["id"]
             agent = client.command("agent.create", payload={"name": "Native peer", "role_ref": role,
