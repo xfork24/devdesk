@@ -75,6 +75,42 @@ pub(crate) fn required_text(name: &str) -> String {
     }
 }
 
+/// What a call may carry besides its operation and its files.
+pub(crate) const PARAMETERS: [&str; 10] = [
+    "plan",
+    "day",
+    "regions",
+    "workbook",
+    "range",
+    "filename",
+    "document",
+    "ocr",
+    "calibration",
+    "expected_projection",
+];
+
+/// Refuses a name that no operation reads. A caller that writes `ocr.profile` as one
+/// name would otherwise run with the default engine and never learn of it.
+pub(crate) fn known_parameters(name: &str, input: &Value) -> Result<()> {
+    let unknown: Vec<&str> = input
+        .as_object()
+        .into_iter()
+        .flat_map(|fields| fields.keys().map(String::as_str))
+        .filter(|field| *field != "materials" && !PARAMETERS.contains(field))
+        .collect();
+    if unknown.is_empty() {
+        return Ok(());
+    }
+    Err(err(
+        "invalid_params",
+        format!(
+            "{name} 不接受参数 {}。可用参数为 {}，其中 ocr 是对象：{{\"profile\":…,\"policy_revision\":…}}",
+            unknown.join("、"),
+            PARAMETERS.join("、")
+        ),
+    ))
+}
+
 /// Refuses a call that does not fit the table. It names everything that is
 /// missing at once and, for a caller that only wanted to look at the file, the
 /// operations that do that.
@@ -150,6 +186,36 @@ pub(crate) fn admit(name: &str, params: &Value) -> Result<()> {
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
+
+    #[test]
+    fn a_name_no_operation_reads_is_refused_instead_of_ignored() {
+        let choice = serde_json::json!({"profile":"ocr.local","policy_revision":"r"});
+        known_parameters("recognize", &serde_json::json!({"ocr":choice,"materials":[]})).unwrap();
+        known_parameters("ocr_options", &serde_json::json!({})).unwrap();
+        let error = known_parameters(
+            "recognize",
+            &serde_json::json!({"ocr.profile":"ocr.local","ocr.policy_revision":"r"}),
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "invalid_params");
+        assert!(error.message.contains("ocr.profile"), "{}", error.message);
+    }
+
+    #[test]
+    fn the_accepted_names_are_those_of_the_newest_tool() {
+        let tool: Value = serde_json::from_str(include_str!(
+            "../../../../kernel/core/tools/builtin-tool-material-process-v5.json"
+        ))
+        .unwrap();
+        let stated: BTreeSet<&str> = tool["data"]["input_schema"]["properties"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .filter(|name| !["operation", "materials"].contains(name))
+            .collect();
+        assert_eq!(stated, PARAMETERS.into_iter().collect());
+    }
 
     #[test]
     fn replay_missing_identity_and_nested_regions_before_any_processor() {

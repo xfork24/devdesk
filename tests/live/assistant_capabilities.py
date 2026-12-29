@@ -246,7 +246,7 @@ with dataset() as tmp:
             print(
                 "operations",
                 [
-                    (r["route"], r["status"], r["id"], str(r.get("result"))[:250])
+                    (r["route"], r["status"], r["id"], str(r["args"])[:900], str(r.get("result"))[:250])
                     for r in records
                 ],
                 flush=True,

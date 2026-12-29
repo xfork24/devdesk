@@ -98,6 +98,7 @@ pub(super) fn prepare(app: &App, c: &CapabilityCall<'_>, r: &Value, v: &mut Valu
         }
         "material" => {
             let op = string(r, "operation")?;
+            crate::material_processor::material_operations::known_parameters(op, input)?;
             let mut p = input.clone();
             require(
                 ["command_id", "project_id", "operation", "calibration"]

@@ -151,7 +151,7 @@ def acceptance(args, admin, target):
     with external_site(users, out) as website:
         if args.case != "cancel":
             for label, day, reviewer, approver in [
-                ("internal-review", "2026-04-01", OPERATOR, SIGNER_SUBJECT),
+                ("internal-review", "2026-04-01", OPERATOR, None),
                 ("website-review", "2026-04-02", "editor", SIGNER_SUBJECT),
                 ("internal-approval", "2026-04-03", "editor", OPERATOR),
             ]:
@@ -194,6 +194,27 @@ def acceptance(args, admin, target):
                 assert (
                     draft["decisions"][0]["interaction_id"] == prompt["interaction_id"]
                 )
+                if approver is None:
+                    # The Host has one operator, and whoever reviewed may not sign as well.
+                    pending = draft["interaction"]
+                    rejected(
+                        lambda rid=rid, pending=pending: users["manager"][REPORT].rpc(
+                            "respond",
+                            request_id=rid,
+                            command_id=uid(),
+                            interaction_id=pending["interaction_id"],
+                            revision=pending["revision"],
+                            action="approve",
+                            answer={"reason": "Reviewed by the same person"},
+                            sha256=pending["data"]["sha256"],
+                        )
+                    )
+                    unchanged = wait(caller, rid, ["waiting_interaction"])
+                    assert unchanged["interaction"] == pending, unchanged["interaction"]
+                    website("cancel", id=rid, reopen=True, close=True)
+                    audit(caller, rid, out, label, "cancelled")
+                    passed(label, rid)
+                    continue
                 if approver == OPERATOR:
                     internal("approve", label, id=rid)
                     assert (
@@ -216,22 +237,22 @@ def acceptance(args, admin, target):
                         sha256=pending["data"]["sha256"],
                     )
                 final = audit(caller, rid, out, label, "completed")
-                if label == "internal-review":
+                website(
+                    "view",
+                    id=rid,
+                    user="owner" if reverse else "alice",
+                    state="completed",
+                    reopen=True,
+                    final=True,
+                    shot=label + "-delivery",
+                    files=[
+                        [final["result"]["workbook_file_id"], label + ".xlsx"],
+                        [final["result"]["detail_file_id"], label + ".json"],
+                    ],
+                )
+                verify(out, label, final, [reviewer, approver])
+                if reverse:
                     internal("result", label, id=rid)
-                else:
-                    website(
-                        "view",
-                        id=rid,
-                        user="owner" if reverse else "alice",
-                        state="completed",
-                        reopen=True,
-                        final=True,
-                        shot=label + "-delivery",
-                        files=[
-                            [final["result"]["workbook_file_id"], label + ".xlsx"],
-                            [final["result"]["detail_file_id"], label + ".json"],
-                        ],
-                    )
                 verify(out, label, final, [reviewer, approver])
                 passed(label, rid)
 

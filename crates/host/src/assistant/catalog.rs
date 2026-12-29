@@ -76,7 +76,7 @@ pub(super) fn rows(app: &App, operator: &str) -> Result<Vec<Value>> {
     for service in items(&l1["materials"]["services"]) {
         for op in items(&service["operations"]).filter_map(Value::as_str) {
             let contract = material_operations::operation(op);
-            rows.push(json!({"reference":format!("material:{op}"),"layer":"L1","title":service["name"],"description":service["description"],"operation":op,"route":if contract["produces"].is_null() {"material"} else {"workflow_only"},"contract":contract,"tool":material_tool,"input":"prepare 只传 reference 和 input，省略 project_id 与 mode。无参数请传空对象。自动绑定本轮附件，不传 operation 或 command_id。识别前执行 material:ocr_options 查询可用方案，显式选择时传 ocr.profile 和 ocr.policy_revision。"}));
+            rows.push(json!({"reference":format!("material:{op}"),"layer":"L1","title":service["name"],"description":service["description"],"operation":op,"route":if contract["produces"].is_null() {"material"} else {"workflow_only"},"contract":contract,"tool":material_tool,"input":"prepare 只传 reference 和 input，省略 project_id 与 mode。无参数请传空对象。自动绑定本轮附件，不传 operation 或 command_id。识别前执行 material:ocr_options 查询可用方案，显式选择时 input 带 ocr 对象，例如 {\"ocr\":{\"profile\":\"…\",\"policy_revision\":\"…\"}}，两项都取自查询结果。"}));
         }
     }
     let models = devdesk_core::registered_text_recognition();
