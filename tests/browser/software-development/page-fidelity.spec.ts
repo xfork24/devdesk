@@ -104,4 +104,33 @@ for (const [domain, archive] of [
     console.log(`${domain}: ${compared} references compared`);
     expect(wrong).toEqual([]);
   });
+
+  test(`${domain}：每个配置列表列出目录中的全部当前条目`, async ({ page }) => {
+    await page.goto(`/?domain=${domain}`);
+    for (const [tab, configTab, kind] of [
+      ["components", "model", "model"],
+      ["components", "harness", "harness"],
+      ["components", "sandbox", "sandbox"],
+      ["components", "skills", "skill"],
+      ["actors", "role", "role"],
+      ["actors", "capability", "capability"],
+      ["workflows", "delivery_type", "delivery_type"],
+      ["workflows", "spec", "spec"],
+      ["workflows", "workflow", "workflow"],
+    ]) {
+      const stored = [...(await catalog(page, kind)).values()].map(
+        (row) => row.name,
+      );
+      await page.goto(`/?tab=${tab}&config_tab=${configTab}`);
+      const shown = page
+        .locator(".configuration-list")
+        .first()
+        .locator("button:has(strong) strong");
+      await expect
+        .poll(async () => (await shown.allTextContents()).sort(), {
+          message: kind,
+        })
+        .toEqual(stored.sort());
+    }
+  });
 }

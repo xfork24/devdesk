@@ -116,7 +116,7 @@ def plan_cases(plan, groups):
         for case, purpose in defined:
             found.setdefault(case, (number, Case(case, stage, question, purpose)))
         for sentence in re.split(r"(?<=。)", line):
-            for case in re.findall(rf"（({CASE})）", sentence):
+            for case in re.findall(rf"（(?:集群方案 )?({CASE})）", sentence):
                 mentioned.setdefault(case, (number, Case(case, stage, question, sentence.replace(f"（{case}）", ""))))
     # A case may be defined in running text only: “证明机制可用（D-01）”.
     return {case: value for case, (_, value) in sorted((mentioned | found).items(), key=lambda x: x[1][0])}

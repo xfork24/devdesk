@@ -13,7 +13,9 @@ import json
 import random
 import sys
 import time
+import urllib.error
 import urllib.parse
+import urllib.request
 import uuid
 from pathlib import Path
 
@@ -78,6 +80,55 @@ class Order:
         return data
 
 
+class Outside(Order):
+    """The same order by a separate process that holds a service token and no session of the Host."""
+    token = None
+
+    def __init__(self, run, service):
+        super().__init__(run, service)
+        self.call("service.publish", enabled=True)
+        granted = self.call("service.grant", source="site", subject="outside-order", role="requester")
+        self.token, self.grant = granted["token"], granted["grant_id"]
+        self.context = {"project_id": self.project, **self.scope}
+
+    def _send(self, path, body=None, kind="application/json"):
+        request = urllib.request.Request(self.client.base + path, data=body, headers={"Authorization": f"Bearer {self.token}", "Content-Type": kind})
+        with urllib.request.urlopen(request, timeout=120) as reply:
+            return reply.read()
+
+    def call(self, method, scoped=True, **params):
+        if self.token is None:
+            return super().call(method, scoped, **params)
+        reply = json.loads(self._send("/rpc", json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": {**params, **self.context}}).encode()))
+        if "error" in reply:
+            raise RuntimeError(f"{method}: {json.dumps(reply['error'], ensure_ascii=False)[:1500]}")
+        return reply["result"]
+
+    def upload(self, name, data):
+        key = str(uuid.uuid4())
+        begun = self.call("service.upload.begin", command_id=key, purpose="input", name=name, size=len(data), sha256=digest(data))
+        offset = begun["offset"]
+        while offset < len(data):
+            part = data[offset:offset + begun["chunk_size"]]
+            query = urllib.parse.urlencode({**self.context, "upload_id": begun["upload_id"], "offset": offset, "sha256": digest(part)})
+            offset = json.loads(self._send(f"/service/chunk?{query}", part, "application/octet-stream"))["offset"]
+        return self.call("service.upload.commit", upload_id=begun["upload_id"], command_id=key)["file_id"]
+
+    def download(self, request, file):
+        data = self._send(f"/service/file?{urllib.parse.urlencode({**self.context, 'request_id': request, 'file_id': file['file_id'], 'revision': file['revision']})}")
+        assert digest(data) == file["sha256"] and len(data) == file["size"], f"{file['name']} 与回执的摘要不一致"
+        return data
+
+    def revoke(self):
+        """Ends the grant; the refusal the token meets from then on."""
+        Order.call(self, "service.revoke", grant_id=self.grant)
+        try:
+            self.call("service.describe")
+        except (RuntimeError, urllib.error.HTTPError) as error:
+            return str(error)[:200]
+        raise SystemExit("令牌撤销后仍可使用")
+
+
 def compare(run, names, rows):
     """The rows against the values the samples were drawn from, without spaces, in the order of the upload."""
     drawn = scenario.samples_module(run.case).sheets(random.Random(run.seed))
@@ -103,10 +154,11 @@ def main():
     parser.add_argument("--files", nargs="+", required=True)
     parser.add_argument("--input", required=True, type=json.loads)
     parser.add_argument("--silent", action="store_true")
+    parser.add_argument("--outside", action="store_true", help="with a service token, revoked at the end")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     run = scenario.load(args.run)
-    order = Order(run, args.service)
+    order = (Outside if args.outside else Order)(run, args.service)
     files = [order.upload(name, (run.home / "inputs" / name).read_bytes()) for name in args.files]
     key = f"order-{uuid.uuid4().hex[:12]}"
     mode = "none" if args.silent else "interactive"
@@ -120,8 +172,11 @@ def main():
         if file["kind"] == "final":
             data = order.download(receipt["request_id"], file)
             report["files"].append({"name": file["name"], "bytes": len(data), "sheets": workbook(data) if file["name"].endswith(".xlsx") else None})
-    # The pilot finds the service in the catalog again; the hand-over of a release asks for it.
-    report["listed"] = [item["id"] for item in order.call("service.list", scoped=False)["items"]]
+    if args.outside:
+        report["revoked"] = order.revoke()
+    else:
+        # The pilot finds the service in the catalog again; the hand-over of a release asks for it.
+        report["listed"] = [item["id"] for item in order.call("service.list", scoped=False)["items"]]
     print(json.dumps(report, ensure_ascii=False, indent=1))
     if args.out:
         args.out.write_text(json.dumps(report, ensure_ascii=False, indent=1))
