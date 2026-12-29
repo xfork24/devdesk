@@ -12,9 +12,8 @@ import re
 import sqlite3
 import time
 
-from host import DOMAINS, Client, listener
+from host import DOMAINS, SERVICE, Client, listener
 
-SERVICE = "domain-onboarding.lifecycle"
 PACKED = "\x1ddevdesk-payload/v1:"
 FINISHED = {"completed", "failed", "cancelled", "rejected"}
 FAILURE = re.compile(r'"(?:isError|is_error)"\s*:\s*true|"status"\s*:\s*"(?:error|failed)"|"success"\s*:\s*false|"exit_?[cC]ode"\s*:\s*[1-9]')
@@ -71,6 +70,25 @@ class Store:
             if at >= since:
                 own = str(json.loads(self.text(detail) or "{}").get("command_id") or "").startswith(PLATFORM_COMMANDS)
                 yield {"kind": "operator", "command": kind, "target": target, "at": at, **({"by": "platform"} if own else {})}
+
+    def records(self, kind):
+        for identity, raw in self.db.execute("select id,data from governance_records where type=?", (kind,)):
+            yield identity, self.evidence_object(json.loads(self.text(raw) or "{}"))
+
+    def root(self, owner):
+        """The workflow of one request, also when no manager drives it."""
+        found = [identity for identity, data in self.records("workflow_instance")
+                 if data.get("owner_id") == owner and data.get("root_instance_id") == identity]
+        return found[-1] if found else None
+
+    def driver(self, root):
+        """Who drives a workflow now. The epoch counts how often that was chosen."""
+        for identity, data in self.records("workflow_driver"):
+            if identity == f"workflow-driver:{root}":
+                return {"mode": data.get("mode"), "epoch": data.get("epoch")}
+        # A workflow started by hand has no driver record. A finished one has left the store with its record.
+        kept = self.db.execute("select 1 from governance_records where type='workflow_instance' and id=?", (root,)).fetchone()
+        return {"mode": "manual", "epoch": 0} if kept else None
 
     def evidence_object(self, value):
         """Unwrap ledger references before projecting only non-content identifiers."""
@@ -254,9 +272,14 @@ def receipt_counts(rows):
     return counts
 
 
+def tickets(rows, request):
+    """The delegations of this request. A project keeps those of earlier requests."""
+    return [row["value"] for row in rows if row["key"].startswith("out:") and row["value"].get("owner", request) == request]
+
+
 class Recorder:
     def __init__(self, run):
-        self.run, self.last, self.stores = run, {}, {}
+        self.run, self.last, self.stores, self.started = run, {}, {}, None
         self.sidecar = run.record.with_name("receipts.jsonl")
         self.receipts = set()
         if self.sidecar.exists():
@@ -307,28 +330,34 @@ class Recorder:
                         "reason": str(data.get("reason") or "")[:200]})
         return data.get("root_instance_id") or (root if root != data.get("planning_instance_id") else None)
 
+    def store(self, side):
+        if side not in self.stores:
+            self.stores[side] = Store(self.run.data, DOMAINS[side], self.run.projects[side])
+        return self.stores[side]
+
+    def driven(self, root):
+        if found := self.store("onboarding").driver(root):
+            self.write({"kind": "driver", "side": "onboarding", "id": root, **found})
+
     def poll(self, client):
         pid = listener(self.run.port)
         self.write({"kind": "host", "id": "host", "pid": pid})
         got = client.call("service.get", "onboarding", service=SERVICE, version=1, request_id=self.run.request_id)
         waiting = bool(got.get("interaction"))
         self.write({"kind": "request", "id": self.run.request_id, "status": got["status"], "needs_person": waiting})
-        root = self.manager(client, "onboarding", self.run.request_id)
+        root = self.manager(client, "onboarding", self.run.request_id) or self.started or self.store("onboarding").root(self.run.request_id)
         if root:
+            self.started = root
+            self.driven(root)
             self.steps(client, "onboarding", root)
-        for row in client.call("query.workflow_delegation", "onboarding")["items"]:
-            if not row["key"].startswith("out:"):
-                continue
-            ticket = row["value"]
+        for ticket in tickets(client.call("query.workflow_delegation", "onboarding")["items"], self.run.request_id):
             self.write({"kind": "delegation", "id": ticket["id"], "status": ticket["status"], "revision": ticket["request"]["revision"]})
             if ticket.get("target_owner"):
                 other = self.manager(client, "software", ticket["target_owner"], ticket.get("target_root"))
                 if other:
                     self.steps(client, "software", other)
-        for side, domain in DOMAINS.items():
-            if side not in self.stores:
-                self.stores[side] = Store(self.run.data, domain, self.run.projects[side])
-            store = self.stores[side]
+        for side in DOMAINS:
+            store = self.store(side)
             with self.sidecar.open("a") as out:
                 for receipt in store.receipts(self.run.submitted_ms):
                     identity = receipt_key(receipt)
@@ -343,7 +372,7 @@ class Recorder:
 def describe(row):
     if row["kind"] == "step":
         return f"[{row['side']}] {row['step']} R{row['round']}.{row['sequence']} {row['status']}{'（等模型额度）' if row['limited'] else ''}"
-    return " ".join(str(row[key]) for key in ("kind", "side", "command", "code", "status", "pid", "reason") if row.get(key))
+    return " ".join(str(row[key]) for key in ("kind", "side", "command", "code", "status", "mode", "pid", "reason") if row.get(key))
 
 
 def watch(run, every=15):

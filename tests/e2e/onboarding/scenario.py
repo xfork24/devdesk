@@ -10,6 +10,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 RUNS = ROOT / "data-acceptance"  # git ignores /data*/
+DRIVERS = ("manual", "rust", "agent", "agent_auto")
 PLACEHOLDER = re.compile(r"\{\{([a-z0-9_.]+)\}\}")
 
 
@@ -30,6 +31,8 @@ class Run:
     harness: str = ""  # empty: the factory bindings
     model: str = ""
     dataset: str = ""  # a data folder outside the run, e.g. ./data
+    driver: str = "agent_auto"  # who moves the onboarding workflow; the delegated team keeps its own manager
+    previous: str = ""  # the request whose package this run changes or extends
 
     @property
     def home(self):

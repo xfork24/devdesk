@@ -25,6 +25,14 @@
     "pump_serial",
     "outlet_pressure",
     "bearing_temp",
-    "Plant Area"
+    "Plant Area",
+    "lube_level",
+    "Lube Level",
+    "停机单",
+    "停机日报",
+    "equipment-downtime",
+    "downtime-slip",
+    "downtime_date",
+    "restart_time"
   ]
 }

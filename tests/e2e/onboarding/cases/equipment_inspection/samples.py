@@ -27,9 +27,10 @@ def values(rng):
     }
 
 
-def sheets(rng):
-    return {name: {"prefix": prefix, "scale": scale, "values": values(rng), "jitter": [(rng.randint(0, 10), rng.randint(-3, 3)) for _ in FIELDS]}
-            for name, prefix, scale in SHEETS}
+def sheets(rng, values=values, fields=FIELDS, names=SHEETS):
+    """The cases that change or extend this service pass their own fields, values and file names."""
+    return {name: {"prefix": prefix, "scale": scale, "values": values(rng), "jitter": [(rng.randint(0, 10), rng.randint(-3, 3)) for _ in fields]}
+            for name, prefix, scale in names}
 
 
 def expectations(drawn):
@@ -46,7 +47,23 @@ def font(name, size):
     return ImageFont.truetype(str(path), size)
 
 
-def draw(path, sheet):
+def boxes(pen, sheet, fields):
+    for (title, key, (x, y, w, h)), (dx, dy) in zip(fields, sheet["jitter"], strict=True):
+        left, top, right, bottom = x * WIDTH, y * HEIGHT, (x + w) * WIDTH, (y + h) * HEIGHT
+        pen.rectangle((left, top, right, bottom), outline=GREY, width=2)
+        pen.text((left - 14, (top + bottom) / 2), title, font=font(PRINT, 26), fill=INK, anchor="rm")
+        pen.text((left + 16 + dx, (top + bottom) / 2 + dy), sheet["values"][key], font=font(HAND, 46), fill=(25, 40, 120), anchor="lm")
+
+
+def finish(image, sheet, path):
+    if sheet["scale"] != 1.0:
+        from PIL import Image
+
+        image = image.resize((round(WIDTH * sheet["scale"]), round(HEIGHT * sheet["scale"])), Image.LANCZOS)
+    image.save(path)
+
+
+def draw(path, sheet, fields=FIELDS, remarks=.87):
     from PIL import Image, ImageDraw
 
     image = Image.new("RGB", (WIDTH, HEIGHT), PAPER)
@@ -59,12 +76,6 @@ def draw(path, sheet):
     pen.text((80, .510 * HEIGHT), "Readings", font=bold, fill=INK)
     pen.rectangle((80, .262 * HEIGHT, .5 * WIDTH, .46 * HEIGHT), outline=GREY, width=2)
     pen.ellipse((.17 * WIDTH, .30 * HEIGHT, .33 * WIDTH, .42 * HEIGHT), outline=GREY, width=3)
-    for (title, key, (x, y, w, h)), (dx, dy) in zip(FIELDS, sheet["jitter"], strict=True):
-        left, top, right, bottom = x * WIDTH, y * HEIGHT, (x + w) * WIDTH, (y + h) * HEIGHT
-        pen.rectangle((left, top, right, bottom), outline=GREY, width=2)
-        pen.text((left - 14, (top + bottom) / 2), title, font=label, fill=INK, anchor="rm")
-        pen.text((left + 16 + dx, (top + bottom) / 2 + dy), sheet["values"][key], font=font(HAND, 46), fill=(25, 40, 120), anchor="lm")
-    pen.text((80, .87 * HEIGHT), "Remarks: no abnormal noise, no leakage found", font=label, fill=GREY)
-    if sheet["scale"] != 1.0:
-        image = image.resize((round(WIDTH * sheet["scale"]), round(HEIGHT * sheet["scale"])), Image.LANCZOS)
-    image.save(path)
+    boxes(pen, sheet, fields)
+    pen.text((80, remarks * HEIGHT), "Remarks: no abnormal noise, no leakage found", font=label, fill=GREY)
+    finish(image, sheet, path)

@@ -1,0 +1,11 @@
+{
+  "about": "Changes the delivered daily report once more: only the name of the file. Follows the run that added the reading.",
+  "after": ["equipment_inspection_field"],
+  "files": ["inspection-sheet-C.png", "inspection-sheet-H5.png", "inspection-sheet-H6.png"],
+  "input": {
+    "title": "点检日报调整文件名",
+    "intent": "modify",
+    "frontend": "workbench",
+    "delivery_modes": ["interactive", "none"]
+  }
+}
