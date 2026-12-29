@@ -11,6 +11,11 @@ StartLimitIntervalSec=0
 Type=exec
 Delegate=yes
 UMask=0077
+# A machine-wide login environment can point at a different user's
+# Podman storage and bus. Both commands run as this unit's service user.
+Environment=HOME=/var/lib/devdesk-containers XDG_RUNTIME_DIR=/run/user/%U
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
+UnsetEnvironment=XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME XDG_STATE_HOME CONTAINERS_STORAGE_CONF CONTAINERS_CONF CONTAINER_HOST CONTAINER_CONNECTION
 # Nothing but handlers runs here. What an ended engine left over has lost its Runtime.
 ExecStartPre=-/usr/bin/podman rm --all --force --time 0
 ExecStart=/usr/bin/podman system service --time=0
