@@ -39,6 +39,21 @@
 | F-03 | 1 | 3 | 内外边界正确 | service_boundary.py：3 个公开服务可发布、授权、外部调用；9 个内部服务不能发布、授权或用外部令牌访问；令牌撤销后立即失效，共 87 项检查 | `972e5c9c6` | 2026-12-30 | 通过 | services/boundary.json |  |
 | D-01 | 1 | 3 | `package_driver_modes.py` 用替身覆盖“每条入口流程 × 四种方式”，证明机制可用。 | package_driver_modes.py：两个内置包的 6 条独立入口流程各用 manual、rust、agent、agent_auto 启动一次，24 格全部进入预期步骤 | `f8126610c` | 2026-12-30 | 通过 | entry/driver_modes.log |  |
 | L1-02 | 1 | 2 | `core.workspace/1` · 准备、写入、快照、导出 4 个工具 · 内容摘要一致，越界路径被拒 | phase4_l2_capabilities 与 extension_spi：准备、写入、快照、导出的摘要一致，缺少制品引用和越界路径被拒 | `f8126610c` | 2026-12-30 | 通过 | entry/l1_workspace.log |  |
+| L0-09 | 1 | 1 | 默认 Agent 能真实工作 | probe_default_combinations.py：软件开发 8 个默认组合全部通过；领域接入在读取项目默认配置时报“配置不存在” | `2a8263d18` | 2026-12-30 | 失败 | L0/combos-domain-onboarding-1-failed.json | Q21 |
+| F-04 | 1 | 3 | 调用机制可靠 | service_races.py（重放、并发、取消、撤销授权、错误游标、150 页批量）与 service_intake_site、service_handoff 全部通过；150 行识别结果与原件零差异 | `a3698c9a8` | 2026-12-30 | 通过 | entry/service_races-3.log |  |
+| L0-08 | 1 | 1 | MCP 与外部接口可用 | tool_integrations 42 项（含 4 项真实 Docker：MCP 两个协议版本与两种传输、HTTP 副作用与超时恢复、OAuth PKCE 换取/刷新/撤销、未授权私网地址被拒）；probe_tool_integrations.py 由真实 Codex 调用 HTTP、MCP 和技能，重启后沿用同一冻结绑定，日志与数据中没有令牌 | `6a1e68602` | 2026-12-30 | 通过 | entry/out/tool-integrations-4.json |  |
+| L0-11 | 1 | 1 | 版本冻结正确 | version_freeze.py：流程、交付类型、Spec 在实例运行中发布新修订；旧实例按旧规范产出 ALPHA，新实例按新规范产出 OMEGA，旧修订仍可读 | `6a1e68602` | 2026-12-30 | 通过 | L0/version-freeze.json |  |
+| L0-09 | 2 | 1 | 默认 Agent 能真实工作 | probe_default_combinations.py 两个包的默认组合 12 个全部通过（Pi、OpenCode、DSH、ZCode + GLM）；Codex 由 L0-08 与 L0-10 的真实会话覆盖。Claude Code、MCode、MiniMax、DeepSeek 没有账号，未验证 | `6a1e68602` | 2026-12-30 | 修复后通过 | L0/combos-domain-onboarding.json | Q21 |
+| P0-01 | 1 | 0 | 确认 U1–U4 的答复，记录候选提交和工作区状态 | U1–U4 已确认，U5–U9 按默认处理；候选提交 ce5b70814，工作区干净 | `e2d5e594a` | 2026-12-30 | 通过 | PLAN.md |  |
+| P0-02 | 1 | 0 | 建 `$E/venv`，执行 `pip install -r scripts/check/requirements.txt` | Python 3.13.11 虚拟环境，依赖按 requirements.txt 安装 | `e2d5e594a` | 2026-12-30 | 通过 | venv |  |
+| P0-03 | 1 | 0 | 实现上面四个工具，测试通过后提交 | 台账、步骤等待归因、集群延迟、目录审计四个工具及测试已提交 | `e2d5e594a` | 2026-12-30 | 通过 | tools/final-tests.log |  |
+| P0-06 | 1 | 0 | 启动隔离 Host（端口 4492，新数据目录），准备运行时，导入 GLM 与 Codex 登录，确认 `query.domain.active` 列出两个包 | 隔离 Host 4492、4493、4494 各用新数据目录启动，七种运行时就绪，GLM 与 Codex 登录可用，两个领域包均启用 | `e2d5e594a` | 2026-12-30 | 通过 | l0-1-host.log |  |
+| P0-07 | 1 | 0 | 权限演练：启动和停止 Host、读取凭据、起停容器、推送并删除 `acceptance/preflight` 分支、各发一次最小的 GLM 和 Codex 请求。出现的拦截和弹窗一次性列给你 | 起停 Host、读取凭据、起停容器、推送并删除 acceptance/preflight 分支，见 P0-07-1 至 P0-07-7 | `e2d5e594a` | 2026-12-30 | 通过 | tools/final-tests.log |  |
+| P0-08 | 1 | 0 | 登记全部用例，`acceptance_ledger.py check` 能列出完整的待办 | acceptance_ledger.py check 列出 164 个用例及待办 | `e2d5e594a` | 2026-12-30 | 通过 | PLAN.md |  |
+| G-03 | 1 | 1、2、5 | `check.sh` 中的全部 Node 与 Python 用例 | check.sh 中 24 组 Node 与 Python 用例逐组执行，全部通过；最终提交在阶段 9 重跑 | `9196009a8` | 2026-12-30 | 通过 | entry/results.txt |  |
+| O-02 | 1 | 3 | 需要人参与时同样正确 | acceptance.py --approval interactive，端口 4493。H1、H2、H3、三次提问都送达并处理，流程走到交接完成；本机操作员办理首单并重新查看目录。H3 在服务页面签署的同时，另一操作员在工作流页面确认了同一张卡片，申请此后一直是 running | `a06226753` | 2026-12-30 | 失败 | O-02-watch.log；onboarding/O-02-first-order.json | Q22 |
+| L1-03 | 1 | 2 | `engineering.git/1` · 在 `devdesk-project-2` 上建工作树、提交、推送、开 PR、合并 · 远端状态与回执一致，重试不产生第二个 PR | O-01 的受托研发在新建私有仓库 xfork24/equipment-inspection6 上建工作树、提交、推送、开 PR、合并；用 git ls-remote 与平台回执比对。发布步骤重放由 G-03 的用例覆盖 | `a06226753` | 2026-12-30 | 通过 | PR 编号 1、候选与合入提交 36a362e57 三处一致；远端只有一个 PR；功能分支 6682fe9a0 |  |
+| O-02 | 2 | 3 | 需要人参与时同样正确 | 人工审批方式接入点检日报（agent_auto，端口 4493）。H1、H2、H3 和提问都送达、答复并继续，H1 等待期间没有超时；部署 Q22 修复后，原来卡住的申请 03:20:50 自行完成，没有重做任何步骤。verdict 脚本的第 2、3 条仍报不满足：review 与 verify_delivery 各在原会话内补交一次格式，不是返工 | `a06226753` | 2026-12-30 | 修复后通过 | E/O-02-watch.log、data-acceptance/interactive-1/report.md | Q19、Q22 |
 
 ## 问题
 
@@ -65,6 +80,10 @@ Q1 至 Q11 的事实见[计划第四节](PLAN.md#四已经发现的疑点)。
 | Q19 | 已修复 | O-02 签完 H1 后停住并不断重试，报“试点来源或组织与原申请不符”。签署前的检查允许外部申请由本机操作员办首单（设计文档也这样写），签署后的关卡却另有一份旧规则 | `972e5c9c6` | 两处改用同一条规则。新用例先失败后通过；重新部署后原请求从原处继续并完成委托 |
 | Q20 | 已修复 | 两个领域处理器容器在各自的 Host 被强行结束后继续空转近一小时，各占一个多核。生产节点（Podman）启动时会回收，默认的 Docker 方式从不回收 | 随本次提交 | Host 启动时核对运行登记的锁，删除原进程已结束的处理器容器。新用例先失败后通过，并实际删除了其中一个残留容器；另一用途、归属进程仍在的容器不受影响 |
 | Q21 | 已修复 | 领域接入的每个项目读取 `query.configuration_defaults` 都报“配置不存在: builtin-devdesk-spec-text:1”，软件开发项目正常。目录只保留领域默认值直接依赖的平台条目，没有计入包内记录自己的引用 | 随本次提交 | 依赖起点加上包内记录的引用。新用例先失败后通过；部署后重跑默认组合检查 |
+| Q22 | 已修复 | 签署人在服务页面批准 H3 的同时，操作员在工作流页面确认了同一张卡片。服务把签字写回时得到 `interaction_closed`，之后无限重试同一条写入：接入流程已经完成，申请却一直是 `running`。答复提问有同样的问题 | 随本次提交 | 卡片已被别处处理时返回已有的 `closed` 回执，处理器重新读取进度。新增单元用例；部署后原申请在 03:20:50 自行完成 |
+| Q23 | 已修复 | 每个有进行中工作流的 Host 持续占用 0.5 至 1.3 个核。模型每次输出都产生事件，调度随之重跑，每轮把同一个工作流完整解码 3 到 4 次（带冻结计划和摘要计算，过载时每次约 80 毫秒） | 随本次提交 | 解码结果按“存储原值 + 目录快照”保留，原值不同就重新解码。新用例先失败后通过。O-01 的 Host 从约 1.03 个核降到 0.39 个核 |
+| Q24 | 已修复，待现场证明 | GLM 额度用完时，用 ZCode 的步骤直接记为失败，不像 Pi、DSH 那样登记等待并在恢复后继续（O-01 的 `acceptance` 步骤）。ZCode 在 ACP 上只回一句通用错误 `-32000`，真正的 429、错误码 1308 和恢复时间只写在它自己的日志里，平台没有读 | 随本次提交 | 读取会话内 ZCode 日志中本次进程的 `turn.failed`，不认更早一轮的错误。新用例先失败后通过；下次遇到额度用完时在现场核对 |
+| Q25 | 已修复 | O-02 的 `verify_delivery` 首次提交多一个契约外字段，主管在原会话补正后通过。随后的自动诊断按步骤的当前记录取证，步骤已经修好，失败原因为空，于是错判成“平台校验缺陷” | 随本次提交 | 步骤已不是当时那次执行时，改读它的执行历史。新增单元用例；自动诊断的真实结果在第五阶段核对 |
 
 ## 等待你提供
 

@@ -7,9 +7,12 @@ Each DATA is the data directory of a Host. Only calls that an Agent or a workflo
 reading them does not open the data set for writing."""
 import argparse
 import collections
+import contextlib
 import json
 import sqlite3
 from pathlib import Path
+
+from export_evidence import feature_database
 
 ROOT = Path(__file__).resolve().parents[2]
 CALLS = "SELECT data FROM governance_records WHERE type IN ('platform_call','controller_tool_call','tool_call','external_tool_call')"
@@ -22,14 +25,24 @@ def catalogue():
         yield record["identity"], implementation if isinstance(implementation, str) else implementation["kind"], record["data"]["qualified_name"]
 
 
-def calls(roots):
+def databases(roots, stack):
+    """Every project and the finished work it has packed away."""
     for root in roots:
         for path in [*root.rglob("project.sqlite3"), *root.rglob("global.sqlite3")]:
-            with sqlite3.connect(f"file:{path}?mode=ro", uri=True) as db:
-                try:
-                    rows = [json.loads(data) for (data,) in db.execute(CALLS)]
-                except sqlite3.OperationalError:
-                    continue
+            live = stack.enter_context(contextlib.closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)))
+            yield live
+            if live.execute("SELECT 1 FROM sqlite_schema WHERE name='feature_cuts'").fetchone():
+                for feature, in live.execute("SELECT feature_id FROM feature_cuts").fetchall():
+                    yield stack.enter_context(feature_database(live, path.parent, feature, require_pack=True))
+
+
+def calls(roots):
+    with contextlib.ExitStack() as stack:
+        for db in databases(roots, stack):
+            try:
+                rows = [json.loads(data) for (data,) in db.execute(CALLS)]
+            except sqlite3.OperationalError:
+                continue
             for row in rows:
                 error = row.get("error") or (row.get("receipt") or {}).get("error") or {}
                 yield row.get("handler") or row.get("method") or row.get("name"), row.get("status"), error.get("code") if isinstance(error, dict) else None
