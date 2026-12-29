@@ -608,7 +608,7 @@ impl ports::AgentContextReader for Offered {
         Ok(self.0.lock().unwrap().clone())
     }
 }
-const AGENT: &str = "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra:1";
+const AGENT: &str = "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra:2";
 
 #[test]
 fn a_lesson_is_kept_only_when_a_person_words_it_and_is_judged_by_its_uses() {
@@ -862,7 +862,7 @@ fn independent_diagnosis_agent_is_frozen_and_can_return_to_following() {
         )
     };
     let before = read();
-    let agent = "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra:1";
+    let agent = "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra:2";
     assert!(
         before["diagnosis"]["agents"]
             .as_array()
@@ -872,7 +872,7 @@ fn independent_diagnosis_agent_is_frozen_and_can_return_to_following() {
     );
     let mut prefs = before["data"].clone();
     let revision = before["revision"].as_u64().unwrap();
-    prefs["diagnosis_agent_ref"] = json!("builtin-devdesk-agent-assistant-codex-gpt-6-3-astra:1");
+    prefs["diagnosis_agent_ref"] = json!("builtin-devdesk-agent-assistant-codex-gpt-6-3-astra:2");
     assert!(change(revision, prefs.clone()).is_err());
     prefs["diagnosis_agent_ref"] = json!(agent);
     prefs["diagnosis_runtime"] = json!({"model_ref":"unknown:1"});

@@ -1,0 +1,33 @@
+{
+  "type": "capability",
+  "identity": "domain-onboarding.cap.role.tester.claude-code-fable-5-2-high",
+  "revision": 2,
+  "scope": "global",
+  "name": "Independent Acceptance Capability · Claude Code · Claude Fable 5.2 High",
+  "role_refs": [
+    "domain-onboarding.role.tester:1"
+  ],
+  "model_ref": "builtin-model-claude-fable-5-2-high:1",
+  "harness_ref": "builtin-harness-claude-code-managed:1",
+  "skills": [
+    "domain-onboarding.skill.tester:8"
+  ],
+  "tools": [
+    "builtin-tool-material-process:5",
+    "builtin-tool-workflow-outputs-read:3",
+    "builtin-tool-spec-lint:3"
+  ],
+  "data": {
+    "improvement": {
+      "schema_version": 1,
+      "targets": [
+        "workflow",
+        "skill"
+      ]
+    }
+  },
+  "spec_refs": [
+    "domain-onboarding.spec.trial_acceptance:3",
+    "domain-onboarding.spec.first_review:4"
+  ]
+}

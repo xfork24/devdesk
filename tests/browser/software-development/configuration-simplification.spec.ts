@@ -1248,7 +1248,7 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
   const { ["builtin-devdesk-role-administrator:2"]: administrator, ...roles } =
     defaults.role_agent_bindings;
   expect(administrator).toBe(
-    "builtin-devdesk-agent-administrator-pi-glm-5-3-flash:1",
+    "builtin-devdesk-agent-administrator-pi-glm-5-3-flash:2",
   );
   const bindings = Object.entries(roles);
   expect(bindings).toHaveLength(7);

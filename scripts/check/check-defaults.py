@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2] / "plugins"
 COVERAGE = json.loads(Path(__file__).with_name("role-coverage.json").read_text())
-RELEASED = json.loads(Path(__file__).with_name("released-workflows.json").read_text())["packages"]
+RELEASED = json.loads(Path(__file__).with_name("released-workflows.json").read_text())
 REFERENCE_FIELDS = (
     "capability_ref",
     "rsi_agent_ref",
@@ -95,7 +95,7 @@ def told_to_call(text, names):
 
 def check_role_coverage(sources, archived, coverage, guidance=None, names=None):
     """A plan or a runtime switch may pick any combination of a role, so each one carries
-    the role's skills and tools, exactly the skills the current workflows name, and every
+    the role's skills, tools and Specs, exactly the skills the current workflows name, and every
     platform tool its skills (`guidance`: skill reference -> text) and steps tell it to call."""
     guidance, names = guidance or {}, names or {}
     records = {f"{s['identity']}:{s['revision']}": s for s in sources}
@@ -125,7 +125,10 @@ def check_role_coverage(sources, archived, coverage, guidance=None, names=None):
         for skill in capability.get("skills", []):
             for name in sorted(told_to_call(guidance.get(skill, ""), names) - held):
                 problems.append(f"{agent['identity']}:{agent['revision']} has no {name}, {skill} tells it to call it")
-        for field in ("skills", "tools"):
+        if not capability.get("spec_refs"):
+            # A discussion loads only these. A page shows the empty list as not selected.
+            problems.append(f"{agent['identity']}:{agent['revision']} selects no Spec")
+        for field in ("skills", "tools", "spec_refs"):
             for identity, minimum in map(split, rule.get(field, [])):
                 # Existing projects keep their admission floor. A new package
                 # must also ship its current guidance in every combination.
@@ -162,7 +165,30 @@ def check_role_coverage(sources, archived, coverage, guidance=None, names=None):
     if problems:
         raise ValueError("role coverage:\n  " + "\n  ".join(sorted(set(problems))))
     if regular:
-        print(f"check-defaults: {len(regular)} roles carry their required skills and tools in every combination")
+        print(f"check-defaults: {len(regular)} roles carry their required skills, tools and Specs in every combination")
+
+
+# Records a page still opens although new installs no longer ship them.
+HISTORICAL = {"builtin-devdesk-agent-domain-analyst:1"}  # old discussions keep their rule review
+
+
+def check_page_references(root, published):
+    """A page that names a fixed kernel revision breaks on a new data set once that revision is replaced."""
+    problems = []
+    for folder in (root / "web/src", *sorted(root.glob("plugins/*/web/src"))):
+        for path in sorted(p for p in folder.rglob("*") if p.suffix in (".ts", ".tsx")):
+            for reference in re.findall(r"""["'`](builtin-[a-z0-9.-]+:\d+)["'`]""", path.read_text()):
+                if reference not in published | HISTORICAL:
+                    problems.append(f"{path.relative_to(root)} names {reference}")
+    if problems:
+        raise ValueError("unpublished revisions in pages:\n  " + "\n  ".join(problems))
+    print("check-defaults: pages name published kernel revisions")
+
+
+def check_released_kernel(published, named):
+    """A package that was released keeps the kernel revisions it binds, or a newer Host refuses to install it."""
+    if missing := sorted(set(named) - published):
+        raise ValueError(f"released packages bind {missing}: keep these kernel revisions beside the newer ones")
 
 
 def entity_types(package):
@@ -349,12 +375,14 @@ if __name__ == "__main__":
     try:
         core = check_catalog(ROOT.parent / "kernel/core", set())
         engineering = check_catalog(ROOT.parent / "kernel/engineering", set())
+        check_released_kernel(core, RELEASED["kernel"])
+        check_page_references(ROOT.parent, core | engineering)
         check_catalog(ROOT / "software-development/catalog", core | engineering, "software-development")
         check_catalog(ROOT / "domain-onboarding/catalog", core | engineering, "domain-onboarding")
         skeletons, blocks = script("scripts/check/plan-skeletons.py"), script("scripts/release/skill-blocks.py")
         for package in ("software-development", "domain-onboarding"):
             check_workflow_bindings(ROOT / package)
-            check_released_workflows(ROOT / package, RELEASED[package])
+            check_released_workflows(ROOT / package, RELEASED["packages"][package])
             skeletons.check(ROOT.parent, package)
         blocks.check(ROOT.parent)
         check_neutral(ROOT.parent)

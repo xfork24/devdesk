@@ -1,6 +1,6 @@
 # 通用内核目录清单（`kernel/core/`）
 
-`kernel/core/` 是内核的出厂配置目录，当前为 `schema_version: 1`、`bundle_version: "core-v25"`，共 15 个源分类、328 条源定义，其中 4 条是归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。条目以 [`manifest.json`](../../kernel/core/manifest.json) 为准，配套文件是 [`defaults.json`](../../kernel/core/defaults.json) 与反向引用索引 `reference-usage.json`。
+`kernel/core/` 是内核的出厂配置目录，当前为 `schema_version: 1`、`bundle_version: "core-v26"`，共 15 个源分类、332 条源定义，其中 4 条是归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。条目以 [`manifest.json`](../../kernel/core/manifest.json) 为准，配套文件是 [`defaults.json`](../../kernel/core/defaults.json) 与反向引用索引 `reference-usage.json`。
 
 ## 1. 出厂默认选择（`defaults.json`）
 
@@ -10,8 +10,8 @@
 |---|---|---|
 | `model_ref` | `builtin-model-gpt-6-2-sol-high:1` | 默认模型 |
 | `harness_ref` | `builtin-harness-codex-managed:2` | 默认 Harness |
-| `role_agent_bindings`（管理员） | `builtin-devdesk-role-administrator:2` → `builtin-devdesk-agent-administrator-pi-glm-5-3-flash:1` | Pi 与 GLM 5.3 Flash |
-| `role_agent_bindings`（平台助手） | `builtin-devdesk-role-assistant:1` → `builtin-devdesk-agent-assistant-pi-glm-5-3-flash:1` | Pi 与 GLM 5.3 Flash |
+| `role_agent_bindings`（管理员） | `builtin-devdesk-role-administrator:2` → `builtin-devdesk-agent-administrator-pi-glm-5-3-flash:2` | Pi 与 GLM 5.3 Flash |
+| `role_agent_bindings`（平台助手） | `builtin-devdesk-role-assistant:1` → `builtin-devdesk-agent-assistant-pi-glm-5-3-flash:2` | Pi 与 GLM 5.3 Flash |
 | `sandbox_ref` | `builtin-sandbox-docker:4` | 默认容器沙箱 |
 | `harness_permission_ref` | `builtin-permission-harness-full-access:2` | 默认 Harness 权限预设 |
 | `sandbox_permission_ref` | `builtin-permission-sandbox-full-access:2` | 默认 Sandbox 权限预设 |
@@ -19,7 +19,7 @@
 
 `tool_selections` 列出各内核行为接受的工具修订，见[内核目录说明第 4 节](README.md#4-工具定义与实现的分界)。
 
-## 2. 分类总览（15 类 / 328 条）
+## 2. 分类总览（15 类 / 332 条）
 
 | 源分类（`type`） | 数量 | 用途概述 |
 |---|---:|---|
@@ -29,8 +29,8 @@
 | `standard` | 1 | 旧基础维护标准归档 |
 | `workflow` | 2 | 问题诊断流程，旧基础测试流程归档 |
 | `delivery_type` | 7 | 问题证据与诊断结论、基础测试回执、目标交付文档、文件、归档及源码 |
-| `capability` | 94 | 平台助手、管理员、Agent 自我改进和问题诊断的能力装配 |
-| `agent` | 93 | 平台助手、管理员和只读问题诊断各有 31 种 Harness 和模型组合 |
+| `capability` | 96 | 平台助手、管理员、Agent 自我改进和问题诊断的能力装配，含已发布领域包仍引用的 2 条旧修订 |
+| `agent` | 95 | 平台助手、管理员和只读问题诊断各有 31 种 Harness 和模型组合，含已发布领域包仍引用的 2 条旧修订 |
 | `model` | 13 | 内置预置模型定义 |
 | `harness` | 7 | 七种受管 Harness |
 | `sandbox` | 1 | 受管 Docker 沙箱镜像配方 |
@@ -38,7 +38,9 @@
 | `model_catalog` | 5 | 五种 Harness 的固定模型目录，Codex 与 Claude Code 使用自身目录 |
 | `permission_profile` | 4 | v2 不可变权限预设（Harness 2 条 + Sandbox 2 条，Full Access / Read-Only） |
 | `tool` | 71 | 7 条 `harness.native` 原生工具 + 64 条通用 `platform` 平台工具 |
-| **合计** | **328** | |
+| **合计** | **332** | |
+
+每个岗位的 Capability 都选定它所交付内容的 Spec，讨论会话只加载这一份选择，流程步骤另按步骤声明。各岗位应选的 Skill、Tool 与 Spec 写在 [`role-coverage.json`](../../scripts/check/role-coverage.json)，由 `check-defaults.sh` 检查。
 
 平台助手 `builtin-devdesk-role-assistant:1` 的 Capability 引用两个 Skill、一份 Spec 和五个 `capability.*` 工具，另带配置读取与规范预检工具。管理员和平台助手的角色、工具范围与默认绑定相互独立。
 
@@ -55,8 +57,8 @@
 | `role` | `builtin-devdesk-role-administrator:2` | DevDesk Manager | 核对记录，在用户授权后操作 |
 | `spec` | `builtin-devdesk-spec-text:1` | 目标交付文档规范 | 核对目标、资料和待确认事项 |
 | `delivery_type` | `builtin-devdesk-delivery-text:1` | 目标交付文档 | 由 Agent 根据输入资料交付 Markdown |
-| `capability` | `builtin-devdesk-capability-administrator-pi-glm-5-3-flash:1` | DevDesk Manager · Platform Improvement · Pi · GLM 5.3 Flash | 管理员的模型、Harness、技能和工具 |
-| `agent` | `builtin-devdesk-agent-administrator-pi-glm-5-3-flash:1` | DevDesk Manager · Platform Improvement · Pi · GLM 5.3 Flash | 绑定当前 Role 与 Capability |
+| `capability` | `builtin-devdesk-capability-administrator-pi-glm-5-3-flash:2` | DevDesk Manager · Platform Improvement · Pi · GLM 5.3 Flash | 管理员的模型、Harness、技能和工具 |
+| `agent` | `builtin-devdesk-agent-administrator-pi-glm-5-3-flash:2` | DevDesk Manager · Platform Improvement · Pi · GLM 5.3 Flash | 绑定当前 Role 与 Capability |
 
 4 条归档源（`builtin-devdesk-workflow-smoke:1`、`builtin-devdesk-standard-maintenance:1` 及其 Spec 与 Delivery）只用于读取历史执行，不提供给新配置选择。
 

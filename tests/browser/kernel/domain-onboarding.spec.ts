@@ -582,7 +582,7 @@ test.describe("接入工作台", () => {
       ).toHaveCount(1);
     await expect(
       page
-        .getByRole("group", { name: "自我改进" })
+        .getByRole("group", { name: "可提出的改进方案" })
         .getByRole("checkbox", { name: "Skill" }),
     ).toBeChecked();
     await shot("analyst");

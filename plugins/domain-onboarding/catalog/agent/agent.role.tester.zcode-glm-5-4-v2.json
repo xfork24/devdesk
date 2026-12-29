@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.tester.zcode-glm-5-4",
+  "revision": 2,
+  "scope": "global",
+  "name": "Independent Acceptance Engineer · ZCode · GLM 5.4",
+  "role_ref": "domain-onboarding.role.tester:1",
+  "capability_ref": "domain-onboarding.cap.role.tester.zcode-glm-5-4:2",
+  "data": {}
+}

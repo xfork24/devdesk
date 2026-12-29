@@ -20,7 +20,7 @@ from workflow_observer import read_workflow_tree
 NS = "software-development.p5c-trial"
 WORKFLOW = NS + ".inspect:1"
 ENTITY = NS + ".probe:1"
-PROPOSER = "builtin-devdesk-agent-administrator:3"
+PROPOSER = "builtin-devdesk-agent-administrator:4"
 ROLE = "builtin-devdesk-role-administrator:2"
 DELIVERY = FEATURE_WORKFLOW
 

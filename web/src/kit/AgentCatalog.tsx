@@ -1177,9 +1177,9 @@ export function ResourceEditor({
                 {select("Skill 精确版本", "skill", "skills", true)}
                 {select("Spec 精确版本", "spec", "spec_refs", true)}
                 <fieldset className="full-width">
-                  <legend>自我改进</legend>
+                  <legend>可提出的改进方案</legend>
                   {viewing && !data.improvement?.targets?.length && (
-                    <p className="muted">未选择</p>
+                    <p className="muted">不提出改进方案</p>
                   )}
                   {improvementTargets.map(({ value, label }) => {
                     const targets: string[] = data.improvement?.targets ?? [];
@@ -1205,7 +1205,11 @@ export function ResourceEditor({
                       </label>
                     );
                   })}
-                  <p className="muted">实际启用与可改范围由项目策略决定。</p>
+                  <p className="muted">
+                    勾选后，使用本配置的 Agent
+                    可以为所列对象提出改进方案，实际启用与可改范围由项目策略决定。
+                    不勾选时，Agent 自己的工作方法仍按它的“自我改进方式”改进。
+                  </p>
                 </fieldset>
                 {(data.skills || []).map((id: string) => {
                   const pkg = integrations.find(

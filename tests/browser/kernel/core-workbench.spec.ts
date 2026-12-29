@@ -170,7 +170,7 @@ test("空领域提供共享页面，基础测试配置只供历史追溯", async
   ]);
   await nav.getByRole("button", { name: "角色讨论", exact: true }).click();
   await expect(page.getByLabel("Agent", { exact: true })).toHaveValue(
-    "builtin-devdesk-agent-administrator-pi-glm-5-3-flash:1",
+    "builtin-devdesk-agent-administrator-pi-glm-5-3-flash:2",
   );
   await expect(page.getByLabel("讨论角色", { exact: true })).toHaveValue(
     "builtin-devdesk-role-administrator",
@@ -188,7 +188,7 @@ test("空领域提供共享页面，基础测试配置只供历史追溯", async
   await page
     .getByRole("button", { name: /^Agent Improvement · Codex/ })
     .click();
-  const improvement = page.getByRole("group", { name: "自我改进" });
+  const improvement = page.getByRole("group", { name: "可提出的改进方案" });
   await expect(
     improvement.getByRole("checkbox", { name: "Workflow" }),
   ).toBeChecked();

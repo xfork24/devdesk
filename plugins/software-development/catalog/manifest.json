@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "software-development-32",
+  "bundle_version": "software-development-33",
   "types": {
     "role": [
       "roles/builtin-role-analyst-v2.json",

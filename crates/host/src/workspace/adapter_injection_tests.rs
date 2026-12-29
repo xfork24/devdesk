@@ -965,7 +965,7 @@ fn a_drained_host_lets_running_turns_finish_and_leaves_the_queue_to_its_successo
     crate::test_runtime::queue_conversation_for_agent(
         &global,
         devdesk_domain::GLOBAL_DISCUSSION_NAMESPACE,
-        "builtin-devdesk-agent-assistant-pi-glm-5-3-flash:1",
+        "builtin-devdesk-agent-assistant-pi-glm-5-3-flash:2",
         |_, _| Ok(()),
     );
     for _ in 0..4 {

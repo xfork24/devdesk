@@ -33,7 +33,7 @@
 
 ### Agent 自我改进 Capability
 
-`capability.data.improvement` 声明 L0 改进协议。目前支持 `schema_version: 1`，`targets` 可选 `workflow`、`skill` 或 `platform`。Capability 根级仍用精确修订绑定 Model、Harness、Skill、Tool 和 Spec。在 Capability 编辑器可勾选支持的对象、填写适用 Role 并保存修订，再让 Agent 采用该修订。现有 `data: {}` 的 Capability 仍可用于日常运行。
+`capability.data.improvement` 声明 L0 改进协议。目前支持 `schema_version: 1`，`targets` 可选 `workflow`、`skill` 或 `platform`。Capability 根级仍用精确修订绑定 Model、Harness、Skill、Tool 和 Spec。在 Capability 编辑器可勾选支持的对象、填写适用 Role 并保存修订，再让 Agent 采用该修订。现有 `data: {}` 的 Capability 仍可用于日常运行。它表示这个 Agent 不为流程、Skill 或平台提出改进方案，不影响它按 `rsi` 设置改进自己的工作方法。软件开发包由专职的流程改进和测试方法改进 Agent 提案，各日常岗位因此不声明 `targets`。
 
 项目操作员启用改进策略时，Host 核对提案 Agent 的 Capability 是否支持该资产类别。策略绑定确切资产、可改范围、独立验收、采用权限及提案和反馈 Workflow。领域包在 Workflow 中绑定各自的 Delivery 与 Spec。已有运行保留原来的冻结配置。 [内置 Capability](../../kernel/core/capabilities/builtin-capability-agent-improvement-v2.json) · [Agent 改进闭环](../plans/architecture-quality-governance/RSI.md)
 

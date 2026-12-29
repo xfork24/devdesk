@@ -110,7 +110,7 @@
 | `role-team-manager:3`（Team Manager） | 调度根工作流与子工作流（`orchestrator_role_ref`） | Pi · GLM 5.3 Flash |
 | `role-product-project-manager:1`（Project Manager） | 合并前产品验收与发布意见（`ready` / `needs_attention` / `hold`） | ZCode · GLM 5.3 Flash |
 
-管理员沿用内核的 `builtin-devdesk-agent-administrator-pi-glm-5-3-flash:1`。
+管理员沿用内核的 `builtin-devdesk-agent-administrator-pi-glm-5-3-flash:2`。
 
 ### 岗位职责与运行时选择
 

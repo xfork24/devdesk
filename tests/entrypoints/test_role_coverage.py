@@ -38,7 +38,8 @@ class RoleCoverage(unittest.TestCase):
             ("late", 2, ["d.skill-filing:2"], ["t-read:3"]),
             ("auditor-one", 1, ["d.skill-audit:1"], []),
         ):
-            self.write("capability", f"d.capability-{name}", revision, skills=skills, tools=tools, permission="kept")
+            self.write("capability", f"d.capability-{name}", revision, skills=skills, tools=tools, permission="kept",
+                       spec_refs=["d.spec-note:1"])
             if revision == 1:
                 self.write("agent", f"d.agent-{name}", 1, role_ref="d.role-clerk:1",
                            capability_ref=f"d.capability-{name}:1")
@@ -102,11 +103,46 @@ class RoleCoverage(unittest.TestCase):
         cascade.cover(self.catalog, COVERAGE, [], False)
         self.assertEqual(len(self.sources()), size)
 
+    def test_every_combination_selects_the_specs_of_what_its_role_delivers(self):
+        coverage = {**COVERAGE, "roles": {"d.role-clerk": {
+            **COVERAGE["roles"]["d.role-clerk"], "spec_refs": ["d.spec-receipt:2"]}}}
+        cascade.cover(self.catalog, COVERAGE, [], False)
+        with self.assertRaises(ValueError) as refused:
+            check.check_role_coverage([*self.sources().values()], set(), coverage)
+        self.assertIn("d.agent-one:1 carries d.spec-receipt:-, d.role-clerk needs 2", str(refused.exception))
+        cascade.cover(self.catalog, coverage, [], False)
+        self.assertEqual(self.sources()["d.capability-one:2"]["spec_refs"],
+                         ["d.spec-note:1", "d.spec-receipt:2"])
+        check.check_role_coverage([*self.sources().values()], set(), coverage)
+        # A capability without any Spec is refused, also one of a specialist without a rule for it.
+        auditor = self.catalog / "d.capability-auditor-one-v1.json"
+        auditor.write_text(json.dumps({**json.loads(auditor.read_text()), "spec_refs": []}))
+        with self.assertRaises(ValueError) as refused:
+            check.check_role_coverage([*self.sources().values()], set(), coverage)
+        self.assertIn("d.agent-auditor-one:1 selects no Spec", str(refused.exception))
+        self.assertNotIn("d.agent-one", str(refused.exception))
+
     def test_a_workflow_step_names_only_skills_every_combination_carries(self):
         cascade.cover(self.catalog, COVERAGE, [], False)
         step = {"key": "file", "executor": {"role_ref": "d.role-clerk:1"}, "required_skill_refs": ["d.skill-other:1"]}
         workflow = {"type": "workflow", "identity": "d.workflow", "revision": 1, "data": {"steps": [step]}}
         self.assertIn("d.agent-late lacks ['d.skill-other:1']", self.problems([workflow]))
+
+    def test_a_page_names_only_published_kernel_revisions(self):
+        page = self.catalog / "web/src/preset.ts"
+        page.parent.mkdir(parents=True)
+        page.write_text('bind("builtin-agent-one:1"); open("builtin-devdesk-agent-domain-analyst:1");')
+        check.check_page_references(self.catalog, {"builtin-agent-one:1"})
+        with self.assertRaises(ValueError) as refused:
+            check.check_page_references(self.catalog, {"builtin-agent-one:2"})
+        self.assertIn("web/src/preset.ts names builtin-agent-one:1", str(refused.exception))
+        self.assertNotIn("analyst", str(refused.exception))
+
+    def test_the_kernel_keeps_what_released_packages_name(self):
+        check.check_released_kernel({"builtin-agent-one:1", "builtin-agent-one:2"}, ["builtin-agent-one:1"])
+        with self.assertRaises(ValueError) as refused:
+            check.check_released_kernel({"builtin-agent-one:2"}, ["builtin-agent-one:1"])
+        self.assertIn("builtin-agent-one:1", str(refused.exception))
 
     def test_a_combination_carries_one_revision_of_each_skill(self):
         cascade.cover(self.catalog, COVERAGE, [], False)

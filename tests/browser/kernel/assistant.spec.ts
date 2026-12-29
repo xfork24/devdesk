@@ -14,13 +14,13 @@ test("工作与待办不展示全局助手入口，可在角色讨论打开并�
   await role.selectOption("builtin-devdesk-role-assistant");
   const select = page.getByLabel("Agent", { exact: true });
   await expect(select).toHaveValue(
-    "builtin-devdesk-agent-assistant-pi-glm-5-3-flash:1",
+    "builtin-devdesk-agent-assistant-pi-glm-5-3-flash:2",
   );
   await select.selectOption(
-    "builtin-devdesk-agent-assistant-dsh-glm-5-3-flash:1",
+    "builtin-devdesk-agent-assistant-dsh-glm-5-3-flash:2",
   );
   await expect(select).toHaveValue(
-    "builtin-devdesk-agent-assistant-dsh-glm-5-3-flash:1",
+    "builtin-devdesk-agent-assistant-dsh-glm-5-3-flash:2",
   );
   await expect(page.getByLabel("Agent能力")).toBeVisible();
   const catalog = await kernel.rpc("query.domain.services");

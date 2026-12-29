@@ -4,7 +4,7 @@ use super::*;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signer, SigningKey};
 
-const MANAGER: &str = "builtin-devdesk-agent-administrator:3";
+const MANAGER: &str = "builtin-devdesk-agent-administrator:4";
 const ROLE: &str = "builtin-devdesk-role-administrator:2";
 const WORK: &str = "fixture.work:1";
 const METHOD: &str = "workflow.improvement.release";

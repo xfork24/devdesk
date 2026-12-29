@@ -53,7 +53,7 @@ fn policies(e: &Engine) -> Vec<Value> {
         }));
     }
     bindings["builtin-devdesk-role-administrator:2"] =
-        json!("builtin-devdesk-agent-administrator-pi-glm-5-3-flash:1");
+        json!("builtin-devdesk-agent-administrator-pi-glm-5-3-flash:2");
     cmd(e,"project.configuration.update",Some(pid),json!({"workflow_ref":FLOW,
         "role_agent_bindings":bindings,"harness_permission_ref":"builtin-permission-harness-full-access:2",
         "sandbox_permission_ref":"builtin-permission-sandbox-full-access:2","orchestration":{"mode":"manual"},

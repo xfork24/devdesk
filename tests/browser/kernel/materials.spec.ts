@@ -226,7 +226,7 @@ test("真实项目选择独立诊断 Agent，刷新后恢复跟随，保留业�
   await page.getByRole("button", { name: "项目设置", exact: true }).click();
   const selector = frame.getByLabel("问题诊断 Agent", { exact: true });
   const independent =
-    "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra:1";
+    "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra:2";
   const read = async (id: string) =>
     (
       await kernel.rpc("query.workflow_improvement", {

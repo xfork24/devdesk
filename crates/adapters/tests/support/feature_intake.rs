@@ -8,7 +8,7 @@ const FEATURE: &str = "software-development.feature:1";
 fn proposal_workflow() -> &'static str {
     crate::runtime::shipped("software-development.workflow-platform-improvement-proposal")
 }
-const ADMIN: &str = "builtin-devdesk-agent-administrator:3";
+const ADMIN: &str = "builtin-devdesk-agent-administrator:4";
 
 /// The Feature workflow the package ships as its default.
 fn default_delivery() -> &'static str {

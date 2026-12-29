@@ -1,5 +1,9 @@
 {
   "description": "内置领域包发布过的工作流修订，按它们所在的清单记录。运行中的流程一直用启动时的修订，所以已发布的修订不得从清单里移除，只能追加。发布新修订时在这里同样追加，check-defaults 两边核对。",
+  "kernel": [
+    "builtin-devdesk-agent-administrator-pi-glm-5-3-flash:1",
+    "builtin-devdesk-agent-administrator-codex-gpt-6-3-astra:1"
+  ],
   "packages": {
     "software-development": {
       "entity type software-development.repository:1": [

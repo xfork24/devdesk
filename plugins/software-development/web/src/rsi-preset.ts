@@ -45,7 +45,7 @@ export function rsiPreset(
   if (!Object.hasOwn(defaults.role_agent_bindings, administrator))
     throw new Error("当前项目缺少平台改进岗位，无法使用 RSI 预设。");
   bindings[administrator] =
-    "builtin-devdesk-agent-administrator-codex-gpt-6-3-astra:1";
+    "builtin-devdesk-agent-administrator-codex-gpt-6-3-astra:2";
   return {
     ...defaults,
     orchestration: { mode: "agent_auto" },

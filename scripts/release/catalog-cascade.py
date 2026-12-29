@@ -20,7 +20,7 @@ Each new file is listed in the manifest right after the one it replaces.
     python3 scripts/release/catalog-cascade.py --catalog plugins/<package>/catalog --cover \
         [--update <file> ...] [--dry-run]
 
---cover       give every Harness/Model combination the skills and tools its role needs, as
+--cover       give every Harness/Model combination the skills, tools and Specs its role needs, as
               scripts/check/role-coverage.json declares them: a new capability revision with
               the missing or outdated references, and a new agent revision that uses it
 """
@@ -139,6 +139,10 @@ def refreshed(references, required):
     return result
 
 
+# What a role must select. scripts/check/check-defaults.py refuses a combination without it.
+SELECTED = ("skills", "tools", "spec_refs")
+
+
 def cover(catalog, coverage, updates, dry_run):
     manifest, names = load(catalog)
     latest = {}
@@ -173,7 +177,7 @@ def cover(catalog, coverage, updates, dry_run):
 
         def lacking(record):
             return any(refreshed(record.get(f, []), rule.get(f, [])) != record.get(f, [])
-                       for f in ("skills", "tools") if rule.get(f))
+                       for f in SELECTED if rule.get(f))
 
         held = json.loads((catalog / names[key(agent["capability_ref"])]).read_text())
         if not lacking(held):
@@ -182,7 +186,7 @@ def cover(catalog, coverage, updates, dry_run):
         capability = (held["identity"], latest[held["identity"]])
         record = json.loads((catalog / names[capability]).read_text())
         if lacking(record):
-            fields = {f: refreshed(record.get(f, []), rule[f]) for f in ("skills", "tools") if rule.get(f)}
+            fields = {f: refreshed(record.get(f, []), rule[f]) for f in SELECTED if rule.get(f)}
             record = {**record, **fields, "revision": record["revision"] + 1}
             successor(names[capability], record)
         reference = f"{record['identity']}:{record['revision']}"
