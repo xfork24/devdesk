@@ -2,6 +2,9 @@
 
 Who begins is decided by the round, not by luck: one side acts, the other follows after a short lag,
 then the other way round, then both leave the same barrier. The entries of the target decide.
+
+The targets keep the default pauses of the protocol. The other suites declare a first question after
+600 ms, which also ends the right to send: a slow disk then loses one permit after the other.
 """
 
 import threading
@@ -10,13 +13,25 @@ import time
 import runtime_saga_contract as contract
 from domain_runtime import until
 from runtime_saga import Order, db, fault
-from runtime_saga_orders import attempt, declared, package, settled
+from runtime_saga_orders import attempt, settled
+from runtime_saga_orders import declared as orders
 from runtime_saga_scenes import cancel, entry, main, refunds
 from runtime_transactions_http import uid
 
 ROUNDS = 20
 # Seconds between the first and the second side.
 ORDERS = {"first": (0, 0.03), "second": (0.03, 0), "together": (0, 0)}
+
+
+def declared():
+    """The sale and its later refunds, and a reservation that runs out during the case."""
+    short = {name: rule for name, rule in orders().items() if name in ("brief", "take")}
+    return contract.contract() | short
+
+
+def package(directory, manifest):
+    contract.package(directory, manifest)
+    manifest["services"][0]["transactions"] = declared()
 
 
 def race(*sides):
@@ -31,7 +46,10 @@ def race(*sides):
         except AssertionError as error:
             said[n] = error
 
-    threads = [threading.Thread(target=run, args=(n, act, lag)) for n, (act, lag) in enumerate(sides)]
+    threads = [
+        threading.Thread(target=run, args=(n, act, lag))
+        for n, (act, lag) in enumerate(sides)
+    ]
     for thread in threads:
         thread.start()
     for thread in threads:
@@ -43,34 +61,67 @@ def last_item(pool):
     """AT-02: two orders are approved for the last item. One gets it, and the other none of it."""
     wins = {}
     for name, lags in ORDERS.items():
+        pool.reset()
         wins[name] = [0, 0]
-        for _ in range(ROUNDS):
-            orders = [Order(pool, plan=[contract.step("reserve"), contract.step("charge", 10000)]) for _ in range(2)]
+        for n in range(ROUNDS):
+            orders = [
+                Order(
+                    pool,
+                    plan=[contract.step("reserve"), contract.step("charge", 10000)],
+                )
+                for _ in range(2)
+            ]
             for order in orders:
                 order.wait()
-            race(*((lambda o=o: o.approve("reserve"), lag) for o, lag in zip(orders, lags)))
+            said = race(
+                *(
+                    (lambda o=o: o.approve("reserve"), lag)
+                    for o, lag in zip(orders, lags)
+                )
+            )
 
             def decided(order):
                 """Refused, or asking for the approval of what comes after the reservation."""
                 view = order.snapshot()
                 step = view["saga_next"] or {}
-                later = step.get("op") == "approve" and step["key"] not in order.approvals["reserve"]
+                later = (
+                    step.get("op") == "approve"
+                    and step["key"] not in order.approvals["reserve"]
+                )
                 return view["status"] == "failed" or later
 
             for order in orders:
-                until(lambda o=order: decided(o), 40)
+                try:
+                    until(lambda o=order: decided(o), 90)
+                except AssertionError:
+                    print(
+                        name,
+                        n,
+                        "undecided",
+                        said,
+                        [o.snapshot() for o in orders],
+                        flush=True,
+                    )
+                    raise
             held = [
-                db(pool, "stock", "select state from holds where subject=?", o.order) for o in orders
+                db(pool, "stock", "select state from holds where subject=?", o.order)
+                for o in orders
             ]
-            got = [n for n, rows in enumerate(held) if rows == [("held",)]]
+            got = [i for i, rows in enumerate(held) if rows == [("held",)]]
             assert len(got) == 1 and held[1 - got[0]] == [], held
             winner, loser = orders[got[0]], orders[1 - got[0]]
             assert loser.snapshot()["status"] == "failed", loser.snapshot()
-            assert db(pool, "stock", "select count(*) from postings where subject=?", loser.order) == [(0,)]
+            assert db(
+                pool,
+                "stock",
+                "select count(*) from postings where subject=?",
+                loser.order,
+            ) == [(0,)]
             wins[name][got[0]] += 1
             cancel(winner)
             winner.approve("release")
-            assert contract.ended(winner)[0] == "cancelled"
+            end = winner.wait()
+            assert end["op"] == "cancelled", (end, winner.events, winner.snapshot())
     # The one that began was served first often enough to say that both orders really happened.
     assert wins["first"][0] and wins["second"][1], wins
     return wins
@@ -80,12 +131,16 @@ def balance(pool):
     """AT-10: 7000 and 7000 of a charge of 10000. One of them goes back, whoever asks first."""
     wins = {}
     for name, lags in ORDERS.items():
+        pool.reset()
         wins[name] = [0, 0]
         for _ in range(ROUNDS):
             sale = contract.sold(pool)
             original = entry(sale)
             rivals = race(
-                *((lambda: contract.refund(pool, sale, 7000, receipt=original), lag) for lag in lags)
+                *(
+                    (lambda: contract.refund(pool, sale, 7000, receipt=original), lag)
+                    for lag in lags
+                )
             )
             steps = [rival.wait() for rival in rivals]
             ops = [step["op"] for step in steps]
@@ -108,8 +163,11 @@ def unknown_part(pool):
     held = fault(pool, "refund", processing=True, no_close=True)
     unknown = contract.refund(pool, sale, 6000)
     unknown.approve("refund")
-    until(lambda: (unknown.snapshot()["saga_next"] or {}).get("op") == "probe", 40)
-    assert contract.ended(contract.refund(pool, sale, 1)) == ("failed", "insufficient_capacity")
+    until(lambda: (unknown.snapshot()["saga_next"] or {}).get("op") == "probe", 90)
+    assert contract.ended(contract.refund(pool, sale, 1)) == (
+        "failed",
+        "insufficient_capacity",
+    )
     held.unlink()
 
     def over():
@@ -119,7 +177,7 @@ def unknown_part(pool):
             attempt(unknown, lambda o: o.approve("refund"))
         return view["status"] in ("completed", "failed") and view["status"]
 
-    status = until(over, 90)
+    status = until(over, 180)
     back = [units for units, _ in refunds(sale)]
     assert back == ([4000, 6000] if status == "completed" else [4000]), (status, back)
     return {"refunds": back, "status": status}
@@ -137,11 +195,16 @@ def reservation(pool):
     }.items():
         ends[name] = {}
         for _ in range(ROUNDS):
-            plan = [contract.step("brief", action="reserve"), contract.step("take", 10000, action="confirm")]
+            plan = [
+                contract.step("brief", action="reserve"),
+                contract.step("take", 10000, action="confirm"),
+            ]
             order = Order(pool, plan=plan)
             order.approve("reserve")
             order.wait()
-            [(until_ms,)] = db(pool, "stock", "select until_ms from holds where subject=?", order.order)
+            [(until_ms,)] = db(
+                pool, "stock", "select until_ms from holds where subject=?", order.order
+            )
             time.sleep(max(0, until_ms / 1000 + offset - time.time()))
             race(
                 (lambda o=order: attempt(o, lambda x: x.approve("confirm")), confirm),
@@ -163,4 +226,4 @@ CASES = {
 }
 
 if __name__ == "__main__":
-    main(__doc__, "rivals", CASES, change=package, declared=declared())
+    main(__doc__, "rivals", CASES, change=package, declared=declared(), tls=True)
