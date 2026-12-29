@@ -22,6 +22,11 @@ const REFUSED: Duration = Duration::from_millis(500);
 pub(super) const SILENT: Duration = Duration::from_secs(8);
 const PROBED: Duration = Duration::from_millis(1200);
 
+/// The other direction: when the server finds out that this machine is gone. Its own default is two
+/// hours, and until then every lost connection counts against its limit.
+const KEPT: &str =
+    "SET tcp_keepalives_idle=10;SET tcp_keepalives_interval=5;SET tcp_keepalives_count=3";
+
 /// What the last attempts to reach a database said, for every purpose it is used for. Whoever
 /// reaches it again opens it for all, so that nobody is refused once the probe reports success.
 #[derive(Default)]
@@ -111,7 +116,7 @@ impl Place {
 fn greet(client: &mut Client, settings: &str) -> Outcome<Greeting> {
     let said = client
         .simple_query(&format!(
-            "{settings};SELECT pg_backend_pid(),CASE WHEN NOT pg_is_in_recovery()
+            "{KEPT};{settings};SELECT pg_backend_pid(),CASE WHEN NOT pg_is_in_recovery()
               THEN ('x'||left(pg_walfile_name(pg_current_wal_insert_lsn()),8))::bit(32)::bigint END"
         ))
         .map_err(error)?;

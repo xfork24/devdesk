@@ -26,6 +26,9 @@ from runtime_scenes import main, scene
 # What the client itself allows, see `connections.rs`: a statement or a commit without any answer,
 # and a new connection. A busy machine adds a little.
 SILENT, SPARE = 8, 6
+# The deployment has the database ask a resting caller after ten seconds, then three times five
+# seconds apart (`forgets`). After that it closes the connection.
+FORGOTTEN = 25
 
 
 class Line:
@@ -38,6 +41,8 @@ class Line:
         # Seconds that every packet takes longer.
         self.delay = 0
         self.dead = set()
+        # Since when a pair is dead.
+        self.since = {}
         self.pairs = []
         # Lets a transaction that names this text reach the database, but not its answer.
         self.lose, self.lost = None, []
@@ -62,10 +67,24 @@ class Line:
 
     def freeze(self):
         self.dark = True
-        self.dead.update(id(pair) for pair in self.pairs)
+        for pair in list(self.pairs):
+            self.kill(pair)
 
     def thaw(self):
         self.dark = False
+
+    def kill(self, pair):
+        self.dead.add(id(pair))
+        self.since.setdefault(id(pair), time.monotonic())
+
+    def forget(self):
+        """Ends the far side of what is dead for long. This line is alive and answers the keepalive
+        of the database, which would otherwise find out by itself."""
+        late = time.monotonic() - FORGOTTEN
+        for pair in list(self.pairs):
+            if self.since.get(id(pair), late + 1) <= late:
+                with contextlib.suppress(OSError):
+                    pair[1].shutdown(socket.SHUT_RDWR)
 
     def cut(self):
         """Ends what is open at once. A new connection goes through."""
@@ -89,7 +108,7 @@ class Line:
             self.pairs.append(pair)
             self.count += 1
             if self.dark:
-                self.dead.add(id(pair))
+                self.kill(pair)
             for end in pair:
                 end.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             other = threading.Thread(
@@ -111,7 +130,7 @@ class Line:
                     named = named or self.lose in data
                     if named and b"COMMIT\0" in data:
                         self.lose = None
-                        self.dead.add(id(pair))
+                        self.kill(pair)
                         self.lost.append(time.monotonic())
                         target.sendall(data)
                         continue
@@ -121,6 +140,9 @@ class Line:
         if id(pair) not in self.dead:
             with contextlib.suppress(OSError):
                 target.shutdown(socket.SHUT_WR)
+
+
+SESSIONS = "SELECT count(*) FROM pg_stat_activity WHERE backend_type='client backend'"
 
 
 def at(address):
@@ -186,11 +208,29 @@ def waited(process):
     return len(listed.splitlines()[1:])
 
 
+def forgets(pool):
+    """The database's kernel: after how many seconds of rest it asks whether each caller is still
+    there. A caller that was switched off keeps its connection for at least as long."""
+    table = subprocess.run(
+        ["docker", "exec", pool.database, "cat", "/proc/net/tcp", "/proc/net/tcp6"],
+        text=True,
+        capture_output=True,
+        check=True,
+    ).stdout
+    rows = [line.split() for line in table.splitlines()]
+    # Port 5432, established; `tr:when` is the timer that runs and the hundredths left of it.
+    timers = [r[5].split(":") for r in rows if r[1].endswith(":1538") and r[3] == "01"]
+    assert timers and all(int(kind, 16) for kind, _ in timers), table
+    return max(int(left, 16) for _, left in timers) / 100
+
+
 def database(args):
     """AH-04: the database stops answering without closing anything. Nobody waits for ever, the
     service says so, and it works again as soon as packets arrive again."""
     with behind(args) as (pool, lines):
         pool.settled(pool.submit("plain"))
+        rest = forgets(pool)
+        assert rest <= 10, f"the database keeps the connection of a lost caller for {rest:.0f}s"
         rid = pool.submit("steps 40")
         until(lambda: pool.row(rid)["step"] > 5)
         for line in lines.values():
