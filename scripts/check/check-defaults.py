@@ -125,6 +125,10 @@ def check_role_coverage(sources, archived, coverage, guidance=None, names=None):
                 problems.append(f"{agent['identity']}:{agent['revision']} has no {name}, {skill} tells it to call it")
         for field in ("skills", "tools"):
             for identity, minimum in map(split, rule.get(field, [])):
+                # Existing projects keep their admission floor. A new package
+                # must also ship its current guidance in every combination.
+                if field == "skills" and identity in latest:
+                    minimum = max(minimum, latest[identity]["revision"])
                 found = carried(capability.get(field, []), identity)
                 if found < minimum:
                     problems.append(f"{agent['identity']}:{agent['revision']} carries {identity}:{found or '-'}, "

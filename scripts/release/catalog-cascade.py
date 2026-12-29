@@ -142,8 +142,13 @@ def refreshed(references, required):
 def cover(catalog, coverage, updates, dry_run):
     manifest, names = load(catalog)
     latest = {}
-    for identity, revision in names:
+    archived = set(manifest.get("archived_sources", []))
+    skills = set(manifest["types"].get("skill", []))
+    current_skills = {}
+    for (identity, revision), filename in names.items():
         latest[identity] = max(latest.get(identity, 0), revision)
+        if filename in skills and f"{identity}:{revision}" not in archived:
+            current_skills[identity] = max(current_skills.get(identity, 0), revision)
     renames, new = {}, []
 
     def successor(source, record):
@@ -161,6 +166,10 @@ def cover(catalog, coverage, updates, dry_run):
         rule = special or coverage["roles"].get(key(agent["role_ref"])[0])
         if rule is None:
             raise SystemExit(f"catalog-cascade: {agent['role_ref']} is not in the coverage file")
+        rule = {**rule, "skills": [
+            f"{name}:{max(minimum, current_skills.get(name, 0))}"
+            for name, minimum in map(key, rule.get("skills", []))
+        ]}
 
         def lacking(record):
             return any(refreshed(record.get(f, []), rule.get(f, [])) != record.get(f, [])

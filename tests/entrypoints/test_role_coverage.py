@@ -59,10 +59,24 @@ class RoleCoverage(unittest.TestCase):
 
     def problems(self, extra=()):
         try:
-            check.check_role_coverage([*self.sources().values(), *extra], set(), COVERAGE)
+            archived = json.loads((self.catalog / "manifest.json").read_text()).get("archived_sources", [])
+            check.check_role_coverage([*self.sources().values(), *extra], set(archived), COVERAGE)
         except ValueError as error:
             return str(error)
         return ""
+
+    def test_new_combinations_follow_current_skills_without_raising_admission_minimum(self):
+        self.types["skill"] = []
+        for revision in (2, 3, 4):
+            self.write("skill", "d.skill-filing", revision)
+        (self.catalog / "manifest.json").write_text(json.dumps({
+            "types": self.types, "archived_sources": ["d.skill-filing:4"],
+        }))
+        self.assertIn("d.role-clerk needs 3", self.problems())
+        cascade.cover(self.catalog, COVERAGE, [self.defaults], False)
+        self.assertEqual(self.problems(), "")
+        self.assertEqual(COVERAGE["roles"]["d.role-clerk"]["skills"], ["d.skill-filing:2"])
+        self.assertIn("d.skill-filing:3", self.sources()["d.capability-one:2"]["skills"])
 
     def test_cover_repairs_what_the_check_refuses(self):
         before = self.problems()
