@@ -1,0 +1,13 @@
+{
+  "about": "Adds a second business to the delivered package: photographed downtime slips become a daily summary with one computed value.",
+  "after": ["equipment_inspection", "equipment_inspection_field", "equipment_inspection_naming"],
+  "business": "downtime",
+  "files": ["downtime-slip-A.png", "downtime-slip-H1.png", "downtime-slip-H2.png"],
+  "input": {
+    "title": "设备停机日报",
+    "intent": "add",
+    "frontend": "workbench",
+    "delivery_modes": ["interactive", "none"],
+    "naming": { "service_title": "停机日报" }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "about": "Changes the delivered daily report: the form got one more reading. Everything else stays as it was signed.",
+  "after": ["equipment_inspection"],
+  "files": ["inspection-sheet-B.png", "inspection-sheet-H3.png", "inspection-sheet-H4.png"],
+  "input": {
+    "title": "点检日报增加油位",
+    "intent": "modify",
+    "frontend": "workbench",
+    "delivery_modes": ["interactive", "none"]
+  }
+}

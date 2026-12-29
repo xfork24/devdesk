@@ -14,6 +14,7 @@ from scenario import ROOT
 sys.path.insert(0, str(ROOT / "tests/support"))
 from host_session import session_body  # noqa: E402
 
+SERVICE = "domain-onboarding.lifecycle"
 DOMAINS = {"onboarding": "domain-onboarding", "software": "software-development"}
 KEYS = os.path.expanduser(os.environ.get("DEVDESK_E2E_KEYS", "~/.devdesk-e2e"))
 

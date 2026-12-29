@@ -7,15 +7,15 @@ import time
 import uuid
 from pathlib import Path
 
+import followup
 import scenario
-from host import DOMAINS, KEYS, Client
+from host import DOMAINS, KEYS, SERVICE, Client
 from scenario import ROOT
 
 sys.path.insert(0, str(ROOT / "tests/live"))
 import probe_default_combinations as defaults  # noqa: E402
 
 ENTRY = "sdk.domain-package.v2"
-SERVICE = "domain-onboarding.lifecycle"
 # What dev.sh built for this checkout and handed to the Host.
 BUILT = ROOT / "target/web/builtin"
 RECEIPT_WAITS = 60
@@ -86,11 +86,13 @@ def attempt(label, action, exists=("already", "exists", "conflict")):
         return known
 
 
-def configure(client, side, harness="", model=""):
-    """Save the configuration as the package ships it; at most the Harness and model of the roles differ."""
+def configure(client, side, harness="", model="", driver="agent_auto"):
+    """Save the configuration as the package ships it; at most the Harness, the model and the onboarding driver differ."""
     active = client.call("query.domain.active", domain_id=DOMAINS[side])
     project = client.call("query.workspace", side)["active_project"]
     payload = {key: active["defaults"][key] for key in CONFIGURATION if key in active["defaults"]}
+    if side == "onboarding":
+        payload["orchestration"] = {"mode": driver}
     payload["role_agent_bindings"] = bindings(DOMAINS[side], payload["role_agent_bindings"], harness, model)
     client.call("project.configuration.update", side, target=project["id"], expected_revision=project["revision"],
                 command_id=str(uuid.uuid4()), payload=payload)
@@ -122,7 +124,7 @@ def setup(run):
             title=case["projects"][side])["id"] for side, domain in DOMAINS.items()})
         client = Client(run)
     for side in DOMAINS:
-        done.append(attempt(f"保存出厂配置 {side}", lambda side=side: configure(client, side, run.harness, run.model)))
+        done.append(attempt(f"保存出厂配置 {side}", lambda side=side: configure(client, side, run.harness, run.model, run.driver)))
     for provider in harnesses(run.harness):
         done.append(attempt(f"准备执行镜像 {provider}", lambda provider=provider: client.call("runtime.prepare", provider=provider)))
     type_ref, workflow = entry_type()
@@ -134,6 +136,8 @@ def setup(run):
         done.append(attempt(f"授权服务 {needed['service']}", lambda needed=needed: client.call(
             "service.bind", "onboarding", service=contract["id"], version=contract["version"], enabled=True,
             target_project_id=run.projects["software"], target_service=needed["service"], target_version=needed["version"])))
+    if run.previous:
+        done.append(attempt("允许本机申请修改已交付的领域包", lambda: followup.allow(client, run)))
     if not all(done):
         raise SystemExit("准备没有完成，修好上面标“失败”的项后重跑 setup")
     return run
@@ -144,11 +148,12 @@ def submit(run):
         raise SystemExit(f"这次运行已提交申请 {run.request_id}")
     case, inputs = scenario.settings(run.case), run.home / "inputs"
     client = Client(run)
+    asked = followup.request_input(client, run, case) if run.previous else {
+        **case["input"], "repository_request": {"mode": "create", "repository": run.repository, "private": True}}
     files = [client.upload("onboarding", name, (inputs / name).read_bytes(), digest) for name in case["files"]]
     got = client.call("service.submit", "onboarding", service=SERVICE, version=1, request_key=f"{run.name}-{uuid.uuid4().hex[:8]}",
                       interaction_mode="interactive", files=files, input={
-                          **case["input"], "request": (inputs / "request.md").read_text(), "approval_mode": run.approval_mode,
-                          "repository_request": {"mode": "create", "repository": run.repository, "private": True}})
+                          **asked, "request": (inputs / "request.md").read_text(), "approval_mode": run.approval_mode})
     run = run.updated(request_id=got["request_id"], submitted_ms=int(time.time() * 1000), commit=scenario.head())
     print(f"已提交 {run.request_id}")
     return run
