@@ -70,88 +70,87 @@ impl Ledger {
         )
         .map_err(db_error)?;
         db.busy_handler(Some(ledger_busy)).map_err(db_error)?;
-        let schema_version = || {
-            db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
-                .map_err(db_error)
-        };
-        // Avoid repeated PRAGMAs on every status poll after migration.
-        let version = schema_version()?;
-        if version > WRITABLE_VERSION {
-            return Err(err("storage", "服务账本版本过高，请升级 Host"));
-        }
-        if version == WRITABLE_VERSION {
-            return Ok(Self(db));
-        }
+        // Already-current ledgers need no writer lock for a status poll.
+        let version = Self::schema_version(&db)?;
         if version == 0 {
-            // The first workbench visit may open several request lists at
-            // once. Changing journal mode requires an exclusive lock.
+            // Changing journal mode requires an exclusive lock outside a transaction.
             static INITIALIZE: std::sync::Mutex<()> = std::sync::Mutex::new(());
             let _initializing = INITIALIZE.lock().unwrap_or_else(|e| e.into_inner());
-            if schema_version()? == 0 {
-                db.execute_batch("PRAGMA journal_mode=WAL;
-            BEGIN IMMEDIATE;
-            CREATE TABLE IF NOT EXISTS entries(kind TEXT NOT NULL,k TEXT NOT NULL,v TEXT NOT NULL,PRIMARY KEY(kind,k));
-            CREATE TABLE IF NOT EXISTS requests(id TEXT PRIMARY KEY,scope TEXT NOT NULL,owner TEXT NOT NULL,status TEXT NOT NULL,updated INTEGER NOT NULL,body TEXT NOT NULL);
-            CREATE INDEX IF NOT EXISTS queue ON requests(status,updated);
-            CREATE INDEX IF NOT EXISTS visibility ON requests(scope,owner);
-            CREATE TABLE IF NOT EXISTS events(request TEXT NOT NULL,seq INTEGER NOT NULL,body TEXT NOT NULL,PRIMARY KEY(request,seq));
-            PRAGMA user_version=1;
-            COMMIT;").map_err(db_error)?;
+            if Self::schema_version(&db)? == 0 {
+                db.execute_batch("PRAGMA journal_mode=WAL;")
+                    .map_err(db_error)?;
             }
         }
-        if schema_version()? < 2 {
-            static MIGRATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-            let _migrating = MIGRATE.lock().unwrap_or_else(|e| e.into_inner());
-            if schema_version()? < 2 {
-                // Webhook outbox: one row per (webhook, event), written with the event.
-                db.execute_batch("BEGIN IMMEDIATE;
-                CREATE TABLE IF NOT EXISTS outbox(id INTEGER PRIMARY KEY AUTOINCREMENT,webhook TEXT NOT NULL,event INTEGER NOT NULL,
-                  state TEXT NOT NULL,attempts INTEGER NOT NULL,next_at INTEGER NOT NULL,body TEXT NOT NULL,created_at INTEGER NOT NULL,
-                  delivered_at INTEGER,last_error TEXT,UNIQUE(webhook,event));
-                CREATE INDEX IF NOT EXISTS outbox_due ON outbox(state,next_at);
-                PRAGMA user_version=2;
-                COMMIT;").map_err(db_error)?;
-            }
-        }
-        if schema_version()? < 3 {
-            static MIGRATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-            let _migrating = MIGRATE.lock().unwrap_or_else(|e| e.into_inner());
-            if schema_version()? < 3 {
-                // An index carries the rowid, so this one lists a scope in creation order.
-                db.execute_batch(
-                    "BEGIN IMMEDIATE;
-                CREATE INDEX IF NOT EXISTS visibility_scope ON requests(scope);
-                PRAGMA user_version=3;
-                COMMIT;",
-                )
-                .map_err(db_error)?;
-            }
-        }
-        if schema_version()? < 4 {
-            // The frozen package digest is a scheduling key only. Keep it off the
-            // historical rows. Older ledgers need no request or receipt rewrite.
-            db.execute_batch(
-                "BEGIN IMMEDIATE;
-                CREATE INDEX IF NOT EXISTS ready_package ON requests(
-                    coalesce(json_extract(body,'$.digest'),''),updated)
-                    WHERE status IN ('queued','running','cancelling','waiting_interaction');
-                PRAGMA user_version=4;
-                COMMIT;",
-            )
-            .map_err(db_error)?;
-        }
-        if schema_version()? < 5 {
-            db.execute_batch(
-                "BEGIN IMMEDIATE;
-                UPDATE entries SET v=json_remove(v,'$.secret')
-                  WHERE kind='webhook' AND json_extract(v,'$.active')=0;
-                PRAGMA user_version=5;
-                COMMIT;",
-            )
-            .map_err(db_error)?;
+        if version < WRITABLE_VERSION {
+            Self::migrate(&mut db)?;
         }
         Ok(Self(db))
     }
+
+    fn schema_version(db: &Connection) -> Result<u32> {
+        let version = db
+            .query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
+            .map_err(db_error)?;
+        if version > WRITABLE_VERSION {
+            return Err(err("storage", "服务账本版本过高，请升级 Host"));
+        }
+        Ok(version)
+    }
+
+    fn migrate(db: &mut Connection) -> Result<()> {
+        // An opener can wait behind another Host. Decide what to migrate only
+        // after taking SQLite's writer lock, then publish the final version once.
+        let tx = db
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(db_error)?;
+        let version = Self::schema_version(&tx)?;
+        if version == WRITABLE_VERSION {
+            return tx.commit().map_err(db_error);
+        }
+        if version < 1 {
+            tx.execute_batch(
+                "CREATE TABLE IF NOT EXISTS entries(kind TEXT NOT NULL,k TEXT NOT NULL,v TEXT NOT NULL,PRIMARY KEY(kind,k));
+            CREATE TABLE IF NOT EXISTS requests(id TEXT PRIMARY KEY,scope TEXT NOT NULL,owner TEXT NOT NULL,status TEXT NOT NULL,updated INTEGER NOT NULL,body TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS queue ON requests(status,updated);
+            CREATE INDEX IF NOT EXISTS visibility ON requests(scope,owner);
+            CREATE TABLE IF NOT EXISTS events(request TEXT NOT NULL,seq INTEGER NOT NULL,body TEXT NOT NULL,PRIMARY KEY(request,seq));",
+            ).map_err(db_error)?;
+        }
+        if version < 2 {
+            // Webhook outbox: one row per (webhook, event), written with the event.
+            tx.execute_batch(
+                "CREATE TABLE IF NOT EXISTS outbox(id INTEGER PRIMARY KEY AUTOINCREMENT,webhook TEXT NOT NULL,event INTEGER NOT NULL,
+                  state TEXT NOT NULL,attempts INTEGER NOT NULL,next_at INTEGER NOT NULL,body TEXT NOT NULL,created_at INTEGER NOT NULL,
+                  delivered_at INTEGER,last_error TEXT,UNIQUE(webhook,event));
+                CREATE INDEX IF NOT EXISTS outbox_due ON outbox(state,next_at);",
+            ).map_err(db_error)?;
+        }
+        if version < 3 {
+            // The index includes the rowid, so this lists a scope in creation order.
+            tx.execute_batch("CREATE INDEX IF NOT EXISTS visibility_scope ON requests(scope);")
+                .map_err(db_error)?;
+        }
+        if version < 4 {
+            // The frozen package digest is a scheduling key only. Leave historical rows alone.
+            tx.execute_batch(
+                "CREATE INDEX IF NOT EXISTS ready_package ON requests(
+                    coalesce(json_extract(body,'$.digest'),''),updated)
+                    WHERE status IN ('queued','running','cancelling','waiting_interaction');",
+            )
+            .map_err(db_error)?;
+        }
+        if version < 5 {
+            tx.execute_batch(
+                "UPDATE entries SET v=json_remove(v,'$.secret')
+                  WHERE kind='webhook' AND json_extract(v,'$.active')=0;",
+            )
+            .map_err(db_error)?;
+        }
+        tx.pragma_update(None, "user_version", WRITABLE_VERSION)
+            .map_err(db_error)?;
+        tx.commit().map_err(db_error)
+    }
+
     /// Everyone else waits while `action` runs, and gives up after the busy timeout.
     /// A writer that takes long names itself in the log.
     #[track_caller]
@@ -698,6 +697,50 @@ mod tests {
             db.0.query_row("PRAGMA data_version", [], |r| r.get(0))
                 .unwrap();
         assert_eq!(before, after);
+    }
+
+    #[test]
+    fn delayed_migration_rechecks_the_version_under_the_writer_lock() {
+        let (_dir, w) = workspace();
+        let mut delayed = Ledger::open(&w).unwrap();
+        let other = Ledger::open(&w).unwrap();
+        other.0.execute_batch("PRAGMA user_version=3").unwrap();
+        assert_eq!(Ledger::schema_version(&delayed.0).unwrap(), 3);
+        // A newer Host finishes between the fast-path check and BEGIN IMMEDIATE.
+        other.0.execute_batch("PRAGMA user_version=6").unwrap();
+        assert!(Ledger::migrate(&mut delayed.0).is_err());
+        let version: u32 = other
+            .0
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 6);
+    }
+
+    #[test]
+    fn failed_migration_never_publishes_an_intermediate_ledger_version() {
+        let (_dir, w) = workspace();
+        let db = Ledger::open(&w).unwrap();
+        db.0.execute_batch(
+            r#"DROP INDEX ready_package;
+               PRAGMA user_version=3;
+               INSERT INTO entries VALUES('webhook','old','{"active":false,"secret":"test"}');
+               CREATE TRIGGER fail_cleanup BEFORE UPDATE ON entries
+               BEGIN SELECT RAISE(ABORT,'cleanup interrupted'); END;"#,
+        )
+        .unwrap();
+        assert!(Ledger::open(&w).is_err());
+        let state = || {
+            db.0.query_row(
+                "SELECT user_version, EXISTS(SELECT 1 FROM sqlite_master WHERE name='ready_package')
+                 FROM pragma_user_version",
+                [],
+                |row| Ok((row.get::<_, u32>(0)?, row.get::<_, bool>(1)?)),
+            ).unwrap()
+        };
+        assert_eq!(state(), (3, false));
+        db.0.execute_batch("DROP TRIGGER fail_cleanup").unwrap();
+        Ledger::open(&w).unwrap();
+        assert_eq!(state(), (WRITABLE_VERSION, true));
     }
 
     #[test]
