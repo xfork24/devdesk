@@ -747,6 +747,9 @@ impl Worker {
                 },
             );
         }
+        if terminal.is_some() && self.provider == HarnessProvider::Codex {
+            out.extend(codex_history::unreported(self, a));
+        }
         out.extend(terminal);
         Ok(out)
     }

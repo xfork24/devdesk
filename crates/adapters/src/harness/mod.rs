@@ -19,6 +19,7 @@ mod acp_usage;
 mod bridge;
 pub(crate) mod claude;
 mod claude_tools;
+mod codex_history;
 mod contract;
 mod dsh;
 pub(crate) mod egress;

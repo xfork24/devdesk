@@ -81,6 +81,8 @@
 | [src/harness/claude.rs](../../../crates/adapters/src/harness/claude.rs) | Claude Code's stream-json conversation: launch, handshake and the projection of its frames. |
 | [src/harness/claude_tests.rs](../../../crates/adapters/src/harness/claude_tests.rs) | `MODEL`、`recorded`、`permissions` |
 | [src/harness/claude_tools.rs](../../../crates/adapters/src/harness/claude_tools.rs) | The Host as Claude Code's MCP server, over the same stdio as the conversation: platform tools, and the approval of native tools the frozen permission asks about. |
+| [src/harness/codex_history.rs](../../../crates/adapters/src/harness/codex_history.rs) | Codex sends no item for a command its own sandbox refuses: the model sees the refusal, the client sees nothing. The native history keeps every call with its output, so the missing ones are added to the conversation before the turn ends. |
+| [src/harness/codex_history_tests.rs](../../../crates/adapters/src/harness/codex_history_tests.rs) | `THREAD`、`TURN`、`session` |
 | [src/harness/contract.rs](../../../crates/adapters/src/harness/contract.rs) | `managed_adapter_contract`、`managed_adapter_identity`、`validate_managed_adapter` |
 | [src/harness/docker.rs](../../../crates/adapters/src/harness/docker.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md) |
 | [src/harness/docker_lease.rs](../../../crates/adapters/src/harness/docker_lease.rs) | Temporary Docker runs shared with scripts/domain/docker_resources.py. A killed Host releases the flock but leaves the engine's full ID for inspection. |

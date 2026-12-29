@@ -33,7 +33,7 @@ pub(super) struct ZcodeJournal {
     offset: u64,
 }
 
-fn open(path: &Path) -> Option<fs::File> {
+pub(super) fn open(path: &Path) -> Option<fs::File> {
     if path.canonicalize().ok()? != path || !path.is_file() {
         return None;
     }

@@ -15,7 +15,7 @@
 | [jsonl.rs](../../../crates/adapters/src/harness/jsonl.rs) | `JsonlProcess`：管理通过 `docker start --attach --interactive` 建立的标准输入输出 JSONL 帧通道、请求 ID 关联与超时等待 |
 | [pi.rs](../../../crates/adapters/src/harness/pi.rs) | Pi 驱动的 RPC 帧协议：启动时核对冻结权限扩展装载确认，把输入接纳、消息增量、工具调用与 `agent_settled` 映射为 `ConversationObservation` |
 | [claude.rs](../../../crates/adapters/src/harness/claude.rs)、[claude_tools.rs](../../../crates/adapters/src/harness/claude_tools.rs) | Claude Code 的 `stream-json` 协议：启动参数与内联钩子、模型核对、按 `message_start` 与 `message_delta` 合并用量、按 `is_error` 与 `terminal_reason` 判定终态；进程内 MCP 工具清单、调用与审批应答 |
-| [acp.rs](../../../crates/adapters/src/harness/acp.rs)、[acp_setup.rs](../../../crates/adapters/src/harness/acp_setup.rs) | 共享 ACP v1 客户端与提供方配置装配（服务 OpenCode、mcode 与经容器内 `permissions/backends/zcode/bridge.mjs` 桥接的 ZCode）：握手、模型核对、`session/new`/`session/load`、`session/prompt`、流式更新与审批 |
+| [acp.rs](../../../crates/adapters/src/harness/acp.rs)、[acp_setup.rs](../../../crates/adapters/src/harness/acp_setup.rs) | 共享 ACP v1 客户端与提供方配置装配（服务 OpenCode、mcode 与经容器内 `permissions/backends/zcode/bridge.mjs` 桥接的 ZCode）：握手、模型核对、`session/new`/`session/load`、`session/prompt`、流式更新与审批。审批为 `never` 时，冻结权限允许 Shell 的会话对提供方的命令询问逐次放行，其余询问一律取消 |
 | [acp_usage.rs](../../../crates/adapters/src/harness/acp_usage.rs) | 从 OpenCode 终态用量合并缓存和推理计数。ZCode 只核算派发后由本会话同一原生轮次新增的模型调用，每个请求计一次。缺失或不一致时保留未知用量，RSI 不据此采用 |
 | [bridge.rs](../../../crates/adapters/src/harness/bridge.rs) | 独立于主 HTTP API 的单轮认证 MCP 桥：在轮次派发前将临时令牌绑定到一个进程与一个 Turn，调用入队后唤醒调度器，由 `core` 按冻结工具锁执行并回传回执。换参、迟到或在取消、终态后的调用会被拒绝 |
 | [runtime/mcode-tool-transport.mjs](../../../crates/adapters/runtime/mcode-tool-transport.mjs) | MiniMax Code（mcode）容器内工具权限守卫：读取冻结策略 `/run/devdesk/tool-policy.mjs`，并对只读 Skill 挂载目录执行 `realpath` 规范化校验 |
@@ -24,6 +24,7 @@
 | [tool_visibility.rs](../../../crates/adapters/src/harness/tool_visibility.rs)、[environment.rs](../../../crates/adapters/src/harness/environment.rs) | 按冻结权限推导 Agent 可见的原生工具，并生成首轮上下文的环境说明 |
 | [toolchain.rs](../../../crates/adapters/src/harness/toolchain.rs) | 向 Agent 容器只读提供 Host 自用的领域 SDK |
 | [native_command_output.rs](../../../crates/adapters/src/harness/native_command_output.rs) | 从原 worker 协议日志提取有界、脱敏的命令输出投影，只用于展示，不作为平台测试回执 |
+| [codex_history.rs](../../../crates/adapters/src/harness/codex_history.rs) | 固定版本的 Codex 不为被自身沙箱拒绝的命令发送事件。轮次结束时从本会话的原生历史补上这些调用，按轮次编号和时间筛选，经同一套脱敏后记入对话 |
 
 同一运行轮次内，MCP 客户端可以在空闲断线后重新初始化传输会话。新会话继续使用该轮冻结的工具权限，并拥有独立的客户端请求 ID 空间。旧会话中已交给内核且结果未知的调用保留原始回执通道，桥接同时拦截后续工具调用，防止重连触发重复副作用。
 

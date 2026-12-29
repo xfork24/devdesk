@@ -866,6 +866,10 @@ impl JsonlProcess {
             login_completed: None,
         })
     }
+    /// The redaction of the protocol stream, for evidence the provider kept elsewhere.
+    pub(crate) fn sanitize(&self, value: &Value) -> Option<Value> {
+        self.journal.as_ref().map(|log| log.sanitize(value, ""))
+    }
     pub fn rpc2(&mut self) {
         self.rpc2 = true;
     }
