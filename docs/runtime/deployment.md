@@ -16,6 +16,47 @@
 
 承接已有业务时，先停止旧入口受理，结清在途调用和外部流水，再导入业务数据。项目没有提供把开发数据集转换成生产检查点的工具，领域包也不携带开发数据。
 
+### 本地联调与临时容器
+
+联调单机 Control 与 Runtime 时，可以在仓库根目录用 [Compose](../../scripts/dev/compose.yaml) 启动固定依赖。只监听回环地址。开发 Host 自身仍使用 SQLite。不要把这里的凭据或卷用于生产。
+
+首次使用时生成本机专用口令，后续启动沿用同一个文件。已初始化的 PostgreSQL 卷不会因为环境变量改变而修改密码。
+
+```bash
+mkdir -p "$HOME/.config/devdesk"
+envfile="$HOME/.config/devdesk/local.env"
+if [ ! -e "$envfile" ]; then
+  (
+    umask 077
+    set -C
+    {
+      printf 'DEVDESK_LOCAL_PG_PASSWORD=%s\n' "$(openssl rand -hex 24)"
+      printf 'DEVDESK_LOCAL_MINIO_PASSWORD=%s\n' "$(openssl rand -hex 24)"
+    } > "$envfile"
+  )
+fi
+local_services() {
+  docker compose --env-file "$HOME/.config/devdesk/local.env" -p devdesk-local -f scripts/dev/compose.yaml "$@"
+}
+local_services up -d --wait
+local_services ps
+local_services exec -T minio sh -ec '
+  mc alias set local http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
+  mc mb --ignore-existing local/runtime'
+```
+
+| 配置 | 本地值 | 端口覆盖项 |
+|---|---|---|
+| `database` | `postgresql://devdesk:<数据库口令>@127.0.0.1:15432/devdesk` | `DEVDESK_LOCAL_PG_PORT` |
+| `bucket` | `http://127.0.0.1:19000/runtime`，`access` 为 `devdesk-local`，`secret` 为对象存储口令 | `DEVDESK_LOCAL_S3_PORT` |
+| MinIO 控制台 | `http://127.0.0.1:19001` | `DEVDESK_LOCAL_CONSOLE_PORT` |
+
+停止并保留数据用 `local_services down`，重新运行 `local_services up -d --wait` 即可复用卷。不要加 `-v`，它会删除联调数据。
+
+并行验收每次单独创建数据库和测试卷。Agent、领域处理器和探测容器随任务启动。长期 Harness 和项目测试容器由 Host 按操作记录管理。生产 rootless Podman 沿用节点自身的锁和清理逻辑。
+
+进程异常退出后，先运行 `python3 scripts/domain/docker_resources.py list`。找到标为 `unlocked` 的目标，核对用途及运行 ID 后执行 `python3 scripts/domain/docker_resources.py clean <运行ID>`。每次只处理一条登记。工具读取当前账户的 `~/.local/state/devdesk/docker-runs/`，检查运行锁、完整容器 ID、资源标签、卷创建时间及挂载关系。仍在运行的任务、其他容器引用的卷、Compose 的持久卷、缺登记的旧资源和标识冲突的对象均不回收。镜像和构建缓存不在清理范围内。
+
 ## 编写配置
 
 用环境变量 `DEVDESK_CLUSTER_CONFIG` 指向一个 JSON 文件。Unix 下文件必须是普通文件，权限不能对组和其他用户开放（`0600`），不接受符号链接。

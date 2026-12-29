@@ -54,6 +54,7 @@ pub enum TurnEvent {
 
 /// A running turn. Dropping it removes the container.
 pub struct AgentTurn {
+    _lease: crate::docker_lease::Lease,
     worker: Worker,
     text: String,
 }
@@ -69,10 +70,8 @@ pub fn ready(image: &str) -> Result<()> {
             format!("本节点没有 Agent 镜像 {image}，请按部署文档构建后写入配置"),
         ));
     }
-    let (mut wire, container) = boot(image)?;
-    let checked = confined(&mut wire);
-    sandbox::remove(&container);
-    checked
+    let (mut wire, _, _lease) = boot(image)?;
+    confined(&mut wire)
 }
 
 pub fn sweep() {
@@ -89,11 +88,12 @@ fn pinned(image: &str) -> Result<()> {
     )
 }
 
-fn boot(image: &str) -> Result<(JsonlProcess, String)> {
+fn boot(image: &str) -> Result<(JsonlProcess, String, crate::docker_lease::Lease)> {
     let container = format!("devdesk-agent-{}", uuid::Uuid::new_v4().simple());
     let options = sandbox::options();
     let mut command = sandbox::engine();
     command.arg("run");
+    let lease = crate::docker_lease::Lease::attach(&mut command, "agent")?;
     if options.is_empty() {
         command.arg("--user=65534:65534");
     }
@@ -121,7 +121,7 @@ fn boot(image: &str) -> Result<(JsonlProcess, String)> {
         .args(["--workdir", "/work", "--name", &container])
         .args(["--entrypoint", "node", image])
         .args(["--input-type=module", "--eval", &script]);
-    Ok((JsonlProcess::unlogged(command)?, container))
+    Ok((JsonlProcess::unlogged(command)?, container, lease))
 }
 
 /// Nothing of the request is handed over before the sandbox has shown its limits.
@@ -205,9 +205,10 @@ fn files(setup: &TurnSetup) -> Result<Value> {
 impl AgentTurn {
     pub fn start(setup: &TurnSetup) -> Result<Self> {
         pinned(setup.image)?;
-        let (wire, container) = boot(setup.image)?;
+        let (wire, container, lease) = boot(setup.image)?;
         let session = uuid::Uuid::new_v4().to_string();
         let mut turn = Self {
+            _lease: lease,
             worker: Worker {
                 acp: None,
                 workspace_dir: PathBuf::from("/work"),
@@ -314,12 +315,5 @@ impl AgentTurn {
             json!({"success":false,"content":[],"error":content})
         };
         pi::answer_value(&mut self.worker, request, &receipt)
-    }
-}
-
-impl Drop for AgentTurn {
-    fn drop(&mut self) {
-        // Without it a client that is killed leaves its container behind.
-        sandbox::remove(&self.worker.container);
     }
 }

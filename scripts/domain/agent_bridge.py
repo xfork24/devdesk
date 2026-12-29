@@ -9,10 +9,13 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import uuid
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 PROFILE = """
 (version 1)
@@ -103,6 +106,7 @@ def run_pi(model, prompt, data, timeout):
 def run_container(image, model, prompt, data, timeout):
     """Run a pinned offline model image with no host mounts, keys or egress."""
     import re
+    from docker_resources import lease
 
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
         raise ValueError("immutable local image ID required")
@@ -130,7 +134,8 @@ def run_container(image, model, prompt, data, timeout):
     payload = json.dumps({"model": model, "prompt": prompt, "input": data}).encode()
     if len(payload) > 1048576:
         raise ValueError("turn too large")
-    try:
+    with lease("agent") as flags:
+        cmd[2:2] = flags
         with tempfile.TemporaryFile() as output:
             proc = subprocess.run(
                 cmd,
@@ -144,11 +149,6 @@ def run_container(image, model, prompt, data, timeout):
                 raise RuntimeError("isolated inference failed, reconcile the grant")
             output.seek(0)
             return json.load(output)
-    except subprocess.TimeoutExpired:
-        subprocess.run(
-            ["docker", "rm", "-f", name], check=False, capture_output=True, timeout=10
-        )
-        raise
 
 
 def offered(definitions):

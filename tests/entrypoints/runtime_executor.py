@@ -4,6 +4,8 @@ a gateway that holds the credential, and a provider that speaks the real wire bu
 Needs Docker. It builds the image of the agent, or takes the one named in DEVDESK_AGENT_IMAGE.
 """
 
+import atexit
+import functools
 import http.server
 import json
 import os
@@ -30,12 +32,33 @@ KEY = "stand-in-credential-0123456789"
 PRICES = {"input": 1_000_000, "cached": 0, "output": 1_000_000}
 
 
+@functools.cache
 def image():
     named = os.environ.get("DEVDESK_AGENT_IMAGE")
     if named:
         return named
-    build = ["docker", "build", "--quiet", ROOT / "scripts/domain/deploy/agent-image"]
-    return subprocess.check_output(build, text=True).strip()
+    # Reuse the immutable result across all executors in this process. Concurrent
+    # suites may build the same recipe, so never delete by tag or by base layer.
+    run = uuid.uuid4().hex
+    build = ["docker", "build", "--quiet", "--label=devdesk.managed-by=devdesk",
+             "--label=devdesk.purpose=test-agent", "--label=devdesk.run=" + run,
+             ROOT / "scripts/domain/deploy/agent-image"]
+    ident = subprocess.check_output(build, text=True).strip()
+    if not re.fullmatch(r"sha256:[a-f0-9]{64}", ident):
+        raise RuntimeError("missing immutable test image ID")
+    atexit.register(remove_image, ident, run)
+    return ident
+
+
+def remove_image(ident, run):
+    template = ('{{.Id}} {{index .Config.Labels "devdesk.managed-by"}} '
+                '{{index .Config.Labels "devdesk.purpose"}} '
+                '{{index .Config.Labels "devdesk.run"}} {{len .RepoTags}}')
+    check = subprocess.run(["docker", "image", "inspect", "--format", template, ident],
+                           text=True, capture_output=True, timeout=15)
+    if check.returncode == 0 and check.stdout.strip() == f"{ident} devdesk test-agent {run} 0":
+        subprocess.run(["docker", "image", "rm", "--no-prune", ident],
+                       stdout=subprocess.DEVNULL, timeout=30)
 
 
 def halt(proc):

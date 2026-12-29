@@ -10,7 +10,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from domain_runtime import ROOT, infrastructure, until
+from domain_runtime import DATABASE, ROOT, infrastructure, lease, until
 from runtime_cutover import db, switch_writer
 from runtime_pool import Pool, stop
 
@@ -43,6 +43,7 @@ def replicate(cleanup, primary, name, database, *, promoted=False, lifetime=1800
     password = urlsplit(database).password
     docker(
         "run",
+        *cleanup.enter_context(lease("standby", DATABASE)),
         "--name",
         name,
         "--network",
@@ -60,7 +61,6 @@ def replicate(cleanup, primary, name, database, *, promoted=False, lifetime=1800
         str(lifetime),
         password=password,
     )
-    cleanup.callback(docker, "rm", "-f", "-v", name, check=False)
     ip = docker(
         "inspect",
         "-f",

@@ -19,6 +19,10 @@ from urllib.error import HTTPError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 import uuid
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/domain"))
+from docker_resources import lease
 
 
 MODEL = "g0-fixture"
@@ -278,7 +282,8 @@ def container(args, label, command, *, state=None, work=None, environment=None, 
         flags += ["--env", f"{key}={value}"]
     # Match managed workers even when the release image already declares an ENTRYPOINT.
     flags += ["--entrypoint", command[0]]
-    with (args.reports / f"{label}.stderr.log").open("w") as err:
+    with (args.reports / f"{label}.stderr.log").open("w") as err, lease("harness-probe") as owner:
+        flags[2:2] = owner
         proc = subprocess.Popen(flags + [args.image, *command[1:]], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 stderr=err, text=True)
         try:
@@ -289,8 +294,6 @@ def container(args, label, command, *, state=None, work=None, environment=None, 
                 try:
                     proc.wait(timeout=5)
                 except subprocess.TimeoutExpired:
-                    subprocess.run(["docker", "rm", "-f", name], stdout=subprocess.DEVNULL,
-                                   stderr=subprocess.DEVNULL, timeout=10, check=False)
                     proc.kill()
                     proc.wait(timeout=5)
 

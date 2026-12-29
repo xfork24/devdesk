@@ -126,6 +126,8 @@ pub mod credentials;
 mod credentials_macos;
 #[path = "harness/docker.rs"]
 pub mod docker;
+#[path = "harness/docker_lease.rs"]
+mod docker_lease;
 #[path = "domain_packages/mod.rs"]
 pub mod domain_packages;
 #[path = "experience/experience.rs"]

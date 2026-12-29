@@ -1426,6 +1426,12 @@ done"#;
         args.extend([
             "--label".into(),
             format!("devdesk.root={}", self.root.display()),
+            "--label=devdesk.managed-by=devdesk".into(),
+            format!("--label=devdesk.run={operation}"),
+            match spec.purpose {
+                ContainerPurpose::Harness => "--label=devdesk.purpose=harness".into(),
+                ContainerPurpose::Tests => "--label=devdesk.purpose=tests".into(),
+            },
             "--label".into(),
             format!("devdesk.spec={digest}"),
             "--label".into(),

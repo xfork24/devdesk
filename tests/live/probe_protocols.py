@@ -2,6 +2,11 @@
 """Bounded, keyless protocol handshake. Never prints login payloads or raw stderr."""
 import argparse,json,os,selectors,subprocess,tempfile,time
 from pathlib import Path
+import sys
+from contextlib import ExitStack
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/domain"))
+from docker_resources import lease
 
 def probe(argv,init,env,notify=False,account=False):
     process=subprocess.Popen(argv,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env=env,start_new_session=True)
@@ -69,7 +74,7 @@ if __name__=='__main__':
     parser.add_argument('--dsh-image', help='Immutable local DSH Docker image ID')
     parser.add_argument('--codex-image', help='Immutable local Docker image ID for a credential-free Linux handshake')
     args=parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix='devdesk-probe-') as temp:
+    with tempfile.TemporaryDirectory(prefix='devdesk-probe-') as temp, ExitStack() as leases:
         env=os.environ.copy();env['DSH_HOME']=str(Path(temp)/'dsh')
         codex=probe(['codex','app-server'],{'clientInfo':{'name':'devdesk_probe','title':'DevDesk compatibility probe','version':'0.2.0'}},os.environ.copy(),True,True)
         env['DSH_MAX_TOKENS_AS_SUCCESS']='false'
@@ -80,14 +85,14 @@ if __name__=='__main__':
             work=Path(temp)/'work';work.mkdir();work.chmod(0o777)
             image=args.codex_image
             if not image.startswith('sha256:') or len(image)!=71:raise ValueError('Expected immutable image ID')
-            codex_docker=probe(['docker','run','--rm','-i','--network=none','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--pids-limit=128','--memory=512m','--cpus=1','--tmpfs','/tmp:rw,noexec,nosuid,size=64m','--mount',f'type=bind,source={state},target=/state','--mount',f'type=bind,source={work},target=/work,readonly',image],{'clientInfo':{'name':'devdesk_probe','version':'0.2.0'}},os.environ.copy(),True,True)
+            codex_docker=probe(['docker','run',*leases.enter_context(lease('protocol-probe')),'--rm','-i','--network=none','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--pids-limit=128','--memory=512m','--cpus=1','--tmpfs','/tmp:rw,noexec,nosuid,size=64m','--mount',f'type=bind,source={state},target=/state','--mount',f'type=bind,source={work},target=/work,readonly',image],{'clientInfo':{'name':'devdesk_probe','version':'0.2.0'}},os.environ.copy(),True,True)
         else:codex_docker={'handshake':False,'not_run':True}
         if args.dsh_image:
             state=Path(temp)/'dsh-state';state.mkdir();state.chmod(0o777)
             work=Path(temp)/'dsh-work';work.mkdir();work.chmod(0o777)
             image=args.dsh_image
             if not image.startswith('sha256:') or len(image)!=71:raise ValueError('Expected immutable image ID')
-            dsh_docker=probe(['docker','run','--rm','-i','--network=none','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--pids-limit=256','--memory=1g','--tmpfs','/tmp:rw,noexec,nosuid,size=128m','--mount',f'type=bind,source={state},target=/state','--mount',f'type=bind,source={work},target=/work,readonly',image],{'cwd':'/work','provider':'deepseek-official','model':'deepseek-v4-pro','approvalRequests':True,'capabilities':{'userQuestions':True}},os.environ.copy())
+            dsh_docker=probe(['docker','run',*leases.enter_context(lease('protocol-probe')),'--rm','-i','--network=none','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--pids-limit=256','--memory=1g','--tmpfs','/tmp:rw,noexec,nosuid,size=128m','--mount',f'type=bind,source={state},target=/state','--mount',f'type=bind,source={work},target=/work,readonly',image],{'cwd':'/work','provider':'deepseek-official','model':'deepseek-v4-pro','approvalRequests':True,'capabilities':{'userQuestions':True}},os.environ.copy())
         else:dsh_docker={'handshake':False,'not_run':True}
         report={'dsh_docker':dsh_docker,'codex_docker':codex_docker,'codex':codex,'dsh':dsh,'mode':'handshake_only','real_turns':'not_run'}
         args.output.write_text(json.dumps(report,indent=2)+'\n')

@@ -12,6 +12,10 @@ import subprocess
 import tempfile
 import time
 import uuid
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/domain"))
+from docker_resources import lease
 
 
 def run(argv, cwd=None, ok=True, timeout=60):
@@ -28,32 +32,29 @@ def docker(report):
     report.update(image=image, container=name, inference_tested=False)
     version = run(['docker', 'version', '--format', '{{.Server.Version}}']).stdout.strip()
     report['engine'] = version
-    with tempfile.TemporaryDirectory(prefix='devdesk-docker-') as directory:
+    with tempfile.TemporaryDirectory(prefix='devdesk-docker-') as directory, lease('sandbox-probe') as owner:
         work = Path(directory) / 'work'
         work.mkdir(mode=0o777)
         work.chmod(0o777)
-        run(['docker', 'create', '--name', name, '--label', 'devdesk.probe=r0',
+        run(['docker', 'create', *owner, '--name', name, '--label', 'devdesk.probe=r0',
              '--network=none', '--read-only', '--user=65534:65534', '--cap-drop=ALL',
              '--security-opt=no-new-privileges', '--pids-limit=32', '--memory=64m', '--cpus=0.5',
              '--mount', f'type=bind,source={work},target=/work', '--workdir=/work', image,
              'sh', '-c', 'test ! -e /var/run/docker.sock && test ! -e /root/.codex && '
              'test -z "$DEEPSEEK_API_KEY$OPENAI_API_KEY$GH_TOKEN$GITHUB_TOKEN" && '
              '(! touch /outside 2>/dev/null) && printf boundary-ok > /work/proof'])
-        try:
-            inspection = json.loads(run(['docker', 'inspect', name]).stdout)[0]
-            host = inspection['HostConfig']
-            assert host['ReadonlyRootfs'] and not host['Privileged']
-            assert host['NetworkMode'] == 'none' and len(inspection['Mounts']) == 1
-            run(['docker', 'start', '-a', name])
-            code = run(['docker', 'inspect', '--format', '{{.State.ExitCode}}', name]).stdout.strip()
-            assert code == '0', 'container assertions failed'
-            assert (work / 'proof').read_text() == 'boundary-ok'
-            report.update(passed=True, uid=65534, read_only_root=True, network='none',
-                          worktree_write=True, outside_write_denied=True, credential_free=True,
-                          daemon_socket_absent=True, image_id=inspection['Image'])
-        finally:
-            run(['docker', 'rm', '-f', name], ok=False)
-        report['cleanup_verified'] = run(['docker', 'inspect', name], ok=False).returncode != 0
+        inspection = json.loads(run(['docker', 'inspect', name]).stdout)[0]
+        host = inspection['HostConfig']
+        assert host['ReadonlyRootfs'] and not host['Privileged']
+        assert host['NetworkMode'] == 'none' and len(inspection['Mounts']) == 1
+        run(['docker', 'start', '-a', name])
+        code = run(['docker', 'inspect', '--format', '{{.State.ExitCode}}', name]).stdout.strip()
+        assert code == '0', 'container assertions failed'
+        assert (work / 'proof').read_text() == 'boundary-ok'
+        report.update(passed=True, uid=65534, read_only_root=True, network='none',
+                      worktree_write=True, outside_write_denied=True, credential_free=True,
+                      daemon_socket_absent=True, image_id=inspection['Image'])
+    report['cleanup_verified'] = run(['docker', 'inspect', name], ok=False).returncode != 0
 
 
 def github(report, repo):

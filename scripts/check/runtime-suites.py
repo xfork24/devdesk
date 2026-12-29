@@ -21,6 +21,9 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
 ENTRY = ROOT / 'tests/entrypoints'
+sys.path.insert(0, str(ROOT / 'scripts/domain'))
+from docker_resources import DATABASE, lease
+
 # `domain_runtime.py --suite NAME`. The value is the group.
 LETTERS = {
     **dict.fromkeys('ABCEJNRST', 'commit'),
@@ -133,12 +136,12 @@ def store(log, env):
     """The store's own tests against one throwaway database."""
     name = 'devdesk-store-' + uuid.uuid4().hex[:12]
     docker = lambda *a: subprocess.run(['docker', *a], text=True, capture_output=True)
-    started = docker('run', '-d', '--rm', '--name', name, '-e', 'POSTGRES_PASSWORD=store',
-                     '-p', '127.0.0.1::5432', 'postgres:17-alpine')
-    if started.returncode:
-        log.write(started.stderr)
-        return 1
-    try:
+    with lease('store', DATABASE) as flags:
+        started = docker('run', '-d', '--rm', *flags, '--name', name, '-e', 'POSTGRES_PASSWORD=store',
+                         '-p', '127.0.0.1::5432', 'postgres:17-alpine')
+        if started.returncode:
+            log.write(started.stderr)
+            return 1
         for _ in range(100):
             if docker('exec', name, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres').returncode == 0:
                 break
@@ -149,8 +152,6 @@ def store(log, env):
              '--', '--ignored'], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
             env={**env, 'DEVDESK_TEST_POSTGRES': f'postgresql://postgres:store@127.0.0.1:{port}/postgres'},
         ).returncode
-    finally:
-        docker('rm', '-f', '-v', name)
 
 
 def run(name, host, out, env):

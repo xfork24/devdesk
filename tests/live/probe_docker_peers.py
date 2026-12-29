@@ -11,10 +11,15 @@ import shutil
 import socket
 import subprocess
 import time
+import sys
+from contextlib import ExitStack
 from uuid import uuid4
 
 from client import Client
 from delivery_target import install_probe_auth
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/domain"))
+from docker_resources import lease
 
 
 def save(path, value):
@@ -70,7 +75,8 @@ def main():
     assert args.image.startswith("sha256:")
     network = "devdesk-teams-" + uuid4().hex[:10]
     subnet = "172.29.66"
-    names, cleanups, sites = [], [], []
+    names, sites = [], []
+    leases = ExitStack()
     result = {"passed": False, "boundary": "Two containers and independent stores/keys; shared physical Docker VM",
               "image": args.image, "container_trust": args.container_trust, "checks": []}
     try:
@@ -120,8 +126,9 @@ def main():
                 credential_args = ["-e", "DEVDESK_ENV_FILE=" + str(credentials)]
             http_port = port()
             name = f"{network}-{index}"
-            names.append(name)
-            run("docker", "run", "-d", "--name", name, "--network", network, "--ip", f"{subnet}.{index+11}",
+            ident = run(
+                "docker", "run", *leases.enter_context(lease("peer")), "-d", "--name", name,
+                "--network", network, "--ip", f"{subnet}.{index+11}",
                 "--cpus=1", "--memory=1g", "--add-host", "host.docker.internal:host-gateway",
                 "--mount", f"type=bind,source={root},target={root}",
                 "--mount", "type=bind,source=/var/run/docker.sock,target=/var/run/docker.sock",
@@ -129,10 +136,11 @@ def main():
                 "-e", "DEVDESK_PEER_LINK=" + str(config), "-e", "DEVDESK_RUNTIME_CACHE=" + str(root / "runtime"),
                 *credential_args, args.image, "--data", str(root / "data"), "--host", "0.0.0.0", "--port", "4317",
                 "--public-url", f"http://127.0.0.1:{http_port}")
+            names.append((name, ident))
             url = f"http://127.0.0.1:{http_port}"
             client = authenticated(url, token)
             if args.provider == "codex":
-                cleanups.append(install_probe_auth(root / "data", args.auth.resolve()))
+                leases.callback(install_probe_auth(root / "data", args.auth.resolve()))
             project = client.command("project.create", payload={"title": "Docker peer basic acceptance"})["id"]
             client.project = project
             client.rpc("runtime.prepare", {"provider": args.provider})
@@ -228,13 +236,11 @@ def main():
         result["sites"] = [{k: v for k, v in s.items() if k not in ("client", "key", "root")} for s in sites]
         result["passed"] = True
     finally:
-        for name in names:
+        for name, ident in names:
             with (out / (name + ".log")).open("w") as stream:
-                subprocess.run(["docker", "logs", name], stdout=stream, stderr=subprocess.STDOUT)
-            subprocess.run(["docker", "stop", "-t", "45", name], capture_output=True)
-            subprocess.run(["docker", "rm", name], capture_output=True)
-        for cleanup in cleanups:
-            cleanup()
+                subprocess.run(["docker", "logs", ident], stdout=stream, stderr=subprocess.STDOUT)
+            subprocess.run(["docker", "stop", "-t", "45", ident], capture_output=True)
+        leases.close()
         subprocess.run(["docker", "network", "rm", network], capture_output=True)
         save(out / "result.json", result)
 

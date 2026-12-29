@@ -17,6 +17,9 @@ import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts/domain"))
+from docker_resources import DATABASE, lease
+
 _ports = set()
 _port_lock = threading.Lock()
 
@@ -53,25 +56,26 @@ def infrastructure(root, controls=None):
     name = "devdesk-" + uuid.uuid4().hex
     secret = secrets.token_hex(24)
     run = subprocess.run
-    run(
-        [
-            "docker",
-            "run",
-            "-d",
-            "--rm",
-            "--name",
-            name,
-            "-e",
-            "POSTGRES_PASSWORD",
-            "-p",
-            "127.0.0.1::5432",
-            "postgres:17-alpine",
-        ],
-        env={**os.environ, "POSTGRES_PASSWORD": secret},
-        check=True,
-        capture_output=True,
-    )
-    try:
+    with lease("postgres", DATABASE) as flags:
+        run(
+            [
+                "docker",
+                "run",
+                "-d",
+                "--rm",
+                *flags,
+                "--name",
+                name,
+                "-e",
+                "POSTGRES_PASSWORD",
+                "-p",
+                "127.0.0.1::5432",
+                "postgres:17-alpine",
+            ],
+            env={**os.environ, "POSTGRES_PASSWORD": secret},
+            check=True,
+            capture_output=True,
+        )
         pg = (
             run(
                 ["docker", "port", name, "5432/tcp"],
@@ -165,8 +169,6 @@ def infrastructure(root, controls=None):
             finally:
                 server.terminate()
                 server.wait(timeout=10)
-    finally:
-        run(["docker", "rm", "-f", "-v", name], capture_output=True)
 
 
 def baseline(root, name, cfg):

@@ -20,7 +20,7 @@ import time
 import uuid
 from pathlib import Path
 
-from domain_runtime import ROOT, until
+from domain_runtime import ROOT, lease, until
 from model_stand_in import Provider
 from runtime_executor import KEY, PRICES, Door, note, unresolved
 from runtime_scenes import main
@@ -112,13 +112,11 @@ class Node:
             "/run",
             "--tmpfs",
             "/tmp",
-            "--volume",
-            "/var/lib/devdesk-agent-containers",
-            "--volume",
-            "/var/lib/devdesk-containers",
+            *pool.enter_context(
+                lease("agent-node", "/var/lib/devdesk-agent-containers", "/var/lib/devdesk-containers")
+            ),
             NODE,
         )
-        pool.callback(self.remove)
         ready = lambda: self.sh(
             "systemctl", "is-system-running", check=False
         ).stdout.strip()
@@ -210,9 +208,6 @@ class Node:
 
     def lost(self):
         docker("kill", self.name)
-
-    def remove(self):
-        docker("rm", "--force", "--volumes", self.name, check=False)
 
 
 @contextlib.contextmanager

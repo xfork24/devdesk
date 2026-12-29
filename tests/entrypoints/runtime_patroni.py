@@ -13,7 +13,7 @@ import urllib.request
 import uuid
 
 import domain_runtime
-from domain_runtime import ROOT, port, until
+from domain_runtime import DATABASE, ROOT, lease, port, until
 
 IMAGE = "devdesk/database-ha:test"
 RECIPE = ROOT / "tests/fixtures/deployment/database-ha"
@@ -113,6 +113,7 @@ class Node:
         run = 'umask 077; printf %s "$SETTINGS" > /tmp/patroni.yml; exec patroni /tmp/patroni.yml'
         docker(
             *["run", "-d", "--name", self.container, "--network", self.cluster.name],
+            *self.cluster.resources.enter_context(lease("patroni", DATABASE)),
             *["-p", f"127.0.0.1:{self.sql_port}:5432"],
             *["-p", f"127.0.0.1:{self.api_port}:8008"],
             *["-e", f"SETTINGS={json.dumps(self.settings(rules))}"],
@@ -154,6 +155,7 @@ class Node:
 
 class Cluster:
     def __init__(self, count, rules, prefix, times):
+        self.resources = contextlib.ExitStack()
         self.name = "ha-" + uuid.uuid4().hex[:12]
         self.etcd = self.name + "-etcd"
         self.secret = secrets.token_hex(24)
@@ -165,6 +167,7 @@ class Cluster:
         docker("network", "create", self.name)
         docker(
             *["run", "-d", "--name", self.etcd, "--network", self.name],
+            *self.resources.enter_context(lease("etcd", DATABASE)),
             *["--tmpfs", "/tmp/etcd:uid=70,mode=700", IMAGE, "etcd"],
             *["--data-dir", "/tmp/etcd", "--listen-client-urls", "http://0.0.0.0:2379"],
             *["--advertise-client-urls", f"http://{self.etcd}:2379"],
@@ -174,8 +177,7 @@ class Cluster:
         self.settled(120)
 
     def stop(self):
-        names = [self.etcd, *(node.container for node in self.nodes)]
-        docker("rm", "-f", "-v", *names, check=False)
+        self.resources.close()
         docker("network", "rm", self.name, check=False)
 
     def address(self, user="postgres", password=None, nodes=None):

@@ -4,6 +4,8 @@
 
 | 目录 | 入口 | 用途 |
 |---|---|---|
+| `dev/` | [compose.yaml](dev/compose.yaml) | [本地联调的 PostgreSQL 与 MinIO](../docs/runtime/deployment.md#本地联调与临时容器) |
+| `domain/` | [docker_resources.py](domain/docker_resources.py) | 列出 Docker 资源，按单次运行的登记记录核实和回收中断的临时容器及其测试卷 |
 | `dev/` | `build.sh` | 安装前端依赖、校验权限资产、构建 Web 和 release Host，并在 macOS 上签名 |
 | `dev/` | `dev.sh` | 构建 Web 和 debug Host、签名并启动；macOS 从独立签名副本运行，参数传给 Host |
 | `dev/` | `run-host.py` | 启动已构建的 Host。macOS 按数据目录复用固定的私有签名副本，使用锁和原子更新保护运行中的进程 |

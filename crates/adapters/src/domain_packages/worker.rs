@@ -135,7 +135,7 @@ struct WorkerKey {
 }
 
 struct PooledWorker {
-    container_id_dir: Option<tempfile::TempDir>,
+    _lease: Option<crate::docker_lease::Lease>,
     child: Child,
     stdin: Option<ChildStdin>,
     responses: mpsc::Receiver<std::io::Result<String>>,
@@ -152,29 +152,17 @@ impl Drop for PooledWorker {
         let _ = self.stdin.take();
         let _ = self.child.kill();
         let _ = self.child.wait();
-        if let Some(container) = self.container_id() {
-            sandbox::remove(&container);
-        }
     }
 }
 
 impl PooledWorker {
-    fn container_id(&self) -> Option<String> {
-        // A shortened name can collide. Docker writes this file only after creating our container.
-        let path = self.container_id_dir.as_ref()?.path().join("cid");
-        let value = fs::read_to_string(path).ok()?;
-        let id = value.trim();
-        (id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit())).then(|| id.to_owned())
-    }
-
     fn spawn(backend: WorkerBackend, domain: &str, entry_bytes: &[u8]) -> Result<Self> {
         let bootstrap = mounted(BOOTSTRAP.as_bytes())?;
         let entry = mounted(entry_bytes)?;
-        let (mut command, container_id_dir) = match backend {
+        let (mut command, lease) = match backend {
             WorkerBackend::Docker => {
                 let container =
                     crate::docker::container_name(domain, "shared", "worker", Uuid::new_v4());
-                let container_id_dir = tempfile::tempdir().map_err(storage)?;
                 let args = [
                     "--rm".to_owned(),
                     "-i".into(),
@@ -206,12 +194,10 @@ impl PooledWorker {
                     "--serve".into(),
                 ];
                 let mut cmd = sandbox::engine();
-                cmd.arg("run")
-                    .arg("--cidfile")
-                    .arg(container_id_dir.path().join("cid"))
-                    .args(sandbox::options())
-                    .args(args);
-                (cmd, Some(container_id_dir))
+                cmd.arg("run");
+                let lease = crate::docker_lease::Lease::attach(&mut cmd, "worker")?;
+                cmd.args(sandbox::options()).args(args);
+                (cmd, Some(lease))
             }
             WorkerBackend::LocalNode => {
                 let mut cmd = Command::new("node");
@@ -288,7 +274,7 @@ impl PooledWorker {
             }
         });
         Ok(Self {
-            container_id_dir,
+            _lease: lease,
             child,
             stdin: Some(stdin),
             responses: rx,
@@ -977,7 +963,7 @@ mod tests {
             let mut state = pool.state.lock().unwrap();
             let worker = state.idle.get_mut(&key).unwrap().front_mut().unwrap();
             worker.last_used -= pool.config().idle_ttl;
-            worker.container_id().unwrap()
+            worker._lease.as_ref().unwrap().container_id().unwrap()
         };
         let inspected = crate::process::capture(
             "docker",

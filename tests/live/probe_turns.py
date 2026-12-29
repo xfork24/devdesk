@@ -15,6 +15,11 @@ import subprocess
 import tempfile
 import time
 import uuid
+import sys
+from contextlib import ExitStack
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/domain"))
+from docker_resources import lease
 
 IMAGES={'codex':'sha256:6d8a4432dd04977728fd94f8b77ffd6b3ee4d9e9f90128ba96250691d31246e1',
         'dsh':'sha256:009354c2ee03ddc4482823868d2cf0ccbf068c7935da2bdad3bea7d06fdf978c'}
@@ -101,7 +106,20 @@ def run(provider,dataset,output,resume=False):
     name='devdesk-turn-probe-'+uuid.uuid4().hex;report['container']=name
     nonce=uuid.uuid4().hex
     wire=None
-    with tempfile.TemporaryDirectory(prefix='devdesk-live-turns-') as directory:
+    with tempfile.TemporaryDirectory(prefix='devdesk-live-turns-') as directory, ExitStack() as containers:
+        def start_probe():
+            owner = containers.enter_context(lease("harness-probe"))
+            return Protocol([*args[:2], *owner, *args[2:]], provider), Path(owner[owner.index("--cidfile") + 1])
+        def stop():
+            if not cid or not cid.exists():
+                return False
+            ident = cid.read_text().strip()
+            if len(ident) != 64 or any(c not in '0123456789abcdef' for c in ident):
+                return False
+            subprocess.run(['docker','stop','--time','3',ident],capture_output=True,timeout=15)
+            stopped=subprocess.run(['docker','inspect','--format','{{.State.Running}}',ident],capture_output=True,text=True,timeout=10)
+            return stopped.returncode==0 and stopped.stdout.strip()=='false'
+        cid = None
         root=Path(directory);state=root/'state';state.mkdir(mode=0o700);work=root/'work';work.mkdir(mode=0o700)
         try:
             report['stage']='credentials';credentials=setup_credentials(provider,dataset,state)
@@ -112,7 +130,7 @@ def run(provider,dataset,output,resume=False):
                   '--tmpfs','/tmp:rw,noexec,nosuid,size=128m','--mount',f'type=bind,source={state},target=/state',
                   '--mount',f'type=bind,source={work},target=/work,readonly',*credentials,IMAGES[provider]]
             if provider=='dsh':args+=['--patch','/state/persona.yml']
-            report['stage']='initialize';wire=Protocol(args,provider)
+            report['stage']='initialize';wire,cid=start_probe()
             if provider=='codex':
                 wire.request('initialize',{'clientInfo':{'name':'devdesk_live_probe','version':'0.2.0'}})
                 wire.send({'method':'initialized','params':{}})
@@ -133,13 +151,12 @@ def run(provider,dataset,output,resume=False):
                     report['stage']='restart_and_resume'
                     if provider=='dsh':wire.request('shutdown',{})
                     wire.close()
-                    subprocess.run(['docker','stop','--time','3',name],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=15)
-                    stopped=subprocess.run(['docker','inspect','--format','{{.State.Running}}',name],capture_output=True,text=True,timeout=10)
-                    report['first_writer_stopped']=stopped.returncode==0 and stopped.stdout.strip()=='false'
+                    report['first_writer_stopped']=stop()
                     assert report['first_writer_stopped']
-                    subprocess.run(['docker','rm',name],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=10)
+                    containers.close()
+                    cid = None
                     name+='-resumed';args[args.index('--name')+1]=name
-                    report['resumed_container']=name;wire=Protocol(args,provider)
+                    report['resumed_container']=name;wire,cid=start_probe()
                     if provider=='codex':
                         wire.request('initialize',{'clientInfo':{'name':'devdesk_live_probe','version':'0.2.0'}})
                         wire.send({'method':'initialized','params':{}})
@@ -181,10 +198,7 @@ def run(provider,dataset,output,resume=False):
             if isinstance(error,RuntimeError):report['failure_code']=str(error)
         finally:
             if wire:wire.close()
-            subprocess.run(['docker','stop','--time','3',name],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=15)
-            stopped=subprocess.run(['docker','inspect','--format','{{.State.Running}}',name],capture_output=True,text=True,timeout=10)
-            report['writer_stopped']=stopped.returncode==0 and stopped.stdout.strip()=='false'
-            subprocess.run(['docker','rm',name],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=10)
+            report['writer_stopped']=stop()
     output.parent.mkdir(parents=True,exist_ok=True);output.write_text(json.dumps(report,indent=2)+'\n')
     print(json.dumps(report,indent=2));return report['passed'] and report['writer_stopped']
 

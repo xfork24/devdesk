@@ -1,7 +1,7 @@
 //! Observations are bound to the actual artifact, driver and permission assets.
 //! Initialization probes make no model calls and do not certify inference or tool execution.
 use super::*;
-use std::{process::Command, time::Duration};
+use std::process::Command;
 fn now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -50,21 +50,10 @@ impl GlobalStore {
             unreachable!()
         };
         let name = format!("devdesk-probe-{}", id());
-        // Even a protocol error must remove the named isolated probe container.
-        struct Cleanup(String);
-        impl Drop for Cleanup {
-            fn drop(&mut self) {
-                let _ = process::capture(
-                    "docker",
-                    &["rm".into(), "--force".into(), self.0.clone()],
-                    Duration::from_secs(10),
-                );
-            }
-        }
-        let _cleanup = Cleanup(name.clone());
         let mut command = Command::new("docker");
+        command.arg("run");
+        let _lease = crate::docker_lease::Lease::attach(&mut command, "protocol-probe")?;
         command.args([
-            "run",
             "--rm",
             "-i",
             "--name",

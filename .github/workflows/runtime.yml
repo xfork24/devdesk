@@ -55,6 +55,7 @@ jobs:
       - run: python3 scripts/check/check-tool-definitions.py
       - run: cargo build --locked -p devdesk-host
       - run: python3 scripts/check/runtime-suites.py $suites
+      - run: python3 tests/entrypoints/test_docker_resources.py
       - name: Build the object store
         run: |
           mkdir tools

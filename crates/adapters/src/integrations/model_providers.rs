@@ -396,8 +396,9 @@ pub fn discover_dsh_models(
     .map_err(storage)?;
     let mut command = std::process::Command::new("docker");
     let name = format!("devdesk-model-catalog-{}", id());
+    command.arg("run");
+    let _lease = crate::docker_lease::Lease::attach(&mut command, "model-catalog")?;
     command.args([
-        "run",
         "--rm",
         "--pull",
         "never",
@@ -443,15 +444,7 @@ pub fn discover_dsh_models(
         "--patch",
         "/run/devdesk/catalog.yml",
     ]);
-    let result = process::capture_command_split(command, std::time::Duration::from_secs(25), None);
-    if result.is_err() {
-        let _ = process::capture(
-            "docker",
-            &["rm".into(), "-f".into(), name],
-            std::time::Duration::from_secs(5),
-        );
-    }
-    let result = result?;
+    let result = process::capture_command_split(command, std::time::Duration::from_secs(25), None)?;
     require(
         result.code == 0,
         "DSH 运行时未能读取模型目录，请检查所选 DSH 镜像",
