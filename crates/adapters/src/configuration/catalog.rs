@@ -4,7 +4,7 @@ use rusqlite::{OptionalExtension, params};
 use std::time::{Duration, Instant};
 
 const DOMAIN_DATASET_LAYOUT: &str = "single-host-domain-packages-v1";
-pub const GLOBAL_SCHEMA_VERSION: u32 = 25;
+pub const GLOBAL_SCHEMA_VERSION: u32 = 26;
 pub(super) const REMOVED_PROJECT_PREFIX: &str = "project.removed:";
 
 pub struct GlobalStore {
@@ -42,7 +42,7 @@ impl GlobalStore {
             .map_err(storage)?;
         require(
             version == 0 || version == GLOBAL_SCHEMA_VERSION,
-            "数据集协议不兼容；全局 v24 请停机运行 storage upgrade-global，其他旧版请只读导出",
+            "数据集协议不兼容；全局 v24 和 v25 请停机运行 storage upgrade-global，其他旧版请只读导出",
         )?;
         if version == GLOBAL_SCHEMA_VERSION {
             validate_global_layout(&connection)?;

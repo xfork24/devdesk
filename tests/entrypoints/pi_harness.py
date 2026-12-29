@@ -589,12 +589,12 @@ def rehearse_upgrade(args, server, reports, start, stop):
         assert migration["state"] == "upgraded"
         item, = migration["journal"]["items"]
         assert item["source"]["kind"] == "global"
-        assert item["source"]["version"] == 24 and item["target_version"] == 25
+        assert item["source"]["version"] == 24 and item["target_version"] == 26
         with sqlite3.connect(f"{(reports / 'data/core/global.sqlite3').as_uri()}?mode=ro", uri=True) as database:
             assert database.execute("SELECT count(*) FROM runtime_installations").fetchone()[0] >= 2
     else:
         with sqlite3.connect(f"{(reports / 'data/core/global.sqlite3').as_uri()}?mode=ro", uri=True) as database:
-            assert database.execute("PRAGMA user_version").fetchone() == (25,)
+            assert database.execute("PRAGMA user_version").fetchone() == (26,)
     new = start()
     assert {r["id"] for r in new.rpc("query.model_providers")["providers"]} == before_ids
     preview = new.rpc("query.template_reset_preview")

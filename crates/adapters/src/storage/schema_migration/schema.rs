@@ -38,7 +38,8 @@ pub(super) fn extension_assets() -> &'static [&'static str] {
 const PROJECT_V64: &str = include_str!("../../../../../sql/project/schema-v64.sql");
 const PROJECT_V65: &str = include_str!("../../../../../sql/project/schema.sql");
 const GLOBAL_V24: &str = include_str!("../../../../../sql/global/schema-v24.sql");
-const GLOBAL_V25: &str = include_str!("../../../../../sql/global/schema.sql");
+const GLOBAL_V25: &str = include_str!("../../../../../sql/global/schema-v25.sql");
+const GLOBAL_V26: &str = include_str!("../../../../../sql/global/schema.sql");
 
 type Schema = BTreeMap<(String, String), String>;
 
@@ -99,7 +100,8 @@ pub(super) fn check(db: &Connection, kind: Kind, source: u32) -> Result<()> {
     integrity(db)?;
     match (kind, source) {
         (Kind::Global, 24) => check_source(db, &baseline(GLOBAL_V24)?),
-        (Kind::Global, 25) => catalog::validate_global_layout(db),
+        (Kind::Global, 25) => check_source(db, &baseline(GLOBAL_V25)?),
+        (Kind::Global, 26) => catalog::validate_global_layout(db),
         (_, 64) => {
             check_dataset_layout(db)?;
             check_source(db, &baseline(PROJECT_V64)?)
@@ -134,20 +136,26 @@ fn changed(old: &Schema, next: &Schema, kind: &str) -> Vec<String> {
 pub(super) fn upgrade(db: &mut Connection, kind: Kind) -> Result<()> {
     let tx = db.transaction().map_err(storage)?;
     if kind == Kind::Global {
+        if version(&tx)? == 24 {
+            tx.execute_batch(include_str!(
+                "../../../../../sql/global/migrate-24-to-25.sql"
+            ))
+            .map_err(storage)?;
+        }
         tx.execute_batch(include_str!(
-            "../../../../../sql/global/migrate-24-to-25.sql"
+            "../../../../../sql/global/migrate-25-to-26.sql"
         ))
         .map_err(storage)?;
         // SQLite stores replacement DDL verbatim. Check the expected names and
         // validate the replacement definition explicitly in the pinned SQL.
-        let expected = baseline(GLOBAL_V25)?;
+        let expected = baseline(GLOBAL_V26)?;
         require(
             objects(&tx)?
                 .keys()
                 .filter(|key| expected.contains_key(*key))
                 .count()
                 == expected.len(),
-            "全局 v25 schema 对象缺失",
+            "全局 v26 schema 对象缺失",
         )?;
     } else {
         let old = baseline(PROJECT_V64)?;

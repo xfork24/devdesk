@@ -70,7 +70,7 @@ fn disk_full_before_commit_leaves_old_databases_and_retry_works() {
         assert!(GlobalStore::open(&data.join("core")).is_err());
         let result = run(&data, Action::Upgrade).unwrap();
         assert_eq!(result["state"], "upgraded");
-        assert_eq!(versions(&global, &discussion), (25, 66));
+        assert_eq!(versions(&global, &discussion), (26, 66));
         assert_eq!(run(&data, Action::Upgrade).unwrap()["state"], "unchanged");
     }
 }
@@ -87,7 +87,7 @@ fn interrupted_switch_blocks_host_and_can_complete_or_roll_back() {
             Ok(())
         })
         .unwrap_err();
-        assert_eq!(versions(&global, &discussion), (25, 64));
+        assert_eq!(versions(&global, &discussion), (26, 64));
         assert_eq!(
             GlobalStore::open(&data.join("core")).err().unwrap().code,
             "storage_migration_pending"
@@ -116,7 +116,7 @@ fn interrupted_switch_blocks_host_and_can_complete_or_roll_back() {
             assert_eq!(assets::hash(&global).unwrap(), old_hash);
         } else {
             assert_eq!(result["state"], "upgraded");
-            assert_eq!(versions(&global, &discussion), (25, 66));
+            assert_eq!(versions(&global, &discussion), (26, 66));
         }
         assert_eq!(
             result,
@@ -149,7 +149,7 @@ fn checkpoint_keeps_committed_wal_and_old_backups_readable() {
     let receipt = run(&data, Action::Upgrade).unwrap();
     let item = &receipt["journal"]["items"][1];
     assert!(item["wal_sha256"].is_string());
-    assert_eq!(versions(&global, &discussion), (25, 66));
+    assert_eq!(versions(&global, &discussion), (26, 66));
     let value: String = read_only(&discussion)
         .unwrap()
         .query_row("SELECT detail FROM events WHERE target='old'", [], |r| {
@@ -226,4 +226,38 @@ fn a_listed_service_ledger_must_not_change_during_a_migration() {
     .unwrap_err();
     fs::write(&ledger, b"changed").unwrap();
     assert!(run(&data, Action::Upgrade).is_err());
+}
+
+#[test]
+fn global_v25_keeps_its_installations_and_then_accepts_claude_code() {
+    const V25: &str = include_str!("../../../../../sql/global/schema-v25.sql");
+    const INSERT: &str = "INSERT INTO runtime_installations VALUES(?1,?2,'1','linux','aarch64','{}','source','MIT','recipe')";
+    for from_v24 in [true, false] {
+        let (_temp, data, global, _discussion) = fixture();
+        if !from_v24 {
+            fs::remove_file(&global).unwrap();
+            Connection::open(&global)
+                .unwrap()
+                .execute_batch(V25)
+                .unwrap();
+        }
+        let db = Connection::open(&global).unwrap();
+        db.execute(INSERT, ["kept", "codex"]).unwrap();
+        assert!(db.execute(INSERT, ["early", "claude_code"]).is_err());
+        drop(db);
+        let result = run(&data, Action::UpgradeGlobal).unwrap();
+        assert_eq!(result["state"], "upgraded");
+        let db = Connection::open(&global).unwrap();
+        assert_eq!(version(&db).unwrap(), 26);
+        let kept: String = db
+            .query_row(
+                "SELECT provider FROM runtime_installations WHERE id='kept'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(kept, "codex");
+        db.execute(INSERT, ["new", "claude_code"]).unwrap();
+        assert!(db.execute(INSERT, ["other", "unknown"]).is_err());
+    }
 }
