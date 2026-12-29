@@ -1,0 +1,62 @@
+//! The scheduler reads the header of every open workflow on each pass, and a pass follows
+//! every event. An instance that did not change is not decoded again.
+use super::*;
+use devdesk_adapters::performance;
+use devdesk_core::extension_runtime::WorkflowHeaderFacts;
+
+fn decoded(e: &Engine, root: &str) -> (WorkflowHeaderFacts, u64) {
+    let trace = performance::Trace::start();
+    let facts = WorkflowHeaderFacts::read(e, root).unwrap();
+    let report = trace.finish();
+    assert_eq!(report["spans"]["workflow.header"]["calls"], 1);
+    let calls = report["spans"]["workflow.header_decode"]["calls"].as_u64();
+    (facts, calls.unwrap_or_default())
+}
+
+#[test]
+fn an_unchanged_workflow_is_decoded_once_and_every_change_is_seen() {
+    let directory = tempfile::tempdir().unwrap();
+    let e = engine(directory.path());
+    let document = json!({"schema_version":6,"stages":[{"key":"work","name":"Work"}],"steps":[
+        {"stage":"work","key":"write","name":"Write","executor":{"type":"agent","role_ref":"software-development.role-analyst:2"},
+         "task_instructions":"Write the report.","budget":{"timeout_seconds":600,"max_turns":1,"retry_limit":0},
+         "outputs":{"report":{"delivery_ref":"fixture-delivery-object:1"}}}]});
+    let root = start(&e, document.clone());
+    decoded(&e, &root);
+    let (first, calls) = decoded(&e, &root);
+    assert_eq!(calls, 0, "nothing changed since the last read");
+    let (again, _) = decoded(&e, &root);
+    assert_eq!(json!(*first.record), json!(*again.record));
+    assert_eq!(first.header.revision, again.header.revision);
+
+    cmd(
+        &e,
+        "workflow.step.dispatch",
+        Some(&root),
+        json!({"step":"write"}),
+    )
+    .unwrap();
+    let (changed, _) = decoded(&e, &root);
+    assert!(changed.record.revision > first.record.revision);
+    assert_eq!(
+        changed.instance.steps[0].status,
+        StepExecutionStatus::Running
+    );
+    assert_eq!(first.instance.steps[0].status, StepExecutionStatus::Queued);
+    assert_eq!(decoded(&e, &root).1, 0);
+
+    cmd(&e, "workflow.pause", Some(&root), json!({})).unwrap();
+    let (paused, _) = decoded(&e, &root);
+    assert!(paused.instance.paused);
+    assert_eq!(decoded(&e, &root).1, 0);
+
+    // The definitions inside the instance come from the catalog. Publishing the workflow of
+    // the next one makes a new catalog.
+    let before = e.store.catalog_revision().unwrap();
+    let next = start(&e, document);
+    assert_ne!(e.store.catalog_revision().unwrap(), before);
+    assert_eq!(decoded(&e, &root).1, 1);
+    let (other, _) = decoded(&e, &next);
+    assert_eq!(other.record.id, next);
+    assert_eq!(decoded(&e, &root).1 + decoded(&e, &next).1, 0);
+}

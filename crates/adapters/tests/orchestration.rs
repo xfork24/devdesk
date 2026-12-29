@@ -21,6 +21,8 @@ mod auto_plan;
 mod control_modes;
 #[path = "support/decision_principals.rs"]
 mod decision_principals;
+#[path = "support/header_reuse.rs"]
+mod header_reuse;
 #[path = "support/improvement_matching.rs"]
 mod improvement_matching;
 #[path = "support/join_amendment.rs"]

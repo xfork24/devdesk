@@ -10,6 +10,44 @@ use crate::{
 };
 use std::collections::BTreeMap;
 
+type Decoded = (Arc<ConfigurationRecord>, Arc<ConfiguredWorkflowInstance>);
+
+/// The open workflows of one catalog, decoded. Restoring the frozen plan of an instance and
+/// digesting it costs far more than reading its row, and the scheduler asks for the same
+/// headers on every pass. A stored row and a catalog determine the result, so an entry
+/// answers only for the exact row it was decoded from and ends with its catalog.
+#[derive(Default)]
+pub(crate) struct HeaderMemo(std::sync::Mutex<Vec<(Arc<Value>, Decoded)>>);
+
+impl HeaderMemo {
+    const OPEN_WORKFLOWS: usize = 16;
+
+    fn get(&self, raw: &Value) -> Option<Decoded> {
+        let (row, decoded) = {
+            let mut entries = self.0.lock().unwrap_or_else(|e| e.into_inner());
+            let index = entries.iter().position(|(row, _)| row["id"] == raw["id"])?;
+            let entry = entries.remove(index);
+            entries.push(entry.clone());
+            entry
+        };
+        (*row == *raw).then_some(decoded)
+    }
+    fn keep(&self, raw: &Value, decoded: &Decoded) {
+        let mut entries = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        entries.retain(|(row, _)| row["id"] != raw["id"]);
+        if matches!(
+            decoded.1.status,
+            StepExecutionStatus::Completed | StepExecutionStatus::Cancelled
+        ) {
+            return;
+        }
+        if entries.len() == Self::OPEN_WORKFLOWS {
+            entries.remove(0);
+        }
+        entries.push((Arc::new(raw.clone()), decoded.clone()));
+    }
+}
+
 pub struct WorkflowHeaderFacts {
     pub record: Arc<ConfigurationRecord>,
     pub instance: Arc<ConfiguredWorkflowInstance>,
@@ -48,21 +86,36 @@ impl WorkflowHeaderFacts {
                 }),
             "流程头与实际实例不属于同一快照",
         )?;
-        let _decode = engine.store.observe_query("workflow.header_decode");
-        let record = restored(engine, &rows[0])?;
+        let catalog = engine.store.configuration_snapshot()?;
+        let (record, instance) = match catalog.headers.get(raw) {
+            Some(kept) => kept,
+            None => {
+                let decoded = Self::decode(engine, &rows[0])?;
+                // Definitions come from the catalog that decoded the row, not from an earlier one.
+                if Arc::ptr_eq(&catalog, &engine.store.configuration_snapshot()?) {
+                    catalog.headers.keep(raw, &decoded);
+                }
+                decoded
+            }
+        };
         require(
             record.r#type == "workflow_instance"
                 && record.scope.project_id() == engine.store.project_id().as_deref(),
             "流程不属于当前项目",
         )?;
+        Ok(Self {
+            record,
+            instance,
+            header: rows[1].clone(),
+        })
+    }
+    fn decode(engine: &Engine, row: &ResourceSnapshot) -> Result<Decoded> {
+        let _span = engine.store.observe_query("workflow.header_decode");
+        let record = restored(engine, row)?;
         let instance =
             <ConfiguredWorkflowInstance as serde::Deserialize>::deserialize(&record.data)
                 .map_err(|e| err("invalid_configuration", format!("{}: {e}", record.id)))?;
-        Ok(Self {
-            record: Arc::new(record),
-            instance: Arc::new(instance),
-            header: rows[1].clone(),
-        })
+        Ok((Arc::new(record), Arc::new(instance)))
     }
     pub fn guard_request(&self, c: &Command, step: Option<&ResourceSnapshot>) -> Result<()> {
         let expected = c

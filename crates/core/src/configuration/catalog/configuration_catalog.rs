@@ -70,6 +70,7 @@ pub struct ConfigurationCatalogSnapshot {
     archived_standards: BTreeMap<String, bool>,
     health: std::sync::OnceLock<Result<Value>>,
     memo: std::sync::Mutex<crate::configuration_queries::QueryMemo>,
+    pub(crate) headers: crate::workflow_commits::HeaderMemo,
     _allocation: Option<Box<dyn SnapshotAllocation>>,
 }
 impl ConfigurationCatalogSnapshot {
@@ -117,6 +118,7 @@ impl ConfigurationCatalogSnapshot {
             archived_standards: Default::default(),
             health: Default::default(),
             memo: Default::default(),
+            headers: Default::default(),
             _allocation: None,
         };
         let mut members: BTreeMap<(&str, &str), &ConfigurationRecord> = BTreeMap::new();
