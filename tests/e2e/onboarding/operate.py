@@ -1,5 +1,6 @@
 """What an operator does before a run and the submission itself. Every action is safe to repeat."""
 import base64
+import functools
 import hashlib
 import json
 import sys
@@ -9,7 +10,7 @@ from pathlib import Path
 
 import followup
 import scenario
-from host import DOMAINS, KEYS, SERVICE, Client
+from host import DOMAINS, KEYS, SERVICE, Applicant, Client
 from scenario import ROOT
 
 sys.path.insert(0, str(ROOT / "tests/live"))
@@ -150,8 +151,11 @@ def submit(run):
     client = Client(run)
     asked = followup.request_input(client, run, case) if run.previous else {
         **case["input"], "repository_request": {"mode": "create", "repository": run.repository, "private": True}}
-    files = [client.upload("onboarding", name, (inputs / name).read_bytes(), digest) for name in case["files"]]
-    got = client.call("service.submit", "onboarding", service=SERVICE, version=1, request_key=f"{run.name}-{uuid.uuid4().hex[:8]}",
+    apart = Applicant(client) if run.approval_mode == "interactive" else None
+    upload = apart.upload if apart else functools.partial(client.upload, "onboarding")
+    send = apart.call if apart else functools.partial(client.call, side="onboarding")
+    files = [upload(name, (inputs / name).read_bytes(), digest) for name in case["files"]]
+    got = send("service.submit", service=SERVICE, version=1, request_key=f"{run.name}-{uuid.uuid4().hex[:8]}",
                       interaction_mode="interactive", files=files, input={
                           **asked, "request": (inputs / "request.md").read_text(), "approval_mode": run.approval_mode})
     run = run.updated(request_id=got["request_id"], submitted_ms=int(time.time() * 1000), commit=scenario.head())

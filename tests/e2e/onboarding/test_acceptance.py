@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
@@ -394,6 +395,43 @@ def data_set(home, written_in):
             db.executemany(f"insert into {table.split('(')[0]} values({','.join('?' * len(rows[0]))})", rows)
         db.commit()
         db.close()
+
+
+class TwoPeople(unittest.TestCase):
+    """Nobody may sign the gates of their own request, so an interactive run applies from outside the Host."""
+
+    def submitted(self, mode):
+        with tempfile.TemporaryDirectory() as folder:
+            home, calls = Path(folder), []
+            (home / "inputs").mkdir()
+            (home / "inputs/request.md").write_text("要求")
+            for name in scenario.settings("equipment_inspection")["files"]:
+                (home / "inputs" / name).write_bytes(b"x")
+            run = SimpleNamespace(home=home, case="equipment_inspection", name="r", approval_mode=mode, previous="", request_id="",
+                                  repository="o/r", projects={"onboarding": "p"}, updated=lambda **kw: SimpleNamespace(**kw))
+
+            def answer(who):
+                def call(method, side=None, **params):
+                    calls.append((who, method, params))
+                    return {"service.grant": {"token": "t"}, "service.submit": {"request_id": "new"}}.get(method, {})
+                return call
+            client = SimpleNamespace(run=run, base="", call=answer("operator"), upload=lambda *a: calls.append(("operator", "upload", a)))
+            with patch.object(operate, "Client", lambda run: client), patch.object(host.Applicant, "call", lambda self, m, **p: answer("applicant")(m, **p)), \
+                    patch.object(host.Applicant, "upload", lambda self, *a: calls.append(("applicant", "upload", a))):
+                operate.submit(run)
+            kept = home / "applicant.token"
+            return calls, oct(kept.stat().st_mode)[-3:] if kept.exists() else None
+
+    def test_an_interactive_run_applies_from_outside_and_the_operator_only_admits(self):
+        calls, mode = self.submitted("interactive")
+        self.assertEqual({who for who, method, _ in calls if method in ("service.submit", "upload")}, {"applicant"})
+        self.assertEqual([m for who, m, _ in calls if who == "operator"], ["service.publish", "service.grant"])
+        self.assertEqual(mode, "600")
+
+    def test_a_silent_run_is_the_operators_own_request(self):
+        calls, mode = self.submitted("silent")
+        self.assertEqual({who for who, _, _ in calls}, {"operator"})
+        self.assertIsNone(mode)
 
 
 class Restore(unittest.TestCase):

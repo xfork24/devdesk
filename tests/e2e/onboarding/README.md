@@ -30,7 +30,7 @@
 
 每次启动 Host 时，工具把 `sdk`、`schemas`、`kernel` 和 `web` 复制到这一轮的 `toolchains/<编号>/`，智能体和试装只读这份副本。运行期间修改检出不影响这一轮，改动在下次启动 Host 时才生效。
 
-`--approval interactive` 走人工审批。计划内的重新部署用 `--planned-restarts N` 声明，其余重启都算人工介入。
+`--approval interactive` 走人工审批。申请人不能签署自己的关卡，所以这种方式由外部账号 `site/applicant` 凭服务授权提交申请和答复，本机操作员签署 H1 至 H3 并办理首单。授权存放在该次运行的 `applicant.token`，仅本人可读。计划内的重新部署用 `--planned-restarts N` 声明，其余重启都算人工介入。
 
 `watch` 要从提交起一直开着。流程结束后，平台会把步骤明细打包归档，事后读不到被拒的请求和人工重试。
 
