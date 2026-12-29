@@ -275,13 +275,19 @@ with dataset() as tmp:
                 payload=payload,
             )["id"]
 
+        def assistant(combination):
+            """The newest revision the checkout ships of this Harness and model."""
+            name = f"builtin-devdesk-agent-assistant-{combination}"
+            files = Path("kernel/core/agents").glob(f"{name}-v*.json")
+            return f"{name}:{max(int(f.stem.rsplit('-v', 1)[1]) for f in files)}"
+
         def chat(prompt, sid=None, agent=None, **opts):
             agent = agent or os.environ.get("ASSISTANT_TEST_AGENT", "pi-glm-5-3-flash")
             sid = sid or command(
                 "session.open",
                 "global",
                 0,
-                agent=f"builtin-devdesk-agent-assistant-{agent}:2",
+                agent=assistant(agent),
                 force_new=True,
             )
             query = lambda: rpc("query.session", scope="global", id=sid, limit=100)
@@ -716,9 +722,7 @@ with dataset() as tmp:
                 "session.open",
                 "global",
                 0,
-                agent="builtin-devdesk-agent-assistant-"
-                + os.environ.get("ASSISTANT_TEST_AGENT", "pi-glm-5-3-flash")
-                + ":1",
+                agent=assistant(os.environ.get("ASSISTANT_TEST_AGENT", "pi-glm-5-3-flash")),
                 force_new=True,
             )
             profile = "ocr.local"

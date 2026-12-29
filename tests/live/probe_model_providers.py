@@ -123,7 +123,7 @@ def main():
 
                 view = c.wait(completed, bool, timeout=300)
                 assert marker in '\n'.join(e['content'] for e in view['events'] if e['kind'] == 'assistant')
-                assert any(e['type'] == 'tool' for e in view['events'])
+                assert any(e['kind'] == 'tool' for e in view['events'])
                 original = view['session']['runtime_binding']
                 native = view['session']['external_session']
                 stop()

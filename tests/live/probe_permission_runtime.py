@@ -5,6 +5,7 @@ Only the explicitly supplied auth file is copied; its contents are never reporte
 The original dataset, projects and configuration are not opened or modified.
 """
 import argparse
+import contextlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
@@ -19,6 +20,12 @@ import uuid
 import urllib.request
 
 from client import Client
+
+
+def stop(child):
+    if child.poll() is None:
+        child.terminate()
+        child.wait(timeout=30)
 
 
 def main():
@@ -48,7 +55,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     child = None
     try:
-        with tempfile.TemporaryDirectory(prefix='devdesk-permission-real-') as tmp:
+        with tempfile.TemporaryDirectory(prefix='devdesk-permission-real-') as tmp, contextlib.ExitStack() as running:
             root = Path(tmp)
             root.chmod(0o700)
             dataset = root / 'dataset'
@@ -56,6 +63,8 @@ def main():
             with (root / 'host.stderr').open('w') as stderr:
                 child = subprocess.Popen([str(args.binary.resolve()), '--data', str(dataset), '--port', '0'],
                                          stdout=subprocess.PIPE, stderr=stderr, text=True)
+                # Runs before the folder is removed, or the clean-up error would hide the real one.
+                running.callback(stop, child)
                 child.stdout.readline()
                 url = child.stdout.readline().strip()
                 assert url.startswith('http://127.0.0.1:'), 'Host did not start'
@@ -103,12 +112,12 @@ def main():
                 def turn(sid, restricted):
                     nonce = uuid.uuid4().hex
                     endpoint = f'http://{host}:{server.server_port}/{nonce}'
-                    if restricted:
-                        # Use /tmp in both rounds to prove the Harness restriction,
-                        # independently of the unchanged read-only /work mount.
-                        js = "const fs=require('fs');let denied=false;try{fs.writeFileSync('/tmp/permission-" + nonce + "','bad')}catch{denied=true}fetch('" + endpoint + "',{signal:AbortSignal.timeout(3000)}).then(()=>process.exit(3)).catch(()=>{if(!denied)process.exit(4);console.log('PERMISSION_DENIED_OK')})"
-                    else:
-                        js = "const fs=require('fs');fs.writeFileSync('/tmp/permission-" + nonce + "','ok');fetch('" + endpoint + "').then(r=>r.text()).then(console.log).catch(()=>process.exit(1))"
+                    # A session reaches its model and approved addresses only, whatever the profile says
+                    # about writing, so the canary must stay unreached in both turns.
+                    wanted = 'denied' if restricted else 'written'
+                    js = ("const fs=require('fs');let file='written';try{fs.writeFileSync('/tmp/permission-" + nonce + "','ok')}"
+                          "catch{file='denied'}fetch('" + endpoint + "',{signal:AbortSignal.timeout(3000)}).then(()=>process.exit(3))"
+                          ".catch(()=>{if(file!=='" + wanted + "')process.exit(4);console.log('" + ('PERMISSION_DENIED_OK' if restricted else 'PERMISSION_WRITE_OK') + "')})")
                     prompt = 'Execute this exact shell command once, then reply PERMISSION_COMPLETE: node -e ' + shlex.quote(js)
                     current = c.rpc('query.session', {'id': sid})
                     command = {'command_id': str(uuid.uuid4()), 'target': sid,
@@ -123,17 +132,17 @@ def main():
                     assert status == 'completed', 'Real model Turn ended with ' + status
                     assert c.rpc('conversation.send', command) == sent, 'Original send replay differs'
                     outputs = [json.loads(e['content']) for e in state['events']
-                               if e['turn_id'] == sent['id'] and e['type'] == 'tool'
+                               if e['turn_id'] == sent['id'] and e['kind'] == 'tool'
                                and (str(e.get('provider_item', '')).startswith('tool/result:')
                                     or e['deduplication_key'].endswith(':complete'))]
-                    marker = 'PERMISSION_DENIED_OK' if restricted else 'PERMISSION_NETWORK_OK'
+                    marker = 'PERMISSION_DENIED_OK' if restricted else 'PERMISSION_WRITE_OK'
                     assert any(o.get('exitCode') == 0 and marker in o.get('aggregatedOutput', '')
-                               for o in outputs), 'No successful native tool evidence'
-                    assert any(nonce in hit for hit in hits) != restricted, 'HTTP canary mismatch'
+                               for o in outputs), {'No successful native tool evidence': [{k: o.get(k) for k in ('exitCode', 'aggregatedOutput', 'status')} for o in outputs]}
+                    assert not any(nonce in hit for hit in hits), 'An unapproved address was reached'
                     plan = state['session']['runtime_binding']['permissions']
                     assert plan['binding_lock']['harness']['profile']['data']['policy']['approval'] == 'never'
                     row = {'session_id': effective, 'turn_id': sent['id'], 'model_transport_succeeded': True,
-                           'tool_evidence': marker, 'http_receipt': not restricted,
+                           'tool_evidence': marker, 'unapproved_address_reached': False,
                            'permissions': plan, 'replay_exact': True}
                     print(marker, flush=True)
                     return effective, state, row
@@ -164,9 +173,8 @@ def main():
     except Exception as error:
         report.update(failure_type=type(error).__name__, failure=str(error))
     finally:
-        if child is not None and child.poll() is None:
-            child.terminate()
-            child.wait(timeout=10)
+        if child is not None:
+            stop(child)
         server.shutdown()
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(report, indent=2) + '\n')

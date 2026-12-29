@@ -142,4 +142,5 @@ class Applicant:
             part = data[offset:offset + begun["chunk_size"]]
             query = urllib.parse.urlencode({**self.context, "upload_id": begun["upload_id"], "offset": offset, "sha256": digest(part)})
             offset = self._send(f"/service/chunk?{query}", part, "application/octet-stream")["offset"]
-        return self.call("service.upload.commit", upload_id=begun["upload_id"], command_id=key)
+        # An outside caller names a file by its identifier; only the workbench may pass a whole reference.
+        return self.call("service.upload.commit", upload_id=begun["upload_id"], command_id=key)["file_id"]
