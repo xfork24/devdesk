@@ -15,7 +15,7 @@ from pathlib import Path
 
 import runtime_invariants
 from domain_runtime import ROOT, until
-from runtime_clients import Line, at
+from runtime_clients import SESSIONS, Line, at
 from runtime_invariants_planted import get
 from runtime_pool import crash, post
 from runtime_scenes import scene
@@ -58,11 +58,13 @@ class Load:
         self.faults, self.kills = [], Counter()
         self.refused, self.rights = 0, 1
         self.trouble = Counter()
+        self.lines, self.sessions = [], 0
         self.lock = threading.Lock()
 
     def start(self, role):
         line = Line(at(self.pool.cfg["database"]))
         self.pool.callback(line.close)
+        self.lines.append(line)
         with self.lock:
             process = self.pool.start(role, database=line.through(self.pool.cfg["database"]))
             process.url, process.line = self.pool.url, line
@@ -198,6 +200,9 @@ class Load:
         dice = random.Random(f"weather/{seed}")
         while self.going():
             time.sleep(1 + 2 * dice.random())
+            for one in self.lines:
+                one.forget()
+            self.sessions = max(self.sessions, int(self.pool.sql(SESSIONS)))
             line = dice.choice(self.controls + self.runtimes).line
             kind = dice.choice(["cut", "silent", "slow"])
             self.trouble[kind] += 1
@@ -424,6 +429,7 @@ def race(args, layout):
         report = invariants(pool, load) | {
             "kills": load.kills,
             "network": load.trouble,
+            "most_sessions": load.sessions,
             "same_key_other_input_refused": load.refused,
             "rights_withdrawn": load.rights - 1,
             "longest_wait_for_the_scope_s": round(max(load.waits), 2),

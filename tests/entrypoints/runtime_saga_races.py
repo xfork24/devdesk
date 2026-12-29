@@ -19,10 +19,10 @@ from pathlib import Path
 import runtime_invariants
 import runtime_saga_contract as contract
 from domain_runtime import ROOT, until
-from runtime_clients import Line, at
+from runtime_clients import SESSIONS, Line, at
 from runtime_invariants_planted import get
 from runtime_pool import crash, post
-from runtime_saga import adapter, db, deployment
+from runtime_saga import adapter, db, deployment, pool_sql
 from runtime_saga_orders import PAID, SHIP, declared, package
 from runtime_transactions_http import uid
 
@@ -61,6 +61,7 @@ class Fleet:
         self.members = {"control": [], "runtime": [], "adapter": []}
         self.kills, self.network, self.wrong = Counter(), Counter(), Counter()
         self.lock = threading.Lock()
+        self.lines, self.sessions = [], 0
         self.direct = pool.cfg["database"]
 
     def going(self):
@@ -69,6 +70,7 @@ class Fleet:
     def start(self, role):
         line = Line(at(self.direct))
         self.pool.callback(line.close)
+        self.lines.append(line)
         with self.lock:
             self.pool.cfg["database"] = line.through(self.direct)
             try:
@@ -99,6 +101,9 @@ class Fleet:
         dice = random.Random(f"weather/{self.seed}")
         while self.going():
             time.sleep(1 + 3 * dice.random())
+            for one in self.lines:
+                one.forget()
+            self.sessions = max(self.sessions, int(pool_sql(self.pool, SESSIONS)))
             line = dice.choice([p for group in self.members.values() for p in group]).line
             kind = dice.choice(["cut", "silent", "slow"])
             self.network[kind] += 1
@@ -302,6 +307,7 @@ def chaos(args, layout):
             "did": did,
             "kills": fleet.kills,
             "network": fleet.network,
+            "most_sessions": fleet.sessions,
             "targets": fleet.wrong,
             "stuck": [s for c in clerks for s in c.stuck],
         }
