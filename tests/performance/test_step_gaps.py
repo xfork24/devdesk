@@ -185,6 +185,26 @@ class StepGaps(unittest.TestCase):
         self.assertEqual(self.second(project, 90_500).causes, {"delegation": 88_000, "unknown": 500})
         self.assertEqual(self.waits(project)["third", "dispatch"].causes, {"unknown": 88_000})
 
+    def test_a_handover_waits_until_the_pilot_has_found_the_released_service(self):
+        home = self.home / "data/domain/projects/p"
+        home.mkdir(parents=True)
+        project = Project(home, step("first"), step("second", ["first"], tags=["release-handover:verified"]), step("third", ["first"]))
+        project.run("first", 0, 500, 1000, 2000)
+        for name in ("second", "third"):
+            project.mark(0, name, "queued")
+            project.mark(90_000, name, "running")
+        project.db.commit()
+        self.assertEqual(self.waits(project)["second", "dispatch"].causes, {"pilot": 88_000})
+        services = self.home / "data/core/domain-services.sqlite3"
+        services.parent.mkdir()
+        with contextlib.closing(sqlite3.connect(services)) as db:
+            db.execute("CREATE TABLE entries(kind TEXT,k TEXT,v TEXT)")
+            db.executemany("INSERT INTO entries VALUES(?,?,?)", [
+                ("discovery", "earlier", json.dumps({"at": T0 + 100})), ("discovery", "this", json.dumps({"at": T0 + 80_000}))])
+            db.commit()
+        self.assertEqual(self.waits(project)["second", "dispatch"].causes, {"pilot": 78_000, "unknown": 10_000})
+        self.assertEqual(self.waits(project)["third", "dispatch"].causes, {"unknown": 88_000})
+
     def test_a_stopped_host(self):
         project = self.project()
         record = self.home / "run.jsonl"

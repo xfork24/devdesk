@@ -25,7 +25,7 @@ from export_evidence import feature_database, packed_artifact, read_payload, rec
 FOREVER = 1 << 62
 # In this order: when two apply at once, the first one alone would have held the step.
 CAUSES = {"host": "Host 停机", "person": "等人", "quota": "等额度", "capacity": "并发已满", "delegation": "等委托",
-          "manager": "主管思考", "operator": "等操作员推进", "unknown": "原因不明"}
+          "pilot": "等首单和目录发现", "manager": "主管思考", "operator": "等操作员推进", "unknown": "原因不明"}
 KINDS = {"dispatch": "派发", "accept": "接纳"}
 RESERVED = {"running", "needs_reconciliation"}  # what the capacity check counts, see read_value.rs
 PRODUCED = {"awaiting_acceptance", "waiting_confirmation"}
@@ -120,6 +120,14 @@ class Facts:
             for value, in source.db.execute("SELECT value FROM extension_state WHERE extension_id="
                                             "'devdesk.workflow.delegation.v1' AND key LIKE 'out:%'"):
                 yield source.resolved(json.loads(source.text(value)))
+
+    def discovered(self):
+        """When a pilot had taken the first order of a release and found the service in the catalog."""
+        services = self.shared and self.shared.with_name("domain-services.sqlite3")
+        if not services or not services.exists():
+            return []
+        with closing(sqlite3.connect(f"{services.resolve().as_uri()}?mode=ro", uri=True)) as db:
+            return sorted(json.loads(value)["at"] for value, in db.execute("SELECT v FROM entries WHERE kind='discovery' AND v<>'null'"))
 
     def turns(self, sessions):
         for source in self.sources:
@@ -227,6 +235,7 @@ class Attribution:
         # A workflow started by hand has no driver record. After a change only the last driver is known.
         self.driven = {root for _, root, _, data in facts.records["workflow_driver"] if data["mode"] != "manual"}
         self.managers = self.manager_windows()
+        self.discoveries = facts.discovered()
         self.tickets = defaultdict(list)
         for ticket in facts.tickets():
             marks = [(event["at"], event["status"]) for event in ticket.get("events", [])]
@@ -313,6 +322,8 @@ class Attribution:
             if any(tag.startswith("delegation-") and not tag.startswith("delegation-grant")
                    for tag in self.definition(execution, start).get("tags") or []):
                 found["delegation"] = self.tickets[root]
+            if any(tag.startswith("release-handover:") for tag in self.definition(execution, start).get("tags") or []):
+                found["pilot"] = [(start, next((at for at in self.discoveries if at > start), FOREVER))]
         return Gap(root, execution.instance.id, execution.step, identity, kind, start, end or until, end is None,
                    shares(found, start, end or until))
 
