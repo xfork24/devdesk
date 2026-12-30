@@ -246,6 +246,16 @@
           }
         },
         {
+          "type": "workflow_driver",
+          "id": "workflow-driver:00000000-0000-4000-8000-000032000002",
+          "data": {
+            "mode": "agent_auto",
+            "origin": {
+              "kind": "human"
+            }
+          }
+        },
+        {
           "type": "workflow_decision",
           "id": "00000000-0000-4000-8000-000032000001",
           "data": {

@@ -5,6 +5,17 @@ use std::collections::{BTreeSet, VecDeque};
 const POLICY_NOTIFICATION: &str = "devdesk.policy.loaded.v1";
 const TOOL_PREFIX: &str = "devdesk.tool_call.v1 ";
 const APPROVAL_PREFIX: &str = "devdesk.approval.v1 ";
+/// How often Pi repeats a refused model call before it gives a turn up. Its own three attempts
+/// are over after 14 seconds. An account over its rate limit is often refused for longer, and
+/// the work of the whole turn is then lost and asked for again. Seven attempts wait 2, 4, 8,
+/// 16, 32, 60 and 60 seconds.
+const PROVIDER_RETRIES: u32 = 7;
+
+/// Pi's settings for a turn of a workflow.
+pub(super) fn settings() -> Value {
+    json!({"defaultProjectTrust":"never","cacheWarming":"off",
+        "retry":{"enabled":true,"maxRetries":PROVIDER_RETRIES}})
+}
 
 pub(super) fn command(session: &str, connection: &ModelConnection, model: &str) -> Vec<String> {
     [
@@ -580,6 +591,16 @@ fn reply(worker: &mut Worker, id: &str, method: &str, value: Option<String>) -> 
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn a_refused_call_is_repeated_for_minutes_before_the_turn_is_lost() {
+        let retry = &settings()["retry"];
+        assert_eq!(retry["enabled"], true);
+        let attempts = u32::try_from(retry["maxRetries"].as_u64().unwrap()).unwrap();
+        // Pi doubles two seconds each time and stops at a minute.
+        let waited: u64 = (1..=attempts).map(|n| (1 << n).min(60)).sum();
+        assert_eq!(waited, 182);
+    }
 
     #[test]
     fn normal_stop_is_independent_of_json_and_of_budget_or_transport_failures() {

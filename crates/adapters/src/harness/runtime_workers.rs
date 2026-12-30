@@ -424,7 +424,7 @@ impl RuntimeWorkers {
                 )?;
                 write_private(
                     &home.join("settings.json"),
-                    br#"{"defaultProjectTrust":"never","cacheWarming":"off"}"#,
+                    pi::settings().to_string().as_bytes(),
                 )?;
                 let path = meta.join("profile.txt");
                 write_private(&path, instructions.as_bytes())?;

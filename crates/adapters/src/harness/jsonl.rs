@@ -463,14 +463,39 @@ impl Journal {
         {
             frame["params"]["event"]["data"] = json!({"omitted":"stream delta"});
         }
+        // A sync empties the cache of the whole drive, and almost every frame of a turn is a
+        // piece of a stream whose text is left out above. The next other frame saves them too.
+        let durable = !is_stream_delta(&frame);
         let frame = self.sanitize(&frame, "");
         let mut bytes =
             serde_json::to_vec(&json!({"direction":direction,"frame":frame})).map_err(storage)?;
         bytes.push(b'\n');
         let mut file = self.file.lock().map_err(storage)?;
-        file.write_all(&bytes)
-            .and_then(|_| file.sync_data())
-            .map_err(storage)
+        file.write_all(&bytes).map_err(storage)?;
+        if durable {
+            file.sync_data().map_err(storage)?;
+        }
+        Ok(())
+    }
+}
+
+/// One piece of a streamed text. The journal keeps that it came, not what it said, and the
+/// finished message follows in a frame of its own.
+fn is_stream_delta(frame: &Value) -> bool {
+    let params = &frame["params"];
+    match (frame["type"].as_str(), frame["method"].as_str()) {
+        (Some("message_update"), _) => frame["assistantMessageEvent"].is_object(),
+        (Some("stream_event"), _) => frame["event"]["delta"].is_object(),
+        (_, Some("session/update")) => matches!(
+            params["update"]["sessionUpdate"].as_str(),
+            Some("agent_message_chunk" | "agent_thought_chunk" | "user_message_chunk")
+        ),
+        _ => {
+            params["delta"].is_string()
+                || params["event"]["type"]
+                    .as_str()
+                    .is_some_and(|kind| kind.ends_with("/delta"))
+        }
     }
 }
 
@@ -1122,6 +1147,35 @@ impl Drop for JsonlProcess {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_pieces_of_a_stream_wait_for_the_next_frame_to_be_saved() {
+        let chunk = |kind: &str| {
+            json!({"method":"session/update",
+                "params":{"update":{"sessionUpdate":kind,"content":{"text":"t"}}}})
+        };
+        for frame in [
+            json!({"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"t"}}),
+            json!({"type":"stream_event","event":{"delta":{"type":"text_delta","text":"t"}}}),
+            json!({"method":"item/agentMessage/delta","params":{"delta":"t"}}),
+            json!({"method":"event","params":{"event":{"type":"message/delta","data":{}}}}),
+            chunk("agent_message_chunk"),
+        ] {
+            assert!(is_stream_delta(&frame), "{frame}");
+        }
+        for frame in [
+            json!({"type":"message_end","message":{"role":"assistant"}}),
+            json!({"type":"tool_execution_end","toolCallId":"c"}),
+            json!({"type":"stream_event","event":{"type":"message_stop"}}),
+            json!({"type":"prompt","message":"t"}),
+            json!({"method":"turn/completed","params":{"turn":{}}}),
+            json!({"id":1,"result":{}}),
+            chunk("tool_call_update"),
+        ] {
+            assert!(!is_stream_delta(&frame), "{frame}");
+        }
+    }
+
     #[test]
     fn codex_resume_does_not_retransmit_retained_history() {
         let file = tempfile::NamedTempFile::new().unwrap();
