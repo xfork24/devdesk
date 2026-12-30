@@ -38,3 +38,14 @@ test("有缺项时拒绝，并原样给出逐项说明", () => {
   });
   assert.equal(step(state, null).effect.kind, "fail");
 });
+
+test("步骤失败后由团队重开，请求继续等待；取消或办结而没有签署时才失败", () => {
+  const inspect = (receipt) => step({ phase: "inspect", execution_id: "e1" }, receipt);
+  const waiting = inspect({ status: "failed" });
+  assert.equal(waiting.effect.kind, "wait");
+  assert.equal(waiting.progress.stage, "有步骤没有完成，等待团队处理");
+  assert.deepEqual(step(waiting.state, null).effect, { kind: "business", operation: "evidence", execution_id: "e1" });
+  assert.equal(inspect({ status: "running" }).progress.stage, "等待 H1 需求确认");
+  for (const status of ["cancelled", "completed"])
+    assert.equal(inspect({ status }).effect.kind, "fail");
+});
