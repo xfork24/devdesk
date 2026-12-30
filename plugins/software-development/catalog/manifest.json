@@ -73,6 +73,7 @@
       "workflows/builtin-workflow-improvement-feedback-v3.json",
       "workflows/builtin-workflow-improvement-feedback-v4.json",
       "workflows/software-development.repository-preflight-v2.json",
+      "workflows/software-development.repository-preflight-v3.json",
       "workflows/builtin-workflow-platform-improvement-proposal-v4.json",
       "workflows/builtin-workflow-platform-improvement-feedback-v2.json",
       "workflows/builtin-workflow-feature-development-v29.json",
@@ -945,7 +946,8 @@
       "agents/builtin-agent-developer-dsh-glm-5-3-flash-v24.json"
     ],
     "tool": [
-      "tools/software-development.detect-test-entry-v2.json"
+      "tools/software-development.detect-test-entry-v2.json",
+      "tools/software-development.detect-test-entry-v3.json"
     ]
   },
   "defaults": "defaults.json",

@@ -464,9 +464,12 @@ def run(origin, action, args):
                                "candidate": revision, "expected_target": revision}})
         assert plan["head"] == branch["branch"] and plan["base"] == "main"
         assert plan["body"].splitlines()[0] == marker and revision in plan["body"]
+        preflight = max((row["id"] for row in active["sources"]
+                         if row["id"].startswith("software-development.repository-preflight:")),
+                        key=lambda ref: int(ref.rsplit(":", 1)[1]))
         run = client.call("domain.workflow.start", epoch=epoch, project_id=project, entity_id=owner,
                           expected_revision=1, command_id=uuid.uuid4().hex,
-                          workflow_ref="software-development.repository-preflight:2", mode="rust")
+                          workflow_ref=preflight, mode="rust")
         completed = wait_view(client, epoch, run, lambda view: view["record"]["data"]["status"] == "completed")
         entity_id = completed["domain_submission"]["entities"]["test_configuration"]
         proof = client.call("query.domain.entity", epoch=epoch, project_id=project, entity_id=entity_id)

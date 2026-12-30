@@ -67,7 +67,7 @@
 
 | 对象类型 | 关系（Relations） | 关键字段 | 绑定工作流 |
 | --- | --- | --- | --- |
-| `software-development.repository:1` | 无 | `path`（仓库路径）、`revision`（40/64 位十六进制 SHA） | `repository-preflight:2`（只读发现）与 `project-test-preflight:3`（执行正式配方） |
+| `software-development.repository:1` | 无 | `path`（仓库路径）、`revision`（40/64 位十六进制 SHA） | `repository-preflight:3`（只读发现）与 `project-test-preflight:3`（执行正式配方） |
 | `software-development.test-configuration:1` | 无 | `revision`、`source`（`repository`/`unconfigured`）、`files`、`notes`、`configuration`（`language`、`independent_runner`、`regression` 配方及 `preparation`） | 无（作为预检产物持久化） |
 | `software-development.feature:1` | `predecessor` → `feature:1`（`0..1`） | `title`（必填）、`initial_requirement`、`summary`、`target_branch`、`repository_ref` | `workflow-feature-development:31`（输入 `feature`），为运行中的工作保留 `:28`、`:29`、`:30` |
 | `software-development.task:1` | `feature` → `feature:1`（`1..1`） | `key`、`title`、`instructions`、`dependencies`、`scope`、`order`、`dependency_reasons`、`acceptance`、`requires_files`、`creates_files` | `workflow-task-development:25`（输入 `item`），保留 `:23`、`:24` |
@@ -157,7 +157,7 @@ Task 验收时尚未合入，验收 Agent 通过本轮 `candidate_test_evidence.
 
 ### 3. Repository Preflight `v2`（1 阶段 / 1 步骤）
 
-绑定在 `software-development.repository:1` 上，执行单步 `discover`（调用领域工具 `software-development.detect-test-entry:2` → Worker 处理器 `software-development.tests.discover`），在指定提交 SHA 的只读 Git 快照上生成并持久化 `software-development.test-configuration:1`。
+绑定在 `software-development.repository:1` 上，执行单步 `discover`（调用领域工具 `software-development.detect-test-entry:3` → Worker 处理器 `software-development.tests.discover`），在指定提交 SHA 的只读 Git 快照上生成并持久化 `software-development.test-configuration:1`。
 
 ### 4. Project Test Preflight `v3`（1 阶段 / 2 步骤）
 

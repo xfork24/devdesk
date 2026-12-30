@@ -8,7 +8,8 @@
     "software-development": {
       "entity type software-development.repository:1": [
         "software-development.project-test-preflight:3",
-        "software-development.repository-preflight:2"
+        "software-development.repository-preflight:2",
+        "software-development.repository-preflight:3"
       ],
       "entity type software-development.feature:1": [
         "software-development.workflow-feature-development:28",

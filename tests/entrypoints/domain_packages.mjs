@@ -637,7 +637,10 @@ try {
       .map(({ id }) => id)
       .filter((id) => privateIdentities.includes(id.split(":")[0])),
   );
-  assert.equal(automation.size, privateIdentities.length);
+  assert.equal(
+    new Set([...automation].map((id) => id.split(":")[0])).size,
+    privateIdentities.length,
+  );
   // In-flight work retains historical revisions by ID. New work uses the
   // current Feature, Task and validation skill from the active catalog.
   const packaged = new Set(active.sources.map(({ id }) => id));

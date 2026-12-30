@@ -30,6 +30,12 @@
         "outputs": {
           "test_configuration": "software-development.test-configuration:1"
         }
+      },
+      "software-development.repository-preflight:3": {
+        "input": "repository",
+        "outputs": {
+          "test_configuration": "software-development.test-configuration:1"
+        }
       }
     }
   },

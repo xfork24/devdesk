@@ -47697,6 +47697,25 @@
         }
       }
     ],
+    "software-development.detect-test-entry:3": [
+      {
+        "reference": "software-development.repository-preflight:3",
+        "name": "Repository Preflight",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/0/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "prepare",
+          "name": "仓库预检"
+        },
+        "step": {
+          "key": "discover",
+          "name": "探测测试入口"
+        }
+      }
+    ],
     "software-development.preflight-contract:1": [
       {
         "reference": "software-development.repository-revision:1",
@@ -47779,6 +47798,70 @@
         "name": "Repository Preflight",
         "type": "workflow",
         "version": 2,
+        "scope": "global",
+        "path": "/data/steps/0/inputs/repository",
+        "kind": "step_input",
+        "stage": {
+          "key": "prepare",
+          "name": "仓库预检"
+        },
+        "step": {
+          "key": "discover",
+          "name": "探测测试入口"
+        },
+        "port": "repository"
+      },
+      {
+        "reference": "software-development.repository-preflight:3",
+        "name": "Repository Preflight",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/inputs/repository/delivery_ref",
+        "kind": "workflow_input",
+        "port": "repository"
+      },
+      {
+        "reference": "software-development.repository-preflight:3",
+        "name": "Repository Preflight",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/0/executor/arguments/path",
+        "kind": "step_argument",
+        "stage": {
+          "key": "prepare",
+          "name": "仓库预检"
+        },
+        "step": {
+          "key": "discover",
+          "name": "探测测试入口"
+        },
+        "port": "path"
+      },
+      {
+        "reference": "software-development.repository-preflight:3",
+        "name": "Repository Preflight",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/0/executor/arguments/revision",
+        "kind": "step_argument",
+        "stage": {
+          "key": "prepare",
+          "name": "仓库预检"
+        },
+        "step": {
+          "key": "discover",
+          "name": "探测测试入口"
+        },
+        "port": "revision"
+      },
+      {
+        "reference": "software-development.repository-preflight:3",
+        "name": "Repository Preflight",
+        "type": "workflow",
+        "version": 3,
         "scope": "global",
         "path": "/data/steps/0/inputs/repository",
         "kind": "step_input",
@@ -68621,6 +68704,34 @@
         "name": "Repository Preflight",
         "type": "workflow",
         "version": 2,
+        "scope": "global",
+        "path": "/data/steps/0/outputs/test_configuration/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "prepare",
+          "name": "仓库预检"
+        },
+        "step": {
+          "key": "discover",
+          "name": "探测测试入口"
+        },
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.repository-preflight:3",
+        "name": "Repository Preflight",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/outputs/test_configuration",
+        "kind": "workflow_output",
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.repository-preflight:3",
+        "name": "Repository Preflight",
+        "type": "workflow",
+        "version": 3,
         "scope": "global",
         "path": "/data/steps/0/outputs/test_configuration/delivery_ref",
         "kind": "step_output",
