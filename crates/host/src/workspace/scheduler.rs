@@ -16,6 +16,19 @@ pub(super) fn maintain_history(
     Ok(())
 }
 
+/// Stages that only act on committed facts. One that changed nothing waits for the next
+/// commit, or for a second as a fallback. The others also poll something outside the
+/// database and stay runnable. A manager that waits for a delegation is always reported as
+/// pending: without this rule its stage would end and start again without a pause.
+fn waits_for_a_commit(stage: &SchedulingStage) -> bool {
+    matches!(
+        stage,
+        SchedulingStage::Drivers
+            | SchedulingStage::Segments
+            | SchedulingStage::Workflows
+            | SchedulingStage::Controllers
+    )
+}
 impl Workspace {
     pub(crate) fn invalidate_project_display_reads(&self, project: &str) -> Result<()> {
         self.runtime_reads.invalidate(Some(project))
@@ -371,14 +384,7 @@ impl Workspace {
             running.insert(project.clone(), hints.running_conversations);
             if hints.pending && hints.live {
                 let mut stages = vec![];
-                let cursor = if hints.stages.iter().any(|stage| {
-                    matches!(
-                        stage,
-                        devdesk_core::SchedulingStage::Drivers
-                            | devdesk_core::SchedulingStage::Segments
-                            | devdesk_core::SchedulingStage::Workflows
-                    )
-                }) {
+                let cursor = if hints.stages.iter().any(waits_for_a_commit) {
                     match ready::revision(&engine) {
                         Ok(cursor) => {
                             resolved(Some(&project), "read_event_cursor")?;
@@ -398,12 +404,7 @@ impl Workspace {
                         .position(|item| *item == stage)
                         .unwrap();
                     if (stage == SchedulingStage::Drivers && drivers.contains_key(&project))
-                        || !matches!(
-                            stage,
-                            devdesk_core::SchedulingStage::Drivers
-                                | devdesk_core::SchedulingStage::Segments
-                                | devdesk_core::SchedulingStage::Workflows
-                        )
+                        || !waits_for_a_commit(&stage)
                         || self
                             .background
                             .stage_due(&format!("{project}:stage:{phase}"), cursor.unwrap())?
@@ -573,13 +574,7 @@ impl Workspace {
                     reservation = Some(allowance);
                 }
                 let stage_key = key.clone();
-                let observed_idle = phase < stages.len()
-                    && matches!(
-                        stages[phase],
-                        devdesk_core::SchedulingStage::Drivers
-                            | devdesk_core::SchedulingStage::Segments
-                            | devdesk_core::SchedulingStage::Workflows
-                    );
+                let observed_idle = stages.get(phase).is_some_and(waits_for_a_commit);
                 let started =
                     self.background
                         .spawn(key, project.clone(), reservation, move || {
@@ -587,9 +582,6 @@ impl Workspace {
                             if stop() {
                                 return Ok(());
                             }
-                            // Only pure control stages use this technical idle
-                            // hint. External polling, stop and native replies
-                            // remain runnable without a database event.
                             let before = if observed_idle {
                                 Some(ready::revision(&engine)?)
                             } else {

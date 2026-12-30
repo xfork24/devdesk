@@ -529,14 +529,15 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
             require(rows.len()<=64,"同一执行的确认记录超过读取预算")?;Ok(Some(json!(rows)))
         }
         "configured_session_source"|"controller_session_source"|"workflow_command_intent"|"session_latest_turn"=>{
-            let (table,predicate,kind)=match key.kind.as_str(){
-                "configured_session_source"=>("governance_records","type=?1 AND definition_id=?2","configured_session"),
-                "controller_session_source"=>("governance_records","type=?1 AND definition_id=?2","controller_session"),
-                "workflow_command_intent"=>("governance_records","type=?1 AND json_extract(data,'$.command.command_id')=?2","workflow_intent"),
-                _=>("turns","session_id=?2 AND ?1='turn'","turn"),
+            let (table,predicate)=match key.kind.as_str(){
+                "configured_session_source"=>("governance_records","type='configured_session' AND definition_id=?1"),
+                "controller_session_source"=>("governance_records","type='controller_session' AND definition_id=?1"),
+                // The type is a constant: the index on the command only covers this type.
+                "workflow_command_intent"=>("governance_records","type='workflow_intent' AND json_extract(data,'$.command.command_id')=?1"),
+                _=>("turns","session_id=?1"),
             };
             let selected=format!("id=(SELECT id FROM {table} WHERE {predicate} ORDER BY rowid DESC LIMIT 1)");
-            Ok(load_table_filtered_params::<Value>(conn,table,&selected,&[&kind,&key.id])?.into_iter().next())
+            Ok(load_table_filtered_params::<Value>(conn,table,&selected,&[&key.id])?.into_iter().next())
         }
         "extension_owner_eligible" => {
             let (extension,project,resource_type,owner):(String,String,String,String)=extension_ledger::decode_key(key)?;

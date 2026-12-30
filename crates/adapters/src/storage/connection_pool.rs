@@ -117,6 +117,15 @@ impl ManagedConnection {
         performance::counter("sqlite.opened", 1);
         let _configure = performance::Span::new("sqlite.configure");
         connection.set_prepared_statement_cache_capacity(active().statement_cache);
+        // Plan without looking at bound values. Otherwise a statement that compares a
+        // parameter with a column some partial index tests is compiled again for every
+        // binding. A query that needs such an index names the value in its text.
+        connection
+            .set_db_config(
+                rusqlite::config::DbConfig::SQLITE_DBCONFIG_ENABLE_QPSG,
+                true,
+            )
+            .map_err(crate::sqlite_storage)?;
         {
             let _first = performance::Span::new("sqlite.first_sql");
             connection
@@ -835,6 +844,33 @@ mod tests {
         let conn = ManagedConnection::open(path).unwrap();
         conn.execute_batch("PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS values_at(id INTEGER PRIMARY KEY, value INTEGER); INSERT OR IGNORE INTO values_at VALUES(1,0);").unwrap();
         ConnectionPool::new(path, conn).unwrap()
+    }
+
+    /// A partial index on a column that a statement compares with a parameter makes SQLite
+    /// look at the bound value while planning, and plan again after every binding.
+    #[test]
+    fn binding_a_value_a_partial_index_tests_does_not_compile_the_statement_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("values.sqlite3");
+        let pool = pool(&path);
+        let plain = Connection::open(&path).unwrap();
+        plain
+            .execute_batch(
+                "CREATE TABLE records(id TEXT PRIMARY KEY, type TEXT, owner TEXT);
+                 CREATE INDEX agents ON records(owner) WHERE type='agent';",
+            )
+            .unwrap();
+        let compiled_again = |conn: &Connection| {
+            let mut query = conn
+                .prepare_cached("SELECT id FROM records WHERE type=?1 AND owner=?2")
+                .unwrap();
+            for kind in ["agent", "skill", "agent"] {
+                assert!(!query.exists([kind, "nobody"]).unwrap());
+            }
+            query.get_status(rusqlite::StatementStatus::RePrepare)
+        };
+        assert!(compiled_again(&plain) > 0, "SQLite does it by default");
+        assert_eq!(compiled_again(&pool.read().unwrap()), 0);
     }
 
     #[test]
