@@ -1995,6 +1995,8 @@ enum WireEnd {
     Complete,
     DisconnectWithUsage,
     DisconnectWithoutUsage,
+    /// The answer comes in three pieces, then whole.
+    Stream,
 }
 
 #[derive(Default)]
@@ -2003,6 +2005,98 @@ struct OnceHarness {
     turn: std::sync::Mutex<Option<Id>>,
     sends: std::sync::atomic::AtomicUsize,
     batches: std::sync::atomic::AtomicUsize,
+}
+
+#[test]
+fn text_on_its_way_is_written_once_and_survives_a_busy_store() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    struct CountingStore {
+        inner: Arc<dyn ProjectStore>,
+        busy: AtomicUsize,
+        commits: std::sync::Mutex<Vec<String>>,
+    }
+    delegate_aux_store_ports!(CountingStore);
+    impl ResourceCommitStore for CountingStore {
+        fn root(&self) -> String {
+            self.inner.root()
+        }
+        fn snapshot(&self) -> Result<ProjectState> {
+            self.inner.snapshot()
+        }
+        delegated_resource_commit_store!();
+        fn submit_changes(
+            &self,
+            changes: &concurrency::PreparedChangeSet,
+        ) -> Result<concurrency::CommitOutcome> {
+            let command = &changes.command_id;
+            if command.starts_with("provider-observe-batch:text:")
+                && self
+                    .busy
+                    .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+                    .is_ok()
+            {
+                return Err(err("storage_busy", "text commit is contended"));
+            }
+            let outcome = self.inner.submit_changes(changes)?;
+            if command.starts_with("provider-") {
+                self.commits.lock().unwrap().push(command.clone());
+            }
+            Ok(outcome)
+        }
+    }
+    for busy in [0, 1] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut e = engine(dir.path());
+        let project = e
+            .execute(
+                "project.create",
+                Command {
+                    command_id: id(),
+                    target: None,
+                    expected_revision: None,
+                    payload: json!({"title":"Streamed text"}),
+                },
+            )
+            .unwrap();
+        let (_, turn) = runtime::queue_conversation(&e, project["id"].as_str().unwrap());
+        e.harness = Arc::new(OnceHarness {
+            end: WireEnd::Stream,
+            ..Default::default()
+        });
+        let storage = Arc::new(CountingStore {
+            inner: e.store.clone(),
+            busy: AtomicUsize::new(busy),
+            commits: Default::default(),
+        });
+        e.store = storage.clone();
+        for _ in 0..20 {
+            e.tick_conversations(4).unwrap();
+        }
+        let state = e.store.snapshot().unwrap();
+        let original = state.turns.iter().find(|t| t.id == turn).unwrap();
+        assert_eq!(original.status, TurnStatus::Completed);
+        let text = |mode: MessageMode| -> Vec<_> {
+            state
+                .conversation_events
+                .iter()
+                .filter(|row| row.turn_id == turn && row.mode == mode)
+                .filter(|row| row.kind == ConversationEventKind::Assistant)
+                .map(|row| row.content.clone())
+                .collect()
+        };
+        assert_eq!(
+            text(MessageMode::Delta),
+            ["Only ", "the original ", "answer"]
+        );
+        assert_eq!(text(MessageMode::Full), ["Only the original answer"]);
+        // The first and the last batch, and a piece the busy store refused, are handed over in
+        // three commits. Every other piece takes one.
+        let commits = storage.commits.lock().unwrap();
+        let count = |prefix: &str| commits.iter().filter(|c| c.starts_with(prefix)).count();
+        assert_eq!(count("provider-observe-batch:text:"), 3 - busy);
+        assert_eq!(count("provider-poll-observe:"), 2 + busy);
+        assert_eq!(count("provider-poll-settle:"), 2 + busy);
+    }
 }
 
 #[test]
@@ -2136,6 +2230,20 @@ impl ports::Harness for OnceHarness {
         match (&self.end, batch) {
             (WireEnd::Complete, _) => *current = None,
             (_, 0) => return Ok(events),
+            (WireEnd::Stream, 1..=3) => {
+                return Ok(vec![ports::ConversationObservation::Message {
+                    turn: turn.clone(),
+                    key: format!("piece-{batch}"),
+                    content: ["Only ", "the original ", "answer"][batch - 1].into(),
+                    kind: ConversationEventKind::Assistant,
+                    mode: MessageMode::Delta,
+                    item: "answer".into(),
+                }]);
+            }
+            (WireEnd::Stream, _) => {
+                *current = None;
+                events.clear();
+            }
             (WireEnd::DisconnectWithUsage, 1 | 2) => {
                 let mut later = live["usage"][0]["tokenUsage"].clone();
                 for v in later["total"].as_object_mut().unwrap().values_mut() {

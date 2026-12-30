@@ -33,6 +33,8 @@ handlers["intake-register.register"] = ({ input, state, receipt, files, ...conte
       return n < Number(value) ? { state: { n: n + 1 }, effect: { kind: "continue" } } : done();
     }
     case "slow": burn(Date.now() + Number(value)); return done();
+    // Takes a place and no processor, like a step that waits for something outside.
+    case "wait": Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(value)); return done();
     case "until": burn(Number(value)); return done();
     case "refuse": throw Object.assign(new Error("到货日期无效"), { code: "invalid_arrival" });
     case "crash": throw new Error("secret detail of the handler");

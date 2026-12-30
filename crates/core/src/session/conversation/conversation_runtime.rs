@@ -79,6 +79,20 @@ impl SessionSchedule {
         Ok(page)
     }
 }
+/// Whether a batch holds nothing but pieces of messages that are still being written.
+fn only_text_on_its_way(observations: &[Obs]) -> bool {
+    !observations.is_empty()
+        && observations.iter().all(|observation| {
+            matches!(
+                observation,
+                Obs::Message {
+                    mode: devdesk_domain::MessageMode::Delta,
+                    ..
+                }
+            )
+        })
+}
+
 impl Engine {
     pub fn conversation_running(&self) -> Result<usize> {
         self.store.active_conversation_count()
@@ -231,7 +245,11 @@ impl Engine {
                 observed_batch = Some(self.harness.poll_session(&poll.session));
                 let observed = observed_batch.as_ref().unwrap();
                 local_observation_safe = observed.as_ref().is_ok_and(Vec::is_empty);
-                self.journal_provider_poll(&mut poll, observed)?;
+                // Text on its way is written once, with its events. The finished message brings
+                // all of it again, so there is nothing to hand over after a restart.
+                if !observed.as_deref().is_ok_and(only_text_on_its_way) {
+                    self.journal_provider_poll(&mut poll, observed)?;
+                }
                 local_observation_safe |= observed.is_ok() && poll.journal.is_some();
                 self.apply_provider_observations(
                     &mut poll,
@@ -240,9 +258,11 @@ impl Engine {
                 self.settle_provider_poll(&poll, "completed", None)
             })();
             if let Err(mut error) = work {
-                if (error.code == "workflow_tool_suspended" && poll.journal.is_some())
+                // A batch written without a handoff is written whole.
+                let written = poll.journal.is_some() || poll.batch > 0;
+                if (error.code == "workflow_tool_suspended" && written)
                     || error.code == "worker_log_unavailable"
-                    || (error.is(ErrorCode::StorageBusy) && local_observation_safe)
+                    || (error.is(ErrorCode::StorageBusy) && (local_observation_safe || written))
                 {
                     // A pause can land after poll but before tool admission.
                     // Keep the literal batch for resume_provider_polls. The
@@ -444,16 +464,17 @@ impl Engine {
             return Ok(());
         }
         poll.require_store(self.store.as_ref())?;
-        let journal = poll
-            .journal
-            .as_ref()
-            .ok_or_else(|| err("storage", "供应商事实尚未保留"))?;
-        let command = format!(
-            "provider-observe-batch:{}:{}",
-            journal.resource.id, poll.batch
-        );
         let fingerprint =
             configuration_hash(&("provider-observe-batch/v1", poll.basis(), observations));
+        let source = match &poll.journal {
+            Some(journal) => journal.resource.id.clone(),
+            None => {
+                require(only_text_on_its_way(observations), "供应商事实尚未保留")
+                    .map_err(|error| err("storage", error.message))?;
+                format!("text:{fingerprint}")
+            }
+        };
+        let command = format!("provider-observe-batch:{source}:{}", poll.batch);
         let result = if let Some(receipt) = self.store.replay_commit(&command, &fingerprint)? {
             receipt.result
         } else if native {
