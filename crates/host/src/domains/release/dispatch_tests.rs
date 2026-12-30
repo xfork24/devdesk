@@ -116,24 +116,120 @@ fn missing_build_evidence_lets_the_manager_repeat_the_build() {
     let mut scene = scene();
     scene.finish(&BEFORE_H2);
     unsigned_build(&scene);
-    // The examiner looked at it all the same and reported what it could not find.
-    scene.edit(|instance| {
-        let step = instance
-            .steps
-            .iter_mut()
-            .find(|s| s.step == "acceptance")
+    // The examiner reported what it could not find, or its session ended before it could.
+    for code in ["needs_manager", "provider_rejected"] {
+        scene.edit(|instance| {
+            let step = instance
+                .steps
+                .iter_mut()
+                .find(|s| s.step == "acceptance")
+                .unwrap();
+            step.status = StepExecutionStatus::Failed;
+            step.finished = Some(10);
+            step.failure = serde_json::from_value(json!({"code":code,"message":"缺凭据",
+                "effect":"applied","kind":"business","source_ref":"turn"}))
             .unwrap();
-        step.status = StepExecutionStatus::Failed;
-        step.finished = Some(10);
-        step.failure = serde_json::from_value(json!({"code":"needs_manager","message":"缺凭据",
-            "effect":"applied","kind":"business","source_ref":"turn"}))
+        });
+        let resources = scene.resources("acceptance");
+        assert_eq!(
+            failed_trial_producer(&scene.w, &scene.engine, &resources).as_deref(),
+            Some("run-build"),
+            "{code}: the platform step is repeated and the delivery stays"
+        );
+    }
+}
+
+/// A sealed build of a package another domain delivered over the signed H1.
+fn delegated_build() -> Scene {
+    use devdesk_core::workflow_delegation as ledger;
+    let mut scene = scene();
+    // The review of the definition has its own tests.
+    let mut steps = shipped(true);
+    for step in &mut steps {
+        step.tags.retain(|tag| tag != "decision-audit:findings");
+    }
+    scene.plan(steps);
+    scene.finish(&BEFORE_H2);
+    let definition = json!({"complete":true,"open":[]});
+    let signed = scene.deliver("definition", &definition);
+    scene.record(
+        "H1",
+        "workflow_confirmation",
+        "run-definition",
+        &json!({"actor":{"kind":"human"},"input_digest":scene.template.input_digest,
+            "outputs":{"result":signed},"at":3}),
+    );
+    scene.record(
+        "workflow-inputs:run-implement",
+        "workflow_input_manifest",
+        "run-implement",
+        &json!({"execution_id":"run-implement","targets":[{"origin_ref":signed,
+            "value_digest":configuration_hash(&definition),
+            "binding":{"type":"source","source":{"step":"definition","port":"result","pointer":""}}}]}),
+    );
+    let (root, id) = (
+        scene.h.record.id.clone(),
+        configuration_hash(&json!("ticket")),
+    );
+    let report = json!({"package":{"request_revision":1}});
+    let store = &scene.engine.store;
+    let entry = json!({"id":id,"entry":super::super::super::handoff::SERVICE_ENTRY});
+    for (key, value) in [
+        (
+            format!("root:{root}"),
+            json!({"latest_by_key":{"build":entry}}),
+        ),
+        (
+            format!("out:{id}"),
+            json!({"id":id,"root":root,"execution":"run-implement","request":{"revision":1},
+                "report_digest":configuration_hash(&report),"report":report}),
+        ),
+    ] {
+        store
+            .extension_state_put(ledger::NAMESPACE, &key, Some(0), &value)
+            .unwrap();
+    }
+    let key = format!("build:{root}:run-build");
+    let candidate = json!({"build_id":key,"requirements":"H1","signature":"trusted",
+        "archive":{"sha256":ARCHIVE},"plan":{"kind":"service"},
+        "implementation":{"route":"delegated","delegation_id":id}});
+    store
+        .extension_state_put(NS, &key, Some(0), &candidate)
         .unwrap();
+    scene
+}
+
+/// The failure of the examiner fails the whole workflow. That state says
+/// nothing about the build, so it must not take away the evidence the retry of
+/// this very step needs.
+#[test]
+fn a_failed_or_paused_workflow_keeps_the_build_its_examiner_judges() {
+    let mut scene = delegated_build();
+    let build = |scene: &Scene| {
+        hold(scene, "acceptance")
+            .into_iter()
+            .flat_map(|held| held.gaps)
+            .find(|gap| gap.id == "acceptance.build")
+            .map(|gap| gap.detail)
+    };
+    // The scene has no trial record, so the examiner's evidence stops there.
+    let running = build(&scene);
+    scene.edit(|instance| {
+        instance.status = StepExecutionStatus::Failed;
+        for step in &mut instance.steps {
+            if step.step == "acceptance" {
+                step.status = StepExecutionStatus::Failed;
+            }
+        }
     });
-    let resources = scene.resources("acceptance");
-    assert_eq!(
-        failed_trial_producer(&scene.w, &scene.engine, &resources).as_deref(),
-        Some("run-build"),
-        "the platform step is repeated and the delivery stays"
+    assert_eq!(build(&scene), running, "after a technical failure");
+    scene.edit(|instance| instance.paused = true);
+    assert_eq!(build(&scene), running, "while a person holds it");
+    scene.edit(|instance| instance.cancel_requested = true);
+    assert_ne!(
+        build(&scene),
+        running,
+        "a cancelled workflow has no use for it"
     );
 }
 

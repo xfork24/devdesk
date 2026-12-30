@@ -1,6 +1,7 @@
 //! Build a managed SDK archive only from immutable, authorized delivery receipts.
 //! The receiving project gets a fresh material, never a path into the source tree.
 use super::*;
+use devdesk_core::extension_runtime::WorkflowHeaderFacts;
 use devdesk_core::{Engine, workflow_delegation as ledger};
 use devdesk_domain::{Result, configuration_hash, require};
 
@@ -149,35 +150,52 @@ fn check_replacement(prior: &Value, request: &Value, basis: &Value) -> Result<()
     )
 }
 
+/// For a step that builds, signs or publishes on this delivery.
 pub(super) fn require_current(engine: &Engine, root: &str, route: &Value) -> Result<()> {
-    let current = ledger::get(engine, &format!("root:{root}"))?;
-    let empty = json!({});
-    let latest = current
-        .as_ref()
-        .map(|r| &r.value["latest_by_key"])
-        .unwrap_or(&empty);
-    validate_current(latest, route)?;
+    validate_current(&latest(engine, root)?, route)?;
+    if route["route"] != "delegated" {
+        return Ok(());
+    }
+    let h = WorkflowHeaderFacts::read(engine, root)?;
+    super::release::require_active(&h)?;
+    received(engine, &h, route)
+}
+
+/// Whether the delivery is the one this workflow asked for last. A failed step
+/// leaves that as it was, so its own retry can be judged by it.
+pub(super) fn still_current(engine: &Engine, h: &WorkflowHeaderFacts, route: &Value) -> Result<()> {
+    validate_current(&latest(engine, &h.record.id)?, route)?;
     if route["route"] == "delegated" {
-        let id = route["delegation_id"]
-            .as_str()
-            .ok_or_else(|| err("invalid_params", "缺少制品委托编号"))?;
-        let ticket = ledger::item(engine, &format!("out:{id}"))?.value;
-        let execution = ticket["execution"]
-            .as_str()
-            .ok_or_else(|| err("invalid_params", "委托缺少原执行"))?;
-        let basis = super::release::signed_requirements_input(engine, root, execution)?;
-        require(
-            ticket["change_request"].is_null()
-                && ticket
-                    .get("source_basis")
-                    .is_none_or(|stored| super::release::same_basis(stored, &basis))
-                && ticket["root"] == root
-                && ticket["report_digest"] == configuration_hash(&ticket["report"])
-                && ticket["request"]["revision"] == ticket["report"]["package"]["request_revision"],
-            "委托原件、回报和制品版本不符",
-        )?;
+        received(engine, h, route)?;
     }
     Ok(())
+}
+
+/// The delegated delivery answers the requirements signed for it, and nothing changes them.
+fn received(engine: &Engine, h: &WorkflowHeaderFacts, route: &Value) -> Result<()> {
+    let id = route["delegation_id"]
+        .as_str()
+        .ok_or_else(|| err("invalid_params", "缺少制品委托编号"))?;
+    let ticket = ledger::item(engine, &format!("out:{id}"))?.value;
+    let execution = ticket["execution"]
+        .as_str()
+        .ok_or_else(|| err("invalid_params", "委托缺少原执行"))?;
+    let basis = super::release::received_requirements(engine, h, execution)?;
+    require(
+        ticket["change_request"].is_null()
+            && ticket
+                .get("source_basis")
+                .is_none_or(|stored| super::release::same_basis(stored, &basis))
+            && ticket["root"] == json!(h.record.id)
+            && ticket["report_digest"] == configuration_hash(&ticket["report"])
+            && ticket["request"]["revision"] == ticket["report"]["package"]["request_revision"],
+        "委托原件、回报和制品版本不符",
+    )
+}
+
+fn latest(engine: &Engine, root: &str) -> Result<Value> {
+    Ok(ledger::get(engine, &format!("root:{root}"))?
+        .map_or_else(|| json!({}), |row| row.value["latest_by_key"].clone()))
 }
 
 fn validate_current(latest: &Value, route: &Value) -> Result<()> {

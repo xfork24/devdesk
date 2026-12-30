@@ -194,7 +194,7 @@ fn acceptance(
     };
     let basis = signed.and_then(|(proof, definition)| {
         standing(&proof, candidate)?;
-        super::super::handoff::require_current(engine, &h.record.id, &candidate["implementation"])?;
+        super::super::handoff::still_current(engine, h, &candidate["implementation"])?;
         Ok(definition)
     });
     let found = match basis {
