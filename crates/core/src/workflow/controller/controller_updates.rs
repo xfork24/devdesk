@@ -25,6 +25,14 @@ pub fn host_started() -> Option<u64> {
     HOST.get().map(|(_, at)| *at)
 }
 
+/// Whether something ended under an earlier run of the Host. Its refusal was
+/// that program's verdict, and this one may judge the same facts differently.
+pub(crate) fn before_this_host(ended: Option<u64>) -> bool {
+    ended
+        .zip(host_started())
+        .is_some_and(|(ended, started)| ended < started)
+}
+
 /// The running program, or `None` where nothing named it.
 pub(crate) fn host_build() -> Option<&'static str> {
     HOST.get().map(|(build, _)| build.as_str())

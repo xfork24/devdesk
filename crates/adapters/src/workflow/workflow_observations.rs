@@ -252,7 +252,7 @@ pub(super) fn operation_attempts(conn: &Connection, key: &str) -> Result<Value> 
         SELECT json_object('call_id',a.definition_id,'status',json_extract(c.data,'$.status'),
             'effect',json_extract(c.data,'$.remote_effect'),'error',json_extract(c.data,'$.error'),
             'receipt_digest',json_extract(c.data,'$.receipt_digest'),
-            'basis',json_extract(a.data,'$.operation_basis'))
+            'basis',json_extract(a.data,'$.operation_basis'),'at',a.created_at)
         FROM governance_records a LEFT JOIN governance_records c ON c.id=a.definition_id
           AND c.type='platform_call' AND c.owner_project=?1
         WHERE a.type='agent_platform_request' AND a.owner_project=?1

@@ -522,7 +522,9 @@ pub(crate) fn deterministic(code: &str, manual_retry: bool) -> bool {
 }
 
 /// Validation feedback and wording of a retry are not evidence that a failed
-/// operation has changed. A technical/transient rejection can be retried.
+/// operation has changed. A technical/transient rejection can be retried, and so
+/// can a refusal by the Host that ran before this one: a wrong verdict of the
+/// platform is corrected by a new program, never by new arguments.
 pub(crate) fn guard_tool_retry(
     resources: &WorkflowResources,
     step: &StepDefinition,
@@ -532,6 +534,7 @@ pub(crate) fn guard_tool_retry(
         return Ok(());
     };
     let e = &resources.execution;
+    let judged_anew = manual_retry || crate::controller_updates::before_this_host(e.finished);
     if let Some(failure) = &e.failure {
         let repeatable = resources
             .instance
@@ -549,7 +552,7 @@ pub(crate) fn guard_tool_retry(
             ));
         }
         if failure.effect == ExecutionFailureEffect::NotApplied
-            && deterministic(&failure.code, manual_retry)
+            && deterministic(&failure.code, judged_anew)
             && !legacy_image_preflight(failure, e.tool_call_id.as_deref())
         {
             return Err(err(
@@ -607,11 +610,13 @@ fn repeated_operation(
         }
         let error = &prior["error"];
         let code = error["code"].as_str().unwrap_or("");
-        if (deterministic(code, manual_retry)
+        let judged_anew =
+            manual_retry || crate::controller_updates::before_this_host(prior["at"].as_u64());
+        if (deterministic(code, judged_anew)
             || code == "dispatch_failed"
                 && error["message"]["code"]
                     .as_str()
-                    .is_some_and(|code| deterministic(code, manual_retry)))
+                    .is_some_and(|code| deterministic(code, judged_anew)))
             && (code == "schema_validation" || prior["basis"] == basis)
         {
             return Some(err(

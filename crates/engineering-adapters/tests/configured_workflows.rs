@@ -10441,6 +10441,64 @@ fn a_new_host_build_may_check_an_unresolved_step_once_more() {
     }
 }
 
+/// The arguments of a refused platform step are frozen, so the same program would refuse
+/// them again. A Host started since may not: the step is offered once more.
+#[test]
+fn a_tool_step_refused_before_this_host_started_may_run_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let workflow = publish(
+        &e,
+        json!({"schema_version":6,"stages":[{"key":"work","name":"Capture"}],"steps":[{"key":"capture","name":"Capture","stage":"work","executor":{"type":"tool","tool_ref":"builtin-tool-materials-capture:2","arguments":{"material":{"type":"constant","value":{"source":"frozen input"}}}},"outputs":{"receipt":{"delivery_ref":"fixture-delivery-object:1"}}}]}),
+    );
+    let project = command(&e, "project.create", None, json!({"title":"Refused step"})).unwrap();
+    let run = command(
+        &e,
+        "workflow.start",
+        project["id"].as_str(),
+        json!({"workflow_ref":workflow["id"],"role_agent_bindings":{}}),
+    )
+    .unwrap();
+    let instance_id = run["id"].as_str().unwrap().to_owned();
+    let execution = instance(&e, &run["id"])["steps"][0]["id"].clone();
+    let key =
+        concurrency::ResourceKey::new("workflow_step", json!([instance_id, execution]).to_string());
+    for (finished, allowed) in [(u64::from(u32::MAX) * 1000, false), (1, true)] {
+        let selected = e
+            .store
+            .read_resources(std::slice::from_ref(&key))
+            .unwrap()
+            .remove(0);
+        let mut step = selected.value.unwrap();
+        step["status"] = json!("failed");
+        step["finished"] = json!(finished);
+        step["failure"] = json!({"code":"blocked","message":"同包还有未授权的项目",
+            "kind":"technical","effect":"not_applied","source_ref":execution});
+        e.store
+            .commit_changes(&concurrency::PreparedChangeSet {
+                command_id: id(),
+                fingerprint: id(),
+                read_set: concurrency::ReadSet::new(vec![concurrency::ResourceVersion {
+                    resource: key.clone(),
+                    revision: selected.revision,
+                }])
+                .unwrap(),
+                changes: vec![concurrency::ResourceChange {
+                    resource: key.clone(),
+                    value: step,
+                }],
+                result: Value::Null,
+                time: 1,
+            })
+            .unwrap();
+        let view = e
+            .query("workflow.inspect", &json!({"id":instance_id}), 4)
+            .unwrap();
+        let retry = &view["steps"][0]["actions"]["retry"];
+        assert_eq!(retry["allowed"], allowed, "{retry} {}", view["steps"][0]);
+    }
+}
+
 #[test]
 fn a_retry_goes_on_from_the_draft_of_the_attempt_before_it() {
     let dir = tempfile::tempdir().unwrap();
