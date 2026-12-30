@@ -644,6 +644,15 @@ fn principal(app: &App, r: &Value, subject: &str) -> Result<sessions::Principal>
         reviewers: None,
     })
 }
+/// The receipt of an operation whose card is no longer open.
+fn closed_elsewhere(binding: &str) -> Value {
+    let done = if binding == "respond" {
+        "answered"
+    } else {
+        "applied"
+    };
+    json!({"closed":true,(done):false})
+}
 pub(super) fn execute(
     app: &App,
     r: &mut Value,
@@ -676,7 +685,7 @@ pub(super) fn execute(
             let q = match question(&view, &p["proof"]) {
                 // Answered in the workbench meanwhile.
                 Err(e) if e.code == "interaction_closed" => {
-                    return Ok(json!({"closed":true,"applied":false}));
+                    return Ok(closed_elsewhere(binding));
                 }
                 found => found?,
             };
@@ -746,9 +755,10 @@ pub(super) fn execute(
     }
     let view = decided(&w, r)?;
     // Somebody may have decided the same card in the workbench since the answer was taken.
-    // Nothing was dispatched for it, so the package reads the workflow again.
+    // After a crash it may also be this very answer, applied but not yet recorded. In both
+    // cases nothing is dispatched now, and the package reads the workflow again.
     let Some(gate) = undecided(&view, &p["proof"], binding)? else {
-        return Ok(json!({"closed":true,"applied":false}));
+        return Ok(closed_elsewhere(binding));
     };
     if binding == "authorize" && authority::granted(r, gate) {
         // The person who accepted H1 granted the default scope with it.
@@ -794,7 +804,7 @@ pub(super) fn execute(
         && gate["signed"] != true
         && (gate["audit"]["ready"] == false || domains::release::opinion::rejects(&gate["opinion"]))
     {
-        return Ok(json!({"closed":true,"applied":false}));
+        return Ok(closed_elsewhere(binding));
     }
     if binding != "rework" {
         require(
@@ -1147,6 +1157,26 @@ mod tests {
             undecided(&view, &token, "authorize").unwrap(),
             Some(&accepted)
         );
+    }
+
+    #[test]
+    fn a_closed_card_answers_with_a_receipt_packages_can_be_tested_with() {
+        for (binding, done) in [
+            ("respond", "answered"),
+            ("decide", "applied"),
+            ("rework", "applied"),
+            ("authorize", "applied"),
+        ] {
+            let receipt = closed_elsewhere(binding);
+            assert_eq!(receipt[done], false);
+            let wrong = crate::services::receipts::misfits(
+                "workflow",
+                binding,
+                &receipt,
+                &["closed", done],
+            );
+            assert!(wrong.is_empty(), "{binding}: {wrong:?}");
+        }
     }
 
     #[test]

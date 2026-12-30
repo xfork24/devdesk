@@ -3,7 +3,9 @@
 //! An operation only selects capabilities declared by the installed package.
 //! The resolved call still passes through ordinary session admission, bridge
 //! authority, version checks, operator confirmation and command receipts.
-use super::{App, DomainPackages, Result, Value, denied, invalid, json, receipts, require, text};
+use super::{
+    App, DomainPackages, Error, Result, Value, denied, invalid, json, receipts, require, text,
+};
 use crate::{domain_sandbox, domains, workspace::RequestOrigin};
 use devdesk_core::rpc_contracts::{Access, contract};
 
@@ -298,8 +300,13 @@ pub(crate) fn execute(app: &App, project: &str, request: &Value, effect: &Value)
                 target,
                 json!({"domain_id":domain,"domain_epoch":epoch,"project_id":project,"id":execution}),
                 origin,
-            )?.value;
-            approved_output(&view, &op["fixed"])
+            );
+            match view {
+                Ok(view) => approved_output(&view.value, &op["fixed"]),
+                Err(error) => unplanned(error, || {
+                    w.project_engine(Some(project))?.planning(id, execution)
+                }),
+            }
         }
         (Some("track"), "domain.entity.put") => {
             let execution = text(effect, "execution_id")?;
@@ -376,6 +383,18 @@ pub(super) fn state_entity(
     Ok((key.to_owned(), uuid.to_string()))
 }
 
+/// A manager plans before the workflow it reserved exists. Until then the step has nothing
+/// to read, which is progress and not an error of the request.
+fn unplanned(error: Error, planning: impl FnOnce() -> Result<Option<bool>>) -> Result<Value> {
+    if !matches!(error.code.as_str(), "not_found" | "read_projection_pending") {
+        return Err(error);
+    }
+    match planning()? {
+        Some(stopped) => Ok(json!({"status":"planning","waiting_recovery":stopped})),
+        None => Err(error),
+    }
+}
+
 // Only expose the selected port, never the workflow, private discussion or
 // tool log. A human gate must refer to the exact current step and its outputs.
 fn approved_output(view: &Value, fixed: &Value) -> Result<Value> {
@@ -430,6 +449,22 @@ mod tests {
         }
         view["completion_status"]["b"]["confirmation"]["input_digest"] = json!("stale");
         assert!(approved_output(&view, &selector).unwrap()["delivery"].is_null());
+    }
+    #[test]
+    fn a_workflow_its_manager_still_plans_is_progress() {
+        let missing = |code: &str| super::super::err(code, "工作流不属于本次请求的项目");
+        for stopped in [false, true] {
+            let receipt = unplanned(missing("not_found"), || Ok(Some(stopped))).unwrap();
+            assert_eq!(receipt["status"], "planning");
+            assert_eq!(receipt["waiting_recovery"], stopped);
+            let shape = "status query.workflow_instance";
+            assert!(receipts::misfits("business", shape, &receipt, &["status"]).is_empty());
+        }
+        // Somebody else's workflow, and any other failure, stay what they are.
+        let foreign = unplanned(missing("not_found"), || Ok(None)).unwrap_err();
+        assert_eq!(foreign.code, "not_found");
+        let denied = unplanned(missing("permission_denied"), || Ok(Some(false))).unwrap_err();
+        assert_eq!(denied.code, "permission_denied");
     }
     #[test]
     fn project_singleton_has_a_stable_server_owned_key() {

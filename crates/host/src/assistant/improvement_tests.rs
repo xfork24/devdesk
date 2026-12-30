@@ -6,6 +6,7 @@ struct Host {
     asked: RefCell<Vec<(String, Value)>>,
     receiver: Value,
     repair: Value,
+    revision: u64,
 }
 
 impl Host {
@@ -14,6 +15,7 @@ impl Host {
             asked: RefCell::default(),
             receiver: json!({"policy_id":"receiver","revision":4,"ready":true,"title":"源码"}),
             repair: json!({"digest":"d1","issue":{"cause":"x"}}),
+            revision: 3,
         }
     }
     fn answer(&self, method: &str, params: Value) -> Result<Value> {
@@ -25,7 +27,7 @@ impl Host {
                 json!({"revision":7,"data":RsiPreferences::new_project()})
             }
             (QUERY, Some("finding")) => {
-                json!({"id":params["id"],"revision":3,"data":{"category":"platform"},"repair":self.repair})
+                json!({"id":params["id"],"revision":self.revision,"data":{"category":"platform"},"repair":self.repair})
             }
             (QUERY, Some("receiver")) => self.receiver.clone(),
             (QUERY, Some("findings")) if params["project_id"] == "broken" => {
@@ -158,12 +160,12 @@ fn a_hand_over_is_accepted_by_the_target_before_the_finding_records_it() {
     assert_eq!(done["request_id"], "request-1");
     let asked = host.asked.borrow();
     let methods: Vec<_> = asked.iter().map(|(m, _)| m.as_str()).collect();
-    assert_eq!(methods, [CONFIGURE, DECIDE, DECIDE]);
-    assert_eq!(asked[1].1["project_id"], "q");
-    assert_eq!(asked[1].1["expected_revision"], 9);
-    assert_eq!(asked[2].1["project_id"], "p");
+    assert_eq!(methods, [QUERY, CONFIGURE, DECIDE, DECIDE]);
+    assert_eq!(asked[2].1["project_id"], "q");
+    assert_eq!(asked[2].1["expected_revision"], 9);
+    assert_eq!(asked[3].1["project_id"], "p");
     assert_eq!(
-        asked[2].1["payload"]["finding"],
+        asked[3].1["payload"]["finding"],
         json!({"action":"hand_over","project_id":"q","request_id":"request-1","digest":"d1"})
     );
     drop(asked);
@@ -174,6 +176,27 @@ fn a_hand_over_is_accepted_by_the_target_before_the_finding_records_it() {
     );
     host.repair = Value::Null;
     assert!(host.plan("hand_over", input).is_err());
+}
+
+#[test]
+fn a_finding_that_changed_during_the_approval_is_not_left_half_handed_over() {
+    let mut host = Host::new();
+    let input = json!({"project_id":"p","finding_id":"f1","target_project_id":"q"});
+    let planned = host.plan("hand_over", input).unwrap();
+    // It was counted once more: the same content, under its present revision.
+    host.revision = 5;
+    host.asked.borrow_mut().clear();
+    deliver(&|m, p| host.answer(m, p), "op", &planned).unwrap();
+    let linked = host.asked.borrow().last().unwrap().1.clone();
+    assert_eq!(linked["expected_revision"], 5);
+    // Its content changed, or it no longer waits for a repair: nobody is asked to accept it.
+    for repair in [json!({"digest":"d2"}), Value::Null] {
+        host.repair = repair;
+        host.asked.borrow_mut().clear();
+        let refused = deliver(&|m, p| host.answer(m, p), "op", &planned).unwrap_err();
+        assert_eq!(refused.code, "revision_conflict");
+        assert!(host.asked.borrow().iter().all(|(m, _)| m == QUERY));
+    }
 }
 
 #[test]
