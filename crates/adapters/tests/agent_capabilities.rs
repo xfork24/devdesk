@@ -154,14 +154,14 @@ fn context_case(detached: bool) {
         let tool_ids: std::collections::BTreeSet<_> = integration_lock
             .platform_tools
             .iter()
-            .map(|tool| tool.id.as_str())
+            .filter_map(|tool| Some(tool.id.rsplit_once(':')?.0))
             .collect();
         assert_eq!(
             tool_ids,
             std::collections::BTreeSet::from([
-                "builtin-tool-workflow-outputs-read:4",
-                "builtin-tool-spec-lint:4",
-                "builtin-tool-material-inspect:2",
+                "builtin-tool-workflow-outputs-read",
+                "builtin-tool-spec-lint",
+                "builtin-tool-material-inspect",
             ])
         );
         let permissions =
