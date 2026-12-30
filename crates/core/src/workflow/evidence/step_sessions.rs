@@ -534,7 +534,9 @@ pub(crate) fn guard_tool_retry(
         return Ok(());
     };
     let e = &resources.execution;
-    let judged_anew = manual_retry || crate::controller_updates::before_this_host(e.finished);
+    // A failure settled by reconciling the original call names no end.
+    let judged_anew =
+        manual_retry || crate::controller_updates::before_this_host(e.finished.or(e.started));
     if let Some(failure) = &e.failure {
         let repeatable = resources
             .instance

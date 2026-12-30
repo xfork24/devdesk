@@ -10463,7 +10463,14 @@ fn a_tool_step_refused_before_this_host_started_may_run_again() {
     let execution = instance(&e, &run["id"])["steps"][0]["id"].clone();
     let key =
         concurrency::ResourceKey::new("workflow_step", json!([instance_id, execution]).to_string());
-    for (finished, allowed) in [(u64::from(u32::MAX) * 1000, false), (1, true)] {
+    let later = u64::from(u32::MAX) * 1000;
+    for (started, finished, allowed) in [
+        (1, Some(later), false),
+        (later, None, false),
+        (1, Some(1), true),
+        // Settled by reconciling the original call, which names no end.
+        (1, None, true),
+    ] {
         let selected = e
             .store
             .read_resources(std::slice::from_ref(&key))
@@ -10471,6 +10478,7 @@ fn a_tool_step_refused_before_this_host_started_may_run_again() {
             .remove(0);
         let mut step = selected.value.unwrap();
         step["status"] = json!("failed");
+        step["started"] = json!(started);
         step["finished"] = json!(finished);
         step["failure"] = json!({"code":"blocked","message":"同包还有未授权的项目",
             "kind":"technical","effect":"not_applied","source_ref":execution});
