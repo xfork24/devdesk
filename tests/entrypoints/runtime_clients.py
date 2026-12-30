@@ -44,6 +44,8 @@ class Line:
         # Since when a pair is dead.
         self.since = {}
         self.pairs = []
+        # From when to when nothing went through.
+        self.darkness = []
         # Lets a transaction that names this text reach the database, but not its answer.
         self.lose, self.lost = None, []
         self.count = 0
@@ -67,11 +69,19 @@ class Line:
 
     def freeze(self):
         self.dark = True
+        self.darkness.append([time.monotonic(), None])
         for pair in list(self.pairs):
             self.kill(pair)
 
     def thaw(self):
+        if self.dark:
+            self.darkness[-1][1] = time.monotonic()
         self.dark = False
+
+    def silent(self, since):
+        """Whether a caller may have met a dead connection. After the line is back, one that was
+        open before stays dead until the caller gives it up."""
+        return any(end is None or end + SILENT > since for _, end in self.darkness)
 
     def kill(self, pair):
         self.dead.add(id(pair))
