@@ -121,7 +121,9 @@ impl Member {
         }
         let mut queue = self.queue();
         let watch = queue.watch.get_or_insert_with(|| c.db.watch(&["request"]));
-        if !watch.rang() && !c.unsure() {
+        // Also while the answer to a claim is missing: its look follows after the pause. A failed
+        // claim wakes the rotation, which would otherwise ask as fast as it is refused.
+        if !watch.rang() {
             return Err(watch.again());
         }
         drop(queue);

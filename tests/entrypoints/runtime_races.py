@@ -1,5 +1,6 @@
-"""Several Controls and Runtimes work on the same keys and die at random. Afterwards plain SQL,
-which shares no code with the services, looks for anything that must never happen."""
+"""AC-16: several Controls and Runtimes work on the same keys. At random they die, and their ways to
+the database are cut, silent or slow. Afterwards plain SQL, which shares no code with the services,
+looks for anything that must never happen. `--seed` repeats the same faults, not the same timing."""
 
 import argparse
 import contextlib
@@ -12,7 +13,10 @@ import uuid
 from collections import Counter
 from pathlib import Path
 
+import runtime_invariants
 from domain_runtime import ROOT, until
+from runtime_clients import SESSIONS, SILENT, SPARE, Line, at, spared
+from runtime_invariants_planted import get
 from runtime_pool import crash, post
 from runtime_scenes import scene
 from runtime_semantics import stateful
@@ -44,20 +48,34 @@ def package(directory, manifest):
         worker.write(ADDER)
 
 
+OPEN = """SELECT count(*) FROM runtime_record WHERE kind='request'
+    AND body->>'status' NOT IN ('completed','failed','cancelled')"""
+# More than this need not wait for their turn to race for it, and all of it has to end in time.
+BACKLOG = 100
+
+
 class Load:
     """Callers that send everything twice, to two Controls, and never mind an error."""
 
     def __init__(self, pool, seconds):
         self.pool, self.end = pool, time.monotonic() + seconds
         self.controls, self.runtimes = [], []
-        self.sent, self.answers = {}, {}
+        self.sent, self.answers, self.seen = {}, {}, {}
         self.faults, self.kills = [], Counter()
+        self.refused, self.rights = 0, 1
+        self.waits, self.withdrawn = [], []
+        self.trouble = Counter()
+        self.lines, self.sessions = [], 0
+        self.open = 0
         self.lock = threading.Lock()
 
     def start(self, role):
+        line = Line(at(self.pool.cfg["database"]))
+        self.pool.callback(line.close)
+        self.lines.append(line)
         with self.lock:
-            process = self.pool.start(role)
-            process.url = self.pool.url
+            process = self.pool.start(role, database=line.through(self.pool.cfg["database"]))
+            process.url, process.line = self.pool.url, line
         (self.controls if role == "control" else self.runtimes).append(process)
         return process
 
@@ -73,8 +91,13 @@ class Load:
         return post(control.url, self.pool.tokens[role], "/rpc", body)["result"]
 
     def caller(self, seed):
-        dice = random.Random(seed)
+        dice, mine = random.Random(seed), []
         while self.going():
+            if mine and dice.random() < 0.5:
+                self.look(dice.choice(mine))
+            if self.open > BACKLOG:
+                time.sleep(0.2)
+                continue
             key = uuid.uuid4().hex
             add = dice.random() < 0.7
             title = f"add card{dice.randrange(CARDS)}" if add else "steps 4"
@@ -87,32 +110,93 @@ class Load:
                     rid = answer["request_id"]
                     if self.answers.setdefault(key, rid) != rid:
                         self.faults.append(f"{key} was accepted twice")
+                    mine.append(rid)
                     if not add and dice.random() < 0.2:
                         self.call(
                             "cancel", "requester", request_id=rid, command_id=key
                         )
+            if key in self.answers:
+                self.reuse(key)
             time.sleep(dice.random() * 0.2)
 
+    def reuse(self, key):
+        """The same key with another content is somebody's mistake, whoever answers him."""
+        try:
+            answer = self.call("submit", "requester", request_key=key, input={"title": "other"})
+        except AssertionError as error:
+            if "idempotency_conflict" in str(error):
+                self.refused += 1
+        except OSError:
+            pass
+        else:
+            self.faults.append(f"{key} was accepted with another input: {answer}")
+
+    def look(self, rid):
+        """What a caller saw a request end with is what everybody sees from then on."""
+        with contextlib.suppress(AssertionError, OSError):
+            r = self.call("get", "requester", request_id=rid)
+            if r["status"] in runtime_invariants.ENDED:
+                now = {"status": r["status"], "result": r["result"]}
+                if self.seen.setdefault(rid, now) != now:
+                    self.faults.append(f"{rid} ended twice: {self.seen[rid]} and {now}")
+
+    def clients(self):
+        """What the callers wrote down, for a scan that trusts nobody else."""
+        return [
+            {"key": key, "id": rid, "input": {"title": self.sent[key]}}
+            | self.seen.get(rid, {})
+            for key, rid in self.answers.items()
+        ]
+
+    def alone(self, method, **params):
+        """A call that needs the scope for itself. How long it takes counts whatever it ends with."""
+        control = random.choice(self.controls)
+        body = {"method": "service." + method, "params": dict(self.pool.scope, **params)}
+        start, answered = time.monotonic(), False
+        try:
+            answer = post(control.url, self.pool.tokens["admin"], "/rpc", body)["result"]
+            answered = True
+            return answer
+        finally:
+            took, silent = time.monotonic() - start, control.line.silent(start)
+            self.waits.append(
+                {"call": method, "took": took, "silent": silent, "answered": answered}
+            )
+
     def gatekeeper(self):
-        """Pauses the service for a moment again and again. It needs the scope for itself."""
-        waits = []
+        """Pauses the service for a moment again and again."""
         while self.going():
             for paused in (True, False):
                 with contextlib.suppress(AssertionError, OSError):
                     health = self.call("health", "admin")
                     revision = (health["admission"] or {}).get("revision", 0)
-                    start = time.monotonic()
-                    self.call(
+                    self.alone(
                         "admission",
-                        "admin",
                         paused=paused,
                         expected_revision=revision,
                         command_id=uuid.uuid4().hex,
                     )
-                    waits.append(time.monotonic() - start)
                 time.sleep(0.2)
+            self.withdraw()
             time.sleep(2)
-        self.waits = waits
+
+    def withdraw(self):
+        """AC-06: a right is taken away under the same load, with one command until it is."""
+        about = {"principal": "compensator", "role": "compensator", "expected_epoch": self.rights}
+        command, first, start = uuid.uuid4().hex, len(self.waits), time.monotonic()
+        while self.going():
+            with contextlib.suppress(AssertionError, OSError):
+                self.rights = self.alone("access.revoke", **about, command_id=command)["epoch"]
+                tries = self.waits[first:]
+                self.withdrawn.append(
+                    {
+                        "call": "withdrawn",
+                        "took": time.monotonic() - start,
+                        "silent": any(t["silent"] for t in tries),
+                        "tries": len(tries),
+                    }
+                )
+                return
 
     def reader(self):
         """In every snapshot the events are 1..n without a gap."""
@@ -123,6 +207,7 @@ class Load:
             ).split("|")
             if not (low == "1" and high == count == cursor):
                 self.faults.append(f"events {low}..{high}, {count} of {cursor}")
+            self.open = int(self.pool.sql(OPEN))
             time.sleep(0.05)
 
     def killer(self, seed):
@@ -132,10 +217,43 @@ class Load:
             role = dice.choice(["control", "runtime", "runtime"])
             group = self.controls if role == "control" else self.runtimes
             victim = dice.choice(group)
+            if spared(self.pool, victim, self.runtimes):
+                self.kills["spared"] += 1
+                continue
             crash(victim)
             self.kills[role] += 1
             self.start(role)
             group.remove(victim)
+
+    def weather(self, seed):
+        """One process at a time loses its way to the database, or finds it silent or slow."""
+        dice = random.Random(f"weather/{seed}")
+        while self.going():
+            time.sleep(1 + 2 * dice.random())
+            for one in self.lines:
+                one.forget()
+            self.sessions = max(self.sessions, int(self.pool.sql(SESSIONS)))
+            line = dice.choice(self.controls + self.runtimes).line
+            kind = dice.choice(["cut", "silent", "slow"])
+            self.trouble[kind] += 1
+            if kind == "cut":
+                line.cut()
+                continue
+            if kind == "silent":
+                line.freeze()
+            else:
+                line.delay = 0.02 + 0.08 * dice.random()
+            time.sleep(1 + 5 * dice.random())
+            line.thaw()
+            line.delay = 0
+
+
+def longest(waits):
+    """With a way to the database that works, and with one that was silent."""
+    return {
+        kind: round(max((w["took"] for w in waits if w["silent"] == silent), default=0), 2)
+        for kind, silent in (("reachable", False), ("silent", True))
+    }
 
 
 def rows(pool, query):
@@ -231,6 +349,67 @@ def invariants(pool, load):
     return {"requests": accepted, "most_running": most}
 
 
+class Planted:
+    """The deployment as it would be with one more thing wrong. Nothing of it is ever committed."""
+
+    def __init__(self, pool, change):
+        self.pool, self.change = pool, change
+
+    def sql(self, text):
+        return self.pool.sql(f"BEGIN;{self.change};{text};ROLLBACK;")
+
+
+# Each of them has to stop `invariants` with this message.
+PLANTED = {
+    "one request per key": """INSERT INTO runtime_record(scope,kind,key,body) SELECT scope,kind,'twin',body
+      FROM runtime_record WHERE kind='submission' LIMIT 1""",
+    "every request has its key": "DELETE FROM runtime_record WHERE key=(SELECT key FROM runtime_record WHERE kind='submission' LIMIT 1)",
+    "revisions follow each other": "DELETE FROM runtime_events WHERE cursor=(SELECT min(cursor) FROM runtime_events WHERE revision=2)",
+    "the record is its last event": """UPDATE runtime_record SET body=jsonb_set(body,'{revision}','999')
+      WHERE key=(SELECT key FROM runtime_record WHERE kind='request' LIMIT 1)""",
+    "one holder at a time": """UPDATE runtime_events SET event=jsonb_set(event,'{epoch}','77')
+      WHERE cursor=(SELECT max(cursor) FROM runtime_events WHERE event->>'type'='request.completed')""",
+    "each addition counts once": """UPDATE runtime_record SET body=jsonb_set(body,'{data,amount}','0')
+      WHERE kind='entity'""",
+    "additions end well": """INSERT INTO runtime_record(scope,kind,key,body) SELECT scope,kind,'ghost',
+      body||'{"status":"failed"}' FROM runtime_record WHERE kind='request' AND body#>>'{input,title}' LIKE 'add %' LIMIT 1;
+      INSERT INTO runtime_record(scope,kind,key,body) SELECT scope,kind,'ghost','{"receipt":{"request_id":"ghost"}}'
+      FROM runtime_record WHERE kind='submission' LIMIT 1""",
+    "the counters are what the records say": "UPDATE runtime_tally SET bytes=bytes+1",
+}
+
+
+def prove(pool, load):
+    """The checks above say so when it is wrong. Otherwise their silence means nothing."""
+    for name, change in PLANTED.items():
+        try:
+            invariants(Planted(pool, change), load)
+        except AssertionError as error:
+            assert name in str(error), (name, error)
+        else:
+            raise AssertionError(f"nobody noticed: {name}")
+    return len(PLANTED)
+
+
+def scanned(pool, load, args, layout):
+    """I1 to I11 from outside, with what the callers wrote down and the whole feed."""
+    scope = pool.sql("SELECT scope FROM runtime_authority")
+    pool.url = load.controls[0].url
+    facts = runtime_invariants.load(
+        pool.sql,
+        store={k: pool.cfg[k] for k in ("bucket", "access", "secret")},
+        clients=load.clients(),
+        feeds={scope: runtime_invariants.follow(pool, get)},
+    )
+    found = runtime_invariants.violations(facts)
+    size = runtime_invariants.counted(facts)
+    kept = {"seed": args.seed, "seconds": args.seconds, "looked_at": size, "violations": found}
+    (args.out / f"invariants-{layout}.json").write_text(json.dumps(kept, indent=1))
+    assert not found, found
+    assert size["clients"] and size["feed"] == size["events"] and size["objects"], size
+    return size
+
+
 def split(pool):
     """Layout 2 of the ledger."""
     source = f"{pool.database}:/tmp/runtime"
@@ -243,6 +422,23 @@ def split(pool):
             check=True,
             capture_output=True,
         )
+
+
+def ended(pool):
+    """Everything accepted comes to its end. What does not is shown."""
+    before, begun = int(pool.sql(OPEN)), time.monotonic()
+    try:
+        until(lambda: pool.sql(OPEN) == "0", 240)
+    except AssertionError:
+        left = rows(
+            pool,
+            """SELECT body->>'status' status,body->>'pending' pending,body->'error'->>'code' error,
+                 due IS NULL AS without_a_time,count(*),min(body->>'id') one
+               FROM runtime_record WHERE kind='request'
+               AND body->>'status' NOT IN ('completed','failed','cancelled') GROUP BY 1,2,3,4""",
+        )
+        print(f"{before} were open {time.monotonic() - begun:.0f}s ago, now {left}", flush=True)
+        raise
 
 
 def race(args, layout):
@@ -264,14 +460,13 @@ def race(args, layout):
             threading.Thread(target=load.gatekeeper),
             threading.Thread(target=load.reader),
             threading.Thread(target=load.killer, args=(args.seed,)),
+            threading.Thread(target=load.weather, args=(args.seed,)),
         ]
         for thread in work:
             thread.start()
         for thread in work:
             thread.join()
-        open_requests = """SELECT count(*) FROM runtime_record WHERE kind='request'
-            AND body->>'status' NOT IN ('completed','failed','cancelled')"""
-        until(lambda: pool.sql(open_requests) == "0", 240)
+        ended(pool)
         until(
             lambda: (
                 pool.sql(
@@ -282,10 +477,26 @@ def race(args, layout):
             240,
         )
         assert not load.faults, load.faults[:3]
-        assert load.waits and max(load.waits) < 10, load.waits
+        # A Control whose way to the database is silent gives a call up later. This case has no
+        # limit for a right that needs several calls then, because each of them has its own.
+        limits = [(one, SILENT + SPARE if one["silent"] else 10) for one in load.waits]
+        limits += [(one, 10) for one in load.withdrawn if not one["silent"]]
+        late = [one for one, limit in limits if one["took"] >= limit]
+        assert load.waits and load.withdrawn and not late, late
+        assert load.kills["control"] and load.kills["runtime"], load.kills
+        assert load.refused and load.rights > 1, (load.refused, load.rights)
         report = invariants(pool, load) | {
             "kills": load.kills,
-            "longest_wait_for_the_scope_s": round(max(load.waits), 2),
+            "network": load.trouble,
+            "most_sessions": load.sessions,
+            "same_key_other_input_refused": load.refused,
+            "rights_withdrawn": load.rights - 1,
+            "calls_for_the_scope": len(load.waits),
+            "not_answered": sum(not one["answered"] for one in load.waits),
+            "longest_wait_for_the_scope_s": longest(load.waits),
+            "longest_until_a_right_was_withdrawn_s": longest(load.withdrawn),
+            "planted_and_found": prove(pool, load),
+            "scan": scanned(pool, load, args, layout),
         }
         print(f"layout {layout}: {report}", flush=True)
 

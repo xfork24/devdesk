@@ -5,6 +5,7 @@ The order follows the target's signed receipts. Its own ledger judges every case
 
 import base64
 import json
+import os
 import signal
 import time
 
@@ -191,9 +192,12 @@ def expired_certificate(pool):
     return {"handling": handling}
 
 
-def outage(pool, seconds=10):
+def outage(pool):
     """AT-19: the bank charges, the answer is lost and the bank stays away longer than the
-    quick questions last. Somebody is told, nobody has to act, and nothing is charged twice."""
+    quick questions last. Somebody is told, nobody has to act, and nothing is charged twice.
+
+    DEVDESK_OUTAGE_SECONDS=600 is what the acceptance asks for."""
+    seconds = int(os.environ.get("DEVDESK_OUTAGE_SECONDS", HOLD_S))
     deadline = int(time.time() + seconds + 600) * 1000
     order = Order(pool, deadline=deadline)
     order.approve("reserve")
@@ -202,6 +206,7 @@ def outage(pool, seconds=10):
     key = order.approve("charge")
     until(lambda: charges(order))
     pool.targets["bank"].crash()
+    away = time.monotonic()
     step = order.wait(escalated=True)
     assert (step["op"], step["reason"]) == ("probe", "outcome_unconfirmed"), step
     handling = owned(order, "submit_evidence", "extend_probes", "cancel")
@@ -212,12 +217,16 @@ def outage(pool, seconds=10):
     quiet = len(pool.rpc("events", "admin", request_id=order.actor.id))
     assert quiet == events, "every question of a long outage is on the timeline"
     pool.targets["bank"].start()
+    away = time.monotonic() - away
+    assert away >= seconds, away
     # The hold of the stock has run out meanwhile, so the order is undone as the contract says.
     result = finish(order)
     assert charges(order) == [(10000,)]
     assert result["arrivals"][key][0] == ("execute", 1)
     assert all(op == "query" for op, _ in result["arrivals"][key][1:])
+    print(f"the bank was away for {away:.0f}s", flush=True)
     return {
+        "away_seconds": round(away),
         "handling": handling,
         "arrivals": result["arrivals"][key],
         "status": result["status"],
@@ -293,7 +302,7 @@ def finish(order):
 
 CASES = {
     "expired_certificate": expired_certificate,
-    "outage": lambda pool: outage(pool, HOLD_S),
+    "outage": outage,
     "late_confirmation": late_confirmation,
     "confirmation_without_body": confirmation_without_body,
     "renewal": renewal,

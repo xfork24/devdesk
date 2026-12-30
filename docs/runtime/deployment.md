@@ -98,7 +98,7 @@ Host 被强行结束时，陷入死循环的领域处理器容器不会自行退
 | `stop_drain_ms`、`stop_grace_ms` | 停机时限，默认 5000 和 30000。Control 先报告未就绪并等待前者，再用后者处理完已有请求。Runtime 用后者等待当前步骤 |
 | `stall_ms`、`agent_stall_ms`、`approval_warning_ms` | 步骤停滞、Agent 等待和审批等待的告警门槛 |
 | `limits` | 按 `tenant`、`project`、`service` 设置 `queue`、`running`、`micros`、`bytes` 上限。`bytes` 计已预留和已固定的对象，对象回收后立即释放 |
-| `connections` | 每个进程对每个数据库同时使用的业务事务连接数，默认 8，用到时才打开。续租和健康探测另有连接，每个进程对每个数据库还有两个连接：一个收通知，一个发通知并检查待办。各进程的总数不要超过数据库的 `max_connections` |
+| `connections` | 每个进程对每个数据库同时使用的业务事务连接数，默认 8，用到时才打开。续租和健康探测另有连接，每个进程对每个数据库还有两个连接：一个收通知，一个发通知并检查待办。各进程的总数不要超过数据库的 `max_connections`。机器失联后，数据库约 25 秒关闭它留下的连接 |
 
 ### 连接数据库
 
