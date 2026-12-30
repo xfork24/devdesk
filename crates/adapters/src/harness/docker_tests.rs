@@ -459,3 +459,11 @@ fn only_an_unseen_bind_source_is_asked_again() {
     }
     assert_eq!(MOUNT_VISIBILITY_PAUSES_MS.iter().sum::<u64>(), 15_500);
 }
+
+#[test]
+fn only_containers_of_a_deleted_data_set_are_homeless() {
+    let place = tempfile::tempdir().unwrap();
+    let here = place.path().display();
+    let listed = format!("one {here}\ntwo {here}/deleted root\nthree \nfour relative/root\n");
+    assert_eq!(homeless(&listed), ["two"]);
+}

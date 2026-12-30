@@ -1,15 +1,18 @@
 //! Where handler containers run. By default that is the `docker` of this machine, and their files
-//! lie in the temporary directory. A production node names a rootless Podman by its socket, and a
+//! lie in the state directory of the account. A production node names a rootless Podman by its socket, and a
 //! directory that the engine sees under the same path. The service manager may give both of them
 //! different temporary directories.
 //!
 //! An engine that cannot apply a limit starts the container without it and says nothing. So the
 //! limits are read back from inside a running worker before the node takes any work.
-use super::*;
+use super::{
+    shared_files::{self, SharedFile},
+    *,
+};
 use crate::{docker, process};
 use std::{
-    fs::{File, Permissions},
-    os::unix::fs::{MetadataExt, PermissionsExt},
+    fs::{DirBuilder, File, Permissions},
+    os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt},
     process::Command,
     sync::OnceLock,
     time::Duration,
@@ -122,11 +125,32 @@ pub(super) fn leave() {
     }
 }
 
-/// A file for the sandbox. The engine reads it under the same path.
-pub(super) fn file() -> std::io::Result<tempfile::NamedTempFile> {
+/// Where containers find the files they mount. The engine reads them under the same path.
+fn shelf() -> Result<PathBuf> {
+    if let Some(node) = DEPLOYED.get() {
+        return Ok(node.run.clone());
+    }
+    let directory = std::env::home_dir()
+        .ok_or_else(|| err("storage_error", "无法确定处理器文件目录"))?
+        .join(".local/state/devdesk/handlers");
+    DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&directory)
+        .map_err(storage)?;
+    Ok(directory)
+}
+
+/// A file for the sandbox, shared by everybody who mounts the same content.
+pub(crate) fn file(body: &[u8]) -> Result<SharedFile> {
+    shared_files::share(&shelf()?, body)
+}
+
+/// A directory for the notes of one run. A deployed node clears them with its other files.
+pub(crate) fn scratch() -> std::io::Result<tempfile::TempDir> {
     match DEPLOYED.get() {
-        Some(node) => tempfile::NamedTempFile::new_in(&node.run),
-        None => tempfile::NamedTempFile::new(),
+        Some(node) => tempfile::tempdir_in(&node.run),
+        None => tempfile::tempdir(),
     }
 }
 
@@ -139,6 +163,11 @@ fn client(node: Option<&Node>) -> Command {
             .args(["--url", &node.url]);
     }
     command
+}
+
+/// Whether a production node named its engine. Such a node runs no egress networks.
+pub(crate) fn deployed() -> bool {
+    DEPLOYED.get().is_some()
 }
 
 pub(crate) fn engine() -> Command {
@@ -169,12 +198,26 @@ pub(crate) fn ask(args: &[&str]) -> Result<process::Output> {
     process::capture_command_split(command, LIMIT, None)
 }
 
+/// Containers of this process that a busy engine did not remove when asked.
+static LEFT: Mutex<Vec<String>> = Mutex::new(vec![]);
+
 pub(crate) fn remove(container: &str) {
-    let _ = match DEPLOYED.get() {
+    if !removed(container) {
+        LEFT.lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .push(container.into());
+    }
+}
+
+fn removed(container: &str) -> bool {
+    match DEPLOYED.get() {
         // Without a time Podman first waits ten seconds for a process that ignores SIGTERM.
         Some(_) => ask(&["rm", "--force", "--time=0", "--ignore", container]),
         None => ask(&["rm", "-f", container]),
-    };
+    }
+    .is_ok_and(|output| {
+        output.code == 0 || String::from_utf8_lossy(&output.stderr).contains("No such container")
+    })
 }
 
 /// Whether the engine answers. A deployed one must not run as root.
@@ -247,10 +290,17 @@ pub(super) fn image(reference: &str) -> Result<()> {
     ))
 }
 
-/// Ends containers of processes that are gone. A handler in an endless loop outlives its host.
+/// Ends containers of processes that are gone, and those that could not be removed before. A handler
+/// in an endless loop outlives its host.
 pub(crate) fn sweep() {
+    if let Ok(shelf) = shelf() {
+        shared_files::forget(&shelf, shared_files::UNUSED);
+    }
+    for container in std::mem::take(&mut *LEFT.lock().unwrap_or_else(|p| p.into_inner())) {
+        remove(&container);
+    }
     let Some(node) = DEPLOYED.get() else {
-        return crate::docker_lease::sweep("worker");
+        return crate::docker_lease::sweep();
     };
     let ours = format!("--filter=label={NODE}={}", node.directory.display());
     let format = format!("--format={{{{.ID}}}} {{{{index .Labels \"{RUN}\"}}}}");

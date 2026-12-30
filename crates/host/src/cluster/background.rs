@@ -194,6 +194,16 @@ pub(super) fn jobs(c: &Arc<Cluster>, role: Role) -> Outcome<Vec<Job>> {
     let mut jobs = vec![];
     if role == Role::Runtime {
         jobs.push(Job::every(c, "node report", node::LOOK, |c| node::report(c)).always());
+        // Several services share the node and its containers. The first one that asks does it.
+        jobs.push(
+            Job::every(c, "container upkeep", Duration::from_secs(60), |_| {
+                if devdesk_adapters::harness::upkeep_due() {
+                    devdesk_adapters::harness::upkeep();
+                }
+                Ok(())
+            })
+            .always(),
+        );
     }
     jobs.push(Job::every(c, "configuration", policy::LOOK, policy::look).always());
     let changed = Job::every(c, "rules", Duration::from_secs(60), policy::refresh);

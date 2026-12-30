@@ -57,7 +57,7 @@ impl ports::Harness for Judge {
         }
         use std::sync::atomic::Ordering::SeqCst;
         let one_less = |left: usize| left.checked_sub(1);
-        if self.silent.fetch_update(SeqCst, SeqCst, one_less).is_ok() {
+        if self.silent.try_update(SeqCst, SeqCst, one_less).is_ok() {
             self.said.lock().unwrap().extend([
                 O::Admitted {
                     turn: turn.clone(),

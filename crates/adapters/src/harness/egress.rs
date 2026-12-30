@@ -3,10 +3,10 @@
 use super::*;
 use crate::process::{Output, capture_split};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     net::{IpAddr, SocketAddr},
-    sync::OnceLock,
-    time::Duration,
+    sync::{Mutex, OnceLock},
+    time::{Duration, Instant},
 };
 use uuid::Uuid;
 
@@ -235,6 +235,56 @@ pub(crate) fn cleanup(operation: Uuid, remove_network: bool) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Far longer than a Host takes from the network of an operation to its container.
+const UNCLAIMED: Duration = Duration::from_secs(30 * 60);
+
+/// Removes the networks and relays of operations that never got a container or lost it: their Host
+/// was killed in between, or the engine refused the removal. A Host that lives keeps both until its
+/// container exists, so only what stays without one for a long time is taken.
+pub(crate) fn sweep() {
+    static SEEN: Mutex<BTreeMap<Uuid, Instant>> = Mutex::new(BTreeMap::new());
+    let labels = |command: &[&str], label: &str| -> Result<BTreeSet<Uuid>> {
+        let mut args: Vec<String> = command.iter().map(|arg| (*arg).into()).collect();
+        args.extend([
+            format!("--filter=label={label}"),
+            format!("--format={{{{.Label {label:?}}}}}"),
+        ]);
+        let listed = required(args, "无法核对出站资源的归属")?;
+        Ok(listed.lines().filter_map(|id| id.parse().ok()).collect())
+    };
+    let found = labels(&["network", "ls"], OWNERSHIP).and_then(|mut owned| {
+        owned.extend(labels(&["ps", "--all"], OWNERSHIP)?);
+        Ok((owned, labels(&["ps", "--all"], "devdesk.operation")?))
+    });
+    let Ok((owned, used)) = found else {
+        return;
+    };
+    let mut seen = SEEN.lock().unwrap_or_else(|p| p.into_inner());
+    for operation in unclaimed(&mut seen, &owned, &used, Instant::now()) {
+        match cleanup(operation, true) {
+            Ok(()) => eprintln!("egress of an ended operation removed: {operation}"),
+            Err(error) => eprintln!("egress of an ended operation: {}", error.message),
+        }
+    }
+}
+
+/// Which operations have been without a container for the whole time. `seen` is kept between calls.
+fn unclaimed(
+    seen: &mut BTreeMap<Uuid, Instant>,
+    owned: &BTreeSet<Uuid>,
+    used: &BTreeSet<Uuid>,
+    now: Instant,
+) -> Vec<Uuid> {
+    let idle: BTreeSet<_> = owned.difference(used).copied().collect();
+    seen.retain(|operation, _| idle.contains(operation));
+    idle.into_iter()
+        .filter(|operation| {
+            let since = *seen.entry(*operation).or_insert(now);
+            now.saturating_duration_since(since) >= UNCLAIMED
+        })
+        .collect()
 }
 
 fn prepare_relay_image() -> Result<()> {
@@ -468,6 +518,26 @@ mod tests {
         assert!(Route::trusted("http://host.docker.internal:45931", true).is_err());
         assert!(Route::trusted("https://control-plane.example:8443", false).is_err());
         assert!(Route::trusted("http://127.0.0.1:45932", true).is_ok());
+    }
+
+    #[test]
+    fn a_network_goes_only_after_it_stayed_without_a_container() {
+        let [waiting, working] = [Uuid::new_v4(), Uuid::new_v4()];
+        let owned = BTreeSet::from([waiting, working]);
+        let used = BTreeSet::from([working]);
+        let mut seen = BTreeMap::new();
+        let start = Instant::now();
+        let mut at = |minutes: u64, used: &BTreeSet<Uuid>| {
+            let now = start + Duration::from_secs(minutes * 60);
+            unclaimed(&mut seen, &owned, used, now)
+        };
+        assert!(at(0, &used).is_empty());
+        assert!(at(29, &used).is_empty());
+        // Its container came after all, and the time starts again when that is gone.
+        assert!(at(30, &owned).is_empty());
+        assert!(at(31, &used).is_empty());
+        assert!(at(60, &used).is_empty());
+        assert_eq!(at(61, &used), [waiting]);
     }
 
     #[test]

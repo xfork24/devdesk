@@ -270,7 +270,7 @@ pub(super) fn run(args: &[String]) -> Outcome<()> {
     }
     config::machine(&desk.cfg)?;
     // Containers of a process that was killed end by themselves, but not at once.
-    devdesk_adapters::harness::turn::sweep();
+    devdesk_adapters::harness::upkeep();
     startup::tell("READY=1");
     let _about = journal::about(&desk.cfg.title(), None);
     journal::write(Info, "agent.ready", json!({}));

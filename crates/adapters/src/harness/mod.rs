@@ -47,6 +47,32 @@ pub(crate) const DSH_STARTUP_TIMEOUT: std::time::Duration = std::time::Duration:
 /// than a quiet tool run (a test suite), shorter than the step budgets it guards.
 pub(crate) const STALL_LIMIT: std::time::Duration = std::time::Duration::from_secs(20 * 60);
 
+/// How often a process looks for containers that nobody owns any more.
+const UPKEEP: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+static LAST_UPKEEP: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
+pub fn upkeep_due() -> bool {
+    let last = LAST_UPKEEP.lock().unwrap_or_else(|p| p.into_inner());
+    last.is_none_or(|last| last.elapsed() >= UPKEEP)
+}
+
+/// Frees the containers, networks, files and receipts of processes that ended without doing it, and
+/// those that a busy engine refused to give up. Every process may do it for all others.
+pub fn upkeep() {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    // A sweep that is still running covers this one as well.
+    let Ok(_one) = ONE.try_lock() else {
+        return;
+    };
+    *LAST_UPKEEP.lock().unwrap_or_else(|p| p.into_inner()) = Some(std::time::Instant::now());
+    let _span = crate::performance::Span::new("containers.upkeep");
+    crate::domain_packages::sandbox::sweep();
+    if !crate::domain_packages::sandbox::deployed() {
+        egress::sweep();
+        crate::docker::sweep();
+    }
+}
+
 /// A stalled model stream: nothing received for `STALL_LIMIT` while no human
 /// decision is pending, in a turn whose budget would otherwise wait longer.
 pub(crate) fn stalled(

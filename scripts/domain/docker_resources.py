@@ -13,7 +13,8 @@ import uuid
 MANAGER = "devdesk.managed-by=devdesk"
 DATABASE = "/var/lib/postgresql/data"
 PURPOSES = {"postgres", "store", "standby", "patroni", "etcd", "agent-node",
-            "model-catalog", "protocol-probe", "agent", "worker", "harness-probe", "peer", "sandbox-probe"}
+            "model-catalog", "protocol-probe", "agent", "worker", "claude-login", "claude-models",
+            "mount-preflight", "mount-refresh", "scratch-tools", "harness-probe", "peer", "sandbox-probe"}
 
 
 def registry():

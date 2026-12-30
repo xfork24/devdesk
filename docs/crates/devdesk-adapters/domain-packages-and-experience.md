@@ -20,7 +20,8 @@
   - 固定基础镜像摘要（`IMAGE = "sha256:..."`、`RUNTIME = "node-24"`、`API = 2`），调用超时 15 秒，握手超时 45 秒；`limits()` 将资源限制暴露给 `/capabilities`；
   - `describe(package, runtime)` 核对每个模块导出的处理器与清单一致；
   - `invoke(...)` 从池中取一个 worker 执行一次调用；业务拒绝返回 `domain_handler_rejected`，容器、协议和超时异常返回 `domain_worker_failed`。
-- **[domain_packages/sandbox.rs](../../../crates/adapters/src/domain_packages/sandbox.rs)**：决定容器在哪里运行。默认使用本机 `docker` 与临时目录；生产节点调用 `deploy(...)` 后改用指定套接字的 rootless Podman 与部署目录。启动时清理已退出进程留下的文件与容器，`confined(...)` 核对 [node-check.mjs](../../../crates/adapters/runtime/node-check.mjs) 从容器内回读的隔离限制。
+- **[domain_packages/sandbox.rs](../../../crates/adapters/src/domain_packages/sandbox.rs)**：决定容器在哪里运行。默认使用本机 `docker` 与 `~/.local/state/devdesk/handlers`；生产节点调用 `deploy(...)` 后改用指定套接字的 rootless Podman 与部署目录。`sweep()` 清理已退出进程留下的文件与容器，由 `harness::upkeep` 在启动时和运行中定期调用，`confined(...)` 核对 [node-check.mjs](../../../crates/adapters/runtime/node-check.mjs) 从容器内回读的隔离限制。
+- **[domain_packages/shared_files.rs](../../../crates/adapters/src/domain_packages/shared_files.rs)**：容器挂载的处理器文件，按内容命名并由各容器共用，久未使用且无人占用时删除。
 - **[domain_packages/wasm_worker.rs](../../../crates/adapters/src/domain_packages/wasm_worker.rs)**：用 `wasmi` 执行 WASM 处理器，内存上限 128 MiB，指令上限 5000 万，无文件和网络能力。
 - **[runtime/domain-worker.mjs](../../../crates/adapters/runtime/domain-worker.mjs)**：容器内的引导脚本。池中的 worker 以 `--serve` 启动，加载一次包入口（`export const handlers = { "package.handler": (input, core) => value }`），再逐行处理 JSON-RPC 请求。入口模块不做 I/O，用带自定义 `code` 的 `Error` 表示业务拒绝。
 

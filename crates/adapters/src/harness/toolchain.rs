@@ -16,9 +16,9 @@ pub fn register_domain_sdk(root: PathBuf) {
     let _ = DOMAIN_SDK.set(root);
 }
 
-/// The managed Node test imports the SDK in an offline, read-only checkout.
-/// Only expose its public fixture runner and local imports. The CLI, worker,
-/// project files and credentials are not part of this mount.
+/// The tests of a domain package import the SDK in an offline, read-only
+/// checkout. Only expose its public fixture runner and local imports. The CLI,
+/// worker, project files and credentials are not part of this mount.
 #[derive(Serialize)]
 pub(crate) struct TestModule {
     pub source: PathBuf,
@@ -28,18 +28,22 @@ pub(crate) struct TestModule {
 
 pub(crate) const TEST_SDK: &str = "/opt/devdesk/test-sdk";
 
-pub(crate) fn test_modules(work: &Path, command: &[String]) -> Result<Vec<TestModule>> {
-    let Some(root) = DOMAIN_SDK.get() else {
-        return Ok(Vec::new());
-    };
-    if !command
-        .iter()
-        .any(|arg| arg == "/work/tests/package.test.mjs")
-        || !work.join(".devdesk/template.json").is_file()
-    {
-        return Ok(Vec::new());
+/// Every test of a domain package gets them, not only the managed
+/// `tests/package.test.mjs`: the authoring rules tell the author to import the
+/// same runner in the package's own tests.
+pub(crate) fn test_modules(work: &Path) -> Result<Vec<TestModule>> {
+    match DOMAIN_SDK.get() {
+        Some(root) => package_modules(root, work),
+        None => Ok(Vec::new()),
     }
-    fixture_modules(root)
+}
+
+fn package_modules(root: &Path, work: &Path) -> Result<Vec<TestModule>> {
+    if work.join(".devdesk/template.json").is_file() {
+        fixture_modules(root)
+    } else {
+        Ok(Vec::new())
+    }
 }
 
 /// The platform's table of material operations. The runner reports a call the
@@ -214,6 +218,16 @@ mod tests {
         assert!(
             script.contains("exec node /opt/devdesk/toolchain/sdk/domain/cli/devdesk-domain.mjs")
         );
+    }
+
+    #[test]
+    fn every_test_of_a_domain_package_gets_the_fixture_runner() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sdk/domain");
+        let work = tempfile::tempdir().unwrap();
+        assert!(package_modules(&root, work.path()).unwrap().is_empty());
+        fs::create_dir(work.path().join(".devdesk")).unwrap();
+        fs::write(work.path().join(".devdesk/template.json"), "{}").unwrap();
+        assert_eq!(package_modules(&root, work.path()).unwrap().len(), 8);
     }
 
     #[test]

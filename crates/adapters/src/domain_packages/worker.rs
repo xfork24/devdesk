@@ -6,7 +6,7 @@
 //! Workers are keyed by package digest and entry path, recycled after a call ceiling or idle TTL,
 //! evicted LRU when the pool reaches its retention threshold, and removed on timeout or
 //! protocol/worker failure so a tainted container is never reused.
-use super::{sandbox, *};
+use super::{sandbox, shared_files::SharedFile, *};
 use std::{
     collections::{BTreeMap, VecDeque},
     io::{BufRead, BufReader, Read, Write},
@@ -37,6 +37,8 @@ const TIMED_OUT: &str = "domain_worker_timeout";
 const STOPPED: &str = "domain_worker_stopped";
 /// How soon a waiting call notices that it was given up.
 const STOP_POLL: Duration = Duration::from_millis(50);
+/// How long a worker may take to leave after its input ended. Then it is removed by force.
+const LEAVING: Duration = Duration::from_secs(1);
 /// The protocol the bootstrap speaks; a handshake names it.
 pub const API: u64 = 2;
 const MEMORY_MB: u64 = 128;
@@ -135,13 +137,13 @@ struct WorkerKey {
 }
 
 struct PooledWorker {
-    _lease: Option<crate::docker_lease::Lease>,
+    lease: Option<crate::docker_lease::Lease>,
     child: Child,
     stdin: Option<ChildStdin>,
     responses: mpsc::Receiver<std::io::Result<String>>,
     stderr_buf: Arc<Mutex<Vec<u8>>>,
-    _bootstrap: tempfile::NamedTempFile,
-    _entry: tempfile::NamedTempFile,
+    _bootstrap: SharedFile,
+    _entry: SharedFile,
     calls_served: u64,
     last_used: Instant,
 }
@@ -150,6 +152,20 @@ impl Drop for PooledWorker {
     fn drop(&mut self) {
         // Closing stdin asks `domain-worker.mjs --serve` to exit cleanly on EOF.
         let _ = self.stdin.take();
+        let patience = Instant::now() + LEAVING;
+        while Instant::now() < patience {
+            match self.child.try_wait() {
+                // Killed by somebody else, the client did not see its container go.
+                Ok(Some(status)) if status.code().is_some() => {
+                    if let Some(lease) = &mut self.lease {
+                        lease.ended();
+                    }
+                    return;
+                }
+                Ok(None) => std::thread::sleep(Duration::from_millis(10)),
+                _ => break,
+            }
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -157,8 +173,8 @@ impl Drop for PooledWorker {
 
 impl PooledWorker {
     fn spawn(backend: WorkerBackend, domain: &str, entry_bytes: &[u8]) -> Result<Self> {
-        let bootstrap = mounted(BOOTSTRAP.as_bytes())?;
-        let entry = mounted(entry_bytes)?;
+        let bootstrap = sandbox::file(BOOTSTRAP.as_bytes())?;
+        let entry = sandbox::file(entry_bytes)?;
         let (mut command, lease) = match backend {
             WorkerBackend::Docker => {
                 let container =
@@ -274,7 +290,7 @@ impl PooledWorker {
             }
         });
         Ok(Self {
-            _lease: lease,
+            lease,
             child,
             stdin: Some(stdin),
             responses: rx,
@@ -742,11 +758,6 @@ pub fn reap_idle_workers() {
     GLOBAL_POOL.reap_idle_workers();
 }
 
-/// Removes handler containers of Hosts that were killed.
-pub fn remove_abandoned_workers() {
-    sandbox::sweep();
-}
-
 /// Stops all idle pooled containers and clears cached WASM modules (e.g. on Host graceful shutdown).
 pub fn shutdown_pool() {
     GLOBAL_POOL.shutdown();
@@ -785,20 +796,6 @@ pub fn check_node(start: bool) -> Result<()> {
     require(hello["api"] == API, "领域 worker 握手版本不符")?;
     let found = ask("invoke", json!({"handler":sandbox::CHECK_HANDLER}))?;
     sandbox::confined(&found, MEMORY_MB << 20, CPUS, PIDS)
-}
-
-/// A file of the package or of the kernel, readable in the sandbox only.
-fn mounted(body: &[u8]) -> Result<tempfile::NamedTempFile> {
-    let mut file = sandbox::file().map_err(storage)?;
-    file.write_all(body).map_err(storage)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        file.as_file()
-            .set_permissions(fs::Permissions::from_mode(0o444))
-            .map_err(storage)?;
-    }
-    Ok(file)
 }
 
 /// Ask the worker of one module. Each module (the runtime entry, or a service's
@@ -968,7 +965,7 @@ mod tests {
             let mut state = pool.state.lock().unwrap();
             let worker = state.idle.get_mut(&key).unwrap().front_mut().unwrap();
             worker.last_used -= pool.config().idle_ttl;
-            worker._lease.as_ref().unwrap().container_id().unwrap()
+            worker.lease.as_ref().unwrap().container_id().unwrap()
         };
         let inspected = crate::process::capture(
             "docker",
@@ -1128,6 +1125,12 @@ export const handlers = {
         assert_eq!(r2["calls"], 1);
         assert_eq!(pool.stats()["spawns"], 1);
         assert_eq!(pool.stats()["reuses"], 1);
+        // Workers of one module mount the same files, however many there are.
+        let [one, two] =
+            [(); 2].map(|()| PooledWorker::spawn(WorkerBackend::LocalNode, "a", entry_a).unwrap());
+        assert_eq!(one._entry.path(), two._entry.path());
+        assert_eq!(one._bootstrap.path(), two._bootstrap.path());
+        drop((one, two));
 
         // Business refusal keeps the worker warm & reusable!
         let refused = pool

@@ -74,10 +74,6 @@ pub fn ready(image: &str) -> Result<()> {
     confined(&mut wire)
 }
 
-pub fn sweep() {
-    sandbox::sweep();
-}
-
 fn pinned(image: &str) -> Result<()> {
     let digest = image
         .rsplit_once("sha256:")

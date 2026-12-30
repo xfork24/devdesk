@@ -378,25 +378,15 @@ pub fn discover_dsh_models(
             })
         })
         .ok_or_else(|| err("runtime_unavailable", "DSH 目录镜像没有可核对的身份"))?;
-    let root = PathBuf::from(store.root());
-    let files = tempfile::Builder::new()
-        .prefix("dsh-model-catalog-")
-        .tempdir_in(&root)
-        .map_err(storage)?;
-    let plugin = files.path().join("catalog.mjs");
-    let patch = files.path().join("catalog.yml");
-    std::fs::write(
-        &plugin,
-        include_bytes!("../../runtime/dsh-model-catalog.mjs"),
-    )
-    .map_err(storage)?;
-    std::fs::write(
-        &patch,
+    let plugin = crate::domain_packages::sandbox::file(include_bytes!(
+        "../../runtime/dsh-model-catalog.mjs"
+    ))?;
+    let patch = crate::domain_packages::sandbox::file(
         format!(
             "- id: sdk-jsonrpc-server\n  disabled: true\n- id: schedule\n  disabled: true\n- id: session-telemetry-otel\n  disabled: true\n- id: session-log-deepseek\n  disabled: true\n- insert:\n  - id: devdesk-model-catalog\n    name: /run/devdesk/catalog.mjs\n{config}"
-        ),
-    )
-    .map_err(storage)?;
+        )
+        .as_bytes(),
+    )?;
     let mut command = std::process::Command::new("docker");
     let name = format!("devdesk-model-catalog-{}", id());
     command.arg("run");
@@ -427,6 +417,7 @@ pub fn discover_dsh_models(
     command.args(["--network", "none"]);
     for (source, destination) in [(&plugin, "catalog.mjs"), (&patch, "catalog.yml")] {
         let path = source
+            .path()
             .to_str()
             .ok_or_else(|| err("invalid_params", "DSH 目录路径无效"))?;
         require(

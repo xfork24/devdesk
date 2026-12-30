@@ -149,6 +149,17 @@ impl Workspace {
                 },
             )?;
         }
+        if maintain && !should_stop() && devdesk_adapters::harness::upkeep_due() {
+            self.background.spawn(
+                "global:stage:container_upkeep".into(),
+                "global".into(),
+                None,
+                || {
+                    devdesk_adapters::harness::upkeep();
+                    Ok(())
+                },
+            )?;
+        }
         // A delivered delegation can start a workflow, so it waits for the restart.
         if maintain && !draining && !should_stop() && !opened.is_empty() {
             let workspace = self.clone();

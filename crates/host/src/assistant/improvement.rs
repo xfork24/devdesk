@@ -64,7 +64,7 @@ fn only(input: &Value, allowed: &[&str]) -> Result<()> {
         input
             .as_object()
             .is_some_and(|o| o.keys().all(|k| allowed.contains(&k.as_str()))),
-        &format!("input 只接受 {}", allowed.join("、")),
+        format!("input 只接受 {}", allowed.join("、")),
     )
 }
 
@@ -84,7 +84,7 @@ fn plan(ask: Ask<'_>, operation: &str, id: &str, input: &Value) -> Result<Value>
             let view = string(input, "view")?;
             require(
                 VIEWS.contains(&view),
-                &format!("view 可取 {}", VIEWS.join("、")),
+                format!("view 可取 {}", VIEWS.join("、")),
             )?;
             Ok(json!({"kind":"read","params":input}))
         }
@@ -141,7 +141,7 @@ fn decide(ask: Ask<'_>, id: &str, input: &Value) -> Result<Value> {
     let action = decision["action"].as_str().unwrap_or_default();
     require(
         DECISIONS.contains(&action),
-        &format!(
+        format!(
             "decision.action 可取 {}。转交源码项目请用 improvement:hand_over",
             DECISIONS.join("、")
         ),

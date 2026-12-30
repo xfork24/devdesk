@@ -11,6 +11,7 @@ use std::{
 use uuid::Uuid;
 
 pub mod sandbox;
+mod shared_files;
 pub mod signature;
 mod storage;
 pub mod wasm_worker;

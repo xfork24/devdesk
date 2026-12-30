@@ -1,7 +1,7 @@
 //! Docker resource service. Agents receive an isolated work directory, never the daemon socket.
 use super::*;
-use crate::harness::egress;
 use crate::process::{Output, capture, capture_split};
+use crate::{docker_lease, harness::egress};
 use std::{sync::Mutex, time::Duration};
 use uuid::Uuid;
 
@@ -447,8 +447,6 @@ impl DockerSandbox {
         );
         let operation = Uuid::new_v4();
         let mut args = vec![
-            "run".into(),
-            "--rm".into(),
             "--pull=never".into(),
             "--user=0:0".into(),
             "--cap-drop=ALL".into(),
@@ -468,7 +466,7 @@ impl DockerSandbox {
             args.extend(["--add-host".into(), host.clone()]);
         }
         args.extend([image_id.into(), "-euc".into(), script.into()]);
-        let output = capture_split("docker", &args, Duration::from_secs(90))?;
+        let output = docker_lease::run("scratch-tools", &args, Duration::from_secs(90))?;
         if output.code != 0 {
             return Err(err(
                 "rebase_runtime_unavailable",
@@ -685,8 +683,6 @@ impl DockerSandbox {
             // probe uses our pinned infrastructure image and receives no
             // credentials. This mount never enters the workload container.
             let args = vec![
-                "run".into(),
-                "--rm".into(),
                 "--pull=never".into(),
                 "--network=none".into(),
                 "--cap-drop=ALL".into(),
@@ -707,7 +703,7 @@ impl DockerSandbox {
                     .to_string_lossy()
                     .into_owned(),
             ];
-            if capture_split("docker", &args, timeout.min(Duration::from_secs(5)))
+            if docker_lease::run("mount-refresh", &args, timeout.min(Duration::from_secs(5)))
                 .is_ok_and(|output| output.code == 0)
             {
                 return true;
@@ -1032,7 +1028,7 @@ impl DockerSandbox {
         let environment = runtime_environment();
         identity["runtime_environment"] = json!(environment);
         let test_modules = if spec.purpose == ContainerPurpose::Tests {
-            crate::harness::toolchain::test_modules(&work, &spec.command)?
+            crate::harness::toolchain::test_modules(&work)?
         } else {
             Vec::new()
         };
@@ -1347,8 +1343,6 @@ impl DockerSandbox {
             ),
         ];
         let mut probe_args = vec![
-            "run".into(),
-            "--rm".into(),
             "--pull=never".into(),
             "--network=none".into(),
             "--cap-drop=ALL".into(),
@@ -1720,7 +1714,7 @@ done"#;
         ]);
         args.extend(spec.command[1..].iter().cloned());
         let preflight = || {
-            capture_split("docker", &probe_args, Duration::from_secs(60))
+            docker_lease::run("mount-preflight", &probe_args, Duration::from_secs(60))
                 .map_err(|e| e.technical_not_applied())
         };
         let mut probe = preflight()?;
@@ -1877,6 +1871,50 @@ done"#;
         }
         egress::cleanup(Self::operation(operation_id)?, true)
     }
+}
+
+/// Removes stopped containers whose data set was deleted. No Host will ever ask for them again.
+pub(crate) fn sweep() {
+    // Another engine may hold the containers of another machine, whose directories we cannot see.
+    if require_local_daemon().is_err() {
+        return;
+    }
+    let args = [
+        "ps",
+        "--all",
+        "--no-trunc",
+        "--filter=label=devdesk.managed-by=devdesk",
+        "--filter=label=devdesk.root",
+        "--filter=status=created",
+        "--filter=status=exited",
+        "--filter=status=dead",
+        r#"--format={{.ID}} {{.Label "devdesk.root"}}"#,
+    ]
+    .map(String::from);
+    let timeout = Duration::from_secs(15);
+    let Ok(listed) = capture_split("docker", &args, timeout) else {
+        return;
+    };
+    for id in homeless(&String::from_utf8_lossy(&listed.stdout)) {
+        // Without force: one that was started in the meantime stays.
+        let removed = capture_split("docker", &["rm".into(), id.into()], timeout);
+        if removed.is_ok_and(|output| output.code == 0) {
+            eprintln!("container of a deleted data set removed: {id}");
+        }
+    }
+}
+
+fn homeless(listed: &str) -> Vec<&str> {
+    listed
+        .lines()
+        .filter_map(|row| row.split_once(' '))
+        .filter(|(_, root)| {
+            Path::new(root).is_absolute()
+                && fs::symlink_metadata(root)
+                    .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+        })
+        .map(|(id, _)| id)
+        .collect()
 }
 
 pub(crate) fn disconnected(stderr: &[u8]) -> bool {
