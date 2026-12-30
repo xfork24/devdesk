@@ -923,7 +923,7 @@ fn confirmed_rules_bind_obligations_to_required_outputs_predecessors_and_human_d
     constrain(&mut ok, &rules, false).unwrap();
     // Revision validation receives compiled steps, unlike the original draft.
     let mut compiled = ok.clone();
-    compiled.steps[0].access.tool_refs = vec!["builtin-tool-workflow-outputs-read:4".into()];
+    compiled.steps[0].access.tool_refs = vec!["outputs-read:1".into()];
     let mut revised = compiled.clone();
     revised.steps[0]
         .task_instructions

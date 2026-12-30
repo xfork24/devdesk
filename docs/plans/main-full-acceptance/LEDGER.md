@@ -155,6 +155,7 @@
 | 6-9 | 1 | 5 | 生产环境能执行 Agent 步骤，执行端中断后不重复计费 | `runtime_executor.py`、`runtime_turns.py`、`runtime_tools.py`、审批页面各套 | `6a2b536ce` | 2026-12-30 | 未验证 | executor-1、turns-1、tools-1、tools-card-1、desk-1、desk-ui-1、suite-W-1 已通过 | GLM 真实多轮调用待做 |
 | AT-11 | 1 | 5 | 许可事务响应丢失后以原身份重查，派发不重复 | `runtime_saga.py` | `ce8d477d9` | 2026-12-30 | 未验证 | saga-full-1 已通过 | 重复请求来自迟到的旧适配器，没有单独的出口代理重投 |
 | AT-26 | 1 | 5 | 节点与目标时钟相差 3 秒不重复生效 | `runtime_saga_isolation.py` | `843f5b9a6` | 2026-12-30 | 未验证 | saga-isolation-1 已通过 | 只在单机上移动时钟，正式要求三台主机 |
+| AT-28 | 1 | 5 | 200 个随机种子下订单、退款、撤权、崩溃、丢包随机组合，I4、I5、I7、I11 全部成立 | `cargo test -p devdesk-core --lib service_transactions::tests::model` | `5513fd5d6` | 2026-12-31 | 通过 | 200 个种子，每个 140 步，4.3 秒 | 此前的批次把过滤名写成 `service_transactions::model_tests`，实际执行 0 个用例，不计入 |
 
 ## 问题
 
