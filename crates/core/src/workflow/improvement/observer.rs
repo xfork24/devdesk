@@ -134,6 +134,13 @@ struct Seen {
     missed: Vec<Value>,
 }
 
+/// Whether a manager drives the run and decides in the operator's place. Under `rust` and
+/// `manual` people sign every decision, also while a manager handles one step for `rust`.
+fn managed(driver: &Value) -> bool {
+    matches!(driver["mode"].as_str(), Some("agent" | "agent_auto"))
+        && driver["origin"]["kind"] != "driver"
+}
+
 /// Keeps what can be read. A conflict passes, so the whole page is read again instead.
 fn readable<T>(result: Result<T>, record: &str, missed: &mut Vec<Value>) -> Result<Option<T>> {
     match result {
@@ -662,7 +669,8 @@ impl Engine {
     }
 
     /// Whether a signal belongs to business work. A run RSI started itself must not start
-    /// another one, and only a silent run counts an operator's command as a trouble.
+    /// another one, and only a silent run its manager drives counts an operator's command as a
+    /// trouble.
     fn is_business(&self, signal: &Signal) -> Result<bool> {
         Ok(match self.business_run(&signal.instance_id)? {
             Some(silent) => silent || signal.kind != SignalKind::OperatorSteppedIn,
@@ -670,7 +678,8 @@ impl Engine {
         })
     }
 
-    /// `None` for a run RSI started itself, otherwise whether the run is silent.
+    /// `None` for a run RSI started itself, otherwise whether the run is silent and
+    /// has a manager to decide in the operator's place.
     fn business_run(&self, instance: &Option<Id>) -> Result<Option<bool>> {
         let mut next = instance.clone();
         let mut silent = false;
@@ -687,7 +696,18 @@ impl Engine {
             {
                 return Ok(None);
             }
-            silent |= run.data["approval_grant"]["mode"] == "silent";
+            if run.data["approval_grant"]["mode"] == "silent" {
+                let driver = one(
+                    self.store.as_ref(),
+                    "governance",
+                    &format!("workflow-driver:{id}"),
+                )?;
+                let driver = match driver.value {
+                    Some(_) => restored(self, &driver)?.data,
+                    None => Value::Null,
+                };
+                silent |= managed(&driver);
+            }
             next = run.data["root_instance_id"].as_str().map(str::to_owned);
         }
         Ok(Some(silent))
@@ -1051,5 +1071,28 @@ impl Engine {
             view["bundle"] = bundle;
         }
         Ok(view)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::managed;
+    use serde_json::json;
+
+    #[test]
+    fn people_sign_in_a_silent_run_no_manager_drives() {
+        assert!(managed(&json!({"mode":"agent_auto"})));
+        // A person chose the manager after it had handled one step for `rust`.
+        assert!(managed(
+            &json!({"mode":"agent","origin":{"kind":"human"},"recovery_execution_id":"step"})
+        ));
+        for driver in [
+            json!(null),
+            json!({"mode":"manual"}),
+            json!({"mode":"rust"}),
+            json!({"mode":"agent","origin":{"kind":"driver"},"recovery_execution_id":"step"}),
+        ] {
+            assert!(!managed(&driver), "{driver}");
+        }
     }
 }
