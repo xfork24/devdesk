@@ -182,7 +182,14 @@ impl PeerChannel {
                         }
                         _ => false,
                     },
-                "通信轮次仅可答复其获准处理的原消息",
+                format!(
+                    "通信轮次仅可答复其获准处理的原消息，reply_to 填 {}",
+                    if origin.message.kind == Accept {
+                        origin.message.reply_to.as_ref().unwrap_or(&origin.id)
+                    } else {
+                        &origin.id
+                    }
+                ),
             )?;
         }
         let used: usize = self
