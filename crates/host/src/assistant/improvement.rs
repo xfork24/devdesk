@@ -51,7 +51,7 @@ pub(super) fn register(rows: &mut Vec<Value>) {
         (
             "hand_over",
             "自我改进 · 把问题交给源码项目修复",
-            "input 为 {project_id, finding_id}。用于归类为 platform 或 process 且待修复的问题。源码项目由平台按仓库确定，不用指定，确定不了时会说明原因。对方项目只收到脱敏后的问题说明和证据，由它的研发流程修改、测试并交付。首次转交会同时保存对方的接收策略。需用户批准。",
+            "input 为 {project_id, finding_id}。用于归类为 platform 或 process 且待修复的问题。同因的问题会一起转交。源码项目由平台按仓库确定，不用指定，确定不了时会说明原因。对方项目只收到脱敏后的问题说明和证据，由它的研发流程修改、测试并交付。首次转交会同时保存对方的接收策略。需用户批准。",
         ),
     ] {
         rows.push(json!({"reference":format!("improvement:{operation}"),"layer":"L0","title":title,

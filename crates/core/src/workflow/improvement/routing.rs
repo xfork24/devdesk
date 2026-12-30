@@ -3,6 +3,7 @@
 use super::*;
 
 pub(super) const CLAIM: &str = "improvement_failure_claim";
+const IN_REPAIR: &str = "同一根因的问题正在修复，平台不会再立一次项";
 pub(super) fn failure_key(id: &str) -> String {
     format!("{CLAIM}:{id}")
 }
@@ -148,6 +149,9 @@ impl Engine {
         let grant = self.source_grant(project, &settings)?;
         for row in pending {
             let reason = match grant.as_ref().and_then(|(_, p)| p.delegation.as_ref()) {
+                Some(auth) if self.cause_in_repair(project, &row["data"])? => {
+                    source_block(&row["data"], auth).or(Some(IN_REPAIR))
+                }
                 Some(auth) => source_block(&row["data"], auth),
                 None => Some("当前没有生效的本项目源码自动转交授权，尚未自动立项"),
             };
@@ -290,7 +294,7 @@ impl Engine {
                 .delegation
                 .as_ref()
                 .ok_or_else(|| err("storage", "自动转交缺少授权"))?;
-            if source_block(&data, delegation).is_some() {
+            if source_block(&data, delegation).is_some() || self.cause_in_repair(project, &data)? {
                 return Ok(());
             }
             let snapshot = self.store.configuration_snapshot()?;
@@ -354,6 +358,10 @@ impl Engine {
         data["repair"] = json!({"round":repair::round(&data),"project_id":project,"request_id":request_id,
             "digest":digest,"at":now(),"by":authority,"route":source});
         data["status"] = json!("repairing");
+        if source == "source_repair" {
+            let members = self.joined_members(project, &data)?;
+            self.member_changes(project, members, &mut reads, &mut changes)?;
+        }
         self.save_finding(project, row, data, reads, changes)
     }
 

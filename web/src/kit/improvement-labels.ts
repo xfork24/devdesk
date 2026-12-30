@@ -3,6 +3,7 @@ export const progress: Record<string, string> = {
   proposing: "正在提案",
   delivering: "正在交付",
   awaiting_delivery_recovery: "等待恢复交付",
+  awaiting_release: "等待批准合并和发布",
   verifying: "正在验证",
   awaiting_decision: "已验证，等待采用决定",
   using: "正在验证采用效果",
@@ -53,6 +54,12 @@ export const findingStatuses: Record<string, string> = {
   watching: "已上线，待观察",
   closed: "已解决",
   ignored: "不处理",
+};
+/** How another finding relates to the one it is shown with. */
+export const findingRelations: Record<string, string> = {
+  same_cause: "同一根因",
+  triggers: "由本问题引起",
+  triggered_by: "引起了本问题",
 };
 export const findingCategories: Record<string, string> = {
   platform: "平台",

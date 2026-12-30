@@ -1,0 +1,25 @@
+{
+  "type": "spec",
+  "identity": "builtin-devdesk-spec-finding-diagnosis",
+  "revision": 2,
+  "name": "Finding Diagnosis Specification",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "# 问题诊断规范\n\n依据已提交的运行记录判断一条问题该改哪里。只读，不修复，不授予任何权限。",
+    "checks": [
+      {
+        "key": "evidence",
+        "name": "核对引用",
+        "instructions": "除无法判定外，每条结论至少引用一段证据原文，引用必须能在所给证据或配置里找到。",
+        "evidence_required": false
+      },
+      {
+        "key": "links",
+        "name": "核对关联与更正",
+        "instructions": "关联和更正只能指向所给的其他问题，同一条只写一次并说明理由。更正只能指向已写入关联且允许更正的问题，并且这条问题自己需要修复。无法判定类别时不写同因。",
+        "evidence_required": false
+      }
+    ]
+  }
+}

@@ -169,3 +169,20 @@
 .improvement-runs .work-row-heading strong {
   flex: 1 1 18rem;
 }
+.finding-stages {
+  margin: 0 0 8px;
+  padding-inline-start: 20px;
+}
+.finding-stages li {
+  margin-block: 4px;
+  overflow-wrap: anywhere;
+}
+.finding-stages li[data-state="todo"] {
+  color: #6b7280;
+}
+.finding-stages li[data-state="current"] strong {
+  color: #1d4ed8;
+}
+.finding-stages li[data-state="stopped"] strong {
+  color: #b42318;
+}

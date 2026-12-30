@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { onboardingPackage, softwarePackage } from "../support/artifacts";
+import { operationCall } from "../support/service-operation";
 import { captureWorkbench } from "../support/execution-pages";
 import { test, expect, type Kernel } from "../support/kernel";
 
@@ -864,6 +865,176 @@ test("转交修复：源码项目按仓库自动找到，接收设置由平台�
   await expect(list).toContainText("第 1 次修复（abc123）没有根治");
 });
 
+test("同因、触发和更正显示在问题上，各阶段写明执行者，重新归因逐条送回诊断", async ({
+  page,
+  kernel,
+}) => {
+  const project = await create(kernel, "归因");
+  const key = (letter: string) => "improvement_finding:" + letter.repeat(64);
+  const [lead, twin, old, told] = ["a", "b", "c", "e"].map(key);
+  const base = {
+    signal: "call_refused",
+    place: "tool:spec.lint",
+    form: "缺少底稿",
+    count: 3,
+    first: 1764547200000,
+    last: 1764550800000,
+    status: "classified",
+    category: "platform",
+    disposition: "repair",
+  };
+  const rows = new Map<string, { revision: number; data: object }>(
+    Object.entries({
+      [lead]: {
+        ...base,
+        cause: "拒绝时没有说明底稿从哪来",
+        same_cause: [twin],
+        judged: { by: "diagnosis" },
+      },
+      [twin]: {
+        ...base,
+        cause: "同一处校验只报第一项",
+        same_cause: [lead],
+        judged: { by: "diagnosis", finding_id: lead },
+      },
+      [told]: { ...base, cause: "人工写的结论", judged: { by: "operator" } },
+      [old]: {
+        ...base,
+        status: "ignored",
+        cause: "岗位没有读说明",
+        category: "agent",
+        judged: { by: "diagnosis" },
+        corrected: { by: lead, reason: "说明里没有写", at: 1764550800000 },
+      },
+    }).map(([id, data]) => [id, { revision: 1, data }]),
+  );
+  const accepted = {
+    status: "delivering",
+    delivery_execution_id: "run-7",
+    policy: { proposer_ref: "platform-agent:4" },
+  };
+  const linked = [
+    {
+      finding_id: twin,
+      relation: "same_cause",
+      reason: "同一处校验",
+      cause: "同一处校验只报第一项",
+      category: "platform",
+      place: "tool:spec.lint",
+      status: "classified",
+    },
+    {
+      finding_id: old,
+      relation: "triggers",
+      reason: "先出错的是这里",
+      cause: "岗位没有读说明",
+      category: "agent",
+      place: "step:draft",
+      status: "ignored",
+      corrected: true,
+    },
+  ];
+  const sent: { target: string; expected_revision: number }[] = [];
+  await page.route("**/rpc", async (route) => {
+    const call = route.request().postDataJSON();
+    const params = call.params || {};
+    if (params.project_id !== project) return route.fallback();
+    const reply = (result: object) =>
+      route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
+    if (call.method === "workflow.improvement.experience") {
+      sent.push(params);
+      const row = rows.get(params.target)!;
+      expect(params.expected_revision).toBe(row.revision);
+      rows.set(params.target, {
+        revision: row.revision + 1,
+        data: { ...base, status: "observing" },
+      });
+      // Leaving the cause changes the twin as well.
+      const other = rows.get(twin)!;
+      if (params.target === lead)
+        rows.set(twin, { ...other, revision: other.revision + 1 });
+      return reply({ revision: row.revision + 1 });
+    }
+    if (call.method !== "query.workflow_improvement") return route.fallback();
+    if (params.id === "workflow_improvement_request:9")
+      return reply({ id: params.id, revision: 3, data: accepted });
+    if (params.view === "finding")
+      return reply({
+        id: params.id,
+        ...rows.get(params.id)!,
+        evidence: [],
+        linked: params.id === lead ? linked : [],
+      });
+    if (params.view !== "findings") return route.fallback();
+    const items = [...rows]
+      .map(([id, row]) => ({ id, ...row }))
+      .filter(({ data }) => {
+        const { status } = data as typeof base;
+        return params.status === "waiting"
+          ? ["classified", "repairing"].includes(status)
+          : status === params.status;
+      });
+    return reply({ observing: true, items });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const panel = await settings(page, project);
+  const list = panel.getByRole("region", { name: "等您处理" });
+  const first = list.locator(".finding").first();
+  await expect(first).toContainText("同一根因还有 1 条");
+  await first.getByRole("button", { name: "查看证据" }).click();
+  const related = first.getByRole("region", { name: "关联问题" });
+  await expect(related).toContainText("同一根因 · 同一处校验只报第一项");
+  await expect(related).toContainText("由本问题引起 · 岗位没有读说明");
+  await expect(related).toContainText("诊断已更正，不需要处理");
+  const stages = first.getByRole("region", { name: "修复进度" });
+  const now = stages.locator("[aria-current=step]");
+  await expect(now).toContainText("确定源码项目 · 进行中 · 程序");
+  await expect(now).toContainText("等您转交");
+  expect(await fits(panel)).toBe(true);
+
+  await panel.getByText("全部问题", { exact: true }).click();
+  const all = panel.getByRole("region", { name: "全部问题" });
+  await all.getByLabel("状态").selectOption("ignored");
+  await expect(all).toContainText("诊断已更正");
+  await all.getByRole("button", { name: "查看证据" }).click();
+  await expect(all).toContainText("原来的诊断已更正：说明里没有写");
+
+  // The request in the source project says how far the repair has come.
+  const row = rows.get(lead)!;
+  rows.set(lead, {
+    revision: 2,
+    data: {
+      ...row.data,
+      status: "repairing",
+      repair: {
+        round: 1,
+        project_id: project,
+        request_id: "workflow_improvement_request:9",
+      },
+    },
+  });
+  await page.reload();
+  await first.getByRole("button", { name: "查看证据" }).click();
+  await expect(now).toContainText(
+    "修改与独立评审 · 进行中 · 源码项目的研发流程",
+  );
+  await expect(stages).toContainText(
+    "提案立项 · 已完成 · DevDesk 管家（平台改进） · platform-agent:4",
+  );
+  await expect(stages).toContainText("修复请求：正在交付");
+
+  rows.set(lead, { ...row, revision: 3 });
+  await page.reload();
+  await list.getByRole("button", { name: "重新归因", exact: true }).click();
+  await expect(list).toContainText("2 条问题会回到诊断队列");
+  expect(sent).toEqual([]);
+  await list.getByRole("button", { name: "确认重新归因" }).click();
+  await expect.poll(() => sent.length).toBe(2);
+  expect(sent.map(({ target }) => target)).toEqual([lead, twin]);
+  await expect(list).toContainText("等您处理（1）");
+  await expect(list).toContainText("人工写的结论");
+});
+
 test("经验教训：草稿由人改写后才启用，列表显示用后的好坏并可停用", async ({
   page,
   kernel,
@@ -1056,6 +1227,8 @@ test("跨项目发布只确认服务器预览的正文、适用条件和摘要",
 });
 
 test.describe("属于领域包的项目", () => {
+  // Both built-in packages are installed before a test starts.
+  test.describe.configure({ timeout: 300_000 });
   test.use({
     forceDomainIframe: true,
     offlineDocker: true,
@@ -1115,7 +1288,7 @@ test.describe("属于领域包的项目", () => {
     const digest = "d".repeat(64);
     const sent: Record<string, unknown>[] = [];
     await page.route("**/rpc", async (route) => {
-      const call = route.request().postDataJSON();
+      const call = operationCall(route.request());
       const params = call.params || {};
       const reply = (result: object) =>
         route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });

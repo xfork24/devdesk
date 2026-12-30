@@ -33,6 +33,9 @@ pub(super) struct Issue {
     proposal: String,
     judged_by: String,
     evidence: Value,
+    /// The other findings of the same cause. One repair has to end them all.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    members: Vec<Value>,
 }
 
 /// An operator accepts one issue under one exact policy of the project that holds the source.
@@ -50,6 +53,7 @@ pub(super) fn requirements(category: Category, release: bool) -> Vec<&'static st
     let mut all = vec![
         "复现使用合成数据，不引用客户原件",
         "先写出在当前源码上失败的测试或检查，再修改",
+        "问题带有同因成员（members）时，一次修复要让全部成员都不再出现，并逐条说明怎样验证",
         "不得修改问题观察、诊断、题库、权限和审批规则来消除信号",
         "修改内置配置要形成新修订，旧修订保持可读",
         if release {
@@ -84,7 +88,7 @@ pub(super) fn round(data: &Value) -> u64 {
 }
 
 /// A new failure reopens a deployed repair or a manually closed round.
-pub(super) fn recurred(data: &mut Value, at: u64) {
+pub(super) fn recurred(data: &mut Value, at: u64) -> bool {
     let repair = &data["repair"];
     if !matches!(data["status"].as_str(), Some("watching" | "closed"))
         || repair["deployed_at"]
@@ -92,7 +96,7 @@ pub(super) fn recurred(data: &mut Value, at: u64) {
             .or_else(|| repair["closed"]["at"].as_u64())
             .is_none_or(|since| at < since)
     {
-        return;
+        return false;
     }
     if let Some(claim) = data.as_object_mut().and_then(|v| v.remove("failure_claim")) {
         data["repair"]["failure_claim"] = claim;
@@ -100,6 +104,7 @@ pub(super) fn recurred(data: &mut Value, at: u64) {
     data["repair"]["recurred_at"] = json!(at);
     set_aside(data);
     data["status"] = json!("classified");
+    true
 }
 
 /// The repair of this round is over. What follows, if anything, is a round of its own.
@@ -277,11 +282,14 @@ impl Engine {
             return Ok(None);
         }
         let words = |key: &str| evidence::plain(data[key].as_str().unwrap_or_default());
-        let issue = json!({"schema_version":SCHEMA,
+        let mut issue = json!({"schema_version":SCHEMA,
             "source":{"project_id":project,"finding_id":id,"round":round(data)},
             "category":data["category"],"signal":data["signal"],"place":data["place"],
             "form":words("form"),"count":data["count"],"cause":words("cause"),
             "proposal":words("proposal"),"judged_by":data["judged"]["by"],"evidence":bundle});
+        if links::grouped(data) {
+            issue["members"] = json!(self.member_issues(project, data)?);
+        }
         let digest = configuration_hash(&issue);
         Ok(Some(json!({"issue":issue,"digest":digest})))
     }

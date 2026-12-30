@@ -302,6 +302,7 @@
 | [src/workspace/runtime/runtime_setup.rs](../../../crates/host/src/workspace/runtime/runtime_setup.rs) | Runtime ports are assembled here; policy and durable receipts are core use cases. |
 | [src/workspace/runtime/workflow_live.rs](../../../crates/host/src/workspace/runtime/workflow_live.rs) | Explicit local integration scene: real Host scheduler, Git, Docker, SQLite and artifacts. No model, credentials, network service or business Feature is used. |
 | [src/workspace/scheduler.rs](../../../crates/host/src/workspace/scheduler.rs) | `invalidate_project_display_reads`、`event_engine`、`event_hub` |
+| [src/workspace/source_projects.rs](../../../crates/host/src/workspace/source_projects.rs) | Which project holds the source a finding has to be repaired in. |
 | [src/workspace/tests.rs](../../../crates/host/src/workspace/tests.rs) | `role_experience_uses_historical_agent_revisions_and_keeps_project_scope`、`experience_uses_one_entry_per_turn_and_hides_late_captures_after_deletion`、`experience_can_be_deleted_from_global_discussion_before_opening_a_session` |
 
 <!-- crate-files:end -->

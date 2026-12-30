@@ -311,7 +311,8 @@ impl Engine {
         let kind: SignalKind = serde_json::from_value(finding["signal"].clone())
             .map_err(|e| err("storage", e.to_string()))?;
         let mut bundle = json!({"finding":{"signal":kind,"meaning":kind.meaning(),"place":place,
-            "form":plain(form),"count":finding["count"]},"evidence":evidence});
+            "form":plain(form),"count":finding["count"],
+            "first":finding["first"],"last":finding["last"]},"evidence":evidence});
         if !session.is_null() {
             bundle["session"] = session;
         }
@@ -449,7 +450,7 @@ impl Engine {
         if quote.is_empty() {
             return Ok(false);
         }
-        let given: Vec<&Value> = ["evidence", "rules", "related"]
+        let given: Vec<&Value> = ["evidence", "rules", "related", "others"]
             .iter()
             .filter_map(|part| bundle[*part].as_array())
             .flatten()

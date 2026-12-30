@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "builtin-devdesk-agent-finding-diagnosis-opencode-minimax-m4",
+  "revision": 3,
+  "name": "Finding Diagnosis · OpenCode · MiniMax M4",
+  "scope": "global",
+  "role_ref": "builtin-devdesk-role-administrator:2",
+  "capability_ref": "builtin-devdesk-capability-finding-diagnosis-opencode-minimax-m4:3",
+  "data": {}
+}

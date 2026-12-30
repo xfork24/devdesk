@@ -63,8 +63,34 @@ impl ports::Harness for Judge {
         let message = fact["error"]["message"].as_str().unwrap();
         let invented = message.contains("编造");
         let quote = if invented { "没有这句话" } else { message };
+        let related = |cue: &str| {
+            let all = request["others"].as_array().expect("other findings").iter();
+            all.filter(|other| other["form"].as_str().unwrap().contains(cue))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        let mut links = vec![];
+        let mut corrections = vec![];
+        if message.contains("同源") {
+            links.extend(related("同源").iter().map(|other| {
+                json!({"finding":other["source"],"relation":"same_cause","reason":"同一处校验"})
+            }));
+        }
+        if message.contains("误判") {
+            for other in related("先判") {
+                links.push(
+                    json!({"finding":other["source"],"relation":"triggers","reason":"先出错的是这里"}),
+                );
+                corrections
+                    .push(json!({"finding":other["source"],"reason":"它只是这处错误的后果"}));
+            }
+        }
+        if message.contains("伪造") {
+            links.push(json!({"finding":"other:99","relation":"triggers","reason":"没有这条"}));
+        }
         let report = json!({"evidence_digest":request["evidence_digest"],
             "category":if message.contains("没照做") {"agent"} else {"platform"},"cause":"报错没有说清缺哪一项",
+            "links":links,"corrections":corrections,
             "citations":[{"source":request["evidence"][0]["source"],"quote":quote}],
             "disposition":if message.contains("零星") {"none"} else {"repair"},
             "proposal":"一次报全所有缺项"});
@@ -488,6 +514,143 @@ fn a_handed_over_finding_is_watched_until_its_place_works_and_reopens_when_it_do
     assert_eq!(judged["repair"]["issue"]["source"]["round"], 3);
 }
 
+fn view(e: &Engine, id: &Value) -> Value {
+    load(e, json!({"view":"finding","id":id}))
+}
+
+fn waiting(e: &Engine) -> usize {
+    let page = load(e, json!({"view":"findings","status":"waiting"}));
+    page["items"].as_array().unwrap().len()
+}
+
+fn hand_over(e: &Engine, id: &Value) -> Result<Value> {
+    let lead = view(e, id);
+    let accepted = json!({"action":"hand_over","project_id":"platform-project",
+        "request_id":"workflow_improvement_request:1","digest":lead["repair"]["digest"]});
+    decide(e, &lead, accepted)
+}
+
+#[test]
+fn findings_of_one_cause_are_judged_repaired_and_reopened_together() {
+    let temp = tempfile::tempdir().unwrap();
+    let e = setup(temp.path());
+    refused(&e, "invalid_params", "同源 缺少编号，见「甲方 合同」");
+    refused(&e, "blocked", "同源 结构不符，见「甲方 合同」");
+    let first = settled(&e, "invalid_params")["id"].clone();
+    let second = settled(&e, "blocked")["id"].clone();
+    assert_eq!(requests(&e).len(), 1, "one cause is judged once");
+    for (own, other) in [(&first, &second), (&second, &first)] {
+        let shown = view(&e, own);
+        assert_eq!(shown["data"]["same_cause"], json!([other]));
+        assert_eq!(shown["linked"][0]["finding_id"], *other);
+        assert_eq!(shown["linked"][0]["relation"], "same_cause");
+        assert_eq!(shown["data"]["cause"], "报错没有说清缺哪一项");
+    }
+    let issue = view(&e, &first)["repair"]["issue"].clone();
+    assert_eq!(issue["members"].as_array().unwrap().len(), 1);
+    assert_eq!(issue["members"][0]["finding_id"], second);
+    assert!(!issue.to_string().contains("甲方"), "{issue}");
+    let status = |id: &Value| view(&e, id)["data"]["status"].clone();
+    hand_over(&e, &first).unwrap();
+    assert_eq!(
+        [status(&first), status(&second)],
+        ["repairing", "repairing"]
+    );
+    // Whichever of them the operator acts on, the step counts for the whole cause.
+    let deployed = json!({"action":"deployed","version":"abc123"});
+    decide(&e, &view(&e, &second), deployed).unwrap();
+    assert_eq!([status(&first), status(&second)], ["watching", "watching"]);
+    refused_at(
+        &e,
+        "blocked",
+        "同源 结构不符，见「甲方 合同」",
+        now_ms() + 10,
+    );
+    for _ in 0..4 {
+        drive_manager(&e);
+    }
+    assert_eq!(
+        [status(&first), status(&second)],
+        ["classified", "classified"]
+    );
+    for id in [&first, &second] {
+        assert_eq!(view(&e, id)["data"]["repairs"][0]["version"], "abc123");
+    }
+    hand_over(&e, &second).unwrap();
+    let close = json!({"action":"close","reason":"改由配置解决"});
+    decide(&e, &view(&e, &first), close).unwrap();
+    assert_eq!([status(&first), status(&second)], ["closed", "closed"]);
+}
+
+#[test]
+fn a_finding_under_repair_is_linked_and_keeps_its_state() {
+    let temp = tempfile::tempdir().unwrap();
+    let e = setup(temp.path());
+    refused(&e, "invalid_params", "同源 缺少编号");
+    let first = settled(&e, "invalid_params")["id"].clone();
+    hand_over(&e, &first).unwrap();
+    refused(&e, "blocked", "同源 结构不符");
+    let second = settled(&e, "blocked")["id"].clone();
+    let kept = view(&e, &first);
+    assert_eq!(kept["data"]["status"], "repairing");
+    assert_eq!(kept["data"]["same_cause"], json!([second]));
+    // Judged anew, it leaves the cause until the diagnosis says so again.
+    decide(&e, &view(&e, &second), json!({"action":"diagnose"})).unwrap();
+    assert_eq!(view(&e, &first)["data"]["same_cause"], json!([]));
+    assert_eq!(view(&e, &first)["linked"], json!([]));
+}
+
+#[test]
+fn a_later_diagnosis_corrects_an_earlier_one_and_takes_it_off_the_list() {
+    let temp = tempfile::tempdir().unwrap();
+    let e = setup(temp.path());
+    refused(&e, "invalid_params", "先判 缺少编号");
+    let first = settled(&e, "invalid_params")["id"].clone();
+    assert_eq!(waiting(&e), 1);
+    refused(&e, "blocked", "误判 结构不符");
+    let second = settled(&e, "blocked")["id"].clone();
+    let old = view(&e, &first)["data"].clone();
+    assert_eq!(old["status"], "ignored");
+    assert_eq!(old["corrected"]["by"], second);
+    assert_eq!(old["corrected"]["reason"], "它只是这处错误的后果");
+    assert_eq!(old["category"], "platform", "the old conclusion is kept");
+    assert_eq!(old["links"][0]["relation"], "triggered_by");
+    let new = view(&e, &second);
+    assert_eq!(new["linked"][0]["relation"], "triggers");
+    assert_eq!(new["linked"][0]["corrected"], true);
+    assert!(
+        new["repair"]["issue"]["members"].is_null(),
+        "repaired apart"
+    );
+    assert_eq!(waiting(&e), 1);
+}
+
+#[test]
+fn a_word_of_the_operator_is_not_corrected_by_a_diagnosis() {
+    let temp = tempfile::tempdir().unwrap();
+    let e = setup(temp.path());
+    refused(&e, "invalid_params", "先判 缺少编号");
+    let first = settled(&e, "invalid_params");
+    let said = json!({"action":"judge","category":"process","disposition":"repair","reason":"规则没有写明"});
+    decide(&e, &first, said).unwrap();
+    refused(&e, "blocked", "误判 结构不符");
+    let second = settled(&e, "blocked");
+    assert_eq!(second["data"]["status"], "undiagnosed");
+    assert_eq!(view(&e, &first["id"])["data"]["status"], "classified");
+}
+
+#[test]
+fn a_link_to_a_finding_that_was_not_shown_is_refused() {
+    let temp = tempfile::tempdir().unwrap();
+    let e = setup(temp.path());
+    refused(&e, "invalid_params", "伪造关联");
+    let found = settled(&e, "invalid_params");
+    assert_eq!(found["data"]["status"], "undiagnosed");
+    let reason = found["data"]["blocked"]["reason"].as_str().unwrap();
+    assert!(reason.contains("other:99"), "{reason}");
+    assert!(found["data"]["links"].is_null());
+}
+
 #[test]
 fn a_long_list_of_open_findings_hides_none_of_them() {
     let temp = tempfile::tempdir().unwrap();
@@ -608,7 +771,7 @@ impl ports::AgentContextReader for Offered {
         Ok(self.0.lock().unwrap().clone())
     }
 }
-const AGENT: &str = "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra:2";
+const AGENT: &str = "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra:3";
 
 #[test]
 fn a_lesson_is_kept_only_when_a_person_words_it_and_is_judged_by_its_uses() {
@@ -901,7 +1064,7 @@ fn independent_diagnosis_agent_is_frozen_and_can_return_to_the_default() {
         )
     };
     let before = read();
-    let agent = "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-2-sol:2";
+    let agent = "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-2-sol:3";
     assert_eq!(before["diagnosis"]["agent_ref"], AGENT);
     assert!(
         before["diagnosis"]["agents"]

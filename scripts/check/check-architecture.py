@@ -594,7 +594,7 @@ def diagnosis_supply_errors(records):
         readers = {"builtin-tool-configuration-catalog:2", "builtin-tool-configuration-read:2"}
         if (not readers.issubset(tools) or len(tools) != 3 or
                 not any(re.fullmatch(r"builtin-tool-[a-z0-9-]+-native:\d+", t) for t in tools) or
-                record.get("skills") != ["builtin-skill-agent-improvement:1", "builtin-skill-finding-diagnosis:1"]):
+                record.get("skills") != ["builtin-skill-agent-improvement:1", "builtin-skill-finding-diagnosis:2"]):
             errors.append(f"A3 {identity}: diagnosis must have only the dedicated skills and read-only tools")
     if not admin or admin != dedicated:
         errors.append(f"A3 kernel/core/capabilities: diagnosis pairs differ from administrator {admin ^ dedicated}")

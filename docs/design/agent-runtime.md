@@ -111,6 +111,8 @@ Host 通过 `docker start --attach --interactive` 与容器建立标准输入输
 
 已有实现：[Agent RSI 配置](../../crates/domain/src/configuration/agent_rsi.rs)支持继承、同岗自定义或关闭。项目按策略分别授权观察、触发和采用。人在已启用的项目中可选取经验并显式提交改进建议。跨项目只读参考和正式 Skill 引入分开。后者需获准发布、接收方独立评估和明确采用。普通撤回停止新分发，风险撤销或来源不可核验阻止后续装载。见[Agent RSI 实施范围](../plans/agent-rsi/EXECUTION.md)、[流程改进](../plans/architecture-quality-governance/P5A.md)和[平台改进](../plans/architecture-quality-governance/P5C.md)。生产服务的改进证据由 `--role import-rsi` 离线导入开发数据集，见[日常运维](../runtime/operations.md)。
 
+平台登记事实，DevDesk 管家判断根因。诊断和源码修复提案固定用 Codex + GPT-6.3 Astra High 的管家组合，不继承项目配置，缺登录或额度时等待。诊断能看到本项目其他未结束的问题，可以把同一根因的问题并成一组、记录触发关系、更正先前的误诊。源码项目由平台仓库地址或所属包的声明确定。一组问题一起转交、上线、结束和重开。修复由改进请求的状态机串起多个冻结的工作流：诊断、提案、源码项目自己的研发流程和反馈，不是一个大的工作流定义，因为研发流程要跟随源码项目当时的选择。细节见[发现问题与归类](../crates/devdesk-core/improvement-findings.md)。
+
 `service.trace` 按原项目工作流记录参与者、冻结版本、显式建议摘要及可关联的改进请求。将跨包协作中的经验归还实际参与者，按权限关联业务方反馈和原始证据。业务方的补件、改口径和拒收默认只推进原事项。明确的改进建议或策略允许的失败可触发单独评估。跨包只传批准的结论与引用，不转发个人经验目录、业务原件或隐藏验收数据。
 
 同一 Agent 为甲和乙工作时，须按当前业务归属隔离会话、经验目录和检索结果。可迁移方法先经来源授权和脱敏核验，接收方只能取得获准的派生版本。独立评价样本、反馈与回退同样受约束。参见[个人经验与 RSI 的组织边界](organization-boundaries.md#agent-个人经验与-rsi)。

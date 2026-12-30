@@ -14,6 +14,7 @@ import {
   findingSignals,
   findingStatuses,
 } from "./improvement-labels";
+import { LinkedFindings, RepairStages } from "./FindingProgress";
 import { useReading } from "./reading-state";
 
 /** The step that went wrong as a workflow of its own, with its frozen inputs as a first case.
@@ -149,7 +150,7 @@ export function FindingDetails({
           {data.judged
             ? `${findingCategories[data.category] || data.category} · ${
                 data.disposition === "none" ? "不处理" : "需要修复"
-              } · ${findingJudges[data.judged.by] || data.judged.by}`
+              } · ${data.judged.finding_id ? "随同因问题一起判断" : findingJudges[data.judged.by] || data.judged.by}`
             : findingStatuses[data.status] || data.status}
         </dd>
         {data.proposal && (
@@ -163,6 +164,8 @@ export function FindingDetails({
           首次 {findingTime(data.first)}，最近 {findingTime(data.last)}
         </dd>
       </dl>
+      <LinkedFindings data={data} linked={read.value?.linked || []} />
+      <RepairStages request={request} data={data} />
       <Repairs data={data} />
       {data.status === "classified" &&
         data.disposition === "repair" &&

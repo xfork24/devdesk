@@ -1,6 +1,6 @@
 # 通用内核目录清单（`kernel/core/`）
 
-`kernel/core/` 是内核的出厂配置目录，当前为 `schema_version: 1`、`bundle_version: "core-v26"`，共 15 个源分类、332 条源定义，其中 4 条是归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。条目以 [`manifest.json`](../../kernel/core/manifest.json) 为准，配套文件是 [`defaults.json`](../../kernel/core/defaults.json) 与反向引用索引 `reference-usage.json`。
+`kernel/core/` 是内核的出厂配置目录，当前为 `schema_version: 1`、`bundle_version: "core-v27"`，共 15 个源分类、332 条源定义，其中 4 条是归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。条目以 [`manifest.json`](../../kernel/core/manifest.json) 为准，配套文件是 [`defaults.json`](../../kernel/core/defaults.json) 与反向引用索引 `reference-usage.json`。
 
 ## 1. 出厂默认选择（`defaults.json`）
 
@@ -46,7 +46,7 @@
 
 `builtin-capability-agent-improvement:2` 预置 Codex Harness、GPT‑6.3 Astra High、通用改进 Skill 及证据读取工具，声明支持 Workflow 和 Skill 改进。项目可给指定 Agent 绑定此定义或派生配置，再显式启用改进策略。 [自我改进 Capability 配置](../design/configuration.md#agent-自我改进-capability)
 
-`builtin-devdesk-workflow-finding-diagnosis:1` 是[问题诊断](../crates/devdesk-core/improvement-findings.md)使用的单步只读流程，按项目显式选择或主管的有效组合匹配独立诊断 Agent。诊断 Agent 只有原生工具和配置读取工具，不能读取业务交付和会话。
+`builtin-devdesk-workflow-finding-diagnosis:2` 是[问题诊断](../crates/devdesk-core/improvement-findings.md)使用的单步只读流程，默认使用平台固定的 Codex 诊断 Agent，项目可以显式另选。诊断 Agent 只有原生工具和配置读取工具，不能读取业务交付和会话。
 
 ## 3. 空领域管理员与交付配置（5 类）
 

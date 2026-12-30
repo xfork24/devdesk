@@ -1,0 +1,38 @@
+{
+  "type": "delivery_type",
+  "identity": "builtin-devdesk-delivery-finding-evidence",
+  "revision": 2,
+  "name": "Finding Evidence",
+  "scope": "global",
+  "spec_refs": [
+    "builtin-devdesk-spec-finding-diagnosis:2"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "evidence_digest",
+        "finding",
+        "evidence",
+        "others"
+      ],
+      "properties": {
+        "evidence_digest": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "finding": {
+          "type": "object"
+        },
+        "evidence": {
+          "type": "array"
+        },
+        "others": {
+          "type": "array"
+        }
+      }
+    }
+  }
+}

@@ -179,6 +179,7 @@
 | `experience` | 按 `id` 读取：省略或为当前项目时返回共享与自动化偏好、可用的诊断修订 `diagnosis.agents` 和生效值 `agent_ref`，为经验快照时返回观察内容，为改进请求时返回发布状态。接收来的方法返回 `status: imported` 和 `source_status` |
 | `methods` | 传业务 Agent 修订，返回可接收的通用方法摘要和适用条件 |
 | `coverage` | 按已保存 Standard 的全部有效入口返回 `root_workflow_refs`，每个岗位产物带实际 `workflow_ref` 和 `delivery_ref`。另有岗位、有效 Model 与 Harness、覆盖状态、方法、可选的步骤产物和评审人目录。用于配置前选取修订，保存和采用时仍会重新校验 |
+| `source_projects` | 平台类和流程类问题各由哪个项目修复，含仓库、项目，或找不到的原因。仅操作员可读 |
 | `receiver` | 由项目已选工作流、平台改进 Agent 和领域包改进流程推导出的接收策略 `finding-repairs`，未就绪时给出 `reason`。推导结果由操作员保存后才算授权 |
 | `adoption_preview`、`rollback_preview` | 见[项目采用与回退](#项目采用与回退) |
 

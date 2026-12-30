@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "builtin-devdesk-agent-finding-diagnosis-claude-code-opus-5-6",
+  "revision": 3,
+  "name": "Finding Diagnosis · Claude Code · Claude Opus 5.6 High",
+  "scope": "global",
+  "role_ref": "builtin-devdesk-role-administrator:2",
+  "capability_ref": "builtin-devdesk-capability-finding-diagnosis-claude-code-opus-5-6:3",
+  "data": {}
+}

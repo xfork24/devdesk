@@ -604,6 +604,7 @@ impl Engine {
     ) -> Result<()> {
         let mut findings: BTreeMap<Id, (ResourceSnapshot, Value)> = BTreeMap::new();
         let mut taken = BTreeSet::new();
+        let mut returned = vec![];
         for signal in signals {
             let digest = configuration_hash(&(project, signal.kind, &signal.evidence));
             let id = format!("{SIGNAL}:{digest}");
@@ -634,6 +635,9 @@ impl Engine {
             data["first"] = json!(data["first"].as_u64().unwrap_or(signal.at).min(signal.at));
             data["last"] = json!(data["last"].as_u64().unwrap_or(signal.at).max(signal.at));
             repair::recurred(data, signal.at);
+            if links::grouped(data) {
+                returned.push((key.clone(), signal.at));
+            }
             if matches!(
                 signal.kind,
                 SignalKind::StepFailed
@@ -666,6 +670,23 @@ impl Engine {
             }
             let row = local(SIGNAL, project, id, "问题信号", value, true);
             self.insert_fact(&row, pass)?;
+        }
+        // One symptom of a repaired cause came back, so the repair failed for all of them.
+        for (key, at) in returned {
+            let data = findings[&key].1.clone();
+            for member in self.same_cause(project, &data)? {
+                match findings.get_mut(&member.id) {
+                    Some((_, data)) => {
+                        repair::recurred(data, at);
+                    }
+                    None => {
+                        let mut data = member.data;
+                        if repair::recurred(&mut data, at) {
+                            findings.insert(member.id, (member.row, data));
+                        }
+                    }
+                }
+            }
         }
         self.count_uses(&uses, &mut findings)?;
         for (key, (stored, data)) in findings {
@@ -913,13 +934,15 @@ impl Engine {
         self.describe_source_blocks(project, std::slice::from_mut(&mut view))?;
         if after.is_none() {
             // Exactly what a diagnosis is given, so a person can judge from the same facts.
-            let bundle = self.finding_evidence(project, &view["data"])?;
+            let mut bundle = self.finding_evidence(project, &view["data"])?;
             if let Some(issue) = self.finding_issue(project, &id, &view["data"], &bundle)? {
                 view["repair"] = issue;
             }
             if let Some(draft) = self.lesson_draft(project, &view["data"])? {
                 view["lesson"] = draft;
             }
+            view["linked"] = self.linked_view(project, &view["data"])?;
+            bundle["others"] = self.other_findings(project, &id)?;
             view["bundle"] = bundle;
         }
         Ok(view)

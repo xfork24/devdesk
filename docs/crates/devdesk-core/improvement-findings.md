@@ -10,6 +10,7 @@
 | [`observer.rs`](../../../crates/core/src/workflow/improvement/observer.rs) | 按事件编号推进，把同一原因的信号合并成一个事项 |
 | [`evidence.rs`](../../../crates/core/src/workflow/improvement/evidence.rs) | 整理诊断能看到的事实，核对诊断引用的原文 |
 | [`triage.rs`](../../../crates/core/src/workflow/improvement/triage.rs) | 规则归类、发起诊断、接收结论、执行操作员的判断 |
+| [`links.rs`](../../../crates/core/src/workflow/improvement/links.rs) | 核对诊断给出的关联与更正，把同因的问题并成一组，同时改写双方 |
 | [`repair.rs`](../../../crates/core/src/workflow/improvement/repair.rs)、[`handoff.rs`](../../../crates/core/src/workflow/improvement/handoff.rs)、[`routing.rs`](../../../crates/core/src/workflow/improvement/routing.rs) | 把平台类与流程类问题转交给持有源码的项目，无副作用重演转交参数校验，以及在单事务内按常驻授权路由问题；修复上线后持续观察 |
 | [`receiver.rs`](../../../crates/core/src/workflow/improvement/receiver.rs)、[`discovery.rs`](../../../crates/core/src/workflow/improvement/discovery.rs)、[`coverage.rs`](../../../crates/core/src/workflow/improvement/coverage.rs)、[`sampling.rs`](../../../crates/core/src/workflow/improvement/sampling.rs) | 从源码项目推导接收策略、受预算约束地发现已注册平台调用、计算项目级预检覆盖视图，以及对独立观测任务抽样 |
 | [`learn.rs`](../../../crates/core/src/workflow/improvement/learn.rs) | 把智能体类问题变成经人确认的经验教训，并按用后的结果评判 |
@@ -76,12 +77,12 @@
 | `diagnosing` | 诊断正在进行 |
 | `classified` | 已归类，需要修复 |
 | `undiagnosed` | 诊断没有完成，`blocked` 写明原因 |
-| `ignored` | 不处理。由判断得出时写明理由 |
+| `ignored` | 不处理。由判断得出时写明理由。被后来的诊断更正时，`corrected` 写明理由和由哪条问题承担，原结论保留 |
 | `repairing` | 已转交修复，还没有上线 |
 | `watching` | 修复已上线，等同一位置正常工作 |
 | `closed` | 同一位置正常工作了 3 次，或由人结束 |
 
-判断过的事项再次出现只增加次数，不会重新诊断。结束后又重新判断的事项，下一次修复另算一轮。`watching` 和 `closed` 的事项在上线之后又出现，就回到 `classified`，并在 `repairs` 里记下没有根治的那次修复。
+判断过的事项再次出现只增加次数，不会重新诊断。结束后又重新判断的事项，下一次修复另算一轮。`watching` 和 `closed` 的事项在上线之后又出现，就回到 `classified`，并在 `repairs` 里记下没有根治的那次修复。同因的一组问题一起重开。
 
 ## 在工作台查找诊断
 
@@ -97,7 +98,7 @@
 - 项目没有流程在运行时，由后台维护任务接着归类和诊断：有新事件就做，没有时每 30 秒看一次。
 - 诊断必须引用原文，平台逐条核对。对不上就退回重来一次，再不行就留给操作员。
 - 证据不足时，诊断必须答“未定”。
-- 诊断默认跟随项目已保存的主管运行组合，包含岗位覆写。项目操作员可以在「项目设置 → 系统改进配置 → 问题诊断 Agent」选择专用修订并保存。选择范围独立于业务岗位。用 `diagnosis_agent_ref` 固定修订，旧项目的 `diagnosis_runtime` 继续按原有授权组合解析。恢复跟随时清除两个字段。诊断使用独立 Agent，只有诊断技能和只读工具。组合不可用时不降级。
+- 诊断默认用平台固定的 DevDesk 管家组合（Codex + GPT-6.3 Astra High），取其最新修订，不跟随项目的岗位配置。未登录或额度不足时等待并说明原因，不换模型。项目操作员可以在「项目设置 → 系统改进配置 → 问题诊断 Agent」选择专用修订并保存。选择范围独立于业务岗位。用 `diagnosis_agent_ref` 指定组合，平台为该组合发布新修订后自动使用新修订，旧项目的 `diagnosis_runtime` 继续按原有授权组合解析。恢复平台默认时清除两个字段。诊断使用独立 Agent，只有诊断技能和只读工具。组合不可用时不降级。
 - 建立工作流前，核对配置、凭据、安装镜像和只读权限。等待原因写在 `observing` 事项的 `blocked.state`，包括 `waiting_configuration`、`waiting_credentials`、`waiting_runtime` 和 `waiting_quota`。按项目诊断设置重检。已进入执行的请求沿用冻结绑定和原有限额恢复机制。若执行最终失败，保留原错误和执行编号，操作员可在同一事项上点“重新诊断”。
 
 诊断收到的证据先去掉引号内的非程序名称、五位以上的数字、邮箱，以及二十位以上字母数字混排的密钥和摘要。调用参数只给字段名和程序用的取值，涉及账号、口令、电话的字段不给值。
@@ -105,6 +106,19 @@
 没有加引号的叙述会保留，例如主管写的退回理由，其中可能提到客户名称。操作员在 `view=finding` 的 `bundle` 里能看到诊断收到的全部内容，转交前应当看一遍。
 
 诊断使用的授权来自项目偏好 `diagnose`，不是操作员委托。它只能读取，不能采用或发布任何改动。
+
+## 关联、同因和更正
+
+合并键只能认出同一位置、同一错误形态的重复。同一根因表现成几条不同问题时，由诊断判断。
+
+- 诊断的 `others` 列出本项目其他未结束的问题，含编号、位置、错误形态、首末时间、状态和已有结论，文字同样先脱敏。
+- 结论的 `links` 写明关系：`same_cause` 同一根因，`triggers` 由本问题引起，`triggered_by` 引起了本问题。`corrections` 指出先前判错的问题。
+- 平台只接受 `others` 里有的编号，每条只写一次。更正只能指向已关联、由诊断或规则得出且尚未开始修复的结论。操作员的判断不会被更正。不能判定类别时不能归为同因，更正者自己必须需要修复。
+- 双方的关联、同因组和更正在一次提交里写入。同因且还没有结论的问题直接采用这次的结论，不再单独诊断。修复中和观察中的问题只记关联。
+- 诊断期间对方状态变了，已不符合更正条件时，只记关联。
+- 转交内容的 `members` 带上同因的全部成员。转交、上线、结束和复发对整组生效。自动关闭仍按每条问题自己的位置计数，因为一处正常不能证明另一处也正常。
+- 同因问题正在修复时，平台不会自动再立一次项。
+- 「等您处理」的“重新归因”把诊断得出的结论逐条送回诊断，人工判断过的不动。重新诊断的问题先退出原来的组。
 
 ## 修复
 
@@ -114,8 +128,8 @@
 
 **平台类和流程类**交给持有源码的项目。
 
-1. 操作员在「项目改进」选定该项目，保存在偏好 `repair_project`。`view=receiver` 按该项目采用的流程给出一条现成策略，或说明还缺什么。首次转交时，页面用操作员的确认保存并启用它。也可以手工写一条源码交付策略：`matching.sources` 只含 `finding`，`platform` 写明立项对象和交付流程。这样的策略不需要 `failure_step` 和 `failure_code`。
-2. 操作员在事项上核对 `repair.issue`，即脱敏后的问题说明和证据，然后用 `workflow.improvement.experience` 把它交给那条策略。接收方核对摘要、策略版本和类别，产生一条改进请求。同一问题的同一次修复只会产生一条。
+1. 平台确定源码项目，不让人选。平台类问题归平台仓库，地址写在 `Cargo.toml` 的 `repository`。流程类问题归所属包在 `domain.json` 的 `source.repository` 声明的仓库。`view=source_projects` 返回连接了该仓库的项目，找不到或有多个时说明原因。声明只用来找项目，不代表授权。旧偏好 `repair_project` 不再使用。`view=receiver` 按该项目采用的流程给出一条现成策略，或说明还缺什么。首次转交时，页面用操作员的确认保存并启用它。也可以手工写一条源码交付策略：`matching.sources` 只含 `finding`，`platform` 写明立项对象和交付流程。这样的策略不需要 `failure_step` 和 `failure_code`。
+2. 操作员在事项上核对 `repair.issue`，即脱敏后的问题说明和证据，然后用 `workflow.improvement.experience` 把它交给那条策略。接收方核对摘要、策略版本和类别，产生一条改进请求。提案固定由平台的管家组合完成，未登录时请求保持等待并在 `wait` 说明原因。同一问题的同一次修复只会产生一条。
 3. 平台在请求里附上必须遵守的要求，例如修改内置配置要形成新修订。流程类多几条：只改源文件，规则同时写进岗位技能和检查，业务验收规则不写进技能。
 4. 交付到分支为止。合并、发布和重启由人决定。
 5. 修复上线后，操作员填写版本或提交，事项进入 `watching`。

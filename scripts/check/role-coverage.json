@@ -50,8 +50,8 @@
   "specialists": {
     "builtin-devdesk-agent-finding-diagnosis-": {
       "role": "builtin-devdesk-role-administrator",
-      "spec_refs": ["builtin-devdesk-spec-finding-diagnosis:1"],
-      "skills": ["builtin-skill-agent-improvement:1", "builtin-skill-finding-diagnosis:1"]
+      "spec_refs": ["builtin-devdesk-spec-finding-diagnosis:2"],
+      "skills": ["builtin-skill-agent-improvement:1", "builtin-skill-finding-diagnosis:2"]
     },
     "software-development.agent-workflow-improvement-": {
       "role": "software-development.role-team-manager",

@@ -513,7 +513,12 @@ impl Engine {
                 changes.push(learned.change);
                 learned.data
             }
-            decision => self.decided_finding(project, &stored, decision, &operator)?,
+            decision => {
+                let (data, members) =
+                    self.decided_finding(project, &stored, decision, &operator)?;
+                self.member_changes(project, members, &mut reads, &mut changes)?;
+                data
+            }
         };
         update_record(&mut row, data);
         row.revision = stored.revision + 1;

@@ -84,6 +84,12 @@ function HandOver({
           授权处理后续转交。
         </p>
       )}
+      {issue?.issue.members?.length > 0 && (
+        <p>
+          同一根因的另外 {issue?.issue.members.length}{" "}
+          条问题会一起转交，以后一起上线、结束或重新打开。
+        </p>
+      )}
       {issue && (
         <details>
           <summary>核对转交内容</summary>

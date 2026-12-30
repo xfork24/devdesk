@@ -11,6 +11,7 @@ import {
   findingSignals,
   findingStatuses,
 } from "./improvement-labels";
+import { ReattributeFindings } from "./ReattributeFindings";
 import { useReading } from "./reading-state";
 
 interface ListProps {
@@ -72,6 +73,9 @@ function Finding({
           ? "诊断完成 · 归因待确认"
           : findingStatuses[data.status] || data.status}
         {data.repairs?.length > 0 && " · 修过但又出现"}
+        {data.same_cause?.length > 0 &&
+          ` · 同一根因还有 ${data.same_cause.length} 条`}
+        {data.corrected && " · 诊断已更正"}
       </p>
       {finding.diagnosis_wait?.reason && (
         <p className="muted">{finding.diagnosis_wait.reason}</p>
@@ -219,6 +223,9 @@ export function WaitingFindings({
             链接中的问题已不在待处理列表里，可在“全部问题”中按状态查找。
           </p>
         )}
+      {props.allowed && ["waiting", "human"].includes(status) && (
+        <ReattributeFindings {...props} items={items} />
+      )}
       <Findings {...props} items={items} />
     </section>
   );

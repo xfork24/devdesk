@@ -23,6 +23,8 @@ mod evidence;
 pub(crate) mod experience;
 mod handoff;
 mod learn;
+#[path = "links.rs"]
+mod links;
 #[path = "matching.rs"]
 mod matching;
 pub(crate) mod observer;

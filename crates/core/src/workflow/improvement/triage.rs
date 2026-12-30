@@ -12,10 +12,10 @@ pub(super) const DIAGNOSIS: &str = "finding-diagnosis";
 /// The diagnosis never follows the runtime of a project, so every project is judged alike.
 const DIAGNOSIS_AGENT: &str = "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra";
 const DIAGNOSTIC_ROLE: &str = "builtin-devdesk-role-administrator:2";
-const DIAGNOSIS_WORKFLOW: &str = "builtin-devdesk-workflow-finding-diagnosis:1";
+const DIAGNOSIS_WORKFLOW: &str = "builtin-devdesk-workflow-finding-diagnosis:2";
 const DIAGNOSIS_SKILLS: [&str; 2] = [
     "builtin-skill-agent-improvement:1",
-    "builtin-skill-finding-diagnosis:1",
+    "builtin-skill-finding-diagnosis:2",
 ];
 /// A reply that cites what is not there is asked for once more, then left to a person.
 const ATTEMPTS: u64 = 2;
@@ -72,6 +72,11 @@ struct Judgement {
     citations: Vec<Citation>,
     disposition: Disposition,
     proposal: String,
+    /// Absent from a reply under the first revision of the delivery.
+    #[serde(default)]
+    links: Vec<links::Link>,
+    #[serde(default)]
+    corrections: Vec<links::Correction>,
 }
 
 /// An operator's say about one finding.
@@ -94,7 +99,7 @@ pub(super) enum FindingDecision {
     Learn(learn::LessonStep),
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub(super) enum RepairStep {
     /// The project that holds the source has accepted it as this request.
@@ -275,10 +280,20 @@ impl Engine {
                 preference.diagnosis_runtime.is_none(),
                 "诊断 Agent 与旧运行组合不能同时指定",
             )?;
-            let agent = state
-                .configuration(id)
-                .ok()
-                .and_then(|r| eligible(state, r))
+            // The choice is a combination. It follows the revisions the platform ships for it.
+            let chosen = state.configuration(id).ok();
+            let current = chosen.filter(|r| eligible(state, r).is_some()).or_else(|| {
+                state
+                    .governance
+                    .iter()
+                    .filter(|r| {
+                        chosen.is_some_and(|c| c.definition_id == r.definition_id)
+                            && eligible(state, r).is_some()
+                    })
+                    .max_by_key(|r| r.version)
+            });
+            let (id, agent) = current
+                .and_then(|r| Some((&r.id, eligible(state, r)?)))
                 .ok_or_else(|| {
                     err(
                         "configuration_required",
@@ -672,8 +687,9 @@ impl Engine {
         found: &Found,
     ) -> Result<()> {
         let id = &found.row.resource.id;
-        let origin = json!({"kind":"finding","finding_id":id,
-            "bundle":self.finding_evidence(project, &found.data)?});
+        let mut bundle = self.finding_evidence(project, &found.data)?;
+        bundle["others"] = self.other_findings(project, id)?;
+        let origin = json!({"kind":"finding","finding_id":id,"bundle":bundle});
         let identity = configuration_hash(&(id, found.row.revision));
         let (change, guards) = self.improvement_request(policy, &identity, &origin, id, id)?;
         let mut data = found.data.clone();
@@ -694,6 +710,8 @@ impl Engine {
         )?;
         let facts = restored(self, &request)?.data;
         let mut data = found.data.clone();
+        let mut reads = vec![version(&request)];
+        let mut changes = vec![];
         match facts["status"].as_str() {
             Some("finished") => {
                 let judged = &facts["diagnosis"];
@@ -708,6 +726,17 @@ impl Engine {
                 } else {
                     "classified"
                 });
+                let said: Judgement = serde_json::from_value(judged["judgement"].clone())
+                    .map_err(|e| err("invalid_output", e.to_string()))?;
+                let members = self.linked_members(
+                    project,
+                    &found.row.resource.id,
+                    &mut data,
+                    &facts["origin"]["bundle"]["others"],
+                    &said.links,
+                    &said.corrections,
+                )?;
+                self.member_changes(project, members, &mut reads, &mut changes)?;
             }
             Some("blocked") => {
                 let changed = matches!(
@@ -726,23 +755,25 @@ impl Engine {
             }
             _ => return Ok(()),
         }
-        self.save_finding(project, &found.row, data, vec![version(&request)], vec![])
+        self.save_finding(project, &found.row, data, reads, changes)
     }
 
-    /// An operator judges a finding or sends it back to the diagnosis.
+    /// An operator judges a finding or sends it back to the diagnosis. A repair step takes
+    /// the whole cause with it, so the members that change are returned as well.
     pub(super) fn decided_finding(
         &self,
         project: &str,
         row: &ResourceSnapshot,
         decision: FindingDecision,
         operator: &Value,
-    ) -> Result<Value> {
+    ) -> Result<(Value, Vec<links::Member>)> {
         let stored = restored(self, row)?;
         require(
             stored.r#type == FINDING && stored.scope == Scope::project(project),
             "发现的问题不属于当前项目",
         )?;
         let mut data = stored.data;
+        let mut members = vec![];
         require(data["status"] != "diagnosing", "诊断正在进行，请等它结束")?;
         match decision {
             FindingDecision::Learn(_) => unreachable!("kept with its lesson"),
@@ -754,7 +785,22 @@ impl Engine {
                     "自动修复必须核对原请求的采用、使用和反馈回执",
                 ));
             }
-            FindingDecision::Repair(step) => repair::decided(&mut data, step, operator)?,
+            FindingDecision::Repair(step @ RepairStep::HandOver { .. }) => {
+                repair::decided(&mut data, step, operator)?;
+                members = self.joined_members(project, &data)?;
+            }
+            FindingDecision::Repair(step) => {
+                members = self.repaired_members(project, &data)?;
+                for member in &mut members {
+                    // One that is in use already is not put into use a second time.
+                    if matches!(step, RepairStep::Close { .. })
+                        || member.data["status"] == "repairing"
+                    {
+                        repair::decided(&mut member.data, step.clone(), operator)?;
+                    }
+                }
+                repair::decided(&mut data, step, operator)?;
+            }
             _ if matches!(
                 data["status"].as_str(),
                 Some("repairing" | "repair_blocked" | "watching")
@@ -776,6 +822,7 @@ impl Engine {
                 data["disposition"] = json!(disposition);
                 data["cause"] = json!(reason);
                 data["judged"] = json!({"by":"operator","at":now(),"operator":operator});
+                data.as_object_mut().expect("finding").remove("corrected");
                 data["status"] = json!(if disposition == Disposition::None {
                     "ignored"
                 } else {
@@ -783,6 +830,7 @@ impl Engine {
                 });
             }
             FindingDecision::Diagnose => {
+                members = self.detached(project, &row.resource.id, &mut data)?;
                 repair::set_aside(&mut data);
                 let object = data.as_object_mut().expect("finding");
                 for key in ["judged", "blocked", "attempts"] {
@@ -791,7 +839,7 @@ impl Engine {
                 data["status"] = json!("observing");
             }
         }
-        Ok(data)
+        Ok((data, members))
     }
 
     /// Checks a diagnosis reply. Each quotation has to stand where the reply says it does.
@@ -820,6 +868,13 @@ impl Engine {
                 format!("诊断引用的原文不在 {}", citation.source),
             )?;
         }
+        links::check(
+            &bundle["others"],
+            judgement.category,
+            judgement.disposition,
+            &judgement.links,
+            &judgement.corrections,
+        )?;
         require(
             judgement.disposition == Disposition::Repair || judgement.category != Category::Unknown,
             "不能判定类别的问题不能直接不处理",

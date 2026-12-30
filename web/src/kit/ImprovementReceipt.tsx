@@ -5,6 +5,7 @@ import type { Request, Row } from "../sdk/rpc-types";
 import { subscribeRuntime } from "../sdk/runtime-state";
 import { useReading } from "./reading-state";
 import { rememberedRequest } from "./experience-reference";
+import { AgentWait } from "./AgentWait";
 import { ReadableValue } from "./reading";
 import { adoptionMode, progress, reason } from "./improvement-labels";
 
@@ -547,6 +548,7 @@ export function ImprovementReceipt({
             · 策略版本 {data.granted_policy_revision} · 提案人{" "}
             {data.policy?.proposer_ref} · 采用方式 {adoptionMode(data.policy)}
           </p>
+          <AgentWait wait={value?.wait} />
           {dailyAgent && (
             <p>
               原执行 Agent {dailyAgent}

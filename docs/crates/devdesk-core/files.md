@@ -225,6 +225,7 @@
 | [src/workflow/improvement/handoff.rs](../../../crates/core/src/workflow/improvement/handoff.rs) | Replay only argument construction and validation. A trial cannot invoke the consumer, start a project workflow, or repeat an external effect. |
 | [src/workflow/improvement/intake.rs](../../../crates/core/src/workflow/improvement/intake.rs) | Admission of project-scoped workflow improvement requests from committed evidence. |
 | [src/workflow/improvement/learn.rs](../../../crates/core/src/workflow/improvement/learn.rs) | Personal lessons from findings, and what became of the lessons that were offered. |
+| [src/workflow/improvement/links.rs](../../../crates/core/src/workflow/improvement/links.rs) | How the findings of one project belong together. |
 | [src/workflow/improvement/matching.rs](../../../crates/core/src/workflow/improvement/matching.rs) | Project-local policy membership and deterministic, read-only trigger matching. |
 | [src/workflow/improvement/observer.rs](../../../crates/core/src/workflow/improvement/observer.rs) | Reads the committed event log and keeps one finding per cause. |
 | [src/workflow/improvement/personal.rs](../../../crates/core/src/workflow/improvement/personal.rs) | Personal methods use the existing improvement scheduler, grants and verification receipts. |
