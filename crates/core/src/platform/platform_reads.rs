@@ -240,6 +240,7 @@ impl Engine {
         let reference = text(&request.arguments, "delivery_ref")?;
         let mut reads = resources.reads.clone();
         let mut authorized = step.outputs.values().any(|p| p.delivery_ref == reference);
+        let mut inputs = std::collections::BTreeSet::new();
         let arguments = match &step.executor {
             StepExecutor::Tool { arguments, .. } => Some(arguments),
             _ => None,
@@ -280,13 +281,19 @@ impl Engine {
                 _ => None,
             };
             authorized |= delivery.as_deref() == Some(reference.as_str());
+            inputs.extend(delivery);
         }
         if !authorized {
             return Err(err(
                 "blocked",
                 format!(
-                    "只能检查当前步骤声明的输入或输出 Delivery。{}",
-                    crate::workflow_lint::guidance(&step.outputs)?
+                    "只能检查当前步骤声明的输入或输出 Delivery。{}；当前输入 {}",
+                    crate::workflow_lint::guidance(&step.outputs)?,
+                    if inputs.is_empty() {
+                        "无".to_owned()
+                    } else {
+                        inputs.into_iter().take(16).collect::<Vec<_>>().join("，")
+                    }
                 ),
             ));
         }

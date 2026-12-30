@@ -9,6 +9,7 @@ reason in catalog-audit-exceptions.json.
 import argparse
 import importlib.util
 import json
+import re
 import sys
 from dataclasses import asdict, dataclass, field
 from fnmatch import fnmatchcase
@@ -29,6 +30,7 @@ RULES = {
     "binding-role": "岗位绑定的智能体不担任该岗位",
     "outdated-binding": "岗位绑定的不是最新智能体",
     "outdated-tool": "当前智能体持有旧的工具修订",
+    "outdated-text": "技能正文引用了旧修订",
     "skill-tool": "技能要求调用能力没有的平台工具",
     "unused-exception": "例外已经没有对应的问题",
 }
@@ -77,6 +79,9 @@ class Catalog:
     archived: frozenset
 
 
+REFERENCE = re.compile(r"(?<![\w.-])[a-z][a-z0-9_.-]*[a-z0-9]:\d+(?![\w.-])")
+
+
 @dataclass(frozen=True)
 class Report:
     selections: list
@@ -114,10 +119,12 @@ def bindings(catalog):
 
 
 def current_agents(catalogs, records):
-    """The agents that guide new runs: the latest of each identity and whatever a default binds."""
+    """The agents that guide new runs: the latest of each identity and whatever a default binds.
+
+    A default may go on binding an earlier revision of a role for the workflows released with it."""
     archived = frozenset().union(*(c.archived for c in catalogs))
     live = {r: s for r, s in records.items() if s["type"] == "agent" and r not in archived}
-    bound = {agent for catalog in catalogs for agent in bindings(catalog).values()}
+    bound = {bindings(catalog)[role] for catalog in catalogs for role in newest(bindings(catalog)).values()}
     return {reference: records[reference] for reference in sorted(set(newest(live).values()) | bound)}
 
 
@@ -152,6 +159,15 @@ def told_findings(agent, capability, guidance, names, coverage):
     for skill in capability.get("skills", []):
         for name in sorted(defaults_check.told_to_call(guidance.get(skill, ""), names) - held):
             yield Finding("skill-tool", f"{agent['identity']} {name}", f"{skill} 提到它")
+
+
+def text_findings(capability, guidance, latest):
+    """A step freezes the latest revision, so a number left behind in the text is refused when it is used."""
+    for skill in capability.get("skills", []):
+        for reference in sorted(set(REFERENCE.findall(guidance.get(skill, "")))):
+            current = latest.get(split(reference)[0])
+            if current and current != reference:
+                yield Finding("outdated-text", f"{skill} {reference}", f"最新是 {current}")
 
 
 def binding_findings(catalog, records):
@@ -216,6 +232,7 @@ def audit(root, paths, coverage, exceptions):
         capability = records[agent["capability_ref"]]
         found += capability_findings(agent, capability, records, latest)
         found += told_findings(agent, capability, guidance, names, coverage)
+        found += text_findings(capability, guidance, latest)
     for catalog in catalogs:
         found += [*binding_findings(catalog, records), *default_findings(catalog, records)]
     findings, excused = excuse(list(dict.fromkeys(found)), exceptions)

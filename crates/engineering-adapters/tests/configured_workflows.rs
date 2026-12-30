@@ -9878,6 +9878,39 @@ fn a_workflow_tool_lints_only_its_frozen_input_delivery_with_the_shared_checker(
         .unwrap();
     assert_eq!(output.data["value"], lint);
     assert_eq!(lint["semantic_quality"], "requires_judgment");
+
+    // A type the step does not declare is refused with the ones it does.
+    let other = command(
+        &e,
+        "delivery_type.create",
+        None,
+        json!({"name":"Other text","spec_refs":[spec["id"]],"data":{"format":"markdown"}}),
+    )
+    .unwrap();
+    let mut document = e
+        .store
+        .snapshot()
+        .unwrap()
+        .configuration(doc["id"].as_str().unwrap())
+        .unwrap()
+        .data
+        .clone();
+    document["steps"][0]["executor"]["arguments"]["delivery_ref"]["value"] = other["id"].clone();
+    let doc = publish(&e, document);
+    let run = command(
+        &e,
+        "workflow.start",
+        project["id"].as_str(),
+        json!({"workflow_ref":doc["id"],"role_agent_bindings":{},"inputs":{"draft":text}}),
+    )
+    .unwrap();
+    drive(&e, 6);
+    let failure = instance(&e, &run["id"])["steps"][0]["failure"].clone();
+    let declared = format!("；当前输入 {}", delivery["id"].as_str().unwrap());
+    assert!(
+        failure["message"].as_str().unwrap().ends_with(&declared),
+        "{failure}"
+    );
 }
 
 fn fixture_binding_for_platform_agent(e: &Engine, c: &Command) -> RuntimeBinding {

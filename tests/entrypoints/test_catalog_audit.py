@@ -125,6 +125,13 @@ class CatalogAudit(unittest.TestCase):
         self.capability["tools"] = ["t-pi:1"]
         self.assertEqual(self.problems(), {("skill-tool", "d.agent spec.lint")})
 
+    def test_a_skill_that_names_a_replaced_revision(self):
+        self.package.append(self.record("delivery_type", "d.outline", 8))
+        self.package[2] = self.record("skill", "d.skill", 1, body="校验 `d.outline:8`，再用 spec.lint")
+        self.assertEqual(self.problems(), set())
+        self.package[2] = self.record("skill", "d.skill", 1, body="校验 `d.outline:7`，再用 spec.lint")
+        self.assertEqual(self.problems(), {("outdated-text", "d.skill:1 d.outline:7")})
+
     def test_a_skill_in_its_own_file_and_a_tool_only_another_role_calls(self):
         self.package[2] = self.record("skill", "d.skill", 1, body_file="skill.md")
         self.package[4] = self.record("agent", "d.agent-audit-one", 1, refs={"role_ref": "d.role:1", "capability_ref": "d.cap:1"})

@@ -65,6 +65,33 @@ fn length_hint(schema: &Value, error: &jsonschema::ValidationError<'_>) -> Optio
     Some(format!("。{prefix} {limit} {unit}，实际 {size} {unit}"))
 }
 
+/// Both ends of a number's range, so one refusal is enough to correct it.
+fn range_hint(schema: &Value, error: &jsonschema::ValidationError<'_>) -> Option<String> {
+    use jsonschema::error::ValidationErrorKind::*;
+    if !matches!(
+        error.kind(),
+        Minimum { .. } | Maximum { .. } | ExclusiveMinimum { .. } | ExclusiveMaximum { .. }
+    ) {
+        return None;
+    }
+    let (parent, _) = error.schema_path().as_str().rsplit_once('/')?;
+    let rule = schema.pointer(parent)?;
+    let bounds = [
+        ("minimum", "不小于"),
+        ("exclusiveMinimum", "大于"),
+        ("maximum", "不大于"),
+        ("exclusiveMaximum", "小于"),
+    ]
+    .iter()
+    .filter_map(|(key, words)| {
+        rule[*key]
+            .as_f64()
+            .map(|_| format!("{words} {}", rule[*key]))
+    })
+    .collect::<Vec<_>>();
+    Some(format!("。要求{}", bounds.join("且")))
+}
+
 pub(super) fn argument_schema_message(
     schema: &Value,
     error: &jsonschema::ValidationError<'_>,
@@ -73,7 +100,7 @@ pub(super) fn argument_schema_message(
     let instance = error.instance_path().as_str();
     let path = declared_path(instance, location);
     let mut message = format!("数据不符合契约: {path}");
-    if let Some(hint) = length_hint(schema, error) {
+    if let Some(hint) = length_hint(schema, error).or_else(|| range_hint(schema, error)) {
         message.push_str(&hint);
     }
     if location.ends_with("/type")
@@ -211,6 +238,29 @@ fn required_only_alternatives_and_nested_types_explain_what_to_fix() {
     );
     assert!(error.message.contains("/workflows"), "{}", error.message);
     assert!(!error.message.contains("private") && !error.message.contains("/items/1/"));
+}
+
+#[cfg(test)]
+#[test]
+fn a_number_out_of_range_is_told_both_limits_but_not_repeated() {
+    let directory = tempfile::tempdir().unwrap();
+    let tools = NativeTools::new(directory.path()).unwrap();
+    let schema = json!({"type":"object","properties":{
+        "max_bytes":{"type":"integer","minimum":1024,"maximum":65536},
+        "ratio":{"type":"number","exclusiveMinimum":0}}});
+    for wrong in [1023, 95000] {
+        let error = tools
+            .validate_arguments(&schema, &json!({"max_bytes":wrong}))
+            .unwrap_err();
+        assert_eq!(
+            error.message,
+            "数据不符合契约: /max_bytes。要求不小于 1024且不大于 65536"
+        );
+    }
+    let error = tools
+        .validate_arguments(&schema, &json!({"ratio":0}))
+        .unwrap_err();
+    assert!(error.message.ends_with("/ratio。要求大于 0"), "{error}");
 }
 
 #[cfg(test)]
