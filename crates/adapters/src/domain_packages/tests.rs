@@ -1436,6 +1436,48 @@ fn services_in_their_own_directories_have_their_own_modules_and_digests() {
     assert!(read(manifest("runtime/query.mjs"), b"").is_err());
 }
 
+/// A change to a service has to name the entity type its saved records already have, and the
+/// designer sees only this baseline: a guessed type would orphan every record of the live service.
+#[test]
+fn the_baseline_of_a_change_states_what_the_service_already_reads_and_keeps() {
+    let report = "services/report/handler.mjs";
+    let mut worker = handler(None);
+    worker["entry"] = json!(report);
+    let schema = json!({"type":"object"});
+    let types = br#"{"sample.sequence:1":{"name":"Sequence","schema":{"type":"object"}}}"#;
+    let operations = json!({
+        "load": {"kind":"query","target":"query.domain.entity","effect":"state_get",
+            "fixed":{"type_ref":"sample.sequence:1"}},
+        "save": {"kind":"command","target":"domain.entity.put","effect":"state_put",
+            "fixed":{"type_ref":"sample.sequence:1"}}});
+    let bytes = archive(
+        json!({
+            "format": 2, "id": "sample", "version": "1.0.0", "domain_protocol": 3,
+            "requires": {"rpc": ["query.domain.entity", "domain.entity.put"]},
+            "entity_types": "configurations/entity-types/sample.json",
+            "services": [{"id":"sample.report","version":1,"title":"Report",
+                "handler":"sample.report.process","modes":["none"],
+                "input_schema":schema,"output_schema":schema,"operations":operations}],
+            "runtime": {"entry": ENTRY, "handlers": {"sample.report.process": worker}},
+        }),
+        &[
+            (report, b"export const handlers = {};"),
+            ("configurations/entity-types/sample.json", types),
+        ],
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let packages = DomainPackages::open(dir.path(), dir.path()).unwrap();
+    let digest = packages.install(&bytes).unwrap()["digest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let baseline = packages.extension_targets("", Some(&digest)).unwrap();
+    let service = &baseline["services"][0];
+    assert_eq!(service["operations"], operations);
+    // Which function serves it is an implementation detail of the package.
+    assert!(service.get("handler").is_none());
+}
+
 /// The SDK computes the same two digests per service as the Host
 /// (`sdk/domain/lib/service-digests.mjs`), so its R10 report and the Host's
 /// `unchanged_services` check agree. Both sides run the shared case table.

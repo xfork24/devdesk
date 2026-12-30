@@ -37,7 +37,11 @@ pub(super) fn required(criteria: &Value) -> Vec<Value> {
     let mut negative: Vec<String> = list(&criteria["verification"]["cases"])
         .filter(|c| c["kind"] == "negative")
         .filter_map(|c| {
-            let exact = if c["reason_exact"] == true { "逐字等于" } else { "" };
+            let exact = if c["reason_exact"] == true {
+                "逐字等于"
+            } else {
+                ""
+            };
             Some(format!("拒绝原因{exact}：{}", c["reason"].as_str()?))
         })
         .collect();

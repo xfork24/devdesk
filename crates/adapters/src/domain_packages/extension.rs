@@ -75,15 +75,9 @@ impl DomainPackages {
                     .iter()
                     .cloned()
                     .map(|mut s| {
-                        for key in [
-                            "operations",
-                            "handler",
-                            "materials",
-                            "resources",
-                            "dependencies",
-                        ] {
-                            s.as_object_mut().unwrap().remove(key);
-                        }
+                        // Whoever changes the service states all it reads and keeps, and may
+                        // not guess an entity type. Which function serves it is internal.
+                        s.as_object_mut().unwrap().remove("handler");
                         s
                     })
                     .collect::<Vec<_>>();
