@@ -121,9 +121,7 @@ pub(super) fn workspace_on(
         }
     }
     let cursor = tx
-        .query_row("SELECT coalesce(max(id),0) FROM events", [], |row| {
-            row.get(0)
-        })
+        .query_row(crate::store_changes::CURSOR, [], |row| row.get(0))
         .map_err(crate::sqlite_storage)?;
     let repository_ready = tx
         .query_row(

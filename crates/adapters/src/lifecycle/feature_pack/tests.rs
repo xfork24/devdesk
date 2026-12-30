@@ -154,6 +154,60 @@ fn improvement_schedule_and_archive_obey_the_same_lifecycle_after_reopen() {
     assert_eq!(strings(&cold, retained).unwrap(), ["cause", "source"]);
 }
 
+/// A project whose reads go through the merged views of current and archived records.
+fn with_archived_work(root: &Path) -> connection_pool::ManagedConnection {
+    let mut db = open_engineering_connection(&root.join("project.sqlite3")).unwrap();
+    let work = id();
+    initialize(&db).unwrap();
+    feature_projection::initialize(&db).unwrap();
+    db.execute_batch(
+        "INSERT INTO projects(id,title,workspace,concurrency,execution_mode,revision)
+           VALUES('project','test','unused',1,'live',1);",
+    )
+    .unwrap();
+    db.execute("INSERT INTO governance_records VALUES('done','experience',?1,'{}','capture',1,NULL,'hash','{}','{}',1,1,1)", [&work]).unwrap();
+    package(&mut db, root, "project", &work, &[], false).unwrap();
+    feature_projection::cut(&mut db, root, &work).unwrap();
+    db
+}
+
+fn plan(conn: &Connection, sql: &str) -> Vec<String> {
+    conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+        .unwrap()
+        .query_map([], |row| row.get(3))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap()
+}
+
+/// SQLite takes a key from another table into a merged view only when both halves of the view
+/// have columns of the same affinity. Otherwise every such lookup copies the whole table.
+#[test]
+fn a_lookup_by_key_reaches_inside_the_merged_views() {
+    let dir = tempfile::tempdir().unwrap();
+    let _db = with_archived_work(dir.path());
+    let conn = open_engineering_connection(&dir.path().join("project.sqlite3")).unwrap();
+    feature_projection::mount(&conn).unwrap();
+    for (table, keys) in feature_projection::TABLES {
+        let sql = format!(
+            "SELECT EXISTS(SELECT 1 FROM {table} t WHERE t.{}=p.id) FROM main.projects p",
+            keys.last().unwrap()
+        );
+        let steps = plan(&conn, &sql);
+        let copied = |step: &String| {
+            step.contains("CO-ROUTINE")
+                || step.contains("MATERIALIZE")
+                || step.contains("AUTOMATIC")
+        };
+        assert!(!steps.iter().any(copied), "{table}: {steps:?}");
+    }
+    let steps = plan(&conn, crate::store_changes::CURSOR);
+    assert!(
+        steps.iter().any(|step| step == "MERGE (UNION ALL)"),
+        "{steps:?}"
+    );
+}
+
 /// The scheduler asks several times a second whether an open improvement request can go on.
 /// With archived work in the project that question reads through the merged views, which hold
 /// every version the project ever wrote.
@@ -165,13 +219,8 @@ fn an_open_request_does_not_make_the_scheduler_copy_the_history() {
     };
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let mut db = open_engineering_connection(&root.join("project.sqlite3")).unwrap();
-    let work = id();
-    initialize(&db).unwrap();
-    feature_projection::initialize(&db).unwrap();
-    db.execute_batch("INSERT INTO projects(id,title,workspace,concurrency,execution_mode,revision)
-               VALUES('project','test','unused',1,'live',1);
-        INSERT INTO governance_records VALUES
+    let db = with_archived_work(root);
+    db.execute_batch("INSERT INTO governance_records VALUES
           ('request','workflow_improvement_request','project','{}','request',1,NULL,'hash','[]',
             json_object('status','proposing','policy_ref','policy','policy_revision',1,
               'lifecycle',json_object('archivable',json('false'),'can_advance',json('true'),'observed_execution_id','run')),0,1,0),
@@ -179,9 +228,6 @@ fn an_open_request_does_not_make_the_scheduler_copy_the_history() {
           ('run','workflow_instance','project','{}','run',1,NULL,'hash','[]',
             json_object('project_id','project','root_instance_id','run','owner_id','project','steps',json_array(),'status','waiting_confirmation'),0,1,0);
         INSERT INTO resource_versions VALUES('governance','policy',1);").unwrap();
-    db.execute("INSERT INTO governance_records VALUES('done','experience',?1,'{}','capture',1,NULL,'hash','{}','{}',1,1,1)", [&work]).unwrap();
-    package(&mut db, root, "project", &work, &[], false).unwrap();
-    feature_projection::cut(&mut db, root, &work).unwrap();
     let steps = || {
         let mut conn = open_engineering_connection(&root.join("project.sqlite3")).unwrap();
         feature_projection::mount(&conn).unwrap();

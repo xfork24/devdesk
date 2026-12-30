@@ -300,9 +300,7 @@ pub(super) fn detail(
         .map_err(storage)?;
     drop(epochs);
     let cursor = conn
-        .query_row("SELECT coalesce(max(id),0) FROM events", [], |r| {
-            r.get::<_, u64>(0)
-        })
+        .query_row(crate::store_changes::CURSOR, [], |r| r.get::<_, u64>(0))
         .map_err(storage)?;
     conn.execute_batch("RELEASE read_snapshot;")
         .map_err(storage)?;
@@ -719,9 +717,7 @@ fn status(
     let more = children.len() > 100;
     children.truncate(100);
     let cursor = conn
-        .query_row("SELECT coalesce(max(id),0) FROM events", [], |r| {
-            r.get::<_, u64>(0)
-        })
+        .query_row(crate::store_changes::CURSOR, [], |r| r.get::<_, u64>(0))
         .map_err(storage)?;
     Ok(WorkflowDetailFacts {
         display,

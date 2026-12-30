@@ -128,8 +128,10 @@ pub fn feature_read_scope(root: &Path, method: &str, args: &Value) -> FeatureRea
     let previous = QUERY.with(|query| {
         query.replace(selection.map(|selection| Query {
             root: root.to_owned(),
+            // A cache is a copy of the whole project and outdated by its next commit. It is
+            // for opening archived work. What lists the project reads the merged views.
+            build: !matches!(selection, Selection::Project),
             selection,
-            build: !matches!(method, "query.workspace" | "query.execution_workspace"),
             touched: BTreeSet::new(),
             opened: None,
         }))
@@ -733,13 +735,17 @@ mod tests {
         for (method, args) in [
             ("query.workflow_instance", json!({"id": live_instance})),
             ("query.workflow_materials", json!({"owner_id": live_owner})),
+            // What lists the whole project is asked again after every commit.
+            ("query.orchestration", json!({})),
+            ("query.sessions", json!({})),
+            ("query.history", json!({})),
         ] {
             let _scope = feature_read_scope(root, method, &args);
             assert!(
                 read(&read_live, root, &gate, |_| Ok(None))
                     .unwrap()
                     .is_none(),
-                "an unrelated archive must not delay {method}"
+                "{method} must not copy the project"
             );
         }
         assert!(!cache_directory(root, &feature).unwrap().exists());

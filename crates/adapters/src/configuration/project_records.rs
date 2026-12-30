@@ -209,9 +209,7 @@ pub(super) fn read(
                 None
             };
             let cursor = conn
-                .query_row("SELECT coalesce(max(id),0) FROM events", [], |r| {
-                    r.get::<_, u64>(0)
-                })
+                .query_row(crate::store_changes::CURSOR, [], |r| r.get::<_, u64>(0))
                 .map_err(storage)?;
             conn.execute_batch("RELEASE read_snapshot;")
                 .map_err(storage)?;

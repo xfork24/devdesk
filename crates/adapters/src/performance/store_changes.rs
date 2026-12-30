@@ -109,11 +109,12 @@ pub(super) fn event_detail(conn: &Connection, mut event: Event) -> Result<Event>
     }
     Ok(event)
 }
+/// The newest event. An aggregate would read every event through the merged views.
+pub(super) const CURSOR: &str =
+    "SELECT coalesce((SELECT id FROM events ORDER BY id DESC LIMIT 1),0)";
 pub(super) fn cursor(conn: &Connection) -> Result<u64> {
-    conn.query_row("SELECT coalesce(max(id),0) FROM events", [], |row| {
-        row.get(0)
-    })
-    .map_err(storage)
+    conn.query_row(CURSOR, [], |row| row.get(0))
+        .map_err(storage)
 }
 pub(super) fn tail(
     conn: &Connection,

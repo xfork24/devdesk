@@ -182,9 +182,7 @@ pub(super) fn backfill(conn: &Connection) -> Result<Value> {
         "治理源依赖回填数量不符",
     )?;
     let event_cursor: u64 = conn
-        .query_row("SELECT coalesce(max(id),0) FROM events", [], |row| {
-            row.get(0)
-        })
+        .query_row(crate::store_changes::CURSOR, [], |row| row.get(0))
         .map_err(storage)?;
     Ok(
         json!({"cursor":cursor,"event_cursor":event_cursor,"consumers":consumers,

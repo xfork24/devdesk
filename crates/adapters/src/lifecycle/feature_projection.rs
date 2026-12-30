@@ -79,11 +79,18 @@ pub(super) fn cuts(conn: &Connection) -> Result<Cuts> {
 }
 
 pub(super) fn columns(conn: &Connection, table: &str) -> Result<Vec<String>> {
+    Ok(typed_columns(conn, table)?
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect())
+}
+
+fn typed_columns(conn: &Connection, table: &str) -> Result<Vec<(String, String)>> {
     let mut query = conn
         .prepare(&format!("PRAGMA main.table_xinfo({table})"))
         .map_err(storage)?;
     query
-        .query_map([], |row| row.get::<_, String>(1))
+        .query_map([], |row| Ok((row.get(1)?, row.get(2)?)))
         .map_err(storage)?
         .collect::<rusqlite::Result<_>>()
         .map_err(storage)
@@ -119,18 +126,21 @@ fn projection(root: &Path, source: &Connection, cuts: Cuts) -> Result<Arc<Projec
         .map_err(storage)?;
     let mut field_names = BTreeMap::new();
     for (table, keys) in TABLES {
-        let fields = columns(source, table)?;
-        let typed = fields
+        // The types matter: SQLite looks up a key inside the merged view only when both of
+        // its halves have the same column affinities. Without them it copies the whole table.
+        let columns = typed_columns(source, table)?;
+        let names = columns.iter().map(|(name, _)| format!("\"{name}\""));
+        let declared = columns
             .iter()
-            .map(|field| format!("\"{field}\""))
+            .map(|(name, kind)| format!("\"{name}\" {kind}"))
             .collect::<Vec<_>>();
         let stmt = format!(
             "CREATE TABLE {table} (_source_order INTEGER NOT NULL, {}, PRIMARY KEY({}));",
-            typed.join(","),
+            declared.join(","),
             keys.join(",")
         );
         conn.execute_batch(&stmt).map_err(storage)?;
-        field_names.insert(*table, typed);
+        field_names.insert(*table, names.collect::<Vec<_>>());
     }
 
     let tx = conn.transaction().map_err(storage)?;
@@ -265,7 +275,7 @@ pub(super) fn mount(conn: &Connection) -> Result<()> {
                         .join(",")
                 };
                 conn.execute_batch(&format!(
-                    "CREATE TEMP VIEW {table} AS SELECT {shift} AS rowid, {hot} FROM main.{table} AS m
+                    "CREATE TEMP VIEW {table} AS SELECT CAST({shift} AS INTEGER) AS rowid, {hot} FROM main.{table} AS m
                        UNION ALL SELECT a._source_order AS rowid, {cold} FROM feature_read.{table} AS a
                        WHERE NOT EXISTS (SELECT 1 FROM main.{table} AS h WHERE {pk})",
                     shift=match order(table) { "rowid" => format!("{active_shift}+m.rowid"), "id" => "m.id".into(), _ => "0".into() },
