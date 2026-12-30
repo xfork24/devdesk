@@ -15,6 +15,8 @@ pub const STORAGE_EXTENSION: &str = "engineering.git";
 pub const WORKSPACE_RESOURCE: &str = "workspace";
 const REVISION_RESOURCE: &str = "revision";
 pub(crate) const CONNECTION_DEDUP: &str = "connection";
+/// The reason of an operation whose real state the platform is about to look up.
+pub(crate) const RECONCILE_REQUESTED: &str = "reconcile_requested";
 pub(crate) const ADMISSION_CONFLICT: &str = "原物理观察已保留，原业务接纳版本冲突";
 
 pub fn operation_value(op: &RepositoryOperation) -> Value {
@@ -30,8 +32,7 @@ pub fn operation_value(op: &RepositoryOperation) -> Value {
     };
     let runnable = matches!(op.status, Prepared | Dispatched | Observed)
         || (op.status == NeedsReconciliation
-            && (op.reason == "reconcile_requested"
-                || (connect && op.reason == ADMISSION_CONFLICT)));
+            && (op.reason == RECONCILE_REQUESTED || (connect && op.reason == ADMISSION_CONFLICT)));
     value["extension_id"] = json!(STORAGE_EXTENSION);
     value["kind"] = value["action"]["kind"].clone();
     value["owner_id"] = json!(owner);

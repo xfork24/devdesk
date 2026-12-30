@@ -255,10 +255,10 @@ impl<'a> RepositoryRuntime<'a> {
             require(
                 c.expected_revision == Some(selected.revision)
                     && op.status == RepositoryOperationStatus::NeedsReconciliation
-                    && op.reason != "reconcile_requested",
+                    && op.reason != RECONCILE_REQUESTED,
                 "仓库原版本已变化或无需核对",
             )?;
-            op.reason = "reconcile_requested".into();
+            op.reason = RECONCILE_REQUESTED.into();
             op.revision += 1;
             commit.witness([version(&selected)])?;
             commit.change(ResourceChange {
@@ -643,7 +643,7 @@ impl<'a> RepositoryRuntime<'a> {
         }
         let connect = matches!(op.action, RepositoryAction::Connect { .. });
         let reconcile = op.status == RepositoryOperationStatus::NeedsReconciliation
-            && op.reason == "reconcile_requested";
+            && op.reason == RECONCILE_REQUESTED;
         let recover_legacy = connect
             && op.status == RepositoryOperationStatus::NeedsReconciliation
             && op.reason == ADMISSION_CONFLICT;
@@ -1085,7 +1085,16 @@ impl<'a> RepositoryRuntime<'a> {
                     reads = evidence;
                 }
                 operation.status = RepositoryOperationStatus::NeedsReconciliation;
-                operation.reason = format!("{} · {}", error.code, error.message);
+                // A working copy concerns this machine only. The first look at an interrupted
+                // one finishes it; a person is asked when that did not settle it either.
+                let finish = !reconcile
+                    && error.code == "needs_reconciliation"
+                    && matches!(operation.action, RepositoryAction::CreateWorktree { .. });
+                operation.reason = if finish {
+                    RECONCILE_REQUESTED.into()
+                } else {
+                    format!("{} · {}", error.code, error.message)
+                };
             }
         }
         operation.revision = current.revision + 1;

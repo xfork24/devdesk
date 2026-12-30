@@ -3,6 +3,7 @@ use super::*;
 use std::{io::Write, time::Instant};
 
 const MIB: u64 = 1024 * 1024;
+const WRITERS: usize = 8;
 
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct ExportBudget {
@@ -81,6 +82,29 @@ fn sync_directory(path: &Path) -> Result<()> {
         .map_err(storage)?;
     let _ = path;
     Ok(())
+}
+/// Hands a file to the drive. On macOS `sync_data` also empties the whole drive cache, some 40 ms
+/// a file on a busy machine; `sync_directory` does that once for the whole tree.
+fn settle(file: &File) -> std::io::Result<()> {
+    #[cfg(target_vendor = "apple")]
+    return rustix::fs::fsync(file).map_err(Into::into);
+    #[cfg(not(target_vendor = "apple"))]
+    file.sync_data()
+}
+fn write_blob(path: &Path, body: &[u8], executable: bool) -> std::io::Result<()> {
+    fs::create_dir_all(path.parent().unwrap())?;
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(if executable { 0o700 } else { 0o600 });
+    }
+    #[cfg(not(unix))]
+    let _ = executable;
+    let mut file = options.open(path)?;
+    file.write_all(body)?;
+    settle(&file)
 }
 fn persist(path: &Path, body: &[u8]) -> Result<()> {
     let parent = path.parent().expect("export metadata has parent");
@@ -268,8 +292,8 @@ impl CliGit {
             require(result.code == 0, "Git 批量导出失败，保留未发布现场")?;
             batches += 1;
             let mut bytes = result.stdout.as_slice();
+            let mut blobs = Vec::with_capacity(n);
             for entry in &remaining[..n] {
-                plan.remaining()?;
                 let header = format!("{} blob {}\n", entry.oid, entry.bytes);
                 bytes = bytes.strip_prefix(header.as_bytes()).ok_or_else(|| {
                     err(
@@ -279,22 +303,29 @@ impl CliGit {
                 })?;
                 let length = entry.bytes as usize;
                 require(bytes.get(length) == Some(&b'\n'), "Git 文件读取不完整")?;
-                let path = stage.join(&entry.path);
-                fs::create_dir_all(path.parent().unwrap()).map_err(storage)?;
-                let mut options = OpenOptions::new();
-                options.write(true).create_new(true);
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::OpenOptionsExt;
-                    options.mode(if entry.executable { 0o700 } else { 0o600 });
-                }
-                let mut file = options.open(&path).map_err(storage)?;
-                file.write_all(&bytes[..length])
-                    .and_then(|()| file.sync_data())
-                    .map_err(storage)?;
+                blobs.push((entry, &bytes[..length]));
                 bytes = &bytes[length + 1..];
             }
             require(bytes.is_empty(), "Git 批次含有额外内容")?;
+            // Waiting for the drive takes nearly all of the time, and it serves many at once.
+            std::thread::scope(|scope| {
+                let writers = blobs
+                    .chunks(blobs.len().div_ceil(WRITERS))
+                    .map(|part| {
+                        scope.spawn(move || {
+                            for (entry, body) in part {
+                                plan.remaining()?;
+                                write_blob(&stage.join(&entry.path), body, entry.executable)
+                                    .map_err(storage)?;
+                            }
+                            Ok(())
+                        })
+                    })
+                    .collect::<Vec<_>>();
+                writers
+                    .into_iter()
+                    .try_for_each(|writer| writer.join().expect("an export writer panicked"))
+            })?;
             remaining = &remaining[n..];
         }
         Ok(batches)

@@ -108,18 +108,12 @@ impl devdesk_engineering::ports::Git for RacingGit {
         unreachable!()
     }
 }
-fn race(kind: &'static str, complete: bool) {
-    let dir = tempfile::tempdir().unwrap();
-    let project = "58ef74cd-ec28-46cf-ae7d-277d65d272c7";
-    let store = Arc::new(SqliteStore::open_project(dir.path(), project).unwrap());
-    let git = Arc::new(RacingGit {
-        store: store.clone(),
-        kind,
-        complete,
-        calls: AtomicUsize::new(0),
-    });
-    let mut adapters = runtime::adapters();
-    devdesk_engineering::set_adapter_git(&mut adapters, git.clone());
+/// A project with one Feature on the given adapters.
+fn feature_engine(
+    store: &Arc<SqliteStore>,
+    adapters: devdesk_core::ports::ExecutionAdapters,
+    project: &str,
+) -> Engine {
     let e = Engine::new(
         store.clone(),
         Arc::new(FileArtifacts::new(store.root().into())),
@@ -152,6 +146,46 @@ fn race(kind: &'static str, complete: bool) {
         &InvocationContext::human(Some(project.into())),
     )
     .unwrap();
+    e
+}
+fn seed_creation(store: &SqliteStore, project: &str, owner: &str, slot: WorkspaceSlotKind) {
+    store
+        .seed_fixture_state(None, &mut |s| {
+            push_extension_row(
+                s,
+                "operation",
+                &RepositoryOperation {
+                    id: "create-worktree".into(),
+                    project_id: project.into(),
+                    action: RepositoryAction::CreateWorktree {
+                        owner: owner.into(),
+                        worktree_kind: slot,
+                        base: "a".repeat(40),
+                        branch: None,
+                    },
+                    status: RepositoryOperationStatus::Prepared,
+                    receipt: None,
+                    reason: String::new(),
+                    revision: 1,
+                },
+            )?;
+            Ok(Value::Null)
+        })
+        .unwrap();
+}
+fn race(kind: &'static str, complete: bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = "58ef74cd-ec28-46cf-ae7d-277d65d272c7";
+    let store = Arc::new(SqliteStore::open_project(dir.path(), project).unwrap());
+    let git = Arc::new(RacingGit {
+        store: store.clone(),
+        kind,
+        complete,
+        calls: AtomicUsize::new(0),
+    });
+    let mut adapters = runtime::adapters();
+    devdesk_engineering::set_adapter_git(&mut adapters, git.clone());
+    let e = feature_engine(&store, adapters, project);
     if kind == "task" {
         e.write_domain_entity(
             "fixture",
@@ -170,33 +204,12 @@ fn race(kind: &'static str, complete: bool) {
         )
         .unwrap();
     }
-    store
-        .seed_fixture_state(None, &mut |s| {
-            push_extension_row(
-                s,
-                "operation",
-                &RepositoryOperation {
-                    id: "create-worktree".into(),
-                    project_id: project.into(),
-                    action: RepositoryAction::CreateWorktree {
-                        owner: kind.into(),
-                        worktree_kind: if kind == "task" {
-                            WorkspaceSlotKind::Child
-                        } else {
-                            WorkspaceSlotKind::Primary
-                        },
-                        base: "a".repeat(40),
-                        branch: None,
-                    },
-                    status: RepositoryOperationStatus::Prepared,
-                    receipt: None,
-                    reason: String::new(),
-                    revision: 1,
-                },
-            )?;
-            Ok(Value::Null)
-        })
-        .unwrap();
+    let slot = if kind == "task" {
+        WorkspaceSlotKind::Child
+    } else {
+        WorkspaceSlotKind::Primary
+    };
+    seed_creation(&store, project, kind, slot);
     for _ in 0..3 {
         e.tick_extension_resources().unwrap();
     }
@@ -236,6 +249,79 @@ fn task_progress_during_git_preserves_status_and_admits_the_original_receipt() {
 fn completed_owner_revokes_receipt_admission_without_repeating_git() {
     race("feature", true);
     race("task", true);
+}
+
+/// Making a working copy stops halfway. Looking it up finishes it, or does not.
+struct InterruptedGit {
+    settles: bool,
+    root: String,
+    looked: AtomicUsize,
+}
+impl devdesk_engineering::ports::Git for InterruptedGit {
+    fn repository_operation(&self, _: &RepositoryOperation) -> Result<RepositoryReceipt> {
+        Err(err("needs_reconciliation", "Git worktree：调用超时"))
+    }
+    fn inspect_repository_operation(
+        &self,
+        op: &RepositoryOperation,
+    ) -> Result<Option<RepositoryReceipt>> {
+        self.looked.fetch_add(1, Ordering::SeqCst);
+        let RepositoryAction::CreateWorktree { owner, base, .. } = &op.action else {
+            panic!("unexpected operation")
+        };
+        Ok(self.settles.then(|| RepositoryReceipt::WorkspaceSlot {
+            worktree: RepositoryWorktree {
+                id: owner.clone(),
+                owner_id: owner.clone(),
+                project_id: op.project_id.clone(),
+                kind: WorkspaceSlotKind::Primary,
+                branch: format!("fixture/{owner}"),
+                path: format!("{}/execution/worktrees/features/{owner}", self.root),
+                base: base.clone(),
+                operation_id: op.id.clone(),
+            },
+        }))
+    }
+    fn candidate(&self, _: &RepositoryContext, _: &str, _: &str, _: &str) -> Result<String> {
+        unreachable!()
+    }
+    fn advance(&self, _: &RepositoryContext, _: &str, _: &str, _: &str, _: &str) -> Result<String> {
+        unreachable!()
+    }
+}
+#[test]
+fn an_interrupted_working_copy_is_looked_up_once_before_a_person_is_asked() {
+    for settles in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let project = "58ef74cd-ec28-46cf-ae7d-277d65d272c7";
+        let store = Arc::new(SqliteStore::open_project(dir.path(), project).unwrap());
+        let git = Arc::new(InterruptedGit {
+            settles,
+            root: store.root().to_string(),
+            looked: AtomicUsize::new(0),
+        });
+        let mut adapters = runtime::adapters();
+        devdesk_engineering::set_adapter_git(&mut adapters, git.clone());
+        let e = feature_engine(&store, adapters, project);
+        seed_creation(&store, project, "feature", WorkspaceSlotKind::Primary);
+        for _ in 0..4 {
+            e.tick_extension_resources().unwrap();
+        }
+        let ops = state_operations(&store.snapshot().unwrap()).unwrap();
+        let op = ops.iter().find(|o| o.id == "create-worktree").unwrap();
+        assert_eq!(git.looked.load(Ordering::SeqCst), 1);
+        if settles {
+            assert_eq!(
+                op.status,
+                RepositoryOperationStatus::Completed,
+                "{}",
+                op.reason
+            );
+        } else {
+            assert_eq!(op.status, RepositoryOperationStatus::NeedsReconciliation);
+            assert!(op.reason.contains("原物理操作仍未确认"), "{}", op.reason);
+        }
+    }
 }
 
 struct ConnectGit {

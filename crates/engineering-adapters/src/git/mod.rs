@@ -15,6 +15,9 @@ mod retry_workspace;
 mod test_configuration;
 mod workspace_continuation;
 
+/// For Git work that touches every file of a repository, on a busy machine.
+const CHECKOUT_TIME: Duration = Duration::from_secs(180);
+
 struct GitLease(File);
 
 impl Drop for GitLease {
@@ -849,7 +852,7 @@ impl CliGit {
                         "repository",
                     ],
                     None,
-                    Duration::from_secs(180),
+                    CHECKOUT_TIME,
                 )
                 .and_then(|result| {
                     if result.code == 0 {
@@ -903,7 +906,7 @@ impl CliGit {
                         &refspec,
                     ],
                     None,
-                    Duration::from_secs(180),
+                    CHECKOUT_TIME,
                 )?;
                 if String::from_utf8_lossy(&fetched.stderr).contains("couldn't find remote ref") {
                     return Err(missing_branch(repository, mainline));
@@ -1040,6 +1043,7 @@ impl CliGit {
             operation,
             &json!({"kind":"worktree","spec":receipt}),
         )?;
+        self.discard_half_made_worktree(&repo, &path)?;
         if !path.exists() {
             let refname = format!("refs/heads/{branch}");
             match self.existing_ref(&repo, &refname)? {
@@ -1051,7 +1055,7 @@ impl CliGit {
                     )?;
                 }
             }
-            self.output(
+            self.output_with_timeout(
                 &repo,
                 &[
                     "worktree",
@@ -1060,10 +1064,42 @@ impl CliGit {
                     receipt.path.as_str(),
                     branch.as_str(),
                 ],
+                CHECKOUT_TIME,
             )?;
         }
         self.verify_worktree(&repo, &path, &branch)?;
         Ok(receipt)
+    }
+    /// Git locks a working copy while it makes it and writes its index last. With the lock and
+    /// no index its creation was cut off: nobody has worked there, and it is made anew.
+    fn half_made_worktree(path: &Path) -> Result<bool> {
+        let link = path.join(".git");
+        reject_symlink(&link)?;
+        if !link.is_file() {
+            return Ok(false);
+        }
+        let text = fs::read_to_string(&link).map_err(storage)?;
+        Ok(text
+            .strip_prefix("gitdir:")
+            .map(|state| Path::new(state.trim()))
+            .is_some_and(|state| state.join("locked").is_file() && !state.join("index").exists()))
+    }
+    fn discard_half_made_worktree(&self, repo: &Path, path: &Path) -> Result<()> {
+        if Self::half_made_worktree(path)? {
+            self.output_with_timeout(
+                repo,
+                &[
+                    "worktree",
+                    "remove",
+                    "--force",
+                    "--force",
+                    "--",
+                    &path.to_string_lossy(),
+                ],
+                CHECKOUT_TIME,
+            )?;
+        }
+        Ok(())
     }
     fn verify_worktree(&self, repo: &Path, worktree: &Path, branch: &str) -> Result<()> {
         if !worktree.exists() {
@@ -1124,9 +1160,10 @@ impl CliGit {
             .parent()
             .ok_or_else(|| err("storage", "工作树缺少父目录"))?;
         fs::create_dir_all(parent).map_err(storage)?;
-        let add = self.output(
+        let add = self.output_with_timeout(
             repo,
             &["worktree", "add", "--", &worktree.to_string_lossy(), branch],
+            CHECKOUT_TIME,
         );
         if !worktree.is_dir() {
             add?;
@@ -2594,6 +2631,16 @@ impl CliGit {
                     "原工作副本请求身份不符",
                 )?;
                 let repo = self.repository(&op.project_id)?;
+                if Self::half_made_worktree(&path)? {
+                    self.prepare_named_worktree(
+                        &op.project_id,
+                        owner,
+                        kind,
+                        base,
+                        &branch,
+                        &op.id,
+                    )?;
+                }
                 self.verify_worktree(&repo, &path, &branch)?;
                 if self.oid(&path, "HEAD")? != *base
                     || !self

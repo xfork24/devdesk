@@ -1658,6 +1658,75 @@ fn a_connection_retried_after_the_branch_was_made_asks_the_remote_again() {
     assert!(retried.message.contains("GitHub"), "{}", retried.message);
 }
 
+/// Creating a copy of a large repository was once stopped by its time limit. The files made so
+/// far then looked like changes, and checking the operation again could never settle it.
+#[test]
+fn a_working_copy_cut_off_while_it_was_made_is_finished_when_checked() {
+    let root = tempfile::tempdir().unwrap();
+    let project = id();
+    let home = root.path().join("projects").join(&project);
+    let repo = home.join("repository");
+    fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init", "-b", "main"]);
+    for name in ["first.txt", "second.txt"] {
+        fs::write(repo.join(name), "base\n").unwrap();
+    }
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-m", "baseline"]);
+    let base = git(&repo, &["rev-parse", "HEAD"]);
+    let adapter = CliGit::new(root.path()).unwrap();
+    let owner = id();
+    let operation = RepositoryOperation {
+        id: id(),
+        project_id: project,
+        action: RepositoryAction::CreateWorktree {
+            owner: owner.clone(),
+            worktree_kind: WorkspaceSlotKind::Primary,
+            base,
+            branch: None,
+        },
+        status: RepositoryOperationStatus::NeedsReconciliation,
+        receipt: None,
+        reason: String::new(),
+        revision: 1,
+    };
+    adapter.repository_operation(&operation).unwrap();
+    let path = home.join("execution/worktrees/features").join(&owner);
+    let place = path.to_str().unwrap();
+    let branch = format!("devdesk/features/{owner}");
+    fs::remove_file(home.join(format!(
+        "execution/git-operations/repository_receipt-{}.json",
+        operation.id
+    )))
+    .unwrap();
+    git(&repo, &["worktree", "remove", "--force", place]);
+    git(
+        &repo,
+        &["worktree", "add", "--lock", "--no-checkout", place, &branch],
+    );
+    fs::write(path.join("first.txt"), "ba").unwrap();
+
+    let found = adapter.inspect_repository_operation(&operation).unwrap();
+    assert!(
+        found.is_some(),
+        "the original request can still be finished"
+    );
+    assert_eq!(git(&path, &["status", "--porcelain"]), "");
+    assert_eq!(
+        fs::read_to_string(path.join("first.txt")).unwrap(),
+        "base\n"
+    );
+
+    // A finished copy with work in it stays as it is.
+    fs::write(path.join("first.txt"), "edited\n").unwrap();
+    git(&repo, &["worktree", "lock", place]);
+    let _ = adapter.inspect_repository_operation(&operation);
+    assert_eq!(
+        fs::read_to_string(path.join("first.txt")).unwrap(),
+        "edited\n"
+    );
+}
+
 #[test]
 fn delivery_sync_preserves_dirty_worktrees_and_recovers_a_lost_checkout() {
     let root = tempfile::tempdir().unwrap();
