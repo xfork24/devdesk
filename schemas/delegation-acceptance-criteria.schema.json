@@ -255,6 +255,9 @@
               "reason": {
                 "type": "string"
               },
+              "reason_exact": {
+                "type": "boolean"
+              },
               "files": {
                 "type": "array"
               },

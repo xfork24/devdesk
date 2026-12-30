@@ -80,7 +80,7 @@ Host 写入和读取验收标准时都按 `delegation-acceptance-criteria.schema
 | S9 | 交互协议与答复 | service_schema.interactions、cases[].responses、interaction_mode | 交互服务没有写协议，或用例的角色、动作、答复不在协议里 | 接入 outline | interactions 写 [{role, actions, answer_schema}]，用例的 responses 按它作答 |
 | S10 | 用例的文件 | cases[].files、first.files | 文件数超出已签范围，或没有写成封存材料引用 | 接入 outline | files 写 [{material_id, name, sha256}]，数量在 min_files 与 max_files 之间，反例也一样 |
 | S11 | 用例矩阵 | verification.cases、result_fields、first | 缺少正例、反例、留验或回归，用例重复，或预期没有覆盖核验字段 | 接入 outline | 每类至少一条，正例的 expected 写全 result_fields，反例的 expected 为 {} |
-| S12 | 公开的拒绝原因 | cases[].reason | 反例的 reason 不是 contract.exceptions 里的原文 | 接入 outline | 先在 contract.exceptions 中定义对外错误码或拒绝短语，再逐字填入 reason |
+| S12 | 公开的拒绝原因 | cases[].reason、reason_exact | 反例的 reason 不是 contract.exceptions 里的原文，或 reason_exact 不是布尔值 | 接入 outline | 先在 contract.exceptions 中定义对外错误码或拒绝短语，再逐字填入 reason。试装默认允许服务在原因里补充行号等内容，申请要求逐字一致时写 reason_exact: true |
 | S13 | 留验独立材料 | cases[kind=holdout].files | 需要文件的留验没有自己的封存文件，或用了公开样本的文件 | 接入 outline | 向申请人索取另一份真实材料并封存，把引用写进留验的 files，不能调低 min_files 代替 |
 | S14 | 答复不带真值 | cases[].responses、first.responses | 交互答复中直接填入了本应由服务识别得出的真值 | 接入 outline | 人工原值确认用例应提交空的更正项，真值仅写在 expected 中；人工更正场景须单独建用例 |
 | S15 | 可生成合法清单 | contract、service_schema | 已签内容无法生成合法的领域包清单或验收标准 | 接入 outline | 按 domain-package.schema.json 改正所指字段，状态操作的 fixed.type_ref 写完整类型，例如 demo.batch:1 |

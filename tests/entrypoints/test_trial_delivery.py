@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "sdk/domain/lib/materials"))
-from inputs import Invalid, digest
+from inputs import Invalid, digest, refused_as_signed
 from service_trial import (
     ServiceClient, keeps_state, outcome, page_cell_problems, page_layout, run_services, stall_seconds, trial_mode,
 )
@@ -28,6 +28,16 @@ class RefusedStepTests(unittest.TestCase):
         self.assertIn('"size": ["number", "number"]', text)
         del row["error"]["receipt_outline"]
         self.assertNotIn("回执", outcome(row, {"kind": "positive"}))
+
+
+    def test_a_reason_asked_for_word_by_word_admits_no_addition(self):
+        """The Host reads the same table in `release/service_trial.rs`."""
+        table = json.loads((ROOT / "crates/host/src/domains/refusal_wording_cases.json").read_text())
+        for row in table:
+            self.assertEqual(refused_as_signed(row["message"], row["case"]), row["accept"], row)
+        exact = table[1]
+        row = {"status": "failed", "error": {"code": "domain_handler_rejected", "message": exact["message"]}}
+        self.assertIn("须逐字等于 点检日期不是有效日期", outcome(row, {"kind": "negative", **exact["case"]}))
 
 
 class FormFrameTests(unittest.TestCase):

@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.architect.claude-code-fable-5-2-high",
+  "revision": 3,
+  "scope": "global",
+  "name": "Domain Architect · Claude Code · Claude Fable 5.2 High",
+  "role_ref": "domain-onboarding.role.architect:1",
+  "capability_ref": "domain-onboarding.cap.role.architect.claude-code-fable-5-2-high:3",
+  "data": {}
+}

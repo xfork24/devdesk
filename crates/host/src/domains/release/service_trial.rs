@@ -384,6 +384,19 @@ pub(super) fn first_files(definition: &Value, trial: &Value) -> Result<Value> {
     Ok(files)
 }
 
+/// Whether a refusal says what was signed. A service may add a row number or a
+/// value to the signed words, unless the requester asked for these words and
+/// nothing else.
+fn refused_as_signed(message: &str, case: &Value) -> bool {
+    case["reason"].as_str().is_some_and(|signed| {
+        if case["reason_exact"] == true {
+            message == signed
+        } else {
+            message.contains(signed)
+        }
+    })
+}
+
 pub(super) fn check(candidate: &Value, plan: &Value, trial: &Value) -> Result<()> {
     Rule::E2.require(
         trial["kind"] == "service"
@@ -423,7 +436,7 @@ pub(super) fn check(candidate: &Value, plan: &Value, trial: &Value) -> Result<()
         if case["kind"] == "negative" {
             Rule::E2.require(
                 row["status"] == "failed"
-                    && text(row, "reason")?.contains(text(case, "reason")?)
+                    && refused_as_signed(text(row, "reason")?, case)
                     && row["actual"].is_null()
                     && row["products"].is_null(),
                 "反例未按预期拒绝",
@@ -472,6 +485,20 @@ mod tests {
                 case["accept"] == true,
                 "{}: {verdict:?}",
                 case["name"]
+            );
+        }
+    }
+
+    /// The trial of the SDK reads the same table in `test_trial_delivery.py`.
+    #[test]
+    fn a_reason_asked_for_word_by_word_admits_no_addition() {
+        let cases: Vec<Value> =
+            serde_json::from_str(include_str!("../refusal_wording_cases.json")).unwrap();
+        for row in cases {
+            assert_eq!(
+                refused_as_signed(row["message"].as_str().unwrap(), &row["case"]),
+                row["accept"] == true,
+                "{row}"
             );
         }
     }

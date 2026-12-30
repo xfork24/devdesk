@@ -8,7 +8,7 @@ from pathlib import Path
 from uuid import uuid4
 from zipfile import ZipFile
 
-from inputs import Invalid, digest, require
+from inputs import Invalid, digest, refused_as_signed, require
 from progress import beat
 from trial import isolated_host, service_host
 
@@ -190,7 +190,7 @@ def exercise(client, scope, contract, port, sample, capture=None):
             and rejected
             and rejected.get("reason")
             and view["status"] != "completed"
-            and sample["reason"] in rejected["reason"],
+            and refused_as_signed(rejected["reason"], sample),
             "反例未按预期拒绝或产生了记录",
             str(rejected and rejected.get("reason"))[:200],
         )

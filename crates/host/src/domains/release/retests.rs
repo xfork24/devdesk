@@ -28,7 +28,7 @@ fn append(definition: &mut Value, evidence: &Value) -> Result<()> {
             && matches!(case["kind"].as_str(), Some("positive" | "negative"))
             && case.as_object().is_some_and(|o| {
                 o.keys()
-                    .all(|k| matches!(k.as_str(), "kind" | "input" | "expected" | "reason"))
+                    .all(|k| matches!(k.as_str(), "kind" | "input" | "expected" | "reason" | "reason_exact"))
             })
             && case["expected"].is_object()
             && case["input"].is_object()

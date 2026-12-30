@@ -1833,7 +1833,7 @@ test("确认定义后卡片留在待办里，并由页面自己发出研发授�
             ? null
             : { operation: "implement", role: "role:1", status: "running" },
           steps: [
-            ["definition", "onboarding_definition:7", true],
+            ["definition", "onboarding_definition:8", true],
             ["implement", "onboarding_implementation:3", finished],
             ["build", "candidate:1", finished],
             ["handover", "first_review:4", finished],

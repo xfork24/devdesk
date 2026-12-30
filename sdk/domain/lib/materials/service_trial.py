@@ -10,7 +10,7 @@ from uuid import uuid4
 
 import page_review
 import quality
-from inputs import Invalid, digest, get_input, require
+from inputs import Invalid, digest, get_input, refused_as_signed, require
 from limits import RECOGNIZE, call_seconds
 from page_layout import page_layout, pending_cells
 from page_review import page_cell_problems
@@ -70,6 +70,8 @@ def outcome(row, sample):
     # The words of a service may repeat what a hold-out submitted.
     if text and sample.get("kind") != "holdout":
         parts.append("错误 " + str(text)[:1500])
+    if sample.get("reason_exact") is True and text != sample["reason"]:
+        parts.append("签署的原因须逐字等于 " + sample["reason"])
     if error.get("code"):
         parts.append("错误码 " + str(error["code"]))
     if error.get("step"):
@@ -509,7 +511,7 @@ class ServiceClient:
                 row["status"] == "failed"
                 and not row.get("result")
                 and not any(f["kind"] == "final" for f in row["files"])
-                and sample["reason"] in row["error"]["message"],
+                and refused_as_signed(row["error"]["message"], sample),
                 "反例未按约定拒绝：" + outcome(row, sample),
             )
             evidence["reason"] = row["error"]["message"]

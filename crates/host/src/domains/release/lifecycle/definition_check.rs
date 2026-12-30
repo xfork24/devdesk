@@ -385,6 +385,10 @@ pub(in crate::domains::release) fn check_public_rejection_reasons(
             continue;
         }
         Rule::S12.require(
+            case["reason_exact"].is_null() || case["reason_exact"].is_boolean(),
+            "反例的 reason_exact 只能是 true 或 false",
+        )?;
+        Rule::S12.require(
             case["reason"]
                 .as_str()
                 .is_some_and(|fragment| !fragment.trim().is_empty() && public.contains(fragment)),
@@ -864,6 +868,7 @@ mod tests {
             ("S10", "/verification/cases/0/files", json!([])),
             ("S11", "/verification/cases/1/kind", json!("positive")),
             ("S12", "/verification/cases/1/reason", json!("内部说明")),
+            ("S12", "/verification/cases/1/reason_exact", json!("是")),
             (
                 "S13",
                 "/verification/cases/2/files",

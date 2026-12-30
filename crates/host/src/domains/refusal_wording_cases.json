@@ -1,0 +1,8 @@
+[
+  { "message": "点检日期不是有效日期", "case": { "reason": "点检日期不是有效日期", "reason_exact": true }, "accept": true },
+  { "message": "[C2] 点检日期不是有效日期：2026-02-30", "case": { "reason": "点检日期不是有效日期", "reason_exact": true }, "accept": false },
+  { "message": "点检日期不是有效日期：2026-02-30", "case": { "reason": "点检日期不是有效日期", "reason_exact": true }, "accept": false },
+  { "message": "第 3 行单位未知", "case": { "reason": "单位未知" }, "accept": true },
+  { "message": "第 3 行单位未知", "case": { "reason": "单位未知", "reason_exact": false }, "accept": true },
+  { "message": "处理失败", "case": { "reason": "单位未知" }, "accept": false }
+]

@@ -226,10 +226,10 @@
       "id": "S12",
       "group": "design",
       "title": "公开的拒绝原因",
-      "field": "cases[].reason",
-      "reason": "反例的 reason 不是 contract.exceptions 里的原文",
+      "field": "cases[].reason、reason_exact",
+      "reason": "反例的 reason 不是 contract.exceptions 里的原文，或 reason_exact 不是布尔值",
       "owner": "接入 outline",
-      "fix": "先在 contract.exceptions 中定义对外错误码或拒绝短语，再逐字填入 reason",
+      "fix": "先在 contract.exceptions 中定义对外错误码或拒绝短语，再逐字填入 reason。试装默认允许服务在原因里补充行号等内容，申请要求逐字一致时写 reason_exact: true",
       "checked_by": "release/lifecycle/definition_check.rs"
     },
     {

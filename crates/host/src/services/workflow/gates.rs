@@ -79,7 +79,7 @@ fn document(d: &Value, role: &str) -> Value {
             cases
                 .iter()
                 .filter(|c| c["kind"] != "holdout")
-                .map(|c| json!({"kind":c["kind"],"expected":c["expected"],"reason":c["reason"]}))
+                .map(|c| json!({"kind":c["kind"],"expected":c["expected"],"reason":c["reason"],"reason_exact":c["reason_exact"]}))
                 .collect::<Vec<_>>()
         );
     }

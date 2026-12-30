@@ -374,3 +374,9 @@ def inspect(name, data):
             "partial": partial or count > PREVIEW_ROWS,
         }
     return {"text": part(text, PREVIEW_TEXT), "partial": len(text) > PREVIEW_TEXT}
+
+
+def refused_as_signed(message, sample):
+    """Whether a refusal says what was signed. A service may add a row number or a value to the signed
+    words, unless the requester asked for these words and nothing else."""
+    return message == sample["reason"] if sample.get("reason_exact") is True else sample["reason"] in message
