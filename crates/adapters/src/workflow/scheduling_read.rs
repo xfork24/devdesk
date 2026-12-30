@@ -110,7 +110,9 @@ fn stages(
     let work = &[
         (
             S::Conversations,
-            "EXISTS(SELECT 1 FROM turns WHERE status NOT IN ('completed','failed','cancelled')) OR EXISTS(SELECT 1 FROM governance_records WHERE (type IN ('provider_poll_pending','provider_tool_intent','conversation_capture_intent','captured_experience_intent','sealed_command_intent') AND json_extract(data,'$.status') IN ('prepared','capturing','captured')) OR (type='worker_cleanup_work' AND json_extract(data,'$.status')='pending') OR (type='worker_cleanup_intent' AND json_extract(data,'$.status')='prepared'))",
+            "EXISTS(SELECT 1 FROM turns t WHERE t.status NOT IN ('completed','failed','cancelled')
+               AND (t.status!='needs_reconciliation' OR t.cancel_requested=1
+                 OR EXISTS(SELECT 1 FROM executions e WHERE e.session_id=t.session_id AND e.writer_revoked=0))) OR EXISTS(SELECT 1 FROM governance_records WHERE (type IN ('provider_poll_pending','provider_tool_intent','conversation_capture_intent','captured_experience_intent','sealed_command_intent') AND json_extract(data,'$.status') IN ('prepared','capturing','captured')) OR (type='worker_cleanup_work' AND json_extract(data,'$.status')='pending') OR (type='worker_cleanup_intent' AND json_extract(data,'$.status')='prepared'))",
         ),
         (
             S::Workflows,
@@ -356,4 +358,28 @@ fn fallback_clock_includes_provider_and_controller_deadlines() {
             (now < 500).then_some(now + 100)
         );
     }
+}
+
+/// A turn whose outcome is unknown waits for its workflow or a person once nobody can write
+/// any more. A Host that kept looking at it would never be idle.
+#[test]
+fn a_stopped_turn_that_waits_for_a_decision_is_no_work_for_the_scheduler() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_engineering_connection(&dir.path().join("project.sqlite3")).unwrap();
+    crate::feature_pack::initialize(&db).unwrap();
+    db.execute_batch(
+        "PRAGMA foreign_keys=OFF;
+         INSERT INTO turns(id,project_id,session_id,client_message_id,input,input_digest,status,consumed,revision)
+         VALUES('turn','project','session','message','','','needs_reconciliation',1,1);
+         INSERT INTO executions(id,session_id,operation_id,image_digest,status,writer_revoked)
+         VALUES('worker','session','operation','','running',0);",
+    )
+    .unwrap();
+    assert!(pending(&db).unwrap());
+    db.execute("UPDATE executions SET writer_revoked=1", [])
+        .unwrap();
+    assert!(!pending(&db).unwrap());
+    db.execute("UPDATE turns SET cancel_requested=1", [])
+        .unwrap();
+    assert!(pending(&db).unwrap());
 }

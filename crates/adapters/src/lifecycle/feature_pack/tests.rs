@@ -154,6 +154,75 @@ fn improvement_schedule_and_archive_obey_the_same_lifecycle_after_reopen() {
     assert_eq!(strings(&cold, retained).unwrap(), ["cause", "source"]);
 }
 
+/// The scheduler asks several times a second whether an open improvement request can go on.
+/// With archived work in the project that question reads through the merged views, which hold
+/// every version the project ever wrote.
+#[test]
+fn an_open_request_does_not_make_the_scheduler_copy_the_history() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering::Relaxed},
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut db = open_engineering_connection(&root.join("project.sqlite3")).unwrap();
+    let work = id();
+    initialize(&db).unwrap();
+    feature_projection::initialize(&db).unwrap();
+    db.execute_batch("INSERT INTO projects(id,title,workspace,concurrency,execution_mode,revision)
+               VALUES('project','test','unused',1,'live',1);
+        INSERT INTO governance_records VALUES
+          ('request','workflow_improvement_request','project','{}','request',1,NULL,'hash','[]',
+            json_object('status','proposing','policy_ref','policy','policy_revision',1,
+              'lifecycle',json_object('archivable',json('false'),'can_advance',json('true'),'observed_execution_id','run')),0,1,0),
+          ('policy','workflow_improvement_policy','project','{}','default',1,NULL,'hash','[]','{}',0,1,0),
+          ('run','workflow_instance','project','{}','run',1,NULL,'hash','[]',
+            json_object('project_id','project','root_instance_id','run','owner_id','project','steps',json_array(),'status','waiting_confirmation'),0,1,0);
+        INSERT INTO resource_versions VALUES('governance','policy',1);").unwrap();
+    db.execute("INSERT INTO governance_records VALUES('done','experience',?1,'{}','capture',1,NULL,'hash','{}','{}',1,1,1)", [&work]).unwrap();
+    package(&mut db, root, "project", &work, &[], false).unwrap();
+    feature_projection::cut(&mut db, root, &work).unwrap();
+    let steps = || {
+        let mut conn = open_engineering_connection(&root.join("project.sqlite3")).unwrap();
+        feature_projection::mount(&conn).unwrap();
+        assert!(
+            conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_temp_master WHERE name='resource_versions')",
+                [],
+                |row| row.get::<_, bool>(0),
+            )
+            .unwrap()
+        );
+        let count = Arc::new(AtomicU64::new(0));
+        let seen = count.clone();
+        conn.progress_handler(
+            100,
+            Some(move || {
+                seen.fetch_add(1, Relaxed);
+                false
+            }),
+        )
+        .unwrap();
+        assert!(
+            !crate::runtime_queries::workflow_observations(
+                &conn,
+                &crate::runtime_queries::utc_clock(),
+                &Default::default(),
+            )
+            .unwrap()
+        );
+        count.load(Relaxed)
+    };
+    let small = steps();
+    db.execute_batch(
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<20000)
+         INSERT INTO resource_versions SELECT 'governance','old-'||i,1 FROM n;",
+    )
+    .unwrap();
+    let large = steps();
+    assert!(large < small + 100, "{small} -> {large}");
+}
+
 #[test]
 fn experience_index_keeps_archived_and_live_work_visible_once() {
     let dir = tempfile::tempdir().unwrap();

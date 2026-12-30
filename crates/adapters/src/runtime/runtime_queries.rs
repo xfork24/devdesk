@@ -454,23 +454,11 @@ pub(super) fn observations_from(
     facts: &str,
     native: bool,
 ) -> Result<bool> {
-    let sql=format!("SELECT EXISTS(SELECT 1 FROM json_each(?4) f JOIN governance_records c ON c.id=f.key WHERE c.type='workflow_instance' AND json_extract(c.data,'$.status') IN ('queued','running','failed','needs_reconciliation') AND ({WORKFLOW_READY} OR {WORKFLOW_TIME_READY}))
-        OR EXISTS(SELECT 1 FROM governance_records r
-           LEFT JOIN governance_records w ON w.type='workflow_instance'
-                AND w.id=json_extract(r.data,'$.lifecycle.observed_execution_id')
-           LEFT JOIN governance_records p ON p.type='workflow_improvement_policy'
-                AND p.id=json_extract(r.data,'$.policy_ref')
-           LEFT JOIN resource_versions v ON v.kind='governance' AND v.resource_id=p.id
-           WHERE r.type='workflow_improvement_request' AND json_extract(r.data,'$.lifecycle.archivable')=0
-             AND (coalesce(v.revision,p.revision,0) <> json_extract(r.data,'$.policy_revision')
-               OR json_extract(p.data,'$.matching.expires_at') <= ?1
-               OR (w.id IS NULL AND json_extract(r.data,'$.status') NOT IN ('awaiting_release','awaiting_decision'))
-               OR CASE json_extract(r.data,'$.lifecycle.can_advance')
-                  WHEN 1 THEN json_extract(w.data,'$.status') IN ('completed','failed','cancelled')
-                  WHEN 0 THEN json_extract(w.data,'$.status') <> 'failed'
-                  END))");
+    let sql = format!(
+        "SELECT EXISTS(SELECT 1 FROM json_each(?4) f JOIN governance_records c ON c.id=f.key WHERE c.type='workflow_instance' AND json_extract(c.data,'$.status') IN ('queued','running','failed','needs_reconciliation') AND ({WORKFLOW_READY} OR {WORKFLOW_TIME_READY}))"
+    );
     let sql = crate::scheduling_read::source_sql(sql, native);
-    crate::scheduling_read::observed_row(
+    let ready = crate::scheduling_read::observed_row(
         conn,
         &sql,
         rusqlite::params![
@@ -480,7 +468,60 @@ pub(super) fn observations_from(
             facts
         ],
         |r| r.get(0),
-    )
+    )?;
+    Ok(ready || improvement_ready(conn, clock.wall_ms, native)?)
+}
+
+/// Whether an open improvement request can go on. The few open requests are read first and
+/// what each one names is looked up by its id: a join would make SQLite copy whole tables
+/// whenever the connection reads through merged views, because no key reaches inside those.
+fn improvement_ready(conn: &Connection, now: u64, native: bool) -> Result<bool> {
+    let source = |sql: &str| crate::scheduling_read::source_sql(sql.into(), native);
+    let mut open = conn
+        .prepare_cached(&source(
+            "SELECT data FROM governance_records WHERE type='workflow_improvement_request'
+               AND json_extract(data,'$.lifecycle.archivable')=0",
+        ))
+        .map_err(storage)?;
+    let mut requests = open.query([]).map_err(storage)?;
+    while let Some(request) = requests.next().map_err(storage)? {
+        let text: String = request.get(0).map_err(storage)?;
+        let data: Value = serde_json::from_str(&text).map_err(storage)?;
+        let ready = conn
+            .prepare_cached(&source(
+                "WITH request AS (SELECT ?1 AS data),
+                 policy AS (SELECT revision,json_extract(data,'$.matching.expires_at') AS expires
+                   FROM governance_records WHERE type='workflow_improvement_policy' AND id=?2),
+                 run AS (SELECT json_extract(data,'$.status') AS status
+                   FROM governance_records WHERE type='workflow_instance' AND id=?3)
+                 SELECT coalesce(
+                   coalesce((SELECT coalesce((SELECT revision FROM resource_versions
+                       WHERE kind='governance' AND resource_id=?2),revision) FROM policy),0)
+                     <> json_extract(data,'$.policy_revision')
+                   OR (SELECT expires FROM policy)<=?4
+                   OR (NOT EXISTS(SELECT 1 FROM run)
+                     AND json_extract(data,'$.status') NOT IN ('awaiting_release','awaiting_decision'))
+                   OR CASE json_extract(data,'$.lifecycle.can_advance')
+                      WHEN 1 THEN (SELECT status FROM run) IN ('completed','failed','cancelled')
+                      WHEN 0 THEN (SELECT status FROM run)<>'failed' END,0)
+                 FROM request",
+            ))
+            .map_err(storage)?
+            .query_row(
+                rusqlite::params![
+                    text,
+                    data["policy_ref"].as_str(),
+                    data["lifecycle"]["observed_execution_id"].as_str(),
+                    now
+                ],
+                |row| row.get(0),
+            )
+            .map_err(storage)?;
+        if ready {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// The next 17 workflows with `status` that have work, after the id `after`.
