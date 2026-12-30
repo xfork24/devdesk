@@ -1,14 +1,18 @@
 //! Lets a project receive findings of other projects without anybody naming revisions.
 //!
-//! The policy is derived from what the project already uses: its selected workflow, the
-//! improvement agent of the platform and the two improvement workflows of its domain package.
+//! The policy is derived from the workflow the project selected, the fixed improvement agent of
+//! the platform and the two improvement workflows of its domain package.
 //! It is checked with the rules every policy has to meet. Saving it, which is the grant, stays
 //! a command of an operator.
 use super::*;
 
 /// One such policy per project. An operator may write others under other names.
 pub(super) const RECEIVER: &str = "finding-repairs";
-const REPAIR_ROLE: &str = "builtin-devdesk-role-administrator:2";
+/// Who proposes a repair of the platform. It never follows the runtime of a project.
+const REPAIR_AGENT: &str = "builtin-devdesk-agent-administrator-codex-gpt-6-3-astra";
+/// Every composition of that manager the platform ships. Before it was fixed, a policy took
+/// the one its project had bound.
+const REPAIR_FAMILY: &str = "builtin-devdesk-agent-administrator";
 
 /// The one candidate there is. Choosing between several is not for the platform to guess.
 fn only<T>(mut found: Vec<T>, none: &str, many: &str) -> Result<T> {
@@ -46,8 +50,7 @@ impl ImprovementPolicy {
     /// The sources a policy names follow the project. Its limits, cases and release stay, and
     /// so does an agent somebody chose instead of the platform's own.
     fn brought_up_to_date(self, derived: Self) -> Self {
-        let family = |reference: &str| reference.rsplit_once(':').map(|(name, _)| name.to_owned());
-        let chosen = family(&self.proposer_ref) != family(&derived.proposer_ref);
+        let chosen = !self.proposer_ref.starts_with(REPAIR_FAMILY);
         let (proposer_ref, required_skill_refs) = if chosen {
             (self.proposer_ref, self.required_skill_refs)
         } else {
@@ -124,6 +127,11 @@ impl Engine {
                 return Ok(view);
             }
         };
+        view["wait"] = {
+            let snapshot = self.store.configuration_snapshot()?;
+            let (agent, workflow) = (&derived.proposer_ref, &derived.proposal_workflow_ref);
+            json!(self.agent_wait(&snapshot.state, agent, workflow)?)
+        };
         view["selection_ref"] = json!(derived.selection_ref);
         view["orchestration"] = mode;
         view["authorized_selection_ref"] =
@@ -163,33 +171,10 @@ impl Engine {
                     && configuration_visible(state, row, Some(project))
             })
         };
-        let assigned = current.data["role_agent_bindings"][REPAIR_ROLE]
-            .as_str()
-            .ok_or_else(|| err("configuration_required", "请先在项目中绑定平台改进岗位"))?;
-        let overrides =
-            crate::standards::role_runtime_bindings(&current.data["role_runtime_bindings"])?;
-        let composition = state.resolve_agent_with_runtime(assigned, overrides.get(REPAIR_ROLE))?;
-        let equivalent = |row: &ConfigurationRecord| {
-            row.refs["role_ref"] == REPAIR_ROLE
-                && state.resolve_agent(&row.id).is_ok_and(|a| {
-                    a.harness_ref == composition.harness_ref
-                        && a.model_ref == composition.model_ref
-                        && a.skills == composition.skills
-                        && a.spec_refs == composition.spec_refs
-                        && a.tools == composition.tools
-                })
-        };
-        // The bound revision does the work, also after the platform ships a newer one.
-        // An override of its runtime makes it another composition, which needs an Agent of its own.
-        let bound = state.configuration(assigned)?;
-        let repairer = Some(bound)
-            .filter(|row| {
-                !configuration_retired(state, row)
-                    && configuration_visible(state, row, Some(project))
-                    && equivalent(row)
-            })
-            .or_else(|| usable("agent").find(|row| equivalent(row)))
-            .ok_or_else(|| err("configuration_required", "项目平台改进岗位没有等价可用组合"))?;
+        let repairer = usable("agent")
+            .find(|row| row.definition_id == REPAIR_AGENT)
+            .ok_or_else(|| err("configuration_required", "平台的改进 Agent 不可用"))?;
+        let composition = state.resolve_agent(&repairer.id)?;
         let role = composition
             .role_ref
             .as_deref()

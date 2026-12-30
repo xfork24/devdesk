@@ -16,8 +16,25 @@ fn default_delivery() -> &'static str {
     defaults["workflow_ref"].as_str().unwrap()
 }
 
-struct Catalog;
+#[derive(Default)]
+struct Catalog {
+    signed_out: std::sync::atomic::AtomicBool,
+}
 impl ports::DomainReader for Catalog {
+    fn check_background_session(
+        &self,
+        _: &ProjectState,
+        _: &AgentComposition,
+        _: &VersionedPermissionLock,
+    ) -> Result<()> {
+        if self.signed_out.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(err(
+                "authentication_required",
+                "请先完成 Codex 官方网页登录",
+            ));
+        }
+        Ok(())
+    }
     fn read(&self, _: &str, _: &str, _: Value) -> Result<Value> {
         unreachable!()
     }
@@ -185,7 +202,7 @@ fn rsi_automatic_reservation_keeps_the_feature_from_the_package() {
 fn check_feature_delivery(mode: &str) {
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());
-    e.domain_reader = Some(Arc::new(Catalog));
+    e.domain_reader = Some(Arc::new(Catalog::default()));
     let intake = Arc::new(Intake::default());
     e.harness = intake.clone();
     let project = cmd(&e, "project.create", None, json!({"title":"改进提案附件"})).unwrap()["id"]
@@ -459,7 +476,7 @@ fn previous_request_and_edited_files_dispatch_on_the_current_feature() {
     use devdesk_core::ports::DomainReader;
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());
-    e.domain_reader = Some(Arc::new(Catalog));
+    e.domain_reader = Some(Arc::new(Catalog::default()));
     let intake = Arc::new(Intake::default());
     e.harness = intake.clone();
     let project = cmd(
@@ -583,7 +600,8 @@ fn previous_request_and_edited_files_dispatch_on_the_current_feature() {
 fn an_accepted_finding_starts_one_repair_under_the_chosen_policy() {
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());
-    e.domain_reader = Some(Arc::new(Catalog));
+    let reader = Arc::new(Catalog::default());
+    e.domain_reader = Some(reader.clone());
     e.harness = Arc::new(Intake::default());
     let project = cmd(&e, "project.create", None, json!({"title":"平台改进"})).unwrap()["id"]
         .as_str()
@@ -683,6 +701,23 @@ fn an_accepted_finding_starts_one_repair_under_the_chosen_policy() {
         let args = json!({"project_id":project,"id":first["request_id"]});
         e.query("query.workflow_improvement", &args, 0).unwrap()["data"].clone()
     };
+    // Without a login the request waits and says why. No other model takes it over.
+    let signed_out = |out: bool| {
+        reader
+            .signed_out
+            .store(out, std::sync::atomic::Ordering::Relaxed);
+    };
+    signed_out(true);
+    for _ in 0..6 {
+        drive_manager(&e);
+    }
+    let args = json!({"project_id":project,"id":first["request_id"]});
+    let held = e.query("query.workflow_improvement", &args, 0).unwrap();
+    assert_eq!(held["data"]["status"], "pending", "{held}");
+    assert!(held["data"]["proposal_execution_id"].is_null());
+    assert_eq!(held["wait"]["state"], "waiting_credentials");
+    assert!(held["wait"]["reason"].as_str().unwrap().contains("登录"));
+    signed_out(false);
     for _ in 0..20 {
         drive_manager(&e);
         if read()["proposal_execution_id"].is_string() {
@@ -713,7 +748,7 @@ fn an_accepted_finding_starts_one_repair_under_the_chosen_policy() {
 fn a_project_that_delivers_source_can_receive_findings_without_a_hand_written_policy() {
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());
-    e.domain_reader = Some(Arc::new(Catalog));
+    e.domain_reader = Some(Arc::new(Catalog::default()));
     let project = cmd(&e, "project.create", None, json!({"title":"平台源码"})).unwrap()["id"]
         .as_str()
         .unwrap()
@@ -765,11 +800,14 @@ fn a_project_that_delivers_source_can_receive_findings_without_a_hand_written_po
     );
     assert_eq!(policy["platform"]["entity_type_ref"], FEATURE);
     assert_eq!(policy["proposal_workflow_ref"], proposal_workflow());
-    let proposer = policy["proposer_ref"].as_str().unwrap();
-    assert_eq!(
-        proposer,
-        runtime::software_package_sources().1["role_agent_bindings"]["builtin-devdesk-role-administrator:2"]
-    );
+    // The project bound another runtime to its manager. The repairs of the platform keep theirs.
+    let bound = runtime::software_package_sources().1["role_agent_bindings"]
+        ["builtin-devdesk-role-administrator:2"]
+        .as_str()
+        .unwrap();
+    assert!(bound.contains("glm"), "{bound}");
+    let fixed = "builtin-devdesk-agent-administrator-codex-gpt-6-3-astra:2";
+    assert_eq!(policy["proposer_ref"], fixed);
 
     let operator = InvocationContext::project_principal(
         "operator".into(),
@@ -853,13 +891,24 @@ fn a_project_that_delivers_source_can_receive_findings_without_a_hand_written_po
     assert_eq!(off["ready"], false);
     assert!(off["reason"].as_str().unwrap().contains("已停用"), "{off}");
     assert!(off["policy"].is_null());
+
+    // Saved while the proposer still followed the project: the fixed one is offered instead.
+    select(default_delivery());
+    let current = read()["selection_ref"].clone();
+    save(3, &|policy| {
+        policy["proposer_ref"] = json!(bound);
+        policy["selection_ref"] = current.clone();
+    });
+    let older = read();
+    assert_eq!(older["ready"], false, "{older}");
+    assert_eq!(older["policy"]["proposer_ref"], fixed);
 }
 
 #[test]
 fn new_local_faults_are_routed_once_under_an_explicit_receiver_grant() {
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());
-    e.domain_reader = Some(Arc::new(Catalog));
+    e.domain_reader = Some(Arc::new(Catalog::default()));
     let project = cmd(&e, "project.create", None, json!({"title":"source"})).unwrap()["id"]
         .as_str()
         .unwrap()

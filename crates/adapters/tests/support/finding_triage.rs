@@ -788,39 +788,40 @@ fn the_step_that_went_wrong_can_be_run_again_on_its_own() {
     assert!(view["reason"].is_string());
 }
 
-#[test]
-fn diagnosis_follows_saved_runtime_and_waits_before_creating_any_work() {
-    struct Missing(&'static str);
-    impl ports::DomainReader for Missing {
-        fn read(&self, _: &str, _: &str, _: Value) -> Result<Value> {
-            unreachable!()
-        }
-        fn check_background_session(
-            &self,
-            _: &ProjectState,
-            agent: &AgentComposition,
-            _: &VersionedPermissionLock,
-        ) -> Result<()> {
-            assert_eq!(agent.harness_ref, "builtin-harness-pi-managed:2");
-            assert_eq!(agent.model_ref, "builtin-model-glm-5-3-flash:1");
-            Err(devdesk_domain::err(self.0, "test supply missing"))
-        }
+/// Refuses every session with one code, after noting which runtime it was asked for.
+struct Missing(&'static str, std::sync::Mutex<Vec<String>>);
+impl Missing {
+    fn new(code: &'static str) -> Arc<Self> {
+        Arc::new(Self(code, Default::default()))
     }
+}
+impl ports::DomainReader for Missing {
+    fn read(&self, _: &str, _: &str, _: Value) -> Result<Value> {
+        unreachable!()
+    }
+    fn check_background_session(
+        &self,
+        _: &ProjectState,
+        agent: &AgentComposition,
+        _: &VersionedPermissionLock,
+    ) -> Result<()> {
+        self.1.lock().unwrap().push(agent.model_ref.clone());
+        Err(devdesk_domain::err(self.0, "test supply missing"))
+    }
+}
+
+#[test]
+fn the_diagnosis_keeps_its_own_runtime_and_waits_for_what_that_needs() {
     let temp = tempfile::tempdir().unwrap();
     let mut e = setup(temp.path());
     let view = load(&e, json!({"view":"experience"}));
     let diagnosis = &view["diagnosis"];
+    // The project works with other runtimes, its manager included.
+    let options = diagnosis["options"].as_array().unwrap();
+    assert!(!options.is_empty());
     assert_eq!(diagnosis["read_only"], true);
-    let prefs = |e: &Engine, model: &str| {
-        e.execute("workflow.improvement.experience",Command{
-        command_id:id(),target:e.store.project_id(),expected_revision:Some(1),
-        payload:json!({"preferences":{"provide":true,"receive":true,"observe":true,"diagnose":true,
-            "diagnosis_runtime":{"harness_ref":diagnosis["harness_ref"],"model_ref":model}}}),
-    })
-    };
-    assert!(prefs(&e, "unauthorized:1").is_err());
-    prefs(&e, "builtin-model-glm-5-3-flash:1").unwrap();
-    assert!(prefs(&e, "builtin-model-glm-5-3-flash:1").is_err());
+    assert_eq!(diagnosis["agent_ref"], AGENT);
+    assert_eq!(diagnosis["model_ref"], "builtin-model-gpt-6-3-astra-high:1");
     refused(&e, "invalid_params", "缺少材料编号");
     for (code, state) in [
         ("authentication_required", "waiting_credentials"),
@@ -828,25 +829,63 @@ fn diagnosis_follows_saved_runtime_and_waits_before_creating_any_work() {
         ("rate_limited", "waiting_quota"),
         ("configuration_required", "waiting_configuration"),
     ] {
-        e.domain_reader = Some(Arc::new(Missing(code)));
+        let missing = Missing::new(code);
+        e.domain_reader = Some(missing.clone());
         for _ in 0..4 {
             drive_manager(&e);
         }
         assert!(requests(&e).is_empty());
         let page = load(&e, json!({"view":"findings","status":"observing"}));
         assert_eq!(page["items"][0]["data"]["blocked"]["state"], state);
+        let shown = load(&e, json!({"view":"experience"}))["diagnosis"]["wait"].clone();
+        if state == "waiting_configuration" {
+            assert!(shown.is_null(), "{shown}");
+        } else {
+            assert_eq!(shown["state"], state);
+        }
+        // Waiting never turns to another model.
+        let asked = missing.1.lock().unwrap();
+        assert!(!asked.is_empty());
+        assert!(
+            asked.iter().all(|model| model.contains("astra")),
+            "{asked:?}"
+        );
     }
     e.domain_reader = None;
     let result = settled(&e, "invalid_params");
-    assert_eq!(
-        result["data"]["judged"]["agent_ref"],
-        diagnosis["agent_ref"]
-    );
+    assert_eq!(result["data"]["judged"]["agent_ref"], AGENT);
     assert_eq!(requests(&e).len(), 1);
 }
 
 #[test]
-fn independent_diagnosis_agent_is_frozen_and_can_return_to_following() {
+fn a_runtime_an_operator_chose_earlier_still_holds() {
+    let temp = tempfile::tempdir().unwrap();
+    let e = setup(temp.path());
+    let view = load(&e, json!({"view":"experience"}));
+    let pair = view["diagnosis"]["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|pair| pair["model_ref"] == "builtin-model-glm-5-3-flash:1")
+        .unwrap();
+    let save = |pair: &Value| {
+        e.execute("workflow.improvement.experience",Command{
+        command_id:id(),target:e.store.project_id(),expected_revision:Some(1),
+        payload:json!({"preferences":{"provide":true,"receive":true,"observe":true,"diagnose":true,
+            "diagnosis_runtime":pair}}),
+    })
+    };
+    let mut other = pair.clone();
+    other["model_ref"] = json!("unauthorized:1");
+    assert!(save(&other).is_err());
+    save(pair).unwrap();
+    let chosen = load(&e, json!({"view":"experience"}))["diagnosis"].clone();
+    assert_eq!(chosen["model_ref"], pair["model_ref"]);
+    assert_eq!(chosen["harness_ref"], pair["harness_ref"]);
+}
+
+#[test]
+fn independent_diagnosis_agent_is_frozen_and_can_return_to_the_default() {
     let temp = tempfile::tempdir().unwrap();
     let e = setup(temp.path());
     let read = || load(&e, json!({"view":"experience"}));
@@ -862,7 +901,8 @@ fn independent_diagnosis_agent_is_frozen_and_can_return_to_following() {
         )
     };
     let before = read();
-    let agent = "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra:2";
+    let agent = "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-2-sol:2";
+    assert_eq!(before["diagnosis"]["agent_ref"], AGENT);
     assert!(
         before["diagnosis"]["agents"]
             .as_array()

@@ -1136,6 +1136,11 @@ impl Engine {
             return Ok(source.data["adoption_preview"].clone());
         }
         let mut result = json!({"id": source.id, "revision": row.revision, "data": source.data});
+        if kind == REQUEST
+            && let Some(wait) = self.proposal_wait(&source.data)?
+        {
+            result["wait"] = wait;
+        }
         if kind == REQUEST && source.data["adoption"].is_object() {
             let rollback = one(
                 self.store.as_ref(),

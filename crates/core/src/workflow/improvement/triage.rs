@@ -9,6 +9,8 @@ use super::{
 };
 
 pub(super) const DIAGNOSIS: &str = "finding-diagnosis";
+/// The diagnosis never follows the runtime of a project, so every project is judged alike.
+const DIAGNOSIS_AGENT: &str = "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra";
 const DIAGNOSTIC_ROLE: &str = "builtin-devdesk-role-administrator:2";
 const DIAGNOSIS_WORKFLOW: &str = "builtin-devdesk-workflow-finding-diagnosis:1";
 const DIAGNOSIS_SKILLS: [&str; 2] = [
@@ -183,7 +185,7 @@ fn runtime_options(
     Ok(options)
 }
 
-// Same allow-list for explicit selection and resolving the manager's runtime.
+// Same allow-list for the platform's own agent and an explicit selection.
 // An operator may authorize a different model, never the assistant's tools.
 fn eligible(state: &ProjectState, row: &ConfigurationRecord) -> Option<AgentComposition> {
     if row.r#type != "agent"
@@ -286,32 +288,61 @@ impl Engine {
             check_diagnosis_lock(state, &agent)?;
             return Ok(id.clone());
         }
-        let pair = if let Some(pair) = &preference.diagnosis_runtime {
+        if let Some(pair) = &preference.diagnosis_runtime {
             require(
                 runtime_options(state, selected)?.contains(pair),
                 "诊断组合不在当前项目已授权范围内",
             )?;
-            pair.clone()
-        } else {
-            let workflow = state.configuration(&text(&selected.data, "workflow_ref")?)?;
-            let package = self.project_orchestrator_role(&selected.definition_id)?;
-            let role = workflow.data["orchestrator_role_ref"]
-                .as_str()
-                .or(selected.data["orchestrator_role_ref"].as_str())
-                .or(package.as_deref())
-                .ok_or_else(|| err("configuration_required", "项目尚未配置主管岗位"))?;
-            let id = selected.data["role_agent_bindings"][role]
-                .as_str()
-                .ok_or_else(|| err("configuration_required", "项目尚未保存主管绑定"))?;
-            let overrides =
-                crate::standards::role_runtime_bindings(&selected.data["role_runtime_bindings"])?;
-            let manager = state.resolve_agent_with_runtime(id, overrides.get(role))?;
-            AgentRuntimeBinding {
-                harness_ref: Some(manager.harness_ref),
-                model_ref: Some(manager.model_ref),
-            }
+            return dedicated_agent(state, pair);
+        }
+        let agent = state
+            .governance
+            .iter()
+            .filter(|r| r.definition_id == DIAGNOSIS_AGENT && eligible(state, r).is_some())
+            .max_by_key(|r| r.version)
+            .ok_or_else(|| err("configuration_required", "平台的问题诊断 Agent 不可用"))?;
+        Ok(agent.id.clone())
+    }
+
+    /// Whether a session of this agent could start now. No model is asked.
+    fn session_ready(
+        &self,
+        state: &ProjectState,
+        agent: &AgentComposition,
+        step: &StepDefinition,
+    ) -> Result<()> {
+        let Some(reader) = &self.domain_reader else {
+            return Ok(());
         };
-        dedicated_agent(state, &pair)
+        let profiles = step_permission_selection(state, step)?;
+        let lock = resolve_scoped_permission_lock(state, &agent.harness_ref, &profiles)?;
+        reader.check_background_session(state, agent, &lock)
+    }
+
+    /// What the agent has to wait for before it can work: a login, a quota or a runtime. The
+    /// work waits with it, another model never takes over.
+    pub(super) fn agent_wait(
+        &self,
+        state: &ProjectState,
+        agent: &str,
+        workflow: &str,
+    ) -> Result<Option<Value>> {
+        let agent = state.resolve_agent(agent)?;
+        let document = state.resolve_workflow_source(state.configuration(workflow)?)?;
+        let Some(step) = document
+            .steps
+            .iter()
+            .find(|step| matches!(step.executor, StepExecutor::Agent { .. }))
+        else {
+            return Ok(None);
+        };
+        match self.session_ready(state, &agent, step) {
+            Ok(()) => Ok(None),
+            Err(error) if error.retryable_conflict() => Err(error),
+            Err(error) => Ok(Some(waiting_for(&error.code))
+                .filter(|wait| *wait != "waiting_configuration")
+                .map(|wait| json!({"state":wait,"code":error.code,"reason":error.message}))),
+        }
     }
 
     pub(super) fn diagnosis_view(&self, project: &str, prefs: &RsiPreferences) -> Result<Value> {
@@ -332,6 +363,7 @@ impl Engine {
                 view["agent_ref"] = json!(id);
                 view["harness_ref"] = json!(agent.harness_ref);
                 view["model_ref"] = json!(agent.model_ref);
+                view["wait"] = json!(self.agent_wait(state, &id, DIAGNOSIS_WORKFLOW)?);
             }
             Err(e) => view["blocked"] = json!(e.message),
         }
@@ -558,9 +590,7 @@ impl Engine {
         let profiles = step_permission_selection(state, &workflow.steps[0])?;
         let lock = resolve_scoped_permission_lock(state, &agent.harness_ref, &profiles)?;
         require_read_only_review(&lock)?;
-        if let Some(reader) = &self.domain_reader {
-            reader.check_background_session(state, &agent, &lock)?;
-        }
+        self.session_ready(state, &agent, &workflow.steps[0])?;
         let key = policy_key(project, DIAGNOSIS);
         let stored = one(self.store.as_ref(), "governance", &key)?;
         let policy: ImprovementPolicy = serde_json::from_value(json!({

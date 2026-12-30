@@ -33,6 +33,10 @@ impl ImprovementPolicy {
                 && agent_rsi(&proposer.data, &proposer.refs)? != AgentRsi::Disabled,
             "此 Agent 已关闭自我改进",
         )?;
+        if self.platform.is_some() && self.skill.is_none() {
+            // Repairs of the platform keep their own runtime, whatever the project chose.
+            return state.resolve_agent(&self.proposer_ref);
+        }
         let role = reference_id(&subject.refs, "role_ref")?;
         let configured = self
             .selection_ref

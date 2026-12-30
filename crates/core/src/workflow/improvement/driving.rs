@@ -280,19 +280,44 @@ pub(super) fn transition(
 }
 
 impl Engine {
+    /// Why the proposal of a request on the platform's source cannot start yet.
+    pub(super) fn proposal_wait(&self, request: &Value) -> Result<Option<Value>> {
+        let policy = &request["policy"];
+        if request["status"] != "pending"
+            || !policy["platform"].is_object()
+            || policy["diagnosis"].is_object()
+        {
+            return Ok(None);
+        }
+        let snapshot = self.store.configuration_snapshot()?;
+        match self.agent_wait(
+            &snapshot.state,
+            &text(policy, "proposer_ref")?,
+            &text(policy, "proposal_workflow_ref")?,
+        ) {
+            // A configuration that is gone is no wait: starting the proposal reports it.
+            Err(error) if !error.retryable_conflict() => Ok(None),
+            result => result,
+        }
+    }
+
     pub(crate) fn drive_workflow_improvements(&self) -> Result<()> {
         let Some(project) = self.store.project_id() else {
             return Ok(());
         };
         for phase in ImprovementStatus::ACTIVE {
             let tag = json!(phase);
-            let Some(row) = self
-                .pending_runtime_records(REQUEST, tag.as_str().expect("status"))?
-                .into_iter()
-                .next()
-            else {
-                continue;
-            };
+            let mut next = None;
+            for row in self.pending_runtime_records(REQUEST, tag.as_str().expect("status"))? {
+                // One that waits for a login must not hold up those behind it.
+                if phase != ImprovementStatus::Pending
+                    || self.proposal_wait(&restored(self, &row)?.data)?.is_none()
+                {
+                    next = Some(row);
+                    break;
+                }
+            }
+            let Some(row) = next else { continue };
             let request = restored(self, &row)?;
             require(
                 request.scope == Scope::project(&project),
