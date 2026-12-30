@@ -150,14 +150,39 @@ fn rebase_republication_keeps_the_original_lease_after_a_lost_receipt() {
     assert_eq!(source_ref_state(None, None, "first"), AtExpectedStart);
 }
 
-/// Read-only local Git with fixed commands. The caller supplies an explicit
-/// location and the package receives only the resulting facts.
-pub fn local_git(input: &Value, diff: bool) -> Result<Value> {
-    let folder = input["path"]
+/// The repository folder a caller names. A path inside the repository is a common mix-up,
+/// so the refusal says what belongs here and what came instead.
+fn repository_folder(input: &Value) -> Result<PathBuf> {
+    let path = input["path"]
         .as_str()
         .filter(|path| !path.is_empty() && path.len() <= 4096)
         .ok_or_else(|| err("invalid_params", "请提供本地仓库路径"))?;
-    let folder = fs::canonicalize(folder).map_err(|_| err("not_found", "本地仓库路径不可读"))?;
+    if !Path::new(path).is_absolute() {
+        return Err(err(
+            "invalid_params",
+            format!("path 要写仓库目录的绝对路径，不是仓库内的文件；收到 {path}"),
+        ));
+    }
+    fs::canonicalize(path).map_err(|_| err("not_found", format!("本地仓库路径不可读：{path}")))
+}
+
+#[test]
+fn a_file_inside_the_repository_is_not_taken_for_the_repository() {
+    let selection = GitSnapshotSelection {
+        files: vec![],
+        searches: BTreeMap::new(),
+    };
+    let input = json!({"path":"tests/d3/boundary.test.mjs","revision":"0".repeat(40)});
+    let refused = local_git_snapshot(&input, &selection).err().unwrap();
+    assert_eq!(refused.code, "invalid_params");
+    assert!(refused.message.contains("仓库目录的绝对路径"));
+    assert!(refused.message.contains("tests/d3/boundary.test.mjs"));
+}
+
+/// Read-only local Git with fixed commands. The caller supplies an explicit
+/// location and the package receives only the resulting facts.
+pub fn local_git(input: &Value, diff: bool) -> Result<Value> {
+    let folder = repository_folder(input)?;
     let revision = |key: &str| {
         input[key]
             .as_str()
@@ -276,11 +301,7 @@ pub(crate) fn local_git_snapshot(
     input: &Value,
     selection: &GitSnapshotSelection,
 ) -> Result<GitTrackedSnapshot> {
-    let path = input["path"]
-        .as_str()
-        .filter(|path| !path.is_empty() && path.len() <= 4096)
-        .ok_or_else(|| err("invalid_params", "本地仓库路径无效"))?;
-    let path = fs::canonicalize(path).map_err(|_| err("not_found", "本地仓库路径不可读"))?;
+    let path = repository_folder(input)?;
     let revision = input["revision"]
         .as_str()
         .filter(|revision| valid_oid(revision))
