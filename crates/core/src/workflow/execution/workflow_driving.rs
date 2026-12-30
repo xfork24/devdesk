@@ -116,6 +116,58 @@ impl Engine {
                     && self.rust_retry_count(resources)?.1 < scheduling.max_retries)))
     }
 
+    /// An Agent step that was cut off, usually because the Host stopped, in a run without a
+    /// manager. The Host first checks the old execution, which only reads, and then does the
+    /// step again if nothing outside can have happened, within the step's own retry budget.
+    pub(crate) fn rust_restart_ready(
+        &self,
+        resources: &WorkflowResources,
+        ready: &Value,
+    ) -> Result<bool> {
+        let execution = &resources.execution;
+        let Some(session) = &execution.session_id else {
+            return Ok(false);
+        };
+        if ready["actions"]["retry"]["allowed"] != true {
+            return Ok(false);
+        }
+        if execution.status != StepExecutionStatus::NeedsReconciliation {
+            let latest = one(
+                self.store.as_ref(),
+                "workflow_reconciliation_latest",
+                &execution.id,
+            )?;
+            // The retry a person asked for is dispatched on its own.
+            return Ok(
+                crate::workflow_recovery::interrupted_agent_retry_safe(execution)
+                    && latest
+                        .value
+                        .is_none_or(|row| row["data"]["status"] != "retry_ready"),
+            );
+        }
+        let recovery = &ready["recovery"];
+        if recovery["kind"] != "reconciliation" || recovery["operation"] != "workflow.step.retry" {
+            return Ok(false);
+        }
+        // The interrupted turn counts as active until the check settles it. What has to be
+        // gone before that is whoever could still write.
+        for (kind, id) in [
+            ("session_live_workers", session),
+            ("step_platform_calls", &execution.id),
+        ] {
+            let live = one(self.store.as_ref(), kind, id)?;
+            if live
+                .value
+                .as_ref()
+                .and_then(Value::as_array)
+                .is_some_and(|live| !live.is_empty())
+            {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     pub(crate) fn native_driver_select(
         &self,
         c: &Command,
@@ -846,6 +898,7 @@ impl Engine {
                     | StepExecutionStatus::WaitingConfirmation => true,
                     StepExecutionStatus::Failed => {
                         (recovery_handoff && execution.failure.is_some())
+                            || crate::workflow_recovery::interrupted_agent_retry_safe(execution)
                             || execution.failure.as_ref().is_some_and(|failure| {
                                 failure.automatic_retry_safe()
                                     && ((failure.code == "stale_target"
@@ -862,7 +915,9 @@ impl Engine {
                             })
                     }
                     StepExecutionStatus::WaitingInput => recovery_handoff,
-                    StepExecutionStatus::NeedsReconciliation => recovery_handoff,
+                    StepExecutionStatus::NeedsReconciliation => {
+                        recovery_handoff || execution.session_id.is_some()
+                    }
                     _ => false,
                 })
                 .collect::<Vec<_>>();
@@ -932,7 +987,9 @@ impl Engine {
                     self.handoff_rust_recovery(&selected, &root, &resources, &catalog)?;
                     return Ok(None);
                 }
-                let retry = permits("retry") && self.rust_retry_ready(&resources, &ready)?;
+                let retry = permits("retry")
+                    && (self.rust_retry_ready(&resources, &ready)?
+                        || (!recovery_handoff && self.rust_restart_ready(&resources, &ready)?));
                 let method = if retry {
                     Some("workflow.step.retry")
                 } else if permits("accept") && ready["actions"]["accept"]["allowed"] == true {

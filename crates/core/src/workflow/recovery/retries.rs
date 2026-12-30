@@ -311,7 +311,12 @@ impl Engine {
         {
             return self.prepare_delivery_refresh(commit, root, resources);
         }
-        if !rework && matches!(commit.context.actor(), WorkflowActor::Driver { .. }) {
+        // The plan's retry budget is for steps that failed. One that was only cut off counts
+        // against the budget of the step itself.
+        if !rework
+            && matches!(commit.context.actor(), WorkflowActor::Driver { .. })
+            && !crate::workflow_recovery::interrupted_agent_retry_safe(&resources.execution)
+        {
             let (attempts, count) = self.rust_retry_count(resources)?;
             if count >= root.instance.plan.document.scheduling.max_retries {
                 return Err(err("retry_budget_exhausted", "Rust 自动调度重试额度已用尽"));

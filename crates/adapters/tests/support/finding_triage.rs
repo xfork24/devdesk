@@ -7,6 +7,8 @@ struct Judge {
     said: std::sync::Mutex<Vec<ports::ConversationObservation>>,
     /// Every turn first reads a file that is not there.
     misses: bool,
+    /// How many of the next turns start and never answer.
+    silent: std::sync::atomic::AtomicUsize,
 }
 impl ports::Harness for Judge {
     fn open_session(&self, r: &ports::SessionStart) -> Result<ports::SessionReceipt> {
@@ -53,6 +55,22 @@ impl ports::Harness for Judge {
                 },
             ]);
         }
+        use std::sync::atomic::Ordering::SeqCst;
+        let one_less = |left: usize| left.checked_sub(1);
+        if self.silent.fetch_update(SeqCst, SeqCst, one_less).is_ok() {
+            self.said.lock().unwrap().extend([
+                O::Admitted {
+                    turn: turn.clone(),
+                    message: None,
+                    external_turn: Some(id()),
+                },
+                O::Consumed {
+                    turn,
+                    message: None,
+                },
+            ]);
+            return Ok(());
+        }
         let request = &r.configured_task.as_ref().unwrap().task["inputs"]["request"];
         if request["evidence"].is_null() {
             return Ok(());
@@ -94,7 +112,19 @@ impl ports::Harness for Judge {
             "citations":[{"source":request["evidence"][0]["source"],"quote":quote}],
             "disposition":if message.contains("零星") {"none"} else {"repair"},
             "proposal":"一次报全所有缺项"});
-        let body = json!({"status":"completed","summary":"判断完成","outputs":{"report":report}});
+        let mut body =
+            json!({"status":"completed","summary":"判断完成","outputs":{"report":report}});
+        // An attempt after one that was cut off has to say what became of that one.
+        let contract = &r.configured_task.as_ref().unwrap().task["output_contract"];
+        for earlier in contract["properties"]["failure_resolutions"]["required"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            body["failure_resolutions"][earlier] =
+                json!({"change":"重新判断","verification":"核对证据","result":"已完成"});
+        }
         if !self.misses {
             self.said.lock().unwrap().extend([
                 O::Admitted {
@@ -183,6 +213,26 @@ fn store_row(e: &Engine, name: String, row: ConfigurationRecord) {
         .unwrap();
 }
 
+/// What the runs behind the findings wait for.
+fn waits(e: &Engine) -> Vec<Value> {
+    let state = e.store.snapshot().unwrap();
+    state
+        .governance
+        .iter()
+        .filter_map(|row| match row.r#type.as_str() {
+            "workflow_instance" => Some(json!([
+                row.data["status"],
+                row.data["steps"][0]["status"],
+                row.data["steps"][0]["failure"],
+                row.data["steps"][0]["reason"]
+            ])),
+            "workflow_driver" => Some(json!([row.data["mode"], row.data["reason"]])),
+            "workflow_reconciliation" => Some(json!([row.data["status"], row.data["error"]])),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Drives until the only finding of the given form leaves the open states.
 fn settled(e: &Engine, form: &str) -> Value {
     for _ in 0..96 {
@@ -200,7 +250,8 @@ fn settled(e: &Engine, form: &str) -> Value {
         .iter()
         .map(|r| json!([r.data["status"], r.data["reason"]]))
         .collect();
-    panic!("no judgement for {form}: {requests:?}");
+    let waits = waits(e);
+    panic!("no judgement for {form}: {requests:?}, {waits:?}");
 }
 
 fn decide(e: &Engine, finding: &Value, decision: Value) -> Result<Value> {
@@ -252,6 +303,66 @@ fn a_finding_the_rules_cannot_settle_is_judged_once_by_a_read_only_diagnosis() {
     assert_eq!(again["data"]["count"], 2);
     assert_eq!(again["data"]["status"], "classified");
     assert_eq!(requests(&e).len(), 1);
+}
+
+/// Drives until a diagnosis is under way, then stops the Host in the middle of it.
+fn stopped_during_the_diagnosis(e: &Engine) {
+    let under_way = |e: &Engine| {
+        let state = e.store.snapshot().unwrap();
+        state
+            .turns
+            .iter()
+            .any(|turn| turn.consumed && turn.status == TurnStatus::Running)
+    };
+    for _ in 0..96 {
+        if under_way(e) {
+            e.stop_owned_runtime().unwrap();
+            return;
+        }
+        drive_manager(e);
+    }
+    panic!("no diagnosis started: {:?}", requests(e).len());
+}
+
+/// Nobody looks after a diagnosis, so the Host that cut it off also has to start it again.
+#[test]
+fn a_diagnosis_cut_off_by_a_restart_is_done_again() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut e = setup(temp.path());
+    e.harness = Arc::new(Judge {
+        silent: 1.into(),
+        ..Default::default()
+    });
+    refused(&e, "invalid_params", "缺少必填项，见「甲方 合同」");
+    stopped_during_the_diagnosis(&e);
+    let found = settled(&e, "invalid_params");
+    let data = &found["data"];
+    assert_eq!(data["status"], "classified", "{:?}", waits(&e));
+    // The same request went on. A restart is not a failed attempt of the diagnosis.
+    assert_eq!(data["attempts"], 1);
+    assert_eq!(requests(&e).len(), 1);
+}
+
+/// A diagnosis that keeps being cut off ends, and the operator can ask for another one.
+#[test]
+fn a_diagnosis_that_is_always_cut_off_is_left_to_the_operator() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut e = setup(temp.path());
+    e.harness = Arc::new(Judge {
+        silent: 2.into(),
+        ..Default::default()
+    });
+    refused(&e, "invalid_params", "缺少必填项，见「甲方 合同」");
+    stopped_during_the_diagnosis(&e);
+    stopped_during_the_diagnosis(&e);
+    let found = settled(&e, "invalid_params");
+    assert_eq!(found["data"]["status"], "undiagnosed");
+    assert!(found["data"]["blocked"]["reason"].is_string());
+    decide(&e, &found, json!({"action":"diagnose"})).unwrap();
+    assert_eq!(
+        settled(&e, "invalid_params")["data"]["status"],
+        "classified"
+    );
 }
 
 #[test]

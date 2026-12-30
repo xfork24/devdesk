@@ -457,6 +457,27 @@ impl Iteration<'_> {
             .run(Run::Proposal)?
             .ok_or_else(|| err("storage", "诊断缺少实际执行"))?;
         if run.instance.status != StepExecutionStatus::Completed {
+            if self.restarting(&run)? {
+                return Ok(());
+            }
+            // A diagnosis only reads, so nobody needs to settle what became of it. It ends,
+            // and the operator may ask for another one.
+            if let Some(step) = run
+                .instance
+                .steps
+                .iter()
+                .find(|step| step.status == StepExecutionStatus::NeedsReconciliation)
+            {
+                let resources = run.step(self.engine, &step.id)?;
+                let ready = self.engine.native_step_readiness(&run, &resources)?;
+                if ready["recovery"]["human_required"] == true {
+                    return self.finish_blocked(
+                        Reason::ExecutionFailed,
+                        "诊断被中断，平台没能自动重做，请重新诊断",
+                        ReadSet::new(run_guards(&run).to_vec())?,
+                    );
+                }
+            }
             if run.instance.status == StepExecutionStatus::Failed
                 && let Some((step, failure)) = run
                     .instance

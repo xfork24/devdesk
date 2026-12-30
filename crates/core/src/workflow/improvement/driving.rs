@@ -1812,7 +1812,32 @@ impl Iteration<'_> {
         Ok(())
     }
 
+    /// Whether the Host itself still resumes a step of this run that was cut off.
+    pub(super) fn restarting(&self, run: &WorkflowHeaderFacts) -> Result<bool> {
+        if run.instance.plan.document.orchestrator_role_ref.is_some() {
+            return Ok(false);
+        }
+        for step in &run.instance.steps {
+            if matches!(
+                step.status,
+                StepExecutionStatus::Failed | StepExecutionStatus::NeedsReconciliation
+            ) {
+                let resources = run.step(self.engine, &step.id)?;
+                let ready = self.engine.native_step_readiness(run, &resources)?;
+                if ready["recovery"]["status"] == "in_flight"
+                    || self.engine.rust_restart_ready(&resources, &ready)?
+                {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
+
     fn await_run(&self, run: &WorkflowHeaderFacts, reason: &str) -> Result<()> {
+        if run.instance.status == StepExecutionStatus::Failed && self.restarting(run)? {
+            return Ok(());
+        }
         if matches!(
             run.instance.status,
             StepExecutionStatus::Failed | StepExecutionStatus::Cancelled
