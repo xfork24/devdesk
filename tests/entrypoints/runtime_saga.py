@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 from domain_runtime import ROOT, infrastructure, port, until
-from runtime_pool import Pool, stop
+from runtime_pool import Pool, at_work, stop
 from runtime_release import _sign
 from runtime_transactions_http import Scene, uid
 
@@ -502,6 +502,7 @@ def deployment(args, change=package, declared=None, tls=False):
                 pool.fresh = True
                 pool.peers = [pool.start("control"), pool.start("runtime")]
                 pool.adapters = [adapter(pool), adapter(pool)]
+                at_work(pool, pool.peers[1])
 
             pool.reset = reset
             yield pool

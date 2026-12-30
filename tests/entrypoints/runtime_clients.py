@@ -19,7 +19,7 @@ from urllib.request import Request, urlopen
 import runtime_saga as saga
 from domain_runtime import until
 from runtime_members import get
-from runtime_pool import stop
+from runtime_pool import stop, works
 from runtime_saga import certificates
 from runtime_scenes import main, scene
 
@@ -143,12 +143,6 @@ class Line:
 
 
 SESSIONS = "SELECT count(*) FROM pg_stat_activity WHERE backend_type='client backend'"
-
-
-def works(pool, runtime):
-    """A Runtime opens the database after its handlers have run once in a container."""
-    log = pool.out / f"runtime-{runtime.args[-1]}.log"
-    return '"tenants.not_separated"' in log.read_text()
 
 
 def spared(pool, victim, runtimes):

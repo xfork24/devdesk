@@ -9,7 +9,7 @@ import time
 
 import runtime_invariants
 from domain_runtime import until
-from runtime_pool import crash
+from runtime_pool import at_work, crash
 from runtime_saga_faults import Proxy
 from runtime_scenes import main, scene
 
@@ -32,7 +32,7 @@ class Deadly(list):
 def killed(pool, proxy, moment):
     """Returns the request that lost its worker, and when that was."""
     pool.cfg["database"], direct = proxy.dsn, pool.cfg["database"]
-    victim = pool.start("runtime")
+    victim = at_work(pool, pool.start("runtime"))
     pool.cfg["database"] = direct
     proxy.seen, proxy.rolled_back = Deadly(victim), Deadly(victim)
     title, phase, before = {

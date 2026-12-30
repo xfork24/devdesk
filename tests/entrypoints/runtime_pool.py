@@ -38,6 +38,20 @@ def stop(proc):
         proc.wait(timeout=45)
 
 
+def works(pool, runtime):
+    """A Runtime opens the database after its handlers have run once in a container."""
+    log = pool.out / f"runtime-{runtime.args[-1]}.log"
+    return '"tenants.not_separated"' in log.read_text()
+
+
+def at_work(pool, runtime):
+    """Returns the Runtime once it can claim. Docker decides how long that first container takes, so
+    a limit on what the Runtime does afterwards must not start before."""
+    until(lambda: runtime.poll() is not None or works(pool, runtime), 120)
+    assert runtime.poll() is None, "the Runtime ended before it could claim"
+    return runtime
+
+
 def crash(proc):
     """The process is gone at once. Its lease stays until it expires."""
     proc.kill()
