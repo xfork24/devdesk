@@ -25,6 +25,40 @@ fn prepared(command: &str, id: &str, revision: u64, value: Value) -> PreparedCha
     }
 }
 
+/// The first flow of a project registers every definition its packages ship, so the size of
+/// one read and one commit follows the catalog, which keeps growing.
+#[test]
+fn a_catalog_of_any_size_is_read_and_committed_at_once() {
+    const RECORDS: usize = 5_000;
+    let dir = tempfile::tempdir().unwrap();
+    let store = GlobalStore::open(dir.path()).unwrap();
+    let id = |n: usize| format!("record-{n}");
+    let written = PreparedChangeSet {
+        command_id: "register".into(),
+        fingerprint: "register".into(),
+        read_set: ReadSet::new((0..RECORDS).map(|n| condition(&id(n), 0)).collect()).unwrap(),
+        changes: (0..RECORDS)
+            .map(|n| ResourceChange {
+                resource: ResourceKey::new("setting", id(n)),
+                value: json!(n),
+            })
+            .collect(),
+        result: json!({}),
+        time: 1,
+    };
+    store.commit_changes(&written).unwrap();
+    let keys = (0..RECORDS)
+        .map(|n| ResourceKey::new("setting", id(n)))
+        .collect::<Vec<_>>();
+    let rows = store.read_resources(&keys).unwrap();
+    assert_eq!(rows.len(), RECORDS);
+    assert!(
+        rows.iter()
+            .enumerate()
+            .all(|(n, row)| row.revision == 1 && row.value == Some(json!(n)))
+    );
+}
+
 #[test]
 fn transaction_observations_bind_actual_commit_replay_conflict_and_rollback_without_content() {
     use devdesk_adapters::performance::Trace;

@@ -2,7 +2,6 @@ use super::*;
 use std::collections::BTreeSet;
 
 pub(crate) fn read(pool: &ConnectionPool, keys: &[ResourceKey]) -> Result<Vec<ResourceSnapshot>> {
-    require(keys.len() <= 4096, "一次读取的资源过多")?;
     if !resource_read_scope::active(pool) {
         return read_uncached(pool, keys);
     }
@@ -105,7 +104,6 @@ pub(super) fn read_uncached(
 
 /// Compose several indexed facts and predicate tokens in the caller's one read snapshot.
 pub(crate) fn read_on(conn: &Connection, keys: &[ResourceKey]) -> Result<Vec<ResourceSnapshot>> {
-    require(keys.len() <= 4096, "一次读取的资源过多")?;
     if keys
         .iter()
         .filter(|key| key.kind == "workflow_step")
