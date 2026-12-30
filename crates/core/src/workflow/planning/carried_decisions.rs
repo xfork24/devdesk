@@ -1,4 +1,7 @@
-//! What people decided stays decided when a run is switched to another harness or model.
+//! What people decided stays decided while other steps go on, and when a run is switched to
+//! another harness or model.
+//! An approved change or rework records what it does and which work it gives up. It is used
+//! as long as it still does that and would give up nothing else.
 //! A switch changes none of the things a signature names, so the request moves to the next
 //! plan revision in the commit of the switch. The signature itself is never written again:
 //! the request records which plan and which exact text it was signed under.
@@ -10,14 +13,95 @@ use crate::{
     workflow_resources::version,
     *,
 };
+use std::collections::{BTreeMap, BTreeSet};
 
-/// The two operations whose arguments name a preview. Its hash covers the plan revision, so
-/// after a switch the same consequences are compared instead of the same hash.
+/// The two operations whose arguments name a preview. Its hash covers the plan revision and
+/// the progress of every step, so the consequences are compared instead of the hash.
 fn previews(operation: &str) -> bool {
     matches!(operation, "workflow.change.apply" | "workflow.step.rework")
 }
 
-/// Drops what a runtime switch renews: revisions and the hashes over them.
+/// What an approval of a change or rework covers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct DecisionEffect {
+    /// A digest of what it does, without revisions and without the progress of steps.
+    consequence: String,
+    /// The work it gives up, by execution.
+    at_stake: BTreeMap<Id, WorkAtStake>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct WorkAtStake {
+    step: String,
+    outputs: Value,
+}
+
+impl DecisionEffect {
+    /// Whether what would happen now is still what was approved.
+    fn require_covers(&self, now: &Self) -> Result<()> {
+        require(
+            self.consequence == now.consequence,
+            "批准之后，这份变更的影响范围已经不同。请重新预演并重新请求决定",
+        )?;
+        let unseen = now
+            .at_stake
+            .iter()
+            .filter(|(id, work)| {
+                // Whoever approved to stop a running step also gave up what it delivers.
+                self.at_stake.get(*id).is_none_or(|approved| {
+                    has_outputs(&approved.outputs) && approved.outputs != work.outputs
+                })
+            })
+            .map(|(_, work)| work.step.as_str())
+            .collect::<Vec<_>>();
+        require(
+            unseen.is_empty(),
+            format!(
+                "批准之后，{} 已经开始执行或有了新结果，执行这份变更会丢弃它们。请重新预演并重新请求决定",
+                unseen.join("、")
+            ),
+        )
+    }
+}
+
+fn has_outputs(outputs: &Value) -> bool {
+    outputs.as_object().is_some_and(|ports| !ports.is_empty())
+}
+
+/// The work of a step that a change would give up. A step that waits, failed or was
+/// cancelled has none.
+fn work_of(step: &StepExecution) -> Option<WorkAtStake> {
+    let live = matches!(
+        step.status,
+        StepExecutionStatus::Running
+            | StepExecutionStatus::WaitingInput
+            | StepExecutionStatus::WaitingConfirmation
+            | StepExecutionStatus::AwaitingAcceptance
+    );
+    (live || !step.outputs.is_empty()).then(|| WorkAtStake {
+        step: step.step.clone(),
+        outputs: json!(step.outputs),
+    })
+}
+
+/// What a preview says it does, without what other steps and a runtime switch renew: the
+/// progress of steps, the ready-made calls, and revisions with the hashes over them.
+fn consequence(preview: &Value) -> Value {
+    const PROGRESS: [&str; 6] = [
+        "replanning",
+        "must_stop",
+        "invalidated",
+        "retained",
+        "approval",
+        "next",
+    ];
+    let mut lasting = preview.clone();
+    if let Some(fields) = lasting.as_object_mut() {
+        fields.retain(|key, _| !PROGRESS.contains(&key.as_str()));
+    }
+    without_revisions(&lasting)
+}
+
 fn without_revisions(value: &Value) -> Value {
     match value {
         Value::Array(items) => items.iter().map(without_revisions).collect(),
@@ -32,7 +116,6 @@ fn without_revisions(value: &Value) -> Value {
                             | "control_version"
                             | "header_revision"
                             | "step_revision"
-                            | "replanning"
                     )
                 })
                 .map(|(key, value)| (key.clone(), without_revisions(value)))
@@ -74,39 +157,112 @@ pub(crate) fn signed_request_matches(signed: &Value, pending: &Value) -> bool {
 }
 
 impl Engine {
-    /// The hash of a fresh preview of an approved change or rework, and a digest of what it
-    /// would do that does not depend on the plan revision.
-    fn decision_effect(
+    /// What an approval of this change or rework would cover now.
+    pub(crate) fn decision_effect(
         &self,
         root: &WorkflowHeaderFacts,
         operation: &str,
         arguments: &Value,
-    ) -> Result<(Value, String)> {
+    ) -> Result<DecisionEffect> {
         let mut query = arguments.clone();
         query["id"] = json!(root.record.id);
         query["instance_id"] = json!(root.record.id);
-        let preview = if operation == "workflow.change.apply" {
-            self.preview_native_workflow_change(&query)?
-        } else {
-            self.preview_native_rework(&query)?
-        };
-        // The work a change replaces, and all work of the child workflows, as the hash of
-        // a preview covers them. A rework preview lists its steps itself.
-        let affected = &preview["affected"];
-        let members = self.live_members(WorkflowHeaderFacts::read(self, &root.record.id)?)?;
-        let work = members
-            .iter()
-            .flat_map(|member| member.instance.steps.iter())
-            .filter(|step| {
-                step.workflow_instance_id != root.record.id
-                    || affected
+        if operation == "workflow.change.apply" {
+            let preview = self.preview_native_workflow_change(&query)?;
+            return Ok(DecisionEffect {
+                consequence: configuration_hash(&consequence(&preview)),
+                at_stake: self.work_beneath(root, &preview["affected"])?,
+            });
+        }
+        self.rework_effect(&self.preview_native_rework(&query)?)
+    }
+
+    fn rework_effect(&self, preview: &Value) -> Result<DecisionEffect> {
+        let steps = preview["invalidated"].as_array().into_iter().flatten();
+        // The steps it redoes are part of what a rework does.
+        let redone = steps
+            .clone()
+            .map(|step| (&step["instance_id"], &step["execution_id"]))
+            .collect::<Vec<_>>();
+        Ok(DecisionEffect {
+            consequence: configuration_hash(&(consequence(preview), redone)),
+            at_stake: steps
+                .filter(|step| step["must_stop"] == true || has_outputs(&step["outputs"]))
+                .map(|step| {
+                    let work = WorkAtStake {
+                        step: text(step, "step")?,
+                        outputs: step["outputs"].clone(),
+                    };
+                    Ok((text(step, "execution_id")?, work))
+                })
+                .collect::<Result<_>>()?,
+        })
+    }
+
+    /// The work of the given steps of a run and of the child workflows beneath them.
+    fn work_beneath(
+        &self,
+        root: &WorkflowHeaderFacts,
+        affected: &Value,
+    ) -> Result<BTreeMap<Id, WorkAtStake>> {
+        let mut replaced = BTreeSet::new();
+        let mut work = BTreeMap::new();
+        // A member always follows the one that called it.
+        for member in self.live_members(WorkflowHeaderFacts::read(self, &root.record.id)?)? {
+            let whole = member
+                .instance
+                .parent_execution_id
+                .as_ref()
+                .is_some_and(|id| replaced.contains(id));
+            let named = |step: &StepExecution| {
+                member.record.id == root.record.id
+                    && affected
                         .as_array()
                         .is_some_and(|steps| steps.iter().any(|key| *key == step.step))
-            })
-            .map(|step| (&step.id, &step.status, &step.input_digest, &step.outputs))
-            .collect::<Vec<_>>();
-        let effect = configuration_hash(&(without_revisions(&preview), work));
-        Ok((preview["preview_hash"].clone(), effect))
+            };
+            for step in member.instance.steps.iter().filter(|s| whole || named(s)) {
+                replaced.insert(step.id.clone());
+                if let Some(found) = work_of(step) {
+                    work.insert(step.id.clone(), found);
+                }
+            }
+        }
+        Ok(work)
+    }
+
+    /// What a person is asked to approve, kept with the request. None for operations without
+    /// a preview and for a change of the runtime, which only a person submits.
+    pub(crate) fn requested_effect(
+        &self,
+        root: &WorkflowHeaderFacts,
+        operation: &str,
+        arguments: &Value,
+    ) -> Result<Option<DecisionEffect>> {
+        let runtime = arguments["changeset"]["operations"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|op| {
+                matches!(
+                    op["type"].as_str(),
+                    Some("set_runtime" | "adopt_project_runtime")
+                )
+            });
+        if !previews(operation) || !arguments["preview_hash"].is_string() || runtime {
+            return Ok(None);
+        }
+        if operation == "workflow.change.apply" {
+            return self.decision_effect(root, operation, arguments).map(Some);
+        }
+        let mut query = arguments.clone();
+        query["instance_id"] = json!(root.record.id);
+        let preview = self.preview_native_rework(&query)?;
+        // Nobody should read and approve a rework that cannot be submitted as it is.
+        require(
+            preview["preview_hash"] == arguments["preview_hash"],
+            "请求批准返工前先重新预演：arguments.preview_hash 不是当前预演的结果。批准后原样提交，只补 decision_ref",
+        )?;
+        self.rework_effect(&preview).map(Some)
     }
 }
 
@@ -145,7 +301,7 @@ impl WorkflowCommit<'_> {
             if held.requeued && arguments["expected_step_revision"].is_number() {
                 arguments["expected_step_revision"] = json!(held.step_revision + 1);
             }
-            if held.effect.is_some()
+            if held.previewed
                 && let Some(fields) = arguments.as_object_mut()
             {
                 fields.remove("preview_hash");
@@ -158,8 +314,7 @@ impl WorkflowCommit<'_> {
             if let Some(changes) = carried["changes"].as_array_mut() {
                 changes.push(json!(change));
             }
-            if let Some(effect) = held.effect {
-                carried["effect"] = json!(effect);
+            if held.previewed {
                 carried["instruction"] = json!(
                     "只更换了模型或 Harness，这个决定仍然有效。使用前重新预演，提交新的 preview_hash"
                 );
@@ -212,23 +367,26 @@ impl WorkflowCommit<'_> {
             held.step_revision = resources.step.revision;
             held.requeued = step.status == StepExecutionStatus::Queued;
         }
-        let signed = pending.data["carried"]["effect"].as_str();
-        let hash = &arguments["preview_hash"];
-        if previews(operation) && (signed.is_some() || hash.is_string()) {
-            // A decision whose preview is outdated already cannot be used either way.
-            let Ok((now, effect)) = self.engine.decision_effect(root, operation, arguments) else {
-                return Ok(None);
-            };
-            if signed.map_or(now != *hash, |signed| signed != effect) {
+        let approved = recorded_effect(&pending.data)?;
+        // A decision that cannot be used any more ends here.
+        if approved.is_none() && previews(operation) && arguments["preview_hash"].is_string() {
+            return Ok(None);
+        }
+        if let Some(approved) = approved {
+            let covered = self
+                .engine
+                .decision_effect(root, operation, arguments)
+                .and_then(|now| approved.require_covers(&now));
+            if covered.is_err() {
                 return Ok(None);
             }
-            held.effect = Some(effect);
+            held.previewed = true;
         }
         Ok(Some(held))
     }
 
-    /// The arguments a signature allows, and for a moved change or rework also that it would
-    /// still do exactly what was approved.
+    /// The arguments a signature allows, and for a change or rework also that it would still
+    /// do what was approved.
     pub(crate) fn require_signed_arguments(
         &self,
         root: &WorkflowHeaderFacts,
@@ -236,32 +394,57 @@ impl WorkflowCommit<'_> {
         arguments: &Value,
     ) -> Result<()> {
         let request = &pending["request"];
-        let mut allowed = request["arguments"].clone();
-        let mut given = arguments.clone();
-        let effect = pending["carried"]["effect"].as_str();
-        if pending["carried"].is_object() {
-            // The switch wrote the instance, so its version from the day of the signature
-            // is gone. The plan revision and the control version, which a moved request
-            // always names, guard the write.
-            for arguments in [&mut allowed, &mut given] {
-                if let Some(fields) = arguments.as_object_mut() {
-                    fields.remove("expected_revision");
-                    if effect.is_some() {
-                        fields.remove("preview_hash");
-                    }
-                }
-            }
+        let approved = recorded_effect(pending)?;
+        require(
+            approved.is_some()
+                || !previews(self.method)
+                || !request["arguments"]["preview_hash"].is_string(),
+            "这份批准没有记录变更的影响，无法核对它是否仍然有效。请重新预演并重新请求决定",
+        )?;
+        // Other steps and a switch write the instance, so its version from the day of the
+        // signature is gone. The plan revision and the control version, which such a request
+        // always names, guard the write.
+        let mut free = vec![];
+        if pending["carried"].is_object() || approved.is_some() {
+            free.push("expected_revision");
+        }
+        if approved.is_some() {
+            free.push("preview_hash");
         }
         require(
-            request["operation"] == self.method && allowed == given,
+            request["operation"] == self.method,
             "人类签署不属于该确切请求",
         )?;
-        if let Some(effect) = effect {
-            let (_, now) = self.engine.decision_effect(root, self.method, arguments)?;
-            require(now == effect, "批准之后流程已有其他变化，请重新请求决定")?;
+        let different = different_fields(&request["arguments"], arguments, &free);
+        require(
+            different.is_empty(),
+            format!(
+                "人类签署不属于该确切请求。与批准的内容不同的字段：{}。请原样提交已批准的 arguments，只补 decision_ref",
+                different.join("、")
+            ),
+        )?;
+        if let Some(approved) = approved {
+            let now = self.engine.decision_effect(root, self.method, arguments)?;
+            approved.require_covers(&now)?;
         }
         Ok(())
     }
+}
+
+fn recorded_effect(pending: &Value) -> Result<Option<DecisionEffect>> {
+    serde_json::from_value(pending["effect"].clone()).map_err(|e| err("storage", e.to_string()))
+}
+
+/// The fields that differ, except those that may.
+fn different_fields<'a>(approved: &'a Value, given: &'a Value, free: &[&str]) -> Vec<&'a str> {
+    [approved, given]
+        .into_iter()
+        .filter_map(Value::as_object)
+        .flat_map(|fields| fields.keys().map(String::as_str))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .filter(|key| !free.contains(key) && approved.get(key) != given.get(key))
+        .collect()
 }
 
 #[derive(Default)]
@@ -269,7 +452,8 @@ struct Held {
     step_revision: u64,
     /// The switch writes this step, which moves its revision by one.
     requeued: bool,
-    effect: Option<String>,
+    /// It names a preview, which the switch makes out of date.
+    previewed: bool,
 }
 
 #[cfg(test)]
@@ -285,6 +469,53 @@ mod tests {
             json!({"arguments":{"plan_revision_id":"c","changeset":{
                 "plan_revision_id":"c","reason":"a"},"other":{"plan_revision_id":"b"}}})
         );
+    }
+
+    #[test]
+    fn an_approval_covers_the_work_it_named_and_no_other() {
+        let effect = |work: Value| DecisionEffect {
+            consequence: "same".into(),
+            at_stake: serde_json::from_value(work).unwrap(),
+        };
+        let running = json!({"a":{"step":"write","outputs":{}}});
+        let delivered = json!({"a":{"step":"write","outputs":{"text":"1"}}});
+        let again = json!({"a":{"step":"write","outputs":{"text":"2"}}});
+        let covers = |approved: &Value, now: &Value| {
+            effect(approved.clone())
+                .require_covers(&effect(now.clone()))
+                .is_ok()
+        };
+        assert!(covers(&running, &delivered));
+        assert!(covers(&delivered, &delivered));
+        assert!(covers(&delivered, &json!({})));
+        assert!(!covers(&delivered, &again));
+        assert!(!covers(&json!({}), &running));
+        let mut wider = effect(running.clone());
+        wider.consequence = "other".into();
+        assert!(effect(running).require_covers(&wider).is_err());
+    }
+
+    #[test]
+    fn a_consequence_ignores_progress_but_not_the_document() {
+        let preview = json!({"document":{"outputs":{"next":1}},"must_stop":["a"],
+            "next":{"arguments":{}},"header_revision":3});
+        assert_eq!(
+            consequence(&preview),
+            json!({"document":{"outputs":{"next":1}}})
+        );
+    }
+
+    #[test]
+    fn a_refusal_names_the_fields_that_differ() {
+        let approved = json!({"changeset":{"reason":"a"},"preview_hash":"1","expected_revision":1});
+        let given =
+            json!({"changeset":{"reason":"b"},"preview_hash":"2","expected_revision":2,"x":1});
+        let free = ["preview_hash", "expected_revision"];
+        assert_eq!(
+            different_fields(&approved, &given, &free),
+            ["changeset", "x"]
+        );
+        assert!(different_fields(&approved, &approved, &[]).is_empty());
     }
 
     #[test]

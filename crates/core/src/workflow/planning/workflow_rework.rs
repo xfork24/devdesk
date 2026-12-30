@@ -690,10 +690,13 @@ impl Engine {
         root: &WorkflowHeaderFacts,
     ) -> Result<StepExecution> {
         let (preview, selection, affected) = self.prepare_rework_preview(commit, root)?;
-        require(
-            commit.command.payload["preview_hash"] == preview["preview_hash"],
-            "返工预演已过期，请保留原决定并重新预演",
-        )?;
+        if commit.command.payload["preview_hash"] != preview["preview_hash"] {
+            require(
+                commit.command.payload["decision_ref"].is_string(),
+                "返工预演已过期，请保留原决定并重新预演",
+            )?;
+            commit.require_signed_request(root)?;
+        }
         let human_driven = commit.is_human_driven(root)?;
         let policy_budget = budget_id(&root.instance, &selection.policy);
         if !human_driven

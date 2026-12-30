@@ -781,6 +781,7 @@ impl Engine {
                 commit.step(&resources, &mut next)?;
             }
         }
+        let effect = self.requested_effect(root, &operation, arguments)?;
         let mut pending = record(
             "workflow_pending_decision",
             root.record.id.clone(),
@@ -788,7 +789,7 @@ impl Engine {
             reason.into(),
             1,
             None,
-            json!({"status":"pending","plan_revision_id":root.instance.active_plan_revision_id,"request":request,"actor":context.actor(),"operator":context.operator_identity()}),
+            json!({"status":"pending","plan_revision_id":root.instance.active_plan_revision_id,"request":request,"effect":effect,"actor":context.actor(),"operator":context.operator_identity()}),
             false,
         );
         let id = if let WorkflowActor::Segment { .. } = context.actor() {

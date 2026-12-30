@@ -5765,6 +5765,12 @@ fn a_signed_rejection_of_a_passing_review_enters_bounded_producer_rework() {
     let directory = tempfile::tempdir().unwrap();
     let e = engine(directory.path());
     let mut doc = document();
+    // A step beside the review, whose progress no rework touches.
+    let mut aside = doc["steps"][0].clone();
+    aside["key"] = json!("aside");
+    aside["name"] = json!("aside");
+    aside.as_object_mut().unwrap().remove("node_id");
+    doc["steps"].as_array_mut().unwrap().push(aside);
     for (index, step) in doc["steps"].as_array_mut().unwrap().iter_mut().enumerate() {
         step["executor"] = json!({"type":"tool","tool_ref":"builtin-tool-materials-capture:2",
             "arguments":{"material":{"type":"constant","value":{"approve":index == 1}}}});
@@ -5778,7 +5784,7 @@ fn a_signed_rejection_of_a_passing_review_enters_bounded_producer_rework() {
     doc["rework_policies"] =
         json!({"repair":{"entry_step":"one","max_reworks":1,"allowed_targets":["producer_step"]}});
     let root = start(&e, doc);
-    for key in ["one", "two"] {
+    let run = |key: &str| {
         cmd(
             &e,
             "workflow.step.dispatch",
@@ -5799,10 +5805,10 @@ fn a_signed_rejection_of_a_passing_review_enters_bounded_producer_rework() {
         result.unwrap();
         e.drive_platform_tools().unwrap();
         e.evaluate_workflows().unwrap();
-        if key == "one" {
-            accept(&e, &root, key);
-        }
-    }
+    };
+    run("one");
+    accept(&e, &root, "one");
+    run("two");
     cmd(&e, "orchestration.open", Some(&root), json!({"role_ref":"software-development.role-team-manager:2","agent_ref":crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager")})).unwrap();
     cmd(
         &e,
@@ -5846,14 +5852,34 @@ fn a_signed_rejection_of_a_passing_review_enters_bounded_producer_rework() {
     assert!(cmd(&e, "workflow.step.confirm", Some(&root), args).is_err());
     let preview = e.query("workflow.rework.preview", &params, 4).unwrap();
     assert_eq!(preview["human_decision_ref"], signed["decision_ref"]);
-    cmd(
+    // A person signs the rework, and another step goes on before it is submitted.
+    let mut rework = preview["next"]["arguments"].clone();
+    rework["reason"] = json!("Revise the exact rejected deliverable");
+    let ask = |arguments: &Value| {
+        cmd(
+            &e,
+            "workflow.decision.request",
+            Some(&root),
+            json!({"operation":"workflow.step.rework","arguments":arguments,"reason":"Approve this rework"}),
+        )
+    };
+    let mut outdated = rework.clone();
+    outdated["preview_hash"] = json!("0");
+    let error = ask(&outdated).unwrap_err();
+    assert!(error.message.contains("preview_hash"), "{error:?}");
+    let pending = ask(&rework).unwrap();
+    let approved = cmd(
         &e,
-        "workflow.step.rework",
-        Some(&root),
-        json!({"step":"one","rework":selection,
-        "preview_hash":preview["preview_hash"],"reason":"Revise the exact rejected deliverable"}),
+        "workflow.decision.resolve",
+        pending["id"].as_str(),
+        json!({"approved":true,"reason":"Yes"}),
     )
     .unwrap();
+    run("aside");
+    let error = cmd(&e, "workflow.step.rework", Some(&root), rework.clone()).unwrap_err();
+    assert!(error.message.contains("返工预演已过期"), "{error:?}");
+    rework["decision_ref"] = approved["decision_ref"].clone();
+    cmd(&e, "workflow.step.rework", Some(&root), rework).unwrap();
     let revised = runtime(&e, &root);
     assert_ne!(revised["runtime"]["steps"][0]["id"], producer["id"]);
     assert_ne!(revised["runtime"]["steps"][1]["id"], review["id"]);

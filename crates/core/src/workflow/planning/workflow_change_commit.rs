@@ -253,8 +253,11 @@ impl Engine {
             );
         }
         let (preview, facts) = self.prepare_native_change_preview(&root, &changes)?;
+        // Any step that went on renews the hash. A signature decides then, because it covers
+        // what the change does and gives up.
+        let reviewed = c.payload["preview_hash"] == context.review_hash(&preview.preview_hash);
         require(
-            c.payload["preview_hash"] == context.review_hash(&preview.preview_hash),
+            reviewed || c.payload["decision_ref"].is_string(),
             "预演已过期，请保留草稿并重新预演",
         )?;
         let mut commit = WorkflowCommit::new(self, "workflow.change.apply", c, context)?;
@@ -266,15 +269,15 @@ impl Engine {
                 "计划后继必须保留返工预算身份；调整额度不能删除或重命名策略",
             )?;
         }
-        if (root.instance.plan.document.rework_policies != preview.plan.document.rework_policies
+        let beyond_the_manager = root.instance.plan.document.rework_policies
+            != preview.plan.document.rework_policies
             || root.instance.plan.document.review_policies != preview.plan.document.review_policies
             || changes
                 .operations
                 .iter()
                 .any(|op| matches!(op, WorkflowChangeOperation::AdoptReworkBaseline { .. }))
-            || preview.footprint["replanning"]["authority"] == HUMAN_AUTHORITY)
-            && !matches!(context.actor(), WorkflowActor::Human)
-        {
+            || preview.footprint["replanning"]["authority"] == HUMAN_AUTHORITY;
+        if !reviewed || beyond_the_manager && !matches!(context.actor(), WorkflowActor::Human) {
             commit.require_signed_request(&root)?;
         }
         commit.require_no_change(&root.record.id)?;

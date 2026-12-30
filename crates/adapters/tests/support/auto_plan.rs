@@ -661,49 +661,13 @@ impl Acting {
     }
 }
 
-/// A plan the manager wrote and whose first step is done, so its evidence allows a revision.
-fn planned_with_evidence(e: &mut Engine, manager: &Acting) -> (String, Value) {
-    e.harness = manager.script.clone();
-    let mut c = request(e, false);
-    let step = |key: &str, dependencies: Value| {
-        json!({"key":key,"name":key,"stage":"work","executor":{"type":"agent","role_ref":ROLE},
-            "task_instructions":"整理","dependencies":dependencies,
-            "outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}})
-    };
-    let doc = json!({"schema_version":6,"orchestrator_role_ref":ROLE,"stages":[{"key":"work","name":"整理"}],"steps":[
-        {"key":"discover","name":"收集","stage":"work","executor":{"type":"tool","tool_ref":"builtin-tool-materials-capture:2",
-            "arguments":{"checks":{"type":"constant","value":["cost"]}},"output_mapping":{"receipt":""}},
-            "outputs":{"receipt":{"delivery_ref":"fixture-delivery-object:1"}}},
-        step("probe", json!(["discover"])), step("report", json!(["discover","probe"]))],
-        "outputs":{"result":{"step":"report","port":"result"}}});
-    let draft = cmd(
-        e,
-        "workflow.create",
-        None,
-        json!({"name":"先探测再整理","document":doc}),
-    )
-    .unwrap();
-    c.payload["workflow_ref"] =
-        cmd(e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap()["id"].clone();
-    let root = reserve(e, c)["id"].as_str().unwrap().to_owned();
-    manager_actions::drive_until(e, || !manager.script.wakeups().is_empty());
-    let planning = manager.script.wakeups()[0]["planning"].clone();
-    let plan = json!({"reason":"先探测再整理","nodes":[
-        {"key":"discover","tool_ref":"builtin-tool-materials-capture:2","inputs":{"checks":{"type":"constant","value":["cost"]}},"dependencies":[]},
-        {"key":"probe","role_ref":ROLE,"dependencies":["discover"],"task":"探测"},
-        {"key":"report","role_ref":ROLE,"dependencies":["discover","probe"],"task":"整理"}],"result":"report"});
-    let submitted = manager.call(
-        e,
-        "workflow.start",
-        json!({"expected_revision":planning["expected_revision"],"workflow_ref":planning["workflow_ref"],
-            "role_agent_bindings":planning["role_agent_bindings"],"inputs":{"plan":plan}}),
-    );
-    assert!(submitted.success, "{submitted:?}");
+/// Runs one tool step to its end.
+fn run_tool_step(e: &Engine, root: &str, step: &str) {
     cmd(
         e,
         "workflow.step.dispatch",
-        Some(&root),
-        json!({"step":"discover"}),
+        Some(root),
+        json!({"step":step}),
     )
     .unwrap();
     let intent = e
@@ -719,21 +683,169 @@ fn planned_with_evidence(e: &mut Engine, manager: &Acting) -> (String, Value) {
     dispatch.unwrap();
     e.drive_platform_tools().unwrap();
     e.evaluate_workflows().unwrap();
+}
+
+/// A plan the manager wrote and whose first step is done, so its evidence allows a revision.
+/// `aside` is a second tool step that has not started.
+fn planned_with_evidence(e: &mut Engine, manager: &Acting) -> (String, Value) {
+    e.harness = manager.script.clone();
+    let mut c = request(e, false);
+    let step = |key: &str, dependencies: Value| {
+        json!({"key":key,"name":key,"stage":"work","executor":{"type":"agent","role_ref":ROLE},
+            "task_instructions":"整理","dependencies":dependencies,
+            "outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}})
+    };
+    let tool = |key: &str| {
+        json!({"key":key,"name":key,"stage":"work","executor":{"type":"tool","tool_ref":"builtin-tool-materials-capture:2",
+            "arguments":{"checks":{"type":"constant","value":["cost"]}},"output_mapping":{"receipt":""}},
+            "outputs":{"receipt":{"delivery_ref":"fixture-delivery-object:1"}}})
+    };
+    let before_report = json!(["discover", "probe", "aside"]);
+    let doc = json!({"schema_version":6,"orchestrator_role_ref":ROLE,"stages":[{"key":"work","name":"整理"}],"steps":[
+        tool("discover"), step("probe", json!(["discover"])), step("report", before_report.clone()), tool("aside")],
+        "outputs":{"result":{"step":"report","port":"result"}}});
+    let draft = cmd(
+        e,
+        "workflow.create",
+        None,
+        json!({"name":"先探测再整理","document":doc}),
+    )
+    .unwrap();
+    c.payload["workflow_ref"] =
+        cmd(e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap()["id"].clone();
+    let root = reserve(e, c)["id"].as_str().unwrap().to_owned();
+    manager_actions::drive_until(e, || !manager.script.wakeups().is_empty());
+    let planning = manager.script.wakeups()[0]["planning"].clone();
+    let capture = |key: &str| {
+        json!({"key":key,"tool_ref":"builtin-tool-materials-capture:2",
+            "inputs":{"checks":{"type":"constant","value":["cost"]}},"dependencies":[]})
+    };
+    let plan = json!({"reason":"先探测再整理","nodes":[
+        capture("discover"),
+        {"key":"probe","role_ref":ROLE,"dependencies":["discover"],"task":"探测"},
+        {"key":"report","role_ref":ROLE,"dependencies":before_report,"task":"整理"},
+        capture("aside")],"result":"report"});
+    let submitted = manager.call(
+        e,
+        "workflow.start",
+        json!({"expected_revision":planning["expected_revision"],"workflow_ref":planning["workflow_ref"],
+            "role_agent_bindings":planning["role_agent_bindings"],"inputs":{"plan":plan}}),
+    );
+    assert!(submitted.success, "{submitted:?}");
+    run_tool_step(e, &root, "discover");
     let before = runtime(e, &root)["runtime"].clone();
-    assert_eq!(before["steps"][0]["status"], "completed");
+    assert_eq!(status(&before, "discover"), "completed");
     (root, before)
 }
 
+fn status(run: &Value, key: &str) -> Value {
+    let steps = run["steps"].as_array().unwrap();
+    steps.iter().find(|step| step["step"] == key).unwrap()["status"].clone()
+}
+
 /// The step nobody needs leaves, and the one behind it no longer waits for it.
-fn without_probe(before: &Value) -> Value {
-    let steps = &before["plan"]["document"]["steps"];
-    let mut report = steps[2].clone();
-    report["dependencies"] = json!(["discover"]);
-    if let Some(inputs) = report["inputs"].as_object_mut() {
-        inputs.retain(|_, binding| binding["source"]["step"] != "probe");
+fn without(before: &Value, key: &str) -> Value {
+    let steps = before["plan"]["document"]["steps"].as_array().unwrap();
+    let find = |key: &str| steps.iter().find(|step| step["key"] == key).unwrap();
+    let mut report = find("report").clone();
+    if let Some(dependencies) = report["dependencies"].as_array_mut() {
+        dependencies.retain(|dependency| dependency != key);
     }
-    json!({"plan_revision_id":before["active_plan_revision_id"],"reason":"探测步骤的参数写错，绕过它",
-        "operations":[{"type":"upsert_step","step":report},{"type":"remove_step","node_id":steps[1]["node_id"]}]})
+    if let Some(inputs) = report["inputs"].as_object_mut() {
+        inputs.retain(|_, binding| binding["source"]["step"] != key);
+    }
+    json!({"plan_revision_id":before["active_plan_revision_id"],"reason":"这个步骤的参数写错，绕过它",
+        "operations":[{"type":"upsert_step","step":report},{"type":"remove_step","node_id":find(key)["node_id"]}]})
+}
+
+/// Asks a person for a change and approves it. Returns what the manager submits afterwards.
+fn approved(e: &Engine, root: &str, changes: &Value) -> Value {
+    let preview = e
+        .query(
+            "workflow.change.preview",
+            &json!({"id":root,"changeset":changes}),
+            4,
+        )
+        .unwrap();
+    let approval = &preview["approval"];
+    let mut arguments = approval["arguments"].clone();
+    let pending = cmd(
+        e,
+        "workflow.decision.request",
+        Some(root),
+        json!({"operation":approval["operation"],"arguments":arguments,"reason":"请批准绕过"}),
+    )
+    .unwrap();
+    let signed = cmd(
+        e,
+        "workflow.decision.resolve",
+        pending["id"].as_str(),
+        json!({"approved":true,"reason":"同意绕过"}),
+    )
+    .unwrap();
+    arguments["decision_ref"] = signed["decision_ref"].clone();
+    arguments
+}
+
+/// Other steps go on while a person reads the request. That takes nothing away from what
+/// was approved, so the manager need not ask again.
+#[test]
+fn an_approved_change_survives_the_progress_of_other_steps() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let manager = Acting::new();
+    let (root, before) = planned_with_evidence(&mut e, &manager);
+    let arguments = approved(&e, &root, &without(&before, "probe"));
+    run_tool_step(&e, &root, "aside");
+    let later = runtime(&e, &root)["runtime"].clone();
+    assert_eq!(status(&later, "aside"), "completed");
+
+    // Only the text that was approved.
+    let mut other = arguments.clone();
+    other["changeset"]["reason"] = json!("换一个理由");
+    let refused = manager.call(&e, "workflow.change.apply", other);
+    assert!(!refused.success);
+    let refused = refused.error.unwrap();
+    let message = refused["message"].as_str().unwrap();
+    assert!(message.contains("changeset"), "{message}");
+
+    // Without the signature a preview that is out of date stays refused.
+    let mut unsigned = arguments.clone();
+    unsigned.as_object_mut().unwrap().remove("decision_ref");
+    let refused = manager.call(&e, "workflow.change.apply", unsigned);
+    assert!(!refused.success);
+
+    let applied = manager.call(&e, "workflow.change.apply", arguments);
+    assert!(applied.success, "{applied:?}");
+    e.drive_workflow_changes().unwrap();
+    let after = runtime(&e, &root)["runtime"].clone();
+    let steps = after["plan"]["document"]["steps"].as_array().unwrap();
+    assert!(steps.iter().all(|step| step["key"] != "probe"));
+    assert_eq!(status(&after, "aside"), "completed");
+}
+
+/// The person never saw the result the step delivered after the request.
+#[test]
+fn an_approved_change_does_not_discard_work_delivered_after_the_request() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let manager = Acting::new();
+    let (root, before) = planned_with_evidence(&mut e, &manager);
+    let arguments = approved(&e, &root, &without(&before, "aside"));
+    run_tool_step(&e, &root, "aside");
+
+    let refused = manager.call(&e, "workflow.change.apply", arguments);
+    assert!(!refused.success);
+    let refused = refused.error.unwrap();
+    let message = refused["message"].as_str().unwrap();
+    assert!(message.contains("aside"), "{message}");
+    assert!(message.contains("重新请求"), "{message}");
+    let after = runtime(&e, &root)["runtime"].clone();
+    assert_eq!(
+        after["active_plan_revision_id"],
+        before["active_plan_revision_id"]
+    );
+    assert_eq!(status(&after, "aside"), "completed");
 }
 
 #[test]
@@ -742,7 +854,7 @@ fn a_person_may_approve_the_exact_change_a_manager_cannot_make_alone() {
     let mut e = engine(dir.path());
     let manager = Acting::new();
     let (root, before) = planned_with_evidence(&mut e, &manager);
-    let changes = without_probe(&before);
+    let changes = without(&before, "probe");
     let preview = e
         .query(
             "workflow.change.preview",
@@ -811,7 +923,7 @@ fn a_person_may_approve_the_exact_change_a_manager_cannot_make_alone() {
         .iter()
         .map(|step| step["key"].clone())
         .collect::<Vec<_>>();
-    assert_eq!(json!(keys), json!(["discover", "report"]));
+    assert_eq!(json!(keys), json!(["discover", "report", "aside"]));
     assert_eq!(after["steps"][0]["id"], before["steps"][0]["id"]);
 }
 
