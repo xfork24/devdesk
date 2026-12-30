@@ -285,7 +285,7 @@ D-06 至 D-08 同时覆盖“修改”和“增设”两类接入，以及 `pack
 | 6-4 AC-16 | 随机故障下仍正确 | `runtime_races.py`，两种账本布局各 15 分钟，记录随机种子 | I1–I11 全部成立 |
 | 6-5 重试 | 该重试的重试，不该重试的不重试 | `failures`、`continuity`、`backlog` | 技术故障自动恢复；业务拒绝不重试；结果不明时先核对再决定 |
 | 6-6 AH-01 至 AH-15 | 节点、数据库、对象存储故障后恢复 | `runtime_failover.py`（`crash --rounds 30`、`standby --gone 300`）、`runtime_takeover.py`、`runtime_objects.py outage --outage 300` | 已确认的请求零丢失，时限见第六节 |
-| 6-7 AH-18 | 长时间稳定 | `domain_runtime.py --suite HA --topology machines --ha-soak-seconds 14400` | 四小时内不变量成立，延迟、内存和连接数平稳 |
+| 6-7 AH-18 | 长时间稳定 | `domain_runtime.py --suite HA --topology machines --ha-soak-seconds 3600` | 一小时内不变量成立（2026-12-31 用户把时长从四小时改为一小时），延迟、内存和连接数平稳 |
 | 6-8 L1 调用 | 生产环境能调用 L1 | OCR、工作簿、外部提供方切换，`runtime_inspection_providers.py` | 结果正确；未授权不外发；费用结清 |
 | 6-9 Agent 岗位 | 生产环境能执行 Agent 步骤 | `runtime_executor.py` 全部用例，加一次 GLM 真实多轮调用 | 执行端中断后不重复计费，每轮能完成需要的调用次数 |
 | 6-10 真实业务 | 从接入到生产贯通 | 把 O-01 产出的**同一个 ZIP** 部署到集群；复核期间停掉执行节点 | 结果与开发环境一致，文件能下载并读回 |
