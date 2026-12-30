@@ -190,23 +190,40 @@ impl Dispatch {
         // The synchronous commit wait itself can outlive the lease. Only elapsed time counts:
         // the clock of this machine may differ from the store's.
         let left = limits.send_by.saturating_sub(limits.now);
-        checked(asked.elapsed() < Duration::from_millis(left), "stale_lease")?;
+        if asked.elapsed() >= Duration::from_millis(left) {
+            let what = json!({"target":self.body["target"],"key":self.body["key"],"why":"late",
+                "late_ms":(asked.elapsed().as_millis() as u64).saturating_sub(left)});
+            journal::failed(Warn, "target.send_withheld", "stale_lease", what);
+            return Err("stale_lease".into());
+        }
         let mut body = self.body.clone();
         body["expires_at"] = json!(limits.expires);
         Ok(body)
+    }
+
+    /// Why the payload may no longer leave, although its permit is consumed.
+    fn overtaken(&self, r: &Value, now: u64) -> Option<&'static str> {
+        if terminal(r) {
+            Some("ended")
+        } else if r["revision"] != self.revision {
+            Some("changed")
+        } else if !r["saga_blocker"].is_null() {
+            Some("blocked")
+        } else {
+            (now >= self.until).then_some("late")
+        }
     }
 
     fn recheck(&self, c: &Cluster, t: &mut Tx) -> Outcome<Limits> {
         let request_id = text(&self.body, "request")?;
         let key = text(&self.body, "key")?;
         let r = t.get("request", request_id)?;
-        checked(
-            !terminal(&r)
-                && r["revision"] == self.revision
-                && t.now < self.until
-                && r["saga_blocker"].is_null(),
-            "stale_lease",
-        )?;
+        if let Some(why) = self.overtaken(&r, t.now) {
+            let late = t.now.saturating_sub(self.until);
+            let what = json!({"target":self.body["target"],"key":key,"why":why,"late_ms":late});
+            journal::failed(Warn, "target.send_withheld", "stale_lease", what);
+            return Err("stale_lease".into());
+        }
         let rule = check(c, t, &r, key, true)?;
         let cert = wire::certificate(&c.cfg["saga_targets"][&rule.target])?;
         let reverse = r["saga_ops"][key]["reverse"].is_string();
