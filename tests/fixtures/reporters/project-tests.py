@@ -1,5 +1,6 @@
 """Trusted project runner. Child stdout is always encoded as diagnostic data."""
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -8,6 +9,8 @@ import re
 from pathlib import Path
 import subprocess
 import sys
+import tarfile
+import tempfile
 import unittest
 
 
@@ -33,11 +36,46 @@ def run_command(command):
     return result
 
 
+def refuse_overrides(command):
+    if {'PATH', 'NODE_OPTIONS', 'NODE_PATH', 'RUSTC_WRAPPER'} & command.get('environment', {}).keys():
+        raise ValueError('test runner overrides are not supported')
+
+
+def repository_sdk(cwd):
+    """The CLI of the domain SDK that a package repository carries, unpacked outside of it."""
+    bundle = cwd / '.devdesk/ci/sdk.tar.gz'
+    recorded = Path(str(bundle) + '.sha256')
+    if not bundle.is_file() or not recorded.is_file():
+        raise ValueError('the repository carries no domain SDK in .devdesk/ci')
+    if recorded.read_text().split() != [hashlib.sha256(bundle.read_bytes()).hexdigest(), bundle.name]:
+        raise ValueError('the domain SDK in .devdesk/ci does not match its SHA-256')
+    target = Path(tempfile.mkdtemp(prefix='devdesk-sdk-'))
+    with tarfile.open(bundle, 'r:gz') as archive:
+        # Python 3.11 of the test image has no extraction filters.
+        safe = {'filter': 'data'} if hasattr(tarfile, 'data_filter') else {}
+        archive.extractall(target, **safe)
+    found = list(target.glob('devdesk-domain-sdk-*/cli/devdesk-domain.mjs'))
+    if len(found) != 1:
+        raise ValueError('the domain SDK in .devdesk/ci is incomplete')
+    return found[0]
+
+
+def domain_command(command, cwd):
+    """`npm test` of a domain package, run with the SDK of its repository instead of an
+    installed one. The SDK runs the package's tests with one `node --test`."""
+    if command['argv'] != ['npm', 'test']:
+        return None
+    scripts = json.loads((cwd / 'package.json').read_text())['scripts']
+    if scripts.get('pretest') or scripts.get('posttest') or scripts['test'] != 'devdesk-domain test .':
+        return None
+    refuse_overrides(command)
+    return dict(command, argv=['node', str(repository_sdk(cwd)), 'test', '.'])
+
+
 def command_runner(command, cwd):
     # Select the protocol from the frozen invocation, never from arbitrary output.
     argv = command['argv']
-    if {'PATH', 'NODE_OPTIONS', 'NODE_PATH', 'RUSTC_WRAPPER'} & command.get('environment', {}).keys():
-        raise ValueError('test runner overrides are not supported')
+    refuse_overrides(command)
     if argv == ['npm', 'test']:
         scripts = json.loads((cwd / 'package.json').read_text())['scripts']
         if not (scripts.get('pretest') or scripts.get('posttest')) and re.fullmatch(
@@ -111,9 +149,10 @@ def main(recipe):
             emit('summary', counts=dict(tests=0, failed=0, passed=0))
             return 1
     if recipe['runner'] == 'command':
-        command = recipe['command']
-        runner = command_runner(command, Path('/work') / command.get('cwd', '.'))
-        result = run_command(command)
+        command, cwd = recipe['command'], Path('/work') / recipe['command'].get('cwd', '.')
+        domain = domain_command(command, cwd)
+        runner = 'node' if domain else command_runner(command, cwd)
+        result = run_command(domain or command)
         counts = command_counts(runner, result)
         if result.returncode or not counts['tests'] or counts['failed']:
             emit('fail', classification='environment')

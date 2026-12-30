@@ -1,6 +1,7 @@
 """Project commands must prove actual regression coverage, including in the packaged reporter."""
 from pathlib import Path
 import runpy
+import shutil
 import subprocess
 from subprocess import CompletedProcess
 import tempfile
@@ -42,6 +43,27 @@ class ProjectCommandReport(unittest.TestCase):
                 runner({'argv': ['cargo', 'test'], 'environment': {'PATH': '/work'}}, root)
             (root / 'package.json').write_text('{"scripts":{"test":"node --test test/*.mjs"}}')
             self.assertEqual(runner({'argv': ['npm', 'test']}, root), 'node')
+
+    def test_a_domain_package_runs_with_the_sdk_of_its_repository(self):
+        template = ROOT / 'sdk/domain/templates/package-v3'
+        prepare, npm = REPORTER['domain_command'], {'argv': ['npm', 'test']}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shutil.copy(template / 'package.json', root)
+            with self.assertRaisesRegex(ValueError, 'carries no domain SDK'):
+                prepare(npm, root)
+            shutil.copytree(template / '.devdesk/ci', root / '.devdesk/ci')
+            argv = prepare(npm, root)['argv']
+            self.assertEqual((argv[0], argv[2:]), ('node', ['test', '.']))
+            usage = subprocess.run([*argv[:2], 'test', str(root)], capture_output=True, text=True)
+            self.assertIn('domain.json', usage.stderr + usage.stdout)
+            with self.assertRaises(ValueError):
+                prepare({**npm, 'environment': {'NODE_OPTIONS': '-r ./x'}}, root)
+            (root / '.devdesk/ci/sdk.tar.gz.sha256').write_text('0  sdk.tar.gz')
+            with self.assertRaisesRegex(ValueError, 'SHA-256'):
+                prepare(npm, root)
+            (root / 'package.json').write_text('{"scripts":{"test":"node --test"}}')
+            self.assertIsNone(prepare(npm, root))
 
     def test_success_and_incomplete_or_skipped_runs(self):
         cargo = ('running 1 test\ntest a ... ok\ntest result: ok. 1 passed; 0 failed; '
