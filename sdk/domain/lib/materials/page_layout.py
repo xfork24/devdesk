@@ -39,13 +39,17 @@ def _main_table(lists, confidence, result):
 def page_layout(described, result=None):
     """Names the service's own contract gives the parts the standard page reads
     (services[].ui). Without a name both lists are found in the output schema by
-    their shape and, where there are several, by the delivered `result`."""
+    their shape and, where there are several, by the delivered `result`. So is a
+    confidence list whose name the output schema does not declare."""
     ui = (described or {}).get("ui") or {}
     named, interaction = ui.get("result") or {}, ui.get("interaction") or {}
-    lists = dict(_object_arrays((described or {}).get("output_schema") or {}))
-    confidence = named.get("confidence") or next(
-        (name for name, items in lists.items() if _CELL <= set(items)), None
-    )
+    schema = (described or {}).get("output_schema") or {}
+    lists = dict(_object_arrays(schema))
+    confidence = named.get("confidence")
+    if confidence not in (schema.get("properties") or {}):
+        confidence = next(
+            (name for name, items in lists.items() if _CELL <= set(items)), confidence
+        )
     return {
         "table": named.get("table") or _main_table(lists, confidence, result),
         "confidence": confidence or "confidence",

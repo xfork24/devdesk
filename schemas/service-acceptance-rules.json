@@ -305,11 +305,11 @@
     {
       "id": "S20",
       "group": "design",
-      "title": "写明结果主表",
-      "field": "service_schema.ui.result.table",
-      "reason": "output_schema 除置信度列表外存在多个对象数组，但未指定主表或指定的字段名不存在",
+      "title": "写明结果主表和置信度列表",
+      "field": "service_schema.ui.result.table、service_schema.ui.result.confidence",
+      "reason": "output_schema 除置信度列表外存在多个对象数组，但未指定主表；或者主表、置信度列表写的不是 output_schema 里的字段名",
       "owner": "接入 outline",
-      "fix": "在 service_schema.ui.result.table 中指定面向用户展示的主表字段名，平台页面与留验核对均据此取表",
+      "fix": "在 service_schema.ui.result.table 中指定面向用户展示的主表字段名，service_schema.ui.result.confidence 只写逐格置信度列表的字段名，说明文字写在 ui.result.labels；平台页面与留验核对均据此取数",
       "checked_by": "release/lifecycle/main_table.rs"
     },
     {

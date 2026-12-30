@@ -122,12 +122,14 @@ export function resultLayout(
   const props: Row = output?.properties ?? {};
   const hint = ui?.result ?? {};
   const arrays = Object.keys(props).filter((key) => isObjectArray(props[key]));
+  // A name the output schema does not declare tells nothing, so the shape decides.
   const confidence =
-    hint.confidence ??
-    arrays.find((key) => {
-      const fields = props[key].items?.properties ?? {};
-      return ["row", "field", "confidence"].every((name) => name in fields);
-    });
+    hint.confidence && hint.confidence in props
+      ? hint.confidence
+      : (arrays.find((key) => {
+          const fields = props[key].items?.properties ?? {};
+          return ["row", "field", "confidence"].every((name) => name in fields);
+        }) ?? hint.confidence);
   // A response may include attachments and business rows in either order.
   // Prefer the columns referenced by cell metadata, unless the service
   // explicitly selected a table in its presentation contract.

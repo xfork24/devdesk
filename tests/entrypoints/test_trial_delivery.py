@@ -435,8 +435,8 @@ class PageCells(unittest.TestCase):
                                  "readings": listed("row", "values"), "status": {"type": "string"}}}
         layout = page_layout({"output_schema": schema})
         self.assertEqual((layout["table"], layout["confidence"]), ("readings", "confidences"))
-        # A stated name always wins.
-        named = {"output_schema": schema, "ui": {"result": {"table": "readings", "confidence": "scores"}}}
+        # A stated name wins when the result has such a field.
+        named = {"output_schema": {"properties": {**schema["properties"], "scores": listed("field", "value")}}, "ui": {"result": {"table": "readings", "confidence": "scores"}}}
         self.assertEqual(page_layout(named)["confidence"], "scores")
 
     def test_file_is_a_zero_based_index_of_the_submitted_images(self):

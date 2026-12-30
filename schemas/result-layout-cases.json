@@ -1,6 +1,6 @@
 {
   "title": "结果主表的选择",
-  "description": "平台页面（web/src/kit/service-view-data.ts 的 resultLayout）和试装器（sdk/domain/lib/materials/page_layout.py）用同一条规则确定服务结果的主表和置信度列表，两边的测试都跑这里的每个判例。规则：ui.result.table 点名的优先；否则在置信度列表以外的对象数组里取，结果中有非空的就只看非空的，选列名与置信度明细匹配最多的，没有匹配时选 rows，没有 rows 选第一个。",
+  "description": "平台页面（web/src/kit/service-view-data.ts 的 resultLayout）和试装器（sdk/domain/lib/materials/page_layout.py）用同一条规则确定服务结果的主表和置信度列表，两边的测试都跑这里的每个判例。规则：ui.result.table 点名的优先；否则在置信度列表以外的对象数组里取，结果中有非空的就只看非空的，选列名与置信度明细匹配最多的，没有匹配时选 rows，没有 rows 选第一个。ui.result.confidence 写的名字不在 output_schema 里时，置信度列表按形状识别。",
   "cases": [
     {
       "name": "只有一个对象数组",
@@ -428,6 +428,41 @@
       },
       "table": "rows",
       "confidence": null
+    },
+    {
+      "name": "契约里没有的置信度名字不算数，按形状识别",
+      "ui": {
+        "result": {
+          "confidence": "逐格置信度（仅识别字段）"
+        }
+      },
+      "output_schema": {
+        "properties": {
+          "marks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "row": {},
+                "field": {},
+                "confidence": {}
+              }
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "row": {},
+                "values": {}
+              }
+            }
+          }
+        }
+      },
+      "table": "rows",
+      "confidence": "marks"
     }
   ]
 }

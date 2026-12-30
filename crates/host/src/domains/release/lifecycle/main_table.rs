@@ -1,6 +1,6 @@
-//! S20. A result with several lists of records says which one is the table a
-//! person reads. The page and the trial runner measure that one; without a
-//! name both have to infer it from each delivered result.
+//! S20. The page and the trial runner read a result by the field names in
+//! `ui.result`. With several lists of records it says which one is the table a
+//! person reads, and a confidence list it names is one the result has.
 use super::*;
 use crate::domains::release::rules::Rule;
 
@@ -21,7 +21,18 @@ pub(super) fn issues(h1: &Value) -> Vec<String> {
     let service = &h1["contract"]["service_schema"];
     let named = &service["ui"]["result"];
     let lists = lists(&service["output_schema"]);
-    let marks = named["confidence"].as_str().or_else(|| {
+    let mut found = Vec::new();
+    let marks = named["confidence"].as_str().filter(|name| {
+        let known = lists.iter().any(|(list, _)| list == name);
+        if !known {
+            found.push(Rule::S20.issue(format!(
+                "ui.result.confidence 写的“{name}”不是 output_schema 里的列表字段。\
+                 这里只写逐格置信度列表的字段名，说明文字写在 ui.result.labels，没有置信度列表就不写"
+            )));
+        }
+        known
+    });
+    let marks = marks.or_else(|| {
         lists
             .iter()
             .find(|(_, items)| {
@@ -37,15 +48,20 @@ pub(super) fn issues(h1: &Value) -> Vec<String> {
         .filter(|name| Some(*name) != marks)
         .collect();
     let detail = match named["table"].as_str() {
-        Some(table) if tables.contains(&table) => return Vec::new(),
-        Some(table) => format!("ui.result.table 写的 {table} 不是 output_schema 里的结果清单"),
-        None if tables.len() < 2 => return Vec::new(),
-        None => "output_schema 有多个结果清单，没有写明哪一个是主表".to_owned(),
+        Some(table) if tables.contains(&table) => None,
+        Some(table) => Some(format!(
+            "ui.result.table 写的 {table} 不是 output_schema 里的结果清单"
+        )),
+        None if tables.len() < 2 => None,
+        None => Some("output_schema 有多个结果清单，没有写明哪一个是主表".to_owned()),
     };
-    vec![Rule::S20.issue(format!(
-        "{detail}。在 service_schema.ui.result.table 写其中一个：{}",
-        tables.join("、")
-    ))]
+    found.extend(detail.map(|detail| {
+        Rule::S20.issue(format!(
+            "{detail}。在 service_schema.ui.result.table 写其中一个：{}",
+            tables.join("、")
+        ))
+    }));
+    found
 }
 
 #[cfg(test)]
@@ -84,6 +100,18 @@ mod tests {
         fields.as_object_mut().unwrap().remove("attachments");
         assert!(issues(&single).is_empty());
         assert!(issues(&json!({"contract":{}})).is_empty());
+    }
+
+    /// The signed name was a sentence. Nothing matched it, so a hold-out run compared no cell.
+    #[test]
+    fn a_named_confidence_list_is_one_the_result_has() {
+        let named = |name: &str| json!({"result":{"table":"readings","confidence":name}});
+        assert!(issues(&design(named("marks"))).is_empty());
+        for wrong in ["逐格置信度（仅识别字段）", "state"] {
+            let told = issues(&design(named(wrong)));
+            assert_eq!(told.len(), 1, "{told:?}");
+            assert!(told[0].starts_with("[S20]") && told[0].contains(wrong));
+        }
     }
 
     /// A plan that asks for the table is one whose design types can name it.

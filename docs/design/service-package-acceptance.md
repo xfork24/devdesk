@@ -88,7 +88,7 @@ Host 写入和读取验收标准时都按 `delegation-acceptance-criteria.schema
 | S17 | 签署稿与复核稿一致 | blueprint、contract、verification、extension、model_revision、changes、delivery_route | 签署稿改动了已通过独立复核的内容 | 接入 definition | 用 $reviewed_draft 引用原稿，只补 coverage、resolutions、complete、open |
 | S18 | 质量政策 | verification.quality_policy | 服务会调用结果不确定的能力（如 OCR）却未签署质量政策，或政策字段不完整、阈值无法达成 | 接入 outline，取值由业务方确认 | 向业务方确认三项指标：最少核对留验样本数 min_samples、字段准确率下限 min_field_accuracy、允许未提示错误数上限 max_unflagged_errors |
 | S19 | 签署的工作簿 | cases[].expected.<字段>.$workbook | 工作簿预期错写在 first 或与首单同输入且无附件的正例中，或 sheets 的 name、columns、rows 不完整 | 接入 outline | 按 {"$workbook":{"sheets":[{"name","columns","rows"}]}} 填写，放入带文件的正例或回归用例，每行列数与 columns 一致；output_schema 须说明该字段值为文件 file_id 并另写文件名格式；首单文件由平台按公开正例的交付摘要核对 |
-| S20 | 写明结果主表 | service_schema.ui.result.table | output_schema 除置信度列表外存在多个对象数组，但未指定主表或指定的字段名不存在 | 接入 outline | 在 service_schema.ui.result.table 中指定面向用户展示的主表字段名，平台页面与留验核对均据此取表 |
+| S20 | 写明结果主表和置信度列表 | service_schema.ui.result.table、service_schema.ui.result.confidence | output_schema 除置信度列表外存在多个对象数组，但未指定主表；或者主表、置信度列表写的不是 output_schema 里的字段名 | 接入 outline | 在 service_schema.ui.result.table 中指定面向用户展示的主表字段名，service_schema.ui.result.confidence 只写逐格置信度列表的字段名，说明文字写在 ui.result.labels；平台页面与留验核对均据此取数 |
 <!-- rules-design:end -->
 
 S13 判断留验是否需要文件的方法：公开的成功用例里，与留验输入字段相同、枚举取值也相同的那些都带了文件，留验就必须带自己的文件。S16 只在读和写都声明时比较两者的实体类型。

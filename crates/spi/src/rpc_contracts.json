@@ -4307,6 +4307,7 @@
     "stream.reset",
     "target.call_failed",
     "target.failure_not_recorded",
+    "target.send_withheld",
     "target.unsent_not_recorded",
     "template.reset.active",
     "tenants.not_separated",
