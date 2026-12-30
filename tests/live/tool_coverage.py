@@ -15,7 +15,7 @@ from pathlib import Path
 from export_evidence import feature_database
 
 ROOT = Path(__file__).resolve().parents[2]
-CALLS = "SELECT data FROM governance_records WHERE type IN ('platform_call','controller_tool_call','tool_call','external_tool_call')"
+CALLS = "SELECT data FROM governance_records WHERE type IN ('platform_call','controller_tool_call','tool_call','external_tool_call','agent_context_call')"
 
 
 def catalogue():
@@ -45,7 +45,8 @@ def calls(roots):
                 continue
             for row in rows:
                 error = row.get("error") or (row.get("receipt") or {}).get("error") or {}
-                yield row.get("handler") or row.get("method") or row.get("name"), row.get("status"), error.get("code") if isinstance(error, dict) else None
+                name = row.get("handler") or row.get("method") or row.get("name") or (row.get("definition") or {}).get("name")
+                yield name, row.get("status"), error.get("code") if isinstance(error, dict) else None
 
 
 def main():

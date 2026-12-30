@@ -35,7 +35,7 @@ def rust_test_sources(command):
             source, marker, tests = path.read_text().partition('mod tests {')
             if marker:
                 yield '::'.join((*module, 'tests', '')), tests
-            elif re.search(r'^mod tests;$', source, re.MULTILINE):
+            elif re.search(r'^(?:pub\(crate\) )?mod tests;$', source, re.MULTILINE):
                 sibling = src.joinpath(*module, 'tests.rs')
                 if sibling.is_file():
                     yield '::'.join((*module, 'tests', '')), sibling.read_text()

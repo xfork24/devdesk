@@ -4245,6 +4245,7 @@
     "runtime.step_checkpoint",
     "runtime.workflow.accept",
     "runtime.workflow.change.activate",
+    "runtime.workflow.change.inspect",
     "runtime.workflow.change.quiesce",
     "runtime.workflow.observe",
     "runtime.workflow.reconciliation",
