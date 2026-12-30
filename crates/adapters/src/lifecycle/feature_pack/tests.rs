@@ -633,6 +633,98 @@ fn snapshot_keeps_frozen_source_ancestry_without_following_literal_inputs() {
     }
 }
 
+/// A manager that takes over keeps the identity of the one before it. Its session, its commands and
+/// their receipts are still in use when the earlier flow is archived.
+#[test]
+fn archiving_a_flow_leaves_the_records_of_a_session_still_in_use() {
+    let dir = tempfile::tempdir().unwrap();
+    let conn = open_engineering_connection(&dir.path().join("project.sqlite3")).unwrap();
+    conn.execute_batch(
+        "INSERT INTO projects(id,title,workspace,concurrency,execution_mode,revision)
+           VALUES('project','test','unused',1,'live',1);",
+    )
+    .unwrap();
+    conn.execute_batch(
+        "PRAGMA foreign_keys=OFF;
+         INSERT INTO sessions(id,owner_id,agent,harness,sandbox,origin,project_id,runtime_binding,revision,scope,lifecycle)
+           VALUES('session-done','project','agent:1','harness:1','sandbox:1','external','project','{}',1,'project','idle'),
+                 ('session-live','project','agent:1','harness:1','sandbox:1','external','project','{}',1,'project','idle');",
+    )
+    .unwrap();
+    let old = "0f9ee4c2-616f-8f54-c330-46db8872b2a0";
+    let next = "12547e50-1fd2-8de1-96d9-fbd38cdaa2bc";
+    let instance = format!("agent-instance.controller:{old}:1:session.open:0:agent-instance:1");
+    for (id, kind, owner, data) in [
+        (
+            "done",
+            "workflow_instance",
+            "work",
+            json!({"root_instance_id":"done","owner_id":"work"}),
+        ),
+        (
+            old,
+            "workflow_controller",
+            "done",
+            json!({"root_instance_id":"done","session_id":"session-done"}),
+        ),
+        (
+            next,
+            "workflow_controller",
+            "live",
+            json!({"root_instance_id":"live","session_id":"session-live"}),
+        ),
+        (
+            "opened-done",
+            "controller_session",
+            "session-done",
+            json!({"controller_id":old}),
+        ),
+        (
+            "agent-session:session-done",
+            "agent_session",
+            "session-done",
+            json!({"agent_instance_id":instance}),
+        ),
+        (
+            "agent-session:session-live",
+            "agent_session",
+            "session-live",
+            json!({"agent_instance_id":instance}),
+        ),
+        (
+            "command-live",
+            "command_context",
+            &format!("controller:{next}:1:conversation.send:1"),
+            json!({"agent_instance_id":instance}),
+        ),
+        (
+            "intent-live",
+            "workflow_intent",
+            next,
+            json!({"method":"session.open","agent_instance_id":instance}),
+        ),
+        (
+            "observation-live",
+            "workflow_intent_observation",
+            "intent-live",
+            json!({"agent_instance_id":instance,"value":{"reported":{"result_id":"session-live"}}}),
+        ),
+    ] {
+        conn.execute(
+            "INSERT INTO governance_records VALUES(?1,?2,?3,'{}',?1,1,NULL,'hash','{}',?4,0,1,0)",
+            params![id, kind, owner, data.to_string()],
+        )
+        .unwrap();
+    }
+
+    ownership(&conn, "work", &["done".into()], None).unwrap();
+
+    assert_eq!(
+        strings(&conn, "SELECT id FROM feature_records ORDER BY id").unwrap(),
+        [old, "agent-session:session-done", "done", "opened-done"]
+    );
+}
+
 #[test]
 fn deleting_one_archived_run_keeps_its_sibling_and_shared_entity() {
     let dir = tempfile::tempdir().unwrap();

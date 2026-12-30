@@ -123,6 +123,17 @@ pub(super) fn include_linked_records(conn: &Connection) -> Result<()> {
          UNION SELECT id FROM main.executions WHERE session_id IN (SELECT id FROM feature_sessions)
          UNION SELECT id FROM main.conversation_events WHERE session_id IN (SELECT id FROM feature_sessions)",
     )?.into_iter().collect();
+    // A manager that takes over keeps the identity of its predecessor. What it and its sessions
+    // recorded stays with them, whatever else those records name.
+    let mut elsewhere: BTreeSet<String> = strings(
+        conn,
+        "SELECT id FROM main.sessions WHERE id NOT IN (SELECT id FROM feature_sessions)
+         UNION SELECT id FROM main.governance_records WHERE type='workflow_controller'
+           AND id NOT IN (SELECT id FROM feature_records)
+           AND json_extract(data,'$.root_instance_id') NOT IN (SELECT id FROM feature_roots)",
+    )?
+    .into_iter()
+    .collect();
     let mut query = conn
         .prepare(
             "SELECT id,type,definition_id,data FROM main.governance_records
@@ -151,6 +162,22 @@ pub(super) fn include_linked_records(conn: &Connection) -> Result<()> {
         {
             let data: Value = serde_json::from_str(&raw).map_err(storage)?;
             pending.push((id, kind, definition, data));
+        }
+    }
+    loop {
+        let before = pending.len();
+        pending.retain(|(id, _, definition, value)| {
+            let mut in_use = linked(id, &elsewhere) || linked(definition, &elsewhere);
+            if !in_use {
+                ancestry(value, &mut |text| in_use |= linked(text, &elsewhere));
+            }
+            if in_use {
+                elsewhere.insert(id.clone());
+            }
+            !in_use
+        });
+        if pending.len() == before {
+            break;
         }
     }
     let mut records = conn
