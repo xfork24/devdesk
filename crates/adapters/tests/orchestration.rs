@@ -7595,6 +7595,145 @@ fn completing_with_rust_closes_the_replaced_paused_manager() {
     assert_eq!(manager_status(), "closed");
 }
 
+/// A retried child counts as running before its step is dispatched again. When more children
+/// are retried than may run together, each one sees the others, so the earliest has to go on.
+#[test]
+fn children_retried_beyond_the_limit_go_on_one_after_another() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let run = |method: &str, target: Option<&str>, payload: Value| {
+        cmd(&e, method, target, payload).unwrap()
+    };
+    let published = |name: &str, document: Value| {
+        let draft = run(
+            "workflow.create",
+            None,
+            json!({"name":name,"document":document}),
+        );
+        run("workflow.publish", draft["id"].as_str(), json!({}))["id"].clone()
+    };
+    let item = run(
+        "delivery_type.create",
+        None,
+        json!({"name":"item","spec_refs":["fixture-spec:1"],"data":{"format":"text"}}),
+    );
+    let items = run(
+        "delivery_type.create",
+        None,
+        json!({"name":"items","spec_refs":["fixture-spec:1"],"data":{"format":"json","content_schema":{"type":"array","items":{"type":"string"}}}}),
+    );
+    let child = published(
+        "child",
+        json!({"schema_version":6,"stages":[{"key":"work","name":"work"}],"inputs":{"item":{"delivery_ref":item["id"]}},"steps":[{"key":"capture","name":"capture","stage":"work","executor":{"type":"tool","tool_ref":"builtin-tool-materials-capture:2","arguments":{"material":{"type":"constant","value":{"data":"frozen input"}}}}}]}),
+    );
+    let parent = published(
+        "parent",
+        json!({"schema_version":6,"stages":[{"key":"work","name":"work"}],"inputs":{"items":{"delivery_ref":items["id"]}},"steps":[{"key":"members","name":"members","stage":"work","executor":{"type":"workflow","workflow_ref":child,"foreach":{"source":{"step":"$input","port":"items"},"item_input":"item","max_concurrency":1,"min_items":2}}}]}),
+    );
+    let project = run(
+        "project.create",
+        None,
+        json!({"title":"retried children","workspace":"/tmp/fixture"}),
+    );
+    let root = run(
+        "workflow.start",
+        project["id"].as_str(),
+        json!({"orchestration":{"mode":"manual"},"workflow_ref":parent,"role_agent_bindings":{},"inputs":{"items":["A","B"]}}),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    run(
+        "workflow.step.dispatch",
+        Some(&root),
+        json!({"step":"members"}),
+    );
+    e.evaluate_workflows().unwrap();
+    // The parent step fails with its first failed child, so the last one fails first.
+    let children = e
+        .store
+        .snapshot()
+        .unwrap()
+        .governance
+        .iter()
+        .find_map(|r| {
+            r.data["children"]
+                .as_array()
+                .filter(|ids| ids.len() == 2)
+                .cloned()
+        })
+        .unwrap()
+        .iter()
+        .rev()
+        .map(|id| id.as_str().unwrap().to_owned())
+        .collect::<Vec<_>>();
+    let dispatch = |child: &str| {
+        run(
+            "workflow.step.dispatch",
+            Some(child),
+            json!({"step":"capture"}),
+        );
+        runtime(&e, child)["runtime"]["steps"][0]["status"].clone()
+    };
+    let refuse = || {
+        let intent = e
+            .pending_workflow_intents()
+            .unwrap()
+            .into_iter()
+            .find(|r| r.data["method"] == "workflow.tool.execute")
+            .unwrap();
+        let error = err("fixture_refused", "refused before enqueue").technical_not_applied();
+        e.observe_workflow_intent(&intent, &Err(error)).unwrap();
+        e.evaluate_workflows().unwrap();
+    };
+    for child in &children {
+        assert_eq!(dispatch(child), "running");
+        refuse();
+        assert_eq!(runtime(&e, child)["runtime"]["status"], "failed");
+    }
+    for child in &children {
+        run(
+            "workflow.step.retry",
+            Some(child),
+            json!({"step":"capture","reason":"again"}),
+        );
+        assert_eq!(runtime(&e, child)["runtime"]["status"], "running");
+    }
+    let started = children
+        .iter()
+        .map(|child| dispatch(child))
+        .collect::<Vec<_>>();
+    assert_eq!(started, ["queued", "running"]);
+    // The one that waits starts by itself when the other gives its place back.
+    let intent = e
+        .pending_workflow_intents()
+        .unwrap()
+        .into_iter()
+        .find(|r| r.data["method"] == "workflow.tool.execute")
+        .unwrap();
+    let command: Command = serde_json::from_value(intent.data["command"].clone()).unwrap();
+    let prepared = e.prepare_configured_platform(&command).unwrap().unwrap();
+    let result = e.enqueue_prepared_platform_tool(&command, prepared.request(), &prepared);
+    e.observe_workflow_intent(&intent, &result).unwrap();
+    e.drive_platform_tools().unwrap();
+    e.evaluate_workflows().unwrap();
+    accept(&e, &children[1], "capture");
+    run(
+        "workflow.complete",
+        Some(&children[1]),
+        json!({"reason":"done"}),
+    );
+    for _ in 0..4 {
+        e.evaluate_workflows().unwrap();
+    }
+    assert_eq!(runtime(&e, &children[1])["runtime"]["status"], "completed");
+    let waited = runtime(&e, &children[0]);
+    assert_eq!(
+        waited["runtime"]["steps"][0]["status"], "running",
+        "{waited}"
+    );
+}
+
 #[test]
 fn foreach_capacity_is_shared_by_inspection_admission_and_rust_selection() {
     let dir = tempfile::tempdir().unwrap();

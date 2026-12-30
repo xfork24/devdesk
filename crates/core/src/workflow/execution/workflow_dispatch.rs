@@ -463,9 +463,15 @@ impl WorkflowCommit<'_> {
         let ids = row["data"]["children"]
             .as_array()
             .ok_or_else(|| err("storage", "实际子流程集合无效"))?;
+        // A retried child is running before its step is dispatched. It only gives way to the
+        // ones ahead of it, or children retried beyond the limit would wait for each other.
+        let placed = resources.instance.status == StepExecutionStatus::Running;
         let mut count = 0;
         for id in ids {
             if id == &resources.record.id {
+                if placed {
+                    break;
+                }
                 continue;
             }
             let header = one(
