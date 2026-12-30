@@ -44,6 +44,35 @@ class ProjectCommandReport(unittest.TestCase):
             (root / 'package.json').write_text('{"scripts":{"test":"node --test test/*.mjs"}}')
             self.assertEqual(runner({'argv': ['npm', 'test']}, root), 'node')
 
+    def test_pnpm_and_yarn_test_are_accepted_like_npm_test(self):
+        runner = REPORTER['command_runner']
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'package.json').write_text('{"scripts":{"test":"node --test"}}')
+            for argv in (['npm', 'test'], ['pnpm', 'test'], ['yarn', 'test']):
+                self.assertEqual(runner({'argv': argv}, root), 'node')
+            (root / 'package.json').write_text('{"scripts":{"test":"node --test test/*.mjs"}}')
+            for argv in (['npm', 'test'], ['pnpm', 'test'], ['yarn', 'test']):
+                self.assertEqual(runner({'argv': argv}, root), 'node')
+
+    def test_pnpm_and_yarn_test_reject_indirect_scripts_like_npm_test(self):
+        runner = REPORTER['command_runner']
+        for script in ('echo pass', 'node --test --test-reporter=custom'):
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / 'package.json').write_text('{"scripts":{"test":"%s"}}' % script)
+                for argv in (['npm', 'test'], ['pnpm', 'test'], ['yarn', 'test']):
+                    with self.assertRaises(ValueError):
+                        runner({'argv': argv}, root)
+        for extra in ('pretest', 'posttest'):
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / 'package.json').write_text(
+                    '{"scripts":{"test":"node --test","%s":"echo prep"}}' % extra)
+                for argv in (['npm', 'test'], ['pnpm', 'test'], ['yarn', 'test']):
+                    with self.assertRaises(ValueError):
+                        runner({'argv': argv}, root)
+
     def test_a_domain_package_runs_with_the_sdk_of_its_repository(self):
         template = ROOT / 'sdk/domain/templates/package-v3'
         prepare, npm = REPORTER['domain_command'], {'argv': ['npm', 'test']}

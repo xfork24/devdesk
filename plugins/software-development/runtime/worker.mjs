@@ -64,8 +64,19 @@ export function discoverTests({ revision, files, paths, matches }) {
   }
   if (files["package.json"] !== undefined) {
     try {
-      const script = JSON.parse(files["package.json"])?.scripts?.test;
+      const manifest = JSON.parse(files["package.json"]);
+      const script = manifest?.scripts?.test;
       if (typeof script === "string" && script.trim() && !script.includes("no test specified")) {
+        const field = manifest?.packageManager;
+        const tool = typeof field === "string" && field.indexOf("@") > 0 ? field.slice(0, field.indexOf("@")) : "";
+        if (tool === "pnpm") {
+          return command("package.json", "JavaScript / TypeScript / Node.js", ["pnpm", "test"],
+            "运行环境需要 pnpm 包管理器与项目依赖；识别过程不会执行仓库脚本。");
+        }
+        if (tool === "yarn") {
+          return command("package.json", "JavaScript / TypeScript / Node.js", ["yarn", "test"],
+            "运行环境需要 yarn 包管理器与项目依赖；识别过程不会执行仓库脚本。");
+        }
         return command("package.json", "JavaScript / TypeScript / Node.js", ["npm", "test"],
           "项目依赖需在运行环境中准备；识别过程不会执行仓库脚本。");
       }

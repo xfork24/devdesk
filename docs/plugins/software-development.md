@@ -184,13 +184,13 @@ Task 验收时尚未合入，验收 Agent 通过本轮 `candidate_test_evidence.
 
 ### 项目回归与测试入口发现
 
-正式回归要求报告器核对实际用例数、失败数和跳过数。`command` 按冻结的入口识别 `cargo test`、`go test -v`、`python3 -m unittest`、`python3 -m pytest`、`pytest` 和 `node --test`。`npm test` 仅接受直接运行 Node 测试且无前后置脚本的项目。需要安装依赖时单列 `preparation`。任意脚本打印摘要、空文件占位、重复摘要和含跳过的结果均不能作为通过证据。
+正式回归要求报告器核对实际用例数、失败数和跳过数。`command` 按冻结的入口识别 `cargo test`、`go test -v`、`python3 -m unittest`、`python3 -m pytest`、`pytest` 和 `node --test`。`npm test`、`pnpm test` 与 `yarn test` 仅接受直接运行 Node 测试且无前后置脚本的项目。需要安装依赖时单列 `preparation`。任意脚本打印摘要、空文件占位、重复摘要和含跳过的结果均不能作为通过证据。
 
 项目回归由 `engineering-tool-project-tests:3` 在源分支（`regression`）与合入候选（`merge_regression`）两个阶段执行。候选的源码树、配方、镜像和环境与源版本相同时，返回同一次执行的回执并附 `reuse` 记录（原执行、两个提交、相同的树摘要），否则单独执行。测试配方来源于仓库预检生成的 `test_configuration`：
 
 - 显式配置优先。仓库根目录存在 `.devdesk/tests.json` 时，`software-development.tests.discover` 直接解析并作为 `source: "repository"` 生效。其中的 `regression.image` 只校验 `sha256:<64位hex>` 格式，返回前剥离，实际镜像由冻结的 Sandbox 决定。格式非法时以 `tests_json_invalid` 或 `tests_image_invalid` 拒绝。
 - 没有显式配置时按以下顺序探测，只读取 `engineering.git.snapshot`，不执行仓库脚本：
-  1. `package.json`（存在非空且非 `"no test specified"` 的 `scripts.test`）→ `npm test`
+  1. `package.json`（存在非空且非 `"no test specified"` 的 `scripts.test`；`packageManager` 以 `pnpm@` 或 `yarn@` 开头时对应改为 `pnpm test` / `yarn test`）→ `npm test` / `pnpm test` / `yarn test`
   2. `Cargo.toml`（命中 `rust_tests` 搜索或含 `[[test]]` 或 `tests/*.rs`）→ `cargo test --workspace`
   3. `go.mod`（存在 `*_test.go`）→ `go test -v ./...`
   4. Python 仓库（`pytest.ini` / `pyproject.toml` 含 `[tool.pytest.ini_options]` / `setup.cfg` 含 `[tool:pytest]` → `python3 -m pytest`；否则登记根目录及 `tests/` 下的 `test*.py` → `python_unittest`）
