@@ -156,6 +156,10 @@
 | AT-11 | 1 | 5 | 许可事务响应丢失后以原身份重查，派发不重复 | `runtime_saga.py` | `ce8d477d9` | 2026-12-30 | 未验证 | saga-full-1 已通过 | 重复请求来自迟到的旧适配器，没有单独的出口代理重投 |
 | AT-26 | 1 | 5 | 节点与目标时钟相差 3 秒不重复生效 | `runtime_saga_isolation.py` | `843f5b9a6` | 2026-12-30 | 未验证 | saga-isolation-1 已通过 | 只在单机上移动时钟，正式要求三台主机 |
 | AT-28 | 1 | 5 | 200 个随机种子下订单、退款、撤权、崩溃、丢包随机组合，I4、I5、I7、I11 全部成立 | `cargo test -p devdesk-core --lib service_transactions::tests::model` | `5513fd5d6` | 2026-12-31 | 通过 | 200 个种子，每个 140 步，4.3 秒 | 此前的批次把过滤名写成 `service_transactions::model_tests`，实际执行 0 个用例，不计入 |
+| R-07 | 1 | 4 | 自改进机制本身可用：匹配、提案、评测、采用、回退、发布与重启后核对 | `orchestration` 的 improvement_matching、finding_triage、platform_release、rsi_ 各组，`platform_release.test.mjs`，浏览器 `project-improvement.spec.ts` | `f85715160` | 2026-12-31 | 通过 | rsi/mech/platform_release.log 13 项，orchestration 各组全过，浏览器 12 项 | 只证明机制，真实改进见 R-01 至 R-04 |
+| R-07b | 1 | 4 | 真实模型提案经过独立评测后才采用，会话不用重启 Host 就使用新技能 | `agent_rsi.py`，参考修改与 GLM 提案各一次 | `138cea63d` | 2026-12-31 | 通过 | rsi/reference-1 评测通过并采用；rsi/agent-6 原例 3/3、留出样本一组 0/3，被判 `candidate_regression` 拒绝采用 | GLM 的提案把触发条件写窄，拒绝正确 |
+| R-07c | 1 | 4 | 同上，脚本 `p5a_improvement.py`、`p5b_skill_improvement.py`、`p5c_end_to_end.py` | 未执行 | `138cea63d` | 2026-12-31 | 未验证 | 无 | 脚本要复制个人 Codex 登录文件，没有执行。它们证明的内容由 R-07、R-07b 和真实改进覆盖 |
+| R-08 | 1 | 4 | 真实模型能把同一根因的多条问题归为一组，并认出由另一条触发的问题 | 不加提示，读取 Host 自动得出的诊断 | `f85715160` | 2026-12-31 | 通过 | rsi/natural-0241.json：接入项目 #60、#61、#63 同因，#59 触发 #58、#58 触发 #61；研发项目 #4 与 #5、#7 与 #9 同因 | 归因逐条与源码核对，两处平台问题确有其事（Q90、Q91）。没有自然出现需要更正的误诊 |
 
 ## 问题
 
@@ -259,10 +263,11 @@ Q1 至 Q11 的事实见[计划第四节](PLAN.md#四已经发现的疑点)。
 | Q91 | 新版本上线后，交接步骤仍可退回到研发。退回会作废已完成的上线步骤，补证委托又必然被拒（签署稿绑定旧包，运行中的已是新包），拒绝原因也没说是哪一项不一致，流程停在 5/12 失败 | `399a7d89a` | 上线后不再开放退回到上线前的步骤，并说明该怎么办；拒绝时逐项写出不一致的内容；已经错误退回、没有产出、后续步骤未开始的，重试即撤回退回并恢复原执行，不重新执行。用例 `what_led_to_a_live_release_is_not_sent_back`、`a_refused_delegation_names_what_changed`、`a_rework_of_closed_work_that_brought_nothing_is_taken_back` | 2026-12-31 00:32 换版后主管自己撤回了退回，第 6 到 11 步恢复为原执行编号，00:37 前流程 12/12 完成 |
 | Q92 | 评审岗检查设计稿时三次被拒：技能正文写死了旧的设计稿类型 `onboarding_outline:7`，流程冻结的已是 `:8`，拒绝信息只列出输出类型，没有列出可以检查的输入。另有数值超出范围时只报字段路径，不说允许范围（`max_bytes` 填了 95000） | `279e6978e` | 拒绝信息列出当前输入类型；数值超限写出上下限；`catalog-audit` 新增检查，现行岗位的技能引用了旧编号就报错，旧岗位绑定不再误报。用例 `a_workflow_tool_lints_only_its_frozen_input_delivery_with_the_shared_checker`、`a_number_out_of_range_is_told_both_limits_but_not_repeated`、`test_a_skill_that_names_a_replaced_revision` | |
 | Q93 | 系统改进里的问题没有编号，列表看不出哪些问题相互关联，也不能跳到关联的问题 | `826833dc0` | 每个问题在项目内有固定编号，已有的问题按首次出现的时间补上；列表和详情列出关联问题的编号与关系，点击打开对应问题。用例 `earlier_findings_are_numbered_in_order_and_name_each_other`、`one_cause_is_one_finding_…`，浏览器用例“同因、触发和更正…” | 2026-12-31 01:17 换到 4492：两个项目 65 和 70 个问题全部有编号，无重复、无遗漏，关联编号随列表返回。真实页面上的点击没有做（重启后需要输入连接密钥） |
-| Q94 | `agent_auto` 项目允许不选工作流，由主管自由规划；但这时系统改进的诊断一直停在“缺少 workflow_ref”，页面既没有说明原因，也不说怎么办。4492 上两个项目因此积压 12 条问题近三小时（直接原因是我恢复出厂绑定的脚本漏存了默认工作流） | `@FIX@` | 诊断不再要求项目选有工作流；要提出改动时仍需要，提示写明到项目设置中选择。用例 `a_project_whose_manager_plans_freely_is_diagnosed_without_a_workflow_of_its_own` | 配置补回后，4492 积压的问题在 01:36 至 01:46 全部得出结论 |
-| Q95 | 项目回归命令写成 `sh -c "…"`，保存时不提示，到基线回归才失败，原项目没有补救办法；失败提示只说“测试环境失败”，真正的原因（报告器不接受这种命令）只在原始报告里，诊断因此两次得出“无法区分” | `@FIX@` | 保存时按报告器的同一份清单核对命令、选项和环境变量，并列出可用命令；环境失败的提示带上报告器给出的原因，超时单独说明。用例 `a_regression_command_the_runner_would_refuse_is_not_saved`、`an_environment_failure_says_what_the_runner_said` | |
-| Q96 | 修复请求处于规划阶段时，保存一次项目设置就会让它停止（“项目选择已改变”），而来源项目的问题仍显示“正在修复”，也不能重新转交：同一轮只对应同一个已停止的请求 | `@FIX@` | “规划期间改了配置就要重新发起”是平台对所有工作的规则，保持不变；补上重新发起的办法：修复请求停止后，详情页写明原因，并可以“退回待处理，重新转交”，同一根因的问题一起退回，再次转交算新的一轮。用例 `a_stopped_repair_can_be_handed_over_again_as_a_new_round` | |
-| Q97 | 连接仓库时分支还不存在，提示“在 GitHub 上建好后重试”，但重试只核对本机已有的克隆，不向远端取新建的分支，永远不会成功 | `@FIX@` | 克隆完整、只缺这个分支、也没有在它上面做过任何事时，重试重新向远端取分支；远端仍没有时给出同一条提示。用例 `a_connection_retried_after_the_branch_was_made_asks_the_remote_again` | |
+| Q94 | `agent_auto` 项目允许不选工作流，由主管自由规划；但这时系统改进的诊断一直停在“缺少 workflow_ref”，页面既没有说明原因，也不说怎么办。4492 上两个项目因此积压 12 条问题近三小时（直接原因是我恢复出厂绑定的脚本漏存了默认工作流） | `f85715160` | 诊断不再要求项目选有工作流；要提出改动时仍需要，提示写明到项目设置中选择。用例 `a_project_whose_manager_plans_freely_is_diagnosed_without_a_workflow_of_its_own` | 配置补回后，4492 积压的问题在 01:36 至 01:46 全部得出结论 |
+| Q95 | 项目回归命令写成 `sh -c "…"`，保存时不提示，到基线回归才失败，原项目没有补救办法；失败提示只说“测试环境失败”，真正的原因（报告器不接受这种命令）只在原始报告里，诊断因此两次得出“无法区分” | `f85715160` | 保存时按报告器的同一份清单核对命令、选项和环境变量，并列出可用命令；环境失败的提示带上报告器给出的原因，超时单独说明。用例 `a_regression_command_the_runner_would_refuse_is_not_saved`、`an_environment_failure_says_what_the_runner_said` | |
+| Q96 | 修复请求处于规划阶段时，保存一次项目设置就会让它停止（“项目选择已改变”），而来源项目的问题仍显示“正在修复”，也不能重新转交：同一轮只对应同一个已停止的请求 | `f85715160` | “规划期间改了配置就要重新发起”是平台对所有工作的规则，保持不变；补上重新发起的办法：修复请求停止后，详情页写明原因，并可以“退回待处理，重新转交”，同一根因的问题一起退回，再次转交算新的一轮。用例 `a_stopped_repair_can_be_handed_over_again_as_a_new_round` | |
+| Q97 | 连接仓库时分支还不存在，提示“在 GitHub 上建好后重试”，但重试只核对本机已有的克隆，不向远端取新建的分支，永远不会成功 | `f85715160` | 克隆完整、只缺这个分支、也没有在它上面做过任何事时，重试重新向远端取分支；远端仍没有时给出同一条提示。用例 `a_connection_retried_after_the_branch_was_made_asks_the_remote_again` | |
+| Q98 | `rust`、`manual` 方式下没有主管代决，签核和授权本来就由人完成，系统改进却把这些操作记成“本应无人值守的流程由操作员介入”，产生假信号 | `44ce2ac26` | 只有主管驱动的静默流程才算介入；rust 临时把一步交给主管期间也不算。用例 `people_sign_in_a_silent_run_no_manager_drives` | |
 
 ### 不是缺陷或设计如此
 
