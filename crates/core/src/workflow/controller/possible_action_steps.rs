@@ -314,6 +314,21 @@ impl StepScene<'_> {
         self.open(resources, vec![entry], ready)
     }
 
+    /// The result of a step that sent a request is the receipt of sending. The step after it
+    /// waits for the delivery, so a manager who waits for it here stops the run.
+    fn sent_request(&self, execution: &StepExecution) -> Option<String> {
+        let next = self.document().steps.iter().find(|step| {
+            step.dependencies.contains(&execution.step)
+                && step.tags.iter().any(|tag| tag == "delegation-join")
+        })?;
+        self.delegations.sent_by(&execution.id).then(|| {
+            format!(
+                "本产物是委托的发出回执，不是对方的交付。它已通过完成条件，核对委托编号后现在就接纳。对方的交付由下一步「{}」等待，平台在委托签收后才启动它。不要等对方交付后再接纳",
+                self.name(&next.key)
+            )
+        })
+    }
+
     fn accepting(&self, resources: &WorkflowResources, ready: &Value) -> Result<StepOutlook> {
         let execution = &resources.execution;
         let state = &ready["actions"]["accept"];
@@ -329,11 +344,14 @@ impl StepScene<'_> {
             )));
         }
         if state["allowed"] == true {
+            let why = self
+                .sent_request(execution)
+                .unwrap_or_else(|| "结果已通过完成条件，等待接纳。先读产物再接纳".to_owned());
             let mut entry = self.call(
                 "accept",
                 "workflow.step.accept",
                 resources,
-                "结果已通过完成条件，等待接纳。先读产物再接纳",
+                &why,
                 Value::Null,
             );
             entry["arguments"]["input_digest"] = json!(execution.input_digest);

@@ -105,6 +105,13 @@ impl Delegations {
         configuration_hash(&states)
     }
 
+    /// A request that this step sent and that nobody stopped.
+    pub(crate) fn sent_by(&self, execution: &str) -> bool {
+        self.0
+            .iter()
+            .any(|ticket| ticket.value["execution"] == execution && !stopped(&ticket.value))
+    }
+
     /// What a repair of the issuing step has to carry about the stopped request.
     pub(crate) fn previous_attempt(&self, execution: &str) -> Option<Value> {
         self.0

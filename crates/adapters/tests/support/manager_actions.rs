@@ -1320,6 +1320,23 @@ fn a_stopped_delegation_wakes_its_manager_with_the_reason_and_a_corrected_reques
         controller(&e, &id)["run_state"] == "waiting"
             && only_step(&e, &root)["status"] == "completed"
     });
+    // A manager who took the receipt of sending for the delivery never accepted it.
+    let accept = script
+        .wakeups()
+        .into_iter()
+        .flat_map(|wakeup| {
+            wakeup["possible_actions"]["available"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+        })
+        .find(|entry| entry["kind"] == "accept" && entry["step"] == "issue")
+        .expect("the receipt waits for acceptance");
+    let why = accept["why"].as_str().unwrap();
+    assert!(
+        why.contains("发出回执") && why.contains("「join」"),
+        "{why}"
+    );
     e.store
         .extension_state_put(
             NAMESPACE,

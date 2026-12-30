@@ -267,7 +267,7 @@ impl PlatformCall {
             "平台外部操作原始意图".into(),
             1,
             None,
-            json!({"status":"granted","call_version":{"resource":self.guard.resource,"revision":self.guard.revision+1},"request_digest":configuration_hash(&self.request),"plan":plan,"issuer":"kernel_platform"}),
+            json!({"status":"granted","call_version":{"resource":self.guard.resource,"revision":self.guard.revision+1},"request_digest":configuration_hash(&self.request),"plan":plan,"controls":self.controls(engine)?,"issuer":"kernel_platform"}),
             true,
         );
         if let Some(key) = self.local_computation_key(engine, &plan) {
@@ -504,20 +504,41 @@ impl PlatformCall {
                 Err(error) if error.code == "revision_conflict" => error,
                 Err(error) => return Err(error),
             };
-            match self.still_entitled(engine, &reads, &error)? {
+            match self.still_entitled(engine, effect, &reads, &error)? {
                 Some(current) if attempt < crate::workflow_controls::ATTEMPTS => reads = current,
                 _ => return self.rejected(engine, effect, observation, &error),
             }
         }
         unreachable!("the final attempt returns")
     }
+    /// How often the run and every run above it was paused, resumed or replanned. A step
+    /// that moves on does not count here.
+    fn controls(&self, engine: &Engine) -> Result<Value> {
+        let instances: Vec<Id> =
+            serde_json::from_value(self.row.data["workflow_authority"]["instances"].clone())
+                .map_err(|e| err("storage", e.to_string()))?;
+        let keys = instances
+            .iter()
+            .map(|id| ResourceKey::new("workflow_header", id))
+            .collect::<Vec<_>>();
+        let rows = engine.store.read_resources(&keys)?;
+        Ok(rows
+            .iter()
+            .map(|row| {
+                let version = row.value.as_ref().map(|v| v["control_version"].clone());
+                (row.resource.id.clone(), json!(version))
+            })
+            .collect::<serde_json::Map<_, _>>()
+            .into())
+    }
     /// The basis on the current workflow header, when only that moved while the effect ran:
     /// a step beside this one advanced the workflow. The step, its input, its contract, its
     /// plan and everything above it are checked again as they are now. Any other change since
-    /// the effect was granted keeps the result out.
+    /// the effect was granted keeps the result out, also a pause that is already over.
     fn still_entitled(
         &self,
         engine: &Engine,
+        effect: &ConfigurationRecord,
         reads: &ReadSet,
         conflict: &devdesk_domain::Error,
     ) -> Result<Option<ReadSet>> {
@@ -541,6 +562,7 @@ impl PlatformCall {
         let own = authority.instances.first() == Some(&instance);
         if !active
             || suspended
+            || effect.data["controls"] != self.controls(engine)?
             || (own && now.instance.active_plan_revision_id != authority.plan_revision_id)
         {
             return Ok(None);
