@@ -39,12 +39,14 @@ SCRIPTS = {
     'saga-payment': ('commit', ['runtime_saga_payment.py'], False),
     'saga-isolation': ('commit', ['runtime_saga_isolation.py'], False),
     'saga-orders': ('commit', ['runtime_saga_orders.py'], False),
+    'saga-resend': ('commit', ['runtime_saga_resend.py'], False),
     # Its other cases drive the page, see MANUAL.
     'desk': ('commit', ['runtime_desk.py', 'lists', 'asked_again', 'split'], False),
     # `card` drives the page, see MANUAL.
     'tools': ('commit', ['runtime_tools.py', 'serves', 'contention', 'parameters', 'moved', 'revoked', 'rejected',
                          'repeats', 'undone', 'beside', 'together', 'split', 'definitions', 'harness'], False),
     'turns': ('commit', ['runtime_turns.py'], False),
+    # `order` calls a real model, see MANUAL.
     'executor': ('commit', ['runtime_executor.py'], False),
     # `planted` needs its own build, see MANUAL.
     'parity': ('commit', ['runtime_parity.py', 'same', 'tool', 'order', 'reliability', 'ocr'], False),
@@ -102,12 +104,14 @@ MANUAL = {
     'W': 'Chromium and a built Web Core',
     'runtime_desk.py': 'Chromium and a built Web Core, for the cases pagination, approver, operator, decisions and dropped',
     'runtime_tools.py': 'Chromium and a built Web Core, for the case card',
+    'runtime_executor.py': 'a model account in DEVDESK_AGENT_MODEL, for the case order',
     'runtime_executor_nodes.py': 'cgroup v2 in Docker, and in DEVDESK_NODE_HOST the Host built for its Linux',
     'runtime_children.py': 'an older Host in DEVDESK_BASE_HOST for the case upgraded, and `npm ci` in web for builtin',
     'runtime_deployment.py': 'root on a Linux that may be thrown away; the deployment job of runtime.yml runs it',
     'runtime_candidate.py': 'authorized inspection source and its reference archive',
     'runtime_inspection.py': 'inspection package and a local GLM-OCR model',
     'runtime_inspection_providers.py': 'a local GLM-OCR model',
+    'runtime_onboarded.py': 'an onboarded package archive, the inputs of one of its orders, and the models it uses',
     'runtime_package.py': 'release archives from scripts/release/package.sh host sdk',
     'runtime_parity.py': 'a debug Host built with --features planted-rules, for the case planted',
     'runtime_states.py': 'an older Host in DEVDESK_BASE_HOST, for the case upgraded',

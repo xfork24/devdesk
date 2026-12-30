@@ -1,6 +1,7 @@
 """What a failed step does to its request: nothing technical ends it, and a refusal says why."""
 
 import json
+import os
 import time
 
 from domain_runtime import until
@@ -132,6 +133,30 @@ def capacity(args):
         assert "deferrals" not in pool.row(rid) and pool.calls() == 2
 
 
+def occupied(args):
+    """AK-03: with one place in OCR the second request waits for the first, then completes by itself."""
+    held = int(os.environ.get("DEVDESK_OCR_HELD_SECONDS", "12"))
+    with scene(args) as pool:
+        pool.cfg["ocr"] = {"enabled": True, "concurrency": 1, "budget_micros": 0}
+        (pool.sdk / "delay").write_text(str(held))
+        pool.start("control")
+        # Two Runtimes: the second request is refused its place by the quota, not by a busy worker.
+        pool.start("runtime")
+        pool.start("runtime")
+        # Eight images in one call: the time a call may take grows with what it reads.
+        files = [pool.upload() for _ in range(8)]
+        first = pool.submit("read", files=files)
+        until(lambda: pool.calls() == 1)
+        second = pool.submit("read", files=files)
+        waiting = until(lambda: pool.rpc("get", request_id=second).get("last_step_error"))
+        assert waiting["code"] == "ocr_busy", waiting
+        assert pool.calls() == 1 and pool.rpc("get", request_id=first)["status"] == "running"
+        for rid in (first, second):
+            row = pool.settled(rid, held + 60)
+            assert row["status"] == "completed" and row["result"]["text"] == "读数 42", row
+        assert pool.calls() == 2, "a request was recognised twice"
+
+
 def blocked(args):
     """A stopped request says why and who has to act; an administrator ends or resumes it."""
     with scene(args) as pool:
@@ -208,6 +233,7 @@ CASES = {
     "timeout": timeout,
     "docker": docker,
     "capacity": capacity,
+    "occupied": occupied,
     "blocked": blocked,
 }
 

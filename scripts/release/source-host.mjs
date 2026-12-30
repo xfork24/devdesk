@@ -514,6 +514,17 @@ export async function launch(r, binary, token) {
   throw new Error("Host readiness failed");
 }
 
+/** Starts the new version in place of the running one. When it does not start, the old one
+ * serves again and the caller learns why. */
+export async function replaceHost(child, current, next, { stop, launch }) {
+  await stop(child);
+  try {
+    return { child: await launch(next) };
+  } catch (failure) {
+    return { child: await launch(current), failure };
+  }
+}
+
 async function supervise(root) {
   const raw = readFileSync(join(root, "recipe.json")),
     r = JSON.parse(raw);
@@ -615,13 +626,12 @@ async function supervise(root) {
         check(next.binary, next.identity, r.publisher_key);
         if (action !== "rerun") {
           need(active.binary !== next.binary, "Target already running");
-          await stop(child);
-          try {
-            child = await launch(r, next.binary, token);
-          } catch (failure) {
-            child = await launch(r, active.binary, token);
-            throw failure;
-          }
+          const switched = await replaceHost(child, active.binary, next.binary, {
+            stop,
+            launch: (binary) => launch(r, binary, token),
+          });
+          child = switched.child;
+          if (switched.failure) throw switched.failure;
           active = next;
           save(current + ".new", active);
           renameSync(current + ".new", current);

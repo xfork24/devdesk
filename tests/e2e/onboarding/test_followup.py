@@ -17,7 +17,8 @@ import record
 import scenario
 import verdict
 
-FIELD, NAMING, SECOND = "equipment_inspection_field", "equipment_inspection_naming", "equipment_downtime"
+FIELD, NAMING, ALARM = "equipment_inspection_field", "equipment_inspection_naming", "equipment_inspection_alarm"
+SECOND = "equipment_downtime"
 LINE = ["--repository", "o/r", "--actor-id", "5", "--skip-ocr-check"]
 RESULT = {"business_id": "inspection", "package_digest": "1" * 64}
 
@@ -89,12 +90,12 @@ class Prepare(Isolated):
         with self.assertRaisesRegex(SystemExit, "one"):
             self.follow("two", FIELD)
 
-    def test_the_three_cases_can_be_done_one_after_the_other(self):
+    def test_the_cases_can_be_done_one_after_the_other(self):
         self.first()
-        for name, case, after in (("two", FIELD, "one"), ("three", NAMING, "two"), ("four", SECOND, "three")):
+        for name, case, after in (("two", FIELD, "one"), ("three", NAMING, "two"), ("four", ALARM, "three"), ("five", SECOND, "four")):
             run = self.follow(name, case, after=after)
             run.updated(request_id=name)
-        self.assertEqual(scenario.load("four").previous, "three")
+        self.assertEqual(scenario.load("five").previous, "four")
 
 
 class Submit(Isolated):
@@ -161,6 +162,16 @@ class Cases(unittest.TestCase):
         text = (scenario.case_path(FIELD) / "request.md").read_text()
         self.assertIn(new.FIELDS[-1][1], text)
 
+    def test_the_computed_column_states_which_vibration_is_over_the_limit(self):
+        module = scenario.samples_module(ALARM)
+        self.assertEqual([module.alarm(value) for value in ("2.7 mm/s", "2.8 mm/s", "2.9 mm/s")], ["否", "否", "是"])
+        for seed in range(50):
+            expected = module.expectations(module.sheets(random.Random(seed)))
+            for prefix in ("d", "h7", "h8"):
+                over = float(expected[f"{prefix}.vibration"].removesuffix("mm/s")) > 2.8
+                self.assertEqual(expected[f"{prefix}.vibration_alarm"], "是" if over else "否")
+            self.assertNotEqual(expected["h7.vibration_alarm"], expected["h8.vibration_alarm"])
+
     def test_the_second_business_states_how_long_each_stop_lasted(self):
         module = scenario.samples_module(SECOND)
         for seed in range(200):
@@ -196,6 +207,8 @@ class Judged(unittest.TestCase):
             self.assertEqual((found["1"], found["4"]), (state, state), driver)
 
     def test_the_delegated_team_keeps_its_own_manager(self):
+        merge = [*CLEAN, operator("workflow.step.confirm", side="software")]
+        self.assertEqual([states(merge, driver=d)["1"] for d in ("rust", "agent_auto")], ["met", "missed"])
         self.assertEqual(states([*CLEAN, operator("workflow.step.dispatch", side="software")], driver="manual")["1"], "missed")
 
     def test_a_run_that_was_not_driven_as_asked_does_not_pass(self):

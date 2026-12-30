@@ -173,8 +173,16 @@ const order = ({ input, state }) => {
   });
 };
 
+// A workbook made by the platform, then handed over.
+const sheets = [{ name: "登记", columns: ["编号", "数量"], rows: [["0821", 3], ["=1+1", null]] }];
+const table = ({ state, receipt }) =>
+  state
+    ? at("done", { kind: "complete", files: [receipt.output.file_id], result: { rows: receipt.sheets[0].rows } })
+    : at("made", { kind: "material", operation: "workbook", filename: "登记.xlsx", materials: [], workbook: { sheets } });
+
 handlers["intake-register.register"] = (args) => {
   const [verb] = args.input.title.split(" ");
+  if (verb === "table") return table(args);
   if (verb === "full") return full(args);
   if (verb === "order") return order(args);
   if (verb === "several") return several(args);

@@ -14,6 +14,7 @@ import subprocess
 import time
 import uuid
 import zlib
+from io import BytesIO
 from pathlib import Path
 
 import runtime_replay as replays
@@ -24,6 +25,7 @@ import runtime_tools_kit as tools
 import runtime_traces as traces
 from domain_runtime import ROOT
 from domain_services import Client, External, activate, grants, rejected, start, stop, wait
+from openpyxl import load_workbook
 from runtime_scenes import PROCESSOR, main, scene
 from runtime_semantics import stateful
 
@@ -32,7 +34,7 @@ TABLE = json.loads((FIXTURE / "expected.json").read_text())
 CHILD = "intake-register.checker"
 ENDED = ("completed", "failed", "cancelled")
 SAME = (
-    *("complete", "refused", "person", "computing", "dispatched", "recovered", "undeclared"),
+    *("complete", "refused", "person", "computing", "dispatched", "recovered", "undeclared", "workbook"),
     *("one_of_three_fails", "needed_child_fails", "refused_after_child", "failed_child_adopted"),
 )
 STRICT = ("confirmed", "withdrawn", "silent", "file", "denied")
@@ -42,6 +44,7 @@ def package(directory, manifest):
     stateful(directory, manifest)
     service = manifest["services"][0]
     states.declare(service)
+    service["materials"] = [*service.get("materials", []), "workbook"]
     service["interactions"] = [{"role": "reviewer", "actions": ["confirm", "reject"]}]
     service["dependencies"] = [{"service": CHILD, "version": 1}]
     title = {"title": {"type": "string"}}
@@ -264,6 +267,7 @@ WORK = {
     "needed_child_fails": plain("alone"),
     "refused_after_child": plain("late"),
     "failed_child_adopted": plain("naive"),
+    "workbook": plain("table"),
 }
 
 
@@ -301,6 +305,13 @@ WORK.update(
 )
 
 
+def text(name, data):
+    """The cells of a workbook, with their types, or the text of any other file."""
+    if not name.endswith(".xlsx"):
+        return data.decode()
+    return {sheet.title: [list(row) for row in sheet.iter_rows(values_only=True)] for sheet in load_workbook(BytesIO(data))}
+
+
 def outcome(side, rid):
     """What the caller gets, with the files as text."""
     client = side.people[0]
@@ -310,7 +321,7 @@ def outcome(side, rid):
         if item["kind"] == "final":
             about = {"file_id": item["file_id"], "revision": item["revision"]}
             with client.stream("file", request_id=rid, **about) as response:
-                files[item["name"]] = response.read().decode()
+                files[item["name"]] = text(item["name"], response.read())
     return {
         "status": seen["status"],
         "phase": (seen.get("progress") or {}).get("phase"),

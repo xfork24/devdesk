@@ -43,8 +43,8 @@ def executions(recording):
 
 def expected(mode, driver):
     """The commands people give in such a run, for the team that asks and for the one that develops."""
-    decisions = DECISIONS if mode == "interactive" else set()
-    asking = decisions | (DECISIONS if driver in UNMANAGED else set()) | (DRIVING if driver == "manual" else set())
+    decisions = DECISIONS if mode == "interactive" or driver in UNMANAGED else set()
+    asking = decisions | (DRIVING if driver == "manual" else set())
     return {"onboarding": SUBMISSION | asking, "software": SUBMISSION | decisions}
 
 

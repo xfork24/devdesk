@@ -1,0 +1,11 @@
+{
+  "about": "Changes the delivered daily report a third time: one more column, worked out from a reading. Follows the run that changed the name.",
+  "after": ["equipment_inspection_naming"],
+  "files": ["inspection-sheet-D.png", "inspection-sheet-H7.png", "inspection-sheet-H8.png"],
+  "input": {
+    "title": "点检日报增加振动报警",
+    "intent": "modify",
+    "frontend": "workbench",
+    "delivery_modes": ["interactive", "none"]
+  }
+}

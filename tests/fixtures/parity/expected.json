@@ -127,6 +127,24 @@
       "writes": 0,
       "calls": 0
     },
+    "workbook": {
+      "says": "平台按处理器给出的表生成工作簿，前导零和等号开头的内容都保留为文本",
+      "source": ["docs/sdk/office-materials.md", "docs/runtime/capabilities.md"],
+      "trace": [
+        ["accepted", null, "queued", null],
+        ["started", null, "working", null],
+        ["file", "made", "working", null],
+        ["completed", "done", "completed", null]
+      ],
+      "child": {},
+      "status": "completed",
+      "phase": "done",
+      "result": { "rows": 2 },
+      "error": null,
+      "files": { "登记.xlsx": { "登记": [["编号", "数量"], ["0821", 3], ["=1+1", null]] } },
+      "writes": 0,
+      "calls": 0
+    },
     "undeclared": {
       "says": "处理器用了契约没有声明的业务操作，什么都没有写入",
       "source": ["docs/onboard/runtime-handlers.md", "docs/runtime/operations.md#排查请求"],

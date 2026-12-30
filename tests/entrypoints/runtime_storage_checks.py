@@ -39,6 +39,24 @@ def reject_sql(action):
     assert not answer, answer
 
 
+def interrupted(name, conn, scope, script):
+    """Break the script before each of its commits. Ledger, events and writer stay as they were."""
+    text = (ROOT / f"sql/runtime/{script}.sql").read_text()
+    pieces = text.split("\nCOMMIT;")
+    seen = """SELECT jsonb_build_array(
+      (SELECT ledger_format FROM runtime_authority WHERE scope=%(s)s),
+      (SELECT md5(string_agg(e::text,'' ORDER BY cursor)) FROM runtime_events e WHERE scope=%(s)s),
+      (SELECT md5(body::text) FROM runtime_record WHERE scope=%(s)s AND kind='meta' AND key='transactions'),
+      (SELECT md5(string_agg(f::text,'' ORDER BY bucket,key)) FROM runtime_fact f WHERE scope=%(s)s
+        AND EXISTS (SELECT 1 FROM runtime_authority WHERE scope=%(s)s AND ledger_format=2)))"""
+    before = conn.execute(seen, {"s": scope}).fetchone()[0]
+    for done in range(1, len(pieces)):
+        broken = "\nCOMMIT;".join(pieces[:done]) + "\nSELECT 1/0;"
+        reject_sql(lambda broken=broken: db(name, "-v", f"scope={scope}", "-f", "-", data=broken.encode()))
+        assert conn.execute(seen, {"s": scope}).fetchone()[0] == before, (script, done)
+    return len(pieces) - 1
+
+
 def status(url):
     try:
         with urlopen(url, timeout=3) as response:
@@ -112,10 +130,7 @@ def fixture(pool, name, conn, evidence):
         "worker", "reserve", key=uid(), resource=item, units=1, until=c.now + 600000
     )
     # Interrupt before committing the copy. The aggregate stays readable.
-    bad = (ROOT / "sql/runtime/backfill.sql").read_text().rsplit("COMMIT;", 1)[
-        0
-    ] + "SELECT 1/0;"
-    reject_sql(lambda: db(name, "-v", f"scope={scope}", "-f", "-", data=bad.encode()))
+    boundaries = {"backfill": interrupted(name, conn, scope, "backfill")}
     assert select(conn, "SELECT ledger_format FROM runtime_authority") == 1
     assert select(conn, "SELECT count(*) FROM runtime_fact") == 0
     sql(name, scope, "backfill")
@@ -152,6 +167,7 @@ def fixture(pool, name, conn, evidence):
     )
     assert select(conn, "SELECT runtime_snapshot(%s)", scope) != old
     stop(ctrl)
+    boundaries["activate"] = interrupted(name, conn, scope, "activate")
     sql(name, scope, "activate")
     assert select(conn, "SELECT runtime_snapshot(%s)", scope) == old
     assert (
@@ -176,7 +192,7 @@ def fixture(pool, name, conn, evidence):
     )
     assert attempt == 1
     evidence["shadow"] = {
-        "interrupted": True,
+        "interrupted": boundaries,
         "watermark": checkpoint,
         "same_ledger": True,
         "no_event_access": True,
@@ -327,6 +343,7 @@ def main(args):
             for proc in (ctrl, other):
                 stop(proc)
             doc = select(conn, "SELECT runtime_snapshot(%s)", scope)
+            evidence["shadow"]["interrupted"]["rollback"] = interrupted(name, conn, scope, "rollback")
             sql(name, scope, "rollback")
             assert (
                 select(

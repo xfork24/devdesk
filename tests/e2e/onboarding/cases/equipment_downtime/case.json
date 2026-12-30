@@ -1,6 +1,6 @@
 {
   "about": "Adds a second business to the delivered package: photographed downtime slips become a daily summary with one computed value.",
-  "after": ["equipment_inspection", "equipment_inspection_field", "equipment_inspection_naming"],
+  "after": ["equipment_inspection", "equipment_inspection_field", "equipment_inspection_naming", "equipment_inspection_alarm"],
   "business": "downtime",
   "files": ["downtime-slip-A.png", "downtime-slip-H1.png", "downtime-slip-H2.png"],
   "input": {

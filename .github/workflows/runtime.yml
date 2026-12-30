@@ -103,7 +103,7 @@ jobs:
           - group: saga
             suites: saga-settlement saga-manual saga-contract saga-payment
           - group: saga-targets
-            suites: saga-targets saga-isolation saga-orders saga-kit
+            suites: saga-targets saga-isolation saga-orders saga-resend saga-kit
           - group: boundaries
             suites: J N R registry members desk tools
           - group: agents

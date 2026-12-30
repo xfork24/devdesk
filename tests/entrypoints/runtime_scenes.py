@@ -47,10 +47,17 @@ handlers["intake-register.register"] = ({ input, state, receipt, files, ...conte
 };
 """
 
-# Stands for the managed processor. It counts its calls and waits as long as `delay` says.
-PROCESSOR = """
-import json, pathlib, sys, time
+# Stands for the managed processor. It counts its recognitions and waits as long as `delay` says.
+# Every other operation is done by the processor itself.
+PROCESSOR = f"""
+import pathlib, subprocess, sys
+MANAGED = pathlib.Path({str(ROOT / "sdk/domain/lib/materials")!r})
+""" + """
+import json, time
 request = json.load(sys.stdin)
+if request["operation"] != "recognize":
+    managed = [sys.executable, str(MANAGED / pathlib.Path(__file__).name), *sys.argv[1:]]
+    sys.exit(subprocess.run(managed, input=json.dumps(request).encode()).returncode)
 with open("calls", "a") as calls:
     calls.write("x")
 delay = pathlib.Path("delay")
@@ -66,7 +73,7 @@ def customize(package, manifest):
     service["input_schema"]["properties"]["title"].pop("maxLength")
     service.update(
         min_files=0,
-        max_files=4,
+        max_files=8,
         materials=["recognize"],
         ocr=["ocr.local/1"],
     )

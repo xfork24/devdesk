@@ -11,6 +11,7 @@ import urllib.error
 import urllib.request
 import uuid
 from contextlib import ExitStack
+from zipfile import ZipFile
 
 from domain_runtime import ROOT, port, until
 
@@ -58,6 +59,13 @@ def crash(proc):
     proc.wait(timeout=10)
 
 
+def shipped(package, service):
+    """The newest version of the service the package holds."""
+    with ZipFile(package) as archive:
+        services = json.loads(archive.read("manifest.json"))["services"]
+    return max(row["version"] for row in services if row["id"] == service)
+
+
 class Pool(ExitStack):
     def __init__(self, root, cfg, args, service="intake-register.register"):
         super().__init__()
@@ -80,7 +88,9 @@ class Pool(ExitStack):
                 "approver",
             )
         }
-        self.scope = {"project_id": "test", "service": service, "version": 1}
+        fixture = service == "intake-register.register"
+        version = 1 if fixture else shipped(args.report, service)
+        self.scope = {"project_id": "test", "service": service, "version": version}
         self.cfg = dict(
             cfg,
             **self.scope,
@@ -91,7 +101,7 @@ class Pool(ExitStack):
             stop_drain_ms=300,
             tokens={t: {"principal": r, "role": r} for r, t in self.tokens.items()},
         )
-        if service == "intake-register.register":
+        if fixture:
             package = root / "intake.zip"
             subprocess.run(
                 [sys.executable, ROOT / "tests/fixtures/intake/build.py", package],

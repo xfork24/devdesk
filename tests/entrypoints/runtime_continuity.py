@@ -197,6 +197,68 @@ def controls(pool):
     assert not failures, failures
 
 
+def rolling(args):
+    """AH-02: every Runtime and every Control is replaced while requests keep arriving."""
+    # An expired lease would take longer than any request here may last.
+    with scene(args, lease_ms=120000, stop_drain_ms=2000) as pool:
+        controls = []
+        for _ in range(2):
+            process = pool.start("control")
+            controls.append((process, pool.url))
+        workers = [pool.start("runtime") for _ in range(3)]
+        failures, asked, done = [], [], threading.Event()
+
+        def ready(url):
+            try:
+                return urllib.request.urlopen(url + "/health", timeout=2).status == 200
+            except (urllib.error.URLError, OSError):
+                return False
+
+        def submitter(verb):
+            index = 0
+            while not done.is_set():
+                index += 1
+                key = f"{verb.split()[0]}-{index}"
+                body = {"method": "service.submit", "params": {
+                    **pool.scope, "input": {"title": verb}, "request_key": key}}
+                url = next((u for _, u in list(controls) if ready(u)), "http://nobody.invalid")
+                request = urllib.request.Request(url + "/rpc", data=json.dumps(body).encode(), headers={
+                    "Authorization": "Bearer " + pool.tokens["requester"], "Content-Type": "application/json"})
+                try:
+                    answer = json.loads(urllib.request.urlopen(request, timeout=10).read())
+                    asked.append((answer["result"]["request_id"], time.monotonic()))
+                except (OSError, KeyError) as error:
+                    failures.append(repr(error))
+                done.wait(0.4)
+
+        callers = [threading.Thread(target=submitter, args=(verb,), daemon=True) for verb in ("steps 30", "slow 900")]
+        for caller in callers:
+            caller.start()
+        until(lambda: len(asked) > 4)
+        for old in workers:
+            pool.start("runtime")
+            old.send_signal(signal.SIGTERM)
+            assert old.wait(45) == 0
+        for _ in range(2):
+            fresh = pool.start("control")
+            controls.append((fresh, pool.url))
+            old, _url = controls.pop(0)
+            old.send_signal(signal.SIGTERM)
+            assert old.wait(45) == 0
+        until(lambda count=len(asked): len(asked) > count + 4)
+        done.set()
+        for caller in callers:
+            caller.join(30)
+        assert not failures, failures
+        assert len(asked) > 20 and len({rid for rid, _ in asked}) == len(asked), len(asked)
+        for rid, _ in asked:
+            row = pool.settled(rid)
+            assert row["status"] == "completed", row
+            assert not pool.row(rid).get("lease_losses_total"), pool.row(rid)
+        released = sum(e["type"] == "request.released" for rid, _ in asked for e in pool.timeline(rid))
+        print(f"{len(asked)} requests, {released} handed over, no failed call", flush=True)
+
+
 def answers(args):
     """A caller whose submission got no answer asks again with the same key."""
     with scene(args, queue_limit=1) as pool:
@@ -263,6 +325,7 @@ CASES = {
     "receipts": receipts,
     "successor": successor,
     "restart": restart,
+    "rolling": rolling,
     "answers": answers,
 }
 

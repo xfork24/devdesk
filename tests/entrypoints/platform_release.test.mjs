@@ -313,3 +313,21 @@ test('matching discovery alone cannot attribute a refusal to configuration',asyn
   for (const checks of [[],[{...check,op:'schema_valid'}],[{...check,pointer:'/missing'}],[{...check,equals:{}}]])
     assert.throws(()=>assessDiscovery(checks,{available:true}),/Unknown discovery predicate/);
 });
+
+test('a new version that does not start leaves the old one serving', async () => {
+  const {replaceHost}=await import('../../scripts/release/source-host.mjs');
+  const log = [];
+  const ports = {
+    stop: async (child) => log.push(`stop ${child}`),
+    launch: async (binary) => {
+      log.push(`start ${binary}`);
+      if (binary === 'broken') throw new Error('did not listen');
+      return `${binary}-process`;
+    },
+  };
+  const kept = await replaceHost('old-process', 'old', 'broken', ports);
+  assert.equal(kept.child, 'old-process');
+  assert.match(kept.failure.message, /did not listen/);
+  assert.deepEqual(log, ['stop old-process', 'start broken', 'start old']);
+  assert.deepEqual(await replaceHost('old-process', 'old', 'new', ports), { child: 'new-process' });
+});
