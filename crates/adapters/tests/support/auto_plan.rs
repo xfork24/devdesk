@@ -234,6 +234,35 @@ fn a_refused_plan_is_corrected_by_node_without_resending_it() {
     assert_eq!(nodes[1]["dependencies"], json!(["read"]));
 }
 
+/// A correction that does not say what it corrects carries no plan. What the platform then
+/// names as the base must still be the plan that was written out, or nothing after it can work.
+#[test]
+fn a_correction_without_its_base_does_not_spoil_the_next_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    reserve(&e, request(&e, false));
+    let fix = json!([{"path":"/nodes/0/role_ref","value":ROLE}]);
+    let manager = Arc::new(NativeManager {
+        plan_change: Some(json!({"reason":"交付结论","result":"read","nodes":[
+            {"key":"read","dependencies":[],"task":"核对资料","role_ref":"unassigned:1"}]})),
+        corrected_plan: Some(json!({"forgets_base":1,"edits":[fix, fix]})),
+        ..Default::default()
+    });
+    e.harness = manager.clone();
+    for _ in 0..32 {
+        drive_manager(&e);
+        if manager.replies.lock().unwrap().len() >= 3 {
+            break;
+        }
+    }
+    let replies = manager.replies.lock().unwrap();
+    assert_eq!(replies.len(), 3, "{replies:?}");
+    let forgotten = replies[1].error.as_ref().unwrap();
+    let message = forgotten["message"].as_str().unwrap();
+    assert!(message.contains("refused_call"), "{message}");
+    assert!(replies[2].success, "{replies:?}");
+}
+
 #[test]
 fn auto_plan_missing_obligation_never_creates_root() {
     let dir = tempfile::tempdir().unwrap();
@@ -288,7 +317,7 @@ fn auto_plan_can_pause_cancel_and_restart_without_stealing_the_reserved_root() {
     let controller = result["data"]["controller_id"].as_str();
     let owner = initial.target.as_deref().unwrap();
     let root = result["id"].as_str().unwrap();
-    assert!(!e.planning_requires_recovery(owner, root).unwrap());
+    assert_eq!(e.planning(owner, root).unwrap(), Some(false));
     let query = || {
         e.query(
             "query.orchestration",
@@ -307,8 +336,9 @@ fn auto_plan_can_pause_cancel_and_restart_without_stealing_the_reserved_root() {
     assert!(e.execute("workflow.start", other.clone()).is_err());
     cmd(&e, "orchestration.takeover", controller, json!({})).unwrap();
     assert_eq!(query()["record"]["data"]["status"], "paused");
+    assert_eq!(e.planning(owner, root).unwrap(), Some(true));
     assert!(e.planning_requires_recovery(owner, root).unwrap());
-    assert!(!e.planning_requires_recovery(owner, &id()).unwrap());
+    assert_eq!(e.planning(owner, &id()).unwrap(), None);
     cmd(
         &e,
         "orchestration.takeover",

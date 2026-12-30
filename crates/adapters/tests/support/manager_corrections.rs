@@ -153,3 +153,82 @@ fn a_later_correction_reaches_steps_that_already_exist() {
         "the reviewer reads the words themselves"
     );
 }
+
+/// Two reviews passed. The acceptance step is a review of its own, whose report can only state
+/// a pass, so it tells its manager what is wrong and delivers nothing.
+#[test]
+fn an_acceptance_that_cannot_report_a_refusal_sends_the_reviewed_work_back() {
+    let directory = tempfile::tempdir().unwrap();
+    let script = Script::new(
+        |turn| {
+            if turn.replies.len() % 2 == 1 {
+                return inspect(turn);
+            }
+            let actions = offered(turn);
+            let entries = actions["available"].as_array().unwrap();
+            let refuted = entries.iter().find(|entry| {
+                entry["kind"] == "contradicted_review" && entry["arguments"]["step"] == "build"
+            });
+            match refuted.or_else(|| {
+                entries
+                    .iter()
+                    .find(|entry| entry["kind"] != "agent_diagnosis")
+            }) {
+                None => Move::End,
+                Some(entry) => {
+                    let cite = entry["evidence"]["execution_id"]
+                        .as_str()
+                        .unwrap_or_default();
+                    call(
+                        entry,
+                        json!({"reason":format!("{cite} 指出缺少测试回执，按清单处理")}),
+                    )
+                }
+            }
+        },
+        |_, task| {
+            let accepts = task["task"]["step"] == "accept"
+                || task.to_string().contains("Accept independently.");
+            if accepts {
+                json!({"status":"needs_manager","summary":"不通过","recovery":{"diagnosis":"缺少测试回执","attempted_actions":["核对回执"]}})
+            } else {
+                json!({"status":"completed","summary":"完成","outputs":{"result":{"approve":true}}})
+            }
+            .to_string()
+        },
+    );
+    let approve = |step: &str, value: bool| json!({"op":"equals","source":{"step":step,"port":"result","pointer":"/approve"},"value":value});
+    const REVIEWER: &str = "software-development.role-reviewer:2";
+    const TESTER: &str = "software-development.role-tester:2";
+    let document = json!({"schema_version":6,"stages":[{"key":"work","name":"Work"}],"steps":[
+        agent_step("design", ANALYST, json!({})),
+        agent_step("review", REVIEWER, json!({"dependencies":["design"],"completion":approve("review", true)})),
+        agent_step("build", ANALYST, json!({"dependencies":["review"]})),
+        agent_step("verify", REVIEWER, json!({"dependencies":["build"],"completion":approve("verify", true)})),
+        agent_step("accept", TESTER, json!({"dependencies":["verify"],"task_instructions":"Accept independently."}))],
+        "review_policies":{
+            "review":{"review_step":"review","rejected_when":approve("review", false),"rework_policy":"design","allow_human_approval":false},
+            "verify":{"review_step":"verify","rejected_when":approve("verify", false),"rework_policy":"build","allow_human_approval":false},
+            "accept":{"review_step":"accept","rejected_when":{"op":"exists","source":{"step":"accept","port":"result","pointer":"/remodel"}},"rework_policy":"remodel","allow_human_approval":true}},
+        "rework_policies":{
+            "design":{"entry_step":"design","allowed_targets":["producer_step"],"max_reworks":2},
+            "build":{"entry_step":"build","allowed_targets":["producer_step"],"max_reworks":2},
+            "remodel":{"entry_step":"design","allowed_targets":["producer_step"],"max_reworks":2}}});
+    let (e, root, _) = managed(directory.path(), &script, document);
+    let step = |n: usize| runtime(&e, &root)["runtime"]["steps"][n].clone();
+    drive_until(&e, || {
+        step(3)["round"] == 2 && step(3)["status"] == "completed"
+    });
+    let calls = records(&e, "controller_tool_call")
+        .iter()
+        .map(|row| json!([row.data["method"], row.data["status"], row.data["error"]]))
+        .collect::<Vec<_>>();
+    assert_eq!(step(2)["round"], 2, "{calls:?}");
+    assert_eq!(step(3)["status"], "completed", "{calls:?}");
+    let evidence = &step(2)["rework"]["assessment"]["contradicts_review"];
+    assert_eq!(evidence["kind"], "independent_recheck");
+    assert_eq!(evidence["accepted_review"]["step"], "verify");
+    // The signed design and its review were never in question.
+    assert_eq!(step(0)["round"], 1);
+    assert_eq!(step(1)["round"], 1);
+}

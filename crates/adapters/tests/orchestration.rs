@@ -1635,6 +1635,10 @@ impl ports::Harness for NativeManager {
                     .unwrap()["details"]["inputs"]
                     .clone();
                 inputs["plan_edits"]["edits"] = proposal["edits"][attempt - 1].clone();
+                if proposal["forgets_base"] == attempt {
+                    let correction = inputs["plan_edits"].as_object_mut().unwrap();
+                    correction.remove("refused_call");
+                }
             }
             self.pending.lock().unwrap().insert(
                 s.id.clone(),
