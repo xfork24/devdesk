@@ -965,6 +965,15 @@ test("同因、触发和更正显示在问题上，各阶段写明执行者，�
         evidence: [],
         linked: params.id === lead ? linked : [],
       });
+    if (params.view === "source_projects")
+      return reply({
+        platform: {
+          repository: "o/platform",
+          project_id: project,
+          title: "平台源码",
+        },
+        process: { reason: "没有声明" },
+      });
     if (params.view !== "findings") return route.fallback();
     const items = [...rows]
       .map(([id, row]) => ({ id, ...row }))
@@ -1022,6 +1031,9 @@ test("同因、触发和更正显示在问题上，各阶段写明执行者，�
     "提案立项 · 已完成 · DevDesk 管家（平台改进） · platform-agent:4",
   );
   await expect(stages).toContainText("修复请求：正在交付");
+  await expect(stages).toContainText(
+    "确定源码项目 · 已完成 · 程序 · 平台源码（o/platform）",
+  );
 
   rows.set(lead, { ...row, revision: 3 });
   await page.reload();

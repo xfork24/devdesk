@@ -165,7 +165,7 @@ export function FindingDetails({
         </dd>
       </dl>
       <LinkedFindings data={data} linked={read.value?.linked || []} />
-      <RepairStages request={request} data={data} />
+      <RepairStages request={request} projectId={projectId} data={data} />
       <Repairs data={data} />
       {data.status === "classified" &&
         data.disposition === "repair" &&

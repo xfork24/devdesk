@@ -68,9 +68,11 @@ const judge = (data: Row): string => {
 /** Every stage of a repair from the source, who carries it out and where it stands now. */
 export function RepairStages({
   request,
+  projectId,
   data,
 }: {
   request: Request;
+  projectId: string;
   data: Row;
 }) {
   const { repair } = data;
@@ -81,6 +83,16 @@ export function RepairStages({
     Boolean(repair?.request_id && repair.project_id),
     data.status,
   );
+  // The name of the source project; without it the page still shows the identity.
+  const sources = useReading(
+    request,
+    "query.workflow_improvement",
+    { project_id: projectId, view: "source_projects" },
+    Boolean(repair?.project_id),
+  );
+  const named = Object.values(
+    (sources.value || {}) as Record<string, Row>,
+  ).find((entry) => entry?.project_id === repair?.project_id);
   const accepted: Row | undefined = read.value?.data;
   const source = ["platform", "process"].includes(data.category);
   // A finding that is put aside or not repaired in the source has no repair to follow.
@@ -97,6 +109,7 @@ export function RepairStages({
       name: "确定源码项目",
       by: "程序",
       detail:
+        (named ? `${named.title}（${named.repository}）` : undefined) ||
         repair?.project_id ||
         (nextStep(data) === "hand_over" ? "等您转交" : undefined),
     },
