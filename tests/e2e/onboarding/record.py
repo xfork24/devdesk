@@ -154,7 +154,7 @@ class Store:
             binding = sessions.get(session, {})
             text = self.text(packed)
             row = dict(project=self.home.name, workflow=workflow, execution=execution, session=session,
-                       turn=turn, at=at, background=flow == "builtin-devdesk-workflow-finding-diagnosis:1",
+                       turn=turn, at=at, background=(flow or "").startswith("builtin-devdesk-workflow-finding-diagnosis:"),
                        model=binding.get("model_ref"), harness=binding.get("harness_ref"),
                        agent=binding.get("agent_revision_id"), sequence=step.get("sequence"))
             if not text:

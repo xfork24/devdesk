@@ -9,7 +9,7 @@ use super::*;
 /// One such policy per project. An operator may write others under other names.
 pub(super) const RECEIVER: &str = "finding-repairs";
 /// Who proposes a repair of the platform. It never follows the runtime of a project.
-const REPAIR_AGENT: &str = "builtin-devdesk-agent-administrator-codex-gpt-6-3-astra";
+const REPAIR_DUTY: &str = "source_repair";
 /// Every composition of that manager the platform ships. Before it was fixed, a policy took
 /// the one its project had bound.
 const REPAIR_FAMILY: &str = "builtin-devdesk-agent-administrator";
@@ -47,6 +47,15 @@ fn worked_by(workflow: &WorkflowDefinition, role: &str) -> bool {
 }
 
 impl ImprovementPolicy {
+    /// Whether the policy still names the manager a project had bound before the platform
+    /// fixed its own. An operator has to confirm the change before work starts by itself.
+    pub(super) fn proposer_outdated(&self) -> Result<bool> {
+        let own = platform_agent(REPAIR_DUTY)?;
+        let named = self.proposer_ref.rsplit_once(':');
+        Ok(self.proposer_ref.starts_with(REPAIR_FAMILY)
+            && named.is_none_or(|(identity, _)| identity != own))
+    }
+
     /// The sources a policy names follow the project. Its limits, cases and release stay, and
     /// so does an agent somebody chose instead of the platform's own.
     fn brought_up_to_date(self, derived: Self) -> Self {
@@ -139,7 +148,10 @@ impl Engine {
         let policy = match saved {
             Some(saved) => {
                 let current = saved.clone().brought_up_to_date(derived);
-                view["ready"] = json!(json!(saved) == json!(current));
+                view["ready"] = json!(
+                    json!(saved) == json!(current)
+                        && !self.rsi_preferences(project)?.repaired_elsewhere(project)
+                );
                 current
             }
             None => derived,
@@ -171,8 +183,9 @@ impl Engine {
                     && configuration_visible(state, row, Some(project))
             })
         };
+        let own = platform_agent(REPAIR_DUTY)?;
         let repairer = usable("agent")
-            .find(|row| row.definition_id == REPAIR_AGENT)
+            .find(|row| row.definition_id == own)
             .ok_or_else(|| err("configuration_required", "平台的改进 Agent 不可用"))?;
         let composition = state.resolve_agent(&repairer.id)?;
         let role = composition

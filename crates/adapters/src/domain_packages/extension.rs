@@ -110,7 +110,7 @@ pub(super) fn declared_source(package: &Package) -> Option<Value> {
         .or_else(|| serde_json::from_slice(package.files.get("ui/web/devdesk-source.json")?).ok())
 }
 
-/// A repository alone names where to repair the package. Anything more describes one exact
+/// An address alone names where to repair the package. Anything more describes one exact
 /// revision and has to be complete.
 pub(super) fn valid_source(source: &Value, id: &str) -> bool {
     let field = |k: &str| source[k].as_str().unwrap_or_default();

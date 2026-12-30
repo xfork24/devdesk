@@ -105,8 +105,9 @@ pub struct RsiPreferences {
     /// When both choices are absent the platform's own diagnosis agent works.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diagnosis_runtime: Option<crate::AgentRuntimeBinding>,
-    /// Settled by hand before the source project was looked up by its repository. Read from
-    /// older records and no longer used.
+    /// Settled by hand before the platform looked the source project up itself. An
+    /// older record that names another project keeps this one from starting repairs itself
+    /// until an operator grants that anew.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repair_project: Option<String>,
     #[serde(default)]
@@ -137,6 +138,12 @@ impl Default for RsiPreferences {
 }
 
 impl RsiPreferences {
+    pub fn repaired_elsewhere(&self, project: &str) -> bool {
+        self.repair_project
+            .as_deref()
+            .is_some_and(|id| id != project)
+    }
+
     pub fn new_project() -> Self {
         Self {
             provide: true,

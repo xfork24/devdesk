@@ -11,6 +11,10 @@
       "retry_limit": 5
     }
   },
+  "platform_agents": {
+    "finding_diagnosis": "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra:3",
+    "source_repair": "builtin-devdesk-agent-administrator-codex-gpt-6-3-astra:2"
+  },
   "tool_selections": {
     "material.process.assistant": [
       "builtin-tool-material-process:5"

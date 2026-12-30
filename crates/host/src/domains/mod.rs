@@ -68,6 +68,13 @@ impl DomainReader for ProjectReader {
         resources.verify_permissions(state, lock, &installation)
     }
 
+    fn check_source_project(&self, project: &str, category: &str) -> devdesk_domain::Result<()> {
+        self.workspace
+            .upgrade()
+            .ok_or_else(|| err("runtime_unavailable", "项目已关闭"))?
+            .check_source_project(project, category)
+    }
+
     fn check_delivery_candidate(
         &self,
         engine: &devdesk_core::Engine,

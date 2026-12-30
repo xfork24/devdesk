@@ -36,6 +36,22 @@ pub fn tool_selection(purpose: &str) -> Result<Vec<Id>> {
         .collect())
 }
 
+/// The agent the platform itself uses for `duty`, by its identity without the revision. It is
+/// declared under `platform_agents` of the factory catalog and follows no project setting.
+pub fn platform_agent(duty: &str) -> Result<Id> {
+    let defaults = &crate::templates::bundle()?.defaults;
+    defaults["platform_agents"][duty]
+        .as_str()
+        .and_then(|reference| reference.rsplit_once(':'))
+        .map(|(identity, _)| identity.to_owned())
+        .ok_or_else(|| {
+            err(
+                "configuration_required",
+                format!("出厂目录没有为 {duty} 指定平台 Agent"),
+            )
+        })
+}
+
 /// The tool definitions selected for `purpose`, decoded from the installed factory catalog.
 pub fn selected_tools(purpose: &str) -> Result<Vec<ToolDefinition>> {
     let bundle = crate::templates::bundle()?;

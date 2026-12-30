@@ -272,6 +272,18 @@ WIDE_BENIGN_USES: dict = {
         'a container registry repository name',
         re.compile(r'repository name'),
     ),
+    'crates/adapters/src/domain_packages/project_scope.rs': (
+        'the address a package declares for its own source, compared and never opened',
+        re.compile(r'project_repository|source\["repository"\]|The repository the package'),
+    ),
+    'crates/host/src/workspace/source_projects.rs': (
+        'finds the project that holds a declared source by its address, no delivery concept',
+        re.compile(r'(?i)repositor|仓库|git@|"\.git"'),
+    ),
+    'crates/host/src/assistant/improvement.rs': (
+        'names the source project of a finding to the operator',
+        re.compile(r'源码项目由平台按仓库确定|"repository":source'),
+    ),
     'crates/domain/src/workflow/paired_evaluation.rs': (
         'generic baseline-versus-candidate rejection reason of paired evaluation',
         re.compile(r'candidate_regression'),

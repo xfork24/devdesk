@@ -29,7 +29,7 @@ class KernelDomainBoundary(unittest.TestCase):
         pair = dict(harness_ref="pi:1", model_ref="model:1")
         admin = dict(identity="builtin-devdesk-capability-administrator", **pair)
         reader = dict(identity="builtin-devdesk-capability-finding-diagnosis-pi", **pair,
-                      skills=["builtin-skill-agent-improvement:1", "builtin-skill-finding-diagnosis:1"],
+                      skills=["builtin-skill-agent-improvement:1", "builtin-skill-finding-diagnosis:2"],
                       tools=["builtin-tool-pi-native:2", "builtin-tool-configuration-catalog:2",
                              "builtin-tool-configuration-read:2"])
         self.assertFalse(architecture.diagnosis_supply_errors([admin, reader]))

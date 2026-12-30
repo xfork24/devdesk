@@ -354,11 +354,12 @@ impl Engine {
         let mut resumed = vec![];
         let data = match op {
             Operation::Preferences { mut preferences } => {
-                // The source project follows from the repository. An older client still sends one.
-                preferences.repair_project = None;
                 // Older clients replace preferences without knowing the new field.
                 // Explicit null selects the platform's agent; omission preserves the grant.
                 let previous = self.rsi_preferences(&project)?;
+                // Nobody chooses the source project any more. An earlier choice only goes when
+                // an operator grants the project its own repairs anew.
+                preferences.repair_project = previous.repair_project.clone();
                 if command.payload["preferences"]
                     .get("background_diagnosis")
                     .is_none()

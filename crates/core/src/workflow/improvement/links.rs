@@ -170,6 +170,19 @@ fn unlink(data: &mut Value, other: &str) {
     }
 }
 
+/// Puts a corrected finding back on the list with the conclusion it had.
+pub(super) fn uncorrected(data: &mut Value) -> bool {
+    let corrected = data
+        .as_object_mut()
+        .and_then(|row| row.remove("corrected"))
+        .is_some();
+    if corrected && data["status"] == "ignored" {
+        data["status"] = json!("classified");
+        return true;
+    }
+    false
+}
+
 impl Engine {
     fn member(&self, project: &str, id: &str) -> Result<Member> {
         let row = one(self.store.as_ref(), "governance", id)?;
@@ -304,6 +317,7 @@ impl Engine {
             let Some(member) = members.get_mut(&other).filter(|m| correctable(&m.data)) else {
                 continue;
             };
+            // Only a classified finding is corrected, so that is what it returns to.
             member.data["corrected"] = json!({"by":id,"reason":correction.reason,"at":now()});
             member.data["status"] = json!("ignored");
         }
@@ -324,10 +338,37 @@ impl Engine {
                 member.data["same_cause"] = without(other);
             }
         }
+        // A cause that is being repaired already takes its new symptom along. Nothing starts
+        // here: the request exists, and the finding is watched with the others.
+        let request = members.values().find_map(|member| {
+            let repair = &member.data["repair"];
+            let covers = match member.data["status"].as_str() {
+                Some("repairing") => true,
+                Some("watching") => data["last"].as_u64() < repair["deployed_at"].as_u64(),
+                _ => false,
+            };
+            (cause.contains(&member.id) && covers && repair["request_id"].is_string())
+                .then(|| (repair.clone(), member.data["status"].clone()))
+        });
+        if joins(data)
+            && let Some((mut shared, status)) = request
+        {
+            shared["round"] = json!(repair::round(data));
+            if status == "watching" {
+                shared["clean"] = json!(0);
+                if let Some(shared) = shared.as_object_mut() {
+                    shared.remove("last_use");
+                    shared.remove("confirmed_runs");
+                }
+            }
+            data["repair"] = shared;
+            data["status"] = status;
+        }
         Ok(members.into_values().collect())
     }
 
     /// The finding is judged anew, so what its last conclusion said about others is dropped.
+    /// What it had corrected stands on its own again.
     pub(super) fn detached(
         &self,
         project: &str,
@@ -351,6 +392,9 @@ impl Engine {
             .map(|other| {
                 let mut member = self.member(project, &other)?;
                 unlink(&mut member.data, id);
+                if member.data["corrected"]["by"] == id {
+                    uncorrected(&mut member.data);
+                }
                 Ok(member)
             })
             .collect()
@@ -383,13 +427,40 @@ impl Engine {
         Ok(members)
     }
 
-    /// Whether a repair of the shared cause is under way. The platform starts no second one.
+    /// Whether a corrected finding went on although the finding that took its cause over has
+    /// been repaired. Then the correction was wrong. A shared cause reopens as a group instead.
+    pub(super) fn correction_failed(&self, project: &str, data: &Value, at: u64) -> Result<bool> {
+        let Some(by) = data["corrected"]["by"].as_str() else {
+            return Ok(false);
+        };
+        if data["status"] != "ignored" || ids(data).any(|id| id == by) {
+            return Ok(false);
+        }
+        let real = self.member(project, by)?.data;
+        let repair = if real["repair"].is_object() {
+            &real["repair"]
+        } else {
+            &real["repairs"][real["repairs"]
+                .as_array()
+                .map_or(0, |all| all.len().max(1) - 1)]
+        };
+        Ok(repair["deployed_at"]
+            .as_u64()
+            .is_some_and(|since| at >= since))
+    }
+
+    /// Whether a repair of the shared cause is under way, or in use since this finding was last
+    /// seen. The platform starts no second one.
     pub(super) fn cause_in_repair(&self, project: &str, data: &Value) -> Result<bool> {
         Ok(self.same_cause(project, data)?.iter().any(|member| {
-            matches!(
-                member.data["status"].as_str(),
-                Some("repairing" | "repair_blocked")
-            )
+            let deployed = member.data["repair"]["deployed_at"].as_u64();
+            match member.data["status"].as_str() {
+                Some("repairing" | "repair_blocked") => true,
+                Some("watching" | "closed") => {
+                    deployed.is_some_and(|since| data["last"].as_u64().unwrap_or(0) < since)
+                }
+                _ => false,
+            }
         }))
     }
 
@@ -430,7 +501,7 @@ impl Engine {
                 let bundle = self.finding_evidence(project, &member.data)?;
                 Ok(
                     json!({"finding_id":member.id,"signal":member.data["signal"],
-                    "place":member.data["place"],"form":words("form"),"cause":words("cause"),
+                    "place":member.data["place"],"status":member.data["status"],"form":words("form"),"cause":words("cause"),
                     "count":member.data["count"],"evidence":bundle["evidence"]}),
                 )
             })

@@ -32,11 +32,12 @@ export function SourceRepairGrant({
     revision,
   );
   const [confirm, setConfirm] = useState("");
+  const [renew, setRenew] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
   const active = !!value?.auto_route;
   const stale = active && !value?.ready;
-  const policy = stale ? value?.disable_policy : value?.policy;
+  const policy = stale && !renew ? value?.disable_policy : value?.policy;
   const reason =
     !preferences.data?.observe || !preferences.data?.diagnose
       ? "自动观察与诊断须同时启用"
@@ -62,12 +63,12 @@ export function SourceRepairGrant({
         command_id: crypto.randomUUID(),
         expected_revision: value.revision,
         payload:
-          stale || (active && value.source_scope)
+          !renew && (stale || (active && value.source_scope))
             ? policy
             : {
                 ...policy,
                 selection_ref: value.selection_ref,
-                matching: { ...policy.matching, auto_route: !active },
+                matching: { ...policy.matching, auto_route: renew || !active },
               },
       });
     } catch (e) {
@@ -75,6 +76,7 @@ export function SourceRepairGrant({
     } finally {
       setBusy(false);
       setConfirm("");
+      setRenew(false);
       reload();
     }
   }
@@ -114,29 +116,50 @@ export function SourceRepairGrant({
           {signature === confirm ? (
             <>
               <p>
-                {active
-                  ? stale
-                    ? "目前配置与已授权版本不符。撤销时停用原接收策略，包括人工转交，不自动授权新配置。"
-                    : "撤销本项目自动立项，未完成的请求将重新核对授权。"
-                  : "确认本项目存放平台和流程源码，允许按当前配置自动登记新问题并派发研发任务。"}
+                {renew
+                  ? "目前配置与已授权版本不符。确认后按当前配置重新授权，此前积压的问题不会自动立项。"
+                  : active
+                    ? stale
+                      ? "目前配置与已授权版本不符。撤销时停用原接收策略，包括人工转交，不自动授权新配置。"
+                      : "撤销本项目自动立项，未完成的请求将重新核对授权。"
+                    : "确认本项目存放平台和流程源码，允许按当前配置自动登记新问题并派发研发任务。"}
               </p>
               <ActionButton
-                disabled={busy || (!active && !!reason)}
+                disabled={busy || ((renew || !active) && !!reason)}
                 onClick={save}
               >
-                {active ? "确认撤销" : "确认授权"}
+                {active && !renew ? "确认撤销" : "确认授权"}
               </ActionButton>
-              <ActionButton disabled={busy} onClick={() => setConfirm("")}>
+              <ActionButton
+                disabled={busy}
+                onClick={() => {
+                  setConfirm("");
+                  setRenew(false);
+                }}
+              >
                 取消
               </ActionButton>
             </>
           ) : (
-            <ActionButton
-              disabled={busy || (!active && !!reason)}
-              onClick={() => setConfirm(signature)}
-            >
-              {active ? "撤销自动立项" : "授权自动立项"}
-            </ActionButton>
+            <>
+              {stale && value?.policy && (
+                <ActionButton
+                  disabled={busy || !!reason}
+                  onClick={() => {
+                    setRenew(true);
+                    setConfirm(signature);
+                  }}
+                >
+                  按当前配置重新授权
+                </ActionButton>
+              )}
+              <ActionButton
+                disabled={busy || (!active && !!reason)}
+                onClick={() => setConfirm(signature)}
+              >
+                {active ? "撤销自动立项" : "授权自动立项"}
+              </ActionButton>
+            </>
           )}
         </>
       )}

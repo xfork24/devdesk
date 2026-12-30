@@ -19,8 +19,16 @@ fn default_delivery() -> &'static str {
 #[derive(Default)]
 struct Catalog {
     signed_out: std::sync::atomic::AtomicBool,
+    /// The source of the findings is in another project.
+    elsewhere: std::sync::atomic::AtomicBool,
 }
 impl ports::DomainReader for Catalog {
+    fn check_source_project(&self, _: &str, _: &str) -> Result<()> {
+        if self.elsewhere.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(err("configuration_required", "源码在项目 平台源码 里"));
+        }
+        Ok(())
+    }
     fn check_background_session(
         &self,
         _: &ProjectState,
@@ -908,7 +916,11 @@ fn a_project_that_delivers_source_can_receive_findings_without_a_hand_written_po
 fn new_local_faults_are_routed_once_under_an_explicit_receiver_grant() {
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());
-    e.domain_reader = Some(Arc::new(Catalog::default()));
+    let reader = Arc::new(Catalog::default());
+    e.domain_reader = Some(reader.clone());
+    let set = |flag: &std::sync::atomic::AtomicBool, on: bool| {
+        flag.store(on, std::sync::atomic::Ordering::Relaxed);
+    };
     let project = cmd(&e, "project.create", None, json!({"title":"source"})).unwrap()["id"]
         .as_str()
         .unwrap()
@@ -940,10 +952,13 @@ fn new_local_faults_are_routed_once_under_an_explicit_receiver_grant() {
         },
     )
     .unwrap();
-    let authorize = |enabled: bool| {
+    let grant = |enabled: bool, proposer: Option<&str>| {
         let offer = view(json!({"project_id":project,"view":"receiver"}));
         let mut payload = offer["policy"].clone();
         payload["matching"]["auto_route"] = json!(enabled);
+        if let Some(agent) = proposer {
+            payload["proposer_ref"] = json!(agent);
+        }
         payload["selection_ref"] = offer["selection_ref"].clone();
         e.execute_in_context(
             "workflow.improvement.configure",
@@ -957,6 +972,31 @@ fn new_local_faults_are_routed_once_under_an_explicit_receiver_grant() {
         )
         .unwrap();
     };
+    let authorize = |enabled: bool| grant(enabled, None);
+    let reason = |place: &str| {
+        let page = held();
+        let all = page["items"].as_array().unwrap();
+        let row = all
+            .iter()
+            .find(|row| row["data"]["place"].as_str().unwrap().contains(place));
+        row.unwrap()["source_block"]["reason"].to_string()
+    };
+    // A grant from before the platform fixed its proposer has to be confirmed anew.
+    let bound = defaults["role_agent_bindings"]["builtin-devdesk-role-administrator:2"].as_str();
+    grant(true, bound);
+    std::thread::sleep(std::time::Duration::from_millis(3));
+    fault("outdated");
+    assert_eq!(routed()["items"], json!([]));
+    assert!(reason("outdated").contains("已过期"));
+    authorize(true);
+    std::thread::sleep(std::time::Duration::from_millis(3));
+    set(&reader.elsewhere, true);
+    fault("elsewhere");
+    assert_eq!(routed()["items"], json!([]));
+    assert!(reason("elsewhere").contains("平台源码"));
+    // Switched off, so that finding does not follow once the source is here.
+    authorize(false);
+    set(&reader.elsewhere, false);
     authorize(true);
     let coverage = view(json!({"project_id":project,"view":"coverage"}));
     let receiver = coverage["grants"]
@@ -1015,8 +1055,16 @@ fn new_local_faults_are_routed_once_under_an_explicit_receiver_grant() {
     );
     fault("after");
     assert_eq!(routed()["items"][0]["data"]["repair"], *repair);
+    // The proposal waits for a login. Revoking the grant ends it all the same.
+    set(&reader.signed_out, true);
+    let state = || view(json!({"project_id":project,"id":repair["request_id"]}))["data"].clone();
+    drive_manager(&e);
+    assert_eq!(state()["status"], "pending");
     authorize(false);
+    drive_manager(&e);
+    let ended = state();
+    assert_eq!(ended["status"], "blocked", "{ended}");
+    assert_eq!(ended["reason_code"], "policy_changed");
     fault("revoked");
-    assert_eq!(routed()["items"].as_array().unwrap().len(), 1);
-    assert_eq!(held()["items"].as_array().unwrap().len(), 2);
+    assert_eq!(held()["items"].as_array().unwrap().len(), 4);
 }

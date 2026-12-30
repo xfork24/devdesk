@@ -16,8 +16,13 @@ export function DiagnosisSettings({
   const [filter, setFilter] = useState("");
   const agents: Row[] = diagnosis?.agents ?? [];
   const legacy = !!data?.diagnosis_runtime;
+  const saved = data?.diagnosis_agent_ref;
+  const family = (id?: string) => id?.split(":").slice(0, -1).join(":");
+  // The Host uses the newest revision of the chosen combination.
   const current =
-    data?.diagnosis_agent_ref ?? (legacy ? diagnosis?.agent_ref : "");
+    (saved && family(saved) === family(diagnosis?.agent_ref)
+      ? diagnosis?.agent_ref
+      : saved) ?? (legacy ? diagnosis?.agent_ref : "");
   const chosen = draft ?? current ?? "";
   const choices = agents.filter(
     (row) =>

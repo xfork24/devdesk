@@ -28,6 +28,7 @@ export function ReattributeFindings({
   async function start() {
     setError("");
     try {
+      const left: string[] = [];
       for (const id of ids) {
         // Each one that leaves its cause changes the others, so they are read anew.
         const page = await request(
@@ -37,14 +38,21 @@ export function ReattributeFindings({
         );
         const finding = page.items.find((row: Row) => row.id === id);
         if (!finding || !reopens(finding)) continue;
-        await request("workflow.improvement.experience", {
-          project_id: projectId,
-          command_id: crypto.randomUUID(),
-          target: id,
-          expected_revision: finding.revision,
-          payload: { finding: { action: "diagnose" } },
-        });
+        try {
+          await request("workflow.improvement.experience", {
+            project_id: projectId,
+            command_id: crypto.randomUUID(),
+            target: id,
+            expected_revision: finding.revision,
+            payload: { finding: { action: "diagnose" } },
+          });
+        } catch (failure) {
+          // One that moved on meanwhile must not hold up the others.
+          left.push(String(failure));
+        }
       }
+      if (left.length)
+        setError(`${left.length} 条没有送回诊断，请再试一次：${left[0]}`);
       setAsked(false);
     } catch (failure) {
       setError(String(failure));

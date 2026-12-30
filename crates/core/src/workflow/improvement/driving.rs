@@ -301,6 +301,17 @@ impl Engine {
         }
     }
 
+    fn grant_ended(&self, project: &str, request: &Value) -> Result<bool> {
+        let key = policy_key(project, &text(request, "policy_id")?);
+        let policy = one(self.store.as_ref(), "governance", &key)?;
+        let frozen = ImprovementPolicy::deserialize(&request["policy"])
+            .map_err(|error| err("storage", error.to_string()))?;
+        Ok(
+            request["policy_revision"] != effective_policy_revision(request, &policy)
+                || frozen.matching.expired(now()),
+        )
+    }
+
     pub(crate) fn drive_workflow_improvements(&self) -> Result<()> {
         let Some(project) = self.store.project_id() else {
             return Ok(());
@@ -309,10 +320,12 @@ impl Engine {
             let tag = json!(phase);
             let mut next = None;
             for row in self.pending_runtime_records(REQUEST, tag.as_str().expect("status"))? {
-                // One that waits for a login must not hold up those behind it.
-                if phase != ImprovementStatus::Pending
-                    || self.proposal_wait(&restored(self, &row)?.data)?.is_none()
-                {
+                // One that waits for a login must not hold up those behind it. A grant that
+                // ended meanwhile ends the request, login or not.
+                if phase != ImprovementStatus::Pending || {
+                    let data = restored(self, &row)?.data;
+                    self.grant_ended(&project, &data)? || self.proposal_wait(&data)?.is_none()
+                } {
                     next = Some(row);
                     break;
                 }

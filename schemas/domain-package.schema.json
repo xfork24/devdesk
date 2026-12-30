@@ -45,7 +45,7 @@
     },
     "source": {
       "type": "object", "additionalProperties": false,
-      "description": "A repository alone names where the package is maintained. The other fields describe one exact revision and come together.",
+      "description": "An address alone names where the package is maintained. The other fields describe one exact revision and come together.",
       "required": ["repository"],
       "dependentRequired": {
         "engineering": ["package_path", "commit"],

@@ -935,6 +935,7 @@ impl Engine {
             )?;
             policy.require_skill_binding(&snapshot.state, current, policy.skill_agent())?;
         }
+        let grants_source = policy.enabled && policy.matching.auto_route;
         let mut row = if selected.value.is_some() {
             let mut row = restored(self, &selected)?;
             require(
@@ -982,6 +983,33 @@ impl Engine {
             },
         ];
         let mut changes = vec![provenance];
+        if grants_source {
+            // The new grant replaces the earlier choice of another project.
+            let saved = one(
+                self.store.as_ref(),
+                "governance",
+                &format!("rsi_preferences:{project}"),
+            )?;
+            let earlier = saved
+                .value
+                .as_ref()
+                .map(|_| restored(self, &saved))
+                .transpose()?
+                .filter(|row| row.data["repair_project"].is_string());
+            if let Some(mut preferences) = earlier {
+                let mut data = preferences.data.clone();
+                data.as_object_mut()
+                    .expect("preferences")
+                    .remove("repair_project");
+                update_record(&mut preferences, data);
+                preferences.revision = saved.revision + 1;
+                reads.push(version(&saved));
+                changes.push(ResourceChange {
+                    resource: saved.resource,
+                    value: preferences.to_storage(),
+                });
+            }
+        }
         if row.revision != selected.revision {
             changes.push(ResourceChange {
                 resource: selected.resource.clone(),

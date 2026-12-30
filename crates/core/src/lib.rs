@@ -314,7 +314,7 @@ mod templates;
 mod tool_selections;
 pub use command_catalog::*;
 pub use templates::{ConfigurationBundle, install_configuration_bundle, read_configuration_bundle};
-pub use tool_selections::{selected_tools, tool_selected, tool_selection};
+pub use tool_selections::{platform_agent, selected_tools, tool_selected, tool_selection};
 #[path = "entity/domain_entities.rs"]
 mod domain_entities;
 pub use devdesk_spi::driver_capabilities::{

@@ -7,16 +7,18 @@ use super::*;
 
 const PLATFORM: &str = env!("CARGO_PKG_REPOSITORY");
 
-/// `owner/name`, however the repository was written down.
-fn repository_name(value: &str) -> String {
-    let value = value.trim();
-    ["https://github.com/", "git@github.com:"]
-        .iter()
-        .find_map(|prefix| value.strip_prefix(prefix))
-        .unwrap_or(value)
+/// `owner/name` of an address, however it was written down.
+fn short_name(address: &str) -> &str {
+    let path = address
+        .trim()
         .trim_end_matches('/')
-        .trim_end_matches(".git")
-        .to_ascii_lowercase()
+        .trim_end_matches(".git");
+    let mut parts = path.rmatch_indices(['/', ':']);
+    parts.next();
+    parts.next().map_or(path, |(at, _)| &path[at + 1..])
+}
+fn repository_name(address: &str) -> String {
+    short_name(address).to_ascii_lowercase()
 }
 
 fn connected(project: &Project, wanted: &str) -> bool {
@@ -33,9 +35,7 @@ fn connected(project: &Project, wanted: &str) -> bool {
 
 /// The one project connected to the repository, or why there is none to name.
 fn located(repository: &str, projects: &[Project]) -> Value {
-    let name = repository
-        .trim_start_matches("https://github.com/")
-        .trim_end_matches('/');
+    let name = short_name(repository);
     let wanted = repository_name(repository);
     let found: Vec<_> = projects.iter().filter(|p| connected(p, &wanted)).collect();
     match found.as_slice() {
@@ -66,6 +66,29 @@ impl Workspace {
             ),
             "只有操作员能查看源码项目",
         )?;
+        self.located_sources(project)
+    }
+
+    /// Whether findings of the category are repaired in this very project.
+    pub(crate) fn check_source_project(&self, project: &str, category: &str) -> Result<()> {
+        let source = &self.located_sources(project)?[category];
+        match source["project_id"].as_str() {
+            Some(id) if id == project => Ok(()),
+            Some(_) => Err(err(
+                "configuration_required",
+                format!(
+                    "这类问题的源码在项目 {} 里，不在本项目自动立项，请转交",
+                    source["title"].as_str().unwrap_or_default()
+                ),
+            )),
+            None => Err(err(
+                "configuration_required",
+                source["reason"].as_str().unwrap_or("找不到源码项目"),
+            )),
+        }
+    }
+
+    fn located_sources(&self, project: &str) -> Result<Value> {
         let mut projects = vec![];
         loop {
             let (page, total) = self

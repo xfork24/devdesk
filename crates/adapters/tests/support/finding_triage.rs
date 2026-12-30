@@ -518,6 +518,20 @@ fn view(e: &Engine, id: &Value) -> Value {
     load(e, json!({"view":"finding","id":id}))
 }
 
+/// Drives until the finding of the given form has reached the status.
+fn settled_in(e: &Engine, form: &str, status: &str) -> Value {
+    for _ in 0..96 {
+        drive_manager(e);
+        let page = load(e, json!({"view":"findings","status":status}));
+        for item in page["items"].as_array().unwrap() {
+            if item["data"]["form"].as_str().unwrap().contains(form) {
+                return item["id"].clone();
+            }
+        }
+    }
+    panic!("{form} never became {status}");
+}
+
 fn waiting(e: &Engine) -> usize {
     let page = load(e, json!({"view":"findings","status":"waiting"}));
     page["items"].as_array().unwrap().len()
@@ -590,10 +604,19 @@ fn a_finding_under_repair_is_linked_and_keeps_its_state() {
     let first = settled(&e, "invalid_params")["id"].clone();
     hand_over(&e, &first).unwrap();
     refused(&e, "blocked", "同源 结构不符");
-    let second = settled(&e, "blocked")["id"].clone();
+    let second = settled_in(&e, "blocked", "repairing");
     let kept = view(&e, &first);
     assert_eq!(kept["data"]["status"], "repairing");
     assert_eq!(kept["data"]["same_cause"], json!([second]));
+    // The new symptom goes along with the request that repairs its cause already.
+    let joined = view(&e, &second);
+    assert_eq!(joined["data"]["status"], "repairing");
+    assert_eq!(
+        joined["data"]["repair"]["request_id"],
+        kept["data"]["repair"]["request_id"]
+    );
+    let close = json!({"action":"close","reason":"改由配置解决"});
+    decide(&e, &kept, close).unwrap();
     // Judged anew, it leaves the cause until the diagnosis says so again.
     decide(&e, &view(&e, &second), json!({"action":"diagnose"})).unwrap();
     assert_eq!(view(&e, &first)["data"]["same_cause"], json!([]));
@@ -623,6 +646,36 @@ fn a_later_diagnosis_corrects_an_earlier_one_and_takes_it_off_the_list() {
         "repaired apart"
     );
     assert_eq!(waiting(&e), 1);
+    // Once the real cause is repaired the symptom must stay away, or the correction was wrong.
+    hand_over(&e, &second).unwrap();
+    let deployed = json!({"action":"deployed","version":"abc123"});
+    decide(&e, &view(&e, &second), deployed).unwrap();
+    refused_at(&e, "invalid_params", "先判 缺少编号", now_ms() + 10);
+    for _ in 0..4 {
+        drive_manager(&e);
+    }
+    let back = view(&e, &first)["data"].clone();
+    assert_eq!(back["status"], "classified");
+    assert!(back["corrected"].is_null());
+}
+
+#[test]
+fn a_correction_goes_with_the_conclusion_it_rests_on() {
+    let temp = tempfile::tempdir().unwrap();
+    let e = setup(temp.path());
+    refused(&e, "invalid_params", "先判 缺少编号");
+    let first = settled(&e, "invalid_params")["id"].clone();
+    refused(&e, "blocked", "误判 结构不符");
+    let second = settled(&e, "blocked")["id"].clone();
+    assert_eq!(view(&e, &first)["data"]["status"], "ignored");
+    // The operator says the second one is nothing to repair. Nobody carries the first now.
+    let said =
+        json!({"action":"judge","category":"external","disposition":"none","reason":"网络问题"});
+    decide(&e, &view(&e, &second), said).unwrap();
+    let back = view(&e, &first)["data"].clone();
+    assert_eq!(back["status"], "classified");
+    assert!(back["corrected"].is_null());
+    assert_eq!(back["links"], json!([]));
 }
 
 #[test]

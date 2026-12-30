@@ -111,7 +111,7 @@
 ### G · 诊断有依据，页面能看懂
 
 - **补齐模型能看到的事实。** [证据准备](../../../crates/core/src/workflow/improvement/evidence.rs)目前提取错误消息和参数轮廓，会遗漏结构化恢复示例。由平台从冻结记录产生允许公开的参数路径、类型、是否出现、引用目标类型、是否可还原、前后调用关系及最终结果。只展示必要的脱敏片段。未暴露的信息标为未知，不能推导成「不存在」。
-- **把判断和证据分开。** 修订[诊断技能](../../../kernel/core/skills/builtin-skill-finding-diagnosis-v1.json)和[输出约定](../../../kernel/core/specs/builtin-devdesk-spec-finding-diagnosis-v1.json)，在[结论校验](../../../crates/core/src/workflow/improvement/triage.rs)核对引用和可确定的矛盾。明确原始故障、恢复过程、当前结果、推测原因、下一步和适合保留的经验。证据不足交人工判断。保留原始诊断，对已有五条提供有版本的复核入口，纠正后再打包转交，不自动改写历史。
+- **把判断和证据分开。** 修订[诊断技能](../../../kernel/core/skills/builtin-skill-finding-diagnosis-v2.json)和[输出约定](../../../kernel/core/specs/builtin-devdesk-spec-finding-diagnosis-v2.json)，在[结论校验](../../../crates/core/src/workflow/improvement/triage.rs)核对引用和可确定的矛盾。明确原始故障、恢复过程、当前结果、推测原因、下一步和适合保留的经验。证据不足交人工判断。保留原始诊断，对已有五条提供有版本的复核入口，纠正后再打包转交，不自动改写历史。
 - **两包共用同一界面。** 改动集中在[事项列表](../../../web/src/kit/ImprovementFindings.tsx)、[详情](../../../web/src/kit/FindingDetails.tsx)、[操作](../../../web/src/kit/FindingAction.tsx)和[项目设置](../../../web/src/kit/ProjectImprovement.tsx)。列表用第二节的五条短句，每条显示影响、出现次数、最近发生时间、来源流程、处理状态和一个下一步。详情再列证据、技术字段、冻结修订、关联事项及进度。来源不可读时明确说明。阻塞时给出「修复此阻塞」或可执行的设置入口，保留原事项。列表不逐条加载证据。
 - **显示真实进度。** 举例，③可显示「修改计划时，系统给了一个不能继续使用的提交编号。两次修订被拒，后续已启动，恢复提示仍待修复。」展开可对照调用链与⑤。旧记录缺少短摘要时使用已核实的步骤、信号和次数，原文保留在详情中。大段技术描述、建议或猜测不得直接用作经验标题。
 

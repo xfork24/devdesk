@@ -1333,7 +1333,10 @@ test.describe("属于领域包的项目", () => {
       .frameLocator("iframe.domain-sandbox-frame")
       .getByRole("listitem")
       .filter({ hasText: "要转交的那条问题" });
-    await inside.getByRole("button", { name: "到“设置”里转交修复" }).click();
+    await inside
+      .getByRole("button", { name: "到“设置”里转交修复" })
+      .first()
+      .click();
 
     const panel = page.getByRole("region", { name: "项目改进" });
     await expect(panel).toBeVisible();

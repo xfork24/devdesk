@@ -416,6 +416,12 @@ pub trait DomainReader: Send + Sync {
         Ok(())
     }
 
+    /// Whether this project holds the source that findings of the category are repaired in.
+    /// The error says which one does, or why there is none.
+    fn check_source_project(&self, _project: &str, _category: &str) -> Result<()> {
+        Ok(())
+    }
+
     /// A delegated checkpoint may carry a Host-authored acceptance report.
     /// A failed check leaves the sealed checkpoint available for repair.
     fn delivery_checkpoint_report(

@@ -38,6 +38,10 @@ function HandOver({
     Boolean(target),
   );
   const issue = detail.value?.repair;
+  // A member that was corrected or has a repair of its own is told about, not handed over.
+  const along: number = (issue?.issue.members || []).filter(
+    ({ status }: Row) => status === "classified",
+  ).length;
   async function confirm() {
     setError("");
     try {
@@ -84,9 +88,9 @@ function HandOver({
           授权处理后续转交。
         </p>
       )}
-      {issue?.issue.members?.length > 0 && (
+      {along > 0 && (
         <p>
-          同一根因的另外 {issue?.issue.members.length}{" "}
+          同一根因的另外 {along}{" "}
           条问题会一起转交，以后一起上线、结束或重新打开。
         </p>
       )}

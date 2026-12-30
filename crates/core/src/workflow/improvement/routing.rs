@@ -127,14 +127,33 @@ impl Engine {
             &policy_key(project, receiver::RECEIVER),
         )?;
         Ok(
-            if settings.observe && grant.value.is_some() && settings.diagnose {
+            if settings.observe
+                && grant.value.is_some()
+                && settings.diagnose
+                && !settings.repaired_elsewhere(project)
+            {
                 let policy: ImprovementPolicy = restored(self, &grant)?.decode()?;
-                (policy.enabled && policy.matching.auto_route && !policy.matching.expired(now()))
-                    .then_some((grant, policy))
+                (policy.enabled
+                    && policy.matching.auto_route
+                    && !policy.matching.expired(now())
+                    && !policy.proposer_outdated()?)
+                .then_some((grant, policy))
             } else {
                 None
             },
         )
+    }
+
+    /// Why this project is not the one that holds the source of the finding.
+    fn held_elsewhere(&self, project: &str, data: &Value) -> Result<Option<String>> {
+        let Some(reader) = &self.domain_reader else {
+            return Ok(None);
+        };
+        match reader.check_source_project(project, data["category"].as_str().unwrap_or_default()) {
+            Ok(()) => Ok(None),
+            Err(error) if error.retryable_conflict() => Err(error),
+            Err(error) => Ok(Some(error.message)),
+        }
     }
 
     pub(super) fn describe_source_blocks(&self, project: &str, items: &mut [Value]) -> Result<()> {
@@ -149,11 +168,14 @@ impl Engine {
         let grant = self.source_grant(project, &settings)?;
         for row in pending {
             let reason = match grant.as_ref().and_then(|(_, p)| p.delegation.as_ref()) {
-                Some(auth) if self.cause_in_repair(project, &row["data"])? => {
-                    source_block(&row["data"], auth).or(Some(IN_REPAIR))
-                }
-                Some(auth) => source_block(&row["data"], auth),
-                None => Some("当前没有生效的本项目源码自动转交授权，尚未自动立项"),
+                Some(auth) => match source_block(&row["data"], auth) {
+                    Some(reason) => Some(reason.to_owned()),
+                    None if self.cause_in_repair(project, &row["data"])? => Some(IN_REPAIR.into()),
+                    None => self.held_elsewhere(project, &row["data"])?,
+                },
+                None => Some(
+                    "当前没有生效的本项目源码自动转交授权，或授权内容已过期，尚未自动立项".into(),
+                ),
             };
             if let Some(reason) = reason {
                 row["source_block"] = json!({"reason":reason});
@@ -294,7 +316,10 @@ impl Engine {
                 .delegation
                 .as_ref()
                 .ok_or_else(|| err("storage", "自动转交缺少授权"))?;
-            if source_block(&data, delegation).is_some() || self.cause_in_repair(project, &data)? {
+            if source_block(&data, delegation).is_some()
+                || self.cause_in_repair(project, &data)?
+                || self.held_elsewhere(project, &data)?.is_some()
+            {
                 return Ok(());
             }
             let snapshot = self.store.configuration_snapshot()?;

@@ -10,7 +10,7 @@ use super::{
 
 pub(super) const DIAGNOSIS: &str = "finding-diagnosis";
 /// The diagnosis never follows the runtime of a project, so every project is judged alike.
-const DIAGNOSIS_AGENT: &str = "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra";
+const DIAGNOSIS_DUTY: &str = "finding_diagnosis";
 const DIAGNOSTIC_ROLE: &str = "builtin-devdesk-role-administrator:2";
 const DIAGNOSIS_WORKFLOW: &str = "builtin-devdesk-workflow-finding-diagnosis:2";
 const DIAGNOSIS_SKILLS: [&str; 2] = [
@@ -310,10 +310,11 @@ impl Engine {
             )?;
             return dedicated_agent(state, pair);
         }
+        let own = platform_agent(DIAGNOSIS_DUTY)?;
         let agent = state
             .governance
             .iter()
-            .filter(|r| r.definition_id == DIAGNOSIS_AGENT && eligible(state, r).is_some())
+            .filter(|r| r.definition_id == own && eligible(state, r).is_some())
             .max_by_key(|r| r.version)
             .ok_or_else(|| err("configuration_required", "平台的问题诊断 Agent 不可用"))?;
         Ok(agent.id.clone())
@@ -817,6 +818,11 @@ impl Engine {
                     !reason.trim().is_empty() && reason.len() <= 2048,
                     "请写明判断理由",
                 )?;
+                // Another conclusion is no longer the one its links and corrections rest on.
+                if data["category"] != json!(category) || data["disposition"] != json!(disposition)
+                {
+                    members = self.detached(project, &row.resource.id, &mut data)?;
+                }
                 repair::set_aside(&mut data);
                 data["category"] = json!(category);
                 data["disposition"] = json!(disposition);

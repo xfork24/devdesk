@@ -635,6 +635,9 @@ impl Engine {
             data["first"] = json!(data["first"].as_u64().unwrap_or(signal.at).min(signal.at));
             data["last"] = json!(data["last"].as_u64().unwrap_or(signal.at).max(signal.at));
             repair::recurred(data, signal.at);
+            if self.correction_failed(project, data, signal.at)? {
+                links::uncorrected(data);
+            }
             if links::grouped(data) {
                 returned.push((key.clone(), signal.at));
             }
