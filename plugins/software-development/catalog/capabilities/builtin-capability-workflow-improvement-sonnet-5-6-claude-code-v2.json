@@ -1,0 +1,31 @@
+{
+  "type": "capability",
+  "identity": "software-development.capability-workflow-improvement-sonnet-5-6-claude-code",
+  "revision": 2,
+  "name": "Workflow Improvement · Claude Code · Claude Sonnet 5.6 High",
+  "scope": "global",
+  "harness_ref": "builtin-harness-claude-code-managed:1",
+  "model_ref": "builtin-model-claude-sonnet-5-6-high:1",
+  "skills": [
+    "builtin-skill-agent-improvement:1",
+    "software-development.skill-engineering-context:4",
+    "software-development.skill-workflow-improvement:1"
+  ],
+  "tools": [
+    "builtin-tool-claude-code-native:1",
+    "builtin-tool-configuration-read:2",
+    "builtin-tool-workflow-outputs-read:4",
+    "builtin-tool-spec-lint:4"
+  ],
+  "spec_refs": [
+    "software-development.spec-workflow-improvement:1"
+  ],
+  "data": {
+    "improvement": {
+      "schema_version": 1,
+      "targets": [
+        "workflow"
+      ]
+    }
+  }
+}

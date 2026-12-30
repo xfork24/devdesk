@@ -64,7 +64,7 @@ def capabilities(client):
     views = {"l1_catalog": groups(page["extensions"]), "sdk": groups(shipped["extensions"]), "capabilities": groups(protocol["extensions"])}
     materials = page["materials"]
     listed = sorted({name for service in materials["services"] for name in service["operations"]})
-    tool = json.loads((ROOT / "kernel/core/tools/builtin-tool-material-process-v5.json").read_text())
+    tool = json.loads((ROOT / "kernel/core/tools/builtin-tool-material-process-v6.json").read_text())
     offered = sorted(tool["data"]["input_schema"]["properties"]["operation"]["enum"])
     wrong = [f"{name} 与 l1_catalog 不同" for name in ("sdk", "capabilities") if views[name] != views["l1_catalog"]]
     if listed != offered:

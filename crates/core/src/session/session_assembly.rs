@@ -345,7 +345,17 @@ impl Engine {
         command: Command,
         context: &InvocationContext,
     ) -> Result<Value> {
-        self.prepare_session_once(resources, command, context, None)
+        // The catalog may move while the session is prepared. Its version is the
+        // platform's own reading, so the platform prepares again.
+        for attempt in 1.. {
+            match self.prepare_session_once(resources, command.clone(), context, None) {
+                Err(error)
+                    if crate::workflow_controls::overtaken(&error)
+                        && attempt < crate::workflow_controls::ATTEMPTS => {}
+                result => return result,
+            }
+        }
+        unreachable!("the final attempt returns")
     }
 
     fn prepare_session_once(

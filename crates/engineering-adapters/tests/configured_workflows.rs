@@ -4459,10 +4459,10 @@ fn persisted_evidence_case(large: bool, paging_tool: bool, paged_material: bool)
     if paging_tool {
         let mut tools = vec![
             DEFAULT_NATIVE_TOOL_ID,
-            "builtin-tool-workflow-outputs-read:3",
+            "builtin-tool-workflow-outputs-read:4",
         ];
         if paged_material {
-            tools.push("builtin-tool-material-process:5");
+            tools.push("builtin-tool-material-process:6");
         }
         let capability = command(&workbench,"capability.create",None,json!({"name":"Evidence reader","model_ref":DEFAULT_MODEL_ID,"harness_ref":DEFAULT_HARNESS_ID,"skills":[],"tools":tools,"data":{}})).unwrap();
         agent = command(&workbench,"agent.revise",agent["id"].as_str(),json!({"name":"Evidence reader","role_ref":role["id"],"capability_ref":capability["id"],"data":{}})).unwrap();
@@ -4476,7 +4476,7 @@ fn persisted_evidence_case(large: bool, paging_tool: bool, paged_material: bool)
     .unwrap();
     let mut outputs = json!({"evidence":evidence,"unrelated":{"private_note":"unbound output must not reach reviewer"}});
     let mut producer = json!({"key":"produce","name":"记录执行","stage":"work","executor":{"type":"agent"},"task_instructions":"将真实记录作为 evidence 输出交付。","outputs":{"evidence":{"delivery_ref":"builtin-delivery-execution-evidence:2"},"unrelated":{"delivery_ref":"fixture-delivery-object:1"}}});
-    let mut consumer = json!({"key":"inspect","name":"检查证据","stage":"work","dependencies":["produce"],"executor":{"type":"agent"},"task_instructions":"只检查声明的 evidence 输入。","access":{"tool_refs":if paging_tool {json!(["builtin-tool-workflow-outputs-read:3"])} else {json!([])}},"inputs":{"evidence":{"type":"source","source":{"step":"produce","port":"evidence"}}},"outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}});
+    let mut consumer = json!({"key":"inspect","name":"检查证据","stage":"work","dependencies":["produce"],"executor":{"type":"agent"},"task_instructions":"只检查声明的 evidence 输入。","access":{"tool_refs":if paging_tool {json!(["builtin-tool-workflow-outputs-read:4"])} else {json!([])}},"inputs":{"evidence":{"type":"source","source":{"step":"produce","port":"evidence"}}},"outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}});
     if paged_material {
         let bytes = b"Frozen receipt for the reviewer";
         let pending = MaterialRef {
@@ -4502,7 +4502,7 @@ fn persisted_evidence_case(large: bool, paging_tool: bool, paged_material: bool)
         consumer["access"]["tool_refs"]
             .as_array_mut()
             .unwrap()
-            .push(json!("builtin-tool-material-process:5"));
+            .push(json!("builtin-tool-material-process:6"));
     }
     recorder.responses.lock().unwrap().extend([
         json!({"status":"completed","summary":"实际记录已交付","outputs":outputs}),
@@ -4663,13 +4663,13 @@ fn platform_material_forwarding_case(mode: &str) {
         .push(json!({"status":"needs_input","input_kind":if matches!(mode,"legacy"|"request"|"raw") {"human_fact"} else {"platform_material"},"summary":"缺少已封存的平台材料","outputs":{}}));
     e.harness = recorder;
     let (role, _) = research_agent(&e);
-    let capability=command(&e,"capability.create",None,json!({"name":"材料读取能力","model_ref":DEFAULT_MODEL_ID,"harness_ref":DEFAULT_HARNESS_ID,"skills":[],"tools":[DEFAULT_NATIVE_TOOL_ID,"builtin-tool-workflow-outputs-read:3"],"data":{}})).unwrap();
+    let capability=command(&e,"capability.create",None,json!({"name":"材料读取能力","model_ref":DEFAULT_MODEL_ID,"harness_ref":DEFAULT_HARNESS_ID,"skills":[],"tools":[DEFAULT_NATIVE_TOOL_ID,"builtin-tool-workflow-outputs-read:4"],"data":{}})).unwrap();
     let agent=command(&e,"agent.create",None,json!({"name":"材料接收者","role_ref":role["id"],"capability_ref":capability["id"],"data":{}})).unwrap();
     let run = launch(
         &e,
         &role,
         &agent,
-        json!({"confirmation":"human","access":{"tool_refs":["builtin-tool-workflow-outputs-read:3"]},"outputs":{"risks":{"delivery_ref":"fixture-delivery-object:1"}}}),
+        json!({"confirmation":"human","access":{"tool_refs":["builtin-tool-workflow-outputs-read:4"]},"outputs":{"risks":{"delivery_ref":"fixture-delivery-object:1"}}}),
     );
     let root = run["id"].as_str().unwrap();
     for _ in 0..12 {
@@ -6199,6 +6199,16 @@ fn cancelled_project_preflight_reconciles_the_original_late_result_without_dispa
 }
 
 #[test]
+fn a_result_is_admitted_when_only_the_workflow_advanced_beside_the_step() {
+    actual_git_candidate(false, false, false, false, false, Some("preflight-beside"));
+}
+
+#[test]
+fn a_result_waits_for_a_check_when_the_run_itself_was_controlled_meanwhile() {
+    actual_git_candidate(false, false, false, false, false, Some("preflight-paused"));
+}
+
+#[test]
 #[ignore = "requires a prepared Docker execution image"]
 fn saved_project_preflight_produces_a_real_project_receipt() {
     actual_git_candidate(false, false, false, false, false, Some("preflight-docker"));
@@ -6286,6 +6296,72 @@ fn preflight_project(
     };
     let result = &detail["record"]["data"];
     assert_eq!(detail["record"]["id"], run["id"]);
+    let mode = tests.1.load(std::sync::atomic::Ordering::SeqCst);
+    if matches!(mode, 6 | 7) {
+        assert_eq!(result["steps"][1]["status"], "running");
+        if mode == 6 {
+            // A step beside this one advances the workflow: only the header moves.
+            use devdesk_core::concurrency::*;
+            let key = ResourceKey::new("workflow_header", run["id"].as_str().unwrap());
+            let row = engine
+                .store
+                .read_resources(std::slice::from_ref(&key))
+                .unwrap()
+                .remove(0);
+            let mut value = row.value.unwrap();
+            value["user_request"] = json!("beside");
+            engine
+                .store
+                .commit_changes(&PreparedChangeSet {
+                    command_id: "beside".into(),
+                    fingerprint: configuration_hash(&value),
+                    read_set: ReadSet::new(vec![ResourceVersion {
+                        resource: key.clone(),
+                        revision: row.revision,
+                    }])
+                    .unwrap(),
+                    changes: vec![ResourceChange {
+                        resource: key,
+                        value,
+                    }],
+                    result: Value::Null,
+                    time: 2,
+                })
+                .unwrap();
+        } else {
+            for method in ["workflow.pause", "workflow.resume"] {
+                command(engine, method, run["id"].as_str(), json!({})).unwrap();
+            }
+        }
+        tests.1.store(4, std::sync::atomic::Ordering::SeqCst);
+        drive(engine, 8);
+        let after = instance(engine, &run["id"]);
+        let step = &after["steps"][1];
+        let rejected = engine
+            .store
+            .snapshot()
+            .unwrap()
+            .governance
+            .iter()
+            .any(|r| r.r#type == "platform_receipt_rejection");
+        if mode == 6 {
+            assert_eq!(after["status"], "completed", "{step}");
+            assert!(!rejected);
+        } else {
+            assert_eq!(step["status"], "needs_reconciliation");
+            assert!(
+                step["reason"]
+                    .as_str()
+                    .unwrap()
+                    .contains("workflow_run_authority")
+            );
+            assert!(rejected);
+        }
+        let requests = tests.0.lock().unwrap();
+        let operation = &requests[0].operation_id;
+        assert!(requests.iter().all(|r| r.operation_id == *operation));
+        return;
+    }
     if tests.1.load(std::sync::atomic::Ordering::SeqCst) == 3 {
         assert_eq!(result["steps"][1]["status"], "running");
         command(engine, "workflow.cancel", run["id"].as_str(), json!({})).unwrap();
@@ -6370,7 +6446,7 @@ impl devdesk_engineering::ports::Tests for CandidateTests {
         let failure_type = match self.1.load(std::sync::atomic::Ordering::SeqCst) {
             1 => Some("environment"),
             2 => Some("assertion"),
-            3 => return Ok(None),
+            3 | 6 | 7 => return Ok(None),
             _ => None,
         };
         let mut result = json!(TestResult {
@@ -6406,7 +6482,7 @@ impl devdesk_engineering::ports::Tests for CandidateTests {
     ) -> Result<devdesk_engineering::ports::TestExecutionObservation> {
         use devdesk_engineering::ports::TestExecutionObservation;
         match self.1.load(std::sync::atomic::Ordering::SeqCst) {
-            3 => Ok(TestExecutionObservation::Running { timed_out: false }),
+            3 | 6 | 7 => Ok(TestExecutionObservation::Running { timed_out: false }),
             4 => {
                 let mut result = CandidateTests::default().poll_test(request)?.unwrap();
                 result["log"] = json!("x".repeat(24000));
@@ -6462,6 +6538,8 @@ fn actual_git_candidate(
             Some("failed") => 1,
             Some("assertion" | "contradicted") => 2,
             Some("preflight-cancel") => 3,
+            Some("preflight-beside") => 6,
+            Some("preflight-paused") => 7,
             Some("equal-tree") => 5,
             _ => 0,
         },
@@ -9923,7 +10001,7 @@ fn diagnostic_configuration_queries_are_read_only_and_project_bound() {
         ),
         (
             "read",
-            json!({"id":"builtin-tool-material-process:5"}),
+            json!({"id":"builtin-tool-material-process:6"}),
             true,
         ),
         ("read", json!({"id":"unrelated-session"}), false),
@@ -9959,7 +10037,7 @@ fn diagnostic_configuration_queries_are_read_only_and_project_bound() {
             if name == "catalog" {
                 assert!(body["total"].as_u64().unwrap() > 0);
             } else {
-                assert_eq!(body["record_ref"]["id"], "builtin-tool-material-process:5");
+                assert_eq!(body["record_ref"]["id"], "builtin-tool-material-process:6");
             }
         }
         assert_eq!(instance(&e, &run["id"])["status"], "completed");
@@ -9971,7 +10049,7 @@ fn text_drafts_are_exact_versioned_and_scoped_to_the_checked_port_after_restart(
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());
     let delivery = "builtin-devdesk-delivery-text:1";
-    let lint = "builtin-tool-spec-lint:3";
+    let lint = "builtin-tool-spec-lint:4";
     let first = "多字节 \"quoted\"\n".repeat(500);
     let second = "\n~~~js\nconsole.log('ok')\n~~~";
     let whole = json!(format!("{first}{second}"));
@@ -14662,7 +14740,7 @@ fn rework_agent_automatically_gets_outputs_read_and_reads_previous_output_and_re
     let mut e = engine(dir.path());
     let recorder = Arc::new(RecordingAgent::default());
     e.harness = recorder.clone();
-    // Create an agent whose Capability does NOT declare builtin-tool-workflow-outputs-read:3.
+    // Create an agent whose Capability does NOT declare builtin-tool-workflow-outputs-read.
     let (role, agent) = research_agent(&e);
     let cap_id = agent["capability_ref"].as_str().unwrap();
     let cap_tools = e
@@ -14673,13 +14751,10 @@ fn rework_agent_automatically_gets_outputs_read_and_reads_previous_output_and_re
         .unwrap()
         .refs["tools"]
         .clone();
-    assert!(
-        !cap_tools
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|t| t == "builtin-tool-workflow-outputs-read:3")
-    );
+    assert!(!cap_tools.as_array().unwrap().iter().any(|t| {
+        t.as_str()
+            .is_some_and(|t| t.starts_with("builtin-tool-workflow-outputs-read:"))
+    }));
 
     let rejected_doc = "v1-design-original-body-sentinel-98231";
     let review_evidence = "review-report-full-evidence-sentinel-44109";
@@ -14751,7 +14826,9 @@ fn rework_agent_automatically_gets_outputs_read_and_reads_previous_output_and_re
             .as_array()
             .unwrap()
             .iter()
-            .any(|t| t == "builtin-tool-workflow-outputs-read:3"),
+            .any(|t| t
+                .as_str()
+                .is_some_and(|t| t.starts_with("builtin-tool-workflow-outputs-read:"))),
         "expected universal workflow.outputs.read in authorization.tool_refs: {}",
         rework_task["authorization"]
     );

@@ -2,7 +2,7 @@
 //! candidate leaves the project: every id the delegation asked for has a
 //! verdict, and none failed.
 use super::*;
-use crate::domains::release::{addenda, rules::Rule, verdicts};
+use crate::domains::release::{addenda, case_kinds, rules::Rule, verdicts};
 use devdesk_core::extension_runtime::{WorkflowHeaderFacts, one, restored};
 use devdesk_domain::StepExecutionStatus;
 
@@ -116,7 +116,27 @@ fn covered(wanted: &[String], outputs: &[Value]) -> Result<()> {
             "独立评审没有对 {} 给出结论，请补齐 criteria 后重新评审",
             missing.join("、")
         ),
+    )?;
+    // A later step cannot make up for a test nobody wrote: the delegating side cites this verdict.
+    let untested: Vec<&str> = wanted
+        .iter()
+        .map(String::as_str)
+        .filter(|id| case_kinds::is_kind(id) && !passed(&reviews, id))
+        .collect();
+    Rule::E13.require(
+        reviews.is_empty() || untested.is_empty(),
+        format!(
+            "独立评审没有判定必测类别 {} 通过。缺少测试就补上并重新评审，不能留给委托方核对",
+            untested.join("、")
+        ),
     )
+}
+
+fn passed(reviews: &[&Value], id: &str) -> bool {
+    reviews
+        .iter()
+        .flat_map(|review| review["criteria"].as_array().into_iter().flatten())
+        .any(|row| row["id"] == id && row["verdict"] == "passed")
 }
 
 #[cfg(test)]
@@ -151,6 +171,20 @@ mod tests {
         .unwrap_err()
         .message;
         assert!(failed.contains("R1 不通过"));
+    }
+
+    /// The signed kinds of tests are settled where the tests are written. Left as "not reviewed",
+    /// they came back from the delegating side as a failed acceptance and a second delivery.
+    #[test]
+    fn a_kind_of_test_without_a_passing_verdict_never_leaves_the_implementing_side() {
+        let wanted = ["R1", "T1", "T2"].map(str::to_owned);
+        let open = [("R1", "passed"), ("T1", "passed"), ("T2", "not_reviewed")];
+        let refused = covered(&wanted, &[review(&open)]).unwrap_err().message;
+        assert!(refused.starts_with("[E13]"), "{refused}");
+        assert!(refused.contains("T2") && !refused.contains("T1"));
+        covered(&wanted, &[]).unwrap();
+        let split = [("T2", "passed")];
+        covered(&wanted, &[review(&open), review(&split)]).unwrap();
     }
 
     #[test]

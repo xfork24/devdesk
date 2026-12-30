@@ -140,8 +140,8 @@ def package(target: Path, identity: str, title: str, handler: str, core: str | N
                        harness_ref="builtin-harness-codex-managed:2", model_ref="builtin-model-gpt-6-2-sol-high:1",
                        skills=[f"{identity}.title-review:1"], tools=[
                            "builtin-tool-codex-native:2", "builtin-tool-workflow-inspect:3",
-                           "builtin-tool-workflow-step-dispatch:3", "builtin-tool-workflow-step-accept:3",
-                           "builtin-tool-workflow-decision-request:5", "builtin-tool-workflow-complete:3",
+                           "builtin-tool-workflow-step-dispatch:4", "builtin-tool-workflow-step-accept:4",
+                           "builtin-tool-workflow-decision-request:6", "builtin-tool-workflow-complete:3",
                        ]),
                 source("agent", "editor-agent", {}, role_ref=f"{identity}.editor:1",
                        capability_ref=f"{identity}.editor-capability:1"),

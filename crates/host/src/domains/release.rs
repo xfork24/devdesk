@@ -137,7 +137,7 @@ pub(in crate::domains) mod addenda;
 mod batches;
 mod candidates;
 pub(in crate::domains) mod case_files;
-mod case_kinds;
+pub(super) mod case_kinds;
 mod coverage;
 pub(crate) mod decisions;
 mod delegate;

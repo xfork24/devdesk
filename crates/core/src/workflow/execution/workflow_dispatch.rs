@@ -26,11 +26,18 @@ impl WorkflowCommit<'_> {
             require(
                 self.coordinator_origin.is_some()
                     && (method == "conversation.send"
+                        || self.queued_decision.is_some()
                         || (method == "session.open"
                             && execution.id == resources.execution.id
                             && resources.execution.provider_wait.is_some())),
                 "系统投影只能续派已决定的原步骤输入",
             )?;
+        }
+        // A queued dispatch writes its source in this very commit, from the
+        // decision its queue entry holds.
+        if matches!(self.context.actor(), WorkflowActor::Coordinator { .. })
+            && self.queued_decision.is_none()
+        {
             let source = one(
                 self.engine.store.as_ref(),
                 "workflow_dispatch_source",
@@ -183,7 +190,10 @@ impl WorkflowCommit<'_> {
         }
         let selected = resources.selected_facts(self.engine.store.as_ref(), &selection)?;
         self.witness(selected.reads.versions().iter().cloned())?;
-        let decision = self.decision(root, Some(execution), "dispatch", reason)?;
+        let decision = match self.queued_decision.clone() {
+            Some(decided) => decided,
+            None => self.decision(root, Some(execution), "dispatch", reason)?,
+        };
         self.new_record(
             record(
                 "workflow_dispatch",
@@ -427,7 +437,10 @@ impl WorkflowCommit<'_> {
             || values["root"].as_u64().unwrap_or(u64::MAX)
                 >= values["root_limit"].as_u64().unwrap_or(0))
         {
-            return Err(err("capacity", "流程并发额度已满"));
+            return Err(err(
+                "capacity",
+                "流程并发额度已满，分派后会排队，有空位时平台自动启动",
+            ));
         }
         self.witness([version(&capacity)])?;
         self.require_child_slot(resources)?;
@@ -472,7 +485,10 @@ impl WorkflowCommit<'_> {
             self.witness([version(&header)])?;
         }
         if count >= row["data"]["max_concurrency"].as_u64().unwrap_or(1) {
-            return Err(err("foreach_capacity", "子流程并发额度已满"));
+            return Err(err(
+                "foreach_capacity",
+                "子流程并发额度已满，分派后会排队，有空位时平台自动启动",
+            ));
         }
         Ok(())
     }
@@ -575,13 +591,21 @@ impl Engine {
         let mut commit = WorkflowCommit::new(self, "workflow.step.dispatch", c, context)?;
         commit.authorize(&root)?;
         commit.require_no_change(&root.record.id)?;
-        let next = commit.dispatch_step(
-            &root,
-            &resources,
-            c.payload["reason"]
-                .as_str()
-                .unwrap_or("workflow.step.dispatch"),
-        )?;
+        let reason = c.payload["reason"]
+            .as_str()
+            .unwrap_or("workflow.step.dispatch");
+        let next = match commit.dispatch_step(&root, &resources, reason) {
+            Err(error)
+                if crate::dispatch_queue::queues(&error)
+                    && matches!(
+                        context.actor(),
+                        WorkflowActor::Human | WorkflowActor::Controller { .. }
+                    ) =>
+            {
+                return commit.queue_dispatch(&root, &resources, reason, fingerprint);
+            }
+            result => result?,
+        };
         let result = commit.finish(fingerprint,json!({"id":root.record.id,"execution":next,"plan_revision_id":root.instance.active_plan_revision_id,"control_version":root.instance.control_version}))?;
         if next.status == StepExecutionStatus::AwaitingAcceptance {
             self.accept_platform_result(&root.record.id, &next.id);

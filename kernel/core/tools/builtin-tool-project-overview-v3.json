@@ -1,0 +1,22 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-project-overview",
+  "revision": 3,
+  "name": "Project Overview",
+  "scope": "global",
+  "data": {
+    "qualified_name": "project.overview",
+    "description": "返回当前项目的概览：基本信息、进行中的流程和近期状态。不接受参数。规划阶段（流程尚未启动）不能使用，此时用 workflow.inspect 读取事项和可选项，用 workflow.start 提交计划。",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

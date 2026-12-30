@@ -285,6 +285,18 @@ fn the_service_kind_comes_from_the_package_not_the_service_name() {
     t["request"]["data"]["service"] = json!("software-development.fix-up");
     let undeclared = validate(&t, &entry()).unwrap_err().message;
     assert!(undeclared.contains("delegation_kind"), "{undeclared}");
+    assert!(
+        undeclared.contains("software-development.package-repair（repair）"),
+        "{undeclared}"
+    );
+    // A service of another kind is refused with the ones that fit the signed intent.
+    t["request"]["data"]["service"] = json!("software-development.package-change");
+    let other = validate(&t, &entry()).unwrap_err().message;
+    assert!(
+        other.contains("可填：software-development.package-delivery（delivery）"),
+        "{other}"
+    );
+    t["request"]["data"]["service"] = json!("software-development.fix-up");
     let mut named = entry();
     named["service_kinds"]["software-development.fix-up"] = json!("delivery");
     validate(&t, &named).unwrap();

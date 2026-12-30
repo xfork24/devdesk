@@ -210,3 +210,42 @@ pub fn require(ok: bool, message: impl Into<String>) -> Result<()> {
         Err(err("blocked", message))
     }
 }
+
+/// Everything wrong with one request, so that a single refusal names it all. The first
+/// problem keeps deciding the code and the disposition.
+#[derive(Debug, Default)]
+pub struct Problems(Option<Error>);
+
+impl Problems {
+    pub fn add(&mut self, error: Error) {
+        match &mut self.0 {
+            Some(first) => first.message = format!("{}；{}", first.message, error.message),
+            None => self.0 = Some(error),
+        }
+    }
+    /// Keeps the value of a check that passed and notes the refusal of one that did not.
+    pub fn check<T>(&mut self, result: Result<T>) -> Option<T> {
+        result.map_err(|error| self.add(error)).ok()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.0.is_none()
+    }
+    pub fn settle(self) -> Result<()> {
+        self.0.map_or(Ok(()), Err)
+    }
+}
+
+#[test]
+fn problems_are_reported_together_under_the_code_of_the_first() {
+    let mut problems = Problems::default();
+    assert_eq!(problems.check(Ok(1)), Some(1));
+    assert!(problems.is_empty());
+    problems.check::<()>(Err(err("not_found", "甲")));
+    problems.check(require(false, "乙"));
+    let refused = problems.settle().unwrap_err();
+    assert_eq!(
+        (refused.code.as_str(), refused.message.as_str()),
+        ("not_found", "甲；乙")
+    );
+    assert!(Problems::default().settle().is_ok());
+}

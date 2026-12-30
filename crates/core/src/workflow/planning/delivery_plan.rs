@@ -34,7 +34,12 @@ impl SubmittedPlan {
         if value.get("from_delivery").is_some() {
             serde_json::from_value(value.clone())
                 .map(Self::Delivery)
-                .map_err(|error| err("invalid_workflow", format!("交付计划格式不对：{error}")))
+                .map_err(|error| err(
+                        "invalid_workflow",
+                        format!(
+                            "交付计划格式不对：{error}。按交付包规划时 inputs.plan 须为 {{from_delivery: true, reason, nodes: [{{key, task?, dependencies?}}], result}}"
+                        ),
+                    ))
         } else {
             AgentPlanProposal::parse(value).map(Self::Free)
         }
@@ -52,19 +57,33 @@ impl DeliveryPlan {
             self.from_delivery && !self.reason.trim().is_empty(),
             "请明确选择交付操作并说明规划依据",
         )?;
-        require(
-            base.outputs
-                .get("result")
-                .is_some_and(|out| out.step == self.result),
-            "交付计划必须使用授权的 result 节点",
-        )?;
+        let mut problems = Problems::default();
+        let producer = base.outputs.get("result").map(|out| out.step.as_str());
+        problems.check(require(
+            producer == Some(self.result.as_str()),
+            format!(
+                "交付计划必须使用授权的 result 节点 {}，实际为 {}",
+                producer.unwrap_or_default(),
+                self.result
+            ),
+        ));
         let mut nodes = BTreeMap::new();
         for node in &self.nodes {
-            require(
+            problems.check(require(
                 nodes.insert(node.key.as_str(), node).is_none(),
                 format!("交付节点重复：{}", node.key),
-            )?;
+            ));
         }
+        // Every operation of the package has to be listed: name all that are not.
+        for step in &base.steps {
+            if !nodes.contains_key(step.key.as_str()) {
+                problems.add(err(
+                    "invalid_workflow",
+                    format!("交付计划缺少节点 {}", step.key),
+                ));
+            }
+        }
+        problems.settle()?;
         let mut document = base.clone();
         let mut tailored = false;
         for step in &mut document.steps {

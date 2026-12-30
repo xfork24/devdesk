@@ -997,6 +997,7 @@ impl Engine {
     pub(crate) fn evaluate_native_workflows(&self) -> Result<()> {
         let _span = self.store.observe_query("runtime.evaluate_workflows");
         self.drive_native_workflow_reconciliations()?;
+        self.drive_queued_dispatches()?;
         self.drive_workflow_improvements()?;
         self.drive_improvement_observer();
         self.drive_finding_triage();

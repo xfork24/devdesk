@@ -578,7 +578,7 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
     usage.getByRole("link", { name: payload.name, exact: true }),
   ).toHaveCount(0);
   await expect(usage).toContainText("当前没有配置引用此修订。");
-  const lintId = "builtin-tool-spec-lint:3";
+  const lintId = "builtin-tool-spec-lint:4";
   await page.goto(
     `/?tab=components&config_tab=internal&config_object=${encodeURIComponent(lintId)}`,
   );

@@ -1,0 +1,80 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-workflow-step-input",
+  "revision": 4,
+  "name": "Provide Step Input",
+  "scope": "global",
+  "data": {
+    "qualified_name": "workflow.step.input",
+    "description": "向等待输入的步骤补充输入，或让输出需要修正的执行在原会话中重新提交。只用于 waiting_input，或 workflow.inspect 的 recovery 指明用本操作的失败执行。等待人回答的步骤不能由主管自行作答：答案已在本流程某个产物中时，填该产物的 input_ref。否则用 workflow.decision.request（operation 填 workflow.step.input，arguments 含 input）请人回答，再带 decision_ref 调用。步骤的任务要求不变，每次补充都占用该步骤的轮次。",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance_id": {
+          "type": "string",
+          "description": "流程实例编号，省略时为本主管负责的根流程"
+        },
+        "id": {
+          "type": "string",
+          "description": "instance_id 的旧写法，填 instance_id 即可"
+        },
+        "plan_revision_id": {
+          "type": "string",
+          "description": "该流程当前计划修订，取 workflow.inspect 的 active_plan_revision_id"
+        },
+        "reason": {
+          "type": "string",
+          "description": "本次操作的理由"
+        },
+        "control_version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "该流程当前控制版本，取 workflow.inspect"
+        },
+        "decision_ref": {
+          "type": "string",
+          "description": "转达人的答复时必填，填批准后得到的决定编号，否则省略"
+        },
+        "step": {
+          "type": "string",
+          "description": "步骤键，取 workflow.inspect"
+        },
+        "input": {
+          "type": "string",
+          "description": "补充的内容，三种写法选一种。补充已有产物时，照抄 workflow.outputs.read 返回的 input_ref，不要改写或加说明。让失败的执行修正输出时，写明要改什么，也可填 JSON 文本 {\"instruction\", \"review_note\"}。转达人的答复时，与已批准请求中的 input 完全相同"
+        },
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "该流程当前记录版本，取 workflow.inspect 返回的 record.revision"
+        },
+        "expected_step_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "该步骤执行的当前版本，与 execution_id 取自同一次读取"
+        },
+        "execution_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "该步骤当前执行的编号。重试或返工后编号会变，须重新读取"
+        }
+      },
+      "required": [
+        "plan_revision_id",
+        "step",
+        "input",
+        "expected_revision",
+        "control_version",
+        "expected_step_revision",
+        "execution_id"
+      ],
+      "additionalProperties": false,
+      "description": "expected_revision、execution_id 和 expected_step_revision 取自同一次读取。版本冲突时重新核对情况再决定，不要只换成新版本号重试。control_version 或 plan_revision_id 变化后，旧请求作废。"
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

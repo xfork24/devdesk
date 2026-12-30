@@ -70,7 +70,7 @@ def trace(folder):
         if identity != root:
             assert (
                 run["workflow_ref"]
-                == "software-development.workflow-task-development:25"
+                == "software-development.workflow-task-development:26"
             )
         required = (
             {

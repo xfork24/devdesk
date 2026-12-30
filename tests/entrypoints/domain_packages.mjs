@@ -772,7 +772,7 @@ try {
     projectIndex.includes("engineering-tool-workspace-current:2"),
     JSON.stringify(projectIndex.filter((id) => id.startsWith("engineering-"))),
   );
-  assert(projectIndex.includes("builtin-tool-workflow-start:4"));
+  assert(projectIndex.includes("builtin-tool-workflow-start:5"));
   assert(
     (await rpc(page, "query.workflows", scopedProject)).records.every(
       (row) => !unlisted.has(row.id),

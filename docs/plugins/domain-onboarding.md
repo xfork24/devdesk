@@ -2,7 +2,7 @@
 
 领域接入包把一项业务做成可运行的领域服务包：访谈和建模、业务方签署、委托研发、隔离试装、上线和首单交接。L2 负责规则、流程和签署，L3 是自带的接入工作台。
 
-源码在 [`plugins/domain-onboarding`](../../plugins/domain-onboarding/README.md)。版本、服务和扩展以 [`domain.json`](../../plugins/domain-onboarding/domain.json) 为准，默认绑定以 [`catalog/defaults.json`](../../plugins/domain-onboarding/catalog/defaults.json) 为准。编写本页时包版本为 0.5.36，新接入使用 Standard 28、事项类型 `domain-onboarding.onboarding:11` 与工作流 `domain-onboarding.onboarding:22`，由接入主管通过 `agent_auto` 组织。已冻结的申请继续使用原修订。
+源码在 [`plugins/domain-onboarding`](../../plugins/domain-onboarding/README.md)。版本、服务和扩展以 [`domain.json`](../../plugins/domain-onboarding/domain.json) 为准，默认绑定以 [`catalog/defaults.json`](../../plugins/domain-onboarding/catalog/defaults.json) 为准。编写本页时包版本为 0.5.37，新接入使用 Standard 29、事项类型 `domain-onboarding.onboarding:11` 与工作流 `domain-onboarding.onboarding:23`，由接入主管通过 `agent_auto` 组织。已冻结的申请继续使用原修订。
 
 本包声明了 `engineering.git/1`，用来准备开发仓库，所以只由开发 Host 执行，见[内置领域插件总览](README.md#运行位置)。
 

@@ -1576,6 +1576,10 @@ pub(super) fn prepare(
         prepared["holdout_cases"] = outcome;
     }
     prepared["steady_services"] = steady;
+    let tests = super::opinion::delivery::required_cases(workspace, engine, &p["implementation"])?;
+    if !tests.is_null() {
+        prepared["required_cases"] = tests;
+    }
     let found = assess(engine, &prepared, &definition)?;
     if !super::quality::met(&prepared) {
         // The examiner never sees it. The record keeps the measured quality and

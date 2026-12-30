@@ -461,6 +461,16 @@
       "owner": "接入 handover",
       "fix": "对 service_status.acceptance.accepted_open 和 first.differences 的每个 id 各写一条 {id, conclusion, evidence}，不遗漏也不多写；存在反证时不得提交通过，改用 needs_manager 报告；两项均为空时由平台直接给出结论，无需派发岗位",
       "checked_by": "release/handover.rs"
+    },
+    {
+      "id": "E13",
+      "group": "evidence",
+      "title": "必测类别有测试",
+      "field": "delivery_review.criteria（T 编号）",
+      "reason": "required_cases 列出的某个类别没有自动化测试，或独立评审没有判定它通过",
+      "owner": "研发 implementation",
+      "fix": "每个 T 编号的每条依据都写成自动化测试并放进项目的回归命令；独立评审在 criteria 里逐个写 passed，evidence 写测试文件和用例名。不得写 not_reviewed，也不得写成待关注事项留给委托方",
+      "checked_by": "handoff/reviews.rs"
     }
   ],
   "platform_operations": {
@@ -823,6 +833,17 @@
         "field": "candidate.trial.cases",
         "source": "build 采信的回执或本次隔离试装",
         "unblocked_by": "重新执行 build"
+      },
+      {
+        "id": "acceptance.required_cases",
+        "rule": "E13",
+        "title": "必测类别",
+        "when": "required_cases",
+        "applies": "委托研发且契约推出了必测类别",
+        "owner": "delivery",
+        "field": "candidate.required_cases",
+        "source": "研发方独立评审的逐条结论和平台执行的回归回执，直接引用，不重跑",
+        "unblocked_by": "研发方补齐测试并重新评审、交付后，重新执行 build"
       },
       {
         "id": "acceptance.holdout",

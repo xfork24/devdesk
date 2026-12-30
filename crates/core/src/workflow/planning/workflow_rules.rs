@@ -174,13 +174,7 @@ impl WorkflowCommit<'_> {
             .iter()
             .find(|s| s.key == execution.step)
             .ok_or_else(|| err("storage", "原接纳步骤定义缺失"))?;
-        require(
-            matches!(
-                execution.status,
-                StepExecutionStatus::AwaitingAcceptance | StepExecutionStatus::WaitingConfirmation
-            ),
-            "步骤没有可接纳的结果",
-        )?;
+        require_result(execution)?;
         require(
             !self.execution_active(resources)?,
             "原执行器或工具调用尚未停止，请稍后重试",
@@ -241,9 +235,62 @@ impl WorkflowCommit<'_> {
             && !standing
             && !self.waiver(instance, &step.node_id, "confirmation")?
         {
-            return Err(err("human_confirmation", "等待实际人类决定"));
+            return Err(err(
+                "human_confirmation",
+                format!(
+                    "等待实际人类决定：步骤「{}」须由人确认后才能签收。没有待处理的请求时用 workflow.decision.request 请人决定（operation 填 workflow.step.confirm）",
+                    execution.step
+                ),
+            ));
         }
         Ok(())
+    }
+}
+
+/// Only a result that waits for acceptance can be accepted. Says what the step is doing and
+/// what comes next instead.
+fn require_result(execution: &StepExecution) -> Result<()> {
+    let next = match execution.status {
+        StepExecutionStatus::AwaitingAcceptance | StepExecutionStatus::WaitingConfirmation => {
+            return Ok(());
+        }
+        StepExecutionStatus::Completed => {
+            "它已经签收，不要重复提交，请重新读取 workflow.inspect 并处理后续步骤"
+        }
+        StepExecutionStatus::Skipped => "它已跳过，没有结果需要签收",
+        StepExecutionStatus::Queued => "它还没有执行，先用 workflow.step.dispatch 派发",
+        StepExecutionStatus::Running => "它还在执行，用 workflow.controller.wait 等待结果",
+        StepExecutionStatus::WaitingInput => {
+            "它在等待输入，用 workflow.step.input 转交平台材料，或请人回答"
+        }
+        _ => "它没有成功，按 workflow.inspect 中该步骤的 recovery 处理",
+    };
+    Err(err(
+        "blocked",
+        format!(
+            "步骤没有可接纳的结果：步骤「{}」的执行 {} 当前状态为 {}，只有 awaiting_acceptance 或 waiting_confirmation 能签收。{next}",
+            execution.step,
+            execution.id,
+            execution.status.name()
+        ),
+    ))
+}
+
+#[test]
+fn a_refused_acceptance_names_the_status_and_the_next_step() {
+    let step = |status: &str| crate::workflow_recovery::example_step("publish", status);
+    require_result(&step("awaiting_acceptance")).unwrap();
+    for (status, next) in [
+        ("completed", "已经签收"),
+        ("queued", "workflow.step.dispatch"),
+        ("running", "workflow.controller.wait"),
+        ("failed", "recovery"),
+    ] {
+        let refused = require_result(&step(status)).unwrap_err();
+        assert_eq!(refused.code, "blocked");
+        for part in ["步骤「publish」的执行 e", status, next] {
+            assert!(refused.message.contains(part), "{part}: {refused:?}");
+        }
     }
 }
 

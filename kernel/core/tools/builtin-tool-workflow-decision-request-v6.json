@@ -1,0 +1,187 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-workflow-decision-request",
+  "revision": 6,
+  "name": "Request Human Decision",
+  "scope": "global",
+  "data": {
+    "qualified_name": "workflow.decision.request",
+    "description": "请操作员对一项具体操作作出决定，例如批准、选择方案或补充业务事实。批准只对 arguments 中写明的操作和版本有效，批准后用同样的参数加 decision_ref 调用该操作。步骤处于 awaiting_acceptance 或 waiting_confirmation 才能请求签署其结果，处于 waiting_input 才能请求 workflow.step.input。步骤的故障恢复状态为 needs_manager 或 in_flight 时不能请求重试、返工或核对，先按 workflow.inspect 的 recovery 处理。静默运行的流程不找人，改用 workflow.decision.accept。同一被拒结果不要重复请求。只想告知情况时用 workflow.controller.notify。",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance_id": {
+          "type": "string",
+          "description": "流程实例编号，省略时为本主管负责的根流程"
+        },
+        "id": {
+          "type": "string",
+          "description": "instance_id 的旧写法，填 instance_id 即可"
+        },
+        "plan_revision_id": {
+          "type": "string",
+          "description": "该流程当前计划修订，取 workflow.inspect 的 active_plan_revision_id"
+        },
+        "reason": {
+          "type": "string",
+          "description": "本次操作的理由"
+        },
+        "control_version": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "该流程当前控制版本，取 workflow.inspect"
+        },
+        "decision_ref": {
+          "type": "string",
+          "description": "一般省略。批准后用返回的决定编号调用 operation 指定的工具"
+        },
+        "operation": {
+          "type": "string",
+          "description": "批准后要执行的操作，填完整工具名，例如 workflow.change.apply、workflow.step.input、workflow.step.retry、workflow.cancel。签署步骤结果用 workflow.step.confirm，评审不通过仍要采用结果时用 workflow.step.approve，这两个操作由平台在批准后完成，主管不能直接调用"
+        },
+        "arguments": {
+          "type": "object",
+          "description": "operation 对应工具的完整参数，直接填写，不要再包一层 operation 或 arguments。必须含 plan_revision_id。针对步骤的操作还须含 step、execution_id、expected_step_revision、control_version。workflow.step.confirm、workflow.step.accept、workflow.step.approve 再加 input_digest 和 outputs。workflow.step.input 再加 input。workflow.change.apply 照抄预览返回的 approval.arguments。优先照抄 workflow.inspect 的 possible_actions"
+        },
+        "interaction": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "description": "一句话标题"
+            },
+            "background": {
+              "type": "string",
+              "description": "背景，非空文本"
+            },
+            "requested_action": {
+              "type": "string",
+              "description": "需要对方做什么，非空文本"
+            },
+            "completed_work": {
+              "type": "string",
+              "description": "已完成的工作，非空文本"
+            },
+            "review_summary": {
+              "type": "string",
+              "description": "评审结论，非空文本"
+            },
+            "issues": {
+              "type": "string",
+              "description": "遗留问题和风险。operation 为 workflow.step.approve 时必填"
+            },
+            "recommendation": {
+              "type": "string",
+              "description": "处理建议。operation 为 workflow.step.approve 时必填"
+            },
+            "materials": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "description": "名称，非空文本"
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "description": "引用它的用途，非空文本"
+                  },
+                  "instance_id": {
+                    "type": "string",
+                    "description": "产生该内容的步骤所在流程，须属于同一根流程"
+                  },
+                  "execution_id": {
+                    "type": "string",
+                    "description": "产生该内容的步骤的当前执行编号，取 workflow.inspect。重试或返工后，旧编号无效。不能填产物编号"
+                  },
+                  "output_id": {
+                    "type": "string",
+                    "description": "上述执行产生的产物编号，取 workflow.inspect 中该步骤的 outputs"
+                  }
+                },
+                "required": [
+                  "label",
+                  "purpose",
+                  "instance_id",
+                  "execution_id",
+                  "output_id"
+                ],
+                "additionalProperties": false
+              },
+              "description": "需要对方查看的产物，没有时填 []"
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "description": "名称，非空文本"
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "description": "引用它的用途，非空文本"
+                  },
+                  "instance_id": {
+                    "type": "string",
+                    "description": "产生该内容的步骤所在流程，须属于同一根流程"
+                  },
+                  "execution_id": {
+                    "type": "string",
+                    "description": "产生该内容的步骤的当前执行编号，取 workflow.inspect。重试或返工后，旧编号无效。不能填产物编号"
+                  },
+                  "output_id": {
+                    "type": "string",
+                    "description": "上述执行产生的产物编号，取 workflow.inspect 中该步骤的 outputs。只引用执行记录时省略"
+                  }
+                },
+                "required": [
+                  "label",
+                  "purpose",
+                  "instance_id",
+                  "execution_id"
+                ],
+                "additionalProperties": false
+              },
+              "description": "支持结论的执行记录，没有时填 []。操作针对某个步骤时，必须包含该步骤的 instance_id 和 execution_id"
+            }
+          },
+          "required": [
+            "title",
+            "background",
+            "requested_action",
+            "completed_work",
+            "review_summary",
+            "materials",
+            "evidence"
+          ],
+          "additionalProperties": false,
+          "description": "给人看的说明。必填 title、background、requested_action、completed_work、review_summary、materials、evidence"
+        },
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "该流程当前记录版本，取 workflow.inspect 返回的 record.revision"
+        }
+      },
+      "required": [
+        "plan_revision_id",
+        "reason",
+        "operation",
+        "arguments",
+        "interaction",
+        "expected_revision",
+        "control_version"
+      ],
+      "additionalProperties": false,
+      "description": "expected_revision、execution_id 和 expected_step_revision 取自同一次读取。版本冲突时重新核对情况再决定，不要只换成新版本号重试。control_version 或 plan_revision_id 变化后，旧请求作废。"
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

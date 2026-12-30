@@ -152,7 +152,7 @@ fn workflow_snapshot_contains_scheduling_and_selected_profiles() {
         .iter()
         .find(|n| n.kind == "workflow")
         .unwrap();
-    assert_eq!(workflow.content["scheduling"]["max_concurrency"], 4);
+    assert_eq!(workflow.content["scheduling"]["max_concurrency"], 8);
     assert_eq!(
         workflow.content["scheduling"]["agent"]["max_turns_per_wakeup"],
         8

@@ -764,25 +764,13 @@ impl Engine {
         value: &Value,
         arguments: &Value,
     ) -> Result<Value> {
-        require(value.is_object(), "需要人类交互说明")?;
-        for key in [
-            "title",
-            "background",
-            "requested_action",
-            "completed_work",
-            "review_summary",
-        ] {
-            require(
-                !text(value, key)?.trim().is_empty(),
-                format!("人类交互缺少 {key}"),
-            )?;
-        }
-        let materials = value["materials"]
-            .as_array()
-            .ok_or_else(|| err("invalid_params", "需要相关材料清单"))?;
-        let evidence = value["evidence"]
-            .as_array()
-            .ok_or_else(|| err("invalid_params", "需要执行依据清单"))?;
+        let mut problems = interaction_texts(value);
+        let (Some(materials), Some(evidence)) =
+            (value["materials"].as_array(), value["evidence"].as_array())
+        else {
+            problems.settle()?;
+            return Err(err("invalid_params", "interaction 不完整"));
+        };
         let mut normalized = value.clone();
         for field in ["materials", "evidence"] {
             for (index, reference) in normalized[field]
@@ -791,75 +779,17 @@ impl Engine {
                 .iter_mut()
                 .enumerate()
             {
-                let path = format!("interaction.{field}[{index}]");
-                text(reference, "label")?;
-                text(reference, "purpose")?;
-                let owner = WorkflowHeaderFacts::read(self, &text(reference, "instance_id")?)?;
-                require(
-                    owner.instance.root_instance_id == instance.instance.root_instance_id,
-                    "交互依据不属于当前根实例",
-                )?;
-                let resource = owner.step(self, &text(reference, "execution_id")?)?;
-                let e = &resource.execution;
-                commit.witness(resource.reads.versions().iter().cloned())?;
-                // Execution evidence can point to the execution alone. Some
-                // existing tool definitions express an absent artifact as "".
-                if field == "evidence" && reference["output_id"] == "" {
-                    reference.as_object_mut().unwrap().remove("output_id");
-                }
-                if let Some(id) = reference["output_id"].as_str().filter(|id| !id.is_empty()) {
-                    let selected = one(self.store.as_ref(), "governance", id)?;
-                    let output = restored(self, &selected)?;
-                    if output.r#type != "workflow_output"
-                        || output.data["execution_id"] != e.id
-                        || output.data["input_digest"] != e.input_digest
-                    {
-                        let source_id = output.data["execution_id"].as_str();
-                        let source = if output.r#type == "workflow_output"
-                            && output.scope == owner.record.scope
-                        {
-                            source_id.and_then(|id| {
-                                owner.instance.steps.iter().find(|step| step.id == id)
-                            })
-                        } else {
-                            None
-                        };
-                        let guidance = source.filter(|step| step.id != e.id).map_or_else(
-                            || "请用 workflow.outputs.read 核对产物归属和输入版本。若已有更新的产物，请重新核对后引用确切的新产物。".into(),
-                            |step| format!(
-                                "此产物来自「{}」，在该材料条目中填写 instance_id={}、execution_id={}。审批目标和执行依据仍引用原审批执行。",
-                                step.step, owner.record.id, step.id
-                            ),
-                        );
-                        return Err(err(
-                            "blocked",
-                            format!(
-                                "{path} 的材料与执行版本不一致。output_id={id}，所填 execution_id={}。{guidance}",
-                                e.id
-                            ),
-                        ));
-                    }
-                    commit.witness([version(&selected)])?;
-                } else {
-                    require(
-                        field == "evidence",
-                        format!("{path}.output_id 必填，请填该材料的确切产物 ID"),
-                    )?;
-                }
-                for (key, actual) in [
-                    ("session_id", json!(e.session_id)),
-                    ("turn_id", json!(e.turn_id)),
-                    ("owner_id", json!(owner.instance.owner_id)),
-                ] {
-                    if !reference[key].is_null() {
-                        require(reference[key] == actual, "交互依据的会话或归属不一致")?;
-                    }
-                    reference[key] = actual;
-                }
+                let checked = self
+                    .bind_reference(commit, instance, field, reference)
+                    .map_err(|mut error| {
+                        error.message = format!("interaction.{field}[{index}]：{}", error.message);
+                        error
+                    });
+                problems.check(checked);
             }
         }
         if let Some(id) = arguments["execution_id"].as_str() {
-            require(
+            problems.check(require(
                 materials
                     .iter()
                     .chain(evidence)
@@ -868,8 +798,207 @@ impl Engine {
                     "交互依据未包含当前审批执行。请在 interaction.evidence 中添加 instance_id={}、execution_id={}，填写 label 与 purpose。若仅引用执行记录，可省略 output_id。",
                     instance.record.id, id
                 ),
-            )?;
+            ));
         }
+        problems.settle()?;
         Ok(normalized)
     }
+
+    /// Ties one cited material or piece of evidence to the execution and output it names, and
+    /// completes it with the session that made it.
+    fn bind_reference(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        instance: &WorkflowHeaderFacts,
+        field: &str,
+        reference: &mut Value,
+    ) -> Result<()> {
+        let missing: Vec<&str> = ["label", "purpose", "instance_id", "execution_id"]
+            .into_iter()
+            .filter(|key| {
+                reference[*key]
+                    .as_str()
+                    .is_none_or(|text| text.trim().is_empty())
+            })
+            .collect();
+        if !missing.is_empty() {
+            return Err(err(
+                "invalid_params",
+                format!("缺少 {}", missing.join("、")),
+            ));
+        }
+        let owner = WorkflowHeaderFacts::read(self, &text(reference, "instance_id")?).map_err(
+            |mut error| {
+                error.message = format!(
+                    "instance_id={} 不能读取（{}），请填所引用步骤所在流程的 instance_id",
+                    reference["instance_id"], error.message
+                );
+                error
+            },
+        )?;
+        require(
+            owner.instance.root_instance_id == instance.instance.root_instance_id,
+            format!(
+                "交互依据不属于当前根实例：instance_id={} 不在根流程 {} 之下",
+                owner.record.id, instance.instance.root_instance_id
+            ),
+        )?;
+        let execution = text(reference, "execution_id")?;
+        if !owner
+            .instance
+            .steps
+            .iter()
+            .any(|e| [&e.step, &e.node_id, &e.id].contains(&&execution))
+        {
+            return Err(err(
+                "not_found",
+                absent_execution(&owner.record.id, &execution, &owner.instance.steps),
+            ));
+        }
+        let resource = owner.step(self, &execution)?;
+        let e = &resource.execution;
+        commit.witness(resource.reads.versions().iter().cloned())?;
+        // Execution evidence can point to the execution alone. Some
+        // existing tool definitions express an absent artifact as "".
+        if field == "evidence" && reference["output_id"] == "" {
+            reference.as_object_mut().unwrap().remove("output_id");
+        }
+        if let Some(id) = reference["output_id"].as_str().filter(|id| !id.is_empty()) {
+            let selected = one(self.store.as_ref(), "governance", id)?;
+            require(
+                selected.value.is_some(),
+                format!("output_id={id} 不存在，请填 workflow.inspect 中该步骤 outputs 的产物编号"),
+            )?;
+            let output = restored(self, &selected)?;
+            if output.r#type != "workflow_output"
+                || output.data["execution_id"] != e.id
+                || output.data["input_digest"] != e.input_digest
+            {
+                let source_id = output.data["execution_id"].as_str();
+                let source = if output.r#type == "workflow_output"
+                    && output.scope == owner.record.scope
+                {
+                    source_id.and_then(|id| owner.instance.steps.iter().find(|step| step.id == id))
+                } else {
+                    None
+                };
+                let guidance = source.filter(|step| step.id != e.id).map_or_else(
+                    || "请用 workflow.outputs.read 核对产物归属和输入版本。若已有更新的产物，请重新核对后引用确切的新产物。".into(),
+                    |step| format!(
+                        "此产物来自「{}」，在该材料条目中填写 instance_id={}、execution_id={}。审批目标和执行依据仍引用原审批执行。",
+                        step.step, owner.record.id, step.id
+                    ),
+                );
+                return Err(err(
+                    "blocked",
+                    format!(
+                        "材料与执行版本不一致。output_id={id}，所填 execution_id={}。{guidance}",
+                        e.id
+                    ),
+                ));
+            }
+            commit.witness([version(&selected)])?;
+        } else {
+            require(
+                field == "evidence",
+                "output_id 必填，请填该材料的确切产物 ID",
+            )?;
+        }
+        for (key, actual) in [
+            ("session_id", json!(e.session_id)),
+            ("turn_id", json!(e.turn_id)),
+            ("owner_id", json!(owner.instance.owner_id)),
+        ] {
+            if !reference[key].is_null() {
+                require(
+                    reference[key] == actual,
+                    format!("交互依据的会话或归属不一致：{key} 可省略，由平台填写"),
+                )?;
+            }
+            reference[key] = actual;
+        }
+        Ok(())
+    }
+}
+
+/// What a person has to be told before anything is asked of them, all gaps at once.
+fn interaction_texts(value: &Value) -> Problems {
+    let mut problems = Problems::default();
+    if !value.is_object() {
+        problems.add(err("blocked", "需要人类交互说明：interaction 须为对象"));
+        return problems;
+    }
+    let missing: Vec<&str> = [
+        "title",
+        "background",
+        "requested_action",
+        "completed_work",
+        "review_summary",
+    ]
+    .into_iter()
+    .filter(|key| {
+        value[*key]
+            .as_str()
+            .is_none_or(|text| text.trim().is_empty())
+    })
+    .collect();
+    if !missing.is_empty() {
+        problems.add(err(
+            "invalid_params",
+            format!("interaction 缺少 {}，都须为非空文本", missing.join("、")),
+        ));
+    }
+    for (key, about) in [
+        ("materials", "需要相关材料清单"),
+        ("evidence", "需要执行依据清单"),
+    ] {
+        if !value[key].is_array() {
+            problems.add(err(
+                "invalid_params",
+                format!("{about}：interaction.{key} 须为数组，没有时填 []"),
+            ));
+        }
+    }
+    problems
+}
+
+/// Names an execution the workflow does not have now and the ones it has.
+fn absent_execution(instance: &str, execution: &str, steps: &[StepExecution]) -> String {
+    let current = steps
+        .iter()
+        .filter(|step| step.status != StepExecutionStatus::Queued)
+        .map(|step| format!("{}={}", step.step, step.id))
+        .collect::<Vec<_>>();
+    format!(
+        "原步骤不存在：流程 {instance} 当前没有执行 {execution}。execution_id 填执行编号，不能填产物编号，重试或返工后原编号会失效。当前执行：{}",
+        if current.is_empty() {
+            "尚无已开始的步骤".to_owned()
+        } else {
+            current.join("、")
+        }
+    )
+}
+
+#[test]
+fn a_refused_interaction_names_every_gap_and_the_executions_it_may_cite() {
+    let refused = interaction_texts(&json!({"title":"t","background":" ","materials":[]}))
+        .settle()
+        .unwrap_err();
+    assert_eq!(refused.code, "invalid_params");
+    for part in [
+        "background、requested_action、completed_work、review_summary",
+        "interaction.evidence",
+    ] {
+        assert!(refused.message.contains(part), "{part}: {refused:?}");
+    }
+    let steps = [
+        crate::workflow_recovery::example_step("build", "failed"),
+        crate::workflow_recovery::example_step("later", "queued"),
+    ];
+    let said = absent_execution("run", "gone", &steps);
+    assert!(
+        said.contains("流程 run 当前没有执行 gone") && said.contains("build=e"),
+        "{said}"
+    );
+    assert!(!said.contains("later"), "{said}");
 }

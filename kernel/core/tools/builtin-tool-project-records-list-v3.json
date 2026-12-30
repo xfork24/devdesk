@@ -1,0 +1,72 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-project-records-list",
+  "revision": 3,
+  "name": "List Project Records",
+  "scope": "global",
+  "data": {
+    "qualified_name": "project.records.list",
+    "description": "分页列出项目中某一种类的记录，返回编号和快照摘要，逐条内容用 project.record.read 读取。规划阶段（流程尚未启动）不能使用，此时用 workflow.inspect。查看流程和步骤优先用 workflow.inspect，查看委托用 query.workflow_delegation。",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "记录种类，只能填列出的值。流程、步骤产物、决定和配置都在 governance 中，用 type 进一步筛选",
+          "enum": [
+            "projects",
+            "documents",
+            "sessions",
+            "contexts",
+            "snapshots",
+            "artifacts",
+            "events",
+            "turns",
+            "conversation_events",
+            "interactions",
+            "proposals",
+            "executions",
+            "extension_operations",
+            "extension_resources",
+            "governance",
+            "orchestration_leases",
+            "orchestration_wakeups"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "description": "kind 为 governance 时按记录类型筛选，例如 workflow_instance。其他种类省略"
+        },
+        "search": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "按关键字筛选"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "分页起点，默认 0"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "每页条数，1 到 100"
+        },
+        "snapshot_digest": {
+          "type": "string",
+          "description": "翻页时照抄上一页返回的 snapshot_digest，首页省略"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

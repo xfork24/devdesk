@@ -21,7 +21,13 @@ const KINDS: &[&str] = &[
     "orchestration_wakeups",
 ];
 fn table(kind: &str) -> Result<&str> {
-    require(KINDS.contains(&kind), "未知项目记录类型")?;
+    require(
+        KINDS.contains(&kind),
+        format!(
+            "未知项目记录类型 {kind}。kind 只能是 {}。流程、配置和平台凭证都在 governance 中，按具体类型筛选时用 kind=governance 并把类型写进 type",
+            KINDS.join("、")
+        ),
+    )?;
     Ok(if kind == "governance" {
         "governance_records"
     } else {
@@ -367,6 +373,22 @@ pub(super) fn read(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unknown_kind_lists_the_kinds_the_newest_tool_offers() {
+        let refused = table("publication_strategy").unwrap_err();
+        assert_eq!(refused.code, "blocked");
+        assert!(refused.message.contains("publication_strategy"));
+        assert!(KINDS.iter().all(|kind| refused.message.contains(kind)));
+        let tool: Value = serde_json::from_str(include_str!(
+            "../../../../kernel/core/tools/builtin-tool-project-records-list-v3.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            tool["data"]["input_schema"]["properties"]["kind"]["enum"],
+            json!(KINDS)
+        );
+    }
 
     #[test]
     fn seek_pages_keep_a_bounded_window_and_reject_a_stale_cursor() {

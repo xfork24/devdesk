@@ -198,6 +198,7 @@ impl Facts<'_> {
                 self.service() && writes_state(self.definition) && shows_restart(self.plan)
             }
             "page" => needs_page(self.definition),
+            "required_cases" => self.candidate["required_cases"].is_object(),
             // An unknown condition is a mistake in the registry: ask for the item.
             _ => true,
         }
@@ -413,6 +414,24 @@ impl Facts<'_> {
         Ok(json!({"cases":page["cases"]}))
     }
 
+    /// The kinds of tests the implementing side wrote, ran and had reviewed.
+    fn required_cases(&self) -> Finding {
+        let tests = &self.candidate["required_cases"];
+        if tests["archived"].is_string() {
+            return Ok(tests.clone());
+        }
+        let open: Vec<&str> = list(&tests["wanted"])
+            .iter()
+            .filter_map(Value::as_str)
+            .filter(|id| !list(&tests["cases"]).iter().any(|row| row["id"] == *id))
+            .collect();
+        holds(
+            open.is_empty(),
+            &format!("研发方独立评审没有判定 {} 通过", open.join("、")),
+        )?;
+        Ok(json!({"cases":tests["cases"],"regressions":tests["regressions"]}))
+    }
+
     fn check(&self, id: &str) -> Finding {
         match id {
             "acceptance.build" => self.build(),
@@ -430,6 +449,7 @@ impl Facts<'_> {
             "acceptance.files" => self.downloads(),
             "acceptance.restart" => self.restart(),
             "acceptance.page" => self.page(),
+            "acceptance.required_cases" => self.required_cases(),
             _ => Err("平台没有这一项的核对方法".into()),
         }
     }

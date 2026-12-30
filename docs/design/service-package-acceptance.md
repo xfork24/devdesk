@@ -55,9 +55,9 @@ R6 里的 `min_files`、`max_files` 是 Host 受理服务请求时的实际文�
 验收标准里还有五项由 Host 附加的内容，它们不增加判定交付的规则：
 
 - `quality_policy`：H1 已签的留验质量政策，让实施方知道能否上线的门槛。它不放在 `verification` 里，公开用例不按它判断。
-- `required_cases`：Host 从已签契约推出的必测类别，供实施方写测试、供评审核对覆盖。只列类别和契约里的依据，不编造业务取值。
+- `required_cases`：Host 从已签契约推出的必测类别，每类有编号 `T1`、`T2` ……。实施方逐条写成自动化测试，独立评审逐个编号判定，没有判定通过就不能离开研发方（E13）。只列类别和契约里的依据，不编造业务取值。
 - `addenda`：判据附录，见下文。
-- `review_ids`：实施方独立评审要逐条给出结论的编号：适用的 R 规则，附录每条 `A<编号>`，公开用例每条 `C<序号>`（`C1` 是 `verification.cases` 的第一条）。
+- `review_ids`：实施方独立评审要逐条给出结论的编号：适用的 R 规则，附录每条 `A<编号>`，公开用例每条 `C<序号>`（`C1` 是 `verification.cases` 的第一条），必测类别每条 `T<编号>`。
 - `naming`：申请人指定的显示名称，对应 R11。
 
 Host 写入和读取验收标准时都按 `delegation-acceptance-criteria.schema.json` 校验（E7）。空的 `operations`、`resources` 跟空列表一样不写入验收标准。
@@ -145,7 +145,7 @@ S13 判断留验是否需要文件的方法：公开的成功用例里，与留�
 
 ## 设计、实施与评审
 
-独立评审每轮对全部判据逐条给出结论，不能只报新发现。结论是 `passed`（通过）、`failed`（不通过）或 `not_reviewed`（未审），每条都附依据。有一条不通过，整体就不通过。未审要写明原因，不能当成通过。判据是本次验收标准适用的 R 规则，加上附录的每一条（编号 `A1`、`A2` ……）。实施方评审还要逐条核对公开用例，完整编号见 `review_ids`。设计评审对六个主题逐个给出同样的结论，不通过和未审的主题必须在 `missing` 里有对应缺口。
+独立评审每轮对全部判据逐条给出结论，不能只报新发现。结论是 `passed`（通过）、`failed`（不通过）或 `not_reviewed`（未审），每条都附依据。有一条不通过，整体就不通过。未审要写明原因，不能当成通过。判据是本次验收标准适用的 R 规则，加上附录的每一条（编号 `A1`、`A2` ……）。实施方评审还要逐条核对公开用例和必测类别，完整编号见 `review_ids`。必测类别的结论和平台执行的回归回执随候选交给委托方，委托方直接引用，不再重跑。设计评审对六个主题逐个给出同样的结论，不通过和未审的主题必须在 `missing` 里有对应缺口。
 
 
 同一委托的设计和评审引用任务中的 `facts.acceptance_criteria`。签署前先核对文件、模式、交互与 RPC。状态操作的 `fixed.type_ref` 须与实体类型文件中的完整键一致，例如 `demo.batch:1`。旧首版已签短名仅在唯一的本包同名版本 1 声明下允许等价，例外不适用于新增合同。
@@ -193,6 +193,7 @@ S13 判断留验是否需要文件的方法：公开的成功用例里，与留�
 | E10 | 验收意见的范围 | trial_acceptance.receipts、trial_acceptance.opinions | 没有列出所依据的 Host 回执，或没有对留给人判断的事项逐项给出意见 | 接入 acceptance | receipts 原样列出 candidate.evidence.receipts 的全部 id；opinions 对 candidate.evidence.open 的每个 id 各写一条 {id, verdict, evidence}（当前阶段无法观察的事项写 not_reviewed 并注明核对人）；存在 failed 时不得提交 |
 | E11 | 检查点凭据齐全 | acceptance_report.public_tests | 公开用例虽全部通过，但试装未产生已签契约要求的凭据（例如没有用例真实调用识别引擎，或未记录跨请求写入后的重启核对） | 研发 implementation | 识别必须通过已获准的平台操作调用引擎（不得返回写死结果），且至少一条公开用例真实触发；跨请求状态须使用 state_get/state_put 保存（平台会在写入后重启并复核结果与后续用例）。若报告缺项，按标注责任方处理：平台问题重试本步骤，委托方问题用 needs_input 提出，均无需修改代码 |
 | E12 | 未核实项完成闭环 | first_review.resolved | H2 遗留的未核实事项，或首单中与签署不一致的答复，未逐项给出核对结论与依据 | 接入 handover | 对 service_status.acceptance.accepted_open 和 first.differences 的每个 id 各写一条 {id, conclusion, evidence}，不遗漏也不多写；存在反证时不得提交通过，改用 needs_manager 报告；两项均为空时由平台直接给出结论，无需派发岗位 |
+| E13 | 必测类别有测试 | delivery_review.criteria（T 编号） | required_cases 列出的某个类别没有自动化测试，或独立评审没有判定它通过 | 研发 implementation | 每个 T 编号的每条依据都写成自动化测试并放进项目的回归命令；独立评审在 criteria 里逐个写 passed，evidence 写测试文件和用例名。不得写 not_reviewed，也不得写成待关注事项留给委托方 |
 <!-- rules-evidence:end -->
 
 ## 派发前证据清单
@@ -213,6 +214,7 @@ S13 判断留验是否需要文件的方法：公开的成功用例里，与留�
 | `acceptance.trust` | E8 | 发布签名受信 | 服务交付 | 平台 | Host 的发布签名配置 | 负责人配置受信发布签名后重试或重新执行 build |
 | `acceptance.delivery_rules` | E1 | 交付规则结论 | 委托研发的交付 | 平台 | 研发侧 Host 回执，回执没有覆盖的由 build 补验 | 重新执行 build |
 | `acceptance.public_cases` | E2 | 公开用例 | 全部候选 | 平台 | build 采信的回执或本次隔离试装 | 重新执行 build |
+| `acceptance.required_cases` | E13 | 必测类别 | 委托研发且契约推出了必测类别 | 研发交付 | 研发方独立评审的逐条结论和平台执行的回归回执，直接引用，不重跑 | 研发方补齐测试并重新评审、交付后，重新执行 build |
 | `acceptance.holdout` | E3 | 留验达到质量政策 | 已签用例含留验 | 研发交付 | build 用保密材料独立运行的留验 | 修复委托交付后，新一次 build 的留验达标 |
 | `acceptance.answers` | E8 | 交互作答 | 公开用例写有答复 | 平台 | 隔离试装按已签答复实际作答 | 重新执行 build |
 | `acceptance.recognition` | E8 | 识别引擎 | 服务获准使用结果不确定的平台操作 | 研发交付 | 隔离试装记录的实际引擎和模型 | 交付实际调用已获准的识别操作，且只由契约选择的引擎完成后，重新执行 build |

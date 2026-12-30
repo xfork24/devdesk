@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "builtin-devdesk-agent-administrator-mcode-minimax-m4",
+  "revision": 3,
+  "name": "DevDesk Manager · Platform Improvement · mcode · MiniMax M4",
+  "scope": "global",
+  "role_ref": "builtin-devdesk-role-administrator:2",
+  "capability_ref": "builtin-devdesk-capability-administrator-mcode-minimax-m4:3",
+  "data": {}
+}

@@ -1,0 +1,76 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-workflow-step-dispatch",
+  "revision": 4,
+  "name": "Dispatch Workflow Step",
+  "scope": "global",
+  "data": {
+    "qualified_name": "workflow.step.dispatch",
+    "description": "分派单个就绪步骤给其执行者（Agent、工具或人）。流程并发额度已满时返回 status=queued，表示已排队，有空位时平台自动启动，不需要再次分派，也不算失败。返回 revision_conflict 时，步骤或流程已经变化，用 workflow.inspect 重新读取：步骤仍为 queued 且仍应执行，才按新读取的版本分派。",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance_id": {
+          "type": "string",
+          "description": "步骤所在的流程实例编号"
+        },
+        "id": {
+          "type": "string"
+        },
+        "plan_revision_id": {
+          "type": "string",
+          "description": "workflow.inspect 返回的当前计划修订"
+        },
+        "reason": {
+          "type": "string",
+          "description": "分派理由，写入决定记录"
+        },
+        "control_version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "同一次读取返回的 control_version"
+        },
+        "decision_ref": {
+          "type": "string"
+        },
+        "step": {
+          "type": "string",
+          "description": "该执行对应的步骤 key"
+        },
+        "node_id": {
+          "type": "string"
+        },
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "同一次读取返回的实例版本"
+        },
+        "expected_step_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "同一次读取返回的步骤版本"
+        },
+        "execution_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "要分派的步骤执行编号，状态须为 queued"
+        }
+      },
+      "required": [
+        "plan_revision_id",
+        "step",
+        "expected_revision",
+        "control_version",
+        "expected_step_revision",
+        "execution_id"
+      ],
+      "additionalProperties": false,
+      "description": "Explicitly dispatch one current step; dependencies, inputs and scope are checked. Workflow steps expand queued children, which also need explicit control. Preserve expected_revision from the original owner/instance read. For step writes preserve execution_id and expected_step_revision from that same read; after a revision_conflict read the workflow again and decide on what it shows, never resend the old call with a newer version. Changes to control_version or plan_revision_id revoke the old request."
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

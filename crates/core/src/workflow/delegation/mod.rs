@@ -497,7 +497,10 @@ fn prepare_intent(
         if is_stopped(&previous_ticket) && same_signed_basis(&previous_ticket, &ticket) {
             require(
                 same_signed_request(&previous_ticket["request"]["data"], &spec.data),
-                "重新委托须沿用原已签请求内容，只有 request_revision 可以变化；停止原因留在原委托回执，不要写进请求",
+                format!(
+                    "重新委托须沿用原已签请求内容，只有 request_revision 可以变化；停止原因留在原委托回执，不要写进请求。与上一修订不同的字段：{}。请用 query.workflow_delegation 读取原委托，把 request.data 原样填入，改法写进 data.previous_attempt（只含 stopped_because 和 how_to_fix 两段文本）",
+                    changed_fields(&previous_ticket["request"]["data"], &spec.data)
+                ),
             )?;
         }
         if pending.contains(&previous["id"]) {
@@ -695,6 +698,20 @@ fn same_signed_request(previous: &Value, next: &Value) -> bool {
                         .all(|v| v.as_str().is_some_and(|s| !s.trim().is_empty()))
             })
         })
+}
+
+/// Names the fields of a re-issued request that no longer say what was signed.
+fn changed_fields(previous: &Value, next: &Value) -> String {
+    let keys: BTreeSet<&String> = [previous, next]
+        .into_iter()
+        .filter_map(Value::as_object)
+        .flat_map(|fields| fields.keys())
+        .collect();
+    keys.into_iter()
+        .filter(|key| *key != "request_revision" && previous.get(*key) != next.get(*key))
+        .map(|key| format!("data.{key}"))
+        .collect::<Vec<_>>()
+        .join("、")
 }
 
 fn reissuable(ticket: &Value, root: &str, execution: &str) -> bool {
@@ -1616,6 +1633,15 @@ mod tests {
             &json!({"title":"t","constraints":"c","request_revision":2,"scope":["a"],
                 "previous_attempt":{"stopped_because":"x","new_scope":"y"}})
         ));
+    }
+    #[test]
+    fn a_refused_reissue_names_the_fields_that_changed() {
+        let signed = json!({"title":"t","constraints":"c","request_revision":1,"scope":"a"});
+        let next = json!({"title":"t","constraints":"d","request_revision":2,"note":"x"});
+        assert_eq!(
+            changed_fields(&signed, &next),
+            "data.constraints、data.note、data.scope"
+        );
     }
     #[test]
     fn a_newly_signed_definition_is_a_new_basis_not_a_reissue() {

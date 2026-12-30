@@ -215,7 +215,7 @@ def collect_agents(client, out, tree, *, recovery_driver=None):
         expected = (
             config["workflow_ref"]
             if identity == root
-            else "software-development.workflow-task-development:25"
+            else "software-development.workflow-task-development:26"
         )
         assert run["workflow_ref"] == expected
         document = run["plan"]["document"]

@@ -24,7 +24,9 @@
         "software-development.workflow-feature-development:30",
         "software-development.workflow-task-development:24",
         "software-development.workflow-feature-development:31",
-        "software-development.workflow-task-development:25"
+        "software-development.workflow-task-development:25",
+        "software-development.workflow-feature-development:32",
+        "software-development.workflow-task-development:26"
       ]
     },
     {
@@ -37,7 +39,9 @@
         "software-development.workflow-feature-development:30",
         "software-development.workflow-task-development:24",
         "software-development.workflow-feature-development:31",
-        "software-development.workflow-task-development:25"
+        "software-development.workflow-task-development:25",
+        "software-development.workflow-feature-development:32",
+        "software-development.workflow-task-development:26"
       ]
     }
   ],

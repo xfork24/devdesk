@@ -28,6 +28,115 @@ fn visible_frozen_port<'a>(
     Ok(Some(port))
 }
 
+/// One value the step may page: its id, the pointer it was granted with (`None` for any) and
+/// what it is.
+type Readable = (Id, Option<String>, String);
+
+/// Everything the declared inputs and the rework of this execution let it read by id.
+fn readable(
+    steps: &[StepExecution],
+    step: &StepDefinition,
+    execution: &StepExecution,
+) -> Vec<Readable> {
+    let mut found: Vec<Readable> = Vec::new();
+    for (port, binding) in &step.inputs {
+        if step.access.workspace_input_internal
+            && step.access.workspace_input.as_ref() == Some(port)
+        {
+            continue;
+        }
+        let about = format!("输入 {port}");
+        match binding {
+            InputBinding::Source { source } if source.step != "$input" => {
+                let produced = steps
+                    .iter()
+                    .find(|e| e.step == source.step)
+                    .and_then(|e| e.outputs.get(&source.port));
+                if let Some(id) = produced {
+                    found.push((id.clone(), Some(source.pointer.clone()), about));
+                }
+            }
+            InputBinding::Material { material_ref } => {
+                found.push((material_ref.clone(), Some(String::new()), about));
+            }
+            _ => {}
+        }
+    }
+    if let Some(rework) = &execution.rework {
+        let assessed = ["producer_output_id", "report_output_id"]
+            .into_iter()
+            .filter_map(|key| rework.assessment[key].as_str());
+        for id in rework
+            .outputs
+            .values()
+            .map(String::as_str)
+            .chain(assessed)
+            .collect::<std::collections::BTreeSet<_>>()
+        {
+            found.push((id.to_owned(), None, "返工依据".into()));
+        }
+    }
+    found
+}
+
+/// Names what this step could read instead of the id or the field it asked for.
+fn unreadable(id: &str, pointer: &str, readable: &[Readable]) -> String {
+    let choices = readable
+        .iter()
+        .map(|(id, pointer, about)| match pointer.as_deref() {
+            None => format!("{about} ids=[{id}]"),
+            Some("") => format!("{about} ids=[{id}]，不写 pointer"),
+            Some(pointer) => format!("{about} ids=[{id}]，pointer={pointer}"),
+        })
+        .collect::<Vec<_>>();
+    let choices = if choices.is_empty() {
+        "没有可按编号读取的产物，输入内容见任务正文".to_owned()
+    } else {
+        choices.join("；")
+    };
+    let wrong = if readable.iter().any(|(known, ..)| known == id) {
+        format!("产物 {id} 可读，但不能用 pointer={pointer}")
+    } else {
+        format!("产物 {id} 不在本步骤的读取范围内")
+    };
+    format!(
+        "只能读取当前步骤显式输入、已转交的平台材料及原返工产物的声明字段。{wrong}。本步骤可读：{choices}。确需其他材料时以 needs_input 或 needs_manager 说明缺什么，由主管转交"
+    )
+}
+
+#[test]
+fn a_refused_read_lists_what_the_step_may_read() {
+    let step: StepDefinition = serde_json::from_value(json!({
+        "key":"review","name":"review","stage":"do","executor":{"type":"agent"},
+        "inputs":{"table":{"type":"source","source":{"step":"draft","port":"result","pointer":"/table"}},
+            "note":{"type":"material","material_ref":"m-1"},
+            "goal":{"type":"constant","value":"x"}}}))
+    .unwrap();
+    let mut execution = crate::workflow_recovery::example_step("review", "running");
+    execution.rework = Some(
+        serde_json::from_value(json!({"previous_execution_id":"p","reason":"r",
+            "outputs":{"result":"old"},"assessment":{"report_output_id":"report"}}))
+        .unwrap(),
+    );
+    let mut producer = crate::workflow_recovery::example_step("draft", "completed");
+    producer.outputs = std::collections::BTreeMap::from([("result".into(), "o-1".into())]);
+    let may_read = readable(&[producer], &step, &execution);
+    let said = unreadable("other", "", &may_read);
+    for part in [
+        "产物 other 不在本步骤的读取范围内",
+        "输入 table ids=[o-1]，pointer=/table",
+        "输入 note ids=[m-1]，不写 pointer",
+        "返工依据 ids=[old]",
+        "返工依据 ids=[report]",
+        "needs_manager",
+    ] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    assert!(
+        unreadable("o-1", "/rows", &may_read).contains("产物 o-1 可读，但不能用 pointer=/rows")
+    );
+}
+
 #[test]
 fn evidence_refs_only_page_current_explicit_inputs() {
     let mut step: StepDefinition=serde_json::from_value(json!({
@@ -209,7 +318,7 @@ impl Engine {
                 err(
                     "schema_validation",
                     format!(
-                        "待检查草稿 {}。整份重写容易再次出错，可改用 edits 按字段分几次提交，每次只写一段",
+                        "待检查草稿 {}。整份重写容易再次出错，可改用 edits 按字段分几次提交，每次只写一段：先写上级（例如 {{\"path\":\"/contract\",\"value\":{{}}}}），再写它下面的字段，已保存的内容不用重发",
                         crate::draft_edits::syntax_error(encoded, &e)
                     ),
                 )
@@ -467,7 +576,7 @@ impl Engine {
             };
             require(
                 authorized || supplemental.is_some(),
-                "只能读取当前步骤显式输入、已转交的平台材料及原返工产物的声明字段",
+                unreadable(&id, pointer, &readable(&instance.steps, step, execution)),
             )?;
             if let Some(supplemental) = supplemental {
                 reads = reads.merge(supplemental.versions().iter().cloned())?;

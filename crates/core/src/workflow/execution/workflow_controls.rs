@@ -13,6 +13,196 @@ use crate::{
 #[path = "countersign.rs"]
 mod countersign;
 
+/// Whether a person may be asked for this call at all, and everything its arguments lack.
+fn requested_call(operation: &str, arguments: &Value, instance: &str, plan: &str) -> Result<()> {
+    let mut problems = Problems::default();
+    problems.check(require(
+        crate::controllers::is_control_tool(operation)
+            || matches!(operation, "workflow.step.confirm" | "workflow.step.approve"),
+        format!(
+            "不是可请求的人类决定：operation={operation}。operation 填批准后要执行的工具全名，例如 workflow.step.approve、workflow.step.rework、workflow.step.input、workflow.change.apply"
+        ),
+    ));
+    if arguments["plan_revision_id"] != plan {
+        let nested = if arguments["arguments"].is_object() {
+            "参数多包了一层：把 arguments.arguments 里的字段直接写在 arguments 下。"
+        } else {
+            ""
+        };
+        problems.add(err(
+            "blocked",
+            format!(
+                "arguments.plan_revision_id 必填，须为 instance_id={instance} 的当前计划 {plan}，实际为 {}。顶层 plan_revision_id 不能替代它。{nested}计划已变化时先重新核对原请求",
+                arguments["plan_revision_id"]
+            ),
+        ));
+    }
+    if (operation.starts_with("workflow.step.") || operation == "workflow.execution.reconcile")
+        && arguments["execution_id"].as_str().is_none_or(str::is_empty)
+    {
+        problems.add(err(
+            "invalid_params",
+            "arguments.execution_id 必填。请使用 workflow.inspect 返回的当前步骤 execution.id，步骤名和产物 ID 不能作为执行 ID",
+        ));
+    }
+    if let Some(target) = arguments["instance_id"]
+        .as_str()
+        .or_else(|| arguments["id"].as_str())
+    {
+        problems.check(require(
+            target == instance,
+            format!(
+                "决定目标与流程不一致：arguments.instance_id 为 {target}，顶层 instance_id 为 {instance}。两处填步骤所在的同一流程"
+            ),
+        ));
+    }
+    problems.settle()
+}
+
+/// A step call a person decides carries the versions the manager read, all of them current.
+fn require_step_versions(
+    execution: &StepExecution,
+    step_revision: u64,
+    control_version: u64,
+    operation: &str,
+    arguments: &Value,
+) -> Result<()> {
+    let mut problems = Problems::default();
+    for (field, current) in [
+        ("expected_step_revision", step_revision),
+        ("control_version", control_version),
+    ] {
+        problems.check(require(
+            arguments[field] == current,
+            format!(
+                "arguments.{field} 须为 {current}，实际为 {}",
+                arguments[field]
+            ),
+        ));
+    }
+    if operation == "workflow.step.input" && execution.status != StepExecutionStatus::WaitingInput {
+        let instead = match execution.status {
+            StepExecutionStatus::Completed => "已完成的步骤改用 workflow.step.rework 返工",
+            StepExecutionStatus::Failed => "失败的步骤按 workflow.inspect 的 recovery 恢复",
+            _ => "请按 workflow.inspect 的 possible_actions 选择此步骤现在可做的操作",
+        };
+        problems.add(err(
+            "blocked",
+            format!("只有等待输入（waiting_input）的步骤能补充输入。{instead}"),
+        ));
+    }
+    problems.settle().map_err(|mut error| {
+        error.message = format!(
+            "请核对步骤「{}」的执行 {}（当前状态 {}）：{}。重新读取 workflow.inspect，确认原请求仍适用后再提交",
+            execution.step,
+            execution.id,
+            execution.status.name(),
+            error.message
+        );
+        error
+    })
+}
+
+/// A decision on a result names exactly the result that is waiting for it.
+fn require_exact_result(execution: &StepExecution, arguments: &Value) -> Result<()> {
+    let mut problems = Problems::default();
+    problems.check(require(
+        matches!(
+            execution.status,
+            StepExecutionStatus::AwaitingAcceptance | StepExecutionStatus::WaitingConfirmation
+        ),
+        format!(
+            "步骤「{}」当前状态为 {}，只有 awaiting_acceptance 或 waiting_confirmation 的结果能请人决定",
+            execution.step,
+            execution.status.name()
+        ),
+    ));
+    for (field, current) in [
+        ("input_digest", json!(execution.input_digest)),
+        ("outputs", json!(execution.outputs)),
+    ] {
+        problems.check(require(
+            arguments[field] == current,
+            format!(
+                "arguments.{field} 须为 {current}，实际为 {}",
+                arguments[field]
+            ),
+        ));
+    }
+    problems.settle().map_err(|mut error| {
+        error.message = format!("决定必须绑定当前可接纳的原产物。{}", error.message);
+        error
+    })
+}
+
+#[test]
+fn a_refused_decision_request_names_every_argument_to_correct() {
+    let refused = |operation: &str, arguments: Value| {
+        requested_call(operation, &arguments, "run", "plan-2").unwrap_err()
+    };
+    // The call was wrapped once more and its plan only stands at the top.
+    let error = refused(
+        "workflow.step.rework",
+        json!({"arguments":{"plan_revision_id":"plan-2"},"instance_id":"other"}),
+    );
+    assert_eq!(error.code, "blocked");
+    for part in [
+        "arguments.plan_revision_id 必填，须为 instance_id=run 的当前计划 plan-2，实际为 null",
+        "多包了一层",
+        "arguments.execution_id 必填",
+        "arguments.instance_id 为 other",
+    ] {
+        assert!(error.message.contains(part), "{part}: {error:?}");
+    }
+    let good = json!({"plan_revision_id":"plan-2","execution_id":"e"});
+    let error = refused("approve", good.clone());
+    assert!(error.message.contains("workflow.step.approve"), "{error:?}");
+    requested_call("workflow.step.rework", &good, "run", "plan-2").unwrap();
+}
+
+#[test]
+fn a_step_decision_names_only_what_differs_and_what_to_do_instead() {
+    let mut execution = crate::workflow_recovery::example_step("review", "completed");
+    execution.outputs = std::collections::BTreeMap::from([("result".into(), "o".into())]);
+    let check = |operation: &str, arguments: Value| {
+        require_step_versions(&execution, 6, 1, operation, &arguments)
+    };
+    let error = check(
+        "workflow.step.rework",
+        json!({"expected_step_revision":5,"control_version":1}),
+    )
+    .unwrap_err();
+    assert!(
+        error
+            .message
+            .contains("arguments.expected_step_revision 须为 6，实际为 5"),
+        "{error:?}"
+    );
+    assert!(
+        !error.message.contains("arguments.control_version"),
+        "{error:?}"
+    );
+    assert!(!error.message.contains("waiting_input"), "{error:?}");
+    let error = check(
+        "workflow.step.input",
+        json!({"expected_step_revision":6,"control_version":1}),
+    )
+    .unwrap_err();
+    assert!(
+        error.message.contains("completed") && error.message.contains("workflow.step.rework"),
+        "{error:?}"
+    );
+    let error =
+        require_exact_result(&execution, &json!({"input_digest":"i","outputs":{}})).unwrap_err();
+    for part in [
+        "当前状态为 completed",
+        "arguments.outputs 须为 {\"result\":\"o\"}",
+    ] {
+        assert!(error.message.contains(part), "{part}: {error:?}");
+    }
+    assert!(!error.message.contains("input_digest"), "{error:?}");
+}
+
 fn permits_automatic_rework(policy: &WorkflowControlPolicy) -> bool {
     policy.allowed_operations.contains("rework") && !policy.human_operations.contains("rework")
 }
@@ -68,8 +258,41 @@ fn required_decisions_cannot_be_signed_by_chat() {
     assert!(require_explicit_decision("orchestration.input", &["review".into()]).is_ok());
 }
 
+/// Other commits may land while a command is decided. Loop fuel, not a limit.
+pub(crate) const ATTEMPTS: usize = 8;
+
+/// A version the platform read for itself was overtaken before the commit. The
+/// caller neither stated it nor can correct it. A version the caller did state
+/// is refused before the commit and carries no such context.
+pub(crate) fn overtaken(error: &Error) -> bool {
+    error.retryable_conflict()
+        && error
+            .context
+            .iter()
+            .any(|context| context.operation == "verify_read_set")
+}
+
 impl Engine {
+    /// Decides a workflow command on the current facts. When something the
+    /// platform read changes meanwhile, it reads again with the same command, so
+    /// only a version the caller stated comes back as a conflict.
     pub(crate) fn native_workflow_command(
+        &self,
+        method: &str,
+        c: &Command,
+        fingerprint: &str,
+        context: &InvocationContext,
+    ) -> Result<Option<Value>> {
+        for attempt in 1.. {
+            match self.native_workflow_command_once(method, c, fingerprint, context) {
+                Err(error) if overtaken(&error) && attempt < ATTEMPTS => {}
+                result => return result,
+            }
+        }
+        unreachable!("the final attempt returns")
+    }
+
+    fn native_workflow_command_once(
         &self,
         method: &str,
         c: &Command,
@@ -137,24 +360,9 @@ impl Engine {
             if let Some(receipt) = self.store.replay_commit(&c.command_id, fingerprint)? {
                 return Ok(Some(receipt.result));
             }
-            // External human review can revoke an automatically assigned manager.
-            // The manager may finish startup concurrently. Refresh only the
-            // internal witnesses and keep the exact signed step arguments.
-            let attempts = if matches!(
-                method,
-                "workflow.step.human_review" | "workflow.step.rework" | "workflow.step.retry"
-            ) {
-                3
-            } else {
-                1
-            };
-            for attempt in 0..attempts {
-                match self.native_workflow_execution_control(method, c, fingerprint, context) {
-                    Err(error) if error.retryable_conflict() && attempt + 1 < attempts => {}
-                    result => return result.map(Some),
-                }
-            }
-            unreachable!("the final bounded attempt always returns");
+            return self
+                .native_workflow_execution_control(method, c, fingerprint, context)
+                .map(Some);
         }
         if method == "workflow.step.dispatch" {
             if let Some(receipt) = self.store.replay_commit(&c.command_id, fingerprint)? {
@@ -581,36 +789,14 @@ impl Engine {
             .map_err(|error| error.with_context("workflow.decision.request", read_current()))?;
         let operation = text(&c.payload, "operation")?;
         text(&c.payload, "reason")?;
-        require(
-            crate::controllers::is_control_tool(&operation)
-                || matches!(
-                    operation.as_str(),
-                    "workflow.step.confirm" | "workflow.step.approve"
-                ),
-            "不是可请求的人类决定",
-        )?;
         let arguments = &c.payload["arguments"];
-        if !arguments.is_object()
-            || arguments["plan_revision_id"] != root.instance.active_plan_revision_id
-        {
-            return Err(err("blocked", format!(
-                "arguments.plan_revision_id 必填，须与 instance_id={} 的原计划 {} 一致。顶层 plan_revision_id 不能替代它。计划已变化时先重新核对原请求。",
-                root.record.id, root.instance.active_plan_revision_id
-            )).with_context("workflow.decision.request", read_current()));
-        }
-        if (operation.starts_with("workflow.step.") || operation == "workflow.execution.reconcile")
-            && arguments["execution_id"].as_str().is_none_or(str::is_empty)
-        {
-            return Err(err("invalid_params",
-                "arguments.execution_id 必填。请使用 workflow.inspect 返回的当前步骤 execution.id，步骤名和产物 ID 不能作为执行 ID。")
-                .with_context("workflow.decision.request", read_current()));
-        }
-        if let Some(target) = arguments["instance_id"]
-            .as_str()
-            .or_else(|| arguments["id"].as_str())
-        {
-            require(target == root.record.id, "决定目标与流程不一致")?;
-        }
+        requested_call(
+            &operation,
+            arguments,
+            &root.record.id,
+            &root.instance.active_plan_revision_id,
+        )
+        .map_err(|error| error.with_context("workflow.decision.request", read_current()))?;
         if operation == "workflow.change.apply" {
             self.require_applicable_change(root, arguments, context)
                 .map_err(|error| error.with_context("workflow.decision.request", read_current()))?;
@@ -630,22 +816,17 @@ impl Engine {
             let resources = root.step(self, &text(arguments, "execution_id")?)?;
             self.require_execution_time(&resources)?;
             commit.witness(resources.reads.versions().iter().cloned())?;
-            require(
-                matches!(
-                    resources.execution.status,
-                    StepExecutionStatus::AwaitingAcceptance
-                        | StepExecutionStatus::WaitingConfirmation
-                ) && arguments["input_digest"] == resources.execution.input_digest
-                    && arguments["outputs"] == json!(resources.execution.outputs),
-                "决定必须绑定当前可接纳的原产物",
-            )?;
+            require_exact_result(&resources.execution, arguments)?;
             if matches!(context.actor(), WorkflowActor::Controller { .. })
                 && (self.check_recovery(commit, &resources)?.is_some()
                     || self.review_recovery(commit, root, &resources)?["status"] == "needs_manager")
             {
                 return Err(err(
                     "technical_recovery_pending",
-                    "当前结果须先走适用的恢复和返工流程",
+                    format!(
+                        "当前结果须先走适用的恢复和返工流程。{}",
+                        self.pending_recovery(root, &resources)?
+                    ),
                 ));
             }
             if !matches!(context.actor(), WorkflowActor::Human)
@@ -1211,18 +1392,12 @@ impl Engine {
         arguments: &Value,
     ) -> Result<()> {
         let resources = root.step(self, &text(arguments, "execution_id")?)?;
-        require(
-            (operation != "workflow.step.input"
-                || resources.execution.status == StepExecutionStatus::WaitingInput)
-                && arguments["expected_step_revision"] == resources.step.revision
-                && arguments["control_version"] == root.instance.control_version,
-            format!(
-                "请核对 arguments.execution_id={}、arguments.expected_step_revision={}、arguments.control_version={}。补充输入时还要求原执行处于等待输入。当前状态：{:?}。",
-                resources.execution.id,
-                resources.step.revision,
-                root.instance.control_version,
-                resources.execution.status
-            ),
+        require_step_versions(
+            &resources.execution,
+            resources.step.revision,
+            root.instance.control_version,
+            operation,
+            arguments,
         )?;
         if operation == "workflow.step.input" {
             text(arguments, "input").map_err(|_| {
@@ -1290,7 +1465,10 @@ impl Engine {
             {
                 return Err(err(
                     "technical_recovery_pending",
-                    "调度 Agent 须先处理此执行的可恢复异常",
+                    format!(
+                        "调度 Agent 须先处理此执行的可恢复异常，暂不能请人决定 {operation}。{}",
+                        crate::workflow_recovery::recovery_next_step(&resources.execution, &ready)
+                    ),
                 ));
             }
         }

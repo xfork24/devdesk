@@ -39,6 +39,106 @@ struct ReworkSelection {
     acceptance_requirements: String,
 }
 
+/// The selection names a policy the plan declares and a target that policy allows.
+fn require_declared_policy(
+    document: &WorkflowDefinition,
+    selection: &ReworkSelection,
+) -> Result<()> {
+    let mut problems = Problems::default();
+    problems.check(require(
+        !selection.assessment.trim().is_empty()
+            && !selection.acceptance_requirements.trim().is_empty(),
+        "rework.assessment 和 rework.acceptance_requirements 须为非空文本，写明根因、影响范围、选择理由及验收要求",
+    ));
+    let targets = |policy: &ReworkPolicy| {
+        policy
+            .allowed_targets
+            .iter()
+            .filter_map(|target| json!(target).as_str().map(str::to_owned))
+            .collect::<Vec<_>>()
+            .join(" 或 ")
+    };
+    match document.rework_policies.get(&selection.policy) {
+        Some(policy) => {
+            problems.check(require(
+                policy.allowed_targets.contains(&selection.target),
+                format!(
+                    "Workflow 未允许所选返工方式：策略 {} 的 rework.target 只能是 {}",
+                    selection.policy,
+                    targets(policy)
+                ),
+            ));
+        }
+        None => {
+            let declared = document
+                .rework_policies
+                .iter()
+                .map(|(name, policy)| {
+                    let reviews = document
+                        .review_policies
+                        .values()
+                        .filter(|review| &review.rework_policy == name)
+                        .map(|review| review.review_step.as_str())
+                        .collect::<Vec<_>>();
+                    format!(
+                        "{name}（评审步骤 {}，target 可填 {}）",
+                        reviews.join("、"),
+                        targets(policy)
+                    )
+                })
+                .collect::<Vec<_>>();
+            let choices = if declared.is_empty() {
+                "本流程没有声明返工策略，不能用本工具，请按 workflow.inspect 的 possible_actions 办理"
+                    .to_owned()
+            } else {
+                format!("本流程声明的策略：{}", declared.join("；"))
+            };
+            problems.add(err(
+                "invalid_params",
+                format!(
+                    "未声明的返工策略 {}。rework.policy 填驳回本次交付的评审步骤所绑定的策略名。{choices}",
+                    selection.policy
+                ),
+            ));
+        }
+    }
+    problems.settle()
+}
+
+#[test]
+fn an_undeclared_rework_policy_lists_the_declared_ones() {
+    let document: WorkflowDefinition = serde_json::from_value(json!({"schema_version":6,
+        "steps":[],
+        "rework_policies":{"redo":{"entry_step":"build","allowed_targets":["producer_step"],"max_reworks":2}},
+        "review_policies":{"r":{"review_step":"check","rework_policy":"redo",
+            "rejected_when":{"op":"always"},"allow_human_approval":false}}}))
+    .unwrap();
+    let selection = |policy: &str, target: &str| -> ReworkSelection {
+        serde_json::from_value(
+            json!({"policy":policy,"target":target,"review_instance_id":"i",
+            "review_execution_id":"e","report_output_id":"o","assessment":"a",
+            "acceptance_requirements":"b"}),
+        )
+        .unwrap()
+    };
+    require_declared_policy(&document, &selection("redo", "producer_step")).unwrap();
+    let refused =
+        require_declared_policy(&document, &selection("standard", "producer_step")).unwrap_err();
+    assert_eq!(refused.code, "invalid_params");
+    for part in [
+        "未声明的返工策略 standard",
+        "redo（评审步骤 check，target 可填 producer_step）",
+    ] {
+        assert!(refused.message.contains(part), "{part}: {refused:?}");
+    }
+    let refused =
+        require_declared_policy(&document, &selection("redo", "child_workflow")).unwrap_err();
+    assert!(
+        refused.message.contains("只能是 producer_step"),
+        "{refused:?}"
+    );
+}
+
 pub(crate) fn budget_id(instance: &ConfiguredWorkflowInstance, policy: &str) -> Id {
     format!(
         "rework-budget:{}",
@@ -371,22 +471,7 @@ impl Engine {
         )?;
         let selection: ReworkSelection = serde_json::from_value(p["rework"].clone())
             .map_err(|e| err("invalid_params", e.to_string()))?;
-        require(
-            !selection.assessment.trim().is_empty()
-                && !selection.acceptance_requirements.trim().is_empty(),
-            "经理需记录根因、影响范围、选择理由及验收要求",
-        )?;
-        let policy = root
-            .instance
-            .plan
-            .document
-            .rework_policies
-            .get(&selection.policy)
-            .ok_or_else(|| err("invalid_params", "未声明的返工策略"))?;
-        require(
-            policy.allowed_targets.contains(&selection.target),
-            "Workflow 未允许所选返工方式",
-        )?;
+        require_declared_policy(&root.instance.plan.document, &selection)?;
         let review = WorkflowHeaderFacts::read(self, &selection.review_instance_id)?;
         require(
             review.instance.root_instance_id == root.instance.root_instance_id,
@@ -412,7 +497,10 @@ impl Engine {
         if review.record.id == root.record.id {
             require(
                 review_policy.rework_policy == selection.policy,
-                "评审与返工策略不匹配",
+                format!(
+                    "评审与返工策略不匹配：评审步骤 {} 的 rework.policy 须为 {}，实际为 {}",
+                    e.step, review_policy.rework_policy, selection.policy
+                ),
             )?;
         }
         let human_rejection = self.exact_human_review_rejection(commit, &resources)?;

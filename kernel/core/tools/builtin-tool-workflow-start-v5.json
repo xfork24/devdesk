@@ -1,0 +1,73 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-workflow-start",
+  "revision": 5,
+  "name": "Start Workflow",
+  "scope": "global",
+  "data": {
+    "qualified_name": "workflow.start",
+    "description": "按工作流定义启动一个实例，并绑定角色与 Agent、标准和权限配置，返回实例编号。每个主管只启动一次，启动后不会自动执行步骤。调用前先用 workflow.inspect 读取事项配置。处于规划阶段（返回中有 planning）时，用 inputs.plan 提交计划。计划被拒时，按报错一次改完，用 inputs.plan_edits 重新提交。",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "description": "启动理由"
+        },
+        "decision_ref": {
+          "type": "string",
+          "description": "启动须人工批准时填批准后得到的决定编号，否则省略"
+        },
+        "workflow_ref": {
+          "type": "string",
+          "description": "要启动的工作流，格式为“标识:修订”，只能从 workflow.inspect 列出的可选项中选。规划阶段照抄 planning 中的 workflow_ref"
+        },
+        "role_agent_bindings": {
+          "type": "object",
+          "description": "角色到 Agent 引用的对应关系，值格式为“标识:修订”。规划阶段照抄 planning 中的 role_agent_bindings"
+        },
+        "inputs": {
+          "type": "object",
+          "description": "规划阶段只能填 {\"plan\": …} 或 {\"plan_edits\": …}，二选一，不能再带其他字段。不在规划阶段时，填该工作流声明的输入端口",
+          "properties": {
+            "plan": {
+              "description": "完整计划，对象：{\"reason\", \"nodes\", \"result\", \"outputs\"?, \"waivers\"?}。reason 写明这样拆分的理由。nodes 每项须有唯一的 key，另可有 task、dependencies（前置节点的 key）、role_ref、tool_ref、workflow_ref、inputs、delivery_ref、confirmation（automatic 或 human）、harness_permission_ref、sandbox_permission_ref、required_skill_refs、workspace_input，不能有其他字段。result 填最终节点的 key，它的交付类型须与 planning.compose_contract.required_outputs 一致，其余节点都要直接或间接供它使用。planning 中列出的必选决定、委托授权和交接节点都要保留。引用只能取自 planning 列出的可选项。交付固定的工作流改填 {\"from_delivery\": true, \"reason\", \"nodes\":[{\"key\",\"task\"?,\"dependencies\"?}], \"result\"}，规则见 planning"
+            },
+            "plan_edits": {
+              "description": "只改被拒计划中有误的部分：{\"refused_call\", \"edits\":[{\"path\", \"value\"}, {\"path\", \"remove\": true}]}。refused_call 填被拒回执中给出的调用编号。path 是计划内的 JSON 指针，例如 /nodes/0/task，value 与 remove 二选一。一次改完报错列出的全部问题"
+            }
+          }
+        },
+        "standard_ref": {
+          "type": "string",
+          "description": "采用的标准，格式为“标识:修订”，可省略"
+        },
+        "work_configuration_ref": {
+          "type": "string",
+          "description": "采用的工作配置，格式为“标识:修订”，可省略"
+        },
+        "harness_permission_ref": {
+          "type": "string",
+          "description": "采用的权限配置，格式为“标识:修订”，可省略"
+        },
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "规划阶段照抄 planning 中的 expected_revision。其他情况取读取事项时得到的当前版本"
+        }
+      },
+      "required": [
+        "workflow_ref",
+        "role_agent_bindings",
+        "expected_revision"
+      ],
+      "additionalProperties": false,
+      "description": "expected_revision、execution_id 和 expected_step_revision 取自同一次读取。版本冲突时重新核对情况再决定，不要只换成新版本号重试。control_version 或 plan_revision_id 变化后，旧请求作废。"
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

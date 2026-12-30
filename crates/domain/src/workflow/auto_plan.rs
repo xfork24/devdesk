@@ -99,13 +99,14 @@ fn require_decisions(workflow: &WorkflowDefinition, contract: &ComposeContract) 
             .get("result")
             .map(|port| port.delivery_ref.clone())
     };
+    let mut problems = Problems::default();
     for step in &workflow.steps {
         let Some(profile) = delivers(step).and_then(|id| contract.step_profiles.get(&id)) else {
             continue;
         };
         let earlier = workflow.ancestors(step);
         for decision in &profile.decided_by {
-            require(
+            problems.check(require(
                 workflow.steps.iter().any(|s| {
                     earlier.contains(s.key.as_str())
                         && s.confirmation == ConfirmationPolicy::Human
@@ -115,10 +116,10 @@ fn require_decisions(workflow: &WorkflowDefinition, contract: &ComposeContract) 
                     "节点 {} 之前缺少基础流程要求的决定：请加入交付 {decision} 的节点，并让 {} 依赖它",
                     step.key, step.key
                 ),
-            )?;
+            ));
         }
     }
-    Ok(())
+    problems.settle()
 }
 
 /// Tags that make a base step an obligation of every plan composed from it: a
@@ -132,11 +133,7 @@ const OBLIGATION_TAGS: &[&str] = &[
 
 /// Every obligation step of the base workflow has a node producing its
 /// delivery in the composed plan, or the plan is refused naming what is missing.
-fn require_obligations(steps: &[Value], contract: &ComposeContract) -> Result<()> {
-    let produced: BTreeSet<&str> = steps
-        .iter()
-        .filter_map(|step| step["outputs"]["result"]["delivery_ref"].as_str())
-        .collect();
+fn require_obligations(produced: &BTreeSet<Id>, contract: &ComposeContract) -> Result<()> {
     let mut missing: Vec<String> = Vec::new();
     for (id, profile) in &contract.step_profiles {
         let Some(tag) = profile
@@ -155,7 +152,7 @@ fn require_obligations(steps: &[Value], contract: &ComposeContract) -> Result<()
     require(
         missing.is_empty(),
         format!(
-            "计划缺少基础流程必经的步骤：{}。自行规划可以重排和合并工作，但不能去掉人工决定、委托授权和交接；请按基础流程补齐这些交付",
+            "计划缺少基础流程必经的步骤：{}。自行规划可以重排和合并工作，但不能去掉人工决定、委托授权和交接；请为每一项加入一个节点，delivery_ref 写该交付类型，并接到最终交付节点的上游",
             missing.join("、")
         ),
     )
@@ -272,7 +269,7 @@ fn all_nodes<T>(
     check: impl Fn(&ProposedNode) -> Result<T>,
 ) -> Result<Vec<T>> {
     let mut passed = Vec::with_capacity(nodes.len());
-    let mut refused: Option<Error> = None;
+    let mut refused = Problems::default();
     for node in nodes {
         match check(node) {
             Ok(value) => passed.push(value),
@@ -280,15 +277,24 @@ fn all_nodes<T>(
                 if !error.message.contains(&node.key) {
                     error.message = format!("节点 {}：{}", node.key, error.message);
                 }
-                match &mut refused {
-                    Some(first) => first.message = format!("{}；{}", first.message, error.message),
-                    None => refused = Some(error),
-                }
+                refused.add(error);
             }
         }
     }
-    refused.map_or(Ok(passed), Err)
+    refused.settle().map(|()| passed)
 }
+
+fn allowed<'a>(names: impl Iterator<Item = &'a Id>) -> String {
+    let names: Vec<&str> = names.map(String::as_str).collect();
+    if names.is_empty() {
+        "（没有可用的取值）".into()
+    } else {
+        names.join("、")
+    }
+}
+
+/// What each kind of node must say, repeated whenever a plan cannot be read.
+const NODE_FIELDS: &str = "每个节点必须写 key（计划内唯一）。Agent 节点写 task 和 role_ref，工具节点写 tool_ref，子流程节点写 workflow_ref。dependencies 写所依赖节点的 key，可省略";
 
 impl AgentPlanProposal {
     /// Reads a manager's plan and names every node that is not readable, by its place and key,
@@ -305,14 +311,145 @@ impl AgentPlanProposal {
                 Some(format!("第 {} 个节点（{key}）：{error}", index + 1))
             })
             .collect::<Vec<_>>();
+        let mut refused = Problems::default();
         if !unreadable.is_empty() {
-            return Err(err(
+            refused.add(err(
                 "invalid_workflow",
-                format!("计划节点格式不对。{}", unreadable.join("；")),
+                format!("计划节点格式不对。{}。{NODE_FIELDS}", unreadable.join("；")),
             ));
         }
-        serde_json::from_value(plan.clone())
-            .map_err(|error| err("invalid_workflow", format!("计划格式不对：{error}")))
+        // Read without its nodes, the plan still shows what is wrong around them.
+        let mut outline = plan.clone();
+        if !refused.is_empty() {
+            outline["nodes"] = json!([]);
+        }
+        let read = refused.check(serde_json::from_value::<Self>(outline).map_err(|error| {
+            err(
+                "invalid_workflow",
+                format!(
+                    "计划格式不对：{error}。inputs.plan 须为 {{reason, nodes, result}}，result 写最终交付节点的 key"
+                ),
+            )
+        }));
+        refused.settle()?;
+        read.ok_or_else(|| err("invalid_workflow", "计划格式不对"))
+    }
+
+    /// The nodes the outputs are made from: the named ones and everything they wait for.
+    fn contributing<'a>(
+        &'a self,
+        keys: &BTreeSet<&str>,
+        outputs: &'a BTreeMap<String, String>,
+    ) -> BTreeSet<&'a str> {
+        let mut found: BTreeSet<&str> = BTreeSet::new();
+        let mut queue: Vec<String> = outputs.values().cloned().collect();
+        while let Some(key) = queue.pop() {
+            if let Some(node) = self.nodes.iter().find(|node| node.key == key)
+                && found.insert(node.key.as_str())
+            {
+                queue.extend(node.waits_for(keys));
+            }
+        }
+        found
+    }
+
+    /// The delivery type a node produces: the one its output port demands, the one it names,
+    /// or the default of the tool or workflow it runs.
+    fn delivery_of(
+        node: &ProposedNode,
+        demanded: &BTreeMap<&str, &str>,
+        default_delivery: &str,
+        contract: &ComposeContract,
+    ) -> Id {
+        if let Some(required) = demanded.get(node.key.as_str()) {
+            return (*required).to_owned();
+        }
+        let named = node.delivery_ref.as_ref();
+        let by_tool = node.tool_ref.as_ref().and_then(|tool| {
+            contract
+                .tool_default_deliveries
+                .get(tool)
+                .or(contract.default_tool_delivery.as_ref())
+        });
+        let by_workflow = node
+            .workflow_ref
+            .as_ref()
+            .filter(|_| node.tool_ref.is_none())
+            .and_then(|workflow| contract.workflow_default_deliveries.get(workflow));
+        named
+            .or(by_tool)
+            .or(by_workflow)
+            .cloned()
+            .unwrap_or_else(|| default_delivery.to_owned())
+    }
+
+    /// Every output port the plan has to fill leads to one of its nodes.
+    fn check_outputs(
+        &self,
+        keys: &BTreeSet<&str>,
+        outputs: &BTreeMap<String, String>,
+        contract: &ComposeContract,
+    ) -> Result<()> {
+        let mut problems = Problems::default();
+        let nodes = || keys.iter().copied().collect::<Vec<_>>().join("、");
+        let place = |port: &str| {
+            if port == "result" {
+                "result".to_owned()
+            } else {
+                format!("outputs.{port}")
+            }
+        };
+        let known = |key: Option<&String>| key.is_some_and(|key| keys.contains(key.as_str()));
+        if contract.required_outputs.is_empty() && !known(outputs.get("result")) {
+            problems.add(err(
+                "blocked",
+                format!(
+                    "必须选择明确的最终交付节点：计划的 result 填一个节点的 key，当前为 {}，可填 {}",
+                    json!(outputs.get("result")),
+                    nodes()
+                ),
+            ));
+        }
+        for (port, delivery) in &contract.required_outputs {
+            if !outputs.contains_key(port) {
+                problems.add(err(
+                    "blocked",
+                    format!(
+                        "缺少领域输出端口 {port} 对应的交付节点：在计划的 {} 填产出 {delivery} 的节点 key，可填 {}",
+                        place(port),
+                        nodes()
+                    ),
+                ));
+            }
+        }
+        if !contract.required_outputs.is_empty() {
+            for (port, key) in outputs.iter().filter(|(_, key)| !known(Some(key))) {
+                problems.add(err(
+                    "blocked",
+                    format!(
+                        "输出端口 {port} 指向不存在的节点 {key}，{} 可填 {}",
+                        place(port),
+                        nodes()
+                    ),
+                ));
+            }
+        }
+        problems.settle()
+    }
+
+    /// Every node serves one of the outputs.
+    fn check_idle(&self, keys: &BTreeSet<&str>, outputs: &BTreeMap<String, String>) -> Result<()> {
+        let used = self.contributing(keys, outputs);
+        let idle: Vec<&str> = keys.difference(&used).copied().collect();
+        let ends: BTreeSet<&str> = outputs.values().map(String::as_str).collect();
+        require(
+            idle.is_empty(),
+            format!(
+                "存在与最终交付无关的节点：{}。让最终交付节点 {} 直接或间接依赖它们（写进 dependencies 或 inputs），或从计划中删除",
+                idle.join("、"),
+                ends.into_iter().collect::<Vec<_>>().join("、")
+            ),
+        )
     }
 
     fn checked(&self) -> Result<BTreeSet<&str>> {
@@ -323,7 +460,20 @@ impl AgentPlanProposal {
             .iter()
             .map(|n| n.key.as_str())
             .collect::<BTreeSet<_>>();
-        require(keys.len() == self.nodes.len(), "计划节点重复")?;
+        let mut seen = BTreeSet::new();
+        let repeated: BTreeSet<&str> = self
+            .nodes
+            .iter()
+            .map(|n| n.key.as_str())
+            .filter(|key| !seen.insert(*key))
+            .collect();
+        require(
+            repeated.is_empty(),
+            format!(
+                "计划节点重复：{}。每个节点的 key 须唯一",
+                repeated.into_iter().collect::<Vec<_>>().join("、")
+            ),
+        )?;
         all_nodes(&self.nodes, |node| {
             let deps = node.dependencies.iter().collect::<BTreeSet<_>>();
             let missing = deps
@@ -407,45 +557,37 @@ impl AgentPlanProposal {
                 output_bindings.insert("result".into(), result_key.clone());
             }
         }
-        if contract.required_outputs.is_empty() {
-            require(
-                output_bindings
-                    .get("result")
-                    .is_some_and(|key| keys.contains(key.as_str())),
-                "必须选择明确的最终交付节点",
-            )?;
-        } else {
-            for port in contract.required_outputs.keys() {
-                require(
-                    output_bindings
-                        .get(port)
-                        .is_some_and(|key| keys.contains(key.as_str())),
-                    format!("缺少领域输出端口 {port} 对应的交付节点"),
-                )?;
-            }
-            for (port, key) in &output_bindings {
-                require(
-                    keys.contains(key.as_str()),
-                    format!("输出端口 {port} 指向不存在的节点 {key}"),
-                )?;
-            }
-        }
+        let mut problems = Problems::default();
+        let ended = problems
+            .check(self.check_outputs(&keys, &output_bindings, contract))
+            .is_some();
 
         // Map node key -> required delivery_ref if bound to a required domain output port.
         let mut node_required_delivery: BTreeMap<&str, &str> = BTreeMap::new();
         for (port, expected_delivery) in &contract.required_outputs {
-            let target_key = output_bindings[port].as_str();
+            let Some(target_key) = output_bindings.get(port).map(String::as_str) else {
+                continue;
+            };
             if let Some(prev) = node_required_delivery.get(target_key) {
-                require(
+                problems.check(require(
                     *prev == expected_delivery.as_str(),
-                    format!("同一节点 {target_key} 不能绑定不兼容的输出交付类型"),
-                )?;
+                    format!(
+                        "同一节点 {target_key} 不能绑定不兼容的输出交付类型 {prev} 和 {expected_delivery}，请为每个端口各指定一个节点"
+                    ),
+                ));
             } else {
                 node_required_delivery.insert(target_key, expected_delivery.as_str());
             }
         }
 
-        let mut steps = all_nodes(&self.nodes, |node| {
+        let produced: BTreeSet<Id> = self
+            .nodes
+            .iter()
+            .map(|node| {
+                Self::delivery_of(node, &node_required_delivery, default_delivery, contract)
+            })
+            .collect();
+        let compiled = all_nodes(&self.nodes, |node| {
             require(
                 !(node.tool_ref.is_some() && node.workflow_ref.is_some()),
                 format!("节点 {} 不能同时指定 tool_ref 和 workflow_ref", node.key),
@@ -463,35 +605,19 @@ impl AgentPlanProposal {
                     ));
                 }
             };
-            let delivery = if let Some(required) = node_required_delivery.get(node.key.as_str()) {
-                if let Some(given) = &node.delivery_ref {
-                    require(
-                        given == required,
-                        format!(
-                            "节点 {} 的交付类型 {} 与领域输出契约 {} 不匹配",
-                            node.key, given, required
-                        ),
-                    )?;
-                }
-                (*required).to_owned()
-            } else if let Some(given) = &node.delivery_ref {
-                given.clone()
-            } else if let Some(tool_ref) = &node.tool_ref {
-                contract
-                    .tool_default_deliveries
-                    .get(tool_ref)
-                    .or(contract.default_tool_delivery.as_ref())
-                    .cloned()
-                    .unwrap_or_else(|| default_delivery.to_owned())
-            } else if let Some(workflow_ref) = &node.workflow_ref {
-                contract
-                    .workflow_default_deliveries
-                    .get(workflow_ref)
-                    .cloned()
-                    .unwrap_or_else(|| default_delivery.to_owned())
-            } else {
-                default_delivery.to_owned()
-            };
+            if let Some(required) = node_required_delivery.get(node.key.as_str())
+                && let Some(given) = &node.delivery_ref
+            {
+                require(
+                    given == required,
+                    format!(
+                        "节点 {} 的交付类型 {given} 与领域输出契约 {required} 不匹配。最终交付节点必须产出 {required}：改由产出它的节点作为 result，或去掉该节点的 delivery_ref",
+                        node.key
+                    ),
+                )?;
+            }
+            let delivery =
+                Self::delivery_of(node, &node_required_delivery, default_delivery, contract);
 
             let mut step_inputs: BTreeMap<String, Value> = node.inputs.clone();
             if node.tool_ref.is_none() {
@@ -516,7 +642,9 @@ impl AgentPlanProposal {
                 )?;
                 require(
                     contract.allowed_tools.contains(tool_ref),
-                    format!("工具 {tool_ref} 不在项目授权白名单中"),
+                    format!(
+                        "工具 {tool_ref} 不在项目授权白名单中，tool_ref 须取自 planning.compose_contract.allowed_tools"
+                    ),
                 )?;
                 let mut step = json!({
                     "stage": "delivery",
@@ -532,7 +660,13 @@ impl AgentPlanProposal {
                     "outputs": {"result": {"delivery_ref": delivery}},
                 });
                 if let Some(role) = &node.role_ref {
-                    require(roles.contains_key(role), "工具节点责任角色不在冻结授权中")?;
+                    require(
+                        roles.contains_key(role),
+                        format!(
+                            "工具节点责任角色 {role} 不在冻结授权中，role_ref 可填 {}",
+                            allowed(roles.keys())
+                        ),
+                    )?;
                     step["responsible_role_ref"] = json!(role);
                 }
                 Ok(step)
@@ -543,7 +677,9 @@ impl AgentPlanProposal {
                 )?;
                 require(
                     contract.allowed_workflows.contains(workflow_ref),
-                    format!("子工作流 {workflow_ref} 不在项目授权白名单中"),
+                    format!(
+                        "子工作流 {workflow_ref} 不在项目授权白名单中，workflow_ref 须取自 planning.compose_contract.allowed_workflows"
+                    ),
                 )?;
                 Ok(json!({
                     "stage": "delivery",
@@ -563,12 +699,24 @@ impl AgentPlanProposal {
                     .role_ref
                     .as_ref()
                     .filter(|r| roles.contains_key(*r))
-                    .ok_or_else(|| err("permission_denied", "执行角色不在冻结授权中"))?;
+                    .ok_or_else(|| {
+                        err(
+                            "permission_denied",
+                            format!(
+                                "执行角色不在冻结授权中：role_ref 为 {}，可填 {}",
+                                json!(node.role_ref),
+                                allowed(roles.keys())
+                            ),
+                        )
+                    })?;
                 let harness_perm = match &node.harness_permission_ref {
                     Some(perm) => {
                         require(
                             contract.allowed_harness_permissions.contains(perm),
-                            format!("Harness 权限 {perm} 不在项目白名单中"),
+                            format!(
+                                "Harness 权限 {perm} 不在项目白名单中，harness_permission_ref 可省略或填 {}",
+                                allowed(contract.allowed_harness_permissions.iter())
+                            ),
                         )?;
                         Some(perm.clone())
                     }
@@ -578,7 +726,10 @@ impl AgentPlanProposal {
                     Some(perm) => {
                         require(
                             contract.allowed_sandbox_permissions.contains(perm),
-                            format!("Sandbox 权限 {perm} 不在项目白名单中"),
+                            format!(
+                                "Sandbox 权限 {perm} 不在项目白名单中，sandbox_permission_ref 可省略或填 {}",
+                                allowed(contract.allowed_sandbox_permissions.iter())
+                            ),
                         )?;
                         Some(perm.clone())
                     }
@@ -614,10 +765,19 @@ impl AgentPlanProposal {
                 }
                 Ok(step)
             }
-        })?;
+        });
+
+        // One answer names what is wrong with the outputs, the nodes and the obligations.
+        let compiled = problems.check(compiled);
+        problems.check(require_obligations(&produced, contract));
+        // Without its end nodes the plan cannot say which of the others are idle.
+        if ended {
+            problems.check(self.check_idle(&keys, &output_bindings));
+        }
+        problems.settle()?;
+        let mut steps = compiled.unwrap_or_default();
 
         workspace_mounts::derive(&mut steps, &self.nodes, contract)?;
-        require_obligations(&steps, contract)?;
 
         // Compiler-supplied platform semantics, inherited by delivery type.
         let mut by_delivery: BTreeMap<String, String> = BTreeMap::new();
@@ -756,17 +916,6 @@ impl AgentPlanProposal {
         workflow.validate()?;
         require_decisions(&workflow, contract)?;
 
-        let mut reachable = BTreeSet::new();
-        for target_key in output_bindings.values() {
-            let terminal = workflow
-                .steps
-                .iter()
-                .find(|s| s.key == *target_key)
-                .expect("validated output key");
-            reachable.insert(terminal.key.as_str());
-            reachable.extend(workflow.ancestors(terminal));
-        }
-        require(reachable.len() == keys.len(), "存在与最终交付无关的节点")?;
         Ok(workflow)
     }
 }
@@ -903,6 +1052,13 @@ mod tests {
         ] {
             assert!(refused.message.contains(part), "{part}: {refused:?}");
         }
+        assert!(refused.message.contains("role_ref"), "{refused:?}");
+        // What is wrong around the nodes is told in the same answer.
+        let refused = AgentPlanProposal::parse(&json!({"nodes": [{"task": "核对"}]})).unwrap_err();
+        assert!(
+            refused.message.contains("`key`") && refused.message.contains("`reason`"),
+            "{refused:?}"
+        );
         let plan = AgentPlanProposal::parse(&node(json!([{"key": "draft"}]))).unwrap();
         assert!(plan.nodes[0].dependencies.is_empty());
     }
@@ -1062,6 +1218,63 @@ mod tests {
             )
             .unwrap_err();
         assert!(err.message.contains("领域输出端口"));
+    }
+
+    #[test]
+    fn a_refused_plan_names_its_outputs_nodes_and_obligations_together() {
+        let mut contract = domain_contract();
+        contract.step_profiles.insert(
+            "d.handover:1".into(),
+            StepProfile {
+                tags: vec!["release-handover:verified".into()],
+                ..StepProfile::default()
+            },
+        );
+        let compose = |contract: &ComposeContract, plan: Value| {
+            let plan: AgentPlanProposal = serde_json::from_value(plan).unwrap();
+            plan.compose_with_contract(
+                "role-dev:1",
+                &roles(),
+                "builtin-devdesk-delivery-text:1",
+                contract,
+            )
+            .unwrap_err()
+        };
+        // A hand-written plan that ends in a review and leaves one node hanging.
+        let refused = compose(
+            &contract,
+            json!({"reason":"评审收尾","result":"design_review","nodes":[
+                {"key":"draft","role_ref":"role-dev:1","task":"起草"},
+                {"key":"spare","role_ref":"role-x:1","task":"旁支"},
+                {"key":"design_review","dependencies":["draft"],"role_ref":"role-qa:1",
+                 "task":"评审","delivery_ref":"software-development.delivery-review:6"}]}),
+        );
+        for part in [
+            "节点 design_review 的交付类型 software-development.delivery-review:6",
+            "必须产出 software-development.delivery-merge-sync:2",
+            "节点 spare：执行角色不在冻结授权中",
+            "可填 role-dev:1、role-qa:1",
+            "d.handover:1（release-handover）",
+            "存在与最终交付无关的节点：spare",
+            "最终交付节点 design_review",
+        ] {
+            assert!(refused.message.contains(part), "{part}: {refused:?}");
+        }
+        // A result that names no node says which ones it may name.
+        let refused = compose(
+            &ComposeContract::default(),
+            json!({"reason":"收尾","result":"handover","nodes":[
+                {"key":"build","role_ref":"role-dev:1","task":"实现"},
+                {"key":"check","dependencies":["build"],"role_ref":"role-dev:1","task":"核对"}]}),
+        );
+        assert_eq!(refused.code, "blocked");
+        for part in [
+            "必须选择明确的最终交付节点",
+            "\"handover\"",
+            "可填 build、check",
+        ] {
+            assert!(refused.message.contains(part), "{part}: {refused:?}");
+        }
     }
 
     #[test]

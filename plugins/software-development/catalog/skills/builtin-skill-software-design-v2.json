@@ -1,0 +1,11 @@
+{
+  "type": "skill",
+  "identity": "software-development.skill-software-design",
+  "revision": 2,
+  "name": "Software Design",
+  "scope": "global",
+  "data": {
+    "rules": [],
+    "body_file": "software-design-v2.md"
+  }
+}

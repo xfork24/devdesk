@@ -326,7 +326,7 @@ def check(client, archive):
         assert set(operations["definition"]["required_skill_refs"]) <= set(analyst["skills"])
         coverage = json.loads((ROOT / "scripts/check/role-coverage.json").read_text())["roles"]
         assert analyst["spec_refs"] == coverage["domain-onboarding.role.analyst"]["spec_refs"]
-        assert "builtin-tool-material-process:5" in analyst["tools"]
+        assert "builtin-tool-material-process:6" in analyst["tools"]
         outline = deliveries["domain-onboarding.definition"]["properties"]
         assert "blueprint" in deliveries["domain-onboarding.definition"]["required"]
         assert not Draft202012Validator(outline["blueprint"]).is_valid({"items": []})

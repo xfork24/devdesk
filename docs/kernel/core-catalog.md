@@ -1,6 +1,6 @@
 # 通用内核目录清单（`kernel/core/`）
 
-`kernel/core/` 是内核的出厂配置目录，当前为 `schema_version: 1`、`bundle_version: "core-v27"`，共 15 个源分类、332 条源定义，其中 4 条是归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。条目以 [`manifest.json`](../../kernel/core/manifest.json) 为准，配套文件是 [`defaults.json`](../../kernel/core/defaults.json) 与反向引用索引 `reference-usage.json`。
+`kernel/core/` 是内核的出厂配置目录，当前为 `schema_version: 1`、`bundle_version: "core-v28"`，共 15 个源分类、472 条源定义，其中 4 条是归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。条目以 [`manifest.json`](../../kernel/core/manifest.json) 为准，配套文件是 [`defaults.json`](../../kernel/core/defaults.json) 与反向引用索引 `reference-usage.json`。
 
 ## 1. 出厂默认选择（`defaults.json`）
 
@@ -10,8 +10,8 @@
 |---|---|---|
 | `model_ref` | `builtin-model-gpt-6-2-sol-high:1` | 默认模型 |
 | `harness_ref` | `builtin-harness-codex-managed:2` | 默认 Harness |
-| `role_agent_bindings`（管理员） | `builtin-devdesk-role-administrator:2` → `builtin-devdesk-agent-administrator-pi-glm-5-3-flash:2` | Pi 与 GLM 5.3 Flash |
-| `role_agent_bindings`（平台助手） | `builtin-devdesk-role-assistant:1` → `builtin-devdesk-agent-assistant-pi-glm-5-3-flash:2` | Pi 与 GLM 5.3 Flash |
+| `role_agent_bindings`（管理员） | `builtin-devdesk-role-administrator:2` → `builtin-devdesk-agent-administrator-pi-glm-5-3-flash:3` | Pi 与 GLM 5.3 Flash |
+| `role_agent_bindings`（平台助手） | `builtin-devdesk-role-assistant:1` → `builtin-devdesk-agent-assistant-pi-glm-5-3-flash:3` | Pi 与 GLM 5.3 Flash |
 | `sandbox_ref` | `builtin-sandbox-docker:4` | 默认容器沙箱 |
 | `harness_permission_ref` | `builtin-permission-harness-full-access:2` | 默认 Harness 权限预设 |
 | `sandbox_permission_ref` | `builtin-permission-sandbox-full-access:2` | 默认 Sandbox 权限预设 |
@@ -19,7 +19,7 @@
 
 `tool_selections` 列出各内核行为接受的工具修订，见[内核目录说明第 4 节](README.md#4-工具定义与实现的分界)。
 
-## 2. 分类总览（15 类 / 332 条）
+## 2. 分类总览（15 类 / 472 条）
 
 | 源分类（`type`） | 数量 | 用途概述 |
 |---|---:|---|
@@ -29,16 +29,16 @@
 | `standard` | 1 | 旧基础维护标准归档 |
 | `workflow` | 2 | 问题诊断流程，旧基础测试流程归档 |
 | `delivery_type` | 7 | 问题证据与诊断结论、基础测试回执、目标交付文档、文件、归档及源码 |
-| `capability` | 96 | 平台助手、管理员、Agent 自我改进和问题诊断的能力装配，含已发布领域包仍引用的 2 条旧修订 |
-| `agent` | 95 | 平台助手、管理员和只读问题诊断各有 31 种 Harness 和模型组合，含已发布领域包仍引用的 2 条旧修订 |
+| `capability` | 159 | 平台助手、管理员、Agent 自我改进和问题诊断的能力装配，含已发布领域包仍引用的 2 条旧修订 |
+| `agent` | 157 | 平台助手、管理员和只读问题诊断各有 31 种 Harness 和模型组合，含已发布领域包仍引用的 2 条旧修订 |
 | `model` | 13 | 内置预置模型定义 |
 | `harness` | 7 | 七种受管 Harness |
 | `sandbox` | 1 | 受管 Docker 沙箱镜像配方 |
 | `model_provider` | 16 | 按 Harness 归属的模型服务路由 |
 | `model_catalog` | 5 | 五种 Harness 的固定模型目录，Codex 与 Claude Code 使用自身目录 |
 | `permission_profile` | 4 | v2 不可变权限预设（Harness 2 条 + Sandbox 2 条，Full Access / Read-Only） |
-| `tool` | 71 | 7 条 `harness.native` 原生工具 + 64 条通用 `platform` 平台工具 |
-| **合计** | **332** | |
+| `tool` | 86 | 7 条 `harness.native` 原生工具 + 79 条通用 `platform` 平台工具 |
+| **合计** | **472** | |
 
 每个岗位的 Capability 都选定它所交付内容的 Spec，讨论会话只加载这一份选择，流程步骤另按步骤声明。各岗位应选的 Skill、Tool 与 Spec 写在 [`role-coverage.json`](../../scripts/check/role-coverage.json)，由 `check-defaults.sh` 检查。
 
@@ -58,7 +58,7 @@
 | `spec` | `builtin-devdesk-spec-text:1` | 目标交付文档规范 | 核对目标、资料和待确认事项 |
 | `delivery_type` | `builtin-devdesk-delivery-text:1` | 目标交付文档 | 由 Agent 根据输入资料交付 Markdown |
 | `capability` | `builtin-devdesk-capability-administrator-pi-glm-5-3-flash:2` | DevDesk Manager · Platform Improvement · Pi · GLM 5.3 Flash | 管理员的模型、Harness、技能和工具 |
-| `agent` | `builtin-devdesk-agent-administrator-pi-glm-5-3-flash:2` | DevDesk Manager · Platform Improvement · Pi · GLM 5.3 Flash | 绑定当前 Role 与 Capability |
+| `agent` | `builtin-devdesk-agent-administrator-pi-glm-5-3-flash:3` | DevDesk Manager · Platform Improvement · Pi · GLM 5.3 Flash | 绑定当前 Role 与 Capability |
 
 4 条归档源（`builtin-devdesk-workflow-smoke:1`、`builtin-devdesk-standard-maintenance:1` 及其 Spec 与 Delivery）只用于读取历史执行，不提供给新配置选择。
 
@@ -164,9 +164,9 @@ DSH v3 配方引用受版本控制的资产，执行时使用只读挂载中的�
 | `builtin-permission-sandbox-full-access:2` | Sandbox Full Access | `sandbox` | `filesystem: full_access`、`network: enabled` |
 | `builtin-permission-sandbox-read-only:1` | Sandbox Read-Only | `sandbox` | `filesystem: read_only`、`network: enabled` |
 
-## 9. 工具定义（`tool`，71 条）
+## 9. 工具定义（`tool`，86 条）
 
-`kernel/core/tools/` 发布 6 条 `harness.native` 占位工具和 64 条通用 `platform` 平台工具。输入参数与语义见[工具与原语参考](../design/reference/tools-and-primitives.md)。
+`kernel/core/tools/` 发布 6 条 `harness.native` 占位工具和 79 条通用 `platform` 平台工具。输入参数与语义见[工具与原语参考](../design/reference/tools-and-primitives.md)。
 
 ### 9.1 Harness 原生工具（`implementation: "harness.native"`，7 条）
 
@@ -218,15 +218,15 @@ DSH v3 配方引用受版本控制的资产，执行时使用只读挂载中的�
 
 | `qualified_name` | 源标识与修订 | 名称 |
 |---|---|---|
-| `project.overview` | `builtin-tool-project-overview:2` | Project Overview |
-| `project.records.list` | `builtin-tool-project-records-list:2` | List Project Records |
+| `project.overview` | `builtin-tool-project-overview:3` | Project Overview |
+| `project.records.list` | `builtin-tool-project-records-list:3` | List Project Records |
 | `project.record.read` | `builtin-tool-project-record-read:2` | Read Project Record |
 | `project.artifact.read` | `builtin-tool-project-artifact-read:2` | Read Project Artifact |
 | `project.resources` | `builtin-tool-project-resources:2` | Inspect Project Resources |
 | `entities.create` | `builtin-tool-entities-create:1` | Create Entities |
 | `entities.patch` | `builtin-tool-entities-patch:1` | Patch Entities |
 | `materials.capture` | `builtin-tool-materials-capture:2` | Capture Input Artifacts |
-| `spec.lint` | `builtin-tool-spec-lint:2`、`builtin-tool-spec-lint:3` | Validate Specification |
+| `spec.lint` | `builtin-tool-spec-lint:2`、`builtin-tool-spec-lint:4` | Validate Specification |
 | `spec.lint` | `builtin-tool-workflow-spec-lint:1` | Validate Step Delivery |
 
 #### 材料处理、工作流委托与领域发布（11 条）
@@ -234,9 +234,9 @@ DSH v3 配方引用受版本控制的资产，执行时使用只读挂载中的�
 | `qualified_name` | 源标识与修订 | 能力边界 |
 |---|---|---|
 | `material.process` | `builtin-tool-material-inspect:1`、`builtin-tool-material-inspect:2` | 只允许分析，最多 8 项已授权材料 |
-| `material.process` | `builtin-tool-material-process:4`、`builtin-tool-material-process:5` | 分析、试算和生成制品：OCR、PDF、DOCX、XLSX 与图片处理见[材料接口](../sdk/office-materials.md)，固定表单、结构化提取与命名多表报表见 [`material-v4.md`](../sdk/material-v4.md) |
+| `material.process` | `builtin-tool-material-process:4`、`builtin-tool-material-process:6` | 分析、试算和生成制品：OCR、PDF、DOCX、XLSX 与图片处理见[材料接口](../sdk/office-materials.md)，固定表单、结构化提取与命名多表报表见 [`material-v4.md`](../sdk/material-v4.md) |
 | `workflow.service` | `builtin-tool-workflow-service:1` | 主管在获准工作范围内发现、调用、答复或取消服务 |
-| `workflow.delegation.offer` | `builtin-tool-workflow-delegation-offer:1` | 从正在运行的步骤向同一 Host 的另一项目发起委托 |
+| `workflow.delegation.offer` | `builtin-tool-workflow-delegation-offer:2` | 从正在运行的步骤向同一 Host 的另一项目发起委托 |
 | `query.workflow_delegation` | `builtin-tool-workflow-delegation-inspect:1` | 读取本次根工作所属的委托、追问和结果摘要 |
 | `workflow.delegation.adopt` | `builtin-tool-workflow-delegation-adopt:1` | 由已授权的当前主管在核对本根回报后使用。须匹配 `delegation_id`、`expected_revision` 和 `report_digest`，不授予业务签署权限 |
 | `workflow.delegation.withdraw` | `builtin-tool-workflow-delegation-withdraw:1` | 撤回本根工作发出、尚在受理/等待中的委托；重复调用按原撤回幂等 |
@@ -249,28 +249,28 @@ DSH v3 配方引用受版本控制的资产，执行时使用只读挂载中的�
 
 | `qualified_name` | 源标识与修订 | 名称 |
 |---|---|---|
-| `workflow.start` | `builtin-tool-workflow-start:4` | Start Workflow |
+| `workflow.start` | `builtin-tool-workflow-start:5` | Start Workflow |
 | `workflow.inspect` | `builtin-tool-workflow-inspect:3` | Inspect Workflow |
 | `workflow.events.read` | `builtin-tool-workflow-events-read:2` | Read Workflow Events |
-| `workflow.outputs.read` | `builtin-tool-workflow-outputs-read:3` | Read Workflow Outputs |
+| `workflow.outputs.read` | `builtin-tool-workflow-outputs-read:4` | Read Workflow Outputs |
 | `workflow.execution.inspect` | `builtin-tool-workflow-execution-inspect:2` | Inspect Workflow Execution |
 | `workflow.execution.reconcile` | `builtin-tool-workflow-execution-reconcile:3` | Reconcile Workflow Execution |
 | `workflow.execution.stop` | `builtin-tool-workflow-execution-stop:3` | Stop Workflow Execution |
-| `workflow.step.dispatch` | `builtin-tool-workflow-step-dispatch:3` | Dispatch Workflow Step |
-| `workflow.step.accept` | `builtin-tool-workflow-step-accept:3` | Accept Step Outputs |
-| `workflow.step.input` | `builtin-tool-workflow-step-input:3` | Provide Step Input |
+| `workflow.step.dispatch` | `builtin-tool-workflow-step-dispatch:4` | Dispatch Workflow Step |
+| `workflow.step.accept` | `builtin-tool-workflow-step-accept:4` | Accept Step Outputs |
+| `workflow.step.input` | `builtin-tool-workflow-step-input:4` | Provide Step Input |
 | `workflow.step.retry` | `builtin-tool-workflow-step-retry:3` | Retry Failed Step |
 | `workflow.step.rework` | `builtin-tool-workflow-step-rework:4` | Rework Workflow Step |
-| `workflow.rework.preview` | `builtin-tool-workflow-rework-preview:2` | Preview Workflow Rework |
+| `workflow.rework.preview` | `builtin-tool-workflow-rework-preview:3` | Preview Workflow Rework |
 | `workflow.pause` | `builtin-tool-workflow-pause:3` | Pause Workflow Dispatch |
 | `workflow.resume` | `builtin-tool-workflow-resume:3` | Resume Workflow |
 | `workflow.cancel` | `builtin-tool-workflow-cancel:3` | Cancel Workflow |
 | `workflow.complete` | `builtin-tool-workflow-complete:3` | Complete Workflow |
-| `workflow.change.preview` | `builtin-tool-workflow-change-preview:4` | Preview Workflow Changes |
-| `workflow.change.apply` | `builtin-tool-workflow-change-apply:5` | Apply Workflow Changes |
+| `workflow.change.preview` | `builtin-tool-workflow-change-preview:5` | Preview Workflow Changes |
+| `workflow.change.apply` | `builtin-tool-workflow-change-apply:6` | Apply Workflow Changes |
 | `workflow.materials.import` | `builtin-tool-workflow-materials-import:3` | Import Workflow Artifacts |
 | `workflow.decision.accept` | `builtin-tool-workflow-decision-accept:1` | Decide Under a Silent Grant |
-| `workflow.decision.request` | `builtin-tool-workflow-decision-request:5` | Request Human Decision |
+| `workflow.decision.request` | `builtin-tool-workflow-decision-request:6` | Request Human Decision |
 | `workflow.segment.dispatch` | `builtin-tool-workflow-segment-dispatch:5` | Dispatch Workflow Segment |
 | `workflow.controller.wait` | `builtin-tool-workflow-controller-wait:2` | Wait for Workflow Events |
-| `workflow.controller.notify` | `builtin-tool-workflow-controller-notify:2` | Notify Workflow Operators |
+| `workflow.controller.notify` | `builtin-tool-workflow-controller-notify:3` | Notify Workflow Operators |

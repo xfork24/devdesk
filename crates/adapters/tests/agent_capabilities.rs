@@ -159,8 +159,8 @@ fn context_case(detached: bool) {
         assert_eq!(
             tool_ids,
             std::collections::BTreeSet::from([
-                "builtin-tool-workflow-outputs-read:3",
-                "builtin-tool-spec-lint:3",
+                "builtin-tool-workflow-outputs-read:4",
+                "builtin-tool-spec-lint:4",
                 "builtin-tool-material-inspect:2",
             ])
         );

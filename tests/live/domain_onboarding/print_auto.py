@@ -54,7 +54,7 @@ def build_source(folder):
         },
         "bindings": {
             "inspect": "builtin-tool-material-process:4",
-            "offer": "builtin-tool-workflow-delegation-offer:1",
+            "offer": "builtin-tool-workflow-delegation-offer:2",
             "track": "builtin-tool-workflow-delegation-inspect:1",
         },
         "skills": {"proof": {"role": "analyst", "body": guide}},

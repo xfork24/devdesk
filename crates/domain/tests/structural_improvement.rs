@@ -437,6 +437,30 @@ fn a_change_starts_from_the_nearest_step_that_makes_something() {
 }
 
 #[test]
+fn a_refused_revision_names_every_input_that_is_no_delivery() {
+    let (doc, _, _) = scenario();
+    let mut change = json!({"plan_revision_id":"audit:1","reason":"补充说明","operations":[]});
+    for step in &doc.steps[..2] {
+        change["operations"].as_array_mut().unwrap().push(json!({"type":"bind_input",
+            "node_id":step.node_id,"input":"remark","binding":{"type":"constant","value":"private"}}));
+    }
+    let change: WorkflowChangeSet = serde_json::from_value(change).unwrap();
+    let refused = match StructuralGrant::runtime_revision(&doc, "audit:1", &change) {
+        Err(refused) => refused,
+        Ok(_) => panic!("a constant is no delivery"),
+    };
+    assert_eq!(refused.code, "permission_denied");
+    for part in [
+        "步骤 source 的输入 remark（constant）",
+        "步骤 conclude 的输入 remark（constant）",
+        "type=source",
+    ] {
+        assert!(refused.message.contains(part), "{part}: {refused:?}");
+    }
+    assert!(!refused.message.contains("private"));
+}
+
+#[test]
 fn an_approval_covers_a_removed_step_but_never_wider_access() {
     let (doc, _, _) = scenario();
     let without = |step: Value| -> (WorkflowDefinition, WorkflowChangeSet) {

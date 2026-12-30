@@ -454,7 +454,7 @@ def workflow(client, server, reports, role, model, runtime):
     })["id"]
     capability = command(c, "capability.create", {
         "name": "Pi step capability", "model_ref": model, "harness_ref": harness,
-        "tools": [native, capture] + (["builtin-tool-spec-lint:3"] if server.long_delivery else []),
+        "tools": [native, capture] + (["builtin-tool-spec-lint:4"] if server.long_delivery else []),
         "skills": [], "data": {},
     })["id"]
     agent = command(c, "agent.create", {"name": "Pi step Agent", "role_ref": role,

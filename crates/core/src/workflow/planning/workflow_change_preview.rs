@@ -243,6 +243,76 @@ impl ChangeFacts {
         Ok(Some(actual))
     }
 }
+/// What separates a change a person is asked to approve from one that was previewed.
+fn unpreviewed(arguments: &Value, revision: u64, control_version: u64) -> String {
+    let missing: Vec<&str> = [
+        "instance_id",
+        "plan_revision_id",
+        "expected_revision",
+        "control_version",
+        "changeset",
+        "preview_hash",
+    ]
+    .into_iter()
+    .filter(|field| arguments[*field].is_null())
+    .collect();
+    let mut wrong = Vec::new();
+    if !missing.is_empty() {
+        wrong.push(format!("arguments 缺少 {}", missing.join("、")));
+    }
+    for (field, current) in [
+        ("expected_revision", revision),
+        ("control_version", control_version),
+    ] {
+        if !arguments[field].is_null() && arguments[field] != current {
+            wrong.push(format!(
+                "arguments.{field} 为 {}，当前为 {current}",
+                arguments[field]
+            ));
+        }
+    }
+    if !arguments["preview_hash"].is_null() {
+        wrong.push(
+            "arguments.preview_hash 与此 changeset 在当前流程状态下的预演结果不符，可能是 changeset（含 reason）与预演时不同，或预演后流程有了新进展"
+                .into(),
+        );
+    }
+    format!(
+        "请求批准计划变更前先调用 workflow.change.preview。{}。请用同一 changeset 重新预演。返回中有 approval 时，把 approval.arguments 整个原样填入 arguments；没有时按本次预演的 changeset、preview_hash 和当前版本填齐上述六个字段。批准后原样提交，只补 decision_ref",
+        wrong.join("；")
+    )
+}
+
+#[test]
+fn an_unpreviewed_change_says_what_differs_from_its_preview() {
+    let said = unpreviewed(
+        &json!({"instance_id":"i","plan_revision_id":"p","changeset":{}}),
+        4,
+        2,
+    );
+    assert!(
+        said.contains("arguments 缺少 expected_revision、control_version、preview_hash"),
+        "{said}"
+    );
+    let said = unpreviewed(
+        &json!({"instance_id":"i","plan_revision_id":"p","changeset":{},"expected_revision":3,
+            "control_version":2,"preview_hash":"h"}),
+        4,
+        2,
+    );
+    for part in [
+        "expected_revision 为 3，当前为 4",
+        "preview_hash 与此 changeset",
+        "approval.arguments",
+    ] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    assert!(
+        !said.contains("缺少") && !said.contains("control_version 为"),
+        "{said}"
+    );
+}
+
 impl Engine {
     pub(crate) fn unchanged_change_executions(
         &self,
@@ -709,10 +779,17 @@ impl Engine {
             return Ok(());
         }
         let (preview, _) = self.prepare_native_change_preview(root, &change)?;
-        require(
-            arguments["preview_hash"] == context.review_hash(&preview.preview_hash),
-            "请求批准计划变更前先调用 workflow.change.preview。arguments 要写完整的 workflow.change.apply 参数：instance_id、plan_revision_id、expected_revision、control_version、changeset 和预演返回的 preview_hash。批准后原样提交，只补 decision_ref",
-        )
+        if arguments["preview_hash"] == context.review_hash(&preview.preview_hash) {
+            return Ok(());
+        }
+        Err(err(
+            "blocked",
+            unpreviewed(
+                arguments,
+                root.record.revision,
+                root.instance.control_version,
+            ),
+        ))
     }
 
     pub(crate) fn preview_native_workflow_change(&self, p: &Value) -> Result<Value> {

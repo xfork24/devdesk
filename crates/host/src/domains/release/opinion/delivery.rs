@@ -1,6 +1,7 @@
 //! The implementing side: independent reviews a person confirms, and the
 //! approval to merge a candidate. Both are recognised by what they deliver, so
 //! a plan the manager composed itself is judged like the default one.
+use super::super::case_kinds;
 use super::*;
 use devdesk_core::workflow_delegation as ledger;
 
@@ -251,6 +252,76 @@ pub(in crate::domains::release) fn deferred(
         issues.push(repaired(defect, &opinion, &tests));
     }
     Ok(numbered(issues))
+}
+
+/// The implementing side's verdict on every kind of test the contract implies, with the
+/// regressions the platform ran over the same package. The delegating side cites it: tests
+/// that ran once are not asked for again. `Null` where the statement asks for none.
+pub(in crate::domains::release) fn required_cases(
+    workspace: &Workspace,
+    engine: &Engine,
+    implementation: &Value,
+) -> Result<Value> {
+    if implementation["route"] != "delegated" {
+        return Ok(Value::Null);
+    }
+    let id = text(implementation, "delegation_id")?;
+    let ticket = ledger::item(engine, &format!("out:{id}"))?.value;
+    let criteria = &ticket["source_basis"]["acceptance_criteria"];
+    let (Some(root), true) = (
+        ticket["target_root"].as_str(),
+        case_kinds::ids(criteria).next().is_some(),
+    ) else {
+        return Ok(Value::Null);
+    };
+    let target = workspace.project_engine(Some(text(&ticket["request"], "destination")?))?;
+    let facts = match WorkflowHeaderFacts::read(&target, root) {
+        // The candidate could not have been published without these verdicts (E13).
+        Err(error) if error.code == "not_found" => return Ok(json!({"archived":root})),
+        other => other?,
+    };
+    let mut outputs = Vec::new();
+    for step in &facts.instance.steps {
+        if step.status != StepExecutionStatus::Completed {
+            continue;
+        }
+        for output in step.outputs.values() {
+            let value = restored(&target, &one(target.store.as_ref(), "governance", output)?)?;
+            outputs.push((step.id.clone(), value.data["value"].clone()));
+        }
+    }
+    Ok(cited(criteria, &outputs))
+}
+
+/// The passing verdict of each kind and the regressions of the published package.
+pub(super) fn cited(criteria: &Value, outputs: &[(String, Value)]) -> Value {
+    let rows = |id: &str| {
+        outputs.iter().rev().find_map(|(execution, review)| {
+            review["criteria"]
+                .as_array()
+                .filter(|_| review["approve"] == true)?
+                .iter()
+                .find(|row| row["id"] == id && row["verdict"] == "passed")
+                .map(|row| json!({"id":id,"review":execution,"evidence":row["evidence"]}))
+        })
+    };
+    let regressions: Vec<Value> = outputs
+        .iter()
+        .rev()
+        .find_map(|(_, value)| packet(value))
+        .into_iter()
+        .flat_map(|inputs| {
+            ["source_regression", "merge_regression"].map(|port| {
+                let receipt = &inputs[port];
+                json!({"kind":port,"operation_id":receipt["operation_id"],
+                    "candidate":receipt["candidate"],"status":receipt["status"],
+                    "counts":receipt["counts"],"reuse":receipt["reuse"]})
+            })
+        })
+        .collect();
+    json!({"wanted":case_kinds::ids(criteria).collect::<Vec<_>>(),
+        "cases":case_kinds::ids(criteria).filter_map(rows).collect::<Vec<_>>(),
+        "regressions":regressions})
 }
 
 /// The receipt of tests the platform itself ran in an isolated copy of one commit.

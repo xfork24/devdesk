@@ -450,7 +450,6 @@ fn exchange_detail(schema: &Value, error: &jsonschema::ValidationError<'_>) -> O
                 .iter()
                 .filter_map(Value::as_str)
                 .filter(|key| contract_key(key) && !object.contains_key(*key))
-                .take(8)
                 .collect();
             if missing.is_empty() {
                 return None;
@@ -524,11 +523,27 @@ pub(super) fn exchange_validator(schema: &Value) -> Result<jsonschema::Validator
 pub(super) fn validate_exchange(schema: Option<&Value>, value: &Value) -> Result<()> {
     if let Some(schema) = schema {
         let validator = exchange_validator(schema)?;
-        if let Err(error) = validator.validate(value) {
+        // Every field that does not fit, each once: a missing field is one error per name and
+        // a list item one error per item, but they read the same.
+        let mut details: Vec<String> = Vec::new();
+        let mut refused = false;
+        for error in validator.iter_errors(value) {
+            refused = true;
             let detail = exchange_detail(schema, &error).unwrap_or_default();
+            let detail = detail.trim_start_matches('，').to_owned();
+            if !detail.is_empty() && !details.contains(&detail) {
+                details.push(detail);
+            }
+        }
+        if refused {
+            let found = if details.is_empty() {
+                String::new()
+            } else {
+                format!("，{}", details.join("；"))
+            };
             return Err(err(
                 "domain_contract",
-                format!("调用输入或结果与领域处理器合同不符{detail}"),
+                format!("调用输入或结果与领域处理器合同不符{found}"),
             ));
         }
     }
@@ -565,6 +580,14 @@ mod tests {
         );
         assert!(validate_exchange(Some(&schema), &json!({"model_ref":"合".repeat(512)})).is_ok());
         assert!(message(json!({"materials":[1,2,3]})).contains("$.materials 最多 2 项"));
+        // One refusal names every field that does not fit, each once.
+        let both = message(json!({"model_ref":7,"materials":[{},{}]}));
+        assert!(both.contains("$.model_ref 的类型必须为 string"), "{both}");
+        assert_eq!(
+            both.matches("$.materials[] 缺少必填字段").count(),
+            1,
+            "{both}"
+        );
         let listed = json!({"properties":{"item":{"enum":["bolt","nut"]}}});
         let other = validate_exchange(Some(&listed), &json!({"item":"customer-private"}));
         let other = other.unwrap_err().message;

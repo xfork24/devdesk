@@ -491,13 +491,76 @@ impl PlatformCall {
             },
             observation.clone(),
         ])?;
-        match self.commit(engine, "admit", reads, changes, data) {
-            Ok(_) => Ok(()),
-            Err(error) if error.code == "revision_conflict" => {
-                self.rejected(engine, effect, observation, &error)
+        let mut reads = reads;
+        for attempt in 1.. {
+            let error = match self.commit(
+                engine,
+                "admit",
+                reads.clone(),
+                changes.clone(),
+                data.clone(),
+            ) {
+                Ok(_) => return Ok(()),
+                Err(error) if error.code == "revision_conflict" => error,
+                Err(error) => return Err(error),
+            };
+            match self.still_entitled(engine, &reads, &error)? {
+                Some(current) if attempt < crate::workflow_controls::ATTEMPTS => reads = current,
+                _ => return self.rejected(engine, effect, observation, &error),
             }
-            Err(error) => Err(error),
         }
+        unreachable!("the final attempt returns")
+    }
+    /// The basis on the current workflow header, when only that moved while the effect ran:
+    /// a step beside this one advanced the workflow. The step, its input, its contract, its
+    /// plan and everything above it are checked again as they are now. Any other change since
+    /// the effect was granted keeps the result out.
+    fn still_entitled(
+        &self,
+        engine: &Engine,
+        reads: &ReadSet,
+        conflict: &devdesk_domain::Error,
+    ) -> Result<Option<ReadSet>> {
+        let authority: crate::tool_calls::WorkflowToolAuthority =
+            serde_json::from_value(self.row.data["workflow_authority"].clone())
+                .map_err(|e| err("storage", e.to_string()))?;
+        let moved = conflict
+            .context
+            .iter()
+            .find(|context| context.operation == "verify_read_set")
+            .map(|context| &context.details["resource"]);
+        let Some(moved) = moved.filter(|resource| {
+            resource["kind"] == "workflow_header"
+                && authority.instances.iter().any(|id| resource["id"] == **id)
+        }) else {
+            return Ok(None);
+        };
+        let (active, suspended, live) = self.active(engine)?;
+        let instance = text(moved, "id")?;
+        let now = crate::workflow_commits::WorkflowHeaderFacts::read(engine, &instance)?;
+        let own = authority.instances.first() == Some(&instance);
+        if !active
+            || suspended
+            || (own && now.instance.active_plan_revision_id != authority.plan_revision_id)
+        {
+            return Ok(None);
+        }
+        let header = |v: &&ResourceVersion| v.resource.kind == "workflow_header";
+        let current = live
+            .versions()
+            .iter()
+            .filter(header)
+            .cloned()
+            .chain([version(&now.header)])
+            .collect::<Vec<_>>();
+        // Everything else, the step included, is still compared with what the grant read.
+        let kept = reads
+            .versions()
+            .iter()
+            .filter(|v| current.iter().all(|c| c.resource != v.resource))
+            .cloned()
+            .collect();
+        ReadSet::new(kept)?.merge(current).map(Some)
     }
     fn rejected(
         &self,
@@ -550,7 +613,10 @@ impl PlatformCall {
             } else {
                 err(
                     "receipt_conflict",
-                    "外部结果已保存，原接纳版本冲突；保留原请求等待显式核对",
+                    format!(
+                        "外部结果已保存，但执行期间依据已变化（{}），没有接纳；保留原请求等待核对",
+                        error.message
+                    ),
                 )
             });
             data["observation_id"] = json!(observed.resource.id);

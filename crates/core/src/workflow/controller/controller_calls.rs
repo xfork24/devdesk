@@ -37,6 +37,9 @@ fn correction_base(refused: &Value) -> Option<&str> {
         .as_str()
 }
 
+/// Events keep arriving while a wait is registered. Loop fuel, not a limit.
+const NOTICE_ATTEMPTS: usize = 16;
+
 /// The step or delegation an offered call is about.
 fn entry_subject(entry: &Value) -> Option<&str> {
     ["execution_id", "blocked_execution_id", "delegation_id"]
@@ -174,24 +177,20 @@ impl Engine {
         method: &str,
         args: &Value,
     ) -> Result<Value> {
-        // Wait registration is a technical compare-and-set against an event
-        // head, not a business advancement. Re-read that head and the original
-        // actor/delivery when a concurrent result wins; never reuse old guards.
-        // Other operations retain their literal business request semantics.
-        let attempts = if method == "workflow.controller.wait" {
-            3
-        } else {
-            1
-        };
-        for attempt in 0..attempts {
+        // Waiting and notifying advance no business. When an event overtakes
+        // what was read, read the head and the original actor and delivery again;
+        // never reuse old guards. The manager stated none of those versions.
+        for attempt in 1.. {
             let _attempt = (method == "workflow.controller.wait")
                 .then(|| self.store.observe_query("controller.wait.attempt"));
             match self.execute_controller_notice_once(selected, call, method, args) {
-                Err(error) if error.code == "revision_conflict" && attempt + 1 < attempts => {}
+                Err(error)
+                    if crate::workflow_controls::overtaken(&error) && attempt < NOTICE_ATTEMPTS => {
+                }
                 result => return result,
             }
         }
-        unreachable!("the final bounded attempt always returns")
+        unreachable!("the final attempt returns")
     }
     fn execute_controller_notice_once(
         &self,
@@ -268,9 +267,17 @@ impl Engine {
                 .unwrap_or(root);
             let instance = WorkflowHeaderFacts::read(self, target)?;
             require(
-                instance.instance.root_instance_id == root
-                    && args["plan_revision_id"] == instance.instance.active_plan_revision_id,
-                "通知必须绑定当前根与计划",
+                instance.instance.root_instance_id == root,
+                format!(
+                    "通知必须绑定当前根与计划：instance_id={target} 不属于你管理的流程，请填 {root} 或它的子流程"
+                ),
+            )?;
+            require(
+                args["plan_revision_id"] == instance.instance.active_plan_revision_id,
+                format!(
+                    "通知必须绑定当前根与计划：plan_revision_id 须为 instance_id={target} 的当前计划 {}，实际为 {}",
+                    instance.instance.active_plan_revision_id, args["plan_revision_id"]
+                ),
             )?;
             commit.witness([version(&instance.header)])?;
             let interaction = self.validate_controller_interaction(
@@ -1079,7 +1086,9 @@ impl Engine {
                         | "workflow.controller.wait"
                         | "workflow.controller.notify"
                 ),
-                "规划期间只能核对目标、请求澄清或提交计划",
+                format!(
+                    "规划期间只能核对目标、请求澄清或提交计划，不能调用 {method}。目标、可用角色和工具都在 workflow.inspect 返回的 planning 中，计划用 workflow.start 提交。计划受理后才能读取项目资料"
+                ),
             )?;
         }
         if crate::handler_in_category(&method, ToolCategory::Manager) {

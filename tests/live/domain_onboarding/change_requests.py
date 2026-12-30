@@ -56,7 +56,7 @@ def package(folder):
         "entry": {"workflow": "serve", "mode": "rust"},
         "roles": {"analyst": role},
         "role_profiles": {"analyst": {"profile": "lead"}},
-        "bindings": {"offer": "builtin-tool-workflow-delegation-offer:1"},
+        "bindings": {"offer": "builtin-tool-workflow-delegation-offer:2"},
         "entities": {
             "case": {
                 "name": "业务事项",

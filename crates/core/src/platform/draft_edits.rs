@@ -46,9 +46,10 @@ fn apply_one(
         .get("value")
         .map(|value| decoded(value, draft.pointer(path), at(schema, path)))
         .transpose()?;
-    let parent = draft
-        .pointer_mut(parent_path)
-        .ok_or("上级不存在，请先写上级对象或数组")?;
+    if draft.pointer(parent_path).is_none() {
+        return Err(absent_parent(&draft, path));
+    }
+    let parent = draft.pointer_mut(parent_path).ok_or("上级不存在")?;
     match (parent, value) {
         (Value::Object(fields), Some(value)) => {
             fields.insert(key, value);
@@ -78,6 +79,32 @@ fn apply_one(
         _ => return Err("上级不是对象或数组".into()),
     }
     Ok(draft)
+}
+
+/// Names the first missing level above an edit and the edit that creates it.
+fn absent_parent(draft: &Value, path: &str) -> String {
+    let (parent, last) = match path.rsplit_once('/') {
+        Some((parent, last)) => (parent, Some(last)),
+        None => (path, None),
+    };
+    let mut missing = String::new();
+    for key in parent.split('/').skip(1) {
+        missing.push('/');
+        missing.push_str(key);
+        if draft.pointer(&missing).is_none() {
+            break;
+        }
+    }
+    // What follows decides the kind: a number needs an array, anything else an object.
+    let next = parent[missing.len()..].split('/').nth(1).or(last);
+    let empty = if next.is_some_and(|key| key.parse::<usize>().is_ok()) {
+        "[]"
+    } else {
+        "{}"
+    };
+    format!(
+        "上级不存在，请先写上级对象或数组。缺少 {missing}，在同一次 edits 里把 {{\"path\":\"{missing}\",\"value\":{empty}}} 放在它前面，或直接把 {missing} 的完整内容作为 value 写入"
+    )
 }
 
 /// The part of a delivery's schema that describes `path`, as far as it says.
@@ -260,6 +287,12 @@ mod tests {
             (json!([{"path":"/list/3","value":1}]), "可写的序号为 0–1"),
             (json!([{"path":"/list/1","remove":true}]), "数组现有 1 项"),
             (json!([{"path":"/note"}]), "二者选一"),
+            // The highest level that is missing is the one to write first.
+            (
+                json!([{"path":"/blueprint/domain","value":"d"}]),
+                "{\"path\":\"/blueprint\",\"value\":{}}",
+            ),
+            (json!([{"path":"/a/b/0/c","value":1}]), "缺少 /a，"),
             (json!([{"path":"/note/a","value":1}]), "上级不是对象或数组"),
         ] {
             let error = edit(json!({"note":"x","list":[0]}), edits).unwrap_err();

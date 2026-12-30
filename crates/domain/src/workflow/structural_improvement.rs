@@ -98,6 +98,28 @@ fn keeps_access(original: &WorkflowDefinition, change: &WorkflowChangeSet) -> Re
     )
 }
 
+/// Names every input a revision gives a value or material of its own instead of a delivery.
+fn unlinked_inputs(after: &WorkflowDefinition, old: &BTreeMap<&str, &StepDefinition>) -> String {
+    let mut found = Vec::new();
+    for step in &after.steps {
+        let prior = old.get(step.key.as_str());
+        for (port, binding) in &step.inputs {
+            let kind = match binding {
+                InputBinding::Constant { .. } => "constant",
+                InputBinding::Material { .. } => "material",
+                _ => continue,
+            };
+            if prior.and_then(|prior| prior.inputs.get(port)) != Some(binding) {
+                found.push(format!("步骤 {} 的输入 {port}（{kind}）", step.key));
+            }
+        }
+    }
+    format!(
+        "不能新增外部材料或常量：{}。自动修订中新增的绑定只接受 type=source，且来自本次新增并写入 dependencies 的上游步骤。补充说明写进 task_instructions",
+        found.join("、")
+    )
+}
+
 fn by_key(doc: &WorkflowDefinition) -> BTreeMap<&str, &StepDefinition> {
     doc.steps.iter().map(|s| (s.key.as_str(), s)).collect()
 }
@@ -385,7 +407,7 @@ impl StructuralGrant {
                         continue;
                     }
                     let InputBinding::Source { source } = binding else {
-                        return Err(err("permission_denied", "不能新增外部材料或常量"));
+                        return Err(err("permission_denied", unlinked_inputs(&after, &old)));
                     };
                     let producer = new
                         .get(source.step.as_str())

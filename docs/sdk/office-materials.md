@@ -1,6 +1,6 @@
 # 文档、图像与 Excel
 
-`material.process` 读写同一项目内已封存的材料。领域工作台在清单中声明该 RPC 后调用，工作流或 Agent 绑定 `builtin-tool-material-process:5`，领域服务在契约的 `materials` 中列出操作并通过 `material` effect 调用。相同命令 ID 可重放相同输入。
+`material.process` 读写同一项目内已封存的材料。领域工作台在清单中声明该 RPC 后调用，工作流或 Agent 绑定 `builtin-tool-material-process:6`，领域服务在契约的 `materials` 中列出操作并通过 `material` effect 调用。相同命令 ID 可重放相同输入。
 
 表单定位、校准分、变长明细和多表核算见[表单、明细与核算](material-v4.md)。集群运行时只支持 `recognize` 和 `sheet_write`，其余操作只在开发 Host 可用。
 

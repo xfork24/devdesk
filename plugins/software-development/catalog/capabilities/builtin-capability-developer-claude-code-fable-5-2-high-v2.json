@@ -1,0 +1,25 @@
+{
+  "type": "capability",
+  "identity": "software-development.capability-developer-claude-code-fable-5-2-high",
+  "revision": 2,
+  "name": "Software Development Capability · Claude Code · Claude Fable 5.2 High",
+  "scope": "global",
+  "harness_ref": "builtin-harness-claude-code-managed:1",
+  "model_ref": "builtin-model-claude-fable-5-2-high:1",
+  "skills": [
+    "software-development.skill-engineering-context:4",
+    "software-development.skill-test-driven-development:1",
+    "software-development.skill-deliverable-validation:4",
+    "software-development.skill-domain-package-authoring:21"
+  ],
+  "tools": [
+    "builtin-tool-claude-code-native:1",
+    "builtin-tool-workflow-outputs-read:4",
+    "builtin-tool-spec-lint:4",
+    "builtin-tool-material-process:6"
+  ],
+  "spec_refs": [
+    "software-development.spec-implementation-report:3"
+  ],
+  "data": {}
+}

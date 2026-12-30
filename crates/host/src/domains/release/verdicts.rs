@@ -30,7 +30,8 @@ pub(super) fn ids(criteria: &Value, addenda: &[Value]) -> Vec<String> {
 }
 
 /// What the implementing side's reviewer answers: the same criteria and every
-/// public case (`C1` is the first of `verification.cases`). The list travels
+/// public case (`C1` is the first of `verification.cases`) and every kind of
+/// test the contract implies (`T1` is the first of `required_cases`). The list travels
 /// in the criteria as `review_ids`, so reviewer and Host read one list.
 pub(in crate::domains) fn implementer_ids(criteria: &Value, addenda: &[Value]) -> Vec<String> {
     let cases = criteria["verification"]["cases"]
@@ -38,6 +39,7 @@ pub(in crate::domains) fn implementer_ids(criteria: &Value, addenda: &[Value]) -
         .map_or(0, Vec::len);
     let mut wanted = ids(criteria, addenda);
     wanted.extend((1..=cases).map(|n| format!("C{n}")));
+    wanted.extend(super::case_kinds::ids(criteria).map(str::to_owned));
     wanted
 }
 

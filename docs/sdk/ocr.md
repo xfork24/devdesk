@@ -1,6 +1,6 @@
 # 项目 OCR 引擎与调用回执
 
-`material.process` 提供两个识别操作：`ocr_options` 查询可用引擎，`recognize` 执行识别。工作流绑定工具 `builtin-tool-material-process:5`，工作台通过项目授权的 RPC 调用，领域服务通过 `material` effect 调用。岗位 Agent 的模型和 OCR 模型各自配置。业务字段、可接受的候选、复核与发布条件留在领域包。
+`material.process` 提供两个识别操作：`ocr_options` 查询可用引擎，`recognize` 执行识别。工作流绑定工具 `builtin-tool-material-process:6`，工作台通过项目授权的 RPC 调用，领域服务通过 `material` effect 调用。岗位 Agent 的模型和 OCR 模型各自配置。业务字段、可接受的候选、复核与发布条件留在领域包。
 
 本页描述开发 Host 上的引擎、配置和回执。集群由 Control 统一选择识别提供方，见[在集群里运行](#在集群里运行)。表单定位、校准分和结构化明细见[表单、明细与核算](material-v4.md)。
 

@@ -53,7 +53,7 @@ node sdk/domain/cli/devdesk-domain.mjs compile-rules "$SESSION" --global --diges
 
 ## 材料处理
 
-当前工具是 `builtin-tool-material-process:5`。使用前从目标项目查询 `document_capabilities` 和 `ocr_options`，核对 `material_version`、`report_versions` 与授权修订。接口见[材料处理指南](../../docs/sdk/material-v4.md)。`process-materials` 可离线处理样例并评估校准表，`build-report` 可编译[多表规则 v2](lib/materials/plan-v2.schema.json)。项目内材料回执由 Host 按命令编号核对。
+当前工具是 `builtin-tool-material-process:6`。使用前从目标项目查询 `document_capabilities` 和 `ocr_options`，核对 `material_version`、`report_versions` 与授权修订。接口见[材料处理指南](../../docs/sdk/material-v4.md)。`process-materials` 可离线处理样例并评估校准表，`build-report` 可编译[多表规则 v2](lib/materials/plan-v2.schema.json)。项目内材料回执由 Host 按命令编号核对。
 
 ## 无页面服务和受管变更
 

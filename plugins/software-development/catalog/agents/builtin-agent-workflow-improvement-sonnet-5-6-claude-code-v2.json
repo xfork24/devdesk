@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-workflow-improvement-sonnet-5-6-claude-code",
+  "revision": 2,
+  "name": "Team Manager · Workflow Improvement · Claude Code · Claude Sonnet 5.6 High",
+  "scope": "global",
+  "role_ref": "software-development.role-team-manager:3",
+  "capability_ref": "software-development.capability-workflow-improvement-sonnet-5-6-claude-code:2",
+  "data": {}
+}

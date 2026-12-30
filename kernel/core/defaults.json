@@ -13,18 +13,19 @@
   },
   "platform_agents": {
     "finding_diagnosis": "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra:3",
-    "source_repair": "builtin-devdesk-agent-administrator-codex-gpt-6-3-astra:2"
+    "source_repair": "builtin-devdesk-agent-administrator-codex-gpt-6-3-astra:3"
   },
   "tool_selections": {
     "material.process.assistant": [
-      "builtin-tool-material-process:5"
+      "builtin-tool-material-process:6"
     ],
     "material.process.local_render": [
       "builtin-tool-material-process:1"
     ],
     "material.process.plan_render": [
       "builtin-tool-material-process:4",
-      "builtin-tool-material-process:5"
+      "builtin-tool-material-process:5",
+      "builtin-tool-material-process:6"
     ],
     "package.prepare.managed": [
       "builtin-tool-package-prepare:2"
@@ -42,7 +43,7 @@
     ]
   },
   "role_agent_bindings": {
-    "builtin-devdesk-role-administrator:2": "builtin-devdesk-agent-administrator-pi-glm-5-3-flash:2",
-    "builtin-devdesk-role-assistant:1": "builtin-devdesk-agent-assistant-pi-glm-5-3-flash:2"
+    "builtin-devdesk-role-administrator:2": "builtin-devdesk-agent-administrator-pi-glm-5-3-flash:3",
+    "builtin-devdesk-role-assistant:1": "builtin-devdesk-agent-assistant-pi-glm-5-3-flash:3"
   }
 }

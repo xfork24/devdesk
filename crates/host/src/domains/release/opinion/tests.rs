@@ -475,6 +475,42 @@ mod on_a_real_plan {
         assert!(none.contains("没有研发产品验收意见"));
     }
 
+    /// Tests that ran on the implementing side are cited, not asked for again.
+    #[test]
+    fn the_verdict_on_each_kind_of_test_and_its_regressions_travel_with_the_candidate() {
+        let criteria = json!({"required_cases":[{"id":"T1","kind":"boundary"},{"id":"T2","kind":"empty_result"}]});
+        let review = |approve: bool, second: &str| {
+            json!({"approve":approve,"criteria":[
+                {"id":"T1","verdict":"passed","evidence":"tests/limits.test.mjs：1 张与 200 张"},
+                {"id":"T2","verdict":second,"evidence":"tests/empty.test.mjs"}]})
+        };
+        let receipt = json!({"operation_id":"op-1","candidate":"c0ffee","status":"succeeded",
+            "counts":{"passed":36,"failed":0}});
+        let sent = json!({"inputs":packet("ready", json!([]))});
+        let first = delivery::cited(&criteria, &[("r1".into(), review(false, "failed"))]);
+        assert_eq!(first["wanted"], json!(["T1", "T2"]));
+        assert_eq!(
+            first["cases"],
+            json!([]),
+            "a refused version proves nothing"
+        );
+        let mut sent = sent;
+        sent["inputs"]["source_regression"] = receipt.clone();
+        sent["inputs"]["merge_regression"] = receipt;
+        let cited = delivery::cited(
+            &criteria,
+            &[
+                ("r1".into(), review(false, "failed")),
+                ("r2".into(), review(true, "passed")),
+                ("p".into(), sent),
+            ],
+        );
+        assert_eq!(cited["cases"][1]["review"], "r2");
+        assert_eq!(cited["cases"][1]["evidence"], "tests/empty.test.mjs");
+        assert_eq!(cited["regressions"][1]["operation_id"], "op-1");
+        assert_eq!(cited["regressions"][0]["counts"]["passed"], 36);
+    }
+
     #[test]
     fn work_the_product_role_left_open_is_read_for_the_accepting_side() {
         let nothing = json!({"route":"direct","delegation_id":""});

@@ -186,6 +186,8 @@ pub struct WorkflowCommit<'a> {
     pub context: &'a InvocationContext,
     pub reads: ReadSet,
     pub coordinator_origin: Option<Value>,
+    /// The decision a queued dispatch was made with, when the platform starts it.
+    pub queued_decision: Option<Id>,
     pub identity: String,
     order: Vec<ResourceKey>,
     changes: BTreeMap<ResourceKey, Value>,
@@ -211,6 +213,7 @@ impl<'a> WorkflowCommit<'a> {
             context,
             reads: context.original_authority().clone(),
             coordinator_origin: None,
+            queued_decision: None,
             identity: c.command_id.clone(),
             order: vec![],
             changes: BTreeMap::new(),

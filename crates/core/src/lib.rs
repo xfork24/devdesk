@@ -377,6 +377,8 @@ mod bootstrap_recovery;
 mod controller_definitions;
 #[path = "session/conversation/conversation_admission.rs"]
 mod conversation_admission;
+#[path = "workflow/execution/dispatch_queue.rs"]
+mod dispatch_queue;
 #[path = "session/formal_inputs.rs"]
 mod formal_inputs;
 #[path = "session/formal_sessions.rs"]

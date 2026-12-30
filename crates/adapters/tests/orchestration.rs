@@ -7675,16 +7675,18 @@ fn foreach_capacity_is_shared_by_inspection_admission_and_rust_selection() {
             .unwrap()
             .contains(&json!("dispatch"))
     );
+    let queued = cmd(
+        &e,
+        "workflow.step.dispatch",
+        Some(blocked),
+        json!({"step":"one"}),
+    )
+    .unwrap();
+    assert_eq!(queued["status"], "queued");
+    e.evaluate_workflows().unwrap();
     assert_eq!(
-        cmd(
-            &e,
-            "workflow.step.dispatch",
-            Some(blocked),
-            json!({"step":"one"})
-        )
-        .unwrap_err()
-        .code,
-        "foreach_capacity"
+        runtime(&e, blocked)["runtime"]["steps"][0]["status"],
+        "queued"
     );
     let policy = rust_policy(&e, 16);
     cmd(
@@ -8033,6 +8035,175 @@ fn an_unknown_worker_reserves_its_root_capacity_until_reconciliation() {
         "{status_by_step:?}"
     );
     assert!(e.pending_workflow_intents().unwrap().is_empty());
+}
+
+fn agent_steps(count: usize, max_concurrency: usize) -> Value {
+    let steps = (0..count)
+        .map(|n| {
+            json!({"key":format!("s{n}"),"name":format!("步骤 {n}"),"stage":"work",
+                "executor":{"type":"agent"},"task_instructions":"Respect the frozen task"})
+        })
+        .collect::<Vec<_>>();
+    json!({"schema_version":6,
+        "stages":[{"key":"work","name":"工作","default_role_ref":"software-development.role-analyst:2"}],
+        "steps":steps,
+        "scheduling":{"max_concurrency":max_concurrency,"max_actions_per_tick":16,"lease_seconds":60}})
+}
+
+fn step_status(e: &Engine, root: &str, key: &str) -> String {
+    runtime(e, root)["runtime"]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|step| step["step"] == key)
+        .unwrap()["status"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn a_dispatch_without_a_free_slot_waits_and_starts_by_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let root = start(&e, agent_steps(3, 1));
+    let dispatch = |key: &str| {
+        cmd(
+            &e,
+            "workflow.step.dispatch",
+            Some(&root),
+            json!({"step":key}),
+        )
+    };
+    dispatch("s0").unwrap();
+    let queued = dispatch("s1").unwrap();
+    assert_eq!(queued["status"], "queued");
+    // Asking again joins the same place in the queue.
+    assert_eq!(dispatch("s1").unwrap()["status"], "queued");
+    dispatch("s2").unwrap();
+    e.evaluate_workflows().unwrap();
+    assert_eq!(step_status(&e, &root, "s0"), "running");
+    assert_eq!(step_status(&e, &root, "s1"), "queued");
+    let entries = || {
+        e.store
+            .snapshot()
+            .unwrap()
+            .governance
+            .into_iter()
+            .filter(|row| row.r#type == "workflow_dispatch_queue")
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(entries().len(), 2);
+
+    // The slot is released; nobody dispatches again.
+    let intent = e.pending_workflow_intents().unwrap().remove(0);
+    e.observe_workflow_intent(
+        &intent,
+        &Err(err("fixture_failed", "stopped").technical_not_applied()),
+    )
+    .unwrap();
+    e.evaluate_workflows().unwrap();
+    e.evaluate_workflows().unwrap();
+    assert_ne!(step_status(&e, &root, "s0"), "running");
+    assert_eq!(step_status(&e, &root, "s1"), "running");
+    assert_eq!(step_status(&e, &root, "s2"), "queued");
+    let started = entries()
+        .into_iter()
+        .find(|row| row.data["status"] == "closed")
+        .unwrap();
+    assert_eq!(started.data["dispatched"], true);
+    // The decision that starts the step is the caller's own.
+    let state = e.store.snapshot().unwrap();
+    let decision = state
+        .configuration(started.data["decision_id"].as_str().unwrap())
+        .unwrap();
+    assert_eq!(decision.data["actor"]["kind"], "human");
+    let source = state
+        .governance
+        .iter()
+        .find(|row| row.r#type == "workflow_dispatch" && row.definition_id == started.definition_id)
+        .unwrap();
+    assert_eq!(source.data["decision_id"], decision.id);
+    assert_eq!(e.pending_workflow_intents().unwrap().len(), 1);
+}
+
+#[test]
+fn a_queued_dispatch_ends_with_its_workflow() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let root = start(&e, agent_steps(2, 1));
+    for key in ["s0", "s1"] {
+        cmd(
+            &e,
+            "workflow.step.dispatch",
+            Some(&root),
+            json!({"step":key}),
+        )
+        .unwrap();
+    }
+    cmd(&e, "workflow.cancel", Some(&root), json!({"reason":"stop"})).unwrap();
+    e.evaluate_workflows().unwrap();
+    let state = e.store.snapshot().unwrap();
+    let entry = state
+        .governance
+        .iter()
+        .find(|row| row.r#type == "workflow_dispatch_queue")
+        .unwrap();
+    assert_eq!(entry.data["status"], "closed");
+    assert!(entry.data["dispatched"].is_null());
+}
+
+#[test]
+fn parallel_dispatches_do_not_fail_on_versions_the_caller_never_stated() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = Arc::new(engine(dir.path()));
+    let root = start(&e, agent_steps(6, 8));
+    let view = runtime(&e, &root)["runtime"].clone();
+    let revision = e
+        .store
+        .snapshot()
+        .unwrap()
+        .configuration(&root)
+        .unwrap()
+        .revision;
+    let barrier = Arc::new(std::sync::Barrier::new(6));
+    let threads = view["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|step| {
+            let (e, barrier) = (e.clone(), barrier.clone());
+            let command = Command {
+                command_id: id(),
+                target: Some(root.clone()),
+                expected_revision: Some(revision),
+                payload: json!({"execution_id":step["id"],"expected_step_revision":1,
+                    "plan_revision_id":view["active_plan_revision_id"],
+                    "control_version":view["control_version"]}),
+            };
+            std::thread::spawn(move || {
+                barrier.wait();
+                e.execute("workflow.step.dispatch", command)
+            })
+        })
+        .collect::<Vec<_>>();
+    for thread in threads {
+        thread.join().unwrap().unwrap();
+    }
+    assert_eq!(e.pending_workflow_intents().unwrap().len(), 6);
+    // A version the caller did state still comes back at once.
+    let stale = Command {
+        command_id: id(),
+        target: Some(root.clone()),
+        expected_revision: Some(revision),
+        payload: json!({"execution_id":view["steps"][0]["id"],"expected_step_revision":1,
+            "plan_revision_id":view["active_plan_revision_id"],
+            "control_version":view["control_version"]}),
+    };
+    assert_eq!(
+        e.execute("workflow.step.dispatch", stale).unwrap_err().code,
+        "revision_conflict"
+    );
 }
 
 #[test]
@@ -8540,7 +8711,8 @@ fn wait_registration_rechecks_concurrent_events_without_replaying_business_actio
     }
     for (budget, revoke, expected_attempts, success) in [
         (1, false, 2, true),
-        (99, false, 3, false),
+        (15, false, 16, true),
+        (99, false, 16, false),
         (1, true, 1, false),
     ] {
         let directory = tempfile::tempdir().unwrap();

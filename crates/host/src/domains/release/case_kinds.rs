@@ -1,5 +1,6 @@
-//! The kinds of tests a signed contract implies. The developer writes them and
-//! the reviewer checks they are covered. Each row names the part of the
+//! The kinds of tests a signed contract implies, numbered `T1`, `T2`, …. The developer writes
+//! them, the implementing side's reviewer states a verdict on each (E13), and the delegating
+//! side cites that verdict instead of asking for the tests again. Each row names the part of the
 //! contract it follows from; no business value is invented here.
 use serde_json::{Value, json};
 
@@ -141,7 +142,24 @@ pub(super) fn required(criteria: &Value) -> Vec<Value> {
     ]
     .into_iter()
     .flatten()
+    .enumerate()
+    .map(|(i, mut row)| {
+        row["id"] = json!(format!("T{}", i + 1));
+        row
+    })
     .collect()
+}
+
+/// The ids of the kinds one statement asks for. Statements written before the kinds were
+/// numbered have none.
+pub(in crate::domains) fn ids(criteria: &Value) -> impl Iterator<Item = &str> {
+    list(&criteria["required_cases"]).filter_map(|row| row["id"].as_str())
+}
+
+/// Whether a review id names a kind of test.
+pub(in crate::domains) fn is_kind(id: &str) -> bool {
+    id.strip_prefix('T')
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
 #[cfg(test)]
@@ -172,6 +190,12 @@ mod tests {
         assert!(basis("empty_result").contains("output.total 为 null"));
         assert!(basis("empty_result").contains("recognize"));
         assert!(!basis("empty_result").contains("output.id"));
+        let asked = json!({"required_cases":rows});
+        assert_eq!(
+            ids(&asked).collect::<Vec<_>>(),
+            ["T1", "T2", "T3", "T4", "T5"]
+        );
+        assert!(is_kind("T5") && !is_kind("T") && !is_kind("C1"));
     }
 
     #[test]

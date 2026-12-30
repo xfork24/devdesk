@@ -265,7 +265,78 @@ impl WorkflowCommit<'_> {
     }
 }
 
+/// The recovery of a result that was produced but is not yet recorded as delivered.
+fn publication(ready: &Value) -> &Value {
+    &ready["source_publication_recovery"]
+}
+
+/// What a manager does with an execution that can still be recovered, in place of asking a
+/// person. `ready` is the readiness of that execution.
+pub(crate) fn recovery_next_step(execution: &StepExecution, ready: &Value) -> String {
+    let recovery = &ready["recovery"];
+    let publication = publication(ready);
+    let about = format!("步骤「{}」的执行 {}", execution.step, execution.id);
+    if recovery["status"] == "in_flight" || publication["pending"] == true {
+        return format!(
+            "{about} 正在由平台恢复。请用 workflow.controller.wait 等待，waiting_for 填 {}，恢复结束后重新读取 workflow.inspect",
+            execution.id
+        );
+    }
+    let operation = recovery["operation"]
+        .as_str()
+        .or(recovery["continue_operation"].as_str())
+        .unwrap_or("workflow.step.retry");
+    let reason = recovery["reason"]
+        .as_str()
+        .filter(|reason| !reason.trim().is_empty())
+        .map(|reason| format!("，原因：{reason}"))
+        .unwrap_or_default();
+    format!(
+        "{about} 还可以恢复{reason}。请直接调用 {operation}，参数照抄 workflow.inspect 的 possible_actions 中这一项，不填 decision_ref。处理后 recovery.status 变为 exhausted 或 external_blocked 时才需要人"
+    )
+}
+
+/// An execution `e` of `step`, for tests of what is said about it.
+#[cfg(test)]
+pub(crate) fn example_step(step: &str, status: &str) -> StepExecution {
+    serde_json::from_value(
+        json!({"id":"e","workflow_instance_id":"run","workflow_revision_id":"v",
+        "path":step,"step":step,"node_id":step,"round":1,"sequence":1,"status":status,
+        "input_digest":"i","inputs":{},"outputs":{},"reason":""}),
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_recoverable_execution_names_the_call_that_recovers_it() {
+    let execution = example_step("build", "failed");
+    let said = recovery_next_step(
+        &execution,
+        &json!({"recovery":{"status":"needs_manager","operation":"workflow.step.retry","reason":"夹具缺失"}}),
+    );
+    for part in [
+        "步骤「build」的执行 e",
+        "夹具缺失",
+        "直接调用 workflow.step.retry",
+        "possible_actions",
+    ] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    let said = recovery_next_step(&execution, &json!({"recovery":{"status":"in_flight"}}));
+    assert!(said.contains("workflow.controller.wait") && said.contains("waiting_for 填 e"));
+}
+
 impl Engine {
+    /// The recovery that comes before asking a person about this execution.
+    pub(crate) fn pending_recovery(
+        &self,
+        root: &WorkflowHeaderFacts,
+        resources: &WorkflowResources,
+    ) -> Result<String> {
+        let ready = self.native_step_readiness(root, resources)?;
+        Ok(recovery_next_step(&resources.execution, &ready))
+    }
+
     pub(crate) fn workflow_has_recovery_manager(
         &self,
         commit: &mut WorkflowCommit<'_>,
@@ -437,9 +508,19 @@ impl Engine {
             .any(|(id, _)| referenced.contains(id.as_str()))
             || (!pending.is_empty() && !exhausted.iter().any(|id| referenced.contains(id.as_str())))
         {
+            let mut recoverable = Vec::new();
+            for (id, _) in &pending {
+                let owner = one(self.store.as_ref(), "workflow_execution_owner", id)?;
+                let instance = text(owner.value.as_ref().unwrap_or(&Value::Null), "instance_id")?;
+                let member = WorkflowHeaderFacts::read(self, &instance)?;
+                recoverable.push(self.pending_recovery(&member, &member.step(self, id)?)?);
+            }
             return Err(err(
                 "technical_recovery_pending",
-                "当前可恢复故障仍由经理处理；业务决定请使用正式决定入口",
+                format!(
+                    "当前可恢复故障仍由经理处理，恢复次数用尽或确认为外部阻塞后才能通知操作员。{}。需要业务决定时改用 workflow.decision.request",
+                    recoverable.join("；")
+                ),
             ));
         }
         let selected: Vec<_> = exhausted
@@ -447,7 +528,13 @@ impl Engine {
             .filter(|id| referenced.contains(id.as_str()))
             .collect();
         if exhausted.len() > 1 {
-            require(selected.len() == 1, "请指定耗尽额度的一个执行")?;
+            require(
+                selected.len() == 1,
+                format!(
+                    "请指定耗尽额度的一个执行：interaction.evidence 只引用其中一个 execution_id，可选 {}",
+                    exhausted.join("、")
+                ),
+            )?;
         }
         Ok(selected
             .first()
@@ -502,7 +589,7 @@ impl Engine {
                 let step = root.step(self, &current.id)?;
                 let ready = self.native_step_readiness(&root, &step)?;
                 let technical = &ready["recovery"];
-                let publication = &ready["source_publication_recovery"];
+                let publication = publication(&ready);
                 let refresh = &ready["delivery_refresh"];
                 if technical["status"] == "needs_manager"
                     || publication["retry_allowed"] == true

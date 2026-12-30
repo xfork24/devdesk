@@ -45,7 +45,7 @@ const emptyDocument = () => ({
   schema_version: 6,
   orchestrator_role_ref: undefined as string | undefined,
   scheduling: {
-    max_concurrency: 4,
+    max_concurrency: 8,
     max_actions_per_tick: 16,
     lease_seconds: 60,
     max_retries: 0,

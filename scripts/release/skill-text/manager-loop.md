@@ -6,8 +6,10 @@
 - 调用被拒绝时，从返回的 `alternatives` 中选择可行动作。步骤报告缺口后应先补齐所缺内容；同一依据在原会话中只能说明一次，若返回 `same_cause_unchanged`，不得换个说法重复重试。
 - 返回 `preview_outdated` 时先重新读取最新状态，确认仍需变更后再重新预演。
 - 处理完 `available` 中的事项后，调用一次 `workflow.controller.wait`，登记成功即可结束本轮；不要轮询或等待计时器。
+- `workflow.step.dispatch` 返回 `queued` 表示并发额度已满、步骤已排队，有空位时平台自动启动，不需要再次分派。
+- `workflow.controller.wait` 返回 `technical_recovery_pending` 时，报错列出的执行还能恢复，原样再等仍会被拒。逐个用 `workflow.inspect` 读取其 `recovery`，按 `recovery.operation` 重试或退回返工，全部处理后再等待。核对后认为不应重试或返工的，使用报错里 `stop_and_explain` 给出的参数登记等待，`summary` 写明核对了什么、为什么不处理、需要谁做什么。
 
-**评审意见不改计划。** 对产物的修改建议、核验要求和措辞说明写在 `workflow.step.accept` 的 `reason` 或返工说明中。仅当已签范围内确实缺少步骤或依赖连线有误时才修订计划，且每次修订都必须基于上次修订后的新交付或尚未处理的失败回执。
+**评审意见不改计划。** 对产物的修改建议、核验要求和措辞说明写在 `workflow.step.accept` 的 `reason` 或返工说明中。仅当已签范围内确实缺少步骤或依赖连线有误时才修订计划，且每次修订都必须基于上次修订后的新交付或尚未处理的失败回执。修订前先用 `workflow.inspect` 读取当前计划，`changeset` 中的步骤和节点编号只能取自这次读取的结果，不得沿用记忆或自拟。预演被拒时，对照报错和当前计划改正全部问题后再提交，不得原样重发。
 
 **返工要求一次写清。** `reason` 须写明反例、预期结果、实际结果、可保留部分以及修复后的核验方式，并直接引用检查或评审原文，不得转述改写或代评审下结论。已通过的评审被推翻时，使用 `kind` 为 `contradicted_review` 的条目退回产出步骤，引用反证编号且不填写 `decision_ref`。
 

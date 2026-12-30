@@ -1,0 +1,73 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-workflow-outputs-read",
+  "revision": 4,
+  "name": "Read Workflow Outputs",
+  "scope": "global",
+  "data": {
+    "qualified_name": "workflow.outputs.read",
+    "description": "读取步骤产物或材料的内容。内容较大时返回 value_chunk 和 next_offset，用 offset 继续读取。主管读取时，返回的 input_ref 可以原样填入 workflow.step.input 的 input。步骤 Agent 只能读取交给本步骤的内容，被拒时报错会列出可读的编号和指针。需要其他产物时，说明缺少什么，由主管补充输入。",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance_id": {
+          "type": "string",
+          "description": "流程实例编号，省略时为本主管负责的根流程"
+        },
+        "id": {
+          "type": "string",
+          "description": "instance_id 的旧写法，填 instance_id 即可"
+        },
+        "plan_revision_id": {
+          "type": "string",
+          "description": "可省略"
+        },
+        "reason": {
+          "type": "string",
+          "description": "可省略"
+        },
+        "control_version": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "可省略"
+        },
+        "decision_ref": {
+          "type": "string",
+          "description": "可省略"
+        },
+        "ids": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "string"
+          },
+          "description": "要读取的编号，1 到 100 个。主管可填本根流程内任意产物或材料编号。步骤 Agent 只能填本步骤声明的输入、转交的材料，以及上下文给出的 execution-input:… 引用，编号照抄上下文"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "分段读取的起点，首次省略，之后填上次返回的 next_offset"
+        },
+        "max_bytes": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 65536,
+          "description": "本次返回的最大字节数，默认 16384"
+        },
+        "pointer": {
+          "type": "string",
+          "description": "只读内容中的一处，JSON 指针。步骤 Agent 读取声明的输入时，必须与声明的指针完全相同，没有声明指针时省略。读取 execution-input:… 引用时省略"
+        }
+      },
+      "required": [
+        "ids"
+      ],
+      "additionalProperties": false
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

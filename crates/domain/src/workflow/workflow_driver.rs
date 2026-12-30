@@ -57,7 +57,7 @@ impl OrchestrationSelection {
 impl Default for WorkflowScheduling {
     fn default() -> Self {
         Self {
-            max_concurrency: 4,
+            max_concurrency: 8,
             max_actions_per_tick: 16,
             lease_seconds: 60,
             max_retries: 0,

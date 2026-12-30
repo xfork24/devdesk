@@ -536,7 +536,7 @@ mod tests {
         assert_eq!(written["quality_policy"], policy);
         assert_eq!(
             written["review_ids"].as_array().unwrap().last(),
-            Some(&json!("C1"))
+            Some(&json!("T4"))
         );
         assert_eq!(written["addenda"][1]["version"], 2);
         assert_eq!(written["naming"]["service_title"], "称重");

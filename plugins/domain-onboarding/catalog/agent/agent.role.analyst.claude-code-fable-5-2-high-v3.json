@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.analyst.claude-code-fable-5-2-high",
+  "revision": 3,
+  "scope": "global",
+  "name": "Domain Business Analyst · Claude Code · Claude Fable 5.2 High",
+  "role_ref": "domain-onboarding.role.analyst:1",
+  "capability_ref": "domain-onboarding.cap.role.analyst.claude-code-fable-5-2-high:3",
+  "data": {}
+}

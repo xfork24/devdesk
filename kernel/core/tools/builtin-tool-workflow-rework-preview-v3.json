@@ -1,0 +1,96 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-workflow-rework-preview",
+  "revision": 3,
+  "name": "Preview Workflow Rework",
+  "scope": "global",
+  "data": {
+    "qualified_name": "workflow.rework.preview",
+    "description": "预览按评审意见返工会影响哪些步骤和产物，不执行。评审步骤须处于 awaiting_acceptance 或 waiting_confirmation，且结论为不通过。结论通过时直接用 workflow.step.accept 签收。返回的 next 给出下一步操作和参数。",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance_id": {
+          "type": "string",
+          "description": "流程实例编号"
+        },
+        "plan_revision_id": {
+          "type": "string",
+          "description": "该流程当前计划修订，取 workflow.inspect 的 active_plan_revision_id"
+        },
+        "rework": {
+          "type": "object",
+          "properties": {
+            "policy": {
+              "type": "string",
+              "description": "返工策略名，取当前计划中该评审步骤对应的 review_policies 条目的 rework_policy。各流程的策略名不同，填错时报错会列出可用的策略"
+            },
+            "target": {
+              "enum": [
+                "producer_step",
+                "after_confirmed_checkpoint",
+                "child_workflow"
+              ],
+              "description": "返工方式，须是该策略声明的一种。producer_step 退回产出步骤，须填 producer_output_id。after_confirmed_checkpoint 从已确认的检查点继续，须填 checkpoint_ref。child_workflow 重建子流程，须填 baseline_output_id"
+            },
+            "review_instance_id": {
+              "type": "string",
+              "description": "评审步骤所在流程"
+            },
+            "review_execution_id": {
+              "type": "string",
+              "description": "评审步骤的当前执行编号"
+            },
+            "report_output_id": {
+              "type": "string",
+              "description": "该评审执行产生的评审报告编号"
+            },
+            "producer_output_id": {
+              "type": "string",
+              "description": "被评审的产物编号。target 为 producer_step 时必填"
+            },
+            "checkpoint_ref": {
+              "type": "string",
+              "description": "检查点步骤仍然有效的确认记录编号。target 为 after_confirmed_checkpoint 时必填"
+            },
+            "baseline_output_id": {
+              "type": "string",
+              "description": "返工起点的产物编号。target 为 child_workflow 时必填"
+            },
+            "assessment": {
+              "type": "string",
+              "minLength": 1,
+              "description": "问题原因和影响的判断"
+            },
+            "acceptance_requirements": {
+              "type": "string",
+              "minLength": 1,
+              "description": "返工后怎样算合格"
+            }
+          },
+          "required": [
+            "policy",
+            "target",
+            "review_instance_id",
+            "review_execution_id",
+            "report_output_id",
+            "assessment",
+            "acceptance_requirements"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "instance_id",
+        "plan_revision_id",
+        "rework"
+      ],
+      "additionalProperties": false
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-test-method-improvement-opus-5-6-claude-code",
+  "revision": 2,
+  "name": "Test Engineer · Method Improvement · Claude Code · Claude Opus 5.6 High",
+  "scope": "global",
+  "role_ref": "software-development.role-tester:2",
+  "capability_ref": "software-development.capability-test-method-improvement-opus-5-6-claude-code:2",
+  "data": {}
+}

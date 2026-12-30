@@ -1,0 +1,151 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-workflow-controller-notify",
+  "revision": 3,
+  "name": "Notify Workflow Operators",
+  "scope": "global",
+  "data": {
+    "qualified_name": "workflow.controller.notify",
+    "description": "主管无法继续时，向操作员发送求助或交接说明。只是通知，不产生批准，需要决定时用 workflow.decision.request。流程启动前（规划阶段）不能使用。只要还有步骤可由主管或平台恢复（workflow.inspect 的 recovery.status 为 needs_manager 或 in_flight），就会被拒，先按 recovery.operation 恢复。一次只能引用一个恢复次数已用尽的执行，同一故障不重复通知。",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance_id": {
+          "type": "string",
+          "description": "流程实例编号，省略时为本主管负责的根流程"
+        },
+        "plan_revision_id": {
+          "type": "string",
+          "description": "上述流程当前计划修订，取 workflow.inspect 的 active_plan_revision_id"
+        },
+        "interaction": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "description": "一句话标题"
+            },
+            "background": {
+              "type": "string",
+              "description": "背景，非空文本"
+            },
+            "requested_action": {
+              "type": "string",
+              "description": "需要对方做什么，非空文本"
+            },
+            "completed_work": {
+              "type": "string",
+              "description": "已完成的工作，非空文本"
+            },
+            "review_summary": {
+              "type": "string",
+              "description": "评审结论，非空文本"
+            },
+            "issues": {
+              "type": "string",
+              "description": "遗留问题和风险"
+            },
+            "recommendation": {
+              "type": "string",
+              "description": "处理建议"
+            },
+            "materials": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "description": "名称，非空文本"
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "description": "引用它的用途，非空文本"
+                  },
+                  "instance_id": {
+                    "type": "string",
+                    "description": "产生该内容的步骤所在流程，须属于同一根流程"
+                  },
+                  "execution_id": {
+                    "type": "string",
+                    "description": "产生该内容的步骤的当前执行编号，取 workflow.inspect。重试或返工后，旧编号无效。不能填产物编号"
+                  },
+                  "output_id": {
+                    "type": "string",
+                    "description": "上述执行产生的产物编号，取 workflow.inspect 中该步骤的 outputs"
+                  }
+                },
+                "required": [
+                  "label",
+                  "purpose",
+                  "instance_id",
+                  "execution_id",
+                  "output_id"
+                ],
+                "additionalProperties": false
+              },
+              "description": "需要对方查看的产物，没有时填 []"
+            },
+            "evidence": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "description": "名称，非空文本"
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "description": "引用它的用途，非空文本"
+                  },
+                  "instance_id": {
+                    "type": "string",
+                    "description": "产生该内容的步骤所在流程，须属于同一根流程"
+                  },
+                  "execution_id": {
+                    "type": "string",
+                    "description": "产生该内容的步骤的当前执行编号，取 workflow.inspect。重试或返工后，旧编号无效。不能填产物编号"
+                  },
+                  "output_id": {
+                    "type": "string",
+                    "description": "上述执行产生的产物编号，取 workflow.inspect 中该步骤的 outputs。只引用执行记录时省略"
+                  }
+                },
+                "required": [
+                  "label",
+                  "purpose",
+                  "instance_id",
+                  "execution_id"
+                ],
+                "additionalProperties": false
+              },
+              "description": "支持结论的执行记录，没有时填 []"
+            }
+          },
+          "required": [
+            "title",
+            "background",
+            "requested_action",
+            "completed_work",
+            "review_summary",
+            "materials",
+            "evidence"
+          ],
+          "additionalProperties": false,
+          "description": "给人看的说明。必填 title、background、requested_action、completed_work、review_summary、materials、evidence"
+        }
+      },
+      "required": [
+        "plan_revision_id",
+        "interaction"
+      ],
+      "additionalProperties": false
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

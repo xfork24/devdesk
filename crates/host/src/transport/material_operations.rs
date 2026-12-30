@@ -3,7 +3,7 @@
 //! `schemas/service-acceptance-rules.json` states it once. The Host refuses a
 //! call by it, the H1 checks and the document tables read it, and the SDK's
 //! local tests report the same gaps before a trial does.
-use devdesk_domain::{Result, err};
+use devdesk_domain::{Problems, Result, err};
 use serde_json::Value;
 use std::sync::LazyLock;
 
@@ -150,11 +150,17 @@ pub(crate) fn admit(name: &str, params: &Value) -> Result<()> {
     if !invalid.is_empty() {
         return Err(err("invalid_params", invalid.join("。")));
     }
+    let mut problems = Problems::default();
     if let Some(accepted) = unaccepted_files(name, files.len() as u64) {
-        return Err(err(
+        let next = match operation(name)["files_per_call"]["max"].as_u64() {
+            Some(0) => "请传 materials: []",
+            Some(max) if files.len() as u64 > max => "请拆成多次调用",
+            _ => "请在 materials 中补上要处理的文件",
+        };
+        problems.add(err(
             "invalid_params",
             format!(
-                "材料数量超出范围：{name} 单次接受 {accepted} 个文件，收到 {} 个",
+                "材料数量超出范围：{name} 单次接受 {accepted} 个文件，收到 {} 个。{next}",
                 files.len()
             ),
         ));
@@ -172,14 +178,14 @@ pub(crate) fn admit(name: &str, params: &Value) -> Result<()> {
         })
         .map(|item| described(item, ""))
         .collect();
-    if missing.is_empty() {
-        return Ok(());
+    if !missing.is_empty() {
+        let hint = operation(name)["hint"].as_str().unwrap_or_default();
+        problems.add(err(
+            "invalid_params",
+            format!("{name} 缺少参数 {}。{hint}", missing.join("、")),
+        ));
     }
-    let hint = operation(name)["hint"].as_str().unwrap_or_default();
-    Err(err(
-        "invalid_params",
-        format!("{name} 缺少参数 {}。{hint}", missing.join("、")),
-    ))
+    problems.settle()
 }
 
 #[cfg(test)]
@@ -206,9 +212,32 @@ mod tests {
     }
 
     #[test]
+    fn a_refused_call_names_the_file_count_the_parameters_and_the_next_step() {
+        let file = serde_json::json!({"material_id":"m","sha256":"s"});
+        let refused = |name: &str, files: usize| {
+            admit(
+                name,
+                &serde_json::json!({"materials":vec![file.clone(); files]}),
+            )
+            .unwrap_err()
+        };
+        let layout = refused("layout", 2);
+        assert_eq!(layout.code, "invalid_params");
+        for part in [
+            "单次接受 1 个文件，收到 2 个",
+            "拆成多次调用",
+            "document.templates",
+        ] {
+            assert!(layout.message.contains(part), "{part}: {layout}");
+        }
+        assert!(refused("ocr_options", 1).message.contains("materials: []"));
+        assert!(refused("image_info", 0).message.contains("补上"));
+    }
+
+    #[test]
     fn the_accepted_names_are_those_of_the_newest_tool() {
         let tool: Value = serde_json::from_str(include_str!(
-            "../../../../kernel/core/tools/builtin-tool-material-process-v5.json"
+            "../../../../kernel/core/tools/builtin-tool-material-process-v6.json"
         ))
         .unwrap();
         let stated: BTreeSet<&str> = tool["data"]["input_schema"]["properties"]
@@ -243,7 +272,7 @@ mod tests {
     #[test]
     fn the_tool_definition_repeats_the_table() {
         let tool: Value = serde_json::from_str(include_str!(
-            "../../../../kernel/core/tools/builtin-tool-material-process-v4.json"
+            "../../../../kernel/core/tools/builtin-tool-material-process-v6.json"
         ))
         .unwrap();
         let schema = &tool["data"]["input_schema"]["properties"];

@@ -1,0 +1,133 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-spec-lint",
+  "revision": 4,
+  "name": "Validate Specification",
+  "scope": "global",
+  "data": {
+    "qualified_name": "spec.lint",
+    "description": "检查一份交付物或规格是否满足格式和完整性要求，返回逐条诊断。五种用法选一种：value 加 delivery_ref，value 加 delivery，value 加 specification，edits 加 delivery_ref，text_edit 加 delivery_ref。edits 和 text_edit 会保存草稿，检查未通过也保留已写入的部分，可接着修改。value 只检查。参数须是完整有效的 JSON，内容较长时用 edits 分批写入，避免一次传入过长的 value。",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "description": "要检查的完整内容。内容较长时改用 edits 分批写入"
+        },
+        "delivery_ref": {
+          "type": "string",
+          "description": "交付类型，格式为“标识:修订”，取本步骤声明的交付。使用 edits 或 text_edit 时必填"
+        },
+        "delivery": {
+          "type": "object",
+          "description": "直接给出的交付定义，用于检查尚未登记的交付"
+        },
+        "specification": {
+          "type": "object",
+          "description": "直接给出的规格定义，用于检查尚未登记的规格"
+        },
+        "edits": {
+          "type": "array",
+          "minItems": 1,
+          "description": "对已保存草稿的修改，按顺序执行，有一条不成立则全部不保存。没有草稿时从空对象 {} 开始。写入某处前，上级必须已经存在，所以先写外层对象或数组，再写里面的字段，例如先写 {\"path\":\"/contract\",\"value\":{}}，再写 /contract/title。内容较长时分多次调用，每次写一部分",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "pattern": "^/",
+                "description": "JSON 指针，例如 /contract/facts/0。键名里的 / 写成 ~1，~ 写成 ~0。数组写现有长度为在末尾追加"
+              },
+              "value": {
+                "description": "写入该处的完整值，直接传对象、数组或文本。与 remove 二选一。"
+              },
+              "remove": {
+                "const": true,
+                "description": "删除该处。与 value 二选一。"
+              }
+            }
+          }
+        },
+        "port": {
+          "type": "string",
+          "minLength": 1,
+          "description": "本步骤文本输出端口，多端口共用交付类型时必填"
+        },
+        "text_edit": {
+          "type": "object",
+          "required": [
+            "action"
+          ],
+          "additionalProperties": false,
+          "description": "分段写文本。read 查询正文及 draft_revision。append 追加 text，replace 替换字符区间 [start,end)。写操作传 revision，空稿为 0。最终只提交完整校验通过的最后一版引用。",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "read",
+                "append",
+                "replace"
+              ]
+            },
+            "text": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "start": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "end": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "value",
+            "delivery_ref"
+          ]
+        },
+        {
+          "required": [
+            "value",
+            "delivery"
+          ]
+        },
+        {
+          "required": [
+            "value",
+            "specification"
+          ]
+        },
+        {
+          "required": [
+            "edits",
+            "delivery_ref"
+          ]
+        },
+        {
+          "required": [
+            "text_edit",
+            "delivery_ref"
+          ]
+        }
+      ],
+      "additionalProperties": false
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

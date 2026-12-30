@@ -1,6 +1,6 @@
 use super::*;
 
-fn retry_pending(error: &Error) -> bool {
+pub(crate) fn retry_pending(error: &Error) -> bool {
     matches!(
         error.code.as_str(),
         "capacity"

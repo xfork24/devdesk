@@ -72,7 +72,7 @@ def package(folder):
         "entry": {"workflow": "serve", "mode": "rust"},
         "roles": {},
         "bindings": {
-            "send": "builtin-tool-workflow-delegation-offer:1",
+            "send": "builtin-tool-workflow-delegation-offer:2",
             "inspect": "builtin-tool-material-process:4",
         },
         "entities": {

@@ -706,6 +706,92 @@ fn validate_delivery_plan(base: &WorkflowDefinition, plan: &WorkflowDefinition) 
     Ok(())
 }
 
+/// Where a correction finds the submission it corrects.
+const REFUSED_CALL: &str = "编号取自被拒回执 error.context 中 correct this plan 一项的 refused_call。没有可改的提交时用 inputs.plan 重写整份计划";
+
+/// A planner submits the request it was handed, unchanged, together with its plan.
+fn candidate_fields(c: &Command, request: &Value) -> Result<()> {
+    const SUBMITTED: [&str; 6] = [
+        "reason",
+        "decision_ref",
+        "expected_revision",
+        "workflow_ref",
+        "role_agent_bindings",
+        "inputs",
+    ];
+    let mut wrong = Vec::new();
+    let mut same = |field: &str, given: Value| {
+        if given != request[field] {
+            wrong.push(format!(
+                "{field} 须逐字取 planning.{field}，即 {}，实际为 {given}",
+                request[field]
+            ));
+        }
+    };
+    same("expected_revision", json!(c.expected_revision));
+    same("workflow_ref", c.payload["workflow_ref"].clone());
+    same(
+        "role_agent_bindings",
+        c.payload["role_agent_bindings"].clone(),
+    );
+    let inputs = c.payload["inputs"].as_object();
+    if !inputs
+        .is_some_and(|v| v.len() == 1 && (v.contains_key("plan") || v.contains_key("plan_edits")))
+    {
+        let given = inputs.map_or_else(String::new, |v| {
+            v.keys().map(String::as_str).collect::<Vec<_>>().join("、")
+        });
+        wrong.push(format!(
+            "inputs 只能写 plan（整份计划）或 plan_edits（对上次被拒计划的修改）之一，实际有：{given}"
+        ));
+    }
+    let extra: Vec<&str> = c
+        .payload
+        .as_object()
+        .into_iter()
+        .flat_map(|fields| fields.keys().map(String::as_str))
+        .filter(|key| !SUBMITTED.contains(key))
+        .collect();
+    if !extra.is_empty() {
+        wrong.push(format!("规划期间不接受 {}，请删除", extra.join("、")));
+    }
+    require(
+        wrong.is_empty(),
+        format!(
+            "候选只能提交原请求版本、角色和 inputs.plan，或对上一次被拒计划的 inputs.plan_edits。{}",
+            wrong.join("；")
+        ),
+    )
+}
+
+#[test]
+fn a_candidate_names_every_field_that_differs_from_its_request() {
+    let request = json!({"expected_revision":3,"workflow_ref":"runtime-plan-x:1",
+        "role_agent_bindings":{"role:1":"agent:1"}});
+    let mut c = Command {
+        command_id: "c".into(),
+        target: None,
+        expected_revision: Some(3),
+        payload: json!({"reason":"r","workflow_ref":"runtime-plan-x:1",
+            "role_agent_bindings":{"role:1":"agent:1"},"inputs":{"plan":{}}}),
+    };
+    candidate_fields(&c, &request).unwrap();
+    c.expected_revision = Some(4);
+    c.payload["workflow_ref"] = json!("base:2");
+    c.payload["standard_ref"] = json!("s:1");
+    c.payload["inputs"] = json!({"nodes":[]});
+    let refused = candidate_fields(&c, &request).unwrap_err();
+    assert_eq!(refused.code, "blocked");
+    for part in [
+        "expected_revision 须逐字取 planning.expected_revision，即 3，实际为 4",
+        "即 \"runtime-plan-x:1\"，实际为 \"base:2\"",
+        "实际有：nodes",
+        "standard_ref",
+    ] {
+        assert!(refused.message.contains(part), "{part}: {refused:?}");
+    }
+}
+
 impl Proposal {
     pub(crate) fn delivery_catalog(
         &self,
@@ -896,29 +982,41 @@ impl Engine {
         let mut inputs = inputs.clone();
         while let Some(correction) = inputs.get("plan_edits") {
             crate::read_models::fields(correction, &["refused_call", "edits"])?;
-            let edits = correction["edits"]
-                .as_array()
-                .filter(|edits| !edits.is_empty())
-                .ok_or_else(|| err("invalid_params", "plan_edits.edits 至少写一条修改"))?;
-            corrections.push(edits.clone());
-            let id = correction["refused_call"].as_str().ok_or_else(|| {
+            let mut problems = Problems::default();
+            let edits = problems.check(
+                correction["edits"]
+                    .as_array()
+                    .filter(|edits| !edits.is_empty())
+                    .ok_or_else(|| {
+                        err(
+                            "invalid_params",
+                            "plan_edits.edits 至少写一条修改，每条为 {path, value} 或 {path, remove: true}",
+                        )
+                    }),
+            );
+            let id = problems.check(correction["refused_call"].as_str().ok_or_else(|| {
                 err(
                     "invalid_params",
-                    "plan_edits 缺少 refused_call：与 edits 并列填写被拒提交的编号",
+                    format!("plan_edits 缺少 refused_call：与 edits 并列填写被拒提交的编号。{REFUSED_CALL}"),
                 )
-            })?;
+            }));
+            problems.settle()?;
+            let (Some(edits), Some(id)) = (edits, id) else {
+                return Err(err("invalid_params", "plan_edits 不完整"));
+            };
+            corrections.push(edits.clone());
+            let unknown = || {
+                format!("plan_edits.refused_call 不是本会话被拒的计划提交：{id}。{REFUSED_CALL}")
+            };
             let selected = one(self.store.as_ref(), "governance", id)?;
-            require(
-                selected.value.is_some(),
-                "plan_edits.refused_call 不是本会话被拒的计划提交",
-            )?;
+            require(selected.value.is_some(), unknown())?;
             let call = restored(self, &selected)?;
             require(
                 call.r#type == "controller_tool_call"
                     && call.definition_id == controller
                     && call.data["method"] == "workflow.start"
                     && call.data["status"] == "failed",
-                "plan_edits.refused_call 不是本会话被拒的计划提交",
+                unknown(),
             )?;
             inputs = call.data["arguments"]["inputs"].clone();
         }
@@ -960,28 +1058,7 @@ impl Engine {
                 && request["expires_at"].as_u64().is_some_and(|t| t > now()),
             "规划请求不存在、已过期或已完成",
         )?;
-        require(
-            c.expected_revision == request["expected_revision"].as_u64()
-                && c.payload["workflow_ref"] == request["workflow_ref"]
-                && c.payload["role_agent_bindings"] == request["role_agent_bindings"]
-                && c.payload["inputs"].as_object().is_some_and(|v| {
-                    v.len() == 1 && (v.contains_key("plan") || v.contains_key("plan_edits"))
-                })
-                && c.payload.as_object().is_some_and(|o| {
-                    o.keys().all(|k| {
-                        matches!(
-                            k.as_str(),
-                            "reason"
-                                | "decision_ref"
-                                | "expected_revision"
-                                | "workflow_ref"
-                                | "role_agent_bindings"
-                                | "inputs"
-                        )
-                    })
-                }),
-            "候选只能提交原请求版本、角色和 inputs.plan，或对上一次被拒计划的 inputs.plan_edits",
-        )?;
+        candidate_fields(c, &request)?;
         let plan = self.submitted_plan(controller_id, &c.payload["inputs"])?;
         let plan = SubmittedPlan::parse(&plan)?;
         let sampled = stored.data["sampled_delivery"].as_str();

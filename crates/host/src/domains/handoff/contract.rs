@@ -12,14 +12,31 @@ fn text<'a>(obj: &'a Value, key: &str) -> Result<&'a str> {
 /// The kind of work a service asks for, as the destination package declares
 /// it (`delegation_kind` in its service.json, copied onto the entry at publish).
 fn service_kind<'a>(entry: &'a Value, service: &str) -> Result<&'a str> {
-    entry["service_kinds"][service]
-        .as_str()
-        .ok_or_else(|| {
-            err(
-                "invalid_params",
-                format!("受托包未声明服务 {service} 的委托类型（service.json 的 delegation_kind），请受托方重新发布入口"),
-            )
-        })
+    entry["service_kinds"][service].as_str().ok_or_else(|| {
+        err(
+            "invalid_params",
+            format!(
+                "受托包未声明服务 {service} 的委托类型（service.json 的 delegation_kind）。data.service 可填：{}。都不合适时请受托方重新发布入口",
+                declared(entry, None)
+            ),
+        )
+    })
+}
+
+/// The services the entry offers, as "id（类型）", or only those of one kind.
+fn declared(entry: &Value, kind: Option<&str>) -> String {
+    let services: Vec<String> = entry["service_kinds"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(_, found)| kind.is_none_or(|kind| found.as_str() == Some(kind)))
+        .map(|(id, found)| format!("{id}（{}）", found.as_str().unwrap_or_default()))
+        .collect();
+    if services.is_empty() {
+        "无".to_owned()
+    } else {
+        services.join("、")
+    }
 }
 
 pub(super) fn validate(ticket: &Value, entry: &Value) -> Result<()> {
@@ -70,7 +87,8 @@ pub(super) fn validate(ticket: &Value, entry: &Value) -> Result<()> {
     require(
         kind == expected,
         format!(
-            "data.service 的委托类型是 {kind}，本次签署的业务意图需要 {expected} 类服务；修复时须同时填写 data.defect"
+            "data.service 的委托类型是 {kind}，本次签署的业务意图需要 {expected} 类服务，可填：{}；修复时须同时填写 data.defect",
+            declared(entry, Some(expected))
         ),
     )?;
     require(

@@ -1027,6 +1027,15 @@ pub enum StepExecutionStatus {
     Skipped,
     NeedsReconciliation,
 }
+impl StepExecutionStatus {
+    /// The name `workflow.inspect` shows for this status.
+    pub fn name(&self) -> String {
+        serde_json::json!(self)
+            .as_str()
+            .unwrap_or_default()
+            .to_owned()
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

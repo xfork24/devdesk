@@ -1,0 +1,111 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-workflow-delegation-offer",
+  "revision": 2,
+  "name": "Delegate Project Work",
+  "scope": "global",
+  "data": {
+    "qualified_name": "workflow.delegation.offer",
+    "description": "把一项工作委托给另一个项目或领域。同一 request_key 和 revision 重复提交不会重复发出。data 的字段由 entry 决定，被拒时按报错一次补齐全部字段。领域包研发委托（entry 为 sdk.domain-package.v2）须先有本事项的已签定义和研发授权，data 中不要写 origin、repository_ref、target_branch、blueprint、contract、public_blueprint、acceptance_criteria，这些由平台附加。修复只需填写 service（repair 类）和 defect。前一修订仍在执行时不能重发，先用 query.workflow_delegation 查状态。",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "destination": {
+          "type": "string",
+          "description": "受托项目的 project_id。研发委托填本事项授权的研发项目，取 query.workflow_delegation 返回的 authorization.destination"
+        },
+        "entry": {
+          "type": "string",
+          "description": "受托项目发布的委托入口名称。领域包研发填 sdk.domain-package.v2"
+        },
+        "request_key": {
+          "type": "string",
+          "description": "同一件工作固定不变的标识。领域包研发填已签 blueprint.domain 的值"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "首次为 1。重发或修复时填该 request_key 最新修订加 1，最新修订见 query.workflow_delegation 的 latest_by_key"
+        },
+        "data": {
+          "type": "object",
+          "description": "交给受托方的内容。字段由 entry 决定，entry 为 sdk.domain-package.v2 时按下列字段填写。其他入口填该入口接单流程声明的输入字段",
+          "properties": {
+            "service": {
+              "description": "必填。受托包声明的工程服务。新建用 delivery 类，修改已有业务用 change 类，修复用 repair 类。填错时报错会列出可填的服务"
+            },
+            "title": {
+              "description": "必填，非空文本，最多 200 个字符。修复时可省略，平台沿用上一修订"
+            },
+            "acceptance": {
+              "description": "必填，非空文本，逐项说明公开验收条件，不放测试清单或留验数据。修复时可省略，平台沿用上一修订"
+            },
+            "materials": {
+              "description": "必填，固定为空数组 []。不能转交原件和留样。修复时可省略"
+            },
+            "request_revision": {
+              "description": "与顶层 revision 相同，省略时平台补齐"
+            },
+            "defect": {
+              "description": "仅修复时填写，且修复必填。非空文本，写明原问题、预期和复测要求。填写后，上一修订已有而本次未填的字段由平台沿用，repair_of 的凭据由平台补齐"
+            },
+            "previous_attempt": {
+              "description": "仅在受托方停止后重发时填写，对象，只含 stopped_because 和 how_to_fix 两段文本。重发时其余字段与上一修订完全相同"
+            },
+            "reuse_of": {
+              "description": "仅在复用已签收的交付时填写，对象，含 delegation_id 和 report_digest，取自 query.workflow_delegation 返回的 reusable"
+            },
+            "implementation_context": {
+              "description": "文本，或只含 package_path 和 instructions 的对象"
+            },
+            "model_ref": {
+              "description": "非空文本，最多 512 个字符"
+            },
+            "initial_requirement": {
+              "description": "非空文本，不能是数组或对象，没有内容时省略"
+            },
+            "objectives": {
+              "description": "非空文本，不能是数组或对象，没有内容时省略"
+            },
+            "scope": {
+              "description": "非空文本，不能是数组或对象，没有内容时省略"
+            },
+            "constraints": {
+              "description": "非空文本，不能是数组或对象，没有内容时省略"
+            },
+            "decisions": {
+              "description": "非空文本，不能是数组或对象，没有内容时省略"
+            },
+            "examples": {
+              "description": "非空文本，不能是数组或对象，没有内容时省略"
+            },
+            "deliverables": {
+              "description": "非空文本，不能是数组或对象，没有内容时省略"
+            }
+          }
+        },
+        "deadline": {
+          "type": "integer",
+          "description": "截止时刻，Unix 毫秒，须晚于现在，且不晚于上级委托的截止时刻。不设期限时省略"
+        },
+        "budget": {
+          "type": "integer",
+          "description": "允许继续向下委托的层级总数，正整数，省略时为 1，不超过剩余额度"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "destination",
+        "entry",
+        "request_key",
+        "revision",
+        "data"
+      ]
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

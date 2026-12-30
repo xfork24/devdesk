@@ -8,9 +8,11 @@ for one skill change in round 9.
 
     python3 scripts/release/catalog-cascade.py --catalog plugins/<package>/catalog \\
         --changed <identity>:<old revision> [--changed ...] \\
-        [--in-place <identity>:<revision> ...] [--update <file> ...] [--dry-run]
+        [--from <catalog>] [--in-place <identity>:<revision> ...] [--update <file> ...] [--dry-run]
 
 --changed     a record whose next revision (old + 1) you already wrote and listed in the manifest
+--from        the catalog that holds the changed records when it is another one, such as
+              kernel/core for a platform tool the package's capabilities select
 --in-place    an unreleased record to update where it is instead of giving it a new revision
 --update      other files whose quoted references follow (defaults.json, services/*/service.json)
 
@@ -57,13 +59,14 @@ def load(catalog):
     return manifest, records
 
 
-def cascade(catalog, changed, in_place, updates, dry_run):
+def cascade(catalog, changed, in_place, updates, dry_run, source=None):
     manifest, records = load(catalog)
     latest = {}
     for identity, revision in records:
         latest[identity] = max(latest.get(identity, 0), revision)
     for identity, revision in changed:
-        if (identity, revision + 1) not in records:
+        elsewhere = load(source)[1] if source else {}
+        if (identity, revision + 1) not in {**elsewhere, **records}:
             raise SystemExit(f"catalog-cascade: write {identity}:{revision + 1} first")
     current = {k for k in records if k[1] == latest[k[0]]}
 
@@ -225,6 +228,7 @@ def main():
     parser.add_argument("--changed", action="append", default=[])
     parser.add_argument("--cover", action="store_true")
     parser.add_argument("--in-place", action="append", default=[])
+    parser.add_argument("--from", dest="source", type=Path)
     parser.add_argument("--update", action="append", default=[])
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
@@ -239,6 +243,7 @@ def main():
         [key(item) for item in args.in_place],
         args.update,
         args.dry_run,
+        args.source,
     )
     return 0
 

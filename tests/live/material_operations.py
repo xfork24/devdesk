@@ -193,7 +193,7 @@ def main():
             stop(process)
     if args.out:
         args.out.write_text(json.dumps(rows, ensure_ascii=False, indent=2) + "\n")
-    offered = set(json.loads((ROOT / "kernel/core/tools/builtin-tool-material-process-v5.json").read_text())["data"]["input_schema"]
+    offered = set(json.loads((ROOT / "kernel/core/tools/builtin-tool-material-process-v6.json").read_text())["data"]["input_schema"]
                   ["properties"]["operation"]["enum"])
     left = offered - {row["operation"] for row in rows}
     failed = [row["operation"] for row in rows if not (row["accepted"] and row["refused"])]
