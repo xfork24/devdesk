@@ -251,6 +251,12 @@ impl Engine {
                 .as_ref()
                 .is_some_and(|r| parses(&r.data) || parses(&r.data["document"]));
         if !is_current {
+            if let Some(document) = document
+                && matches!(method, "workflow.create" | "workflow.draft.create")
+            {
+                serde_json::from_value::<WorkflowDefinition>(document.clone())
+                    .map_err(|e| err("invalid_workflow", e.to_string()))?;
+            }
             return Ok(None);
         }
         match method {

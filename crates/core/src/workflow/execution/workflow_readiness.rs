@@ -574,6 +574,13 @@ impl Engine {
                     "human_required":false,"reason":"调度 Agent 需先核对现有材料及是否确实需要人类输入"});
             }
         }
+        if e.status == StepExecutionStatus::NeedsReconciliation && pending.value.is_some() {
+            // The change inspects this step itself; only what it cannot settle needs a person.
+            let recovery = self.workflow_reconciliation_recovery(&mut selected, resources)?;
+            if recovery["human_required"] == true {
+                result["recovery"] = recovery;
+            }
+        }
         if e.status == StepExecutionStatus::NeedsReconciliation
             && pending.value.is_none()
             && !e

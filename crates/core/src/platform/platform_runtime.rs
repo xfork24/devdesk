@@ -445,12 +445,17 @@ impl PlatformCall {
                 );
                 let mut error = error.clone();
                 if matches!(&plan.action, PlatformAction::DomainRead { .. })
-                    && error.code == "domain_handler_rejected"
+                    && error.code != "needs_reconciliation"
                     && error.execution_failure.is_none()
                 {
-                    // The Worker admitted and rejected a pure read. No physical writer was granted.
+                    // Whatever refused a pure read, the Worker or the check of its input before
+                    // it, no physical writer was granted.
                     error.execution_failure = Some(ExecutionFailureDisposition {
-                        kind: ExecutionFailureKind::Business,
+                        kind: if crate::step_sessions::deterministic(&error.code, false) {
+                            ExecutionFailureKind::Business
+                        } else {
+                            ExecutionFailureKind::Technical
+                        },
                         effect: ExecutionFailureEffect::NotApplied,
                     });
                 }
