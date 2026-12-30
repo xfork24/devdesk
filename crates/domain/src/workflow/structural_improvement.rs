@@ -82,6 +82,22 @@ pub fn appended_arguments<'a>(
     })
 }
 
+fn keeps_access(original: &WorkflowDefinition, change: &WorkflowChangeSet) -> Result<()> {
+    require(
+        change.operations.iter().all(|op| match op {
+            WorkflowChangeOperation::UpsertStep { step } => {
+                step.access == StepAccess::default()
+                    || original
+                        .steps
+                        .iter()
+                        .any(|prior| prior.executor == step.executor && prior.access == step.access)
+            }
+            _ => true,
+        }),
+        "自动修订不能自定工具列表或资源范围",
+    )
+}
+
 fn by_key(doc: &WorkflowDefinition) -> BTreeMap<&str, &StepDefinition> {
     doc.steps.iter().map(|s| (s.key.as_str(), s)).collect()
 }
@@ -169,6 +185,7 @@ impl StructuralGrant {
             }),
             "自动修订仅允许补充执行步骤、依赖与交接，原授权和审核保持不变",
         )?;
+        keeps_access(original, change)?;
         // Compare source contracts. The compiler derives tool lists and path
         // access again, and the caller must compare the resolved locks too.
         let mut document = original.clone();
@@ -178,13 +195,6 @@ impl StructuralGrant {
         let mut operations = change.clone();
         for op in &mut operations.operations {
             if let WorkflowChangeOperation::UpsertStep { step } = op {
-                require(
-                    step.access == StepAccess::default()
-                        || original.steps.iter().any(|prior| {
-                            prior.executor == step.executor && prior.access == step.access
-                        }),
-                    "自动修订不能自定工具列表或资源范围",
-                )?;
                 step.clear_compiled_access();
             }
         }
@@ -203,6 +213,40 @@ impl StructuralGrant {
         grant.validate(&document)?;
         let (_, summary) = grant.analyze(&document, workflow_ref, &operations)?;
         Ok(summary)
+    }
+
+    /// What a change does that a manager may not make on its own. A person who approves
+    /// the exact change may remove a step or replace a frozen argument, never widen access.
+    pub fn signed_revision(
+        original: &WorkflowDefinition,
+        after: &WorkflowDefinition,
+        change: &WorkflowChangeSet,
+    ) -> Result<Value> {
+        keeps_access(original, change)?;
+        let old = by_key(original);
+        let new = by_key(after);
+        let added = new
+            .keys()
+            .filter(|key| !old.contains_key(**key))
+            .collect::<Vec<_>>();
+        let removed = old
+            .keys()
+            .filter(|key| !new.contains_key(**key))
+            .collect::<Vec<_>>();
+        let changed = new
+            .iter()
+            .filter(|(key, step)| old.get(**key) != Some(*step))
+            .map(|(key, _)| key)
+            .chain(removed.iter().copied())
+            .collect::<BTreeSet<_>>();
+        require(!changed.is_empty(), "候选没有实际结构变化")?;
+        let gates = after
+            .steps
+            .iter()
+            .filter(|step| step.confirmation == ConfirmationPolicy::Human)
+            .map(|step| &step.node_id)
+            .collect::<Vec<_>>();
+        Ok(json!({"added":added,"removed":removed,"changed":changed,"human_gates":gates}))
     }
 
     fn analyze(

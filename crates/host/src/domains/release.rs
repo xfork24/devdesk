@@ -60,10 +60,12 @@ fn approved(engine: &Engine, root: &str, tag: &str) -> Result<(String, Value)> {
 /// cancellation ends it, so only a cancellation may block the release.
 fn waiting_for_recovery(engine: &Engine, root: &str) -> Result<bool> {
     let h = WorkflowHeaderFacts::read(engine, root)?;
-    let cancelled =
-        h.instance.cancel_requested || matches!(h.instance.status, StepExecutionStatus::Cancelled);
-    Ok(!cancelled
+    Ok(!cancelled(&h)
         && (h.instance.paused || matches!(h.instance.status, StepExecutionStatus::Failed)))
+}
+
+fn cancelled(h: &WorkflowHeaderFacts) -> bool {
+    h.instance.cancel_requested || matches!(h.instance.status, StepExecutionStatus::Cancelled)
 }
 
 /// A handed-over or rolled-back job never moves again on its own.
@@ -79,7 +81,7 @@ fn stopped(h: &WorkflowHeaderFacts) -> bool {
         )
 }
 
-fn require_active(h: &WorkflowHeaderFacts) -> Result<()> {
+pub(super) fn require_active(h: &WorkflowHeaderFacts) -> Result<()> {
     require(!h.instance.paused && !stopped(h), "执行已停止或暂停")
 }
 
@@ -204,8 +206,10 @@ pub(super) fn failed_trial_producer(
     resources: &devdesk_core::extension_runtime::WorkflowResources,
 ) -> Option<String> {
     let step = &resources.execution;
-    if step.status == StepExecutionStatus::Queued {
-        return dispatch::producer(workspace, engine, resources);
+    // Evidence the build should have left is made by the build, not by the delivery,
+    // whatever ended the step that waits for it.
+    if let Some(producer) = dispatch::producer(workspace, engine, resources) {
+        return Some(producer);
     }
     if step.status == StepExecutionStatus::WaitingConfirmation {
         let judged = opinion::recent(workspace, engine, resources).ok()??;
@@ -224,10 +228,6 @@ pub(super) fn failed_trial_producer(
         })
     {
         return None;
-    }
-    // Evidence the build should have left is made by the build, not by the delivery.
-    if let Some(producer) = dispatch::producer(workspace, engine, resources) {
-        return Some(producer);
     }
     let h = WorkflowHeaderFacts {
         record: resources.record.clone(),
@@ -676,6 +676,17 @@ pub(super) fn signed_requirements_input(
     let h = WorkflowHeaderFacts::read(engine, root)?;
     require_active(&h)?;
     signed_input(engine, &h, execution)
+}
+
+/// The same for work that is already delivered. A workflow that waits for a
+/// person or for a retry keeps what it received; only a cancellation ends it.
+pub(super) fn received_requirements(
+    engine: &Engine,
+    h: &WorkflowHeaderFacts,
+    execution: &str,
+) -> Result<Value> {
+    require(!cancelled(h), "流程已取消")?;
+    signed_input(engine, h, execution)
 }
 
 pub(super) use super::protocol::SOURCE_RECOVERY;

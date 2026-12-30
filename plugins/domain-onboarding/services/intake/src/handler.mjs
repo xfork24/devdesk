@@ -134,7 +134,8 @@ function intake({ input, files, receipt, state, request_id }) {
         },
       };
     }
-    if (["failed", "cancelled", "completed"].includes(receipt.status))
+    // A failed step is reopened by the team; only a cancelled or finished run ends the request.
+    if (["cancelled", "completed"].includes(receipt.status))
       return advance(
         "end",
         { kind: "fail", message: "本次执行已结束，未取得有效签署和交付" },
@@ -144,7 +145,10 @@ function intake({ input, files, receipt, state, request_id }) {
       state: { ...state, phase: "poll" },
       effect: { kind: "wait", seconds: 15 },
       progress: {
-        stage: "等待 H1 需求确认",
+        stage:
+          receipt.status === "failed"
+            ? "有步骤没有完成，等待团队处理"
+            : "等待 H1 需求确认",
         title: input.title,
         workflow_status: receipt.status,
       },

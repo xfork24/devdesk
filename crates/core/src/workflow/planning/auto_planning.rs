@@ -890,7 +890,7 @@ impl Engine {
 
     /// The plan a manager submits: written out, or as corrections to one of its own that was
     /// refused. The refused call keeps the plan, so nothing has to be repeated.
-    fn submitted_plan(&self, controller: &str, inputs: &Value) -> Result<Value> {
+    pub(crate) fn submitted_plan(&self, controller: &str, inputs: &Value) -> Result<Value> {
         // Corrections of corrections are followed back to the plan that was written out.
         let mut corrections = vec![];
         let mut inputs = inputs.clone();
@@ -901,8 +901,13 @@ impl Engine {
                 .filter(|edits| !edits.is_empty())
                 .ok_or_else(|| err("invalid_params", "plan_edits.edits 至少写一条修改"))?;
             corrections.push(edits.clone());
-            let id = text(correction, "refused_call")?;
-            let selected = one(self.store.as_ref(), "governance", &id)?;
+            let id = correction["refused_call"].as_str().ok_or_else(|| {
+                err(
+                    "invalid_params",
+                    "plan_edits 缺少 refused_call：与 edits 并列填写被拒提交的编号",
+                )
+            })?;
+            let selected = one(self.store.as_ref(), "governance", id)?;
             require(
                 selected.value.is_some(),
                 "plan_edits.refused_call 不是本会话被拒的计划提交",

@@ -223,14 +223,19 @@ def main():
         result["checks"].append("bilateral contract and independently signed identities")
         def send(index, identity, kind, text, expected):
             site = sites[index]
-            before = site["client"].rpc("query.session", {"id": site["session"]})
+            # An answer is visible before the turn that sent it has ended.
+            before = site["client"].wait(lambda: site["client"].rpc("query.session", {"id": site["session"], "limit": 200}),
+                lambda s: all(t["status"] in ("completed", "failed", "cancelled") for t in s["turns"]), 360)
             message = {"message_id": identity, "kind": kind, "text": text}
             admission = site["client"].command("conversation.send", site["session"], before["session"]["revision"],
                 {"client_message_id": uuid4().hex, "input": "Send exactly this message with devdesk_agent_message: " + json.dumps(message)})
             save(site["root"] / (identity + "-admission.json"), admission)
-            observed = site["client"].wait(lambda: [view(s) for s in sites],
-                lambda views: any(m["message"]["kind"] == expected and m["message"].get("reply_to") == identity
-                                  for v in views for m in v["data"]["channel"]["messages"]), 360)
+            def answered(views):
+                # A reply names the receipt of the message, not the ID its sender chose.
+                rows = [m for v in views for m in v["data"]["channel"]["messages"]]
+                receipts = {m["id"] for m in rows if m["message"]["message_id"] == identity}
+                return any(m["message"]["kind"] == expected and m["message"].get("reply_to") in receipts for m in rows)
+            observed = site["client"].wait(lambda: [view(s) for s in sites], answered, 360)
             save(out / (identity + "-messages.json"), observed)
         send(0, "a-question", "question", "Connectivity from A", "answer")
         send(1, "b-question", "question", "Connectivity from B", "answer")

@@ -396,18 +396,25 @@ impl Engine {
         )
     }
 
-    /// The reservation can become a workflow between observations. Never
-    /// attribute a different controller's pause to this reservation.
-    pub fn planning_requires_recovery(&self, owner: &str, root: &str) -> Result<bool> {
+    /// Whether `root` is still only a reservation its manager plans, and if so whether
+    /// that planning stopped and needs a decision. The reservation can become a workflow
+    /// between observations. Never attribute a different controller's pause to it.
+    pub fn planning(&self, owner: &str, root: &str) -> Result<Option<bool>> {
         let current = self.current_owner_controller(owner)?;
         let data = &current["record"]["data"];
-        Ok(data["owner_id"] == owner
+        let reserved = data["owner_id"] == owner
             && data["planning_instance_id"] == root
-            && data["root_instance_id"].is_null()
-            && matches!(
+            && data["root_instance_id"].is_null();
+        Ok(reserved.then(|| {
+            matches!(
                 data["status"].as_str(),
                 Some("paused" | "failed" | "needs_reconciliation" | "budget_exhausted")
-            ))
+            )
+        }))
+    }
+
+    pub fn planning_requires_recovery(&self, owner: &str, root: &str) -> Result<bool> {
+        Ok(self.planning(owner, root)? == Some(true))
     }
 
     /// Why nobody moves this work any more, for whoever delegated it: its manager stopped and

@@ -62,40 +62,46 @@ impl Engine {
         let Some(definition) = step(&execution.step) else {
             return Ok(None);
         };
-        if document
-            .review_policies
-            .values()
-            .any(|policy| policy.review_step == execution.step)
-        {
+        let reviews = |key: &str| {
+            document
+                .review_policies
+                .values()
+                .any(|policy| policy.review_step == key)
+        };
+        // A delivered review rejects the work by its own policy. One that stopped without a
+        // report has no such verdict, and what it told its manager stands as a recheck.
+        if reviews(&execution.step) && execution.status != StepExecutionStatus::Failed {
             return Ok(None);
         }
         let before = document.ancestors(definition);
-        let accepted = instance.steps.iter().find(|review| {
-            review.status == StepExecutionStatus::Completed
-                && review.finished <= execution.finished
-                && document
-                    .review_policies
-                    .values()
-                    .any(|policy| policy.review_step == review.step)
-                && before.contains(review.step.as_str())
-        });
-        let Some(review) = accepted else {
+        let accepted = instance
+            .steps
+            .iter()
+            .filter(|review| {
+                review.status == StepExecutionStatus::Completed
+                    && review.finished <= execution.finished
+                    && reviews(&review.step)
+                    && before.contains(review.step.as_str())
+            })
+            .filter_map(|review| Some((review, document.ancestors(step(&review.step)?))))
+            .collect::<Vec<_>>();
+        let Some((review, _)) = accepted.iter().max_by_key(|(review, _)| review.finished) else {
             return Ok(None);
         };
         let machine = machine_failure(instance, execution);
         if !machine && !self.negative_recheck(commit, root, checker, definition)? {
             return Ok(None);
         }
-        let reviewed = step(&review.step)
-            .map(|review| document.ancestors(review))
-            .unwrap_or_default();
         let checker_role = document.role(definition);
         let producers = instance
             .steps
             .iter()
             .filter(|producer| {
                 producer.status == StepExecutionStatus::Completed
-                    && reviewed.contains(producer.step.as_str())
+                    && !reviews(&producer.step)
+                    && accepted
+                        .iter()
+                        .any(|(_, reviewed)| reviewed.contains(producer.step.as_str()))
                     && step(&producer.step).is_some_and(|producer| {
                         matches!(producer.executor, StepExecutor::Agent { .. })
                             && (machine || document.role(producer) != checker_role)

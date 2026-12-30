@@ -297,13 +297,17 @@ fn prune_empty_descendants(root: &Path) -> Result<()> {
     Ok(())
 }
 
+/// An empty directory holds nothing to retire. Docker Desktop leaves a rule against deletion
+/// on former mount points; such a directory stays and must not stop the cleanup.
 pub(super) fn remove_empty_directory(root: &Path) -> Result<()> {
     match fs::remove_dir(root) {
         Ok(()) => Ok(()),
         Err(error)
             if matches!(
                 error.kind(),
-                std::io::ErrorKind::DirectoryNotEmpty | std::io::ErrorKind::NotFound
+                std::io::ErrorKind::DirectoryNotEmpty
+                    | std::io::ErrorKind::NotFound
+                    | std::io::ErrorKind::PermissionDenied
             ) =>
         {
             Ok(())
@@ -696,4 +700,22 @@ pub(crate) fn archived_event_detail(conn: &Connection, cursor: u64) -> Result<Op
         }
     }
     Ok(None)
+}
+
+#[cfg(unix)]
+#[test]
+fn a_protected_empty_directory_does_not_stop_the_cleanup() {
+    use std::os::unix::fs::PermissionsExt;
+    let directory = tempfile::tempdir().unwrap();
+    let guarded = directory.path().join("guarded");
+    fs::create_dir_all(guarded.join("mount")).unwrap();
+    fs::create_dir_all(directory.path().join("scratch/cache")).unwrap();
+    let mode = |mode| fs::set_permissions(&guarded, fs::Permissions::from_mode(mode)).unwrap();
+    mode(0o555);
+    let pruned = prune_empty_descendants(directory.path());
+    let kept = guarded.join("mount").is_dir();
+    mode(0o755);
+    pruned.unwrap();
+    assert!(kept, "the rule against deletion holds");
+    assert!(!directory.path().join("scratch").exists());
 }

@@ -25,19 +25,16 @@ fn preview_recovery_hint(error: &mut Error) {
 /// Marks an execution in `waiting_for` that the manager will not repeat.
 const DISPUTE: &str = "dispute:";
 
-/// Tells a manager whose plan was refused how to correct it without writing it out again.
-fn correctable_plan(call: &ConfigurationRecord, error: Error) -> Error {
-    let inputs = &call.data["arguments"]["inputs"];
-    if call.data["method"] != "workflow.start"
-        || (inputs["plan"].is_null() && inputs["plan_edits"].is_null())
-    {
-        return error;
-    }
-    error.with_context(
-        "correct this plan",
-        json!({"instructions":"只改有问题的部分：再次调用 workflow.start，inputs 只写 plan_edits，其余内容沿用本次提交。每条修改写 value 或 remove: true。",
-            "inputs":{"plan_edits":{"refused_call":call.id,"edits":[{"path":"/nodes/0/role_ref","value":"..."}]}}}),
-    )
+/// The operation under which a refused plan tells how to correct it.
+const CORRECT_PLAN: &str = "correct this plan";
+
+/// The call a refusal told the manager to correct.
+fn correction_base(refused: &Value) -> Option<&str> {
+    refused["error"]["context"]
+        .as_array()?
+        .iter()
+        .find(|note| note["operation"] == CORRECT_PLAN)?["details"]["inputs"]["plan_edits"]["refused_call"]
+        .as_str()
 }
 
 /// The step or delegation an offered call is about.
@@ -68,6 +65,47 @@ fn advances_work(method: &str) -> bool {
 }
 
 impl Engine {
+    /// Tells a manager whose plan was refused how to correct it without writing it out again.
+    fn correctable_plan(&self, call: &ConfigurationRecord, error: Error) -> Result<Error> {
+        let inputs = &call.data["arguments"]["inputs"];
+        if call.data["method"] != "workflow.start"
+            || (inputs["plan"].is_null() && inputs["plan_edits"].is_null())
+        {
+            return Ok(error);
+        }
+        let Some(base) = self.correctable_call(call, inputs)? else {
+            return Ok(error);
+        };
+        Ok(error.with_context(
+            CORRECT_PLAN,
+            json!({"instructions":"只改有问题的部分：再次调用 workflow.start，inputs 只写 plan_edits，其余内容沿用 refused_call 指向的提交。refused_call 与 edits 并列填写。每条修改写 value 或 remove: true。",
+                "inputs":{"plan_edits":{"refused_call":base,"edits":[{"path":"/nodes/0/role_ref","value":"..."}]}}}),
+        ))
+    }
+
+    /// The refused call whose plan the next correction can start from: this one, or the one the
+    /// refusal before it named when this one is a correction that leads to no plan.
+    fn correctable_call(&self, call: &ConfigurationRecord, inputs: &Value) -> Result<Option<Id>> {
+        if self.submitted_plan(&call.definition_id, inputs).is_ok() {
+            return Ok(Some(call.id.clone()));
+        }
+        let read = |id: &str| -> Result<Option<ConfigurationRecord>> {
+            let selected = one(self.store.as_ref(), "governance", id)?;
+            selected
+                .value
+                .is_some()
+                .then(|| restored(self, &selected))
+                .transpose()
+        };
+        let controller: Option<WorkflowController> = read(&call.definition_id)?
+            .map(|row| row.decode())
+            .transpose()?;
+        let Some(last) = controller.and_then(|c| c.plan_rejections.last().cloned()) else {
+            return Ok(None);
+        };
+        Ok(read(&last)?.and_then(|row| correction_base(&row.data).map(Into::into)))
+    }
+
     pub(crate) fn controller_service_reader(
         controller: &WorkflowController,
         session: Option<&Session>,
@@ -738,7 +776,7 @@ impl Engine {
                 }
                 Err(error) => {
                     data["status"] = json!("failed");
-                    data["error"] = json!(correctable_plan(&call, error));
+                    data["error"] = json!(self.correctable_plan(&call, error)?);
                 }
             }
             data["observation_id"] = json!(observed.id);

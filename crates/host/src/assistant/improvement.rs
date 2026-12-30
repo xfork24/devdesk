@@ -189,7 +189,20 @@ fn hand_over(ask: Ask<'_>, id: &str, input: &Value) -> Result<Value> {
 }
 
 /// The receiving project accepts first and names its request. Then the finding remembers it.
+/// The finding may have moved on while the plan waited for approval: the same content is handed
+/// over under its present revision, another content needs another approval.
 fn deliver(ask: Ask<'_>, id: &str, plan: &Value) -> Result<Value> {
+    let source = string(plan, "source")?;
+    let present = ask(
+        QUERY,
+        json!({"project_id":source,"view":"finding","id":plan["finding"]["id"]}),
+    )?;
+    if present["repair"]["digest"] != plan["issue"]["digest"] {
+        return Err(err(
+            "revision_conflict",
+            "等待批准期间这个问题的内容或状态已改变，没有转交。请重新查看后再准备",
+        ));
+    }
     let mut revision = plan["receiver"]["revision"].clone();
     if plan["accepting_policy"].is_object() {
         revision = ask(CONFIGURE, plan["accepting_policy"].clone())?["revision"].clone();
@@ -204,9 +217,9 @@ fn deliver(ask: Ask<'_>, id: &str, plan: &Value) -> Result<Value> {
     let linked = ask(
         DECIDE,
         decision_params(
-            string(plan, "source")?,
+            source,
             &format!("{id}-link"),
-            &plan["finding"],
+            &present,
             json!({"action":"hand_over","project_id":plan["target"],"request_id":request,
                 "digest":plan["issue"]["digest"]}),
         ),
@@ -267,7 +280,9 @@ fn overview(ask: Ask<'_>, projects: &[(String, Value)]) -> Value {
 fn call(app: &App, operator: &str, method: &str, mut params: Value) -> Result<Value> {
     let w = app.workspace()?;
     let project = string(&params, "project_id")?;
-    if let Some((_, epoch)) = w.domain_packages()?.project_binding(project)? {
+    if params["domain_epoch"].is_null()
+        && let Some((_, epoch)) = w.domain_packages()?.project_binding(project)?
+    {
         params["domain_epoch"] = json!(epoch);
     }
     let origin = RequestOrigin::Operator(app.sessions.operator_for_discussion(operator)?);
@@ -277,7 +292,15 @@ fn call(app: &App, operator: &str, method: &str, mut params: Value) -> Result<Va
 pub(super) fn prepare(app: &App, c: &CapabilityCall<'_>, r: &Value, v: &mut Value) -> Result<()> {
     let ask = |method: &str, params: Value| call(app, c.operator, method, params);
     let id = string(v, "id")?.to_owned();
-    let planned = plan(&ask, string(r, "operation")?, &id, &v["args"]["input"])?;
+    let mut planned = plan(&ask, string(r, "operation")?, &id, &v["args"]["input"])?;
+    if planned["kind"] == "change" {
+        // What is approved belongs to the domain version it was read under.
+        let project = string(&planned["params"], "project_id")?;
+        let w = app.workspace()?;
+        if let Some((_, epoch)) = w.domain_packages()?.project_binding(project)? {
+            planned["params"]["domain_epoch"] = json!(epoch);
+        }
+    }
     if !matches!(planned["kind"].as_str(), Some("read" | "overview")) {
         v["status"] = json!("awaiting_approval");
     }
