@@ -23,6 +23,7 @@ interface PageProps {
   crossProject?: boolean;
   /** The finding a link leads to. */
   focus?: string;
+  onOpen?: (id: string) => void;
   request: Request;
   projectId: string;
 }
@@ -134,6 +135,7 @@ function ProjectView({
   settingsOnly,
   crossProject,
   focus,
+  onOpen,
 }: PageProps) {
   const [revision, refresh] = useState(0);
   const reload = () => refresh((n) => n + 1);
@@ -167,6 +169,7 @@ function ProjectView({
     projectId,
     revision,
     onChange: reload,
+    onOpen,
     allowed: preferences.allowed,
     crossProject,
     sources: sources.value,

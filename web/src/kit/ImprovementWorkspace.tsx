@@ -127,16 +127,15 @@ function Issues({
   );
   const shared = { request, projectId, revision };
   const open = (rsi_request: string | null) => route.push({ rsi_request });
+  const visit = (rsi_finding: string) =>
+    route.push({ rsi_finding, history_offset: null, history_snapshot: null });
   const findings = {
     ...shared,
     onChange: reload,
+    onOpen: visit,
     allowed: !readOnly && preferences.allowed,
   };
-  const show = {
-    ...findings,
-    onHistory: (rsi_finding: string) =>
-      route.push({ rsi_finding, history_offset: null, history_snapshot: null }),
-  };
+  const show = { ...findings, onHistory: visit };
   if (id)
     return (
       <>

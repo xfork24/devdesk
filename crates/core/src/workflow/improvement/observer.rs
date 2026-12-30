@@ -10,6 +10,9 @@ use std::collections::{BTreeSet, HashSet};
 mod runtime_evidence;
 
 const WATCH: &str = "improvement_watch";
+/// The project's own numbering of its findings, which people name them by.
+const NUMBERS: &str = "improvement_numbers";
+const COUNTER: (&str, &str) = (NUMBERS, "问题编号");
 pub(super) const SIGNAL: &str = "improvement_signal";
 pub(super) const FINDING: &str = "improvement_finding";
 pub(super) const FAULT: &str = "improvement_fault";
@@ -38,6 +41,23 @@ const FACTS: [&str; 9] = [
     "platform_call",
     "controller_tool_call",
     FAULT,
+];
+/// Every status a finding can have.
+const STATUSES: [&str; 14] = [
+    "counting",
+    "observing",
+    "waiting_configuration",
+    "waiting_credentials",
+    "waiting_runtime",
+    "waiting_quota",
+    "diagnosing",
+    "classified",
+    "undiagnosed",
+    "repairing",
+    "repair_blocked",
+    "watching",
+    "closed",
+    "ignored",
 ];
 /// Statuses an automatic count may still change. Any other was decided and stays.
 const UNDECIDED: [&str; 3] = ["counting", "observing", "ignored"];
@@ -281,7 +301,10 @@ impl Engine {
             return Ok(());
         };
         let (watch, from) = self.observer_cursor(&project)?;
-        if watch.value.is_some() || !self.observes(&project)? {
+        if watch.value.is_some() {
+            return self.number_findings(&project);
+        }
+        if !self.observes(&project)? {
             return Ok(());
         }
         let mut pass = Pass {
@@ -290,6 +313,48 @@ impl Engine {
         };
         let to = self.skip_to_present(&project, &watch, &mut pass)?;
         self.commit_pass(&project, from, to, pass)
+    }
+
+    /// Findings recorded before they had numbers get theirs in the order they appeared.
+    fn number_findings(&self, project: &str) -> Result<()> {
+        let (counter, _) = self.latest_number(project)?;
+        if counter.value.is_some() {
+            return Ok(());
+        }
+        let mut rows = vec![];
+        for status in STATUSES {
+            for id in self.finding_ids(status)? {
+                let row = one(self.store.as_ref(), "governance", &id)?;
+                let data = restored(self, &row)?.data;
+                rows.push((data["first"].as_u64(), id, row, data));
+            }
+        }
+        rows.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+        let mut pass = Pass {
+            reads: vec![],
+            changes: vec![],
+        };
+        self.rewrite(
+            COUNTER,
+            project,
+            counter,
+            json!({"latest":rows.len()}),
+            &mut pass,
+        )?;
+        for ((_, _, row, mut data), number) in rows.into_iter().zip(1u64..) {
+            data["number"] = json!(number);
+            self.rewrite((FINDING, "发现的问题"), project, row, data, &mut pass)?;
+        }
+        let fingerprint = configuration_hash(&("improvement-numbers/v1", project));
+        self.store.commit_changes(&PreparedChangeSet {
+            command_id: format!("improvement-numbers:{fingerprint}"),
+            fingerprint,
+            read_set: ReadSet::new(pass.reads)?,
+            changes: pass.changes,
+            result: json!({}),
+            time: now() as i64,
+        })?;
+        Ok(())
     }
 
     /// Also when it is switched on again: the time it was off is not read afterwards.
@@ -304,6 +369,39 @@ impl Engine {
         };
         self.skip_to_present(project, &watch, &mut pass)?;
         Ok((pass.reads, pass.changes))
+    }
+
+    /// The number the project gave its latest finding.
+    fn latest_number(&self, project: &str) -> Result<(ResourceSnapshot, u64)> {
+        let row = one(
+            self.store.as_ref(),
+            "governance",
+            &format!("{NUMBERS}:{project}"),
+        )?;
+        let latest = match &row.value {
+            Some(_) => restored(self, &row)?.data["latest"].as_u64().unwrap_or(0),
+            None => 0,
+        };
+        Ok((row, latest))
+    }
+
+    /// The next version of one of the project's rows.
+    fn rewrite(
+        &self,
+        (kind, name): (&str, &str),
+        project: &str,
+        stored: ResourceSnapshot,
+        data: Value,
+        pass: &mut Pass,
+    ) -> Result<()> {
+        let mut row = local(kind, project, stored.resource.id.clone(), name, data, false);
+        row.revision = stored.revision + 1;
+        pass.reads.push(version(&stored));
+        pass.changes.push(ResourceChange {
+            resource: stored.resource,
+            value: self.store.encode_runtime_record(&row)?,
+        });
+        Ok(())
     }
 
     fn skip_to_present(
@@ -605,6 +703,8 @@ impl Engine {
         let mut findings: BTreeMap<Id, (ResourceSnapshot, Value)> = BTreeMap::new();
         let mut taken = BTreeSet::new();
         let mut returned = vec![];
+        let (counter, latest) = self.latest_number(project)?;
+        let mut number = latest;
         for signal in signals {
             let digest = configuration_hash(&(project, signal.kind, &signal.evidence));
             let id = format!("{SIGNAL}:{digest}");
@@ -620,8 +720,11 @@ impl Engine {
                 let row = one(self.store.as_ref(), "governance", &key)?;
                 let data = match &row.value {
                     Some(_) => restored(self, &row)?.data,
-                    None => json!({"signal":signal.kind,"place":signal.place,"form":signal.form,
-                        "count":0,"first":signal.at,"last":signal.at,"latest":null}),
+                    None => {
+                        number += 1;
+                        json!({"number":number,"signal":signal.kind,"place":signal.place,"form":signal.form,
+                            "count":0,"first":signal.at,"last":signal.at,"latest":null})
+                    }
                 };
                 findings.insert(key.clone(), (row, data));
             }
@@ -692,14 +795,11 @@ impl Engine {
             }
         }
         self.count_uses(&uses, &mut findings)?;
-        for (key, (stored, data)) in findings {
-            let mut row = local(FINDING, project, key, "发现的问题", data, false);
-            row.revision = stored.revision + 1;
-            pass.reads.push(version(&stored));
-            pass.changes.push(ResourceChange {
-                resource: stored.resource,
-                value: self.store.encode_runtime_record(&row)?,
-            });
+        for (stored, data) in findings.into_values() {
+            self.rewrite((FINDING, "发现的问题"), project, stored, data, pass)?;
+        }
+        if number > latest {
+            self.rewrite(COUNTER, project, counter, json!({"latest":number}), pass)?;
         }
         Ok(())
     }
@@ -845,6 +945,7 @@ impl Engine {
         }
         self.describe_diagnosis_wait(project, &mut items)?;
         self.describe_source_blocks(project, &mut items)?;
+        self.describe_links(project, &mut items)?;
         items.sort_by_key(|item| std::cmp::Reverse(item["data"]["count"].as_u64()));
         Ok(json!({"items":items,"next_after":null,"observing":self.observes(project)?}))
     }
@@ -905,6 +1006,7 @@ impl Engine {
             }
             self.describe_diagnosis_wait(project, &mut items)?;
             self.describe_source_blocks(project, &mut items)?;
+            self.describe_links(project, &mut items)?;
             return Ok(json!({"items":items,"next_after":page.next_after,
                 "observing":self.observes(project)?}));
         }

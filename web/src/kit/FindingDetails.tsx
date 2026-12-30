@@ -134,7 +134,12 @@ export function FindingDetails({
   finding,
   send,
   allowed,
-}: FindingProps & { send: SendDecision; allowed: boolean }) {
+  onOpen,
+}: FindingProps & {
+  send: SendDecision;
+  allowed: boolean;
+  onOpen?: (id: string) => void;
+}) {
   const { data } = finding;
   const read = useFinding({ request, projectId, finding });
   const evidence: Row[] = read.value?.evidence || [];
@@ -168,7 +173,11 @@ export function FindingDetails({
           首次 {findingTime(data.first)}，最近 {findingTime(data.last)}
         </dd>
       </dl>
-      <LinkedFindings data={data} linked={read.value?.linked || []} />
+      <LinkedFindings
+        data={data}
+        linked={read.value?.linked || []}
+        onOpen={onOpen}
+      />
       <RepairStages request={request} projectId={projectId} data={data} />
       <Repairs data={data} />
       {data.status === "classified" &&

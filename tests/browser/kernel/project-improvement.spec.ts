@@ -901,12 +901,14 @@ test("同因、触发和更正显示在问题上，各阶段写明执行者，�
     Object.entries({
       [lead]: {
         ...base,
+        number: 12,
         cause: "拒绝时没有说明底稿从哪来",
         same_cause: [twin],
         judged: { by: "diagnosis" },
       },
       [twin]: {
         ...base,
+        number: 13,
         cause: "同一处校验只报第一项",
         same_cause: [lead],
         judged: { by: "diagnosis", finding_id: lead },
@@ -930,6 +932,7 @@ test("同因、触发和更正显示在问题上，各阶段写明执行者，�
   const linked = [
     {
       finding_id: twin,
+      number: 13,
       relation: "same_cause",
       reason: "同一处校验",
       cause: "同一处校验只报第一项",
@@ -939,6 +942,7 @@ test("同因、触发和更正显示在问题上，各阶段写明执行者，�
     },
     {
       finding_id: old,
+      number: 7,
       relation: "triggers",
       reason: "先出错的是这里",
       cause: "岗位没有读说明",
@@ -990,7 +994,7 @@ test("同因、触发和更正显示在问题上，各阶段写明执行者，�
       });
     if (params.view !== "findings") return route.fallback();
     const items = [...rows]
-      .map(([id, row]) => ({ id, ...row }))
+      .map(([id, row]) => ({ id, ...row, linked: id === lead ? linked : [] }))
       .filter(({ data }) => {
         const { status } = data as typeof base;
         return params.status === "waiting"
@@ -1004,6 +1008,10 @@ test("同因、触发和更正显示在问题上，各阶段写明执行者，�
   const list = panel.getByRole("region", { name: "等您处理" });
   const first = list.locator(".finding").first();
   await expect(first).toContainText("同一根因还有 1 条");
+  await expect(first.locator(".finding-title")).toContainText("#12");
+  await expect(first).toContainText("关联问题：#13 同一根因、#7 由本问题引起");
+  await first.getByRole("button", { name: "打开问题 #13" }).click();
+  await expect(page).toHaveURL(/settings_finding=improvement_finding%3Ab{64}/);
   await first.getByRole("button", { name: "查看证据" }).click();
   const related = first.getByRole("region", { name: "关联问题" });
   await expect(related).toContainText("同一根因 · 同一处校验只报第一项");

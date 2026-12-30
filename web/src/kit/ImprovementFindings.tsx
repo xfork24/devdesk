@@ -5,6 +5,7 @@ import { AgentWait } from "./AgentWait";
 import { nextStep, type SendDecision } from "./finding-state";
 import { NextStepButton, NextStepForm } from "./FindingAction";
 import { FindingDetails } from "./FindingDetails";
+import { FindingNumber, RelatedNumbers } from "./FindingProgress";
 import {
   findingCategories,
   findingPlace,
@@ -16,6 +17,8 @@ import { useReading } from "./reading-state";
 
 interface ListProps {
   onHistory?: (id: string) => void;
+  /** Leads to another finding, from the number of a related one. */
+  onOpen?: (id: string) => void;
   request: Request;
   projectId: string;
   revision: number;
@@ -40,6 +43,7 @@ function Finding({
   crossProject,
   focus,
   onHistory,
+  onOpen,
 }: Omit<ListProps, "revision" | "onChange"> & {
   finding: Row;
   send: SendDecision;
@@ -62,6 +66,7 @@ function Finding({
   return (
     <li className="finding" ref={row}>
       <p className="finding-title">
+        <FindingNumber id={finding.id} number={data.number} />{" "}
         <span className={`finding-tag finding-tag-${known}`}>
           {findingCategories[known]}
         </span>{" "}
@@ -77,6 +82,7 @@ function Finding({
           ` · 同一根因还有 ${data.same_cause.length} 条`}
         {data.corrected && " · 诊断已更正"}
       </p>
+      <RelatedNumbers linked={finding.linked || []} onOpen={onOpen} />
       {finding.diagnosis_wait?.reason && (
         <p className="muted">{finding.diagnosis_wait.reason}</p>
       )}
@@ -131,6 +137,7 @@ function Finding({
           finding={finding}
           send={send}
           allowed={allowed}
+          onOpen={onOpen}
         />
       )}
     </li>

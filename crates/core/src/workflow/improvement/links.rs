@@ -464,6 +464,14 @@ impl Engine {
         }))
     }
 
+    /// The related findings of every row in a list.
+    pub(super) fn describe_links(&self, project: &str, items: &mut [Value]) -> Result<()> {
+        for item in items {
+            item["linked"] = self.linked_view(project, &item["data"])?;
+        }
+        Ok(())
+    }
+
     /// The related findings as a page shows them, each with its present state.
     pub(super) fn linked_view(&self, project: &str, data: &Value) -> Result<Value> {
         let links = data["links"].as_array().cloned().unwrap_or_default();
@@ -481,7 +489,9 @@ impl Engine {
             .chain(indirect)
             .map(|mut link| {
                 let other = self.member(project, &text(&link, "finding_id")?)?.data;
-                for key in ["signal", "place", "form", "category", "cause", "status"] {
+                for key in [
+                    "number", "signal", "place", "form", "category", "cause", "status",
+                ] {
                     link[key] = other[key].clone();
                 }
                 link["corrected"] = json!(other["corrected"].is_object());

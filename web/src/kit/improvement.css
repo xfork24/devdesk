@@ -54,6 +54,19 @@
 .finding-title {
   font-weight: 600;
 }
+.finding-number {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+}
+button.finding-number {
+  color: var(--devdesk-accent-strong);
+  text-decoration: underline;
+  cursor: pointer;
+}
 .finding-tag {
   display: inline-block;
   margin-inline-end: 4px;

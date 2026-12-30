@@ -429,6 +429,7 @@ function SettingsPage({
           <ProjectImprovement
             crossProject
             focus={route.params[SETTINGS_FINDING]}
+            onOpen={(id) => route.push({ [SETTINGS_FINDING]: id })}
             request={owned}
             projectId={project.id}
           />

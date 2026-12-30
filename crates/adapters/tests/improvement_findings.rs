@@ -72,6 +72,46 @@ fn fact(engine: &Engine, kind: &str, id: &str, data: Value) {
         .unwrap();
 }
 
+/// Writes a record that goes on changing, over what is there.
+fn put(engine: &Engine, kind: &str, id: &str, data: Value) {
+    let resource = ResourceKey::new("governance", id);
+    let stored = engine
+        .store
+        .read_resources(std::slice::from_ref(&resource))
+        .unwrap()
+        .remove(0);
+    let mut row = record(
+        kind,
+        PROJECT.into(),
+        Scope::project(PROJECT),
+        "row".into(),
+        1,
+        None,
+        data,
+        false,
+    );
+    row.id = id.into();
+    row.revision = stored.revision + 1;
+    engine
+        .store
+        .commit_changes(&PreparedChangeSet {
+            command_id: format!("put:{id}"),
+            fingerprint: id.into(),
+            read_set: ReadSet::new(vec![ResourceVersion {
+                resource: resource.clone(),
+                revision: stored.revision,
+            }])
+            .unwrap(),
+            changes: vec![ResourceChange {
+                resource,
+                value: row.to_storage(),
+            }],
+            result: json!({}),
+            time: 1,
+        })
+        .unwrap();
+}
+
 fn refused(engine: &Engine, id: &str, message: &str) {
     fact(
         engine,
@@ -120,6 +160,12 @@ fn one_cause_is_one_finding_with_every_occurrence_as_evidence() {
     assert_eq!(found.len(), 2, "{found:?}");
     assert_eq!(found[0]["data"]["count"], 2);
     assert_eq!(found[0]["data"]["place"], "tool:material.process");
+    let mut numbers: Vec<_> = found
+        .iter()
+        .map(|row| row["data"]["number"].as_u64())
+        .collect();
+    numbers.sort();
+    assert_eq!(numbers, [Some(1), Some(2)]);
     let detail = query(&engine, json!({"view":"finding","id":found[0]["id"]}));
     let evidence: Vec<_> = detail["evidence"]
         .as_array()
@@ -169,6 +215,49 @@ fn a_project_whose_settings_are_older_than_the_observer_is_observed() {
     let shown = query(&engine, json!({"view":"experience","id":PROJECT}));
     assert_eq!(shown["data"]["observe"], true, "{shown}");
     assert_eq!(shown["data"]["diagnose"], true, "{shown}");
+}
+
+/// A page names findings by number, so the ones recorded earlier get theirs once, in order,
+/// and a related finding is listed with its own.
+#[test]
+fn earlier_findings_are_numbered_in_order_and_name_each_other() {
+    let root = tempfile::tempdir().unwrap();
+    let engine = project(root.path());
+    let key = |letter: &str| format!("improvement_finding:{}", letter.repeat(64));
+    let (late, early) = (key("a"), key("b"));
+    for (id, first, other) in [(&late, 20, &early), (&early, 10, &late)] {
+        put(
+            &engine,
+            "improvement_finding",
+            id,
+            json!({"signal":"call_refused","place":"tool:x","form":"f","count":1,"first":first,"last":first,
+                "latest":null,"status":"observing","same_cause":[other]}),
+        );
+    }
+    let numbers = || {
+        findings(&engine)
+            .iter()
+            .map(|row| {
+                (
+                    row["id"].as_str().unwrap().to_owned(),
+                    row["data"]["number"].as_u64(),
+                )
+            })
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    for _ in 0..2 {
+        engine.begin_observing().unwrap();
+        let numbers = numbers();
+        assert_eq!(numbers[&early], Some(1));
+        assert_eq!(numbers[&late], Some(2));
+    }
+    refused(&engine, "new", "OCR 配置不可用");
+    engine.observe_before_archive();
+    assert!(numbers().values().any(|number| *number == Some(3)));
+    let rows = findings(&engine);
+    let row = rows.iter().find(|row| row["id"] == json!(late)).unwrap();
+    assert_eq!(row["linked"][0]["number"], 1);
+    assert_eq!(row["linked"][0]["relation"], "same_cause");
 }
 
 #[test]

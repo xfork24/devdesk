@@ -176,8 +176,69 @@ export function RepairStages({
   );
 }
 
+/** The number people name a finding by; with somewhere to go it leads to the finding. */
+export function FindingNumber({
+  id,
+  number,
+  onOpen,
+}: {
+  id: string;
+  number?: number;
+  onOpen?: (id: string) => void;
+}) {
+  if (!number) return null;
+  return onOpen ? (
+    <button
+      type="button"
+      className="finding-number"
+      aria-label={`打开问题 #${number}`}
+      onClick={() => onOpen(id)}
+    >
+      #{number}
+    </button>
+  ) : (
+    <span className="finding-number">#{number}</span>
+  );
+}
+
+/** The numbers of the related findings, one line under the finding itself. */
+export function RelatedNumbers({
+  linked,
+  onOpen,
+}: {
+  linked: Row[];
+  onOpen?: (id: string) => void;
+}) {
+  const numbered = linked.filter(({ number }) => number);
+  if (!numbered.length) return null;
+  return (
+    <p className="muted">
+      关联问题：
+      {numbered.map((row, index) => (
+        <span key={row.finding_id}>
+          {index > 0 && "、"}
+          <FindingNumber
+            id={row.finding_id}
+            number={row.number}
+            onOpen={onOpen}
+          />{" "}
+          {findingRelations[row.relation]}
+        </span>
+      ))}
+    </p>
+  );
+}
+
 /** The findings that belong together with this one, and why. */
-export function LinkedFindings({ data, linked }: { data: Row; linked: Row[] }) {
+export function LinkedFindings({
+  data,
+  linked,
+  onOpen,
+}: {
+  data: Row;
+  linked: Row[];
+  onOpen?: (id: string) => void;
+}) {
   return (
     <>
       {data.corrected && (
@@ -192,6 +253,11 @@ export function LinkedFindings({ data, linked }: { data: Row; linked: Row[] }) {
           <ul>
             {linked.map((row) => (
               <li key={row.finding_id}>
+                <FindingNumber
+                  id={row.finding_id}
+                  number={row.number}
+                  onOpen={onOpen}
+                />{" "}
                 <strong>{findingRelations[row.relation]}</strong> ·{" "}
                 {row.cause || row.form || row.signal}
                 <span className="muted">
