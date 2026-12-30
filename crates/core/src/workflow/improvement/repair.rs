@@ -59,7 +59,7 @@ pub(super) fn requirements(category: Category, release: bool) -> Vec<&'static st
         if release {
             "按正式研发流程提交评审。仅由工程服务在明确批准后合入并同步，制品由受托发布服务独立核验。Agent 不得自行合并、签名、发布或重启"
         } else {
-            "交付源码改动为止，不合并、不发布、不重启"
+            "按正式研发流程交付源码，是否合入由该流程自己的批准步骤决定。Agent 不得自行合并、发布或重启，上线在交付之后另行处理"
         },
     ];
     if category == Category::Process {
@@ -683,7 +683,7 @@ mod tests {
         assert!(
             requirements(Category::Platform, false)
                 .iter()
-                .any(|line| line.contains("不合并、不发布、不重启"))
+                .any(|line| line.contains("由该流程自己的批准步骤决定"))
         );
     }
 }

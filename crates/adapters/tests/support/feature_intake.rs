@@ -752,7 +752,11 @@ fn an_accepted_finding_starts_one_repair_under_the_chosen_policy() {
             .to_string()
             .contains("生产方和检查方")
     );
-    assert!(origin["requirements"].to_string().contains("不合并"));
+    assert!(
+        origin["requirements"]
+            .to_string()
+            .contains("由该流程自己的批准步骤决定")
+    );
 }
 
 /// Nobody names a revision: the policy comes from what the project already uses, and it is
