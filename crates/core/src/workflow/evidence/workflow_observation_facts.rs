@@ -283,6 +283,11 @@ impl Engine {
             }
             commit.witness(reads.versions().iter().cloned())?;
         }
+        if let Some(domain) = &self.domain_reader
+            && let Some(facts) = domain.input_facts(self, resources)?
+        {
+            context["platform_facts"] = facts;
+        }
         if let Some(drafts) = resources.execution.runtime_context.get("retry_drafts") {
             context["retry_drafts"] = drafts.clone();
         }

@@ -677,8 +677,15 @@ impl StepScene<'_> {
             .filter(|item| item["started"].is_number())
             .map(|item| &item["record"]["action"])
             .collect::<Vec<_>>();
+        let facts = match &self.engine.domain_reader {
+            Some(reader) => reader.input_facts(self.engine, resources)?,
+            None => None,
+        };
         for entry in &mut entries {
             entry["diagnosis"] = json!(reason);
+            if let Some(facts) = &facts {
+                entry["platform_facts"] = facts.clone();
+            }
             if !tried.is_empty() {
                 entry["already_tried"] = json!(tried);
             }

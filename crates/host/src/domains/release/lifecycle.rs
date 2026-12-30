@@ -184,16 +184,42 @@ pub(in crate::domains) fn result_facts(
     )))
 }
 
+/// The same for a step that works from the design. The H1 Spec forbids private answers in
+/// what the signing step writes, and also asks it to copy the design word for word.
+pub(in crate::domains) fn input_facts(
+    resources: &devdesk_core::extension_runtime::WorkflowResources,
+) -> Option<Value> {
+    managed_steps(&resources.instance.plan.document.steps)
+        .then(|| private_inputs(&resources.execution.inputs))
+        .flatten()
+}
+
+fn private_inputs(inputs: &std::collections::BTreeMap<String, Value>) -> Option<Value> {
+    let names = inputs
+        .iter()
+        .filter(|(_, value)| definition_check::applies(value) && has_private_cases(value))
+        .map(|(name, _)| name)
+        .collect::<Vec<_>>();
+    (!names.is_empty()).then(|| {
+        json!({"inputs":names,"belongs_here":
+            "这些输入的 verification.cases 含留验用例，连同封存文件的引用和预期值，是设计稿必填的内容（S13），不是泄露，也不需要移出。签署稿的 verification 与设计稿逐字一致，留验用例一并保留。规范中“不得包含留验答案”约束的是本步骤自己撰写的文字：摘要、覆盖结论、处置结论、委托说明和对外文案。交给研发时平台会剥离留验，含留验答案的委托会被拒绝。不要因此停下、退回设计或请求人处理"
+        })
+    })
+}
+
+fn has_private_cases(value: &Value) -> bool {
+    value["verification"]["cases"]
+        .as_array()
+        .is_some_and(|cases| cases.iter().any(|case| case["kind"] == "holdout"))
+}
+
 fn design_facts(value: &Value, issues: &[String]) -> Value {
     let mut facts = json!({"rules":if issues.is_empty() {
         json!("平台已按 H1 规则核对本稿，全部通过")
     } else {
         json!(issues)
     }});
-    let private = value["verification"]["cases"]
-        .as_array()
-        .is_some_and(|cases| cases.iter().any(|case| case["kind"] == "holdout"));
-    if private {
+    if has_private_cases(value) {
         facts["belongs_here"] = json!(
             "留验用例连同封存文件的引用和预期值，是设计稿必填的内容（S13），不是泄露。本稿只在委托方内部流转。交给研发时平台会剥离留验，含留验答案的委托会被拒绝。不要因此退回或搁置"
         );
@@ -1790,6 +1816,23 @@ pub(super) fn progress(h: &WorkflowHeaderFacts, driver: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The signing step stopped the run: the Spec asks for a verbatim copy and forbids
+    /// private answers, and nothing said which text the second rule is about.
+    #[test]
+    fn a_step_that_copies_the_design_keeps_its_private_cases() {
+        let design = |kind: &str| json!({"blueprint":{"items":[]},"verification":{"kind":"service","cases":[{"kind":kind}]}});
+        let inputs = |draft: Value| {
+            std::collections::BTreeMap::from([
+                ("brief".to_owned(), json!({"intent":"revise"})),
+                ("draft".to_owned(), draft),
+            ])
+        };
+        let facts = private_inputs(&inputs(design("holdout"))).unwrap();
+        assert_eq!(facts["inputs"], json!(["draft"]));
+        assert!(facts["belongs_here"].as_str().unwrap().contains("逐字一致"));
+        assert!(private_inputs(&inputs(design("positive"))).is_none());
+    }
 
     /// A manager refused a correct design over and over because it carries the private cases.
     #[test]

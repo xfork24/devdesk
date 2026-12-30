@@ -135,6 +135,14 @@ impl DomainReader for ProjectReader {
         release::lifecycle::result_facts(engine, resources)
     }
 
+    fn input_facts(
+        &self,
+        _engine: &devdesk_core::Engine,
+        resources: &devdesk_core::extension_runtime::WorkflowResources,
+    ) -> devdesk_domain::Result<Option<Value>> {
+        Ok(release::lifecycle::input_facts(resources))
+    }
+
     fn step_verdict(
         &self,
         engine: &devdesk_core::Engine,

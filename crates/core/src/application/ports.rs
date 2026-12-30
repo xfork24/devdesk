@@ -484,6 +484,17 @@ pub trait DomainReader: Send + Sync {
         Ok(None)
     }
 
+    /// What in the frozen inputs of a step belongs there although a rule the step follows
+    /// may read otherwise. The agent of the step reads it with its inputs, and the manager
+    /// beside the ways to recover the step.
+    fn input_facts(
+        &self,
+        _engine: &crate::Engine,
+        _resources: &crate::extension_runtime::WorkflowResources,
+    ) -> Result<Option<Value>> {
+        Ok(None)
+    }
+
     /// The whole conclusion of an agent step (`summary` and `outputs`) when the
     /// project's own services already decided everything it asks. The step then
     /// ends without a session. `None` lets the agent work.
