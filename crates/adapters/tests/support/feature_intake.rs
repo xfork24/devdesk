@@ -495,11 +495,11 @@ fn previous_request_and_edited_files_dispatch_on_the_current_feature() {
         "role_agent_bindings":defaults["role_agent_bindings"],"harness_permission_ref":defaults["harness_permission_ref"],
         "sandbox_permission_ref":defaults["sandbox_permission_ref"],"orchestration":{"mode":"rust"},
         "test_configuration":runtime::fixture_test_configuration()})).unwrap();
-    let binding = Catalog
+    let binding = Catalog::default()
         .workflow_binding(&project, FEATURE, default_delivery())
         .unwrap()
         .unwrap();
-    let schema = Catalog
+    let schema = Catalog::default()
         .entity_type(&project, FEATURE)
         .unwrap()
         .unwrap()
