@@ -10507,6 +10507,144 @@ fn a_tool_step_refused_before_this_host_started_may_run_again() {
     }
 }
 
+/// The release of a change is live, so what led to it cannot be made again.
+struct ClosedWork(std::sync::atomic::AtomicBool);
+impl ports::DomainReader for ClosedWork {
+    fn read(&self, _: &str, _: &str, _: Value) -> Result<Value> {
+        Err(err("unsupported", "this fixture has no handler"))
+    }
+    fn extension_enabled(&self, _: &str, _: &str) -> Result<bool> {
+        Ok(true)
+    }
+    fn rework_block_reason(
+        &self,
+        _: &Engine,
+        resources: &extension_runtime::WorkflowResources,
+    ) -> Result<Option<String>> {
+        let closed = self.0.load(Ordering::SeqCst) && resources.execution.step != "review";
+        Ok(closed.then(|| "已经上线，不能再退回".to_owned()))
+    }
+}
+
+/// A step was sent back, could not do the work again and failed. Retrying it
+/// returns every step to the execution it had, so nothing delivered is lost.
+#[test]
+fn a_rework_of_closed_work_that_brought_nothing_is_taken_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let reader = Arc::new(ClosedWork(std::sync::atomic::AtomicBool::new(false)));
+    e.domain_reader = Some(reader.clone());
+    let capture = |key: &str, after: Value, confirmation: &str| {
+        json!({"key":key,"name":key,"stage":"work","dependencies":after,"confirmation":confirmation,
+            "executor":{"type":"tool","tool_ref":"builtin-tool-materials-capture:2","arguments":{"material":{"type":"constant","value":{"source":key}}}},
+            "outputs":{"receipt":{"delivery_ref":"fixture-delivery-object:1"}}})
+    };
+    let workflow = publish(
+        &e,
+        json!({"schema_version":6,"stages":[{"key":"work","name":"work"}],"steps":[
+            capture("make", json!([]), "automatic"),
+            capture("release", json!(["make"]), "automatic"),
+            capture("review", json!(["release"]), "human")]}),
+    );
+    let project = command(&e, "project.create", None, json!({"title":"Closed work"})).unwrap();
+    let run = command(
+        &e,
+        "workflow.start",
+        project["id"].as_str(),
+        json!({"workflow_ref":workflow["id"],"role_agent_bindings":{}}),
+    )
+    .unwrap();
+    drive(&e, 12);
+    let before = instance(&e, &run["id"]);
+    let statuses = |run: &Value| {
+        let steps = run["steps"].as_array().unwrap();
+        steps
+            .iter()
+            .map(|s| s["status"].clone())
+            .collect::<Vec<_>>()
+    };
+    let kept = |run: &Value| {
+        let steps = run["steps"].as_array().unwrap();
+        steps
+            .iter()
+            .map(|s| {
+                json!([
+                    s["id"],
+                    s["status"],
+                    s["round"],
+                    s["outputs"],
+                    s["input_digest"]
+                ])
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        statuses(&before),
+        ["completed", "completed", "waiting_confirmation"]
+    );
+    let act = |method: &str| {
+        command(
+            &e,
+            method,
+            run["id"].as_str(),
+            json!({"step":"make","reason":"补充依据"}),
+        )
+    };
+    act("workflow.step.rework").unwrap();
+    let voided = instance(&e, &run["id"]);
+    assert_eq!(statuses(&voided), ["queued", "queued", "queued"]);
+    // The new round found that the work cannot be done.
+    let make = voided["steps"][0]["id"].clone();
+    e.store
+        .seed_fixture_state(None, &mut |state| {
+            let row = state
+                .governance
+                .iter_mut()
+                .find(|r| r.id == run["id"])
+                .unwrap();
+            let step = &mut row.data["steps"][0];
+            step["status"] = json!("failed");
+            step["started"] = json!(1);
+            step["finished"] = json!(2);
+            step["failure"] = json!({"code":"needs_manager","message":"委托被拒绝",
+                "kind":"business","effect":"not_applied","source_ref":make});
+            row.revision += 1;
+            row.content_hash = content_digest(&row.refs, &row.data);
+            Ok(Value::Null)
+        })
+        .unwrap();
+    let recovery = || {
+        let view = e
+            .query("workflow.inspect", &json!({"id":run["id"]}), 4)
+            .unwrap();
+        view["steps"][0]["recovery"].clone()
+    };
+    // Work that is still open is simply done again.
+    assert_ne!(recovery()["kind"], "closed_rework");
+    reader.0.store(true, Ordering::SeqCst);
+    let offered = recovery();
+    assert_eq!(offered["kind"], "closed_rework", "{offered}");
+    assert_eq!(offered["operation"], "workflow.step.retry");
+    assert_eq!(offered["human_required"], false);
+    act("workflow.step.retry").unwrap();
+    let after = instance(&e, &run["id"]);
+    assert_eq!(kept(&after), kept(&before));
+    // It is not sent back again, and the open review goes on from where it was.
+    let refused = act("workflow.step.rework").unwrap_err();
+    assert!(refused.message.contains("已经上线"), "{refused}");
+    let review = &after["steps"][2];
+    command(
+        &e,
+        "workflow.step.confirm",
+        run["id"].as_str(),
+        json!({"step":"review","execution_id":review["id"],"input_digest":review["input_digest"],
+            "outputs":review["outputs"],"reason":"依据齐全"}),
+    )
+    .unwrap();
+    drive(&e, 6);
+    assert_eq!(instance(&e, &run["id"])["status"], "completed");
+}
+
 #[test]
 fn a_retry_goes_on_from_the_draft_of_the_attempt_before_it() {
     let dir = tempfile::tempdir().unwrap();

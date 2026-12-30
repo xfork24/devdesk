@@ -130,6 +130,42 @@ fn check(view: &Value, report: &Value) -> Result<()> {
     Ok(())
 }
 
+/// Why a step that led to the release cannot be redone, or `None`. The signed
+/// definition binds the package the change started from. Once this flow's own
+/// package runs, a new delegation or build is refused, and sending the work
+/// back would only void what was delivered.
+pub(in crate::domains) fn closed(
+    engine: &Engine,
+    resources: &WorkflowResources,
+) -> Result<Option<String>> {
+    let document = &resources.instance.plan.document;
+    let publishes = |step: &StepDefinition| {
+        matches!(&step.executor, devdesk_domain::StepExecutor::Tool { tool_ref, .. }
+            if tool_ref == "builtin-tool-package-release:1")
+    };
+    let target = BTreeSet::from([resources.execution.step.clone()]);
+    let voided = document.impacted_nodes(&target);
+    if !document
+        .steps
+        .iter()
+        .any(|step| publishes(step) && voided.contains(&step.key))
+    {
+        return Ok(None);
+    }
+    let root = &resources.instance.root_instance_id;
+    let live = decisions::jobs(engine)?.into_iter().any(|row| {
+        row.value["root"] == json!(root)
+            && row.value["epoch"].is_u64()
+            && !matches!(
+                row.value["state"].as_str(),
+                Some("rolling_back" | "rolled_back")
+            )
+    });
+    Ok(live.then(|| {
+        "本流程的新版本已经上线，上线前的步骤不能再退回：签署稿绑定的是修改前的包，新的委托和构建都会被拒绝，已完成的上线记录也会作废。缺依据时在交接步骤补充后重做复核；要再改内容，请另提修改申请；要撤下新版本，请先回退发布".to_owned()
+    }))
+}
+
 fn header(resources: &WorkflowResources) -> WorkflowHeaderFacts {
     WorkflowHeaderFacts {
         record: resources.record.clone(),

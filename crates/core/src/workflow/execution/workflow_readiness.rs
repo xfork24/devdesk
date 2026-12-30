@@ -139,8 +139,11 @@ impl Engine {
         } else {
             advisory(selected.require_acceptance(resources, &facts.facts))
         };
+        let closed_rework = common.is_none() && self.closed_rework(root, resources)?.is_some();
         let mut retry = if let Some(blocked) = &common {
             blocked.clone()
+        } else if closed_rework {
+            Eligibility::ready()
         } else if e.status == StepExecutionStatus::NeedsReconciliation {
             let recovery = self.workflow_reconciliation_recovery(&mut selected, resources)?;
             if recovery["status"] == "in_flight" {
@@ -484,7 +487,12 @@ impl Engine {
                 "turn_id":e.turn_id,
             });
         }
-        if let Some(recovery) = ext_readiness.get("recovery")
+        if closed_rework {
+            result["recovery"] = json!({"status":"needs_manager","kind":"closed_rework",
+                "operation":"workflow.step.retry","human_required":false,
+                "reason":"这次退回无法执行，也没有产生任何结果",
+                "guidance":"本步骤的结果已经生效，不能重做。重试会撤回这次退回，恢复本步骤和它之后各步退回前的结果，不会重新执行。恢复后回到提出退回的步骤，补充它缺少的依据再处理"});
+        } else if let Some(recovery) = ext_readiness.get("recovery")
             && !recovery.is_null()
         {
             result["recovery"] = recovery.clone();

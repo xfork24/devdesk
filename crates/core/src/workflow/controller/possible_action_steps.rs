@@ -659,7 +659,9 @@ impl StepScene<'_> {
                     .as_str()
                     .unwrap_or("workflow.step.retry");
                 if operation != "workflow.step.input"
-                    && !(limits.retry && operation == "workflow.step.retry")
+                    && !(limits.retry
+                        && operation == "workflow.step.retry"
+                        && kind != "closed_rework")
                 {
                     let why = if kind == "reconciliation" {
                         "执行结果未知。平台先核对原调用和外部回执：已生效就收回结果，确证未生效才重发"
@@ -817,6 +819,11 @@ impl StepScene<'_> {
                 continue;
             }
             let source = self.member.step(self.engine, &producer.id)?;
+            if let Some(reader) = &self.engine.domain_reader
+                && reader.rework_block_reason(self.engine, &source)?.is_some()
+            {
+                continue;
+            }
             let mut entry = self.call(
                 "producer_rework",
                 "workflow.step.rework",

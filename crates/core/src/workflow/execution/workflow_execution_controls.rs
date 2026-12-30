@@ -577,8 +577,15 @@ impl Engine {
         let (root, resources) = descendant
             .as_ref()
             .map_or((&root, &resources), |(root, resources)| (root, resources));
+        // Retrying work that is closed for good means having its result back.
+        let earlier = if method == "workflow.step.retry" && !retry_stop {
+            self.closed_rework(root, resources)?
+        } else {
+            None
+        };
         if method == "workflow.step.retry"
             && !retry_stop
+            && earlier.is_none()
             && let Some(reason) = self
                 .domain_reader
                 .as_ref()
@@ -875,6 +882,9 @@ impl Engine {
                 }
                 commit.step(resources, &mut next)?;
                 next
+            }
+            "workflow.step.retry" if let Some(earlier) = &earlier => {
+                self.restore_closed_rework(&mut commit, root, resources, earlier)?
             }
             "workflow.step.rework" if !c.payload["rework"].is_null() => {
                 self.prepare_selected_rework(&mut commit, root)?

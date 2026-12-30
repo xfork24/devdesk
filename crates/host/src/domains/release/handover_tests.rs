@@ -255,3 +255,27 @@ fn only_advice_of_the_implementing_side_may_stay_open() {
     assert!(items[0]["closing"].is_null(), "{items:?}");
     assert_eq!(items[1]["closing"], ADVICE);
 }
+
+/// The rework of field-2: the reviewer of the hand-over lacked evidence, the
+/// developer was asked again, and every new delegation was refused because the
+/// signed base was no longer the running package.
+#[test]
+fn what_led_to_a_live_release_is_not_sent_back() {
+    let why = |state: &str, step: &str| {
+        let scene = released(current(), all_seen(), state, answered(true));
+        rework_block_reason(&scene.engine, &scene.resources(step)).unwrap()
+    };
+    for state in ["awaiting_first", "handed_over", handover::REVIEW] {
+        for step in ["build", "acceptance"] {
+            let reason = why(state, step).expect("the package already runs");
+            assert!(
+                reason.contains("已经上线") && reason.contains("修改申请"),
+                "{reason}"
+            );
+        }
+        // The review itself may be repeated with more evidence.
+        assert_eq!(why(state, "handover"), None);
+    }
+    // A release taken back leaves the base as it was signed.
+    assert_eq!(why("rolled_back", "build"), None);
+}

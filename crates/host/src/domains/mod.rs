@@ -276,6 +276,14 @@ impl DomainReader for ProjectReader {
         release::confirmation_block_reason(&workspace, engine, resources)
     }
 
+    fn rework_block_reason(
+        &self,
+        engine: &devdesk_core::Engine,
+        resources: &devdesk_core::extension_runtime::WorkflowResources,
+    ) -> devdesk_domain::Result<Option<String>> {
+        release::rework_block_reason(engine, resources)
+    }
+
     fn step_external_block_reason(
         &self,
         engine: &devdesk_core::Engine,

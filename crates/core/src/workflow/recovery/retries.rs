@@ -527,6 +527,12 @@ impl Engine {
             BTreeSet::new()
         };
         if rework
+            && let Some(reader) = &self.domain_reader
+            && let Some(reason) = reader.rework_block_reason(self, resources)?
+        {
+            return Err(err("blocked", reason));
+        }
+        if rework
             && scope.is_none()
             && matches!(commit.context.actor(), WorkflowActor::Controller { .. })
             && execution.failure.as_ref().is_some_and(|f| {

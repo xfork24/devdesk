@@ -37,7 +37,7 @@
   "crates/host/src/domains/handoff.rs": 4,
   "crates/host/src/domains/handoff/plan.rs": 2,
   "crates/host/src/domains/mod.rs": 12,
-  "crates/host/src/domains/release/extension.rs": 5,
+  "crates/host/src/domains/release/extension.rs": 4,
   "crates/host/src/domains/sandbox.rs": 2,
   "crates/host/src/workspace/projects.rs": 1,
   "crates/host/src/workspace/scheduler.rs": 1,

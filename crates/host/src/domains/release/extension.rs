@@ -235,22 +235,70 @@ pub(in crate::domains) fn recheck(workspace: &Workspace, ticket: &Value) -> Resu
     let target = text(&ticket["request"], "destination")?;
     let connection =
         crate::domains::handoff::delivery_connection(&*workspace.project_engine(Some(target))?)?;
+    // The connection may have moved while the package record has not.
+    let held = json!({"engineering":target,"repository":connection["repository"]});
+    let changed = drift(&current, change, &held);
     require(
-        current["active"] == true
-            && current["id"] == change["domain"]
-            && current["source"]["engineering"] == target
-            && change["engineering"] == target
-            && current["source"]["repository"] == connection["repository"]
-            && change["repository"] == connection["repository"]
-            && current["source"]["commit"] == change["commit"]
-            && current["source"]["package_path"] == change["package_path"],
-        "原包、源码或接收项目已变更，请返回接入团队重新比对并签署",
+        changed.is_empty(),
+        format!(
+            "签署后有变化，不能按原签署委托：{}。请返回接入团队重新比对并签署",
+            changed.join("；")
+        ),
     )
+}
+
+const BASIS: [(&str, &str); 4] = [
+    ("engineering", "接收项目"),
+    ("repository", "源码位置"),
+    ("commit", "源码提交"),
+    ("package_path", "包目录"),
+];
+
+/// What no longer is as it was signed, each with both values.
+fn drift(current: &Value, change: &Value, held: &Value) -> Vec<String> {
+    let mut out = vec![];
+    if current["active"] != true || current["id"] != change["domain"] {
+        out.push("签署时的领域包已不是运行中的版本".to_owned());
+    }
+    for (key, name) in BASIS {
+        let signed = &change[key];
+        for (place, now) in [
+            ("领域包登记的", Some(&current["source"][key])),
+            ("接收方现在的", held.get(key)),
+        ] {
+            if let Some(now) = now.filter(|now| *now != signed) {
+                out.push(format!("{name}签署时为 {signed}，{place}为 {now}"));
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_refused_delegation_names_what_changed() {
+        let basis = json!({"repository":"a/b","engineering":"p","package_path":".","commit":"c1"});
+        let mut change = basis.clone();
+        change["domain"] = json!("production");
+        let mut current = json!({"active":true,"id":"production","source":basis});
+        let mut held = json!({"engineering":"p"});
+        assert!(drift(&current, &change, &held).is_empty());
+        // Another version runs by now, for instance the one this change released.
+        current["active"] = json!(false);
+        assert_eq!(
+            drift(&current, &change, &held),
+            ["签署时的领域包已不是运行中的版本"]
+        );
+        current["active"] = json!(true);
+        current["source"]["commit"] = json!("c2");
+        held["engineering"] = json!("q");
+        let named = drift(&current, &change, &held);
+        assert_eq!(named.len(), 2, "{named:?}");
+        assert!(named[0].contains("接收项目") && named[0].contains("接收方现在的为 \"q\""));
+        assert!(named[1].contains("源码提交") && named[1].contains("c2"));
+    }
     #[test]
     fn extension_keeps_old_definitions_and_refuses_drift_and_implicit_removal() {
         let old = json!({"id":"D08.old","refs":["production.old:1"]});

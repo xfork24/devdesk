@@ -523,60 +523,11 @@ impl Engine {
         original: &StepExecution,
         recovery: &TestRecovery,
     ) -> Result<()> {
-        use crate::concurrency::{ResourceChange, ResourceKey, ResourceVersion};
         require(
             !commit.execution_active(failed)? && !commit.archived_execution_active(original)?,
             "测试夹具恢复不能接续活动写者或未知副作用",
         )?;
-        let target = one(
-            self.store.as_ref(),
-            "workflow_step",
-            &json!([root.record.id, original.id]).to_string(),
-        )?;
-        require(
-            target.value.is_none() && target.revision > 0,
-            "原实现已不属于可接续的归档执行",
-        )?;
-        let key = ResourceKey::new("workflow_step_restore", failed.step.resource.id.clone());
-        let (attempts, _) = self.logical_retries(failed)?;
-        commit.witness(failed.reads.versions().iter().cloned())?;
-        commit.witness([
-            version(&attempts),
-            version(&target),
-            ResourceVersion {
-                resource: key.clone(),
-                revision: failed.step.revision,
-            },
-        ])?;
-        commit.change(ResourceChange {
-            resource: key,
-            value: self.store.encode_runtime_value(&json!(original))?,
-        })?;
-        let mut history = crate::governance::record(
-            "workflow_execution_history",
-            failed.execution.id.clone(),
-            root.record.scope.clone(),
-            failed.execution.step.clone(),
-            1,
-            None,
-            json!(failed.execution),
-            true,
-        );
-        history.refs.insert(
-            "physically_started".into(),
-            json!(
-                attempts
-                    .value
-                    .as_ref()
-                    .is_some_and(|v| v["current_started"] == true)
-            ),
-        );
-        history.content_hash = content_digest(&history.refs, &history.data);
-        commit.new_record(
-            history,
-            &format!("workflow-history:{}", failed.execution.id),
-        )?;
-        commit.withdraw_superseded_requests(failed)?;
+        self.restore_execution(commit, root, failed, original)?;
         commit.new_record(crate::governance::record("workflow_carry_forward",original.id.clone(),root.record.scope.clone(),
             original.step.clone(),1,None,json!({"from_plan":root.instance.active_plan_revision_id,"to_plan":root.instance.active_plan_revision_id,
                 "source_plan":original.plan_revision_id,"execution_id":original.id,"contract_digest":original.contract_digest,

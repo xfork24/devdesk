@@ -606,6 +606,16 @@ pub trait DomainReader: Send + Sync {
         None
     }
 
+    /// Why the work of this step can no longer be sent back, or `None`. A flow
+    /// whose result already took effect outside cannot remake what led to it.
+    fn rework_block_reason(
+        &self,
+        _engine: &crate::Engine,
+        _resources: &crate::extension_runtime::WorkflowResources,
+    ) -> Result<Option<String>> {
+        Ok(None)
+    }
+
     /// Read-only advisory check for whether a step is blocked on an external
     /// prerequisite (e.g. project-lead delegation authorization) before it can
     /// be dispatched or retried.

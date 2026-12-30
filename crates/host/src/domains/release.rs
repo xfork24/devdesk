@@ -307,6 +307,13 @@ pub(super) fn confirmation_block_reason(
     }
 }
 
+pub(super) fn rework_block_reason(
+    engine: &Engine,
+    resources: &devdesk_core::extension_runtime::WorkflowResources,
+) -> Result<Option<String>> {
+    handover::closed(engine, resources)
+}
+
 pub(super) fn step_external_block_reason(
     workspace: &Workspace,
     engine: &Engine,
