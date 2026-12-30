@@ -55,6 +55,8 @@ pub(crate) struct Proposal {
     pub controller: ResourceSnapshot,
     pub improvement_request: Option<Id>,
     pub(crate) delivery_baseline: Option<Id>,
+    /// The workflow this work selected, which the plan replaces.
+    pub(crate) selected_workflow: Option<Id>,
 }
 
 // Opening a native session advances the catalog clock and can materialize
@@ -622,7 +624,8 @@ fn build_compose_contract(
         );
         catalog["required_delivery_steps"] = json!(delivery_guards(base).map(|s| {
             json!({"key":s.key, "confirmation":s.confirmation, "dependencies":s.dependencies,
-                "delivery":s.outputs.get("result"), "executor":executor_identity(&s.executor)})
+                "delivery":s.outputs.get("result"), "executor":executor_identity(&s.executor),
+                "platform_inputs":platform_sources(base, s)})
         }).collect::<Vec<_>>());
     }
     Ok((contract, catalog))
@@ -660,6 +663,24 @@ fn delivery_guards(doc: &WorkflowDefinition) -> impl Iterator<Item = &StepDefini
     })
 }
 
+/// The platform steps whose results a gate judges. A plan without them would still ask for
+/// every signature, with nothing built, tested or published behind it.
+fn platform_sources<'a>(base: &'a WorkflowDefinition, gate: &'a StepDefinition) -> Vec<&'a str> {
+    let sources = gate.inputs.values().filter_map(|input| match input {
+        InputBinding::Source { source } => Some(source.step.as_str()),
+        _ => None,
+    });
+    let of_platform = |key: &&str| {
+        let made_by_tool = |s: &StepDefinition| matches!(s.executor, StepExecutor::Tool { .. });
+        base.steps.iter().any(|s| s.key == *key && made_by_tool(s))
+    };
+    sources
+        .filter(of_platform)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
 fn validate_delivery_plan(base: &WorkflowDefinition, plan: &WorkflowDefinition) -> Result<()> {
     require(
         base.outputs.contains_key("result")
@@ -686,6 +707,17 @@ fn validate_delivery_plan(base: &WorkflowDefinition, plan: &WorkflowDefinition) 
                 }),
             format!("交付节点 {key} 的执行者、确认方式或产物已改变"),
         )?;
+        for source in platform_sources(base, expected) {
+            let kept = actual.inputs.values().any(
+                |input| matches!(input, InputBinding::Source { source: s } if s.step == source),
+            );
+            require(
+                kept,
+                format!(
+                    "交付节点 {key} 的输入须取自平台步骤 {source}。请保留该步骤及原节点标识，并把它的结果作为 {key} 的输入"
+                ),
+            )?;
+        }
         let required = base.ancestors(expected);
         let ancestors = plan.ancestors(actual);
         for guard in delivery_guards(base).filter(|s| required.contains(s.key.as_str())) {
@@ -1087,6 +1119,9 @@ impl Engine {
                 .map(|_| text(&stored.data["payload"], "workflow_ref"))
                 .transpose()?
                 .or_else(|| sampled.map(str::to_owned)),
+            selected_workflow: stored.data["payload"]["workflow_ref"]
+                .as_str()
+                .map(str::to_owned),
             improvement_request: stored.data["improvement_request"]
                 .as_str()
                 .map(str::to_owned),
@@ -1342,6 +1377,33 @@ mod tests {
             }
             assert!(validate_delivery_plan(&base, &changed).is_err());
         }
+    }
+
+    #[test]
+    fn a_gate_keeps_the_platform_results_it_judges() {
+        let step = |key: &str, executor: Value, inputs: Value| json!({"stage":"s","key":key,"name":key,"executor":executor,"inputs":inputs});
+        let from = |step: &str| json!({"type":"source","source":{"step":step,"port":"result"}});
+        let tool = json!({"type":"tool","tool_ref":"build:1"});
+        let agent = json!({"type":"agent","role_ref":"tester:1"});
+        let plan = |steps: Value| -> WorkflowDefinition {
+            serde_json::from_value(json!({"schema_version":6,"steps":steps,
+                "outputs":{"result":{"step":"accept","port":"result"}}}))
+            .unwrap()
+        };
+        let base = plan(json!([
+            step("split", tool.clone(), json!({})),
+            step("build", tool.clone(), json!({"tasks":from("split")})),
+            step("accept", agent.clone(), json!({"candidate":from("build")})),
+        ]));
+        // A step no gate reads may go, and the plan may name the input as it likes.
+        let smaller = plan(json!([
+            step("build", tool, json!({})),
+            step("accept", agent.clone(), json!({"built":from("build")})),
+        ]));
+        validate_delivery_plan(&base, &smaller).unwrap();
+        let hollow = plan(json!([step("accept", agent, json!({}))]));
+        let refused = validate_delivery_plan(&base, &hollow).unwrap_err();
+        assert!(refused.message.contains("平台步骤 build"), "{refused:?}");
     }
 
     #[test]

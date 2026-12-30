@@ -11,6 +11,11 @@ pub(super) fn turn(conn: &Connection, id: &str) -> Result<Option<Value>> {
             'session_has_workspace',json(CASE WHEN EXISTS (
                 SELECT 1 FROM turns previous WHERE previous.session_id=t.session_id AND (previous.code_view IS NOT NULL
                     OR EXISTS (SELECT 1 FROM governance_records w WHERE w.id='conversation-workspace:'||previous.id))
+            ) THEN 'true' ELSE 'false' END),
+            'never_worked',json(CASE WHEN t.status='cancelled' AND NOT t.consumed AND t.started IS NULL AND NOT EXISTS (
+                SELECT 1 FROM executions r WHERE r.session_id=t.session_id AND r.kind='harness' AND NOT r.writer_revoked
+            ) AND NOT EXISTS (
+                SELECT 1 FROM conversation_events e WHERE e.turn_id=t.id AND e.deduplication_key LIKE '%:stop-proof'
             ) THEN 'true' ELSE 'false' END)) FROM turns t WHERE t.id=?1",
         [id], |r| r.get::<_,String>(0),
     ).optional().map_err(storage)?;
@@ -18,7 +23,7 @@ pub(super) fn turn(conn: &Connection, id: &str) -> Result<Option<Value>> {
         return Ok(None);
     };
     let mut actual: Value = serde_json::from_str(&raw).map_err(storage)?;
-    if actual["status"] == "failed" {
+    if actual["status"] == "failed" || actual["never_worked"] == true {
         actual["error"] = json!(failure_words(conn, id)?);
     }
     let source=load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT id FROM governance_records WHERE type IN ('configured_execution_task','archived_configured_execution_task') AND definition_id=?1 ORDER BY rowid LIMIT 1)",&[&id])?.into_iter().next();
@@ -406,6 +411,26 @@ mod tests {
             let changed = stopped_observation(revoked, operation, session);
             assert!(changed["stop_proofs"].as_array().unwrap().is_empty());
         }
+    }
+
+    #[test]
+    fn a_turn_withdrawn_before_any_worker_took_it_says_why() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(include_str!("../../../../sql/project/schema.sql"))
+            .unwrap();
+        conn.execute_batch("PRAGMA foreign_keys=OFF; INSERT INTO turns(id,project_id,session_id,client_message_id,input,input_digest,status,consumed,finished,revision,cancel_requested) VALUES('turn','project','session','message','','digest','cancelled',0,10,1,0);
+            INSERT INTO conversation_events(id,session_id,turn_id,sequence,deduplication_key,kind,content,time) VALUES('said','session','turn',2,'said','status','委托已失效',10);").unwrap();
+        let read = || turn(&conn, "turn").unwrap().unwrap()["turn"].clone();
+        assert_eq!(read()["never_worked"], true);
+        assert_eq!(read()["error"], "委托已失效");
+        // A worker of this session that may still write could have taken the turn.
+        conn.execute("INSERT INTO executions(id,session_id,operation_id,image_digest,status,writer_revoked,kind) VALUES('worker','session','operation','image','running',0,'harness')", []).unwrap();
+        assert_eq!(read()["never_worked"], false);
+        conn.execute("UPDATE executions SET writer_revoked=1", [])
+            .unwrap();
+        assert_eq!(read()["never_worked"], true);
+        conn.execute("UPDATE turns SET started=5", []).unwrap();
+        assert_eq!(read()["never_worked"], false);
     }
 
     #[test]

@@ -139,6 +139,14 @@ fn auto_plan_reserves_then_commits_via_native_manager() {
                 .all(|s| s["status"] == "queued")
         );
         assert_eq!(root.data["user_request"], c.payload["user_request"]);
+        // The plan takes the place of the selected workflow and says so: services granted
+        // to that workflow stay available.
+        assert_eq!(
+            root.data["plan"]["base_workflow_ref"],
+            *c.payload
+                .get("workflow_ref")
+                .unwrap_or(&root.data["workflow_ref"])
+        );
         assert!(
             e.store
                 .configuration_snapshot()

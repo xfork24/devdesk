@@ -55,6 +55,18 @@ fn project_regression_failure(
         .execution_failure(&call.id, &request["arguments"], receipt)
 }
 
+/// Why a turn was cancelled. One that no worker took has done nothing: the step failed
+/// without an effect, so it can be retried or cancelled without proof that anything stopped.
+fn cancelled_turn(turn: &Value) -> Error {
+    if turn["never_worked"] == true {
+        let why = turn["error"].as_str().unwrap_or("已被撤下");
+        err("agent_interrupted", format!("Agent 轮次没有开始：{why}")).technical_not_applied()
+    } else {
+        let message = "Agent 轮次意外取消，可重试此步骤";
+        err("agent_interrupted", message).technical_unknown()
+    }
+}
+
 impl Engine {
     pub(crate) fn observed_workflow_intent(
         &self,
@@ -710,13 +722,7 @@ impl Engine {
                                 Some("cancelled") => {
                                     self.native_step_failure(
                                         &mut next,
-                                        &json!(
-                                            err(
-                                                "agent_interrupted",
-                                                "Agent 轮次意外取消，可重试此步骤"
-                                            )
-                                            .technical_unknown()
-                                        ),
+                                        &json!(cancelled_turn(turn)),
                                         &tid,
                                         "Agent 轮次意外取消",
                                         ExecutionFailureKind::Technical,
@@ -1196,6 +1202,23 @@ pub(crate) fn failure_message(value: &Value, fallback: &str) -> String {
 mod observation_tests {
     use super::*;
     use std::{cell::Cell, time::Duration};
+
+    #[test]
+    fn a_turn_no_worker_took_has_no_effect_to_reconcile() {
+        let judged = |never_worked: bool| {
+            let turn =
+                json!({"status":"cancelled","error":"模型轮次已用尽","never_worked":never_worked});
+            WorkflowFailure::from_error(
+                &cancelled_turn(&turn),
+                "turn".into(),
+                ExecutionFailureKind::Technical,
+            )
+        };
+        let withdrawn = judged(true);
+        assert_eq!(withdrawn.effect, ExecutionFailureEffect::NotApplied);
+        assert_eq!(withdrawn.message, "Agent 轮次没有开始：模型轮次已用尽");
+        assert_eq!(judged(false).effect, ExecutionFailureEffect::Unknown);
+    }
 
     #[test]
     fn a_slow_read_does_not_consume_the_next_entry() {

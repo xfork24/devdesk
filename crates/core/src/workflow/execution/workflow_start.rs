@@ -365,7 +365,7 @@ impl Engine {
             &mut catalog,
             domain,
             improvement.as_ref(),
-            proposal.as_ref().map(|v| v.instance.as_str()),
+            proposal.as_ref(),
         )?;
         require(
             automatic == (configuration.data["orchestration"]["mode"] == "agent_auto"),
@@ -762,8 +762,9 @@ impl Engine {
         catalog: &mut ProjectState,
         domain: Option<&DomainWorkflowBinding>,
         improvement: Option<&ImprovementLaunch>,
-        reserved: Option<&str>,
+        proposal: Option<&crate::auto_planning::Proposal>,
     ) -> Result<(Id, ConfigurationRecord)> {
+        let reserved = proposal.map(|p| p.instance.as_str());
         let c = commit.command;
         let current_configuration =
             || crate::standards::current_work_configuration(catalog, &owner.id, &owner.project);
@@ -839,6 +840,7 @@ impl Engine {
             reserved.or_else(|| {
                 (improvement.is_some() || inherited_project).then_some(instance_id.as_str())
             }),
+            proposal.and_then(|p| p.selected_workflow.as_deref()),
         )?;
         Ok((instance_id, configuration))
     }

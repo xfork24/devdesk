@@ -125,7 +125,7 @@ pub(crate) fn select_work_configuration_for(
     payload: &Value,
     inherited: Option<&ConfigurationRecord>,
 ) -> Result<ConfigurationRecord> {
-    select_work_configuration_for_run(state, work, scope, payload, inherited, None)
+    select_work_configuration_for_run(state, work, scope, payload, inherited, None, None)
 }
 
 pub(crate) fn role_runtime_bindings(value: &Value) -> Result<BTreeMap<Id, AgentRuntimeBinding>> {
@@ -134,6 +134,8 @@ pub(crate) fn role_runtime_bindings(value: &Value) -> Result<BTreeMap<Id, AgentR
         .map_err(|e| err("invalid_params", format!("role_runtime_bindings 无效：{e}")))
 }
 
+/// `replaced` is the selected workflow whose place a planned one takes. It comes from the
+/// stored planning request, never from the caller: services are granted by it.
 pub(crate) fn select_work_configuration_for_run(
     state: &mut ProjectState,
     work: &WorkReference,
@@ -141,6 +143,7 @@ pub(crate) fn select_work_configuration_for_run(
     payload: &Value,
     inherited: Option<&ConfigurationRecord>,
     execution_only: Option<&str>,
+    replaced: Option<&str>,
 ) -> Result<ConfigurationRecord> {
     let owner = work.id();
     let data = inherited.map(|r| &r.data).unwrap_or(&Value::Null);
@@ -177,6 +180,7 @@ pub(crate) fn select_work_configuration_for_run(
                 .find(|(_, effective)| *effective == &workflow)
         })
         .map(|(base, _)| base.as_str())
+        .or(replaced)
         .unwrap_or(&workflow);
     if let Some(standard) = &standard {
         let entry = if provenance.is_some() {
