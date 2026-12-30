@@ -641,6 +641,8 @@ def run_services(admin, manifest, verification, archive_digest, epoch, capture):
         "候选未绑定本次业务和服务",
     )
     if verification.get("page") == "platform":
+        # The Host adds `page` when the signed contract has a platform page
+        # (`frontend` internal or workbench). A design cannot state it.
         # The workbench reads this exact Host projection. An internal or
         # handlerless service must never satisfy the signed navigation check.
         active = admin.call("query.domain.active")

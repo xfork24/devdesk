@@ -79,6 +79,13 @@ fn readable(
     found
 }
 
+/// A step that may read a value may also read one field of it.
+fn within(pointer: &str, granted: &str) -> bool {
+    pointer
+        .strip_prefix(granted)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
 /// Names what this step could read instead of the id or the field it asked for.
 fn unreadable(id: &str, pointer: &str, readable: &[Readable]) -> String {
     let choices = readable
@@ -135,6 +142,17 @@ fn a_refused_read_lists_what_the_step_may_read() {
     assert!(
         unreadable("o-1", "/rows", &may_read).contains("产物 o-1 可读，但不能用 pointer=/rows")
     );
+}
+
+#[test]
+fn a_granted_value_includes_its_fields_and_nothing_beside_them() {
+    for pointer in ["", "/repository", "/a/b"] {
+        assert!(within(pointer, ""), "{pointer}");
+    }
+    assert!(within("/table/rows", "/table") && within("/table", "/table"));
+    for pointer in ["", "/tables", "/other", "/tab"] {
+        assert!(!within(pointer, "/table"), "{pointer}");
+    }
 }
 
 #[test]
@@ -550,7 +568,7 @@ impl Engine {
                     })
                     .any(|(_, b)| match b {
                         InputBinding::Source { source } if source.step != "$input" => {
-                            source.pointer == pointer
+                            within(pointer, &source.pointer)
                                 && instance
                                     .steps
                                     .iter()
@@ -558,9 +576,7 @@ impl Engine {
                                     .and_then(|e| e.outputs.get(&source.port))
                                     == Some(&id)
                         }
-                        InputBinding::Material { material_ref } => {
-                            pointer.is_empty() && material_ref == &id
-                        }
+                        InputBinding::Material { material_ref } => material_ref == &id,
                         _ => false,
                     });
             let supplemental = if authorized {

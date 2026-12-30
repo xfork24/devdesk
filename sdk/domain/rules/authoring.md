@@ -79,6 +79,7 @@ runtime/worker.mjs              可选：没有服务契约的扩展钩子；所
 - 每个服务至少有 `fixtures/` 里的一个正例和一个反例。`tests/package.test.mjs`（托管文件）会用 SDK 的测试夹具逐个回放，源码和链接后的单文件各跑一遍。
 - 夹具的 `receipts` 按第 3 节的真实字段写，可以只写用到的字段。写了平台不会返回的字段，测试会直接报错。事务回执可以只写 `{ "items": [{ "units": 100 }] }`，项数和 `units` 须与提交的相同。回放不核对 `payload_schema`，也不检查是否过期。
 - 需要更细的断言时，在 `services/<服务短名>/tests/` 里写 `node:test` 测试，从 `@devdesk/domain-sdk/testing` 导入 `loadService`、`runService`、`stepService`、`assertOutcome`，不要自己写一个“假 Host”。
+- 是否核对标准页面由 Host 决定，不写进设计稿。契约的 `frontend` 为 `internal` 或 `workbench` 时，Host 自动给试装计划加上 `page: "platform"`，核对平台目录和标准页面，缺少这份凭据就不能通过验收。`verification` 没有这个字段，设计稿写不了，也不需要写。
 - 平台试装按用例的 `responses` 依次作答。服务没有需要确认的内容而直接完成时，不带更正的确认可以不用到，试装照常逐项核对结果，并在凭据里记为 `unasked`。带更正的答复必须被问到，否则试装失败。
 - 交付前运行 `devdesk-domain ci .`：依次 check、test、build，并打印每个服务的契约摘要和代码摘要。
 

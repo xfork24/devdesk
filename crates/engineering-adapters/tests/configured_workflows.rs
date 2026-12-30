@@ -11458,6 +11458,13 @@ fn a_rejection_uses_only_the_budget_of_the_review_that_gave_it() {
         engine.harness = recorder.clone();
         drive(&engine, 16);
     }
+    // Four delivered rounds are no technical failures: the step keeps all its retries.
+    let view = engine
+        .query("workflow.inspect", &json!({"id":root}), 4)
+        .unwrap();
+    let steps = view["steps"].as_array().unwrap();
+    let author = steps.iter().find(|s| s["step"] == "author").unwrap();
+    assert_eq!(author["retry_count"], 0, "{author}");
     // The acceptance ran and rejects: only now is its own budget used.
     let receipt = send_back(&mut engine, "remodel", "acceptance");
     assert!(receipt.success, "{:?}", receipt.error);

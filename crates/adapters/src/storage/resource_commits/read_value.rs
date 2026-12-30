@@ -310,7 +310,9 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
             let (project,instance,node,execution):(String,String,String,String)=serde_json::from_str(&key.id).map_err(storage)?;
             // The current execution is included for reporting. A started
             // attempt moved to history remains the same attempt, even across
-            // a new round or a replacement Agent.
+            // a new round or a replacement Agent. One that delivered and was sent
+            // back uses the rework budget of the review instead: nothing technical
+            // failed, and the next failure still has all its retries.
             // A turn the provider refused before any output is not an attempt either.
             const REFUSED: &str = "EXISTS (SELECT 1 FROM conversation_events e WHERE e.turn_id=t.id AND e.kind='status'
                 AND CASE WHEN json_valid(e.content) THEN json_extract(e.content,'$.provider_limit.effect')='none'
@@ -325,7 +327,10 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
                     SELECT step.value, '{}', 1 FROM governance_records g, json_each(g.data,'$.steps') step
                      WHERE g.id=?2 AND g.owner_project=?1 AND json_extract(step.value,'$.id')=?4
                 ), observed AS (
-                    SELECT json_extract(a.data,'$.id') AS execution_id, current, coalesce(json_extract(a.refs,'$.physically_started'),
+                    SELECT json_extract(a.data,'$.id') AS execution_id, current, CASE
+                        WHEN current=0 AND json_extract(a.data,'$.status')='completed'
+                             AND coalesce(json_extract(a.data,'$.outputs'),'{}')<>'{}' THEN 0
+                        ELSE coalesce(json_extract(a.refs,'$.physically_started'),
                         CASE WHEN json_extract(a.data,'$.started') IS NULL THEN 0
                              WHEN json_extract(a.data,'$.session_id') IS NOT NULL THEN EXISTS (
                                  SELECT 1 FROM turns t WHERE t.session_id=json_extract(a.data,'$.session_id')
@@ -339,7 +344,7 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
                                         OR json_extract(c.data,'$.status')='succeeded')
                              )
                              ELSE json_extract(a.data,'$.status') IN ('completed','awaiting_acceptance','waiting_confirmation')
-                        END) AS started
+                        END) END AS started
                     FROM attempts a
                 )
                 SELECT coalesce(sum(started),0) + (
