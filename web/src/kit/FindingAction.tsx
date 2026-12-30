@@ -12,6 +12,8 @@ import {
   type SendDecision,
 } from "./finding-state";
 import { Judge } from "./FindingDetails";
+import type { Row } from "../sdk/rpc-types";
+import { AgentWait } from "./AgentWait";
 import { useReading } from "./reading-state";
 
 type ActionProps = FindingProps & { send: SendDecision };
@@ -23,10 +25,12 @@ function HandOver({
   projectId,
   finding,
   send,
-  target,
-}: ActionProps & { target: string }) {
+  sources,
+}: ActionProps & { sources?: Row }) {
   const [error, setError] = useState("");
   const detail = useFinding({ request, projectId, finding });
+  const source: Row | undefined = sources?.[finding.data.category];
+  const target: string = source?.project_id || "";
   const receiver = useReading(
     request,
     "query.workflow_improvement",
@@ -59,16 +63,17 @@ function HandOver({
     error || detail.error || receiver.error || receiver.value?.reason;
   return (
     <>
-      {!target && (
-        <p role="status">
-          先在下方“平台和流程问题交给”里选择存放平台源码的项目。
-        </p>
-      )}
+      {!source && <p role="status">正在查找源码项目…</p>}
+      {source?.reason && <p role="alert">{source.reason}</p>}
       {receiver.value?.title && (
         <p>
-          接收项目：<strong>{receiver.value.title}</strong>
+          接收项目：<strong>{receiver.value.title}</strong>（
+          {source?.repository}）
         </p>
       )}
+      <AgentWait wait={receiver.value?.wait}>
+        可以先转交，管家会等到可用后再开始，不会换用其他模型。
+      </AgentWait>
       <p>
         对方项目只收到脱敏后的问题说明和证据，改好源码后交付到分支为止。合并、发布和重启仍由您决定。
       </p>
@@ -229,10 +234,10 @@ export function NextStepButton({
 
 export function NextStepForm({
   step,
-  target,
+  sources,
   ...props
-}: ActionProps & { step: NextStep; target: string }) {
-  if (step === "hand_over") return <HandOver {...props} target={target} />;
+}: ActionProps & { step: NextStep; sources?: Row }) {
+  if (step === "hand_over") return <HandOver {...props} sources={sources} />;
   if (step === "learn") return <Learn {...props} />;
   if (step === "deployed") return <Deployed {...props} />;
   return <Judge {...props} />;

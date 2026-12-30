@@ -37,15 +37,12 @@ export function SourceRepairGrant({
   const active = !!value?.auto_route;
   const stale = active && !value?.ready;
   const policy = stale ? value?.disable_policy : value?.policy;
-  const local = preferences.data?.repair_project;
   const reason =
     !preferences.data?.observe || !preferences.data?.diagnose
       ? "自动观察与诊断须同时启用"
-      : local && local !== projectId
-        ? "当前已选其他源码项目"
-        : value?.orchestration !== "agent_auto"
-          ? "项目尚未采用 Agent 全自动调度"
-          : "";
+      : value?.orchestration !== "agent_auto"
+        ? "项目尚未采用 Agent 全自动调度"
+        : "";
   if (!allowed || (!policy && !error && !active)) return null;
   const signature = JSON.stringify([
     projectId,

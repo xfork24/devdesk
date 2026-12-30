@@ -381,6 +381,15 @@ impl DomainPackages {
             .map(|(package, epoch)| (package.manifest.id.clone(), epoch)))
     }
 
+    /// The repository the package of a project says it is built from.
+    pub fn project_repository(&self, project: &str) -> Result<Option<String>> {
+        Ok(self.bound_package(project)?.and_then(|(package, _)| {
+            let source = super::extension::declared_source(&package)?;
+            super::extension::valid_source(&source, &package.manifest.id)
+                .then(|| source["repository"].as_str().map(str::to_owned))?
+        }))
+    }
+
     pub fn project_package_namespace(&self, project: &str) -> Result<Option<String>> {
         Ok(self
             .project_domain(project)?

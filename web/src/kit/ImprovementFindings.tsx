@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ActionButton } from "../sdk/ActionFeedback";
 import type { Request, Row } from "../sdk/rpc-types";
+import { AgentWait } from "./AgentWait";
 import { nextStep, type SendDecision } from "./finding-state";
 import { NextStepButton, NextStepForm } from "./FindingAction";
 import { FindingDetails } from "./FindingDetails";
@@ -20,8 +21,8 @@ interface ListProps {
   /** Something changed: every list of the page reads again. */
   onChange: () => void;
   allowed: boolean;
-  /** The project platform and process findings go to, empty while none is chosen. */
-  target: string;
+  /** Where platform and process findings are repaired, on a page that can hand them over. */
+  sources?: Row;
   /** The page can write to projects of every package, so it can hand a finding over. */
   crossProject?: boolean;
   /** The finding a link leads to. */
@@ -34,7 +35,7 @@ function Finding({
   finding,
   send,
   allowed,
-  target,
+  sources,
   crossProject,
   focus,
   onHistory,
@@ -78,11 +79,10 @@ function Finding({
       {finding.source_block?.reason && (
         <p className="muted">{finding.source_block.reason}</p>
       )}
-      {failed && (
+      {failed && data.blocked.state && <AgentWait wait={data.blocked} />}
+      {failed && !data.blocked.state && (
         <p className="muted">
-          {findingStatuses[data.blocked.state] || "诊断没有完成"} ·{" "}
-          {data.blocked.reason || "未说明原因"}
-          {data.blocked.resume && <> · {data.blocked.resume}</>}
+          诊断没有完成 · {data.blocked.reason || "未说明原因"}
         </p>
       )}
       <div className="actions">
@@ -117,7 +117,7 @@ function Finding({
           projectId={projectId}
           finding={finding}
           send={send}
-          target={target}
+          sources={sources}
         />
       )}
       {open === "evidence" && (

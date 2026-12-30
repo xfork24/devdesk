@@ -39,12 +39,10 @@ impl DomainPackages {
                 // These two optional SDK files are expressly for public distribution.
                 let signature =
                     package.signature_report(self.release_trust.keys(id, &self.trusted_keys()?));
-                let source = package
-                    .manifest
-                    .source
-                    .clone()
-                    .or_else(|| read("ui/web/devdesk-source.json"))
-                    .filter(|s| signature.status == "trusted" && valid_source(s, id));
+                // A change to the package starts from an exact commit, not from an address.
+                let source = declared_source(&package).filter(|s| {
+                    signature.status == "trusted" && s["commit"].is_string() && valid_source(s, id)
+                });
                 let catalog = package
                     .sources
                     .iter()
@@ -103,6 +101,17 @@ impl DomainPackages {
     }
 }
 
+/// Where the package says it comes from: its manifest, or the public file of an older one.
+pub(super) fn declared_source(package: &Package) -> Option<Value> {
+    package
+        .manifest
+        .source
+        .clone()
+        .or_else(|| serde_json::from_slice(package.files.get("ui/web/devdesk-source.json")?).ok())
+}
+
+/// A repository alone names where to repair the package. Anything more describes one exact
+/// revision and has to be complete.
 pub(super) fn valid_source(source: &Value, id: &str) -> bool {
     let field = |k: &str| source[k].as_str().unwrap_or_default();
     let safe = |s: &str| {
@@ -113,8 +122,11 @@ pub(super) fn valid_source(source: &Value, id: &str) -> bool {
     let repo = field("repository");
     let path = field("package_path");
     let commit = field("commit");
-    repo.split('/').count() == 2
-        && repo.split('/').all(safe)
+    let named = repo.split('/').count() == 2 && repo.split('/').all(safe);
+    if source.as_object().is_some_and(|fields| fields.len() == 1) {
+        return named;
+    }
+    named
         && safe(field("engineering"))
         && (path == "." || path.split('/').all(safe))
         && matches!(commit.len(), 40 | 64)

@@ -12,6 +12,7 @@ import {
   officialAddress,
   reserveAuthorizationWindow,
 } from "./authorization-window";
+import { RUNTIME_SETTINGS } from "./AgentWait";
 import { ClaudeCodeLogin } from "./ClaudeCodeLogin";
 import {
   ACCOUNT_HARNESS_LABELS,
@@ -147,6 +148,7 @@ export function RuntimeSettings({
 
   return (
     <section
+      id={RUNTIME_SETTINGS}
       className="panel runtime-settings"
       aria-label="默认 Agent Harness 配置"
     >

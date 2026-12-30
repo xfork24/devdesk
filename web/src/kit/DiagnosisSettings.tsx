@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ActionButton } from "../sdk/ActionFeedback";
 import type { Row } from "../sdk/rpc-types";
+import { AgentWait } from "./AgentWait";
 import { RevisionSelect } from "./configuration-ui";
 import type { ImprovementPreferences } from "./improvement-preferences";
 
@@ -88,7 +89,7 @@ export function DiagnosisSettings({
                 : choices
             }
             catalogHistory={false}
-            emptyLabel="跟随项目主管"
+            emptyLabel="平台默认"
             value={chosen}
             onChange={setDraft}
           />
@@ -105,12 +106,14 @@ export function DiagnosisSettings({
             )}
             {legacy && " · 沿用旧运行组合"}
           </p>
+          <AgentWait wait={diagnosis.wait} />
           <p className="muted">
-            仅用于后续只读诊断，使用所选模型的额度。跟随主管只沿用运行环境。
+            仅用于后续只读诊断，使用所选模型的额度。平台默认固定使用 Codex 与
+            GPT-6.3 Astra High，不随项目主管变化。
           </p>
           {(chosen || legacy) && (
             <ActionButton type="button" onClick={() => setDraft("")}>
-              恢复跟随主管
+              恢复平台默认
             </ActionButton>
           )}
           {draft !== undefined && (
@@ -137,5 +140,3 @@ export function DiagnosisSettings({
     </div>
   );
 }
-
-/** Chooses the project that repairs platform and process findings, in the workbench only. */

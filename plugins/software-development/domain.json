@@ -1,7 +1,10 @@
 {
   "workbench": false,
   "id": "software-development",
-  "version": "0.6.111",
+  "version": "0.6.113",
+  "source": {
+    "repository": "xfork24/devdesk"
+  },
   "requires": {
     "rpc": [
       "context.update",

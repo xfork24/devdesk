@@ -45,7 +45,15 @@
     },
     "source": {
       "type": "object", "additionalProperties": false,
-      "required": ["repository", "engineering", "package_path", "commit"],
+      "description": "A repository alone names where the package is maintained. The other fields describe one exact revision and come together.",
+      "required": ["repository"],
+      "dependentRequired": {
+        "engineering": ["package_path", "commit"],
+        "package_path": ["engineering", "commit"],
+        "commit": ["engineering", "package_path"],
+        "blueprint": ["commit"],
+        "confirmation": ["commit"]
+      },
       "properties": {
         "repository": { "type": "string", "maxLength": 256 },
         "engineering": { "$ref": "#/$defs/identifier" },

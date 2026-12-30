@@ -19,6 +19,7 @@ const VIEWS: &[&str] = &[
     "coverage",
     "policies",
     "receiver",
+    "source_projects",
 ];
 const DECISIONS: &[&str] = &["judge", "diagnose", "learn", "deployed", "close"];
 
@@ -35,12 +36,12 @@ pub(super) fn register(rows: &mut Vec<Value>) {
         (
             "inspect",
             "自我改进 · 查看问题、诊断和改进记录",
-            "input 为 {project_id, view} 加可选的 id、status、after、limit。view 可取 findings（status 为 waiting、agent、in_progress、watching 等）、finding（传 id，返回证据、转交内容和教训草稿）、experience（项目的改进设置）、executions、execution、work_counts、lessons、coverage、policies、receiver（项目能否接收源码修复）。只读，不用批准。",
+            "input 为 {project_id, view} 加可选的 id、status、after、limit。view 可取 findings（status 为 waiting、agent、in_progress、watching 等）、finding（传 id，返回证据、转交内容和教训草稿）、experience（项目的改进设置）、executions、execution、work_counts、lessons、coverage、policies、receiver（项目能否接收源码修复）、source_projects（平台类和流程类问题各由哪个源码项目修复）。只读，不用批准。",
         ),
         (
             "preferences",
             "自我改进 · 修改项目的改进设置",
-            "input 为 {project_id, changes}。changes 只写要改的字段：observe 自动发现，diagnose 自动诊断，background_diagnosis 业务运行时也诊断，auto_reflect 自动反思，auto_adopt 自动采用个人方法，provide 与 receive 跨项目共享，diagnosis_agent_ref 诊断 Agent，repair_project 接收源码修复的项目。需用户批准。",
+            "input 为 {project_id, changes}。changes 只写要改的字段：observe 自动发现，diagnose 自动诊断，background_diagnosis 业务运行时也诊断，auto_reflect 自动反思，auto_adopt 自动采用个人方法，provide 与 receive 跨项目共享，diagnosis_agent_ref 诊断 Agent。需用户批准。",
         ),
         (
             "decide",
@@ -50,7 +51,7 @@ pub(super) fn register(rows: &mut Vec<Value>) {
         (
             "hand_over",
             "自我改进 · 把问题交给源码项目修复",
-            "input 为 {project_id, finding_id, target_project_id}。用于归类为 platform 或 process 且待修复的问题。对方项目只收到脱敏后的问题说明和证据，由它的研发流程修改、测试并交付。首次转交会同时保存对方的接收策略。需用户批准。",
+            "input 为 {project_id, finding_id}。用于归类为 platform 或 process 且待修复的问题。源码项目由平台按仓库确定，不用指定，确定不了时会说明原因。对方项目只收到脱敏后的问题说明和证据，由它的研发流程修改、测试并交付。首次转交会同时保存对方的接收策略。需用户批准。",
         ),
     ] {
         rows.push(json!({"reference":format!("improvement:{operation}"),"layer":"L0","title":title,
@@ -103,6 +104,10 @@ fn preferences(ask: Ask<'_>, id: &str, input: &Value) -> Result<Value> {
         .ok_or_else(|| err("invalid_params", "changes 至少写一项要改的设置"))?;
     let current = ask(QUERY, json!({"project_id":project,"view":"experience"}))?;
     let mut data = current["data"].clone();
+    require(
+        !changes.contains_key("repair_project"),
+        "源码项目由平台按仓库确定，不能手动指定",
+    )?;
     for (key, value) in changes {
         data[key] = value.clone();
     }
@@ -150,19 +155,28 @@ fn decide(ask: Ask<'_>, id: &str, input: &Value) -> Result<Value> {
 }
 
 fn hand_over(ask: Ask<'_>, id: &str, input: &Value) -> Result<Value> {
-    only(input, &["project_id", "finding_id", "target_project_id"])?;
-    let target = string(input, "target_project_id")?;
+    only(input, &["project_id", "finding_id"])?;
     let found = finding(ask, input)?;
     let issue = &found["repair"];
     require(
         issue["digest"].is_string(),
         "这个问题目前不能转交：需要归类为 platform 或 process，并且等待修复",
     )?;
+    let sources = ask(
+        QUERY,
+        json!({"project_id":string(input, "project_id")?,"view":"source_projects"}),
+    )?;
+    let source = &sources[string(&found["data"], "category")?];
+    let target = source["project_id"].as_str().ok_or_else(|| {
+        let reason = source["reason"].as_str().unwrap_or("找不到源码项目");
+        err("configuration_required", reason)
+    })?;
     let receiver = ask(QUERY, json!({"project_id":target,"view":"receiver"}))?;
     if let Some(reason) = receiver["reason"].as_str() {
         return Err(err("configuration_required", reason));
     }
     let mut out = json!({"kind":"hand_over","source":input["project_id"],"target":target,
+        "repository":source["repository"],
         "receiver":{"title":receiver["title"],"policy_id":receiver["policy_id"],"revision":receiver["revision"]},
         "issue":issue,"finding":{"id":found["id"],"revision":found["revision"]}});
     if receiver["ready"] != true {

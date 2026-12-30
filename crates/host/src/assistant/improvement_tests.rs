@@ -6,6 +6,7 @@ struct Host {
     asked: RefCell<Vec<(String, Value)>>,
     receiver: Value,
     repair: Value,
+    sources: Value,
 }
 
 impl Host {
@@ -14,6 +15,8 @@ impl Host {
             asked: RefCell::default(),
             receiver: json!({"policy_id":"receiver","revision":4,"ready":true,"title":"源码"}),
             repair: json!({"digest":"d1","issue":{"cause":"x"}}),
+            sources: json!({"platform":{"repository":"o/platform","project_id":"q"},
+                "process":{"repository":"o/package","reason":"没有项目连接 o/package"}}),
         }
     }
     fn answer(&self, method: &str, params: Value) -> Result<Value> {
@@ -27,6 +30,7 @@ impl Host {
             (QUERY, Some("finding")) => {
                 json!({"id":params["id"],"revision":3,"data":{"category":"platform"},"repair":self.repair})
             }
+            (QUERY, Some("source_projects")) => self.sources.clone(),
             (QUERY, Some("receiver")) => self.receiver.clone(),
             (QUERY, Some("findings")) if params["project_id"] == "broken" => {
                 return Err(err("storage", "离线"));
@@ -106,6 +110,7 @@ fn preferences_change_only_the_named_settings_of_the_read_revision() {
         json!({}),
         json!({"observe":"yes"}),
         json!({"budget_unlimited":true}),
+        json!({"repair_project":"q"}),
     ] {
         assert!(
             host.plan("preferences", json!({"project_id":"p","changes":changes}))
@@ -143,8 +148,14 @@ fn a_decision_names_the_finding_revision_the_operator_reviews() {
 #[test]
 fn a_hand_over_is_accepted_by_the_target_before_the_finding_records_it() {
     let mut host = Host::new();
-    let input = json!({"project_id":"p","finding_id":"f1","target_project_id":"q"});
+    let input = json!({"project_id":"p","finding_id":"f1"});
     let ready = host.plan("hand_over", input.clone()).unwrap();
+    // The project follows from the repository. Nobody names it.
+    assert_eq!(ready["target"], "q");
+    assert_eq!(ready["repository"], "o/platform");
+    let mut named = input.clone();
+    named["target_project_id"] = json!("other");
+    assert!(host.plan("hand_over", named).is_err());
     assert!(ready.get("accepting_policy").is_none());
     host.receiver = json!({"policy_id":"receiver","revision":0,"ready":false,"title":"源码",
         "selection_ref":"s:2","policy":{"enabled":true}});
@@ -171,6 +182,11 @@ fn a_hand_over_is_accepted_by_the_target_before_the_finding_records_it() {
     assert_eq!(
         host.plan("hand_over", input.clone()).unwrap_err().message,
         "该项目不能承接平台改进"
+    );
+    host.sources["platform"] = json!({"reason":"没有项目连接 o/platform"});
+    assert_eq!(
+        host.plan("hand_over", input.clone()).unwrap_err().message,
+        "没有项目连接 o/platform"
     );
     host.repair = Value::Null;
     assert!(host.plan("hand_over", input).is_err());

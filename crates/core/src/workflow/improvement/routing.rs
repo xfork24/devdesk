@@ -126,14 +126,7 @@ impl Engine {
             &policy_key(project, receiver::RECEIVER),
         )?;
         Ok(
-            if settings.observe
-                && grant.value.is_some()
-                && settings.diagnose
-                && settings
-                    .repair_project
-                    .as_ref()
-                    .is_none_or(|id| id == project)
-            {
+            if settings.observe && grant.value.is_some() && settings.diagnose {
                 let policy: ImprovementPolicy = restored(self, &grant)?.decode()?;
                 (policy.enabled && policy.matching.auto_route && !policy.matching.expired(now()))
                     .then_some((grant, policy))

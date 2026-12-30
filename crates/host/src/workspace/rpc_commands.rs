@@ -26,6 +26,11 @@ impl Workspace {
                 .project_engine(Some(project))?
                 .query(method, &params, 0);
         }
+        if method == "query.workflow_improvement" && params["view"] == "source_projects" {
+            let project = params["project_id"].as_str().unwrap_or_default();
+            self.project_engine(Some(project))?;
+            return self.source_projects(project, origin);
+        }
         if matches!(
             method,
             "query.workflow_instance"

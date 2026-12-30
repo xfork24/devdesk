@@ -2,6 +2,7 @@
 name = "devdesk-host"
 version.workspace = true
 edition.workspace = true
+repository.workspace = true
 [lints]
 workspace = true
 [features]

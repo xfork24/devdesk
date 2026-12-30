@@ -451,7 +451,7 @@ test("新项目默认跨项目参考，自动反思与采用分别授权且项�
   const diagnosticRuntime = panel.getByLabel("问题诊断 Agent");
   await expect(diagnosticRuntime).toHaveValue("");
   await expect(diagnosticRuntime.locator('option[value=""]')).toHaveText(
-    "跟随项目主管",
+    "平台默认",
   );
   await diagnose.click();
   await expect(diagnose).not.toBeChecked();
@@ -677,7 +677,7 @@ test("等您处理：一句话说明问题，证据按需展开，改判按读�
   });
 });
 
-test("转交修复：选定源码项目后，接收设置由平台填写并随确认保存，上线后观察复发", async ({
+test("转交修复：源码项目按仓库自动找到，接收设置由平台填写并随确认保存，上线后观察复发", async ({
   page,
   kernel,
 }) => {
@@ -707,6 +707,10 @@ test("转交修复：选定源码项目后，接收设置由平台填写并随�
     diagnose: true,
   };
   let configured = 0;
+  let sources: object = {
+    platform: { repository: "o/platform", reason: "没有项目连接 o/platform" },
+    process: { reason: "本项目所属的包没有声明源码仓库" },
+  };
   await page.route("**/rpc", async (route) => {
     const call = route.request().postDataJSON();
     const params = call.params || {};
@@ -744,10 +748,12 @@ test("转交修复：选定源码项目后，接收设置由平台填写并随�
     if (call.method !== "query.workflow_improvement") return route.fallback();
     if (params.view === "experience")
       return reply({ revision: 1, data: preferences });
+    if (params.view === "source_projects") return reply(sources);
     if (params.view === "receiver")
       return reply({
         policy_id: "finding-repairs",
         revision: configured,
+        wait: { state: "waiting_credentials", reason: "请先登录 Codex" },
         ready: configured === 1,
         title: params.project_id === owner ? "平台源码" : "业务项目",
         ...(params.project_id === owner
@@ -774,19 +780,39 @@ test("转交修复：选定源码项目后，接收设置由平台填写并随�
   const list = panel.getByRole("region", { name: "等您处理" });
   const next = list.getByRole("button", { name: "交给源码项目修复" });
   await next.click();
-  await expect(list).toContainText("里选择存放平台源码的项目");
+  await expect(list.getByRole("alert")).toHaveText("没有项目连接 o/platform");
   const confirm = list.getByRole("button", { name: "确认转交" });
   await expect(confirm).toBeDisabled();
-  const receiver = panel.getByLabel("平台和流程问题交给");
-  await expect(receiver).toHaveValue("");
-  await receiver.selectOption(project);
-  await expect(panel).toContainText(
-    "该项目还不能接收：本项目当前的流程不能承接平台改进",
+  // Nobody chooses the project. The page says which one it is, or why there is none.
+  await expect(panel.getByLabel("平台和流程问题交给")).toHaveCount(0);
+  const shown = panel.getByRole("region", { name: "源码项目" });
+  await expect(shown).toContainText(
+    "流程问题 · 本项目所属的包没有声明源码仓库",
+  );
+  sources = {
+    platform: { repository: "o/platform", project_id: project, title: "业务" },
+    process: { reason: "本项目所属的包没有声明源码仓库" },
+  };
+  await page.reload();
+  await next.click();
+  await expect(list.getByRole("alert")).toHaveText(
+    "本项目当前的流程不能承接平台改进",
   );
   await expect(confirm).toBeDisabled();
-  await receiver.selectOption(owner);
-  expect(preferences).toMatchObject({ receive: false, diagnose: true });
-  await expect(list).toContainText("接收项目：平台源码");
+  sources = {
+    platform: { repository: "o/platform", project_id: owner, title: "源码方" },
+    process: { reason: "本项目所属的包没有声明源码仓库" },
+  };
+  await page.reload();
+  await next.click();
+  await expect(shown).toContainText("o/platform · 由项目 源码方 修复");
+  await expect(list).toContainText("接收项目：平台源码（o/platform）");
+  // A missing login is told with the way to it. It does not hold the hand-over back.
+  await expect(list).toContainText("等待登录凭据 · 请先登录 Codex");
+  await list.getByRole("button", { name: "去登录" }).click();
+  await expect(
+    page.getByRole("region", { name: "默认 Agent Harness 配置" }),
+  ).toBeInViewport();
   await list.getByText("核对转交内容").click();
   await expect(list).toContainText('"cause": "缺说明"');
   await expect(confirm).toBeEnabled();
@@ -1108,6 +1134,15 @@ test.describe("属于领域包的项目", () => {
           evidence: [],
           repair: { issue, digest },
         });
+      if (params.view === "source_projects")
+        return reply({
+          platform: {
+            repository: "xfork24/devdesk",
+            project_id: source.id,
+            title: "平台源码",
+          },
+          process: { reason: "没有项目连接" },
+        });
       if (params.view === "receiver" && params.project_id === source.id)
         return reply({
           policy_id: "finding-repairs",
@@ -1139,7 +1174,6 @@ test.describe("属于领域包的项目", () => {
     await expect(panel.getByRole("button", { name: "确认转交" })).toHaveCount(
       1,
     );
-    await panel.getByLabel("平台和流程问题交给").selectOption(source.id);
     await expect(confirm).toBeEnabled();
     await confirm.click();
     await expect.poll(() => sent.length).toBe(2);

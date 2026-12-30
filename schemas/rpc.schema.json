@@ -8752,7 +8752,7 @@
             "root_instance_id":{"type":"string","minLength":1},"origin_root_id":{"type":"string","minLength":1},"finding_id":{"type":"string","minLength":1},
             "improvement_kind":{"type":"string","minLength":1},"result_status":{"type":"string","minLength":1},"exclude_diagnoses":{"type":"boolean"},
             "offset":{"type":"integer","minimum":0,"maximum":1000000},"snapshot":{"type":"integer","minimum":0},
-            "view":{"enum":["executions","execution","work_counts","release_queue","release_work","team","policies","match","experience","lessons","replay","methods","coverage","receiver","source","sources","decisions","adoption_preview","rollback_preview","findings","finding"]},
+            "view":{"enum":["executions","execution","work_counts","release_queue","release_work","team","policies","match","experience","lessons","replay","methods","coverage","receiver","source_projects","source","sources","decisions","adoption_preview","rollback_preview","findings","finding"]},
             "trigger":{"$ref":"#/$defs/ImprovementTrigger"},"status":{"type":"string","minLength":1},"after":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":100}
           },
           "allOf":[

@@ -354,15 +354,10 @@ impl Engine {
         let mut resumed = vec![];
         let data = match op {
             Operation::Preferences { mut preferences } => {
-                require(
-                    preferences
-                        .repair_project
-                        .as_ref()
-                        .is_none_or(|id| !id.trim().is_empty() && id.len() <= 128),
-                    "接收问题的项目无效",
-                )?;
+                // The source project follows from the repository. An older client still sends one.
+                preferences.repair_project = None;
                 // Older clients replace preferences without knowing the new field.
-                // Explicit null selects "follow manager"; omission preserves the grant.
+                // Explicit null selects the platform's agent; omission preserves the grant.
                 let previous = self.rsi_preferences(&project)?;
                 if command.payload["preferences"]
                     .get("background_diagnosis")

@@ -12,6 +12,8 @@ resolver = "3"
 [workspace.package]
 version = "0.6.0"
 edition = "2024"
+# Where the platform itself is repaired. The Host shows it and looks up its project.
+repository = "https://github.com/xfork24/devdesk"
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

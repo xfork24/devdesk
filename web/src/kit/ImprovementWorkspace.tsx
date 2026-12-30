@@ -131,7 +131,6 @@ function Issues({
     ...shared,
     onChange: reload,
     allowed: !readOnly && preferences.allowed,
-    target: String(preferences.data?.repair_project || ""),
   };
   const show = {
     ...findings,

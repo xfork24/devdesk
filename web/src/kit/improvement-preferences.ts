@@ -45,7 +45,7 @@ export function useImprovementPreferences(
     setError("");
     const preferences: Row = { ...current.data, ...change };
     if (!preferences.diagnosis_runtime) delete preferences.diagnosis_runtime;
-    if (!preferences.repair_project) delete preferences.repair_project;
+    delete preferences.repair_project;
     try {
       await request("workflow.improvement.experience", {
         project_id: projectId,

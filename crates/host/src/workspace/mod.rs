@@ -116,6 +116,7 @@ mod rpc_commands;
 mod rpc_dispatch;
 pub(crate) use rpc_dispatch::RequestOrigin;
 mod scheduler;
+mod source_projects;
 #[cfg(test)]
 mod tests;
 #[cfg(all(test, feature = "builtin-engineering"))]
