@@ -189,6 +189,27 @@ fn another_build_a_partial_receipt_or_an_untrusted_signature_never_counts() {
     }
 }
 
+/// The first order already accepts a service that found nothing to ask about.
+#[test]
+fn a_service_that_did_not_need_to_ask_is_recorded_not_refused() {
+    let (definition, candidate) = recorded("candidate-r2");
+    let mut candidate = complete(&definition, candidate);
+    candidate["trial"]["cases"][0]["operations"] = json!(["service.submit"]);
+    candidate["trial"]["cases"][0]["unasked"] = json!(1);
+    let plan = &candidate["acceptance_criteria"]["verification"];
+    let found = acceptance(&definition, &candidate, plan);
+    let answers = found
+        .receipts
+        .iter()
+        .find(|r| r["id"] == "acceptance.answers")
+        .unwrap();
+    assert_eq!(
+        answers["reference"]["finished_without_asking"],
+        json!([candidate["trial"]["cases"][0]["request_id"]]),
+        "{answers}"
+    );
+}
+
 #[test]
 fn an_unverified_page_states_the_runners_reason() {
     let (definition, candidate) = recorded("candidate-r2");

@@ -2816,6 +2816,80 @@ fn automatic_review_blocks_rejection_and_advances_after_rework_without_confirmat
 }
 
 #[test]
+fn a_review_can_check_the_upstream_output_that_the_reviewed_result_cites() {
+    for cites in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut engine = engine(dir.path());
+        let recorder = Arc::new(RecordingAgent::default());
+        engine.harness = recorder.clone();
+        let (role, agent) = research_agent(&engine);
+        let from =
+            |step: &str, port: &str| json!({"type":"source","source":{"step":step,"port":port}});
+        let by = json!({"type":"agent","role_ref":role["id"]});
+        let object = json!({"delivery_ref":"fixture-delivery-object:1"});
+        let workflow = publish(
+            &engine,
+            json!({"schema_version":6,"stages":[{"key":"work","name":"评审依据"}],
+            "rework_policies":{"repair":{"entry_step":"author","allowed_targets":["producer_step"],"max_reworks":2}},
+            "review_policies":{"review":{"review_step":"review","rejected_when":{"op":"equals","source":{"step":"review","port":"report","pointer":"/approve"},"value":false},"rework_policy":"repair","allow_human_approval":false}},
+            "steps":[
+                {"key":"prepare","name":"仓库回执","stage":"work","executor":by,"task_instructions":"登记仓库","outputs":{"receipt":object,"other":object}},
+                {"key":"gate","name":"确认","stage":"work","dependencies":["prepare"],"executor":{"type":"control"},"confirmation":"human"},
+                {"key":"author","name":"设计","stage":"work","dependencies":["gate"],"executor":by,"task_instructions":"按回执写设计",
+                    "inputs":{"repository":from("prepare","receipt"),"other":from("prepare","other")},"outputs":{"doc":object}},
+                {"key":"review","name":"独立评审","stage":"work","dependencies":["author"],"executor":by,"task_instructions":"核对引用",
+                    "inputs":{"doc":from("author","doc")},"outputs":{"report":object}}]}),
+        );
+        let project =
+            command(&engine, "project.create", None, json!({"title":"评审依据"})).unwrap();
+        recorder
+            .responses
+            .lock()
+            .unwrap()
+            .push(json!({"status":"completed","summary":"已登记",
+            "outputs":{"receipt":{"default_branch":"main"},"other":{"note":"not cited"}}}));
+        let run = command(&engine, "workflow.start", project["id"].as_str(),
+            json!({"workflow_ref":workflow["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}})).unwrap();
+        drive(&engine, 12);
+        let current = instance(&engine, &run["id"]);
+        let step = |key: &str| {
+            let steps = current["steps"].as_array().unwrap();
+            steps.iter().find(|e| e["step"] == key).unwrap().clone()
+        };
+        let receipt = step("prepare")["outputs"]["receipt"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let basis = if cites {
+            format!("默认分支取自 {receipt} 的 /default_branch")
+        } else {
+            "默认分支为 main".into()
+        };
+        recorder.responses.lock().unwrap().extend([
+            json!({"status":"completed","summary":"已写设计","outputs":{"doc":{"changes":[{"basis":basis}]}}}),
+            json!({"status":"completed","summary":"已核对","outputs":{"report":{"approve":true}}}),
+        ]);
+        let gate = step("gate");
+        command(&engine, "workflow.step.confirm", run["id"].as_str(),
+            json!({"step":"gate","execution_id":gate["id"],"input_digest":gate["input_digest"],"outputs":gate["outputs"],"reason":"继续"})).unwrap();
+        drive(&engine, 16);
+        assert_eq!(instance(&engine, &run["id"])["status"], "completed");
+        let calls = recorder.calls.lock().unwrap();
+        let sent: Value = serde_json::from_str(&calls.last().unwrap().turn.input).unwrap();
+        assert_eq!(sent["source"]["step"], "review");
+        assert!(sent["inputs"]["repository"].is_null());
+        let shown = &sent["runtime_context"]["review_cited_inputs"]["outputs"];
+        if cites {
+            assert_eq!(shown.as_object().unwrap().len(), 1, "{shown}");
+            assert_eq!(shown[&receipt]["value"], json!({"default_branch":"main"}));
+            assert_eq!(shown[&receipt]["author_step"], "author");
+        } else {
+            assert!(shown.is_null());
+        }
+    }
+}
+
+#[test]
 fn dynamic_spec_rejection_cannot_be_confirmed_and_rework_keeps_the_original_report() {
     let dir = tempfile::tempdir().unwrap();
     let mut engine = engine(dir.path());
@@ -11286,6 +11360,110 @@ fn rejection_plan_with_policies(
     drive(engine, 12);
     run
 }
+/// A later review that never ran has sent nothing back, so the rejections of an
+/// earlier one must not use its budget: a design review with three attempts left
+/// was refused because the acceptance after it allows fewer.
+#[test]
+fn a_rejection_uses_only_the_budget_of_the_review_that_gave_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut engine = engine(dir.path());
+    let recorder = Arc::new(RecordingAgent::default());
+    engine.harness = recorder.clone();
+    let (role, agent) = research_agent(&engine);
+    let by = json!({"type":"agent","role_ref":role["id"]});
+    let object = json!({"delivery_ref":"fixture-delivery-object:1"});
+    let doc = json!({"doc":{"type":"source","source":{"step":"author","port":"doc"}}});
+    let rejected = |step: &str| json!({"op":"equals","source":{"step":step,"port":"report","pointer":"/approve"},"value":false});
+    let approved = |step: &str| json!({"op":"equals","source":{"step":step,"port":"report","pointer":"/approve"},"value":true});
+    let workflow = publish(
+        &engine,
+        json!({"schema_version":6,"stages":[{"key":"work","name":"两道评审"}],
+        "rework_policies":{
+            "design":{"entry_step":"author","allowed_targets":["producer_step"],"max_reworks":3},
+            "remodel":{"entry_step":"author","allowed_targets":["producer_step"],"max_reworks":1}},
+        "review_policies":{
+            "review":{"review_step":"review","rejected_when":rejected("review"),"rework_policy":"design","allow_human_approval":false},
+            "acceptance":{"review_step":"acceptance","rejected_when":rejected("acceptance"),"rework_policy":"remodel","allow_human_approval":false}},
+        "steps":[
+            {"key":"author","name":"设计","stage":"work","executor":by,"task_instructions":"写设计","outputs":{"doc":object}},
+            {"key":"review","name":"设计评审","stage":"work","dependencies":["author"],"executor":by,"task_instructions":"评审设计","inputs":doc,"outputs":{"report":object},"completion":approved("review")},
+            {"key":"acceptance","name":"验收","stage":"work","dependencies":["review"],"executor":by,"task_instructions":"验收","inputs":doc,"outputs":{"report":object},"completion":approved("acceptance")}]}),
+    );
+    let project = command(&engine, "project.create", None, json!({"title":"两道评审"})).unwrap();
+    let answer = |approve: bool| json!({"status":"completed","summary":"已核对","outputs":{"report":{"approve":approve,"summary":"结论"}}});
+    let write =
+        |n: u64| json!({"status":"completed","summary":"已写","outputs":{"doc":{"content":n}}});
+    recorder
+        .responses
+        .lock()
+        .unwrap()
+        .extend([write(1), answer(false)]);
+    let run = command(&engine, "workflow.start", project["id"].as_str(),
+        json!({"workflow_ref":workflow["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}})).unwrap();
+    drive(&engine, 12);
+    let root = run["id"].as_str().unwrap().to_owned();
+    let (_, manager) = open_autonomous_manager(&mut engine, &root);
+    let send_back = |engine: &mut Engine, policy: &str, review: &str| {
+        let current = instance(engine, &run["id"]);
+        let step = |key: &str| {
+            let steps = current["steps"].as_array().unwrap();
+            steps.iter().find(|e| e["step"] == key).unwrap().clone()
+        };
+        let (author, review) = (step("author"), step(review));
+        let selection = json!({"policy":policy,"target":"producer_step","review_instance_id":root,
+            "review_execution_id":review["id"],"report_output_id":review["outputs"]["report"],
+            "producer_output_id":author["outputs"]["doc"],"assessment":format!("第 {} 轮的缺口", author["round"]),
+            "acceptance_requirements":"补齐后重新评审"});
+        let view = engine
+            .query("workflow.inspect", &json!({"id":root}), 4)
+            .unwrap();
+        let steps = view["steps"].as_array().unwrap();
+        let ready = steps.iter().find(|s| s["step"] == "author").unwrap();
+        let mut args = json!({"instance_id":root,"plan_revision_id":current["active_plan_revision_id"],
+            "expected_revision":view["record"]["revision"],"control_version":current["control_version"],
+            "step":"author","execution_id":author["id"],"rework":selection,"reason":"按评审补齐"});
+        let preview = engine.query("workflow.rework.preview", &args, 4).unwrap();
+        assert_eq!(
+            preview["budgets"].as_array().unwrap().len(),
+            1,
+            "{}",
+            preview["budgets"]
+        );
+        args["expected_step_revision"] = ready["step_revision"].clone();
+        args["preview_hash"] = preview["preview_hash"].clone();
+        run_manager_call(engine, &manager, "workflow.step.rework", args)
+    };
+    let used = |engine: &Engine| {
+        let view = engine
+            .query("workflow.inspect", &json!({"id":root}), 4)
+            .unwrap();
+        let rows = view["rework_budgets"].as_array().unwrap().clone();
+        let of = |policy: &str| {
+            rows.iter().find(|b| b["policy"] == policy).unwrap()["used"]
+                .as_u64()
+                .unwrap()
+        };
+        (of("design"), of("remodel"))
+    };
+    for round in 1..=3 {
+        let receipt = send_back(&mut engine, "design", "review");
+        assert!(receipt.success, "round {round}: {:?}", receipt.error);
+        assert_eq!(used(&engine), (round, 0));
+        let last = round == 3;
+        let mut replies = vec![write(round + 1), answer(last)];
+        if last {
+            replies.push(answer(false));
+        }
+        recorder.responses.lock().unwrap().extend(replies);
+        engine.harness = recorder.clone();
+        drive(&engine, 16);
+    }
+    // The acceptance ran and rejects: only now is its own budget used.
+    let receipt = send_back(&mut engine, "remodel", "acceptance");
+    assert!(receipt.success, "{:?}", receipt.error);
+    assert_eq!(used(&engine), (3, 1));
+}
+
 fn enqueue_rejection(recorder: &RecordingAgent) {
     recorder.responses.lock().unwrap().extend([
         json!({"status":"completed","summary":"产出文档","outputs":{"doc":{"content":"交付页面","candidate":"actual-candidate"}}}),

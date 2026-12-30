@@ -27,6 +27,12 @@ def keeps_state(manifest, key):
     )
 
 
+def changes_values(response):
+    """Whether an answer brings anything of its own, unlike a plain confirmation."""
+    answer = response["answer"]
+    return any(answer.values()) if isinstance(answer, dict) else bool(answer)
+
+
 def trial_mode(sample, modes):
     if "interaction_mode" in sample:
         return sample["interaction_mode"]
@@ -362,8 +368,7 @@ class ServiceClient:
             "action": response["action"],
             "role": task["role"],
             "interaction_id": task["interaction_id"],
-            "empty_corrections": isinstance(response["answer"], dict)
-            and not any(response["answer"].values()),
+            "empty_corrections": not changes_values(response),
             "rows_match_expected": data[layout["rows"]]
             == sample["expected"].get(layout["table"]),
             "cells": len(data["cells"]) if isinstance(data.get("cells"), list) else None,
@@ -483,10 +488,16 @@ class ServiceClient:
                 "服务未成功交付：" + outcome(row, sample),
                 request_id,
             )
-        # With a policy the service may be surer than the signed answers assumed.
+        # A service that asks about unclear values only does not ask about a clear
+        # one. Then a confirmation that changes nothing may be left over, as in the
+        # first order; the result is still compared with every signed value. With a
+        # policy the service may be surer than the signed answers assumed.
         require(
-            (not replies or policy is not None)
-            and row["digest"] == self.target
+            policy is not None or not any(changes_values(reply) for reply in replies),
+            "服务没有提问就结束了，已签的更正没有用到",
+        )
+        require(
+            row["digest"] == self.target
             and row["input"] == sample["input"],
             "试装交互、输入或候选与签署不符",
         )
@@ -506,6 +517,8 @@ class ServiceClient:
         }
         if resumed:
             evidence["resumed_after_restart"] = True
+        if replies:
+            evidence["unasked"] = len(replies)
         if sample["kind"] == "negative":
             require(
                 row["status"] == "failed"

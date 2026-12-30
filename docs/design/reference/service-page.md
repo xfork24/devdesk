@@ -79,7 +79,7 @@
 | `result.fields` | 需要显示的标量结果字段；不写则不显示（避免罗列内部字段） |
 | `result.confidence` | 置信度列表字段，元素为 `{row, field, confidence, box?, file?}`，`row` 默认从 1 起。若记录明确连续标号为 0 至 n−1，使用相同的零基行号 |
 | `result.flags` | 每行的标记列表字段及其中文名，列表内是该行需提示的字段名 |
-| `result.threshold` | 低于等于该置信度的格高亮。阈值是业务规则，不写时页面只高亮服务标记为待确认的格 |
+| `result.threshold` | 低于等于该置信度的格高亮。阈值是业务规则，不写时页面只高亮置信度为 null 的格和服务标记为待确认的格 |
 | `interaction.view` | `records`（记录复核网格）或 `form`（通用表单） |
 | `interaction.rows` / `cells` / `columns` | 交互数据里行数组、待确认格列表的字段名，网格列 |
 

@@ -9,6 +9,8 @@ import {
   useInputPreview,
   recordGrid,
   type Box,
+  needsAttention,
+  statedConfidence,
   type CellInfo,
   type ServiceUi,
 } from "./service-view-data";
@@ -124,13 +126,7 @@ function RecordsBoard({
     ) + 1 || 1;
   const [row, setRow] = useState(firstPending);
   const [active, setActive] = useState<string>();
-  const attention = (cell?: CellInfo) =>
-    !!cell &&
-    (cell.pending ||
-      cell.flags.length > 0 ||
-      (threshold != null &&
-        cell.confidence != null &&
-        cell.confidence <= threshold));
+  const attention = (cell?: CellInfo) => needsAttention(cell, threshold);
   const fileOf = (r: number) => {
     const first = columns
       .map((c) => cells.get(keyOf(r, c))?.file)
@@ -344,7 +340,7 @@ export function ResultView({
   for (const c of (layout.confidence && result[layout.confidence]) || [])
     if (c.row != null && c.field != null) {
       const cell = at(`${c.row}:${c.field}`);
-      if (c.confidence != null) cell.confidence = Number(c.confidence);
+      Object.assign(cell, statedConfidence(c));
       cell.box = asBox(c.box);
       if (typeof c.file === "number") cell.file = c.file;
     }

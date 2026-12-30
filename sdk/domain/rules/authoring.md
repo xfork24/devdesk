@@ -70,6 +70,8 @@ runtime/worker.mjs              可选：没有服务契约的扩展钩子；所
   - `transaction`：`items` 与提交的各项一一对应、顺序相同，单笔操作取 `items[0]`。每项含 `key`、`units`、`receipt`、`result_digest`（可为 null）。这里的 `key` 是平台计算的标识，需要业务键时按顺序取提交时的值。每一项都足额生效后处理器才会收到回执。契约的 `saga.on_refused` 为 `continue` 时，被拒的项带 `refused: true`，`units` 为 0，`receipt` 为 null，后续批次只提交其余各项；没有声明或全部被拒时整单停止。`target` 为 `local.inventory` 的原子操作没有 `items`，回执是 `changes`，按资源给出 `available` 和 `revision`。
   - `call`、`observe`：`status`、`interaction`、`error_code` 等。带 `calls` 的一步返回 `calls`，按提交的顺序逐项给出 `call_key`、`call_revision`、`status`、`interaction`、`error_code`（没有出错为 null）。`adopt` 另有 `result`。
   - 其他材料操作的字段见 SDK 的 `lib/material-receipts.mjs`。
+- 续办由平台保证。Host 中断或重启后，同一个 `request_id` 从最后一个已提交的步骤继续。步骤的命令号由请求、步号和效果类型算出，重做同一步时命令号不变，已经生效的 `state_put`、文件和事务返回原来的回执，不会再写一次。处理器把已取得的值放进返回的 `state` 即可，不必另存“请求对应哪个结果”，设计和验收也不需要为此另造断点。
+- 标准页面的逐格标记由平台画出。待确认页标出服务列为待核的格。结果页（含静默完成的结果）把 `confidence` 为 null 的格标为“待核”并用红框标出，契约写了 `ui.result.threshold` 时，置信度不高于它的格也用红框标出，需要这种提示就在契约里写明阈值。包负责 `confidence`、`box`、`file` 的值正确，验收核对这些值和契约里的阈值，不需要另造低置信的材料来检验页面。
 - 拒绝时抛出带 `code` 的 Error：`Object.assign(new Error(message), { code })`。
 
 ## 4. 测试
@@ -77,6 +79,7 @@ runtime/worker.mjs              可选：没有服务契约的扩展钩子；所
 - 每个服务至少有 `fixtures/` 里的一个正例和一个反例。`tests/package.test.mjs`（托管文件）会用 SDK 的测试夹具逐个回放，源码和链接后的单文件各跑一遍。
 - 夹具的 `receipts` 按第 3 节的真实字段写，可以只写用到的字段。写了平台不会返回的字段，测试会直接报错。事务回执可以只写 `{ "items": [{ "units": 100 }] }`，项数和 `units` 须与提交的相同。回放不核对 `payload_schema`，也不检查是否过期。
 - 需要更细的断言时，在 `services/<服务短名>/tests/` 里写 `node:test` 测试，从 `@devdesk/domain-sdk/testing` 导入 `loadService`、`runService`、`stepService`、`assertOutcome`，不要自己写一个“假 Host”。
+- 平台试装按用例的 `responses` 依次作答。服务没有需要确认的内容而直接完成时，不带更正的确认可以不用到，试装照常逐项核对结果，并在凭据里记为 `unasked`。带更正的答复必须被问到，否则试装失败。
 - 交付前运行 `devdesk-domain ci .`：依次 check、test、build，并打印每个服务的契约摘要和代码摘要。
 
 ## 5. 修改已有包（R10）

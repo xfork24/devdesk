@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import type { Row } from "../../../web/src/sdk/rpc-types";
 import {
+  needsAttention,
   resultLayout,
+  statedConfidence,
   recordCorrections,
   recordsReview,
   recordGrid,
@@ -145,6 +147,20 @@ test("逐格复核保留零基答复键并合并全部格和待核格", () => {
     rows,
   );
   expect(rows[0].values.code).toBe("12");
+});
+test("结果页提示未识别和低于阈值的格，其余不提示", () => {
+  const shown = (confidence: number | null, threshold?: number) =>
+    needsAttention(
+      { flags: [], pending: false, ...statedConfidence({ confidence }) },
+      threshold,
+    );
+  // A silent delivery has no review page, so this is the only place to see it.
+  expect(shown(null)).toBe(true);
+  expect(shown(null, 0.9)).toBe(true);
+  expect(shown(0.9, 0.9)).toBe(true);
+  expect(shown(0.91, 0.9)).toBe(false);
+  expect(shown(0.2)).toBe(false);
+  expect(needsAttention(undefined, 0.9)).toBe(false);
 });
 test("原有平铺行、一基键与显示顺序保持兼容", () => {
   const rows = [{ row: 1, code: "A", extra: "E" }];

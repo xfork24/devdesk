@@ -315,9 +315,11 @@ impl Facts<'_> {
     }
 
     fn answers(&self) -> Finding {
-        let mut answered = Vec::new();
+        let (mut answered, mut unprompted) = (Vec::new(), Vec::new());
         for (row, case) in self.public() {
-            let wanted = list(&case["responses"]).len();
+            // The trial lets only a confirmation without changes go unasked, and says so.
+            let unasked = row["unasked"].as_u64().unwrap_or(0) as usize;
+            let wanted = list(&case["responses"]).len().saturating_sub(unasked);
             let given = list(&row["operations"])
                 .iter()
                 .filter(|op| **op == "service.respond")
@@ -326,8 +328,15 @@ impl Facts<'_> {
             if wanted > 0 {
                 answered.push(&row["request_id"]);
             }
+            if unasked > 0 {
+                unprompted.push(&row["request_id"]);
+            }
         }
-        Ok(json!({"requests":answered}))
+        let mut reference = json!({"requests":answered});
+        if !unprompted.is_empty() {
+            reference["finished_without_asking"] = json!(unprompted);
+        }
+        Ok(reference)
     }
 
     fn recognition(&self) -> Finding {

@@ -200,6 +200,26 @@ class TrialFiles(unittest.TestCase):
             with self.assertRaisesRegex(Invalid, "重启后"):
                 self.resume_with(after)
 
+    def test_only_a_confirmation_without_changes_may_be_left_over(self):
+        """The contract asks about unclear cells only, so a clear sheet asks nothing."""
+        self.row["files"] = []
+        plain = {"role": "requester", "action": "confirm", "answer": {"values": {}}}
+        correction = {**plain, "answer": {"values": {"0:oil": "2cm"}}}
+
+        def run(*responses):
+            self.client.call = lambda op, **_: {
+                "describe": {"id": self.client.scope["service"], "modes": ["interactive"]},
+                "submit": {"digest": "current", "request_id": "req"}, "get": self.row}[op]
+            case = {"input": self.row["input"], "kind": "positive", "expected": {"total": 5},
+                    "responses": list(responses)}
+            return self.client.exercise(None, case, None)
+
+        evidence = run(plain)
+        self.assertEqual(evidence["unasked"], 1)
+        for responses in ([correction], [plain, correction]):
+            with self.subTest(responses=responses), self.assertRaisesRegex(Invalid, "没有提问"):
+                run(*responses)
+
     def test_requester_answers_from_the_submitting_client(self):
         self.row["files"] = []
         replies = iter([

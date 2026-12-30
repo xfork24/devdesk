@@ -212,6 +212,61 @@ impl Engine {
             .map(str::to_owned)
             .collect()
     }
+    /// The policies whose budget a rework of `affected` uses. A rejection uses
+    /// the budget of the review that gave it. A rework nobody rejected uses the
+    /// budgets of the reviews that already judged these steps, or else of the
+    /// next one. A later review that never ran has sent nothing back.
+    fn charged_policies(
+        member: &WorkflowHeaderFacts,
+        affected: &BTreeSet<String>,
+        rejected_by: Option<&str>,
+    ) -> Vec<String> {
+        let doc = &member.instance.plan.document;
+        let overlapping: Vec<&String> = doc
+            .rework_policies
+            .keys()
+            .filter(|key| !Self::policy_repair_steps(member, key).is_disjoint(affected))
+            .collect();
+        if let Some(policy) = rejected_by {
+            return overlapping
+                .into_iter()
+                .filter(|key| *key == policy)
+                .cloned()
+                .collect();
+        }
+        let reviews = |key: &str| -> Vec<&StepDefinition> {
+            doc.review_policies
+                .values()
+                .filter(|p| p.rework_policy == key)
+                .filter_map(|p| doc.steps.iter().find(|s| s.key == p.review_step))
+                .collect()
+        };
+        let ran = |step: &StepDefinition| {
+            member.instance.steps.iter().any(|e| {
+                e.step == step.key
+                    && (e.started.is_some()
+                        || e.round > 1
+                        || e.sequence > 1
+                        || e.status != StepExecutionStatus::Queued)
+            })
+        };
+        let comes_after_another = |key: &String| {
+            reviews(key).iter().all(|review| {
+                let before = doc.ancestors(review);
+                overlapping
+                    .iter()
+                    .filter(|other| **other != key)
+                    .flat_map(|other| reviews(other))
+                    .any(|other| before.contains(other.key.as_str()))
+            })
+        };
+        overlapping
+            .iter()
+            .filter(|key| reviews(key).into_iter().any(ran) || !comes_after_another(key))
+            .map(|key| (*key).clone())
+            .collect()
+    }
+
     pub(crate) fn rework_budget_view(
         &self,
         root: &WorkflowHeaderFacts,
@@ -345,13 +400,19 @@ impl Engine {
         let mut charged = BTreeSet::new();
         for (member, affected) in self.rework_budget_scopes(root, impacted)? {
             commit.witness([version(&member.header)])?;
+            let own = member.record.id == root.record.id;
+            let uses = Self::charged_policies(
+                &member,
+                &affected,
+                commit.rework_policy.as_deref().filter(|_| own),
+            );
             for (key, policy) in &member.instance.plan.document.rework_policies {
-                let supplement = member.record.id == root.record.id
+                let supplement = own
                     && commit
                         .review_supplement
                         .as_ref()
                         .is_some_and(|(policy, _)| policy == key);
-                if (!supplement && Self::policy_repair_steps(&member, key).is_disjoint(&affected))
+                if (!supplement && !uses.contains(key))
                     || !member.instance.steps.iter().any(|e| {
                         e.step == policy.entry_step
                             && (e.started.is_some() || e.status != StepExecutionStatus::Queued)
@@ -739,11 +800,12 @@ impl Engine {
                     retained.push(json!({"instance_id":member.record.id,"execution_id":execution.id,"outputs":execution.outputs}));
                 }
             }
+            let own = member.record.id == root.record.id;
+            let uses =
+                Self::charged_policies(&member, &scope, own.then_some(selection.policy.as_str()));
             for key in member.instance.plan.document.rework_policies.keys() {
-                if !Self::policy_repair_steps(&member, key).is_disjoint(&scope)
-                    || (member.record.id == root.record.id
-                        && key == &selection.policy
-                        && commit.review_supplement.is_some())
+                if uses.contains(key)
+                    || (own && key == &selection.policy && commit.review_supplement.is_some())
                 {
                     let (row, budget) = self.rework_budget_view(&member, key)?;
                     commit.witness([version(&row)])?;
@@ -832,6 +894,7 @@ impl Engine {
             ));
         }
         commit.review_repair_history = preview.get("repair_history").cloned();
+        commit.rework_policy = Some(selection.policy.clone());
         let next = if selection.target == ReworkTarget::ChildWorkflow {
             self.prepare_child_rework(commit, root, &selection, &affected)?
         } else {

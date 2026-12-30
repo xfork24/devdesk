@@ -76,7 +76,26 @@ export type CellInfo = {
   file?: number;
   flags: string[];
   pending: boolean;
+  /** The service returned this cell without a confidence: nothing was read. */
+  unread?: boolean;
 };
+
+/** Whether a cell is drawn for a person to look at. A cell nothing was read from
+ * counts, as it does for the signed quality policy (`quality.py`). */
+export const needsAttention = (cell?: CellInfo, threshold?: number) =>
+  !!cell &&
+  (cell.pending ||
+    !!cell.unread ||
+    cell.flags.length > 0 ||
+    (threshold != null &&
+      cell.confidence != null &&
+      cell.confidence <= threshold));
+
+/** The confidence a result states for one cell, or that it has none. */
+export const statedConfidence = (cell: Row) =>
+  cell.confidence == null
+    ? { unread: true }
+    : { confidence: Number(cell.confidence) };
 
 const isObjectArray = (schema: Row | undefined) =>
   schema?.type === "array" && schema.items?.type === "object";

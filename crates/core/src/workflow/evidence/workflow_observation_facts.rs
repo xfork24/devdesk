@@ -252,6 +252,13 @@ impl Engine {
                     "instructions":"Compare the manager's clarification with the frozen acceptance criteria and actual evidence. This is not approval or a change to signed terms. If inconsistent, report the exact conflict."
                 });
             }
+            let cited = cited_author_inputs(&resources.instance, step, &resources.execution);
+            if !cited.is_empty() {
+                context["review_cited_inputs"] = json!({
+                    "outputs":cited,
+                    "instructions":"The reviewed result cites these platform outputs and its author worked from them. Each value is the frozen original, so check a citation against it. They are not part of the reviewed result."
+                });
+            }
         }
         if crate::delivery_evidence_step(
             &resources.instance.plan.document,
@@ -637,6 +644,81 @@ fn has_independent_check_consumer(
 
 // A decision approves the manager's exact input, not arbitrary quotations,
 // the approver's private reason or a previous plan's broader permissions.
+/// Upstream outputs that the reviewed result names and its author was given,
+/// but the review was not. Without them a reviewer can only report that the
+/// citation cannot be checked, and no rewrite by the author changes that.
+fn cited_author_inputs(
+    instance: &ConfiguredWorkflowInstance,
+    step: &StepDefinition,
+    review: &StepExecution,
+) -> BTreeMap<Id, Value> {
+    let upstream =
+        |step: &StepDefinition| -> Vec<(String, configured_runtime::WorkflowInputOrigin)> {
+            step.inputs
+                .iter()
+                .filter(|(name, _)| {
+                    !step.access.workspace_input_internal
+                        || step.access.workspace_input.as_ref() != Some(*name)
+                })
+                .filter_map(|(name, binding)| match binding {
+                    InputBinding::Source { source } if source.step != "$input" => {
+                        Some((name.clone(), instance.input_origin(source)?))
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+    let given: BTreeSet<Id> = upstream(step)
+        .into_iter()
+        .map(|(_, origin)| origin.output_id)
+        .collect();
+    let mut cited = BTreeMap::new();
+    for binding in step.inputs.values() {
+        let InputBinding::Source { source } = binding else {
+            continue;
+        };
+        let (Some(author), Some(execution)) = (
+            instance
+                .plan
+                .document
+                .steps
+                .iter()
+                .find(|s| s.key == source.step),
+            instance.steps.iter().find(|e| e.step == source.step),
+        ) else {
+            continue;
+        };
+        for (name, origin) in upstream(author) {
+            let (Some(value), false) = (
+                execution.inputs.get(&name),
+                given.contains(&origin.output_id),
+            ) else {
+                continue;
+            };
+            if review
+                .inputs
+                .values()
+                .any(|input| names(input, &origin.output_id))
+            {
+                cited.entry(origin.output_id).or_insert_with(|| {
+                    json!({"author_step":author.key,"input":name,"pointer":origin.pointer,
+                        "value_digest":configuration_hash(value),"value":value})
+                });
+            }
+        }
+    }
+    cited
+}
+
+fn names(value: &Value, id: &str) -> bool {
+    match value {
+        Value::String(text) => text.contains(id),
+        Value::Array(items) => items.iter().any(|item| names(item, id)),
+        Value::Object(fields) => fields.values().any(|field| names(field, id)),
+        _ => false,
+    }
+}
+
 fn approved_input<'a>(data: &'a Value, execution: &str, plan: &str) -> Option<&'a str> {
     let request = &data["request"];
     let args = &request["arguments"];
