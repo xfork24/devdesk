@@ -152,6 +152,21 @@ test("研发委托缺少服务授权时写明缺哪项，并等人处理", () =>
   assert.match(stale.progress.waiting_for, /重新授权/);
 });
 
+test("等调用时由平台按变化唤醒，不用短间隔轮询", () => {
+  const call = { call_key: "call", call_revision: 1, status: "running", progress: { stage: "研发执行中" } };
+  const ticket = { call_key: "call", call_revision: 1 };
+  const waits = [
+    step({ ...base(), phase: "delivery", history: [{ key: "call", revision: 1 }], ticket }, call),
+    step({ ...base(), phase: "stopping", ticket }, call),
+    step({ ...base(), phase: "observed", history: [{ key: "call", revision: 1 }], jobs: [{ branch: ticket }] }, call),
+  ];
+  for (const { effect } of waits) {
+    assert.equal(effect.kind, "wait");
+    assert.equal(effect.until, "workflow");
+    assert.ok(effect.seconds >= 60);
+  }
+});
+
 test("补问必须同时引用已签条款、当前 H1 和委托修订，歧义交人", () => {
   const fact = { question: "时区？", reference: "clause-2", answer: "UTC+8" };
   const ticket = { definition: "h1", delegation_id: "d1", request_key: "demo", request_revision: 2 };

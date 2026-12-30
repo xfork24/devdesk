@@ -1,6 +1,6 @@
 //! `wait` with `until: "workflow"`: the request sleeps until its workflow, that
-//! workflow's manager or its release moves on, or its `seconds` pass. The
-//! handler reacts to what happened instead of counting how often it looked.
+//! workflow's manager, its release or a call it made moves on, or its `seconds`
+//! pass. The handler reacts to what happened instead of counting how often it looked.
 use super::*;
 
 const LOOK_MS: u64 = 2_000;
@@ -16,6 +16,9 @@ pub(super) fn state(w: &Workspace, r: &Value) -> Result<String> {
             one(engine.store.as_ref(), "governance", id)?.revision
         ));
         seen.push(crate::domains::release::release_revisions(&engine, id)?);
+    }
+    if calls::edges(r).next().is_some() {
+        seen.push(calls::observed(&Ledger::open(w)?.read(), r)?);
     }
     Ok(hash(&seen))
 }
@@ -165,6 +168,60 @@ mod tests {
         let soon = now() + 500;
         assert_eq!(next_look(&json!({"wake_at":soon})), soon);
         assert!(next_look(&json!({"wake_at":now() + 600_000})) <= now() + LOOK_MS);
+    }
+
+    #[test]
+    fn a_waiting_request_is_woken_by_what_it_sees_of_its_calls() -> Result<()> {
+        let dir = tempfile::tempdir().unwrap();
+        let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
+        let project = w.dispatch(
+            "project.create",
+            json!({"project_id":null,"command_id":uid(),"target":null,"payload":{"title":"p"}}),
+        )?["id"]
+            .clone();
+        let mut db = Ledger::open(&w)?;
+        let mut child = json!({"id":"b","scope":"svc","owner":"owner","status":"running",
+            "revision":0,"organization":"one","root_request_id":"a","parent_request_id":"a",
+            "call_id":"c","progress":{"stage":"build","completed":1},"files":[]});
+        db.write(|tx| tx.save(&mut child, "request.started", json!({})))?;
+        let edge = json!({"call_id":"c","child":"b","call_key":"delivery","call_revision":1});
+        let mut r = json!({"id":"a","project_id":project,"organization":"one",
+            "root_request_id":"a","workflows":[],"calls":[edge]});
+        // The handler decided on this receipt.
+        r["receipt"] = calls::told(&db.read(), &r, 0)?;
+        r["watch"] = json!(state(&w, &r)?);
+        r["receipt"] = Value::Null;
+        assert!(!changed(&w, &r)?);
+
+        // Bookkeeping of the child is not news. Its progress is, and so is its end.
+        db.write(|tx| tx.save(&mut child, "message", json!({})))?;
+        assert!(!changed(&w, &r)?);
+        for (field, value) in [
+            ("progress", json!({"stage":"build","completed":2})),
+            ("status", json!("completed")),
+        ] {
+            child[field] = value;
+            db.write(|tx| tx.save(&mut child, "progress", json!({})))?;
+            assert!(changed(&w, &r)?, "{field}");
+            r["watch"] = json!(state(&w, &r)?);
+            assert!(!changed(&w, &r)?);
+        }
+
+        // An update between the receipt and the wait is not lost.
+        r["receipt"] = calls::told(&db.read(), &r, 0)?;
+        child["progress"]["completed"] = json!(3);
+        db.write(|tx| tx.save(&mut child, "progress", json!({})))?;
+        r["watch"] = json!(state(&w, &r)?);
+        r["receipt"] = Value::Null;
+        assert!(changed(&w, &r)?);
+
+        // An adopted call has nothing more to say.
+        r["calls"][0]["adopted"] = json!(true);
+        r["watch"] = json!(state(&w, &r)?);
+        child["progress"]["completed"] = json!(4);
+        db.write(|tx| tx.save(&mut child, "progress", json!({})))?;
+        assert!(!changed(&w, &r)?);
+        Ok(())
     }
 
     #[test]

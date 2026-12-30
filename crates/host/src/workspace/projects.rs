@@ -283,6 +283,7 @@ impl Workspace {
             runtime_reads: Default::default(),
             background: Default::default(),
             drain: Default::default(),
+            delegations: Default::default(),
         });
         local
             .set(Arc::downgrade(&workspace))

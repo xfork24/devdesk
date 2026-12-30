@@ -32,12 +32,38 @@ impl DomainPackages {
         let package = if package.digest == digest {
             package
         } else {
-            let archive = self
-                .release_source(&package.manifest.id, digest)
-                .map_err(|_| err("service_revision_unavailable", "原服务包不可用"))?;
-            Arc::new(Package::read(&archive, Some(&self.root))?)
+            self.earlier_package(&package.manifest.id, digest)?
         };
         Self::run_handler(&package, name, input, None, epoch)
+    }
+
+    /// The package a request was accepted with, after its domain moved on. A digest names one
+    /// content for good, so a request that takes many steps unpacks it once. The registry is
+    /// still asked every time: a package that was uninstalled runs no more.
+    pub(super) fn earlier_package(&self, domain: &str, digest: &str) -> Result<Arc<Package>> {
+        let unavailable = || err("service_revision_unavailable", "原服务包不可用");
+        if !self.registered(domain, digest)? {
+            return Err(unavailable());
+        }
+        let kept = |list: &VecDeque<Arc<Package>>| {
+            list.iter()
+                .find(|p| p.digest == digest && p.manifest.id == domain)
+                .cloned()
+        };
+        if let Some(package) = kept(&*self.earlier.lock().map_err(storage)?) {
+            return Ok(package);
+        }
+        // Unpacked outside the lock, so that one package does not hold up another.
+        let archive = self
+            .release_source(domain, digest)
+            .map_err(|_| unavailable())?;
+        let package = Arc::new(Package::read(&archive, Some(&self.root))?);
+        let mut list = self.earlier.lock().map_err(storage)?;
+        if kept(&list).is_none() {
+            list.truncate(EARLIER_PACKAGES - 1);
+            list.push_front(package.clone());
+        }
+        Ok(package)
     }
 
     pub fn contribution_projection(

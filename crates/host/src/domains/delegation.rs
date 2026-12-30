@@ -15,6 +15,7 @@ mod cancel_tests;
 #[cfg(test)]
 #[path = "delegation/chain_tests.rs"]
 mod chain_tests;
+mod quiet;
 #[cfg(test)]
 #[path = "delegation/reuse_tests.rs"]
 pub(super) mod reuse_tests;
@@ -29,6 +30,7 @@ mod summary;
 #[cfg(test)]
 #[path = "delegation/summary_tests.rs"]
 mod summary_tests;
+pub(crate) use quiet::Quiet;
 pub(crate) use service::{
     check_service_ticket, report_held_up, service_answer, service_binding, service_stop,
 };
@@ -1476,7 +1478,8 @@ pub(crate) fn deliver_pending(w: &Workspace, source: &Engine) -> Result<()> {
         let Some(id) = job.value.as_str() else {
             continue;
         };
-        if let Err(error) = when_source_ready(advance(w, source, id)) {
+        let pass = || when_source_ready(advance(w, source, id)).map(drop);
+        if let Err(error) = w.delegations.unless_settled(w, source, id, pass) {
             if error.retryable_conflict() {
                 continue;
             }

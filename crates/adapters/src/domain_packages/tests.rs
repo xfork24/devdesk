@@ -1295,6 +1295,50 @@ fn managed_zip_is_pinned_not_copied_and_survives_archive_and_restart() {
     assert!(restored.release_source("sample", &sha).is_err());
 }
 
+#[test]
+fn a_request_unpacks_its_earlier_package_once_and_an_uninstalled_one_never() {
+    let dir = tempfile::tempdir().unwrap();
+    let packages = DomainPackages::open(dir.path(), dir.path()).unwrap();
+    let install = |title: &str| {
+        packages
+            .install(&archive(
+                json!({"format":2,"id":"cuts","title":title,"version":"1.0.0",
+                    "domain_protocol":3,"requires":{}}),
+                &[],
+            ))
+            .unwrap()["digest"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let (first, second) = (install("first"), install("second"));
+    let one = packages.earlier_package("cuts", &first).unwrap();
+    let again = packages.earlier_package("cuts", &first).unwrap();
+    assert!(Arc::ptr_eq(&one, &again));
+    let other = packages.earlier_package("cuts", &second).unwrap();
+    assert_eq!((&one.digest, &other.digest), (&first, &second));
+    assert!(packages.earlier_package("other", &first).is_err());
+
+    // However many revisions requests still use, only the latest are held.
+    for n in 0..EARLIER_PACKAGES {
+        let digest = install(&format!("more {n}"));
+        packages.earlier_package("cuts", &digest).unwrap();
+    }
+    assert_eq!(packages.earlier.lock().unwrap().len(), EARLIER_PACKAGES);
+    let reread = packages.earlier_package("cuts", &first).unwrap();
+    assert!(!Arc::ptr_eq(&one, &reread));
+
+    packages
+        .registry_connection()
+        .unwrap()
+        .execute("DELETE FROM domain_packages WHERE digest=?", [&first])
+        .unwrap();
+    assert_eq!(
+        packages.earlier_package("cuts", &first).err().unwrap().code,
+        "service_revision_unavailable"
+    );
+}
+
 /// History stays in the package, so its file count grows with every revision.
 /// Only paths and content are checked, never how many files there are.
 #[test]

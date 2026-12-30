@@ -268,6 +268,35 @@ fn view(edge: &Value, c: &Value) -> Value {
     view
 }
 
+#[cfg(test)]
+pub(super) fn told(tx: &Tx<'_>, r: &Value, index: usize) -> Result<Value> {
+    let edge = &r["calls"][index];
+    Ok(view(edge, &child(tx, r, edge)?))
+}
+
+/// What this request may see of the calls it has not adopted. The receipt its handler just
+/// read stands for that call, so an update after the receipt still differs from it. A child's
+/// own bookkeeping moves its revision, not what is seen here.
+pub(super) fn observed(tx: &Tx<'_>, r: &Value) -> Result<Value> {
+    edges(r)
+        .filter(|edge| edge["adopted"] != true)
+        .map(|edge| {
+            let told = &r["receipt"];
+            let read = told["call_key"] == edge["call_key"]
+                && told["call_revision"] == edge["call_revision"];
+            let mut seen = if read {
+                told.clone()
+            } else {
+                view(edge, &child(tx, r, edge)?)
+            };
+            if let Some(fields) = seen.as_object_mut() {
+                fields.remove("revision");
+            }
+            Ok(seen)
+        })
+        .collect()
+}
+
 /// The receipt of a request that waits for several children, once what it waits for has
 /// happened. It takes no step of its own before.
 pub(super) fn joined(tx: &Tx<'_>, w: &Workspace, r: &mut Value) -> Result<Option<Value>> {

@@ -321,7 +321,7 @@ export function observed(c) {
   if (receipt.status !== "completed")
     return produce(
       "retryStudy",
-      { kind: "wait", seconds: 1 },
+      { kind: "wait", until: "workflow", seconds: 60 },
       "正在独立核查技术问题",
     );
   const value = receipt.result;

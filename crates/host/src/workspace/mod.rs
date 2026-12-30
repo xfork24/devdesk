@@ -72,6 +72,7 @@ pub struct Workspace {
     runtime_reads: runtime_reads::RuntimeReadCache,
     background: background::Background,
     drain: drain::Drain,
+    pub(crate) delegations: crate::domains::delegation::Quiet,
 }
 pub struct RpcOutcome {
     pub value: Value,
@@ -189,6 +190,7 @@ impl Workspace {
             runtime_reads: Default::default(),
             background: Default::default(),
             drain: Default::default(),
+            delegations: Default::default(),
         }))
     }
 }

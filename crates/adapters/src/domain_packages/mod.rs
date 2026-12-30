@@ -4,7 +4,7 @@ use devdesk_core::{DomainOutputBinding, DomainRelation, DomainWorkflowBinding};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     io::{Cursor, Read},
     sync::{Arc, Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard, TryLockError},
 };
@@ -135,7 +135,13 @@ pub struct DomainPackages {
     slots: RwLock<BTreeMap<String, Arc<DomainSlot>>>,
     /// The archives this Host was started with, see `builtin`.
     builtin: RwLock<Vec<builtin::Supplied>>,
+    /// Packages that open requests were accepted with and that are enabled no more, newest
+    /// first. See `earlier_package`.
+    earlier: Mutex<VecDeque<Arc<Package>>>,
 }
+
+/// A package holds some megabytes. More revisions than this in use at once are unpacked again.
+const EARLIER_PACKAGES: usize = 8;
 
 #[cfg(test)]
 mod tests;

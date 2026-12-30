@@ -143,7 +143,7 @@ function intake({ input, files, receipt, state, request_id }) {
       );
     return {
       state: { ...state, phase: "poll" },
-      effect: { kind: "wait", seconds: 15 },
+      effect: { kind: "wait", until: "workflow", seconds: 60 },
       progress: {
         stage:
           receipt.status === "failed"

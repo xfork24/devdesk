@@ -385,6 +385,7 @@ impl DomainPackages {
             }),
             slots: RwLock::new(slots),
             builtin: RwLock::default(),
+            earlier: Mutex::default(),
         })
     }
     pub fn installed(&self) -> Result<Value> {

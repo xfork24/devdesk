@@ -6,7 +6,7 @@ export function stopping(c) {
   if (!["completed", "cancelled", "failed"].includes(receipt.status))
     return produce(
       "resumeStopping",
-      { kind: "wait", seconds: 5 },
+      { kind: "wait", until: "workflow", seconds: 60 },
       "等待原委托停止",
     );
   mark(s.ticket, "withdrawn");
@@ -125,7 +125,7 @@ export function delivery(c) {
     return wait("原委托停止，等待修订或重新核准");
   }
   if (receipt.status !== "completed")
-    return wait(receipt.progress?.stage ?? "等待研发人员处理", 8);
+    return wait(receipt.progress?.stage ?? "等待研发人员处理");
   const r = receipt.result;
   if (
     r.delegation_id !== s.ticket.delegation_id ||
@@ -138,7 +138,7 @@ export function delivery(c) {
   )
     return stop("工程交付与原委托不一致");
   if (r.status !== "accepted")
-    return wait("等待主管核对受管归档并按摘要签收", 8);
+    return wait("等待主管核对受管归档并按摘要签收");
   s.ticket.report_digest = r.report_digest;
   s.ticket.archive_sha256 = r.candidate.archive_sha256;
   return produce(

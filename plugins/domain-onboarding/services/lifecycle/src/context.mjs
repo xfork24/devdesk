@@ -55,8 +55,8 @@ export function createContext({ request_id, input, files, receipt, state }) {
     input: params,
   });
   const observe = () => produce("inspect", work("snapshot"), "读取办理进度");
-  // The Host wakes this request as soon as the workflow, its manager or its
-  // release moves; `seconds` only bounds what none of them reports. `person`
+  // The Host wakes this request as soon as the workflow, its manager, its
+  // release or a call moves; `seconds` only bounds what none of them reports. `person`
   // says that somebody outside this request has to act: that wait has no limit.
   const wait = (stage, delay = 60, { person, ...details } = {}) =>
     produce(

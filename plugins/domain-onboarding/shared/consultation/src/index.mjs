@@ -70,7 +70,7 @@ export function consultation({ input, files, request_id, receipt, state }) {
         p.paused || p.waiting_recovery || p.status === "failed"
           ? "等待咨询方恢复"
           : (p.current?.operation ?? "等待咨询结论");
-      return next("poll", { kind: "wait", seconds: 5 }, stage);
+      return next("poll", { kind: "wait", until: "workflow", seconds: 60 }, stage);
     }
     case "answered":
       if (receipt.closed) return observe();
