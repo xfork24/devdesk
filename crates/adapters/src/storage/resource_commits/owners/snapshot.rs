@@ -1,6 +1,8 @@
 //! An immutable prefix of the redo log over one pinned SQLite read snapshot.
 //! All shadow tables live in TEMP and are rolled back with the reader lease.
-//! No other connection sees them. The underlying database is opened read-only.
+//! No other connection sees them. The underlying database is opened read-only. That is what keeps
+//! readers from writing: switching `query_only` off and on for the TEMP rows would make SQLite
+//! compile every cached statement of the connection again.
 use super::*;
 #[derive(Clone, Copy)]
 pub(crate) enum Scope<'a> {
@@ -46,12 +48,15 @@ impl Owners {
             return Ok(());
         }
         let _view = performance::Span::new("owner.view_schema");
-        let fast = !events_only
-            && !matches!(
-                scope,
-                Scope::Directory | Scope::Progress(_) | Scope::Scheduling
-            )
-            && install_views(c)?;
+        let headers_only = matches!(
+            scope,
+            Scope::Directory | Scope::Progress(_) | Scope::Scheduling
+        );
+        let overlay = if events_only || headers_only {
+            Overlay::Rebuilt
+        } else {
+            install_views(c)?
+        };
         drop(_view);
         c.execute_batch("BEGIN").map_err(storage)?;
         let high = c
@@ -97,8 +102,7 @@ impl Owners {
             c.execute_batch("ROLLBACK").map_err(storage)?;
             return Ok(());
         }
-        c.execute_batch("PRAGMA query_only=OFF").map_err(storage)?;
-        let result = (|| {
+        (|| {
             let _overlay = performance::Span::new("owner.view_rows");
             let mut mounted = BTreeSet::new();
             let mut remaining = if let Scope::Tail(_, limit) = scope {
@@ -189,12 +193,30 @@ impl Owners {
             for (id, steps) in patches {
                 let item = self.resolved(c, &id, steps)?;
                 let (data, revision, digest) = (&item.data, item.revision, &item.digest);
-                if fast && !mounted.contains("governance_records") {
-                    c.prepare_cached("INSERT INTO owner_current VALUES(?,?,?,?,?)")
-                        .map_err(storage)?
-                        .execute(params![id, data, revision, digest, item.base])
-                        .map_err(storage)?;
-                    continue;
+                if !mounted.contains("governance_records") {
+                    match overlay {
+                        Overlay::Joined => {
+                            c.prepare_cached("INSERT INTO owner_current VALUES(?,?,?,?,?)")
+                                .map_err(storage)?
+                                .execute(params![id, data, revision, digest, item.base])
+                                .map_err(storage)?;
+                            continue;
+                        }
+                        Overlay::Live => {
+                            // The header first: both read the stored row, not the one laid over it.
+                            c.prepare_cached("INSERT INTO temp.live_workflow_display_headers SELECT rowid,instance_id,json_set(record,'$.revision',?2,'$.content_hash',CASE WHEN record->>'$.content_hash'=?4 THEN ?3 ELSE '' END) FROM workflow_display_headers WHERE instance_id=?1")
+                                .map_err(storage)?
+                                .execute(params![id, revision, digest, item.base])
+                                .map_err(storage)?;
+                            let laid = c.prepare_cached("INSERT INTO temp.live_governance_records SELECT rowid,id,type,definition_id,scope,owner_project,name,version,supersedes,?2,refs,?3,immutable,?4,created_at FROM governance_records WHERE id=?1")
+                                .map_err(storage)?
+                                .execute(params![id, digest, data, revision])
+                                .map_err(storage)?;
+                            require(laid == 1, "实例头缺失")?;
+                            continue;
+                        }
+                        Overlay::Rebuilt => {}
+                    }
                 }
                 mount(c, &mut mounted, "governance_records", "id")?;
                 let n=c.execute("INSERT OR REPLACE INTO delta_governance_records SELECT rowid,id,type,definition_id,scope,owner_project,name,version,supersedes,?2,refs,?3,immutable,?4,created_at FROM base_governance_records WHERE id=?1",params![id,digest,data,revision]).map_err(storage)?;
@@ -203,9 +225,7 @@ impl Owners {
                 c.execute("INSERT INTO delta_workflow_display_headers SELECT rowid,instance_id,json_set(record,'$.revision',?2,'$.content_hash',CASE WHEN record->>'$.content_hash'=(SELECT content_hash FROM main.governance_records WHERE id=?1) THEN ?3 ELSE '' END) FROM base_workflow_display_headers WHERE instance_id=?1",params![id,revision,digest]).map_err(storage)?;
             }
             Ok(())
-        })();
-        let restored = c.execute_batch("PRAGMA query_only=ON").map_err(storage);
-        result.and(restored)
+        })()
     }
 }
 // Names and primary keys are constants below. Prior TEMP views come from
@@ -317,16 +337,37 @@ fn merge(
     Ok(())
 }
 
+/// How the current state of workflows with running steps gets into the views of a reader.
+#[derive(Clone, Copy)]
+enum Overlay {
+    /// Joined to the stored rows from `owner_current`.
+    Joined,
+    /// A part of the views that also show archived work, see `feature_projection`.
+    Live,
+    /// The views are made for this read alone.
+    Rebuilt,
+}
+
 // Keep the shape of the two hot queries stable on pooled readers. Only the
 // empty TEMP schema survives check-in. The inserted rows are rolled back,
-// even for early returns. Archive readers keep their own cold union.
-fn install_views(c: &Connection) -> Result<bool> {
-    let (active,archive):(bool,bool)=c.cached_row("SELECT EXISTS(SELECT 1 FROM sqlite_temp_master WHERE name='owner_current'),EXISTS(SELECT 1 FROM sqlite_temp_master WHERE name='governance_records')",[],|r|Ok((r.get(0)?,r.get(1)?))).map_err(storage)?;
-    if active || archive {
-        return Ok(active);
+// even for early returns.
+fn install_views(c: &Connection) -> Result<Overlay> {
+    let (joined, live, other): (bool, bool, bool) = c
+        .cached_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_temp_master WHERE name='owner_current'),
+                EXISTS(SELECT 1 FROM sqlite_temp_master WHERE name='live_governance_records'),
+                EXISTS(SELECT 1 FROM sqlite_temp_master WHERE name='governance_records')",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .map_err(storage)?;
+    match (joined, live, other) {
+        (true, ..) => return Ok(Overlay::Joined),
+        (_, true, _) => return Ok(Overlay::Live),
+        (_, _, true) => return Ok(Overlay::Rebuilt),
+        _ => {}
     }
-    c.execute_batch("PRAGMA query_only=OFF").map_err(storage)?;
-    let status=c.execute_batch("
+    c.execute_batch("
         SAVEPOINT install_reader;
         CREATE TEMP TABLE owner_current(instance TEXT PRIMARY KEY,data TEXT,revision INTEGER,digest TEXT,base TEXT) WITHOUT ROWID;
         CREATE TEMP VIEW governance_records AS
@@ -340,7 +381,6 @@ fn install_views(c: &Connection) -> Result<bool> {
                  ELSE json_set(h.record,'$.revision',d.revision,'$.content_hash',
                       CASE WHEN h.record->>'$.content_hash'=d.base THEN d.digest ELSE '' END) END AS record
           FROM main.workflow_display_headers h LEFT JOIN owner_current d ON d.instance=h.instance_id;
-        RELEASE install_reader;").map_err(storage);
-    c.execute_batch("PRAGMA query_only=ON").map_err(storage)?;
-    status.map(|_| true)
+        RELEASE install_reader;").map_err(storage)?;
+    Ok(Overlay::Joined)
 }

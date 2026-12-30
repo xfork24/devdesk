@@ -333,4 +333,4 @@ CREATE TEMP TABLE feature_seed(id TEXT PRIMARY KEY) WITHOUT ROWID;
 CREATE TEMP TABLE feature_versions(kind TEXT,resource_id TEXT,PRIMARY KEY(kind,resource_id)) WITHOUT ROWID;";
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

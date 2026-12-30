@@ -24,6 +24,11 @@ pub(super) const TABLES: &[(&str, &[&str])] = &[
     ("operations", &["id"]),
 ];
 
+/// Tables whose rows a running step changes before the project file does. Their views have a third
+/// part, a table that stays empty between reads. Rows laid over the stored ones go in there, so
+/// that a read need not change the schema and with it lose every compiled statement.
+const OVERLAID: [&str; 2] = ["governance_records", "workflow_display_headers"];
+
 type Cuts = Vec<(String, String)>;
 struct Projection {
     cuts: Cuts,
@@ -237,12 +242,14 @@ pub(super) fn mount(conn: &Connection) -> Result<()> {
     if current.as_deref() == image.as_ref().map(|image| image.marker.as_str()) {
         return Ok(());
     }
-    conn.execute_batch("PRAGMA query_only=OFF")
-        .map_err(crate::sqlite_storage)?;
-    let result = (|| {
+    (|| {
         if current.is_some() {
             for (table, _) in TABLES {
                 conn.execute_batch(&format!("DROP VIEW IF EXISTS temp.{table}"))
+                    .map_err(storage)?;
+            }
+            for table in OVERLAID {
+                conn.execute_batch(&format!("DROP TABLE IF EXISTS temp.live_{table}"))
                     .map_err(storage)?;
             }
             conn.execute_batch("DETACH DATABASE feature_read")
@@ -266,16 +273,37 @@ pub(super) fn mount(conn: &Connection) -> Result<()> {
             .map_err(storage)?;
             let active_shift = image.cuts.len() as u64 * 1_000_000_000;
             for (table, keys) in TABLES {
-                let fields = columns(conn, table)?;
+                let fields = typed_columns(conn, table)?;
                 let names = |alias: &str| {
                     fields
                         .iter()
-                        .map(|col| format!("{alias}.\"{col}\""))
+                        .map(|(col, _)| format!("{alias}.\"{col}\""))
                         .collect::<Vec<_>>()
                         .join(",")
                 };
+                let (mut unchanged, mut live) = (String::new(), String::new());
+                if OVERLAID.contains(table) {
+                    let typed = fields
+                        .iter()
+                        .map(|(col, kind)| format!("\"{col}\" {kind}"))
+                        .collect::<Vec<_>>()
+                        .join(",");
+                    conn.execute_batch(&format!(
+                        "CREATE TEMP TABLE live_{table}(_source_order INTEGER NOT NULL,{typed},PRIMARY KEY({}))",
+                        keys.join(",")
+                    ))
+                    .map_err(storage)?;
+                    unchanged = format!(
+                        "WHERE NOT EXISTS (SELECT 1 FROM temp.live_{table} AS l WHERE {})",
+                        key_match(keys, "l", "m")
+                    );
+                    live = format!(
+                        "UNION ALL SELECT l._source_order AS rowid, {} FROM temp.live_{table} AS l",
+                        names("l")
+                    );
+                }
                 conn.execute_batch(&format!(
-                    "CREATE TEMP VIEW {table} AS SELECT CAST({shift} AS INTEGER) AS rowid, {hot} FROM main.{table} AS m
+                    "CREATE TEMP VIEW {table} AS SELECT CAST({shift} AS INTEGER) AS rowid, {hot} FROM main.{table} AS m {unchanged} {live}
                        UNION ALL SELECT a._source_order AS rowid, {cold} FROM feature_read.{table} AS a
                        WHERE NOT EXISTS (SELECT 1 FROM main.{table} AS h WHERE {pk})",
                     shift=match order(table) { "rowid" => format!("{active_shift}+m.rowid"), "id" => "m.id".into(), _ => "0".into() },
@@ -284,9 +312,7 @@ pub(super) fn mount(conn: &Connection) -> Result<()> {
             }
         }
         Ok(())
-    })();
-    let restore = conn.execute_batch("PRAGMA query_only=ON").map_err(storage);
-    result.and(restore)
+    })()
 }
 
 pub(super) const LAYOUT: &str = "single-host-resource-v2-feature-projection";

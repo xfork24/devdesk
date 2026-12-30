@@ -838,6 +838,61 @@ fn scheduling_snapshot_tracks_unpublished_deadlines_and_keeps_native_indexes() {
     assert!(hints(700).stages.contains(&Stage::Workflows));
 }
 
+/// Every statement of a connection is compiled again after its schema changed. A step that runs
+/// has results the project file does not hold yet, so each read lays them over the stored rows.
+#[test]
+fn reading_beside_a_running_step_keeps_the_compiled_statements() {
+    for archived in [0, 1] {
+        read_beside_a_running_step(archived);
+    }
+}
+
+fn read_beside_a_running_step(archived: u64) {
+    let temp = tempfile::tempdir().unwrap();
+    let store = fixture(temp.path(), PROJECT);
+    let root = SqliteStore::project_path(temp.path(), PROJECT).unwrap();
+    if archived == 1 {
+        crate::feature_pack::tests::archive_one(&root, PROJECT);
+    }
+    verify(&store, &step("first", "a"));
+    let owners = store.connection.owners().unwrap();
+    owners.flush(&store.connection).unwrap();
+    const SQL: &str = "SELECT c.data->>'$.steps[0].status',c.revision,h.record->>'$.revision',
+        typeof(c.data),(SELECT count(*) FROM governance_records WHERE id='done')
+      FROM governance_records c JOIN workflow_display_headers h ON h.instance_id=c.id WHERE c.id='a'";
+    let read = || {
+        let c = store.connection.read().unwrap();
+        let mut query = c.prepare_cached(SQL).unwrap();
+        let row = query
+            .query_row([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, u64>(1)?,
+                    r.get::<_, u64>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, u64>(4)?,
+                ))
+            })
+            .unwrap();
+        (row, query.get_status(rusqlite::StatementStatus::RePrepare))
+    };
+    let (first, before) = read();
+    assert_eq!(
+        first,
+        (
+            "completed".into(),
+            first.1,
+            first.1,
+            "text".into(),
+            archived
+        )
+    );
+    assert!(first.1 > 1, "the step is laid over the stored header");
+    for _ in 0..5 {
+        assert_eq!(read(), (first.clone(), before));
+    }
+}
+
 #[test]
 fn exceptional_and_missing_facts_use_the_exact_scheduling_snapshot() {
     let temp = tempfile::tempdir().unwrap();

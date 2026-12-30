@@ -156,19 +156,25 @@ fn improvement_schedule_and_archive_obey_the_same_lifecycle_after_reopen() {
 
 /// A project whose reads go through the merged views of current and archived records.
 fn with_archived_work(root: &Path) -> connection_pool::ManagedConnection {
-    let mut db = open_engineering_connection(&root.join("project.sqlite3")).unwrap();
-    let work = id();
-    initialize(&db).unwrap();
-    feature_projection::initialize(&db).unwrap();
+    let db = open_engineering_connection(&root.join("project.sqlite3")).unwrap();
     db.execute_batch(
         "INSERT INTO projects(id,title,workspace,concurrency,execution_mode,revision)
            VALUES('project','test','unused',1,'live',1);",
     )
     .unwrap();
-    db.execute("INSERT INTO governance_records VALUES('done','experience',?1,'{}','capture',1,NULL,'hash','{}','{}',1,1,1)", [&work]).unwrap();
-    package(&mut db, root, "project", &work, &[], false).unwrap();
-    feature_projection::cut(&mut db, root, &work).unwrap();
+    archive_one(root, "project");
     db
+}
+
+/// Packs one finished piece of work away, so that the project is read through the merged views.
+pub(crate) fn archive_one(root: &Path, project: &str) {
+    let mut db = open_engineering_connection(&root.join("project.sqlite3")).unwrap();
+    let work = id();
+    initialize(&db).unwrap();
+    feature_projection::initialize(&db).unwrap();
+    db.execute("INSERT INTO governance_records VALUES('done','experience',?1,'{}','capture',1,NULL,'hash','{}','{}',1,1,1)", [&work]).unwrap();
+    package(&mut db, root, project, &work, &[], false).unwrap();
+    feature_projection::cut(&mut db, root, &work).unwrap();
 }
 
 fn plan(conn: &Connection, sql: &str) -> Vec<String> {

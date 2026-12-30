@@ -126,11 +126,6 @@ impl ManagedConnection {
         connection
             .busy_timeout(busy_limit())
             .map_err(crate::sqlite_storage)?;
-        if flags.contains(OpenFlags::SQLITE_OPEN_READ_ONLY) {
-            connection
-                .execute_batch("PRAGMA query_only=ON;")
-                .map_err(crate::sqlite_storage)?;
-        }
         Ok(Self {
             connection,
             idle: budget::Idle::new(life.recent_reopen, read_only),
