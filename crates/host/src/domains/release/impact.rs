@@ -52,6 +52,30 @@ pub(super) fn fingerprint(workspace: &Workspace, domain: &str, title: &str) -> R
     Ok(json!({"active":active,"projects":projects,"impacts":impacts,"pilot":pilot}))
 }
 
+/// The project a new version of a running service is switched in. The switch
+/// replaces the package for every project of the domain, so it is only allowed
+/// where one project runs it: the platform names that project. The title of a
+/// change request ("add a field") is not its name.
+pub(super) fn service_target<'a>(baseline: &'a Value, title: &'a str) -> Result<&'a str> {
+    let rows = baseline["impacts"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice);
+    if baseline["active"].is_null() || rows.is_empty() {
+        return Ok(title);
+    }
+    let titles: Vec<&str> = rows.iter().filter_map(|r| r["title"].as_str()).collect();
+    match titles[..] {
+        [only] => Ok(only),
+        _ => Err(err(
+            "blocked",
+            format!(
+                "同一领域包有多个项目，切换会同时影响它们，不能按本次范围切换：{}",
+                titles.join("、")
+            ),
+        )),
+    }
+}
+
 pub(super) fn check_scope(
     current: &Value,
     baseline: &Value,
@@ -301,6 +325,32 @@ pub(super) fn report_config(selection: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_service_change_targets_the_project_that_runs_it_not_the_request_title() {
+        let row = |id: &str, title: &str| json!({"project":id,"title":title});
+        let with = |rows: Vec<Value>| json!({"active":{"digest":"old"},"impacts":rows});
+        let one = with(vec![row("p", "设备点检日报")]);
+        assert_eq!(
+            service_target(&one, "点检日报增加油位").unwrap(),
+            "设备点检日报"
+        );
+        // A first delivery, or a package no project uses, creates the project
+        // under the requested name.
+        for fresh in [
+            json!({"active":null,"impacts":[row("p", "旧项目")]}),
+            with(vec![]),
+        ] {
+            assert_eq!(service_target(&fresh, "新服务").unwrap(), "新服务");
+        }
+        let two = with(vec![row("p", "一厂点检"), row("q", "二厂点检")]);
+        let refused = service_target(&two, "一厂点检").unwrap_err();
+        assert_eq!(refused.code, "blocked");
+        assert!(
+            refused.message.contains("一厂点检、二厂点检"),
+            "{}",
+            refused.message
+        );
+    }
     #[test]
     fn reusing_an_inactive_pilot_requires_the_same_reverted_deployment() {
         let baseline = json!({"active":null,"pilot":"p","projects":["p"],"impacts":[

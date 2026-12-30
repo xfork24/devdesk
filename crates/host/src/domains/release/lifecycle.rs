@@ -1390,7 +1390,18 @@ pub(super) fn prepare(
         check_trial(engine, &record.value, &definition)?;
         return Ok(record.value);
     }
-    let baseline = fingerprint(workspace, domain, title)?;
+    let mut baseline = fingerprint(workspace, domain, title)?;
+    let target = if definition["verification"]["kind"] == "service" {
+        impact::service_target(&baseline, title)?.to_owned()
+    } else {
+        title.to_owned()
+    };
+    // The candidate carries the project's own title: every later check of the
+    // baseline finds the pilot by it.
+    let title = target.as_str();
+    if baseline["pilot"].is_null() {
+        baseline = fingerprint(workspace, domain, title)?;
+    }
     require(
         baseline["active"]["digest"] == definition["extension"]["digest"]
             && extend == baseline["active"].is_object(),
