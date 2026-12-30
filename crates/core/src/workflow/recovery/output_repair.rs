@@ -119,6 +119,17 @@ fn join(previous: Option<&Value>, reply: &Value, ports: &[&str]) -> Result<Optio
                 "上一轮回复不是完整的 JSON，不能只交 repairs。请重交完整封套，正文照抄上一轮",
             )
         })?;
+        // A reply that left the wrapper out has no object to put a port into. That is the
+        // defect the repair was asked for, and its path names the place.
+        if !joined["outputs"].is_object()
+            && repairs.iter().any(|repair| {
+                repair["path"]
+                    .as_str()
+                    .is_some_and(|path| path.starts_with("/outputs/"))
+            })
+        {
+            joined["outputs"] = json!({});
+        }
         let mut paths = vec![];
         for repair in repairs {
             let path = repair["path"]
@@ -296,6 +307,19 @@ mod tests {
         assert!(joined["outputs"].get("stray").is_none());
         assert_eq!(joined["summary"], "已完成");
         assert_eq!(reuse["patched"].as_array().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn a_patch_supplies_the_wrapper_the_reply_left_out() {
+        for previous in [
+            json!({"status":"completed","summary":"已完成","checks":[]}),
+            json!({"status":"completed","summary":"已完成","outputs":"见上文"}),
+        ] {
+            let reply = json!({"repairs":[{"path":"/outputs/report","value":{"passed":true}}]});
+            let (joined, _) = join(Some(&previous), &reply, &["report"]).unwrap().unwrap();
+            assert_eq!(joined["outputs"], json!({"report":{"passed":true}}));
+            assert_eq!(joined["summary"], "已完成");
+        }
     }
 
     #[test]
