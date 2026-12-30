@@ -277,25 +277,56 @@ fn case_matrix(plan: &Value, extension: bool) -> Result<()> {
         } else {
             fields
         };
-        require(
-            matches!(
-                case["kind"].as_str(),
-                Some("positive" | "negative" | "holdout" | "regression")
-            ) && case["input"].is_object()
-                && !cases[..i].iter().any(|v| same_submission(v, case, service))
-                && if case["kind"] == "negative" {
-                    case["expected"] == json!({}) && text(case, "reason").is_ok()
-                } else {
-                    keys.iter().all(|f| {
-                        case["expected"]
-                            .get(f.as_str().unwrap_or_default())
-                            .is_some_and(|v| !v.is_null())
-                    })
-                },
-            "试装样例须独立（同一服务允许用不同预期验证连续重交），正例应覆盖所有核验字段，拒绝样例不得有产物",
-        )?;
+        trial_case(i, cases, keys, service)?;
     }
     Ok(())
+}
+
+/// Names the case and the one condition it breaks: a combined message made
+/// its reader change parts of the case that were right.
+fn trial_case(i: usize, cases: &[Value], keys: &[Value], service: bool) -> Result<()> {
+    let case = &cases[i];
+    let kind = case["kind"].as_str().unwrap_or_default();
+    let name = format!("第 {} 个试装样例（{kind}）", i + 1);
+    require(
+        matches!(kind, "positive" | "negative" | "holdout" | "regression"),
+        format!("{name}的 kind 须为 positive、negative、holdout 或 regression"),
+    )?;
+    require(
+        case["input"].is_object(),
+        format!("{name}的 input 须为对象"),
+    )?;
+    if let Some(first) = cases[..i]
+        .iter()
+        .position(|v| same_submission(v, case, service))
+    {
+        return Err(err(
+            "invalid_params",
+            format!(
+                "{name}与第 {} 个的提交内容相同，试装样例须各自独立。同一服务要验证连续重交时，用 regression 并给出与 positive 不同的预期",
+                first + 1
+            ),
+        ));
+    }
+    if kind == "negative" {
+        require(
+            case["expected"] == json!({}),
+            format!("{name}是拒绝样例，没有产物，expected 须为空对象"),
+        )?;
+        return require(
+            text(case, "reason").is_ok(),
+            format!("{name}须在 reason 写明拒绝原因"),
+        );
+    }
+    let missing: Vec<_> = keys
+        .iter()
+        .map(|key| key.as_str().unwrap_or_default())
+        .filter(|key| case["expected"].get(*key).is_none_or(Value::is_null))
+        .collect();
+    require(
+        missing.is_empty(),
+        format!("{name}的 expected 缺少核验字段：{}", missing.join("、")),
+    )
 }
 
 /// A stateful service can require an identical second submission, e.g. to
@@ -774,6 +805,55 @@ mod tests {
         assert!(validate_cases(&plan, false).is_err());
         plan["cases"][2]["responses"] = json!([{"role":"reviewer","action":"confirm","answer":{}}]);
         validate_cases(&plan, false).unwrap();
+    }
+
+    /// A combined message once made its reader fill in the empty expectation
+    /// of correct refusals and miss the one repeated case.
+    #[test]
+    fn a_wrong_trial_case_is_named_with_the_one_condition_it_breaks() {
+        let plan = json!({"workflow_ref":"pkg.register:1","input_type":"pkg.letter:1","output_type":"pkg.record:1",
+            "result_fields":["category","count"],"cases":[
+                {"kind":"positive","input":{"id":1},"expected":{"category":0,"count":1}},
+                {"kind":"negative","input":{"id":2},"reason":"拒绝","expected":{}},
+                {"kind":"holdout","input":{"id":3},"expected":{"category":0,"count":1}}]});
+        validate_cases(&plan, false).unwrap();
+        for (index, field, value, said) in [
+            (
+                2,
+                "input",
+                json!({"id":1}),
+                "第 3 个试装样例（holdout）与第 1 个的提交内容相同",
+            ),
+            (
+                1,
+                "expected",
+                json!({"count":1}),
+                "第 2 个试装样例（negative）是拒绝样例",
+            ),
+            (
+                1,
+                "reason",
+                json!(""),
+                "第 2 个试装样例（negative）须在 reason",
+            ),
+            (
+                0,
+                "expected",
+                json!({"category":0}),
+                "第 1 个试装样例（positive）的 expected 缺少核验字段：count",
+            ),
+            (
+                0,
+                "input",
+                json!([]),
+                "第 1 个试装样例（positive）的 input 须为对象",
+            ),
+        ] {
+            let mut bad = plan.clone();
+            bad["cases"][index][field] = value;
+            let error = validate_cases(&bad, false).unwrap_err().to_string();
+            assert!(error.contains(said), "{error}");
+        }
     }
 
     #[test]
