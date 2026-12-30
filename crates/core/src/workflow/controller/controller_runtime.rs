@@ -791,6 +791,9 @@ impl Engine {
                         commit.witness([version(page)])?;
                     }
                     let deadline = controller.wait_deadline.is_some_and(|d| d <= now());
+                    // The platform looks first: only a new move is worth a turn.
+                    let recheck = deadline
+                        && crate::controller_progress::unowned_wait(&controller.checkpoint);
                     let review_feedback =
                         self.prepare_controller_review_feedback(&mut commit, &row)?;
                     let mut changed_delegations = None;
@@ -864,14 +867,15 @@ impl Engine {
                         && users.is_empty()
                         && unread.is_empty()
                         && review_feedback.is_empty()
-                        && !deadline;
+                        && (!deadline || recheck);
                     let mut recovery_reminder = None;
                     let mut dispatch_reminder = vec![];
                     let mut again = false;
                     let mut after_turn = None;
                     let ended = latest.value.as_ref().filter(|turn| {
                         turn["status"] == "completed"
-                            && controller.wait_turn_id.as_deref() != turn["id"].as_str()
+                            && (recheck
+                                || controller.wait_turn_id.as_deref() != turn["id"].as_str())
                     });
                     if let Some(turn) = latest
                         .value
@@ -916,11 +920,12 @@ impl Engine {
                                     controller.wait_turn_id = Some(turn);
                                     controller.run_state = "waiting".into();
                                 }
-                                Idle::Wait => self.wait_for_the_others(
+                                Idle::Wait { recheck } => self.wait_for_the_others(
                                     &mut commit,
                                     &row,
                                     &mut controller,
                                     &turn,
+                                    *recheck,
                                 )?,
                                 Idle::Stalled(_) => {}
                             }
@@ -948,6 +953,8 @@ impl Engine {
                             controller.status = "closed".into();
                         } else if let Some(Idle::Stalled(reason)) = after_turn {
                             controller.run_state = "needs_attention".into();
+                            // A deadline left over from the wait would start a turn again.
+                            controller.wait_deadline = None;
                             controller.reason = reason;
                         } else if after_turn.is_none()
                             && latest.value.as_ref().is_some_and(|turn| {

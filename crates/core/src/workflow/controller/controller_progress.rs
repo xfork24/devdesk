@@ -15,11 +15,13 @@ use crate::{
 const TURN: &str = "turn";
 const PREVIEWS: &str = "previews";
 const IDLE: &str = "idle";
+const RECHECK: &str = "recheck";
 /// Kept across a registered wait; the rest of the checkpoint belongs to that wait.
 const CARRIED: &[&str] = &[
     TURN,
     PREVIEWS,
     IDLE,
+    RECHECK,
     "refusals",
     crate::controller_updates::SEEN,
     crate::controller_messages::HANDED_OVER,
@@ -27,10 +29,14 @@ const CARRIED: &[&str] = &[
 /// Pause before the turn that follows the first, second and third unchanged ending. One
 /// more unchanged ending stops the manager: this is loop fuel, not a limit on work.
 const IDLE_PAUSES_MS: [u64; 3] = [0, 30_000, 120_000];
+/// When a wait that nobody is known to end is looked at again. What only takes a moment,
+/// like a worker that is still stopping, is over by then. Whatever is left needs a person.
+const RECHECK_PAUSES_MS: [u64; 2] = [15_000, 60_000];
 
 pub(crate) enum Idle {
-    /// Everything left is someone else's move: the platform waits for its event.
-    Wait,
+    /// Everything left is someone else's move: the platform waits for its event, and looks
+    /// again at the given time when nobody is known to make that move.
+    Wait { recheck: Option<u64> },
     /// Work remains: start a turn now, or at the given time.
     Again { at: u64 },
     /// Nothing moved for as many turns as the fuel allows.
@@ -90,8 +96,19 @@ fn idle_step(checkpoint: &Value, basis: &str, at: u64) -> (usize, Option<u64>) {
     (count, IDLE_PAUSES_MS.get(count - 1).map(|pause| at + pause))
 }
 
+fn forget_recheck(controller: &mut WorkflowController) {
+    if let Some(checkpoint) = controller.checkpoint.as_object_mut() {
+        checkpoint.remove(RECHECK);
+    }
+}
+
+/// The wait now running was registered although nobody is known to end it.
+pub(crate) fn unowned_wait(checkpoint: &Value) -> bool {
+    checkpoint[RECHECK].is_object()
+}
+
 /// Names the state, what was offered and what became of it.
-fn diagnosis(actions: &Value, checkpoint: &Value, turns: usize) -> String {
+fn diagnosis(actions: &Value, checkpoint: &Value, opening: &str) -> String {
     let names = |key: &str| {
         actions[key]
             .as_array()
@@ -121,7 +138,7 @@ fn diagnosis(actions: &Value, checkpoint: &Value, turns: usize) -> String {
             )
         })
         .collect::<Vec<_>>();
-    let mut text = format!("团队主管连续 {turns} 轮结束时流程状态没有变化，已停止再次派发。");
+    let mut text = opening.to_owned();
     for (label, items) in [
         ("仍可做", names("available")),
         ("已被拒绝", names("refused")),
@@ -352,13 +369,20 @@ impl Engine {
             return Ok(Idle::Stalled(reason));
         }
         if actions.due == 0 && actions.held > 0 {
-            return Ok(Idle::Wait);
+            return Ok(
+                match self.recheck_wait(commit, row, controller, &actions)? {
+                    Ok(recheck) => Idle::Wait { recheck },
+                    Err(reason) => Idle::Stalled(reason),
+                },
+            );
         }
         let (count, at) = idle_step(&controller.checkpoint, &actions.basis, now());
         // Nothing to do and nothing to wait for cannot improve with another turn.
         let at = at.filter(|_| actions.due > 0);
         let Some(at) = at else {
-            let reason = diagnosis(&actions.view, &controller.checkpoint, count);
+            let opening =
+                format!("团队主管连续 {count} 轮结束时流程状态没有变化，已停止再次派发。");
+            let reason = diagnosis(&actions.view, &controller.checkpoint, &opening);
             self.notify_stalled_manager(commit, row, controller, &actions.basis, &reason)?;
             return Ok(Idle::Stalled(reason));
         };
@@ -370,6 +394,44 @@ impl Engine {
         Ok(Idle::Again { at })
     }
 
+    /// Nobody may wait for an event that nothing will ever cause. While someone is known to
+    /// end the wait this returns no time. Otherwise it returns when to look again, and in the
+    /// end the reason to stop with, after telling the person in charge.
+    pub(crate) fn recheck_wait(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        row: &ConfigurationRecord,
+        controller: &mut WorkflowController,
+        actions: &ManagerActions,
+    ) -> Result<std::result::Result<Option<u64>, String>> {
+        if actions.moving {
+            forget_recheck(controller);
+            return Ok(Ok(None));
+        }
+        let previous = &controller.checkpoint[RECHECK];
+        let looked = if previous["basis"] == actions.basis {
+            previous["count"].as_u64().unwrap_or(0) as usize
+        } else {
+            0
+        };
+        if let Some(pause) = RECHECK_PAUSES_MS.get(looked) {
+            set(
+                controller,
+                RECHECK,
+                json!({"basis":actions.basis,"count":looked + 1}),
+            );
+            return Ok(Ok(Some(now() + pause)));
+        }
+        forget_recheck(controller);
+        let reason = diagnosis(
+            &actions.view,
+            &controller.checkpoint,
+            "流程在等待，但没有任何人或平台任务会让它继续。",
+        );
+        self.notify_stalled_manager(commit, row, controller, &actions.basis, &reason)?;
+        Ok(Err(reason))
+    }
+
     /// Everything left belongs to someone else: register the watches a wait would have.
     pub(crate) fn wait_for_the_others(
         &self,
@@ -377,6 +439,7 @@ impl Engine {
         row: &ConfigurationRecord,
         controller: &mut WorkflowController,
         turn: &str,
+        recheck: Option<u64>,
     ) -> Result<()> {
         let root = controller.root_instance_id.clone().unwrap_or_default();
         let kept = carried(&controller.checkpoint);
@@ -399,7 +462,7 @@ impl Engine {
         }
         controller.run_state = "waiting".into();
         controller.wait_turn_id = Some(turn.to_owned());
-        controller.wait_deadline = None;
+        controller.wait_deadline = recheck;
         controller.reason.clear();
         Ok(())
     }
@@ -476,7 +539,7 @@ mod tests {
                 "refused":[{"step":"build","operation":"workflow.step.rework","message":"评审未被拒绝"}],
                 "waiting":[{"step":"sign","missing":"人的签署"}]}),
             &json!({"turn":{"calls":[{"method":"workflow.change.preview","code":"blocked"}]}}),
-            4,
+            "主管连续 4 轮没有推进流程。",
         );
         for part in [
             "连续 4 轮",

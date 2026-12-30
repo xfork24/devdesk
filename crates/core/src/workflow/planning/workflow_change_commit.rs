@@ -12,6 +12,28 @@ use crate::{
     *,
 };
 use std::collections::BTreeSet;
+/// A row the change was not decided on moved between the reads of this pass and its commit,
+/// like a step whose check just ended. The next pass reads it again. Only a moved row of the
+/// frozen basis means that the change was decided on something else.
+fn overtaken(change: &ResourceSnapshot, error: &Error) -> bool {
+    let Some(moved) = error
+        .context
+        .iter()
+        .find(|context| context.operation == "verify_read_set")
+        .map(|context| &context.details["resource"])
+    else {
+        return false;
+    };
+    error.retryable_conflict()
+        && !change
+            .value
+            .as_ref()
+            .and_then(|row| row["data"]["basis"].as_array())
+            .into_iter()
+            .flatten()
+            .any(|version| version["resource"] == *moved)
+}
+
 impl Engine {
     pub(crate) fn native_workflow_change_reconcile(
         &self,
@@ -360,7 +382,7 @@ impl Engine {
                 if matches!(
                     error.code.as_str(),
                     "storage_busy" | "workflow_tool_suspended"
-                ) =>
+                ) || overtaken(selected, &error) =>
             {
                 return Ok(());
             }
@@ -1219,5 +1241,36 @@ mod kept_workspace_tests {
                 "from_plan_revision_id":"plan-1","to_plan_revision_id":"plan-2",
                 "from_contract_digest":"c1","to_contract_digest":"c2"})
         );
+    }
+
+    #[test]
+    fn a_change_overtaken_by_an_unrelated_step_is_tried_again() {
+        // A check of a step ended between the reads and the commit of an approved change. The
+        // change was not decided on that step, so it must not be given up.
+        let key = |kind: &str, id: &str| ResourceKey::new(kind, id);
+        let change = ResourceSnapshot {
+            resource: key("governance", "change"),
+            revision: 3,
+            value: Some(json!({"data":{"basis":[
+                {"resource":key("workflow_instance", "root"),"revision":7}]}})),
+        };
+        let conflict = |moved: ResourceKey| {
+            err("revision_conflict", "资源版本已变化")
+                .technical_not_applied()
+                .with_context(
+                    "verify_read_set",
+                    json!({"resource":moved,
+                    "expected_revision":4,"actual_revision":5}),
+                )
+        };
+        assert!(overtaken(&change, &conflict(key("workflow_step", "s1"))));
+        assert!(!overtaken(
+            &change,
+            &conflict(key("workflow_instance", "root"))
+        ));
+        assert!(!overtaken(
+            &change,
+            &err("revision_conflict", "计划修订已变化")
+        ));
     }
 }

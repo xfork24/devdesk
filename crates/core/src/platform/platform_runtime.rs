@@ -8,7 +8,7 @@ mod refusals;
 use crate::{
     concurrency::*,
     governance::{record, update_record},
-    platform_facts::{PlatformAction, PlatformPlan, one, restored},
+    platform_facts::{PlatformAction, PlatformPlan, one, restored, settled_error},
     workflow_resources::version,
     *,
 };
@@ -443,28 +443,12 @@ impl PlatformCall {
                         "failed"
                     }
                 );
-                let mut error = error.clone();
-                if matches!(&plan.action, PlatformAction::DomainRead { .. })
-                    && error.code != "needs_reconciliation"
-                    && error.execution_failure.is_none()
-                {
-                    // Whatever refused a pure read, the Worker or the check of its input before
-                    // it, no physical writer was granted.
-                    error.execution_failure = Some(ExecutionFailureDisposition {
-                        kind: if crate::step_sessions::deterministic(&error.code, false) {
-                            ExecutionFailureKind::Business
-                        } else {
-                            ExecutionFailureKind::Technical
-                        },
-                        effect: ExecutionFailureEffect::NotApplied,
-                    });
-                }
-                data["error"] = json!(error);
                 data["remote_effect"] = json!(if not_applied || read_only {
                     "not_applied"
                 } else {
                     "unknown"
                 });
+                data["error"] = json!(settled_error(error.clone(), &data["remote_effect"]));
             }
             _ => unreachable!(),
         }

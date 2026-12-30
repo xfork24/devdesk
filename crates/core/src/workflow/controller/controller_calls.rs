@@ -592,11 +592,28 @@ impl Engine {
             // The operation may have completed between inspection and wait.
             result["service_status"] = current;
         }
-        if status == "waiting"
-            && let Some(reason) = self
-                .manager_actions(&row.id, &controller, session.as_ref())?
-                .stop
-        {
+        let stop = if status == "waiting" {
+            let actions = self.manager_actions(&row.id, &controller, session.as_ref())?;
+            match actions.stop {
+                None if !stopped
+                    && !controller.workspace_only
+                    && controller.wait_deadline.is_none()
+                    && !controller.checkpoint["service_watch"].is_object() =>
+                {
+                    match self.recheck_wait(&mut commit, &row, &mut controller, &actions)? {
+                        Ok(recheck) => {
+                            controller.wait_deadline = recheck;
+                            None
+                        }
+                        Err(reason) => Some(reason),
+                    }
+                }
+                stop => stop,
+            }
+        } else {
+            None
+        };
+        if let Some(reason) = stop {
             controller.run_state = "needs_attention".into();
             controller.reason.clone_from(&reason);
             controller.wait_deadline = None;

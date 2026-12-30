@@ -121,7 +121,7 @@ impl StepScene<'_> {
                 if held["stops_silent_run"] == true {
                     held["missing"] = json!(format!("需申请人答复：{}", execution.reason));
                 }
-                Ok(StepOutlook::Held(held))
+                Ok(StepOutlook::Held(Self::moved_by(held, "person")))
             }
             _ if ready["actions"]["retry"]["allowed"] == true => self.open(
                 &resources,
@@ -158,6 +158,14 @@ impl StepScene<'_> {
             .collect()
     }
 
+    /// Names who is known to end this hold: a live worker or driver, a watch the platform
+    /// keeps, or a person who was asked. A hold without a mover is checked again after a
+    /// while and ends in a notice, because nothing may ever change it.
+    fn moved_by(mut held: Value, mover: &str) -> Value {
+        held["mover"] = json!(mover);
+        held
+    }
+
     fn running(&self, execution: &StepExecution) -> Value {
         if let Some(wait) = step_provider_wait(execution) {
             let mut held = self.held(
@@ -167,7 +175,7 @@ impl StepScene<'_> {
                 "到恢复时刻由平台续跑，不消耗重试次数",
             );
             held["provider_wait"] = provider_wait_view(wait);
-            return held;
+            return Self::moved_by(held, "provider");
         }
         let child = self.document().steps.iter().any(|step| {
             step.key == execution.step && matches!(step.executor, StepExecutor::Workflow { .. })
@@ -180,11 +188,14 @@ impl StepScene<'_> {
                 "子流程步骤的事件。可做的动作列在子流程名下",
             )
         } else {
-            self.held(
-                execution,
-                "本轮执行结果",
-                "执行中的岗位或平台工具",
-                "步骤结束时的状态事件",
+            Self::moved_by(
+                self.held(
+                    execution,
+                    "本轮执行结果",
+                    "执行中的岗位或平台工具",
+                    "步骤结束时的状态事件",
+                ),
+                "executor",
             )
         }
     }
@@ -210,12 +221,16 @@ impl StepScene<'_> {
             .or_else(|| state["reason"].as_str())
             .filter(|text| !text.is_empty())
             .unwrap_or(&execution.reason);
-        self.held(
+        let held = self.held(
             execution,
             missing,
             "平台核对的前置条件",
             "该条件变化时的流程事件",
-        )
+        );
+        match state["code"].as_str() {
+            Some("change_pending" | "retry_in_progress") => Self::moved_by(held, "platform"),
+            _ => held,
+        }
     }
 
     fn open(
@@ -248,11 +263,14 @@ impl StepScene<'_> {
     fn queued(&self, resources: &WorkflowResources, ready: &Value) -> Result<StepOutlook> {
         let execution = &resources.execution;
         if self.covered.contains(&execution.node_id) {
-            return Ok(StepOutlook::Held(self.held(
-                execution,
-                "已授权的委托片段推进到本步骤",
-                "平台调度",
-                "平台按片段派发，不需要再次派发",
+            return Ok(StepOutlook::Held(Self::moved_by(
+                self.held(
+                    execution,
+                    "已授权的委托片段推进到本步骤",
+                    "平台调度",
+                    "平台按片段派发，不需要再次派发",
+                ),
+                "segment",
             )));
         }
         if ready["dispatchable"] != true {
@@ -300,11 +318,14 @@ impl StepScene<'_> {
         let execution = &resources.execution;
         let state = &ready["actions"]["accept"];
         if state["allowed"] == true && self.covered.contains(&execution.node_id) {
-            return Ok(StepOutlook::Held(self.held(
-                execution,
-                "已由片段负责接纳",
-                "平台",
-                "片段接纳或委托状态变化",
+            return Ok(StepOutlook::Held(Self::moved_by(
+                self.held(
+                    execution,
+                    "已由片段负责接纳",
+                    "平台",
+                    "片段接纳或委托状态变化",
+                ),
+                "segment",
             )));
         }
         if state["allowed"] == true {
@@ -346,7 +367,10 @@ impl StepScene<'_> {
                 "签署后的 decision.changed 事件。不要重复请求",
             );
             held["request_ref"] = request["id"].clone();
-            return Ok(StepOutlook::Held(self.only_a_person(held)?));
+            return Ok(StepOutlook::Held(Self::moved_by(
+                self.only_a_person(held)?,
+                "person",
+            )));
         }
         if state["code"] == "completion" && self.unattended()? {
             // Only a person may pass a result that misses its rule, and nobody is asked here.
@@ -385,7 +409,7 @@ impl StepScene<'_> {
                 );
                 Ok(StepOutlook::Open {
                     entries: vec![entry],
-                    held,
+                    held: Self::moved_by(held, "person"),
                 })
             }
             None => Ok(StepOutlook::Held(self.blocked(execution, ready, "accept"))),
@@ -486,11 +510,14 @@ impl StepScene<'_> {
         let status = recovery["status"].as_str().unwrap_or_default();
         if status != "needs_manager" {
             let held = match status {
-                "in_flight" => self.held(
-                    execution,
-                    "原执行的核对结果",
-                    "平台",
-                    "核对结束时的 execution.reconciled 事件",
+                "in_flight" => Self::moved_by(
+                    self.held(
+                        execution,
+                        "原执行的核对结果",
+                        "平台",
+                        "核对结束时的 execution.reconciled 事件",
+                    ),
+                    "platform",
                 ),
                 "external_blocked" => {
                     let person = recovery["human_required"] == true;
@@ -509,18 +536,26 @@ impl StepScene<'_> {
                     let named = recovery["delegation"]["missing"]
                         .as_array()
                         .is_some_and(|missing| !missing.is_empty());
-                    if person || (execution.status == StepExecutionStatus::Failed && !named) {
-                        self.only_a_person(held)?
+                    // A queued step is watched. Every other one is reported to the person in
+                    // charge when the wait is registered, as is a used-up recovery.
+                    if execution.status == StepExecutionStatus::Queued {
+                        Self::moved_by(held, "platform")
+                    } else if person || (execution.status == StepExecutionStatus::Failed && !named)
+                    {
+                        Self::moved_by(self.only_a_person(held)?, "person")
                     } else {
-                        held
+                        Self::moved_by(held, "person")
                     }
                 }
-                "exhausted" => self.only_a_person(self.held(
-                    execution,
-                    &reason,
-                    "自动恢复额度已用完，需要人决定",
-                    "操作员消息，或人工重试本步骤。平台已通知负责人",
-                ))?,
+                "exhausted" => Self::moved_by(
+                    self.only_a_person(self.held(
+                        execution,
+                        &reason,
+                        "自动恢复额度已用完，需要人决定",
+                        "操作员消息，或人工重试本步骤。平台已通知负责人",
+                    ))?,
+                    "person",
+                ),
                 _ => self.blocked(execution, ready, "retry"),
             };
             return Ok(if entries.is_empty() {

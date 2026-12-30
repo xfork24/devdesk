@@ -275,6 +275,46 @@ pub enum PlatformAction {
     },
 }
 
+/// The error of a finished call, with the effect the call's own record proves. The record says
+/// whether a writer was ever granted; an error that names no effect must not be read as an
+/// unknown one, or a step that changed nothing waits for a check nobody can answer.
+pub(crate) fn settled_error(mut error: Error, remote_effect: &Value) -> Error {
+    if *remote_effect == "not_applied"
+        && error.execution_failure.is_none()
+        && error.code != "needs_reconciliation"
+    {
+        error.execution_failure = Some(ExecutionFailureDisposition {
+            kind: if crate::step_sessions::deterministic(&error.code, false) {
+                ExecutionFailureKind::Business
+            } else {
+                ExecutionFailureKind::Technical
+            },
+            effect: ExecutionFailureEffect::NotApplied,
+        });
+    }
+    error
+}
+
+/// Why a call failed, wherever its record keeps the reason: a platform call in `error`, a tool
+/// refused before it started in `local_rejection`, a finished tool in its receipt.
+pub(crate) fn call_error(data: &Value) -> Error {
+    let reason = [
+        &data["error"],
+        &data["local_rejection"],
+        &data["receipt"]["error"],
+    ]
+    .into_iter()
+    .find(|reason| !reason.is_null())
+    .unwrap_or(&Value::Null);
+    let error = serde_json::from_value::<Error>(reason.clone()).unwrap_or_else(|_| {
+        err(
+            reason["code"].as_str().unwrap_or("execution_failed"),
+            crate::workflow_evaluation::failure_message(reason, "实际工具执行失败"),
+        )
+    });
+    settled_error(error, &data["remote_effect"])
+}
+
 /// A fact the kernel seals for a verifier: the accepted result of one step, bound to that
 /// step's execution and, when there is one, to the platform call or the Human decision behind
 /// it. A package describes the same shape in the input Schema of its verifier.
@@ -535,5 +575,49 @@ impl Engine {
         fence.id = format!("platform-workspace-fence:{}", request.execution_id);
         plan.fence = Some(fence);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod call_error_tests {
+    use super::*;
+
+    fn effect(error: &Error) -> Option<ExecutionFailureEffect> {
+        error
+            .execution_failure
+            .as_ref()
+            .map(|failure| failure.effect)
+    }
+
+    #[test]
+    fn a_failed_tool_keeps_its_own_reason_and_the_effect_on_its_record() {
+        for data in [
+            json!({"remote_effect":"not_applied","error":{"code":"not_found","message":"没有这个文件"}}),
+            json!({"remote_effect":"not_applied","local_rejection":{"code":"not_found","message":"没有这个文件"}}),
+            json!({"remote_effect":"not_applied","receipt":{"error":{"code":"not_found","message":"没有这个文件"}}}),
+        ] {
+            let error = call_error(&data);
+            assert_eq!(
+                (error.code.as_str(), error.message.as_str()),
+                ("not_found", "没有这个文件"),
+                "{data}"
+            );
+            assert_eq!(
+                effect(&error),
+                Some(ExecutionFailureEffect::NotApplied),
+                "{data}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_effect_the_record_cannot_prove_stays_unknown() {
+        for remote in [json!("unknown"), json!("applied"), Value::Null] {
+            let error = call_error(&json!({"remote_effect":remote,"receipt":{"error":"连接中断"}}));
+            assert_eq!(error.message, "连接中断");
+            assert_eq!(effect(&error), None, "{remote}");
+        }
+        let pending = err("needs_reconciliation", "等待核对");
+        assert_eq!(effect(&settled_error(pending, &json!("not_applied"))), None);
     }
 }

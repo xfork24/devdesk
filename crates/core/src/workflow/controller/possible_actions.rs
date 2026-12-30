@@ -33,6 +33,9 @@ pub(crate) struct ManagerActions {
     pub held: usize,
     /// Why a silent run stops here: all that is left waits for a person nobody asked.
     pub stop: Option<String>,
+    /// Something is known to end the wait: a hold names its mover, or the root itself waits
+    /// for a plan change or for a decision a person was asked for.
+    pub moving: bool,
     /// Changes when the offers, the holds or the workflow's own events change.
     pub basis: String,
 }
@@ -191,6 +194,8 @@ impl Engine {
             })
             .collect();
         let (mut offers, mut waiting, mut later) = (vec![], vec![], vec![]);
+        // Whoever paused a workflow resumes it.
+        let mut moving = root.instance.paused || self.root_awaits_decision(root_id)?;
         let mut cursor = String::new();
         loop {
             let page = self.native_workflow_members(root_id, &cursor)?;
@@ -260,6 +265,7 @@ impl Engine {
             }
         }
         waiting.extend(delegations.waiting());
+        moving |= waiting.iter().any(|entry| entry["mover"].is_string());
         let head = one(self.store.as_ref(), "workflow_root_event", root_id)?.revision;
         let refused = withhold_refused(controller, head, &mut offers);
         let due = offers
@@ -303,8 +309,23 @@ impl Engine {
             due,
             held,
             stop,
+            moving,
             basis,
         })
+    }
+
+    /// A pending plan change is driven by the platform, a pending request by the person asked.
+    fn root_awaits_decision(&self, root: &str) -> Result<bool> {
+        let change = one(self.store.as_ref(), "workflow_change_pending", root)?;
+        if change.value.is_some() {
+            return Ok(true);
+        }
+        let decisions = one(self.store.as_ref(), "workflow_root_decisions", root)?;
+        Ok(decisions
+            .value
+            .as_ref()
+            .and_then(Value::as_array)
+            .is_some_and(|rows| rows.iter().any(|row| row["status"] == "pending")))
     }
 
     /// The calls that work now, for a reply that refuses one: those of the same step when it

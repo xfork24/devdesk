@@ -817,13 +817,16 @@ impl Engine {
                                         next.reason = "工具未返回结果，重试会先读取原回执".into();
                                     }
                                 }
-                                Some("failed") => self.native_step_failure(
-                                    &mut next,
-                                    &call.data["error"],
-                                    &call.id,
-                                    "实际工具执行失败",
-                                    ExecutionFailureKind::Unknown,
-                                ),
+                                Some("failed") => {
+                                    let error = crate::platform_facts::call_error(&call.data);
+                                    self.native_step_failure(
+                                        &mut next,
+                                        &json!(error),
+                                        &call.id,
+                                        "实际工具执行失败",
+                                        ExecutionFailureKind::Unknown,
+                                    );
+                                }
                                 Some("cancelled") => {
                                     let error = err("tool_interrupted", "工具意外取消");
                                     let error = if call.data["remote_effect"] == "not_applied" {

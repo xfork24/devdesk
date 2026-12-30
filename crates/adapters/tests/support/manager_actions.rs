@@ -634,6 +634,107 @@ pub(super) fn agent_step(key: &str, role: &str, extra: Value) -> Value {
 }
 pub(super) const ANALYST: &str = "software-development.role-analyst:2";
 
+/// The first step delivers nothing under the pointer the second one reads: no operation of
+/// the manager starts the second step, and nothing that runs will ever fill the gap.
+fn a_step_nobody_can_start() -> Value {
+    json!({"schema_version":6,"stages":[{"key":"work","name":"Work"}],"steps":[
+        agent_step("write", ANALYST, json!({})),
+        agent_step("use", ANALYST, json!({"dependencies":["write"],
+            "inputs":{"text":{"type":"source",
+                "source":{"step":"write","port":"result","pointer":"/missing"}}}}))]})
+}
+fn waiting_manager(registers: bool) -> Arc<Script> {
+    Script::new(
+        move |turn| {
+            if turn.replies.len() % 2 == 1 {
+                return if last_was(turn, "status") {
+                    Move::End
+                } else {
+                    inspect(turn)
+                };
+            }
+            let actions = offered(turn);
+            match actions["available"][0].clone() {
+                Value::Null if registers => call(&actions["wait"], json!({"summary":"等待输入"})),
+                Value::Null => Move::End,
+                entry => call(&entry, json!({"reason":"按清单处理"})),
+            }
+        },
+        |_, _| {
+            json!({"status":"completed","summary":"完成","outputs":{"result":{"approve":true}}})
+                .to_string()
+        },
+    )
+}
+
+#[test]
+fn a_wait_nobody_will_end_is_looked_at_twice_and_then_reported() {
+    for registers in [true, false] {
+        with_clock_behind(400_000, |clock| {
+            let directory = tempfile::tempdir().unwrap();
+            let script = waiting_manager(registers);
+            let (e, root, id) = managed(directory.path(), &script, a_step_nobody_can_start());
+            drive_until(&e, || {
+                controller(&e, &id)["wait_deadline"].is_number()
+                    || controller(&e, &id)["run_state"] == "needs_attention"
+            });
+            let steps = runtime(&e, &root)["runtime"]["steps"].clone();
+            assert_eq!(steps[0]["status"], "completed", "{steps}");
+            assert_eq!(steps[1]["status"], "queued", "{steps}");
+            let row = controller(&e, &id);
+            assert_eq!(row["run_state"], "waiting", "{}", row["reason"]);
+            let turns = script.wakeups().len();
+            clock.advance(16_000);
+            drive(&e, 12);
+            assert_eq!(controller(&e, &id)["run_state"], "waiting");
+            clock.advance(61_000);
+            drive(&e, 12);
+            clock.advance(100_000);
+            drive(&e, 12);
+            let stopped = controller(&e, &id);
+            assert_eq!(stopped["run_state"], "needs_attention", "{stopped}");
+            assert_eq!(script.wakeups().len(), turns, "looking again costs no turn");
+            let reason = stopped["reason"].as_str().unwrap();
+            assert!(
+                reason.contains("没有任何人或平台任务") && reason.contains("use 在等"),
+                "{reason}"
+            );
+            assert!(
+                records(&e, "controller_interaction")
+                    .iter()
+                    .any(|row| row.data["interaction"]["background"] == reason),
+                "the person in charge is told"
+            );
+        });
+    }
+}
+
+#[test]
+fn a_wait_for_a_person_who_was_asked_never_expires() {
+    with_clock_behind(500_000, |clock| {
+        let directory = tempfile::tempdir().unwrap();
+        let script = waiting_manager(true);
+        let mut document = document();
+        document["steps"][0]["confirmation"] = json!("human");
+        let (e, _, id) = managed(directory.path(), &script, document);
+        drive_until(&e, || {
+            !records(&e, "workflow_pending_decision").is_empty()
+                && controller(&e, &id)["run_state"] == "waiting"
+        });
+        let row = controller(&e, &id);
+        assert_eq!(row["run_state"], "waiting", "{}", row["reason"]);
+        assert!(row["wait_deadline"].is_null(), "{row}");
+        let turns = script.wakeups().len();
+        // Longer than every pause of a wait that nobody ends, in steps a lease survives.
+        for _ in 0..4 {
+            clock.advance(100_000);
+            drive(&e, 6);
+        }
+        assert_eq!(controller(&e, &id)["run_state"], "waiting");
+        assert_eq!(script.wakeups().len(), turns);
+    });
+}
+
 fn dispatched(
     path: &std::path::Path,
     script: &Arc<Script>,

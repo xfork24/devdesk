@@ -201,6 +201,7 @@ impl Delegations {
                     "missing":if asked {"接收方提问的答复"} else {"接收方的回报"},
                     "source":if asked {"委托方负责人或已签材料"} else {"接收方"},
                     "provider_wait":ticket.value["provider_wait"],
+                    "mover":"delegation",
                     "unblocked_by":"委托状态变化时由平台投递 delegation_update"});
                 if held.is_object() {
                     row["held_up"] = held.clone();
