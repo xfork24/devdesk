@@ -1,0 +1,37 @@
+{
+  "type": "capability",
+  "identity": "domain-onboarding.cap.role.engineer.dsh-glm-5-3",
+  "revision": 10,
+  "scope": "global",
+  "name": "Domain Package Engineering Capability · DSH · GLM 5.3",
+  "role_refs": [
+    "domain-onboarding.role.engineer:1"
+  ],
+  "model_ref": "builtin-model-glm-5-3:1",
+  "harness_ref": "builtin-harness-dsh-multi-provider:3",
+  "skills": [
+    "domain-onboarding.skill.engineer:15"
+  ],
+  "tools": [
+    "builtin-tool-material-process:7",
+    "builtin-tool-workflow-delegation-offer:2",
+    "builtin-tool-workflow-delegation-withdraw:1",
+    "builtin-tool-workflow-delegation-inspect:1",
+    "builtin-tool-workflow-outputs-read:4",
+    "builtin-tool-spec-lint:4",
+    "engineering-tool-repository-prepare:1"
+  ],
+  "data": {
+    "improvement": {
+      "schema_version": 1,
+      "targets": [
+        "workflow",
+        "skill"
+      ]
+    }
+  },
+  "spec_refs": [
+    "domain-onboarding.spec.repository_receipt:1",
+    "domain-onboarding.spec.onboarding_implementation:3"
+  ]
+}

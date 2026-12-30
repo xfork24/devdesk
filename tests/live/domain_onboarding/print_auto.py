@@ -131,7 +131,7 @@ def build_source(folder):
             cfg["tools"] += [
                 "builtin-tool-workflow-delegation-inspect:1",
                 "builtin-tool-workflow-delegation-adopt:1",
-                "builtin-tool-workflow-controller-wait:2",
+                "builtin-tool-workflow-controller-wait:3",
                 "builtin-tool-workflow-events-read:2",
             ]
         elif cfg["type"] == "role" and cfg["identity"].endswith(".coordinator"):

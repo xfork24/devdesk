@@ -17,7 +17,7 @@
   },
   "tool_selections": {
     "material.process.assistant": [
-      "builtin-tool-material-process:6"
+      "builtin-tool-material-process:7"
     ],
     "material.process.local_render": [
       "builtin-tool-material-process:1"
@@ -25,7 +25,7 @@
     "material.process.plan_render": [
       "builtin-tool-material-process:4",
       "builtin-tool-material-process:5",
-      "builtin-tool-material-process:6"
+      "builtin-tool-material-process:7"
     ],
     "package.prepare.managed": [
       "builtin-tool-package-prepare:2"

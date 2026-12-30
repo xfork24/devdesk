@@ -6,7 +6,7 @@
 
 ## 发布目录与授权层次
 
-- 内核目录（[`kernel/core/manifest.json`](../../../kernel/core/manifest.json)）：发布 86 个 `builtin-` 工具定义，其中 79 个由内核平台处理器执行，7 个声明 7 种受管 Harness 的原生能力（`harness.native`）。同一工具的新旧修订分别计数。`spec.lint` 与 `material.process` 两代并存，内置领域包使用新修订。
+- 内核目录（[`kernel/core/manifest.json`](../../../kernel/core/manifest.json)）：发布 88 个 `builtin-` 工具定义，其中 79 个由内核平台处理器执行，7 个声明 7 种受管 Harness 的原生能力（`harness.native`）。同一工具的新旧修订分别计数。`spec.lint` 与 `material.process` 两代并存，内置领域包使用新修订。
 - 工程扩展目录（[`kernel/engineering/manifest.json`](../../../kernel/engineering/manifest.json)）：发布 13 个 `engineering-` 工具定义（其中 `git.candidate`、`git.advance`、`git.publish` 为 `internal`，不进入领域包），仅向在 `requires.extensions` 中声明 `engineering.git/1` 或 `engineering.tests/1` 的领域项目开放。
 - 通用工作区扩展：内置 `core.workspace/1` 另提供文件工作区的准备、写入、快照和导出，四个工具定义在 [`kernel/core-workspace/tools`](../../../kernel/core-workspace/tools)，处理器见 [`core_workspace.rs`](../../../crates/adapters/src/extensions/core_workspace.rs)。
 - 已注册平台处理器：默认 Host 的处理器来自 L0、L1 通用工作区、工程 Git 和工程测试，一个处理器可以绑定多个工具定义，例如材料检查与处理共用 `material.process`。Git 组的 `git.candidate`、`git.advance`、`git.publish` 是内部处理器。注册情况可由 `capabilities --print` 核对，实际工具调用仍按项目、Capability 与冻结授权检查。
@@ -14,7 +14,7 @@
 
 平台与领域工具给模型的调用名为 `devdesk_` 前缀加点号转下划线后的 `qualified_name`（本文以 `qualified_name` 展示）。下表“Schema 必需字段”仅列出 JSON Schema 的 `required`，运行时还会强制核对项目作用域、会话/轮次身份、版本前置条件与权限锁。
 
-## 1. 内核平台工具（79 个）
+## 1. 内核平台工具（81 个）
 
 ### 全局能力目录与操作（5 个）
 
@@ -129,7 +129,7 @@
 | `workflow.outputs.read` | [Read Workflow Outputs](../../../kernel/core/tools/builtin-tool-workflow-outputs-read-v4.json) | `ids`（支持 `pointer`、`offset`、`max_bytes` 分块） |
 | `workflow.execution.inspect` | [Inspect Workflow Execution](../../../kernel/core/tools/builtin-tool-workflow-execution-inspect-v2.json) | `execution_id` |
 | `workflow.change.preview` | [Preview Workflow Changes](../../../kernel/core/tools/builtin-tool-workflow-change-preview-v5.json) | `changeset`。只读预演的错误记入调用历史，不计入连续三次提交失败的暂停条件，也不能重置已有失败次数。 |
-| `workflow.controller.wait` | [Wait for Workflow Events](../../../kernel/core/tools/builtin-tool-workflow-controller-wait-v2.json) | `plan_revision_id`、`delivery_id`、`summary` |
+| `workflow.controller.wait` | [Wait for Workflow Events](../../../kernel/core/tools/builtin-tool-workflow-controller-wait-v3.json) | `plan_revision_id`、`delivery_id`、`summary` |
 | `workflow.controller.notify` | [Notify Workflow Operators](../../../kernel/core/tools/builtin-tool-workflow-controller-notify-v3.json) | `plan_revision_id`、`interaction` |
 | `workflow.start` | [Start Workflow](../../../kernel/core/tools/builtin-tool-workflow-start-v5.json) | `workflow_ref`、`role_agent_bindings`、`expected_revision` |
 | `workflow.step.dispatch` | [Dispatch Workflow Step](../../../kernel/core/tools/builtin-tool-workflow-step-dispatch-v4.json) | `plan_revision_id`、`step`、`expected_revision`、`control_version`、`expected_step_revision`、`execution_id` |
@@ -158,7 +158,7 @@
 | `entities.patch` | [Patch Entities](../../../kernel/core/tools/builtin-tool-entities-patch-v1.json) | `items`（每项含 `id`、`expected_revision`、`set`） |
 | `materials.capture` | [Capture Input Artifacts](../../../kernel/core/tools/builtin-tool-materials-capture-v2.json) | 无（仍需运行上下文） |
 | `material.process` | [Inspect Authorized Materials v1](../../../kernel/core/tools/builtin-tool-material-inspect-v1.json)、[v2](../../../kernel/core/tools/builtin-tool-material-inspect-v2.json) | `operation=inspect`、`materials`，最多 8 项。v2 支持工作流步骤的材料短引用 `ref` |
-| `material.process` | [Process Project Materials v4](../../../kernel/core/tools/builtin-tool-material-process-v4.json)、[v5](../../../kernel/core/tools/builtin-tool-material-process-v6.json) | `operation`、`materials`，v5 支持材料短引用 `ref`。操作包括试算与制表、`recognize`/`workbook`/`workbook_read` 及 [layout、extract、可选校准与报表规则 v2](../../sdk/material-v4.md) |
+| `material.process` | [Process Project Materials v4](../../../kernel/core/tools/builtin-tool-material-process-v4.json)、[v7](../../../kernel/core/tools/builtin-tool-material-process-v7.json) | `operation`、`materials`，v7 支持材料短引用 `ref`。操作包括试算与制表、`recognize`/`workbook`/`workbook_read` 及 [layout、extract、可选校准与报表规则 v2](../../sdk/material-v4.md) |
 
 材料以项目范围内带修订和 SHA-256 的引用传递。Host 负责收件、校验、授权与封存，SDK 中的独立处理进程只接收授权字节。分析返回位置和是否截断。制表核对原件后回读成品，返回材料引用。参见[双表日报接入指南](../../sdk/grouped-reports.md)。
 

@@ -139,8 +139,8 @@
       "target": "domain.workflow.start",
       "effect": "start",
       "fixed": {
-        "workflow_ref": "domain-onboarding.model_review:12",
-        "standard_ref": "domain-onboarding.consultation:13"
+        "workflow_ref": "domain-onboarding.model_review:13",
+        "standard_ref": "domain-onboarding.consultation:14"
       }
     },
     "snapshot": {

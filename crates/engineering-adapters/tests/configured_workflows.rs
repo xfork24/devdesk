@@ -4536,7 +4536,7 @@ fn persisted_evidence_case(large: bool, paging_tool: bool, paged_material: bool)
             "builtin-tool-workflow-outputs-read:4",
         ];
         if paged_material {
-            tools.push("builtin-tool-material-process:6");
+            tools.push("builtin-tool-material-process:7");
         }
         let capability = command(&workbench,"capability.create",None,json!({"name":"Evidence reader","model_ref":DEFAULT_MODEL_ID,"harness_ref":DEFAULT_HARNESS_ID,"skills":[],"tools":tools,"data":{}})).unwrap();
         agent = command(&workbench,"agent.revise",agent["id"].as_str(),json!({"name":"Evidence reader","role_ref":role["id"],"capability_ref":capability["id"],"data":{}})).unwrap();
@@ -4576,7 +4576,7 @@ fn persisted_evidence_case(large: bool, paging_tool: bool, paged_material: bool)
         consumer["access"]["tool_refs"]
             .as_array_mut()
             .unwrap()
-            .push(json!("builtin-tool-material-process:6"));
+            .push(json!("builtin-tool-material-process:7"));
     }
     recorder.responses.lock().unwrap().extend([
         json!({"status":"completed","summary":"实际记录已交付","outputs":outputs}),
@@ -10075,7 +10075,7 @@ fn diagnostic_configuration_queries_are_read_only_and_project_bound() {
         ),
         (
             "read",
-            json!({"id":"builtin-tool-material-process:6"}),
+            json!({"id":"builtin-tool-material-process:7"}),
             true,
         ),
         ("read", json!({"id":"unrelated-session"}), false),
@@ -10111,7 +10111,7 @@ fn diagnostic_configuration_queries_are_read_only_and_project_bound() {
             if name == "catalog" {
                 assert!(body["total"].as_u64().unwrap() > 0);
             } else {
-                assert_eq!(body["record_ref"]["id"], "builtin-tool-material-process:6");
+                assert_eq!(body["record_ref"]["id"], "builtin-tool-material-process:7");
             }
         }
         assert_eq!(instance(&e, &run["id"])["status"], "completed");

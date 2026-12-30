@@ -10424,6 +10424,7 @@
     "builtin-tool-material-process:4": [],
     "builtin-tool-material-process:5": [],
     "builtin-tool-material-process:6": [],
+    "builtin-tool-material-process:7": [],
     "builtin-tool-materials-capture:2": [
       {
         "reference": "builtin-devdesk-workflow-smoke:1",
@@ -12672,6 +12673,7 @@
     "builtin-tool-workflow-controller-notify:2": [],
     "builtin-tool-workflow-controller-notify:3": [],
     "builtin-tool-workflow-controller-wait:2": [],
+    "builtin-tool-workflow-controller-wait:3": [],
     "builtin-tool-workflow-decision-accept:1": [],
     "builtin-tool-workflow-decision-request:5": [],
     "builtin-tool-workflow-decision-request:6": [],

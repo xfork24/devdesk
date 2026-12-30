@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "core-v28",
+  "bundle_version": "core-v29",
   "usage_index": "reference-usage.json",
   "types": {
     "role": [
@@ -419,6 +419,7 @@
       "tools/builtin-tool-workflow-complete-v3.json",
       "tools/builtin-tool-workflow-controller-notify-v2.json",
       "tools/builtin-tool-workflow-controller-wait-v2.json",
+      "tools/builtin-tool-workflow-controller-wait-v3.json",
       "tools/builtin-tool-workflow-decision-accept-v1.json",
       "tools/builtin-tool-workflow-decision-request-v5.json",
       "tools/builtin-tool-workflow-delegation-adopt-v1.json",
@@ -462,6 +463,7 @@
       "tools/builtin-tool-workflow-outputs-read-v4.json",
       "tools/builtin-tool-workflow-rework-preview-v3.json",
       "tools/builtin-tool-material-process-v6.json",
+      "tools/builtin-tool-material-process-v7.json",
       "tools/builtin-tool-workflow-change-preview-v5.json",
       "tools/builtin-tool-workflow-change-apply-v6.json",
       "tools/builtin-tool-workflow-step-input-v4.json",

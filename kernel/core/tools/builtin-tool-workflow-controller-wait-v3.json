@@ -1,0 +1,53 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-workflow-controller-wait",
+  "revision": 3,
+  "name": "Wait for Workflow Events",
+  "scope": "global",
+  "data": {
+    "qualified_name": "workflow.controller.wait",
+    "description": "让协调 Agent 挂起，直到指定的流程事件发生或超时，避免空转轮询。还有可以重试或返工的执行没有处理时会拒绝（`technical_recovery_pending`）：先按行动清单处理列出的执行，再登记等待。核对后认为不应重试或返工，或清单给出的操作被拒而自己无法解决时，照抄拒绝回执里 `stop_and_explain` 的参数停下，写明卡在哪里、需要谁处理。",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance_id": {
+          "type": "string"
+        },
+        "plan_revision_id": {
+          "type": "string"
+        },
+        "delivery_id": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 8192
+        },
+        "waiting_for": {
+          "type": "array",
+          "description": "可省略。流程 instance_id、步骤 execution_id、人工决定或分段派发回执的 id，或已发出的跨项目委托的 delegation_id，照抄原值。",
+          "maxItems": 32,
+          "items": {
+            "type": "string"
+          }
+        },
+        "timeout_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600
+        }
+      },
+      "required": [
+        "plan_revision_id",
+        "delivery_id",
+        "summary"
+      ],
+      "additionalProperties": false
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

@@ -2,7 +2,7 @@
 
 本页说明 `material.process` 的表单定位（`layout`、`extract`）、置信度校准、变长明细和多表核算。文档与表格的基础操作见[文档、图像与 Excel](office-materials.md)，识别引擎见 [OCR](ocr.md)。这些操作由开发 Host 提供，集群运行时目前只支持 `recognize` 和 `sheet_write`。
 
-新工作流和 Agent 绑定 [`builtin-tool-material-process:6`](../../kernel/core/tools/builtin-tool-material-process-v6.json)。修订 6 与修订 5 的参数相同，补充了各操作的文件数说明。修订 5 的操作与修订 4 相同，只收紧了 `materials` 的写法：每项要么只写短引用 `{"ref": "..."}`，要么写 `material_id` 和 `sha256`，两种写法不能混用。`render` 只接受完整引用。已绑定修订 4 的包继续可用。
+新工作流和 Agent 绑定 [`builtin-tool-material-process:7`](../../kernel/core/tools/builtin-tool-material-process-v6.json)。修订 6 与修订 5 的参数相同，补充了各操作的文件数说明。修订 5 的操作与修订 4 相同，只收紧了 `materials` 的写法：每项要么只写短引用 `{"ref": "..."}`，要么写 `material_id` 和 `sha256`，两种写法不能混用。`render` 只接受完整引用。已绑定修订 4 的包继续可用。
 
 工作台在领域清单声明 `material.process`。Host 负责项目、授权、原件和命令回执，处理在隔离进程中进行。字段名、单位、阈值和签署人由领域决定。
 

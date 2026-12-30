@@ -35,7 +35,7 @@ def verify_capabilities_and_budget(archive, defaults):
             if tool.startswith("builtin-tool-material-")
         ]
         if role.startswith("software-development.role-developer:"):
-            assert tools == ["builtin-tool-material-process:6"], (role, tools)
+            assert tools == ["builtin-tool-material-process:7"], (role, tools)
             developer_verified = True
             continue
         assert tools == ["builtin-tool-material-inspect:2"], (role, tools)

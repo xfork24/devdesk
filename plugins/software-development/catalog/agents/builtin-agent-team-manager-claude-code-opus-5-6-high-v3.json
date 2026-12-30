@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-team-manager-claude-code-opus-5-6-high",
+  "revision": 3,
+  "name": "Team Manager · Claude Code · Claude Opus 5.6 High",
+  "scope": "global",
+  "role_ref": "software-development.role-team-manager:3",
+  "capability_ref": "software-development.capability-team-manager-claude-code-opus-5-6-high:3",
+  "data": {}
+}

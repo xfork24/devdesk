@@ -67,6 +67,10 @@
       "domain-onboarding.clarification:10": {
         "input": "request",
         "outputs": {}
+      },
+      "domain-onboarding.clarification:11": {
+        "input": "request",
+        "outputs": {}
       }
     }
   },
@@ -155,6 +159,10 @@
         "outputs": {}
       },
       "domain-onboarding.model_review:12": {
+        "input": "request",
+        "outputs": {}
+      },
+      "domain-onboarding.model_review:13": {
         "input": "request",
         "outputs": {}
       }
@@ -463,6 +471,10 @@
         "outputs": {}
       },
       "domain-onboarding.onboarding:23": {
+        "input": "request",
+        "outputs": {}
+      },
+      "domain-onboarding.onboarding:24": {
         "input": "request",
         "outputs": {}
       }
