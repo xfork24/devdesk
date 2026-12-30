@@ -230,11 +230,11 @@ impl ImprovementPolicy {
         if let Some(budget) = &self.budget {
             budget.validate()?;
         }
-        check_not_self_referential(&self.baseline_ref, &self.closure())?;
         let base = reference(catalog, &self.baseline_ref, "workflow", scope)?;
         if let Some(grant) = &self.diagnosis {
             return grant.validate(self, catalog, scope);
         }
+        check_not_self_referential(&self.baseline_ref, &self.closure())?;
         require(
             !self.matching.accepts_findings() || self.platform.is_some(),
             "只有源码交付策略可以接收转交的问题",

@@ -174,7 +174,7 @@ impl Engine {
         let snapshot = self.store.configuration_snapshot()?;
         let state = &snapshot.state;
         let current = adoption::current(state, project)?;
-        let baseline = text(&current.data, "workflow_ref")?;
+        let baseline = adoption::selected_workflow(current)?;
         let effective = adoption::effective(state, current, &baseline)?;
         let usable = |kind: &'static str| {
             snapshot.records(kind).filter(|row| {

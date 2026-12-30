@@ -77,7 +77,7 @@ function Finding({
         {data.status === "classified" && known === "unknown"
           ? "诊断完成 · 归因待确认"
           : findingStatuses[data.status] || data.status}
-        {data.repairs?.length > 0 && " · 修过但又出现"}
+        {data.repairs?.some((row: Row) => !row.returned) && " · 修过但又出现"}
         {data.same_cause?.length > 0 &&
           ` · 同一根因还有 ${data.same_cause.length} 条`}
         {data.corrected && " · 诊断已更正"}

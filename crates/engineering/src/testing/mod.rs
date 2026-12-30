@@ -96,6 +96,50 @@ impl TestCommand {
             "测试环境仅允许非凭据配置",
         )
     }
+
+    /// The commands whose own report proves how many cases ran. The runner of the package
+    /// (`runtime/project-tests.py`) refuses every other one, so settings must not keep one.
+    fn validate_regression(&self) -> Result<()> {
+        const RUNNERS: [&[&str]; 6] = [
+            &["node", "--test"],
+            &["cargo", "test"],
+            &["go", "test", "-v"],
+            &["python3", "-m", "unittest"],
+            &["python3", "-m", "pytest"],
+            &["pytest"],
+        ];
+        let argv: Vec<&str> = self.argv.iter().map(String::as_str).collect();
+        let direct = argv == ["npm", "test"] || RUNNERS.iter().any(|run| argv.starts_with(run));
+        if !direct {
+            return Err(err(
+                "invalid_params",
+                format!(
+                    "项目回归不能使用命令“{}”。请直接运行测试命令，可用的有 node --test、npm test、cargo test、go test -v、python3 -m unittest、python3 -m pytest 和 pytest。安装依赖等操作请写在准备步骤中",
+                    self.argv.join(" ").chars().take(200).collect::<String>()
+                ),
+            ));
+        }
+        let unknown = argv.strip_prefix(&["node", "--test"]).and_then(|rest| {
+            rest.iter()
+                .find(|arg| arg.starts_with('-') && **arg != "--test-reporter=tap")
+        });
+        if let Some(option) = unknown {
+            return Err(err(
+                "invalid_params",
+                format!("项目回归的 node --test 只能带 --test-reporter=tap 选项，请去掉 {option}"),
+            ));
+        }
+        let replaced = ["PATH", "NODE_OPTIONS", "NODE_PATH", "RUSTC_WRAPPER"]
+            .into_iter()
+            .find(|name| self.environment.contains_key(*name));
+        match replaced {
+            Some(name) => Err(err(
+                "invalid_params",
+                format!("项目回归不能设置环境变量 {name}，它会改变测试命令本身"),
+            )),
+            None => Ok(()),
+        }
+    }
 }
 pub fn test_relative_path(file: &str) -> bool {
     !file.starts_with(['/', '-'])
@@ -238,6 +282,9 @@ impl VerificationConfiguration {
                 regression.validate()?;
             }
             regression.validate_parameters()?;
+            if let Some(command) = &regression.command {
+                command.validate_regression()?;
+            }
         }
         Ok(())
     }
@@ -295,5 +342,57 @@ impl VerificationRecipe {
             command.validate()?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn saved(argv: &[&str], environment: serde_json::Value) -> Result<()> {
+        serde_json::from_value::<VerificationConfiguration>(json!({
+            "language":"JavaScript","independent_runner":"node_test",
+            "regression":{"runner":"command","files":["package.json"],"timeout_seconds":60,
+                "command":{"argv":argv,"environment":environment},
+                "preparation":[{"argv":["sh","-c","npm ci --offline && npm run build"]}]}
+        }))
+        .unwrap()
+        .validate()
+    }
+
+    #[test]
+    fn a_regression_command_the_runner_would_refuse_is_not_saved() {
+        for argv in [
+            &["npm", "test"][..],
+            &["node", "--test", "tests/a.test.mjs"],
+            &["node", "--test", "--test-reporter=tap", "tests"],
+            &["cargo", "test", "--workspace"],
+            &["go", "test", "-v", "./..."],
+            &["python3", "-m", "unittest", "tests.a"],
+            &["python3", "-m", "pytest", "-q"],
+            &["pytest"],
+        ] {
+            saved(argv, json!({})).unwrap_or_else(|error| panic!("{argv:?}: {}", error.message));
+        }
+        for argv in [
+            &["sh", "-c", "python3 check.py && node --test"][..],
+            &["npm", "run", "test"],
+            &["go", "test", "./..."],
+            &["python3", "check.py"],
+        ] {
+            let error = saved(argv, json!({})).unwrap_err();
+            assert_eq!(error.code, "invalid_params");
+            assert!(error.message.contains(&argv.join(" ")), "{}", error.message);
+            assert!(error.message.contains("node --test"), "{}", error.message);
+        }
+        let option = saved(&["node", "--test", "--test-only"], json!({})).unwrap_err();
+        assert!(option.message.contains("--test-only"), "{}", option.message);
+        let environment = saved(&["pytest"], json!({"PATH":"/tmp"})).unwrap_err();
+        assert!(
+            environment.message.contains("PATH"),
+            "{}",
+            environment.message
+        );
     }
 }

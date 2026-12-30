@@ -38,6 +38,11 @@ pub(super) fn effective(
     selection: &ConfigurationRecord,
     baseline: &str,
 ) -> Result<ProjectState> {
+    // A project whose manager plans every work freely has no workflow of its own. Its findings
+    // are diagnosed all the same, a diagnosis changes nothing the project selected.
+    if baseline == triage::DIAGNOSIS_WORKFLOW && selection.data["workflow_ref"].is_null() {
+        return Ok(state.clone());
+    }
     let (catalog, roots) = effective_roots(state, selection)?;
     require(
         roots.iter().any(|r| r == baseline),
@@ -50,6 +55,19 @@ pub(super) fn effective(
     Ok(catalog)
 }
 
+/// The workflow the project works by. A change is proposed against it.
+pub(super) fn selected_workflow(selection: &ConfigurationRecord) -> Result<Id> {
+    selection.data["workflow_ref"]
+        .as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| {
+            err(
+                "configuration_required",
+                "项目没有选择工作流，不能提出改动。请在项目设置中选择工作流并保存，之后自动继续",
+            )
+        })
+}
+
 pub(super) fn effective_roots(
     state: &ProjectState,
     selection: &ConfigurationRecord,
@@ -59,7 +77,7 @@ pub(super) fn effective_roots(
         catalog.governance.extend(project.sources);
         project.snapshot.root_workflow_refs
     } else {
-        vec![text(&selection.data, "workflow_ref")?]
+        vec![selected_workflow(selection)?]
     };
     Ok((catalog, roots))
 }

@@ -707,6 +707,7 @@ test("转交修复：源码项目按仓库自动找到，接收设置由平台�
     observe: true,
     diagnose: true,
   };
+  let stopped = false;
   let configured = 0;
   let sources: object = {
     platform: { repository: "o/platform", reason: "没有项目连接 o/platform" },
@@ -735,6 +736,12 @@ test("转交修复：源码项目按仓库自动找到，接收设置由平台�
       if (step.action === "hand_over") {
         data.status = "repairing";
         data.repair = { round: 1, ...step };
+      } else if (step.action === "return") {
+        const returned = { at: 1764555000000, reason: step.reason };
+        data.repairs = [{ ...(data.repair as object), returned }];
+        data.status = "classified";
+        delete data.repair;
+        stopped = false;
       } else {
         data.status = "watching";
         data.repair = {
@@ -750,6 +757,12 @@ test("转交修复：源码项目按仓库自动找到，接收设置由平台�
     if (params.view === "experience")
       return reply({ revision: 1, data: preferences });
     if (params.view === "source_projects") return reply(sources);
+    if (params.id === "workflow_improvement_request:9")
+      return reply({
+        data: stopped
+          ? { status: "blocked", reason: "项目选择已改变" }
+          : { status: "delivering" },
+      });
     if (params.view === "receiver")
       return reply({
         policy_id: "finding-repairs",
@@ -846,6 +859,23 @@ test("转交修复：源码项目按仓库自动找到，接收设置由平台�
       },
     },
   });
+  // The request stops without a repair: the finding can be handed over again.
+  stopped = true;
+  await page.reload();
+  await list.getByRole("button", { name: "查看证据" }).click();
+  await expect(list).toContainText("修复请求已停止：项目选择已改变");
+  await list.getByRole("button", { name: "退回待处理，重新转交" }).click();
+  await list.getByRole("button", { name: "查看证据" }).click();
+  await expect(list).toContainText("第 1 次转交没有完成");
+  expect(sent.at(-1)).toMatchObject({
+    target: id,
+    payload: {
+      finding: { action: "return", reason: "修复请求已停止：项目选择已改变" },
+    },
+  });
+  await next.click();
+  await confirm.click();
+  await expect(list).toContainText("修复中");
   await list.getByRole("button", { name: "修复已上线" }).click();
   await list.getByLabel("修复所在的版本或提交").fill("abc123");
   await list.getByRole("button", { name: "开始观察是否复发" }).click();

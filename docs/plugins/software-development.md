@@ -184,7 +184,7 @@ Task 验收时尚未合入，验收 Agent 通过本轮 `candidate_test_evidence.
 
 ### 项目回归与测试入口发现
 
-正式回归要求报告器核对实际用例数、失败数和跳过数。`command` 按冻结的入口识别 `cargo test`、`go test -v`、`python3 -m unittest`、`python3 -m pytest`、`pytest` 和 `node --test`。`npm test` 仅接受直接运行 Node 测试且无前后置脚本的项目。需要安装依赖时单列 `preparation`。任意脚本打印摘要、空文件占位、重复摘要和含跳过的结果均不能作为通过证据。
+正式回归要求报告器核对实际用例数、失败数和跳过数。`command` 按冻结的入口识别 `cargo test`、`go test -v`、`python3 -m unittest`、`python3 -m pytest`、`pytest` 和 `node --test`。`npm test` 仅接受直接运行 Node 测试且无前后置脚本的项目。保存设置时会核对命令，其他命令（包括 `sh -c`）不能保存。需要安装依赖时单列 `preparation`。任意脚本打印摘要、空文件占位、重复摘要和含跳过的结果均不能作为通过证据。
 
 项目回归由 `engineering-tool-project-tests:3` 在源分支（`regression`）与合入候选（`merge_regression`）两个阶段执行。候选的源码树、配方、镜像和环境与源版本相同时，返回同一次执行的回执并附 `reuse` 记录（原执行、两个提交、相同的树摘要），否则单独执行。测试配方来源于仓库预检生成的 `test_configuration`：
 

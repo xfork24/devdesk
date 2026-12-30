@@ -273,19 +273,22 @@ impl ReceiptVerifier for Report {
         let (code, message, kind) = match self.recovery(args, receipt)? {
             RecoveryAdvice::Environment => (
                 "project_regression_environment",
-                "项目回归测试环境失败，原报告已保留。修复运行环境后可按原额度重试。",
+                format!(
+                    "项目回归测试环境失败，原报告已保留。{}修复运行环境后可按原额度重试。",
+                    environment_reason(receipt)
+                ),
                 ExecutionFailureKind::Technical,
             ),
             RecoveryAdvice::Assertion => (
                 "project_regression_assertion",
-                "项目回归测试断言失败，原报告已保留。核对原因后可按原额度复测同一候选。",
+                "项目回归测试断言失败，原报告已保留。核对原因后可按原额度复测同一候选。".into(),
                 ExecutionFailureKind::Business,
             ),
             _ => return None,
         };
         Some(WorkflowFailure {
             code: code.into(),
-            message: message.into(),
+            message,
             source_ref: call.into(),
             kind,
             effect: ExecutionFailureEffect::NotApplied,
@@ -346,6 +349,27 @@ impl ReceiptVerifier for Report {
     fn original_contract(&self, value: &Value) -> Option<Value> {
         value["recipe"].is_object().then(|| json!({"cases":value["cases"],"interfaces":value["interfaces"],"recipe":value["recipe"]}))
     }
+}
+
+/// What the runner itself said stopped the run, as one sentence.
+fn environment_reason(receipt: &Value) -> String {
+    if receipt["failure_type"] == "timeout" {
+        return "测试运行超时。".into();
+    }
+    let events = receipt["report"].as_str().unwrap_or_default().lines();
+    let said = events
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|event| event["event"] == "fail")
+        .find_map(|event| {
+            let diagnostic = &event["diagnostic"];
+            diagnostic
+                .pointer("/details/error/message")
+                .or_else(|| diagnostic.get("message"))
+                .and_then(Value::as_str)
+                .map(|text| text.trim().chars().take(300).collect::<String>())
+        })
+        .filter(|text| !text.is_empty());
+    said.map_or_else(String::new, |text| format!("原因：{text}。"))
 }
 
 #[cfg(test)]
@@ -445,6 +469,28 @@ mod tests {
             REPORT.assess(&args, &r).unwrap().outcome,
             EvaluationOutcome::Environment
         );
+    }
+    #[test]
+    fn an_environment_failure_says_what_the_runner_said() {
+        let refused = json!({"devdesk_test_report":1,"event":"fail","classification":"environment",
+            "diagnostic":{"message":"ValueError('the repository carries no domain SDK in .devdesk/ci')"}});
+        let summary = json!({"devdesk_test_report":1,"event":"summary","counts":{"tests":0}});
+        let receipt = json!({"operation_id":"run","candidate":"c","status":"failed","origin":"external",
+            "writer_revoked":true,"expected_failure":false,"exit_code":1,"failure_type":"environment",
+            "assertion_failed":false,"report":format!("{refused}\n{summary}")});
+        let args = json!({"workspace":{"revision":"c"}});
+        let told = |receipt: &Value| {
+            let failure = REPORT.execution_failure("run", &args, receipt).unwrap();
+            assert_eq!(failure.code, "project_regression_environment");
+            failure.message
+        };
+        assert!(told(&receipt).contains("carries no domain SDK in .devdesk/ci"));
+        let mut slow = receipt.clone();
+        slow["failure_type"] = json!("timeout");
+        assert!(told(&slow).contains("测试运行超时"));
+        let mut silent = receipt.clone();
+        silent["report"] = json!("");
+        assert!(!told(&silent).contains("原因："));
     }
     #[test]
     fn v06_different_test_commits_share_only_a_verified_business_baseline() {

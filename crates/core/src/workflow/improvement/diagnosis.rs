@@ -49,7 +49,9 @@ impl Grant {
             let doc: WorkflowDefinition =
                 reference(state, workflow, "workflow", scope)?.decode()?;
             require(
-                roles.insert(identity.definition_id.clone()) && workflow != &p.baseline_ref
+                roles.insert(identity.definition_id.clone())
+                // A project without a workflow of its own is diagnosed against the diagnosis itself.
+                && (workflow != &p.baseline_ref || workflow == triage::DIAGNOSIS_WORKFLOW)
                 && p.required_skill_refs.iter().all(|r|agent.skills.contains(r))
                 && doc.inputs.contains_key("request") && doc.steps.len()==1
                 && doc.steps.first().is_some_and(|s|s.key=="diagnose" && s.outputs.contains_key("report")

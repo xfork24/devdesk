@@ -394,6 +394,13 @@ fn mainline_operation_id(operation: uuid::Uuid) -> uuid::Uuid {
     uuid::Uuid::from_u128(operation.as_u128() ^ 0x6d61696e6c696e650000000000000000)
 }
 
+fn missing_branch(repository: &str, branch: &str) -> Error {
+    err(
+        "git_command_failed",
+        format!("仓库 {repository} 没有分支 {branch}，请核对分支名，或在 GitHub 上建好后重试"),
+    )
+}
+
 impl CliGit {
     pub fn new(root: &Path) -> Result<Self> {
         Ok(Self {
@@ -898,6 +905,9 @@ impl CliGit {
                     None,
                     Duration::from_secs(180),
                 )?;
+                if String::from_utf8_lossy(&fetched.stderr).contains("couldn't find remote ref") {
+                    return Err(missing_branch(repository, mainline));
+                }
                 require(
                     fetched.code == 0,
                     "未完成的仓库下载暂无法续传，请检查 GitHub 登录和网络后核对重试",
@@ -929,12 +939,7 @@ impl CliGit {
         )?;
         let head = self
             .existing_ref(&path, &format!("refs/heads/{mainline}"))?
-            .ok_or_else(|| {
-                err(
-                    "git_command_failed",
-                    format!("仓库 {repository} 没有分支 {mainline}，请核对分支名，或在 GitHub 上建好后重试"),
-                )
-            })?;
+            .ok_or_else(|| missing_branch(repository, mainline))?;
         require(
             self.git(
                 &path,
@@ -3300,11 +3305,18 @@ impl ports::Git for CliGit {
         if let Some(receipt) = self.inspect_original_repository_operation(op)? {
             return Ok(Some(receipt));
         }
+        // The clone is whole but had no such branch, so nothing was built on it. The operator may
+        // have made the branch since: ask the remote again instead of repeating the old answer.
+        let clone = project.join("repository");
+        reject_symlink(&clone)?;
+        let without_branch = clone.try_exists().map_err(storage)?
+            && self
+                .existing_ref(&clone, &format!("refs/heads/{branch}"))?
+                .is_none();
         // A registered local target is only recoverable through its receipt.
         for path in [
             operations.join(format!("worktree-{mainline}.json")),
             operations.join(format!("repository_receipt-{}.json", op.id)),
-            project.join("repository"),
             project
                 .join("execution/worktrees/mainlines")
                 .join(&op.project_id),
@@ -3313,6 +3325,12 @@ impl ports::Git for CliGit {
             if path.try_exists().map_err(storage)? {
                 return Ok(None);
             }
+        }
+        if without_branch {
+            return self.repository_operation(op).map(Some);
+        }
+        if clone.try_exists().map_err(storage)? {
+            return Ok(None);
         }
         let clone = operations.join(format!("clone-{}.json", op.id));
         reject_symlink(&clone)?;

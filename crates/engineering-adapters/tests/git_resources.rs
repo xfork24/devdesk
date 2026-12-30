@@ -1622,6 +1622,43 @@ fn interrupted_clone_rejects_foreign_origin_without_changing_repository() {
 }
 
 #[test]
+fn a_connection_retried_after_the_branch_was_made_asks_the_remote_again() {
+    let root = tempfile::tempdir().unwrap();
+    let project = id();
+    let repo = root
+        .path()
+        .join("projects")
+        .join(&project)
+        .join("repository");
+    fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init", "--bare"]);
+    let remote = "https://github.com/owner/repository.git";
+    git(&repo, &["remote", "add", "origin", remote]);
+    // No network in a test: the request to the remote ends here, at once.
+    git(&repo, &["config", "http.proxy", "http://127.0.0.1:1"]);
+    let adapter = CliGit::new(root.path()).unwrap();
+    let operation = RepositoryOperation {
+        id: id(),
+        project_id: project,
+        action: RepositoryAction::Connect {
+            repository: "owner/repository".into(),
+            mainline: "release".into(),
+            branch_namespace: None,
+        },
+        status: RepositoryOperationStatus::NeedsReconciliation,
+        receipt: None,
+        reason: String::new(),
+        revision: 1,
+    };
+    let first = err(
+        "git_command_failed",
+        "仓库 owner/repository 没有分支 release",
+    );
+    let retried = adapter.resume_connection(&operation, &first).unwrap_err();
+    assert!(retried.message.contains("GitHub"), "{}", retried.message);
+}
+
+#[test]
 fn delivery_sync_preserves_dirty_worktrees_and_recovers_a_lost_checkout() {
     let root = tempfile::tempdir().unwrap();
     let project = id();

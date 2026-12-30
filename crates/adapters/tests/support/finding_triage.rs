@@ -251,7 +251,8 @@ fn settled(e: &Engine, form: &str) -> Value {
         .map(|r| json!([r.data["status"], r.data["reason"]]))
         .collect();
     let waits = waits(e);
-    panic!("no judgement for {form}: {requests:?}, {waits:?}");
+    let open = load(e, json!({"view":"findings","status":"observing"}));
+    panic!("no judgement for {form}: {requests:?}, {waits:?}, {open}");
 }
 
 fn decide(e: &Engine, finding: &Value, decision: Value) -> Result<Value> {
@@ -1230,6 +1231,32 @@ fn the_diagnosis_keeps_its_own_runtime_and_waits_for_what_that_needs() {
     let result = settled(&e, "invalid_params");
     assert_eq!(result["data"]["judged"]["agent_ref"], AGENT);
     assert_eq!(requests(&e).len(), 1);
+}
+
+#[test]
+fn a_project_whose_manager_plans_freely_is_diagnosed_without_a_workflow_of_its_own() {
+    let temp = tempfile::tempdir().unwrap();
+    let e = setup(temp.path());
+    let project = e.store.project_id().unwrap();
+    let state = e.store.snapshot().unwrap();
+    let mut chosen = state
+        .governance
+        .iter()
+        .filter(|row| row.r#type == "project_configuration" && row.definition_id == project)
+        .max_by_key(|row| row.revision)
+        .unwrap()
+        .data
+        .clone();
+    chosen["workflow_ref"] = Value::Null;
+    chosen["orchestration"] = json!({"mode":"agent_auto"});
+    chosen["orchestrator_role_ref"] = json!(ROLES[0]);
+    chosen["role_agent_bindings"][ROLES[0]] = json!(crate::runtime::shipped(
+        "software-development.agent-gpt-6-2-sol-team-manager"
+    ));
+    cmd(&e, "project.configuration.update", Some(&project), chosen).unwrap();
+    refused(&e, "invalid_params", "缺少材料编号");
+    let result = settled(&e, "invalid_params");
+    assert_eq!(result["data"]["judged"]["agent_ref"], AGENT);
 }
 
 #[test]

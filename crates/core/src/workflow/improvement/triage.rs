@@ -12,7 +12,7 @@ pub(super) const DIAGNOSIS: &str = "finding-diagnosis";
 /// The diagnosis never follows the runtime of a project, so every project is judged alike.
 const DIAGNOSIS_DUTY: &str = "finding_diagnosis";
 const DIAGNOSTIC_ROLE: &str = "builtin-devdesk-role-administrator:2";
-const DIAGNOSIS_WORKFLOW: &str = "builtin-devdesk-workflow-finding-diagnosis:2";
+pub(super) const DIAGNOSIS_WORKFLOW: &str = "builtin-devdesk-workflow-finding-diagnosis:2";
 const DIAGNOSIS_SKILLS: [&str; 2] = [
     "builtin-skill-agent-improvement:1",
     "builtin-skill-finding-diagnosis:2",
@@ -113,6 +113,8 @@ pub(super) enum RepairStep {
     Deployed { version: String },
     /// End it by hand, where the place gives no evidence of clean uses.
     Close { reason: String },
+    /// The request stopped without a repair: the finding waits for a hand-over again, as a new round.
+    Return { reason: String },
 }
 
 /// What the facts settle without a model: trouble of an outside service, and trouble the
@@ -613,7 +615,7 @@ impl Engine {
         let policy: ImprovementPolicy = serde_json::from_value(json!({
             "enabled":true, "policy_id":DIAGNOSIS,
             "matching":{"sources":["finding"]},
-            "baseline_ref":text(&selected.data,"workflow_ref")?, "selection_ref":selected.id,
+            "baseline_ref":selected.data["workflow_ref"].as_str().unwrap_or(DIAGNOSIS_WORKFLOW), "selection_ref":selected.id,
             "proposer_ref":diagnoser, "proposal_workflow_ref":DIAGNOSIS_WORKFLOW,
             "required_skill_refs":DIAGNOSIS_SKILLS, "max_attempts":1,
             "diagnosis":{"delegates":{}},
@@ -806,7 +808,7 @@ impl Engine {
                 members = self.repaired_members(project, &data)?;
                 for member in &mut members {
                     // One that is in use already is not put into use a second time.
-                    if matches!(step, RepairStep::Close { .. })
+                    if matches!(step, RepairStep::Close { .. } | RepairStep::Return { .. })
                         || member.data["status"] == "repairing"
                     {
                         repair::decided(&mut member.data, step.clone(), operator)?;

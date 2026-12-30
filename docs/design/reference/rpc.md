@@ -215,7 +215,7 @@
 |---|---|
 | 当前项目 | `preferences`：`provide`、`receive`、`blocked` 和两项自动化默认值，另有 `observe`（观察本项目的运行记录）和 `diagnose`（用只读诊断处理规则定不了的问题）。后两项在新项目默认开启，缺省为关闭 |
 | 本人经验快照 | `agent_ref`、`observations`、`reason`。空列表表示本项目专用，`withdraw=true` 撤回 |
-| 问题编号 | `finding`：`{"action":"judge","category","disposition","reason"}` 由操作员判断，`diagnose` 重新诊断，`hand_over`、`deployed`、`close` 记录转交、上线和结束观察，`deployed` 也用于没有转交、直接在源码修好的问题，`learn` 保存经人改写的经验教训 |
+| 问题编号 | `finding`：`{"action":"judge","category","disposition","reason"}` 由操作员判断，`diagnose` 重新诊断，`hand_over`、`deployed`、`close` 记录转交、上线和结束观察，`return` 把修复请求已停止的问题退回待处理，再次转交算新的一轮，`deployed` 也用于没有转交、直接在源码修好的问题，`learn` 保存经人改写的经验教训 |
 | 接收策略编号 | `repair`（`issue` 与 `digest`），产生一条改进请求 |
 | 经验教训编号 | `lesson`：`activate`、`suspend` 或 `retire` |
 | 已完成的请求 | `publication`（`publish`、`withdraw`、`revoke`）和 `candidate_digest`，正式共享方法 |

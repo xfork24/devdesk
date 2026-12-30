@@ -8699,6 +8699,8 @@
               "title":{"type":"string","minLength":1},"lesson":{"type":"string","minLength":1}}},
             {"required":["action","version"],"additionalProperties":false,"properties":{"action":{"const":"deployed"},
               "version":{"type":"string","minLength":1,"maxLength":256,"description":"The version or commit that carries the repair"}}},
+            {"required":["action","reason"],"additionalProperties":false,"properties":{"action":{"const":"return","description":"The request stopped without a repair. The finding waits for a hand-over again, as a new round."},
+              "reason":{"type":"string","minLength":1,"maxLength":2048}}},
             {"required":["action","reason"],"additionalProperties":false,"properties":{"action":{"const":"close"},
               "reason":{"type":"string","minLength":1,"maxLength":2048}}}
           ]}}},

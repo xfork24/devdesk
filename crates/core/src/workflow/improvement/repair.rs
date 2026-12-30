@@ -279,6 +279,22 @@ pub(super) fn decided(data: &mut Value, step: triage::RepairStep, operator: &Val
             data["repair"]["closed"] = json!({"at":now(),"by":operator,"reason":reason.trim()});
             data["status"] = json!("closed");
         }
+        Return { reason } => {
+            require(
+                matches!(
+                    data["status"].as_str(),
+                    Some("repairing" | "repair_blocked")
+                ),
+                "只有正在修复或修复已停止的问题可以退回待处理",
+            )?;
+            require(
+                !reason.trim().is_empty() && reason.len() <= 2048,
+                "请写明退回的理由",
+            )?;
+            data["repair"]["returned"] = json!({"at":now(),"by":operator,"reason":reason.trim()});
+            set_aside(data);
+            data["status"] = json!("classified");
+        }
     }
     Ok(())
 }
@@ -602,6 +618,27 @@ mod tests {
         recurred(&mut data, at + 1);
         assert_eq!(data["status"], "classified");
         assert_eq!(round(&data), 2);
+    }
+
+    #[test]
+    fn a_stopped_repair_can_be_handed_over_again_as_a_new_round() {
+        let back = || RepairStep::Return {
+            reason: "接收项目的请求已停止".into(),
+        };
+        let mut data = classified();
+        assert!(decided(&mut data, back(), &Value::Null).is_err());
+        decided(&mut data, hand_over(), &Value::Null).unwrap();
+        let first = identity("p", "f", round(&data));
+        decided(&mut data, back(), &Value::Null).unwrap();
+        assert_eq!(data["status"], "classified");
+        assert!(data["repairs"][0]["returned"]["reason"].is_string());
+        // The round names the request, so the next hand-over is not answered by the stopped one.
+        assert_ne!(first, identity("p", "f", round(&data)));
+        decided(&mut data, hand_over(), &Value::Null).unwrap();
+        assert_eq!(data["repair"]["round"], 2);
+        let version = "abc123".to_owned();
+        decided(&mut data, RepairStep::Deployed { version }, &Value::Null).unwrap();
+        assert!(decided(&mut data, back(), &Value::Null).is_err());
     }
 
     #[test]

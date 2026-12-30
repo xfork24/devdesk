@@ -56,6 +56,40 @@ function Replay({ request, projectId, finding }: FindingProps) {
   );
 }
 
+/** A request that stopped never repairs anything: the finding goes back to be handed over again. */
+function StoppedRepair({
+  request,
+  finding,
+  send,
+}: Pick<FindingProps, "request" | "finding"> & { send: SendDecision }) {
+  const { status, repair } = finding.data;
+  const read = useReading(
+    request,
+    "query.workflow_improvement",
+    { project_id: repair?.project_id, id: repair?.request_id },
+    status !== "watching" && Boolean(repair?.request_id && repair.project_id),
+    status,
+  );
+  const stopped: Row | undefined = read.value?.data;
+  if (status === "watching" || stopped?.status !== "blocked") return null;
+  return (
+    <div>
+      <p role="alert">修复请求已停止：{stopped.reason}</p>
+      <ActionButton
+        type="button"
+        onClick={() =>
+          void send(finding, {
+            action: "return",
+            reason: `修复请求已停止：${stopped.reason}`.slice(0, 600),
+          })
+        }
+      >
+        退回待处理，重新转交
+      </ActionButton>
+    </div>
+  );
+}
+
 /** Judges a finding by hand, or corrects the diagnosis. */
 export function Judge({ finding, send }: { finding: Row; send: SendDecision }) {
   const { category, disposition } = finding.data;
@@ -107,8 +141,9 @@ function Repairs({ data }: { data: Row }) {
     <>
       {past.map((row) => (
         <p key={row.round}>
-          第 {row.round} 次修复（{row.version}）没有根治，
-          {findingTime(row.recurred_at)} 再次出现
+          {row.returned
+            ? `第 ${row.round} 次转交没有完成，${findingTime(row.returned.at)} 退回：${row.returned.reason}`
+            : `第 ${row.round} 次修复（${row.version}）没有根治，${findingTime(row.recurred_at)} 再次出现`}
         </p>
       ))}
       {repair && (
@@ -258,6 +293,9 @@ export function FindingDetails({
           </label>
           <ActionButton type="submit">结束观察</ActionButton>
         </ActionForm>
+      )}
+      {allowed && running && (
+        <StoppedRepair request={request} finding={finding} send={send} />
       )}
       {allowed && correctable(data) && (
         <details>
