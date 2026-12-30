@@ -209,6 +209,14 @@ fn d03_explicit_scope_limits_and_preflight_match_dispatch() {
         ],
     );
     let facts = cli.inspect(&c.project, "fixture/local", "main").unwrap();
+    let missing = cli
+        .inspect(&c.project, "fixture/local", "release")
+        .unwrap_err();
+    assert!(
+        missing
+            .message
+            .contains("仓库 fixture/local 没有分支 release")
+    );
     // Differs from the default so the manifest records which budget the export ran under.
     let budget = ExportBudget {
         timeout_ms: 170_000,

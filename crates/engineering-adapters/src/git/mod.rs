@@ -927,7 +927,14 @@ impl CliGit {
             remote == format!("https://github.com/{repository}.git"),
             "仓库 origin 与冻结 GitHub 身份不符",
         )?;
-        let head = self.oid(&path, &format!("refs/heads/{mainline}"))?;
+        let head = self
+            .existing_ref(&path, &format!("refs/heads/{mainline}"))?
+            .ok_or_else(|| {
+                err(
+                    "git_command_failed",
+                    format!("仓库 {repository} 没有分支 {mainline}，请核对分支名，或在 GitHub 上建好后重试"),
+                )
+            })?;
         require(
             self.git(
                 &path,
