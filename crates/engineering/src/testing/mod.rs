@@ -109,12 +109,13 @@ impl TestCommand {
             &["pytest"],
         ];
         let argv: Vec<&str> = self.argv.iter().map(String::as_str).collect();
-        let direct = argv == ["npm", "test"] || RUNNERS.iter().any(|run| argv.starts_with(run));
+        let direct = matches!(argv[..], ["npm" | "pnpm" | "yarn", "test"])
+            || RUNNERS.iter().any(|run| argv.starts_with(run));
         if !direct {
             return Err(err(
                 "invalid_params",
                 format!(
-                    "项目回归不能使用命令“{}”。请直接运行测试命令，可用的有 node --test、npm test、cargo test、go test -v、python3 -m unittest、python3 -m pytest 和 pytest。安装依赖等操作请写在准备步骤中",
+                    "项目回归不能使用命令“{}”。请直接运行测试命令，可用的有 node --test、npm test、pnpm test、yarn test、cargo test、go test -v、python3 -m unittest、python3 -m pytest 和 pytest。安装依赖等操作请写在准备步骤中",
                     self.argv.join(" ").chars().take(200).collect::<String>()
                 ),
             ));
@@ -365,6 +366,8 @@ mod tests {
     fn a_regression_command_the_runner_would_refuse_is_not_saved() {
         for argv in [
             &["npm", "test"][..],
+            &["pnpm", "test"],
+            &["yarn", "test"],
             &["node", "--test", "tests/a.test.mjs"],
             &["node", "--test", "--test-reporter=tap", "tests"],
             &["cargo", "test", "--workspace"],

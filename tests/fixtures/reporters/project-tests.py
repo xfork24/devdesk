@@ -76,7 +76,7 @@ def command_runner(command, cwd):
     # Select the protocol from the frozen invocation, never from arbitrary output.
     argv = command['argv']
     refuse_overrides(command)
-    if argv == ['npm', 'test']:
+    if argv in (['npm', 'test'], ['pnpm', 'test'], ['yarn', 'test']):
         scripts = json.loads((cwd / 'package.json').read_text())['scripts']
         if not (scripts.get('pretest') or scripts.get('posttest')) and re.fullmatch(
                 r'node --test(?: [\w./*?-]+)*', scripts['test']):
