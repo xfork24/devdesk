@@ -598,9 +598,11 @@ impl ImprovementLaunch {
     }
 }
 
-// Only the project selection may roll forward. A different delegate, grant,
-// expiry, package, budget or release recipe always breaks this chain. Keeping
-// a floor also prevents a disable/enable cycle from resurrecting old grants.
+// The project selection may roll forward, and so may the package an operator confirmed
+// again after an upgrade: a delivery under way keeps its own frozen workflow. Whether new
+// findings are taken in without asking says nothing about one already taken in. A different
+// delegate, grant, expiry, workflow, budget or release recipe always breaks this chain.
+// Keeping a floor also prevents a disable/enable cycle from resurrecting old grants.
 fn same_delivery_grant(old: &Value, new: &Value) -> bool {
     if !old["platform"].is_object() || old["enabled"] != true || new["enabled"] != true {
         return false;
@@ -608,6 +610,10 @@ fn same_delivery_grant(old: &Value, new: &Value) -> bool {
     let normalize = |raw: &Value| {
         let mut p = raw.clone();
         p["selection_ref"] = Value::Null;
+        p["platform"]["package_digest"] = Value::Null;
+        if let Some(matching) = p["matching"].as_object_mut() {
+            matching.remove("auto_route");
+        }
         if let Some(d) = p["delegation"].as_object_mut() {
             for k in [
                 "configured_revision",
@@ -946,7 +952,14 @@ impl Engine {
             if same_delivery_grant(&row.data, &next)
                 && delivery_selection_compatible(&snapshot.state, &row.data, &next)
             {
-                if row.data["selection_ref"] == next["selection_ref"] {
+                if [
+                    "/selection_ref",
+                    "/platform/package_digest",
+                    "/matching/auto_route",
+                ]
+                .iter()
+                .all(|at| row.data.pointer(at) == next.pointer(at))
+                {
                     next = row.data.clone();
                 } else {
                     let since = row.data["delegation"]["delivery_grant_since"]

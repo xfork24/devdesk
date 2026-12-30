@@ -461,10 +461,15 @@ fn adoption_mode_gates_publication_and_keeps_old_policies_byte_stable() {
 #[test]
 fn only_live_deliveries_follow_a_continuous_unchanged_grant() {
     let original = json!({"enabled":true,"selection_ref":"p:1","platform":{"delivery_workflow_ref":"f:1","package_digest":"abc"},
-        "delegation":{"project_id":"p","delegator":"user","configured_revision":1},"budget":{"max_turns":5}});
+        "delegation":{"project_id":"p","delegator":"user","configured_revision":1},"budget":{"max_turns":5},
+        "matching":{"threshold":1,"auto_route":true}});
     let request = json!({"policy":original,"policy_ref":"p","policy_revision":1,"delivery_execution_id":"root"});
     let mut current = original.clone();
     current["selection_ref"] = json!("p:2");
+    // The operator confirmed the grant again after the package was upgraded.
+    current["platform"]["package_digest"] = json!("upgraded");
+    // The operator no longer lets new findings in without asking.
+    current["matching"] = json!({"threshold":1});
     current["delegation"]["configured_revision"] = json!(2);
     current["delegation"]["delivery_grant_since"] = json!(1);
     let check = |request: &Value, policy: &Value| {
@@ -484,7 +489,8 @@ fn only_live_deliveries_follow_a_continuous_unchanged_grant() {
     for (ptr, changed) in [
         ("/enabled", json!(false)),
         ("/budget/max_turns", json!(3)),
-        ("/platform/package_digest", json!("other")),
+        ("/matching/threshold", json!(2)),
+        ("/platform/delivery_workflow_ref", json!("f:2")),
         ("/delegation/delivery_grant_since", json!(2)),
         ("/delegation/delegator", json!("other")),
     ] {
