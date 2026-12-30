@@ -21,6 +21,10 @@ import "./improvement.css";
 
 interface PageProps {
   settingsOnly?: boolean;
+  /** Set where the request reaches the projects of every package. */
+  crossProject?: boolean;
+  /** The finding a link leads to. */
+  focus?: string;
   request: Request;
   projectId: string;
 }
@@ -28,11 +32,11 @@ interface PageProps {
 export function ProjectImprovement({
   request,
   projectId,
-  settingsOnly,
+  ...options
 }: PageProps) {
   return (
     <ProjectView
-      settingsOnly={settingsOnly}
+      {...options}
       key={projectId}
       request={request}
       projectId={projectId}
@@ -201,7 +205,13 @@ function Strategies({
   );
 }
 
-function ProjectView({ request, projectId, settingsOnly }: PageProps) {
+function ProjectView({
+  request,
+  projectId,
+  settingsOnly,
+  crossProject,
+  focus,
+}: PageProps) {
   const [revision, refresh] = useState(0);
   const reload = () => refresh((n) => n + 1);
   const [advanced, setAdvanced] = useState(false);
@@ -236,6 +246,7 @@ function ProjectView({ request, projectId, settingsOnly }: PageProps) {
     revision,
     onChange: reload,
     allowed: preferences.allowed,
+    crossProject,
     target: String(preferences.data?.repair_project || ""),
   };
   return (
@@ -259,10 +270,9 @@ function ProjectView({ request, projectId, settingsOnly }: PageProps) {
         <DiagnosisSettings {...preferences} />
       </div>
       {preferences.error && <p role="alert">{preferences.error}</p>}
-      {!settingsOnly && <WaitingFindings {...findings} />}
+      {!settingsOnly && <WaitingFindings {...findings} focus={focus} />}
       {chooser}
       <ImprovementCoverage
-        key={projectId}
         allowed={Boolean(preferences.allowed)}
         reload={reload}
         request={request}
@@ -270,7 +280,6 @@ function ProjectView({ request, projectId, settingsOnly }: PageProps) {
         revision={revision}
       />
       <SourceRepairGrant
-        key={projectId}
         request={request}
         projectId={projectId}
         preferences={preferences}

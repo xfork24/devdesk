@@ -2,11 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { directoryEvents, sharedEvents } from "./shared-events";
 import { AgentCatalog } from "../kit/AgentCatalog";
 import { ConfigurationPage } from "../kit/ConfigurationPages";
-import { SETTINGS_PROJECT } from "../kit/finding-state";
+import { SETTINGS_FINDING, SETTINGS_PROJECT } from "../kit/finding-state";
 import { ProjectImprovement } from "../kit/ProjectImprovement";
 import { RawJsonReader } from "../kit/reading";
-import { useReading } from "../kit/reading-state";
-import { ActionButton, ActionSelect } from "../sdk/ActionFeedback";
+import { ActionButton } from "../sdk/ActionFeedback";
 import { WorkbenchSettings } from "../kit/WorkbenchSettings";
 import { ConfigurationScope } from "../kit/configuration-scope";
 import { CatalogSource } from "../kit/catalog-source-context";
@@ -18,7 +17,11 @@ import type { Request, Row } from "../sdk/rpc-types";
 import { readCatalogPages } from "../sdk/catalog-pages";
 import { standaloneRequest as request } from "../sdk/workbench-request";
 import { CoreDiscussion } from "./CoreDiscussion";
-import { useDiscussionScope, useProjectRequest } from "./DiscussionScope";
+import {
+  useDiscussionScope,
+  useOwnedRequest,
+  useProjectRequest,
+} from "./DiscussionScope";
 import { ProjectPicker } from "./ProjectPicker";
 import {
   catalogRoute,
@@ -282,29 +285,6 @@ function CoreConfiguration({
 }) {
   const { route, streamGeneration } = shared;
   const [data, setData] = useState<Row>();
-  const projectId = route.params[SETTINGS_PROJECT] || "";
-  const selectProject = (id: string) =>
-    route.push({ [SETTINGS_PROJECT]: id || null });
-  const [offset, setOffset] = useState(0);
-  const scoped = page === "settings";
-  const directory = useReading(
-    request,
-    "query.project_directory",
-    { limit: 100, project_offset: offset },
-    scoped,
-    streamGeneration,
-  );
-  const projects: Row[] = directory.value?.projects || [];
-  const selected = projects.find((row) => row.id === projectId);
-  // A link may name a project of a later page. Turning a page by hand clears the choice.
-  if (
-    projectId &&
-    directory.value &&
-    !directory.loading &&
-    !selected &&
-    offset + projects.length < directory.value.total_projects
-  )
-    setOffset(offset + 100);
   const [error, setError] = useState("");
   const refresh = useCallback(async () => {
     setData(await request("query.ui_bootstrap", {}, { fresh: true }));
@@ -367,46 +347,6 @@ function CoreConfiguration({
 
   if (error) return <p role="alert">{error}</p>;
   if (!data) return <p role="status">正在读取工作台…</p>;
-  const settingsPicker = scoped && (projects.length > 0 || offset > 0) && (
-    <div className="actions scope-bar">
-      <label className="project-picker">
-        项目范围
-        <ActionSelect
-          value={selected?.id || ""}
-          onChange={(event) => selectProject(event.target.value)}
-        >
-          <option value="">全局</option>
-          {projects.map((project) => (
-            <option key={project.id} value={project.id}>
-              {project.title || project.id}
-            </option>
-          ))}
-        </ActionSelect>
-      </label>
-      {offset > 0 && (
-        <ActionButton
-          type="button"
-          onClick={() => {
-            selectProject("");
-            setOffset(offset - 100);
-          }}
-        >
-          上一页项目
-        </ActionButton>
-      )}
-      {offset + projects.length < directory.value?.total_projects && (
-        <ActionButton
-          type="button"
-          onClick={() => {
-            selectProject("");
-            setOffset(offset + 100);
-          }}
-        >
-          下一页项目
-        </ActionButton>
-      )}
-    </div>
-  );
   return (
     <>
       <RuntimePreparationStatus request={request} />
@@ -430,38 +370,84 @@ function CoreConfiguration({
         />
       )}
       {page === "settings" && (
-        <WorkbenchSettings
-          headingActions={settingsPicker}
-          projectSection={
-            <>
-              {directory.error && (
-                <p role="alert">
-                  {directory.error}{" "}
-                  <ActionButton type="button" onClick={directory.retry}>
-                    刷新项目
-                  </ActionButton>
-                </p>
-              )}
-              {projectId && !selected && !directory.loading && (
-                <p role="alert">已选项目不可用，请重新选择项目。</p>
-              )}
-              {selected ? (
-                <ProjectImprovement request={request} projectId={selected.id} />
-              ) : (
-                projects.length > 0 && (
-                  <p className="muted">
-                    在“项目范围”中选择项目后，这里显示该项目的改进事项。
-                  </p>
-                )
-              )}
-            </>
-          }
+        <SettingsPage
           data={data}
-          request={request}
           refresh={refresh}
           onShutdown={onShutdown}
+          {...shared}
         />
       )}
     </>
+  );
+}
+
+function SettingsPage({
+  route,
+  domains,
+  streamGeneration,
+  data,
+  refresh,
+  onShutdown,
+}: SharedProps & {
+  data: Row;
+  refresh: () => Promise<void>;
+  onShutdown?: () => Promise<void>;
+}) {
+  const chosen = route.params[SETTINGS_PROJECT] || "";
+  const { projects, project, loading, error, retry } = useDiscussionScope(
+    chosen,
+    streamGeneration,
+    domains,
+  );
+  const owned = useOwnedRequest(projects, chosen, domains);
+  return (
+    <WorkbenchSettings
+      headingActions={
+        (projects.length > 0 || chosen || error) && (
+          <div className="actions scope-bar">
+            <ProjectPicker
+              label="项目范围"
+              emptyLabel="全局"
+              value={chosen}
+              projects={projects}
+              domains={domains}
+              loading={loading}
+              error={error}
+              onRetry={retry}
+              onChoose={(next) =>
+                route.push({
+                  [SETTINGS_PROJECT]: next?.id ?? null,
+                  [SETTINGS_FINDING]: null,
+                })
+              }
+            />
+          </div>
+        )
+      }
+      projectSection={
+        project ? (
+          <ProjectImprovement
+            crossProject
+            focus={route.params[SETTINGS_FINDING]}
+            request={owned}
+            projectId={project.id}
+          />
+        ) : chosen ? (
+          <p role={loading ? "status" : "alert"}>
+            {loading ? "正在核对项目…" : "已选项目不可用，请重新选择项目。"}
+          </p>
+        ) : (
+          projects.length > 0 && (
+            <p className="muted">
+              在“项目范围”中选择项目后，这里显示该项目的改进事项。
+            </p>
+          )
+        )
+      }
+      data={data}
+      request={request}
+      refresh={refresh}
+      onShutdown={onShutdown}
+    />
   );
 }

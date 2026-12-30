@@ -2,6 +2,7 @@ import { useContext, useState } from "react";
 import { ActionButton, ActionForm } from "../sdk/ActionFeedback";
 import { DomainProvider } from "../sdk/context";
 import {
+  SETTINGS_FINDING,
   SETTINGS_PROJECT,
   acceptingPolicy,
   nextLabels,
@@ -161,35 +162,43 @@ function Deployed({ finding, send }: Pick<ActionProps, "finding" | "send">) {
   );
 }
 
-/** The button for the next step. A package page may act on its own project only, so handing
- * over to another project happens in the settings of the workbench. */
+/** The button for the next step. Handing over writes to two projects, which may belong to
+ * different packages. Only the settings of the workbench can do that, so any other page
+ * leads there. */
 export function NextStepButton({
   step,
   open,
   projectId,
   finding,
   send,
+  crossProject,
   onToggle,
 }: Pick<ActionProps, "projectId" | "finding" | "send"> & {
   step: NextStep;
+  crossProject?: boolean;
   open: boolean;
   onToggle: () => void;
 }) {
   const domain = useContext(DomainProvider);
-  if (step === "hand_over" && domain?.isolated)
-    return (
+  if (step === "hand_over" && !crossProject) {
+    const params = {
+      [SETTINGS_PROJECT]: projectId,
+      [SETTINGS_FINDING]: finding.id,
+    };
+    const label = "到“设置”里转交修复";
+    return domain ? (
       <ActionButton
         type="button"
-        onClick={() =>
-          domain.navigate({
-            view: "settings",
-            params: { [SETTINGS_PROJECT]: projectId },
-          })
-        }
+        onClick={() => domain.navigate({ view: "settings", params })}
       >
-        到“设置”里转交修复
+        {label}
       </ActionButton>
+    ) : (
+      <a href={`/?${new URLSearchParams({ view: "settings", ...params })}`}>
+        {label}
+      </a>
     );
+  }
   if (step === "dismiss")
     return (
       <ActionButton

@@ -26,6 +26,8 @@ export function useFinding({ request, projectId, finding }: FindingProps) {
 
 /** The parameter of the shared settings page that names the project to show. */
 export const SETTINGS_PROJECT = "settings_project";
+/** The finding of that project to open, with its hand-over form. */
+export const SETTINGS_FINDING = "settings_finding";
 
 /** The policy under which the source project accepts findings, saved on the way when it does
  * not exist yet or no longer fits. The person has just confirmed the hand-over. */

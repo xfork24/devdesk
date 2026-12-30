@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActionButton } from "../sdk/ActionFeedback";
 import type { Request, Row } from "../sdk/rpc-types";
 import { nextStep, type SendDecision } from "./finding-state";
@@ -22,6 +22,10 @@ interface ListProps {
   allowed: boolean;
   /** The project platform and process findings go to, empty while none is chosen. */
   target: string;
+  /** The page can write to projects of every package, so it can hand a finding over. */
+  crossProject?: boolean;
+  /** The finding a link leads to. */
+  focus?: string;
 }
 
 function Finding({
@@ -31,21 +35,30 @@ function Finding({
   send,
   allowed,
   target,
+  crossProject,
+  focus,
   onHistory,
 }: Omit<ListProps, "revision" | "onChange"> & {
   finding: Row;
   send: SendDecision;
 }) {
   const { data } = finding;
-  const [open, setOpen] = useState<"" | "evidence" | "next">("");
+  const step = allowed ? nextStep(data) : "";
+  const focused = focus === finding.id;
+  const [open, setOpen] = useState<"" | "evidence" | "next">(
+    focused && crossProject && step === "hand_over" ? "next" : "",
+  );
+  const row = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (focused) row.current?.scrollIntoView({ block: "center" });
+  }, [focused]);
   const toggle = (part: "evidence" | "next") =>
     setOpen(open === part ? "" : part);
-  const step = allowed ? nextStep(data) : "";
   const known = findingCategories[data.category] ? data.category : "unknown";
   const what = findingSignals[data.signal] || data.signal;
   const failed = data.blocked && !data.judged;
   return (
-    <li className="finding">
+    <li className="finding" ref={row}>
       <p className="finding-title">
         <span className={`finding-tag finding-tag-${known}`}>
           {findingCategories[known]}
@@ -85,6 +98,7 @@ function Finding({
             projectId={projectId}
             finding={finding}
             send={send}
+            crossProject={crossProject}
             onToggle={() => toggle("next")}
           />
         )}
@@ -198,6 +212,13 @@ export function WaitingFindings({
               : "自动发现问题已关闭，不会有新的问题出现在这里。"}
         </p>
       )}
+      {props.focus &&
+        page.value &&
+        !items.some(({ id }) => id === props.focus) && (
+          <p role="status">
+            链接中的问题已不在待处理列表里，可在“全部问题”中按状态查找。
+          </p>
+        )}
       <Findings {...props} items={items} />
     </section>
   );

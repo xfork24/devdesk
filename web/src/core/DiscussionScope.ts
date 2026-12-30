@@ -87,6 +87,32 @@ export function useProjectRequest(
   );
 }
 
+/** The request of a page that acts on several projects at once. Each call goes to the
+ * package that owns the project it names, and one that names none to the shown project's. */
+export function useOwnedRequest(
+  projects: readonly Row[],
+  shown: string,
+  domains: readonly ScopeDomain[],
+): Request {
+  const owners = JSON.stringify(
+    projects.flatMap((row) => {
+      const owner = domains.find(({ id }) => id === row.domain);
+      return owner
+        ? [[row.id, { domain_id: owner.id, domain_epoch: owner.epoch }]]
+        : [];
+    }),
+  );
+  return useMemo(() => {
+    const scopes = new Map<string, Row>(JSON.parse(owners));
+    return (method, params, options) =>
+      request(
+        method,
+        { ...params, ...scopes.get(params?.project_id ?? shown) },
+        options,
+      );
+  }, [owners, shown]);
+}
+
 // An unresolved project must never open a global discussion.
 export function useDiscussionScope(
   scope: string,

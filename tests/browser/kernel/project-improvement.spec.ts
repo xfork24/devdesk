@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { onboardingPackage, softwarePackage } from "../support/artifacts";
 import { captureWorkbench } from "../support/execution-pages";
 import { test, expect, type Kernel } from "../support/kernel";
 
@@ -1026,4 +1027,144 @@ test("跨项目发布只确认服务器预览的正文、适用条件和摘要",
   await confirm.click();
   await expect(panel.getByText("跨项目发布 · 已发布")).toBeVisible();
   expect(actions).toEqual(["preview", "preview", "publish"]);
+});
+
+test.describe("属于领域包的项目", () => {
+  test.use({
+    forceDomainIframe: true,
+    offlineDocker: true,
+    domainPackages: [softwarePackage, onboardingPackage],
+  });
+
+  async function owned(kernel: Kernel, domain: string, title: string) {
+    const active = await kernel.rpc("query.domain.active", {
+      domain_id: domain,
+    });
+    const { epoch } = (
+      active.result as { domains: { id: string; epoch: number }[] }
+    ).domains.find((entry) => entry.id === domain)!;
+    const { result, error } = await kernel.rpc("domain.project.create", {
+      domain_id: domain,
+      epoch,
+      title,
+      command_id: crypto.randomUUID(),
+    });
+    expect(error).toBeUndefined();
+    return { id: String(result!.id), domain_id: domain, domain_epoch: epoch };
+  }
+
+  test("从包页面点转交，直接到设置里的那条问题，并跨包完成转交", async ({
+    page,
+    kernel,
+  }) => {
+    const from = await owned(kernel, "domain-onboarding", "接入项目");
+    const source = await owned(kernel, "software-development", "平台源码");
+    const scope = ({ domain_id, domain_epoch }: typeof from) => ({
+      domain_id,
+      domain_epoch,
+    });
+    const wanted = "improvement_finding:" + "b".repeat(64);
+    const finding = (id: string, cause: string) => ({
+      id,
+      revision: 1,
+      data: {
+        signal: "call_refused",
+        place: "tool:spec.lint",
+        form: "缺少底稿",
+        count: 4,
+        first: 1764547200000,
+        last: 1764550800000,
+        status: "classified",
+        category: "platform",
+        disposition: "repair",
+        cause,
+        judged: { by: "diagnosis" },
+      },
+    });
+    const others = [..."0123456789"].map((n) =>
+      finding("improvement_finding:" + n.repeat(64), "另一条问题 " + n),
+    );
+    const items = [...others, finding(wanted, "要转交的那条问题")];
+    const issue = { schema_version: 1, cause: "要转交的那条问题" };
+    const digest = "d".repeat(64);
+    const sent: Record<string, unknown>[] = [];
+    await page.route("**/rpc", async (route) => {
+      const call = route.request().postDataJSON();
+      const params = call.params || {};
+      const reply = (result: object) =>
+        route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
+      if (call.method === "workflow.improvement.experience") {
+        sent.push(params);
+        return params.payload.repair
+          ? reply({ request_id: "workflow_improvement_request:9" })
+          : reply({ id: wanted, revision: 2 });
+      }
+      if (call.method !== "query.workflow_improvement") return route.fallback();
+      if (params.view === "findings" && params.project_id === from.id)
+        return reply({ observing: true, items });
+      if (params.view === "finding")
+        return reply({
+          ...items.find(({ id }) => id === params.id),
+          evidence: [],
+          repair: { issue, digest },
+        });
+      if (params.view === "receiver" && params.project_id === source.id)
+        return reply({
+          policy_id: "finding-repairs",
+          revision: 1,
+          ready: true,
+          title: "平台源码",
+        });
+      return route.fallback();
+    });
+
+    await page.goto(
+      `/?domain=domain-onboarding&view=domain-onboarding.home&tab=improvement&project_id=${from.id}`,
+    );
+    const inside = page
+      .frameLocator("iframe.domain-sandbox-frame")
+      .getByRole("listitem")
+      .filter({ hasText: "要转交的那条问题" });
+    await inside.getByRole("button", { name: "到“设置”里转交修复" }).click();
+
+    const panel = page.getByRole("region", { name: "项目改进" });
+    await expect(panel).toBeVisible();
+    await expect(page.getByText("已选项目不可用")).toHaveCount(0);
+    const target = panel
+      .getByRole("listitem")
+      .filter({ hasText: "要转交的那条问题" });
+    const confirm = target.getByRole("button", { name: "确认转交" });
+    await expect(confirm).toBeVisible();
+    await expect(target).toBeInViewport();
+    await expect(panel.getByRole("button", { name: "确认转交" })).toHaveCount(
+      1,
+    );
+    await panel.getByLabel("平台和流程问题交给").selectOption(source.id);
+    await expect(confirm).toBeEnabled();
+    await confirm.click();
+    await expect.poll(() => sent.length).toBe(2);
+    // Each side is written under the package that owns it.
+    expect(sent[0]).toMatchObject({ project_id: source.id, ...scope(source) });
+    expect(sent[1]).toMatchObject({ project_id: from.id, ...scope(from) });
+  });
+
+  test("设置页列出各包的项目，读写都带所属包，授权块刷新后仍只有一份", async ({
+    page,
+    kernel,
+  }) => {
+    const errors: string[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    const project = await owned(kernel, "domain-onboarding", "接入项目");
+    const panel = await settings(page, project.id);
+    const observe = panel.getByLabel("自动发现问题");
+    for (const on of [false, true, false, true]) {
+      await observe.click();
+      await expect(observe).toBeChecked({ checked: on });
+    }
+    await expect(panel.getByRole("alert")).toHaveCount(0);
+    await expect(panel.getByText("三类改进的授权与验证范围")).toHaveCount(1);
+    expect(errors.filter((text) => text.includes("same key"))).toEqual([]);
+  });
 });
