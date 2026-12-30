@@ -731,7 +731,8 @@ mod tests {
         assert_eq!(completed["applied"], 2);
         assert_eq!(completed["generation"], receipt["generation"]);
         let after = w.project_engine(Some(&a)).unwrap();
-        assert_eq!(after.store.event_cursor().unwrap(), a_cursor);
+        let later = after.store.events_after(a_cursor, 8).unwrap();
+        assert!(later.is_empty(), "{later:?}");
         assert_eq!(
             w.dispatch("configuration.templates.reset", params).unwrap(),
             receipt

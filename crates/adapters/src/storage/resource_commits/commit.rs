@@ -322,7 +322,6 @@ pub(crate) fn commit(
 ) -> Result<(CommitReceipt, bool)> {
     resource_read_scope::invalidate(pool);
     prepared.validate()?;
-    require(prepared.changes.len() <= 4096, "一次提交的资源过多")?;
     let _span = performance::Span::new("resource.commit");
     match replay(pool, &prepared.command_id, &prepared.fingerprint) {
         Ok(None) => {}

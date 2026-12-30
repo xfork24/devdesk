@@ -329,6 +329,9 @@ impl Engine {
                 rows.push((data["first"].as_u64(), id, row, data));
             }
         }
+        if rows.is_empty() {
+            return Ok(());
+        }
         rows.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
         let mut pass = Pass {
             reads: vec![],
