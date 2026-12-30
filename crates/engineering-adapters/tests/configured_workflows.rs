@@ -3662,6 +3662,7 @@ impl ports::DomainReader for EnabledReader {
 #[derive(Default)]
 struct EchoReader {
     calls: Mutex<Vec<(String, Value)>>,
+    refusal: Mutex<Option<Error>>,
 }
 
 impl ports::DomainReader for EchoReader {
@@ -3673,8 +3674,148 @@ impl ports::DomainReader for EchoReader {
             .lock()
             .unwrap()
             .push((handler.to_owned(), input.clone()));
+        if let Some(refusal) = self.refusal.lock().unwrap().clone() {
+            return Err(refusal);
+        }
         Ok(json!({"echo": input}))
     }
+}
+
+/// A run whose steps all call the package's tool `sample.echo`.
+fn echo_run(e: &Engine, steps: &[&str]) -> Value {
+    let tool = command(
+        e,
+        "tool.create",
+        None,
+        json!({"name":"Echo","data":{"qualified_name":"sample.echo","implementation":"domain",
+            "handler":"sample.echo","input_schema":{"type":"object","required":["text"]},
+            "output_schema":{"type":"object"},"capabilities":[]}}),
+    )
+    .unwrap();
+    let steps = steps
+        .iter()
+        .map(|key| {
+            json!({"key":key,"name":key,"stage":"work",
+                "executor":{"type":"tool","tool_ref":tool["id"],
+                    "arguments":{"text":{"type":"constant","value":"old"}}},
+                "outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}})
+        })
+        .collect::<Vec<_>>();
+    let workflow = publish(
+        e,
+        json!({"schema_version":6,"stages":[{"key":"work","name":"Echo"}],"steps":steps}),
+    );
+    let project = command(e, "project.create", None, json!({"title":"领域工具"})).unwrap();
+    command(
+        e,
+        "workflow.start",
+        project["id"].as_str(),
+        json!({"workflow_ref":workflow["id"],"role_agent_bindings":{}}),
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_workflow_with_a_wrong_field_is_refused_for_that_field() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let document = json!({"schema_version":6,"stages":[{"key":"work","name":"Work"}],
+        "steps":[{"key":"one","name":"One","stage":"work","executor":{"type":"unheard_of"}}]});
+    for method in ["workflow.create", "workflow.draft.create"] {
+        let error = command(
+            &e,
+            method,
+            None,
+            json!({"name":"写错的流程","document":document}),
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "invalid_workflow", "{method}: {error}");
+        assert!(error.message.contains("unheard_of"), "{method}: {error}");
+    }
+}
+
+#[test]
+fn a_refused_domain_read_is_known_to_have_changed_nothing() {
+    // A domain tool only reads. Whatever refuses it, also before the handler starts, there is
+    // no effect left to find out about.
+    for (code, kind) in [("invalid_params", "business"), ("not_found", "technical")] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut e = engine(dir.path());
+        let reader = Arc::new(EchoReader::default());
+        *reader.refusal.lock().unwrap() = Some(devdesk_domain::err(code, "path 不对"));
+        e.domain_reader = Some(reader);
+        let run = echo_run(&e, &["echo"]);
+        drive_platform_fixture(&e, 6);
+        let step = instance(&e, &run["id"])["steps"][0].clone();
+        assert_eq!(step["status"], "failed", "{code}: {step}");
+        assert_eq!(step["failure"]["effect"], "not_applied", "{code}: {step}");
+        assert_eq!(step["failure"]["kind"], kind, "{code}: {step}");
+    }
+}
+
+#[test]
+fn a_pending_plan_change_settles_unknown_steps_itself() {
+    // While a change is pending every other operation on the run is refused, so nobody else
+    // would check the steps whose result it waits for.
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let reader = Arc::new(EchoReader::default());
+    *reader.refusal.lock().unwrap() =
+        Some(devdesk_domain::err("worker_lost", "没有收到结果").technical_unknown());
+    e.domain_reader = Some(reader.clone());
+    let run = echo_run(&e, &["first", "second"]);
+    drive_platform_fixture(&e, 6);
+    let before = instance(&e, &run["id"]);
+    for step in before["steps"].as_array().unwrap() {
+        assert_eq!(step["status"], "needs_reconciliation", "{step}");
+    }
+    let operations = before["plan"]["document"]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|step| {
+            let mut step = step.clone();
+            step["executor"]["arguments"]["text"]["value"] = json!("new");
+            json!({"type":"upsert_step","step":step})
+        })
+        .collect::<Vec<_>>();
+    let changes = json!({"plan_revision_id":before["active_plan_revision_id"],
+        "reason":"改用正确的参数","operations":operations});
+    let preview = e
+        .query(
+            "workflow.change.preview",
+            &json!({"id":run["id"],"changeset":changes}),
+            4,
+        )
+        .unwrap();
+    command(
+        &e,
+        "workflow.change.apply",
+        run["id"].as_str(),
+        json!({"plan_revision_id":before["active_plan_revision_id"],"changeset":changes,
+            "preview_hash":preview["preview_hash"]}),
+    )
+    .unwrap();
+    *reader.refusal.lock().unwrap() = None;
+    for _ in 0..12 {
+        e.drive_workflow_changes().unwrap();
+        drive_platform_fixture(&e, 1);
+    }
+    let after = instance(&e, &run["id"]);
+    assert_ne!(
+        after["active_plan_revision_id"], before["active_plan_revision_id"],
+        "{after}"
+    );
+    assert_eq!(after["status"], "completed", "{after}");
+    let calls = reader.calls.lock().unwrap();
+    assert_eq!(
+        calls
+            .iter()
+            .filter(|(_, input)| input["text"] == "new")
+            .count(),
+        2
+    );
+    assert_eq!(calls.len(), 4, "the old calls are checked, never repeated");
 }
 
 #[test]

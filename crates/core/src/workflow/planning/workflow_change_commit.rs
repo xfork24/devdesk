@@ -438,6 +438,67 @@ impl Engine {
         }
         Ok(result)
     }
+    /// A pending change blocks every other operation on the run, so nobody else would find out
+    /// what an affected step with an unknown result did. One step at a time: each inspection
+    /// is bound to the revision of the run it started from.
+    fn inspect_unknown_step_of_change(
+        &self,
+        change: &ConfigurationRecord,
+        unknown: &[&WorkflowResources],
+    ) -> Result<()> {
+        let mut next = None;
+        for resources in unknown {
+            let owner = WorkflowHeaderFacts::read(self, &resources.record.id)?;
+            let command = Command {
+                command_id: format!(
+                    "workflow-change-inspect:{}:{}:{}",
+                    change.id, resources.execution.id, resources.step.revision
+                ),
+                target: Some(owner.record.id.clone()),
+                expected_revision: Some(owner.record.revision),
+                payload: json!({"change_id":change.id,"execution_id":resources.execution.id}),
+            };
+            let context = InvocationContext::workflow(
+                WorkflowActor::Coordinator {
+                    source_id: change.id.clone(),
+                },
+                Some(owner.instance.project_id.clone()),
+            );
+            let mut commit =
+                WorkflowCommit::new(self, "runtime.workflow.change.inspect", &command, &context)?;
+            let recovery = self.workflow_reconciliation_recovery(&mut commit, resources)?;
+            match recovery["status"].as_str() {
+                Some("in_flight") => return Ok(()),
+                Some("needs_manager")
+                    if resources.execution.status == StepExecutionStatus::NeedsReconciliation =>
+                {
+                    next.get_or_insert((owner, *resources, command));
+                }
+                _ => {}
+            }
+        }
+        let Some((owner, resources, command)) = next else {
+            return Ok(());
+        };
+        let context = InvocationContext::workflow(
+            WorkflowActor::Coordinator {
+                source_id: change.id.clone(),
+            },
+            Some(owner.instance.project_id.clone()),
+        );
+        let method = "runtime.workflow.change.inspect";
+        let mut commit = WorkflowCommit::new(self, method, &command, &context)?;
+        commit.coordinator_origin =
+            Some(json!({"kind":"runtime_coordinator","authorization_id":change.id}));
+        commit.witness([version(&owner.header)])?;
+        self.prepare_native_execution_reconciliation(&mut commit, &owner, resources, false)?;
+        commit
+            .finish(
+                &command_fingerprint(method, &command),
+                json!({"id":change.id,"execution_id":resources.execution.id}),
+            )
+            .map(|_| ())
+    }
     fn advance_native_workflow_change(&self, selected: &ResourceSnapshot) -> Result<()> {
         let change = restored(self, selected)?;
         require(change.r#type == "workflow_change", "不是运行计划变更")?;
@@ -470,8 +531,10 @@ impl Engine {
         stop.witness([version(selected), version(&root.header)])?;
         let subtree = self.native_change_subtree(&root, &preview)?;
         let mut waiting = false;
+        let mut unknown = vec![];
         for resources in &subtree {
-            if stop.execution_active(resources)? {
+            let active = stop.execution_active(resources)?;
+            if active {
                 waiting = true;
                 if !matches!(
                     resources.execution.status,
@@ -489,6 +552,9 @@ impl Engine {
                 .is_some_and(|f| f.effect == ExecutionFailureEffect::Unknown)
             {
                 waiting = true;
+                if !active {
+                    unknown.push(resources);
+                }
             }
         }
         if waiting {
@@ -509,7 +575,7 @@ impl Engine {
                     json!({"id":change.id,"status":"waiting_quiescence"}),
                 )?;
             }
-            return Ok(());
+            return self.inspect_unknown_step_of_change(&change, &unknown);
         }
         // All stop witnesses are kept, while the original business/source
         // versions remain unchanged throughout the wait.

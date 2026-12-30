@@ -496,7 +496,7 @@ fn legacy_image_preflight(f: &WorkflowFailure, call: Option<&str>) -> bool {
             == "所选运行时镜像不可用；固定安装不会自动替换（已核实本次执行未生效、未产生副作用，可直接重试）"
 }
 
-fn deterministic(code: &str, manual_retry: bool) -> bool {
+pub(crate) fn deterministic(code: &str, manual_retry: bool) -> bool {
     // These may reflect a temporary handler, model or service failure.
     // Real validation runs again under the frozen contract.
     if manual_retry
