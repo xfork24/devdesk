@@ -77,7 +77,14 @@ class Cases(Isolated):
             scenario.render("{{h9.x}}", {})
 
     def test_setup_prepares_every_harness_of_the_factory_bindings(self):
-        self.assertTrue({"pi", "dsh", "zcode", "opencode"} <= set(operate.harnesses()))
+        needed = set()
+        for name in operate.DOMAINS.values():
+            records = operate.defaults.catalog(name)
+            for agent in operate.package(name, "catalog/defaults.json")["role_agent_bindings"].values():
+                if agent in records:
+                    needed.add(records[records[agent]["capability_ref"]]["harness_ref"].split("-harness-")[1].split("-")[0])
+        self.assertTrue(needed)
+        self.assertTrue(needed <= set(operate.harnesses()), needed)
         self.assertEqual(operate.entry_type()[1], operate.package("software-development", "catalog/defaults.json")["workflow_ref"])
 
     def test_setup_enables_only_the_package_a_data_set_lacks(self):
@@ -114,13 +121,15 @@ class Cases(Isolated):
         for side, name in operate.DOMAINS.items():
             shipped = operate.package(name, "catalog/defaults.json")["role_agent_bindings"]
             records = operate.defaults.catalog(name)
-            bound = operate.bindings(name, shipped, "pi")
+            # Only the Codex Harness runs the factory model, so this starts from one several run.
+            shipped = operate.bindings(name, shipped, "pi", "glm-5-3-flash")
+            bound = operate.bindings(name, shipped, "dsh")
             self.assertEqual(bound.keys(), shipped.keys())
             for role, agent in bound.items():
                 if agent not in records:
                     continue
                 before, after = (records[records[item]["capability_ref"]] for item in (shipped[role], agent))
-                self.assertIn("harness-pi-", after["harness_ref"])
+                self.assertIn("harness-dsh-", after["harness_ref"])
                 self.assertEqual((sorted(after["skills"]), after["model_ref"]), (sorted(before["skills"]), before["model_ref"]), role)
             self.assertEqual(operate.bindings(name, shipped), shipped, side)
         self.assertEqual(operate.harnesses("pi"), ["pi"])

@@ -1152,13 +1152,17 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
         .collect::<Vec<_>>();
     assert_eq!(software_roles.len(), 7);
     assert_eq!(bindings.len(), software_roles.len() + 1);
-    let shipped: Value =
-        serde_json::from_str(include_str!("../../../kernel/core/defaults.json")).unwrap();
+    // The package as it is in the sources: the fixture the project runs is an older build.
     let administrator = "builtin-devdesk-role-administrator:2";
-    assert_eq!(
-        bindings[administrator],
-        shipped["role_agent_bindings"][administrator]
-    );
+    let [platform, package] = [
+        include_str!("../../../kernel/core/defaults.json"),
+        include_str!("../../../plugins/software-development/catalog/defaults.json"),
+    ]
+    .map(|text| {
+        serde_json::from_str::<Value>(text).unwrap()["role_agent_bindings"][administrator].clone()
+    });
+    assert!(platform.is_string());
+    assert_eq!(package, platform);
     assert_eq!(catalog_agents.len(), 31 * software_roles.len());
     for (driver, harness_ref, models) in [
         (

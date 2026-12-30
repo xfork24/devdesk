@@ -1244,13 +1244,11 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
       "software-development.role-product-project-manager:1"
     ],
   ).toMatch(
-    /^software-development\.agent-product-project-manager-zcode-glm-5-3-flash:\d+$/,
+    /^software-development\.agent-product-project-manager-codex-gpt-6-2-sol-high:\d+$/,
   );
   const { ["builtin-devdesk-role-administrator:2"]: administrator, ...roles } =
     defaults.role_agent_bindings;
-  expect(administrator).toBe(
-    newest("builtin-devdesk-agent-administrator-pi-glm-5-3-flash"),
-  );
+  expect(administrator).toBe(newest("builtin-devdesk-agent-administrator"));
   const bindings = Object.entries(roles);
   expect(bindings).toHaveLength(7);
   const { records } = await rpc(page, "query.configuration_records", {

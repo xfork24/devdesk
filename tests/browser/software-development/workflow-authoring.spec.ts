@@ -169,7 +169,7 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
     "software-development.role-team-manager:3",
   );
   expect(previousManager).toBe(
-    "software-development.agent-team-manager-pi-glm-5-3-flash:32",
+    "software-development.agent-gpt-6-2-sol-team-manager:33",
   );
   const previous = await rpc(page, "query.configuration_records", {
     refs: [previousManager],
@@ -178,7 +178,7 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
     "software-development.role-team-manager:2",
   );
   expect(roles[defaults.orchestrator_role_ref]).toBe(
-    shipped("software-development.agent-team-manager-pi-glm-5-3-flash"),
+    shipped("software-development.agent-gpt-6-2-sol-team-manager"),
   );
   // The package shares the platform's own administrator.
   const platform = JSON.parse(

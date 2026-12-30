@@ -607,7 +607,7 @@ sys.exit(1)
             # workflows. Implicit adoption follows the active workflow's role ports.
             bindings = defaults['role_agent_bindings'].copy()
             assert bindings.pop('software-development.role-team-manager:2') == (
-                'software-development.agent-team-manager-pi-glm-5-3-flash:32')
+                'software-development.agent-gpt-6-2-sol-team-manager:33')
             manager = defaults['orchestrator_role_ref']
             assert manager == 'software-development.role-team-manager:3'
             assert manager in bindings

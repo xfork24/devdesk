@@ -171,7 +171,7 @@ test("空领域提供共享页面，基础测试配置只供历史追溯", async
   ]);
   await nav.getByRole("button", { name: "角色讨论", exact: true }).click();
   await expect(page.getByLabel("Agent", { exact: true })).toHaveValue(
-    shipped("builtin-devdesk-agent-administrator-pi-glm-5-3-flash"),
+    shipped("builtin-devdesk-agent-administrator"),
   );
   await expect(page.getByLabel("讨论角色", { exact: true })).toHaveValue(
     "builtin-devdesk-role-administrator",
@@ -183,7 +183,7 @@ test("空领域提供共享页面，基础测试配置只供历史追溯", async
   await page.getByRole("tab", { name: "Capability", exact: true }).click();
   await expect(
     page.getByRole("button", {
-      name: /^DevDesk Manager · Platform Improvement v3\b/,
+      name: /^DevDesk Manager · Platform Improvement v\d+\b/,
     }),
   ).toBeVisible();
   await page
@@ -201,7 +201,7 @@ test("空领域提供共享页面，基础测试配置只供历史追溯", async
     .click();
   await page
     .getByLabel("适用 Role", { exact: true })
-    .selectOption("builtin-devdesk-role-administrator:2");
+    .selectOption(shipped("builtin-devdesk-role-administrator"));
   await improvement.getByRole("checkbox", { name: "Workflow" }).uncheck();
   await page.getByRole("button", { name: "保存 Capability 新版本" }).click();
   await expect(page.getByText(/新修订已保存/)).toBeVisible();

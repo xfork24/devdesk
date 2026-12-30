@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "domain-model-domain-onboarding-0.5.39",
+  "bundle_version": "domain-model-domain-onboarding-0.5.40",
   "types": {
     "skill": [
       "skill/skill.delegation-acceptance-v1.json",

@@ -10,8 +10,8 @@
 |---|---|---|
 | `model_ref` | `builtin-model-gpt-6-2-sol-high:1` | 默认模型 |
 | `harness_ref` | `builtin-harness-codex-managed:2` | 默认 Harness |
-| `role_agent_bindings`（管理员） | `builtin-devdesk-role-administrator:2` → `builtin-devdesk-agent-administrator-pi-glm-5-3-flash:3` | Pi 与 GLM 5.3 Flash |
-| `role_agent_bindings`（平台助手） | `builtin-devdesk-role-assistant:1` → `builtin-devdesk-agent-assistant-pi-glm-5-3-flash:3` | Pi 与 GLM 5.3 Flash |
+| `role_agent_bindings`（管理员） | `builtin-devdesk-role-administrator:2` → `builtin-devdesk-agent-administrator:5` | Codex 与 GPT 6.2 Sol High |
+| `role_agent_bindings`（平台助手） | `builtin-devdesk-role-assistant:1` → `builtin-devdesk-agent-assistant-codex-gpt-6-2-sol:3` | Codex 与 GPT 6.2 Sol High |
 | `sandbox_ref` | `builtin-sandbox-docker:4` | 默认容器沙箱 |
 | `harness_permission_ref` | `builtin-permission-harness-full-access:2` | 默认 Harness 权限预设 |
 | `sandbox_permission_ref` | `builtin-permission-sandbox-full-access:2` | 默认 Sandbox 权限预设 |

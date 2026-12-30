@@ -15,7 +15,7 @@ test("工作与待办不展示全局助手入口，可在角色讨论打开并�
   await role.selectOption("builtin-devdesk-role-assistant");
   const select = page.getByLabel("Agent", { exact: true });
   await expect(select).toHaveValue(
-    shipped("builtin-devdesk-agent-assistant-pi-glm-5-3-flash"),
+    shipped("builtin-devdesk-agent-assistant-codex-gpt-6-2-sol"),
   );
   await select.selectOption(
     shipped("builtin-devdesk-agent-assistant-dsh-glm-5-3-flash"),

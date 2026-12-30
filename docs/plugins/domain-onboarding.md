@@ -2,7 +2,7 @@
 
 领域接入包把一项业务做成可运行的领域服务包：访谈和建模、业务方签署、委托研发、隔离试装、上线和首单交接。L2 负责规则、流程和签署，L3 是自带的接入工作台。
 
-源码在 [`plugins/domain-onboarding`](../../plugins/domain-onboarding/README.md)。版本、服务和扩展以 [`domain.json`](../../plugins/domain-onboarding/domain.json) 为准，默认绑定以 [`catalog/defaults.json`](../../plugins/domain-onboarding/catalog/defaults.json) 为准。编写本页时包版本为 0.5.39，新接入使用 Standard 31、事项类型 `domain-onboarding.onboarding:11` 与工作流 `domain-onboarding.onboarding:25`，由接入主管通过 `agent_auto` 组织。已冻结的申请继续使用原修订。
+源码在 [`plugins/domain-onboarding`](../../plugins/domain-onboarding/README.md)。版本、服务和扩展以 [`domain.json`](../../plugins/domain-onboarding/domain.json) 为准，默认绑定以 [`catalog/defaults.json`](../../plugins/domain-onboarding/catalog/defaults.json) 为准。编写本页时包版本为 0.5.40，新接入使用 Standard 31、事项类型 `domain-onboarding.onboarding:11` 与工作流 `domain-onboarding.onboarding:25`，由接入主管通过 `agent_auto` 组织。已冻结的申请继续使用原修订。
 
 本包声明了 `engineering.git/1`，用来准备开发仓库，所以只由开发 Host 执行，见[内置领域插件总览](README.md#运行位置)。
 
@@ -134,14 +134,7 @@
 
 接入包依赖 Host 内嵌的内核工具目录。审阅时提示缺少内置工具（例如 `builtin-tool-package-prepare:2`）时，更新 Host，只更新领域 ZIP 无法补齐。
 
-七个岗位默认使用 GLM 5.3 Flash：
-
-| 岗位 | Harness |
-|---|---|
-| 接入协调主管、领域业务分析师、领域架构师、领域包工程师 | Pi |
-| 独立需求评审员 | DSH |
-| 独立验收工程师 | ZCode |
-| 部署与运维工程师 | OpenCode |
+七个岗位默认都使用 Codex Harness 和 GPT 6.2 Sol High。启用前要在“设置”里登录 Codex。改用其他组合时，在项目配置里为岗位另选 Agent。
 
 在仓库中构建：
 

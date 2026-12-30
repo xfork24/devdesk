@@ -69,8 +69,8 @@
 | --- | --- | --- | --- |
 | `software-development.repository:1` | 无 | `path`（仓库路径）、`revision`（40/64 位十六进制 SHA） | `repository-preflight:3`（只读发现）与 `project-test-preflight:3`（执行正式配方） |
 | `software-development.test-configuration:1` | 无 | `revision`、`source`（`repository`/`unconfigured`）、`files`、`notes`、`configuration`（`language`、`independent_runner`、`regression` 配方及 `preparation`） | 无（作为预检产物持久化） |
-| `software-development.feature:1` | `predecessor` → `feature:1`（`0..1`） | `title`（必填）、`initial_requirement`、`summary`、`target_branch`、`repository_ref` | `workflow-feature-development:32`（输入 `feature`），为运行中的工作保留 `:28`、`:29`、`:30` |
-| `software-development.task:1` | `feature` → `feature:1`（`1..1`） | `key`、`title`、`instructions`、`dependencies`、`scope`、`order`、`dependency_reasons`、`acceptance`、`requires_files`、`creates_files` | `workflow-task-development:26`（输入 `item`），保留 `:23`、`:24` |
+| `software-development.feature:1` | `predecessor` → `feature:1`（`0..1`） | `title`（必填）、`initial_requirement`、`summary`、`target_branch`、`repository_ref` | `workflow-feature-development:33`（输入 `feature`），为运行中的工作保留 `:28`、`:29`、`:30` |
+| `software-development.task:1` | `feature` → `feature:1`（`1..1`） | `key`、`title`、`instructions`、`dependencies`、`scope`、`order`、`dependency_reasons`、`acceptance`、`requires_files`、`creates_files` | `workflow-task-development:27`（输入 `item`），保留 `:23`、`:24` |
 
 ### Feature Request 与委托接单
 
@@ -98,19 +98,19 @@
 
 ### 岗位与默认绑定
 
-项目按岗位（Role）、Agent、Capability 三级绑定，Capability 引用 Harness、模型、工具与 Spec。新项目默认采用 `software-development.standard-engineering-delivery:31`。工作流启动时冻结本次采用的 Agent 修订和运行时。各岗位的默认 Agent 修订见 `catalog/defaults.json`。
+项目按岗位（Role）、Agent、Capability 三级绑定，Capability 引用 Harness、模型、工具与 Spec。新项目默认采用 `software-development.standard-engineering-delivery:33`。工作流启动时冻结本次采用的 Agent 修订和运行时。各岗位的默认 Agent 修订见 `catalog/defaults.json`。
 
 | 岗位（Role） | 职责 | 默认 Harness 与模型 |
 | --- | --- | --- |
-| `role-analyst:2`（Requirements Analyst） | 需求澄清与 PRD 起草 | Pi · GLM 5.3 Flash |
-| `role-architect:2`（Software Architect） | 架构与接口设计、任务 DAG 规划、冲突影响评估 | Pi · GLM 5.3 Flash |
-| `role-developer:2`（Software Developer） | 按 Red 基线实现代码、维护正式回归测试 | DSH · GLM 5.3 Flash |
-| `role-tester:2`（Test Engineer） | 编写独立行为测试、自检有效 Red | Pi · GLM 5.3 Flash |
-| `role-reviewer:2`（Independent Reviewer） | 需求、设计、计划、Task 与 Feature 的独立只读评审 | OpenCode · GLM 5.3 Flash |
-| `role-team-manager:3`（Team Manager） | 调度根工作流与子工作流（`orchestrator_role_ref`） | Pi · GLM 5.3 Flash |
-| `role-product-project-manager:1`（Project Manager） | 合并前产品验收与发布意见（`ready` / `needs_attention` / `hold`） | ZCode · GLM 5.3 Flash |
+| `role-analyst:2`（Requirements Analyst） | 需求澄清与 PRD 起草 | Codex · GPT 6.2 Sol High |
+| `role-architect:2`（Software Architect） | 架构与接口设计、任务 DAG 规划、冲突影响评估 | Codex · GPT 6.2 Sol High |
+| `role-developer:2`（Software Developer） | 按 Red 基线实现代码、维护正式回归测试 | Codex · GPT 6.2 Sol High |
+| `role-tester:2`（Test Engineer） | 编写独立行为测试、自检有效 Red | Codex · GPT 6.2 Sol High |
+| `role-reviewer:2`（Independent Reviewer） | 需求、设计、计划、Task 与 Feature 的独立只读评审 | Codex · GPT 6.2 Sol High |
+| `role-team-manager:3`（Team Manager） | 调度根工作流与子工作流（`orchestrator_role_ref`） | Codex · GPT 6.2 Sol High |
+| `role-product-project-manager:1`（Project Manager） | 合并前产品验收与发布意见（`ready` / `needs_attention` / `hold`） | Codex · GPT 6.2 Sol High |
 
-管理员沿用内核的 `builtin-devdesk-agent-administrator-pi-glm-5-3-flash:2`。
+管理员沿用内核的 `builtin-devdesk-agent-administrator:5`（Codex · GPT 6.2 Sol High）。
 
 ### 岗位职责与运行时选择
 
@@ -125,7 +125,7 @@ Host 受理申请时按 `scripts/check/role-coverage.json` 中的最低修订检
 
 ## 交付与仓库预检工作流
 
-默认 Standard 将 `workflow-feature-development:32` 与 `workflow-task-development:26` 注册为根工作流，默认启动 Feature。仓库对象另有两个显式入口，分别用于只读识别和实际执行已保存的测试配方。
+默认 Standard 将 `workflow-feature-development:33` 与 `workflow-task-development:27` 注册为根工作流，默认启动 Feature。仓库对象另有两个显式入口，分别用于只读识别和实际执行已保存的测试配方。
 
 ### 1. Feature Development（v30）
 
@@ -137,7 +137,7 @@ SDK 把 `executor.type = phase` 编译为阶段派发契约和可核对的内部
 | --- | --- | --- |
 | `phase_requirements` 需求 | 分析师检查 Feature Request v3 与公开材料，必要时通过 `needs_input` 补件并提交 PRD | 独立评审 `requirements_review` 后人工确认 |
 | `phase_design` 设计与计划 | 取得只读基线，架构师结合 PRD 与测试配置提交设计和无环任务计划 | `design_review` 和 `plan_review` 各自独立评审与人工确认 |
-| `phase_integration` 实施与汇合 | 注册任务，按依赖并行运行 Task v26，汇合后封存工作区与差异，按子流程顺序汇总合入、红绿测试、代码评审、源和候选回归、交付评审原件 | `review` 独立评审并执行源分支回归 |
+| `phase_integration` 实施与汇合 | 注册任务，按依赖并行运行 Task v27，汇合后封存工作区与差异，按子流程顺序汇总合入、红绿测试、代码评审、源和候选回归、交付评审原件 | `review` 独立评审并执行源分支回归 |
 | `phase_delivery` PR 合入 | 发布源分支、核对目标、剔除临时验证目录、开 PR 并运行候选回归 | 产品经理出具 `product_acceptance`，人工确认当前候选一次，平台合入并同步 |
 
 需求、设计和计划由软件团队分别签署。最终 PR 同一候选只需一次人工确认。新候选必须重新提交回归与确认。工程审批独立于业务方的需求、业务验收和上线确认。

@@ -10,11 +10,6 @@
       "rule": "missing-default-tool",
       "subject": "package.prepare.holdout builtin-tool-package-prepare:1",
       "reason": "供旧计划使用。这些计划在该修订被替换之前冻结，仍按当时的修订取工具行为。新计划不会选到它。"
-    },
-    {
-      "rule": "default-capability",
-      "subject": "software-development.capability-developer-pi-glm-5-3-flash",
-      "reason": "这是新建智能体时给出的一组初始选择，与同一文件的 model_ref、harness_ref 一致。开发岗位实际执行用的是 role_agent_bindings 里的 DSH 智能体，两者用途不同。"
     }
   ]
 }
