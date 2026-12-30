@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.tester.claude-code-fable-5-2-high",
+  "revision": 5,
+  "scope": "global",
+  "name": "Independent Acceptance Engineer · Claude Code · Claude Fable 5.2 High",
+  "role_ref": "domain-onboarding.role.tester:1",
+  "capability_ref": "domain-onboarding.cap.role.tester.claude-code-fable-5-2-high:5",
+  "data": {}
+}
