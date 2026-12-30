@@ -9,8 +9,22 @@ const ROLE: &str = "builtin-devdesk-role-administrator:2";
 const WORK: &str = "fixture.work:1";
 const METHOD: &str = "workflow.improvement.release";
 
-struct Fixture;
+#[derive(Default)]
+struct Fixture {
+    signed_out: bool,
+}
 impl ports::DomainReader for Fixture {
+    fn check_background_session(
+        &self,
+        _: &ProjectState,
+        _: &AgentComposition,
+        _: &VersionedPermissionLock,
+    ) -> Result<()> {
+        if self.signed_out {
+            return Err(err("authentication_required", "请先完成登录"));
+        }
+        Ok(())
+    }
     fn read(&self, _: &str, _: &str, _: Value) -> Result<Value> {
         unreachable!()
     }
@@ -64,7 +78,7 @@ impl Trial {
     fn with_mode(mode: &str) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let mut e = engine(dir.path());
-        e.domain_reader = Some(Arc::new(Fixture));
+        e.domain_reader = Some(Arc::new(Fixture::default()));
         let project = cmd(&e, "project.create", None, json!({"title":"Audit"})).unwrap()["id"]
             .as_str()
             .unwrap()
@@ -301,7 +315,7 @@ impl Trial {
             ))),
         )
         .with_tool_executor(Arc::new(NativeTools::new(self.dir.path()).unwrap()));
-        self.engine.domain_reader = Some(Arc::new(Fixture));
+        self.engine.domain_reader = Some(Arc::new(Fixture::default()));
         self
     }
 }
@@ -586,6 +600,17 @@ fn verify_release_cycle(mut t: Trial) {
             t.send("observed", fact).unwrap();
         }
         if action == "rerun" {
+            // The feedback waits for a login like the proposal does, and says so.
+            t.engine.domain_reader = Some(Arc::new(Fixture { signed_out: true }));
+            t.advance("notifying");
+            for _ in 0..6 {
+                drive_manager(&t.engine);
+            }
+            let held = t.read();
+            assert_eq!(held["data"]["status"], "notifying", "{held}");
+            assert!(held["data"]["feedback_execution_id"].is_null(), "{held}");
+            assert_eq!(held["wait"]["state"], "waiting_credentials");
+            t.engine.domain_reader = Some(Arc::new(Fixture::default()));
             let ack = t.advance("finished");
             assert_eq!(ack["data"]["feedback_output"]["agent_revision_id"], MANAGER);
             assert_eq!(ack["data"]["use_receipt"]["passed"], true);

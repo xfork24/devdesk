@@ -1167,7 +1167,7 @@ impl Engine {
         }
         let mut result = json!({"id": source.id, "revision": row.revision, "data": source.data});
         if kind == REQUEST
-            && let Some(wait) = self.proposal_wait(&source.data)?
+            && let Some(wait) = self.stage_wait(&source.data)?
         {
             result["wait"] = wait;
         }

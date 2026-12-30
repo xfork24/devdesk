@@ -702,7 +702,12 @@ fn an_accepted_finding_starts_one_repair_under_the_chosen_policy() {
     assert_eq!(again["digest"], first["digest"]);
     let mut amended = issue.clone();
     amended["cause"] = json!("相同轮次但诊断依据已经改变");
-    assert_eq!(refused("repairs", 1, accept(&amended)), "revision_conflict");
+    // The first acceptance stands: the answer names it, so that a source which never recorded
+    // it can, and the later content is not taken as accepted.
+    let earlier = send(ACCEPT, "repairs", 1, accept(&amended)).unwrap();
+    assert_eq!(earlier["created"], false);
+    assert_eq!(earlier["request_id"], first["request_id"]);
+    assert_eq!(earlier["digest"], first["digest"]);
     send(configure, &project, 0, policy("second", json!(["finding"]))).unwrap();
     assert_eq!(refused("second", 1, accept(&issue)), "revision_conflict");
     let read = || {

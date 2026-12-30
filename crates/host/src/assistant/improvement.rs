@@ -221,7 +221,7 @@ fn deliver(ask: Ask<'_>, id: &str, plan: &Value) -> Result<Value> {
             &format!("{id}-link"),
             &present,
             json!({"action":"hand_over","project_id":plan["target"],"request_id":request,
-                "digest":plan["issue"]["digest"]}),
+                "digest":accepted["digest"]}),
         ),
     )?;
     Ok(json!({"request_id":request,"receiving_project":plan["target"],"finding":linked}))

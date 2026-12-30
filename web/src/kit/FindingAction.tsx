@@ -57,7 +57,8 @@ function HandOver({
         action: "hand_over",
         project_id: target,
         request_id: receipt.request_id,
-        digest: issue.digest,
+        // What the project accepted first, also when the issue moved on since.
+        digest: receipt.digest,
       });
     } catch (failure) {
       setError(String(failure));

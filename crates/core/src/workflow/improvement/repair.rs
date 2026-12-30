@@ -305,7 +305,7 @@ impl Engine {
         fingerprint: &str,
         context: &InvocationContext,
     ) -> Result<Value> {
-        let digest = configuration_hash(&acceptance.issue);
+        let mut digest = configuration_hash(&acceptance.issue);
         require(digest == acceptance.digest, "转交内容与确认的摘要不符")?;
         let issue: Issue = serde_json::from_value(acceptance.issue.clone())
             .map_err(|e| err("invalid_params", e.to_string()))?;
@@ -350,17 +350,22 @@ impl Engine {
         if existing.value.is_some() {
             let original = restored(self, &existing)?;
             let accepted = &original.data;
+            // The first acceptance of a round stands. When the source never recorded it and
+            // the issue moved on since, the answer names what was accepted, by its digest,
+            // so the source can still record that. Nothing new is accepted with it.
+            let same = accepted["origin"]["digest"] == digest
+                && accepted["origin"]["issue"] == acceptance.issue
+                && accepted["granted_policy_revision"] == stored.revision;
             if accepted["origin"]["kind"] != "finding_repair"
-                || accepted["origin"]["digest"] != digest
-                || accepted["origin"]["issue"] != acceptance.issue
                 || accepted["policy_ref"] != stored.resource.id
-                || accepted["granted_policy_revision"] != stored.revision
+                || !same && acceptance.reconcile_feedback_revision.is_some()
             {
                 return Err(err(
                     "revision_conflict",
-                    "本轮问题已按不同材料或策略接收，请核对原改进请求",
+                    "本轮问题已按另一策略或不同材料接收，请核对原改进请求",
                 ));
             }
+            digest = text(&accepted["origin"], "digest")?;
             // Once an immutable pack has replaced the hot rows, witness the
             // pack itself. This also protects an ordinary duplicate receipt.
             let archive = if let (Some(work), Some(root)) = (

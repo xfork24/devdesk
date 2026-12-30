@@ -730,7 +730,7 @@ test("转交修复：源码项目按仓库自动找到，接收设置由平台�
       }
       sent.push(params);
       if (params.payload.repair)
-        return reply({ request_id: "workflow_improvement_request:9" });
+        return reply({ request_id: "workflow_improvement_request:9", digest });
       const step = params.payload.finding;
       if (step.action === "hand_over") {
         data.status = "repairing";

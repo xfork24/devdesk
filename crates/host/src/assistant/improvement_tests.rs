@@ -8,6 +8,8 @@ struct Host {
     repair: Value,
     sources: Value,
     revision: u64,
+    /// The digest of the issue the receiving project accepted first in this round.
+    accepted: &'static str,
 }
 
 impl Host {
@@ -19,6 +21,7 @@ impl Host {
             sources: json!({"platform":{"repository":"o/platform","project_id":"q"},
                 "process":{"repository":"o/package","reason":"没有项目连接 o/package"}}),
             revision: 3,
+            accepted: "d1",
         }
     }
     fn answer(&self, method: &str, params: Value) -> Result<Value> {
@@ -42,7 +45,7 @@ impl Host {
             }
             (CONFIGURE, _) => json!({"revision":9}),
             (DECIDE, _) if params["payload"]["repair"].is_object() => {
-                json!({"request_id":"request-1"})
+                json!({"request_id":"request-1","digest":self.accepted})
             }
             _ => json!({"accepted":true}),
         })
@@ -180,6 +183,12 @@ fn a_hand_over_is_accepted_by_the_target_before_the_finding_records_it() {
         json!({"action":"hand_over","project_id":"q","request_id":"request-1","digest":"d1"})
     );
     drop(asked);
+    // An earlier try was accepted but never recorded here, and the issue moved on since: the
+    // finding records what was accepted.
+    host.accepted = "d0";
+    deliver(&|m, p| host.answer(m, p), "again", &planned).unwrap();
+    let linked = host.asked.borrow().last().unwrap().1.clone();
+    assert_eq!(linked["payload"]["finding"]["digest"], "d0");
     host.receiver = json!({"ready":false,"reason":"该项目不能承接平台改进"});
     assert_eq!(
         host.plan("hand_over", input.clone()).unwrap_err().message,

@@ -279,23 +279,37 @@ pub(super) fn transition(
     Ok(updated)
 }
 
+/// Whoever reported the trouble hears what became of it, otherwise whoever proposed the change.
+fn feedback_recipient(request: &Value) -> Option<&str> {
+    request["origin"]["manager"]["agent_ref"]
+        .as_str()
+        .or_else(|| request["policy"]["proposer_ref"].as_str())
+}
+
 impl Engine {
-    /// Why the proposal of a request on the platform's source cannot start yet.
-    pub(super) fn proposal_wait(&self, request: &Value) -> Result<Option<Value>> {
+    /// Why the stage a request on the platform's source has reached cannot start yet: the
+    /// proposal, or the feedback on a delivered repair.
+    pub(super) fn stage_wait(&self, request: &Value) -> Result<Option<Value>> {
         let policy = &request["policy"];
-        if request["status"] != "pending"
-            || !policy["platform"].is_object()
-            || policy["diagnosis"].is_object()
-        {
+        if !policy["platform"].is_object() || policy["diagnosis"].is_object() {
             return Ok(None);
         }
+        let workflow = match request["status"].as_str() {
+            Some("pending") => "proposal_workflow_ref",
+            Some("notifying") if request[Run::Feedback.field()].is_null() => {
+                "feedback_workflow_ref"
+            }
+            _ => return Ok(None),
+        };
+        let agent = if workflow == "feedback_workflow_ref" {
+            feedback_recipient(request)
+        } else {
+            policy["proposer_ref"].as_str()
+        }
+        .ok_or_else(|| err("storage", "改进请求缺少执行 Agent"))?;
         let snapshot = self.store.configuration_snapshot()?;
-        match self.agent_wait(
-            &snapshot.state,
-            &text(policy, "proposer_ref")?,
-            &text(policy, "proposal_workflow_ref")?,
-        ) {
-            // A configuration that is gone is no wait: starting the proposal reports it.
+        match self.agent_wait(&snapshot.state, agent, &text(policy, workflow)?) {
+            // A configuration that is gone is no wait: starting the stage reports it.
             Err(error) if !error.retryable_conflict() => Ok(None),
             result => result,
         }
@@ -322,9 +336,12 @@ impl Engine {
             for row in self.pending_runtime_records(REQUEST, tag.as_str().expect("status"))? {
                 // One that waits for a login must not hold up those behind it. A grant that
                 // ended meanwhile ends the request, login or not.
-                if phase != ImprovementStatus::Pending || {
+                if !matches!(
+                    phase,
+                    ImprovementStatus::Pending | ImprovementStatus::Notifying
+                ) || {
                     let data = restored(self, &row)?.data;
-                    self.grant_ended(&project, &data)? || self.proposal_wait(&data)?.is_none()
+                    self.grant_ended(&project, &data)? || self.stage_wait(&data)?.is_none()
                 } {
                     next = Some(row);
                     break;
@@ -1653,10 +1670,7 @@ impl Iteration<'_> {
     }
 
     fn receive_feedback(&self) -> Result<()> {
-        let manager = &self.request.data["origin"]["manager"];
-        let recipient = manager["agent_ref"]
-            .as_str()
-            .unwrap_or(&self.policy.proposer_ref);
+        let recipient = feedback_recipient(&self.request.data).unwrap_or(&self.policy.proposer_ref);
         let Some(run) = self.run(Run::Feedback)? else {
             let data = &self.request.data;
             let mut delivery = data["delivery_receipt"].clone();
