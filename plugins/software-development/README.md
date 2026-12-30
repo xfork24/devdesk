@@ -1,6 +1,6 @@
 # 软件开发领域 ZIP
 
-软件开发包 `0.6.119` 提供 Engineering Standard v33，包含 Feature v33、Task v27、Repository Preflight v3、Project Test Preflight v3、7 个通用角色、Agent、Skill、Spec、Delivery 和工程工具。项目为通用角色绑定 Agent，通过其 Capability 选择 Harness 和模型：Codex 提供 GPT 6.2 Sol 与 GPT 6.3 Astra 组合，Claude Code 提供 Claude Opus 5.6、Sonnet 5.6 与 Fable 5.2 组合，ZCode 提供 GLM 组合，MCode 提供 MiniMax 组合，DSH、OpenCode 和 Pi 提供 GLM、MiniMax 与 DeepSeek 组合。团队主管（Team Manager）默认负责根工作流的全自动规划和调度。 [出厂目录](catalog/manifest.json) · [默认绑定](catalog/defaults.json) · [插件详细文档](../../docs/plugins/software-development.md)
+软件开发包 `0.6.120` 提供 Engineering Standard v34，包含 Feature v34、Task v28、Repository Preflight v3、Project Test Preflight v3、7 个通用角色、Agent、Skill、Spec、Delivery 和工程工具。项目为通用角色绑定 Agent，通过其 Capability 选择 Harness 和模型：Codex 提供 GPT 6.2 Sol 与 GPT 6.3 Astra 组合，Claude Code 提供 Claude Opus 5.6、Sonnet 5.6 与 Fable 5.2 组合，ZCode 提供 GLM 组合，MCode 提供 MiniMax 组合，DSH、OpenCode 和 Pi 提供 GLM、MiniMax 与 DeepSeek 组合。团队主管（Team Manager）默认负责根工作流的全自动规划和调度。 [出厂目录](catalog/manifest.json) · [默认绑定](catalog/defaults.json) · [插件详细文档](../../docs/plugins/software-development.md)
 
 七项[内部研发服务](../../docs/plugins/software-development.md#内部研发服务)分别授权。调研、设计、原型和验证只接收受限结构化输入。正式交付、修改和修复经 `sdk.domain-package.v2` 绑定原委托，复用 Feature、Task、独立测试和合入流程。原委托入口 v1 继续可用。
 
@@ -10,7 +10,7 @@
 
 角色讨论按 Role 选择 Agent，并通过 `query.role_experience` 读取角色经验。
 
-新项目默认采用 Engineering Standard v33 和 `agent_auto`。启动 Feature 时可单独选择任一调度模式，未指定时沿用已保存的工作或项目设置。团队主管负责调度，项目经理负责产品验收与发布意见。各岗位默认都使用 Codex Harness 和 GPT 6.2 Sol High，启用前先登录 Codex。保存配置时固定所选 Agent 的精确修订。 [出厂默认绑定](catalog/defaults.json)
+新项目默认采用 Engineering Standard v34 和 `agent_auto`。启动 Feature 时可单独选择任一调度模式，未指定时沿用已保存的工作或项目设置。团队主管负责调度，项目经理负责产品验收与发布意见。各岗位默认都使用 Codex Harness 和 GPT 6.2 Sol High，启用前先登录 Codex。保存配置时固定所选 Agent 的精确修订。 [出厂默认绑定](catalog/defaults.json)
 
 7 个岗位各提供 24 种受支持的 Harness 与模型组合，共 168 个 Agent 和 168 个岗位 Capability。目录另提供 24 个通用工程 Capability、1 个额外的 Project Manager Agent，以及改进流程用的 2 个 Agent 和 2 个 Capability。Project Manager 使用对应 Harness 的原生工具，并引用 Engineering Context、Deliverable Validation 和 Product Acceptance Opinion Specification。
 

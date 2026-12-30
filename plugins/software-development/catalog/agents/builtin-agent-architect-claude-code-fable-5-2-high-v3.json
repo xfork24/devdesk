@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-architect-claude-code-fable-5-2-high",
+  "revision": 3,
+  "name": "Software Architect · Claude Code · Claude Fable 5.2 High",
+  "scope": "global",
+  "role_ref": "software-development.role-architect:2",
+  "capability_ref": "software-development.capability-architect-claude-code-fable-5-2-high:3",
+  "data": {}
+}

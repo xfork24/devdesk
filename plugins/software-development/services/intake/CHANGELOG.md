@@ -2,6 +2,7 @@
 
 ## v1
 
+- 2026-12-31：使用标准 engineering-delivery:34、流程 feature-development:34 和 task-development:28。任务计划要求每个任务自己从 Red 走到 Green，并写明平台回执由哪一步取得。输入和输出不变。
 - 2026-12-31：使用流程 feature-development:33 和 task-development:27。交付规则 R9 写明只核对公开用例，完整 Host 里的取消、中断和识别无响应由委托方试装取证。契约不变。
 - 2026-12-30：使用流程 feature-development:32 和 task-development:26，并发上限提到 8。必测类别逐条编号，独立评审全部判定通过后才能交付。契约不变。
 - 2026-12-30：等待期间由平台在流程或调用有变化时唤醒，不再按几秒的间隔轮询。契约不变。
