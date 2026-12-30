@@ -130,6 +130,16 @@ pub(crate) fn admit(name: &str, params: &Value) -> Result<()> {
             "{name} 不接受 regions，识别区域只放在 recognize 顶层"
         ));
     }
+    if params.get("range").is_some() && name != "workbook_read" {
+        invalid.push(format!(
+            "{name} 不接受 range，它只用于 workbook_read。{}",
+            if name == "inspect" {
+                "inspect 总会返回识别出的文字，不能只取元数据。只核对名称、标识和摘要时不要调用本工具，它们已在材料清单中"
+            } else {
+                "请去掉 range 后重试"
+            }
+        ));
+    }
     for (i, file) in files.iter().enumerate() {
         for field in ["material_id", "sha256"] {
             if file.get(field).is_none()
@@ -209,6 +219,22 @@ mod tests {
         .unwrap_err();
         assert_eq!(error.code, "invalid_params");
         assert!(error.message.contains("ocr.profile"), "{}", error.message);
+    }
+
+    /// A designer asked for the metadata of a sealed file this way and was handed its text.
+    #[test]
+    fn a_range_is_refused_where_nothing_reads_it() {
+        let file = serde_json::json!({"material_id":"m","sha256":"s"});
+        let call = |name: &str, range: Value| {
+            admit(
+                name,
+                &serde_json::json!({"materials":[file.clone()],"range":range}),
+            )
+        };
+        let refused = call("inspect", serde_json::json!({"metadata_only":true})).unwrap_err();
+        assert_eq!(refused.code, "invalid_params");
+        assert!(refused.message.contains("材料清单"), "{refused}");
+        call("workbook_read", serde_json::json!({"max_rows":5})).unwrap();
     }
 
     #[test]

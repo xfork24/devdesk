@@ -585,6 +585,116 @@ fn an_idle_turn_is_repeated_with_growing_pauses_and_ends_in_a_diagnosis() {
     });
 }
 
+/// The recorded manager would not accept what it had read, registered a wait each time and
+/// was started again at once, for as long as the Host ran.
+#[test]
+fn waits_that_leave_offered_work_behind_are_bounded_too() {
+    with_clock_behind(200_000, |clock| {
+        let directory = tempfile::tempdir().unwrap();
+        let script = Script::new(
+            |turn| {
+                if turn.replies.is_empty() {
+                    call(
+                        &offered(turn)["wait"],
+                        json!({"summary":"产物不能交给下游"}),
+                    )
+                } else {
+                    Move::End
+                }
+            },
+            |_, _| unreachable!(),
+        );
+        let (e, _, id) = managed(directory.path(), &script, document());
+        drive(&e, 24);
+        assert_eq!(script.wakeups().len(), 2, "{}", controller(&e, &id));
+        assert_eq!(script.wakeups()[1]["unfinished_turn"]["unchanged_turns"], 1);
+        clock.advance(31_000);
+        drive(&e, 16);
+        assert_eq!(script.wakeups().len(), 3);
+        clock.advance(121_000);
+        drive(&e, 16);
+        assert_eq!(script.wakeups().len(), 4);
+        clock.advance(40_000);
+        drive(&e, 16);
+        assert_eq!(script.wakeups().len(), 4, "bounded");
+        let stopped = controller(&e, &id);
+        assert_eq!(stopped["run_state"], "needs_attention", "{stopped}");
+        let reason = stopped["reason"].as_str().unwrap();
+        for part in [
+            "连续 4 轮",
+            "产物不能交给下游",
+            "one 可用 workflow.step.dispatch",
+        ] {
+            assert!(reason.contains(part), "{part}: {reason}");
+        }
+    });
+}
+
+#[test]
+fn a_result_the_manager_will_not_accept_goes_back_to_its_author() {
+    let directory = tempfile::tempdir().unwrap();
+    let returned = std::sync::atomic::AtomicBool::new(false);
+    let offered_on_review = Arc::new(Mutex::new(vec![]));
+    let seen = offered_on_review.clone();
+    let script = Script::new(
+        move |turn| {
+            if turn.replies.len() % 2 == 1 {
+                return if last_was(turn, "status") {
+                    Move::End
+                } else {
+                    inspect(turn)
+                };
+            }
+            let actions = offered(turn);
+            let offers = actions["available"].as_array().unwrap();
+            for entry in offers.iter().filter(|entry| entry["step"] == "check") {
+                seen.lock().unwrap().push(entry["kind"].clone());
+            }
+            if let Some(back) = offers.iter().find(|entry| entry["kind"] == "return_result")
+                && !returned.swap(true, Ordering::SeqCst)
+            {
+                return call(back, json!({"reason":"反例：产物写入了封存答案"}));
+            }
+            match offers.first() {
+                Some(entry) => call(entry, json!({"reason":"按清单处理"})),
+                None => call(&actions["wait"], json!({"summary":"等待执行结果"})),
+            }
+        },
+        |_, _| {
+            json!({"status":"completed","summary":"完成","outputs":{"result":{"approve":true}}})
+                .to_string()
+        },
+    );
+    let graph = json!({"schema_version":6,"stages":[{"key":"work","name":"Work"}],"steps":[
+        agent_step("write", ANALYST, json!({})),
+        agent_step("check", "software-development.role-tester:2", json!({"dependencies":["write"]}))],
+        "rework_policies":{"again":{"entry_step":"write","allowed_targets":["producer_step"],"max_reworks":2}},
+        "review_policies":{"check":{"review_step":"check","rework_policy":"again","allow_human_approval":true,
+            "rejected_when":{"op":"equals","source":{"step":"check","port":"result","pointer":"/approve"},"value":false}}}});
+    let (e, root, _) = managed(directory.path(), &script, graph);
+    drive_until(&e, || {
+        runtime(&e, &root)["runtime"]["status"] == "completed"
+    });
+    let steps = runtime(&e, &root)["runtime"]["steps"].clone();
+    assert_eq!(steps[0]["round"], 2, "{steps}");
+    assert_eq!(steps[1]["status"], "completed", "{steps}");
+    let worked = script.worked.lock().unwrap();
+    assert_eq!(worked.len(), 3, "written twice, reviewed once");
+    assert!(
+        worked[1]["input"]
+            .as_str()
+            .unwrap()
+            .contains("产物写入了封存答案"),
+        "the author reads what was wrong"
+    );
+    let kinds = offered_on_review.lock().unwrap();
+    assert!(kinds.contains(&json!("accept")), "{kinds:?}");
+    assert!(
+        !kinds.contains(&json!("return_result")),
+        "a verdict is not written again until it suits the manager"
+    );
+}
+
 #[test]
 fn a_turn_that_leaves_only_other_peoples_work_becomes_a_registered_wait() {
     let directory = tempfile::tempdir().unwrap();

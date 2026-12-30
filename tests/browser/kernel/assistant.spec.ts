@@ -1,4 +1,5 @@
 import { test, expect } from "../support/kernel";
+import { shipped } from "../support/shipped";
 
 test("工作与待办不展示全局助手入口，可在角色讨论打开并切换配置", async ({
   page,
@@ -14,13 +15,13 @@ test("工作与待办不展示全局助手入口，可在角色讨论打开并�
   await role.selectOption("builtin-devdesk-role-assistant");
   const select = page.getByLabel("Agent", { exact: true });
   await expect(select).toHaveValue(
-    "builtin-devdesk-agent-assistant-pi-glm-5-3-flash:2",
+    shipped("builtin-devdesk-agent-assistant-pi-glm-5-3-flash"),
   );
   await select.selectOption(
-    "builtin-devdesk-agent-assistant-dsh-glm-5-3-flash:2",
+    shipped("builtin-devdesk-agent-assistant-dsh-glm-5-3-flash"),
   );
   await expect(select).toHaveValue(
-    "builtin-devdesk-agent-assistant-dsh-glm-5-3-flash:2",
+    shipped("builtin-devdesk-agent-assistant-dsh-glm-5-3-flash"),
   );
   await expect(page.getByLabel("Agent能力")).toBeVisible();
   const catalog = await kernel.rpc("query.domain.services");

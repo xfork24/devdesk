@@ -339,7 +339,24 @@ impl StepScene<'_> {
             entry["arguments"]["input_digest"] = json!(execution.input_digest);
             entry["arguments"]["outputs"] = json!(execution.outputs);
             entry["fill"] = json!({"reason":"可选。核对结论，以及不影响接纳的意见"});
-            return self.open(resources, vec![entry], ready);
+            if let Some(reader) = &self.engine.domain_reader
+                && let Some(facts) = reader.result_facts(self.engine, resources)?
+            {
+                entry["platform_facts"] = facts;
+            }
+            let mut entries = vec![entry];
+            if crate::workflow_recovery::returnable(self.document(), execution) {
+                let mut back = self.call(
+                    "return_result",
+                    "workflow.step.rework",
+                    resources,
+                    "与接纳二选一。核对发现产物不能交给下游时，退回原步骤重做，不需要评审驳回，也不填 decision_ref。业务对错交给独立评审判断，措辞和核验建议不是退回的理由",
+                    json!({"reason":REPAIR_REASON}),
+                );
+                back["optional"] = json!(true);
+                entries.push(back);
+            }
+            return self.open(resources, entries, ready);
         }
         if state["code"] == "human_confirmation"
             && let Some(outlook) = self.silent(resources, ready)?

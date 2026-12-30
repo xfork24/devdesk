@@ -43,11 +43,13 @@ pub(crate) enum Idle {
     Stalled(String),
 }
 
-pub(crate) fn carried(checkpoint: &Value) -> Vec<(&'static str, Value)> {
-    // A registered wait ends the count of turns that ended with nothing moved.
+/// `finished` is false for a wait that leaves offered work behind.
+pub(crate) fn carried(checkpoint: &Value, finished: bool) -> Vec<(&'static str, Value)> {
+    // A registered wait ends the count of turns that ended with nothing moved, unless the
+    // work it leaves behind starts the manager again at once.
     CARRIED
         .iter()
-        .filter(|key| **key != IDLE && !checkpoint[**key].is_null())
+        .filter(|key| (**key != IDLE || !finished) && !checkpoint[**key].is_null())
         .map(|key| (*key, checkpoint[*key].clone()))
         .collect()
 }
@@ -153,6 +155,9 @@ fn diagnosis(actions: &Value, checkpoint: &Value, opening: &str) -> String {
     } else {
         format!("最近一轮的操作：{}。", calls.join("、"))
     });
+    if let Some(summary) = checkpoint["summary"].as_str() {
+        text.push_str(&format!("主管说明：{summary}。"));
+    }
     text.push_str("请补充指令，或接管后处理上列事项。");
     text
 }
@@ -442,7 +447,7 @@ impl Engine {
         recheck: Option<u64>,
     ) -> Result<()> {
         let root = controller.root_instance_id.clone().unwrap_or_default();
-        let kept = carried(&controller.checkpoint);
+        let kept = carried(&controller.checkpoint, true);
         controller.checkpoint = json!({"summary":"主管结束本轮时已没有可做的动作，由平台登记等待","waiting_for":[],"turn_id":turn});
         for (key, value) in kept {
             controller.checkpoint[key] = value;
@@ -555,7 +560,7 @@ mod tests {
     #[test]
     fn a_registered_wait_keeps_the_managers_own_records() {
         let mut checkpoint = json!({"summary":"等","refusals":[1],"turn":{"calls":[]}});
-        let kept = carried(&checkpoint);
+        let kept = carried(&checkpoint, true);
         assert_eq!(kept.len(), 2);
         hide_internal(&mut checkpoint);
         assert_eq!(checkpoint, json!({"summary":"等"}));

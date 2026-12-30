@@ -127,6 +127,14 @@ impl DomainReader for ProjectReader {
         release::opinion::step_facts(&workspace, engine, root, step)
     }
 
+    fn result_facts(
+        &self,
+        engine: &devdesk_core::Engine,
+        resources: &devdesk_core::extension_runtime::WorkflowResources,
+    ) -> devdesk_domain::Result<Option<Value>> {
+        release::lifecycle::result_facts(engine, resources)
+    }
+
     fn step_verdict(
         &self,
         engine: &devdesk_core::Engine,

@@ -122,6 +122,20 @@ pub(crate) fn rework_corrections(commit: &WorkflowCommit<'_>) -> Option<ReworkCo
 
 const REWORK_PRECEDENCE: &str = "platform_refusals 与 operator_inputs 是原文；与经理的转述冲突时以原文为准，两者冲突时以较晚的 operator_inputs 为准。退回重做的是 reworked_step，其后的步骤按它的新产出重新判断。";
 
+/// An agent's finished work that waits for the manager. An independent review is left out:
+/// whoever reads its verdict may not have it written again until it suits them.
+pub(crate) fn returnable(document: &WorkflowDefinition, execution: &StepExecution) -> bool {
+    execution.status == StepExecutionStatus::AwaitingAcceptance
+        && !execution.outputs.is_empty()
+        && !document
+            .review_policies
+            .values()
+            .any(|policy| policy.review_step == execution.step)
+        && document.steps.iter().any(|step| {
+            step.key == execution.step && matches!(step.executor, StepExecutor::Agent { .. })
+        })
+}
+
 impl Engine {
     /// What the operator told this manager after `since`, word for word.
     pub(super) fn operator_words(
@@ -559,6 +573,14 @@ impl Engine {
                 crate::names_upstream_defect,
             );
         let doc = &root.instance.plan.document;
+        // Nobody has taken this result yet, so the manager who checks it before accepting
+        // may send it back to its author instead. A result that misses its own rule is not
+        // the manager's to accept or to have repeated.
+        let unaccepted_rework = rework
+            && scope.is_none()
+            && matches!(commit.context.actor(), WorkflowActor::Controller { .. })
+            && returnable(doc, execution)
+            && self.native_step_readiness(root, resources)?["actions"]["accept"]["allowed"] == true;
         let supplement = if rework
             && scope.is_none()
             && matches!(commit.context.actor(), WorkflowActor::Controller { .. })
@@ -610,20 +632,18 @@ impl Engine {
         } else {
             false
         };
-        if confirmation_blocked_rework || upstream_defect_rework {
+        if confirmation_blocked_rework || upstream_defect_rework || unaccepted_rework {
             let reason = commit.command.payload["reason"]
                 .as_str()
                 .filter(|reason| !reason.trim().is_empty());
-            require(
-                reason.is_some(),
-                "门禁阻断返工需要团队主管说明核查结论与修订要求",
-            )?;
+            require(reason.is_some(), "主管退回产物需要写明核查结论与修订要求")?;
         }
         // The review passed, and a machine or another role has since shown otherwise.
         let contradiction = if rework
             && scope.is_none()
             && !confirmation_blocked_rework
             && !upstream_defect_rework
+            && !unaccepted_rework
             && matches!(commit.context.actor(), WorkflowActor::Controller { .. })
         {
             let reason = commit.command.payload["reason"]
@@ -663,6 +683,7 @@ impl Engine {
                 || scope.is_some()
                 || confirmation_blocked_rework
                 || upstream_defect_rework
+                || unaccepted_rework
                 || review_challenge
                 || supplement.is_some()
                 || contradiction.is_some()

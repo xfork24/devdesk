@@ -4,13 +4,16 @@ import { fileURLToPath } from "node:url";
 
 type Source = { identity?: string; revision?: number };
 
-const plugins = fileURLToPath(new URL("../../../plugins/", import.meta.url));
+const root = fileURLToPath(new URL("../../../", import.meta.url));
 const catalogs = new Map<string, Source[]>();
 
 function catalog(name: string) {
   const known = catalogs.get(name);
   if (known) return known;
-  const folder = resolve(plugins, name, "catalog");
+  const folder =
+    name === "kernel"
+      ? resolve(root, "kernel/core")
+      : resolve(root, "plugins", name, "catalog");
   const sources = readdirSync(folder, { recursive: true, encoding: "utf8" })
     .filter((file) => file.endsWith(".json"))
     .map(
@@ -21,10 +24,12 @@ function catalog(name: string) {
   return sources;
 }
 
-/** `identity:revision` of the newest revision a package ships of `identity`.
+/** `identity:revision` of the newest revision the kernel or a package ships of `identity`.
  * Specs name what they use this way, so a revision bump needs no edit in them. */
 export function shipped(identity: string) {
-  const revisions = catalog(identity.split(".")[0])
+  const revisions = catalog(
+    identity.startsWith("builtin-") ? "kernel" : identity.split(".")[0],
+  )
     .filter((source) => source.identity === identity)
     .map((source) => source.revision ?? 0);
   if (!revisions.length) throw new Error(`no package ships ${identity}`);

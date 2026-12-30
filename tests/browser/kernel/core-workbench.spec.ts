@@ -1,4 +1,5 @@
 import { test, expect } from "../support/kernel";
+import { shipped } from "../support/shipped";
 
 test("领域管理、工作与待办的同排控件对齐，窄屏可以换行", async ({
   page,
@@ -170,7 +171,7 @@ test("空领域提供共享页面，基础测试配置只供历史追溯", async
   ]);
   await nav.getByRole("button", { name: "角色讨论", exact: true }).click();
   await expect(page.getByLabel("Agent", { exact: true })).toHaveValue(
-    "builtin-devdesk-agent-administrator-pi-glm-5-3-flash:2",
+    shipped("builtin-devdesk-agent-administrator-pi-glm-5-3-flash"),
   );
   await expect(page.getByLabel("讨论角色", { exact: true })).toHaveValue(
     "builtin-devdesk-role-administrator",

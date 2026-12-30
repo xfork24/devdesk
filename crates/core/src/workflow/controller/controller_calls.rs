@@ -545,7 +545,10 @@ impl Engine {
             "runnable"
         }
         .into();
-        let carried = crate::controller_progress::carried(&controller.checkpoint);
+        let carried = crate::controller_progress::carried(
+            &controller.checkpoint,
+            status != "pending_dispatch",
+        );
         controller.checkpoint =
             json!({"summary":summary,"waiting_for":waiting,"turn_id":call.data["turn_id"]});
         for (key, value) in carried {

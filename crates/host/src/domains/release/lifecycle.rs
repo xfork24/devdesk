@@ -154,6 +154,53 @@ pub(in crate::domains) fn lint_delivery(
     ))
 }
 
+/// What the manager needs to know about a design that waits to be accepted: it passed the
+/// H1 rules, and the private cases in it are required there. A manager who does not know
+/// that they never reach the implementer refuses a correct design.
+pub(in crate::domains) fn result_facts(
+    engine: &Engine,
+    resources: &devdesk_core::extension_runtime::WorkflowResources,
+) -> Result<Option<Value>> {
+    let steps = &resources.instance.plan.document.steps;
+    let Some(output) = resources.execution.outputs.get("result") else {
+        return Ok(None);
+    };
+    if !managed_steps(steps) {
+        return Ok(None);
+    }
+    let row = restored(engine, &one(engine.store.as_ref(), "governance", output)?)?;
+    let value = &row.data["value"];
+    if !definition_check::applies(value) {
+        return Ok(None);
+    }
+    Ok(Some(design_facts(
+        value,
+        &definition_check::issues(
+            steps,
+            &resources.execution.step,
+            &resources.execution.inputs,
+            value,
+        ),
+    )))
+}
+
+fn design_facts(value: &Value, issues: &[String]) -> Value {
+    let mut facts = json!({"rules":if issues.is_empty() {
+        json!("平台已按 H1 规则核对本稿，全部通过")
+    } else {
+        json!(issues)
+    }});
+    let private = value["verification"]["cases"]
+        .as_array()
+        .is_some_and(|cases| cases.iter().any(|case| case["kind"] == "holdout"));
+    if private {
+        facts["belongs_here"] = json!(
+            "留验用例连同封存文件的引用和预期值，是设计稿必填的内容（S13），不是泄露。本稿只在委托方内部流转。交给研发时平台会剥离留验，含留验答案的委托会被拒绝。不要因此退回或搁置"
+        );
+    }
+    facts
+}
+
 /// A step whose frozen tag asks for a verdict on every acceptance criterion.
 fn states_verdicts(resources: &devdesk_core::extension_runtime::WorkflowResources) -> bool {
     resources.instance.plan.document.steps.iter().any(|s| {
@@ -1743,6 +1790,24 @@ pub(super) fn progress(h: &WorkflowHeaderFacts, driver: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A manager refused a correct design over and over because it carries the private cases.
+    #[test]
+    fn a_design_says_that_its_private_cases_belong_there() {
+        let design = |kinds: &[&str]| {
+            let cases = kinds
+                .iter()
+                .map(|kind| json!({"kind":kind}))
+                .collect::<Vec<_>>();
+            json!({"verification":{"cases":cases}})
+        };
+        let facts = design_facts(&design(&["positive", "holdout"]), &[]);
+        assert!(facts["rules"].as_str().unwrap().contains("全部通过"));
+        assert!(facts["belongs_here"].as_str().unwrap().contains("S13"));
+        assert!(design_facts(&design(&["positive"]), &[])["belongs_here"].is_null());
+        let broken = design_facts(&design(&["holdout"]), &["[S5] 版本不一致".to_owned()]);
+        assert_eq!(broken["rules"], json!(["[S5] 版本不一致"]));
+    }
 
     #[test]
     #[ignore = "requires the standalone domain SDK and Node"]

@@ -457,7 +457,7 @@ test("RSI 预设只填入草稿，保存后平台主管、七个岗位和选定�
     expect(agents).toContain(shipped("software-development.agent-" + identity));
   expect(agents).toContain(astra);
   expect(data.role_agent_bindings["builtin-devdesk-role-administrator:2"]).toBe(
-    "builtin-devdesk-agent-administrator-codex-gpt-6-3-astra:2",
+    shipped("builtin-devdesk-agent-administrator-codex-gpt-6-3-astra"),
   );
   await page.reload();
   await expect(manager).toHaveValue(astra);

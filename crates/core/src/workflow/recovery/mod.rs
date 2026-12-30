@@ -27,7 +27,7 @@ pub(crate) use repair_attempts::{
     interrupted_agent_output_repair, recovery_next_step, rejected_agent_output, repair_attempt_id,
     retry_instruction, reviewed_input_repair,
 };
-pub(crate) use retries::rework_corrections;
+pub(crate) use retries::{returnable, rework_corrections};
 pub(crate) use retry_drafts::{ID_PREFIX as RETRY_DRAFT_ID_PREFIX, read as read_retry_draft};
 pub use same_cause::DISPATCH_EVIDENCE_TAG;
 pub(crate) use same_cause::refusal as same_cause_refusal;

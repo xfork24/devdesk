@@ -6,6 +6,7 @@ import { workbenchCall, domainDefaults } from "../support/domain";
 import { useMockCodexCatalog } from "../support/model-catalog";
 import { openPackageDiscussion } from "../support/workbench-nav";
 import { revisionOf } from "./catalog";
+import { shipped as newest } from "../support/shipped";
 useMockCodexCatalog();
 async function rpc(page: Page, method: string, params: object = {}) {
   const value = await page.request
@@ -1248,7 +1249,7 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
   const { ["builtin-devdesk-role-administrator:2"]: administrator, ...roles } =
     defaults.role_agent_bindings;
   expect(administrator).toBe(
-    "builtin-devdesk-agent-administrator-pi-glm-5-3-flash:2",
+    newest("builtin-devdesk-agent-administrator-pi-glm-5-3-flash"),
   );
   const bindings = Object.entries(roles);
   expect(bindings).toHaveLength(7);
