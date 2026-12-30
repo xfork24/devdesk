@@ -125,8 +125,15 @@ class Line:
                 target=self.copy, args=(pair, back, front, False), daemon=True
             )
             other.start()
-            self.copy(pair, front, back, True)
-            other.join()
+            try:
+                self.copy(pair, front, back, True)
+                other.join()
+            finally:
+                # Kept open, thousands of ended connections use up the file descriptors.
+                self.pairs.remove(pair)
+                self.dead.discard(id(pair))
+                self.since.pop(id(pair), None)
+                back.close()
 
     def copy(self, pair, source, target, asks):
         named = False
