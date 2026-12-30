@@ -6427,7 +6427,7 @@ fn preflight_project(
                 step["reason"]
                     .as_str()
                     .unwrap()
-                    .contains("workflow_run_authority")
+                    .contains("流程被暂停、恢复或改了计划")
             );
             assert!(rejected);
         }

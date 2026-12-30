@@ -504,7 +504,15 @@ impl PlatformCall {
                 Err(error) if error.code == "revision_conflict" => error,
                 Err(error) => return Err(error),
             };
-            match self.still_entitled(engine, effect, &reads, &error)? {
+            if effect.data["controls"] != self.controls(engine)? {
+                let mut error = error;
+                error.message = format!(
+                    "工具执行期间流程被暂停、恢复或改了计划，结果等待核对。{}",
+                    error.message
+                );
+                return self.rejected(engine, effect, observation, &error);
+            }
+            match self.still_entitled(engine, &reads, &error)? {
                 Some(current) if attempt < crate::workflow_controls::ATTEMPTS => reads = current,
                 _ => return self.rejected(engine, effect, observation, &error),
             }
@@ -534,11 +542,10 @@ impl PlatformCall {
     /// The basis on the current workflow header, when only that moved while the effect ran:
     /// a step beside this one advanced the workflow. The step, its input, its contract, its
     /// plan and everything above it are checked again as they are now. Any other change since
-    /// the effect was granted keeps the result out, also a pause that is already over.
+    /// the effect was granted keeps the result out.
     fn still_entitled(
         &self,
         engine: &Engine,
-        effect: &ConfigurationRecord,
         reads: &ReadSet,
         conflict: &devdesk_domain::Error,
     ) -> Result<Option<ReadSet>> {
@@ -562,7 +569,6 @@ impl PlatformCall {
         let own = authority.instances.first() == Some(&instance);
         if !active
             || suspended
-            || effect.data["controls"] != self.controls(engine)?
             || (own && now.instance.active_plan_revision_id != authority.plan_revision_id)
         {
             return Ok(None);

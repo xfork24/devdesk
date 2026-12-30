@@ -234,8 +234,8 @@ Q1 至 Q11 的事实见[计划第四节](PLAN.md#四已经发现的疑点)。
 | Q82 | 页面核对由 Host 按契约的 `frontend` 自动打开，设计格式不允许写 `verification.page`。评审只看到试装脚本里的判断，要求设计补上这个写不了的字段 | `11ce1da94` | 写入 `sdk/domain/rules/authoring.md` 第 4 节和试装脚本注释；编写技能随下一版目录发布 | field-2：第 6 轮评审 22:07 通过，不再要求作者填写 `verification.page` |
 | Q83 | 步骤获准读取整份产物，却不能只读其中一个字段，`workflow.outputs.read` 报“可读，但不能用 pointer” | `11ce1da94` | 已授权的值包含它的字段，旁边的字段仍不可读。单元用例 `a_granted_value_includes_its_fields_and_nothing_beside_them` | |
 | Q84 | 签署稿规范要求 `verification` 与设计稿逐字一致，又写“不得包含留验答案”。签署稿步骤据此停下，主管也认为设计稿泄露。平台会在交给研发时剥离留验，但只在“接纳产物”入口说明过（Q73） | `054ea8622` | 平台在步骤的运行上下文和恢复入口说明：输入稿的留验用例应当保留，禁令只约束本步骤自己写的文字。用例 `a_step_that_copies_the_design_keeps_its_private_cases`。规范措辞随下一个目录版本改正（`onboarding_definition` 规范 v4） | field-2：22:19 换版后主管自动恢复，签署稿步骤 R1.2 自动重派 |
-| Q85 | 委托发出后，步骤的产物是“发出回执”，等待接纳。主管以为要等研发交付才能接纳，连续 4 轮不动作后停下。接纳入口只写“已通过完成条件”，没有说明对方的交付由下一步等待 | 随本次提交 | 接纳入口写明这是发出回执、现在就接纳、下一步由平台在委托签收后启动。用例 `a_stopped_delegation_wakes_its_manager_with_the_reason_and_a_corrected_request` 增加断言 | field-2：22:49 换版后主管自动恢复，22:50:36 接纳发出回执 |
-| Q86 | Q69 放宽过头：工具在外部执行期间，流程被暂停又恢复过，结果仍会被接纳。推送前重跑 CI 失败的那组流程用例时发现 | 随本次提交 | 授予执行时记下本流程和各上级流程的控制版本，暂停、恢复或改计划后不再自动接纳，步骤推进不受影响。用例 `platform_receipt_retains_original_header_control_witness` 先失败后通过 | 不需要 |
+| Q85 | 委托发出后，步骤的产物是“发出回执”，等待接纳。主管以为要等研发交付才能接纳，连续 4 轮不动作后停下。接纳入口只写“已通过完成条件”，没有说明对方的交付由下一步等待 | `d684bab3a` | 接纳入口写明这是发出回执、现在就接纳、下一步由平台在委托签收后启动。用例 `a_stopped_delegation_wakes_its_manager_with_the_reason_and_a_corrected_request` 增加断言 | field-2：22:49 换版后主管自动恢复，22:50:36 接纳发出回执 |
+| Q86 | Q69 放宽时去掉了一道原有保护：只看“当前没有暂停、计划没变”，不再核对流程的控制版本。暂停再恢复仍由运行授权检查拦下，没有发现错误接纳的实例。推送前重跑 CI 失败的那组流程用例时发现 | 随本次提交 | 授予执行时记下本流程和各上级流程的控制版本，有变化就等待核对，并在原因里写明。步骤推进不受影响。用例 `platform_receipt_retains_original_header_control_witness` 先失败后通过 | 不需要 |
 
 ### 不是缺陷或设计如此
 
