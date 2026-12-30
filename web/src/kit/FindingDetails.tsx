@@ -2,7 +2,9 @@ import { useState } from "react";
 import { ImprovementReceipt } from "./ImprovementReceipt";
 import { ActionButton, ActionForm } from "../sdk/ActionFeedback";
 import type { Row } from "../sdk/rpc-types";
+import { Deployed } from "./FindingAction";
 import {
+  correctable,
   findingTime,
   useFinding,
   type FindingProps,
@@ -113,7 +115,9 @@ function Repairs({ data }: { data: Row }) {
         <p>
           {repair.lesson_id
             ? `经验教训 ${repair.lesson_id}`
-            : `修复请求 ${repair.request_id}，项目 ${repair.project_id}`}
+            : repair.request_id
+              ? `修复请求 ${repair.request_id}，项目 ${repair.project_id}`
+              : "直接在源码修复"}
           {repair.version &&
             ` · 版本 ${repair.version}，${findingTime(repair.deployed_at)} 上线，之后正常 ${repair.clean || 0} 次`}
           {repair.closed && ` · 人工结束：${repair.closed.reason}`}
@@ -245,6 +249,15 @@ export function FindingDetails({
           </label>
           <ActionButton type="submit">结束观察</ActionButton>
         </ActionForm>
+      )}
+      {allowed && correctable(data) && (
+        <details>
+          <summary>标记为已修复</summary>
+          <p className="muted">
+            适用于没有转交、直接在源码修好的问题。同一根因的问题一起标记，再次出现会自动重新打开。
+          </p>
+          <Deployed finding={finding} send={send} />
+        </details>
       )}
       {allowed && !running && data.status !== "diagnosing" && (
         <details>

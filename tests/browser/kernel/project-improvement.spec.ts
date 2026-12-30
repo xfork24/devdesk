@@ -863,6 +863,20 @@ test("转交修复：源码项目按仓库自动找到，接收设置由平台�
   await expect(list).toContainText("修过但又出现");
   await list.getByRole("button", { name: "查看证据" }).click();
   await expect(list).toContainText("第 1 次修复（abc123）没有根治");
+  // Corrected in the source this time, without another hand-over.
+  await list.getByText("标记为已修复", { exact: true }).click();
+  await list.getByLabel("修复所在的版本或提交").fill("def456");
+  await list.getByRole("button", { name: "开始观察是否复发" }).click();
+  await expect(list).toContainText("目前没有需要您处理的问题");
+  expect(sent.at(-1)).toMatchObject({
+    target: id,
+    payload: { finding: { action: "deployed", version: "def456" } },
+  });
+  await panel.getByText("全部问题", { exact: true }).click();
+  await all.getByLabel("状态").selectOption("watching");
+  await expect(all).toContainText("已修复，观察是否复发");
+  await all.getByRole("button", { name: "查看证据" }).click();
+  await expect(all).toContainText("直接在源码修复 · 版本 def456");
 });
 
 test("同因、触发和更正显示在问题上，各阶段写明执行者，重新归因逐条送回诊断", async ({

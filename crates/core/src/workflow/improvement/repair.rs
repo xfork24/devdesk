@@ -79,6 +79,15 @@ pub(super) fn repairable(data: &Value) -> bool {
         && matches!(data["category"].as_str(), Some("platform" | "process"))
 }
 
+/// Nobody works on it yet, so a person may say which version has corrected it. A finding that
+/// an improvement request has claimed follows that request.
+pub(super) fn correctable(data: &Value) -> bool {
+    matches!(
+        data["status"].as_str(),
+        Some("observing" | "classified" | "undiagnosed")
+    ) && !data["failure_claim"].is_object()
+}
+
 pub(super) fn identity(project: &str, finding: &str, round: u64) -> String {
     configuration_hash(&("finding-repair/v1", project, finding, round))
 }
@@ -240,7 +249,12 @@ pub(super) fn decided(data: &mut Value, step: triage::RepairStep, operator: &Val
             data["status"] = json!("repairing");
         }
         Deployed { version } => {
-            require(data["status"] == "repairing", "问题没有正在进行的修复")?;
+            // Corrected in the source without a request to another project: this round starts here.
+            if correctable(data) {
+                data["repair"] = json!({"round":round(data),"at":now(),"by":operator});
+            } else {
+                require(data["status"] == "repairing", "问题没有正在进行的修复")?;
+            }
             require(
                 !version.trim().is_empty() && version.len() <= 256,
                 "请写明修复所在的版本或提交",

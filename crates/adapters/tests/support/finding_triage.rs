@@ -625,6 +625,54 @@ fn a_handed_over_finding_is_watched_until_its_place_works_and_reopens_when_it_do
     assert_eq!(judged["repair"]["issue"]["source"]["round"], 3);
 }
 
+/// Most defects are corrected in the source by people, without a request to another project.
+/// The finding then says which version corrects it, and is watched like any other repair.
+#[test]
+fn a_finding_corrected_outside_the_repair_flow_is_marked_with_its_version_and_watched() {
+    let temp = tempfile::tempdir().unwrap();
+    let e = setup(temp.path());
+    refused(&e, "invalid_params", "直接修复 缺少编号");
+    let id = settled(&e, "invalid_params")["id"].clone();
+    let fixed = || {
+        decide(
+            &e,
+            &view(&e, &id),
+            json!({"action":"deployed","version":"c506cb223"}),
+        )
+    };
+    assert!(
+        decide(
+            &e,
+            &view(&e, &id),
+            json!({"action":"deployed","version":" "})
+        )
+        .is_err(),
+        "a repair names its version"
+    );
+    assert_eq!(waiting(&e), 1);
+    fixed().unwrap();
+    let data = view(&e, &id)["data"].clone();
+    assert_eq!(data["status"], "watching");
+    assert_eq!(data["repair"]["version"], "c506cb223");
+    assert_eq!(data["repair"]["round"], 1);
+    assert!(data["repair"]["request_id"].is_null());
+    assert_eq!(waiting(&e), 0);
+    assert!(fixed().is_err(), "it is in use already");
+    // The mark is a claim. The next occurrence takes it back.
+    refused_at(&e, "invalid_params", "直接修复 缺少编号", now_ms() + 10);
+    for _ in 0..4 {
+        drive_manager(&e);
+    }
+    let again = view(&e, &id)["data"].clone();
+    assert_eq!(again["status"], "classified");
+    assert_eq!(again["repairs"][0]["version"], "c506cb223");
+    // What was set aside is not repaired by saying so.
+    let judged =
+        json!({"action":"judge","category":"platform","disposition":"none","reason":"误报"});
+    decide(&e, &view(&e, &id), judged).unwrap();
+    assert!(fixed().is_err());
+}
+
 fn view(e: &Engine, id: &Value) -> Value {
     load(e, json!({"view":"finding","id":id}))
 }

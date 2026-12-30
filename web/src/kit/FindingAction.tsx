@@ -154,7 +154,10 @@ function Learn({ request, projectId, finding, send }: ActionProps) {
 }
 
 /** The repair is in use from now on: the observer watches whether the trouble returns. */
-function Deployed({ finding, send }: Pick<ActionProps, "finding" | "send">) {
+export function Deployed({
+  finding,
+  send,
+}: Pick<ActionProps, "finding" | "send">) {
   return (
     <ActionForm
       className="actions"

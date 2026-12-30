@@ -59,6 +59,10 @@ export async function acceptingPolicy(
   return { ...offered, revision: saved.revision };
 }
 
+/** A person may say which version has corrected it: nobody works on it yet. */
+export const correctable = ({ status, failure_claim }: Row): boolean =>
+  ["observing", "classified", "undiagnosed"].includes(status) && !failure_claim;
+
 /** The one thing to do next with a finding. */
 export type NextStep = "hand_over" | "learn" | "deployed" | "judge" | "dismiss";
 export const nextLabels: Record<NextStep, string> = {

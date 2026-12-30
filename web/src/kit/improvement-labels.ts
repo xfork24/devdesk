@@ -51,7 +51,7 @@ export const findingStatuses: Record<string, string> = {
   counting: "只计数",
   repairing: "修复中",
   repair_blocked: "原修复请求已阻塞",
-  watching: "已上线，待观察",
+  watching: "已修复，观察是否复发",
   closed: "已解决",
   ignored: "不处理",
 };

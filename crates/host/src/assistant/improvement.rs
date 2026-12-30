@@ -46,7 +46,7 @@ pub(super) fn register(rows: &mut Vec<Value>) {
         (
             "decide",
             "自我改进 · 对一个问题作决定",
-            "input 为 {project_id, finding_id, decision}。decision 按 action 填写：judge 带 category（platform、process、agent、external、unknown）、disposition（repair 或 none）和 reason；diagnose 重新诊断；learn 带 title 和 lesson；deployed 带 version；close 带 reason。先用 inspect 读完证据，再给出有依据的决定。需用户批准。",
+            "input 为 {project_id, finding_id, decision}。decision 按 action 填写：judge 带 category（platform、process、agent、external、unknown）、disposition（repair 或 none）和 reason；diagnose 重新诊断；learn 带 title 和 lesson；deployed 带 version，说明修复所在的版本或提交，没有转交、直接在源码修好的问题也这样标记，复发会自动重新打开；close 带 reason。先用 inspect 读完证据，再给出有依据的决定。需用户批准。",
         ),
         (
             "hand_over",

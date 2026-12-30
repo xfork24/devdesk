@@ -108,7 +108,8 @@ pub(super) enum RepairStep {
         request_id: Id,
         digest: String,
     },
-    /// The repair is in use from now on: watch whether the trouble returns.
+    /// The repair is in use from now on: watch whether the trouble returns. Without an accepted
+    /// request it was made in the source directly.
     Deployed { version: String },
     /// End it by hand, where the place gives no evidence of clean uses.
     Close { reason: String },
@@ -789,6 +790,17 @@ impl Engine {
             FindingDecision::Repair(step @ RepairStep::HandOver { .. }) => {
                 repair::decided(&mut data, step, operator)?;
                 members = self.joined_members(project, &data)?;
+            }
+            FindingDecision::Repair(step @ RepairStep::Deployed { .. })
+                if repair::correctable(&data) =>
+            {
+                // One correction serves the whole cause.
+                members = self.same_cause(project, &data)?;
+                members.retain(|member| repair::correctable(&member.data));
+                for member in &mut members {
+                    repair::decided(&mut member.data, step.clone(), operator)?;
+                }
+                repair::decided(&mut data, step, operator)?;
             }
             FindingDecision::Repair(step) => {
                 members = self.repaired_members(project, &data)?;
