@@ -9,6 +9,9 @@ use crate::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+/// The authority of a change a manager may only make once a person approved it.
+pub(crate) const HUMAN_AUTHORITY: &str = "human";
+
 #[path = "bound_operations.rs"]
 mod bound_operations;
 #[path = "runtime_change.rs"]
@@ -501,12 +504,23 @@ impl Engine {
                 &preview.plan.document,
                 &proof.data["request"]["rules"],
             )?;
-            let basis = self.revision_basis(root, change, &mut facts, &proof, &preview.affected)?;
+            let basis = self.revision_basis(root, change, &mut facts, &proof, &preview)?;
+            let tools = &instance.plan.tool_bindings;
+            // A step that leaves takes its own tool along.
+            let same_tools = if basis["authority"] == HUMAN_AUTHORITY {
+                preview
+                    .plan
+                    .tool_bindings
+                    .iter()
+                    .all(|(id, tool)| json!(tools.get(id)) == json!(tool))
+            } else {
+                preview.plan.tool_bindings == *tools
+            };
             require(
                 preview.bindings == instance.role_agent_bindings
                     && preview.inputs == instance.inputs
                     && preview.plan.integration_locks == instance.plan.integration_locks
-                    && preview.plan.tool_bindings == instance.plan.tool_bindings,
+                    && same_tools,
                 "自动修订不能改变执行身份、输入或工具权限",
             )?;
             for (key, lock) in &preview.plan.permission_locks {
@@ -532,8 +546,9 @@ impl Engine {
         change: &WorkflowChangeSet,
         facts: &mut ChangeFacts,
         admission: &ConfigurationRecord,
-        affected: &BTreeSet<String>,
+        preview: &NativePreview,
     ) -> Result<Value> {
+        let affected = &preview.affected;
         let instance = &root.instance;
         require(
             admission.r#type == "workflow_plan_admission"
@@ -619,11 +634,19 @@ impl Engine {
                 .collect::<Vec<_>>();
             json!({"added":[],"changed":[run.step],"human_gates":gates})
         } else {
-            StructuralGrant::runtime_revision(
-                &instance.plan.document,
-                &instance.plan.workflow_revision_id,
-                change,
-            )?
+            let document = &instance.plan.document;
+            let base = &instance.plan.workflow_revision_id;
+            match StructuralGrant::runtime_revision(document, base, change) {
+                Ok(summary) => summary,
+                // Beyond what a manager may do alone. Whoever decides needs the exact effect.
+                Err(refused) => {
+                    let mut summary =
+                        StructuralGrant::signed_revision(document, &preview.plan.document, change)
+                            .map_err(|_| refused.clone())?;
+                    summary["beyond"] = json!(refused.message);
+                    summary
+                }
+            }
         };
         let mut evidence = BTreeMap::new();
         for step in &instance.steps {
@@ -653,13 +676,42 @@ impl Engine {
             resource: ResourceKey::new("governance", &root.record.id),
             revision: root.record.revision,
         }])?;
-        Ok(
-            json!({"admission_id":admission.id,"admission_digest":admission.content_hash,
+        let mut basis = json!({"admission_id":admission.id,"admission_digest":admission.content_hash,
             "request_digest":admission.data["request"]["request_digest"],"base":instance.active_plan_revision_id,
             "control_version":instance.control_version,"progress":progress,"evidence":evidence,
             "iteration":count+1,"added_total":added+summary["added"].as_array().map_or(0,Vec::len) as u64,
             "added":summary["added"],"changed":summary["changed"],"human_gates":summary["human_gates"],
-            "proposal_digest":configuration_hash(&json!(change))}),
+            "proposal_digest":configuration_hash(&json!(change))});
+        if summary["beyond"].is_string() {
+            basis["authority"] = json!(HUMAN_AUTHORITY);
+            basis["beyond"] = summary["beyond"].clone();
+            basis["removed"] = summary["removed"].clone();
+        }
+        Ok(basis)
+    }
+
+    /// Refuses to ask a person for a change that could not be applied once approved.
+    pub(crate) fn require_applicable_change(
+        &self,
+        root: &WorkflowHeaderFacts,
+        arguments: &Value,
+        context: &InvocationContext,
+    ) -> Result<()> {
+        let change: WorkflowChangeSet = serde_json::from_value(arguments["changeset"].clone())
+            .map_err(|e| err("invalid_params", e.to_string()))?;
+        if change.operations.iter().any(|op| {
+            matches!(
+                op,
+                WorkflowChangeOperation::SetRuntime { .. }
+                    | WorkflowChangeOperation::AdoptProjectRuntime { .. }
+            )
+        }) {
+            return Ok(());
+        }
+        let (preview, _) = self.prepare_native_change_preview(root, &change)?;
+        require(
+            arguments["preview_hash"] == context.review_hash(&preview.preview_hash),
+            "请求批准计划变更前先调用 workflow.change.preview。arguments 要写完整的 workflow.change.apply 参数：instance_id、plan_revision_id、expected_revision、control_version、changeset 和预演返回的 preview_hash。批准后原样提交，只补 decision_ref",
         )
     }
 
@@ -714,8 +766,15 @@ impl Engine {
             &root.instance.steps,
             &preview.affected,
         )?;
+        let approval = (preview.footprint["replanning"]["authority"] == HUMAN_AUTHORITY).then(|| {
+            json!({"operation":"workflow.change.apply",
+                "guidance":"这份变更超出自动修订范围，须由人批准。先用 workflow.decision.request 提交下面的 operation 和 arguments，批准后原样调用 workflow.change.apply，只补 decision_ref。",
+                "arguments":{"instance_id":root.record.id,"plan_revision_id":root.instance.active_plan_revision_id,
+                    "expected_revision":root.record.revision,"control_version":root.instance.control_version,
+                    "changeset":change,"preview_hash":preview.preview_hash}})
+        });
         Ok(
-            json!({"affected_tickets":affected_tickets,"preview_hash":preview.preview_hash,"replanning":preview.footprint["replanning"],"standard_ref":preview.plan.standard_ref,"standard_diff":preview.standard_diff,"invalidation_causes":preview.footprint["invalidation_causes"],"before_standard_ref":root.instance.plan.standard_ref,"affected":preview.affected,"budget_updates":preview.budget_updates,"aggregation_updates":preview.aggregation_updates,"bypassed":preview.bypassed,"waivers":preview.waivers,"must_stop":stop,"document":preview.plan.document,"plan_revision_id":root.instance.active_plan_revision_id,"changeset":change,"reverted_change_id":preview.reverted_change_id,"restored_execution_ids":preview.restored_executions.iter().map(|e|&e.id).collect::<Vec<_>>()}),
+            json!({"approval":approval,"affected_tickets":affected_tickets,"preview_hash":preview.preview_hash,"replanning":preview.footprint["replanning"],"standard_ref":preview.plan.standard_ref,"standard_diff":preview.standard_diff,"invalidation_causes":preview.footprint["invalidation_causes"],"before_standard_ref":root.instance.plan.standard_ref,"affected":preview.affected,"budget_updates":preview.budget_updates,"aggregation_updates":preview.aggregation_updates,"bypassed":preview.bypassed,"waivers":preview.waivers,"must_stop":stop,"document":preview.plan.document,"plan_revision_id":root.instance.active_plan_revision_id,"changeset":change,"reverted_change_id":preview.reverted_change_id,"restored_execution_ids":preview.restored_executions.iter().map(|e|&e.id).collect::<Vec<_>>()}),
         )
     }
     fn revert_native_preview(

@@ -5,7 +5,7 @@ use crate::{
     governance::{record, update_record},
     material_commands::stable_object_id,
     platform_facts::{one, restored},
-    workflow_change_preview::NativePreview,
+    workflow_change_preview::{HUMAN_AUTHORITY, NativePreview},
     workflow_commits::{WorkflowCommit, WorkflowHeaderFacts},
     workflow_resources::{WorkflowResources, version},
     workflow_start::queued_execution,
@@ -249,7 +249,8 @@ impl Engine {
             || changes
                 .operations
                 .iter()
-                .any(|op| matches!(op, WorkflowChangeOperation::AdoptReworkBaseline { .. })))
+                .any(|op| matches!(op, WorkflowChangeOperation::AdoptReworkBaseline { .. }))
+            || preview.footprint["replanning"]["authority"] == HUMAN_AUTHORITY)
             && !matches!(context.actor(), WorkflowActor::Human)
         {
             commit.require_signed_request(&root)?;

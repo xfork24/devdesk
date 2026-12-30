@@ -611,6 +611,10 @@ impl Engine {
         {
             require(target == root.record.id, "决定目标与流程不一致")?;
         }
+        if operation == "workflow.change.apply" {
+            self.require_applicable_change(root, arguments, context)
+                .map_err(|error| error.with_context("workflow.decision.request", read_current()))?;
+        }
         if arguments["execution_id"].is_string()
             && !matches!(
                 operation.as_str(),

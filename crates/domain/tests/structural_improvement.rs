@@ -435,3 +435,30 @@ fn a_change_starts_from_the_nearest_step_that_makes_something() {
     assert_eq!(doc.authoring_step("implement").unwrap().key, "implement");
     assert!(doc.authoring_step("absent").is_none());
 }
+
+#[test]
+fn an_approval_covers_a_removed_step_but_never_wider_access() {
+    let (doc, _, _) = scenario();
+    let without = |step: Value| -> (WorkflowDefinition, WorkflowChangeSet) {
+        let change: WorkflowChangeSet =
+            serde_json::from_value(json!({"plan_revision_id":"audit:1",
+            "reason":"绕过","operations":[{"type":"upsert_step","step":step}]}))
+            .unwrap();
+        let mut after = doc.clone();
+        for op in &change.operations {
+            after.apply_graph_operation(op).unwrap();
+        }
+        (after, change)
+    };
+    let mut step = json!(doc.steps[1]);
+    step["task_instructions"] = json!("换一种做法");
+    let (after, change) = without(step.clone());
+    let summary = StructuralGrant::signed_revision(&doc, &after, &change).unwrap();
+    assert_eq!(summary["changed"], json!([doc.steps[1].key]));
+    assert!(StructuralGrant::signed_revision(&doc, &doc, &change).is_err());
+
+    step["access"]["tool_refs"] = json!(["builtin-tool-workflow-delegation-adopt:1"]);
+    let (after, change) = without(step);
+    let refused = StructuralGrant::signed_revision(&doc, &after, &change).unwrap_err();
+    assert!(refused.message.contains("工具列表"), "{refused:?}");
+}

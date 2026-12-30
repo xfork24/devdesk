@@ -674,7 +674,11 @@ impl Workspace {
                 ) && let Some(hash) = result["preview_hash"].as_str()
                 {
                     let context = origin.context(engine.store.project_id())?;
-                    result["preview_hash"] = json!(context.review_hash(hash));
+                    let hash = json!(context.review_hash(hash));
+                    if result["approval"].is_object() {
+                        result["approval"]["arguments"]["preview_hash"] = hash.clone();
+                    }
+                    result["preview_hash"] = hash;
                 }
                 Ok(result)
             } else {

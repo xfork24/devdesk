@@ -624,6 +624,197 @@ fn t10_receipt_opens_two_branches_and_join_without_repeating_the_probe() {
     assert!(rejected.message.contains("新交付"), "{rejected:?}");
 }
 
+/// A manager that stays in one turn and makes each call the test gives it.
+struct Acting {
+    script: Arc<manager_actions::Script>,
+    next: Arc<std::sync::Mutex<Option<(String, Value)>>>,
+}
+impl Acting {
+    fn new() -> Self {
+        let next = Arc::new(std::sync::Mutex::new(None::<(String, Value)>));
+        let queued = next.clone();
+        let script = manager_actions::Script::new(
+            move |_| match queued.lock().unwrap().take() {
+                Some((method, arguments)) => manager_actions::Move::Call(method, arguments),
+                None => manager_actions::Move::Hold,
+            },
+            |_, _| unreachable!("no worker runs here"),
+        );
+        Self { script, next }
+    }
+    fn replies(&self) -> Vec<ToolReceipt> {
+        let turns = self.script.turns.lock().unwrap();
+        turns
+            .values()
+            .flat_map(|turn| turn.replies.clone())
+            .collect()
+    }
+    fn call(&self, e: &Engine, method: &str, arguments: Value) -> ToolReceipt {
+        let known = self.replies().len();
+        *self.next.lock().unwrap() = Some((method.into(), arguments));
+        self.script.release();
+        manager_actions::drive_until(e, || self.replies().len() > known);
+        self.replies()
+            .get(known)
+            .expect("the call is answered")
+            .clone()
+    }
+}
+
+/// A plan the manager wrote and whose first step is done, so its evidence allows a revision.
+fn planned_with_evidence(e: &mut Engine, manager: &Acting) -> (String, Value) {
+    e.harness = manager.script.clone();
+    let mut c = request(e, false);
+    let step = |key: &str, dependencies: Value| {
+        json!({"key":key,"name":key,"stage":"work","executor":{"type":"agent","role_ref":ROLE},
+            "task_instructions":"整理","dependencies":dependencies,
+            "outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}})
+    };
+    let doc = json!({"schema_version":6,"orchestrator_role_ref":ROLE,"stages":[{"key":"work","name":"整理"}],"steps":[
+        {"key":"discover","name":"收集","stage":"work","executor":{"type":"tool","tool_ref":"builtin-tool-materials-capture:2",
+            "arguments":{"checks":{"type":"constant","value":["cost"]}},"output_mapping":{"receipt":""}},
+            "outputs":{"receipt":{"delivery_ref":"fixture-delivery-object:1"}}},
+        step("probe", json!(["discover"])), step("report", json!(["discover","probe"]))],
+        "outputs":{"result":{"step":"report","port":"result"}}});
+    let draft = cmd(
+        e,
+        "workflow.create",
+        None,
+        json!({"name":"先探测再整理","document":doc}),
+    )
+    .unwrap();
+    c.payload["workflow_ref"] =
+        cmd(e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap()["id"].clone();
+    let root = reserve(e, c)["id"].as_str().unwrap().to_owned();
+    manager_actions::drive_until(e, || !manager.script.wakeups().is_empty());
+    let planning = manager.script.wakeups()[0]["planning"].clone();
+    let plan = json!({"reason":"先探测再整理","nodes":[
+        {"key":"discover","tool_ref":"builtin-tool-materials-capture:2","inputs":{"checks":{"type":"constant","value":["cost"]}},"dependencies":[]},
+        {"key":"probe","role_ref":ROLE,"dependencies":["discover"],"task":"探测"},
+        {"key":"report","role_ref":ROLE,"dependencies":["discover","probe"],"task":"整理"}],"result":"report"});
+    let submitted = manager.call(
+        e,
+        "workflow.start",
+        json!({"expected_revision":planning["expected_revision"],"workflow_ref":planning["workflow_ref"],
+            "role_agent_bindings":planning["role_agent_bindings"],"inputs":{"plan":plan}}),
+    );
+    assert!(submitted.success, "{submitted:?}");
+    cmd(
+        e,
+        "workflow.step.dispatch",
+        Some(&root),
+        json!({"step":"discover"}),
+    )
+    .unwrap();
+    let intent = e
+        .pending_workflow_intents()
+        .unwrap()
+        .into_iter()
+        .find(|r| r.data["method"] == "workflow.tool.execute")
+        .unwrap();
+    let command: Command = serde_json::from_value(intent.data["command"].clone()).unwrap();
+    let prepared = e.prepare_configured_platform(&command).unwrap().unwrap();
+    let dispatch = e.enqueue_prepared_platform_tool(&command, prepared.request(), &prepared);
+    e.observe_workflow_intent(&intent, &dispatch).unwrap();
+    dispatch.unwrap();
+    e.drive_platform_tools().unwrap();
+    e.evaluate_workflows().unwrap();
+    let before = runtime(e, &root)["runtime"].clone();
+    assert_eq!(before["steps"][0]["status"], "completed");
+    (root, before)
+}
+
+/// The step nobody needs leaves, and the one behind it no longer waits for it.
+fn without_probe(before: &Value) -> Value {
+    let steps = &before["plan"]["document"]["steps"];
+    let mut report = steps[2].clone();
+    report["dependencies"] = json!(["discover"]);
+    if let Some(inputs) = report["inputs"].as_object_mut() {
+        inputs.retain(|_, binding| binding["source"]["step"] != "probe");
+    }
+    json!({"plan_revision_id":before["active_plan_revision_id"],"reason":"探测步骤的参数写错，绕过它",
+        "operations":[{"type":"upsert_step","step":report},{"type":"remove_step","node_id":steps[1]["node_id"]}]})
+}
+
+#[test]
+fn a_person_may_approve_the_exact_change_a_manager_cannot_make_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let manager = Acting::new();
+    let (root, before) = planned_with_evidence(&mut e, &manager);
+    let changes = without_probe(&before);
+    let preview = e
+        .query(
+            "workflow.change.preview",
+            &json!({"id":root,"changeset":changes}),
+            4,
+        )
+        .unwrap();
+    assert_eq!(preview["replanning"]["authority"], "human");
+    assert_eq!(preview["replanning"]["removed"], json!(["probe"]));
+    let approval = &preview["approval"];
+    let mut arguments = approval["arguments"].clone();
+
+    // Alone the manager is refused and the plan stays.
+    let refused = manager.call(&e, "workflow.change.apply", arguments.clone());
+    assert!(!refused.success);
+    assert_eq!(
+        refused.error.unwrap()["code"],
+        "human_decision_required",
+        "the change needs a signature"
+    );
+    let current = runtime(&e, &root);
+    assert_eq!(
+        current["runtime"]["active_plan_revision_id"],
+        before["active_plan_revision_id"]
+    );
+
+    // A request that could not be applied after the approval is refused at once.
+    let ask = |arguments: &Value| {
+        cmd(
+            &e,
+            "workflow.decision.request",
+            Some(&root),
+            json!({"operation":approval["operation"],"arguments":arguments,"reason":"请批准绕过探测"}),
+        )
+    };
+    let incomplete =
+        json!({"plan_revision_id":before["active_plan_revision_id"],"changeset":changes});
+    let error = ask(&incomplete).unwrap_err();
+    assert!(error.message.contains("preview_hash"), "{error:?}");
+
+    let pending = ask(&arguments).unwrap();
+    let signed = cmd(
+        &e,
+        "workflow.decision.resolve",
+        pending["id"].as_str(),
+        json!({"approved":true,"reason":"同意绕过"}),
+    )
+    .unwrap();
+    arguments["decision_ref"] = signed["decision_ref"].clone();
+    let applied = manager.call(&e, "workflow.change.apply", arguments);
+    assert!(applied.success, "{applied:?}");
+    e.drive_workflow_changes().unwrap();
+    let change = manager_actions::records(&e, "workflow_change")
+        .pop()
+        .unwrap();
+    assert_eq!(
+        change.data["status"],
+        "applied",
+        "{}",
+        json!(change.data)["reason"]
+    );
+    let after = runtime(&e, &root)["runtime"].clone();
+    let keys = after["plan"]["document"]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|step| step["key"].clone())
+        .collect::<Vec<_>>();
+    assert_eq!(json!(keys), json!(["discover", "report"]));
+    assert_eq!(after["steps"][0]["id"], before["steps"][0]["id"]);
+}
+
 #[test]
 fn t13_repeated_invalid_plan_pauses_and_keeps_the_unresolved_goal_on_restart() {
     let dir = tempfile::tempdir().unwrap();
