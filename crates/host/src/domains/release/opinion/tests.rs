@@ -450,6 +450,32 @@ mod on_a_real_plan {
     }
 
     #[test]
+    fn a_repair_shows_the_receipts_that_settle_its_defect() {
+        let receipt = json!({"operation_id":"op-1","status":"succeeded","candidate":"c0ffee",
+            "recipe":{"files":["tests/boundary.test.mjs"]},"counts":{"passed":10,"failed":0,"tests":10}});
+        let opinion = json!({"recommendation":"ready","summary":"五份回执齐全"});
+        let text = delivery::repaired(
+            "D3：缺少独立测试回执",
+            &opinion,
+            &[("boundary".into(), receipt)],
+        );
+        for part in [
+            "D3：缺少独立测试回执",
+            "boundary（succeeded，通过 10 项，失败 0 项",
+            "tests/boundary.test.mjs",
+            "提交 c0ffee",
+            "执行 op-1",
+            "ready：五份回执齐全",
+        ] {
+            assert!(text.contains(part), "{part}: {text}");
+        }
+        // Nothing that ran is said as plainly, so the examiner does not have to guess.
+        let none = delivery::repaired("D3", &Value::Null, &[]);
+        assert!(none.contains("没有在受托流程中执行过独立测试"), "{none}");
+        assert!(none.contains("没有研发产品验收意见"));
+    }
+
+    #[test]
     fn work_the_product_role_left_open_is_read_for_the_accepting_side() {
         let nothing = json!({"route":"direct","delegation_id":""});
         let scene = waiting(&json!({"inputs":packet("ready", json!([]))}));

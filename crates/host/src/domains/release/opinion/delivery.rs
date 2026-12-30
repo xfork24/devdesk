@@ -227,19 +227,81 @@ pub(in crate::domains::release) fn deferred(
         Err(error) if error.code == "not_found" => return Ok(unreadable_items()),
         other => other?,
     };
-    let mut found = Vec::new();
+    let mut issues = Vec::new();
+    let mut opinion = Value::Null;
+    let mut tests = Vec::new();
     for step in &facts.instance.steps {
         if step.status != StepExecutionStatus::Completed {
             continue;
         }
         for output in step.outputs.values() {
             let value = restored(&target, &one(target.store.as_ref(), "governance", output)?)?;
-            if let Some(inputs) = packet(&value.data["value"]) {
-                found.extend(items(&inputs["product_acceptance"]["open_issues"]));
+            let delivered = &value.data["value"];
+            if let Some(inputs) = packet(delivered) {
+                opinion = inputs["product_acceptance"].clone();
+                issues.extend(texts(&opinion["open_issues"]).map(advice));
+            } else if value.data["provenance"]["kind"] == "platform" && tested(delivered) {
+                tests.push((step.step.clone(), delivered.clone()));
             }
         }
     }
-    Ok(found)
+    // A repair was sent to settle one defect, and the acceptance has to see how. The defect
+    // may ask for receipts that only this side's record holds.
+    if let Some(defect) = ticket["request"]["data"]["repair_of"]["defect"].as_str() {
+        issues.push(repaired(defect, &opinion, &tests));
+    }
+    Ok(numbered(issues))
+}
+
+/// The receipt of tests the platform itself ran in an isolated copy of one commit.
+fn tested(value: &Value) -> bool {
+    value["operation_id"].is_string()
+        && value["candidate"].is_string()
+        && value["status"].is_string()
+        && value["recipe"]["files"].is_array()
+}
+
+pub(super) fn repaired(defect: &str, opinion: &Value, tests: &[(String, Value)]) -> String {
+    let ran: Vec<String> = tests
+        .iter()
+        .map(|(step, receipt)| {
+            let counts = &receipt["counts"];
+            let result = match (counts["passed"].as_u64(), counts["failed"].as_u64()) {
+                (Some(passed), Some(failed)) => format!("通过 {passed} 项，失败 {failed} 项"),
+                _ => "没有逐项计数".into(),
+            };
+            let files: Vec<&str> = receipt["recipe"]["files"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect();
+            format!(
+                "{step}（{}，{result}，文件 {}，提交 {}，执行 {}）",
+                receipt["status"].as_str().unwrap_or_default(),
+                files.join("、"),
+                receipt["candidate"].as_str().unwrap_or_default(),
+                receipt["operation_id"].as_str().unwrap_or_default(),
+            )
+        })
+        .collect();
+    let receipts = if ran.is_empty() {
+        "平台没有在受托流程中执行过独立测试".into()
+    } else {
+        format!(
+            "平台在受托流程中执行并封存的独立测试回执 {} 份：{}",
+            ran.len(),
+            ran.join("；")
+        )
+    };
+    let verdict = match opinion["recommendation"].as_str() {
+        Some(stated) => format!(
+            "研发产品验收意见 {stated}：{}",
+            opinion["summary"].as_str().unwrap_or_default()
+        ),
+        None => "没有研发产品验收意见".into(),
+    };
+    format!("返修事项核对，按下列平台回执判断缺陷是否已解决。缺陷：{defect}\n{receipts}。{verdict}")
 }
 
 /// Whether an open item is one of `items`: advice of the implementing side.
@@ -248,16 +310,30 @@ pub(in crate::domains::release) fn is_advice(id: &str) -> bool {
         .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
-pub(super) fn items(issues: &Value) -> Vec<Value> {
+fn texts(issues: &Value) -> impl Iterator<Item = &str> {
     issues
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
         .filter(|s| !s.trim().is_empty())
+}
+
+fn advice(issue: &str) -> String {
+    format!("研发产品意见待关注：{issue}")
+}
+
+fn numbered(texts: Vec<String>) -> Vec<Value> {
+    texts
+        .into_iter()
         .enumerate()
-        .map(|(i, text)| json!({"id":format!("D{}", i + 1),"text":format!("研发产品意见待关注：{text}")}))
+        .map(|(i, text)| json!({"id":format!("D{}", i + 1),"text":text}))
         .collect()
+}
+
+#[cfg(test)]
+pub(super) fn items(issues: &Value) -> Vec<Value> {
+    numbered(texts(issues).map(advice).collect())
 }
 
 fn unreadable_items() -> Vec<Value> {

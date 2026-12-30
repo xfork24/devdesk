@@ -539,7 +539,10 @@ mod tests {
         };
         let first = link("other:1", Relation::SameCause);
         assert!(agent(&[], &[]));
-        assert!(agent(&[first.clone()], &[correction("other:1")]));
+        assert!(agent(
+            std::slice::from_ref(&first),
+            &[correction("other:1")]
+        ));
         assert!(
             !agent(&[link("other:3", Relation::Triggers)], &[]),
             "unknown"
@@ -554,7 +557,7 @@ mod tests {
         assert!(!said(
             Category::Agent,
             Disposition::None,
-            &[first.clone()],
+            std::slice::from_ref(&first),
             &[correction("other:1")]
         ));
         assert!(!said(Category::Unknown, Disposition::Repair, &[first], &[]));

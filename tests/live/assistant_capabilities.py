@@ -125,6 +125,13 @@ def dataset():
     try:
         yield root
     finally:
+        # The stores of the finished trial, for a later look at its receipts. No credentials.
+        if kept := os.environ.get("DEVDESK_PROBE_KEEP"):
+            shutil.copytree(
+                root,
+                kept,
+                ignore=shutil.ignore_patterns("credentials", "sessions", "handoff"),
+            )
         for attempt in range(15):
             try:
                 shutil.rmtree(root, onerror=cleanup_mount)
