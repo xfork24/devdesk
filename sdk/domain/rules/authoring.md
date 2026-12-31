@@ -57,6 +57,7 @@ runtime/worker.mjs              可选：没有服务契约的扩展钩子；所
   - 子请求失败时怎么办由父处理器决定：用别的结果、把 `call_revision` 加 1 再做一次，或返回 `fail`。失败的子请求把 `status`、`error_code`、`handler_code`、`error_message` 交给处理器。先看 `status` 再采纳：`adopt` 失败的子请求，父请求以子请求的错误结束。
   - 完成前每个子请求都须结束，不再需要的用 `cancel_call` 停止，停止过的不能再采纳。除 `required: false` 的以外，每个 `call_key` 的最后一次都须 `adopt`。结果从 `adopt` 的回执读取，一步采纳一个。
   - 子请求要问人时，父处理器用 `forward` 转交，带上问题的 `interaction_id` 和 `revision`，一次转交一个。
+- 上传的文件由 Host 判定类型。受理上传时同时核对扩展名和文件头，对不上、已损坏或不支持的以 `invalid_material` 拒收，此时没有服务请求。`files[].media_type` 是判定后的类型，可以直接采信，不必自行读取文件头。服务只收其中几种时，在处理器里按 `media_type` 核对，不符的按契约拒绝。
 - 使用 `state_get` 或 `state_put` 时，Host 在顶层提供服务范围内稳定的 `requester_id` 与受理时间 `created_at`（Unix 毫秒值）。校验跨请求操作人时比较原记录和当前请求的 `requester_id`。业务输入不能证明身份。测试夹具也可在顶层指定这两个字段。
 - `complete.files` 接收本请求已生成的文件 id 数组。用 `material` 效果生成的文件取 `receipt.output.file_id`。例如 `sheet_write` 传 `filename` 和 `document.sheets`，已有回执即可交付。处理器自产的文件先返回 `file` 效果，再取 `receipt.file_id`。
 - 识别区域按版面上的整个单元格或填写框划定，四边留出余量，不按样例文字的长短和位置划定。同一格的内容在别的材料上可能更长、更短或偏到一侧，按样例文字裁紧的区域会切掉字符。字段的校验（如枚举、数字格式、范围）不通过时按契约转人工或标记，不当作已确认的值。
@@ -71,6 +72,7 @@ runtime/worker.mjs              可选：没有服务契约的扩展钩子；所
   - `call`、`observe`：`status`、`interaction`、`error_code` 等。带 `calls` 的一步返回 `calls`，按提交的顺序逐项给出 `call_key`、`call_revision`、`status`、`interaction`、`error_code`（没有出错为 null）。`adopt` 另有 `result`。
   - 其他材料操作的字段见 SDK 的 `lib/material-receipts.mjs`。
 - 续办由平台保证。Host 中断或重启后，同一个 `request_id` 从最后一个已提交的步骤继续。步骤的命令号由请求、步号和效果类型算出，重做同一步时命令号不变，已经生效的 `state_put`、文件和事务返回原来的回执，不会再写一次。处理器把已取得的值放进返回的 `state` 即可，不必另存“请求对应哪个结果”，设计和验收也不需要为此另造断点。
+- 取消由平台受理。请求进入 `cancelling` 后不再调用处理器，结束为 `cancelled`，没有可取的结果。取消前已经生效的 `state_put` 不撤回：写号前取消不占号，写号后、交付前取消会留下一个空号，契约要写明这一点。需要一起撤回的写入用 `transaction`。
 - 标准页面的逐格标记由平台画出。待确认页标出服务列为待核的格。结果页（含静默完成的结果）把 `confidence` 为 null 的格标为“待核”并用红框标出，契约写了 `ui.result.threshold` 时，置信度不高于它的格也用红框标出，需要这种提示就在契约里写明阈值。包负责 `confidence`、`box`、`file` 的值正确，验收核对这些值和契约里的阈值，不需要另造低置信的材料来检验页面。
 - 拒绝时抛出带 `code` 的 Error：`Object.assign(new Error(message), { code })`。
 
