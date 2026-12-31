@@ -559,6 +559,46 @@ fn a_signing_role_never_reads_the_input_of_a_request() -> Result<()> {
     })
 }
 
+/// A workbook that a step had made before the cancellation was never delivered. While the
+/// request runs it is shown, afterwards nobody is offered it. The input stays readable.
+#[test]
+fn a_cancelled_request_offers_no_undelivered_file() -> Result<()> {
+    let dir = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
+    let mut db = Ledger::open(&w)?;
+    db.write(|tx| {
+        let mut r = request("cancelled");
+        r["files"] = json!([{"file_id":"raw","kind":"input","reference":{}},
+            {"file_id":"draft","kind":"intermediate","reference":{}}]);
+        tx.save(&mut r, "request.started", json!({}))?;
+        for (status, offered) in [
+            ("running", vec!["raw", "draft"]),
+            ("cancelling", vec!["raw"]),
+            ("cancelled", vec!["raw"]),
+        ] {
+            r["status"] = json!(status);
+            tx.save(&mut r, "message", json!({}))?;
+            let who = access("operator", true);
+            let ask = |method: &str| {
+                requests::dispatch(tx, &w, &who, method, &json!({"request_id":"cancelled"}))
+            };
+            for files in [
+                ask("service.get")?["files"].clone(),
+                ask("service.files")?["items"].clone(),
+            ] {
+                let ids: Vec<_> = files
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|f| f["file_id"].clone())
+                    .collect();
+                assert_eq!(ids, offered, "{status}");
+            }
+        }
+        Ok(())
+    })
+}
+
 #[test]
 fn a_busy_package_cannot_hide_a_later_package_and_spare_slots_are_used() -> Result<()> {
     let dir = tempfile::tempdir().unwrap();

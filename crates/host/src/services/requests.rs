@@ -14,6 +14,10 @@ pub(super) fn find<'a>(r: &'a Value, id: &Value) -> Result<&'a Value> {
         .and_then(|files| files.iter().find(|f| f["file_id"] == *id))
         .ok_or_else(denied)
 }
+fn offered(r: &Value) -> impl Iterator<Item = &Value> {
+    let files = r["files"].as_array().into_iter().flatten();
+    files.filter(|f| kernel::offered(r, f))
+}
 pub(super) fn signer(role: &str) -> bool {
     matches!(
         role,
@@ -21,7 +25,7 @@ pub(super) fn signer(role: &str) -> bool {
     )
 }
 fn snapshot(r: &Value, a: &Access) -> Value {
-    let mut value = json!({"request_id":r["id"],"cursor":r["revision"],"files":r["files"].as_array().unwrap().iter().map(metadata).collect::<Vec<_>>()});
+    let mut value = json!({"request_id":r["id"],"cursor":r["revision"],"files":offered(r).map(metadata).collect::<Vec<_>>()});
     for k in [
         "input",
         "project_id",
@@ -288,10 +292,7 @@ pub(super) fn dispatch(
         }
         "service.files" => {
             let start = p["cursor"].as_u64().unwrap_or_default() as usize;
-            let files = r["files"]
-                .as_array()
-                .unwrap()
-                .iter()
+            let files = offered(&r)
                 .filter(|f| !signer(&a.role) || f["kind"] != "input")
                 .cloned()
                 .collect::<Vec<_>>();

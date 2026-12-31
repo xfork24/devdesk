@@ -172,7 +172,9 @@ pub(super) fn download(app: &App, auth: &Credential, p: &Value) -> Result<Respon
     let r = tx.load(text(p, "request_id")?)?;
     a.check(&r)?;
     let f = requests::find(&r, &p["file_id"])?;
-    if requests::signer(&a.role) && f["kind"] == "input" {
+    if (requests::signer(&a.role) && f["kind"] == "input")
+        || !devdesk_core::service_runtime::offered(&r, f)
+    {
         return Err(denied());
     }
     if f["reference"]["revision"] != p["revision"] {
