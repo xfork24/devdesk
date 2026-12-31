@@ -150,6 +150,15 @@ pub(super) fn runtime(
         .collect::<Vec<_>>();
     let worker_leases = resource_commits::read_on(&conn, &worker_keys)?;
     let binding_count: u64=conn.query_row("SELECT count(*) FROM governance_records WHERE type IN ('configured_session','controller_session') AND definition_id=?1",[&turn.session_id],|r|r.get(0)).map_err(storage)?;
+    let stopped_without_end = conn
+        .query_row(
+            "SELECT finished IS NULL AND EXISTS(SELECT 1 FROM executions e WHERE e.session_id=turns.session_id)
+                AND NOT EXISTS(SELECT 1 FROM executions e WHERE e.session_id=turns.session_id AND e.writer_revoked=0)
+             FROM turns WHERE id=?1",
+            [tid],
+            |r| r.get(0),
+        )
+        .map_err(storage)?;
     let seed = rows[1].value.clone();
     conn.execute_batch("RELEASE read_snapshot;")
         .map_err(storage)?;
@@ -208,5 +217,6 @@ pub(super) fn runtime(
         workers,
         authority,
         worker_active,
+        stopped_without_end,
     }))
 }

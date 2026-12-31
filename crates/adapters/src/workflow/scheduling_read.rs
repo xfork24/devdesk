@@ -114,6 +114,7 @@ fn stages(
             S::Conversations,
             "EXISTS(SELECT 1 FROM turns t WHERE t.status NOT IN ('completed','failed','cancelled')
                AND (t.status!='needs_reconciliation' OR t.cancel_requested=1
+                 OR (t.finished IS NULL AND EXISTS(SELECT 1 FROM executions e WHERE e.session_id=t.session_id))
                  OR EXISTS(SELECT 1 FROM executions e WHERE e.session_id=t.session_id AND e.writer_revoked=0))) OR EXISTS(SELECT 1 FROM governance_records WHERE (type IN ('provider_poll_pending','provider_tool_intent','conversation_capture_intent','captured_experience_intent','sealed_command_intent') AND json_extract(data,'$.status') IN ('prepared','capturing','captured')) OR (type='worker_cleanup_work' AND json_extract(data,'$.status')='pending') OR (type='worker_cleanup_intent' AND json_extract(data,'$.status')='prepared'))",
         ),
         (
@@ -386,7 +387,7 @@ fn a_pending_project_reports_its_next_deadline() {
 }
 
 /// A turn whose outcome is unknown waits for its workflow or a person once nobody can write
-/// any more. A Host that kept looking at it would never be idle.
+/// any more and its end is written. A Host that kept looking at it would never be idle.
 #[test]
 fn a_stopped_turn_that_waits_for_a_decision_is_no_work_for_the_scheduler() {
     let dir = tempfile::tempdir().unwrap();
@@ -403,6 +404,8 @@ fn a_stopped_turn_that_waits_for_a_decision_is_no_work_for_the_scheduler() {
     assert!(pending(&db).unwrap());
     db.execute("UPDATE executions SET writer_revoked=1", [])
         .unwrap();
+    assert!(pending(&db).unwrap());
+    db.execute("UPDATE turns SET finished=1", []).unwrap();
     assert!(!pending(&db).unwrap());
     db.execute("UPDATE turns SET cancel_requested=1", [])
         .unwrap();

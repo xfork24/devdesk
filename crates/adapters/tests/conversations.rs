@@ -2182,6 +2182,106 @@ fn stopped_worker_keeps_its_pending_terminal_during_local_commit_contention() {
     assert_eq!(usage["scope_totals"]["unknown_usage_turns"], 0);
 }
 
+/// Stopping the executor and ending the turn are two commits. When the second one fails after a
+/// restart, the turn still gets its end: without it the step can never be reconciled.
+#[test]
+fn a_turn_whose_executor_was_stopped_after_a_restart_still_gets_its_end() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    struct BusyEndStore {
+        inner: Arc<dyn ProjectStore>,
+        remaining: AtomicUsize,
+    }
+    delegate_aux_store_ports!(BusyEndStore);
+    impl ResourceCommitStore for BusyEndStore {
+        fn root(&self) -> String {
+            self.inner.root()
+        }
+        fn snapshot(&self) -> Result<ProjectState> {
+            self.inner.snapshot()
+        }
+        delegated_resource_commit_store!();
+        fn submit_changes(
+            &self,
+            changes: &concurrency::PreparedChangeSet,
+        ) -> Result<concurrency::CommitOutcome> {
+            if changes.command_id.starts_with("conversation-transition:")
+                && self
+                    .remaining
+                    .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+                    .is_ok()
+            {
+                return Err(err("storage_busy", "the end of the turn was not written"));
+            }
+            self.inner.submit_changes(changes)
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let sqlite = Arc::new(SqliteStore::open_fixture(dir.path()).unwrap());
+    let mut adapters = runtime::adapters();
+    adapters.harness = Arc::new(ConversationFixture {
+        store: sqlite.clone(),
+        dispatched: 0.into(),
+        stop_allowed: true.into(),
+        emit_terminal: false.into(),
+        log_allowed: true.into(),
+        cleaned: 0.into(),
+    });
+    let mut e = Engine::new(
+        sqlite,
+        Arc::new(FileArtifacts::new(dir.path().into())),
+        adapters,
+    );
+    e.bootstrap().unwrap();
+    runtime::bind_default_permissions(&e);
+    let project = e
+        .execute(
+            "project.create",
+            Command {
+                command_id: id(),
+                target: None,
+                expected_revision: None,
+                payload: json!({"title":"Restart during a turn"}),
+            },
+        )
+        .unwrap();
+    let (_, turn) = runtime::queue_conversation(&e, project["id"].as_str().unwrap());
+    let storage = Arc::new(BusyEndStore {
+        inner: e.store.clone(),
+        remaining: AtomicUsize::new(0),
+    });
+    e.store = storage.clone();
+    let current = |e: &Engine| {
+        let state = e.store.snapshot().unwrap();
+        state.turns.into_iter().find(|t| t.id == turn).unwrap()
+    };
+    for _ in 0..6 {
+        e.tick_conversations(4).unwrap();
+    }
+    assert_eq!(current(&e).status, TurnStatus::Running);
+
+    e.bootstrap().unwrap();
+    storage.remaining.store(1, Ordering::SeqCst);
+    assert_eq!(e.tick_conversations(4).unwrap_err().code, "storage_busy");
+    assert!(
+        e.store
+            .snapshot()
+            .unwrap()
+            .executions
+            .iter()
+            .all(|w| w.writer_revoked)
+    );
+    assert!(current(&e).finished.is_none());
+    assert!(e.scheduling_hints().unwrap().pending);
+
+    for _ in 0..4 {
+        e.tick_conversations(4).unwrap();
+    }
+    let ended = current(&e);
+    assert_eq!(ended.status, TurnStatus::NeedsReconciliation);
+    assert!(ended.finished.is_some());
+    assert!(!e.scheduling_hints().unwrap().pending);
+}
+
 impl ports::Harness for OnceHarness {
     fn open_session(&self, r: &ports::SessionStart) -> Result<ports::SessionReceipt> {
         Ok(ports::SessionReceipt {
