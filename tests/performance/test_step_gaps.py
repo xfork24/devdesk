@@ -168,6 +168,23 @@ class StepGaps(unittest.TestCase):
         project.mark(2000, "tasks", "running")
         self.assertEqual(self.second(project, 30_000).causes, {"unknown": 28_000})
 
+    def test_a_task_waits_for_the_task_it_builds_on(self):
+        project = self.project()
+        for name in ("one", "two"):
+            project.record("workflow_instance", "flow", 0, identity=name, owner_id=f"task-{name}", steps=[], root_instance_id="root", project_id="p")
+            project.change(0, {"kind": "active_plan_revision_id", "value": "plan"}, status="queued", instance=name)
+            project.change(0, {"kind": "execution", "execution": {"execution_id": f"{name}-first", "step": "first",
+                                                                  "status": "queued"}}, instance=name)
+        project.record("workflow_children", "tasks", 0, children=["one", "two"], max_concurrency=2,
+                       after={"task-two": ["task-one"]})
+        project.change(100, status="running", instance="one")
+        project.change(50_000, status="completed", instance="one")
+        project.change(50_300, {"kind": "execution", "execution": {"execution_id": "two-first", "step": "first",
+                                                                   "status": "running"}}, instance="two")
+        project.db.commit()
+        gap = next(gap for gap in step_gaps.gaps(project.path) if gap.execution == "two-first")
+        self.assertEqual(gap.causes, {"earlier": 50_000, "unknown": 300})
+
     def test_the_manager_is_thinking(self):
         project = self.project()
         project.manager((2500, 40_000))
