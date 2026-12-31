@@ -179,8 +179,9 @@ class Execution:
                 yield at, self.marks[index + 1][0] if index + 1 < len(self.marks) else until
 
     def leaves(self, statuses):
-        """Every span in these states: (start, end or None)."""
-        return [(a, None if b == FOREVER else b) for a, b in self.spans(statuses)]
+        """Every span in these states: (start, end or None). One still open ends when a newer execution takes the step."""
+        after = self.instance.replaced(self)
+        return [(a, after if b == FOREVER else b) for a, b in self.spans(statuses)]
 
     def accepted_before(self, at):
         """The last acceptance not after `at`, when the step still stands accepted then."""
@@ -212,6 +213,12 @@ class Instance:
         """The execution of a step that counted at that moment: a rework replaces the earlier one."""
         known = [e for e in self.executions.values() if e.step == step and e.marks[0][0] <= at]
         return max(known, key=lambda e: e.marks[0][0], default=None)
+
+    def replaced(self, execution):
+        """When a rework or a changed plan queued the next execution of the same step, None while this one counts."""
+        start = execution.marks[0][0]
+        return min((e.marks[0][0] for e in self.executions.values() if e.step == execution.step and e.marks[0][0] > start),
+                   default=None)
 
 
 def windows(marks, holds):
