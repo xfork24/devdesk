@@ -606,7 +606,7 @@
                   "delivery_ref": "software-development.delivery-implementation-report:3"
                 }
               },
-              "task_instructions": "依据冻结的 PRD、Task 说明、设计文档、测试配置及平台 Red 报告完成代码实现与开发者验证，并提交简明实现报告。\n- 目录与产物边界：严禁修改受保护的独立测试目录（tests/.devdesk/）；截图、调试日志、临时浏览器验收脚本、核对清单及临时验收依赖仅可放在 evidence/.devdesk/<本 Task 完整 UUID>/ 下（仅留存于分支，不进入最终代码 PR）；项目正式源码、正式测试、依赖与文档必须放在项目约定位置正常交付。\n- 报告与权限边界：原始输出与原生命令执行记录由平台存档，报告只需简明说明核心改动、AC 对应关系、本地验证及限制，不复制源码和日志全文；严禁自行执行 Git、替代平台测试回执或代签人工确认。\n- 若本步骤是返工：先读取上一轮被拒的输出与评审原文，逐条处理评审意见后再提交。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。\n- 依据冻结的 feature 请求版本及已批准上游交付工作。有附件时用 material.process 读取相关公开材料，operation 选 inspect，materials 传确切引用数组。无法读取或关键口径不明时提出 needs_input，标明所缺材料或决定。",
+              "task_instructions": "依据冻结的 PRD、Task 说明、设计文档、测试配置及平台 Red 报告完成代码实现与开发者验证，并提交简明实现报告。\n- 目录与产物边界：严禁修改受保护的独立测试目录（tests/.devdesk/）；截图、调试日志、临时浏览器验收脚本、核对清单及临时验收依赖仅可放在 evidence/.devdesk/<本 Task 完整 UUID>/ 下（仅留存于分支，不进入最终代码 PR）；项目正式源码、正式测试、依赖与文档必须放在项目约定位置正常交付。\n- 报告与权限边界：原始输出与原生命令执行记录由平台存档，报告只需简明说明核心改动、AC 对应关系、本地验证及限制，不复制源码和日志全文；严禁自行执行 Git、替代平台测试回执或代签人工确认。\n- 若本步骤是返工：先读取上一轮被拒的输出与评审原文，逐条处理评审意见后再提交。\n- 返工的要求让封存测试的夹具过时时：封存文件保持不动，照常提交实现报告，写明冲突用例的位置、缺少的内容、预期与实测，不写成 Green 已通过。平台 Green 的失败回执是把夹具转给独立测试岗的依据。Green 已因同一冲突失败并退回本步骤时，才用 needs_manager 报告夹具缺陷。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。\n- 依据冻结的 feature 请求版本及已批准上游交付工作。有附件时用 material.process 读取相关公开材料，operation 选 inspect，materials 传确切引用数组。无法读取或关键口径不明时提出 needs_input，标明所缺材料或决定。",
               "required_skill_refs": [
                 "software-development.skill-test-driven-development:1"
               ],
