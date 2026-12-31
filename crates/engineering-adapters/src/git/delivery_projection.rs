@@ -236,6 +236,103 @@ impl CliGit {
         }
         self.delivery_write_tree(repo, &entries)
     }
+    fn add_file(
+        &self,
+        repo: &Path,
+        tree: Option<&str>,
+        blob: &str,
+        parts: &[&str],
+    ) -> Result<String> {
+        let mut entries = self.delivery_tree_entries(repo, tree)?;
+        let row = if let [_] = parts {
+            ("100644".into(), "blob".into(), blob.to_owned())
+        } else {
+            let child = entries.get(parts[0]);
+            require(
+                child.is_none_or(|row| row.1 == "tree"),
+                "接口占位的父路径不是目录",
+            )?;
+            let child = child.map(|row| row.2.as_str());
+            let next = self.add_file(repo, child, blob, &parts[1..])?;
+            ("040000".into(), "tree".into(), next)
+        };
+        entries.insert(parts[0].into(), row);
+        self.delivery_write_tree(repo, &entries)
+    }
+    /// The exact tree a test request runs on: the candidate itself, or the
+    /// requested baseline carrying the candidate's sealed independent tests.
+    /// The commit has no reference and always gets the same identity.
+    pub(crate) fn tested_revision(&self, request: &TestRequest) -> Result<String> {
+        let Some(baseline) = &request.baseline else {
+            return Ok(request.candidate.clone());
+        };
+        let context = request
+            .code
+            .as_ref()
+            .ok_or_else(|| err("blocked", "基线测试缺少代码来源"))?;
+        let owner = &context.source.owner;
+        let prefix = format!("tests/.devdesk/{owner}/");
+        require(
+            valid_oid(&baseline.revision)
+                && valid_oid(&request.candidate)
+                && uuid::Uuid::parse_str(owner).is_ok()
+                && request
+                    .recipe
+                    .as_ref()
+                    .is_some_and(|recipe| recipe.files.iter().all(|f| f.starts_with(&prefix))),
+            "基线测试只能运行本任务封存的独立测试",
+        )?;
+        let repo = self.context(context)?;
+        let revision = &baseline.revision;
+        let mut source = self.output(
+            &repo,
+            &["rev-parse", "--verify", &format!("{revision}^{{tree}}")],
+        )?;
+        for interface in &baseline.interfaces {
+            interface.validate()?;
+            let present = self.output(
+                &repo,
+                &[
+                    "ls-tree",
+                    "--full-tree",
+                    revision,
+                    "--",
+                    &format!(":(literal){}", interface.path),
+                ],
+            )?;
+            if present.is_empty() {
+                let js_is_module = interface.path.ends_with(".js")
+                    && self.checkpoint_js_uses_modules(&repo, revision, &interface.path)?;
+                let blob = self.helper_blob(&repo, interface.source(js_is_module)?.as_bytes())?;
+                let parts: Vec<_> = interface.path.split('/').collect();
+                source = self.add_file(&repo, Some(&source), &blob, &parts)?;
+            }
+        }
+        let tree = self.restore_validation_path(
+            &repo,
+            &source,
+            Some(&format!("{}^{{tree}}", request.candidate)),
+            &["tests", ".devdesk", owner],
+        )?;
+        let identity = "DevDesk <devdesk@localhost> 0 +0000";
+        let commit = format!(
+            "tree {tree}\nparent {revision}\nauthor {identity}\ncommitter {identity}\n\nDevDesk baseline test\n"
+        );
+        let written = self.git(
+            &repo,
+            &["hash-object", "-t", "commit", "-w", "--stdin"],
+            Some(commit.into_bytes()),
+        )?;
+        let revision = String::from_utf8(written.stdout)
+            .map_err(storage)?
+            .trim()
+            .to_owned();
+        require(
+            written.code == 0 && valid_oid(&revision),
+            "基线测试提交未写入",
+        )?;
+        Ok(revision)
+    }
     pub(super) fn project_delivery(
         &self,
         context: &RepositoryContext,

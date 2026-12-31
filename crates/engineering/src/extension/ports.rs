@@ -233,6 +233,19 @@ pub struct TestReporter {
     pub content: String,
 }
 
+/// Run the candidate's independent tests on this revision's source instead of
+/// the candidate's own. A Red that repeats after the implementation is in the
+/// workspace would otherwise pass without ever meeting the old code.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TestBaseline {
+    pub revision: String,
+    /// Declared interfaces the old source lacks get the same placeholders as
+    /// at the first checkpoint, so that the tests reach their assertions.
+    #[serde(default)]
+    pub interfaces: Vec<crate::TestInterface>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TestRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -245,6 +258,8 @@ pub struct TestRequest {
     #[serde(default)]
     pub session_id: Option<Id>,
     pub candidate: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub baseline: Option<TestBaseline>,
     pub environment: String,
     pub origin: Origin,
     #[serde(default)]

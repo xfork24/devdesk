@@ -9,6 +9,39 @@ pub(crate) fn evidence_index_id(execution_id: &str) -> String {
     format!("{RECEIPT_PREFIX}{execution_id}:index")
 }
 
+/// The step whose workspace the tool step `key` runs on.
+fn workspace_source<'a>(steps: &'a [StepDefinition], key: &str) -> Option<&'a str> {
+    let step = steps.iter().find(|step| step.key == key)?;
+    let StepExecutor::Tool { arguments, .. } = &step.executor else {
+        return None;
+    };
+    match arguments.get("workspace") {
+        Some(InputBinding::Source { source }) => Some(&source.step),
+        _ => None,
+    }
+}
+
+/// Follow the checkpoints behind a test run to the step that opened the workspace.
+fn workspace_origin(
+    steps: &[StepDefinition],
+    opens_workspace: impl Fn(&str) -> bool,
+    step: &str,
+) -> Option<String> {
+    let mut key = step;
+    for _ in steps {
+        if let Some(source) = workspace_source(steps, key) {
+            key = source;
+            continue;
+        }
+        let step = steps.iter().find(|step| step.key == key)?;
+        let StepExecutor::Tool { tool_ref, .. } = &step.executor else {
+            return None;
+        };
+        return opens_workspace(tool_ref).then(|| key.to_owned());
+    }
+    None
+}
+
 fn verify_leaf_tests(task: &Value, red: &str, green: &str, source: &str) -> Result<()> {
     require(
         task["red"]["execution_id"] == red
@@ -79,6 +112,91 @@ impl Eng<'_> {
             "交付输出与原始平台回执不符",
         )?;
         Ok((output, call))
+    }
+
+    /// The revision this task started from, when an independent Red repeats on
+    /// a workspace that already went through earlier checkpoints. Its source
+    /// may contain the implementation, so the tests must meet the old code
+    /// instead. A first Red runs directly on its own checkpoint.
+    pub(crate) fn repeated_red_baseline(
+        &self,
+        resources: &WorkflowResources,
+        subject: &Value,
+        files: &[String],
+        reads: &mut ReadSet,
+    ) -> Result<Option<crate::ports::TestBaseline>> {
+        let owner = &resources.instance.owner_id;
+        let prefix = format!("tests/.devdesk/{owner}/");
+        let Some(previous) = subject["changes"]["base_revision"].as_str() else {
+            return Ok(None);
+        };
+        if subject["owner_id"] != *owner || !files.iter().all(|file| file.starts_with(&prefix)) {
+            return Ok(None);
+        }
+        let plan = &resources.instance.plan;
+        let opens_workspace = |tool: &str| {
+            plan.definitions
+                .get(tool)
+                .is_some_and(|tool| tool.data["qualified_name"] == "workspace.current")
+        };
+        let Some(origin) = workspace_origin(
+            &plan.document.steps,
+            opens_workspace,
+            &resources.execution.step,
+        ) else {
+            return Ok(None);
+        };
+        let completed = |key: &str| {
+            resources
+                .instance
+                .steps
+                .iter()
+                .find(|step| step.step == key && step.status == StepExecutionStatus::Completed)
+                .and_then(|step| step.outputs.get("result"))
+        };
+        let Some(output) = completed(&origin) else {
+            return Ok(None);
+        };
+        let (output, _) = self.evidence_platform_output(
+            &resources.instance,
+            &resources.record.id,
+            output,
+            "workspace.current",
+            reads,
+        )?;
+        let start = &output.data["value"];
+        require(
+            start["owner_id"] == *owner && start["workspace_id"] == subject["workspace_id"],
+            "任务起点与测试检查点不属于同一工作空间",
+        )?;
+        let revision = text(start, "revision")?;
+        if revision == previous {
+            return Ok(None);
+        }
+        // The checkpoint of these very tests declares the interfaces they call.
+        let checkpoint = workspace_source(&plan.document.steps, &resources.execution.step)
+            .and_then(completed)
+            .ok_or_else(|| err("evidence_scope", "Red 缺少已完成的测试检查点"))?;
+        let (sealed, call) = self.evidence_platform_output(
+            &resources.instance,
+            &resources.record.id,
+            checkpoint,
+            "workspace.checkpoint",
+            reads,
+        )?;
+        require(
+            sealed.data["value"]["revision"] == subject["revision"],
+            "Red 的测试检查点与封存输出不符",
+        )?;
+        let interfaces = &call.data["request"]["arguments"]["interfaces"];
+        Ok(Some(crate::ports::TestBaseline {
+            revision,
+            interfaces: if interfaces.is_null() {
+                vec![]
+            } else {
+                TestInterface::parse_list(interfaces)?
+            },
+        }))
     }
 
     fn require_evidence_call(
@@ -503,4 +621,27 @@ fn leaf_review_requires_both_current_receipts_and_published_source() {
         changed[field] = Value::Null;
         assert!(verify_leaf_tests(&changed, "red", "green", "source").is_err());
     }
+}
+
+#[test]
+fn a_repeated_red_finds_the_step_that_opened_the_task_workspace() {
+    let tool = |key: &str, tool: &str, from: Option<&str>| {
+        json!({"key":key,"name":key,"stage":"work",
+            "executor":{"type":"tool","tool_ref":tool,"arguments":from.map_or(json!({}), |step|
+                json!({"workspace":{"type":"source","source":{"step":step,"port":"result","pointer":""}}}))},
+            "outputs":{"result":{"delivery_ref":"fixture:1"}}})
+    };
+    let steps: Vec<StepDefinition> = serde_json::from_value(json!([
+        tool("workspace", "current", None),
+        tool("tests_snapshot", "checkpoint", Some("workspace")),
+        tool("red", "tests", Some("tests_snapshot")),
+        tool("detached", "tests", None),
+        tool("loop", "tests", Some("loop")),
+    ]))
+    .unwrap();
+    let origin = |step: &str| workspace_origin(&steps, |tool| tool == "current", step);
+    assert_eq!(origin("red").as_deref(), Some("workspace"));
+    assert_eq!(origin("detached"), None, "测试没有任务工作空间");
+    assert_eq!(origin("loop"), None);
+    assert_eq!(origin("missing"), None);
 }

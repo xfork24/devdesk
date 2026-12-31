@@ -308,8 +308,12 @@ sys.exit(3)
         # The package also binds older role revisions for its older workflows; a default names the newest.
         newest = {role.rsplit(':', 1)[0]: role for role in sorted(
             software_defaults['role_agent_bindings'], key=lambda role: int(role.rsplit(':', 1)[1]))}
-        assert defaults['role_agent_bindings'] == {
-            role: software_defaults['role_agent_bindings'][role] for role in newest.values()}
+        # An agent follows its newest published revision, which can be ahead of the package's own.
+        split = lambda agent: (agent.rsplit(':', 1)[0], int(agent.rsplit(':', 1)[1]))
+        assert set(defaults['role_agent_bindings']) == set(newest.values()), defaults['role_agent_bindings']
+        for role, agent in defaults['role_agent_bindings'].items():
+            declared, bound = split(software_defaults['role_agent_bindings'][role]), split(agent)
+            assert bound[0] == declared[0] and bound[1] >= declared[1], (role, declared, bound)
         model = next(row for row in defaults['records'] if row['id'] == defaults['model_ref'])
         configuration = ROOT / 'kernel/core'
         manifest = json.loads((configuration/'manifest.json').read_text())
