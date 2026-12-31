@@ -61,7 +61,7 @@
 
 ## C. 角色讨论与经验沉淀
 
-对外仅通过 `RoleConversation.tsx` 暴露统一的角色讨论工作台（支持按项目或全局作用域开启/切换/删除会话、指定 `preferredAgentId`、深度定位至特定 `session_id` / `turn_id` 以及经验回溯回调 `onLocateExperience`），内部拆分 7 个专用模块：
+对外仅通过 `RoleConversation.tsx` 暴露统一的角色讨论工作台（支持按项目或全局作用域开启/切换/删除会话、用 `preferredAgentId` 指定先打开哪个角色、深度定位至特定 `session_id` / `turn_id` 以及经验回溯回调 `onLocateExperience`）。该角色由哪个 Agent 答复跟随默认绑定 `role_agent_bindings`，没有可用的绑定时才用 `preferredAgentId` 本身。内部拆分 7 个专用模块：
 
 - `ConversationContent.tsx`：消息流渲染（区分用户、模型输出、工具调用与平台事件来源）。
 - `conversation-events.ts`：把会话事件归并为时间线，并整理交付内容的显示。

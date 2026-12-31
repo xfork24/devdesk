@@ -24,6 +24,11 @@ ROOT = Path(__file__).resolve().parents[2]
 BINARY = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / 'target/debug/devdesk-host'
 DEVELOPMENT_DOTENV = '--development-dotenv' in sys.argv[2:]
 
+def lists_own_leftovers(call):
+    """A periodic cleanup listing: it reads, and only what carries a label of this Host."""
+    listing = call[:1] == ['ps'] or call[:2] in (['network', 'ls'], ['volume', 'ls'])
+    return listing and any(part.startswith('--filter=label=devdesk.') for part in call)
+
 def assert_no_harness_docker_calls(root, *datasets):
     log = root / 'calls'
     calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
@@ -35,7 +40,7 @@ def assert_no_harness_docker_calls(root, *datasets):
             and call[3].startswith(dataset_labels)
             and call[4] == '--quiet'
         )
-        assert worker_cleanup or project_cleanup_scan, call
+        assert worker_cleanup or project_cleanup_scan or lists_own_leftovers(call), call
 
 with tempfile.TemporaryDirectory(prefix='devdesk-prepare-') as tmp:
     root = Path(tmp)
@@ -296,7 +301,15 @@ sys.exit(3)
         assert rpc('query.runtime_installations')['result']['installations'] == []
         assert_no_harness_docker_calls(root, 'data-interrupted')
         defaults = rpc('query.configuration_defaults')['result']
-        assert defaults['role_agent_bindings'] == software_defaults['role_agent_bindings']
+        # The package also binds older role revisions for its older workflows; a default names the newest.
+        newest = {role.rsplit(':', 1)[0]: role for role in sorted(
+            software_defaults['role_agent_bindings'], key=lambda role: int(role.rsplit(':', 1)[1]))}
+        # An agent follows its newest published revision, which can be ahead of the package's own.
+        split = lambda agent: (agent.rsplit(':', 1)[0], int(agent.rsplit(':', 1)[1]))
+        assert set(defaults['role_agent_bindings']) == set(newest.values()), defaults['role_agent_bindings']
+        for role, agent in defaults['role_agent_bindings'].items():
+            declared, bound = split(software_defaults['role_agent_bindings'][role]), split(agent)
+            assert bound[0] == declared[0] and bound[1] >= declared[1], (role, declared, bound)
         model = next(row for row in defaults['records'] if row['id'] == defaults['model_ref'])
         configuration = ROOT / 'kernel/core'
         manifest = json.loads((configuration/'manifest.json').read_text())

@@ -221,7 +221,7 @@
 | 已完成的请求 | `publication`（`publish`、`withdraw`、`revoke`）和 `candidate_digest`，正式共享方法 |
 
 - 当前修订用 `view=experience` 与相同 `id` 读取，首次为 0。历史项目缺少授权时不提供也不接收。
-- 保存 `preferences.diagnosis_agent_ref` 时移除旧的 `diagnosis_runtime`。显式传 `null` 且省略旧组合恢复跟随主管，省略该字段保留原有绑定。其他偏好按读取值一并提交并带原修订。
+- 保存 `preferences.diagnosis_agent_ref` 时移除旧的 `diagnosis_runtime`。显式传 `null` 且省略旧组合恢复平台默认，省略该字段保留原有绑定。其他偏好按读取值一并提交并带原修订。
 - 只有独立评审返回 `portable=true`、来源方实际使用过的通用正文及适用条件，才能由操作员另行发布。经验参考不具备方法发布权。
 - 接收方指定 `skill.personal.import_digest` 并关闭自动采用，在本地证据触发后重新试验并批准。撤回停止新接收，普通撤回后已采用的修订仍能使用。风险撤销还阻止新装载，来源已风险撤销或无法核实时 `source_status` 为 `unavailable`。本地基于该版本继续修订会继承来源限制。
 
