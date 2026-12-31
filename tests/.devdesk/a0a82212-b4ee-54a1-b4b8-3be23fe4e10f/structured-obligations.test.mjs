@@ -321,7 +321,10 @@ test("T6 AC-9 混合条款：完整延期理由但缺隔离检查原始记录时
 
   // (2) 补齐同项目同候选的原始隔离执行记录后，只有首单义务保留 not_reviewed
   const res2 = adjudicate({
-    candidate: candidate(open, [isoRec("ev-iso-1"), isoRec("ev-iso-2")]),
+    candidate: candidate(open, [
+      isoRec("ev-iso-1", { source: "original", obligation_id: "X1-B", result: "passed" }),
+      isoRec("ev-iso-2", { source: "original", obligation_id: "X2-A", result: "passed" }),
+    ]),
     report: report([
       opinion("X1", "not_reviewed", [obFirst("X1-A"), obIso("X1-B", ["ev-iso-1"])],
         "试点人交互确认留待正式首单；首单核验内容：核对试点人交互提交与执行结果", deferForm()),
@@ -364,7 +367,9 @@ test("T7 AC-10 独立保留任务：无版本试验要求的条款按其清单�
 
   // (2) 补入同项目同候选的原始隔离执行记录后通过该项
   const res2 = adjudicate({
-    candidate: candidate(open, [isoRec("ev-iso-h1")]),
+    candidate: candidate(open, [
+      isoRec("ev-iso-h1", { source: "original", obligation_id: "H1-A", result: "passed" }),
+    ]),
     report: report([
       opinion("H1", "passed", [obIso("H1-A", ["ev-iso-h1"])], "依据同项目同候选的原始隔离执行记录 ev-iso-h1"),
       opinion("H2", "not_reviewed", [obFirst("H2-A")], "只有正式首单才能观察；首单核验内容：核对日报下载完整性", deferForm("核对日报下载完整性")),
