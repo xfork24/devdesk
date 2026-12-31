@@ -386,8 +386,10 @@ Q1 至 Q11 的事实见[计划第四节](PLAN.md#四已经发现的疑点)。
 | Q175 | 只等待子流程的步骤按累计时间判超时：子流程返工几轮后父步骤被判超过 6 小时，在途子流程被一起取消，且重试没有出路 | `dd46c63e1` | 等子流程的步骤不再累计计时，子流程里的每一步仍有自己的时限。用例先失败（父步骤进入 needs_reconciliation）后通过。已被误取消的一对流程由操作员停机后离线恢复：没有删除记录，12 条停止各追加一条撤销说明 | R-04 的 3ddd63b1、0e1fbb87；`a_step_that_waits_for_its_child_flow_has_no_time_limit_of_its_own` |
 | Q176 | 流程设计允许人对被拒的评审签署例外，平台也接受；软件开发包的交付规则却只认“评审通过”，发布步骤拒绝，例外签了也走不下去 | 待用户决定 | 两份文档互相矛盾（`docs/design/workflow.md` 与 `docs/plugins/software-development.md`）。改动已备好并通过测试，在本地分支 `proposal/signed-review-exception`，没有部署 | R-03 的 1711d3e4 停在 `source_publish` |
 | Q177 | 默认分支的浏览器门禁没有分片，debug 套件跑满 60 分钟上限被取消，汇总门禁因此失败，候选拿不到正式回执。R-04 的独立评审据此两次不放行 | `e02bdb9c2` | 分片后的门禁推到远端 `main`，同一候选、同一 PR 事件重跑（53003748727）：debug、release 各 354 通过、1 跳过、0 失败，最长一片 43 分钟 | R-04 的 0e1fbb87 |
-| Q178 | 固定调度的流程遇到平台处理不了的异常、移交给主管时，写入的仍是改名前的方式名 `agent` | 已修复，待提交 | 改名时漏了一处。全量 Rust 用例 `a_check_that_failed_by_itself_does_not_take_the_retry_from_the_manager` 稳定失败，返回 `agent` | — |
-| Q179 | R-04 的成果移植到新目录时，平台默认的管理员岗位升到第 6 版，软件开发包的默认绑定仍是第 5 版，软件研发项目会继续用旧的工具说明 | 已修复，待提交 | 全量 Rust 用例 `factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model` 失败后发现。原候选没有这个问题，是移植时漏改 | R-04 |
+| Q178 | 固定调度的流程遇到平台处理不了的异常、移交给主管时，写入的仍是改名前的方式名 `agent` | `ad5637ed0` | 改名时漏了一处。全量 Rust 用例 `a_check_that_failed_by_itself_does_not_take_the_retry_from_the_manager` 稳定失败，返回 `agent` | — |
+| Q179 | R-04 的成果移植到新目录时，平台默认的管理员岗位升到第 6 版，软件开发包的默认绑定仍是第 5 版，软件研发项目会继续用旧的工具说明 | `ad5637ed0` | 全量 Rust 用例 `factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model` 失败后发现。原候选没有这个问题，是移植时漏改。修复后该文件 26 项全过 | R-04 |
+| Q180 | 合并后的配置目录超过 4 MB 就不缓存，每次读取配置都重新合并，本机一次约 0.5 秒。R-04 移植后，“平台加软件开发包”就已越线 | `93ba8d1d2` | 当前目录始终保留，其余按最近使用和总量 32 MB 淘汰。用例 `thin_catalog_exact_records_and_memo_respect_committed_versions` 先失败后通过，另加 2 项单元用例。很可能是 Q160 的主要原因，在性能测试里验证 | 全量 Rust 测试 |
+| Q181 | 软件开发包涨到 2.25 MB，领域管理页面写死 2 MB 上限而拒绝安装；开发 Host 的请求上限是 4 MB，集群是 16 MB | `7249eb827` | 三处统一为 16 MB。远端 `domain-release` 的 `workbench` 两次失败，本机用同一版 Host 复现；修复后原脚本 70 秒通过。包变大的来源是每次升版都保留全部旧修订：岗位修订由 397 份涨到 1151 份，在用 226 份，是否裁剪待用户决定 | 远端 53003230919 |
 
 ## 等待你提供
 
