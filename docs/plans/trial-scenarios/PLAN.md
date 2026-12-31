@@ -18,6 +18,7 @@
 | `recognition_unavailable` 识别引擎无响应 | 使用识别 | 可重试、无写入、无交付，恢复后同一请求办结 |
 | `other_subject` 他人访问 | 全部 | 他人读取、列出、取件、作答、取消均被拒，申请人可以 |
 | `disguised_upload` 伪装文件 | 接收文件 | 以 `invalid_material` 拒收，不产生请求 |
+| `damaged_upload` 损坏的图片 | 公开用例提交 PNG 或 JPEG | 样例截断后以 `invalid_material` 拒收，不登记材料，不产生请求，不占编号 |
 | `unaccepted_type` 不接收的类型 | 契约写明 `ui.files.accept` | 识别前拒绝，无写入、无文件 |
 
 ## 精确的时点和故障
@@ -36,4 +37,4 @@
 
 ## 步骤
 
-先写测试：`tests/entrypoints/test_service_scenarios.py`（假 Host）、`evidence_tests.rs`、`runner/trial.rs` 单元测试，再实现，最后用 `tests/entrypoints/service_trial_host.py` 在真实隔离 Host 里各跑一次，并用故意写错的包核对不通过。
+先写测试：`tests/entrypoints/test_service_scenarios.py`（假 Host）、`evidence_tests.rs`、`runner/trial.rs` 单元测试，再实现，最后用 `tests/entrypoints/service_scenarios_host.py` 在真实隔离 Host 里各跑一次，并用故意写错的包核对不通过。

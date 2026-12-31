@@ -72,7 +72,8 @@ class NotConfigured(unittest.TestCase):
             "domain.project.create": {"id": "p"}}.get(op, {"digest": "candidate"})
         client = Mock()
         client.exercise.return_value = {"kind": "positive", "request_id": "r"}
-        with patch("service_trial.ServiceClient", return_value=client), patch.dict(os.environ, {}, clear=True):
+        with patch("service_trial.ServiceClient", return_value=client), patch.dict(os.environ, {}, clear=True), \
+                patch("service_scenarios.run_scenarios"):
             trial = run_services(admin, manifest, plan, "candidate", 1, None)["trial"]
         self.assertEqual((trial["page"]["status"], trial["page"]["passed"]), ("not_verified", False))
         for name in page_review.SETTINGS:
