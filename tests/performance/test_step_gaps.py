@@ -168,6 +168,23 @@ class StepGaps(unittest.TestCase):
         project.mark(2000, "tasks", "running")
         self.assertEqual(self.second(project, 30_000).causes, {"unknown": 28_000})
 
+    def test_a_task_waits_for_the_task_it_builds_on(self):
+        project = self.project()
+        for name in ("one", "two"):
+            project.record("workflow_instance", "flow", 0, identity=name, owner_id=f"task-{name}", steps=[], root_instance_id="root", project_id="p")
+            project.change(0, {"kind": "active_plan_revision_id", "value": "plan"}, status="queued", instance=name)
+            project.change(0, {"kind": "execution", "execution": {"execution_id": f"{name}-first", "step": "first",
+                                                                  "status": "queued"}}, instance=name)
+        project.record("workflow_children", "tasks", 0, children=["one", "two"], max_concurrency=2,
+                       after={"task-two": ["task-one"]})
+        project.change(100, status="running", instance="one")
+        project.change(50_000, status="completed", instance="one")
+        project.change(50_300, {"kind": "execution", "execution": {"execution_id": "two-first", "step": "first",
+                                                                   "status": "running"}}, instance="two")
+        project.db.commit()
+        gap = next(gap for gap in step_gaps.gaps(project.path) if gap.execution == "two-first")
+        self.assertEqual(gap.causes, {"earlier": 50_000, "unknown": 300})
+
     def test_the_manager_is_thinking(self):
         project = self.project()
         project.manager((2500, 40_000))
@@ -248,6 +265,29 @@ class StepGaps(unittest.TestCase):
         project.db.commit()
         found = [g for g in step_gaps.gaps(project.path) if g.execution == "second-2"]
         self.assertEqual([(g.ready - T0, g.wait) for g in found], [(9500, 10_000)])
+
+    def test_an_execution_replaced_by_a_newer_one_stops_waiting_then(self):
+        # A rework leaves the old execution as it was: queued, or finished and never accepted.
+        project = self.project()
+        project.mark(0, "second", "queued", "never-sent")
+        project.mark(3000, "second", "queued", "rejected")
+        project.mark(3100, "second", "running", "rejected")
+        project.mark(5000, "second", "awaiting_acceptance", "rejected")
+        project.mark(9000, "second", "queued", "again")
+        project.mark(9200, "second", "running", "again")
+        project.db.commit()
+        found = [(gap.execution, gap.kind, gap.ready - T0, gap.ended - T0, gap.open)
+                 for gap in step_gaps.gaps(project.path, until=T0 + 90_000) if gap.step == "second"]
+        self.assertEqual(found, [("never-sent", "dispatch", 2000, 3000, False), ("rejected", "dispatch", 3000, 3100, False),
+                                 ("rejected", "accept", 5000, 9000, False), ("again", "dispatch", 9000, 9200, False)])
+
+    def test_an_execution_replaced_before_it_could_run_never_waited(self):
+        project = self.project()
+        project.mark(0, "second", "queued", "early")
+        project.mark(1500, "second", "queued", "late")
+        project.mark(2200, "second", "running", "late")
+        project.db.commit()
+        self.assertEqual([gap.execution for gap in step_gaps.gaps(project.path, until=T0 + 90_000) if gap.step == "second"], ["late"])
 
     def test_a_step_never_dispatched_is_waiting_until_the_end_of_the_observation(self):
         project = self.project()

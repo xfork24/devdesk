@@ -24,7 +24,8 @@ from export_evidence import feature_database, packed_artifact, read_payload, rec
 
 FOREVER = 1 << 62
 # In this order: when two apply at once, the first one alone would have held the step.
-CAUSES = {"host": "Host 停机", "person": "等人", "quota": "等额度", "capacity": "并发已满", "delegation": "等委托",
+CAUSES = {"host": "Host 停机", "person": "等人", "quota": "等额度", "earlier": "等前一项任务", "capacity": "并发已满",
+          "delegation": "等委托",
           "pilot": "等首单和目录发现", "manager": "主管思考", "operator": "等操作员推进", "unknown": "原因不明"}
 KINDS = {"dispatch": "派发", "accept": "接纳"}
 RESERVED = {"running", "needs_reconciliation"}  # what the capacity check counts, see read_value.rs
@@ -35,7 +36,7 @@ UNDER_WAY = {"offered", "received", "admitted", "starting", "running", "answer_p
 LIMITS = {"rate_limited", "provider_balance", "provider_unavailable", "provider_timeout"}
 TEXT_PAYLOAD = "\x1ddevdesk-payload/v1:"
 RECORDS = ("workflow_plan_revision", "workflow_pending_decision", "workflow_human_decision", "workflow_controller",
-           "controller_session", "workflow_children", "workflow_driver")
+           "controller_session", "workflow_children", "workflow_driver", "workflow_instance")
 
 
 @dataclass(frozen=True)
@@ -179,8 +180,9 @@ class Execution:
                 yield at, self.marks[index + 1][0] if index + 1 < len(self.marks) else until
 
     def leaves(self, statuses):
-        """Every span in these states: (start, end or None)."""
-        return [(a, None if b == FOREVER else b) for a, b in self.spans(statuses)]
+        """Every span in these states: (start, end or None). One still open ends when a newer execution takes the step."""
+        after = self.instance.replaced(self)
+        return [(a, after if b == FOREVER else b) for a, b in self.spans(statuses)]
 
     def accepted_before(self, at):
         """The last acceptance not after `at`, when the step still stands accepted then."""
@@ -212,6 +214,12 @@ class Instance:
         """The execution of a step that counted at that moment: a rework replaces the earlier one."""
         known = [e for e in self.executions.values() if e.step == step and e.marks[0][0] <= at]
         return max(known, key=lambda e: e.marks[0][0], default=None)
+
+    def replaced(self, execution):
+        """When a rework or a changed plan queued the next execution of the same step, None while this one counts."""
+        start = execution.marks[0][0]
+        return min((e.marks[0][0] for e in self.executions.values() if e.step == execution.step and e.marks[0][0] > start),
+                   default=None)
 
 
 def windows(marks, holds):
@@ -245,10 +253,13 @@ class Attribution:
             for execution in instance.executions.values():
                 if self.uses_slot(execution):
                     self.reserved[instance.id] += execution.spans(RESERVED)
-        self.siblings = {}
+        self.siblings, self.earlier = {}, {}
+        owners = {identity: data.get("owner_id") for identity, _, _, data in facts.records["workflow_instance"]}
         for _, _, _, data in facts.records["workflow_children"]:
             for child in data.get("children", []):
                 self.siblings[child] = ([c for c in data["children"] if c != child], data.get("max_concurrency", 1))
+                before = (data.get("after") or {}).get(owners.get(child)) or []
+                self.earlier[child] = [c for c in data["children"] if owners.get(c) in before]
 
     def document(self, instance, at):
         plans = [plan for when, plan in instance.plans if when <= at] or [plan for _, plan in instance.plans[:1]]
@@ -319,6 +330,8 @@ class Attribution:
             found["operator"] = [(start, end or until)]
         if kind == "dispatch":
             found["capacity"] = self.capacity(execution, start, end or until)
+            found["earlier"] = [span for child in self.earlier.get(execution.instance.id, []) if child in self.instances
+                                for span in windows(self.instances[child].status, lambda status: status != "completed")]
             if any(tag.startswith("delegation-") and not tag.startswith("delegation-grant")
                    for tag in self.definition(execution, start).get("tags") or []):
                 found["delegation"] = self.tickets[root]
