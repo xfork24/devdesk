@@ -1,0 +1,56 @@
+{
+  "type": "spec",
+  "identity": "software-development.spec-stage-prd",
+  "revision": 7,
+  "name": "PRD Specification",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "checks": [
+      {
+        "key": "check-scope-and-traceability",
+        "name": "范围与原始约束追溯",
+        "instructions": "对照冻结用户请求核对目标、范围、非目标及所有明确约束（含指定任务数、依赖、允许修改文件等），并标出对应 PRD 条目。遗漏或削弱明确约束则失败；措辞不同但语义等价可通过。",
+        "evidence_required": true
+      },
+      {
+        "key": "check-requirements-completeness",
+        "name": "功能覆盖与 AC 可判定性",
+        "instructions": "核对核心需求功能是否完整覆盖、验收条目（AC）是否清晰可判定。坚持「无阻断即放行」：仅在核心功能缺失、明显偏离用户目标或 AC 无法判定时拒绝；边角假设、措辞润色及可在设计期细化的细节记为非阻断建议并放行。",
+        "evidence_required": true
+      },
+      {
+        "key": "check-verification-coverage",
+        "name": "用户验证要求完整覆盖",
+        "instructions": "先通读冻结 user_request，提取全部明确要求的验证对象、条件、范围、测试项、证据和次数；将「各自」「分别」「每个」「全部」展开为具体验证组合，逐项对照 PRD 中的 AC 并标注原要求与定位。遗漏或缩小任一必需组合即判失败（approve=false），不把测试文件数混同为执行次数或回执数。若原请求无明确验证要求，在证据中说明已核对且不适用。本阶段仅核对文档承诺，不要求已运行测试。",
+        "evidence_required": true
+      },
+      {
+        "key": "check-merge-conditions",
+        "name": "合入条件与签署依据",
+        "instructions": "逐条核对 AC：依据能对应到用户请求原文，或委托条款与附录的编号；验证证据能在本项目内取得（自动化测试、回归、CI、Host 对公开用例的核验）。交付后在委托方环境里才能取得的验证须列为试装验收项，写明对象、责任方和预期证据，不作为合入条件。把试装验收项或研发自加要求写成 AC 即判失败。签署条款本身照旧逐条核对，遗漏由前面几项判失败。",
+        "evidence_required": true
+      },
+      {
+        "key": "check-supporting-evidence",
+        "name": "需求依据合理性",
+        "instructions": "核对需求结论源于冻结用户请求与现有上下文，未凭空编造事实；需求阶段不要求代码或测试回执。",
+        "evidence_required": false
+      },
+      {
+        "key": "check-required-sections",
+        "name": "必需章节完备性",
+        "instructions": "核对 PRD 是否包含核心 Markdown 标题「问题与目标」「范围与非目标」「验收条目」（代码块中的示例不计入正文标题）；其余推荐章节按需补充，不作硬阻断。",
+        "assertion": {
+          "type": "required_sections",
+          "headings": [
+            "问题与目标",
+            "范围与非目标",
+            "验收条目"
+          ]
+        }
+      }
+    ],
+    "body_file": "stage-prd-v7.md"
+  }
+}
