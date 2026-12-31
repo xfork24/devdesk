@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.plan.coordinator.mcode-minimax-m4",
+  "revision": 7,
+  "scope": "global",
+  "name": "Onboarding Coordinator · MCode · MiniMax M4",
+  "role_ref": "domain-onboarding.plan.coordinator:1",
+  "capability_ref": "domain-onboarding.cap.plan.coordinator.mcode-minimax-m4:7",
+  "data": {}
+}
