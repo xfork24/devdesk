@@ -318,6 +318,169 @@ fn finished_records_in_an_archive_are_not_read_by_the_scheduling_hints() {
     assert!(large < small + 100, "{small} -> {large}");
 }
 
+/// The scheduler asks for the role of every waiting conversation on each pass.
+#[test]
+fn a_waiting_conversation_is_described_without_copying_the_archive() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering::Relaxed},
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let db = with_archived_work(dir.path());
+    db.execute_batch(
+        r#"PRAGMA foreign_keys=OFF;
+           INSERT INTO sessions(id,owner_id,agent,harness,sandbox,origin)
+             VALUES('chat','project','agent:1','','','test'),('plain','project','agent:1','','','test');
+           INSERT INTO turns(id,project_id,session_id,client_message_id,input,input_digest,status,consumed,revision)
+             VALUES('waiting','project','chat','a','','','queued',0,1),
+                   ('other','project','plain','b','','','queued',0,1),
+                   ('ended','project','chat','c','','','completed',0,1);
+           INSERT INTO governance_records VALUES
+             ('formal-session-source:chat','configured_session','chat','{}','chat',1,NULL,'hash','[]',
+               '{"instance_id":"child"}',1,1,0),
+             ('child','workflow_instance','project','{}','run',1,NULL,'hash','[]',
+               '{"project_id":"project","root_instance_id":"root","owner_id":"work","steps":[],"status":"completed"}',0,1,0),
+             ('root','workflow_instance','project','{}','run',1,NULL,'hash','{"improvement_request":"request"}',
+               '{"project_id":"project","root_instance_id":"root","owner_id":"work","steps":[],"status":"completed"}',0,1,0);"#,
+    )
+    .unwrap();
+    let mut conn = open_engineering_connection(&dir.path().join("project.sqlite3")).unwrap();
+    feature_projection::mount(&conn).unwrap();
+    let archive: String = conn
+        .query_row(
+            "SELECT file FROM pragma_database_list WHERE name='feature_read'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let ids = ["waiting", "other", "ended"].map(str::to_owned);
+    let mut steps = || {
+        let count = Arc::new(AtomicU64::new(0));
+        let seen = count.clone();
+        conn.progress_handler(
+            100,
+            Some(move || {
+                seen.fetch_add(1, Relaxed);
+                false
+            }),
+        )
+        .unwrap();
+        let found: Vec<_> = crate::conversation_reads::queued_on(&conn, &ids)
+            .unwrap()
+            .into_iter()
+            .map(|turn| (turn.id, turn.role, turn.improvement))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("waiting".into(), "agent:1".into(), true),
+                ("other".into(), "agent:1".into(), false)
+            ]
+        );
+        count.load(Relaxed)
+    };
+    let small = steps();
+    Connection::open(archive).unwrap().execute_batch(
+        r#"WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<20000)
+         INSERT INTO governance_records(_source_order,id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at)
+           SELECT i,'poll-'||i,'provider_poll_observation','turn','{}','poll',1,'hash','[]','{}',0,1,0 FROM n;"#,
+    )
+    .unwrap();
+    let large = steps();
+    assert!(large < small + 100, "{small} -> {large}");
+}
+
+/// A killed Host cannot remove its projection, and one is as large as the archived work itself.
+#[test]
+fn the_projection_of_an_earlier_process_is_removed_by_the_next() {
+    let dir = tempfile::tempdir().unwrap();
+    let _db = with_archived_work(dir.path());
+    let cache = dir.path().join("cache");
+    let feature = cache.join(id());
+    std::fs::create_dir_all(&feature).unwrap();
+    std::fs::write(cache.join("archive-view-left"), "left by a killed Host").unwrap();
+    let conn = open_engineering_connection(&dir.path().join("project.sqlite3")).unwrap();
+    feature_projection::mount(&conn).unwrap();
+    let files: Vec<_> = std::fs::read_dir(&cache)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.is_file())
+        .map(|path| std::fs::canonicalize(path).unwrap())
+        .collect();
+    let mounted: String = conn
+        .query_row(
+            "SELECT file FROM pragma_database_list WHERE name='feature_read'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(files, [std::path::PathBuf::from(mounted)]);
+    assert!(feature.is_dir());
+}
+
+/// A finished child of an earlier group must not make the hints read every record to find its group.
+#[test]
+fn the_group_of_a_waiting_child_is_found_without_reading_an_archive() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering::Relaxed},
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let db = with_archived_work(dir.path());
+    db.execute_batch(
+        r#"INSERT INTO governance_records VALUES
+          ('group','workflow_children','step','{}','group',1,NULL,'hash','[]',
+            '{"after":{"later":["earlier"]},"children":["first"]}',0,1,0),
+          ('first','workflow_instance','project','{}','run',1,NULL,'hash','[]',
+            '{"project_id":"project","root_instance_id":"first","owner_id":"earlier","steps":[],"status":"running"}',0,1,0),
+          ('second','workflow_instance','project','{}','run',1,NULL,'hash','[]',
+            '{"project_id":"project","root_instance_id":"second","owner_id":"later","steps":[],"status":"queued","parent_execution_id":"step"}',0,1,0);"#,
+    )
+    .unwrap();
+    let mut conn = open_engineering_connection(&dir.path().join("project.sqlite3")).unwrap();
+    feature_projection::mount(&conn).unwrap();
+    let archive: String = conn
+        .query_row(
+            "SELECT file FROM pragma_database_list WHERE name='feature_read'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let mut steps = || {
+        let count = Arc::new(AtomicU64::new(0));
+        let seen = count.clone();
+        conn.progress_handler(
+            100,
+            Some(move || {
+                seen.fetch_add(1, Relaxed);
+                false
+            }),
+        )
+        .unwrap();
+        let waiting: Vec<String> = conn
+            .prepare(&format!(
+                "SELECT id FROM governance_records w WHERE type='workflow_instance' AND {}",
+                crate::runtime_queries::AFTER_UNFINISHED_WORK
+            ))
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(waiting, ["second"]);
+        count.load(Relaxed)
+    };
+    let small = steps();
+    Connection::open(archive).unwrap().execute_batch(
+        r#"WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<20000)
+         INSERT INTO governance_records(_source_order,id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at)
+           SELECT i,'poll-'||i,'provider_poll_observation','turn','{}','poll',1,'hash','[]','{}',0,1,0 FROM n;"#,
+    )
+    .unwrap();
+    let large = steps();
+    assert!(large < small + 100, "{small} -> {large}");
+}
+
 #[test]
 fn experience_index_keeps_archived_and_live_work_visible_once() {
     let dir = tempfile::tempdir().unwrap();

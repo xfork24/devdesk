@@ -116,9 +116,11 @@ pub(super) const CONTROLLER_TIMEOUT_RECOVERY_READY: &str = "(
 
 /// Whether flow `w` is a member of a collection whose work comes after works that are not
 /// finished. Its workspace starts from what they delivered, so it is not created before.
+/// The group is looked up by id: with archived work `governance_records` is a merged view, whose
+/// rowid is computed, and a lookup by it reads both whole tables.
 pub(super) const AFTER_UNFINISHED_WORK: &str = r#"EXISTS(SELECT 1 FROM governance_records g
    JOIN json_each(g.data,'$.after."'||json_extract(w.data,'$.owner_id')||'"') earlier
-   WHERE g.rowid=(SELECT latest.rowid FROM governance_records latest WHERE latest.type='workflow_children'
+   WHERE g.id=(SELECT latest.id FROM governance_records latest WHERE latest.type='workflow_children'
        AND latest.definition_id=json_extract(w.data,'$.parent_execution_id') ORDER BY latest.rowid DESC LIMIT 1)
      AND NOT EXISTS(SELECT 1 FROM json_each(g.data,'$.children') member
        JOIN governance_records c ON c.id=member.value AND c.type='workflow_instance'

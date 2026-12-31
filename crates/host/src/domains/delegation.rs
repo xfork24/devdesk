@@ -869,6 +869,27 @@ fn answer_text(question: &Value, answer: &Value) -> Result<String> {
     Ok(format!("所选项：{choice}（{label}）\n{text}"))
 }
 
+/// The receiving project keeps the questions and answers too: every step of the delegated work
+/// reads them there, not only the one that asked. Who answered and the materials stay behind.
+fn hand_over_thread(target: &Engine, ticket: &ExtensionRecord) -> Result<()> {
+    let Some(local) = ledger::get(target, &format!("in:{}", field(&ticket.value, "id")?))? else {
+        return Ok(());
+    };
+    let mut thread = ticket.value["thread"].clone();
+    for message in thread["messages"].as_array_mut().into_iter().flatten() {
+        if let Some(message) = message.as_object_mut() {
+            message.remove("by");
+            message.remove("materials");
+        }
+    }
+    if local.value["thread"]["messages"] == thread["messages"] {
+        return Ok(());
+    }
+    let status = field(&local.value, "status")?.to_owned();
+    ledger::update(target, &local, &status, json!({"thread":thread}))?;
+    Ok(())
+}
+
 fn deliver_answer(
     w: &Workspace,
     source: &Engine,
@@ -880,6 +901,8 @@ fn deliver_answer(
     let subject = field(answer, "subject")?;
     let question_id = field(q, "id")?;
     require(answer["question_id"] == question_id, "问题与人答不符")?;
+    // Before the step goes on, so that the review of its result finds the answer.
+    hand_over_thread(target, ticket)?;
     if let Some(next) = q["via"].as_str() {
         let linked = ledger::item(target, &format!("out:{next}"))?;
         require_link(&ticket.value, &linked.value)?;
