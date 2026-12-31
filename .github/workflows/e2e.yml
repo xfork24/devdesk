@@ -45,9 +45,14 @@ jobs:
       fail-fast: false
       matrix:
         suite: [native, debug, release]
+        # The whole browser suite takes over an hour in one job.
+        shard: [1, 2, 3]
+        exclude:
+          - { suite: native, shard: 2 }
+          - { suite: native, shard: 3 }
     # A late provisional trigger must not cancel a run that already owns a valid gate.
     concurrency:
-      group: e2e-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.event }}-${{ matrix.suite }}
+      group: e2e-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.event }}-${{ matrix.suite }}-${{ matrix.shard }}
       cancel-in-progress: true
     needs: prerequisites
     if: needs.prerequisites.outputs.ready == 'true'
@@ -109,30 +114,34 @@ jobs:
       - name: Prepare the selected browser Docker runtime
         if: matrix.suite != 'native'
         run: python3 tests/entrypoints/prepare_browser_runtime.py
-      - name: Debug HTTP and browser acceptance
-        if: matrix.suite == 'debug'
+      - name: Debug HTTP acceptance
+        if: matrix.suite == 'debug' && matrix.shard == 1
         run: |
           python3 tests/entrypoints/http_contract.py target/debug/devdesk-host
           python3 tests/entrypoints/template_reset.py target/debug/devdesk-host
           python3 tests/entrypoints/dataset_protocol.py target/debug/devdesk-host
           python3 tests/entrypoints/runtime_preparation.py target/debug/devdesk-host --development-dotenv
-          npm --prefix web run test:e2e
+      - name: Debug browser acceptance
+        if: matrix.suite == 'debug'
+        run: npm --prefix web run test:e2e -- --shard=${{ matrix.shard }}/3
       - run: cargo build --release --locked -p devdesk-host
         if: matrix.suite == 'release'
-      - name: Release standalone HTTP and browser acceptance
-        if: matrix.suite == 'release'
-        env:
-          DEVDESK_E2E_PROFILE: release
+      - name: Release standalone HTTP acceptance
+        if: matrix.suite == 'release' && matrix.shard == 1
         run: |
           python3 tests/entrypoints/http_contract.py target/release/devdesk-host --standalone
           python3 tests/entrypoints/template_reset.py target/release/devdesk-host
           python3 tests/entrypoints/dataset_protocol.py target/release/devdesk-host
           python3 tests/entrypoints/runtime_preparation.py target/release/devdesk-host
-          npm --prefix web run test:e2e
+      - name: Release browser acceptance
+        if: matrix.suite == 'release'
+        env:
+          DEVDESK_E2E_PROFILE: release
+        run: npm --prefix web run test:e2e -- --shard=${{ matrix.shard }}/3
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: e2e-${{ matrix.suite }}-${{ github.event.workflow_run.head_sha }}-${{ github.run_attempt }}
+          name: e2e-${{ matrix.suite }}-${{ matrix.shard }}-${{ github.event.workflow_run.head_sha }}-${{ github.run_attempt }}
           path: |
             target/web/test-results/
             /tmp/devdesk-native-acceptance/
