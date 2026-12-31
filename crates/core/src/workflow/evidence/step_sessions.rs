@@ -92,6 +92,17 @@ fn ordered(rows: &ResourceSnapshot) -> Result<&[Value]> {
     Ok(rounds)
 }
 
+/// The round a new one follows. A plan change can restore the result of an earlier round
+/// after a later one failed; the session still goes on from its last round.
+fn latest_round(rounds: &[Value], previous: Option<&str>) -> Result<Id> {
+    previous
+        .filter(|id| rounds.iter().any(|round| round["id"] == *id))
+        .and(rounds.last())
+        .and_then(|round| round["id"].as_str())
+        .map(str::to_owned)
+        .ok_or_else(|| err("blocked", "上轮步骤证据缺失，不能继续原会话"))
+}
+
 pub(crate) fn begin_round(
     commit: &mut WorkflowCommit<'_>,
     resources: &WorkflowResources,
@@ -108,12 +119,8 @@ pub(crate) fn begin_round(
         let rows = index(commit.engine, &resources.instance.project_id, next)?;
         commit.witness([version(&rows)])?;
         let rounds = ordered(&rows)?;
-        require(
-            next.previous_execution_id
-                .as_deref()
-                .is_some_and(|id| rounds.last().is_some_and(|r| r["id"] == id)),
-            "上轮步骤证据缺失，不能继续原会话",
-        )?;
+        next.previous_execution_id =
+            Some(latest_round(rounds, next.previous_execution_id.as_deref())?);
         next.session_round = Some(rounds.len() as u64 + 1);
         // A tool round or a failed Harness opening has no rendered Agent task.
         // Freeze the same public history before any execution can start.
@@ -987,6 +994,16 @@ mod tests {
         let mut replacement = e.clone();
         link_successor(&e, &mut replacement, false);
         assert!(replacement.step_session_id.is_none());
+    }
+
+    #[test]
+    fn a_round_after_a_restored_result_follows_the_last_round_of_the_session() {
+        let rounds = [json!({"id":"accepted"}), json!({"id":"failed-later"})];
+        let next = |previous: Option<&str>| latest_round(&rounds, previous);
+        assert_eq!(next(Some("failed-later")).unwrap(), "failed-later");
+        assert_eq!(next(Some("accepted")).unwrap(), "failed-later");
+        assert_eq!(next(Some("unknown")).unwrap_err().code, "blocked");
+        assert_eq!(next(None).unwrap_err().code, "blocked");
     }
 
     #[test]
