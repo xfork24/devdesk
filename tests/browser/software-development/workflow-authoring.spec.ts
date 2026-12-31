@@ -376,6 +376,7 @@ test("原生工具目录提供独立当前入口且不编辑 Schema", async ({ p
     .getByRole("region", { name: "原生工具目录" })
     .locator(".configuration-list");
   await expect(list.locator("button strong")).toHaveText([
+    "Claude Code Native Tools",
     "Codex Native Tools",
     "DSH Native Tools",
     "MCode Native Tools",
