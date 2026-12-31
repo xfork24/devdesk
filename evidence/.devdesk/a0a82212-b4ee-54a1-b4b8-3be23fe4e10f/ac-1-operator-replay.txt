@@ -1,0 +1,24 @@
+【1711d3e4 / AC-1】评审第 4 轮只剩这一条。操作员已在第一轮修复之前的源码上用 PRD 第 91 行的 B3 场景实际执行，结果是缺证未被拦截。请把下面的记录转给实现步骤，原样写入证据文件和实现报告，再送复审；代码和测试不需要改。
+
+一、源码：138cea63dce2563c6ec5b0b48a6d96f7ede5b759（第一轮实现 c72abbcb1 之前）。该提交没有 trial-rules，唯一约束试装意见的机器检查是交付类型 domain-onboarding.trial_acceptance:4 的 content_schema，文件 plugins/domain-onboarding/catalog/delivery_type/trial_acceptance-v4.json，Git blob 938a9449fd10ee31e1791c5bc83db8ea3fe9f700，sha256 24c1bba2bdfc4fb42868b8926ec9753bac98a2f903e2b97d8f76783553ce9220。
+二、执行时间 2026-12-31 22:49:03+0800，Python 3.13 与 jsonschema。命令：python replay-v4.py trial_acceptance-v4.json，退出码 1，为业务断言失败，不是环境或装载错误。脚本 sha256 bd8c1a2b954a36050a3855a173b494f998f06e90d553756cfcf97a3c37a3d7d5。
+三、输出：{"accepted": true, "b3_errors": [], "errors": []}
+AssertionError: B3 缺改码前基线、版本往返和回读证据却标为 not_reviewed，应被拦截
+四、对照：同一脚本和输入用于 7e9dd6eff1612f83a63eefd4a10c3f37a57f9afe 的 trial_acceptance-v5.json，退出码 0，accepted=false，B3 的错误为 'defer' is a required property。
+五、如实说明：这是事后在旧源码上补做的复现，不是改代码之前留存的记录。改代码之前留存的平台 Red 是操作 02c6e4f9-a88e-1660-6064-295a6d9ea7e3（子任务 df372ca9，候选 fbd56da663aae17da4b19de249fbaa1710871aa7，23 项断言失败），其中 T1、T2 证明规则和交付类型允许无依据延期。
+六、脚本全文：
+import json, sys
+from jsonschema import Draft202012Validator
+schema = json.load(open(sys.argv[1]))["data"]["content_schema"]
+report = {"archive_sha256": "sha256:synthetic", "build_id": "bld-1", "sample_sha256": "sha256:synthetic", "passed": True,
+          "summary": "合成候选：仅有登记提交、T3 兼容、重启续办凭据", "checks": ["B3 拟留待首单核验"],
+          "receipts": ["rcpt-reg-1", "rcpt-t3-1", "rcpt-restart-1"],
+          "opinions": [{"id": "B1", "verdict": "passed", "evidence": "依据 rcpt-reg-1"},
+                       {"id": "B2", "verdict": "passed", "evidence": "依据 rcpt-t3-1"},
+                       {"id": "B3", "verdict": "not_reviewed", "evidence": "拟留待首单核验：核对基线、版本轨迹及历史日报。"},
+                       {"id": "VAL-03", "verdict": "passed", "evidence": "依据 rcpt-restart-1"},
+                       {"id": "S3", "verdict": "not_reviewed", "evidence": "只有正式首单才能观察试点人交互提交与执行结果"}]}
+errors = [f"{'/'.join(map(str, e.absolute_path))}: {e.message[:120]}" for e in Draft202012Validator(schema).iter_errors(report)]
+b3 = [e for e in errors if e.startswith("opinions/2")]
+print(json.dumps({"accepted": not errors, "b3_errors": b3, "errors": errors}, ensure_ascii=False))
+assert b3, "B3 缺改码前基线、版本往返和回读证据却标为 not_reviewed，应被拦截"
