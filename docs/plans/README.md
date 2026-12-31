@@ -6,6 +6,7 @@
 
 | 计划 | 报告与证据 | 状态与范围 |
 |---|---|---|
+| [平台场景自动试装](trial-scenarios/PLAN.md) | [契约与规则](../design/service-package-acceptance.md#平台场景) | 2026-12-31 已实施。隔离试装在公开用例之后自动运行取消、故障、访问和文件类型场景，研发检查点与委托方 build 共用结论，不再由操作员代测 |
 | [main 全量功能验收](main-full-acceptance/PLAN.md) | [用例台账](main-full-acceptance/LEDGER.md) | 2026-12-30 待批准。在 `main` 上无人值守地验收 L0、L1、领域接入与四种调度方式、RSI、生产集群和两端性能，完成后推送并跟进远端 CI |
 | [Claude Code Harness 与新模型接入](claude-code-harness/PLAN.md) | [实施步骤与验收](claude-code-harness/PLAN.md#四实施步骤) | 2026-12-29 已实施，基本功能已用真实模型验收，[结果与未验证项](claude-code-harness/PLAN.md#七实施结果)。新增 `claude_code` Harness 与网页登录，每个角色可选 Opus 5.6、Sonnet 5.6、Fable 5.2，思考深度均为 High。另为 ZCode 增加 GLM 5.4、MCode 增加 MiniMax M4、OpenCode 增加两者，默认绑定不变 |
 | [DevDesk 四轮改进计划](devdesk-improvement-1228/PLAN.md) | [发现明细](devdesk-improvement-1228/FINDINGS.md) · [评审依据](devdesk-improvement-1228/BASELINE.md) · [决策与进度](devdesk-improvement-1228/EXECUTION.md) | 2026-12-29 四轮实现已提交，[49 条处置](devdesk-improvement-1228/DISPOSITION.md)转 main 综合验收 |
