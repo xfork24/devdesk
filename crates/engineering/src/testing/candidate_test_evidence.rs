@@ -9,6 +9,18 @@ pub(crate) fn evidence_index_id(execution_id: &str) -> String {
     format!("{RECEIPT_PREFIX}{execution_id}:index")
 }
 
+/// The step whose workspace the tool step `key` runs on.
+fn workspace_source<'a>(steps: &'a [StepDefinition], key: &str) -> Option<&'a str> {
+    let step = steps.iter().find(|step| step.key == key)?;
+    let StepExecutor::Tool { arguments, .. } = &step.executor else {
+        return None;
+    };
+    match arguments.get("workspace") {
+        Some(InputBinding::Source { source }) => Some(&source.step),
+        _ => None,
+    }
+}
+
 /// Follow the checkpoints behind a test run to the step that opened the workspace.
 fn workspace_origin(
     steps: &[StepDefinition],
@@ -17,19 +29,15 @@ fn workspace_origin(
 ) -> Option<String> {
     let mut key = step;
     for _ in steps {
+        if let Some(source) = workspace_source(steps, key) {
+            key = source;
+            continue;
+        }
         let step = steps.iter().find(|step| step.key == key)?;
-        let StepExecutor::Tool {
-            tool_ref,
-            arguments,
-            ..
-        } = &step.executor
-        else {
+        let StepExecutor::Tool { tool_ref, .. } = &step.executor else {
             return None;
         };
-        match arguments.get("workspace") {
-            Some(InputBinding::Source { source }) => key = &source.step,
-            _ => return opens_workspace(tool_ref).then(|| key.to_owned()),
-        }
+        return opens_workspace(tool_ref).then(|| key.to_owned());
     }
     None
 }
@@ -116,7 +124,7 @@ impl Eng<'_> {
         subject: &Value,
         files: &[String],
         reads: &mut ReadSet,
-    ) -> Result<Option<String>> {
+    ) -> Result<Option<crate::ports::TestBaseline>> {
         let owner = &resources.instance.owner_id;
         let prefix = format!("tests/.devdesk/{owner}/");
         let Some(previous) = subject["changes"]["base_revision"].as_str() else {
@@ -138,13 +146,15 @@ impl Eng<'_> {
         ) else {
             return Ok(None);
         };
-        let Some(output) = resources
-            .instance
-            .steps
-            .iter()
-            .find(|step| step.step == origin && step.status == StepExecutionStatus::Completed)
-            .and_then(|step| step.outputs.get("result"))
-        else {
+        let completed = |key: &str| {
+            resources
+                .instance
+                .steps
+                .iter()
+                .find(|step| step.step == key && step.status == StepExecutionStatus::Completed)
+                .and_then(|step| step.outputs.get("result"))
+        };
+        let Some(output) = completed(&origin) else {
             return Ok(None);
         };
         let (output, _) = self.evidence_platform_output(
@@ -159,8 +169,34 @@ impl Eng<'_> {
             start["owner_id"] == *owner && start["workspace_id"] == subject["workspace_id"],
             "任务起点与测试检查点不属于同一工作空间",
         )?;
-        let start = text(start, "revision")?;
-        Ok((start != previous).then_some(start))
+        let revision = text(start, "revision")?;
+        if revision == previous {
+            return Ok(None);
+        }
+        // The checkpoint of these very tests declares the interfaces they call.
+        let checkpoint = workspace_source(&plan.document.steps, &resources.execution.step)
+            .and_then(completed)
+            .ok_or_else(|| err("evidence_scope", "Red 缺少已完成的测试检查点"))?;
+        let (sealed, call) = self.evidence_platform_output(
+            &resources.instance,
+            &resources.record.id,
+            checkpoint,
+            "workspace.checkpoint",
+            reads,
+        )?;
+        require(
+            sealed.data["value"]["revision"] == subject["revision"],
+            "Red 的测试检查点与封存输出不符",
+        )?;
+        let interfaces = &call.data["request"]["arguments"]["interfaces"];
+        Ok(Some(crate::ports::TestBaseline {
+            revision,
+            interfaces: if interfaces.is_null() {
+                vec![]
+            } else {
+                TestInterface::parse_list(interfaces)?
+            },
+        }))
     }
 
     fn require_evidence_call(

@@ -1,7 +1,11 @@
 use devdesk_adapters::configuration_digest;
 use devdesk_core::id;
 use devdesk_domain::*;
-use devdesk_engineering::{TestRequest, ports::Tests, *};
+use devdesk_engineering::{
+    TestRequest,
+    ports::{TestBaseline, Tests},
+    *,
+};
 use devdesk_engineering_adapters::{CliGit, CommandTests};
 use serde_json::Value;
 use sha2::Digest;
@@ -871,17 +875,34 @@ fn a_repeated_red_runs_the_sealed_tests_on_the_source_the_task_started_from() {
     let test = format!("tests/.devdesk/{owner}/value.test.mjs");
     let body = "import test from 'node:test'; import assert from 'node:assert/strict';
 import { value } from '../../../src/value.mjs';
-test('value', () => assert.equal(value, 'new'));";
+import { evaluate } from '../../../src/added/evaluate.mjs';
+test('value', () => assert.equal(value, 'new'));
+test('new module', () => assert.equal(evaluate(), 'new'));";
     let candidate = commit(
         &[
             ("src/value.mjs".into(), "export const value = 'new';"),
+            (
+                "src/added/evaluate.mjs".into(),
+                "export const evaluate = () => 'new';",
+            ),
             (test.clone(), body),
         ],
         "Implementation and a repeated test design",
     );
     seed.candidate = candidate.clone();
     seed.recipe.as_mut().unwrap().files = vec![test.clone()];
-    let run = |baseline: Option<String>| {
+    // The module the implementation added does not exist at the start. Its declared
+    // interface stands in, so the tests reach their assertions there.
+    let baseline = |interfaces| TestBaseline {
+        revision: start.clone(),
+        interfaces,
+    };
+    let added = TestInterface {
+        path: "src/added/evaluate.mjs".into(),
+        runner: TestRunner::NodeTest,
+        exports: vec!["evaluate".into()],
+    };
+    let run = |baseline: Option<TestBaseline>| {
         let mut request = seed.clone();
         request.operation_id = id();
         request.runtime.as_mut().unwrap().operation_id = request.operation_id.clone();
@@ -892,7 +913,13 @@ test('value', () => assert.equal(value, 'new'));";
     let on_candidate = run(None);
     assert_eq!(on_candidate["failure_type"], "unexpected_pass");
     assert!(on_candidate.get("baseline").is_none());
-    let on_start = run(Some(start.clone()));
+    assert_eq!(
+        run(Some(baseline(vec![])))["failure_type"],
+        "environment",
+        "没有占位时新模块无法装载，不算有效 Red"
+    );
+    let on_start = run(Some(baseline(vec![added.clone()])));
+    assert_eq!(on_start["counts"]["failed"], 2);
     assert_eq!(on_start["status"], "succeeded", "{on_start:#}");
     assert_eq!(on_start["expected_failure"], true);
     assert_eq!(on_start["candidate"], candidate);
@@ -902,7 +929,7 @@ test('value', () => assert.equal(value, 'new'));";
     let mut other = seed.clone();
     other.operation_id = id();
     other.runtime.as_mut().unwrap().operation_id = other.operation_id.clone();
-    other.baseline = Some(start);
+    other.baseline = Some(baseline(vec![]));
     other.recipe.as_mut().unwrap().files = vec!["tests/actual.test.mjs".into()];
     assert_eq!(tests.poll_test(&other).unwrap_err().code, "blocked");
 }

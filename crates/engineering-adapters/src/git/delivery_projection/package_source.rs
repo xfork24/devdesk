@@ -6,7 +6,7 @@ const SCRIPT: &[u8] = include_bytes!("../../../../../sdk/domain/lib/project/buil
 const GUIDE: &[u8] = include_bytes!("../../../../../sdk/domain/lib/project/BUILD.md");
 
 impl CliGit {
-    fn helper_blob(&self, repo: &Path, bytes: &[u8]) -> Result<String> {
+    pub(super) fn helper_blob(&self, repo: &Path, bytes: &[u8]) -> Result<String> {
         let result = self.git(
             repo,
             &["hash-object", "-w", "--stdin"],
