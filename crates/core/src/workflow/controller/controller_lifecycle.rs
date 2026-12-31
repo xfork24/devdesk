@@ -363,6 +363,7 @@ impl Engine {
             }])?;
             commit.change(change)?;
         }
+        crate::controller_messages::redeliver(self, commit, controller, &session.id)?;
         controller.snapshot_id = Some(id);
         controller.predecessor_session_id = Some(session.id);
         controller.session_id = None;

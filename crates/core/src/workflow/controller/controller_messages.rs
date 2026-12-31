@@ -167,6 +167,84 @@ pub(crate) fn undelivered(
     Ok(messages)
 }
 
+/// The inputs a `conversation.send` intent carried.
+pub(crate) fn carried(intent: &Value) -> Vec<Value> {
+    intent["data"]["command"]["payload"]["controller_input_refs"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// A session ends and a successor follows. What its last turn was told but did not work
+/// through, because the provider refused it or it was stopped, goes back to the inbox: the
+/// successor would find it only in the history and take it for answered.
+pub(crate) fn redeliver(
+    engine: &Engine,
+    commit: &mut WorkflowCommit<'_>,
+    controller: &mut WorkflowController,
+    session: &str,
+) -> Result<()> {
+    let latest = one(engine.store.as_ref(), "session_latest_turn", session)?;
+    commit.witness([version(&latest)])?;
+    let Some(turn) = latest
+        .value
+        .as_ref()
+        .filter(|turn| turn["status"] != "completed")
+    else {
+        return Ok(());
+    };
+    let source = one(engine.store.as_ref(), "controller_session_source", session)?;
+    commit.witness([version(&source)])?;
+    let Some(source) = source.value.as_ref().map(|row| &row["data"]) else {
+        return Ok(());
+    };
+    let id = text(source, "controller_id")?;
+    let sent = one(
+        engine.store.as_ref(),
+        "controller_latest_intent",
+        &json!([id, source["epoch"], "conversation.send"]).to_string(),
+    )?;
+    commit.witness([version(&sent)])?;
+    let mut told = sent.value.as_ref().map(carried).unwrap_or_default();
+    if controller.checkpoint[HANDED_OVER]["turn_id"] == turn["id"] {
+        let handed = controller
+            .checkpoint
+            .as_object_mut()
+            .and_then(|checkpoint| checkpoint.remove(HANDED_OVER))
+            .unwrap_or_default();
+        told.extend(handed["inputs"].as_array().into_iter().flatten().cloned());
+    }
+    unread_again(engine, commit, &id, &told)
+}
+
+/// Puts inputs back in the inbox: nobody acted on them to the end.
+pub(crate) fn unread_again(
+    engine: &Engine,
+    commit: &mut WorkflowCommit<'_>,
+    controller_id: &str,
+    inputs: &[Value],
+) -> Result<()> {
+    for id in inputs {
+        let selected = one(
+            engine.store.as_ref(),
+            "governance",
+            id.as_str()
+                .ok_or_else(|| err("storage", "原输入引用无效"))?,
+        )?;
+        let input = restored(engine, &selected)?;
+        require(
+            input.r#type == "controller_input" && input.definition_id == controller_id,
+            "原经理输入归属不符",
+        )?;
+        if input.data["consumed"] == true {
+            let mut data = input.data.clone();
+            data["consumed"] = json!(false);
+            commit.replace_record(&selected, input, data)?;
+        }
+    }
+    Ok(())
+}
+
 /// The operator inputs a turn may act on: those its wake-up carried and those it read since.
 pub(crate) fn turn_inputs(payload: &Value, controller: &Value, turn: &str, epoch: u64) -> Vec<Id> {
     let handed = &controller["data"]["checkpoint"][HANDED_OVER];

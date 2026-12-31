@@ -711,28 +711,12 @@ impl Engine {
                     matches!(r["data"]["status"].as_str(), Some("failed" | "revoked"))
                 }) {
                     let raw = intent.value.as_ref().unwrap();
-                    for id in raw["data"]["command"]["payload"]["controller_input_refs"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                    {
-                        let selected = one(
-                            self.store.as_ref(),
-                            "governance",
-                            id.as_str()
-                                .ok_or_else(|| err("storage", "原输入引用无效"))?,
-                        )?;
-                        let input = restored(self, &selected)?;
-                        require(
-                            input.r#type == "controller_input" && input.definition_id == row.id,
-                            "原经理输入归属不符",
-                        )?;
-                        if input.data["consumed"] == true {
-                            let mut data = input.data.clone();
-                            data["consumed"] = json!(false);
-                            commit.replace_record(&selected, input, data)?;
-                        }
-                    }
+                    crate::controller_messages::unread_again(
+                        self,
+                        &mut commit,
+                        &row.id,
+                        &crate::controller_messages::carried(raw),
+                    )?;
                     let failure = turn_failure(Some(&raw["data"]["error"].to_string()));
                     stop_for_failure(self, &mut controller, &row.id, failure, None);
                 } else if !workflow_paused {

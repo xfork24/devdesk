@@ -594,6 +594,50 @@ fn a_pause_and_a_stop_win_over_the_wake_up() {
     });
 }
 
+/// The refused turn had taken the operator's message. Its successor starts a new session and is
+/// told again, once, whichever way the turn ended.
+#[test]
+fn a_message_of_a_turn_the_provider_refused_reaches_the_successor() {
+    for refusal in [0, 1] {
+        with_clock(|clock| {
+            let directory = tempfile::tempdir().unwrap();
+            let provider = Arc::new(Provider::default());
+            let (e, _, manager) = managed(directory.path(), &provider);
+            provider.refuse([match refusal {
+                0 => Turn::Refused(quota(Some(clock.now() + HOUR))),
+                _ => Turn::Broken("connection reset"),
+            }]);
+            cmd(
+                &e,
+                "orchestration.input",
+                Some(&manager),
+                json!({"epoch":1,"input":"先处理第二步"}),
+            )
+            .unwrap();
+            let told = || {
+                let state = e.store.snapshot().unwrap();
+                state
+                    .turns
+                    .iter()
+                    .map(|turn| {
+                        serde_json::from_str::<Value>(&turn.input).unwrap()["user_messages"].clone()
+                    })
+                    .collect::<Vec<_>>()
+            };
+            drive(&e, 12);
+            assert_eq!(told(), [json!(["先处理第二步"])]);
+            clock.advance(2 * HOUR);
+            drive(&e, 6);
+            let told = told();
+            assert_eq!(told[1], json!(["先处理第二步"]), "{told:?}");
+            assert!(
+                told[2..].iter().all(|words| words == &json!([])),
+                "{told:?}"
+            );
+        });
+    }
+}
+
 #[test]
 fn a_waiting_manager_keeps_messages_and_yields_to_a_takeover() {
     with_clock(|clock| {
