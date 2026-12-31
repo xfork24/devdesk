@@ -1,495 +1,499 @@
 {
-  "domain-onboarding.application:1": {
-    "name": "领域定义事项",
-    "schema": {
-      "type": "object",
-      "required": [
-        "materials",
-        "request",
-        "title"
-      ],
-      "properties": {
-        "materials": {
-          "type": "array"
-        },
-        "request": {
-          "type": "string"
-        },
-        "title": {
-          "type": "string"
-        }
-      },
-      "additionalProperties": false,
-      "x-devdesk-material-list": "materials"
+ "domain-onboarding.application:1": {
+  "name": "领域定义事项",
+  "schema": {
+   "type": "object",
+   "required": [
+    "materials",
+    "request",
+    "title"
+   ],
+   "properties": {
+    "materials": {
+     "type": "array"
     },
-    "relations": {},
-    "workflows": {}
-  },
-  "domain-onboarding.clarification:1": {
-    "name": "业务澄清",
-    "schema": {
-      "type": "object",
-      "required": [
-        "acceptance",
-        "materials",
-        "request",
-        "title"
-      ],
-      "properties": {
-        "acceptance": {
-          "type": "string",
-          "pattern": "\\S",
-          "maxLength": 4096
-        },
-        "materials": {
-          "type": "array"
-        },
-        "request": {
-          "type": "string",
-          "pattern": "\\S",
-          "maxLength": 16000
-        },
-        "title": {
-          "type": "string",
-          "pattern": "\\S",
-          "maxLength": 200
-        }
-      },
-      "additionalProperties": false,
-      "x-devdesk-material-list": "materials"
+    "request": {
+     "type": "string"
     },
-    "relations": {},
-    "workflows": {
-      "domain-onboarding.clarification:9": {
-        "input": "request",
-        "outputs": {}
-      },
-      "domain-onboarding.clarification:10": {
-        "input": "request",
-        "outputs": {}
-      },
-      "domain-onboarding.clarification:11": {
-        "input": "request",
-        "outputs": {}
-      }
+    "title": {
+     "type": "string"
     }
+   },
+   "additionalProperties": false,
+   "x-devdesk-material-list": "materials"
   },
-  "domain-onboarding.matter:1": {
-    "name": "接入事项",
-    "schema": {
-      "type": "object",
-      "required": [
-        "day",
-        "destination",
-        "materials",
-        "previous",
-        "references",
-        "request",
-        "title"
-      ],
-      "properties": {
-        "day": {
-          "type": "string"
-        },
-        "destination": {
-          "type": "string"
-        },
-        "materials": {
-          "type": "array"
-        },
-        "previous": {
-          "type": "string"
-        },
-        "references": {
-          "type": "array"
-        },
-        "request": {
-          "type": "string"
-        },
-        "title": {
-          "type": "string"
-        }
-      },
-      "additionalProperties": false
+  "relations": {},
+  "workflows": {}
+ },
+ "domain-onboarding.clarification:1": {
+  "name": "业务澄清",
+  "schema": {
+   "type": "object",
+   "required": [
+    "acceptance",
+    "materials",
+    "request",
+    "title"
+   ],
+   "properties": {
+    "acceptance": {
+     "type": "string",
+     "pattern": "\\S",
+     "maxLength": 4096
     },
-    "relations": {},
-    "workflows": {}
-  },
-  "domain-onboarding.model_review:1": {
-    "name": "业务模型复核",
-    "schema": {
-      "type": "object",
-      "required": [
-        "acceptance",
-        "materials",
-        "request",
-        "title"
-      ],
-      "properties": {
-        "acceptance": {
-          "type": "string",
-          "pattern": "\\S",
-          "maxLength": 4096
-        },
-        "materials": {
-          "type": "array"
-        },
-        "request": {
-          "type": "string",
-          "pattern": "\\S",
-          "maxLength": 16000
-        },
-        "title": {
-          "type": "string",
-          "pattern": "\\S",
-          "maxLength": 200
-        }
-      },
-      "additionalProperties": false,
-      "x-devdesk-material-list": "materials"
+    "materials": {
+     "type": "array"
     },
-    "relations": {},
-    "workflows": {
-      "domain-onboarding.model_review:10": {
-        "input": "request",
-        "outputs": {}
-      },
-      "domain-onboarding.model_review:11": {
-        "input": "request",
-        "outputs": {}
-      },
-      "domain-onboarding.model_review:12": {
-        "input": "request",
-        "outputs": {}
-      },
-      "domain-onboarding.model_review:13": {
-        "input": "request",
-        "outputs": {}
-      },
-      "domain-onboarding.model_review:14": {
-        "input": "request",
-        "outputs": {}
-      }
+    "request": {
+     "type": "string",
+     "pattern": "\\S",
+     "maxLength": 16000
+    },
+    "title": {
+     "type": "string",
+     "pattern": "\\S",
+     "maxLength": 200
     }
+   },
+   "additionalProperties": false,
+   "x-devdesk-material-list": "materials"
   },
-  "domain-onboarding.release:1": {
-    "name": "发布申请",
-    "schema": {
-      "type": "object",
-      "required": [
-        "domain",
-        "release_id",
-        "state"
-      ],
-      "properties": {
-        "domain": {
-          "type": "string"
-        },
-        "release_id": {
-          "type": "string"
-        },
-        "state": {
-          "type": "string"
-        }
-      },
-      "additionalProperties": false
-    },
-    "relations": {
-      "matter": {
-        "target": "domain-onboarding.matter:1",
-        "min_items": 1,
-        "max_items": 1
-      }
-    },
-    "workflows": {}
-  },
-  "domain-onboarding.tracking:1": {
-    "name": "事项办理记录",
-    "schema": {
-      "type": "object",
-      "required": [
-        "execution",
-        "matter"
-      ],
-      "properties": {
-        "execution": {
-          "type": "string"
-        },
-        "matter": {
-          "type": "string"
-        }
-      },
-      "additionalProperties": false
-    },
-    "relations": {},
-    "workflows": {}
-  },
-  "domain-onboarding.handoff:1": {
-    "name": "领域包研发交接",
-    "schema": {
-      "type": "object",
-      "required": [
-        "confirmation",
-        "definition",
-        "destination",
-        "environment",
-        "title",
-        "definition_root"
-      ],
-      "properties": {
-        "confirmation": {
-          "type": "string"
-        },
-        "definition": {
-          "type": "object"
-        },
-        "destination": {
-          "type": "string"
-        },
-        "environment": {
-          "type": "string"
-        },
-        "title": {
-          "type": "string"
-        },
-        "definition_root": {
-          "type": "string",
-          "minLength": 1
-        }
-      },
-      "additionalProperties": false
-    },
-    "relations": {},
-    "workflows": {}
-  },
-  "domain-onboarding.expansion:1": {
-    "name": "已有领域包新增业务申请",
-    "schema": {
-      "type": "object",
-      "required": [
-        "materials",
-        "request",
-        "title",
-        "business",
-        "baseline"
-      ],
-      "properties": {
-        "materials": {
-          "type": "array"
-        },
-        "request": {
-          "type": "string"
-        },
-        "title": {
-          "type": "string"
-        },
-        "business": {
-          "type": "string",
-          "minLength": 1
-        },
-        "baseline": {
-          "type": "object"
-        }
-      },
-      "additionalProperties": false,
-      "x-devdesk-material-list": "materials"
-    },
-    "relations": {},
-    "workflows": {}
-  },
-  "domain-onboarding.authorization:1": {
-    "name": "独立研发授权",
-    "schema": {
-      "type": "object",
-      "properties": {
-        "root": {
-          "type": "string",
-          "minLength": 1
-        },
-        "confirmation": {
-          "type": "string",
-          "minLength": 1
-        },
-        "destination": {
-          "type": "string",
-          "minLength": 1
-        },
-        "environment": {
-          "type": "string",
-          "minLength": 1
-        },
-        "scope": {
-          "type": "string",
-          "enum": [
-            "synthetic_only"
-          ]
-        },
-        "kind": {
-          "type": "string",
-          "enum": [
-            "workflow.delegation.authorization"
-          ]
-        }
-      },
-      "required": [
-        "root",
-        "confirmation",
-        "destination",
-        "environment",
-        "scope",
-        "kind"
-      ],
-      "additionalProperties": false
-    },
-    "relations": {},
-    "workflows": {}
-  },
-  "domain-onboarding.onboarding:11": {
-    "name": "领域接入事项",
-    "schema": {
-      "type": "object",
-      "required": [
-        "title",
-        "request",
-        "materials"
-      ],
-      "properties": {
-        "materials": {
-          "type": "array"
-        },
-        "request": {
-          "type": "string"
-        },
-        "title": {
-          "type": "string"
-        },
-        "business": {
-          "type": "string",
-          "minLength": 1
-        },
-        "baseline": {
-          "type": "object"
-        },
-        "intent": {
-          "type": "string",
-          "enum": [
-            "create",
-            "add",
-            "modify"
-          ]
-        },
-        "frontend": {
-          "type": "string",
-          "enum": [
-            "external",
-            "internal",
-            "workbench",
-            "headless"
-          ]
-        },
-        "delivery_modes": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "type": "string",
-            "enum": [
-              "none",
-              "interactive"
-            ]
-          }
-        },
-        "repository_request": {
-          "type": "object",
-          "properties": {
-            "mode": {
-              "enum": [
-                "create",
-                "reuse"
-              ]
-            },
-            "repository": {
-              "type": "string",
-              "maxLength": 140,
-              "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
-            },
-            "private": {
-              "type": "boolean"
-            }
-          },
-          "required": [
-            "mode",
-            "repository",
-            "private"
-          ],
-          "additionalProperties": false
-        },
-        "previous_request_id": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128
-        },
-        "feedback_ids": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 32,
-          "uniqueItems": true,
-          "items": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 256
-          }
-        },
-        "naming": {
-          "description": "工作台显示的名称：新建领域包的包名、本次业务的服务标签页名称。写入委托的验收标准。",
-          "type": "object",
-          "properties": {
-            "package_title": {
-              "type": "string",
-              "pattern": "\\S",
-              "maxLength": 64
-            },
-            "service_title": {
-              "type": "string",
-              "pattern": "\\S",
-              "maxLength": 64
-            }
-          },
-          "additionalProperties": false
-        }
-      },
-      "additionalProperties": false,
-      "x-devdesk-material-list": "materials"
-    },
-    "relations": {},
-    "workflows": {
-      "domain-onboarding.onboarding:20": {
-        "input": "request",
-        "outputs": {}
-      },
-      "domain-onboarding.onboarding:21": {
-        "input": "request",
-        "outputs": {}
-      },
-      "domain-onboarding.onboarding:22": {
-        "input": "request",
-        "outputs": {}
-      },
-      "domain-onboarding.onboarding:23": {
-        "input": "request",
-        "outputs": {}
-      },
-      "domain-onboarding.onboarding:24": {
-        "input": "request",
-        "outputs": {}
-      },
-      "domain-onboarding.onboarding:25": {
-        "input": "request",
-        "outputs": {}
-      },
-      "domain-onboarding.onboarding:26": {
-        "input": "request",
-        "outputs": {}
-      }
-    }
+  "relations": {},
+  "workflows": {
+   "domain-onboarding.clarification:9": {
+    "input": "request",
+    "outputs": {}
+   },
+   "domain-onboarding.clarification:10": {
+    "input": "request",
+    "outputs": {}
+   },
+   "domain-onboarding.clarification:11": {
+    "input": "request",
+    "outputs": {}
+   }
   }
+ },
+ "domain-onboarding.matter:1": {
+  "name": "接入事项",
+  "schema": {
+   "type": "object",
+   "required": [
+    "day",
+    "destination",
+    "materials",
+    "previous",
+    "references",
+    "request",
+    "title"
+   ],
+   "properties": {
+    "day": {
+     "type": "string"
+    },
+    "destination": {
+     "type": "string"
+    },
+    "materials": {
+     "type": "array"
+    },
+    "previous": {
+     "type": "string"
+    },
+    "references": {
+     "type": "array"
+    },
+    "request": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    }
+   },
+   "additionalProperties": false
+  },
+  "relations": {},
+  "workflows": {}
+ },
+ "domain-onboarding.model_review:1": {
+  "name": "业务模型复核",
+  "schema": {
+   "type": "object",
+   "required": [
+    "acceptance",
+    "materials",
+    "request",
+    "title"
+   ],
+   "properties": {
+    "acceptance": {
+     "type": "string",
+     "pattern": "\\S",
+     "maxLength": 4096
+    },
+    "materials": {
+     "type": "array"
+    },
+    "request": {
+     "type": "string",
+     "pattern": "\\S",
+     "maxLength": 16000
+    },
+    "title": {
+     "type": "string",
+     "pattern": "\\S",
+     "maxLength": 200
+    }
+   },
+   "additionalProperties": false,
+   "x-devdesk-material-list": "materials"
+  },
+  "relations": {},
+  "workflows": {
+   "domain-onboarding.model_review:10": {
+    "input": "request",
+    "outputs": {}
+   },
+   "domain-onboarding.model_review:11": {
+    "input": "request",
+    "outputs": {}
+   },
+   "domain-onboarding.model_review:12": {
+    "input": "request",
+    "outputs": {}
+   },
+   "domain-onboarding.model_review:13": {
+    "input": "request",
+    "outputs": {}
+   },
+   "domain-onboarding.model_review:14": {
+    "input": "request",
+    "outputs": {}
+   }
+  }
+ },
+ "domain-onboarding.release:1": {
+  "name": "发布申请",
+  "schema": {
+   "type": "object",
+   "required": [
+    "domain",
+    "release_id",
+    "state"
+   ],
+   "properties": {
+    "domain": {
+     "type": "string"
+    },
+    "release_id": {
+     "type": "string"
+    },
+    "state": {
+     "type": "string"
+    }
+   },
+   "additionalProperties": false
+  },
+  "relations": {
+   "matter": {
+    "target": "domain-onboarding.matter:1",
+    "min_items": 1,
+    "max_items": 1
+   }
+  },
+  "workflows": {}
+ },
+ "domain-onboarding.tracking:1": {
+  "name": "事项办理记录",
+  "schema": {
+   "type": "object",
+   "required": [
+    "execution",
+    "matter"
+   ],
+   "properties": {
+    "execution": {
+     "type": "string"
+    },
+    "matter": {
+     "type": "string"
+    }
+   },
+   "additionalProperties": false
+  },
+  "relations": {},
+  "workflows": {}
+ },
+ "domain-onboarding.handoff:1": {
+  "name": "领域包研发交接",
+  "schema": {
+   "type": "object",
+   "required": [
+    "confirmation",
+    "definition",
+    "destination",
+    "environment",
+    "title",
+    "definition_root"
+   ],
+   "properties": {
+    "confirmation": {
+     "type": "string"
+    },
+    "definition": {
+     "type": "object"
+    },
+    "destination": {
+     "type": "string"
+    },
+    "environment": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    },
+    "definition_root": {
+     "type": "string",
+     "minLength": 1
+    }
+   },
+   "additionalProperties": false
+  },
+  "relations": {},
+  "workflows": {}
+ },
+ "domain-onboarding.expansion:1": {
+  "name": "已有领域包新增业务申请",
+  "schema": {
+   "type": "object",
+   "required": [
+    "materials",
+    "request",
+    "title",
+    "business",
+    "baseline"
+   ],
+   "properties": {
+    "materials": {
+     "type": "array"
+    },
+    "request": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    },
+    "business": {
+     "type": "string",
+     "minLength": 1
+    },
+    "baseline": {
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "x-devdesk-material-list": "materials"
+  },
+  "relations": {},
+  "workflows": {}
+ },
+ "domain-onboarding.authorization:1": {
+  "name": "独立研发授权",
+  "schema": {
+   "type": "object",
+   "properties": {
+    "root": {
+     "type": "string",
+     "minLength": 1
+    },
+    "confirmation": {
+     "type": "string",
+     "minLength": 1
+    },
+    "destination": {
+     "type": "string",
+     "minLength": 1
+    },
+    "environment": {
+     "type": "string",
+     "minLength": 1
+    },
+    "scope": {
+     "type": "string",
+     "enum": [
+      "synthetic_only"
+     ]
+    },
+    "kind": {
+     "type": "string",
+     "enum": [
+      "workflow.delegation.authorization"
+     ]
+    }
+   },
+   "required": [
+    "root",
+    "confirmation",
+    "destination",
+    "environment",
+    "scope",
+    "kind"
+   ],
+   "additionalProperties": false
+  },
+  "relations": {},
+  "workflows": {}
+ },
+ "domain-onboarding.onboarding:11": {
+  "name": "领域接入事项",
+  "schema": {
+   "type": "object",
+   "required": [
+    "title",
+    "request",
+    "materials"
+   ],
+   "properties": {
+    "materials": {
+     "type": "array"
+    },
+    "request": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    },
+    "business": {
+     "type": "string",
+     "minLength": 1
+    },
+    "baseline": {
+     "type": "object"
+    },
+    "intent": {
+     "type": "string",
+     "enum": [
+      "create",
+      "add",
+      "modify"
+     ]
+    },
+    "frontend": {
+     "type": "string",
+     "enum": [
+      "external",
+      "internal",
+      "workbench",
+      "headless"
+     ]
+    },
+    "delivery_modes": {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "type": "string",
+      "enum": [
+       "none",
+       "interactive"
+      ]
+     }
+    },
+    "repository_request": {
+     "type": "object",
+     "properties": {
+      "mode": {
+       "enum": [
+        "create",
+        "reuse"
+       ]
+      },
+      "repository": {
+       "type": "string",
+       "maxLength": 140,
+       "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+      },
+      "private": {
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "mode",
+      "repository",
+      "private"
+     ],
+     "additionalProperties": false
+    },
+    "previous_request_id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 128
+    },
+    "feedback_ids": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 32,
+     "uniqueItems": true,
+     "items": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+     }
+    },
+    "naming": {
+     "description": "工作台显示的名称：新建领域包的包名、本次业务的服务标签页名称。写入委托的验收标准。",
+     "type": "object",
+     "properties": {
+      "package_title": {
+       "type": "string",
+       "pattern": "\\S",
+       "maxLength": 64
+      },
+      "service_title": {
+       "type": "string",
+       "pattern": "\\S",
+       "maxLength": 64
+      }
+     },
+     "additionalProperties": false
+    }
+   },
+   "additionalProperties": false,
+   "x-devdesk-material-list": "materials"
+  },
+  "relations": {},
+  "workflows": {
+   "domain-onboarding.onboarding:20": {
+    "input": "request",
+    "outputs": {}
+   },
+   "domain-onboarding.onboarding:21": {
+    "input": "request",
+    "outputs": {}
+   },
+   "domain-onboarding.onboarding:22": {
+    "input": "request",
+    "outputs": {}
+   },
+   "domain-onboarding.onboarding:23": {
+    "input": "request",
+    "outputs": {}
+   },
+   "domain-onboarding.onboarding:24": {
+    "input": "request",
+    "outputs": {}
+   },
+   "domain-onboarding.onboarding:25": {
+    "input": "request",
+    "outputs": {}
+   },
+   "domain-onboarding.onboarding:26": {
+    "input": "request",
+    "outputs": {}
+   },
+   "domain-onboarding.onboarding:27": {
+    "input": "request",
+    "outputs": {}
+   }
+  }
+ }
 }

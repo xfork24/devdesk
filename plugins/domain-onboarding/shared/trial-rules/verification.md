@@ -99,3 +99,25 @@
 ## 尚未覆盖的验证范围（追加）
 
 - 正式 Green、项目回归及合并候选测试由平台基于代码快照独立执行，本轮为开发者本地验证。
+
+## 启用修正后的验收契约（Task cee6bba1-2873-5030-8e36-1c87ad11d377）
+
+本地验证（开发者自测，2026-12-31，工作目录 /work）：
+
+1. 冻结独立测试 `node --test tests/.devdesk/cee6bba1-2873-5030-8e36-1c87ad11d377/*.test.mjs` → 19/19 通过（exit 0；激活契约 T1–T10、判定语义 S1–S7、兼容保留 C1–C2 全部转绿；Red 基线为同用例 9/19）。
+2. 冻结回归命令 `node --test plugins/software-development/tests/*.test.mjs plugins/domain-onboarding/**/tests/*.test.mjs` → 69/69 通过（exit 0），其中 `trial-rules/tests/catalog-bindings.test.mjs` 已同步到启用后的 ：27/:33/:6/:31 链（B1–B12）。
+3. `python3 scripts/check/check-defaults.py` → exit 0：默认链与全 33 组主管覆盖、31 组测试岗覆盖均满足新契约（测试岗能力全矩阵升级携带 spec.trial_acceptance:6）。
+4. `python3 scripts/check/catalog-audit.py` → exit 0，既有 3 项例外无一失效。
+
+改动摘要（本次启用）：
+
+- 新增目录修订：`spec/spec.trial_acceptance-v6.json`（checks 收紧延期口径并写明 failed 五要素）、`delivery_type/trial_acceptance-v6.json`（defer 机器门禁随新契约）、`workflow/onboarding-v27.json`（仅 acceptance 步绑定 spec:6/delivery:6，其余步骤原样）、`standard/standard-v33.json`、`skill/skill.coordinator-v31.json`（骨架 acceptance 交付 :6）。
+- 主管级联：`cap.plan.coordinator`（通用 :24 与全部 Harness/Model 家族新修订）及对应 agent 修订登记 manifest，全部恰好携带 coordinator:31；新增 codex-gpt-6-2-sol-high 家族。
+- 测试岗级联：默认绑定家族 `cap/agent.role.tester.zcode-glm-5-3-flash:13` 携带 spec:6；按 check-defaults 的全矩阵准入契约，其余 30 组 Harness/Model 测试岗能力/智能体同步升级新修订携带 spec:6（技能保持 tester:10）。
+- 启用切换：`defaults.json`（standard:33 / onboarding:27 / tester→:13、coordinator→pi-glm-5-3-flash:28）、`services/lifecycle/service.json` launch.fixed、`configurations/entity-types/model.json` 追加 ：27 启动键、`scripts/check/released-workflows.json` 追加 ：27、`scripts/check/role-coverage.json`、`web.mjs` unifiedFlow、`manifest.json`（只追加）、`usage-index.json` 再生成、`services/lifecycle/CHANGELOG.md`。
+- 项目回归测试 `trial-rules/tests/catalog-bindings.test.mjs`：同步为启用后链路的成对启动、实体键、页面入口、默认岗位与覆盖断言（实现岗维护的正式回归测试，非独立断言）。
+
+尚未覆盖的验证范围：
+
+- `bash scripts/check/check-domain-onboarding.sh` 中「CLI imports a separately pinned snapshot」用例失败：SDK 材料运行端缺 `openpyxl`（离线环境无法安装 `sdk/domain/lib/materials/requirements.txt` 依赖），与本任务改动无关，按材料依赖由受管 e2e 环境预置后另行留证。
+- 正式 Green、项目回归及合并候选测试由平台基于代码快照独立执行，本轮为开发者本地验证。

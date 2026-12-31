@@ -1,74 +1,75 @@
 {
-  "description": "内置领域包发布过的工作流修订，按它们所在的清单记录。运行中的流程一直用启动时的修订，所以已发布的修订不得从清单里移除，只能追加。发布新修订时在这里同样追加，check-defaults 两边核对。",
-  "kernel": [
-    "builtin-devdesk-agent-administrator-pi-glm-5-3-flash:1",
-    "builtin-devdesk-agent-administrator-codex-gpt-6-3-astra:1"
-  ],
-  "packages": {
-    "software-development": {
-      "entity type software-development.repository:1": [
-        "software-development.project-test-preflight:3",
-        "software-development.repository-preflight:2",
-        "software-development.repository-preflight:3"
-      ],
-      "entity type software-development.feature:1": [
-        "software-development.workflow-feature-development:28",
-        "software-development.workflow-feature-development:29",
-        "software-development.workflow-feature-development:30",
-        "software-development.workflow-feature-development:31",
-        "software-development.workflow-feature-development:32"
-      ],
-      "entity type software-development.task:1": [
-        "software-development.workflow-task-development:23",
-        "software-development.workflow-task-development:24",
-        "software-development.workflow-task-development:25",
-        "software-development.workflow-task-development:26"
-      ],
-      "software-development.intake calls domain-onboarding.business-clarification": [
-        "software-development.workflow-feature-development:28",
-        "software-development.workflow-feature-development:29",
-        "software-development.workflow-task-development:23",
-        "software-development.workflow-feature-development:30",
-        "software-development.workflow-task-development:24",
-        "software-development.workflow-feature-development:31",
-        "software-development.workflow-feature-development:32",
-        "software-development.workflow-task-development:25",
-        "software-development.workflow-task-development:26"
-      ],
-      "software-development.intake calls domain-onboarding.model-review": [
-        "software-development.workflow-feature-development:28",
-        "software-development.workflow-feature-development:29",
-        "software-development.workflow-task-development:23",
-        "software-development.workflow-feature-development:30",
-        "software-development.workflow-task-development:24",
-        "software-development.workflow-feature-development:31",
-        "software-development.workflow-feature-development:32",
-        "software-development.workflow-task-development:25",
-        "software-development.workflow-task-development:26"
-      ]
-    },
-    "domain-onboarding": {
-      "entity type domain-onboarding.clarification:1": [
-        "domain-onboarding.clarification:10",
-        "domain-onboarding.clarification:11",
-        "domain-onboarding.clarification:9"
-      ],
-      "entity type domain-onboarding.model_review:1": [
-        "domain-onboarding.model_review:10",
-        "domain-onboarding.model_review:11",
-        "domain-onboarding.model_review:12",
-        "domain-onboarding.model_review:13",
-        "domain-onboarding.model_review:14"
-      ],
-      "entity type domain-onboarding.onboarding:11": [
-        "domain-onboarding.onboarding:20",
-        "domain-onboarding.onboarding:21",
-        "domain-onboarding.onboarding:22",
-        "domain-onboarding.onboarding:23",
-        "domain-onboarding.onboarding:24",
-        "domain-onboarding.onboarding:25",
-        "domain-onboarding.onboarding:26"
-      ]
-    }
+ "description": "内置领域包发布过的工作流修订，按它们所在的清单记录。运行中的流程一直用启动时的修订，所以已发布的修订不得从清单里移除，只能追加。发布新修订时在这里同样追加，check-defaults 两边核对。",
+ "kernel": [
+  "builtin-devdesk-agent-administrator-pi-glm-5-3-flash:1",
+  "builtin-devdesk-agent-administrator-codex-gpt-6-3-astra:1"
+ ],
+ "packages": {
+  "software-development": {
+   "entity type software-development.repository:1": [
+    "software-development.project-test-preflight:3",
+    "software-development.repository-preflight:2",
+    "software-development.repository-preflight:3"
+   ],
+   "entity type software-development.feature:1": [
+    "software-development.workflow-feature-development:28",
+    "software-development.workflow-feature-development:29",
+    "software-development.workflow-feature-development:30",
+    "software-development.workflow-feature-development:31",
+    "software-development.workflow-feature-development:32"
+   ],
+   "entity type software-development.task:1": [
+    "software-development.workflow-task-development:23",
+    "software-development.workflow-task-development:24",
+    "software-development.workflow-task-development:25",
+    "software-development.workflow-task-development:26"
+   ],
+   "software-development.intake calls domain-onboarding.business-clarification": [
+    "software-development.workflow-feature-development:28",
+    "software-development.workflow-feature-development:29",
+    "software-development.workflow-task-development:23",
+    "software-development.workflow-feature-development:30",
+    "software-development.workflow-task-development:24",
+    "software-development.workflow-feature-development:31",
+    "software-development.workflow-feature-development:32",
+    "software-development.workflow-task-development:25",
+    "software-development.workflow-task-development:26"
+   ],
+   "software-development.intake calls domain-onboarding.model-review": [
+    "software-development.workflow-feature-development:28",
+    "software-development.workflow-feature-development:29",
+    "software-development.workflow-task-development:23",
+    "software-development.workflow-feature-development:30",
+    "software-development.workflow-task-development:24",
+    "software-development.workflow-feature-development:31",
+    "software-development.workflow-feature-development:32",
+    "software-development.workflow-task-development:25",
+    "software-development.workflow-task-development:26"
+   ]
+  },
+  "domain-onboarding": {
+   "entity type domain-onboarding.clarification:1": [
+    "domain-onboarding.clarification:10",
+    "domain-onboarding.clarification:11",
+    "domain-onboarding.clarification:9"
+   ],
+   "entity type domain-onboarding.model_review:1": [
+    "domain-onboarding.model_review:10",
+    "domain-onboarding.model_review:11",
+    "domain-onboarding.model_review:12",
+    "domain-onboarding.model_review:13",
+    "domain-onboarding.model_review:14"
+   ],
+   "entity type domain-onboarding.onboarding:11": [
+    "domain-onboarding.onboarding:20",
+    "domain-onboarding.onboarding:21",
+    "domain-onboarding.onboarding:22",
+    "domain-onboarding.onboarding:23",
+    "domain-onboarding.onboarding:24",
+    "domain-onboarding.onboarding:25",
+    "domain-onboarding.onboarding:26",
+    "domain-onboarding.onboarding:27"
+   ]
   }
+ }
 }

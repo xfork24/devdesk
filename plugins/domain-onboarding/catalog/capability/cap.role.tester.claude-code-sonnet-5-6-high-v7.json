@@ -1,0 +1,33 @@
+{
+ "type": "capability",
+ "identity": "domain-onboarding.cap.role.tester.claude-code-sonnet-5-6-high",
+ "revision": 7,
+ "scope": "global",
+ "name": "Independent Acceptance Capability · Claude Code · Claude Sonnet 5.6 High",
+ "role_refs": [
+  "domain-onboarding.role.tester:1"
+ ],
+ "model_ref": "builtin-model-claude-sonnet-5-6-high:1",
+ "harness_ref": "builtin-harness-claude-code-managed:1",
+ "skills": [
+  "domain-onboarding.skill.tester:10"
+ ],
+ "tools": [
+  "builtin-tool-material-process:7",
+  "builtin-tool-workflow-outputs-read:4",
+  "builtin-tool-spec-lint:4"
+ ],
+ "data": {
+  "improvement": {
+   "schema_version": 1,
+   "targets": [
+    "workflow",
+    "skill"
+   ]
+  }
+ },
+ "spec_refs": [
+  "domain-onboarding.spec.trial_acceptance:6",
+  "domain-onboarding.spec.first_review:4"
+ ]
+}
