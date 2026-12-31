@@ -190,7 +190,7 @@ fn workflow_contract_matches_host_and_sdk_inputs() {
     let doc: WorkflowDefinition = serde_json::from_value(workflow.clone()).unwrap();
     doc.validate().unwrap();
     let saved = round_trip::<WorkflowDefinition>("WorkflowDefinition", workflow.clone());
-    assert_eq!(saved["scheduling"]["max_concurrency"], 4);
+    assert_eq!(saved["scheduling"]["max_concurrency"], 8);
     let schema = SCHEMAS.validator("workflow.schema.json");
     let apply = |patch: &Value| {
         let mut input = workflow.clone();
