@@ -47,6 +47,7 @@ Build scripts and SDK tests use `DEVDESK_SDK` when it is set. Point it at `$PWD/
 | Rust files added, moved or removed | `python3 scripts/check/check-docs.py --write` |
 | `sdk/domain`, `sdk/service-client`, `kernel/`, the RPC list, or a schema the SDK ships | `./scripts/release/package.sh sdk-template` (rebuilds the SDK archive in the package template) |
 | `sdk/domain/rules/authoring.md` | `devdesk-domain template refresh-sdk` (the CLI is `node sdk/domain/cli/devdesk-domain.mjs`), then a new revision of the software development package's authoring skill with `devdesk-domain rules --write <skill>.md` |
+| The software development package's catalog, when a role gains a required skill (`scripts/check/role-coverage.json`) | `python3 plugins/software-development/build.py --runtime-only tests/fixtures/domain-packages/software-development-current.zip` (the package the Rust tests install) |
 | A catalog record (new revision) | `scripts/release/catalog-cascade.py`, then `node sdk/domain/cli/usage-index.mjs --write <catalog>`, and raise the version in the package's `domain.json` |
 
 ## Architecture

@@ -485,6 +485,10 @@
       "software-development.workflow-feature-development:34": {
         "input": "feature",
         "outputs": {}
+      },
+      "software-development.workflow-feature-development:35": {
+        "input": "feature",
+        "outputs": {}
       }
     }
   },
@@ -599,7 +603,6 @@
         },
         "requires_files": {
           "type": "array",
-          "maxItems": 128,
           "uniqueItems": true,
           "items": {
             "type": "string",
@@ -609,7 +612,6 @@
         },
         "creates_files": {
           "type": "array",
-          "maxItems": 128,
           "uniqueItems": true,
           "items": {
             "type": "string",

@@ -18,7 +18,8 @@
         "software-development.workflow-feature-development:31",
         "software-development.workflow-feature-development:32",
         "software-development.workflow-feature-development:33",
-        "software-development.workflow-feature-development:34"
+        "software-development.workflow-feature-development:34",
+        "software-development.workflow-feature-development:35"
       ],
       "entity type software-development.task:1": [
         "software-development.workflow-task-development:23",
@@ -38,6 +39,7 @@
         "software-development.workflow-feature-development:32",
         "software-development.workflow-feature-development:33",
         "software-development.workflow-feature-development:34",
+        "software-development.workflow-feature-development:35",
         "software-development.workflow-task-development:25",
         "software-development.workflow-task-development:26",
         "software-development.workflow-task-development:27",
@@ -53,6 +55,7 @@
         "software-development.workflow-feature-development:32",
         "software-development.workflow-feature-development:33",
         "software-development.workflow-feature-development:34",
+        "software-development.workflow-feature-development:35",
         "software-development.workflow-task-development:25",
         "software-development.workflow-task-development:26",
         "software-development.workflow-task-development:27",

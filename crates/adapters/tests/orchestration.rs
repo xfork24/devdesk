@@ -9214,6 +9214,13 @@ impl ports::DomainReader for CountingRead {
 }
 
 fn pending_domain_read(path: &std::path::Path) -> (Engine, Arc<CountingRead>, String) {
+    pending_domain_read_within(path, None)
+}
+
+fn pending_domain_read_within(
+    path: &std::path::Path,
+    seconds: Option<u64>,
+) -> (Engine, Arc<CountingRead>, String) {
     let mut e = engine(path);
     let reads = Arc::new(CountingRead(AtomicUsize::new(0)));
     e.domain_reader = Some(reads.clone());
@@ -9232,6 +9239,10 @@ fn pending_domain_read(path: &std::path::Path) -> (Engine, Arc<CountingRead>, St
     doc["steps"].as_array_mut().unwrap().truncate(1);
     doc["steps"][0]["executor"] = json!({"type":"tool","tool_ref":"fixture.original-read:1","arguments":{"material":{"type":"constant","value":{"body":"Original exact Unicode 材料"}}}});
     doc["steps"][0]["outputs"] = json!({"result":{"delivery_ref":"fixture-delivery-object:1"}});
+    if let Some(seconds) = seconds {
+        doc["steps"][0]["budget"] =
+            json!({"max_turns":4,"timeout_seconds":seconds,"retry_limit":1});
+    }
     let root = start(&e, doc);
     cmd(
         &e,
@@ -9372,6 +9383,78 @@ fn domain_read_retained_before_stop_does_not_authorize_acceptance() {
             .any(|r| r.r#type == "platform_effect_observation"
                 && r.data["result"]["Ok"]["sequence"] == 1)
     );
+    assert_eq!(reads.0.load(Ordering::SeqCst), 1);
+}
+
+fn settle(e: &Engine) {
+    for _ in 0..24 {
+        e.drive_platform_tools().unwrap();
+        e.evaluate_workflows().unwrap();
+    }
+}
+
+#[test]
+fn a_result_finished_when_the_time_limit_stopped_the_step_is_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let (e, reads, root) = pending_domain_read_within(dir.path(), Some(1));
+    std::thread::sleep(std::time::Duration::from_millis(1200));
+    settle(&e);
+    let execution = runtime(&e, &root)["runtime"]["steps"][0]["id"].clone();
+    cmd(
+        &e,
+        "workflow.step.reconcile",
+        Some(&root),
+        json!({"step":"one","execution_id":execution,"reason":"核对原执行"}),
+    )
+    .unwrap();
+    settle(&e);
+    let step = runtime(&e, &root)["runtime"]["steps"][0].clone();
+    assert_eq!(step["status"], "awaiting_acceptance", "{step}");
+    assert!(step["failure"].is_null(), "{step}");
+    let state = e.store.snapshot().unwrap();
+    let kinds = |kind: &str| state.governance.iter().filter(|r| r.r#type == kind).count();
+    assert_eq!(kinds("workflow_stop"), 1);
+    assert_eq!(kinds("workflow_stop_reconciliation"), 1);
+    assert_eq!(reads.0.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn retrying_a_step_stopped_by_a_person_takes_over_its_finished_result() {
+    let dir = tempfile::tempdir().unwrap();
+    let (e, reads, root) = pending_domain_read(dir.path());
+    let execution = runtime(&e, &root)["runtime"]["steps"][0]["id"].clone();
+    cmd(
+        &e,
+        "workflow.execution.stop",
+        Some(&root),
+        json!({"execution_id":execution,"reason":"人先停下"}),
+    )
+    .unwrap();
+    settle(&e);
+    let seen = runtime(&e, &root)["runtime"]["steps"][0].clone();
+    assert_eq!(seen["status"], "needs_reconciliation", "{seen}");
+    cmd(
+        &e,
+        "workflow.step.reconcile",
+        Some(&root),
+        json!({"step":"one","execution_id":execution,"reason":"核对原执行"}),
+    )
+    .unwrap();
+    settle(&e);
+    let stopped = runtime(&e, &root)["runtime"]["steps"][0].clone();
+    assert_eq!(stopped["status"], "cancelled", "{stopped}");
+    assert_eq!(stopped["failure"]["code"], "observed_after_stop");
+    cmd(
+        &e,
+        "workflow.step.retry",
+        Some(&root),
+        json!({"step":"one","execution_id":execution,"reason":"继续使用原结果"}),
+    )
+    .unwrap();
+    settle(&e);
+    let step = runtime(&e, &root)["runtime"]["steps"][0].clone();
+    assert_eq!(step["id"], execution);
+    assert_eq!(step["status"], "awaiting_acceptance", "{step}");
     assert_eq!(reads.0.load(Ordering::SeqCst), 1);
 }
 

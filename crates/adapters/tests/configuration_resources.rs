@@ -1274,8 +1274,8 @@ fn product_manager_matches_the_team_manager_harness_and_model_matrix() {
         .as_str()
         .unwrap();
     let selected = state.resolve_agent(product_agent).unwrap();
-    assert_eq!(selected.harness_ref, "builtin-harness-zcode-managed:3");
-    assert_eq!(selected.model_ref, "builtin-model-glm-5-3-flash:1");
+    assert_eq!(selected.harness_ref, "builtin-harness-codex-managed:2");
+    assert_eq!(selected.model_ref, "builtin-model-gpt-6-2-sol-high:1");
     assert_eq!(
         selected.skills,
         [

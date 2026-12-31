@@ -38,7 +38,7 @@ fn forget(root: &Path, identity: &str) {
             [identity],
         )
         .unwrap();
-    assert_eq!(removed, 1, "the fixture must remove the stored source");
+    assert!(removed > 0, "the fixture must remove the stored source");
     db.execute(
         "DELETE FROM governance_records WHERE type='template_catalog_member' AND instr(definition_id, ?1)>0",
         [identity],

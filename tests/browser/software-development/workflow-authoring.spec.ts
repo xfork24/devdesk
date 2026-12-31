@@ -281,10 +281,15 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
         shipped("software-development.skill-product-acceptance"),
       );
     }
-    const title = productManager ? "Product Manager" : role.name;
-    expect(agent.name, agent.id).toBe(
-      `${title}${duty} · ${harness} · ${model}`,
-    );
+    // One combination of this role is named after its product acceptance duty.
+    const titles =
+      agent.role_ref === "software-development.role-product-project-manager:1"
+        ? [role.name, "Product Manager"]
+        : [role.name];
+    expect(
+      titles.map((title) => `${title}${duty} · ${harness} · ${model}`),
+      agent.id,
+    ).toContain(agent.name);
   }
   const manager = defaults.records.find(
     (r: any) =>

@@ -166,6 +166,56 @@ impl Engine {
         Ok(true)
     }
 
+    /// The operation of a stopped step ended without an admitted result. Nothing runs any
+    /// more, so the step waits for that result to be checked instead of showing as running.
+    fn observe_unresolved_stopped_call(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        resources: &WorkflowResources,
+    ) -> Result<bool> {
+        let execution = &resources.execution;
+        if execution.status != StepExecutionStatus::Running
+            || execution.session_id.is_some()
+            || !resources.instance.plan.document.steps.iter().any(|step| {
+                step.key == execution.step && matches!(step.executor, StepExecutor::Tool { .. })
+            })
+        {
+            return Ok(false);
+        }
+        let intent = self.observed_workflow_intent(resources, "workflow.tool.execute", 1)?;
+        let Some(id) = intent
+            .value
+            .as_ref()
+            .filter(|row| row["data"]["status"] == "completed")
+            .and_then(|row| row["data"]["result"]["id"].as_str())
+        else {
+            return Ok(false);
+        };
+        let selected = one(self.store.as_ref(), "governance", id)?;
+        let unresolved = selected
+            .value
+            .as_ref()
+            .is_some_and(|row| row["data"]["status"] == "needs_reconciliation");
+        if !unresolved {
+            return Ok(false);
+        }
+        commit.witness([version(&intent), version(&selected)])?;
+        let message = "步骤已停止。停止前发起的操作是否已经完成还没有核对，重试此步骤会先核对";
+        let mut next = execution.clone();
+        next.tool_call_id = Some(id.into());
+        next.status = StepExecutionStatus::NeedsReconciliation;
+        next.reason = message.into();
+        next.failure = Some(WorkflowFailure {
+            code: "result_unknown".into(),
+            message: message.into(),
+            source_ref: id.into(),
+            kind: ExecutionFailureKind::Technical,
+            effect: ExecutionFailureEffect::Unknown,
+        });
+        commit.step(resources, &mut next)?;
+        Ok(true)
+    }
+
     fn native_workflow_step_observation(
         &self,
         root: &WorkflowHeaderFacts,
@@ -262,7 +312,9 @@ impl Engine {
                     )?
                 {
                     commit.step(resources, &mut next)?;
-                } else if !self.reconcile_stopped_test(&mut commit, root, resources)? {
+                } else if !self.reconcile_stopped_test(&mut commit, root, resources)?
+                    && !self.observe_unresolved_stopped_call(&mut commit, resources)?
+                {
                     next = commit.stop_execution(resources, "原流程或祖先已请求停止")?;
                 }
             }

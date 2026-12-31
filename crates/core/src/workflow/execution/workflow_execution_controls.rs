@@ -962,7 +962,9 @@ impl Engine {
                             resources.execution.status,
                             StepExecutionStatus::Failed | StepExecutionStatus::Cancelled
                         )
-                        && commit.execution_active(resources)?) =>
+                        && (crate::workflow_recovery::result_kept_after_stop(
+                            &resources.execution,
+                        ) || commit.execution_active(resources)?)) =>
             {
                 self.prepare_native_execution_reconciliation(
                     &mut commit,

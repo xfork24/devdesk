@@ -226,7 +226,7 @@ def main():
     )
     p.add_argument("--suite", required=True)
     p.add_argument("--ha-soak-seconds", type=int, default=0,
-                   help="HA only: sustained probes with synchronous standby and alternating faults (14400 for AH-18)")
+                   help="HA only: sustained probes with synchronous standby and alternating faults (3600 for AH-18)")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--host", type=Path, default=ROOT / "target/debug/devdesk-host")
     p.add_argument("--report", type=Path)

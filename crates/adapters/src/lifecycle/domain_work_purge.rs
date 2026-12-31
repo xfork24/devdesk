@@ -92,7 +92,8 @@ pub(super) fn direct_link(value: &Value, ids: &BTreeSet<String>) -> bool {
 }
 
 /// Use structured pointers for ownership. Do not use arbitrary requirements,
-/// notes, evidence text, or references to shared catalog revisions as edges.
+/// notes, evidence text, or references to shared catalog revisions as edges. An agent instance
+/// is not one either: a manager that takes over another flow keeps the instance of the first.
 pub(super) fn ancestry(value: &Value, visit: &mut impl FnMut(&str)) {
     match value {
         Value::Object(fields) => {
@@ -132,7 +133,7 @@ pub(super) fn ancestry(value: &Value, visit: &mut impl FnMut(&str)) {
                                 | "branch"
                                 | "namespace"
                                 | "resource_id"
-                        ) || key.ends_with("_id") =>
+                        ) || (key.ends_with("_id") && key != "agent_instance_id") =>
                     {
                         visit(text)
                     }

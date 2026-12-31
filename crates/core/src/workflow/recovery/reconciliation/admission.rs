@@ -127,9 +127,23 @@ impl Engine {
         commit.witness([version(&stop)])?;
         let cancelled = self.native_workflow_cancelled(&mut commit, root, resources)?;
         let stopped = cancelled || stop.value.is_some();
+        // The time limit only gives up waiting. A result that was finished anyway belongs
+        // to this step, and so does one a person asks for by retrying a stopped step.
+        let timed_out = !cancelled
+            && resources
+                .execution
+                .failure
+                .as_ref()
+                .is_some_and(|failure| failure.code == "execution_timeout")
+            && stop.value.as_ref().is_some_and(|row| {
+                row["data"]["actor"].is_null()
+                    && row["data"]["origin"]["kind"] == "runtime_coordinator"
+            });
+        let keeps_result = !stopped || timed_out || (!cancelled && manual_inspection(request));
         let mut next = resources.execution.clone();
         let recheck_output = next.status == StepExecutionStatus::Failed;
         let mut files = vec![];
+        let mut kept = false;
         match fact {
             ReconciliationFact::PlatformNotApplied { source, error } => {
                 let selected = one(
@@ -262,10 +276,10 @@ impl Engine {
                     observed,
                     &receipt,
                 )?;
-                if stopped {
+                if !keeps_result {
                     next.status = StepExecutionStatus::Cancelled;
                     next.failure = Some(WorkflowFailure {
-                        code: "observed_after_stop".into(),
+                        code: OBSERVED_AFTER_STOP.into(),
                         message: "停止前发起的外部操作已确认完成；保持当前停止状态，不会重复执行"
                             .into(),
                         source_ref: observed.resource.id.clone(),
@@ -283,6 +297,7 @@ impl Engine {
                         .ok_or_else(|| err("storage", "原步骤定义缺失"))?;
                     let outputs = crate::configured_runtime::mapped_tool_outputs(step, &receipt)?;
                     files=self.prepare_native_outputs(&mut commit,resources,&mut next,&json!({"status":"completed","summary":"已恢复原平台执行结果","outputs":outputs}),&WorkflowOutputProof::Tool{call:Box::new(self.reconciled_platform_record(&call,request,observed,&receipt)),receipt},now())?;
+                    kept = true;
                 }
             }
             ReconciliationFact::InterruptedTool { receipt } => {
@@ -354,7 +369,7 @@ impl Engine {
                 if receipt.remote_effect == "unknown" {
                     return Err(err("needs_reconciliation", "执行器回执仍声明未知副作用"));
                 }
-                if stopped {
+                if stopped && !(keeps_result && receipt.success) {
                     next.status = StepExecutionStatus::Cancelled;
                 } else if receipt.success {
                     let step = resources
@@ -371,6 +386,7 @@ impl Engine {
                         .unwrap_or(json!(receipt.content));
                     let outputs = crate::configured_runtime::mapped_tool_outputs(step, &value)?;
                     files=self.prepare_native_outputs(&mut commit,resources,&mut next,&json!({"status":"completed","summary":"已恢复原工具回执","outputs":outputs}),&WorkflowOutputProof::Tool{call:Box::new(call),receipt:value},now())?;
+                    kept = true;
                 } else {
                     next.status = StepExecutionStatus::Failed;
                     let tool_detail = receipt
@@ -407,17 +423,8 @@ impl Engine {
                         && observation["turn"]["status"] == "completed",
                     "实际原生终态不属于原核对",
                 )?;
-                let timed_out_with_result = !cancelled
-                    && resources
-                        .execution
-                        .failure
-                        .as_ref()
-                        .is_some_and(|failure| failure.code == "execution_timeout")
-                    && is_original_agent_turn(resources, &observation)
-                    && stop.value.as_ref().is_some_and(|row| {
-                        row["data"]["actor"].is_null()
-                            && row["data"]["origin"]["kind"] == "runtime_coordinator"
-                    });
+                let timed_out_with_result =
+                    timed_out && is_original_agent_turn(resources, &observation);
                 if stopped && !timed_out_with_result {
                     if !cancelled && manual_inspection(attempt) {
                         return Err(err("execution_interrupted", "原轮次已停止，重新执行"));
@@ -464,30 +471,13 @@ impl Engine {
                             .as_u64()
                             .ok_or_else(|| err("storage", "原实际终态缺少时间"))?,
                     )?;
+                    kept = true;
                     if !output.repairs.is_empty() {
                         commit.record_agent_output_format_repair(
                             resources,
                             &text(&observation["turn"], "id")?,
                             &configuration_hash(&assistant),
                             &output.repairs,
-                        )?;
-                    }
-                    if timed_out_with_result {
-                        let original_stop = stop.value.as_ref().unwrap();
-                        commit.new_record(
-                            record(
-                                "workflow_stop_reconciliation",
-                                text(original_stop, "id")?,
-                                resources.record.scope.clone(),
-                                "保留超时前已完成的原交付".into(),
-                                1,
-                                None,
-                                json!({"issuer":"kernel_workspace_reconciliation",
-                                    "execution_id":next.id,"turn_id":next.turn_id,
-                                    "observation_id":observed.resource.id}),
-                                true,
-                            ),
-                            "workflow-timeout-result",
                         )?;
                     }
                 }
@@ -862,6 +852,23 @@ impl Engine {
                 .as_ref()
                 .map(|f| f.message.clone())
                 .unwrap_or_else(|| "已恢复原执行结果".into());
+        }
+        if kept && let Some(original_stop) = &stop.value {
+            commit.new_record(
+                record(
+                    "workflow_stop_reconciliation",
+                    text(original_stop, "id")?,
+                    resources.record.scope.clone(),
+                    "保留停止前已完成的原交付".into(),
+                    1,
+                    None,
+                    json!({"issuer":"kernel_workspace_reconciliation",
+                        "execution_id":next.id,"turn_id":next.turn_id,
+                        "observation_id":observed.resource.id}),
+                    true,
+                ),
+                "workflow-stopped-result",
+            )?;
         }
         commit.step(resources, &mut next)?;
         if (recheck_output || stopped && !cancelled)

@@ -207,6 +207,18 @@ pub(super) fn stopped_agent_may_start_over(
             || stopped_read_only_turn_without_calls(session, observation, calls.revision))
 }
 
+/// A person stopped the step while its external operation was finishing. The receipt is
+/// kept, and retrying the step takes it over instead of doing the operation again.
+pub(crate) const OBSERVED_AFTER_STOP: &str = "observed_after_stop";
+
+pub(crate) fn result_kept_after_stop(execution: &StepExecution) -> bool {
+    execution.status == StepExecutionStatus::Cancelled
+        && execution
+            .failure
+            .as_ref()
+            .is_some_and(|failure| failure.code == OBSERVED_AFTER_STOP)
+}
+
 pub(super) fn manual_inspection(attempt: &ConfigurationRecord) -> bool {
     attempt.data["retry_requested"] == true
         && attempt.data["actor"]["kind"] == "human"
