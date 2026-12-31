@@ -124,6 +124,7 @@
 | [src/lifecycle/domain_work_purge.rs](../../../crates/adapters/src/lifecycle/domain_work_purge.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（项目本地人工领域对象工作清除） |
 | [src/lifecycle/feature_cache.rs](../../../crates/adapters/src/lifecycle/feature_cache.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（已归档工作项的可丢弃只读索引快照缓存） |
 | [src/lifecycle/feature_pack/archive.rs](../../../crates/adapters/src/lifecycle/feature_pack/archive.rs) | `ownership`、`include_linked_records`、`strings` |
+| [src/lifecycle/feature_pack/databases.rs](../../../crates/adapters/src/lifecycle/feature_pack/databases.rs) | The databases inside the packs of a project, opened once and kept while they are in use. |
 | [src/lifecycle/feature_pack/mod.rs](../../../crates/adapters/src/lifecycle/feature_pack/mod.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（不可变终结工作包封装，先发布后退役旧文件） |
 | [src/lifecycle/feature_pack/retirement.rs](../../../crates/adapters/src/lifecycle/feature_pack/retirement.rs) | `clean_archived_project`、`retire_legacy_payloads`、`register_old_owners` |
 | [src/lifecycle/feature_pack/sources.rs](../../../crates/adapters/src/lifecycle/feature_pack/sources.rs) | Source dependencies are evidence, not owners. Ancestors copied here must never extend the set of live records eligible for retirement. |

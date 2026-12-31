@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "domain-model-domain-onboarding-0.5.41",
+  "bundle_version": "domain-model-domain-onboarding-0.5.42",
   "types": {
     "skill": [
       "skill/skill.delegation-acceptance-v1.json",
@@ -1959,6 +1959,7 @@
       "workflow/onboarding-v24.json",
       "workflow/onboarding-v25.json",
       "workflow/onboarding-v26.json",
+      "workflow/onboarding-v27.json",
       "workflow/clarification-v9.json",
       "workflow/model_review-v10.json",
       "workflow/onboarding-v20.json"
@@ -1974,7 +1975,8 @@
       "standard/standard-v29.json",
       "standard/standard-v30.json",
       "standard/standard-v31.json",
-      "standard/standard-v32.json"
+      "standard/standard-v32.json",
+      "standard/standard-v33.json"
     ]
   },
   "defaults": "defaults.json",
