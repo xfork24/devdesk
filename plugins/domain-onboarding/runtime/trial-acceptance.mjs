@@ -71,8 +71,11 @@ function evaluateReadbacks(obligation, records, context, gap) {
     const compared = new Set(rows(record.compared));
     const missing = obligation.dimensions.filter((dimension) => !compared.has(dimension));
     if (missing.length) gap(`原件 ${source} 缺少比对维度 ${missing.join("、")}`);
-    if (record.match !== true || rows(record.diffs).length) {
-      const differences = rows(record.diffs).filter(present);
+    const { diffs } = record;
+    if (Object.hasOwn(record, "diffs") && (!Array.isArray(diffs) || !diffs.every(present))) {
+      gap(`原件 ${source} 的回读 ${record.id} 中 diffs 格式不符，应为非空白字符串数组`);
+    } else if (record.match !== true || diffs?.length) {
+      const differences = diffs ?? [];
       gap(`原件 ${source} 的比对结果不符${differences.length ? `（${differences.join("、")}）` : ""}`);
     }
   }

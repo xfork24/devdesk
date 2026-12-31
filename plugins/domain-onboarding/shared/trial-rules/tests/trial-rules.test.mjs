@@ -390,6 +390,46 @@ for (const dimension of ["名称", "摘要", "列数"]) {
   });
 }
 
+test("structured trial rejects malformed or contradictory readback differences", () => {
+  const run = handlers["domain-onboarding.trial-acceptance"];
+  for (const [diffs, problem] of [
+    ["columns", /diffs.*格式/],
+    [null, /diffs.*格式/],
+    [{ columns: true }, /diffs.*格式/],
+    [[1], /diffs.*格式/],
+    [[" "], /diffs.*格式/],
+    [["columns"], /比对结果不符.*columns/],
+  ]) {
+    const input = structuredScenario();
+    const record = input.candidate.trial.records.find(({ id }) => id === "ev-read-2");
+    record.diffs = diffs;
+    const result = run(input);
+    const failed = item(result, "combined");
+    assert.deepEqual(
+      { verdict: failed.verdict, submittable: result.submittable },
+      { verdict: "failed", submittable: false },
+      `match=true, diffs=${JSON.stringify(diffs)}`,
+    );
+    fiveElements(failed.error);
+    const [gap] = failed.error.gaps;
+    assert.equal(gap.obligation_id, "files");
+    assert.match(gap.evidence_gap, /orig-2/);
+    assert.match(gap.evidence_gap, problem);
+    assert.equal(gap.role, "授权运维岗");
+    assert.equal(gap.return_step, "授权运维隔离试装取证");
+    assert.match(gap.recheck, /重新独立验收/);
+  }
+});
+
+test("structured trial accepts a matching readback with empty differences", () => {
+  const input = structuredScenario();
+  const record = input.candidate.trial.records.find(({ id }) => id === "ev-read-2");
+  record.diffs = [];
+  const result = evaluateStructured(input);
+  assert.equal(item(result, "combined").verdict, "passed");
+  assert.equal(result.submittable, true);
+});
+
 test("structured trial: reused evidence blocks both claims and partial repair reports remaining gaps", () => {
   const input = structuredScenario();
   const { candidate, report } = input;
