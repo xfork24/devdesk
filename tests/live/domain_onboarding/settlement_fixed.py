@@ -215,7 +215,7 @@ def recovery_handoff(out, client, root):
         assert not (out / "automatic-handoff.json").exists()
         return None
     assert (
-        data["mode"] == "agent"
+        data["mode"] == "agent-workflow"
         and data["origin"]["kind"] == "driver"
         and data["origin"]["driver_id"] == driver["id"]
         and data["origin"]["epoch"] + 1 == data["epoch"]

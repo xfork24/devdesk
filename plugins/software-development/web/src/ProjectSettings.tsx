@@ -80,7 +80,7 @@ export function ProjectSettings({
     [requirements, setRequirements] = useState<Row>(),
     [busy, setBusy] = useState(false);
   const [orchestration, setOrchestration] = useState<Row>({
-    mode: "agent_auto",
+    mode: "agent-auto",
   });
   const orchestrationEdited = useRef(false);
   const orchestrationSource = useRef<string | undefined>(undefined);
@@ -162,7 +162,7 @@ export function ProjectSettings({
     if (!orchestrationEdited.current)
       setOrchestration(
         configuration.configuration?.data.orchestration ||
-          preset?.orchestration || { mode: "agent_auto" },
+          preset?.orchestration || { mode: "agent-auto" },
       );
     const harnessProfile =
       configuration.configuration?.data.harness_permission_ref ||
@@ -455,7 +455,7 @@ export function ProjectSettings({
                   setOverrideReplacement("");
                   orchestrationEdited.current = true;
                   setOrchestration(
-                    defaults.orchestration || { mode: "agent_auto" },
+                    defaults.orchestration || { mode: "agent-auto" },
                   );
                   return setDraft({
                     sandbox_ref: defaults.sandbox_ref || "",
@@ -1045,7 +1045,7 @@ export function ProjectSettings({
                           records={records.filter(accepts)}
                           accepts={accepts}
                           historyKind="agent"
-                          required={["agent", "agent_auto"].includes(
+                          required={["agent-workflow", "agent-auto"].includes(
                             orchestration.mode,
                           )}
                           value={draft.role_agent_bindings[roleId] || ""}

@@ -358,7 +358,7 @@ try {
   assert.equal(body.record.data.status, "completed");
 
   const mode = page.getByLabel("调度方式");
-  await mode.locator('option[value="agent"]').waitFor({ state: "attached" });
+  await mode.locator('option[value="agent-workflow"]').waitFor({ state: "attached" });
   await mode.selectOption("manual");
   const owner = await native("prepare-owner");
   await page.getByLabel("归属项目 ID").fill(owner.project_id);

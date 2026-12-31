@@ -28,7 +28,7 @@ test("四种调度模式逐个保存并在重载后使用精确项目修订", as
   const mode = panel.getByLabel("默认调度模式", { exact: true });
   const save = panel.getByRole("button", { name: "保存项目配置", exact: true });
   const revisions = new Set<string>();
-  for (const selected of ["manual", "rust", "agent", "agent_auto"]) {
+  for (const selected of ["manual", "rust", "agent-workflow", "agent-auto"]) {
     await mode.selectOption(selected);
     await save.click();
     await expect(save.locator("..").getByRole("status")).toHaveText(
@@ -434,7 +434,7 @@ test("RSI 预设只填入草稿，保存后平台主管、七个岗位和选定�
   const before = await query();
   await mode.selectOption("rust");
   await panel.getByRole("button", { name: "填入 RSI 调度和岗位" }).click();
-  await expect(mode).toHaveValue("agent_auto");
+  await expect(mode).toHaveValue("agent-auto");
   await expect(manager).toHaveValue(astra);
   expect((await query()).configuration?.id).toBe(before.configuration?.id);
   const save = panel.getByRole("button", { name: "保存项目配置", exact: true });
@@ -443,7 +443,7 @@ test("RSI 预设只填入草稿，保存后平台主管、七个岗位和选定�
     "项目配置已保存。",
   );
   const data = (await query()).configuration.data;
-  expect(data.orchestration.mode).toBe("agent_auto");
+  expect(data.orchestration.mode).toBe("agent-auto");
   expect(data.manager_turn_timeout_minutes).toBe(30);
   const agents = Object.values(data.role_agent_bindings);
   for (const identity of [
@@ -461,7 +461,7 @@ test("RSI 预设只填入草稿，保存后平台主管、七个岗位和选定�
   );
   await page.reload();
   await expect(manager).toHaveValue(astra);
-  await expect(mode).toHaveValue("agent_auto");
+  await expect(mode).toHaveValue("agent-auto");
 });
 
 test("新登记的 RSI 项目预填项目名和全自动主管，允许主动改选", async ({
@@ -488,7 +488,7 @@ test("新登记的 RSI 项目预填项目名和全自动主管，允许主动改
   await expect(manager).toHaveValue(
     shipped("software-development.agent-team-manager-codex-gpt-6-3-astra-high"),
   );
-  await expect(mode).toHaveValue("agent_auto");
+  await expect(mode).toHaveValue("agent-auto");
   await mode.selectOption("manual");
   const save = panel.getByRole("button", { name: "保存项目配置", exact: true });
   await save.click();

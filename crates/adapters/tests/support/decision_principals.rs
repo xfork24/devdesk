@@ -2716,7 +2716,7 @@ fn standing_handoff_uses_bound_manager_and_tool_contract_in_auto_mode() {
     let base = &defaults["task_workflow_ref"];
     let agents = &defaults["role_agent_bindings"];
     let _selected=cmd(&e,"project.configuration.update",Some(&project),json!({"standard_ref":defaults["standard_ref"],
-        "role_agent_bindings":agents,"orchestration":{"mode":"agent_auto"},
+        "role_agent_bindings":agents,"orchestration":{"mode":"agent-auto"},
         "harness_permission_ref":defaults["harness_permission_ref"],"sandbox_permission_ref":defaults["sandbox_permission_ref"],
         "test_configuration":runtime::fixture_test_configuration()})).unwrap();
     let coverage = e
@@ -2766,7 +2766,7 @@ fn standing_handoff_uses_bound_manager_and_tool_contract_in_auto_mode() {
             agents[crate::runtime::shipped("software-development.role-team-manager")]
         );
     }
-    // A normal owner in agent_auto must preserve the operations the grants
+    // A normal owner in agent-auto must preserve the operations the grants
     // describe, including the bound Task collection. No repair was launched.
     let binding = DomainWorkflowBinding {
         digest: "fixture-digest".into(),
@@ -2781,7 +2781,7 @@ fn standing_handoff_uses_bound_manager_and_tool_contract_in_auto_mode() {
     },&InvocationContext::human(Some(project.clone()))).unwrap();
     e.start_domain_workflow(&Command{command_id:id(),target:Some(work.clone()),expected_revision:Some(1),
         payload:json!({"work_configuration_ref":coverage["selection_ref"],"workflow_ref":coverage["workflow_ref"],
-            "orchestration":{"mode":"agent_auto"},"inputs":{}})},&binding).unwrap();
+            "orchestration":{"mode":"agent-auto"},"inputs":{}})},&binding).unwrap();
     let state = e.store.snapshot().unwrap();
     let pending = state
         .governance
@@ -2830,7 +2830,7 @@ fn v06_default_standard_keeps_agent_scheduling_and_updates_task_skill_in_both_ro
         crate::runtime::shipped("software-development.workflow-test-method-evaluation");
     let (_, _, rule) = approval_flows(&e, role);
     let selected=cmd(&e,"project.configuration.update",Some(&project),json!({"standard_ref":defaults["standard_ref"],
-        "role_agent_bindings":defaults["role_agent_bindings"],"orchestration":{"mode":"agent"},
+        "role_agent_bindings":defaults["role_agent_bindings"],"orchestration":{"mode":"agent-workflow"},
         "harness_permission_ref":defaults["harness_permission_ref"],"sandbox_permission_ref":defaults["sandbox_permission_ref"],
         "test_configuration":runtime::fixture_test_configuration()})).unwrap();
     let coverage = e

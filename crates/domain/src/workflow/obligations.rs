@@ -1,4 +1,4 @@
-//! Obligations a base workflow places on a free-form agent_auto plan, judged by outcome.
+//! Obligations a base workflow places on a free-form agent-auto plan, judged by outcome.
 //!
 //! The kernel knows no "review" or "test". An obligation is whatever the base workflow
 //! already guards: each conjunct of a step's `completion` rule and each review policy. A plan

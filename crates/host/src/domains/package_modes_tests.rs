@@ -5,8 +5,8 @@
 //! that the first unit of work reaches the executor that mode promises:
 //! - `manual`: nothing is dispatched until a person dispatches the first ready step;
 //! - `rust`: the Host dispatches the first ready step by itself;
-//! - `agent`: an orchestrator session opens on the frozen plan and its dispatch runs the step;
-//! - `agent_auto`: an orchestrator session opens in planning, adopts the package workflow
+//! - `agent-workflow`: an orchestrator session opens on the frozen plan and its dispatch runs the step;
+//! - `agent-auto`: an orchestrator session opens in planning, adopts the package workflow
 //!   as its plan and its dispatch runs the step.
 //!
 //! The harness is an offline fixture; no model or container is contacted.
@@ -22,7 +22,7 @@ use std::{
     sync::Mutex,
 };
 
-const MODES: [&str; 4] = ["manual", "rust", "agent", "agent_auto"];
+const MODES: [&str; 4] = ["manual", "rust", "agent-workflow", "agent-auto"];
 
 #[derive(Clone, Debug)]
 struct Turn {
@@ -435,7 +435,7 @@ fn first_step(workflow: &Value) -> Value {
         .expect("workflow has a step without dependencies")
 }
 
-/// The plan an agent_auto planner submits. For a package's main workflow, whose planner
+/// The plan an agent-auto planner submits. For a package's main workflow, whose planner
 /// skill teaches a plan skeleton, it is that skeleton exactly as the skill shows it, so the
 /// check also proves the Host accepts what the planner is taught. Otherwise it is the
 /// package workflow's own first step, with its inputs, role, skills and permissions.
@@ -654,7 +654,7 @@ fn check(run: &Run, source: &Path, case: &Case, mode: &str) -> Outcome<Value> {
                 .ok_or("orchestrator session received no turn")?;
             let planning = turn.input["planning"].clone();
             let plans = planning["workflow_ref"].is_string();
-            if plans != (mode == "agent_auto") {
+            if plans != (mode == "agent-auto") {
                 return Err(format!(
                     "planning request does not match the mode: {planning}"
                 ));

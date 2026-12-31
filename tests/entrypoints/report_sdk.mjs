@@ -154,7 +154,7 @@ test("An additional tool is bound only to a deployed versioned extension", () =>
 });
 
 test("Generated bindings use the selected Standard and each role's approved Harness", () => {
-  const model = reportModel(plan, "agent_auto");
+  const model = reportModel(plan, "agent-auto");
   const roles = [
     "analyst",
     "architect",
@@ -178,7 +178,7 @@ test("Generated bindings use the selected Standard and each role's approved Harn
   const old = defaults.authoring.sources_sha256;
   refreshCatalogDigest(files);
   assert.equal(defaults.authoring.sources_sha256, old);
-  assert.equal(defaults.orchestration.mode, "agent_auto");
+  assert.equal(defaults.orchestration.mode, "agent-auto");
   assert.equal(defaults.standard_ref, plan.domain.id + ".standard:1");
   const capabilities = [...files.values()].filter(
     (s) => s.type === "capability",

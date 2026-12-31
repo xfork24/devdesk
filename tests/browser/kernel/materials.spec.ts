@@ -208,7 +208,7 @@ test("真实项目选择独立诊断 Agent，刷新后恢复跟随，保留业�
       role_agent_bindings: defaults.role_agent_bindings,
       harness_permission_ref: defaults.harness_permission_ref,
       sandbox_permission_ref: defaults.sandbox_permission_ref,
-      orchestration: { mode: "agent" },
+      orchestration: { mode: "agent-workflow" },
     },
   });
   expect(saved.error).toBeUndefined();

@@ -26,7 +26,7 @@ fn unowned_result_requires_acceptance_before_the_manager_can_sleep() {
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     for _ in 0..24 {
@@ -209,7 +209,7 @@ fn automated_delegation_does_not_wake_manager_for_ordinary_approval_or_completio
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     for _ in 0..50 {
@@ -301,7 +301,7 @@ fn check_delegated_retry(reconcile: bool) {
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     let grant = (0..40)

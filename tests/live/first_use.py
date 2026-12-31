@@ -72,7 +72,7 @@ def first_result(case, task, row, observers):
               and row['object'] == case['object'] and row['role'] == case['role']
               and row['start'] == case['start'] and row['finish'] == case['finish']
               and all(signals.get(field) for field in TASKS[task][1])
-              and (task != 'U2' or signals.get('mode') == 'agent_auto'))
+              and (task != 'U2' or signals.get('mode') == 'agent-auto'))
     return {'passed': passed, 'time_ms': duration, 'ease': row['ease'], 'helped': row['helped'],
             'critical': row['critical'], 'readback': row['readback'], 'object': row['object'],
             'role': row['role'], 'timed_out': duration > case['time_limit_ms'], 'disputed': votes[0] != votes[1],

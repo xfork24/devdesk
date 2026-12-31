@@ -11,7 +11,7 @@ from pathlib import Path
 from first_use import digest, require
 from project_operations import collect, project_client
 
-MODES = {'agent_auto': 7, 'manual': 1, 'rust': 1, 'agent': 1}
+MODES = {'agent-auto': 7, 'manual': 1, 'rust': 1, 'agent-workflow': 1}
 RECOVERY = dict(process=4, model=3, tool=3, partition=3, conflict=3, lost_receipt=4)
 ESCALATION = {'revoked', 'human_conflict', 'unknown', 'budget', 'attempts'}
 TERMINALS = {'accepted', 'rejected', 'recovered', 'archived', 'multi_review', 'peer'}
@@ -53,7 +53,7 @@ def register(cases):
                 and len({digest(c['criteria']) for c in controls}) == 1, 'unmatched four-mode controls')
         traces = local('trace')
         require(len(traces) >= 15 and {c['terminal'] for c in traces} >= TERMINALS, 'missing terminal sample')
-    auto = [c for c in groups['delivery'] if c['mode'] == 'agent_auto']
+    auto = [c for c in groups['delivery'] if c['mode'] == 'agent-auto']
     require(sum(bool(c.get('late_digest')) for c in auto) >= 5
             and sum(c.get('collaboration') is True for c in auto) >= 4, 'insufficient adaptive work')
     require(Counter(c['fault'] for c in groups['recovery']) == RECOVERY and len(groups['escalation']) == 5
@@ -66,7 +66,7 @@ def launch(client, case, frozen):
     require(case['group'] != 'trace' and case['project'] == client.project, 'invalid launch target')
     if case.get('goal_only'):
         goal = case['criteria']['goal']
-        require(case['owner'] == client.project and case['mode'] == 'agent_auto' and goal.strip()
+        require(case['owner'] == client.project and case['mode'] == 'agent-auto' and goal.strip()
                 and digest(goal) == case['criteria']['inputs_digest'], 'invalid goal-only case')
         state = client.rpc('query.workspace', {'domain_epoch': case['epoch']})['active_project']
         require(state['revision'] == case['revision'] and state['id'] == client.project, 'project changed')
@@ -158,7 +158,7 @@ def outcome(c, task, a):
     turns = [t for t in task['usage']['turns'] if any(k['valid'] for k in t['calls'])]
     called = {t['session_id'] for t in turns}
     controllers = {r['policy_digest'] for r in task['controllers'] if r['session_id'] in called and r['policy_digest']}
-    automatic = task['mode'] == 'agent_auto'
+    automatic = task['mode'] == 'agent-auto'
     selected = any(t['model'] == criteria['model'] and t['harness'] == criteria['harness'] for t in turns)
     launched = selected and (not automatic or task['admission_id'] and task['proposal_digest'] and controllers)
     if automatic and c.get('late_digest'):
@@ -195,7 +195,7 @@ def score(cases, records, fetch):
         rows[group].append({'id': c['id'], 'domain': c['domain'], 'root': audit['root'], **result})
     tally = {k: sum(r['passed'] for r in v) for k, v in rows.items()}
     successes = Counter(r['mode'] for r in rows['delivery'] if r['passed'])
-    gates = {'O13': tally['delivery'] >= 19 and successes['agent_auto'] >= 13 and successes.keys() == MODES.keys()
+    gates = {'O13': tally['delivery'] >= 19 and successes['agent-auto'] >= 13 and successes.keys() == MODES.keys()
              and all(r['actual_binding'] for r in rows['control'] + rows['delivery']),
              'O14': tally['recovery'] >= 18, 'O15': tally['escalation'] == 5, 'O16': tally['trace'] >= 30}
     return {'groups': rows, 'successful': tally, 'gates': gates, 'passed': all(gates.values())}

@@ -1241,7 +1241,7 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
                     "role_runtime_bindings": runtime_bindings,
                     "harness_permission_ref": defaults["harness_permission_ref"],
                     "sandbox_permission_ref": defaults["sandbox_permission_ref"],
-                    "orchestration": {"mode":"agent"},
+                    "orchestration": {"mode":"agent-workflow"},
                 }),
             )
             .unwrap_or_else(|error| panic!("{driver}/{model}: {error}"));
@@ -1364,7 +1364,7 @@ fn product_manager_matches_the_team_manager_harness_and_model_matrix() {
                 "role_runtime_bindings":{ product_role: override_binding },
                 "harness_permission_ref":defaults["harness_permission_ref"],
                 "sandbox_permission_ref":defaults["sandbox_permission_ref"],
-                "orchestration":{"mode":"agent"},
+                "orchestration":{"mode":"agent-workflow"},
             }),
         )
         .unwrap_or_else(|error| panic!("{harness}/{model}: {error}"));
@@ -1492,7 +1492,7 @@ fn deferred_feature_creation_freezes_inputs_and_configuration_until_explicit_sta
         Some(project_id),
         json!({
             "workflow_ref":workflow["id"], "role_agent_bindings":bindings,
-            "orchestration":{"mode":"agent"}
+            "orchestration":{"mode":"agent-workflow"}
         }),
     )
     .unwrap();
@@ -1537,7 +1537,7 @@ fn deferred_feature_creation_freezes_inputs_and_configuration_until_explicit_sta
                 payload: json!({
                     "workflow_ref": workflow["id"],
                     "role_agent_bindings": bindings,
-                    "orchestration": {"mode": "agent"},
+                    "orchestration": {"mode": "agent-workflow"},
                     "inputs": {},
                 }),
             },
@@ -1557,7 +1557,7 @@ fn deferred_feature_creation_freezes_inputs_and_configuration_until_explicit_sta
         .iter()
         .find(|r| r.r#type == "workflow_driver" && r.definition_id == root.id)
         .unwrap();
-    assert_eq!(driver.data["mode"], "agent");
+    assert_eq!(driver.data["mode"], "agent-workflow");
     let controller = state
         .configuration(driver.data["controller_id"].as_str().unwrap())
         .unwrap();
@@ -1599,7 +1599,7 @@ fn dsh_agents_can_be_bound_to_the_factory_manager_and_worker_roles() {
             "role_agent_bindings": bindings,
             "role_runtime_bindings": runtime_bindings,
             "orchestrator_role_ref": "software-development.role-team-manager:2",
-            "orchestration": {"mode": "agent"},
+            "orchestration": {"mode": "agent-workflow"},
             "harness_permission_ref": defaults["harness_permission_ref"],
             "sandbox_permission_ref": defaults["sandbox_permission_ref"],
         }),

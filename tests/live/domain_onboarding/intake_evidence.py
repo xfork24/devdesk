@@ -100,7 +100,7 @@ def audit(out, client, case, view, release, *, partial=False):
     assert saved["standard_ref"] == plan["standard_ref"]
     assert saved["workflow_ref"] == run["workflow_ref"]
     assert saved["role_agent_bindings"] == run["role_agent_bindings"]
-    assert saved["orchestration"]["mode"] == "agent_auto"
+    assert saved["orchestration"]["mode"] == "agent-auto"
     controller = audit_controller(
         client, scope, root, wait_for_close=not partial and run["status"] == "completed"
     )

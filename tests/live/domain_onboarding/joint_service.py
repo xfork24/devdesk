@@ -205,7 +205,7 @@ def setup_onboarding_v2(root, client, scope, defaults):
             + (".dsh:1" if harness_for_role(role) == DSH else ".pi:1")
             for role, agent in config["role_agent_bindings"].items()
         }
-    assert config["orchestration"]["mode"] == "agent_auto"
+    assert config["orchestration"]["mode"] == "agent-auto"
     saved = _rpc(
         client,
         "project.configuration.update",

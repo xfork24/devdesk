@@ -190,7 +190,7 @@ impl Run {
         extra["node_id"] = json!("");
         let mut inputs = runtime["inputs"].clone();
         inputs["request"]["day"] = json!("2026-12-15");
-        if mode != "agent_auto" {
+        if mode != "agent-auto" {
             let mut schedule = original.clone();
             schedule["budget"]["timeout_seconds"] = json!(420);
             assert!(change("schedule", json!({"type":"upsert_step","step":schedule})).is_null());
@@ -324,7 +324,7 @@ fn report_dispatch_same_entity() {
         root: String::new(),
     };
     let mut evidence = json!({"project":run.project,"preview":preview,"bad_day":rejected,"materials":refs,"note":note});
-    for mode in ["rust", "agent", "agent_auto"] {
+    for mode in ["rust", "agent-workflow", "agent-auto"] {
         *run.actor.active.lock().unwrap() = None;
         let mut receipt = run.launch(mode, &defaults, &refs);
         if mode != "rust" {
@@ -335,7 +335,7 @@ fn report_dispatch_same_entity() {
                 }
             }
             let input = run.actor.active.lock().unwrap().clone().unwrap().2;
-            if mode == "agent_auto" {
+            if mode == "agent-auto" {
                 let p = &input["planning"];
                 assert!(p["required"].is_null());
                 assert!(
@@ -445,7 +445,7 @@ fn report_dispatch_same_entity() {
         assert_eq!(runtime["inputs"]["request"]["day"], "2026-12-14");
         assert_eq!(
             runtime["plan"]["document_override"] == true,
-            mode == "agent_auto"
+            mode == "agent-auto"
         );
         receipt["input"] = runtime["inputs"]["request"].clone();
         receipt["executor"] = op.clone();
@@ -503,7 +503,7 @@ fn report_dispatch_same_entity() {
             run.tick();
         }
     }
-    for mode in ["rust", "agent", "agent_auto"] {
+    for mode in ["rust", "agent-workflow", "agent-auto"] {
         assert!(
             evidence[mode]["reject"]
                 .as_object()

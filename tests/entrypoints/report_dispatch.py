@@ -27,7 +27,7 @@ def prepare(out):
             "build-report",
             out / "plan.json",
             "--mode",
-            "agent_auto",
+            "agent-auto",
             "--out",
             out / "daily.zip",
             "--manifest",
@@ -49,7 +49,7 @@ def check(out):
         ui = archive.read("ui/web/reports.mjs").decode()
         assert "mode = configured.data.orchestration?.mode" in ui
         assert "mode = history[0].data.orchestration?.mode ?? mode" in ui
-        assert '(mode ?? report.selection.orchestration?.mode) === "agent_auto"' in ui
+        assert '(mode ?? report.selection.orchestration?.mode) === "agent-auto"' in ui
     baseline = result["preview"]
     assert "output" not in baseline
     assert result["note"]["name"] == "说明.txt"
@@ -65,7 +65,7 @@ def check(out):
         == json.loads((out / "build.json").read_text())["plan_digest"]
     )
     assert baseline["samples"][0]["values"] == ["一", "A", "30", "12", "2.50"]
-    for mode in ["rust", "agent", "agent_auto"]:
+    for mode in ["rust", "agent-workflow", "agent-auto"]:
         proof = result[mode]
         assert proof["standard"] == "construction-daily.standard:1"
         assert proof["workflow"] == "construction-daily.generate:1"
@@ -80,7 +80,7 @@ def check(out):
         assert proof["mode"] == mode
         if mode != "rust":
             assert "原产物" in proof["forged_output"]["error"]["message"]
-        if mode == "agent_auto":
+        if mode == "agent-auto":
             assert "遗漏必需步骤" in proof["omission"]["error"]["message"]
         assert len(proof["reject"]) == 7 and all(
             item["code"] for item in proof["reject"].values()
@@ -96,7 +96,7 @@ def check(out):
         assert [cell.value for cell in sheet[3]] == ["一", "A", 30, 12, 2.5]
     assert (
         len(
-            {result[key]["result"]["sha256"] for key in ["rust", "agent", "agent_auto"]}
+            {result[key]["result"]["sha256"] for key in ["rust", "agent-workflow", "agent-auto"]}
         )
         == 1
     )

@@ -84,7 +84,7 @@ impl Engine {
                 && a.selection_ref == current.id
                 && a.max_tokens > 0
                 && a.max_elapsed_ms > 0
-                && current.data["orchestration"]["mode"] == "agent_auto"
+                && current.data["orchestration"]["mode"] == "agent-auto"
                 && a.reviewer_ref != proposer
                 && current.data["role_agent_bindings"]
                     .as_object()

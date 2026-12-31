@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use std::os::unix::fs::MetadataExt;
 
 mod assets;
+mod driver_names;
 pub mod online;
 mod schema;
 pub use schema::register_project_v64_migration;
@@ -60,9 +61,15 @@ struct Target {
     kind: Kind,
     owner: Option<String>,
     version: u32,
+    /// The database has the current layout but still stores a former driver name.
+    #[serde(default)]
+    stale_names: bool,
 }
 
 impl Target {
+    fn pending(&self) -> bool {
+        self.version != self.kind.target() || self.stale_names
+    }
     fn database(&self) -> PathBuf {
         self.directory.join(self.kind.file())
     }
@@ -220,6 +227,7 @@ fn project_targets(core: &Path, db: &Connection) -> Result<Vec<Target>> {
                 kind: Kind::Project,
                 owner: Some(owner),
                 version: 0,
+                stale_names: false,
             });
         } else if catalog
             .iter()
@@ -240,6 +248,7 @@ fn project_targets(core: &Path, db: &Connection) -> Result<Vec<Target>> {
             kind: Kind::Discussion,
             owner: Some(GLOBAL_DISCUSSION_NAMESPACE.into()),
             version: 0,
+            stale_names: false,
         });
     }
     Ok(targets)
@@ -303,6 +312,7 @@ fn checked_targets(core: &Path, action: Action) -> Result<(Vec<Target>, Vec<File
             kind: Kind::Global,
             owner: None,
             version: global_version,
+            stale_names: false,
         },
     );
     drop(db);
@@ -311,6 +321,9 @@ fn checked_targets(core: &Path, action: Action) -> Result<(Vec<Target>, Vec<File
         require_no_pending(&target.directory)?;
         let db = read_only(&target.database())?;
         target.version = version(&db)?;
+        target.stale_names = target.kind != Kind::Global
+            && target.version == target.kind.target()
+            && driver_names::stale(&db)?;
         schema::check(&db, target.kind, target.version)
             .and_then(|()| check_owner(&db, target))
             .map_err(|e| {
@@ -438,7 +451,7 @@ fn prepare(target: &Target, backup: &Path, id: &str, boundary: Boundary<'_>) -> 
         "PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; PRAGMA foreign_keys=OFF;",
     )
     .map_err(storage)?;
-    schema::upgrade(&mut db, target.kind)?;
+    schema::upgrade(&mut db, target)?;
     boundary("validate")?;
     schema::check(&db, target.kind, target.kind.target())?;
     check_owner(&db, target)?;
@@ -697,10 +710,7 @@ fn run_with(data: &Path, action: Action, boundary: Boundary<'_>) -> Result<Value
         }
         return Ok(json!({"state":"planned","databases":plan}));
     }
-    let changes: Vec<_> = targets
-        .iter()
-        .filter(|target| target.version != target.kind.target())
-        .collect();
+    let changes: Vec<_> = targets.iter().filter(|target| target.pending()).collect();
     if changes.is_empty() {
         return Ok(json!({"state":"unchanged","databases":targets}));
     }
@@ -722,10 +732,7 @@ fn run_with(data: &Path, action: Action, boundary: Boundary<'_>) -> Result<Value
             let item = prepare(target, &dir, &journal.id, boundary)?;
             journal.items.push(item);
         }
-        for target in targets
-            .iter()
-            .filter(|target| target.version == target.kind.target())
-        {
+        for target in targets.iter().filter(|target| !target.pending()) {
             let directory = journal
                 .backup
                 .join(format!("retained-{}", journal.retained.len()));

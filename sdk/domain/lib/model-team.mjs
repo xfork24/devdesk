@@ -100,7 +100,7 @@ export function team(model, sdk, source, operation) {
         throw new Failure("调度能力缺失 " + tool);
     }
     defaults.role_agent_bindings = {};
-    defaults.orchestration = { mode: "agent_auto" };
+    defaults.orchestration = { mode: "agent-auto" };
     defaults.orchestrator_role_ref = create(
       "plan.coordinator",
       "业务调度",

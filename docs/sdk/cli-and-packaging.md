@@ -198,7 +198,7 @@ devdesk-domain build editorial --out editorial.zip
 - `entry.workflow`、`entry.mode` 和实体的 `workflows` 生成 Standard 与默认启动配置，`submissions` 把结果端口映射到输出实体。
 - `role_profiles` 选择岗位模型与 Harness，`tools` 引用 `bindings` 中确切的工具修订。缺少引用或能力时报告位置。
 - 步骤用 `after`、`arguments`、`when` 表达依赖、输入和条件。`content_checks` 要求引用实际输入，输出 `approve`、`summary` 与 `checks`。`evidence` 逐字段对照字面值或根输入。
-- `goal: true` 额外生成由 `agent_auto` 规划的业务目标页。固定流程的门禁只约束该流程，要约束自动规划需传入已确认的 `rule_handoff`。
+- `goal: true` 额外生成由 `agent-auto` 规划的业务目标页。固定流程的门禁只约束该流程，要约束自动规划需传入已确认的 `rule_handoff`。
 - 定制源码目录时，写出前调用 `refreshCatalogDigest(files)` 同步来源摘要。
 
 [制版校核示例](../../tests/fixtures/domain-models/production.json)包含岗位、Skill、人工审核和纯 Worker。

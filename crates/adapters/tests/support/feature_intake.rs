@@ -204,7 +204,7 @@ fn platform_proposal_preserves_feature_attachments() {
 
 #[test]
 fn rsi_automatic_reservation_keeps_the_feature_from_the_package() {
-    check_feature_delivery("agent_auto");
+    check_feature_delivery("agent-auto");
 }
 
 fn check_feature_delivery(mode: &str) {
@@ -359,7 +359,7 @@ fn check_feature_delivery(mode: &str) {
     answer(files.clone()).unwrap();
     for _ in 0..30 {
         drive_manager(&e);
-        if mode == "agent_auto" && read()["delivery_planning"].is_object() {
+        if mode == "agent-auto" && read()["delivery_planning"].is_object() {
             break;
         }
         if intake
@@ -405,7 +405,7 @@ fn check_feature_delivery(mode: &str) {
         entity["origin"]["execution_id"],
         row["registration_receipt"]["execution_id"]
     );
-    if mode == "agent_auto" {
+    if mode == "agent-auto" {
         let reservation = &row["delivery_planning"];
         assert_eq!(
             reservation["baseline_ref"],
@@ -938,7 +938,7 @@ fn new_local_faults_are_routed_once_under_an_explicit_receiver_grant() {
     cmd(&e,"project.configuration.update",Some(&project),json!({
         "workflow_ref":default_delivery(),"role_agent_bindings":defaults["role_agent_bindings"],
         "harness_permission_ref":defaults["harness_permission_ref"],"sandbox_permission_ref":defaults["sandbox_permission_ref"],
-        "orchestration":{"mode":"agent_auto"},"test_configuration":runtime::fixture_test_configuration()
+        "orchestration":{"mode":"agent-auto"},"test_configuration":runtime::fixture_test_configuration()
     })).unwrap();
     let view = |params: Value| e.query("query.workflow_improvement", &params, 0).unwrap();
     let held = || view(json!({"view":"findings","status":"classified","project_id":project}));

@@ -103,7 +103,7 @@ export async function startJoint(call, spec) {
     project_id,
     epoch,
     domain_id,
-    mode: "agent_auto",
+    mode: "agent-auto",
     user_request,
     command_id,
     expected_revision,
@@ -141,7 +141,7 @@ export async function exportJoint(call, spec) {
   const peer = task.peer;
   check(
     page.project_id === project_id &&
-      task.mode === "agent_auto" &&
+      task.mode === "agent-auto" &&
       task.admission_id === "workflow-plan-admission:" + root &&
       present(task.proposal_digest) &&
       peer?.binding === binding &&

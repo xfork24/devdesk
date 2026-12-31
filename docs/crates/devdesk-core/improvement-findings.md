@@ -140,7 +140,7 @@
 4. 交付到分支为止。合并、发布和重启由人决定。
 5. 修复上线后，操作员填写版本或提交，事项进入 `watching`。
 
-接收项目选择 `agent_auto` 时，主管在同一预留实例上提交动态交付计划。复杂工具映射、绑定子流程或发布证据依赖包内操作时，主管可以在 `workflow.start` 的 `inputs.plan` 中明确指定 `from_delivery: true`，并提供 `reason`、`nodes` 和原结果生产者 `result`。每个 `compose_catalog.delivery_operations` 操作对应一个同名 `key`，可用 `dependencies` 追加依赖，至少一个 Agent 节点须给出本次目标的 `task`。Host 依据冻结的委托确定包版本，保留原输入、工具映射、子任务绑定、审批和结果校验。主管提交的原始方案和实际运行版本分别留存。普通自由规划没有这项包委托。
+接收项目选择 `agent-auto` 时，主管在同一预留实例上提交动态交付计划。复杂工具映射、绑定子流程或发布证据依赖包内操作时，主管可以在 `workflow.start` 的 `inputs.plan` 中明确指定 `from_delivery: true`，并提供 `reason`、`nodes` 和原结果生产者 `result`。每个 `compose_catalog.delivery_operations` 操作对应一个同名 `key`，可用 `dependencies` 追加依赖，至少一个 Agent 节点须给出本次目标的 `task`。Host 依据冻结的委托确定包版本，保留原输入、工具映射、子任务绑定、审批和结果校验。主管提交的原始方案和实际运行版本分别留存。普通自由规划没有这项包委托。
 
 委托整个阶段时，主管得到的调用参数按阶段中所有步骤判断是否需要 `include_human`。有人工节点时仍须等待对应版本和产物的真实签核。
 

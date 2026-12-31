@@ -5689,7 +5689,7 @@
       ],
       "anyOf": [
         {"required":["workflow_ref","standard_ref"],"properties":{"workflow_ref":{"type":"string"}}},
-        {"required":["orchestration","orchestrator_role_ref"],"properties":{"orchestration":{"properties":{"mode":{"const":"agent_auto"}}},"orchestrator_role_ref":{"type":"string"},"standard_ref":{"type":"null"}}}
+        {"required":["orchestration","orchestrator_role_ref"],"properties":{"orchestration":{"properties":{"mode":{"const":"agent-auto"}}},"orchestrator_role_ref":{"type":"string"},"standard_ref":{"type":"null"}}}
       ],
       "additionalProperties": false
     },

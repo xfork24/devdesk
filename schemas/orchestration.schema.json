@@ -978,8 +978,8 @@
           "enum": [
             "manual",
             "rust",
-            "agent",
-            "agent_auto"
+            "agent-workflow",
+            "agent-auto"
           ]
         }
       },

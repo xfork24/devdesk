@@ -45,8 +45,8 @@ export function reportModel(plan, mode = "rust", sdk = loadSdk()) {
     .filter(([, tool]) => tool.qualified_name === "material.process")
     .sort(([a], [b]) => Number(b.split(":").at(-1)) - Number(a.split(":").at(-1)))[0]?.[0];
   if (!materialTool) throw new Failure("目标 SDK 缺少材料处理能力");
-  if (!["rust", "agent_auto"].includes(mode))
-    throw new Failure("请选择 rust 或 agent_auto");
+  if (!["rust", "agent-auto"].includes(mode))
+    throw new Failure("请选择 rust 或 agent-auto");
   const inputs = { materials: "array", day: "string", revision: "integer" };
   const receipt = {
     output: "object",
@@ -65,7 +65,7 @@ export function reportModel(plan, mode = "rust", sdk = loadSdk()) {
     domain: plan.domain,
     entry: { workflow: "generate", mode },
     roles:
-      mode === "agent_auto"
+      mode === "agent-auto"
         ? { reviewer: "核对成品来源，遇到错误退回责任岗位。" }
         : {},
     bindings: {
@@ -358,7 +358,7 @@ export function settleRight(value, rule) {
     ],
   };
   const defaults = files.get("catalog/defaults.json");
-  if (defaults.orchestration?.mode === "agent_auto")
+  if (defaults.orchestration?.mode === "agent-auto")
     manifest.requires.rpc.push(
       "query.orchestration",
       "orchestration.input",

@@ -48,7 +48,7 @@ export function rsiPreset(
     "builtin-devdesk-agent-administrator-codex-gpt-6-3-astra:2";
   return {
     ...defaults,
-    orchestration: { mode: "agent_auto" },
+    orchestration: { mode: "agent-auto" },
     manager_turn_timeout_minutes: 30,
     role_agent_bindings: bindings,
   };

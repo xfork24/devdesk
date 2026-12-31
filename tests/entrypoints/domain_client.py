@@ -406,7 +406,7 @@ def run(origin, action, args):
             packaged_defaults = json.loads(package.read("configurations/defaults.json"))
         for key in ("standard_ref", "workflow_ref", "task_workflow_ref", "orchestration"):
             assert defaults[key] == packaged_defaults[key], (key, defaults[key], packaged_defaults[key])
-        assert defaults["orchestration"] == {"mode": "agent_auto"}
+        assert defaults["orchestration"] == {"mode": "agent-auto"}
         assert defaults["workflow_ref"] in active["agent_auto_workflows"]
         assert {defaults["workflow_ref"], defaults["task_workflow_ref"]} <= set(active["agent_workflows"])
         feature = defaults["workflow_ref"]

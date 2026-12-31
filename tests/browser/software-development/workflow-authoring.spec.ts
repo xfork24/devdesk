@@ -572,7 +572,7 @@ test("各原生工具组显示真实 Capability 和项目 Workflow 引用", asyn
     command_id: crypto.randomUUID(),
     payload: {
       workflow_ref: defaults.workflow_ref,
-      orchestration: { mode: "agent" },
+      orchestration: { mode: "agent-workflow" },
       role_agent_bindings: {
         ...defaults.role_agent_bindings,
         [managerRole]: configured.get("mcode"),

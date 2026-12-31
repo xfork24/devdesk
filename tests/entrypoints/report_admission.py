@@ -475,7 +475,7 @@ def execute():
         legacy = install(client, profile("legacy"), payload)
         write("legacy.json", legacy)
         assert legacy["status"] == "completed" and legacy["workbooks"] == 1
-    subprocess.run([*build, "--mode", "agent_auto", "--out", "dynamic.zip"], check=True)
+    subprocess.run([*build, "--mode", "agent-auto", "--out", "dynamic.zip"], check=True)
     with isolated_host(host) as client:
         binary = base64.b64encode(Path("dynamic.zip").read_bytes()).decode()
         review = client.call("domain.review", archive=binary)

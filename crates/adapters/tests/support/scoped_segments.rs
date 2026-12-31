@@ -48,7 +48,7 @@ fn start_mode(e: &Engine, planning: Option<&Peers>) -> Id {
     if let Some(agent) = planning {
         let role = "software-development.role-team-manager:2";
         doc["orchestrator_role_ref"] = json!(role);
-        payload = json!({"orchestration":{"mode":"agent_auto"},"user_request":"Obtain all four reviewed receipts",
+        payload = json!({"orchestration":{"mode":"agent-auto"},"user_request":"Obtain all four reviewed receipts",
            "orchestrator_role_ref":role,"role_agent_bindings":{role:crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager")}});
         // Dynamic compose: every node is an explicit Agent task and the join is the final delivery.
         let nodes=doc["steps"].as_array().unwrap().iter().map(|step|{
@@ -116,7 +116,7 @@ fn start_mode(e: &Engine, planning: Option<&Peers>) -> Id {
             s.configuration(&format!("workflow-driver:{root}"))
                 .unwrap()
                 .data["mode"],
-            "agent_auto"
+            "agent-auto"
         );
         assert!(
             s.configuration(&format!("workflow-plan-admission:{root}"))

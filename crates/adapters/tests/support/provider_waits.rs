@@ -302,7 +302,7 @@ fn managed(path: &std::path::Path, provider: &Arc<Provider>) -> (Engine, Id, Id)
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     (e, root, open["id"].as_str().unwrap().into())

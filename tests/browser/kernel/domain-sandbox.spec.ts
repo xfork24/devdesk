@@ -518,7 +518,7 @@ test("隔离软件工作台可创建 Feature 和保存项目流程草稿", async
       role_agent_bindings: defaults.role_agent_bindings,
       harness_permission_ref: defaults.harness_permission_ref,
       sandbox_permission_ref: defaults.sandbox_permission_ref,
-      orchestration: { mode: "agent" },
+      orchestration: { mode: "agent-workflow" },
     },
   });
   expect(saved.error).toBeUndefined();

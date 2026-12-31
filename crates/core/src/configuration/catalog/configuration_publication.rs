@@ -842,7 +842,7 @@ pub fn validate_domain_configuration(
             .ok_or_else(|| err("invalid_domain_package", "业务目标缺少规划角色"))?;
         require(
             goal == true
-                && bundle.defaults["orchestration"]["mode"] == "agent_auto"
+                && bundle.defaults["orchestration"]["mode"] == "agent-auto"
                 && bindings.len() > 1
                 && role.starts_with(namespace),
             "业务目标需要独立的规划与执行角色",

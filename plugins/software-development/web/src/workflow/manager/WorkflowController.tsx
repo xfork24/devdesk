@@ -552,7 +552,7 @@ export function WorkflowController({
     approvals.some(
       (approval) =>
         approval.arguments.execution_id === executionId &&
-        (!["agent", "agent_auto"].includes(data?.driver?.data.mode) ||
+        (!["agent-workflow", "agent-auto"].includes(data?.driver?.data.mode) ||
           approval.human_required),
     );
   const blockers = waiting.filter(
@@ -744,7 +744,7 @@ export function WorkflowController({
       {approvals
         .filter(
           (approval: Row) =>
-            (!["agent", "agent_auto"].includes(data?.driver?.data.mode) ||
+            (!["agent-workflow", "agent-auto"].includes(data?.driver?.data.mode) ||
               approval.human_required) &&
             !(data?.decisions || []).some(
               (decision: Row) =>
@@ -949,7 +949,7 @@ export function WorkflowController({
         >
           <h4>当前阻塞点</h4>
           <p className="muted">
-            {["agent", "agent_auto"].includes(data?.driver?.data.mode) &&
+            {["agent-workflow", "agent-auto"].includes(data?.driver?.data.mode) &&
             waiting.some((item) => item.status === "awaiting_acceptance") &&
             !waiting.some((item) => item.recovery) &&
             !waiting.some((item) =>
@@ -1012,7 +1012,7 @@ export function WorkflowController({
                                     : item.recovery?.status === "needs_manager"
                                       ? "待团队主管恢复"
                                       : item.status === "awaiting_acceptance" &&
-                                          ["agent", "agent_auto"].includes(
+                                          ["agent-workflow", "agent-auto"].includes(
                                             data?.driver?.data.mode,
                                           ) &&
                                           !decisions.some(

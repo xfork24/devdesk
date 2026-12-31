@@ -124,13 +124,13 @@ export function WorkflowLookup({ directory }: { directory: Directory }) {
     selection.mode ||
     (needsOwner
       ? ""
-      : (directory.defaults?.orchestration?.mode ?? "agent_auto"));
+      : (directory.defaults?.orchestration?.mode ?? "agent-auto"));
   const autoAvailable =
-    directory.orchestration_modes?.includes("agent_auto") ?? false;
+    directory.orchestration_modes?.includes("agent-auto") ?? false;
   const blocked =
     !needsOwner &&
-    ((mode === "agent" && !canUseAgent) ||
-      (mode === "agent_auto" &&
+    ((mode === "agent-workflow" && !canUseAgent) ||
+      (mode === "agent-auto" &&
         !directory.agent_auto_workflows?.includes(workflow)));
   return (
     <section className="panel">
@@ -163,7 +163,7 @@ export function WorkflowLookup({ directory }: { directory: Directory }) {
                   command_id: crypto.randomUUID(),
                   payload: {
                     user_request,
-                    orchestration: { mode: "agent_auto" },
+                    orchestration: { mode: "agent-auto" },
                   },
                 });
                 setRun({ project_id: project, execution_id: result.id });
@@ -220,7 +220,7 @@ export function WorkflowLookup({ directory }: { directory: Directory }) {
                   epoch: directory.epoch,
                   workflow_ref: workflow,
                   ...(selection.mode && { mode }),
-                  ...(mode === "agent_auto" &&
+                  ...(mode === "agent-auto" &&
                     !needsOwner && { user_request: owner.get("goal") }),
                   command_id: crypto.randomUUID(),
                   ...(needsOwner && {
@@ -235,7 +235,7 @@ export function WorkflowLookup({ directory }: { directory: Directory }) {
                 execution_id: receipt.execution_id,
               });
               setPlanning(
-                (receipt.planning ?? mode === "agent_auto")
+                (receipt.planning ?? mode === "agent-auto")
                   ? {
                       owner: needsOwner
                         ? String(owner.get("owner_entity"))
@@ -276,11 +276,11 @@ export function WorkflowLookup({ directory }: { directory: Directory }) {
               {needsOwner && <option value="">沿用工作或项目配置</option>}
               <option value="rust">Rust</option>
               <option value="manual">人工</option>
-              {(needsOwner || canUseAgent || mode === "agent") && (
-                <option value="agent">Agent</option>
+              {(needsOwner || canUseAgent || mode === "agent-workflow") && (
+                <option value="agent-workflow">工作流式 Agent 调度</option>
               )}
-              {(autoAvailable || mode === "agent_auto") && (
-                <option value="agent_auto">Agent 全自动调度</option>
+              {(autoAvailable || mode === "agent-auto") && (
+                <option value="agent-auto">Agent 全自动调度</option>
               )}
             </select>
           </label>
@@ -300,7 +300,7 @@ export function WorkflowLookup({ directory }: { directory: Directory }) {
               </label>
             </>
           )}
-          {mode === "agent_auto" && !needsOwner && (
+          {mode === "agent-auto" && !needsOwner && (
             <label>
               交付目标
               <textarea name="goal" required />

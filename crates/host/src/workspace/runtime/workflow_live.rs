@@ -400,10 +400,10 @@ fn prepare_silent_approval_probe() {
         .into_iter()
         .find(|r| r.r#type == "workflow_driver" && r.definition_id == root)
         .unwrap();
-    if driver.data["mode"] != "agent" {
+    if driver.data["mode"] != "agent-workflow" {
         apply(
             "workflow.driver.select",
-            json!({"mode":"agent","expected_driver_epoch":driver.data["epoch"]}),
+            json!({"mode":"agent-workflow","expected_driver_epoch":driver.data["epoch"]}),
         );
     }
     if name == "delegated" {

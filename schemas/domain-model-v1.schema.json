@@ -12,7 +12,7 @@
       "required": ["workflow", "mode"],
       "properties": {
         "workflow": {"$ref":"#/$defs/key"},
-        "mode": {"enum":["rust","agent","agent_auto"]}
+        "mode": {"enum":["rust","agent-workflow","agent-auto"]}
       }
     },
     "role_profiles": {

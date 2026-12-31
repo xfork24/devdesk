@@ -1976,7 +1976,7 @@ pub(crate) fn query(workspace: &Workspace, p: &Value) -> Result<Value> {
                     holdout_view = holdout::view(&engine, root, &h, &builds, &decisions)?;
                 }
             }
-            // agent_auto reserves the root ID before it admits the plan.
+            // agent-auto reserves the root ID before it admits the plan.
             Err(e) if e.code == "not_found" => {}
             Err(e) => return Err(e),
         }

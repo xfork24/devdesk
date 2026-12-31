@@ -1573,7 +1573,7 @@ fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic
             &e,
             "workflow.driver.select",
             outer["id"].as_str(),
-            json!({"mode":"agent"}),
+            json!({"mode":"agent-workflow"}),
         )
         .unwrap();
         for _ in 0..16 {
@@ -1732,7 +1732,7 @@ fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic
             &e,
             "workflow.driver.select",
             outer["id"].as_str(),
-            json!({"mode":"agent"}),
+            json!({"mode":"agent-workflow"}),
         )
         .unwrap();
         for _ in 0..16 {
@@ -4881,7 +4881,7 @@ fn platform_material_forwarding_case(mode: &str) {
         &e,
         "workflow.driver.select",
         Some(root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     for _ in 0..12 {
@@ -5247,7 +5247,7 @@ fn manager_input_decisions_are_current_and_only_exact_approved_content_can_be_re
             &e,
             "workflow.driver.select",
             Some(&root),
-            json!({"mode":"agent"}),
+            json!({"mode":"agent-workflow"}),
         )
         .unwrap();
         for _ in 0..12 {
@@ -9349,7 +9349,7 @@ fn manager_notice_requires_exhaustion_and_is_deduplicated() {
             &e,
             "workflow.driver.select",
             Some(id),
-            json!({"mode":"agent"}),
+            json!({"mode":"agent-workflow"}),
         )
         .unwrap();
         for _ in 0..16 {
@@ -9412,7 +9412,7 @@ fn manager_review_can_recover_an_agents_unverified_human_input() {
         &e,
         "workflow.driver.select",
         Some(root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     let view = e.query("workflow.inspect", &json!({"id":root}), 4).unwrap();
@@ -9482,7 +9482,7 @@ fn manager_omission_reawakens_once_and_review_needs_rework_before_exception() {
         &e,
         "workflow.driver.select",
         Some(root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     let view = e.query("workflow.inspect", &json!({"id":root}), 4).unwrap();
@@ -10824,7 +10824,7 @@ fn direct_step_input_withdraws_controller_pending_decision_without_optional_fiel
         &e,
         "workflow.driver.select",
         Some(root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     let view = e.query("workflow.inspect", &json!({"id":root}), 4).unwrap();
@@ -11346,7 +11346,7 @@ fn the_manager_retries_an_unknown_worker_failure(earlier_check_failed: bool) {
     let driver = e
         .query("query.workflow_driver", &json!({"id":root}), 4)
         .unwrap();
-    assert_eq!(driver["driver"]["data"]["mode"], "agent");
+    assert_eq!(driver["driver"]["data"]["mode"], "agent-workflow");
     assert_eq!(
         driver["driver"]["data"]["recovery_execution_id"],
         execution.clone()
@@ -11861,7 +11861,7 @@ fn open_autonomous_manager(engine: &mut Engine, root_id: &str) -> (String, Arc<R
         engine,
         "workflow.driver.select",
         Some(root_id),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     (opened["id"].as_str().unwrap().to_owned(), manager)
@@ -12578,7 +12578,7 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
         automatic["data"]["test_configuration"],
         json!(VerificationConfiguration::default())
     );
-    assert_eq!(automatic["data"]["orchestration"]["mode"], "agent_auto");
+    assert_eq!(automatic["data"]["orchestration"]["mode"], "agent-auto");
     let launch = json!({"standard_ref":defaults["standard_ref"], "role_agent_bindings":defaults["role_agent_bindings"]});
     let mut unsupported = launch.clone();
     unsupported["test_configuration"] = fixture_test_configuration();
@@ -14040,7 +14040,7 @@ fn human_source_publication_retry_preserves_prior_results_and_the_frozen_commit(
                 &e,
                 "workflow.driver.select",
                 Some(&root),
-                json!({"mode":"agent"}),
+                json!({"mode":"agent-workflow"}),
             )
             .unwrap();
         }
@@ -15407,7 +15407,7 @@ fn human_instructed_manager_can_rework_after_automatic_budget_exhausted() {
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     for _ in 0..8 {
@@ -15583,7 +15583,7 @@ fn human_driven_technical_retry_bypasses_automatic_retry_budget() {
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode": "agent"}),
+        json!({"mode": "agent-workflow"}),
     )
     .unwrap();
     for _ in 0..8 {

@@ -43,13 +43,13 @@ try:
  next(step for step in document['steps'] if step['key']=='investigate')['harness_permission_ref']=profile_ref
  draft=c.command('workflow.create',payload={'name':'自定义数字研究','document':document});workflow=c.command('workflow.publish',draft['id'],draft['revision'])
  c.project=project
- p=c.rpc('query.execution_workspace')['active_project'];c.command('project.configuration.update',project,p['revision'],{'workflow_ref':workflow['id'],'role_agent_bindings':{**defaults['role_agent_bindings'],role['id']:agent['id']},'harness_permission_ref':defaults['harness_permission_ref'],'orchestration':{'mode':'agent'}})
+ p=c.rpc('query.execution_workspace')['active_project'];c.command('project.configuration.update',project,p['revision'],{'workflow_ref':workflow['id'],'role_agent_bindings':{**defaults['role_agent_bindings'],role['id']:agent['id']},'harness_permission_ref':defaults['harness_permission_ref'],'orchestration':{'mode':'agent-workflow'}})
  if args.frontends or args.prepare_frontend_fixture:
   sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'performance'))
   from native_frontend_load import NativeFrontendLoad
   native_load=NativeFrontendLoad(Client,urls[0],OUT/'frontend-load',args.frontends or 100)
   if args.frontends:native_load.begin(project)
- p=c.rpc('query.execution_workspace')['active_project'];run=c.command('workflow.start',project,p['revision'],{'workflow_ref':workflow['id'],'role_agent_bindings':{**defaults['role_agent_bindings'],role['id']:agent['id']},'orchestrator_role_ref':defaults['orchestrator_role_ref'],'harness_permission_ref':defaults['harness_permission_ref'],'orchestration':{'mode':'agent'}})
+ p=c.rpc('query.execution_workspace')['active_project'];run=c.command('workflow.start',project,p['revision'],{'workflow_ref':workflow['id'],'role_agent_bindings':{**defaults['role_agent_bindings'],role['id']:agent['id']},'orchestrator_role_ref':defaults['orchestrator_role_ref'],'harness_permission_ref':defaults['harness_permission_ref'],'orchestration':{'mode':'agent-workflow'}})
  if native_load:native_load.attach(project,run['id'])
  manager=c.rpc('query.orchestration',{'root_instance_id':run['id']})['record']['id']
  last=None

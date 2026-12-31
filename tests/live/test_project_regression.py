@@ -275,10 +275,10 @@ class FrozenSelectionTests(unittest.TestCase):
             CREATE TABLE source_definitions(reference,identity,type,scope,refs,data);
             CREATE TABLE governance_records(id,type,owner_project,scope,definition_id,immutable,version,refs,content_hash,data);
         """)
-        self.config = dict(workflow_ref='feature-flow', standard_ref='standard', orchestration={'mode': 'agent'},
+        self.config = dict(workflow_ref='feature-flow', standard_ref='standard', orchestration={'mode': 'agent-workflow'},
                            role_agent_bindings={'r': 'agent', 'r2': 'agent'}, test_configuration={'regression': {}},
                            harness_permission_ref='harness', sandbox_ref='container', sandbox_permission_ref='sandbox')
-        self.context = dict(self.config, configuration_id='project:9', project='project', feature='feature', mode='agent')
+        self.context = dict(self.config, configuration_id='project:9', project='project', feature='feature', mode='agent-workflow')
         for kind, ref, data in [('project_configuration', 'project:9', self.config),
                                 ('standard', 'standard', {}), ('sandbox', 'container', {}),
                                 ('role', 'r', {}), ('role', 'r2', {}), ('agent', 'agent', {}),
@@ -293,7 +293,7 @@ class FrozenSelectionTests(unittest.TestCase):
     def check(self, owner='feature', *, context=None, item_changes=None, call_changes=None, plan_changes=None,
               metadata=None, **changes):
         context = context or self.context
-        automatic = context['mode']=='agent_auto'
+        automatic = context['mode']=='agent-auto'
         suffix = '.execution.run' if automatic else ''
         ref = f'work-configuration.{owner}{suffix}:3'
         work = {'kind': 'entity', 'project': 'project', 'id': owner}
@@ -334,8 +334,8 @@ class FrozenSelectionTests(unittest.TestCase):
         check_work_configuration(self.db, self.read, context, project_selection(self.db, context), frozen, parent)
 
     def test_execution_only_configuration_must_match_the_admitted_root(self):
-        self.config['orchestration'] = {'mode': 'agent_auto'}
-        self.context.update(mode='agent_auto',root='run',orchestration=self.config['orchestration'])
+        self.config['orchestration'] = {'mode': 'agent-auto'}
+        self.context.update(mode='agent-auto',root='run',orchestration=self.config['orchestration'])
         self.db.execute("UPDATE source_definitions SET data=? WHERE type='project_configuration'",(json.dumps(self.config),))
         self.check(execution_only=True)
         for drift in [{'workflow_revision_id':'other'}, {'roles':{}}, {'definitions':{}}, {'document_override':False}]:

@@ -1188,7 +1188,7 @@ fn a_workflow_declared_role_owns_its_controller_but_not_the_manager_workspace() 
         "workflow.start",
         Some(&project),
         json!({
-            "workflow_ref":workflow["id"],"orchestration":{"mode":"agent"},
+            "workflow_ref":workflow["id"],"orchestration":{"mode":"agent-workflow"},
             "role_agent_bindings":{"editor-controller:1":"editor-agent:1"}
         }),
     );

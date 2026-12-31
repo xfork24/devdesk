@@ -208,7 +208,7 @@ def start(args):
                     "software-development.agent-product-project-manager-codex-gpt-6-2-sol-high:2"}
     saved = client.command("project.configuration.update", context["project"], current["revision"], {
         "standard_ref": f"{STANDARD}:{args.version}", "role_agent_bindings": bindings,
-        "orchestration": {"mode": "agent"}, "harness_permission_ref": defaults["harness_permission_ref"],
+        "orchestration": {"mode": "agent-workflow"}, "harness_permission_ref": defaults["harness_permission_ref"],
         "sandbox_ref": defaults["sandbox_ref"], "sandbox_permission_ref": defaults["sandbox_permission_ref"],
     })
     assert saved["data"]["workflow_ref"] == f"{WORKFLOW}:{args.version}", saved["data"]["workflow_ref"]
@@ -228,7 +228,7 @@ def start(args):
         **scope, "entity_id": feature["id"], "expected_revision": feature["revision"],
         "work_configuration_ref": saved["id"], "command_id": uuid4().hex,
     })
-    run = {**context, "feature": feature["id"], "root": receipt["execution_id"], "mode": "agent",
+    run = {**context, "feature": feature["id"], "root": receipt["execution_id"], "mode": "agent-workflow",
            "github_repo": context["repository"], "mainline": context["branch"],
            "test_configuration": saved["data"]["test_configuration"],
            "workflow_ref": saved["data"]["workflow_ref"], "standard_ref": f"{STANDARD}:{args.version}"}

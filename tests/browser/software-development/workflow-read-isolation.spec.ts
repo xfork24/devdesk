@@ -1017,7 +1017,7 @@ test("经理页刷新只展开当前待处理交互，历史折叠后仍可查�
           jsonrpc: "2.0",
           id: call.id,
           result: {
-            driver: { data: { mode: "agent" } },
+            driver: { data: { mode: "agent-workflow" } },
             waiting: [
               {
                 instance_id: "read-instance",
@@ -2201,7 +2201,7 @@ test("manager shows the current blocker without scheduling configuration at desk
         driver: {
           revision: 7,
           data: {
-            mode: "agent",
+            mode: "agent-workflow",
             epoch: 1,
             reason: driverReason.slice(0, 256),
             reason_truncated: true,
@@ -2292,7 +2292,7 @@ test("经理页区分平台材料与人工输入，并保留过期的人工回�
       };
     else if (call.method === "query.workflow_driver")
       result = {
-        driver: { data: { mode: "agent" } },
+        driver: { data: { mode: "agent-workflow" } },
         waiting: [
           {
             instance_id: "child-input",
@@ -2414,7 +2414,7 @@ test("Agent 模式在经理页展示步骤人工确认并保留失败结果给�
       };
     else if (call.method === "query.workflow_driver")
       result = {
-        driver: { data: { mode: "agent" } },
+        driver: { data: { mode: "agent-workflow" } },
         workflow_approval_pending: true,
         waiting: [
           {
@@ -2875,7 +2875,7 @@ for (const catalogState of ["pending", "failed"] as const) {
           decisions: [],
         };
       } else if (call.method === "query.workflow_driver") {
-        result = { driver: { data: { mode: "agent", epoch: 7 } } };
+        result = { driver: { data: { mode: "agent-workflow", epoch: 7 } } };
       } else return route.fallback();
       await route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
     });
@@ -5103,7 +5103,7 @@ test("经理待接纳产物与真正的人工确认分别展示", async ({ page 
       };
     } else if (call.method === "query.workflow_driver") {
       result = {
-        driver: { id: "driver", data: { mode: "agent" } },
+        driver: { id: "driver", data: { mode: "agent-workflow" } },
         waiting: [
           {
             instance_id: "read-instance",

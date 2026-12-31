@@ -63,7 +63,7 @@ def start(client, scope, service, owner, requirement):
     config = client.call("query.project_configuration", **scope, view="selection")[
         "configuration"
     ]["data"]
-    assert config["orchestration"]["mode"] in {"agent_auto", "agent"}
+    assert config["orchestration"]["mode"] in {"agent-auto", "agent-workflow"}
     assert (
         config["role_agent_bindings"]["software-development.role-team-manager:3"]
         in MANAGERS
