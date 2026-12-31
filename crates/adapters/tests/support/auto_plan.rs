@@ -1060,7 +1060,10 @@ fn auto_plan_t22_saved_project_work_override_and_frozen_driver_survive_restart()
     let started = cmd(&e, "workflow.start", owner, json!({})).unwrap();
     let mut new_default = base;
     new_default["orchestration"] = json!({"mode":"agent-workflow"});
-    assert_eq!(save(new_default)["data"]["orchestration"]["mode"], "agent-workflow");
+    assert_eq!(
+        save(new_default)["data"]["orchestration"]["mode"],
+        "agent-workflow"
+    );
     drop(e);
     let e = engine(dir.path());
     let snapshot = e.store.snapshot().unwrap();

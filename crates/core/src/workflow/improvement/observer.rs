@@ -137,8 +137,10 @@ struct Seen {
 /// Whether a manager drives the run and decides in the operator's place. Under `rust` and
 /// `manual` people sign every decision, also while a manager handles one step for `rust`.
 fn managed(driver: &Value) -> bool {
-    matches!(driver["mode"].as_str(), Some("agent-workflow" | "agent-auto"))
-        && driver["origin"]["kind"] != "driver"
+    matches!(
+        driver["mode"].as_str(),
+        Some("agent-workflow" | "agent-auto")
+    ) && driver["origin"]["kind"] != "driver"
 }
 
 /// Keeps what can be read. A conflict passes, so the whole page is read again instead.

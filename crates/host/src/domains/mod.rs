@@ -1161,8 +1161,9 @@ fn dispatch_inner(
                 .transpose()?;
             let command = command_identity(&params)?;
             let mode = params.get("mode").map(|_| text("mode")).transpose()?;
-            if mode.is_some_and(|mode| !matches!(mode, "manual" | "rust" | "agent-workflow" | "agent-auto"))
-            {
+            if mode.is_some_and(|mode| {
+                !matches!(mode, "manual" | "rust" | "agent-workflow" | "agent-auto")
+            }) {
                 return Err(err(
                     "invalid_params",
                     "领域工作流需要 manual、rust、agent-workflow 或 agent-auto 模式",

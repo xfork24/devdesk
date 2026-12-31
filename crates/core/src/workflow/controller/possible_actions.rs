@@ -208,8 +208,7 @@ impl Engine {
         let (mut offers, mut waiting, mut later) = (vec![], vec![], vec![]);
         // Whoever paused a workflow resumes it.
         let changing = self.plan_changes(root_id)?;
-        let mut moving =
-            root.instance.paused || changing || self.root_awaits_decision(root_id)?;
+        let mut moving = root.instance.paused || changing || self.root_awaits_decision(root_id)?;
         let mut cursor = String::new();
         loop {
             let page = self.native_workflow_members(root_id, &cursor)?;
