@@ -104581,6 +104581,26 @@
         }
       }
     ],
+    "domain-onboarding.spec.trial_acceptance:7": [
+      {
+        "reference": "domain-onboarding.trial_acceptance:7",
+        "name": "Isolated Trial & Independent Business Acceptance",
+        "type": "delivery_type",
+        "version": 7,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.trial_acceptance_draft:1",
+        "name": "Structured Trial Acceptance Draft",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      }
+    ],
     "domain-onboarding.spec.understanding:1": [
       {
         "reference": "domain-onboarding.understanding:1",
@@ -104592,6 +104612,7 @@
         "kind": "reference"
       }
     ],
+    "domain-onboarding.trial-acceptance:1": [],
     "domain-onboarding.trial_acceptance:3": [
       {
         "reference": "domain-onboarding.onboarding:20",
@@ -104888,6 +104909,8 @@
         "port": "acceptance"
       }
     ],
+    "domain-onboarding.trial_acceptance:7": [],
+    "domain-onboarding.trial_acceptance_draft:1": [],
     "domain-onboarding.understanding:1": [],
     "engineering-tool-repository-prepare:1": [
       {

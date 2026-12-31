@@ -15,8 +15,10 @@ import {
   s1Passed,
   s2Passed,
   s3Deferred,
+  structuredScenario,
 } from "./fixtures.mjs";
 import { classifyOpenItem, evaluateTrialAcceptance } from "../validate.mjs";
+import { evaluateTrialAcceptance as evaluateStructured, handlers } from "../../../runtime/trial-acceptance.mjs";
 
 const ROOT = new URL("../../../", import.meta.url); // plugins/domain-onboarding
 const readJson = (rel) => JSON.parse(readFileSync(new URL(rel, ROOT), "utf8"));
@@ -248,4 +250,87 @@ test("trial-rules: 同规模合成数据纯函数检查与修复前后性能对�
   assert.equal(calls, 0, "检查必须为纯函数，不得新增任何取证或生产调用");
   assert.equal(res.submittable, true);
   assert.ok(afterMs < 1000, `${N} 条合成数据单次检查 ${afterMs}ms 超界（既有门槛为 5000ms，此处取更严的工程界）`);
+});
+
+test("structured trial: combined obligations pass and each deferred check reaches handover", () => {
+  const input = structuredScenario();
+  const run = handlers["domain-onboarding.trial-acceptance"];
+  const result = run(input);
+  assert.equal(result.submittable, true);
+  assert.deepEqual(result.items.map(({ verdict }) => verdict), ["passed", "not_reviewed"]);
+  assert.match(result.items[1].defer.first_order_check, /核对提交.*核对结果/);
+  assert.match(result.items[1].evidence, /核对提交.*核对结果/);
+  assert.equal(input.report.opinions[1].evidence, "复核了首单依赖。");
+
+  for (const field of ["build_id", "archive_sha256", "sample_sha256"]) {
+    const wrong = run({ ...input, report: { ...input.report, [field]: "other" } });
+    assert.equal(wrong.submittable, false);
+    assert.ok(wrong.problems.some(({ code, message }) => code === "candidate_mismatch" && message.includes(field)));
+  }
+});
+
+for (const [description, mutate, gap] of [
+  ["post-change baseline", ({ candidate }) => { candidate.trial.records[0].timing = "after_change"; }, /baseline.*时点/],
+  ["middle record in another project", ({ candidate }) => { candidate.trial.records[2].project = "other"; }, /trace.*项目/],
+  ["last record for another candidate", ({ candidate }) => { candidate.trial.records[3].candidate = "other"; }, /trace.*候选/],
+  ["broken sequence", ({ candidate }) => { candidate.trial.records[3].sequence = 4; }, /trace.*序号/],
+  ["replacement file from same original set", ({ candidate }) => { candidate.trial.records[5].source_id = "orig-3"; }, /files.*orig-2/],
+  ["omitted comparison dimension", ({ candidate }) => { candidate.trial.records[5].compared.pop(); }, /files.*列数/],
+  ["duplicate candidate record ID", ({ candidate }) => { candidate.trial.records.push(candidate.trial.records[5]); }, /files.*凭据/],
+  ["duplicate readback for the same original", ({ candidate }) => { candidate.trial.records[5].source_id = "orig-1"; }, /files.*重复回读/],
+]) {
+  test(`structured trial rejects ${description}`, () => {
+    const input = structuredScenario();
+    mutate(input);
+    const result = evaluateStructured(input);
+    const failed = item(result, "combined");
+    assert.equal(result.submittable, false);
+    assert.equal(failed.verdict, "failed");
+    fiveElements(failed.error);
+    assert.match(failed.error.evidence_gap, gap);
+  });
+}
+
+test("structured trial: an echoed receipt cannot support isolation or be hidden by defer", () => {
+  const input = structuredScenario();
+  const { candidate, report } = input;
+  report.opinions[1].obligations.push({
+    id: "isolation", type: "pre_launch_isolation", owner: "授权运维岗", credentials: [report.receipts[0]],
+  });
+  const failed = item(evaluateStructured(input), "handover");
+  assert.equal(failed.verdict, "failed");
+  assert.match(failed.error.evidence_gap, /isolation/);
+  assert.match(failed.error.return_step, /隔离试装取证/);
+
+  candidate.trial.records.push({
+    id: "isolated-check", kind: "pre_launch_isolation", project: candidate.trial.project, candidate: candidate.build_id,
+  });
+  report.opinions[1].obligations.at(-1).credentials = ["isolated-check"];
+  assert.equal(evaluateStructured(input).submittable, true);
+});
+
+test("structured trial: reused evidence blocks both claims and partial repair reports remaining gaps", () => {
+  const input = structuredScenario();
+  const { candidate, report } = input;
+  const baseline = report.opinions[0].obligations[0];
+  candidate.evidence.open.push({ id: "another", text: "另一项基线核查" });
+  report.opinions.push({
+    id: "another", verdict: "passed", evidence: "基线检查", obligations: [{ ...baseline, id: "another-baseline" }],
+  });
+  const reused = evaluateStructured(input);
+  for (const id of ["combined", "another"]) {
+    assert.match(item(reused, id).error.evidence_gap, /重复引用/);
+  }
+
+  candidate.evidence.open.pop();
+  report.opinions.pop();
+  candidate.trial.records = [];
+  let result = evaluateStructured(input);
+  assert.match(item(result, "combined").error.return_step, /研发核查原始记录.*授权运维隔离试装取证/);
+
+  candidate.trial.records.push(fullRecords()[0]);
+  result = evaluateStructured(input);
+  assert.doesNotMatch(item(result, "combined").error.evidence_gap, /baseline/);
+  assert.match(item(result, "combined").error.evidence_gap, /trace.*files/);
+  assert.equal(result.submittable, false);
 });

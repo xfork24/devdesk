@@ -54,3 +54,44 @@ export const s2Passed = () => ({
 export const s1Passed = () => ({ id: "S1", verdict: "passed", evidence: "依据 ev-base-1 改码前基线记录，绑定本候选" });
 
 export const fullPassReport = () => baseReport([s1Passed(), s2Passed(), s3Deferred()]);
+
+export function structuredScenario() {
+  const candidate = baseCandidate(fullRecords(), "proj-iso-1", [
+    { id: "combined", text: SIGNED_BRIEF.map(({ text }) => text).slice(0, 2).join(" ") },
+    { id: "handover", text: "由正式首单确认权限与结果。" },
+  ]);
+  candidate.archive = { sha256: "example-archive" };
+  candidate.sample = { sha256: "example-sample" };
+  const report = {
+    ...baseReport([
+      {
+        id: "combined", verdict: "passed", evidence: "复核了已签现场义务。",
+        obligations: [
+          { id: "baseline", type: "pre_change_baseline", owner: "研发岗", credentials: ["ev-base-1"] },
+          {
+            id: "trace", type: "version_roundtrip", owner: "授权运维岗",
+            credentials: ["ev-round-1", "ev-round-2", "ev-round-3"],
+            chain: ["v1", "v2", "v1"], sequences: [1, 2, 3],
+          },
+          {
+            id: "files", type: "readback", owner: "授权运维岗",
+            credentials: ["ev-read-1", "ev-read-2"],
+            source_ids: ["orig-1", "orig-2"], dimensions: ["名称", "摘要", "列数"],
+          },
+        ],
+      },
+      {
+        id: "handover", verdict: "not_reviewed", evidence: "复核了首单依赖。",
+        defer: { reason: "需要正式首单", first_order_check: "核对提交与结果" },
+        obligations: ["核对提交", "核对结果"].map((check, i) => ({
+          id: `first-order-${i}`, type: "first_order", owner: "试点人",
+          reason: "需要正式首单", first_order_check: check,
+        })),
+      },
+    ]),
+    build_id: candidate.build_id,
+    archive_sha256: candidate.archive.sha256,
+    sample_sha256: candidate.sample.sha256,
+  };
+  return { candidate, report };
+}

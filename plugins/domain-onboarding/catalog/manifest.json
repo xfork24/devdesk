@@ -2031,6 +2031,7 @@
    "spec/spec.trial_acceptance-v4.json",
    "spec/spec.trial_acceptance-v5.json",
    "spec/spec.trial_acceptance-v6.json",
+   "spec/spec.trial_acceptance-v7.json",
    "spec/spec.publication-v1.json",
    "spec/spec.first_review-v4.json",
    "spec/spec.interview_notes-v2.json",
@@ -2071,6 +2072,8 @@
    "delivery_type/trial_acceptance-v4.json",
    "delivery_type/trial_acceptance-v5.json",
    "delivery_type/trial_acceptance-v6.json",
+   "delivery_type/trial_acceptance-v7.json",
+   "delivery_type/trial_acceptance_draft-v1.json",
    "delivery_type/publication-v1.json",
    "delivery_type/first_review-v4.json",
    "delivery_type/interview_notes-v2.json",
@@ -2084,6 +2087,7 @@
    "delivery_type/onboarding_definition-v8.json",
    "delivery_type/onboarding_definition-v9.json"
   ],
+  "tool": ["tool/tool.trial-acceptance-v1.json"],
   "workflow": [
    "workflow/clarification-v10.json",
    "workflow/clarification-v11.json",
