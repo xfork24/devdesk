@@ -13,7 +13,7 @@
   },
   "platform_agents": {
     "finding_diagnosis": "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra:3",
-    "source_repair": "builtin-devdesk-agent-administrator-codex-gpt-6-3-astra:3"
+    "source_repair": "builtin-devdesk-agent-administrator-codex-gpt-6-3-astra:4"
   },
   "tool_selections": {
     "material.process.assistant": [
@@ -43,7 +43,7 @@
     ]
   },
   "role_agent_bindings": {
-    "builtin-devdesk-role-administrator:2": "builtin-devdesk-agent-administrator:5",
+    "builtin-devdesk-role-administrator:2": "builtin-devdesk-agent-administrator:6",
     "builtin-devdesk-role-assistant:1": "builtin-devdesk-agent-assistant-codex-gpt-6-2-sol:3"
   }
 }

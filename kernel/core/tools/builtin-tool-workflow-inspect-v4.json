@@ -1,0 +1,69 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-workflow-inspect",
+  "revision": 4,
+  "name": "Inspect Workflow",
+  "scope": "global",
+  "data": {
+    "qualified_name": "workflow.inspect",
+    "description": "仅读取当前流程根及其子流程的整体状态，包括各步骤状态、计划修订与恢复建议。跨项目委托进度请在已有授权时使用 query.workflow_delegation。instance_id 优先于兼容参数 id，两者均省略时使用当前根。",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance_id": {
+          "type": "string",
+          "description": "仅接受当前流程根或其子流程的实例编号。优先于兼容参数 id，两者均省略时使用当前根。跨项目委托进度请在已有授权时使用 query.workflow_delegation。"
+        },
+        "id": {
+          "type": "string",
+          "description": "instance_id 的兼容参数，仅适用于当前流程根及其子流程。未提供 instance_id 时使用 id，两者均省略时使用当前根。跨项目委托进度请在已有授权时使用 query.workflow_delegation。"
+        },
+        "plan_revision_id": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "control_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "decision_ref": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_bytes": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 65536
+        },
+        "value_digest": {
+          "type": "string"
+        },
+        "view": {
+          "type": "string",
+          "enum": [
+            "summary",
+            "full"
+          ],
+          "description": "Use summary for healthy control/readiness; full retains complete frozen contracts for deliberate plan changes. Summary intentionally reports document_complete=false; read exact contracts with execution.inspect part=contract when needed."
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "description": "Read bounded workflow control facts. Prefer view=summary: exact versions, readiness/actions, dependencies, output refs and Human gates without repeating full task/contracts or Delivery schemas. Use view=full when the full contract is actually needed. With decision_ref, read immutable Human arguments in chunks."
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}
