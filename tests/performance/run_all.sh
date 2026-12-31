@@ -17,6 +17,7 @@ set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
 out=${1:?usage: run_all.sh OUTPUT_DIRECTORY}
+case $out in /*) ;; *) out=$PWD/$out ;; esac
 if [ -e "$out" ]; then
   echo "output already exists: $out" >&2
   exit 1
@@ -146,10 +147,10 @@ step navigation env DEVDESK_BROWSER_SAMPLES="$browser_samples" \
   --host "$host" --web-dir web/dist/core --package target/web/software-development.zip \
   --output "$out/navigation" --history "$fixture_history" --browser
 wait_quiet
-step workflow-components env DEVDESK_WORKFLOW_PERF_OUTPUT="$PWD/$out/workflow-components.json" \
+step workflow-components env DEVDESK_WORKFLOW_PERF_OUTPUT="$out/workflow-components.json" \
   "$(test_binary workflow_performance)" --ignored --nocapture
 wait_quiet
-step storage-scaling env DEVDESK_STORAGE_PROFILE_OUTPUT="$PWD/$out/storage-scaling" \
+step storage-scaling env DEVDESK_STORAGE_PROFILE_OUTPUT="$out/storage-scaling" \
   "$(test_binary workflow_storage_scaling)" --include-ignored
 step advisory-bounds "$(test_binary advisory_read_bounds)"
 step lifecycle "$python" -B tests/performance/lifecycle_timing.py \

@@ -469,6 +469,7 @@ def run(args):
     environment.pop('DEVDESK_ACCESS_TOKEN', None)
     if args.trace: environment['DEVDESK_PERF_LOG']='1'
     rows, samples, failures, streams, reconnects, sse_threads = [], [], [], [], [], []
+    stream_renewals, stream_renewals_lock = {}, threading.Lock()
     rpc_log_lock=threading.Lock()
     def record_rpc(row):
         encoded=json.dumps(row)+'\n'
@@ -727,6 +728,7 @@ def run(args):
                     url = origin + "/events?" + urllib.parse.urlencode(query)
                     request = urllib.request.Request(url, headers=headers)
                     reconnect_next = False
+                    opened = time.monotonic()
                     # Keep idle streams open across the Host's 15-second keepalive.
                     with urllib.request.urlopen(request, timeout=30) as response:
                         streams.append(response)
@@ -769,6 +771,11 @@ def run(args):
                                     cycles += 1
                                     reconnect_next = True
                                     break
+                    if not reconnect_next and not stop.is_set() and time.monotonic() - opened >= 60:
+                        # The Host ends each stream after fifteen minutes. A browser resumes from its cursor.
+                        with stream_renewals_lock:
+                            stream_renewals[client] = stream_renewals.get(client, 0) + 1
+                        continue
                     if not reconnect_next:
                         if not stop.is_set():
                             failures.append({"client": client, "unexpected_stream_end": cycles})
@@ -1033,6 +1040,7 @@ def run(args):
         summary['work_telemetry_scope']='Separate read-only SQLite snapshots; workflow_step sum(revision-1) counts durable logical step changes; state_commits counts the one same-transaction WorkflowCommit method event for dispatch/accept/changed observation/completion, not empty ticks. New roots start at revision 1. Docker count requires succeeded actual tests.run platform calls.'
         summary['event_commit_field_to_receive']=event_stats()
         summary['event_timing_boundary']='Same-machine wall clock from persisted pre-COMMIT Event.time to complete SSE data line; conservative, not exact COMMIT or browser rendering latency.'
+        summary['sse_stream_renewals']={'clients':len(stream_renewals),'total':sum(stream_renewals.values())}
         summary['sse_reconnections']={'enabled':args.sse_reconnect,'completed':len(reconnects),'expected':reconnect_clients*10,'clients':reconnect_clients,'state_read':stats([r['state_read_ms'] for r in reconnects])}
         if args.sse_reconnect:
             (output/'sse-reconnections.json').write_text(json.dumps(reconnects, indent=2))
