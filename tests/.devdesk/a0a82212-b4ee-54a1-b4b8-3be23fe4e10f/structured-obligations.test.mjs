@@ -257,46 +257,68 @@ test("T4 AC-4 回读义务：保留第一份、删除第二份及意见相应文
   assert.ok(errSwap.evidence_gap.includes("report-beta"), "换成未签署指定的第 3 份时仍须指明 report-beta 未回读");
 });
 
-// ---- T5 AC-7：四组反例各自独立执行一次，均不得通过且报错指明具体不符项 ----
-test("T5 AC-7 四组反例：项目不一致（覆盖后续轨迹）、序号中断、换 ID 取件（换成同集合非签署指定的第 3 号）、比对不符（名称/摘要/列数逐项）各自独立拒收", () => {
+// ---- T5 AC-7：四组反例分别报告，保留既有断言 ----
+function runT5(records) {
   const text = "在同一隔离项目按 v1→v2→v1 办理合成样例并依次取得序号 1、2、3；随后按原文件 ID 回读第 1、2 号日报，与原记录逐份核对名称、摘要和列数。";
   const obligations = [obRound("M1-B"), obRead("M1-C")];
-  const run = (records) => adjudicate({
+  return adjudicate({
     candidate: candidate([{ id: "M1", text }], records),
     report: report([opinion("M1", "failed", obligations, "轨迹或回读取件与签署要求不符")]),
   });
+}
 
-  // a) 项目不一致——覆盖后续轨迹记录（第 2、3 条）
-  let res = run(fullSet().map((r) => (r.id === "ev-round-2" || r.id === "ev-round-3" ? { ...r, project: "proj-other-9" } : r)));
-  let err = expectFailed(res, "M1", "项目不一致");
+test("T5a AC-7 项目不一致", (t) => {
+  const res = runT5(fullSet().map((r) => (r.id === "ev-round-2" || r.id === "ev-round-3" ? { ...r, project: "proj-other-9" } : r)));
+  const err = expectFailed(res, "M1", "项目不一致");
   expectOpsPath(err, "项目不一致");
   assert.equal(res?.submittable, false);
+  for (const id of ["ev-round-2", "ev-round-3"]) {
+    assert.ok(err.evidence_gap.split("；").some((gap) => gap.includes(id) && gap.includes("项目")), id);
+  }
+  t.diagnostic(JSON.stringify(itemOf(res, "M1")));
+});
 
-  // b) 序号中断
-  res = run(fullSet().map((r) => (r.id === "ev-round-3" ? { ...r, sequence: 4 } : r)));
-  err = expectFailed(res, "M1", "序号中断");
+test("T5b AC-7 序号中断", (t) => {
+  const res = runT5(fullSet().map((r) => (r.id === "ev-round-3" ? { ...r, sequence: 4 } : r)));
+  const err = expectFailed(res, "M1", "序号中断");
   expectOpsPath(err, "序号中断");
   assert.equal(res?.submittable, false);
+  assert.match(err.evidence_gap, /ev-round-3[^；]*序号\s*4/);
+  t.diagnostic(JSON.stringify(itemOf(res, "M1")));
+});
 
-  // c) 换 ID 取件——换成同集合内非签署指定的第 3 号
-  res = run(fullSet().map((r) => (r.id === "ev-read-2" ? { ...r, source_id: "orig-3" } : r)));
-  err = expectFailed(res, "M1", "换 ID 取件");
+test("T5c AC-7 换 ID 取件", (t) => {
+  const res = runT5(fullSet().map((r) => (r.id === "ev-read-2" ? { ...r, source_id: "orig-3" } : r)));
+  const err = expectFailed(res, "M1", "换 ID 取件");
   expectOpsPath(err, "换 ID 取件");
   assert.ok(err.evidence_gap.includes("orig-2"), "换 ID 取件的报错须指明签署指定的 orig-2 未按原文件 ID 回读");
   assert.equal(res?.submittable, false);
+  t.diagnostic(JSON.stringify(itemOf(res, "M1")));
+});
 
-  // d) 比对不符——逐项变更名称、摘要、列数并断言具体缺口
+test("T5d AC-7 比对不符", (t) => {
   const dimCases = [
     ["名称", { match: false, diffs: ["名称"] }],
     ["摘要", { compared: ["名称", "列数"] }],
     ["列数", { compared: ["名称", "摘要"] }],
   ];
   for (const [dim, over] of dimCases) {
-    res = run(fullSet().map((r) => (r.id === "ev-read-2" ? { ...r, ...over } : r)));
-    err = expectFailed(res, "M1", `比对不符(${dim})`);
+    const res = runT5(fullSet().map((r) => (r.id === "ev-read-2" ? { ...r, ...over } : r)));
+    const err = expectFailed(res, "M1", `比对不符(${dim})`);
     expectOpsPath(err, `比对不符(${dim})`);
     assert.ok(err.evidence_gap.includes(dim), `比对不符的报错须指明具体维度 ${dim}`);
     assert.equal(res?.submittable, false);
+  }
+  // 覆盖三种明确不符。保留上面的缺少对照维度用例。
+  for (const dim of ["名称", "摘要", "列数"]) {
+    const over = { match: false, diffs: [dim] };
+    const res = runT5(fullSet().map((r) => (r.id === "ev-read-2" ? { ...r, ...over } : r)));
+    const label = `明确比对不符(${dim})`;
+    const err = expectFailed(res, "M1", label);
+    expectOpsPath(err, label);
+    assert.ok(err.evidence_gap.includes(`orig-2 的比对结果不符（${dim}）`), label);
+    assert.equal(res?.submittable, false);
+    t.diagnostic(JSON.stringify({ dimension: dim, ...itemOf(res, "M1") }));
   }
 });
 

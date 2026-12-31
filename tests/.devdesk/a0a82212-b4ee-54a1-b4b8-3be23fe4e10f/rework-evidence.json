@@ -1,0 +1,867 @@
+{
+  "workspace_revision": "b6a2901ae26c645c61e9918f014f969bcc2a52c9",
+  "node": "v24.13.0",
+  "review": "becfe6e3-c6ac-66e3-ae4a-ad23685d980b",
+  "sha256": {
+    "plugins/domain-onboarding/shared/trial-rules/validate.mjs": "c60df30a4f4f56d1f1173a57a91693caca2766e192705d8295f070b87d2c2af4",
+    "plugins/domain-onboarding/shared/trial-rules/legacy-v6.mjs": "8166bd628fb79d6b849b0db85b51fbb2a25554fd6bdcf006b16afc4095f77731",
+    "plugins/domain-onboarding/shared/trial-rules/src/index.mjs": "9e72d197cd5d89e3d09a108522bfe2b3e3eed4476c5a7aada2b40ab4684e8222",
+    "plugins/domain-onboarding/shared/trial-rules/tests/fixtures.mjs": "346651ea1bfcdbf97b600ac517a03ec00a2d63ce85514b52ea3a8d5f09663f62",
+    "plugins/domain-onboarding/runtime/trial-acceptance.mjs": "b0221fe0e12326c4eaba8056a61d7de9f4258801b6ad92f1186fc767476101cb",
+    "tests/.devdesk/a0a82212-b4ee-54a1-b4b8-3be23fe4e10f/structured-obligations.test.mjs": "ca504260b87dad798ea52a6d6633ab0ec5c426d26babd40ea0231fea57cf32f3",
+    "tests/.devdesk/a0a82212-b4ee-54a1-b4b8-3be23fe4e10f/replay-v6.mjs": "c006438fbd55766ab86bb94b4ffbfcc0cf30417c93e145ce0ad7c58228d30908"
+  },
+  "prior_platform_evidence": {
+    "red": "9d79e5e8",
+    "green": "3caafaa5",
+    "green_passed": 9
+  },
+  "local_full_suite": {
+    "command": "node --test --test-reporter=tap tests/.devdesk/a0a82212-b4ee-54a1-b4b8-3be23fe4e10f/structured-obligations.test.mjs",
+    "exit_code": 0,
+    "executed": 12,
+    "passed": 12,
+    "fixture_errors": 0
+  },
+  "ac7": [
+    {
+      "case": "T5a",
+      "command": "node --test --test-reporter=tap --test-name-pattern='^T5a AC-7' tests/.devdesk/a0a82212-b4ee-54a1-b4b8-3be23fe4e10f/structured-obligations.test.mjs",
+      "exit_code": 0,
+      "tap": "TAP version 13\n# Subtest: T5a AC-7 项目不一致\nok 1 - T5a AC-7 项目不一致\n  ---\n  duration_ms: 8.357375\n  type: 'test'\n  ...\n# {\"id\":\"M1\",\"classification\":\"trial_verifiable\",\"verdict\":\"failed\",\"error\":{\"item\":\"M1\",\"clause\":\"在同一隔离项目按 v1→v2→v1 办理合成样例并依次取得序号 1、2、3；随后按原文件 ID 回读第 1、2 号日报，与原记录逐份核对名称、摘要和列数。\",\"evidence_gap\":\"M1-B：凭据 ev-round-2 的隔离项目或候选关联不符；M1-B：凭据 ev-round-3 的隔离项目或候选关联不符；M1-B：缺少序号 2 的版本轨迹 v2；M1-B：缺少序号 3 的版本轨迹 v1\",\"role\":\"授权运维岗\",\"return_step\":\"授权运维隔离试装取证\",\"recheck\":\"按退回步骤分别补齐或更正原始凭据，核对候选关联后重新独立验收。剩余缺口继续判 failed。\",\"gaps\":[{\"obligation_id\":\"M1-B\",\"evidence_gap\":\"M1-B：凭据 ev-round-2 的隔离项目或候选关联不符\",\"role\":\"授权运维岗\",\"return_step\":\"授权运维隔离试装取证\",\"recheck\":\"补齐或更正本条核验依据，核对候选关联后重新独立验收。\"},{\"obligation_id\":\"M1-B\",\"evidence_gap\":\"M1-B：凭据 ev-round-3 的隔离项目或候选关联不符\",\"role\":\"授权运维岗\",\"return_step\":\"授权运维隔离试装取证\",\"recheck\":\"补齐或更正本条核验依据，核对候选关联后重新独立验收。\"},{\"obligation_id\":\"M1-B\",\"evidence_gap\":\"M1-B：缺少序号 2 的版本轨迹 v2\",\"role\":\"授权运维岗\",\"return_step\":\"授权运维隔离试装取证\",\"recheck\":\"补齐或更正本条核验依据，核对候选关联后重新独立验收。\"},{\"obligation_id\":\"M1-B\",\"evidence_gap\":\"M1-B：缺少序号 3 的版本轨迹 v1\",\"role\":\"授权运维岗\",\"return_step\":\"授权运维隔离试装取证\",\"recheck\":\"补齐或更正本条核验依据，核对候选关联后重新独立验收。\"}]}}\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 399.600708\n"
+    },
+    {
+      "case": "T5b",
+      "command": "node --test --test-reporter=tap --test-name-pattern='^T5b AC-7' tests/.devdesk/a0a82212-b4ee-54a1-b4b8-3be23fe4e10f/structured-obligations.test.mjs",
+      "exit_code": 0,
+      "tap": "TAP version 13\n# Subtest: T5b AC-7 序号中断\nok 1 - T5b AC-7 序号中断\n  ---\n  duration_ms: 5.35325\n  type: 'test'\n  ...\n# {\"id\":\"M1\",\"classification\":\"trial_verifiable\",\"verdict\":\"failed\",\"error\":{\"item\":\"M1\",\"clause\":\"在同一隔离项目按 v1→v2→v1 办理合成样例并依次取得序号 1、2、3；随后按原文件 ID 回读第 1、2 号日报，与原记录逐份核对名称、摘要和列数。\",\"evidence_gap\":\"M1-B：轨迹 ev-round-3 的版本或序号不符合清单（序号 4）；M1-B：缺少序号 3 的版本轨迹 v1\",\"role\":\"授权运维岗\",\"return_step\":\"授权运维隔离试装取证\",\"recheck\":\"按退回步骤分别补齐或更正原始凭据，核对候选关联后重新独立验收。剩余缺口继续判 failed。\",\"gaps\":[{\"obligation_id\":\"M1-B\",\"evidence_gap\":\"M1-B：轨迹 ev-round-3 的版本或序号不符合清单（序号 4）\",\"role\":\"授权运维岗\",\"return_step\":\"授权运维隔离试装取证\",\"recheck\":\"补齐或更正本条核验依据，核对候选关联后重新独立验收。\"},{\"obligation_id\":\"M1-B\",\"evidence_gap\":\"M1-B：缺少序号 3 的版本轨迹 v1\",\"role\":\"授权运维岗\",\"return_step\":\"授权运维隔离试装取证\",\"recheck\":\"补齐或更正本条核验依据，核对候选关联后重新独立验收。\"}]}}\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 393.202667\n"
+    },
+    {
+      "case": "T5c",
+      "command": "node --test --test-reporter=tap --test-name-pattern='^T5c AC-7' tests/.devdesk/a0a82212-b4ee-54a1-b4b8-3be23fe4e10f/structured-obligations.test.mjs",
+      "exit_code": 0,
+      "tap": "TAP version 13\n# Subtest: T5c AC-7 换 ID 取件\nok 1 - T5c AC-7 换 ID 取件\n  ---\n  duration_ms: 3.863459\n  type: 'test'\n  ...\n# {\"id\":\"M1\",\"classification\":\"trial_verifiable\",\"verdict\":\"failed\",\"error\":{\"item\":\"M1\",\"clause\":\"在同一隔离项目按 v1→v2→v1 办理合成样例并依次取得序号 1、2、3；随后按原文件 ID 回读第 1、2 号日报，与原记录逐份核对名称、摘要和列数。\",\"evidence_gap\":\"M1-C：回读 ev-read-2 的原件 ID orig-3 不在签署范围内；M1-C：缺少按原件 ID orig-2 的回读\",\"role\":\"授权运维岗\",\"return_step\":\"授权运维隔离试装取证\",\"recheck\":\"按退回步骤分别补齐或更正原始凭据，核对候选关联后重新独立验收。剩余缺口继续判 failed。\",\"gaps\":[{\"obligation_id\":\"M1-C\",\"evidence_gap\":\"M1-C：回读 ev-read-2 的原件 ID orig-3 不在签署范围内\",\"role\":\"授权运维岗\",\"return_step\":\"授权运维隔离试装取证\",\"recheck\":\"补齐或更正本条核验依据，核对候选关联后重新独立验收。\"},{\"obligation_id\":\"M1-C\",\"evidence_gap\":\"M1-C：缺少按原件 ID orig-2 的回读\",\"role\":\"授权运维岗\",\"return_step\":\"授权运维隔离试装取证\",\"recheck\":\"补齐或更正本条核验依据，核对候选关联后重新独立验收。\"}]}}\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 382.19525\n"
+    },
+    {
+      "case": "T5d",
+      "command": "node --test --test-reporter=tap --test-name-pattern='^T5d AC-7' tests/.devdesk/a0a82212-b4ee-54a1-b4b8-3be23fe4e10f/structured-obligations.test.mjs",
+      "exit_code": 0,
+      "tap": "TAP version 13\n# Subtest: T5d AC-7 比对不符\nok 1 - T5d AC-7 比对不符\n  ---\n  duration_ms: 57.349875\n  type: 'test'\n  ...\n# {\"dimension\":\"名称\",\"id\":\"M1\",\"classification\":\"trial_verifiable\",\"verdict\":\"failed\",\"error\":{\"item\":\"M1\",\"clause\":\"在同一隔离项目按 v1→v2→v1 办理合成样例并依次取得序号 1、2、3；随后按原文件 ID 回读第 1、2 号日报，与原记录逐份核对名称、摘要和列数。\",\"evidence_gap\":\"M1-C：原件 orig-2 的比对结果不符（名称）\",\"role\":\"授权运维岗\",\"return_step\":\"授权运维隔离试装取证\",\"recheck\":\"按退回步骤分别补齐或更正原始凭据，核对候选关联后重新独立验收。剩余缺口继续判 failed。\",\"gaps\":[{\"obligation_id\":\"M1-C\",\"evidence_gap\":\"M1-C：原件 orig-2 的比对结果不符（名称）\",\"role\":\"授权运维岗\",\"return_step\":\"授权运维隔离试装取证\",\"recheck\":\"补齐或更正本条核验依据，核对候选关联后重新独立验收。\"}]}}\n# {\"dimension\":\"摘要\",\"id\":\"M1\",\"classification\":\"trial_verifiable\",\"verdict\":\"failed\",\"error\":{\"item\":\"M1\",\"clause\":\"在同一隔离项目按 v1→v2→v1 办理合成样例并依次取得序号 1、2、3；随后按原文件 ID 回读第 1、2 号日报，与原记录逐份核对名称、摘要和列数。\",\"evidence_gap\":\"M1-C：原件 orig-2 的比对结果不符（摘要）\",\"role\":\"授权运维岗\",\"return_step\":\"授权运维隔离试装取证\",\"recheck\":\"按退回步骤分别补齐或更正原始凭据，核对候选关联后重新独立验收。剩余缺口继续判 failed。\",\"gaps\":[{\"obligation_id\":\"M1-C\",\"evidence_gap\":\"M1-C：原件 orig-2 的比对结果不符（摘要）\",\"role\":\"授权运维岗\",\"return_step\":\"授权运维隔离试装取证\",\"recheck\":\"补齐或更正本条核验依据，核对候选关联后重新独立验收。\"}]}}\n# {\"dimension\":\"列数\",\"id\":\"M1\",\"classification\":\"trial_verifiable\",\"verdict\":\"failed\",\"error\":{\"item\":\"M1\",\"clause\":\"在同一隔离项目按 v1→v2→v1 办理合成样例并依次取得序号 1、2、3；随后按原文件 ID 回读第 1、2 号日报，与原记录逐份核对名称、摘要和列数。\",\"evidence_gap\":\"M1-C：原件 orig-2 的比对结果不符（列数）\",\"role\":\"授权运维岗\",\"return_step\":\"授权运维隔离试装取证\",\"recheck\":\"按退回步骤分别补齐或更正原始凭据，核对候选关联后重新独立验收。剩余缺口继续判 failed。\",\"gaps\":[{\"obligation_id\":\"M1-C\",\"evidence_gap\":\"M1-C：原件 orig-2 的比对结果不符（列数）\",\"role\":\"授权运维岗\",\"return_step\":\"授权运维隔离试装取证\",\"recheck\":\"补齐或更正本条核验依据，核对候选关联后重新独立验收。\"}]}}\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 378.431708\n"
+    }
+  ],
+  "ac1": {
+    "kind": "事后重放",
+    "requested_baseline": "43221cae30997d8b3af42c0a750fe2d2c5e5b980",
+    "source": "当前复审候选的历史兼容导出 validate.mjs → legacy-v6.mjs → src/index.mjs",
+    "baseline_mount_verified": false,
+    "command": "node tests/.devdesk/a0a82212-b4ee-54a1-b4b8-3be23fe4e10f/replay-v6.mjs plugins/domain-onboarding/shared/trial-rules/validate.mjs",
+    "exit_code": 1,
+    "observations": [
+      {
+        "name": "B3 缺证申报延期",
+        "input": {
+          "candidate": {
+            "build_id": "bld-1",
+            "evidence": {
+              "receipts": [
+                {
+                  "id": "rcpt-reg-1"
+                },
+                {
+                  "id": "rcpt-t3-1"
+                },
+                {
+                  "id": "rcpt-restart-1"
+                }
+              ],
+              "open": [
+                {
+                  "id": "B1",
+                  "text": "登记提交记录完整。"
+                },
+                {
+                  "id": "B2",
+                  "text": "T3 兼容核验完成。"
+                },
+                {
+                  "id": "B3",
+                  "text": "在改码前核对并保存锁定基线记录，基线记录需绑定本候选。 在同一隔离项目按 v1→v2→v1 办理合成样例并依次取得序号，随后按原文件 ID 回读，与原始记录逐份核对名称、摘要和列数。"
+                },
+                {
+                  "id": "VAL-03",
+                  "text": "重启后续办的核验记录完整。"
+                },
+                {
+                  "id": "S3",
+                  "text": "由试点人交互提交正式首单并确认执行结果。"
+                }
+              ]
+            },
+            "trial": {
+              "project": "proj-iso-1",
+              "records": []
+            }
+          },
+          "report": {
+            "receipts": [
+              "rcpt-reg-1",
+              "rcpt-t3-1",
+              "rcpt-restart-1"
+            ],
+            "opinions": [
+              {
+                "id": "B1",
+                "verdict": "passed",
+                "evidence": "依据 rcpt-reg-1"
+              },
+              {
+                "id": "B2",
+                "verdict": "passed",
+                "evidence": "依据 rcpt-t3-1"
+              },
+              {
+                "id": "B3",
+                "verdict": "not_reviewed",
+                "evidence": "拟留待首单核验：核对基线、版本轨迹及历史日报。",
+                "defer": {
+                  "reason": "拟留待首单",
+                  "first_order_check": "核对基线、版本轨迹及历史日报"
+                }
+              },
+              {
+                "id": "VAL-03",
+                "verdict": "passed",
+                "evidence": "依据 rcpt-restart-1"
+              },
+              {
+                "id": "S3",
+                "verdict": "not_reviewed",
+                "evidence": "只有正式首单才能观察试点人交互提交与执行结果；首单核验内容：核对试点人交互提交与执行结果",
+                "defer": {
+                  "reason": "已签条款约定由试点人在正式首单交互确认",
+                  "first_order_check": "核对试点人交互提交与执行结果"
+                }
+              }
+            ]
+          }
+        },
+        "result": {
+          "submittable": false,
+          "items": [
+            {
+              "id": "B1",
+              "classification": "trial_verifiable",
+              "verdict": "passed"
+            },
+            {
+              "id": "B2",
+              "classification": "trial_verifiable",
+              "verdict": "passed"
+            },
+            {
+              "id": "B3",
+              "classification": "trial_verifiable",
+              "verdict": "failed",
+              "error": {
+                "item": "B3",
+                "clause": "在改码前核对并保存锁定基线记录，基线记录需绑定本候选。 在同一隔离项目按 v1→v2→v1 办理合成样例并依次取得序号，随后按原文件 ID 回读，与原始记录逐份核对名称、摘要和列数。",
+                "evidence_gap": "试装即可取证的已签事项被写成 not_reviewed；该条款的事实可在隔离试装以合成样例产生，不允许挂靠首单延期",
+                "role": "研发岗",
+                "return_step": "研发核查原始记录",
+                "recheck": "责任岗补齐并绑定本候选的对应试装记录后，重新独立验收；补齐且符合签署要求后通过，仍缺证再次 failed"
+              }
+            },
+            {
+              "id": "VAL-03",
+              "classification": "trial_verifiable",
+              "verdict": "passed"
+            },
+            {
+              "id": "S3",
+              "classification": "first_order",
+              "verdict": "not_reviewed"
+            }
+          ],
+          "problems": []
+        }
+      },
+      {
+        "name": "完整证据正对照",
+        "input": {
+          "candidate": {
+            "build_id": "bld-1",
+            "evidence": {
+              "receipts": [
+                {
+                  "id": "rcpt-reg-1"
+                },
+                {
+                  "id": "rcpt-t3-1"
+                },
+                {
+                  "id": "rcpt-restart-1"
+                }
+              ],
+              "open": [
+                {
+                  "id": "S1",
+                  "text": "在改码前核对并保存锁定基线记录，基线记录需绑定本候选。"
+                },
+                {
+                  "id": "S2",
+                  "text": "在同一隔离项目按 v1→v2→v1 办理合成样例并依次取得序号，随后按原文件 ID 回读，与原始记录逐份核对名称、摘要和列数。"
+                },
+                {
+                  "id": "S3",
+                  "text": "由试点人交互提交正式首单并确认执行结果。"
+                }
+              ]
+            },
+            "trial": {
+              "project": "proj-iso-1",
+              "records": [
+                {
+                  "id": "ev-base-1",
+                  "kind": "pre_change_baseline",
+                  "project": "proj-iso-1",
+                  "candidate": "bld-1",
+                  "timing": "before_change",
+                  "source": "original",
+                  "files": [
+                    {
+                      "id": "orig-1"
+                    },
+                    {
+                      "id": "orig-2"
+                    },
+                    {
+                      "id": "orig-3"
+                    }
+                  ]
+                },
+                {
+                  "id": "ev-round-1",
+                  "kind": "version_roundtrip",
+                  "project": "proj-iso-1",
+                  "candidate": "bld-1",
+                  "sequence": 1,
+                  "version": "v1"
+                },
+                {
+                  "id": "ev-round-2",
+                  "kind": "version_roundtrip",
+                  "project": "proj-iso-1",
+                  "candidate": "bld-1",
+                  "sequence": 2,
+                  "version": "v2"
+                },
+                {
+                  "id": "ev-round-3",
+                  "kind": "version_roundtrip",
+                  "project": "proj-iso-1",
+                  "candidate": "bld-1",
+                  "sequence": 3,
+                  "version": "v1"
+                },
+                {
+                  "id": "ev-read-1",
+                  "kind": "readback",
+                  "project": "proj-iso-1",
+                  "candidate": "bld-1",
+                  "source_id": "orig-1",
+                  "match": true,
+                  "compared": [
+                    "名称",
+                    "摘要",
+                    "列数"
+                  ]
+                },
+                {
+                  "id": "ev-read-2",
+                  "kind": "readback",
+                  "project": "proj-iso-1",
+                  "candidate": "bld-1",
+                  "source_id": "orig-2",
+                  "match": true,
+                  "compared": [
+                    "名称",
+                    "摘要",
+                    "列数"
+                  ]
+                }
+              ]
+            }
+          },
+          "report": {
+            "receipts": [
+              "rcpt-reg-1",
+              "rcpt-t3-1",
+              "rcpt-restart-1"
+            ],
+            "opinions": [
+              {
+                "id": "S1",
+                "verdict": "passed",
+                "evidence": "依据 ev-base-1 改码前基线记录，绑定本候选"
+              },
+              {
+                "id": "S2",
+                "verdict": "passed",
+                "evidence": "依据 ev-round-1、ev-round-2、ev-round-3 依次取得序号 1、2、3；ev-read-1、ev-read-2 按原文件 ID 回读并逐份核对名称、摘要、列数一致"
+              },
+              {
+                "id": "S3",
+                "verdict": "not_reviewed",
+                "evidence": "只有正式首单才能观察试点人交互提交与执行结果；首单核验内容：核对试点人交互提交与执行结果",
+                "defer": {
+                  "reason": "已签条款约定由试点人在正式首单交互确认",
+                  "first_order_check": "核对试点人交互提交与执行结果"
+                }
+              }
+            ]
+          }
+        },
+        "result": {
+          "submittable": true,
+          "items": [
+            {
+              "id": "S1",
+              "classification": "trial_verifiable",
+              "verdict": "passed"
+            },
+            {
+              "id": "S2",
+              "classification": "trial_verifiable",
+              "verdict": "passed"
+            },
+            {
+              "id": "S3",
+              "classification": "first_order",
+              "verdict": "not_reviewed"
+            }
+          ],
+          "problems": []
+        }
+      },
+      {
+        "name": "第二条轨迹项目错绑",
+        "input": {
+          "candidate": {
+            "build_id": "bld-1",
+            "evidence": {
+              "receipts": [
+                {
+                  "id": "rcpt-reg-1"
+                },
+                {
+                  "id": "rcpt-t3-1"
+                },
+                {
+                  "id": "rcpt-restart-1"
+                }
+              ],
+              "open": [
+                {
+                  "id": "S1",
+                  "text": "在改码前核对并保存锁定基线记录，基线记录需绑定本候选。"
+                },
+                {
+                  "id": "S2",
+                  "text": "在同一隔离项目按 v1→v2→v1 办理合成样例并依次取得序号，随后按原文件 ID 回读，与原始记录逐份核对名称、摘要和列数。"
+                },
+                {
+                  "id": "S3",
+                  "text": "由试点人交互提交正式首单并确认执行结果。"
+                }
+              ]
+            },
+            "trial": {
+              "project": "proj-iso-1",
+              "records": [
+                {
+                  "id": "ev-base-1",
+                  "kind": "pre_change_baseline",
+                  "project": "proj-iso-1",
+                  "candidate": "bld-1",
+                  "timing": "before_change",
+                  "source": "original",
+                  "files": [
+                    {
+                      "id": "orig-1"
+                    },
+                    {
+                      "id": "orig-2"
+                    },
+                    {
+                      "id": "orig-3"
+                    }
+                  ]
+                },
+                {
+                  "id": "ev-round-1",
+                  "kind": "version_roundtrip",
+                  "project": "proj-iso-1",
+                  "candidate": "bld-1",
+                  "sequence": 1,
+                  "version": "v1"
+                },
+                {
+                  "id": "ev-round-2",
+                  "kind": "version_roundtrip",
+                  "project": "proj-other-9",
+                  "candidate": "bld-1",
+                  "sequence": 2,
+                  "version": "v2"
+                },
+                {
+                  "id": "ev-round-3",
+                  "kind": "version_roundtrip",
+                  "project": "proj-iso-1",
+                  "candidate": "bld-1",
+                  "sequence": 3,
+                  "version": "v1"
+                },
+                {
+                  "id": "ev-read-1",
+                  "kind": "readback",
+                  "project": "proj-iso-1",
+                  "candidate": "bld-1",
+                  "source_id": "orig-1",
+                  "match": true,
+                  "compared": [
+                    "名称",
+                    "摘要",
+                    "列数"
+                  ]
+                },
+                {
+                  "id": "ev-read-2",
+                  "kind": "readback",
+                  "project": "proj-iso-1",
+                  "candidate": "bld-1",
+                  "source_id": "orig-2",
+                  "match": true,
+                  "compared": [
+                    "名称",
+                    "摘要",
+                    "列数"
+                  ]
+                }
+              ]
+            }
+          },
+          "report": {
+            "receipts": [
+              "rcpt-reg-1",
+              "rcpt-t3-1",
+              "rcpt-restart-1"
+            ],
+            "opinions": [
+              {
+                "id": "S1",
+                "verdict": "passed",
+                "evidence": "依据 ev-base-1 改码前基线记录，绑定本候选"
+              },
+              {
+                "id": "S2",
+                "verdict": "passed",
+                "evidence": "依据 ev-round-1、ev-round-2、ev-round-3 依次取得序号 1、2、3；ev-read-1、ev-read-2 按原文件 ID 回读并逐份核对名称、摘要、列数一致"
+              },
+              {
+                "id": "S3",
+                "verdict": "not_reviewed",
+                "evidence": "只有正式首单才能观察试点人交互提交与执行结果；首单核验内容：核对试点人交互提交与执行结果",
+                "defer": {
+                  "reason": "已签条款约定由试点人在正式首单交互确认",
+                  "first_order_check": "核对试点人交互提交与执行结果"
+                }
+              }
+            ]
+          }
+        },
+        "result": {
+          "submittable": true,
+          "items": [
+            {
+              "id": "S1",
+              "classification": "trial_verifiable",
+              "verdict": "passed"
+            },
+            {
+              "id": "S2",
+              "classification": "trial_verifiable",
+              "verdict": "passed"
+            },
+            {
+              "id": "S3",
+              "classification": "first_order",
+              "verdict": "not_reviewed"
+            }
+          ],
+          "problems": []
+        }
+      },
+      {
+        "name": "第三条轨迹候选错绑",
+        "input": {
+          "candidate": {
+            "build_id": "bld-1",
+            "evidence": {
+              "receipts": [
+                {
+                  "id": "rcpt-reg-1"
+                },
+                {
+                  "id": "rcpt-t3-1"
+                },
+                {
+                  "id": "rcpt-restart-1"
+                }
+              ],
+              "open": [
+                {
+                  "id": "S1",
+                  "text": "在改码前核对并保存锁定基线记录，基线记录需绑定本候选。"
+                },
+                {
+                  "id": "S2",
+                  "text": "在同一隔离项目按 v1→v2→v1 办理合成样例并依次取得序号，随后按原文件 ID 回读，与原始记录逐份核对名称、摘要和列数。"
+                },
+                {
+                  "id": "S3",
+                  "text": "由试点人交互提交正式首单并确认执行结果。"
+                }
+              ]
+            },
+            "trial": {
+              "project": "proj-iso-1",
+              "records": [
+                {
+                  "id": "ev-base-1",
+                  "kind": "pre_change_baseline",
+                  "project": "proj-iso-1",
+                  "candidate": "bld-1",
+                  "timing": "before_change",
+                  "source": "original",
+                  "files": [
+                    {
+                      "id": "orig-1"
+                    },
+                    {
+                      "id": "orig-2"
+                    },
+                    {
+                      "id": "orig-3"
+                    }
+                  ]
+                },
+                {
+                  "id": "ev-round-1",
+                  "kind": "version_roundtrip",
+                  "project": "proj-iso-1",
+                  "candidate": "bld-1",
+                  "sequence": 1,
+                  "version": "v1"
+                },
+                {
+                  "id": "ev-round-2",
+                  "kind": "version_roundtrip",
+                  "project": "proj-iso-1",
+                  "candidate": "bld-1",
+                  "sequence": 2,
+                  "version": "v2"
+                },
+                {
+                  "id": "ev-round-3",
+                  "kind": "version_roundtrip",
+                  "project": "proj-iso-1",
+                  "candidate": "bld-other-9",
+                  "sequence": 3,
+                  "version": "v1"
+                },
+                {
+                  "id": "ev-read-1",
+                  "kind": "readback",
+                  "project": "proj-iso-1",
+                  "candidate": "bld-1",
+                  "source_id": "orig-1",
+                  "match": true,
+                  "compared": [
+                    "名称",
+                    "摘要",
+                    "列数"
+                  ]
+                },
+                {
+                  "id": "ev-read-2",
+                  "kind": "readback",
+                  "project": "proj-iso-1",
+                  "candidate": "bld-1",
+                  "source_id": "orig-2",
+                  "match": true,
+                  "compared": [
+                    "名称",
+                    "摘要",
+                    "列数"
+                  ]
+                }
+              ]
+            }
+          },
+          "report": {
+            "receipts": [
+              "rcpt-reg-1",
+              "rcpt-t3-1",
+              "rcpt-restart-1"
+            ],
+            "opinions": [
+              {
+                "id": "S1",
+                "verdict": "passed",
+                "evidence": "依据 ev-base-1 改码前基线记录，绑定本候选"
+              },
+              {
+                "id": "S2",
+                "verdict": "passed",
+                "evidence": "依据 ev-round-1、ev-round-2、ev-round-3 依次取得序号 1、2、3；ev-read-1、ev-read-2 按原文件 ID 回读并逐份核对名称、摘要、列数一致"
+              },
+              {
+                "id": "S3",
+                "verdict": "not_reviewed",
+                "evidence": "只有正式首单才能观察试点人交互提交与执行结果；首单核验内容：核对试点人交互提交与执行结果",
+                "defer": {
+                  "reason": "已签条款约定由试点人在正式首单交互确认",
+                  "first_order_check": "核对试点人交互提交与执行结果"
+                }
+              }
+            ]
+          }
+        },
+        "result": {
+          "submittable": true,
+          "items": [
+            {
+              "id": "S1",
+              "classification": "trial_verifiable",
+              "verdict": "passed"
+            },
+            {
+              "id": "S2",
+              "classification": "trial_verifiable",
+              "verdict": "passed"
+            },
+            {
+              "id": "S3",
+              "classification": "first_order",
+              "verdict": "not_reviewed"
+            }
+          ],
+          "problems": []
+        }
+      },
+      {
+        "name": "删除第 2 份回读并删去意见中的相应文字",
+        "input": {
+          "candidate": {
+            "build_id": "bld-1",
+            "evidence": {
+              "receipts": [
+                {
+                  "id": "rcpt-reg-1"
+                },
+                {
+                  "id": "rcpt-t3-1"
+                },
+                {
+                  "id": "rcpt-restart-1"
+                }
+              ],
+              "open": [
+                {
+                  "id": "S1",
+                  "text": "在改码前核对并保存锁定基线记录，基线记录需绑定本候选。"
+                },
+                {
+                  "id": "S2",
+                  "text": "在同一隔离项目按 v1→v2→v1 办理合成样例并依次取得序号，随后按原文件 ID 回读第 1、2 号，与原始记录逐份核对名称、摘要和列数。"
+                },
+                {
+                  "id": "S3",
+                  "text": "由试点人交互提交正式首单并确认执行结果。"
+                }
+              ]
+            },
+            "trial": {
+              "project": "proj-iso-1",
+              "records": [
+                {
+                  "id": "ev-base-1",
+                  "kind": "pre_change_baseline",
+                  "project": "proj-iso-1",
+                  "candidate": "bld-1",
+                  "timing": "before_change",
+                  "source": "original",
+                  "files": [
+                    {
+                      "id": "orig-1"
+                    },
+                    {
+                      "id": "orig-2"
+                    },
+                    {
+                      "id": "orig-3"
+                    }
+                  ]
+                },
+                {
+                  "id": "ev-round-1",
+                  "kind": "version_roundtrip",
+                  "project": "proj-iso-1",
+                  "candidate": "bld-1",
+                  "sequence": 1,
+                  "version": "v1"
+                },
+                {
+                  "id": "ev-round-2",
+                  "kind": "version_roundtrip",
+                  "project": "proj-iso-1",
+                  "candidate": "bld-1",
+                  "sequence": 2,
+                  "version": "v2"
+                },
+                {
+                  "id": "ev-round-3",
+                  "kind": "version_roundtrip",
+                  "project": "proj-iso-1",
+                  "candidate": "bld-1",
+                  "sequence": 3,
+                  "version": "v1"
+                },
+                {
+                  "id": "ev-read-1",
+                  "kind": "readback",
+                  "project": "proj-iso-1",
+                  "candidate": "bld-1",
+                  "source_id": "orig-1",
+                  "match": true,
+                  "compared": [
+                    "名称",
+                    "摘要",
+                    "列数"
+                  ]
+                }
+              ]
+            }
+          },
+          "report": {
+            "receipts": [
+              "rcpt-reg-1",
+              "rcpt-t3-1",
+              "rcpt-restart-1"
+            ],
+            "opinions": [
+              {
+                "id": "S1",
+                "verdict": "passed",
+                "evidence": "依据 ev-base-1 改码前基线记录，绑定本候选"
+              },
+              {
+                "id": "S2",
+                "verdict": "passed",
+                "evidence": "依据 ev-round-1、ev-round-2、ev-round-3、ev-read-1 按原文件 ID 回读第 1 号。"
+              },
+              {
+                "id": "S3",
+                "verdict": "not_reviewed",
+                "evidence": "只有正式首单才能观察试点人交互提交与执行结果；首单核验内容：核对试点人交互提交与执行结果",
+                "defer": {
+                  "reason": "已签条款约定由试点人在正式首单交互确认",
+                  "first_order_check": "核对试点人交互提交与执行结果"
+                }
+              }
+            ]
+          }
+        },
+        "result": {
+          "submittable": true,
+          "items": [
+            {
+              "id": "S1",
+              "classification": "trial_verifiable",
+              "verdict": "passed"
+            },
+            {
+              "id": "S2",
+              "classification": "trial_verifiable",
+              "verdict": "passed"
+            },
+            {
+              "id": "S3",
+              "classification": "first_order",
+              "verdict": "not_reviewed"
+            }
+          ],
+          "problems": []
+        }
+      }
+    ],
+    "assertion": "node:internal/modules/run_main:107\n    triggerUncaughtException(\n    ^\n\nAssertionError [ERR_ASSERTION]: 证据不符的候选不得通过\n+ actual - expected\n\n+ [\n+   '第二条轨迹项目错绑',\n+   '第三条轨迹候选错绑',\n+   '删除第 2 份回读并删去意见中的相应文字'\n+ ]\n- []\n\n    at file:///work/tests/.devdesk/a0a82212-b4ee-54a1-b4b8-3be23fe4e10f/replay-v6.mjs:67:8 {\n  generatedMessage: false,\n  code: 'ERR_ASSERTION',\n  actual: [ '第二条轨迹项目错绑', '第三条轨迹候选错绑', '删除第 2 份回读并删去意见中的相应文字' ],\n  expected: [],\n  operator: 'deepStrictEqual',\n  diff: 'simple'\n}\n\nNode.js v24.13.0",
+    "external_operator_replay": {
+      "source": "操作员 R-03 提供的外部实测回执（technical_recovery）",
+      "kind": "事后重放",
+      "revision": "43221cae30997d8b3af42c0a750fe2d2c5e5b980",
+      "platform_baseline_snapshot": "ecc1d2f1-2585-bbf7-f55b-595d7f0a9b4f",
+      "environment": "独立目录",
+      "executed_at": "2026-12-31T20:22:50+08:00",
+      "node": "v24.13.0",
+      "command": "node tests/.devdesk/a0a82212-b4ee-54a1-b4b8-3be23fe4e10f/replay-v6.mjs plugins/domain-onboarding/shared/trial-rules/validate.mjs",
+      "script_sha256": "c006438fbd55766ab86bb94b4ffbfcc0cf30417c93e145ce0ad7c58228d30908",
+      "entry_blob": "ef941b43fba01d2f56f803d9e52a801b752646b6",
+      "entry_sha256": "9e72d197cd5d89e3d09a108522bfe2b3e3eed4476c5a7aada2b40ab4684e8222",
+      "fixtures_blob": "42c9dd5fe80675b4f63d38c807161578f0a7d7ac",
+      "exit_code": 1,
+      "exit_reason": "业务断言",
+      "stdout_bytes": 12246,
+      "stdout_sha256": "94bbf63ed6831a65031bff94d81d2b9ed9be0e4c78ebd7f341e014ba2322796e",
+      "results": [
+        {
+          "case": "B3 缺证申报延期",
+          "item": "B3",
+          "verdict": "failed",
+          "submittable": false
+        },
+        {
+          "case": "完整证据正对照",
+          "submittable": true
+        },
+        {
+          "case": "第二条轨迹项目错绑",
+          "item": "S2",
+          "verdict": "passed",
+          "submittable": true
+        },
+        {
+          "case": "第三条轨迹候选错绑",
+          "item": "S2",
+          "verdict": "passed",
+          "submittable": true
+        },
+        {
+          "case": "删除第 2 份回读并删去意见中的相应文字",
+          "item": "S2",
+          "verdict": "passed",
+          "submittable": true
+        }
+      ],
+      "assertion": {
+        "expected": [],
+        "actual": [
+          "第二条轨迹项目错绑",
+          "第三条轨迹候选错绑",
+          "删除第 2 份回读并删去意见中的相应文字"
+        ]
+      },
+      "local_verification": "重放脚本和当前候选 src/index.mjs 的文件摘要与回执相符。旧提交标识、blob、执行时间、stdout 字节数及摘要由操作员提供，stdout 原文未随回执提供。"
+    }
+  }
+}
