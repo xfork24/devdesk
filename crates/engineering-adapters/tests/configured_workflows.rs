@@ -4409,6 +4409,113 @@ fn a_contract_guards_the_operations_it_names_and_the_completion() {
     assert_ne!(instance(&e, &run["id"])["status"], "completed");
 }
 
+/// A person may accept a refused review when its policy allows it. The verifier of a guarded
+/// tool has to learn of that signature, or the workflow stops at the tool for good.
+#[test]
+fn a_verifier_receives_the_exception_a_person_signed_to_a_refused_review() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let reader = Arc::new(GateReader::default());
+    e.domain_reader = Some(reader.clone());
+    let recorder = Arc::new(RecordingAgent::default());
+    e.harness = recorder.clone();
+    let report = json!({"approve":false,"summary":"改动前的记录缺失","checks":[]});
+    recorder
+        .responses
+        .lock()
+        .unwrap()
+        .push(json!({"status":"completed","summary":"未通过","outputs":{"report":report}}));
+    let (role, agent) = research_agent(&e);
+    let schema = json!({"type": "object"});
+    let tool = |name: &str| {
+        command(
+            &e,
+            "tool.create",
+            None,
+            json!({"name":name,"data":{"qualified_name":name,"implementation":"domain",
+                "handler":name,"input_schema":schema,"output_schema":schema,"capabilities":[]}}),
+        )
+        .unwrap()
+    };
+    let (collect, publisher) = (tool("sample.collect"), tool("sample.publish"));
+    let object = json!({"delivery_ref":"fixture-delivery-object:1"});
+    let approve = json!({"step":"review","port":"report","pointer":"/approve"});
+    let workflow = publish(
+        &e,
+        json!({"schema_version":6,"stages":[{"key":"work","name":"Work"}],
+            "rework_policies":{"repair":{"entry_step":"collect","allowed_targets":["producer_step"],"max_reworks":1}},
+            "review_policies":{"review":{"review_step":"review","rejected_when":{"op":"equals","source":approve,"value":false},"rework_policy":"repair","allow_human_approval":true}},
+            "operation_evidence":{"release":{
+                "verifier":"sample.authorize",
+                "sources":{"collected":{"source":{"step":"collect","port":"result","pointer":""}},
+                    "review":{"source":{"step":"review","port":"report","pointer":""}}},
+                "checks":{"sample.publish":["collected","review"]},"context":{}}},
+            "steps":[
+                {"key":"collect","name":"Collect","stage":"work","outputs":{"result":object},
+                 "executor":{"type":"tool","tool_ref":collect["id"],"arguments":{}}},
+                {"key":"review","name":"Review","stage":"work","dependencies":["collect"],
+                 "executor":{"type":"agent","role_ref":role["id"]},"task_instructions":"核对结果",
+                 "inputs":{"result":{"type":"source","source":{"step":"collect","port":"result"}}},
+                 "outputs":{"report":object},
+                 "completion":{"op":"equals","source":approve,"value":true}},
+                {"key":"publish","name":"Publish","stage":"work","dependencies":["review"],
+                 "executor":{"type":"tool","tool_ref":publisher["id"],"arguments":{}},
+                 "outputs":{"result":object}}]}),
+    );
+    let project = command(&e, "project.create", None, json!({"title":"人工例外"})).unwrap();
+    let run = command(
+        &e,
+        "workflow.start",
+        project["id"].as_str(),
+        json!({"workflow_ref":workflow["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}}),
+    )
+    .unwrap();
+    drive_platform_fixture(&e, 6);
+    drive(&e, 12);
+    let before = instance(&e, &run["id"]);
+    let review = before["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|step| step["step"] == "review")
+        .unwrap();
+    assert_eq!(review["status"], "awaiting_acceptance", "{review}");
+    let step = e
+        .store
+        .read_resources(&[devdesk_core::concurrency::ResourceKey::new(
+            "workflow_step",
+            json!([run["id"], review["id"]]).to_string(),
+        )])
+        .unwrap()
+        .remove(0);
+    command(
+        &e,
+        "workflow.step.approve",
+        run["id"].as_str(),
+        json!({"plan_revision_id":before["active_plan_revision_id"],"control_version":before["control_version"],
+            "expected_step_revision":step.revision,"step":"review","execution_id":review["id"],
+            "input_digest":review["input_digest"],"outputs":review["outputs"],"reason":"记录无法补出，接受缺口"}),
+    )
+    .unwrap();
+    drive_platform_fixture(&e, 8);
+    let after = instance(&e, &run["id"]);
+    assert_eq!(after["status"], "completed", "{}", after["steps"]);
+    let calls = reader.calls.lock().unwrap();
+    let facts = &calls
+        .iter()
+        .find(|(handler, _)| handler == "sample.authorize")
+        .unwrap()
+        .1["facts"];
+    // The refusal stays in the fact, next to the signature that answers it.
+    assert_eq!(facts["review"]["result"]["approve"], false);
+    let signed = &facts["review"]["human_exceptions"]["review"];
+    assert_eq!(signed["execution_id"], review["id"]);
+    assert_eq!(signed["reason"], "记录无法补出，接受缺口");
+    assert!(signed["confirmation_ref"].is_string() && signed["subject_id"].is_string());
+    // A result the review does not lie behind carries nothing.
+    assert!(facts["collected"].get("human_exceptions").is_none());
+}
+
 #[test]
 fn cancelling_a_child_under_a_paused_ancestor_still_releases_the_invocation() {
     let dir = tempfile::tempdir().unwrap();

@@ -80,6 +80,20 @@
             "type": "string",
             "minLength": 1
           },
+          "human_exceptions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "required": ["confirmation_ref", "execution_id", "subject_id", "reason"],
+              "properties": {
+                "confirmation_ref": {"type":"string","minLength":1},
+                "execution_id": {"type":"string","minLength":1},
+                "subject_id": {"type":"string","minLength":1},
+                "reason": {"type":"string","minLength":1}
+              },
+              "additionalProperties": false
+            }
+          },
           "delegate_confirmation": {
             "type": "string",
             "minLength": 1

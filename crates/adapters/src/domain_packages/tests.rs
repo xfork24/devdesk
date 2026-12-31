@@ -467,6 +467,12 @@ fn the_software_verifier_describes_the_kernel_s_fact() {
         human_acknowledgements: Some(
             json!({"subject_id":"reviewer","reason":"accepted","items":[]}),
         ),
+        human_exceptions: [(
+            "review".to_owned(),
+            json!({"confirmation_ref":"exception","execution_id":"execution",
+                "subject_id":"reviewer","reason":"accepted"}),
+        )]
+        .into(),
     };
     assert!(validator.is_valid(&json!(bound)), "{bound:?}");
     let sealed = devdesk_core::EvidenceFact {
@@ -477,6 +483,7 @@ fn the_software_verifier_describes_the_kernel_s_fact() {
         human_acknowledgements: None,
         delegate_confirmation: None,
         delegate_decision: None,
+        human_exceptions: Default::default(),
         ..bound
     };
     assert!(validator.is_valid(&json!(sealed)), "{sealed:?}");
