@@ -286,6 +286,7 @@
 | [src/transport/sessions.rs](../../../crates/host/src/transport/sessions.rs) | The control plane issues opaque, process-local leases after a credential exchange. |
 | [src/workspace/adapter_injection_tests.rs](../../../crates/host/src/workspace/adapter_injection_tests.rs) | `shutdown_during_tick_preserves_queued_work_and_cleans_up_the_started_writer`、`StopOnDispatch`、`open_session` |
 | [src/workspace/configuration/configuration_read.rs](../../../crates/host/src/workspace/configuration/configuration_read.rs) | Capture committed configuration views once; never synchronize or restore engineering history on a directory read. |
+| [src/workspace/configuration/configuration_views.rs](../../../crates/host/src/workspace/configuration/configuration_views.rs) | Composed configuration directories: the global catalog with the active domain and its projects. |
 | [src/workspace/configuration/model_providers.rs](../../../crates/host/src/workspace/configuration/model_providers.rs) | Model provider RPC surface: assembled from published provider sources, never a compiled-in roster. Discovery I/O delegates to adapters. |
 | [src/workspace/configuration/permission_resources.rs](../../../crates/host/src/workspace/configuration/permission_resources.rs) | `permission_runtime_digest`、`send_permission_conversation`、`permission_session_status` |
 | [src/workspace/configuration/templates.rs](../../../crates/host/src/workspace/configuration/templates.rs) | Reset only the current definition directory; immutable project bindings retain their history. |
