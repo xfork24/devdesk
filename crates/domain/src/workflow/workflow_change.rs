@@ -218,6 +218,12 @@ impl WorkflowDefinition {
                 let values = serde_json::to_value(step).unwrap_or_default();
                 fn refers(v: &serde_json::Value, keys: &BTreeSet<String>) -> bool {
                     match v {
+                        // A constant is content. A step it names is not one it reads.
+                        serde_json::Value::Object(map)
+                            if map.get("type").is_some_and(|t| t == "constant") =>
+                        {
+                            false
+                        }
                         serde_json::Value::Object(map) => map.iter().any(|(k, v)| {
                             (["step", "first", "second", "author", "reviewer"]
                                 .contains(&k.as_str())

@@ -459,6 +459,16 @@ mod tests {
     }
 
     #[test]
+    fn a_later_round_does_not_touch_the_round_whose_scope_names_the_reviewer() {
+        let mut after = document();
+        after
+            .append_repair("delivery", &json!({"report":{"step":"judge"}}))
+            .unwrap();
+        let impacted = after.impacted_nodes(&BTreeSet::from(["judge".to_owned()]));
+        assert_eq!(impacted, BTreeSet::from(["judge".to_owned()]));
+    }
+
+    #[test]
     fn only_a_policy_that_names_a_complete_chain_can_append() {
         let mut document = document();
         let error = document.append_repair("planning", &json!({})).unwrap_err();

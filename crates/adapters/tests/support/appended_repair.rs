@@ -187,6 +187,7 @@ fn a_manager_repairs_merged_work_round_after_round_without_a_person() {
             break;
         }
         drive(&e, 1);
+        e.drive_workflow_changes().unwrap();
     }
     let instance = records(&e, "workflow_instance")
         .into_iter()
