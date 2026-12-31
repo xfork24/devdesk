@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -64,4 +64,32 @@ test("配套 SDK 校验失败时停止构建，模板升级可同时恢复归档
   upgradeTemplate(dir);
   for (const name of [archive, archive + ".sha256"])
     assert.deepEqual(readFileSync(path.join(dir, name)), readFileSync(path.join(TEMPLATE_DIR, name)));
+});
+
+test("系统 Python 缺少依赖时，包内测试的 python3 就是脚本准备的解释器", (t) => {
+  const { dir, tmp, env, script } = scaffold(t);
+  const real = execFileSync("python3", ["-c", "import sys; print(sys.executable)"], { env, encoding: "utf8" }).trim();
+  const bin = path.join(tmp, "bin");
+  mkdirSync(bin);
+  // A system interpreter without jsonschema. The environment it creates has the library already.
+  writeFileSync(path.join(bin, "python3"), `#!/bin/sh
+case "$*" in
+  *"import jsonschema"*) exit 1 ;;
+  *"-m venv "*) for last; do :; done; mkdir -p "$last/bin"
+    printf '#!/bin/sh\\ncase "$*" in *"-m pip "*) exit 0 ;; esac\\nexec "${real}" "$@"\\n' > "$last/bin/python3"
+    chmod +x "$last/bin/python3" ;;
+  *) exec "${real}" "$@" ;;
+esac
+`, { mode: 0o755 });
+  writeFileSync(path.join(dir, "services/echo/tests/python.test.mjs"), `import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import test from "node:test";
+test("python3", () => {
+  assert.equal(execFileSync("sh", ["-c", "command -v python3"], { encoding: "utf8" }).trim(), process.env.DEVDESK_PYTHON);
+  execFileSync("python3", ["-c", "import jsonschema"]);
+});
+`);
+  const run = spawnSync(script, ["test"], { cwd: tmp, env: { ...env, PATH: [bin, env.PATH].join(path.delimiter) }, encoding: "utf8" });
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.match(run.stdout, /python3/);
 });
