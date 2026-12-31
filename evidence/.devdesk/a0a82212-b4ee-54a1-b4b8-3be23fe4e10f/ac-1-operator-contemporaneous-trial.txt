@@ -1,0 +1,22 @@
+AC-1 同期试装业务记录（操作员导出摘录）
+
+来源：本轮冻结返工输入中的操作员导出元数据与 B3 原文。平台原件未绑定给本步骤，无法直接取得原件字节或独立核验其摘要。下列大小和 SHA-256 对应操作员所述的完整平台原件。
+
+项目 ID：40956da7-2561-460e-a170-cbbd8411fcf0
+子流程 ID：ec726b0e-4132-8a21-b7a1-27b2d3797389
+执行 ID：27d7121b-33da-0385-1624-b168e98e4a04
+产物 ID：c438e3dd-c129-7d60-f19b-21d3b40ae1da
+Artifact ID：5fc1473b-1abb-e693-73cb-4235144c8335
+原件大小：4435 字节
+原件 SHA-256：dcf684f615b7d0ebbc0e0c9c30e4b188f912185633cf6cb76d69f4df9a336a4f
+业务候选 ID：461f31a1-8dde-bd46-5c1a-fe25dec2dbce
+时间（沿用操作员导出）：2026-12-30 23:48:47 封存，23:49:09 确认，23:49:17 接纳，早于第一轮修改 c72abbcb1。
+交付类型：domain-onboarding.trial_acceptance:3
+结构校验：structure_valid=true，format_schema_error=null
+语义项：requires_judgment
+报告：passed=true
+
+B3 原文
+{"id":"B3","verdict":"not_reviewed","evidence":"按已签 acceptance[2] 和 VAL-03，候选登记的基线提交为 25fcd486f59cd14f293ff3686a7bca716d2f283a，acceptance.required_cases 的 T3 支持原序号实体类型、键及字段一致，acceptance.restart 支持请求 3ce7079a-c0b5-423c-8f80-b5910b1a93c2 重启后续办。请 H2 决定人会同研发及平台运维核对改码前的基线取证记录、同项目 v1→v2→v1 的 1/2/3 续号轨迹，以及历史日报按原 ID 回读的名称、摘要和列数。"}
+
+导出记载了原实例接纳含 B3 延期意见的报告。修改前没有单独留存合成 B3 的自动化失败记录。是否满足冻结 AC-1 由独立复审核定。
