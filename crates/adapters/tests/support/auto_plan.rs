@@ -15,7 +15,7 @@ fn request(e: &Engine, preset: bool) -> Command {
     )
     .unwrap();
     let owner = project["id"].as_str().unwrap();
-    let mut payload = json!({"orchestration":{"mode":"agent_auto"},"user_request":"按资料整理结论",
+    let mut payload = json!({"orchestration":{"mode":"agent-auto"},"user_request":"按资料整理结论",
         "orchestrator_role_ref":ROLE,"role_agent_bindings":{(ROLE):manager_agent()}});
     if preset {
         let mut doc = document();
@@ -121,7 +121,7 @@ fn auto_plan_reserves_then_commits_via_native_manager() {
         let driver = state
             .configuration(&format!("workflow-driver:{}", root.id))
             .unwrap();
-        assert_eq!(driver.data["mode"], "agent_auto");
+        assert_eq!(driver.data["mode"], "agent-auto");
         assert_eq!(
             driver.data["controller_id"],
             result["data"]["controller_id"]
@@ -1038,7 +1038,7 @@ fn auto_plan_t22_saved_project_work_override_and_frozen_driver_survive_restart()
     let save = |payload| cmd(&e, "project.configuration.update", owner, payload).unwrap();
     assert_eq!(
         save(base.clone())["data"]["orchestration"]["mode"],
-        "agent_auto"
+        "agent-auto"
     );
     let mut changed = base.clone();
     changed["orchestration"] = json!({"mode":"manual"});
@@ -1059,8 +1059,11 @@ fn auto_plan_t22_saved_project_work_override_and_frozen_driver_survive_restart()
     );
     let started = cmd(&e, "workflow.start", owner, json!({})).unwrap();
     let mut new_default = base;
-    new_default["orchestration"] = json!({"mode":"agent"});
-    assert_eq!(save(new_default)["data"]["orchestration"]["mode"], "agent");
+    new_default["orchestration"] = json!({"mode":"agent-workflow"});
+    assert_eq!(
+        save(new_default)["data"]["orchestration"]["mode"],
+        "agent-workflow"
+    );
     drop(e);
     let e = engine(dir.path());
     let snapshot = e.store.snapshot().unwrap();

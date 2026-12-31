@@ -588,7 +588,7 @@ fn start_configured_domain_work(
     }
     let mode = mode_override
         .or_else(|| configuration["data"]["orchestration"]["mode"].as_str())
-        .filter(|mode| matches!(*mode, "manual" | "rust" | "agent" | "agent_auto"))
+        .filter(|mode| matches!(*mode, "manual" | "rust" | "agent-workflow" | "agent-auto"))
         .ok_or_else(|| {
             err(
                 "work_configuration_required",
@@ -596,7 +596,7 @@ fn start_configured_domain_work(
             )
         })?;
     let fallback_workflow =
-        if configuration["data"]["workflow_ref"].is_null() && mode == "agent_auto" {
+        if configuration["data"]["workflow_ref"].is_null() && mode == "agent-auto" {
             packages
                 .defaults_at(domain_id, epoch)?
                 .and_then(|d| d["workflow_ref"].as_str().map(str::to_owned))
@@ -1161,11 +1161,12 @@ fn dispatch_inner(
                 .transpose()?;
             let command = command_identity(&params)?;
             let mode = params.get("mode").map(|_| text("mode")).transpose()?;
-            if mode.is_some_and(|mode| !matches!(mode, "manual" | "rust" | "agent" | "agent_auto"))
-            {
+            if mode.is_some_and(|mode| {
+                !matches!(mode, "manual" | "rust" | "agent-workflow" | "agent-auto")
+            }) {
                 return Err(err(
                     "invalid_params",
-                    "领域工作流需要 manual、rust、agent 或 agent_auto 模式",
+                    "领域工作流需要 manual、rust、agent-workflow 或 agent-auto 模式",
                 ));
             }
             let inputs = params.get("inputs").cloned().unwrap_or(json!({}));
@@ -1179,7 +1180,7 @@ fn dispatch_inner(
                 let project = text("project_id")?;
                 let goal = text("user_request")?.trim();
                 if goal.is_empty()
-                    || mode.is_some_and(|m| m != "agent_auto")
+                    || mode.is_some_and(|m| m != "agent-auto")
                     || configuration.is_some()
                     || inputs != json!({})
                     || params.get("standard_ref").is_some()
@@ -1195,7 +1196,7 @@ fn dispatch_inner(
                 return packages.with_goal(project,domain_id,epoch()?, |digest,sources,defaults|{
                     workspace.project_engine(Some(project))?.adopt_domain_sources(sources)?;
                     let identity=devdesk_domain::configuration_hash(&(digest,project,command));
-                    let mut payload=json!({"user_request":goal, "orchestration":{"mode":"agent_auto"},
+                    let mut payload=json!({"user_request":goal, "orchestration":{"mode":"agent-auto"},
                         "orchestrator_role_ref":defaults["orchestrator_role_ref"],
                         "role_agent_bindings":defaults["role_agent_bindings"]});
                     if let Some(rules)=params.get("rule_handoff"){payload["rule_handoff"]=rules.clone();}
@@ -1257,7 +1258,7 @@ fn dispatch_inner(
                 if let Some(mode) = mode {
                     payload["orchestration"] = json!({"mode":mode});
                 }
-                if mode==Some("agent_auto") && owner.is_none(){
+                if mode==Some("agent-auto") && owner.is_none(){
                     payload["user_request"]=json!(text("user_request")?);
                 }
                 if let Some(configuration) = configuration {

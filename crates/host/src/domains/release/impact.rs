@@ -156,7 +156,7 @@ pub(super) fn validate_preflight(baseline: &Value, build: &Value) -> Result<()> 
                     || ((choice["mode"] == "rust"
                         || (build.get("retained").is_some()
                             && choice["mode"] == build["defaults"]["orchestration"]["mode"]
-                            && matches!(choice["mode"].as_str(), Some("agent_auto" | "manual"))))
+                            && matches!(choice["mode"].as_str(), Some("agent-auto" | "manual"))))
                         && build["previous"]["retained"]
                             .as_array()
                             .is_some_and(|items| {

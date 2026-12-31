@@ -1573,7 +1573,7 @@ fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic
             &e,
             "workflow.driver.select",
             outer["id"].as_str(),
-            json!({"mode":"agent"}),
+            json!({"mode":"agent-workflow"}),
         )
         .unwrap();
         for _ in 0..16 {
@@ -1732,7 +1732,7 @@ fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic
             &e,
             "workflow.driver.select",
             outer["id"].as_str(),
-            json!({"mode":"agent"}),
+            json!({"mode":"agent-workflow"}),
         )
         .unwrap();
         for _ in 0..16 {
@@ -4409,6 +4409,113 @@ fn a_contract_guards_the_operations_it_names_and_the_completion() {
     assert_ne!(instance(&e, &run["id"])["status"], "completed");
 }
 
+/// A person may accept a refused review when its policy allows it. The verifier of a guarded
+/// tool has to learn of that signature, or the workflow stops at the tool for good.
+#[test]
+fn a_verifier_receives_the_exception_a_person_signed_to_a_refused_review() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let reader = Arc::new(GateReader::default());
+    e.domain_reader = Some(reader.clone());
+    let recorder = Arc::new(RecordingAgent::default());
+    e.harness = recorder.clone();
+    let report = json!({"approve":false,"summary":"改动前的记录缺失","checks":[]});
+    recorder
+        .responses
+        .lock()
+        .unwrap()
+        .push(json!({"status":"completed","summary":"未通过","outputs":{"report":report}}));
+    let (role, agent) = research_agent(&e);
+    let schema = json!({"type": "object"});
+    let tool = |name: &str| {
+        command(
+            &e,
+            "tool.create",
+            None,
+            json!({"name":name,"data":{"qualified_name":name,"implementation":"domain",
+                "handler":name,"input_schema":schema,"output_schema":schema,"capabilities":[]}}),
+        )
+        .unwrap()
+    };
+    let (collect, publisher) = (tool("sample.collect"), tool("sample.publish"));
+    let object = json!({"delivery_ref":"fixture-delivery-object:1"});
+    let approve = json!({"step":"review","port":"report","pointer":"/approve"});
+    let workflow = publish(
+        &e,
+        json!({"schema_version":6,"stages":[{"key":"work","name":"Work"}],
+            "rework_policies":{"repair":{"entry_step":"collect","allowed_targets":["producer_step"],"max_reworks":1}},
+            "review_policies":{"review":{"review_step":"review","rejected_when":{"op":"equals","source":approve,"value":false},"rework_policy":"repair","allow_human_approval":true}},
+            "operation_evidence":{"release":{
+                "verifier":"sample.authorize",
+                "sources":{"collected":{"source":{"step":"collect","port":"result","pointer":""}},
+                    "review":{"source":{"step":"review","port":"report","pointer":""}}},
+                "checks":{"sample.publish":["collected","review"]},"context":{}}},
+            "steps":[
+                {"key":"collect","name":"Collect","stage":"work","outputs":{"result":object},
+                 "executor":{"type":"tool","tool_ref":collect["id"],"arguments":{}}},
+                {"key":"review","name":"Review","stage":"work","dependencies":["collect"],
+                 "executor":{"type":"agent","role_ref":role["id"]},"task_instructions":"核对结果",
+                 "inputs":{"result":{"type":"source","source":{"step":"collect","port":"result"}}},
+                 "outputs":{"report":object},
+                 "completion":{"op":"equals","source":approve,"value":true}},
+                {"key":"publish","name":"Publish","stage":"work","dependencies":["review"],
+                 "executor":{"type":"tool","tool_ref":publisher["id"],"arguments":{}},
+                 "outputs":{"result":object}}]}),
+    );
+    let project = command(&e, "project.create", None, json!({"title":"人工例外"})).unwrap();
+    let run = command(
+        &e,
+        "workflow.start",
+        project["id"].as_str(),
+        json!({"workflow_ref":workflow["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}}),
+    )
+    .unwrap();
+    drive_platform_fixture(&e, 6);
+    drive(&e, 12);
+    let before = instance(&e, &run["id"]);
+    let review = before["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|step| step["step"] == "review")
+        .unwrap();
+    assert_eq!(review["status"], "awaiting_acceptance", "{review}");
+    let step = e
+        .store
+        .read_resources(&[devdesk_core::concurrency::ResourceKey::new(
+            "workflow_step",
+            json!([run["id"], review["id"]]).to_string(),
+        )])
+        .unwrap()
+        .remove(0);
+    command(
+        &e,
+        "workflow.step.approve",
+        run["id"].as_str(),
+        json!({"plan_revision_id":before["active_plan_revision_id"],"control_version":before["control_version"],
+            "expected_step_revision":step.revision,"step":"review","execution_id":review["id"],
+            "input_digest":review["input_digest"],"outputs":review["outputs"],"reason":"记录无法补出，接受缺口"}),
+    )
+    .unwrap();
+    drive_platform_fixture(&e, 8);
+    let after = instance(&e, &run["id"]);
+    assert_eq!(after["status"], "completed", "{}", after["steps"]);
+    let calls = reader.calls.lock().unwrap();
+    let facts = &calls
+        .iter()
+        .find(|(handler, _)| handler == "sample.authorize")
+        .unwrap()
+        .1["facts"];
+    // The refusal stays in the fact, next to the signature that answers it.
+    assert_eq!(facts["review"]["result"]["approve"], false);
+    let signed = &facts["review"]["human_exceptions"]["review"];
+    assert_eq!(signed["execution_id"], review["id"]);
+    assert_eq!(signed["reason"], "记录无法补出，接受缺口");
+    assert!(signed["confirmation_ref"].is_string() && signed["subject_id"].is_string());
+    // A result the review does not lie behind carries nothing.
+    assert!(facts["collected"].get("human_exceptions").is_none());
+}
+
 #[test]
 fn cancelling_a_child_under_a_paused_ancestor_still_releases_the_invocation() {
     let dir = tempfile::tempdir().unwrap();
@@ -4881,7 +4988,7 @@ fn platform_material_forwarding_case(mode: &str) {
         &e,
         "workflow.driver.select",
         Some(root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     for _ in 0..12 {
@@ -5247,7 +5354,7 @@ fn manager_input_decisions_are_current_and_only_exact_approved_content_can_be_re
             &e,
             "workflow.driver.select",
             Some(&root),
-            json!({"mode":"agent"}),
+            json!({"mode":"agent-workflow"}),
         )
         .unwrap();
         for _ in 0..12 {
@@ -9349,7 +9456,7 @@ fn manager_notice_requires_exhaustion_and_is_deduplicated() {
             &e,
             "workflow.driver.select",
             Some(id),
-            json!({"mode":"agent"}),
+            json!({"mode":"agent-workflow"}),
         )
         .unwrap();
         for _ in 0..16 {
@@ -9412,7 +9519,7 @@ fn manager_review_can_recover_an_agents_unverified_human_input() {
         &e,
         "workflow.driver.select",
         Some(root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     let view = e.query("workflow.inspect", &json!({"id":root}), 4).unwrap();
@@ -9482,7 +9589,7 @@ fn manager_omission_reawakens_once_and_review_needs_rework_before_exception() {
         &e,
         "workflow.driver.select",
         Some(root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     let view = e.query("workflow.inspect", &json!({"id":root}), 4).unwrap();
@@ -10824,7 +10931,7 @@ fn direct_step_input_withdraws_controller_pending_decision_without_optional_fiel
         &e,
         "workflow.driver.select",
         Some(root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     let view = e.query("workflow.inspect", &json!({"id":root}), 4).unwrap();
@@ -11346,7 +11453,7 @@ fn the_manager_retries_an_unknown_worker_failure(earlier_check_failed: bool) {
     let driver = e
         .query("query.workflow_driver", &json!({"id":root}), 4)
         .unwrap();
-    assert_eq!(driver["driver"]["data"]["mode"], "agent");
+    assert_eq!(driver["driver"]["data"]["mode"], "agent-workflow");
     assert_eq!(
         driver["driver"]["data"]["recovery_execution_id"],
         execution.clone()
@@ -11861,7 +11968,7 @@ fn open_autonomous_manager(engine: &mut Engine, root_id: &str) -> (String, Arc<R
         engine,
         "workflow.driver.select",
         Some(root_id),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     (opened["id"].as_str().unwrap().to_owned(), manager)
@@ -12578,7 +12685,7 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
         automatic["data"]["test_configuration"],
         json!(VerificationConfiguration::default())
     );
-    assert_eq!(automatic["data"]["orchestration"]["mode"], "agent_auto");
+    assert_eq!(automatic["data"]["orchestration"]["mode"], "agent-auto");
     let launch = json!({"standard_ref":defaults["standard_ref"], "role_agent_bindings":defaults["role_agent_bindings"]});
     let mut unsupported = launch.clone();
     unsupported["test_configuration"] = fixture_test_configuration();
@@ -14040,7 +14147,7 @@ fn human_source_publication_retry_preserves_prior_results_and_the_frozen_commit(
                 &e,
                 "workflow.driver.select",
                 Some(&root),
-                json!({"mode":"agent"}),
+                json!({"mode":"agent-workflow"}),
             )
             .unwrap();
         }
@@ -15456,7 +15563,7 @@ fn human_instructed_manager_can_rework_after_automatic_budget_exhausted() {
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     for _ in 0..8 {
@@ -15632,7 +15739,7 @@ fn human_driven_technical_retry_bypasses_automatic_retry_budget() {
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode": "agent"}),
+        json!({"mode": "agent-workflow"}),
     )
     .unwrap();
     for _ in 0..8 {
@@ -15913,12 +16020,7 @@ fn step_round_reflects_only_its_own_executions_and_never_inherits_parent_or_unst
 }
 
 #[test]
-#[ignore = "uses local Node 24+ to pass the actual UI proposal through Host preview and apply"]
 fn incremental_repair_preserves_delivered_children_and_refreshes_candidate() {
-    use std::{
-        io::Write,
-        process::{Command as Process, Stdio},
-    };
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path());
     let defaults = e.configuration_defaults(None).unwrap();
@@ -16050,18 +16152,9 @@ fn incremental_repair_preserves_delivered_children_and_refreshes_candidate() {
     assert_eq!(error.code, "protected_delivery", "{error}");
     assert!(error.message.contains(&merge_id));
 
-    let mut node = Process::new("node").current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../.."))
-        .args(["--input-type=module","--eval",r#"
-        import {readFileSync} from "node:fs";
-        import {incrementalRepair} from "./plugins/software-development/web/src/incremental-repair.ts";
-        const scope=["修正目录排版","修复静态清单误判","修正打包目录验收"].join("；");
-        const changes=incrementalRepair(JSON.parse(readFileSync(0)),scope);
-        process.stdout.write(JSON.stringify(changes));"#])
-        .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
-    node.stdin.take().unwrap().write_all(json!({"plan":{"document":before["plan"]["document"]},"steps":before["steps"],"active_plan_revision_id":before["active_plan_revision_id"]}).to_string().as_bytes()).unwrap();
-    let output = node.wait_with_output().unwrap();
-    assert!(output.status.success());
-    let changes: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let changes = json!({"plan_revision_id":before["active_plan_revision_id"],"reason":"整体评审指出缺口",
+        "operations":[{"type":"append_repair","policy":"feature_delivery",
+            "assessment":"目录排版、静态清单误判和打包目录验收仍有缺陷","acceptance_requirements":"三项均通过整体回归"}]});
     let plan = preview(&changes).unwrap();
     let affected = plan["affected"].as_array().unwrap();
     assert!(!affected.contains(&json!("implementation")));
@@ -16089,6 +16182,48 @@ fn incremental_repair_preserves_delivered_children_and_refreshes_candidate() {
     );
     assert_eq!(instance(&e, &json!(child.id)), child.data);
     assert!(preview(&changes).is_err());
+    // 修复规划读的是已合入任务之后的状态，不是原来的基线。
+    let planned = |key: &str| {
+        after["plan"]["document"]["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["key"] == key)
+            .unwrap_or_else(|| panic!("缺少步骤 {key}"))
+            .clone()
+    };
+    assert_eq!(
+        planned("repair_1_planning")["inputs"]["workspace"]["source"]["step"],
+        "repair_1_source_workspace"
+    );
+    assert!(
+        planned("repair_1_source_workspace")["dependencies"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("implementation"))
+    );
+    // 新一轮尚未交付时不能再追加。
+    let again = json!({"plan_revision_id":after["active_plan_revision_id"],"reason":"重复追加",
+        "operations":changes["operations"]});
+    let error = preview(&again).unwrap_err();
+    assert!(error.message.contains("repair_1_implementation"), "{error}");
+    // 交付后再追加第二轮：接在第一轮之后，规划仍从自己那一轮的当前状态读起。
+    let mut next: WorkflowDefinition =
+        serde_json::from_value(after["plan"]["document"].clone()).unwrap();
+    next.append_repair("feature_delivery", &json!({"assessment":"第二处缺口"}))
+        .unwrap();
+    next.validate().unwrap();
+    let step = |key: &str| next.steps.iter().find(|s| s.key == key).unwrap();
+    assert!(
+        step("repair_2_source_workspace")
+            .dependencies
+            .contains(&"repair_1_implementation".to_owned())
+    );
+    assert!(
+        step("workspace_current")
+            .dependencies
+            .contains(&"repair_2_implementation".to_owned())
+    );
 }
 
 #[test]

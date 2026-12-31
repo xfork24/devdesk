@@ -845,7 +845,7 @@ impl Engine {
                         && policy.platform.is_some()
                         && policy.diagnosis.is_none()
                         && policy.selection_ref.as_deref() == Some(&current.id)
-                        && current.data["orchestration"]["mode"] == "agent_auto",
+                        && current.data["orchestration"]["mode"] == "agent-auto",
                     "自动转交须确认当前全自动调度项目的源码接收策略",
                 )?;
                 policy.delegation.as_mut().expect("operator grant")["route_since"] = json!(now());

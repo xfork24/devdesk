@@ -70,6 +70,7 @@ impl<'a> Local<'a> {
         if self.stop.load(Ordering::Acquire) {
             return Ok(None);
         }
+        trial::outage(args)?;
         material_processor::interruptible(
             &engine,
             project,
@@ -82,6 +83,7 @@ impl<'a> Local<'a> {
     pub fn seal(&self, effect: &Value) -> Result<Value> {
         let project = &self.scope.project_id;
         let bytes = file_bytes(effect)?;
+        trial::outage(effect)?;
         let reference = self.w.project_engine(Some(project))?.seal_scoped_material(
             project,
             text(effect, "name")?,
@@ -143,6 +145,10 @@ impl<'a> Local<'a> {
         self.scope.check(r)?;
         calls::report_handover(self.w, r, e);
         Ok(())
+    }
+    /// Whether this request is being cancelled, or the Host is going down.
+    pub fn stopped(&self) -> bool {
+        self.stop.load(Ordering::Acquire) || self.stopping()
     }
     pub fn stopping(&self) -> bool {
         self.app.stopping.load(Ordering::Relaxed)

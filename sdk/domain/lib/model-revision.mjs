@@ -342,7 +342,7 @@ export async function selectModel(
     expected_revision: revision,
     payload: {
       ...prior,
-      orchestration: { mode: "agent_auto" },
+      orchestration: { mode: "agent-auto" },
       orchestrator_role_ref: planner,
       role_agent_bindings: selectedRoles,
       role_runtime_bindings: runtime,

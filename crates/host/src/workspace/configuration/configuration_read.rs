@@ -97,15 +97,10 @@ impl Workspace {
                 .collect::<std::collections::BTreeMap<_, _>>()
         );
         let key = format!("directory:{}:{clock}", global.revision);
-        if let Some((_, snapshot)) = self
-            .configuration_views
-            .lock()
-            .unwrap()
-            .iter()
-            .find(|(k, _)| k == &key)
-        {
-            return Ok((snapshot.clone(), clock, source_epochs));
+        if let Some(snapshot) = self.configuration_views.lock().unwrap().get(&key) {
+            return Ok((snapshot, clock, source_epochs));
         }
+        let _span = performance::Span::new("catalog.compose");
         let snapshot = if projects.is_empty()
             && visibility.is_none()
             && domain_sources
@@ -149,19 +144,13 @@ impl Workspace {
         key: String,
         view: Arc<ConfigurationCatalogSnapshot>,
     ) -> Result<()> {
-        if serde_json::to_vec(view.state.as_ref())
+        let bytes = serde_json::to_vec(view.state.as_ref())
             .map_err(|e| err("storage", e.to_string()))?
-            .len()
-            <= 4 * 1024 * 1024
-        {
-            let mut views = self.configuration_views.lock().unwrap();
-            if !views.iter().any(|(k, _)| k == &key) {
-                if views.len() >= 8 {
-                    views.remove(0);
-                }
-                views.push((key, view));
-            }
-        }
+            .len();
+        self.configuration_views
+            .lock()
+            .unwrap()
+            .insert(key, view, bytes);
         Ok(())
     }
     pub(crate) fn configuration_version(
@@ -453,14 +442,8 @@ impl Workspace {
         clock: &str,
     ) -> Result<Arc<ConfigurationCatalogSnapshot>> {
         let key = format!("{project}:{}:{}:{clock}", global.revision, local.revision);
-        if let Some((_, view)) = self
-            .configuration_views
-            .lock()
-            .unwrap()
-            .iter()
-            .find(|(k, _)| k == &key)
-        {
-            return Ok(view.clone());
+        if let Some(view) = self.configuration_views.lock().unwrap().get(&key) {
+            return Ok(view);
         }
         let _span = performance::Span::new("catalog.compose");
         let view = Arc::new(compose_configuration_catalog(global, local, project)?);

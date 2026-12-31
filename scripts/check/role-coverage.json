@@ -7,7 +7,7 @@
       "tools": ["builtin-devdesk-tool-assistant-search:1", "builtin-devdesk-tool-assistant-describe:1", "builtin-devdesk-tool-assistant-prepare:1", "builtin-devdesk-tool-assistant-execute:1", "builtin-devdesk-tool-assistant-result:1", "builtin-tool-spec-lint:3"]
     },
     "software-development.role-analyst": {
-      "skills": ["software-development.skill-engineering-context:4", "software-development.skill-requirements-analysis:1", "software-development.skill-deliverable-validation:3"],
+      "skills": ["software-development.skill-engineering-context:4", "software-development.skill-requirements-analysis:2", "software-development.skill-deliverable-validation:3"],
       "tools": ["builtin-tool-workflow-outputs-read:3", "builtin-tool-spec-lint:3", "builtin-tool-material-inspect:2"]
     },
     "software-development.role-architect": {
@@ -15,7 +15,7 @@
       "tools": ["builtin-tool-workflow-outputs-read:3", "builtin-tool-spec-lint:3", "builtin-tool-material-inspect:2"]
     },
     "software-development.role-developer": {
-      "skills": ["software-development.skill-engineering-context:4", "software-development.skill-test-driven-development:1", "software-development.skill-deliverable-validation:3", "software-development.skill-domain-package-authoring:23"],
+      "skills": ["software-development.skill-engineering-context:4", "software-development.skill-test-driven-development:1", "software-development.skill-deliverable-validation:3", "software-development.skill-domain-package-authoring:25"],
       "tools": ["builtin-tool-workflow-outputs-read:3", "builtin-tool-spec-lint:3", "builtin-tool-material-process:5"]
     },
     "software-development.role-tester": {
@@ -23,7 +23,7 @@
       "tools": ["builtin-tool-workflow-outputs-read:3", "builtin-tool-spec-lint:3", "builtin-tool-material-inspect:2"]
     },
     "software-development.role-reviewer": {
-      "skills": ["software-development.skill-engineering-context:4", "software-development.skill-code-review:2", "software-development.skill-independent-review:11", "software-development.skill-deliverable-validation:3"],
+      "skills": ["software-development.skill-engineering-context:4", "software-development.skill-code-review:2", "software-development.skill-independent-review:12", "software-development.skill-deliverable-validation:3"],
       "tools": ["builtin-tool-workflow-outputs-read:3", "builtin-tool-spec-lint:3", "builtin-tool-material-inspect:2"]
     },
     "software-development.role-team-manager": {
@@ -31,20 +31,20 @@
       "tools": ["builtin-tool-workflow-service:1", "builtin-tool-workflow-delegation-inspect:1", "builtin-tool-workflow-delegation-adopt:1"]
     },
     "software-development.role-product-project-manager": {
-      "skills": ["software-development.skill-engineering-context:4", "software-development.skill-deliverable-validation:3", "software-development.skill-product-acceptance:3"],
+      "skills": ["software-development.skill-engineering-context:4", "software-development.skill-deliverable-validation:3", "software-development.skill-product-acceptance:4"],
       "tools": ["builtin-tool-workflow-outputs-read:3", "builtin-tool-spec-lint:3", "builtin-tool-material-inspect:2"]
     },
     "domain-onboarding.plan.coordinator": {
       "spec_refs": ["builtin-devdesk-spec-text:1"],
-      "skills": ["domain-onboarding.skill.coordinator:29"],
+      "skills": ["domain-onboarding.skill.coordinator:30"],
       "not_its_call": ["workflow.delegation.offer"]
     },
     "domain-onboarding.role.analyst": {"spec_refs": ["domain-onboarding.spec.analysis:1", "domain-onboarding.spec.interview_notes:2", "domain-onboarding.spec.onboarding_definition:4"], "skills": ["domain-onboarding.skill.analyst:11"]},
-    "domain-onboarding.role.architect": {"spec_refs": ["domain-onboarding.spec.onboarding_outline:8"], "skills": ["domain-onboarding.skill.architect:17"]},
+    "domain-onboarding.role.architect": {"spec_refs": ["domain-onboarding.spec.onboarding_outline:8"], "skills": ["domain-onboarding.skill.architect:18"]},
     "domain-onboarding.role.engineer": {"spec_refs": ["domain-onboarding.spec.repository_receipt:1", "domain-onboarding.spec.onboarding_implementation:3"], "skills": ["domain-onboarding.skill.engineer:15"]},
     "domain-onboarding.role.operations": {"spec_refs": ["domain-onboarding.spec.publication:1"], "skills": ["domain-onboarding.skill.operations:6"]},
-    "domain-onboarding.role.reviewer": {"spec_refs": ["domain-onboarding.spec.findings:2", "domain-onboarding.spec.delivery_review:2"], "skills": ["domain-onboarding.skill.reviewer:15", "domain-onboarding.skill.delegation-acceptance:1"]},
-    "domain-onboarding.role.tester": {"spec_refs": ["domain-onboarding.spec.trial_acceptance:4", "domain-onboarding.spec.first_review:4"], "skills": ["domain-onboarding.skill.tester:9"]},
+    "domain-onboarding.role.reviewer": {"spec_refs": ["domain-onboarding.spec.findings:2", "domain-onboarding.spec.delivery_review:2"], "skills": ["domain-onboarding.skill.reviewer:16", "domain-onboarding.skill.delegation-acceptance:1"]},
+    "domain-onboarding.role.tester": {"spec_refs": ["domain-onboarding.spec.trial_acceptance:4", "domain-onboarding.spec.first_review:4"], "skills": ["domain-onboarding.skill.tester:10"]},
     "builtin-devdesk-role-administrator": {"spec_refs": ["builtin-devdesk-spec-text:1"], "skills": ["builtin-skill-agent-improvement:1", "builtin-devdesk-skill-platform-improvement:1"]}
   },
   "specialists": {

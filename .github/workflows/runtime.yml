@@ -3,9 +3,34 @@
 name: runtime
 
 on:
-  pull_request:
   push:
     branches: [main]
+    # A push or pull request runs this workflow only for the files it reads.
+    paths: &paths
+      - .cargo/**
+      - Cargo.lock
+      - Cargo.toml
+      - rust-toolchain.toml
+      - crates/**
+      - extensions/**
+      - kernel/**
+      - permissions/**
+      - plugins/**
+      - schemas/**
+      - sdk/**
+      - sql/**
+      - scripts/check/**
+      - scripts/domain/**
+      - scripts/platform/**
+      - scripts/release/**
+      - scripts/rust/**
+      - tests/entrypoints/**
+      - tests/fixtures/**
+      - tests/live/**
+      - tests/support/**
+      - .github/workflows/runtime.yml
+  pull_request:
+    paths: *paths
   merge_group:
     types: [checks_requested]
   schedule:

@@ -1028,13 +1028,14 @@ test("15 个配置列表均在新建按钮上方提供实时搜索过滤框", as
     if (item.hasNewButton) {
       const newButton = list.locator("button.new-resource").first();
       await expect(newButton).toBeVisible();
-      const [newBox, searchBox] = await Promise.all([
-        newButton.boundingBox(),
-        search.boundingBox(),
+      // Both edges are read in one call: the page heading may still grow by a line.
+      const [searchBottom, newTop] = await list.evaluate((element) => [
+        element.querySelector('input[type="search"]')!.getBoundingClientRect()
+          .bottom,
+        element.querySelector("button.new-resource")!.getBoundingClientRect()
+          .top,
       ]);
-      expect(searchBox!.y + searchBox!.height).toBeLessThanOrEqual(
-        newBox!.y + 1,
-      );
+      expect(searchBottom).toBeLessThanOrEqual(newTop + 1);
     }
     if (item.expected) {
       await search.fill(item.query);

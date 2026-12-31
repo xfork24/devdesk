@@ -6,6 +6,8 @@ use crate::test_runtime::packaged_agent_id;
 mod background;
 #[path = "configuration/configuration_read.rs"]
 mod configuration_read;
+#[path = "configuration/configuration_views.rs"]
+mod configuration_views;
 #[path = "records/governance.rs"]
 mod governance;
 #[cfg(test)]
@@ -61,7 +63,7 @@ pub struct Workspace {
     opened: Mutex<BTreeMap<String, Arc<Engine>>>,
     loading: Mutex<BTreeMap<String, EngineInitialization>>,
     runtime_setup: session_resources::RuntimePreparation,
-    configuration_views: Mutex<Vec<(String, Arc<ConfigurationCatalogSnapshot>)>>,
+    configuration_views: Mutex<configuration_views::ConfigurationViews>,
     catalog_instance: String,
     configuration_sync_epochs: Mutex<BTreeMap<String, (u64, u64)>>,
     event_hubs: Mutex<BTreeMap<String, std::sync::Weak<crate::event_hub::EventHub>>>,

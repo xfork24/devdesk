@@ -376,10 +376,16 @@ export function RoleConversation({
       roles.some((role) => role.definition_id === roleOf(row)) &&
       (!selectedRole || roleOf(row) === selectedRole),
   );
+  // A preferred Agent names the role to open with. Which Agent of that role answers is
+  // the role's default binding, so a change of the team's model needs no edit here.
+  const preferred = availableAgents.find(
+    (row) => row.definition_id === preferredAgentId,
+  );
+  const openingRole = selectedRole || roleOf(preferred);
   const preferredAgent =
     availableAgents.find((row) => row.id === recommendation) ||
-    availableAgents.find((row) => row.definition_id === preferredAgentId) ||
-    availableAgents.find((row) => row.id === defaultAgents[selectedRole]) ||
+    availableAgents.find((row) => row.id === defaultAgents[openingRole]) ||
+    preferred ||
     availableAgents[0];
   const pinned = detail?.session.agent === agent || Boolean(sessionAnchor);
   // The Role control must agree with the default Agent before its selection effect runs.

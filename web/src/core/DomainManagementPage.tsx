@@ -69,8 +69,12 @@ function packageError(error: unknown) {
   return message(error);
 }
 
+// The size a production cluster accepts for a package.
+const MAX_ARCHIVE_BYTES = 16 * 1024 * 1024;
+
 async function archive(file: File) {
-  if (file.size > 2 * 1024 * 1024) throw new Error("领域 ZIP 超出大小限制");
+  if (file.size > MAX_ARCHIVE_BYTES)
+    throw new Error("领域 ZIP 超出 16 MB 的大小限制");
   return await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error("无法读取 ZIP"));

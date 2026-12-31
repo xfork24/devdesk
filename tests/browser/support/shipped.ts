@@ -2,7 +2,12 @@ import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-type Source = { identity?: string; revision?: number };
+type Source = {
+  identity?: string;
+  revision?: number;
+  type?: string;
+  [field: string]: unknown;
+};
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const catalogs = new Map<string, Source[]>();
@@ -34,4 +39,19 @@ export function shipped(identity: string) {
     .map((source) => source.revision ?? 0);
   if (!revisions.length) throw new Error(`no package ships ${identity}`);
   return `${identity}:${Math.max(...revisions)}`;
+}
+
+/** Every revision of a `kind` the kernel ships whose list `field` names `reference`, with
+ * the place it names it, in the order the Host lists them. */
+export function shippedUsers(kind: string, field: string, reference: string) {
+  return catalog("kernel")
+    .filter((source) => source.type === kind)
+    .flatMap((source) => {
+      const uses = (source[field] ?? []) as string[];
+      const index = uses.indexOf(reference);
+      return index < 0
+        ? []
+        : [[`${source.identity}:${source.revision}`, `/${field}/${index}`]];
+    })
+    .sort(([left], [right]) => (left < right ? -1 : 1));
 }

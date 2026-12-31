@@ -19,7 +19,7 @@ class FirstUse(unittest.TestCase):
                               'start': 'open', 'finish': 'read'}
                 self.rows.append({'participant': identity, 'task': key, 'attempt': 1, **cases[key],
                                   'started_ms': index * 100, 'ended_ms': index * 100 + 10,
-                                  'signals': {**dict.fromkeys(TASKS[key][1], 'test-only'), 'mode': 'agent_auto'},
+                                  'signals': {**dict.fromkeys(TASKS[key][1], 'test-only'), 'mode': 'agent-auto'},
                                   'critical': False, 'helped': False, 'notes': 'test', 'readback': 'fixture',
                                   'ease': 7, 'judgements': {'a': True, 'b': True}})
         self.digest = check_roster(self.plan)['roster_digest']

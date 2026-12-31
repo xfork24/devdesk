@@ -162,6 +162,7 @@ impl Engine {
                 human_acknowledgements: None,
                 delegate_confirmation: None,
                 delegate_decision: None,
+                human_exceptions: self.signed_exceptions(resources, execution, plan)?,
             };
             if let Some(producer) = &evidence.platform_operation {
                 plan.basis = plan.basis.merge(self.witnessed_platform_evidence(
@@ -486,6 +487,56 @@ impl Engine {
             "人工决定执行身份不符",
         )?;
         Ok(confirmation)
+    }
+
+    /// Exceptions a person signed to refused reviews this result rests on. Only a review
+    /// whose policy allows it has one, and only for exactly the output that was refused.
+    fn signed_exceptions(
+        &self,
+        resources: &WorkflowResources,
+        execution: &StepExecution,
+        plan: &mut PlatformPlan,
+    ) -> Result<BTreeMap<String, Value>> {
+        let document = &resources.instance.plan.document;
+        let step = document
+            .steps
+            .iter()
+            .find(|step| step.key == execution.step)
+            .ok_or_else(|| err("storage", "步骤合同缺失"))?;
+        let ancestors = document.ancestors(step);
+        let mut signed = BTreeMap::new();
+        for policy in document.review_policies.values().filter(|policy| {
+            policy.allow_human_approval
+                && (policy.review_step == execution.step
+                    || ancestors.contains(policy.review_step.as_str()))
+        }) {
+            let Some(review) = resources.instance.steps.iter().find(|step| {
+                step.step == policy.review_step && step.status == StepExecutionStatus::Completed
+            }) else {
+                continue;
+            };
+            let confirmations = one(self.store.as_ref(), "workflow_confirmations", &review.id)?;
+            plan.basis = plan.basis.merge([version(&confirmations)])?;
+            let Some(saved) = self.standing_confirmation(
+                &resources.instance.root_instance_id,
+                &confirmations,
+                review,
+                |row| {
+                    row["data"]["manual_approval"] == true
+                        && row["data"]["actor"]["kind"] != "delegate"
+                },
+            )?
+            else {
+                continue;
+            };
+            signed.insert(
+                review.step.clone(),
+                json!({"confirmation_ref":saved["id"],"execution_id":review.id,
+                    "subject_id":saved["data"]["operator"]["subject_id"],
+                    "reason":saved["data"]["reason"]}),
+            );
+        }
+        Ok(signed)
     }
 
     /// The first stored confirmation of exactly this output whose authority holds.

@@ -69,7 +69,7 @@ def init(key):
     opts = {
         "role_agent_bindings": bindings,
         "orchestrator_role_ref": mgr,
-        "orchestration": {"mode": "agent_auto"},
+        "orchestration": {"mode": "agent-auto"},
     }
     if not (l / (key + "-saved.json")).exists():
         operate.configure(cli, side, "pi", "glm-5-3-flash")

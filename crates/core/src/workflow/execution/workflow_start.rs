@@ -271,7 +271,7 @@ impl Engine {
             resolved.payload["orchestration"] =
                 if matches!(context.actor(), WorkflowActor::Controller { .. }) {
                     // The controller is already planning this work.
-                    json!({"mode":"agent"})
+                    json!({"mode":"agent-workflow"})
                 } else {
                     self.release_orchestration(Some(&owner.project))?
                 };
@@ -316,7 +316,7 @@ impl Engine {
             .payload
             .get("orchestration")
             .unwrap_or(&prior["orchestration"]);
-        let automatic = choice["mode"] == "agent_auto";
+        let automatic = choice["mode"] == "agent-auto";
         require(
             automatic || c.payload.get("rule_handoff").is_none(),
             "已确认规则交接仅适用于全自动规划",
@@ -368,7 +368,7 @@ impl Engine {
             proposal.as_ref(),
         )?;
         require(
-            automatic == (configuration.data["orchestration"]["mode"] == "agent_auto"),
+            automatic == (configuration.data["orchestration"]["mode"] == "agent-auto"),
             "调度模式与启动选择不符",
         )?;
         let sources = proposal
@@ -631,7 +631,7 @@ impl Engine {
             proof.id = format!("workflow-plan-admission:{}", row.id);
             commit.insert_record(&proof)?;
         }
-        commit.initialize_rework_budgets(&instance, &row.scope)?;
+        commit.initialize_rework_budgets(&instance, &row.scope, None)?;
         self.prepare_initial_native_driver(
             &mut commit,
             &row,
@@ -788,7 +788,7 @@ impl Engine {
                 .as_ref()
                 .expect("explicit configuration was resolved");
             let dynamic_auto =
-                reserved.is_some() || c.payload["orchestration"]["mode"] == "agent_auto";
+                reserved.is_some() || c.payload["orchestration"]["mode"] == "agent-auto";
             if current_configuration().map(|row| row.id.as_str()) != Some(selected.id.as_str())
                 || (!dynamic_auto && c.payload["workflow_ref"] != selected.data["workflow_ref"])
             {

@@ -41,7 +41,7 @@ export function SourceRepairGrant({
   const reason =
     !preferences.data?.observe || !preferences.data?.diagnose
       ? "自动观察与诊断须同时启用"
-      : value?.orchestration !== "agent_auto"
+      : value?.orchestration !== "agent-auto"
         ? "项目尚未采用 Agent 全自动调度"
         : "";
   if (!allowed || (!policy && !error && !active)) return null;

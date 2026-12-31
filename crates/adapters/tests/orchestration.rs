@@ -15,6 +15,8 @@ use devdesk_domain::*;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+#[path = "support/appended_repair.rs"]
+mod appended_repair;
 #[path = "support/auto_plan.rs"]
 mod auto_plan;
 #[path = "support/control_modes.rs"]
@@ -1247,7 +1249,7 @@ fn signed_native_plan_change_survives_own_reply_but_not_controller_revocation() 
             &e,
             "workflow.driver.select",
             Some(&root),
-            json!({"mode":"agent"}),
+            json!({"mode":"agent-workflow"}),
         )
         .unwrap();
         let before = runtime(&e, &root);
@@ -1816,7 +1818,7 @@ fn a_manager_cannot_sleep_with_a_ready_undelegated_sibling() {
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     let controller_id = opened["id"].as_str().unwrap();
@@ -1930,7 +1932,7 @@ fn a_manager_waiting_for_a_delegation_learns_why_it_could_not_be_handed_over() {
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     let settle = || {
@@ -1994,7 +1996,7 @@ fn a_waiting_manager_is_woken_once_a_held_step_becomes_dispatchable_without_any_
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     let controller_id = opened["id"].as_str().unwrap();
@@ -2127,7 +2129,7 @@ fn a_manager_may_not_wait_while_only_the_end_of_the_workflow_is_left() {
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     for _ in 0..16 {
@@ -2161,7 +2163,7 @@ fn a_new_host_build_wakes_a_manager_waiting_at_a_failed_or_unresolved_step_once(
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     let controller = opened["id"].as_str().unwrap();
@@ -2286,7 +2288,7 @@ fn native_manager_wait_delivers_children_created_by_its_own_dispatch() {
         &e,
         "workflow.driver.select",
         Some(root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     for _ in 0..40 {
@@ -2366,7 +2368,7 @@ fn native_delegation_wait_batches_progress_and_survives_store_reopen() {
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     for _ in 0..30 {
@@ -2691,7 +2693,7 @@ fn native_plan_change_outlives_its_call_but_retains_takeover_and_control_fences(
             &e,
             "workflow.driver.select",
             Some(&root),
-            json!({"mode":"agent"}),
+            json!({"mode":"agent-workflow"}),
         )
         .unwrap();
         let mut change_id = None;
@@ -2808,7 +2810,7 @@ fn manager_starts_without_extra_input_and_surfaces_rejected_startup_until_resume
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     for _ in 0..8 {
@@ -3166,7 +3168,7 @@ fn a_manager_cut_off_once_gets_one_successor(cut_off: fn(&mut ProjectState, &str
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     let mut source = None;
@@ -3289,7 +3291,7 @@ fn a_manager_an_older_host_stopped_for_a_rate_limit_still_restarts() {
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     manager
@@ -3532,7 +3534,7 @@ fn human_takeover_revokes_an_already_authorized_native_segment() {
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     for _ in 0..20 {
@@ -4607,6 +4609,60 @@ fn a_parent_does_not_spend_execution_budget_while_children_wait_for_controller_c
         "awaiting_acceptance"
     );
     assert!(runtime(&e, &root)["runtime"]["steps"][0]["budget_wait_started"].is_number());
+}
+
+#[test]
+fn a_waiting_parent_reads_a_large_step_of_its_child_once_per_visit() {
+    let directory = tempfile::tempdir().unwrap();
+    let e = engine(directory.path());
+    let mut large = document();
+    large["steps"][0]["inputs"] =
+        json!({"diff":{"type":"constant","value":"x".repeat(256 * 1024)}});
+    let draft = cmd(
+        &e,
+        "workflow.create",
+        None,
+        json!({"name":"改动很大的子任务","document":large}),
+    )
+    .unwrap();
+    let child = cmd(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
+    let root = start(
+        &e,
+        json!({"schema_version":6,"stages":[{"key":"work","name":"父流程"}],"steps":[{"key":"call","name":"显式子调用","stage":"work","executor":{"type":"workflow","workflow_ref":child["id"]}}]}),
+    );
+    cmd(
+        &e,
+        "workflow.step.dispatch",
+        Some(&root),
+        json!({"step":"call"}),
+    )
+    .unwrap();
+    let state = e.store.snapshot().unwrap();
+    let invocation = state
+        .governance
+        .iter()
+        .find(|r| {
+            r.r#type == "workflow_instance" && r.id != root && r.data["root_instance_id"] == root
+        })
+        .unwrap();
+    cmd(
+        &e,
+        "workflow.step.dispatch",
+        Some(&invocation.id),
+        json!({"step":"one"}),
+    )
+    .unwrap();
+    e.evaluate_workflows().unwrap();
+    let trace = devdesk_adapters::performance::Trace::start();
+    for _ in 0..4 {
+        e.evaluate_workflows().unwrap();
+    }
+    let report = trace.finish();
+    let calls = |name: &str| report["spans"][name]["calls"].as_u64().unwrap_or(0);
+    let visits = calls("runtime.observation.visit");
+    let reads = calls("payload.verify");
+    assert!(visits > 0 && reads > 0, "visits={visits} reads={reads}");
+    assert!(reads <= visits, "visits={visits} reads={reads}");
 }
 
 #[test]
@@ -5814,7 +5870,7 @@ fn a_signed_rejection_of_a_passing_review_enters_bounded_producer_rework() {
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     let current = runtime(&e, &root);
@@ -6508,7 +6564,7 @@ fn handback_to_rust_recovers_from_concurrent_manager_progress() {
         &engine,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     let manager = selected["driver"]["controller_id"]
@@ -6565,7 +6621,7 @@ fn selecting_agent_again_hands_off_the_stopped_manager_session() {
         &engine,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     let manager = selected["driver"]["controller_id"].as_str().unwrap();
@@ -6603,7 +6659,7 @@ fn selecting_agent_again_hands_off_the_stopped_manager_session() {
             &engine,
             "workflow.driver.select",
             Some(&root),
-            json!({"mode":"agent"})
+            json!({"mode":"agent-workflow"})
         )
         .is_err()
     );
@@ -6614,7 +6670,7 @@ fn selecting_agent_again_hands_off_the_stopped_manager_session() {
         &engine,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     assert_eq!(resumed["driver"]["controller_id"], manager);
@@ -6681,7 +6737,7 @@ fn human_adopts_root_manager_sources_only_after_the_old_writer_is_stopped() {
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     for _ in 0..20 {
@@ -7560,7 +7616,7 @@ fn completing_with_rust_closes_the_replaced_paused_manager() {
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap()["driver"]["controller_id"]
         .as_str()
@@ -8650,7 +8706,7 @@ fn native_wait_takes_step_names_and_leaves_out_unknown_words() {
             &e,
             "workflow.driver.select",
             Some(&root),
-            json!({"mode":"agent"}),
+            json!({"mode":"agent-workflow"}),
         )
         .unwrap();
         let settled = (0..30).find_map(|_| {
@@ -8725,7 +8781,7 @@ fn native_manager_cannot_wait_for_another_roots_platform_execution() {
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     for _ in 0..30 {
@@ -8766,7 +8822,7 @@ fn assert_native_human_gate_with_platform(wait_for_execution: bool, platform: bo
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     for _ in 0..30 {
@@ -8951,7 +9007,7 @@ fn wait_registration_rechecks_concurrent_events_without_replaying_business_actio
             &e,
             "workflow.driver.select",
             Some(&root),
-            json!({"mode":"agent"}),
+            json!({"mode":"agent-workflow"}),
         )
         .unwrap();
         let race = Arc::new(WaitRace {
@@ -9043,7 +9099,7 @@ fn managers_do_not_exhaust_wakeup_or_tool_call_counts_and_keep_human_gates() {
             &e,
             "workflow.driver.select",
             Some(&root),
-            json!({"mode":"agent"}),
+            json!({"mode":"agent-workflow"}),
         )
         .unwrap();
         e.store
@@ -9140,7 +9196,7 @@ fn a_legacy_manager_suspension_recovers_its_original_delegation_after_restart() 
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     for _ in 0..20 {

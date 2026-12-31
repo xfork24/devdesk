@@ -242,7 +242,7 @@ pub(super) fn managed_by(
     managed_with(path, script, agent, |_| graph)
 }
 /// The same run, with a workflow that refers to records the test creates first.
-fn managed_with(
+pub(super) fn managed_with(
     path: &std::path::Path,
     script: &Arc<Script>,
     agent: &str,
@@ -263,7 +263,7 @@ fn managed_with(
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     (e, root, open["id"].as_str().unwrap().into())
@@ -537,7 +537,7 @@ fn a_manager_without_the_phase_tool_is_offered_the_steps_of_the_phase() {
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     drive(&e, 6);

@@ -137,8 +137,10 @@ struct Seen {
 /// Whether a manager drives the run and decides in the operator's place. Under `rust` and
 /// `manual` people sign every decision, also while a manager handles one step for `rust`.
 fn managed(driver: &Value) -> bool {
-    matches!(driver["mode"].as_str(), Some("agent" | "agent_auto"))
-        && driver["origin"]["kind"] != "driver"
+    matches!(
+        driver["mode"].as_str(),
+        Some("agent-workflow" | "agent-auto")
+    ) && driver["origin"]["kind"] != "driver"
 }
 
 /// Keeps what can be read. A conflict passes, so the whole page is read again instead.
@@ -1084,16 +1086,16 @@ mod tests {
 
     #[test]
     fn people_sign_in_a_silent_run_no_manager_drives() {
-        assert!(managed(&json!({"mode":"agent_auto"})));
+        assert!(managed(&json!({"mode":"agent-auto"})));
         // A person chose the manager after it had handled one step for `rust`.
         assert!(managed(
-            &json!({"mode":"agent","origin":{"kind":"human"},"recovery_execution_id":"step"})
+            &json!({"mode":"agent-workflow","origin":{"kind":"human"},"recovery_execution_id":"step"})
         ));
         for driver in [
             json!(null),
             json!({"mode":"manual"}),
             json!({"mode":"rust"}),
-            json!({"mode":"agent","origin":{"kind":"driver"},"recovery_execution_id":"step"}),
+            json!({"mode":"agent-workflow","origin":{"kind":"driver"},"recovery_execution_id":"step"}),
         ] {
             assert!(!managed(&driver), "{driver}");
         }

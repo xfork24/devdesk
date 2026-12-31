@@ -24,7 +24,7 @@ impl Engine {
         require(
             approval.preset == "source"
                 && receiver.selection_ref.as_ref() == Some(&approval.selection_ref)
-                && mode == "agent_auto"
+                && mode == "agent-auto"
                 && receiver.proposer_ref != approval.reviewer_ref
                 && approval.max_tokens > 0
                 && approval.max_elapsed_ms > 0,

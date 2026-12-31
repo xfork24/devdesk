@@ -5,9 +5,26 @@ name: web
 on:
   push:
     branches: [main]
+    # A push or pull request runs this workflow only for the files it reads.
+    paths: &paths
+      - web/**
+      - kernel/**
+      - plugins/**
+      - schemas/**
+      - sdk/**
+      - crates/spi/src/rpc_contracts.json
+      - crates/engineering/src/testing/regression_pair_cases.json
+      - scripts/check/**
+      - tests/browser/**
+      - tests/entrypoints/*.mjs
+      - tests/fixtures/**
+      - .github/scripts/**
+      - .github/workflows/**
   pull_request:
+    paths: *paths
   merge_group:
     types: [checks_requested]
+  workflow_dispatch:
 
 concurrency:
   group: web-${{ github.ref }}

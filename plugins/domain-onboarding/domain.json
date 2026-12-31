@@ -12,7 +12,7 @@
     "README.md"
   ],
   "id": "domain-onboarding",
-  "version": "0.5.43",
+  "version": "0.5.45",
   "source": {
     "repository": "xfork24/devdesk"
   },
@@ -228,7 +228,7 @@
       "execution"
     ],
     "createLabel": "新建接入项目",
-    "preferredAgentId": "domain-onboarding.agent.role.analyst.pi-glm-5-3-flash",
+    "preferredAgentId": "domain-onboarding.agent.role.analyst",
     "className": "intake-shell",
     "catalogClassName": "intake-catalog"
   },

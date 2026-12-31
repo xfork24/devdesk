@@ -27,7 +27,7 @@ impl Engine {
                 )?;
                 if policy.matching.auto_route {
                     require(
-                        selection.data["orchestration"]["mode"] == "agent_auto",
+                        selection.data["orchestration"]["mode"] == "agent-auto",
                         "源码自动立项要求全自动调度",
                     )?;
                 }

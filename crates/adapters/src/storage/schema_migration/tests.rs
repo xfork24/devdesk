@@ -261,3 +261,85 @@ fn global_v25_keeps_its_installations_and_then_accepts_claude_code() {
         assert!(db.execute(INSERT, ["other", "unknown"]).is_err());
     }
 }
+
+#[test]
+fn former_driver_names_are_rewritten_once_and_nothing_else_changes() {
+    let (_temp, data, global, project) = fixture();
+    run(&data, Action::Upgrade).unwrap();
+    let db = Connection::open(&project).unwrap();
+    let insert = |id: &str, kind: &str, body: Value, frozen: bool| {
+        db.execute(
+            "INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at)
+             VALUES(?1,?2,?1,'\"global\"',?1,1,'h','{}',?3,?4,1,1)",
+            rusqlite::params![id, kind, body.to_string(), frozen],
+        )
+        .unwrap();
+    };
+    let plan =
+        json!({"orchestration":{"mode":"agent_auto"},"steps":[{"executor":{"type":"agent"}}]});
+    insert("work", "work_configuration", plan, true);
+    insert(
+        "driver",
+        "workflow_driver",
+        json!({"mode":"agent","policy":{"agent":{"max":1}}}),
+        false,
+    );
+    insert(
+        "rust",
+        "workflow_segment",
+        json!({"driver_mode":"rust"}),
+        false,
+    );
+    // The same word elsewhere is not a driver mode.
+    insert("other", "experience", json!({"mode":"agent"}), true);
+    db.execute(
+        "INSERT INTO source_definitions(identity,revision,type,name,scope,refs,data)
+         VALUES('p',1,'project_configuration','p','\"global\"','{}','{\"orchestration\":{\"mode\":\"agent\"}}')",
+        [],
+    )
+    .unwrap();
+    drop(db);
+
+    let result = run(&data, Action::Upgrade).unwrap();
+    assert_eq!(result["state"], "upgraded");
+    assert_eq!(versions(&global, &project), (26, 66));
+    let db = read_only(&project).unwrap();
+    let read = |table: &str, key: &str, id: &str| -> Value {
+        db.query_row(
+            &format!("SELECT data FROM {table} WHERE {key}=?1"),
+            [id],
+            |row| row.get::<_, String>(0),
+        )
+        .map(|text| serde_json::from_str(&text).unwrap())
+        .unwrap()
+    };
+    assert_eq!(
+        read("governance_records", "id", "work"),
+        json!({"orchestration":{"mode":"agent-auto"},"steps":[{"executor":{"type":"agent"}}]})
+    );
+    assert_eq!(
+        read("governance_records", "id", "driver"),
+        json!({"mode":"agent-workflow","policy":{"agent":{"max":1}}})
+    );
+    assert_eq!(
+        read("governance_records", "id", "rust")["driver_mode"],
+        "rust"
+    );
+    assert_eq!(read("governance_records", "id", "other")["mode"], "agent");
+    assert_eq!(
+        read("source_definitions", "identity", "p")["orchestration"]["mode"],
+        "agent-workflow"
+    );
+    drop(db);
+    // The guard on frozen records is back, and a second run has nothing to do.
+    let db = Connection::open(&project).unwrap();
+    assert!(
+        db.execute(
+            "UPDATE governance_records SET data='{}' WHERE id='work'",
+            []
+        )
+        .is_err()
+    );
+    drop(db);
+    assert_eq!(run(&data, Action::Upgrade).unwrap()["state"], "unchanged");
+}

@@ -190,7 +190,7 @@ def run_probe(client, directory, stages, configuration):
         view = client.rpc("query.workflow_instance", {"id": root})
         write_json(directory, "workflow", view)
         manager = None
-        if mode == "agent":
+        if mode == "agent-workflow":
             manager = client.rpc("query.orchestration", {"root_instance_id": root})
             write_json(directory, "manager", manager)
             state = (manager.get("record") or {}).get("data")
@@ -262,7 +262,7 @@ def observe_feature_entry(client, directory, configuration):
             "The function accepts Python str only; behavior for other input is out of scope. "
             "Document these cases for an isolated acceptance probe."
         ),
-        workflow_ref=configuration["data"]["workflow_ref"], mode="agent",
+        workflow_ref=configuration["data"]["workflow_ref"], mode="agent-workflow",
     )
 
     def observe():
@@ -348,7 +348,7 @@ def main():
         for harness in harnesses:
             client.rpc("runtime.prepare", {"provider": harness})
             print(f"PASS {harness} runtime prepared", flush=True)
-        def configure_project(archive, workflow, standard, title, mode="agent", overrides=None):
+        def configure_project(archive, workflow, standard, title, mode="agent-workflow", overrides=None):
             client.project = None
             active = client.rpc("query.domain.active")
             installed = client.rpc("domain.install", {"archive": base64.b64encode(archive.read_bytes()).decode()})
@@ -374,7 +374,7 @@ def main():
         probe_archive = directory / "scheduling-probe.zip"
         build(probe_archive, args.web_dir, extra_sources=extra_sources, version=f"{VERSION}-scheduling-probe")
         probe = configure_project(probe_archive, PROBE_WORKFLOW, PROBE_STANDARD, "Isolated cross-Harness scheduling",
-                                  mode="rust" if args.worker_only else "agent", overrides=bindings)
+                                  mode="rust" if args.worker_only else "agent-workflow", overrides=bindings)
         run_probe(client, directory, stages, probe)
     finally:
         try:

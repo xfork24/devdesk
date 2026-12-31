@@ -90,7 +90,7 @@ devdesk-domain preflight service.zip --target target.json --host ./devdesk-host
 | 提示未找到本机 Host 连接密钥 | 设置 `DEVDESK_VERIFY_BOOTSTRAP_FILE`。远程 Host 设置 `DEVDESK_VERIFY_ACCESS_TOKEN` |
 | `docker pull` 报 `invalid reference format` | `/capabilities` 返回的是裸摘要，拉取时写 `node@sha256:...` |
 | 激活报 `domain_worker_failed` 或 `domain_worker_unavailable` | 确认 Docker 已启动、镜像已拉取，再用 `devdesk-domain test` 核对导出的处理器 |
-| 管理页提示 ZIP 过大 | 页面限 2 MiB，`/rpc` 请求体限 4 MiB。检查 `exclude` 是否漏掉 `web`、`node_modules` |
+| 管理页提示 ZIP 过大 | 领域 ZIP 最大 16 MiB，与集群相同；`/rpc` 请求体限 24 MiB。检查 `exclude` 是否漏掉 `web`、`node_modules` |
 | 请求停在 `transaction_authorization_required` | 开发 Host 不执行外部操作，在集群测试环境验证 |
 | 请求停在 `waiting_interaction` | 有待办未答复，核对待办的角色与调用方令牌的角色 |
 | 请求失败，错误为 `domain_handler_rejected` | 处理器主动拒绝或抛出异常。开发 Host 的请求错误里有处理器给出的消息 |

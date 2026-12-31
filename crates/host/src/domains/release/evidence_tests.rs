@@ -55,6 +55,7 @@ fn complete(definition: &Value, mut candidate: Value) -> Value {
     }
     candidate["trial"]["cases"][0]["restart_verified"] = json!(true);
     candidate["trial"]["page"] = json!({"status":"verified","passed":true,"cases":2});
+    candidate["trial"]["scenarios"] = sound_scenarios();
     let holdouts = definition["verification"]["cases"]
         .as_array()
         .unwrap()
@@ -182,6 +183,12 @@ fn another_build_a_partial_receipt_or_an_untrusted_signature_never_counts() {
             "acceptance.restart",
         ),
         ("/trial/page/passed", json!(false), "acceptance.page"),
+        (
+            "/trial/scenarios/2/status",
+            json!("failed"),
+            "acceptance.scenarios",
+        ),
+        ("/trial/scenarios", json!([]), "acceptance.scenarios"),
     ] {
         let mut changed = sound.clone();
         *changed.pointer_mut(pointer).unwrap() = bad;
@@ -258,7 +265,7 @@ fn plain(service: Value) -> (Value, Value) {
     let candidate = json!({"build_id":"build:a:b","archive":{"sha256":ARCHIVE},"signature":"trusted",
         "sample":{"sha256":"b".repeat(64)},"plan":definition["verification"],
         "trial":{"archive_sha256":ARCHIVE,"definition_sha256":configuration_hash(&definition),
-            "cases":[row("negative","1"),row("positive","2")]}});
+            "cases":[row("negative","1"),row("positive","2")],"scenarios":sound_scenarios()}});
     (definition, candidate)
 }
 
@@ -279,7 +286,8 @@ fn a_service_without_page_state_recognition_or_files_needs_none_of_that_evidence
         [
             "acceptance.build",
             "acceptance.trust",
-            "acceptance.public_cases"
+            "acceptance.public_cases",
+            "acceptance.scenarios"
         ]
     );
 
@@ -520,4 +528,65 @@ fn public_cases_without_a_readable_file_leave_recognition_to_the_delegating_side
     definition["verification"]["cases"][1]["files"] = json!([{"name":"a.png"}]);
     candidate["trial"]["definition_sha256"] = json!(configuration_hash(&definition));
     assert_eq!(judge(&definition, &candidate)[0].owner, Owner::Delivery);
+}
+
+/// D-08: what no public case can state was tried by an operator and pasted in.
+/// The runner tries it, and its record says who answers for a failure.
+#[test]
+fn a_failed_scenario_stops_both_sides_and_names_who_answers_for_it() {
+    let (definition, sound) = plain(json!({}));
+    let plan = &definition["verification"];
+    let fail = |candidate: &mut Value, index: usize, owner: &str| {
+        let row = &mut candidate["trial"]["scenarios"][index];
+        row["status"] = json!("failed");
+        row["owner"] = json!(owner);
+        row["reason"] = json!("实际：可以下载");
+    };
+    let gaps = |candidate: &Value| trial_gaps(&definition, plan, &candidate["trial"]);
+    assert!(gaps(&sound).is_empty());
+
+    let mut platform = sound.clone();
+    fail(&mut platform, 1, "platform");
+    let found = gaps(&platform);
+    assert_eq!(
+        (found[0].id, found[0].owner),
+        ("acceptance.scenarios", Owner::Platform)
+    );
+    let retried = require_checkpoint(&found).unwrap_err();
+    assert_eq!(retried.code, "trial_unavailable");
+    assert!(retried.execution_failure.is_some(), "nobody reworks it");
+
+    let mut both = platform.clone();
+    fail(&mut both, 4, "delivery");
+    let found = gaps(&both);
+    let refused = require_checkpoint(&found).unwrap_err();
+    assert_eq!(refused.code, "invalid_params");
+    assert!(refused.execution_failure.is_none(), "{}", refused.message);
+    for text in [
+        "[E11]",
+        "cancel_before_write",
+        "file_not_stored",
+        "可以下载",
+    ] {
+        assert!(
+            refused.message.contains(text),
+            "{text}: {}",
+            refused.message
+        );
+    }
+    let defect = require_complete(&found).unwrap_err();
+    assert_eq!(defect.code, devdesk_core::UPSTREAM_DEFECT_CODE);
+
+    // A scenario nobody recorded is the platform's to run, and one without a use is settled.
+    let mut partial = sound.clone();
+    partial["trial"]["scenarios"].as_array_mut().unwrap().pop();
+    let found = gaps(&partial);
+    assert_eq!(found[0].owner, Owner::Platform);
+    assert!(found[0].detail.contains("unaccepted_type"));
+    let mut spared = sound;
+    spared["trial"]["scenarios"][3]["status"] = json!("not_applicable");
+    let found = acceptance(&definition, &spared, plan);
+    assert!(found.gaps.is_empty(), "{:?}", found.gaps);
+    let reference = &found.receipts.last().unwrap()["reference"];
+    assert_eq!(reference["not_applicable"], json!(["cancel_while_waiting"]));
 }

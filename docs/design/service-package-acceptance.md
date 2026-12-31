@@ -143,6 +143,32 @@ S13 判断留验是否需要文件的方法：公开的成功用例里，与留�
 | `empty_result` | 空结果 | 输出里可以为空的数组和字段，以及识别不到内容的输入 |
 <!-- case-kinds:end -->
 
+## 平台场景
+
+取消、文件存不下、引擎没有应答、别人来取件，这些情形公开用例表达不了，已签条款却经常要求。试装器在公开用例全部通过后自己运行它们，不需要操作员代测。
+
+<!-- trial-scenarios:begin -->
+| 场景 | 名称 | 适用 | 核对 |
+|---|---|---|---|
+| `repeat` | 同一输入再次办理 | 有业务写入的服务 | 第二件办结，或由服务明确拒绝且不留文件和写入。首件的答复和文件不变，已有状态不丢 |
+| `cancel_before_write` | 业务写入前取消 | 有业务写入的服务 | 结束为已取消，没有结果和文件可取，业务状态不变，下一件按已签预期交付 |
+| `cancel_before_delivery` | 写入后、交付前取消 | 全部服务 | 结束为已取消，未交付的文件不列出也不能下载，已生效的写入保留，下一件正常办结 |
+| `cancel_while_waiting` | 待确认时取消 | 公开用例走到待确认的服务 | 结束为已取消，没有结果和文件可取，业务状态不变，取消后的答复被拒绝 |
+| `file_not_stored` | 交付文件无法保存 | 交付文件的服务 | 请求保持可重试，不办结、不交付、不再写入。取消后，下一件按已签预期交付 |
+| `recognition_unavailable` | 识别引擎没有应答 | 公开用例调用识别的服务 | 请求保持可重试，没有写入和交付。引擎恢复后同一请求办结 |
+| `other_subject` | 他人访问 | 全部服务 | 同一服务的另一申请人不能读取、列出、下载、答复或取消别人的请求，申请人本人可以读取和下载 |
+| `disguised_upload` | 伪装的上传文件 | 接收文件的服务 | 文本或 JPEG 改名为 .png 上传时以 invalid_material 拒收，不产生请求 |
+| `damaged_upload` | 损坏的图片 | 公开用例提交了 PNG 或 JPEG 图片的服务 | 公开样例图片截断后按原文件名上传，以 invalid_material 拒收，不登记材料，不产生请求，不占编号，下一件按已签预期交付 |
+| `unaccepted_type` | 契约没有列出的文件类型 | 契约写明 ui.files.accept 的服务 | 真实的其他类型文件由服务在识别前拒绝，没有写入和文件 |
+<!-- trial-scenarios:end -->
+
+- **怎样推出**：适用范围取自契约声明的操作、材料能力和文件类型，以及公开用例实际走到的步骤。基准输入是第一条公开正例，它的已签预期同时用来判断没有交付的请求不影响下一件。不适用的场景记 `not_applicable` 并写明原因。
+- **在哪里运行**：同一个隔离 Host，每个场景用新的试装项目，业务状态从零开始。
+- **只核对平台通用的事**：取值、编号能否留空、拒绝的措辞由已签条款和评审判断。场景把写入前后的状态值、两件的结果写进记录，供评审对照条款。
+- **精确的时点和故障**：试装器用 `DEVDESK_ISOLATED_TRIAL` 告诉自己启动的隔离 Host 一个控制文件的路径，Host 只在这个变量存在时读取它（[trial.rs](../../crates/host/src/services/runner/trial.rs)）。请求在写入或交付这一步执行前停住，取消不靠抢时间。文件保存和识别按真实故障的错误码失败。没有接口能触到它，普通 Host 不带这个变量。
+- **记录**：`trial.scenarios[]` 每项含 `id`、`title`、`status`（`passed`、`failed`、`not_applicable`）、`reason`、输入、请求编号与终态、状态前后值、文件和逐项核对 `checks`。研发在 `acceptance_report.checks.public_tests.scenarios` 读到它，它也随验收回执进入候选的 `trial.scenarios`，委托方直接引用。
+- **放行**：有一项不通过，研发检查点不放行（E11），委托方 build 也不放行（`acceptance.scenarios`）。`owner` 写明责任方：`delivery` 退回研发修改，`platform` 重试本步骤，不改代码。
+
 ## 设计、实施与评审
 
 独立评审每轮对全部判据逐条给出结论，不能只报新发现。结论是 `passed`（通过）、`failed`（不通过）或 `not_reviewed`（未审），每条都附依据。有一条不通过，整体就不通过。未审要写明原因，不能当成通过。判据是本次验收标准适用的 R 规则，加上附录的每一条（编号 `A1`、`A2` ……）。实施方评审还要逐条核对公开用例和必测类别，完整编号见 `review_ids`。必测类别的结论和平台执行的回归回执随候选交给委托方，委托方直接引用，不再重跑。设计评审对六个主题逐个给出同样的结论，不通过和未审的主题必须在 `missing` 里有对应缺口。
@@ -168,8 +194,9 @@ S13 判断留验是否需要文件的方法：公开的成功用例里，与留�
 
 两侧用同一份标准和同一个试装器，判两遍结论必然相同。所以 R1–R11 只在实施方候选核验时由 Host 判定一次，委托方采信 Host 出具的回执。格式见 `schemas/delegation-acceptance-receipt.schema.json`。
 
-- **出具**：公开用例通过后，Host 再按“派发前证据清单”核对试装凭据，用的是委托方构建时的同一个函数（`release/evidence.rs::trial_gaps`）。缺项当场退回并写明责任方（E11），不出具回执。齐全后 Host 把每条规则的结论、试装结果和试装成品（按内容摘要封存在实施方项目）写成回执，绑定委托与签署依据、源码树、包内容、判据和试装器版本（`handoff/receipt.rs`）。回执由 Host 写，开发 agent 碰不到。试装器版本不含 Host 程序本身，无关的重新部署不会让回执失效（`trial_toolchain.rs`）。
+- **出具**：公开用例和平台场景跑完后，Host 再按“派发前证据清单”核对试装凭据，用的是委托方构建时的同一个函数（`release/evidence.rs::trial_gaps`）。缺项当场退回并写明责任方（E11），不出具回执。齐全后 Host 把每条规则的结论、试装结果和试装成品（按内容摘要封存在实施方项目）写成回执，绑定委托与签署依据、源码树、包内容、判据和试装器版本（`handoff/receipt.rs`）。回执由 Host 写，开发 agent 碰不到。试装器版本不含 Host 程序本身，无关的重新部署不会让回执失效（`trial_toolchain.rs`）。
 - **随交付回报**：回报时 Host 用合入后的源码树和包内容找回执。绑定的内容都相同才写进 `report.package.acceptance_receipt`，并把试装成品只读授权给委托方项目。否则写 `{"status":"absent","reason":…,"consequence":…}`。`consequence` 告诉读到它的岗位：交付照常有效，接入侧构建会自己试装，不用退回研发。
+- **逐条证据随回报交付**：Host 同时把 `report.package.evidence` 写进回报：每条签署条款的评审结论与依据、对应用例的名称和回归结果，以及评审产物和回归回执的编号（`handoff/itemised.rs`）。用例名称取自平台回归回执里运行器自己的逐条输出，条数与回执计数不符时不列。委托方的 `verify_delivery` 只读自己委托的这份回报，不需要读取研发项目，也不必请人转抄。
 - **委托方采信**：build 用自己手里的委托记录、判据、收到的归档和当前试装器核对回执（`release/receipt.rs`），一致就采信，不再比较契约，也不再跑公开用例（`release/delivered.rs`）。
 - **只补验没有覆盖的部分**：回执没有本契约需要的凭据时，只重跑公开用例，契约结论照样采信。现在的研发侧不会出具这种回执，只有升级前的回执才会遇到。旧版回执只有 R9 的结论，其余规则在本侧比较。委托、归档、内容、判据或试装器任何一项对不上，回执整份不用。
 - **记录**：`trial.acceptance.rules` 逐条写明 `source`（`receipt` 采信，`rerun` 补验）和补验原因。`mode` 是 `adopted`、`partial` 或 `rerun`。
@@ -191,9 +218,9 @@ S13 判断留验是否需要文件的方法：公开的成功用例里，与留�
 | E8 | 试装凭据齐全 | candidate.evidence | 已签契约需要的试装凭据有缺项 | 接入 build | 按各缺项标注的责任方处理：平台问题由负责人补齐配置或直接重试 build，研发交付问题由主管退回 implement，委托方问题退回 outline 补充公开用例；同时涉及多方时优先退回研发交付问题，平台问题不计为交付缺陷 |
 | E9 | 交接凭据齐全 | runtime_context.service_status | 首单执行、交付文件下载、目录发现或已签 H2 等交接凭据尚未齐备 | 试点人员、平台 | 等待拒绝信息列出的事件发生，凭据齐备后平台会自动唤醒主管，再派发 handover |
 | E10 | 验收意见的范围 | trial_acceptance.receipts、trial_acceptance.opinions | 没有列出所依据的 Host 回执，或没有对留给人判断的事项逐项给出意见 | 接入 acceptance | receipts 原样列出 candidate.evidence.receipts 的全部 id；opinions 对 candidate.evidence.open 的每个 id 各写一条 {id, verdict, evidence}（当前阶段无法观察的事项写 not_reviewed 并注明核对人）；存在 failed 时不得提交 |
-| E11 | 检查点凭据齐全 | acceptance_report.public_tests | 公开用例虽全部通过，但试装未产生已签契约要求的凭据（例如没有用例真实调用识别引擎，或未记录跨请求写入后的重启核对） | 研发 implementation | 识别必须通过已获准的平台操作调用引擎（不得返回写死结果），且至少一条公开用例真实触发；跨请求状态须使用 state_get/state_put 保存（平台会在写入后重启并复核结果与后续用例）。若报告缺项，按标注责任方处理：平台问题重试本步骤，委托方问题用 needs_input 提出，均无需修改代码 |
+| E11 | 检查点凭据齐全 | acceptance_report.public_tests | 公开用例虽全部通过，但试装未产生已签契约要求的凭据（例如没有用例真实调用识别引擎，或未记录跨请求写入后的重启核对），或平台在公开用例之后自动运行的平台场景有一项没有通过 | 研发 implementation | 识别必须通过已获准的平台操作调用引擎（不得返回写死结果），且至少一条公开用例真实触发；跨请求状态须使用 state_get/state_put 保存（平台会在写入后重启并复核结果与后续用例）。平台场景的结论、请求编号和状态前后值在 public_tests.scenarios：先生成交付文件再写状态，写入带上读到的版本，契约列出的文件类型以外的文件在识别前拒绝，再次办理要能办结或明确拒绝。若报告缺项，按标注责任方处理：平台问题重试本步骤，委托方问题用 needs_input 提出，均无需修改代码 |
 | E12 | 未核实项完成闭环 | first_review.resolved | H2 遗留的未核实事项，或首单中与签署不一致的答复，未逐项给出核对结论与依据 | 接入 handover | 对 service_status.acceptance.accepted_open 和 first.differences 的每个 id 各写一条 {id, conclusion, evidence}，不遗漏也不多写；存在反证时不得提交通过，改用 needs_manager 报告；两项均为空时由平台直接给出结论，无需派发岗位 |
-| E13 | 必测类别有测试 | delivery_review.criteria（T 编号） | required_cases 列出的某个类别没有自动化测试，或独立评审没有判定它通过 | 研发 implementation | 每个 T 编号的每条依据都写成自动化测试并放进项目的回归命令；独立评审在 criteria 里逐个写 passed，evidence 写测试文件和用例名。不得写 not_reviewed，也不得写成待关注事项留给委托方 |
+| E13 | 必测类别有测试 | delivery_review.criteria（T 编号） | required_cases 列出的某个类别没有自动化测试，或独立评审没有判定它通过 | 研发 implementation | 每个 T 编号的每条依据都写成自动化测试并放进项目的回归命令，用例名以编号开头，例如“T1 缺少必填项”；独立评审在 criteria 里逐个写 passed，evidence 写测试文件和用例名。平台按用例名和评审引用把条款与回归结果对应起来，随回报交给委托方。不得写 not_reviewed，也不得写成待关注事项留给委托方 |
 <!-- rules-evidence:end -->
 
 ## 派发前证据清单
@@ -220,6 +247,7 @@ S13 判断留验是否需要文件的方法：公开的成功用例里，与留�
 | `acceptance.recognition` | E8 | 识别引擎 | 服务获准使用结果不确定的平台操作 | 研发交付 | 隔离试装记录的实际引擎和模型 | 交付实际调用已获准的识别操作，且只由契约选择的引擎完成后，重新执行 build |
 | `acceptance.files` | E8 | 文件下载核对 | 已签预期含文件 | 平台 | 隔离试装实际下载并按签署核对的文件 | 重新执行 build |
 | `acceptance.restart` | E8 | 重启后状态 | 服务声明跨请求写入，且已签用例能在正例之后再次办理 | 平台 | 隔离试装在正例之后重启 Host 并核对 | 重新执行 build |
+| `acceptance.scenarios` | E8 | 平台场景 | 服务交付且有公开正例或回归用例 | 平台 | 隔离试装在公开用例之后自动运行的平台场景，每项写明不通过由谁处理 | 责任方为平台的重新执行 build，责任方为研发交付的修复交付后重新执行 build |
 | `acceptance.page` | E8 | 统一页面 | 由平台页面办理的服务 | 平台 | 隔离试装用真实浏览器核对的平台页面 | 负责人在 Host 配置核对页面所需的网页源码和浏览器后重试 build |
 <!-- step-evidence-acceptance:end -->
 

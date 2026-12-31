@@ -87,7 +87,7 @@ def attempt(label, action, exists=("already", "exists", "conflict")):
         return known
 
 
-def configure(client, side, harness="", model="", driver="agent_auto"):
+def configure(client, side, harness="", model="", driver="agent-auto"):
     """Save the configuration as the package ships it; at most the Harness, the model and the onboarding driver differ."""
     active = client.call("query.domain.active", domain_id=DOMAINS[side])
     project = client.call("query.workspace", side)["active_project"]

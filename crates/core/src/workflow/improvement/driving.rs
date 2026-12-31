@@ -1985,7 +1985,7 @@ impl Iteration<'_> {
             // A dynamic plan belongs to its real owner. Never launch a new owner or
             // silently change schedulers in order to pass a first-use check.
             if policy.personal().is_some()
-                || output["data"]["orchestration"]["mode"] == "agent_auto"
+                || output["data"]["orchestration"]["mode"] == "agent-auto"
             {
                 next["adoption"]["observe_work"] = json!(true);
             }

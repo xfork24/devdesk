@@ -86,7 +86,7 @@ impl Engine {
                 &configuration.scope,
             )?;
             if configuration.data["workflow_ref"].is_null()
-                && configuration.data["orchestration"]["mode"] == "agent_auto"
+                && configuration.data["orchestration"]["mode"] == "agent-auto"
             {
                 let controller = crate::controller_definitions::controller_definition(
                     &state,
@@ -243,7 +243,7 @@ impl Engine {
         let is_current = document.as_ref().is_some_and(|doc| parses(doc))
             || (method == "project.configuration.update"
                 && (p["standard_ref"].is_string()
-                    || p["orchestration"]["mode"] == "agent_auto"
+                    || p["orchestration"]["mode"] == "agent-auto"
                     || (p.get("orchestration").is_none()
                         && p["workflow_ref"].is_null()
                         && p["orchestrator_role_ref"].is_string())))
@@ -329,7 +329,7 @@ impl Engine {
                             .is_none_or(|v| v.as_array().is_some_and(Vec::is_empty)),
                         "覆盖规范必须选择基础 Standard",
                     )?;
-                    if orchestration["mode"] == "agent_auto" && p["workflow_ref"].is_null() {
+                    if orchestration["mode"] == "agent-auto" && p["workflow_ref"].is_null() {
                         None
                     } else {
                         Some(
@@ -467,7 +467,7 @@ impl Engine {
                         )?;
                         let policy = profile_control_policy(&selected_state, &context_ref, None)?;
                         policy.validate()?;
-                        if orchestration["mode"] == "agent_auto" {
+                        if orchestration["mode"] == "agent-auto" {
                             crate::auto_planning::require_planner(
                                 state,
                                 &composition,

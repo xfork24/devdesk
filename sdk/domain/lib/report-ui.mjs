@@ -451,7 +451,7 @@ function screen({ project_id, epoch, request, report }) {
           work_configuration_ref: configured.id,
         }));
       const planning =
-        (mode ?? report.selection.orchestration?.mode) === "agent_auto";
+        (mode ?? report.selection.orchestration?.mode) === "agent-auto";
       setRunning({ ...start, planning });
       setStatus(planning ? "正在检查制表计划…" : "正在校验输入并生成工作簿…");
     } catch (failure) {

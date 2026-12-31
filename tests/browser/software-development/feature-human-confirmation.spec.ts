@@ -828,7 +828,7 @@ test("在功能开发展开分支并选择 Feature，在执行工作台显式启
   await expect(mode.locator("option:checked")).toHaveText(
     "沿用项目配置（人工控制）",
   );
-  for (const explicit of ["agent_auto", "agent", "rust", "manual"]) {
+  for (const explicit of ["agent-auto", "agent-workflow", "rust", "manual"]) {
     await mode.selectOption(explicit);
     await start
       .getByRole("button", { name: "启动 Feature", exact: true })

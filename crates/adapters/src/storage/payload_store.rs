@@ -21,35 +21,92 @@ thread_local! {
     static RESET_FIELDS: std::cell::RefCell<Option<ResetFields>> = const { std::cell::RefCell::new(None) };
 }
 
-#[derive(Default)]
 struct ResetFields {
     connection: PathBuf,
     decoded: BTreeMap<Body, Value>,
     order: VecDeque<Body>,
     bytes: usize,
+    limits: FieldLimits,
 }
 
+#[derive(Clone, Copy)]
+struct FieldLimits {
+    field: usize,
+    total: usize,
+    count: usize,
+}
+
+const RESET_LIMITS: FieldLimits = FieldLimits {
+    field: 128 * 1024,
+    total: 16 * 1024 * 1024,
+    count: 1024,
+};
+/// One observation reads the same steps several times, and a step holds its whole change.
+const OBSERVATION_LIMITS: FieldLimits = FieldLimits {
+    field: 32 * 1024 * 1024,
+    total: 64 * 1024 * 1024,
+    count: 1024,
+};
+
 pub(super) struct ResetReadScope {
+    outer: Option<ResetFields>,
     _packs: ReadScope,
+}
+
+/// Bodies are named by their digest and never change, so an observation checks and decodes
+/// each one once. A scope inside another one does nothing; the outer one stays in charge.
+pub(super) struct ObservationBodies(bool);
+
+pub(super) fn observation_bodies(database: &Path) -> ObservationBodies {
+    // SQLite reports the resolved name of the file it opened.
+    let database = database
+        .canonicalize()
+        .unwrap_or_else(|_| database.to_owned());
+    ObservationBodies(RESET_FIELDS.with_borrow_mut(|cache| {
+        if cache.is_some() {
+            return false;
+        }
+        *cache = Some(ResetFields::new(database, OBSERVATION_LIMITS));
+        true
+    }))
+}
+
+impl devdesk_core::ports::QueryObservation for ObservationBodies {}
+impl Drop for ObservationBodies {
+    fn drop(&mut self) {
+        if self.0 {
+            RESET_FIELDS.with_borrow_mut(|cache| *cache = None);
+        }
+    }
+}
+
+impl ResetFields {
+    fn new(connection: PathBuf, limits: FieldLimits) -> Self {
+        Self {
+            connection,
+            decoded: BTreeMap::new(),
+            order: VecDeque::new(),
+            bytes: 0,
+            limits,
+        }
+    }
 }
 
 /// Repeated projections can share a body within this reset's SQLite snapshot.
 pub(super) fn reset_read_scope(conn: &Connection) -> ResetReadScope {
-    RESET_FIELDS.with_borrow_mut(|cache| {
-        debug_assert!(cache.is_none());
-        *cache = conn.path().map(|path| ResetFields {
-            connection: path.into(),
-            ..Default::default()
-        });
-    });
+    let own = conn
+        .path()
+        .map(|path| ResetFields::new(path.into(), RESET_LIMITS));
     ResetReadScope {
+        outer: RESET_FIELDS.with_borrow_mut(|cache| std::mem::replace(cache, own)),
         _packs: read_scope(),
     }
 }
 
 impl Drop for ResetReadScope {
     fn drop(&mut self) {
-        RESET_FIELDS.with_borrow_mut(|cache| *cache = None);
+        let outer = self.outer.take();
+        RESET_FIELDS.with_borrow_mut(|cache| *cache = outer);
     }
 }
 
@@ -796,28 +853,25 @@ fn restore_field(conn: &Connection, value: &mut Value) -> Result<()> {
             let _span = performance::Span::new("payload.json_decode");
             serde_json::from_slice(&bytes).map_err(storage)?
         };
-        const MAX_FIELD_BYTES: usize = 128 * 1024;
-        const MAX_CACHED_BYTES: usize = 16 * 1024 * 1024;
-        const MAX_FIELDS: usize = 1024;
-        if body.bytes <= MAX_FIELD_BYTES {
-            RESET_FIELDS.with_borrow_mut(|scope| {
-                if let Some(cache) = scope.as_mut().filter(|cache| {
-                    conn.path()
+        RESET_FIELDS.with_borrow_mut(|scope| {
+            if let Some(cache) = scope.as_mut().filter(|cache| {
+                body.bytes <= cache.limits.field
+                    && conn
+                        .path()
                         .is_some_and(|path| Path::new(path) == cache.connection)
-                }) {
-                    while cache.bytes + body.bytes > MAX_CACHED_BYTES
-                        || cache.order.len() >= MAX_FIELDS
-                    {
-                        let oldest = cache.order.pop_front().unwrap();
-                        cache.bytes -= oldest.bytes;
-                        cache.decoded.remove(&oldest);
-                    }
-                    cache.bytes += body.bytes;
-                    cache.order.push_back(body.clone());
-                    cache.decoded.insert(body, decoded.clone());
+            }) {
+                while cache.bytes + body.bytes > cache.limits.total
+                    || cache.order.len() >= cache.limits.count
+                {
+                    let oldest = cache.order.pop_front().unwrap();
+                    cache.bytes -= oldest.bytes;
+                    cache.decoded.remove(&oldest);
                 }
-            });
-        }
+                cache.bytes += body.bytes;
+                cache.order.push_back(body.clone());
+                cache.decoded.insert(body, decoded.clone());
+            }
+        });
         *value = decoded;
     }
     Ok(())
@@ -1370,6 +1424,45 @@ mod tests {
                 .contains("推理正文已丢失")
         );
         assert!(unpack_text(&conn, packed).is_err());
+    }
+
+    #[test]
+    fn an_observation_reads_each_body_once_and_the_next_one_reads_it_again() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().canonicalize().unwrap();
+        drop(SqliteStore::open(&root).unwrap());
+        let database = root.join("project.sqlite3");
+        let conn = Connection::open(&database).unwrap();
+        // Larger than a reset would keep.
+        let original = json!({"diff": "x".repeat(2 * 1024 * 1024)});
+        let mut stored = original.clone();
+        result(&root, &mut stored).unwrap();
+        let read = || {
+            let mut value = stored.clone();
+            restore_field(&conn, &mut value).map(|()| value)
+        };
+        let reads = |report: &Value| report["spans"]["payload.verify"]["calls"].clone();
+
+        let trace = performance::Trace::start();
+        assert_eq!(read().unwrap(), original);
+        assert_eq!(read().unwrap(), original);
+        assert_eq!(reads(&trace.finish()), 2, "outside a scope nothing is kept");
+
+        let trace = performance::Trace::start();
+        let scope = observation_bodies(&database);
+        assert_eq!(read().unwrap(), original);
+        drop(observation_bodies(&database));
+        assert_eq!(read().unwrap(), original);
+        assert_eq!(reads(&trace.finish()), 1);
+        drop(scope);
+
+        let body: Body = serde_json::from_value(stored[KEY].clone()).unwrap();
+        fs::remove_file(object_path(&root, &body.sha256, false).unwrap()).unwrap();
+        let _next = observation_bodies(&database);
+        assert!(
+            read().is_err(),
+            "the next observation checks the file again"
+        );
     }
 
     #[test]

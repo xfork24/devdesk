@@ -226,7 +226,7 @@ fn running_work_keeps_its_revisions_when_a_newer_package_is_enabled() {
     // One instance whose steps a person dispatches, and one a manager drives.
     let by_hand = run.project("手工调度", "manual");
     let hand_root = run.begin(&by_hand);
-    let managed = run.project("主管调度", "agent");
+    let managed = run.project("主管调度", "agent-workflow");
     let mark = run.mark();
     let managed_root = run.begin(&managed);
     run.ticks(&managed, 8);

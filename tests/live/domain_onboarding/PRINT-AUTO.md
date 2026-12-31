@@ -48,7 +48,7 @@ wait "$host"
 
 | 时间 | 核对结果 |
 | --- | --- |
-| 15:14–15:18 | 项目采用 `press-intake.standard:1` 和 `agent_auto`，执行 `33269c1c-7c97-c49f-a4f1-16547982a326`。真实 Codex 主管启动工作、派发分析师各一次。两名角色实际模型均为 `builtin-model-gpt-6-2-sol-high:1`，推理级别 high。 |
+| 15:14–15:18 | 项目采用 `press-intake.standard:1` 和 `agent-auto`，执行 `33269c1c-7c97-c49f-a4f1-16547982a326`。真实 Codex 主管启动工作、派发分析师各一次。两名角色实际模型均为 `builtin-model-gpt-6-2-sol-high:1`，推理级别 high。 |
 | 15:21–15:22 | 分析师通过 `material.process` 核对 TXT，按附件标识发出一笔委托 `91f28f69cbcd4fe2c068532c9677200ad2e8938dc0bb2e92427f55ee5fa0ab64`。另一项目以 `text-inspection.serve:1` 完成执行 `a0aa7a84-0349-9f00-3e31-c1a75223990a`。转交后校样上下文归属接收项目，字节和全文相符。测试驱动核对错误摘要被拒绝后签收正确摘要，重复提交返回同一回执。 |
 | 15:24–15:26 | 原主管两次查询委托均收到 `blocked`，原因是 Controller 入口未放行已经绑定的只读工具。另有一次主管冷启动超时，保留 `needs_reconciliation`。确认输入未消费、无执行事件、进程写权已释放后重启隔离 Host，通过 `orchestration.takeover` 与 `orchestration.resume` 在原执行建立第 3 代主管。见 `host/before-maintenance.json` 和 `host/recovery-a7f10e24-ac6b-2f25-f2b4-b4eb5d6aeb70.json`。 |
 | 15:29–15:32 | 后继主管首次只读取事件并继续等待。测试人员经 `orchestration.input` 通知一次工具已恢复，没有提供签收状态、业务结果或代作审批。主管随后凭原委托号查询到 `accepted`，摘要与双端回报相同，自行接纳步骤、完成原流程。业务回执实体 `9a723931-e335-f77b-d59b-c60466e83e6e` 含标题“双月刊春季校样 ab0455bf3f”和原委托号，`host/result-message.json` 的最终答复与其一致。主管已关闭，进程全部释放，15:32:39 停用本次隔离 Host。 |

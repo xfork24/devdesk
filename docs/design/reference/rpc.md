@@ -28,7 +28,7 @@
 | `GET /connection` | 读取 | 探测产品版本、协议与远程认证要求；允许跨源探测，不签发认证会话 |
 | `POST /session` | 生命周期 | 用连接密钥换取 `HttpOnly`、`SameSite=Strict` 会话 Cookie（请求体上限 4 KiB）。密钥不进入 URL |
 | `DELETE /session` | 生命周期 | 撤销当前 Cookie 对应的会话，断开该会话的事件流，并清除浏览器 Cookie |
-| `POST /rpc` | 调度 | JSON-RPC 2.0 统一命令与查询入口（请求体上限 4 MiB）；必须携带 `id`，不支持 batch 与 notification。方法错误也返回 HTTP 200，错误在响应体的 `error` 里 |
+| `POST /rpc` | 调度 | JSON-RPC 2.0 统一命令与查询入口（请求体上限 24 MiB）；必须携带 `id`，不支持 batch 与 notification。方法错误也返回 HTTP 200，错误在响应体的 `error` 里 |
 | `GET /session/audit` | 读取 | 当前操作员或审计员会话分页读取访问审计。`own=1` 只返回本会话自身的访问信息 |
 | `POST /materials/chunk` | 材料 | 按会话、项目、上传、偏移与分块摘要续传 `material.begin` 登记的材料 |
 | `POST /materials/content` | 材料 | 按会话、项目与封存引用读取材料，分段读取每次最多 1 MiB |
@@ -93,7 +93,7 @@
 | `service.history.purge` | 工作台操作员永久清除已结束的根提交和专属数据。需 `domain_id`、`domain_epoch`、`project_id`、`service`、`version`、`request_id`、`expected_revision`。同一确认重复调用幂等。共享文件保留至最后一个引用删除。服务令牌无权调用 |
 | `domain.entity.purge` | 操作员确认后永久清理，携带 `project_id`、`command_id` 与 `expected_revision`。按对象清理时传 `epoch`、`entity_id`、`type_ref`、`child_type_ref`、`child_relation`。按执行清理时传 `domain_id`、`domain_epoch`、`root_instance_id`，修订取自主流程。按接入请求清理时传 `domain_id`、`domain_epoch`、`request_id`、`request_service` 和 `request_version`，修订取自服务请求。仅有事项的旧申请改传 `type_ref` 和事项修订，省略服务名与版本。三种目标互斥。活动执行或未结委托返回 `domain_entity_busy`，修订过期返回 `revision_conflict` |
 | `query.domain.entity` / `entities` | 按对象 ID 精查或按 `types` 分页（`after` 游标上限 100；或 `filter.window` 按创建倒序窗口分页并返回 `summary` 与 `event_cursor`），支持 `filter.search` 与 `filter.related_to`，每条附带 `workflow.active`、`workflow.last` 与 `waiting_confirmation`/`blocked` 摘要 |
-| `workflow.start` / `query.orchestration` | 选择 `agent_auto` 时可按目标发起。首次返回预留根 ID 与 `planning`，主管提交并通过校验后才能读取运行实例。参见[全自动启动](../workflow.md#全自动启动) |
+| `workflow.start` / `query.orchestration` | 选择 `agent-auto` 时可按目标发起。首次返回预留根 ID 与 `planning`，主管提交并通过校验后才能读取运行实例。参见[全自动启动](../workflow.md#全自动启动) |
 | `domain.workflow.start` / `query.domain.workflow` | 冻结工作配置（可用 `work_configuration_ref` 核对 `view: "start"` 版本）或调用显式 `workflow_ref` 启动领域工作流；结束后在同事务提交交付实体，可从 `domain_submission.entities` 回读 |
 | `query.core.git.head` / `diff` | 读取指定宿主本地仓库的 HEAD 或按两个完整 OID 比较差异 |
 
@@ -221,7 +221,7 @@
 | 已完成的请求 | `publication`（`publish`、`withdraw`、`revoke`）和 `candidate_digest`，正式共享方法 |
 
 - 当前修订用 `view=experience` 与相同 `id` 读取，首次为 0。历史项目缺少授权时不提供也不接收。
-- 保存 `preferences.diagnosis_agent_ref` 时移除旧的 `diagnosis_runtime`。显式传 `null` 且省略旧组合恢复跟随主管，省略该字段保留原有绑定。其他偏好按读取值一并提交并带原修订。
+- 保存 `preferences.diagnosis_agent_ref` 时移除旧的 `diagnosis_runtime`。显式传 `null` 且省略旧组合恢复平台默认，省略该字段保留原有绑定。其他偏好按读取值一并提交并带原修订。
 - 只有独立评审返回 `portable=true`、来源方实际使用过的通用正文及适用条件，才能由操作员另行发布。经验参考不具备方法发布权。
 - 接收方指定 `skill.personal.import_digest` 并关闭自动采用，在本地证据触发后重新试验并批准。撤回停止新接收，普通撤回后已采用的修订仍能使用。风险撤销还阻止新装载，来源已风险撤销或无法核实时 `source_status` 为 `unavailable`。本地基于该版本继续修订会继承来源限制。
 
@@ -236,7 +236,7 @@
 
 #### 当前项目自动立项
 
-`view=receiver` 返回项目接收能力、当前配置和已授权版本。仅操作员保存 `finding-repairs` 时显式设置 `matching.auto_route=true` 才允许后台按诊断立项。需要 `agent_auto` 和匹配的 `selection_ref`，仅接受来源 `finding`。委托的 `route_since` 由 Host 记录，旧策略和过往事项不追溯。相同业务步骤已有精确失败匹配时保留原请求，不绕过匹配门槛。当前授权不能跨项目传递。配置失配时可用 `disable_policy` 和原策略修订停用整个接收策略。
+`view=receiver` 返回项目接收能力、当前配置和已授权版本。仅操作员保存 `finding-repairs` 时显式设置 `matching.auto_route=true` 才允许后台按诊断立项。需要 `agent-auto` 和匹配的 `selection_ref`，仅接受来源 `finding`。委托的 `route_since` 由 Host 记录，旧策略和过往事项不追溯。相同业务步骤已有精确失败匹配时保留原请求，不绕过匹配门槛。当前授权不能跨项目传递。配置失配时可用 `disable_policy` 和原策略修订停用整个接收策略。
 
 #### 平台制品委托
 

@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../support/kernel";
+import { shipped } from "../support/shipped";
 import { openLoadedPackages, sharedEntry } from "../support/workbench-nav";
 
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
@@ -21,6 +22,27 @@ const catalog = (path: string) =>
 const defaults = catalog("defaults");
 const bindings = defaults.role_agent_bindings;
 const analyst = bindings["domain-onboarding.role.analyst:1"];
+const materialTool = `Process Project Materials · v${shipped("builtin-tool-material-process").split(":")[1]}`;
+const legacyArchive = resolve(
+  repo,
+  "tests/fixtures/domain-packages/domain-onboarding-legacy-ui.zip",
+);
+/** The archived package names the driver as it was called before, which the Host refuses. */
+const renameDriver = `
+import hashlib, json, sys, zipfile
+source, target = sys.argv[1:]
+with zipfile.ZipFile(source) as old:
+    files = {name: old.read(name) for name in old.namelist()}
+manifest = json.loads(files["manifest.json"])
+for name in ("configurations/defaults.json", "ui/web/workbench.mjs"):
+    assert files[name].count(b'"mode": "agent_auto"') == 1, name
+    files[name] = files[name].replace(b'"mode": "agent_auto"', b'"mode": "agent-auto"')
+    manifest["files"][name] = hashlib.sha256(files[name]).hexdigest()
+files["manifest.json"] = json.dumps(manifest, ensure_ascii=False).encode()
+with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as out:
+    for name, data in files.items():
+        out.writestr(name, data)
+`;
 let files: string;
 
 /** Opens one work's details by its address, as the intake list does. */
@@ -107,11 +129,12 @@ test.use({
       const python =
         process.env.DEVDESK_PYTHON || resolve(repo, ".venv/bin/python");
       const legacy = testInfo.tags.includes("@legacy-discovery");
-      if (!legacy)
-        execFileSync(python, [
-          resolve(repo, "plugins/domain-onboarding/build.py"),
-          archive,
-        ]);
+      execFileSync(
+        python,
+        legacy
+          ? ["-c", renameDriver, legacyArchive, archive]
+          : [resolve(repo, "plugins/domain-onboarding/build.py"), archive],
+      );
       if (testInfo.tags.includes(keptEntry.tag))
         execFileSync(python, [
           "-c",
@@ -144,10 +167,7 @@ with zipfile.ZipFile(io.BytesIO(path.read_bytes())) as source, zipfile.ZipFile(p
       ]);
       await use([
         legacy
-          ? resolve(
-              repo,
-              "tests/fixtures/domain-packages/domain-onboarding-legacy-ui.zip",
-            )
+          ? archive
           : process.env.DEVDESK_E2E_ONBOARDING_ARCHIVE || archive,
       ]);
     } finally {
@@ -485,6 +505,15 @@ test.describe("接入工作台", () => {
           return;
         }
       }
+      // Docker is off in this case, so no Harness image is there to list the models of
+      // Claude Code. The Model page asks as soon as such a model is shown and says why
+      // the list is missing.
+      if (
+        offlineDocker &&
+        call?.method === "models.list" &&
+        json?.error?.data?.code === "runtime_image_unavailable"
+      )
+        return;
       if (
         json?.error &&
         json.error.data?.code !== "operator_confirmation_required"
@@ -570,7 +599,7 @@ test.describe("接入工作台", () => {
       })
       .click();
     for (const [label, name] of [
-      ["Tool 精确版本", "Process Project Materials · v5"],
+      ["Tool 精确版本", materialTool],
       ["Skill 精确版本", "Business Interview & Requirements Clarification"],
       ["Spec 精确版本", "Business Analysis Evidence & Confirmation Boundaries"],
     ])

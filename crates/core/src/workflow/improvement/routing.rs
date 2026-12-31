@@ -325,7 +325,7 @@ impl Engine {
             let snapshot = self.store.configuration_snapshot()?;
             let selected = adoption::current(&snapshot.state, project)?;
             if policy.selection_ref.as_ref() != Some(&selected.id)
-                || selected.data["orchestration"]["mode"] != "agent_auto"
+                || selected.data["orchestration"]["mode"] != "agent-auto"
             {
                 return Ok(());
             }

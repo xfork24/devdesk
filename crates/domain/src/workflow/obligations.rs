@@ -1,4 +1,4 @@
-//! Obligations a base workflow places on a free-form agent_auto plan, judged by outcome.
+//! Obligations a base workflow places on a free-form agent-auto plan, judged by outcome.
 //!
 //! The kernel knows no "review" or "test". An obligation is whatever the base workflow
 //! already guards: each conjunct of a step's `completion` rule and each review policy. A plan
@@ -275,7 +275,15 @@ pub(crate) fn resolve(
     resolved.rework_policies = contract
         .rework_policies
         .iter()
-        .filter_map(|(name, p)| Some((name.clone(), remap_policy(p, &REWORK_FIELDS, key_map)?)))
+        .filter_map(|(name, p)| {
+            let mut mapped = remap_policy(p, &REWORK_FIELDS, key_map)?;
+            mapped.repair_steps = p
+                .repair_steps
+                .iter()
+                .filter_map(|key| key_map.get(key).cloned())
+                .collect();
+            Some((name.clone(), mapped))
+        })
         .collect();
     for (name, policy) in &contract.review_policies {
         let kept = resolved

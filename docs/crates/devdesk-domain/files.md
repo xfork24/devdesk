@@ -41,13 +41,14 @@
 | [src/permission_profile.rs](../../../crates/domain/src/permission_profile.rs) | Versioned permission profiles and exact runtime bindings. |
 | [src/permissions/permission.rs](../../../crates/domain/src/permissions/permission.rs) | Versioned access policies. Container isolation and approval are separate concerns. |
 | [src/records/mod.rs](../../../crates/domain/src/records/mod.rs) | Project state and the records shared across configuration and runtime. |
+| [src/workflow/appended_repair.rs](../../../crates/domain/src/workflow/appended_repair.rs) | 已合入的工作不能重做。返工策略声明的步骤在这里照原样追加一轮：新一轮接在上一轮之后， 原执行、合入回执和评审门禁都不动。 |
 | [src/workflow/approval_grant.rs](../../../crates/domain/src/workflow/approval_grant.rs) | Whose authority a silent run carries, and what a decision taken under it has to prove. A person grants it once; it has no expiry and ends only when a person revokes it. A decision under a grant is a manager's own act on someone's behalf: it is never stored, read or shown as that person's signature. |
 | [src/workflow/auto_plan.rs](../../../crates/domain/src/workflow/auto_plan.rs) | A planner proposes a graph. Only the trusted compiler supplies executors and authority. |
 | [src/workflow/improvement.rs](../../../crates/domain/src/workflow/improvement.rs) | The request owns execution facts. A policy revision grants authority, never progress. |
 | [src/workflow/improvement_data.rs](../../../crates/domain/src/workflow/improvement_data.rs) | The typed view of an improvement request's stored facts. |
 | [src/workflow/improvement_meta.rs](../../../crates/domain/src/workflow/improvement_meta.rs) | Recursion rules for improving the improvement machinery itself. |
 | [src/workflow/mod.rs](../../../crates/domain/src/workflow/mod.rs) | Configuration-owned work, independent of business stages and role names. |
-| [src/workflow/obligations.rs](../../../crates/domain/src/workflow/obligations.rs) | Obligations a base workflow places on a free-form agent_auto plan, judged by outcome. |
+| [src/workflow/obligations.rs](../../../crates/domain/src/workflow/obligations.rs) | Obligations a base workflow places on a free-form agent-auto plan, judged by outcome. |
 | [src/workflow/orchestration.rs](../../../crates/domain/src/workflow/orchestration.rs) | Harness orchestration authority and immutable execution decisions. |
 | [src/workflow/paired_evaluation.rs](../../../crates/domain/src/workflow/paired_evaluation.rs) | Admission is a decision about one sealed suite, never a claim about future work. |
 | [src/workflow/phases.rs](../../../crates/domain/src/workflow/phases.rs) | Planning units are separate from evidence-bearing operations. An authored phase permits one dispatch but never grants a new executor or bypasses a vote. |

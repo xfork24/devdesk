@@ -19,7 +19,7 @@ parser.add_argument('--codex-auth-source', type=Path)
 parser.add_argument('--github-repo', required=True)
 parser.add_argument('--mainline', default='main')
 parser.add_argument('--initial-sha', help='Exact initial SHA on the dedicated self-delivery branch')
-parser.add_argument('--mode', choices=('manual', 'rust', 'agent', 'agent_auto'), help='Omit to inherit the saved project or release selection')
+parser.add_argument('--mode', choices=('manual', 'rust', 'agent-workflow', 'agent-auto'), help='Omit to inherit the saved project or release selection')
 parser.add_argument('--manager-harness', choices=('codex', 'dsh'), default='codex',
                     help='Prepare the Harness selected for the root manager')
 parser.add_argument('--web-dir', type=Path, help='Serve release Web Core for browser review')
@@ -183,7 +183,7 @@ try:
         if args.mode:
             configured['orchestration'] = {'mode': args.mode}
         elif not previous:
-            require(expected_mode == 'agent_auto', 'New projects must default to Agent automatic planning')
+            require(expected_mode == 'agent-auto', 'New projects must default to Agent automatic planning')
         configuration = client.command('project.configuration.update', project, current['revision'], configured)
         args.mode = configuration['data']['orchestration']['mode']
         require(args.mode == expected_mode, 'Saved driver differs from explicit, project or release selection')
@@ -238,7 +238,7 @@ try:
                     actions.write(json.dumps({'time':time.time(), 'method':command, 'instance':identity,
                                               'payload':payload, 'result':result}) + '\n')
 
-    awaiting_plan = args.mode == 'agent_auto'
+    awaiting_plan = args.mode == 'agent-auto'
     driver_checked = False
     seen = set()
     deadline = time.monotonic() + args.timeout_seconds
@@ -274,7 +274,7 @@ try:
             driver = (actual['driver'] or {}).get('data', {})
             require(actual['root_instance_id'] == context['root'] and
                     driver.get('mode', 'manual') == args.mode, 'Effective root driver differs from saved mode')
-            if args.mode in ('agent', 'agent_auto'):
+            if args.mode in ('agent-workflow', 'agent-auto'):
                 controller = manager['record']
                 role = controller['data']['role_ref']
                 require(driver['controller_id'] == controller['id'] and
@@ -310,13 +310,13 @@ try:
                 history.write(json.dumps({'time': time.time(), 'statuses': statuses, 'instances': [{'id': key, 'status': value['runtime']['status'], 'owner_id': value['runtime']['owner_id']} for key, value in tree.items()]}, ensure_ascii=False) + '\n')
             print(json.dumps(statuses, ensure_ascii=False), flush=True)
             seen.add(status_digest)
-        complete = (workflow_settled(tree, manager, context['root']) if args.mode in ('agent', 'agent_auto')
+        complete = (workflow_settled(tree, manager, context['root']) if args.mode in ('agent-workflow', 'agent-auto')
                     else all(view['runtime']['status'] == 'completed' for view in tree.values()))
         if complete:
             pages = usage_snapshot(client, context['root'])
             (attempt / 'usage.json').write_text(json.dumps(pages, ensure_ascii=False, indent=2))
             (out / 'completed.json').write_text(json.dumps({'time': time.time(), 'root': context['root'],
-                'mode': args.mode, 'controller_status': 'closed' if args.mode in ('agent', 'agent_auto') else None,
+                'mode': args.mode, 'controller_status': 'closed' if args.mode in ('agent-workflow', 'agent-auto') else None,
                 'human_decisions_by_probe': 0}))
             print('Real default workflow completed; evidence audit still required.', flush=True)
             break

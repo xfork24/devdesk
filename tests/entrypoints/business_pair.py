@@ -81,7 +81,7 @@ def setup(stack, binary, out, name):
                   shared=disclosed(model, initial[0]["data"]))
     def submit():
         goal = model["domain"]["name"] + "，核对项目中申请 " + entity["id"] + "，仅签发许可字段。"
-        params = dict(**scope, user_request=goal, mode="agent_auto", command_id=uuid4().hex,
+        params = dict(**scope, user_request=goal, mode="agent-auto", command_id=uuid4().hex,
                       expected_revision=revision)
         receipt = api.call("domain.workflow.start", **params)
         assert receipt["planning"] and receipt["digest"] == package["digest"] and receipt["project_id"] == project
@@ -117,6 +117,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--reserve", action="store_true", help="Also submit both public goals to agent_auto")
+    parser.add_argument("--reserve", action="store_true", help="Also submit both public goals to agent-auto")
     args = parser.parse_args()
     run(args.host.resolve(), args.out.resolve(), args.reserve)

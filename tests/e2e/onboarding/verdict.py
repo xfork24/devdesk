@@ -48,7 +48,7 @@ def expected(mode, driver):
     return {"onboarding": SUBMISSION | asking, "software": SUBMISSION | decisions}
 
 
-def interventions(recording, mode, driver="agent_auto"):
+def interventions(recording, mode, driver="agent-auto"):
     allowed = expected(mode, driver)
     # The last row of one command counts: an earlier recorder did not say who issued it.
     commands = {(row["at"], row["command"], row["target"]): row for row in of(recording, "operator")}.values()
@@ -107,7 +107,7 @@ def drivers(recording):
     return [mode for before, mode in zip([None, *modes], modes) if mode != before]
 
 
-def judge(recording, mode="silent", planned_restarts=0, driver="agent_auto"):
+def judge(recording, mode="silent", planned_restarts=0, driver="agent-auto"):
     done, hands, drove = finished(recording), interventions(recording, mode, driver), drivers(recording)
     attended = mode == "interactive" or driver in UNMANAGED
     unplanned = max(0, restarts(recording) - planned_restarts)

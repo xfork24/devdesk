@@ -1,11 +1,24 @@
 name: dependency-audit
 
 on:
-  pull_request:
   merge_group:
     types: [checks_requested]
   push:
     branches: [main]
+    # A push or pull request runs this workflow only for the files it reads.
+    paths: &paths
+      - Cargo.lock
+      - '**/package-lock.json'
+      - '**/requirements*.txt'
+      - scripts/check/check-dependencies.py
+      - scripts/check/dependency-audit-exceptions.json
+      - .github/workflows/dependency-audit.yml
+  pull_request:
+    paths: *paths
+  # A new advisory appears without a change here.
+  schedule:
+    - cron: '0 19 * * *'
+  workflow_dispatch:
   workflow_call:
 
 permissions:

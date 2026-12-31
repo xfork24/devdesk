@@ -340,6 +340,10 @@ pub struct EvidenceFact {
     pub delegate_confirmation: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delegate_decision: Option<Value>,
+    /// Exceptions a person signed to a refused review: of this step, or of one it depends
+    /// on. Keyed by review step. The refused result stays as it is.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub human_exceptions: std::collections::BTreeMap<String, Value>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]

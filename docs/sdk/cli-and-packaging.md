@@ -198,7 +198,7 @@ devdesk-domain build editorial --out editorial.zip
 - `entry.workflow`、`entry.mode` 和实体的 `workflows` 生成 Standard 与默认启动配置，`submissions` 把结果端口映射到输出实体。
 - `role_profiles` 选择岗位模型与 Harness，`tools` 引用 `bindings` 中确切的工具修订。缺少引用或能力时报告位置。
 - 步骤用 `after`、`arguments`、`when` 表达依赖、输入和条件。`content_checks` 要求引用实际输入，输出 `approve`、`summary` 与 `checks`。`evidence` 逐字段对照字面值或根输入。
-- `goal: true` 额外生成由 `agent_auto` 规划的业务目标页。固定流程的门禁只约束该流程，要约束自动规划需传入已确认的 `rule_handoff`。
+- `goal: true` 额外生成由 `agent-auto` 规划的业务目标页。固定流程的门禁只约束该流程，要约束自动规划需传入已确认的 `rule_handoff`。
 - 定制源码目录时，写出前调用 `refreshCatalogDigest(files)` 同步来源摘要。
 
 [制版校核示例](../../tests/fixtures/domain-models/production.json)包含岗位、Skill、人工审核和纯 Worker。
@@ -328,8 +328,9 @@ devdesk-domain check-team confirmed.json --package candidate.zip --baseline-pack
 - 结果字段逐字比较。文件可写 `{"$sha256":"…"}`，内容可预知的工作簿写 `{"$workbook":{"sheets":[{"name":"…","columns":["…"],"rows":[["…",1]],"start":"A1"}]}}`，试装器下载正式文件并逐格核对。`start` 缺省为 `A1`，日期写 `{"date":"2026-01-02"}`，没有签署的工作表不核对。`$workbook` 只用于 `cases`。
 - 没有签 `$workbook` 时，`workbooks[].signed_table` 说明成品是否重复了已签结果表，只供复核参考。
 - 第一条进入交互的正例会在等待作答时重启隔离 Host，同一请求必须恢复并完成。声明了跨请求状态的服务，办结后再重启核对一次。
+- 公开用例全部通过后，[service_scenarios.py](../../sdk/domain/lib/materials/service_scenarios.py) 在同一个隔离 Host 里自动运行[平台场景](../design/service-package-acceptance.md#平台场景)：再次办理、三个时点的取消、文件无法保存、识别引擎没有应答、他人访问、伪装的文件、损坏的图片和契约没有列出的文件类型。结论写入 `trial.scenarios`，不通过的项目不会中断试装，由 Host 按 `owner` 决定退回还是重试。只有留验的试装不运行。
 - `verification.quality_policy` 只用于 `holdout`。表中带置信度的格与已签值不等时，若列入标记、`pending`、待确认列表，或置信度为空、不高于 `ui.result.threshold`，算已提示，否则算未提示的错误。缺少或多出的行全部算未提示的错误。没有置信度的格和表外字段须逐字相等。汇总写入 `trial.quality`。
-- 外部依赖不可用时以 `dependency_unavailable`、`trial_transport` 或 `trial_unavailable` 结束，反例也不例外。恢复后重试，不算交付缺陷。
+- 外部依赖不可用时不等平台自动重试，直接以 `dependency_unavailable`、`trial_transport` 或 `trial_unavailable` 结束，反例也不例外。恢复后重试，不算交付缺陷。
 - 单条用例没有总时限，请求长时间没有变化才判为超时。
 
 ### 隔离试装的 Host 设置

@@ -339,7 +339,7 @@ fn build_compose_contract(
                             if tools.iter().any(|t| t == "git.delivery.merge")
                     )
                 });
-            // In agent_auto mode, do not inherit arbitrary static workflow/standard outputs;
+            // In agent-auto mode, do not inherit arbitrary static workflow/standard outputs;
             // only keep explicit domain entity output bindings or mandatory branch-merge delivery.
             if binding.outputs.contains_key(port) || is_git_merge || (delivery && port == "result")
             {
@@ -728,10 +728,17 @@ fn validate_delivery_plan(base: &WorkflowDefinition, plan: &WorkflowDefinition) 
         }
     }
     for (id, review) in &base.review_policies {
+        // 计划可以少几个可追加修复的步骤，返工入口、方式和额度不能变。
+        let rework = |doc: &WorkflowDefinition| {
+            doc.rework_policies
+                .get(&review.rework_policy)
+                .map(|policy| ReworkPolicy {
+                    repair_steps: vec![],
+                    ..policy.clone()
+                })
+        };
         require(
-            plan.review_policies.get(id) == Some(review)
-                && plan.rework_policies.get(&review.rework_policy)
-                    == base.rework_policies.get(&review.rework_policy),
+            plan.review_policies.get(id) == Some(review) && rework(plan) == rework(base),
             format!("交付计划缺少原评审与返工规则 {id}"),
         )?;
     }

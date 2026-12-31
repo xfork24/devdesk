@@ -84,7 +84,7 @@ impl Trial {
             .unwrap()
             .to_owned();
         let (proposal, feedback, mut rule) = approval_flows(&e, ROLE);
-        if mode == "agent_auto" {
+        if mode == "agent-auto" {
             rule["review_workflow_ref"] = json!("@kernel");
         }
         let publish = |name: &str, doc: Value| {
@@ -655,7 +655,7 @@ fn verify_release_cycle(mut t: Trial) {
 }
 
 fn automatic_delivery() -> Trial {
-    let mut t = Trial::with_mode("agent_auto");
+    let mut t = Trial::with_mode("agent-auto");
     t.assess("platform");
     t.advance("delivering");
     for _ in 0..5 {
@@ -697,7 +697,7 @@ fn automatic_delivery() -> Trial {
     );
     assert_eq!(
         launched["data"]["delivery_scheduling"]["mode"],
-        "agent_auto"
+        "agent-auto"
     );
     let root = reserved["instance_id"].as_str().unwrap();
     let state = t.engine.store.snapshot().unwrap();
@@ -710,7 +710,7 @@ fn automatic_delivery() -> Trial {
             .configuration(&format!("workflow-driver:{root}"))
             .unwrap()
             .data["mode"],
-        "agent_auto"
+        "agent-auto"
     );
     assert_eq!(
         state
@@ -766,7 +766,7 @@ fn rsi_auto_plan_survives_restart_and_uses_the_registered_delivery_once() {
     assert_eq!(completed["data"]["policy_revision"], 1);
     assert_eq!(
         completed["data"]["delivery_scheduling"]["mode"],
-        "agent_auto"
+        "agent-auto"
     );
     let receipt = &completed["data"]["delivery_receipt"];
     assert_eq!(
@@ -778,7 +778,7 @@ fn rsi_auto_plan_survives_restart_and_uses_the_registered_delivery_once() {
 
 #[test]
 fn rsi_fixed_modes_use_the_project_choice_without_creating_a_planner() {
-    for mode in ["manual", "agent", "rust"] {
+    for mode in ["manual", "agent-workflow", "rust"] {
         let t = Trial::with_mode(mode);
         t.assess("platform");
         t.advance("delivering");

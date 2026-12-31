@@ -48,8 +48,21 @@ fn for_owner(engine: &Engine, owner: &str) -> Result<Option<Value>> {
     Ok(Some(notes))
 }
 
+/// 受托流程内针对某个源版本的一份已接纳产物。
+pub(super) struct Reviewed {
+    pub(super) step: String,
+    pub(super) execution_id: String,
+    pub(super) output_id: String,
+    pub(super) revision: String,
+    pub(super) value: Value,
+}
+
 /// Reviews of exactly `revision` in the delegated workflow.
-fn of_revision(engine: &Engine, ticket: &Value, revision: &str) -> Result<Vec<Value>> {
+pub(super) fn of_revision(
+    engine: &Engine,
+    ticket: &Value,
+    revision: &str,
+) -> Result<Vec<Reviewed>> {
     let Some(root) = ticket["target_root"].as_str() else {
         return Ok(Vec::new());
     };
@@ -66,7 +79,13 @@ fn of_revision(engine: &Engine, ticket: &Value, revision: &str) -> Result<Vec<Va
         }
         for output in step.outputs.values() {
             let row = one(engine.store.as_ref(), "governance", output)?;
-            found.push(restored(engine, &row)?.data["value"].clone());
+            found.push(Reviewed {
+                step: step.step.clone(),
+                execution_id: step.id.clone(),
+                output_id: output.clone(),
+                revision: revision.to_owned(),
+                value: restored(engine, &row)?.data["value"].clone(),
+            });
         }
     }
     Ok(found)
@@ -88,7 +107,11 @@ pub(super) fn check(engine: &Engine, ticket: &Value, revision: &str) -> Result<(
     if wanted.is_empty() {
         return Ok(());
     }
-    covered(&wanted, &of_revision(engine, ticket, revision)?)
+    let outputs: Vec<Value> = of_revision(engine, ticket, revision)?
+        .into_iter()
+        .map(|review| review.value)
+        .collect();
+    covered(&wanted, &outputs)
 }
 
 fn covered(wanted: &[String], outputs: &[Value]) -> Result<()> {

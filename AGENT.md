@@ -29,7 +29,7 @@
 | `web/src/core/` | Web Core 入口、登录/初始化、`/domain-events` 与代次同步、空领域工作台、领域管理及动态领域模块装载 |
 | `web/src/sdk/` | 浏览器运行时 `@devdesk/web-sdk`（编译至 `/assets/devdesk-ui.mjs`，`sdk: 1`）：React 共享实例、`DomainContext`、布局槽位、统一请求与 `QueryCache`；禁止依赖 `kit/` 和 `core/` |
 | `web/src/kit/` | 可复用工作台组件库 `@devdesk/web-kit`（编译至 `/assets/devdesk-kit.mjs`，`kit: "0.6"`）：配置、工作流、角色讨论、运行设置、权限、集成与阅读器；禁止依赖 `core/` |
-| `kernel/core` | 随 Host 编译内嵌的核心目录（`core-v29`，15 类共 474 条源定义，包含默认配置、平台助手、空领域管理员、Agent 自我改进、问题诊断、13 模型、7 Harness、1 Sandbox、16 Provider、5 Catalog、4 权限预设、88 工具） |
+| `kernel/core` | 随 Host 编译内嵌的核心目录（`core-v30`，15 类共 539 条源定义，包含默认配置、平台助手、空领域管理员、Agent 自我改进、问题诊断、13 模型、7 Harness、1 Sandbox、16 Provider、5 Catalog、4 权限预设、91 工具） |
 | `kernel/engineering` | 随 Host 编译内嵌、按需门控的工程扩展工具目录（`engineering-v3`，13 条平台工具），仅向声明对应扩展组的领域包开放 |
 | `permissions/` | 9 个固定执行后端清单与 13 个不可变 SHA-256 资产（Docker seccomp/AppArmor、各 Harness 策略脚本），编译嵌入 Host |
 | `plugins/software-development` | 软件开发领域包（默认 Standard 与 Feature v31，Task v25，14 个处理器，7 项内部研发服务，3 个 Web 贡献；版本以 `domain.json` 为准），声明 `engineering.git/1`、`engineering.tests/1` 与 `domain.entity.purge` |
@@ -64,7 +64,7 @@
 - 配置源按 `identity:revision` 引用，行为变化必须发布新修订。普通写入同修订只接受相同内容。历史维护走独立迁移。开发直装不强制逐文件摘要或必填审阅摘要，收紧前先确认。`domain.install` 收到 `approved_review_digest` 时必须比对。记录实际安装与启用依据，生产独立准入。领域包签名、计划变更的 `preview_hash` 与改进采用的 `preview_digest` 仍会核对。`source_definitions` 是唯一配置存储，不维护展开投影表。启动时冻结源闭包、模型配置摘要与包绑定，历史恢复继续读取原修订。
 - Role 声明职责，Skill 记录方法，Step 指定任务与端口，Spec 校验内容，Delivery 约定产物结构与来源，Standard 固定规范闭包。
 - Agent 组合 Role 与 Capability；Permission Profile 与 Binding 分别约束 Harness 和 Sandbox 两层边界，任一层无法落实即返回 `permission_unsupported` 并阻止启动。配方组合器生成 Dockerfile，按镜像、驱动与权限资产核验安装。
-- `manual`、`rust`、`agent`、`agent_auto` 四种驱动共享派发、接纳与完成规则。简单且固定的业务采用 `rust`，需要动态规划和反复修订的业务采用 `agent_auto`。人工决定须核验真实人工来源，所有业务写入口以冻结输入校验操作与证明。
+- `manual`、`rust`、`agent-workflow`、`agent-auto` 四种驱动共享派发、接纳与完成规则。简单且固定的业务采用 `rust`，需要动态规划和反复修订的业务采用 `agent-auto`。人工决定须核验真实人工来源，所有业务写入口以冻结输入校验操作与证明。
 - 外部操作遵循**先记录意图（Intent-First）**协议：先持久化意图，再在事务外执行并核对回执；未知结果必须先核对，取消需要停止或撤销写权限的证据。
 - 领域包可通过 `operation_evidence` 定义通用交付门禁（验证器纯函数执行、禁止声明 `core` 输入）；软件开发包结合工程扩展的 Git/托管/测试端口执行确切提交、独立 Red/Green、项目回归与同步核对。Feature 和 Task 是软件开发包的领域对象，通过领域对象 RPC 或已授权的 `entities.create` 创建。
 - [内置团队协作与交付](docs/plans/onboarding-engineering-workflow/PLAN.md)共用文件 Delivery、冻结 Spec 和步骤会话。主管经 `workflow.service` 查询并调用授权服务。默认流程与 Standard 修订以两个包的 `catalog/defaults.json` 为准。受托入口取目标项目已绑定的流程，未绑定时用包的默认流程。

@@ -43,7 +43,7 @@ function site(id, origin) {
   };
   const task = {
     root_instance_id: spec.root,
-    mode: "agent_auto",
+    mode: "agent-auto",
     admission_id: "workflow-plan-admission:" + spec.root,
     status: "completed",
     completion_id: "signed-" + id,
@@ -80,7 +80,7 @@ function site(id, origin) {
       return { project_id: id, tasks: [task] };
     assert.equal(method, "domain.workflow.start");
     assert.deepEqual(params.rule_handoff.rules, spec.rules);
-    assert.equal(params.mode, "agent_auto");
+    assert.equal(params.mode, "agent-auto");
     starts.push(params);
     return {
       project_id: id,

@@ -13,8 +13,8 @@ const planTools = [
   "decision-request:6",
   "step-input:4",
   "step-retry:3",
-  "change-preview:5",
-  "change-apply:6",
+  "change-preview:6",
+  "change-apply:7",
   "complete:3",
 ].map((t) => "builtin-tool-workflow-" + t);
 
@@ -100,7 +100,7 @@ export function team(model, sdk, source, operation) {
         throw new Failure("调度能力缺失 " + tool);
     }
     defaults.role_agent_bindings = {};
-    defaults.orchestration = { mode: "agent_auto" };
+    defaults.orchestration = { mode: "agent-auto" };
     defaults.orchestrator_role_ref = create(
       "plan.coordinator",
       "业务调度",

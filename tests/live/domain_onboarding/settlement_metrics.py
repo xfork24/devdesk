@@ -186,7 +186,7 @@ def compare(a, b):
     comparison = b["roots"]["2"]
     for field in ("public_data_digest", "files", "workflow", "standard"):
         assert principal[field] == comparison[field]
-    assert principal["mode"] == "agent_auto" and comparison["mode"] == "rust"
+    assert principal["mode"] == "agent-auto" and comparison["mode"] == "rust"
     assert principal["manager"]["turn_count"] > 0
     handoff = load(BASE / "fixed-proof.json")["automatic_handoff"]
     if handoff:

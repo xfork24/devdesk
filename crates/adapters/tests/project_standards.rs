@@ -116,7 +116,7 @@ fn project_override_rewrites_the_graph_and_permissions_without_changing_frozen_f
         defaults["workflow_ref"]
     );
     let mut first = select(&defaults, json!([]));
-    first["orchestration"] = json!({"mode":"agent"});
+    first["orchestration"] = json!({"mode":"agent-workflow"});
     let first = cmd(&e, "project.configuration.update", Some(pid), first).unwrap();
     assert_eq!(first["data"]["manager_turn_timeout_minutes"], 30);
     let old_standard = first["data"]["standard_ref"].as_str().unwrap();
@@ -208,7 +208,7 @@ fn project_override_rewrites_the_graph_and_permissions_without_changing_frozen_f
     );
     let mut selection = select(&defaults, overrides.clone());
     selection["standard_preview_hash"] = preview["preview_hash"].clone();
-    selection["orchestration"] = json!({"mode":"agent"});
+    selection["orchestration"] = json!({"mode":"agent-workflow"});
     selection["manager_turn_timeout_minutes"] = json!(61);
     let error = cmd(
         &e,

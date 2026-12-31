@@ -1267,7 +1267,7 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
     await expect(select).toHaveValue(agent.id);
     await expect(select.locator("option:checked")).toContainText(agent.name);
   }
-  await expect(mode).toHaveValue("agent_auto");
+  await expect(mode).toHaveValue("agent-auto");
   await expect(profile).toHaveValue(workspaceAccess);
   await expect(profile.locator("option:checked")).toContainText(
     "Harness Full Access",
@@ -1278,7 +1278,7 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
   await mode.selectOption("manual");
   await profile.selectOption("builtin-permission-harness-read-only:2");
   await adoptDefaults.click();
-  await expect(mode).toHaveValue("agent_auto");
+  await expect(mode).toHaveValue("agent-auto");
   await expect(profile).toHaveValue(workspaceAccess);
   await expect(defaultNotice).toBeVisible();
   async function submitProject() {
@@ -1307,9 +1307,9 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
     await expect(defaultNotice).toHaveCount(0);
     await expect(adoptDefaults).toHaveCount(0);
   }
-  await saveProject("agent_auto", workspaceAccess);
+  await saveProject("agent-auto", workspaceAccess);
   await page.reload();
-  await expect(mode).toHaveValue("agent_auto");
+  await expect(mode).toHaveValue("agent-auto");
   await expect(profile).toHaveValue(workspaceAccess);
   await expect(defaultNotice).toHaveCount(0);
   await mode.selectOption("manual");
@@ -1336,7 +1336,7 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
   });
   const customRef = `${custom.identity}:${custom.revision}`;
   await page.reload();
-  await expect(mode).toHaveValue("agent_auto");
+  await expect(mode).toHaveValue("agent-auto");
   // The rejected draft survives locally. The saved project must keep its authority.
   await expect(profile).toHaveValue("builtin-permission-harness-read-only:2");
   const unchanged = await rpc(page, "query.project_configuration", {

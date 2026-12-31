@@ -3,7 +3,7 @@
 Builds the software-development and domain-onboarding ZIPs from a source tree, then runs
 `builtin_packages_run_in_every_driver_mode` (crates/host/src/domains/package_modes_tests.rs),
 which installs both packages and starts every standalone entry workflow once per mode
-(manual, rust, agent, agent_auto). The per-cell evidence lands in <out>/driver-modes.json.
+(manual, rust, agent, agent-auto). The per-cell evidence lands in <out>/driver-modes.json.
 
     python3 tests/entrypoints/package_driver_modes.py [--source <checkout>] [--case <workflow>]
         [--packages <directory with the two built ZIPs>]

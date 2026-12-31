@@ -168,7 +168,7 @@ fn reply(criteria: &Value, recognized: bool, restarted: bool) -> Value {
         })
         .collect();
     let mut trial = json!({"kind":"service","archive_sha256":CANDIDATE,"digest":CANDIDATE,
-        "passed":true,"cases":rows});
+        "passed":true,"cases":rows,"scenarios":release::evidence::sound_scenarios()});
     if restarted {
         trial["cases"][0]["restart_verified"] = json!(true);
     }

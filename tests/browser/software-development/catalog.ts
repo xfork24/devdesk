@@ -54,6 +54,18 @@ export async function allUsers(page: Page, params: object): Promise<Row[]> {
   }
 }
 
+/** Every place that uses a configuration as the shared page lists it: the platform's and
+ * the package's, each once. */
+export async function sharedUsers(page: Page, params: object): Promise<Row[]> {
+  const users = new Map<string, Row>();
+  for (const scope of [{ domain_epoch: undefined }, {}]) {
+    const read = await allUsers(page, { ...params, ...scope });
+    expect(read.length).toBeGreaterThan(0);
+    for (const user of read) users.set(JSON.stringify(user), user);
+  }
+  return [...users.values()];
+}
+
 /** The shared page combines platform and package revisions. This fixture
  * installs just software-development. Count a shared revision only once. */
 export async function sharedCatalog(page: Page, kind: string): Promise<Row[]> {

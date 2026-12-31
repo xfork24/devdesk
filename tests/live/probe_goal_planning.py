@@ -143,7 +143,7 @@ def main():
                 save(out / f"session-{session}.json", api.call("query.session", **scope, id=session))
             summary = api.call("query.project_workflow_summary", **scope, view="operations")
             task = next(task for task in summary["tasks"] if task["root_instance_id"] == root)
-            assert task["mode"] == "agent_auto" and task["admission_id"]
+            assert task["mode"] == "agent-auto" and task["admission_id"]
             save(out / f"goal-{index}-summary.json", summary)
             pages, cursor, turns = [], None, set()
             while True:

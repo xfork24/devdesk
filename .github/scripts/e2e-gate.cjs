@@ -25,15 +25,19 @@ module.exports = async ({ github, context, core }) => {
     core.info(`${workflow_id}: ${run?.status}/${run?.conclusion} (${trigger.head_sha}, ${trigger.event})`);
     return run;
   }));
+  // A push or pull request starts a workflow only when it touches files that workflow reads,
+  // and starts all of them together. One without a run has nothing to say about this commit.
+  // A merge candidate has no such filter and needs every run.
+  const filtered = ["push", "pull_request"].includes(trigger.event);
   const current = latest.find(run => run?.workflow_id === trigger.workflow_id);
   const ready = current?.id === trigger.id &&
     current.run_attempt === trigger.run_attempt &&
-    latest.every(run => run?.status === "completed" && run.conclusion === "success");
+    latest.every(run => run ? run.status === "completed" && run.conclusion === "success" : filtered);
   if (ready) {
-    const links = latest.map((run, index) => ({
+    const links = latest.flatMap((run, index) => run ? [{
       workflow: required[index], run: run.id, attempt: run.run_attempt,
       sha: run.head_sha, event: run.event, conclusion: run.conclusion,
-    }));
+    }] : []);
     core.setOutput("upstream", JSON.stringify(links));
   }
   core.setOutput("ready", String(ready));

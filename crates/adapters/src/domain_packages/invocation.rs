@@ -452,7 +452,7 @@ impl DomainPackages {
         // Projects may have a different authorized planner than the package preset.
         // The engine validates the effective composition and policy on every launch.
         if project.is_none()
-            && mode == Some("agent_auto")
+            && mode == Some("agent-auto")
             && !package.agent_auto_workflows.contains(reference)
         {
             return Err(err(
@@ -461,7 +461,7 @@ impl DomainPackages {
             ));
         }
         if project.is_none()
-            && mode == Some("agent")
+            && mode == Some("agent-workflow")
             && !package.agent_workflows.contains(reference)
         {
             return Err(err(

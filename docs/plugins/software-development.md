@@ -69,8 +69,8 @@
 | --- | --- | --- | --- |
 | `software-development.repository:1` | 无 | `path`（仓库路径）、`revision`（40/64 位十六进制 SHA） | `repository-preflight:3`（只读发现）与 `project-test-preflight:3`（执行正式配方） |
 | `software-development.test-configuration:1` | 无 | `revision`、`source`（`repository`/`unconfigured`）、`files`、`notes`、`configuration`（`language`、`independent_runner`、`regression` 配方及 `preparation`） | 无（作为预检产物持久化） |
-| `software-development.feature:1` | `predecessor` → `feature:1`（`0..1`） | `title`（必填）、`initial_requirement`、`summary`、`target_branch`、`repository_ref` | `workflow-feature-development:35`（输入 `feature`），为运行中的工作保留 `:28`、`:29`、`:30` |
-| `software-development.task:1` | `feature` → `feature:1`（`1..1`） | `key`、`title`、`instructions`、`dependencies`、`scope`、`order`、`dependency_reasons`、`acceptance`、`requires_files`、`creates_files` | `workflow-task-development:28`（输入 `item`），保留 `:23`、`:24` |
+| `software-development.feature:1` | `predecessor` → `feature:1`（`0..1`） | `title`（必填）、`initial_requirement`、`summary`、`target_branch`、`repository_ref` | `workflow-feature-development:36`（输入 `feature`），为运行中的工作保留 `:28`、`:29`、`:30` |
+| `software-development.task:1` | `feature` → `feature:1`（`1..1`） | `key`、`title`、`instructions`、`dependencies`、`scope`、`order`、`dependency_reasons`、`acceptance`、`requires_files`、`creates_files` | `workflow-task-development:29`（输入 `item`），保留 `:23`、`:24` |
 
 ### Feature Request 与委托接单
 
@@ -98,7 +98,7 @@
 
 ### 岗位与默认绑定
 
-项目按岗位（Role）、Agent、Capability 三级绑定，Capability 引用 Harness、模型、工具与 Spec。新项目默认采用 `software-development.standard-engineering-delivery:35`。工作流启动时冻结本次采用的 Agent 修订和运行时。各岗位的默认 Agent 修订见 `catalog/defaults.json`。
+项目按岗位（Role）、Agent、Capability 三级绑定，Capability 引用 Harness、模型、工具与 Spec。新项目默认采用 `software-development.standard-engineering-delivery:36`。工作流启动时冻结本次采用的 Agent 修订和运行时。各岗位的默认 Agent 修订见 `catalog/defaults.json`。
 
 | 岗位（Role） | 职责 | 默认 Harness 与模型 |
 | --- | --- | --- |
@@ -125,11 +125,11 @@ Host 受理申请时按 `scripts/check/role-coverage.json` 中的最低修订检
 
 ## 交付与仓库预检工作流
 
-默认 Standard 将 `workflow-feature-development:35` 与 `workflow-task-development:28` 注册为根工作流，默认启动 Feature。仓库对象另有两个显式入口，分别用于只读识别和实际执行已保存的测试配方。
+默认 Standard 将 `workflow-feature-development:36` 与 `workflow-task-development:29` 注册为根工作流，默认启动 Feature。仓库对象另有两个显式入口，分别用于只读识别和实际执行已保存的测试配方。
 
 ### 1. Feature Development（v30）
 
-新项目默认启用 `agent_auto`。主管按授权阶段规划、并行派发与返工，默认并发上限为 8，超出的派发自动排队。启动方式依次采用显式选择、已保存的工作配置、项目配置和发行包默认值。也可选择 `manual`、`rust` 或工作流式 `agent`。全自动模式缺主管、规划工具或自主权限时会提示补齐。
+新项目默认启用 `agent-auto`。主管按授权阶段规划、并行派发与返工，默认并发上限为 8，超出的派发自动排队。启动方式依次采用显式选择、已保存的工作配置、项目配置和发行包默认值。也可选择 `manual`、`rust` 或工作流式 `agent-workflow`。全自动模式缺主管、规划工具或自主权限时会提示补齐。
 
 SDK 把 `executor.type = phase` 编译为阶段派发契约和可核对的内部操作。主管按 4 个 Feature 阶段和 2 个 Task 阶段调度，Host 保留 21 和 15 个内部操作的依赖、权限、重试、回执及确认点。审批、补件或外部结果不明会中止连续推进。目录中的 Feature v28 只供在途工作继续使用。
 
@@ -242,14 +242,21 @@ Feature 和 Task 工作流为每个评审门禁配置了返工策略，上限均
 
 - Feature：
   - `feature_requirements`（入口 `requirements`）、`feature_design`（入口 `design`）、`feature_planning`（入口 `planning`）：允许回退至 `producer_step` 或 `after_confirmed_checkpoint`；
-  - `feature_delivery`（入口 `workspace`）：额外允许定位到 `child_workflow`（将缺陷下发至具体 Task 子工作流返工）。
+  - `feature_delivery`（入口 `workspace`）：额外允许定位到 `child_workflow`（将缺陷下发至具体 Task 子工作流返工）。它声明了 `repair_steps`，Task 已合入后用追加修复代替返工。
 - Task：
   - `task_implementation`（入口 `implementation`）：允许回退至 `producer_step`、`after_confirmed_checkpoint` 或 `child_workflow`。
 - 返工的 Agent 先用 `workflow.outputs.read` 完整读取上一轮被拒输出与评审报告，保留已通过的部分，只做增量修复。
 
 ### 已合入 Task 的增量修复
 
-在 Feature 的「采用的规范」中填写新授权的修复范围，选择「预演追加修复任务」。Host 保留每个已合入 Task 的汇合记录，阻止直接返工或通过上游节点间接重跑已经合入的工作。若合入结果未知，先核对外部操作。预演会列出待重跑的交付节点，确认后使用当前工作区重新规划、独立评审并人工签署，再登记额外任务。修复汇合后，重新读取工作区、评审、执行源与候选回归、取得产品意见与人工确认。每次追加都引用上一组已完成的结果。旧计划和旧签署不能用于新候选。
+已合入的 Task 不能重做，直接返工或经上游节点间接重跑都会被 `protected_delivery` 拒绝。这时在原流程后追加一轮修复，由平台操作 `append_repair` 完成：
+
+- 返工策略 `feature_delivery` 的 `repair_steps` 声明要复制的步骤：读取工作区、基线回归、任务规划、计划评审、登记任务、实施。新一轮的标识带前缀 `repair_<轮次>_`，接在上一轮实施之后，因此规划和评审读到的是已含前几轮合入的当前特性分支。
+- 规划和评审另外收到 `repair_scope`（判断、验收要求和指出缺陷的原报告全文），以及 `completed_*`（此前各轮的任务计划和合入回执）。
+- 整体评审、源与候选回归、产品意见、人工确认全部重新执行，并读到每一轮的计划和回执。原 Task 的合入回执不变，新一轮的计划评审沿用原门禁，不能签例外。
+- 每追加一轮扣一次 `feature_delivery` 的返工额度。上一轮尚未交付时不能再追加。
+
+agent-workflow 和 agent-auto 方式下由主管自行办理：整体评审被驳回，或之后的核验指出上游缺陷，且工作已合入时，`possible_actions` 给出 `append_repair` 的预演调用，预演回复的 `next` 是提交调用，不需要人批准：步骤和门禁都照抄原计划，主管只写判断和验收要求，所以按返工（`rework`）授权，不占用保留给人的 `apply`。其他计划变更仍按原规则须经人签署。人也可以在 Feature 的「采用的规范」中填写修复范围，选择「预演追加修复任务」。合入结果未知时先核对外部操作。
 
 ### `delivery_conflict`：架构师诊断与隔离 Git Rebase
 

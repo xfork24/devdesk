@@ -185,6 +185,7 @@
 | [src/storage/resource_commits/write.rs](../../../crates/adapters/src/storage/resource_commits/write.rs) | `SqlWrite`、`ColumnSpecs`、`encode_column` |
 | [src/storage/resource_read_scope.rs](../../../crates/adapters/src/storage/resource_read_scope.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
 | [src/storage/schema_migration/assets.rs](../../../crates/adapters/src/storage/schema_migration/assets.rs) | `Asset`、`mkdir`、`sync_dir` |
+| [src/storage/schema_migration/driver_names.rs](../../../crates/adapters/src/storage/schema_migration/driver_names.rs) | Stored driver modes were renamed: `agent` to `agent-workflow` and `agent_auto` to `agent-auto`. The offline upgrade rewrites them once, only where a record holds a driver mode. |
 | [src/storage/schema_migration/mod.rs](../../../crates/adapters/src/storage/schema_migration/mod.rs) | Explicit offline dataset upgrades. The journal is the commit decision for the whole set; each database replacement is atomic on its own filesystem. |
 | [src/storage/schema_migration/online.rs](../../../crates/adapters/src/storage/schema_migration/online.rs) | A short cross-database writer barrier pins a read transaction in each store. Copying and hashing happen after the barrier. Incomplete copies never admit a Host. |
 | [src/storage/schema_migration/schema.rs](../../../crates/adapters/src/storage/schema_migration/schema.rs) | Compare the actual SQLite schema to the pinned source before changing it. |
@@ -295,6 +296,7 @@
 | [tests/state_bindings.rs](../../../crates/adapters/tests/state_bindings.rs) | The state binding rule has a second implementation in the SDK (`checkStateBindings` in sdk/domain/lib/package.mjs). Both judge the same table; see sdk/domain/tests/state-bindings.test.mjs. |
 | [tests/support/adoption_restart.rs](../../../crates/adapters/tests/support/adoption_restart.rs) | Stop the real SQLite writer after each durable boundary, before the caller can observe success. Only the provider observations come from a fixture. |
 | [tests/support/agent_messages.rs](../../../crates/adapters/tests/support/agent_messages.rs) | Two native workers, a real SQLite project and real tool admission. The deterministic harness substitutes only the provider, never the mailbox. |
+| [tests/support/appended_repair.rs](../../../crates/adapters/tests/support/appended_repair.rs) | 已合入的工作被整体评审驳回：主管只用平台给出的动作追加修复，第一轮和以后各轮都不需要人。 |
 | [tests/support/approval_fixture.rs](../../../crates/adapters/tests/support/approval_fixture.rs) | `approval_flows`、`approval_cases`、`broken_handoff` |
 | [tests/support/auto_plan.rs](../../../crates/adapters/tests/support/auto_plan.rs) | V10–12. Exercise the real start command, native control channel and durable leases. |
 | [tests/support/control_modes.rs](../../../crates/adapters/tests/support/control_modes.rs) | V17. Compare identical public control requests without ticking the selected driver. |

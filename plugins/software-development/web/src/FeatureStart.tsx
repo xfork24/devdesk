@@ -9,8 +9,8 @@ import {
 import { StartWithRules, useReading } from "@devdesk/web-kit";
 
 const modes: Record<string, string> = {
-  agent_auto: "Agent 全自动调度",
-  agent: "工作流式 Agent 调度",
+  "agent-auto": "Agent 全自动调度",
+  "agent-workflow": "工作流式 Agent 调度",
   rust: "Rust 自动调度",
   manual: "人工控制",
 };
@@ -91,7 +91,7 @@ export function FeatureStart({
         project={project}
         disabled={disabled || !saved?.id || !inherited}
         start={(rule_handoff) =>
-          start({ ...pin, mode: "agent_auto", rule_handoff })
+          start({ ...pin, mode: "agent-auto", rule_handoff })
         }
       />
     </section>

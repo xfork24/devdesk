@@ -234,6 +234,7 @@ pub fn backup(data: &Path, out: &Path) -> Result<Value> {
         kind: Kind::Global,
         owner: None,
         version: 0,
+        stale_names: false,
     });
     dbs.push(global);
     for (src, rel) in &roots {

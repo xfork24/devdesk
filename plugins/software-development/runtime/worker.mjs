@@ -317,6 +317,14 @@ function signedOff(approval) {
     && present(approval.delegate_decision.on_behalf_of);
 }
 
+// The code review passed, or a person signed an exception to exactly this refused review.
+// The exception covers the review alone: every receipt is still checked.
+function reviewAccepted(fact, result) {
+  const signed = fact?.human_exceptions?.review;
+  return result?.approve === true
+    || result?.approve === false && present(signed?.confirmation_ref) && present(signed.subject_id) && present(signed.reason);
+}
+
 function approvalDecision(approval, config) {
   const packet = approval?.result?.inputs;
   const candidate = packet?.publication?.revision;
@@ -326,7 +334,7 @@ function approvalDecision(approval, config) {
   // Validate the captured packet before its one signature is consumed.
   // The merge path separately witnesses both platform operations and the signature.
   const regression = (result, sha) => tested({platform_operation:"tests.project", result}, sha, true, config);
-  if (packet?.review?.approve !== true || !regression(original, packet?.publication?.source_revision)
+  if (!reviewAccepted(approval, packet?.review) || !regression(original, packet?.publication?.source_revision)
     || !regression(merged, candidate) || !regressionPair(original, merged)) {
     return deny("签署材料缺少当前候选的评审，或源版本与合入候选的回归证据不成立");
   }
@@ -363,7 +371,7 @@ export function authorizeDelivery({ operation, context, facts }) {
   const { source_revision: source, source_branch: branch, destination,
     candidate_revision: candidate, test_configuration: config } = context;
   const deny = reason => ({ allowed: false, reason });
-  if (facts.review?.result?.approve !== true || facts.review.workspace_revision !== source) {
+  if (!reviewAccepted(facts.review, facts.review?.result) || facts.review.workspace_revision !== source) {
     return deny("独立代码评审必须通过并绑定确切源版本");
   }
   if (operation === "workspace.target") return { allowed: true };

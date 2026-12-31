@@ -8,8 +8,8 @@ const modes: Record<string, string> = {
   manual: "人工控制",
   unknown: "驱动未记录",
   rust: "内核自动",
-  agent: "按工作流调度",
-  agent_auto: "全自动调度",
+  "agent-workflow": "按工作流调度",
+  "agent-auto": "全自动调度",
 };
 export function WorkSummary({
   task,

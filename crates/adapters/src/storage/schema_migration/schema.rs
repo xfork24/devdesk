@@ -133,9 +133,12 @@ fn changed(old: &Schema, next: &Schema, kind: &str) -> Vec<String> {
         .collect()
 }
 
-pub(super) fn upgrade(db: &mut Connection, kind: Kind) -> Result<()> {
+pub(super) fn upgrade(db: &mut Connection, target: &Target) -> Result<()> {
+    let kind = target.kind;
     let tx = db.transaction().map_err(storage)?;
-    if kind == Kind::Global {
+    if target.version == kind.target() {
+        // Only stored names are out of date.
+    } else if kind == Kind::Global {
         if version(&tx)? == 24 {
             tx.execute_batch(include_str!(
                 "../../../../../sql/global/migrate-24-to-25.sql"
@@ -218,6 +221,9 @@ pub(super) fn upgrade(db: &mut Connection, kind: Kind) -> Result<()> {
             tx.execute_batch(&next[&("trigger".into(), name)])
                 .map_err(storage)?;
         }
+    }
+    if kind != Kind::Global {
+        driver_names::rename(&tx)?;
     }
     tx.pragma_update(None, "user_version", kind.target())
         .map_err(storage)?;

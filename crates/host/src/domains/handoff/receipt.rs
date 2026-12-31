@@ -307,7 +307,11 @@ mod tests {
                 "acceptance_criteria":acceptance::example(&["positive"])}})
     }
     fn stored() -> Value {
-        let result = json!({"archive_sha256":ARCHIVE,"trial":{"passed":true,"cases":[{"kind":"positive","passed":true}]}});
+        let result = json!({"archive_sha256":ARCHIVE,"trial":{"passed":true,"cases":[{"kind":"positive","passed":true}],
+            "scenarios":[{"id":"repeat","title":"同一输入再次办理","status":"not_applicable","reason":"没有写入"},
+                {"id":"other_subject","title":"他人访问","status":"passed","reason":"都被拒绝","input":{},"files":[],
+                    "requests":[{"role":"completed","request_id":"r","status":"completed"}],"state":{},
+                    "checks":[{"check":"都被拒绝","passed":true,"observed":{},"owner":"platform"}]}]}});
         let rules: Vec<Value> = acceptance::RULES
             .iter()
             .map(|rule| json!({"rule":rule,"result":"passed"}))
@@ -415,6 +419,8 @@ mod tests {
             ("/rules/3/rule", json!("R1")),
             ("/content_sha256", json!("short")),
             ("/result/trial/passed", json!(false)),
+            ("/result/trial/scenarios/1/status", json!("failed")),
+            ("/result/trial/scenarios/1/checks/0/passed", json!(false)),
         ] {
             let mut altered = good.clone();
             *altered.pointer_mut(pointer).unwrap() = change;

@@ -1619,7 +1619,8 @@ fn router(app: Arc<App>) -> Router {
         )
         .route(
             "/rpc",
-            post(rpc).layer(DefaultBodyLimit::max(4 * 1024 * 1024)),
+            // A domain package of up to 16 MiB arrives in Base64, as on the cluster.
+            post(rpc).layer(DefaultBodyLimit::max(24 * 1024 * 1024)),
         )
         .route(
             "/oauth/integrations/callback",

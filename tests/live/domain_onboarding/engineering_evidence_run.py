@@ -149,7 +149,7 @@ def collect_agents(client, out, tree, *, recovery_driver=None):
     root = next(iter(tree))
     config = trial.load(out / "saved.json")["data"]
     fixed = out.name.startswith("p5-j2-fixed-")
-    assert config["orchestration"]["mode"] == ("rust" if fixed else "agent_auto")
+    assert config["orchestration"]["mode"] == ("rust" if fixed else "agent-auto")
     glm_team = (
         out.name.startswith("service-live-")
         and not trial.load(out / "trial.json")["mixed"]
@@ -195,7 +195,7 @@ def collect_agents(client, out, tree, *, recovery_driver=None):
         manager = client.rpc("query.orchestration", {"root_instance_id": root})
         controller = manager["record"]["data"]
         if fixed:
-            assert recovery_driver["mode"] == "agent"
+            assert recovery_driver["mode"] == "agent-workflow"
             assert manager["record"]["id"] == recovery_driver["controller_id"]
             assert recovery_driver["origin"]["kind"] == "driver"
             assert recovery_driver["recovery_execution_id"]

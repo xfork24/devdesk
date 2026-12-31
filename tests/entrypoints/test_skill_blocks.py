@@ -121,6 +121,34 @@ class SkillBlocks(unittest.TestCase):
         self.edit_skill(skill, current[0], outdated)
         return current[0], outdated
 
+    def test_the_prd_its_review_and_the_acceptance_judge_merge_conditions_by_one_rule(self):
+        """Evidence that exists only after delivery never blocks a merge, and neither does a
+        requirement the implementing side added by itself."""
+        text = (ROOT / "scripts/release/skill-text/delivery-basis.md").read_text().strip()
+        package = blocks.Package(ROOT, "software-development")
+        skills = package.skills()
+        for skill in ("requirements-analysis", "independent-review", "product-acceptance",
+                      "domain-package-authoring"):
+            self.assertIn(text, skills[f"software-development.skill-{skill}"][1], skill)
+        workflow = package.latest[blocks.identity_of(package.defaults["workflow_ref"])][2]
+        steps = {step["key"]: step for phase in workflow["data"]["steps"]
+                 for step in phase["executor"]["operations"]}
+
+        def spec(reference):
+            identity, _, revision = reference.rpartition(":")
+            held, path, record = package.latest[identity]
+            self.assertEqual(held, int(revision), reference)
+            body = record["data"].get("body") or (path.parent / record["data"]["body_file"]).read_text()
+            return body, {check["key"]: check["instructions"] for check in record["data"]["checks"]}
+
+        for step in ("requirements", "requirements_review"):
+            body, checks = spec(next(r for r in steps[step]["spec_refs"] if "stage-prd" in r))
+            self.assertIn("## 试装验收项", body)
+            self.assertIn("试装验收项", checks["check-merge-conditions"])
+            self.assertIn("自加要求", checks["check-merge-conditions"])
+        body, checks = spec(next(r for r in steps["product_acceptance"]["spec_refs"] if "opinion" in r))
+        self.assertIn("试装验收项", checks["acceptance-evidence"])
+
     def test_an_outdated_skeleton_or_reference_is_refused(self):
         check = lambda: skeletons.check(self.root, "domain-onboarding")  # noqa: E731
         current, outdated = self.outdate("domain-onboarding.skill.coordinator", "domain-onboarding.trial_acceptance")

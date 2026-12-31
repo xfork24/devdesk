@@ -47,6 +47,8 @@ PY
     export DEVDESK_PYTHON="$scratch/python/bin/python3"
     "$DEVDESK_PYTHON" -I -m pip install --quiet --disable-pip-version-check --only-binary=:all: \
       --require-hashes -r "$DEVDESK_SDK/schema-requirements.txt" >&2
+    # Tests that start python3 find the same libraries as in the managed test image.
+    export PATH="$scratch/python/bin:$PATH"
   fi
 fi
 if [[ -n "${DEVDESK_SDK:-}" ]]; then

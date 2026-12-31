@@ -36,12 +36,24 @@ async function ready(trigger, rust, web, release = [run(3)], quality = [run(4)])
 }
 test('both workflows must succeed for the exact commit and event', async () => {
   assert.equal((await ready(run(1), [run(1)], [run(2)])).result, 'true');
+  // A merge candidate, where every workflow runs.
+  const candidate = (id, patch) => run(id, { event: 'merge_group', ...patch });
+  const others = [[candidate(3)], [candidate(4)]];
+  assert.equal((await ready(candidate(1), [candidate(1)], [candidate(2)], ...others)).result, 'true');
   for (const patch of [
     { status: 'in_progress', conclusion: null }, { conclusion: 'failure' },
     { conclusion: 'cancelled' }, { head_sha: 'other-sha' }, { event: 'pull_request' },
     { head_repository: { full_name: 'fork/devdesk' } },
-  ]) assert.equal((await ready(run(1), [run(1)], [run(2, patch)])).result, 'false');
-  assert.equal((await ready(run(1), [run(1)], [])).result, 'false');
+  ]) assert.equal((await ready(candidate(1), [candidate(1)], [candidate(2, patch)], ...others)).result, 'false');
+});
+test('a workflow whose files a push or pull request leaves alone has no run to wait for', async () => {
+  const web = await ready(run(2), [], [run(2)]);
+  assert.equal(web.result, 'true');
+  assert.deepEqual(web.upstream.map(row => row.workflow), ['web.yml', 'domain-release.yml', 'quality-pilots.yml']);
+  const pr = (id) => run(id, { event: 'pull_request' });
+  assert.equal((await ready(pr(2), [], [pr(2)], [], [])).result, 'true');
+  // The run that completed has to be one of them.
+  assert.equal((await ready(run(1), [], [run(2)])).result, 'false');
 });
 test('a failed or fork trigger does not inspect or execute source code', async () => {
   for (const patch of [{ conclusion: 'failure' }, { head_repository: { full_name: 'fork/devdesk' } }]) {
@@ -69,20 +81,23 @@ test('a stale completion cannot authorize a newer pending rerun', async () => {
 
 test('only successful exact release and quality runs complete the merge candidate', async () => {
   for (const event of ['push', 'merge_group']) {
+    // Another commit, branch or repository is no run of this one; only a push may lack one.
+    const absent = event === 'push' ? 'true' : 'false';
     const runs = [1, 2, 3, 4].map(id => [run(id, { event })]);
     const good = await ready(runs[3][0], ...runs);
     assert.equal(good.result, 'true');
     assert.deepEqual(good.upstream.map(row => row.run), [1, 2, 3, 4]);
     for (const index of [2, 3]) {
-      for (const patch of [{ head_sha: 'different' }, { head_branch: 'other' }, { conclusion: 'failure' },
-        { status: 'in_progress' }, { event: 'workflow_dispatch' }, { head_repository: { full_name: 'fork/x' } }]) {
+      for (const [patch, expected] of [[{ head_sha: 'different' }, absent], [{ head_branch: 'other' }, absent],
+        [{ event: 'workflow_dispatch' }, absent], [{ head_repository: { full_name: 'fork/x' } }, absent],
+        [{ conclusion: 'failure' }, 'false'], [{ status: 'in_progress' }, 'false']]) {
         const bad = [...runs];
         bad[index] = [{ ...bad[index][0], ...patch }];
-        assert.equal((await ready(runs[0][0], ...bad)).result, 'false');
+        assert.equal((await ready(runs[0][0], ...bad)).result, expected);
       }
       const missing = [...runs];
       missing[index] = [];
-      assert.equal((await ready(runs[0][0], ...missing)).result, 'false');
+      assert.equal((await ready(runs[0][0], ...missing)).result, absent);
     }
   }
 });
@@ -91,6 +106,48 @@ test('PR browser checks still run independently from candidate-only requirements
   const result = await ready(pr(2), [pr(1)], [pr(2)], [], []);
   assert.equal(result.result, 'true');
   assert.equal(result.calls.length, 2);
+});
+
+// What GitHub does with `paths`: the last pattern that matches a file decides about it.
+const filters = Object.fromEntries(readdirSync(new URL('../../.github/workflows/', import.meta.url))
+  .map((name) => [name, readFileSync(new URL('../../.github/workflows/' + name, import.meta.url), 'utf8')])
+  .filter(([, text]) => /^  push:$/m.test(text))
+  .map(([name, text]) => {
+    const block = text.match(/^    paths: &paths\n((?:      - .+\n)+)/m);
+    assert.ok(block, name + ' runs on every push');
+    assert.match(text, /^  pull_request:\n    paths: \*paths$/m, name);
+    return [name.replace('.yml', ''), block[1].trim().split('\n').map((line) => line.trim().slice(2).replace(/^'(.*)'$/, '$1'))];
+  }));
+const matcher = (pattern) => new RegExp('^' + pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&')
+  .replace(/\*\*\/|\*\*|\*/g, (star) => ({ '**/': '(?:.*/)?', '**': '.*', '*': '[^/]*' })[star]) + '$');
+const started = (file) => Object.entries(filters).filter(([, patterns]) => patterns.reduce((matched, pattern) =>
+  matcher(pattern.replace(/^!/, '')).test(file) ? !pattern.startsWith('!') : matched, false)).map(([name]) => name).sort();
+
+test('a change starts only the workflows that read it', () => {
+  const host = ['docs', 'domain-release', 'quality-pilots', 'runtime', 'rust'];
+  for (const [file, expected] of Object.entries({
+    'docs/plans/example/PLAN.md': ['docs'],
+    'README.md': ['docs'],
+    '.gitignore': [],
+    'web/src/core/App.tsx': ['docs', 'domain-release', 'quality-pilots', 'web'],
+    'tests/browser/core/example.spec.ts': ['quality-pilots', 'web'],
+    'tests/performance/step_gaps.py': ['quality-pilots'],
+    'crates/core/src/lib.rs': host,
+    'crates/spi/src/rpc_contracts.json': [...host, 'web'],
+    'kernel/core/tools/example.json': [...host, 'web'],
+    'plugins/software-development/catalog/defaults.json': ['domain-release', 'quality-pilots', 'runtime', 'rust', 'web'],
+    'plugins/software-development/web/src/App.tsx': ['domain-release', 'quality-pilots', 'runtime', 'web'],
+    'Cargo.lock': ['dependency-audit', 'domain-release', 'quality-pilots', 'runtime', 'rust'],
+    'web/package-lock.json': ['dependency-audit', 'docs', 'domain-release', 'quality-pilots', 'web'],
+    '.github/workflows/runtime.yml': ['docs', 'runtime', 'web'],
+  })) assert.deepEqual(started(file), expected, file);
+});
+
+test('no tracked file is left without a workflow by accident', () => {
+  const root = new URL('../../', import.meta.url).pathname;
+  const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 }).split('\0').filter(Boolean);
+  const outside = new Set(files.filter((file) => !started(file).length));
+  assert.deepEqual([...outside].sort(), ['.editorconfig', '.gitignore', '.nvmrc']);
 });
 
 test('native acceptance reads the exact event commit and the historical export baseline', () => {

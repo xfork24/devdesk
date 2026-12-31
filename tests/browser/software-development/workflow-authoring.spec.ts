@@ -177,6 +177,22 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
   expect(previous.records[0].role_ref).toBe(
     "software-development.role-team-manager:2",
   );
+  expect(previous.records[0].capability_ref).toBe(
+    "software-development.capability-team-manager-gpt-6-2-sol-codex:30",
+  );
+  const previousCapability = await rpc(page, "query.configuration_records", {
+    refs: [previous.records[0].capability_ref],
+  });
+  expect(previousCapability.records[0].id).toBe(
+    previous.records[0].capability_ref,
+  );
+  const historicalInspect = "builtin-tool-workflow-inspect:3";
+  expect(previousCapability.records[0].tools).toContain(historicalInspect);
+  const historicalTool = await rpc(page, "query.configuration_records", {
+    refs: [historicalInspect],
+  });
+  expect(historicalTool.records).toHaveLength(1);
+  expect(historicalTool.records[0].id).toBe(historicalInspect);
   expect(roles[defaults.orchestrator_role_ref]).toBe(
     shipped("software-development.agent-gpt-6-2-sol-team-manager"),
   );
@@ -295,9 +311,17 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
     (r: any) =>
       r.id === defaults.role_agent_bindings[defaults.orchestrator_role_ref],
   );
+  const inspectIdentity = "builtin-tool-workflow-inspect";
+  const currentInspect = shipped(inspectIdentity);
+  expect(currentInspect).toBe(`${inspectIdentity}:4`);
+  const managerCapability = defaults.records.find(
+    (r: any) => r.id === manager.capability_ref,
+  );
   expect(
-    defaults.records.find((r: any) => r.id === manager.capability_ref).tools,
-  ).toContain("builtin-tool-workflow-inspect:3");
+    managerCapability.tools.filter((ref: string) =>
+      ref.startsWith(`${inspectIdentity}:`),
+    ),
+  ).toEqual([currentInspect]);
   await page.getByRole("button", { name: "基础组件", exact: true }).click();
   await page.getByRole("tab", { name: "Harness Tools", exact: true }).click();
   await expect(page.getByText("AgentID 经验检索", { exact: true })).toHaveCount(
@@ -572,7 +596,7 @@ test("各原生工具组显示真实 Capability 和项目 Workflow 引用", asyn
     command_id: crypto.randomUUID(),
     payload: {
       workflow_ref: defaults.workflow_ref,
-      orchestration: { mode: "agent" },
+      orchestration: { mode: "agent-workflow" },
       role_agent_bindings: {
         ...defaults.role_agent_bindings,
         [managerRole]: configured.get("mcode"),

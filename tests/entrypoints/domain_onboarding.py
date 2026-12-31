@@ -366,7 +366,7 @@ def check(client, archive):
         "domain.activate", digest=installed["digest"], epoch=current["epoch"]
     )["epoch"]
     defaults = client.call("query.domain.active")["defaults"]
-    assert defaults["orchestration"]["mode"] == "agent_auto"
+    assert defaults["orchestration"]["mode"] == "agent-auto"
     assert len(defaults["role_agent_bindings"]) == 7
     assert defaults["workflow_ref"] == packaged["workflow_ref"]
     assert defaults["standard_ref"] == packaged["standard_ref"]
@@ -409,7 +409,7 @@ def check(client, archive):
     cfg = client.call(
         "query.work_configuration", **scope, owner_id=owner["id"], view="start"
     )["configuration"]
-    assert cfg["data"]["orchestration"]["mode"] == "agent_auto"
+    assert cfg["data"]["orchestration"]["mode"] == "agent-auto"
     start = dict(
         **case,
         command_id=uuid4().hex,
@@ -436,7 +436,7 @@ def check(client, archive):
     if record["data"].get("root_instance_id"):
         assert (
             len(state["progress"]["stages"]) == 4
-            and state["progress"]["mode"] == "agent_auto"
+            and state["progress"]["mode"] == "agent-auto"
         ), state["progress"]
         assert stats["usage"][defaults["workflow_ref"]]["count"] == 1, stats
     else:

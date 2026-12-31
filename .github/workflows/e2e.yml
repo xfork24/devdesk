@@ -1,5 +1,6 @@
 # The last successful prerequisite completion starts browser acceptance for the
-# exact commit and event. No runner waits for a slower sibling workflow.
+# exact commit and event. No runner waits for a slower sibling workflow. A push that
+# touches none of their files starts none of them, and so no browser acceptance.
 name: e2e
 
 on:
@@ -181,7 +182,9 @@ jobs:
           required = {"rust.yml", "web.yml"}
           if event in {"merge_group", "push"}:
               required.update({"domain-release.yml", "quality-pilots.yml"})
-          assert source == os.environ["CANDIDATE"] and {r["workflow"] for r in rows} == required
+          ran = {r["workflow"] for r in rows}
+          # A push or pull request may leave a workflow out because it reads none of the files.
+          assert source == os.environ["CANDIDATE"] and ran <= required and (event != "merge_group" or ran == required)
           assert all(r["sha"] == source and r["event"] == event and r["conclusion"] == "success" for r in rows)
           result = {"sha": source, "event": event, "prerequisites": rows, "e2e": os.environ["OUTCOME"],
                     "run": os.environ["GITHUB_RUN_ID"], "attempt": os.environ["GITHUB_RUN_ATTEMPT"]}
