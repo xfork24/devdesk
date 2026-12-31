@@ -329,7 +329,7 @@ impl Engine {
                 ) {
                     "交付结果尚未确认，请先核对外部状态"
                 } else {
-                    "已合入工作不能重复执行，请保留原回执并追加独立修复任务或仅调整后续步骤"
+                    "已合入工作不能重复执行。原回执保留，缺陷用追加修复处理：workflow.change.preview 的 append_repair，参数见 possible_actions"
                 };
                 return Err(err(
                     "protected_delivery",
@@ -340,7 +340,7 @@ impl Engine {
         Ok(())
     }
 
-    fn rework_budget_scopes(
+    pub(crate) fn rework_budget_scopes(
         &self,
         root: &WorkflowHeaderFacts,
         impacted: &BTreeSet<String>,
@@ -1191,8 +1191,19 @@ impl WorkflowCommit<'_> {
         &mut self,
         instance: &ConfiguredWorkflowInstance,
         scope: &Scope,
+        before: Option<&WorkflowDefinition>,
     ) -> Result<()> {
-        for key in instance.plan.document.rework_policies.keys() {
+        // 计划变更只为新步骤带来的策略建零次基准，原策略的历史次数不能当成零。
+        let fresh = |policy: &ReworkPolicy| {
+            before.is_none_or(|doc| !doc.steps.iter().any(|s| s.key == policy.entry_step))
+        };
+        for (key, _) in instance
+            .plan
+            .document
+            .rework_policies
+            .iter()
+            .filter(|(_, policy)| fresh(policy))
+        {
             let id = budget_id(instance, key);
             let resource = ResourceKey::new("governance", &id);
             if self.contains_change(&resource) {

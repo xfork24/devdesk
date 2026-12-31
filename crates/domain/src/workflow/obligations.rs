@@ -275,7 +275,15 @@ pub(crate) fn resolve(
     resolved.rework_policies = contract
         .rework_policies
         .iter()
-        .filter_map(|(name, p)| Some((name.clone(), remap_policy(p, &REWORK_FIELDS, key_map)?)))
+        .filter_map(|(name, p)| {
+            let mut mapped = remap_policy(p, &REWORK_FIELDS, key_map)?;
+            mapped.repair_steps = p
+                .repair_steps
+                .iter()
+                .filter_map(|key| key_map.get(key).cloned())
+                .collect();
+            Some((name.clone(), mapped))
+        })
         .collect();
     for (name, policy) in &contract.review_policies {
         let kept = resolved

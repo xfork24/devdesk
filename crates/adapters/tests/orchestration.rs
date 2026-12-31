@@ -15,6 +15,8 @@ use devdesk_domain::*;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+#[path = "support/appended_repair.rs"]
+mod appended_repair;
 #[path = "support/auto_plan.rs"]
 mod auto_plan;
 #[path = "support/control_modes.rs"]

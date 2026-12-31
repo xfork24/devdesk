@@ -269,9 +269,11 @@ impl Engine {
                 "计划后继必须保留返工预算身份；调整额度不能删除或重命名策略",
             )?;
         }
-        let beyond_the_manager = root.instance.plan.document.rework_policies
+        // 引用本流程驳回结论的追加修复只照抄已声明的步骤和门禁，新增的规则不是主管改出来的。
+        let rewrites_policies = root.instance.plan.document.rework_policies
             != preview.plan.document.rework_policies
-            || root.instance.plan.document.review_policies != preview.plan.document.review_policies
+            || root.instance.plan.document.review_policies != preview.plan.document.review_policies;
+        let beyond_the_manager = rewrites_policies && changes.cited_repair().is_none()
             || changes
                 .operations
                 .iter()
@@ -654,6 +656,7 @@ impl Engine {
         }
         let before = self.store.configuration_snapshot()?;
         let mut catalog = before.state.as_ref().clone();
+        commit.rework_policy = changes.cited_repair().map(|(policy, _)| policy.to_owned());
         self.consume_native_rework_budgets(&mut commit, &root, &preview.affected)?;
         for op in &changes.operations {
             if let WorkflowChangeOperation::AdoptReworkBaseline {
@@ -860,6 +863,11 @@ impl Engine {
                 e.plan_revision_id = frozen.id.clone();
             }
         }
+        commit.initialize_rework_budgets(
+            &next,
+            &root.record.scope,
+            Some(&root.instance.plan.document),
+        )?;
         for (id, old) in &continued {
             let successor = next
                 .steps
