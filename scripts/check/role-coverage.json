@@ -115,7 +115,7 @@
         "builtin-devdesk-spec-text:1"
       ],
       "skills": [
-        "domain-onboarding.skill.coordinator:29"
+        "domain-onboarding.skill.coordinator:30"
       ],
       "not_its_call": [
         "workflow.delegation.offer"
