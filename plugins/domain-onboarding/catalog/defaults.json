@@ -1,6 +1,6 @@
 {
   "role_agent_bindings": {
-    "domain-onboarding.plan.coordinator:1": "domain-onboarding.agent.plan.coordinator.pi-glm-5-3-flash:26",
+    "domain-onboarding.plan.coordinator:1": "domain-onboarding.agent.plan.coordinator.pi-glm-5-3-flash:27",
     "domain-onboarding.role.analyst:1": "domain-onboarding.agent.role.analyst.pi-glm-5-3-flash:12",
     "domain-onboarding.role.architect:1": "domain-onboarding.agent.role.architect.pi-glm-5-3-flash:17",
     "domain-onboarding.role.engineer:1": "domain-onboarding.agent.role.engineer.pi-glm-5-3-flash:16",

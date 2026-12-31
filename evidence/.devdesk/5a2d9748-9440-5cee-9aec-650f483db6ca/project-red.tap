@@ -1,0 +1,236 @@
+✔ 受理时先预检，再向人提问 (2.199667ms)
+✔ 有缺项时拒绝，并原样给出逐项说明 (0.16925ms)
+✔ 步骤失败后由团队重开，请求继续等待；取消或办结而没有签署时才失败 (0.180709ms)
+✔ 新事项先登记接入事项，再按项目配置启动并登记原工作流 (1.550583ms)
+✔ 未知阶段失败 (0.121833ms)
+✔ 意见为接纳时只问一次：接纳、退回或要求说明，并写明接纳同时授权研发 (9.65325ms)
+✔ 意见为不接纳时没有待办，写明由主管返工 (2.371875ms)
+✔ 步骤失败时按主管清单说明是在恢复还是在等待 (0.728459ms)
+✔ 需要决定的意见列出问题，答复交回原步骤，不能直接接纳 (14.864875ms)
+✔ 接纳 H1 后直接登记默认范围的授权，更大的范围才另行询问 (2.507ms)
+✔ 步骤失败后等主管的下一个状态，不数次数，也不让人点重试 (10.718625ms)
+✔ 落后于技术结论的签署稿交给主管更新，只通知一次 (0.79675ms)
+✔ 等待试点首单由人办理，没有期限 (0.5925ms)
+✔ 研发委托缺少服务授权时写明缺哪项，并等人处理 (0.616333ms)
+✔ 等调用时由平台按变化唤醒，不用短间隔轮询 (0.418791ms)
+✔ 补问必须同时引用已签条款、当前 H1 和委托修订，歧义交人 (0.958334ms)
+✔ 首步受理单项委托，只带材料引用不带 file_id (2.774625ms)
+✔ 原受理记录不符时拒绝 (0.497833ms)
+✔ 待澄清的问题转给原需求方，答复后回送原步骤 (0.741583ms)
+✔ an empty repository is discovered without an omitted list (1.273459ms)
+✔ a package.json test script yields a command regression (15.607917ms)
+✔ every python unittest file is listed (19.557125ms)
+✔ agent nodes in the latest orchestration examples mount their declared workspace (40.753375ms)
+✔ accepts: two executions of equal trees (2.77175ms)
+✔ accepts: two executions of different trees (0.731042ms)
+✔ accepts: the candidate reuses the source execution on an equal tree (0.378917ms)
+✔ accepts: both reuse one earlier execution of the root (0.4215ms)
+✔ accepts: one receipt for one commit that is both source and candidate (0.389042ms)
+✔ refuses: a reuse claimed on a different tree (0.2625ms)
+✔ refuses: a reuse whose record hides the different trees of the pair (0.2175ms)
+✔ refuses: a reuse without its proof (0.201792ms)
+✔ refuses: a reuse that names itself (0.243291ms)
+✔ refuses: a reuse proven for another commit (0.51375ms)
+✔ refuses: one execution presented as two (0.280958ms)
+✔ refuses: one operation id for two commits (0.193125ms)
+✔ refuses: another recipe (0.382666ms)
+✔ refuses: another image (0.212958ms)
+✔ refuses: another environment (0.19375ms)
+✔ refuses: only one side skipped (0.126834ms)
+✔ accepts: older receipts without trees, run separately (0.149458ms)
+✔ refuses: older receipts without trees, one execution (0.643042ms)
+✔ accepts: one side without a tree, run separately (0.28675ms)
+✔ a merge accepts the source regression for an equal candidate tree (4.579125ms)
+✔ a merge refuses a reuse of a failed or partial run, another tree or another recipe (2.9945ms)
+✔ a merge accepts a manager's decision on an accepting opinion (0.233583ms)
+✔ a manager hands each open product item to a later step and accepts no risk (0.491458ms)
+✔ a merge refuses a decision without its authority or next to a signature (0.312958ms)
+✖ workflow.inspect description limits inspection to the current root and its subworkflows (119.151083ms)
+✖ workflow.inspect description directs callers with existing authorization to the delegation query (1.119459ms)
+✖ workflow.inspect inputSchema.properties.instance_id.description limits inspection to the current root and its subworkflows (0.482333ms)
+✖ workflow.inspect inputSchema.properties.instance_id.description directs callers with existing authorization to the delegation query (0.501333ms)
+✖ workflow.inspect inputSchema.properties.id.description limits inspection to the current root and its subworkflows (9.63225ms)
+✖ workflow.inspect inputSchema.properties.id.description directs callers with existing authorization to the delegation query (0.88875ms)
+✖ workflow.inspect documents instance_id precedence, the id alias, and the root fallback (0.827917ms)
+✖ the current manager advertises workflow.inspect v4 through its capability (15.741291ms)
+✔ workflow.inspect v3 retains the frozen source bytes and the same contract aside from descriptions (453.616083ms)
+ℹ tests 56
+ℹ suites 0
+ℹ pass 48
+ℹ fail 8
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 22030.678426
+
+✖ failing tests:
+
+test at plugins/software-development/tests/workflow-inspect-contract.test.mjs:45:3
+✖ workflow.inspect description limits inspection to the current root and its subworkflows (119.151083ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /仅[^。]*当前流程根(?:及其|或其)子流程/u. Input:
+  
+  '读取工作流实例的整体状态：各步骤状态、计划修订与恢复建议。'
+  
+      at TestContext.<anonymous> (file:///work/plugins/software-development/tests/workflow-inspect-contract.test.mjs:46:12)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.start (node:internal/test_runner/test:1003:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '读取工作流实例的整体状态：各步骤状态、计划修订与恢复建议。',
+    expected: /仅[^。]*当前流程根(?:及其|或其)子流程/u,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at plugins/software-development/tests/workflow-inspect-contract.test.mjs:49:3
+✖ workflow.inspect description directs callers with existing authorization to the delegation query (1.119459ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /跨项目委托进度[^。]*已有授权[^。]*query\.workflow_delegation/u. Input:
+  
+  '读取工作流实例的整体状态：各步骤状态、计划修订与恢复建议。'
+  
+      at TestContext.<anonymous> (file:///work/plugins/software-development/tests/workflow-inspect-contract.test.mjs:50:12)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '读取工作流实例的整体状态：各步骤状态、计划修订与恢复建议。',
+    expected: /跨项目委托进度[^。]*已有授权[^。]*query\.workflow_delegation/u,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at plugins/software-development/tests/workflow-inspect-contract.test.mjs:45:3
+✖ workflow.inspect inputSchema.properties.instance_id.description limits inspection to the current root and its subworkflows (0.482333ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /仅[^。]*当前流程根(?:及其|或其)子流程/u. Input:
+  
+  ''
+  
+      at TestContext.<anonymous> (file:///work/plugins/software-development/tests/workflow-inspect-contract.test.mjs:46:12)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '',
+    expected: /仅[^。]*当前流程根(?:及其|或其)子流程/u,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at plugins/software-development/tests/workflow-inspect-contract.test.mjs:49:3
+✖ workflow.inspect inputSchema.properties.instance_id.description directs callers with existing authorization to the delegation query (0.501333ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /跨项目委托进度[^。]*已有授权[^。]*query\.workflow_delegation/u. Input:
+  
+  ''
+  
+      at TestContext.<anonymous> (file:///work/plugins/software-development/tests/workflow-inspect-contract.test.mjs:50:12)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '',
+    expected: /跨项目委托进度[^。]*已有授权[^。]*query\.workflow_delegation/u,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at plugins/software-development/tests/workflow-inspect-contract.test.mjs:45:3
+✖ workflow.inspect inputSchema.properties.id.description limits inspection to the current root and its subworkflows (9.63225ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /仅[^。]*当前流程根(?:及其|或其)子流程/u. Input:
+  
+  ''
+  
+      at TestContext.<anonymous> (file:///work/plugins/software-development/tests/workflow-inspect-contract.test.mjs:46:12)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '',
+    expected: /仅[^。]*当前流程根(?:及其|或其)子流程/u,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at plugins/software-development/tests/workflow-inspect-contract.test.mjs:49:3
+✖ workflow.inspect inputSchema.properties.id.description directs callers with existing authorization to the delegation query (0.88875ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /跨项目委托进度[^。]*已有授权[^。]*query\.workflow_delegation/u. Input:
+  
+  ''
+  
+      at TestContext.<anonymous> (file:///work/plugins/software-development/tests/workflow-inspect-contract.test.mjs:50:12)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '',
+    expected: /跨项目委托进度[^。]*已有授权[^。]*query\.workflow_delegation/u,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at plugins/software-development/tests/workflow-inspect-contract.test.mjs:54:1
+✖ workflow.inspect documents instance_id precedence, the id alias, and the root fallback (0.827917ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /优先于兼容参数 id/u. Input:
+  
+  ''
+  
+      at TestContext.<anonymous> (file:///work/plugins/software-development/tests/workflow-inspect-contract.test.mjs:56:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '',
+    expected: /优先于兼容参数 id/u,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at plugins/software-development/tests/workflow-inspect-contract.test.mjs:64:1
+✖ the current manager advertises workflow.inspect v4 through its capability (15.741291ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+  +   'builtin-tool-workflow-inspect:3'
+  -   'builtin-tool-workflow-inspect:4'
+    ]
+  
+      at TestContext.<anonymous> (file:///work/plugins/software-development/tests/workflow-inspect-contract.test.mjs:65:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 'builtin-tool-workflow-inspect:3' ],
+    expected: [ 'builtin-tool-workflow-inspect:4' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

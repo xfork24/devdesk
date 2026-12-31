@@ -1,0 +1,7 @@
+构建入口: ./scripts/release/package.sh sdk-template
+构建方: 操作员（受权构建方），macOS arm64，rustc 1.99.1 (58cf8f9c3 2026-10-13)
+候选基线提交: 601642eabbd7caefd13f200610815cc7ed10675e，加本工作区未提交改动（构建前整目录复制，构建后逐文件比对一致）
+Host: 用同一份候选源码 cargo build --locked -p devdesk-host，SHA-256 7c4c80b64131e39f2518f5db732580140f25c9f8edf39a2827ae88b50ec403f5
+归档 SHA-256: 8256776ec6f3cdb2b28876cea114a0e1dcc689798febd8b88697217cc9d575ac  sdk.tar.gz
+归档成员核对: kernel/core 与候选逐文件一致；builtin-tool-workflow-inspect 含 v3 与 v4；catalog.json 由上述 Host 的 capabilities --describe 导出
+时间: 2026-12-31 12:46:18 +0800
