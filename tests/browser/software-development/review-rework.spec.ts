@@ -94,17 +94,22 @@ test("经理阻塞链接定位分页外的真实步骤，刷新及前进后退�
   await page.goto(
     `/?tab=execution&detail=manager&project_id=${project.id}&instance_id=${root.id}`,
   );
-  // The manager summary exposes actual blocked executions independent of the
-  // workflow's current twenty-step page.
+  // The manager page asks for every blocked execution, independent of the
+  // workflow's current twenty-step page. The card that asks for the decision
+  // takes the blocker's place and leads to the step it is about.
+  const { step: key } = current.runtime.steps.find(
+    (step: { id: string }) => step.id === target.execution_id,
+  );
   const link = page
-    .locator(`a[href*="execution_id=${target.execution_id}"]`)
-    .filter({ hasText: "查看流程阻塞点" })
-    .first();
-  await link
-    .locator("xpath=ancestor::details[1]")
-    .locator(":scope > summary")
-    .click();
+    .getByRole("article", {
+      name: `确认材料 ${Number(key.slice("gate".length))}`,
+      exact: true,
+    })
+    .getByRole("link", { name: "查看流程阻塞点", exact: true });
   await expect(link).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "查看流程阻塞点", exact: true }),
+  ).toHaveCount(35);
   const href = await link.getAttribute("href");
   expect(href).toContain("detail=overview");
   expect(href).not.toContain("feature_id=");
