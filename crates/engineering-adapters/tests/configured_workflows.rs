@@ -14821,6 +14821,55 @@ fn project_59_is_rejected_without_rewriting_the_previous_dataset() {
 }
 
 #[test]
+fn a_step_that_waits_for_its_child_flow_has_no_time_limit_of_its_own() {
+    let clock = Arc::new(BudgetClock::new("a", 1_000_000));
+    with_application_environment(clock.clone(), || {
+        let dir = tempfile::tempdir().unwrap();
+        let mut e = engine(dir.path());
+        let worker = Arc::new(RecordingAgent::default());
+        worker.hold.store(true, std::sync::atomic::Ordering::SeqCst);
+        e.harness = worker;
+        let (role, agent) = research_agent(&e);
+        let task = publish(
+            &e,
+            json!({"schema_version":6,"stages":[{"key":"work","name":"任务"}],"steps":[{"key":"implement","name":"实现","stage":"work","task_instructions":"完成任务","budget":{"max_turns":3,"timeout_seconds":3600,"retry_limit":1},"executor":{"type":"agent","role_ref":role["id"]}}]}),
+        );
+        let feature = publish(
+            &e,
+            json!({"schema_version":6,"stages":[{"key":"work","name":"交付"}],"steps":[{"key":"tasks","name":"逐项实现","stage":"work","budget":{"max_turns":1,"timeout_seconds":60,"retry_limit":1},"executor":{"type":"workflow","workflow_ref":task["id"]}}]}),
+        );
+        let project = command(&e, "project.create", None, json!({"title":"长任务"})).unwrap();
+        let run = command(
+            &e,
+            "workflow.start",
+            project["id"].as_str(),
+            json!({"workflow_ref":feature["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}}),
+        )
+        .unwrap();
+        drive(&e, 8);
+        // Ten minutes of one turn: within the hour of the task, far beyond the minute of its caller.
+        clock.advance(600_000);
+        drive(&e, 4);
+        let waiting = instance(&e, &run["id"]);
+        assert_eq!(waiting["steps"][0]["status"], "running", "{waiting}");
+        let state = e.store.snapshot().unwrap();
+        let child = state
+            .governance
+            .iter()
+            .find(|r| r.r#type == "workflow_instance" && r.data["workflow_ref"] == task["id"])
+            .unwrap();
+        assert_eq!(child.data["cancel_requested"], false);
+        assert_eq!(child.data["steps"][0]["status"], "running");
+        // The task still has its own limit.
+        clock.advance(3_600_000);
+        drive(&e, 4);
+        let state = e.store.snapshot().unwrap();
+        let late = &state.configuration(&child.id).unwrap().data["steps"][0];
+        assert_eq!(late["failure"]["code"], "execution_timeout", "{late}");
+    });
+}
+
+#[test]
 fn a_supplement_is_accepted_long_after_the_question_was_asked() {
     let clock = Arc::new(BudgetClock::new("a", 1_000_000));
     with_application_environment(clock.clone(), || {

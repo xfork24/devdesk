@@ -288,7 +288,10 @@ impl Engine {
                 next.budget_wait_started
                     .map_or(0, |wait| clock.saturating_sub(wait)),
             );
-        if elapsed > definition.budget.timeout_seconds.saturating_mul(1000) {
+        // A step that calls a child flow executes nothing itself. Every step of the child keeps
+        // its own limit; adding them up here would stop a long flow while it works as planned.
+        let executes = !matches!(definition.executor, StepExecutor::Workflow { .. });
+        if executes && elapsed > definition.budget.timeout_seconds.saturating_mul(1000) {
             commit.request_execution_stop(
                 resources,
                 &format!(
