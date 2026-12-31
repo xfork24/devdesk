@@ -677,7 +677,13 @@ export function WorkflowController({
             key={decision.id}
             basis={`${decision.id}:${decision.revision}`}
             stepOutputs={decision.data.request.arguments.outputs}
-            waitingStep={waitingStep(args, stepApproval?.owner_id)}
+            waitingStep={waitingStep(
+              {
+                ...args,
+                instance_id: decision.definition_id || args.instance_id,
+              },
+              stepApproval?.owner_id,
+            )}
             delivery={
               (stepApproval?.arguments.step ?? args.step) === "approval"
                 ? {
