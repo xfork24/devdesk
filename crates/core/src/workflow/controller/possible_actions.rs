@@ -207,7 +207,9 @@ impl Engine {
             .collect();
         let (mut offers, mut waiting, mut later) = (vec![], vec![], vec![]);
         // Whoever paused a workflow resumes it.
-        let mut moving = root.instance.paused || self.root_awaits_decision(root_id)?;
+        let changing = self.plan_changes(root_id)?;
+        let mut moving =
+            root.instance.paused || changing || self.root_awaits_decision(root_id)?;
         let mut cursor = String::new();
         loop {
             let page = self.native_workflow_members(root_id, &cursor)?;
@@ -278,6 +280,12 @@ impl Engine {
             }
         }
         waiting.extend(delegations.waiting());
+        if changing {
+            // Every operation on the run is refused until the platform is done with it.
+            offers.clear();
+            waiting.push(json!({"reason":"运行计划正在变更",
+                "unblocked_by":"平台完成或拒绝这次变更","mover":"platform"}));
+        }
         moving |= waiting.iter().any(|entry| entry["mover"].is_string());
         let head = one(self.store.as_ref(), "workflow_root_event", root_id)?.revision;
         let refused = withhold_refused(controller, head, &mut offers);
@@ -327,12 +335,15 @@ impl Engine {
         })
     }
 
-    /// A pending plan change is driven by the platform, a pending request by the person asked.
+    /// A plan change that was accepted and not applied yet. The platform drives it.
+    fn plan_changes(&self, root: &str) -> Result<bool> {
+        Ok(one(self.store.as_ref(), "workflow_change_pending", root)?
+            .value
+            .is_some())
+    }
+
+    /// A pending request waits for the person asked.
     fn root_awaits_decision(&self, root: &str) -> Result<bool> {
-        let change = one(self.store.as_ref(), "workflow_change_pending", root)?;
-        if change.value.is_some() {
-            return Ok(true);
-        }
         let decisions = one(self.store.as_ref(), "workflow_root_decisions", root)?;
         Ok(decisions
             .value
