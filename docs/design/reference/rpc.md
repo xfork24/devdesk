@@ -28,7 +28,7 @@
 | `GET /connection` | 读取 | 探测产品版本、协议与远程认证要求；允许跨源探测，不签发认证会话 |
 | `POST /session` | 生命周期 | 用连接密钥换取 `HttpOnly`、`SameSite=Strict` 会话 Cookie（请求体上限 4 KiB）。密钥不进入 URL |
 | `DELETE /session` | 生命周期 | 撤销当前 Cookie 对应的会话，断开该会话的事件流，并清除浏览器 Cookie |
-| `POST /rpc` | 调度 | JSON-RPC 2.0 统一命令与查询入口（请求体上限 4 MiB）；必须携带 `id`，不支持 batch 与 notification。方法错误也返回 HTTP 200，错误在响应体的 `error` 里 |
+| `POST /rpc` | 调度 | JSON-RPC 2.0 统一命令与查询入口（请求体上限 24 MiB）；必须携带 `id`，不支持 batch 与 notification。方法错误也返回 HTTP 200，错误在响应体的 `error` 里 |
 | `GET /session/audit` | 读取 | 当前操作员或审计员会话分页读取访问审计。`own=1` 只返回本会话自身的访问信息 |
 | `POST /materials/chunk` | 材料 | 按会话、项目、上传、偏移与分块摘要续传 `material.begin` 登记的材料 |
 | `POST /materials/content` | 材料 | 按会话、项目与封存引用读取材料，分段读取每次最多 1 MiB |
