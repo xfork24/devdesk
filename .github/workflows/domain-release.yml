@@ -1,12 +1,36 @@
 name: domain-release
 
 on:
-  pull_request:
   merge_group:
     types: [checks_requested]
   push:
     branches: [main]
+    # A push or pull request runs this workflow only for the files it reads.
+    paths: &paths
+      - .cargo/**
+      - Cargo.lock
+      - Cargo.toml
+      - rust-toolchain.toml
+      - crates/**
+      - extensions/**
+      - kernel/**
+      - permissions/**
+      - plugins/**
+      - schemas/**
+      - sdk/**
+      - sql/**
+      - web/**
+      - scripts/check/**
+      - scripts/platform/**
+      - scripts/release/**
+      - scripts/rust/**
+      - tests/entrypoints/**
+      - tests/fixtures/**
+      - tests/support/**
+      - .github/workflows/domain-release.yml
     tags: ["v*"]
+  pull_request:
+    paths: *paths
   workflow_dispatch:
 
 concurrency:

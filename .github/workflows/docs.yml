@@ -1,0 +1,47 @@
+# Links of the current pages, the crate file inventories and the deployment field table.
+name: docs
+
+on:
+  push:
+    branches: [main]
+    # The pages link to these files, and the inventories list them.
+    paths: &paths
+      - docs/**
+      - '**/*.md'
+      - crates/**
+      - extensions/**
+      - kernel/**
+      - schemas/**
+      - scripts/**
+      - sdk/**
+      - sql/**
+      - web/**
+      - tests/entrypoints/test_docs_checker.py
+      - .github/**
+  pull_request:
+    paths: *paths
+  merge_group:
+    types: [checks_requested]
+  workflow_dispatch:
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Required docs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13.11"
+      - run: python3 scripts/check/check-docs.py
+      - run: python3 tests/entrypoints/test_docs_checker.py

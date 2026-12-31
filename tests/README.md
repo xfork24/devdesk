@@ -66,6 +66,8 @@ node --test tests/entrypoints/ci_workflow_gate.mjs
 
 `--impact` 按前置顺序列出所有命中的检查与选择理由。公共契约、权限、状态、存储、未知路径和空变更扩大到全套。开发者新增功能时，在对应模块登记实现、回退和独立检查，将跨层行为加入场景。为关键 Rust 回归登记 `required_names`，保证过滤器和实际成功日志都覆盖它。既有驱动切换、归档反馈和工程导出检查只能证明已交付的能力。后续子计划仍需追加专属场景。
 
+推送 `main` 和 PR 只触发会读取所改文件的工作流，范围写在各工作流的 `paths`：只改文档时只跑 [docs](../.github/workflows/docs.yml)，只改 `web/` 时不跑 `rust` 和 `runtime`。发布标签和合并队列不过滤，全部运行。`e2e` 等本次提交实际触发的前置工作流都成功后开始，未触发的不等。新增顶层目录或测试目录时要登记到对应的 `paths`，`ci_workflow_gate.mjs` 会检查有没有文件不被任何工作流覆盖。GitHub 只比对差异的前 300 个文件，更大的推送之后要核对应跑的工作流是否都已启动，缺的手动触发。
+
 [质量工作流](../.github/workflows/quality-pilots.yml)在 PR 上运行静态合同、Python 3.12 与 cloc 2.10 的规模核对、影响范围内无容器依赖的 Rust 与 Node 检查。命令为 `python3 scripts/quality/run.py --pr <基线提交> --output <新目录>`，用同一命令加 `--report` 验证。报告的 `selection.json` 分开列出完整选择和 PR 快速集合。合并队列、main 推送、每周和手动任务运行含 Release、覆盖率、Docker、浏览器与短性能的全套检查。完整报告使用 `python3 scripts/quality/run.py --output <目录> --report`，不能拼接 PR 结果。合并队列和 main 的 E2E 复用同仓、同分支、同事件、同 SHA 最新的 Rust、Web、领域发行验收与质量工作流，输出 `candidate.json`。正式发布授权不变。
 
 报告缺项、缺少命名测试、超时、空或被替换的日志、候选不符和缺失必要产物均返回非零。使用原执行命令附加 `--retry` 复跑，首次结果与各次日志保留在 `logs/`。源码和候选 SHA 变化时必须新建目录。覆盖率按[原四个试点](../docs/plans/architecture-quality-governance/P1-P2.md)的 Rust 与 Web 口径逐文件校验分母和命中数。低于此基线时报告预警，不因用例数量增加而改写基线。

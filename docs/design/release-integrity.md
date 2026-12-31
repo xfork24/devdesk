@@ -22,7 +22,7 @@ Rust 使用 rust-toolchain.toml 和 Cargo.lock。正式构建使用 Node 24.22.0
 
 外部 Actions 使用固定提交，每个引用注明上游版本。升级时核对上游 release tag 与提交，检查 Action 变化，随后重跑同一组候选检查。Runner 平台仍以 GitHub 提供的操作系统标签选择。
 
-依赖审计使用 RustSec、npm 官方注册表和 PyPI。Rust 和 Python 的漏洞公告均阻止发布，Node 的 high 和 critical 公告阻止发布。RustSec 的维护状态和 npm 其余严重级别写入审计输出。数据源失败或结果不完整时，审计失败。需要临时例外时，维护人通过 PR 在 scripts/check/dependency-audit-exceptions.json 登记来源、包、版本、公告 ID、责任人、理由及到期日。例外最多 90 天，逾期检查失败。Node 来源使用锁所在目录，Rust 和 Python 分别使用 rust 和 python。审计复跑命令为 python3 scripts/check/check-dependencies.py，工具版本见 [审计工作流](../../.github/workflows/dependency-audit.yml)。
+依赖审计使用 RustSec、npm 官方注册表和 PyPI。Rust 和 Python 的漏洞公告均阻止发布，Node 的 high 和 critical 公告阻止发布。RustSec 的维护状态和 npm 其余严重级别写入审计输出。数据源失败或结果不完整时，审计失败。审计在依赖锁文件或审计脚本变化时运行，另外每天定时运行一次，用来发现新公告。需要临时例外时，维护人通过 PR 在 scripts/check/dependency-audit-exceptions.json 登记来源、包、版本、公告 ID、责任人、理由及到期日。例外最多 90 天，逾期检查失败。Node 来源使用锁所在目录，Rust 和 Python 分别使用 rust 和 python。审计复跑命令为 python3 scripts/check/check-dependencies.py，工具版本见 [审计工作流](../../.github/workflows/dependency-audit.yml)。
 
 ## 正式发布、验证与领域信任
 
