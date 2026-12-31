@@ -267,7 +267,7 @@ fn former_driver_names_are_rewritten_once_and_nothing_else_changes() {
     let (_temp, data, global, project) = fixture();
     run(&data, Action::Upgrade).unwrap();
     let db = Connection::open(&project).unwrap();
-    let mut insert = |id: &str, kind: &str, body: Value, frozen: bool| {
+    let insert = |id: &str, kind: &str, body: Value, frozen: bool| {
         db.execute(
             "INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at)
              VALUES(?1,?2,?1,'\"global\"',?1,1,'h','{}',?3,?4,1,1)",
