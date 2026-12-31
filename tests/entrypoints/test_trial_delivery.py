@@ -13,7 +13,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "sdk/domain/lib/materials"))
 from inputs import Invalid, digest, refused_as_signed
 from service_trial import (
-    ServiceClient, keeps_state, outcome, page_cell_problems, page_layout, run_services, stall_seconds, trial_mode,
+    Patience, ServiceClient, keeps_state, outcome, page_cell_problems, page_layout, refused_code, run_services, stall_seconds,
+    trial_mode,
 )
 from trial import service_host
 
@@ -348,6 +349,36 @@ class PlatformDirectory(unittest.TestCase):
                 admin.call.assert_called_once_with("query.domain.active")
 
 
+class EndOfTheWait(unittest.TestCase):
+    """The Host tries a step again for as long as its dependency is away."""
+
+    def wait(self, row, seconds=5, expected=None):
+        with patch("service_trial.time.monotonic", side_effect=iter(range(100))):
+            patience = Patience(seconds, expected)
+            for revision in range(20):
+                patience.check({"status": "running", "revision": revision, **row}, "r")
+
+    def test_a_request_that_moves_on_is_waited_for(self):
+        self.wait({})
+
+    def test_attempts_of_a_step_whose_dependency_is_away_are_no_progress(self):
+        away = lambda code: {"last_step_error": {"code": code, "kind": "technical", "message": "引擎没有应答"}}
+        for code, expected in [("dependency_unavailable", None), ("storage", None), ("storage", "storage"),
+                               ("dependency_unavailable", "dependency_unavailable")]:
+            with self.subTest(code=code, expected=expected), self.assertRaises(Invalid) as caught:
+                self.wait(away(code), expected=expected)
+            self.assertEqual(caught.exception.details["code"], code)
+
+    def test_the_code_of_a_refused_call_is_kept(self):
+        client = object.__new__(ServiceClient)
+        client.scope, client.operations = {}, []
+        client.request = lambda *_, **__: json.dumps({"error": {"message": "不可访问", "data": {"code": "permission_denied"}}})
+        with self.assertRaisesRegex(Invalid, "不可访问") as caught:
+            client.call("get", request_id="r")
+        self.assertEqual(refused_code(caught.exception), "permission_denied")
+        self.assertIsNone(refused_code(Invalid("别的问题")))
+
+
 class RestartProof(unittest.TestCase):
     """Persistence is proven for any service that declares a write to storage."""
 
@@ -366,7 +397,7 @@ class RestartProof(unittest.TestCase):
         admin = Mock()
         admin.call.side_effect = lambda op, **_: {"id": "p"} if op == "domain.project.create" else {"digest": "candidate"}
         admin.restart.return_value = admin
-        with patch("service_trial.ServiceClient", return_value=client):
+        with patch("service_trial.ServiceClient", return_value=client), patch("service_scenarios.run_scenarios"):
             return admin, run_services(admin, manifest, plan, "candidate", 1, None)["trial"]["cases"]
 
     def test_declared_writes_are_read_back_after_a_restart(self):

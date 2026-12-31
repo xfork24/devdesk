@@ -20,6 +20,7 @@ python3 tests/entrypoints/test_runtime_suites.py
 python3 tests/entrypoints/test_runtime_evidence.py
 python3 tests/entrypoints/host_launcher.py
 python3 tests/entrypoints/test_trial_delivery.py
+python3 tests/entrypoints/test_service_scenarios.py
 python3 tests/entrypoints/test_material_extension.py
 python3 tests/entrypoints/test_recognition.py
 python3 tests/entrypoints/test_page_review.py

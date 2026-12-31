@@ -405,6 +405,10 @@ pub(super) fn tests_verdict(reply: &Value) -> Result<Value> {
     if !receipts.is_empty() {
         verdict["receipts"] = json!(receipts);
     }
+    // Their inputs are the public case's own, so the developer and the reviewer read all of it.
+    if trial["scenarios"].is_array() {
+        verdict["scenarios"] = trial["scenarios"].clone();
+    }
     Ok(verdict)
 }
 
@@ -545,6 +549,10 @@ mod tests {
             3
         );
         assert!(!summary.to_string().contains("private"));
+        assert!(summary["scenarios"].is_null());
+        let tried = json!([{"id":"cancel_before_write","status":"passed"}]);
+        evidenced["result"]["trial"]["scenarios"] = tried.clone();
+        assert_eq!(tests_verdict(&evidenced).unwrap()["scenarios"], tried);
         let mut without = ticket.clone();
         without["source_basis"]["acceptance_criteria"]
             .as_object_mut()

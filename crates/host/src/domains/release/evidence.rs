@@ -6,7 +6,7 @@
 pub(in crate::domains) use super::gaps::{Gap, require_checkpoint};
 use super::gaps::{Lack, Owner, unconfigured};
 pub(super) use super::gaps::{refusal, require_complete};
-use super::rules::{Rule, returns_uncertain_values, step_evidence};
+use super::rules::{Rule, returns_uncertain_values, step_evidence, trial_scenarios};
 use super::*;
 use devdesk_adapters::local_ocr::chosen_engines;
 use std::collections::BTreeSet;
@@ -199,6 +199,12 @@ impl Facts<'_> {
             }
             "page" => needs_page(self.definition),
             "required_cases" => self.candidate["required_cases"].is_object(),
+            "scenarios" => {
+                self.service()
+                    && list(&self.plan["cases"])
+                        .iter()
+                        .any(|c| !matches!(c["kind"].as_str(), Some("negative" | "holdout")))
+            }
             // An unknown condition is a mistake in the registry: ask for the item.
             _ => true,
         }
@@ -442,6 +448,57 @@ impl Facts<'_> {
             "regressions":tests["regressions"]}))
     }
 
+    /// What the runner tried on its own after the public cases: a cancellation, a missing
+    /// dependency, somebody else's access. The record of each names who answers for a failure.
+    fn scenarios(&self) -> Finding {
+        let rows = list(&self.trial()["scenarios"]);
+        let status = |id: &str, wanted: &str| {
+            rows.iter()
+                .any(|row| row["id"] == id && row["status"] == wanted)
+        };
+        let failed: Vec<&Value> = rows
+            .iter()
+            .filter(|row| row["status"] == "failed")
+            .collect();
+        if !failed.is_empty() {
+            let told: Vec<String> = failed
+                .iter()
+                .map(|row| {
+                    format!(
+                        "{}（{}）没有通过：{}",
+                        row["title"].as_str().unwrap_or_default(),
+                        row["id"].as_str().unwrap_or_default(),
+                        row["reason"].as_str().unwrap_or("没有写明原因")
+                    )
+                })
+                .collect();
+            let delivery = failed
+                .iter()
+                .any(|row| row["owner"] == Owner::Delivery.id());
+            return Err(Lack::by(
+                if delivery {
+                    Owner::Delivery
+                } else {
+                    Owner::Platform
+                },
+                told.join("；"),
+            ));
+        }
+        let (mut passed, mut spared, mut open) = (Vec::new(), Vec::new(), Vec::new());
+        for scenario in trial_scenarios() {
+            let id = scenario["id"].as_str().unwrap_or_default();
+            if status(id, "passed") {
+                passed.push(id);
+            } else if status(id, "not_applicable") {
+                spared.push(id);
+            } else {
+                open.push(id);
+            }
+        }
+        holds(open.is_empty(), &format!("没有 {} 的记录", open.join("、")))?;
+        Ok(json!({"passed":passed,"not_applicable":spared}))
+    }
+
     fn check(&self, id: &str) -> Finding {
         match id {
             "acceptance.build" => self.build(),
@@ -460,6 +517,7 @@ impl Facts<'_> {
             "acceptance.restart" => self.restart(),
             "acceptance.page" => self.page(),
             "acceptance.required_cases" => self.required_cases(),
+            "acceptance.scenarios" => self.scenarios(),
             _ => Err("平台没有这一项的核对方法".into()),
         }
     }
@@ -494,6 +552,7 @@ pub(in crate::domains) fn trial_gaps(definition: &Value, plan: &Value, trial: &V
                 | "acceptance.files"
                 | "acceptance.restart"
                 | "acceptance.page"
+                | "acceptance.scenarios"
         )
     });
     found
@@ -669,6 +728,19 @@ pub(super) fn check_opinions(report: &Value, candidate: &Value) -> Result<()> {
         opinions.is_empty() || opinions.iter().any(|o| o["verdict"] == "passed"),
         "没有一项得到确认，不能提交通过的验收报告",
     )
+}
+
+/// What the runner records when every scenario passed.
+#[cfg(test)]
+pub(in crate::domains) fn sound_scenarios() -> Value {
+    trial_scenarios()
+        .iter()
+        .map(|row| {
+            json!({"id":row["id"],"title":row["title"],"status":"passed","reason":"ok",
+                "input":{},"files":[],"requests":[],"state":{},
+                "checks":[{"check":"ok","passed":true,"observed":"ok","owner":"platform"}]})
+        })
+        .collect()
 }
 
 #[cfg(test)]

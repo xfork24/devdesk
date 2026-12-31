@@ -110,6 +110,14 @@ pub(super) fn step_evidence(step: &str) -> &'static [Value] {
         .unwrap_or_default()
 }
 
+/// What the trial runner tries after the public cases of a service, in its order.
+pub(super) fn trial_scenarios() -> &'static [Value] {
+    REGISTRY["trial_scenarios"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+}
+
 /// The (effect, target) pairs through which a service calls a platform RPC.
 pub(super) fn service_operation_effects(target: &str) -> Vec<&'static str> {
     REGISTRY["service_operations"]
@@ -244,7 +252,7 @@ mod tests {
     }
 
     #[test]
-    fn the_document_states_the_registered_platform_ranges_and_case_kinds() {
+    fn the_document_states_the_registered_ranges_case_kinds_and_scenarios() {
         for (name, op) in REGISTRY["platform_operations"].as_object().unwrap() {
             let (min, max) = (&op["files_per_call"]["min"], &op["files_per_call"]["max"]);
             let range = match max.as_u64() {
@@ -268,6 +276,22 @@ mod tests {
             );
             assert!(block("case-kinds").contains(&row), "{row}");
         }
+        let stated: Vec<&str> = block("trial-scenarios").lines().skip(2).collect();
+        let want: Vec<String> = trial_scenarios()
+            .iter()
+            .map(|row| {
+                let cell = |key: &str| row[key].as_str().filter(|s| !s.is_empty()).expect(key);
+                format!(
+                    "| `{}` | {} | {} | {} |",
+                    cell("id"),
+                    cell("title"),
+                    cell("applies"),
+                    cell("checks")
+                )
+            })
+            .collect();
+        assert!(!want.is_empty());
+        assert_eq!(stated, want);
     }
 
     /// The registry is the design-time copy of what the Host enforces. Each

@@ -120,10 +120,10 @@ def undelivered(key, actual, files):
     )
 
 
-def require_available(row, location=""):
+def require_available(row, location="", key="error"):
     """A dependency that was down says nothing about the delivered service, in
     a positive or in a negative case."""
-    error = row.get("error")
+    error = row.get(key)
     if isinstance(error, dict) and error.get("kind") == "technical":
         raise Invalid(
             "试装没有完成，外部依赖不可用：" + str(error.get("message") or "")[:1500],
@@ -132,14 +132,49 @@ def require_available(row, location=""):
         )
 
 
+class Patience:
+    """Ends the wait for a request that stopped getting anywhere.
+
+    The Host tries a step again for as long as its dependency is away, and each attempt
+    changes the revision. That is no progress: an engine that does not answer ends the
+    trial at once, any other outage after the usual time. `expected` is the code of an
+    outage the caller caused itself."""
+
+    def __init__(self, seconds, expected=None):
+        self.seconds, self.expected = seconds, expected
+        self.state, self.until = None, time.monotonic() + seconds
+
+    def check(self, row, request_id):
+        trouble = row.get("last_step_error") or {}
+        if trouble.get("code") == "dependency_unavailable" != self.expected:
+            require_available(row, request_id, "last_step_error")
+        state = (row.get("revision"), row["status"])
+        if state != self.state and not trouble:
+            self.state, self.until = state, time.monotonic() + self.seconds
+        if time.monotonic() >= self.until:
+            require_available(row, request_id, "last_step_error")
+            raise Invalid("试装服务超时", request_id)
+
+
+def refused_code(error):
+    """The Host's code for a call it refused, or None when the call itself went wrong."""
+    cause = error.__cause__
+    if isinstance(cause, urllib.error.HTTPError) and cause.code == 403:
+        try:
+            return json.loads(cause.read())["data"]["code"]
+        except (ValueError, KeyError, TypeError):
+            return None
+    return getattr(error, "refused", None)
+
+
 class ServiceClient:
-    def __init__(self, host, target, scope, role="requester"):
+    def __init__(self, host, target, scope, role="requester", subject=None):
         self.origin, self.scope = host.origin, scope
         self.token = host.call(
             "service.grant",
             **scope,
             source="isolated-trial",
-            subject="test-" + role,
+            subject=subject or "test-" + role,
             role=role,
             ttl_seconds=24 * 3600,
         )["token"]
@@ -179,16 +214,23 @@ class ServiceClient:
             )
         )
         # Name the refusal itself, so whoever must fix the package knows why.
-        require(
-            "error" not in reply,
-            "试装服务调用未通过："
-            + str((reply.get("error") or {}).get("message") or "未知原因"),
-            name,
-        )
+        if "error" in reply:
+            error = reply["error"] or {}
+            refusal = Invalid(
+                "试装服务调用未通过：" + str(error.get("message") or "未知原因"), name
+            )
+            refusal.refused = (error.get("data") or {}).get("code")
+            raise refusal
         return reply["result"]
 
     def upload(self, sample):
-        name, content = get_input(sample)
+        return self.upload_bytes(*get_input(sample))
+
+    def upload_bytes(self, name, content):
+        return self.commit(*self.stage(name, content))
+
+    def stage(self, name, content):
+        """Send the bytes. Nothing can refer to them before the commit."""
         key = uuid4().hex
         begin = self.call(
             "upload.begin",
@@ -216,7 +258,10 @@ class ServiceClient:
                 len(part) and reply["offset"] == offset + len(part), "试装上传偏移不符"
             )
             offset = reply["offset"]
-        return self.call("upload.commit", upload_id=begin["upload_id"], command_id=key)[
+        return begin["upload_id"], key
+
+    def commit(self, upload_id, key):
+        return self.call("upload.commit", upload_id=upload_id, command_id=key)[
             "file_id"
         ]
 
@@ -453,7 +498,7 @@ class ServiceClient:
         layout = page_layout(described)
         replies = list(sample.get("responses", []))
         resumed = False
-        seen, until = None, time.monotonic() + timeout
+        patience = Patience(timeout)
         while True:
             beat()
             row = self.call("get", request_id=request_id)
@@ -475,10 +520,7 @@ class ServiceClient:
                 if trace:
                     interactions.append(trace)
                 self.answer(admin, request_id, row["interaction"], response)
-            state = (row.get("revision"), row["status"])
-            if state != seen:
-                seen, until = state, time.monotonic() + timeout
-            require(time.monotonic() < until, "试装服务超时", request_id)
+            patience.check(row, request_id)
             time.sleep(0.15)
         require_available(row, request_id)
         if sample["kind"] != "negative":
@@ -749,6 +791,13 @@ def run_services(admin, manifest, verification, archive_digest, epoch, capture):
         "cases": cases,
         "passed": True,
     }
+    # A hold-out run has no public case to try them with; it only measures.
+    if any(case["kind"] not in ("negative", "holdout") for case in cases):
+        from service_scenarios import run_scenarios
+
+        trial["scenarios"] = run_scenarios(
+            admin, manifest, verification, archive_digest, epoch, cases
+        )
     if policy is not None and any(case["kind"] == "holdout" for case in cases):
         trial["quality"] = quality.summary(
             policy, [case["quality"] for case in cases if case["kind"] == "holdout"]

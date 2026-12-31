@@ -105,13 +105,15 @@ def isolated_host(binary, *, web=None, directory=None):
     with (nullcontext(directory) if directory else tempfile.TemporaryDirectory(prefix="devdesk-trial-")) as directory:
         root = Path(directory)
         token = secrets.token_hex(32)
+        # Only this Host reads it: `services/runner/trial.rs`, `service_scenarios.py`.
+        control = root / "trial-control.json"
         env = {
             "PATH": os.environ.get("PATH", os.defpath),
             "LANG": "en_US.UTF-8",
             "HOME": directory,
             "TMPDIR": directory,
             "DEVDESK_ACCESS_TOKEN": token,
-            "DEVDESK_ISOLATED_TRIAL": "1",
+            "DEVDESK_ISOLATED_TRIAL": str(control),
             "DEVDESK_SDK": str(SDK),
             "DEVDESK_PYTHON": sys.executable,
         }
@@ -155,6 +157,7 @@ def isolated_host(binary, *, web=None, directory=None):
                         # Registration of a packaged worker can use its full
                         # 45 s description budget on a cold local daemon.
                         client = Client(bound[0], token, timeout=52)
+                        client.control = control
                         if web:
                             from functools import partial
 

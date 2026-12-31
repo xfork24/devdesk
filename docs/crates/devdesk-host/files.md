@@ -249,6 +249,7 @@
 | [src/services/routing.rs](../../../crates/host/src/services/routing.rs) | A relay is a reference to the original live question, never an independent vote. |
 | [src/services/runner/failure.rs](../../../crates/host/src/services/runner/failure.rs) | Applies the verdict of `devdesk-core` on a failed step to the development ledger. |
 | [src/services/runner/local.rs](../../../crates/host/src/services/runner/local.rs) | Local adapters. Only this layer knows the project registry, credentials, material paths, session bridge and queue. Never pass those to a handler. |
+| [src/services/runner/trial.rs](../../../crates/host/src/services/runner/trial.rs) | What the disposable Host of a package trial lets its owner do to its own requests: stop one at a named moment, or let one kind of step fail, so that a cancellation or an outage is tried at an exact point instead of by a race. |
 | [src/services/runner.rs](../../../crates/host/src/services/runner.rs) | Durable one-effect-at-a-time scheduling. No client call drives a request. |
 | [src/services/stats.rs](../../../crates/host/src/services/stats.rs) | What a service actually did, for the operator to hold against what it promises (`slo` in the contract). Read from the request events, so it needs no counters of its own. A purged request took its events with it and is not counted. |
 | [src/services/store.rs](../../../crates/host/src/services/store.rs) | One writer transaction orders receipt replay, cancellation, decisions and publication. |

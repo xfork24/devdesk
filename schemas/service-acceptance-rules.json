@@ -447,9 +447,9 @@
       "group": "evidence",
       "title": "检查点凭据齐全",
       "field": "acceptance_report.public_tests",
-      "reason": "公开用例虽全部通过，但试装未产生已签契约要求的凭据（例如没有用例真实调用识别引擎，或未记录跨请求写入后的重启核对）",
+      "reason": "公开用例虽全部通过，但试装未产生已签契约要求的凭据（例如没有用例真实调用识别引擎，或未记录跨请求写入后的重启核对），或平台在公开用例之后自动运行的平台场景有一项没有通过",
       "owner": "研发 implementation",
-      "fix": "识别必须通过已获准的平台操作调用引擎（不得返回写死结果），且至少一条公开用例真实触发；跨请求状态须使用 state_get/state_put 保存（平台会在写入后重启并复核结果与后续用例）。若报告缺项，按标注责任方处理：平台问题重试本步骤，委托方问题用 needs_input 提出，均无需修改代码",
+      "fix": "识别必须通过已获准的平台操作调用引擎（不得返回写死结果），且至少一条公开用例真实触发；跨请求状态须使用 state_get/state_put 保存（平台会在写入后重启并复核结果与后续用例）。平台场景的结论、请求编号和状态前后值在 public_tests.scenarios：先生成交付文件再写状态，写入带上读到的版本，契约列出的文件类型以外的文件在识别前拒绝，再次办理要能办结或明确拒绝。若报告缺项，按标注责任方处理：平台问题重试本步骤，委托方问题用 needs_input 提出，均无需修改代码",
       "checked_by": "handoff/candidate.rs、release/gaps.rs"
     },
     {
@@ -788,6 +788,68 @@
       "derived_from": "输出里可以为空的数组和字段，以及识别不到内容的输入"
     }
   ],
+  "trial_scenarios": [
+    {
+      "id": "repeat",
+      "title": "同一输入再次办理",
+      "applies": "有业务写入的服务",
+      "checks": "第二件办结，或由服务明确拒绝且不留文件和写入。首件的答复和文件不变，已有状态不丢"
+    },
+    {
+      "id": "cancel_before_write",
+      "title": "业务写入前取消",
+      "applies": "有业务写入的服务",
+      "checks": "结束为已取消，没有结果和文件可取，业务状态不变，下一件按已签预期交付"
+    },
+    {
+      "id": "cancel_before_delivery",
+      "title": "写入后、交付前取消",
+      "applies": "全部服务",
+      "checks": "结束为已取消，未交付的文件不列出也不能下载，已生效的写入保留，下一件正常办结"
+    },
+    {
+      "id": "cancel_while_waiting",
+      "title": "待确认时取消",
+      "applies": "公开用例走到待确认的服务",
+      "checks": "结束为已取消，没有结果和文件可取，业务状态不变，取消后的答复被拒绝"
+    },
+    {
+      "id": "file_not_stored",
+      "title": "交付文件无法保存",
+      "applies": "交付文件的服务",
+      "checks": "请求保持可重试，不办结、不交付、不再写入。取消后，下一件按已签预期交付"
+    },
+    {
+      "id": "recognition_unavailable",
+      "title": "识别引擎没有应答",
+      "applies": "公开用例调用识别的服务",
+      "checks": "请求保持可重试，没有写入和交付。引擎恢复后同一请求办结"
+    },
+    {
+      "id": "other_subject",
+      "title": "他人访问",
+      "applies": "全部服务",
+      "checks": "同一服务的另一申请人不能读取、列出、下载、答复或取消别人的请求，申请人本人可以读取和下载"
+    },
+    {
+      "id": "disguised_upload",
+      "title": "伪装的上传文件",
+      "applies": "接收文件的服务",
+      "checks": "文本或 JPEG 改名为 .png 上传时以 invalid_material 拒收，不产生请求"
+    },
+    {
+      "id": "damaged_upload",
+      "title": "损坏的图片",
+      "applies": "公开用例提交了 PNG 或 JPEG 图片的服务",
+      "checks": "公开样例图片截断后按原文件名上传，以 invalid_material 拒收，不登记材料，不产生请求，不占编号，下一件按已签预期交付"
+    },
+    {
+      "id": "unaccepted_type",
+      "title": "契约没有列出的文件类型",
+      "applies": "契约写明 ui.files.accept 的服务",
+      "checks": "真实的其他类型文件由服务在识别前拒绝，没有写入和文件"
+    }
+  ],
   "step_evidence": {
     "acceptance": [
       {
@@ -899,6 +961,17 @@
         "field": "candidate.trial.cases[].restart_verified",
         "source": "隔离试装在正例之后重启 Host 并核对",
         "unblocked_by": "重新执行 build"
+      },
+      {
+        "id": "acceptance.scenarios",
+        "rule": "E8",
+        "title": "平台场景",
+        "when": "scenarios",
+        "applies": "服务交付且有公开正例或回归用例",
+        "owner": "platform",
+        "field": "candidate.trial.scenarios",
+        "source": "隔离试装在公开用例之后自动运行的平台场景，每项写明不通过由谁处理",
+        "unblocked_by": "责任方为平台的重新执行 build，责任方为研发交付的修复交付后重新执行 build"
       },
       {
         "id": "acceptance.page",

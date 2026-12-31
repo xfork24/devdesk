@@ -5,6 +5,7 @@ use devdesk_domain::ServiceOperation as Op;
 use kernel::transition;
 mod failure;
 mod local;
+mod trial;
 use devdesk_adapters::domain_packages::worker::service_concurrency;
 use local::Local;
 use std::{
@@ -576,6 +577,7 @@ fn advance(port: &Local<'_>, db: &mut Ledger, r: &Value) -> Result<()> {
     let effect = &next["effect"];
     let kind = text(effect, "kind")?;
     let plan = devdesk_core::service_runtime::prepare(r, effect)?;
+    trial::hold(port, r, effect);
     let step = plan.identity.ordinal;
     let cmd = &plan.command_id;
     let ready = db.write(|tx| {
