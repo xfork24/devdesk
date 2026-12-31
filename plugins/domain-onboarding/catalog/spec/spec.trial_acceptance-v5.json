@@ -1,0 +1,18 @@
+{
+  "type": "spec",
+  "identity": "domain-onboarding.spec.trial_acceptance",
+  "revision": 5,
+  "scope": "global",
+  "name": "Isolated Trial & Independent Business Acceptance",
+  "data": {
+    "schema_version": 3,
+    "body": "# 隔离试装验收意见规范\n\n平台在派发前已经核对过凭据。`candidate.evidence.receipts` 列出平台已判定的项目和引用，`candidate.evidence.open` 列出平台不能判定、留给测试岗的事项。\n\n- **引用回执**：`receipts` 照抄 `candidate.evidence.receipts` 的全部 `id`。回执已经判定的内容不重做、不索取原件、不另设门槛。\n- **只对留下的事项给意见**：`opinions` 对 `candidate.evidence.open` 的每个 `id` 各写一条 `{id, verdict, evidence}`。`evidence` 写明依据的已签条款，以及用到的回执 `id`、请求编号或试装记录中的实际值。\n- **原样复制关键标识**：逐字复制 `build_id`、`archive.sha256`、`sample.sha256`，后两项写入 `archive_sha256`、`sample_sha256`。\n- **三种结论**：凭据支持且没有反证写 `passed`；只有已签条款本身表明只有正式首单才能观察的事项才写 `not_reviewed`，且必须带 `defer`（`reason` 写依赖理由：为什么该条款只有正式首单才能观察；`first_order_check` 写首单核验内容：E12 收口时逐项核对什么），`evidence` 同步注明首单核验内容；试装即可取证的已签事项缺证或证据不符按 `failed` 处理；有反证写 `failed`。有 `failed` 时不提交，用 `needs_manager` 写明签署项、缺失或不符证据、补证责任岗、退回步骤、复验要求。\n- **failed 退回与复验**：每条 `failed` 须指明补证责任岗与退回步骤——改码前基线记录缺证退回研发岗核查原始记录；版本切换、回退轨迹与按原文件 ID 回读比对缺证退回授权运维岗的隔离试装取证步骤。责任岗补齐并绑定本候选后重新独立验收；补齐且符合签署要求后通过，仍缺证再次 `failed`。\n- **延期不得掩盖缺证**：真首单依赖事项与其他事项分别核对；首单依赖部分不得掩盖其他缺证。\n- `checks` 每条一句，供审批人阅读。\n",
+    "checks": [
+      {
+        "key": "acceptance",
+        "name": "Isolated Trial & Independent Business Acceptance",
+        "instructions": "receipts 照抄 candidate.evidence.receipts 的全部 id；opinions 只覆盖 candidate.evidence.open，每个 id 一条且有依据，看不到的事项写 not_reviewed 并注明由谁核对，有反证才写 failed；逐字复制 build_id、archive.sha256、sample.sha256；不重做回执已判定的核对。"
+      }
+    ]
+  }
+}

@@ -15,6 +15,21 @@
       "rule": "default-capability",
       "subject": "software-development.capability-developer-pi-glm-5-3-flash",
       "reason": "这是新建智能体时给出的一组初始选择，与同一文件的 model_ref、harness_ref 一致。开发岗位实际执行用的是 role_agent_bindings 里的 DSH 智能体，两者用途不同。"
+    },
+    {
+      "rule": "outdated-text",
+      "subject": "domain-onboarding.skill.coordinator:29 *",
+      "reason": "本检查点沿用旧默认启动组合（plan.coordinator 绑定 pi-glm-5-3-flash:26，其能力携带 coordinator:29），确保 onboarding:25 仍可启动；默认切换与主管登记由第二任务承接。"
+    },
+    {
+      "rule": "outdated-binding",
+      "subject": "domain-onboarding.plan.coordinator:1",
+      "reason": "沿用旧默认启动组合，确保 onboarding:25 仍可启动；切换到最新智能体与主管登记由第二任务承接。"
+    },
+    {
+      "rule": "outdated-binding",
+      "subject": "domain-onboarding.role.tester:1",
+      "reason": "沿用旧默认 tester（zcode-glm-5-3-flash:11，能力携带 tester:9），既有冻结实例与 onboarding:25 启动组合不变；切换到 tester:12 由第二任务承接。"
     }
   ]
 }

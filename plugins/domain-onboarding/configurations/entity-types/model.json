@@ -485,6 +485,10 @@
       "domain-onboarding.onboarding:25": {
         "input": "request",
         "outputs": {}
+      },
+      "domain-onboarding.onboarding:26": {
+        "input": "request",
+        "outputs": {}
       }
     }
   }
