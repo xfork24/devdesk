@@ -1,0 +1,52 @@
+{
+  "type": "delivery_type",
+  "identity": "software-development.delivery-product-acceptance-opinion",
+  "revision": 2,
+  "name": "Product Acceptance and Release Opinion",
+  "scope": "global",
+  "data": {
+    "body": "由项目与产品经理产出的结构化产品验收与发布意见（JSON），基于 PRD、代码评审与回归测试回执给出发布建议（ready / needs_attention / hold）、依据清单与待决风险。",
+    "format": "json",
+    "producer": {
+      "kind": "agent"
+    },
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "recommendation",
+        "summary",
+        "evidence",
+        "open_issues"
+      ],
+      "properties": {
+        "recommendation": {
+          "enum": [
+            "ready",
+            "needs_attention",
+            "hold"
+          ]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "open_issues": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "spec_refs": [
+    "software-development.spec-product-acceptance-opinion:2"
+  ]
+}
