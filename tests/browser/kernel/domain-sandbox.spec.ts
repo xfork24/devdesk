@@ -333,13 +333,15 @@ test("切换领域时恢复各自上次选择的项目", async ({ page, kernel }
 
 test("隔离软件工作台未选项目时可以读取配置目录", async ({ page }) => {
   // Read the reply on its way through. The browser drops the body of a response
-  // whose frame has already moved on.
+  // whose frame has already moved on. The route stays until the test ends:
+  // removing it lets requests in flight continue behind the handler's back.
   const replyFor = (method: string) =>
     new Promise<Row>((resolve, reject) => {
+      let seen = false;
       const read = async (route: Route) => {
-        if (operationCall(route.request())?.method !== method)
+        if (seen || operationCall(route.request())?.method !== method)
           return route.fallback();
-        await page.unroute("**/rpc", read);
+        seen = true;
         const response = await route.fetch();
         resolve(await response.json());
         await route.fulfill({ response });
@@ -382,6 +384,7 @@ test("隔离软件工作台未选项目时可以读取配置目录", async ({ pa
   await page.getByRole("tab", { name: "Standard", exact: true }).click();
   expect((await standard).error).toBeUndefined();
   await expect(permissionError).toHaveCount(0);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("软件工作台列出全量出厂组合，角色讨论可选非默认 Agent", async ({
