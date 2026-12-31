@@ -6,7 +6,7 @@ import {
   runtimeDisplayKey,
 } from "@devdesk/web-sdk";
 
-import { ManagerInteraction } from "./ManagerInteraction";
+import { ManagerInteraction, type WaitingStep } from "./ManagerInteraction";
 import { ManagerDisclosure } from "./ManagerDisclosure";
 import { ManagerDecisionHistory } from "./ManagerDecisionHistory";
 import { RuntimeApproval } from "./RuntimeApproval";
@@ -555,6 +555,20 @@ export function WorkflowController({
         (!["agent-workflow", "agent-auto"].includes(data?.driver?.data.mode) ||
           approval.human_required),
     );
+  // The card takes the blocker's place, so it leads to the same step. The blockers are a
+  // bounded list, so a card may ask about a step that is not among them.
+  const waitingStep = (request: Row, ownerId?: string) => {
+    const item = waiting.find(
+      (row) => row.execution_id === request.execution_id,
+    );
+    if (item) return item as WaitingStep;
+    if (!request.instance_id || !request.execution_id) return undefined;
+    return {
+      instance_id: request.instance_id,
+      execution_id: request.execution_id,
+      owner_id: ownerId,
+    };
+  };
   const blockers = waiting.filter(
     (item) =>
       item.status !== "waiting_confirmation" ||
@@ -663,6 +677,7 @@ export function WorkflowController({
             key={decision.id}
             basis={`${decision.id}:${decision.revision}`}
             stepOutputs={decision.data.request.arguments.outputs}
+            waitingStep={waitingStep(args, stepApproval?.owner_id)}
             delivery={
               (stepApproval?.arguments.step ?? args.step) === "approval"
                 ? {
@@ -744,7 +759,9 @@ export function WorkflowController({
       {approvals
         .filter(
           (approval: Row) =>
-            (!["agent-workflow", "agent-auto"].includes(data?.driver?.data.mode) ||
+            (!["agent-workflow", "agent-auto"].includes(
+              data?.driver?.data.mode,
+            ) ||
               approval.human_required) &&
             !(data?.decisions || []).some(
               (decision: Row) =>
@@ -764,6 +781,10 @@ export function WorkflowController({
             ])}
             interaction={approval.interaction}
             stepOutputs={approval.arguments.outputs}
+            waitingStep={waitingStep(
+              { ...approval.arguments, instance_id: approval.instance_id },
+              approval.owner_id,
+            )}
             delivery={
               approval.arguments.step === "approval"
                 ? {
@@ -949,7 +970,9 @@ export function WorkflowController({
         >
           <h4>当前阻塞点</h4>
           <p className="muted">
-            {["agent-workflow", "agent-auto"].includes(data?.driver?.data.mode) &&
+            {["agent-workflow", "agent-auto"].includes(
+              data?.driver?.data.mode,
+            ) &&
             waiting.some((item) => item.status === "awaiting_acceptance") &&
             !waiting.some((item) => item.recovery) &&
             !waiting.some((item) =>
@@ -1012,9 +1035,10 @@ export function WorkflowController({
                                     : item.recovery?.status === "needs_manager"
                                       ? "待团队主管恢复"
                                       : item.status === "awaiting_acceptance" &&
-                                          ["agent-workflow", "agent-auto"].includes(
-                                            data?.driver?.data.mode,
-                                          ) &&
+                                          [
+                                            "agent-workflow",
+                                            "agent-auto",
+                                          ].includes(data?.driver?.data.mode) &&
                                           !decisions.some(
                                             (d: Row) =>
                                               d.current !== false &&
