@@ -185,6 +185,7 @@
 | [src/storage/resource_commits/write.rs](../../../crates/adapters/src/storage/resource_commits/write.rs) | `SqlWrite`、`ColumnSpecs`、`encode_column` |
 | [src/storage/resource_read_scope.rs](../../../crates/adapters/src/storage/resource_read_scope.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
 | [src/storage/schema_migration/assets.rs](../../../crates/adapters/src/storage/schema_migration/assets.rs) | `Asset`、`mkdir`、`sync_dir` |
+| [src/storage/schema_migration/driver_names.rs](../../../crates/adapters/src/storage/schema_migration/driver_names.rs) | Stored driver modes were renamed: `agent` to `agent-workflow` and `agent_auto` to `agent-auto`. The offline upgrade rewrites them once, only where a record holds a driver mode. |
 | [src/storage/schema_migration/mod.rs](../../../crates/adapters/src/storage/schema_migration/mod.rs) | Explicit offline dataset upgrades. The journal is the commit decision for the whole set; each database replacement is atomic on its own filesystem. |
 | [src/storage/schema_migration/online.rs](../../../crates/adapters/src/storage/schema_migration/online.rs) | A short cross-database writer barrier pins a read transaction in each store. Copying and hashing happen after the barrier. Incomplete copies never admit a Host. |
 | [src/storage/schema_migration/schema.rs](../../../crates/adapters/src/storage/schema_migration/schema.rs) | Compare the actual SQLite schema to the pinned source before changing it. |
