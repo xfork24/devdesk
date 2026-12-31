@@ -24,6 +24,11 @@ ROOT = Path(__file__).resolve().parents[2]
 BINARY = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / 'target/debug/devdesk-host'
 DEVELOPMENT_DOTENV = '--development-dotenv' in sys.argv[2:]
 
+def lists_own_leftovers(call):
+    """A periodic cleanup listing: it reads, and only what carries a label of this Host."""
+    listing = call[:1] == ['ps'] or call[:2] in (['network', 'ls'], ['volume', 'ls'])
+    return listing and any(part.startswith('--filter=label=devdesk.') for part in call)
+
 def assert_no_harness_docker_calls(root, *datasets):
     log = root / 'calls'
     calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
@@ -35,7 +40,7 @@ def assert_no_harness_docker_calls(root, *datasets):
             and call[3].startswith(dataset_labels)
             and call[4] == '--quiet'
         )
-        assert worker_cleanup or project_cleanup_scan, call
+        assert worker_cleanup or project_cleanup_scan or lists_own_leftovers(call), call
 
 with tempfile.TemporaryDirectory(prefix='devdesk-prepare-') as tmp:
     root = Path(tmp)
@@ -296,7 +301,11 @@ sys.exit(3)
         assert rpc('query.runtime_installations')['result']['installations'] == []
         assert_no_harness_docker_calls(root, 'data-interrupted')
         defaults = rpc('query.configuration_defaults')['result']
-        assert defaults['role_agent_bindings'] == software_defaults['role_agent_bindings']
+        # The package also binds older role revisions for its older workflows; a default names the newest.
+        newest = {role.rsplit(':', 1)[0]: role for role in sorted(
+            software_defaults['role_agent_bindings'], key=lambda role: int(role.rsplit(':', 1)[1]))}
+        assert defaults['role_agent_bindings'] == {
+            role: software_defaults['role_agent_bindings'][role] for role in newest.values()}
         model = next(row for row in defaults['records'] if row['id'] == defaults['model_ref'])
         configuration = ROOT / 'kernel/core'
         manifest = json.loads((configuration/'manifest.json').read_text())
@@ -328,12 +337,11 @@ sys.exit(3)
             op = state['operations'][0]
             if op['status'] == 'completed' or (op['status'] == 'needs_reconciliation' and op['reason'] != 'reconcile_requested'): break
             time.sleep(.1)
-        # Inspection cannot authorize another clone/fetch. This partial clone
-        # has no saved physical completion receipt and must remain unknown.
-        assert op['status'] == 'needs_reconciliation', state
-        assert op['reason'] != 'reconcile_requested', state
+        # The person's retry checks whose repository this is, then fetches the missing branch
+        # into it. It never clones again and never removes what the first attempt left.
+        assert op['status'] == 'completed' and op['receipt']['head'] == head, state
         assert (root/'clones').read_text().splitlines() == ['clone']
-        assert not (root/'fetches').exists()
+        assert (root/'fetches').read_text().splitlines() == ['fetch']
         preserved = Path(workspace['project_data_root']) / 'repository/preserve-fixture'
         assert preserved.read_text() == 'must survive reconciliation'
         child.send_signal(signal.SIGTERM)
@@ -354,7 +362,7 @@ sys.exit(3)
             time.sleep(.1)
         assert state['operations'][0]['status'] == 'completed', state
         assert rpc('query.workspace', {'project_id':github_id})['result']['repository_ready'] is True
-        assert not (root/'fetches').exists()
+        assert (root/'fetches').read_text().splitlines() == ['fetch']
         assert preserved.read_text() == 'must survive reconciliation'
 
         assert state['project']['execution_mode'] == 'live'
@@ -562,7 +570,7 @@ sys.exit(3)
             assert rpc('query.workspace', {'project_id':github_id})['result']['repository_ready'] is True
             assert (root/'clones').read_text().splitlines() == ['clone','clone','clone']
             print('PASS: GitHub Token validation, replacement revision, credential reuse, same-operation recovery')
-        print('PASS: interrupted clone remains unknown without refetch; fresh clone/worktree/reopen, lazy per-Harness preparation, concurrent reuse, failure/retry, daemon failure, standalone embedded recipes')
+        print('PASS: an interrupted clone is resumed in place on retry, never cloned again; fresh clone/worktree/reopen, lazy per-Harness preparation, concurrent reuse, failure/retry, daemon failure, standalone embedded recipes')
     finally:
         child.terminate()
         try: child.wait(timeout=10)

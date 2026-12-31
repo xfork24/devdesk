@@ -3352,8 +3352,9 @@ impl ports::Git for CliGit {
         if let Some(receipt) = self.inspect_original_repository_operation(op)? {
             return Ok(Some(receipt));
         }
-        // The clone is whole but had no such branch, so nothing was built on it. The operator may
-        // have made the branch since: ask the remote again instead of repeating the old answer.
+        // The repository is ours but has no such branch, so nothing was built on it: the remote had
+        // none, or the clone was cut off. The operator asks again, so ask the remote again; the
+        // fetch checks whose repository this is and keeps what is already there.
         let clone = project.join("repository");
         reject_symlink(&clone)?;
         let without_branch = clone.try_exists().map_err(storage)?
