@@ -1,7 +1,7 @@
 // 项目回归套件（Task 38f4ba2e-ff8b-555b-99e9-822a08063e9e / activate-trial-evidence）
 // 与冻结独立测试 tests/.devdesk/38f4ba2e-…/catalog-activation.test.mjs 的 T1–T12 断言口径一致：
-// 断言已登记的试装证据契约（onboarding:26 / standard:32 / trial_acceptance:5 / tester:10 /
-// coordinator:30）在实际启用入口上生效——成对启动、实体启动键、页面入口、默认 tester 与主管
+// 断言已登记的试装证据契约（onboarding:27 / standard:33 / trial_acceptance:6 / tester:10 /
+// coordinator:31）在实际启用入口上生效——成对启动、实体启动键、页面入口、默认 tester 与主管
 // 规划链、主管目录登记与审计例外清理，并保护旧修订、既有冻结实例不被追溯改写。
 // 仅使用 node 内置模块与仓库相对路径（自本文件目录解析），无网络、无环境变量、无子进程依赖。
 import { readFileSync, readdirSync } from "node:fs";
@@ -59,6 +59,11 @@ const EXCEPTIONS = readJson("scripts/check/catalog-audit-exceptions.json").excep
 const WEB = read("plugins/domain-onboarding/web.mjs");
 
 const WF26 = "domain-onboarding.onboarding:26";
+const WF27 = "domain-onboarding.onboarding:27";
+const STD33 = "domain-onboarding.standard:33";
+const SKILL_COORD31 = "domain-onboarding.skill.coordinator:31";
+const SPEC_TRIAL6 = "domain-onboarding.spec.trial_acceptance:6";
+const DT_TRIAL6 = "domain-onboarding.trial_acceptance:6";
 const WF25 = "domain-onboarding.onboarding:25";
 const STD32 = "domain-onboarding.standard:32";
 const STD31 = "domain-onboarding.standard:31";
@@ -180,35 +185,35 @@ function skeletonNode(skillRef, key) {
   return null;
 }
 
-test("B1 AC-13 成对启动：defaults 与 lifecycle launch.fixed 同时引用 :26/:32，:32 声明根工作流 :26", () => {
-  assert.equal(DEFAULTS.workflow_ref, WF26, "defaults.workflow_ref 必须指向已登记的 onboarding:26");
-  assert.equal(DEFAULTS.standard_ref, STD32, "defaults.standard_ref 必须指向已登记的 standard:32");
+test("B1 AC-13 成对启动：defaults 与 lifecycle launch.fixed 同时引用 :27/:33，:33 声明根工作流 :27", () => {
+  assert.equal(DEFAULTS.workflow_ref, WF27, "defaults.workflow_ref 必须指向已登记的 onboarding:27");
+  assert.equal(DEFAULTS.standard_ref, STD33, "defaults.standard_ref 必须指向已登记的 standard:33");
   assert.deepEqual(launchAgreement(), [], "defaults 与 lifecycle launch.fixed 必须两处成对一致");
-  const standard = RECORDS[STD32];
-  assert.ok(standard, "standard:32 必须已在目录登记");
+  const standard = RECORDS[STD33];
+  assert.ok(standard, "standard:33 必须已在目录登记");
   assert.ok(
-    (standard.root_workflow_refs ?? []).includes(WF26),
-    "standard:32 必须把 onboarding:26 声明为根工作流（模型准入根检查依据）",
+    (standard.root_workflow_refs ?? []).includes(WF27),
+    "standard:33 必须把 onboarding:27 声明为根工作流（模型准入根检查依据）",
   );
-  assert.equal(standard.default_workflow_ref, WF26, "standard:32 的默认工作流必须是 onboarding:26");
+  assert.equal(standard.default_workflow_ref, WF27, "standard:33 的默认工作流必须是 onboarding:27");
 });
 
-test("B2 AC-13 实体 onboarding:11 以 input=request 启动 :26，历史键保留，released-workflows 只追加", () => {
+test("B2 AC-13 实体 onboarding:11 以 input=request 启动 :27，历史键保留，released-workflows 只追加", () => {
   const keys = ENTITY?.workflows ?? {};
   assert.deepEqual(
-    keys[WF26],
+    keys[WF27],
     { input: "request", outputs: {} },
-    "实体必须绑定 :26 的启动键（沿用 input=request、outputs={}）",
+    "实体必须绑定 :27 的启动键（沿用 input=request、outputs={}）",
   );
-  for (let revision = 20; revision <= 25; revision++) {
+  for (let revision = 20; revision <= 26; revision++) {
     const key = `domain-onboarding.onboarding:${revision}`;
     assert.deepEqual(keys[key], { input: "request", outputs: {} }, `历史启动键 ${key} 必须原样保留`);
   }
   const released = RELEASED.packages["domain-onboarding"]["entity type domain-onboarding.onboarding:11"];
   assert.deepEqual(
     released,
-    Array.from({ length: 7 }, (_, index) => `domain-onboarding.onboarding:${20 + index}`),
-    "released-workflows 必须完整保留 :20–:26（只追加，不删改）",
+    Array.from({ length: 8 }, (_, index) => `domain-onboarding.onboarding:${20 + index}`),
+    "released-workflows 必须完整保留 :20–:27（只追加，不删改）",
   );
 });
 
@@ -216,13 +221,13 @@ test("B3 AC-13 页面入口可解析：unifiedType 已声明、实体绑定 unif
   const unifiedType = webConstant("unifiedType");
   const unifiedFlow = webConstant("unifiedFlow");
   assert.equal(unifiedType, "domain-onboarding.onboarding:11", "页面 unifiedType 必须是事项实体类型");
-  assert.equal(unifiedFlow, WF26, "页面 unifiedFlow 必须指向 onboarding:26");
+  assert.equal(unifiedFlow, WF27, "页面 unifiedFlow 必须指向 onboarding:27");
   assert.ok(ENTITY_TYPES[unifiedType], "unifiedType 必须是已声明的实体类型（build.py 页面入口契约）");
   assert.ok((ENTITY?.workflows ?? {})[unifiedFlow], `实体类型 ${unifiedType} 必须绑定页面要启动的 ${unifiedFlow}`);
   assert.equal(unifiedFlow, DEFAULTS.workflow_ref, "unifiedFlow 必须就是 defaults.workflow_ref（页面按默认工作流创建事项）");
 });
 
-test("B4 AC-8/AC-13 默认 tester 采用新链：沿用默认启动组合家族并切换到最新修订，能力携带 tester:10 与 spec.trial_acceptance:5", () => {
+test("B4 AC-8/AC-13 默认 tester 采用新链：沿用默认启动组合家族并切换到最新修订，能力携带 tester:10 与 spec.trial_acceptance:6", () => {
   const bound = BINDINGS[TESTER_ROLE];
   assert.ok(bound, "defaults 必须绑定 role.tester 的默认智能体");
   assert.equal(splitRef(bound)[0], TESTER_AGENT_ID, "默认 tester 必须沿用既有默认启动组合的智能体家族（只切换修订，不改 Harness）");
@@ -236,11 +241,11 @@ test("B4 AC-8/AC-13 默认 tester 采用新链：沿用默认启动组合家族�
     capability.skills.includes(SKILL_TESTER10),
     `默认 tester 能力必须携带 ${SKILL_TESTER10}（onboarding:26 的 acceptance/handover 步要求）`,
   );
-  assert.ok(capability.spec_refs.includes(SPEC_TRIAL5), `默认 tester 能力必须携带 ${SPEC_TRIAL5}（试装意见新契约）`);
+  assert.ok(capability.spec_refs.includes(SPEC_TRIAL6), `默认 tester 能力必须携带 ${SPEC_TRIAL6}（试装意见新契约）`);
   assert.ok(capability.spec_refs.includes("domain-onboarding.spec.first_review:4"), "首单交接规范 first_review:4 保留");
 });
 
-test("B5 AC-8/AC-13 默认主管采用新链：绑定最新智能体，能力携带 coordinator:30，其骨架 acceptance 交付 trial_acceptance:5", () => {
+test("B5 AC-8/AC-13 默认主管采用新链：绑定最新智能体，能力携带 coordinator:31，其骨架 acceptance 交付 trial_acceptance:6", () => {
   const bound = BINDINGS[COORD_ROLE];
   assert.ok(bound, "defaults 必须绑定 plan.coordinator 的默认智能体");
   assert.equal(splitRef(bound)[0], COORD_AGENT_ID, "默认主管必须沿用既有默认启动组合的智能体家族（只切换修订）");
@@ -250,16 +255,16 @@ test("B5 AC-8/AC-13 默认主管采用新链：绑定最新智能体，能力携
     `默认主管必须切换到 ${COORD_AGENT_ID} 的最新修订（当前绑定 ${bound}，旧链骨架的 acceptance 仍交付 trial_acceptance:4）`,
   );
   const capability = capabilityOfAgent(bound);
-  assert.ok(capability.skills.includes(SKILL_COORD30), `默认主管能力必须携带 ${SKILL_COORD30}`);
-  const acceptance = skeletonNode(SKILL_COORD30, "acceptance");
-  assert.ok(acceptance, "coordinator:30 骨架必须包含 acceptance 节点");
+  assert.ok(capability.skills.includes(SKILL_COORD31), `默认主管能力必须携带 ${SKILL_COORD31}`);
+  const acceptance = skeletonNode(SKILL_COORD31, "acceptance");
+  assert.ok(acceptance, "coordinator:31 骨架必须包含 acceptance 节点");
   assert.equal(
     acceptance.delivery_ref,
-    DT_TRIAL5,
-    "主管规划骨架的 acceptance 必须交付 trial_acceptance:5（主管规划入口使用试装意见 :5）",
+    DT_TRIAL6,
+    "主管规划骨架的 acceptance 必须交付 trial_acceptance:6（主管规划入口使用试装意见 :6）",
   );
-  const handover = skeletonNode(SKILL_COORD30, "handover");
-  assert.ok(handover, "coordinator:30 骨架必须包含 handover 节点");
+  const handover = skeletonNode(SKILL_COORD31, "handover");
+  assert.ok(handover, "coordinator:31 骨架必须包含 handover 节点");
   assert.equal(handover.delivery_ref, FIRST_REVIEW4, "骨架 handover 仍交付 first_review:4");
 });
 
@@ -267,17 +272,17 @@ test("B6 AC-13 启动自洽：默认岗位绑定必须满足全部启动工作�
   assert.deepEqual(
     missingSkillsForStartedWorkflows(),
     [],
-    "默认岗位绑定必须满足全部启动工作流的 required_skill_refs；默认 tester 链缺 tester:10 时 onboarding:26 无法按默认组合打包/启动",
+    "默认岗位绑定必须满足全部启动工作流的 required_skill_refs；默认 tester 链缺 tester:10 时 onboarding:27 无法按默认组合打包/启动",
   );
 });
 
-test("B7 AC-13 主管目录登记：role-coverage 的 plan.coordinator 采用 skill.coordinator:30", () => {
+test("B7 AC-13 主管目录登记：role-coverage 的 plan.coordinator 采用 skill.coordinator:31", () => {
   const rule = COVERAGE["domain-onboarding.plan.coordinator"];
   assert.ok(rule, "role-coverage.json 必须登记 plan.coordinator 岗位");
   const coordinatorSkills = (rule.skills ?? []).filter((skill) => skill.startsWith("domain-onboarding.skill.coordinator:"));
   assert.ok(
-    coordinatorSkills.includes(SKILL_COORD30),
-    `主管目录登记必须采用 ${SKILL_COORD30}（当前登记 ${coordinatorSkills.join("、") || "无"}）`,
+    coordinatorSkills.includes(SKILL_COORD31),
+    `主管目录登记必须采用 ${SKILL_COORD31}（当前登记 ${coordinatorSkills.join("、") || "无"}）`,
   );
   assert.equal(coordinatorSkills.length, 1, "主管目录只登记一个 coordinator 技能修订");
 });
@@ -295,12 +300,12 @@ test("B8 AC-13/AC-15 审计例外清理：默认链切换后，第一项登记�
   );
 });
 
-test("B9 AC-13 32 组主管覆盖：最新 coordinator 能力全部恰好携带 coordinator:30，智能体全部解析到该能力", () => {
+test("B9 AC-13 33 组主管覆盖：最新 coordinator 能力全部恰好携带 coordinator:31，智能体全部解析到该能力", () => {
   const capIdentities = Object.keys(LATEST).filter((identity) => identity.startsWith(CAP_COORD_PREFIX));
-  assert.equal(capIdentities.length, 32, "主管能力家族必须覆盖 32 组");
+  assert.equal(capIdentities.length, 33, "主管能力家族必须覆盖 33 组（含新增的 codex-gpt-6-2-sol-high 家族）");
   for (const identity of capIdentities) {
     const capability = LATEST[identity];
-    assert.deepEqual(capability.skills, [SKILL_COORD30], `${identity} 最新能力必须恰好携带 ${SKILL_COORD30}`);
+    assert.deepEqual(capability.skills, [SKILL_COORD31], `${identity} 最新能力必须恰好携带 ${SKILL_COORD31}`);
     const carriedIds = capability.skills.map((skill) => splitRef(skill)[0]);
     assert.equal(new Set(carriedIds).size, carriedIds.length, `${identity} 不得同时携带同一技能的多个修订`);
   }
@@ -310,12 +315,12 @@ test("B9 AC-13 32 组主管覆盖：最新 coordinator 能力全部恰好携带 
     agents++;
     const capability = RECORDS[agent.capability_ref];
     assert.ok(capability, `${identity} 的能力引用必须可解析`);
-    assert.ok(capability.skills.includes(SKILL_COORD30), `${identity} 解析到的能力必须携带 ${SKILL_COORD30}（可选覆盖候选与默认链同契约）`);
+    assert.ok(capability.skills.includes(SKILL_COORD31), `${identity} 解析到的能力必须携带 ${SKILL_COORD31}（可选覆盖候选与默认链同契约）`);
   }
-  assert.equal(agents, 32, "主管智能体家族必须覆盖 32 组");
+  assert.equal(agents, 33, "主管智能体家族必须覆盖 33 组（含新增的 codex-gpt-6-2-sol-high 家族）");
 });
 
-test("B10 AC-13 模型准入根检查契约：当前 :26/:32 通过；:26 配旧 Standard :31（唯一根 :25）被拒收", () => {
+test("B10 AC-13 模型准入根检查契约：当前 :27/:33 通过；:26 配旧 Standard :31（唯一根 :25）被拒收", () => {
   assert.equal(rootCheck(DEFAULTS.workflow_ref, DEFAULTS.standard_ref), null, "当前默认组合必须通过根检查");
   const standard31 = RECORDS[STD31];
   assert.ok(standard31, "standard:31 必须保留可读（错配夹具依据）");

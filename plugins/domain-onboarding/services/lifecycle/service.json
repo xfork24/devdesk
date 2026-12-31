@@ -1,535 +1,535 @@
 {
-  "id": "domain-onboarding.lifecycle",
-  "title": "领域接入与交接",
-  "description": "把一项业务做成可以使用的领域服务，从申请办到上线交接，全程用同一个编号跟踪。\n\n可以新建领域包（create）、给已有的包增加业务（add）或调整已有业务（modify）。平台依次组织需求访谈、业务设计、确认需求（H1）、研发委托、试装验收（H2）、授权上线（H3）和首单交接，需要申请人回答或签署时会停下来等待。交付内容包括领域包版本与摘要、可调用的服务、部署凭据和使用说明。",
-  "examples": [
-    {
-      "title": "新建领域包",
-      "input": {
-        "intent": "create",
-        "title": "施工日报整理",
-        "request": "每天收到若干张手写施工记录照片，需要识别后按桩号汇总成一份 Excel 日报。识别不确定的格子要让人核对。",
-        "frontend": "workbench",
-        "delivery_modes": [
-          "none",
-          "interactive"
-        ]
-      }
-    }
-  ],
-  "version": 1,
-  "handler": "domain-onboarding.lifecycle",
-  "catalog": true,
-  "max_files": 24,
-  "modes": [
-    "interactive"
-  ],
-  "input_schema": {
-    "type": "object",
-    "properties": {
-      "intent": {
-        "description": "要做什么：create 新建领域包，add 给已有领域包增加业务，modify 调整已有业务",
-        "enum": [
-          "create",
-          "add",
-          "modify"
-        ],
-        "type": "string"
-      },
-      "title": {
-        "description": "申请名称，显示在事项和请求记录里",
-        "type": "string",
-        "pattern": "\\S",
-        "maxLength": 200
-      },
-      "request": {
-        "description": "业务要求原文：输入从哪里来，要产出什么，怎样算做对",
-        "type": "string",
-        "pattern": "\\S"
-      },
-      "frontend": {
-        "description": "服务的使用方式：external 外部应用调用，internal 内部验证，workbench 平台通用工作台，headless 仅服务 API",
-        "enum": [
-          "external",
-          "internal",
-          "workbench",
-          "headless"
-        ]
-      },
-      "delivery_modes": {
-        "description": "计划支持的交付方式：none 直接交付，interactive 中途与申请人确认后交付",
-        "type": "array",
-        "minItems": 1,
-        "items": {
-          "enum": [
-            "none",
-            "interactive"
-          ]
-        },
-        "uniqueItems": true
-      },
-      "naming": {
-        "description": "工作台显示的名称：新建领域包的包名、本次业务的服务标签页名称。写入委托的验收标准。",
-        "type": "object",
-        "properties": {
-          "package_title": {
-            "type": "string",
-            "pattern": "\\S",
-            "maxLength": 64
-          },
-          "service_title": {
-            "type": "string",
-            "pattern": "\\S",
-            "maxLength": 64
-          }
-        },
-        "additionalProperties": false
-      },
-      "previous_request_id": {
-        "description": "本次调整所依据的上一次接入请求",
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 128
-      },
-      "feedback_ids": {
-        "description": "本次调整要解决的使用反馈编号（service.feedback）",
-        "type": "array",
-        "minItems": 1,
-        "maxItems": 32,
-        "uniqueItems": true,
-        "items": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 256
-        }
-      },
-      "target": {
-        "description": "增加或调整业务时，指明已安装的领域包和业务",
-        "type": "object",
-        "properties": {
-          "business_id": {
-            "type": "string",
-            "minLength": 1,
-            "pattern": "^[a-z][a-z0-9.-]{0,127}$"
-          },
-          "baseline_ref": {
-            "type": "string",
-            "minLength": 1,
-            "pattern": "^[a-f0-9]{64}$"
-          }
-        },
-        "required": [
-          "business_id",
-          "baseline_ref"
-        ],
-        "additionalProperties": false
-      },
-      "repository_request": {
-        "type": "object",
-        "properties": {
-          "mode": {
-            "enum": [
-              "create",
-              "reuse"
-            ]
-          },
-          "repository": {
-            "type": "string",
-            "maxLength": 140,
-            "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
-          },
-          "private": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "mode",
-          "repository",
-          "private"
-        ],
-        "additionalProperties": false
-      },
-      "approval_mode": {
-        "enum": [
-          "interactive",
-          "silent"
-        ],
-        "default": "interactive",
-        "description": "正式申请选 interactive，H1 需求、H2 验收、H3 上线和首单签收由独立授权人决定，研发授权与合入须有明确委托。silent 仅限隔离演练，由主管代理全部关卡及委托，可随时撤销，不能作为正式签署"
-      }
-    },
-    "required": [
-      "intent",
-      "title",
-      "request",
-      "frontend",
-      "delivery_modes"
+ "id": "domain-onboarding.lifecycle",
+ "title": "领域接入与交接",
+ "description": "把一项业务做成可以使用的领域服务，从申请办到上线交接，全程用同一个编号跟踪。\n\n可以新建领域包（create）、给已有的包增加业务（add）或调整已有业务（modify）。平台依次组织需求访谈、业务设计、确认需求（H1）、研发委托、试装验收（H2）、授权上线（H3）和首单交接，需要申请人回答或签署时会停下来等待。交付内容包括领域包版本与摘要、可调用的服务、部署凭据和使用说明。",
+ "examples": [
+  {
+   "title": "新建领域包",
+   "input": {
+    "intent": "create",
+    "title": "施工日报整理",
+    "request": "每天收到若干张手写施工记录照片，需要识别后按桩号汇总成一份 Excel 日报。识别不确定的格子要让人核对。",
+    "frontend": "workbench",
+    "delivery_modes": [
+     "none",
+     "interactive"
+    ]
+   }
+  }
+ ],
+ "version": 1,
+ "handler": "domain-onboarding.lifecycle",
+ "catalog": true,
+ "max_files": 24,
+ "modes": [
+  "interactive"
+ ],
+ "input_schema": {
+  "type": "object",
+  "properties": {
+   "intent": {
+    "description": "要做什么：create 新建领域包，add 给已有领域包增加业务，modify 调整已有业务",
+    "enum": [
+     "create",
+     "add",
+     "modify"
     ],
-    "additionalProperties": false,
-    "if": {
-      "properties": {
-        "intent": {
-          "const": "create"
-        }
-      }
+    "type": "string"
+   },
+   "title": {
+    "description": "申请名称，显示在事项和请求记录里",
+    "type": "string",
+    "pattern": "\\S",
+    "maxLength": 200
+   },
+   "request": {
+    "description": "业务要求原文：输入从哪里来，要产出什么，怎样算做对",
+    "type": "string",
+    "pattern": "\\S"
+   },
+   "frontend": {
+    "description": "服务的使用方式：external 外部应用调用，internal 内部验证，workbench 平台通用工作台，headless 仅服务 API",
+    "enum": [
+     "external",
+     "internal",
+     "workbench",
+     "headless"
+    ]
+   },
+   "delivery_modes": {
+    "description": "计划支持的交付方式：none 直接交付，interactive 中途与申请人确认后交付",
+    "type": "array",
+    "minItems": 1,
+    "items": {
+     "enum": [
+      "none",
+      "interactive"
+     ]
     },
-    "then": {
-      "not": {
-        "anyOf": [
-          {
-            "required": [
-              "target"
-            ]
-          },
-          {
-            "required": [
-              "previous_request_id"
-            ]
-          },
-          {
-            "required": [
-              "feedback_ids"
-            ]
-          }
-        ]
-      }
-    },
-    "else": {
-      "required": [
-        "target"
-      ]
-    }
-  },
-  "output_schema": {
+    "uniqueItems": true
+   },
+   "naming": {
+    "description": "工作台显示的名称：新建领域包的包名、本次业务的服务标签页名称。写入委托的验收标准。",
     "type": "object",
     "properties": {
-      "business_id": {
-        "type": "string",
-        "minLength": 1,
-        "pattern": "^[a-z][a-z0-9.-]{0,127}$"
-      },
-      "package_version": {
-        "type": "string",
-        "minLength": 1
-      },
-      "package_digest": {
-        "type": "string",
-        "minLength": 1,
-        "pattern": "^[a-f0-9]{64}$"
-      },
-      "services": {
-        "type": "array",
-        "minItems": 1,
-        "items": {
-          "type": "object",
-          "properties": {
-            "id": {
-              "type": "string",
-              "minLength": 1,
-              "pattern": "^[a-z][a-z0-9.-]{0,127}$"
-            },
-            "version": {
-              "type": "integer",
-              "minimum": 1
-            }
-          },
-          "required": [
-            "id",
-            "version"
-          ],
-          "additionalProperties": false
-        }
-      },
-      "deployment_ref": {
-        "type": "string",
-        "minLength": 1
-      },
-      "first_use_ref": {
-        "type": "string",
-        "minLength": 1
-      },
-      "evidence_files": {
-        "type": "array",
-        "minItems": 1,
-        "items": {
-          "type": "string",
-          "minLength": 1
-        }
-      },
-      "instructions": {
-        "type": "string",
-        "minLength": 1
-      }
+     "package_title": {
+      "type": "string",
+      "pattern": "\\S",
+      "maxLength": 64
+     },
+     "service_title": {
+      "type": "string",
+      "pattern": "\\S",
+      "maxLength": 64
+     }
+    },
+    "additionalProperties": false
+   },
+   "previous_request_id": {
+    "description": "本次调整所依据的上一次接入请求",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "feedback_ids": {
+    "description": "本次调整要解决的使用反馈编号（service.feedback）",
+    "type": "array",
+    "minItems": 1,
+    "maxItems": 32,
+    "uniqueItems": true,
+    "items": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 256
+    }
+   },
+   "target": {
+    "description": "增加或调整业务时，指明已安装的领域包和业务",
+    "type": "object",
+    "properties": {
+     "business_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9.-]{0,127}$"
+     },
+     "baseline_ref": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[a-f0-9]{64}$"
+     }
     },
     "required": [
-      "business_id",
-      "package_version",
-      "package_digest",
-      "services",
-      "deployment_ref",
-      "first_use_ref",
-      "evidence_files",
-      "instructions"
+     "business_id",
+     "baseline_ref"
     ],
     "additionalProperties": false
+   },
+   "repository_request": {
+    "type": "object",
+    "properties": {
+     "mode": {
+      "enum": [
+       "create",
+       "reuse"
+      ]
+     },
+     "repository": {
+      "type": "string",
+      "maxLength": 140,
+      "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+     },
+     "private": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "mode",
+     "repository",
+     "private"
+    ],
+    "additionalProperties": false
+   },
+   "approval_mode": {
+    "enum": [
+     "interactive",
+     "silent"
+    ],
+    "default": "interactive",
+    "description": "正式申请选 interactive，H1 需求、H2 验收、H3 上线和首单签收由独立授权人决定，研发授权与合入须有明确委托。silent 仅限隔离演练，由主管代理全部关卡及委托，可随时撤销，不能作为正式签署"
+   }
   },
-  "dependencies": [
-    {
-      "service": "software-development.feasibility",
-      "version": 1
-    },
-    {
-      "service": "software-development.solution-design",
-      "version": 1
-    },
-    {
-      "service": "software-development.prototype",
-      "version": 1
-    },
-    {
-      "service": "software-development.verification",
-      "version": 1
-    },
-    {
-      "service": "software-development.package-delivery",
-      "version": 1
-    },
-    {
-      "service": "software-development.package-change",
-      "version": 1
-    },
-    {
-      "service": "software-development.package-repair",
-      "version": 1
-    }
+  "required": [
+   "intent",
+   "title",
+   "request",
+   "frontend",
+   "delivery_modes"
   ],
-  "operations": {
-    "preflight": {
-      "kind": "command",
-      "target": "domain.preflight",
-      "effect": "status",
-      "fixed": {
-        "delegation_entry": "sdk.domain-package.v2",
-        "page_evidence": {
-          "pointer": "/frontend",
-          "values": [
-            "workbench"
-          ],
-          "when": "H1 确认页面形态后，设计稿自检（spec.lint）核对"
-        },
-        "baseline": [
-          "/target/baseline_ref"
-        ],
-        "later": [
-          {
-            "id": "holdout.sample",
-            "title": "独立留验样本",
-            "detail": "是否需要由 H1 的验收用例决定，受理时不收取，以免进入设计",
-            "when": "H1 设计稿自检（spec.lint）和签署前检查核对留验用例有自己的封存文件"
-          },
-          {
-            "id": "pilot.identity",
-            "title": "试点身份",
-            "detail": "试点的来源与账号写在 H1 的验收计划里。试点人员在本机工作台办理时 source 为 host、subject 为操作员账号",
-            "when": "H1 设计稿自检（spec.lint）和签署前检查核对 pilot.source 与 pilot.subject"
-          }
-        ]
-      }
-    },
-    "receive": {
-      "kind": "command",
-      "target": "domain.entity.put",
-      "effect": "intake",
-      "fixed": {
-        "type_ref": "domain-onboarding.onboarding:11"
-      }
-    },
-    "launch": {
-      "kind": "command",
-      "target": "domain.workflow.start",
-      "effect": "start",
-      "fixed": {
-        "workflow_ref": "domain-onboarding.onboarding:26",
-        "standard_ref": "domain-onboarding.standard:32"
-      }
-    },
-    "link": {
-      "kind": "command",
-      "target": "domain.entity.put",
-      "effect": "track",
-      "fixed": {
-        "type_ref": "domain-onboarding.tracking:1"
-      }
-    },
-    "inspectBaseline": {
-      "kind": "query",
-      "target": "query.domain.extension_targets",
-      "effect": "status"
-    },
-    "snapshot": {
-      "target": "query.workflow_release",
-      "kind": "query",
-      "effect": "workflow",
-      "fixed": {
-        "binding": "snapshot"
-      }
-    },
-    "tickets": {
-      "target": "query.workflow_delegation",
-      "kind": "query",
-      "effect": "workflow",
-      "fixed": {
-        "binding": "tickets"
-      }
-    },
-    "answerStep": {
-      "target": "workflow.step.input",
-      "kind": "command",
-      "effect": "workflow",
-      "fixed": {
-        "binding": "respond",
-        "internal_question_prefix": "@study"
-      }
-    },
-    "returnStep": {
-      "target": "workflow.step.rework",
-      "kind": "command",
-      "effect": "workflow",
-      "fixed": {
-        "binding": "rework",
-        "return_inputs": {
-          "definition": "draft",
-          "acceptance:model": "draft"
-        }
-      }
-    },
-    "askManager": {
-      "target": "orchestration.input",
-      "kind": "command",
-      "effect": "workflow",
-      "fixed": {
-        "binding": "notify"
-      }
-    },
-    "approveDefinition": {
-      "target": "workflow.step.confirm",
-      "kind": "command",
-      "effect": "workflow",
-      "fixed": {
-        "binding": "decide",
-        "decision": "definition",
-        "role": "approver",
-        "include_resolutions": true
-      }
-    },
-    "approveAcceptance": {
-      "target": "workflow.step.confirm",
-      "kind": "command",
-      "effect": "workflow",
-      "fixed": {
-        "binding": "decide",
-        "decision": "acceptance",
-        "role": "approver"
-      }
-    },
-    "approveRelease": {
-      "target": "workflow.step.confirm",
-      "kind": "command",
-      "effect": "workflow",
-      "fixed": {
-        "binding": "decide",
-        "decision": "release",
-        "role": "release_approver"
-      }
-    },
-    "authorize": {
-      "target": "domain.entity.put",
-      "kind": "command",
-      "effect": "workflow",
-      "fixed": {
-        "binding": "authorize",
-        "decision": "definition",
-        "role": "developer_authorizer",
-        "type_ref": "domain-onboarding.authorization:1",
-        "services": {
-          "create": "software-development.package-delivery",
-          "add": "software-development.package-delivery",
-          "modify": "software-development.package-change"
-        }
-      }
+  "additionalProperties": false,
+  "if": {
+   "properties": {
+    "intent": {
+     "const": "create"
     }
+   }
   },
-  "ui": {
-    "fields": {
-      "intent": {
-        "label": "办理事项",
-        "order": 1
-      },
-      "title": {
-        "label": "申请名称",
-        "order": 2
-      },
-      "request": {
-        "label": "业务要求",
-        "order": 3,
-        "widget": "textarea"
-      },
-      "target": {
-        "label": "目标业务",
-        "order": 4,
-        "widget": "service_target"
-      },
-      "previous_request_id": {
-        "label": "上一次接入请求",
-        "order": 5,
-        "widget": "request_ref"
-      },
-      "frontend": {
-        "label": "使用方式",
-        "order": 6
-      },
-      "delivery_modes": {
-        "label": "交付方式",
-        "order": 7
-      },
-      "naming": {
-        "label": "显示名称",
-        "order": 8
-      },
-      "naming.package_title": {
-        "label": "领域包名称",
-        "order": 1
-      },
-      "naming.service_title": {
-        "label": "服务页签名",
-        "order": 2
-      },
-      "repository_request": {
-        "label": "开发仓库",
-        "order": 9
-      },
-      "repository_request.mode": {
-        "label": "新建（create）或复用（reuse）",
-        "order": 1
-      },
-      "repository_request.repository": {
-        "label": "仓库（owner/repository）",
-        "order": 2
-      },
-      "repository_request.private": {
-        "label": "私有仓库",
-        "order": 3
-      },
-      "feedback_ids": {
-        "label": "对应的使用反馈",
-        "order": 10
-      },
-      "approval_mode": {
-        "label": "审批方式"
-      }
-    },
-    "files": {
-      "label": "业务材料"
-    }
+  "then": {
+   "not": {
+    "anyOf": [
+     {
+      "required": [
+       "target"
+      ]
+     },
+     {
+      "required": [
+       "previous_request_id"
+      ]
+     },
+     {
+      "required": [
+       "feedback_ids"
+      ]
+     }
+    ]
+   }
+  },
+  "else": {
+   "required": [
+    "target"
+   ]
   }
+ },
+ "output_schema": {
+  "type": "object",
+  "properties": {
+   "business_id": {
+    "type": "string",
+    "minLength": 1,
+    "pattern": "^[a-z][a-z0-9.-]{0,127}$"
+   },
+   "package_version": {
+    "type": "string",
+    "minLength": 1
+   },
+   "package_digest": {
+    "type": "string",
+    "minLength": 1,
+    "pattern": "^[a-f0-9]{64}$"
+   },
+   "services": {
+    "type": "array",
+    "minItems": 1,
+    "items": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string",
+       "minLength": 1,
+       "pattern": "^[a-z][a-z0-9.-]{0,127}$"
+      },
+      "version": {
+       "type": "integer",
+       "minimum": 1
+      }
+     },
+     "required": [
+      "id",
+      "version"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "deployment_ref": {
+    "type": "string",
+    "minLength": 1
+   },
+   "first_use_ref": {
+    "type": "string",
+    "minLength": 1
+   },
+   "evidence_files": {
+    "type": "array",
+    "minItems": 1,
+    "items": {
+     "type": "string",
+     "minLength": 1
+    }
+   },
+   "instructions": {
+    "type": "string",
+    "minLength": 1
+   }
+  },
+  "required": [
+   "business_id",
+   "package_version",
+   "package_digest",
+   "services",
+   "deployment_ref",
+   "first_use_ref",
+   "evidence_files",
+   "instructions"
+  ],
+  "additionalProperties": false
+ },
+ "dependencies": [
+  {
+   "service": "software-development.feasibility",
+   "version": 1
+  },
+  {
+   "service": "software-development.solution-design",
+   "version": 1
+  },
+  {
+   "service": "software-development.prototype",
+   "version": 1
+  },
+  {
+   "service": "software-development.verification",
+   "version": 1
+  },
+  {
+   "service": "software-development.package-delivery",
+   "version": 1
+  },
+  {
+   "service": "software-development.package-change",
+   "version": 1
+  },
+  {
+   "service": "software-development.package-repair",
+   "version": 1
+  }
+ ],
+ "operations": {
+  "preflight": {
+   "kind": "command",
+   "target": "domain.preflight",
+   "effect": "status",
+   "fixed": {
+    "delegation_entry": "sdk.domain-package.v2",
+    "page_evidence": {
+     "pointer": "/frontend",
+     "values": [
+      "workbench"
+     ],
+     "when": "H1 确认页面形态后，设计稿自检（spec.lint）核对"
+    },
+    "baseline": [
+     "/target/baseline_ref"
+    ],
+    "later": [
+     {
+      "id": "holdout.sample",
+      "title": "独立留验样本",
+      "detail": "是否需要由 H1 的验收用例决定，受理时不收取，以免进入设计",
+      "when": "H1 设计稿自检（spec.lint）和签署前检查核对留验用例有自己的封存文件"
+     },
+     {
+      "id": "pilot.identity",
+      "title": "试点身份",
+      "detail": "试点的来源与账号写在 H1 的验收计划里。试点人员在本机工作台办理时 source 为 host、subject 为操作员账号",
+      "when": "H1 设计稿自检（spec.lint）和签署前检查核对 pilot.source 与 pilot.subject"
+     }
+    ]
+   }
+  },
+  "receive": {
+   "kind": "command",
+   "target": "domain.entity.put",
+   "effect": "intake",
+   "fixed": {
+    "type_ref": "domain-onboarding.onboarding:11"
+   }
+  },
+  "launch": {
+   "kind": "command",
+   "target": "domain.workflow.start",
+   "effect": "start",
+   "fixed": {
+    "workflow_ref": "domain-onboarding.onboarding:27",
+    "standard_ref": "domain-onboarding.standard:33"
+   }
+  },
+  "link": {
+   "kind": "command",
+   "target": "domain.entity.put",
+   "effect": "track",
+   "fixed": {
+    "type_ref": "domain-onboarding.tracking:1"
+   }
+  },
+  "inspectBaseline": {
+   "kind": "query",
+   "target": "query.domain.extension_targets",
+   "effect": "status"
+  },
+  "snapshot": {
+   "target": "query.workflow_release",
+   "kind": "query",
+   "effect": "workflow",
+   "fixed": {
+    "binding": "snapshot"
+   }
+  },
+  "tickets": {
+   "target": "query.workflow_delegation",
+   "kind": "query",
+   "effect": "workflow",
+   "fixed": {
+    "binding": "tickets"
+   }
+  },
+  "answerStep": {
+   "target": "workflow.step.input",
+   "kind": "command",
+   "effect": "workflow",
+   "fixed": {
+    "binding": "respond",
+    "internal_question_prefix": "@study"
+   }
+  },
+  "returnStep": {
+   "target": "workflow.step.rework",
+   "kind": "command",
+   "effect": "workflow",
+   "fixed": {
+    "binding": "rework",
+    "return_inputs": {
+     "definition": "draft",
+     "acceptance:model": "draft"
+    }
+   }
+  },
+  "askManager": {
+   "target": "orchestration.input",
+   "kind": "command",
+   "effect": "workflow",
+   "fixed": {
+    "binding": "notify"
+   }
+  },
+  "approveDefinition": {
+   "target": "workflow.step.confirm",
+   "kind": "command",
+   "effect": "workflow",
+   "fixed": {
+    "binding": "decide",
+    "decision": "definition",
+    "role": "approver",
+    "include_resolutions": true
+   }
+  },
+  "approveAcceptance": {
+   "target": "workflow.step.confirm",
+   "kind": "command",
+   "effect": "workflow",
+   "fixed": {
+    "binding": "decide",
+    "decision": "acceptance",
+    "role": "approver"
+   }
+  },
+  "approveRelease": {
+   "target": "workflow.step.confirm",
+   "kind": "command",
+   "effect": "workflow",
+   "fixed": {
+    "binding": "decide",
+    "decision": "release",
+    "role": "release_approver"
+   }
+  },
+  "authorize": {
+   "target": "domain.entity.put",
+   "kind": "command",
+   "effect": "workflow",
+   "fixed": {
+    "binding": "authorize",
+    "decision": "definition",
+    "role": "developer_authorizer",
+    "type_ref": "domain-onboarding.authorization:1",
+    "services": {
+     "create": "software-development.package-delivery",
+     "add": "software-development.package-delivery",
+     "modify": "software-development.package-change"
+    }
+   }
+  }
+ },
+ "ui": {
+  "fields": {
+   "intent": {
+    "label": "办理事项",
+    "order": 1
+   },
+   "title": {
+    "label": "申请名称",
+    "order": 2
+   },
+   "request": {
+    "label": "业务要求",
+    "order": 3,
+    "widget": "textarea"
+   },
+   "target": {
+    "label": "目标业务",
+    "order": 4,
+    "widget": "service_target"
+   },
+   "previous_request_id": {
+    "label": "上一次接入请求",
+    "order": 5,
+    "widget": "request_ref"
+   },
+   "frontend": {
+    "label": "使用方式",
+    "order": 6
+   },
+   "delivery_modes": {
+    "label": "交付方式",
+    "order": 7
+   },
+   "naming": {
+    "label": "显示名称",
+    "order": 8
+   },
+   "naming.package_title": {
+    "label": "领域包名称",
+    "order": 1
+   },
+   "naming.service_title": {
+    "label": "服务页签名",
+    "order": 2
+   },
+   "repository_request": {
+    "label": "开发仓库",
+    "order": 9
+   },
+   "repository_request.mode": {
+    "label": "新建（create）或复用（reuse）",
+    "order": 1
+   },
+   "repository_request.repository": {
+    "label": "仓库（owner/repository）",
+    "order": 2
+   },
+   "repository_request.private": {
+    "label": "私有仓库",
+    "order": 3
+   },
+   "feedback_ids": {
+    "label": "对应的使用反馈",
+    "order": 10
+   },
+   "approval_mode": {
+    "label": "审批方式"
+   }
+  },
+  "files": {
+   "label": "业务材料"
+  }
+ }
 }

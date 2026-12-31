@@ -1,0 +1,10 @@
+{
+ "type": "agent",
+ "identity": "domain-onboarding.agent.role.tester.claude-code-opus-5-6-high",
+ "revision": 7,
+ "scope": "global",
+ "name": "Independent Acceptance Engineer · Claude Code · Claude Opus 5.6 High",
+ "role_ref": "domain-onboarding.role.tester:1",
+ "capability_ref": "domain-onboarding.cap.role.tester.claude-code-opus-5-6-high:7",
+ "data": {}
+}
