@@ -1,6 +1,7 @@
 //! Stored driver modes were renamed: `agent` to `agent-workflow` and `agent_auto` to `agent-auto`.
 //! The offline upgrade rewrites them once, only where a record holds a driver mode.
 use super::*;
+use rusqlite::OptionalExtension;
 
 /// Record type and the path of the driver mode inside its data.
 const GOVERNANCE: [(&str, &str); 6] = [

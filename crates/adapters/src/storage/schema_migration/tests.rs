@@ -271,7 +271,7 @@ fn former_driver_names_are_rewritten_once_and_nothing_else_changes() {
         db.execute(
             "INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at)
              VALUES(?1,?2,?1,'\"global\"',?1,1,'h','{}',?3,?4,1,1)",
-            params![id, kind, body.to_string(), frozen],
+            rusqlite::params![id, kind, body.to_string(), frozen],
         )
         .unwrap();
     };
