@@ -303,7 +303,7 @@ test("Spec 引用可定位到默认评审步骤和 GPT 需求分析能力", asyn
   expect(await steps.locator("option").count()).toBeGreaterThan(names.length);
 
   await page.goto(
-    "/?tab=workflows&config_tab=spec&config_object=software-development.spec-stage-prd%3A6",
+    `/?tab=workflows&config_tab=spec&config_object=${encodeURIComponent(shipped("software-development.spec-stage-prd"))}`,
   );
   await expect(
     usage.getByRole("link", {

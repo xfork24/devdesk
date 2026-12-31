@@ -178,7 +178,7 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
     "software-development.role-team-manager:2",
   );
   expect(previous.records[0].capability_ref).toBe(
-    "software-development.capability-team-manager-pi-glm-5-3-flash:32",
+    "software-development.capability-team-manager-gpt-6-2-sol-codex:30",
   );
   const previousCapability = await rpc(page, "query.configuration_records", {
     refs: [previous.records[0].capability_ref],
