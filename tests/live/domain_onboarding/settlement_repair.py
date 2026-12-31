@@ -130,7 +130,7 @@ def restore_isolated_driver(folder, client, initial):
     if previous["mode"] == "rust":
         return
     saved = load(BASE / "automatic-handoff.json")
-    assert driver == saved and previous["mode"] == "agent"
+    assert driver == saved and previous["mode"] == "agent-workflow"
     assert previous["origin"]["kind"] == "driver" and previous["recovery_execution_id"]
     view = client.call("query.workflow_instance", **scope, id=root, view="detail")
     command = {

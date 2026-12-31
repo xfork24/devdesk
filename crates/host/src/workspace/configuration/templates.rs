@@ -1549,7 +1549,7 @@ mod tests {
             first["data"]["role_agent_bindings"],
             defaults["role_agent_bindings"]
         );
-        assert_eq!(first["data"]["orchestration"], json!({"mode":"agent_auto"}));
+        assert_eq!(first["data"]["orchestration"], json!({"mode":"agent-auto"}));
         assert_eq!(first["data"]["manager_turn_timeout_minutes"], 30);
         assert_eq!(first["data"]["sandbox_ref"], "builtin-sandbox-docker:4");
         assert_eq!(

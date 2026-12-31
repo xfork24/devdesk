@@ -24,7 +24,7 @@ from operate import CONFIGURATION  # noqa: E402
 from workflow_observer import read_workflow_tree  # noqa: E402
 
 REPOSITORY = "xfork24/devdesk-project-2"
-MODES = ("manual", "rust", "agent", "agent_auto")
+MODES = ("manual", "rust", "agent-workflow", "agent-auto")
 OPEN = ("waiting_confirmation", "waiting_input", "awaiting_acceptance")
 
 

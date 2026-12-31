@@ -24,7 +24,7 @@ def step(key, dependencies=(), kind="agent", tags=(), confirmation="automatic"):
 class Project:
     """A project database with the real schema and only the rows a scheduler leaves behind."""
 
-    def __init__(self, home, *steps, concurrency=4, driver="agent"):
+    def __init__(self, home, *steps, concurrency=4, driver="agent-workflow"):
         self.home, self.path = home, home / "project.sqlite3"
         self.db = sqlite3.connect(self.path)
         self.db.executescript((ROOT / "sql/project/schema.sql").read_text())

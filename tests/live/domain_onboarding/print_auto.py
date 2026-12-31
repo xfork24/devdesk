@@ -47,7 +47,7 @@ def build_source(folder):
             "version": "1.0.0",
             "revision": 1,
         },
-        "entry": {"workflow": "serve", "mode": "agent_auto"},
+        "entry": {"workflow": "serve", "mode": "agent-auto"},
         "roles": {"analyst": guide},
         "role_profiles": {
             "analyst": {"profile": "lead", "tools": ["inspect", "offer", "track"]}
@@ -163,7 +163,7 @@ def setup(client, out):
     target = project(client, TARGET)
     active = client.call("query.domain.active", domain_id=SOURCE)
     defaults = active["defaults"]
-    assert defaults["orchestration"]["mode"] == "agent_auto"
+    assert defaults["orchestration"]["mode"] == "agent-auto"
     config = {
         k: defaults[k]
         for k in (
@@ -248,7 +248,7 @@ def launch(client, out, action):
     cfg = client.call(
         "query.work_configuration", **scope, owner_id=ticket["id"], view="start"
     )["configuration"]
-    assert cfg["data"]["orchestration"]["mode"] == "agent_auto"
+    assert cfg["data"]["orchestration"]["mode"] == "agent-auto"
     request = {
         **owner,
         "command_id": uuid4().hex,
@@ -327,7 +327,7 @@ def evidence(client, out, scope, view, controller, case):
     assert config[frozen]["source_configuration_ref"] == original
     for key in ("workflow_ref", "standard_ref", "role_agent_bindings", "orchestration"):
         assert config[frozen][key] == saved[key]
-    assert saved["orchestration"]["mode"] == "agent_auto"
+    assert saved["orchestration"]["mode"] == "agent-auto"
     assert (
         plan["standard_ref"] == saved["standard_ref"]
         and run["workflow_ref"] == saved["workflow_ref"]

@@ -20,7 +20,7 @@
   "harness_permission_ref": "builtin-permission-harness-full-access:2",
   "sandbox_permission_ref": "builtin-permission-sandbox-full-access:2",
   "orchestration": {
-    "mode": "agent_auto"
+    "mode": "agent-auto"
   },
   "manager_turn_timeout_minutes": 30,
   "authoring": {

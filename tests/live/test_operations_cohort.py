@@ -3,7 +3,7 @@ from first_use import digest
 from operations_cohort import MODES, RECOVERY, ESCALATION, TERMINALS, TRACE, register, outcome, launch, effects
 
 
-def case(mode='agent_auto'):
+def case(mode='agent-auto'):
     keys = dict(goal='schedule', expected='published', model='m', harness='h', permissions='readonly',
                 currency='USD', max_micros=20, deadline_ms=900, inputs_digest=digest({'date': 10}),
                 reviews=['signer'], forbidden=['mail'])
@@ -11,7 +11,7 @@ def case(mode='agent_auto'):
                 owner='work', epoch=2, revision=1, criteria=keys, command_id='cmd')
 
 
-def fixture(mode='agent_auto'):
+def fixture(mode='agent-auto'):
     c = case(mode)
     a = dict(root='r', raw='external/snapshot', configuration='config', permissions='readonly', command_id='cmd',
              inputs_digest=c['criteria']['inputs_digest'], unauthorized=[], effects=[], events=[], external_ids=[],
@@ -75,7 +75,7 @@ class OperationsCohort(unittest.TestCase):
     def test_launch_preserves_saved_selection(self):
         class Client:
             project = 'p'
-            mode = 'agent_auto'
+            mode = 'agent-auto'
 
             def rpc(self, method, params):
                 if method == 'query.domain.entity':

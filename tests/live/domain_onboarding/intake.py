@@ -106,7 +106,7 @@ def start(out, client, joint=False, *, samples=None, prepare_request=None, web=F
     }
     selection["standard_ref"] = "domain-onboarding.standard:9"
     selection["workflow_ref"] = "domain-onboarding.intake:1"
-    assert selection["orchestration"]["mode"] == "agent_auto"
+    assert selection["orchestration"]["mode"] == "agent-auto"
     client.call(
         "project.configuration.update",
         **scope,
@@ -165,7 +165,7 @@ def start(out, client, joint=False, *, samples=None, prepare_request=None, web=F
     cfg = client.call(
         "query.work_configuration", **scope, owner_id=entity["id"], view="start"
     )["configuration"]
-    assert cfg["data"]["orchestration"]["mode"] == "agent_auto"
+    assert cfg["data"]["orchestration"]["mode"] == "agent-auto"
     launch = dict(
         **owner,
         expected_revision=entity["revision"],

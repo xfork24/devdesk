@@ -341,7 +341,7 @@ ZIP 只含 `manifest.json`、链接后的处理器、`configurations/` 和 `ui/`
 }
 ```
 
-`rust` 按依赖确定性推进，不需要模型，适合固定流程和联调。`agent` 由经理岗位调度，要求工作流声明 `orchestrator_role_ref` 并绑定具体 Agent。固定流程不想手写这些文件时，可以用 [`compile-model`](../sdk/cli-and-packaging.md) 从领域模型生成。
+`rust` 按依赖确定性推进，不需要模型，适合固定流程和联调。`agent-workflow` 由经理岗位调度，要求工作流声明 `orchestrator_role_ref` 并绑定具体 Agent。固定流程不想手写这些文件时，可以用 [`compile-model`](../sdk/cli-and-packaging.md) 从领域模型生成。
 
 ## 5. 工作流
 

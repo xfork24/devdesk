@@ -1795,7 +1795,7 @@ fn operations_reads_persisted_driver_and_reconciliation_state() {
             .unwrap()["tasks"][0]
             .clone()
     };
-    for mode in ["rust", "agent", "agent_auto", "manual"] {
+    for mode in ["rust", "agent-workflow", "agent-auto", "manual"] {
         conn.execute(
             "UPDATE governance_records SET data=json_set(data,'$.mode',?1) WHERE id='driver'",
             [mode],

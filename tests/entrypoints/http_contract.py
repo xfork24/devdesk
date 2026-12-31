@@ -322,7 +322,7 @@ sys.exit(1)
                 return defaults
             defaults_a = configure(pid)
             initial = rpc('query.project_configuration', {'project_id':pid,'view':'selection'})['configuration']
-            assert initial['data']['orchestration'] == defaults_a['orchestration'] == {'mode':'agent_auto'}
+            assert initial['data']['orchestration'] == defaults_a['orchestration'] == {'mode':'agent-auto'}
             feature_a_id = str(uuid.uuid4())
             feature_a = rpc('domain.entity.put', {'epoch':epoch,'project_id':pid,'entity_id':feature_a_id,'type_ref':'software-development.feature:1','command_id':'same-feature-id','expected_revision':0,'data':{'title':'仅属于 A'},'relations':{}})
             rpc('domain.workflow.start', {'epoch':epoch,'project_id':pid,'entity_id':feature_a['id'],'expected_revision':feature_a['revision'],'workflow_ref':defaults_a['workflow_ref'],'command_id':'start-feature-a','mode':'rust','inputs':{}})

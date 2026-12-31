@@ -39,7 +39,7 @@ fn managed_work(path: &std::path::Path, provider: &Arc<Provider>, doc: Value) ->
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"agent"}),
+        json!({"mode":"agent-workflow"}),
     )
     .unwrap();
     (e, root, manager)
@@ -612,7 +612,7 @@ fn planning_with(e: &Engine, project: Value) -> Value {
         command_id: id(),
         target: Some(project.id.clone()),
         expected_revision: Some(project.revision),
-        payload: json!({"orchestration":{"mode":"agent_auto"},"user_request":"整理结论"}),
+        payload: json!({"orchestration":{"mode":"agent-auto"},"user_request":"整理结论"}),
     };
     e.execute("workflow.start", command).unwrap()
 }

@@ -25,7 +25,7 @@ class Client:
                                   'unknown_cost_turns': 0 if self.priced else 2}}
         return {'project_id': 'p', 'snapshot': 42, 'tasks': [
             {'root_instance_id': 'r', 'completion_id': 'done', 'delivery_ms': 50,
-             'status': 'completed', 'mode': 'agent_auto', 'usage': usage}]}
+             'status': 'completed', 'mode': 'agent-auto', 'usage': usage}]}
 
 
 class ProjectOperations(unittest.TestCase):

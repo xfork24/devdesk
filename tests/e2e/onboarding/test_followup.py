@@ -37,7 +37,7 @@ class Host:
     def call(self, method, side=None, **params):
         self.calls.append((method, side, params))
         return {"service.get": {"status": self.status, "result": RESULT}, "query.domain.extension_targets": self.installed,
-                "query.domain.active": {"defaults": {"orchestration": {"mode": "agent_auto"}, "role_agent_bindings": {}, "workflow_ref": "w"}},
+                "query.domain.active": {"defaults": {"orchestration": {"mode": "agent-auto"}, "role_agent_bindings": {}, "workflow_ref": "w"}},
                 "query.workspace": {"active_project": {"id": "p", "revision": 1}}, "service.submit": {"request_id": "new"}}.get(method, {})
 
     def upload(self, side, name, data, digest):
@@ -63,14 +63,14 @@ class Prepare(Isolated):
             acceptance.main(["prepare", driver, *LINE, "--driver", driver])
             self.assertEqual(scenario.load(driver).driver, driver)
         acceptance.main(["prepare", "plain", *LINE])
-        self.assertEqual(scenario.load("plain").driver, "agent_auto")
+        self.assertEqual(scenario.load("plain").driver, "agent-auto")
 
     def test_a_run_recorded_before_drivers_existed_still_loads(self):
         acceptance.main(["prepare", "old", *LINE])
         path = scenario.load("old").home / "run.json"
         kept = {key: value for key, value in json.loads(path.read_text()).items() if key not in ("driver", "previous")}
         path.write_text(json.dumps(kept))
-        self.assertEqual((scenario.load("old").driver, scenario.load("old").previous), ("agent_auto", ""))
+        self.assertEqual((scenario.load("old").driver, scenario.load("old").previous), ("agent-auto", ""))
 
     def test_a_follow_up_works_on_the_data_projects_and_repository_of_the_earlier_run(self):
         one = self.first(harness="", model="")
@@ -141,7 +141,7 @@ class Submit(Isolated):
 
     def test_the_driver_is_set_for_the_onboarding_team_only(self):
         for driver in scenario.DRIVERS:
-            for side, expected in (("onboarding", driver), ("software", "agent_auto")):
+            for side, expected in (("onboarding", driver), ("software", "agent-auto")):
                 host = Host()
                 operate.configure(host, side, driver=driver)
                 sent, = host.sent("project.configuration.update")
@@ -195,29 +195,29 @@ class Judged(unittest.TestCase):
     def test_an_operator_who_drives_by_hand_is_no_intervention(self):
         work = [*CLEAN, operator("workflow.step.dispatch", at=1), operator("workflow.step.accept", at=2), operator("workflow.step.confirm", at=3)]
         self.assertEqual(states(work, driver="manual")["1"], "met")
-        for driver in ("agent", "agent_auto", "rust"):
+        for driver in ("agent-workflow", "agent-auto", "rust"):
             self.assertEqual(states(work, driver=driver)["1"], "missed", driver)
         self.assertEqual(states([*work, operator("workflow.step.retry")], driver="manual")["1"], "missed")
 
     def test_a_driver_without_a_manager_leaves_the_decisions_to_people(self):
         asked = {"at": 4, "kind": "request", "id": "r", "status": "running", "needs_person": True}
         work = [*CLEAN[:-1], asked, operator("workflow.step.confirm"), CLEAN[-1]]
-        for driver, state in (("manual", "met"), ("rust", "met"), ("agent", "missed"), ("agent_auto", "missed")):
+        for driver, state in (("manual", "met"), ("rust", "met"), ("agent-workflow", "missed"), ("agent-auto", "missed")):
             found = states(work, driver=driver)
             self.assertEqual((found["1"], found["4"]), (state, state), driver)
 
     def test_the_delegated_team_keeps_its_own_manager(self):
         merge = [*CLEAN, operator("workflow.step.confirm", side="software")]
-        self.assertEqual([states(merge, driver=d)["1"] for d in ("rust", "agent_auto")], ["met", "missed"])
+        self.assertEqual([states(merge, driver=d)["1"] for d in ("rust", "agent-auto")], ["met", "missed"])
         self.assertEqual(states([*CLEAN, operator("workflow.step.dispatch", side="software")], driver="manual")["1"], "missed")
 
     def test_a_run_that_was_not_driven_as_asked_does_not_pass(self):
         def driven(*modes):
             return [*CLEAN, *({"at": n, "kind": "driver", "side": "onboarding", "id": "w", "mode": mode, "epoch": n} for n, mode in enumerate(modes, 1))]
         self.assertTrue(verdict.judge(driven("rust"), driver="rust")["passed"])
-        result = verdict.judge(driven("agent_auto"), driver="rust")
+        result = verdict.judge(driven("agent-auto"), driver="rust")
         self.assertFalse(result["passed"])
-        self.assertIn("agent_auto", verdict.report(result, CLEAN))
+        self.assertIn("agent-auto", verdict.report(result, CLEAN))
         # Another driver may take over; the one the run is about has to be the first.
         self.assertEqual(verdict.judge(driven("rust", "rust", "manual"), driver="rust")["drivers"], ["rust", "manual"])
         self.assertTrue(verdict.judge(CLEAN)["passed"], "an earlier recording does not say who drove")

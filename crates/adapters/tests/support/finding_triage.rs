@@ -1248,7 +1248,7 @@ fn a_project_whose_manager_plans_freely_is_diagnosed_without_a_workflow_of_its_o
         .data
         .clone();
     chosen["workflow_ref"] = Value::Null;
-    chosen["orchestration"] = json!({"mode":"agent_auto"});
+    chosen["orchestration"] = json!({"mode":"agent-auto"});
     chosen["orchestrator_role_ref"] = json!(ROLES[0]);
     chosen["role_agent_bindings"][ROLES[0]] = json!(crate::runtime::shipped(
         "software-development.agent-gpt-6-2-sol-team-manager"

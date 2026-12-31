@@ -10,7 +10,7 @@
 
 角色讨论按 Role 选择 Agent，并通过 `query.role_experience` 读取角色经验。
 
-新项目默认采用 Engineering Standard v35 和 `agent_auto`。启动 Feature 时可单独选择任一调度模式，未指定时沿用已保存的工作或项目设置。团队主管负责调度，项目经理负责产品验收与发布意见。各岗位默认都使用 Codex Harness 和 GPT 6.2 Sol High，启用前先登录 Codex。保存配置时固定所选 Agent 的精确修订。 [出厂默认绑定](catalog/defaults.json)
+新项目默认采用 Engineering Standard v35 和 `agent-auto`。启动 Feature 时可单独选择任一调度模式，未指定时沿用已保存的工作或项目设置。团队主管负责调度，项目经理负责产品验收与发布意见。各岗位默认都使用 Codex Harness 和 GPT 6.2 Sol High，启用前先登录 Codex。保存配置时固定所选 Agent 的精确修订。 [出厂默认绑定](catalog/defaults.json)
 
 7 个岗位各提供 24 种受支持的 Harness 与模型组合，共 168 个 Agent 和 168 个岗位 Capability。目录另提供 24 个通用工程 Capability、1 个额外的 Project Manager Agent，以及改进流程用的 2 个 Agent 和 2 个 Capability。Project Manager 使用对应 Harness 的原生工具，并引用 Engineering Context、Deliverable Validation 和 Product Acceptance Opinion Specification。
 

@@ -260,7 +260,7 @@ impl Engine {
         let selection: OrchestrationSelection = serde_json::from_value(value.clone())
             .map_err(|e| err("invalid_configuration", e.to_string()))?;
         selection.validate()?;
-        let controller = if matches!(selection.mode.as_str(), "agent" | "agent_auto") {
+        let controller = if matches!(selection.mode.as_str(), "agent-workflow" | "agent-auto") {
             Some(self.prepare_native_root_controller(commit, root, instance, catalog)?)
         } else {
             None

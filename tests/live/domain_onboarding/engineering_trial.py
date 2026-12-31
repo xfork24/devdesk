@@ -35,7 +35,7 @@ def connect():
     return Client(url)
 
 
-def setup(client, *, mode="agent_auto", bindings=None, managed_delivery=False):
+def setup(client, *, mode="agent-auto", bindings=None, managed_delivery=False):
     active = client.call("query.domain.active", domain_id="software-development")
     assert active["active"]["id"] == "software-development"
     defaults = active["defaults"]
@@ -91,12 +91,12 @@ def setup(client, *, mode="agent_auto", bindings=None, managed_delivery=False):
     if bindings is not None:
         assert OUTPUT.name.startswith("service-live-")
         config["role_agent_bindings"] = bindings
-    assert config["orchestration"]["mode"] == "agent_auto"
+    assert config["orchestration"]["mode"] == "agent-auto"
     if mode == "rust":
         assert OUTPUT.name.startswith("p5-j2-fixed-")
         config["orchestration"] = {"mode": "rust"}
     else:
-        assert mode == "agent_auto"
+        assert mode == "agent-auto"
     saved = client.call(
         "project.configuration.update",
         **target,
@@ -111,7 +111,7 @@ def setup(client, *, mode="agent_auto", bindings=None, managed_delivery=False):
 
 def submit(client):
     target = load(TARGET)
-    assert load(OUTPUT / "saved.json")["data"]["orchestration"]["mode"] == "agent_auto"
+    assert load(OUTPUT / "saved.json")["data"]["orchestration"]["mode"] == "agent-auto"
     path = OUTPUT / "sender.json"
     if not path.exists():
         with tempfile.TemporaryDirectory(dir=OUTPUT) as tmp:

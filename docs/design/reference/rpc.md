@@ -93,7 +93,7 @@
 | `service.history.purge` | 工作台操作员永久清除已结束的根提交和专属数据。需 `domain_id`、`domain_epoch`、`project_id`、`service`、`version`、`request_id`、`expected_revision`。同一确认重复调用幂等。共享文件保留至最后一个引用删除。服务令牌无权调用 |
 | `domain.entity.purge` | 操作员确认后永久清理，携带 `project_id`、`command_id` 与 `expected_revision`。按对象清理时传 `epoch`、`entity_id`、`type_ref`、`child_type_ref`、`child_relation`。按执行清理时传 `domain_id`、`domain_epoch`、`root_instance_id`，修订取自主流程。按接入请求清理时传 `domain_id`、`domain_epoch`、`request_id`、`request_service` 和 `request_version`，修订取自服务请求。仅有事项的旧申请改传 `type_ref` 和事项修订，省略服务名与版本。三种目标互斥。活动执行或未结委托返回 `domain_entity_busy`，修订过期返回 `revision_conflict` |
 | `query.domain.entity` / `entities` | 按对象 ID 精查或按 `types` 分页（`after` 游标上限 100；或 `filter.window` 按创建倒序窗口分页并返回 `summary` 与 `event_cursor`），支持 `filter.search` 与 `filter.related_to`，每条附带 `workflow.active`、`workflow.last` 与 `waiting_confirmation`/`blocked` 摘要 |
-| `workflow.start` / `query.orchestration` | 选择 `agent_auto` 时可按目标发起。首次返回预留根 ID 与 `planning`，主管提交并通过校验后才能读取运行实例。参见[全自动启动](../workflow.md#全自动启动) |
+| `workflow.start` / `query.orchestration` | 选择 `agent-auto` 时可按目标发起。首次返回预留根 ID 与 `planning`，主管提交并通过校验后才能读取运行实例。参见[全自动启动](../workflow.md#全自动启动) |
 | `domain.workflow.start` / `query.domain.workflow` | 冻结工作配置（可用 `work_configuration_ref` 核对 `view: "start"` 版本）或调用显式 `workflow_ref` 启动领域工作流；结束后在同事务提交交付实体，可从 `domain_submission.entities` 回读 |
 | `query.core.git.head` / `diff` | 读取指定宿主本地仓库的 HEAD 或按两个完整 OID 比较差异 |
 
@@ -236,7 +236,7 @@
 
 #### 当前项目自动立项
 
-`view=receiver` 返回项目接收能力、当前配置和已授权版本。仅操作员保存 `finding-repairs` 时显式设置 `matching.auto_route=true` 才允许后台按诊断立项。需要 `agent_auto` 和匹配的 `selection_ref`，仅接受来源 `finding`。委托的 `route_since` 由 Host 记录，旧策略和过往事项不追溯。相同业务步骤已有精确失败匹配时保留原请求，不绕过匹配门槛。当前授权不能跨项目传递。配置失配时可用 `disable_policy` 和原策略修订停用整个接收策略。
+`view=receiver` 返回项目接收能力、当前配置和已授权版本。仅操作员保存 `finding-repairs` 时显式设置 `matching.auto_route=true` 才允许后台按诊断立项。需要 `agent-auto` 和匹配的 `selection_ref`，仅接受来源 `finding`。委托的 `route_since` 由 Host 记录，旧策略和过往事项不追溯。相同业务步骤已有精确失败匹配时保留原请求，不绕过匹配门槛。当前授权不能跨项目传递。配置失配时可用 `disable_policy` 和原策略修订停用整个接收策略。
 
 #### 平台制品委托
 

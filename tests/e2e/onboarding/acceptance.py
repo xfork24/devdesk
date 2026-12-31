@@ -124,7 +124,7 @@ def watch(args):
     record.watch(scenario.load(args.run))
 
 
-def judged(path, mode="silent", planned=0, driver="agent_auto"):
+def judged(path, mode="silent", planned=0, driver="agent-auto"):
     recording = verdict.rows(path)
     return verdict.judge(recording, mode, planned, driver), recording
 
@@ -189,7 +189,7 @@ def parser():
     new.add_argument("--case", default="equipment_inspection")
     new.add_argument("--approval", choices=("silent", "interactive"), default="silent")
     new.add_argument("--port", type=int, help=f"默认 {PORT}，接着上一轮时沿用它的端口")
-    new.add_argument("--driver", choices=scenario.DRIVERS, default="agent_auto", help="接入流程的调度方式，默认 agent_auto。受托研发保持出厂设置")
+    new.add_argument("--driver", choices=scenario.DRIVERS, default="agent-auto", help="接入流程的调度方式，默认 agent-auto。受托研发保持出厂设置")
     new.add_argument("--after", metavar="RUN", help="在 RUN 交付的领域包上继续，用于修改和增设的用例。沿用它的数据、项目、仓库、端口、执行环境和模型")
     new.add_argument("--data", help="数据目录，例如 ./data，必须还不存在。省略时为 data-acceptance/RUN/data")
     new.add_argument("--seed", type=int, help="省略时随机，每轮留验答案都不同")

@@ -606,8 +606,8 @@ export function ImprovementReceipt({
                 <p>
                   {(
                     {
-                      agent_auto: "Agent 全自动调度",
-                      agent: "工作流式 Agent 调度",
+                      "agent-auto": "Agent 全自动调度",
+                      "agent-workflow": "工作流式 Agent 调度",
                       rust: "Rust 自动调度",
                       manual: "人工控制（需手动派发）",
                     } as Record<string, string>

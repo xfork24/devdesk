@@ -339,7 +339,7 @@ fn build_compose_contract(
                             if tools.iter().any(|t| t == "git.delivery.merge")
                     )
                 });
-            // In agent_auto mode, do not inherit arbitrary static workflow/standard outputs;
+            // In agent-auto mode, do not inherit arbitrary static workflow/standard outputs;
             // only keep explicit domain entity output bindings or mandatory branch-merge delivery.
             if binding.outputs.contains_key(port) || is_git_merge || (delivery && port == "result")
             {

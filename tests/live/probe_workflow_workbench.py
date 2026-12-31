@@ -16,7 +16,7 @@ parser.add_argument('--url', required=True)
 parser.add_argument('--github-repo', required=True)
 parser.add_argument('--provider', choices=['codex', 'dsh'], default='codex')
 parser.add_argument('--workflow-ref')
-parser.add_argument('--driver', choices=['agent', 'rust'], default='agent')
+parser.add_argument('--driver', choices=['agent-workflow', 'rust'], default='agent-workflow')
 parser.add_argument('--dedicated-repository', action='store_true', help='The caller explicitly designates this repository for destructive test changes regardless of its name')
 parser.add_argument('--data-root', type=Path, help='Dataset root for local evidence export')
 parser.add_argument('--evidence-dir', type=Path, help='New local archive directory; authentication state is excluded')
@@ -62,7 +62,7 @@ try:
     if initial['record']['data']['status'] not in ['completed','cancelled'] and (driver['driver'] or {}).get('data',{}).get('mode')!=args.driver:
         latest=client.rpc('workflow.inspect',{'id':initial['record']['id']})['record']
         client.command('workflow.driver.select',latest['id'],latest['revision'],{'mode':args.driver})
-    if args.driver == 'agent':
+    if args.driver == 'agent-workflow':
         manager=client.command('orchestration.open',initial['record']['id'],payload={'role_ref':defaults['orchestrator_role_ref'],'agent_ref':defaults['role_agent_bindings'][defaults['orchestrator_role_ref']],'harness_permission_ref':defaults['harness_permission_ref']})['id']
         manager_row=client.rpc('query.orchestration',{'id':manager})['record']
         client.command('orchestration.input',manager,manager_row['revision'],{'input':'按当前冻结流程组织派发、接纳及根/子实例完成。保留所有测试、独立性及人工门禁，不得绕过或伪造成功。'+(args.supplement or '')})

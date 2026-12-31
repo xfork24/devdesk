@@ -1,4 +1,4 @@
-//! What a free-form agent_auto plan may name as a Tool or child Workflow node.
+//! What a free-form agent-auto plan may name as a Tool or child Workflow node.
 //!
 //! The planner composes nodes freely, but the kernel executes Tool nodes itself, so the
 //! reachable set is bounded: tools and child workflows the selected base workflow already

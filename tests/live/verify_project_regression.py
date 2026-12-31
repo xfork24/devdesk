@@ -77,7 +77,7 @@ def check_work_configuration(db, stored, context, selection, frozen, parent=None
         "SELECT version,refs,content_hash FROM governance_records WHERE type='work_configuration' "
         "AND id=? AND immutable=1 AND definition_id=? AND owner_project=? AND json_extract(scope,'$')=?",
         (ref, owner, project, 'project:' + project)).fetchone()
-    automatic = parent is None and context.get('mode') == 'agent_auto'
+    automatic = parent is None and context.get('mode') == 'agent-auto'
     suffix = f".execution.{frozen['instance_id']}" if automatic else ''
     require(row and row[0] > 0 and ref == f'work-configuration.{owner}{suffix}:{row[0]}',
             'Missing immutable work configuration for this project and owner')
@@ -352,7 +352,7 @@ def verify(client, root, data_root, unassisted=False, *, context=None, saved=Non
     repository = directory / 'repository'
     database = directory / 'project.sqlite3'
     report = {'root': root, 'project': project, 'instances': [], 'passed': False}
-    agent_mode = not context or context.get('mode', 'agent') in ('agent', 'agent_auto')
+    agent_mode = not context or context.get('mode', 'agent-workflow') in ('agent-workflow', 'agent-auto')
     sessions, deliveries, numbers = set(), {}, set()
     with ExitStack() as stack:
         hot = stack.enter_context(closing(sqlite3.connect(database.as_uri() + '?mode=ro', uri=True)))

@@ -72,7 +72,7 @@ def exercise(client, archive):
             "orchestration",
         )
     }
-    assert defaults["orchestration"]["mode"] == "agent_auto"
+    assert defaults["orchestration"]["mode"] == "agent-auto"
     settings["orchestration"] = {"mode": "manual"}
     settings["test_configuration"] = {
         "language": "JavaScript",

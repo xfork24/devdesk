@@ -252,10 +252,10 @@ impl Engine {
         }])?;
         let mut handoff = None;
         require(
-            selection.mode != "agent_auto",
+            selection.mode != "agent-auto",
             "全自动调度必须在创建运行时由 Agent 生成计划",
         )?;
-        let controller = if selection.mode == "agent" {
+        let controller = if selection.mode == "agent-workflow" {
             let (id, snapshot) = self.prepare_driver_controller(&mut commit, &root, &catalog)?;
             handoff = snapshot;
             Some(id)

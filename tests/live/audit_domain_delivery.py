@@ -307,7 +307,7 @@ for ident, view in views.items():
     stages.append(row)
 assert len({container for row in stages for container in row["regression_containers"]}) == 2 * len(stages)
 
-mode = context.get("mode", "agent")
+mode = context.get("mode", "agent-workflow")
 drivers = [json.loads(row[0]) for row in db.execute(
     "SELECT data FROM governance_records WHERE type='workflow_driver' AND definition_id=?", (context["root"],))]
 if args.require_delivery_evidence:
@@ -327,8 +327,8 @@ for (raw,) in db.execute(
         kind = decision["actor"]["kind"]
         dispatch_actors[kind] = dispatch_actors.get(kind, 0) + 1
 if args.require_delivery_evidence:
-    expected = {"manual": {"human"}, "rust": {"driver"}, "agent": {"controller", "segment"},
-                "agent_auto": {"controller", "segment"}}[mode]
+    expected = {"manual": {"human"}, "rust": {"driver"}, "agent-workflow": {"controller", "segment"},
+                "agent-auto": {"controller", "segment"}}[mode]
     assert dispatch_actors and set(dispatch_actors) <= expected
 signers = next(entry['signers'] for entry in verified['instances'] if entry['id'] == context['root'])
 creation_plans = []
@@ -413,7 +413,7 @@ result = {"domain_digest": package_digest, "domain_version": manifest["version"]
           "signers":signers,"sealed":verified["sealed"],
           "dispatch_actors":dispatch_actors,"plan_lineages":plan_lineages,
           "domain_evidence_decisions":evidence_decisions}
-if mode == "agent_auto":
+if mode == "agent-auto":
     from workflow_observer import audit_automatic_plan
     result["planning"] = audit_automatic_plan(context, db, hot, stored, root_steps, plan_lineages[context["root"]][-1])
 if (context.get("standard_ref") or "").rsplit(":", 1)[0] == "software-development.standard-mixed-harness-engineering":

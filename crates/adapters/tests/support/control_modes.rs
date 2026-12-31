@@ -96,7 +96,7 @@ fn checked(
 
 #[test]
 fn v17_control_commands_commit_once_across_existing_modes() {
-    for mode in ["manual", "rust", "agent"] {
+    for mode in ["manual", "rust", "agent-workflow"] {
         controls(mode, "workflow.resume");
         controls(mode, "workflow.cancel");
     }
@@ -116,7 +116,7 @@ fn controls(mode: &str, next: &str) {
     }));
     let root = start(&e, doc);
     let call = |method: &str, payload: Value| cmd(&e, method, Some(&root), payload);
-    if mode == "agent" {
+    if mode == "agent-workflow" {
         call(
             "orchestration.open",
             json!({
@@ -186,10 +186,10 @@ fn controls(mode: &str, next: &str) {
                 );
                 assert_eq!(
                     run()["steps"][i]["status"] == "completed",
-                    approve && mode != "agent"
+                    approve && mode != "agent-workflow"
                 );
             }
-            if mode != "agent" {
+            if mode != "agent-workflow" {
                 continue;
             }
         } else {
@@ -201,7 +201,7 @@ fn controls(mode: &str, next: &str) {
                 reject("workflow.step.confirm", args.clone(), "blocked");
                 invalid["reason"] = json!(" ");
                 reject(method, invalid, "invalid_params");
-            } else if mode == "agent" {
+            } else if mode == "agent-workflow" {
                 invalid["accept_result"] = json!(true);
                 reject(method, invalid, "blocked");
             }

@@ -39,7 +39,7 @@ pub struct OrchestrationSelection {
 impl Default for OrchestrationSelection {
     fn default() -> Self {
         Self {
-            mode: "agent_auto".into(),
+            mode: "agent-auto".into(),
         }
     }
 }
@@ -47,8 +47,8 @@ impl Default for OrchestrationSelection {
 impl OrchestrationSelection {
     pub fn validate(&self) -> Result<()> {
         require(
-            ["manual", "rust", "agent", "agent_auto"].contains(&self.mode.as_str()),
-            "未知调度模式",
+            ["manual", "rust", "agent-workflow", "agent-auto"].contains(&self.mode.as_str()),
+            "未知调度模式。可选 manual、rust、agent-workflow、agent-auto；保存过旧名的数据集请停机运行 storage migrate",
         )?;
         Ok(())
     }
@@ -69,5 +69,5 @@ impl Default for WorkflowScheduling {
 
 /// Both Agent drivers share the same runtime controller after the initial plan is frozen.
 pub fn agent_driver(mode: &serde_json::Value) -> bool {
-    matches!(mode.as_str(), Some("agent" | "agent_auto"))
+    matches!(mode.as_str(), Some("agent-workflow" | "agent-auto"))
 }
