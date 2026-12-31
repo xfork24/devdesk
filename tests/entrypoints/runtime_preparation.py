@@ -29,6 +29,10 @@ def lists_own_leftovers(call):
     listing = call[:1] == ['ps'] or call[:2] in (['network', 'ls'], ['volume', 'ls'])
     return listing and any(part.startswith('--filter=label=devdesk.') for part in call)
 
+def finds_the_daemon(call):
+    """Without DOCKER_HOST a Host asks the CLI which daemon it talks to."""
+    return call == ['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}']
+
 def assert_no_harness_docker_calls(root, *datasets):
     log = root / 'calls'
     calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
@@ -40,7 +44,7 @@ def assert_no_harness_docker_calls(root, *datasets):
             and call[3].startswith(dataset_labels)
             and call[4] == '--quiet'
         )
-        assert worker_cleanup or project_cleanup_scan or lists_own_leftovers(call), call
+        assert worker_cleanup or project_cleanup_scan or lists_own_leftovers(call) or finds_the_daemon(call), call
 
 with tempfile.TemporaryDirectory(prefix='devdesk-prepare-') as tmp:
     root = Path(tmp)
