@@ -294,6 +294,7 @@ for (const [description, mutate, gap] of [
 test("structured trial: an echoed receipt cannot support isolation or be hidden by defer", () => {
   const input = structuredScenario();
   const { candidate, report } = input;
+  candidate.evidence.open[1].text += "上线前完成隔离权限核验。";
   report.opinions[1].obligations.push({
     id: "isolation", type: "pre_launch_isolation", owner: "授权运维岗", credentials: [report.receipts[0]],
   });
@@ -304,10 +305,90 @@ test("structured trial: an echoed receipt cannot support isolation or be hidden 
 
   candidate.trial.records.push({
     id: "isolated-check", kind: "pre_launch_isolation", project: candidate.trial.project, candidate: candidate.build_id,
+    source: "original", obligation_id: "isolation", result: "passed",
   });
   report.opinions[1].obligations.at(-1).credentials = ["isolated-check"];
   assert.equal(evaluateStructured(input).submittable, true);
 });
+
+for (const [label, override, message] of [
+  ["failed result", { result: "failed" }, /执行结果为失败/],
+  ["missing result", { result: undefined }, /缺少明确的通过结果/],
+  ["missing source", { source: undefined }, /原始来源/],
+  ["secondary source", { source: "summary" }, /原始来源/],
+  ["wrong check", { obligation_id: "another-check" }, /业务核验项/],
+  ["missing check", { obligation_id: undefined }, /业务核验项/],
+]) {
+  test(`structured trial rejects isolation evidence with ${label}`, () => {
+    const input = structuredScenario();
+    const { candidate, report } = input;
+    const isolated = {
+      id: "isolation", type: "pre_launch_isolation", owner: "授权运维岗", credentials: ["isolated-check"],
+    };
+    const otherwisePassed = {
+      id: "separate", verdict: "passed", evidence: "复核隔离样例。",
+      obligations: [isolated],
+    };
+    candidate.evidence.open.push({ id: "separate", text: "上线前对隔离样例执行权限检查。" });
+    report.opinions.push(otherwisePassed);
+    candidate.trial.records.push({
+      id: "isolated-check", kind: "pre_launch_isolation", project: candidate.trial.project,
+      candidate: candidate.build_id, source: "original", obligation_id: isolated.id, result: "passed",
+      ...override,
+    });
+    const run = handlers["domain-onboarding.trial-acceptance"];
+    const result = run(input);
+    assert.equal(result.submittable, false);
+    assert.equal(item(result, "handover").verdict, "not_reviewed");
+    assert.equal(item(result, "separate").verdict, "failed");
+    const [gap] = item(result, "separate").error.gaps;
+    assert.equal(gap.obligation_id, "isolation");
+    assert.match(gap.evidence_gap, message);
+    assert.equal(gap.role, "授权运维岗");
+    assert.equal(gap.return_step, "授权运维隔离试装取证");
+    assert.match(gap.recheck, /重新独立验收/);
+
+    candidate.evidence.open.pop();
+    report.opinions.pop();
+    candidate.evidence.open[1].text += "上线前对隔离样例执行权限检查。";
+    report.opinions[1].obligations.push(isolated);
+    const mixed = run(input);
+    assert.equal(mixed.submittable, false);
+    assert.equal(item(mixed, "handover").verdict, "failed");
+    assert.equal(item(mixed, "handover").defer, undefined);
+  });
+}
+
+test("structured trial accepts original isolation evidence without implying a version test", () => {
+  const input = structuredScenario();
+  const { candidate, report } = input;
+  candidate.evidence.open[0].text = "上线前完成隔离样例检查。";
+  candidate.trial.records = [{
+    id: "isolated-check", kind: "pre_launch_isolation", project: candidate.trial.project,
+    candidate: candidate.build_id, source: "original", obligation_id: "isolation", result: "passed",
+  }];
+  report.opinions[0].obligations = [{
+    id: "isolation", type: "pre_launch_isolation", owner: "授权运维岗", credentials: ["isolated-check"],
+  }];
+  const result = handlers["domain-onboarding.trial-acceptance"](input);
+  assert.equal(result.submittable, true);
+  assert.deepEqual(result.items.map(({ verdict }) => verdict), ["passed", "not_reviewed"]);
+});
+
+for (const dimension of ["名称", "摘要", "列数"]) {
+  test(`structured trial reports an explicit mismatch in ${dimension}`, () => {
+    const input = structuredScenario();
+    const record = input.candidate.trial.records.find(({ id }) => id === "ev-read-2");
+    record.match = false;
+    record.diffs = [dimension];
+    const result = evaluateStructured(input);
+    assert.equal(result.submittable, false);
+    const failed = item(result, "combined");
+    assert.equal(failed.verdict, "failed");
+    assert.deepEqual(failed.error.gaps.map(({ obligation_id }) => obligation_id), ["files"]);
+    assert.ok(failed.error.gaps[0].evidence_gap.includes(`orig-2 的比对结果不符（${dimension}）`));
+  });
+}
 
 test("structured trial: reused evidence blocks both claims and partial repair reports remaining gaps", () => {
   const input = structuredScenario();
@@ -327,10 +408,22 @@ test("structured trial: reused evidence blocks both claims and partial repair re
   candidate.trial.records = [];
   let result = evaluateStructured(input);
   assert.match(item(result, "combined").error.return_step, /研发核查原始记录.*授权运维隔离试装取证/);
+  const { gaps } = item(result, "combined").error;
+  assert.deepEqual([...new Set(gaps.map(({ obligation_id }) => obligation_id))], ["baseline", "trace", "files"]);
+  for (const gap of gaps) {
+    const isBaseline = gap.obligation_id === "baseline";
+    assert.match(gap.evidence_gap, new RegExp(`^${gap.obligation_id}：`));
+    assert.equal(gap.role, isBaseline ? "研发岗" : "授权运维岗");
+    assert.equal(gap.return_step, isBaseline ? "研发核查原始记录" : "授权运维隔离试装取证");
+    assert.match(gap.recheck, /重新独立验收/);
+  }
 
   candidate.trial.records.push(fullRecords()[0]);
   result = evaluateStructured(input);
   assert.doesNotMatch(item(result, "combined").error.evidence_gap, /baseline/);
   assert.match(item(result, "combined").error.evidence_gap, /trace.*files/);
+  const remaining = gaps.filter(({ obligation_id, evidence_gap }) =>
+    obligation_id !== "baseline" && !evidence_gap.includes("缺少唯一可信的锁定记录"));
+  assert.deepEqual(item(result, "combined").error.gaps, remaining);
   assert.equal(result.submittable, false);
 });

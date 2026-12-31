@@ -84,7 +84,12 @@ function evaluateReadbacks(obligation, records, context, gap) {
 
 function checkObligation(obligation, context, issues) {
   const owner = owners.get(obligation?.type) ?? REVIEW;
-  const gap = (message) => issues.push({ owner, message: `${obligation?.id ?? "未标识义务"}：${message}` });
+  const obligationId = present(obligation?.id) ? obligation.id : null;
+  const gap = (message) => issues.push({
+    owner,
+    obligationId,
+    message: `${obligationId ?? "未标识义务"}：${message}`,
+  });
   if (!present(obligation?.id) || context.obligations.get(obligation.id) !== obligation) {
     gap("义务 ID 缺失或重复");
   }
@@ -132,7 +137,19 @@ function checkObligation(obligation, context, issues) {
       evaluateReadbacks(obligation, records, context, gap);
       break;
     case "pre_launch_isolation":
-      // A frozen record of this kind is the original isolated execution result.
+      for (const record of records) {
+        if (record.source !== "original") {
+          gap(`隔离凭据 ${record.id} 的原始来源缺失或不符`);
+        }
+        if (!obligationId || record.obligation_id !== obligationId) {
+          gap(`隔离凭据 ${record.id} 的业务核验项关联缺失或不符`);
+        }
+        if (record.result === "failed") {
+          gap(`隔离凭据 ${record.id} 的执行结果为失败`);
+        } else if (record.result !== "passed") {
+          gap(`隔离凭据 ${record.id} 缺少明确的通过结果`);
+        }
+      }
       break;
   }
 }
@@ -161,6 +178,13 @@ function decision(item, opinion, context, problems) {
   }
   const entry = { id: item.id, classification, verdict };
   if (issues.length) {
+    const gaps = issues.map(({ owner, obligationId = null, message }) => ({
+      obligation_id: obligationId,
+      evidence_gap: message,
+      role: owner.role,
+      return_step: owner.step,
+      recheck: "补齐或更正本条核验依据，核对候选关联后重新独立验收。",
+    }));
     return {
       ...entry,
       verdict: "failed",
@@ -171,6 +195,7 @@ function decision(item, opinion, context, problems) {
         role: [...new Set(issues.map(({ owner }) => owner.role))].join("、"),
         return_step: [...new Set(issues.map(({ owner }) => owner.step))].join("；"),
         recheck: "按退回步骤分别补齐或更正原始凭据，核对候选关联后重新独立验收。剩余缺口继续判 failed。",
+        gaps,
       },
     };
   }

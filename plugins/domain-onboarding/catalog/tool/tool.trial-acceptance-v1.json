@@ -77,7 +77,8 @@
        }
       },
       "trial": {
-       "type": "object"
+       "type": "object",
+       "description": "上线前隔离核验记录须绑定项目和候选。每条记录的 source 为 original，obligation_id 等于所核验的签署义务 ID，result 为 passed 才能证明通过。"
       }
      }
     },
@@ -214,6 +215,23 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+         },
+         "gaps": {
+          "type": "array",
+          "minItems": 1,
+          "description": "本签署项的逐条缺口。签署项级缺口的 obligation_id 为 null。",
+          "items": {
+           "type": "object",
+           "required": ["obligation_id", "evidence_gap", "role", "return_step", "recheck"],
+           "additionalProperties": false,
+           "properties": {
+            "obligation_id": { "type": ["string", "null"], "minLength": 1, "pattern": "\\S" },
+            "evidence_gap": { "type": "string", "minLength": 1, "pattern": "\\S" },
+            "role": { "type": "string", "minLength": 1, "pattern": "\\S" },
+            "return_step": { "type": "string", "minLength": 1, "pattern": "\\S" },
+            "recheck": { "type": "string", "minLength": 1, "pattern": "\\S" }
+           }
+          }
          }
         }
        },
