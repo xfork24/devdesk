@@ -79,6 +79,11 @@ fn session(t: &mut Tx, key: &str, owner: &str) -> Outcome<Value> {
     Ok(s)
 }
 
+/// The type the content shows. What the caller declares is not evidence of it.
+pub(super) fn media_type(name: &str, data: &[u8]) -> Outcome<&'static str> {
+    devdesk_adapters::identify_material(name, data).map_err(|_| "invalid_material".into())
+}
+
 pub(super) fn upload(c: &Cluster, a: &Value, method: &str, p: &Value) -> Outcome<Value> {
     checked(a["role"] == "requester", "denied")?;
     let owner = text(a, "principal")?;
@@ -103,8 +108,7 @@ pub(super) fn upload(c: &Cluster, a: &Value, method: &str, p: &Value) -> Outcome
         return c.together(a,|t|{
             let mut s=t.get(SESSION,&key)?;
             if s.is_null(){
-                let media=p["media_type"].as_str().map(str::to_owned).unwrap_or_else(||mime_guess::from_path(name).first_or_octet_stream().to_string());
-                s=json!({"owner":owner,"signature":signature,"name":name,"size":size,"sha256":digest,"media_type":media,
+                s=json!({"owner":owner,"signature":signature,"name":name,"size":size,"sha256":digest,
                     "expires_at":t.now+SESSION_MS,"offset":0,"parts":[]});
                 t.put(SESSION,&key,&s,None)?;
             }else{
@@ -142,10 +146,11 @@ pub(super) fn upload(c: &Cluster, a: &Value, method: &str, p: &Value) -> Outcome
         snapshot["size"] == data.len() && snapshot["sha256"] == MaterialRef::digest(&data),
         "digest_mismatch",
     )?;
+    let media = media_type(text(&snapshot, "name")?, &data)?;
     let stage = c.stage(&data)?;
     let digest = &stage.digest;
-    let file = hash(&(owner, &snapshot["name"], &digest, &snapshot["media_type"]));
-    let reference = json!({"name":snapshot["name"],"filename":snapshot["name"],"media_type":snapshot["media_type"],"sha256":digest,"size":data.len(),"revision":1});
+    let file = hash(&(owner, &snapshot["name"], &digest, media));
+    let reference = json!({"name":snapshot["name"],"filename":snapshot["name"],"media_type":media,"sha256":digest,"size":data.len(),"revision":1});
     c.together(a, |t| {
         let mut s = session(t, key, owner)?;
         if s["file_id"] != file {

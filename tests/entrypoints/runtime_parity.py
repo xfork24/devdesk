@@ -9,13 +9,12 @@ import contextlib
 import json
 import os
 import shlex
-import struct
 import subprocess
 import time
 import uuid
-import zlib
 from io import BytesIO
 from pathlib import Path
+from urllib.error import HTTPError
 
 import runtime_replay as replays
 import runtime_saga as saga
@@ -26,6 +25,7 @@ import runtime_traces as traces
 from domain_runtime import ROOT
 from domain_services import Client, External, activate, grants, rejected, start, stop, wait
 from openpyxl import load_workbook
+from runtime_pictures import picture
 from runtime_scenes import PROCESSOR, main, scene
 from runtime_semantics import stateful
 
@@ -67,18 +67,6 @@ def package(directory, manifest):
     manifest["runtime"]["handlers"][CHILD] = {}
     with (directory / "runtime/worker.mjs").open("a") as worker:
         worker.write((FIXTURE / "worker.mjs").read_text())
-
-
-def picture():
-    """A white PNG of 8 by 8 points."""
-
-    def chunk(kind, data):
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-
-    head = struct.pack(">IIBBBBB", 8, 8, 8, 0, 0, 0, 0)
-    rows = zlib.compress((b"\0" + b"\xff" * 8) * 8)
-    parts = [chunk(b"IHDR", head), chunk(b"IDAT", rows), chunk(b"IEND", b"")]
-    return b"\x89PNG\r\n\x1a\n" + b"".join(parts)
 
 
 class Cluster:
@@ -172,10 +160,26 @@ def answer(client, rid, action="confirm"):
     )
 
 
+def damaged(client):
+    """Both hosts judge a picture by its content: cut short or under a false name it is refused."""
+    whole = picture()
+    for name, content in (("meter.png", whole[:-20]), ("meter.jpg", whole), ("meter.png", b"abc")):
+        try:
+            client.upload(name, content, str(uuid.uuid4()))
+        except HTTPError as error:
+            code = json.load(error)["error"]["data"]["code"]
+        except ValueError as error:
+            code = error.args[0]["data"]["code"]
+        else:
+            raise AssertionError(f"{name} was accepted with {len(content)} bytes")
+        assert code == "invalid_material", code
+
+
 def complete(side):
     """Computing, a recognition, state, a private child, a person and a file. Nobody else reads,
     answers or repeats the request with another content."""
     alice, editor, bob = side.people
+    damaged(alice)
     item = alice.upload("meter.png", picture(), str(uuid.uuid4()))["file_id"]
     rid, args = submit(alice, "full meter", files=[item])
     assert alice.rpc("submit", **args)["request_id"] == rid

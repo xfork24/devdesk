@@ -214,6 +214,8 @@ fn sqlite_storage(e: rusqlite::Error) -> Error {
 mod dataset;
 #[path = "storage/file_artifacts.rs"]
 mod file_artifacts;
+#[path = "storage/image_integrity.rs"]
+mod image_integrity;
 #[path = "storage/schema_migration/mod.rs"]
 pub mod schema_migration;
 #[path = "storage/sql_rows.rs"]
@@ -234,7 +236,7 @@ mod sqlite_workflow;
 use dataset::*;
 pub use dataset::{core_data_root, reject_symlink};
 use file_artifacts::{ARTIFACT_DIRECTORIES, artifact_directory};
-pub use file_artifacts::{FileArtifacts, project_storage_idle};
+pub use file_artifacts::{FileArtifacts, identify_material, project_storage_idle};
 use sql_rows::*;
 pub use sqlite_store::SqliteStore;
 /// Domain-neutral core execution adapters (Harness + Integration ToolExecutor).

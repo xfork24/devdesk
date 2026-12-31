@@ -161,6 +161,7 @@
 | [src/storage/connection_pool.rs](../../../crates/adapters/src/storage/connection_pool.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
 | [src/storage/dataset.rs](../../../crates/adapters/src/storage/dataset.rs) | `core_data_root`、`data_parent`、`lock_dataset` |
 | [src/storage/file_artifacts.rs](../../../crates/adapters/src/storage/file_artifacts.rs) | `project_storage_idle`、`artifact_directory`、`FileArtifacts` |
+| [src/storage/image_integrity.rs](../../../crates/adapters/src/storage/image_integrity.rs) | Whether an uploaded picture is complete. The first bytes only say what a file claims to be; a truncated or altered picture has to be refused at the upload, before anything refers to it. |
 | [src/storage/named_artifacts.rs](../../../crates/adapters/src/storage/named_artifacts.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
 | [src/storage/payload_store.rs](../../../crates/adapters/src/storage/payload_store.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（项目内 SHA-256 长正文对象存储） |
 | [src/storage/resource_commits/commit.rs](../../../crates/adapters/src/storage/resource_commits/commit.rs) | `commit_once`、`commit` |

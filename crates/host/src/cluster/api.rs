@@ -601,10 +601,11 @@ impl Cluster {
             let data = STANDARD
                 .decode(p["content_base64"].as_str().ok_or("invalid_file")?)
                 .map_err(|_| "invalid_file")?;
+            let media = transport::media_type(name, &data)?;
             let stage = self.stage(&data)?;
             let digest = &stage.digest;
-            let file = hash(&(owner, name, &digest, &p["media_type"]));
-            let reference = json!({"name":name,"filename":name,"media_type":p["media_type"],"sha256":digest,"size":data.len(),"revision":1});
+            let file = hash(&(owner, name, &digest, media));
+            let reference = json!({"name":name,"filename":name,"media_type":media,"sha256":digest,"size":data.len(),"revision":1});
             self.together(a, |t| {
                 stage.pin(t)?;
                 t.put(

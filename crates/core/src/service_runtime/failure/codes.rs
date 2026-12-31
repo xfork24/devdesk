@@ -212,6 +212,7 @@ pub(super) const TABLE: &[(Class, &[&str])] = &[
             "invalid_items",
             "invalid_key",
             "invalid_kind",
+            "invalid_material",
             "invalid_message",
             "invalid_mode",
             "invalid_name",

@@ -19,6 +19,7 @@ import time
 
 from domain_runtime import ROOT, port, until
 from runtime_clients import Line, ask, refused, timed
+from runtime_pictures import picture
 from runtime_pool import stop
 from runtime_saga import certificates
 from runtime_scenes import main, scene
@@ -106,7 +107,7 @@ def two(args, lines=False, **settings):
 
 
 def upload(pool, data=None):
-    data = data or os.urandom(1000)
+    data = data or picture(os.urandom(1000))
     return data, ask(
         pool,
         "upload",
@@ -311,7 +312,7 @@ def reached(args):
         pool.cfg["bucket"] = f"https://runtime.localhost:{store.port}"
         pool.cfg["object_store"] = common | {"credentials_file": str(keys)}
         pool.start("control")
-        data, (status, _, body) = upload(pool, os.urandom((11 << 20) + 7))
+        data, (status, _, body) = upload(pool, picture(os.urandom((11 << 20) + 7)))
         assert status == 200, body
         physical = pool.sql(
             "SELECT scope||'/'||(body->>'physical') FROM runtime_record WHERE kind='object'"

@@ -19,6 +19,7 @@ import uuid
 from pathlib import Path
 
 from domain_runtime import ROOT, infrastructure, port, until
+from runtime_pictures import picture
 from runtime_pool import Pool
 
 HANDLER = """
@@ -138,7 +139,7 @@ class Scene(Pool):
             "upload",
             name="meter.png",
             media_type="image/png",
-            content_base64=base64.b64encode(os.urandom(64)).decode(),
+            content_base64=base64.b64encode(picture(os.urandom(64))).decode(),
         )["file_id"]
 
     def calls(self):

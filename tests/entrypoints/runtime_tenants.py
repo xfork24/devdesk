@@ -19,6 +19,7 @@ import runtime_saga as saga
 from domain_runtime import until
 from runtime_members import Directory, call, get, member, work
 from runtime_operators import events, scrape
+from runtime_pictures import picture
 from runtime_pool import stop
 from runtime_scenes import main, port, scene
 from runtime_transactions import balances, target
@@ -196,7 +197,7 @@ class Order:
         self.actor = Scene(pool.url, pool.cfg)
         self.actor.prefix = number
         self.file = pool.rpc(
-            "upload", name="order.png", media_type="image/png", content_base64="YWJj"
+            "upload", name="order.png", content_base64=base64.b64encode(picture()).decode()
         )["file_id"]
         self.payload = {
             "input": {"order": number, "deadline": self.actor.now + 600000},

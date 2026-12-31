@@ -348,9 +348,9 @@ impl ArtifactStore for FileArtifacts {
     }
 }
 
-/// Recognize the container here. Parsing, expression evaluation and previews
+/// Recognize the container here and refuse a damaged picture. Parsing, expression evaluation and previews
 /// belong to a separate processor. Never execute embedded content.
-fn identify_material(name: &str, bytes: &[u8]) -> Result<&'static str> {
+pub fn identify_material(name: &str, bytes: &[u8]) -> Result<&'static str> {
     identify_reader(name, &mut std::io::Cursor::new(bytes))
 }
 
@@ -368,8 +368,8 @@ fn identify_reader(name: &str, source: &mut dyn MaterialReader) -> Result<&'stat
         .unwrap_or_default();
     let invalid = || err("invalid_material", "文件格式与扩展名不符、已损坏或暂不支持");
     match suffix.as_str() {
-        "png" if bytes.starts_with(b"\x89PNG\r\n\x1a\n") => Ok("image/png"),
-        "jpg" | "jpeg" if bytes.starts_with(&[0xff, 0xd8, 0xff]) => Ok("image/jpeg"),
+        "png" if image_integrity::png(source).map_err(storage)? => Ok("image/png"),
+        "jpg" | "jpeg" if image_integrity::jpeg(source).map_err(storage)? => Ok("image/jpeg"),
         "pdf" if bytes.starts_with(b"%PDF-") => Ok("application/pdf"),
         "xlsx" | "docx" | "zip" if bytes.starts_with(b"PK") => {
             let mut archive = zip::ZipArchive::new(&mut *source).map_err(|_| invalid())?;

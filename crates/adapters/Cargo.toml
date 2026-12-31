@@ -20,6 +20,7 @@ sha2 = "0.10"
 ed25519-dalek = { version = "3.0.0", default-features = false }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 fs2 = "0.4"
+crc32fast = "1"
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 uuid.workspace = true
 url = "2"

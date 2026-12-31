@@ -374,7 +374,7 @@ Control 监听 `127.0.0.1`，端口由 `--port` 指定，配置来自 `DEVDESK_C
 |---|---|---|
 | `service.submit` | requester | `request_key`、`input`、`files`、`interaction_mode`，同键同内容返回原回执 |
 | `service.upload.begin`、`service.upload.commit` | requester | 分块上传，块经 `/service/chunk` 发送 |
-| `service.upload` | requester | 一次上传小文件：`name`、`content_base64`、`media_type` |
+| `service.upload` | requester | 一次上传小文件：`name`、`content_base64`。平台按内容判定类型，扩展名与内容不符或图片损坏时返回 `invalid_material`，声明的 `media_type` 不作依据 |
 | `service.get`、`service.events` | requester（自己的）、admin、当前交互指派的 reviewer 或 approver | 快照与事件。只有 admin 能看到事件中的节点、代次和步骤 |
 | `service.approvals` | 能调用 `/rpc` 的任何角色 | 当前身份现在可以决定的事项，最早受理的在前：待批准的业务操作（`transaction`）、待答复的问题（`question`）、待批准的 Agent 写入（`tool`）。每项给出 `version`、`decisions`，不能决定时给出原因 `blocked`。可用 `request_id` 只读一个请求，`cursor` 与 `limit`（1 到 100）分页。另返回 `actor` 与 `feed_cursor` |
 | `service.requests` | admin、requester（自己的） | 按 `request_id`、`request_key`、`owner`、`status`、`responsible`、`since`、`until` 检索，最近受理的在前。`status` 与 `responsible` 可以是一个值或一组值。`limit` 为 1 到 100。`responsible` 除了 `handling` 的取值，还有 `compensator`：等待撤销 Agent 写入的请求。一页可能少于 `limit`，`next_cursor` 为空才是读完 |
