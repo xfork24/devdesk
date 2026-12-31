@@ -130,7 +130,29 @@ fn execute_api(
 }
 
 impl GitHubPullRequests {
+    /// A job log is plain text with colour codes, which newer `gh` releases print
+    /// only when told to. Older ones do not know the option, so it is a second try.
+    fn job_log(&self, endpoint: &str) -> Result<Value> {
+        const PRINT: &str = "--allow-escape-sequences";
+        let read = |options: &[&str]| -> Result<crate::process::Output> {
+            let mut command = self.api_command()?;
+            command.args(options).arg(endpoint);
+            crate::process::capture_command_split(command, Duration::from_secs(25), None)
+        };
+        let mut output = read(&[])?;
+        if output.code != 0 && String::from_utf8_lossy(&output.stderr).contains(PRINT) {
+            output = read(&[PRINT])?;
+        }
+        if output.code != 0 {
+            return Err(err("github_unavailable", "GitHub 没有返回作业日志"));
+        }
+        Ok(json!(String::from_utf8_lossy(&output.stdout)))
+    }
+
     fn delivery_api(&self, method: &str, endpoint: &str, input: Option<Value>) -> Result<Value> {
+        if endpoint.contains("/actions/jobs/") && endpoint.ends_with("/logs") {
+            return self.job_log(endpoint);
+        }
         execute_api(self.api_command()?, method, endpoint, input)
     }
 
@@ -945,6 +967,11 @@ mod tests {
         json!({"id":42,"name":"ci","run_id":run,"run_attempt":2,"head_sha":sha,"status":"completed","conclusion":"success"})
     }
 
+    const CI_LOG: &str = "2026-12-31T06:59:42.3111349Z \u{1b}[31m✖ failing tests:\u{1b}[0m\n\
+        2026-12-31T06:59:42.3115932Z   ModuleNotFoundError: No module named 'jsonschema'\n\
+        2026-12-31T06:59:42.3417776Z ##[error]Process completed with exit code 1.\n\
+        2026-12-31T06:59:42.3587275Z Post job cleanup.\n";
+
     #[test]
     fn one_successful_candidate_run_is_enough_and_is_rechecked_before_writing() {
         let merge = domain_merge();
@@ -971,6 +998,12 @@ mod tests {
                 "repos/owner/repo/actions/runs/2/attempts/2/jobs" => {
                     Ok(json!({"jobs":[ci_job(2,&r.candidate)]}))
                 }
+                "repos/owner/repo/actions/runs/3/attempts/2/jobs" => {
+                    let mut job = ci_job(3, &r.candidate);
+                    job["conclusion"] = json!("failure");
+                    Ok(json!({"jobs":[job]}))
+                }
+                "repos/owner/repo/actions/jobs/42/logs" => Ok(json!(CI_LOG)),
                 _ => panic!("unexpected {path}"),
             }
         };
@@ -1018,10 +1051,18 @@ mod tests {
                 e.execution_failure.unwrap().effect,
                 ExecutionFailureEffect::NotApplied
             );
-            assert_eq!(
-                client.delivery_merge(&merge, false).unwrap_err().code,
+            // A run that judged the candidate sends the work back, with what
+            // the job said. One that never reached a verdict is only repeated.
+            let judged = conclusion == "failure";
+            let code = if judged {
+                "candidate_check_failed"
+            } else {
                 "domain_ci_blocked"
-            );
+            };
+            assert_eq!(e.code, code);
+            assert_eq!(e.message.contains("No module named 'jsonschema'"), judged);
+            assert!(!e.message.contains("Post job cleanup"));
+            assert_eq!(client.delivery_merge(&merge, false).unwrap_err().code, code);
         }
         // A superseded branch run neither blocks nor repeats the pull request's.
         runs.borrow_mut().pop();
