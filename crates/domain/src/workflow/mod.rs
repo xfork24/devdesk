@@ -1,5 +1,6 @@
 //! Configuration-owned work, independent of business stages and role names.
 use crate::*;
+mod appended_repair;
 mod phases;
 pub use phases::PhaseDispatch;
 use serde_json::Value;
@@ -148,6 +149,9 @@ pub struct ReworkPolicy {
     pub entry_step: String,
     pub allowed_targets: BTreeSet<ReworkTarget>,
     pub max_reworks: u64,
+    /// 工作已合入、不能重做时，照这些步骤追加一轮修复。为空表示不支持。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub repair_steps: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -835,6 +839,12 @@ impl WorkflowDefinition {
                     && !policy.allowed_targets.is_empty()
                     && policy.max_reworks <= 100,
                 "返工策略需要有效入口、允许方式及 0—100 次额度",
+            )?;
+            require(
+                policy.repair_steps.is_empty() || policy.repair_sink(self).is_some(),
+                format!(
+                    "返工策略 {key} 的 repair_steps 须含 Agent 步骤，只有一个最后交付的步骤，并处在返工入口的上游"
+                ),
             )?;
         }
         let mut reviews = BTreeSet::new();

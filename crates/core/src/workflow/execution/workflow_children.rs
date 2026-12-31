@@ -333,7 +333,7 @@ impl WorkflowCommit<'_> {
                 &format!("workflow-invocation:{item}"),
             )?;
             records.push(invocation);
-            self.initialize_rework_budgets(&runtime, &scope)?;
+            self.initialize_rework_budgets(&runtime, &scope, None)?;
             let mut row = record(
                 "workflow_instance",
                 runtime.owner_id.clone(),

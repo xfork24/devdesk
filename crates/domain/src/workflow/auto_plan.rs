@@ -902,7 +902,7 @@ impl AgentPlanProposal {
             .iter()
             .map(|(port, step)| (port.clone(), json!({"step": step, "port": "result"})))
             .collect();
-        let workflow: WorkflowDefinition = serde_json::from_value(json!({
+        let mut workflow: WorkflowDefinition = serde_json::from_value(json!({
             "schema_version": 6,
             "orchestrator_role_ref": planner,
             "inputs": contract.inputs,
@@ -913,6 +913,7 @@ impl AgentPlanProposal {
             "rework_policies": rework_policies,
         }))
         .map_err(|e| err("invalid_workflow", e.to_string()))?;
+        workflow.drop_partial_repairs();
         workflow.validate()?;
         require_decisions(&workflow, contract)?;
 

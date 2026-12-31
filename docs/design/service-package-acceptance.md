@@ -170,6 +170,7 @@ S13 判断留验是否需要文件的方法：公开的成功用例里，与留�
 
 - **出具**：公开用例通过后，Host 再按“派发前证据清单”核对试装凭据，用的是委托方构建时的同一个函数（`release/evidence.rs::trial_gaps`）。缺项当场退回并写明责任方（E11），不出具回执。齐全后 Host 把每条规则的结论、试装结果和试装成品（按内容摘要封存在实施方项目）写成回执，绑定委托与签署依据、源码树、包内容、判据和试装器版本（`handoff/receipt.rs`）。回执由 Host 写，开发 agent 碰不到。试装器版本不含 Host 程序本身，无关的重新部署不会让回执失效（`trial_toolchain.rs`）。
 - **随交付回报**：回报时 Host 用合入后的源码树和包内容找回执。绑定的内容都相同才写进 `report.package.acceptance_receipt`，并把试装成品只读授权给委托方项目。否则写 `{"status":"absent","reason":…,"consequence":…}`。`consequence` 告诉读到它的岗位：交付照常有效，接入侧构建会自己试装，不用退回研发。
+- **逐条证据随回报交付**：Host 同时把 `report.package.evidence` 写进回报：每条签署条款的评审结论与依据、对应用例的名称和回归结果，以及评审产物和回归回执的编号（`handoff/itemised.rs`）。用例名称取自平台回归回执里运行器自己的逐条输出，条数与回执计数不符时不列。委托方的 `verify_delivery` 只读自己委托的这份回报，不需要读取研发项目，也不必请人转抄。
 - **委托方采信**：build 用自己手里的委托记录、判据、收到的归档和当前试装器核对回执（`release/receipt.rs`），一致就采信，不再比较契约，也不再跑公开用例（`release/delivered.rs`）。
 - **只补验没有覆盖的部分**：回执没有本契约需要的凭据时，只重跑公开用例，契约结论照样采信。现在的研发侧不会出具这种回执，只有升级前的回执才会遇到。旧版回执只有 R9 的结论，其余规则在本侧比较。委托、归档、内容、判据或试装器任何一项对不上，回执整份不用。
 - **记录**：`trial.acceptance.rules` 逐条写明 `source`（`receipt` 采信，`rerun` 补验）和补验原因。`mode` 是 `adopted`、`partial` 或 `rerun`。
@@ -193,7 +194,7 @@ S13 判断留验是否需要文件的方法：公开的成功用例里，与留�
 | E10 | 验收意见的范围 | trial_acceptance.receipts、trial_acceptance.opinions | 没有列出所依据的 Host 回执，或没有对留给人判断的事项逐项给出意见 | 接入 acceptance | receipts 原样列出 candidate.evidence.receipts 的全部 id；opinions 对 candidate.evidence.open 的每个 id 各写一条 {id, verdict, evidence}（当前阶段无法观察的事项写 not_reviewed 并注明核对人）；存在 failed 时不得提交 |
 | E11 | 检查点凭据齐全 | acceptance_report.public_tests | 公开用例虽全部通过，但试装未产生已签契约要求的凭据（例如没有用例真实调用识别引擎，或未记录跨请求写入后的重启核对） | 研发 implementation | 识别必须通过已获准的平台操作调用引擎（不得返回写死结果），且至少一条公开用例真实触发；跨请求状态须使用 state_get/state_put 保存（平台会在写入后重启并复核结果与后续用例）。若报告缺项，按标注责任方处理：平台问题重试本步骤，委托方问题用 needs_input 提出，均无需修改代码 |
 | E12 | 未核实项完成闭环 | first_review.resolved | H2 遗留的未核实事项，或首单中与签署不一致的答复，未逐项给出核对结论与依据 | 接入 handover | 对 service_status.acceptance.accepted_open 和 first.differences 的每个 id 各写一条 {id, conclusion, evidence}，不遗漏也不多写；存在反证时不得提交通过，改用 needs_manager 报告；两项均为空时由平台直接给出结论，无需派发岗位 |
-| E13 | 必测类别有测试 | delivery_review.criteria（T 编号） | required_cases 列出的某个类别没有自动化测试，或独立评审没有判定它通过 | 研发 implementation | 每个 T 编号的每条依据都写成自动化测试并放进项目的回归命令；独立评审在 criteria 里逐个写 passed，evidence 写测试文件和用例名。不得写 not_reviewed，也不得写成待关注事项留给委托方 |
+| E13 | 必测类别有测试 | delivery_review.criteria（T 编号） | required_cases 列出的某个类别没有自动化测试，或独立评审没有判定它通过 | 研发 implementation | 每个 T 编号的每条依据都写成自动化测试并放进项目的回归命令，用例名以编号开头，例如“T1 缺少必填项”；独立评审在 criteria 里逐个写 passed，evidence 写测试文件和用例名。平台按用例名和评审引用把条款与回归结果对应起来，随回报交给委托方。不得写 not_reviewed，也不得写成待关注事项留给委托方 |
 <!-- rules-evidence:end -->
 
 ## 派发前证据清单

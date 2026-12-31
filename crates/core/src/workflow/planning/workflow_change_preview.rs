@@ -566,6 +566,16 @@ impl Engine {
             )?;
             return Ok((preview, facts));
         }
+        if let [
+            WorkflowChangeOperation::AppendRepair {
+                policy,
+                execution_id,
+                ..
+            },
+        ] = change.operations.as_slice()
+        {
+            self.require_appendable_repair(root, policy, execution_id.as_deref())?;
+        }
         let mut preview = self.native_change_preview_in(&facts, &root.record, change)?;
         bound_operations::preserve(self, &mut facts, root, &preview)?;
         if let Some(proof) = admission {
@@ -703,6 +713,13 @@ impl Engine {
                 .map(|s| &s.node_id)
                 .collect::<Vec<_>>();
             json!({"added":[],"changed":[run.step],"human_gates":gates})
+        } else if change.cited_repair().is_some() {
+            // 修复步骤由返工策略声明，照原步骤复制，主管没有增减内容的余地。
+            StructuralGrant::signed_revision(
+                &instance.plan.document,
+                &preview.plan.document,
+                change,
+            )?
         } else {
             let document = &instance.plan.document;
             let base = &instance.plan.workflow_revision_id;
@@ -850,8 +867,14 @@ impl Engine {
                     "expected_revision":root.record.revision,"control_version":root.instance.control_version,
                     "changeset":change,"preview_hash":preview.preview_hash}})
         });
+        let next = change.cited_repair().map(|_| {
+            json!({"operation":"workflow.change.apply",
+                "arguments":{"instance_id":root.record.id,"plan_revision_id":root.instance.active_plan_revision_id,
+                    "expected_revision":root.record.revision,"control_version":root.instance.control_version,
+                    "changeset":change,"preview_hash":preview.preview_hash}})
+        });
         Ok(
-            json!({"approval":approval,"affected_tickets":affected_tickets,"preview_hash":preview.preview_hash,"replanning":preview.footprint["replanning"],"standard_ref":preview.plan.standard_ref,"standard_diff":preview.standard_diff,"invalidation_causes":preview.footprint["invalidation_causes"],"before_standard_ref":root.instance.plan.standard_ref,"affected":preview.affected,"budget_updates":preview.budget_updates,"aggregation_updates":preview.aggregation_updates,"bypassed":preview.bypassed,"waivers":preview.waivers,"must_stop":stop,"document":preview.plan.document,"plan_revision_id":root.instance.active_plan_revision_id,"changeset":change,"reverted_change_id":preview.reverted_change_id,"restored_execution_ids":preview.restored_executions.iter().map(|e|&e.id).collect::<Vec<_>>()}),
+            json!({"approval":approval,"next":next,"affected_tickets":affected_tickets,"preview_hash":preview.preview_hash,"replanning":preview.footprint["replanning"],"standard_ref":preview.plan.standard_ref,"standard_diff":preview.standard_diff,"invalidation_causes":preview.footprint["invalidation_causes"],"before_standard_ref":root.instance.plan.standard_ref,"affected":preview.affected,"budget_updates":preview.budget_updates,"aggregation_updates":preview.aggregation_updates,"bypassed":preview.bypassed,"waivers":preview.waivers,"must_stop":stop,"document":preview.plan.document,"plan_revision_id":root.instance.active_plan_revision_id,"changeset":change,"reverted_change_id":preview.reverted_change_id,"restored_execution_ids":preview.restored_executions.iter().map(|e|&e.id).collect::<Vec<_>>()}),
         )
     }
     fn revert_native_preview(
@@ -1023,6 +1046,20 @@ impl Engine {
                 | WorkflowChangeOperation::RemoveStep { .. }
                 | WorkflowChangeOperation::BindInput { .. } => {
                     document.apply_graph_operation(op)?
+                }
+                WorkflowChangeOperation::AppendRepair {
+                    policy,
+                    execution_id,
+                    assessment,
+                    acceptance_requirements,
+                } => {
+                    let scope = self.repair_scope(
+                        &old,
+                        execution_id.as_deref(),
+                        assessment,
+                        acceptance_requirements,
+                    )?;
+                    document.append_repair(policy, &scope)?;
                 }
                 WorkflowChangeOperation::AdoptReworkBaseline { used, evidence, .. } => {
                     require(

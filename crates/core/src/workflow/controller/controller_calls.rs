@@ -14,7 +14,7 @@ const WAIT_TARGET_HINT: &str = "waiting_for 接受流程 instance_id、步骤名
 
 fn preview_recovery_hint(error: &mut Error) {
     if error.code == "protected_delivery" {
-        error.message.push_str("。若争议只涉及评审遗漏的证据，且操作员在首轮报告后引用其完整输出 ID 提交了补件，根流程的自动确认只读评审可预演一次证据复核。用 producer_step，producer_output_id 填本轮 report_output_id。核对上游全部保留及补件摘要后按 next 提交，仍需独立复审。");
+        error.message.push_str("。缺陷确实存在时追加一轮修复：先预演 workflow.change.preview 的 append_repair，再按 next 提交，可直接照抄的参数在 possible_actions。若争议只涉及评审遗漏的证据，且操作员在首轮报告后引用其完整输出 ID 提交了补件，根流程的自动确认只读评审可预演一次证据复核。用 producer_step，producer_output_id 填本轮 report_output_id。核对上游全部保留及补件摘要后按 next 提交，仍需独立复审。");
     } else if error.message == "评审未被拒绝" {
         error.message.push_str("。不可据此退回上游。已暂停、尚待接纳且自动确认的首轮只读评审，如有具体新反例，可对评审本身一次性调用 workflow.step.rework，reason 引用本轮报告的完整输出 ID 并说明反例。省略 rework、preview_hash、decision_ref。核对结果后恢复调度，独立复审，不能指定结论。");
     } else {
@@ -1581,6 +1581,7 @@ fn a_refused_preview_says_where_to_look_and_that_remarks_change_no_plan() {
     assert_eq!(protected.code, "protected_delivery");
     assert!(protected.message.contains("已合入工作不能重复执行"));
     assert!(protected.message.contains("report_output_id") && protected.message.contains("补件"));
+    assert!(protected.message.contains("append_repair"));
 }
 
 #[test]

@@ -19,7 +19,8 @@
         "software-development.workflow-feature-development:32",
         "software-development.workflow-feature-development:33",
         "software-development.workflow-feature-development:34",
-        "software-development.workflow-feature-development:35"
+        "software-development.workflow-feature-development:35",
+        "software-development.workflow-feature-development:36"
       ],
       "entity type software-development.task:1": [
         "software-development.workflow-task-development:23",
@@ -27,7 +28,8 @@
         "software-development.workflow-task-development:25",
         "software-development.workflow-task-development:26",
         "software-development.workflow-task-development:27",
-        "software-development.workflow-task-development:28"
+        "software-development.workflow-task-development:28",
+        "software-development.workflow-task-development:29"
       ],
       "software-development.intake calls domain-onboarding.business-clarification": [
         "software-development.workflow-feature-development:28",
@@ -40,10 +42,12 @@
         "software-development.workflow-feature-development:33",
         "software-development.workflow-feature-development:34",
         "software-development.workflow-feature-development:35",
+        "software-development.workflow-feature-development:36",
         "software-development.workflow-task-development:25",
         "software-development.workflow-task-development:26",
         "software-development.workflow-task-development:27",
-        "software-development.workflow-task-development:28"
+        "software-development.workflow-task-development:28",
+        "software-development.workflow-task-development:29"
       ],
       "software-development.intake calls domain-onboarding.model-review": [
         "software-development.workflow-feature-development:28",
@@ -56,10 +60,12 @@
         "software-development.workflow-feature-development:33",
         "software-development.workflow-feature-development:34",
         "software-development.workflow-feature-development:35",
+        "software-development.workflow-feature-development:36",
         "software-development.workflow-task-development:25",
         "software-development.workflow-task-development:26",
         "software-development.workflow-task-development:27",
-        "software-development.workflow-task-development:28"
+        "software-development.workflow-task-development:28",
+        "software-development.workflow-task-development:29"
       ]
     },
     "domain-onboarding": {
@@ -74,7 +80,8 @@
         "domain-onboarding.model_review:12",
         "domain-onboarding.model_review:13",
         "domain-onboarding.model_review:14",
-        "domain-onboarding.model_review:15"
+        "domain-onboarding.model_review:15",
+        "domain-onboarding.model_review:16"
       ],
       "entity type domain-onboarding.onboarding:11": [
         "domain-onboarding.onboarding:20",
@@ -84,7 +91,8 @@
         "domain-onboarding.onboarding:24",
         "domain-onboarding.onboarding:25",
         "domain-onboarding.onboarding:26",
-        "domain-onboarding.onboarding:27"
+        "domain-onboarding.onboarding:27",
+        "domain-onboarding.onboarding:28"
       ]
     }
   }

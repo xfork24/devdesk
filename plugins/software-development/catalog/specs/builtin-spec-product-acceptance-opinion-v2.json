@@ -1,0 +1,18 @@
+{
+  "type": "spec",
+  "identity": "software-development.spec-product-acceptance-opinion",
+  "revision": 2,
+  "name": "Product Acceptance Opinion Specification",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "# 产品验收与发布意见规范（Product Acceptance Opinion Specification）\n\n基于当前 Feature 冻结的 PRD 验收标准、独立代码评审结论以及源分支与合入候选的回归测试回执，从产品交付视角给出客观、可追溯的发布建议（`ready`、`needs_attention` 或 `hold`）。\n\n- 逐项将验收结论锚定到具体 AC 与真实平台回执；\n- 如实披露跳过、失败、缺失证据及剩余业务风险；\n- 合入条件只包含本项目能取得的证据；交付后在委托方环境里才能取得的验证列为试装验收项，写进 `open_issues`，注明对象、责任方和预期证据，不因缺少它们的运行回执给出 `hold`；\n- 清晰列出需人类拍板的事项，严禁代替授权人员签核发布。",
+    "checks": [
+      {
+        "key": "acceptance-evidence",
+        "name": "验收结论与证据追溯",
+        "instructions": "核对产品发布建议与冻结 PRD 验收条目、独立评审及回归回执逐项关联，如实披露跳过、失败、缺失证据及剩余风险。 试装验收项写进 open_issues 并注明责任方和预期证据，不作为 hold 的理由；本项目应取得的证据缺失时仍须 hold。"
+      }
+    ]
+  }
+}

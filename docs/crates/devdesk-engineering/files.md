@@ -29,6 +29,7 @@
 | [src/rpc_contracts.json](../../../crates/engineering/src/rpc_contracts.json) | src/rpc_contracts.json |
 | [src/testing/candidate_test_evidence.rs](../../../crates/engineering/src/testing/candidate_test_evidence.rs) | Read-only evidence for the advisory step already declared by a delivery plan. |
 | [src/testing/mod.rs](../../../crates/engineering/src/testing/mod.rs) | Frozen test commands are explicit engineering input, independent of a model's success claim. |
+| [src/testing/named_tests.rs](../../../crates/engineering/src/testing/named_tests.rs) | 受管回归逐条执行了哪些用例。名称取自运行器自己的逐条输出，受托方不能另行填写。 |
 | [src/testing/regression.rs](../../../crates/engineering/src/testing/regression.rs) | What a project regression was judged on, and when one execution may answer two requests. |
 | [src/testing/regression_pair_cases.json](../../../crates/engineering/src/testing/regression_pair_cases.json) | src/testing/regression_pair_cases.json |
 | [src/testing/report.rs](../../../crates/engineering/src/testing/report.rs) | Trusted interpretation of the engineering.tests/1 receipt. |
