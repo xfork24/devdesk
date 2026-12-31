@@ -137,3 +137,37 @@ test("a merge refuses a decision without its authority or next to a signature", 
     assert.equal(authorizeDelivery(input).allowed, false, change.toString());
   }
 });
+
+// A refused review counts once a person signed an exception to exactly that review.
+const exception = { confirmation_ref: "exception", execution_id: "review-1", subject_id: "owner", reason: "改码前的记录无法补出" };
+function refusedReview(signed) {
+  const original = ran(source, "first");
+  const input = merge(original, reused(original));
+  for (const review of [input.facts.review.result, input.facts.approval.result.inputs.review]) review.approve = false;
+  if (signed) for (const fact of [input.facts.review, input.facts.approval]) fact.human_exceptions = structuredClone(signed);
+  input.facts.review.step = "review";
+  return input;
+}
+
+test("a signed exception to a refused review lets the delivery go on", () => {
+  assert.equal(authorizeDelivery(refusedReview()).allowed, false);
+  assert.equal(authorizeDelivery(confirming(refusedReview())).allowed, false);
+  const input = refusedReview({ review: exception });
+  assert.deepEqual(authorizeDelivery(input), { allowed: true });
+  assert.deepEqual(authorizeDelivery({ ...input, operation: "git.source.publish" }), { allowed: true });
+  const confirmation = confirming(input);
+  confirmation.facts.approval.human_exceptions = { review: exception };
+  assert.deepEqual(authorizeDelivery(confirmation), { allowed: true });
+});
+
+test("an exception to another review, or without its signature, changes nothing", () => {
+  for (const signed of [{ design_review: exception }, { review: { ...exception, confirmation_ref: "" } }, { review: { ...exception, reason: " " } }, {}]) {
+    assert.equal(authorizeDelivery(refusedReview(signed)).allowed, false, JSON.stringify(signed));
+  }
+  const other = refusedReview({ review: exception });
+  other.facts.review.workspace_revision = candidate;
+  assert.equal(authorizeDelivery(other).allowed, false);
+  const failed = refusedReview({ review: exception });
+  failed.facts.source_regression.result.exit_code = 1;
+  assert.equal(authorizeDelivery(failed).allowed, false);
+});
