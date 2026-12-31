@@ -1,4 +1,5 @@
-// 试装验收判定器（Task 9ff13f78-a08e-5daa-b594-cf1b66be25bc / trial-evidence-contract）
+// 试装验收判定器（Task 9ff13f78-a08e-5daa-b594-cf1b66be25bc / trial-evidence-contract；
+// Task a2474306-f4e0-5037-bbd6-17ee7a3b271b / repair-trial-evidence-validation 修正判定规则）
 //
 // 两个纯函数，只依据已签条款文本与候选内记录判定，不做任何外部调用：
 //   classifyOpenItem(item) => "trial_verifiable" | "first_order"
@@ -10,10 +11,14 @@
 // - opinions 对 candidate.evidence.open 的每个 id 各写一条，evidence 非空。
 // - verdict=not_reviewed 必须携带 defer{reason, first_order_check}，且 evidence 注明首单核验内容。
 // - not_reviewed 只允许出现在 first_order 条款上；trial_verifiable 条款延期一律判 failed。
-// - passed 必须有候选内真实记录覆盖签署条款要求的证据类别：
-//     改码前/基线 => pre_change_baseline（缺证退回研发岗：研发核查原始记录）
-//     版本切换/回退/往返 => version_roundtrip（缺证退回授权运维岗：授权运维隔离试装取证）
-//     回读 => readback（缺证退回授权运维岗：授权运维隔离试装取证）
+// - passed 必须有候选内真实记录覆盖签署条款要求的证据类别，且证据逐项绑定本候选：
+//     改码前/基线 => pre_change_baseline（缺证或时点/来源/候选关联不符，退研发岗：研发核查原始记录）
+//     版本切换/回退/往返 => version_roundtrip（缺证或轨迹/序号/项目/候选关联不符，退授权运维岗：授权运维隔离试装取证）
+//     回读 => readback（缺证或缺 source_id/比较结果/对照维度/重复取件/项目或候选关联不符，退授权运维岗）
+// - passed 意见必须能追溯到候选内相应记录（evidence 引用回执/试装记录 id），
+//   其声称的回读覆盖范围（按原文件 ID）须由候选内记录支持；“已核对”等自述性文字不构成证据。
+// - 混合条款分别核对：first_order 条款携带 defer 时仍须逐项核对其中试装可取证的义务。
+// - 多类缺证并存时按缺证类别分派责任岗，各岗的退回步骤与复验要求逐一写明。
 
 /** 依据签署条款文本分类：条款约定的事实只有正式首单才产生 => first_order，其余默认 trial_verifiable。 */
 export function classifyOpenItem(item) {
@@ -31,13 +36,25 @@ const EMPTY_ERROR = () => ({
   recheck: "",
 });
 
-/** 依据条款文本归类责任岗：改码前基线记录缺证退研发岗；版本轨迹与回读取件缺证退授权运维岗。 */
+/** 责任岗（通用）：改码前基线记录缺证退研发岗；版本轨迹与回读取件缺证退授权运维岗。 */
+const DEV = { role: "研发岗", return_step: "研发核查原始记录" };
+const OPS = { role: "授权运维岗", return_step: "授权运维隔离试装取证" };
+const KIND_OWNER = {
+  pre_change_baseline: DEV,
+  version_roundtrip: OPS,
+  readback: OPS,
+};
+const KIND_LABEL = {
+  pre_change_baseline: "改码前基线记录",
+  version_roundtrip: "版本切换/回退轨迹记录",
+  readback: "按原文件 ID 的回读比对记录",
+};
+
+/** 非证据类缺口（缺意见、非法延期、缺 verdict）的责任岗：依据条款文本归类。 */
 function ownerOf(text) {
-  if (/改码前|基线/.test(text)) return { role: "研发岗", return_step: "研发核查原始记录" };
-  if (/回读/.test(text) || (/版本/.test(text) && /切换|回退|往返/.test(text))) {
-    return { role: "授权运维岗", return_step: "授权运维隔离试装取证" };
-  }
-  return { role: "授权运维岗", return_step: "授权运维隔离试装取证" };
+  if (/改码前|基线/.test(text)) return DEV;
+  if (/回读/.test(text) || (/版本/.test(text) && /切换|回退|往返/.test(text))) return OPS;
+  return OPS;
 }
 
 function failedError(item, gap, extraGap) {
@@ -53,6 +70,20 @@ function failedError(item, gap, extraGap) {
   };
 }
 
+/** 多类缺证并存：按缺证类别逐条写明缺口与责任岗，各岗退回步骤与复验要求合并呈现。 */
+function combinedError(item, issues) {
+  const roles = [...new Set(issues.map((i) => i.owner.role))];
+  const steps = [...new Set(issues.map((i) => i.owner.return_step))];
+  return {
+    item: String(item.id || ""),
+    clause: String(item.text || ""),
+    evidence_gap: issues.map((i) => i.gap).join("；"),
+    role: roles.join("、"),
+    return_step: steps.join("；"),
+    recheck: `责任岗分别补齐并绑定本候选的对应试装记录后，重新独立验收；补齐且符合签署要求后通过，仍缺证再次 failed`,
+  };
+}
+
 /** 条款要求的证据类别（通用，依据条款文本，不依据事项编号）。 */
 function requiredKinds(text) {
   const kinds = [];
@@ -64,48 +95,142 @@ function requiredKinds(text) {
   return kinds;
 }
 
-/** 校验一个 passed 意见是否被候选内真实记录支持；返回 [失败类别, gap 文案] 或 null。 */
-function checkPassedEvidence(item, ctx) {
-  const { project, records, baselineIds } = ctx;
+/** 条款文本中的版本箭头链（如 v1→v2→v1）；无箭头链时返回 null。 */
+function chainFromText(text) {
+  const m = String(text).match(/[A-Za-z0-9]+(?:→[A-Za-z0-9]+)+/);
+  return m ? m[0].split("→") : null;
+}
+
+/** 条款点名的对照维度（“核对名称、摘要和列数”）；未点名时为空。 */
+function dimsFromText(text) {
+  const m = String(text).match(/核对([^。；;\n]*)/);
+  if (!m) return [];
+  return m[1].split(/[、，,和与]/).map((s) => s.trim()).filter(Boolean);
+}
+
+/** 意见声称的回读覆盖范围（“回读第 1、2 号”）；未声称时为空。 */
+function claimedNums(evidence) {
+  const out = [];
+  for (const m of String(evidence || "").matchAll(/第\s*([0-9]+(?:\s*[、，,]\s*[0-9]+)*)\s*号/g)) {
+    for (const piece of m[1].split(/[、，,]/)) {
+      const n = Number.parseInt(piece.trim(), 10);
+      if (Number.isFinite(n)) out.push(n);
+    }
+  }
+  return out;
+}
+
+/** 校验一个 passed 意见是否被候选内真实记录逐项支持；返回缺口清单 [{ gap, owner }]。 */
+function checkPassedEvidence(item, ctx, evidence) {
+  const { project, buildId, records, baselineIds } = ctx;
+  const issues = [];
   for (const kind of requiredKinds(item.text)) {
+    const owner = KIND_OWNER[kind];
+    const label = KIND_LABEL[kind];
     const mine = records.filter((r) => r.kind === kind);
     if (mine.length === 0) {
-      const label =
-        kind === "pre_change_baseline"
-          ? "缺少改码前基线记录"
-          : kind === "version_roundtrip"
-            ? "缺少版本切换/回退轨迹记录"
-            : "缺少按原文件 ID 的回读比对记录";
       const extra =
-        kind === "readback" && records.some(
-          (r) => r.kind !== "readback" && r.kind !== "pre_change_baseline" && r.kind !== "version_roundtrip",
-        )
-          ? "替代说明不构成回读比对证据"
+        records.some((r) => r.kind !== "pre_change_baseline" && r.kind !== "version_roundtrip" && r.kind !== "readback")
+          ? `替代说明不构成${label}证据`
           : "";
-      return [kind, label, extra];
+      issues.push({ gap: [`缺少${label}`, extra].filter(Boolean).join("；"), owner });
+      continue;
     }
-    if (kind === "version_roundtrip") {
-      const seqs = mine.map((r) => r.sequence).filter((s) => typeof s === "number").sort((a, b) => a - b);
-      const continuous = seqs.length > 0 && seqs.every((s, i) => s === i + 1);
-      if (!continuous) return [kind, "版本往返记录序号不连续", ""];
-    }
-    if (kind === "readback") {
-      for (const r of mine) {
-        if (project && r.project && r.project !== project) return [kind, "回读记录的项目与候选隔离试装项目不一致", ""];
-        if (r.source_id != null && !baselineIds.has(r.source_id)) return [kind, "回读未按原始基线记录的原文件 ID 取件", ""];
+    for (const r of mine) {
+      // 候选绑定：证据记录必须关联本候选，未绑定或绑定其他候选一律不作为本候选证据。
+      if (r.candidate !== buildId) {
+        issues.push({ gap: `${label}记录未绑定本候选（缺失候选关联或指向其他候选）`, owner });
+        break;
+      }
+      // 项目一致性：证据记录必须产生于候选的隔离试装项目。
+      if (project && r.project && r.project !== project) {
+        issues.push({ gap: `${label}记录的项目与候选隔离试装项目不一致`, owner });
+        break;
+      }
+      if (kind === "pre_change_baseline") {
+        // 时点：非改码前生成的事后记录不得冒充改码前核对。
+        if (r.timing !== "before_change") {
+          issues.push({
+            gap: "改码前基线记录的生成时点不符（事后生成的基线检查不得冒充改码前记录）",
+            owner,
+          });
+          break;
+        }
+        // 来源：必须来自可信原件，替换来源不被接受。
+        if (r.source !== "original") {
+          issues.push({ gap: "改码前基线记录的来源不符（未使用可信原件）", owner });
+          break;
+        }
+      }
+      if (kind === "version_roundtrip") {
+        const seqs = mine.map((r2) => r2.sequence).filter((s) => typeof s === "number").sort((a, b) => a - b);
+        const continuous = seqs.length > 0 && seqs.every((s, i) => s === i + 1);
+        if (!continuous) {
+          issues.push({ gap: "版本往返记录序号不连续", owner });
+          break;
+        }
+        const chain = chainFromText(item.text);
+        if (chain) {
+          const sorted = [...mine].sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
+          const versions = sorted.map((r2) => r2.version);
+          const chainOk = versions.length === chain.length && versions.every((v, i) => v === chain[i]);
+          if (!chainOk) {
+            issues.push({ gap: `版本往返轨迹与已签条款的版本箭头链不一致（条款要求 ${chain.join("→")}）`, owner });
+            break;
+          }
+        }
+        break;
+      }
+      if (kind === "readback") {
+        if (r.source_id == null) {
+          issues.push({ gap: "回读记录缺少按原文件 ID 的取件来源（source_id）", owner });
+          break;
+        }
+        if (!baselineIds.has(r.source_id)) {
+          issues.push({ gap: `回读取件未按原始基线记录锁定的原文件 ID 进行（${r.source_id} 不在基线锁定原件内）`, owner });
+          break;
+        }
+        if (typeof r.match !== "boolean") {
+          issues.push({ gap: "回读记录缺少与原始记录的比较结果（match）", owner });
+          break;
+        }
         if (r.match === false) {
           const diffs = Array.isArray(r.diffs) && r.diffs.length ? `（${r.diffs.join("、")}）` : "";
-          return [kind, `回读比对不符${diffs}`, ""];
+          issues.push({ gap: `回读比对不符${diffs}`, owner });
+          break;
+        }
+        const dims = dimsFromText(item.text);
+        if (dims.length > 0) {
+          const compared = Array.isArray(r.compared) ? r.compared : [];
+          const missing = dims.filter((d) => !compared.includes(d));
+          if (missing.length > 0) {
+            issues.push({ gap: `回读比对未覆盖签署要求逐份对照的维度（缺：${missing.join("、")}）`, owner });
+            break;
+          }
         }
       }
     }
-    if (kind === "pre_change_baseline") {
-      for (const r of mine) {
-        if (project && r.project && r.project !== project) return [kind, "基线记录的项目与候选隔离试装项目不一致", ""];
+    if (kind === "readback" && !issues.some((i) => KIND_OWNER.readback === i.owner)) {
+      // 覆盖范围：意见声称按原文件 ID 回读的目标必须都有对应的候选内记录，且同一原文件不得重复取件。
+      const sourceIds = mine.map((r) => r.source_id).filter(Boolean);
+      const duplicated = sourceIds.some((id, i) => sourceIds.indexOf(id) !== i);
+      if (duplicated) {
+        issues.push({ gap: "同一原文件被重复取件，签署要求的逐份回读未按原文件 ID 一一对应", owner });
+      } else {
+        const targets = claimedNums(evidence)
+          .map((n) => `orig-${n}`)
+          .filter((id) => baselineIds.has(id));
+        const missingTargets = targets.filter((id) => !sourceIds.includes(id));
+        if (missingTargets.length > 0) {
+          issues.push({
+            gap: `意见声称的回读覆盖范围缺少候选内记录支持（${missingTargets.join("、")} 未按原文件 ID 回读取件）`,
+            owner,
+          });
+        }
       }
     }
   }
-  return null;
+  return issues;
 }
 
 export function evaluateTrialAcceptance({ candidate, report } = {}) {
@@ -154,8 +279,10 @@ export function evaluateTrialAcceptance({ candidate, report } = {}) {
   const recordIds = new Set(trialRecords.map((r) => r.id).filter(Boolean));
   const knownIds = new Set([...candidateSet, ...recordIds]);
   const project = (candidate.trial || {}).project || "";
+  const buildId = (candidate && candidate.build_id) || "";
   const ctx = {
     project,
+    buildId,
     records: trialRecords,
     baselineIds: new Set(
       trialRecords
@@ -188,14 +315,25 @@ export function evaluateTrialAcceptance({ candidate, report } = {}) {
           item,
           "试装即可取证的已签事项被写成 not_reviewed；该条款的事实可在隔离试装以合成样例产生，不允许挂靠首单延期",
         );
-      } else if (!deferOk || !evidenceMentionsCheck) {
-        verdict = "not_reviewed";
-        problems.push({
-          code: "defer_required",
-          message: `not_reviewed 必须携带 defer（reason 依赖理由、first_order_check 首单核验内容），且 evidence 注明首单核验内容${deferOk ? "；本条 evidence 未注明首单核验内容，交接链路只复制 evidence，不得丢信息" : ""}`,
-        });
       } else {
-        verdict = "not_reviewed";
+        // 混合条款分别核对：即使整条延期，其中试装可取证的义务仍须逐项核对证据。
+        const issues = checkPassedEvidence(item, ctx, op.evidence);
+        if (issues.length > 0) {
+          verdict = "failed";
+          error = issues.length > 1 ? combinedError(item, issues) : failedError(item, issues[0].gap);
+          if (issues.length === 1) {
+            error.role = issues[0].owner.role;
+            error.return_step = issues[0].owner.return_step;
+          }
+        } else if (!deferOk || !evidenceMentionsCheck) {
+          verdict = "not_reviewed";
+          problems.push({
+            code: "defer_required",
+            message: `not_reviewed 必须携带 defer（reason 依赖理由、first_order_check 首单核验内容），且 evidence 注明首单核验内容${deferOk ? "；本条 evidence 未注明首单核验内容，交接链路只复制 evidence，不得丢信息" : ""}`,
+          });
+        } else {
+          verdict = "not_reviewed";
+        }
       }
     } else if (op.verdict === "passed") {
       const ev = String(op.evidence || "");
@@ -207,10 +345,21 @@ export function evaluateTrialAcceptance({ candidate, report } = {}) {
           });
         }
       }
-      const bad = checkPassedEvidence(item, ctx);
-      if (bad) {
+      const issues = checkPassedEvidence(item, ctx, ev);
+      const traceable = (ev.match(/(?:ev|rcpt)-[\w-]+/g) || []).some((id) => knownIds.has(id));
+      if (!traceable) {
+        issues.unshift({
+          gap: "passed 意见未能追溯到候选内的回执或试装记录（自述性文字不构成证据）",
+          owner: ownerOf(item.text),
+        });
+      }
+      if (issues.length > 0) {
         verdict = "failed";
-        error = failedError(item, bad[1], bad[2]);
+        error = issues.length > 1 ? combinedError(item, issues) : failedError(item, issues[0].gap);
+        if (issues.length === 1) {
+          error.role = issues[0].owner.role;
+          error.return_step = issues[0].owner.return_step;
+        }
       } else if (!ev.trim()) {
         verdict = "failed";
         error = failedError(item, "passed 意见未写明依据的回执或试装记录");

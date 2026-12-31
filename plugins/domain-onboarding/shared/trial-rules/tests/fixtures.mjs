@@ -13,15 +13,16 @@ export const SIGNED_BRIEF_B = [
   { id: "P3", text: "上线前保留的样例执行记录完整可核对。" },
 ];
 
-/** 证据完整的试装记录集：改码前基线（含原始文件 ID）、版本往返序号 1/2/3、按原文件 ID 回读且比对一致。 */
+/** 证据完整且逐项绑定的试装记录集：改码前基线（可信原件、改码前时点、绑定本候选）、
+ *  版本往返序号 1/2/3 且轨迹与条款箭头链一致、按原文件 ID 回读且逐维对照一致、均关联本候选。 */
 export function fullRecords(project = "proj-iso-1") {
   return [
-    { id: "ev-base-1", kind: "pre_change_baseline", project, files: [{ id: "orig-1" }, { id: "orig-2" }, { id: "orig-3" }] },
-    { id: "ev-round-1", kind: "version_roundtrip", project, sequence: 1 },
-    { id: "ev-round-2", kind: "version_roundtrip", project, sequence: 2 },
-    { id: "ev-round-3", kind: "version_roundtrip", project, sequence: 3 },
-    { id: "ev-read-1", kind: "readback", project, source_id: "orig-1", match: true },
-    { id: "ev-read-2", kind: "readback", project, source_id: "orig-2", match: true },
+    { id: "ev-base-1", kind: "pre_change_baseline", project, candidate: "bld-1", timing: "before_change", source: "original", files: [{ id: "orig-1" }, { id: "orig-2" }, { id: "orig-3" }] },
+    { id: "ev-round-1", kind: "version_roundtrip", project, candidate: "bld-1", sequence: 1, version: "v1" },
+    { id: "ev-round-2", kind: "version_roundtrip", project, candidate: "bld-1", sequence: 2, version: "v2" },
+    { id: "ev-round-3", kind: "version_roundtrip", project, candidate: "bld-1", sequence: 3, version: "v1" },
+    { id: "ev-read-1", kind: "readback", project, candidate: "bld-1", source_id: "orig-1", match: true, compared: ["名称", "摘要", "列数"] },
+    { id: "ev-read-2", kind: "readback", project, candidate: "bld-1", source_id: "orig-2", match: true, compared: ["名称", "摘要", "列数"] },
   ];
 }
 

@@ -70,3 +70,32 @@
 - `tests/entrypoints/*` 实机 E2E 与浏览器核对：需要 Docker host，未运行。
 - spec.lint 对 trial_acceptance:5 的 defer 条件约束拒收路径：由平台在验收流程出具回执，本步骤不代跑、不伪造。
 - AC-17 原实例真实改码前记录的查找与缺口登记：由有权岗位执行，以真实回执核验，不在本交付内。
+
+---
+
+# 验证记录追加（Task a2474306-f4e0-5037-bbd6-17ee7a3b271b / repair-trial-evidence-validation）
+
+以上旧记录原样保留；本节追加本次修复（判定规则收紧与责任岗分派修正）的证据。
+
+## Red 基线（平台回执）
+
+- 平台 Red 测试报告：operation `e8ddc087-de1d-668a-2a17-cd31e2a55b44`，candidate `923f9a213693000ea0f5316bf87f65bafe8df7dc`，exit_code 1，14 个用例 5 通过 / 9 业务断言失败（R1/R2/R3/R0/R2a/R4/R5/R6a/R6b，均为 ERR_ASSERTION 判定结论或责任岗路由不符）。失败源于判定规则差异，非环境/装载故障。
+
+## 本轮本地验证（实际执行的命令与结果）
+
+工作目录均为 /work。
+
+1. `node --test tests/.devdesk/a2474306-f4e0-5037-bbd6-17ee7a3b271b/trial-evidence-scenarios.test.mjs` → 14/14 通过（exit 0；4 锚点 + 9 反例 + 五要素契约全部转绿）。
+2. `node --test plugins/domain-onboarding/shared/trial-rules/tests/trial-rules.test.mjs` → 10/10 通过（exit 0）。
+3. 冻结回归命令 `node --test plugins/software-development/tests/*.test.mjs plugins/domain-onboarding/**/tests/*.test.mjs` → 69/69 通过（exit 0），两个合入套件（plugins/software-development/tests、plugins/domain-onboarding/**/tests）均被发现，含本目录 trial-rules 10 项。
+
+## 改动摘要（对应本次修复）
+
+- `plugins/domain-onboarding/shared/trial-rules/validate.mjs`：判定规则修正——证据记录须绑定本候选（candidate=build_id）；改码前基线须 timing=before_change、source=original；版本往返须序号连续且轨迹与条款箭头链逐位一致、项目一致；回读须 source_id 为基线锁定原文件 ID、match 必填、对照维度逐项覆盖条款点名项、同一原文件不得重复取件、意见声称的回读覆盖范围须由候选内记录支持；passed 意见须能追溯到候选内回执/试装记录（自述性文字不构成证据）；混合条款携带 defer 时仍逐项核对其中试装义务；多类缺证按缺证类别分派责任岗并合并各岗退回与复验要求。均为通用取证/分类/退回职责，不含业务字面量。
+- `plugins/domain-onboarding/shared/trial-rules/tests/fixtures.mjs`：正式夹具 `fullRecords` 升级为完整绑定契约（candidate/timing/source/version/compared），与独立测试的新判据一致。
+- `plugins/domain-onboarding/shared/trial-rules/tests/trial-rules.test.mjs`：性能对照夹具的记录同步补齐绑定字段（判定行为不变，仅满足新契约）。
+- 独立测试目录 `tests/.devdesk/a2474306-…/` 未做任何改动。
+
+## 尚未覆盖的验证范围（追加）
+
+- 正式 Green、项目回归及合并候选测试由平台基于代码快照独立执行，本轮为开发者本地验证。

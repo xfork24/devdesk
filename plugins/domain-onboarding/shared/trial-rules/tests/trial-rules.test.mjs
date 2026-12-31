@@ -212,7 +212,7 @@ test("trial-rules: 同规模合成数据纯函数检查与修复前后性能对�
   const opinions = [];
   for (let i = 1; i <= N; i++) {
     open.push({ id: `K${i}`, text: "在改码前核对并保存锁定基线记录。" });
-    records.push({ id: `ev-k-${i}`, kind: "pre_change_baseline", project: "proj-perf" });
+    records.push({ id: `ev-k-${i}`, kind: "pre_change_baseline", project: "proj-perf", candidate: "bld-perf", timing: "before_change", source: "original" });
     opinions.push({ id: `K${i}`, verdict: "passed", evidence: `依据 ev-k-${i} 改码前基线记录` });
   }
   const candidate = { build_id: "bld-perf", evidence: { receipts: [{ id: "rcpt-perf-1" }], open }, trial: { project: "proj-perf", records } };
