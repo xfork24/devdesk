@@ -631,7 +631,7 @@ impl Engine {
             proof.id = format!("workflow-plan-admission:{}", row.id);
             commit.insert_record(&proof)?;
         }
-        commit.initialize_rework_budgets(&instance, &row.scope)?;
+        commit.initialize_rework_budgets(&instance, &row.scope, None)?;
         self.prepare_initial_native_driver(
             &mut commit,
             &row,

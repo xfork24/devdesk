@@ -10,6 +10,16 @@ use crate::{
 const HUMAN_INPUT_REQUIRED: &str = "需要人类判断的问题必须由人类回答；已有平台材料请先 workflow.outputs.read，再使用返回的 input_ref 原样转交，无需人工确认。本次 input 是普通文本，请改用其中一种：1. 转交材料：input 只写 outputs[].input_ref 的整个字符串，不加说明文字；2. 纠正做法（步骤处于 waiting_input）：input 以 devdesk-repair: 开头，写明依据和应采取的做法；3. 只有人能回答：先用 workflow.decision.request 请求，operation 填 workflow.step.input，批准后用相同参数加 decision_ref 再调用本工具";
 
 impl WorkflowCommit<'_> {
+    /// 引用驳回结论追加一轮已声明的修复，等于对已合入的工作返工：步骤和门禁照抄原计划，
+    /// 主管只写判断和验收要求。所以按返工授权，不按自行改计划授权。
+    fn repairs_delivered_work(&self) -> bool {
+        self.method == "workflow.change.apply"
+            && serde_json::from_value::<WorkflowChangeSet>(
+                self.command.payload["changeset"].clone(),
+            )
+            .is_ok_and(|changes| changes.cited_repair().is_some())
+    }
+
     pub fn authorize(&mut self, root: &WorkflowHeaderFacts) -> Result<()> {
         crate::workflow_segments::guard_scope_action(self, root)?;
         if !matches!(
@@ -96,7 +106,7 @@ impl WorkflowCommit<'_> {
             {
                 return Err(err("human_input_required", HUMAN_INPUT_REQUIRED));
             }
-            if method == "workflow.change.apply" {
+            if method == "workflow.change.apply" && !self.repairs_delivered_work() {
                 self.require_signed_request(root)?;
             }
         }
@@ -196,6 +206,7 @@ impl WorkflowCommit<'_> {
                     }
                 }
                 let operation = match method {
+                    "workflow.change.apply" if self.repairs_delivered_work() => "rework",
                     "workflow.decision.request" => "request_decision",
                     "workflow.segment.dispatch" => "segment",
                     _ => method.rsplit('.').next().unwrap_or(method),

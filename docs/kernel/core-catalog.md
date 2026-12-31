@@ -37,7 +37,7 @@
 | `model_provider` | 16 | 按 Harness 归属的模型服务路由 |
 | `model_catalog` | 5 | 五种 Harness 的固定模型目录，Codex 与 Claude Code 使用自身目录 |
 | `permission_profile` | 4 | v2 不可变权限预设（Harness 2 条 + Sandbox 2 条，Full Access / Read-Only） |
-| `tool` | 88 | 7 条 `harness.native` 原生工具 + 81 条通用 `platform` 平台工具 |
+| `tool` | 90 | 7 条 `harness.native` 原生工具 + 83 条通用 `platform` 平台工具 |
 | **合计** | **474** | |
 
 每个岗位的 Capability 都选定它所交付内容的 Spec，讨论会话只加载这一份选择，流程步骤另按步骤声明。各岗位应选的 Skill、Tool 与 Spec 写在 [`role-coverage.json`](../../scripts/check/role-coverage.json)，由 `check-defaults.sh` 检查。
@@ -164,9 +164,9 @@ DSH v3 配方引用受版本控制的资产，执行时使用只读挂载中的�
 | `builtin-permission-sandbox-full-access:2` | Sandbox Full Access | `sandbox` | `filesystem: full_access`、`network: enabled` |
 | `builtin-permission-sandbox-read-only:1` | Sandbox Read-Only | `sandbox` | `filesystem: read_only`、`network: enabled` |
 
-## 9. 工具定义（`tool`，88 条）
+## 9. 工具定义（`tool`，90 条）
 
-`kernel/core/tools/` 发布 6 条 `harness.native` 占位工具和 81 条通用 `platform` 平台工具。输入参数与语义见[工具与原语参考](../design/reference/tools-and-primitives.md)。
+`kernel/core/tools/` 发布 6 条 `harness.native` 占位工具和 83 条通用 `platform` 平台工具。输入参数与语义见[工具与原语参考](../design/reference/tools-and-primitives.md)。
 
 ### 9.1 Harness 原生工具（`implementation: "harness.native"`，7 条）
 
@@ -266,8 +266,8 @@ DSH v3 配方引用受版本控制的资产，执行时使用只读挂载中的�
 | `workflow.resume` | `builtin-tool-workflow-resume:3` | Resume Workflow |
 | `workflow.cancel` | `builtin-tool-workflow-cancel:3` | Cancel Workflow |
 | `workflow.complete` | `builtin-tool-workflow-complete:3` | Complete Workflow |
-| `workflow.change.preview` | `builtin-tool-workflow-change-preview:5` | Preview Workflow Changes |
-| `workflow.change.apply` | `builtin-tool-workflow-change-apply:6` | Apply Workflow Changes |
+| `workflow.change.preview` | `builtin-tool-workflow-change-preview:6` | Preview Workflow Changes |
+| `workflow.change.apply` | `builtin-tool-workflow-change-apply:7` | Apply Workflow Changes |
 | `workflow.materials.import` | `builtin-tool-workflow-materials-import:3` | Import Workflow Artifacts |
 | `workflow.decision.accept` | `builtin-tool-workflow-decision-accept:1` | Decide Under a Silent Grant |
 | `workflow.decision.request` | `builtin-tool-workflow-decision-request:6` | Request Human Decision |

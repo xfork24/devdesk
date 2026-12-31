@@ -69,6 +69,15 @@ pub enum WorkflowChangeOperation {
         node_id: Id,
         requirement: String,
     },
+    /// 已合入的工作不能重做时，照返工策略的 `repair_steps` 追加一轮修复。
+    AppendRepair {
+        policy: String,
+        /// 指出缺陷的执行：被驳回的评审，或报告上游缺陷的步骤。主管自行追加时必填。
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        execution_id: Option<Id>,
+        assessment: String,
+        acceptance_requirements: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -87,6 +96,20 @@ impl StepDefinition {
 }
 
 impl WorkflowChangeSet {
+    /// 依据本流程内一次执行的结论追加修复：返工策略和执行编号。
+    pub fn cited_repair(&self) -> Option<(&str, &str)> {
+        match self.operations.as_slice() {
+            [
+                WorkflowChangeOperation::AppendRepair {
+                    policy,
+                    execution_id: Some(execution),
+                    ..
+                },
+            ] => Some((policy, execution)),
+            _ => None,
+        }
+    }
+
     pub fn validate(&self) -> Result<()> {
         if self.operations.iter().any(|op| {
             matches!(
@@ -96,6 +119,20 @@ impl WorkflowChangeSet {
             )
         }) {
             require(self.operations.len() == 1, "实例运行环境只能单独变更")?;
+        }
+        for op in &self.operations {
+            if let WorkflowChangeOperation::AppendRepair {
+                assessment,
+                acceptance_requirements,
+                ..
+            } = op
+            {
+                require(self.operations.len() == 1, "追加修复只能单独变更")?;
+                require(
+                    !assessment.trim().is_empty() && !acceptance_requirements.trim().is_empty(),
+                    "追加修复须写明 assessment 和 acceptance_requirements",
+                )?;
+            }
         }
         require(
             !self.plan_revision_id.is_empty()

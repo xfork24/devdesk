@@ -223,42 +223,26 @@ test("approval UI distinguishes no configured regression from a failed or missin
   assert.match(check().rows[1].text, /已跳过 · 项目未配置回归/);
 });
 
-test("repairs after a real Task merge are added to the plan and never replace the merged work", async () => {
-  const {incrementalRepair} = await import("../../plugins/software-development/web/src/incremental-repair.ts");
+test("the page asks for an appended repair only after a real Task merge and before the final one", async () => {
+  const {appendRepair} = await import("../../plugins/software-development/web/src/incremental-repair.ts");
   const read = path => JSON.parse(readFileSync(new URL(path,import.meta.url)));
-  const merged = "a".repeat(40);
-  const scope = ["修正目录排版","修复静态清单误判","修正打包目录验收"].join("，");
   const defaults = read("../../plugins/software-development/catalog/defaults.json");
   const rev = defaults.workflow_ref.split(":").at(-1);
   const document = lowerPhases(read(`../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v${rev}.json`)).data;
-  const implementation = document.steps.find(s=>s.key==="implementation");
+  const implementation = {step:"implementation",status:"completed"};
   const merge = {step:"merge",status:"needs_reconciliation"};
-  const runtime = {active_plan_revision_id:"original", plan:{document},
-    steps:[{step:"implementation",status:"completed",merged},merge]};
-  assert.equal(incrementalRepair(runtime,scope),undefined);
-  merge.status = "completed";
-  assert.equal(incrementalRepair(runtime,scope),undefined);
-  merge.status = "queued";
-  assert.equal(incrementalRepair(runtime,""),undefined);
-  for (let round=1; round<=2; round++) {
-    const prefix = `repair_${round}_`;
-    const draft = incrementalRepair(runtime, scope);
-    const replacements = draft.operations.filter(op => op.type === "upsert_step").map(op => op.step);
-    assert.ok(!replacements.some(step=>step.key==="implementation"));
-    assert.equal(replacements.find(s=>s.key===prefix+"plan_review").confirmation,"human");
-    assert.equal(replacements.find(s=>s.key===prefix+"planning").inputs.repair_scope.value,scope);
-    assert.equal(replacements.find(s=>s.key===prefix+"implementation").executor.workflow_ref,implementation.executor.workflow_ref);
-    const review = replacements.find(s => s.key === "review");
-    for (const port of Object.keys(implementation.outputs).filter(p => p !== "result")) {
-      assert.deepEqual(review.inputs[prefix + port].source, {step:prefix+"implementation", port, pointer:""});
-    }
-    const predecessor = runtime.steps.at(-1).step;
-    assert.deepEqual(replacements[0].dependencies,[round === 1 ? "implementation" : predecessor]);
-    document.steps = [...document.steps.filter(s=>!replacements.some(n=>n.key===s.key)),...replacements];
-    assert.equal(incrementalRepair(runtime,scope),undefined);
-    runtime.steps.push({step:prefix+"implementation",status:"completed"});
+  const runtime = {active_plan_revision_id:"original", plan:{document}, steps:[implementation,merge]};
+  for (const settled of ["needs_reconciliation","completed","running"]) {
+    merge.status = settled;
+    assert.equal(appendRepair(runtime,"修正目录排版"),undefined);
   }
-  assert.equal(runtime.steps[0].merged,merged);
+  merge.status = "queued";
+  assert.equal(appendRepair(runtime," "),undefined);
+  implementation.status = "running";
+  assert.equal(appendRepair(runtime,"修正目录排版"),undefined);
+  implementation.status = "completed";
+  assert.deepEqual(appendRepair(runtime,"修正目录排版"),{plan_revision_id:"original",reason:"修正目录排版",
+    operations:[{type:"append_repair",policy:"feature_delivery",assessment:"修正目录排版",acceptance_requirements:"修正目录排版"}]});
 });
 
 test("target advances after approval, forcing new candidate evidence and a fresh human signature", () => {

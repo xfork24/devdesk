@@ -1,0 +1,582 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-workflow-change-preview",
+  "revision": 6,
+  "name": "Preview Workflow Changes",
+  "scope": "global",
+  "data": {
+    "qualified_name": "workflow.change.preview",
+    "description": "预览对运行中计划的变更，返回 preview_hash、计划差异、受影响步骤和须先停止的步骤，不落地。主管可自行完成的变更有两类。一是 append_repair：被指出缺陷的工作已合入、不能返工时追加一轮修复，照抄 possible_actions 给出的参数，单独提交，步骤由平台按流程声明复制。二是 upsert_step 和 bind_input，并须同时满足：上一修订之后出现了新的依据；步骤新增的输入用 type=source，来源是本次新增的直接上游步骤，不能用 constant 或 material；不改步骤的工具列表和访问权限。超出范围的变更也可以预览，返回会带 approval，把 approval.operation 和 approval.arguments 原样填入 workflow.decision.request，由人批准后再应用。没有 approval 时直接调用 workflow.change.apply，回复带 next 时照抄 next。",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "instance_id": {
+          "type": "string",
+          "description": "流程实例编号，省略时为本主管负责的根流程"
+        },
+        "id": {
+          "type": "string",
+          "description": "instance_id 的旧写法，填 instance_id 即可"
+        },
+        "plan_revision_id": {
+          "type": "string",
+          "description": "可省略，以 changeset 中的内容为准"
+        },
+        "reason": {
+          "type": "string",
+          "description": "可省略，以 changeset 中的内容为准"
+        },
+        "control_version": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "可省略"
+        },
+        "decision_ref": {
+          "type": "string",
+          "description": "可省略"
+        },
+        "changeset": {
+          "type": "object",
+          "properties": {
+            "plan_revision_id": {
+              "type": "string",
+              "description": "变更所依据的当前计划修订，取 workflow.inspect 的 active_plan_revision_id"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "description": "变更理由，写明依据的新情况"
+            },
+            "operations": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 128,
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "const": "replace_plan"
+                      },
+                      "document": {
+                        "type": "object",
+                        "description": "Use the current WorkflowDefinition from workflow.inspect; core compiles the full contract."
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "document"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "const": "upsert_step"
+                      },
+                      "step": {
+                        "type": "object",
+                        "description": "Use the current StepDefinition from workflow.inspect; core compiles the full contract."
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "step"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "const": "remove_step"
+                      },
+                      "node_id": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "node_id"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "const": "upsert_stage"
+                      },
+                      "stage": {
+                        "type": "object",
+                        "description": "Use the current StageDefinition from workflow.inspect; core compiles the full contract."
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "stage"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "const": "bypass_stage"
+                      },
+                      "stage": {
+                        "type": "string"
+                      },
+                      "substitutions": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "const": "source"
+                                },
+                                "source": {
+                                  "type": "object",
+                                  "properties": {
+                                    "step": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "port": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "pointer": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "step",
+                                    "port"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "source"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "const": "constant"
+                                },
+                                "value": {}
+                              },
+                              "required": [
+                                "type",
+                                "value"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "const": "material"
+                                },
+                                "material_ref": {
+                                  "type": "string",
+                                  "minLength": 1
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "material_ref"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "stage"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "const": "bind_input"
+                      },
+                      "node_id": {
+                        "type": "string"
+                      },
+                      "input": {
+                        "type": "string"
+                      },
+                      "binding": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "const": "source"
+                              },
+                              "source": {
+                                "type": "object",
+                                "properties": {
+                                  "step": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "port": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "pointer": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "step",
+                                  "port"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "type",
+                              "source"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "const": "constant"
+                              },
+                              "value": {}
+                            },
+                            "required": [
+                              "type",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "const": "material"
+                              },
+                              "material_ref": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "type",
+                              "material_ref"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "node_id",
+                      "input",
+                      "binding"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "const": "set_bindings"
+                      },
+                      "bindings": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "bindings"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "const": "set_inputs"
+                      },
+                      "inputs": {
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "inputs"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "const": "waive"
+                      },
+                      "node_id": {
+                        "type": "string"
+                      },
+                      "requirement": {
+                        "enum": [
+                          "completion",
+                          "confirmation",
+                          "tests",
+                          "independence",
+                          "coverage"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "node_id",
+                      "requirement"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "const": "revise_task_scope"
+                      },
+                      "task_id": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "scope": {
+                        "type": "object",
+                        "properties": {
+                          "input_refs": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "acceptance": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "input_refs",
+                          "acceptance"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "task_id",
+                      "title",
+                      "scope"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "const": "revise_task_dependencies"
+                      },
+                      "task_id": {
+                        "type": "string"
+                      },
+                      "dependencies": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "task_id",
+                      "dependencies"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "const": "revert_change"
+                      },
+                      "change_id": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "change_id"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "const": "adopt_standard"
+                      },
+                      "standard_ref": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "workflow_ref": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "harness_permission_ref": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "standard_ref",
+                      "workflow_ref"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "const": "adopt_rework_baseline"
+                      },
+                      "policy": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "used": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100000
+                      },
+                      "evidence": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 8192
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "policy",
+                      "used",
+                      "evidence"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "const": "set_review_policies"
+                      },
+                      "rework_policies": {
+                        "type": "object"
+                      },
+                      "review_policies": {
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "rework_policies",
+                      "review_policies"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "const": "append_repair"
+                      },
+                      "policy": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "声明了 repair_steps 的返工策略名"
+                      },
+                      "execution_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "指出缺陷的执行：被驳回的评审，或报告上游缺陷的核验步骤。主管自行追加时必填，填自己流程里的当前执行"
+                      },
+                      "assessment": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "根因和影响范围，引用报告原文"
+                      },
+                      "acceptance_requirements": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "怎样算修好，逐条可核对"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "policy",
+                      "assessment",
+                      "acceptance_requirements"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "description": "按顺序执行的变更。主管可自行完成的只有 append_repair、upsert_step 和 bind_input，其余操作须人工批准"
+            }
+          },
+          "required": [
+            "plan_revision_id",
+            "reason",
+            "operations"
+          ],
+          "additionalProperties": false,
+          "description": "本次变更"
+        }
+      },
+      "required": [
+        "changeset"
+      ],
+      "additionalProperties": false
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

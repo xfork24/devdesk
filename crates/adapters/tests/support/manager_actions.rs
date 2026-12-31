@@ -242,7 +242,7 @@ pub(super) fn managed_by(
     managed_with(path, script, agent, |_| graph)
 }
 /// The same run, with a workflow that refers to records the test creates first.
-fn managed_with(
+pub(super) fn managed_with(
     path: &std::path::Path,
     script: &Arc<Script>,
     agent: &str,

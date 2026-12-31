@@ -1,6 +1,6 @@
 import { type Request, Row, displayText, ActionButton } from "@devdesk/web-sdk";
 
-import { canRepair, incrementalRepair } from "./incremental-repair";
+import { appendRepair, canRepair } from "./incremental-repair";
 import { useEffect, useId, useRef, useState } from "react";
 
 import {
@@ -299,7 +299,8 @@ function WorkStandardEditor({
   }
   const ended = runtime && ["completed", "cancelled"].includes(runtime.status);
   const canProposeRepair = canRepair(runtime);
-  const repairing = preview?.changeset?.operations?.[0]?.type === "upsert_step";
+  const repairing =
+    preview?.changeset?.operations?.[0]?.type === "append_repair";
   return (
     <>
       {error ? (
@@ -504,7 +505,7 @@ function WorkStandardEditor({
                       runtime.active_plan_revision_id
                   )
                     throw new Error("工作流已变化，请刷新后再预演。");
-                  const repair = incrementalRepair(current.data, reason);
+                  const repair = appendRepair(current.data, reason);
                   if (!repair)
                     throw new Error(
                       "请先完成当前 Task 汇合，并确认没有未决或已完成的最终合入。",
@@ -517,28 +518,6 @@ function WorkStandardEditor({
                       changeset: repair,
                     },
                   );
-                  if (
-                    result.affected.some((key: string) =>
-                      current.data.steps.some(
-                        (step: Row) =>
-                          step.step === key &&
-                          step.status === "completed" &&
-                          /(^|_)implementation$/.test(key),
-                      ),
-                    ) ||
-                    ![
-                      "review",
-                      "regression",
-                      "publication",
-                      "merge_regression",
-                      "product_acceptance",
-                      "approval",
-                      "merge",
-                    ].every((key) => result.affected.includes(key))
-                  )
-                    throw new Error(
-                      "影响范围不安全。请检查已合入 Task 与后续验收范围。",
-                    );
                   setPreview(result);
                 })
               }

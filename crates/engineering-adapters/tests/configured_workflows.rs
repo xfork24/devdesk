@@ -15864,12 +15864,7 @@ fn step_round_reflects_only_its_own_executions_and_never_inherits_parent_or_unst
 }
 
 #[test]
-#[ignore = "uses local Node 24+ to pass the actual UI proposal through Host preview and apply"]
 fn incremental_repair_preserves_delivered_children_and_refreshes_candidate() {
-    use std::{
-        io::Write,
-        process::{Command as Process, Stdio},
-    };
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path());
     let defaults = e.configuration_defaults(None).unwrap();
@@ -16001,18 +15996,9 @@ fn incremental_repair_preserves_delivered_children_and_refreshes_candidate() {
     assert_eq!(error.code, "protected_delivery", "{error}");
     assert!(error.message.contains(&merge_id));
 
-    let mut node = Process::new("node").current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../.."))
-        .args(["--input-type=module","--eval",r#"
-        import {readFileSync} from "node:fs";
-        import {incrementalRepair} from "./plugins/software-development/web/src/incremental-repair.ts";
-        const scope=["修正目录排版","修复静态清单误判","修正打包目录验收"].join("；");
-        const changes=incrementalRepair(JSON.parse(readFileSync(0)),scope);
-        process.stdout.write(JSON.stringify(changes));"#])
-        .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
-    node.stdin.take().unwrap().write_all(json!({"plan":{"document":before["plan"]["document"]},"steps":before["steps"],"active_plan_revision_id":before["active_plan_revision_id"]}).to_string().as_bytes()).unwrap();
-    let output = node.wait_with_output().unwrap();
-    assert!(output.status.success());
-    let changes: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let changes = json!({"plan_revision_id":before["active_plan_revision_id"],"reason":"整体评审指出缺口",
+        "operations":[{"type":"append_repair","policy":"feature_delivery",
+            "assessment":"目录排版、静态清单误判和打包目录验收仍有缺陷","acceptance_requirements":"三项均通过整体回归"}]});
     let plan = preview(&changes).unwrap();
     let affected = plan["affected"].as_array().unwrap();
     assert!(!affected.contains(&json!("implementation")));
@@ -16040,6 +16026,48 @@ fn incremental_repair_preserves_delivered_children_and_refreshes_candidate() {
     );
     assert_eq!(instance(&e, &json!(child.id)), child.data);
     assert!(preview(&changes).is_err());
+    // 修复规划读的是已合入任务之后的状态，不是原来的基线。
+    let planned = |key: &str| {
+        after["plan"]["document"]["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["key"] == key)
+            .unwrap_or_else(|| panic!("缺少步骤 {key}"))
+            .clone()
+    };
+    assert_eq!(
+        planned("repair_1_planning")["inputs"]["workspace"]["source"]["step"],
+        "repair_1_source_workspace"
+    );
+    assert!(
+        planned("repair_1_source_workspace")["dependencies"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("implementation"))
+    );
+    // 新一轮尚未交付时不能再追加。
+    let again = json!({"plan_revision_id":after["active_plan_revision_id"],"reason":"重复追加",
+        "operations":changes["operations"]});
+    let error = preview(&again).unwrap_err();
+    assert!(error.message.contains("repair_1_implementation"), "{error}");
+    // 交付后再追加第二轮：接在第一轮之后，规划仍从自己那一轮的当前状态读起。
+    let mut next: WorkflowDefinition =
+        serde_json::from_value(after["plan"]["document"].clone()).unwrap();
+    next.append_repair("feature_delivery", &json!({"assessment":"第二处缺口"}))
+        .unwrap();
+    next.validate().unwrap();
+    let step = |key: &str| next.steps.iter().find(|s| s.key == key).unwrap();
+    assert!(
+        step("repair_2_source_workspace")
+            .dependencies
+            .contains(&"repair_1_implementation".to_owned())
+    );
+    assert!(
+        step("workspace_current")
+            .dependencies
+            .contains(&"repair_2_implementation".to_owned())
+    );
 }
 
 #[test]

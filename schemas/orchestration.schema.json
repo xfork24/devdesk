@@ -433,6 +433,39 @@
             "review_policies"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "append_repair"
+            },
+            "policy": {
+              "type": "string",
+              "minLength": 1,
+              "description": "声明了 repair_steps 的返工策略名"
+            },
+            "execution_id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "指出缺陷的执行：被驳回的评审，或报告上游缺陷的核验步骤。主管自行追加时必填"
+            },
+            "assessment": {
+              "type": "string",
+              "minLength": 1
+            },
+            "acceptance_requirements": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "type",
+            "policy",
+            "assessment",
+            "acceptance_requirements"
+          ],
+          "additionalProperties": false
         }
       ]
     },

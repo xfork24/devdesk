@@ -623,6 +623,7 @@ impl StepScene<'_> {
                 entries.push(entry);
             }
             "review_rework" => {
+                let repair = self.appended_repair(resources, recovery)?;
                 if let Some(entry) = self.review_rework(resources, recovery) {
                     if resources.execution.round == 1
                         && self.member.instance.parent_execution_id.is_none()
@@ -644,8 +645,12 @@ impl StepScene<'_> {
                             Err(_) => (),
                         }
                     }
-                    entries.push(entry);
+                    // 被评审的工作已合入时，退回任何一步都会重复合入，只剩追加修复。
+                    if repair.is_none() {
+                        entries.push(entry);
+                    }
                 }
+                entries.extend(repair);
             }
             "confirmation_blocked" | "upstream_defect" => {
                 entries.extend(self.producer_rework(resources, recovery, guidance)?);
@@ -799,6 +804,58 @@ impl StepScene<'_> {
         Some(entry)
     }
 
+    /// 重做该步骤会重复已合入的交付：它就是可追加修复的最后一步，或在其上游。
+    fn precedes_delivery(&self, step: &str) -> bool {
+        let document = self.document();
+        document.rework_policies.keys().any(|policy| {
+            document.latest_repair_sink(policy).is_some_and(|sink| {
+                sink == step
+                    || document
+                        .steps
+                        .iter()
+                        .find(|candidate| candidate.key == sink)
+                        .is_some_and(|last| document.ancestors(last).contains(step))
+            })
+        })
+    }
+
+    /// 指出缺陷的执行针对的工作已合入，不能重做：预演追加一轮修复的完整调用。
+    fn appended_repair(
+        &self,
+        resources: &WorkflowResources,
+        recovery: &Value,
+    ) -> Result<Option<Value>> {
+        let execution = &resources.execution;
+        for policy in self.document().rework_policies.keys() {
+            if self.document().latest_repair_sink(policy).is_none() {
+                continue;
+            }
+            match self
+                .engine
+                .require_appendable_repair(self.member, policy, Some(&execution.id))
+            {
+                Ok(()) => {}
+                Err(error) if error.code == "storage" => return Err(error),
+                Err(_) => continue,
+            }
+            let mut entry = self.entry(
+                "append_repair",
+                "workflow.change.preview",
+                execution,
+                "被指出缺陷的工作已合入，不能重做。追加一轮修复：平台照原流程复制规划、评审和实施步骤，从当前已合入的状态开始，原回执和全部门禁保留。预演成功后照抄回复中 next 的调用提交",
+            );
+            entry["arguments"] = json!({"instance_id":self.member.record.id,
+                "changeset":{"plan_revision_id":self.member.instance.active_plan_revision_id,
+                    "operations":[{"type":"append_repair","policy":policy,"execution_id":execution.id}]}});
+            entry["fill"] = json!({"changeset.reason":"一句话说明缺陷和要补的工作",
+                "changeset.operations[0].assessment":"根因和影响范围，引用报告原文。原报告全文由平台附给新一轮规划和评审，不必转抄",
+                "changeset.operations[0].acceptance_requirements":"怎样算修好，逐条可核对"});
+            entry["remaining"] = recovery["remaining"].clone();
+            return Ok(Some(entry));
+        }
+        Ok(None)
+    }
+
     /// The delivered work is wrong upstream: one exact call per step that could have made it.
     fn producer_rework(
         &self,
@@ -819,6 +876,7 @@ impl StepScene<'_> {
             .find(|step| step.key == resources.execution.step)
             .map(|step| document.ancestors(step))
             .unwrap_or_default();
+        let repair = self.appended_repair(resources, recovery)?;
         let mut entries = vec![];
         for producer in &self.member.instance.steps {
             let agent = document.steps.iter().any(|step| {
@@ -831,7 +889,7 @@ impl StepScene<'_> {
             } else {
                 named.contains(producer.id.as_str())
             };
-            if !candidate {
+            if !candidate || repair.is_some() && self.precedes_delivery(&producer.step) {
                 continue;
             }
             let source = self.member.step(self.engine, &producer.id)?;
@@ -851,6 +909,7 @@ impl StepScene<'_> {
             entry["blocked_execution_id"] = json!(resources.execution.id);
             entries.push(entry);
         }
+        entries.extend(repair);
         if entries.len() > 1 {
             for entry in &mut entries {
                 entry["choose_one"] = json!("只退回产生该缺陷的一个步骤");

@@ -107,6 +107,13 @@ fn same_call(entry: &Value, method: &str, arguments: &Value) -> bool {
             Value::Object(fields) => fields.iter().all(|(key, value)| {
                 covers(value, &actual[key]) || (key == "instance_id" && actual[key].is_null())
             }),
+            Value::Array(items) => actual.as_array().is_some_and(|given| {
+                items.len() == given.len()
+                    && items
+                        .iter()
+                        .zip(given)
+                        .all(|(item, value)| covers(item, value))
+            }),
             _ => expected == actual,
         }
     }

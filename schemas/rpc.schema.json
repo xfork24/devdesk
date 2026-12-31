@@ -7631,6 +7631,15 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 100
+        },
+        "repair_steps": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "工作已合入、不能重做时，照这些步骤追加一轮修复。省略表示不支持"
         }
       },
       "required": [
