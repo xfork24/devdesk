@@ -1145,7 +1145,7 @@ impl Engine {
         commit.witness(blocked.reads.versions().iter().cloned())?;
         let (controller, handoff) = self.prepare_driver_controller(&mut commit, root, catalog)?;
         let mut data = driver.data.clone();
-        data["mode"] = json!("agent");
+        data["mode"] = json!("agent-workflow");
         data["epoch"] = json!(next_epoch);
         data["controller_id"] = json!(controller);
         data["origin"] = json!(context.actor());
