@@ -263,6 +263,9 @@ impl ConnectionPool {
     pub(crate) fn unshared(&self) -> bool {
         Arc::strong_count(&self.0) == 1
     }
+    pub fn path(&self) -> &Path {
+        &self.0.path
+    }
     pub fn identity(&self) -> usize {
         Arc::as_ptr(&self.0) as usize
     }

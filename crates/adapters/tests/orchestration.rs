@@ -4612,6 +4612,60 @@ fn a_parent_does_not_spend_execution_budget_while_children_wait_for_controller_c
 }
 
 #[test]
+fn a_waiting_parent_reads_a_large_step_of_its_child_once_per_visit() {
+    let directory = tempfile::tempdir().unwrap();
+    let e = engine(directory.path());
+    let mut large = document();
+    large["steps"][0]["inputs"] =
+        json!({"diff":{"type":"constant","value":"x".repeat(256 * 1024)}});
+    let draft = cmd(
+        &e,
+        "workflow.create",
+        None,
+        json!({"name":"改动很大的子任务","document":large}),
+    )
+    .unwrap();
+    let child = cmd(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
+    let root = start(
+        &e,
+        json!({"schema_version":6,"stages":[{"key":"work","name":"父流程"}],"steps":[{"key":"call","name":"显式子调用","stage":"work","executor":{"type":"workflow","workflow_ref":child["id"]}}]}),
+    );
+    cmd(
+        &e,
+        "workflow.step.dispatch",
+        Some(&root),
+        json!({"step":"call"}),
+    )
+    .unwrap();
+    let state = e.store.snapshot().unwrap();
+    let invocation = state
+        .governance
+        .iter()
+        .find(|r| {
+            r.r#type == "workflow_instance" && r.id != root && r.data["root_instance_id"] == root
+        })
+        .unwrap();
+    cmd(
+        &e,
+        "workflow.step.dispatch",
+        Some(&invocation.id),
+        json!({"step":"one"}),
+    )
+    .unwrap();
+    e.evaluate_workflows().unwrap();
+    let trace = devdesk_adapters::performance::Trace::start();
+    for _ in 0..4 {
+        e.evaluate_workflows().unwrap();
+    }
+    let report = trace.finish();
+    let calls = |name: &str| report["spans"][name]["calls"].as_u64().unwrap_or(0);
+    let visits = calls("runtime.observation.visit");
+    let reads = calls("payload.verify");
+    assert!(visits > 0 && reads > 0, "visits={visits} reads={reads}");
+    assert!(reads <= visits, "visits={visits} reads={reads}");
+}
+
+#[test]
 fn extending_an_invocation_timeout_keeps_its_children_and_original_execution_contract() {
     let directory = tempfile::tempdir().unwrap();
     let e = engine(directory.path());

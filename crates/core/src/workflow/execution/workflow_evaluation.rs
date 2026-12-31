@@ -1087,6 +1087,7 @@ impl Engine {
             },
             |status, id| {
                 let _visit = self.store.observe_query("runtime.observation.visit");
+                let _bodies = self.store.observation_bodies();
                 let result = (|| -> Result<()> {
                     let root = WorkflowHeaderFacts::read(self, id)?;
                     if root.record.data["status"] != status {

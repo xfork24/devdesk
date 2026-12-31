@@ -116,6 +116,9 @@ impl ResourceCommitStore for SqliteStore {
     fn advisory_read_scope(&self) -> Box<dyn ports::QueryObservation> {
         resource_read_scope::enter(&self.connection)
     }
+    fn observation_bodies(&self) -> Box<dyn ports::QueryObservation> {
+        Box::new(payload_store::observation_bodies(self.connection.path()))
+    }
     fn observe_native_call(
         &self,
         call_id: &str,

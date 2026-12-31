@@ -935,6 +935,11 @@ pub trait ResourceCommitStore: Send + Sync {
     fn advisory_read_scope(&self) -> Box<dyn QueryObservation> {
         Box::new(())
     }
+    /// Check and decode each stored body once during one synchronous observation. Bodies are
+    /// named by their digest, so commands may use this too: revisions are still read anew.
+    fn observation_bodies(&self) -> Box<dyn QueryObservation> {
+        Box::new(())
+    }
     /// Correlate native scheduling/processing stages without exposing tool arguments.
     fn observe_native_call(
         &self,
