@@ -1,7 +1,7 @@
 //! One step's entries in the manager's list: the readiness the kernel already computes,
 //! turned into exact calls, or into a named wait.
 use crate::{
-    platform_facts::one, possible_action_delegations::Delegations,
+    platform_facts::one, possible_action_delegations::Delegations, possible_actions::Allowance,
     workflow_commits::WorkflowHeaderFacts, workflow_resources::WorkflowResources, *,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -29,6 +29,7 @@ pub(crate) struct StepScene<'a> {
     pub delegations: &'a Delegations,
     /// An agent drives the root. Otherwise a person signs the gate directly.
     pub agent_driven: bool,
+    pub allowance: &'a Allowance<'a>,
 }
 
 // The offer describes the entire phase, including later review operations.
@@ -245,15 +246,22 @@ impl StepScene<'_> {
         entries: Vec<Value>,
         ready: &Value,
     ) -> Result<StepOutlook> {
+        const NOT_HELD: &str = "当前主管没有处理本步骤的工具或策略权限";
+        let missing = [
+            ready["recovery"]["reason"].as_str().unwrap_or_default(),
+            &resources.execution.reason,
+            NOT_HELD,
+        ]
+        .into_iter()
+        .find(|reason| !reason.is_empty())
+        .unwrap_or(NOT_HELD);
         let mut held = self.held(
             &resources.execution,
-            ready["recovery"]["reason"]
-                .as_str()
-                .unwrap_or(&resources.execution.reason),
+            missing,
             "拥有该操作权限的人",
             "人处理本步骤，或操作员消息",
         );
-        held["policy"] = json!("当前主管没有处理本步骤的工具或策略权限");
+        held["policy"] = json!(NOT_HELD);
         let held = self.only_a_person(held)?;
         Ok(StepOutlook::Open { entries, held })
     }
@@ -285,6 +293,8 @@ impl StepScene<'_> {
             ));
         }
         let document = self.document();
+        // A manager without the segment tool dispatches the steps of a phase one by one.
+        let by_phase = document.has_phases() && self.allowance.usable("workflow.segment.dispatch");
         let mut entry = self.call(
             "dispatch",
             "workflow.step.dispatch",
@@ -292,7 +302,7 @@ impl StepScene<'_> {
             "依赖与输入齐备，尚未派发",
             Value::Null,
         );
-        if document.has_phases()
+        if by_phase
             && let Some(stage) = document
                 .steps
                 .iter()

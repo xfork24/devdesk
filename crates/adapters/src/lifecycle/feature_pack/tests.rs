@@ -275,6 +275,49 @@ fn an_open_request_does_not_make_the_scheduler_copy_the_history() {
     assert!(large < small + 100, "{small} -> {large}");
 }
 
+/// The hints read a project with archived work through the merged views several times a second.
+#[test]
+fn finished_records_in_an_archive_are_not_read_by_the_scheduling_hints() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering::Relaxed},
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let _db = with_archived_work(dir.path());
+    let mut conn = open_engineering_connection(&dir.path().join("project.sqlite3")).unwrap();
+    feature_projection::mount(&conn).unwrap();
+    let archive: String = conn
+        .query_row(
+            "SELECT file FROM pragma_database_list WHERE name='feature_read'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let mut steps = || {
+        let count = Arc::new(AtomicU64::new(0));
+        let seen = count.clone();
+        conn.progress_handler(
+            100,
+            Some(move || {
+                seen.fetch_add(1, Relaxed);
+                false
+            }),
+        )
+        .unwrap();
+        assert!(!crate::scheduling_read::pending(&conn).unwrap());
+        count.load(Relaxed)
+    };
+    let small = steps();
+    Connection::open(archive).unwrap().execute_batch(
+        r#"WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<20000)
+         INSERT INTO governance_records(_source_order,id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at)
+           SELECT i,'poll-'||i,'provider_poll_pending','turn','{}','poll',1,'hash','[]','{"status":"completed"}',0,1,0 FROM n;"#,
+    )
+    .unwrap();
+    let large = steps();
+    assert!(large < small + 100, "{small} -> {large}");
+}
+
 #[test]
 fn experience_index_keeps_archived_and_live_work_visible_once() {
     let dir = tempfile::tempdir().unwrap();

@@ -7,6 +7,7 @@ pub(crate) mod l1;
 pub(crate) mod preflight;
 mod protocol;
 pub(crate) mod release;
+pub(crate) use release::extension::with_signed_cases;
 mod trial_toolchain;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use devdesk_adapters::domain_packages::{DelegationProvider, DomainPackages, is_digest};

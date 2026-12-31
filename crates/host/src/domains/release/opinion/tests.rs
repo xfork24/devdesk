@@ -482,7 +482,9 @@ mod on_a_real_plan {
         let review = |approve: bool, second: &str| {
             json!({"approve":approve,"criteria":[
                 {"id":"T1","verdict":"passed","evidence":"tests/limits.test.mjs：1 张与 200 张"},
-                {"id":"T2","verdict":second,"evidence":"tests/empty.test.mjs"}]})
+                {"id":"T2","verdict":second,"evidence":"tests/empty.test.mjs"},
+                {"id":"AC-1","verdict":"passed","evidence":"tests/alarm.test.mjs:75 恰好等于阈值"},
+                {"id":"AC-2","verdict":"not_reviewed","evidence":"留给试装"}]})
         };
         let receipt = json!({"operation_id":"op-1","candidate":"c0ffee","status":"succeeded",
             "counts":{"passed":36,"failed":0}});
@@ -507,6 +509,12 @@ mod on_a_real_plan {
         );
         assert_eq!(cited["cases"][1]["review"], "r2");
         assert_eq!(cited["cases"][1]["evidence"], "tests/empty.test.mjs");
+        // Only what the approving review found passed, and the kinds are not said twice.
+        assert_eq!(
+            cited["criteria"],
+            json!([{"id":"AC-1","review":"r2","evidence":"tests/alarm.test.mjs:75 恰好等于阈值"}])
+        );
+        assert_eq!(first["criteria"], json!([]));
         assert_eq!(cited["regressions"][1]["operation_id"], "op-1");
         assert_eq!(cited["regressions"][0]["counts"]["passed"], 36);
     }

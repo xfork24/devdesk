@@ -293,7 +293,9 @@ fn step(c: &Cluster, t: &mut Tx, job: &Value) -> Outcome<Turn> {
     }
     commit(c, t, &mut r, &state, &event)?;
     if op == "permit" && matches!(turn, Turn::Call(_)) {
-        let until = t.now + 2500;
+        // The permit is held like every other piece of work, for one lease. A store that takes a
+        // second for each commit would otherwise lose one permit after the other.
+        let until = t.now + c.ttl;
         let permit = json!({"id":request_id,"key":key,"lease":hash(&call),"node":c.node,"generation":c.cfg["generation"],
             "revision":r["revision"],"until":until,"due":until});
         t.put("saga_outbox", request_id, &permit, Some(until))?;

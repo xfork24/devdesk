@@ -20,7 +20,7 @@ pub(super) fn maintain_history(
 /// commit, or for a second as a fallback. The others also poll something outside the
 /// database and stay runnable. A manager that waits for a delegation is always reported as
 /// pending: without this rule its stage would end and start again without a pause.
-fn waits_for_a_commit(stage: &SchedulingStage) -> bool {
+pub(super) fn waits_for_a_commit(stage: &SchedulingStage) -> bool {
     matches!(
         stage,
         SchedulingStage::Drivers

@@ -893,6 +893,41 @@ fn read_beside_a_running_step(archived: u64) {
     }
 }
 
+/// A command reads through the merged views of the archive and is checked against the tables of
+/// the project. Both have to name the same version, or nobody can commit it.
+#[test]
+fn records_that_are_only_added_have_one_version_with_and_without_the_archive_views() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = fixture(temp.path(), PROJECT);
+    let root = SqliteStore::project_path(temp.path(), PROJECT).unwrap();
+    crate::feature_pack::tests::archive_one(&root, PROJECT);
+    let plain = open_engineering_connection(&root.join("project.sqlite3")).unwrap();
+    plain
+        .execute_batch(
+            r#"INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at) VALUES
+            ('said','controller_input','manager','{}','said',1,'h','[]','{"consumed":1}',0,1,200),
+            ('material','workflow_material_input','flow','{}','material',1,'h','[]','{}',1,1,200),
+            ('read','controller_tool_call','manager','{}','read',1,'h','[]','{"epoch":4,"session_id":"s","method":"workflow.outputs.read","status":"succeeded"}',0,1,200);"#,
+        )
+        .unwrap();
+    for (kind, id) in [
+        (
+            "controller_user_inputs",
+            json!(["manager", 100]).to_string(),
+        ),
+        ("workflow_material_inputs", "flow".into()),
+        (
+            "controller_material_sources",
+            json!(["manager", 4, "s"]).to_string(),
+        ),
+    ] {
+        let key = ResourceKey::new(kind, id);
+        let read = store.read_resources(std::slice::from_ref(&key)).unwrap();
+        assert_eq!(read[0].revision, 1, "{kind}");
+        assert_eq!(current_revision(&plain, &key).unwrap(), 1, "{kind}");
+    }
+}
+
 #[test]
 fn exceptional_and_missing_facts_use_the_exact_scheduling_snapshot() {
     let temp = tempfile::tempdir().unwrap();

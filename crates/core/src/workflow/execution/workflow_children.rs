@@ -12,6 +12,28 @@ use crate::{
     *,
 };
 use std::collections::{BTreeMap, BTreeSet};
+/// Which works of a collection wait for which others, by owner. A registered work names the
+/// ones before it by the key it was planned under. A name outside this collection was dealt
+/// with earlier and holds nobody back.
+fn members_before(members: &[Value]) -> BTreeMap<String, Vec<String>> {
+    let owner = |member: &Value| member["work_ref"]["id"].as_str().map(str::to_owned);
+    let owners: BTreeMap<&str, String> = members
+        .iter()
+        .filter_map(|member| Some((member["data"]["key"].as_str()?, owner(member)?)))
+        .collect();
+    members
+        .iter()
+        .filter_map(|member| {
+            let before: Vec<String> = member["data"]["dependencies"]
+                .as_array()?
+                .iter()
+                .filter_map(|key| owners.get(key.as_str()?).cloned())
+                .collect();
+            (!before.is_empty()).then_some((owner(member)?, before))
+        })
+        .collect()
+}
+
 impl WorkflowCommit<'_> {
     pub fn dispatch_native_children(
         &mut self,
@@ -54,6 +76,7 @@ impl WorkflowCommit<'_> {
             vec![None]
         };
         let frozen_members = members.iter().flatten().cloned().collect::<Vec<_>>();
+        let after = members_before(&frozen_members);
         let (_, guards) = crate::workflow_resources::live_workflow_chain(
             self.engine.store.as_ref(),
             &resources.record.id,
@@ -348,7 +371,7 @@ impl WorkflowCommit<'_> {
                     .encode_configuration_record(&candidate, &row)?,
             })?;
         }
-        self.new_record(record("workflow_children",execution.id.clone(),resources.record.scope.clone(),step.name.clone(),1,None,json!({"children":children,"foreach":foreach.is_some(),"collection":{"value":frozen_members},"max_concurrency":foreach.as_ref().map_or(1,|c|c.max_concurrency)}),true),"workflow-children")?;
+        self.new_record(record("workflow_children",execution.id.clone(),resources.record.scope.clone(),step.name.clone(),1,None,json!({"children":children,"foreach":foreach.is_some(),"collection":{"value":frozen_members},"after":after,"max_concurrency":foreach.as_ref().map_or(1,|c|c.max_concurrency)}),true),"workflow-children")?;
         Ok(())
     }
 }

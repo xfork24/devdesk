@@ -1,5 +1,8 @@
 //! Indexed, namespace-scoped reads for the project extension ledger.
-use crate::{Connection, load_table_filtered_params, project_records, storage};
+use crate::{
+    Connection, load_table_filtered_params, project_records,
+    runtime_queries::AFTER_UNFINISHED_WORK, storage,
+};
 use devdesk_core::concurrency::ResourceKey;
 use devdesk_domain::{Result, err, require};
 use serde::{Serialize, de::DeserializeOwned};
@@ -122,7 +125,7 @@ pub(super) fn read(conn: &Connection, key: &ResourceKey) -> Result<Option<Value>
                 String,
                 String,
             ) = decode_key(key)?;
-            let mut query = conn.prepare_cached(
+            let mut query = conn.prepare_cached(&format!(
                 "SELECT DISTINCT json_extract(w.data,'$.owner_id') AS owner_id
                  FROM governance_records w
                  JOIN projects p ON p.id=json_extract(w.data,'$.project_id')
@@ -135,8 +138,9 @@ pub(super) fn read(conn: &Connection, key: &ResourceKey) -> Result<Option<Value>
                        AND r.project_id=p.id AND r.resource_type=?3 AND r.owner_id=json_extract(w.data,'$.owner_id'))
                    AND NOT EXISTS(SELECT 1 FROM extension_operations o WHERE o.extension_id=?1
                        AND o.project_id=p.id AND o.kind=?4 AND o.owner_id=json_extract(w.data,'$.owner_id'))
-                 ORDER BY owner_id LIMIT 16",
-            ).map_err(storage)?;
+                   AND NOT {AFTER_UNFINISHED_WORK}
+                 ORDER BY owner_id LIMIT 16"
+            )).map_err(storage)?;
             let ids = query
                 .query_map(
                     [

@@ -36,7 +36,7 @@ impl WorkflowCommit<'_> {
         let result = json!({"id":root.record.id,"status":"queued","execution":execution,
             "plan_revision_id":root.instance.active_plan_revision_id,
             "control_version":root.instance.control_version,
-            "message":"并发额度已满，此步骤已排队，有空位时平台自动启动，不需要再次分派"});
+            "message":"还没有轮到此步骤，已排队，条件满足时平台自动启动，不需要再次分派"});
         let existing = one(self.engine.store.as_ref(), "governance", &id)?;
         let same_flow = |data: &Value| {
             data["plan_revision_id"] == root.instance.active_plan_revision_id

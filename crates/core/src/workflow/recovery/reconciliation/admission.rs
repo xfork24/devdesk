@@ -140,6 +140,9 @@ impl Engine {
                     && row["data"]["origin"]["kind"] == "runtime_coordinator"
             });
         let keeps_result = !stopped || timed_out || (!cancelled && manual_inspection(request));
+        // A cancelled step is one that somebody stopped, and nothing starts it again by itself. The
+        // time limit is a technical failure: the driver retries the step or the flow ends with it.
+        let halted = stopped && !timed_out;
         let mut next = resources.execution.clone();
         let recheck_output = next.status == StepExecutionStatus::Failed;
         let mut files = vec![];
@@ -248,7 +251,7 @@ impl Engine {
                 data["reconciliation_id"] = json!(request.id);
                 data["reconciliation_observation_id"] = json!(observed.resource.id);
                 commit.replace_record(&selected, call, data)?;
-                next.status = if stopped {
+                next.status = if halted {
                     StepExecutionStatus::Cancelled
                 } else {
                     StepExecutionStatus::Failed
@@ -491,7 +494,7 @@ impl Engine {
                         && !commit.execution_active(resources)?,
                     "原轮次、终态或活动执行已变化，不能核对失败",
                 )?;
-                record_stopped_agent_failure(&mut next, turn, stopped)?;
+                record_stopped_agent_failure(&mut next, turn, halted)?;
             }
             ReconciliationFact::InterruptedAgent { observation } => {
                 let sid = text(&observation["turn"], "session_id")?;
@@ -634,7 +637,7 @@ impl Engine {
                     resource: turn.resource,
                     value: raw,
                 })?;
-                next.status = if stopped {
+                next.status = if halted {
                     StepExecutionStatus::Cancelled
                 } else {
                     StepExecutionStatus::Failed
@@ -657,7 +660,7 @@ impl Engine {
                     "原输入意图、写者或副作用已变化",
                 )?;
                 commit.witness(reads.versions().iter().cloned())?;
-                next.status = if stopped {
+                next.status = if halted {
                     StepExecutionStatus::Cancelled
                 } else {
                     StepExecutionStatus::Failed
@@ -679,7 +682,7 @@ impl Engine {
                     "原补充输入的封存冲突回执已变化",
                 )?;
                 commit.witness(reads.versions().iter().cloned())?;
-                next.status = if stopped {
+                next.status = if halted {
                     StepExecutionStatus::Cancelled
                 } else {
                     StepExecutionStatus::Failed
@@ -718,7 +721,7 @@ impl Engine {
                         commit.replace_record(&selected, call, data)?;
                     }
                 }
-                next.status = if stopped {
+                next.status = if halted {
                     StepExecutionStatus::Cancelled
                 } else {
                     StepExecutionStatus::Failed
@@ -807,7 +810,7 @@ impl Engine {
                         value: raw,
                     })?;
                 }
-                next.status = if stopped {
+                next.status = if halted {
                     StepExecutionStatus::Cancelled
                 } else {
                     StepExecutionStatus::Failed

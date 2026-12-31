@@ -62,8 +62,11 @@ def build_upgrade_source(directory):
             source = json.loads((catalog / name).read_text())
             if source['identity'] == identity:
                 sources[int(source['revision'])] = (name, source)
-        retained = [r for r, (name, _) in sources.items() if r < cutoff and (
-            key != 'workflow_ref' or refs['task_workflow_ref'] in (catalog / name).read_text())]
+        # A record that names a removed revision would be rewritten below, and then differ
+        # from the record of the same revision in the package it is upgraded to.
+        retained = [r for r, (name, _) in sources.items() if r < cutoff
+                    and not any(f'"{gone}"' in (catalog / name).read_text() for gone in replaced)
+                    and (key != 'workflow_ref' or refs['task_workflow_ref'] in (catalog / name).read_text())]
         previous_revision = max(retained) if retained else 1
         assert previous_revision < cutoff
         previous = f'{identity}:{previous_revision}'

@@ -10,12 +10,24 @@ static ROLES: LazyLock<Value> = LazyLock::new(|| {
     .expect("role-coverage.json is valid")
 });
 
+fn split(reference: &str) -> Option<(String, u64)> {
+    let (identity, revision) = reference.rsplit_once(':')?;
+    Some((identity.to_owned(), revision.parse().ok()?))
+}
+
+/// The list describes the newest revision of a role. A package keeps the Agent of an earlier
+/// one bound for the older workflows that still name it, and that one is no gap.
+fn superseded(roles: &[&str], role: &str) -> bool {
+    split(role).is_some_and(|(identity, revision)| {
+        roles
+            .iter()
+            .filter_map(|other| split(other))
+            .any(|(other, later)| other == identity && later > revision)
+    })
+}
+
 /// `required` is met by the same identity at that revision or a later one.
 fn carries(held: &[String], required: &str) -> bool {
-    let split = |reference: &str| -> Option<(String, u64)> {
-        let (identity, revision) = reference.rsplit_once(':')?;
-        Some((identity.to_owned(), revision.parse().ok()?))
-    };
     let Some((identity, least)) = split(required) else {
         return false;
     };
@@ -38,9 +50,11 @@ fn required<'a>(roles: &'a Value, role: &str, agent: &str) -> &'a Value {
 
 pub(super) fn check(selected: &Selected) -> Value {
     let (id, title) = ("agents", "岗位技能");
+    let roles: Vec<&str> = selected.agents.iter().map(|b| b.role.as_str()).collect();
     let gaps: Vec<String> = selected
         .agents
         .iter()
+        .filter(|bound| !superseded(&roles, &bound.role))
         .filter_map(|bound| {
             let composition = match &bound.composition {
                 Ok(composition) => composition,
@@ -99,6 +113,14 @@ mod tests {
         assert!(carries(&held, "demo.skill-b:9"));
         assert!(!carries(&held, "demo.skill-a:4"));
         assert!(!carries(&held, "demo.skill:1"));
+    }
+
+    #[test]
+    fn only_the_newest_revision_of_a_role_is_held_to_the_list() {
+        let roles = ["demo.lead:2", "demo.lead:10", "demo.dev:1"];
+        assert!(superseded(&roles, "demo.lead:2"));
+        assert!(!superseded(&roles, "demo.lead:10"));
+        assert!(!superseded(&roles, "demo.dev:1"));
     }
 
     #[test]

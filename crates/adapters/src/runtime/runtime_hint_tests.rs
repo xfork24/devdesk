@@ -660,6 +660,64 @@ fn remembered_step_facts_follow_the_record() {
     agree(&[], "a finished workflow");
 }
 
+/// The worktree of a dependent work is created from what the earlier works delivered.
+#[test]
+fn a_work_waits_for_the_ones_before_it_and_no_longer() {
+    let conn = database();
+    conn.execute_batch(
+        r#"INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at) VALUES
+            ('a','workflow_instance','flow','{}','a',1,'h','[]','{"owner_id":"work-a","parent_execution_id":"step","status":"running"}',0,1,0),
+            ('b','workflow_instance','flow','{}','b',1,'h','[]','{"owner_id":"work-b","parent_execution_id":"step","status":"running"}',0,1,0),
+            ('c','workflow_instance','flow','{}','c',1,'h','[]','{"owner_id":"work-c","parent_execution_id":"step","status":"running"}',0,1,0),
+            ('group','workflow_children','step','{}','members',1,'h','[]','{"children":["a","b","c"],"after":{"work-c":["work-a","work-b"]}}',1,1,0);"#,
+    )
+    .unwrap();
+    let waiting = || -> Vec<String> {
+        conn.prepare(&format!(
+            "SELECT id FROM governance_records w WHERE type='workflow_instance' AND {AFTER_UNFINISHED_WORK} ORDER BY id"
+        ))
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap()
+    };
+    let complete = |id: &str| {
+        conn.execute(
+            "UPDATE governance_records SET data=json_set(data,'$.status','completed') WHERE id=?1",
+            [id],
+        )
+        .unwrap()
+    };
+    assert_eq!(waiting(), ["c"]);
+    complete("a");
+    assert_eq!(waiting(), ["c"]);
+    complete("b");
+    assert!(waiting().is_empty());
+}
+
+/// Closed records are most of a project's history. The hints ask for them by their indexed
+/// status and never parse them.
+#[test]
+fn closed_calls_and_requests_are_skipped_by_their_status() {
+    let conn = database();
+    for sql in [CONTROLLER_CALLS.to_owned(), open_improvements()] {
+        let steps = conn
+            .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+            .unwrap()
+            .query_map([], |row| row.get::<_, String>(3))
+            .unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .unwrap();
+        assert!(
+            steps
+                .iter()
+                .any(|step| step.contains("idx_runtime_work_seek (type=? AND <expr>=?)")),
+            "{steps:?}"
+        );
+    }
+}
+
 /// A queued step with the fields a real one carries; parsing cost follows their number.
 fn large_step(instance: &str, index: usize) -> Value {
     json!({"id":format!("{instance}-{index}"),"node_id":format!("node-{index:032}"),

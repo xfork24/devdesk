@@ -49,6 +49,9 @@ FAULTS = [
     ("refund", {"processing": True, "no_close": True}),
     ("charge", {"delay": 1500}),
 ]
+# The first question also ends the right to send. After the 600 ms of the other suites an order on a
+# slow machine loses one permit after the other, and waits longer for each new one.
+PROBE = {"after_ms": 5500, "pauses_ms": [500, 1000, 2000], "idle_ms": 1500}
 OVER = ("completed", "failed", "cancelled")
 
 
@@ -278,7 +281,9 @@ class Clerk:
 
 
 def chaos(args, layout):
-    with deployment(args, change=package, declared=declared()) as pool:
+    with deployment(
+        args, change=package, declared=declared(), capabilities={"probe": PROBE}
+    ) as pool:
         pool.cfg["retry_limit"] = 100
         pool.cfg["parallel_requests"] = 4
         pool.reset()

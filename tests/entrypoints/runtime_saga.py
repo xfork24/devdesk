@@ -155,10 +155,10 @@ def certificates(directory, names="IP:127.0.0.1"):
     return {"key": str(directory / "key.pem"), "cert": str(directory / "cert.pem")}
 
 
-def fixture(pool, change=package, declared=None, tls=False):
+def fixture(pool, change=package, declared=None, tls=False, capabilities=None):
     """`tls`: as in production, over HTTPS and with the default pauses between questions."""
     declared = declared or declarations()
-    options = {}
+    options = {"capabilities": capabilities} if capabilities else {}
     if tls:
         options = {
             "tls": certificates(pool.root / "authority"),
@@ -464,7 +464,7 @@ def patient(directory, manifest):
 
 
 @contextlib.contextmanager
-def deployment(args, change=package, declared=None, tls=False):
+def deployment(args, change=package, declared=None, tls=False, capabilities=None):
     """The signed service, its private adapters and three targets on disposable storage.
 
     `pool.reset()` starts Control, Runtime and two adapters on an empty namespace.
@@ -478,7 +478,7 @@ def deployment(args, change=package, declared=None, tls=False):
         root = Path(work)
         with infrastructure(root) as (name, cfg), Pool(root, cfg, args) as pool:
             pool.database = name
-            fixture(pool, change, declared, tls)
+            fixture(pool, change, declared, tls, capabilities)
             control = pool_sql(
                 pool,
                 "select system_identifier::text,current_database() from pg_control_system()",

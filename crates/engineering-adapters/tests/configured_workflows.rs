@@ -6836,7 +6836,8 @@ fn actual_git_candidate(
         *recorder.view_validator.lock().unwrap() = Some(adapter.clone());
         document["steps"][1]["dependencies"] = json!(["current", "writer"]);
         document["steps"][3]["confirmation"] = json!("human");
-        document["steps"].as_array_mut().unwrap().push(json!({"key":"writer","name":"写入实现","stage":"work","dependencies":["current"],"executor":{"type":"agent","role_ref":role["id"]},"task_instructions":"按冻结工作区修改 addition.txt。","inputs":{"workspace":{"type":"source","source":{"step":"current","port":"workspace"}}},"access":{"workspace_input":"workspace","writable_paths":["addition.txt"],"tool_refs":[DEFAULT_NATIVE_TOOL_ID]},"outputs":{"risks":{"delivery_ref":"fixture-delivery-object:1"}}}));
+        document["steps"].as_array_mut().unwrap().push(json!({"key":"design","name":"设计","stage":"work","dependencies":["current"],"executor":{"type":"control"}}));
+        document["steps"].as_array_mut().unwrap().push(json!({"key":"writer","name":"写入实现","stage":"work","dependencies":["current","design"],"executor":{"type":"agent","role_ref":role["id"]},"task_instructions":"按冻结工作区修改 addition.txt。","inputs":{"workspace":{"type":"source","source":{"step":"current","port":"workspace"}}},"access":{"workspace_input":"workspace","writable_paths":["addition.txt"],"tool_refs":[DEFAULT_NATIVE_TOOL_ID]},"outputs":{"risks":{"delivery_ref":"fixture-delivery-object:1"}}}));
     }
     if streamlined_checkpoint {
         document["steps"][1]["executor"]["tool_ref"] = json!("engineering-tool-checkpoint:2");
@@ -7378,6 +7379,41 @@ fn actual_git_candidate(
         assert_eq!(
             final_round["active_plan_revision_id"],
             before["active_plan_revision_id"]
+        );
+        drop(calls);
+        // Rework of a step before the writer restarts the writer as well. Its
+        // input still names the first version, its worktree holds the last one.
+        let third_checkpoint = final_snapshot.data["value"].clone();
+        command(
+            &engine,
+            "workflow.step.rework",
+            Some(instance_id),
+            json!({"step":"design","reason":"设计返工，实现从已封存的版本继续"}),
+        )
+        .unwrap();
+        recorder.writes.lock().unwrap().push((
+            std::path::Path::new(&work.path).join("addition.txt"),
+            "change after the design rework\n".into(),
+        ));
+        drive(&engine, 32);
+        let redesigned = instance(&engine, &run["id"]);
+        assert_eq!(
+            redesigned["steps"][3]["status"], "waiting_confirmation",
+            "{redesigned}"
+        );
+        let calls = recorder.calls.lock().unwrap();
+        let writer = calls
+            .iter()
+            .rfind(|call| call.configured_task.as_ref().unwrap().task["source"]["step"] == "writer")
+            .unwrap();
+        assert_eq!(
+            writer.turn.code_view.as_ref().unwrap()["revision"],
+            third_checkpoint["revision"]
+        );
+        let input = &writer.configured_task.as_ref().unwrap().task;
+        assert_eq!(
+            input["input_sources"]["workspace"]["rework_checkpoint"]["previous_workspace"]["revision"],
+            base
         );
         return;
     }
@@ -16377,11 +16413,8 @@ fn check_unadmitted_supplement(rejected: bool) {
         command(&e, "workflow.execution.reconcile", run["id"].as_str(), json!({"step":"study","execution_id":original["id"],"resolution":"inspect","reason":"Inspect the exact prepared supplemental input, admission and stopped writer facts; never infer a provider result"})).unwrap();
         drive(&e, 4);
         let reconciled = instance(&e, &run["id"])["steps"][0].clone();
-        assert!(
-            matches!(reconciled["status"].as_str(), Some("cancelled" | "failed")),
-            "Unsent supplemental input must have an explicit terminal classification: {}",
-            reconciled["status"]
-        );
+        // Nobody stopped it. As a cancelled step it would never be retried, and the flow never end.
+        assert_eq!(reconciled["status"], "failed", "{reconciled}");
         assert_eq!(reconciled["failure"]["effect"], "not_applied");
         assert_eq!(
             harness.calls.lock().unwrap().len(),

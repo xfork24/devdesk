@@ -199,6 +199,11 @@ impl Engine {
         if !unresolved {
             return Ok(false);
         }
+        // A finished read changed nothing: it is dropped, and the step ends as stopped.
+        commit.discard_stopped_read(resources, &selected)?;
+        if commit.has_changes() {
+            return Ok(true);
+        }
         commit.witness([version(&intent), version(&selected)])?;
         let message = "步骤已停止。停止前发起的操作是否已经完成还没有核对，重试此步骤会先核对";
         let mut next = execution.clone();

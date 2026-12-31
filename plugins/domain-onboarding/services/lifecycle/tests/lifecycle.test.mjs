@@ -193,3 +193,21 @@ test("补问必须同时引用已签条款、当前 H1 和委托修订，歧义�
   request.definition.contract.facts.push(fact);
   assert.equal(run(request, data).kind, "forward");
 });
+
+test("技术探索向申请人提的每个问题都带原步骤凭据，在别处答过时平台能关掉它", () => {
+  const question = (text) => snapshot({ questions: [{ proof: "q1", text }], bindings: ["software-development.solution-design"] });
+  const study = { question_id: "k", question: "单号怎样保存", clauses: ["口径"], model_revision: 1, alternatives: ["文本", "数值"] };
+  const sent = step(base(), question("@study " + JSON.stringify(study)));
+  assert.equal(sent.effect.kind, "call");
+  const edge = { call_key: sent.effect.call_key, call_revision: sent.effect.call_revision };
+  const observing = step(sent.state, {});
+  const adopting = step(observing.state, { ...edge, status: "completed", result: {
+    question_id: "k", model_revision: 1, clauses: ["口径"], service: "software-development.solution-design" } });
+  const choose = step(adopting.state, { ...edge, result: { question_id: "k", model_revision: 1, conclusion: "conditional" } });
+  assert.equal(choose.state.phase, "choose");
+  assert.deepEqual([choose.effect.data.binding, choose.effect.data.proof], ["respond", "q1"]);
+  assert.equal(step(choose.state, { closed: true }).effect.operation, "snapshot");
+  const again = step({ ...choose.state, phase: "inspect", jobs: [] }, question("@study " + JSON.stringify(study)));
+  assert.equal(again.state.phase, "paused");
+  assert.deepEqual([again.effect.data.binding, again.effect.data.proof], ["respond", "q1"]);
+});

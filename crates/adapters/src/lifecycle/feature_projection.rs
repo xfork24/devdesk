@@ -204,6 +204,13 @@ fn projection(root: &Path, source: &Connection, cuts: Cuts) -> Result<Arc<Projec
         CREATE INDEX cold_chat_session ON conversation_events(session_id,sequence);
         CREATE INDEX cold_chat_turn ON conversation_events(turn_id,sequence);
         CREATE INDEX cold_events_target ON events(target,id);
+        -- The scheduling hints look for unfinished work. Archived work has none, and only an
+        -- index like those of the project keeps them from reading all of it to find out.
+        CREATE INDEX cold_governance_status ON governance_records(type,json_extract(data,'$.status'),id);
+        CREATE INDEX cold_active_turn ON turns(status,session_id)
+            WHERE status NOT IN ('queued','completed','failed','cancelled');
+        CREATE INDEX cold_open_turn ON turns(session_id)
+            WHERE status NOT IN ('completed','failed','cancelled');
     ",
     )
     .map_err(storage)?;

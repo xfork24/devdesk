@@ -1,4 +1,5 @@
 //! Finite scheduling hints. Dispatch still checks authoritative domain facts.
+use crate::runtime_queries::AFTER_UNFINISHED_WORK;
 use crate::step_facts::StepFactsMemo;
 use crate::*;
 use devdesk_core::read_models::SchedulingHints;
@@ -97,7 +98,7 @@ fn stages(
         "EXISTS(SELECT 1 FROM governance_records c WHERE c.type='workflow_driver' AND json_extract(c.data,'$.mode')='rust' AND {})",
         runtime_queries::DRIVER_WORK_PENDING,
     );
-    let extensions = "EXISTS(SELECT 1 FROM extension_operations WHERE runnable=1)
+    let extensions = format!("EXISTS(SELECT 1 FROM extension_operations WHERE runnable=1)
          OR EXISTS(SELECT 1 FROM governance_records w
             JOIN extension_resources template ON template.project_id=w.owner_project AND template.affects_catalog=1
             WHERE w.type='workflow_instance'
@@ -106,7 +107,8 @@ fn stages(
               AND NOT EXISTS(SELECT 1 FROM extension_resources r WHERE r.project_id=template.project_id
                   AND r.extension_id=template.extension_id AND r.resource_type=template.resource_type AND r.owner_id=json_extract(w.data,'$.owner_id'))
               AND NOT EXISTS(SELECT 1 FROM extension_operations o WHERE o.project_id=template.project_id
-                  AND o.extension_id=template.extension_id AND o.owner_id=json_extract(w.data,'$.owner_id')))";
+                  AND o.extension_id=template.extension_id AND o.owner_id=json_extract(w.data,'$.owner_id'))
+              AND NOT {AFTER_UNFINISHED_WORK})");
     let work = &[
         (
             S::Conversations,
@@ -130,7 +132,7 @@ fn stages(
             S::Platform,
             "EXISTS(SELECT 1 FROM governance_records WHERE (type IN ('platform_call','platform_test_cleanup','agent_context_call') AND json_extract(data,'$.status') IN ('prepared','running')) OR (type='agent_channel' AND json_extract(data,'$.status')='queued') OR (type='platform_reply_work' AND json_extract(data,'$.status')='pending'))",
         ),
-        (S::Extensions, extensions),
+        (S::Extensions, extensions.as_str()),
         (
             S::PlanChanges,
             "EXISTS(SELECT 1 FROM governance_records WHERE type='workflow_change' AND json_extract(data,'$.status') IN ('prepared','waiting_quiescence'))",
@@ -241,9 +243,10 @@ fn hints(
         .map_err(storage)?;
     let running_conversations = running(&tx)?;
     let stages = stages(&tx, clock, memo, facts)?;
-    // The full-snapshot path has no rollup. An idle cache still needs the
-    // next timer even when no new durable event will wake this project.
-    let next_wake_ms = if facts.is_none() && stages.is_empty() {
+    // The full-snapshot path has no rollup. The cached hints still need the next timer,
+    // because no durable event wakes this project then. This holds for a pending project
+    // too: its stages may all wait for a commit.
+    let next_wake_ms = if facts.is_none() {
         full_snapshot_deadline(&tx, clock.wall_ms)?
     } else {
         next_wake_ms
@@ -358,6 +361,28 @@ fn fallback_clock_includes_provider_and_controller_deadlines() {
             (now < 500).then_some(now + 100)
         );
     }
+}
+
+/// The driver of a run that waits for a person is always pending. The project still has to be
+/// read again when the next deadline passes.
+#[test]
+fn a_pending_project_reports_its_next_deadline() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_engineering_connection(&dir.path().join("project.sqlite3")).unwrap();
+    db.execute_batch(
+        r#"INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at) VALUES
+            ('run','workflow_instance','run','{}','run',1,'hash','[]','{"status":"running","root_instance_id":"run","steps":[]}',0,1,0),
+            ('driver','workflow_driver','run','{}','driver',1,'hash','[]','{"mode":"rust"}',0,1,0),
+            ('manager','workflow_controller','run','{}','manager',1,'hash','[]','{"status":"paused","resume_at":300}',0,1,0);"#,
+    )
+    .unwrap();
+    let clock = ExecutionClockAnchor {
+        wall_ms: 100,
+        ..runtime_queries::utc_clock()
+    };
+    let hints = hints(&db, &clock, &StepFactsMemo::default(), None, None).unwrap();
+    assert_eq!(hints.stages, [devdesk_core::SchedulingStage::Drivers]);
+    assert_eq!(hints.next_wake_ms, Some(300));
 }
 
 /// A turn whose outcome is unknown waits for its workflow or a person once nobody can write

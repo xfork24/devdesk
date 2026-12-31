@@ -438,7 +438,8 @@ impl Facts<'_> {
             open.is_empty(),
             &format!("研发方独立评审没有判定 {} 通过", open.join("、")),
         )?;
-        Ok(json!({"cases":tests["cases"],"regressions":tests["regressions"]}))
+        Ok(json!({"cases":tests["cases"],"criteria":tests["criteria"],
+            "regressions":tests["regressions"]}))
     }
 
     fn check(&self, id: &str) -> Finding {

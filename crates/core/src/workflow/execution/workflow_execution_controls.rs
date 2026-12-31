@@ -12,7 +12,7 @@ impl WorkflowCommit<'_> {
     // Cancellation can revoke workflow authority between an observation and
     // its admission. Discard only a proven, finished, read-only call. Keep
     // the original rejection and observation, without admitting the output.
-    fn discard_stopped_read(
+    pub(crate) fn discard_stopped_read(
         &mut self,
         resources: &WorkflowResources,
         selected: &ResourceSnapshot,

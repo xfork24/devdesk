@@ -66,6 +66,11 @@ impl Allowance<'_> {
             && self.direct("workflow.decision.request")
     }
 
+    /// The manager can call the method, or ask a person to allow it.
+    pub(crate) fn usable(&self, method: &str) -> bool {
+        self.direct(method) || self.needs_person(method)
+    }
+
     /// The entry as this manager may use it, or `None` when it may not use it at all.
     pub(crate) fn offer(&self, entry: Value) -> Option<Value> {
         let method = entry["operation"].as_str().unwrap_or_default().to_owned();
@@ -227,6 +232,7 @@ impl Engine {
                     approvals: &approvals,
                     delegations: &delegations,
                     agent_driven: driver.value.is_some(),
+                    allowance: &allowance,
                 };
                 let mut phases = BTreeSet::new();
                 for execution in &member.instance.steps {

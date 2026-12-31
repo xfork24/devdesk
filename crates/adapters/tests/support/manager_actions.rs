@@ -467,6 +467,85 @@ fn the_list_follows_the_managers_policy_and_separates_remarks_from_plan_changes(
     );
 }
 
+/// The team manager without the tool that hands a whole phase to the platform.
+fn step_manager(e: &Engine) -> Id {
+    let shipped = crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager");
+    let state = e.store.snapshot().unwrap();
+    let mut agent = state.configuration(shipped).unwrap().source();
+    let mut capability = state
+        .configuration(agent.refs["capability_ref"].as_str().unwrap())
+        .unwrap()
+        .source();
+    let held = capability.refs["tools"].as_array().unwrap();
+    let kept: Vec<_> = held
+        .iter()
+        .filter(|tool| !tool.as_str().unwrap().contains("segment-dispatch"))
+        .cloned()
+        .collect();
+    assert_eq!(kept.len() + 1, held.len());
+    capability.identity = "step-manager-capability".into();
+    capability.refs.insert("tools".into(), json!(kept));
+    let capability = capability.into_record().unwrap();
+    agent.identity = "step-manager".into();
+    agent
+        .refs
+        .insert("capability_ref".into(), json!(capability.id));
+    let agent = agent.into_record().unwrap();
+    e.store
+        .seed_fixture_state(None, &mut |state| {
+            state.governance.extend([capability.clone(), agent.clone()]);
+            Ok(Value::Null)
+        })
+        .unwrap();
+    agent.id
+}
+
+#[test]
+fn a_manager_without_the_phase_tool_is_offered_the_steps_of_the_phase() {
+    let phased = || {
+        let mut document = document();
+        document["stages"][0]["dispatch"] = json!({"primary":"one","reviews":["two"]});
+        document["steps"][1] = agent_step(
+            "two",
+            "software-development.role-reviewer:2",
+            json!({"dependencies":["one"]}),
+        );
+        document
+    };
+    let first = |script: &Script| script.wakeups()[0]["possible_actions"]["available"][0].clone();
+
+    let directory = tempfile::tempdir().unwrap();
+    let whole = Script::new(|_| Move::Hold, |_, _| unreachable!());
+    let (e, _, _) = managed(directory.path(), &whole, phased());
+    drive(&e, 6);
+    assert_eq!(first(&whole)["operation"], "workflow.segment.dispatch");
+
+    let directory = tempfile::tempdir().unwrap();
+    let single = Script::new(|_| Move::Hold, |_, _| unreachable!());
+    let mut e = engine(directory.path());
+    e.harness = single.clone();
+    let agent = step_manager(&e);
+    let root = start(&e, phased());
+    cmd(
+        &e,
+        "orchestration.open",
+        Some(&root),
+        json!({"role_ref":"software-development.role-team-manager:2","agent_ref":agent}),
+    )
+    .unwrap();
+    cmd(
+        &e,
+        "workflow.driver.select",
+        Some(&root),
+        json!({"mode":"agent"}),
+    )
+    .unwrap();
+    drive(&e, 6);
+    let offer = first(&single);
+    assert_eq!(offer["operation"], "workflow.step.dispatch", "{offer}");
+    assert_eq!(offer["step"], "one");
+}
+
 #[test]
 fn a_message_reaches_the_running_turn_once() {
     let directory = tempfile::tempdir().unwrap();

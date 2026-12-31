@@ -286,7 +286,8 @@ pub(crate) fn execute(app: &App, project: &str, request: &Value, effect: &Value)
                 baseline["active"] == true && baseline["digest"] == digest,
                 "领域包基线已变化，请重新选择并确认",
             )?;
-            Ok(baseline)
+            let engine = w.project_engine(Some(project))?;
+            domains::with_signed_cases(&engine, baseline)
         }
         (Some("status"), "query.workflow_instance") => {
             let execution = text(effect, "execution_id")?;

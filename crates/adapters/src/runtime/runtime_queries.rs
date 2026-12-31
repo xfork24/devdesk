@@ -114,6 +114,16 @@ pub(super) const CONTROLLER_TIMEOUT_RECOVERY_READY: &str = "(
    AND e.writer_revoked=0)
  )";
 
+/// Whether flow `w` is a member of a collection whose work comes after works that are not
+/// finished. Its workspace starts from what they delivered, so it is not created before.
+pub(super) const AFTER_UNFINISHED_WORK: &str = r#"EXISTS(SELECT 1 FROM governance_records g
+   JOIN json_each(g.data,'$.after."'||json_extract(w.data,'$.owner_id')||'"') earlier
+   WHERE g.rowid=(SELECT latest.rowid FROM governance_records latest WHERE latest.type='workflow_children'
+       AND latest.definition_id=json_extract(w.data,'$.parent_execution_id') ORDER BY latest.rowid DESC LIMIT 1)
+     AND NOT EXISTS(SELECT 1 FROM json_each(g.data,'$.children') member
+       JOIN governance_records c ON c.id=member.value AND c.type='workflow_instance'
+       WHERE json_extract(c.data,'$.owner_id')=earlier.value AND json_extract(c.data,'$.status')='completed'))"#;
+
 // Completed roots keep their driver for history, but must not consume cursor
 // turns for runnable roots. Retirement is recoverable even on a terminal root.
 pub(super) const DRIVER_WORK_PENDING: &str = "(
@@ -472,16 +482,25 @@ pub(super) fn observations_from(
     Ok(ready || improvement_ready(conn, clock.wall_ms, native)?)
 }
 
+/// The improvement requests that are not closed. The status is indexed and decides
+/// `archivable`, so the text of closed requests, most of a project's, is not parsed.
+fn open_improvements() -> String {
+    let open = ImprovementStatus::ACTIVE.map(|status| json!(status).to_string());
+    format!(
+        "SELECT data FROM governance_records WHERE type='workflow_improvement_request'
+           AND json_extract(data,'$.status') IN ({})
+           AND json_extract(data,'$.lifecycle.archivable')=0",
+        open.join(",").replace('"', "'")
+    )
+}
+
 /// Whether an open improvement request can go on. The few open requests are read first and
 /// what each one names is looked up by its id: a join would make SQLite copy whole tables
 /// whenever the connection reads through merged views, because no key reaches inside those.
 fn improvement_ready(conn: &Connection, now: u64, native: bool) -> Result<bool> {
     let source = |sql: &str| crate::scheduling_read::source_sql(sql.into(), native);
     let mut open = conn
-        .prepare_cached(&source(
-            "SELECT data FROM governance_records WHERE type='workflow_improvement_request'
-               AND json_extract(data,'$.lifecycle.archivable')=0",
-        ))
+        .prepare_cached(&source(&open_improvements()))
         .map_err(storage)?;
     let mut requests = open.query([]).map_err(storage)?;
     while let Some(request) = requests.next().map_err(storage)? {
@@ -592,13 +611,15 @@ pub(super) fn native_prepared(conn: &Connection, id: &str) -> Result<bool> {
 fn controller_calls_pending(conn: &Connection) -> Result<bool> {
     controller_calls_from(conn, false)
 }
+// The status comes first on its own, so that SQLite answers from the index and does not parse
+// every call a manager ever made.
+const CONTROLLER_CALLS: &str = "SELECT EXISTS(SELECT 1 FROM governance_records c
+    WHERE c.type='controller_tool_call' AND json_extract(c.data,'$.status') IN ('prepared','succeeded','failed')
+      AND (json_extract(c.data,'$.status')='prepared'
+        OR NOT EXISTS(SELECT 1 FROM governance_records r WHERE r.type='controller_tool_reply' AND r.definition_id=c.id)))";
 pub(super) fn controller_calls_from(conn: &Connection, native: bool) -> Result<bool> {
     let _span = performance::Span::new("runtime.pending_read");
-    let sql = crate::scheduling_read::source_sql(
-        "SELECT EXISTS(SELECT 1 FROM governance_records c
-            WHERE c.type='controller_tool_call' AND (json_extract(c.data,'$.status')='prepared'
-              OR (json_extract(c.data,'$.status') IN ('succeeded','failed')
-                AND NOT EXISTS(SELECT 1 FROM governance_records r WHERE r.type='controller_tool_reply' AND r.definition_id=c.id))))".into(),native);
+    let sql = crate::scheduling_read::source_sql(CONTROLLER_CALLS.into(), native);
     crate::scheduling_read::observed_row(conn, &sql, [], |row| row.get(0))
 }
 

@@ -319,9 +319,28 @@ pub(super) fn cited(criteria: &Value, outputs: &[(String, Value)]) -> Value {
             })
         })
         .collect();
+    // The signed statement asks for tests in its own words too. The approving review says
+    // which test shows each of them; a count of passed tests does not.
+    let criteria_met: Vec<Value> = outputs
+        .iter()
+        .rev()
+        .find(|(_, review)| review["approve"] == true && review["criteria"].is_array())
+        .into_iter()
+        .flat_map(|(execution, review)| {
+            review["criteria"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|row| {
+                    row["verdict"] == "passed"
+                        && row["id"].as_str().is_some_and(|id| !case_kinds::is_kind(id))
+                })
+                .map(move |row| json!({"id":row["id"],"review":execution,"evidence":row["evidence"]}))
+        })
+        .collect();
     json!({"wanted":case_kinds::ids(criteria).collect::<Vec<_>>(),
         "cases":case_kinds::ids(criteria).filter_map(rows).collect::<Vec<_>>(),
-        "regressions":regressions})
+        "criteria":criteria_met,"regressions":regressions})
 }
 
 /// The receipt of tests the platform itself ran in an isolated copy of one commit.

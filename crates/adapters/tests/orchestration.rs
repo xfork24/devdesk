@@ -8345,12 +8345,11 @@ fn parallel_dispatches_do_not_fail_on_versions_the_caller_never_stated() {
     );
 }
 
-#[test]
-fn one_root_schedules_three_bound_entities_with_concurrency_and_human_gate() {
-    let dir = tempfile::tempdir().unwrap();
-    let e = engine(dir.path());
-    let anchor = start(&e, document());
-    let project = runtime(&e, &anchor)["runtime"]["project_id"]
+/// A running root with three bound works, at most two at a time. A waits for a person. Each
+/// member carries `data` as the domain registered it.
+fn three_bound_works(e: &Engine, data: [Value; 3]) -> (Id, [Id; 3], Vec<Id>) {
+    let anchor = start(e, document());
+    let project = runtime(e, &anchor)["runtime"]["project_id"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -8390,21 +8389,22 @@ fn one_root_schedules_three_bound_entities_with_concurrency_and_human_gate() {
         )
         .unwrap();
     }
-    let item = cmd(&e, "delivery_type.create", None, json!({"name":"bound item","spec_refs":["fixture-spec:1"],"data":{"format":"json","content_schema":{"type":"object"}}})).unwrap();
-    let items = cmd(&e, "delivery_type.create", None, json!({"name":"bound items","spec_refs":["fixture-spec:1"],"data":{"format":"json","content_schema":{"type":"array","items":{"type":"object"}}}})).unwrap();
-    let draft = cmd(&e, "workflow.create", None, json!({"name":"bound child","document":{"schema_version":900,"stages":[{"key":"work","name":"work"}],"inputs":{"item":{"delivery_ref":item["id"]}},"steps":[
+    let item = cmd(e, "delivery_type.create", None, json!({"name":"bound item","spec_refs":["fixture-spec:1"],"data":{"format":"json","content_schema":{"type":"object"}}})).unwrap();
+    let items = cmd(e, "delivery_type.create", None, json!({"name":"bound items","spec_refs":["fixture-spec:1"],"data":{"format":"json","content_schema":{"type":"array","items":{"type":"object"}}}})).unwrap();
+    let draft = cmd(e, "workflow.create", None, json!({"name":"bound child","document":{"schema_version":900,"stages":[{"key":"work","name":"work"}],"inputs":{"item":{"delivery_ref":item["id"]}},"steps":[
         {"key":"gate","name":"A waits for a Human","stage":"work","executor":{"type":"control"},"condition":{"op":"equals","source":{"step":"$input","port":"item","pointer":"/key"},"value":"A"},"confirmation":"human"},
         {"key":"finish","name":"complete item","stage":"work","dependencies":["gate"],"executor":{"type":"control"}}
     ]}})).unwrap();
-    let child = cmd(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
-    let draft = cmd(&e, "workflow.create", None, json!({"name":"three bound entities","document":{"schema_version":901,"stages":[{"key":"work","name":"work"}],"inputs":{"owner":{"delivery_ref":item["id"]},"items":{"delivery_ref":items["id"]}},"steps":[{"key":"members","name":"members","stage":"work","executor":{"type":"workflow","workflow_ref":child["id"],"work_binding":{"input":"item","pointer":"/work_ref"},"foreach":{"source":{"step":"$input","port":"items"},"item_input":"item","max_concurrency":2,"min_items":3}}}]}})).unwrap();
-    let parent = cmd(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
+    let child = cmd(e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
+    let draft = cmd(e, "workflow.create", None, json!({"name":"three bound entities","document":{"schema_version":901,"stages":[{"key":"work","name":"work"}],"inputs":{"owner":{"delivery_ref":item["id"]},"items":{"delivery_ref":items["id"]}},"steps":[{"key":"members","name":"members","stage":"work","executor":{"type":"workflow","workflow_ref":child["id"],"work_binding":{"input":"item","pointer":"/work_ref"},"foreach":{"source":{"step":"$input","port":"items"},"item_input":"item","max_concurrency":2,"min_items":3}}}]}})).unwrap();
+    let parent = cmd(e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
     let members: Vec<_> = [0, 1, 2]
         .into_iter()
         .map(|index| {
             json!({
                 "key": (["A", "B", "C"][index]),
                 "id": members_ids[index],
+                "data": data[index],
                 "work_ref": {"kind": "entity", "id": members_ids[index], "project": project},
             })
         })
@@ -8434,7 +8434,7 @@ fn one_root_schedules_three_bound_entities_with_concurrency_and_human_gate() {
         .unwrap()
         .to_owned();
     cmd(
-        &e,
+        e,
         "workflow.step.dispatch",
         Some(&root),
         json!({"step":"members"}),
@@ -8458,14 +8458,22 @@ fn one_root_schedules_three_bound_entities_with_concurrency_and_human_gate() {
                 .clone()
         })
         .collect();
-    let policy = rust_policy(&e, 16);
+    let policy = rust_policy(e, 16);
     cmd(
-        &e,
+        e,
         "workflow.driver.select",
         Some(&root),
         json!({"mode":"rust","policy_ref":policy}),
     )
     .unwrap();
+    (root, members_ids, children)
+}
+
+#[test]
+fn one_root_schedules_three_bound_entities_with_concurrency_and_human_gate() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let (root, members_ids, children) = three_bound_works(&e, [json!({}), json!({}), json!({})]);
     let tick = || {
         e.drive_rust_workflows().unwrap();
         e.evaluate_workflows().unwrap();
@@ -8503,6 +8511,69 @@ fn one_root_schedules_three_bound_entities_with_concurrency_and_human_gate() {
     for child in &children {
         assert_eq!(runtime(&e, child)["runtime"]["status"], "completed");
     }
+}
+
+/// C comes after A, which waits for a person. The free slot goes to B and stays empty then.
+#[test]
+fn a_bound_work_starts_after_the_ones_it_depends_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let member = |key: &str, after: &[&str]| json!({"key":key,"dependencies":after});
+    // A name from outside the collection was dealt with earlier.
+    let (root, _, children) = three_bound_works(
+        &e,
+        [
+            member("A", &[]),
+            member("B", &["earlier"]),
+            member("C", &["A", "B"]),
+        ],
+    );
+    let status = |child: &Id| runtime(&e, child)["runtime"]["status"].clone();
+    let untouched = |child: &Id| {
+        let view = runtime(&e, child);
+        view["runtime"]["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|step| step["status"] == "queued" || step["status"] == "pending")
+    };
+    for _ in 0..96 {
+        e.drive_rust_workflows().unwrap();
+        e.evaluate_workflows().unwrap();
+    }
+    let view = runtime(&e, &children[0]);
+    let gate = &view["runtime"]["steps"][0];
+    assert_eq!(gate["status"], "waiting_confirmation");
+    assert_eq!(status(&children[1]), "completed");
+    assert!(untouched(&children[2]), "{}", runtime(&e, &children[2]));
+    // A manager that asks for it is told that it waits in the queue.
+    let first = runtime(&e, &children[2])["runtime"]["steps"][0]["step"].clone();
+    let asked = cmd(
+        &e,
+        "workflow.step.dispatch",
+        Some(&children[2]),
+        json!({"step":first}),
+    );
+    assert!(
+        asked
+            .as_ref()
+            .is_ok_and(|reply| reply["status"] == "queued")
+            || asked
+                .as_ref()
+                .is_err_and(|error| error.code == "foreach_capacity"),
+        "{asked:?}"
+    );
+    assert!(untouched(&children[2]));
+    cmd(&e, "workflow.step.confirm", Some(&children[0]), json!({"step":"gate","input_digest":gate["input_digest"],"outputs":gate["outputs"],"reason":"Fixture Human signs the exact waiting gate"})).unwrap();
+    for _ in 0..128 {
+        e.drive_rust_workflows().unwrap();
+        e.evaluate_workflows().unwrap();
+        if status(&root) == "completed" {
+            break;
+        }
+    }
+    assert_eq!(status(&children[2]), "completed");
+    assert_eq!(status(&root), "completed");
 }
 
 #[test]

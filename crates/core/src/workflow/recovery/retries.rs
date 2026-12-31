@@ -1325,6 +1325,45 @@ impl Engine {
         if previous["revision"] == actual["revision"] {
             return Ok(None);
         }
+        let checkpoint = self.sealed_checkpoint(commit, resources, previous, actual)?;
+        require(checkpoint.is_some(), "当前代码头缺少该实例的真实平台快照")?;
+        Ok(checkpoint)
+    }
+
+    /// A rework of an earlier step restarts the writers after it. The input of
+    /// such a writer still names the version the plan started from, while its
+    /// workspace holds what this run sealed since. Without a sealed version the
+    /// dispatch check decides, as for any other difference.
+    pub(crate) fn restarted_writer_checkpoint(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        resources: &WorkflowResources,
+        workspace: &Value,
+    ) -> Result<Option<ReworkWorkspaceCheckpoint>> {
+        if workspace["owner_id"] != resources.instance.owner_id {
+            return Ok(None);
+        }
+        let Some(head) = crate::extension_spi::workspace_revision(self, &resources.instance)?
+        else {
+            return Ok(None);
+        };
+        commit.witness([version(&head)])?;
+        match &head.value {
+            Some(actual) if actual["revision"] != workspace["revision"] => {
+                self.sealed_checkpoint(commit, resources, workspace, actual)
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// The snapshot this run took of the registered code head, if it took one.
+    fn sealed_checkpoint(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        resources: &WorkflowResources,
+        previous: &Value,
+        actual: &Value,
+    ) -> Result<Option<ReworkWorkspaceCheckpoint>> {
         let output = one(
             self.store.as_ref(),
             "workflow_snapshot_checkpoint",
@@ -1342,7 +1381,9 @@ impl Engine {
             .to_string(),
         )?;
         commit.witness([version(&output)])?;
-        require(output.value.is_some(), "当前代码头缺少该实例的真实平台快照")?;
+        if output.value.is_none() {
+            return Ok(None);
+        }
         let row = crate::platform_facts::restored(self, &output)?;
         let call = one(
             self.store.as_ref(),

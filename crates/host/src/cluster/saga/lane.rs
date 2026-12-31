@@ -3,8 +3,6 @@
 use super::*;
 
 const LANE: &str = "saga_lane";
-/// Longer than any answer takes. An adapter that died gives its places back after this time.
-const MARGIN_MS: u64 = 2_500;
 
 /// `capabilities.traffic` of the certificate. By default four calls at once, at any distance.
 #[derive(serde::Deserialize)]
@@ -65,7 +63,9 @@ pub(super) fn enter(c: &Cluster, t: &mut Tx, target: &str, call: &str) -> Outcom
         return Ok(false);
     }
     let mut calls = held(&lane, t.now);
-    let until = t.now + wire::patience(&cert)?.as_millis() as u64 + MARGIN_MS;
+    // Longer than a call takes from its permit to its answer. An adapter that died gives its
+    // places back after this time.
+    let until = t.now + c.ttl + wire::patience(&cert)?.as_millis() as u64;
     calls.insert(call.to_owned(), json!(until));
     let next = t.now + traffic.interval_ms;
     t.put(LANE, target, &json!({"calls":calls,"next":next}), None)?;

@@ -169,6 +169,62 @@ pub(super) fn check_merge(baseline: &Value, proposal: &Value) -> Result<()> {
     )
 }
 
+/// The signed cases of the services a request builds on. Not part of the package.
+const SIGNED_CASES: &str = "signed_cases";
+
+/// Hands the request the cases its regression has to repeat: a new run cannot read the
+/// records of the run that signed them. Holdouts stay sealed.
+pub(crate) fn with_signed_cases(engine: &Engine, mut baseline: Value) -> Result<Value> {
+    let Some(id) = baseline["source"]["confirmation"].as_str() else {
+        return Ok(baseline);
+    };
+    let read = |id: &str, kind: &str| -> Result<Option<Value>> {
+        let row = one(engine.store.as_ref(), "governance", id)?;
+        if row.value.is_none() {
+            return Ok(None);
+        }
+        let row = restored(engine, &row)?;
+        Ok((row.r#type == kind && row.immutable).then_some(row.data))
+    };
+    // Signed on another Host, or in another project: there is nothing to read here.
+    let Some(signature) = read(id, "workflow_confirmation")? else {
+        return Ok(baseline);
+    };
+    let Some(output) = signature["outputs"]["result"].as_str() else {
+        return Ok(baseline);
+    };
+    let Some(signed) = read(output, "workflow_output")? else {
+        return Ok(baseline);
+    };
+    let cases = public_cases(&signed["value"]["verification"]);
+    if !cases.is_empty() {
+        baseline[SIGNED_CASES] = json!([{
+            "business_id": signed["value"]["verification"]["business_id"],
+            "definition": output, "cases": cases}]);
+    }
+    Ok(baseline)
+}
+
+fn public_cases(verification: &Value) -> Vec<Value> {
+    verification["cases"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .filter(|(_, case)| {
+            matches!(
+                case["kind"].as_str(),
+                Some("positive" | "negative" | "regression")
+            )
+        })
+        .map(|(at, case)| {
+            let mut case = case.clone();
+            case["path"] = json!(format!("/verification/cases/{at}"));
+            case
+        })
+        .collect()
+}
+
 pub(super) fn preconfirm(
     workspace: &Workspace,
     engine: &Engine,
@@ -216,6 +272,10 @@ pub(super) fn preconfirm(
     let mut comparable = current.clone();
     if original.get("services").is_none() && decision["verification"]["kind"] != "service" {
         comparable.as_object_mut().unwrap().remove("services");
+    }
+    let mut original = original;
+    if let Some(fields) = original.as_object_mut() {
+        fields.remove(SIGNED_CASES);
     }
     require(
         original == comparable,
@@ -277,6 +337,22 @@ fn drift(current: &Value, change: &Value, held: &Value) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_request_gets_the_public_signed_cases_and_no_holdout() {
+        let cases = public_cases(&json!({"cases":[
+            {"kind":"positive","expected":{"sequence":1}},
+            {"kind":"holdout","expected":{"sequence":9}},
+            {"kind":"regression","expected":{"sequence":2}},
+            {"expected":{"sequence":8}}]}));
+        assert_eq!(
+            json!(cases),
+            json!([
+                {"kind":"positive","expected":{"sequence":1},"path":"/verification/cases/0"},
+                {"kind":"regression","expected":{"sequence":2},"path":"/verification/cases/2"}])
+        );
+        assert!(public_cases(&Value::Null).is_empty());
+    }
+
     #[test]
     fn a_refused_delegation_names_what_changed() {
         let basis = json!({"repository":"a/b","engineering":"p","package_path":".","commit":"c1"});

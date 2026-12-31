@@ -123,10 +123,7 @@ export function inspect(c) {
     const marker = /^@study(?=\s|\{|$)/u.exec(text.trimStart());
     if (marker)
       return startStudy(c, text.trimStart().slice(marker[0].length).trim());
-    return prompt("response", text, [], {
-      binding: "respond",
-      proof: s.question.proof,
-    });
+    return prompt("response", text);
   }
   const pending = receipt.decisions.find(
     (d) => d.status === "waiting_confirmation" && !d.signed,

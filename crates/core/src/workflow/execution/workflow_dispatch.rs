@@ -12,6 +12,8 @@ use crate::{
     workflow_resources::{WorkflowResources, version},
     *,
 };
+use std::collections::BTreeSet;
+
 impl WorkflowCommit<'_> {
     pub fn runtime_intent(
         &mut self,
@@ -225,10 +227,20 @@ impl WorkflowCommit<'_> {
         if let Some(name) = &step.access.workspace_input
             && let Some(value) = next.inputs.get(name).cloned()
         {
-            next.inputs.insert(
-                name.clone(),
-                crate::configured_runtime::checkpoint_workspace(&next, &value),
-            );
+            let mut effective = crate::configured_runtime::checkpoint_workspace(&next, &value);
+            if next.rework.is_some()
+                && !step.access.writable_paths.is_empty()
+                && let Some(checkpoint) = self
+                    .engine
+                    .restarted_writer_checkpoint(self, resources, &effective)?
+            {
+                effective = checkpoint.workspace.clone();
+                next.rework_workspace = Some(ReworkWorkspaceCheckpoint {
+                    previous_workspace: value,
+                    ..checkpoint
+                });
+            }
+            next.inputs.insert(name.clone(), effective);
         }
         self.require_writer_workspace(resources, step, &next)?;
         next.input_digest = configuration_hash(&next.inputs);
@@ -256,7 +268,18 @@ impl WorkflowCommit<'_> {
                 next.agent_revision_id = Some(agent.clone());
                 self.runtime_intent(resources,&next,"session.open",&instance.owner_id,Some(owner.owner.revision),json!({"agent":agent,"work_type":"workflow","configured_execution_id":next.id,"step_session_id":next.step_session_id,"session_round":next.session_round}))?;
             }
-            StepExecutor::Tool { arguments, .. } => {
+            StepExecutor::Tool {
+                tool_ref,
+                arguments,
+                ..
+            } => {
+                self.restart_sealing_step(
+                    resources,
+                    &mut next,
+                    tool_ref,
+                    arguments.get("workspace"),
+                    &selected.facts,
+                )?;
                 let args = crate::configured_runtime::frozen_tool_arguments(
                     &selected.facts,
                     arguments,
@@ -327,6 +350,47 @@ impl WorkflowCommit<'_> {
         execution: &StepExecution,
     ) -> Result<()> {
         self.check_writer_workspace(resources, step, execution, None)
+    }
+
+    /// The step that seals the work of a restarted writer names the same version as its
+    /// source, so it moves to the one the writer started from. Steps that only read keep theirs.
+    fn restart_sealing_step(
+        &mut self,
+        resources: &WorkflowResources,
+        next: &mut StepExecution,
+        tool_ref: &Id,
+        workspace: Option<&InputBinding>,
+        facts: &WorkflowFacts,
+    ) -> Result<()> {
+        let Some(InputBinding::Source { source }) = workspace else {
+            return Ok(());
+        };
+        if next.rework.is_none() {
+            return Ok(());
+        }
+        let Some(tool) = resources.instance.plan.definitions.get(tool_ref) else {
+            return Ok(());
+        };
+        let tool: ToolDefinition = tool.decode()?;
+        if !crate::handler_semantics(tool.handler_id())
+            .is_some_and(|semantics| semantics.produces_workspace_snapshot)
+        {
+            return Ok(());
+        }
+        let Some(value) = facts.value(source) else {
+            return Ok(());
+        };
+        let effective = crate::configured_runtime::checkpoint_workspace(next, value);
+        if let Some(checkpoint) = self
+            .engine
+            .restarted_writer_checkpoint(self, resources, &effective)?
+        {
+            next.rework_workspace = Some(ReworkWorkspaceCheckpoint {
+                previous_workspace: value.clone(),
+                ..checkpoint
+            });
+        }
+        Ok(())
     }
 
     /// The caller has verified the platform's immutable snapshot and protected head.
@@ -466,13 +530,21 @@ impl WorkflowCommit<'_> {
         // A retried child is running before its step is dispatched. It only gives way to the
         // ones ahead of it, or children retried beyond the limit would wait for each other.
         let placed = resources.instance.status == StepExecutionStatus::Running;
+        let mut before: BTreeSet<&str> = row["data"]["after"][&resources.instance.owner_id]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
         let mut count = 0;
+        let mut behind = false;
         for id in ids {
             if id == &resources.record.id {
-                if placed {
-                    break;
-                }
+                behind = placed;
                 continue;
+            }
+            if behind && before.is_empty() {
+                break;
             }
             let header = one(
                 self.engine.store.as_ref(),
@@ -480,15 +552,29 @@ impl WorkflowCommit<'_> {
                 id.as_str()
                     .ok_or_else(|| err("storage", "子流程身份无效"))?,
             )?;
-            if header.value.as_ref().is_some_and(|r| {
-                matches!(
-                    r["status"].as_str(),
-                    Some("running" | "needs_reconciliation")
-                )
-            }) {
+            if let Some(value) = &header.value
+                && value["status"] == "completed"
+                && let Some(owner) = value["owner_id"].as_str()
+            {
+                before.remove(owner);
+            }
+            if !behind
+                && header.value.as_ref().is_some_and(|r| {
+                    matches!(
+                        r["status"].as_str(),
+                        Some("running" | "needs_reconciliation")
+                    )
+                })
+            {
                 count += 1;
             }
             self.witness([version(&header)])?;
+        }
+        if !before.is_empty() {
+            return Err(err(
+                "foreach_capacity",
+                "前驱工作尚未完成，分派后会排队，前驱全部完成时平台自动启动",
+            ));
         }
         if count >= row["data"]["max_concurrency"].as_u64().unwrap_or(1) {
             return Err(err(

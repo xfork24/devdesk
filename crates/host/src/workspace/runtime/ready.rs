@@ -33,7 +33,20 @@ impl Entry {
                 .next_wake_ms
                 .is_some_and(|at| self.observed_wall < at && at <= now)
             || now < self.observed_wall
-            || (self.result.hints.pending && self.observed.elapsed() >= Duration::from_millis(75))
+            || (self.result.hints.pending && self.observed.elapsed() >= self.recheck())
+    }
+    /// Stages that act on committed facts become due with the generation or a deadline, and
+    /// this is only their fallback, the same second as in `Background::stage_due`. The others
+    /// poll something outside the database. A page of drivers is one part of several, and the
+    /// next one follows without a commit.
+    fn recheck(&self) -> Duration {
+        let hints = &self.result.hints;
+        let committed = hints.stages.iter().all(scheduler::waits_for_a_commit);
+        Duration::from_millis(if committed && self.result.drivers.is_empty() {
+            1000
+        } else {
+            75
+        })
     }
 }
 #[derive(Clone)]
@@ -439,6 +452,38 @@ mod tests {
         assert_eq!(queue.order()[0].id, "c");
         queue.pending.front_mut().unwrap().since = Instant::now() - Duration::from_secs(1);
         assert_eq!(queue.order()[0].id, "b");
+    }
+
+    /// The driver of a run that waits for a person keeps its project pending for days.
+    #[test]
+    fn a_project_that_waits_for_a_commit_is_not_read_again_on_every_tick() {
+        use SchedulingStage::{Conversations, Drivers, Workflows};
+        let entry = |stages: &[SchedulingStage], age: u64| Entry {
+            engine: Weak::new(),
+            generation: 1,
+            result: Candidates {
+                hints: SchedulingHints {
+                    next_wake_ms: Some(500),
+                    stages: stages.to_vec(),
+                    pending: true,
+                    live: true,
+                    running_conversations: 0,
+                },
+                drivers: Vec::new(),
+            },
+            observed: Instant::now() - Duration::from_millis(age),
+            observed_wall: 100,
+            deferred: false,
+            reconcile: false,
+        };
+        assert!(!entry(&[Drivers, Workflows], 200).due(1, 300));
+        assert!(entry(&[Drivers], 200).due(2, 300), "a commit");
+        assert!(entry(&[Drivers], 200).due(1, 500), "a deadline");
+        assert!(entry(&[Drivers], 1_000).due(1, 300), "the fallback");
+        assert!(entry(&[Drivers, Conversations], 200).due(1, 300));
+        let mut paged = entry(&[Drivers], 200);
+        paged.result.drivers.push("driver".into());
+        assert!(paged.due(1, 300));
     }
 
     #[test]

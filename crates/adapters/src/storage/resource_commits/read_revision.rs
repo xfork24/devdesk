@@ -153,13 +153,15 @@ pub(super) fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u
         let parts: Value = serde_json::from_str(&key.id).map_err(storage)?;
         return conn.cached_row("SELECT coalesce(sum(revision),0) FROM governance_records WHERE type='workflow_segment' AND definition_id=?1", [&parts[0].as_str().unwrap_or_default()], |r|r.get(0)).map_err(storage);
     }
+    // These rows are only ever added. Their number is the same with and without the merged views
+    // of the archive, which give the rows of the project other row numbers than its own table.
     if key.kind == "controller_material_sources" {
         let (controller, epoch, session): (String, u64, String) =
             serde_json::from_str(&key.id).map_err(storage)?;
-        return conn.cached_row("SELECT coalesce(max(rowid),0) FROM governance_records WHERE type='controller_tool_call' AND definition_id=?1 AND json_extract(data,'$.epoch')=?2 AND json_extract(data,'$.session_id')=?3 AND json_extract(data,'$.method')='workflow.outputs.read' AND json_extract(data,'$.status')='succeeded'",rusqlite::params![controller,epoch,session],|r|r.get(0)).map_err(storage);
+        return conn.cached_row("SELECT count(*) FROM governance_records WHERE type='controller_tool_call' AND definition_id=?1 AND json_extract(data,'$.epoch')=?2 AND json_extract(data,'$.session_id')=?3 AND json_extract(data,'$.method')='workflow.outputs.read' AND json_extract(data,'$.status')='succeeded'",rusqlite::params![controller,epoch,session],|r|r.get(0)).map_err(storage);
     }
     if key.kind == "workflow_material_inputs" {
-        return conn.cached_row("SELECT coalesce(max(rowid),0) FROM governance_records WHERE type='workflow_material_input' AND definition_id=?1",[&key.id],|r|r.get(0)).map_err(storage);
+        return conn.cached_row("SELECT count(*) FROM governance_records WHERE type='workflow_material_input' AND definition_id=?1",[&key.id],|r|r.get(0)).map_err(storage);
     }
     if key.kind == "controller_pending_inputs" {
         return current_revision(
@@ -171,7 +173,7 @@ pub(super) fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u
         let (controller, since): (String, u64) = serde_json::from_str(&key.id).map_err(storage)?;
         return conn
             .cached_row(
-                "SELECT coalesce(max(rowid),0) FROM governance_records WHERE type='controller_input' AND definition_id=?1 AND created_at>?2",
+                "SELECT count(*) FROM governance_records WHERE type='controller_input' AND definition_id=?1 AND created_at>?2",
                 rusqlite::params![controller, since as i64],
                 |r| r.get(0),
             )

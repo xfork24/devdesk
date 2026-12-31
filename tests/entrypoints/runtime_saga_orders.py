@@ -274,8 +274,8 @@ def never_sent(pool):
         (process.home / "dispatch").touch()
     key = order.approve("charge")
     until(lambda: any((p.home / "dispatch.ready").exists() for p in pool.adapters))
-    # The right to send ends 2.5 s after the permit, the first question comes after ten.
-    time.sleep(2.6)
+    # The right to send ends one lease after the permit, the first question comes after ten.
+    time.sleep(pool.cfg["lease_ms"] / 1000 + 0.1)
     for process in pool.adapters:
         (process.home / "dispatch").unlink()
     trouble = until(lambda: order.snapshot()["saga_next"].get("trouble"))

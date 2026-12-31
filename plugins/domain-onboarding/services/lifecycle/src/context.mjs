@@ -108,6 +108,8 @@ export function createContext({ request_id, input, files, receipt, state }) {
           question,
           options,
           model_revision: s.model_revision,
+          // The step behind the question: answered in the workbench, the Host closes this one.
+          ...(s.question && { binding: "respond", proof: s.question.proof }),
           ...more,
         },
         schema: {
