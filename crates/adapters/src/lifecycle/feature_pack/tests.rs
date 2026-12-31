@@ -888,3 +888,65 @@ fn one_read_scope_opens_a_pack_once() {
     // The next read looks at the files as they are now.
     assert!(read(1).is_err());
 }
+
+/// Every commit looks for its command in the archived work items. Reading the packs again for
+/// each of them costs as much as the packs are large, and all other commits wait meanwhile.
+#[test]
+fn a_command_that_no_archive_knows_reads_each_pack_only_once() {
+    let dir = tempfile::tempdir().unwrap();
+    // A connection reports the resolved path of its project.
+    let root = &dir.path().canonicalize().unwrap();
+    let engine = Connection::open(root.join("project.sqlite3")).unwrap();
+    initialize(&engine).unwrap();
+    feature_projection::initialize(&engine).unwrap();
+    let paths = (0..6)
+        .map(|n| {
+            let feature = id();
+            let database = root.join("fixture.sqlite3");
+            let data = Connection::open(&database).unwrap();
+            data.execute_batch(&format!(
+                "CREATE TABLE operations(id TEXT PRIMARY KEY,fingerprint TEXT,result TEXT,versions TEXT,cursor INTEGER);
+                 INSERT INTO operations VALUES('provider-poll-observe:{n}','fingerprint','true','[]',{n});"
+            ))
+            .unwrap();
+            drop(data);
+            let sqlite = fs::read(&database).unwrap();
+            fs::remove_file(&database).unwrap();
+            let path = pack_path(root, &feature).unwrap();
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let mut zip = ZipWriter::new(File::create(&path).unwrap());
+            let options =
+                SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+            zip.start_file("feature.sqlite3", options).unwrap();
+            zip.write_all(&sqlite).unwrap();
+            zip.start_file("feature.json", options).unwrap();
+            let digest = format!("{:x}", Sha256::digest(&sqlite));
+            serde_json::to_writer(
+                &mut zip,
+                &json!({"format":FORMAT,"feature_id":feature,
+                    "members":{"feature.sqlite3":[sqlite.len(),digest]}}),
+            )
+            .unwrap();
+            zip.finish().unwrap();
+            let digest = digest_reader(&mut File::open(&path).unwrap()).unwrap();
+            engine
+                .execute(
+                    "INSERT INTO feature_archives VALUES(?1,?2,'project','[]',?3)",
+                    params![feature, format!("{feature}.pack"), digest],
+                )
+                .unwrap();
+            path
+        })
+        .collect::<Vec<_>>();
+    let found = |id: &str| archived_receipt(&engine, id).unwrap();
+    assert!(found("provider-poll-observe:missing").is_none());
+    for path in &paths {
+        fs::remove_file(path).unwrap();
+    }
+    assert!(found("provider-poll-observe:missing").is_none());
+    assert!(found("provider-poll-observe:another").is_none());
+    assert_eq!(found("provider-poll-observe:5").unwrap().3, 5);
+    // A pack that was removed or replaced is not answered from memory.
+    databases::forget(&paths[0]).unwrap();
+    assert!(archived_receipt(&engine, "provider-poll-observe:0").is_err());
+}

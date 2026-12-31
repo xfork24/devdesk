@@ -99,7 +99,13 @@ impl StepScene<'_> {
             }
         }
         if execution.status == Status::Running {
-            return Ok(StepOutlook::Held(self.running(execution)));
+            let held = self.running(execution);
+            let entries = self.plan_rework(execution)?;
+            return Ok(if entries.is_empty() {
+                StepOutlook::Held(held)
+            } else {
+                StepOutlook::Open { entries, held }
+            });
         }
         let resources = self.member.step(self.engine, &execution.id)?;
         let ready = self.engine.native_step_readiness(self.member, &resources)?;
@@ -839,6 +845,33 @@ impl StepScene<'_> {
             for entry in &mut entries {
                 entry["choose_one"] = json!("只退回产生该缺陷的一个步骤");
             }
+        }
+        Ok(entries)
+    }
+
+    /// A role of a child workflow stopped and says what its task lacks. When the plan is at
+    /// fault no action on the child helps, so the step that wrote the plan is offered too.
+    fn plan_rework(&self, execution: &StepExecution) -> Result<Vec<Value>> {
+        let workflow = self.document().steps.iter().any(|step| {
+            step.key == execution.step && matches!(step.executor, StepExecutor::Workflow { .. })
+        });
+        if !workflow {
+            return Ok(vec![]);
+        }
+        let resources = self.member.step(self.engine, &execution.id)?;
+        let Some(found) = self.engine.child_contradiction(self.member, &resources)? else {
+            return Ok(vec![]);
+        };
+        let mut entries = self.contradicted_review(
+            &resources,
+            &json!({"evidence":found.evidence,"producers":found.producers,
+                "cite":found.cited_as.first()}),
+        )?;
+        for entry in &mut entries {
+            entry["optional"] = json!(true);
+            entry["why"] = json!(
+                "子流程的岗位停下并说明了缺什么。只在缺口出自本步骤的产物时使用，例如任务拆分使各任务互相缺对方的产物。子流程自己能补的不要退回，退回后正在运行的子流程会停止"
+            );
         }
         Ok(entries)
     }

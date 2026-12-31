@@ -239,8 +239,18 @@ pub(super) fn managed_by(
     graph: Value,
     agent: &str,
 ) -> (Engine, Id, Id) {
+    managed_with(path, script, agent, |_| graph)
+}
+/// The same run, with a workflow that refers to records the test creates first.
+fn managed_with(
+    path: &std::path::Path,
+    script: &Arc<Script>,
+    agent: &str,
+    graph: impl FnOnce(&Engine) -> Value,
+) -> (Engine, Id, Id) {
     let mut e = engine(path);
     e.harness = script.clone();
+    let graph = graph(&e);
     let root = start(&e, graph);
     let open = cmd(
         &e,
@@ -1071,6 +1081,91 @@ fn a_contradicted_review_sends_its_producer_back_without_a_signature_or_a_new_ve
     assert_eq!(steps[1]["round"], 2, "{log:?}");
     assert_eq!(steps[1]["status"], "completed", "{log:?}");
     assert_offers_are_callable(&script, &root);
+}
+
+/// A plan that passed its review splits the work so that no task can finish. The role of the
+/// child workflow says so, and only the step that wrote the plan can put it right.
+#[test]
+fn a_child_that_lacks_what_the_plan_left_out_sends_the_plan_back() {
+    let directory = tempfile::tempdir().unwrap();
+    let script = Script::new(
+        |turn| {
+            let actions = offered(turn);
+            if turn.replies.len() % 2 == 1 {
+                return inspect(turn);
+            }
+            let entries = actions["available"].as_array().unwrap();
+            let entry = entries
+                .iter()
+                .find(|entry| entry["kind"] == "contradicted_review")
+                .or_else(|| {
+                    entries
+                        .iter()
+                        .find(|entry| entry["kind"] != "agent_diagnosis")
+                });
+            match entry {
+                None => Move::End,
+                Some(entry) if entry["kind"] == "contradicted_review" => {
+                    let cite = &entry["evidence"]["execution_id"];
+                    call(
+                        entry,
+                        json!({"reason":format!("反证 {cite}：任务范围里没有生产改动。合并为一个任务，测试保留")}),
+                    )
+                }
+                Some(entry) => call(entry, json!({"reason":"按清单处理"})),
+            }
+        },
+        |n, task| {
+            if task.to_string().contains("Build the part.") && n < 4 {
+                return json!({"status":"needs_manager","summary":"缺少上游产物","recovery":{"diagnosis":"任务范围里没有生产改动","attempted_actions":["核对工作区"]}}).to_string();
+            }
+            json!({"status":"completed","summary":"完成","outputs":{"result":{"approve":true}}})
+                .to_string()
+        },
+    );
+    let approve = |value: bool| json!({"op":"equals","source":{"step":"review","port":"result","pointer":"/approve"},"value":value});
+    let (e, root, _) = managed_with(
+        directory.path(),
+        &script,
+        crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager"),
+        |e| {
+            let draft = cmd(e, "workflow.create", None, json!({"name":"part","document":{
+                "schema_version":6,"stages":[{"key":"work","name":"Work"}],"steps":[
+                    agent_step("part", "software-development.role-developer:2", json!({"task_instructions":"Build the part."}))]}}))
+            .unwrap();
+            let child = cmd(e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
+            json!({"schema_version":6,"stages":[{"key":"work","name":"Work"}],"steps":[
+                agent_step("write", ANALYST, json!({})),
+                agent_step("review", "software-development.role-reviewer:2", json!({"dependencies":["write"],"completion":approve(true)})),
+                {"key":"build","name":"build","stage":"work","dependencies":["review"],
+                    "executor":{"type":"workflow","workflow_ref":child["id"]}}],
+                "review_policies":{"review":{"review_step":"review","rejected_when":approve(false),"rework_policy":"repair","allow_human_approval":false}},
+                "rework_policies":{"repair":{"entry_step":"write","allowed_targets":["producer_step"],"max_reworks":2}}})
+        },
+    );
+    drive(&e, 120);
+    let calls = records(&e, "controller_tool_call");
+    let log = calls
+        .iter()
+        .map(|row| json!([row.data["method"], row.data["error"]["message"]]))
+        .collect::<Vec<_>>();
+    let rework = calls
+        .iter()
+        .find(|row| row.data["method"] == "workflow.step.rework")
+        .unwrap_or_else(|| panic!("{log:?}"));
+    assert_eq!(
+        rework.data["status"], "succeeded",
+        "{}",
+        rework.data["error"]
+    );
+    let steps = runtime(&e, &root)["runtime"]["steps"].clone();
+    assert_eq!(steps[0]["round"], 2, "{log:?}");
+    let evidence = &steps[0]["rework"]["assessment"]["contradicts_review"];
+    assert_eq!(evidence["step"], "part");
+    assert_eq!(evidence["child_of"], "build");
+    // The corrected plan was reviewed again, and its child finished.
+    assert_eq!(steps[1]["round"], 2, "{log:?}");
+    assert_eq!(steps[2]["status"], "completed", "{log:?}");
 }
 
 /// The rejected review read what a tool sealed. Sealing the same files again changes nothing,

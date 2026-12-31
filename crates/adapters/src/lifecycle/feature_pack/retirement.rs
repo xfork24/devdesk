@@ -383,69 +383,6 @@ pub(super) fn native_receipt(id: &str) -> bool {
     .any(|prefix| id.starts_with(prefix))
 }
 
-#[derive(Default)]
-pub(super) struct DatabaseCache(Vec<(PathBuf, String, Connection)>);
-pub(super) static DATABASES: std::sync::OnceLock<Mutex<DatabaseCache>> = std::sync::OnceLock::new();
-
-pub(crate) fn with_database<T>(
-    root: &Path,
-    feature: &str,
-    digest: &str,
-    read: impl FnOnce(&Connection) -> Result<T>,
-) -> Result<T> {
-    let key = readable_pack_path(root, feature)?;
-    let mut cache = DATABASES
-        .get_or_init(Default::default)
-        .lock()
-        .map_err(storage)?;
-    if let Some(i) = cache
-        .0
-        .iter()
-        .position(|(file, hash, _)| file == &key && hash == digest)
-    {
-        let entry = cache.0.remove(i);
-        cache.0.push(entry);
-    } else {
-        require(
-            digest_reader(&mut File::open(&key).map_err(storage)?)? == digest,
-            "工作项包与项目索引的摘要不符",
-        )?;
-        let manifest = manifest(root, feature)?;
-        let (size, sha): (u64, String) =
-            serde_json::from_value(manifest["members"]["feature.sqlite3"].clone())
-                .map_err(storage)?;
-        let mut zip = archive(root, feature)?;
-        let mut entry = zip.by_name("feature.sqlite3").map_err(storage)?;
-        require(entry.size() == size, "工作项 数据库大小与清单不相符")?;
-        let mut temporary = tempfile::NamedTempFile::new().map_err(storage)?;
-        std::io::copy(&mut entry, &mut temporary).map_err(storage)?;
-        require(
-            digest_reader(&mut File::open(temporary.path()).map_err(storage)?)? == sha,
-            "工作项 数据库校验失败",
-        )?;
-        cache.0.retain(|(file, _, _)| file != &key);
-        let read_only = Connection::open_with_flags(
-            temporary.path(),
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-        )
-        .map_err(storage)?;
-        schema_migration::upgrade_archived_view(&read_only, temporary.path())?;
-        // The SQLite handle retains the unlinked file for its bounded cache lifetime.
-        drop(temporary);
-        cache.0.push((key, digest.into(), read_only));
-        if cache.0.len() > 4 {
-            cache.0.remove(0);
-        }
-    }
-    read(
-        &cache
-            .0
-            .last()
-            .ok_or_else(|| err("storage", "工作项 数据库缓存未建立"))?
-            .2,
-    )
-}
-
 pub(crate) fn include_purge_members(
     conn: &Connection,
     root: &Path,
@@ -584,13 +521,7 @@ pub(crate) fn remove_pack(root: &Path, feature: &str) -> Result<()> {
         &Path::new(DIRECTORY).join(format!("{feature}.pack")),
         false,
     )?;
-    if let Some(cache) = DATABASES.get() {
-        cache
-            .lock()
-            .map_err(storage)?
-            .0
-            .retain(|(file, _, _)| file != &path);
-    }
+    databases::forget(&path)?;
     if let Some(parent) = path.parent().filter(|parent| parent.is_dir()) {
         File::open(parent)
             .and_then(|parent| parent.sync_all())
@@ -645,8 +576,9 @@ pub(crate) fn archived_receipt(conn: &Connection, id: &str) -> Result<Option<Rec
     let root = project_storage::connection_root(conn)
         .ok_or_else(|| err("storage", "工作项 归档缺少项目目录"))?;
     for (feature, digest) in packs {
-        if let Some(saved) =
-            with_database(&root, &feature, &digest, |archive| receipt(archive, id))?
+        if databases::may_hold_receipt(&root, &feature, &digest, id)?
+            && let Some(saved) =
+                with_database(&root, &feature, &digest, |archive| receipt(archive, id))?
         {
             return Ok(Some(saved));
         }

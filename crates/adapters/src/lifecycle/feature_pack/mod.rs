@@ -13,15 +13,17 @@ const LEGACY_DIRECTORY: &str = "features";
 const FORMAT: &str = "devdesk-feature-pack/v1";
 
 mod archive;
+mod databases;
 mod retirement;
 mod sources;
 
 use archive::*;
 pub(crate) use archive::{archive_ready, ready, recover_replacements};
+pub(crate) use databases::with_database;
 use retirement::*;
 pub(crate) use retirement::{
     archived_artifact_owner, archived_event_detail, archived_receipt, detach,
-    include_purge_members, remove_pack, with_database,
+    include_purge_members, remove_pack,
 };
 fn owned_extension_journal(
     entry: &fs::DirEntry,

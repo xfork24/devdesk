@@ -3,9 +3,10 @@
 //! send the producer back within the rework budget, without an invented signature or a
 //! rewritten review.
 use crate::{
+    platform_facts::one,
     workflow_commits::{WorkflowCommit, WorkflowHeaderFacts},
     workflow_facts::FactSelection,
-    workflow_resources::WorkflowResources,
+    workflow_resources::{WorkflowResources, version},
     *,
 };
 use std::collections::BTreeSet;
@@ -73,13 +74,17 @@ impl Engine {
         if reviews(&execution.step) && execution.status != StepExecutionStatus::Failed {
             return Ok(None);
         }
+        // The role of a child workflow reads the same accepted plan. When it stops and says
+        // what is missing, its report is about that plan as well as about its own task.
+        let child = self.child_report(commit, checker, definition)?;
+        let judged = child.as_ref().unwrap_or(execution);
         let before = document.ancestors(definition);
         let accepted = instance
             .steps
             .iter()
             .filter(|review| {
                 review.status == StepExecutionStatus::Completed
-                    && review.finished <= execution.finished
+                    && review.finished <= judged.finished
                     && reviews(&review.step)
                     && before.contains(review.step.as_str())
             })
@@ -89,7 +94,10 @@ impl Engine {
             return Ok(None);
         };
         let machine = machine_failure(instance, execution);
-        if !machine && !self.negative_recheck(commit, root, checker, definition)? {
+        if !machine
+            && child.is_none()
+            && !self.negative_recheck(commit, root, checker, definition)?
+        {
             return Ok(None);
         }
         let checker_role = document.role(definition);
@@ -114,19 +122,92 @@ impl Engine {
         }
         let mut cited_as = vec![];
         if !machine {
-            cited_as.push(execution.id.clone());
-            cited_as.extend(execution.outputs.values().cloned());
+            cited_as.push(judged.id.clone());
+            cited_as.extend(judged.outputs.values().cloned());
         }
         Ok(Some(Contradiction {
             evidence: json!({"kind":if machine {"machine_failure"} else {"independent_recheck"},
-                "step":execution.step,"execution_id":execution.id,"outputs":execution.outputs,
-                "code":execution.failure.as_ref().map(|failure| &failure.code),
-                "message":execution.failure.as_ref().map_or(&execution.reason, |failure| &failure.message),
-                "source_ref":execution.failure.as_ref().map(|failure| &failure.source_ref),
+                "step":judged.step,"execution_id":judged.id,"outputs":judged.outputs,
+                "child_of":child.as_ref().map(|_| &execution.step),
+                "code":judged.failure.as_ref().map(|failure| &failure.code),
+                "message":judged.failure.as_ref().map_or(&judged.reason, |failure| &failure.message),
+                "source_ref":judged.failure.as_ref().map(|failure| &failure.source_ref),
                 "accepted_review":{"step":review.step,"execution_id":review.id,"outputs":review.outputs}}),
             producers,
             cited_as,
         }))
+    }
+
+    /// The latest role of a child workflow that stopped and reported to its manager.
+    fn child_report(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        checker: &WorkflowResources,
+        definition: &StepDefinition,
+    ) -> Result<Option<StepExecution>> {
+        if !matches!(definition.executor, StepExecutor::Workflow { .. })
+            || !matches!(
+                checker.execution.status,
+                StepExecutionStatus::Running | StepExecutionStatus::Failed
+            )
+        {
+            return Ok(None);
+        }
+        let group = one(
+            self.store.as_ref(),
+            "workflow_children_source",
+            &checker.execution.id,
+        )?;
+        commit.witness([version(&group)])?;
+        let mut latest: Option<StepExecution> = None;
+        for id in group
+            .value
+            .as_ref()
+            .and_then(|row| row["data"]["children"].as_array())
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            let child = WorkflowHeaderFacts::read(self, id)?;
+            commit.witness([version(&child.header)])?;
+            for step in &child.instance.steps {
+                if step.status == StepExecutionStatus::Failed
+                    && step
+                        .failure
+                        .as_ref()
+                        .is_some_and(|failure| failure.code == "needs_manager")
+                    && latest
+                        .as_ref()
+                        .is_none_or(|earlier| earlier.finished < step.finished)
+                {
+                    latest = Some(step.clone());
+                }
+            }
+        }
+        Ok(latest)
+    }
+
+    /// The same finding outside a commit, for the list of what the manager may do.
+    pub(crate) fn child_contradiction(
+        &self,
+        root: &WorkflowHeaderFacts,
+        checker: &WorkflowResources,
+    ) -> Result<Option<Contradiction>> {
+        let command = Command {
+            command_id: "readiness-only".into(),
+            target: Some(root.record.id.clone()),
+            expected_revision: Some(root.record.revision),
+            payload: json!({}),
+        };
+        let context = InvocationContext::workflow(
+            WorkflowActor::Coordinator {
+                source_id: root.record.id.clone(),
+            },
+            Some(root.instance.project_id.clone()),
+        );
+        let mut selected =
+            WorkflowCommit::new(self, "query.workflow.readiness", &command, &context)?;
+        self.review_contradiction(&mut selected, root, checker)
     }
 
     /// Another role's finished check whose own completion rule rejects the work, or which
