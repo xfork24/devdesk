@@ -242,6 +242,7 @@ fn evidence(root: &Path, target: &Engine, ticket: &Value, report: &Value) -> Res
         pin["operation_id"] = json!(value(&test, "operation_id")?);
         pin["skipped"] = json!(test["skipped"] == true);
         pin["counts"] = test["counts"].clone();
+        pin["report_sha256"] = test["report_sha256"].clone();
         pin["recipe_digest"] = test["execution"]["recipe_digest"].clone();
         pin["image_digest"] = test["image_digest"].clone();
         for key in ["tree", "environment_digest", "reuse"] {
@@ -263,8 +264,10 @@ fn evidence(root: &Path, target: &Engine, ticket: &Value, report: &Value) -> Res
     }
     let (source, source_test) =
         regression("source_regression", value(publication, "source_revision")?)?;
-    let (candidate, candidate_test) =
+    let (mut candidate, candidate_test) =
         regression("candidate_regression", value(publication, "revision")?)?;
+    // 委托方逐条核对用例，但读不到受托项目的回执，所以名称和结果随回报交付。
+    candidate["tests"] = json!(devdesk_engineering::named_tests(&candidate_test));
     devdesk_engineering::check_regression_pair(&source_test, &candidate_test)?;
     let project = value(&ticket["request"], "destination")?;
     let git = CliGit::new(root)?;

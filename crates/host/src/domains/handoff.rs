@@ -9,6 +9,7 @@ pub(super) mod acceptance;
 pub(super) mod candidate;
 pub(super) mod content;
 pub(super) mod contract;
+mod itemised;
 pub(super) mod plan;
 mod protocol;
 pub(super) use protocol::PROTOCOLS;
@@ -746,6 +747,7 @@ mod build {
             proof["review_digest"] = json!(value(&review, "review_digest")?);
             proof["signature"] = review["signature"].clone();
             proof["acceptance_receipt"] = super::receipt::find(target, ticket, &proof, &bytes)?;
+            proof["evidence"] = super::itemised::collect(target, ticket, &proof)?;
             let saved = json!({"fingerprint":fingerprint,"proof":proof,"seal":seal});
             target
                 .store

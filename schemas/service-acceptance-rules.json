@@ -469,7 +469,7 @@
       "field": "delivery_review.criteria（T 编号）",
       "reason": "required_cases 列出的某个类别没有自动化测试，或独立评审没有判定它通过",
       "owner": "研发 implementation",
-      "fix": "每个 T 编号的每条依据都写成自动化测试并放进项目的回归命令；独立评审在 criteria 里逐个写 passed，evidence 写测试文件和用例名。不得写 not_reviewed，也不得写成待关注事项留给委托方",
+      "fix": "每个 T 编号的每条依据都写成自动化测试并放进项目的回归命令，用例名以编号开头，例如“T1 缺少必填项”；独立评审在 criteria 里逐个写 passed，evidence 写测试文件和用例名。平台按用例名和评审引用把条款与回归结果对应起来，随回报交给委托方。不得写 not_reviewed，也不得写成待关注事项留给委托方",
       "checked_by": "handoff/reviews.rs"
     }
   ],

@@ -63,6 +63,16 @@ H1 通过后按已签的 `delivery_route` 走。`direct` 直接装配，不需�
 
 `package_path` 是仓库内的领域包源码目录，根目录写 `.`。需要转交公开材料时，`data.materials` 原样复制完整引用。
 
+## 回报附带的逐条证据
+
+Host 在回报时从受托项目的正式回执生成 `report.package.evidence`，绑定本次合入的源版本。委托方用自己发出的 `delegation_id` 调用 `query.workflow_delegation` 读取，不需要、也没有权限读取研发项目的其他内容。
+
+- `reviews`：给出结论的独立评审，含执行编号、产物编号、版本和内容摘要。
+- `clauses`：逐条列出判据编号、`verdict`、评审依据和对应的用例。`signed` 为 `true` 的是委托方签署的条款，编号取自 `review_ids`。评审没有覆盖的签署条款照实列为 `not_reviewed`。必测类别（`T<编号>`）另带 `required_case`，写明用例须证明的要求。
+- 用例的名称和结果取自 `report.package.candidate_regression.tests`。它来自平台执行的回归回执，带 `operation_id`、`report_sha256`、源码树和计数。运行器没有逐条列出名称时，`tests` 为 null。
+
+研发给用例命名时以编号开头（例如 `T1 缺少必填项`），平台据此把条款与用例对应起来。评审依据里逐字引用的用例名也会对应。
+
 ## 复用早先已完整交付的成果
 
 当同一事项的前一次根流程因自身缺陷失败，但受托研发侧此前已经合入代码、构建完成并回报交付时，**不要重新向研发团队发新委托**，应复用已有成果：
