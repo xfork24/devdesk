@@ -100,7 +100,10 @@ fn graph(e: &Engine) -> Value {
             "executor":{"type":"workflow","workflow_ref":child["id"]}},
         capture("gather", &["build"]),
         agent("judge", REVIEWER, JUDGE,
-            json!({"dependencies":["gather"],"inputs":{"plan":from("plan")},"completion":approve("judge", true)}))],
+            json!({"dependencies":["gather"],"inputs":{"plan":from("plan")},"completion":approve("judge", true)})),
+        // 有人工确认的步骤时，主管自行改计划须经人签署。照声明追加修复属于返工，不需要。
+        agent("sign", REVIEWER, "Prepare the sign-off.",
+            json!({"dependencies":["judge"],"inputs":{"verdict":from("judge")},"confirmation":"human"}))],
         "review_policies":{
             "check":{"review_step":"check","rejected_when":approve("check", false),"rework_policy":"planning","allow_human_approval":false},
             "judge":{"review_step":"judge","rejected_when":approve("judge", false),"rework_policy":"delivery","allow_human_approval":false}},
@@ -165,16 +168,6 @@ fn a_manager_repairs_merged_work_round_after_round_without_a_person() {
         crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager"),
         graph,
     );
-    // 流程里有人工确认的步骤时，主管自行改计划须经人签署。照声明追加修复属于返工，不需要。
-    e.store
-        .seed_fixture_state(None, &mut |state| {
-            let row = state.governance.iter_mut().find(|r| r.id == root).unwrap();
-            row.data["human_governance"] = json!(true);
-            row.content_hash = content_digest(&row.refs, &row.data);
-            row.revision += 1;
-            Ok(Value::Null)
-        })
-        .unwrap();
     let steps = || runtime(&e, &root)["runtime"]["steps"].clone();
     let step = |key: &str| {
         steps()
@@ -195,6 +188,11 @@ fn a_manager_repairs_merged_work_round_after_round_without_a_person() {
         }
         drive(&e, 1);
     }
+    let instance = records(&e, "workflow_instance")
+        .into_iter()
+        .find(|row| row.id == root)
+        .unwrap();
+    assert_eq!(instance.data["human_governance"], true);
     let calls = records(&e, "controller_tool_call")
         .iter()
         .map(|row| json!([row.data["method"], row.data["status"], row.data["error"]]))
