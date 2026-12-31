@@ -183,7 +183,7 @@ test("空领域提供共享页面，基础测试配置只供历史追溯", async
   await page.getByRole("tab", { name: "Capability", exact: true }).click();
   await expect(
     page.getByRole("button", {
-      name: /^DevDesk Manager · Platform Improvement v3\b/,
+      name: /^DevDesk Manager · Platform Improvement v\d+\b/,
     }),
   ).toBeVisible();
   await page

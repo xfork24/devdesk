@@ -2,6 +2,7 @@ import { operationCall } from "../support/service-operation";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { softwarePackage } from "../support/artifacts";
+import { shipped } from "../support/shipped";
 import { expect, test } from "../support/kernel";
 
 test.use({ domainPackages: [softwarePackage], forceDomainIframe: true });
@@ -173,7 +174,7 @@ test("接单设置登记委托入口，隔离页面分块上传、预览和签�
   await expect(frame.getByText("文件内容已变化")).toBeVisible();
 });
 
-test("真实项目选择独立诊断 Agent，刷新后恢复跟随，保留业务配置", async ({
+test("真实项目选择独立诊断 Agent，刷新后恢复平台默认，保留业务配置", async ({
   page,
   kernel,
 }) => {
@@ -225,8 +226,9 @@ test("真实项目选择独立诊断 Agent，刷新后恢复跟随，保留业�
   const frame = page.frameLocator("iframe.domain-sandbox-frame");
   await page.getByRole("button", { name: "项目设置", exact: true }).click();
   const selector = frame.getByLabel("问题诊断 Agent", { exact: true });
-  const independent =
-    "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra:3";
+  const independent = shipped(
+    "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-2-sol",
+  );
   const read = async (id: string) =>
     (
       await kernel.rpc("query.workflow_improvement", {
@@ -237,6 +239,14 @@ test("真实项目选择独立诊断 Agent，刷新后恢复跟随，保留业�
       })
     ).result;
   const original = await read(project_id);
+  // The project's manager runs on another model; the default does not follow it.
+  expect(original).toMatchObject({
+    diagnosis: {
+      agent_ref: shipped(
+        "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra",
+      ),
+    },
+  });
   const confirmations: string[] = [];
   page.on("dialog", async (dialog) => {
     const prompt = dialog.message();
@@ -264,7 +274,7 @@ test("真实项目选择独立诊断 Agent，刷新后恢复跟随，保留业�
     .not.toMatchObject({ data: { diagnosis_agent_ref: independent } });
   await page.reload();
   await expect(selector).toHaveValue(independent);
-  await frame.getByRole("button", { name: "恢复跟随主管" }).click();
+  await frame.getByRole("button", { name: "恢复平台默认" }).click();
   await frame.getByRole("button", { name: "保存诊断设置" }).click();
   await expect
     .poll(() => read(project_id))

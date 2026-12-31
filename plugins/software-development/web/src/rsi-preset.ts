@@ -39,13 +39,17 @@ export function rsiPreset(
       );
     bindings[role] = selected.id;
   }
-  // The kernel's administrator is pinned by the package defaults but
-  // deliberately hidden from the domain's editable Agent catalog.
-  const administrator = "builtin-devdesk-role-administrator:2";
-  if (!Object.hasOwn(defaults.role_agent_bindings, administrator))
+  // The kernel's administrator is deliberately hidden from the domain's editable Agent
+  // catalog. The Host names the revision it uses itself for repairing the platform.
+  const administrator = Object.keys(defaults.role_agent_bindings).find((id) =>
+    id.startsWith("builtin-devdesk-role-administrator:"),
+  );
+  if (!administrator)
     throw new Error("当前项目缺少平台改进岗位，无法使用 RSI 预设。");
-  bindings[administrator] =
-    "builtin-devdesk-agent-administrator-codex-gpt-6-3-astra:2";
+  const repairer = defaults.platform_agents?.source_repair;
+  if (!repairer)
+    throw new Error("平台没有指定修复平台问题的 Agent，无法使用 RSI 预设。");
+  bindings[administrator] = repairer;
   return {
     ...defaults,
     orchestration: { mode: "agent_auto" },

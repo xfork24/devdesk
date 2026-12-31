@@ -1,4 +1,4 @@
-import { shipped } from "../support/shipped";
+import { shipped, shippedUsers } from "../support/shipped";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./fixtures";
 import { domainDefaults, workbenchCall } from "../support/domain";
@@ -8,6 +8,7 @@ import {
   currentRevision,
   revisionOf,
   sharedCatalog,
+  sharedUsers,
 } from "./catalog";
 import type { Row } from "../../../web/src/sdk/rpc-types";
 
@@ -71,38 +72,14 @@ test("Spec 正文之后展示确切 Delivery 与 Capability，Delivery 展示生
     id: "builtin-tool-codex-native:2",
     view: "builtin",
   });
-  expect(builtin.users).toEqual([
-    expect.objectContaining({
-      reference: expect.stringMatching(
-        /^builtin-capability-agent-improvement:\d+$/,
-      ),
-      path: "/tools/0",
-    }),
-    expect.objectContaining({
-      reference: expect.stringMatching(
-        /^builtin-devdesk-capability-administrator-codex-gpt-6-3-astra:\d+$/,
-      ),
-      path: "/tools/0",
-    }),
-    expect.objectContaining({
-      reference: expect.stringMatching(
-        /^builtin-devdesk-capability-administrator:\d+$/,
-      ),
-      path: "/tools/0",
-    }),
-    expect.objectContaining({
-      reference: expect.stringMatching(
-        /^builtin-devdesk-capability-finding-diagnosis-codex-gpt-6-2-sol:\d+$/,
-      ),
-      path: "/tools/0",
-    }),
-    expect.objectContaining({
-      reference: expect.stringMatching(
-        /^builtin-devdesk-capability-finding-diagnosis-codex-gpt-6-3-astra:\d+$/,
-      ),
-      path: "/tools/0",
-    }),
-  ]);
+  // This view covers every source the platform ships, older revisions included: a run
+  // that froze one still reads it, so the tool may not be removed while any is left.
+  const native = "builtin-tool-codex-native:2";
+  const capabilities = shippedUsers("capability", "tools", native);
+  expect(capabilities).not.toHaveLength(0);
+  expect(
+    builtin.users.map((user: Row) => [user.type, user.reference, user.path]),
+  ).toEqual(capabilities.map(([id, path]) => ["capability", id, path]));
   const analyst = await currentRevision(
     page,
     "capability",
@@ -610,7 +587,8 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
   // Every combination validates its deliveries with this tool, so its users
   // fill more than one page; the rest stay one click away.
   const more = detail.getByRole("button", { name: "加载更多引用" });
-  const users = await allUsers(page, { id: lintId });
+  // The package read lists only its own users, the platform read those of the platform.
+  const users = await sharedUsers(page, { id: lintId });
   const listed = detail.getByLabel("被引用情况").locator(":scope > ul > li");
   await expect(more).toBeVisible();
   expect(await listed.count()).toBeLessThan(

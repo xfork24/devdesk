@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { Route } from "@playwright/test";
+import type { Row } from "../../../web/src/sdk/rpc-types";
 import { operationCall } from "../support/service-operation";
 import { intakePackage, softwarePackage } from "../support/artifacts";
 import { expect, test } from "../support/kernel";
@@ -330,14 +332,20 @@ test("切换领域时恢复各自上次选择的项目", async ({ page, kernel }
 });
 
 test("隔离软件工作台未选项目时可以读取配置目录", async ({ page }) => {
+  // Read the reply on its way through. The browser drops the body of a response
+  // whose frame has already moved on.
   const replyFor = (method: string) =>
-    page
-      .waitForResponse(
-        (response) =>
-          new URL(response.url()).pathname === "/rpc" &&
-          operationCall(response.request())?.method === method,
-      )
-      .then((response) => response.json());
+    new Promise<Row>((resolve, reject) => {
+      const read = async (route: Route) => {
+        if (operationCall(route.request())?.method !== method)
+          return route.fallback();
+        await page.unroute("**/rpc", read);
+        const response = await route.fetch();
+        resolve(await response.json());
+        await route.fulfill({ response });
+      };
+      page.route("**/rpc", read).catch(reject);
+    });
   const outer = page.getByRole("navigation", { name: "工作台导航" });
   const permissionError = page.getByText(/permission_denied/);
   const first = (kind: string) =>

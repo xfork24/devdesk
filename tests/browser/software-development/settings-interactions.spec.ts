@@ -2,6 +2,7 @@ import { operationCall } from "../support/service-operation";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./fixtures";
 import { domainDefaults, workbenchCall } from "../support/domain";
+import { shipped } from "../support/shipped";
 import { openPackageDiscussion } from "../support/workbench-nav";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -526,6 +527,53 @@ test("角色讨论使用 Role 与 Agent 定义并直接选择开始讨论", asyn
   await expect(page.getByText(permissionMessage, { exact: true })).toHaveCount(
     0,
   );
+});
+
+test("讨论页先打开团队主管，由哪个 Agent 答复跟随该角色的默认绑定", async ({
+  page,
+}) => {
+  await setup(page);
+  const { role_agent_bindings } = await domainDefaults(page);
+  const bound = (role: string) =>
+    role_agent_bindings[shipped(`software-development.role-${role}`)];
+  const role = page.getByLabel("讨论角色", { exact: true });
+  const agent = page.getByLabel("Agent", { exact: true });
+  await openPackageDiscussion(page, "SD · 不指定项目");
+  await expect(role).toHaveValue("software-development.role-team-manager");
+  await expect(agent).toHaveValue(bound("team-manager"));
+
+  // Another default for the role changes who answers, without a change of the page.
+  const rebound = shipped(
+    "software-development.agent-team-manager-codex-gpt-6-3-astra-high",
+  );
+  expect(rebound).not.toBe(bound("team-manager"));
+  await page.route("**/rpc", async (route) => {
+    if (
+      operationCall(route.request()).method !== "query.configuration_defaults"
+    )
+      return route.fallback();
+    const response = await route.fetch();
+    const json = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        ...json,
+        result: {
+          ...json.result,
+          role_agent_bindings: {
+            ...json.result.role_agent_bindings,
+            [shipped("software-development.role-team-manager")]: rebound,
+          },
+        },
+      },
+    });
+  });
+  await page.reload();
+  await expect(role).toHaveValue("software-development.role-team-manager");
+  await expect(agent).toHaveValue(rebound);
+  await role.selectOption("software-development.role-analyst");
+  await expect(agent).toHaveValue(bound("analyst"));
+  await page.unrouteAll({ behavior: "wait" });
 });
 
 test("清理项目后旧链接返回可用工作台", async ({ page }) => {
