@@ -245,6 +245,11 @@ pub struct TestRequest {
     #[serde(default)]
     pub session_id: Option<Id>,
     pub candidate: String,
+    /// Run the candidate's independent tests on this revision's source instead
+    /// of the candidate's own. A Red that repeats after the implementation is
+    /// in the workspace would otherwise pass without ever meeting the old code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub baseline: Option<String>,
     pub environment: String,
     pub origin: Origin,
     #[serde(default)]

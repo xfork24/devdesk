@@ -57,6 +57,7 @@ fn test_request(
     let environment = id();
     let reporter = include_str!("../../../plugins/software-development/runtime/node-reporter.mjs");
     TestRequest {
+        baseline: None,
         reporter: Some(TestReporter {
             digest: format!("{:x}", Sha256::digest(reporter.as_bytes())),
             content: reporter.into(),

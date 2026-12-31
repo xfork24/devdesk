@@ -236,6 +236,55 @@ impl CliGit {
         }
         self.delivery_write_tree(repo, &entries)
     }
+    /// The exact tree a test request runs on: the candidate itself, or the
+    /// requested baseline carrying the candidate's sealed independent tests.
+    /// The commit has no reference and always gets the same identity.
+    pub(crate) fn tested_revision(&self, request: &TestRequest) -> Result<String> {
+        let Some(baseline) = &request.baseline else {
+            return Ok(request.candidate.clone());
+        };
+        let context = request
+            .code
+            .as_ref()
+            .ok_or_else(|| err("blocked", "基线测试缺少代码来源"))?;
+        let owner = &context.source.owner;
+        let prefix = format!("tests/.devdesk/{owner}/");
+        require(
+            valid_oid(baseline)
+                && valid_oid(&request.candidate)
+                && uuid::Uuid::parse_str(owner).is_ok()
+                && request
+                    .recipe
+                    .as_ref()
+                    .is_some_and(|recipe| recipe.files.iter().all(|f| f.starts_with(&prefix))),
+            "基线测试只能运行本任务封存的独立测试",
+        )?;
+        let repo = self.context(context)?;
+        let tree = self.restore_validation_path(
+            &repo,
+            &format!("{baseline}^{{tree}}"),
+            Some(&format!("{}^{{tree}}", request.candidate)),
+            &["tests", ".devdesk", owner],
+        )?;
+        let identity = "DevDesk <devdesk@localhost> 0 +0000";
+        let commit = format!(
+            "tree {tree}\nparent {baseline}\nauthor {identity}\ncommitter {identity}\n\nDevDesk baseline test\n"
+        );
+        let written = self.git(
+            &repo,
+            &["hash-object", "-t", "commit", "-w", "--stdin"],
+            Some(commit.into_bytes()),
+        )?;
+        let revision = String::from_utf8(written.stdout)
+            .map_err(storage)?
+            .trim()
+            .to_owned();
+        require(
+            written.code == 0 && valid_oid(&revision),
+            "基线测试提交未写入",
+        )?;
+        Ok(revision)
+    }
     pub(super) fn project_delivery(
         &self,
         context: &RepositoryContext,

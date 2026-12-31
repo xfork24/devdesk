@@ -200,11 +200,9 @@ impl CommandTests {
                 !state.start_dispatched || work.is_dir(),
                 "已派发测试缺少冻结工作目录",
             )?;
-            CliGit::new(&self.root)?.export_revision(
-                r.code.as_ref().unwrap(),
-                &r.candidate,
-                &work,
-            )?;
+            let git = CliGit::new(&self.root)?;
+            let context = r.code.as_ref().unwrap();
+            git.export_revision(context, &git.tested_revision(r)?, &work)?;
         }
         let sandbox = DockerSandbox::for_dataset(&root, &self.root)?;
         let mut receipt = sandbox.inspect(&r.operation_id)?;
@@ -415,6 +413,9 @@ impl CommandTests {
             },
         };
         let mut result = json!(result);
+        if let Some(baseline) = &r.baseline {
+            result["baseline"] = json!(baseline);
+        }
         result["exit_code"] = json!(receipt.exit_code);
         result["container_id"] = json!(receipt.id);
         result["image_digest"] = json!(receipt.image);
@@ -550,7 +551,7 @@ impl ports::Tests for CommandTests {
         };
         if state.request_digest != configuration_digest(&json!(r))?
             || state.start_dispatched
-            || intent["revision"] != r.candidate
+            || intent["revision"] != CliGit::new(&self.root)?.tested_revision(r)?
             || intent["project_id"] != r.code.as_ref().unwrap().project
             || intent["destination"] != "work"
         {

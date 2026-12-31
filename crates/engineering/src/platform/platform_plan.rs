@@ -676,7 +676,25 @@ impl Eng<'_> {
                                 } else {
                                     None
                                 };
+                            let expect_assertion_failure = p["expect_assertion_failure"] == true;
+                            let baseline = if handler == "tests.run"
+                                && expect_assertion_failure
+                                && test_base.is_none()
+                            {
+                                let mut reads = ReadSet::default();
+                                let baseline = self.repeated_red_baseline(
+                                    resources,
+                                    subject,
+                                    &recipe.files,
+                                    &mut reads,
+                                )?;
+                                plan.basis = plan.basis.merge(reads.versions().iter().cloned())?;
+                                baseline
+                            } else {
+                                None
+                            };
                             let test = ports::TestRequest {
+                                baseline,
                                 reporter,
                                 operation_id: runtime.operation_id.clone(),
                                 session_id: None,
@@ -686,7 +704,7 @@ impl Eng<'_> {
                                 code: Some(context.clone()),
                                 runtime: Some(runtime),
                                 recipe: Some(recipe),
-                                expect_assertion_failure: p["expect_assertion_failure"] == true,
+                                expect_assertion_failure,
                             };
                             let binding = if handler == "tests.project" {
                                 self.regression_binding(&context, &test)?
