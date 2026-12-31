@@ -189,6 +189,8 @@
 | D-08 | 2 | 3 | 领域接入 · `agent` · 为同一个包增加一项业务 | downtime-1，流程 c15ed2bc（full-1，4492），agent 驱动，为 equipment-inspection 增加停机日报，12 步走完。H2、H3、首单交接由主管确认；研发委托修订 3 次。途中多次由操作员转交真实 Host 实测和研发回执，见 field-2-interventions.md，不是零干预 | `a7e7ddf6c` | 2026-12-31 11:00–19:17 | 修复后通过 | 正式首单 df6517ba：downtime-2026-12-24-01.xlsx，序号 1、formal、99 分钟，独立下载回读一致；留验两张 10/10 字段一致；d08/d08-2 至 d08-9、d08/first-order.json。最后一次拦截是 Q162，修复后以 d08-9 复验 |  |
 | W-06 | 1 | W-01 至 W-05 | 故障时延迟多大 | 读取阶段 6 已有故障记录，不加压：数据库主库故障 66 次（6 次、30 次、30 次三组）、只剩一个库 300 秒、节点被杀、人工接管、1 小时双节点长稳 | `65a615f39` | 2027-01-01 | 通过 | 主库故障后最长无确认 32.4 秒（中断 66 次，4696 笔确认，丢失 0，结束时无未知结果）；备库全停 300 秒期间不确认写入，备库恢复后 7.5 至 13.1 秒恢复；运行节点被杀后请求由别的节点接手 30.0 秒；人工接管整套数据库 67.4 秒恢复服务（丢失同步 0.16 秒内发现）；长稳 1 小时 3601 个请求 0 失败，故障窗口内单次最长 9.0 秒，端到端最长 17.9 秒。原始记录 cluster/runs 下 failover-crash6-1、failover-crash30-1、failover-crash30-2、failover-standby300-1、takeover-1、kills-3、soak-1h-1 |  |
 | G-06 | 1 | 无 | `python3 scripts/check/runtime-suites.py commit --host $E/bin/host-release --out $E/G-06` | 取第一次推送触发的远端 runtime 工作流的 commit 套件 | `e02bdb9c2` | 2027-01-01 | 通过 | 运行 53003230801 成功。之后的提交没有改集群代码，最后一次推送会再跑 |  |
+| G-05 | 1 | 无 | debug 一轮浏览器用例，本机分三片并行；release 看远端 CI（2026-12-31 用户同意）。重点看上次没有运行的 `configuration-lists`、`workflow-authoring` | 本机 debug Host 三片并行跑整套浏览器用例，共 356 项 | `7249eb827` | 2027-01-01 02:46–03:27 | 失败 | 352 通过、1 跳过（quality-navigation 只供质量试点用）、3 失败，$E/final/e2e/ | Q182 |
+| G-05 | 2 | 无 | debug 一轮浏览器用例，本机分三片并行；release 看远端 CI（2026-12-31 用户同意）。重点看上次没有运行的 `configuration-lists`、`workflow-authoring` | 单独重跑失败的 3 项，另有逐帧采样证明 | `615b0cebd` | 2027-01-01 | 修复后通过 | 3 项全部通过；失败都在测试本身，产品未改。release 一轮随最后一次推送的远端 e2e 补上 | Q182 |
 
 ## 问题
 
