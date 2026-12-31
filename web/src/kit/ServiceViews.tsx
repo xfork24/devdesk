@@ -5,6 +5,7 @@ import {
   percent,
   recordCorrections,
   recordsReview,
+  plainFields,
   resultLayout,
   useInputPreview,
   recordGrid,
@@ -360,13 +361,11 @@ export function ResultView({
   }
   return (
     <section aria-label="结果">
-      {layout.fields
-        .filter((key) => result[key] != null)
-        .map((key) => (
-          <p key={key}>
-            {layout.labels[key] ?? key}：{String(result[key])}
-          </p>
-        ))}
+      {plainFields(layout, result).map(([key, text]) => (
+        <p key={key}>
+          {layout.labels[key] ?? key}：{text}
+        </p>
+      ))}
       {rows.length > 0 ? (
         <RecordsBoard
           {...recordGrid(rows, layout.columns, cells, ui?.result?.columns)}

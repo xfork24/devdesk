@@ -175,6 +175,27 @@ export function resultLayout(
   };
 }
 
+/** The named fields shown as text. The table and its confidence are drawn by the
+ * records board, also when the service lists them among its fields. */
+export function plainFields(
+  layout: ReturnType<typeof resultLayout>,
+  result: Row,
+): [string, string][] {
+  return layout.fields
+    .filter(
+      (key: string) =>
+        result[key] != null &&
+        key !== layout.table &&
+        key !== layout.confidence,
+    )
+    .map((key: string) => [
+      key,
+      typeof result[key] === "object"
+        ? JSON.stringify(result[key])
+        : String(result[key]),
+    ]);
+}
+
 /** Inferred columns follow the OCR service's cell order. Preserve extra
  * business fields and explicit presentation hints. Do not duplicate the
  * row number or expose a list of pending field names as a data column. */

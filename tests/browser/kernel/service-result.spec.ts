@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import type { Row } from "../../../web/src/sdk/rpc-types";
 import {
   needsAttention,
+  plainFields,
   resultLayout,
   statedConfidence,
   recordCorrections,
@@ -29,6 +30,29 @@ test("同名交付按文件类型区分初稿和正式稿，顺序不影响签�
   expect(serviceFileLabel([final, other], other)).toBe(
     "正式稿 2 · report.xlsx",
   );
+});
+
+test("服务把表格也列进结果字段时，文字部分不重复显示表格和置信度", () => {
+  const result = {
+    sequence: 1,
+    rows: [{ amount: "2" }],
+    confidence: [{ row: 0, field: "amount", confidence: 1 }],
+    range: { from: 1 },
+  };
+  const layout = resultLayout(
+    {
+      properties: {
+        rows: table("amount"),
+        confidence: table("row", "field", "confidence"),
+      },
+    },
+    { result: { fields: ["sequence", "rows", "confidence", "range", "note"] } },
+    result,
+  );
+  expect(plainFields(layout, result)).toEqual([
+    ["sequence", "1"],
+    ["range", '{"from":1}'],
+  ]);
 });
 
 const layoutCases: { cases: Row[] } = JSON.parse(
