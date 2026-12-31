@@ -154,6 +154,53 @@ fn a_structured_question_is_answered_with_a_choice_and_the_thread_keeps_both() {
 }
 
 #[test]
+fn the_receiving_project_reads_an_answer_in_its_own_ticket() {
+    let (_root, w) = workspace();
+    let (source, receiver) = (project(&w, "source"), project(&w, "receiver"));
+    let engine = w.project_engine(Some(&source)).unwrap();
+    let target = w.project_engine(Some(&receiver)).unwrap();
+    target
+        .store
+        .extension_state_put(
+            ledger::NAMESPACE,
+            &format!("in:{ID}"),
+            Some(0),
+            &running_ticket(&source),
+        )
+        .unwrap();
+    let waiting = ask(&engine, &source, CHOICE);
+    let params = answer(
+        &source,
+        "answer-1",
+        waiting.revision,
+        json!({"choice":"effective"}),
+    );
+    dispatch(
+        &w,
+        "workflow.delegation.answer",
+        &params,
+        RequestOrigin::Fixture,
+    )
+    .unwrap();
+    let sent = ledger::item(&engine, &format!("out:{ID}")).unwrap();
+    hand_over_thread(&target, &sent).unwrap();
+    let received = ledger::item(&target, &format!("in:{ID}")).unwrap();
+    let addenda = crate::domains::release::addenda::current(&received.value);
+    assert_eq!(addenda.len(), 1);
+    assert_eq!(addenda[0]["answer"], "生效日：采用方案甲");
+    assert_eq!(received.value["status"], "running");
+    assert!(
+        received.value["thread"]["messages"][1]
+            .get("materials")
+            .is_none()
+    );
+    // Delivery is retried until it is confirmed.
+    hand_over_thread(&target, &sent).unwrap();
+    let again = ledger::item(&target, &format!("in:{ID}")).unwrap();
+    assert_eq!(again.revision, received.revision);
+}
+
+#[test]
 fn a_plain_question_still_takes_a_plain_answer() {
     let (_root, w) = workspace();
     let source = project(&w, "source");

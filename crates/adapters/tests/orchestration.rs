@@ -7686,9 +7686,19 @@ fn children_retried_beyond_the_limit_go_on_one_after_another() {
         e.observe_workflow_intent(&intent, &Err(error)).unwrap();
         e.evaluate_workflows().unwrap();
     };
+    // A round stops at its time limit, so a slow machine may need more than one to reach a child.
+    let until = |child: &str, field: &str, status: &str| {
+        for _ in 0..32 {
+            if runtime(&e, child).pointer(field) == Some(&json!(status)) {
+                break;
+            }
+            e.evaluate_workflows().unwrap();
+        }
+    };
     for child in &children {
         assert_eq!(dispatch(child), "running");
         refuse();
+        until(child, "/runtime/status", "failed");
         assert_eq!(runtime(&e, child)["runtime"]["status"], "failed");
     }
     for child in &children {
@@ -7716,16 +7726,18 @@ fn children_retried_beyond_the_limit_go_on_one_after_another() {
     let result = e.enqueue_prepared_platform_tool(&command, prepared.request(), &prepared);
     e.observe_workflow_intent(&intent, &result).unwrap();
     e.drive_platform_tools().unwrap();
-    e.evaluate_workflows().unwrap();
+    until(
+        &children[1],
+        "/runtime/steps/0/status",
+        "awaiting_acceptance",
+    );
     accept(&e, &children[1], "capture");
     run(
         "workflow.complete",
         Some(&children[1]),
         json!({"reason":"done"}),
     );
-    for _ in 0..4 {
-        e.evaluate_workflows().unwrap();
-    }
+    until(&children[0], "/runtime/steps/0/status", "running");
     assert_eq!(runtime(&e, &children[1])["runtime"]["status"], "completed");
     let waited = runtime(&e, &children[0]);
     assert_eq!(

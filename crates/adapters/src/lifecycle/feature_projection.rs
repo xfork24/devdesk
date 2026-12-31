@@ -51,6 +51,28 @@ fn marker(path: &Path) -> String {
 
 static PROJECTIONS: OnceLock<Mutex<BTreeMap<PathBuf, Arc<Projection>>>> = OnceLock::new();
 
+const FILE_PREFIX: &str = "archive-view-";
+
+/// The projections of a project live in its cache directory. A process never drops the one it
+/// used last, so the first projection of the next process removes what the last one left.
+fn projection_file(root: &Path, first: bool) -> Result<tempfile::NamedTempFile> {
+    let dir = root.join("cache");
+    reject_symlink(&dir)?;
+    std::fs::create_dir_all(&dir).map_err(storage)?;
+    if first {
+        for entry in std::fs::read_dir(&dir).map_err(storage)? {
+            let entry = entry.map_err(storage)?;
+            if entry.file_name().to_string_lossy().starts_with(FILE_PREFIX) {
+                std::fs::remove_file(entry.path()).map_err(storage)?;
+            }
+        }
+    }
+    tempfile::Builder::new()
+        .prefix(FILE_PREFIX)
+        .tempfile_in(dir)
+        .map_err(storage)
+}
+
 pub(super) fn initialize(conn: &Connection) -> Result<()> {
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS feature_cuts(
@@ -125,7 +147,7 @@ fn projection(root: &Path, source: &Connection, cuts: Cuts) -> Result<Arc<Projec
     {
         return Ok(cache.clone());
     }
-    let temp = tempfile::NamedTempFile::new().map_err(storage)?;
+    let temp = projection_file(root, !caches.contains_key(root))?;
     let mut conn = Connection::open(temp.path()).map_err(storage)?;
     conn.execute_batch("PRAGMA journal_mode=MEMORY; PRAGMA synchronous=OFF;")
         .map_err(storage)?;

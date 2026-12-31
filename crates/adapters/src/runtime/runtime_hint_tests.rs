@@ -666,9 +666,9 @@ fn a_work_waits_for_the_ones_before_it_and_no_longer() {
     let conn = database();
     conn.execute_batch(
         r#"INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at) VALUES
-            ('a','workflow_instance','flow','{}','a',1,'h','[]','{"owner_id":"work-a","parent_execution_id":"step","status":"running"}',0,1,0),
-            ('b','workflow_instance','flow','{}','b',1,'h','[]','{"owner_id":"work-b","parent_execution_id":"step","status":"running"}',0,1,0),
-            ('c','workflow_instance','flow','{}','c',1,'h','[]','{"owner_id":"work-c","parent_execution_id":"step","status":"running"}',0,1,0),
+            ('a','workflow_instance','flow','{}','a',1,'h','[]','{"project_id":"project","root_instance_id":"a","owner_id":"work-a","parent_execution_id":"step","status":"running"}',0,1,0),
+            ('b','workflow_instance','flow','{}','b',1,'h','[]','{"project_id":"project","root_instance_id":"b","owner_id":"work-b","parent_execution_id":"step","status":"running"}',0,1,0),
+            ('c','workflow_instance','flow','{}','c',1,'h','[]','{"project_id":"project","root_instance_id":"c","owner_id":"work-c","parent_execution_id":"step","status":"running"}',0,1,0),
             ('group','workflow_children','step','{}','members',1,'h','[]','{"children":["a","b","c"],"after":{"work-c":["work-a","work-b"]}}',1,1,0);"#,
     )
     .unwrap();

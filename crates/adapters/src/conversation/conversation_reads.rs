@@ -41,17 +41,29 @@ pub(super) fn queued(
     pool: &ConnectionPool,
     ids: &[Id],
 ) -> Result<Vec<devdesk_core::ports::QueuedConversation>> {
-    let conn = pool.read()?;
-    let mut stmt=conn.prepare_cached("SELECT t.id,coalesce(json_extract(a.refs,'$.role_ref'),s.agent),
-         coalesce(json_extract(root.refs,'$.improvement_request'),json_extract(plan.data,'$.improvement_request')) IS NOT NULL
+    queued_on(&*pool.read()?, ids)
+}
+/// Every scheduling pass asks this while a conversation waits for its turn. With archived work
+/// the records are a merged view, and a view on the right of a LEFT JOIN is copied whole first,
+/// so each record is looked up by its id.
+pub(crate) fn queued_on(
+    conn: &Connection,
+    ids: &[Id],
+) -> Result<Vec<devdesk_core::ports::QueuedConversation>> {
+    let mut stmt=conn.prepare_cached("SELECT t.id,
+         coalesce((SELECT json_extract(a.refs,'$.role_ref') FROM source_definitions a WHERE a.reference=s.agent),s.agent),
+         EXISTS(SELECT 1 FROM governance_records w
+          WHERE w.id=(SELECT coalesce(json_extract(src.data,'$.instance_id'),json_extract(src.data,'$.controller_id'))
+             FROM governance_records src WHERE src.id='formal-session-source:'||s.id AND src.immutable=1)
+           AND (EXISTS(SELECT 1 FROM governance_records root
+                 WHERE root.id=coalesce(json_extract(w.data,'$.root_instance_id'),w.id)
+                  AND json_extract(root.refs,'$.improvement_request') IS NOT NULL)
+             OR (w.type='workflow_controller' AND json_extract(w.data,'$.root_instance_id') IS NULL
+                 AND EXISTS(SELECT 1 FROM governance_records plan
+                  WHERE plan.id=json_extract(w.data,'$.planning.request_id') AND plan.type='workflow_plan_request'
+                   AND plan.immutable=1 AND plan.content_hash=json_extract(w.data,'$.planning.request_digest')
+                   AND json_extract(plan.data,'$.improvement_request') IS NOT NULL))))
         FROM turns t JOIN sessions s ON s.id=t.session_id
-        LEFT JOIN source_definitions a ON a.reference=s.agent
-        LEFT JOIN governance_records src ON src.id='formal-session-source:'||s.id AND src.immutable=1
-        LEFT JOIN governance_records w ON w.id=coalesce(json_extract(src.data,'$.instance_id'),json_extract(src.data,'$.controller_id'))
-        LEFT JOIN governance_records root ON root.id=coalesce(json_extract(w.data,'$.root_instance_id'),w.id)
-        LEFT JOIN governance_records plan ON w.type='workflow_controller' AND json_extract(w.data,'$.root_instance_id') IS NULL
-          AND plan.id=json_extract(w.data,'$.planning.request_id') AND plan.type='workflow_plan_request'
-          AND plan.immutable=1 AND plan.content_hash=json_extract(w.data,'$.planning.request_digest')
         WHERE t.id IN (SELECT value FROM json_each(?1)) AND t.status='queued' ORDER BY t.rowid").map_err(storage)?;
     stmt.query_map([json!(ids).to_string()], |r| {
         Ok(devdesk_core::ports::QueuedConversation {
@@ -138,6 +150,15 @@ pub(super) fn runtime(
         .collect::<Vec<_>>();
     let worker_leases = resource_commits::read_on(&conn, &worker_keys)?;
     let binding_count: u64=conn.query_row("SELECT count(*) FROM governance_records WHERE type IN ('configured_session','controller_session') AND definition_id=?1",[&turn.session_id],|r|r.get(0)).map_err(storage)?;
+    let stopped_without_end = conn
+        .query_row(
+            "SELECT finished IS NULL AND EXISTS(SELECT 1 FROM executions e WHERE e.session_id=turns.session_id)
+                AND NOT EXISTS(SELECT 1 FROM executions e WHERE e.session_id=turns.session_id AND e.writer_revoked=0)
+             FROM turns WHERE id=?1",
+            [tid],
+            |r| r.get(0),
+        )
+        .map_err(storage)?;
     let seed = rows[1].value.clone();
     conn.execute_batch("RELEASE read_snapshot;")
         .map_err(storage)?;
@@ -196,5 +217,6 @@ pub(super) fn runtime(
         workers,
         authority,
         worker_active,
+        stopped_without_end,
     }))
 }

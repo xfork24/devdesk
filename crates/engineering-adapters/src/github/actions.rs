@@ -11,6 +11,13 @@ use super::*;
 
 pub(crate) const WORKFLOW: &str = ".github/workflows/devdesk.yml";
 
+/// The run finished and refused the commit.
+const CI_FAILED: &str = "domain_ci_failed";
+/// The run ended without a verdict: cancelled, timed out, skipped or incomplete.
+const CI_UNDECIDED: &str = "domain_ci_undecided";
+/// Enough for a test runner's closing summary of what failed.
+const LOG_LINES: usize = 40;
+
 /// Which runs of a commit may speak for it.
 #[derive(Clone, Copy)]
 pub(crate) enum CiSubject<'a> {
@@ -52,12 +59,21 @@ impl DeliveryClient<'_> {
         )
         .map(|proof| proof.is_some())
         .map_err(|error| {
-            err(
-                "domain_ci_blocked",
-                format!("{}。通过后重试原合入步骤", error.message),
-            )
-            .technical_not_applied()
-            .with_context("domain candidate CI", json!({"cause":error}))
+            // A run that finished with a failure judged the candidate, so the
+            // work goes back to the step that wrote it. Anything else never
+            // reached a verdict and only this step is repeated.
+            let (code, next) = if error.code == CI_FAILED {
+                (
+                    "candidate_check_failed",
+                    "代码或测试的问题请退回对应的上游步骤修改；日志表明只是运行环境的问题时，在 GitHub 重跑这次 CI，通过后重试原合入步骤",
+                )
+            } else {
+                ("domain_ci_blocked", "通过后重试原合入步骤")
+            };
+            let (headline, log) = error.message.split_once('\n').unwrap_or((&error.message, ""));
+            err(code, format!("{headline}。{next}\n{log}").trim_end())
+                .technical_not_applied()
+                .with_context("domain candidate CI", json!({"cause":error}))
         })
     }
 
@@ -176,18 +192,27 @@ impl DeliveryClient<'_> {
             return Ok(Observed::Pending);
         }
         let (event, branch) = (&run["event"], &run["head_branch"]);
-        let failed = |reason: &str| {
-            Observed::Failed(err(
-                "domain_ci_failed",
+        let failed = |code: &str, reason: &str| {
+            err(
+                code,
                 format!(
                     "GitHub Actions {} {sha} 的 {} CI 未通过（{reason}），请检查 https://github.com/{repo}/actions/runs/{id}/attempts/{attempt}",
                     branch.as_str().unwrap_or_default(),
                     event.as_str().unwrap_or_default(),
                 ),
-            ))
+            )
         };
-        if run["conclusion"] != "success" {
-            return Ok(failed(run["conclusion"].as_str().unwrap_or("unknown")));
+        match run["conclusion"].as_str().unwrap_or("unknown") {
+            "success" => (),
+            "failure" => {
+                let mut error = failed(CI_FAILED, "failure");
+                error.message.push('\n');
+                error
+                    .message
+                    .push_str(&self.failed_job(repo, sha, id, attempt));
+                return Ok(Observed::Failed(error));
+            }
+            other => return Ok(Observed::Failed(failed(CI_UNDECIDED, other))),
         }
         // A skipped job can leave a green workflow. Pin the job to the
         // observed attempt rather than accepting a previous run's success.
@@ -208,9 +233,63 @@ impl DeliveryClient<'_> {
                 "event": event, "branch": branch, "run_id": id, "attempt": attempt,
                 "job_id": job["id"], "conclusion": "success"
             })),
-            None => failed("本次 ci 作业缺少成功回执"),
+            None => Observed::Failed(failed(CI_UNDECIDED, "本次 ci 作业缺少成功回执")),
         })
     }
+
+    /// What the failed job printed last. The log explains the failure and does
+    /// not decide it, so an unreadable one is said and changes nothing else.
+    fn failed_job(&self, repo: &str, sha: &str, run: u64, attempt: u64) -> String {
+        let read = || -> Result<Option<String>> {
+            let jobs = self.actions(repo, sha, &format!("runs/{run}/attempts/{attempt}/jobs"))?;
+            let Some(job) = jobs["jobs"]
+                .as_array()
+                .and_then(|rows| rows.iter().find(|job| job["conclusion"] == "failure"))
+            else {
+                return Ok(None);
+            };
+            let log = self.actions(repo, sha, &format!("jobs/{}/logs", job["id"]))?;
+            Ok(log.as_str().map(|log| {
+                let name = job["name"].as_str().unwrap_or_default();
+                format!("失败作业 {name} 的日志末尾：\n{}", log_tail(log))
+            }))
+        };
+        match read() {
+            Ok(Some(text)) => text,
+            Ok(None) => "没有找到失败的作业".into(),
+            Err(error) => format!("没有读到失败作业的日志：{}", error.message),
+        }
+    }
+}
+
+/// The last lines up to the runner's own error, without its timestamps, colours
+/// and the clean-up that follows.
+fn log_tail(log: &str) -> String {
+    let lines: Vec<String> = log
+        .lines()
+        .map(|line| {
+            let text = line
+                .split_once(' ')
+                .filter(|(stamp, _)| stamp.ends_with('Z') && stamp.contains('T'))
+                .map_or(line, |(_, text)| text);
+            let mut plain = String::new();
+            let mut chars = text.chars();
+            while let Some(char) = chars.next() {
+                if char == '\u{1b}' {
+                    chars.by_ref().find(char::is_ascii_alphabetic);
+                } else {
+                    plain.push(char);
+                }
+            }
+            plain.trim_end().to_owned()
+        })
+        .filter(|line| !line.is_empty())
+        .collect();
+    let end = lines
+        .iter()
+        .rposition(|line| line.starts_with("##[error]"))
+        .map_or(lines.len(), |last| last + 1);
+    lines[end.saturating_sub(LOG_LINES)..end].join("\n")
 }
 
 /// A rerun supersedes the earlier result of the same event and branch.

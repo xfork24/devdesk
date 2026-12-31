@@ -140,7 +140,14 @@ impl Engine {
                 continue;
             };
             if facts.turn.status == TurnStatus::NeedsReconciliation {
-                if facts.turn.cancel_requested || facts.workers.iter().any(|w| !w.writer_revoked) {
+                // Stopping the executor and ending the turn are two commits. When the second one
+                // failed, nothing is left to stop, but the turn still needs its end: without it
+                // the step can never be reconciled.
+                let end_missing = facts.stopped_without_end && !self.stop_still_settling(&facts)?;
+                if facts.turn.cancel_requested
+                    || end_missing
+                    || facts.workers.iter().any(|w| !w.writer_revoked)
+                {
                     self.finish_conversation(
                         &facts.session,
                         tid,
@@ -496,6 +503,20 @@ impl Engine {
         poll.batch += 1;
         self.drive_provider_tool_intents()?;
         self.drive_agent_context_calls()
+    }
+    /// A saved provider result or a protocol export is still to be taken over, and the turn's
+    /// end has to wait for it.
+    fn stop_still_settling(&self, facts: &ConversationRuntimeFacts) -> Result<bool> {
+        let rows = self.store.read_resources(&[
+            crate::concurrency::ResourceKey::new("provider_turn_pending", &facts.turn.id),
+            crate::concurrency::ResourceKey::new("session_protocol_exports", &facts.session.id),
+        ])?;
+        require(rows.len() == 2, "轮次收尾事实读取不完整")?;
+        Ok(rows[0].value.is_some()
+            || rows[1]
+                .value
+                .as_ref()
+                .is_some_and(|exports| exports["pending"] == true))
     }
     pub(crate) fn finish_conversation(
         &self,

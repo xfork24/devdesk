@@ -23,7 +23,8 @@ jobs:
         # The pinned Python 3.13.11 has a hosted build for Ubuntu 24.04.
         os: [ubuntu-24.04, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    # The macOS runner needs a little more than an hour for the workspace suites.
+    timeout-minutes: 90
     env:
       # The workflow suites are compute bound: unoptimised they alone fill most of the time
       # limit. Level 1 keeps debug assertions and overflow checks.

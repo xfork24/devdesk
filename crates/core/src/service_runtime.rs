@@ -100,6 +100,14 @@ pub fn attach(r: &mut Value, receipt: ServiceFileReceipt) -> Result<()> {
     Ok(())
 }
 
+/// Whether a file of the request is offered to whoever reads the request. What a step made for a
+/// request that is being cancelled was never delivered: it stays in the project's record, and
+/// nobody fetches it as the result.
+pub fn offered(r: &Value, file: &Value) -> bool {
+    file["kind"] != "intermediate"
+        || !matches!(r["status"].as_str(), Some("cancelling" | "cancelled"))
+}
+
 /// Run only after the host's schema, authorization and publication gates.
 pub fn complete(r: &mut Value, effect: &Value) -> Result<()> {
     let ids = outputs(r, effect)?;

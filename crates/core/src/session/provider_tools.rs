@@ -51,6 +51,8 @@ pub struct ConversationRuntimeFacts {
     pub workers: Vec<RuntimeExecution>,
     pub authority: Option<ConversationAuthority>,
     pub worker_active: bool,
+    /// The turn's executor was stopped, and the write that ends the turn never followed.
+    pub stopped_without_end: bool,
 }
 impl From<&ConversationTurn> for ProviderTurn {
     fn from(turn: &ConversationTurn) -> Self {
