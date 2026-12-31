@@ -35,6 +35,10 @@ from host_session import session_body
 from joint_exchange import publish, start_remote
 from scheduling_evidence import dispatch_phases, read_target, scheduler_trace
 
+# Writing the history is not measured. Ten projects at scale 10 need more than 15 minutes on a busy machine.
+SEED_SECONDS = 3600
+
+
 
 class RpcTransport:
     """Optional one socket per foreground worker. Never replay a failed POST."""
@@ -521,7 +525,7 @@ def run(args):
             (seed/'dataset').mkdir()
             with (seed/'seed.log').open('w') as log_file:
                 subprocess.run([str(binary), 'active_frontend_performance::active_frontend_server',
-                                '--exact', '--ignored', '--nocapture'], check=True, timeout=900,
+                                '--exact', '--ignored', '--nocapture'], check=True, timeout=SEED_SECONDS,
                                stdout=log_file, stderr=log_file, env={**environment,
                                'DEVDESK_PERFORMANCE_PREPARE_ONLY':'1',
                                'DEVDESK_ACTIVE_FRONTEND_DATASET':str(seed/'dataset')})
@@ -533,7 +537,7 @@ def run(args):
         environment['DEVDESK_PERFORMANCE_OPEN_SEED']='1'
     elif args.scale or args.real_runtime:
         with (output / 'seed.log').open('w') as seed_log:
-            seed_result = subprocess.run([str(binary), 'active_frontend_performance::active_frontend_server', '--exact', '--ignored', '--nocapture'], env={**environment, 'DEVDESK_PERFORMANCE_PREPARE_ONLY':'1'}, stdout=seed_log, stderr=seed_log, timeout=900)
+            seed_result = subprocess.run([str(binary), 'active_frontend_performance::active_frontend_server', '--exact', '--ignored', '--nocapture'], env={**environment, 'DEVDESK_PERFORMANCE_PREPARE_ONLY':'1'}, stdout=seed_log, stderr=seed_log, timeout=SEED_SECONDS)
         if seed_result.returncode: raise RuntimeError('Dataset factory failed; retained seed.log')
         environment['DEVDESK_PERFORMANCE_OPEN_SEED']='1'
     command=[str(binary), 'active_frontend_performance::active_frontend_server', '--exact', '--ignored', '--nocapture']
