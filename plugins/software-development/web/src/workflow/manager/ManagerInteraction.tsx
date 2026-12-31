@@ -13,6 +13,13 @@ import {
 } from "@devdesk/web-kit";
 import { ReadingLink, WorkflowMaterialLink } from "@devdesk/web-kit";
 
+export type WaitingStep = {
+  instance_id: string;
+  execution_id: string;
+  owner_id?: string;
+  feature_id?: string;
+  task_id?: string;
+};
 type Props = {
   interaction: Row;
   stepOutputs?: Record<string, string>;
@@ -33,6 +40,9 @@ type Props = {
   expanded?: boolean;
   /** The step a settled request decided. Its execution leads to the material that was judged. */
   decided?: { instance_id: string; execution_id?: string };
+  /** The step a pending request waits on. Its card replaces the step's entry among the
+   * blockers, so the way to the step in its flow is here. */
+  waitingStep?: WaitingStep;
   feedback?: { id: string; input: string }[];
   /** Who decided a settled request: the actor of its stored confirmation. */
   decidedBy?: Row;
@@ -58,6 +68,7 @@ export function ManagerInteraction({
   feedback = [],
   decidedBy,
   decided,
+  waitingStep,
 }: Props) {
   const delegated = decidedBy?.kind === "delegate";
   const [original, setOriginal] = useState<{
@@ -101,6 +112,23 @@ export function ManagerInteraction({
       {interaction.source_label && (
         <p className="muted">
           所属流程与步骤：{displayText(interaction.source_label)}
+        </p>
+      )}
+      {!settled && waitingStep && (
+        <p>
+          <ReadingLink
+            detail="overview"
+            projectId={projectId}
+            ownerId={waitingStep.owner_id || ownerId}
+            target={{
+              instance_id: waitingStep.instance_id,
+              execution_id: waitingStep.execution_id,
+              feature_id: waitingStep.feature_id,
+              task_id: waitingStep.task_id,
+            }}
+          >
+            查看流程阻塞点
+          </ReadingLink>
         </p>
       )}
       <ManagerMarkdown text={interaction.background || ""} />
