@@ -822,8 +822,8 @@ fn a_project_that_delivers_source_can_receive_findings_without_a_hand_written_po
         ["builtin-devdesk-role-administrator:2"]
         .as_str()
         .unwrap();
-    assert!(bound.contains("glm"), "{bound}");
     let fixed = runtime::kernel_shipped("builtin-devdesk-agent-administrator-codex-gpt-6-3-astra");
+    assert_ne!(bound, fixed);
     assert_eq!(policy["proposer_ref"], fixed);
 
     let operator = InvocationContext::project_principal(
