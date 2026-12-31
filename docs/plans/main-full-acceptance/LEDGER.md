@@ -191,6 +191,9 @@
 | G-06 | 1 | 无 | `python3 scripts/check/runtime-suites.py commit --host $E/bin/host-release --out $E/G-06` | 取第一次推送触发的远端 runtime 工作流的 commit 套件 | `e02bdb9c2` | 2027-01-01 | 通过 | 运行 53003230801 成功。之后的提交没有改集群代码，最后一次推送会再跑 |  |
 | G-05 | 1 | 无 | debug 一轮浏览器用例，本机分三片并行；release 看远端 CI（2026-12-31 用户同意）。重点看上次没有运行的 `configuration-lists`、`workflow-authoring` | 本机 debug Host 三片并行跑整套浏览器用例，共 356 项 | `7249eb827` | 2027-01-01 02:46–03:27 | 失败 | 352 通过、1 跳过（quality-navigation 只供质量试点用）、3 失败，$E/final/e2e/ | Q182 |
 | G-05 | 2 | 无 | debug 一轮浏览器用例，本机分三片并行；release 看远端 CI（2026-12-31 用户同意）。重点看上次没有运行的 `configuration-lists`、`workflow-authoring` | 单独重跑失败的 3 项，另有逐帧采样证明 | `615b0cebd` | 2027-01-01 | 修复后通过 | 3 项全部通过；失败都在测试本身，产品未改。release 一轮随最后一次推送的远端 e2e 补上 | Q182 |
+| G-01 | 1 | 无 | `./scripts/check/check-style.sh`、`check-architecture.sh`、`check-web-boundaries.mjs`、`check-docs.py` | 最终候选上跑架构、Web 边界、文档、rustfmt、clippy、ESLint、tsc、Prettier | `615b0cebd` | 2027-01-01 | 通过 | 全部通过；clippy 在 7249eb827 上跑，之后只改浏览器测试 |  |
+| G-02 | 1 | 无 | `cargo test --workspace --locked`，以及 `cargo build --locked --no-default-features -p devdesk-host` | cargo test --workspace --locked | `e02bdb9c2` | 2027-01-01 | 失败 | 2875 通过、4 失败、85 忽略，$E/final/rust-e02bdb9c2.log | Q178、Q179、Q180 |
+| G-02 | 2 | 无 | `cargo test --workspace --locked`，以及 `cargo build --locked --no-default-features -p devdesk-host` | 重跑失败的 4 项和被改动影响的配置用例；另做不含工程模块的 Host 构建 | `615b0cebd` | 2027-01-01 | 修复后通过 | 失败项全部通过，configuration_ 14/14、configuration_resources 26/26；--no-default-features 构建成功。85 项忽略的用例都写明了需要的外部环境或独占条件；Rust 整套没有在修复后再跑一遍，由最后一次推送的远端 rust 覆盖 | Q178、Q179、Q180 |
 
 ## 问题
 
