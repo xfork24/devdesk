@@ -23,7 +23,7 @@
       "tools": ["builtin-tool-workflow-outputs-read:3", "builtin-tool-spec-lint:3", "builtin-tool-material-inspect:2"]
     },
     "software-development.role-reviewer": {
-      "skills": ["software-development.skill-engineering-context:4", "software-development.skill-code-review:3", "software-development.skill-independent-review:15", "software-development.skill-deliverable-validation:3"],
+      "skills": ["software-development.skill-engineering-context:4", "software-development.skill-code-review:3", "software-development.skill-independent-review:16", "software-development.skill-deliverable-validation:3"],
       "tools": ["builtin-tool-workflow-outputs-read:3", "builtin-tool-spec-lint:3", "builtin-tool-material-inspect:2"]
     },
     "software-development.role-team-manager": {
@@ -31,7 +31,7 @@
       "tools": ["builtin-tool-workflow-service:1", "builtin-tool-workflow-delegation-inspect:1", "builtin-tool-workflow-delegation-adopt:1"]
     },
     "software-development.role-product-project-manager": {
-      "skills": ["software-development.skill-engineering-context:4", "software-development.skill-deliverable-validation:3", "software-development.skill-product-acceptance:6"],
+      "skills": ["software-development.skill-engineering-context:4", "software-development.skill-deliverable-validation:3", "software-development.skill-product-acceptance:7"],
       "tools": ["builtin-tool-workflow-outputs-read:3", "builtin-tool-spec-lint:3", "builtin-tool-material-inspect:2"]
     },
     "domain-onboarding.plan.coordinator": {
