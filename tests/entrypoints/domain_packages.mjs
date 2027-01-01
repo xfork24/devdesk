@@ -641,23 +641,52 @@ try {
     new Set([...automation].map((id) => id.split(":")[0])).size,
     privateIdentities.length,
   );
-  // In-flight work retains historical revisions by ID. New work uses the
-  // current Feature, Task and validation skill from the active catalog.
   const packaged = new Set(active.sources.map(({ id }) => id));
-  const privateHistory = new Set([
-    ...automation,
-    "software-development.workflow-feature-development:28",
-    "software-development.workflow-feature-development:29",
-    "software-development.workflow-task-development:23",
-    "software-development.skill-deliverable-validation:2",
+  // In-flight work keeps the workflow revisions its entity types name. What only those
+  // revisions use is an implementation detail, and is private even in the history.
+  const archive = Object.entries(unzip(await readFile(softwareZip)))
+    .filter(([name]) => /^configurations\/.+\/.+\.json$/.test(name))
+    .map(([, content]) => JSON.parse(content.toString("utf8")));
+  const named = (value, found = new Set()) => {
+    if (typeof value === "string") {
+      if (packaged.has(value)) found.add(value);
+    } else if (value && typeof value === "object")
+      Object.values(value).forEach((child) => named(child, found));
+    return found;
+  };
+  const uses = new Map(
+    archive
+      .filter(({ identity }) => identity)
+      .map(({ supersedes: _, ...row }) => [
+        `${row.identity}:${row.revision}`,
+        named(row),
+      ]),
+  );
+  const closure = (roots) => {
+    const seen = new Set();
+    for (const pending = [...roots]; pending.length; ) {
+      const id = pending.pop();
+      if (!uses.has(id) || seen.has(id)) continue;
+      seen.add(id);
+      pending.push(...uses.get(id));
+    }
+    return seen;
+  };
+  const entityWorkflows = Object.values(active.entity_types).flatMap((type) =>
+    Object.keys(type.workflows ?? {}),
+  );
+  for (const id of entityWorkflows) assert(packaged.has(id), id);
+  const ofEntities = closure(entityWorkflows);
+  const visible = closure([
+    ...[...packaged].filter((id) => !ofEntities.has(id)),
+    ...Object.values(active.defaults),
   ]);
-  for (const id of [
-    ...privateHistory,
-    "software-development.workflow-feature-development:30",
-    "software-development.workflow-task-development:24",
-    "software-development.skill-deliverable-validation:3",
-    "software-development.role-team-manager:2",
-  ]) assert(packaged.has(id), id);
+  const privateHistory = new Set(
+    [...ofEntities].filter((id) => !visible.has(id)),
+  );
+  for (const id of automation) assert(privateHistory.has(id), id);
+  assert(!privateHistory.has(active.defaults.workflow_ref));
+  assert(!privateHistory.has(active.defaults.task_workflow_ref));
   const latest = new Map();
   for (const id of packaged) {
     const [identity, revision] = id.split(":");
