@@ -49,7 +49,9 @@ fn marker(path: &Path) -> String {
         .into_owned()
 }
 
-static PROJECTIONS: OnceLock<Mutex<BTreeMap<PathBuf, Arc<Projection>>>> = OnceLock::new();
+/// The view a project was read through last. Each project builds its own without holding up others.
+type Current = Arc<Mutex<Option<Arc<Projection>>>>;
+static PROJECTIONS: OnceLock<Mutex<BTreeMap<PathBuf, Current>>> = OnceLock::new();
 
 const FILE_PREFIX: &str = "archive-view-";
 
@@ -139,24 +141,94 @@ pub(super) fn order(table: &str) -> &str {
 }
 
 fn projection(root: &Path, source: &Connection, cuts: Cuts) -> Result<Arc<Projection>> {
-    let caches = PROJECTIONS.get_or_init(Default::default);
-    let mut caches = caches.lock().map_err(storage)?;
-    if let Some(cache) = caches
-        .get(root)
-        .filter(|p| p.cuts == cuts && p.path.is_file())
+    let current = PROJECTIONS
+        .get_or_init(Default::default)
+        .lock()
+        .map_err(storage)?
+        .entry(root.to_owned())
+        .or_default()
+        .clone();
+    let mut current = current.lock().map_err(storage)?;
+    if let Some(image) = current
+        .as_ref()
+        .filter(|image| image.cuts == cuts && image.path.is_file())
     {
-        return Ok(cache.clone());
+        return Ok(image.clone());
     }
-    let temp = projection_file(root, !caches.contains_key(root))?;
-    let mut conn = Connection::open(temp.path()).map_err(storage)?;
+    let image = Arc::new(match current.as_deref() {
+        Some(previous) if extends(previous, &cuts) => extended(root, source, previous, cuts)?,
+        previous => built(root, source, cuts, previous.is_none())?,
+    });
+    *current = Some(image.clone());
+    Ok(image)
+}
+
+/// Whether the wanted view holds everything of the previous one unchanged.
+fn extends(previous: &Projection, cuts: &Cuts) -> bool {
+    previous.path.is_file() && previous.cuts.iter().all(|cut| cuts.contains(cut))
+}
+
+/// Adds the newly archived work to a copy of the previous view: readers may still hold that one.
+/// Building from every archive again would make each new item cost as much as all of them.
+fn extended(
+    root: &Path,
+    source: &Connection,
+    previous: &Projection,
+    cuts: Cuts,
+) -> Result<Projection> {
+    let path = projection_file(root, false)?.into_temp_path();
+    // A file system that shares blocks between copies does so only for a new file.
+    std::fs::remove_file(&path).map_err(storage)?;
+    std::fs::copy(&previous.path, &path).map_err(storage)?;
+    let mut conn = open_projection(&path)?;
+    let added = cuts
+        .iter()
+        .filter(|cut| !previous.cuts.contains(cut))
+        .collect::<Vec<_>>();
+    fill(
+        root,
+        &mut conn,
+        &added,
+        previous.cuts.len(),
+        &fields(source)?,
+    )?;
+    drop(conn);
+    Ok(Projection {
+        cuts,
+        marker: marker(&path),
+        path,
+    })
+}
+
+fn open_projection(path: &Path) -> Result<Connection> {
+    let conn = Connection::open(path).map_err(storage)?;
     conn.execute_batch("PRAGMA journal_mode=MEMORY; PRAGMA synchronous=OFF;")
         .map_err(storage)?;
-    let mut field_names = BTreeMap::new();
+    Ok(conn)
+}
+
+type Fields = BTreeMap<&'static str, Vec<String>>;
+
+fn fields(source: &Connection) -> Result<Fields> {
+    TABLES
+        .iter()
+        .map(|(table, _)| {
+            let names = columns(source, table)?
+                .into_iter()
+                .map(|name| format!("\"{name}\""))
+                .collect();
+            Ok((*table, names))
+        })
+        .collect()
+}
+
+fn built(root: &Path, source: &Connection, cuts: Cuts, first: bool) -> Result<Projection> {
+    let temp = projection_file(root, first)?;
+    let mut conn = open_projection(temp.path())?;
     for (table, keys) in TABLES {
         // The types matter: SQLite looks up a key inside the merged view only when both of
         // its halves have the same column affinities. Without them it copies the whole table.
         let columns = typed_columns(source, table)?;
-        let names = columns.iter().map(|(name, _)| format!("\"{name}\""));
         let declared = columns
             .iter()
             .map(|(name, kind)| format!("\"{name}\" {kind}"))
@@ -167,12 +239,52 @@ fn projection(root: &Path, source: &Connection, cuts: Cuts) -> Result<Arc<Projec
             keys.join(",")
         );
         conn.execute_batch(&stmt).map_err(storage)?;
-        field_names.insert(*table, names.collect::<Vec<_>>());
     }
+    fill(
+        root,
+        &mut conn,
+        &cuts.iter().collect::<Vec<_>>(),
+        0,
+        &fields(source)?,
+    )?;
+    conn.execute_batch(
+        "
+        CREATE INDEX cold_turns_session ON turns(session_id,id);
+        CREATE INDEX cold_executions_session ON executions(session_id,id);
+        CREATE INDEX cold_governance_type ON governance_records(type,definition_id,version);
+        CREATE INDEX cold_chat_session ON conversation_events(session_id,sequence);
+        CREATE INDEX cold_chat_turn ON conversation_events(turn_id,sequence);
+        CREATE INDEX cold_events_target ON events(target,id);
+        -- The scheduling hints look for unfinished work. Archived work has none, and only an
+        -- index like those of the project keeps them from reading all of it to find out.
+        CREATE INDEX cold_governance_status ON governance_records(type,json_extract(data,'$.status'),id);
+        CREATE INDEX cold_active_turn ON turns(status,session_id)
+            WHERE status NOT IN ('queued','completed','failed','cancelled');
+        CREATE INDEX cold_open_turn ON turns(session_id)
+            WHERE status NOT IN ('completed','failed','cancelled');
+    ",
+    )
+    .map_err(storage)?;
+    drop(conn);
+    let path = temp.into_temp_path();
+    Ok(Projection {
+        cuts,
+        marker: marker(&path),
+        path,
+    })
+}
 
+/// Copies archived work into a view that already holds `held` items.
+fn fill(
+    root: &Path,
+    conn: &mut Connection,
+    cuts: &[&(String, String)],
+    held: usize,
+    field_names: &Fields,
+) -> Result<()> {
     let tx = conn.transaction().map_err(storage)?;
     for (ordinal, (feature, digest)) in cuts.iter().enumerate() {
-        let shift = (ordinal as u64) * 1_000_000_000;
+        let shift = ((held + ordinal) as u64) * 1_000_000_000;
         feature_pack::with_database(root, feature, digest, |archive| {
             for (table, _) in TABLES {
                 // The initial pack format did not include these tables.
@@ -217,34 +329,7 @@ fn projection(root: &Path, source: &Connection, cuts: Cuts) -> Result<Arc<Projec
             Ok(())
         })?;
     }
-    tx.commit().map_err(storage)?;
-    conn.execute_batch(
-        "
-        CREATE INDEX cold_turns_session ON turns(session_id,id);
-        CREATE INDEX cold_executions_session ON executions(session_id,id);
-        CREATE INDEX cold_governance_type ON governance_records(type,definition_id,version);
-        CREATE INDEX cold_chat_session ON conversation_events(session_id,sequence);
-        CREATE INDEX cold_chat_turn ON conversation_events(turn_id,sequence);
-        CREATE INDEX cold_events_target ON events(target,id);
-        -- The scheduling hints look for unfinished work. Archived work has none, and only an
-        -- index like those of the project keeps them from reading all of it to find out.
-        CREATE INDEX cold_governance_status ON governance_records(type,json_extract(data,'$.status'),id);
-        CREATE INDEX cold_active_turn ON turns(status,session_id)
-            WHERE status NOT IN ('queued','completed','failed','cancelled');
-        CREATE INDEX cold_open_turn ON turns(session_id)
-            WHERE status NOT IN ('completed','failed','cancelled');
-    ",
-    )
-    .map_err(storage)?;
-    drop(conn);
-    let path = temp.into_temp_path();
-    let image = Arc::new(Projection {
-        cuts,
-        marker: marker(&path),
-        path,
-    });
-    caches.insert(root.to_owned(), image.clone());
-    Ok(image)
+    tx.commit().map_err(storage)
 }
 
 pub(super) fn mount(conn: &Connection) -> Result<()> {
@@ -557,7 +642,7 @@ pub(super) fn cut(conn: &mut Connection, root: &Path, feature: &str) -> Result<V
         )
         .map_err(storage)?;
     require(!active, "工作项仍在运转，无法切换历史存储")?;
-    let stage = projection(root, conn, vec![(feature.into(), digest.clone())])?;
+    let stage = built(root, conn, vec![(feature.into(), digest.clone())], false)?;
     conn.execute(
         "ATTACH DATABASE ?1 AS feature_stage",
         [stage.path.to_string_lossy().as_ref()],

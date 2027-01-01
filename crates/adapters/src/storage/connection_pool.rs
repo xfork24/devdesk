@@ -460,9 +460,15 @@ impl ConnectionPool {
         Ok(conn)
     }
     pub fn raw_read(&self) -> Result<PooledConnection<'_>> {
+        // Waiting for the archive cleanup must not occupy a connection: the reads behind this
+        // one would run out of connections and be refused as busy.
+        let publication = self
+            .0
+            .project_reads
+            .then(|| self.archive_reader())
+            .transpose()?;
         let mut conn = self.checkout(true)?;
-        if self.0.project_reads {
-            let publication = self.0.archive_publication.read().map_err(storage)?;
+        if let Some(publication) = publication {
             if let Some(root) = self.0.path.parent()
                 && crate::feature_cache::in_scope(root)
             {
@@ -550,8 +556,8 @@ impl ConnectionPool {
         };
         let state = {
             self.checkpoint()?;
+            let _publication = self.archive_reader()?;
             let source = self.checkout(true)?;
-            let _publication = self.0.archive_publication.read().map_err(storage)?;
             crate::feature_cache::archived_work_cache(
                 &source,
                 root,

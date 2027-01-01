@@ -394,18 +394,19 @@ fn a_waiting_conversation_is_described_without_copying_the_archive() {
 #[test]
 fn the_projection_of_an_earlier_process_is_removed_by_the_next() {
     let dir = tempfile::tempdir().unwrap();
-    let _db = with_archived_work(dir.path());
-    let cache = dir.path().join("cache");
+    // The name SQLite reports, so that every connection belongs to the same project.
+    let root = dir.path().canonicalize().unwrap();
+    let _db = with_archived_work(&root);
+    let cache = root.join("cache");
     let feature = cache.join(id());
     std::fs::create_dir_all(&feature).unwrap();
     std::fs::write(cache.join("archive-view-left"), "left by a killed Host").unwrap();
-    let conn = open_engineering_connection(&dir.path().join("project.sqlite3")).unwrap();
+    let conn = open_engineering_connection(&root.join("project.sqlite3")).unwrap();
     feature_projection::mount(&conn).unwrap();
     let files: Vec<_> = std::fs::read_dir(&cache)
         .unwrap()
         .map(|entry| entry.unwrap().path())
         .filter(|path| path.is_file())
-        .map(|path| std::fs::canonicalize(path).unwrap())
         .collect();
     let mounted: String = conn
         .query_row(
@@ -1155,4 +1156,64 @@ fn a_command_that_no_archive_knows_reads_each_pack_only_once() {
     // A pack that was removed or replaced is not answered from memory.
     databases::forget(&paths[0]).unwrap();
     assert!(archived_receipt(&engine, "provider-poll-observe:0").is_err());
+}
+
+/// Cleaning up finished work holds the publication back for a while. A read that waits for it
+/// must not occupy a connection meanwhile: the reads behind it would be refused as busy.
+#[test]
+fn reads_that_wait_for_the_archive_cleanup_leave_the_connections_free() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = SqliteStore::open_fixture(dir.path()).unwrap();
+    let pool = &store.connection;
+    let cleanup = pool.archive_removal().unwrap();
+    std::thread::scope(|scope| {
+        let reads = (0..12)
+            .map(|_| scope.spawn(|| pool.raw_read().map(|_| ())))
+            .collect::<Vec<_>>();
+        // Longer than a read waits for a connection.
+        std::thread::sleep(std::time::Duration::from_millis(2_300));
+        assert!(reads.iter().all(|read| !read.is_finished()));
+        drop(cleanup);
+        for read in reads {
+            read.join().unwrap().unwrap();
+        }
+    });
+}
+
+/// A project reads its finished work through one merged view. Archiving one more item adds that
+/// item to the view. Building the view from every archive again would make each item cost as much
+/// as all of them, while the reads of the project wait for a connection.
+#[test]
+fn one_more_archived_item_is_added_to_the_view_without_reading_the_others() {
+    let dir = tempfile::tempdir().unwrap();
+    // The kept databases are known by the resolved path.
+    let root = &dir.path().canonicalize().unwrap();
+    let path = root.join("project.sqlite3");
+    let _db = with_archived_work(root);
+    let known = |conn: &Connection| {
+        strings(
+            conn,
+            "SELECT id FROM governance_records WHERE type='experience' ORDER BY id",
+        )
+        .unwrap()
+    };
+    let before = open_engineering_connection(&path).unwrap();
+    feature_projection::mount(&before).unwrap();
+    assert_eq!(known(&before), ["done"]);
+    let (first, _) = archives(&before).unwrap().remove(0);
+
+    let mut db = open_engineering_connection(&path).unwrap();
+    let work = id();
+    db.execute("INSERT INTO governance_records VALUES('later','experience',?1,'{}','capture',1,NULL,'hash','{}','{}',1,1,1)", [&work]).unwrap();
+    package(&mut db, root, "project", &work, &[], false).unwrap();
+    feature_projection::cut(&mut db, root, &work).unwrap();
+
+    let pack = pack_path(root, &first).unwrap();
+    fs::rename(&pack, pack.with_extension("moved")).unwrap();
+    databases::forget(&pack).unwrap();
+    let after = open_engineering_connection(&path).unwrap();
+    feature_projection::mount(&after).unwrap();
+    assert_eq!(known(&after), ["done", "later"]);
+    // Whoever read before keeps the view it holds.
+    assert_eq!(known(&before), ["done"]);
 }
