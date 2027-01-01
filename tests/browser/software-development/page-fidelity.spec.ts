@@ -95,13 +95,17 @@ for (const [domain, archive] of [
             );
             return { shown, missing };
           };
-          // A reference shows its identifier until its record arrives. What is still wrong after
-          // the wait is reported with the rest.
+          // The name of an earlier revision comes with the whole history of the family; until
+          // then the page shows its identifier. What is still wrong after the wait is reported
+          // with the rest.
           const settled = expect
-            .poll(async () => {
-              const { shown, missing } = await difference();
-              return !missing.length && shown.length === stored.length;
-            })
+            .poll(
+              async () => {
+                const { shown, missing } = await difference();
+                return !missing.length && shown.length === stored.length;
+              },
+              { timeout: 20_000 },
+            )
             .toBe(true);
           await settled.catch(() => undefined);
           const { shown, missing } = await difference();

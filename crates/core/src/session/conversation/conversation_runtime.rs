@@ -267,7 +267,9 @@ impl Engine {
             if let Err(mut error) = work {
                 // A batch written without a handoff is written whole.
                 let written = poll.journal.is_some() || poll.batch > 0;
-                if (error.code == "workflow_tool_suspended" && written)
+                if ((error.code == "workflow_tool_suspended"
+                    || crate::provider_tools::moved_beside_the_batch(&error))
+                    && written)
                     || error.code == "worker_log_unavailable"
                     || (error.is(ErrorCode::StorageBusy) && (local_observation_safe || written))
                 {
