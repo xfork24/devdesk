@@ -4,7 +4,7 @@
 
 下面的编写规则由 SDK 生成，与 `devdesk-domain rules` 的输出相同；SDK 升级后运行 `devdesk-domain template upgrade` 刷新。
 
-<!-- devdesk-rules sha256=78e37a84af91 -->
+<!-- devdesk-rules sha256=eeb8ea8d450b -->
 # 领域包编写规则
 
 本文是领域包编写规则的唯一来源，随 SDK 版本发布。`devdesk-domain rules` 输出它；仓库里的 `AGENTS.md` 和软件开发包的编写技能都由它生成或引用，不另写一份。和本文冲突时，以 SDK 的 `check` 结论为准。
@@ -51,6 +51,7 @@ runtime/worker.mjs              可选：没有服务契约的扩展钩子；所
 
 - Host 每步调用 `handlers[<处理器>]({ delegation, request_id, mode, input, files, state, receipt })`，处理器返回 `{ state, effect, progress? }`。
 - `effect.kind` 取：`complete`（`files` 是 file_id 数组，`result` 符合 `output_schema`）、`fail`（`code`、`message`）、`interaction`（`role`、`actions`、`data`、`schema`；需要 `interactive` 模式）、`file`（`name`，加文本 `content` 或 `content_base64`）、`material`（`operation` 必须在契约 `materials` 里）、`transaction`（`operation` 必须在契约 `transactions` 里）、`wait`（`seconds`）、`continue`，以及 `business`、`workflow`、`call`、`observe`、`adopt`、`cancel_call`、`answer`、`forward`。
+- 在等人答复时，用 `progress.awaiting` 写明等谁、问题是什么、在哪里答复，提交方从 `service.get` 读取：`{ from, question, answer_at, where? }`。`from` 取 `requester`、`reviewer` 或 `team`。`answer_at` 取 `request`（在本请求里用 `service.respond` 答复）或 `team`（在负责团队的页面答复，此时 `where` 必填，写明页面）。只写问题本身，不写内部讨论。得到答复后，下一次返回的 `progress` 不再带这个字段。请求结束后平台不再展示它。等团队页面上的答复时，`wait` 带 `person: true`，这样的等待不计时限。
 - 在设计、编码、独立评审使用同一份已签的 `acceptance_criteria`。跨请求状态操作 `state_get` 用 `query/query.domain.entity`，`state_put` 用 `command/domain.entity.put`，`fixed.type_ref` 须逐字等于 `entity_types` 文件中的完整键（如包 `demo` 的 `demo.batch:1`）。不能只写本地名、文件路径或省略版本。此前首次建包的签署稿若仅含裸名，只能对应同名、唯一的本包首版类型；代码与测试均使用全名。不要改变权限和业务字段。
 - 开发提交前运行 `devdesk-domain ci .`。需要自行处理并重试 CAS 冲突时，写操作显式附带 `on_conflict: "receipt"`。recognize 一次可以传入本请求的全部图片和全部区域，数量不限，由平台分批调用识别引擎。所有图片共用同一份区域列表，不要按图片重复区域。结果 `materials` 按传入图片的顺序返回，每张图的 `regions` 按传入区域的顺序返回。识别引擎由 `service.json` 的 `ocr` 按先后顺序选择（`ocr.local/1` 即 GLM-OCR、`ocr.lighton/1`、`apple_vision`、`tesseract`），不写时为 GLM-OCR；处理器不能另选，平台也不会换用清单外的引擎。所选引擎都没有返回时由平台以技术失败结束本步骤，处理器不会收到空结果。
 - 扣款、库存、发货等外部系统的操作用 `transaction`。处理器只写业务事实，目标地址、凭据、审批、查单和补偿由平台按契约与部署配置处理。

@@ -15,7 +15,7 @@
       "tools": ["builtin-tool-workflow-outputs-read:3", "builtin-tool-spec-lint:3", "builtin-tool-material-inspect:2"]
     },
     "software-development.role-developer": {
-      "skills": ["software-development.skill-engineering-context:4", "software-development.skill-test-driven-development:3", "software-development.skill-deliverable-validation:3", "software-development.skill-domain-package-authoring:25"],
+      "skills": ["software-development.skill-engineering-context:4", "software-development.skill-test-driven-development:3", "software-development.skill-deliverable-validation:3", "software-development.skill-domain-package-authoring:26"],
       "tools": ["builtin-tool-workflow-outputs-read:3", "builtin-tool-spec-lint:3", "builtin-tool-material-process:5"]
     },
     "software-development.role-tester": {
