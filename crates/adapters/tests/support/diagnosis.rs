@@ -59,7 +59,7 @@ impl ports::Harness for Reader {
             let action = if action["type"] == "clarify" {
                 assert_eq!(
                     r.configured_task.as_ref().unwrap().task["supplemental_input"],
-                    "tomorrow"
+                    "tomorrow\n\n批准人的答复：Allow one more day"
                 );
                 json!({"type":"clarify"})
             } else {

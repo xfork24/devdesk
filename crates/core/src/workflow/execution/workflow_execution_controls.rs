@@ -358,6 +358,20 @@ impl WorkflowCommit<'_> {
         Ok(next)
     }
 }
+/// The approved text with what the person wrote on it. A manager often proposes the open question
+/// itself, and then these words are the only answer there is.
+fn signed_answer(store: &dyn ProjectStore, input: &str, decision: &str) -> Result<String> {
+    let row = one(store, "governance", decision)?;
+    let said = row.value.as_ref().map_or("", |row| {
+        row["data"]["reason"].as_str().unwrap_or("").trim()
+    });
+    Ok(if said.is_empty() || input.contains(said) {
+        input.to_owned()
+    } else {
+        format!("{input}\n\n批准人的答复：{said}")
+    })
+}
+
 impl Engine {
     fn child_retry_target(
         &self,
@@ -766,16 +780,21 @@ impl Engine {
                 }
                 let mut next = resources.execution.clone();
                 crate::workflow_improvement::receive_answer(&mut commit, root, &mut next, &input)?;
+                let signed = c.payload["decision_ref"]
+                    .as_str()
+                    .filter(|_| !technical && commit.material_inputs.is_empty());
                 // Only a formal approval of this exact controller proposal is
                 // evidence for the review. Private replies and repairs stay local.
-                if !technical
-                    && commit.material_inputs.is_empty()
+                if let Some(reference) = signed
                     && matches!(context.actor(), WorkflowActor::Controller { .. })
-                    && let Some(reference) = c.payload["decision_ref"].as_str()
                 {
                     commit.require_signed_request(root)?;
                     next.runtime_context["approved_input_ref"] = json!(reference);
                 }
+                let input = match signed {
+                    Some(reference) => signed_answer(self.store.as_ref(), &input, reference)?,
+                    None => input,
+                };
                 next.sequence += 1;
                 next.turn_id = None;
                 next.status = StepExecutionStatus::Running;
