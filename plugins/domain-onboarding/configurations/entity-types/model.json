@@ -513,6 +513,10 @@
       "domain-onboarding.onboarding:31": {
         "input": "request",
         "outputs": {}
+      },
+      "domain-onboarding.onboarding:32": {
+        "input": "request",
+        "outputs": {}
       }
     }
   }

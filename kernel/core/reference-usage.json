@@ -160,6 +160,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-assistant-codex-gpt-6-2-sol:4",
+        "name": "DevDesk Assistant · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-codex-gpt-6-3-astra:2",
         "name": "DevDesk Assistant · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -715,6 +724,15 @@
         "name": "DevDesk Assistant · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-codex-gpt-6-2-sol:4",
+        "name": "DevDesk Assistant · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -2143,6 +2161,15 @@
         "name": "DevDesk Assistant · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-codex-gpt-6-2-sol:4",
+        "name": "DevDesk Assistant · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
@@ -3905,6 +3932,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-assistant-codex-gpt-6-2-sol:4",
+        "name": "DevDesk Assistant · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-codex-gpt-6-3-astra:2",
         "name": "DevDesk Assistant · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -4460,6 +4496,15 @@
         "name": "DevDesk Assistant · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-codex-gpt-6-2-sol:4",
+        "name": "DevDesk Assistant · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/3",
         "kind": "reference"
@@ -5025,6 +5070,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-assistant-codex-gpt-6-2-sol:4",
+        "name": "DevDesk Assistant · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-codex-gpt-6-3-astra:2",
         "name": "DevDesk Assistant · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -5585,6 +5639,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-assistant-codex-gpt-6-2-sol:4",
+        "name": "DevDesk Assistant · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/4",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-codex-gpt-6-3-astra:2",
         "name": "DevDesk Assistant · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -6140,6 +6203,15 @@
         "name": "DevDesk Assistant · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-codex-gpt-6-2-sol:4",
+        "name": "DevDesk Assistant · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -9209,6 +9281,15 @@
         "kind": "reference"
       },
       {
+        "reference": "builtin-devdesk-capability-assistant-codex-gpt-6-2-sol:4",
+        "name": "DevDesk Assistant · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/5",
+        "kind": "reference"
+      },
+      {
         "reference": "builtin-devdesk-capability-assistant-codex-gpt-6-3-astra:2",
         "name": "DevDesk Assistant · Codex · GPT-6.3 Astra High",
         "type": "capability",
@@ -10918,6 +10999,15 @@
         "name": "DevDesk Assistant · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 3,
+        "scope": "global",
+        "path": "/tools/6",
+        "kind": "reference"
+      },
+      {
+        "reference": "builtin-devdesk-capability-assistant-codex-gpt-6-2-sol:4",
+        "name": "DevDesk Assistant · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 4,
         "scope": "global",
         "path": "/tools/6",
         "kind": "reference"
@@ -14869,6 +14959,17 @@
         "kind": "reference"
       }
     ],
+    "builtin-tool-spec-lint:5": [
+      {
+        "reference": "builtin-devdesk-capability-assistant-codex-gpt-6-2-sol:4",
+        "name": "DevDesk Assistant · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 4,
+        "scope": "global",
+        "path": "/tools/7",
+        "kind": "reference"
+      }
+    ],
     "builtin-tool-workflow-cancel:3": [],
     "builtin-tool-workflow-change-apply:5": [],
     "builtin-tool-workflow-change-apply:6": [],
@@ -16639,6 +16740,7 @@
     "builtin-tool-workflow-segment-dispatch:5": [],
     "builtin-tool-workflow-service:1": [],
     "builtin-tool-workflow-spec-lint:1": [],
+    "builtin-tool-workflow-spec-lint:2": [],
     "builtin-tool-workflow-start:4": [],
     "builtin-tool-workflow-start:5": [],
     "builtin-tool-workflow-step-accept:3": [],

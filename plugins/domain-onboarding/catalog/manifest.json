@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "domain-model-domain-onboarding-0.5.46",
+  "bundle_version": "domain-model-domain-onboarding-0.5.51",
   "types": {
     "skill": [
       "skill/skill.delegation-acceptance-v1.json",
@@ -140,6 +140,7 @@
       "capability/cap.role.tester.zcode-glm-5-3-v13.json",
       "capability/cap.role.tester.zcode-glm-5-4-v7.json",
       "capability/cap.role.analyst-v13.json",
+      "capability/cap.role.analyst-v14.json",
       "capability/cap.role.analyst.codex-gpt-6-3-astra-high-v5.json",
       "capability/cap.role.analyst.claude-code-opus-5-6-high-v4.json",
       "capability/cap.role.analyst.claude-code-sonnet-5-6-high-v4.json",
@@ -362,6 +363,7 @@
       "agent/agent.role.tester.zcode-glm-5-3-v13.json",
       "agent/agent.role.tester.zcode-glm-5-4-v7.json",
       "agent/agent.role.analyst-v13.json",
+      "agent/agent.role.analyst-v14.json",
       "agent/agent.role.analyst.codex-gpt-6-3-astra-high-v5.json",
       "agent/agent.role.analyst.claude-code-opus-5-6-high-v4.json",
       "agent/agent.role.analyst.claude-code-sonnet-5-6-high-v4.json",
@@ -587,13 +589,15 @@
       "workflow/onboarding-v27.json",
       "workflow/onboarding-v30.json",
       "workflow/onboarding-v31.json",
+      "workflow/onboarding-v32.json",
       "workflow/clarification-v9.json",
       "workflow/model_review-v10.json",
       "workflow/onboarding-v20.json"
     ],
     "standard": [
       "standard/consultation-v18.json",
-      "standard/standard-v37.json"
+      "standard/standard-v37.json",
+      "standard/standard-v38.json"
     ],
     "tool": [
       "tool/tool.trial-acceptance-v1.json"

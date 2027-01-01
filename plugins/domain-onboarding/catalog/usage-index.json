@@ -862,6 +862,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.analyst:14",
+        "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.cap.role.architect.claude-code-fable-5-2-high:9",
         "name": "Domain Architecture Capability · Claude Code · Claude Fable 5.2 High",
         "type": "capability",
@@ -2166,6 +2175,23 @@
           "key": "build",
           "name": "Managed Build & Isolated Trial"
         }
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/7/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "trial",
+          "name": "Isolated Trial & Business Acceptance"
+        },
+        "step": {
+          "key": "build",
+          "name": "Managed Build & Isolated Trial"
+        }
       }
     ],
     "builtin-tool-package-release:1": [
@@ -2327,6 +2353,23 @@
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
         "version": 31,
+        "scope": "global",
+        "path": "/data/steps/10/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "promote",
+          "name": "Rollout & First-Use Verification"
+        },
+        "step": {
+          "key": "publish",
+          "name": "Approved Package Release"
+        }
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
         "scope": "global",
         "path": "/data/steps/10/executor/tool_ref",
         "kind": "step_tool",
@@ -4319,6 +4362,17 @@
         "version": 14,
         "scope": "global",
         "path": "/tools/2",
+        "kind": "reference"
+      }
+    ],
+    "builtin-tool-spec-lint:5": [
+      {
+        "reference": "domain-onboarding.cap.role.analyst:14",
+        "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/tools/3",
         "kind": "reference"
       }
     ],
@@ -6916,6 +6970,15 @@
         "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst:14",
+        "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 14,
         "scope": "global",
         "path": "/tools/1",
         "kind": "reference"
@@ -10082,6 +10145,15 @@
         "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst:14",
+        "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 14,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -14434,6 +14506,96 @@
           "name": "Rollout Approval (H3)"
         },
         "port": "candidate"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/10/executor/arguments/candidate",
+        "kind": "step_argument",
+        "stage": {
+          "key": "promote",
+          "name": "Rollout & First-Use Verification"
+        },
+        "step": {
+          "key": "publish",
+          "name": "Approved Package Release"
+        },
+        "port": "candidate"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/11/inputs/candidate",
+        "kind": "step_input",
+        "stage": {
+          "key": "promote",
+          "name": "Rollout & First-Use Verification"
+        },
+        "step": {
+          "key": "handover",
+          "name": "Independent Rollout & First-Use Verification"
+        },
+        "port": "candidate"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/7/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "trial",
+          "name": "Isolated Trial & Business Acceptance"
+        },
+        "step": {
+          "key": "build",
+          "name": "Managed Build & Isolated Trial"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/8/inputs/candidate",
+        "kind": "step_input",
+        "stage": {
+          "key": "trial",
+          "name": "Isolated Trial & Business Acceptance"
+        },
+        "step": {
+          "key": "acceptance",
+          "name": "Business Acceptance of the Trial (H2)"
+        },
+        "port": "candidate"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/9/inputs/candidate",
+        "kind": "step_input",
+        "stage": {
+          "key": "promote",
+          "name": "Rollout & First-Use Verification"
+        },
+        "step": {
+          "key": "release",
+          "name": "Rollout Approval (H3)"
+        },
+        "port": "candidate"
       }
     ],
     "domain-onboarding.clarification_input:1": [
@@ -14969,6 +15131,42 @@
           "name": "Managed Build & Isolated Trial"
         },
         "port": "review"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/6/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "develop",
+          "name": "Implementation & Engineering Delivery"
+        },
+        "step": {
+          "key": "verify_delivery",
+          "name": "Independent Implementation Review"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/7/executor/arguments/review",
+        "kind": "step_argument",
+        "stage": {
+          "key": "trial",
+          "name": "Isolated Trial & Business Acceptance"
+        },
+        "step": {
+          "key": "build",
+          "name": "Managed Build & Isolated Trial"
+        },
+        "port": "review"
       }
     ],
     "domain-onboarding.design:1": [],
@@ -15338,6 +15536,42 @@
           "name": "Requirements Sign-off (H1)"
         },
         "port": "findings"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/3/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "define",
+          "name": "Business Discovery & Definition"
+        },
+        "step": {
+          "key": "review",
+          "name": "Independent Business & Counterexample Review"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/findings",
+        "kind": "step_input",
+        "stage": {
+          "key": "define",
+          "name": "Business Discovery & Definition"
+        },
+        "step": {
+          "key": "definition",
+          "name": "Requirements Sign-off (H1)"
+        },
+        "port": "findings"
       }
     ],
     "domain-onboarding.first_review:4": [
@@ -15608,6 +15842,34 @@
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
         "version": 31,
+        "scope": "global",
+        "path": "/data/steps/11/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "promote",
+          "name": "Rollout & First-Use Verification"
+        },
+        "step": {
+          "key": "handover",
+          "name": "Independent Rollout & First-Use Verification"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/outputs/result",
+        "kind": "workflow_output",
+        "port": "result"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
         "scope": "global",
         "path": "/data/steps/11/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -16331,6 +16593,78 @@
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
         "version": 31,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/notes",
+        "kind": "step_input",
+        "stage": {
+          "key": "define",
+          "name": "Business Discovery & Definition"
+        },
+        "step": {
+          "key": "definition",
+          "name": "Requirements Sign-off (H1)"
+        },
+        "port": "notes"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/1/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "define",
+          "name": "Business Discovery & Definition"
+        },
+        "step": {
+          "key": "interview",
+          "name": "Stakeholder Interview & Material Audit"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/2/inputs/notes",
+        "kind": "step_input",
+        "stage": {
+          "key": "define",
+          "name": "Business Discovery & Definition"
+        },
+        "step": {
+          "key": "outline",
+          "name": "Domain Package Design Draft"
+        },
+        "port": "notes"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/3/inputs/notes",
+        "kind": "step_input",
+        "stage": {
+          "key": "define",
+          "name": "Business Discovery & Definition"
+        },
+        "step": {
+          "key": "review",
+          "name": "Independent Business & Counterexample Review"
+        },
+        "port": "notes"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
         "scope": "global",
         "path": "/data/steps/4/inputs/notes",
         "kind": "step_input",
@@ -18061,6 +18395,132 @@
           "name": "Rollout Approval (H3)"
         },
         "port": "definition"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/11/inputs/definition",
+        "kind": "step_input",
+        "stage": {
+          "key": "promote",
+          "name": "Rollout & First-Use Verification"
+        },
+        "step": {
+          "key": "handover",
+          "name": "Independent Rollout & First-Use Verification"
+        },
+        "port": "definition"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/4/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "define",
+          "name": "Business Discovery & Definition"
+        },
+        "step": {
+          "key": "definition",
+          "name": "Requirements Sign-off (H1)"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/5/inputs/definition",
+        "kind": "step_input",
+        "stage": {
+          "key": "develop",
+          "name": "Implementation & Engineering Delivery"
+        },
+        "step": {
+          "key": "implement",
+          "name": "Implement or Delegate Package Development"
+        },
+        "port": "definition"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/6/inputs/definition",
+        "kind": "step_input",
+        "stage": {
+          "key": "develop",
+          "name": "Implementation & Engineering Delivery"
+        },
+        "step": {
+          "key": "verify_delivery",
+          "name": "Independent Implementation Review"
+        },
+        "port": "definition"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/7/executor/arguments/definition",
+        "kind": "step_argument",
+        "stage": {
+          "key": "trial",
+          "name": "Isolated Trial & Business Acceptance"
+        },
+        "step": {
+          "key": "build",
+          "name": "Managed Build & Isolated Trial"
+        },
+        "port": "definition"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/8/inputs/definition",
+        "kind": "step_input",
+        "stage": {
+          "key": "trial",
+          "name": "Isolated Trial & Business Acceptance"
+        },
+        "step": {
+          "key": "acceptance",
+          "name": "Business Acceptance of the Trial (H2)"
+        },
+        "port": "definition"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/9/inputs/definition",
+        "kind": "step_input",
+        "stage": {
+          "key": "promote",
+          "name": "Rollout & First-Use Verification"
+        },
+        "step": {
+          "key": "release",
+          "name": "Rollout Approval (H3)"
+        },
+        "port": "definition"
       }
     ],
     "domain-onboarding.onboarding_implementation:3": [
@@ -18591,6 +19051,60 @@
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
         "version": 31,
+        "scope": "global",
+        "path": "/data/steps/7/executor/arguments/implementation",
+        "kind": "step_argument",
+        "stage": {
+          "key": "trial",
+          "name": "Isolated Trial & Business Acceptance"
+        },
+        "step": {
+          "key": "build",
+          "name": "Managed Build & Isolated Trial"
+        },
+        "port": "implementation"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/5/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "develop",
+          "name": "Implementation & Engineering Delivery"
+        },
+        "step": {
+          "key": "implement",
+          "name": "Implement or Delegate Package Development"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/6/inputs/implementation",
+        "kind": "step_input",
+        "stage": {
+          "key": "develop",
+          "name": "Implementation & Engineering Delivery"
+        },
+        "step": {
+          "key": "verify_delivery",
+          "name": "Independent Implementation Review"
+        },
+        "port": "implementation"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
         "scope": "global",
         "path": "/data/steps/7/executor/arguments/implementation",
         "kind": "step_argument",
@@ -19785,6 +20299,124 @@
           "name": "Managed Build & Isolated Trial"
         },
         "port": "title"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/inputs/request/delivery_ref",
+        "kind": "workflow_input",
+        "port": "request"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/0/inputs/repository_request",
+        "kind": "step_input",
+        "stage": {
+          "key": "define",
+          "name": "Business Discovery & Definition"
+        },
+        "step": {
+          "key": "prepare_repository",
+          "name": "Prepare Development Repository"
+        },
+        "port": "repository_request"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/brief",
+        "kind": "step_input",
+        "stage": {
+          "key": "define",
+          "name": "Business Discovery & Definition"
+        },
+        "step": {
+          "key": "interview",
+          "name": "Stakeholder Interview & Material Audit"
+        },
+        "port": "brief"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/2/inputs/brief",
+        "kind": "step_input",
+        "stage": {
+          "key": "define",
+          "name": "Business Discovery & Definition"
+        },
+        "step": {
+          "key": "outline",
+          "name": "Domain Package Design Draft"
+        },
+        "port": "brief"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/3/inputs/brief",
+        "kind": "step_input",
+        "stage": {
+          "key": "define",
+          "name": "Business Discovery & Definition"
+        },
+        "step": {
+          "key": "review",
+          "name": "Independent Business & Counterexample Review"
+        },
+        "port": "brief"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/brief",
+        "kind": "step_input",
+        "stage": {
+          "key": "define",
+          "name": "Business Discovery & Definition"
+        },
+        "step": {
+          "key": "definition",
+          "name": "Requirements Sign-off (H1)"
+        },
+        "port": "brief"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/7/executor/arguments/title",
+        "kind": "step_argument",
+        "stage": {
+          "key": "trial",
+          "name": "Isolated Trial & Business Acceptance"
+        },
+        "step": {
+          "key": "build",
+          "name": "Managed Build & Isolated Trial"
+        },
+        "port": "title"
       }
     ],
     "domain-onboarding.onboarding_outline:7": [
@@ -20511,6 +21143,78 @@
           "name": "Business Acceptance of the Trial (H2)"
         },
         "port": "draft"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/2/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "define",
+          "name": "Business Discovery & Definition"
+        },
+        "step": {
+          "key": "outline",
+          "name": "Domain Package Design Draft"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/3/inputs/draft",
+        "kind": "step_input",
+        "stage": {
+          "key": "define",
+          "name": "Business Discovery & Definition"
+        },
+        "step": {
+          "key": "review",
+          "name": "Independent Business & Counterexample Review"
+        },
+        "port": "draft"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/draft",
+        "kind": "step_input",
+        "stage": {
+          "key": "define",
+          "name": "Business Discovery & Definition"
+        },
+        "step": {
+          "key": "definition",
+          "name": "Requirements Sign-off (H1)"
+        },
+        "port": "draft"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/8/inputs/draft",
+        "kind": "step_input",
+        "stage": {
+          "key": "trial",
+          "name": "Isolated Trial & Business Acceptance"
+        },
+        "step": {
+          "key": "acceptance",
+          "name": "Business Acceptance of the Trial (H2)"
+        },
+        "port": "draft"
       }
     ],
     "domain-onboarding.outline:3": [],
@@ -20703,6 +21407,15 @@
         "scope": "global",
         "path": "/data/orchestrator_role_ref",
         "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/orchestrator_role_ref",
+        "kind": "reference"
       }
     ],
     "domain-onboarding.publication:1": [
@@ -20873,6 +21586,24 @@
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
         "version": 31,
+        "scope": "global",
+        "path": "/data/steps/9/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "promote",
+          "name": "Rollout & First-Use Verification"
+        },
+        "step": {
+          "key": "release",
+          "name": "Rollout Approval (H3)"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
         "scope": "global",
         "path": "/data/steps/9/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -21235,6 +21966,42 @@
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
         "version": 31,
+        "scope": "global",
+        "path": "/data/steps/11/inputs/publication",
+        "kind": "step_input",
+        "stage": {
+          "key": "promote",
+          "name": "Rollout & First-Use Verification"
+        },
+        "step": {
+          "key": "handover",
+          "name": "Independent Rollout & First-Use Verification"
+        },
+        "port": "publication"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/10/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "promote",
+          "name": "Rollout & First-Use Verification"
+        },
+        "step": {
+          "key": "publish",
+          "name": "Approved Package Release"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
         "scope": "global",
         "path": "/data/steps/11/inputs/publication",
         "kind": "step_input",
@@ -21610,6 +22377,42 @@
           "name": "Domain Package Design Draft"
         },
         "port": "repository"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/0/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "define",
+          "name": "Business Discovery & Definition"
+        },
+        "step": {
+          "key": "prepare_repository",
+          "name": "Prepare Development Repository"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/2/inputs/repository",
+        "kind": "step_input",
+        "stage": {
+          "key": "define",
+          "name": "Business Discovery & Definition"
+        },
+        "step": {
+          "key": "outline",
+          "name": "Domain Package Design Draft"
+        },
+        "port": "repository"
       }
     ],
     "domain-onboarding.requirements:1": [],
@@ -21890,6 +22693,15 @@
         "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 13,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst:14",
+        "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 14,
         "scope": "global",
         "path": "/skills/0",
         "kind": "reference"
@@ -24200,6 +25012,15 @@
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
+      },
+      {
+        "reference": "domain-onboarding.cap.role.analyst:14",
+        "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
       }
     ],
     "domain-onboarding.spec.application_input:1": [
@@ -24797,6 +25618,23 @@
           "key": "verify_delivery",
           "name": "Independent Implementation Review"
         }
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/6/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "develop",
+          "name": "Implementation & Engineering Delivery"
+        },
+        "step": {
+          "key": "verify_delivery",
+          "name": "Independent Implementation Review"
+        }
       }
     ],
     "domain-onboarding.spec.design:1": [
@@ -25312,6 +26150,23 @@
           "key": "review",
           "name": "Independent Business & Counterexample Review"
         }
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/3/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "define",
+          "name": "Business Discovery & Definition"
+        },
+        "step": {
+          "key": "review",
+          "name": "Independent Business & Counterexample Review"
+        }
       }
     ],
     "domain-onboarding.spec.first_review:4": [
@@ -25781,6 +26636,23 @@
           "key": "handover",
           "name": "Independent Rollout & First-Use Verification"
         }
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/11/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "promote",
+          "name": "Rollout & First-Use Verification"
+        },
+        "step": {
+          "key": "handover",
+          "name": "Independent Rollout & First-Use Verification"
+        }
       }
     ],
     "domain-onboarding.spec.implementation:1": [
@@ -26075,6 +26947,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.analyst:14",
+        "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/spec_refs/1",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.interview_notes:2",
         "name": "Interview Notes & Business Boundaries",
         "type": "delivery_type",
@@ -26241,6 +27122,23 @@
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
         "version": 31,
+        "scope": "global",
+        "path": "/data/steps/1/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "define",
+          "name": "Business Discovery & Definition"
+        },
+        "step": {
+          "key": "interview",
+          "name": "Stakeholder Interview & Material Audit"
+        }
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
         "scope": "global",
         "path": "/data/steps/1/spec_refs/0",
         "kind": "step_spec",
@@ -26781,6 +27679,15 @@
         "kind": "reference"
       },
       {
+        "reference": "domain-onboarding.cap.role.analyst:14",
+        "name": "Domain Business Analysis Capability · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 14,
+        "scope": "global",
+        "path": "/spec_refs/2",
+        "kind": "reference"
+      },
+      {
         "reference": "domain-onboarding.onboarding_definition:9",
         "name": "Complete Domain Definition & Acceptance Contract",
         "type": "delivery_type",
@@ -26879,6 +27786,23 @@
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
         "version": 31,
+        "scope": "global",
+        "path": "/data/steps/4/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "define",
+          "name": "Business Discovery & Definition"
+        },
+        "step": {
+          "key": "definition",
+          "name": "Requirements Sign-off (H1)"
+        }
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
         "scope": "global",
         "path": "/data/steps/4/spec_refs/0",
         "kind": "step_spec",
@@ -27348,6 +28272,23 @@
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
         "version": 31,
+        "scope": "global",
+        "path": "/data/steps/5/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "develop",
+          "name": "Implementation & Engineering Delivery"
+        },
+        "step": {
+          "key": "implement",
+          "name": "Implement or Delegate Package Development"
+        }
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
         "scope": "global",
         "path": "/data/steps/5/spec_refs/0",
         "kind": "step_spec",
@@ -27852,6 +28793,23 @@
           "key": "outline",
           "name": "Domain Package Design Draft"
         }
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/2/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "define",
+          "name": "Business Discovery & Definition"
+        },
+        "step": {
+          "key": "outline",
+          "name": "Domain Package Design Draft"
+        }
       }
     ],
     "domain-onboarding.spec.outline:2": [
@@ -28312,6 +29270,23 @@
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
         "version": 31,
+        "scope": "global",
+        "path": "/data/steps/9/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "promote",
+          "name": "Rollout & First-Use Verification"
+        },
+        "step": {
+          "key": "release",
+          "name": "Rollout Approval (H3)"
+        }
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
         "scope": "global",
         "path": "/data/steps/9/spec_refs/0",
         "kind": "step_spec",
@@ -28803,6 +29778,23 @@
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
         "version": 31,
+        "scope": "global",
+        "path": "/data/steps/0/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "define",
+          "name": "Business Discovery & Definition"
+        },
+        "step": {
+          "key": "prepare_repository",
+          "name": "Prepare Development Repository"
+        }
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
         "scope": "global",
         "path": "/data/steps/0/spec_refs/0",
         "kind": "step_spec",
@@ -29316,6 +30308,23 @@
           "key": "acceptance",
           "name": "Business Acceptance of the Trial (H2)"
         }
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/8/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "trial",
+          "name": "Isolated Trial & Business Acceptance"
+        },
+        "step": {
+          "key": "acceptance",
+          "name": "Business Acceptance of the Trial (H2)"
+        }
       }
     ],
     "domain-onboarding.spec.understanding:1": [
@@ -29682,6 +30691,42 @@
         "name": "Domain Service Onboarding & First-Use Handover",
         "type": "workflow",
         "version": 31,
+        "scope": "global",
+        "path": "/data/steps/9/inputs/acceptance",
+        "kind": "step_input",
+        "stage": {
+          "key": "promote",
+          "name": "Rollout & First-Use Verification"
+        },
+        "step": {
+          "key": "release",
+          "name": "Rollout Approval (H3)"
+        },
+        "port": "acceptance"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
+        "scope": "global",
+        "path": "/data/steps/8/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "trial",
+          "name": "Isolated Trial & Business Acceptance"
+        },
+        "step": {
+          "key": "acceptance",
+          "name": "Business Acceptance of the Trial (H2)"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "domain-onboarding.onboarding:32",
+        "name": "Domain Service Onboarding & First-Use Handover",
+        "type": "workflow",
+        "version": 32,
         "scope": "global",
         "path": "/data/steps/9/inputs/acceptance",
         "kind": "step_input",
