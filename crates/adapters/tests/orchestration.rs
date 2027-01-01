@@ -35,6 +35,8 @@ mod manager_actions;
 mod manager_corrections;
 #[path = "support/manager_replay.rs"]
 mod manager_replay;
+#[path = "support/parallel_calls.rs"]
+mod parallel_calls;
 #[path = "support/phase_gate.rs"]
 mod phase_gate;
 #[path = "support/platform_acceptance.rs"]

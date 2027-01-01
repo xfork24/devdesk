@@ -109,6 +109,26 @@ impl ProviderPoll {
         }
     }
 }
+/// Something read afresh for this call has moved since, like a controller that another call of
+/// the same batch has just advanced. The session, turn and worker the batch stands on have not,
+/// so the saved batch is applied again instead of being given up with the calls still in it.
+pub(crate) fn moved_beside_the_batch(error: &Error) -> bool {
+    error.is(ErrorCode::RevisionConflict)
+        && error.retryable_conflict()
+        && error
+            .context
+            .iter()
+            .find(|context| context.operation == "verify_read_set")
+            .and_then(|context| {
+                serde_json::from_value::<ResourceKey>(context.details["resource"].clone()).ok()
+            })
+            .is_some_and(|moved| {
+                !matches!(
+                    moved.kind.as_str(),
+                    "session" | "turn" | "tool_session" | "tool_turn" | "tool_worker"
+                ) && !moved.id.starts_with("provider-poll")
+            })
+}
 impl Engine {
     /// Recovery replays saved observations and their own durable checkpoints.
     /// It never polls the provider again or substitutes a newer Turn baseline.
@@ -177,7 +197,8 @@ impl Engine {
                         | "resource_exhausted"
                         | "worker_log_unavailable"
                         | "workflow_tool_suspended"
-                ) {
+                ) || moved_beside_the_batch(&error)
+                {
                     continue;
                 }
                 let status = if error.code == "revision_conflict" {
