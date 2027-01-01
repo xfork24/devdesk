@@ -55,7 +55,10 @@ pub(super) fn issues(
     if value["verification"]["kind"] == "service" {
         check(check_service_route(value));
         check(check_public_rejection_reasons(value));
-        check(super::super::case_files::check(value));
+        check(super::super::case_files::check(
+            value,
+            selected(steps, "signed-workbook-source"),
+        ));
         check(check_service_namespace(value));
         let contract = &value["contract"];
         check(
@@ -124,8 +127,13 @@ pub(super) fn checked_issues(
     value: &Value,
 ) -> Vec<String> {
     let mut found = issues(steps, &step.step, &step.inputs, value);
-    if selected(steps, "signed-workbook-source") && found.is_empty() {
-        found.extend(signed_workbook::sealed_sources(engine, project, value));
+    if selected(steps, "signed-workbook-source") {
+        found.extend(signed_workbook::sealed_sources(
+            engine,
+            project,
+            &step.workflow_instance_id,
+            value,
+        ));
     }
     found
 }
@@ -895,6 +903,42 @@ mod tests {
             {"key":"outline","name":"design","stage":"define","executor":{"type":"agent","role_ref":"r:1"}},
             {"key":"definition","name":"H1","stage":"define","executor":{"type":"agent","role_ref":"r:1"},"tags":tags}]))
         .unwrap()
+    }
+
+    #[test]
+    fn workbook_gate_reports_each_invalid_source() -> Result<()> {
+        let root = tempfile::tempdir().unwrap();
+        let workspace =
+            crate::Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters())?;
+        let project = workspace.dispatch(
+            "project.create",
+            json!({"command_id":devdesk_core::id(),"payload":{"title":"Workbook fields"}}),
+        )?;
+        let project = project["id"].as_str().unwrap();
+        let engine = workspace.project_engine(Some(project))?;
+        let mut value = design();
+        value["verification"]["first"]["workbook_sources"] = json!({
+            "alpha":{"kind":"trial","case_index":99},
+            "beta":{"kind":"generated","case_index":0,"generation_command":"no-such-command"}
+        });
+        let steps = plan(json!(["definition-rules:signed-workbook-source"]));
+        let step = serde_json::from_value(json!({"id":"test","workflow_instance_id":"test",
+            "workflow_revision_id":"test","path":"/outline","step":"outline","round":1,
+            "sequence":1,"status":"running","input_digest":"","inputs":{},"outputs":{},"reason":""})).unwrap();
+        let found = checked_issues(&engine, project, &steps, &step, &value);
+        assert!(
+            found
+                .iter()
+                .any(|issue| issue.contains("workbook_sources.alpha")
+                    && issue.contains("位置不存在"))
+        );
+        assert!(
+            found
+                .iter()
+                .any(|issue| issue.contains("workbook_sources.beta")
+                    && issue.contains("回执不可追溯"))
+        );
+        Ok(())
     }
 
     /// A design every rule accepts, for a service with files, recognition,

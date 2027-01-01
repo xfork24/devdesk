@@ -30,6 +30,8 @@ mod signed_workbook;
 pub(super) use definition_check::{
     check_public_rejection_reasons, relevant, validate_cases, validate_definition,
 };
+#[cfg(test)]
+pub(crate) use signed_workbook::synthetic_trial_binding;
 
 pub(in crate::domains) fn prepare_delivery_lint(
     resources: &devdesk_core::extension_runtime::WorkflowResources,
@@ -1508,9 +1510,11 @@ pub(super) fn prepare(
             .filter(|(_, source)| source["kind"] == "generated")
         {
             let id = format!("{}:{}", text(source, "service")?, source["version"]);
+            let digest = &manifest["service_digests"][&id];
             Rule::E4.require(
-                manifest["service_digests"][&id]["code_sha256"]
-                    == source["basis"]["service_source"],
+                digest["code_sha256"] == source["basis"]["service_source"]
+                    && digest["entry"] == source["basis"]["output_path"]
+                    && source["basis"]["generator"] == MaterialRef::digest(&bytes),
                 format!("H2 工作簿 {field} 的候选生成路径与已签版本不同，请重新绑定并签署"),
             )?;
         }

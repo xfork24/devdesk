@@ -772,6 +772,9 @@ def validate_workbook_sources(verification, service):
             signed = first["expected"].get(field)
             require(isinstance(signed, dict) and valid_sha(signed.get("$sha256")),
                     "缺少签署的工作簿摘要，请补取生成依据", place)
+        else:
+            require(field not in first["expected"],
+                    "首单字段已有签署预期，请重新绑定工作簿来源", place)
 
 
 def run_services(admin, manifest, verification, archive_digest, epoch, capture):

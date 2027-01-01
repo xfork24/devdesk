@@ -209,11 +209,31 @@ fn check_pilot_delivery(use_trial: bool) -> Result<()> {
     grant["scope"] = json!(key);
     grant["role"] = json!("requester");
     grant["expires_at"] = json!(now() + 300_000);
-    let file = json!({"file_id":"file","kind":"final","reference":{"sha256":"content"}});
+    let dynamic_workbook = use_trial
+        .then(|| {
+            crate::domains::release::lifecycle::synthetic_trial_binding(
+                job["candidate"]["plan"].clone(),
+            )
+        })
+        .transpose()?;
+    let digest = dynamic_workbook
+        .as_ref()
+        .map_or("content", |(_, trial)| {
+            trial["first_files"]["detail"].as_str().unwrap()
+        })
+        .to_owned();
+    let file = json!({"file_id":"file","kind":"final","reference":{"sha256":digest,"revision":1}});
     let mut request = json!({"id":"first","project_id":"pilot","scope":key,
         "digest":"candidate","owner":channel["owner"],"organization":"org","source":"client",
         "service":"demo.record","version":1,"input":{"name":"trial"},"result":{"name":"trial","detail":"file"},
         "files":[file],"status":"completed","created_at":now()});
+    if let Some((plan, _)) = &dynamic_workbook {
+        job["candidate"]["plan"]["first"]["files"] = plan["first"]["files"].clone();
+        job["candidate"]["plan"]["first"]["expected"]["detail"]["$sha256"] = json!(digest);
+        request["files"].as_array_mut().unwrap().push(
+            json!({"file_id":"input","kind":"input","reference":{"sha256":plan["first"]["files"][0]["sha256"]}}),
+        );
+    }
     let mut db = Ledger::open(&workspace)?;
     let a = db.write(|tx| {
         tx.put("published", "retained", &json!("previous"))?;
@@ -262,6 +282,10 @@ fn check_pilot_delivery(use_trial: bool) -> Result<()> {
     assert!(first(&workspace, &dynamic)?.is_none());
     dynamic["candidate"]["trial"] =
         json!({"archive_sha256":"candidate","first_files":{"detail":"content"}});
+    if let Some((plan, trial)) = dynamic_workbook {
+        dynamic["candidate"]["plan"] = plan;
+        dynamic["candidate"]["trial"] = trial;
+    }
     assert!(first(&workspace, &dynamic)?.is_none());
     discover(&db.read(), &a, "candidate")?;
     download(&db.read(), &other, &request, &file)?;
@@ -287,7 +311,7 @@ fn check_pilot_delivery(use_trial: bool) -> Result<()> {
     }
     let evidence = first(&workspace, &job)?.unwrap();
     assert_eq!(evidence["request_id"], "first");
-    assert_eq!(evidence["sha256"], "content");
+    assert_eq!(evidence["sha256"], digest);
     assert_eq!(first(&workspace, &job)?.unwrap(), evidence);
     assert_eq!(
         db.read().get("published", "retained")?.unwrap(),

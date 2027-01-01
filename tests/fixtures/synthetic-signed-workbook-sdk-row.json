@@ -1,0 +1,82 @@
+{
+  "service": "demo.record",
+  "version": 1,
+  "digest": "candidate",
+  "request_id": "request-1",
+  "project": "synthetic-isolated",
+  "operations": [
+    "service.file"
+  ],
+  "interaction_mode": "none",
+  "input": {
+    "name": "trial"
+  },
+  "expected": {
+    "name": "trial",
+    "detail": {
+      "$workbook": {
+        "sheets": [
+          {
+            "name": "Stock",
+            "columns": [
+              "Count"
+            ],
+            "rows": [
+              [
+                7
+              ]
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "kind": "positive",
+  "status": "completed",
+  "passed": true,
+  "input_sha256": [
+    "7b9e4642910f44dde511a7ca1ee9b97c263841922c79c2e5761666666516bd33"
+  ],
+  "actual": {
+    "name": "trial",
+    "detail": {
+      "$workbook": {
+        "sheets": [
+          {
+            "name": "Stock",
+            "columns": [
+              "Count"
+            ],
+            "rows": [
+              [
+                7
+              ]
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "workbook_products": {
+    "detail": {
+      "file_id": "trial-file",
+      "name": "report.xlsx",
+      "revision": 1,
+      "kind": "final",
+      "size": 85,
+      "sha256": "048a9d0d8315147c73328c1cd3b64d7fb106be62491e2f8389f2b42437b9fac7"
+    }
+  },
+  "first_files": {
+    "detail": "048a9d0d8315147c73328c1cd3b64d7fb106be62491e2f8389f2b42437b9fac7"
+  },
+  "workbooks": [
+    {
+      "stage": "final",
+      "basis": "signed",
+      "field": "detail",
+      "sha256": "048a9d0d8315147c73328c1cd3b64d7fb106be62491e2f8389f2b42437b9fac7",
+      "verified_cells": 2
+    }
+  ]
+}

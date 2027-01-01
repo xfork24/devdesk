@@ -607,7 +607,17 @@ pub(crate) fn workflow_process(
         .map_err(Error::technical_not_applied)?;
     }
     input["command_id"] = json!(command_of(request));
-    let issuer = (input["operation"] == "render").then(|| configuration_hash(request));
+    let issuer = match input["operation"].as_str() {
+        Some("render") => Some(configuration_hash(request)),
+        Some("workbook") => request.caller.as_ref().map(|caller| {
+            format!(
+                "{}:{}",
+                request.instance_id,
+                configuration_hash(&(&request.execution_id, &caller.tool_ref))
+            )
+        }),
+        _ => None,
+    };
     let mut result = process_scoped(
         engine,
         &request.project_id,
@@ -637,10 +647,11 @@ pub(crate) fn workflow_process(
 pub(crate) fn workbook_receipt(
     engine: &Engine,
     project: &str,
+    instance: &str,
     command: &str,
     filename: &Value,
     workbook: &Value,
-) -> Result<MaterialRef> {
+) -> Result<(MaterialRef, String)> {
     let entry = engine
         .store
         .extension_state_get(RECEIPTS, &receipt_key(project, command))?
@@ -658,6 +669,20 @@ pub(crate) fn workbook_receipt(
         entry.value["digest"] == digest,
         "工作簿命令参数不符，请重新生成",
     )?;
+    let issuer = entry.value["issuer"]
+        .as_str()
+        .ok_or_else(|| err("invalid_params", "缺少授权步骤的工作簿生成回执，请补取"))?;
+    require(
+        issuer
+            .rsplit_once(':')
+            .is_some_and(|(owner, _)| owner == instance),
+        "工作簿回执不属于本次接入流程，请由已获授权的步骤重新生成",
+    )?;
+    require(
+        entry.value["operation"] == "workbook"
+            && entry.value["result_digest"] == configuration_hash(&entry.value["result"]),
+        "工作簿生成回执不符，请补取",
+    )?;
     let output: MaterialRef = serde_json::from_value(entry.value["result"]["output"].clone())
         .map_err(|_| err("invalid_params", "工作簿回执缺少封存成品，请补取"))?;
     require(
@@ -665,7 +690,7 @@ pub(crate) fn workbook_receipt(
         "工作簿封存材料归属或文件名不符，请补取",
     )?;
     output.verify(&engine.read_material(&output)?)?;
-    Ok(output)
+    Ok((output, issuer.to_owned()))
 }
 
 const RECEIPTS: &str = "devdesk.material.process.v1";
@@ -682,6 +707,14 @@ pub(crate) fn awaiting_receipt(engine: &Engine, project: &str, command: &str) ->
 }
 
 fn command_of(request: &devdesk_core::PlatformToolRequest) -> String {
+    if request.arguments["operation"] == "workbook"
+        && let Some(caller) = &request.caller
+    {
+        // Retrying the same tool call keeps its identity. A second call from the
+        // same authorized step deliberately generates the workbook again.
+        let generation_id = (&caller.session_id, &caller.turn_id, &caller.call_id);
+        return configuration_hash(&(&request.execution_id, generation_id, &request.arguments));
+    }
     configuration_hash(&(&request.execution_id, &request.arguments))
 }
 
@@ -1103,10 +1136,13 @@ fn process_from(
             record["ocr"] = selector.clone();
         }
     }
+    if operation == "workbook" && issuer.is_some() {
+        record["operation"] = json!(operation);
+    }
     if operation == "render" || record.get("operation").is_some() {
         record["result_digest"] = json!(configuration_hash(&result));
     }
-    if operation == "render" {
+    if operation == "render" || (operation == "workbook" && issuer.is_some()) {
         record["issuer"] = json!(issuer);
     }
     match engine

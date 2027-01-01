@@ -84,7 +84,7 @@ fn cases(verification: &Value) -> impl Iterator<Item = (String, &Value)> {
 /// as a sealed material. A negative case must also stay inside the range: the
 /// platform refuses a wrong count before the handler runs, so the signed
 /// refusal phrase could never appear.
-pub(super) fn check(definition: &Value) -> Result<()> {
+pub(super) fn check(definition: &Value, bound_sources: bool) -> Result<()> {
     let verification = &definition["verification"];
     if verification["kind"] != "service" {
         return Ok(());
@@ -135,7 +135,7 @@ pub(super) fn check(definition: &Value) -> Result<()> {
                 return Rule::S10.require(false, format!("验收用例 {label} 的 files 必须是数组"));
             }
         };
-        if case.get("file_sha256").is_some() && case.get("files").is_some() {
+        if bound_sources && case.get("file_sha256").is_some() && case.get("files").is_some() {
             Rule::S10.require(
                 uploads(case).is_some(),
                 format!(
@@ -348,9 +348,9 @@ mod tests {
     #[test]
     fn every_case_submits_a_file_count_the_signed_service_accepts() {
         let one = json!([{"material_id":"m1","name":"a.png","sha256":"a".repeat(64)}]);
-        check(&definition(one.clone(), one.clone())).unwrap();
+        check(&definition(one.clone(), one.clone()), true).unwrap();
         // The round-6 contract: images named only in the input, no files.
-        let message = check(&definition(json!([]), one.clone()))
+        let message = check(&definition(json!([]), one.clone()), true)
             .unwrap_err()
             .message;
         assert!(
@@ -358,9 +358,19 @@ mod tests {
             "{message}"
         );
         // An empty-batch negative case cannot be refused by the handler.
-        assert!(check(&definition(one.clone(), json!([]))).is_err());
+        assert!(check(&definition(one.clone(), json!([])), true).is_err());
         // Files must name sealed materials.
-        assert!(check(&definition(json!([{"name":"a.png"}]), one)).is_err());
+        assert!(check(&definition(json!([{"name":"a.png"}]), one), true).is_err());
+    }
+
+    #[test]
+    fn only_new_plans_require_compatible_workbook_upload_lists() {
+        let files = json!([{"material_id":"stock","name":"stock.csv","sha256":"a".repeat(64)}]);
+        let mut definition = definition(files.clone(), files);
+        definition["verification"]["first"]["file_sha256"] = json!(["b".repeat(64)]);
+        check(&definition, false).unwrap();
+        let error = check(&definition, true).unwrap_err();
+        assert!(error.message.contains("first") && error.message.contains("有序摘要"));
     }
 
     #[test]
@@ -369,18 +379,18 @@ mod tests {
         let mut d = definition(one.clone(), one);
         d["contract"]["delivery_modes"] = json!(["interactive"]);
         // Interactive without a protocol cannot be tested.
-        assert!(check(&d).is_err());
+        assert!(check(&d, true).is_err());
         d["contract"]["service_schema"]["interactions"] = json!([{"role":"reviewer",
             "actions":["confirm","void"],"answer_schema":{"type":"object","required":["values"]}}]);
-        check(&d).unwrap();
+        check(&d, true).unwrap();
         d["verification"]["cases"][0]["responses"] =
             json!([{"role":"reviewer","action":"confirm","answer":{"values":[]}}]);
-        check(&d).unwrap();
+        check(&d, true).unwrap();
         d["verification"]["cases"][0]["responses"][0]["action"] = json!("approve");
-        assert!(check(&d).is_err());
+        assert!(check(&d, true).is_err());
         d["verification"]["cases"][0]["responses"][0]["action"] = json!("confirm");
         d["verification"]["cases"][0]["responses"][0]["answer"] = json!({});
-        assert!(check(&d).unwrap_err().message.contains("values"));
+        assert!(check(&d, true).unwrap_err().message.contains("values"));
     }
 
     #[test]
@@ -392,22 +402,22 @@ mod tests {
             json!([{"role":"requester","actions":["confirm"]}]);
         d["verification"]["cases"][0]["responses"] =
             json!([{"role":"requester","action":"confirm","answer":{}}]);
-        check(&d).unwrap();
+        check(&d, true).unwrap();
         d["verification"]["cases"][0]["interaction_mode"] = json!("none");
-        assert!(check(&d).is_err());
+        assert!(check(&d, true).is_err());
         d["verification"]["cases"][0]["interaction_mode"] = json!("interactive");
-        check(&d).unwrap();
+        check(&d, true).unwrap();
         d["verification"]["cases"][0]["responses"][0]["role"] = json!("reviewer");
-        assert!(check(&d).is_err());
+        assert!(check(&d, true).is_err());
         d["contract"]["service_schema"]["interactions"][0]["role"] = json!("operator");
-        assert!(check(&d).is_err());
+        assert!(check(&d, true).is_err());
     }
 
     #[test]
     fn a_service_without_files_needs_no_case_files() {
         let mut d = definition(json!([]), json!([]));
         d["contract"]["service_schema"] = json!({});
-        check(&d).unwrap();
+        check(&d, true).unwrap();
     }
 
     #[test]

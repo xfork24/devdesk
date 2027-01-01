@@ -25,6 +25,98 @@ fn request(project: &str, materials: &[MaterialRef]) -> PlatformToolRequest {
 }
 
 #[test]
+fn workbook_replay_runs_again_but_retry_keeps_its_receipt() -> Result<()> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct Generator {
+        calls: AtomicUsize,
+        bytes: Vec<u8>,
+    }
+    impl OperationExecutor for Generator {
+        fn run(&self, operation: &Operation<'_>) -> Result<Value> {
+            assert_eq!(operation.name, "workbook");
+            self.calls.fetch_add(1, Ordering::Relaxed);
+            Ok(
+                json!({"verified":true,"output_base64":STANDARD.encode(&self.bytes),
+                "sha256":MaterialRef::digest(&self.bytes)}),
+            )
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let workspace = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
+    let project = workspace.dispatch(
+        "project.create",
+        json!({"command_id":id(),"payload":{"title":"Workbook replay"}}),
+    )?;
+    let project = project["id"].as_str().unwrap();
+    let engine = workspace.project_engine(Some(project))?;
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for name in ["[Content_Types].xml", "xl/workbook.xml"] {
+        zip.start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(b"<synthetic/>").unwrap();
+    }
+    let generator = Arc::new(Generator {
+        calls: AtomicUsize::new(0),
+        bytes: zip.finish().unwrap().into_inner(),
+    });
+    let mut call = request(project, &[]);
+    call.definition_ref = Some("builtin-tool-material-process:7".to_owned());
+    call.caller = Some(serde_json::from_value(json!({
+        "execution_id":call.execution_id,"session_id":id(),"turn_id":id(),
+        "operation_id":id(),"request_id":null,"call_id":"generate","tool_ref":call.definition_ref
+    })).unwrap());
+    call.arguments = json!({"operation":"workbook","materials":[],"filename":"stock.xlsx",
+        "workbook":{"sheets":[{"name":"Stock","columns":["Count"],"rows":[[7]]}]}});
+    with_executor(generator.clone(), || {
+        let generated = workflow_process(&engine, &call)?;
+        assert_eq!(workflow_process(&engine, &call)?, generated);
+        call.caller.as_mut().unwrap().call_id = "replay".to_owned();
+        let replay = workflow_process(&engine, &call)?;
+        assert_ne!(generated["command_id"], replay["command_id"]);
+        let read = |result: &Value| {
+            workbook_receipt(
+                &engine,
+                project,
+                &call.instance_id,
+                result["command_id"].as_str().unwrap(),
+                &call.arguments["filename"],
+                &call.arguments["workbook"],
+            )
+        };
+        let (first, owner) = read(&generated)?;
+        let (second, replay_owner) = read(&replay)?;
+        assert_eq!(first.sha256, second.sha256);
+        assert_eq!(owner, replay_owner);
+        assert_eq!(generator.calls.load(Ordering::Relaxed), 2);
+        assert!(
+            workbook_receipt(
+                &engine,
+                project,
+                &call.instance_id,
+                replay["command_id"].as_str().unwrap(),
+                &call.arguments["filename"],
+                &json!({"sheets":[]})
+            )
+            .is_err()
+        );
+        assert!(
+            workbook_receipt(
+                &engine,
+                project,
+                "other-workflow",
+                replay["command_id"].as_str().unwrap(),
+                &call.arguments["filename"],
+                &call.arguments["workbook"],
+            )
+            .is_err()
+        );
+        Ok(())
+    })
+}
+
+#[test]
 fn only_local_workflow_render_can_request_reentry() {
     // Which revisions render locally is factory catalog configuration; a store installs it.
     let data = tempfile::tempdir().unwrap();

@@ -163,7 +163,9 @@ fn source_issues(definition: &Value, trial_source: bool) -> Vec<String> {
         if source["kind"] != "generated"
             || !sha.as_str().is_some_and(is_digest)
             || first["expected"][field]["$sha256"] != *sha
-            || uploads.iter().any(|f| f.0 == &source["material_id"])
+            || uploads
+                .iter()
+                .any(|f| f.0 == &source["material_id"] || f.2 == sha)
             || !sheets_match
             || !basis["service_source"].as_str().is_some_and(is_digest)
             || ![
@@ -187,8 +189,15 @@ fn source_issues(definition: &Value, trial_source: bool) -> Vec<String> {
     found
 }
 
-pub(super) fn sealed_sources(engine: &Engine, project: &str, definition: &Value) -> Vec<String> {
-    let first = &definition["verification"]["first"];
+pub(super) fn sealed_sources(
+    engine: &Engine,
+    project: &str,
+    instance: &str,
+    definition: &Value,
+) -> Vec<String> {
+    let plan = &definition["verification"];
+    let first = &plan["first"];
+    let mut found = Vec::new();
     if first["workbook_sources"].is_object() {
         for (index, file) in first["files"].as_array().into_iter().flatten().enumerate() {
             let valid = file["material_id"]
@@ -198,57 +207,212 @@ pub(super) fn sealed_sources(engine: &Engine, project: &str, definition: &Value)
                     !reference.purpose.starts_with("holdout:") && file["sha256"] == reference.sha256
                 });
             if !valid {
-                return vec![Rule::S19.issue(format!(
+                found.push(Rule::S19.issue(format!(
                     "first.files[{index}] 与项目封存原件不符，请补齐或重新绑定"
-                ))];
+                )));
             }
         }
     }
-    first["workbook_sources"]
-        .as_object()
+    found.extend(
+        first["workbook_sources"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(_, source)| source["kind"] == "generated")
+            .filter_map(|(field, source)| {
+                let check = || -> Result<()> {
+                    let basis = &source["basis"];
+                    // Resolve operations independently per field, even when another
+                    // field already failed contract checks.
+                    let read = |key| {
+                        crate::material_processor::workbook_receipt(
+                            engine,
+                            project,
+                            instance,
+                            text(source, key)?,
+                            &basis["filename"],
+                            &basis["workbook"],
+                        )
+                    };
+                    let (generated, generation_step) = read("generation_command")?;
+                    let (replay, replay_step) = read("replay_command")?;
+                    let code =
+                        engine.describe_material(project, text(basis, "service_material_id")?)?;
+                    require(
+                        !code.purpose.starts_with("holdout:")
+                            && code.sha256 == text(basis, "service_source")?,
+                        "无法核对已冻结服务生成路径，请补取同版服务构建来源",
+                    )?;
+                    code.verify(&engine.read_material(&code)?)?;
+                    require(
+                        generated.material_id == text(source, "material_id")?
+                            && generated.sha256 == text(source, "sha256")?
+                            && replay.sha256 == generated.sha256
+                            && replay_step == generation_step
+                            && source["generation_command"] != source["replay_command"],
+                        "封存工作簿与生成或重放回执不符，请重新生成",
+                    )?;
+                    service_output(engine, project, plan, field, source)
+                };
+                check().err().map(|e| {
+                    Rule::S19.issue(format!("first.workbook_sources.{field} {}", e.message))
+                })
+            }),
+    );
+    found
+}
+
+/// The referenced build is a previously sealed Host observation in this project.
+/// It is evidence of the service's own output, independently of workbook generation.
+fn service_output(
+    engine: &Engine,
+    project: &str,
+    plan: &Value,
+    field: &str,
+    source: &Value,
+) -> Result<()> {
+    let basis = &source["basis"];
+    let witness = &basis["service_trial"];
+    let missing = "缺少可追溯的同版服务实际输出凭据，请交主管补齐签前服务字节复现依据";
+    let build_id = witness["build_id"]
+        .as_str()
+        .filter(|id| id.starts_with("build:"))
+        .ok_or_else(|| err("invalid_params", missing))?;
+    let candidate = engine
+        .store
+        .extension_state_get(NS, build_id)?
+        .ok_or_else(|| err("invalid_params", missing))?
+        .value;
+    let archive: MaterialRef =
+        serde_json::from_value(candidate["archive"].clone()).map_err(storage)?;
+    let trial = &candidate["trial"];
+    let sample: MaterialRef =
+        serde_json::from_value(candidate["sample"].clone()).map_err(storage)?;
+    require(
+        archive.project_id == project
+            && sample.project_id == project
+            && sample.purpose == "trial"
+            && candidate["build_id"] == build_id
+            && trial["archive_sha256"] == archive.sha256
+            && basis["generator"] == archive.sha256,
+        "服务输出凭据与项目或冻结构建不符，请重新绑定",
+    )?;
+    let report = engine.read_material(&sample)?;
+    sample.verify(&report)?;
+    require(
+        serde_json::from_slice::<Value>(&report).ok().as_ref() == Some(trial),
+        missing,
+    )?;
+    let bytes = engine.read_material(&archive)?;
+    archive.verify(&bytes)?;
+    let manifest = devdesk_adapters::domain_packages::ServiceBundle::manifest(&bytes)?;
+    let service = manifest["services"]
+        .as_array()
         .into_iter()
         .flatten()
-        .filter(|(_, source)| source["kind"] == "generated")
-        .filter_map(|(field, source)| {
-            let check = || -> Result<()> {
-                let basis = &source["basis"];
-                let code =
-                    engine.describe_material(project, text(basis, "service_material_id")?)?;
-                require(
-                    !code.purpose.starts_with("holdout:")
-                        && code.sha256 == text(basis, "service_source")?,
-                    "无法核对已冻结服务生成路径，请补取同版服务构建来源",
-                )?;
-                code.verify(&engine.read_material(&code)?)?;
-                let read = |key| {
-                    crate::material_processor::workbook_receipt(
-                        engine,
-                        project,
-                        text(source, key)?,
-                        &basis["filename"],
-                        &basis["workbook"],
-                    )
-                };
-                let generated = read("generation_command")?;
-                let replay = read("replay_command")?;
-                require(
-                    generated.material_id == text(source, "material_id")?
-                        && generated.sha256 == text(source, "sha256")?
-                        && replay.sha256 == generated.sha256,
-                    "封存工作簿与生成或重放回执不符，请重新生成",
-                )?;
-                Ok(())
-            };
-            check()
-                .err()
-                .map(|e| Rule::S19.issue(format!("first.workbook_sources.{field} {}", e.message)))
+        .find(|service| {
+            service["id"] == source["service"] && service["version"] == source["version"]
         })
-        .collect()
+        .ok_or_else(|| err("invalid_params", missing))?;
+    let runtime = &manifest["runtime"];
+    let handler = text(service, "handler")?;
+    let entry = runtime["handlers"][&handler]
+        .get("entry")
+        .unwrap_or(&runtime["entry"]);
+    require(
+        entry == &basis["output_path"]
+            && entry
+                .as_str()
+                .is_some_and(|path| manifest["files"][path] == basis["service_source"]),
+        "封存构建的服务处理器路径或摘要不符，请重新绑定",
+    )?;
+    let index = |value: &Value| {
+        value
+            .as_u64()
+            .and_then(|i| usize::try_from(i).ok())
+            .ok_or_else(|| err("invalid_params", missing))
+    };
+    let sample = &plan["cases"][index(&source["case_index"])?];
+    let prior = index(&witness["case_index"])?;
+    let row = &trial["cases"][prior];
+    let product = super::super::service_trial::workbook_product(row, field);
+    let uploads =
+        super::super::case_files::uploads(sample).ok_or_else(|| err("invalid_params", missing))?;
+    require(
+        sample["kind"] == "positive"
+            && candidate["plan"]["cases"][prior] == *sample
+            && candidate["plan"]["service"] == source["service"]
+            && candidate["plan"]["version"] == source["version"]
+            && row["passed"] == true
+            && row["status"] == "completed"
+            && row["kind"] == "positive"
+            && row["service"] == source["service"]
+            && row["version"] == source["version"]
+            && row["input"] == sample["input"]
+            && row["digest"] == archive.sha256
+            && row["input_sha256"] == json!(uploads.iter().map(|file| file.2).collect::<Vec<_>>())
+            && row["project"] == trial["project"]
+            && text(row, "request_id").is_ok()
+            && row["operations"]
+                .as_array()
+                .is_some_and(|ops| ops.iter().any(|op| op == "service.file"))
+            && shaped(&sample["expected"][field]["$workbook"])
+            && row["actual"][field] == sample["expected"][field]
+            && product["kind"] == "final"
+            && product["name"] == basis["filename"]
+            && text(product, "file_id").is_ok()
+            && product["revision"].as_u64().is_some_and(|rev| rev > 0)
+            && product["sha256"] == source["sha256"],
+        "服务实际输出的正例、目标工作簿或字节摘要不符，请重新绑定",
+    )?;
+    let file: MaterialRef =
+        serde_json::from_value(row["products"][field].clone()).map_err(storage)?;
+    require(
+        file.project_id == project && file.purpose == "trial" && product["sha256"] == file.sha256,
+        missing,
+    )?;
+    file.verify(&engine.read_material(&file)?)
+}
+
+/// Exercise the same declaration and binding that the H1 and H2 gates use.
+/// The caller feeds the result into the formal first-use ledger test.
+#[cfg(test)]
+pub(crate) fn synthetic_trial_binding(mut plan: Value) -> Result<(Value, Value)> {
+    // Captured from SDK run_services using a synthetic service transport.
+    let mut row: Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/fixtures/synthetic-signed-workbook-sdk-row.json"
+    )))
+    .unwrap();
+    let attachment = &row["input_sha256"][0];
+    let files = json!([{"material_id":"synthetic-source","name":"stock.csv","sha256":attachment}]);
+    plan["first"]["files"] = files.clone();
+    plan["first"]["expected"] = json!({"name":"trial"});
+    let positive = json!({"kind":"positive","input":plan["first"]["input"],"files":files,
+        "expected":{"name":"trial","detail":{"$workbook":{"sheets":[
+            {"name":"Stock","columns":["Count"],"rows":[[7]]}]}}}});
+    plan["first"]["workbook_sources"]["detail"] = json!({"kind":"trial","case_index":0,
+        "case_sha256":configuration_hash(&positive),"service":plan["service"],"version":plan["version"]});
+    plan["cases"] = json!([positive]);
+    let definition = json!({"verification":plan,
+        "contract":{"delivery_modes":["none"],"service_schema":{"min_files":1,"max_files":1,
+            "output_schema":{"properties":{"detail":{"type":"string"}},"required":["detail"]}}}});
+    assert!(issues(&definition, true, true).is_empty());
+    assert!(!issues(&definition, true, false).is_empty());
+    row["products"]["detail"]["sha256"] = row["workbook_products"]["detail"]["sha256"].clone();
+    let mut trial = json!({"archive_sha256":row["digest"],"project":row["project"],"cases":[row]});
+    let bound = |trial| super::super::service_trial::first_files(&definition, trial);
+    let mut missing = trial.clone();
+    missing["cases"][0]["products"] = Value::Null;
+    assert!(bound(&missing).is_err());
+    trial["first_files"] = bound(&trial)?;
+    Ok((plan, trial))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{Cursor, Write};
 
     fn design(first: Value, case: Value) -> Value {
         json!({"verification":{"kind":"service","first":{"input":{"n":1},"expected":first},
@@ -257,6 +421,75 @@ mod tests {
 
     fn book() -> Value {
         json!({"$workbook":{"sheets":[{"name":"清单","columns":["名称","数量"],"rows":[["a",1],["b",null]]}]}})
+    }
+
+    #[test]
+    fn workbook_source_requires_a_sealed_execution_of_the_declared_handler() -> Result<()> {
+        let root = tempfile::tempdir().unwrap();
+        let workspace =
+            crate::Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters())?;
+        let project = workspace.dispatch(
+            "project.create",
+            json!({"command_id":devdesk_core::id(),"payload":{"title":"Workbook source evidence"}}),
+        )?;
+        let project = project["id"].as_str().unwrap();
+        let engine = workspace.project_engine(Some(project))?;
+        let build_id = "build:synthetic:prior";
+        let path = "services/stock/handler.mjs";
+        let code = MaterialRef::digest(b"synthetic service handler");
+        let manifest = json!({"services":[{"id":"demo.record","version":1,"handler":"stock"}],
+            "runtime":{"handlers":{"stock":{"entry":path}}},"files":{(path):code}});
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        zip.start_file("manifest.json", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(&serde_json::to_vec(&manifest).unwrap())
+            .unwrap();
+        let archive = engine.seal_material(
+            project,
+            "candidate.zip",
+            "package",
+            &zip.finish().unwrap().into_inner(),
+        )?;
+        // A synthetic Host observation at the stored build boundary. XLSX
+        // encoding and comparison run in the maintained Python specialist test.
+        let bytes = br#"{"format": "0.0", "sheets": [{"columns": ["Count"], "name": "Stock", "rows": [[7]]}]}"#;
+        let product = engine.seal_material(project, "stock.txt", "trial", bytes)?;
+        let (plan, mut trial) = synthetic_trial_binding(
+            json!({"service":"demo.record","version":1,"first":{"input":{"name":"trial"}}}),
+        )?;
+        assert_eq!(trial["first_files"]["detail"], product.sha256);
+        trial["archive_sha256"] = json!(archive.sha256);
+        trial["cases"][0]["digest"] = json!(archive.sha256);
+        trial["cases"][0]["products"]["detail"] = json!(product);
+        trial["cases"][0]["workbook_products"]["detail"]["name"] = json!(product.name);
+        let sample = engine.seal_material(
+            project,
+            "trial.json",
+            "trial",
+            &serde_json::to_vec(&trial).unwrap(),
+        )?;
+        let candidate = json!({"build_id":build_id,"sample":sample,"archive":archive,"trial":trial,"plan":plan});
+        engine
+            .store
+            .extension_state_put(NS, build_id, Some(0), &candidate)?;
+        let mut source = plan["first"]["workbook_sources"]["detail"].clone();
+        source["sha256"] = json!(product.sha256);
+        source["basis"] = json!({"generator":archive.sha256,"output_path":path,
+            "service_source":code,"filename":product.name});
+        let fail = |source: &Value| {
+            service_output(&engine, project, &plan, "detail", source)
+                .unwrap_err()
+                .message
+        };
+        assert!(fail(&source).contains("缺少可追溯"));
+        source["basis"]["service_trial"] = json!({"build_id":build_id,"case_index":0});
+        service_output(&engine, project, &plan, "detail", &source)?;
+        source["basis"]["output_path"] = json!("other.mjs");
+        assert!(fail(&source).contains("处理器路径"));
+        source["basis"]["output_path"] = json!(path);
+        source["sha256"] = json!("c".repeat(64));
+        assert!(fail(&source).contains("字节摘要"));
+        Ok(())
     }
 
     #[test]
