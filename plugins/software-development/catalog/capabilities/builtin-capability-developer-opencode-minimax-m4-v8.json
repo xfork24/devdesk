@@ -1,0 +1,25 @@
+{
+  "type": "capability",
+  "identity": "software-development.capability-developer-opencode-minimax-m4",
+  "revision": 8,
+  "name": "Software Development Capability · OpenCode · MiniMax M4",
+  "scope": "global",
+  "harness_ref": "builtin-harness-opencode-managed:2",
+  "model_ref": "builtin-model-minimax-m4:1",
+  "skills": [
+    "software-development.skill-engineering-context:4",
+    "software-development.skill-test-driven-development:3",
+    "software-development.skill-deliverable-validation:4",
+    "software-development.skill-domain-package-authoring:25"
+  ],
+  "tools": [
+    "builtin-tool-opencode-native:2",
+    "builtin-tool-workflow-outputs-read:4",
+    "builtin-tool-spec-lint:4",
+    "builtin-tool-material-process:7"
+  ],
+  "data": {},
+  "spec_refs": [
+    "software-development.spec-implementation-report:3"
+  ]
+}

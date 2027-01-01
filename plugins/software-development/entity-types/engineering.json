@@ -512,6 +512,10 @@
       "software-development.workflow-feature-development:38": {
         "input": "feature",
         "outputs": {}
+      },
+      "software-development.workflow-feature-development:39": {
+        "input": "feature",
+        "outputs": {}
       }
     }
   },
@@ -678,6 +682,10 @@
         "outputs": {}
       },
       "software-development.workflow-task-development:31": {
+        "input": "item",
+        "outputs": {}
+      },
+      "software-development.workflow-task-development:32": {
         "input": "item",
         "outputs": {}
       }

@@ -34,10 +34,12 @@
         "software-development.workflow-feature-development:36",
         "software-development.workflow-feature-development:37",
         "software-development.workflow-feature-development:38",
+        "software-development.workflow-feature-development:39",
         "software-development.workflow-task-development:28",
         "software-development.workflow-task-development:29",
         "software-development.workflow-task-development:30",
-        "software-development.workflow-task-development:31"
+        "software-development.workflow-task-development:31",
+        "software-development.workflow-task-development:32"
       ]
     },
     {
@@ -60,10 +62,12 @@
         "software-development.workflow-feature-development:36",
         "software-development.workflow-feature-development:37",
         "software-development.workflow-feature-development:38",
+        "software-development.workflow-feature-development:39",
         "software-development.workflow-task-development:28",
         "software-development.workflow-task-development:29",
         "software-development.workflow-task-development:30",
-        "software-development.workflow-task-development:31"
+        "software-development.workflow-task-development:31",
+        "software-development.workflow-task-development:32"
       ]
     }
   ],

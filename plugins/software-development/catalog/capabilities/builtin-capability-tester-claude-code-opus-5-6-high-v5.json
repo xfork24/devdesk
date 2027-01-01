@@ -1,0 +1,25 @@
+{
+  "type": "capability",
+  "identity": "software-development.capability-tester-claude-code-opus-5-6-high",
+  "revision": 5,
+  "name": "Test Engineering Capability · Claude Code · Claude Opus 5.6 High",
+  "scope": "global",
+  "harness_ref": "builtin-harness-claude-code-managed:1",
+  "model_ref": "builtin-model-claude-opus-5-6-high:1",
+  "skills": [
+    "software-development.skill-engineering-context:4",
+    "software-development.skill-test-design:8",
+    "software-development.skill-deliverable-validation:4",
+    "software-development.skill-release-verification:3"
+  ],
+  "tools": [
+    "builtin-tool-claude-code-native:1",
+    "builtin-tool-workflow-outputs-read:4",
+    "builtin-tool-spec-lint:4",
+    "builtin-tool-material-inspect:2"
+  ],
+  "spec_refs": [
+    "software-development.spec-test-design:6"
+  ],
+  "data": {}
+}

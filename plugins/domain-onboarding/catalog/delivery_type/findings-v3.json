@@ -1,0 +1,241 @@
+{
+  "type": "delivery_type",
+  "identity": "domain-onboarding.findings",
+  "revision": 3,
+  "scope": "global",
+  "name": "Independent Domain Definition Review",
+  "spec_refs": [
+    "domain-onboarding.spec.findings:3"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "checks",
+        "counterexamples",
+        "missing",
+        "coverage"
+      ],
+      "properties": {
+        "checks": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "required": [
+              "topic",
+              "verdict",
+              "evidence"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "topic": {
+                "type": "string",
+                "enum": [
+                  "sources",
+                  "processing",
+                  "delivery",
+                  "exceptions",
+                  "engineering",
+                  "validation"
+                ]
+              },
+              "evidence": {
+                "type": "string",
+                "minLength": 1
+              },
+              "verdict": {
+                "type": "string",
+                "enum": [
+                  "passed",
+                  "failed",
+                  "not_reviewed"
+                ]
+              }
+            }
+          }
+        },
+        "counterexamples": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "missing": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "topic",
+              "issue",
+              "impact"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "topic": {
+                "type": "string",
+                "enum": [
+                  "sources",
+                  "processing",
+                  "delivery",
+                  "exceptions",
+                  "engineering",
+                  "validation"
+                ]
+              },
+              "issue": {
+                "type": "string",
+                "minLength": 1
+              },
+              "impact": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "coverage": {
+          "type": "array",
+          "minItems": 1,
+          "description": "设计稿的核对表：blueprint.items 每条一行，七种输入类别各一格。",
+          "items": {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "cells": {
+                "type": "object",
+                "description": "七种输入类别各一格，缺一格就拒绝。checked 写看了哪里、代入什么、得到什么；defect 写位置、输入、预期、实际；not_applicable 写原因。",
+                "required": [
+                  "normal",
+                  "missing",
+                  "wrong_type",
+                  "duplicate",
+                  "wrong_reference",
+                  "extra_field",
+                  "item_isolation"
+                ],
+                "propertyNames": {
+                  "enum": [
+                    "normal",
+                    "missing",
+                    "wrong_type",
+                    "duplicate",
+                    "wrong_reference",
+                    "extra_field",
+                    "item_isolation"
+                  ]
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "evidence"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "checked",
+                        "defect",
+                        "not_applicable"
+                      ]
+                    },
+                    "evidence": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    }
+                  }
+                }
+              },
+              "not_applicable": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "本条不处理任何输入时写原因，代替 cells"
+              }
+            },
+            "oneOf": [
+              {
+                "required": [
+                  "cells"
+                ]
+              },
+              {
+                "required": [
+                  "not_applicable"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "coverage": {
+            "contains": {
+              "required": [
+                "cells"
+              ],
+              "properties": {
+                "cells": {
+                  "not": {
+                    "additionalProperties": {
+                      "properties": {
+                        "status": {
+                          "enum": [
+                            "checked",
+                            "not_applicable"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "coverage"
+        ]
+      },
+      "then": {
+        "properties": {
+          "missing": {
+            "minItems": 1
+          }
+        }
+      }
+    },
+    "coverage": [
+      {
+        "rows": "/coverage/*/id",
+        "covers": [
+          {
+            "from": "input",
+            "delivery": "domain-onboarding.onboarding_outline",
+            "path": "/blueprint/items/*/id"
+          },
+          {
+            "from": "previous"
+          }
+        ]
+      }
+    ]
+  }
+}
