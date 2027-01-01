@@ -234,15 +234,25 @@ impl Engine {
                     | WorkflowChangeOperation::AdoptProjectRuntime { .. }
             )
         }) {
+            let manager = matches!(context.actor(), WorkflowActor::Controller { .. });
             require(
-                matches!(context.actor(), WorkflowActor::Human),
-                "只有人类可切换当前流程运行环境",
+                matches!(context.actor(), WorkflowActor::Human)
+                    || manager && changes.saved_runtime().is_some(),
+                "只有人类可切换当前流程运行环境。主管只能改用项目当前保存的配置",
             )?;
             changes.validate()?;
         }
-        if let [WorkflowChangeOperation::AdoptProjectRuntime { configuration_ref }] =
-            changes.operations.as_slice()
-        {
+        if let Some(configuration_ref) = changes.saved_runtime() {
+            if let WorkflowActor::Controller { controller_id, .. } = context.actor() {
+                return self.adopt_runtime_as_manager(
+                    c,
+                    fingerprint,
+                    context,
+                    &root,
+                    &changes,
+                    controller_id,
+                );
+            }
             return self.apply_project_runtime(
                 c,
                 fingerprint,

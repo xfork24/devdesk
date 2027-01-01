@@ -85,10 +85,10 @@ impl ports::DomainReader for Judge {
     }
 }
 
-fn person(e: &Engine) -> InvocationContext {
+pub(super) fn person(e: &Engine) -> InvocationContext {
     InvocationContext::operator(e.store.project_id(), "keeper".into(), "host")
 }
-fn grant(request: &str) -> ApprovalGrant {
+pub(super) fn grant(request: &str) -> ApprovalGrant {
     serde_json::from_value(
         json!({"mode":"silent","granted_by":{"subject_id":"keeper","source":"host"},
         "granted_at":1,"request_id":request,"covers_delegations":true,"revoked_at":null}),

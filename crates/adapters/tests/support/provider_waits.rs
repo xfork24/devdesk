@@ -1144,4 +1144,4 @@ fn a_delegation_shows_the_receivers_wait_and_its_deadline_stands_still() {
 }
 
 #[path = "runtime_adoption.rs"]
-mod runtime_adoption;
+pub(crate) mod runtime_adoption;

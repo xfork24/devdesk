@@ -53,9 +53,10 @@ pub enum WorkflowChangeOperation {
         harness_ref: Id,
         model_ref: Id,
     },
-    /// Operator-only. Every role takes the harness and model this saved project
-    /// configuration selects, in the root and its live child workflows. Agents,
-    /// skills, permissions, inputs, decisions and deliveries stay as frozen.
+    /// Every role takes the harness and model this saved project configuration
+    /// selects, in the root and its live child workflows. Agents, skills,
+    /// permissions, inputs, decisions and deliveries stay as frozen. A person saved
+    /// the configuration, so the manager of the run may apply it as well.
     AdoptProjectRuntime {
         configuration_ref: Id,
     },
@@ -106,6 +107,16 @@ impl WorkflowChangeSet {
                     ..
                 },
             ] => Some((policy, execution)),
+            _ => None,
+        }
+    }
+
+    /// The saved project configuration a change adopts, when it does nothing else.
+    pub fn saved_runtime(&self) -> Option<&str> {
+        match self.operations.as_slice() {
+            [WorkflowChangeOperation::AdoptProjectRuntime { configuration_ref }] => {
+                Some(configuration_ref)
+            }
             _ => None,
         }
     }

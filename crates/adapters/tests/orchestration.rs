@@ -31,6 +31,8 @@ mod improvement_matching;
 mod join_amendment;
 #[path = "support/manager_actions.rs"]
 mod manager_actions;
+#[path = "support/manager_adoption.rs"]
+mod manager_adoption;
 #[path = "support/manager_corrections.rs"]
 mod manager_corrections;
 #[path = "support/manager_replay.rs"]
@@ -168,6 +170,7 @@ fn sqlite_retains_improvement_evaluation_across_header_changes_and_reopen() {
 }
 
 fn engine(path: &std::path::Path) -> Engine {
+    set_host_build("tested-build".into());
     let e = Engine::new(
         Arc::new(SqliteStore::open_fixture(path).unwrap()),
         Arc::new(FileArtifacts::new(path.into())),
@@ -2078,16 +2081,23 @@ fn a_waiting_manager_is_woken_once_a_held_step_becomes_dispatchable_without_any_
 
 /// Puts one step into a state no fixture can reach by itself.
 fn set_step(e: &Engine, root: &str, index: usize, change: impl FnOnce(&mut Value)) {
-    use devdesk_core::concurrency::*;
     let execution = runtime(e, root)["runtime"]["steps"][index]["id"].clone();
+    set_execution(e, root, &execution, change);
+}
+fn set_execution(e: &Engine, root: &str, execution: &Value, change: impl FnOnce(&mut Value)) {
+    use devdesk_core::concurrency::*;
     let key = ResourceKey::new("workflow_step", json!([root, execution]).to_string());
     let snapshot = e
         .store
         .read_resources(std::slice::from_ref(&key))
         .unwrap()
         .remove(0);
-    let mut value = snapshot.value.unwrap();
+    let before = snapshot.value.unwrap();
+    let mut value = before.clone();
     change(&mut value);
+    if value == before {
+        return;
+    }
     e.store
         .commit_changes(&PreparedChangeSet {
             command_id: id(),
@@ -2451,6 +2461,10 @@ fn drive_manager_with_send(e: &Engine, allow_send: bool) {
 }
 fn drive_manager_cycle(e: &Engine, allow_send: bool, full_tick: bool) {
     e.drive_controllers().unwrap();
+    drive_work(e, allow_send, full_tick);
+}
+/// The same cycle without waking any manager.
+fn drive_work(e: &Engine, allow_send: bool, full_tick: bool) {
     for intent in e.pending_workflow_intents().unwrap() {
         let method = intent.data["method"].as_str().unwrap();
         if method == "conversation.send" && !allow_send {

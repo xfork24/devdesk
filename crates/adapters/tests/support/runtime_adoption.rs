@@ -3,7 +3,7 @@
 use super::*;
 
 const ANALYST: &str = "software-development.role-analyst:2";
-const MANAGER: &str = "software-development.role-team-manager:2";
+pub(crate) const MANAGER: &str = "software-development.role-team-manager:2";
 fn manager_agent() -> &'static str {
     crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager")
 }
@@ -47,7 +47,7 @@ fn managed_work(path: &std::path::Path, provider: &Arc<Provider>, doc: Value) ->
 
 /// Saves the project's configuration with `roles` on Pi and GLM, the others on the
 /// harness and model of their Agents.
-fn save(e: &Engine, roles: &[&str]) -> Id {
+pub(crate) fn save(e: &Engine, roles: &[&str]) -> Id {
     save_with(e, roles, json!({}))
 }
 fn save_with(e: &Engine, roles: &[&str], extra: Value) -> Id {
@@ -78,10 +78,10 @@ fn shown(e: &Engine, manager: &str) -> Value {
     let query = json!({"id":manager,"view":"runtime"});
     e.query("query.orchestration", &query, 1).unwrap()
 }
-fn on_glm(binding: &Value) -> bool {
+pub(crate) fn on_glm(binding: &Value) -> bool {
     *binding == json!({"harness_ref":PI,"model_ref":GLM})
 }
-fn execution(e: &Engine, root: &str, key: &str) -> Value {
+pub(crate) fn execution(e: &Engine, root: &str, key: &str) -> Value {
     controller(e, root)["steps"]
         .as_array()
         .unwrap()
@@ -94,7 +94,7 @@ fn plan(e: &Engine, root: &str) -> Value {
     controller(e, root)["active_plan_revision_id"].clone()
 }
 /// Whether a session really runs on Pi and GLM.
-fn session_on_glm(e: &Engine, session: &Value) -> bool {
+pub(crate) fn session_on_glm(e: &Engine, session: &Value) -> bool {
     let state = e.store.snapshot().unwrap();
     let session = state.sessions.iter().find(|row| json!(row.id) == *session);
     let binding = session.unwrap().runtime_binding.as_ref().unwrap();

@@ -267,8 +267,8 @@ DSH v3 配方引用受版本控制的资产，执行时使用只读挂载中的�
 | `workflow.resume` | `builtin-tool-workflow-resume:3` | Resume Workflow |
 | `workflow.cancel` | `builtin-tool-workflow-cancel:3` | Cancel Workflow |
 | `workflow.complete` | `builtin-tool-workflow-complete:3` | Complete Workflow |
-| `workflow.change.preview` | `builtin-tool-workflow-change-preview:6` | Preview Workflow Changes |
-| `workflow.change.apply` | `builtin-tool-workflow-change-apply:7` | Apply Workflow Changes |
+| `workflow.change.preview` | `builtin-tool-workflow-change-preview:7` | Preview Workflow Changes |
+| `workflow.change.apply` | `builtin-tool-workflow-change-apply:8` | Apply Workflow Changes |
 | `workflow.materials.import` | `builtin-tool-workflow-materials-import:3` | Import Workflow Artifacts |
 | `workflow.decision.accept` | `builtin-tool-workflow-decision-accept:1` | Decide Under a Silent Grant |
 | `workflow.decision.request` | `builtin-tool-workflow-decision-request:6` | Request Human Decision |

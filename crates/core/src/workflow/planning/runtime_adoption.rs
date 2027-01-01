@@ -14,6 +14,10 @@ use crate::{
 };
 
 const REFUSED: &str = "runtime_switch_refused";
+/// A switch the manager asked for does not wait: nobody would answer a step meanwhile.
+const UNSETTLED: &str = "runtime_switch_waiting";
+/// The saved configuration a manager could not switch to, and why.
+const FAILED_SWITCH: &str = "runtime_switch_failed";
 const REASON: &str = "按项目当前配置恢复";
 
 /// What a person chose when resuming a manager.
@@ -84,6 +88,32 @@ pub(crate) fn role_views(
         .iter()
         .map(|role| role.view(state, orchestrator))
         .collect()
+}
+
+/// What holds a switch back besides the manager's own turn.
+fn unsettled(waiting: &[Value]) -> Vec<&Value> {
+    waiting
+        .iter()
+        .filter(|item| item["kind"] != "manager")
+        .collect()
+}
+
+fn unsettled_error(waiting: &[&Value]) -> Error {
+    let lines = waiting
+        .iter()
+        .map(|item| {
+            format!(
+                "{}：{}",
+                item["name"].as_str().unwrap_or("步骤"),
+                item["reason"].as_str().unwrap_or_default()
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("；");
+    err(
+        UNSETTLED,
+        format!("还有步骤没有停在可以切换的位置，流程继续使用原配置。{lines}"),
+    )
 }
 
 fn assessment_view(state: &ProjectState, view: &Assessment, orchestrator: Option<&str>) -> Value {
@@ -277,6 +307,132 @@ impl Engine {
         commit.finish(fingerprint, json!({"id":id,"status":"prepared"}))
     }
 
+    /// The manager that runs this root, with the row that names it.
+    fn root_manager(
+        &self,
+        root: &WorkflowHeaderFacts,
+    ) -> Result<Option<(ResourceSnapshot, ConfigurationRecord, WorkflowController)>> {
+        let owner = one(
+            self.store.as_ref(),
+            "controller_owner_source",
+            &json!([root.instance.owner_id, false]).to_string(),
+        )?;
+        let Some(id) = owner
+            .value
+            .as_ref()
+            .filter(|row| row["data"]["root_instance_id"] == root.record.id)
+            .and_then(|row| row["id"].as_str())
+        else {
+            return Ok(None);
+        };
+        self.manager_row(id).map(Some)
+    }
+
+    fn manager_row(
+        &self,
+        id: &str,
+    ) -> Result<(ResourceSnapshot, ConfigurationRecord, WorkflowController)> {
+        let selected = one(self.store.as_ref(), "governance", id)?;
+        let row = restored(self, &selected)?;
+        let controller = row.decode()?;
+        Ok((selected, row, controller))
+    }
+
+    /// `workflow.change.apply` with this operation, sent by the manager of the run. A person
+    /// saved the configuration; the manager only says when. The manager is stopped, switched
+    /// with its steps and resumed in one commit, exactly as if a person had resumed it.
+    pub(crate) fn adopt_runtime_as_manager(
+        &self,
+        c: &Command,
+        fingerprint: &str,
+        context: &InvocationContext,
+        root: &WorkflowHeaderFacts,
+        change: &WorkflowChangeSet,
+        manager: &str,
+    ) -> Result<Value> {
+        let reference = change
+            .saved_runtime()
+            .ok_or_else(|| err("invalid_params", "缺少项目配置"))?;
+        require(
+            root.instance.parent_execution_id.is_none(),
+            "切换对整个流程生效，请填写根流程",
+        )?;
+        let catalog = self.store.configuration_snapshot()?;
+        let mut commit = WorkflowCommit::new(self, "workflow.change.apply", c, context)?;
+        commit.authorize(root)?;
+        commit.witness([version(&root.header)])?;
+        let (selected, row, controller) = self.manager_row(manager)?;
+        let configuration = self.named_configuration(&catalog.state, root, reference)?;
+        let (saved, view) =
+            self.project_runtime_view(&catalog.state, root, Some(&controller), configuration)?;
+        let hash = configuration_hash(&(change, &saved, root.record.revision));
+        require(
+            c.payload["preview_hash"] == context.review_hash(&hash),
+            "预演已过期，请重新预演",
+        )?;
+        let waiting = unsettled(&view.waiting);
+        if !waiting.is_empty() {
+            return Err(unsettled_error(&waiting));
+        }
+        let mut result = self
+            .begin_runtime_adoption(&mut commit, &selected, &row, &controller, &catalog, None)?
+            .ok_or_else(|| err("blocked", "流程已在使用项目当前配置"))?;
+        result["status"] = json!("prepared");
+        result["guidance"] = json!(
+            "平台停下本轮，把流程和主管一起切到项目当前配置，再以新配置唤醒主管。现在结束本轮，不要重复提交"
+        );
+        commit.finish(fingerprint, result)
+    }
+
+    /// The manager's offer to move the run to the configuration its project saved since, or
+    /// what such a move still waits for.
+    pub(crate) fn runtime_offer(
+        &self,
+        root: &WorkflowHeaderFacts,
+        controller: &WorkflowController,
+    ) -> Result<Option<std::result::Result<Value, Value>>> {
+        let catalog = self.store.configuration_snapshot()?;
+        let Some(configuration) =
+            crate::standards::project_configuration(&catalog.state, &root.instance.project_id)
+        else {
+            return Ok(None);
+        };
+        let source = self.plan_runtime_source(root)?;
+        if source["configuration_ref"] == configuration.id && source["temporary"] != true {
+            return Ok(None);
+        }
+        let (_, view) =
+            self.project_runtime_view(&catalog.state, root, Some(controller), configuration)?;
+        if !view.changed() {
+            return Ok(None);
+        }
+        let later = |reason: String| {
+            Ok(Some(Err(json!({"kind":"adopt_runtime",
+                "instance_id":root.record.id,"reason":reason}))))
+        };
+        if !view.refusals.is_empty() {
+            return later(refusal_error(&view.refusals).message);
+        }
+        let waiting = unsettled(&view.waiting);
+        if !waiting.is_empty() {
+            return later(unsettled_error(&waiting).message);
+        }
+        let failed = &controller.checkpoint[FAILED_SWITCH];
+        if failed["configuration_ref"] == configuration.id {
+            return later(format!(
+                "上次改用项目当前配置没有成功：{}。项目保存新配置后再试",
+                failed["message"].as_str().unwrap_or_default()
+            ));
+        }
+        Ok(Some(Ok(json!({"kind":"adopt_runtime",
+            "operation":"workflow.change.preview","instance_id":root.record.id,"optional":true,
+            "why":"项目保存了新的岗位配置，本流程仍在使用旧的执行器或模型。在旧的不能用、步骤因此反复失败，或操作员要求时切换。只换执行器和模型，需求、标准、权限、计划和已有产物不变。预演成功后照抄回复中 next 的调用提交",
+            "arguments":{"instance_id":root.record.id,
+                "changeset":{"plan_revision_id":root.instance.active_plan_revision_id,
+                    "operations":[{"type":"adopt_project_runtime","configuration_ref":configuration.id}]}},
+            "fill":{"changeset.reason":"为什么现在切换"}}))))
+    }
+
     /// The preview of `adopt_project_runtime`: nothing is redone, so no step is affected.
     pub(crate) fn preview_project_runtime(
         &self,
@@ -291,12 +447,30 @@ impl Engine {
         )?;
         let catalog = self.store.configuration_snapshot()?;
         let configuration = self.named_configuration(&catalog.state, root, reference)?;
-        let (saved, view) = self.project_runtime_view(&catalog.state, root, None, configuration)?;
+        let manager = self
+            .root_manager(root)?
+            .map(|(_, _, controller)| controller);
+        let (saved, view) =
+            self.project_runtime_view(&catalog.state, root, manager.as_ref(), configuration)?;
+        let preview_hash = configuration_hash(&(change, &saved, root.record.revision));
+        let orchestrator = manager.as_ref().map(|manager| manager.role_ref.as_str());
+        let next = (manager.is_some()
+            && view.changed()
+            && view.refusals.is_empty()
+            && unsettled(&view.waiting).is_empty())
+        .then(|| {
+            json!({"operation":"workflow.change.apply",
+                "arguments":{"instance_id":root.record.id,
+                    "plan_revision_id":root.instance.active_plan_revision_id,
+                    "expected_revision":root.record.revision,
+                    "control_version":root.instance.control_version,
+                    "changeset":change,"preview_hash":preview_hash}})
+        });
         Ok(
             json!({"affected":[],"affected_tickets":[],"must_stop":[],"changeset":change,
-            "preview_hash":configuration_hash(&(change, &saved, root.record.revision)),
+            "preview_hash":preview_hash,"next":next,
             "plan_revision_id":root.instance.active_plan_revision_id,
-            "runtime":assessment_view(&catalog.state, &view, None)}),
+            "runtime":assessment_view(&catalog.state, &view, orchestrator)}),
         )
     }
 
@@ -349,8 +523,9 @@ impl Engine {
             .map_err(|e| err("storage", e.to_string()))?;
         let actor: WorkflowActor = serde_json::from_value(change.data["actor"].clone())
             .map_err(|e| err("storage", e.to_string()))?;
+        let by_manager = asked_by_manager(&change);
         require(
-            matches!(actor, WorkflowActor::Human),
+            matches!(actor, WorkflowActor::Human) || by_manager,
             "运行环境切换缺少实际决定者",
         )?;
         let catalog = self.store.configuration_snapshot()?;
@@ -427,6 +602,12 @@ impl Engine {
         let mut data = change.data.clone();
         let orchestrator = controller.map(|controller| controller.role_ref.as_str());
         data["adoption"]["roles"] = json!(role_views(&catalog.state, &view.roles, orchestrator));
+        if asked_by_manager(&change) {
+            let waiting = unsettled(&view.waiting);
+            if !waiting.is_empty() {
+                return Err(unsettled_error(&waiting));
+            }
+        }
         if !view.waiting.is_empty() {
             return self.record_runtime_wait(selected, change, data, &view.waiting);
         }
@@ -523,8 +704,7 @@ impl Engine {
         let mut data = change.data.clone();
         data["status"] = json!("conflicted");
         data["error"] = json!(error);
-        let reason = format!("按项目当前配置恢复失败：{}", error.message);
-        self.commit_runtime_change(&current, change, data, "conflict", Some(reason))
+        self.commit_runtime_change(&current, change, data, "conflict", Some(error))
     }
 
     fn commit_runtime_change(
@@ -533,7 +713,7 @@ impl Engine {
         change: ConfigurationRecord,
         data: Value,
         stage: &str,
-        failed: Option<String>,
+        failed: Option<&Error>,
     ) -> Result<()> {
         let id = change.id.clone();
         let command = Command {
@@ -552,22 +732,65 @@ impl Engine {
         let mut commit = WorkflowCommit::new(self, &method, &command, &context)?;
         commit.coordinator_origin =
             Some(json!({"kind":"runtime_coordinator","authorization_id":id}));
-        if let Some(reason) = failed
+        let mut handoff = None;
+        if let Some(error) = failed
             && let Some(manager) = change.data["adoption"]["controller_id"].as_str()
         {
-            let row = one(self.store.as_ref(), "governance", manager)?;
-            let source = restored(self, &row)?;
-            let mut controller: WorkflowController = source.decode()?;
+            let (row, source, mut controller) = self.manager_row(manager)?;
             if controller.runtime_change.as_deref() == Some(id.as_str()) {
                 controller.runtime_change = None;
-                controller.reason = reason;
+                controller.reason = format!("按项目当前配置恢复失败：{}", error.message);
+                if asked_by_manager(&change) {
+                    // No person took the run over: its manager goes on as it was.
+                    (controller, handoff) =
+                        self.resume_on_frozen(&mut commit, &change, &source.id, controller, error)?;
+                }
                 commit.replace_record(&row, source, json!(controller))?;
             }
         }
+        let scope = change.scope.clone();
         commit.replace_record(selected, change, data)?;
-        commit
-            .finish(&configuration_hash(&command), json!({"id":id}))
-            .map(|_| ())
+        let prepared = commit.prepare(&configuration_hash(&command), json!({"id":id}))?;
+        if let Some((seal, body)) = handoff {
+            self.seal_command_changes(prepared, seal, &body, scope)?;
+        } else {
+            self.store.commit_changes(&prepared)?;
+        }
+        Ok(())
+    }
+
+    /// The manager whose own switch did not happen, active again on the frozen runtime. It
+    /// keeps why, so that the same switch is not offered again unless waiting was the cause.
+    fn resume_on_frozen(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        change: &ConfigurationRecord,
+        id: &str,
+        mut controller: WorkflowController,
+        error: &Error,
+    ) -> Result<(WorkflowController, Option<(ArtifactSeal, String)>)> {
+        let root = WorkflowHeaderFacts::read(self, &change.definition_id)?;
+        if root.active().is_err() {
+            return Ok((controller, None));
+        }
+        let catalog = self.store.configuration_snapshot()?;
+        let (mut next, handoff) = self.prepare_controller_restart(
+            commit,
+            &mut controller,
+            Some((&root.record.id, &root.instance)),
+            &catalog.state,
+            &json!({}),
+        )?;
+        next.runtime_change = None;
+        if error.code != UNSETTLED {
+            if !next.checkpoint.is_object() {
+                next.checkpoint = json!({});
+            }
+            next.checkpoint[FAILED_SWITCH] = json!({"message":error.message,
+                "configuration_ref":change.data["adoption"]["saved"]["configuration_ref"]});
+        }
+        self.prepare_controller_lease(commit, id, &next, true)?;
+        Ok((next, handoff))
     }
 
     /// Ends the switch a manager still waits for. A takeover or another choice wins.
@@ -647,6 +870,10 @@ impl Subject {
             planning: false,
         }
     }
+}
+
+fn asked_by_manager(change: &ConfigurationRecord) -> bool {
+    change.data["actor"]["kind"] == "controller"
 }
 
 fn fingerprint(change: &str) -> String {

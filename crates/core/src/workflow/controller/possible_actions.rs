@@ -279,6 +279,13 @@ impl Engine {
             }
         }
         waiting.extend(delegations.waiting());
+        if commands && !changing && root.active().is_ok() {
+            match self.runtime_offer(&root, controller)? {
+                Some(Ok(entry)) => offers.extend(allowance.offer(entry)),
+                Some(Err(item)) => later.push(item),
+                None => {}
+            }
+        }
         if changing {
             // Every operation on the run is refused until the platform is done with it.
             offers.clear();
@@ -463,6 +470,24 @@ impl Engine {
         ));
         outlook["turn"] = json!(if actions.due > 0 { "manager" } else { "others" });
         Ok(outlook)
+    }
+
+    /// The complete list of the manager of `root`, for tests that act on it directly.
+    #[cfg(feature = "test-fixtures")]
+    pub fn manager_list(&self, root: &str) -> Result<Value> {
+        let driver = one(self.store.as_ref(), "workflow_driver_root", root)?;
+        let id = text(
+            &driver.value.as_ref().unwrap_or(&Value::Null)["data"],
+            "controller_id",
+        )?;
+        let controller: WorkflowController =
+            restored(self, &one(self.store.as_ref(), "governance", &id)?)?.decode()?;
+        let (_, _, session) = self.controller_instance_session(&controller)?;
+        let actions = self.manager_actions(&id, &controller, session.as_ref())?;
+        let mut view = actions.view;
+        view["stop"] = json!(actions.stop);
+        view["moving"] = json!(actions.moving);
+        Ok(view)
     }
 
     /// Entries of the instance itself. Returns whether its steps are worth listing.

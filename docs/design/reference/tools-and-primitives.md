@@ -128,7 +128,7 @@
 | `workflow.events.read` | [Read Workflow Events](../../../kernel/core/tools/builtin-tool-workflow-events-read-v2.json) | 无（仍需运行上下文） |
 | `workflow.outputs.read` | [Read Workflow Outputs](../../../kernel/core/tools/builtin-tool-workflow-outputs-read-v4.json) | `ids`（支持 `pointer`、`offset`、`max_bytes` 分块） |
 | `workflow.execution.inspect` | [Inspect Workflow Execution](../../../kernel/core/tools/builtin-tool-workflow-execution-inspect-v2.json) | `execution_id` |
-| `workflow.change.preview` | [Preview Workflow Changes](../../../kernel/core/tools/builtin-tool-workflow-change-preview-v5.json) | `changeset`。只读预演的错误记入调用历史，不计入连续三次提交失败的暂停条件，也不能重置已有失败次数。 |
+| `workflow.change.preview` | [Preview Workflow Changes](../../../kernel/core/tools/builtin-tool-workflow-change-preview-v7.json) | `changeset`。只读预演的错误记入调用历史，不计入连续三次提交失败的暂停条件，也不能重置已有失败次数。 |
 | `workflow.controller.wait` | [Wait for Workflow Events](../../../kernel/core/tools/builtin-tool-workflow-controller-wait-v3.json) | `plan_revision_id`、`delivery_id`、`summary` |
 | `workflow.controller.notify` | [Notify Workflow Operators](../../../kernel/core/tools/builtin-tool-workflow-controller-notify-v3.json) | `plan_revision_id`、`interaction` |
 | `workflow.start` | [Start Workflow](../../../kernel/core/tools/builtin-tool-workflow-start-v5.json) | `workflow_ref`、`role_agent_bindings`、`expected_revision` |
@@ -141,7 +141,7 @@
 | `workflow.pause` | [Pause Workflow Dispatch](../../../kernel/core/tools/builtin-tool-workflow-pause-v3.json) | `plan_revision_id`、`expected_revision`、`control_version` |
 | `workflow.resume` | [Resume Workflow](../../../kernel/core/tools/builtin-tool-workflow-resume-v3.json) | `plan_revision_id`、`expected_revision`、`control_version` |
 | `workflow.cancel` | [Cancel Workflow](../../../kernel/core/tools/builtin-tool-workflow-cancel-v3.json) | `plan_revision_id`、`expected_revision`、`control_version` |
-| `workflow.change.apply` | [Apply Workflow Changes](../../../kernel/core/tools/builtin-tool-workflow-change-apply-v6.json) | `plan_revision_id`、`changeset`、`preview_hash`、`expected_revision`、`control_version` |
+| `workflow.change.apply` | [Apply Workflow Changes](../../../kernel/core/tools/builtin-tool-workflow-change-apply-v8.json) | `plan_revision_id`、`changeset`、`preview_hash`、`expected_revision`、`control_version` |
 | `workflow.materials.import` | [Import Workflow Artifacts](../../../kernel/core/tools/builtin-tool-workflow-materials-import-v3.json) | `plan_revision_id`、`delivery_ref`、`value`、`source`、`expected_revision`、`control_version` |
 | `workflow.execution.reconcile` | [Reconcile Workflow Execution](../../../kernel/core/tools/builtin-tool-workflow-execution-reconcile-v3.json) | `plan_revision_id`、`step`、`expected_revision`、`control_version`、`expected_step_revision`、`execution_id` |
 | `workflow.complete` | [Complete Workflow](../../../kernel/core/tools/builtin-tool-workflow-complete-v3.json) | `plan_revision_id`、`expected_revision`、`control_version` |

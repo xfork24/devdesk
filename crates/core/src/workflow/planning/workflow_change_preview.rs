@@ -819,9 +819,7 @@ impl Engine {
         )?;
         let change: WorkflowChangeSet = serde_json::from_value(p["changeset"].clone())
             .map_err(|e| err("invalid_params", e.to_string()))?;
-        if let [WorkflowChangeOperation::AdoptProjectRuntime { configuration_ref }] =
-            change.operations.as_slice()
-        {
+        if let Some(configuration_ref) = change.saved_runtime() {
             return self.preview_project_runtime(&root, &change, configuration_ref);
         }
         let (preview, _) = self.prepare_native_change_preview(&root, &change)?;

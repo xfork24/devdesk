@@ -29,6 +29,7 @@ pub(super) fn call(entry: &Value, fill: Value) -> Move {
     Move::Call(entry["operation"].as_str().unwrap().to_owned(), arguments)
 }
 
+#[derive(Clone)]
 pub(super) struct Turn {
     id: Id,
     external: String,
@@ -67,6 +68,22 @@ impl Script {
             worked: Default::default(),
             serial: Default::default(),
         })
+    }
+    /// The same provider in a copy of the run: its held turns go on under another script.
+    pub(super) fn copied(
+        &self,
+        decide: impl Fn(&Turn) -> Move + Send + Sync + 'static,
+        work: impl Fn(usize, &Value) -> String + Send + Sync + 'static,
+    ) -> Arc<Self> {
+        let next = Self::new(decide, work);
+        *next.turns.lock().unwrap() = self.turns.lock().unwrap().clone();
+        *next.frames.lock().unwrap() = self.frames.lock().unwrap().clone();
+        *next.worked.lock().unwrap() = self.worked.lock().unwrap().clone();
+        next.serial.store(
+            self.serial.load(std::sync::atomic::Ordering::SeqCst),
+            std::sync::atomic::Ordering::SeqCst,
+        );
+        next
     }
     fn advance(&self, session: &str) {
         let mut turns = self.turns.lock().unwrap();
@@ -251,12 +268,23 @@ pub(super) fn managed_with(
     let mut e = engine(path);
     e.harness = script.clone();
     let graph = graph(&e);
+    // A plan that names its manager is run by the agent bound to that role.
+    let (role, agent) = match graph["orchestrator_role_ref"].as_str() {
+        Some(role) => {
+            let defaults = e.configuration_defaults(None).unwrap();
+            (json!(role), defaults["role_agent_bindings"][role].clone())
+        }
+        None => (
+            json!("software-development.role-team-manager:2"),
+            json!(agent),
+        ),
+    };
     let root = start(&e, graph);
     let open = cmd(
         &e,
         "orchestration.open",
         Some(&root),
-        json!({"role_ref":"software-development.role-team-manager:2","agent_ref":agent}),
+        json!({"role_ref":role,"agent_ref":agent}),
     )
     .unwrap();
     cmd(

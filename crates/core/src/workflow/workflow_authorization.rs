@@ -20,6 +20,16 @@ impl WorkflowCommit<'_> {
             .is_ok_and(|changes| changes.cited_repair().is_some())
     }
 
+    /// 改用项目当前保存的岗位配置：保存配置的人已经作出决定，需求、标准、权限和计划都不变，
+    /// 主管只决定何时切换。所以按恢复步骤授权，不按改计划授权。
+    fn adopts_saved_runtime(&self) -> bool {
+        self.method == "workflow.change.apply"
+            && serde_json::from_value::<WorkflowChangeSet>(
+                self.command.payload["changeset"].clone(),
+            )
+            .is_ok_and(|changes| changes.saved_runtime().is_some())
+    }
+
     pub fn authorize(&mut self, root: &WorkflowHeaderFacts) -> Result<()> {
         crate::workflow_segments::guard_scope_action(self, root)?;
         if !matches!(
@@ -106,7 +116,10 @@ impl WorkflowCommit<'_> {
             {
                 return Err(err("human_input_required", HUMAN_INPUT_REQUIRED));
             }
-            if method == "workflow.change.apply" && !self.repairs_delivered_work() {
+            if method == "workflow.change.apply"
+                && !self.repairs_delivered_work()
+                && !self.adopts_saved_runtime()
+            {
                 self.require_signed_request(root)?;
             }
         }
@@ -207,6 +220,7 @@ impl WorkflowCommit<'_> {
                 }
                 let operation = match method {
                     "workflow.change.apply" if self.repairs_delivered_work() => "rework",
+                    "workflow.change.apply" if self.adopts_saved_runtime() => "retry",
                     "workflow.decision.request" => "request_decision",
                     "workflow.segment.dispatch" => "segment",
                     _ => method.rsplit('.').next().unwrap_or(method),
