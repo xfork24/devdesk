@@ -146,6 +146,37 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
             )?;
             Ok(Some(json!(rows)))
         }
+        // The first task an execution was given at or after a moment.
+        "execution_task_after" => {
+            let (execution, since): (String, i64) =
+                serde_json::from_str(&key.id).map_err(storage)?;
+            let id = conn
+                .cached_row(
+                    "SELECT id FROM governance_records WHERE type='configured_execution_task' AND created_at>=?2 AND json_extract(data,'$.source.execution_id')=?1 ORDER BY rowid LIMIT 1",
+                    rusqlite::params![execution, since],
+                    |r| r.get::<_, String>(0),
+                )
+                .optional()
+                .map_err(storage)?;
+            Ok(id.map(|id| json!({"id":id})))
+        }
+        // What a manager called before a moment, newest first.
+        "controller_calls_before" => {
+            let (controller, until): (String, i64) =
+                serde_json::from_str(&key.id).map_err(storage)?;
+            let mut query = conn.prepare_cached("SELECT json_object('at',created_at,'operation',json_extract(data,'$.method'),'status',json_extract(data,'$.status'),'error',json_extract(data,'$.error.code')) FROM governance_records WHERE type='controller_tool_call' AND definition_id=?1 AND created_at<=?2 ORDER BY rowid DESC LIMIT 24").map_err(storage)?;
+            let rows = query
+                .query_map(rusqlite::params![controller, until], |r| {
+                    r.get::<_, String>(0)
+                })
+                .map_err(storage)?
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(storage)?
+                .into_iter()
+                .map(|row| serde_json::from_str::<Value>(&row).map_err(storage))
+                .collect::<Result<Vec<_>>>()?;
+            Ok(Some(json!(rows)))
+        }
         "workflow_step_rejected_decision" => Ok(load_table_filtered_params::<Value>(
             conn, "governance_records", r#"id=(
                 SELECT id FROM governance_records WHERE type='workflow_pending_decision'

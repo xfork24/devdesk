@@ -298,6 +298,23 @@ impl Engine {
                     session = self.session_excerpt(source)?;
                 }
             }
+            if let Some(run) = &signal.instance_id
+                && matches!(
+                    signal.kind,
+                    SignalKind::Stalled | SignalKind::OperatorSteppedIn
+                )
+            {
+                let root = WorkflowHeaderFacts::read(self, run)
+                    .map_or_else(|_| run.clone(), |run| run.instance.root_instance_id.clone());
+                item["decisions"] = self.exchanges(&root, signal.at)?;
+                if let Some(manager) = signal
+                    .source
+                    .as_ref()
+                    .filter(|_| signal.kind == SignalKind::Stalled)
+                {
+                    item["manager_calls"] = self.manager_calls(&manager.id, signal.at)?;
+                }
+            }
             if plan.is_none()
                 && let Some(id) = &signal.instance_id
                 && let Ok(run) = WorkflowHeaderFacts::read(self, id)

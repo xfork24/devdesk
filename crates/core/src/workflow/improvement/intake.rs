@@ -20,6 +20,7 @@ pub(crate) use driving::diagnosis::receive_answer;
 mod coverage;
 mod discovery;
 mod evidence;
+mod exchanges;
 pub(crate) mod experience;
 mod handoff;
 mod learn;

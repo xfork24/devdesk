@@ -40,9 +40,14 @@ fn project(root: &Path) -> Engine {
 }
 
 fn fact(engine: &Engine, kind: &str, id: &str, data: Value) {
+    fact_of(engine, kind, id, id, None, data);
+}
+
+/// A fact that belongs to another record, and when it was created.
+fn fact_of(engine: &Engine, kind: &str, id: &str, owner: &str, at: Option<u64>, data: Value) {
     let mut row = record(
         kind,
-        id.into(),
+        owner.into(),
         Scope::project(PROJECT),
         "fact".into(),
         1,
@@ -51,6 +56,7 @@ fn fact(engine: &Engine, kind: &str, id: &str, data: Value) {
         true,
     );
     row.id = id.into();
+    row.created_at = at.unwrap_or(row.created_at);
     let resource = ResourceKey::new("governance", id);
     engine
         .store
@@ -418,6 +424,72 @@ fn a_manager_stalled_when_its_record_changed_not_when_it_was_created() {
     assert_eq!(found[0]["data"]["signal"], "stalled");
     // `fact` commits at time 1, while the record itself was created just now.
     assert_eq!(found[0]["data"]["last"], 1);
+}
+
+#[test]
+fn a_stall_tells_what_was_asked_answered_and_passed_on_without_the_words() {
+    let root = tempfile::tempdir().unwrap();
+    let engine = project(root.path());
+    let (run, step) = ("run-1", "execution-1");
+    let manager = "0d5bb8c7-93a5-4a0e-8a56-0c1f5b1f3333";
+    let (question, answer) = ("甲方的第 100 单怎么编号？", "两位是最小宽度，继续编号");
+    let fact = |kind: &str, id: &str, owner: &str, data: Value| {
+        fact_of(&engine, kind, id, owner, Some(1), data);
+    };
+    fact(
+        "workflow_instance",
+        run,
+        run,
+        json!({"root_instance_id":run,"owner_id":PROJECT,"project_id":PROJECT,"steps":[]}),
+    );
+    fact(
+        "workflow_human_decision",
+        "signed-1",
+        run,
+        json!({"approved":true,"reason":answer}),
+    );
+    fact(
+        "configured_execution_task",
+        "task-1",
+        "turn-1",
+        json!({"source":{"execution_id":step},"task":{"supplemental_input":question}}),
+    );
+    fact(
+        "controller_tool_call",
+        "call-1",
+        manager,
+        json!({"method":"workflow.decision.request","status":"succeeded","error":null}),
+    );
+    let asked = json!({"status":"approved","decision_ref":"signed-1","actor":{"kind":"controller"},
+        "request":{"operation":"workflow.step.input",
+            "arguments":{"execution_id":step,"step":"interview","input":question}}});
+    fact("workflow_pending_decision", "ask-1", run, asked);
+    fact(
+        "workflow_controller",
+        manager,
+        manager,
+        json!({"run_state":"needs_attention","status":"active","epoch":1,"wakeup_turns":8,
+            "root_instance_id":run,"reason":"停在需要人决定的事项"}),
+    );
+    assert!(engine.observe_before_archive());
+    let found = findings(&engine);
+    let stall = found
+        .iter()
+        .find(|row| row["data"]["signal"] == "stalled")
+        .unwrap();
+    let given = bundle(&engine, PROJECT, &stall["id"]);
+    let decision = &given["evidence"][0]["decisions"][0];
+    assert_eq!(decision["step"], "interview", "{given:#}");
+    assert_eq!(decision["question"], "文本（15 字）");
+    assert_eq!(decision["answered"]["answer"], "文本（12 字）");
+    assert_eq!(decision["step_was_given"]["contains_question"], true);
+    assert_eq!(decision["step_was_given"]["contains_answer"], false);
+    assert_eq!(
+        given["evidence"][0]["manager_calls"][0]["operation"],
+        "workflow.decision.request"
+    );
+    let text = given.to_string();
+    assert!(!text.contains("甲方") && !text.contains("最小宽度"));
 }
 
 #[test]
