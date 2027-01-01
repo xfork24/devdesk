@@ -791,13 +791,17 @@ impl CatalogStore for GlobalStore {
         source_views::pack(&catalog.state, value)
     }
     fn restore_runtime_value(&self, value: &Value) -> Result<Value> {
+        // Without a reference to a source there is nothing to look up in the catalog.
+        if !source_views::uses_source_codec(value) {
+            return source_views::restore(&Default::default(), value);
+        }
         source_views::restore(&self.configuration_snapshot()?.state, value)
     }
     fn encode_runtime_value(&self, value: &Value) -> Result<Value> {
         source_views::pack(&self.configuration_snapshot()?.state, value)
     }
     fn restore_runtime_record(&self, value: &Value) -> Result<Value> {
-        tool_calls::restore(self.configuration_snapshot()?.as_ref(), value)
+        tool_calls::restore(|| self.configuration_snapshot(), value)
     }
     fn catalog_revision(&self) -> Result<u64> {
         configuration_cache::revision(&*self.connection.read()?)

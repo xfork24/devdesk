@@ -79,6 +79,28 @@ impl Workspace {
             .filter(|(id, _)| visibility.as_ref().is_none_or(|scope| scope.includes(id)))
             .map(|(id, e)| (id.clone(), e.clone()))
             .collect();
+        let active_digest = visibility
+            .as_ref()
+            .and_then(|scope| scope.active_digest.as_deref());
+        let directory = |clocks: &[(String, u64)]| {
+            let clock = configuration_hash(&(active_digest, clocks));
+            let epochs: std::collections::BTreeMap<_, _> = clocks.iter().cloned().collect();
+            (
+                format!("directory:{}:{clock}", global.revision),
+                clock,
+                json!(epochs),
+            )
+        };
+        // Loading every catalog only to learn that none of them changed evicts the ones in use
+        // as soon as there are more projects than the cache holds.
+        let revisions = engines
+            .iter()
+            .map(|(id, engine)| Ok((id.clone(), engine.store.catalog_revision()?)))
+            .collect::<Result<Vec<_>>>()?;
+        let (key, clock, source_epochs) = directory(&revisions);
+        if let Some(snapshot) = self.configuration_views.lock().unwrap().get(&key) {
+            return Ok((snapshot, clock, source_epochs));
+        }
         let mut projects = vec![];
         let mut clocks = vec![];
         for (id, engine) in engines {
@@ -86,20 +108,8 @@ impl Workspace {
             clocks.push((id, catalog.revision));
             projects.push(catalog);
         }
-        let active_digest = visibility
-            .as_ref()
-            .and_then(|scope| scope.active_digest.as_deref());
-        let clock = configuration_hash(&(active_digest, &clocks));
-        let source_epochs = json!(
-            clocks
-                .iter()
-                .cloned()
-                .collect::<std::collections::BTreeMap<_, _>>()
-        );
-        let key = format!("directory:{}:{clock}", global.revision);
-        if let Some(snapshot) = self.configuration_views.lock().unwrap().get(&key) {
-            return Ok((snapshot, clock, source_epochs));
-        }
+        // A catalog can have changed since its revision was read.
+        let (key, clock, source_epochs) = directory(&clocks);
         let _span = performance::Span::new("catalog.compose");
         let snapshot = if projects.is_empty()
             && visibility.is_none()
@@ -786,6 +796,28 @@ mod tests {
             .unwrap();
         assert_eq!(identity["available"], false);
         assert!(identity["identity"].is_string());
+    }
+
+    #[cfg(feature = "builtin-engineering")]
+    #[test]
+    fn a_configuration_read_does_not_load_the_catalogs_of_other_projects() {
+        let dir = tempfile::tempdir().unwrap();
+        let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+        w.install_software_domain();
+        let project = create(&w, "asked about");
+        let loads = || {
+            let params = json!({"project_id":project,"refs":["builtin-tool-codex-native:2"]});
+            w.dispatch("query.configuration_records", params.clone())
+                .unwrap();
+            let trace = performance::Trace::start();
+            w.dispatch("query.configuration_records", params).unwrap();
+            trace.finish()["spans"]["catalog.read"]["calls"].clone()
+        };
+        let alone = loads();
+        for n in 0..3 {
+            create(&w, &format!("another {n}"));
+        }
+        assert_eq!(loads(), alone);
     }
 
     #[cfg(feature = "builtin-engineering")]

@@ -1,6 +1,7 @@
 //! Select a finite set of native tool rows and restore their exact frozen views.
 use crate::{connection_pool::ConnectionPool, *};
 use devdesk_core::{concurrency::*, tool_calls::*};
+use std::sync::Arc;
 
 pub(super) fn encode(
     catalog: &ConfigurationCatalogSnapshot,
@@ -9,9 +10,19 @@ pub(super) fn encode(
     require(!source_store::is_source(record), "运行编码不能发布配置源")?;
     source_store::pack_record(&catalog.state, record).map(|row| row.to_storage())
 }
-pub(super) fn restore(catalog: &ConfigurationCatalogSnapshot, value: &Value) -> Result<Value> {
+/// Most runtime rows name no configuration source. Reading one must not load a whole catalog.
+pub(super) fn restore(
+    catalog: impl FnOnce() -> Result<Arc<ConfigurationCatalogSnapshot>>,
+    value: &Value,
+) -> Result<Value> {
     let mut row = ConfigurationRecord::from_storage(value.clone())?;
     require(!source_store::is_source(&row), "运行恢复不能替换配置源")?;
+    if !source_views::uses_source_codec(&row.data) {
+        row.data = source_views::restore(&Default::default(), &row.data)?;
+        row.content_hash = content_digest(&row.refs, &row.data);
+        return Ok(json!(row));
+    }
+    let catalog = catalog()?;
     // A frozen plan is a pure projection of its exact descriptor and this
     // immutable catalog snapshot. Do not compile it again for every status
     // read. Runtime facts and permission-backend enforcement are never cached.
@@ -352,4 +363,21 @@ pub(super) fn workflow_on(
         allowed: valid && !suspended,
         suspended: valid && suspended,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_row_that_names_no_source_is_read_without_the_catalog() {
+        let mut row = json!({"id":"found","type":"improvement_finding","definition_id":"project",
+            "version":1,"name":"found","scope":"project:p","refs":{},"immutable":false,
+            "data":{"status":"open","count":2},"content_hash":"","created_at":0,"revision":1});
+        let unread = || Err(err("storage", "读取了配置目录"));
+        let plain = restore(unread, &row).unwrap();
+        assert_eq!(plain["data"], row["data"]);
+        row["data"]["tool"] = json!({"$source":"source","ref":"some-tool:1"});
+        assert_eq!(restore(unread, &row).unwrap_err().message, "读取了配置目录");
+    }
 }

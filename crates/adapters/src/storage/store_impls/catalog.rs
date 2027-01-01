@@ -30,6 +30,10 @@ impl CatalogStore for SqliteStore {
         source_views::pack(&catalog.state, value)
     }
     fn restore_runtime_value(&self, value: &Value) -> Result<Value> {
+        // Without a reference to a source there is nothing to look up in the catalog.
+        if !source_views::uses_source_codec(value) {
+            return source_views::restore(&Default::default(), value);
+        }
         source_views::restore(&self.configuration_snapshot()?.state, value)
     }
     fn encode_runtime_value(&self, value: &Value) -> Result<Value> {
@@ -42,7 +46,7 @@ impl CatalogStore for SqliteStore {
         source_views::encode_workflow_input_intent(self.configuration_snapshot()?.as_ref(), record)
     }
     fn restore_runtime_record(&self, value: &Value) -> Result<Value> {
-        tool_calls::restore(self.configuration_snapshot()?.as_ref(), value)
+        tool_calls::restore(|| self.configuration_snapshot(), value)
     }
     // The isolated routes cannot mutate configuration, project metadata,
     // source definitions or the catalog clock. Do not drain runtime events
