@@ -427,6 +427,8 @@ pub trait PullRequests: Send + Sync {
     fn remote_checks(&self, _call: &str, _request: &RemoteChecksRequest) -> Result<Option<Value>> {
         Err(err("unsupported", "PR 适配器未实现远端 CI 读取"))
     }
+    /// The call was stopped. What is still being read for it is not needed.
+    fn stop_remote_checks(&self, _call: &str) {}
     /// What a waiting call last saw. Never reads GitHub.
     fn remote_checks_progress(&self, _call: &str) -> Option<Value> {
         None

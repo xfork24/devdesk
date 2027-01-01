@@ -11,6 +11,7 @@ struct RemoteCi {
     finished_commit: Mutex<Option<String>>,
     conclusion: &'static str,
     asked: Mutex<Vec<RemoteChecksRequest>>,
+    stopped: Mutex<Vec<String>>,
 }
 impl PullRequests for RemoteCi {
     fn identity(&self) -> String {
@@ -28,6 +29,9 @@ impl PullRequests for RemoteCi {
             json!({"repository":request.repository,"commit":commit,"conclusion":self.conclusion,
                 "summary":"1 个工作流","runs":[{"name":"rust","conclusion":self.conclusion}]})
         }))
+    }
+    fn stop_remote_checks(&self, call: &str) {
+        self.stopped.lock().unwrap().push(call.into());
     }
     fn remote_checks_progress(&self, _: &str) -> Option<Value> {
         Some(json!({"commit":CANDIDATE,"reason":"rust：linux 进行中"}))
@@ -78,6 +82,7 @@ impl Run {
             finished_commit: Mutex::new(None),
             conclusion,
             asked: Mutex::new(vec![]),
+            stopped: Mutex::new(vec![]),
         });
         devdesk_engineering::set_engine_git(&mut engine, Arc::new(WithWorkflows(head_tree)));
         let github = github.unwrap_or_else(|| ci.clone());
@@ -103,7 +108,7 @@ impl Run {
             &engine,
             json!({"schema_version":6,"stages":[{"key":"work","name":"交付"}],
                 "steps":[{"key":"remote_ci","name":"读取远端 CI","stage":"work",
-                    "executor":{"type":"tool","tool_ref":"engineering-tool-delivery-checks:1",
+                    "executor":{"type":"tool","tool_ref":"engineering-tool-delivery-checks:2",
                         "arguments":{"publication":{"type":"constant","value":publication}}},
                     "outputs":{"receipt":{"delivery_ref":"fixture-delivery-object:1"}}},
                     {"key":"capture","name":"封存资料","stage":"work",
@@ -347,7 +352,9 @@ fn a_receipt_of_another_commit_is_refused() {
     let call = run.call();
     assert_ne!(call["status"], "succeeded", "{call}");
     assert!(
-        call["error"].to_string().contains("不属于冻结的候选提交"),
+        call["error"]
+            .to_string()
+            .contains("与冻结的 PR 头提交或合入候选不符"),
         "{call}"
     );
 }
@@ -368,6 +375,8 @@ fn a_workflow_cancelled_while_it_waits_for_remote_ci_ends() {
     drive(&run.engine, 2);
     assert_eq!(run.ci.asked.lock().unwrap().len(), asked);
     assert_eq!(run.call()["status"], "cancelled", "{}", run.call());
+    // The adapter stops to read for it.
+    assert!(!run.ci.stopped.lock().unwrap().is_empty());
     let ended = instance(&run.engine, &json!(run.root));
     assert_eq!(ended["status"], "cancelled", "{ended}");
     assert_eq!(run.step()["execution"]["status"], "cancelled");
@@ -389,4 +398,26 @@ fn a_paused_workflow_keeps_its_wait_for_remote_ci() {
         "{}",
         run.call()
     );
+}
+
+#[test]
+fn a_step_stopped_while_its_workflow_is_paused_stops_to_wait_for_remote_ci() {
+    let run = Run::started();
+    command(&run.engine, "workflow.pause", Some(&run.root), json!({})).unwrap();
+    drive(&run.engine, 1);
+    let execution = run.step()["execution"]["id"].as_str().unwrap().to_owned();
+    command(
+        &run.engine,
+        "workflow.execution.stop",
+        Some(&execution),
+        json!({"reason":"这一步不再需要"}),
+    )
+    .unwrap();
+    drive(&run.engine, 2);
+    assert_eq!(run.call()["status"], "cancelled", "{}", run.call());
+    drive(&run.engine, 2);
+    let step = run.step();
+    assert_eq!(step["execution"]["status"], "cancelled", "{step}");
+    // Only the step ended. The workflow is still paused and can go on.
+    assert_eq!(instance(&run.engine, &json!(run.root))["paused"], true);
 }

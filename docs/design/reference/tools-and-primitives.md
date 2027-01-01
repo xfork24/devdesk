@@ -191,7 +191,7 @@
 | `workspace.checkpoint` | [Create Workspace Checkpoint](../../../kernel/engineering/tools/engineering-tool-checkpoint-v2.json) | `workspace`、`allowed_paths` |
 | `git.source.publish` | [Publish Source Branch](../../../kernel/engineering/tools/engineering-tool-source-publish-v2.json) | `workspace` |
 | `git.delivery.open` | [Open or Update Pull Request](../../../kernel/engineering/tools/engineering-tool-delivery-open-v3.json) | `workspace`、`target` |
-| `git.delivery.checks` | [Read Remote CI of a Candidate](../../../kernel/engineering/tools/engineering-tool-delivery-checks-v1.json) | `publication` |
+| `git.delivery.checks` | [Read Remote CI of a Pull Request Head](../../../kernel/engineering/tools/engineering-tool-delivery-checks-v2.json) | `publication` |
 | `git.delivery.merge` | [Merge Pull Request and Sync Workspace](../../../kernel/engineering/tools/engineering-tool-delivery-merge-v2.json) | `workspace`、`publication` |
 | `workspace.target` | [Inspect and Sync Target Branch](../../../kernel/engineering/tools/engineering-tool-target-v2.json) | `workspace` |
 | `github.repository.prepare` | [Prepare Selected GitHub Repository](../../../kernel/engineering/tools/engineering-tool-repository-prepare-v1.json) | 无 |

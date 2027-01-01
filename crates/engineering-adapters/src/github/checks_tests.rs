@@ -151,17 +151,85 @@ fn a_failed_follow_up_that_names_no_commit_leaves_the_result_open() {
     assert_eq!(receipt["unattributed"], json!([]));
 }
 
+/// Nothing of this commit started or ended when it was created. That is usual for the runs of
+/// other commits and rare for a start GitHub delayed, so it is said and decides nothing.
 #[test]
-fn a_follow_up_that_cannot_belong_to_the_commit_changes_nothing() {
+fn a_failed_follow_up_that_started_late_is_listed_and_decides_nothing() {
     let mut recording = Recording::new("success");
-    // Half an hour after everything of this commit had ended: another commit started it.
     recording.e2e()["created_at"] = json!("2027-01-01T02:42:53Z");
     let receipt = recording.done();
     assert_eq!(receipt["conclusion"], "success", "{receipt:#}");
     assert_eq!(receipt["unattributed"], json!([]));
-    assert_eq!(receipt["totals"]["unattributed"], 0);
+    assert_eq!(receipt["unmatched"][0]["run_id"], 53073743990_u64);
+    assert_eq!(receipt["unmatched"][0]["conclusion"], "failure");
+    assert_eq!(receipt["totals"]["unmatched"], 1);
+    let summary = receipt["summary"].as_str().unwrap();
+    assert!(
+        summary.contains("1 次") && summary.contains("未计入结论"),
+        "{summary}"
+    );
+    // One that still runs is not silent either. One that passed hides nothing.
+    recording.e2e()["status"] = json!("in_progress");
+    recording.e2e()["conclusion"] = Value::Null;
+    assert_eq!(recording.done()["totals"]["unmatched"], 1);
+    recording.e2e()["conclusion"] = json!("success");
+    assert_eq!(recording.done()["unmatched"], json!([]));
     // The end of any workflow of this commit may have started it, not only of the last one.
+    recording.e2e()["conclusion"] = json!("failure");
     recording.e2e()["created_at"] = json!("2027-01-01T01:04:55Z");
+    let receipt = recording.done();
+    assert_eq!(receipt["conclusion"], "inconclusive");
+    assert_eq!(receipt["unmatched"], json!([]));
+}
+
+#[test]
+fn the_failures_of_a_busy_repository_do_not_keep_a_commit_from_passing() {
+    let mut recording = Recording::new("success");
+    let follow_up = recording.e2e().clone();
+    let listing = recording.listing("runs?event=workflow_run");
+    let others = (0..60).map(|minute| {
+        let mut run = follow_up.clone();
+        run["id"] = json!(minute + 1);
+        run["created_at"] = json!(format!("2027-01-01T03:{minute:02}:00Z"));
+        run
+    });
+    listing["workflow_runs"] = others.rev().collect();
+    listing["total_count"] = json!(60);
+    let receipt = recording.done();
+    assert_eq!(receipt["conclusion"], "success", "{receipt:#}");
+    assert_eq!(receipt["totals"]["unmatched"], 60);
+    assert_eq!(receipt["unmatched"].as_array().unwrap().len(), LISTED);
+    // Those next to a moment of this commit come first.
+    assert_eq!(receipt["unmatched"][0]["run_id"], 1);
+}
+
+/// `rust` passed, its end started a browser acceptance that failed, and then `rust` ran again.
+#[test]
+fn a_rerun_does_not_hide_a_follow_up_that_failed_before_it() {
+    let mut recording = Recording::new("success");
+    let id = recording.run("rust")["id"].as_u64().unwrap();
+    let jobs = recording
+        .listing(&format!("runs/{id}/attempts/1/jobs"))
+        .clone();
+    let mut attempt = recording.run("rust").clone();
+    for number in 1..3 {
+        attempt["run_attempt"] = json!(number);
+        recording.answer(&format!("runs/{id}/attempts/{number}"), attempt.clone());
+        attempt["run_started_at"] = json!(format!("2027-01-01T0{}:00:00Z", 3 + number));
+        attempt["updated_at"] = json!(format!("2027-01-01T0{}:50:00Z", 3 + number));
+    }
+    recording.answer(
+        &format!("runs/{id}/attempts/3/jobs?per_page=100&page=1"),
+        jobs,
+    );
+    attempt["run_attempt"] = json!(3);
+    *recording.run("rust") = attempt;
+    let receipt = recording.done();
+    assert_eq!(receipt["conclusion"], "inconclusive", "{receipt:#}");
+    let follow_up = by_name(&receipt["unattributed"], "workflow", "e2e");
+    assert_eq!(follow_up["conclusion"], "failure");
+    // The start of an attempt is such a moment too.
+    recording.e2e()["created_at"] = json!("2027-01-01T05:00:30Z");
     assert_eq!(recording.done()["conclusion"], "inconclusive");
 }
 
@@ -419,10 +487,16 @@ fn a_commit_without_runs_waits_only_when_workflows_can_start() {
 }
 
 /// A reading that has its answer already.
-fn answered(reading: Result<Reading>) -> Reply {
-    let (sender, reply) = mpsc::channel();
+fn answered(reading: Result<Reading>) -> Background {
+    let (sender, background) = running_since(Instant::now());
     sender.send(reading).unwrap();
-    reply
+    background
+}
+
+fn running_since(start: Instant) -> (mpsc::Sender<Result<Reading>>, Background) {
+    let (sender, answer) = mpsc::channel();
+    let pulse = Arc::new(Pulse::new(start));
+    (sender, Background { answer, pulse })
 }
 
 #[test]
@@ -468,13 +542,13 @@ fn a_waiting_call_reads_github_once_a_minute_and_survives_a_short_outage() {
 fn a_reading_without_an_answer_holds_up_nothing_and_ends() {
     let github = GitHubPullRequests::default();
     let start = Instant::now();
-    let (slow, reply) = mpsc::channel();
-    let poll = |call: &str, seconds: u64, reply: Option<Reply>| {
-        github.watch(call, start + Duration::from_secs(seconds), |_| {
-            reply.expect("one reading at a time")
-        })
+    let at = |seconds: u64| start + Duration::from_secs(seconds);
+    let (slow, background) = running_since(start);
+    let pulse = background.pulse.clone();
+    let poll = |call: &str, seconds: u64, reply: Option<Background>| {
+        github.watch(call, at(seconds), |_| reply.expect("one reading at a time"))
     };
-    assert_eq!(poll("slow", 0, Some(reply)).unwrap(), None);
+    assert_eq!(poll("slow", 0, Some(background)).unwrap(), None);
     // Another call gets its answer meanwhile.
     let done = answered(Ok(Reading::Done(json!({"conclusion":"success"}))));
     assert_eq!(poll("other", 1, Some(done)).unwrap(), None);
@@ -482,14 +556,86 @@ fn a_reading_without_an_answer_holds_up_nothing_and_ends() {
     assert_eq!(poll("slow", 300, None).unwrap(), None);
     let view = github.remote_checks_view("slow").unwrap();
     assert!(view["reason"].as_str().unwrap().contains("正在读取"));
-    assert_eq!(poll("slow", 600, None).unwrap_err().code, UNREADABLE);
+    // It may take long as long as GitHub answers its requests.
+    Pulse::set(&pulse.heard, at(590));
+    assert_eq!(poll("slow", 1100, None).unwrap(), None);
+    assert!(!pulse.stopped.load(Ordering::Relaxed));
+    assert_eq!(poll("slow", 1190, None).unwrap_err().code, UNREADABLE);
     assert!(slow.send(Err(err(UNREADABLE, "late"))).is_err());
+    assert!(pulse.stopped.load(Ordering::Relaxed));
     // A reader that died is an outage, and the next minute starts another one.
-    let (dead, reply) = mpsc::channel();
-    drop(dead);
-    assert_eq!(poll("dead", 700, Some(reply)).unwrap(), None);
-    assert_eq!(poll("dead", 701, None).unwrap(), None);
+    let (_, dead) = running_since(start);
+    assert_eq!(poll("dead", 1200, Some(dead)).unwrap(), None);
+    assert_eq!(poll("dead", 1201, None).unwrap(), None);
     let again = answered(Ok(Reading::Done(json!({"conclusion":"none"}))));
-    assert_eq!(poll("dead", 760, Some(again)).unwrap(), None);
-    assert!(poll("dead", 761, None).unwrap().is_some());
+    assert_eq!(poll("dead", 1260, Some(again)).unwrap(), None);
+    assert!(poll("dead", 1261, None).unwrap().is_some());
+}
+
+#[test]
+fn a_call_that_nobody_waits_for_sends_no_more_requests() {
+    let mut recording = Recording::new("success");
+    recording.follow_ups_end("success");
+    let github = GitHubPullRequests::default();
+    let (_sender, background) = running_since(Instant::now());
+    let pulse = background.pulse.clone();
+    let start = |_| background;
+    assert_eq!(github.watch("call", Instant::now(), start).unwrap(), None);
+    // The step is stopped during the third request.
+    let sent = RefCell::new(0);
+    let api = |_: &str, endpoint: &str, _: Option<Value>| {
+        pulse.request(|| {
+            *sent.borrow_mut() += 1;
+            if *sent.borrow() == 3 {
+                github.stop_watching("call");
+            }
+            Ok(recording.data["responses"][endpoint].clone())
+        })
+    };
+    let request = RemoteChecksRequest {
+        repository: "example/devdesk".into(),
+        commit: recording.commit(),
+        has_workflows: true,
+    };
+    let now = "2027-01-02T00:00:00Z".parse().unwrap();
+    let client = DeliveryClient { api: &api };
+    let reading = client.remote_checks(&request, Duration::ZERO, now);
+    assert_eq!(reading.err().unwrap().code, UNREADABLE);
+    assert_eq!(*sent.borrow(), 3);
+    assert!(github.remote_checks_view("call").is_none());
+    // The same when the scheduler has not asked for an hour.
+    let forgotten = Pulse::new(Instant::now());
+    // A machine that started less than an hour ago has no such time.
+    if let Some(hour) = Instant::now().checked_sub(ABANDONED) {
+        Pulse::set(&forgotten.asked, hour);
+        assert!(forgotten.request(|| panic!("nobody waits")).is_err());
+    }
+}
+
+/// Nobody asks while the workflow is paused, so the pause is not part of an outage.
+#[test]
+fn a_failed_read_before_a_long_pause_is_read_again() {
+    let github = GitHubPullRequests::default();
+    let start = Instant::now();
+    let poll = |seconds: u64, reading: Result<Reading>| {
+        github.watch("call", start + Duration::from_secs(seconds), |_| {
+            answered(reading)
+        })
+    };
+    let waiting = || Ok(Reading::Waiting(json!({"reason":"rust"})));
+    let outage = || Err(err(UNREADABLE, "offline"));
+    let reason = || github.remote_checks_view("call").unwrap()["reason"].clone();
+    assert_eq!(poll(0, outage()).unwrap(), None);
+    // The failure is first known 20 minutes later, after the pause.
+    assert_eq!(poll(1200, waiting()).unwrap(), None);
+    assert!(reason().as_str().unwrap().contains("offline"));
+    assert_eq!(poll(1201, waiting()).unwrap(), None);
+    assert_eq!(poll(1202, waiting()).unwrap(), None);
+    assert_eq!(reason(), "rust");
+    // The same when it was known before the pause.
+    assert_eq!(poll(1300, outage()).unwrap(), None);
+    assert_eq!(poll(1301, outage()).unwrap(), None);
+    assert_eq!(poll(2500, outage()).unwrap(), None);
+    assert_eq!(poll(2501, outage()).unwrap(), None);
+    assert!(reason().as_str().unwrap().contains("offline"));
 }

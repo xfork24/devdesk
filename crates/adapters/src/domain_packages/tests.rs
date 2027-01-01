@@ -779,6 +779,7 @@ fn a_package_that_requires_an_extension_group_is_given_its_tools() {
         [
             ("engineering-tool-checkpoint:2", "workspace.checkpoint"),
             ("engineering-tool-delivery-checks:1", "git.delivery.checks"),
+            ("engineering-tool-delivery-checks:2", "git.delivery.checks"),
             ("engineering-tool-delivery-merge:2", "git.delivery.merge"),
             ("engineering-tool-delivery-open:3", "git.delivery.open"),
             ("engineering-tool-project-tests:3", "tests.project"),

@@ -3,6 +3,7 @@
   "references": {
     "engineering-tool-checkpoint:2": [],
     "engineering-tool-delivery-checks:1": [],
+    "engineering-tool-delivery-checks:2": [],
     "engineering-tool-delivery-merge:2": [],
     "engineering-tool-delivery-open:3": [],
     "engineering-tool-git-advance:1": [],

@@ -561,6 +561,60 @@
      "updated_at": "2027-01-01T01:37:34Z"
     }
    ]
+  },
+  "repos/example/devdesk/actions/runs/52977742224/attempts/1": {
+   "id": 52977742224,
+   "name": "web",
+   "display_title": "web",
+   "path": ".github/workflows/web.yml",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "success",
+   "run_attempt": 1,
+   "head_branch": "acceptance/r04-final",
+   "head_sha": "76f402f73e8b1804ef06efa1408d59b17c25243f",
+   "created_at": "2026-12-31T14:00:48Z",
+   "updated_at": "2026-12-31T14:04:07Z",
+   "head_repository": {
+    "full_name": "example/devdesk"
+   },
+   "run_started_at": "2026-12-31T14:00:47Z"
+  },
+  "repos/example/devdesk/actions/runs/52977742249/attempts/1": {
+   "id": 52977742249,
+   "name": "domain-release",
+   "display_title": "domain-release",
+   "path": ".github/workflows/domain-release.yml",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "failure",
+   "run_attempt": 1,
+   "head_branch": "acceptance/r04-final",
+   "head_sha": "76f402f73e8b1804ef06efa1408d59b17c25243f",
+   "created_at": "2026-12-31T14:00:48Z",
+   "updated_at": "2026-12-31T14:15:51Z",
+   "head_repository": {
+    "full_name": "example/devdesk"
+   },
+   "run_started_at": "2026-12-31T14:00:47Z"
+  },
+  "repos/example/devdesk/actions/runs/52977742249/attempts/2": {
+   "id": 52977742249,
+   "name": "domain-release",
+   "display_title": "domain-release",
+   "path": ".github/workflows/domain-release.yml",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "failure",
+   "run_attempt": 2,
+   "head_branch": "acceptance/r04-final",
+   "head_sha": "76f402f73e8b1804ef06efa1408d59b17c25243f",
+   "created_at": "2026-12-31T14:16:10Z",
+   "updated_at": "2026-12-31T14:31:14Z",
+   "head_repository": {
+    "full_name": "example/devdesk"
+   },
+   "run_started_at": "2026-12-31T14:16:09Z"
   }
  }
 }

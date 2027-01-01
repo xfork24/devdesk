@@ -39,7 +39,7 @@
 | | `workspace.target` | `engineering-tool-target:2` |
 | | `git.source.publish` | `engineering-tool-source-publish:2` |
 | | `git.delivery.open` | `engineering-tool-delivery-open:3` |
-| | `git.delivery.checks` | `engineering-tool-delivery-checks:1` |
+| | `git.delivery.checks` | `engineering-tool-delivery-checks:2` |
 | | `git.delivery.merge` | `engineering-tool-delivery-merge:2` |
 | | `github.repository.prepare` | `engineering-tool-repository-prepare:1` |
 | | `git.candidate`、`git.advance`、`git.publish` | `categories: ["internal"]`，只由引擎使用，不进入领域包 |

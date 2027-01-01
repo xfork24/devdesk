@@ -368,6 +368,9 @@ impl ports::PullRequests for GitHubPullRequests {
     fn remote_checks(&self, call: &str, request: &RemoteChecksRequest) -> Result<Option<Value>> {
         self.watch_remote_checks(call, request)
     }
+    fn stop_remote_checks(&self, call: &str) {
+        self.stop_watching(call);
+    }
     fn remote_checks_progress(&self, call: &str) -> Option<Value> {
         self.remote_checks_view(call)
     }

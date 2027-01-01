@@ -890,6 +890,9 @@ impl Eng<'_> {
                             receipt.map(|receipt| candidate.receipt(&request.commit, receipt))
                         })
                 } else {
+                    if let Some(github) = self.pull_requests() {
+                        github.stop_remote_checks(&effect.definition_id);
+                    }
                     Err(err("cancelled", "流程已停止，不再等待远端 CI"))
                 };
                 // Waiting is not an observation. The next poll asks again.
@@ -1213,7 +1216,7 @@ impl Eng<'_> {
                 receipt["commit"] == request.commit
                     && receipt["repository"] == request.repository
                     && candidate.accepts(receipt),
-                "远端 CI 回执不属于冻结的候选提交",
+                "远端 CI 回执与冻结的 PR 头提交或合入候选不符",
             )?;
         }
         if let EngineeringPlatformAction::Repository { request, operation } = &action {

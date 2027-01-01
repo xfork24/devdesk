@@ -732,8 +732,11 @@ impl PlatformCall {
             Ok(()) => {
                 let active = if matches!(&plan.action, PlatformAction::EngineExtension { .. }) {
                     let (active, suspended, _) = self.active(engine)?;
-                    // A wait has nothing to stop. It goes on after the pause.
-                    if suspended && only_waits(&plan.action) {
+                    // A pause leaves a wait as it is. The step itself can still be stopped then.
+                    if suspended
+                        && only_waits(&plan.action)
+                        && self.row.data["cancel_requested"] != true
+                    {
                         return Ok(());
                     }
                     active
