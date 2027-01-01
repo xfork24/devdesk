@@ -6,6 +6,6 @@
   "scope": "global",
   "data": {
     "rules": [],
-    "body_file": "../../runtime/test-design-self-check.md"
+    "body_file": "test-design-v5.md"
   }
 }

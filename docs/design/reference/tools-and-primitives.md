@@ -7,7 +7,7 @@
 ## 发布目录与授权层次
 
 - 内核目录（[`kernel/core/manifest.json`](../../../kernel/core/manifest.json)）：发布 91 个 `builtin-` 工具定义，其中 84 个由内核平台处理器执行，7 个声明 7 种受管 Harness 的原生能力（`harness.native`）。同一工具的新旧修订分别计数。`spec.lint`、`material.process` 与 `workflow.inspect` 的新旧修订并存，内置领域包使用新修订。
-- 工程扩展目录（[`kernel/engineering/manifest.json`](../../../kernel/engineering/manifest.json)）：发布 13 个 `engineering-` 工具定义（其中 `git.candidate`、`git.advance`、`git.publish` 为 `internal`，不进入领域包），仅向在 `requires.extensions` 中声明 `engineering.git/1` 或 `engineering.tests/1` 的领域项目开放。
+- 工程扩展目录（[`kernel/engineering/manifest.json`](../../../kernel/engineering/manifest.json)）：发布 1 个带 Rust 的沙箱和 13 个 `engineering-` 工具定义（其中 `git.candidate`、`git.advance`、`git.publish` 为 `internal`，不进入领域包），仅向在 `requires.extensions` 中声明 `engineering.git/1` 或 `engineering.tests/1` 的领域项目开放。
 - 通用工作区扩展：内置 `core.workspace/1` 另提供文件工作区的准备、写入、快照和导出，四个工具定义在 [`kernel/core-workspace/tools`](../../../kernel/core-workspace/tools)，处理器见 [`core_workspace.rs`](../../../crates/adapters/src/extensions/core_workspace.rs)。
 - 已注册平台处理器：默认 Host 的处理器来自 L0、L1 通用工作区、工程 Git 和工程测试，一个处理器可以绑定多个工具定义，例如材料检查与处理共用 `material.process`。Git 组的 `git.candidate`、`git.advance`、`git.publish` 是内部处理器。注册情况可由 `capabilities --print` 核对，实际工具调用仍按项目、Capability 与冻结授权检查。
 - 领域工具：由领域包发布（`implementation: "domain"`），名称位于包命名空间下，`handler` 指向包内注册的处理器，参数由处理器输入 Schema 定义（示例：[`software-development.detect-test-entry-v3.json`](../../../plugins/software-development/catalog/tools/software-development.detect-test-entry-v3.json)）。

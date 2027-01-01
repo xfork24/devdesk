@@ -1,6 +1,6 @@
 # 工程扩展目录清单（`kernel/engineering/`）
 
-`kernel/engineering/` 是内置软件工程扩展的配置目录，当前为 `schema_version: 1`、`bundle_version: "engineering-v3"`，只发布 13 条 `tool` 源定义，标识前缀为 `engineering-`。条目以 [`manifest.json`](../../kernel/engineering/manifest.json) 为准。`defaults.json` 只含 `tool_selections`。
+`kernel/engineering/` 是内置软件工程扩展的配置目录，当前为 `schema_version: 1`、`bundle_version: "engineering-v4"`，发布 13 条 `tool` 和 1 条 `sandbox` 源定义，标识前缀为 `engineering-`。条目以 [`manifest.json`](../../kernel/engineering/manifest.json) 为准。`defaults.json` 只含 `tool_selections`。
 
 这些工具不会自动对所有项目生效。领域包在 `requires.extensions` 中声明对应扩展组后，它的项目才得到工具和相关内核能力。工程扩展只在开发 Host 中注册，集群运行时不加载声明了它的包，见[哪些包能在生产运行](../runtime/README.md)。
 
@@ -34,12 +34,20 @@
 
 ### 1.2 `engineering.tests/1`（2 条发布工具）
 
-该组执行独立测试与项目回归，清单在 [`kernel/engineering-tests/extension.json`](../../kernel/engineering-tests/extension.json)，声明为特权扩展并需要 Docker。两条工具的定义都固定了运行栈 `{ harness_ref: "builtin-harness-codex-managed:2", sandbox_ref: "builtin-sandbox-docker:4" }`。
+该组执行独立测试与项目回归，清单在 [`kernel/engineering-tests/extension.json`](../../kernel/engineering-tests/extension.json)，声明为特权扩展并需要 Docker。两条工具的定义都给出运行栈 `{ harness_ref: "builtin-harness-codex-managed:2", sandbox_ref: "builtin-sandbox-docker:4" }`，其中 Sandbox 只是缺省值：启动工作流时，运行项目测试的工具改用项目选定的 Sandbox，并把它冻结进运行计划。测试因此和 Agent 使用同一套工具链。
 
 | 源标识与修订 | `qualified_name` | 名称 | 语义（`ToolSemantics`） |
 |---|---|---|---|
 | `engineering-tool-tests-run:3` | `tests.run` | Run Independent Tests | `read_only_agent_call`、`requires_runtime_lease`、`emits_verification_report`、`supports_independent_check_authoring`，核对器 `REPORT` |
 | `engineering-tool-project-tests:3` | `tests.project` | Run Project Regression Tests | `reports_external_verification_failure`、`optional_when_input_field_null: ("test_configuration", "regression")`，核对器 `REPORT` |
+
+#### 带 Rust 的沙箱
+
+`engineering-sandbox-docker-rust:1`（Docker Sandbox with Rust）在通用沙箱上加装固定版本的 Rust 工具链（与仓库的 `rust-toolchain.toml` 相同，含 clippy 与 rustfmt）和链接所需的 C 编译器，通用层与 `builtin-sandbox-docker:4` 共用，镜像解压后多约 1.1 GB。测试 Rust 项目前在项目设置中把 Sandbox 改为它。测试镜像由它和 `builtin-harness-codex-managed:2` 组成，与项目使用的 Harness 无关，首次使用时自动构建，需要联网。
+
+- 配方字段 `build.rust` 写完整版本号，以及 amd64、arm64 两个 rustup 安装程序的地址和 SHA-256。项目的 `rust-toolchain.toml` 要求其他版本时，离线安装失败，测试按环境错误结束。
+- 容器断网。Cargo 的 crates.io 源固定替换为预制共享缓存中的本地仓库，准备方法见[运行环境准备与验证](../crates/devdesk-adapters/runtime-preparation.md#rust-离线依赖)。
+- 运行 `cargo` 的测试和该沙箱中的 Agent 得到 4 GB 内存、4 个 CPU、512 个进程和 512 MB 的 `/tmp`，其他测试仍为 1 GB 和 2 个 CPU。访问权限不变。
 
 该组还提供：
 

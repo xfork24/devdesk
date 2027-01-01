@@ -26,7 +26,26 @@
 
 - **容器内工作目录与运行时目录**：源码挂载于 `/work`。运行时依赖通过 Docker bind volume 挂载到 `/tmp/devdesk-runtime`（环境变量 `DEVDESK_RUNTIME_DIR`），避开普通 `/tmp` 的容量与 `noexec` 限制。
 - **依赖缓存**：Harness 的可写依赖缓存按数据集、项目或全局讨论、用途及固定镜像隔离。每次 Tests 使用可回收的运行级目录。Host 在确认执行根没有存活容器后清理超过 30 天未使用的 Harness 缓存。测试清理随操作回执回收目录。
-- **预制共享缓存**：由受信流程生成目录及 `manifest.json`（每个对象包含 `path`、`sha256`，可选 `executable`）。通过独立可信渠道取得清单的 SHA-256，为 Host 设置 `DEVDESK_PREPARED_DEPENDENCY_CACHE` 与 `DEVDESK_PREPARED_DEPENDENCY_CACHE_SHA256`。Host 验证并原子导入清单对象，在容器内通过 `DEVDESK_PREPARED_CACHE_DIR` 提供只读目录。旧 `shared-cache/runtime` 目录保留为旧资产，验证并显式纳入清单后才能作为新缓存来源。
+- **预制共享缓存**：由受信流程生成目录及 `manifest.json`（每个对象包含 `path`、`sha256`，可选 `executable`）。通过独立可信渠道取得清单的 SHA-256，为 Host 设置 `DEVDESK_PREPARED_DEPENDENCY_CACHE` 与 `DEVDESK_PREPARED_DEPENDENCY_CACHE_SHA256`。Host 验证并原子导入清单对象，在容器内通过 `DEVDESK_PREPARED_CACHE_DIR` 提供只读目录。超过 30 天未使用的已导入清单随依赖缓存一起清理，需要时从来源目录重新导入。旧 `shared-cache/runtime` 目录保留为旧资产，验证并显式纳入清单后才能作为新缓存来源。
 - **会话私有状态与回收**：会话私有依赖、线程、权限与日志位于各自的 `state/runtime`。worker 释放并完成原始日志封存（校验 SHA-256）后回收临时目录与只读工作区导出，历史日志从封存产物读取。
+
+### Rust 离线依赖
+
+带 Rust 的沙箱只能使用预制共享缓存里的 crate。`scripts/dev/prepare-cargo-cache.py` 按项目的 `Cargo.lock` 准备它们，逐个核对锁文件中的校验和，最后一行输出清单的 SHA-256：
+
+```bash
+python3 scripts/dev/prepare-cargo-cache.py /绝对路径/prepared path/to/Cargo.lock
+```
+
+可以再用沙箱镜像把这些 crate 编译一次，后续测试从编译结果开始，不再各自从头编译：
+
+```bash
+python3 scripts/dev/prepare-cargo-cache.py /绝对路径/prepared --compile 镜像 项目目录 test --workspace
+```
+
+- 编译时只能看到项目的 `Cargo.toml` 和 `Cargo.lock`，源码全部换成空文件，项目自己的编译结果在保存前删除。测试容器只读挂载保存的结果，再解压到本次运行的目录，因此一次运行不能影响另一次。
+- 依赖的版本、feature 或编译参数不同时，Cargo 自动重新编译有差异的部分。
+- 依赖变化后重新执行以上命令，用新的摘要设置 `DEVDESK_PREPARED_DEPENDENCY_CACHE_SHA256` 并重启 Host。缺少 crate 时，测试以环境错误结束，并列出缺少的名称和版本。
+- 只支持来自 crates.io 的依赖。
 
 相关验证：[runtime_resources.rs](../../../crates/adapters/tests/runtime_resources.rs)、[runtime_registry.rs](../../../crates/adapters/tests/runtime_registry.rs)、[model_providers.rs](../../../crates/adapters/tests/model_providers.rs) 与 `tests/entrypoints/runtime_preparation.py`。
