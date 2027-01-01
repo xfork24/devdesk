@@ -12,6 +12,7 @@
   "workspace.target": "Inspect Target Workspace",
   "git.source.publish": "Publish Source Branch",
   "git.delivery.open": "Open Pull Request",
+  "git.delivery.checks": "Read Remote CI",
   "git.delivery.merge": "Merge Delivery Branch",
   "git.candidate": "Prepare Merge Candidate",
   "git.advance": "Advance Target Branch",

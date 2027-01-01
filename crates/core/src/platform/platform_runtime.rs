@@ -705,8 +705,17 @@ impl PlatformCall {
                 self.resume_local_computation(engine, &effect, &plan)
             }
             Ok(()) => {
-                let active = if matches!(&plan.action, PlatformAction::EngineExtension { .. }) {
-                    self.active(engine)?.0
+                let active = if let PlatformAction::EngineExtension {
+                    read_only, staged, ..
+                } = &plan.action
+                {
+                    let (active, suspended, _) = self.active(engine)?;
+                    // Waiting for something outside has nothing to stop. It goes on after the
+                    // pause.
+                    if suspended && *read_only && *staged {
+                        return Ok(());
+                    }
+                    active
                 } else {
                     true
                 };

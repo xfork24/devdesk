@@ -2,7 +2,7 @@
 //! source Feature, its Tasks, or main. No remote effect happens here.
 mod package_source;
 use super::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 type TreeEntries = BTreeMap<String, (String, String, String)>;
 impl CliGit {
@@ -333,6 +333,112 @@ impl CliGit {
         )?;
         Ok(revision)
     }
+    /// Whether a candidate still has what one merged child changed.
+    ///
+    /// The target and later children may have changed the same files, so a file that differs from
+    /// the child's version is judged by a three-way merge: bringing the child's change to the
+    /// candidate once more must change nothing.
+    pub(super) fn preserved_change_set(
+        &self,
+        context: &RepositoryContext,
+        base: &str,
+        revision: &str,
+        candidate: &str,
+        projection: &DeliveryProjection,
+    ) -> Result<Option<PreservedChanges>> {
+        let source = &projection.source_revision;
+        require(
+            [base, revision, candidate, source]
+                .into_iter()
+                .all(valid_oid),
+            "候选文件核对需要确切 SHA",
+        )?;
+        let repo = self.context(context)?;
+        let excluded = |path: &String| {
+            projection.validation_paths.iter().any(|excluded| {
+                path.strip_prefix(excluded)
+                    .is_some_and(|tail| tail.is_empty() || tail.starts_with('/'))
+            })
+        };
+        let changed: Vec<_> = self
+            .differing_paths(&repo, base, revision)?
+            .into_iter()
+            .filter(|path| !excluded(path))
+            .collect();
+        if changed.is_empty() {
+            return Ok(None);
+        }
+        let in_candidate = self.differing_paths(&repo, revision, candidate)?;
+        let (moved, identical): (Vec<_>, Vec<_>) = changed
+            .into_iter()
+            .partition(|path| in_candidate.contains(path));
+        let mut result = PreservedChanges {
+            identical: identical.len(),
+            ..Default::default()
+        };
+        if moved.is_empty() {
+            return Ok(Some(result));
+        }
+        let (again, conflicts) = self.change_again(&repo, base, revision, candidate)?;
+        let missing = self.differing_paths(&repo, candidate, &again)?;
+        let later = self.differing_paths(&repo, revision, source)?;
+        for path in moved {
+            let kind = if conflicts.contains(&path) {
+                &mut result.rewritten
+            } else if missing.contains(&path) {
+                &mut result.differing
+            } else if later.contains(&path) {
+                &mut result.changed_later
+            } else {
+                &mut result.merged_with_target
+            };
+            kind.push(path);
+        }
+        Ok(Some(result))
+    }
+
+    /// The candidate after the change `base..revision` is merged into it once more, and the files
+    /// where something else was written at the same place.
+    fn change_again(
+        &self,
+        repo: &Path,
+        base: &str,
+        revision: &str,
+        candidate: &str,
+    ) -> Result<(String, BTreeSet<String>)> {
+        let from = format!("--merge-base={base}");
+        let arguments = [
+            "-c",
+            "merge.renames=false",
+            "merge-tree",
+            "--write-tree",
+            "--name-only",
+            "--no-messages",
+            "-z",
+            &from,
+            candidate,
+            revision,
+        ];
+        let merged = self.git(repo, &arguments, None)?;
+        require(matches!(merged.code, 0 | 1), "子流程改动无法与候选核对")?;
+        let output = String::from_utf8(merged.stdout).map_err(storage)?;
+        let mut records = output.split('\0').filter(|record| !record.is_empty());
+        let tree = records
+            .next()
+            .filter(|tree| valid_oid(tree))
+            .ok_or_else(|| err("adapter_contract", "Git 没有返回合并结果"))?;
+        Ok((tree.to_owned(), records.map(str::to_owned).collect()))
+    }
+
+    fn differing_paths(&self, repo: &Path, from: &str, to: &str) -> Result<BTreeSet<String>> {
+        let arguments = ["diff", "--name-only", "--no-renames", "-z", from, to, "--"];
+        let found = self.git(repo, &arguments, None)?;
+        require(found.code == 0, "变更路径无法完整读取")?;
+        let paths = String::from_utf8(found.stdout).map_err(storage)?;
+        let paths = paths.split('\0').filter(|path| !path.is_empty());
+        Ok(paths.map(str::to_owned).collect())
+    }
+
     pub(super) fn project_delivery(
         &self,
         context: &RepositoryContext,

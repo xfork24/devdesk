@@ -143,7 +143,7 @@ flowchart LR
 | 扩展与处理器数 | 处理器 | 配套能力 |
 |---|---|---|
 | [core.workspace/1](../../crates/adapters/src/extensions/core_workspace.rs) · 4 | `core.workspace.prepare`、`core.workspace.write`、`core.workspace.snapshot`、`core.workspace.export` | 通用目录租约、有界快照、文件导出，独立于工程扩展 |
-| [engineering.git/1](../../crates/engineering/src/platform/platform_plan.rs) · 11 | `github.repository.prepare`、`workspace.current`、`workspace.snapshot`、`workspace.checkpoint`、`workspace.target`、`git.candidate`、`git.advance`、`git.publish`、`git.source.publish`、`git.delivery.open`、`git.delivery.merge` | Git 工作树、提交与远端发布、GitHub PR、交付核对，调用 L2 的分支和 PR 文案钩子 |
+| [engineering.git/1](../../crates/engineering/src/platform/platform_plan.rs) · 12 | `github.repository.prepare`、`workspace.current`、`workspace.snapshot`、`workspace.checkpoint`、`workspace.target`、`git.candidate`、`git.advance`、`git.publish`、`git.source.publish`、`git.delivery.open`、`git.delivery.checks`、`git.delivery.merge` | Git 工作树、提交与远端发布、GitHub PR、远端 CI 读取、交付核对，调用 L2 的分支和 PR 文案钩子 |
 | [engineering.tests/1](../../crates/engineering/src/testing/mod.rs) · 2 | `tests.run`、`tests.project` | 独立测试、项目回归、测试配置输入、发现钩子、容器运行及报告 |
 | [ocr.local/1、ocr.lighton/1](../../crates/adapters/src/extensions/local_ocr.rs) · 0 | 无，不提供工具 | 本机回环地址上的 GLM-OCR 与 LightOnOCR-3 识别模型，由领域服务契约的 `ocr` 选择 |
 

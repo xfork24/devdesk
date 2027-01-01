@@ -8,7 +8,7 @@
 
 ### 1. `ENGINEERING_GIT = "engineering.git/1"`（`git_extension()`）
 
-- **11 个平台处理器及 `ToolSemantics`**（定义于 [platform_plan.rs](../../../crates/engineering/src/platform/platform_plan.rs) 的 `HANDLERS`）：
+- **12 个平台处理器及 `ToolSemantics`**（定义于 [platform_plan.rs](../../../crates/engineering/src/platform/platform_plan.rs) 的 `HANDLERS`）：
 
 | Handler | 关键 `ToolSemantics` 与 `ReconciliationKind` |
 |---|---|
@@ -19,6 +19,7 @@
 | `workspace.target` | `ToolSemantics::standard()` |
 | `git.source.publish` | `reconciliation: ReconciliationKind::StatePublication` |
 | `git.delivery.open` | `reconciliation: ReconciliationKind::DeliveryStart` |
+| `git.delivery.checks` | `requires_network: true`，只读，轮询到作业结束 |
 | `git.delivery.merge` | `reconciliation: ReconciliationKind::DeliveryFinalize` |
 | `git.candidate` | 默认语义，内部工具，不向 Agent 开放 |
 | `git.advance` | 默认语义，内部工具，不向 Agent 开放 |

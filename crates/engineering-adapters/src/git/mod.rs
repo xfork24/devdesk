@@ -3021,66 +3021,25 @@ impl ports::Git for CliGit {
             "岗位对照只允许在同一直接基线上新增或修改本任务配方声明的独立测试文件",
         )
     }
-    fn same_changed_paths(
+    fn has_path(&self, context: &RepositoryContext, revision: &str, path: &str) -> Result<bool> {
+        require(
+            valid_oid(revision) && test_relative_path(path),
+            "路径查询需要确切 SHA 和仓库内相对路径",
+        )?;
+        let repo = self.context(context)?;
+        let literal = format!(":(literal){path}");
+        self.output(&repo, &["ls-tree", "--full-tree", revision, "--", &literal])
+            .map(|found| !found.is_empty())
+    }
+    fn preserved_changes(
         &self,
         context: &RepositoryContext,
         base: &str,
         revision: &str,
         candidate: &str,
-        excluded_paths: &[String],
-    ) -> Result<Option<bool>> {
-        require(
-            [base, revision, candidate].into_iter().all(valid_oid),
-            "候选文件核对需要确切 SHA",
-        )?;
-        let repo = self.context(context)?;
-        let changed = self.git(
-            &repo,
-            &[
-                "diff",
-                "--name-only",
-                "--no-renames",
-                "-z",
-                base,
-                revision,
-                "--",
-            ],
-            None,
-        )?;
-        require(changed.code == 0, "变更路径无法完整读取")?;
-        let mut args = vec![
-            "--literal-pathspecs",
-            "diff",
-            "--quiet",
-            "--no-ext-diff",
-            "--no-textconv",
-            "--no-renames",
-            revision,
-            candidate,
-            "--",
-        ];
-        let prefix_len = args.len();
-        for path in changed
-            .stdout
-            .split(|b| *b == 0)
-            .filter(|path| !path.is_empty())
-        {
-            let path = std::str::from_utf8(path).map_err(storage)?;
-            if !excluded_paths.iter().any(|excluded| {
-                path == excluded
-                    || path
-                        .strip_prefix(excluded)
-                        .is_some_and(|tail| tail.starts_with('/'))
-            }) {
-                args.push(path);
-            }
-        }
-        if args.len() == prefix_len {
-            return Ok(None);
-        }
-        let result = self.git(&repo, &args, None)?;
-        require(matches!(result.code, 0 | 1), "无法核对候选中的原变更路径")?;
-        Ok(Some(result.code == 0))
+        projection: &DeliveryProjection,
+    ) -> Result<Option<PreservedChanges>> {
+        self.preserved_change_set(context, base, revision, candidate, projection)
     }
     fn fetch_delivery_target(&self, c: &RepositoryContext, expected: &str) -> Result<()> {
         let repo = self.context(c)?;

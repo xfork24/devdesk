@@ -264,7 +264,7 @@ impl DeliveryClient<'_> {
 
 /// The last lines up to the runner's own error, without its timestamps, colours
 /// and the clean-up that follows.
-fn log_tail(log: &str) -> String {
+pub(super) fn log_tail(log: &str) -> String {
     let lines: Vec<String> = log
         .lines()
         .map(|line| {

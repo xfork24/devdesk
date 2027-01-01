@@ -1,6 +1,7 @@
 //! GitHub PR publication and observed merges; existing rules are never changed or bypassed.
 use super::*;
 use crate::process::capture_command_split;
+use std::collections::HashMap;
 use std::process::Command;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -19,6 +20,8 @@ pub struct GitHubPullRequests {
     credential_update: Mutex<()>,
     checked_auth: Mutex<Option<auth::CheckedAuth>>,
     repository_updates: Mutex<()>,
+    /// Waiting reads of remote checks. In memory only: after a restart the next poll reads again.
+    pub(crate) watches: Mutex<HashMap<String, crate::github_delivery::checks::Watch>>,
 }
 impl GitHubPullRequests {
     pub(crate) fn validate_repository_branch(repository: &str, branch: &str) -> Result<()> {
@@ -361,6 +364,12 @@ impl ports::PullRequests for GitHubPullRequests {
             revision,
             Some((&delivered.head_branch, delivered.number)),
         )
+    }
+    fn remote_checks(&self, call: &str, request: &RemoteChecksRequest) -> Result<Option<Value>> {
+        self.watch_remote_checks(call, request)
+    }
+    fn remote_checks_progress(&self, call: &str) -> Option<Value> {
+        self.remote_checks_view(call)
     }
     fn identity(&self) -> String {
         "github-pr/v1:indirect-merge-only".into()

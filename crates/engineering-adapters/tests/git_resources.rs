@@ -270,12 +270,13 @@ fn v06_only_the_current_tasks_declared_test_files_can_vary() {
             .verify_test_checkpoint(&context, &revision, &other, files)
             .is_err()
     );
-    assert_eq!(
-        adapter
-            .same_changed_paths(&context, &revision, &other, &revision, &[])
-            .unwrap(),
-        Some(false),
+    let back = kept(
+        &adapter,
+        &context,
+        [&revision, &other, &revision],
+        &revision,
     );
+    assert_eq!(back.unwrap().matches(), Some(false));
     fs::write(work.join("source.txt"), "not tests").unwrap();
     fs::write(work.join(&file), "assert.equal(answer, 43);").unwrap();
     let mixed = adapter.snapshot_worktree(&context, &other, &id()).unwrap();
@@ -296,6 +297,140 @@ fn v06_only_the_current_tasks_declared_test_files_can_vary() {
             .verify_test_checkpoint(&context, &mixed, &deletion, files)
             .is_err()
     );
+}
+
+/// What a candidate keeps of the change `base..revision`, when `revision` is the whole source.
+fn kept(
+    adapter: &CliGit,
+    context: &RepositoryContext,
+    [base, revision, candidate]: [&str; 3],
+    target: &str,
+) -> Option<PreservedChanges> {
+    let projection = DeliveryProjection {
+        source_revision: revision.into(),
+        target_revision: target.into(),
+        domain_package_path: None,
+        validation_paths: vec![],
+    };
+    adapter
+        .preserved_changes(context, base, revision, candidate, &projection)
+        .unwrap()
+}
+
+/// Shared by the task, a later task of the same feature and the target branch.
+fn three_part(head: &str, middle: &str, tail: &str) -> String {
+    let filler = "line\n".repeat(8);
+    format!("{head}\n{filler}{middle}\n{filler}{tail}\n")
+}
+
+#[test]
+fn a_file_the_target_also_changed_is_judged_by_its_three_way_merge() {
+    let (_directory, adapter, context, _) = worktree_fixture("features");
+    let (path, repo) = (
+        Path::new(&context.source.worktree),
+        Path::new(&context.target.worktree),
+    );
+    fs::write(repo.join("shared.txt"), three_part("a", "b", "c")).unwrap();
+    git(repo, &["add", "."]);
+    git(repo, &["commit", "-m", "shared baseline"]);
+    let base = git(repo, &["rev-parse", "HEAD"]);
+    git(path, &["reset", "--hard", &base]);
+    fs::write(path.join("shared.txt"), three_part("task", "b", "c")).unwrap();
+    fs::write(path.join("only-task.txt"), "task\n").unwrap();
+    let task = adapter.snapshot_worktree(&context, &base, &id()).unwrap();
+    fs::write(repo.join("shared.txt"), three_part("a", "b", "target")).unwrap();
+    git(repo, &["add", "."]);
+    git(repo, &["commit", "-m", "the target changes the same file"]);
+    let target = git(repo, &["rev-parse", "HEAD"]);
+    let project = |source: &str| {
+        let projection = DeliveryProjection {
+            source_revision: source.into(),
+            target_revision: target.clone(),
+            domain_package_path: None,
+            validation_paths: vec!["tests/.devdesk".into()],
+        };
+        let operation = RepositoryOperation {
+            id: id(),
+            project_id: context.project.clone(),
+            action: RepositoryAction::ProjectDelivery {
+                context: context.clone(),
+                projection: projection.clone(),
+            },
+            status: RepositoryOperationStatus::Dispatched,
+            receipt: None,
+            reason: String::new(),
+            revision: 1,
+        };
+        let RepositoryReceipt::Candidate { revision } =
+            adapter.repository_operation(&operation).unwrap()
+        else {
+            panic!("missing candidate");
+        };
+        (projection, revision)
+    };
+    let (projection, candidate) = project(&task);
+    assert_eq!(
+        git(repo, &["show", &format!("{candidate}:shared.txt")]),
+        three_part("task", "b", "target").trim_end()
+    );
+    let judge = |revision: &str, candidate: &str, projection: &DeliveryProjection| {
+        adapter
+            .preserved_changes(&context, &base, revision, candidate, projection)
+            .unwrap()
+            .unwrap()
+    };
+    let merged = judge(&task, &candidate, &projection);
+    assert_eq!(merged.matches(), Some(true));
+    assert_eq!(merged.identical, 1);
+    assert_eq!(merged.merged_with_target, ["shared.txt"]);
+
+    // A later task of the same feature changes the file again. That is not a loss either.
+    fs::write(path.join("shared.txt"), three_part("task", "later", "c")).unwrap();
+    let source = adapter.snapshot_worktree(&context, &task, &id()).unwrap();
+    let (projection, candidate) = project(&source);
+    let later = judge(&task, &candidate, &projection);
+    assert_eq!(later.matches(), Some(true));
+    assert_eq!(later.changed_later, ["shared.txt"]);
+
+    // A candidate that took the target's side lost the change, and the file is named.
+    let lost = judge(&task, &target, &projection);
+    assert_eq!(lost.matches(), Some(false));
+    assert_eq!(lost.differing, ["only-task.txt", "shared.txt"]);
+
+    // The same line written again cannot be judged by Git, so the file is named for reading.
+    fs::write(
+        path.join("shared.txt"),
+        three_part("rewritten", "later", "c"),
+    )
+    .unwrap();
+    let source = adapter.snapshot_worktree(&context, &source, &id()).unwrap();
+    let (projection, candidate) = project(&source);
+    let rewritten = judge(&task, &candidate, &projection);
+    assert_eq!(rewritten.matches(), None);
+    assert_eq!(rewritten.rewritten, ["shared.txt"]);
+}
+
+#[test]
+fn a_candidate_whose_source_dropped_a_task_change_is_a_mismatch() {
+    let (_directory, adapter, context, base) = worktree_fixture("features");
+    let path = Path::new(&context.source.worktree);
+    fs::write(path.join("only-task.txt"), "task\n").unwrap();
+    let task = adapter.snapshot_worktree(&context, &base, &id()).unwrap();
+    // A later change of the feature removes it. The candidate is the whole source.
+    fs::remove_file(path.join("only-task.txt")).unwrap();
+    fs::write(path.join("later.txt"), "later\n").unwrap();
+    let source = adapter.snapshot_worktree(&context, &task, &id()).unwrap();
+    let projection = DeliveryProjection {
+        source_revision: source.clone(),
+        target_revision: base.clone(),
+        domain_package_path: None,
+        validation_paths: vec![],
+    };
+    let kept = adapter
+        .preserved_changes(&context, &base, &task, &source, &projection)
+        .unwrap()
+        .unwrap();
+    assert_eq!(kept.differing, ["only-task.txt"]);
 }
 
 #[test]
@@ -460,27 +595,19 @@ fn check_conflict_checkpoint(rebase: bool) {
         &["merge-tree", "--write-tree", &target, &revision],
     );
     assert!(adapter.is_ancestor(&context, &target, &revision).unwrap());
+    let judge =
+        |candidate: &str| kept(&adapter, &context, [&target, &revision, candidate], &target);
+    assert_eq!(judge(&revision).unwrap().matches(), Some(true));
+    assert_eq!(judge(&target).unwrap().matches(), Some(false));
+    let nothing = DeliveryProjection {
+        source_revision: revision.clone(),
+        target_revision: target.clone(),
+        domain_package_path: None,
+        validation_paths: vec!["source.txt".into()],
+    };
     assert_eq!(
         adapter
-            .same_changed_paths(&context, &target, &revision, &revision, &[])
-            .unwrap(),
-        Some(true)
-    );
-    assert_eq!(
-        adapter
-            .same_changed_paths(&context, &target, &revision, &target, &[])
-            .unwrap(),
-        Some(false)
-    );
-    assert_eq!(
-        adapter
-            .same_changed_paths(
-                &context,
-                &target,
-                &revision,
-                &target,
-                &["source.txt".into()]
-            )
+            .preserved_changes(&context, &target, &revision, &target, &nothing)
             .unwrap(),
         None
     );

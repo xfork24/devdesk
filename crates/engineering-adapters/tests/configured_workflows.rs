@@ -31,6 +31,8 @@ use std::sync::Mutex;
 
 #[path = "support/manual_retry.rs"]
 mod manual_retry;
+#[path = "support/remote_checks.rs"]
+mod remote_checks;
 #[path = "support/staged_publication_contention.rs"]
 mod staged_publication_contention;
 #[path = "support/workspace_waits.rs"]
@@ -13097,6 +13099,15 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
     }
     let final_gate = graph.steps.iter().find(|s| s.key == "approval").unwrap();
     assert_eq!(final_gate.confirmation, ConfirmationPolicy::Human);
+    // Product acceptance and the final gate read what CI concluded for the published candidate.
+    for key in ["product_acceptance", "approval"] {
+        let step = graph.steps.iter().find(|s| s.key == key).unwrap();
+        assert!(
+            matches!(step.inputs.get("remote_ci"),
+                Some(InputBinding::Source { source }) if source.step == "remote_ci"),
+            "{key} has no remote CI receipt"
+        );
+    }
     assert!(!final_gate.allow_completion_override);
     // The independent recipe and its produced report must accept the same
     // runners and timeout range. Otherwise a real run can succeed but never seal.
@@ -13108,7 +13119,7 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
     for key in ["red", "green"] {
         let step = task.steps.iter().find(|s| s.key == key).unwrap();
         let reference = &step.outputs["result"].delivery_ref;
-        for runner in ["node_test", "python_unittest", "cargo_test"] {
+        for runner in ["node_test", "python_unittest", "cargo_test", "mixed"] {
             let mut report = json!({"operation_id":"schema-test","status":"succeeded",
                 "candidate":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","environment":"schema-test",
                 "origin":"external","assertion_failed":false,"expected_failure":false,"failure_type":null,

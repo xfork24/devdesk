@@ -19,6 +19,7 @@
 | `engineering-tool-target:2` | `workspace.target` | Inspect and Sync Target Branch | 标准 |
 | `engineering-tool-source-publish:2` | `git.source.publish` | Publish Source Branch | 核对类别 `source_publication` |
 | `engineering-tool-delivery-open:3` | `git.delivery.open` | Open or Update Pull Request | 核对类别 `delivery_open` |
+| `engineering-tool-delivery-checks:1` | `git.delivery.checks` | Read Remote CI of a Candidate | `requires_network`（需要联网，只读） |
 | `engineering-tool-delivery-merge:2` | `git.delivery.merge` | Merge Pull Request and Sync Workspace | 核对类别 `delivery_merge` |
 | `engineering-tool-trial-snapshot:1` | `workspace.snapshot` | Fork an Isolated Evaluation Snapshot | `produces_workspace_snapshot`（产出工作区快照） |
 | `engineering-tool-repository-prepare:1` | `github.repository.prepare` | Prepare Selected GitHub Repository | `requires_network`（需要联网） |

@@ -2,6 +2,9 @@
 # exact commit and event. No runner waits for a slower sibling workflow. A push that
 # touches none of their files starts none of them, and so no browser acceptance.
 name: e2e
+# This run is listed under the default branch. Its name is what ties it to the commit it tests:
+# the platform reads the remote checks of a delivery candidate by that commit.
+run-name: e2e ${{ github.event.workflow_run.head_sha }}
 
 on:
   workflow_run:

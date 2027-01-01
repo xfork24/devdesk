@@ -46,6 +46,7 @@ devdesk_core::handler_registrations! {
             reconciliation: ReconciliationKind::DeliveryStart,
             ..ToolSemantics::standard()
         }),
+        "git.delivery.checks" => HandlerContract::external(DATA).with(NETWORK),
         "git.delivery.merge" => HandlerContract::external(DATA).with(ToolSemantics {
             reconciliation: ReconciliationKind::DeliveryFinalize,
             ..ToolSemantics::standard()
@@ -63,6 +64,12 @@ devdesk_core::handler_registrations! {
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) enum EngineeringPlatformAction {
     Delivery(Box<DeliveryAction>),
+    /// Reads what GitHub Actions concluded for a published candidate. It writes nothing.
+    RemoteChecks {
+        #[serde(flatten)]
+        request: ports::RemoteChecksRequest,
+        candidate: String,
+    },
     Repository {
         request: RepositoryRequest,
         operation: String,
@@ -125,12 +132,18 @@ impl EngineeringPlatformAction {
     pub(crate) fn is_read_only(&self) -> bool {
         matches!(
             self,
-            Self::WorkspaceCurrent { .. } | Self::ReusedPublication { .. }
+            Self::WorkspaceCurrent { .. }
+                | Self::ReusedPublication { .. }
+                | Self::RemoteChecks { .. }
         )
     }
 
     pub(crate) fn is_staged(&self) -> bool {
-        matches!(self, Self::Publish { .. } | Self::Delivery(_))
+        // Staged actions are polled until they have a result.
+        matches!(
+            self,
+            Self::Publish { .. } | Self::Delivery(_) | Self::RemoteChecks { .. }
+        )
     }
 
     pub(crate) fn into_platform_action(self, handler: &str) -> Result<PlatformAction> {
@@ -496,6 +509,37 @@ impl Eng<'_> {
                 EngineeringPlatformAction::WorkspaceCurrent { context, workspace }
                     .into_platform_action(handler)?
             }
+            "git.delivery.checks" => {
+                let publication = &p["publication"];
+                plan.basis = plan.basis.merge([self.platform_receipt_proof(
+                    &resources.instance.root_instance_id,
+                    "git.delivery.open",
+                    publication,
+                )?])?;
+                let published: DeliveryPublication = serde_json::from_value(publication.clone())
+                    .map_err(|e| err("invalid_params", e.to_string()))?;
+                require(
+                    published.owner_id == request.owner_id,
+                    "远端 CI 只能读取本流程发布的候选",
+                )?;
+                let (context, _, _) = self.platform_native_context(request, None)?;
+                let commit = published.pull_request.head.clone();
+                let mut has_workflows = false;
+                for revision in [&commit, &published.target_revision] {
+                    has_workflows |=
+                        self.git()
+                            .has_path(&context, revision, ".github/workflows")?;
+                }
+                EngineeringPlatformAction::RemoteChecks {
+                    request: ports::RemoteChecksRequest {
+                        repository: published.pull_request.repository,
+                        commit,
+                        has_workflows,
+                    },
+                    candidate: published.revision,
+                }
+                .into_platform_action(handler)?
+            }
             "workspace.target" | "git.source.publish" | "git.delivery.open"
             | "git.delivery.merge" => self.prepare_delivery_action(request, resources, plan)?,
             "workspace.snapshot"
@@ -830,6 +874,28 @@ impl Eng<'_> {
                     .prepare_repository(request, operation, fresh)
                     .map(Some),
             )),
+            EngineeringPlatformAction::RemoteChecks { request, candidate } => {
+                let result = if active {
+                    self.pull_requests()
+                        .ok_or_else(|| err("unsupported", "宿主未配置 GitHub 适配器"))?
+                        .remote_checks(&effect.definition_id, request)
+                        .map(|receipt| {
+                            receipt.map(|mut receipt| {
+                                receipt["candidate_revision"] = json!(candidate);
+                                receipt
+                            })
+                        })
+                } else {
+                    Err(err("cancelled", "流程已停止，不再等待远端 CI"))
+                };
+                // Waiting is not an observation. The next poll asks again.
+                let phase = if matches!(result, Ok(None)) {
+                    "start"
+                } else {
+                    "result"
+                };
+                Ok(EnginePlatformOutcome { phase, result })
+            }
             EngineeringPlatformAction::Publish { .. } => {
                 Ok(terminal(self.drive_platform_publish(effect, &action)))
             }
@@ -1138,6 +1204,14 @@ impl Eng<'_> {
         receipt: &Value,
     ) -> Result<()> {
         let action = EngineeringPlatformAction::from_value(action_plan)?;
+        if let EngineeringPlatformAction::RemoteChecks { request, candidate } = &action {
+            require(
+                receipt["commit"] == request.commit
+                    && receipt["repository"] == request.repository
+                    && receipt["candidate_revision"] == *candidate,
+                "远端 CI 回执不属于冻结的候选提交",
+            )?;
+        }
         if let EngineeringPlatformAction::Repository { request, operation } = &action {
             request.validate_receipt(operation, receipt)?;
         }

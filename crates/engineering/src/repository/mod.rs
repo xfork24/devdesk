@@ -261,6 +261,29 @@ pub struct DeliveryProjection {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub domain_package_path: Option<String>,
 }
+/// What became of the files one merged child changed, in a delivery candidate.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PreservedChanges {
+    /// Files the candidate has exactly as the child left them.
+    pub identical: usize,
+    /// Files the target also changed. The candidate has the change of both.
+    pub merged_with_target: Vec<String>,
+    /// Files a later change of the same feature touched elsewhere. The change is still there.
+    pub changed_later: Vec<String>,
+    /// Files where something else was written at the same place. Only reading them tells.
+    pub rewritten: Vec<String>,
+    /// Files the change is missing from.
+    pub differing: Vec<String>,
+}
+impl PreservedChanges {
+    /// Nothing when a file was rewritten: Git cannot say whether its change was kept.
+    pub fn matches(&self) -> Option<bool> {
+        if !self.differing.is_empty() {
+            return Some(false);
+        }
+        self.rewritten.is_empty().then_some(true)
+    }
+}
 impl DeliveryProjection {
     pub fn validate(&self) -> Result<()> {
         if let Some(path) = &self.domain_package_path {

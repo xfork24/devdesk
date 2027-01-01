@@ -1,0 +1,566 @@
+{
+ "repository": "example/devdesk",
+ "commit": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+ "responses": {
+  "repos/example/devdesk/actions/runs?head_sha=2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6&per_page=100&page=1": {
+   "total_count": 6,
+   "workflow_runs": [
+    {
+     "id": 53066182117,
+     "name": "web",
+     "display_title": "web",
+     "path": ".github/workflows/web.yml",
+     "event": "pull_request",
+     "status": "completed",
+     "conclusion": "success",
+     "run_attempt": 1,
+     "head_branch": "devdesk/candidates/3ddd63b1-7678-aa30-dadf-652c4b88535a",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "created_at": "2027-01-01T01:01:34Z",
+     "updated_at": "2027-01-01T01:04:53Z",
+     "head_repository": {
+      "full_name": "example/devdesk"
+     }
+    },
+    {
+     "id": 53066182149,
+     "name": "dependency-audit",
+     "display_title": "dependency-audit",
+     "path": ".github/workflows/dependency-audit.yml",
+     "event": "pull_request",
+     "status": "completed",
+     "conclusion": "success",
+     "run_attempt": 1,
+     "head_branch": "devdesk/candidates/3ddd63b1-7678-aa30-dadf-652c4b88535a",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "created_at": "2027-01-01T01:01:34Z",
+     "updated_at": "2027-01-01T01:04:57Z",
+     "head_repository": {
+      "full_name": "example/devdesk"
+     }
+    },
+    {
+     "id": 53066182160,
+     "name": "domain-release",
+     "display_title": "domain-release",
+     "path": ".github/workflows/domain-release.yml",
+     "event": "pull_request",
+     "status": "completed",
+     "conclusion": "success",
+     "run_attempt": 1,
+     "head_branch": "devdesk/candidates/3ddd63b1-7678-aa30-dadf-652c4b88535a",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "created_at": "2027-01-01T01:01:34Z",
+     "updated_at": "2027-01-01T01:23:12Z",
+     "head_repository": {
+      "full_name": "example/devdesk"
+     }
+    },
+    {
+     "id": 53066182192,
+     "name": "runtime",
+     "display_title": "runtime",
+     "path": ".github/workflows/runtime.yml",
+     "event": "pull_request",
+     "status": "completed",
+     "conclusion": "success",
+     "run_attempt": 1,
+     "head_branch": "devdesk/candidates/3ddd63b1-7678-aa30-dadf-652c4b88535a",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "created_at": "2027-01-01T01:01:34Z",
+     "updated_at": "2027-01-01T01:24:23Z",
+     "head_repository": {
+      "full_name": "example/devdesk"
+     }
+    },
+    {
+     "id": 53066182094,
+     "name": "quality-pilots",
+     "display_title": "quality-pilots",
+     "path": ".github/workflows/quality-pilots.yml",
+     "event": "pull_request",
+     "status": "completed",
+     "conclusion": "success",
+     "run_attempt": 1,
+     "head_branch": "devdesk/candidates/3ddd63b1-7678-aa30-dadf-652c4b88535a",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "created_at": "2027-01-01T01:01:34Z",
+     "updated_at": "2027-01-01T01:29:33Z",
+     "head_repository": {
+      "full_name": "example/devdesk"
+     }
+    },
+    {
+     "id": 53066182104,
+     "name": "rust",
+     "display_title": "rust",
+     "path": ".github/workflows/rust.yml",
+     "event": "pull_request",
+     "status": "completed",
+     "conclusion": "success",
+     "run_attempt": 1,
+     "head_branch": "devdesk/candidates/3ddd63b1-7678-aa30-dadf-652c4b88535a",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "created_at": "2027-01-01T01:01:34Z",
+     "updated_at": "2027-01-01T02:08:34Z",
+     "head_repository": {
+      "full_name": "example/devdesk"
+     }
+    }
+   ]
+  },
+  "repos/example/devdesk/actions/runs/53066182117/attempts/1/jobs?per_page=100&page=1": {
+   "total_count": 1,
+   "jobs": [
+    {
+     "id": 164322616672,
+     "run_id": 53066182117,
+     "run_attempt": 1,
+     "name": "Required Web",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T01:01:38Z",
+     "completed_at": "2027-01-01T01:04:52Z",
+     "steps": []
+    }
+   ]
+  },
+  "repos/example/devdesk/actions/runs/53066182149/attempts/1/jobs?per_page=100&page=1": {
+   "total_count": 1,
+   "jobs": [
+    {
+     "id": 164322616347,
+     "run_id": 53066182149,
+     "run_attempt": 1,
+     "name": "Required dependency audit",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T01:01:37Z",
+     "completed_at": "2027-01-01T01:04:56Z",
+     "steps": []
+    }
+   ]
+  },
+  "repos/example/devdesk/actions/runs/53066182160/attempts/1/jobs?per_page=100&page=1": {
+   "total_count": 10,
+   "jobs": [
+    {
+     "id": 164322752899,
+     "run_id": 53066182160,
+     "run_attempt": 1,
+     "name": "core-host (ubuntu-24.04)",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T01:01:59Z",
+     "completed_at": "2027-01-01T01:09:04Z",
+     "steps": []
+    },
+    {
+     "id": 164322753203,
+     "run_id": 53066182160,
+     "run_attempt": 1,
+     "name": "core-host (macos-latest)",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T01:02:00Z",
+     "completed_at": "2027-01-01T01:14:25Z",
+     "steps": []
+    },
+    {
+     "id": 164322754444,
+     "run_id": 53066182160,
+     "run_attempt": 1,
+     "name": "release-audit",
+     "status": "completed",
+     "conclusion": "skipped",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T01:01:56Z",
+     "completed_at": "2027-01-01T01:01:56Z",
+     "steps": []
+    },
+    {
+     "id": 164322754531,
+     "run_id": 53066182160,
+     "run_attempt": 1,
+     "name": "release-source",
+     "status": "completed",
+     "conclusion": "skipped",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T01:01:56Z",
+     "completed_at": "2027-01-01T01:01:56Z",
+     "steps": []
+    },
+    {
+     "id": 164327433296,
+     "run_id": 53066182160,
+     "run_attempt": 1,
+     "name": "domain-sdk",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T01:14:28Z",
+     "completed_at": "2027-01-01T01:15:28Z",
+     "steps": []
+    },
+    {
+     "id": 164327858594,
+     "run_id": 53066182160,
+     "run_attempt": 1,
+     "name": "independent-build (domain-onboarding)",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T01:15:32Z",
+     "completed_at": "2027-01-01T01:16:03Z",
+     "steps": []
+    },
+    {
+     "id": 164327858596,
+     "run_id": 53066182160,
+     "run_attempt": 1,
+     "name": "independent-build (software-development)",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T01:15:32Z",
+     "completed_at": "2027-01-01T01:16:10Z",
+     "steps": []
+    },
+    {
+     "id": 164328130965,
+     "run_id": 53066182160,
+     "run_attempt": 1,
+     "name": "workbench",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T01:16:13Z",
+     "completed_at": "2027-01-01T01:20:54Z",
+     "steps": []
+    },
+    {
+     "id": 164328130977,
+     "run_id": 53066182160,
+     "run_attempt": 1,
+     "name": "driver-modes",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T01:16:13Z",
+     "completed_at": "2027-01-01T01:23:11Z",
+     "steps": []
+    },
+    {
+     "id": 164330786145,
+     "run_id": 53066182160,
+     "run_attempt": 1,
+     "name": "publish",
+     "status": "completed",
+     "conclusion": "skipped",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T01:23:11Z",
+     "completed_at": "2027-01-01T01:23:11Z",
+     "steps": []
+    }
+   ]
+  },
+  "repos/example/devdesk/actions/runs/53066182192/attempts/1/jobs?per_page=100&page=1": {
+   "total_count": 13,
+   "jobs": [
+    {
+     "id": 164322752634,
+     "run_id": 53066182192,
+     "run_attempt": 1,
+     "name": "Host and store",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T01:01:59Z",
+     "completed_at": "2027-01-01T01:11:40Z",
+     "steps": []
+    },
+    {
+     "id": 164326409234,
+     "run_id": 53066182192,
+     "run_attempt": 1,
+     "name": "Linux deployment",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T01:11:43Z",
+     "completed_at": "2027-01-01T01:15:00Z",
+     "steps": []
+    },
+    {
+     "id": 164326409366,
+     "run_id": 53066182192,
+     "run_attempt": 1,
+     "name": "boundaries",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T01:11:43Z",
+     "completed_at": "2027-01-01T01:19:38Z",
+     "steps": []
+    },
+    {
+     "id": 164326409367,
+     "run_id": 53066182192,
+     "run_attempt": 1,
+     "name": "agents",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T01:11:43Z",
+     "completed_at": "2027-01-01T01:17:41Z",
+     "steps": []
+    },
+    {
+     "id": 164326409393,
+     "run_id": 53066182192,
+     "run_attempt": 1,
+     "name": "execution",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T01:11:43Z",
+     "completed_at": "2027-01-01T01:22:51Z",
+     "steps": []
+    },
+    {
+     "id": 164326409398,
+     "run_id": 53066182192,
+     "run_attempt": 1,
+     "name": "recovery",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T01:11:43Z",
+     "completed_at": "2027-01-01T01:23:59Z",
+     "steps": []
+    },
+    {
+     "id": 164326409410,
+     "run_id": 53066182192,
+     "run_attempt": 1,
+     "name": "clients",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T01:11:43Z",
+     "completed_at": "2027-01-01T01:18:59Z",
+     "steps": []
+    },
+    {
+     "id": 164326409416,
+     "run_id": 53066182192,
+     "run_attempt": 1,
+     "name": "saga-targets",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T01:11:43Z",
+     "completed_at": "2027-01-01T01:17:39Z",
+     "steps": []
+    },
+    {
+     "id": 164326409418,
+     "run_id": 53066182192,
+     "run_attempt": 1,
+     "name": "saga",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T01:11:43Z",
+     "completed_at": "2027-01-01T01:13:46Z",
+     "steps": []
+    },
+    {
+     "id": 164326409470,
+     "run_id": 53066182192,
+     "run_attempt": 1,
+     "name": "transactions",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T01:11:43Z",
+     "completed_at": "2027-01-01T01:13:04Z",
+     "steps": []
+    },
+    {
+     "id": 164326409517,
+     "run_id": 53066182192,
+     "run_attempt": 1,
+     "name": "retention",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T01:11:43Z",
+     "completed_at": "2027-01-01T01:20:27Z",
+     "steps": []
+    },
+    {
+     "id": 164326411271,
+     "run_id": 53066182192,
+     "run_attempt": 1,
+     "name": "matrix.group",
+     "status": "completed",
+     "conclusion": "skipped",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T01:11:41Z",
+     "completed_at": "2027-01-01T01:11:40Z",
+     "steps": []
+    },
+    {
+     "id": 164331080367,
+     "run_id": 53066182192,
+     "run_attempt": 1,
+     "name": "Required runtime suites",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T01:24:17Z",
+     "completed_at": "2027-01-01T01:24:22Z",
+     "steps": []
+    }
+   ]
+  },
+  "repos/example/devdesk/actions/runs/53066182094/attempts/1/jobs?per_page=100&page=1": {
+   "total_count": 1,
+   "jobs": [
+    {
+     "id": 164322616935,
+     "run_id": 53066182094,
+     "run_attempt": 1,
+     "name": "report",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T01:01:37Z",
+     "completed_at": "2027-01-01T01:29:32Z",
+     "steps": []
+    }
+   ]
+  },
+  "repos/example/devdesk/actions/runs/53066182104/attempts/1/jobs?per_page=100&page=1": {
+   "total_count": 3,
+   "jobs": [
+    {
+     "id": 164322793125,
+     "run_id": 53066182104,
+     "run_attempt": 1,
+     "name": "Rust (ubuntu-24.04)",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T01:02:05Z",
+     "completed_at": "2027-01-01T02:08:28Z",
+     "steps": []
+    },
+    {
+     "id": 164322793529,
+     "run_id": 53066182104,
+     "run_attempt": 1,
+     "name": "Rust (macos-latest)",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T01:02:06Z",
+     "completed_at": "2027-01-01T02:06:04Z",
+     "steps": []
+    },
+    {
+     "id": 164347000407,
+     "run_id": 53066182104,
+     "run_attempt": 1,
+     "name": "Required Rust matrix",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "2e5ca70f0bf2e88c7c4167faf1ce3b1ac5c4ebd6",
+     "started_at": "2027-01-01T02:08:31Z",
+     "completed_at": "2027-01-01T02:08:33Z",
+     "steps": []
+    }
+   ]
+  },
+  "repos/example/devdesk/actions/runs?event=workflow_run&created=%3E%3D2027-01-01T01:01:34Z&per_page=100&page=1": {
+   "total_count": 5,
+   "workflow_runs": [
+    {
+     "id": 53077514257,
+     "name": "e2e",
+     "display_title": "e2e",
+     "path": ".github/workflows/e2e.yml",
+     "event": "workflow_run",
+     "status": "completed",
+     "conclusion": "skipped",
+     "run_attempt": 1,
+     "head_branch": "main",
+     "head_sha": "e02bdb9c22f16341d9fae64587ff121d6d746f86",
+     "created_at": "2027-01-01T02:42:53Z",
+     "updated_at": "2027-01-01T02:42:54Z"
+    },
+    {
+     "id": 53077514261,
+     "name": "runner-retry",
+     "display_title": "runner-retry",
+     "path": ".github/workflows/runner-retry.yml",
+     "event": "workflow_run",
+     "status": "completed",
+     "conclusion": "success",
+     "run_attempt": 1,
+     "head_branch": "main",
+     "head_sha": "e02bdb9c22f16341d9fae64587ff121d6d746f86",
+     "created_at": "2027-01-01T02:42:53Z",
+     "updated_at": "2027-01-01T02:43:04Z"
+    },
+    {
+     "id": 53073744028,
+     "name": "runner-retry",
+     "display_title": "runner-retry",
+     "path": ".github/workflows/runner-retry.yml",
+     "event": "workflow_run",
+     "status": "completed",
+     "conclusion": "skipped",
+     "run_attempt": 1,
+     "head_branch": "main",
+     "head_sha": "e02bdb9c22f16341d9fae64587ff121d6d746f86",
+     "created_at": "2027-01-01T02:08:35Z",
+     "updated_at": "2027-01-01T02:08:36Z"
+    },
+    {
+     "id": 53073743990,
+     "name": "e2e",
+     "display_title": "e2e",
+     "path": ".github/workflows/e2e.yml",
+     "event": "workflow_run",
+     "status": "completed",
+     "conclusion": "failure",
+     "run_attempt": 2,
+     "head_branch": "main",
+     "head_sha": "e02bdb9c22f16341d9fae64587ff121d6d746f86",
+     "created_at": "2027-01-01T02:08:35Z",
+     "updated_at": "2027-01-01T03:14:04Z"
+    },
+    {
+     "id": 53070300252,
+     "name": "e2e",
+     "display_title": "e2e",
+     "path": ".github/workflows/e2e.yml",
+     "event": "workflow_run",
+     "status": "completed",
+     "conclusion": "skipped",
+     "run_attempt": 1,
+     "head_branch": "main",
+     "head_sha": "e02bdb9c22f16341d9fae64587ff121d6d746f86",
+     "created_at": "2027-01-01T01:37:33Z",
+     "updated_at": "2027-01-01T01:37:34Z"
+    }
+   ]
+  }
+ }
+}

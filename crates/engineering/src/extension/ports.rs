@@ -2,8 +2,8 @@
 //! per-engine typed service bundle attached to `devdesk_core::Engine` / `ExecutionAdapters`.
 use crate::repository::{
     AdvanceObservation, ChangeRequestCreation, ChangeRequestMergeCandidate,
-    ChangeRequestMergeRequest, ChangeRequestParams, ChangeRequestReceipt, RepositoryContext,
-    RepositoryOperation, RepositoryReceipt,
+    ChangeRequestMergeRequest, ChangeRequestParams, ChangeRequestReceipt, DeliveryProjection,
+    PreservedChanges, RepositoryContext, RepositoryOperation, RepositoryReceipt,
 };
 use crate::testing::{VerificationDiscovery, VerificationRecipe};
 use devdesk_core::{Engine, ports::ExecutionAdapters};
@@ -170,14 +170,20 @@ pub trait Git: Send + Sync {
     ) -> Result<String> {
         Err(err("unsupported", "Git 适配器未提供共同祖先查询"))
     }
-    fn same_changed_paths(
+    /// Whether a commit has this file or directory.
+    fn has_path(&self, _context: &RepositoryContext, _revision: &str, _path: &str) -> Result<bool> {
+        Err(err("unsupported", "Git 适配器未提供路径查询"))
+    }
+    /// Whether a candidate keeps what `revision` changed since `base`. `None` when nothing
+    /// outside the validation paths changed.
+    fn preserved_changes(
         &self,
         _context: &RepositoryContext,
         _base: &str,
         _revision: &str,
         _candidate: &str,
-        _excluded_paths: &[String],
-    ) -> Result<Option<bool>> {
+        _projection: &DeliveryProjection,
+    ) -> Result<Option<PreservedChanges>> {
         Err(err("unsupported", "Git 适配器未提供候选文件核对"))
     }
     /// Require the complete change set to consist of regular files under this task's test scope.
@@ -313,6 +319,15 @@ pub trait Tests: Send + Sync {
     }
 }
 
+/// The pushed commit whose remote checks a delivery step waits for.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RemoteChecksRequest {
+    pub repository: String,
+    pub commit: String,
+    /// Whether the commit or its target has workflow files at all.
+    pub has_workflows: bool,
+}
+
 /// PR API facts are separate from Git refs and model output; no protection bypass.
 pub trait PullRequests: Send + Sync {
     fn prepare_repository(
@@ -377,6 +392,16 @@ pub trait PullRequests: Send + Sync {
             "unsupported",
             "PR 适配器未实现领域交付的目标分支 CI 核验",
         ))
+    }
+    /// Every workflow and job of one exact commit, once all of them ended. `None` while it
+    /// waits; the caller asks again and the adapter decides how often GitHub is read. `call` is
+    /// the platform call that waits: another attempt reads everything again.
+    fn remote_checks(&self, _call: &str, _request: &RemoteChecksRequest) -> Result<Option<Value>> {
+        Err(err("unsupported", "PR 适配器未实现远端 CI 读取"))
+    }
+    /// What a waiting call last saw. Never reads GitHub.
+    fn remote_checks_progress(&self, _call: &str) -> Option<Value> {
+        None
     }
     fn identity(&self) -> String;
     fn ensure(&self, request: &ChangeRequestParams) -> Result<ChangeRequestReceipt>;
