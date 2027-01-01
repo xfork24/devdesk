@@ -1,0 +1,315 @@
+"""Exercise the SDK trial wire boundary with synthetic bytes and no Host."""
+import base64
+import hashlib
+import json
+import sys
+import unittest
+from copy import deepcopy
+from pathlib import Path
+from types import ModuleType, SimpleNamespace
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
+
+
+def unavailable(*args, **kwargs):
+    raise RuntimeError("office decoders belong to the maintained workbook specialist run")
+
+
+def decoder_dependencies():
+    """Import the SDK without installing the optional document decoding stack."""
+    substitutes = {
+        "defusedxml": {"ElementTree": SimpleNamespace()},
+        "PIL": {"Image": SimpleNamespace()},
+        "openpyxl": {"load_workbook": unavailable},
+        "openpyxl.utils": {},
+        "openpyxl.utils.cell": {"coordinate_to_tuple": unavailable},
+    }
+    for name, symbols in substitutes.items():
+        module = ModuleType(name)
+        module.__dict__.update(symbols)
+        yield name, module
+
+
+# The production SDK imports its components as script modules.
+MATERIALS = Path(__file__).resolve().parents[3] / "sdk/domain/lib/materials"
+with patch.object(sys, "path", [str(MATERIALS), *sys.path]):
+    with patch.dict(sys.modules, dict(decoder_dependencies())):
+        import service_scenarios
+        import service_trial
+        from inputs import Invalid
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def original(identity, content):
+    return {
+        "material_id": identity,
+        "name": "readings.csv",
+        "sha256": sha(content),
+        "content_base64": base64.b64encode(content).decode("ascii"),
+    }
+
+
+def output_bytes(workbook, number_format):
+    # A synthetic codec at the SDK's workbook reader boundary. Byte format
+    # changes are visible to SHA-256, while the signed cells are unchanged.
+    return json.dumps({"sheets": workbook["sheets"], "format": number_format},
+                      sort_keys=True).encode("utf-8")
+
+
+class TrialPort:
+    """Scripted service transport, with disjoint uploads and final downloads."""
+
+    project = "synthetic-trial-project"
+    candidate = sha(b"synthetic-candidate")
+
+    def __init__(self, service, row_builder):
+        self.service = service
+        self.row_builder = row_builder
+        self.uploads = {}
+        self.rows = {}
+        self.downloads = []
+        self.requests = {}
+        self.admin = SimpleNamespace(origin="http://unused.invalid", call=self.admin_call)
+
+    def admin_call(self, method, **kwargs):
+        return {
+            "domain.project.create": {"id": self.project},
+            "service.publish": {"digest": self.candidate},
+            "service.grant": {"token": "synthetic-grant-for-fixture"},
+        }[method]
+
+    def upload(self, client, name, content):
+        file_id = f"input-{len(self.uploads) + 1}"
+        self.uploads[file_id] = content
+        return file_id
+
+    def call(self, client, method, **params):
+        if method == "describe":
+            return self.service
+        if method == "submit":
+            key = params["request_key"]
+            if key not in self.requests:
+                request_id = f"request-{len(self.rows) + 1}"
+                uploaded = [self.uploads[file_id] for file_id in params["files"]]
+                products, result = self.row_builder(params["input"], uploaded)
+                files = [
+                    {"file_id": file_id, "name": "report.xlsx", "revision": 1,
+                     "kind": "final", "size": len(data), "sha256": sha(data)}
+                    for file_id, data in products.items()
+                ]
+                files += [
+                    {"file_id": file_id, "kind": "input", "sha256": sha(self.uploads[file_id])}
+                    for file_id in params["files"]
+                ]
+                self.rows[request_id] = (products, {
+                    "status": "completed", "digest": self.candidate,
+                    "input": params["input"], "result": result, "files": files,
+                })
+                self.requests[key] = request_id
+            return {"request_id": self.requests[key], "digest": self.candidate}
+        if method == "get":
+            return deepcopy(self.rows[params["request_id"]][1])
+        raise RuntimeError(f"unexpected fixture operation: {method}")
+
+    def download(self, client, path):
+        url = urlsplit(path)
+        if url.path != "/service/file":
+            raise RuntimeError(f"unexpected test transport path {url.path}")
+        query = {key: values[0] for key, values in parse_qs(url.query).items()}
+        identity = (query["request_id"], query["file_id"], query["revision"])
+        self.downloads.append(identity)
+        return self.rows[identity[0]][0][identity[1]]
+
+
+def read_synthetic_cells(data, _name, signed, *, reveal=True):
+    sheets = json.loads(data)["sheets"]
+    if json.dumps(sheets, sort_keys=True) != json.dumps(signed["sheets"], sort_keys=True):
+        raise Invalid("合成工作簿的签署单元格不符", "report")
+    return sum(len(sheet["columns"]) * (1 + len(sheet["rows"])) for sheet in sheets)
+
+
+class SignedWorkbookTrial(unittest.TestCase):
+    def run_trial(self, service, first, cases, builder):
+        manifest = {
+            "id": "synthetic", "version": "1.0.0", "requires": {}, "services": [service],
+            "businesses": [{"id": "inspection", "services": [
+                {"id": service["id"], "version": service["version"]},
+            ]}],
+        }
+        plan = {
+            "service": service["id"], "version": service["version"],
+            "business_id": "inspection", "first": first, "cases": cases,
+        }
+        port = TrialPort(service, builder)
+        with (
+            patch.dict(sys.modules, {"service_scenarios": service_scenarios}),
+            patch.object(service_scenarios, "run_scenarios", return_value=[]),
+            patch.object(service_trial.ServiceClient, "upload_bytes",
+                         lambda c, *args: port.upload(c, *args)),
+            patch.object(service_trial.ServiceClient, "call", lambda c, *args, **kw: port.call(c, *args, **kw)),
+            patch.object(service_trial.ServiceClient, "request", lambda c, path: port.download(c, path)),
+            patch.object(service_trial, "verify_signed", read_synthetic_cells),
+        ):
+            try:
+                report = service_trial.run_services(port.admin, manifest, plan, port.candidate, 1, None)
+            except Invalid as error:
+                return port, None, error.details
+        return port, report["trial"]["cases"], None
+
+    def test_optional_first_with_file_cannot_inherit_a_zero_file_control(self):
+        raw = b"device,value\npump-03,7\n"
+        attachment = original("pump-inspection-a", raw)
+        service = {"id": "synthetic.inspection", "version": 1, "min_files": 0, "max_files": 1}
+        inputs = {"device": "pump-03"}
+        manual, uploaded = b"synthetic zero-file output", b"synthetic uploaded output"
+        first = {"input": inputs, "files": [attachment], "expected": {"report": {"$sha256": sha(uploaded)}}}
+        cases = [
+            {"kind": "positive", "input": inputs, "expected": {"report": {"$sha256": sha(manual)}}},
+            {"kind": "positive", "input": inputs, "files": [attachment], "expected": first["expected"]},
+        ]
+
+        def handler(_input, files):
+            return {"report-id": uploaded if files else manual}, {"report": {"file_id": "report-id"}}
+
+        port, records, error = self.run_trial(service, first, cases, handler)
+        self.assertIsNone(error, "the optional zero-file case must not inherit the attached first order")
+        self.assertEqual([row["input_sha256"] for row in records], [[], [sha(raw)]])
+        self.assertEqual([row["actual"]["report"]["sha256"] for row in records], [sha(manual), sha(uploaded)])
+        self.assertEqual(list(port.uploads.values()), [raw])
+
+    def test_legacy_matching_zero_file_case_still_supplies_download_digest(self):
+        service = {"id": "synthetic.unattached", "version": 1, "min_files": 0, "max_files": 0}
+        inputs = {"batch": 7}
+        data = b"synthetic zero-file output"
+        first = {"input": inputs, "expected": {"count": 1}}
+        case = {"kind": "positive", "input": inputs, "expected": {"count": 1}}
+
+        def handler(_input, _files):
+            return {"report-id": data}, {"report": "report-id", "count": 1}
+
+        port, records, error = self.run_trial(service, first, [case], handler)
+        self.assertIsNone(error)
+        self.assertEqual(records[0]["first_files"], {"report": sha(data)})
+        self.assertEqual(port.downloads, [(records[0]["request_id"], "report-id", "1")])
+
+    def test_changed_business_input_cannot_supply_legacy_first_digest(self):
+        service = {"id": "synthetic.inventory", "version": 1, "min_files": 0, "max_files": 0}
+        first = {"input": {"store": 2}, "expected": {"count": 2}}
+        cases = [
+            {"kind": "positive", "input": {"store": number}, "expected": {"count": number}}
+            for number in (3, 2)
+        ]
+
+        def handler(inputs, _files):
+            number = inputs["store"]
+            return {"report-id": f"synthetic inventory {number}".encode()}, {
+                "report": "report-id", "count": number,
+            }
+
+        _, records, error = self.run_trial(service, first, cases, handler)
+        self.assertIsNone(error)
+        self.assertEqual([row["input"] for row in records], [case["input"] for case in cases])
+        self.assertFalse(records[0].get("first_files"))
+        self.assertEqual(records[1]["first_files"], {"report": sha(b"synthetic inventory 2")})
+
+    def test_required_original_and_cells_keep_separate_output_digest(self):
+        cases = [
+            ("synthetic.inspection", "pump-03", b"device,value\npump-03,7\n"),
+            ("synthetic.inventory", "store-02", b"bin,total\nstore-02,7\n"),
+        ]
+        for service_name, item, raw in cases:
+            with self.subTest(service=service_name):
+                service = {"id": service_name, "version": 1, "min_files": 1, "max_files": 1}
+                workbook = {"sheets": [{"name": "Entries", "columns": ["Item", "Value"], "rows": [[item, 7]]}]}
+                attachment = original(f"{item}-material", raw)
+                first = {"input": {"item": item}, "files": [attachment], "expected": {
+                    "report": {"$sha256": sha(output_bytes(workbook, "0.0"))},
+                }}
+                case = {"kind": "positive", "input": first["input"], "files": [attachment],
+                        "expected": {"report": {"$workbook": workbook}}}
+
+                def handler(inputs, uploads):
+                    self.assertEqual(uploads, [raw])
+                    produced = {"sheets": [{"name": "Entries", "columns": ["Item", "Value"],
+                                            "rows": [[inputs["item"], 7]]}]}
+                    data = output_bytes(produced, "0.0")
+                    return {"report-id": data}, {"report": {"file_id": "report-id"}}
+
+                port, records, error = self.run_trial(service, first, [case], handler)
+                self.assertIsNone(error)
+                row = records[0]
+                self.assertEqual(row["input_sha256"], [sha(raw)])
+                self.assertEqual(row["actual"]["report"], case["expected"]["report"])
+                wanted = first["expected"]["report"]["$sha256"]
+                self.assertTrue(any(w.get("field") == "report" and w.get("sha256") == wanted
+                                    and w.get("verified_cells") == 4 for w in row["workbooks"]))
+                self.assertEqual(port.downloads, [(row["request_id"], "report-id", "1")])
+                self.assertNotEqual(wanted, sha(raw))
+
+    def test_format_only_change_cannot_satisfy_signed_first_output_sha(self):
+        service = {"id": "synthetic.inventory", "version": 1, "min_files": 1, "max_files": 1}
+        attachment = original("bins-original", b"store-02,7")
+        workbook = {"sheets": [{"name": "Stock", "columns": ["Count"], "rows": [[7]]}]}
+        intended = sha(output_bytes(workbook, "0.0"))
+        first = {"input": {"store": 2}, "files": [attachment], "expected": {
+            "report": {"$sha256": intended},
+        }}
+        cells_case = {"kind": "positive", "input": first["input"], "files": [attachment],
+                      "expected": {"report": {"$workbook": workbook}}}
+        digest_case = {"kind": "positive", **first}
+
+        for number_format in ("0.0", "0.00"):
+            with self.subTest(number_format=number_format):
+                def handler(_inputs, _files):
+                    produced = {"sheets": [{"name": "Stock", "columns": ["Count"], "rows": [[7]]}]}
+                    return {"stock-file": output_bytes(produced, number_format)}, {"report": "stock-file"}
+
+                _, cell_records, cell_error = self.run_trial(service, None, [cells_case], handler)
+                self.assertIsNone(cell_error, "the codec's format is outside the signed cell values")
+                self.assertEqual(cell_records[0]["actual"]["report"], cells_case["expected"]["report"])
+                obtained = sha(output_bytes(workbook, number_format))
+                self.assertIn(obtained, [w["sha256"] for w in cell_records[0]["workbooks"]])
+
+                _, digest_records, digest_error = self.run_trial(service, first, [digest_case], handler)
+                if number_format == "0.0":
+                    self.assertIsNone(digest_error)
+                    self.assertEqual(digest_records[0]["actual"]["report"]["sha256"], intended)
+                else:
+                    self.assertNotEqual(obtained, intended)
+                    self.assertIsNotNone(digest_error)
+                    self.assertEqual(digest_error["location"], "report")
+                    self.assertRegex(digest_error["message"], "摘要|文件")
+
+    def test_same_name_changed_bytes_do_not_pass_as_sealed_input(self):
+        for content, changed in [(b"pump-03,7", b"pump-03,8"), (b"store-02,7", b"store-02,8")]:
+            with self.subTest(content=content):
+                original_file = original("expected-material", content)
+                changed_file = {**original_file, "content_base64": base64.b64encode(changed).decode()}
+                service = {"id": "synthetic.required", "version": 1, "min_files": 1, "max_files": 1}
+                first = {"input": {}, "files": [original_file], "expected": {"count": 1}}
+                case = {"kind": "positive", "input": {}, "files": [changed_file], "expected": {"count": 1}}
+                port, _, error = self.run_trial(service, first, [case], unavailable)
+                self.assertIsNotNone(error)
+                self.assertEqual(error["code"], "digest_mismatch")
+                self.assertEqual(error["location"], original_file["name"])
+                self.assertEqual(port.uploads, {})
+                self.assertEqual(port.downloads, [])
+
+    def test_other_workbook_field_cannot_satisfy_signed_digest(self):
+        service = {"id": "synthetic.inventory", "version": 1, "min_files": 1, "max_files": 1}
+        original_file = original("bins-original", b"store-02,7")
+        expected_bytes = b"synthetic inventory report"
+        first = {"input": {"store": 2}, "files": [original_file],
+                 "expected": {"report": {"$sha256": sha(expected_bytes)}}}
+        case = {"kind": "positive", **first}
+
+        def handler(_input, _files):
+            return {"correct-file": expected_bytes, "wrong-file": b"other report"}, {"report": "wrong-file"}
+
+        _, _, error = self.run_trial(service, first, [case], handler)
+        self.assertIsNotNone(error)
+        self.assertEqual(error["location"], "report")
+        self.assertRegex(error["message"], "文件|摘要")
